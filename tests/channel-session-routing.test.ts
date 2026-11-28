@@ -15,6 +15,9 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
+import { SessionRouter } from '../desktop/channels/session-router.mjs';
+import { desktopT } from '../desktop/host/i18n.mjs';
+import type { ProjectChoice } from '../desktop/channels/types.mjs';
 import { ChannelServerClient } from '../desktop/channels/server-client.mjs';
 import { createApp } from '../server/app.js';
 import { Store } from '../server/store.js';
@@ -347,6 +350,38 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
   const projectChannel = await change({ kind: 'project', projectId: project.id });
   assert.equal(projectChannel.projectId, project.id);
   assert.notEqual(projectChannel.atelierSessionId, session.id);
+  assert.ok((await client.listChannelProjects()).some(({ id }) => id === project.id));
+  assert.deepEqual(await client.getChannelActivity(one.channel, one.chatId, one.id), {
+    projectName: app.store.get('projects', project.id).name,
+    executionMode: 'edit',
+    sessionId: projectChannel.atelierSessionId,
+    running: 0,
+    queued: 0,
+    approvals: 0,
+    activeRuns: [],
+  });
+  const synthetic = {
+    ...app.store.get('runs', standalone.runId),
+    id: randomUUID(),
+    projectId: project.id,
+    sessionId: session.id,
+    status: 'awaiting_permission',
+  } as const;
+  app.store.put('runs', synthetic);
+  const activity = await client.getChannelActivity(one.channel, one.chatId, one.id);
+  assert.equal(activity.running, 1);
+  assert.deepEqual(activity.activeRuns, [
+    {
+      id: synthetic.id,
+      sessionTitle: app.store.get('sessions', session.id).title,
+      status: 'awaiting_permission',
+    },
+  ]);
+  assert.equal((await client.getChannelActivity(two.channel, two.chatId, two.id)).running, 0);
+  await assert.rejects(client.getChannelActivity(one.channel, one.chatId, two.id), {
+    code: 'CHANNEL_BINDING_CHANGED',
+  });
+  app.store.update('runs', synthetic.id, { status: 'completed' });
   const gate = new EventEmitter();
   const gateReached = once(gate, 'reached');
   const releaseGate = once(gate, 'release');
@@ -368,6 +403,56 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
   assert.ok(
     app.store.list('runs').every(({ sessionId }) => sessionId !== projectChannel.atelierSessionId),
   );
+  const router = new SessionRouter(client, desktopT);
+  const command = (text: string, projectAction?: ProjectChoice, privateChat = true) =>
+    router.routeMessage(
+      {
+        channel: one.channel,
+        chatId: one.chatId,
+        messageId: '1',
+        senderId: one.chatId,
+        senderName: 'Tester',
+        senderUsername: null,
+        receivedAt: new Date().toISOString(),
+        privateChat,
+        projectAction,
+        text,
+      },
+      one.id,
+    );
+  const modelCalls = observed.length;
+  const groupCommand = await command(
+    '/projects',
+    { kind: 'project', projectId: project.id },
+    false,
+  );
+  assert.ok(groupCommand.kind === 'command' && !groupCommand.buttons);
+  assert.equal(
+    (await client.getChannelSession(one.channel, one.chatId))?.projectId,
+    first.projectId,
+  );
+  const list = await command('/projects');
+  assert.ok(
+    list.kind === 'command' &&
+      list.buttons?.some(
+        ({ action }) => action.kind === 'project' && action.projectId === project.id,
+      ),
+  );
+  assert.equal(
+    (await command('/projects', { kind: 'project', projectId: project.id })).kind,
+    'command',
+  );
+  const switched = await client.getChannelSession(one.channel, one.chatId);
+  assert.equal(switched?.projectId, project.id);
+  await command('/projects', { kind: 'project', projectId: project.id });
+  assert.equal(
+    (await client.getChannelSession(one.channel, one.chatId))?.routeRevision,
+    switched?.routeRevision,
+  );
+  assert.equal((await command('/status')).kind, 'command');
+  assert.equal((await command('/new')).kind, 'command');
+  assert.equal((await command('/stop')).kind, 'command');
+  assert.equal(observed.length, modelCalls);
   await change({ kind: 'session', sessionId: projectChannel.atelierSessionId });
   app.store.update('sessions', projectChannel.atelierSessionId, { agentRevisionId: randomUUID() });
   await assert.rejects(resolve(one, true), /智能体或独立工作树/);

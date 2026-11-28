@@ -307,7 +307,10 @@ channelManager.setRoutedHandler((message, mapping, adapter, bindingId) =>
 );
 channelManager.registerAdapter(
   new TelegramAdapter({
-    translate: (key, values) => desktopT(key, { code: values?.code ?? '' }),
+    translate: (key, values, locale) =>
+      (locale ? desktopI18n.getFixedT(locale, 'desktop') : desktopT)(key, {
+        code: values?.code ?? '',
+      }),
     fetch: (input, init) =>
       net.fetch(input instanceof URL ? input.href : input, {
         ...init,

@@ -11,6 +11,7 @@ import {
   channelAssistantProjectId,
   channelModeRequiresPrivateChat,
   type ChannelExecutionMode,
+  type ChannelActivity,
   type ChannelId,
   type ChannelSessionMapping,
   type ChannelSessionMessage,
@@ -154,6 +155,55 @@ export function createChannelSessionRouting(
 
   return {
     get: current,
+    activity({
+      channel,
+      chatId,
+      bindingId,
+    }: Pick<ChannelSessionResolve, 'channel' | 'chatId' | 'bindingId'>): ChannelActivity {
+      return store.readTransaction(() => {
+        requireBinding(channel, chatId, bindingId);
+        const route = current(channel, chatId);
+        const assistant = !route || route.projectId === channelAssistantProjectId;
+        const sessions = new Map(
+          store
+            .list('sessions')
+            .filter(
+              (session) =>
+                route &&
+                (assistant
+                  ? session.id === route.atelierSessionId
+                  : session.projectId === route.projectId),
+            )
+            .map((session) => [session.id, session.title]),
+        );
+        const runs = store.repos.runs.listActive().flatMap(({ id, sessionId, status }) => {
+          const sessionTitle = sessions.get(sessionId);
+          return sessionTitle !== undefined &&
+            (status === 'running' ||
+              status === 'queued' ||
+              status === 'awaiting_permission' ||
+              status === 'stopping')
+            ? [{ id, sessionTitle, status }]
+            : [];
+        });
+        const runIds = new Set(runs.map(({ id }) => id));
+        return {
+          projectName: route && !assistant ? store.get('projects', route.projectId).name : null,
+          executionMode: route && !assistant ? route.executionMode : null,
+          sessionId: route?.atelierSessionId ?? null,
+          running: runs.filter(({ status }) => status !== 'queued').length,
+          queued:
+            runs.filter(({ status }) => status === 'queued').length +
+            [...sessions.keys()].reduce(
+              (count, id) => count + store.repos.messageQueue.listBySession(id).length,
+              0,
+            ),
+          approvals: store.repos.permissions.listPending().filter(({ runId }) => runIds.has(runId))
+            .length,
+          activeRuns: runs.slice(-8).reverse(),
+        };
+      });
+    },
     list(channel: ChannelId) {
       return store.channels.listSessions(channel).filter(({ routeRevision }) => routeRevision);
     },

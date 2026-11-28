@@ -215,7 +215,7 @@ export class ChannelManager {
       await adapter
         .send(
           binding.chatId,
-          '✅ 配对已批准！你现在可以直接发送消息与本地 Atelier 对话，或使用 /status、/new、/stop 指令。',
+          this.translate?.('host.channels.sessionPaired') ?? 'Pairing approved.',
         )
         .catch(() => {});
     }
@@ -338,7 +338,13 @@ export class ChannelManager {
         return;
       }
       if (routeResult.kind === 'command') {
-        await adapter.send(message.chatId, routeResult.replyText);
+        if (routeResult.buttons?.length && adapter.sendProjectChoices)
+          await adapter.sendProjectChoices(
+            message.chatId,
+            routeResult.replyText,
+            routeResult.buttons,
+          );
+        else await adapter.send(message.chatId, routeResult.replyText);
         return;
       }
       if (this.routedHandler) {
