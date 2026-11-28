@@ -6,15 +6,22 @@
 import { basename } from 'node:path';
 import {
   channelAssistantProjectId,
+  type ChannelActivity,
   type ChannelId,
   type ChannelSessionMapping,
   type ChannelSessionResolve,
   type ChannelSessionTarget,
 } from '../../shared/channels.js';
 import type { ChannelSessionTranslation } from './runtime-error.mjs';
-import type { InboundMessage } from './types.mjs';
+import type { InboundMessage, ProjectButton, ProjectChoice } from './types.mjs';
 
 export interface SessionRouterStore {
+  listChannelProjects?(): Promise<{ id: string; name: string }[]>;
+  getChannelActivity?(
+    channel: ChannelId,
+    chatId: string,
+    bindingId: string,
+  ): Promise<ChannelActivity>;
   getChannelSession(channel: ChannelId, chatId: string): Promise<ChannelSessionMapping | null>;
   resolveChannelSession(input: ChannelSessionResolve): Promise<ChannelSessionMapping>;
   setChannelSession(input: ChannelSessionTarget): Promise<ChannelSessionMapping>;
@@ -25,17 +32,18 @@ export interface SessionRunHooks {
   isRunActive?(channel: ChannelId, chatId: string): boolean;
 }
 
+const localCommands = ['/projects', '/status', '/new', '/stop'] as const;
+type LocalCommand = (typeof localCommands)[number];
+const projectPageSize = 8;
+
 export type SessionRouteResult =
-  | { kind: 'command'; command: '/new' | '/stop' | '/status'; replyText: string }
+  | { kind: 'command'; command: LocalCommand; replyText: string; buttons?: ProjectButton[] }
   | { kind: 'forward'; mapping: ChannelSessionMapping; text: string };
 
-export function parseSlashCommand(text: string): '/new' | '/stop' | '/status' | null {
+export function parseSlashCommand(text: string): LocalCommand | null {
   const firstToken = text.trim().split(/\s+/)[0] ?? '';
   const normalized = firstToken.replace(/@[\w_]+$/u, '').toLowerCase();
-  if (normalized === '/new' || normalized === '/stop' || normalized === '/status') {
-    return normalized;
-  }
-  return null;
+  return localCommands.find((command) => command === normalized) ?? null;
 }
 
 export class SessionRouter {
@@ -64,10 +72,85 @@ export class SessionRouter {
       : this.translate('host.channels.sessionProject', { name: basename(mapping.workspacePath) });
   }
 
+  private async projects(message: InboundMessage, bindingId: string, choice: ProjectChoice) {
+    const t = this.translate;
+    const { channel, chatId } = message;
+    if (!message.privateChat) return { replyText: t('host.channels.sessionProjectsPrivate') };
+    if (!this.store.listChannelProjects)
+      return { replyText: t('host.channels.sessionUnavailable') };
+    const [projects, current] = await Promise.all([
+      this.store.listChannelProjects(),
+      this.store.getChannelSession(channel, chatId),
+    ]);
+    const currentProject = current?.projectId ?? channelAssistantProjectId;
+    if (choice.kind !== 'page') {
+      const project =
+        choice.kind === 'project'
+          ? projects.find(({ id }) => id === choice.projectId)
+          : { id: channelAssistantProjectId, name: t('host.channels.sessionAssistantButton') };
+      if (!project) return { replyText: t('host.channels.sessionProjectUnavailable') };
+      if (current && project.id === currentProject)
+        return {
+          replyText: t('host.channels.sessionProjectAlreadySelected', { name: project.name }),
+        };
+      await this.set({
+        channel,
+        chatId,
+        bindingId,
+        expectedRevision: current?.routeRevision ?? null,
+        target: choice,
+      });
+      return { replyText: t('host.channels.sessionProjectSwitched', { name: project.name }) };
+    }
+    const offset = choice.offset < projects.length ? choice.offset : 0;
+    const mark = (id: string, name: string) =>
+      (id === currentProject ? `✅ ${name}` : name).slice(0, 80);
+    const buttons: ProjectButton[] = [
+      {
+        label: mark(channelAssistantProjectId, t('host.channels.sessionAssistantButton')),
+        action: { kind: 'assistant' },
+      },
+      ...projects.slice(offset, offset + projectPageSize).map(({ id, name }): ProjectButton => ({
+        label: mark(id, name || id),
+        action: { kind: 'project', projectId: id },
+      })),
+    ];
+    if (offset > 0)
+      buttons.push({
+        label: t('host.channels.sessionProjectsPrevious'),
+        action: { kind: 'page', offset: offset - projectPageSize },
+      });
+    if (offset + projectPageSize < projects.length)
+      buttons.push({
+        label: t('host.channels.sessionProjectsNext'),
+        action: { kind: 'page', offset: offset + projectPageSize },
+      });
+    return {
+      replyText: t(
+        projects.length
+          ? 'host.channels.sessionProjectsChoose'
+          : 'host.channels.sessionProjectsEmpty',
+      ),
+      buttons,
+    };
+  }
+
   async routeMessage(message: InboundMessage, bindingId: string): Promise<SessionRouteResult> {
     const { channel, chatId } = message;
     const command = parseSlashCommand(message.text);
     const t = this.translate;
+
+    if (command === '/projects' || message.projectAction) {
+      return {
+        kind: 'command',
+        command: '/projects',
+        ...(await this.projects(
+          message,
+          bindingId,
+          message.projectAction ?? { kind: 'page', offset: 0 },
+        )),
+      };
+    }
 
     if (command === '/new') {
       const fresh = await this.store.resolveChannelSession({
@@ -81,7 +164,7 @@ export class SessionRouter {
         command: '/new',
         replyText: [
           t('host.channels.sessionNew', { id: fresh.atelierSessionId.slice(0, 8) }),
-          this.scopeLabel(fresh),
+          ...(message.privateChat === false ? [] : [this.scopeLabel(fresh)]),
         ].join('\n'),
       };
     }
@@ -96,14 +179,45 @@ export class SessionRouter {
     }
 
     if (command === '/status') {
-      const existing = await this.store.getChannelSession(channel, chatId);
+      if (message.privateChat && this.store.getChannelActivity) {
+        const activity = await this.store.getChannelActivity(channel, chatId, bindingId);
+        const labels = {
+          running: 'host.channels.sessionStatusRunning',
+          queued: 'host.channels.sessionStatusQueued',
+          awaiting_permission: 'host.channels.sessionStatusApproval',
+          stopping: 'host.channels.sessionStatusStopping',
+        } as const;
+        return {
+          kind: 'command',
+          command,
+          replyText: [
+            activity.projectName === null
+              ? this.scopeLabel()
+              : t('host.channels.sessionProject', { name: activity.projectName }),
+            activity.sessionId
+              ? t('host.channels.sessionCurrent', { id: activity.sessionId.slice(0, 8) })
+              : t('host.channels.sessionMissing'),
+            t('host.channels.sessionActivity', {
+              running: String(activity.running),
+              queued: String(activity.queued),
+              approvals: String(activity.approvals),
+            }),
+            ...activity.activeRuns.map(
+              ({ status, sessionTitle, id }) =>
+                `• ${t(labels[status])} · ${sessionTitle.replace(/\s+/gu, ' ').slice(0, 100)} (${id.slice(0, 8)})`,
+            ),
+          ].join('\n'),
+        };
+      }
+      const existing =
+        message.privateChat === false ? null : await this.store.getChannelSession(channel, chatId);
       const running = this.hooks.isRunActive?.(channel, chatId) ?? false;
       return {
         kind: 'command',
         command: '/status',
         replyText: [
           t(running ? 'host.channels.sessionRunning' : 'host.channels.sessionIdle'),
-          this.scopeLabel(existing),
+          ...(message.privateChat === false ? [] : [this.scopeLabel(existing)]),
           existing
             ? t('host.channels.sessionCurrent', { id: existing.atelierSessionId.slice(0, 8) })
             : t('host.channels.sessionMissing'),

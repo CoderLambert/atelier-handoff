@@ -24,7 +24,7 @@ test('bundled Telegram adapter probes, polls, sends and stops with standard Fetc
     const method = request.url?.split('/').at(-1);
     let result: unknown;
     if (method === 'getMe') result = botUser;
-    else if (method === 'deleteWebhook') result = true;
+    else if (method === 'deleteWebhook' || method === 'setMyCommands') result = true;
     else if (method === 'sendMessage') result = { message_id: 42 };
     else if (method === 'getUpdates') {
       result = updateDelivered
@@ -95,7 +95,7 @@ test('bundled Telegram adapter probes, polls, sends and stops with standard Fetc
     assert.equal(result.received.message.chatId, '2');
     assert.equal(result.received.message.text, 'fixture update');
     assert.equal(result.received.sent.messageId, '42');
-    for (const method of ['getMe', 'deleteWebhook', 'getUpdates', 'sendMessage'])
+    for (const method of ['getMe', 'deleteWebhook', 'getUpdates', 'sendMessage', 'setMyCommands'])
       assert.ok(
         requests.some(([verb, path]) => verb === 'POST' && path === `/bot0:fixture/${method}`),
       );
@@ -120,4 +120,120 @@ test('Chromium TLS failures are classified without exposing the Bot URL', async 
   assert.equal(result.ok, false);
   assert.equal(result.error, 'host.channels.telegramCertificate:ERR_CERT_AUTHORITY_INVALID');
   assert.ok(!result.error.includes(token));
+});
+
+test('private menu registration and callback dispatch use grammY without accepting group callbacks', async () => {
+  const requests: { method: string; payload: unknown }[] = [];
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const from = { id: 2, is_bot: false, first_name: 'Tester' };
+  const message = { message_id: 7, date: 1_700_000_000, chat: { id: 2, type: 'private' }, from };
+  const updates = [
+    {
+      update_id: 1,
+      message: {
+        ...message,
+        text: '/projects@other_bot',
+        entities: [{ type: 'bot_command', offset: 0, length: 19 }],
+      },
+    },
+    {
+      update_id: 2,
+      message: {
+        ...message,
+        text: '/projects',
+        entities: [{ type: 'bot_command', offset: 0, length: 9 }],
+      },
+    },
+    {
+      update_id: 3,
+      callback_query: {
+        id: 'group',
+        from,
+        message: { ...message, chat: { id: -2, type: 'group' } },
+        data: 'at:p:demo',
+        chat_instance: 'group',
+      },
+    },
+    {
+      update_id: 4,
+      callback_query: { id: 'private', from, message, data: 'at:p:demo', chat_instance: 'private' },
+    },
+    { update_id: 5, message: { ...message, text: 'hello' } },
+  ];
+  let polled = false;
+  const adapter = new TelegramAdapter({
+    async fetch(input, init) {
+      const method =
+        (typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url)
+          .split('/')
+          .at(-1) ?? '';
+      const payload: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+      requests.push({ method, payload });
+      let result: unknown = true;
+      if (method === 'getMe')
+        result = { id: 1, is_bot: true, first_name: 'Bot', username: 'fixture_bot' };
+      else if (method === 'getUpdates') {
+        result = polled ? [] : updates;
+        polled = true;
+      } else if (method === 'sendMessage') result = { message_id: 8 };
+      return Response.json({ ok: true, result });
+    },
+    translate: (key, _values, locale) => (locale ? `${locale}:${key}` : key),
+  });
+  const received: { text: string; choice: unknown; privateChat: boolean | undefined }[] = [];
+  adapter.onMessage(async ({ chatId, text, projectAction, privateChat }) => {
+    received.push({ text, choice: projectAction, privateChat });
+    if (text === '/projects' && !projectAction) {
+      await adapter.sendProjectChoices(chatId, 'Pick a project', [
+        { label: 'Demo', action: { kind: 'project', projectId: 'demo' } },
+      ]);
+    }
+    if (text === 'hello') resolve();
+  });
+  const timer = AbortSignal.timeout(3000);
+  try {
+    await adapter.start('0:fixture');
+    await Promise.race([
+      promise,
+      new Promise<void>((_, reject) =>
+        timer.addEventListener('abort', () => reject(timer.reason), { once: true }),
+      ),
+    ]);
+  } finally {
+    await adapter.stop();
+  }
+  assert.deepEqual(received, [
+    { text: '/projects', choice: undefined, privateChat: true },
+    { text: '/projects', choice: { kind: 'project', projectId: 'demo' }, privateChat: true },
+    { text: 'hello', choice: undefined, privateChat: true },
+  ]);
+  const commands = ['projects', 'status', 'new', 'stop'];
+  const suffixes = ['Projects', 'Status', 'New', 'Stop'];
+  assert.deepEqual(
+    requests.filter(({ method }) => method === 'setMyCommands').map(({ payload }) => payload),
+    (['en', 'zh-CN'] as const).map((locale) => ({
+      commands: commands.map((command, i) => ({
+        command,
+        description: `${locale}:host.channels.telegramCommand${suffixes[i]}`,
+      })),
+      scope: { type: 'all_private_chats' },
+      ...(locale === 'zh-CN' ? { language_code: 'zh' } : {}),
+    })),
+  );
+  assert.deepEqual(
+    requests.filter(({ method }) => method === 'answerCallbackQuery').map(({ payload }) => payload),
+    [{ callback_query_id: 'group' }, { callback_query_id: 'private' }],
+  );
+  assert.ok(
+    requests.some(
+      ({ method, payload }) =>
+        method === 'getUpdates' &&
+        JSON.stringify(payload).includes('"allowed_updates":["message","callback_query"]'),
+    ),
+  );
+  assert.deepEqual(requests.find(({ method }) => method === 'sendMessage')?.payload, {
+    chat_id: '2',
+    text: 'Pick a project',
+    reply_markup: { inline_keyboard: [[{ text: 'Demo', callback_data: 'at:p:demo' }]] },
+  });
 });

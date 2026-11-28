@@ -113,9 +113,27 @@ export const channelPairingActionSchema = z.strictObject({
 });
 export type ChannelPairingAction = z.infer<typeof channelPairingActionSchema>;
 
-const channelBoundChatSchema = channelPairingActionSchema.extend({
+export const channelBoundChatSchema = channelPairingActionSchema.extend({
   bindingId: z.string().min(1),
 });
+export const channelActivitySchema = z.strictObject({
+  projectName: z.string().nullable(),
+  sessionId: z.string().nullable(),
+  running: z.number().int().nonnegative(),
+  queued: z.number().int().nonnegative(),
+  approvals: z.number().int().nonnegative(),
+  activeRuns: z
+    .array(
+      z.strictObject({
+        id: z.string(),
+        sessionTitle: z.string(),
+        status: z.enum(['queued', 'running', 'awaiting_permission', 'stopping']),
+      }),
+    )
+    .max(8),
+});
+export type ChannelActivity = z.infer<typeof channelActivitySchema>;
+
 export const channelSessionResolveSchema = channelBoundChatSchema.extend({ fresh: z.boolean() });
 export const channelSessionTargetSchema = channelBoundChatSchema.extend({
   expectedRevision: z.uuid().nullable(),

@@ -12,8 +12,18 @@ export interface InboundMessage {
   senderId: string;
   senderName: string;
   senderUsername: string | null;
+  privateChat?: boolean;
+  projectAction?: ProjectChoice;
   text: string;
   receivedAt: string;
+}
+
+export type ProjectChoice =
+  { kind: 'page'; offset: number } | { kind: 'project'; projectId: string } | { kind: 'assistant' };
+
+export interface ProjectButton {
+  label: string;
+  action: ProjectChoice;
 }
 
 export interface OutboundMessageRef {
@@ -29,6 +39,7 @@ export interface ChannelAdapter {
   stop(): Promise<void>;
   testConnection(token: string): Promise<ChannelTestResult>;
   send(chatId: string, text: string): Promise<OutboundMessageRef>;
+  sendProjectChoices?(chatId: string, text: string, choices: ProjectButton[]): Promise<void>;
   edit(chatId: string, messageId: string, text: string): Promise<void>;
   getStatus(): ChannelStatus;
   onMessage(handler: InboundMessageHandler): () => void;

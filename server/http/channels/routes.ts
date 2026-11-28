@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import {
+  channelBoundChatSchema,
   channelIdSchema,
   channelSessionMessageSchema,
   channelSessionResolveSchema,
@@ -56,6 +57,15 @@ export function createChannelRoutes(
         if (deleted) store.event('channel-' + channel, '', 'channel.session.changed', { channel });
         return json(res, { deleted });
       }
+    }
+
+    if (sub === 'activity' && parts.length === 5 && method === 'GET') {
+      const input = channelBoundChatSchema.parse({
+        channel: channelParam,
+        chatId: chatIdParam,
+        bindingId: url.searchParams.get('bindingId'),
+      });
+      return json(res, routing.activity(input));
     }
 
     if (sub === 'sessions') {

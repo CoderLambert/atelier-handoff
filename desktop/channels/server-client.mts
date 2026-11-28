@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
+  channelActivitySchema,
   channelBindingSchema,
   channelSessionMappingSchema,
   type ChannelBinding,
@@ -30,6 +31,7 @@ const bootstrapSummarySchema = z.object({
       z.object({
         id: z.string().min(1),
         name: z.string(),
+        available: z.boolean(),
         path: z.string(),
       }),
     )
@@ -159,6 +161,19 @@ export class ChannelServerClient {
       `/api/channels/bindings/${encodeURIComponent(channel)}/${encodeURIComponent(chatId)}`,
     );
     return Boolean(data.deleted);
+  }
+
+  async listChannelProjects() {
+    return (await this.fetchBootstrap()).projects.filter(({ available }) => available);
+  }
+
+  async getChannelActivity(channel: ChannelId, chatId: string, bindingId: string) {
+    return channelActivitySchema.parse(
+      await this.requestJson<unknown>(
+        'GET',
+        `/api/channels/activity/${encodeURIComponent(channel)}/${encodeURIComponent(chatId)}?${new URLSearchParams({ bindingId })}`,
+      ),
+    );
   }
 
   async getChannelSession(

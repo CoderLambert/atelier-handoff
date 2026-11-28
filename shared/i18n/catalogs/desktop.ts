@@ -153,6 +153,52 @@ export const desktop = {
     '等待 Telegram Bot API 响应超时。请检查网络或代理。',
     'The Telegram Bot API took too long to respond. Check your network or proxy.',
   ],
+  'host.channels.telegramCommandProjects': ['查看并切换本地项目', 'View and switch local projects'],
+  'host.channels.telegramCommandStatus': [
+    '查看运行、排队和待审批任务',
+    'View running, queued and approval activity',
+  ],
+  'host.channels.telegramCommandNew': ['开启新会话', 'Start a new conversation'],
+  'host.channels.telegramCommandStop': ['中止本聊天的当前任务', 'Stop this chat’s current task'],
+  'host.channels.sessionPaired': [
+    '✅ 配对已批准。可以发送消息，或使用 /projects、/status、/new、/stop。',
+    '✅ Pairing approved. Send a message or use /projects, /status, /new, or /stop.',
+  ],
+  'host.channels.sessionProjectsPrivate': [
+    '请在已配对的 Bot 私聊中查看或切换项目。',
+    'View or switch projects in a paired private chat with the bot.',
+  ],
+  'host.channels.sessionProjectsChoose': [
+    '选择这个聊天要使用的项目：',
+    'Choose a project for this chat:',
+  ],
+  'host.channels.sessionProjectsEmpty': [
+    '没有可用的本地项目。请先在桌面端绑定项目。',
+    'No local projects are available. Add one in the desktop app first.',
+  ],
+  'host.channels.sessionProjectsPrevious': ['上一页', 'Previous page'],
+  'host.channels.sessionProjectsNext': ['下一页', 'Next page'],
+  'host.channels.sessionAssistantButton': ['独立助手', 'Standalone assistant'],
+  'host.channels.sessionProjectUnavailable': [
+    '这个项目已不可用。请重新发送 /projects。',
+    'This project is no longer available. Send /projects again.',
+  ],
+  'host.channels.sessionProjectAlreadySelected': [
+    '当前已选：{{name}}。',
+    'Already selected: {{name}}.',
+  ],
+  'host.channels.sessionProjectSwitched': [
+    '已切换到：{{name}}。下一条消息将发到该会话。',
+    'Switched to {{name}}. Your next message will go to this conversation.',
+  ],
+  'host.channels.sessionActivity': [
+    '运行中：{{running}} · 排队：{{queued}} · 待审批：{{approvals}}',
+    'Active: {{running}} · Queued: {{queued}} · Pending approvals: {{approvals}}',
+  ],
+  'host.channels.sessionStatusRunning': ['运行中', 'Running'],
+  'host.channels.sessionStatusQueued': ['排队', 'Queued'],
+  'host.channels.sessionStatusApproval': ['待审批', 'Awaiting approval'],
+  'host.channels.sessionStatusStopping': ['正在停止', 'Stopping'],
   'host.channels.sessionAssistant': ['范围：独立对话', 'Scope: standalone chat'],
   'host.channels.sessionProject': ['项目：{{name}}', 'Project: {{name}}'],
   'host.channels.sessionNew': ['已开启新会话 {{id}}。', 'Started a new conversation: {{id}}.'],
