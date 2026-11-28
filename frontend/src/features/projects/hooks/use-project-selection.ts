@@ -54,7 +54,7 @@ export function useProjectSelection(
     setChoosing(true);
     setError('');
     try {
-      const projectId = id ?? (await bind.mutateAsync(path.trim())).project.id;
+      const projectId = id ?? (await bind.mutateAsync({ path: path.trim() })).project.id;
       await onChoose(projectId);
       close(false);
     } catch (cause) {

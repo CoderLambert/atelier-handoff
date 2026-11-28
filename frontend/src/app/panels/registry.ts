@@ -27,7 +27,7 @@ export const panels = {
       apiVersion: 1,
       id: 'atelier.git',
       titleKey: 'git:title',
-      scope: 'project',
+      scope: 'workspace',
       slot: 'right',
     },
     icon: GitBranch,

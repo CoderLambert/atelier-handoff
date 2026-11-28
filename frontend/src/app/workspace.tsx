@@ -216,7 +216,7 @@ export default function Workspace() {
 
   const canQuoteGit =
     view === 'chat' &&
-    gitBoard?.project.id === project?.id &&
+    Boolean(gitBoard?.project && gitBoard.project.id === project?.id) &&
     (Boolean(draftProject) ||
       (snapshot?.session.id === sessionId && snapshot?.session.status === 'active'));
 
@@ -396,7 +396,7 @@ export default function Workspace() {
     collapseRight: panel.collapseRight,
     openSwitcher: () => setSwitcherOpen(true),
     openShortcutSession,
-    openGit,
+    showGit: () => panel.showGit(project, ready.data?.projects),
     openTerminal: panel.openTerminal,
     openBrowser,
     focusComposer: () => {
@@ -514,19 +514,13 @@ export default function Workspace() {
               }
               connected={connected}
               canGoBack={canGoBack}
-              gitAction={
-                project
-                  ? {
-                      open: gitBoard?.project.id === project.id && !panel.rightCollapsed,
-                      busy: gitBusy,
-                      trigger: gitTrigger,
-                      onToggle: () =>
-                        gitBoard?.project.id === project.id
-                          ? panel.toggleRight()
-                          : openGit(project),
-                    }
-                  : undefined
-              }
+              gitAction={{
+                open: Boolean(gitBoard && !panel.rightCollapsed),
+                busy: gitBusy,
+                trigger: gitTrigger,
+                onToggle: () =>
+                  gitBoard ? panel.toggleRight() : panel.showGit(project, ready.data?.projects),
+              }}
               onBack={nav.goBack}
               onForward={nav.goForward}
               onOpenNavigation={() => openDrawer('navigation')}

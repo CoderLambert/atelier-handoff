@@ -28,7 +28,7 @@ export interface WorkspaceShortcutsInput {
   collapseRight: (focus?: boolean) => void;
   openSwitcher: () => void;
   openShortcutSession: (id: string) => void;
-  openGit: (project: Project) => void;
+  showGit: () => void;
   openTerminal: () => void;
   openBrowser: () => void;
   focusComposer: () => void;
@@ -77,10 +77,8 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
     },
     {
       id: 'panels.git',
-      available: Boolean(input.project?.available) && !input.gitBusy,
-      run: () => {
-        if (input.project) input.openGit(input.project);
-      },
+      available: !input.gitBusy,
+      run: input.showGit,
     },
     {
       id: 'panels.terminal',

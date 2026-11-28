@@ -2,6 +2,13 @@
 
 以[路线图](roadmap.md)为阶段索引，以[设计](design.md)为范围和决策依据。每项完成记录填写阶段、变更、验收命令、工件或证据路径、已知限制和回退步骤。状态使用待实施、进行中、已验证、阻塞。完整功能验收后在该段加入简短的「开发过程 review」，记录可合并的任务、可复用的测试证据或可提前结束的排查，并写明下一轮调整。
 
+## 2026-11-29 · 独立 Git 工作区（已验证）
+
+- Git 面板按工作台打开，顶部选择已绑定仓库或添加本地 Git 检出根。切换不改会话位置；暂存等操作依所选检出执行。现有绑定 API 先验证根目录再写入；拒绝非 Git、子目录和私有数据目录。[决策与回退](../../../docs/decisions/2026-11-29-independent-git-workspace.md)
+- `npm run check`、`npm run check:headers`、`npm run desktop:build` 通过。`ATELIER_TEST_CHROMIUM=/usr/bin/chromium npm test` 后端 992 通过、8 跳过，前端 185 通过、1 跳过，无失败。HTTP 回归使用真实 Git/SQLite 验证绑定、去重、暂存目标和跨项目工作树拒绝。
+- `node --import tsx scripts/smoke-git-workspace-switch.mts` 在隔离 Wayland Electron 中通过，覆盖非 Git 会话、错误后重新添加、切换、暂存归属、键盘焦点、收起恢复、刷新、跨项目新建开发会话与工作树直达。中文 1280×800、英文 1440×900 渲染视口截图在 `.local/git-workspace-smoke/`。原生目录选择复用已有 IPC，本轮通过输入目录测试，未单独自动化系统对话框。未切换正式桌面：主工作区有并行变更，包含本功能也修改的文件。
+- **开发过程 review**：复用真实桌面会话夹具和项目绑定流程，不再维护额外仓库索引。宿主的无头 Chromium 启动异常与 Wayland 平铺尺寸应在启动阶段区分；后续优先用原生 Wayland 窗口和 CDP 固定渲染视口验收。
+
 ## 2026-11-29 · MCP 工具票据与参数解析一致（已验证）
 
 - MCP 注册和签票复用同一参数定义：钩子绑定解析后的值，SDK 验证原始参数，处理器使用核销通过的值。移除 `list_files` 空路径的哈希特例；保留参数和工具名约束、一次性核销、撤销、审批及派发前复核。[决策与回退](../../../docs/decisions/2026-11-29-mcp-ticket-input.md)

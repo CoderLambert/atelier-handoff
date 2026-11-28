@@ -9,6 +9,7 @@ import { basename } from 'node:path';
 import { AppError, now } from '../../../shared/errors.js';
 import { authorizeRoot, inside } from '../../files.js';
 import type { Store } from '../../store.js';
+import { LocalGit } from '../git/git-cli.js';
 import { branchFor } from './branch.js';
 
 export function createProjectService(
@@ -29,21 +30,26 @@ export function createProjectService(
     );
   }
 
-  async function bind(input: string) {
+  async function bind(input: string, requireGit = false, signal?: AbortSignal) {
     const path = await authorizeRoot(input);
     if (inside(await realpath(store.directory), path))
       throw new AppError('PATH_DENIED', '不能把工作台私有数据目录绑定为项目。', 403);
+    if (requireGit) await LocalGit.open(path, signal);
+    const branch = await branchFor(path);
+    signal?.throwIfAborted();
     const existing = store.list('projects').find((p) => p.path === path);
-    const project =
-      existing ??
-      store.put('projects', {
-        id: randomUUID(),
-        name: basename(path),
-        path,
-        branch: await branchFor(path),
-        available: true,
-        createdAt: now(),
-      });
+    const project = existing
+      ? requireGit
+        ? store.update('projects', existing.id, { available: true, branch })
+        : existing
+      : store.put('projects', {
+          id: randomUUID(),
+          name: basename(path),
+          path,
+          branch,
+          available: true,
+          createdAt: now(),
+        });
     store.event('project-' + project.id, '', 'project.bound', { projectId: project.id });
     return { project, created: !existing };
   }

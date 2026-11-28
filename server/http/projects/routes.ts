@@ -13,6 +13,7 @@ import type { ProjectService } from '../../modules/projects/service.js';
 import type { pickProjectDirectory } from '../../project-picker.js';
 import type { Store } from '../../store.js';
 import { body } from '../body.js';
+import { withClientDisconnect } from '../disconnect.js';
 import { json, page } from '../response.js';
 import type { RouteHandler } from '../types.js';
 
@@ -56,9 +57,13 @@ export function createProjectRoutes({
       }
     }
     if (parts.length === 2 && method === 'POST') {
-      const input = z.object({ path: z.string().min(1).max(2000) }).parse(await body(req));
-      const { project, created } = await projects.bind(input.path);
-      return json(res, { project }, created ? 201 : 200);
+      const input = z
+        .object({ path: z.string().min(1).max(2000), requireGit: z.boolean().optional() })
+        .parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const { project, created } = await projects.bind(input.path, input.requireGit, signal);
+        return json(res, { project }, created ? 201 : 200);
+      });
     }
     const projectId = parts[2];
     if (projectId === undefined || parts.length !== 4) return false;

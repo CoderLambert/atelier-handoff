@@ -28,13 +28,11 @@
   .git-board-heading .git-board-title {
     min-width: 0;
   }
+  .git-board-heading h2 {
+    flex: none;
+  }
   .git-board-project {
     min-width: 0;
-    font-size: var(--text-xs);
-    color: var(--ui-muted-foreground);
-    border-inline-start: 1px solid var(--ui-border);
-    padding-inline-start: 10px;
-    margin-inline-start: 2px;
   }
   .git-board-heading .git-board-actions {
     flex: none;
