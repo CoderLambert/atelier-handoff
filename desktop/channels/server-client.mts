@@ -11,9 +11,12 @@ import {
   type ChannelBinding,
   type ChannelId,
   type ChannelSessionMapping,
+  type ChannelSessionResolve,
+  type ChannelSessionTarget,
 } from '../../shared/channels.js';
 import { desktopPairingHeader } from '../../shared/desktop-host.js';
 import type { RunEvent } from '../../shared/types.js';
+import { ChannelRuntimeError } from './runtime-error.mjs';
 
 export interface RuntimeConnectionInfo {
   origin: string;
@@ -32,12 +35,8 @@ const bootstrapSummarySchema = z.object({
     )
     .default([]),
 });
-
-const createdSessionResponseSchema = z.object({
-  session: z.object({
-    id: z.string().min(1),
-    projectId: z.string().min(1),
-  }),
+const responseErrorSchema = z.object({
+  error: z.object({ code: z.string().optional(), message: z.string().optional() }),
 });
 
 const sendMessageResponseSchema = z.object({
@@ -123,14 +122,9 @@ export class ChannelServerClient {
       return this.requestJson<T>(method, path, payload, false);
     }
     if (!res.ok) {
-      let message = `HTTP ${res.status}`;
-      try {
-        const err = (await res.json()) as { error?: { message?: string } };
-        if (err?.error?.message) message = err.error.message;
-      } catch {
-        // Ignore parse failure
-      }
-      throw new Error(message);
+      const parsed = responseErrorSchema.safeParse(await res.json().catch(() => undefined));
+      const detail = parsed.success ? parsed.data.error : undefined;
+      throw new ChannelRuntimeError(detail?.message ?? `HTTP ${res.status}`, detail?.code);
     }
     return (await res.json()) as T;
   }
@@ -178,13 +172,16 @@ export class ChannelServerClient {
     return data.session ? channelSessionMappingSchema.parse(data.session) : null;
   }
 
-  async upsertChannelSession(input: {
-    channel: ChannelId;
-    chatId: string;
-    atelierSessionId: string;
-    workspacePath: string;
-    projectId: string;
-  }): Promise<ChannelSessionMapping> {
+  async resolveChannelSession(input: ChannelSessionResolve): Promise<ChannelSessionMapping> {
+    const data = await this.requestJson<{ session: unknown }>(
+      'POST',
+      '/api/channels/sessions',
+      input,
+    );
+    return channelSessionMappingSchema.parse(data.session);
+  }
+
+  async setChannelSession(input: ChannelSessionTarget): Promise<ChannelSessionMapping> {
     const data = await this.requestJson<{ session: unknown }>(
       'PUT',
       '/api/channels/sessions',
@@ -193,42 +190,30 @@ export class ChannelServerClient {
     return channelSessionMappingSchema.parse(data.session);
   }
 
-  async deleteChannelSession(channel: ChannelId, chatId: string): Promise<boolean> {
-    const data = await this.requestJson<{ deleted: boolean }>(
-      'DELETE',
-      `/api/channels/sessions/${encodeURIComponent(channel)}/${encodeURIComponent(chatId)}`,
-    );
-    return Boolean(data.deleted);
+  async isChannelRouteCurrent(mapping: ChannelSessionMapping): Promise<boolean> {
+    const current = await this.getChannelSession(mapping.channel, mapping.chatId);
+    return current?.routeRevision === mapping.routeRevision;
   }
 
-  async getDefaultWorkspace(): Promise<{ projectId: string; workspacePath: string } | null> {
-    const bootstrap = await this.fetchBootstrap();
-    const first = bootstrap.projects[0];
-    if (!first) return null;
-    return { projectId: first.id, workspacePath: first.path };
+  async isChannelBindingCurrent(
+    mapping: ChannelSessionMapping,
+    bindingId: string,
+  ): Promise<boolean> {
+    const bindings = await this.listBindings(mapping.channel);
+    return bindings.some(({ chatId, id }) => chatId === mapping.chatId && id === bindingId);
   }
 
-  async createAtelierSession(
-    projectId: string,
-    title: string,
-  ): Promise<{ id: string; projectId: string }> {
-    const data = await this.requestJson<unknown>('POST', '/api/sessions', {
-      projectId,
-      title,
+  async startSessionMessage(
+    mapping: ChannelSessionMapping,
+    text: string,
+  ): Promise<{ runId: string }> {
+    const data = await this.requestJson<unknown>('POST', '/api/channels/messages', {
+      channel: mapping.channel,
+      chatId: mapping.chatId,
+      routeRevision: mapping.routeRevision,
+      text,
+      idempotencyKey: randomUUID(),
     });
-    return createdSessionResponseSchema.parse(data).session;
-  }
-
-  async startSessionMessage(sessionId: string, text: string): Promise<{ runId: string }> {
-    const data = await this.requestJson<unknown>(
-      'POST',
-      `/api/sessions/${encodeURIComponent(sessionId)}/messages`,
-      {
-        text,
-        mode: 'edit',
-        idempotencyKey: randomUUID(),
-      },
-    );
     const parsed = sendMessageResponseSchema.parse(data);
     if (!parsed.run) {
       throw new Error('当前会话已有任务正在执行，消息已进入桌面端队列。');

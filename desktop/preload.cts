@@ -361,6 +361,8 @@ import {
   channelConfigUpdateSchema,
   channelIdSchema,
   channelPairingActionSchema,
+  channelSessionMappingSchema,
+  channelSessionTargetSchema,
   channelStateSnapshotSchema,
   channelStatusSchema,
   channelTestRequestSchema,
@@ -420,6 +422,13 @@ const channelsBridge: DesktopChannelsBridge = {
       channelPairingActionSchema.parse(input),
     );
     return channelStateSnapshotSchema.parse(response);
+  },
+  async setSession(input) {
+    const response: unknown = await ipcRenderer.invoke(
+      desktopChannelsIpc.setSession,
+      channelSessionTargetSchema.parse(input),
+    );
+    return channelSessionMappingSchema.parse(response);
   },
   onStatusChanged(callback) {
     if (typeof callback !== 'function') throw new TypeError('A status callback is required.');

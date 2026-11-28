@@ -22,7 +22,7 @@ import {
   type Session,
   type ToolCall,
 } from '../shared/types.js';
-import { dropV11Schema } from './fixtures/downgrade-v11.js';
+import { dropChannelSchema, dropV11Schema } from './fixtures/downgrade-v11.js';
 
 const at = '2026-11-27T12:00:00.000Z';
 const config = {
@@ -203,7 +203,7 @@ test('v11 upgrades a v10 database in place, keeps rowids and rolls a failed migr
         LATEST_SCHEMA_VERSION,
       );
       expected = tables.map((table) => rows(store.db, `SELECT rowid,id,data FROM ${table}`));
-      store.db.exec(dropV11Schema);
+      store.db.exec(dropV11Schema + dropChannelSchema);
       store.db.exec('PRAGMA user_version=10;');
     } finally {
       store.close();

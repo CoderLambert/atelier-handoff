@@ -38,6 +38,7 @@ import type {
   InboundMessageHandler,
 } from '../desktop/channels/types.mjs';
 import { Store } from '../server/store.js';
+import { desktopT } from '../desktop/host/i18n.mjs';
 
 function createMemoryBindingStore(): PairingBindingStore {
   const map = new Map<string, ChannelBinding>();
@@ -67,29 +68,29 @@ function createMemorySessionStore(): SessionRouterStore & { createdCount: number
     async getChannelSession(channel: ChannelId, chatId: string) {
       return sessions.get(`${channel}:${chatId}`) ?? null;
     },
-    async upsertChannelSession(input: {
-      channel: ChannelId;
-      chatId: string;
-      atelierSessionId: string;
-      workspacePath: string;
-      projectId: string;
-    }) {
+    async resolveChannelSession({
+      channel,
+      chatId,
+      fresh,
+    }: Parameters<SessionRouterStore['resolveChannelSession']>[0]) {
+      const current = sessions.get(`${channel}:${chatId}`);
+      if (current && !fresh) return current;
+      store.createdCount += 1;
       const mapping: ChannelSessionMapping = {
-        ...input,
+        channel,
+        chatId,
+        projectId: 'channel-assistant',
+        workspacePath: '/workspace/demo',
+        atelierSessionId: `sess-${store.createdCount}-abcdef`,
         updatedAt: new Date().toISOString(),
+        assistantSessionId: null,
+        routeRevision: 'revision',
       };
-      sessions.set(`${input.channel}:${input.chatId}`, mapping);
+      sessions.set(`${channel}:${chatId}`, mapping);
       return mapping;
     },
-    async deleteChannelSession(channel: ChannelId, chatId: string) {
-      return sessions.delete(`${channel}:${chatId}`);
-    },
-    async getDefaultWorkspace() {
-      return { projectId: 'proj-default', workspacePath: '/workspace/demo' };
-    },
-    async createAtelierSession(projectId: string, _title: string) {
-      store.createdCount += 1;
-      return { id: `sess-${store.createdCount}-abcdef`, projectId };
+    async setChannelSession() {
+      throw new Error('unused');
     },
   };
   return store;
@@ -206,7 +207,7 @@ test('SessionRouter intercepts /new, /stop, /status without forwarding to LLM an
   assert.equal(parseSlashCommand('hello world'), null);
 
   const store = createMemorySessionStore();
-  const router = new SessionRouter(store);
+  const router = new SessionRouter(store, desktopT);
   let stopCalled = 0;
   let running = false;
   router.setRunHooks({
@@ -233,32 +234,32 @@ test('SessionRouter intercepts /new, /stop, /status without forwarding to LLM an
   });
 
   // /status before any session
-  const st0 = await router.routeMessage(makeMsg('/status'));
+  const st0 = await router.routeMessage(makeMsg('/status'), 'binding');
   assert.equal(st0.kind, 'command');
   assert.ok(st0.replyText.includes('空闲'));
   assert.equal(store.createdCount, 0);
 
   // Normal message lazily creates a session and forwards
-  const fwd1 = await router.routeMessage(makeMsg('帮我检查仓库状态'));
+  const fwd1 = await router.routeMessage(makeMsg('帮我检查仓库状态'), 'binding');
   assert.equal(fwd1.kind, 'forward');
   assert.equal(fwd1.mapping.atelierSessionId, 'sess-1-abcdef');
   assert.equal(fwd1.mapping.workspacePath, '/workspace/demo');
 
   // Second normal message reuses same session
-  const fwd2 = await router.routeMessage(makeMsg('再看一下 git log'));
+  const fwd2 = await router.routeMessage(makeMsg('再看一下 git log'), 'binding');
   assert.equal(fwd2.kind, 'forward');
   assert.equal(fwd2.mapping.atelierSessionId, 'sess-1-abcdef');
   assert.equal(store.createdCount, 1);
 
   // /stop when running aborts without creating session or entering LLM
   running = true;
-  const stopRes = await router.routeMessage(makeMsg('/stop'));
+  const stopRes = await router.routeMessage(makeMsg('/stop'), 'binding');
   assert.equal(stopRes.kind, 'command');
   assert.equal(stopCalled, 1);
   assert.ok(stopRes.replyText.includes('中止'));
 
   // /new creates a fresh session in the same workspace
-  const newRes = await router.routeMessage(makeMsg('/new'));
+  const newRes = await router.routeMessage(makeMsg('/new'), 'binding');
   assert.equal(newRes.kind, 'command');
   assert.equal(store.createdCount, 2);
   assert.ok(newRes.replyText.includes('sess-2-a'));
@@ -288,25 +289,25 @@ test('ChannelManager end-to-end with SQLite Store, PairingGuard, and SessionRout
       async getChannelSession(channel, chatId) {
         return sqliteStore.channels.getSession(channel, chatId) ?? null;
       },
-      async upsertChannelSession(input) {
+      async resolveChannelSession({ channel, chatId }) {
         return sqliteStore.channels.upsertSession({
-          ...input,
+          channel,
+          chatId,
+          atelierSessionId: 'sess-sqlite-001',
+          projectId: 'p1',
+          workspacePath: '/repo/demo',
           updatedAt: new Date().toISOString(),
+          routeRevision: 'revision',
+          assistantSessionId: null,
         });
       },
-      async deleteChannelSession(channel, chatId) {
-        return sqliteStore.channels.deleteSession(channel, chatId);
-      },
-      async getDefaultWorkspace() {
-        return { projectId: 'p1', workspacePath: '/repo/demo' };
-      },
-      async createAtelierSession(projectId) {
-        return { id: 'sess-sqlite-001', projectId };
+      async setChannelSession() {
+        throw new Error('unused');
       },
     };
 
     const guard = new PairingGuard(bindingStore);
-    const router = new SessionRouter(sessionStore);
+    const router = new SessionRouter(sessionStore, desktopT);
     const manager = new ChannelManager(
       new ChannelSecretStore(dir, memoryCredentials(), unexpectedLegacyRead),
       new ChannelConfigStore(dir),
@@ -338,7 +339,7 @@ test('ChannelManager end-to-end with SQLite Store, PairingGuard, and SessionRout
 
     // Bound user now gets /status response
     await adapter.simulateInbound(baseMsg);
-    assert.ok(adapter.sent.at(-1)?.text.includes('当前通道状态'));
+    assert.ok(adapter.sent.at(-1)?.text.includes('独立对话'));
 
     // grammY waits for one handler before delivering the next update.
     let endRun = () => {};

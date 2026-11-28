@@ -1,13 +1,15 @@
 /**
  * @file 绑定外部消息通道的受信任 Electron IPC 处理器与状态/配对推送。
- * @implementation 校验渲染进程来源，将通道配置、连接测试、启停、配对审批、解绑与实时事件同步给设置页。
- * @updated 2026-11-28T11:15:00+08:00
+ * @implementation 校验渲染进程来源和参数，转发配置、连接测试、启停、配对、解绑与会话关联，并推送实时状态。
+ * @updated 2026-11-29T03:00:49+08:00
  */
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import {
   channelConfigUpdateSchema,
   channelIdSchema,
   channelPairingActionSchema,
+  channelSessionMappingSchema,
+  channelSessionTargetSchema,
   channelStateSnapshotSchema,
   channelStatusSchema,
   channelTestRequestSchema,
@@ -97,6 +99,12 @@ export function bindChannelsIpc(manager: ChannelManager, host: ChannelsIpcHost):
     );
   });
 
+  ipcMain.handle(desktopChannelsIpc.setSession, async (event, input: unknown) => {
+    assertTrusted(event);
+    const parsed = channelSessionTargetSchema.parse(input);
+    return channelSessionMappingSchema.parse(await manager.setSession(parsed));
+  });
+
   return () => {
     unbindStatus();
     unbindPairing();
@@ -107,5 +115,6 @@ export function bindChannelsIpc(manager: ChannelManager, host: ChannelsIpcHost):
     ipcMain.removeHandler(desktopChannelsIpc.approvePairing);
     ipcMain.removeHandler(desktopChannelsIpc.rejectPairing);
     ipcMain.removeHandler(desktopChannelsIpc.unbind);
+    ipcMain.removeHandler(desktopChannelsIpc.setSession);
   };
 }

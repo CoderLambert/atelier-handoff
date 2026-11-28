@@ -147,6 +147,8 @@ test('SQLite v16 migration creates channel_bindings and channel_sessions with CR
       projectId: 'project-1',
       workspacePath: '/tmp/work',
       updatedAt: new Date().toISOString(),
+      routeRevision: '',
+      assistantSessionId: null,
     });
     assert.equal(
       store.repos.channels.getSession('telegram', '998877')?.atelierSessionId,

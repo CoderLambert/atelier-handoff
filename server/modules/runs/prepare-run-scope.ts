@@ -1,8 +1,9 @@
 /**
  * @file 解析运行的智能体、Skill、MCP 和浏览器授权范围。
- * @implementation 按可选 Skill ID 范围解析扩展并生成授权指纹，冻结首次解析结果，提供重新计算的闭包供落库前复核。
- * @updated 2026-11-27T02:25:28+08:00
+ * @implementation 解析扩展与浏览器授权并生成可复核的授权指纹，独立助手不继承扩展或浏览器授权。
+ * @updated 2026-11-29T03:00:49+08:00
  */
+import { channelAssistantProjectId } from '../../../shared/channels.js';
 import { AppError, type Session } from '../../../shared/types.js';
 import type { AgentProfiles } from '../../agent-profiles.js';
 import { agentCapabilitiesFor, resolveAgentExtensions } from '../../agent-scope.js';
@@ -71,7 +72,7 @@ export function prepareRunScope({
       executor === 'project-v1' && request.mode === 'edit' && request.approvalMode === 'automatic',
     );
   const resolveExtensions = () => {
-    if (retryOf) return null;
+    if (retryOf || projectId === channelAssistantProjectId) return null;
     const context = skillInputs();
     const snapshot = inheritance.snapshot(context, true);
     const selections = resolveSkillSelections(snapshot, request.extensionSelections);
@@ -96,7 +97,9 @@ export function prepareRunScope({
   const resolveScope = (currentBundle: ReturnType<typeof resolveExtensions>) => {
     const skills: RunSkill[] = currentBundle?.skills ?? [];
     const policy =
-      !retryOf && (!capabilities || capabilities.includes('browser'))
+      !retryOf &&
+      projectId !== channelAssistantProjectId &&
+      (!capabilities || capabilities.includes('browser'))
         ? browserAccess.read(projectId)
         : undefined;
     const browserRevision =

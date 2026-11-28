@@ -291,8 +291,8 @@ const channelSecrets = new ChannelSecretStore(
 const channelConfigs = new ChannelConfigStore(regularProfile);
 const channelServerClient = new ChannelServerClient(() => runtimeConnection);
 const channelPairingGuard = new PairingGuard(channelServerClient);
-const channelSessionRouter = new SessionRouter(channelServerClient);
-const channelHarnessBridge = new HarnessBridge(channelServerClient);
+const channelSessionRouter = new SessionRouter(channelServerClient, desktopT);
+const channelHarnessBridge = new HarnessBridge(channelServerClient, desktopT);
 channelSessionRouter.setRunHooks({
   stopActiveRun: (channel, chatId) => channelHarnessBridge.stopActiveRun(channel, chatId),
   isRunActive: (channel, chatId) => channelHarnessBridge.isRunActive(channel, chatId),
@@ -300,9 +300,10 @@ channelSessionRouter.setRunHooks({
 const channelManager = new ChannelManager(channelSecrets, channelConfigs, {
   pairingGuard: channelPairingGuard,
   sessionRouter: channelSessionRouter,
+  translate: desktopT,
 });
-channelManager.setRoutedHandler((message, mapping, adapter) =>
-  channelHarnessBridge.enqueue(message, mapping, adapter),
+channelManager.setRoutedHandler((message, mapping, adapter, bindingId) =>
+  channelHarnessBridge.enqueue(message, mapping, adapter, bindingId),
 );
 channelManager.registerAdapter(
   new TelegramAdapter({

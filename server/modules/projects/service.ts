@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { basename } from 'node:path';
+import { channelAssistantProjectId } from '../../../shared/channels.js';
 import { AppError, now } from '../../../shared/errors.js';
 import { authorizeRoot, inside } from '../../files.js';
 import type { Store } from '../../store.js';
@@ -16,16 +17,19 @@ export function createProjectService(
 ) {
   async function list() {
     return Promise.all(
-      store.list('projects').map(async (project) => {
-        let available = false;
-        try {
-          available = (await authorizeRoot(project.path)) === project.path;
-        } catch {}
-        return store.update('projects', project.id, {
-          available,
-          branch: available ? await branchFor(project.path) : project.branch,
-        });
-      }),
+      store
+        .list('projects')
+        .filter(({ id }) => id !== channelAssistantProjectId)
+        .map(async (project) => {
+          let available = false;
+          try {
+            available = (await authorizeRoot(project.path)) === project.path;
+          } catch {}
+          return store.update('projects', project.id, {
+            available,
+            branch: available ? await branchFor(project.path) : project.branch,
+          });
+        }),
     );
   }
 

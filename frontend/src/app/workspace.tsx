@@ -311,7 +311,7 @@ export default function Workspace() {
     onSession: nav.openSession,
     onView: nav.openView,
     onNew: () =>
-      project?.available
+      project?.available && ready.data?.projects.some(({ id }) => id === project.id)
         ? void nav.openDraft(project.id).catch(showSessionError)
         : setProjectsOpen(true),
     onProjects: () => {

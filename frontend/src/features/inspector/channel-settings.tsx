@@ -1,7 +1,7 @@
 /**
  * @file 提供设置页中的外部消息通道（Telegram Bot）配置、配对审批与已绑定账号管理卡片。
- * @implementation 通过 window.atelierChannels 桥接安全读写掩码 Token、测试连接、启停开关、实时接收配对请求并支持一键解绑。
- * @updated 2026-11-28T11:20:00+08:00
+ * @implementation 通过桌面桥管理配置、连接、启停、配对和解绑，读取当前会话关系供已绑定账号编辑关联。
+ * @updated 2026-11-29T03:00:49+08:00
  */
 import { useEffect, useId, useState } from 'react';
 import {
@@ -20,6 +20,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useUiTranslation } from '@/i18n';
+import { useChannelSessions } from '@/use-query/channels/use-channel-sessions';
+import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
+import { ChannelSessionSettings } from './channel-session-settings';
 
 const statusBadgeVariant = {
   connected: 'default',
@@ -34,6 +37,8 @@ export function ChannelSettings() {
   const tokenInputId = useId();
   const toggleId = useId();
   const schedulePushId = useId();
+  const bootstrap = useBootstrap();
+  const channelSessions = useChannelSessions('telegram', Boolean(bridge));
 
   const [snapshot, setSnapshot] = useState<ChannelStateSnapshot | null>(null);
   const [loading, setLoading] = useState(Boolean(bridge));
@@ -467,6 +472,24 @@ export function ChannelSettings() {
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {t('settings.channelsChatIdLabel', { chatId: binding.chatId })}
                     </p>
+                    <div className="mt-2">
+                      {channelSessions.isError ? (
+                        <p className="settings-help" role="status">
+                          {t('settings.channelsSessionLoadFailed')}
+                        </p>
+                      ) : channelSessions.data && bootstrap.data ? (
+                        <ChannelSessionSettings
+                          binding={binding}
+                          route={channelSessions.data.find(
+                            ({ chatId }) => chatId === binding.chatId,
+                          )}
+                          projects={bootstrap.data.projects}
+                          sessions={bootstrap.data.sessions}
+                          bridge={bridge}
+                          disabled={rowBusy}
+                        />
+                      ) : null}
+                    </div>
                   </div>
                   <Button
                     type="button"

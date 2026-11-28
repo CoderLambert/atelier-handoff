@@ -4,6 +4,7 @@
  * @updated 2026-11-28T21:12:24+08:00
  */
 import { AppError } from '../../../shared/errors.js';
+import { channelAssistantProjectId } from '../../../shared/channels.js';
 import type { AgentCapability, Run } from '../../../shared/types.js';
 import type { Store } from '../../store.js';
 import { buildTaskPlanGuidance, nativeTaskPlanningTools } from './task-plan-guidance.js';
@@ -14,7 +15,8 @@ export function createRunPlanning(
   verifyCurrent: () => void,
 ) {
   const hasCapability = (capability: AgentCapability) =>
-    !run.agent || run.agent.capabilities.includes(capability);
+    run.projectId !== channelAssistantProjectId &&
+    (!run.agent || run.agent.capabilities.includes(capability));
   const canPlan = run.taskPlanning?.mode !== 'off' && hasCapability('plan');
   const planGuidance = buildTaskPlanGuidance(
     canPlan ? (run.taskPlanning ?? { mode: 'auto' }) : { mode: 'off' },

@@ -1,9 +1,10 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 提交运行时解析本轮模型的任务规划策略，并重新核对授权指纹与 Skill 范围；自动续跑和显式复核沿用队列授权校验。
- * @updated 2026-11-28T21:32:37+08:00
+ * @implementation 创建运行前校验独立助手的纯文本范围与远程路由授权，解析本轮任务规划和授权指纹，并在提交时复核。
+ * @updated 2026-11-29T03:00:49+08:00
  */
 import { randomUUID } from 'node:crypto';
+import { channelAssistantProjectId } from '../../../shared/channels.js';
 import {
   AppError,
   activeStatuses,
@@ -111,13 +112,34 @@ export function createRunStarter({
     raw: unknown,
     retryOf: string | null = null,
     pending?: PendingSessionMessage,
-    { reviewScope = false }: { reviewScope?: boolean } = {},
+    {
+      reviewScope = false,
+      validateChannelRoute,
+    }: {
+      reviewScope?: boolean;
+      validateChannelRoute?: () => void;
+    } = {},
   ): Promise<SendSessionMessageResult> {
     if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
     if (isSessionDeleting(sessionId)) throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
     const intent = pending ? queuedIntent.parse(pending.intent) : undefined;
     const request = intent?.request ?? sessionMessageInput.parse(raw);
     const session = store.get('sessions', sessionId);
+    const assistant = session.projectId === channelAssistantProjectId;
+    if (
+      assistant &&
+      (request.mode !== 'readonly' ||
+        request.executionPreference === 'native-v1' ||
+        request.contextPaths.length ||
+        request.attachmentIds.length ||
+        request.extensionSelections.length)
+    )
+      throw new AppError(
+        'CHANNEL_ASSISTANT_TEXT_ONLY',
+        '独立通道会话只接收文字，不开放项目工具。',
+        403,
+      );
+    validateChannelRoute?.();
     const key = sessionId + ':' + request.idempotencyKey;
     const { extensionSelections: selected, ...requestBase } = request;
     const bodyHash =
@@ -198,6 +220,7 @@ export function createRunStarter({
     }
     const planned = initialScope();
     const validateSession = () => {
+      validateChannelRoute?.();
       if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
       if (isSessionDeleting(sessionId))
         throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
@@ -214,9 +237,19 @@ export function createRunStarter({
       store.update(
         'sessions',
         sessionId,
-        acceptedMessageChanges(latest, session, request, executor, retryOf, bundle?.used),
+        acceptedMessageChanges(
+          latest,
+          session,
+          request,
+          executor,
+          retryOf,
+          bundle?.used,
+          Boolean(validateChannelRoute),
+        ),
       );
     const sendToQueue = (latest: Session): SendSessionMessageResult => {
+      if (validateChannelRoute)
+        throw new AppError('CHANNEL_SESSION_BUSY', '此会话正在桌面端处理任务，请稍后重发。', 409);
       for (const id of request.attachmentIds) {
         const attachment = store.get('attachments', id);
         if (attachment.sessionId !== sessionId || attachment.removed)
@@ -329,7 +362,9 @@ export function createRunStarter({
         store.update('attachments', id, { status: 'used' });
       }
       if (currentScope.browserRevision) run.browserRevision = currentScope.browserRevision;
-      run.taskPlanning = resolveTaskPlanning(store.repos.taskPlanning.read(), model, run.agent);
+      run.taskPlanning = assistant
+        ? { mode: 'off' }
+        : resolveTaskPlanning(store.repos.taskPlanning.read(), model, run.agent);
       store.put('runs', run);
       store.put('messages', {
         id: promptMessageId,

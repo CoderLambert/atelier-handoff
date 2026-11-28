@@ -14,7 +14,7 @@ import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
-import { dropV11Schema } from './fixtures/downgrade-v11.js';
+import { dropChannelSchema, dropV11Schema } from './fixtures/downgrade-v11.js';
 import { fileIdentity } from '../server/modules/git/git-cli.js';
 import {
   commitOperationClaim,
@@ -130,7 +130,7 @@ async function seedV9(directory: string, variant: 'legacy' | 'current') {
       );
     }
     store.db.prepare('UPDATE git_commit_operations SET rowid=rowid*10').run();
-    store.db.exec(dropV11Schema);
+    store.db.exec(dropV11Schema + dropChannelSchema);
   });
   let ddl = await readFile(
     new URL('../server/db/migrations/0009-git-commit-operations.sql', import.meta.url),
@@ -972,7 +972,7 @@ test('v8 upgrade preserves old rows and backup bytes; interrupted v9 DDL rolls b
         retained: null,
         rebuildable: [],
       });
-      store.db.exec(dropV11Schema);
+      store.db.exec(dropV11Schema + dropChannelSchema);
       store.db.exec('DROP TABLE git_commit_operations; PRAGMA user_version=8;');
     });
     const path = join(directory, 'atelier.sqlite');

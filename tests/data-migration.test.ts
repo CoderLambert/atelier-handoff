@@ -34,7 +34,7 @@ import {
   type CommitJournalPrepare,
 } from '../server/modules/git/commit-journal.js';
 import { commitPlanCoordinator } from '../server/modules/git/commit-plan-coordinator.js';
-import { dropV11Schema } from './fixtures/downgrade-v11.js';
+import { dropChannelSchema, dropV11Schema } from './fixtures/downgrade-v11.js';
 import { emptyDraft, now, type Run } from '../shared/types.js';
 
 await test('migrate real application records and files while preserving the rollback copy', async () => {
@@ -609,6 +609,7 @@ await test('migration rejects links anywhere in journal evidence and preserves e
 });
 
 async function downgradeFixture(db: DatabaseSync, version: number) {
+  if (version < 16) db.exec(dropChannelSchema);
   if (version < 11) db.exec(dropV11Schema);
   if (version < 9) db.exec('DROP TABLE git_commit_operations');
   if (version === 9) {

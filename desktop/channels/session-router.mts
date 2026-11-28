@@ -1,26 +1,23 @@
 /**
- * @file 维护外部通道聊天与 Atelier 会话的路由映射并拦截基础指令。
- * @implementation 管理 (channel, chatId) -> (atelierSessionId, workspacePath) 持久化映射，在不进入大模型的情况下处理 /new、/stop、/status 指令。
- * @updated 2026-11-28T11:10:00+08:00
+ * @file 解析外部通道聊天的会话路由并处理基础指令。
+ * @implementation 委托运行时解析或切换会话，按当前范围处理 /new、/stop、/status，并携带路由映射转发普通消息。
+ * @updated 2026-11-29T03:00:49+08:00
  */
-import type { ChannelId, ChannelSessionMapping } from '../../shared/channels.js';
+import { basename } from 'node:path';
+import {
+  channelAssistantProjectId,
+  type ChannelId,
+  type ChannelSessionMapping,
+  type ChannelSessionResolve,
+  type ChannelSessionTarget,
+} from '../../shared/channels.js';
+import type { ChannelSessionTranslation } from './runtime-error.mjs';
 import type { InboundMessage } from './types.mjs';
 
 export interface SessionRouterStore {
   getChannelSession(channel: ChannelId, chatId: string): Promise<ChannelSessionMapping | null>;
-  upsertChannelSession(input: {
-    channel: ChannelId;
-    chatId: string;
-    atelierSessionId: string;
-    workspacePath: string;
-    projectId: string;
-  }): Promise<ChannelSessionMapping>;
-  deleteChannelSession(channel: ChannelId, chatId: string): Promise<boolean>;
-  getDefaultWorkspace(): Promise<{ projectId: string; workspacePath: string } | null>;
-  createAtelierSession(
-    projectId: string,
-    title: string,
-  ): Promise<{ id: string; projectId: string }>;
+  resolveChannelSession(input: ChannelSessionResolve): Promise<ChannelSessionMapping>;
+  setChannelSession(input: ChannelSessionTarget): Promise<ChannelSessionMapping>;
 }
 
 export interface SessionRunHooks {
@@ -44,102 +41,82 @@ export function parseSlashCommand(text: string): '/new' | '/stop' | '/status' | 
 export class SessionRouter {
   private hooks: SessionRunHooks = {};
 
-  constructor(private readonly store: SessionRouterStore) {}
+  constructor(
+    private readonly store: SessionRouterStore,
+    private readonly translate: ChannelSessionTranslation,
+  ) {}
 
   setRunHooks(hooks: SessionRunHooks): void {
     this.hooks = hooks;
   }
 
-  async resolveOrCreateSession(
-    channel: ChannelId,
-    chatId: string,
-    senderName: string,
-  ): Promise<ChannelSessionMapping> {
-    const existing = await this.store.getChannelSession(channel, chatId);
-    if (existing) return existing;
-    return this.createFreshSession(channel, chatId, senderName);
+  set(input: ChannelSessionTarget): Promise<ChannelSessionMapping> {
+    return this.store.setChannelSession(input);
   }
 
-  private async createFreshSession(
-    channel: ChannelId,
-    chatId: string,
-    senderName: string,
-    preferredWorkspace?: { projectId: string; workspacePath: string },
-  ): Promise<ChannelSessionMapping> {
-    const workspace = preferredWorkspace ?? (await this.store.getDefaultWorkspace());
-    if (!workspace) {
-      throw new Error('Atelier 尚未添加任何工作区项目，请先在桌面端添加一个项目后再试。');
-    }
-    const title = `Telegram · ${senderName || chatId}`;
-    const created = await this.store.createAtelierSession(workspace.projectId, title);
-    return this.store.upsertChannelSession({
-      channel,
-      chatId,
-      atelierSessionId: created.id,
-      workspacePath: workspace.workspacePath,
-      projectId: workspace.projectId,
-    });
+  async stop(channel: ChannelId, chatId: string): Promise<boolean> {
+    return (await this.hooks.stopActiveRun?.(channel, chatId)) ?? false;
   }
 
-  async routeMessage(message: InboundMessage): Promise<SessionRouteResult> {
+  private scopeLabel(mapping?: ChannelSessionMapping | null) {
+    return !mapping || mapping.projectId === channelAssistantProjectId
+      ? this.translate('host.channels.sessionAssistant')
+      : this.translate('host.channels.sessionProject', { name: basename(mapping.workspacePath) });
+  }
+
+  async routeMessage(message: InboundMessage, bindingId: string): Promise<SessionRouteResult> {
+    const { channel, chatId } = message;
     const command = parseSlashCommand(message.text);
+    const t = this.translate;
 
     if (command === '/new') {
-      const previous = await this.store.getChannelSession(message.channel, message.chatId);
-      const preferredWorkspace = previous
-        ? { projectId: previous.projectId, workspacePath: previous.workspacePath }
-        : undefined;
-      const fresh = await this.createFreshSession(
-        message.channel,
-        message.chatId,
-        message.senderName,
-        preferredWorkspace,
-      );
+      const fresh = await this.store.resolveChannelSession({
+        channel,
+        chatId,
+        bindingId,
+        fresh: true,
+      });
       return {
         kind: 'command',
         command: '/new',
         replyText: [
-          '✨ 已开启新会话。',
-          `会话 ID：${fresh.atelierSessionId.slice(0, 8)}`,
-          `工作区：${fresh.workspacePath}`,
+          t('host.channels.sessionNew', { id: fresh.atelierSessionId.slice(0, 8) }),
+          this.scopeLabel(fresh),
         ].join('\n'),
       };
     }
 
     if (command === '/stop') {
-      const stopped = (await this.hooks.stopActiveRun?.(message.channel, message.chatId)) ?? false;
+      const stopped = await this.stop(channel, chatId);
       return {
         kind: 'command',
         command: '/stop',
-        replyText: stopped
-          ? '⏹️ 已发送中止请求，正在停止当前任务。'
-          : 'ℹ️ 当前没有正在执行的任务。',
+        replyText: t(stopped ? 'host.channels.sessionStopping' : 'host.channels.sessionIdle'),
       };
     }
 
     if (command === '/status') {
-      const existing = await this.store.getChannelSession(message.channel, message.chatId);
-      const running = this.hooks.isRunActive?.(message.channel, message.chatId) ?? false;
-      const lines = [
-        '📊 当前通道状态',
-        `运行状态：${running ? '执行中' : '空闲'}`,
-        existing
-          ? `当前会话：${existing.atelierSessionId.slice(0, 8)}`
-          : '当前会话：尚未创建（发送任意消息或 /new 自动创建）',
-        ...(existing ? [`工作区：${existing.workspacePath}`] : []),
-      ];
+      const existing = await this.store.getChannelSession(channel, chatId);
+      const running = this.hooks.isRunActive?.(channel, chatId) ?? false;
       return {
         kind: 'command',
         command: '/status',
-        replyText: lines.join('\n'),
+        replyText: [
+          t(running ? 'host.channels.sessionRunning' : 'host.channels.sessionIdle'),
+          this.scopeLabel(existing),
+          existing
+            ? t('host.channels.sessionCurrent', { id: existing.atelierSessionId.slice(0, 8) })
+            : t('host.channels.sessionMissing'),
+        ].join('\n'),
       };
     }
 
-    const mapping = await this.resolveOrCreateSession(
-      message.channel,
-      message.chatId,
-      message.senderName,
-    );
+    const mapping = await this.store.resolveChannelSession({
+      channel,
+      chatId,
+      bindingId,
+      fresh: false,
+    });
     return {
       kind: 'forward',
       mapping,

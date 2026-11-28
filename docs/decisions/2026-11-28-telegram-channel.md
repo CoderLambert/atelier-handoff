@@ -2,6 +2,8 @@
 
 凭证和网络传输的当前方案见[桌面消息通道凭证与 Telegram 传输](2026-11-29-desktop-channel-credentials-and-transport.md)。本文件记录历史取舍和 SQLite 设计。
 
+v17 的独立对话、显式项目关联和升级方式见[Telegram 独立对话与项目会话关联](2026-11-29-telegram-session-routing.md)。
+
 ## 背景
 Atelier 需要通过适配器注册表模式接入 Telegram 等外部消息通道，将已授权聊天账号绑定与 `(channel, chatId) -> (atelierSessionId, workspacePath)` 会话映射持久化到现有 SQLite 数据库中。
 

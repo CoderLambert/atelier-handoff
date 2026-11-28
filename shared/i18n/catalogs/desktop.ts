@@ -153,6 +153,41 @@ export const desktop = {
     '等待 Telegram Bot API 响应超时。请检查网络或代理。',
     'The Telegram Bot API took too long to respond. Check your network or proxy.',
   ],
+  'host.channels.sessionAssistant': ['范围：独立对话', 'Scope: standalone chat'],
+  'host.channels.sessionProject': ['项目：{{name}}', 'Project: {{name}}'],
+  'host.channels.sessionNew': ['已开启新会话 {{id}}。', 'Started a new conversation: {{id}}.'],
+  'host.channels.sessionCurrent': ['当前会话：{{id}}', 'Current conversation: {{id}}'],
+  'host.channels.sessionMissing': [
+    '发消息或使用 /new 开始对话。',
+    'Send a message or use /new to start a conversation.',
+  ],
+  'host.channels.sessionIdle': ['当前空闲。', 'No task is running.'],
+  'host.channels.sessionRunning': ['当前正在执行任务。', 'A task is running.'],
+  'host.channels.sessionStopping': ['已发送中止请求。', 'Stop requested.'],
+  'host.channels.sessionChanged': [
+    '会话关联已切换，请在新会话中重发。',
+    'The conversation link changed. Send your message again in the new conversation.',
+  ],
+  'host.channels.sessionBindingChanged': [
+    '当前配对已变化，请重新发送消息。',
+    'The pairing has changed. Send the message again.',
+  ],
+  'host.channels.sessionUnavailable': [
+    '关联会话或项目不可用，请在桌面端重新选择。',
+    'The linked conversation or project is unavailable. Choose another in the desktop app.',
+  ],
+  'host.channels.sessionNewScope': [
+    '当前会话使用特定智能体或独立工作树，请在桌面端选择新的会话。',
+    'This conversation uses a specific agent or worktree. Choose a new conversation in the desktop app.',
+  ],
+  'host.channels.sessionBusy': [
+    '此会话正在桌面端执行任务，请稍后重发。',
+    'The desktop app is running a task in this conversation. Send your message again later.',
+  ],
+  'host.channels.sessionRunFailed': [
+    '⚠️ 无法启动或完成任务：{{message}}',
+    '⚠️ Could not start or finish the task: {{message}}',
+  ],
   'host.tray.tooltip': ['atelier 工作台', 'atelier Workbench'],
   'host.tray.show': ['显示工作台', 'Show atelier'],
   'host.tray.minimizeToTray': ['关闭窗口时最小化到托盘', 'Minimize to tray on close'],

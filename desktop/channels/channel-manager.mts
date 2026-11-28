@@ -9,6 +9,7 @@ import {
   type ChannelConfigUpdate,
   type ChannelId,
   type ChannelSessionMapping,
+  type ChannelSessionTarget,
   type ChannelStateSnapshot,
   type ChannelStatus,
   type ChannelTestResult,
@@ -16,6 +17,7 @@ import {
 import type { ChannelConfigStore } from './config-store.mjs';
 import type { PairingGuard, PairingRequestedListener } from './pairing-guard.mjs';
 import type { ChannelSecretStore } from './secret-store.mjs';
+import { describeChannelError, type ChannelSessionTranslation } from './runtime-error.mjs';
 import type { SessionRouter } from './session-router.mjs';
 import type {
   ChannelAdapter,
@@ -28,11 +30,13 @@ export type RoutedInboundHandler = (
   message: InboundMessage,
   mapping: ChannelSessionMapping,
   adapter: ChannelAdapter,
+  bindingId: string,
 ) => Promise<void> | void;
 
 export interface ChannelManagerOptions {
   pairingGuard?: PairingGuard;
   sessionRouter?: SessionRouter;
+  translate?: ChannelSessionTranslation;
 }
 
 export class ChannelManager {
@@ -43,6 +47,7 @@ export class ChannelManager {
   private routedHandler: RoutedInboundHandler | undefined;
   private readonly pairingGuard: PairingGuard | undefined;
   private readonly sessionRouter: SessionRouter | undefined;
+  private readonly translate: ChannelSessionTranslation | undefined;
 
   constructor(
     private readonly secrets: ChannelSecretStore,
@@ -51,6 +56,7 @@ export class ChannelManager {
   ) {
     this.pairingGuard = options.pairingGuard;
     this.sessionRouter = options.sessionRouter;
+    this.translate = options.translate;
   }
 
   registerAdapter(adapter: ChannelAdapter): void {
@@ -225,7 +231,13 @@ export class ChannelManager {
   async unbindAccount(channel: ChannelId, chatId: string): Promise<ChannelStateSnapshot> {
     if (!this.pairingGuard) throw new Error('配对守卫尚未初始化。');
     await this.pairingGuard.unbind(channel, chatId);
+    await this.sessionRouter?.stop(channel, chatId).catch(() => {});
     return this.getStateSnapshot(channel);
+  }
+
+  async setSession(input: ChannelSessionTarget): Promise<ChannelSessionMapping> {
+    if (!this.sessionRouter) throw new Error('Channel routing is not ready.');
+    return this.sessionRouter.set(input);
   }
 
   async broadcastToBound(
@@ -307,6 +319,7 @@ export class ChannelManager {
 
   private async handleInbound(message: InboundMessage): Promise<void> {
     const adapter = this.getAdapter(message.channel);
+    let bindingId: string | undefined;
 
     if (this.pairingGuard) {
       const access = await this.pairingGuard.checkAccess(message);
@@ -314,15 +327,15 @@ export class ChannelManager {
         await adapter.send(message.chatId, access.replyText);
         return;
       }
+      bindingId = access.binding.id;
     }
 
-    if (this.sessionRouter) {
+    if (this.sessionRouter && bindingId) {
       let routeResult;
       try {
-        routeResult = await this.sessionRouter.routeMessage(message);
+        routeResult = await this.sessionRouter.routeMessage(message, bindingId);
       } catch (error) {
-        const msg = error instanceof Error ? error.message : '会话路由失败。';
-        await adapter.send(message.chatId, `⚠️ ${msg}`);
+        await adapter.send(message.chatId, `⚠️ ${describeChannelError(error, this.translate)}`);
         return;
       }
       if (routeResult.kind === 'command') {
@@ -331,9 +344,9 @@ export class ChannelManager {
       }
       if (this.routedHandler) {
         // Let the adapter receive the next update while the run queue works.
-        void Promise.resolve(this.routedHandler(message, routeResult.mapping, adapter)).catch(
-          (error: unknown) => console.error('[channels] Routed message failed:', error),
-        );
+        void Promise.resolve(
+          this.routedHandler(message, routeResult.mapping, adapter, bindingId),
+        ).catch((error: unknown) => console.error('[channels] Routed message failed:', error));
         return;
       }
       await adapter.send(

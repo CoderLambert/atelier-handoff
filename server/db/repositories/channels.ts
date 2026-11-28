@@ -5,7 +5,12 @@
  */
 import { and, desc, eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import type { ChannelBinding, ChannelId, ChannelSessionMapping } from '../../../shared/channels.js';
+import {
+  channelSessionMappingSchema,
+  type ChannelBinding,
+  type ChannelId,
+  type ChannelSessionMapping,
+} from '../../../shared/channels.js';
 import { channelBindings, channelSessions } from '../schema/channels.js';
 
 export function channelRepository(orm: BetterSQLite3Database) {
@@ -82,28 +87,22 @@ export function channelRepository(orm: BetterSQLite3Database) {
         .from(channelSessions)
         .where(and(eq(channelSessions.channel, channel), eq(channelSessions.chatId, chatId)))
         .get();
-      if (!row) return undefined;
-      return {
-        channel: row.channel as ChannelId,
-        chatId: row.chatId,
-        atelierSessionId: row.atelierSessionId,
-        projectId: row.projectId,
-        workspacePath: row.workspacePath,
-        updatedAt: row.updatedAt,
-      };
+      return row && channelSessionMappingSchema.parse(row);
+    },
+
+    listSessions(channel: ChannelId): ChannelSessionMapping[] {
+      return orm
+        .select()
+        .from(channelSessions)
+        .where(eq(channelSessions.channel, channel))
+        .all()
+        .map((row) => channelSessionMappingSchema.parse(row));
     },
 
     upsertSession(mapping: ChannelSessionMapping): ChannelSessionMapping {
       orm
         .insert(channelSessions)
-        .values({
-          channel: mapping.channel,
-          chatId: mapping.chatId,
-          atelierSessionId: mapping.atelierSessionId,
-          projectId: mapping.projectId,
-          workspacePath: mapping.workspacePath,
-          updatedAt: mapping.updatedAt,
-        })
+        .values(mapping)
         .onConflictDoUpdate({
           target: [channelSessions.channel, channelSessions.chatId],
           set: {
@@ -111,6 +110,8 @@ export function channelRepository(orm: BetterSQLite3Database) {
             projectId: mapping.projectId,
             workspacePath: mapping.workspacePath,
             updatedAt: mapping.updatedAt,
+            routeRevision: mapping.routeRevision,
+            assistantSessionId: mapping.assistantSessionId,
           },
         })
         .run();

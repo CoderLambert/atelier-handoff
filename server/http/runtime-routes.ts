@@ -7,6 +7,7 @@ import type { ServerResponse } from 'node:http';
 import type { AgentProfiles } from '../agent-profiles.js';
 import type { FileRecords } from '../artifacts.js';
 import type { McpSessions } from '../extension-mcp.js';
+import { createChannelSessionRouting } from '../modules/channels/session-routing.js';
 import type { ProjectExtensions } from '../extensions.js';
 import type { GatewayService } from '../modules/gateway/service.js';
 import type { CommitAnalysisSessions } from '../modules/git/commit-analysis-sessions.js';
@@ -154,7 +155,14 @@ export function buildRuntimeRoutes(deps: {
       }),
     }),
     createScheduleRoutes(deps.schedules, deps.scheduleScheduler),
-    createChannelRoutes(store),
+    ...(deps.desktopPaired
+      ? [
+          createChannelRoutes(
+            store,
+            createChannelSessionRouting(store, deps.lifecycle, deps.createRun),
+          ),
+        ]
+      : []),
     createRunRoutes(store, deps.runControls),
     createToolOutputRoutes(store, files),
     createPermissionRoutes(store, deps.permissions),

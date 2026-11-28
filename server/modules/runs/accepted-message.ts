@@ -1,7 +1,7 @@
 /**
  * @file 计算一条消息获接收后的会话草稿更新。
- * @implementation 仅清理提交时仍匹配的草稿，保留原执行偏好、模型和适用的 Skill 选择。
- * @updated 2026-11-26T23:20:03+08:00
+ * @implementation 计算标题与时间更新。通道消息保留桌面草稿，桌面提交仅清理仍匹配的草稿并保留适用的执行偏好。
+ * @updated 2026-11-29T03:00:49+08:00
  */
 import { formatMessageText } from '../../../shared/message-quotes.js';
 import {
@@ -20,11 +20,16 @@ export function acceptedMessageChanges(
   executor: NonNullable<SessionMessageInput['executionPreference']>,
   retryOf: string | null,
   used?: UsedExtension[],
+  preserveDraft = false,
 ): Partial<Session> {
-  const draftText = formatMessageText(latest.draft.text, latest.draft.messageQuotes).trim();
-  return {
+  const metadata = {
     title: latest.title === '新会话' ? request.text.slice(0, 40) : latest.title,
     updatedAt: now(),
+  };
+  if (preserveDraft) return metadata;
+  const draftText = formatMessageText(latest.draft.text, latest.draft.messageQuotes).trim();
+  return {
+    ...metadata,
     ...(JSON.stringify(latest.draft) === JSON.stringify(original.draft) &&
     (!draftText || draftText === request.text)
       ? {

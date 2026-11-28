@@ -74,6 +74,7 @@ const RUNTIME_MIGRATIONS = [
   'server/db/migrations/0014-schedule-execution-preference.sql',
   'server/db/migrations/0015-schedule-model-effort.sql',
   'server/db/migrations/0016-channels.sql',
+  'server/db/migrations/0017-channel-session-routing.sql',
 ];
 // LICENSE from the official Node 24.21.0 distribution, never host /usr/share.
 const NODE_LICENSE_SHA256 = '5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace';

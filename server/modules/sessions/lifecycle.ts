@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { channelAssistantProjectId } from '../../../shared/channels.js';
 import type { GitRestoreRequest } from '../../../shared/git-workbench.js';
 import { AppError, emptyDraft, now, type Session } from '../../../shared/types.js';
 import type { AgentProfiles } from '../../agent-profiles.js';
@@ -67,13 +68,16 @@ export function createSessionLifecycle({
   onSessionArchived,
   onSessionDeleted,
 }: SessionLifecycleOptions) {
-  async function create(input: {
-    projectId: string;
-    agentRevisionId?: string;
-    title?: string;
-    origin?: 'schedule';
-    draftId?: string;
-  }) {
+  async function create(
+    input: {
+      projectId: string;
+      agentRevisionId?: string;
+      title?: string;
+      origin?: 'schedule';
+      draftId?: string;
+    },
+    persist?: (session: Session) => void,
+  ) {
     const project = store.get('projects', input.projectId);
     await resolveProjectPath(project.path, '', { directory: true });
     const session: Session = {
@@ -87,7 +91,7 @@ export function createSessionLifecycle({
       createdAt: now(),
       updatedAt: now(),
       draft:
-        nativeExecution && !input.agentRevisionId
+        nativeExecution && !input.agentRevisionId && project.id !== channelAssistantProjectId
           ? { ...emptyDraft(), mode: 'edit', executionPreference: 'native-v1' }
           : emptyDraft(),
       ...(input.agentRevisionId ? { agentRevisionId: input.agentRevisionId } : {}),
@@ -108,6 +112,7 @@ export function createSessionLifecycle({
       }
       if (input.agentRevisionId) agents.requireReady(project.id, input.agentRevisionId);
       store.put('sessions', session);
+      persist?.(session);
       store.event('session-' + session.id, session.id, 'session.created', {});
       return session;
     });

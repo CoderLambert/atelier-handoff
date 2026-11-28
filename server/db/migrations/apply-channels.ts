@@ -1,10 +1,14 @@
 /**
- * @file 装载 v16 外部消息通道迁移。
- * @implementation 在运行时现有事务内执行固定 SQL 创建 channel_bindings 与 channel_sessions 表。
- * @updated 2026-11-28T10:30:00+08:00
+ * @file 装载外部消息通道及会话路由数据库迁移。
+ * @implementation 在运行时迁移事务内分别执行 v16 建表与 v17 会话路由扩展 SQL。
+ * @updated 2026-11-29T03:01:08+08:00
  */
 import { readFileSync } from 'node:fs';
 
 export function applyChannels(db: { exec(source: string): unknown }): void {
   db.exec(readFileSync(new URL('./0016-channels.sql', import.meta.url), 'utf8'));
+}
+
+export function applyChannelSessionRouting(db: { exec(source: string): unknown }): void {
+  db.exec(readFileSync(new URL('./0017-channel-session-routing.sql', import.meta.url), 'utf8'));
 }

@@ -1,4 +1,3 @@
-import { LATEST_SCHEMA_VERSION } from '../server/store.js';
 /**
  * @file 验证本机 Git 看板、开发会话和暂存提交。
  * @implementation 用独立 SQLite、真实 Git 和回环模型验证工作树生命周期、文件与提交操作，以及工作树和共享引用变动通知。
@@ -19,7 +18,8 @@ import test from 'node:test';
 import { commandsAvailable, runCommand } from '../server/commands.js';
 import { migrateWorkspace } from '../server/data-migration.js';
 import { createApp } from '../server/app.js';
-import { dropV11Schema } from './fixtures/downgrade-v11.js';
+import { dropChannelSchema, dropV11Schema } from './fixtures/downgrade-v11.js';
+import { LATEST_SCHEMA_VERSION } from '../server/store.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const git = (cwd: string, ...args: string[]) =>
@@ -815,7 +815,7 @@ test('v7 databases retain old session drafts and continue reading the original c
       );
       const url = '/api/sessions/' + session.id;
       await request(url, 'PATCH', { draft: { ...session.draft, text: 'Legacy draft' } });
-      app.store.db.exec(dropV11Schema);
+      app.store.db.exec(dropV11Schema + dropChannelSchema);
       app.store.db.exec(
         'DROP TABLE git_commit_operations; DROP TABLE git_session_worktrees; DROP TABLE git_worktree_operations; DROP TABLE git_worktrees; PRAGMA user_version=7;',
       );

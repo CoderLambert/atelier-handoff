@@ -225,6 +225,7 @@ async function verifyResources(
     'resources/runtime/server/db/migrations/0014-schedule-execution-preference.sql',
     'resources/runtime/server/db/migrations/0015-schedule-model-effort.sql',
     'resources/runtime/server/db/migrations/0016-channels.sql',
+    'resources/runtime/server/db/migrations/0017-channel-session-routing.sql',
   ];
   assert.deepEqual(
     [...seen].filter(

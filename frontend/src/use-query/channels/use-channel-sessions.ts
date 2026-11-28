@@ -1,0 +1,23 @@
+/**
+ * @file 查询桌面消息通道的当前会话关联。
+ * @implementation 校验运行时关联列表并接受 SSE 失效，取消请求时回收 HTTP 读取。
+ * @updated 2026-11-29T12:00:00+08:00
+ */
+import { useQuery } from '@tanstack/react-query';
+import { z } from 'zod';
+import { channelSessionMappingSchema, type ChannelId } from '@shared/channels';
+import { api } from '@/api/client';
+import { channelKeys } from './keys';
+
+const response = z.object({ items: z.array(channelSessionMappingSchema) });
+
+export function useChannelSessions(channel: ChannelId, enabled: boolean) {
+  return useQuery({
+    queryKey: channelKeys.sessions(channel),
+    enabled,
+    queryFn: async ({ signal }) =>
+      response.parse(
+        await api(`/api/channels/sessions?channel=${encodeURIComponent(channel)}`, { signal }),
+      ).items,
+  });
+}

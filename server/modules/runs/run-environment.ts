@@ -1,7 +1,7 @@
 /**
  * @file 准备一轮 SDK 的环境、附件视图、临时目录和提示。
- * @implementation 挂载技能与 RTK，组合受控模式的授权、委派和任务规划提示，持有 Shunt 请求标识转发与 OTLP 接收器，并在后台工作结束后释放临时文件。
- * @updated 2026-11-28T21:32:37+08:00
+ * @implementation 准备 SDK 临时环境和受控提示，为独立助手使用纯文本提示，运行结束后清理临时资源。
+ * @updated 2026-11-29T03:00:49+08:00
  */
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -262,7 +262,15 @@ export function buildControlledSystemPrompt(
   approvalInstruction: string,
   delegate: boolean,
   planGuidance: string,
+  assistant = false,
 ): NonNullable<Options['systemPrompt']> {
+  if (assistant)
+    return {
+      type: 'custom',
+      snapshot: false,
+      prompt:
+        '你是 Atelier 消息通道中的文本助手。用用户的语言，基于消息文字直接答复。此会话没有文件或外部工具权限。需要操作项目时，引导用户在桌面设置中关联项目会话。',
+    };
   return {
     type: 'custom',
     snapshot: false,

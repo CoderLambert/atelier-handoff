@@ -1,15 +1,16 @@
 /**
  * @file 编排智能体运行、SDK 会话续接、工具生命周期与取消。
- * @implementation 协调 SDK 流、工具和子任务，将澄清写入会话转录，并在等待回答时拦截新的工具操作。
- * @updated 2026-11-29T00:37:27+08:00
+ * @implementation 协调 SDK 流、工具和子任务，将澄清写入会话转录并在等待回答时拦截工具操作。独立助手按纯文本范围运行。
+ * @updated 2026-11-29T03:01:08+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
 import { confirmedRtkTrace } from './builtin-rtk.js';
 import type { RtkTrace } from '../shared/rtk-trace.js';
-import { query, createSdkMcpServer, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '../shared/bash-execution.js';
+import { channelAssistantProjectId } from '../shared/channels.js';
 import { AppError, now, type Run } from '../shared/types.js';
 import { Store } from './store.js';
 import { PermissionService } from './permissions.js';
@@ -199,6 +200,7 @@ export class AgentRunner implements Runner {
       throw new AppError('NATIVE_EXECUTION_UNAVAILABLE', '此运行不支持本机执行。', 409);
     const automaticApproval = run.approvalMode === 'automatic';
     const project = this.store.get('projects', run.projectId);
+    const assistant = project.id === channelAssistantProjectId;
     const approvalInstruction = automaticApproval
       ? '本轮已启用全工具自动化，应用会自动裁决本轮已授权工具的审批；跨项目 MCP 调用仍需逐次人工审批。按工具返回结果继续任务。'
       : '本轮按工具操作需要逐次审批。';
@@ -323,7 +325,7 @@ export class AgentRunner implements Runner {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const commands = new Set<Promise<unknown>>();
     const toolWork = new Map<Promise<unknown>, string | undefined>();
-    const delegate = process.env.ATELIER_DISABLE_SUBAGENTS !== '1';
+    const delegate = !assistant && process.env.ATELIER_DISABLE_SUBAGENTS !== '1';
     const sdkSessionId = (resumeExisting && session.sdkSessionId) || randomUUID();
     const acceptance = new RunAcceptanceStop(
       run,
@@ -451,7 +453,7 @@ export class AgentRunner implements Runner {
       getStopSubagent: () => live.stopSubagent,
       cleanError: (error, maxChars) => this.clean(error, maxChars),
     });
-    const { mcpTools, bindingGuidance, mcpInputs } = buildRunMcpTools({
+    const { mcpServers, bindingGuidance, mcpInputs } = buildRunMcpTools({
       run,
       projectId: project.id,
       workingDirectory,
@@ -621,14 +623,7 @@ export class AgentRunner implements Runner {
           ...(native ? {} : { settings: { disableSkillShellExecution: true } }),
           plugins: environment.plugins,
           strictMcpConfig: true,
-          mcpServers: {
-            atelier: createSdkMcpServer({
-              name: 'atelier',
-              tools: mcpTools,
-              alwaysLoad: true,
-              timeout: 180000,
-            }),
-          },
+          mcpServers,
           permissionMode: 'default',
           canUseTool: async () => ({ behavior: 'deny', message: '请使用工作台提供的受控工具。' }),
           persistSession: true,
@@ -638,7 +633,12 @@ export class AgentRunner implements Runner {
           ...(resumeExisting ? { resume: sdkSessionId } : { sessionId: sdkSessionId }),
           env: { ...env, CLAUDE_CODE_ENABLE_TASKS: '0' },
           abortController: live.cancellation,
-          systemPrompt: buildControlledSystemPrompt(approvalInstruction, delegate, planGuidance),
+          systemPrompt: buildControlledSystemPrompt(
+            approvalInstruction,
+            delegate,
+            planGuidance,
+            assistant,
+          ),
           ...(native ? nativeSdkOptions(planGuidance) : {}),
           hooks: { ...hooks, ...acceptance.hooks },
           spawnClaudeCodeProcess: processOwner.spawnClaudeCodeProcess,

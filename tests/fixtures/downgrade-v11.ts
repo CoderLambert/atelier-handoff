@@ -1,6 +1,6 @@
 /**
- * @file 提供把当前数据库降回 v10 结构的测试语句。
- * @implementation 按依赖顺序删除 v11 的状态与运行索引及派生列，供旧版本升级夹具先还原再重新迁移。
+ * @file 提供还原旧版数据库表结构的测试语句。
+ * @implementation 移除 v11 派生列、索引及 v16 通道表，让升级夹具与其版本一致。
  * @updated 2026-11-27T20:15:00+08:00
  */
 export const dropV11Schema = `
@@ -12,3 +12,5 @@ export const dropV11Schema = `
   ALTER TABLE permissions DROP COLUMN run_id; ALTER TABLE permissions DROP COLUMN status;
   ALTER TABLE artifacts DROP COLUMN run_id;
 `;
+
+export const dropChannelSchema = 'DROP TABLE channel_sessions; DROP TABLE channel_bindings;';

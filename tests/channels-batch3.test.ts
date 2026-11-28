@@ -26,6 +26,8 @@ import {
 import { PairingGuard, type PairingBindingStore } from '../desktop/channels/pairing-guard.mjs';
 import { ChannelSecretStore } from '../desktop/channels/secret-store.mjs';
 import { memoryCredentials, unexpectedLegacyRead } from './channel-credential-fixture.js';
+import { ChannelRuntimeError, describeChannelError } from '../desktop/channels/runtime-error.mjs';
+import { desktopI18n, desktopT } from '../desktop/host/i18n.mjs';
 import type {
   ChannelAdapter,
   ChannelStatusListener,
@@ -83,8 +85,84 @@ const sampleMapping: ChannelSessionMapping = {
   atelierSessionId: 'sess-100',
   workspacePath: '/repo/demo',
   projectId: 'proj-1',
+  routeRevision: 'revision',
+  assistantSessionId: null,
   updatedAt: new Date().toISOString(),
 };
+
+test('HarnessBridge stops delivering remaining chunks when a route changes mid-send', async () => {
+  let current = true;
+  let onEvent: ((event: RunEvent) => void) | undefined;
+  let started = 0;
+  const bridge = new HarnessBridge(
+    {
+      async isChannelRouteCurrent() {
+        return current;
+      },
+      async isChannelBindingCurrent() {
+        return true;
+      },
+      async startSessionMessage() {
+        started++;
+        onEvent?.({
+          id: 1,
+          seq: 1,
+          runId: 'run',
+          sessionId: sampleMapping.atelierSessionId,
+          type: 'run.finished',
+          at: new Date().toISOString(),
+          payload: { status: 'completed' },
+        });
+        return { runId: 'run' };
+      },
+      async stopRun() {},
+      async getAssistantText() {
+        return 'A'.repeat(3800) + 'B'.repeat(100);
+      },
+      subscribeEvents(listener) {
+        onEvent = listener;
+        return () => {
+          onEvent = undefined;
+        };
+      },
+    },
+    desktopT,
+  );
+  class SwitchingAdapter extends MockTelegramAdapter {
+    override async edit(chatId: string, messageId: string, text: string) {
+      await super.edit(chatId, messageId, text);
+      current = false;
+    }
+  }
+  const adapter = new SwitchingAdapter();
+  const first = bridge.enqueue(makeInbound('First'), sampleMapping, adapter, 'binding');
+  const stale = bridge.enqueue(makeInbound('Stale'), sampleMapping, adapter, 'binding');
+  await Promise.all([first, stale]);
+  assert.deepEqual(
+    adapter.sent.map(({ text }) => text),
+    [THINKING_PLACEHOLDER],
+  );
+  assert.deepEqual(
+    adapter.edits.map(({ text }) => text),
+    ['A'.repeat(3800)],
+  );
+  assert.equal(started, 1);
+});
+
+test('English Telegram route failures use the typed runtime error code', async () => {
+  await desktopI18n.changeLanguage('en');
+  try {
+    assert.match(
+      describeChannelError(
+        new ChannelRuntimeError('关联已归档。', 'CHANNEL_SESSION_UNAVAILABLE'),
+        desktopT,
+      ),
+      /linked conversation or project is unavailable/,
+    );
+  } finally {
+    await desktopI18n.changeLanguage('zh-CN');
+  }
+});
 
 function makeInbound(text: string, chatId = '100'): InboundMessage {
   return {
@@ -119,6 +197,12 @@ test('HarnessBridge sends placeholder, throttles edits, auto-chunks >3800 chars,
   };
 
   const client: HarnessBridgeClient = {
+    async isChannelBindingCurrent() {
+      return true;
+    },
+    async isChannelRouteCurrent() {
+      return true;
+    },
     async startSessionMessage() {
       return { runId: 'run-1' };
     },
@@ -133,10 +217,15 @@ test('HarnessBridge sends placeholder, throttles edits, auto-chunks >3800 chars,
   };
 
   // Use 40ms throttle in unit test for fast deterministic verification
-  const bridge = new HarnessBridge(client, 40, 3800);
+  const bridge = new HarnessBridge(client, desktopT, 40, 3800);
   const adapter = new MockTelegramAdapter();
 
-  const turnPromise = bridge.enqueue(makeInbound('写一份长报告'), sampleMapping, adapter);
+  const turnPromise = bridge.enqueue(
+    makeInbound('写一份长报告'),
+    sampleMapping,
+    adapter,
+    'binding',
+  );
   await new Promise((r) => setTimeout(r, 15));
 
   assert.equal(adapter.sent.length, 1);
@@ -184,6 +273,12 @@ test('HarnessBridge enforces per-chatId serial queue and supports /stop abort', 
   };
 
   const client: HarnessBridgeClient = {
+    async isChannelBindingCurrent() {
+      return true;
+    },
+    async isChannelRouteCurrent() {
+      return true;
+    },
     async startSessionMessage(_sessionId, text) {
       const runId = `run-${startedOrder.length + 1}`;
       startedOrder.push(`${runId}:${text}`);
@@ -202,11 +297,11 @@ test('HarnessBridge enforces per-chatId serial queue and supports /stop abort', 
     },
   };
 
-  const bridge = new HarnessBridge(client, 30, 3800);
+  const bridge = new HarnessBridge(client, desktopT, 30, 3800);
   const adapter = new MockTelegramAdapter();
 
-  const p1 = bridge.enqueue(makeInbound('任务一'), sampleMapping, adapter);
-  const p2 = bridge.enqueue(makeInbound('任务二'), sampleMapping, adapter);
+  const p1 = bridge.enqueue(makeInbound('任务一'), sampleMapping, adapter, 'binding');
+  const p2 = bridge.enqueue(makeInbound('任务二'), sampleMapping, adapter, 'binding');
 
   await new Promise((r) => setTimeout(r, 15));
   // Only task 1 should have started; task 2 waits in the serial queue

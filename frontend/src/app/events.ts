@@ -6,6 +6,8 @@
 import { useEffect, useEffectEvent } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import type { RunEvent, RunStatus } from '@shared/types';
+import { channelIdSchema } from '@shared/channels';
+import { channelKeys } from '@/use-query/channels/keys';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import { notifyRunFinished } from '@/notifications';
 import { actions, store } from './store';
@@ -76,6 +78,7 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
         keys.artifacts,
         keys.trace,
         keys.schedules,
+        channelKeys.all,
         ['snapshot'],
       );
     }
@@ -125,6 +128,10 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       }
       if (event.type === 'session.deleted' && typeof event.payload?.sessionId === 'string') {
         store.dispatch(actions.acknowledgeRunOutcome(event.payload.sessionId));
+      }
+      if (event.type === 'channel.session.changed') {
+        const channel = channelIdSchema.safeParse(event.payload?.channel);
+        if (channel.success) schedule(channelKeys.sessions(channel.data));
       }
       if (
         event.type === 'project.bound' ||
