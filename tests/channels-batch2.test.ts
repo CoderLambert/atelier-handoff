@@ -1,12 +1,14 @@
 /**
  * @file 验证 Batch 2：PairingGuard 配对鉴权与解绑、SessionRouter 会话映射与指令拦截、以及 ChannelManager 串联流程。
- * @updated 2026-11-28T11:25:00+08:00
+ * @implementation 用模拟适配器和临时数据库验证配对与路由，覆盖当前任务未完成时接收并处理 /stop。
+ * @updated 2026-11-29T01:26:03+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import type {
   ChannelBinding,
   ChannelId,
@@ -341,6 +343,42 @@ test('ChannelManager end-to-end with SQLite Store, PairingGuard, and SessionRout
     // Bound user now gets /status response
     await adapter.simulateInbound(baseMsg);
     assert.ok(adapter.sent.at(-1)?.text.includes('当前通道状态'));
+
+    // grammY waits for one handler before delivering the next update.
+    let endRun = () => {};
+    const activeRun = new Promise<void>((resolve) => {
+      endRun = resolve;
+    });
+    let confirmStart = () => {};
+    const started = new Promise<void>((resolve) => {
+      confirmStart = resolve;
+    });
+    manager.setRoutedHandler(() => {
+      confirmStart();
+      return activeRun;
+    });
+    router.setRunHooks({
+      async stopActiveRun() {
+        endRun();
+        return true;
+      },
+    });
+    let inboundReleased = false;
+    const inbound = adapter
+      .simulateInbound({ ...baseMsg, messageId: '2', text: '长任务' })
+      .then(() => {
+        inboundReleased = true;
+      });
+    try {
+      await started;
+      await nextTurn();
+      assert.equal(inboundReleased, true, 'the active run must release the polling handler');
+      await adapter.simulateInbound({ ...baseMsg, messageId: '3', text: '/stop' });
+      assert.match(adapter.sent.at(-1)?.text ?? '', /已发送中止请求/u);
+    } finally {
+      endRun();
+      await inbound;
+    }
 
     // Unbind revokes access immediately
     const unboundSnap = await manager.unbindAccount('telegram', '777');

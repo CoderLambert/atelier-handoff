@@ -1,8 +1,8 @@
 #!/usr/bin/env -S tsx
 /**
  * @file 组织已安装 Linux 应用的冒烟验收。
- * @implementation 在隔离环境运行验收驱动，核对 SQLite、PTY 和 RTK 资源清单及完整性。
- * @updated 2026-11-26T04:17:21+08:00
+ * @implementation 在隔离环境运行安装态验收驱动，核对 SQLite 原生绑定与迁移、PTY 和 RTK 资源。
+ * @updated 2026-11-29T01:33:00+08:00
  */
 // Controller only. esbuild emits the driver into a private test-resource directory;
 // neither the driver nor its dependencies are copied into the distributed app.
@@ -224,6 +224,7 @@ async function verifyResources(
     'resources/runtime/server/db/migrations/0013-schedule-triggers.sql',
     'resources/runtime/server/db/migrations/0014-schedule-execution-preference.sql',
     'resources/runtime/server/db/migrations/0015-schedule-model-effort.sql',
+    'resources/runtime/server/db/migrations/0016-channels.sql',
   ];
   assert.deepEqual(
     [...seen].filter(

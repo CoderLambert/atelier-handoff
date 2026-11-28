@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * @file 构建 Linux x64 应用发布包。
- * @implementation 校验运行时、RTK、终端依赖和许可证，核对暂存与发行工件的资源、哈希和模式。
- * @updated 2026-11-26T04:17:21+08:00
+ * @implementation 使用共享选项构建主进程，校验随包的迁移、运行时、终端依赖和许可证，核对发行工件的资源、哈希和模式。
+ * @updated 2026-11-29T01:33:00+08:00
  */
 // Linux x64/glibc only: build the production frontend, then run with tsx.
 // Uses installed runtimes and one pinned RTK archive/cache; no dependency installs, root, or git.
@@ -27,6 +27,7 @@ import { createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { builtinModules } from 'node:module';
+import { desktopMainBuildOptions } from '../desktop-main-build-options.mjs';
 import { delimiter, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
@@ -68,6 +69,7 @@ const RUNTIME_MIGRATIONS = [
   'server/db/migrations/0013-schedule-triggers.sql',
   'server/db/migrations/0014-schedule-execution-preference.sql',
   'server/db/migrations/0015-schedule-model-effort.sql',
+  'server/db/migrations/0016-channels.sql',
 ];
 // LICENSE from the official Node 24.21.0 distribution, never host /usr/share.
 const NODE_LICENSE_SHA256 = '5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace';
@@ -547,6 +549,7 @@ async function compileDesktop(entry: string, outfile: string, preload: boolean):
     external: ['electron'],
     platform: 'node',
     format: preload ? 'cjs' : 'esm',
+    ...(preload ? {} : desktopMainBuildOptions),
     target: 'node24',
     sourcemap: false,
     legalComments: 'eof',

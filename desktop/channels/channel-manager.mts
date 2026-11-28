@@ -1,7 +1,7 @@
 /**
  * @file 通道适配器注册表与生命周期管理器。
- * @implementation 不直接依赖任何协议库（如 grammY），统一管理配置、密文 Token、配对鉴权、会话路由、启停恢复与状态事件广播。
- * @updated 2026-11-28T11:15:00+08:00
+ * @implementation 管理配置、密文 Token、配对、路由及启停。派发已路由消息后释放接收入口，允许后续指令继续处理。
+ * @updated 2026-11-29T01:26:03+08:00
  */
 import {
   maskBotToken,
@@ -325,7 +325,10 @@ export class ChannelManager {
         return;
       }
       if (this.routedHandler) {
-        await this.routedHandler(message, routeResult.mapping, adapter);
+        // Let the adapter receive the next update while the run queue works.
+        void Promise.resolve(this.routedHandler(message, routeResult.mapping, adapter)).catch(
+          (error: unknown) => console.error('[channels] Routed message failed:', error),
+        );
         return;
       }
       await adapter.send(
