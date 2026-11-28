@@ -31,6 +31,7 @@ import {
   outputPointer,
 } from '../../tool-output-context.js';
 import type { LiveTurnCoordinator } from './live-turn-coordinator.js';
+import type { ParseMcpInput } from './mcp-tools/types.js';
 import type { RunEnvironment } from './run-environment.js';
 import type { RunTranscriptLedger } from './run-transcript-ledger.js';
 import type { ToolInvocationGate } from './tool-invocation-gate.js';
@@ -64,7 +65,7 @@ export interface RunToolHooksDeps {
   turn: LiveTurnCoordinator;
   ledger: RunTranscriptLedger;
   toolGate: ToolInvocationGate;
-  permittedMcp: Set<string>;
+  mcpInputs: ReadonlyMap<string, ParseMcpInput>;
   exploreTools: string[];
   workerTools: string[];
   pagedOutputIds: Set<string>;
@@ -126,7 +127,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     turn,
     ledger,
     toolGate,
-    permittedMcp,
+    mcpInputs,
     exploreTools,
     workerTools,
     pagedOutputIds,
@@ -213,9 +214,11 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
           throw new AppError('BASH_CONTROL_UNAVAILABLE', '任务不属于本轮可停止的 Bash 命令。', 409);
       } else if (
         !(native && nativeWorkTools.includes(event.tool_name)) &&
-        !permittedMcp.has(event.tool_name)
+        !mcpInputs.has(event.tool_name)
       )
         throw new Error('工具未开放。');
+      const parseMcpInput = mcpInputs.get(event.tool_name);
+      const ticketArgs = parseMcpInput?.(args);
       createTool(
         id,
         event.tool_name,
@@ -257,13 +260,14 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
           }
         }
       }
-      const updatedInput = permittedMcp.has(event.tool_name)
+      const updatedInput = ticketArgs
         ? {
+            // Forward the original input so the SDK applies the schema only once.
             ...args,
             atelierTicket: toolGate.issue(
               id,
               event.tool_name,
-              args,
+              ticketArgs,
               actor?.id,
               event.session_id === sdkSessionId ? event.prompt_id : undefined,
             ),
@@ -309,7 +313,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     const id = appToolId(event.tool_use_id, event.agent_id);
     let replacement: ReturnType<typeof nativeOutputReplacement>;
     let logNote: string | undefined;
-    if (!permittedMcp.has(event.tool_name)) {
+    if (!mcpInputs.has(event.tool_name)) {
       const response = event.tool_response;
       const raw = JSON.stringify(response) ?? '';
       if (event.tool_name === 'Bash' && bash && event.session_id === sdkSessionId) {

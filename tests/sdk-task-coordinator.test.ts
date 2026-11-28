@@ -8,11 +8,7 @@ import test from 'node:test';
 import type { ToolCall } from '../shared/types.js';
 import { NativeBashTasks } from '../server/native-bash.js';
 import { SdkTaskCoordinator } from '../server/modules/runs/sdk-task-coordinator.js';
-import {
-  callHash,
-  ProjectWrites,
-  ToolInvocationGate,
-} from '../server/modules/runs/tool-invocation-gate.js';
+import { ProjectWrites, ToolInvocationGate } from '../server/modules/runs/tool-invocation-gate.js';
 import { SubagentRun } from '../server/subagent-run.js';
 import {
   checkpointReference,
@@ -27,14 +23,8 @@ test('ToolInvocationGate enforces one-time hash-bound tickets and actor revocati
   const activeActors = new Set(['sub-a', 'sub-b']);
   const gate = new ToolInvocationGate((id) => activeActors.has(id));
 
-  assert.equal(
-    callHash('mcp__atelier__list_files', {}),
-    callHash('mcp__atelier__list_files', { path: '' }),
-  );
-  assert.equal(
-    callHash('mcp__atelier__write_file', { b: 2, a: 1 }),
-    callHash('mcp__atelier__write_file', { a: 1, b: 2 }),
-  );
+  const sorted = gate.issue('tool-sort', 'mcp__atelier__write_file', { b: 2, a: 1 });
+  assert.equal(gate.claim(sorted, 'mcp__atelier__write_file', { a: 1, b: 2 })?.id, 'tool-sort');
 
   const mainTicket = gate.issue('tool-main', 'mcp__atelier__write_file', { path: 'a.txt' });
   // Mismatched tool name or arguments do not consume the ticket.
@@ -58,7 +48,7 @@ test('ToolInvocationGate enforces one-time hash-bound tickets and actor revocati
   assert.equal(gate.claim(ticketB, 'mcp__atelier__read_file', { path: 'y' }), undefined);
 
   // clear() revokes remaining tickets.
-  const remaining = gate.issue('tool-c', 'mcp__atelier__list_files', {});
+  const remaining = gate.issue('tool-c', 'mcp__atelier__list_files', { path: '' });
   gate.clear();
   assert.equal(gate.claim(remaining, 'mcp__atelier__list_files', { path: '' }), undefined);
 });

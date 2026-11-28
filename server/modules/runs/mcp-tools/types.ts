@@ -29,6 +29,7 @@ import type {
 import type { ScheduleService } from '../../schedules/service.js';
 
 export type McpTools = NonNullable<Parameters<typeof createSdkMcpServer>[0]['tools']>;
+export type ParseMcpInput = (input: Record<string, unknown>) => Record<string, unknown>;
 
 export type CustomToolRegistrar = <S extends z.ZodRawShape>(
   name: string,

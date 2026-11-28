@@ -14,10 +14,10 @@ export interface ToolTicketEntry {
   sdkPromptId?: string;
 }
 
-export function callHash(name: string, args: Record<string, unknown>): string {
+function callHash(args: Record<string, unknown>): string {
   return fingerprint(
     JSON.stringify(
-      name === 'mcp__atelier__list_files' ? { ...args, path: args.path ?? '' } : args,
+      args,
       (_key, value) =>
         value && typeof value === 'object' && !Array.isArray(value)
           ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
@@ -43,7 +43,7 @@ export class ToolInvocationGate {
     this.tickets.set(ticket, {
       id,
       name,
-      hash: callHash(name, args),
+      hash: callHash(args),
       subagentId,
       ...(sdkPromptId && { sdkPromptId }),
     });
@@ -53,7 +53,7 @@ export class ToolInvocationGate {
   claim(ticket: unknown, name: string, args: Record<string, unknown>): ToolTicketEntry | undefined {
     if (typeof ticket !== 'string') return undefined;
     const entry = this.tickets.get(ticket);
-    if (!entry || entry.name !== name || entry.hash !== callHash(name, args)) return undefined;
+    if (!entry || entry.name !== name || entry.hash !== callHash(args)) return undefined;
     this.tickets.delete(ticket);
     if (!entry.subagentId || this.isActorActive(entry.subagentId)) return entry;
     return undefined;

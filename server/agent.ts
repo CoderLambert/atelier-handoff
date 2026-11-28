@@ -451,7 +451,7 @@ export class AgentRunner implements Runner {
       getStopSubagent: () => live.stopSubagent,
       cleanError: (error, maxChars) => this.clean(error, maxChars),
     });
-    const { mcpTools, bindingGuidance } = buildRunMcpTools({
+    const { mcpTools, bindingGuidance, mcpInputs } = buildRunMcpTools({
       run,
       projectId: project.id,
       workingDirectory,
@@ -495,9 +495,8 @@ export class AgentRunner implements Runner {
     });
     if (bindingGuidance.length)
       this.store.event(run.id, session.id, 'skill.tools_resolved', { entries: bindingGuidance });
-    const permittedMcp = new Set(mcpTools.map((item) => 'mcp__atelier__' + item.name));
     const localTools = (names: string[]) =>
-      names.map((name) => `mcp__atelier__${name}`).filter((name) => permittedMcp.has(name));
+      names.map((name) => `mcp__atelier__${name}`).filter((name) => mcpInputs.has(name));
     const exploreTools = [
       ...(native ? nativeReadTools.filter((name) => name !== 'Read') : []),
       ...(allowed('read') || documentPaths.size ? ['Read'] : []),
@@ -557,7 +556,7 @@ export class AgentRunner implements Runner {
         turn,
         ledger,
         toolGate,
-        permittedMcp,
+        mcpInputs,
         exploreTools,
         workerTools,
         pagedOutputIds,
