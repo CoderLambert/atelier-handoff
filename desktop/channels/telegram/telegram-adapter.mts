@@ -1,7 +1,7 @@
 /**
  * @file 基于 grammY Long Polling 实现 Telegram Bot 通道适配器。
- * @implementation 用 grammY Web 入口和宿主提供的标准 Fetch 执行连接测试、轮询和消息发送，返回脱敏错误。
- * @updated 2026-11-29T02:06:38+08:00
+ * @implementation 用 grammY 和宿主提供的 Fetch 测试、轮询与发送，核对私聊发件人和聊天 ID 并返回脱敏错误。
+ * @updated 2026-11-29T04:09:58+08:00
  */
 import { Bot, GrammyError, HttpError, type ApiClientOptions } from 'grammy/web';
 import type { desktop } from '../../../shared/i18n/catalogs/desktop.js';
@@ -169,6 +169,7 @@ export class TelegramAdapter implements ChannelAdapter {
         senderId: String(from?.id ?? ctx.chat.id),
         senderName,
         senderUsername: from?.username ? `@${from.username}` : null,
+        privateChat: ctx.chat.type === 'private' && from?.id === ctx.chat.id && !from.is_bot,
         text,
         receivedAt: new Date(ctx.message.date * 1000).toISOString(),
       };

@@ -231,7 +231,6 @@ export class ChannelManager {
   async unbindAccount(channel: ChannelId, chatId: string): Promise<ChannelStateSnapshot> {
     if (!this.pairingGuard) throw new Error('配对守卫尚未初始化。');
     await this.pairingGuard.unbind(channel, chatId);
-    await this.sessionRouter?.stop(channel, chatId).catch(() => {});
     return this.getStateSnapshot(channel);
   }
 

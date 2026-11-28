@@ -1,13 +1,16 @@
 /**
  * @file 管理已配对聊天的独立会话与显式项目会话关联。
- * @implementation 在运行时解析会话归属，原子创建会话和路由，并在远程运行提交前复核路由版本。
- * @updated 2026-11-29T12:00:00+08:00
+ * @implementation 持久化版本化路由及模式，校验配对与私聊授权，切换或解绑时按路由停止旧运行。
+ * @updated 2026-11-29T04:09:58+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  canConfigurePrivateTelegramMode,
   channelAssistantProjectId,
+  channelModeRequiresPrivateChat,
+  type ChannelExecutionMode,
   type ChannelId,
   type ChannelSessionMapping,
   type ChannelSessionMessage,
@@ -15,19 +18,37 @@ import {
   type ChannelSessionTarget,
 } from '../../../shared/channels.js';
 import { AppError, now, type Session } from '../../../shared/types.js';
+import type { AgentProfiles } from '../../agent-profiles.js';
 import { resolveProjectPath } from '../../files.js';
 import type { Store } from '../../store.js';
+import type { RunControls } from '../runs/controls.js';
 import type { StartRun } from '../runs/create-run.js';
+import { assertNativeExecution } from '../runs/execution-policy.js';
 import type { SessionLifecycle } from '../sessions/lifecycle.js';
 
 export function createChannelSessionRouting(
   store: Store,
   lifecycle: Pick<SessionLifecycle, 'create'>,
   createRun: StartRun,
+  {
+    nativeExecution,
+    agents,
+    stopRun,
+  }: {
+    nativeExecution: boolean;
+    agents: Pick<AgentProfiles, 'requireReady'>;
+    stopRun: RunControls['stop'];
+  },
 ) {
   function current(channel: ChannelId, chatId: string) {
     const route = store.channels.getSession(channel, chatId);
     return route?.routeRevision ? route : undefined;
+  }
+
+  function stopPriorRun(route: ChannelSessionMapping | undefined) {
+    if (!route) return;
+    const run = store.repos.runs.findActiveBySession(route.atelierSessionId);
+    if (run?.channelRouteRevision === route.routeRevision) stopRun(run);
   }
 
   function requireBinding(channel: ChannelId, chatId: string, bindingId?: string) {
@@ -80,11 +101,14 @@ export function createChannelSessionRouting(
     input: Pick<ChannelSessionTarget, 'channel' | 'chatId' | 'bindingId'>,
     previous: ChannelSessionMapping | undefined,
     projectId: string,
+    executionMode: ChannelExecutionMode,
     existing?: Session,
   ): Promise<ChannelSessionMapping> {
     const { channel, chatId, bindingId } = input;
     const binding = requireBinding(channel, chatId, bindingId);
     const assistant = projectId === channelAssistantProjectId;
+    if (channelModeRequiresPrivateChat(executionMode) && !canConfigurePrivateTelegramMode(chatId))
+      throw new AppError('CHANNEL_PRIVATE_REQUIRED', '此模式仅可用于已配对的 Telegram 私聊。', 403);
     if (assistant) await ensureAssistantWorkspace();
     const project = store.get('projects', projectId);
     let saved: ChannelSessionMapping | undefined;
@@ -92,6 +116,13 @@ export function createChannelSessionRouting(
       requireBinding(channel, chatId, bindingId);
       if (current(channel, chatId)?.routeRevision !== previous?.routeRevision)
         throw new AppError('CHANNEL_ROUTE_CHANGED', '会话关联已变化，请重试。', 409);
+      if (executionMode === 'native') assertNativeExecution(nativeExecution, session, 'edit');
+      if (
+        executionMode !== 'readonly' &&
+        session.agentRevisionId &&
+        agents.requireReady(project.id, session.agentRevisionId).config.mode === 'readonly'
+      )
+        throw new AppError('AGENT_MODE_DENIED', '此智能体只允许只读运行。', 403);
       saved = store.channels.upsertSession({
         channel,
         chatId,
@@ -101,6 +132,7 @@ export function createChannelSessionRouting(
         updatedAt: now(),
         routeRevision: randomUUID(),
         assistantSessionId: assistant ? session.id : (previous?.assistantSessionId ?? null),
+        executionMode,
       });
       return saved;
     };
@@ -115,6 +147,7 @@ export function createChannelSessionRouting(
     }
     if (!saved) throw new Error('Channel session route was not saved.');
     const route: ChannelSessionMapping = saved;
+    stopPriorRun(previous);
     store.event('channel-' + bindingId, '', 'channel.session.changed', { channel });
     return route;
   }
@@ -123,6 +156,16 @@ export function createChannelSessionRouting(
     get: current,
     list(channel: ChannelId) {
       return store.channels.listSessions(channel).filter(({ routeRevision }) => routeRevision);
+    },
+    unbind(channel: ChannelId, chatId: string) {
+      const previous = current(channel, chatId);
+      const deleted = store.transaction(() => {
+        store.channels.deleteSession(channel, chatId);
+        return store.channels.deleteBinding(channel, chatId);
+      });
+      stopPriorRun(previous);
+      if (deleted) store.event('channel-' + channel, '', 'channel.session.changed', { channel });
+      return deleted;
     },
     async resolve(input: ChannelSessionResolve): Promise<ChannelSessionMapping> {
       const { channel, chatId, bindingId, fresh } = input;
@@ -142,7 +185,12 @@ export function createChannelSessionRouting(
         }
       }
       try {
-        return await change(input, previous, previous?.projectId ?? channelAssistantProjectId);
+        return await change(
+          input,
+          previous,
+          previous?.projectId ?? channelAssistantProjectId,
+          previous?.executionMode ?? 'readonly',
+        );
       } catch (error) {
         requireBinding(channel, chatId, bindingId);
         const latest = current(channel, chatId);
@@ -168,17 +216,20 @@ export function createChannelSessionRouting(
           ? activeSession(previous.assistantSessionId)
           : undefined;
         if (existing && previous?.projectId === channelAssistantProjectId) return previous;
-        return change(input, previous, channelAssistantProjectId, existing);
+        return change(input, previous, channelAssistantProjectId, 'readonly', existing);
       }
       const existing = target.kind === 'session' ? requireSession(target.sessionId) : undefined;
       const projectId = target.kind === 'project' ? target.projectId : existing?.projectId;
       if (!projectId || projectId === channelAssistantProjectId)
         throw new AppError('CHANNEL_PROJECT_REQUIRED', '请选择用户项目或其现有会话。', 400);
-      if (existing && previous?.atelierSessionId === existing.id) return previous;
-      return change(input, previous, projectId, existing);
+      const retained =
+        existing && previous?.atelierSessionId === existing.id ? previous : undefined;
+      const executionMode = input.executionMode ?? retained?.executionMode ?? 'edit';
+      if (retained?.executionMode === executionMode) return retained;
+      return change(input, previous, projectId, executionMode, existing);
     },
     send(input: ChannelSessionMessage) {
-      const { channel, chatId, routeRevision, text, idempotencyKey } = input;
+      const { channel, chatId, routeRevision, privateChat, text, idempotencyKey } = input;
       const requireRoute = () => {
         const route = current(channel, chatId);
         if (!route || route.routeRevision !== routeRevision)
@@ -188,22 +239,28 @@ export function createChannelSessionRouting(
       };
       const route = requireRoute();
       const session = requireSession(route.atelierSessionId);
+      const mode = route.projectId === channelAssistantProjectId ? 'readonly' : route.executionMode;
+      if (
+        channelModeRequiresPrivateChat(mode) &&
+        (!privateChat || !canConfigurePrivateTelegramMode(chatId))
+      )
+        throw new AppError(
+          'CHANNEL_PRIVATE_REQUIRED',
+          '此模式仅可用于已配对的 Telegram 私聊。',
+          403,
+        );
       return createRun(
         session.id,
         {
           text,
           idempotencyKey,
-          mode:
-            route.projectId === channelAssistantProjectId
-              ? 'readonly'
-              : session.agentRevisionId
-                ? session.draft.mode
-                : 'edit',
-          executionPreference: 'project-v1',
+          mode: mode === 'readonly' ? 'readonly' : 'edit',
+          executionPreference: mode === 'native' ? 'native-v1' : 'project-v1',
+          ...(mode === 'automatic' ? { approvalMode: 'automatic' } : {}),
         },
         null,
         undefined,
-        { validateChannelRoute: requireRoute },
+        { channelRoute: { revision: routeRevision, validate: requireRoute } },
       );
     },
   };

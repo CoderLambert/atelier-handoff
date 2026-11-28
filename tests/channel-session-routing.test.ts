@@ -1,12 +1,13 @@
 /**
  * @file 验证 Telegram 配对、独立助手和项目会话关联。
- * @implementation 启动隔离运行时，覆盖持久化路由、旧映射和发送前权限复核。
- * @updated 2026-11-29T12:00:00+08:00
+ * @implementation 在隔离运行时验证四种执行模式、项目扩展、私聊和智能体边界、旧库升级及路由撤销。
+ * @updated 2026-11-29T04:09:58+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +18,8 @@ import { z } from 'zod';
 import { ChannelServerClient } from '../desktop/channels/server-client.mjs';
 import { createApp } from '../server/app.js';
 import { Store } from '../server/store.js';
-import { sendModelReply } from './fixtures/subagent-gateway.js';
+import { emptyDraft } from '../shared/types.js';
+import { sendModelReply, type FixtureTool } from './fixtures/subagent-gateway.js';
 
 async function originOf(server: Server) {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -31,10 +33,13 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
   t.after(() => rm(root, { recursive: true, force: true }));
   const workspace = join(root, 'project');
   await mkdir(workspace);
+  execFileSync('git', ['init', '--quiet'], { cwd: workspace });
   const pairing = randomUUID();
   const model = 'telegram-loopback-fixture';
   const observed: string[][] = [];
+  let requestedTool: FixtureTool | undefined;
   let interceptProbe: (() => Promise<void>) | undefined;
+  let interceptModel: (() => Promise<void>) | undefined;
   const gateway = createServer(async (req, res) => {
     if (req.method !== 'POST' || !req.url?.startsWith('/v1/messages')) {
       if (req.url === '/health' && interceptProbe) {
@@ -53,7 +58,14 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
       })
       .parse(JSON.parse(raw));
     observed.push(request.tools.map(({ name }) => name));
-    sendModelReply(res, model, 'Telegram test reply.');
+    if (interceptModel) {
+      const wait = interceptModel;
+      interceptModel = undefined;
+      await wait();
+    }
+    const tool = requestedTool;
+    requestedTool = undefined;
+    sendModelReply(res, model, tool ? [tool] : 'Telegram test reply.');
   });
   t.after(() => gateway.close());
   const gatewayOrigin = await originOf(gateway);
@@ -61,6 +73,7 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
     root: process.cwd(),
     data: join(root, 'data'),
     desktopPairing: pairing,
+    nativeExecution: process.platform === 'linux',
   });
   t.after(() => app.close());
   app.store.setConfig({
@@ -93,10 +106,10 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
   assert.deepEqual((await client.fetchBootstrap()).projects, []);
   const two = await bind('200');
   assert.notEqual((await resolve(two)).atelierSessionId, first.atelierSessionId);
-  const finished = async (runId: string) => {
+  const finished = async (runId: string, status: 'completed' | 'stopped' = 'completed') => {
     for (let attempt = 0; attempt < 100; attempt++) {
       const run = app.store.get('runs', runId);
-      if (run.status === 'completed') return run;
+      if (run.status === status) return run;
       if (run.status === 'failed') assert.fail(run.error ?? run.reason ?? 'Failed');
       await delay(75);
     }
@@ -113,6 +126,42 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
   const { project } = z
     .object({ project: z.object({ id: z.string() }) })
     .parse(await client.requestJson('POST', '/api/projects', { path: workspace }));
+  const skill = app.store.put('extensions', {
+    id: randomUUID(),
+    projectId: project.id,
+    kind: 'skill',
+    name: 'telegram-fixture-skill',
+    description: 'Test the project skill',
+    source: 'local',
+    enabled: true,
+    version: 1,
+    body: 'Reply to the Telegram fixture.',
+    supported: true,
+    userInvocable: true,
+  });
+  app.store.put('extensions', {
+    id: randomUUID(),
+    projectId: project.id,
+    kind: 'mcp',
+    name: 'telegram-fixture-mcp',
+    description: 'Test the policy presented to the model',
+    source: 'local',
+    enabled: true,
+    version: 1,
+    autoUseInChat: true,
+    status: 'connected',
+    transport: { type: 'stdio', command: process.execPath, args: [], envNames: [] },
+    tools: [
+      { name: 'read_fixture', description: '' },
+      { name: 'write_fixture', description: '' },
+    ],
+    allowedTools: [
+      { name: 'read_fixture', access: 'read' },
+      { name: 'write_fixture', access: 'approval' },
+    ],
+  });
+  const presentedMcpTools = () =>
+    observed.at(-1)?.filter((name) => /mcp__atelier__external_/u.test(name)).length;
   const { session } = z.object({ session: z.object({ id: z.string() }) }).parse(
     await client.requestJson('POST', '/api/sessions', {
       projectId: project.id,
@@ -153,10 +202,143 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
   assert.equal(projectRun.executor, 'project-v1');
   assert.deepEqual(app.store.get('sessions', session.id).draft, desktopDraft);
   assert.ok(observed.at(-1)?.includes('mcp__atelier__write_file'));
+  assert.equal(presentedMcpTools(), 2);
+  const mode = (executionMode: 'readonly' | 'native' | 'automatic', revision: string) =>
+    client.setChannelSession({
+      channel: one.channel,
+      chatId: one.chatId,
+      bindingId: one.id,
+      target: { kind: 'session', sessionId: session.id },
+      expectedRevision: revision,
+      executionMode,
+    });
+  const readonlyRoute = await mode('readonly', linked.routeRevision);
+
+  assert.equal(readonlyRoute.executionMode, 'readonly');
+  assert.notEqual(readonlyRoute.routeRevision, linked.routeRevision);
+  const readonlyRun = await finished(
+    (await client.startSessionMessage(readonlyRoute, '/telegram-fixture-skill Read this.')).runId,
+  );
+  assert.equal(readonlyRun.mode, 'readonly');
+  assert.ok(!observed.at(-1)?.includes('mcp__atelier__write_file'));
+  assert.equal(presentedMcpTools(), 1);
+  assert.ok(readonlyRun.extensions?.some(({ id }) => id === skill.id));
+  const group = await bind('-2001');
+  await assert.rejects(
+    client.setChannelSession({
+      channel: group.channel,
+      chatId: group.chatId,
+      bindingId: group.id,
+      expectedRevision: null,
+      target: { kind: 'session', sessionId: session.id },
+      executionMode: 'automatic',
+    }),
+    /仅可用于已配对的 Telegram 私聊/,
+  );
+  const automatic = await mode('automatic', readonlyRoute.routeRevision);
+  await assert.rejects(
+    client.startSessionMessage(automatic, 'Invalid sender'),
+    /仅可用于已配对的 Telegram 私聊/,
+  );
+  requestedTool = {
+    name: 'mcp__atelier__write_file',
+    id: 'toolu_telegram_write',
+    input: { path: 'automatic.txt', content: 'approved', reason: 'Write test fixture' },
+  };
+  const automaticRun = await finished(
+    (await client.startSessionMessage(automatic, 'Write one file.', true)).runId,
+  );
+  assert.equal(automaticRun.approvalMode, 'automatic');
+  assert.equal(await readFile(join(workspace, 'automatic.txt'), 'utf8'), 'approved');
+  assert.equal(
+    app.store.list('permissions').find(({ runId }) => runId === automaticRun.id)?.decisionSource,
+    'automatic',
+  );
+
+  if (process.platform === 'linux') {
+    const native = await mode('native', automatic.routeRevision);
+    requestedTool = {
+      name: 'Bash',
+      id: 'toolu_telegram_git',
+      input: {
+        command: 'git rev-parse --is-inside-work-tree',
+        description: 'Check the isolated test repository',
+      },
+    };
+    const hostRun = await finished(
+      (await client.startSessionMessage(native, 'Check Git.', true)).runId,
+    );
+    assert.equal(hostRun.executor, 'native-v1');
+    assert.ok(observed.some((tools) => tools.includes('Bash')));
+    assert.match(
+      app.store.list('tools').find(({ runId, name }) => runId === hostRun.id && name === 'Bash')
+        ?.output ?? '',
+      /true/,
+    );
+    const nativeGate = new EventEmitter();
+    const waiting = once(nativeGate, 'waiting');
+    const resume = once(nativeGate, 'resume');
+    interceptModel = async () => {
+      nativeGate.emit('waiting');
+      await resume;
+    };
+    requestedTool = {
+      name: 'Bash',
+      id: 'toolu_telegram_revoked',
+      input: { command: 'touch revoked.txt', description: 'Write the fixture only if authorized' },
+    };
+    const revoked = await client.startSessionMessage(native, 'Test mode revocation.', true);
+    await waiting;
+    try {
+      await mode('readonly', native.routeRevision);
+    } finally {
+      nativeGate.emit('resume');
+    }
+    await finished(revoked.runId, 'stopped');
+    await assert.rejects(access(join(workspace, 'revoked.txt')), { code: 'ENOENT' });
+  }
   const previousSession = app.store.get('sessions', session.id);
   const next = await resolve(one, true);
   assert.notEqual(next.atelierSessionId, session.id);
   assert.equal(next.projectId, project.id);
+  const agentPeer = await bind('400');
+  const { agent } = z.object({ agent: z.object({ revisionId: z.string() }) }).parse(
+    await client.requestJson('POST', `/api/projects/${project.id}/agents`, {
+      name: 'Readonly fixture',
+      instructions: 'Read the workspace.',
+      mode: 'readonly',
+      capabilities: ['read'],
+    }),
+  );
+  const { session: agentSession } = z.object({ session: z.object({ id: z.string() }) }).parse(
+    await client.requestJson('POST', '/api/sessions', {
+      projectId: project.id,
+      agentRevisionId: agent.revisionId,
+    }),
+  );
+  const agentTarget = {
+    channel: agentPeer.channel,
+    chatId: agentPeer.chatId,
+    bindingId: agentPeer.id,
+    expectedRevision: null,
+    target: { kind: 'session', sessionId: agentSession.id } as const,
+  };
+  await assert.rejects(client.setChannelSession({ ...agentTarget, executionMode: 'automatic' }), {
+    code: 'AGENT_MODE_DENIED',
+  });
+  if (process.platform === 'linux')
+    await assert.rejects(client.setChannelSession({ ...agentTarget, executionMode: 'native' }), {
+      code: 'AGENT_MODE_DENIED',
+    });
+  const readonlyAgent = await client.setChannelSession({
+    ...agentTarget,
+    executionMode: 'readonly',
+  });
+  const restricted = await finished(
+    (await client.startSessionMessage(readonlyAgent, 'Read files.')).runId,
+  );
+  assert.deepEqual(restricted.agent?.capabilities, ['read']);
+  assert.equal(presentedMcpTools(), 0);
   await assert.rejects(change({ kind: 'assistant' }, linked.routeRevision), /会话关联已变化/);
   const initialHistory = await change({ kind: 'assistant' });
   assert.equal(initialHistory.atelierSessionId, first.atelierSessionId);
@@ -202,6 +384,7 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
     updatedAt: new Date().toISOString(),
     routeRevision: '',
     assistantSessionId: null,
+    executionMode: 'edit',
   });
   const migrated = await resolve(legacy);
   assert.notEqual(migrated.projectId, project.id);
@@ -234,10 +417,12 @@ test('v16 channel routes remain stored and upgrade without gaining a verified ro
     updatedAt: new Date().toISOString(),
     routeRevision: '',
     assistantSessionId: null,
+    executionMode: 'edit',
   });
   first.close();
   const database = new DatabaseSync(join(directory, 'atelier.sqlite'));
   database.exec(`
+    ALTER TABLE channel_sessions DROP COLUMN execution_mode;
     ALTER TABLE channel_sessions DROP COLUMN route_revision;
     ALTER TABLE channel_sessions DROP COLUMN assistant_session_id;
     PRAGMA user_version = 16;
@@ -250,6 +435,63 @@ test('v16 channel routes remain stored and upgrade without gaining a verified ro
     assert.equal(route?.atelierSessionId, 'before');
     assert.equal(route.routeRevision, '');
     assert.equal(route.assistantSessionId, null);
+    assert.equal(route.executionMode, 'edit');
+  } finally {
+    upgraded.close();
+  }
+});
+
+test('v17 route upgrade keeps controlled projects and readonly agent scopes', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'atelier-channel-mode-migration-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const old = new Store(directory);
+  const now = new Date().toISOString();
+  for (const [id, withAgent] of [
+    ['controlled', false],
+    ['readonly-agent', true],
+  ] as const) {
+    old.put('sessions', {
+      id,
+      title: id,
+      projectId: 'project',
+      status: 'active',
+      sdkSessionId: null,
+      createdAt: now,
+      updatedAt: now,
+      draft: withAgent
+        ? emptyDraft()
+        : { ...emptyDraft(), mode: 'edit', executionPreference: 'native-v1' },
+      ...(withAgent ? { agentRevisionId: randomUUID() } : {}),
+    });
+    old.channels.upsertSession({
+      channel: 'telegram',
+      chatId: id,
+      atelierSessionId: id,
+      projectId: 'project',
+      workspacePath: '/tmp/project',
+      updatedAt: now,
+      routeRevision: id,
+      assistantSessionId: null,
+      executionMode: 'edit',
+    });
+  }
+  old.close();
+  const database = new DatabaseSync(join(directory, 'atelier.sqlite'));
+  database.exec(
+    'ALTER TABLE channel_sessions DROP COLUMN execution_mode; PRAGMA user_version = 17;',
+  );
+  database.close();
+  const upgraded = new Store(directory);
+  try {
+    assert.equal(upgraded.channels.getSession('telegram', 'controlled')?.executionMode, 'edit');
+    assert.equal(
+      upgraded.channels.getSession('telegram', 'readonly-agent')?.executionMode,
+      'readonly',
+    );
+    assert.equal(
+      upgraded.channels.getSession('telegram', 'readonly-agent')?.routeRevision,
+      'readonly-agent',
+    );
   } finally {
     upgraded.close();
   }

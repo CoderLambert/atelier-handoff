@@ -49,11 +49,7 @@ export function createChannelRoutes(
       }
       if (parts.length === 5 && channelParam && chatIdParam && method === 'DELETE') {
         const channel = channelIdSchema.parse(channelParam);
-        const deleted = store.transaction(() => {
-          store.channels.deleteSession(channel, chatIdParam);
-          return store.channels.deleteBinding(channel, chatIdParam);
-        });
-        if (deleted) store.event('channel-' + channel, '', 'channel.session.changed', { channel });
+        const deleted = routing.unbind(channel, chatIdParam);
         return json(res, { deleted });
       }
     }

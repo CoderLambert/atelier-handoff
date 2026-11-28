@@ -206,11 +206,13 @@ export class ChannelServerClient {
   async startSessionMessage(
     mapping: ChannelSessionMapping,
     text: string,
+    privateChat = false,
   ): Promise<{ runId: string }> {
     const data = await this.requestJson<unknown>('POST', '/api/channels/messages', {
       channel: mapping.channel,
       chatId: mapping.chatId,
       routeRevision: mapping.routeRevision,
+      privateChat,
       text,
       idempotencyKey: randomUUID(),
     });

@@ -36,7 +36,11 @@ import { applyScheduleTriggers } from './migrations/apply-schedule-triggers.js';
 import { applyScheduleExecutionPreference } from './migrations/apply-schedule-execution-preference.js';
 import { applyScheduleModelEffort } from './migrations/apply-schedule-model-effort.js';
 import { scheduleRepository } from './repositories/schedules.js';
-import { applyChannels, applyChannelSessionRouting } from './migrations/apply-channels.js';
+import {
+  applyChannels,
+  applyChannelSessionRouting,
+  applyChannelExecutionMode,
+} from './migrations/apply-channels.js';
 import { channelRepository } from './repositories/channels.js';
 
 // The transitional Store only uses scalar bindings and ordinary row-object statements.
@@ -51,7 +55,7 @@ export interface LegacyDatabase {
   close(): void;
 }
 
-export const LATEST_SCHEMA_VERSION = 17;
+export const LATEST_SCHEMA_VERSION = 18;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -71,6 +75,7 @@ export function openWorkbenchDatabase(path: string) {
     { version: 15, apply: () => applyScheduleModelEffort(db) },
     { version: 16, apply: () => applyChannels(db) },
     { version: 17, apply: () => applyChannelSessionRouting(db) },
+    { version: 18, apply: () => applyChannelExecutionMode(db) },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),

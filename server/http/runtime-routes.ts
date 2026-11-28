@@ -159,7 +159,11 @@ export function buildRuntimeRoutes(deps: {
       ? [
           createChannelRoutes(
             store,
-            createChannelSessionRouting(store, deps.lifecycle, deps.createRun),
+            createChannelSessionRouting(store, deps.lifecycle, deps.createRun, {
+              nativeExecution: deps.nativeExecution,
+              agents: deps.agents,
+              stopRun: deps.runControls.stop,
+            }),
           ),
         ]
       : []),

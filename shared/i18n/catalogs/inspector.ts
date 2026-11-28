@@ -1007,6 +1007,14 @@ export const inspector = {
   'settings.channelsSessionCreate': ['新建项目会话', 'New project conversation'],
   'settings.channelsSessionCancel': ['取消', 'Cancel'],
   'settings.channelsSessionSave': ['保存关联', 'Save link'],
+  'settings.channelsExecutionNative': [
+    '关联后的 Telegram 私聊可以按当前系统用户的权限访问本机文件、运行命令。',
+    'The linked Telegram direct chat can access local files and run commands with your system permissions.',
+  ],
+  'settings.channelsExecutionPrivate': [
+    '全工具自动化和本机信任仅适用于已配对的 Telegram 私聊。',
+    'Full tool automation and Trust this device are available for paired Telegram direct chats.',
+  ],
   'settings.channelsSessionChanged': [
     '会话关联已更新。请关闭后重新打开。',
     'The conversation link changed. Reopen this dialog to continue.',

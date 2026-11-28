@@ -164,6 +164,23 @@ export const desktop = {
   'host.channels.sessionIdle': ['当前空闲。', 'No task is running.'],
   'host.channels.sessionRunning': ['当前正在执行任务。', 'A task is running.'],
   'host.channels.sessionStopping': ['已发送中止请求。', 'Stop requested.'],
+  'host.channels.sessionMode': ['运行模式：{{mode}}', 'Run mode: {{mode}}'],
+  'host.channels.sessionModeReadonly': ['只读', 'Read only'],
+  'host.channels.sessionModeEdit': ['受控修改', 'Controlled edits'],
+  'host.channels.sessionModeAutomatic': ['全工具自动化', 'Full tool automation'],
+  'host.channels.sessionModeNative': ['本机信任', 'Trust this device'],
+  'host.channels.sessionPrivateRequired': [
+    '此模式仅可用于已配对的 Telegram 私聊。',
+    'This mode is available in paired Telegram direct chats.',
+  ],
+  'host.channels.sessionNativeUnavailable': [
+    '当前会话或设备无法使用本机信任。请在桌面更改关联模式。',
+    'Trust this device is unavailable for this conversation or device. Change the mode in the desktop app.',
+  ],
+  'host.channels.sessionAgentModeDenied': [
+    '关联的智能体限制了运行模式，请在桌面重新选择。',
+    'The linked agent limits the execution mode. Change the mode in the desktop app.',
+  ],
   'host.channels.sessionChanged': [
     '会话关联已切换，请在新会话中重发。',
     'The conversation link changed. Send your message again in the new conversation.',

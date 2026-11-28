@@ -87,6 +87,7 @@ const sampleMapping: ChannelSessionMapping = {
   projectId: 'proj-1',
   routeRevision: 'revision',
   assistantSessionId: null,
+  executionMode: 'edit',
   updatedAt: new Date().toISOString(),
 };
 

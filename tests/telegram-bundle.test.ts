@@ -40,6 +40,28 @@ test('bundled Telegram adapter probes, polls, sends and stops with standard Fetc
                 text: 'fixture update',
               },
             },
+            ...[
+              {
+                chat: { id: -4, type: 'supergroup', title: 'Group' },
+                from: { id: 2, is_bot: false, first_name: 'Tester' },
+              },
+              {
+                chat: { id: 2, type: 'private', first_name: 'Tester' },
+                from: { id: 3, is_bot: false, first_name: 'Other' },
+              },
+              {
+                chat: { id: 2, type: 'private', first_name: 'Tester' },
+                from: { id: 2, is_bot: true, first_name: 'Bot' },
+              },
+            ].map((sender, index) => ({
+              update_id: index + 2,
+              message: {
+                message_id: index + 4,
+                date: 1_700_000_000,
+                text: 'non-private fixture',
+                ...sender,
+              },
+            })),
           ];
       updateDelivered = true;
     }
@@ -64,8 +86,11 @@ test('bundled Telegram adapter probes, polls, sends and stops with standard Fetc
           '  const bot = new TelegramAdapter({ apiRoot, fetch, translate: key => key });',
           '  const tested = await bot.testConnection("0:fixture");',
           '  const {promise, resolve, reject} = Promise.withResolvers();',
+          '  const updates = [];',
           '  bot.onMessage(async (message) => {',
-          '    try { resolve({message, sent: await bot.send(message.chatId, "fixture reply")}); }',
+          '    updates.push(message);',
+          '    if (updates.length !== 4) return;',
+          '    try { resolve({message: updates[0], privateFlags: updates.map(item => item.privateChat), sent: await bot.send(updates[0].chatId, "fixture reply")}); }',
           '    catch (error) { reject(error); }',
           '  });',
           '  const timer = setTimeout(() => reject(new Error("No polled update")), 4000);',
@@ -94,6 +119,7 @@ test('bundled Telegram adapter probes, polls, sends and stops with standard Fetc
     });
     assert.equal(result.received.message.chatId, '2');
     assert.equal(result.received.message.text, 'fixture update');
+    assert.deepEqual(result.received.privateFlags, [true, false, false, false]);
     assert.equal(result.received.sent.messageId, '42');
     for (const method of ['getMe', 'deleteWebhook', 'getUpdates', 'sendMessage'])
       assert.ok(

@@ -100,6 +100,7 @@ export interface Usage {
 }
 
 export interface Run {
+  channelRouteRevision?: string;
   taskPlanning?: TaskPlanningPolicy;
   transcript?: RunTranscript;
   workspacePath?: string;

@@ -17,6 +17,9 @@ const messages: Partial<Record<string, ChannelSessionMessageKey>> = {
   CHANNEL_SESSION_UNAVAILABLE: 'host.channels.sessionUnavailable',
   CHANNEL_NEW_SCOPE: 'host.channels.sessionNewScope',
   CHANNEL_SESSION_BUSY: 'host.channels.sessionBusy',
+  CHANNEL_PRIVATE_REQUIRED: 'host.channels.sessionPrivateRequired',
+  NATIVE_EXECUTION_UNAVAILABLE: 'host.channels.sessionNativeUnavailable',
+  AGENT_MODE_DENIED: 'host.channels.sessionAgentModeDenied',
   PROJECT_UNAVAILABLE: 'host.channels.sessionUnavailable',
 };
 

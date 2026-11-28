@@ -12,6 +12,7 @@ export interface InboundMessage {
   senderId: string;
   senderName: string;
   senderUsername: string | null;
+  privateChat?: boolean;
   text: string;
   receivedAt: string;
 }

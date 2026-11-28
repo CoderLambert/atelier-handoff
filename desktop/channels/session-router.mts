@@ -64,6 +64,18 @@ export class SessionRouter {
       : this.translate('host.channels.sessionProject', { name: basename(mapping.workspacePath) });
   }
 
+  private modeLabel(mapping: ChannelSessionMapping) {
+    const labels = {
+      readonly: 'host.channels.sessionModeReadonly',
+      edit: 'host.channels.sessionModeEdit',
+      automatic: 'host.channels.sessionModeAutomatic',
+      native: 'host.channels.sessionModeNative',
+    } as const;
+    return this.translate('host.channels.sessionMode', {
+      mode: this.translate(labels[mapping.executionMode]),
+    });
+  }
+
   async routeMessage(message: InboundMessage, bindingId: string): Promise<SessionRouteResult> {
     const { channel, chatId } = message;
     const command = parseSlashCommand(message.text);
@@ -82,6 +94,7 @@ export class SessionRouter {
         replyText: [
           t('host.channels.sessionNew', { id: fresh.atelierSessionId.slice(0, 8) }),
           this.scopeLabel(fresh),
+          ...(fresh.projectId === channelAssistantProjectId ? [] : [this.modeLabel(fresh)]),
         ].join('\n'),
       };
     }
@@ -104,6 +117,9 @@ export class SessionRouter {
         replyText: [
           t(running ? 'host.channels.sessionRunning' : 'host.channels.sessionIdle'),
           this.scopeLabel(existing),
+          ...(existing && existing.projectId !== channelAssistantProjectId
+            ? [this.modeLabel(existing)]
+            : []),
           existing
             ? t('host.channels.sessionCurrent', { id: existing.atelierSessionId.slice(0, 8) })
             : t('host.channels.sessionMissing'),

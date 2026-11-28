@@ -25,6 +25,7 @@ export const channelSessions = sqliteTable(
     updatedAt: text('updated_at').notNull(),
     routeRevision: text('route_revision').notNull().default(''),
     assistantSessionId: text('assistant_session_id'),
+    executionMode: text('execution_mode').notNull().default('edit'),
   },
   (table) => [primaryKey({ columns: [table.channel, table.chatId] })],
 );

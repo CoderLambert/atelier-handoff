@@ -112,6 +112,7 @@ export function channelRepository(orm: BetterSQLite3Database) {
             updatedAt: mapping.updatedAt,
             routeRevision: mapping.routeRevision,
             assistantSessionId: mapping.assistantSessionId,
+            executionMode: mapping.executionMode,
           },
         })
         .run();

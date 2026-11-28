@@ -1,7 +1,7 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 创建运行前校验独立助手的纯文本范围与远程路由授权，解析本轮任务规划和授权指纹，并在提交时复核。
- * @updated 2026-11-29T03:00:49+08:00
+ * @implementation 复核远程路由和独立助手权限，按队列、重试和请求解析执行器，记录并传递可撤销的通道授权。
+ * @updated 2026-11-29T04:09:58+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { channelAssistantProjectId } from '../../../shared/channels.js';
@@ -114,12 +114,13 @@ export function createRunStarter({
     pending?: PendingSessionMessage,
     {
       reviewScope = false,
-      validateChannelRoute,
+      channelRoute,
     }: {
       reviewScope?: boolean;
-      validateChannelRoute?: () => void;
+      channelRoute?: { revision: string; validate(): void };
     } = {},
   ): Promise<SendSessionMessageResult> {
+    const validateChannelRoute = channelRoute?.validate;
     if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
     if (isSessionDeleting(sessionId)) throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
     const intent = pending ? queuedIntent.parse(pending.intent) : undefined;
@@ -312,6 +313,7 @@ export function createRunStarter({
     const promptMessageId = randomUUID();
     const run: Run = {
       ...(binding ? { workspacePath } : {}),
+      ...(channelRoute ? { channelRouteRevision: channelRoute.revision } : {}),
       id: randomUUID(),
       sessionId,
       projectId: project.id,
@@ -405,9 +407,10 @@ export function createRunStarter({
           : ''),
       bundle?.mcp,
       planned.skills,
-      revision
+      revision || validateChannelRoute
         ? () => {
-            agents.requireReady(project.id, revision.id);
+            validateChannelRoute?.();
+            if (revision) agents.requireReady(project.id, revision.id);
           }
         : undefined,
       images,

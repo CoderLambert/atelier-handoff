@@ -112,5 +112,11 @@
     "key": "driver-call:ce4e6e903d1d4bfe",
     "decision": "docs/decisions/2026-11-29-telegram-session-routing.md",
     "test": "tests/channel-session-routing.test.ts"
+  },
+  {
+    "file": "server/db/migrations/apply-channels.ts",
+    "key": "driver-call:68a4403f7ed63e71",
+    "decision": "docs/decisions/2026-11-29-telegram-session-routing.md",
+    "test": "tests/channel-session-routing.test.ts"
   }
 ]

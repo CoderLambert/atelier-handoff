@@ -17,7 +17,11 @@ export const STREAM_EDIT_THROTTLE_MS = 1200;
 export const THINKING_PLACEHOLDER = '思考中...';
 
 export interface HarnessBridgeClient {
-  startSessionMessage(mapping: ChannelSessionMapping, text: string): Promise<{ runId: string }>;
+  startSessionMessage(
+    mapping: ChannelSessionMapping,
+    text: string,
+    privateChat: boolean,
+  ): Promise<{ runId: string }>;
   isChannelRouteCurrent(mapping: ChannelSessionMapping): Promise<boolean>;
   isChannelBindingCurrent(mapping: ChannelSessionMapping, bindingId: string): Promise<boolean>;
   stopRun(runId: string): Promise<void>;
@@ -196,7 +200,11 @@ export class HarnessBridge {
       };
 
       unsubscribe = this.client.subscribeEvents(handleEvent);
-      const started = await this.client.startSessionMessage(mapping, message.text);
+      const started = await this.client.startSessionMessage(
+        mapping,
+        message.text,
+        message.privateChat ?? false,
+      );
       runId = started.runId;
       targetRunId = runId;
       this.activeRuns.set(key, { runId, aborted: false });

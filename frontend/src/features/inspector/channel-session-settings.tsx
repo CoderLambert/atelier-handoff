@@ -1,12 +1,16 @@
 /**
  * @file 在已配对账号中显示当前会话并编辑项目关联。
- * @implementation 用现有项目和活动会话作选项，桌面用户保存后才变更聊天路由。
- * @updated 2026-11-29T12:00:00+08:00
+ * @implementation 展示当前会话和执行模式，按项目、智能体与宿主能力提供选项，用观察到的路由版本保存当前选择。
+ * @updated 2026-11-29T04:09:58+08:00
  */
 import { useId, useState } from 'react';
 import {
+  canConfigurePrivateTelegramMode,
   channelAssistantProjectId,
+  channelExecutionModeSchema,
+  channelModeRequiresPrivateChat,
   type ChannelBinding,
+  type ChannelExecutionMode,
   type ChannelSessionMapping,
   type ChannelSessionTarget,
   type DesktopChannelsBridge,
@@ -31,8 +35,15 @@ import {
 } from '@/components/ui/select';
 import { useUiTranslation } from '@/i18n';
 import { useSetChannelSession } from '@/use-query/channels/use-set-channel-session';
+import { useSessionSnapshot } from '@/use-query/sessions/use-session-snapshot';
 
 const newSession = 'new';
+const modeLabels = {
+  readonly: 'mode.readonly',
+  edit: 'mode.controlled',
+  automatic: 'mode.automatic',
+  native: 'mode.native',
+} as const;
 
 export function ChannelSessionSettings({
   binding,
@@ -41,6 +52,7 @@ export function ChannelSessionSettings({
   sessions,
   bridge,
   disabled,
+  nativeExecution,
 }: {
   binding: ChannelBinding;
   route?: ChannelSessionMapping;
@@ -48,8 +60,10 @@ export function ChannelSessionSettings({
   sessions: readonly Session[];
   bridge: DesktopChannelsBridge;
   disabled: boolean;
+  nativeExecution: boolean;
 }) {
   const { t } = useUiTranslation('inspector');
+  const chat = useUiTranslation('chat').t;
   const [open, setOpen] = useState(false);
   const project = projects.find((item) => item.id === route?.projectId);
   const session = sessions.find((item) => item.id === route?.atelierSessionId);
@@ -59,7 +73,7 @@ export function ChannelSessionSettings({
     ? t('settings.channelsSessionAssistant')
     : unavailable
       ? t('settings.channelsSessionUnavailable')
-      : `${project.name} · ${session.title}`;
+      : `${project.name} · ${session.title} · ${chat(modeLabels[route.executionMode])}`;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <span className="min-w-0 break-words text-sm text-muted-foreground">{scope}</span>
@@ -76,11 +90,13 @@ export function ChannelSessionSettings({
         <ChannelSessionDialog
           binding={binding}
           routeRevision={route?.routeRevision ?? null}
+          executionMode={assistant || unavailable ? 'edit' : route.executionMode}
           projectId={assistant || unavailable ? channelAssistantProjectId : project.id}
           sessionId={assistant || unavailable ? newSession : session.id}
           projects={projects}
           sessions={sessions}
           bridge={bridge}
+          nativeExecution={nativeExecution}
           close={() => setOpen(false)}
         />
       ) : null}
@@ -91,36 +107,57 @@ export function ChannelSessionSettings({
 function ChannelSessionDialog({
   binding,
   routeRevision,
+  executionMode,
   projectId,
   sessionId,
   projects,
   sessions,
   bridge,
+  nativeExecution,
   close,
 }: {
   binding: ChannelBinding;
   routeRevision: string | null;
+  executionMode: ChannelExecutionMode;
   projectId: string;
   sessionId: string;
   projects: readonly Project[];
   sessions: readonly Session[];
   bridge: DesktopChannelsBridge;
+  nativeExecution: boolean;
   close(): void;
 }) {
   const { t } = useUiTranslation('inspector');
+  const chat = useUiTranslation('chat').t;
   const [selectedProject, setProject] = useState(projectId);
   const [selectedSession, setSession] = useState(sessionId);
+  const [requestedMode, setMode] = useState(executionMode);
   const [expectedRevision] = useState(routeRevision);
   const routeChanged = expectedRevision !== routeRevision;
   const projectControl = useId();
   const sessionControl = useId();
+  const modeControl = useId();
   const mutation = useSetChannelSession(bridge);
   const assistant = selectedProject === channelAssistantProjectId;
   const options = sessions.filter(
     ({ status, projectId }) => status === 'active' && projectId === selectedProject,
   );
+  const agentSession = options.find(
+    ({ id, agentRevisionId }) => id === selectedSession && agentRevisionId,
+  );
+  const scope = useSessionSnapshot(agentSession?.id);
+  const readonlyAgent = scope.data?.agent?.mode === 'readonly';
+  const selectedMode = readonlyAgent ? 'readonly' : requestedMode;
+  const privateChat = canConfigurePrivateTelegramMode(binding.chatId);
+  const modeDisabled = (mode: ChannelExecutionMode) =>
+    (readonlyAgent && mode !== 'readonly') ||
+    (channelModeRequiresPrivateChat(mode) && !privateChat) ||
+    (mode === 'native' && (!nativeExecution || Boolean(agentSession)));
   const available =
-    assistant || projects.some(({ id, available }) => id === selectedProject && available);
+    assistant ||
+    (projects.some(({ id, available }) => id === selectedProject && available) &&
+      (!agentSession || Boolean(scope.data)) &&
+      !modeDisabled(selectedMode));
   function save() {
     const target: ChannelSessionTarget['target'] = assistant
       ? { kind: 'assistant' }
@@ -134,6 +171,7 @@ function ChannelSessionDialog({
         bindingId: binding.id,
         target,
         expectedRevision,
+        executionMode: assistant ? undefined : selectedMode,
       },
       { onSuccess: close },
     );
@@ -160,6 +198,7 @@ function ChannelSessionDialog({
             onValueChange={(id) => {
               setProject(id);
               setSession(newSession);
+              setMode('edit');
               mutation.reset();
             }}
           >
@@ -188,7 +227,11 @@ function ChannelSessionDialog({
             <Select
               value={selectedSession}
               disabled={mutation.isPending}
-              onValueChange={setSession}
+              onValueChange={(id) => {
+                setSession(id);
+                setMode('edit');
+                mutation.reset();
+              }}
             >
               <SelectTrigger id={sessionControl} className="w-full">
                 <SelectValue />
@@ -204,6 +247,46 @@ function ChannelSessionDialog({
                 </SelectGroup>
               </SelectContent>
             </Select>
+          </div>
+        )}
+        {assistant ? null : (
+          <div className="grid gap-2">
+            <label htmlFor={modeControl}>{chat('mode.label')}</label>
+            <Select
+              value={selectedMode}
+              disabled={mutation.isPending || readonlyAgent}
+              onValueChange={(value) => {
+                const next = channelExecutionModeSchema.safeParse(value);
+                if (next.success) setMode(next.data);
+                mutation.reset();
+              }}
+            >
+              <SelectTrigger id={modeControl} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectGroup>
+                  {channelExecutionModeSchema.options.map((mode) => (
+                    <SelectItem key={mode} value={mode} disabled={modeDisabled(mode)}>
+                      {chat(modeLabels[mode])}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            {readonlyAgent ? (
+              <p className="text-sm text-muted-foreground">{chat('mode.agentReadonly')}</p>
+            ) : null}
+            {!privateChat ? (
+              <p className="text-sm text-muted-foreground">
+                {t('settings.channelsExecutionPrivate')}
+              </p>
+            ) : null}
+            {selectedMode === 'native' ? (
+              <p className="text-sm text-muted-foreground">
+                {t('settings.channelsExecutionNative')}
+              </p>
+            ) : null}
           </div>
         )}
         {mutation.isError || routeChanged ? (

@@ -486,6 +486,7 @@ export function ChannelSettings() {
                           projects={bootstrap.data.projects}
                           sessions={bootstrap.data.sessions}
                           bridge={bridge}
+                          nativeExecution={bootstrap.data.capabilities.nativeExecution === true}
                           disabled={rowBusy}
                         />
                       ) : null}

@@ -84,6 +84,7 @@ function createMemorySessionStore(): SessionRouterStore & { createdCount: number
         atelierSessionId: `sess-${store.createdCount}-abcdef`,
         updatedAt: new Date().toISOString(),
         assistantSessionId: null,
+        executionMode: 'edit',
         routeRevision: 'revision',
       };
       sessions.set(`${channel}:${chatId}`, mapping);
@@ -299,6 +300,7 @@ test('ChannelManager end-to-end with SQLite Store, PairingGuard, and SessionRout
           updatedAt: new Date().toISOString(),
           routeRevision: 'revision',
           assistantSessionId: null,
+          executionMode: 'edit',
         });
       },
       async setChannelSession() {

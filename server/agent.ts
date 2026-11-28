@@ -571,6 +571,7 @@ export class AgentRunner implements Runner {
         feedbackFor,
         cleanError: (error, maxChars) => this.clean(error, maxChars),
       });
+      verifyCurrent();
       this.store.update('runs', run.id, { status: 'running', startedAt: now() });
       this.store.event(run.id, run.sessionId, 'run.status_changed', { status: 'running' });
       connection = query({
