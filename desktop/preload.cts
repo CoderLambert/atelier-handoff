@@ -273,6 +273,13 @@ const gitBridge: DesktopGitBridge = {
     });
     return gitOpResultSchema.parse(response);
   },
+  async deleteRemoteBranch(request) {
+    const response: unknown = await ipcRenderer.invoke(
+      desktopGitChannels.deleteRemoteBranch,
+      request,
+    );
+    return gitOpResultSchema.parse(response);
+  },
   async mergeBranch(request) {
     const response: unknown = await ipcRenderer.invoke(desktopGitChannels.mergeBranch, request);
     return gitMergeResultSchema.parse(response);

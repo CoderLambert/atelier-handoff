@@ -4,7 +4,7 @@
  * @updated 2026-11-27T01:02:41+08:00
  */
 import { useCallback, useMemo, useState } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -29,7 +29,7 @@ import { GitBranchItem } from './git-branch-item';
 import { GitHeadCard } from './git-head-card';
 import { useHoverCard } from './use-hover-card';
 import { GitBranchHoverCard } from './git-branch-hover-card';
-import { Input } from '@/components/ui/input';
+import { GitCollapsibleSearch } from './git-collapsible-search';
 
 interface HoveredBranchData {
   branch: GitBranch;
@@ -43,6 +43,7 @@ export interface GitBranchSidebarProps {
   repoStatus?: GitRepoStatus | null;
   onSelectHead: () => void;
   onSelectBranch: (branch: GitBranch) => void;
+  onBusy?: (busy: boolean) => void;
   onRefreshAll?: () => void;
   showToast?: (message: string, type?: 'success' | 'error', stderr?: string) => void;
   onOpenCreateBranch?: (startPoint?: string) => void;
@@ -56,6 +57,7 @@ export function GitBranchSidebar({
   onSelectHead,
   onSelectBranch,
   onRefreshAll,
+  onBusy,
   showToast,
   onOpenCreateBranch,
 }: GitBranchSidebarProps) {
@@ -73,7 +75,7 @@ export function GitBranchSidebar({
     items: GitContextMenuItem[];
   } | null>(null);
   const [renameBranch, setRenameBranch] = useState<string | null>(null);
-  const [deleteBranch, setDeleteBranch] = useState<string | null>(null);
+  const [deleteBranch, setDeleteBranch] = useState<GitBranch | null>(null);
   const [dirtyCheckoutBranch, setDirtyCheckoutBranch] = useState<string | null>(null);
   const [mergeRequest, setMergeRequest] = useState<GitMergeRequest | null>(null);
   const [merging, setMerging] = useState(false);
@@ -188,9 +190,9 @@ export function GitBranchSidebar({
           { divider: true, label: '' },
           {
             label: t('branch.contextDelete'),
-            disabled: isHead,
+            disabled: isHead || Boolean(branch.worktreeId),
             danger: true,
-            onClick: () => setDeleteBranch(branch.name),
+            onClick: () => setDeleteBranch(branch),
           },
         ];
         setContextMenu({ x: e.clientX, y: e.clientY, items });
@@ -214,6 +216,12 @@ export function GitBranchSidebar({
           {
             label: t('branch.contextMerge'),
             onClick: mergeIntoWorktree,
+          },
+          { divider: true, label: '' },
+          {
+            label: t('branch.contextDeleteRemote'),
+            danger: true,
+            onClick: () => setDeleteBranch(branch),
           },
         ];
         setContextMenu({ x: e.clientX, y: e.clientY, items });
@@ -263,28 +271,13 @@ export function GitBranchSidebar({
 
   return (
     <div className="git-branch-sidebar">
-      {/* 1. 吸顶分支即时筛选框 */}
+      {/* 1. 吸顶分支筛选 */}
       <div className="git-branch-search-box">
-        <div className="git-search-input-wrapper">
-          <Search className="git-search-icon" aria-hidden="true" />
-          <Input
-            type="text"
-            className="git-branch-search-input"
-            placeholder={t('branch.searchPlaceholder')}
-            value={branchQuery}
-            onChange={(e) => setBranchQuery(e.target.value)}
-          />
-          {branchQuery && (
-            <button
-              type="button"
-              className="git-search-clear-btn"
-              onClick={() => setBranchQuery('')}
-              aria-label={t('branch.searchClear')}
-            >
-              <X className="w-3 h-3" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+        <GitCollapsibleSearch
+          label={t('branch.searchPlaceholder')}
+          value={branchQuery}
+          onValueChange={setBranchQuery}
+        />
       </div>
 
       {/* 2. HEAD 状态卡片 */}
@@ -341,6 +334,14 @@ export function GitBranchSidebar({
                     searchQuery={branchQuery}
                     onSelect={onSelectBranch}
                     onDoubleClick={handleDoubleClickBranch}
+                    onDelete={
+                      tree.path &&
+                      getDesktopGitBridge() &&
+                      !item.worktreeId &&
+                      item.name !== tree.branch
+                        ? setDeleteBranch
+                        : undefined
+                    }
                     onContextMenu={handleContextMenuBranch}
                     onMouseEnter={onBranchEnter}
                     onMouseLeave={handleMouseLeave}
@@ -368,6 +369,7 @@ export function GitBranchSidebar({
                       searchQuery={branchQuery}
                       onSelect={onSelectBranch}
                       onDoubleClick={handleDoubleClickBranch}
+                      onDelete={tree.path && getDesktopGitBridge() ? setDeleteBranch : undefined}
                       onContextMenu={handleContextMenuBranch}
                       onMouseEnter={onBranchEnter}
                       onMouseLeave={handleMouseLeave}
@@ -416,7 +418,9 @@ export function GitBranchSidebar({
           open
           onOpenChange={(o) => !o && setDeleteBranch(null)}
           cwd={tree.path}
-          branchName={deleteBranch}
+          branchName={deleteBranch.name}
+          remoteOid={deleteBranch.kind === 'remote' ? deleteBranch.oid : undefined}
+          onBusy={onBusy}
           onSuccess={() => onRefreshAll?.()}
           showToast={showToast ?? (() => {})}
         />

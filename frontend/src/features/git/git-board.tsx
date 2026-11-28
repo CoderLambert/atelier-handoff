@@ -436,6 +436,7 @@ export function GitBoard({
             key={tree.id}
             projectId={projectId}
             overview={data}
+            onBusy={onBusy}
             tree={tree}
             repoStatus={repoStatus}
             onRefreshAll={handleRefreshAll}

@@ -872,7 +872,15 @@ export const git = {
   'branch.contextSwitch': ['切换到此分支', 'Switch to this branch'],
   'branch.contextMerge': ['合并到当前分支', 'Merge into current branch'],
   'branch.contextRename': ['重命名', 'Rename'],
-  'branch.contextDelete': ['删除', 'Delete'],
+  'branch.contextDelete': ['删除本地分支', 'Delete local branch'],
+  'branch.contextDeleteRemote': ['删除远端分支', 'Delete remote branch'],
+  'branch.actions': ['{{name}} 的分支操作', 'Branch actions for {{name}}'],
+  'branch.deleteRemoteDesc': [
+    '从远端删除 {{name}}。其他协作者将不再看到此分支，本地分支不会删除。如果远端分支已更新，请先获取最新状态。',
+    'Delete {{name}} on the remote. This affects collaborators but does not delete local branches. Fetch and review again if the remote branch has changed.',
+  ],
+  'branch.deleted': ['已删除分支 {{name}}', 'Deleted branch {{name}}'],
+  'branch.deleteFailed': ['无法删除分支 {{name}}', 'Could not delete branch {{name}}'],
   'branch.contextCheckoutRemote': ['检出为本地分支', 'Checkout as local branch'],
   'branch.deleteConfirmTitle': ['确认删除分支', 'Confirm delete branch'],
   'branch.deleteConfirmDesc': [

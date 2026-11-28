@@ -31,6 +31,7 @@ export interface GitHistoryViewProps {
     onClose?: () => void,
   ) => React.ReactNode;
   feedbackRenderer?: (error?: unknown, retry?: () => void) => React.ReactNode;
+  onBusy?: (busy: boolean) => void;
   onRefreshAll?: () => void;
   showToast?: (message: string, type?: 'success' | 'error', stderr?: string) => void;
   repoStatus?: GitRepoStatus | null;
@@ -48,6 +49,7 @@ export function GitHistoryView({
   diffRenderer,
   feedbackRenderer = defaultFeedbackRenderer,
   onRefreshAll,
+  onBusy,
   showToast,
   repoStatus,
 }: GitHistoryViewProps) {
@@ -246,6 +248,7 @@ export function GitHistoryView({
         onSelectHead={handleSelectHead}
         onSelectBranch={handleSelectBranch}
         onRefreshAll={onRefreshAll}
+        onBusy={onBusy}
         showToast={showToast}
         onOpenCreateBranch={(startPoint) => setCreateBranchState({ open: true, startPoint })}
       />

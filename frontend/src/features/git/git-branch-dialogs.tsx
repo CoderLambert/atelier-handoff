@@ -278,6 +278,8 @@ export interface GitDeleteBranchModalProps {
   onOpenChange: (open: boolean) => void;
   cwd?: string;
   branchName: string;
+  remoteOid?: string;
+  onBusy?: (busy: boolean) => void;
   onSuccess: () => void;
   showToast: (msg: string, type?: 'success' | 'error', stderr?: string) => void;
 }
@@ -287,6 +289,8 @@ export function GitDeleteBranchModal({
   onOpenChange,
   cwd,
   branchName,
+  remoteOid,
+  onBusy,
   onSuccess,
   showToast,
 }: GitDeleteBranchModalProps) {
@@ -296,28 +300,36 @@ export function GitDeleteBranchModal({
 
   const handleDelete = async (force: boolean) => {
     const bridge = getDesktopGitBridge();
-    if (!bridge || !cwd) return;
+    if (!bridge || !cwd || loading) return;
 
     setLoading(true);
+    onBusy?.(true);
     try {
-      const res = await bridge.deleteBranch(cwd, branchName, force);
+      const res = remoteOid
+        ? await bridge.deleteRemoteBranch({ cwd, trackingName: branchName, expectedOid: remoteOid })
+        : await bridge.deleteBranch(cwd, branchName, force);
       if (!res.success) {
         const errText = (res.stderr || '').toLowerCase();
-        if (!force && (errText.includes('not fully merged') || errText.includes('force'))) {
+        if (!remoteOid && !force && errText.includes('not fully merged')) {
           setIsUnmerged(true);
           return;
         }
-        showToast('删除分支失败', 'error', res.stderr);
+        showToast(t('branch.deleteFailed', { name: branchName }), 'error', res.stderr);
         return;
       }
-      showToast(`已删除分支 ${branchName}`, 'success');
+      showToast(t('branch.deleted', { name: branchName }), 'success');
       onOpenChange(false);
       setIsUnmerged(false);
       onSuccess();
     } catch (err) {
-      showToast('删除分支异常', 'error', err instanceof Error ? err.message : String(err));
+      showToast(
+        t('branch.deleteFailed', { name: branchName }),
+        'error',
+        err instanceof Error ? err.message : String(err),
+      );
     } finally {
       setLoading(false);
+      onBusy?.(false);
     }
   };
 
@@ -331,16 +343,18 @@ export function GitDeleteBranchModal({
         }
       }}
     >
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" showCloseButton={!loading}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Trash2 className="w-4 h-4 text-destructive" aria-hidden="true" />
-            <span>{t('branch.deleteConfirmTitle')}</span>
+            <span>{t(remoteOid ? 'branch.contextDeleteRemote' : 'branch.contextDelete')}</span>
           </DialogTitle>
           <DialogDescription className="text-xs pt-2 leading-relaxed">
             {isUnmerged
               ? t('branch.forceDeleteConfirmDesc', { name: branchName })
-              : t('branch.deleteConfirmDesc', { name: branchName })}
+              : t(remoteOid ? 'branch.deleteRemoteDesc' : 'branch.deleteConfirmDesc', {
+                  name: branchName,
+                })}
           </DialogDescription>
         </DialogHeader>
 
@@ -375,7 +389,9 @@ export function GitDeleteBranchModal({
               disabled={loading}
               onClick={() => void handleDelete(false)}
             >
-              {loading ? t('branch.deleting') : t('branch.deleteSubmit')}
+              {loading
+                ? t('branch.deleting')
+                : t(remoteOid ? 'branch.contextDeleteRemote' : 'branch.deleteSubmit')}
             </Button>
           )}
         </DialogFooter>

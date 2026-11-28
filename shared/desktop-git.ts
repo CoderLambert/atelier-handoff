@@ -15,6 +15,7 @@ export const desktopGitChannels = {
   checkoutBranch: 'git:checkout-branch',
   renameBranch: 'git:rename-branch',
   deleteBranch: 'git:delete-branch',
+  deleteRemoteBranch: 'git:delete-remote-branch',
   mergeBranch: 'git:merge-branch',
   reset: 'git:reset',
   revert: 'git:revert',
@@ -78,6 +79,13 @@ const existingBranchName = z
   .string()
   .min(1)
   .regex(/^[^\x00-\x20\x7f]+$/u);
+export const gitDeleteRemoteBranchRequestSchema = z.strictObject({
+  cwd: z.string().min(1),
+  trackingName: existingBranchName,
+  expectedOid: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u),
+});
+export type GitDeleteRemoteBranchRequest = z.infer<typeof gitDeleteRemoteBranchRequestSchema>;
+
 export const gitMergeRequestSchema = z.strictObject({
   cwd: z.string().min(1),
   source: z.strictObject({ kind: z.enum(['local', 'remote']), name: existingBranchName }),
@@ -129,6 +137,7 @@ export interface DesktopGitBridge {
   checkoutBranch(cwd: string, name: string, autoStash?: boolean): Promise<GitOpResult>;
   renameBranch(cwd: string, oldName: string, newName: string): Promise<GitOpResult>;
   deleteBranch(cwd: string, name: string, force?: boolean): Promise<GitOpResult>;
+  deleteRemoteBranch(request: GitDeleteRemoteBranchRequest): Promise<GitOpResult>;
   mergeBranch(request: GitMergeRequest): Promise<GitMergeResult>;
   reset(cwd: string, hash: string, mode: GitResetMode): Promise<GitOpResult>;
   revert(cwd: string, hash: string): Promise<GitOpResult>;

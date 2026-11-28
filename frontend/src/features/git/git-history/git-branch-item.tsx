@@ -4,7 +4,15 @@
  * @updated 2026-11-25T12:28:00+08:00
  */
 import { memo } from 'react';
-import { Cloud, Folder, GitBranch as BranchIcon } from 'lucide-react';
+import { Cloud, Ellipsis, Folder, GitBranch as BranchIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
 import type { GitBranch } from '@shared/git-workbench';
 import { highlightMatch } from './highlight-match';
@@ -17,6 +25,7 @@ export interface GitBranchItemProps {
   searchQuery: string;
   onSelect: (branch: GitBranch) => void;
   onDoubleClick?: (branch: GitBranch) => void;
+  onDelete?: (branch: GitBranch) => void;
   onContextMenu?: (branch: GitBranch, e: React.MouseEvent) => void;
   onMouseEnter?: (branch: GitBranch, el: HTMLElement, worktreePath?: string) => void;
   onMouseLeave?: () => void;
@@ -31,6 +40,7 @@ export const GitBranchItem = memo(function GitBranchItem({
   onSelect,
   onDoubleClick,
   onContextMenu,
+  onDelete,
   onMouseEnter,
   onMouseLeave,
 }: GitBranchItemProps) {
@@ -46,10 +56,10 @@ export const GitBranchItem = memo(function GitBranchItem({
     : undefined;
 
   return (
-    <li className="list-none p-0 m-0">
+    <li className="m-0 flex min-w-0 list-none items-start p-0">
       <button
         type="button"
-        className="git-branch-item-btn"
+        className="git-branch-item-btn min-w-0 flex-1"
         aria-pressed={isSelected}
         title={branch.name}
         onClick={() => onSelect(branch)}
@@ -87,6 +97,28 @@ export const GitBranchItem = memo(function GitBranchItem({
           </span>
         )}
       </button>
+      {onDelete && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="ghost"
+              className="mt-0.5 shrink-0"
+              aria-label={t('branch.actions', { name: branch.name })}
+            >
+              <Ellipsis aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuGroup>
+              <DropdownMenuItem className="text-destructive" onSelect={() => onDelete(branch)}>
+                {t(isRemote ? 'branch.contextDeleteRemote' : 'branch.contextDelete')}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </li>
   );
 });

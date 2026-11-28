@@ -5,9 +5,8 @@
  */
 import { OptionsSelect } from '@/components/options-select';
 import { memo } from 'react';
-import { Search, X } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
-import { Input } from '@/components/ui/input';
+import { GitCollapsibleSearch } from './git-collapsible-search';
 
 export interface GitCommitToolbarProps {
   currentBranchName: string;
@@ -41,27 +40,11 @@ export const GitCommitToolbar = memo(function GitCommitToolbar({
   return (
     <div className="git-commit-toolbar">
       <div className="git-commit-toolbar-filters">
-        {/* 关键词搜索框 */}
-        <div className="git-commit-search-wrapper">
-          <Search className="git-search-icon" aria-hidden="true" />
-          <Input
-            type="text"
-            className="git-commit-search-input"
-            placeholder={t('history.searchPlaceholder')}
-            value={searchInput}
-            onChange={(e) => onSearchInputChange(e.target.value)}
-          />
-          {searchInput && (
-            <button
-              type="button"
-              className="git-clear-btn"
-              title={t('history.searchClear')}
-              onClick={() => onSearchInputChange('')}
-            >
-              <X size={12} aria-hidden="true" />
-            </button>
-          )}
-        </div>
+        <GitCollapsibleSearch
+          label={t('history.searchPlaceholder')}
+          value={searchInput}
+          onValueChange={onSearchInputChange}
+        />
 
         {/* 作者筛选下拉 */}
         <OptionsSelect

@@ -19,6 +19,7 @@ import {
   gitContinueOp,
   gitCreateBranch,
   gitDeleteBranch,
+  gitDeleteRemoteBranch,
   gitFetch,
   gitMergeBranch,
   gitPull,
@@ -401,4 +402,54 @@ describe('桌面端 Git 基础 IPC 能力', () => {
       rmSync(tempDir, { recursive: true, force: true });
     }
   });
+});
+
+test('remote branch deletion checks the reviewed OID and preserves local branches', async () => {
+  const { dir, cleanup } = createTestRepo();
+  try {
+    const run = (...args: string[]) =>
+      execFileSync('git', args, {
+        cwd: dir,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
+    const bare = join(dir, 'remote.git');
+    run('init', '--bare', bare);
+    run('remote', 'add', 'upstream', bare);
+    run('commit', '--allow-empty', '-m', 'initial');
+    run('branch', 'topic/nested');
+    run('push', 'upstream', 'main', 'topic/nested');
+    const request = {
+      cwd: dir,
+      trackingName: 'upstream/topic/nested',
+      expectedOid: run('rev-parse', 'HEAD'),
+    };
+    run('commit', '--allow-empty', '-m', 'new');
+    const next = run('rev-parse', 'HEAD');
+    run('--git-dir', bare, 'fetch', dir, next);
+    run('--git-dir', bare, 'update-ref', 'refs/heads/topic/nested', next);
+    assert.equal((await gitDeleteRemoteBranch(request)).success, false);
+    assert.equal(run('--git-dir', bare, 'rev-parse', 'refs/heads/topic/nested'), next);
+    assert.equal((await gitFetch(dir)).success, true);
+    const result = await gitDeleteRemoteBranch({ ...request, expectedOid: next });
+    assert.equal(result.success, true, result.stderr);
+    assert.equal(
+      run('--git-dir', bare, 'for-each-ref', '--format=%(refname)', 'refs/heads/topic/nested'),
+      '',
+    );
+    assert.equal(
+      run('for-each-ref', '--format=%(refname)', 'refs/remotes/upstream/topic/nested'),
+      '',
+    );
+    assert.equal(run('rev-parse', 'refs/heads/topic/nested'), request.expectedOid);
+    run('push', 'upstream', 'HEAD:obsolete');
+    run('--git-dir', bare, 'update-ref', '-d', 'refs/heads/obsolete');
+    run('tag', 'local-only');
+    run('config', 'fetch.pruneTags', 'true');
+    assert.equal((await gitFetch(dir)).success, true);
+    assert.equal(run('for-each-ref', '--format=%(refname)', 'refs/remotes/upstream/obsolete'), '');
+    assert.equal(run('tag', '--list', 'local-only'), 'local-only');
+  } finally {
+    cleanup();
+  }
 });

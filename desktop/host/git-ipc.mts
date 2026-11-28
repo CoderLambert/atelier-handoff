@@ -7,6 +7,7 @@ import { ipcMain, type BrowserWindow } from 'electron';
 import {
   desktopGitChannels,
   gitMergeRequestSchema,
+  gitDeleteRemoteBranchRequestSchema,
   type GitFetchOptions,
   type GitPullOptions,
   type GitPushOptions,
@@ -23,6 +24,7 @@ import {
   gitContinueOp,
   gitCreateBranch,
   gitDeleteBranch,
+  gitDeleteRemoteBranch,
   gitFetch,
   gitMergeBranch,
   gitPull,
@@ -201,6 +203,11 @@ export function bindDesktopGit(
       return gitDeleteBranch(cwd, name, force);
     },
   );
+
+  ipcMain.handle(desktopGitChannels.deleteRemoteBranch, async (event, input: unknown) => {
+    assertTrustedIpc(event);
+    return gitDeleteRemoteBranch(gitDeleteRemoteBranchRequestSchema.parse(input));
+  });
 
   ipcMain.handle(desktopGitChannels.mergeBranch, async (event, input: unknown) => {
     assertTrustedIpc(event);

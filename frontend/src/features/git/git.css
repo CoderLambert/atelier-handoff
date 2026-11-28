@@ -1349,57 +1349,11 @@
     padding: 10px 10px 8px;
     flex-shrink: 0;
   }
-  .git-search-input-wrapper {
-    position: relative;
+  .git-collapsible-search {
     display: flex;
     align-items: center;
-    width: 100%;
-  }
-  .git-search-icon {
-    position: absolute;
-    left: 8px;
-    width: 14px;
-    height: 14px;
-    color: var(--ui-muted-foreground);
-    pointer-events: none;
-  }
-  .git-branch-search-input {
-    width: 100%;
-    height: 30px;
-    padding-left: 28px;
-    padding-right: 24px;
-    font-size: var(--text-xs);
-    border-radius: 6px;
-    border: 1px solid var(--ui-border);
-    background: var(--ui-card);
-    color: var(--ui-foreground);
-    outline: none;
-    transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
-  }
-  .git-branch-search-input:focus {
-    border-color: var(--ui-primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary) 15%, transparent);
-  }
-  .git-clear-btn {
-    position: absolute;
-    right: 5px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    padding: 0;
-    border: none;
-    background: transparent;
-    color: var(--ui-muted-foreground);
-    border-radius: 4px;
-    cursor: pointer;
-  }
-  .git-clear-btn:hover {
-    color: var(--ui-foreground);
-    background: var(--ui-muted);
+    gap: 4px;
+    min-width: 0;
   }
   .git-head-card-container {
     padding: 0 10px 10px;
@@ -1644,34 +1598,9 @@
     flex: 1;
     min-width: 240px;
   }
-  .git-commit-search-wrapper {
-    position: relative;
-    display: flex;
-    align-items: center;
-    flex: 1;
+  .git-commit-toolbar-filters > .git-collapsible-search[data-expanded='true'] {
+    flex: 1 1 160px;
     max-width: 300px;
-    min-width: 160px;
-  }
-  .git-commit-search-input {
-    width: 100%;
-    height: 28px;
-    padding-left: 26px;
-    padding-right: 22px;
-    font-size: var(--text-xs);
-    border-radius: 6px;
-    border: 1px solid var(--ui-border);
-    background: var(--ui-background);
-    color: var(--ui-foreground);
-    outline: none;
-    transition:
-      border-color 0.15s,
-      background-color 0.15s,
-      box-shadow 0.15s;
-  }
-  .git-commit-search-input:focus {
-    background: var(--ui-card);
-    border-color: var(--ui-primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary) 15%, transparent);
   }
   .git-reset-filters-btn {
     height: 28px;
