@@ -4,11 +4,5 @@
  * @updated 2026-11-23T18:25:00+08:00
  */
 export type SettingsSection =
-  | 'models'
-  | 'task-planning'
-  | 'layout'
-  | 'shortcuts'
-  | 'notifications'
-  | 'channels'
-  | 'diagnostics';
+  'models' | 'task-planning' | 'layout' | 'shortcuts' | 'notifications' | 'diagnostics';
 export type SessionAction = 'rename' | 'archive' | 'restore' | 'delete';
