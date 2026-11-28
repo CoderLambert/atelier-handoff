@@ -1,7 +1,7 @@
 /**
  * @file 验证 Batch 1 通道骨架：SQLite v16 迁移、Token 加密存储、消息分片与 ChannelManager Echo 生命周期。
- * @implementation 使用隔离临时目录和内存模拟 safeStorage/Adapter，不依赖真实 Telegram 网络。
- * @updated 2026-11-28T10:40:00+08:00
+ * @implementation 使用隔离临时目录和模拟接口，验证加密读写、basic_text 拒绝及通道行为。
+ * @updated 2026-11-29T01:43:49+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -191,6 +191,13 @@ test('ChannelSecretStore encrypts tokens via safeStorage and never writes plaint
 
     const unavailable = new ChannelSecretStore(dir, createMockSafeStorage(false));
     await assert.rejects(() => unavailable.setToken('telegram', token));
+
+    const plaintextBackend = new ChannelSecretStore(dir, {
+      ...createMockSafeStorage(true),
+      getSelectedStorageBackend: () => 'basic_text',
+    });
+    await assert.rejects(() => plaintextBackend.setToken('telegram', token), /系统安全存储不可用/u);
+    assert.equal(await store.getToken('telegram'), null);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

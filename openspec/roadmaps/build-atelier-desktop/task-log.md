@@ -2,6 +2,13 @@
 
 以[路线图](roadmap.md)为阶段索引，以[设计](design.md)为范围和决策依据。每项完成记录填写阶段、变更、验收命令、工件或证据路径、已知限制和回退步骤。状态使用待实施、进行中、已验证、阻塞。完整功能验收后在该段加入简短的「开发过程 review」，记录可合并的任务、可复用的测试证据或可提前结束的排查，并写明下一轮调整。
 
+## 2026-11-29 · Telegram 连接测试与 Omarchy 凭证（已验证）
+
+- 开发与发行的 Electron 主进程保留 grammY 中止信号的运行时构造器名。Hyprland 启动时选择 GNOME Secret Service，已有显式选项优先，密文存储拒绝 basic_text。[决策与回退](../../../docs/decisions/2026-11-28-telegram-channel.md)
+- 两个回归测试均先复现失败再通过。真实 Wayland Electron 使用隔离 profile 选择已解锁的 libsecret，连接测试的合成 Token 抵达 Telegram 并收到 401，经设置页面保存为 0600 密文文件，重启仍可读取。测试未启用 Bot 轮询。证据在 `.local/telegram-connect.1zrBPP/`。
+- `npm run check`、`npm run desktop:build` 和全量测试通过。运行时 989 通过、8 跳过，前端 185 通过、1 跳过。
+- **开发过程 review**：先比较 Node 与带生产选项的 Electron 打包探针，区分真实网络、打包运行时异常与系统钥匙环选择。后续依赖变更保留打包后的 Bot API 回归测试，并在实际桌面环境验证系统加密后端。
+
 ## 2026-11-29 · Telegram 分支整合、桌面启动与中止（功能已验证）
 
 - 整合 `feat/scheduled-tasks` 的 `5777959`，重应用合并撤销中的 Telegram 改动。保留任务规划、阻塞澄清与测试用例，整合提交 `841f880` 的源码树与原合并 `5efcf40` 一致。

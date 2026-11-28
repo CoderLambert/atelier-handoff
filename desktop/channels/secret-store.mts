@@ -1,7 +1,7 @@
 /**
  * @file 基于 Electron safeStorage 加密持久化外部通道 Bot Token。
- * @implementation 严格校验系统加密能力，仅将 base64 密文原子写入 profile 目录下的 0600 权限文件，禁止明文落盘。
- * @updated 2026-11-28T10:35:00+08:00
+ * @implementation 要求可用的系统加密后端，拒绝 basic_text 回退，将密文原子写入 profile 下的 0600 文件。
+ * @updated 2026-11-29T01:43:49+08:00
  */
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ import type { ChannelId } from '../../shared/channels.js';
 
 export interface SafeStorageLike {
   isEncryptionAvailable(): boolean;
+  getSelectedStorageBackend?(): string;
   encryptString(plainText: string): Buffer;
   decryptString(encrypted: Buffer): string;
 }
@@ -33,7 +34,10 @@ export class ChannelSecretStore {
   }
 
   private assertEncryptionAvailable(): void {
-    if (!this.storage.isEncryptionAvailable()) {
+    if (
+      !this.storage.isEncryptionAvailable() ||
+      this.storage.getSelectedStorageBackend?.() === 'basic_text'
+    ) {
       throw new Error('系统安全存储不可用，无法加密保存 Bot Token。');
     }
   }

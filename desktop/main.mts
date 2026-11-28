@@ -1,7 +1,7 @@
 /**
  * @file 管理桌面应用、内置网关及原生操作入口的生命周期。
- * @implementation 装配可信窗口、原生操作、内置 Shunt 和运行时。开发启动时协调网页与运行时的空闲检查，正常退出后由启动器重开。
- * @updated 2026-12-08T12:00:00+00:00
+ * @implementation 装配窗口、运行时、内置网关和消息通道，启动时为 Hyprland 选用系统钥匙环，开发版空闲时协调重建与重启。
+ * @updated 2026-11-29T01:43:49+08:00
  */
 import {
   app,
@@ -255,6 +255,13 @@ function recover(reason: DesktopHostError): Promise<void> {
 }
 
 app.setName('atelier');
+if (
+  process.platform === 'linux' &&
+  process.env.XDG_CURRENT_DESKTOP?.toLowerCase().split(':').includes('hyprland') &&
+  !app.commandLine.hasSwitch('password-store')
+) {
+  app.commandLine.appendSwitch('password-store', 'gnome-libsecret');
+}
 // Set the profile before taking the lock: packaged and development instances must
 // not share Chromium partitions, and disposable smoke profiles must stay isolated.
 const requestedProfile = app.commandLine.getSwitchValue('user-data-dir');
