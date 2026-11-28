@@ -1,7 +1,7 @@
 /**
  * @file 通道适配器注册表与生命周期管理器。
- * @implementation 管理配置、密文 Token、配对、路由及启停。派发已路由消息后释放接收入口，允许后续指令继续处理。
- * @updated 2026-11-29T01:26:03+08:00
+ * @implementation 管理配置、通道凭证、配对、路由及启停。派发已路由消息后释放接收入口，允许后续指令继续处理。
+ * @updated 2026-11-29T02:06:38+08:00
  */
 import {
   maskBotToken,
@@ -101,11 +101,18 @@ export class ChannelManager {
 
   async getConfig(channel: ChannelId): Promise<ChannelConfig> {
     const stored = this.configs.get(channel);
-    const token = await this.secrets.getToken(channel);
+    let token: string | null = null;
+    let credentialStoreAvailable = true;
+    try {
+      token = await this.secrets.getToken(channel);
+    } catch {
+      credentialStoreAvailable = false;
+    }
     return {
       channel,
       enabled: stored.enabled,
       hasToken: Boolean(token),
+      credentialStoreAvailable,
       maskedToken: token ? maskBotToken(token) : '',
       botUsername: stored.botUsername,
       pushScheduleResults: stored.pushScheduleResults,
@@ -273,12 +280,10 @@ export class ChannelManager {
     for (const channel of this.adapters.keys()) {
       const cfg = this.configs.get(channel);
       if (!cfg.enabled) continue;
-      const token = await this.secrets.getToken(channel);
-      if (!token) continue;
       try {
-        await this.startChannel(channel);
-      } catch (error) {
-        console.error(`[channels] Failed to restore ${channel}:`, error);
+        if (await this.secrets.getToken(channel)) await this.startChannel(channel);
+      } catch {
+        console.error(`[channels] Failed to restore ${channel}.`);
       }
     }
   }

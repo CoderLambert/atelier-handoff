@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * @file 构建 Linux x64 应用发布包。
- * @implementation 使用共享选项构建主进程，校验随包的迁移、运行时、终端依赖和许可证，核对发行工件的资源、哈希和模式。
- * @updated 2026-11-29T01:33:00+08:00
+ * @implementation 构建桌面与运行时，校验钥匙环和其他原生绑定、迁移、依赖许可证与发行工件完整性。
+ * @updated 2026-11-29T02:06:38+08:00
  */
 // Linux x64/glibc only: build the production frontend, then run with tsx.
 // Uses installed runtimes and one pinned RTK archive/cache; no dependency installs, root, or git.
@@ -27,7 +27,6 @@ import { createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { builtinModules } from 'node:module';
-import { desktopMainBuildOptions } from '../desktop-main-build-options.mjs';
 import { delimiter, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
@@ -44,6 +43,11 @@ import {
 } from './terminal-resources.mjs';
 import { rtkLauncher, rtkRelease } from '../../shared/builtin-rtk.js';
 import { stageRtkRelease, verifyRtkArchive } from './rtk.mjs';
+import {
+  keyringPackage,
+  keyringNativeTargets,
+  keyringNativeLicense,
+} from '../desktop-credential-release.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const output = join(root, 'dist/linux');
@@ -119,6 +123,8 @@ const runtimeRoots = [
   '@anthropic-ai/claude-agent-sdk',
   '@anthropic-ai/sdk',
   '@modelcontextprotocol/sdk',
+  keyringPackage,
+  keyringNativeTargets['linux-x64'].name,
   'better-sqlite3',
   'chokidar',
   'croner',
@@ -549,7 +555,6 @@ async function compileDesktop(entry: string, outfile: string, preload: boolean):
     external: ['electron'],
     platform: 'node',
     format: preload ? 'cjs' : 'esm',
-    ...(preload ? {} : desktopMainBuildOptions),
     target: 'node24',
     sourcemap: false,
     legalComments: 'eof',
@@ -829,6 +834,14 @@ async function packageRelease(work: string): Promise<string[]> {
         !selected.includes(SQLITE_NATIVE_BINDING))
     )
       throw new Error('SQLite release must contain exactly the Linux x64 prebuild.');
+    const keyring = keyringNativeTargets['linux-x64'];
+    if (
+      item.manifest.name === keyring.name &&
+      (selected.filter((name) => extname(name) === '.node').length !== 1 ||
+        !selected.includes(keyring.binding) ||
+        !selected.includes(keyringNativeLicense))
+    )
+      throw new Error('Keyring release must contain the Linux x64 binding and its license.');
     for (const name of selected)
       await copy(join(root, item.path, name), join(runtime, item.path, name));
     stagedDependencies.push({
@@ -840,7 +853,11 @@ async function packageRelease(work: string): Promise<string[]> {
   }
 
   // License evidence covers compiled renderer/desktop dependencies and the runtime.
-  const licensedPackages = await closure(Object.keys(project.dependencies), lock, false);
+  const licensedPackages = await closure(
+    [...Object.keys(project.dependencies), keyringNativeTargets['linux-x64'].name],
+    lock,
+    false,
+  );
   const licenseInventory: LicenseEntry[] = [];
   for (const item of licensedPackages) {
     const source = join(root, item.path);
@@ -1101,6 +1118,8 @@ async function packageRelease(work: string): Promise<string[]> {
               await import('playwright-core');
               await import('@anthropic-ai/claude-agent-sdk');
               await import('@anthropic-ai/sdk');
+              const { AsyncEntry } = await import('@napi-rs/keyring');
+              if (typeof AsyncEntry !== 'function') throw new Error('Keyring native binding unavailable');
               const {DatabaseSync}=await import('node:sqlite');
               const db=new DatabaseSync(':memory:');
               const row=db.prepare('select 1 as ok').get();

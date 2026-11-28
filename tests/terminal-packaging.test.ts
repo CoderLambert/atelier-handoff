@@ -187,6 +187,12 @@ test('preview drops only the PTY runtime tree and all three dependency declarati
         path: 'node_modules/node-addon-api',
         files: ['package.json', 'index.js'],
       },
+      {
+        name: 'node-addon-api',
+        version: '7.1.1',
+        path: 'node_modules/node-pty/node_modules/node-addon-api',
+        files: ['package.json', 'index.js'],
+      },
     ],
   };
   const preview = terminalPreviewMetadata(manifest, release);

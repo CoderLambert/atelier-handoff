@@ -1,11 +1,11 @@
 /**
  * @file 验证 Batch 1 通道骨架：SQLite v16 迁移、Token 加密存储、消息分片与 ChannelManager Echo 生命周期。
- * @implementation 使用隔离临时目录和模拟接口，验证加密读写、basic_text 拒绝及通道行为。
- * @updated 2026-11-29T01:43:49+08:00
+ * @implementation 使用隔离目录和内存钥匙环验证凭证迁移、失败恢复及通道行为。
+ * @updated 2026-11-29T02:06:38+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +16,8 @@ import {
   type ChannelTestResult,
 } from '../shared/channels.js';
 import { Store } from '../server/store.js';
-import { ChannelSecretStore, type SafeStorageLike } from '../desktop/channels/secret-store.mjs';
+import { ChannelSecretStore } from '../desktop/channels/secret-store.mjs';
+import { memoryCredentials, unexpectedLegacyRead } from './channel-credential-fixture.js';
 import { ChannelConfigStore } from '../desktop/channels/config-store.mjs';
 import { ChannelManager } from '../desktop/channels/channel-manager.mjs';
 import type {
@@ -26,19 +27,6 @@ import type {
   InboundMessageHandler,
   OutboundMessageRef,
 } from '../desktop/channels/types.mjs';
-
-function createMockSafeStorage(available = true): SafeStorageLike {
-  return {
-    isEncryptionAvailable: () => available,
-    encryptString: (plain) =>
-      Buffer.from(`enc:${Buffer.from(plain, 'utf8').toString('hex')}`, 'utf8'),
-    decryptString: (buf) => {
-      const raw = buf.toString('utf8');
-      assert.ok(raw.startsWith('enc:'));
-      return Buffer.from(raw.slice(4), 'hex').toString('utf8');
-    },
-  };
-}
 
 class MockTelegramAdapter implements ChannelAdapter {
   readonly id = 'telegram' as const;
@@ -175,28 +163,42 @@ test('SQLite v16 migration creates channel_bindings and channel_sessions with CR
   }
 });
 
-test('ChannelSecretStore encrypts tokens via safeStorage and never writes plaintext to disk', async () => {
+test('ChannelSecretStore preserves legacy ciphertext until the OS credential write succeeds', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'atelier-channels-secret-'));
   try {
-    const token = '987654321:AAsecret_token_never_plaintext';
-    const store = new ChannelSecretStore(dir, createMockSafeStorage(true));
-    await store.setToken('telegram', token);
-
-    const diskContent = await readFile(join(dir, 'channel-secrets.json'), 'utf8');
-    assert.ok(!diskContent.includes(token), 'Plaintext token must never appear on disk');
-    assert.equal(await store.getToken('telegram'), token);
-
-    await store.deleteToken('telegram');
-    assert.equal(await store.getToken('telegram'), null);
-
-    const unavailable = new ChannelSecretStore(dir, createMockSafeStorage(false));
-    await assert.rejects(() => unavailable.setToken('telegram', token));
-
-    const plaintextBackend = new ChannelSecretStore(dir, {
-      ...createMockSafeStorage(true),
-      getSelectedStorageBackend: () => 'basic_text',
+    const path = join(dir, 'channel-secrets.json');
+    const token = '987654321:fixture';
+    const encrypted = Buffer.from('fixture-ciphertext');
+    const legacy = JSON.stringify({
+      formatVersion: 1,
+      secrets: { telegram: encrypted.toString('base64') },
     });
-    await assert.rejects(() => plaintextBackend.setToken('telegram', token), /系统安全存储不可用/u);
+    await writeFile(path, legacy, { mode: 0o600 });
+    const credentials = memoryCredentials();
+    const decrypt = async (ciphertext: Buffer) => {
+      assert.deepEqual(ciphertext, encrypted);
+      return token;
+    };
+    const unavailable = new ChannelSecretStore(
+      dir,
+      {
+        ...credentials,
+        async write() {
+          throw new Error('Keyring unavailable');
+        },
+      },
+      decrypt,
+    );
+    await assert.rejects(() => unavailable.getToken('telegram'), /Keyring unavailable/u);
+    assert.equal(await readFile(path, 'utf8'), legacy);
+    const store = new ChannelSecretStore(dir, credentials, decrypt);
+    assert.deepEqual(await Promise.all([store.getToken('telegram'), store.getToken('telegram')]), [
+      token,
+      token,
+    ]);
+    assert.equal(await credentials.read('telegram'), token);
+    await assert.rejects(() => readFile(path), { code: 'ENOENT' });
+    await store.deleteToken('telegram');
     assert.equal(await store.getToken('telegram'), null);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -205,9 +207,9 @@ test('ChannelSecretStore encrypts tokens via safeStorage and never writes plaint
 
 test('ChannelManager manages lifecycle, echoes messages in Batch 1, and restores state on restart', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'atelier-channels-mgr-'));
-  const safe = createMockSafeStorage(true);
+  const credentials = memoryCredentials();
   try {
-    const secrets = new ChannelSecretStore(dir, safe);
+    const secrets = new ChannelSecretStore(dir, credentials, unexpectedLegacyRead);
     const configs = new ChannelConfigStore(dir);
     const adapter = new MockTelegramAdapter();
     const manager = new ChannelManager(secrets, configs);
@@ -244,7 +246,7 @@ test('ChannelManager manages lifecycle, echoes messages in Batch 1, and restores
     // Simulate app restart with fresh stores and adapter
     const adapter2 = new MockTelegramAdapter();
     const manager2 = new ChannelManager(
-      new ChannelSecretStore(dir, safe),
+      new ChannelSecretStore(dir, credentials, unexpectedLegacyRead),
       new ChannelConfigStore(dir),
     );
     manager2.registerAdapter(adapter2);

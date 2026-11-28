@@ -2,6 +2,15 @@
 
 以[路线图](roadmap.md)为阶段索引，以[设计](design.md)为范围和决策依据。每项完成记录填写阶段、变更、验收命令、工件或证据路径、已知限制和回退步骤。状态使用待实施、进行中、已验证、阻塞。完整功能验收后在该段加入简短的「开发过程 review」，记录可合并的任务、可复用的测试证据或可提前结束的排查，并写明下一轮调整。
 
+## 2026-11-29 · Telegram 统一凭证与传输
+
+- 通道凭证由统一异步钥匙环接口负责。Linux 要求 Secret Service，Windows 与 macOS 使用各自系统钥匙环。依 profile 隔离账户，钥匙环写入成功后移除对应的旧密文。旧版 Hyprland 启动参数已移除。[决策和回退](../../../docs/decisions/2026-11-29-desktop-channel-credentials-and-transport.md)
+- Telegram 使用 grammY Web 和 Electron 的标准 Fetch。移除旧 Node 传输的配色探测、编码回退和保留构造器名称配置。界面区分认证、网络、TLS 和超时，通信错误仅展示安全错误码。
+- `npm run check`、`npm run desktop:build` 和 Linux 打包通过。全量测试运行时 991 通过、7 跳过，前端 185 通过、1 跳过。回环用例覆盖 Bot API 连接、长轮询、发送与停止，以及迁移写入失败时保留旧密文。
+- 隔离的开发版和解包后的 Linux 工件都在真实 Electron 验证了中英文错误提示、旧密文迁移、系统钥匙环写入、重启读回和删除。合成 Token 的请求抵达真实 Bot API 并收到 401。无 Secret Service 的探针拒绝持久化。测试日志在 `.local/telegram-unified.xHqScS/`。
+- Windows x64 和 macOS arm64 候选 ZIP 均通过静态打包核验，实际检查对应钥匙环绑定的 PE 或 Mach-O 架构、文件和许可证。候选包在 `.local/telegram-unified.xHqScS/candidate/dist/platform-previews/`。目标系统的钥匙环交互待真机验收。
+- **开发过程 review**：先用库级实验验证桌面传输与已有密文能够独立迁移，再通过 Electron 和实际发行工件复测。以后原生依赖新增时以相同锁文件同步验证 Linux、Windows 与 macOS 资源清单。
+
 ## 2026-11-29 · Telegram 连接测试与 Omarchy 凭证（已验证）
 
 - 开发与发行的 Electron 主进程保留 grammY 中止信号的运行时构造器名。Hyprland 启动时选择 GNOME Secret Service，已有显式选项优先，密文存储拒绝 basic_text。[决策与回退](../../../docs/decisions/2026-11-28-telegram-channel.md)

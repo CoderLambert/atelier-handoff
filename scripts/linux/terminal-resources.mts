@@ -135,7 +135,9 @@ export function terminalPreviewMetadata(
   return {
     runtimePackage: { ...parsed, dependencies },
     runtimeDependencyRoots: release.runtimeDependencyRoots.filter((name) => name !== 'node-pty'),
-    runtimeDependencies: release.runtimeDependencies.filter((item) => item.name !== 'node-pty'),
+    runtimeDependencies: release.runtimeDependencies.filter(
+      (item) => !isPtyRuntimeResource(`resources/runtime/${item.path}/`),
+    ),
     terminal: { supported: false, reason: 'platform-unsupported' } as const,
   };
 }

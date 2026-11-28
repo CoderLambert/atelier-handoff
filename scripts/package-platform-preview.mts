@@ -1,7 +1,7 @@
 /**
  * @file 生成 Windows x64 和 macOS arm64 桌面候选 ZIP。
- * @implementation 替换平台资源和 SQLite，排除 Linux PTY 并同步非终端候选清单，核对迁移、许可证与归档。
- * @updated 2026-11-26T01:30:00+08:00
+ * @implementation 从 Linux 工件替换目标平台的 SQLite、钥匙环和 SDK，核对绑定架构、迁移、许可证与归档。
+ * @updated 2026-11-29T02:06:38+08:00
  */
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -24,6 +24,11 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
+  keyringPackage,
+  keyringNativeTargets,
+  keyringNativeLicense,
+} from './desktop-credential-release.mjs';
+import {
   isPtyRuntimeResource,
   ptyPackagePath,
   terminalPreviewMetadata,
@@ -37,14 +42,9 @@ const nodeVersion = '24.21.0';
 const packagerVersion = '20.3.0';
 const sqlitePackage = 'node_modules/better-sqlite3';
 const linuxSqliteBinding = `resources/runtime/${sqlitePackage}/prebuilds/linux-x64.node`;
-const migrationPaths = [
-  'resources/runtime/server/db/migrations/0006-session-snapshot-indexes.sql',
-  'resources/runtime/server/db/migrations/0007-subagents.sql',
-  'resources/runtime/server/db/migrations/0008-git-worktrees.sql',
-  'resources/runtime/server/db/migrations/0009-git-commit-operations.sql',
-  'resources/runtime/server/db/migrations/0010-git-commit-operation-lifecycle.sql',
-  'resources/runtime/server/db/migrations/0011-runtime-hotpath-indexes.sql',
-] as const;
+const migrationPath = z
+  .string()
+  .regex(/^resources\/runtime\/server\/db\/migrations\/\d{4}-[a-z0-9-]+\.sql$/u);
 const targets = {
   'win32-x64': {
     platform: 'win32',
@@ -151,9 +151,9 @@ const release = z
       driver: z.object({ name: z.literal('better-sqlite3'), version: z.literal('13.2.0') }),
       nativeBinding: z.object({ path: z.literal(linuxSqliteBinding), sha256: marker }),
       migrations: z
-        .array(z.object({ path: z.enum(migrationPaths), sha256: marker }))
-        .length(migrationPaths.length)
-        .refine((items) => new Set(items.map((item) => item.path)).size === migrationPaths.length),
+        .array(z.object({ path: migrationPath, sha256: marker }))
+        .min(1)
+        .refine((items) => new Set(items.map((item) => item.path)).size === items.length),
     }),
     runtimeDependencyRoots: z.array(z.string()),
     runtimeDependencies: z.array(
@@ -209,6 +209,54 @@ const output = join(root, 'dist/platform-previews');
 await mkdir(output, { recursive: true });
 const working = await mkdtemp(join(output, `${targetName}-`));
 const inputs = join(working, 'inputs');
+const linuxKeyring = keyringNativeTargets['linux-x64'].name;
+const targetKeyring = keyringNativeTargets[targetName];
+const keyringVersion = lock.packages[`node_modules/${keyringPackage}`]?.version;
+const lockedKeyring = lock.packages[`node_modules/${targetKeyring.name}`];
+assert.ok(keyringVersion && lockedKeyring?.version === keyringVersion);
+const keyringIntegrity = lockedKeyring.integrity;
+assert.ok(keyringIntegrity && keyringIntegrity.startsWith('sha512-'));
+const packedKeyring = z
+  .tuple([z.object({ filename: z.string().regex(/^[\w.-]+\.tgz$/u) })])
+  .parse(
+    JSON.parse(
+      execFileSync(
+        'npm',
+        [
+          'pack',
+          '--ignore-scripts',
+          '--json',
+          '--pack-destination',
+          working,
+          `${targetKeyring.name}@${keyringVersion}`,
+        ],
+        { encoding: 'utf8', timeout: 120_000 },
+      ),
+    ),
+  )[0];
+const keyringArchive = join(working, packedKeyring.filename);
+assert.equal(
+  await hash(keyringArchive, 'sha512', 'base64'),
+  keyringIntegrity.slice('sha512-'.length),
+);
+const keyringFiles = ['package.json', targetKeyring.binding, keyringNativeLicense].sort();
+const targetKeyringPath = `node_modules/${targetKeyring.name}`;
+for (const name of keyringFiles)
+  await extract(
+    keyringArchive,
+    `package/${name}`,
+    join(inputs, 'runtime', targetKeyringPath, name),
+    0o644,
+  );
+const keyringBinding = join(inputs, 'runtime', targetKeyringPath, targetKeyring.binding);
+await verifyBinary(
+  keyringBinding,
+  targetName === 'win32-x64' ? target.sqliteFormat : /^Mach-O 64-bit .*arm64/u,
+);
+const keyringLicensePath = `resources/licenses/${targetKeyringPath}/${keyringNativeLicense}`;
+const keyringLicense = join(inputs, keyringLicensePath.slice('resources/'.length));
+await mkdir(dirname(keyringLicense), { recursive: true });
+await copyFile(join(inputs, 'runtime', targetKeyringPath, keyringNativeLicense), keyringLicense);
 const inventory = resourceManifest.parse(
   await readJson(join(linux, 'resources/resource-inventory.json')),
 );
@@ -218,6 +266,7 @@ for (const resource of inventory.files) {
   if (!/^resources\/(app|runtime|licenses)\//.test(resource.path)) continue;
   if (
     resource.path.includes(nativeRoot) ||
+    resource.path.includes(linuxKeyring) ||
     isPtyRuntimeResource(resource.path) ||
     resource.path === linuxSqliteBinding ||
     resource.path.startsWith('resources/runtime/bin/') ||
@@ -252,6 +301,9 @@ const terminalPreview = terminalPreviewMetadata(
   await readJson(join(inputs, 'runtime/package.json')),
   release,
 );
+const runtimeDependenciesByName = terminalPreview.runtimePackage.dependencies;
+delete runtimeDependenciesByName[linuxKeyring];
+runtimeDependenciesByName[targetKeyring.name] = keyringVersion;
 await writeFile(
   join(inputs, 'runtime/package.json'),
   JSON.stringify(terminalPreview.runtimePackage, null, 2) + '\n',
@@ -355,9 +407,11 @@ await writeFile(
       node: { ...notices.node, sha256: await hash(nodeLicense) },
       packages: [
         ...notices.packages
-          .filter((pkg) => pkg.name !== nativeRoot)
+          .filter((pkg) => pkg.name !== nativeRoot && pkg.name !== linuxKeyring)
           .map((pkg) =>
-            pkg.name === 'node-pty' ? { ...pkg, shippedAsRuntimePackage: false } : pkg,
+            isPtyRuntimeResource(`resources/runtime/${pkg.dependencyPath}/`)
+              ? { ...pkg, shippedAsRuntimePackage: false }
+              : pkg,
           ),
         {
           name: cliPackage,
@@ -367,6 +421,15 @@ await writeFile(
           shippedAsRuntimePackage: true,
           missingLicenseText: false,
           texts: licenses,
+        },
+        {
+          name: targetKeyring.name,
+          version: keyringVersion,
+          dependencyPath: targetKeyringPath,
+          license: 'MIT',
+          shippedAsRuntimePackage: true,
+          missingLicenseText: false,
+          texts: [{ path: keyringLicensePath, sha256: await hash(keyringLicense) }],
         },
       ],
     },
@@ -387,6 +450,7 @@ const built = spawnSync(
     `--electron-version=${electronVersion}`,
     `--electron-zip-dir=${downloads}`,
     `--out=${frameworkOutput}`,
+    `--tmpdir=${working}`,
     '--no-asar',
     '--no-prune',
     `--extra-resource=${join(inputs, 'runtime')}`,
@@ -434,6 +498,13 @@ const runtimeDependencies = terminalPreview.runtimeDependencies.map((item) => {
       name: cliPackage,
       files: ['package.json', 'README.md', 'LICENSE.md', target.cli].sort(),
     };
+  if (item.name === linuxKeyring)
+    return {
+      path: targetKeyringPath,
+      name: targetKeyring.name,
+      version: keyringVersion,
+      files: keyringFiles,
+    };
   return item;
 });
 for (const item of runtimeDependencies)
@@ -466,7 +537,9 @@ await writeFile(
       sdk: { ...release.sdk, cliPackage },
       sqlite: sqliteRelease,
       terminal: terminalPreview.terminal,
-      runtimeDependencyRoots: terminalPreview.runtimeDependencyRoots,
+      runtimeDependencyRoots: terminalPreview.runtimeDependencyRoots.map((name) =>
+        name === linuxKeyring ? targetKeyring.name : name,
+      ),
       runtimeDependencies,
     },
     null,
@@ -480,8 +553,9 @@ for (const name of [
   'runtime/dist/client/index.html',
   'licenses/inventory.json',
   'release.json',
-  ...migrationPaths.map((path) => path.slice('resources/'.length)),
+  ...sqliteRelease.migrations.map(({ path }) => path.slice('resources/'.length)),
   `runtime/${sqlitePackage}/${sqliteBinding}`,
+  `runtime/${targetKeyringPath}/${targetKeyring.binding}`,
 ])
   assert.ok((await stat(join(resources, name))).isFile(), name);
 assert.equal(

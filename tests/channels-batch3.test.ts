@@ -1,6 +1,7 @@
 /**
  * @file 验证 Batch 3：HarnessBridge 串行队列、1200ms 节流编辑、3800 字符分片、/stop 中止，以及 ChannelManager.broadcastToBound 定时任务推送。
- * @updated 2026-11-28T11:50:00+08:00
+ * @implementation 使用隔离目录与内存凭证验证桥接排队、节流、分片、取消和定时任务推送。
+ * @updated 2026-11-29T02:06:38+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -23,7 +24,8 @@ import {
   type HarnessBridgeClient,
 } from '../desktop/channels/harness-bridge.mjs';
 import { PairingGuard, type PairingBindingStore } from '../desktop/channels/pairing-guard.mjs';
-import { ChannelSecretStore, type SafeStorageLike } from '../desktop/channels/secret-store.mjs';
+import { ChannelSecretStore } from '../desktop/channels/secret-store.mjs';
+import { memoryCredentials, unexpectedLegacyRead } from './channel-credential-fixture.js';
 import type {
   ChannelAdapter,
   ChannelStatusListener,
@@ -259,15 +261,10 @@ test('ChannelManager.broadcastToBound delivers scheduled task results only when 
         return true;
       },
     };
-    const fakeSafeStorage: SafeStorageLike = {
-      isEncryptionAvailable: () => true,
-      encryptString: (plain) => Buffer.from(`enc:${plain}`, 'utf8'),
-      decryptString: (buf) => buf.toString('utf8').replace(/^enc:/, ''),
-    };
 
     const guard = new PairingGuard(bindingStore);
     const manager = new ChannelManager(
-      new ChannelSecretStore(dir, fakeSafeStorage),
+      new ChannelSecretStore(dir, memoryCredentials(), unexpectedLegacyRead),
       new ChannelConfigStore(dir),
       { pairingGuard: guard },
     );

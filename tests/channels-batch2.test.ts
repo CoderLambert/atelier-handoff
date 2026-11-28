@@ -24,7 +24,8 @@ import {
   PairingGuard,
   type PairingBindingStore,
 } from '../desktop/channels/pairing-guard.mjs';
-import { ChannelSecretStore, type SafeStorageLike } from '../desktop/channels/secret-store.mjs';
+import { ChannelSecretStore } from '../desktop/channels/secret-store.mjs';
+import { memoryCredentials, unexpectedLegacyRead } from './channel-credential-fixture.js';
 import {
   parseSlashCommand,
   SessionRouter,
@@ -267,11 +268,6 @@ test('ChannelManager end-to-end with SQLite Store, PairingGuard, and SessionRout
   const dir = mkdtempSync(join(tmpdir(), 'atelier-ch-b2-'));
   const sqliteStore = new Store(dir);
   try {
-    const fakeSafeStorage: SafeStorageLike = {
-      isEncryptionAvailable: () => true,
-      encryptString: (plain) => Buffer.from(`enc:${plain}`, 'utf8'),
-      decryptString: (buf) => buf.toString('utf8').replace(/^enc:/, ''),
-    };
     const bindingStore: PairingBindingStore = {
       async listBindings(channel) {
         return sqliteStore.channels.listBindings(channel);
@@ -312,7 +308,7 @@ test('ChannelManager end-to-end with SQLite Store, PairingGuard, and SessionRout
     const guard = new PairingGuard(bindingStore);
     const router = new SessionRouter(sessionStore);
     const manager = new ChannelManager(
-      new ChannelSecretStore(dir, fakeSafeStorage),
+      new ChannelSecretStore(dir, memoryCredentials(), unexpectedLegacyRead),
       new ChannelConfigStore(dir),
       { pairingGuard: guard, sessionRouter: router },
     );

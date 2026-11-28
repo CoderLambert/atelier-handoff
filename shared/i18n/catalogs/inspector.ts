@@ -953,8 +953,8 @@ export const inspector = {
   ],
   'settings.channelsTelegramToken': ['Bot Token', 'Bot Token'],
   'settings.channelsTelegramTokenDescription': [
-    '从 @BotFather 获取的密钥，仅以密文形式保存；输入框中仅展示掩码。',
-    'Token issued by @BotFather, stored encrypted; only a masked preview is shown here.',
+    '从 @BotFather 获取的密钥由系统钥匙环保存。已保存的密钥只显示掩码。',
+    'The system keyring stores the token issued by @BotFather. Saved tokens are masked.',
   ],
   'settings.channelsTelegramTokenPlaceholder': [
     '输入 BotFather 提供的 Token（如 123456:ABC...）',
@@ -966,6 +966,14 @@ export const inspector = {
   'settings.channelsConnectedBot': ['当前 Bot：{{bot}}', 'Connected Bot: {{bot}}'],
   'settings.channelsLoadFailed': ['加载消息通道状态失败。', 'Failed to load channel state.'],
   'settings.channelsSaveFailed': ['保存通道配置失败。', 'Failed to save channel config.'],
+  'settings.channelsTokenSaveFailed': [
+    '保存 Bot Token 失败。请确认系统钥匙环已解锁，再试一次。',
+    'Could not save the Bot Token. Unlock your system keyring and try again.',
+  ],
+  'settings.channelsCredentialUnavailable': [
+    '无法读取系统凭证。请解锁钥匙环，或重新录入 Bot Token。',
+    'Could not read system credentials. Unlock the keyring or re-enter the Bot Token.',
+  ],
   'settings.channelsToggleFailed': ['切换通道启停状态失败。', 'Failed to toggle channel state.'],
   'settings.channelsStatus.disconnected': ['未连接', 'Disconnected'],
   'settings.channelsStatus.connecting': ['连接中', 'Connecting'],

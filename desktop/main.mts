@@ -1,10 +1,11 @@
 /**
  * @file 管理桌面应用、内置网关及原生操作入口的生命周期。
- * @implementation 装配窗口、运行时、内置网关和消息通道，启动时为 Hyprland 选用系统钥匙环，开发版空闲时协调重建与重启。
- * @updated 2026-11-29T01:43:49+08:00
+ * @implementation 装配可信窗口、运行时、网关与消息通道，将通道凭证和 Telegram 传输交给桌面服务。
+ * @updated 2026-11-29T02:06:38+08:00
  */
 import {
   app,
+  net,
   powerMonitor,
   safeStorage,
   type BrowserWindow,
@@ -46,13 +47,14 @@ import { DesktopUiNotificationsPreferences } from './host/ui-notifications.mjs';
 import { bindUiNotifications } from './host/ui-notifications-ipc.mjs';
 import { bindDesktopGit } from './host/git-ipc.mjs';
 import { createTrustedSenderPredicate } from './host/trusted-ipc.mjs';
-import { asDesktopHostError, DesktopHostError, desktopI18n } from './host/i18n.mjs';
+import { asDesktopHostError, DesktopHostError, desktopI18n, desktopT } from './host/i18n.mjs';
 import {
   developmentRestartAccepted,
   developmentRestartRequest,
 } from '../shared/desktop-development-restart.js';
 import { DesktopTrayController } from './host/tray.mjs';
 import { ChannelSecretStore } from './channels/secret-store.mjs';
+import { createDesktopCredentialStore } from './host/credential-store.mjs';
 import { ChannelConfigStore } from './channels/config-store.mjs';
 import { ChannelManager } from './channels/channel-manager.mjs';
 import { TelegramAdapter } from './channels/telegram/telegram-adapter.mjs';
@@ -255,13 +257,6 @@ function recover(reason: DesktopHostError): Promise<void> {
 }
 
 app.setName('atelier');
-if (
-  process.platform === 'linux' &&
-  process.env.XDG_CURRENT_DESKTOP?.toLowerCase().split(':').includes('hyprland') &&
-  !app.commandLine.hasSwitch('password-store')
-) {
-  app.commandLine.appendSwitch('password-store', 'gnome-libsecret');
-}
 // Set the profile before taking the lock: packaged and development instances must
 // not share Chromium partitions, and disposable smoke profiles must stay isolated.
 const requestedProfile = app.commandLine.getSwitchValue('user-data-dir');
@@ -288,7 +283,11 @@ const uiLanguage = new DesktopUiLanguagePreferences(regularProfile, (locale) => 
 });
 const uiTheme = new DesktopUiThemePreferences(regularProfile);
 const uiNotifications = new DesktopUiNotificationsPreferences(regularProfile);
-const channelSecrets = new ChannelSecretStore(regularProfile, safeStorage);
+const channelSecrets = new ChannelSecretStore(
+  regularProfile,
+  createDesktopCredentialStore(root, regularProfile),
+  async (ciphertext) => (await safeStorage.decryptStringAsync(ciphertext)).result,
+);
 const channelConfigs = new ChannelConfigStore(regularProfile);
 const channelServerClient = new ChannelServerClient(() => runtimeConnection);
 const channelPairingGuard = new PairingGuard(channelServerClient);
@@ -305,7 +304,17 @@ const channelManager = new ChannelManager(channelSecrets, channelConfigs, {
 channelManager.setRoutedHandler((message, mapping, adapter) =>
   channelHarnessBridge.enqueue(message, mapping, adapter),
 );
-channelManager.registerAdapter(new TelegramAdapter());
+channelManager.registerAdapter(
+  new TelegramAdapter({
+    translate: (key, values) => desktopT(key, { code: values?.code ?? '' }),
+    fetch: (input, init) =>
+      net.fetch(input instanceof URL ? input.href : input, {
+        ...init,
+        credentials: 'omit',
+        redirect: 'error',
+      }),
+  }),
+);
 
 if (!app.requestSingleInstanceLock()) {
   if (developmentLauncher)

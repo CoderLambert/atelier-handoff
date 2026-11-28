@@ -136,8 +136,8 @@ export function ChannelSettings() {
       });
       setSnapshot(next);
       setTokenInput('');
-    } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : t('settings.channelsSaveFailed'));
+    } catch {
+      setError(t('settings.channelsTokenSaveFailed'));
     } finally {
       setSaving(false);
     }
@@ -357,6 +357,12 @@ export function ChannelSettings() {
               {testResult.error ? <p>{testResult.error}</p> : null}
             </div>
           </div>
+        ) : null}
+
+        {config?.credentialStoreAvailable === false ? (
+          <p className="settings-error" role="status">
+            {t('settings.channelsCredentialUnavailable')}
+          </p>
         ) : null}
 
         {status?.error ? (

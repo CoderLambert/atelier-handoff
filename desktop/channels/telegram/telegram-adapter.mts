@@ -1,9 +1,10 @@
 /**
  * @file 基于 grammY Long Polling 实现 Telegram Bot 通道适配器。
- * @implementation 封装连接测试（getMe）、启动/优雅停止、4096 字符自动分片发送、消息编辑与 409 Conflict 冲突捕获。
- * @updated 2026-11-28T10:35:00+08:00
+ * @implementation 用 grammY Web 入口和宿主提供的标准 Fetch 执行连接测试、轮询和消息发送，返回脱敏错误。
+ * @updated 2026-11-29T02:06:38+08:00
  */
-import { Bot, GrammyError } from 'grammy';
+import { Bot, GrammyError, HttpError, type ApiClientOptions } from 'grammy/web';
+import type { desktop } from '../../../shared/i18n/catalogs/desktop.js';
 import {
   splitTelegramMessage,
   TELEGRAM_MAX_MESSAGE_LENGTH,
@@ -18,17 +19,35 @@ import type {
   OutboundMessageRef,
 } from '../types.mjs';
 
-function formatGrammyError(error: unknown): string {
+interface TelegramClientOptions {
+  fetch: typeof fetch;
+  apiRoot?: string;
+  translate(
+    key: Extract<keyof typeof desktop, `host.channels.telegram${string}`>,
+    values?: { code: string | number },
+  ): string;
+}
+
+function formatGrammyError(error: unknown, translate: TelegramClientOptions['translate']): string {
   if (error instanceof GrammyError) {
     if (error.error_code === 409) {
-      return '检测到 409 Conflict：同一 Bot Token 正在另一处轮询，请停止其他实例后重试。';
+      return translate('host.channels.telegramConflict');
     }
     if (error.error_code === 401) {
-      return 'Bot Token 无效或已被吊销（401 Unauthorized）。';
+      return translate('host.channels.telegramAuthentication', { code: error.error_code });
     }
-    return `Telegram API 错误（${error.error_code}）：${error.description}`;
+    return translate('host.channels.telegramApi', { code: error.error_code });
   }
-  return error instanceof Error ? error.message : 'Telegram 连接失败。';
+  if (error instanceof HttpError && error.error instanceof Error) {
+    // Chromium's stable error code is useful. The original message may include the API URL.
+    const code = /net::(ERR_[A-Z0-9_]+)/u.exec(error.error.message)?.[1];
+    if (code?.startsWith('ERR_CERT') || code?.startsWith('ERR_SSL'))
+      return translate('host.channels.telegramCertificate', { code });
+    if (code) return translate('host.channels.telegramNetworkCode', { code });
+  }
+  if (error instanceof Error && /\btimed out\b/iu.test(error.message))
+    return translate('host.channels.telegramTimeout');
+  return translate('host.channels.telegramNetwork');
 }
 
 export class TelegramAdapter implements ChannelAdapter {
@@ -44,6 +63,19 @@ export class TelegramAdapter implements ChannelAdapter {
     error: null,
     updatedAt: new Date().toISOString(),
   };
+
+  constructor(private readonly client: TelegramClientOptions) {}
+
+  private createBot(token: string, timeoutSeconds?: number): Bot {
+    return new Bot(token, {
+      client: {
+        apiRoot: this.client.apiRoot,
+        timeoutSeconds,
+        // The Web entry consumes standard Fetch but re-exports grammY's Node declarations.
+        fetch: this.client.fetch as ApiClientOptions['fetch'],
+      },
+    });
+  }
 
   getStatus(): ChannelStatus {
     return { ...this.status };
@@ -91,12 +123,15 @@ export class TelegramAdapter implements ChannelAdapter {
       return { ok: false, botUsername: null, error: '请先输入 Bot Token。' };
     }
     try {
-      const probe = new Bot(trimmed);
-      const me = await probe.api.getMe();
+      const me = await this.createBot(trimmed, 12).api.getMe();
       const username = me.username ? `@${me.username}` : me.first_name;
       return { ok: true, botUsername: username, error: null };
     } catch (error) {
-      return { ok: false, botUsername: null, error: formatGrammyError(error) };
+      return {
+        ok: false,
+        botUsername: null,
+        error: formatGrammyError(error, this.client.translate),
+      };
     }
   }
 
@@ -106,17 +141,17 @@ export class TelegramAdapter implements ChannelAdapter {
     await this.stop();
     this.setStatus('connecting', this.status.botUsername, null);
 
-    const bot = new Bot(trimmed);
     let me;
     try {
-      me = await bot.api.getMe();
+      me = await this.createBot(trimmed, 12).api.getMe();
     } catch (error) {
-      const message = formatGrammyError(error);
+      const message = formatGrammyError(error, this.client.translate);
       this.setStatus('error', null, message);
       throw new Error(message);
     }
 
     const botUsername = me.username ? `@${me.username}` : me.first_name;
+    const bot = this.createBot(trimmed);
     bot.botInfo = me;
 
     bot.on('message:text', async (ctx) => {
@@ -147,7 +182,7 @@ export class TelegramAdapter implements ChannelAdapter {
     });
 
     bot.catch((botError) => {
-      const message = formatGrammyError(botError.error);
+      const message = formatGrammyError(botError.error, this.client.translate);
       console.error('[telegram] Bot runtime error:', message);
       if (botError.error instanceof GrammyError && botError.error.error_code === 409) {
         this.setStatus('error', botUsername, message);
@@ -167,7 +202,7 @@ export class TelegramAdapter implements ChannelAdapter {
       })
       .catch((error: unknown) => {
         if (this.bot !== bot) return;
-        const message = formatGrammyError(error);
+        const message = formatGrammyError(error, this.client.translate);
         console.error('[telegram] Long polling terminated:', message);
         this.bot = undefined;
         this.pollingPromise = undefined;

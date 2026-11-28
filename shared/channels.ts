@@ -29,6 +29,7 @@ export const channelConfigSchema = z.strictObject({
   channel: channelIdSchema,
   enabled: z.boolean(),
   hasToken: z.boolean(),
+  credentialStoreAvailable: z.boolean(),
   maskedToken: z.string(),
   botUsername: z.string().nullable(),
   pushScheduleResults: z.boolean(),

@@ -125,6 +125,34 @@ export const desktop = {
     'The deliverable exceeds the size limit for saving a copy.',
   ],
   'host.files.saveFailed': ['无法保存选定的文件。', 'The selected file could not be saved.'],
+  'host.channels.telegramAuthentication': [
+    'Telegram 拒绝了 Bot Token（HTTP {{code}}）。请检查 Token。',
+    'Telegram rejected the Bot Token (HTTP {{code}}). Check the token.',
+  ],
+  'host.channels.telegramConflict': [
+    '同一 Bot 正在其他实例中轮询（HTTP 409）。请停止另一实例后重试。',
+    'Another instance is polling this bot (HTTP 409). Stop it and retry.',
+  ],
+  'host.channels.telegramApi': [
+    'Telegram API 返回错误（HTTP {{code}}）。',
+    'The Telegram API returned an error (HTTP {{code}}).',
+  ],
+  'host.channels.telegramCertificate': [
+    '无法验证 Telegram 的安全连接（{{code}}）。请检查系统时间和网络证书。',
+    'Could not verify the secure Telegram connection ({{code}}). Check your system clock and certificates.',
+  ],
+  'host.channels.telegramNetworkCode': [
+    '无法连接 Telegram Bot API（{{code}}）。请检查网络或代理。',
+    'Could not reach the Telegram Bot API ({{code}}). Check your network or proxy.',
+  ],
+  'host.channels.telegramNetwork': [
+    '无法完成 Telegram Bot API 请求。请检查网络后重试。',
+    'The Telegram Bot API request could not be completed. Check your connection and retry.',
+  ],
+  'host.channels.telegramTimeout': [
+    '等待 Telegram Bot API 响应超时。请检查网络或代理。',
+    'The Telegram Bot API took too long to respond. Check your network or proxy.',
+  ],
   'host.tray.tooltip': ['atelier 工作台', 'atelier Workbench'],
   'host.tray.show': ['显示工作台', 'Show atelier'],
   'host.tray.minimizeToTray': ['关闭窗口时最小化到托盘', 'Minimize to tray on close'],
