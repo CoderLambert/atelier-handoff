@@ -6,6 +6,7 @@
 import { getTranslator } from '@/i18n';
 import type { ToolCall } from '@shared/types';
 import { toolOutputFilename } from '@shared/tool-output-download';
+import { isReadImageOutput } from '@shared/tool-output-image';
 
 type RecordValue = Record<string, unknown>;
 export interface ToolTextSection {
@@ -23,6 +24,7 @@ export interface ToolInputView {
 }
 export interface ToolOutputView {
   sections: ToolTextSection[];
+  image?: true;
   exitCode?: number | null;
   interrupted?: boolean;
   backgroundTaskId?: string;
@@ -183,6 +185,7 @@ export function toolCallSummary(tool: ToolCall): string {
 }
 
 export function toolOutputView(tool: ToolCall): ToolOutputView {
+  if (isReadImageOutput(tool)) return { sections: [], truncated: false, image: true };
   const t = getTranslator('inspector');
   const { name, isCommand } = toolInputView(tool);
   const parsed = parse(tool.output);

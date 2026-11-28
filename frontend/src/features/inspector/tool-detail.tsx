@@ -11,6 +11,7 @@ import { ChevronRight, PanelBottom, Square } from 'lucide-react';
 import { useControlBash } from '@/use-query/runs/use-control-bash';
 import { StatusBadge, errorMessage, formatDate, formatDuration } from './shared';
 import { tokenizeShell } from './shell-highlight';
+import { ToolOutputImage } from './tool-output-image';
 import {
   splitCommandForDisplay,
   toolDisplayStatus,
@@ -165,7 +166,7 @@ export function ToolDetailBody({
   const { t } = useUiTranslation('inspector');
   const input = toolInputView(tool);
   const output = toolOutputView(tool);
-  const message = toolOutputMessage(tool, output);
+  const message = output.image ? undefined : toolOutputMessage(tool, output);
   const presentation = toolOutputPresentation(tool);
   const rtk = input.isCommand ? tool.rtk : undefined;
   const excerptLabel = tool.bashLog ? t('tool.sdkPreviewWithSpace') : t('tool.recordedOutput');
@@ -175,7 +176,7 @@ export function ToolDetailBody({
     Boolean(output.backgroundTaskId && tool.status === 'succeeded');
   const longOutput = tool.output.length > 8000 || tool.output.split('\n', 82).length > 81;
   const showOutputAction = Boolean(
-    onOutput && (tool.bashLog || tool.outputTruncated || longOutput),
+    onOutput && (output.image || tool.bashLog || tool.outputTruncated || longOutput),
   );
   return (
     <div className="tool-detail__body" data-variant={variant}>
@@ -291,6 +292,7 @@ export function ToolDetailBody({
             {message}
           </p>
         ) : null}
+        {output.image ? <ToolOutputImage key={tool.id} toolId={tool.id} /> : null}
         {output.sections
           .filter((section) => section.label !== t('tool.otherFields') && section.text.length > 0)
           .map((section) => (
@@ -328,8 +330,8 @@ export function ToolDetailBody({
         {showOutputAction ? (
           <div>
             <Button type="button" variant="outline" size="sm" onClick={onOutput}>
-              {presentation.actionLabel}
-              {!tool.bashLog && tool.outputLength != null
+              {output.image ? t('tool.openImage') : presentation.actionLabel}
+              {!output.image && !tool.bashLog && tool.outputLength != null
                 ? ` · ${t('tool.characters', { count: tool.outputLength })}`
                 : ''}
             </Button>

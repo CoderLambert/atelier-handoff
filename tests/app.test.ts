@@ -912,6 +912,49 @@ test('real HTTP and SQLite: projects, isolated drafts, idempotent runs, uploads,
         ).text(),
         longOutput,
       );
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jk4QAAAAASUVORK5CYII=',
+        'base64',
+      );
+      const imageId = run.id + ':read-image';
+      const imageReceipt = JSON.stringify({
+        type: 'image',
+        file: { base64: png.toString('base64'), type: 'image/png' },
+        padding: 'archived '.repeat(4000),
+      });
+      app.store.put('tools', {
+        ...app.store.get('tools', toolId),
+        id: imageId,
+        name: 'Read',
+        output: imageReceipt.slice(0, 32000),
+        outputLength: imageReceipt.length,
+      });
+      app.files.saveOutput(imageId, imageReceipt);
+      const imageResponse = await fetch(
+        url + `/api/tools/${encodeURIComponent(imageId)}/output?view=image`,
+      );
+      assert.equal(imageResponse.status, 200);
+      assert.equal(imageResponse.headers.get('Content-Type'), 'image/png');
+      assert.equal(imageResponse.headers.get('X-Content-Type-Options'), 'nosniff');
+      assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()), png);
+
+      const fakeImageId = run.id + ':fake-read-image';
+      app.store.put('tools', {
+        ...app.store.get('tools', imageId),
+        id: fakeImageId,
+        outputTruncated: false,
+        output: JSON.stringify({
+          type: 'image',
+          file: {
+            base64: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64'),
+            type: 'image/png',
+          },
+        }),
+      });
+      const invalidImage = await fetch(
+        url + `/api/tools/${encodeURIComponent(fakeImageId)}/output?view=image`,
+      );
+      assert.equal(invalidImage.status, 404);
       const shellId = run.id + ':shell-output';
       const stdout = 'line\n'.repeat(7000);
       const stderr = '末行错误详情';

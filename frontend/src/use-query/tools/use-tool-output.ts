@@ -15,10 +15,12 @@ const page = z.object({
 });
 const outputPath = (id: string) => `/api/tools/${encodeURIComponent(id)}/output`;
 export const toolOutputDownloadUrl = (id: string) => `${outputPath(id)}?view=display&download=1`;
+export const toolOutputImageUrl = (id: string) => `${outputPath(id)}?view=image`;
 export const outputPageSize = 16_000;
-export function useToolOutput(id: string, offset: number) {
+export function useToolOutput(id: string, offset: number, enabled = true) {
   return useQuery({
     queryKey: ['tools', id, 'output', 'display', offset],
+    enabled,
     queryFn: async ({ signal }) =>
       page.parse(
         await api<unknown>(

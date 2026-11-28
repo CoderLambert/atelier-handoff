@@ -244,6 +244,19 @@ test('truncated or non-JSON historical input is kept verbatim without claiming a
   );
 });
 
+test('successful Read image previews suppress encoded output even for an incomplete receipt', () => {
+  const image = tool({
+    name: 'Read',
+    status: 'succeeded',
+    output: '{"type":"image","file":{"base64":"' + 'A'.repeat(32000),
+    outputTruncated: true,
+  });
+  assert.deepEqual(toolOutputView(image), { image: true, sections: [], truncated: false });
+  assert.equal(toolDisplayStatus(image, toolOutputView(image)), 'succeeded');
+  assert.equal(toolOutputView({ ...image, name: 'Bash' }).image, undefined);
+  assert.equal(toolOutputView({ ...image, status: 'failed' }).image, undefined);
+});
+
 test('native Bash receipt keeps streams separate and does not infer an exit code from success or output text', () => {
   const value = tool({
     output: JSON.stringify({ stdout: 'exit code 7\n', stderr: 'warning\n', interrupted: false }),

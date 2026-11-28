@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import type { ToolCall } from '@shared/types';
+import { isReadImageOutput } from '@shared/tool-output-image';
 import { Download } from 'lucide-react';
 import { ErrorNotice, Loading, errorMessage } from './shared';
 import {
@@ -24,6 +25,7 @@ import {
 } from '@/use-query/tools/use-tool-output';
 import { toolOutputPresentation } from './tool-detail-format';
 import { formatToolOutputJson } from './tool-output-format';
+import { ToolOutputImage } from './tool-output-image';
 
 export default function ToolOutputDialog({
   tool,
@@ -37,16 +39,22 @@ export default function ToolOutputDialog({
   const [showRaw, setShowRaw] = useState(false);
   const outputId = useId();
   const returnFocus = useRef<HTMLElement | null>(null);
-  const output = useToolOutput(tool.id, offset);
+  const image = isReadImageOutput(tool);
+  const showText = !image || showRaw;
+  const output = useToolOutput(tool.id, offset, showText);
   const presentation = toolOutputPresentation(tool);
   const savedLog = tool.bashLog?.status === 'complete' || tool.bashLog?.status === 'partial';
   const page = output.data;
   const formatted = useMemo(
     () =>
-      !savedLog && page?.offset === 0 && page.nextOffset === null && page.text.length === page.total
+      !image &&
+      !savedLog &&
+      page?.offset === 0 &&
+      page.nextOffset === null &&
+      page.text.length === page.total
         ? formatToolOutputJson(page.text, tool.name)
         : undefined,
-    [page, savedLog, tool.name],
+    [image, page, savedLog, tool.name],
   );
   const preview = showRaw ? undefined : formatted;
   return (
@@ -65,9 +73,11 @@ export default function ToolOutputDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{presentation.title}</DialogTitle>
-          <DialogDescription>
-            {t('tool.pageCharacters', { name: tool.name, count: outputPageSize })}
+          <DialogTitle>{image ? t('tool.imageOutput') : presentation.title}</DialogTitle>
+          <DialogDescription className={!showText ? 'sr-only' : undefined}>
+            {showText
+              ? t('tool.pageCharacters', { name: tool.name, count: outputPageSize })
+              : tool.name}
             {presentation.scope ? (
               <>
                 <br />
@@ -79,17 +89,18 @@ export default function ToolOutputDialog({
         <div
           key={offset}
           id={outputId}
-          className="tool-output-dialog__reader"
-          aria-busy={output.isFetching}
+          className={showText ? 'tool-output-dialog__reader' : 'min-h-0 overflow-auto'}
+          aria-busy={showText && output.isFetching}
         >
-          {output.isFetching ? <Loading /> : null}
-          {output.error ? (
+          {!showText ? <ToolOutputImage key={tool.id} toolId={tool.id} /> : null}
+          {showText && output.isFetching ? <Loading /> : null}
+          {showText && output.error ? (
             <ErrorNotice
               message={errorMessage(output.error)}
               onRetry={() => void output.refetch()}
             />
           ) : null}
-          {page ? (
+          {showText && page ? (
             <pre tabIndex={0} aria-label={t('tool.outputContents')}>
               {preview?.text ?? (page.text || t('tool.emptyOutput'))}
             </pre>
@@ -111,7 +122,7 @@ export default function ToolOutputDialog({
                 {presentation.downloadLabel}
               </a>
             </Button>
-            {formatted ? (
+            {image || formatted ? (
               <Button
                 type="button"
                 variant={showRaw ? 'secondary' : 'ghost'}
@@ -124,43 +135,45 @@ export default function ToolOutputDialog({
               </Button>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={offset === 0 || output.isFetching}
-              onClick={() => setOffset(Math.max(0, offset - outputPageSize))}
-            >
-              {t('common.previous')}
-            </Button>
-            <span className="text-xs text-muted-foreground" aria-live="polite">
-              {output.data
-                ? t('tool.outputRange', {
-                    range: presentation.rangeLabel ? `${presentation.rangeLabel} ` : '',
-                    start: (output.data.text.length ? output.data.offset + 1 : 0).toLocaleString(
-                      locale,
-                    ),
-                    end: Math.min(
-                      output.data.offset + output.data.text.length,
-                      output.data.total,
-                    ).toLocaleString(locale),
-                    total: output.data.total.toLocaleString(locale),
-                  })
-                : '—'}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={output.isFetching || output.data?.nextOffset == null}
-              onClick={() => {
-                if (output.data?.nextOffset != null) setOffset(output.data.nextOffset);
-              }}
-            >
-              {t('common.next')}
-            </Button>
-          </div>
+          {showText ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={offset === 0 || output.isFetching}
+                onClick={() => setOffset(Math.max(0, offset - outputPageSize))}
+              >
+                {t('common.previous')}
+              </Button>
+              <span className="text-xs text-muted-foreground" aria-live="polite">
+                {output.data
+                  ? t('tool.outputRange', {
+                      range: presentation.rangeLabel ? `${presentation.rangeLabel} ` : '',
+                      start: (output.data.text.length ? output.data.offset + 1 : 0).toLocaleString(
+                        locale,
+                      ),
+                      end: Math.min(
+                        output.data.offset + output.data.text.length,
+                        output.data.total,
+                      ).toLocaleString(locale),
+                      total: output.data.total.toLocaleString(locale),
+                    })
+                  : '—'}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={output.isFetching || output.data?.nextOffset == null}
+                onClick={() => {
+                  if (output.data?.nextOffset != null) setOffset(output.data.nextOffset);
+                }}
+              >
+                {t('common.next')}
+              </Button>
+            </div>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

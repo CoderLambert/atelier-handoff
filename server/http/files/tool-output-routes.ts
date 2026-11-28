@@ -4,10 +4,13 @@
  * @updated 2026-11-26T23:20:03+08:00
  */
 import { toolOutputFilename } from '../../../shared/tool-output-download.js';
+import { isReadImageOutput } from '../../../shared/tool-output-image.js';
+import { AppError } from '../../../shared/errors.js';
 import type { FileRecords } from '../../artifacts.js';
 import type { Store } from '../../store.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
+import { decodeToolOutputImage } from './tool-output-image.js';
 
 export function createToolOutputRoutes(
   store: Pick<Store, 'get'>,
@@ -24,7 +27,21 @@ export function createToolOutputRoutes(
       method !== 'GET'
     )
       return false;
-    const display = url.searchParams.get('view') === 'display';
+    const view = url.searchParams.get('view');
+    if (view === 'image') {
+      if (!isReadImageOutput(store.get('tools', id)))
+        throw new AppError('OUTPUT_UNAVAILABLE', '此工具输出没有可展示的图片。', 404);
+      const { bytes, type } = decodeToolOutputImage(await files.toolOutput(id));
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Content-Length': bytes.length,
+        'Content-Security-Policy': "sandbox; default-src 'none'",
+        'Cache-Control': 'no-store',
+      });
+      res.end(bytes);
+      return true;
+    }
+    const display = view === 'display';
     const text = await files.toolOutput(id, display);
     if (url.searchParams.get('download') === '1') {
       const filename = toolOutputFilename(display ? store.get('tools', id).bashLog : undefined);
