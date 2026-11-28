@@ -151,6 +151,7 @@ test('Chromium TLS failures are classified without exposing the Bot URL', async 
 test('private menu registration and callback dispatch use grammY without accepting group callbacks', async () => {
   const requests: { method: string; payload: unknown }[] = [];
   const receivedAll = new AbortController();
+  const phoneToken = 'a'.repeat(32) + '.' + 'b'.repeat(22);
   const from = { id: 2, is_bot: false, first_name: 'Tester' };
   const message = { message_id: 7, date: 1_700_000_000, chat: { id: 2, type: 'private' }, from };
   const updates = [
@@ -184,7 +185,21 @@ test('private menu registration and callback dispatch use grammY without accepti
       update_id: 4,
       callback_query: { id: 'private', from, message, data: 'at:p:demo', chat_instance: 'private' },
     },
-    { update_id: 5, message: { ...message, text: 'hello' } },
+    ...[
+      { id: 'phone-group', from, target: { id: -2, type: 'group' } },
+      { id: 'phone-other', from: { ...from, id: 9 }, target: message.chat },
+      { id: 'phone-owner', from, target: message.chat },
+    ].map((callback, index) => ({
+      update_id: index + 5,
+      callback_query: {
+        id: callback.id,
+        from: callback.from,
+        message: { ...message, chat: callback.target },
+        data: `ap:a:${phoneToken}`,
+        chat_instance: callback.id,
+      },
+    })),
+    { update_id: 8, message: { ...message, text: 'hello' } },
   ];
   let polled = false;
   const adapter = new TelegramAdapter({
@@ -207,7 +222,16 @@ test('private menu registration and callback dispatch use grammY without accepti
     translate: (key, _values, locale) => (locale ? `${locale}:${key}` : key),
   });
   const received: { text: string; choice: unknown; privateChat: boolean | undefined }[] = [];
-  adapter.onMessage(async ({ chatId, text, projectAction, privateChat }) => {
+  const approvals: unknown[] = [];
+  adapter.onMessage(async ({ chatId, text, projectAction, privateChat, approvalAction }) => {
+    if (approvalAction) {
+      approvals.push(approvalAction);
+      await adapter.sendApproval(chatId, 'Review the command', approvalAction.token, {
+        allow: 'Allow once',
+        deny: 'Deny',
+      });
+      return;
+    }
     received.push({ text, choice: projectAction, privateChat });
     if (text === '/projects' && !projectAction) {
       await adapter.sendProjectChoices(chatId, 'Pick a project', [
@@ -251,7 +275,9 @@ test('private menu registration and callback dispatch use grammY without accepti
   );
   assert.deepEqual(
     requests.filter(({ method }) => method === 'answerCallbackQuery').map(({ payload }) => payload),
-    [{ callback_query_id: 'group' }, { callback_query_id: 'private' }],
+    ['group', 'private', 'phone-group', 'phone-other', 'phone-owner'].map((id) => ({
+      callback_query_id: id,
+    })),
   );
   assert.ok(
     requests.some(
@@ -264,5 +290,19 @@ test('private menu registration and callback dispatch use grammY without accepti
     chat_id: '2',
     text: 'Pick a project',
     reply_markup: { inline_keyboard: [[{ text: 'Demo', callback_data: 'at:p:demo' }]] },
+  });
+  assert.deepEqual(approvals, [{ decision: 'allow', token: phoneToken }]);
+  assert.deepEqual(requests.filter(({ method }) => method === 'sendMessage').at(-1)?.payload, {
+    chat_id: '2',
+    text: 'Review the command',
+    protect_content: true,
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: 'Allow once', callback_data: `ap:a:${phoneToken}` },
+          { text: 'Deny', callback_data: `ap:d:${phoneToken}` },
+        ],
+      ],
+    },
   });
 });

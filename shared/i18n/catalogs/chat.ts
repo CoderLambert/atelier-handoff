@@ -534,6 +534,7 @@ export const chat = {
   'permission.action': ['待审批操作', 'Action awaiting approval'],
   'permission.allow': ['允许本次操作', 'Allow this action'],
   'permission.allowing': ['正在允许…', 'Allowing…'],
+  'permission.telegram': ['Telegram 手机审批', 'Telegram mobile approval'],
   'permission.automatic': ['自动批准', 'Automatically approved'],
   'permission.automaticHelp': [
     '本次操作由本轮全工具自动化模式自动批准。可在此查看操作内容与处理记录。',

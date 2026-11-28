@@ -42,6 +42,13 @@ export const channelConfigUpdateSchema = z.strictObject({
   clearToken: z.boolean().optional(),
   enabled: z.boolean().optional(),
   pushScheduleResults: z.boolean().optional(),
+  mobileApproval: z
+    .strictObject({
+      chatId: z.string().min(1),
+      bindingId: z.string().min(1),
+      enabled: z.boolean(),
+    })
+    .optional(),
 });
 export type ChannelConfigUpdate = z.infer<typeof channelConfigUpdateSchema>;
 
@@ -76,6 +83,7 @@ export const channelBindingSchema = z.strictObject({
   label: z.string(),
   username: z.string().nullable(),
   createdAt: z.string(),
+  mobileApproval: z.boolean().optional(),
 });
 export type ChannelBinding = z.infer<typeof channelBindingSchema>;
 
@@ -166,6 +174,36 @@ export const channelSessionMessageSchema = channelPairingActionSchema.extend({
 export type ChannelSessionResolve = z.infer<typeof channelSessionResolveSchema>;
 export type ChannelSessionTarget = z.infer<typeof channelSessionTargetSchema>;
 export type ChannelSessionMessage = z.infer<typeof channelSessionMessageSchema>;
+
+export type ChannelBoundChat = z.infer<typeof channelBoundChatSchema>;
+
+export const channelApprovalTokenSchema = z
+  .string()
+  .regex(/^[a-f\d]{32}\.[A-Za-z0-9_-]{22}$/u)
+  .length(55);
+export const channelApprovalPreviewRequestSchema = channelBoundChatSchema.extend({
+  routeRevision: z.uuid(),
+  runId: z.string().min(1),
+  permissionId: z.uuid(),
+});
+export const channelApprovalDecisionSchema = channelBoundChatSchema.extend({
+  token: channelApprovalTokenSchema,
+  decision: z.enum(['allow', 'deny']),
+});
+export const channelApprovalPreviewSchema = z
+  .discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('desktop') }),
+    z.strictObject({
+      kind: z.literal('mobile'),
+      token: channelApprovalTokenSchema,
+      command: z.string().min(1).max(180),
+      project: z.string().min(1).max(100),
+    }),
+  ])
+  .nullable();
+export type ChannelApprovalPreview = z.infer<typeof channelApprovalPreviewSchema>;
+export type ChannelApprovalPreviewRequest = z.infer<typeof channelApprovalPreviewRequestSchema>;
+export type ChannelApprovalDecision = z.infer<typeof channelApprovalDecisionSchema>;
 
 export const desktopChannelsIpc = {
   getState: 'channels:get-state',

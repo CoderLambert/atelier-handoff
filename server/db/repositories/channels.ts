@@ -12,9 +12,33 @@ import {
   type ChannelSessionMapping,
 } from '../../../shared/channels.js';
 import { channelBindings, channelSessions } from '../schema/channels.js';
+import { settings } from '../schema/settings.js';
+
+const mobileApprovalKey = (bindingId: string) => `channel-mobile-approval:${bindingId}`;
 
 export function channelRepository(orm: BetterSQLite3Database) {
   return {
+    mobileApprovalRevision(bindingId: string): string | undefined {
+      return orm
+        .select({ revision: settings.value })
+        .from(settings)
+        .where(eq(settings.key, mobileApprovalKey(bindingId)))
+        .get()?.revision;
+    },
+
+    setMobileApprovalRevision(bindingId: string, revision?: string): void {
+      const key = mobileApprovalKey(bindingId);
+      if (revision === undefined) {
+        orm.delete(settings).where(eq(settings.key, key)).run();
+      } else {
+        orm
+          .insert(settings)
+          .values({ key, value: revision })
+          .onConflictDoUpdate({ target: settings.key, set: { value: revision } })
+          .run();
+      }
+    },
+
     listBindings(channel?: ChannelId): ChannelBinding[] {
       const rows = channel
         ? orm

@@ -210,7 +210,7 @@ export const records = {
     expiresAt: str,
     reason: str,
     resolutionReason: str.optional(),
-    decisionSource: z.literal('automatic').optional(),
+    decisionSource: z.enum(['automatic', 'telegram']).optional(),
   }),
   artifacts: obj({
     ...toolScope,

@@ -148,12 +148,18 @@ export class PermissionService {
     signal.throwIfAborted();
     return this.store.get('permissions', permission.id);
   }
-  private finish(id: string, status: Permission['status'], reason?: string): Permission {
+  private finish(
+    id: string,
+    status: Permission['status'],
+    reason?: string,
+    decisionSource?: 'telegram',
+  ): Permission {
     const permission = this.store.get('permissions', id);
     if (permission.status !== 'pending') return permission;
     const updated = this.store.update('permissions', id, {
       status,
       ...(reason ? { resolutionReason: reason } : {}),
+      ...(decisionSource ? { decisionSource } : {}),
     });
     const pending = this.pending.get(id);
     this.pending.delete(id);
@@ -170,11 +176,17 @@ export class PermissionService {
     this.store.event(permission.runId, permission.sessionId, 'permission.resolved', {
       permissionId: id,
       status,
+      ...(decisionSource ? { decisionSource } : {}),
     });
     pending?.finish(status === 'allowed');
     return updated;
   }
-  async decide(id: string, decision: 'allow' | 'deny', version: string): Promise<Permission> {
+  async decide(
+    id: string,
+    decision: 'allow' | 'deny',
+    version: string,
+    telegram?: { authorize: () => void },
+  ): Promise<Permission> {
     const permission = this.store.get('permissions', id);
     if (permission.version !== version)
       throw new AppError('PERMISSION_CHANGED', '审批版本不匹配，请刷新。', 409);
@@ -214,18 +226,19 @@ export class PermissionService {
       latest.status !== 'pending' ||
       this.store.get('runs', run.id).status === 'stopping'
     ) {
-      if (latest.status === desired) return latest;
+      if (!telegram && latest.status === desired) return latest;
       throw new AppError('PERMISSION_EXPIRED', '审批状态已变化，决定未重复应用。', 409);
     }
     if (Date.now() >= Date.parse(latest.expiresAt)) {
       this.finish(id, 'expired', '审批已超时，请重新发起操作。');
       throw new AppError('PERMISSION_EXPIRED', '审批已过期。', 409);
     }
+    telegram?.authorize();
     if (staleReason) {
-      this.finish(id, 'denied', staleReason);
+      this.finish(id, 'denied', staleReason, telegram ? 'telegram' : undefined);
       throw new AppError('OPERATION_CHANGED', staleReason, 409);
     }
-    return this.finish(id, desired);
+    return this.finish(id, desired, undefined, telegram ? 'telegram' : undefined);
   }
   cancelRun(id: string): void {
     for (const permission of this.store.repos.permissions.listPendingByRun(id))

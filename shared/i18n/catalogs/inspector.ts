@@ -995,6 +995,15 @@ export const inspector = {
   ],
   'settings.channelsApprovePairing': ['批准', 'Approve'],
   'settings.channelsRejectPairing': ['拒绝', 'Reject'],
+  'settings.channelsMobileApproval': ['允许手机审批', 'Allow mobile approvals'],
+  'settings.channelsMobileApprovalHelp': [
+    '在此私聊确认可完整预览的操作。其他操作会提示到桌面查看。',
+    'Approve operations with complete previews in this private chat. Other operations are sent to the desktop for review.',
+  ],
+  'settings.channelsMobileApprovalFailed': [
+    '无法更新手机审批设置。',
+    'Could not update mobile approvals.',
+  ],
   'settings.channelsBindingsTitle': ['已绑定账号', 'Bound accounts'],
   'settings.channelsBindingsDescription': [
     '配对后可在 Telegram 中独立对话。需要项目访问时，可为该账号关联一个项目会话。',

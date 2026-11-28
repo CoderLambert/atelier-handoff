@@ -62,6 +62,7 @@ import { bindChannelsIpc } from './channels/channels-ipc.mjs';
 import { ChannelServerClient } from './channels/server-client.mjs';
 import { PairingGuard } from './channels/pairing-guard.mjs';
 import { SessionRouter } from './channels/session-router.mjs';
+import { TelegramMobileApprovals } from './channels/mobile-approvals.mjs';
 import { HarnessBridge } from './channels/harness-bridge.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -292,7 +293,14 @@ const channelConfigs = new ChannelConfigStore(regularProfile);
 const channelServerClient = new ChannelServerClient(() => runtimeConnection);
 const channelPairingGuard = new PairingGuard(channelServerClient);
 const channelSessionRouter = new SessionRouter(channelServerClient, desktopT);
-const channelHarnessBridge = new HarnessBridge(channelServerClient, desktopT);
+const channelMobileApprovals = new TelegramMobileApprovals(channelServerClient, desktopT);
+const channelHarnessBridge = new HarnessBridge(
+  channelServerClient,
+  desktopT,
+  undefined,
+  undefined,
+  channelMobileApprovals,
+);
 channelSessionRouter.setRunHooks({
   stopActiveRun: (channel, chatId) => channelHarnessBridge.stopActiveRun(channel, chatId),
   isRunActive: (channel, chatId) => channelHarnessBridge.isRunActive(channel, chatId),
@@ -301,6 +309,7 @@ const channelManager = new ChannelManager(channelSecrets, channelConfigs, {
   pairingGuard: channelPairingGuard,
   sessionRouter: channelSessionRouter,
   translate: desktopT,
+  mobileApprovals: channelMobileApprovals,
 });
 channelManager.setRoutedHandler((message, mapping, adapter, bindingId) =>
   channelHarnessBridge.enqueue(message, mapping, adapter, bindingId),

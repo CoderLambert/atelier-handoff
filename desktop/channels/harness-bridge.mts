@@ -10,6 +10,7 @@ import {
   type ChannelSessionMapping,
 } from '../../shared/channels.js';
 import type { RunEvent } from '../../shared/types.js';
+import type { TelegramMobileApprovals } from './mobile-approvals.mjs';
 import { describeChannelError, type ChannelSessionTranslation } from './runtime-error.mjs';
 import type { ChannelAdapter, InboundMessage } from './types.mjs';
 
@@ -47,6 +48,7 @@ export class HarnessBridge {
     private readonly translate: ChannelSessionTranslation,
     private readonly throttleMs: number = STREAM_EDIT_THROTTLE_MS,
     private readonly chunkLength: number = TELEGRAM_STREAM_CHUNK_LENGTH,
+    private readonly mobileApprovals?: TelegramMobileApprovals,
   ) {}
 
   isRunActive(channel: ChannelId, chatId: string): boolean {
@@ -176,6 +178,7 @@ export class HarnessBridge {
       // Subscribe before starting the run so fast completions are never missed.
       let targetRunId: string | undefined;
       const bufferedEvents: RunEvent[] = [];
+      const offeredApprovals = new Set<string>();
 
       const handleEvent = (event: RunEvent) => {
         if (!targetRunId) {
@@ -185,6 +188,16 @@ export class HarnessBridge {
         if (event.runId !== targetRunId) return;
         if (event.type === 'message.delta') {
           scheduleThrottle();
+        } else if (event.type === 'permission.requested') {
+          const permissionId = event.payload?.permissionId;
+          if (typeof permissionId === 'string' && !offeredApprovals.has(permissionId)) {
+            offeredApprovals.add(permissionId);
+            void this.mobileApprovals
+              ?.show(message, mapping, bindingId, targetRunId, permissionId, adapter)
+              .catch(() =>
+                console.warn('[channels] Could not send a pending approval to Telegram.'),
+              );
+          }
         } else if (event.type === 'run.finished') {
           finished = true;
           finishStatus =

@@ -7,6 +7,7 @@ import type { ServerResponse } from 'node:http';
 import type { AgentProfiles } from '../agent-profiles.js';
 import type { FileRecords } from '../artifacts.js';
 import type { McpSessions } from '../extension-mcp.js';
+import { createMobileApprovals } from '../modules/channels/mobile-approvals.js';
 import { createChannelSessionRouting } from '../modules/channels/session-routing.js';
 import type { ProjectExtensions } from '../extensions.js';
 import type { GatewayService } from '../modules/gateway/service.js';
@@ -164,6 +165,7 @@ export function buildRuntimeRoutes(deps: {
               agents: deps.agents,
               stopRun: deps.runControls.stop,
             }),
+            createMobileApprovals(store, deps.permissions),
           ),
         ]
       : []),

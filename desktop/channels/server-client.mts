@@ -7,6 +7,10 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   channelActivitySchema,
+  channelApprovalPreviewSchema,
+  type ChannelApprovalDecision,
+  type ChannelApprovalPreviewRequest,
+  type ChannelBoundChat,
   channelBindingSchema,
   channelSessionMappingSchema,
   type ChannelBinding,
@@ -165,6 +169,20 @@ export class ChannelServerClient {
 
   async listChannelProjects() {
     return (await this.fetchBootstrap()).projects.filter(({ available }) => available);
+  }
+
+  async setMobileApproval(input: ChannelBoundChat & { enabled: boolean }): Promise<void> {
+    await this.requestJson<unknown>('PUT', '/api/channels/approvals/settings', input);
+  }
+
+  async getMobileApproval(input: ChannelApprovalPreviewRequest) {
+    return channelApprovalPreviewSchema.parse(
+      await this.requestJson<unknown>('POST', '/api/channels/approvals/preview', input),
+    );
+  }
+
+  async decideMobileApproval(input: ChannelApprovalDecision): Promise<void> {
+    await this.requestJson<unknown>('POST', '/api/channels/approvals/decision', input);
   }
 
   async getChannelActivity(channel: ChannelId, chatId: string, bindingId: string) {

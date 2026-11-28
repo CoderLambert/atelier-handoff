@@ -15,6 +15,7 @@ import {
   type ChannelTestResult,
 } from '../../shared/channels.js';
 import type { ChannelConfigStore } from './config-store.mjs';
+import type { TelegramMobileApprovals } from './mobile-approvals.mjs';
 import type { PairingGuard, PairingRequestedListener } from './pairing-guard.mjs';
 import type { ChannelSecretStore } from './secret-store.mjs';
 import { describeChannelError, type ChannelSessionTranslation } from './runtime-error.mjs';
@@ -37,6 +38,7 @@ export interface ChannelManagerOptions {
   pairingGuard?: PairingGuard;
   sessionRouter?: SessionRouter;
   translate?: ChannelSessionTranslation;
+  mobileApprovals?: TelegramMobileApprovals;
 }
 
 export class ChannelManager {
@@ -52,7 +54,7 @@ export class ChannelManager {
   constructor(
     private readonly secrets: ChannelSecretStore,
     private readonly configs: ChannelConfigStore,
-    options: ChannelManagerOptions = {},
+    private readonly options: ChannelManagerOptions = {},
   ) {
     this.pairingGuard = options.pairingGuard;
     this.sessionRouter = options.sessionRouter;
@@ -151,6 +153,11 @@ export class ChannelManager {
   async saveConfig(update: ChannelConfigUpdate): Promise<ChannelStateSnapshot> {
     const { channel } = update;
     const adapter = this.getAdapter(channel);
+
+    if (update.mobileApproval) {
+      if (!this.options.mobileApprovals) throw new Error('Mobile approvals are not ready.');
+      await this.options.mobileApprovals.setEnabled({ channel, ...update.mobileApproval });
+    }
 
     if (update.clearToken) {
       await adapter.stop();
@@ -318,6 +325,19 @@ export class ChannelManager {
 
   private async handleInbound(message: InboundMessage): Promise<void> {
     const adapter = this.getAdapter(message.channel);
+    if (message.approvalAction) {
+      if (
+        !message.privateChat ||
+        message.chatId !== message.senderId ||
+        !this.options.mobileApprovals
+      )
+        return;
+      const bindings = await this.pairingGuard?.listBindings(message.channel);
+      const binding = bindings?.find(({ chatId }) => chatId === message.chatId);
+      if (binding) await this.options.mobileApprovals.decide(message, binding.id, adapter);
+      return;
+    }
+
     let bindingId: string | undefined;
 
     if (this.pairingGuard) {

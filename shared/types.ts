@@ -215,7 +215,7 @@ export interface Permission {
   expiresAt: string;
   reason: string;
   resolutionReason?: string;
-  decisionSource?: 'automatic';
+  decisionSource?: 'automatic' | 'telegram';
 }
 
 export interface Artifact {

@@ -98,7 +98,9 @@ export default function PermissionDialog({
             >
               {permission.decisionSource === 'automatic'
                 ? t('permission.automatic')
-                : t('permission.manual')}
+                : permission.decisionSource === 'telegram'
+                  ? t('permission.telegram')
+                  : t('permission.manual')}
             </DetailField>
             <DetailField
               label={t('permission.reason')}

@@ -197,6 +197,26 @@ export const desktop = {
   ],
   'host.channels.sessionStatusRunning': ['运行中', 'Running'],
   'host.channels.sessionStatusQueued': ['排队', 'Queued'],
+  'host.channels.sessionApprovalCard': [
+    '等待审批 · {{project}}\n在项目沙箱中执行\n{{command}}',
+    'Approval requested · {{project}}\nRun in the project sandbox\n{{command}}',
+  ],
+  'host.channels.sessionApprovalDesktop': [
+    '有一项操作等待审批，请在 Atelier 桌面的项目会话中查看并处理。',
+    'An operation is waiting for approval. Review it in the project conversation on your desktop.',
+  ],
+  'host.channels.sessionApprovalAllow': ['允许本次', 'Allow once'],
+  'host.channels.sessionApprovalDeny': ['拒绝', 'Deny'],
+  'host.channels.sessionApprovalAllowed': ['已允许本次操作。', 'Allowed this operation.'],
+  'host.channels.sessionApprovalDenied': ['已拒绝本次操作。', 'Denied this operation.'],
+  'host.channels.sessionApprovalStale': [
+    '此审批已处理、失效或操作发生变化。请查看 Atelier 桌面。',
+    'This approval was resolved, expired, or changed. Check Atelier on your desktop.',
+  ],
+  'host.channels.sessionApprovalRetry': [
+    '暂时无法提交审批，请重试或在桌面处理。',
+    'Could not submit the decision. Retry or review it on your desktop.',
+  ],
   'host.channels.sessionStatusApproval': ['待审批', 'Awaiting approval'],
   'host.channels.sessionStatusStopping': ['正在停止', 'Stopping'],
   'host.channels.sessionAssistant': ['范围：独立对话', 'Scope: standalone chat'],

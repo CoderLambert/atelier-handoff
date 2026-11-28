@@ -6,12 +6,15 @@
 import { z } from 'zod';
 import {
   channelBoundChatSchema,
+  channelApprovalPreviewRequestSchema,
+  channelApprovalDecisionSchema,
   channelIdSchema,
   channelSessionMessageSchema,
   channelSessionResolveSchema,
   channelSessionTargetSchema,
 } from '../../../shared/channels.js';
 import { AppError } from '../../../shared/errors.js';
+import type { createMobileApprovals } from '../../modules/channels/mobile-approvals.js';
 import type { createChannelSessionRouting } from '../../modules/channels/session-routing.js';
 import type { Store } from '../../store.js';
 import { body } from '../body.js';
@@ -29,6 +32,7 @@ const upsertBindingBodySchema = z.strictObject({
 export function createChannelRoutes(
   store: Store,
   routing: ReturnType<typeof createChannelSessionRouting>,
+  mobileApprovals: ReturnType<typeof createMobileApprovals>,
 ): RouteHandler {
   return async ({ req, res, url, parts, method }) => {
     const [api, resource, sub, channelParam, chatIdParam] = parts;
@@ -38,7 +42,12 @@ export function createChannelRoutes(
       if (parts.length === 3 && method === 'GET') {
         const rawChannel = url.searchParams.get('channel');
         const channel = rawChannel ? channelIdSchema.parse(rawChannel) : undefined;
-        return json(res, { items: store.channels.listBindings(channel) });
+        return json(res, {
+          items: store.channels.listBindings(channel).map((binding) => ({
+            ...binding,
+            mobileApproval: Boolean(store.channels.mobileApprovalRevision(binding.id)),
+          })),
+        });
       }
       if (parts.length === 3 && method === 'POST') {
         const parsed = upsertBindingBodySchema.parse(await body(req));
@@ -52,6 +61,26 @@ export function createChannelRoutes(
         const channel = channelIdSchema.parse(channelParam);
         const deleted = routing.unbind(channel, chatIdParam);
         return json(res, { deleted });
+      }
+    }
+
+    if (sub === 'approvals' && parts.length === 4) {
+      if (channelParam === 'settings' && method === 'PUT') {
+        const { enabled, ...input } = channelBoundChatSchema
+          .extend({ enabled: z.boolean() })
+          .parse(await body(req));
+        mobileApprovals.setEnabled(input, enabled);
+        return json(res, { ok: true });
+      }
+      if (channelParam === 'preview' && method === 'POST') {
+        return json(
+          res,
+          mobileApprovals.preview(channelApprovalPreviewRequestSchema.parse(await body(req))),
+        );
+      }
+      if (channelParam === 'decision' && method === 'POST') {
+        await mobileApprovals.decide(channelApprovalDecisionSchema.parse(await body(req)));
+        return json(res, { ok: true });
       }
     }
 

@@ -14,6 +14,7 @@ export interface InboundMessage {
   senderUsername: string | null;
   privateChat?: boolean;
   projectAction?: ProjectChoice;
+  approvalAction?: { decision: 'allow' | 'deny'; token: string };
   text: string;
   receivedAt: string;
 }
@@ -40,6 +41,13 @@ export interface ChannelAdapter {
   testConnection(token: string): Promise<ChannelTestResult>;
   send(chatId: string, text: string): Promise<OutboundMessageRef>;
   sendProjectChoices?(chatId: string, text: string, choices: ProjectButton[]): Promise<void>;
+  sendApproval?(
+    chatId: string,
+    text: string,
+    token: string,
+    labels: { allow: string; deny: string },
+  ): Promise<void>;
+  editApproval?(chatId: string, messageId: string, text: string): Promise<void>;
   edit(chatId: string, messageId: string, text: string): Promise<void>;
   getStatus(): ChannelStatus;
   onMessage(handler: InboundMessageHandler): () => void;

@@ -17,6 +17,7 @@ import type {
 } from '../shared/channels.js';
 import type { RunEvent } from '../shared/types.js';
 import { ChannelManager } from '../desktop/channels/channel-manager.mjs';
+import { TelegramMobileApprovals } from '../desktop/channels/mobile-approvals.mjs';
 import { ChannelConfigStore } from '../desktop/channels/config-store.mjs';
 import {
   HarnessBridge,
@@ -90,6 +91,81 @@ const sampleMapping: ChannelSessionMapping = {
   executionMode: 'edit',
   updatedAt: new Date().toISOString(),
 };
+
+test('HarnessBridge sends a pending mobile approval once, even when SSE replays it', async () => {
+  const channelApprovals = new TelegramMobileApprovals(
+    {
+      async setMobileApproval() {},
+      async getMobileApproval(input) {
+        assert.equal(input.bindingId, 'binding');
+        assert.equal(input.permissionId, 'pending');
+        return { kind: 'mobile', command: 'mkdir reports', project: 'Fixture', token: 'opaque' };
+      },
+      async decideMobileApproval() {},
+    },
+    desktopT,
+  );
+  let listener: ((event: RunEvent) => void) | undefined;
+  const base = {
+    id: 1,
+    seq: 1,
+    runId: 'run',
+    sessionId: sampleMapping.atelierSessionId,
+    at: new Date().toISOString(),
+  };
+  const bridge = new HarnessBridge(
+    {
+      async isChannelBindingCurrent() {
+        return true;
+      },
+      async isChannelRouteCurrent() {
+        return true;
+      },
+      async startSessionMessage() {
+        const event = {
+          ...base,
+          type: 'permission.requested',
+          payload: { permissionId: 'pending' },
+        };
+        listener?.({ ...event, runId: 'unrelated' });
+        listener?.(event);
+        listener?.(event);
+        listener?.({ ...base, id: 2, type: 'run.finished', payload: { status: 'completed' } });
+        return { runId: 'run' };
+      },
+      async stopRun() {},
+      async getAssistantText() {
+        return 'done';
+      },
+      subscribeEvents(onEvent) {
+        listener = onEvent;
+        return () => {
+          listener = undefined;
+        };
+      },
+    },
+    desktopT,
+    undefined,
+    undefined,
+    channelApprovals,
+  );
+  const offers: { chatId: string; text: string; token: string }[] = [];
+  class ApprovalAdapter extends MockTelegramAdapter {
+    async sendApproval(chatId: string, text: string, token: string) {
+      offers.push({ chatId, text, token });
+    }
+  }
+  await bridge.enqueue(
+    { ...makeInbound('Create a directory'), privateChat: true },
+    sampleMapping,
+    new ApprovalAdapter(),
+    'binding',
+  );
+  assert.equal(offers.length, 1);
+  assert.equal(offers[0]?.chatId, sampleMapping.chatId);
+  assert.match(offers[0]?.text ?? '', /Fixture[\s\S]*mkdir reports/);
+  assert.equal(offers[0]?.token, 'opaque');
+});
 
 test('HarnessBridge stops delivering remaining chunks when a route changes mid-send', async () => {
   let current = true;

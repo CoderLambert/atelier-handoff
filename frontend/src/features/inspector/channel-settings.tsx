@@ -14,7 +14,12 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
-import type { ChannelStateSnapshot, ChannelTestResult } from '@shared/channels';
+import {
+  canConfigurePrivateTelegramMode,
+  type ChannelBinding,
+  type ChannelStateSnapshot,
+  type ChannelTestResult,
+} from '@shared/channels';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -228,6 +233,24 @@ export function ChannelSettings() {
       setSnapshot(next);
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : t('settings.channelsPairingActionFailed'));
+    } finally {
+      setPairingBusyId(null);
+    }
+  }
+
+  async function handleMobileApproval(binding: ChannelBinding, enabled: boolean) {
+    if (!bridge) return;
+    setPairingBusyId(binding.chatId);
+    setError(null);
+    try {
+      setSnapshot(
+        await bridge.saveConfig({
+          channel: binding.channel,
+          mobileApproval: { chatId: binding.chatId, bindingId: binding.id, enabled },
+        }),
+      );
+    } catch {
+      setError(t('settings.channelsMobileApprovalFailed'));
     } finally {
       setPairingBusyId(null);
     }
@@ -491,6 +514,21 @@ export function ChannelSettings() {
                         />
                       ) : null}
                     </div>
+                    {canConfigurePrivateTelegramMode(binding.chatId) ? (
+                      <label className="mt-3 flex items-center gap-2">
+                        <Switch
+                          checked={binding.mobileApproval === true}
+                          disabled={rowBusy || pairingBusyId !== null}
+                          onCheckedChange={(checked) => void handleMobileApproval(binding, checked)}
+                        />
+                        <span>
+                          {t('settings.channelsMobileApproval')}
+                          <span className="block text-xs text-muted-foreground">
+                            {t('settings.channelsMobileApprovalHelp')}
+                          </span>
+                        </span>
+                      </label>
+                    ) : null}
                   </div>
                   <Button
                     type="button"

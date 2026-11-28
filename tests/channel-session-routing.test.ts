@@ -20,6 +20,7 @@ import { desktopT } from '../desktop/host/i18n.mjs';
 import type { ProjectChoice } from '../desktop/channels/types.mjs';
 import { ChannelServerClient } from '../desktop/channels/server-client.mjs';
 import { createApp } from '../server/app.js';
+import { commandsAvailable } from '../server/commands.js';
 import { Store } from '../server/store.js';
 import { emptyDraft } from '../shared/types.js';
 import { sendModelReply, type FixtureTool } from './fixtures/subagent-gateway.js';
@@ -206,7 +207,7 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
   assert.deepEqual(app.store.get('sessions', session.id).draft, desktopDraft);
   assert.ok(observed.at(-1)?.includes('mcp__atelier__write_file'));
   assert.equal(presentedMcpTools(), 2);
-  const mode = (executionMode: 'readonly' | 'native' | 'automatic', revision: string) =>
+  const mode = (executionMode: 'edit' | 'readonly' | 'native' | 'automatic', revision: string) =>
     client.setChannelSession({
       channel: one.channel,
       chatId: one.chatId,
@@ -238,7 +239,152 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
     }),
     /仅可用于已配对的 Telegram 私聊/,
   );
-  const automatic = await mode('automatic', readonlyRoute.routeRevision);
+  let beforeAutomatic = readonlyRoute;
+  if (commandsAvailable()) {
+    const controlled = await mode('edit', readonlyRoute.routeRevision);
+    beforeAutomatic = controlled;
+    const boundChat = { channel: one.channel, chatId: one.chatId, bindingId: one.id };
+    await client.setMobileApproval({ ...boundChat, enabled: true });
+    assert.equal(
+      (await client.listBindings('telegram')).find(({ id }) => id === one.id)?.mobileApproval,
+      true,
+    );
+    await assert.rejects(
+      client.setMobileApproval({
+        channel: group.channel,
+        chatId: group.chatId,
+        bindingId: group.id,
+        enabled: true,
+      }),
+      { code: 'CHANNEL_APPROVAL_STALE' },
+    );
+
+    async function waitPermission(runId: string) {
+      for (let index = 0; index < 100; index++) {
+        const permission = app.store.list('permissions').find((item) => item.runId === runId);
+        if (permission) return permission;
+        await delay(50);
+      }
+      assert.fail('The SDK did not request tool approval.');
+    }
+
+    requestedTool = {
+      name: 'mcp__atelier__run_command',
+      id: 'toolu_telegram_mobile_approval',
+      input: { command: 'touch approved-from-telegram.txt', reason: 'Private fixture explanation' },
+    };
+    const started = await client.startSessionMessage(controlled, 'Request mobile approval.', true);
+    const pending = await waitPermission(started.runId);
+    const previewInput = {
+      ...boundChat,
+      routeRevision: controlled.routeRevision,
+      runId: started.runId,
+      permissionId: pending.id,
+    };
+    const preview = await client.getMobileApproval(previewInput);
+    assert.equal(preview?.kind, 'mobile');
+    if (preview?.kind !== 'mobile')
+      assert.fail('The literal command should have a mobile preview.');
+    assert.equal(preview.command, 'touch approved-from-telegram.txt');
+    assert.ok(!JSON.stringify(preview).includes('Private fixture explanation'));
+    assert.ok(Buffer.byteLength(`ap:a:${preview.token}`) <= 64);
+    await assert.rejects(
+      client.decideMobileApproval({
+        channel: two.channel,
+        chatId: two.chatId,
+        bindingId: two.id,
+        token: preview.token,
+        decision: 'allow',
+      }),
+      { code: 'CHANNEL_APPROVAL_STALE' },
+    );
+    await client.setMobileApproval({ ...boundChat, enabled: false });
+    assert.equal(await client.getMobileApproval(previewInput), null);
+    await client.setMobileApproval({ ...boundChat, enabled: true });
+    await assert.rejects(
+      client.decideMobileApproval({
+        ...boundChat,
+        token: preview.token,
+        decision: 'allow',
+      }),
+      { code: 'CHANNEL_APPROVAL_STALE' },
+    );
+    const refreshed = await client.getMobileApproval(previewInput);
+    if (refreshed?.kind !== 'mobile') assert.fail('A fresh preview should be issued.');
+    const decision = { ...boundChat, token: refreshed.token, decision: 'allow' } as const;
+    const attempts = await Promise.allSettled([
+      client.decideMobileApproval(decision),
+      client.decideMobileApproval(decision),
+    ]);
+    assert.equal(attempts.filter(({ status }) => status === 'fulfilled').length, 1);
+    await finished(started.runId);
+    await access(join(workspace, 'approved-from-telegram.txt'));
+    assert.equal(app.store.get('permissions', pending.id).decisionSource, 'telegram');
+
+    requestedTool = {
+      name: 'mcp__atelier__run_command',
+      id: 'toolu_telegram_desktop_only',
+      input: { command: 'touch refused.txt && true', reason: 'Desktop only' },
+    };
+    const unsupported = await client.startSessionMessage(
+      controlled,
+      'Request desktop approval.',
+      true,
+    );
+    const desktopOnly = await waitPermission(unsupported.runId);
+    assert.deepEqual(
+      await client.getMobileApproval({
+        ...previewInput,
+        runId: unsupported.runId,
+        permissionId: desktopOnly.id,
+      }),
+      { kind: 'desktop' },
+    );
+    await client.stopRun(unsupported.runId);
+    await finished(unsupported.runId, 'stopped');
+    await assert.rejects(access(join(workspace, 'refused.txt')), { code: 'ENOENT' });
+
+    for (const outcome of ['deny', 'expired', 'desktop', 'stopped'] as const) {
+      const file = `phone-${outcome}.txt`;
+      requestedTool = {
+        name: 'mcp__atelier__run_command',
+        id: `toolu_telegram_phone_${outcome}`,
+        input: { command: `touch ${file}`, reason: 'Test approval lifecycle' },
+      };
+      const run = await client.startSessionMessage(controlled, 'Check approval lifecycle.', true);
+      const permission = await waitPermission(run.runId);
+      const card = await client.getMobileApproval({
+        ...previewInput,
+        runId: run.runId,
+        permissionId: permission.id,
+      });
+      if (card?.kind !== 'mobile') assert.fail('Expected a mobile approval card.');
+      const allow = { ...boundChat, token: card.token, decision: 'allow' } as const;
+      if (outcome === 'deny') {
+        await client.decideMobileApproval({ ...allow, decision: 'deny' });
+        await finished(run.runId);
+        assert.equal(app.store.get('permissions', permission.id).decisionSource, 'telegram');
+      } else if (outcome === 'desktop') {
+        await client.requestJson('POST', `/api/permissions/${permission.id}/decision`, {
+          decision: 'deny',
+          version: permission.version,
+        });
+        await finished(run.runId);
+      } else {
+        if (outcome === 'expired')
+          app.store.update('permissions', permission.id, { expiresAt: new Date(0).toISOString() });
+        else await client.stopRun(run.runId);
+        await assert.rejects(client.decideMobileApproval(allow), {
+          code: 'CHANNEL_APPROVAL_STALE',
+        });
+        if (outcome === 'expired') await client.stopRun(run.runId);
+        await finished(run.runId, 'stopped');
+      }
+      await assert.rejects(client.decideMobileApproval(allow), { code: 'CHANNEL_APPROVAL_STALE' });
+      await assert.rejects(access(join(workspace, file)), { code: 'ENOENT' });
+    }
+  }
+  const automatic = await mode('automatic', beforeAutomatic.routeRevision);
   await assert.rejects(
     client.startSessionMessage(automatic, 'Invalid sender'),
     /仅可用于已配对的 Telegram 私聊/,

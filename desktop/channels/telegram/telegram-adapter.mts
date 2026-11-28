@@ -14,6 +14,7 @@ import {
 import type { desktop } from '../../../shared/i18n/catalogs/desktop.js';
 import {
   splitTelegramMessage,
+  channelApprovalTokenSchema,
   TELEGRAM_MAX_MESSAGE_LENGTH,
   type ChannelStatus,
   type ChannelTestResult,
@@ -184,7 +185,12 @@ export class TelegramAdapter implements ChannelAdapter {
     const bot = this.createBot(trimmed);
     bot.botInfo = me;
 
-    const dispatch = async (ctx: Context, text: string, projectAction?: ProjectChoice) => {
+    const dispatch = async (
+      ctx: Context,
+      text: string,
+      projectAction?: ProjectChoice,
+      approvalAction?: InboundMessage['approvalAction'],
+    ) => {
       const { chat, from, msg } = ctx;
       if (!chat || !from || !msg || from.is_bot) return;
       const senderName =
@@ -201,6 +207,7 @@ export class TelegramAdapter implements ChannelAdapter {
         privateChat: chat.type === 'private' && from.id === chat.id,
         text,
         projectAction,
+        approvalAction,
         receivedAt: new Date(msg.date * 1000).toISOString(),
       };
       for (const handler of this.messageHandlers) {
@@ -228,6 +235,23 @@ export class TelegramAdapter implements ChannelAdapter {
       const choice = decodeChoice(ctx.callbackQuery.data);
       if (choice && ctx.chat?.type === 'private' && ctx.from.id === ctx.chat.id)
         await dispatch(ctx, '/projects', choice);
+    });
+
+    bot.callbackQuery(/^ap:/u, async (ctx) => {
+      await ctx.answerCallbackQuery().catch(() => undefined);
+      if (ctx.chat?.type !== 'private' || ctx.from.id !== ctx.chat.id) return;
+      const [, action, rawToken] = ctx.callbackQuery.data.split(':');
+      const token = channelApprovalTokenSchema.safeParse(rawToken);
+      if (
+        !token.success ||
+        (action !== 'a' && action !== 'd') ||
+        ctx.callbackQuery.data !== `ap:${action}:${token.data}`
+      )
+        return;
+      await dispatch(ctx, '', undefined, {
+        decision: action === 'a' ? 'allow' : 'deny',
+        token: token.data,
+      });
     });
 
     bot.catch((botError) => {
@@ -337,6 +361,28 @@ export class TelegramAdapter implements ChannelAdapter {
       }),
     );
     await active.api.sendMessage(chatId, text, { reply_markup: keyboard });
+  }
+
+  async sendApproval(
+    chatId: string,
+    text: string,
+    token: string,
+    labels: { allow: string; deny: string },
+  ) {
+    const active = this.bot;
+    if (!active) throw new Error(this.client.translate('host.channels.telegramNetwork'));
+    const keyboard = new InlineKeyboard()
+      .text(labels.allow, `ap:a:${token}`)
+      .text(labels.deny, `ap:d:${token}`);
+    await active.api.sendMessage(chatId, text, { reply_markup: keyboard, protect_content: true });
+  }
+
+  async editApproval(chatId: string, messageId: string, text: string) {
+    const active = this.bot;
+    if (!active) return;
+    await active.api.editMessageText(chatId, Number(messageId), text, {
+      reply_markup: { inline_keyboard: [] },
+    });
   }
 
   async edit(chatId: string, messageId: string, text: string): Promise<void> {

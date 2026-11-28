@@ -210,6 +210,8 @@ export function createChannelSessionRouting(
     unbind(channel: ChannelId, chatId: string) {
       const previous = current(channel, chatId);
       const deleted = store.transaction(() => {
+        const binding = store.channels.findBinding(channel, chatId);
+        if (binding) store.channels.setMobileApprovalRevision(binding.id);
         store.channels.deleteSession(channel, chatId);
         return store.channels.deleteBinding(channel, chatId);
       });
