@@ -1,7 +1,7 @@
 /**
- * @file 按工具调用 ID 分页读取完整输出。
- * @implementation 校验展示视图的字符分页回执，以工具 ID 和偏移隔离查询，并提供完整输出下载地址。
- * @updated 2026-11-22T18:43:19+08:00
+ * @file 按工具调用 ID 获取完整输出的分页查询和资源地址。
+ * @implementation 校验分页回执，以工具 ID 和偏移隔离查询，并提供输出下载和图片预览地址。
+ * @updated 2026-11-29T04:23:26+08:00
  */
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';

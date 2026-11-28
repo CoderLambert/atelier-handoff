@@ -1,7 +1,7 @@
 /**
- * @file 提供工具输出分页和下载。
- * @implementation 保留原始与显示视图，限制响应窗口并使用可信的下载文件名。
- * @updated 2026-11-26T23:20:03+08:00
+ * @file 提供工具输出分页、下载和 Read 图片预览。
+ * @implementation 按工具 ID 读取归档，限制文本窗口并使用可信下载文件名，对成功的 Read 图片回执返回经校验的字节。
+ * @updated 2026-11-29T04:23:26+08:00
  */
 import { toolOutputFilename } from '../../../shared/tool-output-download.js';
 import { isReadImageOutput } from '../../../shared/tool-output-image.js';

@@ -1,7 +1,7 @@
 /**
- * @file 将已记录工具参数和回执转换为安全的工具详情展示数据。
- * @implementation 从参数和回执提取摘要、输出和日志字段，依据原生 Bash 的执行阶段生成状态与提示。
- * @updated 2026-11-25T22:48:09+08:00
+ * @file 将已记录工具参数和回执转换为工具详情展示数据。
+ * @implementation 从参数和回执提取摘要、输出与日志字段，识别 Read 图片，并依据原生 Bash 执行阶段生成状态与提示。
+ * @updated 2026-11-29T04:23:26+08:00
  */
 import { getTranslator } from '@/i18n';
 import type { ToolCall } from '@shared/types';

@@ -1,7 +1,7 @@
 /**
- * @file 按页展示工具回执或已保存的 Bash 日志。
- * @implementation 通过具名查询按需加载输出页，支持错误重试、键盘阅读和下载。
- * @updated 2026-11-22T21:17:02+08:00
+ * @file 展示工具回执、Read 图片或已保存的 Bash 日志。
+ * @implementation 按需加载分页文本或已保存的图片，支持切换原文、错误重试、键盘阅读和下载。
+ * @updated 2026-11-29T04:23:26+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useId, useMemo, useRef, useState } from 'react';
