@@ -66,6 +66,62 @@ async function client(app: Awaited<ReturnType<typeof createApp>>) {
   };
 }
 
+test('Git binding validates exact roots, deduplicates projects and keeps checkout actions isolated', () =>
+  fixture(async (repo, data, base) => {
+    const plain = join(base, 'plain');
+    const nested = join(repo, 'nested');
+    const second = join(base, 'other');
+    for (const folder of [plain, nested, second]) await mkdir(folder);
+    git(second, 'init', '-b', 'main');
+    const app = await createApp({ root, data });
+    try {
+      const request = await client(app);
+      const bind = (path: string, expected = 201) =>
+        request<{ project: Project; error?: { code: string } }>(
+          '/api/projects',
+          'POST',
+          { path, requireGit: true },
+          expected,
+        );
+      for (const folder of [plain, nested]) {
+        const rejected = await bind(folder, 404);
+        assert.equal(rejected.error?.code, 'GIT_NOT_REPOSITORY');
+      }
+      assert.deepEqual((await request<{ projects: Project[] }>('/api/bootstrap')).projects, []);
+      const { project: ordinary } = await request<{ project: Project }>(
+        '/api/projects',
+        'POST',
+        { path: plain },
+        201,
+      );
+      assert.equal(ordinary.branch, '');
+      assert.equal((await bind(data, 403)).error?.code, 'PATH_DENIED');
+      const { project: first } = await bind(repo);
+      const { project: other } = await bind(second);
+      assert.equal((await bind(join(repo, 'nested', '..'), 200)).project.id, first.id);
+      assert.deepEqual(
+        new Set(
+          (await request<{ projects: Project[] }>('/api/bootstrap')).projects.map(({ id }) => id),
+        ),
+        new Set([ordinary.id, first.id, other.id]),
+      );
+      await writeFile(join(repo, 'same.txt'), 'first checkout\n');
+      await writeFile(join(second, 'same.txt'), 'second checkout\n');
+      const tree = (project: Project) => `/api/projects/${project.id}/git/worktrees/${project.id}`;
+      await request(tree(other) + '/file-index', 'POST', { path: 'same.txt', layer: 'untracked' });
+      assert.equal(git(second, 'show', ':same.txt'), 'second checkout\n');
+      assert.equal(git(repo, 'show', ':same.txt'), 'base\n');
+      await request(
+        `/api/projects/${first.id}/git/worktrees/${other.id}/status`,
+        'GET',
+        undefined,
+        404,
+      );
+    } finally {
+      await app.close();
+    }
+  }));
+
 test('Git board reads the exact stage, file diff, local refs, and paged commits', () =>
   fixture(async (repo, data, base) => {
     const head = git(repo, 'rev-parse', 'HEAD').trim();

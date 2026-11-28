@@ -10,7 +10,7 @@
 
 | 层 | 职责 | 不应持有 |
 | --- | --- | --- |
-| `panel-sdk.ts` | 可序列化 manifest、项目/会话 target、实例和 view props | Shell、WebSocket、数据库或 Electron 对象 |
+| `panel-sdk.ts` | 可序列化 manifest、工作台/项目/会话 target、实例和 view props | Shell、WebSocket、数据库或 Electron 对象 |
 | `app/panels/registry.ts` | 静态 manifest、图标、`load()` | 加载时副作用 |
 | `app/panels/use-workspace-panel.ts` | 用户操作、路由、返回位置、宽度、展开和焦点 | PTY/终端输出 |
 | `app/panels/panel-host.tsx` | 懒加载及按实例隔离的渲染错误 | 业务请求、进程清理策略 |
@@ -20,7 +20,7 @@
 
 ## 新增一个面板
 
-1. 在 `features/<name>/` 创建业务入口，以 `PanelViewProps<PanelInstance<...>>` 作为公共部分。项目工具使用 `ProjectPanelTarget`；需要会话归属的工具使用 `SessionPanelTarget`。
+1. 在 `features/<name>/` 创建业务入口，以 `PanelViewProps<PanelInstance<...>>` 作为公共部分。独立于项目与会话的工具使用 `WorkspacePanelTarget`（如 Git，由面板选择仓库）；项目工具使用 `ProjectPanelTarget`；需要会话归属的工具使用 `SessionPanelTarget`。
 2. 为标题、按钮、状态及错误补齐中英文类型化词条。manifest 的 `titleKey` 必须是已有词条。
 3. 在静态注册表增加 `PanelDefinition<Props>`：`apiVersion: 1`、唯一 `id`、正确 `scope`、`slot: 'right'`、图标和 `load()`。
 4. 在工作区编排 hook 中提供命名的打开和导航动作；在工具栏或对应业务入口接入。需要可恢复路由时，同时更新路由定义和 `shared/workspace-location.ts` 的白名单。
@@ -42,7 +42,7 @@
 
 ```text
 面板 ID / 标题词条：
-作用域：project 或 session
+作用域：workspace、project 或 session
 用户入口与返回位置：
 允许的业务操作：
 资源所有者：

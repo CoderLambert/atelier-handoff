@@ -7,7 +7,16 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import type { Project, Session } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import type { PanelInstance, PanelViewProps, ProjectPanelTarget } from '@/panel-sdk';
+import type {
+  PanelInstance,
+  PanelViewProps,
+  ProjectPanelTarget,
+  WorkspacePanelTarget,
+} from '@/panel-sdk';
+import {
+  readGitRepositoryPreference,
+  rememberGitRepository,
+} from '@/features/git/repository-preference';
 import type { TerminalLaunchIntent } from '@/features/terminal';
 import { activateTerminalRuntime } from '@/features/terminal/terminal-client';
 import { useTerminalCapabilities } from '@/use-query/terminal/use-terminal-capabilities';
@@ -16,8 +25,9 @@ import { panelLocation, type RoutePanel } from './panel-location';
 import { terminalWorkspaceTarget } from './terminal-target';
 
 interface GitPanelRequest {
-  instance: PanelInstance<'atelier.git', ProjectPanelTarget>;
-  project: Project;
+  instance: PanelInstance<'atelier.git', WorkspacePanelTarget>;
+  selectionId: string;
+  project?: Project;
   tree?: string;
   tab?: 'files' | 'worktrees';
 }
@@ -43,7 +53,7 @@ export function useWorkspacePanel({
   const [schedulePanel, setSchedulePanel] = useState<SchedulePanelRequest>();
   const [gitBusy, setGitBusy] = useState(false);
   const busyRef = useRef(false);
-  const gitInstance = useRef<string | undefined>(undefined);
+  const gitSelection = useRef<string | undefined>(undefined);
   const gitTrigger = useRef<HTMLButtonElement>(null);
   const browserTrigger = useRef<HTMLButtonElement>(null);
   const terminalTrigger = useRef<HTMLButtonElement>(null);
@@ -70,35 +80,51 @@ export function useWorkspacePanel({
     snapshot,
   );
 
-  function openGit(target: Project, tab?: 'files' | 'worktrees') {
+  function openGit(target?: Project, tab?: 'files' | 'worktrees') {
     if (busyRef.current) return;
     setCollapsedPanel(undefined);
     setSchedulePanel(undefined);
-    if (gitBoard?.project.id === target.id && !tab) return;
-    setExpandedPanel(undefined);
-    const instanceId = crypto.randomUUID();
-    gitInstance.current = instanceId;
+    if (gitBoard && gitBoard.project === target && !tab) return;
+    if (!gitBoard) setExpandedPanel(undefined);
+    const instanceId = gitBoard?.instance.instanceId ?? crypto.randomUUID();
+    const selectionId = crypto.randomUUID();
+    gitSelection.current = selectionId;
     setGitBoard({
       instance: {
         instanceId,
         panelId: 'atelier.git',
-        target: { scope: 'project', projectId: target.id },
+        target: { scope: 'workspace' },
       },
+      selectionId,
       project: target,
       tab,
       tree:
-        snapshot?.project.id === target.id && snapshot.workspace?.mode === 'linked'
+        target && snapshot?.project.id === target.id && snapshot.workspace?.mode === 'linked'
           ? snapshot.workspace.id
           : undefined,
     });
   }
-  function reportGitBusy(instanceId: string, busy: boolean) {
-    if (gitInstance.current !== instanceId) return;
+  function showGit(fallback?: Project, projects: readonly Project[] = []) {
+    if (busyRef.current) return;
+    if (gitBoard) {
+      setCollapsedPanel(undefined);
+      return;
+    }
+    const saved = readGitRepositoryPreference();
+    openGit(projects.find((item) => item.id === saved && item.available) ?? fallback);
+  }
+  function selectGit(selectionId: string, target: Project) {
+    if (gitSelection.current !== selectionId || busyRef.current) return;
+    openGit(target);
+    rememberGitRepository(target.id);
+  }
+  function reportGitBusy(selectionId: string, busy: boolean) {
+    if (gitSelection.current !== selectionId) return;
     busyRef.current = busy;
     setGitBusy(busy);
   }
   function clearGit() {
-    gitInstance.current = undefined;
+    gitSelection.current = undefined;
     busyRef.current = false;
     setGitBoard(undefined);
     setGitBusy(false);
@@ -220,6 +246,8 @@ export function useWorkspacePanel({
     gitBusy,
     gitTrigger,
     openGit,
+    showGit,
+    selectGit,
     clearGit,
     reportGitBusy,
     schedulePanel,

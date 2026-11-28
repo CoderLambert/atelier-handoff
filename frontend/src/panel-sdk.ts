@@ -13,7 +13,8 @@ export type PanelTitleKey = {
 }[keyof UiResources];
 export type ProjectPanelTarget = { scope: 'project'; projectId: string };
 export type SessionPanelTarget = { scope: 'session'; projectId: string; sessionId: string };
-export type PanelTarget = ProjectPanelTarget | SessionPanelTarget;
+export type WorkspacePanelTarget = { scope: 'workspace' };
+export type PanelTarget = ProjectPanelTarget | SessionPanelTarget | WorkspacePanelTarget;
 export interface PanelManifest {
   apiVersion: 1;
   id: string;

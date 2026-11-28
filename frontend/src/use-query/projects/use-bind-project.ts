@@ -13,8 +13,14 @@ export function useBindProject() {
   return useMutation({
     mutationKey: projectKeys.bind,
     retry: false,
-    mutationFn: (path: string) =>
-      api<{ project: Project }>('/api/projects', { method: 'POST', body: { path } }),
+    mutationFn: ({
+      signal,
+      ...input
+    }: {
+      path: string;
+      requireGit?: boolean;
+      signal?: AbortSignal;
+    }) => api<{ project: Project }>('/api/projects', { method: 'POST', body: input, signal }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['bootstrap'] });
     },

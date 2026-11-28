@@ -4,13 +4,13 @@
  * @updated 2026-11-27T02:41:56+08:00
  */
 import type { ComponentProps } from 'react';
-import GitBoard from '@/features/git';
-import type { PanelInstance, PanelViewProps, ProjectPanelTarget } from '@/panel-sdk';
+import GitWorkspace from '@/features/git';
+import type { PanelInstance, PanelViewProps, WorkspacePanelTarget } from '@/panel-sdk';
 export interface GitPanelProps extends PanelViewProps<
-  PanelInstance<'atelier.git', ProjectPanelTarget>
+  PanelInstance<'atelier.git', WorkspacePanelTarget>
 > {
-  board: Omit<ComponentProps<typeof GitBoard>, 'layout'>;
+  board: Omit<ComponentProps<typeof GitWorkspace>, 'layout'>;
 }
 export default function GitPanel({ board, ...view }: GitPanelProps) {
-  return <GitBoard {...board} layout={view} />;
+  return <GitWorkspace {...board} layout={view} />;
 }
