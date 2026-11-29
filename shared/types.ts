@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台核心业务类型并重导出分域契约。
  * @implementation 描述项目、会话、运行、消息及核心记录表结构，同时保留分域后的错误、模型、扩展和智能体兼容导出。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2026-11-30T02:21:28+08:00
  */
 import type { TaskPlanningPolicy } from './task-planning.js';
 import type { AgentProfile, AgentRevision, AgentRunInfo, Mode } from './agents.js';
@@ -23,15 +23,17 @@ export * from './extensions.js';
 export * from './agents.js';
 export * from './schedules.js';
 
-export type RunStatus =
-  | 'queued'
-  | 'running'
-  | 'awaiting_permission'
-  | 'stopping'
-  | 'completed'
-  | 'stopped'
-  | 'failed'
-  | 'interrupted';
+export const runStatuses = [
+  'queued',
+  'running',
+  'awaiting_permission',
+  'stopping',
+  'completed',
+  'stopped',
+  'failed',
+  'interrupted',
+] as const;
+export type RunStatus = (typeof runStatuses)[number];
 export const activeStatuses: RunStatus[] = ['queued', 'running', 'awaiting_permission', 'stopping'];
 
 export interface Project {
@@ -110,6 +112,8 @@ export interface Run {
   proposal?: PlanProposal;
   livePlan?: LivePlan;
   channelRouteRevision?: string;
+  /** Final outward text bound to the original Telegram user message. Absent on legacy or unverified runs. */
+  telegramReply?: { inputMessageId: string; text: string };
   taskPlanning?: TaskPlanningPolicy;
   transcript?: RunTranscript;
   workspacePath?: string;

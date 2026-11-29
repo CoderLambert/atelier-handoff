@@ -4,6 +4,7 @@
  * @updated 2026-11-27T02:25:28+08:00
  */
 import { z } from 'zod';
+import { channelQueueRouteSchema } from '../../../shared/channels.js';
 import { composerTextLimit } from '../../../shared/message-quotes.js';
 import { runScheduleMetaSchema } from '../../../shared/schedules.js';
 import { reasoningEfforts } from '../../../shared/types.js';
@@ -37,6 +38,7 @@ export const queuedIntent = z.object({
   skillScope: z.string().optional(),
   skillIds: z.array(z.string().uuid()).optional(),
   sideChatRouteKey: z.string().optional(),
+  channelRoute: channelQueueRouteSchema.optional(),
 });
 
 export type Executor = z.infer<typeof executorSchema>;

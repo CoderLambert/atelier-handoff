@@ -873,7 +873,7 @@ test('v7 databases retain old session drafts and continue reading the original c
       await request(url, 'PATCH', { draft: { ...session.draft, text: 'Legacy draft' } });
       app.store.db.exec(dropV11Schema + dropChannelSchema);
       app.store.db.exec(
-        'DROP TABLE side_chats; DROP TABLE git_commit_operations; DROP TABLE git_session_worktrees; DROP TABLE git_worktree_operations; DROP TABLE git_worktrees; PRAGMA user_version=7;',
+        'DROP TABLE telegram_updates; DROP TABLE side_chats; DROP TABLE git_commit_operations; DROP TABLE git_session_worktrees; DROP TABLE git_worktree_operations; DROP TABLE git_worktrees; PRAGMA user_version=7;',
       );
       await app.close();
       app = await createApp({ root, data });

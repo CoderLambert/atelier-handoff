@@ -126,6 +126,8 @@ export function createChannelSessionRouting(
         agents.requireReady(project.id, session.agentRevisionId).config.mode === 'readonly'
       )
         throw new AppError('AGENT_MODE_DENIED', '此智能体只允许只读运行。', 403);
+      if (previous && channel === 'telegram')
+        store.repos.telegram.batches.cancelRoute(chatId, previous.routeRevision);
       saved = store.channels.upsertSession({
         channel,
         chatId,
@@ -200,17 +202,28 @@ export function createChannelSessionRouting(
             : [];
         });
         const runIds = new Set(runs.map(({ id }) => id));
+        const queuedMessages = [...sessions.keys()].flatMap((id) =>
+          store.repos.messageQueue.listBySession(id),
+        );
+        const paused = queuedMessages.filter((item) => item.paused || item.error).length;
+        const botId = store.channels.telegramSetting('bot');
+        const deliveryUncertain =
+          botId && route
+            ? store.repos.telegram.countDeliveryUncertain(
+                botId,
+                chatId,
+                bindingId,
+                route.routeRevision,
+              )
+            : 0;
         return {
           projectName: route && !assistant ? store.get('projects', route.projectId).name : null,
           executionMode: route && !assistant ? route.executionMode : null,
           sessionId: route?.atelierSessionId ?? null,
           running: runs.filter(({ status }) => status !== 'queued').length,
-          queued:
-            runs.filter(({ status }) => status === 'queued').length +
-            [...sessions.keys()].reduce(
-              (count, id) => count + store.repos.messageQueue.listBySession(id).length,
-              0,
-            ),
+          queued: runs.filter(({ status }) => status === 'queued').length + queuedMessages.length,
+          ...(paused ? { paused } : {}),
+          ...(deliveryUncertain ? { deliveryUncertain } : {}),
           approvals: store.repos.permissions.listPending().filter(({ runId }) => runIds.has(runId))
             .length,
           activeRuns: runs.slice(-8).reverse(),
@@ -228,6 +241,8 @@ export function createChannelSessionRouting(
       const deleted = store.transaction(() => {
         const binding = store.channels.findBinding(channel, chatId);
         if (binding) store.channels.setMobileApprovalRevision(binding.id);
+        if (previous && channel === 'telegram')
+          store.repos.telegram.batches.cancelRoute(chatId, previous.routeRevision);
         store.channels.deleteSession(channel, chatId);
         return store.channels.deleteBinding(channel, chatId);
       });
@@ -297,8 +312,18 @@ export function createChannelSessionRouting(
       if (retained?.executionMode === executionMode) return retained;
       return change(input, previous, projectId, executionMode, existing);
     },
-    send(input: ChannelSessionMessage) {
+    stop(input: Pick<ChannelSessionResolve, 'channel' | 'chatId' | 'bindingId'>) {
+      requireBinding(input.channel, input.chatId, input.bindingId);
+      const route = current(input.channel, input.chatId);
+      if (!route || !activeSession(route.atelierSessionId)) return false;
+      const run = store.repos.runs.findActiveBySession(route.atelierSessionId);
+      if (!run || run.channelRouteRevision !== route.routeRevision) return false;
+      stopRun(run);
+      return true;
+    },
+    send(input: ChannelSessionMessage, verifyTransport?: () => void, sourceId?: string) {
       const { channel, chatId, routeRevision, privateChat, text, idempotencyKey } = input;
+      verifyTransport?.();
       const requireRoute = () => {
         const route = current(channel, chatId);
         if (!route || route.routeRevision !== routeRevision)
@@ -307,6 +332,7 @@ export function createChannelSessionRouting(
         return route;
       };
       const route = requireRoute();
+      const binding = requireBinding(channel, chatId);
       const session = requireSession(route.atelierSessionId);
       const mode = route.projectId === channelAssistantProjectId ? 'readonly' : route.executionMode;
       if (
@@ -329,7 +355,10 @@ export function createChannelSessionRouting(
         },
         null,
         undefined,
-        { channelRoute: { revision: routeRevision, validate: requireRoute } },
+        {
+          channelRoute: { channel, chatId, bindingId: binding.id, routeRevision, sourceId },
+          validateChannelAdmission: verifyTransport,
+        },
       );
     },
   };

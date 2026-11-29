@@ -189,6 +189,7 @@ export function eventName(type: string) {
   const t = getTranslator('inspector');
   const names: Record<string, string> = {
     'run.created': t('event.createRun'),
+    'telegram.text_batch': t('event.telegramTextBatch'),
     'run.status_changed': t('event.runStatus'),
     'run.finished': t('event.runFinished'),
     'run.acceptance_checked': t('event.acceptanceChecked'),

@@ -602,7 +602,9 @@ test('migrates a v18 database and reopens a frozen thread without importing unre
         updatedAt: at,
         draft: emptyDraft(),
       });
-      previous.db.exec('DROP TABLE side_chats; PRAGMA user_version=18;');
+      previous.db.exec(
+        'DROP TABLE telegram_updates; DROP TABLE side_chats; PRAGMA user_version=18;',
+      );
     } finally {
       previous.close();
     }

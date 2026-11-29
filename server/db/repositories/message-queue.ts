@@ -14,6 +14,7 @@ export type NewPendingMessage = {
   requestKey: string;
   bodyHash: string;
   data: string;
+  paused?: 0 | 1;
 };
 
 const interruptedInsertion = '运行中断，插入结果待确认。';
@@ -59,7 +60,7 @@ export function messageQueueRepository(db: BetterSQLite3Database) {
         .limit(1)
         .get();
       db.insert(table)
-        .values({ ...entry, paused: paused ? 1 : 0 })
+        .values({ ...entry, paused: paused || entry.paused ? 1 : 0 })
         .run();
     },
     hasPending(sessionId: string): boolean {

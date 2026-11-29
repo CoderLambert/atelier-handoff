@@ -13,4 +13,4 @@ CREATE TABLE IF NOT EXISTS live_plan_reviews (
   UNIQUE (run_id, sdk_session_id, tool_use_id),
   CHECK(action IS NOT NULL OR feedback IS NULL)
 ) STRICT;
-PRAGMA user_version=20;
+PRAGMA user_version=22;

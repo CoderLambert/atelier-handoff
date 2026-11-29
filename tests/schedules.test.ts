@@ -905,7 +905,10 @@ test('migrations v13 & v14: advances user_version cleanly on reopen and self-hea
     );
     assert.equal(v1, LATEST_SCHEMA_VERSION);
     // Simulate a user DB that previously ran v13 columns while stuck at user_version=12
-    first.db.exec(dropChannelSchema + 'DROP TABLE side_chats; PRAGMA user_version=12;');
+    first.db.exec(
+      dropChannelSchema +
+        'DROP TABLE telegram_updates; DROP TABLE side_chats; PRAGMA user_version=12;',
+    );
     first.close();
 
     const reopened = new Store(dir);

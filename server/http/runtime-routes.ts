@@ -7,8 +7,6 @@ import type { ServerResponse } from 'node:http';
 import type { AgentProfiles } from '../agent-profiles.js';
 import type { FileRecords } from '../artifacts.js';
 import type { McpSessions } from '../extension-mcp.js';
-import { createMobileApprovals } from '../modules/channels/mobile-approvals.js';
-import { createChannelSessionRouting } from '../modules/channels/session-routing.js';
 import type { ProjectExtensions } from '../extensions.js';
 import type { GatewayService } from '../modules/gateway/service.js';
 import type { CommitAnalysisSessions } from '../modules/git/commit-analysis-sessions.js';
@@ -34,7 +32,6 @@ import type { Store } from '../store.js';
 import type { QueueActions } from '../modules/message-queue/actions.js';
 import { createAgentRoutes } from './agents/routes.js';
 import { createBootstrapRoutes } from './bootstrap/routes.js';
-import { createChannelRoutes } from './channels/routes.js';
 import { createEventRoutes } from './events/routes.js';
 import { createExtensionRoutes } from './extensions/routes.js';
 import { createArtifactRoutes } from './files/artifact-routes.js';
@@ -68,6 +65,7 @@ export function buildRuntimeRoutes(deps: {
   inheritance: SkillInheritance;
   nativeExecution: boolean;
   desktopPaired: boolean;
+  channelRoute?: RouteHandler;
   wakeQueue(): void;
   isShuttingDown(): boolean;
   rtkSettings: RtkSettings;
@@ -173,19 +171,7 @@ export function buildRuntimeRoutes(deps: {
       }),
     }),
     createScheduleRoutes(deps.schedules, deps.scheduleScheduler),
-    ...(deps.desktopPaired
-      ? [
-          createChannelRoutes(
-            store,
-            createChannelSessionRouting(store, deps.lifecycle, deps.createRun, {
-              nativeExecution: deps.nativeExecution,
-              agents: deps.agents,
-              stopRun: deps.runControls.stop,
-            }),
-            createMobileApprovals(store, deps.permissions),
-          ),
-        ]
-      : []),
+    ...(deps.channelRoute ? [deps.channelRoute] : []),
     createRunRoutes(store, deps.runControls),
     createToolOutputRoutes(store, files),
     createPermissionRoutes(store, deps.permissions),

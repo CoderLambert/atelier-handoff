@@ -886,6 +886,7 @@ export const inspector = {
     'Could not read this workbook. It may be damaged, password-protected, or not a supported XLS/XLSX file.',
   ],
   'event.createRun': ['创建运行', 'Run created'],
+  'event.telegramTextBatch': ['Telegram 连发合并', 'Telegram messages combined'],
   'event.runStatus': ['运行状态更新', 'Run status updated'],
   'event.runFinished': ['运行结束', 'Run finished'],
   'event.acceptanceChecked': ['交付验收', 'Delivery check'],

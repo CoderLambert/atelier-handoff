@@ -1,12 +1,14 @@
 /**
  * @file 使用 Drizzle 读写 JSON 文档表。
- * @implementation 统一映射 Store 管理的各业务 JSON 表的 id/data 主列，提供按主键读取、按插入顺序列表、幂等写入和删除操作。
- * @updated 2026-11-27T11:23:00-08:00
+ * @implementation 以 id/data 主列实现文档读写，并按主键校验 Telegram 运行状态与回复源输入。
+ * @updated 2026-11-30T02:21:28+08:00
  */
 import { asc, eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { AppError, type Table, type Tables } from '../../../shared/types.js';
+import { z } from 'zod';
+import { AppError, runStatuses, type Table, type Tables } from '../../../shared/types.js';
+import { decodeRecord } from '../mappers/session-records.js';
 
 const documentTable = (name: string) =>
   sqliteTable(name, {
@@ -31,9 +33,46 @@ const documentTables: Record<Table, DocumentTable> = {
 };
 
 const insertionOrder = asc(sql.identifier('rowid'));
+const nonempty = z.string().min(1);
+const telegramRunSchema = z.object({
+  id: nonempty,
+  sessionId: nonempty,
+  channelRouteRevision: nonempty.optional().catch(undefined),
+  status: z.enum(runStatuses),
+  reason: z.string().nullable(),
+  telegramReply: z
+    .object({ inputMessageId: nonempty, text: z.string() })
+    .optional()
+    .catch(undefined),
+});
+const replyInputSchema = z.object({
+  id: nonempty,
+  sessionId: nonempty,
+  runId: nonempty,
+  role: z.literal('user'),
+});
 
 export function documentTablesRepository(db: BetterSQLite3Database) {
   return {
+    findTelegramRun(runId: string) {
+      const table = documentTables.runs;
+      const row = db.select().from(table).where(eq(table.id, runId)).get();
+      if (!row) return undefined;
+      const run = decodeRecord(telegramRunSchema, row);
+      return run.channelRouteRevision ? run : undefined;
+    },
+    hasTelegramReplyInput(sessionId: string, runId: string, inputMessageId: string): boolean {
+      const table = documentTables.messages;
+      const row = db.select().from(table).where(eq(table.id, inputMessageId)).get();
+      if (!row) return false;
+      const input = replyInputSchema.safeParse(JSON.parse(row.data));
+      return (
+        input.success &&
+        input.data.id === row.id &&
+        input.data.sessionId === sessionId &&
+        input.data.runId === runId
+      );
+    },
     get<K extends Table>(table: K, id: string): Tables[K] {
       const target: DocumentTable = documentTables[table];
       const row = db.select({ data: target.data }).from(target).where(eq(target.id, id)).get();
