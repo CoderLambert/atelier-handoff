@@ -1,7 +1,7 @@
 /**
  * @file 定义会话快照与写操作的查询键。
- * @implementation 区分快照、发送和草稿操作，以及按会话隔离的消息队列撤回与继续操作键。
- * @updated 2026-11-20T23:09:03+08:00
+ * @implementation 按会话隔离快照和写操作，以会话、运行和修订共同标识方案正文。
+ * @updated 2026-11-30T04:01:45+08:00
  */
 export const sessionKeys = {
   snapshot: (id?: string) => ['snapshot', id] as const,

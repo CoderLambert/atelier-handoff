@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航和焦点。
- * @implementation 管理 Git 与路由面板的打开、切换、收起、全屏和焦点；终端启动意图由显式操作产生。
- * @updated 2026-11-27T02:41:56+08:00
+ * @implementation 管理工作区右栏和焦点；方案预览按会话及修订标识，关闭后恢复原布局和触发焦点。
+ * @updated 2026-11-30T04:01:45+08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';

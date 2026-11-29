@@ -1,7 +1,7 @@
 /**
  * @file 注册随应用编译的受信功能面板。
- * @implementation 三个静态定义分离元数据和组件加载，不执行注册副作用或加载外部代码。
- * @updated 2026-11-26T01:00:00+08:00
+ * @implementation 静态定义分离面板元数据和组件加载，不执行注册副作用或加载外部代码。
+ * @updated 2026-11-30T04:01:45+08:00
  */
 import { ClipboardList, Clock, GitBranch, Globe, MessagesSquare, TerminalSquare } from 'lucide-react';
 import type { PanelDefinition } from '@/panel-sdk';

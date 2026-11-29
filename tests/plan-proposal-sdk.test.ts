@@ -1,7 +1,7 @@
 /**
  * @file 验证真实 SDK 规划权限和提案交接。
- * @implementation 用隔离项目、SQLite 和回环模型观察原生草稿、只读工具回执、未批准的退出及持久化事件。
- * @updated 2026-11-29T16:22:16+08:00
+ * @implementation 以隔离项目、SQLite 和回环模型验证旧版交接、同轮修订、受控实施和等待终止。
+ * @updated 2026-11-30T04:01:45+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';

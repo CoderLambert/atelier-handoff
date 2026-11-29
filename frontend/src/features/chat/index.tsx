@@ -1,7 +1,7 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
- * @implementation 使用共享策略选择活动运行及引用追加结果，通过 Redux 统一输入焦点信号协调历史操作、队列、任务清单与快捷键聚焦。
- * @updated 2026-11-27T19:25:00+08:00
+ * @implementation 从会话快照协调活动运行、队列与规划操作；使用统一输入焦点信号衔接历史交互。
+ * @updated 2026-11-30T04:01:45+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';

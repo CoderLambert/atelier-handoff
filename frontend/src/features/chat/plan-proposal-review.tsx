@@ -1,7 +1,7 @@
 /**
  * @file 展示规划轮提交的正式方案并提供评审决定。
- * @implementation 预览不可变正文并提交所见版本；实施始终使用受控修改。旧版本与只读智能体不能批准。
- * @updated 2026-11-29T16:34:00+08:00
+ * @implementation 展示旧版不可变提案，优先提供右栏预览；批准所见有效修订仍按旧语义单独启动受控实施。
+ * @updated 2026-11-30T04:01:45+08:00
  */
 import { useId, useRef } from 'react';
 import { PanelRightOpen } from 'lucide-react';

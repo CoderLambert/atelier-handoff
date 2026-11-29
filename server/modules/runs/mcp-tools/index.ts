@@ -1,7 +1,7 @@
 /**
  * @file 装配运行的 Atelier MCP 工具并统一处理 SDK 工具回执。
- * @implementation 从注册 schema 派生票据入参解析器，核验 SDK 已解析参数并在取消作用域内执行。独立助手不注册 MCP 工具。
- * @updated 2026-11-29T03:00:49+08:00
+ * @implementation 从注册 schema 派生票据解析器，在取消作用域内核验执行；独立装配获批规划的受控工具。
+ * @updated 2026-11-30T04:01:45+08:00
  */
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';

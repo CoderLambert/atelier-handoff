@@ -1,7 +1,7 @@
 /**
  * @file 暴露桌面会话命令及方案评审动作。
- * @implementation 复用普通运行的执行槽、幂等回执和事务。
- * @updated 2026-11-29T17:18:00+08:00
+ * @implementation 提供版本化模式切换、修订读取及评审决定，同轮评审与旧版提案使用各自的事务。
+ * @updated 2026-11-30T04:01:45+08:00
  */
 import { z } from 'zod';
 import { planDecisionSchema, planModeInputSchema } from '../../../shared/session-commands.js';

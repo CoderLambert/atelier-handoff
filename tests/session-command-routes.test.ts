@@ -1,7 +1,7 @@
 /**
  * @file 验证桌面命令路由与方案批准事务。
- * @implementation 在临时 SQLite 和替身运行器下检查原子批准、作用域与输入隔离。
- * @updated 2026-11-29T17:18:00+08:00
+ * @implementation 以临时 SQLite 和替身运行器验证模式版本、修订决定、作用域、超时和重启恢复。
+ * @updated 2026-11-30T04:01:45+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';

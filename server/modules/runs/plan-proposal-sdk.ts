@@ -1,7 +1,7 @@
 /**
  * @file 接收原生 SDK 的规划交接并保存待评审提案。
- * @implementation 只接受同轮 ExitPlanMode 审批回调，核对私有草稿及正文后持久化，并中断原生退出工具而不批准实施。
- * @updated 2026-11-29T16:22:16+08:00
+ * @implementation 核对同轮原生退出与私有草稿；新评审交由运行时回调，旧路径保存提案后中断退出。
+ * @updated 2026-11-30T04:01:45+08:00
  */
 import type {
   CanUseTool,

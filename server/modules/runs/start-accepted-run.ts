@@ -1,7 +1,7 @@
 /**
  * @file 交接已持久化的运行给执行器。
- * @implementation 在提交之后启动 runner，保留启动失败的持久事件和后续队列唤醒时机。
- * @updated 2026-11-26T23:20:03+08:00
+ * @implementation 持久化后启动执行器；启动失败时终结实时方案、记录运行失败并唤醒队列。
+ * @updated 2026-11-30T04:01:45+08:00
  */
 import { activeStatuses, now, type Run } from '../../../shared/types.js';
 import type { Runner } from '../../agent.js';

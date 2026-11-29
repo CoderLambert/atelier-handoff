@@ -1,7 +1,7 @@
 /**
  * @file 装配工作区右侧面板槽位的具体内容视图。
- * @implementation 按优先级分发 Git 面板、定时任务受控面板、终端面板和浏览器面板。
- * @updated 2026-11-28T00:05:00+08:00
+ * @implementation 按优先级装配 Git、定时任务、方案预览和路由面板，传入各面板的布局和操作。
+ * @updated 2026-11-30T04:01:45+08:00
  */
 import type { ReactNode } from 'react';
 import type { Snapshot } from '@/api/types';
