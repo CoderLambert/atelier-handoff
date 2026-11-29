@@ -55,7 +55,7 @@ export function useComposerAttachments({
   const pendingOperations = useRef(0);
   const [uploads, setUploads] = useState<UploadEntry[]>([]);
   const [removing, setRemoving] = useState<string[]>([]);
-  const imageInputAllowed = modelSupportsImageInput(activeModel, useGatewayModels(false).data);
+  const imageInputAllowed = modelSupportsImageInput(activeModel, useGatewayModels(true).data);
   const hasUnsupportedImageAttachment = hasUnsupportedImageAttachments(
     imageInputAllowed,
     draft.attachmentIds,

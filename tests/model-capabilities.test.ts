@@ -1,7 +1,7 @@
 /**
- * @file 验证 ModelCapabilities.imageInput 默认判定与后端发送强校验闭环。
- * @implementation 覆盖模型能力默认值、目录覆盖优先级，以及 createRunStarter 对不支持图片模型的拦截。
- * @updated 2026-11-29T19:45:00+08:00
+ * @file 验证 ModelCapabilities.imageInput 默认判定、目录透传与后端发送强校验闭环。
+ * @implementation 覆盖 DeepSeek Flash/V4 Pro 与未知模型状态、附件归属优先校验，以及服务端网关能力解析与队列派发。
+ * @updated 2026-11-29T20:20:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -10,42 +10,59 @@ import {
   AppError,
   defaultModelCapabilities,
   modelSupportsImageInput,
+  resolveImageInputCapability,
   type GatewayModelCatalog,
 } from '../shared/types.js';
 import { createRunStarter } from '../server/modules/runs/create-run.js';
 
-test('defaultModelCapabilities marks known text-only models false and defaults others true', () => {
-  assert.equal(defaultModelCapabilities('claude-sonnet-4-5').imageInput, true);
-  assert.equal(defaultModelCapabilities('gpt-5').imageInput, true);
-  assert.equal(defaultModelCapabilities('deepseek-reasoner').imageInput, false);
-  assert.equal(defaultModelCapabilities('magpie:deepseek-chat').imageInput, false);
-  assert.equal(defaultModelCapabilities('deepseek-r1-0528').imageInput, false);
+test('defaultModelCapabilities and resolveImageInputCapability distinguish supported, unsupported, and unknown models', () => {
+  assert.equal(resolveImageInputCapability('claude-sonnet-4-5'), 'supported');
+  assert.equal(resolveImageInputCapability('gpt-5'), 'supported');
+  assert.equal(resolveImageInputCapability('deepseek-flash'), 'supported');
+  assert.equal(resolveImageInputCapability('magpie:deepseek-flash'), 'supported');
+
+  assert.equal(resolveImageInputCapability('deepseek-v4-pro'), 'unsupported');
+  assert.equal(resolveImageInputCapability('magpie:deepseek-v4-pro'), 'unsupported');
+  assert.equal(resolveImageInputCapability('deepseek-reasoner'), 'unsupported');
+  assert.equal(resolveImageInputCapability('magpie:deepseek-chat'), 'unsupported');
+  assert.equal(resolveImageInputCapability('deepseek-r1-0528'), 'unsupported');
+
+  // Unrecognized models stay 'unknown' rather than falsely reporting verified support.
+  assert.equal(resolveImageInputCapability('custom-unlisted-model'), 'unknown');
+  assert.equal(defaultModelCapabilities('custom-unlisted-model').imageInput, undefined);
+  assert.equal(modelSupportsImageInput('custom-unlisted-model'), true);
+  assert.equal(modelSupportsImageInput('deepseek-flash'), true);
+  assert.equal(modelSupportsImageInput('deepseek-v4-pro'), false);
 });
 
 test('modelSupportsImageInput prefers explicit catalog capabilities over defaults', () => {
   const catalog: Pick<GatewayModelCatalog, 'models'> = {
     models: [
       { id: 'custom-text-model', capabilities: { imageInput: false } },
-      { id: 'deepseek-chat', capabilities: { imageInput: true } },
+      { id: 'deepseek-v4-pro', capabilities: { imageInput: true } },
     ],
   };
 
+  assert.equal(resolveImageInputCapability('custom-text-model', catalog), 'unsupported');
   assert.equal(modelSupportsImageInput('custom-text-model', catalog), false);
-  assert.equal(modelSupportsImageInput('deepseek-chat', catalog), true);
-  assert.equal(modelSupportsImageInput('unlisted-claude-model', catalog), true);
+  assert.equal(resolveImageInputCapability('deepseek-v4-pro', catalog), 'supported');
+  assert.equal(modelSupportsImageInput('deepseek-v4-pro', catalog), true);
+  assert.equal(resolveImageInputCapability('unlisted-vendor-model', catalog), 'unknown');
 });
 
-test('createRunStarter rejects image attachments when resolved model disables imageInput', async () => {
-  const sessionId = randomUUID();
+function buildStarter(options: {
+  model: string;
+  attachment: { id: string; sessionId: string; mime: string; removed?: boolean };
+  sessionId: string;
+  resolveModelCapabilities?: Parameters<typeof createRunStarter>[0]['resolveModelCapabilities'];
+}) {
   const projectId = randomUUID();
-  const attachmentId = randomUUID();
-
-  const startRun = createRunStarter({
+  return createRunStarter({
     store: {
       get: (table: string, id: string) => {
         if (table === 'sessions')
           return {
-            id: sessionId,
+            id: options.sessionId,
             projectId,
             status: 'active',
             draft: {
@@ -56,13 +73,13 @@ test('createRunStarter rejects image attachments when resolved model disables im
             },
           };
         if (table === 'projects') return { id: projectId, path: '/tmp/project', available: true };
-        if (table === 'attachments' && id === attachmentId)
+        if (table === 'attachments' && id === options.attachment.id)
           return {
-            id: attachmentId,
-            sessionId,
-            name: 'screenshot.png',
-            mime: 'image/png',
-            removed: false,
+            id: options.attachment.id,
+            sessionId: options.attachment.sessionId,
+            name: 'file.png',
+            mime: options.attachment.mime,
+            removed: options.attachment.removed ?? false,
           };
         throw new Error(`unexpected store.get(${table}, ${id})`);
       },
@@ -96,7 +113,7 @@ test('createRunStarter rejects image attachments when resolved model disables im
     gateway: {
       effectiveConfig: () => ({
         gateway: 'http://127.0.0.1:3001',
-        model: 'deepseek-reasoner',
+        model: options.model,
         maxTurns: 20,
         timeoutMs: 60_000,
       }),
@@ -123,11 +140,22 @@ test('createRunStarter rejects image attachments when resolved model disables im
     insertionAction: () => undefined,
     queueChanged: () => {},
     wakeQueue: () => {},
+    resolveModelCapabilities: options.resolveModelCapabilities,
   });
+}
 
+test('createRunStarter rejects image attachments for deepseek-v4-pro and gateway-declared false models', async () => {
+  const sessionId = randomUUID();
+  const attachmentId = randomUUID();
+
+  const starterDefault = buildStarter({
+    sessionId,
+    model: 'deepseek-v4-pro',
+    attachment: { id: attachmentId, sessionId, mime: 'image/png' },
+  });
   await assert.rejects(
     () =>
-      startRun(sessionId, {
+      starterDefault(sessionId, {
         text: 'look at this screenshot',
         mode: 'readonly',
         idempotencyKey: randomUUID(),
@@ -137,5 +165,55 @@ test('createRunStarter rejects image attachments when resolved model disables im
       error instanceof AppError &&
       error.code === 'MODEL_IMAGE_INPUT_UNSUPPORTED' &&
       error.status === 400,
+  );
+
+  // Gateway explicitly declares imageInput: false for a normally-capable model.
+  let seenGateway: string | undefined;
+  const starterDeclaredFalse = buildStarter({
+    sessionId,
+    model: 'claude-sonnet-4-5',
+    attachment: { id: attachmentId, sessionId, mime: 'image/jpeg' },
+    resolveModelCapabilities: async (_model, cfg) => {
+      seenGateway = cfg?.gateway;
+      return { imageInput: false };
+    },
+  });
+  await assert.rejects(
+    () =>
+      starterDeclaredFalse(sessionId, {
+        text: 'look at this screenshot',
+        mode: 'readonly',
+        idempotencyKey: randomUUID(),
+        attachmentIds: [attachmentId],
+      }),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.code === 'MODEL_IMAGE_INPUT_UNSUPPORTED' &&
+      error.status === 400,
+  );
+  assert.equal(seenGateway, 'http://127.0.0.1:3001');
+});
+
+test('createRunStarter validates attachment ownership before checking model image capability', async () => {
+  const sessionId = randomUUID();
+  const otherSessionId = randomUUID();
+  const attachmentId = randomUUID();
+
+  const starter = buildStarter({
+    sessionId,
+    model: 'deepseek-v4-pro',
+    attachment: { id: attachmentId, sessionId: otherSessionId, mime: 'image/png' },
+  });
+
+  await assert.rejects(
+    () =>
+      starter(sessionId, {
+        text: 'steal attachment from another session',
+        mode: 'readonly',
+        idempotencyKey: randomUUID(),
+        attachmentIds: [attachmentId],
+      }),
+    (error: unknown) =>
+      error instanceof AppError && error.code === 'CONTEXT_DENIED' && error.status === 409,
   );
 });

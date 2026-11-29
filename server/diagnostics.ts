@@ -35,7 +35,7 @@ const eventFields: Record<string, readonly string[]> = {
     'ttftMs',
     'deniedTools',
   ],
-  'sdk.notice': ['type', 'subtype', 'suppressedTotal', 'suppressedTypes'],
+  'sdk.notice': ['type', 'subtype', 'suppressedTotal', 'suppressedTypes', 'overflowSuppressed'],
   'skills.discovered': ['count', 'missingCount'],
   'skill.invoked': ['extensionId', 'name', 'version'],
   'tool.started': ['toolCallId'],

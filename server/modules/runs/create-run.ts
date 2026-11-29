@@ -84,7 +84,13 @@ interface CreateRunOptions {
   insertionAction(item: PendingSessionMessage, run: Run): InsertionMode | undefined;
   queueChanged(sessionId: string): void;
   wakeQueue(): void;
-  resolveModelCapabilities?: (modelId: string) => ModelCapabilities;
+  resolveModelCapabilities?: (
+    modelId: string,
+    config?: Pick<
+      ReturnType<GatewayService['effectiveConfig']>,
+      'gateway' | 'managedGateway' | 'magpieEnabled' | 'model'
+    >,
+  ) => ModelCapabilities | Promise<ModelCapabilities>;
 }
 
 export function createRunStarter({
@@ -227,10 +233,18 @@ export function createRunStarter({
       selectedConfig.gateway = magpie;
       selectedConfig.managedGateway = false;
     }
-    if (request.attachmentIds.length && !resolveModelCapabilities(model).imageInput) {
+    if (request.attachmentIds.length) {
+      let hasImageAttachment = false;
       for (const id of request.attachmentIds) {
         const attachment = store.get('attachments', id);
-        if (attachment.mime === 'image/png' || attachment.mime === 'image/jpeg') {
+        if (attachment.sessionId !== sessionId || attachment.removed)
+          throw new AppError('CONTEXT_DENIED', '附件状态已变化，请重新选择。', 409);
+        if (attachment.mime === 'image/png' || attachment.mime === 'image/jpeg')
+          hasImageAttachment = true;
+      }
+      if (hasImageAttachment) {
+        const capabilities = await resolveModelCapabilities(model, selectedConfig);
+        if (capabilities.imageInput === false) {
           throw new AppError(
             'MODEL_IMAGE_INPUT_UNSUPPORTED',
             '当前所选模型不支持图片输入，请移除图片附件或切换支持视觉的模型。',

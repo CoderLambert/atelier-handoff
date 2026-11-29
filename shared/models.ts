@@ -11,32 +11,48 @@ export type ReasoningEffort = (typeof reasoningEfforts)[number];
 export const magpieModelPrefix = 'magpie:';
 
 export const modelCapabilitiesSchema = z.object({
-  imageInput: z.boolean(),
+  imageInput: z.boolean().optional(),
   toolCalling: z.boolean().optional(),
   reasoning: z.boolean().optional(),
   streaming: z.boolean().optional(),
 });
 
 export type ModelCapabilities = z.infer<typeof modelCapabilitiesSchema>;
+export type ImageInputCapability = 'supported' | 'unsupported' | 'unknown';
 
-const textOnlyModelPattern = /(?:^|[:/])deepseek-(?:chat|reasoner|r1|v3|flash)(?:$|[-:@.])/iu;
+const verifiedImageSupportedPattern =
+  /(?:^|[:/])(?:claude-|gpt-4o|gpt-4\.1|gpt-5|o1|o3|o4|gemini-|deepseek-flash)(?:$|[-:@.a-z0-9])/iu;
+const verifiedImageUnsupportedPattern =
+  /(?:^|[:/])deepseek-(?:v4-pro|chat|reasoner|r1|v3)(?:$|[-:@.])/iu;
 
 export function defaultModelCapabilities(modelId: string): ModelCapabilities {
   const normalized = modelId.startsWith(magpieModelPrefix)
     ? modelId.slice(magpieModelPrefix.length)
     : modelId;
-  return {
-    imageInput: !textOnlyModelPattern.test(normalized),
-  };
+  if (verifiedImageUnsupportedPattern.test(normalized)) return { imageInput: false };
+  if (verifiedImageSupportedPattern.test(normalized)) return { imageInput: true };
+  return {};
+}
+
+export function resolveImageInputCapability(
+  modelId: string,
+  catalog?: Pick<GatewayModelCatalog, 'models'>,
+): ImageInputCapability {
+  const entry = catalog?.models.find((item) => item.id === modelId);
+  const declared = entry?.capabilities?.imageInput;
+  if (declared === true) return 'supported';
+  if (declared === false) return 'unsupported';
+  const inferred = defaultModelCapabilities(modelId).imageInput;
+  if (inferred === true) return 'supported';
+  if (inferred === false) return 'unsupported';
+  return 'unknown';
 }
 
 export function modelSupportsImageInput(
   modelId: string,
   catalog?: Pick<GatewayModelCatalog, 'models'>,
 ): boolean {
-  const entry = catalog?.models.find((item) => item.id === modelId);
-  if (entry?.capabilities?.imageInput !== undefined) return entry.capabilities.imageInput;
-  return defaultModelCapabilities(modelId).imageInput;
+  return resolveImageInputCapability(modelId, catalog) !== 'unsupported';
 }
 
 export const gatewayModelSchema = z.object({

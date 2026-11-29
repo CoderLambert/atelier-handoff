@@ -65,7 +65,11 @@ export function createMessageRuntime({
   runner: Runner;
   gateway: Pick<
     GatewayService,
-    'effectiveConfig' | 'connection' | 'magpie' | 'requireMagpieEnabled'
+    | 'effectiveConfig'
+    | 'connection'
+    | 'magpie'
+    | 'requireMagpieEnabled'
+    | 'resolveModelCapabilities'
   >;
   messageQueue: MessageQueue;
   execution: Pick<
@@ -113,6 +117,7 @@ export function createMessageRuntime({
     insertionAction: liveInsertion.insertionAction,
     queueChanged,
     wakeQueue,
+    resolveModelCapabilities: gateway.resolveModelCapabilities,
   });
   const queueScheduler = createQueueScheduler({
     store,

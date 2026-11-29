@@ -202,3 +202,19 @@ test('consumeSdkStream still emits one terminal summary when stream fails or abo
     },
   });
 });
+
+test('SdkNoticeGuard enforces per-run total persistence budget and bounded key tracking across many distinct categories', () => {
+  const guard = new SdkNoticeGuard({ maxPerKey: 3, maxTotalPersisted: 10, maxTrackedKeys: 12 });
+  let persisted = 0;
+  for (let i = 0; i < 50; i++) {
+    if (guard.allow('system', `dynamic_subtype_${i}`)) persisted += 1;
+  }
+
+  assert.equal(persisted, 10);
+  const summary = guard.summarize();
+  assert.ok(summary);
+  assert.equal(summary.suppressedTotal, 40);
+  assert.equal(summary.suppressedTypes, 12);
+  assert.equal(Object.keys(summary.counts).length, 12);
+  assert.equal(summary.overflowSuppressed, 28);
+});

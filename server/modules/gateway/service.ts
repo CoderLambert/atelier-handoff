@@ -3,7 +3,13 @@
  * @implementation 合并持久配置与宿主托管地址，跟踪 Magpie 发现的取消状态，并随运行时释放登录进程。
  * @updated 2026-11-26T22:26:22+08:00
  */
-import { AppError, type AppConfig, type GatewayModelCatalog } from '../../../shared/types.js';
+import {
+  AppError,
+  defaultModelCapabilities,
+  type AppConfig,
+  type GatewayModelCatalog,
+  type ModelCapabilities,
+} from '../../../shared/types.js';
 import { commandsAvailable } from '../../commands.js';
 import { gatewayModels } from '../../gateway-models.js';
 import { gatewayToken } from '../../gateway-search.js';
@@ -41,6 +47,10 @@ export function createGatewayService({
   const managedOrigin = process.env.ATELIER_MANAGED_GATEWAY;
   const magpie = magpieOrigin(magpieAddress);
   let magpieDiscovery = new AbortController();
+  let catalogCache: { key: string; at: number; catalog: GatewayModelCatalog } | undefined;
+  const catalogCacheTtlMs = 30_000;
+  const cacheKey = (config: AppConfig) =>
+    JSON.stringify([config.gateway, Boolean(config.managedGateway), config.magpieEnabled === true]);
 
   function requireMagpieEnabled(): void {
     if (settings.config().magpieEnabled !== true)
@@ -120,6 +130,7 @@ export function createGatewayService({
       ...(setsLimits ? { limitExecution: true } : {}),
       ...changes,
     });
+    catalogCache = undefined;
     if (changes.magpieEnabled === false) {
       magpieDiscovery.abort();
       magpieDiscovery = new AbortController();
@@ -138,7 +149,39 @@ export function createGatewayService({
       catalog.models.push(...additional.models);
       catalog.discovery.magpie = additional.discovery;
     }
+    catalogCache = { key: cacheKey(config), at: Date.now(), catalog };
     return catalog;
+  }
+
+  async function resolveModelCapabilities(
+    modelId: string,
+    targetConfig?: Pick<AppConfig, 'gateway' | 'managedGateway' | 'magpieEnabled' | 'model'>,
+  ): Promise<ModelCapabilities> {
+    const base = effectiveConfig();
+    const config: AppConfig = targetConfig ? { ...base, ...targetConfig } : base;
+    const key = cacheKey(config);
+    let catalog =
+      catalogCache && catalogCache.key === key && Date.now() - catalogCache.at < catalogCacheTtlMs
+        ? catalogCache.catalog
+        : undefined;
+    if (!catalog) {
+      try {
+        if (magpieModel(modelId) !== undefined) {
+          if (magpie && config.magpieEnabled === true) {
+            const additional = await magpieModels(magpie, magpieDiscovery.signal);
+            const entry = additional.models.find((item) => item.id === modelId);
+            if (entry?.capabilities) return entry.capabilities;
+          }
+          return defaultModelCapabilities(modelId);
+        }
+        catalog = await gatewayModels(config, undefined, { refresh: false });
+        if (key === cacheKey(base)) catalogCache = { key, at: Date.now(), catalog };
+      } catch {
+        return defaultModelCapabilities(modelId);
+      }
+    }
+    const entry = catalog.models.find((item) => item.id === modelId);
+    return entry?.capabilities ?? defaultModelCapabilities(modelId);
   }
 
   return {
@@ -149,6 +192,7 @@ export function createGatewayService({
     configInfo,
     update,
     models,
+    resolveModelCapabilities,
     login: () => gatewayLogin.login(),
     dispose: () => gatewayLogin.dispose(),
   };
