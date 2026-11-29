@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { candidateFor, exec, sourceSelection } from './local-update-build.mjs';
+import { loadLocalUpdateConfig, localUpdateOptions } from './local-update-config.mjs';
 import {
   statIfPresent,
   digest,
@@ -36,7 +37,10 @@ const { values } = parseArgs({
 
 async function main() {
   if (values.help) {
-    console.log(`npm run desktop:update-local -- --data ABSOLUTE_PATH --profile ABSOLUTE_PATH [options]
+    console.log(`npm run desktop:update-local -- [options]
+  Local defaults: .local/desktop-update.json (data, profile, optional include and buildNode)
+  --data ABSOLUTE_PATH    Existing application data directory
+  --profile ABSOLUTE_PATH Existing Electron profile
   --ref REVISION          Build an explicit commit, ignoring local edits
   --include SOURCE_FILE   Overlay only this file on HEAD (repeatable)
   --prepare-only          Validate and retain the candidate without changing the menu
@@ -57,10 +61,12 @@ async function main() {
     else console.log(JSON.stringify(await readJson(status), null, 2));
     return;
   }
-  const data = values.data ?? process.env.ATELIER_DATA_DIR;
-  const profile = values.profile;
+  const config = values.install === join(homedir(), '.local/opt/atelier') && values['desktop-id'] === 'atelier-deepseek'
+    ? await loadLocalUpdateConfig(root)
+    : undefined;
+  const { data, profile, include, buildNode } = localUpdateOptions(config, values, process.env.ATELIER_DATA_DIR);
   if (!data || !profile || !isAbsolute(data) || !isAbsolute(profile))
-    throw new Error('Pass the existing application paths with --data and --profile.');
+    throw new Error('Set existing data and profile paths in .local/desktop-update.json or pass --data and --profile.');
   const targetData = await realpath(data);
   const targetProfile = await realpath(profile);
   const uid = process.getuid();
@@ -97,7 +103,9 @@ async function main() {
   const wait = Number(values['wait-seconds']);
   if (!/^\d+$/u.test(values['wait-seconds']) || !Number.isInteger(wait) || wait < 0 || wait > 1800)
     throw new Error('--wait-seconds must be an integer from 0 to 1800.');
-  const source = await sourceSelection(root, values.ref, values.include ?? []);
+  const source = await sourceSelection(root, values.ref, include);
+  if (buildNode && !process.env.ATELIER_BUILD_NODE && !process.env.ATELIER_NODE_BINARY)
+    process.env.ATELIER_BUILD_NODE = buildNode;
   await privateDirectory(metadata);
   const lock = join(metadata, 'lock');
   try {

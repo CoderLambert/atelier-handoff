@@ -15,6 +15,12 @@
 
 以明确源码指纹、候选资源清单和隔离启动成功记录判定可复用。生产切换等待旧实例释放数据锁，在落盘后备份库，再同目录原子切换 `current`，从原入口重新打开。验证新宿主、SQLite 和原有数据；隔离运行、失败时保留旧版、忙时不退出、复用候选和正式归档不受影响分别验收。若新版启动不成功，不中止仍在运行的进程，不自动拿旧数据库覆盖新库；只有确认新版退出且 schema 兼容才回退。保留可读状态与备份，不把异步启动当作成功。
 
+## 本机免参数入口
+
+`npm run desktop:update-local` 可读取仓库忽略的 `.local/desktop-update.json`。本机配置显式绑定已有 data、profile，可指定构建 Node 和允许覆盖的源码文件；不从脏工作区自动收集文件，不从旧回执推断当前安装目标。显式 `--ref` 或 `--include` 替换配置中的源码选择，显式路径参数优先；传入自定义 `--install` 时不加载仓库的本机配置。没有配置时沿用原有保护。配置错误在构建与切换前明确报错。构建指纹、隔离冷启动、备份、等待空闲及回退不变。
+
+验收：覆盖配置解析、缺失配置和命令行优先级；用免参数入口运行真实候选构建并核对回执。回退入口变更时删除本机配置并继续使用原显式参数。
+
 ## 实现与验证（2026-11-29）
 
 - 入口 `npm run desktop:update-local`：`scripts/linux/update-local.mts` 校验安装、菜单与数据路径，`--status` 读取回执；`local-update-build.mts` 从提交或显式文件集合冻结源码、组装候选并在隔离 profile/data 冷启动；`local-update-files.mts` 负责指纹、资源校验与原子切换；`local-update-apply.mts` 由 `systemd-run --user` 独立服务等待旧实例释放、备份、切换、启动并核对；`desktop/host/local-update.mts` 在 profile 私有 Unix socket 上只接受状态探测与重启预约；协议在 `shared/desktop-local-update.ts`。

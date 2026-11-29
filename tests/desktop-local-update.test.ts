@@ -12,6 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
 import { bindLocalUpdate } from '../desktop/host/local-update.mjs';
 import { localUpdateSocketName } from '../shared/desktop-local-update.js';
+import { loadLocalUpdateConfig, localUpdateOptions } from '../scripts/linux/local-update-config.mjs';
 import { digest, statIfPresent, switchRelease, verifyCandidate, writeState } from '../scripts/linux/local-update-files.mjs';
 import { backupDatabase, checkPreserved, controlDesktop } from '../scripts/linux/local-update-runtime.mjs';
 
@@ -20,6 +21,26 @@ async function fixture(t: TestContext) {
   t.after(() => rm(root, { recursive: true, force: true }));
   return root;
 }
+
+test('local update preset is private and explicit source selection takes precedence', { skip: process.platform !== 'linux' }, async (t) => {
+  const root = await fixture(t);
+  assert.equal(await loadLocalUpdateConfig(root), undefined);
+  await mkdir(join(root, '.local'));
+  const path = join(root, '.local/desktop-update.json');
+  const config = { data: join(root, 'data'), profile: join(root, 'profile'), include: ['shared/models.ts'] };
+  await writeState(path, config);
+  const loaded = await loadLocalUpdateConfig(root);
+  assert.deepEqual(loaded, config);
+  assert.deepEqual(localUpdateOptions(loaded, {}).include, config.include);
+  assert.deepEqual(localUpdateOptions(loaded, { ref: 'HEAD' }).include, []);
+  assert.deepEqual(localUpdateOptions(loaded, { include: ['package.json'] }).include, ['package.json']);
+  assert.equal(localUpdateOptions(loaded, { data: '/explicit' }, '/env').data, '/explicit');
+  await writeState(path, { ...config, profile: 'relative' });
+  await assert.rejects(loadLocalUpdateConfig(root), /Invalid local update configuration/u);
+  await rm(path);
+  await writeFile(path, JSON.stringify(config), { mode: 0o644 });
+  await assert.rejects(loadLocalUpdateConfig(root), /Expected a private file/u);
+});
 
 test('private desktop update socket defers until both browser and runtime are idle', { skip: process.platform !== 'linux' }, async (t) => {
   const profile = await fixture(t);
