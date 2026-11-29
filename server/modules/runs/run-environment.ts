@@ -38,6 +38,7 @@ interface RunEnvironmentPreparation {
   signal: AbortSignal;
   skills: RunSkill[];
   automaticSkills: RunSkill[];
+  privateDirectory?: string;
   attachments?: {
     ids: readonly string[];
     file: (id: string) => { attachment: { name: string; mime: string }; path: string };
@@ -95,14 +96,18 @@ export class RunEnvironment {
     signal,
     skills,
     automaticSkills,
+    privateDirectory,
     attachments,
     rtk,
   }: RunEnvironmentPreparation) {
-    const { sdkDirectory, native, event } = this.options;
+    const { native, event } = this.options;
+    const sdkDirectory = privateDirectory ?? this.options.sdkDirectory;
     await mkdir(sdkDirectory, { recursive: true, mode: 0o700 });
     if (native) this.sdkTemp = await mkdtemp(join(sdkDirectory, 'bash-tasks-'));
     const { sdkTemp } = this;
-    const attachmentGuidance = attachments ? await this.prepareDocuments(attachments, signal) : '';
+    const attachmentGuidance = attachments
+      ? await this.prepareDocuments(sdkDirectory, attachments, signal)
+      : '';
     const installedAuto = automaticSkills.filter(({ local }) => !local);
     if (installedAuto.length)
       this.pluginDirectory = await mountRunSkills(sdkDirectory, installedAuto, native);
@@ -179,10 +184,11 @@ export class RunEnvironment {
   }
 
   private async prepareDocuments(
+    sdkDirectory: string,
     { ids, file, clean }: NonNullable<RunEnvironmentPreparation['attachments']>,
     signal: AbortSignal,
   ): Promise<string> {
-    const { sdkDirectory, event } = this.options;
+    const { event } = this.options;
     const manifest: {
       name: string;
       files?: { path: string; description: string }[];
@@ -246,6 +252,7 @@ export class RunEnvironment {
 interface InitialPromptOptions {
   native: boolean;
   mode: Run['mode'];
+  proposal?: boolean;
   selectedSkill: boolean;
   projectInstructions: string;
   checkpoint: string;
@@ -291,6 +298,7 @@ export function buildControlledSystemPrompt(
 export function buildInitialPrompt({
   native,
   mode,
+  proposal,
   selectedSkill,
   projectInstructions,
   checkpoint,
@@ -302,11 +310,13 @@ export function buildInitialPrompt({
   attachmentGuidance,
   inputText,
 }: InitialPromptOptions): string {
-  const modeInstruction = native
-    ? '本机信任。按当前登录用户权限直接使用原生工具。'
-    : mode === 'readonly'
-      ? '只读；不允许写入项目或执行命令。当本轮提供 publish_artifact 时，可用正文发布可下载文件。按用户要求的文件名发布，以成功回执确认交付。'
-      : '受控修改；可通过本轮提供的 atelier 写入/编辑/删除/命令工具请求单次审批。';
+  const modeInstruction = proposal
+    ? '规划评审；只调查，私有计划草稿不属于项目。'
+    : native
+      ? '本机信任。按当前登录用户权限直接使用原生工具。'
+      : mode === 'readonly'
+        ? '只读；不允许写入项目或执行命令。当本轮提供 publish_artifact 时，可用正文发布可下载文件。按用户要求的文件名发布，以成功回执确认交付。'
+        : '受控修改；可通过本轮提供的 atelier 写入/编辑/删除/命令工具请求单次审批。';
   const skillDelivery =
     mode === 'readonly' && selectedSkill
       ? '本轮按所选技能交付用户要求的结果。设计、分析与文档任务先在对话中给出可独立使用的完整版本，再按需发布交付物。只做完成该结果所需的文件检查。对于可逆的设计选择，可说明假设并直接交付初稿。\n\n'

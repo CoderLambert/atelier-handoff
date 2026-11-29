@@ -13,6 +13,7 @@ import { gatewayModelId } from '../../gateway-models.js';
 export const executorSchema = z.enum(['native-v1', 'project-v1']);
 export const sessionMessageInput = z.object({
   text: z.string().trim().min(1).max(composerTextLimit),
+  purpose: z.literal('plan-proposal').optional(),
   mode: z.enum(['readonly', 'edit']).default('readonly'),
   model: gatewayModelId.optional(),
   effort: z.enum(reasoningEfforts).optional(),

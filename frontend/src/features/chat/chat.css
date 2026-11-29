@@ -622,6 +622,40 @@
   font-size: var(--text-xs);
 }
 
+.session-command-pane,
+.session-proposal {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-card);
+  color: var(--ui-card-foreground);
+}
+
+.session-command-pane {
+  margin: 0.5rem auto;
+  width: min(780px, calc(100% - 2rem));
+  max-height: min(24rem, 54vh);
+  overflow: auto;
+  flex-shrink: 0;
+}
+
+.session-command-pane h2,
+.session-proposal h3 {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.session-command-answer,
+.session-proposal-preview {
+  min-width: 0;
+  max-height: min(17rem, 38vh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
 .chat-composer .chat-task-plan,
 .chat-composer .composer-box {
   max-width: 780px;

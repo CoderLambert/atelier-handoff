@@ -4,6 +4,7 @@
  * @updated 2026-11-27T19:30:00+08:00
  */
 import {
+  Fragment,
   memo,
   useCallback,
   useLayoutEffect,
@@ -31,6 +32,8 @@ import { LegacyMessageTurn } from './legacy-message-turn';
 import { Markdown } from './markdown';
 import type { MessageDraftAction } from './message-actions';
 import { OrderedRun } from './ordered-run';
+import { PlanProposalReview } from './plan-proposal-review';
+import { isCurrentProposal } from './session-command-model';
 import { SelectionQuote, type QuoteSelectionAction } from './selection-quote';
 import { useAutoFollowScroll } from './use-auto-follow-scroll';
 
@@ -50,6 +53,8 @@ interface ConversationProps {
   rewindDisabledReason?: string;
   forkingMessageId?: string;
   submitting: boolean;
+  desktopCommands?: boolean;
+  planBlocked?: boolean;
 }
 
 function useTurnActions(
@@ -214,10 +219,28 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
               stopPending: ownsRunStatus && Boolean(run && run.id === stopPendingRunId),
               retryDisabled: retryDisabled && ownsRunStatus && Boolean(run && recoverable(run)),
             };
-            return turn.kind === 'ordered' ? (
-              <OrderedRun key={`ordered:${turn.slice.run.id}`} turn={turn} {...state} />
-            ) : (
-              <LegacyMessageTurn key={turn.message.id} turn={turn} {...state} />
+            const key = turn.kind === 'ordered' ? `ordered:${turn.slice.run.id}` : turn.message.id;
+            return (
+              <Fragment key={key}>
+                {turn.kind === 'ordered' ? (
+                  <OrderedRun turn={turn} {...state} />
+                ) : (
+                  <LegacyMessageTurn turn={turn} {...state} />
+                )}
+                {ownsRunStatus && run?.proposal ? (
+                  <PlanProposalReview
+                    key={run.proposal.revision}
+                    sessionId={session.id}
+                    runId={run.id}
+                    proposal={run.proposal}
+                    status={run.status}
+                    current={isCurrentProposal(run, runs.at(-1)?.id, session.agentRevisionId)}
+                    actionable={Boolean(props.desktopCommands)}
+                    readonlyProfile={snapshot.agent?.mode === 'readonly'}
+                    busy={Boolean(props.planBlocked)}
+                  />
+                ) : null}
+              </Fragment>
             );
           })
         ) : !inheritedMessages?.length ? (

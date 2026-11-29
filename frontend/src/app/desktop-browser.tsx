@@ -18,6 +18,7 @@ import { useDesktopBrowserAccess } from '@/use-query/browser/use-desktop-browser
 import { useUpdateDesktopBrowserAccess } from '@/use-query/browser/use-update-desktop-browser-access';
 import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, Settings, X } from 'lucide-react';
 import { BrowserDownloads } from './browser-downloads';
+import { BrowserVimiumSettings } from './browser-vimium-settings';
 import { deriveDesktopBrowserStatus } from './desktop-browser-status';
 import { useNativeBrowserSlot } from './use-native-browser-slot';
 import {
@@ -278,6 +279,9 @@ export function DesktopBrowser({
                 </div>
               ) : null}
             </section>
+            {window.atelierBrowserExtensions ? (
+              <BrowserVimiumSettings key={projectId} projectId={projectId} />
+            ) : null}
             <section
               className="desktop-browser-settings-section"
               id={accessDescriptionId}

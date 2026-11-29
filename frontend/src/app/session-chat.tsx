@@ -5,6 +5,7 @@
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { channelAssistantProjectId } from '@shared/channels';
 import type { Draft, ReasoningEffort } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import Chat from '@/features/chat';
@@ -296,6 +297,7 @@ export default function SessionChat({
     <Chat
       snapshot={snapshot}
       newSession={Boolean(sendDraft)}
+      desktopCommands={Boolean(window.atelierDesktop && !sendDraft && snapshot.project.id !== channelAssistantProjectId)}
       draft={savedDraft ?? fallback}
       getDraft={getDraft}
       defaultModel={defaultModel}

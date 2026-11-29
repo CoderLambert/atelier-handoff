@@ -31,6 +31,7 @@ import {
   outputPointer,
 } from '../../tool-output-context.js';
 import type { LiveTurnCoordinator } from './live-turn-coordinator.js';
+import type { PlanProposalSdk } from './plan-proposal-sdk.js';
 import type { ParseMcpInput } from './mcp-tools/types.js';
 import type { RunEnvironment } from './run-environment.js';
 import type { RunTranscriptLedger } from './run-transcript-ledger.js';
@@ -66,6 +67,7 @@ export interface RunToolHooksDeps {
   ledger: RunTranscriptLedger;
   toolGate: ToolInvocationGate;
   mcpInputs: ReadonlyMap<string, ParseMcpInput>;
+  proposal?: PlanProposalSdk;
   exploreTools: string[];
   workerTools: string[];
   pagedOutputIds: Set<string>;
@@ -128,6 +130,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     ledger,
     toolGate,
     mcpInputs,
+    proposal,
     exploreTools,
     workerTools,
     pagedOutputIds,
@@ -161,6 +164,8 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       const { atelierTicket: _untrustedTicket, ...args } = z
         .record(z.string(), z.unknown())
         .parse(event.tool_input);
+      // Defer native plan-only tools, without recording their private draft inputs/outputs.
+      if (proposal && (await proposal.deferNative(event, args, sdkSessionId))) return {};
       const id = appToolId(event.tool_use_id, event.agent_id);
       const actor = event.agent_id ? subagents.actor(event.agent_id) : undefined;
       if (actor) subagents.ensureBranchSignal(actor.id).throwIfAborted();

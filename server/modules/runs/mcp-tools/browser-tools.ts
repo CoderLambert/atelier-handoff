@@ -72,7 +72,7 @@ export function registerBrowserTools(
     );
     registerBrowser(
       'browser_snapshot',
-      'Read the native browser page title, URL, and hierarchical accessibility tree with element states. Use the returned refs in subsequent actions.',
+      'Read the native browser accessibility tree and element refs. When a long page truncates the snapshot, use find (for example {role:"textbox"} or {editable:true}) to locate controls directly without scrolling. Role matches exactly and name matches a case-insensitive literal substring. Up to 10 matches are returned; narrow the query if ambiguous. Use refs in subsequent actions.',
       desktopBrowserArgs.browser_snapshot.shape,
     );
     registerBrowser(

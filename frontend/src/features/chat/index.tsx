@@ -17,6 +17,8 @@ import type { ChatLinkOpener } from './chat-web-link-dialog';
 import { Composer, type DraftChange } from './composer';
 import { appendDraftQuote, findActiveRun, isDirectoryAvailable } from './composer-policy';
 import { Conversation } from './conversation';
+import { useSessionCommands } from './hooks/use-session-commands';
+import { SessionCommandPane } from './session-command-pane';
 import { MessageQueue } from './message-queue';
 import {
   hasMessageForkAnchor,
@@ -30,6 +32,7 @@ import './chat.css';
 export interface ChatProps {
   snapshot: Snapshot;
   newSession?: boolean;
+  desktopCommands?: boolean;
   draft: Draft;
   getDraft: () => Draft;
   defaultModel: string;
@@ -137,6 +140,24 @@ function SessionChat(props: ChatProps) {
   const focusInput = useCallback(() => {
     dispatch(actions.requestComposerFocus({ sessionId, caretToEnd: true }));
   }, [dispatch, sessionId]);
+
+  const directoryAvailable = isDirectoryAvailable(snapshot);
+  const commandsEnabled = Boolean(props.desktopCommands && !props.newSession && !archived);
+  const planBlocked = Boolean(
+    submitting ||
+    activeRun ||
+    snapshot.messageQueue?.items.length ||
+    !directoryAvailable ||
+    snapshot.agent?.issues.length,
+  );
+  const commands = useSessionCommands({
+    sessionId,
+    enabled: commandsEnabled,
+    planBlocked,
+    sideBlocked: !directoryAvailable,
+    getDraft,
+    onReturnFocus: focusInput,
+  });
 
   const replaceText = useCallback(
     (text: string) => {
@@ -248,7 +269,20 @@ function SessionChat(props: ChatProps) {
         rewindDisabledReason={rewindDisabledReason}
         forkingMessageId={props.forkingMessageId}
         submitting={submitting}
+        desktopCommands={commandsEnabled}
+        planBlocked={planBlocked}
       />
+      {commands.pane ? (
+        <SessionCommandPane
+          pane={commands.pane}
+          planBlocked={planBlocked}
+          onChange={commands.change}
+          onSubmit={commands.submit}
+          onStop={commands.stop}
+          onClear={commands.clear}
+          onClose={commands.close}
+        />
+      ) : null}
       {snapshot.messageQueue ? (
         <MessageQueue
           key={`queue:${snapshot.session.id}`}
@@ -265,6 +299,7 @@ function SessionChat(props: ChatProps) {
         newSession={props.newSession}
         draft={draft}
         taskPlanRun={composerPlan}
+        commands={commandsEnabled ? commands : undefined}
         inputRef={inputRef}
         editingMessage={editing}
         draftActionError={actionError ? t(actionError, { count: messageQuoteLimit }) : ''}

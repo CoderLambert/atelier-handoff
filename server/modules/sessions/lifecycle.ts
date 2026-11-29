@@ -50,6 +50,7 @@ interface SessionLifecycleOptions {
   isShuttingDown(): boolean;
   onSessionArchived?(id: string): void;
   onSessionDeleted?(id: string): void;
+  onSessionDeleting?(id: string): Promise<void>;
 }
 
 export function createSessionLifecycle({
@@ -67,6 +68,7 @@ export function createSessionLifecycle({
   isShuttingDown,
   onSessionArchived,
   onSessionDeleted,
+  onSessionDeleting,
 }: SessionLifecycleOptions) {
   async function create(
     input: {
@@ -209,6 +211,7 @@ export function createSessionLifecycle({
     if (operations.isUploading(id))
       throw new AppError('ATTACHMENT_UPLOAD_ACTIVE', '请等附件上传结束再删除会话。', 409);
     await operations.withDeletion(id, async () => {
+      await onSessionDeleting?.(id);
       await terminals.disposeSession(id);
       await files.deleteSessionFiles(id);
       store.transaction(() => {

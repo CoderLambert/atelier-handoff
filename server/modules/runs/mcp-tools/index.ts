@@ -114,6 +114,12 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
     mcpTools,
   };
   registerBuiltinTools(host, registration);
+  if (host.run.purpose === 'plan-proposal') {
+    // Registration creates parsers even for filtered tools; only retain dispatched tools.
+    const names = new Set(mcpTools.map(({ name }) => `mcp__atelier__${name}`));
+    for (const name of mcpInputs.keys()) if (!names.has(name)) mcpInputs.delete(name);
+    return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance: [], mcpInputs };
+  }
   const publishScreenshot = host.allowed('artifact')
     ? async (data: string) => {
         host.verifyCurrent();

@@ -61,7 +61,8 @@ export function redactSecrets(
     .replace(/\b(Bearer|Basic)\s+[^\s"',;]+/gi, `$1 ${hidden}`)
     .replace(/\b(?:sk-|sk_ant_)[A-Za-z0-9_-]{8,}/g, token)
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, token)
-    .replace(/\bAKIA[A-Z0-9]{16}\b/g, key);
+    .replace(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, key)
+    .replace(/\b(?:gh[pousr]_|github_pat_|xox[baprs]-)[A-Za-z0-9_-]{12,}/gi, token);
 
   return safe;
 }

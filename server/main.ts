@@ -86,7 +86,8 @@ try {
     let restartReserved = false;
     process.on('message', (message: unknown) => {
       const restart = developmentRestartProbe.safeParse(message);
-      if (restart.success && process.env.ATELIER_DEV_LAUNCH === '1' && process.connected) {
+      // The runtime only receives this request from its paired private host IPC.
+      if (restart.success && process.connected) {
         process.send?.(
           developmentRestartResult.parse({
             type: 'atelier-dev:restart-result',

@@ -29,6 +29,7 @@ import {
 } from './host/window.mjs';
 import { homedir } from 'node:os';
 import { createBrowserController } from './browser/controller.mjs';
+import { createBrowserExtensions } from './browser/extensions.mjs';
 import { createDesktopShortcuts } from './shortcuts.mjs';
 import {
   desktopBrowserCallSchema,
@@ -46,13 +47,14 @@ import { bindUiTheme } from './host/ui-theme-ipc.mjs';
 import { DesktopUiNotificationsPreferences } from './host/ui-notifications.mjs';
 import { bindUiNotifications } from './host/ui-notifications-ipc.mjs';
 import { bindDesktopGit } from './host/git-ipc.mjs';
-import { createTrustedSenderPredicate } from './host/trusted-ipc.mjs';
+import { createTrustedIpcGuard, createTrustedSenderPredicate } from './host/trusted-ipc.mjs';
 import { asDesktopHostError, DesktopHostError, desktopI18n, desktopT } from './host/i18n.mjs';
 import {
   developmentRestartAccepted,
   developmentRestartRequest,
 } from '../shared/desktop-development-restart.js';
 import { DesktopTrayController } from './host/tray.mjs';
+import { bindLocalUpdate } from './host/local-update.mjs';
 import { ChannelSecretStore } from './channels/secret-store.mjs';
 import { createDesktopCredentialStore } from './host/credential-store.mjs';
 import { ChannelConfigStore } from './channels/config-store.mjs';
@@ -109,6 +111,7 @@ const browser = createBrowserController({
     windowHost.isStopping,
   ),
   onShortcutInput: desktopShortcuts.handleGuestInput,
+  attachExtensions: (projectId, target) => browserExtensions.attach(projectId, target),
 });
 
 function requireAbsolutePath(value: string, name: string): string {
@@ -279,6 +282,10 @@ if (temporaryProfile || requestedProfile || app.isPackaged || process.env.ATELIE
 }
 if (temporaryProfile)
   app.once('will-quit', () => rmSync(temporaryProfile, { recursive: true, force: true }));
+const browserExtensions = createBrowserExtensions(
+  join(regularProfile, 'browser-extensions'),
+  windowHost.getOrigin,
+);
 const uiLanguage = new DesktopUiLanguagePreferences(regularProfile, (locale) => {
   void desktopI18n.changeLanguage(locale).then(() => desktopTray?.refreshMenu());
 });
@@ -336,6 +343,17 @@ if (!app.requestSingleInstanceLock()) {
     );
   app.quit();
 } else {
+  if (app.isPackaged && process.platform === 'linux' && !migrationMode) {
+    const closeUpdate = bindLocalUpdate({
+      profile: regularProfile,
+      data: dataDir,
+      ready: () => Boolean(origin && window && !window.isDestroyed() && !window.webContents.isLoadingMainFrame() && supervisor.connected && !stopping && !recovery),
+      browserBusy: browser.blocksDevelopmentRestart,
+      reserve: () => supervisor.prepareDevelopmentRestart(),
+      quit: () => app.quit(),
+    });
+    app.once('will-quit', closeUpdate);
+  }
   if (developmentLauncher && process.send) {
     let checking = false;
     process.on('message', (input: unknown) => {
@@ -376,6 +394,7 @@ if (!app.requestSingleInstanceLock()) {
         channelConfigs.load(),
       ]);
       if (!migrationMode) {
+        await browserExtensions.initialize();
         if (!developmentLauncher) {
           desktopTray = new DesktopTrayController({
             isMinimizeToTrayEnabled: () => uiNotifications.get().minimizeToTrayOnClose,
@@ -417,6 +436,14 @@ if (!app.requestSingleInstanceLock()) {
         );
         const unbindDesktopShortcutIpc = desktopShortcuts.bindIpc();
         const unbindBrowserIpc = browser.bindIpc();
+        const unbindBrowserExtensions = browserExtensions.bindIpc(
+          createTrustedIpcGuard(
+            windowHost.getWindow,
+            () => runtimeConnection,
+            windowHost.isStopping,
+            () => desktopT('host.files.invalidSource'),
+          ),
+        );
         const unbindSchedulePush = channelServerClient.subscribeEvents((event) => {
           if (event.type !== 'schedule.run.updated') return;
           const payload = event.payload ?? {};
@@ -456,6 +483,7 @@ ${body}`,
           unbindDesktopGit();
           unbindDesktopShortcutIpc();
           unbindBrowserIpc();
+          unbindBrowserExtensions();
           unbindSchedulePush();
           unbindChannelsIpc();
         });

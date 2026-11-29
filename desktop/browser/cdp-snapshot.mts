@@ -4,6 +4,7 @@
  * @updated 2026-11-27T23:30:00+08:00
  */
 import { z } from 'zod';
+import type { DesktopBrowserSnapshotFind } from '../../shared/desktop-browser.js';
 
 export interface BrowserRefTarget {
   readonly id: number;
@@ -291,6 +292,59 @@ function countRenderedNodes(nodes: readonly RenderedNode[]): number {
   return total;
 }
 
+const MAX_FIND_MATCHES = 10;
+
+function findAccessibilityRefs(
+  nodes: readonly AxNode[],
+  query: DesktopBrowserSnapshotFind,
+  refs: Map<string, BrowserRefTarget>,
+  revision: number,
+): string {
+  const matches: string[] = [];
+  const matchedIds = new Set<number>();
+  const nameQuery = query.name?.replace(/\s+/g, ' ').toLowerCase();
+  refs.clear();
+
+  for (const node of nodes) {
+    const id = node.backendDOMNodeId;
+    const role = node.role?.value || 'element';
+    if (id === undefined || matchedIds.has(id) || node.ignored) continue;
+    if (query.role && role !== query.role) continue;
+
+    const name = readString(node.name?.value, Infinity);
+    if (nameQuery && !name.toLowerCase().includes(nameQuery)) continue;
+
+    const props = propertyMap(node);
+    const editable = isEditableNode(role, props) && props.get('disabled') !== true;
+    if (query.editable && !editable) continue;
+    // Editability can be inherited by static text and nested markup in a contenteditable.
+    const isControl = INTERACTIVE_ROLES.has(role) || (editable && props.get('focusable') === true);
+    if (!isControl && (query.editable || !STRUCTURAL_ROLES.has(role))) continue;
+
+    matchedIds.add(id);
+    if (matches.length >= MAX_FIND_MATCHES) continue;
+    const ref = `r${revision}-${matches.length + 1}`;
+    refs.set(ref, { id, role, editable });
+    const label = name ? ` ${JSON.stringify(name.slice(0, MAX_NAME_CHARS))}` : '';
+    const states = [
+      editable && '[editable]',
+      props.get('disabled') === true && '[disabled]',
+      props.get('focused') === true && '[focused]',
+      props.get('readonly') === true && '[readonly]',
+    ].filter(Boolean);
+    const placeholder = readString(props.get('placeholder'), 120);
+    if (placeholder) states.push(`[placeholder=${JSON.stringify(placeholder)}]`);
+    matches.push(`- ${role}${label} [ref=${ref}]${states.length ? ` ${states.join(' ')}` : ''}`);
+  }
+
+  if (matchedIds.size === 0) return '(no matching elements)';
+  const summary =
+    matchedIds.size > 1
+      ? `; showing ${matches.length}. Narrow find if the target is ambiguous.`
+      : '';
+  return [`matches: ${matchedIds.size}${summary}`, ...matches].join('\n');
+}
+
 export async function snapshotAccessibilityTree(options: {
   send: CdpCommandSender;
   refs: Map<string, BrowserRefTarget>;
@@ -299,9 +353,10 @@ export async function snapshotAccessibilityTree(options: {
   title: string;
   rootRef?: string;
   maxNodes?: number;
+  find?: DesktopBrowserSnapshotFind;
   assertTabOwned?: () => void;
 }): Promise<{ text: string }> {
-  const { send, refs, revision, url, title, rootRef, assertTabOwned } = options;
+  const { send, refs, revision, url, title, rootRef, find, assertTabOwned } = options;
   const maxNodes = options.maxNodes ?? DEFAULT_MAX_NODES;
 
   let rootBackendNodeId: number | undefined;
@@ -313,6 +368,10 @@ export async function snapshotAccessibilityTree(options: {
 
   const { nodes } = accessibilityTreeSchema.parse(await send('Accessibility.getFullAXTree'));
   assertTabOwned?.();
+  if (find) {
+    const results = findAccessibilityRefs(nodes, find, refs, revision);
+    return { text: `url: ${url}\ntitle: ${title}\n${results}` };
+  }
 
   const hasIds = nodes.some((node) => typeof node.nodeId === 'string');
   let renderedRoots: RenderedNode[] = [];
@@ -440,7 +499,7 @@ export async function snapshotAccessibilityTree(options: {
 
   if (truncated) {
     lines.push(
-      `(truncated: showing ${emittedNodes} of ${totalNodes} nodes; pass rootRef to inspect a subtree or scroll to view more)`,
+      `(truncated: showing ${emittedNodes} of ${totalNodes} nodes; use find to locate a control or rootRef to inspect a subtree)`,
     );
   } else if (emittedNodes === 0) {
     lines.push('(no visible accessibility elements)');

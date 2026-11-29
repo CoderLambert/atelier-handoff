@@ -14,6 +14,7 @@ import type { RunTranscript, TranscriptPart } from './ordered-transcript.js';
 import type { RunRequestTiming } from './request-timing.js';
 import type { RtkTrace } from './rtk-trace.js';
 import type { RunScheduleMeta } from './schedules.js';
+import type { PlanProposal } from './session-commands.js';
 
 export * from './errors.js';
 export * from './models.js';
@@ -100,6 +101,9 @@ export interface Usage {
 }
 
 export interface Run {
+  purpose?: 'plan-proposal';
+  literalInitialPrompt?: true;
+  proposal?: PlanProposal;
   channelRouteRevision?: string;
   taskPlanning?: TaskPlanningPolicy;
   transcript?: RunTranscript;

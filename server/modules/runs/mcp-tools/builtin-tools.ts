@@ -23,6 +23,7 @@ import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
 export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolRegistration) {
   const { custom, mcpTools, path, reason } = registration;
+  const proposal = host.run.purpose === 'plan-proposal';
   const {
     run,
     native,
@@ -119,6 +120,7 @@ export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolReg
       }
     }),
   );
+  if (proposal) return;
   mcpTools.push(
     custom(
       'read_tool_output',

@@ -42,6 +42,12 @@
    - **居中滚动与防遮挡检测**：点击/悬停前优先 `scrollIntoView({ block: 'center', inline: 'center' })` 避开 sticky 顶栏，并通过 `elementFromPoint` 校验目标是否被弹窗/遮罩遮挡，被遮挡时直接返回明确提示。
    - **批量填表 (`browser_fill_form`)**：支持单次审批批量填写多组输入框与原生 `<select>` 字段。
 
+## 补充：长页面直接找控件
+
+普通快照有节点与字符预算；滚动不会改变无障碍树的遍历顺序。参考 [Playwright 的角色定位](https://github.com/microsoft/playwright/blob/main/packages/injected/src/roleSelectorEngine.ts)（按角色、可访问名称过滤，默认排除隐藏元素），在现有 `browser_snapshot` 加可选 `find`，直接匹配 [CDP 无障碍树](https://chromedevtools.github.io/devtools-protocol/tot/Accessibility/#method-getFullAXTree) 中可引用的节点。按角色精确匹配，按名称做不区分大小写的字面子串匹配，也可只找可编辑控件（包括非 `textbox` 的 `contenteditable`）。找到多个时列候选和总数，不替调用方选一个，也不执行输入。
+
+复用已有 Electron Debugger 与快照通路，不注入定位脚本、不加依赖、不提高全页快照预算。定位和普通快照共用授权、取消、引用生命周期，点击和输入仍单独审批。无需数据迁移；回退时移除可选字段和过滤实现。新增回归覆盖超出全页预算的输入框、无匹配、多个候选和可编辑控件。
+
 ## 验证与回退条件
 
 - **验证**：

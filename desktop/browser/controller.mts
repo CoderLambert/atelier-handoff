@@ -13,6 +13,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   type MouseInputEvent,
+  type Session,
   type WebContents,
 } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
@@ -45,6 +46,7 @@ export interface BrowserHost {
   isStopping(): boolean;
   isTrustedSender?: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean;
   onShortcutInput?(event: Event, input: Input): void;
+  attachExtensions?(projectId: string, session: Session): Promise<void> | undefined;
 }
 
 export function createBrowserController(host: BrowserHost) {
@@ -63,6 +65,7 @@ export function createBrowserController(host: BrowserHost) {
     pageEnabled?: boolean;
     pendingDialog?: PendingBrowserDialog;
     onDialogOpened?: (dialog: PendingBrowserDialog) => void;
+    extensionsReady?: Promise<void>;
   }
 
   let visible: BrowserTab | undefined;
@@ -194,6 +197,11 @@ export function createBrowserController(host: BrowserHost) {
     return tab;
   }
 
+  async function loadTab(tab: BrowserTab, url: string, options?: Electron.LoadURLOptions) {
+    if (tab.extensionsReady) await tab.extensionsReady;
+    return tabContents(tab).loadURL(siteUrl(url), options);
+  }
+
   function createTab(projectId: string, options?: { loadDefaultUrl?: boolean }): BrowserTab {
     desktopBrowserProjectIdSchema.parse(projectId);
     const owner = hostWindow();
@@ -224,6 +232,7 @@ export function createBrowserController(host: BrowserHost) {
     wc.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     wc.session.setPermissionCheckHandler(() => false);
     downloads.observe(wc.session);
+    tab.extensionsReady = host.attachExtensions?.(projectId, wc.session);
     wc.setWindowOpenHandler((details) => {
       const humanAllowed =
         visible === tab && human.has(projectId) && current(projectId) === tab && !details.features;
@@ -245,9 +254,9 @@ export function createBrowserController(host: BrowserHost) {
             ) {
               return;
             }
-            void tabContents(tab)
-              .loadURL(destination, { httpReferrer: details.referrer })
-              .catch(() => state(projectId, tab));
+            void loadTab(tab, destination, { httpReferrer: details.referrer }).catch(() =>
+              state(projectId, tab),
+            );
           } catch {
             state(projectId, tab);
           }
@@ -316,9 +325,7 @@ export function createBrowserController(host: BrowserHost) {
         if (!ownsTab(tab)) return;
         try {
           const destination = siteUrl(desktopBrowserDefaultUrl);
-          void tabContents(tab)
-            .loadURL(destination)
-            .catch(() => state(projectId, tab));
+          void loadTab(tab, destination).catch(() => state(projectId, tab));
         } catch {
           state(projectId, tab);
         }
@@ -510,7 +517,7 @@ export function createBrowserController(host: BrowserHost) {
         }
         selected.set(projectId, opened.id);
         repaint(projectId);
-        await tabContents(opened).loadURL(destination);
+        await loadTab(opened, destination);
         return;
       }
       if (request.action === 'new-tab') {
@@ -539,7 +546,7 @@ export function createBrowserController(host: BrowserHost) {
       } else if (request.action === 'navigate') {
         const destination = siteUrl(request.url);
         if (!human.has(projectId)) await takeControl(projectId);
-        await tabContents(getTab(projectId)).loadURL(destination);
+        await loadTab(getTab(projectId), destination);
       } else {
         if (!human.has(projectId)) throw new Error('请先接管浏览器。');
         if (action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
@@ -604,8 +611,11 @@ export function createBrowserController(host: BrowserHost) {
         tab.onDialogOpened = undefined;
         state(projectId, tab);
       },
-      execute: (context) =>
-        executeBrowserTool({
+      execute: async (context) => {
+        if (tab.extensionsReady) await context.waitForNative(tab.extensionsReady);
+        context.signal.throwIfAborted();
+        tabContents(tab);
+        return executeBrowserTool({
           tab,
           wc,
           request,
@@ -616,7 +626,8 @@ export function createBrowserController(host: BrowserHost) {
             tabContents(tab);
           },
           nextRevision: () => ++generation,
-        }),
+        });
+      },
     });
   }
 

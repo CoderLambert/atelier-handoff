@@ -50,10 +50,19 @@ export class ToolInvocationGate {
     return ticket;
   }
 
+  matches(ticket: unknown, name: string, args: Record<string, unknown>, id: string): boolean {
+    return typeof ticket === 'string' && this.matchingEntry(ticket, name, args)?.id === id;
+  }
+
+  private matchingEntry(ticket: string, name: string, args: Record<string, unknown>) {
+    const entry = this.tickets.get(ticket);
+    return entry?.name === name && entry.hash === callHash(args) ? entry : undefined;
+  }
+
   claim(ticket: unknown, name: string, args: Record<string, unknown>): ToolTicketEntry | undefined {
     if (typeof ticket !== 'string') return undefined;
-    const entry = this.tickets.get(ticket);
-    if (!entry || entry.name !== name || entry.hash !== callHash(args)) return undefined;
+    const entry = this.matchingEntry(ticket, name, args);
+    if (!entry) return undefined;
     this.tickets.delete(ticket);
     if (!entry.subagentId || this.isActorActive(entry.subagentId)) return entry;
     return undefined;

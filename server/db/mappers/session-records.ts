@@ -11,6 +11,7 @@ import { bashExecutionSchema } from '../../../shared/bash-execution.js';
 import { rtkTraceSchema } from '../../../shared/rtk-trace.js';
 import { messageQuotesSchema } from '../../../shared/message-quotes.js';
 import { skillInheritanceSourceSchema } from '../../../shared/skill-inheritance.js';
+import { planProposalSchema } from '../../../shared/session-commands.js';
 import {
   runTranscriptSchema,
   transcriptOrderSchema,
@@ -111,6 +112,9 @@ export const records = {
     }),
   }),
   runs: obj({
+    purpose: z.literal('plan-proposal').optional(),
+    literalInitialPrompt: z.literal(true).optional(),
+    proposal: planProposalSchema.optional(),
     transcript: runTranscriptSchema.optional(),
     taskPlanning: taskPlanningPolicySchema.optional(),
     ...scoped,

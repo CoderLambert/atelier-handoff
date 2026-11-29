@@ -15,6 +15,7 @@ import type { CommitAnalysisSessions } from '../modules/git/commit-analysis-sess
 import type { DevelopmentWorktrees } from '../modules/git/development-worktrees.js';
 import type { ProjectService } from '../modules/projects/service.js';
 import type { RunControls } from '../modules/runs/controls.js';
+import type { createSideQuestions } from '../modules/sessions/side-questions.js';
 import type { StartRun } from '../modules/runs/create-run.js';
 import type { ScheduleScheduler } from '../modules/schedules/scheduler.js';
 import type { ScheduleService } from '../modules/schedules/service.js';
@@ -43,6 +44,7 @@ import { createRunRoutes } from './runs/routes.js';
 import { createScheduleRoutes } from './schedules/routes.js';
 import { createScheduleTriggerRoutes } from './schedules/trigger-routes.js';
 import { createAttachmentRoutes } from './sessions/attachment-routes.js';
+import { createSessionCommandRoutes } from './sessions/command-routes.js';
 import { createSessionMessageRoutes } from './sessions/message-routes.js';
 import { createSessionRoutes } from './sessions/routes.js';
 import { createTaskPlanningRoutes } from './settings/task-planning.js';
@@ -78,6 +80,7 @@ export function buildRuntimeRoutes(deps: {
   snapshot: ReturnType<typeof createGetSessionSnapshot>;
   forks: SessionForks;
   createRun: StartRun;
+  sideQuestions: ReturnType<typeof createSideQuestions>;
   queue: QueueActions;
   files: FileRecords;
   attachments: SessionAttachments;
@@ -149,6 +152,14 @@ export function buildRuntimeRoutes(deps: {
       forks: deps.forks,
       worktrees: deps.worktrees,
       messages: createSessionMessageRoutes({ store, createRun: deps.createRun, queue: deps.queue }),
+      commands:
+        deps.desktopPaired && process.platform === 'linux'
+          ? createSessionCommandRoutes({
+              store,
+              createRun: deps.createRun,
+              ask: deps.sideQuestions.ask,
+            })
+          : undefined,
       attachments: createAttachmentRoutes({
         directory: store.directory,
         files,

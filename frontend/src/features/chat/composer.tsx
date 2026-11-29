@@ -28,25 +28,22 @@ import { ModelPicker } from './model-picker';
 import type { ComposerMode } from './run-mode';
 import { TaskPlan } from './task-plan';
 import { useComposerKeymap } from './use-composer-keymap';
-
 import { useComposerAttachments, type DraftChange } from './hooks/use-composer-attachments';
 import { Textarea } from '@/components/ui/textarea';
 import { TextEnhanceAction } from '@/features/text-enhancement/text-enhance-action';
 import { useTextEnhancement } from '@/features/text-enhancement/use-text-enhancement';
+import { useComposerCommandInput } from './hooks/use-composer-command-input';
+import { SessionCommandMenu, type SessionCommandMenuProps } from './session-command-menu';
+import { ComposerInputHelp, ComposerModeHelp } from './composer-help';
 
 export type { DraftChange } from './hooks/use-composer-attachments';
-const modeFooter = {
-  native: 'composer.nativeFooter',
-  automatic: 'composer.automaticFooter',
-  edit: 'composer.controlledFooter',
-  readonly: 'composer.readonlyFooter',
-} as const satisfies Record<ComposerMode, string>;
 
 export function Composer({
   snapshot,
   newSession = false,
   draft,
   taskPlanRun,
+  commands,
   inputRef: externalInputRef,
   editingMessage = false,
   draftActionError = '',
@@ -67,6 +64,7 @@ export function Composer({
   newSession?: boolean;
   draft: Draft;
   taskPlanRun?: Run;
+  commands?: SessionCommandMenuProps;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   editingMessage?: boolean;
   draftActionError?: string;
@@ -161,8 +159,11 @@ export function Composer({
       return true;
     },
   });
-  const dropAllowed = canUpload && draft.attachmentIds.length < 20;
-  const canSend =
+  const commandInput = useComposerCommandInput(draft.text, Boolean(commands), (text) =>
+    onDraftChange((previous) => ({ ...previous, text })),
+  );
+  const dropAllowed = !commandInput.transient && canUpload && draft.attachmentIds.length < 20;
+  const canSendMessage =
     !archived &&
     directoryAvailable &&
     !submitting &&
@@ -170,21 +171,34 @@ export function Composer({
     !agent?.issues.length &&
     !quoteTooLong &&
     Boolean(draft.text.trim());
+  const canSendCommand =
+    commandInput.command &&
+    !commands?.planPending &&
+    (commandInput.command.name !== 'btw' || !commands?.sideUnavailable);
+  const canSend =
+    commandInput.transient || commandInput.command ? Boolean(canSendCommand) : canSendMessage;
   const keymap = useComposerKeymap({
     insertRunId,
-    consumeCompletion: (event) => pickerKeyHandlerRef.current?.handleKeyDown(event) ?? false,
+    consumeCompletion: (event) =>
+      !commandInput.transient && (pickerKeyHandlerRef.current?.handleKeyDown(event) ?? false),
+    onEscape: commandInput.transient ? commandInput.clear : undefined,
     onSubmit: (runId) => void submit(runId),
   });
-
   useLayoutEffect(() => {
     if (CSS.supports('field-sizing', 'content')) return;
     if (!input) return;
     input.style.height = 'auto';
     input.style.height = `${input.scrollHeight}px`;
-  }, [input, draft.text]);
-
+  }, [input, commandInput.text]);
   async function submit(insertIntoRunId?: string) {
-    if (!canSend || pendingOperations.current || sendLock.current) return;
+    if (commandInput.transient || commandInput.command) {
+      if (canSendCommand && commandInput.command && commands?.open(commandInput.command)) {
+        enhancement.cancel();
+        commandInput.clear();
+      }
+      return;
+    }
+    if (!canSendMessage || pendingOperations.current || sendLock.current) return;
     sendLock.current = true;
     enhancement.cancel();
     setError(undefined);
@@ -224,6 +238,7 @@ export function Composer({
         event.stopPropagation();
         dragDepth.current = 0;
         setDragging(false);
+        if (commandInput.transient) return;
         if (!canUpload || pendingOperations.current) {
           setError({
             type: 'notice',
@@ -276,17 +291,7 @@ export function Composer({
         />
       ) : null}
       <div className="composer-box">
-        <p id="composer-mode-help" className="sr-only">
-          {readonlyProfile
-            ? t('composer.readonlyAgentHelp')
-            : mode === 'native'
-              ? t('composer.nativeHelp')
-              : mode === 'automatic'
-                ? t('composer.automaticHelp')
-                : mode === 'edit'
-                  ? t('composer.controlledHelp')
-                  : t('composer.readonlyHelp')}
-        </p>
+        <ComposerModeHelp mode={mode} readonlyProfile={readonlyProfile} />
         <ComposerContextChips
           contextPaths={draft.contextPaths}
           attachmentIds={draft.attachmentIds}
@@ -338,7 +343,7 @@ export function Composer({
           id="prompt-input"
           rows={1}
           maxLength={composerTextLimit}
-          value={draft.text}
+          value={commandInput.text}
           disabled={archived}
           readOnly={newSession && submitting}
           aria-invalid={quoteTooLong || undefined}
@@ -354,6 +359,8 @@ export function Composer({
           onCompositionEnd={keymap.onCompositionEnd}
           onKeyDown={keymap.onKeyDown}
           onPaste={(event) => {
+            const text = event.clipboardData.getData('text/plain');
+            if (commandInput.blocksAttachments(text)) return;
             const files = Array.from(event.clipboardData.files)
               .filter((file) => file.type === 'image/png' || file.type === 'image/jpeg')
               .map(
@@ -387,30 +394,31 @@ export function Composer({
           }}
           onChange={(event) => {
             enhancement.cancel();
-            const text = event.target.value;
-            onDraftChange((previous) => ({ ...previous, text }));
+            commandInput.change(event.target.value);
           }}
         />
-        <fieldset className="chat-extension-fieldset" disabled={archived || submitting}>
-          <legend className="sr-only">{t('composer.extensions')}</legend>
-          <DraftSessionSkills skills={sessionSkills} disabled={skillsDisabled} />
-          <ExtensionPicker
-            projectId={archived ? undefined : snapshot.project.id}
-            agent={agent}
-            sessionId={snapshot.workspace ? sessionId : undefined}
-            skillScope={skillScope}
-            sessionSkillIds={sessionSkills.draftSkillIds}
-            contextAllowed={contextAllowed && directoryAvailable}
-            draft={draft}
-            selectionMode={mode === 'readonly' ? 'readonly' : 'edit'}
-            onChange={(patch) => {
-              if (!skillsDisabled) onDraftChange((previous) => ({ ...previous, ...patch }));
-            }}
-            input={input}
-            composing={keymap.composing}
-            keyHandlerRef={pickerKeyHandlerRef}
-          />
-        </fieldset>
+        {!commandInput.transient ? (
+          <fieldset className="chat-extension-fieldset" disabled={archived || submitting}>
+            <legend className="sr-only">{t('composer.extensions')}</legend>
+            <DraftSessionSkills skills={sessionSkills} disabled={skillsDisabled} />
+            <ExtensionPicker
+              projectId={archived ? undefined : snapshot.project.id}
+              agent={agent}
+              sessionId={snapshot.workspace ? sessionId : undefined}
+              skillScope={skillScope}
+              sessionSkillIds={sessionSkills.draftSkillIds}
+              contextAllowed={contextAllowed && directoryAvailable}
+              draft={draft}
+              selectionMode={mode === 'readonly' ? 'readonly' : 'edit'}
+              onChange={(patch) => {
+                if (!skillsDisabled) onDraftChange((previous) => ({ ...previous, ...patch }));
+              }}
+              input={input}
+              composing={keymap.composing}
+              keyHandlerRef={pickerKeyHandlerRef}
+            />
+          </fieldset>
+        ) : null}
         <div className="composer-toolbar">
           <div className="composer-toolbar-left">
             <Button
@@ -443,7 +451,8 @@ export function Composer({
             >
               <Paperclip data-icon="inline-start" aria-hidden="true" />
             </Button>
-            <TextEnhanceAction action={enhancement} />
+            {commands ? <SessionCommandMenu {...commands} /> : null}
+            {!commandInput.transient ? <TextEnhanceAction action={enhancement} /> : null}
             <SessionSkillsControl
               compact
               canChangePolicy={!newSession}
@@ -553,13 +562,7 @@ export function Composer({
           </div>
         </div>
       </div>
-      <p id="input-help" className="sr-only">
-        {t('composer.keyboardHelp', {
-          action: t(queueing ? 'composer.queueAction' : 'composer.sendAction'),
-          insertHelp: insertRunId ? t('composer.insertShortcut') : '',
-        })}{' '}
-        {t('composer.inputHint')} {t(modeFooter[mode])}
-      </p>
+      <ComposerInputHelp mode={mode} queueing={queueing} insertRunId={insertRunId} />
       <p id="chat-composer-error" className="chat-composer-error" role="alert">
         {draftActionError ||
           (quoteTooLong ? t('composer.quoteTooLong') : '') ||

@@ -4,6 +4,10 @@
  * @updated 2026-11-26T21:38:00+08:00
  */
 import type { DesktopBrowserBridge } from '@shared/desktop-browser';
+import type {
+  DesktopBrowserExtensionRequest,
+  DesktopBrowserExtensionState,
+} from '@shared/desktop-browser-extension';
 import type { DesktopFilesBridge } from '@shared/desktop-files';
 import type { DesktopUiNotificationsBridge } from '@shared/desktop-ui-notifications';
 import type { DesktopGitBridge } from '@shared/desktop-git';
@@ -13,6 +17,9 @@ import type { DesktopChannelsBridge } from '@shared/channels';
 declare global {
   interface Window {
     atelierDesktop?: DesktopBrowserBridge;
+    atelierBrowserExtensions?: {
+      vimium(request: DesktopBrowserExtensionRequest): Promise<DesktopBrowserExtensionState>;
+    };
     atelierDesktopFiles?: DesktopFilesBridge;
     atelierUiNotifications?: DesktopUiNotificationsBridge;
     atelierGit?: DesktopGitBridge;

@@ -44,6 +44,7 @@ export class InputQueue {
     images: AttachmentImages = [],
     uuid: NonNullable<SDKUserMessage['uuid']> = randomUUID(),
     priority?: LiveInput['priority'],
+    literal?: true,
   ) {
     this.values.push({
       type: 'user',
@@ -53,11 +54,8 @@ export class InputQueue {
       },
       parent_tool_use_id: null,
       uuid,
-      ...(priority && {
-        priority,
-        origin: { kind: 'human' as const },
-        client_composed: true as const,
-      }),
+      ...(priority && { priority, origin: { kind: 'human' as const } }),
+      ...(priority || literal ? { client_composed: true as const } : {}),
     });
     this.wake?.();
   }
@@ -167,8 +165,13 @@ export class LiveTurnCoordinator {
     return this.finalResult;
   }
 
-  enqueueInitialPrompt(text: string, images?: AttachmentImages, uuid?: LiveInput['id']) {
-    this.queue.push(text, images, uuid);
+  enqueueInitialPrompt(
+    text: string,
+    images?: AttachmentImages,
+    uuid?: LiveInput['id'],
+    literal?: true,
+  ) {
+    this.queue.push(text, images, uuid, undefined, literal);
   }
 
   onInitialized(sdk: TaskBackgroundControl) {

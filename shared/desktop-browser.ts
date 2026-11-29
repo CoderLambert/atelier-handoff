@@ -174,6 +174,19 @@ const reference = z
   .string()
   .regex(/^r[1-9]\d*-[1-9]\d*$/)
   .max(64);
+const snapshotFindSchema = z
+  .strictObject({
+    role: z.string().trim().min(1).max(64).optional(),
+    name: z.string().trim().min(1).max(240).optional(),
+    editable: z.literal(true).optional(),
+  })
+  .refine(
+    (query) => Boolean(query.role || query.name || query.editable),
+    '请至少指定一个查找条件。',
+  );
+
+export type DesktopBrowserSnapshotFind = z.infer<typeof snapshotFindSchema>;
+
 const targetSchema = z.strictObject({
   target: reference.optional(),
   ref: reference.optional(),
@@ -192,10 +205,17 @@ export const desktopBrowserArgs = {
     action: z.enum(['back', 'forward', 'reload']),
     includeSnapshot: z.boolean().optional(),
   }),
-  browser_snapshot: z.strictObject({
-    rootRef: reference.optional(),
-    maxNodes: z.int().min(10).max(600).optional(),
-  }),
+  browser_snapshot: z
+    .strictObject({
+      rootRef: reference.optional(),
+      maxNodes: z.int().min(10).max(600).optional(),
+      find: snapshotFindSchema
+        .optional()
+        .describe(
+          'Search all controls in the page instead of printing the tree. Do not combine with rootRef.',
+        ),
+    })
+    .refine(({ rootRef, find }) => !(rootRef && find), '定向查找不能与子树引用同时使用。'),
   browser_take_screenshot: z.strictObject({
     type: z.literal('png').optional(),
     filename: z.string().max(512).optional(),

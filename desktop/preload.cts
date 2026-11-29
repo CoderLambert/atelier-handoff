@@ -64,6 +64,20 @@ const bridge: DesktopBrowserBridge = {
 
 contextBridge.exposeInMainWorld('atelierDesktop', bridge);
 
+import {
+  desktopBrowserExtensionChannel,
+  desktopBrowserExtensionRequestSchema,
+  desktopBrowserExtensionStateSchema,
+} from '../shared/desktop-browser-extension.js';
+
+contextBridge.exposeInMainWorld('atelierBrowserExtensions', {
+  async vimium(input: unknown) {
+    const request = desktopBrowserExtensionRequestSchema.parse(input);
+    const response: unknown = await ipcRenderer.invoke(desktopBrowserExtensionChannel, request);
+    return desktopBrowserExtensionStateSchema.parse(response);
+  },
+});
+
 const shortcuts: DesktopShortcutsBridge = {
   async update(registration) {
     const request = desktopShortcutRegistrationSchema.parse(registration);

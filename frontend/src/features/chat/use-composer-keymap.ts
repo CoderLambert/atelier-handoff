@@ -43,10 +43,12 @@ export function useComposerKeymap({
   insertRunId,
   consumeCompletion,
   onSubmit,
+  onEscape,
 }: {
   insertRunId?: string;
   consumeCompletion: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => boolean;
   onSubmit: (runId?: string) => void;
+  onEscape?: () => void;
 }) {
   const composition = useRef({ active: false, until: 0 });
   const [composing, setComposing] = useState(false);
@@ -61,9 +63,15 @@ export function useComposerKeymap({
       setComposing(false);
     },
     onKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
-      if (event.defaultPrevented || event.currentTarget.disabled || event.currentTarget.readOnly)
-        return;
+      if (event.defaultPrevented || event.currentTarget.disabled) return;
       const ime = isComposerImeKey(event.nativeEvent, composition.current, Date.now());
+      if (onEscape && !ime && event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onEscape();
+        return;
+      }
+      if (event.currentTarget.readOnly) return;
       const action = dispatchComposerKey(event.nativeEvent, {
         ime,
         completionConsumed: !ime && consumeCompletion(event),

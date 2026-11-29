@@ -26,7 +26,8 @@ import {
 import { HarnessProgress, type ProgressSignal } from './harness-progress.js';
 import { redactSecrets } from './secret-redaction.js';
 import { recentConversationContext, sessionRecoveryContext } from './session-checkpoint.js';
-import { prepareSdkResume } from './sdk-resume.js';
+import { PlanProposalSdk, prepareRunSdkResume } from './modules/runs/plan-proposal-sdk.js';
+import { buildRunSdkToolOptions } from './modules/runs/sdk-tool-options.js';
 import { RequestTiming } from './request-timing.js';
 import { canReadToolOutput } from './tool-output-context.js';
 import { NativeBashTasks } from './native-bash.js';
@@ -205,6 +206,8 @@ export class AgentRunner implements Runner {
       ? '本轮已启用全工具自动化，应用会自动裁决本轮已授权工具的审批；跨项目 MCP 调用仍需逐次人工审批。按工具返回结果继续任务。'
       : '本轮按工具操作需要逐次审批。';
     const workingDirectory = run.workspacePath ?? project.path;
+    const proposal = PlanProposalSdk.forRun(run, this.store, workingDirectory);
+    if (proposal) skills = [];
     const session = this.store.get('sessions', run.sessionId);
     const toolContext = new AsyncLocalStorage<AbortSignal>();
     const toolSignal = () => toolContext.getStore() ?? signal;
@@ -215,7 +218,13 @@ export class AgentRunner implements Runner {
       validateAgent?.();
     };
     const planning = createRunPlanning(this.store, run, verifyCurrent);
-    const { allowed, planGuidance, updatePlan } = planning;
+    const { planGuidance, updatePlan } = planning;
+    const allowed = (capability: Parameters<typeof planning.allowed>[0]) =>
+      (!proposal ||
+        capability === 'read' ||
+        capability === 'search' ||
+        capability === 'attachments') &&
+      planning.allowed(capability);
     const verifyDispatch = async () => {
       if (run.workspacePath) await this.verifyWorkspace?.(run);
       verifyCurrent();
@@ -269,14 +278,14 @@ export class AgentRunner implements Runner {
       if (rtk) this.store.update('tools', id, { rtk });
     };
     const modelId = magpieModel(run.config.model) ?? run.config.model;
-    const { configKey, resumeExisting, recovery } = prepareSdkResume(this.store, session, run);
+    const { configKey, resumeExisting, recovery } = prepareRunSdkResume(this.store, session, run);
     const requestTiming = new RequestTiming();
     const inherited = session.inheritedMessages ?? [];
     const checkpoint = recovery ? sessionRecoveryContext(run, recovery, inherited) : '';
     const historyContext = recovery
       ? recentConversationContext(run, recovery.messages, inherited)
       : '';
-    if (session.sdkSessionId && !resumeExisting)
+    if (!proposal && session.sdkSessionId && !resumeExisting)
       this.store.event(run.id, session.id, 'sdk.context_restarted', {
         reason: '本轮权限、模型或扩展范围变化，保留应用历史并新建 SDK 上下文。',
       });
@@ -325,7 +334,7 @@ export class AgentRunner implements Runner {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const commands = new Set<Promise<unknown>>();
     const toolWork = new Map<Promise<unknown>, string | undefined>();
-    const delegate = !assistant && process.env.ATELIER_DISABLE_SUBAGENTS !== '1';
+    const delegate = !assistant && !proposal && process.env.ATELIER_DISABLE_SUBAGENTS !== '1';
     const sdkSessionId = (resumeExisting && session.sdkSessionId) || randomUUID();
     const acceptance = new RunAcceptanceStop(
       run,
@@ -391,7 +400,7 @@ export class AgentRunner implements Runner {
       native,
       sdkSessionId,
       signal,
-      liveInput: live,
+      liveInput: proposal ? {} : live,
       tasks,
       blockedByLocalWork: () =>
         (!native && subagents.active) ||
@@ -519,6 +528,7 @@ export class AgentRunner implements Runner {
         signal,
         skills,
         automaticSkills,
+        privateDirectory: await proposal?.prepare(),
         attachments: allowed('attachments')
           ? {
               ids: run.attachmentIds,
@@ -559,6 +569,7 @@ export class AgentRunner implements Runner {
         ledger,
         toolGate,
         mcpInputs,
+        proposal,
         exploreTools,
         workerTools,
         pagedOutputIds,
@@ -580,68 +591,41 @@ export class AgentRunner implements Runner {
           cwd: workingDirectory,
           model: modelId,
           ...(run.config.effort ? { effort: run.config.effort } : {}),
-          tools: [
-            ...(native ? nativeWorkTools : allowed('read') || documentPaths.size ? ['Read'] : []),
-            ...planning.enabledNativeTools,
-            ...(native || automaticSkills.length ? ['Skill'] : []),
-            ...(delegate ? ['Agent'] : []),
-          ],
-          ...(delegate
-            ? {
-                agents: {
-                  'atelier-explore': {
-                    description:
-                      'Research an independent project question and report evidence. Read only.',
-                    prompt: native
-                      ? 'Investigate the specified question using available read tools. Return evidence and remaining uncertainty.'
-                      : 'Use the brief as your scope. Read only the authorized project. Return concise findings, references and limitations.',
-                    tools: exploreTools,
-                    model: 'inherit',
-                    omitClaudeMd: true,
-                  },
-                  'atelier-worker': {
-                    description:
-                      'Execute an independent project task, including authorized file edits and sandboxed commands.',
-                    prompt: native
-                      ? 'Use native tools for the assigned task. Verify effects and report concrete results. Coordinate shared file edits with the parent.'
-                      : 'Use the brief as your scope. Respect approvals, stop on denial, and report actual checks, modified files and blockers.',
-                    tools: workerTools,
-                    model: 'inherit',
-                    omitClaudeMd: true,
-                  },
-                },
-              }
-            : {}),
-          skills: native ? 'all' : [...candidates.keys()],
-          allowedTools: [],
-          disallowedTools: [
-            ...(native ? [] : ['Bash', 'TaskStop', 'Write', 'Edit', 'NotebookEdit', 'WebFetch']),
-            ...(delegate ? [] : ['Agent', 'Task']),
-            ...planning.disabledNativeTools,
-            'WebSearch',
-          ],
-          settingSources: [],
-          ...(native ? {} : { settings: { disableSkillShellExecution: true } }),
-          plugins: environment.plugins,
-          strictMcpConfig: true,
-          mcpServers,
-          permissionMode: 'default',
-          canUseTool: async () => ({ behavior: 'deny', message: '请使用工作台提供的受控工具。' }),
-          persistSession: true,
+          ...buildRunSdkToolOptions({
+            native,
+            read: allowed('read') || documentPaths.size > 0,
+            delegate,
+            exploreTools,
+            workerTools,
+            skills: [...candidates.keys()],
+            plugins: environment.plugins,
+            mcpServers,
+            planning,
+            proposalPermission: proposal?.canUseTool({
+              mcpInputs, matches: (ticket, name, args, useId) => toolGate.matches(ticket, name, args, appToolId(useId)),
+              verifyDispatch, onSaved: () => turn.onClosing(),
+            }),
+          }),
           includePartialMessages: true,
           extraArgs: { 'replay-user-messages': null },
           ...(run.config.limitExecution ? { maxTurns: run.config.maxTurns } : {}),
           ...(resumeExisting ? { resume: sdkSessionId } : { sessionId: sdkSessionId }),
           env: { ...env, CLAUDE_CODE_ENABLE_TASKS: '0' },
           abortController: live.cancellation,
-          systemPrompt: buildControlledSystemPrompt(
-            approvalInstruction,
-            delegate,
-            planGuidance,
-            assistant,
-          ),
+          ...(proposal
+            ? {}
+            : {
+                systemPrompt: buildControlledSystemPrompt(
+                  approvalInstruction,
+                  delegate,
+                  planGuidance,
+                  assistant,
+                ),
+              }),
           ...(native ? nativeSdkOptions(planGuidance) : {}),
-          hooks: { ...hooks, ...acceptance.hooks },
+          hooks: proposal
+            ? { ...hooks, UserPromptSubmit: acceptance.hooks.UserPromptSubmit }
+            : { ...hooks, ...acceptance.hooks },
           spawnClaudeCodeProcess: processOwner.spawnClaudeCodeProcess,
         },
       });
@@ -651,10 +635,11 @@ export class AgentRunner implements Runner {
         buildInitialPrompt({
           native,
           mode: run.mode,
-          selectedSkill: selectedSkills.length > 0,
+          proposal: Boolean(proposal),
+          selectedSkill: !proposal && selectedSkills.length > 0,
           projectInstructions: native ? projectInstructionContext(workingDirectory) : '',
           checkpoint,
-          historyContext,
+          historyContext: proposal ? proposal.withPreviousDraft(historyContext, recovery?.runs) : historyContext,
           packageNames: [...packages.keys()],
           nativePackagePaths: environment.nativePackagePaths(skills),
           weatherEnabled,
@@ -664,6 +649,7 @@ export class AgentRunner implements Runner {
         }),
         images,
         promptMessageId,
+        run.literalInitialPrompt,
       );
       ({ failure } = await consumeSdkStream({
         connection,
@@ -671,6 +657,7 @@ export class AgentRunner implements Runner {
         sessionId: session.id,
         configKey,
         resumeExisting,
+        planHandoff: proposal && ((result) => proposal.isHandoff(result, sdkSessionId)),
         initialModel: modelId,
         initialCost: resumeExisting ? (session.sdkCostTotal ?? null) : 0,
         signal,
@@ -695,7 +682,13 @@ export class AgentRunner implements Runner {
       }));
       turn.onClosing();
       const result = turn.result;
-      if (!failure && !signal.aborted && result?.subtype === 'success' && !result.is_error)
+      if (
+        !proposal &&
+        !failure &&
+        !signal.aborted &&
+        result?.subtype === 'success' &&
+        !result.is_error
+      )
         failure = await acceptance.finalFailure(result.result);
     } catch (error) {
       failure = this.clean(error);
@@ -748,7 +741,9 @@ export class AgentRunner implements Runner {
         );
         return timing;
       });
+      await proposal?.dispose();
       if (
+        !proposal &&
         turn.wasInitialized &&
         (!finalResult || (native && (live.reason || cleanupUncertain || bash?.hasDeferredReceipt)))
       )
@@ -762,7 +757,7 @@ export class AgentRunner implements Runner {
         hasFinalResult: Boolean(finalResult),
         failure,
       });
-      if (status === 'completed' && finalResult?.subtype === 'success') {
+      if (!proposal && status === 'completed' && finalResult?.subtype === 'success') {
         const sdkSessionId = finalResult.session_id;
         const saveAnchor = (id: string, messageId: string) =>
           this.store.update('messages', id, { forkAnchor: { sdkSessionId, messageId, configKey } });
@@ -773,6 +768,7 @@ export class AgentRunner implements Runner {
       this.store.transaction(() => {
         this.store.update('runs', run.id, {
           transcript: ledger.finalize(),
+          ...(proposal && (status !== 'completed' || !proposal.handoffAcknowledged) && { proposal: undefined }),
           ...(timing.records.length > 0 && { requestTiming: timing }),
           status,
           endedAt: now(),

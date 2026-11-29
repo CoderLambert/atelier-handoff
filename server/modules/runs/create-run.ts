@@ -115,9 +115,11 @@ export function createRunStarter({
     {
       reviewScope = false,
       channelRoute,
+      command,
     }: {
       reviewScope?: boolean;
       channelRoute?: { revision: string; validate(): void };
+      command?: { kind: 'plan' | 'implement-plan'; accept?(workspacePath: string): void };
     } = {},
   ): Promise<SendSessionMessageResult> {
     const validateChannelRoute = channelRoute?.validate;
@@ -125,6 +127,8 @@ export function createRunStarter({
     if (isSessionDeleting(sessionId)) throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
     const intent = pending ? queuedIntent.parse(pending.intent) : undefined;
     const request = intent?.request ?? sessionMessageInput.parse(raw);
+    if (Boolean(request.purpose) !== (command?.kind === 'plan'))
+      throw new AppError('SESSION_COMMAND_REQUIRED', '请通过会话命令启动规划。', 400);
     const session = store.get('sessions', sessionId);
     const assistant = session.projectId === channelAssistantProjectId;
     if (
@@ -141,7 +145,7 @@ export function createRunStarter({
         403,
       );
     validateChannelRoute?.();
-    const key = sessionId + ':' + request.idempotencyKey;
+    const key = `${sessionId}:${command ? `command:${command.kind}:` : ''}${request.idempotencyKey}`;
     const { extensionSelections: selected, ...requestBase } = request;
     const bodyHash =
       pending?.body_hash ??
@@ -245,10 +249,12 @@ export function createRunStarter({
           executor,
           retryOf,
           bundle?.used,
-          Boolean(validateChannelRoute),
+          Boolean(validateChannelRoute || command),
         ),
       );
     const sendToQueue = (latest: Session): SendSessionMessageResult => {
+      if (command || store.repos.runs.findActiveBySession(sessionId)?.purpose === 'plan-proposal')
+        throw new AppError('SESSION_COMMAND_BUSY', '请等待当前任务和队列结束。', 409);
       if (validateChannelRoute)
         throw new AppError('CHANNEL_SESSION_BUSY', '此会话正在桌面端处理任务，请稍后重发。', 409);
       for (const id of request.attachmentIds) {
@@ -312,7 +318,9 @@ export function createRunStarter({
       throw gitError('WORKTREE_CHANGED', '工作树已变化，请重新发送。');
     const promptMessageId = randomUUID();
     const run: Run = {
-      ...(binding ? { workspacePath } : {}),
+      ...(binding || command ? { workspacePath } : {}),
+      ...(command?.kind === 'implement-plan' ? { literalInitialPrompt: true as const } : {}),
+      ...(request.purpose ? { purpose: request.purpose } : {}),
       ...(channelRoute ? { channelRouteRevision: channelRoute.revision } : {}),
       id: randomUUID(),
       sessionId,
@@ -350,6 +358,7 @@ export function createRunStarter({
         throw new AppError(queueScopeChanged, '智能体、扩展或浏览器授权已变化。请重新发送。', 409);
       if (shouldQueue()) return sendToQueue(latest);
       assertExecutionSlot(sessionId, workspacePath);
+      command?.accept?.(workspacePath);
       if (pending) {
         if (reviewScope) {
           validateReview();

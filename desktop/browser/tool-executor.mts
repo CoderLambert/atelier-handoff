@@ -404,6 +404,7 @@ export async function executeBrowserTool(
       title: wc.getTitle(),
       rootRef: request.args.rootRef,
       maxNodes: request.args.maxNodes,
+      find: request.args.find,
       assertTabOwned: assertOwned,
     });
   }

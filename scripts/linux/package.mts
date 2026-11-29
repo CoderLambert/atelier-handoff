@@ -50,7 +50,8 @@ import {
 } from '../desktop-credential-release.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const output = join(root, 'dist/linux');
+const stageOnly = process.argv[2] === '--stage-only';
+const output = join(root, stageOnly ? 'dist/local-linux' : 'dist/linux');
 const ELECTRON_VERSION = '45.4.1';
 const NODE_VERSION = '24.21.0';
 const ORM_VERSION = '0.45.4';
@@ -1166,6 +1167,11 @@ async function packageRelease(work: string): Promise<string[]> {
     `Verified staged Node ${runtimeIdentity.node}, SQLite, better-sqlite3 ${SQLITE_DRIVER_VERSION}, Drizzle ${ORM_VERSION}, PTY/screen/WebSocket, runtime imports and SDK CLI ${sdk.manifest.claudeCodeVersion}.`,
   );
 
+  if (stageOnly) {
+    await verifyInputs();
+    return [await publishStage(work, stage)];
+  }
+
   const archiveName = `atelier-${project.version}-linux-x64.tar.zst`;
   const packageName = `atelier-${project.version}-1-x86_64.pkg.tar.zst`;
   console.log(
@@ -1346,7 +1352,14 @@ async function packageRelease(work: string): Promise<string[]> {
     `${(await Promise.all(checksumFiles.map(async (name) => `${await hash(join(artifacts, name))}  ${name}`))).join('\n')}\n`,
   );
   await verifyInputs();
-  // Publish only after every build, archive, dependency and input check succeeds.
+  await publishStage(work, stage);
+  for (const name of [...checksumFiles, 'SHA256SUMS'])
+    await rename(join(artifacts, name), join(output, name));
+  console.log(JSON.stringify(releaseSize, null, 2));
+  return [join(output, archiveName), join(output, packageName)];
+}
+
+async function publishStage(work: string, stage: string): Promise<string> {
   // The lock covers promotion; old output survives all earlier failures.
   const previousStage = join(work, 'previous-atelier');
   const publishedStage = join(output, 'atelier');
@@ -1362,13 +1375,12 @@ async function packageRelease(work: string): Promise<string[]> {
     if (await exists(previousStage)) await rename(previousStage, publishedStage);
     throw error;
   }
-  for (const name of [...checksumFiles, 'SHA256SUMS'])
-    await rename(join(artifacts, name), join(output, name));
-  console.log(JSON.stringify(releaseSize, null, 2));
-  return [join(output, archiveName), join(output, packageName)];
+  return publishedStage;
 }
 
 async function main(): Promise<void> {
+  if (process.argv.length !== (stageOnly ? 3 : 2))
+    throw new Error('Usage: package.mts [--stage-only]');
   if (process.platform !== 'linux' || process.arch !== 'x64')
     throw new Error('This packager requires Linux x64/glibc.');
   if (process.getuid?.() === 0)
@@ -1382,7 +1394,8 @@ async function main(): Promise<void> {
     throw new Error(
       'SOURCE_DATE_EPOCH must be a positive integer representable as a filesystem timestamp.',
     );
-  for (const tool of ['makepkg', 'pacman', 'tar', 'zstd', 'bsdtar']) run('which', [tool]);
+  for (const tool of stageOnly ? ['tar', 'zstd'] : ['makepkg', 'pacman', 'tar', 'zstd', 'bsdtar'])
+    run('which', [tool]);
   await safeOutputDirectory(join(root, 'dist'));
   await safeOutputDirectory(output);
   const lockDirectory = join(output, '.package-lock');

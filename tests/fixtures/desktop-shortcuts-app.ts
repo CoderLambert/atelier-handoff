@@ -221,11 +221,25 @@ app
       runId: randomUUID(),
       allowedOrigins: [website],
     };
-    const snapshot = () =>
-      browser.runTool({ ...request, id: randomUUID(), name: 'browser_snapshot', args: {} });
-    await assert.rejects(snapshot(), /浏览器由用户控制/u);
+    await guest.executeJavaScript(`
+      const history = document.createElement('ul');
+      for (let i = 0; i < 800; i++) {
+        const message = document.createElement('li');
+        message.textContent = 'Previous conversation message ' + i;
+        history.append(message);
+      }
+      document.querySelector('#field').before(history);
+    `);
+    const snapshot = (args: Extract<DesktopBrowserCall, { name: 'browser_snapshot' }>['args']) =>
+      browser.runTool({ ...request, id: randomUUID(), name: 'browser_snapshot', args });
+    const find = { role: 'textbox', name: 'Input' };
+    await assert.rejects(snapshot({ find }), /浏览器由用户控制/u);
     await command('release');
-    const result = await snapshot();
+    const overview = await snapshot({ maxNodes: 600 });
+    assert.match(overview.text ?? '', /truncated:/);
+    assert.doesNotMatch(overview.text ?? '', /textbox "Input"/);
+    const result = await snapshot({ find });
+    assert.match(result.text ?? '', /matches: 1/);
     assert.ok(result.text);
     const target = /-\s+textbox\s+"Input"\s+\[ref=(r[1-9]\d*-[1-9]\d*)\]/.exec(result.text)?.[1];
     assert.ok(target);

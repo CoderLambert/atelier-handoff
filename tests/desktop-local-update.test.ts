@@ -1,0 +1,91 @@
+/**
+ * @file 验证本机更新的候选、正常退出和 SQLite 快照边界。
+ * @implementation 用临时目录和真实 Unix socket 测试繁忙、重试、文件变更及历史校验，不操作日用安装。
+ * @updated 2026-11-29T18:30:00+08:00
+ */
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { lstat, mkdir, mkdtemp, readlink, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test, { type TestContext } from 'node:test';
+import { bindLocalUpdate } from '../desktop/host/local-update.mjs';
+import { localUpdateSocketName } from '../shared/desktop-local-update.js';
+import { digest, statIfPresent, switchRelease, verifyCandidate, writeState } from '../scripts/linux/local-update-files.mjs';
+import { backupDatabase, checkPreserved, controlDesktop } from '../scripts/linux/local-update-runtime.mjs';
+
+async function fixture(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'at-update-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+test('private desktop update socket defers until both browser and runtime are idle', { skip: process.platform !== 'linux' }, async (t) => {
+  const profile = await fixture(t);
+  let browserBusy = true;
+  let runtimeBusy = true;
+  let probes = 0;
+  let quit = 0;
+  const done = new EventTarget();
+  const dispose = bindLocalUpdate({ profile, data: profile, ready: () => true, browserBusy: () => browserBusy,
+    reserve: async () => { probes++; return !runtimeBusy; },
+    quit: () => { quit++; done.dispatchEvent(new Event('quit')); },
+  });
+  try {
+    assert.equal((await controlDesktop(profile, 'status'))?.state, 'ready');
+    assert.equal((await controlDesktop(profile, 'restart'))?.state, 'browser-busy');
+    assert.equal(probes, 0);
+    browserBusy = false;
+    assert.equal((await controlDesktop(profile, 'restart'))?.state, 'runtime-busy');
+    assert.equal(quit, 0);
+    runtimeBusy = false;
+    const accepted = once(done, 'quit', { signal: AbortSignal.timeout(2_000) });
+    assert.equal((await controlDesktop(profile, 'restart'))?.state, 'accepted');
+    await accepted;
+    assert.equal(quit, 1);
+  } finally { dispose(); }
+  assert.equal(await statIfPresent(join(profile, localUpdateSocketName)), undefined);
+});
+
+test('candidate checksum rejects changed or unexpected files and pointer replacement is atomic', async (t) => {
+  const root = await fixture(t);
+  const app = join(root, 'candidate');
+  await mkdir(join(app, 'resources/runtime/server'), { recursive: true });
+  const files = await Promise.all(['atelier', 'resources/runtime/server/main.js'].map(async (path) => {
+    const full = join(app, path);
+    await writeFile(full, 'fixture', { mode: 0o755 });
+    const stat = await lstat(full);
+    return { path, bytes: stat.size, mode: (stat.mode & 0o777).toString(8), sha256: await digest(full) };
+  }));
+  await writeState(join(app, 'resources/resource-inventory.json'), { schemaVersion: 1, platform: 'linux-x64-glibc', files });
+  const checksum = await verifyCandidate(app);
+  assert.equal(await verifyCandidate(app, checksum), checksum);
+  const current = join(root, 'current');
+  await switchRelease(current, 'releases/old');
+  await switchRelease(current, 'releases/new');
+  assert.equal(await readlink(current), 'releases/new');
+  await writeFile(join(app, 'unexpected'), 'fixture');
+  await assert.rejects(verifyCandidate(app, checksum), /inventory/u);
+  await rm(join(app, 'unexpected'));
+  await writeFile(join(app, 'atelier'), 'modified');
+  await assert.rejects(verifyCandidate(app, checksum), /inventory/u);
+});
+
+test('backup retains project, session and settings identity and detects a missing record', async (t) => {
+  const root = await fixture(t);
+  const path = join(root, 'atelier.sqlite');
+  const saved = join(root, 'before.sqlite');
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`PRAGMA journal_mode=WAL; PRAGMA user_version=18;
+      CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');
+      CREATE TABLE sessions(id TEXT PRIMARY KEY); INSERT INTO sessions VALUES ('s');
+      CREATE TABLE settings(key TEXT PRIMARY KEY); INSERT INTO settings VALUES ('k');`);
+    await backupDatabase(path, saved);
+    assert.equal((await lstat(saved)).mode & 0o777, 0o600);
+    assert.doesNotThrow(() => checkPreserved(path, saved, 18));
+    db.exec("DELETE FROM sessions WHERE id='s'");
+    assert.throws(() => checkPreserved(path, saved, 18), /sessions/u);
+  } finally { db.close(); }
+});

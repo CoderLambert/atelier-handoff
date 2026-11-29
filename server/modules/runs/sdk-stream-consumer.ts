@@ -3,7 +3,8 @@
  * @implementation 处理初始化、任务通知、增量流、助手回复、工具结果与终态汇总，将状态变化同步到存储和事件流。
  * @updated 2026-11-27T12:52:00-06:00
  */
-import type { query } from '@anthropic-ai/claude-agent-sdk';
+import type { query, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
+import { draftTools, exitPlanTool } from './plan-proposal-sdk.js';
 import type { BashControl } from '../../../shared/bash-execution.js';
 import { AppError, type Run, type ToolCall } from '../../../shared/types.js';
 import { sampleContextUsage } from '../../context-usage.js';
@@ -32,6 +33,7 @@ export interface SdkStreamConsumerDeps {
   sessionId: string;
   configKey: string;
   resumeExisting: boolean;
+  planHandoff?: (result: SDKResultMessage) => boolean;
   initialModel: string;
   initialCost: number | null;
   signal: AbortSignal;
@@ -67,6 +69,7 @@ export async function consumeSdkStream(
     sessionId,
     configKey,
     resumeExisting,
+    planHandoff,
     signal,
     live,
     store,
@@ -91,6 +94,9 @@ export async function consumeSdkStream(
   let firstText = true;
   let lastHeartbeat = 0;
   let failure: string | null = null;
+  let handedOff = false;
+  const isPrivatePlanTool = (tool: string) =>
+    Boolean(planHandoff && (tool === exitPlanTool || draftTools.includes(tool)));
   let contextSessionId: string | undefined;
 
   for await (const message of connection) {
@@ -121,12 +127,13 @@ export async function consumeSdkStream(
       }
       const firstInit = turn.onInitialized(connection);
       observedModel = message.model || observedModel;
-      store.update('sessions', sessionId, {
-        sdkSessionId: message.session_id,
-        sdkMode: run.mode,
-        sdkConfigKey: configKey,
-        ...(firstInit && !resumeExisting ? { sdkCostTotal: 0 } : {}),
-      });
+      if (!planHandoff)
+        store.update('sessions', sessionId, {
+          sdkSessionId: message.session_id,
+          sdkMode: run.mode,
+          sdkConfigKey: configKey,
+          ...(firstInit && !resumeExisting ? { sdkCostTotal: 0 } : {}),
+        });
       if (candidates.size) {
         const discovered = new Set(message.skills ?? []);
         const items: Pick<RunSkill, 'id' | 'name' | 'version' | 'source'>[] = [];
@@ -169,6 +176,12 @@ export async function consumeSdkStream(
       if (message.parent_tool_use_id) continue;
       const event = message.event;
       turn.acknowledgeInsertion(message.session_id, sdkInputIds(message), 'reply');
+      if (
+        event.type === 'content_block_start' &&
+        event.content_block.type === 'tool_use' &&
+        isPrivatePlanTool(event.content_block.name)
+      )
+        continue;
       ledger.acceptStream(message, assistantId, appToolId);
       if (event.type === 'message_start') turn.onModelStarted();
       if (
@@ -230,7 +243,18 @@ export async function consumeSdkStream(
       if (message.parent_tool_use_id || message.agent_id) continue;
       if (!message.error)
         turn.acknowledgeInsertion(message.session_id, sdkInputIds(message), 'reply');
-      const owner = ledger.acceptAssistant(message, assistantId, appToolId);
+      const visible = planHandoff
+        ? {
+            ...message,
+            message: {
+              ...message.message,
+              content: message.message.content.filter(
+                (block) => block.type !== 'tool_use' || !isPrivatePlanTool(block.name),
+              ),
+            },
+          }
+        : message;
+      const owner = ledger.acceptAssistant(visible, assistantId, appToolId);
       if (owner === assistantId)
         setAssistantAnchor(
           !message.error && !message.message.content.some((block) => block.type === 'tool_use')
@@ -290,6 +314,7 @@ export async function consumeSdkStream(
             );
         }
     } else if (message.type === 'result') {
+      handedOff = planHandoff?.(message) === true;
       const continuingInsertion = turn.onFinalResult(message);
       for (const denied of message.permission_denials) {
         const id = appToolId(denied.tool_use_id);
@@ -299,8 +324,10 @@ export async function consumeSdkStream(
         ledger.fallback(assistantId, message.result);
       const { usage, cumulativeCost } = readRunUsage(message, observedModel, previousCost);
       previousCost = cumulativeCost ?? previousCost;
-      store.update('sessions', sessionId, { sdkCostTotal: cumulativeCost ?? undefined });
+      if (!planHandoff)
+        store.update('sessions', sessionId, { sdkCostTotal: cumulativeCost ?? undefined });
       const contextUsage =
+        !planHandoff &&
         !continuingInsertion &&
         !bash?.hasDeferredReceipt &&
         !subagents.active &&
@@ -312,6 +339,7 @@ export async function consumeSdkStream(
       store.event(run.id, sessionId, 'sdk.result', {
         subtype: message.subtype,
         isError: message.is_error,
+        ...(handedOff && { disposition: 'proposal_review' }),
         terminalReason: message.terminal_reason ?? null,
         stopReason: message.stop_reason,
         httpStatus: 'api_error_status' in message ? (message.api_error_status ?? null) : null,
@@ -343,7 +371,7 @@ export async function consumeSdkStream(
     failure = 'SDK 连接结束，Bash 命令未返回终态。';
   else if (subagents.active && !signal.aborted) failure = '主会话结束时仍有未收尾的子任务。';
   else if (!finalResult && !signal.aborted) failure = 'SDK 连接已结束，但未返回终态。';
-  else if (finalResult?.is_error)
+  else if (!handedOff && finalResult?.is_error)
     failure =
       finalResult.subtype === 'success'
         ? cleanError(finalResult.result)

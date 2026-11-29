@@ -23,6 +23,7 @@ export function createSessionRoutes({
   forks,
   worktrees,
   messages,
+  commands,
   attachments,
 }: {
   store: Pick<Store, 'get' | 'list'>;
@@ -31,6 +32,7 @@ export function createSessionRoutes({
   forks: Pick<SessionForks, 'restoreLegacyAnchors'>;
   worktrees: Pick<DevelopmentWorktrees, 'sessionWorkspace'>;
   messages(request: RouteRequest, session: Session): Promise<boolean>;
+  commands?(request: RouteRequest, session: Session): Promise<boolean>;
   attachments(request: RouteRequest, sessionId: string): Promise<boolean>;
 }): RouteHandler {
   return async (request) => {
@@ -99,6 +101,7 @@ export function createSessionRoutes({
       return json(res, { ok: true });
     }
     if (parts[3] === 'messages' || parts[3] === 'message-queue') return messages(request, session);
+    if (parts[3] === 'commands' && commands) return commands(request, session);
     if (parts[3] === 'attachments') return attachments(request, id);
     return false;
   };

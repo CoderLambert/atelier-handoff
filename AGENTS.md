@@ -47,7 +47,7 @@
 
 ## 开发过程 review
 
-每个完整功能验收后，按[开发过程 review](.claude/rules/development-process-review.md)在执行日志记录一次简短反思，写清可减少的重复任务、验证和排查，以及下一轮怎样调整。
+每个完整功能验收后，按[开发过程 review](.claude/rules/development-process-review.md)主动在执行日志记录简短反思，不等用户提醒。编译、更新、重启等交付流程中发现重复操作、可避免的等待或状态误报，也在本轮记录实际证据、下一步和验收条件；可复用的改进放进规则、脚本或任务看板。
 
 ## 文件维护
 

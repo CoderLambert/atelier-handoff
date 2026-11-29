@@ -72,7 +72,7 @@ export function prepareRunScope({
       executor === 'project-v1' && request.mode === 'edit' && request.approvalMode === 'automatic',
     );
   const resolveExtensions = () => {
-    if (retryOf || projectId === channelAssistantProjectId) return null;
+    if (request.purpose || retryOf || projectId === channelAssistantProjectId) return null;
     const context = skillInputs();
     const snapshot = inheritance.snapshot(context, true);
     const selections = resolveSkillSelections(snapshot, request.extensionSelections);

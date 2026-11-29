@@ -56,6 +56,20 @@ export function createRunControls({
       await runner.stopSubagent(run.id, subagentId);
     },
     retry(run: Run, idempotencyKey: string) {
+      if (run.purpose === 'plan-proposal')
+        return createRun(
+          run.sessionId,
+          {
+            text: run.prompt,
+            purpose: 'plan-proposal',
+            model: run.config.model,
+            effort: run.config.effort,
+            idempotencyKey,
+          },
+          null,
+          undefined,
+          { command: { kind: 'plan' } },
+        );
       return createRun(
         run.sessionId,
         {
