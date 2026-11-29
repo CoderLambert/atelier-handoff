@@ -95,12 +95,18 @@ export const chat = {
   ],
   'commands.planOutdated': ['已过期', 'Out of date'],
   'commands.planPending': ['正在提交规划目标…', 'Submitting planning goal…'],
+  'commands.planPlaceholder': ['描述要规划的目标…', 'Describe what to plan…'],
   'commands.planPreparing': ['正在收尾', 'Finishing planning'],
   'commands.planReadonly': [
     '当前智能体为只读，无法批准实施。',
     'The current agent is read-only and cannot implement this plan.',
   ],
   'commands.planReview': ['待评审', 'Ready for review'],
+  'commands.planShort': ['规划方案', 'Plan'],
+  'commands.planShortHelp': [
+    '只读调研并生成待审方案，不改文件',
+    'Read-only research and plan without editing files',
+  ],
   'commands.planStale': ['会话已变化，请重新规划。', 'The session has changed. Draft a new plan.'],
   'commands.planTitle': ['/plan 规划方案', '/plan Draft a plan'],
   'commands.proposalText': ['方案正文', 'Plan content'],
@@ -130,6 +136,13 @@ export const chat = {
     '正在回答，不影响主任务…',
     'Answering without interrupting the main run…',
   ],
+  'commands.sidePlaceholder': ['临时问一句（不影响当前任务）…', 'Ask a quick side question…'],
+  'commands.sideShort': ['临时旁问', 'Side question'],
+  'commands.sideShortHelp': [
+    '基于当前会话快问，不写入主历史',
+    'Quick answer from context, not saved to chat',
+  ],
+
   'commands.sideStopped': ['旁问已停止。', 'Side question stopped.'],
   'commands.sideTimeout': ['旁问超时，请重试。', 'The side question timed out. Try again.'],
   'commands.sideTitle': ['/btw 临时旁问', '/btw Ask a side question'],

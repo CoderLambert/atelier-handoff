@@ -272,15 +272,11 @@ function SessionChat(props: ChatProps) {
         desktopCommands={commandsEnabled}
         planBlocked={planBlocked}
       />
-      {commands.pane ? (
+      {commands.sideCard ? (
         <SessionCommandPane
-          pane={commands.pane}
-          planBlocked={planBlocked}
-          onChange={commands.change}
-          onSubmit={commands.submit}
-          onStop={commands.stop}
-          onClear={commands.clear}
-          onClose={commands.close}
+          card={commands.sideCard}
+          onStop={commands.stopSide}
+          onClose={commands.closeSide}
         />
       ) : null}
       {snapshot.messageQueue ? (

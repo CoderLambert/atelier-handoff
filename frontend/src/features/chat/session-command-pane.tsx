@@ -1,180 +1,97 @@
 /**
- * @file 渲染会话内的规划输入或临时旁问面板。
- * @implementation 使用独立表单和有界回复区，键盘提交沿用主输入框的 IME 保护。
- * @updated 2026-11-29T16:34:00+08:00
+ * @file 渲染紧凑的临时旁问回复浮卡。
+ * @implementation 仅在提交旁问后展示问题摘要、运行状态与有界回答区，不再额外堆叠第二输入框。
+ * @updated 2026-11-29T18:30:00+08:00
  */
-import { useId, useLayoutEffect, useRef } from 'react';
-import { X } from 'lucide-react';
+import { useId } from 'react';
+import { LoaderCircle, MessageCircleQuestion, Square, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
-import { Textarea } from '@/components/ui/textarea';
+import { FieldError } from '@/components/ui/field';
 import { useUiTranslation } from '@/i18n';
-import type { CommandPane } from './hooks/use-session-commands';
+import type { SideCard } from './hooks/use-session-commands';
 import { Markdown } from './markdown';
-import { useComposerKeymap } from './use-composer-keymap';
 import { commandError } from './session-command-errors';
 
 export function SessionCommandPane({
-  pane,
-  planBlocked,
-  onChange,
-  onSubmit,
+  card,
   onStop,
-  onClear,
   onClose,
 }: {
-  pane: CommandPane;
-  planBlocked: boolean;
-  onChange: (text: string) => void;
-  onSubmit: () => void;
+  card: SideCard;
   onStop: () => void;
-  onClear: () => void;
   onClose: () => void;
 }) {
   const { t } = useUiTranslation('chat');
   const id = useId();
-  const input = useRef<HTMLTextAreaElement>(null);
-  const side = pane.name === 'btw';
-  const pending = pane.state.status === 'pending';
-  const blocked = !side && planBlocked;
-  const failed = pane.state.status === 'error';
-  const invalid = pane.state.status === 'tooLong';
-  const focus = pane.focus;
-  useLayoutEffect(() => {
-    const element = input.current;
-    if (!element || element.closest('[inert]')) return;
-    element.focus({ preventScroll: true });
-    element.setSelectionRange(element.value.length, element.value.length);
-  }, [focus]);
-  const keymap = useComposerKeymap({
-    consumeCompletion: () => false,
-    onSubmit: () => {
-      if (!pending && !blocked && pane.text.trim()) onSubmit();
-    },
-    onEscape: () => {
-      if (!pending || side) onClose();
-    },
-  });
+  const pending = card.state.status === 'pending';
 
   return (
     <section className="session-command-pane" aria-labelledby={`${id}-title`}>
-      <header className="flex items-start justify-between gap-3">
-        <div>
-          <h2 id={`${id}-title`}>{t(side ? 'commands.sideTitle' : 'commands.planTitle')}</h2>
-          <FieldDescription id={`${id}-help`}>
-            {t(side ? 'commands.sideHelp' : 'commands.planHelp')}
-          </FieldDescription>
-        </div>
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          aria-label={t('commands.close')}
-          disabled={pending && !side}
-          onClick={onClose}
-        >
-          <X aria-hidden="true" />
-        </Button>
-      </header>
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!pending && !blocked && pane.text.trim()) onSubmit();
-        }}
-      >
-        <Field data-invalid={invalid || undefined}>
-          <FieldLabel htmlFor={`${id}-input`}>
-            {t(side ? 'commands.question' : 'commands.goal')}
-          </FieldLabel>
-          <Textarea
-            id={`${id}-input`}
-            ref={input}
-            className="min-h-16 max-h-28"
-            rows={2}
-            value={pane.text}
-            readOnly={pending}
-            aria-invalid={invalid || undefined}
-            aria-describedby={`${id}-help ${id}-keyboard${invalid ? ` ${id}-validation` : ''}`}
-            onChange={(event) => onChange(event.target.value)}
-            onCompositionStart={keymap.onCompositionStart}
-            onCompositionEnd={keymap.onCompositionEnd}
-            onKeyDown={keymap.onKeyDown}
-          />
-          {invalid ? (
-            <FieldError id={`${id}-validation`}>
-              {t(side ? 'commands.sideTooLong' : 'draft.tooLong')}
-            </FieldError>
-          ) : null}
-        </Field>
-        <span id={`${id}-keyboard`} className="sr-only">
-          {t('commands.keyboard')}
-        </span>
-        {blocked && !pending ? (
-          <p className="text-sm text-muted-foreground">{t('commands.planBlocked')}</p>
-        ) : null}
-        {failed && pane.state.status === 'error' ? (
-          <FieldError>
-            {commandError(
-              pane.state.cause,
-              t(side ? 'commands.sideFailed' : 'commands.planFailed'),
-              t,
-            )}
-          </FieldError>
-        ) : null}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground" role="status">
-            {pending
-              ? t(side ? 'commands.sidePending' : 'commands.planPending')
-              : pane.state.status === 'cancelled'
-                ? t('commands.sideStopped')
-                : ''}
+      <header className="session-command-header">
+        <div className="session-command-header-main">
+          <span id={`${id}-title`} className="composer-command-pill" data-command="btw">
+            <MessageCircleQuestion aria-hidden="true" />
+            <span>{t('commands.sideTitle')}</span>
+          </span>
+          <p className="session-command-question" title={card.question}>
+            {card.question}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            {side && (pane.text || pane.state.status !== 'idle') ? (
-              <Button type="button" size="sm" variant="ghost" onClick={onClear}>
-                {t('commands.clearSide')}
-              </Button>
-            ) : null}
-            {side && pending ? (
-              <Button
-                key="stop"
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={(event) => {
-                  event.preventDefault();
-                  onStop();
-                }}
-              >
-                {t('commands.stopSide')}
-              </Button>
-            ) : (
-              <Button
-                key="submit"
-                type="submit"
-                size="sm"
-                disabled={blocked || pending || !pane.text.trim()}
-              >
-                {t(side ? 'commands.ask' : 'commands.startPlan')}
-              </Button>
-            )}
-          </div>
         </div>
-      </form>
-      {pane.state.status === 'answered' ? (
+        <div className="session-command-actions">
+          {pending ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={(event) => {
+                event.preventDefault();
+                onStop();
+              }}
+            >
+              <Square data-icon="inline-start" aria-hidden="true" />
+              {t('commands.stopSide')}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t('commands.clearSide')}
+            title={t('commands.clearSide')}
+            onClick={onClose}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+      </header>
+      {pending ? (
+        <p className="session-command-status" role="status">
+          <LoaderCircle className="animate-spin" aria-hidden="true" />
+          <span>{t('commands.sidePending')}</span>
+        </p>
+      ) : card.state.status === 'cancelled' ? (
+        <p className="session-command-status" role="status">
+          {t('commands.sideStopped')}
+        </p>
+      ) : card.state.status === 'error' ? (
+        <FieldError>{commandError(card.state.cause, t('commands.sideFailed'), t)}</FieldError>
+      ) : card.state.status === 'answered' ? (
         <div
           className="session-command-answer"
           role="region"
           tabIndex={0}
           aria-label={t('commands.answer')}
         >
-          <p className="text-xs text-muted-foreground" role="status">
-            {t(
-              pane.state.value.contextLimited ? 'commands.contextLimited' : 'commands.answerReady',
-            )}
-          </p>
-          {pane.state.value.answer.trim() ? <Markdown text={pane.state.value.answer} /> : null}
+          {card.state.value.contextLimited ? (
+            <p className="text-xs text-muted-foreground mb-1" role="status">
+              {t('commands.contextLimited')}
+            </p>
+          ) : (
+            <span className="sr-only" role="status">
+              {t('commands.answerReady')}
+            </span>
+          )}
+          {card.state.value.answer.trim() ? <Markdown text={card.state.value.answer} /> : null}
         </div>
       ) : null}
     </section>

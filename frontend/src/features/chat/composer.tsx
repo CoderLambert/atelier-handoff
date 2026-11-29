@@ -7,7 +7,7 @@ import { useUiTranslation } from '@/i18n';
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowUp, Paperclip, Plus } from 'lucide-react';
 import { composerTextLimit, formatMessageText } from '@shared/message-quotes';
-import { modelSupportsImageInput, type Draft, type ReasoningEffort, type Run } from '@shared/types';
+import type { Draft, ReasoningEffort, Run } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
@@ -32,7 +32,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { TextEnhanceAction } from '@/features/text-enhancement/text-enhance-action';
 import { useTextEnhancement } from '@/features/text-enhancement/use-text-enhancement';
 import { useComposerCommandInput } from './hooks/use-composer-command-input';
-import { SessionCommandMenu, type SessionCommandMenuProps } from './session-command-menu';
+import {
+  SessionCommandButtons,
+  SessionCommandOverlay,
+  type SessionCommandsHandle,
+  type SlashCommandPopoverHandle,
+} from './session-command-menu';
 import { ComposerInputHelp, ComposerModeHelp } from './composer-help';
 
 export type { DraftChange } from './hooks/use-composer-attachments';
@@ -63,7 +68,7 @@ export function Composer({
   newSession?: boolean;
   draft: Draft;
   taskPlanRun?: Run;
-  commands?: SessionCommandMenuProps;
+  commands?: SessionCommandsHandle;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   editingMessage?: boolean;
   draftActionError?: string;
@@ -90,10 +95,9 @@ export function Composer({
     [externalInputRef],
   );
   const pickerKeyHandlerRef = useRef<ExtensionPickerHandle>(null);
+  const slashKeyHandlerRef = useRef<SlashCommandPopoverHandle>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const sendLock = useRef(false);
-  const dragDepth = useRef(0);
-  const [dragging, setDragging] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [error, setError] = useState<ComposerError>();
   const errorText = composerErrorText(error, t);
@@ -133,10 +137,11 @@ export function Composer({
     removing,
     pendingOperations,
     busy,
-    canUpload,
     fileAccept,
-    imageInputAllowed,
     hasUnsupportedImageAttachment,
+    dragging,
+    dragHandlers,
+    handlePaste,
     queueUpload,
     removeAttachment,
     dismissUpload,
@@ -150,6 +155,7 @@ export function Composer({
     attachmentsAllowed,
     archived,
     submitting,
+    onNotice: (key) => setError({ type: 'notice', key }),
     onError: (error) => setError({ type: 'attachment', error }),
   });
   const enhancement = useTextEnhancement({
@@ -163,10 +169,13 @@ export function Composer({
       return true;
     },
   });
-  const commandInput = useComposerCommandInput(draft.text, Boolean(commands), (text) =>
-    onDraftChange((previous) => ({ ...previous, text })),
+  const commandInput = useComposerCommandInput(
+    draft.text,
+    Boolean(commands),
+    commands?.activeCommand ?? null,
+    (text) => onDraftChange((previous) => ({ ...previous, text })),
   );
-  const dropAllowed = !commandInput.transient && canUpload && draft.attachmentIds.length < 20;
+  const { dropAllowed, ...dragProps } = dragHandlers(commandInput.transient);
   const canSendMessage =
     !archived &&
     directoryAvailable &&
@@ -179,14 +188,28 @@ export function Composer({
   const canSendCommand =
     commandInput.command &&
     !commands?.planPending &&
-    (commandInput.command.name !== 'btw' || !commands?.sideUnavailable);
+    (commandInput.command.name === 'btw' ? !commands?.sideUnavailable : !commands?.planBlocked);
   const canSend =
     commandInput.transient || commandInput.command ? Boolean(canSendCommand) : canSendMessage;
+  const exitCommandMode = () => {
+    commandInput.clear();
+    commands?.deactivate();
+  };
   const keymap = useComposerKeymap({
     insertRunId,
-    consumeCompletion: (event) =>
-      !commandInput.transient && (pickerKeyHandlerRef.current?.handleKeyDown(event) ?? false),
-    onEscape: commandInput.transient ? commandInput.clear : undefined,
+    consumeCompletion: (event) => {
+      if (commandInput.slashQuery !== null && slashKeyHandlerRef.current?.handleKeyDown(event))
+        return true;
+      if (commandInput.inMode && event.key === 'Backspace' && !commandInput.text) {
+        event.preventDefault();
+        exitCommandMode();
+        return true;
+      }
+      return (
+        !commandInput.transient && (pickerKeyHandlerRef.current?.handleKeyDown(event) ?? false)
+      );
+    },
+    onEscape: commandInput.transient ? exitCommandMode : undefined,
     onSubmit: (runId) => void submit(runId),
   });
   useLayoutEffect(() => {
@@ -197,9 +220,13 @@ export function Composer({
   }, [input, commandInput.text]);
   async function submit(insertIntoRunId?: string) {
     if (commandInput.transient || commandInput.command) {
-      if (canSendCommand && commandInput.command && commands?.open(commandInput.command)) {
+      if (canSendCommand && commandInput.command && commands) {
         enhancement.cancel();
-        commandInput.clear();
+        const submitted = await commands.submit(
+          commandInput.command.name,
+          commandInput.command.argument,
+        );
+        if (submitted) commandInput.clear();
       }
       return;
     }
@@ -221,38 +248,7 @@ export function Composer({
       className="composer chat-composer"
       aria-label={t('composer.writeTask')}
       data-file-drag={dragging}
-      onDragEnter={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return;
-        event.preventDefault();
-        dragDepth.current += 1;
-        setDragging(true);
-      }}
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = dropAllowed ? 'copy' : 'none';
-      }}
-      onDragLeave={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return;
-        dragDepth.current = Math.max(0, dragDepth.current - 1);
-        if (!dragDepth.current) setDragging(false);
-      }}
-      onDrop={(event) => {
-        if (!event.dataTransfer.types.includes('Files') && !event.dataTransfer.files.length) return;
-        event.preventDefault();
-        event.stopPropagation();
-        dragDepth.current = 0;
-        setDragging(false);
-        if (commandInput.transient) return;
-        if (!canUpload || pendingOperations.current) {
-          setError({
-            type: 'notice',
-            key: !attachmentsAllowed ? 'composer.attachmentsDisabled' : 'composer.dropBusy',
-          });
-          return;
-        }
-        queueUpload(event.dataTransfer.files);
-      }}
+      {...dragProps}
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
@@ -296,6 +292,17 @@ export function Composer({
         />
       ) : null}
       <div className="composer-box">
+        <SessionCommandOverlay
+          commands={commands}
+          slashQuery={commandInput.slashQuery}
+          activeCommand={commandInput.activeCommand}
+          keyHandlerRef={slashKeyHandlerRef}
+          onSelect={(name) => {
+            commandInput.clear();
+            commands?.activate(name);
+          }}
+          onExit={exitCommandMode}
+        />
         <ComposerModeHelp mode={mode} readonlyProfile={readonlyProfile} />
         <ComposerContextChips
           contextPaths={draft.contextPaths}
@@ -358,40 +365,26 @@ export function Composer({
               ? 'input-help chat-composer-error composer-edit-help'
               : 'input-help chat-composer-error'
           }
-          placeholder={t('composer.placeholder')}
+          placeholder={t(
+            commandInput.activeCommand === 'plan'
+              ? 'commands.planPlaceholder'
+              : commandInput.activeCommand === 'btw'
+                ? 'commands.sidePlaceholder'
+                : 'composer.placeholder',
+          )}
           title={t('composer.inputHint')}
           onCompositionStart={keymap.onCompositionStart}
           onCompositionEnd={keymap.onCompositionEnd}
           onKeyDown={keymap.onKeyDown}
-          onPaste={(event) => {
-            const text = event.clipboardData.getData('text/plain');
-            if (commandInput.blocksAttachments(text)) return;
-            const files = Array.from(event.clipboardData.files)
-              .filter((file) => file.type === 'image/png' || file.type === 'image/jpeg')
-              .map((file, index) => {
-                const extension = file.type === 'image/png' ? 'png' : 'jpg';
-                const name = t('composer.screenshotName', {
-                  timestamp: Date.now(),
-                  number: index + 1,
-                  extension,
-                });
-                return new File([file], name, { type: file.type });
-              });
-            if (!files.length) return;
-            if (!event.clipboardData.getData('text/plain')) event.preventDefault();
-            if (!imageInputAllowed || !canUpload || pendingOperations.current) {
-              const key = !imageInputAllowed
-                ? 'composer.imageInputUnsupported'
-                : !attachmentsAllowed
-                  ? 'composer.attachmentsDisabled'
-                  : 'composer.pasteBusy';
-              setError({ type: 'notice', key });
-              return;
-            }
-            queueUpload(files);
-          }}
+          onPaste={(event) =>
+            handlePaste(
+              event,
+              commandInput.blocksAttachments(event.clipboardData.getData('text/plain')),
+            )
+          }
           onChange={(event) => {
             enhancement.cancel();
+            commands?.clearError();
             commandInput.change(event.target.value);
           }}
         />
@@ -449,8 +442,8 @@ export function Composer({
             >
               <Paperclip data-icon="inline-start" aria-hidden="true" />
             </Button>
-            {commands ? <SessionCommandMenu {...commands} /> : null}
-            {!commandInput.transient ? <TextEnhanceAction action={enhancement} /> : null}
+            {commands ? <SessionCommandButtons {...commands} /> : null}
+            {!commandInput.transient ? <TextEnhanceAction action={enhancement} compact /> : null}
             <SessionSkillsControl
               compact
               canChangePolicy={!newSession}

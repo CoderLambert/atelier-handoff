@@ -4,7 +4,7 @@
  * @updated 2026-11-26T00:06:59+08:00
  */
 import { useRef } from 'react';
-import { Sparkles, X } from 'lucide-react';
+import { Puzzle, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -72,7 +72,7 @@ export function SessionSkillsControl({
           aria-label={t('inheritance.sessionTitle')}
           title={t('inheritance.sessionTitle')}
         >
-          <Sparkles data-icon="inline-start" aria-hidden="true" />
+          <Puzzle data-icon={compact ? undefined : 'inline-start'} aria-hidden="true" />
           {compact ? null : t('inheritance.sessionTitle')}
         </Button>
       </DialogTrigger>

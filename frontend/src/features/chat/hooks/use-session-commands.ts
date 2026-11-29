@@ -1,7 +1,7 @@
 /**
- * @file 管理会话命令的临时输入、旁问取消和规划提交。
- * @implementation 按会话持有一个工作面板和一个旁问请求；规划重试复用相同请求的幂等键。
- * @updated 2026-11-29T16:30:00+08:00
+ * @file 管理会话命令的模式切换、旁问结果浮卡与规划提交。
+ * @implementation 复用主输入框作为命令输入源，旁问结果以独立浮卡呈现；规划重试复用相同请求的幂等键。
+ * @updated 2026-11-29T18:30:00+08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { composerTextLimit } from '@shared/message-quotes';
@@ -14,16 +14,18 @@ import type { Draft } from '@shared/types';
 import { useAskSideQuestion } from '@/use-query/sessions/use-ask-side-question';
 import { useStartPlan } from '@/use-query/sessions/use-start-plan';
 
-type State =
-  | { status: 'idle' | 'pending' | 'cancelled' | 'tooLong' }
+export type SideCardState =
+  | { status: 'pending' | 'cancelled' | 'tooLong' }
   | { status: 'error'; cause: unknown }
   | { status: 'answered'; value: SideAnswer };
-export type CommandPane = {
-  name: SessionCommandName;
-  text: string;
-  state: State;
-  focus: number;
+
+export type SideCard = {
+  question: string;
+  state: SideCardState;
+  id: number;
 };
+
+export type CommandBarError = { status: 'tooLong' } | { status: 'error'; cause: unknown };
 
 export function useSessionCommands({
   sessionId,
@@ -40,11 +42,13 @@ export function useSessionCommands({
   getDraft: () => Draft;
   onReturnFocus: () => void;
 }) {
-  const [pane, setPane] = useState<CommandPane>();
+  const [activeCommand, setActiveCommand] = useState<SessionCommandName | null>(null);
+  const [sideCard, setSideCard] = useState<SideCard>();
+  const [commandError, setCommandError] = useState<CommandBarError>();
   const sideRequest = useRef<AbortController | undefined>(undefined);
   const planRequest = useRef(false);
   const planAttempt = useRef<{ fingerprint: string; key: string } | undefined>(undefined);
-  const focusSequence = useRef(0);
+  const sideSequence = useRef(0);
   const { mutateAsync: startPlan, isPending: planPending } = useStartPlan(sessionId);
   const { mutateAsync: ask, reset: resetAsk } = useAskSideQuestion(sessionId);
 
@@ -60,40 +64,86 @@ export function useSessionCommands({
   useEffect(() => {
     if (enabled && !sideBlocked) return;
     abortSide();
-    setPane((previous) => (!enabled || previous?.name === 'btw' ? undefined : previous));
+    if (!enabled) {
+      setActiveCommand(null);
+      setSideCard(undefined);
+      setCommandError(undefined);
+      return;
+    }
+    setActiveCommand((prev) => (prev === 'btw' ? null : prev));
+    setSideCard(undefined);
   }, [abortSide, enabled, sideBlocked]);
 
-  const send = useCallback(
-    async ({ name, text, focus }: CommandPane) => {
-      if (!enabled || planRequest.current || sideRequest.current) return;
+  const activate = useCallback(
+    (name: SessionCommandName) => {
+      if (!enabled || planRequest.current) return false;
+      if (name === 'btw' && (sideBlocked || sideRequest.current)) return false;
+      setCommandError(undefined);
+      setActiveCommand((current) => (current === name ? null : name));
+      onReturnFocus();
+      return true;
+    },
+    [enabled, onReturnFocus, sideBlocked],
+  );
+
+  const deactivate = useCallback(() => {
+    setActiveCommand(null);
+    setCommandError(undefined);
+  }, []);
+
+  const clearError = useCallback(() => {
+    setCommandError(undefined);
+  }, []);
+
+  const submit = useCallback(
+    async (name: SessionCommandName, text: string): Promise<boolean> => {
+      if (!enabled || planRequest.current) return false;
       const argument = text.trim();
-      if (!argument) return;
-      const update = (state: State) =>
-        setPane((current) =>
-          current?.name === name && current.focus === focus ? { ...current, state } : current,
-        );
+      if (!argument) return false;
+
       if (name === 'btw') {
-        if (sideBlocked) return;
+        if (sideBlocked || sideRequest.current) return false;
         const input = sideQuestionSchema.safeParse({ question: argument });
-        if (!input.success) return update({ status: 'tooLong' });
+        if (!input.success) {
+          setCommandError({ status: 'tooLong' });
+          return false;
+        }
+        abortSide();
+        const id = ++sideSequence.current;
         const controller = new AbortController();
         sideRequest.current = controller;
-        update({ status: 'pending' });
-        try {
-          const value = await ask({ ...input.data, signal: controller.signal });
-          if (sideRequest.current === controller) update({ status: 'answered', value });
-        } catch (cause) {
-          if (sideRequest.current === controller) update({ status: 'error', cause });
-        } finally {
-          if (sideRequest.current === controller) {
-            sideRequest.current = undefined;
-            resetAsk();
+        setCommandError(undefined);
+        setActiveCommand(null);
+        setSideCard({ question: argument, state: { status: 'pending' }, id });
+        void (async () => {
+          try {
+            const value = await ask({ ...input.data, signal: controller.signal });
+            if (sideRequest.current === controller) {
+              setSideCard((current) =>
+                current?.id === id ? { ...current, state: { status: 'answered', value } } : current,
+              );
+            }
+          } catch (cause) {
+            if (sideRequest.current === controller) {
+              setSideCard((current) =>
+                current?.id === id ? { ...current, state: { status: 'error', cause } } : current,
+              );
+            }
+          } finally {
+            if (sideRequest.current === controller) {
+              sideRequest.current = undefined;
+              resetAsk();
+            }
           }
-        }
-        return;
+        })();
+        return true;
       }
-      if (planBlocked) return;
-      if (argument.length > composerTextLimit) return update({ status: 'tooLong' });
+
+      if (planBlocked) return false;
+      if (argument.length > composerTextLimit) {
+        setCommandError({ status: 'tooLong' });
+        return false;
+      }
       const { model, effort } = getDraft();
       const body = { text: argument, model, effort };
       const fingerprint = JSON.stringify(body);
@@ -103,75 +153,49 @@ export function useSessionCommands({
           : crypto.randomUUID();
       planAttempt.current = { fingerprint, key };
       planRequest.current = true;
-      update({ status: 'pending' });
+      setCommandError(undefined);
       try {
         await startPlan({ ...body, idempotencyKey: key });
         planAttempt.current = undefined;
-        setPane((current) =>
-          current?.name === name && current.focus === focus ? undefined : current,
-        );
+        setActiveCommand(null);
+        return true;
       } catch (cause) {
-        update({ status: 'error', cause });
+        setCommandError({ status: 'error', cause });
+        return false;
       } finally {
         planRequest.current = false;
       }
     },
-    [ask, enabled, getDraft, planBlocked, resetAsk, sideBlocked, startPlan],
+    [abortSide, ask, enabled, getDraft, planBlocked, resetAsk, sideBlocked, startPlan],
   );
 
-  const open = useCallback(
-    ({ name, argument }: { name: SessionCommandName; argument: string }, seedOnly = false) => {
-      if (!enabled || planRequest.current || (name === 'btw' && sideBlocked)) return false;
-      if (sideRequest.current && name === 'btw') return false;
-      abortSide();
-      const next: CommandPane = {
-        name,
-        text: argument,
-        state: { status: 'idle' },
-        focus: ++focusSequence.current,
-      };
-      setPane(next);
-      if (argument && !seedOnly) void send(next);
-      return true;
-    },
-    [abortSide, enabled, send, sideBlocked],
-  );
+  const stopSide = useCallback(() => {
+    if (!sideCard || sideCard.state.status !== 'pending') return;
+    abortSide();
+    const id = sideCard.id;
+    setSideCard((current) =>
+      current?.id === id ? { ...current, state: { status: 'cancelled' } } : current,
+    );
+  }, [abortSide, sideCard]);
+
+  const closeSide = useCallback(() => {
+    abortSide();
+    setSideCard(undefined);
+    onReturnFocus();
+  }, [abortSide, onReturnFocus]);
 
   return {
-    pane: enabled ? pane : undefined,
+    activeCommand: enabled ? activeCommand : null,
+    sideCard: enabled ? sideCard : undefined,
+    commandError: enabled ? commandError : undefined,
+    planBlocked,
     planPending,
-    sideUnavailable: sideBlocked || (pane?.name === 'btw' && pane.state.status === 'pending'),
-    open,
-    change(text: string) {
-      setPane((current) => current && { ...current, text, state: { status: 'idle' } });
-    },
-    submit() {
-      if (pane) void send(pane);
-    },
-    stop() {
-      if (pane?.name !== 'btw' || pane.state.status !== 'pending') return;
-      abortSide();
-      setPane((current) =>
-        current?.focus === pane.focus ? { ...current, state: { status: 'cancelled' } } : current,
-      );
-    },
-    clear() {
-      abortSide();
-      setPane(
-        (current) =>
-          current && {
-            ...current,
-            text: '',
-            state: { status: 'idle' },
-            focus: ++focusSequence.current,
-          },
-      );
-    },
-    close() {
-      if (planRequest.current) return;
-      abortSide();
-      setPane(undefined);
-      onReturnFocus();
-    },
+    sideUnavailable: sideBlocked || sideCard?.state.status === 'pending',
+    activate,
+    deactivate,
+    clearError,
+    submit,
+    stopSide,
+    closeSide,
   };
 }

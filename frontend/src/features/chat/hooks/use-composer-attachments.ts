@@ -38,6 +38,7 @@ export function useComposerAttachments({
   attachmentsAllowed,
   archived,
   submitting,
+  onNotice,
   onError,
 }: {
   sessionId: string;
@@ -49,12 +50,21 @@ export function useComposerAttachments({
   attachmentsAllowed: boolean;
   archived: boolean;
   submitting: boolean;
+  onNotice?: (
+    key:
+      | 'composer.imageInputUnsupported'
+      | 'composer.attachmentsDisabled'
+      | 'composer.pasteBusy'
+      | 'composer.dropBusy',
+  ) => void;
   onError: (error: AttachmentActionError) => void;
 }) {
   const { t } = useUiTranslation('chat');
   const pendingOperations = useRef(0);
   const [uploads, setUploads] = useState<UploadEntry[]>([]);
   const [removing, setRemoving] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
   const imageInputAllowed = modelSupportsImageInput(activeModel, useGatewayModels(true).data);
   const hasUnsupportedImageAttachment = hasUnsupportedImageAttachments(
     imageInputAllowed,
@@ -149,6 +159,77 @@ export function useComposerAttachments({
     fileAccept: imageInputAllowed ? attachmentAccept : attachmentNonImageAccept,
     imageInputAllowed,
     hasUnsupportedImageAttachment,
+    dragging,
+    dragHandlers(transient: boolean) {
+      const dropAllowed = !transient && canUpload && draft.attachmentIds.length < 20;
+      return {
+        dropAllowed,
+        onDragEnter(event: { dataTransfer: DataTransfer; preventDefault: () => void }) {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          dragDepth.current += 1;
+          setDragging(true);
+        },
+        onDragOver(event: { dataTransfer: DataTransfer; preventDefault: () => void }) {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = dropAllowed ? 'copy' : 'none';
+        },
+        onDragLeave(event: { dataTransfer: DataTransfer }) {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          dragDepth.current = Math.max(0, dragDepth.current - 1);
+          if (!dragDepth.current) setDragging(false);
+        },
+        onDrop(event: {
+          dataTransfer: DataTransfer;
+          preventDefault: () => void;
+          stopPropagation: () => void;
+        }) {
+          if (!event.dataTransfer.types.includes('Files') && !event.dataTransfer.files.length)
+            return;
+          event.preventDefault();
+          event.stopPropagation();
+          dragDepth.current = 0;
+          setDragging(false);
+          if (transient) return;
+          if (!canUpload || pendingOperations.current) {
+            onNotice?.(!attachmentsAllowed ? 'composer.attachmentsDisabled' : 'composer.dropBusy');
+            return;
+          }
+          queueUpload(event.dataTransfer.files);
+        },
+      };
+    },
+    handlePaste(
+      event: { clipboardData: DataTransfer; preventDefault: () => void },
+      blocked: boolean,
+    ) {
+      if (blocked) return;
+      const files = Array.from(event.clipboardData.files)
+        .filter((file) => file.type === 'image/png' || file.type === 'image/jpeg')
+        .map((file, index) => {
+          const extension = file.type === 'image/png' ? 'png' : 'jpg';
+          const name = t('composer.screenshotName', {
+            timestamp: Date.now(),
+            number: index + 1,
+            extension,
+          });
+          return new File([file], name, { type: file.type });
+        });
+      if (!files.length) return;
+      if (!event.clipboardData.getData('text/plain')) event.preventDefault();
+      if (!imageInputAllowed || !canUpload || pendingOperations.current) {
+        onNotice?.(
+          !imageInputAllowed
+            ? 'composer.imageInputUnsupported'
+            : !attachmentsAllowed
+              ? 'composer.attachmentsDisabled'
+              : 'composer.pasteBusy',
+        );
+        return;
+      }
+      queueUpload(files);
+    },
     queueUpload,
     removeAttachment,
     dismissUpload: (id: string) =>

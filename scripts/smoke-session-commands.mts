@@ -70,8 +70,13 @@ const gateway = createServer(async (req, res) => {
       assert.match(content, /KNOWN_42/);
       observed.push('side');
       sendModelReply(res, model, sideAnswer);
-    } else if (!tools.includes('ExitPlanMode') && content.includes('Implement the user-approved plan below.')) {
-      assert.ok(content.includes('Review fixture plan') && content.includes('@private-fixture.txt'));
+    } else if (
+      !tools.includes('ExitPlanMode') &&
+      content.includes('Implement the user-approved plan below.')
+    ) {
+      assert.ok(
+        content.includes('Review fixture plan') && content.includes('@private-fixture.txt'),
+      );
       assert.ok(!content.includes('UNREFERENCED_FILE_BYTES'));
       observed.push('implementation');
       sendModelReply(res, model, 'IMPLEMENTATION_SMOKE_OK');
@@ -214,10 +219,18 @@ try {
     await approve.waitFor();
     assert.ok(!observed.includes('implementation'));
     await approve.click();
-    await page.getByText('IMPLEMENTATION_SMOKE_OK', { exact: true }).waitFor().catch(async (error: unknown) => {
-      console.error('Implementation fixture:', failures, observed, await page.locator('#conversation-content').innerText());
-      throw error;
-    });
+    await page
+      .getByText('IMPLEMENTATION_SMOKE_OK', { exact: true })
+      .waitFor()
+      .catch(async (error: unknown) => {
+        console.error(
+          'Implementation fixture:',
+          failures,
+          observed,
+          await page.locator('#conversation-content').innerText(),
+        );
+        throw error;
+      });
     assert.equal(observed.filter((item) => item === 'implementation').length, 1);
     await page.goto(new URL('/#/settings/models', conversation).href);
     await page.getByRole('combobox', { name: '界面语言', exact: true }).click();
@@ -226,23 +239,18 @@ try {
       BrowserWindow.getAllWindows()[0]?.setSize(1280, 800),
     );
     await page.goto(conversation);
-    const commands = page.getByRole('button', { name: 'Session commands', exact: true });
-    await commands.click();
-    await page.getByRole('menuitem', { name: '/btw Ask a side question', exact: true }).click();
-    const sideInput = page.getByRole('textbox', { name: 'Side question', exact: true });
-    await sideInput.fill('SIDE_QUESTION_SMOKE');
-    await sideInput.press('Enter');
+    await page.getByRole('button', { name: '/btw Ask a side question', exact: true }).click();
+    await composer.fill('SIDE_QUESTION_SMOKE');
+    await composer.press('Enter');
     await page
       .getByRole('region', { name: 'Side question answer', exact: true })
       .getByText(sideAnswer)
       .waitFor();
-    await sideInput.press('Escape');
+    await page.getByRole('button', { name: 'Clear side question', exact: true }).click();
     await page.waitForFunction(() => document.activeElement?.id === 'prompt-input');
-    await commands.click();
-    await page.getByRole('menuitem', { name: '/plan Draft a plan', exact: true }).click();
-    const planInput = page.getByRole('textbox', { name: 'Planning goal', exact: true });
-    await planInput.fill('Draft a second fixture plan, then cancel it');
-    await planInput.press('Enter');
+    await page.getByRole('button', { name: '/plan Draft a plan', exact: true }).click();
+    await composer.fill('Draft a second fixture plan, then cancel it');
+    await composer.press('Enter');
     const cancel = page.getByRole('button', { name: 'Cancel plan', exact: true });
     await cancel.click();
     await page.getByText('Cancelled', { exact: true }).waitFor();
