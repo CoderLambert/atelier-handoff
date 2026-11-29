@@ -93,6 +93,7 @@ function buildStarter(options: {
       event: () => {},
       transaction: <T>(fn: () => T) => fn(),
       gitWorktrees: { forSession: () => undefined },
+      sideChats: { get: () => undefined },
       runReceipts: { find: () => undefined },
       repos: { runs: { findActiveBySession: () => undefined } },
     } as never,

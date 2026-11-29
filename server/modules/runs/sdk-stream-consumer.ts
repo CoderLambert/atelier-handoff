@@ -19,9 +19,11 @@ import type { RunTranscriptLedger } from './run-transcript-ledger.js';
 import type { SdkTaskCoordinator } from './sdk-task-coordinator.js';
 import { sanitizeSdkNotice, SdkNoticeGuard } from './sdk-notice-guard.js';
 
+import type { RunCancelReason } from './run-outcome.js';
+
 export interface LiveRunControls {
   cancellation: AbortController;
-  reason?: 'user' | 'timeout' | 'shutdown';
+  reason?: RunCancelReason;
   stopSubagent?: (id: string) => Promise<void>;
   controlBash?: (toolId: string, action: BashControl['action']) => Promise<void>;
   canInsertNow?: () => boolean;

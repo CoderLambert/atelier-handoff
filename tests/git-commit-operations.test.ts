@@ -130,7 +130,7 @@ async function seedV9(directory: string, variant: 'legacy' | 'current') {
       );
     }
     store.db.prepare('UPDATE git_commit_operations SET rowid=rowid*10').run();
-    store.db.exec(dropV11Schema + dropChannelSchema);
+    store.db.exec('DROP TABLE side_chats;' + dropV11Schema + dropChannelSchema);
   });
   let ddl = await readFile(
     new URL('../server/db/migrations/0009-git-commit-operations.sql', import.meta.url),
@@ -973,7 +973,9 @@ test('v8 upgrade preserves old rows and backup bytes; interrupted v9 DDL rolls b
         rebuildable: [],
       });
       store.db.exec(dropV11Schema + dropChannelSchema);
-      store.db.exec('DROP TABLE git_commit_operations; PRAGMA user_version=8;');
+      store.db.exec(
+        'DROP TABLE side_chats; DROP TABLE git_commit_operations; PRAGMA user_version=8;',
+      );
     });
     const path = join(directory, 'atelier.sqlite');
     const backupPath = join(directory, 'v8-backup.sqlite');

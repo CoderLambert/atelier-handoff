@@ -9,6 +9,7 @@ import type { RunEvent, RunStatus } from '@shared/types';
 import { channelIdSchema } from '@shared/channels';
 import { channelKeys } from '@/use-query/channels/keys';
 import { sessionKeys } from '@/use-query/sessions/keys';
+import { sideChatKeys } from '@/use-query/side-chats/keys';
 import { notifyRunFinished } from '@/notifications';
 import { actions, store } from './store';
 
@@ -79,6 +80,7 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
         keys.trace,
         keys.schedules,
         channelKeys.all,
+        sideChatKeys.all,
         ['snapshot'],
       );
     }
@@ -103,6 +105,9 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       }
       if (event.sessionId) schedule(keys.snapshot(event.sessionId));
       if (event.type === 'message.delta') return;
+      if (event.type.startsWith('session.') && typeof event.payload?.parentSessionId === 'string') {
+        schedule(sideChatKeys.list(event.payload.parentSessionId));
+      }
       if (event.runId) schedule(['trace', event.runId]);
       if (
         event.type.startsWith('run.') ||

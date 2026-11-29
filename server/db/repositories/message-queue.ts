@@ -190,6 +190,9 @@ export function messageQueueRepository(db: BetterSQLite3Database) {
         .where(and(eq(table.sessionId, sessionId), eq(table.withdrawn, 0), isNull(table.delivery)))
         .run();
     },
+    deleteForSession(sessionId: string): void {
+      db.delete(table).where(eq(table.sessionId, sessionId)).run();
+    },
     listSessionPayloads(sessionId: string): string[] {
       return db
         .select({ data: table.data })

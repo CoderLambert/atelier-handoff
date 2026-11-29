@@ -14,17 +14,20 @@ import { json, page } from '../response.js';
 import type { RouteHandler } from '../types.js';
 
 export function createRunRoutes(
-  store: Pick<Store, 'get' | 'list' | 'history' | 'runHistory' | 'repos'>,
+  store: Pick<Store, 'get' | 'list' | 'history' | 'runHistory' | 'repos' | 'sideChats'>,
   controls: RunControls,
 ): RouteHandler {
   return async ({ req, res, url, parts, method }) => {
     if (parts[0] !== 'api' || parts[1] !== 'runs') return false;
-    if (parts.length === 2 && method === 'GET')
+    if (parts.length === 2 && method === 'GET') {
+      const hidden = new Set(store.sideChats.listHiddenSessionIds());
+      const sessionId = url.searchParams.get('sessionId');
       return json(
         res,
         page(
           store
             .list('runs')
+            .filter((run) => sessionId || !hidden.has(run.sessionId))
             .filter((run) =>
               (['sessionId', 'projectId', 'status'] as const).every(
                 (key) => !url.searchParams.get(key) || run[key] === url.searchParams.get(key),
@@ -34,6 +37,7 @@ export function createRunRoutes(
           url,
         ),
       );
+    }
     const id = parts[2];
     if (id === undefined) throw new AppError('NOT_FOUND', '记录不存在或已删除。', 404);
     const run = store.get('runs', id);

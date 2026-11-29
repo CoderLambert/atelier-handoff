@@ -4,6 +4,8 @@
  * @updated 2026-11-28T00:05:00+08:00
  */
 import type { ReactNode } from 'react';
+import type { Snapshot } from '@/api/types';
+import type { SideChatPanelProps } from '@/features/side-chat/types';
 import type { Project, Session } from '@shared/types';
 import type { GitPanelProps } from './git-panel';
 import type { PanelViewProps } from '@/panel-sdk';
@@ -25,6 +27,7 @@ export function WorkspaceRightPanel({
   terminalActive,
   terminalPanel,
   browserPanel,
+  sideChat,
 }: {
   panel: ReturnType<typeof useWorkspacePanel>;
   panelActions: PanelActions;
@@ -37,6 +40,7 @@ export function WorkspaceRightPanel({
   terminalActive: boolean;
   terminalPanel: ReactNode;
   browserPanel: ReactNode;
+  sideChat: Pick<SideChatPanelProps, 'defaultModel' | 'onOpenLink'> & { snapshot?: Snapshot };
 }) {
   if (panel.gitBoard) {
     const board = panel.gitBoard;
@@ -68,6 +72,31 @@ export function WorkspaceRightPanel({
       <PanelHost
         definition={panels.schedule}
         view={panel.buildScheduleView(panelActions, projects, sessions, onOpenSession)}
+      />
+    );
+  }
+  if (panel.activePanel === 'side-chat') {
+    const { snapshot, ...sideChatProps } = sideChat;
+    if (!snapshot) return null;
+    const { id, projectId } = snapshot.session;
+    return (
+      <PanelHost
+        definition={panels.sideChat}
+        view={{
+          instance: {
+            instanceId: `side-chat:${id}`,
+            panelId: 'atelier.side-chat',
+            target: { scope: 'session', projectId, sessionId: id },
+          },
+          ...panelActions,
+          ...sideChatProps,
+          visible: true,
+          parent: snapshot.session,
+          parentWorkspaceId: snapshot.workspace?.id,
+          anchor: panel.sideChatAnchor,
+          onAnchorConsumed: panel.clearSideChatAnchor,
+          onOpenSession,
+        }}
       />
     );
   }

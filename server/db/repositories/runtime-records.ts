@@ -3,7 +3,7 @@
  * @implementation 以 v11 派生列和索引实现活动运行、未结束工具、待审批、运行产物的具名查询，沿用历史 rowid 顺序并经校验映射解码。
  * @updated 2026-11-27T20:10:00+08:00
  */
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import {
   activeStatuses,
@@ -13,14 +13,32 @@ import {
   type ToolCall,
 } from '../../../shared/types.js';
 import { decodeRecord, records } from '../mappers/session-records.js';
-import { artifacts, messages, permissions, runs, tools } from '../schema/session-snapshot.js';
+import {
+  artifacts,
+  attachments,
+  messages,
+  permissions,
+  runs,
+  tools,
+} from '../schema/session-snapshot.js';
 
-const insertionOrder = asc(sql.identifier('rowid'));
+const rowid = sql.identifier('rowid');
+const insertionOrder = asc(rowid);
 const activeToolStatuses = ['running', 'awaiting_permission'] as const;
 
 export function runtimeRecordRepositories(db: BetterSQLite3Database) {
   return {
     runs: {
+      latestBySession(sessionId: string): Run | undefined {
+        const row = db
+          .select({ id: runs.id, data: runs.data })
+          .from(runs)
+          .where(eq(runs.sessionId, sessionId))
+          .orderBy(desc(rowid))
+          .limit(1)
+          .get();
+        return row ? decodeRecord(records.runs, row) : undefined;
+      },
       listActive(): Run[] {
         return db
           .select({ id: runs.id, data: runs.data })
@@ -81,6 +99,16 @@ export function runtimeRecordRepositories(db: BetterSQLite3Database) {
       },
     },
     permissions: {
+      hasPendingBySession(sessionId: string): boolean {
+        return Boolean(
+          db
+            .select({ id: permissions.id })
+            .from(permissions)
+            .where(and(eq(permissions.sessionId, sessionId), eq(permissions.status, 'pending')))
+            .limit(1)
+            .get(),
+        );
+      },
       listPending(): Permission[] {
         return db
           .select({ id: permissions.id, data: permissions.data })
@@ -128,6 +156,18 @@ export function runtimeRecordRepositories(db: BetterSQLite3Database) {
           .orderBy(insertionOrder)
           .all()
           .map((row) => decodeRecord(records.artifacts, row));
+      },
+    },
+    attachments: {
+      hasVisibleBySession(sessionId: string): boolean {
+        return Boolean(
+          db
+            .select({ id: attachments.id })
+            .from(attachments)
+            .where(and(eq(attachments.sessionId, sessionId), eq(attachments.visible, 1)))
+            .limit(1)
+            .get(),
+        );
       },
     },
     messages: {

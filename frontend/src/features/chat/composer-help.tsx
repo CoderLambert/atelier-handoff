@@ -23,13 +23,15 @@ const modeHelp = {
 export function ComposerModeHelp({
   mode,
   readonlyProfile,
+  id = 'composer-mode-help',
 }: {
   mode: ComposerMode;
   readonlyProfile: boolean;
+  id?: string;
 }) {
   const { t } = useUiTranslation('chat');
   return (
-    <p id="composer-mode-help" className="sr-only">
+    <p id={id} className="sr-only">
       {t(readonlyProfile ? 'composer.readonlyAgentHelp' : modeHelp[mode])}
     </p>
   );
@@ -39,19 +41,23 @@ export function ComposerInputHelp({
   mode,
   queueing,
   insertRunId,
+  id = 'input-help',
+  discussion = false,
 }: {
   mode: ComposerMode;
   queueing: boolean;
   insertRunId?: string;
+  id?: string;
+  discussion?: boolean;
 }) {
   const { t } = useUiTranslation('chat');
   return (
-    <p id="input-help" className="sr-only">
+    <p id={id} className="sr-only">
       {t('composer.keyboardHelp', {
         action: t(queueing ? 'composer.queueAction' : 'composer.sendAction'),
         insertHelp: insertRunId ? t('composer.insertShortcut') : '',
       })}{' '}
-      {t('composer.inputHint')} {t(modeFooter[mode])}
+      {t('composer.inputHint')} {t(discussion ? 'sideChat.discussionHelp' : modeFooter[mode])}
     </p>
   );
 }

@@ -4,17 +4,16 @@
  * @updated 2026-11-29T18:30:00+08:00
  */
 import { useState } from 'react';
-import { parseSessionCommand, type SessionCommandName } from '@shared/session-commands';
-import { isTransientCommandText } from '../session-command-model';
+import { isTransientCommandText, parsePlanCommand } from '../session-command-model';
 
 export function useComposerCommandInput(
   draftText: string,
   enabled: boolean,
-  activeCommand: SessionCommandName | null,
+  activeCommand: 'plan' | null,
   writeDraft: (text: string) => void,
 ) {
   const [override, setOverride] = useState<{ text: string; previousDraft: string }>();
-  const [modeText, setModeText] = useState<{ command: SessionCommandName; text: string }>();
+  const [modeText, setModeText] = useState<{ command: 'plan'; text: string }>();
 
   const inMode = enabled && activeCommand !== null;
   const currentModeText = inMode && modeText?.command === activeCommand ? modeText.text : '';
@@ -28,7 +27,7 @@ export function useComposerCommandInput(
       ? trimmedStart.slice(1).toLowerCase()
       : null;
 
-  const parsedInline = !inMode && enabled ? parseSessionCommand(text) : null;
+  const parsedInline = !inMode && enabled ? parsePlanCommand(text) : null;
   const resolvedCommand = inMode
     ? activeCommand && currentModeText.trim()
       ? { name: activeCommand, argument: currentModeText.trim() }
@@ -43,7 +42,7 @@ export function useComposerCommandInput(
     command: resolvedCommand,
     transient: Boolean(inMode || slashOverride),
     blocksAttachments(pastedText: string) {
-      return Boolean(inMode || slashOverride || (enabled && parseSessionCommand(pastedText)));
+      return Boolean(inMode || slashOverride || (enabled && parsePlanCommand(pastedText)));
     },
     clear() {
       setOverride(undefined);

@@ -10,7 +10,7 @@ import type { Store } from './store.js';
 
 type Recovery = ReturnType<SessionSnapshotRepository['readRecovery']>;
 type ResumeStore = Pick<Store, 'get' | 'readTransaction' | 'sessionSnapshots'>;
-type Compatibility = Pick<Run, 'config' | 'executor' | 'agent'>;
+type Compatibility = Pick<Run, 'config' | 'executor' | 'agent' | 'sideChat'>;
 
 function managedLoopback(run: Compatibility): boolean {
   const port = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/u.exec(run.config.gateway)?.[1];
@@ -24,6 +24,10 @@ function compatibilityKey(run: Compatibility, managed = false): string {
       gateway: managed ? 'atelier-managed-shunt' : run.config.gateway,
       executor: run.executor === 'native-v1' ? 'native-v1' : 'project-v1',
       ...(run.agent ? { agentRevisionId: run.agent.revisionId } : {}),
+      ...(run.sideChat && {
+        sideRoute: run.sideChat.routeKey,
+        discussion: run.sideChat.mode === 'discussion',
+      }),
     }),
   );
 }

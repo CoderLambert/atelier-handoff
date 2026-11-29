@@ -4,7 +4,7 @@
  * @updated 2026-11-26T01:00:00+08:00
  */
 import { isWorkspaceLocation, workspaceSessionId } from '@shared/workspace-location';
-export type RoutePanel = 'browser' | 'terminal';
+export type RoutePanel = 'browser' | 'terminal' | 'side-chat';
 export function panelLocation(
   pathname: string,
   sessionId: string | undefined,
@@ -17,14 +17,17 @@ export function panelLocation(
     ? 'browser'
     : pathname.endsWith('/terminal')
       ? 'terminal'
-      : undefined;
+      : pathname.endsWith('/side-chat')
+        ? 'side-chat'
+        : undefined;
   const candidate = state.workspacePanelReturn ?? state.workspaceBrowserReturn;
   const returnPath =
     candidate &&
     isWorkspaceLocation(candidate) &&
     workspaceSessionId(candidate) === sessionId &&
     !candidate.endsWith('/browser') &&
-    !candidate.endsWith('/terminal')
+    !candidate.endsWith('/terminal') &&
+    !candidate.endsWith('/side-chat')
       ? candidate
       : undefined;
   return {

@@ -3,7 +3,7 @@
  * @implementation 保留输入和持久编号，确认后将预览基线提交给运行时。
  * @updated 2026-11-24T03:36:56+08:00
  */
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,6 +14,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { translateError, useUiTranslation } from '@/i18n';
+import type { GitSessionWorkspace, DevelopmentCreate } from '@shared/git-workbench';
+import type { Session } from '@shared/types';
+import type { UseMutationResult } from '@tanstack/react-query';
 import { usePreviewDevelopmentSession } from '@/use-query/git/use-preview-development-session';
 import { useCreateDevelopmentSession } from '@/use-query/git/use-create-development-session';
 import {
@@ -24,21 +27,34 @@ import {
 } from '@shared/git-workbench';
 import { Input } from '@/components/ui/input';
 
-export function CreateDevelopmentSession({
-  projectId,
-  branches,
-  sourceWorktreeId,
-  onBack,
-  onCreated,
-  onBusy,
-}: {
+interface DevelopmentFormProps {
   projectId: string;
   branches: GitBranch[];
   sourceWorktreeId?: string;
   onBack: () => void;
   onCreated: (id: string) => void;
   onBusy: (busy: boolean) => void;
+}
+
+export function CreateDevelopmentSession(props: DevelopmentFormProps) {
+  const create = useCreateDevelopmentSession(props.projectId);
+  return <DevelopmentWorktreeForm {...props} create={create} />;
+}
+
+export function DevelopmentWorktreeForm({
+  projectId,
+  branches,
+  sourceWorktreeId,
+  onBack,
+  onCreated,
+  onBusy,
+  create,
+  linkedOnly = false,
+}: DevelopmentFormProps & {
+  create: UseMutationResult<{ session: Session; workspace: GitSessionWorkspace }, Error, DevelopmentCreate>;
+  linkedOnly?: boolean;
 }) {
+  const startPointId = useId();
   const { t } = useUiTranslation('git');
   const [branch, setBranch] = useState('');
   const [base, setBase] = useState('head');
@@ -46,7 +62,6 @@ export function CreateDevelopmentSession({
   const [mode, setMode] = useState<GitCheckoutMode>('linked');
   const [validation, setValidation] = useState<'branch' | 'base'>();
   const preview = usePreviewDevelopmentSession(projectId);
-  const create = useCreateDevelopmentSession(projectId);
   const review = preview.data;
   const busy = preview.isPending || create.isPending;
 
@@ -134,9 +149,9 @@ export function CreateDevelopmentSession({
             />
           </label>
           <div className="git-field">
-            <label htmlFor="git-start-point">{t('create.base')}</label>
+            <label htmlFor={startPointId}>{t('create.base')}</label>
             <Select value={base} onValueChange={setBase} disabled={busy}>
-              <SelectTrigger id="git-start-point">
+              <SelectTrigger id={startPointId}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -166,7 +181,7 @@ export function CreateDevelopmentSession({
               />
             </label>
           )}
-          <fieldset className="git-checkout-choices" disabled={busy}>
+          {!linkedOnly && <fieldset className="git-checkout-choices" disabled={busy}>
             <legend>{t('create.mode')}</legend>
             <label>
               <input
@@ -189,7 +204,7 @@ export function CreateDevelopmentSession({
             <p className="git-hint">
               {t(mode === 'linked' ? 'create.linkedDetail' : 'create.inPlaceDetail')}
             </p>
-          </fieldset>
+          </fieldset>}
         </>
       )}
       {error || validation ? (

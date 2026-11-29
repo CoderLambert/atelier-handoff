@@ -321,6 +321,7 @@ export function MessageFooter({
           onEdit={actions.onEditMessage}
           onQuote={actions.onQuoteMessage}
           onFork={actions.onForkMessage}
+          onStartSideChat={archived ? undefined : actions.onStartSideChat}
           onRewind={actions.onRewindMessage}
           subsequentMessageCount={hasSubsequent ? 1 : 0}
           rewindDisabledReason={rewindDisabledReason}

@@ -37,6 +37,7 @@ export function createLiveInsertion({
     run: Run,
     current: AppConfig = effectiveConfig(),
   ) {
+    if (run.sideChat) return undefined;
     const parsed = queuedIntent.safeParse(item.intent);
     if (!parsed.success) return undefined;
     const { request, model, scope, skillScope, executor = 'project-v1' } = parsed.data;

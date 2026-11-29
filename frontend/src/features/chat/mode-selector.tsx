@@ -42,12 +42,18 @@ export function ComposerModeSelector({
   mode,
   nativeExecution = false,
   readonlyProfile,
+  controlledOnly = false,
+  editUnavailable = false,
+  helpId = 'composer-mode-help',
   disabled,
   onModeChange,
 }: {
   mode: ComposerMode;
   nativeExecution?: boolean;
   readonlyProfile: boolean;
+  controlledOnly?: boolean;
+  editUnavailable?: boolean;
+  helpId?: string;
   disabled: boolean;
   onModeChange: (mode: ComposerMode) => void;
 }) {
@@ -62,8 +68,8 @@ export function ComposerModeSelector({
         onValueChange={(value) => {
           if (
             value === 'readonly' ||
-            value === 'edit' ||
-            value === 'automatic' ||
+            (value === 'edit' && !editUnavailable) ||
+            (value === 'automatic' && !controlledOnly) ||
             (value === 'native' && nativeExecution && !readonlyProfile)
           )
             onModeChange(value);
@@ -74,7 +80,7 @@ export function ComposerModeSelector({
           className="composer-mode-trigger"
           data-mode={mode}
           aria-label={t('mode.label')}
-          aria-describedby="composer-mode-help"
+          aria-describedby={helpId}
         >
           <SelectValue>
             <Icon data-icon="inline-start" aria-hidden="true" />
@@ -86,6 +92,7 @@ export function ComposerModeSelector({
             <SelectLabel>{t('mode.saved')}</SelectLabel>
             {(['native', 'readonly', 'edit', 'automatic'] as const)
               .filter((value) => value !== 'native' || (nativeExecution && !readonlyProfile))
+              .filter((value) => !controlledOnly || (value !== 'native' && value !== 'automatic'))
               .map((value) => {
                 const option = modes[value];
                 const OptionIcon = option.icon;
@@ -94,13 +101,15 @@ export function ComposerModeSelector({
                     key={value}
                     value={value}
                     textValue={t(option.labelKey)}
-                    disabled={readonlyProfile && value !== 'readonly'}
+                    disabled={(readonlyProfile && value !== 'readonly') || (editUnavailable && value === 'edit')}
                   >
                     <OptionIcon data-icon="inline-start" aria-hidden="true" />
                     <span className="flex flex-col gap-0.5">
                       <span>{t(option.labelKey)}</span>
                       <span className="text-xs text-muted-foreground">
-                        {readonlyProfile && value !== 'readonly'
+                        {editUnavailable && value === 'edit'
+                           ? t('sideChat.worktreeRequired')
+                           : readonlyProfile && value !== 'readonly'
                           ? t('mode.agentReadonly')
                           : t(option.descriptionKey)}
                       </span>

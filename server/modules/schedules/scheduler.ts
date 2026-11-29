@@ -72,7 +72,10 @@ export interface TriggerScheduleResult {
 }
 
 export interface ScheduleSchedulerOptions {
-  store: Pick<Store, 'get' | 'list' | 'update' | 'transaction' | 'event' | 'events' | 'repos'>;
+  store: Pick<
+    Store,
+    'get' | 'list' | 'update' | 'transaction' | 'event' | 'events' | 'repos' | 'sideChats'
+  >;
   createSession(input: {
     projectId: string;
     agentRevisionId?: string;
@@ -169,6 +172,8 @@ export function createScheduleScheduler({
     task: ScheduledTask,
     nowDate: Date,
   ): Promise<{ session: Session; updatedTask: ScheduledTask } | { skipReason: string }> {
+    if (task.targetSessionId && store.sideChats.isHidden(task.targetSessionId))
+      return { skipReason: 'target_missing' };
     if (task.targetMode === 'session') {
       if (!task.targetSessionId) return { skipReason: 'target_missing' };
       try {

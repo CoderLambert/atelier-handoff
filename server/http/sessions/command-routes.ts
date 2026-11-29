@@ -1,15 +1,11 @@
 /**
  * @file 暴露桌面会话命令及方案评审动作。
- * @implementation 复用普通运行的执行槽、幂等回执和事务，旁问不进入消息队列。
+ * @implementation 复用普通运行的执行槽、幂等回执和事务。
  * @updated 2026-11-29T17:18:00+08:00
  */
 import { z } from 'zod';
 import { channelAssistantProjectId } from '../../../shared/channels.js';
-import {
-  planDecisionSchema,
-  sideQuestionSchema,
-  type SideAnswer,
-} from '../../../shared/session-commands.js';
+import { planDecisionSchema } from '../../../shared/session-commands.js';
 import { AppError, type Session } from '../../../shared/types.js';
 import type { StartRun } from '../../modules/runs/create-run.js';
 import { sessionMessageInput } from '../../modules/runs/message-input.js';
@@ -25,33 +21,15 @@ const planStart = sessionMessageInput
 export function createSessionCommandRoutes({
   store,
   createRun,
-  ask,
 }: {
   store: Pick<Store, 'get' | 'update' | 'transaction' | 'event' | 'sessionSnapshots'>;
   createRun: StartRun;
-  ask(session: Session, question: string, signal: AbortSignal): Promise<SideAnswer>;
 }) {
   return async ({ req, res, parts, method }: RouteRequest, session: Session): Promise<boolean> => {
-    if (method !== 'POST') return false;
+    if (method !== 'POST' || parts[4] !== 'plan') return false;
     if (session.projectId === channelAssistantProjectId || session.status !== 'active')
       throw new AppError('SESSION_COMMAND_UNAVAILABLE', '此会话不能使用桌面命令。', 403);
     res.setHeader('Cache-Control', 'no-store');
-    if (parts.length === 5 && parts[4] === 'btw') {
-      const { question } = sideQuestionSchema.parse(await body(req));
-      const controller = new AbortController();
-      const cancel = () => controller.abort();
-      res.once('close', cancel);
-      if (res.destroyed) cancel();
-      try {
-        const answer = await ask(session, question, controller.signal);
-        return res.destroyed ? true : json(res, answer);
-      } catch (error) {
-        if (res.destroyed) return true;
-        throw error;
-      } finally {
-        res.off('close', cancel);
-      }
-    }
     if (parts.length === 5 && parts[4] === 'plan') {
       const input = planStart.parse(await body(req));
       return json(

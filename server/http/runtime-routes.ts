@@ -15,7 +15,8 @@ import type { CommitAnalysisSessions } from '../modules/git/commit-analysis-sess
 import type { DevelopmentWorktrees } from '../modules/git/development-worktrees.js';
 import type { ProjectService } from '../modules/projects/service.js';
 import type { RunControls } from '../modules/runs/controls.js';
-import type { createSideQuestions } from '../modules/sessions/side-questions.js';
+import { createSideChats } from '../modules/sessions/side-chats.js';
+import type { SessionOperations } from '../modules/sessions/operations.js';
 import type { StartRun } from '../modules/runs/create-run.js';
 import type { ScheduleScheduler } from '../modules/schedules/scheduler.js';
 import type { ScheduleService } from '../modules/schedules/service.js';
@@ -47,6 +48,7 @@ import { createAttachmentRoutes } from './sessions/attachment-routes.js';
 import { createSessionCommandRoutes } from './sessions/command-routes.js';
 import { createSessionMessageRoutes } from './sessions/message-routes.js';
 import { createSessionRoutes } from './sessions/routes.js';
+import { createSideChatRoutes } from './sessions/side-chat-routes.js';
 import { createTaskPlanningRoutes } from './settings/task-planning.js';
 import { createSettingsRoutes } from './settings/routes.js';
 import { createSkillRoutes } from './skills/routes.js';
@@ -80,7 +82,7 @@ export function buildRuntimeRoutes(deps: {
   snapshot: ReturnType<typeof createGetSessionSnapshot>;
   forks: SessionForks;
   createRun: StartRun;
-  sideQuestions: ReturnType<typeof createSideQuestions>;
+  operations: SessionOperations;
   queue: QueueActions;
   files: FileRecords;
   attachments: SessionAttachments;
@@ -90,15 +92,17 @@ export function buildRuntimeRoutes(deps: {
   permissions: PermissionService;
 }): RouteHandler[] {
   const { store, files } = deps;
+  const desktopLinux = deps.desktopPaired && process.platform === 'linux';
   return [
     createScheduleTriggerRoutes(deps.schedules, deps.scheduleScheduler),
-    createTerminalRoutes(deps.terminals),
+    createTerminalRoutes(deps.terminals, (id) => store.sideChats.get(id)?.promoted === false),
     createTextEnhancementRoutes(deps.gateway),
     createBootstrapRoutes({
       store,
       projects: deps.projects,
       gateway: deps.gateway,
       csrfToken: deps.csrfToken,
+      sideChatEnabled: desktopLinux,
     }),
     createEventRoutes(store, deps.streams),
     createSkillRoutes({
@@ -113,6 +117,7 @@ export function buildRuntimeRoutes(deps: {
       gateway: deps.gateway,
       isShuttingDown: deps.isShuttingDown,
       workspaceLayout: store.workspaceLayout,
+      isHiddenSideChat: (id) => store.sideChats.isHidden(id),
       gitMultiCommitPreferences: store.gitMultiCommitPreferences,
       shortcutPreferences: store.shortcutPreferences,
       rtkSettings: deps.rtkSettings,
@@ -145,6 +150,7 @@ export function buildRuntimeRoutes(deps: {
       isShuttingDown: deps.isShuttingDown,
     }),
     deps.projectRoute,
+    ...(desktopLinux ? [createSideChatRoutes(createSideChats(deps))] : []),
     createSessionRoutes({
       store,
       lifecycle: deps.lifecycle,
@@ -152,14 +158,9 @@ export function buildRuntimeRoutes(deps: {
       forks: deps.forks,
       worktrees: deps.worktrees,
       messages: createSessionMessageRoutes({ store, createRun: deps.createRun, queue: deps.queue }),
-      commands:
-        deps.desktopPaired && process.platform === 'linux'
-          ? createSessionCommandRoutes({
-              store,
-              createRun: deps.createRun,
-              ask: deps.sideQuestions.ask,
-            })
-          : undefined,
+      commands: desktopLinux
+        ? createSessionCommandRoutes({ store, createRun: deps.createRun })
+        : undefined,
       attachments: createAttachmentRoutes({
         directory: store.directory,
         files,

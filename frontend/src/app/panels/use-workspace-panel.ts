@@ -17,6 +17,7 @@ import {
   readGitRepositoryPreference,
   rememberGitRepository,
 } from '@/features/git/repository-preference';
+import type { SideChatAnchorIntent } from '@/features/side-chat/types';
 import type { TerminalLaunchIntent } from '@/features/terminal';
 import { activateTerminalRuntime } from '@/features/terminal/terminal-client';
 import { useTerminalCapabilities } from '@/use-query/terminal/use-terminal-capabilities';
@@ -57,6 +58,8 @@ export function useWorkspacePanel({
   const gitTrigger = useRef<HTMLButtonElement>(null);
   const browserTrigger = useRef<HTMLButtonElement>(null);
   const terminalTrigger = useRef<HTMLButtonElement>(null);
+  const sideChatTrigger = useRef<HTMLButtonElement>(null);
+  const [sideChatAnchor, setSideChatAnchor] = useState<SideChatAnchorIntent>();
   const [terminalLaunch, setTerminalLaunch] = useState<TerminalLaunchIntent>();
   const [collapsedPanel, setCollapsedPanel] = useState<string>();
   const [expandedPanel, setExpandedPanel] = useState<string>();
@@ -66,6 +69,7 @@ export function useWorkspacePanel({
   }, [capabilities.data?.runtimeId]);
   useEffect(() => {
     setTerminalLaunch(undefined);
+    setSideChatAnchor((current) => (current?.parentId === sessionId ? current : undefined));
   }, [sessionId]);
   const activePanel = gitBoard ? 'git' : schedulePanel ? 'schedule' : route.routePanel;
   const panelKey =
@@ -187,13 +191,27 @@ export function useWorkspacePanel({
     if (route.routePanel === panel) return;
     setExpandedPanel(undefined);
     void navigate({
-      to: panel === 'browser' ? '/sessions/$sessionId/browser' : '/sessions/$sessionId/terminal',
+      to:
+        panel === 'browser'
+          ? '/sessions/$sessionId/browser'
+          : panel === 'terminal'
+            ? '/sessions/$sessionId/terminal'
+            : '/sessions/$sessionId/side-chat',
       params: { sessionId },
       replace: Boolean(route.routePanel),
       state: {
         workspacePanelReturn: route.contentPath,
       },
     });
+  }
+  function openSideChatFromMessage(messageId: string) {
+    if (!sessionId || busyRef.current) return;
+    setSideChatAnchor({
+      parentId: sessionId,
+      anchorMessageId: messageId,
+      idempotencyKey: crypto.randomUUID(),
+    });
+    openRoute('side-chat');
   }
   function openTerminal() {
     if (busyRef.current) return;
@@ -224,7 +242,9 @@ export function useWorkspacePanel({
             ? gitTrigger
             : activePanel === 'terminal'
               ? terminalTrigger
-              : browserTrigger;
+              : activePanel === 'side-chat'
+                ? sideChatTrigger
+                : browserTrigger;
         trigger.current?.focus({ preventScroll: true });
       });
   }
@@ -261,6 +281,14 @@ export function useWorkspacePanel({
     terminalLaunch,
     toggleTerminal: () => (activePanel === 'terminal' ? toggleRight() : openTerminal()),
     openTerminal,
+    sideChatTrigger,
+    sideChatAnchor,
+    openSideChatFromMessage,
+    clearSideChatAnchor: (idempotencyKey: string) =>
+      setSideChatAnchor((current) =>
+        current?.idempotencyKey === idempotencyKey ? undefined : current,
+      ),
+    toggleSideChat: () => (activePanel === 'side-chat' ? toggleRight() : openRoute('side-chat')),
     rightCollapsed,
     fullWindow,
     canDock,

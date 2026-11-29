@@ -10,8 +10,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type Ref,
 } from 'react';
-import { ClipboardList, MessageCircleQuestion, X } from 'lucide-react';
-import type { SessionCommandName } from '@shared/session-commands';
+import { ClipboardList, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
@@ -24,7 +23,6 @@ export type SessionCommandsHandle = Pick<
   | 'commandError'
   | 'planBlocked'
   | 'planPending'
-  | 'sideUnavailable'
   | 'activate'
   | 'deactivate'
   | 'clearError'
@@ -36,10 +34,10 @@ export interface SlashCommandPopoverHandle {
 }
 
 const COMMAND_ITEMS: Array<{
-  name: SessionCommandName;
+  name: 'plan';
   slash: string;
-  labelKey: 'commands.planShort' | 'commands.sideShort';
-  descKey: 'commands.planShortHelp' | 'commands.sideShortHelp';
+  labelKey: 'commands.planShort';
+  descKey: 'commands.planShortHelp';
   icon: typeof ClipboardList;
 }> = [
   {
@@ -49,21 +47,13 @@ const COMMAND_ITEMS: Array<{
     descKey: 'commands.planShortHelp',
     icon: ClipboardList,
   },
-  {
-    name: 'btw',
-    slash: '/btw',
-    labelKey: 'commands.sideShort',
-    descKey: 'commands.sideShortHelp',
-    icon: MessageCircleQuestion,
-  },
 ];
 
 export function SessionCommandButtons({
   activeCommand,
-  sideUnavailable,
   planPending,
   activate,
-}: Pick<SessionCommandsHandle, 'activeCommand' | 'sideUnavailable' | 'planPending' | 'activate'>) {
+}: Pick<SessionCommandsHandle, 'activeCommand' | 'planPending' | 'activate'>) {
   const { t } = useUiTranslation('chat');
   return (
     <>
@@ -83,22 +73,6 @@ export function SessionCommandButtons({
       >
         <ClipboardList aria-hidden="true" />
       </Button>
-      <Button
-        type="button"
-        size="icon-xs"
-        variant="ghost"
-        className={cn(
-          'composer-action-btn composer-command-btn',
-          activeCommand === 'btw' && 'is-active',
-        )}
-        aria-label={t('commands.menuSide')}
-        aria-pressed={activeCommand === 'btw'}
-        title={`${t('commands.menuSide')} — ${t('commands.sideShortHelp')}`}
-        disabled={planPending || (sideUnavailable && activeCommand !== 'btw')}
-        onClick={() => activate('btw')}
-      >
-        <MessageCircleQuestion aria-hidden="true" />
-      </Button>
     </>
   );
 }
@@ -107,47 +81,41 @@ function SessionCommandBar({
   activeCommand,
   planBlocked,
   planPending,
-  sideUnavailable,
   error,
   statusId,
   onClose,
 }: {
-  activeCommand: SessionCommandName;
+  activeCommand: 'plan';
   planBlocked: boolean;
   planPending: boolean;
-  sideUnavailable: boolean;
   error?: SessionCommandsHandle['commandError'];
   statusId: string;
   onClose: () => void;
 }) {
   const { t } = useUiTranslation('chat');
-  const side = activeCommand === 'btw';
-  const Icon = side ? MessageCircleQuestion : ClipboardList;
-  const blocked = !side && planBlocked && !planPending;
+  const blocked = planBlocked && !planPending;
   const errorText =
     error?.status === 'tooLong'
-      ? t(side ? 'commands.sideTooLong' : 'draft.tooLong')
+      ? t('draft.tooLong')
       : error?.status === 'error'
-        ? commandError(error.cause, t(side ? 'commands.sideFailed' : 'commands.planFailed'), t)
+        ? commandError(error.cause, t('commands.planFailed'), t)
         : '';
 
   return (
     <div className="composer-command-bar" data-command={activeCommand}>
       <span className="composer-command-pill">
-        <Icon aria-hidden="true" />
-        <span>{t(side ? 'commands.sideShort' : 'commands.planShort')}</span>
+        <ClipboardList aria-hidden="true" />
+        <span>{t('commands.planShort')}</span>
       </span>
       <span id={statusId} className="composer-command-hint" role={errorText ? 'alert' : 'status'}>
         {errorText ? (
           <span className="text-destructive">{errorText}</span>
-        ) : planPending && !side ? (
+        ) : planPending ? (
           t('commands.planPending')
         ) : blocked ? (
           t('commands.planBlocked')
-        ) : side && sideUnavailable ? (
-          t('commands.unavailable')
         ) : (
-          t(side ? 'commands.sideShortHelp' : 'commands.planShortHelp')
+          t('commands.planShortHelp')
         )}
       </span>
       <Button
@@ -157,7 +125,7 @@ function SessionCommandBar({
         className="composer-command-close"
         aria-label={t('commands.close')}
         title={t('commands.close')}
-        disabled={planPending && !side}
+        disabled={planPending}
         onClick={onClose}
       >
         <X aria-hidden="true" />
@@ -168,16 +136,14 @@ function SessionCommandBar({
 
 export function SlashCommandPopover({
   query,
-  sideUnavailable,
   planPending,
   onSelect,
   onDismiss,
   keyHandlerRef,
 }: {
   query: string | null;
-  sideUnavailable: boolean;
   planPending: boolean;
-  onSelect: (name: SessionCommandName) => void;
+  onSelect: (name: 'plan') => void;
   onDismiss: () => void;
   keyHandlerRef: Ref<SlashCommandPopoverHandle>;
 }) {
@@ -223,7 +189,7 @@ export function SlashCommandPopover({
         if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
           const item = visibleItems[activeIndex];
           if (!item) return false;
-          const disabled = planPending || (item.name === 'btw' && sideUnavailable);
+          const disabled = planPending;
           if (disabled) return true;
           event.preventDefault();
           onSelect(item.name);
@@ -232,7 +198,7 @@ export function SlashCommandPopover({
         return false;
       },
     }),
-    [activeIndex, onDismiss, onSelect, planPending, sideUnavailable, visibleItems],
+    [activeIndex, onDismiss, onSelect, planPending, visibleItems],
   );
 
   if (!visibleItems.length) return null;
@@ -241,7 +207,7 @@ export function SlashCommandPopover({
     <div className="slash-command-popover" role="listbox" aria-label={t('commands.menu')}>
       {visibleItems.map((item, index) => {
         const Icon = item.icon;
-        const disabled = planPending || (item.name === 'btw' && sideUnavailable);
+        const disabled = planPending;
         const active = index === activeIndex;
         return (
           <button
@@ -285,10 +251,10 @@ export function SessionCommandOverlay({
 }: {
   commands?: SessionCommandsHandle;
   slashQuery: string | null;
-  visibleCommand: SessionCommandName | null;
+  visibleCommand: 'plan' | null;
   statusId: string;
   keyHandlerRef: Ref<SlashCommandPopoverHandle>;
-  onSelect: (name: SessionCommandName) => void;
+  onSelect: (name: 'plan') => void;
   onExit: () => void;
 }) {
   if (!commands) return null;
@@ -297,7 +263,6 @@ export function SessionCommandOverlay({
       {slashQuery !== null ? (
         <SlashCommandPopover
           query={slashQuery}
-          sideUnavailable={commands.sideUnavailable}
           planPending={commands.planPending}
           keyHandlerRef={keyHandlerRef}
           onSelect={onSelect}
@@ -309,7 +274,6 @@ export function SessionCommandOverlay({
           activeCommand={visibleCommand}
           planBlocked={commands.planBlocked}
           planPending={commands.planPending}
-          sideUnavailable={commands.sideUnavailable}
           error={commands.commandError}
           statusId={statusId}
           onClose={onExit}

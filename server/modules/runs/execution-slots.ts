@@ -14,7 +14,7 @@ export function createExecutionSlots({
   hasPending,
   usingForkSource,
 }: {
-  store: Pick<Store, 'list' | 'get' | 'repos'>;
+  store: Pick<Store, 'list' | 'get' | 'repos' | 'sideChats' | 'gitWorktrees'>;
   directory(session: Session): string;
   assertUnlocked(path: string): void;
   hasPending(sessionId: string): boolean;
@@ -23,12 +23,24 @@ export function createExecutionSlots({
   const sameSessionRunning = (id: string) => store.repos.runs.hasActiveBySession(id);
 
   function assertExecutionSlot(sessionId: string, path: string) {
-    assertUnlocked(path);
+    const side = store.sideChats.get(sessionId);
+    const discussion = side?.mode === 'discussion' && !side.promoted;
+    if (!discussion) assertUnlocked(path);
     const active = store.repos.runs.listActive();
     if (
       active.some((run) => {
         const other = run.workspacePath ?? store.get('projects', run.projectId).path;
-        return run.sessionId === sessionId || (path !== other && directoriesOverlap(path, other));
+        return (
+          run.sessionId === sessionId ||
+          (!discussion &&
+            run.sideChat?.mode !== 'discussion' &&
+            ((path !== other && directoriesOverlap(path, other)) ||
+              (path === other && run.sideChat?.mode === 'project' && run.mode === 'edit') ||
+              (path === other &&
+                side?.mode === 'project' &&
+                !side.promoted &&
+                store.gitWorktrees.forSession(sessionId)?.mode === 'linked')))
+        );
       })
     )
       throw new AppError(

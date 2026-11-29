@@ -3,11 +3,13 @@
  * @implementation 管理输入、发送锁和运行操作。编辑或发送时取消增强，写回前复核当前草稿。
  * @updated 2026-11-28T17:50:11+08:00
  */
+import { ComposerStopButton } from './composer-stop-button';
 import { useUiTranslation } from '@/i18n';
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowUp, Paperclip, Plus } from 'lucide-react';
 import { composerTextLimit, formatMessageText } from '@shared/message-quotes';
 import type { Draft, ReasoningEffort, Run } from '@shared/types';
+import type { SideChatMode } from '@shared/side-chat';
 import type { Snapshot } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
@@ -45,6 +47,7 @@ export type { DraftChange } from './hooks/use-composer-attachments';
 export function Composer({
   snapshot,
   newSession = false,
+  sideChatMode,
   draft,
   taskPlanRun,
   commands,
@@ -66,6 +69,7 @@ export function Composer({
 }: {
   snapshot: Snapshot;
   newSession?: boolean;
+  sideChatMode?: SideChatMode;
   draft: Draft;
   taskPlanRun?: Run;
   commands?: SessionCommandsHandle;
@@ -86,6 +90,10 @@ export function Composer({
   submitting: boolean;
 }) {
   const { t } = useUiTranslation('chat');
+  const inputId = useId();
+  const scopedId = (id: string) => sideChatMode ? `${id}-${inputId}` : id;
+  const discussion = sideChatMode === 'discussion';
+  const readonlySideChat = Boolean(sideChatMode && (discussion || snapshot.workspace?.mode !== 'linked' || snapshot.workspace.state !== 'ready'));
   const [input, setInput] = useState<HTMLTextAreaElement | null>(null);
   const bindInput = useCallback(
     (element: HTMLTextAreaElement | null) => {
@@ -107,16 +115,21 @@ export function Composer({
     archived,
     nativeAvailable,
     readonlyProfile,
-    mode,
-    contextAllowed,
-    attachmentsAllowed,
-    directoryAvailable,
+    mode: defaultModePolicy,
+    contextAllowed: contextCapability,
+    attachmentsAllowed: attachmentCapability,
+    directoryAvailable: directoryReady,
     run,
     hasQueuedMessages,
     queueing,
-    insertRunId,
+    insertRunId: insertableRunId,
   } = selectComposerPolicy(snapshot, draft, nativeExecution);
-  const skillsDisabled = archived || submitting;
+  const mode = readonlySideChat ? 'readonly' : sideChatMode && defaultModePolicy === 'automatic' ? 'edit' : defaultModePolicy;
+  const contextAllowed = !discussion && contextCapability;
+  const attachmentsAllowed = discussion || attachmentCapability;
+  const directoryAvailable = discussion || directoryReady;
+  const insertRunId = sideChatMode ? undefined : insertableRunId;
+  const skillsDisabled = discussion || archived || submitting;
   const skillMode = mode === 'native' || mode === 'automatic' ? mode : 'controlled';
   const skillScope: SessionSkillScope = newSession
     ? { type: 'draft', projectId: snapshot.project.id, mode: skillMode }
@@ -153,6 +166,7 @@ export function Composer({
     activeModel: draft.model ?? defaultModel,
     onDraftChange,
     attachmentsAllowed,
+    imageOnly: discussion,
     archived,
     submitting,
     onNotice: (key) => setError({ type: 'notice', key }),
@@ -178,7 +192,7 @@ export function Composer({
   const visibleCommand =
     commandInput.activeCommand ??
     (commandInput.slashQuery === null ? (commandInput.command?.name ?? null) : null);
-  const commandStatusId = 'chat-composer-command-status';
+  const commandStatusId = scopedId('chat-composer-command-status');
   const planPending = commands?.planPending === true;
   const { dropAllowed, ...dragProps } = dragHandlers(commandInput.transient);
   const canSendMessage =
@@ -187,14 +201,14 @@ export function Composer({
     !submitting &&
     !planPending &&
     !busy &&
-    !agent?.issues.length &&
+    (discussion || !agent?.issues.length) &&
     !quoteTooLong &&
     !hasUnsupportedImageAttachment &&
     Boolean(draft.text.trim());
   const canSendCommand =
     commandInput.command &&
     !planPending &&
-    (commandInput.command.name === 'btw' ? !commands?.sideUnavailable : !commands?.planBlocked);
+    !commands?.planBlocked;
   const canSend =
     commandInput.transient || commandInput.command ? Boolean(canSendCommand) : canSendMessage;
   const exitCommandMode = () => {
@@ -311,9 +325,9 @@ export function Composer({
           }}
           onExit={exitCommandMode}
         />
-        <ComposerModeHelp mode={mode} readonlyProfile={readonlyProfile} />
+        {!discussion && <ComposerModeHelp id={scopedId('composer-mode-help')} mode={mode} readonlyProfile={readonlyProfile} />}
         <ComposerContextChips
-          contextPaths={draft.contextPaths}
+          contextPaths={discussion ? [] : draft.contextPaths}
           attachmentIds={draft.attachmentIds}
           stagedAttachments={
             newSession
@@ -340,7 +354,7 @@ export function Composer({
         />
         <label
           className={cn('composer-label', !archived && !editingMessage && 'sr-only')}
-          htmlFor="prompt-input"
+          htmlFor={scopedId('prompt-input')}
         >
           {archived
             ? t('composer.archivedLabel')
@@ -349,7 +363,7 @@ export function Composer({
               : t('composer.continue')}
         </label>
         {editingMessage ? (
-          <p id="composer-edit-help" className="composer-edit-help">
+          <p id={scopedId('composer-edit-help')} className="composer-edit-help">
             {t('composer.editHelp')}
           </p>
         ) : null}
@@ -360,7 +374,7 @@ export function Composer({
         />
         <Textarea
           ref={bindInput}
-          id="prompt-input"
+          id={scopedId('prompt-input')}
           rows={1}
           maxLength={composerTextLimit}
           value={commandInput.text}
@@ -371,16 +385,15 @@ export function Composer({
           }
           aria-keyshortcuts={insertRunId ? 'Control+Enter Alt+Enter' : undefined}
           aria-describedby={cn(
-            'input-help chat-composer-error',
-            editingMessage && 'composer-edit-help',
+            scopedId('input-help'),
+            scopedId('chat-composer-error'),
+            editingMessage && scopedId('composer-edit-help'),
             visibleCommand && commandStatusId,
           )}
           placeholder={t(
             commandInput.activeCommand === 'plan'
               ? 'commands.planPlaceholder'
-              : commandInput.activeCommand === 'btw'
-                ? 'commands.sidePlaceholder'
-                : 'composer.placeholder',
+              : discussion ? 'sideChat.inputPlaceholder' : 'composer.placeholder',
           )}
           title={t('composer.inputHint')}
           onCompositionStart={keymap.onCompositionStart}
@@ -398,7 +411,7 @@ export function Composer({
             commandInput.change(event.target.value);
           }}
         />
-        {!commandInput.transient ? (
+        {!discussion && !commandInput.transient ? (
           <fieldset className="chat-extension-fieldset" disabled={archived || submitting}>
             <legend className="sr-only">{t('composer.extensions')}</legend>
             <DraftSessionSkills skills={sessionSkills} disabled={skillsDisabled} />
@@ -422,7 +435,7 @@ export function Composer({
         ) : null}
         <div className="composer-toolbar">
           <div className="composer-toolbar-left">
-            <Button
+            {!discussion && <Button
               type="button"
               variant="ghost"
               size="icon-xs"
@@ -433,7 +446,7 @@ export function Composer({
               onClick={() => setContextOpen(true)}
             >
               <Plus aria-hidden="true" />
-            </Button>
+            </Button>}
             <Button
               type="button"
               variant="ghost"
@@ -453,22 +466,25 @@ export function Composer({
               <Paperclip data-icon="inline-start" aria-hidden="true" />
             </Button>
             {commands ? <SessionCommandButtons {...commands} /> : null}
-            {!commandInput.transient ? <TextEnhanceAction action={enhancement} compact /> : null}
-            <SessionSkillsControl
+            {!sideChatMode && !commandInput.transient ? <TextEnhanceAction action={enhancement} compact /> : null}
+            {!discussion && <SessionSkillsControl
               compact
               canChangePolicy={!newSession}
               skills={sessionSkills}
               activeRun={run?.startedAt ? run : undefined}
               disabled={skillsDisabled}
               selectionCount={draft.extensionSelections?.length ?? 0}
-            />
-            <ComposerModeSelector
+            />}
+            {!discussion && <ComposerModeSelector
               mode={mode}
               nativeExecution={nativeAvailable}
               readonlyProfile={readonlyProfile}
+              controlledOnly={Boolean(sideChatMode)}
+              editUnavailable={readonlySideChat}
+              helpId={scopedId('composer-mode-help')}
               disabled={archived || submitting}
               onModeChange={onModeChange}
-            />
+            />}
           </div>
           <div className="composer-toolbar-right">
             <span
@@ -503,34 +519,7 @@ export function Composer({
                 ''
               )}
             </span>
-            {run ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="composer-stop-button"
-                data-status={stopping ? 'stopping' : run.status}
-                disabled={stopping}
-                onClick={() => onStop(run.id)}
-              >
-                <span
-                  className="composer-stop-icon-wrapper"
-                  data-icon="inline-start"
-                  aria-hidden="true"
-                >
-                  <svg className="composer-stop-spinner" viewBox="0 0 16 16">
-                    <circle className="composer-stop-track" cx="8" cy="8" r="6" />
-                    <circle className="composer-stop-indicator" cx="8" cy="8" r="6" />
-                  </svg>
-                  <span className="composer-stop-square" />
-                </span>
-                {stopping
-                  ? t('composer.stopping')
-                  : hasQueuedMessages
-                    ? t('composer.stopTurn')
-                    : t('composer.stop')}
-              </Button>
-            ) : null}
+            {run && <ComposerStopButton run={run} stopping={stopping} hasQueuedMessages={hasQueuedMessages} onStop={onStop} />}
             <ContextUsagePopover
               sample={selectContextUsage(
                 snapshot.runs,
@@ -563,8 +552,8 @@ export function Composer({
           </div>
         </div>
       </div>
-      <ComposerInputHelp mode={mode} queueing={queueing} insertRunId={insertRunId} />
-      <p id="chat-composer-error" className="chat-composer-error" role="alert">
+      <ComposerInputHelp id={scopedId('input-help')} discussion={discussion} mode={mode} queueing={queueing} insertRunId={insertRunId} />
+      <p id={scopedId('chat-composer-error')} className="chat-composer-error" role="alert">
         {draftActionError ||
           (hasUnsupportedImageAttachment ? t('composer.imageInputUnsupported') : '') ||
           (quoteTooLong ? t('composer.quoteTooLong') : '') ||
@@ -586,7 +575,7 @@ export function Composer({
           event.target.value = '';
         }}
       />
-      {contextOpen && !archived && !submitting && directoryAvailable ? (
+      {!discussion && contextOpen && !archived && !submitting && directoryAvailable ? (
         <ContextPicker
           projectId={snapshot.project.id}
           sessionId={snapshot.workspace ? sessionId : undefined}

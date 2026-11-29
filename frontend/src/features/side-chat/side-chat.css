@@ -1,0 +1,142 @@
+/**
+ * @file 定义侧聊在工作台面板内的布局。
+ * @implementation 使用现有主题令牌布局标签、上下文提示、消息和输入区。
+ * @updated 2026-11-30T00:32+08:00
+ */
+.side-chat-panel,
+.side-chat-content,
+.side-chat-thread {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.side-chat-content {
+  gap: 0;
+}
+
+.side-chat-heading,
+.side-chat-tab-bar,
+.side-chat-context {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border-bottom: 1px solid var(--ui-border-subtle);
+  padding: 6px 12px;
+}
+
+.side-chat-heading {
+  justify-content: space-between;
+  min-height: 43px;
+}
+
+.side-chat-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ui-text-compact);
+  font-weight: 600;
+}
+
+.side-chat-heading svg,
+.side-chat-empty > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.side-chat-tab-bar .side-chat-tab-list {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  justify-content: flex-start;
+  background: transparent;
+  padding: 2px;
+}
+
+.side-chat-tab {
+  display: flex;
+  position: relative;
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: 170px;
+  gap: 2px;
+}
+
+.side-chat-tab:has([data-state='active']) {
+  background: var(--ui-selected);
+  border-radius: var(--radius-md);
+}
+
+.side-chat-feedback {
+  flex: none;
+  padding: 6px 12px;
+  font-size: var(--text-xs);
+  color: var(--ui-muted-foreground);
+}
+
+.side-chat-feedback[role='alert'] {
+  color: var(--ui-destructive);
+}
+
+.side-chat-empty {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: start;
+  gap: 8px;
+  padding: 20px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--ui-text-compact);
+}
+
+.side-chat-empty h3 {
+  color: var(--ui-foreground);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.side-chat-thread .conversation-content.chat-conversation {
+  padding-inline: 12px;
+}
+
+.side-chat-thread .chat-conversation .message-thread {
+  width: 100%;
+  margin-inline: 0;
+}
+
+.side-chat-thread .chat-conversation .user-message .message-body {
+  align-items: flex-start;
+}
+
+.side-chat-thread .chat-conversation .user-message .message-footer {
+  flex-direction: row;
+}
+
+.side-chat-thread .chat-conversation .user-message-bubble {
+  margin-inline: 0;
+  border-end-start-radius: var(--radius-sm);
+  border-end-end-radius: var(--radius-lg);
+}
+
+.side-chat-thread .chat-composer.composer {
+  padding-inline: 12px;
+}
+
+.side-chat-thread .chat-composer .composer-toolbar {
+  flex-wrap: wrap;
+}
+
+.side-chat-thread .chat-composer .composer-toolbar-right {
+  margin-inline-start: auto;
+}
+
+.side-chat-trace {
+  max-height: 85vh;
+  overflow: auto;
+}

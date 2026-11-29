@@ -25,12 +25,14 @@ export function MessageQueue({
   archived,
   available,
   activeRun,
+  allowInsertion = true,
 }: {
   sessionId: string;
   queue: SessionMessageQueue;
   archived: boolean;
   available: boolean;
   activeRun?: Run;
+  allowInsertion?: boolean;
 }) {
   const { t } = useUiTranslation('chat');
   const actions = useSessionMessageQueue(sessionId);
@@ -121,7 +123,7 @@ export function MessageQueue({
                       {deliveryLabel}
                     </span>
                   ) : null}
-                  {item.insertion ? (
+                  {allowInsertion && item.insertion ? (
                     <Button
                       size="xs"
                       variant="outline"

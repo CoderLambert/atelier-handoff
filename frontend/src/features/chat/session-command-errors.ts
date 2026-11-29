@@ -12,10 +12,6 @@ const messages = {
   PLAN_EXECUTION_UNAVAILABLE: 'commands.unavailable',
   SESSION_COMMAND_UNAVAILABLE: 'commands.unavailable',
   SESSION_COMMAND_BUSY: 'commands.planBlocked',
-  SIDE_QUESTION_BUSY: 'commands.sideBusy',
-  SIDE_QUESTION_TIMEOUT: 'commands.sideTimeout',
-  SIDE_QUESTION_OUTPUT_LIMIT: 'commands.sideOutputLimit',
-  SIDE_QUESTION_UNAVAILABLE: 'commands.sideUnavailable',
 } as const;
 
 export function commandError(

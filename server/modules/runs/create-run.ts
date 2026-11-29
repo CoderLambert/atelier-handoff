@@ -42,6 +42,7 @@ import { emptyMessageContext, loadMessageContext } from './load-message-context.
 import { queuedIntent, sessionMessageInput } from './message-input.js';
 import { prepareRunScope } from './prepare-run-scope.js';
 import { resolveTaskPlanning } from './task-plan-guidance.js';
+import { assertSideChatInput, prepareSideChatPolicy } from './side-chat-policy.js';
 import { startAcceptedRun } from './start-accepted-run.js';
 
 type InsertionMode = 'live' | 'priority';
@@ -57,9 +58,10 @@ interface CreateRunOptions {
     | 'transaction'
     | 'gitWorktrees'
     | 'runReceipts'
+    | 'sideChats'
     | 'repos'
   >;
-  worktrees: Pick<DevelopmentWorktrees, 'resolveSession' | 'assertUnlocked'>;
+  worktrees: Pick<DevelopmentWorktrees, 'directory' | 'resolveSession' | 'assertUnlocked'>;
   files: Pick<FileRecords, 'attachmentFile' | 'attachmentContent'>;
   agents: Pick<AgentProfiles, 'requireReady'>;
   extensions: Pick<ProjectExtensions, 'get' | 'resolve'>;
@@ -79,6 +81,7 @@ interface CreateRunOptions {
   probeGateway: boolean;
   isShuttingDown(): boolean;
   isSessionDeleting(id: string): boolean;
+  isSessionConfiguring?(id: string): boolean;
   sameSessionRunning(id: string): boolean;
   assertExecutionSlot(sessionId: string, path: string): void;
   insertionAction(item: PendingSessionMessage, run: Run): InsertionMode | undefined;
@@ -109,6 +112,7 @@ export function createRunStarter({
   probeGateway,
   isShuttingDown,
   isSessionDeleting,
+  isSessionConfiguring = () => false,
   sameSessionRunning,
   assertExecutionSlot,
   insertionAction,
@@ -135,11 +139,24 @@ export function createRunStarter({
     const validateChannelRoute = channelRoute?.validate;
     if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
     if (isSessionDeleting(sessionId)) throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
+    const assertNotConfiguring = () => {
+      if (isSessionConfiguring(sessionId))
+        throw new AppError('SIDE_CHAT_CONFIGURING', '侧聊正在配置工作树，请稍后重试。', 409, true);
+    };
+    assertNotConfiguring();
     const intent = pending ? queuedIntent.parse(pending.intent) : undefined;
     const request = intent?.request ?? sessionMessageInput.parse(raw);
     if (Boolean(request.purpose) !== (command?.kind === 'plan'))
       throw new AppError('SESSION_COMMAND_REQUIRED', '请通过会话命令启动规划。', 400);
     const session = store.get('sessions', sessionId);
+    const sideChat = store.sideChats.get(sessionId);
+    const discussion = sideChat?.mode === 'discussion' && !sideChat.promoted;
+    assertSideChatInput(
+      sideChat,
+      request,
+      Boolean(channelRoute || request.scheduleMeta || (!sideChat?.promoted && command)),
+      session,
+    );
     const assistant = session.projectId === channelAssistantProjectId;
     if (
       assistant &&
@@ -200,7 +217,19 @@ export function createRunStarter({
     if (session.status !== 'active')
       throw new AppError('SESSION_ARCHIVED', '请先恢复归档会话。', 409);
     const project = store.get('projects', session.projectId);
-    const workspacePath = await worktrees.resolveSession(session);
+    const canDeferSide = Boolean(
+      sideChat && !sideChat.promoted && !pending && !retryOf && !command,
+    );
+    const isLeaseBusy = (error: unknown) =>
+      error instanceof AppError && error.code === 'GIT_DIRECTORY_BUSY';
+    let leaseBusy = false;
+    const workspacePath = discussion
+      ? project.path
+      : await worktrees.resolveSession(session).catch((error: unknown) => {
+          if (!canDeferSide || !isLeaseBusy(error)) throw error;
+          leaseBusy = true;
+          return worktrees.directory(session);
+        });
     const binding = store.gitWorktrees.forSession(session.id);
     const { revision, capabilities, bundle, resolvedInput, initialScope, recheckScope } =
       prepareRunScope({
@@ -212,6 +241,7 @@ export function createRunStarter({
         projectId: project.id,
         session,
         request,
+        discussion,
         executor,
         retryOf,
         workspacePath,
@@ -233,6 +263,17 @@ export function createRunStarter({
       selectedConfig.gateway = magpie;
       selectedConfig.managedGateway = false;
     }
+    const side =
+      sideChat &&
+      prepareSideChatPolicy({
+        store,
+        gateway,
+        chat: sideChat,
+        session,
+        selectedConfig,
+        queuedRouteKey: intent?.sideChatRouteKey,
+        wantsWrite: request.mode === 'edit',
+      });
     if (request.attachmentIds.length) {
       let hasImageAttachment = false;
       for (const id of request.attachmentIds) {
@@ -241,6 +282,8 @@ export function createRunStarter({
           throw new AppError('CONTEXT_DENIED', '附件不属于当前会话或已移除。', 403);
         if (attachment.mime === 'image/png' || attachment.mime === 'image/jpeg')
           hasImageAttachment = true;
+        else if (discussion)
+          throw new AppError('SIDE_CHAT_IMAGE_ONLY', '讨论模式只接受图片附件。', 400);
       }
       if (hasImageAttachment) {
         const capabilities = await resolveModelCapabilities(model, selectedConfig);
@@ -254,13 +297,15 @@ export function createRunStarter({
       }
     }
     const planned = initialScope();
-    const validateSession = () => {
+    const validateSession = (checkLease = true) => {
       validateChannelRoute?.();
       if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
       if (isSessionDeleting(sessionId))
         throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
       if (usingMagpie) requireMagpieEnabled();
-      worktrees.assertUnlocked(workspacePath);
+      assertNotConfiguring();
+      side?.validate();
+      if (!discussion && checkLease) worktrees.assertUnlocked(workspacePath);
       const latest = store.get('sessions', sessionId);
       if (latest.status !== 'active') throw new AppError('SESSION_ARCHIVED', '会话已归档。', 409);
       if (latest.agentRevisionId !== session.agentRevisionId)
@@ -304,6 +349,7 @@ export function createRunStarter({
           executor,
           skillScope: bundle?.skillScope,
           skillIds: planned.skills.map(({ id }) => id),
+          ...(side && { sideChatRouteKey: side.metadata.routeKey }),
         },
       );
       accepted(latest);
@@ -318,12 +364,15 @@ export function createRunStarter({
     };
     const shouldQueue = () =>
       !pending && !retryOf && (sameSessionRunning(sessionId) || messageQueue.hasPending(sessionId));
-    if (shouldQueue()) {
-      const result = store.transaction(() => existingReceipt() ?? sendToQueue(validateSession()));
+    const defer = () => {
+      const result = store.transaction(
+        () => existingReceipt() ?? sendToQueue(validateSession(!canDeferSide)),
+      );
       queueChanged(sessionId);
       wakeQueue();
       return result;
-    }
+    };
+    if (leaseBusy || shouldQueue()) return defer();
     if (intent && !reviewScope && planned.scope !== intent.scope)
       throw new AppError(queueScopeChanged, '排队时的授权范围已变化，请复核后继续。', 409);
     if (probeGateway && !(await connection(selectedConfig, usingMagpie)).available)
@@ -344,11 +393,19 @@ export function createRunStarter({
             attachmentIds: request.attachmentIds,
           })
         : emptyMessageContext(resolvedInput);
-    if (binding && (await worktrees.resolveSession(session)) !== workspacePath)
-      throw gitError('WORKTREE_CHANGED', '工作树已变化，请重新发送。');
+    if (!discussion && binding) {
+      try {
+        if ((await worktrees.resolveSession(session)) !== workspacePath)
+          throw gitError('WORKTREE_CHANGED', '工作树已变化，请重新发送。');
+      } catch (error) {
+        if (canDeferSide && isLeaseBusy(error)) return defer();
+        throw error;
+      }
+    }
     const promptMessageId = randomUUID();
     const run: Run = {
-      ...(binding || command ? { workspacePath } : {}),
+      ...(!discussion && (binding || command || side) ? { workspacePath } : {}),
+      ...(side && { sideChat: side.metadata, literalInitialPrompt: true as const }),
       ...(command?.kind === 'implement-plan' ? { literalInitialPrompt: true as const } : {}),
       ...(request.purpose ? { purpose: request.purpose } : {}),
       ...(channelRoute ? { channelRouteRevision: channelRoute.revision } : {}),
@@ -382,12 +439,26 @@ export function createRunStarter({
     const raced = store.transaction(() => {
       const duplicate = existingReceipt();
       if (duplicate) return duplicate;
-      const latest = validateSession();
+      const latest = validateSession(!canDeferSide);
       const currentScope = recheckScope();
       if (currentScope.scope !== planned.scope)
         throw new AppError(queueScopeChanged, '智能体、扩展或浏览器授权已变化。请重新发送。', 409);
       if (shouldQueue()) return sendToQueue(latest);
-      assertExecutionSlot(sessionId, workspacePath);
+      try {
+        if (!discussion && canDeferSide) worktrees.assertUnlocked(workspacePath);
+        assertExecutionSlot(sessionId, workspacePath);
+      } catch (error) {
+        if (
+          side &&
+          !pending &&
+          !retryOf &&
+          !command &&
+          error instanceof AppError &&
+          ['RUN_ACTIVE', 'SERVER_BUSY', 'GIT_DIRECTORY_BUSY'].includes(error.code)
+        )
+          return sendToQueue(latest);
+        throw error;
+      }
       command?.accept?.(workspacePath);
       if (pending) {
         if (reviewScope) {
@@ -403,9 +474,10 @@ export function createRunStarter({
         store.update('attachments', id, { status: 'used' });
       }
       if (currentScope.browserRevision) run.browserRevision = currentScope.browserRevision;
-      run.taskPlanning = assistant
-        ? { mode: 'off' }
-        : resolveTaskPlanning(store.repos.taskPlanning.read(), model, run.agent);
+      run.taskPlanning =
+        assistant || discussion
+          ? { mode: 'off' }
+          : resolveTaskPlanning(store.repos.taskPlanning.read(), model, run.agent);
       store.put('runs', run);
       store.put('messages', {
         id: promptMessageId,
@@ -446,9 +518,10 @@ export function createRunStarter({
           : ''),
       bundle?.mcp,
       planned.skills,
-      revision || validateChannelRoute
+      revision || validateChannelRoute || side
         ? () => {
-            validateChannelRoute?.();
+            if (side) validateSession();
+            else validateChannelRoute?.();
             if (revision) agents.requireReady(project.id, revision.id);
           }
         : undefined,

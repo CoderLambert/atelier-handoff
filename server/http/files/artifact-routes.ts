@@ -9,12 +9,14 @@ import { json, page } from '../response.js';
 import type { RouteHandler } from '../types.js';
 
 export function createArtifactRoutes(
-  store: Pick<Store, 'list'>,
+  store: Pick<Store, 'list' | 'sideChats'>,
   files: Pick<FileRecords, 'content'>,
 ): RouteHandler {
   return async ({ res, url, parts, method }) => {
     if (parts[0] !== 'api' || parts[1] !== 'artifacts' || method !== 'GET') return false;
-    if (parts.length === 2)
+    if (parts.length === 2) {
+      const hidden = new Set(store.sideChats.listHiddenSessionIds());
+      const sessionId = url.searchParams.get('sessionId');
       return json(
         res,
         page(
@@ -22,8 +24,7 @@ export function createArtifactRoutes(
             .list('artifacts')
             .filter(
               (item) =>
-                (!url.searchParams.get('sessionId') ||
-                  item.sessionId === url.searchParams.get('sessionId')) &&
+                (sessionId ? item.sessionId === sessionId : !hidden.has(item.sessionId)) &&
                 (!url.searchParams.get('projectId') ||
                   item.projectId === url.searchParams.get('projectId')),
             )
@@ -31,6 +32,7 @@ export function createArtifactRoutes(
           url,
         ),
       );
+    }
     const id = parts[2];
     if (parts.length !== 4 || id === undefined) return false;
     const { artifact, bytes } = await files.content(id);

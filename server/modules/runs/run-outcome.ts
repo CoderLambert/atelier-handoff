@@ -5,9 +5,11 @@
  */
 import type { RunStatus } from '../../../shared/types.js';
 
+export type RunCancelReason = 'user' | 'timeout' | 'shutdown' | 'route-changed';
+
 interface RunOutcomeInput {
   cleanupUncertain: boolean;
-  cancelReason?: 'user' | 'timeout' | 'shutdown';
+  cancelReason?: RunCancelReason;
   hasFinalResult: boolean;
   failure: string | null;
 }
@@ -20,6 +22,7 @@ interface RunOutcome {
 
 const cancellationOutcomes = {
   user: { status: 'stopped', reason: '用户停止，进程已退出；已发生的修改保留。' },
+  'route-changed': { status: 'interrupted', reason: '模型路线已变更，侧聊运行已停止。' },
   shutdown: { status: 'interrupted', reason: '服务关闭，运行中断。' },
   timeout: { status: 'failed', reason: '执行超过设定时限，已停止。' },
 } satisfies Record<

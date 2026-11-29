@@ -12,6 +12,7 @@ export type ComposerError =
   | {
       type: 'notice';
       key:
+        | 'sideChat.imagesOnly'
         | 'composer.attachmentsDisabled'
         | 'composer.dropBusy'
         | 'composer.pasteBusy'

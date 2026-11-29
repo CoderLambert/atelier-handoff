@@ -6,7 +6,7 @@
 import { useUiTranslation, translateError } from '@/i18n';
 import { useRef, useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
-import { modelSupportsImageInput, type Attachment, type Draft } from '@shared/types';
+import { attachmentImageMime, modelSupportsImageInput, type Attachment, type Draft } from '@shared/types';
 import { attachmentKeys } from '@/use-query/attachments/keys';
 import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
 import { hasUnsupportedImageAttachments } from '../composer-policy';
@@ -36,6 +36,7 @@ export function useComposerAttachments({
   newSession,
   onDraftChange,
   attachmentsAllowed,
+  imageOnly = false,
   archived,
   submitting,
   onNotice,
@@ -48,10 +49,12 @@ export function useComposerAttachments({
   newSession: boolean;
   onDraftChange: DraftChange;
   attachmentsAllowed: boolean;
+  imageOnly?: boolean;
   archived: boolean;
   submitting: boolean;
   onNotice?: (
     key:
+      | 'sideChat.imagesOnly'
       | 'composer.imageInputUnsupported'
       | 'composer.attachmentsDisabled'
       | 'composer.pasteBusy'
@@ -83,6 +86,10 @@ export function useComposerAttachments({
     const available = Math.max(0, 20 - draft.attachmentIds.length);
     if (files.length > available) onError({ type: 'limit' });
     for (const file of Array.from(files).slice(0, available)) {
+      if (imageOnly && !attachmentImageMime(file.name)) {
+        onNotice?.('sideChat.imagesOnly');
+        continue;
+      }
       const entryId = crypto.randomUUID();
       pendingOperations.current += 1;
       setUploads((previous) => [...previous, { id: entryId, name: file.name }]);
@@ -156,7 +163,7 @@ export function useComposerAttachments({
     pendingOperations,
     busy,
     canUpload,
-    fileAccept: imageInputAllowed ? attachmentAccept : attachmentNonImageAccept,
+    fileAccept: imageOnly ? 'image/png,image/jpeg,.png,.jpg,.jpeg' : imageInputAllowed ? attachmentAccept : attachmentNonImageAccept,
     imageInputAllowed,
     hasUnsupportedImageAttachment,
     dragging,

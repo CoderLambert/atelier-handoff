@@ -29,6 +29,7 @@ export function prepareRunScope({
   projectId,
   session,
   request,
+  discussion = false,
   executor,
   retryOf,
   workspacePath,
@@ -43,6 +44,7 @@ export function prepareRunScope({
   projectId: string;
   session: Session;
   request: SessionMessageInput;
+  discussion?: boolean;
   executor: Executor;
   retryOf: string | null;
   workspacePath: string;
@@ -72,7 +74,8 @@ export function prepareRunScope({
       executor === 'project-v1' && request.mode === 'edit' && request.approvalMode === 'automatic',
     );
   const resolveExtensions = () => {
-    if (request.purpose || retryOf || projectId === channelAssistantProjectId) return null;
+    if (discussion || request.purpose || retryOf || projectId === channelAssistantProjectId)
+      return null;
     const context = skillInputs();
     const snapshot = inheritance.snapshot(context, true);
     const selections = resolveSkillSelections(snapshot, request.extensionSelections);
@@ -97,6 +100,7 @@ export function prepareRunScope({
   const resolveScope = (currentBundle: ReturnType<typeof resolveExtensions>) => {
     const skills: RunSkill[] = currentBundle?.skills ?? [];
     const policy =
+      !discussion &&
       !retryOf &&
       projectId !== channelAssistantProjectId &&
       (!capabilities || capabilities.includes('browser'))

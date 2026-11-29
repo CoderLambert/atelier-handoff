@@ -43,15 +43,17 @@ import {
   type LiveInput,
 } from './modules/runs/live-turn-coordinator.js';
 import { finalizeUnfinishedRunTools } from './modules/runs/recovery.js';
-import { RunTranscriptLedger } from './modules/runs/run-transcript-ledger.js';
+import { createStoredTranscriptLedger } from './modules/runs/run-transcript-ledger.js';
 import {
   buildControlledSystemPrompt,
   buildInitialPrompt,
   RunEnvironment,
 } from './modules/runs/run-environment.js';
+import { executeSideDiscussion } from './modules/runs/side-discussion.js';
+import { verifiedSideChatInput, withSideChatSeed } from './modules/runs/side-chat-policy.js';
 import { createRunPlanning } from './modules/runs/task-planning.js';
 import { createRunProcessOwner } from './modules/runs/run-process-owner.js';
-import { resolveRunOutcome } from './modules/runs/run-outcome.js';
+import { resolveRunOutcome, type RunCancelReason } from './modules/runs/run-outcome.js';
 import { RunAcceptanceStop } from './modules/runs/acceptance-stop.js';
 import { consumeSdkStream } from './modules/runs/sdk-stream-consumer.js';
 import { SdkTaskCoordinator } from './modules/runs/sdk-task-coordinator.js';
@@ -65,7 +67,7 @@ export type { AttachmentImages, LiveInput } from './modules/runs/live-turn-coord
 
 interface LiveRun {
   cancellation: AbortController;
-  reason?: 'user' | 'timeout' | 'shutdown';
+  reason?: RunCancelReason;
   done: Promise<void>;
   insert?: (message: LiveInput) => void | Promise<void>;
   hasLiveInputSlot?: () => boolean;
@@ -90,7 +92,7 @@ export interface Runner {
   canInsertNow?(id: string): boolean | undefined;
   controlBash?(runId: string, toolId: string, action: BashControl['action']): Promise<void>;
   stopSubagent?(runId: string, subagentId: string): Promise<void>;
-  stop(id: string): void;
+  stop(id: string, reason?: RunCancelReason): void;
   shutdown(): Promise<void>;
 }
 export class AgentRunner implements Runner {
@@ -118,15 +120,19 @@ export class AgentRunner implements Runner {
   ): Promise<void> {
     const live: LiveRun = { cancellation: new AbortController(), done: Promise.resolve() };
     this.active.set(run.id, live);
-    live.done = this.execute(
-      run,
-      input,
-      live,
-      mcp,
-      skills,
-      validateAgent,
-      images,
-      promptMessageId,
+    live.done = (
+      run.sideChat?.mode === 'discussion'
+        ? executeSideDiscussion({
+            store: this.store,
+            run,
+            input,
+            live,
+            validate: validateAgent,
+            images,
+            promptMessageId,
+            timeout: () => this.cancel(run.id, 'timeout'),
+          })
+        : this.execute(run, input, live, mcp, skills, validateAgent, images, promptMessageId)
     ).finally(() => this.active.delete(run.id));
     return live.done;
   }
@@ -171,8 +177,8 @@ export class AgentRunner implements Runner {
     this.permissions.cancelRun(id);
     live.cancellation.abort();
   }
-  stop(id: string): void {
-    this.cancel(id, 'user');
+  stop(id: string, reason: RunCancelReason = 'user'): void {
+    this.cancel(id, reason);
   }
   async shutdown(): Promise<void> {
     const tasks = [...this.active.entries()];
@@ -380,18 +386,7 @@ export class AgentRunner implements Runner {
         text: '',
         createdAt: now(),
       }).id;
-    const ledger = new RunTranscriptLedger({
-      transaction: (write) => this.store.transaction(write),
-      saveTranscript: (transcript) => this.store.update('runs', run.id, { transcript }),
-      updateMessage: (id, changes) => this.store.update('messages', id, changes),
-      insertTool: (value) => this.store.put('tools', value),
-      updateToolPosition: (id, position) => this.store.update('tools', id, position),
-      emitMessageDelta: (id) =>
-        this.store.event(run.id, run.sessionId, 'message.delta', { messageId: id }),
-      emitToolAnnounced: (id, name) =>
-        this.store.event(run.id, session.id, 'tool.announced', { toolCallId: id, tool: name }),
-      now,
-    });
+    const ledger = createStoredTranscriptLedger(this.store, run);
     const presentQuestion = (question: string) =>
       ledger.recordQuestion(createAssistant(), question);
     let assistantId = ledger.initialize(promptMessageId, createAssistant);
@@ -586,7 +581,7 @@ export class AgentRunner implements Runner {
       this.store.update('runs', run.id, { status: 'running', startedAt: now() });
       this.store.event(run.id, run.sessionId, 'run.status_changed', { status: 'running' });
       connection = query({
-        prompt: turn.input,
+        prompt: run.sideChat ? verifiedSideChatInput(turn.input, verifyCurrent) : turn.input,
         options: {
           cwd: workingDirectory,
           model: modelId,
@@ -602,8 +597,11 @@ export class AgentRunner implements Runner {
             mcpServers,
             planning,
             proposalPermission: proposal?.canUseTool({
-              mcpInputs, matches: (ticket, name, args, useId) => toolGate.matches(ticket, name, args, appToolId(useId)),
-              verifyDispatch, onSaved: () => turn.onClosing(),
+              mcpInputs,
+              matches: (ticket, name, args, useId) =>
+                toolGate.matches(ticket, name, args, appToolId(useId)),
+              verifyDispatch,
+              onSaved: () => turn.onClosing(),
             }),
           }),
           includePartialMessages: true,
@@ -639,7 +637,12 @@ export class AgentRunner implements Runner {
           selectedSkill: !proposal && selectedSkills.length > 0,
           projectInstructions: native ? projectInstructionContext(workingDirectory) : '',
           checkpoint,
-          historyContext: proposal ? proposal.withPreviousDraft(historyContext, recovery?.runs) : historyContext,
+          historyContext:
+            recovery && run.sideChat
+              ? withSideChatSeed(this.store.sideChats.get(session.id), historyContext)
+              : proposal
+                ? proposal.withPreviousDraft(historyContext, recovery?.runs)
+                : historyContext,
           packageNames: [...packages.keys()],
           nativePackagePaths: environment.nativePackagePaths(skills),
           weatherEnabled,
@@ -768,7 +771,8 @@ export class AgentRunner implements Runner {
       this.store.transaction(() => {
         this.store.update('runs', run.id, {
           transcript: ledger.finalize(),
-          ...(proposal && (status !== 'completed' || !proposal.handoffAcknowledged) && { proposal: undefined }),
+          ...(proposal &&
+            (status !== 'completed' || !proposal.handoffAcknowledged) && { proposal: undefined }),
           ...(timing.records.length > 0 && { requestTiming: timing }),
           status,
           endedAt: now(),

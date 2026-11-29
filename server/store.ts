@@ -83,6 +83,9 @@ export class Store {
   get channels() {
     return this.repos.channels;
   }
+  get sideChats() {
+    return this.repos.sideChats;
+  }
   readonly events = new EventEmitter();
   private pendingEvents: RunEvent[] | undefined;
   constructor(readonly directory: string) {

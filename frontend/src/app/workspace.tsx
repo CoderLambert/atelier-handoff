@@ -3,6 +3,7 @@
  * @implementation 组合导航、查询缓存、工作区面板与快捷键宿主，将会话头部、快捷键装配和弹窗抽屉委托给独立子模块。
  * @updated 2026-11-27T12:48:00-06:00
  */
+import { channelAssistantProjectId } from '@shared/channels';
 import {
   lazy,
   Suspense,
@@ -372,6 +373,7 @@ export default function Workspace() {
       />
     ) : null;
 
+  const sideChatAvailable = Boolean(snapshot && snapshot.session.id === sessionId && snapshot.project.id !== channelAssistantProjectId && !snapshot.session.creatingFork);
   const sessionTitle = snapshot?.session.title;
   const shortcutCommands = useWorkspaceShortcuts({
     sessions: ready.data?.sessions ?? [],
@@ -443,6 +445,7 @@ export default function Workspace() {
             terminalActive={terminalActive}
             terminalPanel={terminalPanel}
             browserPanel={browserPanel}
+            sideChat={{ snapshot: sideChatAvailable ? snapshot : undefined, defaultModel: ready.data?.config.model ?? '', onOpenLink: desktop ? handleOpenDesktopLink : undefined }}
           />
         }
         center={
@@ -530,6 +533,10 @@ export default function Workspace() {
                       browserOpen: browserActive && !panel.rightCollapsed,
                       browserTrigger,
                       onToggleBrowser: panel.toggleBrowser,
+                      sideChatOpen: panel.activePanel === 'side-chat' && !panel.rightCollapsed,
+                      sideChatTrigger: panel.sideChatTrigger,
+                      sideChatDisabled: gitBusy || !sideChatAvailable,
+                      onToggleSideChat: panel.toggleSideChat,
                       terminalOpen: terminalActive && !panel.rightCollapsed,
                       terminalTrigger: panel.terminalTrigger,
                       terminalDisabled: gitBusy || panel.terminalLoading,
@@ -663,6 +670,7 @@ export default function Workspace() {
                             focusMessageId={messageId}
                             onSent={cache.revalidateSession}
                             onError={setNotice}
+                            onStartSideChat={sideChatAvailable && snapshot.session.status === 'active' && !gitBusy ? panel.openSideChatFromMessage : undefined}
                             onTrace={nav.openTrace}
                             onOpenSchedule={(taskId) => openSchedule(snapshot.project.id, taskId)}
                             onOpenSession={nav.openSession}

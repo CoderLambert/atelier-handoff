@@ -5,7 +5,7 @@
  */
 import { useUiTranslation, getTranslator, translateError } from '@/i18n';
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, GitFork, Pencil, Quote, RotateCcw } from 'lucide-react';
+import { Check, Copy, GitFork, MessageSquarePlus, Pencil, Quote, RotateCcw } from 'lucide-react';
 import { activeStatuses, type Message } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import { Button } from '@/components/ui/button';
@@ -39,6 +39,7 @@ export function MessageActions({
   onEdit,
   onQuote,
   onFork,
+  onStartSideChat,
   forking,
   forkDisabled,
   onRewind,
@@ -50,6 +51,7 @@ export function MessageActions({
   onEdit?: MessageDraftAction;
   onQuote?: MessageDraftAction;
   onFork?: (messageId: string) => void;
+  onStartSideChat?: (messageId: string) => void;
   forking?: boolean;
   forkDisabled?: boolean;
   onRewind?: MessageDraftAction;
@@ -131,6 +133,18 @@ export function MessageActions({
             onClick={(event) => onEdit(message, event.currentTarget)}
           >
             <Pencil data-icon="inline-start" aria-hidden="true" />
+          </Button>
+        ) : null}
+        {onStartSideChat ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('sideChat.anchorAction')}
+            title={t('sideChat.anchorAction')}
+            onClick={() => onStartSideChat(message.id)}
+          >
+            <MessageSquarePlus aria-hidden="true" />
           </Button>
         ) : null}
         {hasMessageForkAnchor(message) && onFork ? (

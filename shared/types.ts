@@ -102,6 +102,7 @@ export interface Usage {
 
 export interface Run {
   purpose?: 'plan-proposal';
+  sideChat?: { mode: 'discussion' | 'project' | 'promoted'; routeKey: string };
   literalInitialPrompt?: true;
   proposal?: PlanProposal;
   channelRouteRevision?: string;

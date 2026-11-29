@@ -5,6 +5,7 @@
  */
 import { useRef, useState } from 'react';
 import type { Session } from '@shared/types';
+import { channelAssistantProjectId } from '@shared/channels';
 import { workspaceSessionId } from '@shared/workspace-location';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,6 +18,9 @@ import {
 import { translateError, useUiTranslation } from '@/i18n';
 import { useDeleteSession } from '@/use-query/sessions/use-delete-session';
 import { useUpdateSession } from '@/use-query/sessions/use-update-session';
+import { useSideChatTitle } from '@/features/side-chat/use-side-chat-title';
+import { useListSideChats } from '@/use-query/side-chats/use-list-side-chats';
+import { useSideChatActivity } from '@/use-query/side-chats/use-side-chat-activity';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
 import { deleteDraft } from './drafts';
 import type { SessionAction } from './types';
@@ -50,6 +54,20 @@ export function SessionManagementController({
   onClose: () => void;
 }) {
   const { t } = useUiTranslation('workbench');
+  const { t: chat } = useUiTranslation('chat');
+  const titleOf = useSideChatTitle();
+  const deleteTarget =
+    request?.type === 'delete' &&
+    request.session.projectId !== channelAssistantProjectId &&
+    !request.session.creatingFork
+      ? request.session.id
+      : undefined;
+  const sideChats = useListSideChats(deleteTarget);
+  const children = deleteTarget ? (sideChats.data?.threads ?? []) : [];
+  const activity = useSideChatActivity(children.map(({ sessionId }) => sessionId));
+  const checking = Boolean(deleteTarget && (sideChats.isPending || activity.pending));
+  const unavailable = Boolean(deleteTarget && (sideChats.isError || activity.unavailable));
+  const deleteBlocked = checking || unavailable || activity.busy;
   const cache = useWorkspaceCache();
   const updateSession = useUpdateSession();
   const removeSession = useDeleteSession();
@@ -72,7 +90,7 @@ export function SessionManagementController({
   }
 
   async function manageSession(current: SessionActionRequest) {
-    if (managingLock.current) return;
+    if (managingLock.current || (current.type === 'delete' && deleteBlocked)) return;
     managingLock.current = true;
     setManagingSession(true);
     setManagementError('');
@@ -80,6 +98,12 @@ export function SessionManagementController({
       const { type, session: target } = current;
       if (type === 'delete') {
         await deleteDraft(target.id, () => removeSession.mutateAsync(target.id));
+        await Promise.all(
+          children.map(async ({ sessionId }) => {
+            await deleteDraft(sessionId, async () => undefined);
+            cache.removeSessionSnapshot(sessionId);
+          }),
+        );
         if (workspaceSessionId(getCurrentPath()) === target.id) {
           onOpenSession(selectSessionAfterDelete(sessions, target));
         }
@@ -147,7 +171,37 @@ export function SessionManagementController({
           </label>
         ) : null}
         {request?.type === 'delete' ? (
-          <p className="text-sm">{t('session.deleteWarning')}</p>
+          <div className="grid gap-2 text-sm">
+            <p>{t('session.deleteWarning')}</p>
+            {checking && <p role="status">{chat('sideChat.deleteParentChecking')}</p>}
+            {unavailable && (
+              <p role="alert" className="text-destructive">
+                {chat('sideChat.loadFailed')}{' '}
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    void sideChats.refetch();
+                    void activity.retry();
+                  }}
+                >
+                  {chat('sideChat.retry')}
+                </Button>
+              </p>
+            )}
+            {children.length > 0 && (
+              <>
+                <p>{chat('sideChat.deleteParentList')}</p>
+                <ul className="max-h-40 list-disc overflow-auto pl-5">
+                  {children.map((thread) => (
+                    <li key={thread.sessionId}>{titleOf(thread)}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {activity.busy && <p role="status">{chat('sideChat.deleteParentBusy')}</p>}
+          </div>
         ) : null}
         {managementError ? (
           <p role="alert" className="text-sm text-destructive">
@@ -160,7 +214,11 @@ export function SessionManagementController({
           </Button>
           <Button
             variant={request?.type === 'delete' ? 'destructive' : 'default'}
-            disabled={managingSession || (request?.type === 'rename' && !title.trim())}
+            disabled={
+              managingSession ||
+              (request?.type === 'rename' && !title.trim()) ||
+              (request?.type === 'delete' && deleteBlocked)
+            }
             onClick={() => {
               if (request) void manageSession(request);
             }}

@@ -653,6 +653,7 @@ test('v16 channel routes remain stored and upgrade without gaining a verified ro
   first.close();
   const database = new DatabaseSync(join(directory, 'atelier.sqlite'));
   database.exec(`
+    DROP TABLE side_chats;
     ALTER TABLE channel_sessions DROP COLUMN execution_mode;
     ALTER TABLE channel_sessions DROP COLUMN route_revision;
     ALTER TABLE channel_sessions DROP COLUMN assistant_session_id;
@@ -709,7 +710,7 @@ test('v17 route upgrade keeps controlled projects and readonly agent scopes', as
   old.close();
   const database = new DatabaseSync(join(directory, 'atelier.sqlite'));
   database.exec(
-    'ALTER TABLE channel_sessions DROP COLUMN execution_mode; PRAGMA user_version = 17;',
+    'DROP TABLE side_chats; ALTER TABLE channel_sessions DROP COLUMN execution_mode; PRAGMA user_version = 17;',
   );
   database.close();
   const upgraded = new Store(directory);

@@ -20,7 +20,6 @@ import { buildRuntimeRoutes } from './http/runtime-routes.js';
 import { createRuntimeHttpServer } from './http/server.js';
 import { validateTerminalUpgrade } from './http/terminal/upgrade.js';
 import { MessageQueue } from './message-queue.js';
-import { createGatewayService } from './modules/gateway/service.js';
 import { CommitAnalysisSessions } from './modules/git/commit-analysis-sessions.js';
 import { DevelopmentWorktrees } from './modules/git/development-worktrees.js';
 import { createProjectService } from './modules/projects/service.js';
@@ -29,7 +28,6 @@ import { createExecutionSlots } from './modules/runs/execution-slots.js';
 import { createSessionAttachments } from './modules/sessions/attachments.js';
 import { createGetSessionSnapshot } from './modules/sessions/get-session-snapshot.js';
 import { createSessionLifecycle } from './modules/sessions/lifecycle.js';
-import { createSideQuestions } from './modules/sessions/side-questions.js';
 import { createSchedulesRuntime } from './modules/schedules/index.js';
 import { createSessionOperations } from './modules/sessions/operations.js';
 import { createSkillScope } from './modules/skills/scope.js';
@@ -38,6 +36,7 @@ import { registerTerminalTransport } from './modules/terminal/transport.js';
 import { PermissionService } from './permissions.js';
 import { pickProjectDirectory } from './project-picker.js';
 import { RtkSettings } from './rtk-settings.js';
+import { createRuntimeGateway } from './runtime/gateway-runtime.js';
 import { createMessageRuntime } from './runtime/message-runtime.js';
 import type { CreateAppOptions } from './runtime/types.js';
 import { SessionForks } from './session-forks.js';
@@ -80,7 +79,10 @@ export async function createApp(options: CreateAppOptions) {
   const sessionDirectory = (session: Session) => worktrees.directory(session);
   const permissions = new PermissionService(store, options.permissionTtlMs, verifyWorkspace);
   const files = new FileRecords(store);
-  const browserAccess = new DesktopBrowserAccess(store, () => desktopPaired && desktopBrowserEnabled());
+  const browserAccess = new DesktopBrowserAccess(
+    store,
+    () => desktopPaired && desktopBrowserEnabled(),
+  );
   const extensions = new ProjectExtensions(store, desktopPaired);
   extensions.assignLegacyProviders();
   const agents = new AgentProfiles(store, extensions);
@@ -100,7 +102,6 @@ export async function createApp(options: CreateAppOptions) {
     sameSessionRunning: execution.sameSessionRunning,
     isShuttingDown,
   });
-  const schedules = schedulesRuntime.service;
   const runner =
     options.runnerFactory?.(store, permissions, files) ??
     new AgentRunner(
@@ -119,11 +120,7 @@ export async function createApp(options: CreateAppOptions) {
       schedulesRuntime.mcpHost,
     );
   const csrfToken = randomBytes(32).toString('hex');
-  const gateway = createGatewayService({
-    settings: store,
-    nativeExecution,
-    magpie: options.magpie,
-  });
+  const gateway = createRuntimeGateway(store, runner, nativeExecution, options.magpie);
   const unavailableReason = !desktopPaired
     ? 'desktop-required'
     : process.platform !== 'linux' || process.arch !== 'x64'
@@ -153,6 +150,7 @@ export async function createApp(options: CreateAppOptions) {
     hasRunnerFactory: Boolean(options.runnerFactory),
     sessionDirectory,
     isSessionDeleting: operations.isDeleting,
+    isSessionConfiguring: operations.isConfiguring,
     isShuttingDown,
     wakeQueue,
   });
@@ -164,7 +162,6 @@ export async function createApp(options: CreateAppOptions) {
     latestAgent: (projectId, agentId) => agents.card(projectId, agentId),
     queue: readQueue,
   });
-  const sideQuestions = createSideQuestions({ store, gateway, isShuttingDown, isSessionDeleting: operations.isDeleting });
   const lifecycle = createSessionLifecycle({
     store,
     worktrees,
@@ -178,9 +175,8 @@ export async function createApp(options: CreateAppOptions) {
     nativeExecution,
     sameSessionRunning: execution.sameSessionRunning,
     isShuttingDown,
-    onSessionArchived: (id) => schedules.pauseForArchivedSession(id),
-    onSessionDeleting: sideQuestions.cancelSession,
-    onSessionDeleted: (id) => schedules.pauseForDeletedSession(id),
+    onSessionArchived: (id) => schedulesRuntime.service.pauseForArchivedSession(id),
+    onSessionDeleted: (id) => schedulesRuntime.service.pauseForDeletedSession(id),
   });
   const scheduleScheduler = schedulesRuntime.attach({
     createSession: (input) => lifecycle.create(input),
@@ -229,11 +225,11 @@ export async function createApp(options: CreateAppOptions) {
       snapshot,
       forks,
       createRun,
-      sideQuestions,
+      operations,
       queue,
       files,
       attachments,
-      schedules,
+      schedules: schedulesRuntime.service,
       scheduleScheduler,
       runControls,
       permissions,
@@ -257,7 +253,6 @@ export async function createApp(options: CreateAppOptions) {
         queueScheduler.detachRunnerEvents();
         const results = await Promise.allSettled([
           runner.shutdown(),
-          Promise.resolve(sideQuestions.close()),
           gateway.dispose(),
           queueScheduler.waitForDrain(),
           scheduleScheduler.stop(),
@@ -282,19 +277,20 @@ export async function createApp(options: CreateAppOptions) {
     })());
   function prepareDevelopmentRestart(): boolean {
     if (shuttingDown || hasWrites() || terminals.hasActiveProcesses()) return false;
-    if (store.repos.runs.listActive().length || store.repos.messageQueue.listHeads().length || sideQuestions.hasActive()) return false;
+    if (store.repos.runs.listActive().length || store.repos.messageQueue.listHeads().length)
+      return false;
     shuttingDown = true;
     return true;
   }
-  const runtime = {
+  return {
     server,
     store,
     permissions,
     files,
     runner,
-    schedules,
+    schedules: schedulesRuntime.service,
     scheduleScheduler,
     close,
+    prepareDevelopmentRestart,
   };
-  return { ...runtime, prepareDevelopmentRestart };
 }

@@ -50,6 +50,7 @@ const routeTree = root.addChildren([
   page('/sessions/$sessionId/artifacts'),
   page('/sessions/$sessionId/browser'),
   page('/sessions/$sessionId/terminal'),
+  page('/sessions/$sessionId/side-chat'),
   page('/sessions/$sessionId/messages/$messageId'),
   page('/runs'),
   page('/artifacts'),
