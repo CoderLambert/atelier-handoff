@@ -1,7 +1,7 @@
 /**
  * @file 验证真实 Agent SDK 在桌面本机执行策略下使用原生工具。
- * @implementation 使用临时项目和回环模型验证原生读写、真实 Bash 回执中的停滞提示及项目技能加载。
- * @updated 2026-11-22T17:41:05+08:00
+ * @implementation 使用真实 SDK 和回环模型验证项目规则、同轮读取结果交齐后编辑、原生工具回执和停滞提示。
+ * @updated 2026-11-29T23:36:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -63,11 +63,15 @@ test(
     const root = await mkdtemp(join(tmpdir(), 'atelier-native-'));
     const projectPath = join(root, 'project');
     const sibling = join(root, 'sibling.txt');
+    const releaseNote = join(projectPath, 'release.txt');
     const model = 'fixture-native';
     const marker = randomUUID();
+    const releaseMarker = randomUUID();
     const schema = z.object({
       messages: z.array(z.unknown()),
       tools: z.array(z.object({ name: z.string() })),
+      system: z.array(z.object({ text: z.string().optional() })).optional(),
+      tool_choice: z.object({ disable_parallel_tool_use: z.boolean().optional() }).optional(),
     });
     const errors: string[] = [];
     let stage = 0;
@@ -86,11 +90,19 @@ test(
           assert.equal(text.split('NATIVE_PROJECT_INSTRUCTION').length - 1, 1);
           assert.ok(text.includes('NATIVE_AGENTS_TAIL'), 'rules past 8 KiB reach the model');
           assert.ok(text.includes('NATIVE_IMPORTED_RULE'), 'another SDK import still resolves');
+          const system = body.system?.map(({ text: section }) => section).join('\n') ?? '';
+          assert.ok(/互不依赖的只读检查.*同一轮/u.test(system), 'batch independent reads');
+          assert.ok(system.includes('已有且仍有效的结果'), 'reuse current evidence');
+          assert.ok(/依赖前一步结果.*等前置步骤完成/u.test(system), 'wait for dependencies');
+          assert.notEqual(body.tool_choice?.disable_parallel_tool_use, true);
           sendModelReply(res, model, [
             { name: 'Read', id: 'toolu_native_read', input: { file_path: sibling } },
+            { name: 'Read', id: 'toolu_release_read', input: { file_path: releaseNote } },
           ]);
         } else if (stage === 2) {
-          assert.ok(text.includes(marker), 'read returns the sibling file');
+          const results = JSON.stringify(body.messages.at(-1));
+          assert.ok(results.includes(marker), 'read returns the sibling file');
+          assert.ok(results.includes(releaseMarker), 'same request carries the second read result');
           sendModelReply(res, model, [
             {
               name: 'Edit',
@@ -152,6 +164,7 @@ test(
     await writeFile(join(projectPath, 'CLAUDE.md'), '@AGENTS.md\n@./AGENTS.md\n@extra.md');
     await writeFile(join(projectPath, 'extra.md'), 'NATIVE_IMPORTED_RULE\n');
     await writeFile(sibling, marker + '\n');
+    await writeFile(releaseNote, releaseMarker + '\n');
     await new Promise<void>((done) => gateway.listen(0, '127.0.0.1', done));
     const address = gateway.address();
     assert.ok(address && typeof address !== 'string');
@@ -235,6 +248,7 @@ test(
       assert.deepEqual(
         store.list('tools').map(({ name, status }) => [name, status]),
         [
+          ['Read', 'succeeded'],
           ['Read', 'succeeded'],
           ['Edit', 'succeeded'],
           ['Bash', 'succeeded'],

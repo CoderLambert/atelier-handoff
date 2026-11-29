@@ -14,6 +14,8 @@
 
 在「高级设置」中输入或选择模型 ID，可覆盖该模型的模式，亦可恢复继承。拆分提示词全局共用，可以编辑、保存或恢复默认。受控执行和本机信任使用同一份策略。运行中沿用开跑时的设置，之前的清单仍可回看。[生成规则](../server/modules/runs/task-plan-guidance.ts) · [设计与回退](decisions/2026-11-28-task-planning-settings.md)
 
+执行模型按交付阶段合并清单进度，建立或更新时可以同轮发出独立的调查和执行操作。需求改变、阶段受阻或验收完成时更新进度。用户可以在对话里要求更细的跟踪粒度。[进度往返与验收](decisions/2026-11-30-task-plan-progress-round-trips.md)
+
 ## 计划从哪里来
 
 1. **运行时写入计划。** 工作台的 `update_plan` 和 SDK 的 `TodoWrite` 校验条目后，通过同一入口原子替换当前 `Run.plan` 并记录 `plan.updated` 事件。每条有 `content` 和 `status`，状态为 `pending`、`in_progress` 或 `completed`。[计划写入](../server/modules/runs/task-planning.ts)

@@ -1,12 +1,12 @@
 /**
  * @file Verifies the task planning guidance through the real Claude Agent SDK.
- * @implementation Sends controlled readonly and native session requests to an isolated runtime and inspects the loopback model calls and saved plans.
- * @updated 2026-11-28T18:50:22+08:00
+ * @implementation Observes model requests, combined reads and plan writes, and saved plans in isolated controlled and native runs.
+ * @updated 2026-11-30T01:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,6 +35,9 @@ for (const native of [false, true]) {
       const directory = await mkdtemp(join(tmpdir(), 'atelier-plan-generation-'));
       const projectPath = join(directory, 'project');
       await mkdir(projectPath);
+      const evidence = join(projectPath, 'evidence.txt');
+      const receipt = randomUUID();
+      await writeFile(evidence, receipt);
       const requests: unknown[] = [];
       const replies: (() =>
         Parameters<typeof sendModelReply>[2] | Promise<Parameters<typeof sendModelReply>[2]>)[] =
@@ -51,7 +54,10 @@ for (const native of [false, true]) {
         async () => {
           firstResponse();
           await firstReleased;
-          return [{ name: planName, id: 'toolu_plan', input: { steps } }];
+          return [
+            { name: planName, id: 'toolu_plan', input: { steps } },
+            { name: 'Read', id: 'toolu_evidence', input: { file_path: evidence } },
+          ];
         },
         () => '已记录只读排查清单。',
       );
@@ -169,6 +175,9 @@ for (const native of [false, true]) {
         assert.deepEqual(first.run.plan, steps);
         assert.equal(first.plans.length, 1);
         assert.ok(JSON.stringify(requestAt(0).messages).includes(prompt));
+        const sameBatch = JSON.stringify(requestAt(1).messages.at(-1));
+        assert.ok(sameBatch.includes('toolu_plan') && sameBatch.includes('toolu_evidence'));
+        assert.ok(sameBatch.includes(receipt));
         assert.ok(requestAt(0).names.includes(planName));
         assert.ok(requestAt(0).names.includes(todoName));
         assert.equal(
@@ -176,9 +185,14 @@ for (const native of [false, true]) {
           native,
         );
         assert.match(requestAt(0).guidance, /关键材料缺失/);
+        assert.match(requestAt(0).guidance, /依赖和验收阶段时也建立简明清单/);
+        assert.match(requestAt(0).guidance, /按真实交付阶段合并进度/);
+        assert.match(requestAt(0).guidance, /不依赖清单回执的实际工具同轮发出/);
+        assert.doesNotMatch(requestAt(0).guidance, /先调用清单工具.*再开始执行/);
+        assert.match(requestAt(0).guidance, /按用户要求的粒度跟踪/);
         assert.match(
           requestAt(0).tools.find(({ name }) => name === planName)?.description ?? '',
-          /observable completion check/i,
+          /observable completion check.*alongside independent work/i,
         );
 
         const sdkId = app.store.get('sessions', session.id).sdkSessionId;
