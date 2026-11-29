@@ -48,6 +48,7 @@ export function recoverInterruptedRuntime(store: RecoveryStore): void {
       store.event(subagent.runId, subagent.sessionId, 'subagent.finished', { subagent });
     repos.messageQueue.recoverInterrupted();
     repos.telegram.recoverSending();
+    repos.telegram.batches.recover();
     const activeRuns = repos.runs.listActive();
     const orderedInterruptions = new Set(
       activeRuns.filter((run) => run.transcript).map(({ id }) => id),

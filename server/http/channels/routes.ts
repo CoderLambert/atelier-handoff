@@ -18,11 +18,12 @@ import {
   telegramApprovalClaimSchema,
   telegramOutboxRequestSchema,
   telegramControlSchema,
+  telegramControlFinishSchema,
   telegramIngressSchema,
   telegramDeliveryRequestSchema,
   telegramDeliveryResultSchema,
 } from '../../../shared/telegram-lifecycle.js';
-import { createTelegramInbox } from '../../modules/channels/telegram-inbox.js';
+import type { createTelegramInbox } from '../../modules/channels/telegram-inbox.js';
 import { createTelegramOutbox } from '../../modules/channels/telegram-outbox.js';
 import { AppError } from '../../../shared/errors.js';
 import type { createMobileApprovals } from '../../modules/channels/mobile-approvals.js';
@@ -44,8 +45,8 @@ export function createChannelRoutes(
   store: Store,
   routing: ReturnType<typeof createChannelSessionRouting>,
   mobileApprovals: ReturnType<typeof createMobileApprovals>,
+  inbox: ReturnType<typeof createTelegramInbox>,
 ): RouteHandler {
-  const inbox = createTelegramInbox(store, routing);
   const outbox = createTelegramOutbox(store, inbox.requireTransport);
   return async ({ req, res, url, parts, method }) => {
     const [api, resource, sub, channelParam, chatIdParam] = parts;
@@ -108,8 +109,13 @@ export function createChannelRoutes(
         return json(res, await inbox.admit(identity, envelope));
       }
       if (channelParam === 'control') {
-        const { updateId, ...identity } = telegramControlSchema.parse(input);
-        return json(res, { reserved: inbox.reserveControl(identity, updateId) });
+        const { updateId, chatId, hold, ...identity } = telegramControlSchema.parse(input);
+        return json(res, { reserved: inbox.reserveControl(identity, updateId, chatId, hold) });
+      }
+      if (channelParam === 'finish-control') {
+        const { updateId, chatId, ...identity } = telegramControlFinishSchema.parse(input);
+        inbox.finishControl(identity, updateId, chatId);
+        return json(res, { ok: true });
       }
       if (channelParam === 'approvals')
         return json(res, { items: outbox.listApprovals(telegramTransportSchema.parse(input)) });

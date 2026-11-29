@@ -1,7 +1,7 @@
 /**
  * @file 定义 Telegram 持久接收及回复投递的本机协议。
- * @implementation 桌面只提交最小信封和投递回执，运行时解析归属。
- * @updated 2026-11-30T00:00:00+08:00
+ * @implementation 桌面提交最小信封、合批提示与控制边界，运行时解析归属。
+ * @updated 2026-11-30T03:23:36+08:00
  */
 import { z } from 'zod';
 import { channelApprovalPreviewRequestSchema } from './channels.js';
@@ -18,11 +18,18 @@ export const telegramTransportSchema = z.strictObject({
 export const telegramOutboxRequestSchema = telegramTransportSchema.extend({
   locale: uiLocaleSchema.optional(),
 });
-export const telegramControlSchema = telegramTransportSchema.extend({
+const telegramControlUpdateSchema = telegramTransportSchema.extend({
   updateId: z
     .int()
     .positive()
     .max(Number.MAX_SAFE_INTEGER - 1),
+});
+export const telegramControlSchema = telegramControlUpdateSchema.extend({
+  chatId: telegramChatId.optional(),
+  hold: z.boolean().optional(),
+});
+export const telegramControlFinishSchema = telegramControlUpdateSchema.extend({
+  chatId: telegramChatId,
 });
 export const telegramApprovalOfferSchema = channelApprovalPreviewRequestSchema.extend({
   sourceId: z.uuid(),
@@ -41,6 +48,7 @@ export const telegramEnvelopeSchema = z.strictObject({
   sourceMessageId: telegramMessageId,
   privateChat: z.boolean(),
   text: z.string().trim().min(1).max(composerTextLimit),
+  batchable: z.boolean().optional(),
 });
 export const telegramIngressSchema = telegramTransportSchema.extend({
   envelope: telegramEnvelopeSchema,

@@ -27,7 +27,15 @@ export function createTelegramOutbox(
   const repo = store.repos.telegram;
   function content(row: TelegramRow, locale: UiLocale = 'zh-CN'): string[] | undefined {
     const t = (key: keyof typeof desktop) => desktop[key][locale === 'en' ? 1 : 0];
-    if (row.nextPart === 0) return [t('host.channels.telegramQueued')];
+    if (row.batchError) return [t('host.channels.telegramNotAdmitted')];
+    if (row.nextPart === 0) {
+      const count = row.batchId ? repo.batches.members(row.id).length : 1;
+      return [
+        count > 1
+          ? t('host.channels.batchQueued').replace('{{count}}', String(count))
+          : t('host.channels.telegramQueued'),
+      ];
+    }
     if (!row.runId) {
       if (!row.queueId) return undefined;
       const route = store.channels.getSession('telegram', row.chatId);
@@ -159,16 +167,19 @@ export function createTelegramOutbox(
       if (row?.botId !== input.botId)
         throw new AppError('NOT_FOUND', 'Telegram receipt not found.', 404);
       if (input.outcome === 'suppressed') {
-        if (input.part === 0) repo.finishDelivery(row.id, input.part, {});
+        if (input.part === 0 && !row.batchError) repo.finishDelivery(row.id, input.part, {});
         else repo.suppressDelivery(row.id, input.part, 'sending');
       } else if (input.outcome === 'sent') {
         const parts = content(row);
         repo.finishDelivery(row.id, input.part, {
           messageId: input.messageId,
-          final: input.part >= 1 && parts !== undefined && input.part === parts.length,
+          final:
+            Boolean(row.batchError) ||
+            (input.part >= 1 && parts !== undefined && input.part === parts.length),
         });
       } else if (
         input.part === 0 &&
+        !row.batchError &&
         input.outcome === 'unknown' &&
         repo.settleUncertainAcknowledgement(row.id, 'sending')
       ) {

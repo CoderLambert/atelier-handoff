@@ -146,6 +146,10 @@ export const desktop = {
     'Could not reach the Telegram Bot API ({{code}}). Check your network or proxy.',
   ],
   'host.channels.telegramQueued': ['已接收，等待执行。', 'Received; queued for execution.'],
+  'host.channels.batchQueued': [
+    '已将 {{count}} 条消息合并为一轮，等待执行。',
+    'Combined {{count}} messages into one turn; queued for execution.',
+  ],
   'host.channels.telegramCompleted': ['已完成，请在桌面查看结果。', 'Completed; see the desktop.'],
   'host.channels.telegramWithdrawn': ['待办已撤回。', 'The queued message was withdrawn.'],
   'host.channels.telegramStopped': ['已停止。', 'Stopped.'],

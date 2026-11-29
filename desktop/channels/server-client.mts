@@ -1,7 +1,7 @@
 /**
  * @file 桌面端通道模块访问本地 Atelier Server HTTP API 与 SSE 事件流的客户端。
- * @implementation 自动携带桌面配对头与 CSRF 令牌，提供绑定、会话映射、消息触发、运行中止、文本读取及 /api/events 订阅能力。
- * @updated 2026-11-28T11:45:00+08:00
+ * @implementation 携带配对头与 CSRF 令牌，提供通道会话、运行、Telegram 持久接收及控制边界和 SSE 订阅。
+ * @updated 2026-11-30T03:23:36+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -21,6 +21,8 @@ import {
 } from '../../shared/channels.js';
 import {
   telegramApprovalOfferSchema,
+  telegramControlFinishSchema,
+  telegramControlSchema,
   telegramDeliveryOfferSchema,
   type TelegramDeliveryRequest,
   type TelegramDeliveryResult,
@@ -161,12 +163,25 @@ export class ChannelServerClient {
       );
   }
 
-  async reserveTelegramControl(identity: TelegramTransport, updateId: number) {
+  async reserveTelegramControl(
+    identity: TelegramTransport,
+    updateId: number,
+    chatId?: string,
+    hold?: boolean,
+  ): Promise<boolean> {
+    const input = telegramControlSchema.parse({ ...identity, updateId, chatId, hold });
     return z
       .object({ reserved: z.boolean() })
-      .parse(
-        await this.requestJson('POST', '/api/channels/telegram/control', { ...identity, updateId }),
-      ).reserved;
+      .parse(await this.requestJson('POST', '/api/channels/telegram/control', input)).reserved;
+  }
+
+  async finishTelegramControl(
+    identity: TelegramTransport,
+    updateId: number,
+    chatId: string,
+  ): Promise<void> {
+    const input = telegramControlFinishSchema.parse({ ...identity, updateId, chatId });
+    await this.requestJson('POST', '/api/channels/telegram/finish-control', input);
   }
 
   async listTelegramApprovals(identity: TelegramTransport) {

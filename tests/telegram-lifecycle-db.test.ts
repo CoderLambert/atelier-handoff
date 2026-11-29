@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { Store } from '../server/store.js';
+import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
 import { emptyDraft } from '../shared/types.js';
 
 const at = '2026-11-30T04:00:00.000Z';
@@ -31,7 +31,7 @@ const input = (updateId: number, botId = '111') => ({
   createdAt: at,
 });
 
-test('v20 upgrades a v19 database without rewriting existing records and reopens', (t) => {
+test('v21 upgrades a v19 database without rewriting existing records and reopens', (t) => {
   const root = fixture(t);
   const project = {
     id: 'project',
@@ -52,7 +52,7 @@ test('v20 upgrades a v19 database without rewriting existing records and reopens
   const upgraded = new Store(root);
   let id: string;
   try {
-    assert.equal(upgraded.db.prepare('PRAGMA user_version').get()?.user_version, 20);
+    assert.equal(upgraded.db.prepare('PRAGMA user_version').get()?.user_version, LATEST_SCHEMA_VERSION);
     assert.deepEqual(upgraded.get('projects', project.id), project);
     assert.deepEqual(upgraded.repos.telegram.listTracked('111', 10), []);
     id = upgraded.repos.telegram.admit(input(1)).id;

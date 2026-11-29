@@ -367,6 +367,9 @@ export function createRunStarter({
           ...(side && { sideChatRouteKey: side.metadata.routeKey }),
           ...(channelRoute && { channelRoute }),
         },
+        channelRoute?.sourceId
+          ? store.repos.telegram.findById(channelRoute.sourceId)?.batchPause
+          : undefined,
       );
       if (
         channelRoute?.sourceId &&
@@ -511,11 +514,15 @@ export function createRunStarter({
       if (!pending) accepted(latest);
       else store.update('sessions', sessionId, { updatedAt: now() });
       store.runReceipts.insert(key, bodyHash, run.id);
-      if (
-        channelRoute?.sourceId &&
-        store.repos.telegram.setAdmission(channelRoute.sourceId, 'running', null, run.id) !== 1
-      )
-        throw new AppError('TELEGRAM_RECEIPT_CHANGED', 'Telegram admission changed.', 409, true);
+      if (channelRoute?.sourceId) {
+        if (store.repos.telegram.setAdmission(channelRoute.sourceId, 'running', null, run.id) !== 1)
+          throw new AppError('TELEGRAM_RECEIPT_CHANGED', 'Telegram admission changed.', 409, true);
+        const sources = store.repos.telegram.batches.members(channelRoute.sourceId);
+        if (sources.length > 1)
+          store.event(run.id, sessionId, 'telegram.text_batch', {
+            sources: sources.map(({ updateId, sourceMessageId }) => ({ updateId, sourceMessageId })),
+          });
+      }
       return undefined;
     });
     if (raced) {

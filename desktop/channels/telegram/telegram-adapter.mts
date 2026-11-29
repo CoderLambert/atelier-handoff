@@ -1,11 +1,12 @@
 /**
  * @file 基于 grammY Long Polling 实现 Telegram Bot 通道适配器。
- * @implementation 用 grammY 和宿主提供的 Fetch 测试、轮询与发送，核对私聊发件人和聊天 ID 并返回脱敏错误。
- * @updated 2026-11-29T04:09:58+08:00
+ * @implementation 用 grammY 轮询与发送；将普通私聊文本和控制边界交由运行时持久确认。
+ * @updated 2026-11-30T03:23:36+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
+  telegramControlSchema,
   telegramEnvelopeSchema,
   telegramTransportSchema,
   type TelegramTransport,
@@ -23,6 +24,7 @@ import {
   type ApiClientOptions,
   type Context,
 } from 'grammy/web';
+import type { Message } from 'grammy/types';
 import type { desktop } from '../../../shared/i18n/catalogs/desktop.js';
 import {
   splitTelegramMessage,
@@ -54,6 +56,7 @@ interface TelegramClientOptions {
     | 'finishTelegramDelivery'
     | 'stopTelegram'
     | 'reserveTelegramControl'
+    | 'finishTelegramControl'
   >;
   translate(
     key: Extract<keyof typeof desktop, `host.channels.telegram${string}`>,
@@ -68,6 +71,30 @@ const commands = {
   new: 'host.channels.telegramCommandNew',
   stop: 'host.channels.telegramCommandStop',
 } as const;
+
+// Fail closed on new Telegram message shapes, without changing their standalone admission.
+const ordinaryTextFields = new Set([
+  'message_id',
+  'date',
+  'chat',
+  'from',
+  'text',
+  'entities',
+  'link_preview_options',
+]);
+
+function isOrdinaryText(message: Message, text: string): boolean {
+  const { entities } = message;
+  return (
+    !text.startsWith('/') &&
+    Object.keys(message).every((field) => ordinaryTextFields.has(field)) &&
+    (entities === undefined ||
+      (Array.isArray(entities) &&
+        entities.every(
+          (entity) => typeof entity?.type === 'string' && entity.type !== 'bot_command',
+        )))
+  );
+}
 
 function encodeChoice(choice: ProjectChoice): string {
   if (choice.kind === 'project') return `at:p:${choice.projectId}`;
@@ -277,14 +304,17 @@ export class TelegramAdapter implements ChannelAdapter {
         approvalAction,
         receivedAt: new Date(msg.date * 1000).toISOString(),
       };
-      if (lifecycle && !projectAction && !approvalAction && !parseSlashCommand(text)) {
+      const command = parseSlashCommand(text);
+      const updateId = ctx.update.update_id;
+      if (lifecycle && !projectAction && !approvalAction && !command) {
         const envelope = telegramEnvelopeSchema.parse({
-          updateId: ctx.update.update_id,
+          updateId,
           chatId: inbound.chatId,
           senderId: inbound.senderId,
           sourceMessageId: inbound.messageId,
           privateChat: inbound.privateChat,
           text,
+          batchable: inbound.privateChat && isOrdinaryText(msg, text),
         });
         const outcome = await lifecycle.admitTelegram(identity, envelope);
         if (outcome.rejected) {
@@ -297,26 +327,45 @@ export class TelegramAdapter implements ChannelAdapter {
         if (outcome.paired) return;
         // An ignored replay must not become a normal request if pairing changed meanwhile.
         inbound.pairingOnly = true;
-      } else if (
-        lifecycle &&
-        !(await lifecycle.reserveTelegramControl(identity, ctx.update.update_id))
-      )
-        return;
-      for (const handler of this.messageHandlers) {
+      } else if (lifecycle) {
+        const { chatId } = inbound;
+        const hold =
+          command === '/new' ||
+          command === '/stop' ||
+          projectAction?.kind === 'project' ||
+          projectAction?.kind === 'assistant';
+        const reserved = await lifecycle.reserveTelegramControl(
+          identity,
+          updateId,
+          chatId,
+          hold || undefined,
+        );
         try {
-          await handler(inbound);
-        } catch {
-          console.error('[telegram] Inbound message handler failed.');
+          if (reserved) await this.emitMessage(inbound);
+        } finally {
+          // A replay can find a reservation whose response was lost, or whose release failed.
+          if (hold) await lifecycle.finishTelegramControl(identity, updateId, chatId);
         }
+        return;
       }
+      await this.emitMessage(inbound);
     };
 
     for (const command of Object.keys(commands)) {
       bot.on('message').command(command, (ctx) => dispatch(ctx, `/${command}`));
     }
-    bot.on('message:text', async (ctx) => {
-      const text = ctx.message.text.trim();
-      if (!text) return;
+    bot.on('message', async (ctx) => {
+      const text = ctx.message.text?.trim();
+      if (!text) {
+        const { chat, from } = ctx;
+        if (!lifecycle || !chat || from?.is_bot !== false) return;
+        if (chat.type === 'private' && from.id !== chat.id) return;
+        const chatId = telegramControlSchema.shape.chatId.unwrap().safeParse(String(chat.id));
+        if (chatId.success) {
+          await lifecycle.reserveTelegramControl(identity, ctx.update.update_id, chatId.data);
+        }
+        return;
+      }
       const addressed = /^\/[A-Za-z0-9_]+@([A-Za-z0-9_]+)(?=\s|$)/u.exec(text)?.[1];
       if (addressed && addressed.toLowerCase() !== me.username?.toLowerCase()) return;
       await dispatch(ctx, text);
@@ -435,6 +484,16 @@ export class TelegramAdapter implements ChannelAdapter {
           : formatGrammyError(cause, this.client.translate),
       );
     });
+  }
+
+  private async emitMessage(inbound: InboundMessage): Promise<void> {
+    for (const handler of this.messageHandlers) {
+      try {
+        await handler(inbound);
+      } catch {
+        console.error('[telegram] Inbound message handler failed.');
+      }
+    }
   }
 
   private async syncCommands(token: string, bot: Bot): Promise<void> {

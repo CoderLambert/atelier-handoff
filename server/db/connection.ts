@@ -45,6 +45,7 @@ import { channelRepository } from './repositories/channels.js';
 import { applySideChats } from './migrations/apply-side-chats.js';
 import { sideChatRepository } from './repositories/side-chats.js';
 import { applyTelegramLifecycle } from './migrations/apply-telegram-lifecycle.js';
+import { applyTelegramTextBatches } from './migrations/apply-telegram-text-batches.js';
 import { telegramRepository } from './repositories/telegram.js';
 
 // The transitional Store only uses scalar bindings and ordinary row-object statements.
@@ -59,7 +60,7 @@ export interface LegacyDatabase {
   close(): void;
 }
 
-export const LATEST_SCHEMA_VERSION = 20;
+export const LATEST_SCHEMA_VERSION = 21;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -82,6 +83,7 @@ export function openWorkbenchDatabase(path: string) {
     { version: 18, apply: () => applyChannelExecutionMode(db) },
     { version: 19, apply: () => applySideChats(native.exec.bind(native)) },
     { version: 20, apply: () => applyTelegramLifecycle(native.exec.bind(native)) },
+    { version: 21, apply: () => applyTelegramTextBatches(native.exec.bind(native)) },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),

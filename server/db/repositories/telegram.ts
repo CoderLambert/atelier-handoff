@@ -1,15 +1,35 @@
 /**
- * @file 持久化 Telegram 更新回执与分片投递状态。
- * @implementation 对入站标识幂等插入，按本地序号页扫待投递项，并用状态及分片号保护写入。
+ * @file 持久化 Telegram 更新回执、共享的准入关联与分片投递状态。
+ * @implementation 对入站标识幂等插入，批次成员共享队列和 Run 关联，只有首条回执可投递。
  * @updated 2026-11-30T12:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { and, asc, count, eq, gt, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  notExists,
+  notInArray,
+  or,
+} from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { alias } from 'drizzle-orm/sqlite-core';
+import { runStatuses, activeStatuses } from '../../../shared/types.js';
 import { pendingMessages } from '../schema/message-queue.js';
-import { telegramUpdates as table } from '../schema/telegram.js';
+import { runs } from '../schema/session-snapshot.js';
+import { telegramUpdates as table, type TelegramRow } from '../schema/telegram.js';
+import { telegramBatchesRepository } from './telegram-batches.js';
 
-export type TelegramRow = typeof table.$inferSelect;
+export type { TelegramRow } from '../schema/telegram.js';
 export type TelegramAdmission = TelegramRow['state'];
 export type TelegramEntry = Pick<
   TelegramRow,
@@ -41,6 +61,41 @@ const previousStates = {
 
 const sendingPart = (id: string, part: number) =>
   and(eq(table.id, id), eq(table.nextPart, part), eq(table.delivery, 'sending'));
+const headOrUnbatched = or(isNull(table.batchId), eq(table.id, table.batchId));
+const parent = alias(table, 'telegram_batch_parent');
+const follower = alias(table, 'telegram_batch_follower');
+const rejectedStates = ['ignored', 'rejected'] as const;
+const terminalRunStatuses = runStatuses.filter((status) => !activeStatuses.includes(status));
+
+function resolvedBatch(db: BetterSQLite3Database, head: typeof table | typeof parent) {
+  return or(
+    eq(head.delivery, 'sent'),
+    and(
+      eq(head.delivery, 'suppressed'),
+      or(
+        inArray(head.state, [...rejectedStates, 'outcome']),
+        and(
+          eq(head.state, 'running'),
+          exists(
+            db
+              .select({ id: runs.id })
+              .from(runs)
+              .where(and(eq(runs.id, head.runId), inArray(runs.status, terminalRunStatuses))),
+          ),
+        ),
+        and(
+          eq(head.state, 'queued'),
+          notExists(
+            db
+              .select({ id: pendingMessages.id })
+              .from(pendingMessages)
+              .where(and(eq(pendingMessages.id, head.queueId), eq(pendingMessages.withdrawn, 0))),
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 export function telegramRepository(db: BetterSQLite3Database) {
   function find(botId: string, updateId: number): TelegramRow | undefined {
@@ -82,23 +137,64 @@ export function telegramRepository(db: BetterSQLite3Database) {
     },
 
     find,
+    batches: telegramBatchesRepository(db),
     pruneResolved(before: string) {
-      return db
-        .delete(table)
-        .where(
-          and(
-            lt(table.createdAt, before),
-            or(inArray(table.state, ['ignored', 'rejected']), eq(table.delivery, 'sent')),
-          ),
-        )
-        .run().changes;
+      return db.transaction(
+        (tx) => {
+          // Keep followers while their leader is unresolved, including unknown delivery.
+          const members = tx
+            .delete(table)
+            .where(
+              and(
+                lt(table.createdAt, before),
+                ne(table.id, table.batchId),
+                ne(table.state, 'received'),
+                eq(table.delivery, 'suppressed'),
+                exists(
+                  tx
+                    .select({ id: parent.id })
+                    .from(parent)
+                    .where(and(eq(parent.id, table.batchId), resolvedBatch(tx, parent))),
+                ),
+              ),
+            )
+            .run().changes;
+          // A newer follower can outlive the head's initial retention window.
+          return (
+            members +
+            tx
+              .delete(table)
+              .where(
+                and(
+                  lt(table.createdAt, before),
+                  or(
+                    and(
+                      isNull(table.batchId),
+                      or(inArray(table.state, rejectedStates), eq(table.delivery, 'sent')),
+                    ),
+                    and(eq(table.id, table.batchId), resolvedBatch(tx, table)),
+                  ),
+                  notExists(
+                    tx
+                      .select({ id: follower.id })
+                      .from(follower)
+                      .where(and(eq(follower.batchId, table.id), ne(follower.id, table.id))),
+                  ),
+                ),
+              )
+              .run().changes
+          );
+        },
+        { behavior: 'immediate' },
+      );
     },
     countQueued(sessionId: string) {
       return (
         db
           .select({ total: count() })
-          .from(table)
-          .innerJoin(pendingMessages, eq(pendingMessages.id, table.queueId))
+          // Queue IDs are unique; joining counts each linked update receipt, not each batch.
+          .from(pendingMessages)
+          .innerJoin(table, eq(table.queueId, pendingMessages.id))
           .where(
             and(
               eq(table.state, 'queued'),
@@ -113,7 +209,7 @@ export function telegramRepository(db: BetterSQLite3Database) {
       return db
         .select()
         .from(table)
-        .where(and(eq(table.botId, botId), eq(table.runId, runId)))
+        .where(and(eq(table.botId, botId), eq(table.runId, runId), headOrUnbatched))
         .get();
     },
     countDeliveryUncertain(
@@ -152,31 +248,81 @@ export function telegramRepository(db: BetterSQLite3Database) {
       if (state === 'received') return 0;
       const suppressed = state === 'ignored' || state === 'rejected';
       if (suppressed && (queueId != null || runId != null)) return 0;
-      return db
-        .update(table)
-        .set({
-          state,
-          queueId: queueId ?? undefined,
-          runId: runId ?? undefined,
-          ...(suppressed ? { text: null, delivery: 'suppressed' } : { text: null }),
-        })
-        .where(
-          and(
-            eq(table.id, id),
-            inArray(table.state, previousStates[state]),
-            queueId != null
-              ? or(isNull(table.queueId), eq(table.queueId, queueId))
-              : state === 'queued'
-                ? isNotNull(table.queueId)
-                : undefined,
-            runId != null
-              ? or(isNull(table.runId), eq(table.runId, runId))
-              : state === 'running'
-                ? isNotNull(table.runId)
-                : undefined,
-          ),
-        )
-        .run().changes;
+      const prior: TelegramAdmission[] = [...previousStates[state]];
+      const eligible = and(
+        inArray(table.state, prior),
+        queueId != null
+          ? or(isNull(table.queueId), eq(table.queueId, queueId))
+          : state === 'queued'
+            ? isNotNull(table.queueId)
+            : undefined,
+        runId != null
+          ? or(isNull(table.runId), eq(table.runId, runId))
+          : state === 'running'
+            ? isNotNull(table.runId)
+            : undefined,
+      );
+      const admission = {
+        state,
+        queueId: queueId ?? undefined,
+        runId: runId ?? undefined,
+        text: null,
+      };
+      return db.transaction(
+        (tx) => {
+          const head = tx
+            .update(table)
+            .set({
+              ...admission,
+              delivery: suppressed ? 'suppressed' : undefined,
+              batchOpen: false,
+              batchControl: null,
+            })
+            .where(
+              and(
+                eq(table.id, id),
+                headOrUnbatched,
+                eligible,
+                suppressed ? undefined : isNull(table.batchControl),
+                // A conflicting follower must not leave the head and members in different states.
+                notExists(
+                  tx
+                    .select({ id: follower.id })
+                    .from(follower)
+                    .where(
+                      and(
+                        eq(follower.batchId, table.id),
+                        ne(follower.id, table.id),
+                        or(
+                          notInArray(follower.state, prior),
+                          queueId != null
+                            ? and(isNotNull(follower.queueId), ne(follower.queueId, queueId))
+                            : state === 'queued'
+                              ? isNull(follower.queueId)
+                              : undefined,
+                          runId != null
+                            ? and(isNotNull(follower.runId), ne(follower.runId, runId))
+                            : state === 'running'
+                              ? isNull(follower.runId)
+                              : undefined,
+                        ),
+                      ),
+                    ),
+                ),
+              ),
+            )
+            .returning({ batchId: table.batchId })
+            .get();
+          if (!head) return 0;
+          if (head.batchId === id)
+            tx.update(table)
+              .set({ ...admission, delivery: 'suppressed' })
+              .where(and(eq(table.batchId, id), ne(table.id, id), eligible))
+              .run();
+          return 1;
+        },
+        { behavior: 'immediate' },
+      );
     },
 
     /** Pass the last seq from the prior page; start again at zero on a new sweep. */

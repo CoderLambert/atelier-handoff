@@ -719,6 +719,49 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
     unblock.resolve();
   }
 
+  const mergedTransport = { ...telegram, generation: randomUUID() };
+  await client.connectTelegram(mergedTransport);
+  const beforeBatchModelCalls = observed.length;
+  for (const [updateId, text] of [
+    [20001, 'Check the report.'],
+    [20002, 'Only the latest three.'],
+    [20003, 'Do not edit.'],
+  ] as const)
+    await client.admitTelegram(mergedTransport, {
+      ...envelope,
+      updateId,
+      sourceMessageId: String(updateId),
+      text,
+      batchable: true,
+    });
+  let mergedRunId: string | null | undefined;
+  for (let attempt = 0; attempt < 100 && !mergedRunId; attempt++) {
+    mergedRunId = app.store.repos.telegram.find(telegram.botId, 20001)?.runId;
+    if (!mergedRunId) await delay(50);
+  }
+  assert.ok(mergedRunId);
+  const merged = await finished(mergedRunId);
+  assert.equal(merged.prompt, 'Check the report.\n\nOnly the latest three.\n\nDo not edit.');
+  assert.equal(observed.length, beforeBatchModelCalls + 1);
+  for (const updateId of [20001, 20002, 20003])
+    assert.equal(app.store.repos.telegram.find(telegram.botId, updateId)?.runId, mergedRunId);
+  const batchAudit = app.store
+    .runHistory(mergedRunId)
+    .events.find(({ type }) => type === 'telegram.text_batch');
+  assert.deepEqual(
+    batchAudit?.payload.sources,
+    [20001, 20002, 20003].map((updateId) => ({
+      updateId,
+      sourceMessageId: String(updateId),
+    })),
+  );
+  assert.deepEqual(
+    (await client.nextTelegramDelivery(mergedTransport))
+      .filter(({ part }) => part === 0)
+      .map(({ sourceMessageId }) => sourceMessageId),
+    ['20001'],
+  );
+
   app.store.update('sessions', projectChannel.atelierSessionId, { agentRevisionId: randomUUID() });
   await assert.rejects(resolve(one, true), /智能体或独立工作树/);
   app.store.update('sessions', projectChannel.atelierSessionId, { status: 'archived' });

@@ -1,12 +1,21 @@
 /**
  * @file 验证 Telegram 轮询的持久准入与确认边界。
- * @implementation 用假 Bot API、持久回执替身和时钟注入覆盖重放、过期、退避及取消。
- * @updated 2026-11-30T02:04:20+08:00
+ * @implementation 用 Bot API 和运行时替身验证重放、退避、正文分类与控制边界。
+ * @updated 2026-11-30T03:23:36+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Update } from 'grammy/types';
+import { ChannelServerClient } from '../desktop/channels/server-client.mjs';
 import { runTelegramPolling } from '../desktop/channels/telegram/durable-polling.mjs';
+import { TelegramAdapter } from '../desktop/channels/telegram/telegram-adapter.mjs';
+import {
+  telegramControlFinishSchema,
+  telegramControlSchema,
+  telegramEnvelopeSchema,
+  type TelegramEnvelope,
+} from '../shared/telegram-lifecycle.js';
 
 const hours = (count: number) => count * 60 * 60 * 1000;
 const updates = (...ids: number[]): readonly Update[] => ids.map((update_id) => ({ update_id }));
@@ -406,3 +415,289 @@ test('abort interrupts the default backoff without admitting again or confirming
   assert.deepEqual(bot.offsets, [undefined]);
   assert.deepEqual([...bot.outstanding], [7]);
 });
+
+const human = { id: 2, is_bot: false, first_name: 'Tester' };
+const privateMessage = {
+  message_id: 42,
+  date: 1_700_000_000,
+  chat: { id: 2, type: 'private' },
+  from: human,
+} as const;
+
+function callback(update_id: number, data: string) {
+  return {
+    update_id,
+    callback_query: {
+      id: String(update_id),
+      from: human,
+      message: privateMessage,
+      chat_instance: 'fixture',
+      data,
+    },
+  };
+}
+
+function adapterFixture(
+  batch: readonly unknown[],
+  overrides: Partial<
+    NonNullable<ConstructorParameters<typeof TelegramAdapter>[0]['lifecycle']>
+  > = {},
+) {
+  const polled = deferred();
+  const offsets: (number | undefined)[] = [];
+  const fixture = new TelegramAdapter({
+    async fetch(input, init) {
+      const method = String(input).split('/').at(-1);
+      if (method === 'getMe') {
+        return Response.json({
+          ok: true,
+          result: { id: 1, is_bot: true, first_name: 'Bot', username: 'fixture_bot' },
+        });
+      }
+      if (method === 'getUpdates') {
+        const { offset } = JSON.parse(String(init?.body));
+        offsets.push(offset);
+        if (offsets.length === 1) return Response.json({ ok: true, result: batch });
+        polled.resolve();
+        await delay(60_000, undefined, { signal: init?.signal ?? undefined });
+      }
+      return Response.json({ ok: true, result: true });
+    },
+    translate: (key) => key,
+    lifecycle: {
+      async connectTelegram() {},
+      async admitTelegram() {
+        return { paired: true };
+      },
+      async reserveTelegramControl() {
+        return true;
+      },
+      async finishTelegramControl() {},
+      async nextTelegramDelivery() {
+        return [];
+      },
+      async claimTelegramDelivery() {
+        return false;
+      },
+      async finishTelegramDelivery() {},
+      async stopTelegram() {
+        return false;
+      },
+      ...overrides,
+    },
+  });
+  return {
+    fixture,
+    offsets,
+    async pollThroughBatch() {
+      const timer = new AbortController();
+      try {
+        await fixture.start('0:fixture');
+        await Promise.race([
+          polled.promise,
+          delay(4000, undefined, { signal: timer.signal }).then(() => {
+            assert.fail('Adapter did not confirm the batch');
+          }),
+        ]);
+      } finally {
+        timer.abort();
+        await fixture.stop();
+      }
+    },
+  };
+}
+
+test('control HTTP protocol preserves optional fields and validates the required release chat', async () => {
+  const identity = { botId: '1', generation: '00112233-4455-4677-8899-aabbccddeeff' };
+  const client = new ChannelServerClient(() => undefined);
+  const calls: unknown[] = [];
+  client.requestJson = async <T>(method: string, path: string, payload?: unknown): Promise<T> => {
+    calls.push([method, path, JSON.parse(JSON.stringify(payload))]);
+    throw new Error('fixture intercepted HTTP');
+  };
+  await assert.rejects(client.reserveTelegramControl(identity, 8), /fixture intercepted HTTP/u);
+  await assert.rejects(
+    client.reserveTelegramControl(identity, 9, '2', false),
+    /fixture intercepted HTTP/u,
+  );
+  await assert.rejects(client.finishTelegramControl(identity, 9, '2'), /fixture intercepted HTTP/u);
+  assert.deepEqual(calls, [
+    ['POST', '/api/channels/telegram/control', { ...identity, updateId: 8 }],
+    [
+      'POST',
+      '/api/channels/telegram/control',
+      { ...identity, updateId: 9, chatId: '2', hold: false },
+    ],
+    ['POST', '/api/channels/telegram/finish-control', { ...identity, updateId: 9, chatId: '2' }],
+  ]);
+  assert.equal(
+    telegramControlSchema.safeParse({ ...identity, updateId: 8, hold: 'true' }).success,
+    false,
+  );
+  assert.equal(telegramControlFinishSchema.safeParse({ ...identity, updateId: 8 }).success, false);
+  const legacyEnvelope = {
+    updateId: 8,
+    chatId: '2',
+    senderId: '2',
+    sourceMessageId: '42',
+    privateChat: true,
+    text: 'hello',
+  };
+  assert.deepEqual(telegramEnvelopeSchema.parse(legacyEnvelope), legacyEnvelope);
+});
+
+test('only ordinary private text is batchable; other admitted text keeps standalone admission', async () => {
+  const text = 'hello';
+  const textMessage = { ...privateMessage, text };
+  const messages = [
+    textMessage,
+    { ...textMessage, entities: [{ type: 'bold', offset: 0, length: 5 }] },
+    { ...textMessage, reply_to_message: privateMessage },
+    { ...textMessage, external_reply: {} },
+    { ...textMessage, quote: { text, position: 0 } },
+    { ...textMessage, forward_origin: { type: 'user', sender_user: human } },
+    { ...textMessage, is_automatic_forward: true },
+    { ...textMessage, message_thread_id: 10 },
+    { ...textMessage, is_topic_message: true },
+    { ...textMessage, text: ' /unrecognized' },
+    {
+      ...textMessage,
+      text: 'try /unrecognized',
+      entities: [{ type: 'bot_command', offset: 4, length: 13 }],
+    },
+    { ...textMessage, photo: [] },
+    { ...textMessage, rich_message: {} },
+    { ...textMessage, chat: { id: -2, type: 'group' } },
+    { ...textMessage, from: { ...human, id: 9 } },
+    { ...textMessage, from: { ...human, is_bot: true } },
+    { ...textMessage, text: '/new@other_bot' },
+  ];
+  const admitted: TelegramEnvelope[] = [];
+  const { pollThroughBatch, offsets } = adapterFixture(
+    messages.map((message, index) => ({ update_id: index + 1, message })),
+    {
+      async admitTelegram(_identity, envelope) {
+        admitted.push(envelope);
+        return { paired: true };
+      },
+    },
+  );
+  await pollThroughBatch();
+  assert.deepEqual(
+    admitted.map(({ updateId, batchable }) => [updateId, batchable]),
+    messages.slice(0, 15).map((_, index) => [index + 1, index < 2]),
+  );
+  assert.equal(admitted[9]?.text, '/unrecognized');
+  assert.deepEqual(
+    admitted.slice(13).map(({ privateChat }) => privateChat),
+    [false, false],
+  );
+  assert.deepEqual(offsets, [undefined, 18]);
+});
+
+test('commands, approval and ignored media close the chat boundary; only mutations hold it', async () => {
+  const token = `${'a'.repeat(32)}.${'b'.repeat(22)}`;
+  const events: unknown[][] = [];
+  const { fixture, pollThroughBatch } = adapterFixture(
+    [
+      { update_id: 1, message: { ...privateMessage, text: '/new' } },
+      {
+        update_id: 2,
+        message: {
+          ...privateMessage,
+          text: '/stop',
+          entities: [{ type: 'bot_command', offset: 0, length: 5 }],
+        },
+      },
+      { update_id: 3, message: { ...privateMessage, text: '/status' } },
+      { update_id: 4, message: { ...privateMessage, text: '/projects' } },
+      callback(5, 'at:l:8'),
+      callback(6, 'at:p:demo'),
+      callback(7, 'at:a'),
+      callback(8, `ap:a:${token}`),
+      { update_id: 9, message: { ...privateMessage, caption: '/new', photo: [] } },
+      {
+        update_id: 10,
+        message: { ...privateMessage, photo: [], from: { ...human, is_bot: true } },
+      },
+      { update_id: 11, message: { ...privateMessage, photo: [], from: { ...human, id: 9 } } },
+      {
+        update_id: 12,
+        message: { ...privateMessage, photo: [], chat: { id: 0, type: 'group' } },
+      },
+      {
+        update_id: 13,
+        message: { ...privateMessage, photo: [], chat: { id: -2, type: 'group' } },
+      },
+    ],
+    {
+      async reserveTelegramControl(_identity, updateId, chatId, hold) {
+        events.push(['reserve', updateId, chatId, hold === true]);
+        return true;
+      },
+      async finishTelegramControl(_identity, updateId, chatId) {
+        events.push(['finish', updateId, chatId]);
+      },
+    },
+  );
+  fixture.onMessage(async ({ text, projectAction, approvalAction }) => {
+    events.push(['handle', projectAction?.kind ?? approvalAction?.decision ?? text]);
+  });
+  await pollThroughBatch();
+  assert.deepEqual(events, [
+    ['reserve', 1, '2', true],
+    ['handle', '/new'],
+    ['finish', 1, '2'],
+    ['reserve', 2, '2', true],
+    ['handle', '/stop'],
+    ['finish', 2, '2'],
+    ['reserve', 3, '2', false],
+    ['handle', '/status'],
+    ['reserve', 4, '2', false],
+    ['handle', '/projects'],
+    ['reserve', 5, '2', false],
+    ['handle', 'page'],
+    ['reserve', 6, '2', true],
+    ['handle', 'project'],
+    ['finish', 6, '2'],
+    ['reserve', 7, '2', true],
+    ['handle', 'assistant'],
+    ['finish', 7, '2'],
+    ['reserve', 8, '2', false],
+    ['handle', 'allow'],
+    ['reserve', 9, '2', false],
+    ['reserve', 13, '-2', false],
+  ]);
+});
+
+for (const failure of ['reserve', 'finish'] as const) {
+  test(`a failed ${failure} receipt prevents confirmation and replay releases without redoing the action`, async () => {
+    let reserved = false;
+    let finishAttempts = 0;
+    let actions = 0;
+    const { fixture, offsets, pollThroughBatch } = adapterFixture(
+      [{ update_id: 10, message: { ...privateMessage, text: '/new' } }],
+      {
+        async reserveTelegramControl() {
+          assert.deepEqual(offsets, [undefined]);
+          if (reserved) return false;
+          reserved = true;
+          if (failure === 'reserve') throw new Error('lost reserve receipt');
+          return true;
+        },
+        async finishTelegramControl() {
+          assert.deepEqual(offsets, [undefined]);
+          if (++finishAttempts === 1 && failure === 'finish')
+            throw new Error('lost finish receipt');
+        },
+      },
+    );
+    fixture.onMessage(() => {
+      actions++;
+    });
+    await pollThroughBatch();
+    assert.deepEqual(offsets, [undefined, 11]);
+    assert.equal(finishAttempts, failure === 'reserve' ? 1 : 2);
+    assert.equal(actions, failure === 'reserve' ? 0 : 1);
+  });
+}

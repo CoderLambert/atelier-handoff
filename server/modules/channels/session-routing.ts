@@ -126,6 +126,8 @@ export function createChannelSessionRouting(
         agents.requireReady(project.id, session.agentRevisionId).config.mode === 'readonly'
       )
         throw new AppError('AGENT_MODE_DENIED', '此智能体只允许只读运行。', 403);
+      if (previous && channel === 'telegram')
+        store.repos.telegram.batches.cancelRoute(chatId, previous.routeRevision);
       saved = store.channels.upsertSession({
         channel,
         chatId,
@@ -239,6 +241,8 @@ export function createChannelSessionRouting(
       const deleted = store.transaction(() => {
         const binding = store.channels.findBinding(channel, chatId);
         if (binding) store.channels.setMobileApprovalRevision(binding.id);
+        if (previous && channel === 'telegram')
+          store.repos.telegram.batches.cancelRoute(chatId, previous.routeRevision);
         store.channels.deleteSession(channel, chatId);
         return store.channels.deleteBinding(channel, chatId);
       });
