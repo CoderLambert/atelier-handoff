@@ -103,17 +103,21 @@ export function SessionCommandButtons({
   );
 }
 
-export function SessionCommandBar({
+function SessionCommandBar({
   activeCommand,
   planBlocked,
   planPending,
+  sideUnavailable,
   error,
+  statusId,
   onClose,
 }: {
   activeCommand: SessionCommandName;
   planBlocked: boolean;
   planPending: boolean;
+  sideUnavailable: boolean;
   error?: SessionCommandsHandle['commandError'];
+  statusId: string;
   onClose: () => void;
 }) {
   const { t } = useUiTranslation('chat');
@@ -133,13 +137,15 @@ export function SessionCommandBar({
         <Icon aria-hidden="true" />
         <span>{t(side ? 'commands.sideShort' : 'commands.planShort')}</span>
       </span>
-      <span className="composer-command-hint" role={errorText ? 'alert' : 'status'}>
+      <span id={statusId} className="composer-command-hint" role={errorText ? 'alert' : 'status'}>
         {errorText ? (
           <span className="text-destructive">{errorText}</span>
         ) : planPending && !side ? (
           t('commands.planPending')
         ) : blocked ? (
           t('commands.planBlocked')
+        ) : side && sideUnavailable ? (
+          t('commands.unavailable')
         ) : (
           t(side ? 'commands.sideShortHelp' : 'commands.planShortHelp')
         )}
@@ -271,14 +277,16 @@ export function SlashCommandPopover({
 export function SessionCommandOverlay({
   commands,
   slashQuery,
-  activeCommand,
+  visibleCommand,
+  statusId,
   keyHandlerRef,
   onSelect,
   onExit,
 }: {
   commands?: SessionCommandsHandle;
   slashQuery: string | null;
-  activeCommand: SessionCommandName | null;
+  visibleCommand: SessionCommandName | null;
+  statusId: string;
   keyHandlerRef: Ref<SlashCommandPopoverHandle>;
   onSelect: (name: SessionCommandName) => void;
   onExit: () => void;
@@ -296,12 +304,14 @@ export function SessionCommandOverlay({
           onDismiss={onExit}
         />
       ) : null}
-      {activeCommand ? (
+      {visibleCommand ? (
         <SessionCommandBar
-          activeCommand={activeCommand}
+          activeCommand={visibleCommand}
           planBlocked={commands.planBlocked}
           planPending={commands.planPending}
+          sideUnavailable={commands.sideUnavailable}
           error={commands.commandError}
+          statusId={statusId}
           onClose={onExit}
         />
       ) : null}

@@ -214,9 +214,49 @@ try {
     await page.reload();
     await page.getByText('MAIN_SMOKE_OK', { exact: true }).waitFor();
     assert.equal(await page.getByText(sideAnswer, { exact: true }).count(), 0);
-    await send(page, '/plan Investigate a safe fixture change');
+
+    const mainDraft = 'Keep this draft during command submission';
+    await composer.fill(mainDraft);
+    const longQuestion = `/btw ${'x'.repeat(4_001)}`;
+    await send(page, longQuestion);
+    await page.getByRole('alert').getByText('旁问不能超过 4,000 个字符。').waitFor();
+    assert.equal(await composer.inputValue(), longQuestion);
+    assert.equal(await composer.getAttribute('aria-invalid'), 'true');
+    await composer.press('Escape');
+    assert.equal(await composer.inputValue(), mainDraft);
+
+    const planCommand = '/plan Investigate a safe fixture change';
+    const planRoute = '**/api/sessions/*/commands/plan';
+    const planRequestSeen = latch();
+    const planResponse = latch();
+    await page.route(
+      planRoute,
+      async (route) => {
+        planRequestSeen.release();
+        await planResponse.promise;
+        await route.fulfill({ status: 503, json: { error: { code: 'FIXTURE_PLAN_FAILURE' } } });
+      },
+      { times: 1 },
+    );
+    try {
+      await send(page, planCommand);
+      await awaitLatch(planRequestSeen.promise, 'Inline plan did not reach the API');
+      await page.getByText('正在提交规划目标…', { exact: true }).waitFor();
+      assert.equal(await composer.isEditable(), false);
+      assert.equal(await page.getByRole('button', { name: '关闭命令面板' }).isDisabled(), true);
+      await composer.press('Escape');
+      await composer.press('A');
+      assert.equal(await composer.inputValue(), planCommand);
+    } finally {
+      planResponse.release();
+    }
+    await page.getByRole('alert').getByText('无法开始规划，目标已保留。').waitFor();
+    assert.equal(await composer.inputValue(), planCommand);
+    assert.equal(await composer.isEditable(), true);
+    await composer.press('Enter');
     const approve = page.getByRole('button', { name: /批准|Approve/u }).first();
     await approve.waitFor();
+    assert.equal(await composer.inputValue(), mainDraft);
     assert.ok(!observed.includes('implementation'));
     await approve.click();
     await page
@@ -239,6 +279,10 @@ try {
       BrowserWindow.getAllWindows()[0]?.setSize(1280, 800),
     );
     await page.goto(conversation);
+    await send(page, longQuestion);
+    await page.getByRole('alert').getByText('Side questions cannot exceed 4,000 characters.').waitFor();
+    assert.equal(await composer.inputValue(), longQuestion);
+    await composer.press('Escape');
     await page.getByRole('button', { name: '/btw Ask a side question', exact: true }).click();
     await composer.fill('SIDE_QUESTION_SMOKE');
     await composer.press('Enter');

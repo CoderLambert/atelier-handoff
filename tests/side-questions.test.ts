@@ -198,11 +198,6 @@ test(
       sendModelReply(res, String(body.model), 'fixture answer'),
     );
     const session = f.addSession('session');
-    f.store.update('sessions', session.id, {
-      inheritedMessages: [
-        { id: 'inherited', role: 'user', text: 'INHERITED_VISIBLE', createdAt: at },
-      ],
-    });
     const completed = putRun(f.store, session, f.config, 'completed', 'completed');
     const stopped = putRun(f.store, session, f.config, 'stopped', 'stopped');
     const active = putRun(
@@ -254,7 +249,6 @@ test(
     assert.deepEqual(request.body.tools ?? [], []);
     const body = JSON.stringify(request.body);
     for (const visible of [
-      'INHERITED_VISIBLE',
       'VISIBLE_USER',
       'VISIBLE_ANSWER',
       'VISIBLE_CURRENT_USER',
@@ -284,6 +278,36 @@ test(
     assert.deepEqual(f.store.sessionSnapshots.read(session.id), before);
     assert.deepEqual(await readdir(f.scratch), []);
     assert.ok(!(await readdir(f.state)).includes('sdk'));
+  },
+);
+
+test(
+  'fork history without route provenance is omitted from the model request',
+  options,
+  async (t) => {
+    const f = await fixture(t, ({ body }, res) =>
+      sendModelReply(res, String(body.model), 'fork answer'),
+    );
+    const session = f.addSession('fork');
+    f.store.update('sessions', session.id, {
+      inheritedMessages: [
+        { id: 'old-user', role: 'user', text: 'UNVERIFIED_FORK_USER', createdAt: at },
+        { id: 'old-assistant', role: 'assistant', text: 'UNVERIFIED_FORK_REPLY', createdAt: at },
+      ],
+    });
+    const run = putRun(f.store, session, f.config, 'fork-current', 'completed');
+    message(f.store, run, 'current-user', 'user', 'AUTHORIZED_FORK_LOCAL_MESSAGE');
+    const before = f.store.get('sessions', session.id);
+
+    assert.deepEqual(await f.side.ask(session, 'Summarize what is available.', signal), {
+      answer: 'fork answer',
+      contextLimited: true,
+    });
+    assert.equal(f.requests.length, 1);
+    const body = JSON.stringify(f.requests[0]?.body);
+    assert.match(body, /AUTHORIZED_FORK_LOCAL_MESSAGE/);
+    assert.doesNotMatch(body, /UNVERIFIED_FORK_(?:USER|REPLY)/);
+    assert.deepEqual(f.store.get('sessions', session.id), before);
   },
 );
 

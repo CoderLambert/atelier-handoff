@@ -175,11 +175,17 @@ export function Composer({
     commands?.activeCommand ?? null,
     (text) => onDraftChange((previous) => ({ ...previous, text })),
   );
+  const visibleCommand =
+    commandInput.activeCommand ??
+    (commandInput.slashQuery === null ? (commandInput.command?.name ?? null) : null);
+  const commandStatusId = 'chat-composer-command-status';
+  const planPending = commands?.planPending === true;
   const { dropAllowed, ...dragProps } = dragHandlers(commandInput.transient);
   const canSendMessage =
     !archived &&
     directoryAvailable &&
     !submitting &&
+    !planPending &&
     !busy &&
     !agent?.issues.length &&
     !quoteTooLong &&
@@ -187,11 +193,12 @@ export function Composer({
     Boolean(draft.text.trim());
   const canSendCommand =
     commandInput.command &&
-    !commands?.planPending &&
+    !planPending &&
     (commandInput.command.name === 'btw' ? !commands?.sideUnavailable : !commands?.planBlocked);
   const canSend =
     commandInput.transient || commandInput.command ? Boolean(canSendCommand) : canSendMessage;
   const exitCommandMode = () => {
+    if (planPending) return;
     commandInput.clear();
     commands?.deactivate();
   };
@@ -295,7 +302,8 @@ export function Composer({
         <SessionCommandOverlay
           commands={commands}
           slashQuery={commandInput.slashQuery}
-          activeCommand={commandInput.activeCommand}
+          visibleCommand={visibleCommand}
+          statusId={commandStatusId}
           keyHandlerRef={slashKeyHandlerRef}
           onSelect={(name) => {
             commandInput.clear();
@@ -357,14 +365,16 @@ export function Composer({
           maxLength={composerTextLimit}
           value={commandInput.text}
           disabled={archived}
-          readOnly={newSession && submitting}
-          aria-invalid={quoteTooLong || undefined}
-          aria-keyshortcuts={insertRunId ? 'Control+Enter Alt+Enter' : undefined}
-          aria-describedby={
-            editingMessage
-              ? 'input-help chat-composer-error composer-edit-help'
-              : 'input-help chat-composer-error'
+          readOnly={planPending || (newSession && submitting)}
+          aria-invalid={
+            Boolean(visibleCommand ? commands?.commandError : quoteTooLong) || undefined
           }
+          aria-keyshortcuts={insertRunId ? 'Control+Enter Alt+Enter' : undefined}
+          aria-describedby={cn(
+            'input-help chat-composer-error',
+            editingMessage && 'composer-edit-help',
+            visibleCommand && commandStatusId,
+          )}
           placeholder={t(
             commandInput.activeCommand === 'plan'
               ? 'commands.planPlaceholder'

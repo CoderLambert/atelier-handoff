@@ -238,7 +238,7 @@ export function createRunStarter({
       for (const id of request.attachmentIds) {
         const attachment = store.get('attachments', id);
         if (attachment.sessionId !== sessionId || attachment.removed)
-          throw new AppError('CONTEXT_DENIED', '附件状态已变化，请重新选择。', 409);
+          throw new AppError('CONTEXT_DENIED', '附件不属于当前会话或已移除。', 403);
         if (attachment.mime === 'image/png' || attachment.mime === 'image/jpeg')
           hasImageAttachment = true;
       }

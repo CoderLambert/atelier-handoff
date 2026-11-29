@@ -218,7 +218,7 @@ test('createRunStarter validates attachment ownership before checking model imag
         attachmentIds: [attachmentId],
       }),
     (error: unknown) =>
-      error instanceof AppError && error.code === 'CONTEXT_DENIED' && error.status === 409,
+      error instanceof AppError && error.code === 'CONTEXT_DENIED' && error.status === 403,
   );
 });
 

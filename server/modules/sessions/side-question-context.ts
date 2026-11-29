@@ -25,14 +25,16 @@ export function sideQuestionContext(
   session: Session,
   rows: Rows,
   question: string,
-  allowRun?: (run: Run) => boolean,
+  allowRun: (run: Run) => boolean,
 ) {
   const sessionRuns = rows.runs.filter(
     (run) => run.sessionId === session.id && run.projectId === session.projectId,
   );
-  const runs = allowRun ? sessionRuns.filter(allowRun) : sessionRuns;
+  const runs = sessionRuns.filter(allowRun);
   const owned = new Map(runs.map((run) => [run.id, run]));
+  // Fork copies have no per-message Run provenance. Visibility in the fork is not egress authorization.
   let contextLimited =
+    Boolean(session.inheritedMessages?.length) ||
     runs.length !== sessionRuns.length ||
     runs.some((run) => run.attachmentIds.length || run.contextPaths.length);
   let remaining = historyBytes;
@@ -59,7 +61,6 @@ export function sideQuestionContext(
 
   // Assistant rows can already contain streamed text during an active run. Only successful
   // terminal runs prove their assistant text complete. Committed user messages are visible earlier.
-  let hasRoom = true;
   for (let i = rows.messages.length - 1; i >= 0; i--) {
     const message = rows.messages[i];
     if (!message || message.sessionId !== session.id) continue;
@@ -69,18 +70,8 @@ export function sideQuestionContext(
       if (message.text) contextLimited = true;
       continue;
     }
-    if (!append(message)) {
-      hasRoom = false;
-      break;
-    }
+    if (!append(message)) break;
   }
-  // Forks own an independent, already-visible copy; never walk the source session or SDK history.
-  if (hasRoom)
-    for (let i = (session.inheritedMessages?.length ?? 0) - 1; i >= 0; i--) {
-      const message = session.inheritedMessages?.[i];
-      if (message?.role === 'assistant') contextLimited = true;
-      else if (message && !append(message)) break;
-    }
 
   const toolReceipts: { tool: string; status: 'succeeded' }[] = [];
   for (let i = rows.tools.length - 1; i >= 0; i--) {
