@@ -616,3 +616,67 @@ test(
     assert.deepEqual(await readdir(f.scratch), []);
   },
 );
+
+test(
+  'managed Shunt restart on a new loopback port remains authorized while external port changes are rejected',
+  options,
+  async (t) => {
+    const f = await fixture(t, ({ body }, res) =>
+      sendModelReply(res, String(body.model), 'managed restart ok'),
+    );
+    const previousManaged = process.env.ATELIER_MANAGED_GATEWAY;
+    t.after(() => {
+      if (previousManaged === undefined) delete process.env.ATELIER_MANAGED_GATEWAY;
+      else process.env.ATELIER_MANAGED_GATEWAY = previousManaged;
+    });
+
+    // 1. Same managed Shunt restarted on a new ephemeral loopback port -> allowed.
+    const managedUrl = f.config.gateway.replace('localhost', '127.0.0.1');
+    process.env.ATELIER_MANAGED_GATEWAY = managedUrl;
+    const managedGateway = createGatewayService({
+      settings: { config: () => f.store.config(), setConfig: (value) => f.store.setConfig(value) },
+      nativeExecution: false,
+    });
+    const managedSide = createSideQuestions({
+      store: f.store,
+      gateway: managedGateway,
+      isShuttingDown: () => false,
+      isSessionDeleting: () => false,
+    });
+    t.after(async () => {
+      await managedSide.close();
+      await managedGateway.dispose();
+    });
+    f.store.setConfig({ ...f.config, gateway: managedUrl, managedGateway: true });
+
+    const managedSession = f.addSession('managed-session');
+    const oldPort = managedUrl.endsWith(':1') ? 'http://127.0.0.1:2' : 'http://127.0.0.1:1';
+    putRun(
+      f.store,
+      managedSession,
+      { ...f.config, gateway: oldPort, managedGateway: true },
+      'managed-run',
+      'completed',
+    );
+    assert.deepEqual(await managedSide.ask(managedSession, 'still works?', signal), {
+      answer: 'managed restart ok',
+      contextLimited: false,
+    });
+
+    // 2. External localhost route changed port (not managed) -> rejected with CONTEXT_DENIED.
+    delete process.env.ATELIER_MANAGED_GATEWAY;
+    f.store.setConfig({ ...f.config, gateway: managedUrl, managedGateway: false });
+    const externalSession = f.addSession('external-session');
+    putRun(
+      f.store,
+      externalSession,
+      { ...f.config, gateway: oldPort, managedGateway: false },
+      'external-run',
+      'completed',
+    );
+    await assert.rejects(() => f.side.ask(externalSession, 'should fail', signal), {
+      code: 'CONTEXT_DENIED',
+      status: 403,
+    });
+  },
+);

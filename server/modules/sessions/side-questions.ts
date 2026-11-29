@@ -54,7 +54,12 @@ type Dependencies = {
   isSessionDeleting(sessionId: string): boolean;
 };
 
-type Target = { model: string; url: string; token: string };
+type Target = { model: string; url: string; token: string; managed: boolean };
+
+function managedLoopback(gateway: string, managedGateway?: boolean): boolean {
+  const port = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/u.exec(gateway)?.[1];
+  return managedGateway === true && port !== undefined && Number(port) <= 65535;
+}
 
 function selectTarget(gateway: Dependencies['gateway'], sessionModel: string | undefined): Target {
   const defaults = gateway.effectiveConfig();
@@ -74,10 +79,16 @@ function selectTarget(gateway: Dependencies['gateway'], sessionModel: string | u
     url.hash
   )
     throw unavailable();
+  const normalizedUrl = url.href.replace(/\/$/, '');
+  const managedOrigin = process.env.ATELIER_MANAGED_GATEWAY?.replace(/\/$/, '');
   return {
-    url: url.href.replace(/\/$/, ''),
+    url: normalizedUrl,
     model: model.data,
     token: gatewayToken({ ...defaults, model: selected }),
+    managed:
+      magpie === undefined &&
+      managedLoopback(normalizedUrl, defaults.managedGateway) &&
+      managedOrigin === normalizedUrl,
   };
 }
 
@@ -333,8 +344,15 @@ export function createSideQuestions({
     const selectAuthorizedTarget = () => {
       const config = context.runConfig;
       const target = selectTarget(gateway, config?.model);
-      if (config && URL.parse(config.gateway)?.href.replace(/\/$/, '') !== target.url)
-        throw changed();
+      if (config) {
+        const historicalUrl = URL.parse(config.gateway)?.href.replace(/\/$/, '');
+        const sameManagedRoute =
+          magpieModel(config.model) === undefined &&
+          historicalUrl !== undefined &&
+          managedLoopback(historicalUrl, config.managedGateway) &&
+          target.managed;
+        if (historicalUrl !== target.url && !sameManagedRoute) throw changed();
+      }
       return target;
     };
     const target = selectAuthorizedTarget();
