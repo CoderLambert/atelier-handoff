@@ -191,6 +191,45 @@ test(
   },
 );
 
+test(
+  'opening a parent side chat concurrently reuses one child without affecting other parents',
+  linux,
+  async (t) => {
+    const { app, parent, request } = await fixture(t);
+    const source = parent();
+    const other = parent();
+    const ensure = (id: string) =>
+      request(sidePath(id), 'POST', { idempotencyKey: randomUUID(), reuseExisting: true });
+    const empty = await request(sidePath(source.id), 'POST', {
+      idempotencyKey: randomUUID(),
+      reuseExisting: true,
+      empty: true,
+    });
+    assert.equal(empty.status, 400);
+    const [opened, simultaneous, independent] = await Promise.all([
+      ensure(source.id),
+      ensure(source.id),
+      ensure(other.id),
+    ]);
+    const [first, same, second] = await Promise.all(
+      [opened, simultaneous, independent].map(async (response) => {
+        assert.equal(response.status, 201, await response.clone().text());
+        return threadEnvelope.parse(await response.json()).thread;
+      }),
+    );
+    assert.ok(first && same && second);
+    assert.deepEqual(first, same);
+    assert.notEqual(first.sessionId, second.sessionId);
+    assert.equal(second.parentSessionId, other.id);
+    assert.equal(app.store.repos.runs.latestBySession(first.sessionId), undefined);
+    const explicit = await request(sidePath(source.id), 'POST', { idempotencyKey: randomUUID() });
+    assert.equal(explicit.status, 201);
+    assert.notEqual(threadEnvelope.parse(await explicit.json()).thread.sessionId, first.sessionId);
+    const result = await request(sidePath(source.id));
+    assert.equal(threadsEnvelope.parse(await result.json()).threads.length, 2);
+  },
+);
+
 function runFor(session: Session, config: AppConfig, changes: Partial<Run> = {}): Run {
   return {
     id: randomUUID(),

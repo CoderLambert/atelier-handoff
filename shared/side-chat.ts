@@ -13,8 +13,14 @@ export const createSideChatSchema = z
     idempotencyKey: z.uuid(),
     anchorMessageId: z.uuid().optional(),
     empty: z.literal(true).optional(),
+    reuseExisting: z.literal(true).optional(),
   })
-  .refine((input) => !input.anchorMessageId || !input.empty);
+  .refine(
+    ({ anchorMessageId, empty, reuseExisting }) =>
+      [anchorMessageId, empty, reuseExisting].filter(Boolean).length <= 1,
+  );
+
+export type CreateSideChat = z.infer<typeof createSideChatSchema>;
 
 export const updateSideChatSchema = z.strictObject({ mode: sideChatModeSchema });
 

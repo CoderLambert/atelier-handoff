@@ -1,11 +1,16 @@
 /**
  * @file 实现侧聊创建、冻结上下文、模式切换和转正。
- * @implementation 在 SQLite 事务内核对归属、幂等键及模型路线，持久化独立子会话，对外仅投影元数据。
- * @updated 2026-11-29T23:58:00+08:00
+ * @implementation 在 SQLite 事务内核对归属与幂等性，首次打开可复用同一父会话的侧聊，否则校验模型路线并冻结上下文。
+ * @updated 2026-11-30T01:35:00+08:00
  */
 import { channelAssistantProjectId } from '../../../shared/channels.js';
 import type { DevelopmentCreate } from '../../../shared/git-workbench.js';
-import type { SideChatInfo, SideChatMode, SideChatRecord } from '../../../shared/side-chat.js';
+import type {
+  CreateSideChat,
+  SideChatInfo,
+  SideChatMode,
+  SideChatRecord,
+} from '../../../shared/side-chat.js';
 import { AppError, emptyDraft, now, type Session } from '../../../shared/types.js';
 import { magpieModel } from '../../magpie-models.js';
 import { publicSession } from '../../session-forks.js';
@@ -16,8 +21,6 @@ import type { SessionLifecycle } from './lifecycle.js';
 import type { SessionOperations } from './operations.js';
 import { sideChatRouteKey } from './side-chat-route.js';
 import { emptySideChatSeed, freezeSideChatContext } from './side-question-context.js';
-
-type Create = { idempotencyKey: string; empty?: true; anchorMessageId?: string };
 
 function thread(chat: SideChatRecord, session: Session): SideChatInfo {
   const { sessionId, parentSessionId, projectId, mode, createdAt, anchorMessageId, contextState } =
@@ -100,7 +103,7 @@ export function createSideChats({
     return store.sideChats.listThreads(parentId, project.id);
   }
 
-  function create(parentId: string, input: Create) {
+  function create(parentId: string, input: CreateSideChat) {
     const { idempotencyKey: id } = input;
     return store.transaction(() => {
       assertWritable(parentId);
@@ -126,6 +129,10 @@ export function createSideChats({
       }
       if (source.status !== 'active')
         throw new AppError('SESSION_ARCHIVED', '请先恢复来源会话。', 409);
+      if (input.reuseExisting) {
+        const [existing] = store.sideChats.listThreads(parentId, source.projectId);
+        if (existing) return existing;
+      }
       const config = { ...gateway.effectiveConfig() };
       // Use the same model selection as the source composer (without copying its draft).
       if (source.draft.model) config.model = source.draft.model;

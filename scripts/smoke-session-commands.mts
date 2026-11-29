@@ -217,7 +217,10 @@ try {
     await sidePanel.waitFor();
     assert.equal(await sideToggle.getAttribute('aria-pressed'), 'true');
     assert.equal(await sidePanel.locator('button[aria-label="侧边对话"]').count(), 0);
-    await sidePanel.getByRole('button', { name: '从最新消息新建', exact: true }).click();
+    await sideInput.waitFor();
+    const initialTab = sidePanel.getByRole('tab');
+    const initialSideId = z.uuid().parse(await initialTab.getAttribute('data-thread-id'));
+    assert.ok(!observed.includes('side'));
     await sideInput.fill('SIDE_QUESTION_SMOKE');
     await sidePanel.getByRole('button', { name: '发送任务', exact: true }).click();
     assert.equal(await composer.inputValue(), 'Draft stays in the main composer');
@@ -252,11 +255,17 @@ try {
     await openSide();
     await sidePanel.getByText(queuedAnswer, { exact: true }).waitFor();
     assert.equal(await sideInput.inputValue(), 'Persistent side draft');
+    assert.equal(await initialTab.getAttribute('data-thread-id'), initialSideId);
+    await sidePanel.getByRole('button', { name: /^关闭标签：/u }).click();
+    await sideInput.waitFor({ state: 'hidden' });
+    await sidePanel.getByText('标签已关闭，可从历史重新打开。', { exact: true }).waitFor();
     await sidePanel.getByRole('button', { name: '收起侧边对话', exact: true }).click();
     await page.getByRole('button', { name: '浏览器', exact: true }).click();
     await page.getByRole('region', { name: '桌面浏览器', exact: true }).waitFor();
     await page.getByRole('button', { name: '收起浏览器面板', exact: true }).click();
     await openSide();
+    await sideInput.waitFor();
+    assert.equal(await initialTab.getAttribute('data-thread-id'), initialSideId);
     assert.equal(await sideInput.inputValue(), 'Persistent side draft');
     await electron.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]?.setContentSize(1000, 800),

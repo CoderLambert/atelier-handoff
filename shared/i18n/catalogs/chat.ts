@@ -34,10 +34,10 @@ export const chat = {
   'sideChat.noHistory': ['没有已关闭的侧边对话', 'No closed side chats'],
   'sideChat.closeTab': ['关闭标签：{{title}}', 'Close tab: {{title}}'],
   'sideChat.anchorAction': ['从此消息开启侧边对话', 'Start a side chat from this message'],
-  'sideChat.emptyTitle': ['在侧边开启一段对话', 'Start a conversation on the side'],
-  'sideChat.emptyHelp': [
-    '从主会话带入上下文，或者新建空白对话。不影响主会话正在进行的任务。',
-    'Bring context from the main session or start blank. This won’t interrupt the main session.',
+  'sideChat.noOpenTabs': ['标签已关闭，可从历史重新打开。', 'Reopen a chat from history.'],
+  'sideChat.archivedSource': [
+    '恢复主会话后即可开启侧边对话。',
+    'Restore the main session to start a side chat.',
   ],
   'sideChat.welcomeTitle': ['在这里继续讨论', 'Continue the discussion here'],
   'sideChat.welcomeHelp': [

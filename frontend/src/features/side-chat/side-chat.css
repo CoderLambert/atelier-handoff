@@ -43,8 +43,7 @@
   font-weight: 600;
 }
 
-.side-chat-heading svg,
-.side-chat-empty > svg {
+.side-chat-heading svg {
   width: 16px;
   height: 16px;
 }
@@ -82,23 +81,6 @@
 
 .side-chat-feedback[role='alert'] {
   color: var(--ui-destructive);
-}
-
-.side-chat-empty {
-  display: grid;
-  flex: 1;
-  align-content: center;
-  justify-items: start;
-  gap: 8px;
-  padding: 20px;
-  color: var(--ui-muted-foreground);
-  font-size: var(--ui-text-compact);
-}
-
-.side-chat-empty h3 {
-  color: var(--ui-foreground);
-  font-size: var(--text-base);
-  font-weight: 600;
 }
 
 .side-chat-thread .conversation-content.chat-conversation {
