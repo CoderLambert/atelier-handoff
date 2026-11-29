@@ -26,8 +26,57 @@ export const planProposalSchema = z.strictObject({
 });
 export type PlanProposal = z.infer<typeof planProposalSchema>;
 
-export const planDecisionSchema = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('cancel'), revision: z.string().uuid() }),
-  z.strictObject({ action: z.literal('approve'), revision: z.string().uuid() }),
+export const planModeSchema = z.enum(['on', 'off']);
+export type PlanMode = z.infer<typeof planModeSchema>;
+export const sessionPlanModeSchema = z.strictObject({
+  mode: planModeSchema,
+  pending: planModeSchema.optional(),
+  version: z.uuid(),
+});
+export type SessionPlanMode = z.infer<typeof sessionPlanModeSchema>;
+export const planModeInputSchema = z.strictObject({
+  mode: planModeSchema,
+  expectedVersion: z.uuid().nullable(),
+});
+export type PlanModeInput = z.infer<typeof planModeInputSchema>;
+
+export const planFeedbackLimit = 4_000;
+export const planTextLimit = 24_000;
+export const livePlanRevisionSummarySchema = z.strictObject({
+  revision: z.uuid(),
+  title: z.string().trim().min(1).max(planTextLimit),
+  state: z.enum([
+    'review',
+    'approving',
+    'approved',
+    'revised',
+    'dismissed',
+    'expired',
+    'interrupted',
+  ]),
+  createdAt: z.iso.datetime(),
+  decidedAt: z.iso.datetime().optional(),
+});
+export type LivePlanRevisionSummary = z.infer<typeof livePlanRevisionSummarySchema>;
+export const livePlanSchema = z.strictObject({
+  phase: z.enum(['planning', 'editing', 'ended']),
+  revisions: z.array(livePlanRevisionSummarySchema),
+});
+export type LivePlan = z.infer<typeof livePlanSchema>;
+export const planRevisionDetailSchema = livePlanRevisionSummarySchema.extend({
+  text: z.string().min(1).max(planTextLimit),
+  feedback: z.string().max(planFeedbackLimit).optional(),
+});
+export type PlanRevisionDetail = z.infer<typeof planRevisionDetailSchema>;
+
+export const livePlanDecisionSchema = z.strictObject({
+  action: z.enum(['approve', 'revise', 'dismiss']),
+  revision: z.uuid(),
+  feedback: z.string().trim().max(planFeedbackLimit).optional(),
+});
+export type LivePlanDecision = z.infer<typeof livePlanDecisionSchema>;
+export const planDecisionSchema = z.union([
+  z.strictObject({ action: z.literal('cancel'), revision: z.uuid() }),
+  livePlanDecisionSchema,
 ]);
 export type PlanDecision = z.infer<typeof planDecisionSchema>;

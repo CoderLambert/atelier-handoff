@@ -13,7 +13,7 @@ import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
 import { channelActivitySchema, channelSessionMappingSchema } from '../shared/channels.js';
 import { emptyDraft, type AppConfig, type Run, type Session } from '../shared/types.js';
-import { Store } from '../server/store.js';
+import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
 import { createApp } from '../server/app.js';
 
 const at = '2026-11-29T00:00:00.000Z';
@@ -609,7 +609,7 @@ test('migrates a v18 database and reopens a frozen thread without importing unre
     const upgraded = new Store(data);
     const childId = randomUUID();
     try {
-      assert.equal(upgraded.db.prepare('PRAGMA user_version').get()?.user_version, 19);
+      assert.equal(upgraded.db.prepare('PRAGMA user_version').get()?.user_version, LATEST_SCHEMA_VERSION);
       assert.equal(upgraded.get('sessions', id).title, 'Original');
       assert.deepEqual(upgraded.sideChats.listHiddenSessionIds(), []);
       upgraded.transaction(() => {

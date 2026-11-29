@@ -9,6 +9,8 @@ const messages = {
   AGENT_MODE_DENIED: 'commands.planReadonly',
   AGENT_CHANGED: 'commands.planStale',
   PLAN_STALE: 'commands.planStale',
+  PLAN_MODE_CHANGED: 'commands.modeChanged',
+  PLAN_TEXT_ONLY: 'commands.planTextOnly',
   PLAN_EXECUTION_UNAVAILABLE: 'commands.unavailable',
   SESSION_COMMAND_UNAVAILABLE: 'commands.unavailable',
   SESSION_COMMAND_BUSY: 'commands.planBlocked',

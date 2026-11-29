@@ -3,8 +3,24 @@
  * @implementation 将顶层命令与常规草稿分开，使用运行快照判断方案能否实施。
  * @updated 2026-11-29T16:30:00+08:00
  */
-import { parseSessionCommand } from '@shared/session-commands';
-import type { Run } from '@shared/types';
+import { parseSessionCommand, type PlanMode, type SessionPlanMode } from '@shared/session-commands';
+import type { Draft, Run } from '@shared/types';
+
+export function planCommandIntent(argument: string):
+  | { kind: 'mode'; mode: PlanMode }
+  | { kind: 'start'; text: string } {
+  const text = argument.trim();
+  if (!text || text.toLowerCase() === 'off') return { kind: 'mode', mode: text ? 'off' : 'on' };
+  return { kind: 'start', text };
+}
+
+export function targetPlanMode(state?: SessionPlanMode): PlanMode {
+  return state?.pending ?? state?.mode ?? 'off';
+}
+
+export function hasNonPlanInput(draft: Draft) {
+  return Boolean(draft.attachmentIds.length || draft.contextPaths.length || draft.extensionSelections?.length || draft.composerReferences?.some(({ kind }) => kind === 'command' || kind === 'skill'));
+}
 
 export function parsePlanCommand(text: string): { name: 'plan'; argument: string } | null {
   const parsed = parseSessionCommand(text);

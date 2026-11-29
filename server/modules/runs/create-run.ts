@@ -40,6 +40,8 @@ import { acceptedMessageChanges } from './accepted-message.js';
 import { assertNativeExecution } from './execution-policy.js';
 import { emptyMessageContext, loadMessageContext } from './load-message-context.js';
 import { queuedIntent, sessionMessageInput } from './message-input.js';
+import { preparePlanInput } from './plan-input.js';
+import { planChanged } from './session-plan-mode.js';
 import { prepareRunScope } from './prepare-run-scope.js';
 import { resolveTaskPlanning } from './task-plan-guidance.js';
 import { assertSideChatInput, prepareSideChatPolicy } from './side-chat-policy.js';
@@ -130,8 +132,10 @@ export function createRunStarter({
       reviewScope = false,
       channelRoute,
       command,
+      desktopPlan = false,
     }: {
       reviewScope?: boolean;
+      desktopPlan?: boolean;
       channelRoute?: { revision: string; validate(): void };
       command?: { kind: 'plan' | 'implement-plan'; accept?(workspacePath: string): void };
     } = {},
@@ -145,26 +149,28 @@ export function createRunStarter({
     };
     assertNotConfiguring();
     const intent = pending ? queuedIntent.parse(pending.intent) : undefined;
-    const request = intent?.request ?? sessionMessageInput.parse(raw);
-    if (Boolean(request.purpose) !== (command?.kind === 'plan'))
+    const input = intent?.request ?? sessionMessageInput.parse(raw);
+    if (desktopPlan && input.scheduleMeta)
+      throw new AppError('SCHEDULE_META_RESERVED', '普通消息不能指定计划任务信息。', 400);
+    if (Boolean(input.purpose) !== (command?.kind === 'plan'))
       throw new AppError('SESSION_COMMAND_REQUIRED', '请通过会话命令启动规划。', 400);
     const session = store.get('sessions', sessionId);
     const sideChat = store.sideChats.get(sessionId);
     const discussion = sideChat?.mode === 'discussion' && !sideChat.promoted;
     assertSideChatInput(
       sideChat,
-      request,
-      Boolean(channelRoute || request.scheduleMeta || (!sideChat?.promoted && command)),
+      input,
+      Boolean(channelRoute || input.scheduleMeta || (!sideChat?.promoted && command)),
       session,
     );
     const assistant = session.projectId === channelAssistantProjectId;
     if (
       assistant &&
-      (request.mode !== 'readonly' ||
-        request.executionPreference === 'native-v1' ||
-        request.contextPaths.length ||
-        request.attachmentIds.length ||
-        request.extensionSelections.length)
+      (input.mode !== 'readonly' ||
+        input.executionPreference === 'native-v1' ||
+        input.contextPaths.length ||
+        input.attachmentIds.length ||
+        input.extensionSelections.length)
     )
       throw new AppError(
         'CHANNEL_ASSISTANT_TEXT_ONLY',
@@ -172,8 +178,12 @@ export function createRunStarter({
         403,
       );
     validateChannelRoute?.();
-    const key = `${sessionId}:${command ? `command:${command.kind}:` : ''}${request.idempotencyKey}`;
-    const { extensionSelections: selected, ...requestBase } = request;
+    const key = `${sessionId}:${command ? `command:${command.kind}:` : ''}${input.idempotencyKey}`;
+    const {
+      extensionSelections: selected,
+      expectedPlanModeVersion: _version,
+      ...requestBase
+    } = input;
     const bodyHash =
       pending?.body_hash ??
       fingerprint(
@@ -196,6 +206,15 @@ export function createRunStarter({
     };
     const receipt = existingReceipt();
     if (receipt) return receipt;
+    const planInput = preparePlanInput(
+      store,
+      session,
+      input,
+      command?.kind === 'plan',
+      desktopPlan &&
+        (command?.kind === 'plan' || (!command && !pending && !retryOf && !channelRoute)),
+    );
+    const { request, livePlan } = planInput;
     const validateReview = () => {
       const latest = pending && messageQueue.pending(sessionId, pending.id);
       if (!latest || latest.delivery || !hasQueueScopeError(latest.error))
@@ -311,6 +330,7 @@ export function createRunStarter({
       if (latest.agentRevisionId !== session.agentRevisionId)
         throw new AppError('AGENT_CHANGED', '会话的智能体版本已变化，请重试。', 409);
       if (revision) agents.requireReady(project.id, revision.id);
+      planInput.validate(latest);
       return latest;
     };
     const accepted = (latest: Session) =>
@@ -325,10 +345,15 @@ export function createRunStarter({
           retryOf,
           bundle?.used,
           Boolean(validateChannelRoute || command),
+          livePlan,
         ),
       );
     const sendToQueue = (latest: Session): SendSessionMessageResult => {
-      if (command || store.repos.runs.findActiveBySession(sessionId)?.purpose === 'plan-proposal')
+      if (
+        livePlan ||
+        command ||
+        store.repos.runs.findActiveBySession(sessionId)?.purpose === 'plan-proposal'
+      )
         throw new AppError('SESSION_COMMAND_BUSY', '请等待当前任务和队列结束。', 409);
       if (validateChannelRoute)
         throw new AppError('CHANNEL_SESSION_BUSY', '此会话正在桌面端处理任务，请稍后重发。', 409);
@@ -353,6 +378,7 @@ export function createRunStarter({
         },
       );
       accepted(latest);
+      planInput.accept(latest);
       const candidate = store.repos.runs.findActiveBySession(sessionId);
       const active =
         candidate && ['running', 'awaiting_permission'].includes(candidate.status)
@@ -404,7 +430,8 @@ export function createRunStarter({
     }
     const promptMessageId = randomUUID();
     const run: Run = {
-      ...(!discussion && (binding || command || side) ? { workspacePath } : {}),
+      ...(!discussion && (binding || command || side || livePlan) ? { workspacePath } : {}),
+      ...(livePlan && { livePlan: { phase: 'planning', revisions: [] } }),
       ...(side && { sideChat: side.metadata, literalInitialPrompt: true as const }),
       ...(command?.kind === 'implement-plan' ? { literalInitialPrompt: true as const } : {}),
       ...(request.purpose ? { purpose: request.purpose } : {}),
@@ -489,6 +516,9 @@ export function createRunStarter({
       });
       if (!pending) accepted(latest);
       else store.update('sessions', sessionId, { updatedAt: now() });
+      planInput.accept(latest);
+      if (livePlan && latest.planMode?.mode === 'on' && !latest.planMode.pending)
+        planChanged(store, sessionId);
       store.runReceipts.insert(key, bodyHash, run.id);
       return undefined;
     });

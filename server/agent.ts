@@ -60,7 +60,8 @@ import { SdkTaskCoordinator } from './modules/runs/sdk-task-coordinator.js';
 import { createToolCallRecorder } from './modules/runs/tool-call-recorder.js';
 import { createRunToolHooks } from './modules/runs/tool-hooks.js';
 import { ProjectWrites, ToolInvocationGate } from './modules/runs/tool-invocation-gate.js';
-import { buildRunMcpTools, type RunMcpToolHost } from './modules/runs/mcp-tools/index.js';
+import { type RunMcpToolHost } from './modules/runs/mcp-tools/index.js';
+import { assembleRunTools } from './modules/runs/live-plan-sdk.js';
 import { hasSkillToolBindingConfig, readSkillToolBindings } from './skill-tool-bindings.js';
 
 export type { AttachmentImages, LiveInput } from './modules/runs/live-turn-coordinator.js';
@@ -448,7 +449,7 @@ export class AgentRunner implements Runner {
       getStopSubagent: () => live.stopSubagent,
       cleanError: (error, maxChars) => this.clean(error, maxChars),
     });
-    const { mcpServers, bindingGuidance, mcpInputs } = buildRunMcpTools({
+    const { mcpServers, bindingGuidance, mcpInputs, livePlan } = assembleRunTools({
       run,
       projectId: project.id,
       workingDirectory,
@@ -489,6 +490,9 @@ export class AgentRunner implements Runner {
       executePackage: (options) =>
         executeSkillPackage({ ...options, run, storage: this.store.directory, files: runFiles }),
       schedules: this.schedules,
+    }, proposal && run.livePlan && {
+      proposal, store: this.store, sdkSessionId, getConnection: () => connection,
+      cancellation: live.cancellation, capability: planning.allowed,
     });
     if (bindingGuidance.length)
       this.store.event(run.id, session.id, 'skill.tools_resolved', { entries: bindingGuidance });
@@ -508,6 +512,7 @@ export class AgentRunner implements Runner {
       signal.throwIfAborted();
       if (run.workspacePath) await this.verifyWorkspace?.(run);
       await resolveProjectPath(workingDirectory, '', { directory: true });
+      livePlan?.bindWorkspace();
       const { env, attachmentGuidance, sdkTemp } = await environment.prepare({
         config: run.config,
         modelId,
@@ -593,6 +598,7 @@ export class AgentRunner implements Runner {
                 toolGate.matches(ticket, name, args, appToolId(useId)),
               verifyDispatch,
               onSaved: () => turn.onClosing(),
+              review: livePlan?.review,
             }),
           }),
           includePartialMessages: true,
@@ -600,7 +606,7 @@ export class AgentRunner implements Runner {
           ...(run.config.limitExecution ? { maxTurns: run.config.maxTurns } : {}),
           ...(resumeExisting ? { resume: sdkSessionId } : { sessionId: sdkSessionId }),
           env: { ...env, CLAUDE_CODE_ENABLE_TASKS: '0' },
-          abortController: live.cancellation,
+          abortController: livePlan?.sdkCancellation ?? live.cancellation,
           ...(proposal
             ? {}
             : {
@@ -613,7 +619,7 @@ export class AgentRunner implements Runner {
               }),
           ...(native ? nativeSdkOptions(planGuidance) : {}),
           hooks: proposal
-            ? { ...hooks, UserPromptSubmit: acceptance.hooks.UserPromptSubmit }
+            ? { ...hooks, PostToolBatch: livePlan?.postBatch, UserPromptSubmit: acceptance.hooks.UserPromptSubmit }
             : { ...hooks, ...acceptance.hooks },
           spawnClaudeCodeProcess: processOwner.spawnClaudeCodeProcess,
         },
@@ -651,7 +657,7 @@ export class AgentRunner implements Runner {
         sessionId: session.id,
         configKey,
         resumeExisting,
-        planHandoff: proposal && ((result) => proposal.isHandoff(result, sdkSessionId)),
+        planHandoff: livePlan?.intentionalStop ?? (proposal && ((result) => proposal.isHandoff(result, sdkSessionId))),
         initialModel: modelId,
         initialCost: resumeExisting ? (session.sdkCostTotal ?? null) : 0,
         signal,
@@ -700,6 +706,7 @@ export class AgentRunner implements Runner {
       }
     } finally {
       const streamEnded = performance.now();
+      livePlan?.closeSdkHooks();
       live.stopSubagent = undefined;
       live.controlBash = undefined;
       live.canInsertNext = undefined;
@@ -735,6 +742,8 @@ export class AgentRunner implements Runner {
         );
         return timing;
       });
+      failure = livePlan?.failure ?? failure;
+      livePlan?.end();
       await proposal?.dispose();
       if (
         !proposal &&

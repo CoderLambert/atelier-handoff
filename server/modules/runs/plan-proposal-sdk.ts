@@ -123,7 +123,7 @@ export class PlanProposalSdk {
       : undefined;
   }
 
-  private async readDraft(path: string): Promise<string | undefined> {
+  async readDraft(path: string): Promise<string | undefined> {
     const file = this.fileName(path);
     const directory = this.planDirectory;
     if (!directory || !file) return undefined;
@@ -182,6 +182,7 @@ export class PlanProposalSdk {
     input: Record<string, unknown>,
     sdkSessionId: string,
   ) {
+    if (event.tool_name !== exitPlanTool && !draftTools.includes(event.tool_name)) return false;
     if (event.agent_id || event.session_id !== sdkSessionId || event.permission_mode !== 'plan')
       throw new Error('规划工具不属于当前原生规划轮。');
     if (event.tool_name === exitPlanTool) {
@@ -189,7 +190,6 @@ export class PlanProposalSdk {
       this.exitCalls.add(event.tool_use_id);
       return true;
     }
-    if (!draftTools.includes(event.tool_name)) return false;
     const file = this.fileName(input.file_path);
     if (!file || !this.configDirectory || !this.planDirectory)
       throw new Error('规划只能写 SDK 的私有草稿。');
@@ -222,6 +222,7 @@ export class PlanProposalSdk {
     matches,
     verifyDispatch,
     onSaved,
+    review,
   }: {
     mcpInputs: ReadonlyMap<string, ParseMcpInput>;
     matches: (
@@ -232,6 +233,7 @@ export class PlanProposalSdk {
     ) => boolean;
     verifyDispatch: () => Promise<void>;
     onSaved: () => void;
+    review?: (draft: z.infer<typeof nativeExit>, toolUseId: string, signal: AbortSignal) => ReturnType<CanUseTool>;
   }): CanUseTool {
     return async (tool, input, options) => {
       const { agentID, signal, toolUseID, mcpServer } = options;
@@ -265,6 +267,7 @@ export class PlanProposalSdk {
         if (signal.aborted || (await this.readDraft(planFilePath)) !== plan) return invalid;
         await verifyDispatch();
         signal.throwIfAborted();
+        if (review) return await review(parsed.data, toolUseID, signal);
         this.store.transaction(() => {
           const current = this.store.get('runs', this.run.id);
           if (

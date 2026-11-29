@@ -278,6 +278,7 @@ export function registerWeatherAndCommand(host: RunMcpToolHost, registration: To
     approve,
     workingDirectory,
     toolSignal,
+    verifyCurrent,
     writeProject,
     commands,
   } = host;
@@ -306,7 +307,7 @@ export function registerWeatherAndCommand(host: RunMcpToolHost, registration: To
             },
             toolSignal(),
           );
-          const work = writeProject(() => runCommand(workingDirectory, args.command, toolSignal()));
+          const work = writeProject(() => runCommand(workingDirectory, args.command, toolSignal(), verifyCurrent));
           commands.add(work);
           try {
             const result = await work;

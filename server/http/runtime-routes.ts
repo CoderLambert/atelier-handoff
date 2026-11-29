@@ -157,7 +157,12 @@ export function buildRuntimeRoutes(deps: {
       snapshot: deps.snapshot,
       forks: deps.forks,
       worktrees: deps.worktrees,
-      messages: createSessionMessageRoutes({ store, createRun: deps.createRun, queue: deps.queue }),
+      messages: createSessionMessageRoutes({
+        store,
+        createRun: deps.createRun,
+        queue: deps.queue,
+        desktopPlan: desktopLinux,
+      }),
       commands: desktopLinux
         ? createSessionCommandRoutes({ store, createRun: deps.createRun })
         : undefined,

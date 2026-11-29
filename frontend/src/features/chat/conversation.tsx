@@ -32,8 +32,8 @@ import { LegacyMessageTurn } from './legacy-message-turn';
 import { Markdown } from './markdown';
 import type { MessageDraftAction } from './message-actions';
 import { OrderedRun } from './ordered-run';
-import { PlanProposalReview } from './plan-proposal-review';
-import { isCurrentProposal } from './session-command-model';
+import type { OpenPlanPreview } from './plan-preview-target';
+import { RunPlanReviews } from './run-plan-reviews';
 import { SelectionQuote, type QuoteSelectionAction } from './selection-quote';
 import { useAutoFollowScroll } from './use-auto-follow-scroll';
 
@@ -57,6 +57,7 @@ interface ConversationProps {
   submitting: boolean;
   desktopCommands?: boolean;
   planBlocked?: boolean;
+  onOpenPlan?: OpenPlanPreview;
 }
 
 function useTurnActions(
@@ -233,18 +234,10 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
                 ) : (
                   <LegacyMessageTurn turn={turn} {...state} />
                 )}
-                {ownsRunStatus && run?.proposal ? (
-                  <PlanProposalReview
-                    key={run.proposal.revision}
-                    sessionId={session.id}
-                    runId={run.id}
-                    proposal={run.proposal}
-                    status={run.status}
-                    current={isCurrentProposal(run, runs.at(-1)?.id, session.agentRevisionId)}
-                    actionable={Boolean(props.desktopCommands)}
-                    readonlyProfile={snapshot.agent?.mode === 'readonly'}
-                    busy={Boolean(props.planBlocked)}
-                  />
+                {ownsRunStatus && run && (run.livePlan || run.proposal) ? (
+                  <RunPlanReviews run={run} latestRunId={runs.at(-1)?.id} agentRevisionId={session.agentRevisionId}
+                    actionable={Boolean(!archived && props.desktopCommands)} onOpen={props.onOpenPlan}
+                    readonlyProfile={snapshot.agent?.mode === 'readonly'} busy={Boolean(props.planBlocked)} />
                 ) : null}
               </Fragment>
             );

@@ -89,6 +89,7 @@ export async function runCommand(
   root: string,
   command: string,
   signal: AbortSignal,
+  beforeSpawn?: () => void,
 ): Promise<{ output: string; code: number | null; truncated: boolean }> {
   if (!commandsAvailable())
     throw new AppError(
@@ -128,6 +129,7 @@ export async function runCommand(
     ...collectSensitiveMountArgs(root),
   ];
   args.push('/bin/sh', '-c', command);
+  beforeSpawn?.();
   return new Promise((resolve, reject) => {
     const child = spawn('bwrap', args, {
       env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },

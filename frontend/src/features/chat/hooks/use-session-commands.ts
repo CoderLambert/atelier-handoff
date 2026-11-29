@@ -1,104 +1,84 @@
 /**
- * @file 管理规划命令的模式切换与提交。
- * @implementation 复用主输入框；规划重试复用相同请求的幂等键。
- * @updated 2026-11-29T18:30:00+08:00
+ * @file 提交版本化会话规划模式和显式规划目标。
+ * @implementation 仅从快照派生模式；请求锁隔离进行中的操作，规划目标重试复用幂等键。
+ * @updated 2026-11-30T03:27:00+08:00
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { composerTextLimit } from '@shared/message-quotes';
+import type { PlanMode, SessionPlanMode } from '@shared/session-commands';
 import type { Draft } from '@shared/types';
+import { useSetPlanMode } from '@/use-query/sessions/use-set-plan-mode';
 import { useStartPlan } from '@/use-query/sessions/use-start-plan';
+import { planCommandIntent, targetPlanMode } from '../session-command-model';
 
-export type CommandBarError = { status: 'tooLong' } | { status: 'error'; cause: unknown };
+type CommandBarError = { status: 'tooLong' } | { status: 'error'; cause: unknown };
 
 export function useSessionCommands({
   sessionId,
-  enabled,
-  planBlocked,
+  planMode,
+  startBlocked,
+  modeBlocked,
   getDraft,
-  onReturnFocus,
 }: {
   sessionId: string;
-  enabled: boolean;
-  planBlocked: boolean;
+  planMode?: SessionPlanMode;
+  startBlocked: boolean;
+  modeBlocked: boolean;
   getDraft: () => Draft;
-  onReturnFocus: () => void;
 }) {
-  const [activeCommand, setActiveCommand] = useState<'plan' | null>(null);
   const [commandError, setCommandError] = useState<CommandBarError>();
-  const planRequest = useRef(false);
+  const lock = useRef(false);
   const planAttempt = useRef<{ fingerprint: string; key: string } | undefined>(undefined);
-  const { mutateAsync: startPlan, isPending: planPending } = useStartPlan(sessionId);
+  const start = useStartPlan(sessionId);
+  const update = useSetPlanMode(sessionId);
+  const target = targetPlanMode(planMode);
 
-  useEffect(() => {
-    if (enabled) return;
-    setActiveCommand(null);
+  async function submit(argument: string) {
+    if (lock.current) return false;
+    const intent = planCommandIntent(argument);
+    if (intent.kind === 'mode' ? modeBlocked : startBlocked) return false;
+    if (intent.kind === 'start' && intent.text.length > composerTextLimit) {
+      setCommandError({ status: 'tooLong' });
+      return false;
+    }
+    lock.current = true;
     setCommandError(undefined);
-  }, [enabled]);
-
-  const activate = useCallback(
-    (name: 'plan') => {
-      if (!enabled || planRequest.current) return false;
-      setCommandError(undefined);
-      setActiveCommand((current) => (current === name ? null : name));
-      onReturnFocus();
-      return true;
-    },
-    [enabled, onReturnFocus],
-  );
-
-  const deactivate = useCallback(() => {
-    setActiveCommand(null);
-    setCommandError(undefined);
-  }, []);
-
-  const clearError = useCallback(() => {
-    setCommandError(undefined);
-  }, []);
-
-  const submit = useCallback(
-    async (_name: 'plan', text: string): Promise<boolean> => {
-      if (!enabled || planRequest.current) return false;
-      const argument = text.trim();
-      if (!argument) return false;
-
-      if (planBlocked) return false;
-      if (argument.length > composerTextLimit) {
-        setCommandError({ status: 'tooLong' });
-        return false;
-      }
-      const { model, effort } = getDraft();
-      const body = { text: argument, model, effort };
-      const fingerprint = JSON.stringify(body);
-      const key =
-        planAttempt.current?.fingerprint === fingerprint
-          ? planAttempt.current.key
-          : crypto.randomUUID();
-      planAttempt.current = { fingerprint, key };
-      planRequest.current = true;
-      setCommandError(undefined);
-      try {
-        await startPlan({ ...body, idempotencyKey: key });
+    try {
+      if (intent.kind === 'mode') {
+        await update.mutateAsync({ mode: intent.mode, expectedVersion: planMode?.version ?? null });
+      } else {
+        const { model, effort } = getDraft();
+        const body = { text: intent.text, model, effort };
+        const fingerprint = JSON.stringify(body);
+        const key = planAttempt.current?.fingerprint === fingerprint
+          ? planAttempt.current.key : crypto.randomUUID();
+        planAttempt.current = { fingerprint, key };
+        await start.mutateAsync({ ...body, idempotencyKey: key });
         planAttempt.current = undefined;
-        setActiveCommand(null);
-        return true;
-      } catch (cause) {
-        setCommandError({ status: 'error', cause });
-        return false;
-      } finally {
-        planRequest.current = false;
       }
-    },
-    [enabled, getDraft, planBlocked, startPlan],
-  );
+      return true;
+    } catch (cause) {
+      setCommandError({ status: 'error', cause });
+      return false;
+    } finally {
+      lock.current = false;
+    }
+  }
 
   return {
-    activeCommand: enabled ? activeCommand : null,
-    commandError: enabled ? commandError : undefined,
-    planBlocked,
-    planPending,
-    activate,
-    deactivate,
-    clearError,
+    planMode,
+    target,
+    commandError,
+    startBlocked,
+    modeBlocked,
+    planPending: start.isPending || update.isPending,
+    canSubmit(argument: string) {
+      return !(planCommandIntent(argument).kind === 'mode' ? modeBlocked : startBlocked);
+    },
+    setMode(mode: PlanMode) {
+      return submit(mode === 'off' ? 'off' : '');
+    },
+    clearError: () => setCommandError(undefined),
     submit,
   };
 }

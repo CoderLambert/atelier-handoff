@@ -21,6 +21,7 @@ export function acceptedMessageChanges(
   retryOf: string | null,
   used?: UsedExtension[],
   preserveDraft = false,
+  preservePreferences = false,
 ): Partial<Session> {
   const metadata = {
     title: latest.title === '新会话' ? request.text.slice(0, 40) : latest.title,
@@ -51,9 +52,15 @@ export function acceptedMessageChanges(
                 : {}),
             ...(latest.draft.model ? { model: latest.draft.model } : {}),
             ...(latest.draft.effort ? { effort: latest.draft.effort } : {}),
-            extensionSelections: retryOf
-              ? latest.draft.extensionSelections
-              : retainedSkillSelections(used),
+            extensionSelections:
+              retryOf || preservePreferences
+                ? latest.draft.extensionSelections
+                : retainedSkillSelections(used),
+            ...(preservePreferences && {
+              mode: latest.draft.mode,
+              executionPreference: latest.draft.executionPreference,
+              approvalMode: latest.draft.approvalMode,
+            }),
           },
         }
       : {}),

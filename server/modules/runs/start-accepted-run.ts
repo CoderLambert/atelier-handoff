@@ -6,9 +6,10 @@
 import { activeStatuses, now, type Run } from '../../../shared/types.js';
 import type { Runner } from '../../agent.js';
 import type { Store } from '../../store.js';
+import { endLivePlan } from './live-plan-review.js';
 
 export function startAcceptedRun(
-  store: Pick<Store, 'get' | 'update' | 'event'>,
+  store: Pick<Store, 'get' | 'update' | 'event' | 'transaction'>,
   runner: Pick<Runner, 'start'>,
   wakeQueue: () => void,
   run: Run,
@@ -18,8 +19,11 @@ export function startAcceptedRun(
     const current = store.get('runs', run.id);
     if (activeStatuses.includes(current.status)) {
       const error = '无法启动本轮。请检查运行设置后重试。';
-      store.update('runs', run.id, { status: 'failed', error, reason: error, endedAt: now() });
-      store.event(run.id, run.sessionId, 'run.finished', { status: 'failed', reason: error });
+      store.transaction(() => {
+        endLivePlan(store, current);
+        store.update('runs', run.id, { status: 'failed', error, reason: error, endedAt: now() });
+        store.event(run.id, run.sessionId, 'run.finished', { status: 'failed', reason: error });
+      });
     }
   };
   try {

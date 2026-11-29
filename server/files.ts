@@ -412,9 +412,11 @@ export async function applyText(
     await unlink(target);
     return null;
   }
+  beforeApply?.();
   await mkdir(dirname(target), { recursive: true });
   await resolveProjectPath(root, path, { create: true });
   signal.throwIfAborted();
+  beforeApply?.();
   const temporary = join(dirname(target), `.atelier-${randomUUID()}.tmp`);
   const handle = await open(temporary, 'wx', 0o600);
   try {

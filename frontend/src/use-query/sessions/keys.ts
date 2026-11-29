@@ -9,6 +9,9 @@ export const sessionKeys = {
   updateDraft: ['sessions', 'update-draft'] as const,
   startPlan: (id: string) => ['sessions', id, 'commands', 'plan'] as const,
   decidePlan: (id: string) => ['sessions', id, 'commands', 'plan', 'decide'] as const,
+  planMode: (id: string) => ['sessions', id, 'commands', 'plan', 'mode'] as const,
+  planRevision: (id: string, runId: string, revision: string) =>
+    ['sessions', id, 'commands', 'plan', runId, 'revisions', revision] as const,
   messageQueue: (id: string) => ['sessions', id, 'message-queue'] as const,
   withdrawMessage: (id: string) => ['sessions', id, 'message-queue', 'withdraw'] as const,
   resumeQueue: (id: string) => ['sessions', id, 'message-queue', 'resume'] as const,

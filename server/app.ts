@@ -176,7 +176,13 @@ export async function createApp(options: CreateAppOptions) {
     createRun,
   });
   const attachments = createSessionAttachments({ store, agents, files, operations, messageQueue });
-  const runControls = createRunControls({ store, runner, nativeExecution, createRun });
+  const runControls = createRunControls({
+    store,
+    runner,
+    nativeExecution,
+    createRun,
+    desktopPlan: desktopPaired && process.platform === 'linux',
+  });
   const projects = createProjectService(store);
   const projectRoutes = createProjectRoutes({
     projects,

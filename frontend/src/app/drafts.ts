@@ -241,6 +241,7 @@ export async function submitDraft(
   defaultModel?: string,
   nativeExecution = false,
   sideChatMode?: import('@shared/side-chat').SideChatMode,
+  plan?: { expectedVersion: string | null; planning: boolean },
 ) {
   if (store.getState().workspace.submitting[id]) return;
   const save = lane(id);
@@ -271,9 +272,9 @@ export async function submitDraft(
     ...(sideChatMode === 'discussion' ? { contextPaths: [], extensionSelections: undefined } : {}),
     mode: readonlyProfile ? 'readonly' : draft.mode,
     model: draft.model ?? defaultModel,
-    approvalMode,
+    approvalMode: plan?.planning ? undefined : approvalMode,
     executionPreference,
-    ...(approvalMode
+    ...(approvalMode && !plan?.planning
       ? { maxSearchChargeFen: parseSearchChargeLimit(searchChargeLimit ?? '0') }
       : {}),
   };
@@ -287,9 +288,13 @@ export async function submitDraft(
     await save.write;
     const result = await send({
       sessionId: id,
-      body: { ...payload, idempotencyKey: attempt.key },
+      body: {
+        ...payload,
+        ...(plan ? { expectedPlanModeVersion: plan.expectedVersion } : {}),
+        idempotencyKey: attempt.key,
+      },
     });
-    if (store.getState().workspace.searchChargeLimits[id] === searchChargeLimit)
+    if (!plan?.planning && store.getState().workspace.searchChargeLimits[id] === searchChargeLimit)
       store.dispatch(actions.setSearchChargeLimit({ id }));
     if (JSON.stringify(readDraft(id, server)) === draftFingerprint) {
       const receipt = result.run ?? result.queuedMessage;

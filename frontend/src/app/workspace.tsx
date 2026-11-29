@@ -410,7 +410,7 @@ export default function Workspace() {
     <div className={cn('app react-workspace', desktop && 'desktop-workspace')}>
       <ShortcutHost
         commands={shortcutCommands}
-        contextKey={`${pathname}:${project?.id ?? ''}:${gitBoard?.instance.instanceId ?? schedulePanel?.instance.instanceId ?? routePanel ?? ''}:${panel.rightCollapsed}`}
+        contextKey={`${pathname}:${project?.id ?? ''}:${gitBoard?.instance.instanceId ?? schedulePanel?.instance.instanceId ?? panel.planPanel?.instance.instanceId ?? routePanel ?? ''}:${panel.rightCollapsed}`}
       />
       <WorkspacePanels
         layout={layout}
@@ -661,6 +661,7 @@ export default function Workspace() {
                             snapshot={snapshot}
                             defaultModel={ready.data?.config.model ?? ''}
                             nativeExecution={nativeExecution}
+                            planCapability={desktop && ready.data?.capabilities.commands === true}
                             onOpenLink={desktop ? handleOpenDesktopLink : undefined}
                             focusMessageId={messageId}
                             onSent={cache.revalidateSession}
@@ -672,6 +673,7 @@ export default function Workspace() {
                               onToggle: panel.toggleSideChat,
                             } : undefined}
                             onStartSideChat={sideChatAvailable && snapshot.session.status === 'active' && !gitBusy ? panel.openSideChatFromMessage : undefined}
+                            onOpenPlan={!gitBusy ? panel.openPlan : undefined}
                             onTrace={nav.openTrace}
                             onOpenSchedule={(taskId) => openSchedule(snapshot.project.id, taskId)}
                             onOpenSession={nav.openSession}

@@ -22,15 +22,23 @@ import type {
 
 export type { RunMcpToolHost, ToolRegistration };
 
-function runMcpServers(tools: McpTools): NonNullable<Options['mcpServers']> {
+export const planEditServerName = 'atelier_edit';
+
+function runMcpServers(tools: McpTools, name = 'atelier'): NonNullable<Options['mcpServers']> {
   return tools.length
-    ? { atelier: createSdkMcpServer({ name: 'atelier', tools, alwaysLoad: true, timeout: 180000 }) }
+    ? { [name]: createSdkMcpServer({ name, tools, alwaysLoad: true, timeout: 180000 }) }
     : {};
+}
+
+function keepMcpInputs(inputs: Map<string, ParseMcpInput>, tools: McpTools, server: string) {
+  const names = new Set(tools.map(({ name }) => `mcp__${server}__${name}`));
+  for (const name of inputs.keys()) if (!names.has(name)) inputs.delete(name);
 }
 
 function createCustomTool(
   host: RunMcpToolHost,
   mcpInputs: Map<string, ParseMcpInput>,
+  server: string,
 ): CustomToolRegistrar {
   const {
     signal,
@@ -51,7 +59,7 @@ function createCustomTool(
     schema: S,
     handler: (args: z.infer<z.ZodObject<S>>, id: string, sdkPromptId?: string) => Promise<unknown>,
   ) => {
-    const fullName = 'mcp__atelier__' + name;
+    const fullName = `mcp__${server}__${name}`;
     const inputSchema = z.strictObject(schema);
     mcpInputs.set(fullName, (input) => inputSchema.parse(input));
     return tool(
@@ -113,7 +121,7 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   if (host.run.projectId === channelAssistantProjectId)
     return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance: [], mcpInputs };
   const registration: ToolRegistration = {
-    custom: createCustomTool(host, mcpInputs),
+    custom: createCustomTool(host, mcpInputs, 'atelier'),
     path: z.string().min(1).max(1000),
     reason: z.string().min(1).max(1000),
     mcpTools,
@@ -121,8 +129,7 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   registerBuiltinTools(host, registration);
   if (host.run.purpose === 'plan-proposal') {
     // Registration creates parsers even for filtered tools; only retain dispatched tools.
-    const names = new Set(mcpTools.map(({ name }) => `mcp__atelier__${name}`));
-    for (const name of mcpInputs.keys()) if (!names.has(name)) mcpInputs.delete(name);
+    keepMcpInputs(mcpInputs, mcpTools, 'atelier');
     return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance: [], mcpInputs };
   }
   const publishScreenshot = host.allowed('artifact')
@@ -138,4 +145,36 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   registerExtensionTools(mcpExecution, registration);
   registerScheduleTools(host, registration);
   return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance, mcpInputs };
+}
+
+/** Only controlled implementation operations, never Skill, browser, extension or scheduling tools. */
+export function buildPlanEditTools(host: RunMcpToolHost) {
+  const guarded: RunMcpToolHost = {
+    ...host,
+    run: { ...host.run, mode: 'edit', purpose: undefined },
+    native: false,
+    weatherEnabled: false,
+    automaticApproval: false,
+    approve: async (operation, signal) => {
+      await host.verifyDispatch();
+      return host.approve({ ...operation, requireManual: true }, signal);
+    },
+    writeProject: (effect) => host.writeProject(async () => {
+      await host.verifyDispatch();
+      return effect();
+    }),
+  };
+  const mcpInputs = new Map<string, ParseMcpInput>();
+  const registration: ToolRegistration = {
+    custom: createCustomTool(guarded, mcpInputs, planEditServerName),
+    path: z.string().min(1).max(1000),
+    reason: z.string().min(1).max(1000),
+    mcpTools: [],
+  };
+  registerBuiltinTools(guarded, registration);
+  registerWeatherAndCommand(guarded, registration);
+  const operations = new Set(['write_file', 'edit_file', 'delete_file', 'run_command']);
+  const tools = registration.mcpTools.filter(({ name }) => operations.has(name));
+  keepMcpInputs(mcpInputs, tools, planEditServerName);
+  return { servers: runMcpServers(tools, planEditServerName), names: tools.map(({ name }) => name), mcpInputs };
 }

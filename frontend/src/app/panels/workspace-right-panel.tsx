@@ -75,6 +75,15 @@ export function WorkspaceRightPanel({
       />
     );
   }
+  if (panel.planPanel) {
+    const { instance, runId, revision } = panel.planPanel;
+    return (
+      <PanelHost
+        definition={panels.plan}
+        view={{ ...panelActions, instance, runId, revision, visible: true, onClose: panel.closePlan }}
+      />
+    );
+  }
   if (panel.activePanel === 'side-chat') {
     const { snapshot, ...sideChatProps } = sideChat;
     if (!snapshot) return null;

@@ -1,125 +1,52 @@
 /**
- * @file 提供会话规划命令按钮和输入区内联状态条。
- * @implementation 展示规划命令的激活、阻塞、进行中及错误状态，并提供退出操作。
- * @updated 2026-11-30T02:49:00+08:00
+ * @file 提供会话 Plan 开关和服务端确认的徽章。
+ * @implementation 命令输入、请求和草稿限制有独立提示，不用请求状态替代权威模式。
+ * @updated 2026-11-30T03:27:00+08:00
  */
-import { ClipboardList, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import type { useSessionCommands } from './hooks/use-session-commands';
 import { commandError } from './session-command-errors';
 
-export type SessionCommandsHandle = Pick<
-  ReturnType<typeof useSessionCommands>,
-  | 'activeCommand'
-  | 'commandError'
-  | 'planBlocked'
-  | 'planPending'
-  | 'activate'
-  | 'deactivate'
-  | 'clearError'
-  | 'submit'
->;
+export type SessionCommandsHandle = ReturnType<typeof useSessionCommands>;
 
-export function SessionCommandButtons({
-  activeCommand,
-  planPending,
-  activate,
-}: Pick<SessionCommandsHandle, 'activeCommand' | 'planPending' | 'activate'>) {
-  const { t } = useUiTranslation('chat');
-  return (
-    <>
-      <Button
-        type="button"
-        size="icon-xs"
-        variant="ghost"
-        className={cn(
-          'composer-action-btn composer-command-btn',
-          activeCommand === 'plan' && 'is-active',
-        )}
-        aria-label={t('commands.menuPlan')}
-        aria-pressed={activeCommand === 'plan'}
-        title={`${t('commands.menuPlan')} — ${t('commands.planShortHelp')}`}
-        disabled={planPending}
-        onClick={() => activate('plan')}
-      >
-        <ClipboardList aria-hidden="true" />
-      </Button>
-    </>
-  );
-}
-
-function SessionCommandBar({
-  activeCommand,
-  planBlocked,
-  planPending,
-  error,
-  statusId,
-  onClose,
-}: {
-  activeCommand: 'plan';
-  planBlocked: boolean;
-  planPending: boolean;
-  error?: SessionCommandsHandle['commandError'];
-  statusId: string;
-  onClose: () => void;
-}) {
-  const { t } = useUiTranslation('chat');
-  const blocked = planBlocked && !planPending;
-  const errorText =
-    error?.status === 'tooLong'
-      ? t('draft.tooLong')
-      : error?.status === 'error'
-        ? commandError(error.cause, t('commands.planFailed'), t)
-        : '';
-
-  return (
-    <div className="composer-command-bar" data-command={activeCommand}>
-      <span className="composer-command-pill">
-        <ClipboardList aria-hidden="true" />
-        <span>{t('commands.planShort')}</span>
-      </span>
-      <span id={statusId} className="composer-command-hint" role={errorText ? 'alert' : 'status'}>
-        {errorText ? (
-          <span className="text-destructive">{errorText}</span>
-        ) : planPending ? (
-          t('commands.planPending')
-        ) : blocked ? (
-          t('commands.planBlocked')
-        ) : (
-          t('commands.planShortHelp')
-        )}
-      </span>
-      <Button
-        type="button"
-        size="icon-xs"
-        variant="ghost"
-        className="composer-command-close"
-        aria-label={t('commands.close')}
-        title={t('commands.close')}
-        disabled={planPending}
-        onClick={onClose}
-      >
-        <X aria-hidden="true" />
-      </Button>
-    </div>
-  );
-}
-
-export function SessionCommandOverlay({ commands, visibleCommand, statusId, onExit }: {
+export function SessionCommandOverlay({ commands, commandArgument, transient, statusId, onExit, blockedInput, blockedRun }: {
   commands?: SessionCommandsHandle;
-  visibleCommand: 'plan' | null;
+  commandArgument?: string;
+  transient: boolean;
   statusId: string;
   onExit: () => void;
+  blockedInput: boolean;
+  blockedRun: boolean;
 }) {
-  if (!commands || !visibleCommand) return null;
-  return <SessionCommandBar
-    activeCommand={visibleCommand}
-    planBlocked={commands.planBlocked}
-    planPending={commands.planPending}
-    error={commands.commandError}
-    statusId={statusId}
-    onClose={onExit}
-  />;
+  const { t } = useUiTranslation('chat');
+  if (!commands) return null;
+  const { planMode, planPending, commandError: error, target } = commands;
+  if (commandArgument === undefined && !planPending && !planMode?.pending && target === 'off' && !error) return null;
+  const errorText = error?.status === 'tooLong' ? t('draft.tooLong') : error?.status === 'error'
+    ? commandError(error.cause, t('commands.planFailed'), t) : '';
+  const hint = errorText || (planPending ? t('commands.planPending')
+    : commandArgument !== undefined ? t(commands.canSubmit(commandArgument) ? 'commands.planUsage' : 'commands.planBlocked')
+    : blockedInput ? t('commands.planTextOnly')
+    : blockedRun && target === 'on' ? t('commands.planWaitRun')
+    : target === 'on' ? t('commands.planReadOnlyHelp') : '');
+  return (
+    <div className="composer-command-bar">
+      <div id={statusId} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1" role={errorText ? 'alert' : 'status'}>
+        {planMode?.pending ? (
+          <Badge variant="info">{t(planMode.pending === 'on' ? 'commands.modePendingOn' : 'commands.modePendingOff')}</Badge>
+        ) : planMode?.mode === 'on' ? <Badge variant="info">{t('commands.modeActive')}</Badge> : null}
+        {hint ? <span className={cn('text-xs', errorText ? 'text-destructive' : 'text-muted-foreground')}>{hint}</span> : null}
+      </div>
+      {transient && commandArgument !== undefined ? (
+        <Button type="button" size="icon-xs" variant="ghost" aria-label={t('commands.close')}
+          title={t('commands.close')} disabled={planPending} onClick={onExit}>
+          <X aria-hidden="true" />
+        </Button>
+      ) : null}
+    </div>
+  );
 }

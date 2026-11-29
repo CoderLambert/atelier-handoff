@@ -3,7 +3,7 @@
  * @implementation 管理 Git 与路由面板的打开、切换、收起、全屏和焦点；终端启动意图由显式操作产生。
  * @updated 2026-11-27T02:41:56+08:00
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import type { Project, Session } from '@shared/types';
 import type { Snapshot } from '@/api/types';
@@ -11,12 +11,14 @@ import type {
   PanelInstance,
   PanelViewProps,
   ProjectPanelTarget,
+  SessionPanelTarget,
   WorkspacePanelTarget,
 } from '@/panel-sdk';
 import {
   readGitRepositoryPreference,
   rememberGitRepository,
 } from '@/features/git/repository-preference';
+import { planPreviewIdentity, type OpenPlanPreview } from '@/features/chat/plan-preview-target';
 import type { SideChatAnchorIntent } from '@/features/side-chat/types';
 import type { TerminalLaunchIntent } from '@/features/terminal';
 import { activateTerminalRuntime } from '@/features/terminal/terminal-client';
@@ -37,6 +39,12 @@ interface SchedulePanelRequest {
   projectId: string;
   taskId?: string;
 }
+interface PlanPanelRequest {
+  instance: PanelInstance<'atelier.plan', SessionPanelTarget>;
+  runId: string;
+  revision: string;
+}
+
 export function useWorkspacePanel({
   sessionId,
   snapshot,
@@ -52,6 +60,9 @@ export function useWorkspacePanel({
   const route = panelLocation(location.pathname, sessionId, location.state);
   const [gitBoard, setGitBoard] = useState<GitPanelRequest>();
   const [schedulePanel, setSchedulePanel] = useState<SchedulePanelRequest>();
+  const [planRequest, setPlanRequest] = useState<PlanPanelRequest>();
+  const planTrigger = useRef<HTMLButtonElement | null>(null);
+  const planReturnLayout = useRef<{ collapsed?: string; expanded?: string } | null>(null);
   const [gitBusy, setGitBusy] = useState(false);
   const busyRef = useRef(false);
   const gitSelection = useRef<string | undefined>(undefined);
@@ -71,10 +82,19 @@ export function useWorkspacePanel({
     setTerminalLaunch(undefined);
     setSideChatAnchor((current) => (current?.parentId === sessionId ? current : undefined));
   }, [sessionId]);
-  const activePanel = gitBoard ? 'git' : schedulePanel ? 'schedule' : route.routePanel;
+  useEffect(() => {
+    if (planRequest && planRequest.instance.target.sessionId !== sessionId) {
+      planTrigger.current = null;
+      planReturnLayout.current = null;
+      setPlanRequest(undefined);
+    }
+  }, [planRequest, sessionId]);
+  const planPanel = planRequest?.instance.target.sessionId === sessionId ? planRequest : undefined;
+  const activePanel = gitBoard ? 'git' : schedulePanel ? 'schedule' : planPanel ? 'plan' : route.routePanel;
   const panelKey =
     gitBoard?.instance.instanceId ??
     schedulePanel?.instance.instanceId ??
+    planPanel?.instance.instanceId ??
     (activePanel ? location.href : undefined);
   const rightCollapsed = panelKey !== undefined && collapsedPanel === panelKey;
   const canDock = width >= 1120;
@@ -84,8 +104,45 @@ export function useWorkspacePanel({
     snapshot,
   );
 
+  const planProjectId = snapshot?.session.id === sessionId ? snapshot?.project.id : undefined;
+  const openPlan = useCallback<OpenPlanPreview>((target, trigger) => {
+    if (busyRef.current || target.sessionId !== sessionId || !planProjectId) return;
+    const instanceId = planPreviewIdentity(target);
+    planReturnLayout.current ??= { collapsed: collapsedPanel, expanded: expandedPanel };
+    dispatch(actions.setDrawer(undefined));
+    gitSelection.current = undefined;
+    setGitBoard(undefined);
+    setSchedulePanel(undefined);
+    planTrigger.current = trigger;
+    setCollapsedPanel(undefined);
+    setPlanRequest({
+      instance: { instanceId, panelId: 'atelier.plan', target: { scope: 'session', sessionId, projectId: planProjectId } },
+      runId: target.runId,
+      revision: target.revision,
+    });
+  }, [collapsedPanel, dispatch, expandedPanel, planProjectId, sessionId]);
+
+  function restorePlanFocus() {
+    const trigger = planTrigger.current;
+    requestAnimationFrame(() => {
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    });
+  }
+
+  function clearPlan(restoreFocus = false) {
+    if (restoreFocus) {
+      setCollapsedPanel(planReturnLayout.current?.collapsed);
+      setExpandedPanel(planReturnLayout.current?.expanded);
+      restorePlanFocus();
+    }
+    setPlanRequest(undefined);
+    planTrigger.current = null;
+    planReturnLayout.current = null;
+  }
+
   function openGit(target?: Project, tab?: 'files' | 'worktrees') {
     if (busyRef.current) return;
+    clearPlan();
     setCollapsedPanel(undefined);
     setSchedulePanel(undefined);
     if (gitBoard && gitBoard.project === target && !tab) return;
@@ -137,6 +194,7 @@ export function useWorkspacePanel({
   }
   function openSchedule(projectId: string, taskId?: string) {
     if (busyRef.current) return;
+    clearPlan();
     setCollapsedPanel(undefined);
     if (gitBoard) clearGit();
     if (schedulePanel?.projectId === projectId) {
@@ -184,6 +242,7 @@ export function useWorkspacePanel({
   }
   function openRoute(panel: RoutePanel) {
     if (!sessionId || busyRef.current) return;
+    clearPlan();
     setCollapsedPanel(undefined);
     dispatch(actions.setDrawer(undefined));
     if (gitBoard) clearGit();
@@ -235,7 +294,9 @@ export function useWorkspacePanel({
   function collapseRight(restoreFocus = true) {
     if (busyRef.current || !panelKey) return;
     setCollapsedPanel(panelKey);
-    if (restoreFocus)
+    if (restoreFocus && activePanel === 'plan') {
+      restorePlanFocus();
+    } else if (restoreFocus) {
       requestAnimationFrame(() => {
         const trigger =
           activePanel === 'git'
@@ -247,6 +308,7 @@ export function useWorkspacePanel({
                 : browserTrigger;
         trigger.current?.focus({ preventScroll: true });
       });
+    }
   }
   function toggleRight() {
     if (busyRef.current || !panelKey) return;
@@ -274,6 +336,9 @@ export function useWorkspacePanel({
     openSchedule,
     clearSchedule,
     buildScheduleView,
+    planPanel,
+    openPlan,
+    closePlan: () => clearPlan(true),
     browserTrigger,
     openBrowser: () => openRoute('browser'),
     toggleBrowser: () => (activePanel === 'browser' ? toggleRight() : openRoute('browser')),

@@ -22,10 +22,12 @@ export function createSessionMessageRoutes({
   store,
   createRun,
   queue,
+  desktopPlan,
 }: {
   store: Pick<Store, 'list'>;
   createRun: StartRun;
   queue: QueueActions;
+  desktopPlan: boolean;
 }) {
   return async (
     { req, res, url, parts, method }: RouteRequest,
@@ -41,7 +43,12 @@ export function createSessionMessageRoutes({
             url,
           ),
         );
-      if (method === 'POST') return json(res, await createRun(id, await body(req)), 202);
+      if (method === 'POST')
+        return json(
+          res,
+          await createRun(id, await body(req), null, undefined, { desktopPlan }),
+          202,
+        );
     }
     if (parts[3] !== 'message-queue') return false;
     if (parts.length === 6 && parts[5] === 'insert' && method === 'POST') {

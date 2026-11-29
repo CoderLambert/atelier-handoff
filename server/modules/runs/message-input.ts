@@ -25,6 +25,7 @@ export const sessionMessageInput = z.object({
   extensionSelections: extensionSelections.default([]),
   slashSelectionId: z.uuid().optional(),
   idempotencyKey: z.string().uuid(),
+  expectedPlanModeVersion: z.uuid().nullable().optional(),
   scheduleMeta: runScheduleMetaSchema.optional(),
 });
 

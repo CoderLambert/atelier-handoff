@@ -17,8 +17,13 @@ const root = await mkdtemp(join(tmpdir(), 'atelier-session-command-smoke-'));
 const project = join(root, 'project');
 await mkdir(project);
 await writeFile(join(project, 'private-fixture.txt'), 'UNREFERENCED_FILE_BYTES');
+const planTitle = 'Review fixture plan';
 const planText =
   '# Review fixture plan\n\n1. Inspect fixture.\n2. Verify controlled results without expanding @private-fixture.txt.\n';
+const revisedTitle = 'Review revised fixture plan';
+const revisedText =
+  '# Review revised fixture plan\n\nInspect fixture after considering the feedback.\n';
+const liveWrite = 'mcp__atelier_edit__write_file';
 const sideAnswer = 'The known value is 42.';
 const queuedAnswer = 'The queued discussion finished.';
 const model = 'session-commands-loopback';
@@ -80,13 +85,10 @@ const gateway = createServer(async (req, res) => {
       assert.match(content, /KNOWN_42/);
       observed.push('side');
       sendModelReply(res, model, sideAnswer);
-    } else if (
-      !tools.includes('ExitPlanMode') &&
-      content.includes('Implement the user-approved plan below.')
-    ) {
-      assert.ok(
-        content.includes('Review fixture plan') && content.includes('@private-fixture.txt'),
-      );
+    } else if (tools.includes(liveWrite)) {
+      assert.match(content, /Investigate a safe fixture change/u);
+      assert.match(content, /User has approved your plan/u);
+      assert.ok(!content.includes('Implement the user-approved plan below.'));
       assert.ok(!content.includes('UNREFERENCED_FILE_BYTES'));
       observed.push('implementation');
       sendModelReply(res, model, 'IMPLEMENTATION_SMOKE_OK');
@@ -94,7 +96,11 @@ const gateway = createServer(async (req, res) => {
       const output = payload.messages.flatMap(({ content: blocks }) =>
         Array.isArray(blocks) ? blocks : [],
       );
-      if (!JSON.stringify(output).includes('toolu_write_smoke')) {
+      const receipts = JSON.stringify(output);
+      if (
+        !receipts.includes('toolu_write_smoke') ||
+        (receipts.includes('Review feedback fixture') && !receipts.includes('toolu_write_revised'))
+      ) {
         const texts = payload.messages.flatMap(({ content: blocks }) =>
           typeof blocks === 'string'
             ? [blocks]
@@ -107,15 +113,27 @@ const gateway = createServer(async (req, res) => {
         );
         const path = texts.join('\n').match(/(?:\s|`)(\/[^\s`<>]+\/plans\/[^\s`<>]+?\.md)\b/u)?.[1];
         assert.ok(path);
+        const revised = receipts.includes('toolu_write_smoke');
         sendModelReply(res, model, [
-          { id: 'toolu_write_smoke', name: 'Write', input: { file_path: path, content: planText } },
+          {
+            id: revised ? 'toolu_write_revised' : 'toolu_write_smoke',
+            name: 'Write',
+            input: { file_path: path, content: revised ? revisedText : planText },
+          },
         ]);
       } else {
-        observed.push('proposal');
+        const revised = receipts.includes('toolu_write_revised');
+        observed.push(revised ? 'proposal-revised' : 'proposal');
         sendModelReply(
           res,
           model,
-          [{ id: 'toolu_exit_smoke', name: 'ExitPlanMode', input: {} }],
+          [
+            {
+              id: revised ? 'toolu_exit_revised' : 'toolu_exit_smoke',
+              name: 'ExitPlanMode',
+              input: {},
+            },
+          ],
           undefined,
           2_000,
         );
@@ -145,9 +163,10 @@ async function send(page: Page, text: string) {
   await prompt.press('Enter');
 }
 async function snapshot(page: Page) {
-  const id = new URL(page.url()).hash.split('/').at(-1);
+  const id = z.uuid().parse(new URL(page.url()).hash.match(/^#\/sessions\/([^/?]+)/u)?.[1]);
   return page.evaluate(async (sessionId) => {
     const response = await fetch(`/api/sessions/${sessionId}`);
+    if (!response.ok) throw new Error(`Session snapshot HTTP ${response.status}: ${await response.text()}`);
     return response.json() as Promise<unknown>;
   }, id);
 }
@@ -169,7 +188,11 @@ async function verifySessionNavigation(page: Page, language: 'zh' | 'en') {
     assert.equal(await sidebar.getByRole('button', { name, exact: true }).count(), 0);
   }
   const tabs = page.locator('.workspace-session-tabs');
-  const sessionUrl = page.url();
+  const current = new URL(page.url());
+  const base = /^#\/sessions\/[^/?]+/u.exec(current.hash)?.[0];
+  assert.ok(base, `Expected a session route before checking tabs: ${current.hash}`);
+  current.hash = base;
+  const sessionUrl = current.href;
   await tabs.getByRole('tab', { name: labels.trace, exact: true }).click();
   await page.waitForURL(`${sessionUrl}/trace`);
   await tabs.getByRole('tab', { name: labels.files, exact: true }).click();
@@ -369,10 +392,43 @@ try {
     assert.equal(await composer.textContent(), planCommand);
     assert.equal(await composer.isEditable(), true);
     await composer.press('Enter');
-    const approve = page.getByRole('button', { name: /批准|Approve/u }).first();
+    const approve = page.getByRole('button', { name: '批准并继续', exact: true });
     await approve.waitFor();
     assert.equal(await composer.textContent(), mainDraft);
     assert.ok(!observed.includes('implementation'));
+    const planState = z.object({
+      runs: z.array(z.object({ id: z.uuid(), mode: z.string(), livePlan: z.unknown().optional() })),
+    });
+    const before = planState.parse(await snapshot(page));
+    const planRun = before.runs.find((run) => run.livePlan);
+    assert.ok(planRun);
+    assert.equal(planRun.mode, 'readonly');
+    await page.reload();
+    await approve.waitFor();
+    const restoredSide = page.getByRole('button', { name: '收起侧边对话', exact: true });
+    if (await restoredSide.isVisible()) await restoredSide.click();
+    await page.waitForFunction(() => !document.querySelector('#prompt-input')?.closest('[inert]'));
+    const previewFirst = page.getByRole('button', {
+      name: `预览第 1 版：${planTitle}`,
+      exact: true,
+    });
+    const revisionRequests: string[] = [];
+    page.on('response', (response) => {
+      if (response.url().includes('/revisions/'))
+        revisionRequests.push(`${response.status()} ${response.url()}`);
+    });
+    await previewFirst.click();
+    const preview = page.getByRole('region', { name: '方案预览', exact: true })
+      .or(page.getByRole('dialog', { name: '方案预览', exact: true }));
+    await preview.getByRole('heading', { name: planTitle, exact: true }).waitFor().catch(async (error: unknown) => {
+      console.error('Plan preview fixture:', revisionRequests, await preview.allTextContents(),
+        await page.getByRole('alert').allTextContents(), await page.getByRole('heading').allTextContents());
+      throw error;
+    });
+    await page.getByRole('button', { name: '收起方案预览', exact: true }).click();
+    await page.getByRole('textbox', { name: '反馈（可选）' }).fill('Review feedback fixture');
+    await page.getByRole('button', { name: '继续规划', exact: true }).click();
+    await page.getByRole('button', { name: `预览第 2 版：${revisedTitle}`, exact: true }).waitFor();
     await approve.click();
     await page
       .getByText('IMPLEMENTATION_SMOKE_OK', { exact: true })
@@ -387,6 +443,10 @@ try {
         throw error;
       });
     assert.equal(observed.filter((item) => item === 'implementation').length, 1);
+    assert.equal(observed.filter((item) => item === 'proposal-revised').length, 1);
+    const after = planState.parse(await snapshot(page));
+    assert.equal(after.runs.length, before.runs.length);
+    assert.equal(after.runs.find(({ id }) => id === planRun.id)?.mode, 'edit');
     await page.goto(new URL('/#/settings/models', conversation).href);
     await page.getByRole('combobox', { name: '界面语言', exact: true }).click();
     await page.getByRole('option', { name: 'English', exact: true }).click();
@@ -419,12 +479,29 @@ try {
     await page.waitForURL(`**/#/sessions/${originalId}`);
     await page.getByText(queuedAnswer, { exact: true }).waitFor();
     await page.goto(conversation);
-    await page.getByRole('button', { name: '/plan Draft a plan', exact: true }).click();
-    await composer.fill('Draft a second fixture plan, then cancel it');
-    await composer.press('Enter');
-    const cancel = page.getByRole('button', { name: 'Cancel plan', exact: true });
-    await cancel.click();
-    await page.getByText('Cancelled', { exact: true }).waitFor();
+    await page
+      .getByRole('button', { name: `Preview revision 1: ${planTitle}`, exact: true })
+      .click();
+    const englishPreview = page.getByRole('region', { name: 'Plan preview', exact: true })
+      .or(page.getByRole('dialog', { name: 'Plan preview', exact: true }));
+    await englishPreview.getByRole('heading', { name: planTitle, exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Browser', exact: true }).click();
+    await page.getByRole('region', { name: 'Desktop browser', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Hide browser panel', exact: true }).click();
+    await page
+      .getByRole('button', { name: `Preview revision 2: ${revisedTitle}`, exact: true })
+      .click();
+    await englishPreview.getByRole('heading', { name: revisedTitle, exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Close this plan preview', exact: true }).click();
+    await send(page, '/plan');
+    const mode = page.getByText('Plan mode', { exact: true });
+    await mode.waitFor();
+    await send(page, 'Draft another fixture plan to dismiss');
+    await page.getByRole('button', { name: 'Dismiss review', exact: true }).click();
+    await page.getByText('Dismissed', { exact: true }).waitFor();
+    assert.equal(await mode.isVisible(), true);
+    await send(page, '/plan off');
+    await mode.waitFor({ state: 'hidden' });
     await verifySessionNavigation(page, 'en');
     const installation = await page.evaluate(async () => {
       const { csrfToken } = await (await fetch('/api/bootstrap')).json();

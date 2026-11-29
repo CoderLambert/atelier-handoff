@@ -15,7 +15,7 @@ import type { RunTranscript, TranscriptPart } from './ordered-transcript.js';
 import type { RunRequestTiming } from './request-timing.js';
 import type { RtkTrace } from './rtk-trace.js';
 import type { RunScheduleMeta } from './schedules.js';
-import type { PlanProposal } from './session-commands.js';
+import type { LivePlan, PlanProposal, SessionPlanMode } from './session-commands.js';
 
 export * from './errors.js';
 export * from './models.js';
@@ -74,6 +74,7 @@ export interface Session {
   creatingFork?: true;
   createdFromDraft?: true;
   origin?: 'schedule';
+  planMode?: SessionPlanMode;
   title: string;
   status: 'active' | 'archived';
   sdkSessionId: string | null;
@@ -107,6 +108,7 @@ export interface Run {
   sideChat?: { mode: 'discussion' | 'project' | 'promoted'; routeKey: string };
   literalInitialPrompt?: true;
   proposal?: PlanProposal;
+  livePlan?: LivePlan;
   channelRouteRevision?: string;
   taskPlanning?: TaskPlanningPolicy;
   transcript?: RunTranscript;

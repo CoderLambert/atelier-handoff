@@ -21,6 +21,7 @@ import type { SideChatToggleProps } from './side-chat-toggle';
 import { appendInlineQuote, findActiveRun, isDirectoryAvailable } from './composer-policy';
 import { Conversation } from './conversation';
 import { useSessionCommands } from './hooks/use-session-commands';
+import type { OpenPlanPreview } from './plan-preview-target';
 import { MessageQueue } from './message-queue';
 import {
   hasMessageForkAnchor,
@@ -38,6 +39,7 @@ export interface ChatProps {
   sideChatMode?: SideChatMode;
   sideChatToggle?: SideChatToggleProps;
   onStartSideChat?: (messageId: string) => void;
+  onOpenPlan?: OpenPlanPreview;
   onQuoteToParent?: (messageId: string, text: string) => boolean;
   draft: Draft;
   getDraft: () => Draft;
@@ -156,10 +158,10 @@ function SessionChat(props: ChatProps) {
   );
   const commands = useSessionCommands({
     sessionId,
-    enabled: commandsEnabled,
-    planBlocked,
+    planMode: snapshot.session.planMode,
+    startBlocked: planBlocked,
+    modeBlocked: Boolean(submitting || !directoryAvailable || snapshot.agent?.issues.length || activeRun?.livePlan?.phase === 'planning'),
     getDraft,
-    onReturnFocus: focusInput,
   });
 
   const replaceText = useCallback(
@@ -268,6 +270,7 @@ function SessionChat(props: ChatProps) {
         onQuoteMessage={quoteReply}
         onQuoteSelection={props.sideChatMode ? props.onQuoteToParent : quoteSelection}
         onStartSideChat={props.onStartSideChat}
+        onOpenPlan={props.onOpenPlan}
         sideChat={Boolean(props.sideChatMode)}
         onForkMessage={props.onForkMessage}
         onRewindMessage={props.onRewindMessage ? chooseRewind : undefined}

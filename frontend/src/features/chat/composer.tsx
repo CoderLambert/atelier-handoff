@@ -3,6 +3,7 @@
  * @implementation 连接 Lexical 编辑器、命令临时输入和扩展选择，提交前同步读取输入，并协调附件、文本增强和发送锁。
  * @updated 2026-11-30T02:49:00+08:00
  */
+import { ComposerRunStatus } from './composer-run-status';
 import { ComposerStopButton } from './composer-stop-button';
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
@@ -35,11 +36,11 @@ import { TextEnhanceAction } from '@/features/text-enhancement/text-enhance-acti
 import { useTextEnhancement } from '@/features/text-enhancement/use-text-enhancement';
 import { useComposerCommandInput } from './hooks/use-composer-command-input';
 import {
-  SessionCommandButtons,
   SessionCommandOverlay,
   type SessionCommandsHandle,
 } from './session-command-menu';
 import { ComposerInputHelp, ComposerModeHelp } from './composer-help';
+import { hasNonPlanInput } from './session-command-model';
 import { SideChatToggle, type SideChatToggleProps } from './side-chat-toggle';
 
 export type { DraftChange } from './hooks/use-composer-attachments';
@@ -128,10 +129,15 @@ export function Composer({
     insertRunId: insertableRunId,
   } = selectComposerPolicy(snapshot, draft, nativeExecution);
   const mode = readonlySideChat ? 'readonly' : sideChatMode && defaultModePolicy === 'automatic' ? 'edit' : defaultModePolicy;
-  const contextAllowed = !discussion && contextCapability;
-  const attachmentsAllowed = discussion || attachmentCapability;
+  const planningNext = commands?.target === 'on';
+  const planningNow = run?.livePlan?.phase === 'planning';
+  const planBlockedRun = planningNext && queueing;
+  const planBlockedInput = planningNext && hasNonPlanInput(draft);
+  const contextAllowed = !discussion && contextCapability && !planningNext;
+  const attachmentsAllowed = !planningNext && (discussion || attachmentCapability);
   const directoryAvailable = discussion || directoryReady;
-  const insertRunId = sideChatMode ? undefined : insertableRunId;
+  const canPickContext = contextAllowed && directoryAvailable && !archived && !submitting;
+  const insertRunId = sideChatMode || planningNow || planningNext ? undefined : insertableRunId;
   const skillsDisabled = discussion || archived || submitting;
   const skillMode = mode === 'native' || mode === 'automatic' ? mode : 'controlled';
   const skillScope: SessionSkillScope = newSession
@@ -144,7 +150,7 @@ export function Composer({
     onDraftChange,
   });
   const stopping = run !== undefined && (run.status === 'stopping' || run.id === stopPendingRunId);
-  const sendLabel = queueing ? t('composer.queue') : t('composer.sendTask');
+  const sendLabel = planningNext ? t('commands.startPlan') : queueing ? t('composer.queue') : t('composer.sendTask');
   const quoteTooLong = Boolean(draft.messageQuotes?.length) && formatMessageText(draft.text, draft.messageQuotes).length > composerTextLimit;
   const {
     uploads,
@@ -187,7 +193,6 @@ export function Composer({
   const commandInput = useComposerCommandInput(
     () => getDraft().text,
     Boolean(commands),
-    commands?.activeCommand ?? null,
     (text) => {
       const references = input?.getReferences();
       onDraftChange((previous) => ({ ...previous, text,
@@ -195,7 +200,6 @@ export function Composer({
       }), 'typing');
     },
   );
-  const visibleCommand = commandInput.activeCommand ?? (commandInput.slashQuery === null ? commandInput.command?.name ?? null : null);
   const commandStatusId = scopedId('chat-composer-command-status');
   const planPending = commands?.planPending === true;
   const uploadDisabled = !attachmentsAllowed || archived || submitting || busy || draft.attachmentIds.length >= 20;
@@ -209,25 +213,26 @@ export function Composer({
     !busy &&
     (discussion || !agent?.issues.length) &&
     !quoteTooLong &&
-    !hasUnsupportedImageAttachment;
-  const canSendCommand = commandInput.command && !planPending && !commands?.planBlocked;
+    !hasUnsupportedImageAttachment &&
+    !planningNow &&
+    !planBlockedRun &&
+    !planBlockedInput;
+  const canSendCommand = commandInput.command && !planPending && commands?.canSubmit(commandInput.command.argument);
   const canSend = commandInput.transient || commandInput.command
     ? Boolean(canSendCommand) : canSendMessage && hasComposerInstruction(draft);
   const exitCommandMode = () => {
     if (planPending) return;
     commandInput.clear();
-    commands?.deactivate();
+    commands?.clearError();
+    input?.focus();
   };
   const keymap = useComposerKeymap({
     insertRunId,
     disabled: editorDisabled,
     consumeCompletion: (event) => {
-      if (commandInput.inMode && event.key === 'Backspace' && !commandInput.text) {
-        event.preventDefault();
-        exitCommandMode();
-        return true;
-      }
-      return !commandInput.inMode && (pickerKeyHandlerRef.current?.handleKeyDown(event) ?? false);
+      // An exact bare /plan is a mode command, not a request to expand its completion.
+      if (event.key === 'Enter' && commandInput.command) return false;
+      return pickerKeyHandlerRef.current?.handleKeyDown(event) ?? false;
     },
     onEscape: commandInput.transient ? exitCommandMode : undefined,
     onSubmit: (runId) => void submit(runId),
@@ -251,14 +256,15 @@ export function Composer({
   async function submit(insertIntoRunId?: string) {
     const text = input?.getSnapshot().text ?? commandInput.text;
     const command = commandInput.resolve(text);
-    if (command || commandInput.inMode || text !== getDraft().text) {
-      if (command && commands && !planPending && !commands.planBlocked) {
+    if (commandInput.transient || command || text !== getDraft().text) {
+      if (command && commands && !planPending && !sendLock.current && !submitting) {
         enhancement.cancel();
-        if (await commands.submit(command.name, command.argument)) commandInput.clear();
+        if (await commands.submit(command.argument)) commandInput.clear();
       }
       return;
     }
-    if (!canSendMessage || !hasComposerInstruction(getDraft()) || pendingOperations.current || sendLock.current) return;
+    const latest = getDraft();
+    if (!canSendMessage || !hasComposerInstruction(latest) || (planningNext && hasNonPlanInput(latest)) || pendingOperations.current || sendLock.current) return;
     sendLock.current = true;
     enhancement.cancel();
     setError(undefined);
@@ -322,7 +328,10 @@ export function Composer({
       <div className="composer-box">
         <SessionCommandOverlay
           commands={commands}
-          visibleCommand={visibleCommand}
+          commandArgument={commandInput.command?.argument}
+          transient={commandInput.transient}
+          blockedInput={planBlockedInput}
+          blockedRun={planBlockedRun}
           statusId={commandStatusId}
           onExit={exitCommandMode}
         />
@@ -383,17 +392,17 @@ export function Composer({
           initialReferences={draft.composerReferences}
           disabled={editorDisabled}
           aria-invalid={
-            Boolean(visibleCommand ? commands?.commandError : quoteTooLong) || undefined
+            Boolean(commands?.commandError || (!commandInput.command && quoteTooLong)) || undefined
           }
           aria-keyshortcuts={insertRunId ? 'Control+Enter Alt+Enter' : undefined}
           aria-describedby={cn(
             scopedId('input-help'),
             scopedId('chat-composer-error'),
             editingMessage && scopedId('composer-edit-help'),
-            visibleCommand && commandStatusId,
+            commands && commandStatusId,
           )}
           placeholder={t(
-            commandInput.activeCommand === 'plan'
+            planningNext
               ? 'commands.planPlaceholder'
               : discussion ? 'sideChat.inputPlaceholder' : 'composer.placeholder',
           )}
@@ -413,8 +422,7 @@ export function Composer({
             commandInput.change(event.text);
           }}
         />
-        {!commandInput.inMode ? (
-          <fieldset className="chat-extension-fieldset" disabled={archived || submitting}>
+        <fieldset className="chat-extension-fieldset" disabled={archived || submitting}>
             <legend className="sr-only">{t('composer.extensions')}</legend>
             {!discussion && <DraftSessionSkills skills={sessionSkills} disabled={skillsDisabled} />}
             <ExtensionPicker
@@ -423,7 +431,7 @@ export function Composer({
               sessionId={snapshot.workspace ? sessionId : undefined}
               skillScope={skillScope}
               sessionSkillIds={sessionSkills.draftSkillIds}
-              contextAllowed={contextAllowed && directoryAvailable}
+              contextAllowed={canPickContext}
               draft={draft}
               selectionMode={mode === 'readonly' ? 'readonly' : 'edit'}
               onChange={(patch) => {
@@ -431,17 +439,16 @@ export function Composer({
               }}
               editor={input}
               slashOnly={discussion}
-              skillsAllowed={!discussion}
+              skillsAllowed={!discussion && !planningNext}
               onUpload={uploadDisabled ? undefined : () => fileInput.current?.click()}
-              onSkills={skillsDisabled ? undefined : () => sessionSkills.setOpen(true)}
-              onPlan={commands ? () => { commandInput.clear(); commands.activate('plan'); input?.focus(); } : undefined}
+              onSkills={skillsDisabled || planningNext ? undefined : () => sessionSkills.setOpen(true)}
+              onPlan={commands ? () => { commandInput.change('/plan '); input?.focus(); } : undefined}
               onDismissPlan={commandInput.transient ? exitCommandMode : undefined}
               planDisabled={planPending}
               composing={keymap.composing}
               keyHandlerRef={pickerKeyHandlerRef}
             />
           </fieldset>
-        ) : null}
         {!discussion && <SessionSkillsControl
           canChangePolicy={!newSession}
           skills={sessionSkills}
@@ -458,7 +465,7 @@ export function Composer({
               className="composer-action-btn"
               aria-label={t('composer.context')}
               title={t('context.title')}
-              disabled={!contextAllowed || archived || submitting || !directoryAvailable}
+              disabled={!canPickContext}
               onClick={() => setContextOpen(true)}
             >
               <Plus aria-hidden="true" />
@@ -481,7 +488,6 @@ export function Composer({
             >
               <Paperclip data-icon="inline-start" aria-hidden="true" />
             </Button>
-            {commands ? <SessionCommandButtons {...commands} /> : null}
             {!sideChatMode && !commandInput.transient ? <TextEnhanceAction action={enhancement} compact /> : null}
             {sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
             {!discussion && <ComposerModeSelector
@@ -491,43 +497,13 @@ export function Composer({
               controlledOnly={Boolean(sideChatMode)}
               editUnavailable={readonlySideChat}
               helpId={scopedId('composer-mode-help')}
-              disabled={archived || submitting}
+              disabled={archived || submitting || planningNext}
               onModeChange={onModeChange}
             />}
           </div>
           <div className="composer-toolbar-right">
-            <span
-              className="composer-run-status"
-              data-status={stopping ? 'stopping' : run?.status}
-              role="status"
-            >
-              {dragging ? (
-                dropAllowed ? (
-                  t('composer.dropToAdd')
-                ) : (
-                  t('composer.cannotAdd')
-                )
-              ) : submitting ? (
-                t('composer.sending')
-              ) : busy ? (
-                t('composer.processingAttachments')
-              ) : stopping ? (
-                t('composer.stoppingStatus')
-              ) : run ? (
-                run.status === 'running' ? (
-                  <span className="sr-only">{t('composer.running')}</span>
-                ) : (
-                  (
-                    {
-                      queued: t('composer.queued'),
-                      awaiting_permission: t('composer.awaitingPermission'),
-                    } as Record<string, string>
-                  )[run.status]
-                )
-              ) : (
-                ''
-              )}
-            </span>
+            <ComposerRunStatus dragging={dragging} dropAllowed={dropAllowed} submitting={submitting}
+              busy={busy} stopping={stopping} status={run?.status} />
             {run && <ComposerStopButton run={run} stopping={stopping} hasQueuedMessages={hasQueuedMessages} onStop={onStop} />}
             <ContextUsagePopover
               sample={selectContextUsage(
@@ -554,7 +530,7 @@ export function Composer({
               className="composer-send-button shrink-0"
               disabled={!canSend}
               aria-label={sendLabel}
-              title={t('composer.sendTask') + (insertRunId ? t('composer.insertShortcut') : '')}
+              title={sendLabel + (insertRunId ? t('composer.insertShortcut') : '')}
             >
               <ArrowUp aria-hidden="true" />
             </Button>
@@ -584,7 +560,7 @@ export function Composer({
           event.target.value = '';
         }}
       />
-      {!discussion && contextOpen && !archived && !submitting && directoryAvailable ? (
+      {contextOpen && canPickContext ? (
         <ContextPicker
           projectId={snapshot.project.id}
           sessionId={snapshot.workspace ? sessionId : undefined}

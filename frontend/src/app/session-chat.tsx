@@ -14,6 +14,8 @@ import type { Snapshot } from '@/api/types';
 import Chat, { type ChatProps } from '@/features/chat';
 import { hasComposerInstruction, isNativeAvailable } from '@/features/chat/composer-policy';
 import { withComposerMode, type ComposerMode } from '@/features/chat/run-mode';
+import { commandError } from '@/features/chat/session-command-errors';
+import { targetPlanMode } from '@/features/chat/session-command-model';
 import { useRetryRun } from '@/use-query/runs/use-retry-run';
 import { useStopRun } from '@/use-query/runs/use-stop-run';
 import { useForkSession } from '@/use-query/sessions/use-fork-session';
@@ -52,6 +54,7 @@ export default function SessionChat({
   snapshot,
   defaultModel,
   nativeExecution = false,
+  planCapability = false,
   onOpenLink,
   sendDraft,
   onSent,
@@ -70,11 +73,13 @@ export default function SessionChat({
   configuringSideChat = false,
   sideChatToggle,
   onStartSideChat,
+  onOpenPlan,
   onQuoteToParent,
 }: {
   snapshot: Snapshot;
   defaultModel: string;
   nativeExecution?: boolean;
+  planCapability?: boolean;
   onOpenLink?: (url: string, destination: 'internal' | 'external') => Promise<void>;
   sendDraft?: SendSessionMessage;
   onSent: (id: string) => Promise<void>;
@@ -93,6 +98,7 @@ export default function SessionChat({
   configuringSideChat?: boolean;
   sideChatToggle?: ChatProps['sideChatToggle'];
   onStartSideChat?: (messageId: string) => void;
+  onOpenPlan?: ChatProps['onOpenPlan'];
   onQuoteToParent?: (messageId: string, text: string) => boolean;
 }) {
   const { t } = useUiTranslation('chat');
@@ -194,6 +200,12 @@ export default function SessionChat({
     [id, nativeAvailable, readonlyProfile, serverDraft, sideChatMode],
   );
 
+  const desktopCommands = Boolean(
+    planCapability && !sideChatMode && !sendDraft && snapshot.canFork !== false &&
+    !snapshot.session.origin && !snapshot.session.creatingFork && snapshot.project.id !== channelAssistantProjectId,
+  );
+  const expectedPlanModeVersion = desktopCommands ? snapshot.session.planMode?.version ?? null : undefined;
+  const planning = desktopCommands && targetPlanMode(snapshot.session.planMode) === 'on';
   const send = useCallback(
     async (insertIntoRunId?: string) => {
       if (configuringSideChat) return;
@@ -207,10 +219,12 @@ export default function SessionChat({
           defaultModel || undefined,
           nativeAvailable,
           sideChatMode,
+          expectedPlanModeVersion === undefined ? undefined : { expectedVersion: expectedPlanModeVersion, planning },
         );
       } catch (error) {
-        if (hasWorkspace || sideChatMode) void onSent(id).catch(() => {});
-        onError(translateError(error, t('session.sendUnconfirmed')));
+        if (hasWorkspace || sideChatMode || expectedPlanModeVersion !== undefined)
+          void onSent(id).catch(() => {});
+        onError(commandError(error, t('session.sendUnconfirmed'), t));
         return;
       }
       if (!result) return;
@@ -236,6 +250,8 @@ export default function SessionChat({
     [
       configuringSideChat,
       defaultModel,
+      expectedPlanModeVersion,
+      planning,
       hasWorkspace,
       id,
       insertQueuedMessage,
@@ -349,12 +365,8 @@ export default function SessionChat({
     <Chat
       snapshot={snapshot}
       newSession={Boolean(sendDraft && !sideChatMode)}
-      desktopCommands={Boolean(
-        !sideChatMode &&
-        window.atelierDesktop &&
-        !sendDraft &&
-        snapshot.project.id !== channelAssistantProjectId,
-      )}
+      desktopCommands={desktopCommands}
+      onOpenPlan={desktopCommands ? onOpenPlan : undefined}
       draft={savedDraft ?? fallback}
       getDraft={getDraft}
       subscribeDraft={subscribeDraft}

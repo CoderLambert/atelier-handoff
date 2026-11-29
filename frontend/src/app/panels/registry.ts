@@ -3,15 +3,27 @@
  * @implementation 三个静态定义分离元数据和组件加载，不执行注册副作用或加载外部代码。
  * @updated 2026-11-26T01:00:00+08:00
  */
-import { Clock, GitBranch, Globe, MessagesSquare, TerminalSquare } from 'lucide-react';
+import { ClipboardList, Clock, GitBranch, Globe, MessagesSquare, TerminalSquare } from 'lucide-react';
 import type { PanelDefinition } from '@/panel-sdk';
 import type { TerminalPanelProps } from '@/features/terminal';
 import type { GitPanelProps } from './git-panel';
 import type { BrowserPanelProps } from './browser-panel';
 import type { SideChatPanelProps } from '@/features/side-chat/types';
 import type { SchedulePanelProps } from './schedule-panel';
+import type { PlanPanelProps } from './plan-panel';
 
 export const panels = {
+  plan: {
+    manifest: {
+      apiVersion: 1,
+      id: 'atelier.plan',
+      titleKey: 'chat:commands.previewTitle',
+      scope: 'session',
+      slot: 'right',
+    },
+    icon: ClipboardList,
+    load: () => import('./plan-panel'),
+  } satisfies PanelDefinition<PlanPanelProps>,
   browser: {
     manifest: {
       apiVersion: 1,

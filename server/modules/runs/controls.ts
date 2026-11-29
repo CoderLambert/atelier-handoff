@@ -13,11 +13,13 @@ export function createRunControls({
   store,
   runner,
   nativeExecution,
+  desktopPlan,
   createRun,
 }: {
   store: Pick<Store, 'get' | 'sessionSnapshots'>;
   runner: Pick<Runner, 'stop' | 'controlBash' | 'stopSubagent'>;
   nativeExecution: boolean;
+  desktopPlan: boolean;
   createRun: StartRun;
 }) {
   return {
@@ -68,7 +70,7 @@ export function createRunControls({
           },
           null,
           undefined,
-          { command: { kind: 'plan' } },
+          { command: { kind: 'plan' }, desktopPlan },
         );
       return createRun(
         run.sessionId,

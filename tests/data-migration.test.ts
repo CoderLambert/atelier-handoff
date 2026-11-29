@@ -609,6 +609,7 @@ await test('migration rejects links anywhere in journal evidence and preserves e
 });
 
 async function downgradeFixture(db: DatabaseSync, version: number) {
+  if (version < 20) db.exec('DROP TABLE live_plan_reviews');
   if (version < 19) db.exec('DROP TABLE side_chats');
   if (version < 16) db.exec(dropChannelSchema);
   if (version < 11) db.exec(dropV11Schema);
@@ -645,8 +646,8 @@ async function downgradeFixture(db: DatabaseSync, version: number) {
   db.exec(`PRAGMA user_version=${version};`);
 }
 
-await test('versions 1 through 11 migrate real old schemas while rollback copies retain their original version', async (t) => {
-  for (let version = 1; version <= 11; version++)
+await test('historical schemas including v19 migrate while rollback copies retain their original version', async (t) => {
+  for (const version of [...Array.from({ length: 11 }, (_, index) => index + 1), 19])
     await t.test('v' + version, async (t) => {
       const fixture = await migrationFixture(t);
       const database = join(fixture.source, 'atelier.sqlite');

@@ -3,7 +3,8 @@
  * @implementation 预览不可变正文并提交所见版本；实施始终使用受控修改。旧版本与只读智能体不能批准。
  * @updated 2026-11-29T16:34:00+08:00
  */
-import { useId, useRef, useState } from 'react';
+import { useId, useRef } from 'react';
+import { PanelRightOpen } from 'lucide-react';
 import type { PlanDecision, PlanProposal } from '@shared/session-commands';
 import { activeStatuses, type Run } from '@shared/types';
 import { useUiTranslation } from '@/i18n';
@@ -13,6 +14,7 @@ import { FieldError } from '@/components/ui/field';
 import { useDecidePlan } from '@/use-query/sessions/use-decide-plan';
 import { commandError } from './session-command-errors';
 import { Markdown } from './markdown';
+import type { OpenPlanPreview } from './plan-preview-target';
 
 const labels = {
   review: 'commands.planReview',
@@ -31,6 +33,7 @@ export function PlanProposalReview({
   actionable,
   readonlyProfile,
   busy,
+  onOpen,
 }: {
   sessionId: string;
   runId: string;
@@ -40,13 +43,13 @@ export function PlanProposalReview({
   actionable: boolean;
   readonlyProfile: boolean;
   busy: boolean;
+  onOpen?: OpenPlanPreview;
 }) {
   const { t } = useUiTranslation('chat');
   const id = useId();
   const lock = useRef(false);
-  const [confirmed, setConfirmed] = useState<'approved' | 'cancelled'>();
   const { mutateAsync, isPending, variables, error } = useDecidePlan(sessionId);
-  const state = confirmed ?? proposal.state;
+  const { state } = proposal;
   const completed = status === 'completed';
   const label =
     state !== 'review'
@@ -68,7 +71,6 @@ export function PlanProposalReview({
     lock.current = true;
     try {
       await mutateAsync({ runId, decision: { action, revision: proposal.revision } });
-      setConfirmed(action === 'approve' ? 'approved' : 'cancelled');
     } catch {
       // Keep the visible proposal and let the mutation report the failure with a fresh snapshot.
     } finally {
@@ -80,20 +82,20 @@ export function PlanProposalReview({
     <section className="session-proposal" aria-labelledby={`${id}-title`}>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={`${id}-title`}>{t('commands.proposalTitle')}</h3>
-        <Badge
-          variant={label === 'approved' ? 'success' : label === 'review' ? 'info' : 'secondary'}
-        >
-          {t(labels[label])}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant={label === 'approved' ? 'success' : label === 'review' ? 'info' : 'secondary'}>
+            {t(labels[label])}
+          </Badge>
+          {onOpen ? <Button type="button" size="icon-sm" variant="outline"
+            aria-label={t('commands.openLegacyPreview')} title={t('commands.openLegacyPreview')}
+            onClick={(event) => onOpen({ sessionId, runId, revision: proposal.revision }, event.currentTarget)}>
+            <PanelRightOpen aria-hidden="true" />
+          </Button> : null}
+        </div>
       </header>
-      <div
-        className="session-proposal-preview"
-        role="region"
-        tabIndex={0}
-        aria-label={t('commands.proposalText')}
-      >
+      {!onOpen ? <div className="session-proposal-preview" role="region" tabIndex={0} aria-label={t('commands.proposalText')}>
         <Markdown text={proposal.text} />
-      </div>
+      </div> : null}
       {showActions ? (
         <footer className="flex flex-col gap-2">
           <p className="text-sm text-muted-foreground">

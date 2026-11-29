@@ -6,8 +6,9 @@
 import { finalizeRunTranscript } from '../../../shared/ordered-transcript.js';
 import { now, type ToolCall } from '../../../shared/types.js';
 import type { Store } from '../../store.js';
+import { endLivePlan } from './live-plan-review.js';
 
-type RecoveryStore = Pick<Store, 'transaction' | 'update' | 'event' | 'repos'>;
+type RecoveryStore = Pick<Store, 'get' | 'transaction' | 'update' | 'event' | 'repos'>;
 type ToolFinalizationStore = Pick<Store, 'update' | 'event' | 'repos'>;
 
 const interruptedReason =
@@ -74,6 +75,7 @@ export function recoverInterruptedRuntime(store: RecoveryStore): void {
       });
     }
     for (const run of activeRuns) {
+      endLivePlan(store, run);
       store.update('runs', run.id, {
         ...(run.transcript && { transcript: finalizeRunTranscript(run.transcript) }),
         status: 'interrupted',

@@ -12,7 +12,11 @@ import { rtkTraceSchema } from '../../../shared/rtk-trace.js';
 import { messageQuotesSchema } from '../../../shared/message-quotes.js';
 import { composerReferencesSchema } from '../../../shared/composer-references.js';
 import { skillInheritanceSourceSchema } from '../../../shared/skill-inheritance.js';
-import { planProposalSchema } from '../../../shared/session-commands.js';
+import {
+  livePlanSchema,
+  planProposalSchema,
+  sessionPlanModeSchema,
+} from '../../../shared/session-commands.js';
 import {
   runTranscriptSchema,
   transcriptOrderSchema,
@@ -77,6 +81,7 @@ export const records = {
     title: str,
     status: z.enum(['active', 'archived']),
     agentRevisionId: str.optional(),
+    planMode: sessionPlanModeSchema.optional(),
     sdkSessionId: nullable,
     sdkMode: mode.optional(),
     sdkCostTotal: num.optional(),
@@ -121,6 +126,7 @@ export const records = {
       .optional(),
     literalInitialPrompt: z.literal(true).optional(),
     proposal: planProposalSchema.optional(),
+    livePlan: livePlanSchema.optional(),
     transcript: runTranscriptSchema.optional(),
     taskPlanning: taskPlanningPolicySchema.optional(),
     ...scoped,
