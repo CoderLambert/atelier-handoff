@@ -99,6 +99,7 @@ export type GatewayModelCatalog = z.infer<typeof gatewayModelCatalogSchema>;
 export interface AppConfig {
   gateway: string;
   managedGateway?: boolean;
+  managedGatewayRouteId?: string;
   magpieEnabled?: boolean;
   model: string;
   effort?: ReasoningEffort;

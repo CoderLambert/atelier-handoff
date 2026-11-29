@@ -54,7 +54,7 @@ type Dependencies = {
   isSessionDeleting(sessionId: string): boolean;
 };
 
-type Target = { model: string; url: string; token: string; managed: boolean };
+type Target = { model: string; url: string; token: string; managedRouteId?: string };
 
 function managedLoopback(gateway: string, managedGateway?: boolean): boolean {
   const port = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/u.exec(gateway)?.[1];
@@ -81,14 +81,20 @@ function selectTarget(gateway: Dependencies['gateway'], sessionModel: string | u
     throw unavailable();
   const normalizedUrl = url.href.replace(/\/$/, '');
   const managedOrigin = process.env.ATELIER_MANAGED_GATEWAY?.replace(/\/$/, '');
+  const currentRouteId =
+    defaults.managedGatewayRouteId?.trim() ||
+    process.env.ATELIER_MANAGED_GATEWAY_ROUTE_ID?.trim() ||
+    undefined;
+  const isVerifiedManaged =
+    magpie === undefined &&
+    managedLoopback(normalizedUrl, defaults.managedGateway) &&
+    managedOrigin === normalizedUrl &&
+    Boolean(currentRouteId);
   return {
     url: normalizedUrl,
     model: model.data,
     token: gatewayToken({ ...defaults, model: selected }),
-    managed:
-      magpie === undefined &&
-      managedLoopback(normalizedUrl, defaults.managedGateway) &&
-      managedOrigin === normalizedUrl,
+    ...(isVerifiedManaged ? { managedRouteId: currentRouteId } : {}),
   };
 }
 
@@ -350,7 +356,10 @@ export function createSideQuestions({
           magpieModel(config.model) === undefined &&
           historicalUrl !== undefined &&
           managedLoopback(historicalUrl, config.managedGateway) &&
-          target.managed;
+          typeof config.managedGatewayRouteId === 'string' &&
+          config.managedGatewayRouteId.length > 0 &&
+          target.managedRouteId !== undefined &&
+          config.managedGatewayRouteId === target.managedRouteId;
         if (historicalUrl !== target.url && !sameManagedRoute) throw changed();
       }
       return target;
@@ -371,7 +380,8 @@ export function createSideQuestions({
       if (
         current.url !== target.url ||
         current.token !== target.token ||
-        current.model !== target.model
+        current.model !== target.model ||
+        current.managedRouteId !== target.managedRouteId
       )
         throw changed();
     }

@@ -43,6 +43,7 @@ const config = obj({
   maxTurns: num,
   timeoutMs: num,
   managedGateway: z.boolean().optional(),
+  managedGatewayRouteId: str.optional(),
   magpieEnabled: z.boolean().optional(),
   limitExecution: z.boolean().optional(),
   effort,

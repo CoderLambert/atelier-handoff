@@ -618,21 +618,26 @@ test(
 );
 
 test(
-  'managed Shunt restart on a new loopback port remains authorized while external port changes are rejected',
+  'managed Shunt restart allows same route identity across port change, rejects upstream change or missing route identity without leaking history',
   options,
   async (t) => {
     const f = await fixture(t, ({ body }, res) =>
       sendModelReply(res, String(body.model), 'managed restart ok'),
     );
     const previousManaged = process.env.ATELIER_MANAGED_GATEWAY;
+    const previousRouteId = process.env.ATELIER_MANAGED_GATEWAY_ROUTE_ID;
     t.after(() => {
       if (previousManaged === undefined) delete process.env.ATELIER_MANAGED_GATEWAY;
       else process.env.ATELIER_MANAGED_GATEWAY = previousManaged;
+      if (previousRouteId === undefined) delete process.env.ATELIER_MANAGED_GATEWAY_ROUTE_ID;
+      else process.env.ATELIER_MANAGED_GATEWAY_ROUTE_ID = previousRouteId;
     });
 
-    // 1. Same managed Shunt restarted on a new ephemeral loopback port -> allowed.
+    // 1. Same managed Shunt restarted on a new ephemeral loopback port with same route identity -> allowed.
     const managedUrl = f.config.gateway.replace('localhost', '127.0.0.1');
+    const routeIdentityA = 'route-fingerprint-upstream-a';
     process.env.ATELIER_MANAGED_GATEWAY = managedUrl;
+    process.env.ATELIER_MANAGED_GATEWAY_ROUTE_ID = routeIdentityA;
     const managedGateway = createGatewayService({
       settings: { config: () => f.store.config(), setConfig: (value) => f.store.setConfig(value) },
       nativeExecution: false,
@@ -654,7 +659,12 @@ test(
     putRun(
       f.store,
       managedSession,
-      { ...f.config, gateway: oldPort, managedGateway: true },
+      {
+        ...f.config,
+        gateway: oldPort,
+        managedGateway: true,
+        managedGatewayRouteId: routeIdentityA,
+      },
       'managed-run',
       'completed',
     );
@@ -662,9 +672,50 @@ test(
       answer: 'managed restart ok',
       contextLimited: false,
     });
+    const requestsAfterAllowed = f.requests.length;
 
-    // 2. External localhost route changed port (not managed) -> rejected with CONTEXT_DENIED.
+    // 2. Port changed AND upstream route identity changed -> rejected before any history is transmitted.
+    const changedUpstreamSession = f.addSession('changed-upstream-session');
+    const changedRun = putRun(
+      f.store,
+      changedUpstreamSession,
+      {
+        ...f.config,
+        gateway: oldPort,
+        managedGateway: true,
+        managedGatewayRouteId: 'route-fingerprint-upstream-old',
+      },
+      'changed-upstream-run',
+      'completed',
+    );
+    message(f.store, changedRun, 'changed-user-msg', 'user', 'SENSITIVE_HISTORY_MUST_NOT_LEAK');
+    await assert.rejects(() => managedSide.ask(changedUpstreamSession, 'should reject', signal), {
+      code: 'CONTEXT_DENIED',
+      status: 403,
+    });
+    assert.equal(f.requests.length, requestsAfterAllowed);
+
+    // 3. Legacy managed Run without managedGatewayRouteId -> cannot prove same upstream -> rejected.
+    const legacyManagedSession = f.addSession('legacy-managed-session');
+    putRun(
+      f.store,
+      legacyManagedSession,
+      { ...f.config, gateway: oldPort, managedGateway: true },
+      'legacy-managed-run',
+      'completed',
+    );
+    await assert.rejects(
+      () => managedSide.ask(legacyManagedSession, 'should reject legacy', signal),
+      {
+        code: 'CONTEXT_DENIED',
+        status: 403,
+      },
+    );
+    assert.equal(f.requests.length, requestsAfterAllowed);
+
+    // 4. External localhost route changed port (not managed) -> rejected with CONTEXT_DENIED.
     delete process.env.ATELIER_MANAGED_GATEWAY;
+    delete process.env.ATELIER_MANAGED_GATEWAY_ROUTE_ID;
     f.store.setConfig({ ...f.config, gateway: managedUrl, managedGateway: false });
     const externalSession = f.addSession('external-session');
     putRun(
@@ -678,5 +729,6 @@ test(
       code: 'CONTEXT_DENIED',
       status: 403,
     });
+    assert.equal(f.requests.length, requestsAfterAllowed);
   },
 );

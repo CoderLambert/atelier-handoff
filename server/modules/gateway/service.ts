@@ -45,12 +45,33 @@ export function createGatewayService({
 }) {
   const gatewayLogin = new ManagedGatewayLogin();
   const managedOrigin = process.env.ATELIER_MANAGED_GATEWAY;
+  const managedRouteId = process.env.ATELIER_MANAGED_GATEWAY_ROUTE_ID?.trim() || undefined;
   const magpie = magpieOrigin(magpieAddress);
   let magpieDiscovery = new AbortController();
   let catalogCache: { key: string; at: number; catalog: GatewayModelCatalog } | undefined;
+  const knownCapabilities = new Map<string, Map<string, ModelCapabilities>>();
   const catalogCacheTtlMs = 30_000;
   const cacheKey = (config: AppConfig) =>
-    JSON.stringify([config.gateway, Boolean(config.managedGateway), config.magpieEnabled === true]);
+    JSON.stringify([
+      config.gateway,
+      Boolean(config.managedGateway),
+      config.managedGatewayRouteId ?? '',
+      config.magpieEnabled === true,
+    ]);
+  function rememberCapabilities(
+    key: string,
+    entries: readonly GatewayModelCatalog['models'][number][],
+    replaceAll: boolean,
+  ) {
+    let byModel = knownCapabilities.get(key);
+    if (!byModel || replaceAll) {
+      byModel = new Map();
+      knownCapabilities.set(key, byModel);
+    }
+    for (const entry of entries) {
+      if (entry.capabilities) byModel.set(entry.id, entry.capabilities);
+    }
+  }
 
   function requireMagpieEnabled(): void {
     if (settings.config().magpieEnabled !== true)
@@ -68,8 +89,17 @@ export function createGatewayService({
       (saved.managedGateway ??
         /^http:\/\/(?:127\.0\.0\.1|localhost):3001\/?$/u.test(saved.gateway));
     return useManaged
-      ? { ...saved, gateway: managedOrigin, managedGateway: true }
-      : { ...saved, managedGateway: managedOrigin ? false : undefined };
+      ? {
+          ...saved,
+          gateway: managedOrigin,
+          managedGateway: true,
+          ...(managedRouteId ? { managedGatewayRouteId: managedRouteId } : {}),
+        }
+      : {
+          ...saved,
+          managedGateway: managedOrigin ? false : undefined,
+          managedGatewayRouteId: undefined,
+        };
   }
 
   async function connection(config: AppConfig, usingMagpie = false) {
@@ -131,6 +161,7 @@ export function createGatewayService({
       ...changes,
     });
     catalogCache = undefined;
+    knownCapabilities.clear();
     if (changes.magpieEnabled === false) {
       magpieDiscovery.abort();
       magpieDiscovery = new AbortController();
@@ -149,7 +180,23 @@ export function createGatewayService({
       catalog.models.push(...additional.models);
       catalog.discovery.magpie = additional.discovery;
     }
-    catalogCache = { key: cacheKey(config), at: Date.now(), catalog };
+    const key = cacheKey(config);
+    const routesReady = catalog.discovery.routes.status === 'ready';
+    const routesUsable = routesReady || catalog.discovery.routes.status === 'partial';
+    const magpieUsable =
+      !additional ||
+      additional.discovery.status === 'ready' ||
+      additional.discovery.status === 'partial';
+    if (routesUsable) {
+      const nonMagpie = catalog.models.filter(({ id }) => magpieModel(id) === undefined);
+      rememberCapabilities(key, nonMagpie, routesReady && !additional);
+    }
+    if (additional && magpieUsable) {
+      rememberCapabilities(key, additional.models, false);
+    }
+    if (routesUsable || (additional && magpieUsable)) {
+      catalogCache = { key, at: Date.now(), catalog };
+    }
     return catalog;
   }
 
@@ -160,28 +207,46 @@ export function createGatewayService({
     const base = effectiveConfig();
     const config: AppConfig = targetConfig ? { ...base, ...targetConfig } : base;
     const key = cacheKey(config);
-    let catalog =
+    const cached =
       catalogCache && catalogCache.key === key && Date.now() - catalogCache.at < catalogCacheTtlMs
         ? catalogCache.catalog
         : undefined;
-    if (!catalog) {
-      try {
-        if (magpieModel(modelId) !== undefined) {
-          if (magpie && config.magpieEnabled === true) {
-            const additional = await magpieModels(magpie, magpieDiscovery.signal);
+    if (cached) {
+      const entry = cached.models.find((item) => item.id === modelId);
+      if (entry?.capabilities) return entry.capabilities;
+    }
+    const isMagpie = magpieModel(modelId) !== undefined;
+    try {
+      if (isMagpie) {
+        if (magpie && config.magpieEnabled === true) {
+          const additional = await magpieModels(magpie, magpieDiscovery.signal);
+          const usable =
+            additional.discovery.status === 'ready' || additional.discovery.status === 'partial';
+          if (usable) {
+            rememberCapabilities(key, additional.models, false);
             const entry = additional.models.find((item) => item.id === modelId);
             if (entry?.capabilities) return entry.capabilities;
+            return defaultModelCapabilities(modelId);
           }
+        }
+        return knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId);
+      }
+      if (!cached) {
+        const fresh = await gatewayModels(config, undefined, { refresh: false });
+        const routesReady = fresh.discovery.routes.status === 'ready';
+        const routesUsable = routesReady || fresh.discovery.routes.status === 'partial';
+        if (routesUsable) {
+          rememberCapabilities(key, fresh.models, routesReady);
+          if (key === cacheKey(base)) catalogCache = { key, at: Date.now(), catalog: fresh };
+          const entry = fresh.models.find((item) => item.id === modelId);
+          if (entry?.capabilities) return entry.capabilities;
           return defaultModelCapabilities(modelId);
         }
-        catalog = await gatewayModels(config, undefined, { refresh: false });
-        if (key === cacheKey(base)) catalogCache = { key, at: Date.now(), catalog };
-      } catch {
-        return defaultModelCapabilities(modelId);
       }
+    } catch {
+      /* Fall back to sticky route capabilities or model defaults below. */
     }
-    const entry = catalog.models.find((item) => item.id === modelId);
-    return entry?.capabilities ?? defaultModelCapabilities(modelId);
+    return knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId);
   }
 
   return {

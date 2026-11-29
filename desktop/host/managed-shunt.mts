@@ -4,7 +4,7 @@
  * @updated 2026-11-20T17:30:00+08:00
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
@@ -43,6 +43,7 @@ export interface ManagedShuntConnection {
   binary: string;
   configPath: string;
   accountsDirectory: string;
+  routeIdentity: string;
 }
 
 export class ManagedShunt {
@@ -87,6 +88,10 @@ export class ManagedShunt {
     }
     if (!isAbsolute(accountDirectory)) throw new Error('Shunt 账号目录必须使用绝对路径。');
     await mkdir(accountDirectory, { recursive: true, mode: 0o700 });
+    const configContent = await readFile(configPath, 'utf8');
+    const routeIdentity = createHash('sha256')
+      .update(JSON.stringify({ config: configContent, accountsDirectory: accountDirectory }))
+      .digest('hex');
     signal.throwIfAborted();
     const token = randomBytes(32).toString('hex');
     const child = spawn(this.binary, ['run', '--config', configPath], {
@@ -133,6 +138,7 @@ export class ManagedShunt {
         binary: this.binary,
         configPath,
         accountsDirectory: accountDirectory,
+        routeIdentity,
       };
       return this.connection;
     } catch (error) {

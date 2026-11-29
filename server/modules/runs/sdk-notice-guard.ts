@@ -23,8 +23,15 @@ function isIgnoredNotice(type: string, subtype: string | null): boolean {
   return false;
 }
 
+const MAX_KEY_PART_LENGTH = 64;
+
+function trimPart(value: string): string {
+  return value.length > MAX_KEY_PART_LENGTH ? value.slice(0, MAX_KEY_PART_LENGTH) : value;
+}
+
 function noticeKey(type: string, subtype: string | null): string {
-  return subtype ? `${type}:${subtype}` : type;
+  const head = trimPart(type);
+  return subtype ? `${head}:${trimPart(subtype)}` : head;
 }
 
 export class SdkNoticeGuard {

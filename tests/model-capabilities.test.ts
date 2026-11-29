@@ -5,6 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import {
   AppError,
@@ -13,6 +15,7 @@ import {
   resolveImageInputCapability,
   type GatewayModelCatalog,
 } from '../shared/types.js';
+import { createGatewayService } from '../server/modules/gateway/service.js';
 import { createRunStarter } from '../server/modules/runs/create-run.js';
 
 test('defaultModelCapabilities and resolveImageInputCapability distinguish supported, unsupported, and unknown models', () => {
@@ -52,6 +55,7 @@ test('modelSupportsImageInput prefers explicit catalog capabilities over default
 
 function buildStarter(options: {
   model: string;
+  gatewayUrl?: string;
   attachment: { id: string; sessionId: string; mime: string; removed?: boolean };
   sessionId: string;
   resolveModelCapabilities?: Parameters<typeof createRunStarter>[0]['resolveModelCapabilities'];
@@ -112,7 +116,7 @@ function buildStarter(options: {
     runner: { start: () => {} } as never,
     gateway: {
       effectiveConfig: () => ({
-        gateway: 'http://127.0.0.1:3001',
+        gateway: options.gatewayUrl ?? 'http://127.0.0.1:3001',
         model: options.model,
         maxTurns: 20,
         timeoutMs: 60_000,
@@ -216,4 +220,134 @@ test('createRunStarter validates attachment ownership before checking model imag
     (error: unknown) =>
       error instanceof AppError && error.code === 'CONTEXT_DENIED' && error.status === 409,
   );
+});
+
+test('transient gateway catalog 503 preserves known imageInput: false across direct send and queued dispatch, without leaking across routes', async (t) => {
+  let failRoutes = false;
+  const serverA = createServer((req, res) => {
+    if (req.url === '/routes') {
+      if (failRoutes) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'temporarily unavailable' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          data: [{ model: 'custom-gateway-model', provider: 'custom', image_input: false }],
+          routers: [],
+        }),
+      );
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  const serverB = createServer((req, res) => {
+    if (req.url === '/routes') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          data: [{ model: 'custom-gateway-model', provider: 'custom', image_input: true }],
+          routers: [],
+        }),
+      );
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => serverA.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => serverB.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise<void>((resolve) => serverA.close(() => resolve()));
+    await new Promise<void>((resolve) => serverB.close(() => resolve()));
+  });
+
+  const originA = `http://127.0.0.1:${(serverA.address() as AddressInfo).port}`;
+  const originB = `http://127.0.0.1:${(serverB.address() as AddressInfo).port}`;
+  let currentConfig = {
+    gateway: originA,
+    model: 'custom-gateway-model',
+    maxTurns: 20,
+    timeoutMs: 60_000,
+  };
+  const gateway = createGatewayService({
+    settings: {
+      config: () => currentConfig,
+      setConfig: (next) => {
+        currentConfig = next;
+      },
+    },
+    nativeExecution: false,
+  });
+  t.after(() => gateway.dispose());
+
+  // 1. Initial discovery learns imageInput: false for custom-gateway-model on route A.
+  const firstCatalog = await gateway.models(false);
+  assert.equal(firstCatalog.discovery.routes.status, 'ready');
+  assert.deepEqual(await gateway.resolveModelCapabilities('custom-gateway-model'), {
+    imageInput: false,
+  });
+
+  // 2. Transient 503 during refresh must NOT wipe known imageInput: false restriction.
+  failRoutes = true;
+  const degraded = await gateway.models(true);
+  assert.equal(degraded.discovery.routes.status, 'unavailable');
+  assert.deepEqual(await gateway.resolveModelCapabilities('custom-gateway-model'), {
+    imageInput: false,
+  });
+
+  // Both direct send and queued dispatch (pending intent) still reject image attachment.
+  const sessionId = randomUUID();
+  const attachmentId = randomUUID();
+  const starter = buildStarter({
+    sessionId,
+    model: 'custom-gateway-model',
+    gatewayUrl: originA,
+    attachment: { id: attachmentId, sessionId, mime: 'image/png' },
+    resolveModelCapabilities: (modelId, cfg) => gateway.resolveModelCapabilities(modelId, cfg),
+  });
+  await assert.rejects(
+    () =>
+      starter(sessionId, {
+        text: 'direct send during 503',
+        mode: 'readonly',
+        idempotencyKey: randomUUID(),
+        attachmentIds: [attachmentId],
+      }),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.code === 'MODEL_IMAGE_INPUT_UNSUPPORTED' &&
+      error.status === 400,
+  );
+  await assert.rejects(
+    () =>
+      starter(sessionId, {}, null, {
+        id: randomUUID(),
+        sessionId,
+        body_hash: 'hash-1',
+        intent: {
+          request: {
+            text: 'queued dispatch during 503',
+            mode: 'readonly',
+            idempotencyKey: randomUUID(),
+            contextPaths: [],
+            attachmentIds: [attachmentId],
+            extensionSelections: [],
+          },
+          model: 'custom-gateway-model',
+          scope: '',
+          executor: 'project-v1',
+        },
+      } as never),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.code === 'MODEL_IMAGE_INPUT_UNSUPPORTED' &&
+      error.status === 400,
+  );
+
+  // 3. Switching to a different route clears old route restrictions and reads new route capabilities.
+  gateway.update({ gateway: originB });
+  assert.deepEqual(await gateway.resolveModelCapabilities('custom-gateway-model'), {
+    imageInput: true,
+  });
 });

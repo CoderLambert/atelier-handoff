@@ -218,3 +218,16 @@ test('SdkNoticeGuard enforces per-run total persistence budget and bounded key t
   assert.equal(Object.keys(summary.counts).length, 12);
   assert.equal(summary.overflowSuppressed, 28);
 });
+
+test('SdkNoticeGuard truncates overly long type/subtype names to keep summary payload bounded', () => {
+  const guard = new SdkNoticeGuard({ maxPerKey: 1 });
+  const longType = 't'.repeat(200);
+  const longSubtype = 's'.repeat(200);
+  assert.equal(guard.allow(longType, longSubtype), true);
+  assert.equal(guard.allow(longType, longSubtype), false);
+  const summary = guard.summarize();
+  assert.ok(summary);
+  const keys = Object.keys(summary.counts);
+  assert.equal(keys.length, 1);
+  assert.ok((keys[0]?.length ?? 0) <= 129);
+});

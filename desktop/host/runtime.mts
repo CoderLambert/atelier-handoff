@@ -125,6 +125,7 @@ export class RuntimeSupervisor {
         ? {
             ATELIER_MANAGED_GATEWAY: gateway.origin,
             ATELIER_MANAGED_GATEWAY_TOKEN: gateway.token,
+            ATELIER_MANAGED_GATEWAY_ROUTE_ID: gateway.routeIdentity,
             ATELIER_SHUNT_BINARY: gateway.binary,
             ATELIER_SHUNT_CONFIG: gateway.configPath,
             SHUNT_CHATGPT_PLAN_ACCOUNTS_DIR: gateway.accountsDirectory,
