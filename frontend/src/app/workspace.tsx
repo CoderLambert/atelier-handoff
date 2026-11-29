@@ -305,7 +305,6 @@ export default function Workspace() {
     projects: ready.data?.projects,
     onSessionAction: openSessionAction,
     onNewProject: (id: string) => void nav.openDraft(id).catch(showSessionError),
-    artifactCount: ready.data?.artifacts.length,
     sessions: ready.data?.sessions,
     sessionsFailed: ready.isError,
     onRetrySessions: () => void ready.refetch(),

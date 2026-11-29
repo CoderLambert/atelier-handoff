@@ -5,13 +5,11 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   Bot,
   ChevronDown,
   Clock,
   FolderOpen,
   MessagesSquare,
-  Package,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -41,8 +39,6 @@ import { useWorkspace, type View } from './store';
 import './sidebar.css';
 
 const links = [
-  { id: 'artifacts', labelKey: 'links.artifacts', Icon: Package },
-  { id: 'runs', labelKey: 'links.runs', Icon: Activity },
   { id: 'extensions', labelKey: 'links.extensions', Icon: Puzzle },
   { id: 'agents', labelKey: 'links.agents', Icon: Bot },
   { id: 'schedules', labelKey: 'links.schedules', Icon: Clock },
@@ -53,7 +49,6 @@ export function Sidebar({
   current,
   view,
   projects,
-  artifactCount,
   sessions,
   sessionsFailed,
   onRetrySessions,
@@ -72,7 +67,6 @@ export function Sidebar({
   current?: string;
   view: View;
   projects?: readonly Project[];
-  artifactCount?: number;
   sessions?: readonly Session[];
   sessionsFailed: boolean;
   onRetrySessions: () => void;
@@ -372,11 +366,7 @@ export function Sidebar({
             className="sidebar-icon"
             aria-label={t(labelKey)}
             aria-current={view === id ? 'page' : undefined}
-            title={
-              id === 'artifacts' && artifactCount !== undefined
-                ? t('sidebar.artifactCount', { count: artifactCount })
-                : t(labelKey)
-            }
+            title={t(labelKey)}
             onClick={() => onView(id)}
           >
             <Icon aria-hidden="true" />

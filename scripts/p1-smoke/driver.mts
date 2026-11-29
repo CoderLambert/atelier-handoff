@@ -1813,7 +1813,7 @@ async function seedPdf(directory: string, runId: string): Promise<string> {
   }
 }
 
-async function previewPdf(run: Launch, artifactId: string): Promise<void> {
+async function previewPdf(run: Launch, sessionId: string, artifactId: string): Promise<void> {
   evidence.phase = 'installed-pdf-preview';
   await save();
   const workers: { url: string; status: number }[] = [];
@@ -1825,10 +1825,8 @@ async function previewPdf(run: Launch, artifactId: string): Promise<void> {
   try {
     const content = await api(run.page, `/api/artifacts/${artifactId}/content`);
     assert.equal(record(content.artifact).mime, 'application/pdf');
-    await run.page
-      .getByRole('button', { name: /^交付物/ })
-      .first()
-      .click();
+    await run.page.goto(new URL(`/#/sessions/${sessionId}`, run.origin).href);
+    await run.page.getByRole('tab', { name: '交付物', exact: true }).click();
     await run.page.getByRole('button', { name: '预览：installed-sample.pdf', exact: true }).click();
     const dialog = run.page.getByRole('dialog');
     const canvas = dialog.locator('canvas').first();
@@ -2109,7 +2107,7 @@ async function main(): Promise<void> {
     active = await launch(cfg, chromium, fixture, freshStarts + 1, true);
     try {
       await reopen(active, fixture, ids);
-      await previewPdf(active, pdfArtifactId);
+      await previewPdf(active, ids.sessionId, pdfArtifactId);
     } catch (error) {
       await active.page
         .screenshot({ path: join(root, 'failure.png'), timeout: 2000 })

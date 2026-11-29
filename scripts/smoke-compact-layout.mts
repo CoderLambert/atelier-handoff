@@ -546,7 +546,10 @@ async function checkCase(
     'successful tool receipt has one trace action and no duplicate result card; compact artifact row is visible',
   );
 
-  for (const name of [t.artifacts, t.runs, t.extensions, t.agents, t.settings]) {
+  for (const name of [t.artifacts, t.runs]) {
+    assert.equal(await footer.getByRole('button', { name, exact: true }).count(), 0);
+  }
+  for (const name of [t.extensions, t.agents, t.settings]) {
     const button = footer.getByRole('button', { name, exact: true });
     await within(button, navigation);
     assert.equal((await button.innerText()).trim(), '', `${name} footer button has visible text`);
@@ -621,8 +624,8 @@ async function checkCase(
   result.checks.push('failed run retains its error text and enabled retry/trace actions');
   await firstSession.click();
   await page.waitForURL((url) => url.hash === `#/sessions/${firstId}`);
-  await footer.getByRole('button', { name: t.runs, exact: true }).click();
-  await page.waitForURL((url) => url.hash === '#/runs');
+  await footer.getByRole('button', { name: t.extensions, exact: true }).click();
+  await page.waitForURL((url) => url.hash === '#/extensions');
   await menu.click();
   await page.getByRole('menuitem', { name: t.all, exact: true }).click();
   await page.waitForURL((url) => url.hash === `#/sessions/${firstId}`);
@@ -637,7 +640,7 @@ async function checkCase(
         (document.querySelector('.atelier-sidebar')?.getBoundingClientRect().width ?? 0) - 48,
       ) < 1,
   );
-  for (const name of [t.artifacts, t.runs, t.extensions, t.agents, t.settings])
+  for (const name of [t.extensions, t.agents, t.settings])
     await within(footer.getByRole('button', { name, exact: true }), navigation);
   if (result.width === 1280)
     await screenshot(page, join(evidence, `${result.locale}-collapsed.png`));

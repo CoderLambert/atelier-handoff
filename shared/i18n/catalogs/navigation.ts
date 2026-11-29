@@ -6,8 +6,6 @@
 export const navigation = {
   'brand.name': ['atelier', 'atelier'],
   'links.chat': ['全部会话', 'All sessions'],
-  'links.artifacts': ['交付物', 'Deliverables'],
-  'links.runs': ['执行记录', 'Run history'],
   'links.extensions': ['扩展', 'Extensions'],
   'links.agents': ['智能体', 'Agents'],
   'links.schedules': ['自动化任务', 'Schedules'],
@@ -39,7 +37,6 @@ export const navigation = {
   'sidebar.sessionsAndProjects': ['会话与项目', 'Sessions and projects'],
   'sidebar.recentSessions': ['最近会话', 'Recent sessions'],
   'sidebar.switchAllSessions': ['切换全部会话…', 'Switch all sessions…'],
-  'sidebar.artifactCount': ['交付物 · {{count}}', 'Deliverables · {{count}}'],
   'sidebar.mainNavigation': ['主导航', 'Main navigation'],
   'sidebar.projectSessions': ['项目会话', 'Project sessions'],
   'sidebar.sessionsFailed': ['会话加载失败，重试', 'Could not load sessions. Retry'],

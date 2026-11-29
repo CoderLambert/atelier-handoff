@@ -141,6 +141,32 @@ async function snapshot(page: Page) {
   }, id);
 }
 
+async function verifySessionNavigation(page: Page, language: 'zh' | 'en') {
+  const labels =
+    language === 'zh'
+      ? { runs: '执行记录', trace: '执行轨迹', files: '交付物', chat: '会话', extensions: '扩展' }
+      : {
+          runs: 'Run history',
+          trace: 'Activity',
+          files: 'Deliverables',
+          chat: 'Conversation',
+          extensions: 'Extensions',
+        };
+  const sidebar = page.locator('.sidebar-bottom');
+  await sidebar.getByRole('button', { name: labels.extensions, exact: true }).waitFor();
+  for (const name of [labels.runs, labels.files]) {
+    assert.equal(await sidebar.getByRole('button', { name, exact: true }).count(), 0);
+  }
+  const tabs = page.locator('.workspace-session-tabs');
+  const sessionUrl = page.url();
+  await tabs.getByRole('tab', { name: labels.trace, exact: true }).click();
+  await page.waitForURL(`${sessionUrl}/trace`);
+  await tabs.getByRole('tab', { name: labels.files, exact: true }).click();
+  await page.waitForURL(`${sessionUrl}/artifacts`);
+  await tabs.getByRole('tab', { name: labels.chat, exact: true }).click();
+  await page.waitForURL(sessionUrl);
+}
+
 try {
   const electron = await _electron.launch({
     chromiumSandbox: true,
@@ -175,6 +201,7 @@ try {
     await page.getByText('KNOWN_42', { exact: true }).waitFor();
     await page.waitForURL('**/#/sessions/*');
     const conversation = page.url();
+    await verifySessionNavigation(page, 'zh');
     await send(page, 'WAIT_MAIN_SMOKE');
     await awaitLatch(mainStarted.promise, 'Main query never reached the fixture gateway');
     const composer = page.locator('#prompt-input');
@@ -362,6 +389,7 @@ try {
     const cancel = page.getByRole('button', { name: 'Cancel plan', exact: true });
     await cancel.click();
     await page.getByText('Cancelled', { exact: true }).waitFor();
+    await verifySessionNavigation(page, 'en');
     assert.equal(observed.filter((item) => item === 'implementation').length, 1);
     assert.deepEqual(failures, []);
     console.log(
