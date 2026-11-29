@@ -1,6 +1,6 @@
 # Telegram 多消息生命周期：持久接收、统一排队与可恢复回复
 
-**状态：审核完成，建议方案待实施。** 范围是 P5 的已配对 Telegram 对话，优先 Linux 桌面私聊。基线为 `c7be982` 上的当前工作区；行为以源码及下文测试为准，不等同于已经上线。本文补充[会话路由](2026-11-29-telegram-session-routing.md)、[命令菜单](2026-11-29-telegram-command-menu.md)、[手机审批](2026-11-29-telegram-mobile-approvals.md)及[桌面队列的授权复核](2026-11-27-queued-followup-scope.md)，不改变其授权约定。
+**状态：用户已确认第一阶段通过独立测试 Bot 真机验收；第二阶段为隔离候选，未发布。** 范围是 P5 的已配对 Telegram 对话，优先 Linux 桌面私聊。下文的现状审计以 `c7be982` 为基线；候选实现从 `e788bdf` 分出，实际差异和切换前的门槛见[第一阶段候选与发布边界](#第一阶段候选与发布边界)和[第二阶段候选与手工验收](#第二阶段候选与手工验收)。本文补充[会话路由](2026-11-29-telegram-session-routing.md)、[命令菜单](2026-11-29-telegram-command-menu.md)、[手机审批](2026-11-29-telegram-mobile-approvals.md)及[桌面队列的授权复核](2026-11-27-queued-followup-scope.md)，不改变其授权约定。
 
 ## 结论
 
@@ -19,15 +19,15 @@ Telegram getUpdates → Electron/grammY：消息、配对、命令与回调
 
 | 场景 | 源码确认的行为 | 影响 |
 |---|---|---|
-| 停机期间收信、应用重启 | [`telegram-adapter.mts:269`](../../desktop/channels/telegram/telegram-adapter.mts#L269) 使用 `drop_pending_updates: true`；锁定 grammY **1.48.0** 的 `handleUpdates` 先记录尝试过的 ID，下一次 `getUpdates` 和 `stop()` 用其加一，不是以 SQLite 提交为准。适配器还会捕获 handler 异常。 | 远端积压能被丢弃；应用已收到但尚未持久受理的消息也可能丢失。仅删 `drop_pending_updates` 不解决确认时点。 |
-| 手机连续发三条 | [`channel-manager.mts:370`](../../desktop/channels/channel-manager.mts#L370) 将执行移出入站 handler；[`harness-bridge.mts:66`](../../desktop/channels/harness-bridge.mts#L66) 等上一条完成**回复链路**才启动下一条。每条是独立 Run，通常继续同一 Atelier 会话；能否续用 SDK 会话按现有规则。 | 执行中的卡顿、等待审批或发送阻塞会拖住后续输入；内存中的第二、三条没有运行时队列记录，`/status` 的持久队列数不能完整反映。没有连发合并。 |
-| 同一个会话在桌面忙 | [`create-run.ts:255`](../../server/modules/runs/create-run.ts#L255) 的通道分支在会话活动或已有队列时拒绝 `CHANNEL_SESSION_BUSY`；[`server-client.mts:239`](../../desktop/channels/server-client.mts#L239) 对没有 Run 的回执也不继续跟踪。现有运行时队列另有持续的队首、撤回、授权范围和中断恢复规则。 | 手机要重发，并不是已经排进桌面 SQLite 队列。不同聊天若显式关联同一个会话，按聊天串行也不能解决彼此竞争。 |
-| 重复更新、HTTP 回执丢失 | [`telegram-adapter.mts:188`](../../desktop/channels/telegram/telegram-adapter.mts#L188) 有 `message_id`，没有往运行端传 Bot 账户和 `update_id`；[`server-client.mts:239`](../../desktop/channels/server-client.mts#L239) 每次生成新的幂等键。运行时已有对同一请求键的幂等回执，不等于同一个 Telegram 更新端到端去重。 | 重投可能再次准入模型；不能用文本内容去重，用户可以有意重复发送同一句。 |
-| `/stop`、`/new`、切项目和审批 | [`session-router.mts:150`](../../desktop/channels/session-router.mts#L150) 的本地命令不调用模型；`/stop` 针对 bridge 当前登记的运行，不清后续输入。切换/解绑使旧路由失效，并尝试停止该版本的活动运行；bridge 开始前和发回复分片前检查路由。手机审批另有配对私聊、开关代次、审批与路由版本检查。 | 应保留撤权语义。旧路由排在内存中的文本可能直接跳过；内存队列也不能作为手机审批期间的权威状态。 |
-| 回复、断线和错过终态 | [`harness-bridge.mts:97`](../../desktop/channels/harness-bridge.mts#L97) 先发占位，节流编辑并分片；等 `run.finished` 没有状态兜底，且在途预览可晚于终稿写入。重连未传 SSE 游标，服务端[按默认 0 回放](../../server/http/events/routes.ts#L15)，故短断线不一定丢事件；重启会丢占位映射。当前本地停止分支认 `canceled`，运行时真正的终态包含 [`stopped`、`interrupted`](../../server/modules/runs/run-outcome.ts#L21)；停止请求前设置本地 `aborted`，读取最终文本失败则当空字符串。 | 占位发送失败会阻止准入；漏终态可能卡住后续项；桌面停止或重启中断可能被报成「已完成」，反过来请求停止失败也可能误报中止。终态与发送应分开对账，不把推导当成已复现的生产事故。 |
-| 长历史、桌面插话与回复归属 | [`server-client.mts:263`](../../desktop/channels/server-client.mts#L263) 从会话列表先取 200 条再按 Run 过滤，长历史会漏掉窗口之外的答案；现有 [实时插话入口](../../server/modules/message-queue/actions.ts#L38) 容许兼容的桌面输入进入同一个 Run，运行器[为后续输入写新的回复记录](../../server/agent.ts#L370)，仅凭 Run ID 会拼进桌面输入的回复。 | 不可通过调大 limit 或扩大 Telegram 授权范围修复；外发必须按原始输入轮次限定归属，分不清就留在本地，不把整个 Run 的输出发到手机。 |
-| 手机审批的投递与回执 | [`harness-bridge.mts:181`](../../desktop/channels/harness-bridge.mts#L181) 先将 `permissionId` 记为已尝试再发卡，预览或发送失败后本轮 SSE 重放不能补发；[回调](../../desktop/channels/mobile-approvals.mts#L62) 提交成功但响应丢失后，重按可能只看到失效。服务端现有授权、路由和审批版本检查仍有效。 | 当前主要缺口是送达、反馈与对账，不是需要扩大裁决权限。不能把未知回执解释为未执行，更不能再次执行工具。 |
-| 配对及不同聊天 | [`pairing-guard.mts:80`](../../desktop/channels/pairing-guard.mts#L80) 目前按聊天授权；普通 Telegram 对话没有 topic ID 路由，不能把现有群配对描述成逐发送者授权。首次私聊的独立对话、既有项目关联和模式限制由[运行时路由](../../server/modules/channels/session-routing.ts#L222)裁决。 | 新增 Bot 身份和去重不能隐式扩权；不把群/话题、媒体或多 Bot 路由当作本期已支持功能。 |
+| 停机期间收信、应用重启 | [`telegram-adapter.mts:269`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/desktop/channels/telegram/telegram-adapter.mts#L269) 使用 `drop_pending_updates: true`；锁定 grammY **1.48.0** 的 `handleUpdates` 先记录尝试过的 ID，下一次 `getUpdates` 和 `stop()` 用其加一，不是以 SQLite 提交为准。适配器还会捕获 handler 异常。 | 远端积压能被丢弃；应用已收到但尚未持久受理的消息也可能丢失。仅删 `drop_pending_updates` 不解决确认时点。 |
+| 手机连续发三条 | [`channel-manager.mts:370`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/desktop/channels/channel-manager.mts#L370) 将执行移出入站 handler；[`harness-bridge.mts:66`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/desktop/channels/harness-bridge.mts#L66) 等上一条完成**回复链路**才启动下一条。每条是独立 Run，通常继续同一 Atelier 会话；能否续用 SDK 会话按现有规则。 | 执行中的卡顿、等待审批或发送阻塞会拖住后续输入；内存中的第二、三条没有运行时队列记录，`/status` 的持久队列数不能完整反映。没有连发合并。 |
+| 同一个会话在桌面忙 | [`create-run.ts:255`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/server/modules/runs/create-run.ts#L255) 的通道分支在会话活动或已有队列时拒绝 `CHANNEL_SESSION_BUSY`；[`server-client.mts:239`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/desktop/channels/server-client.mts#L239) 对没有 Run 的回执也不继续跟踪。现有运行时队列另有持续的队首、撤回、授权范围和中断恢复规则。 | 手机要重发，并不是已经排进桌面 SQLite 队列。不同聊天若显式关联同一个会话，按聊天串行也不能解决彼此竞争。 |
+| 重复更新、HTTP 回执丢失 | [`telegram-adapter.mts:188`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/desktop/channels/telegram/telegram-adapter.mts#L188) 有 `message_id`，没有往运行端传 Bot 账户和 `update_id`；[`server-client.mts:239`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/desktop/channels/server-client.mts#L239) 每次生成新的幂等键。运行时已有对同一请求键的幂等回执，不等于同一个 Telegram 更新端到端去重。 | 重投可能再次准入模型；不能用文本内容去重，用户可以有意重复发送同一句。 |
+| `/stop`、`/new`、切项目和审批 | [`session-router.mts:150`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/desktop/channels/session-router.mts#L150) 的本地命令不调用模型；`/stop` 针对 bridge 当前登记的运行，不清后续输入。切换/解绑使旧路由失效，并尝试停止该版本的活动运行；bridge 开始前和发回复分片前检查路由。手机审批另有配对私聊、开关代次、审批与路由版本检查。 | 应保留撤权语义。旧路由排在内存中的文本可能直接跳过；内存队列也不能作为手机审批期间的权威状态。 |
+| 回复、断线和错过终态 | [`harness-bridge.mts:97`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/desktop/channels/harness-bridge.mts#L97) 先发占位，节流编辑并分片；等 `run.finished` 没有状态兜底，且在途预览可晚于终稿写入。重连未传 SSE 游标，服务端[按默认 0 回放](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/server/http/events/routes.ts#L15)，故短断线不一定丢事件；重启会丢占位映射。当前本地停止分支认 `canceled`，运行时真正的终态包含 [`stopped`、`interrupted`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/server/modules/runs/run-outcome.ts#L21)；停止请求前设置本地 `aborted`，读取最终文本失败则当空字符串。 | 占位发送失败会阻止准入；漏终态可能卡住后续项；桌面停止或重启中断可能被报成「已完成」，反过来请求停止失败也可能误报中止。终态与发送应分开对账，不把推导当成已复现的生产事故。 |
+| 长历史、桌面插话与回复归属 | [`server-client.mts:263`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/desktop/channels/server-client.mts#L263) 从会话列表先取 200 条再按 Run 过滤，长历史会漏掉窗口之外的答案；现有 [实时插话入口](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/server/modules/message-queue/actions.ts#L38) 容许兼容的桌面输入进入同一个 Run，运行器[为后续输入写新的回复记录](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/server/agent.ts#L370)，仅凭 Run ID 会拼进桌面输入的回复。 | 不可通过调大 limit 或扩大 Telegram 授权范围修复；外发必须按原始输入轮次限定归属，分不清就留在本地，不把整个 Run 的输出发到手机。 |
+| 手机审批的投递与回执 | [`harness-bridge.mts:181`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/desktop/channels/harness-bridge.mts#L181) 先将 `permissionId` 记为已尝试再发卡，预览或发送失败后本轮 SSE 重放不能补发；[回调](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/desktop/channels/mobile-approvals.mts#L62) 提交成功但响应丢失后，重按可能只看到失效。服务端现有授权、路由和审批版本检查仍有效。 | 当前主要缺口是送达、反馈与对账，不是需要扩大裁决权限。不能把未知回执解释为未执行，更不能再次执行工具。 |
+| 配对及不同聊天 | [`pairing-guard.mts:80`](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/desktop/channels/pairing-guard.mts#L80) 目前按聊天授权；普通 Telegram 对话没有 topic ID 路由，不能把现有群配对描述成逐发送者授权。首次私聊的独立对话、既有项目关联和模式限制由[运行时路由](https://github.com/CoderLambert/atelier-handoff/blob/c7be982062d76ee861e8edb5e3f338b91b0efecf/server/modules/channels/session-routing.ts#L222)裁决。 | 新增 Bot 身份和去重不能隐式扩权；不把群/话题、媒体或多 Bot 路由当作本期已支持功能。 |
 
 本轮重跑 `node --import tsx --test tests/channels-batch3.test.ts tests/channel-session-routing.test.ts tests/telegram-bundle.test.ts`：**12 通过，0 失败**。覆盖现有串行/停止、路由撤销、审批事件去重、流式编辑和 Bot API 替身；路由测试还使用项目锁定 SDK 与本地替身。它们不是重启/丢回执断点测试，也没有使用真实 Telegram 账号或验证付费模型。检查过程中有原有 SDK 工具回调诊断警告，本轮未改其行为。
 
@@ -81,6 +81,8 @@ Telegram getUpdates → Electron/grammY：消息、配对、命令与回调
 
 - 仅合并同一归属键下的连续普通文本，窗口拟 **300 ms 空闲 / 1.5 s 总等待 / 8 条最多**，并受 Atelier [`composerTextLimit`](../../shared/message-quotes.ts#L9) 的 **32,000** 长度校验（计入分隔符）。检查目标 Run 的请求 schema 而非沿用 Telegram 消息长度。到限值就切新批，不截断、不靠长度猜测跨条长粘贴。把名称与默认写为候选值；若验收样本显示漏合并或手感变慢再调整。不引入全产品设置面板作为先决条件。
 - 以本地持久接收顺序、批次已封口状态及截止时间驱动，不依赖只在 Electron 中存活的计时器。原消息各保有回执、顺序与来源 ID，争用时一次封口；新条目不能修改已提交的一轮。控制命令、引用、配对/路由边界不能越过合并窗口，弃用旧路由的缓冲批时记录原因。较晚消息不自动修改正在跑的任务。
+- 实施：仅把无引用、话题或转发标记的私聊正文标为可合并；非候选正文独立派发且不可越过同聊天前一批。按 SQLite 入站顺序以空行连接，首条回执是批次键和回复目标。所有成员与共享队列/Run 一同关联；等待时不声称已入队，也不占执行槽。恢复时把未派发批送入原队列的暂停态，需桌面确认；暂停不等于再次投递或自动执行。
+- 只把安静窗口和成员关系作为接收状态持久化；不另建运行队列。运行时按已记录的截止时间唤醒。普通命令及审批只封口，不等模型；`/stop` 只看受理命令时的活动 Run。可能改路由的命令在处理期间暂时挡住旧缓冲；真实切换在同一事务撤销旧缓冲，失败或不切换则释放已封口批。运行时启动环境 `ATELIER_TELEGRAM_TEXT_BATCH=0` 只关闭新批合并，保留第一阶段可靠收发并按原边界恢复之前的批；无须还原数据库。
 
 ## 5. 分期、验收及回退
 
@@ -95,4 +97,18 @@ Telegram getUpdates → Electron/grammY：消息、配对、命令与回调
 
 - **迁移与回退**：仅追加库结构和必要来源字段，原有项目、历史、审批、桌面草稿和队列不得改写；在旧数据一致性副本上验证。灰度由阶段开关控制，先可单独关闭合并，保留接收/去重。严重故障时停止 Telegram polling，保留入站/未发结果，由桌面对账；迁移前备份与升级后新库分别保留。旧程序若不认识新数据，用迁移前副本回退，**不得直接对新库启用旧版丢积压 poller**。已向 Telegram 确认的消息不会随应用回退自动重投；保留新库的可恢复/可导出记录，用户确认未派发项后再处理。不会假设换程序能回滚 Telegram 已发内容。
 - **保留与诊断**：各阶段必须明确消息正文和幂等标记的保留期。未解决项保留到对账、撤回或显式过期；已处理的暂存正文按历史归属尽早清除，初步建议从最后一次处理起保留去重标记 30 天，至少覆盖 Telegram 的 24 小时重投窗口，不因达到条数阈值提前删掉窗口内标记。使用运行时现有清理职责，不输出消息全文、Bot Token、审批票据或项目路径。记录延迟、积压深度、重复命中、撤销计数和发送结果待确认数量。
-- **非目标**：本期不新增多 Bot、群组/话题路由、媒体/编辑消息支持、Webhook、自动重跑、默认 `steer` 或第三方网关。未实施、未发布，没有改动现有运行或桌面实例。
+- **非目标**：本期不新增多 Bot、群组/话题路由、媒体/编辑消息支持、Webhook、自动重跑、默认 `steer` 或第三方网关。
+
+## 第一阶段候选与发布边界
+
+- **已接入**：普通正文持久准入后推进 Telegram offset；重复更新复用入站回执。待办与桌面共用运行时队列，最多 20 条未开始的 Telegram 待办；不会自动插话。SQLite v20 在同一事务记录队列或 Run 的来源回执。连接代次和路由版本在提交以及投递领取前复核；无证据证明旧配对归属同一 Bot 时，停止接收而不是继承授权。
+- **可恢复回复**：用排队提示和独立终稿替代旧实时编辑桥接。终态不依赖 SSE；未知排队提示不会阻止终稿，未知终稿不自动重发。已知 429 会退避。手机 `/status` 显示待复核及发送不明数量；桌面现有会话可查本地答案，但没有单独的待确认补发面板。
+- **控制与审批边界**：命令和回调先保留去重标记再执行，防止重投重复切换、停止或裁决；若进程恰好在二者之间退出，需由用户重新发命令或用桌面处理，尚未实现控制命令可恢复回执。移动审批发现/领取复用现有权限服务；卡片首次发送不明不自动重复，无法保证配对手机收到每张审批卡；桌面审批仍可用。
+- **发布门槛**：实施时用 Bot API 替身和回环模型验证，后来用户确认第一阶段通过独立测试 Bot 真机验收。隔离 Electron 窗口不等于安装件；安装件升级与 100 条突发负载没有完整证据。升级前备份、旧版不能直接消费新库的约定仍适用。
+
+## 第二阶段候选与手工验收
+
+- 从独立 worktree 启动 Linux 开发版，使用独立数据目录、应用 profile 和测试 Bot；不要让两个实例同时轮询同一个 Bot。合并默认开启；在运行时环境设置 `ATELIER_TELEGRAM_TEXT_BATCH=0` 再启动可回到逐条派发，不移除数据库迁移或去重记录。
+- 把一个问题快速分成三条普通文本发给 Bot，如「检查报错」「只看最近三次」「先别改代码」。也可让测试 Bot 暂停轮询，发完三条后再启用，用于验证同一批轮询。预期手机仅收到一条带合并数的排队反馈和一份终稿，回复指向第一条，桌面只有一个运行，执行轨迹中的「Telegram 连发合并」能展开核对三条来源 ID。相隔超过 300 ms（以运行时接收间隔为准）的文字不保证合并。
+- 在普通文本之间发送引用、转发或本地指令核对边界。`/stop` 只停止当前关联的活动 Telegram Run，不清待办；`/new` 或切换成功使旧路由未派发的文字失效，不改投新会话。若运行时在落盘后、派发前退出，重开并连上同一测试 Bot 后批次进入暂停队列，在桌面确认后才能执行。
+- v21 只追加字段及索引。SQLite 持有原始来源编号；入队后暂存正文清除，合成文本留在会话历史。未解决的投递保留，已解决的回执沿用 30 天清理窗口。旧路由的缓冲在本地记录取消原因并清除暂存正文，不向已撤权目的地另发通知。第二阶段真实 Telegram 网络和 Linux 安装件升级尚未验收；未切换日用桌面。

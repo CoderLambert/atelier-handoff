@@ -1,8 +1,21 @@
 /**
  * @file 基于 grammY Long Polling 实现 Telegram Bot 通道适配器。
- * @implementation 用 grammY 和宿主提供的 Fetch 测试、轮询与发送，核对私聊发件人和聊天 ID 并返回脱敏错误。
- * @updated 2026-11-29T04:09:58+08:00
+ * @implementation 用 grammY 轮询与发送；将普通私聊文本和控制边界交由运行时持久确认。
+ * @updated 2026-11-30T03:23:36+08:00
  */
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import {
+  telegramControlSchema,
+  telegramEnvelopeSchema,
+  telegramTransportSchema,
+  type TelegramTransport,
+} from '../../../shared/telegram-lifecycle.js';
+import type { ChannelServerClient } from '../server-client.mjs';
+import { ChannelRuntimeError } from '../runtime-error.mjs';
+import { parseSlashCommand } from '../session-router.mjs';
+import { runTelegramPolling } from './durable-polling.mjs';
+import { runTelegramDelivery } from '../telegram-delivery.mjs';
 import {
   Bot,
   GrammyError,
@@ -11,6 +24,7 @@ import {
   type ApiClientOptions,
   type Context,
 } from 'grammy/web';
+import type { Message } from 'grammy/types';
 import type { desktop } from '../../../shared/i18n/catalogs/desktop.js';
 import {
   splitTelegramMessage,
@@ -32,6 +46,18 @@ import type {
 interface TelegramClientOptions {
   fetch: typeof fetch;
   apiRoot?: string;
+  showApprovals?(identity: TelegramTransport, signal: AbortSignal): Promise<void>;
+  lifecycle?: Pick<
+    ChannelServerClient,
+    | 'connectTelegram'
+    | 'admitTelegram'
+    | 'nextTelegramDelivery'
+    | 'claimTelegramDelivery'
+    | 'finishTelegramDelivery'
+    | 'stopTelegram'
+    | 'reserveTelegramControl'
+    | 'finishTelegramControl'
+  >;
   translate(
     key: Extract<keyof typeof desktop, `host.channels.telegram${string}`>,
     values?: { code: string | number },
@@ -46,6 +72,30 @@ const commands = {
   stop: 'host.channels.telegramCommandStop',
 } as const;
 
+// Fail closed on new Telegram message shapes, without changing their standalone admission.
+const ordinaryTextFields = new Set([
+  'message_id',
+  'date',
+  'chat',
+  'from',
+  'text',
+  'entities',
+  'link_preview_options',
+]);
+
+function isOrdinaryText(message: Message, text: string): boolean {
+  const { entities } = message;
+  return (
+    !text.startsWith('/') &&
+    Object.keys(message).every((field) => ordinaryTextFields.has(field)) &&
+    (entities === undefined ||
+      (Array.isArray(entities) &&
+        entities.every(
+          (entity) => typeof entity?.type === 'string' && entity.type !== 'bot_command',
+        )))
+  );
+}
+
 function encodeChoice(choice: ProjectChoice): string {
   if (choice.kind === 'project') return `at:p:${choice.projectId}`;
   return choice.kind === 'assistant' ? 'at:a' : `at:l:${choice.offset}`;
@@ -57,6 +107,11 @@ function decodeChoice(data: string): ProjectChoice | undefined {
   if (projectId) return { kind: 'project', projectId };
   const offset = /^at:l:(\d{1,9})$/u.exec(data)?.[1];
   if (offset) return { kind: 'page', offset: Number(offset) };
+}
+
+// The grammY Web runtime uses native signals; its published declarations use the Node shim.
+function webSignal(signal: AbortSignal): NonNullable<Parameters<Bot['api']['getUpdates']>[1]> {
+  return signal as unknown as NonNullable<Parameters<Bot['api']['getUpdates']>[1]>;
 }
 
 function formatGrammyError(error: unknown, translate: TelegramClientOptions['translate']): string {
@@ -85,6 +140,22 @@ export class TelegramAdapter implements ChannelAdapter {
   readonly id = 'telegram' as const;
   private bot: Bot | undefined;
   private pollingPromise: Promise<void> | undefined;
+  private pollAbort?: AbortController;
+  private deliveryPromise?: Promise<void>;
+  private identity?: TelegramTransport;
+  private transition: Promise<void> = Promise.resolve();
+
+  private serialize(operation: () => Promise<void>) {
+    const result = this.transition.then(operation);
+    this.transition = result.catch(() => {});
+    return result;
+  }
+
+  stopCurrent(target: { channel: 'telegram'; chatId: string; bindingId: string }) {
+    return this.identity && this.client.lifecycle
+      ? this.client.lifecycle.stopTelegram(this.identity, target)
+      : Promise.resolve(false);
+  }
   private readonly messageHandlers = new Set<InboundMessageHandler>();
   private readonly statusListeners = new Set<ChannelStatusListener>();
   private status: ChannelStatus = {
@@ -166,10 +237,14 @@ export class TelegramAdapter implements ChannelAdapter {
     }
   }
 
-  async start(token: string): Promise<void> {
+  start(token: string): Promise<void> {
+    return this.serialize(() => this.startPolling(token));
+  }
+
+  private async startPolling(token: string): Promise<void> {
     const trimmed = token.trim();
     if (!trimmed) throw new Error('Bot Token 未配置。');
-    await this.stop();
+    await this.stopPolling();
     this.setStatus('connecting', this.status.botUsername, null);
 
     let me;
@@ -182,8 +257,27 @@ export class TelegramAdapter implements ChannelAdapter {
     }
 
     const botUsername = me.username ? `@${me.username}` : me.first_name;
-    const bot = this.createBot(trimmed);
+    const bot = this.createBot(trimmed, 35);
     bot.botInfo = me;
+    const identity = telegramTransportSchema.parse({
+      botId: String(me.id),
+      generation: randomUUID(),
+    });
+    const lifecycle = this.client.lifecycle;
+    try {
+      await lifecycle?.connectTelegram(identity);
+      await this.createBot(trimmed, 12).api.deleteWebhook({ drop_pending_updates: false });
+    } catch (error) {
+      this.setStatus(
+        'error',
+        botUsername,
+        error instanceof ChannelRuntimeError
+          ? error.message
+          : formatGrammyError(error, this.client.translate),
+      );
+      throw error;
+    }
+    this.identity = identity;
 
     const dispatch = async (
       ctx: Context,
@@ -210,21 +304,68 @@ export class TelegramAdapter implements ChannelAdapter {
         approvalAction,
         receivedAt: new Date(msg.date * 1000).toISOString(),
       };
-      for (const handler of this.messageHandlers) {
-        try {
-          await handler(inbound);
-        } catch {
-          console.error('[telegram] Inbound message handler failed.');
+      const command = parseSlashCommand(text);
+      const updateId = ctx.update.update_id;
+      if (lifecycle && !projectAction && !approvalAction && !command) {
+        const envelope = telegramEnvelopeSchema.parse({
+          updateId,
+          chatId: inbound.chatId,
+          senderId: inbound.senderId,
+          sourceMessageId: inbound.messageId,
+          privateChat: inbound.privateChat,
+          text,
+          batchable: inbound.privateChat && isOrdinaryText(msg, text),
+        });
+        const outcome = await lifecycle.admitTelegram(identity, envelope);
+        if (outcome.rejected) {
+          await this.send(
+            inbound.chatId,
+            this.client.translate('host.channels.telegramNotAdmitted'),
+          ).catch(() => {});
+          return;
         }
+        if (outcome.paired) return;
+        // An ignored replay must not become a normal request if pairing changed meanwhile.
+        inbound.pairingOnly = true;
+      } else if (lifecycle) {
+        const { chatId } = inbound;
+        const hold =
+          command === '/new' ||
+          command === '/stop' ||
+          projectAction?.kind === 'project' ||
+          projectAction?.kind === 'assistant';
+        const reserved = await lifecycle.reserveTelegramControl(
+          identity,
+          updateId,
+          chatId,
+          hold || undefined,
+        );
+        try {
+          if (reserved) await this.emitMessage(inbound);
+        } finally {
+          // A replay can find a reservation whose response was lost, or whose release failed.
+          if (hold) await lifecycle.finishTelegramControl(identity, updateId, chatId);
+        }
+        return;
       }
+      await this.emitMessage(inbound);
     };
 
     for (const command of Object.keys(commands)) {
       bot.on('message').command(command, (ctx) => dispatch(ctx, `/${command}`));
     }
-    bot.on('message:text', async (ctx) => {
-      const text = ctx.message.text.trim();
-      if (!text) return;
+    bot.on('message', async (ctx) => {
+      const text = ctx.message.text?.trim();
+      if (!text) {
+        const { chat, from } = ctx;
+        if (!lifecycle || !chat || from?.is_bot !== false) return;
+        if (chat.type === 'private' && from.id !== chat.id) return;
+        const chatId = telegramControlSchema.shape.chatId.unwrap().safeParse(String(chat.id));
+        if (chatId.success) {
+          await lifecycle.reserveTelegramControl(identity, ctx.update.update_id, chatId.data);
+        }
+        return;
+      }
       const addressed = /^\/[A-Za-z0-9_]+@([A-Za-z0-9_]+)(?=\s|$)/u.exec(text)?.[1];
       if (addressed && addressed.toLowerCase() !== me.username?.toLowerCase()) return;
       await dispatch(ctx, text);
@@ -254,35 +395,105 @@ export class TelegramAdapter implements ChannelAdapter {
       });
     });
 
-    bot.catch((botError) => {
-      const message = formatGrammyError(botError.error, this.client.translate);
-      console.error('[telegram] Bot runtime error:', message);
-      if (botError.error instanceof GrammyError && botError.error.error_code === 409) {
-        this.setStatus('error', botUsername, message);
-        void this.stopWithError(message);
-      }
-    });
-
     this.bot = bot;
     this.setStatus('connected', botUsername, null);
 
     void this.syncCommands(trimmed, bot);
-    this.pollingPromise = bot
-      .start({
-        drop_pending_updates: true,
-        allowed_updates: ['message', 'callback_query'],
-        onStart: () => {
-          if (this.bot === bot) this.setStatus('connected', botUsername, null);
+    const controller = new AbortController();
+    this.pollAbort = controller;
+    const { signal } = controller;
+    const sendingBot = this.createBot(trimmed, 12);
+    if (lifecycle) {
+      this.deliveryPromise = runTelegramDelivery({
+        identity,
+        signal,
+        client: lifecycle,
+        showApprovals: this.client.showApprovals,
+        send: async (offer) => {
+          const sent = await sendingBot.api.sendMessage(
+            offer.chatId,
+            offer.text,
+            offer.sourceMessageId
+              ? {
+                  reply_parameters: {
+                    message_id: Number(offer.sourceMessageId),
+                    allow_sending_without_reply: true,
+                  },
+                }
+              : {},
+            webSignal(signal),
+          );
+          return String(sent.message_id);
         },
-      })
-      .catch((error: unknown) => {
-        if (this.bot !== bot) return;
-        const message = formatGrammyError(error, this.client.translate);
-        console.error('[telegram] Long polling terminated:', message);
-        this.bot = undefined;
-        this.pollingPromise = undefined;
-        this.setStatus('error', botUsername, message);
-      });
+      }).catch(() => console.error('[telegram] Delivery worker stopped.'));
+    }
+    this.pollingPromise = runTelegramPolling({
+      signal,
+      fetchUpdates: async (offset, requestSignal) => {
+        const updates = await bot.api.getUpdates(
+          {
+            ...(offset === undefined ? {} : { offset }),
+            timeout: 25,
+            allowed_updates: ['message', 'callback_query'],
+          },
+          webSignal(requestSignal),
+        );
+        z.array(
+          z.object({
+            update_id: z
+              .int()
+              .positive()
+              .max(Number.MAX_SAFE_INTEGER - 1),
+          }),
+        )
+          .max(100)
+          .parse(updates);
+        return updates;
+      },
+      admitBatch: async (updates) => {
+        for (const update of updates) {
+          if (signal.aborted) return;
+          await bot.handleUpdate(update);
+        }
+      },
+      retryDelay: (error) => {
+        const cause = error instanceof Error && 'error' in error ? error.error : error;
+        if (cause instanceof GrammyError) {
+          if (cause.error_code === 429)
+            return Math.min(3600000, Math.max(1000, (cause.parameters.retry_after ?? 1) * 1000));
+          if (cause.error_code < 500) return null;
+        }
+        if (
+          cause instanceof ChannelRuntimeError &&
+          ['TELEGRAM_TRANSPORT_CHANGED', 'TELEGRAM_UPDATE_CONFLICT'].includes(cause.code ?? '')
+        )
+          return null;
+        return 1000;
+      },
+    }).catch((error: unknown) => {
+      if (this.bot !== bot) return;
+      controller.abort();
+      this.bot = undefined;
+      this.identity = undefined;
+      const cause = error instanceof Error && 'error' in error ? error.error : error;
+      this.setStatus(
+        'error',
+        botUsername,
+        cause instanceof ChannelRuntimeError
+          ? cause.message
+          : formatGrammyError(cause, this.client.translate),
+      );
+    });
+  }
+
+  private async emitMessage(inbound: InboundMessage): Promise<void> {
+    for (const handler of this.messageHandlers) {
+      try {
+        await handler(inbound);
+      } catch {
+        console.error('[telegram] Inbound message handler failed.');
+      }
+    }
   }
 
   private async syncCommands(token: string, bot: Bot): Promise<void> {
@@ -307,35 +518,21 @@ export class TelegramAdapter implements ChannelAdapter {
     }
   }
 
-  private async stopWithError(message: string): Promise<void> {
-    const active = this.bot;
-    this.bot = undefined;
-    if (active) {
-      try {
-        await active.stop();
-      } catch {
-        // Ignore shutdown errors after conflict.
-      }
-    }
-    this.pollingPromise = undefined;
-    this.setStatus('error', this.status.botUsername, message);
+  stop(): Promise<void> {
+    this.pollAbort?.abort();
+    return this.serialize(() => this.stopPolling());
   }
 
-  async stop(): Promise<void> {
-    const active = this.bot;
+  private async stopPolling(): Promise<void> {
     const polling = this.pollingPromise;
+    const delivery = this.deliveryPromise;
     this.bot = undefined;
+    this.identity = undefined;
+    this.pollAbort?.abort();
+    this.pollAbort = undefined;
     this.pollingPromise = undefined;
-    if (active) {
-      try {
-        await active.stop();
-      } catch {
-        // Best-effort graceful stop.
-      }
-    }
-    if (polling) {
-      await polling.catch(() => undefined);
-    }
+    this.deliveryPromise = undefined;
+    await Promise.allSettled([polling, delivery]);
     this.setStatus('disconnected', this.status.botUsername, null);
   }
 

@@ -5,7 +5,6 @@
  */
 import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
-import type { ServerResponse } from 'node:http';
 import { AppError, type Run, type Session } from '../shared/types.js';
 import { AgentRunner } from './agent.js';
 import { AgentProfiles } from './agent-profiles.js';
@@ -38,6 +37,7 @@ import { pickProjectDirectory } from './project-picker.js';
 import { RtkSettings } from './rtk-settings.js';
 import { createRuntimeGateway } from './runtime/gateway-runtime.js';
 import { createMessageRuntime } from './runtime/message-runtime.js';
+import { createTelegramRuntime } from './runtime/telegram-runtime.js';
 import type { CreateAppOptions } from './runtime/types.js';
 import { SessionForks } from './session-forks.js';
 import { SkillInheritance } from './skill-inheritance.js';
@@ -45,11 +45,10 @@ import { Store } from './store.js';
 export async function createApp(options: CreateAppOptions) {
   const desktopPaired = Boolean(options.desktopPairing);
   const nativeExecution =
-    options.nativeExecution === true && desktopPaired && process.platform === 'linux';
+    !!options.nativeExecution && desktopPaired && process.platform === 'linux';
   let shuttingDown = false;
   const isShuttingDown = () => shuttingDown;
   const store = new Store(options.data);
-  const rtkSettings = new RtkSettings(store);
   store.recover();
   const messageQueue = new MessageQueue(store);
   const mcpSessions = new McpSessions();
@@ -95,6 +94,7 @@ export async function createApp(options: CreateAppOptions) {
     sameSessionRunning: execution.sameSessionRunning,
     isShuttingDown,
   });
+  const rtkSettings = new RtkSettings(store);
   const runner =
     options.runnerFactory?.(store, permissions, files) ??
     new AgentRunner(
@@ -114,16 +114,15 @@ export async function createApp(options: CreateAppOptions) {
     );
   const csrfToken = randomBytes(32).toString('hex');
   const gateway = createRuntimeGateway(store, runner, nativeExecution, options.magpie);
-  const unavailableReason = !desktopPaired
-    ? 'desktop-required'
-    : process.platform !== 'linux' || process.arch !== 'x64'
-      ? 'platform-unsupported'
-      : 'native-execution-disabled';
   const terminals = new TerminalManager({
     store,
     worktrees,
     supported: nativeExecution && process.arch === 'x64',
-    unavailableReason,
+    unavailableReason: !desktopPaired
+      ? 'desktop-required'
+      : process.platform !== 'linux' || process.arch !== 'x64'
+        ? 'platform-unsupported'
+        : 'native-execution-disabled',
     isSessionDeleting: operations.isDeleting,
   });
   const { createRun, queue, queueScheduler, readQueue } = createMessageRuntime({
@@ -175,7 +174,6 @@ export async function createApp(options: CreateAppOptions) {
     createSession: (input) => lifecycle.create(input),
     createRun,
   });
-  const attachments = createSessionAttachments({ store, agents, files, operations, messageQueue });
   const runControls = createRunControls({ store, runner, nativeExecution, createRun });
   const projects = createProjectService(store);
   const projectRoutes = createProjectRoutes({
@@ -186,50 +184,55 @@ export async function createApp(options: CreateAppOptions) {
     pickDirectory: options.pickDirectory ?? pickProjectDirectory,
     isShuttingDown,
   });
-  const streams = new Set<ServerResponse>();
-  const handle = createRequestHandler({
-    root: options.root,
-    csrfToken,
-    desktopPairing: options.desktopPairing,
-    isShuttingDown,
-    routes: buildRuntimeRoutes({
-      store,
-      projects,
-      projectRoute: projectRoutes.route,
-      gateway,
-      csrfToken,
-      streams,
-      terminals,
-      skills,
-      inheritance,
-      nativeExecution,
-      desktopPaired,
-      wakeQueue,
-      isShuttingDown,
-      rtkSettings,
-      rtkBinary: options.rtkBinary,
-      agents,
-      extensions,
-      mcpSessions,
-      publicSourceFetch: options.publicSourceFetch,
-      worktrees,
-      commitAnalyses,
-      lifecycle,
-      snapshot,
-      forks,
-      createRun,
-      operations,
-      queue,
-      files,
-      attachments,
-      schedules: schedulesRuntime.service,
-      scheduleScheduler,
-      runControls,
-      permissions,
-    }),
+  const channels = createTelegramRuntime(store, lifecycle, createRun, nativeExecution, agents, {
+    desktopPaired,
+    runControls,
+    permissions,
   });
+  const streams = new Set<Parameters<ReturnType<typeof createRequestHandler>>[1]>();
   const { server, hasWrites, stopListening, drainConnections } = createRuntimeHttpServer(
-    handle,
+    createRequestHandler({
+      root: options.root,
+      csrfToken,
+      desktopPairing: options.desktopPairing,
+      isShuttingDown,
+      routes: buildRuntimeRoutes({
+        store,
+        projects,
+        projectRoute: projectRoutes.route,
+        gateway,
+        csrfToken,
+        streams,
+        terminals,
+        skills,
+        inheritance,
+        nativeExecution,
+        desktopPaired,
+        channelRoute: channels?.route,
+        wakeQueue,
+        isShuttingDown,
+        rtkSettings,
+        rtkBinary: options.rtkBinary,
+        agents,
+        extensions,
+        mcpSessions,
+        publicSourceFetch: options.publicSourceFetch,
+        worktrees,
+        commitAnalyses,
+        lifecycle,
+        snapshot,
+        forks,
+        createRun,
+        operations,
+        queue,
+        files,
+        attachments: createSessionAttachments({ store, agents, files, operations, messageQueue }),
+        schedules: schedulesRuntime.service,
+        scheduleScheduler,
+        runControls,
+        permissions,
+      }),
+    }),
     streams,
   );
   const terminalTransport = registerTerminalTransport(server, terminals, {
@@ -239,12 +242,13 @@ export async function createApp(options: CreateAppOptions) {
   const close = () =>
     (closing ??= (async () => {
       shuttingDown = true;
+      const networkClosed = stopListening();
       projectRoutes.cancelPicker();
       commitAnalyses.close();
-      const networkClosed = stopListening();
       try {
         queueScheduler.detachRunnerEvents();
         const results = await Promise.allSettled([
+          channels?.close(),
           runner.shutdown(),
           gateway.dispose(),
           queueScheduler.waitForDrain(),

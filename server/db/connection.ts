@@ -44,6 +44,9 @@ import {
 import { channelRepository } from './repositories/channels.js';
 import { applySideChats } from './migrations/apply-side-chats.js';
 import { sideChatRepository } from './repositories/side-chats.js';
+import { applyTelegramLifecycle } from './migrations/apply-telegram-lifecycle.js';
+import { applyTelegramTextBatches } from './migrations/apply-telegram-text-batches.js';
+import { telegramRepository } from './repositories/telegram.js';
 
 // The transitional Store only uses scalar bindings and ordinary row-object statements.
 type Scalar = string | number | bigint | Uint8Array | null;
@@ -57,7 +60,7 @@ export interface LegacyDatabase {
   close(): void;
 }
 
-export const LATEST_SCHEMA_VERSION = 19;
+export const LATEST_SCHEMA_VERSION = 21;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -79,6 +82,18 @@ export function openWorkbenchDatabase(path: string) {
     { version: 17, apply: () => applyChannelSessionRouting(db) },
     { version: 18, apply: () => applyChannelExecutionMode(db) },
     { version: 19, apply: () => applySideChats(native.exec.bind(native)) },
+    { version: 20, apply: () => applyTelegramLifecycle(native.exec.bind(native)) },
+    {
+      version: 21,
+      apply: () => {
+        const execute = native.exec.bind(native);
+        // The local Plan candidate also used v20, but did not create the Telegram table.
+        const columns: unknown = native.pragma('table_info(telegram_updates)');
+        if (!Array.isArray(columns)) throw new Error('Could not inspect Telegram receipt schema.');
+        if (columns.length === 0) applyTelegramLifecycle(execute);
+        applyTelegramTextBatches(execute);
+      },
+    },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),
@@ -102,6 +117,7 @@ export function openWorkbenchDatabase(path: string) {
     schedules: scheduleRepository(orm),
     channels: channelRepository(orm),
     sideChats: sideChatRepository(orm),
+    telegram: telegramRepository(orm),
   };
   return {
     db,

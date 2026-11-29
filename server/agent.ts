@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行、SDK 会话续接、工具生命周期与取消。
- * @implementation 协调 SDK 流、工具和子任务，将澄清写入会话转录并在等待回答时拦截工具操作。独立助手按纯文本范围运行。
- * @updated 2026-11-29T03:01:08+08:00
+ * @implementation 协调 SDK 流、澄清、工具与子任务，将 Telegram 回复归属与运行终态一并保存。
+ * @updated 2026-11-30T02:21:28+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -761,7 +761,7 @@ export class AgentRunner implements Runner {
       }
       this.store.transaction(() => {
         this.store.update('runs', run.id, {
-          transcript: ledger.finalize(),
+          ...ledger.finalizeRun(finalResult),
           ...(proposal &&
             (status !== 'completed' || !proposal.handoffAcknowledged) && { proposal: undefined }),
           ...(timing.records.length > 0 && { requestTiming: timing }),

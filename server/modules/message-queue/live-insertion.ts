@@ -39,7 +39,7 @@ export function createLiveInsertion({
   ) {
     if (run.sideChat) return undefined;
     const parsed = queuedIntent.safeParse(item.intent);
-    if (!parsed.success) return undefined;
+    if (!parsed.success || parsed.data.channelRoute) return undefined;
     const { request, model, scope, skillScope, executor = 'project-v1' } = parsed.data;
     if (executor === 'native-v1' && !nativeExecution) return undefined;
     const usesMagpie = magpieModel(model) !== undefined;
@@ -75,6 +75,8 @@ export function createLiveInsertion({
   }
   async function insertLive(item: PendingSessionMessage, run: Run, priority: 'next' | 'now') {
     const intent = queuedIntent.parse(item.intent);
+    if (intent.channelRoute)
+      throw new AppError('LIVE_INPUT_UNAVAILABLE', '通道消息将于下一轮运行。', 409);
     const { id: runId, sessionId } = run;
     messageQueue.beginLive(item, runId);
     try {

@@ -96,6 +96,8 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
       label: chatId,
       username: null,
     });
+  const telegram = { botId: '700', generation: randomUUID() };
+  await client.connectTelegram(telegram);
   const one = await bind('100');
   const resolve = (binding = one, fresh = false) =>
     client.resolveChannelSession({
@@ -273,8 +275,30 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
       id: 'toolu_telegram_mobile_approval',
       input: { command: 'touch approved-from-telegram.txt', reason: 'Private fixture explanation' },
     };
-    const started = await client.startSessionMessage(controlled, 'Request mobile approval.', true);
+    await client.admitTelegram(telegram, {
+      updateId: 901,
+      chatId: one.chatId,
+      senderId: one.chatId,
+      sourceMessageId: '901',
+      privateChat: true,
+      text: 'Request mobile approval.',
+    });
+    let source = app.store.repos.telegram.find(telegram.botId, 901);
+    for (let attempt = 0; attempt < 100 && !source?.runId; attempt++) {
+      await delay(50);
+      source = app.store.repos.telegram.find(telegram.botId, 901);
+    }
+    assert.ok(source?.runId);
+    const started = { runId: source.runId };
     const pending = await waitPermission(started.runId);
+    assert.equal(
+      (await client.listTelegramApprovals(telegram)).find(
+        (item) => item.permissionId === pending.id,
+      )?.sourceId,
+      source.id,
+    );
+    assert.equal(await client.claimTelegramApproval(telegram, source.id, pending.id), true);
+    assert.equal(await client.claimTelegramApproval(telegram, source.id, pending.id), false);
     const previewInput = {
       ...boundChat,
       routeRevision: controlled.routeRevision,
@@ -599,7 +623,145 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
   assert.equal((await command('/new')).kind, 'command');
   assert.equal((await command('/stop')).kind, 'command');
   assert.equal(observed.length, modelCalls);
-  await change({ kind: 'session', sessionId: projectChannel.atelierSessionId });
+  const integrationRoute = await change({
+    kind: 'session',
+    sessionId: projectChannel.atelierSessionId,
+  });
+  const gateFor = () => {
+    const emitter = new EventEmitter();
+    return { promise: once(emitter, 'ready'), resolve: () => emitter.emit('ready') };
+  };
+  const started = gateFor();
+  const unblock = gateFor();
+  interceptModel = async () => {
+    started.resolve();
+    await unblock.promise;
+  };
+  const desktopRun = await client.requestJson<{ run: { id: string } }>(
+    'POST',
+    `/api/sessions/${integrationRoute.atelierSessionId}/messages`,
+    { text: 'Desktop run blocks the queue.', idempotencyKey: randomUUID(), mode: 'readonly' },
+  );
+  await started.promise;
+  const envelope = {
+    updateId: 10001,
+    chatId: one.chatId,
+    senderId: one.chatId,
+    sourceMessageId: '10001',
+    privateChat: true,
+    text: 'Follow up from Telegram.',
+  };
+  try {
+    assert.equal((await client.admitTelegram(telegram, envelope)).paired, true);
+    const queued = app.store.repos.telegram.find(telegram.botId, envelope.updateId);
+    assert.ok(queued?.queueId);
+    assert.equal(queued.state, 'queued');
+    await client.admitTelegram(telegram, envelope);
+    await assert.rejects(client.admitTelegram(telegram, { ...envelope, text: 'Conflict' }), {
+      code: 'TELEGRAM_UPDATE_CONFLICT',
+    });
+    assert.equal(
+      app.store.repos.messageQueue.listBySession(integrationRoute.atelierSessionId).length,
+      1,
+    );
+    assert.equal(
+      await client.stopTelegram(telegram, {
+        channel: one.channel,
+        chatId: one.chatId,
+        bindingId: one.id,
+      }),
+      false,
+    );
+    const firstOffers = await client.nextTelegramDelivery(telegram);
+    const ack = firstOffers.find(({ id }) => id === queued.id);
+    assert.ok(ack && ack.part === 0);
+    const { id, part } = ack;
+    assert.equal(await client.claimTelegramDelivery({ ...telegram, id, part }), true);
+    await client.finishTelegramDelivery({
+      ...telegram,
+      id,
+      part,
+      outcome: 'unknown',
+    });
+    assert.equal(app.store.repos.telegram.findById(id)?.acknowledgementUnknown, true);
+    assert.equal(
+      (await client.getChannelActivity(one.channel, one.chatId, one.id)).deliveryUncertain,
+      1,
+    );
+    unblock.resolve();
+    await finished(desktopRun.run.id);
+    let runId: string | null | undefined;
+    for (let attempt = 0; attempt < 100 && !runId; attempt++) {
+      runId = app.store.repos.telegram.find(telegram.botId, envelope.updateId)?.runId;
+      if (!runId) await delay(50);
+    }
+    assert.ok(runId);
+    await finished(runId);
+    const terminalOffers = await client.nextTelegramDelivery(telegram);
+    const final = terminalOffers.find((item) => item.id === id);
+    assert.equal(final?.text, 'Telegram test reply.');
+    assert.equal(final?.sourceMessageId, '10001');
+    assert.equal(await client.claimTelegramDelivery({ ...telegram, id, part: 1 }), true);
+    const nextGeneration = { ...telegram, generation: randomUUID() };
+    await client.connectTelegram(nextGeneration);
+    assert.equal(
+      app.store.repos.telegram.find(telegram.botId, envelope.updateId)?.delivery,
+      'unknown',
+    );
+    assert.equal(
+      (await client.nextTelegramDelivery(nextGeneration)).some((item) => item.id === id),
+      false,
+    );
+    await assert.rejects(client.nextTelegramDelivery(telegram), {
+      code: 'TELEGRAM_TRANSPORT_CHANGED',
+    });
+  } finally {
+    unblock.resolve();
+  }
+
+  const mergedTransport = { ...telegram, generation: randomUUID() };
+  await client.connectTelegram(mergedTransport);
+  const beforeBatchModelCalls = observed.length;
+  for (const [updateId, text] of [
+    [20001, 'Check the report.'],
+    [20002, 'Only the latest three.'],
+    [20003, 'Do not edit.'],
+  ] as const)
+    await client.admitTelegram(mergedTransport, {
+      ...envelope,
+      updateId,
+      sourceMessageId: String(updateId),
+      text,
+      batchable: true,
+    });
+  let mergedRunId: string | null | undefined;
+  for (let attempt = 0; attempt < 100 && !mergedRunId; attempt++) {
+    mergedRunId = app.store.repos.telegram.find(telegram.botId, 20001)?.runId;
+    if (!mergedRunId) await delay(50);
+  }
+  assert.ok(mergedRunId);
+  const merged = await finished(mergedRunId);
+  assert.equal(merged.prompt, 'Check the report.\n\nOnly the latest three.\n\nDo not edit.');
+  assert.equal(observed.length, beforeBatchModelCalls + 1);
+  for (const updateId of [20001, 20002, 20003])
+    assert.equal(app.store.repos.telegram.find(telegram.botId, updateId)?.runId, mergedRunId);
+  const batchAudit = app.store
+    .runHistory(mergedRunId)
+    .events.find(({ type }) => type === 'telegram.text_batch');
+  assert.deepEqual(
+    batchAudit?.payload.sources,
+    [20001, 20002, 20003].map((updateId) => ({
+      updateId,
+      sourceMessageId: String(updateId),
+    })),
+  );
+  assert.deepEqual(
+    (await client.nextTelegramDelivery(mergedTransport))
+      .filter(({ part }) => part === 0)
+      .map(({ sourceMessageId }) => sourceMessageId),
+    ['20001'],
+  );
+
   app.store.update('sessions', projectChannel.atelierSessionId, { agentRevisionId: randomUUID() });
   await assert.rejects(resolve(one, true), /智能体或独立工作树/);
   app.store.update('sessions', projectChannel.atelierSessionId, { status: 'archived' });
@@ -653,7 +815,7 @@ test('v16 channel routes remain stored and upgrade without gaining a verified ro
   first.close();
   const database = new DatabaseSync(join(directory, 'atelier.sqlite'));
   database.exec(`
-    DROP TABLE side_chats;
+    DROP TABLE telegram_updates; DROP TABLE side_chats;
     ALTER TABLE channel_sessions DROP COLUMN execution_mode;
     ALTER TABLE channel_sessions DROP COLUMN route_revision;
     ALTER TABLE channel_sessions DROP COLUMN assistant_session_id;
@@ -710,7 +872,7 @@ test('v17 route upgrade keeps controlled projects and readonly agent scopes', as
   old.close();
   const database = new DatabaseSync(join(directory, 'atelier.sqlite'));
   database.exec(
-    'DROP TABLE side_chats; ALTER TABLE channel_sessions DROP COLUMN execution_mode; PRAGMA user_version = 17;',
+    'DROP TABLE telegram_updates; DROP TABLE side_chats; ALTER TABLE channel_sessions DROP COLUMN execution_mode; PRAGMA user_version = 17;',
   );
   database.close();
   const upgraded = new Store(directory);

@@ -218,6 +218,16 @@ export class SessionRouter {
               queued: String(activity.queued),
               approvals: String(activity.approvals),
             }),
+            ...(activity.paused
+              ? [t('host.channels.sessionPausedQueue', { count: String(activity.paused) })]
+              : []),
+            ...(activity.deliveryUncertain
+              ? [
+                  t('host.channels.sessionUnknownDelivery', {
+                    count: String(activity.deliveryUncertain),
+                  }),
+                ]
+              : []),
             ...activity.activeRuns.map(
               ({ status, sessionTitle, id }) =>
                 `• ${t(labels[status])} · ${sessionTitle.replace(/\s+/gu, ' ').slice(0, 100)} (${id.slice(0, 8)})`,

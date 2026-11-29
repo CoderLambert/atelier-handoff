@@ -145,6 +145,23 @@ export const desktop = {
     '无法连接 Telegram Bot API（{{code}}）。请检查网络或代理。',
     'Could not reach the Telegram Bot API ({{code}}). Check your network or proxy.',
   ],
+  'host.channels.telegramQueued': ['已接收，等待执行。', 'Received; queued for execution.'],
+  'host.channels.batchQueued': [
+    '已将 {{count}} 条消息合并为一轮，等待执行。',
+    'Combined {{count}} messages into one turn; queued for execution.',
+  ],
+  'host.channels.telegramCompleted': ['已完成，请在桌面查看结果。', 'Completed; see the desktop.'],
+  'host.channels.telegramWithdrawn': ['待办已撤回。', 'The queued message was withdrawn.'],
+  'host.channels.telegramStopped': ['已停止。', 'Stopped.'],
+  'host.channels.telegramInterrupted': [
+    '运行中断，请在桌面核对。',
+    'Interrupted; check the desktop.',
+  ],
+  'host.channels.telegramFailed': ['运行失败，请在桌面查看详情。', 'Failed; see the desktop.'],
+  'host.channels.telegramNotAdmitted': [
+    '这条消息未能入队，请查看 /status 或稍后重发。',
+    'This message was not queued. Check /status or retry later.',
+  ],
   'host.channels.telegramNetwork': [
     '无法完成 Telegram Bot API 请求。请检查网络后重试。',
     'The Telegram Bot API request could not be completed. Check your connection and retry.',
@@ -194,6 +211,14 @@ export const desktop = {
   'host.channels.sessionActivity': [
     '运行中：{{running}} · 排队：{{queued}} · 待审批：{{approvals}}',
     'Active: {{running}} · Queued: {{queued}} · Pending approvals: {{approvals}}',
+  ],
+  'host.channels.sessionPausedQueue': [
+    '{{count}} 条队列消息需要在桌面复核。',
+    '{{count}} queued messages require desktop review.',
+  ],
+  'host.channels.sessionUnknownDelivery': [
+    '{{count}} 条消息的发送结果待确认，请在桌面核对。',
+    'Delivery is unconfirmed for {{count}} messages. Check the desktop.',
   ],
   'host.channels.sessionStatusRunning': ['运行中', 'Running'],
   'host.channels.sessionStatusQueued': ['排队', 'Queued'],

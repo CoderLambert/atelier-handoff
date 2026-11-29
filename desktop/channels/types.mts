@@ -13,6 +13,7 @@ export interface InboundMessage {
   senderName: string;
   senderUsername: string | null;
   privateChat?: boolean;
+  pairingOnly?: boolean;
   projectAction?: ProjectChoice;
   approvalAction?: { decision: 'allow' | 'deny'; token: string };
   text: string;

@@ -1,11 +1,12 @@
 /**
  * @file 管理单轮运行的转录顺位、工具公告与通知。
- * @implementation 批量保存 SDK 转录增量，即时写入澄清，并协调工具钩子与流式消息到达顺序。
- * @updated 2026-11-29T00:37:27+08:00
+ * @implementation 批量保存 SDK 转录与澄清、协调工具顺位，并在终态保存首条 Telegram 输入独占的公开正文。
+ * @updated 2026-11-30T02:21:28+08:00
  */
 import type {
   SDKAssistantMessage,
   SDKPartialAssistantMessage,
+  SDKResultMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import {
   finalizeRunTranscript,
@@ -19,6 +20,99 @@ import { RunTranscript } from '../../run-transcript.js';
 type ToolOrders = Pick<ToolCall, 'transcriptOrder' | 'transcriptHookOrder'>;
 type NoticePosition = Pick<TranscriptNotice, 'order' | 'at'>;
 type FlushTimer = ReturnType<typeof setInterval>;
+type SdkInputStamp = Pick<SDKAssistantMessage, 'user_message_uuid' | 'user_message_uuids'>;
+type ReplyResult = SdkInputStamp &
+  Pick<SDKResultMessage, 'subtype' | 'is_error'> & { result?: string };
+
+// The desktop transcript intentionally falls back to the last acknowledged input. External
+// delivery needs stricter evidence but still uses the same SDK block assembly and deduplication.
+class TelegramReplyCapture {
+  private readonly transcript = new RunTranscript();
+  private readonly owners = new Map<string, 'initial' | 'other' | 'unknown'>();
+  private hasLiveInput = false;
+  private initialContext = false;
+  private streamId?: string;
+
+  constructor(private readonly inputMessageId: string) {}
+
+  insert(): void {
+    this.hasLiveInput = true;
+  }
+
+  private exclusiveInput(frame: SdkInputStamp): boolean | undefined {
+    const { user_message_uuid: id, user_message_uuids: ids } = frame;
+    if (id !== undefined && id !== this.inputMessageId) return false;
+    if (ids !== undefined) return ids.length === 1 && ids[0] === this.inputMessageId;
+    return id !== undefined ? true : undefined;
+  }
+
+  private observe(id: string, frame: SdkInputStamp): string {
+    const key = `reply:${id}`;
+    const soleInput = this.exclusiveInput(frame);
+    if (soleInput !== undefined) this.initialContext = soleInput;
+    if (soleInput === false) this.owners.set(key, 'other');
+    else if (soleInput === true && this.owners.get(key) !== 'other')
+      this.owners.set(key, 'initial');
+    else if (!this.owners.has(key))
+      // The SDK stamps the first frame, not every tool continuation. Before another
+      // input is dispatched that same context is safe; afterwards require a message stamp.
+      this.owners.set(key, !this.hasLiveInput && this.initialContext ? 'initial' : 'unknown');
+    return key;
+  }
+
+  acceptStream(frame: SDKPartialAssistantMessage, toolId: (id: string) => string): void {
+    if (frame.event.type === 'message_start') this.streamId = frame.event.message.id;
+    if (this.streamId !== undefined)
+      this.transcript.acceptStream(frame, this.observe(this.streamId, frame), toolId);
+    else if (this.exclusiveInput(frame) === false) this.initialContext = false;
+    if (frame.event.type === 'message_stop') this.streamId = undefined;
+  }
+
+  acceptAssistant(frame: SDKAssistantMessage, toolId: (id: string) => string): void {
+    const owner = this.observe(frame.message.id, frame);
+    this.transcript.acceptAssistant(frame, owner, toolId);
+  }
+
+  recordQuestion(assistantId: string, text: string): void {
+    // The acceptance hook verifies the SDK prompt and only the original input can be current
+    // before the first insertion. Leave later questions in the desktop transcript only.
+    if (this.hasLiveInput) return;
+    const owner = `question:${assistantId}`;
+    this.owners.set(owner, 'initial');
+    this.transcript.fallback(owner, text);
+  }
+
+  finish(result: ReplyResult | undefined): Run['telegramReply'] {
+    const changes = this.transcript.takeChanges();
+    const parts = changes.flatMap(({ id, text, transcriptParts }) =>
+      this.owners.get(id) === 'initial'
+        ? (transcriptParts ?? []).map(({ order, start, end }) => ({
+            order,
+            text: text.slice(start, end),
+            model: id.startsWith('reply:'),
+          }))
+        : [],
+    );
+    const resultOwned =
+      result &&
+      this.exclusiveInput(result) === true &&
+      (!this.hasLiveInput || result.user_message_uuids !== undefined);
+    const uncertain = changes.some(({ id, text }) => text && this.owners.get(id) === 'unknown');
+    if (!parts.length && (!resultOwned || uncertain)) return undefined;
+    const text = parts.sort((a, b) => a.order - b.order).map((part) => part.text);
+    if (
+      !uncertain &&
+      !parts.some((part) => part.model) &&
+      resultOwned &&
+      result.subtype === 'success' &&
+      !result.is_error &&
+      result.result &&
+      !text.includes(result.result)
+    )
+      text.push(result.result);
+    return { inputMessageId: this.inputMessageId, text: text.join('\n\n') };
+  }
+}
 
 export interface RunTranscriptLedgerHost {
   transaction(write: () => void): void;
@@ -34,7 +128,8 @@ export interface RunTranscriptLedgerHost {
   now(): string;
 }
 
-interface FlushOptions {
+interface LedgerOptions {
+  captureTelegramReply?: boolean;
   flushIntervalMs?: number;
   setInterval?: (flush: () => void, intervalMs: number) => FlushTimer;
   clearInterval?: (timer: FlushTimer) => void;
@@ -52,13 +147,16 @@ export class RunTranscriptLedger {
   private readonly unpositionedTools = new Map<string, number>();
   private flushTimer?: FlushTimer;
   private disposed = false;
+  private telegramReply?: TelegramReplyCapture;
 
   constructor(
     private readonly host: RunTranscriptLedgerHost,
-    private readonly options: FlushOptions = {},
+    private readonly options: LedgerOptions = {},
   ) {}
 
   initialize(promptMessageId: string | undefined, createAssistant: () => string): string {
+    if (this.options.captureTelegramReply && promptMessageId)
+      this.telegramReply = new TelegramReplyCapture(promptMessageId);
     const initialOrder = this.transcript.nextOrder();
     this.host.transaction(() => {
       this.saveTranscript();
@@ -89,6 +187,7 @@ export class RunTranscriptLedger {
 
   recordUserInput(messageId: string, persistInput: (order: number) => string): string {
     this.flush();
+    this.telegramReply?.insert();
     const assistantId = persistInput(this.transcript.nextOrder());
     this.transcript.associateInput(messageId, assistantId);
     return assistantId;
@@ -104,6 +203,7 @@ export class RunTranscriptLedger {
     appToolId: (id: string) => string,
   ): void {
     this.transcript.acceptStream(message, assistantId, appToolId);
+    this.telegramReply?.acceptStream(message, appToolId);
     this.publishToolPositions();
   }
 
@@ -113,6 +213,7 @@ export class RunTranscriptLedger {
     appToolId: (id: string) => string,
   ): string {
     const owner = this.transcript.acceptAssistant(message, assistantId, appToolId);
+    this.telegramReply?.acceptAssistant(message, appToolId);
     this.publishToolPositions();
     return owner;
   }
@@ -123,6 +224,7 @@ export class RunTranscriptLedger {
 
   recordQuestion(assistantId: string, question: string): void {
     this.fallback(assistantId, question);
+    this.telegramReply?.recordQuestion(assistantId, question);
     this.flush();
   }
 
@@ -199,6 +301,10 @@ export class RunTranscriptLedger {
     return finalizeRunTranscript(this.state());
   }
 
+  finalizeRun(result: ReplyResult | undefined): Pick<Run, 'transcript' | 'telegramReply'> {
+    return { transcript: this.finalize(), telegramReply: this.telegramReply?.finish(result) };
+  }
+
   private assignToolOrder(id: string): ToolOrders {
     const position = this.toolPosition(id);
     if (position) return { transcriptOrder: position.order };
@@ -268,16 +374,19 @@ export class RunTranscriptLedger {
 }
 
 export function createStoredTranscriptLedger(store: Store, run: Run) {
-  return new RunTranscriptLedger({
-    transaction: (write) => store.transaction(write),
-    saveTranscript: (transcript) => store.update('runs', run.id, { transcript }),
-    updateMessage: (id, changes) => store.update('messages', id, changes),
-    insertTool: (value) => store.put('tools', value),
-    updateToolPosition: (id, position) => store.update('tools', id, position),
-    emitMessageDelta: (id) =>
-      store.event(run.id, run.sessionId, 'message.delta', { messageId: id }),
-    emitToolAnnounced: (id, name) =>
-      store.event(run.id, run.sessionId, 'tool.announced', { toolCallId: id, tool: name }),
-    now,
-  });
+  return new RunTranscriptLedger(
+    {
+      transaction: (write) => store.transaction(write),
+      saveTranscript: (transcript) => store.update('runs', run.id, { transcript }),
+      updateMessage: (id, changes) => store.update('messages', id, changes),
+      insertTool: (value) => store.put('tools', value),
+      updateToolPosition: (id, position) => store.update('tools', id, position),
+      emitMessageDelta: (id) =>
+        store.event(run.id, run.sessionId, 'message.delta', { messageId: id }),
+      emitToolAnnounced: (id, name) =>
+        store.event(run.id, run.sessionId, 'tool.announced', { toolCallId: id, tool: name }),
+      now,
+    },
+    { captureTelegramReply: Boolean(run.channelRouteRevision) },
+  );
 }

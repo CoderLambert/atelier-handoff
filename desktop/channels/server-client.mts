@@ -1,7 +1,7 @@
 /**
  * @file 桌面端通道模块访问本地 Atelier Server HTTP API 与 SSE 事件流的客户端。
- * @implementation 自动携带桌面配对头与 CSRF 令牌，提供绑定、会话映射、消息触发、运行中止、文本读取及 /api/events 订阅能力。
- * @updated 2026-11-28T11:45:00+08:00
+ * @implementation 携带配对头与 CSRF 令牌，提供通道会话、运行、Telegram 持久接收及控制边界和 SSE 订阅。
+ * @updated 2026-11-30T03:23:36+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -19,6 +19,17 @@ import {
   type ChannelSessionResolve,
   type ChannelSessionTarget,
 } from '../../shared/channels.js';
+import {
+  telegramApprovalOfferSchema,
+  telegramControlFinishSchema,
+  telegramControlSchema,
+  telegramDeliveryOfferSchema,
+  type TelegramDeliveryRequest,
+  type TelegramDeliveryResult,
+  type TelegramEnvelope,
+  type TelegramTransport,
+} from '../../shared/telegram-lifecycle.js';
+import { uiLocaleSchema } from '../../shared/i18n/locale.js';
 import { desktopPairingHeader } from '../../shared/desktop-host.js';
 import type { RunEvent } from '../../shared/types.js';
 import { ChannelRuntimeError } from './runtime-error.mjs';
@@ -75,7 +86,10 @@ export class ChannelServerClient {
   private csrfToken: string | undefined;
   private cachedOrigin: string | undefined;
 
-  constructor(private readonly getConnection: () => RuntimeConnectionInfo | undefined) {}
+  constructor(
+    private readonly getConnection: () => RuntimeConnectionInfo | undefined,
+    private readonly getLocale: () => unknown = () => undefined,
+  ) {}
 
   private requireConnection(): RuntimeConnectionInfo {
     const conn = this.getConnection();
@@ -91,6 +105,7 @@ export class ChannelServerClient {
     const conn = this.requireConnection();
     const res = await fetch(new URL('/api/bootstrap', conn.origin), {
       headers: { [desktopPairingHeader]: conn.pairing },
+      signal: AbortSignal.timeout(12_000),
     });
     if (!res.ok) throw new Error(`获取 Atelier 工作区信息失败（HTTP ${res.status}）。`);
     const parsed = bootstrapSummarySchema.parse(await res.json());
@@ -122,6 +137,7 @@ export class ChannelServerClient {
       method,
       headers,
       body: payload !== undefined ? JSON.stringify(payload) : undefined,
+      signal: AbortSignal.timeout(12_000),
     });
     if (res.status === 403 && retryOnToken && method !== 'GET') {
       this.csrfToken = undefined;
@@ -133,6 +149,82 @@ export class ChannelServerClient {
       throw new ChannelRuntimeError(detail?.message ?? `HTTP ${res.status}`, detail?.code);
     }
     return (await res.json()) as T;
+  }
+
+  async connectTelegram(identity: TelegramTransport): Promise<void> {
+    await this.requestJson('POST', '/api/channels/telegram/connect', identity);
+  }
+
+  async admitTelegram(identity: TelegramTransport, envelope: TelegramEnvelope) {
+    return z
+      .object({ paired: z.boolean(), rejected: z.boolean().optional() })
+      .parse(
+        await this.requestJson('POST', '/api/channels/telegram/ingress', { ...identity, envelope }),
+      );
+  }
+
+  async reserveTelegramControl(
+    identity: TelegramTransport,
+    updateId: number,
+    chatId?: string,
+    hold?: boolean,
+  ): Promise<boolean> {
+    const input = telegramControlSchema.parse({ ...identity, updateId, chatId, hold });
+    return z
+      .object({ reserved: z.boolean() })
+      .parse(await this.requestJson('POST', '/api/channels/telegram/control', input)).reserved;
+  }
+
+  async finishTelegramControl(
+    identity: TelegramTransport,
+    updateId: number,
+    chatId: string,
+  ): Promise<void> {
+    const input = telegramControlFinishSchema.parse({ ...identity, updateId, chatId });
+    await this.requestJson('POST', '/api/channels/telegram/finish-control', input);
+  }
+
+  async listTelegramApprovals(identity: TelegramTransport) {
+    return z
+      .object({ items: z.array(telegramApprovalOfferSchema) })
+      .parse(await this.requestJson('POST', '/api/channels/telegram/approvals', identity)).items;
+  }
+
+  async claimTelegramApproval(identity: TelegramTransport, sourceId: string, permissionId: string) {
+    return z.object({ claimed: z.boolean() }).parse(
+      await this.requestJson('POST', '/api/channels/telegram/claim-approval', {
+        ...identity,
+        sourceId,
+        permissionId,
+      }),
+    ).claimed;
+  }
+
+  async nextTelegramDelivery(identity: TelegramTransport) {
+    return z.object({ items: z.array(telegramDeliveryOfferSchema) }).parse(
+      await this.requestJson('POST', '/api/channels/telegram/outbox', {
+        ...identity,
+        locale: uiLocaleSchema.catch('zh-CN').parse(this.getLocale()),
+      }),
+    ).items;
+  }
+
+  async claimTelegramDelivery(input: TelegramDeliveryRequest) {
+    return z
+      .object({ claimed: z.boolean() })
+      .parse(await this.requestJson('POST', '/api/channels/telegram/claim', input)).claimed;
+  }
+
+  async finishTelegramDelivery(input: TelegramDeliveryResult): Promise<void> {
+    await this.requestJson('POST', '/api/channels/telegram/finish', input);
+  }
+
+  async stopTelegram(identity: TelegramTransport, target: ChannelBoundChat) {
+    return z
+      .object({ stopped: z.boolean() })
+      .parse(
+        await this.requestJson('POST', '/api/channels/telegram/stop', { ...identity, ...target }),
+      ).stopped;
   }
 
   async listBindings(channel?: ChannelId): Promise<ChannelBinding[]> {
@@ -221,19 +313,6 @@ export class ChannelServerClient {
       input,
     );
     return channelSessionMappingSchema.parse(data.session);
-  }
-
-  async isChannelRouteCurrent(mapping: ChannelSessionMapping): Promise<boolean> {
-    const current = await this.getChannelSession(mapping.channel, mapping.chatId);
-    return current?.routeRevision === mapping.routeRevision;
-  }
-
-  async isChannelBindingCurrent(
-    mapping: ChannelSessionMapping,
-    bindingId: string,
-  ): Promise<boolean> {
-    const bindings = await this.listBindings(mapping.channel);
-    return bindings.some(({ chatId, id }) => chatId === mapping.chatId && id === bindingId);
   }
 
   async startSessionMessage(

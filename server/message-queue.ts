@@ -112,6 +112,7 @@ export class MessageQueue {
     hash: string,
     summary: { text: string; extensions?: QueuedSessionMessage['extensions'] },
     intent: unknown,
+    pause = false,
   ) {
     const id = randomUUID();
     const createdAt = now();
@@ -121,6 +122,7 @@ export class MessageQueue {
       requestKey: key,
       bodyHash: hash,
       data: JSON.stringify({ ...summary, createdAt, intent }),
+      paused: pause ? 1 : 0,
     });
     return { id, ...summary, createdAt, error: null } satisfies QueuedSessionMessage;
   }

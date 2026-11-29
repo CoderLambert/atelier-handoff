@@ -204,7 +204,7 @@ test('v11 upgrades a v10 database in place, keeps rowids and rolls a failed migr
       );
       expected = tables.map((table) => rows(store.db, `SELECT rowid,id,data FROM ${table}`));
       store.db.exec(dropV11Schema + dropChannelSchema);
-      store.db.exec('DROP TABLE side_chats; PRAGMA user_version=10;');
+      store.db.exec('DROP TABLE telegram_updates; DROP TABLE side_chats; PRAGMA user_version=10;');
     } finally {
       store.close();
     }
