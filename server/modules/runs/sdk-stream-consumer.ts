@@ -17,7 +17,7 @@ import { readRunUsage } from '../../usage.js';
 import { sdkInputIds, type LiveTurnCoordinator } from './live-turn-coordinator.js';
 import type { RunTranscriptLedger } from './run-transcript-ledger.js';
 import type { SdkTaskCoordinator } from './sdk-task-coordinator.js';
-import { SdkNoticeGuard } from './sdk-notice-guard.js';
+import { sanitizeSdkNotice, SdkNoticeGuard } from './sdk-notice-guard.js';
 
 export interface LiveRunControls {
   cancellation: AbortController;
@@ -365,10 +365,7 @@ export async function consumeSdkStream(
         const subtype =
           'subtype' in message && typeof message.subtype === 'string' ? message.subtype : null;
         if (noticeGuard.allow(message.type, subtype)) {
-          store.event(run.id, sessionId, 'sdk.notice', {
-            type: message.type,
-            subtype,
-          });
+          store.event(run.id, sessionId, 'sdk.notice', sanitizeSdkNotice(message.type, subtype));
         }
       }
     }

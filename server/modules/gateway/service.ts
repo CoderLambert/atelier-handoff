@@ -38,10 +38,12 @@ export function createGatewayService({
   settings,
   nativeExecution,
   magpie: magpieAddress,
+  catalogCacheTtlMs = 30_000,
 }: {
   settings: GatewaySettings;
   nativeExecution: boolean;
   magpie?: string;
+  catalogCacheTtlMs?: number;
 }) {
   const gatewayLogin = new ManagedGatewayLogin();
   const managedOrigin = process.env.ATELIER_MANAGED_GATEWAY;
@@ -50,7 +52,6 @@ export function createGatewayService({
   let magpieDiscovery = new AbortController();
   let catalogCache: { key: string; at: number; catalog: GatewayModelCatalog } | undefined;
   const knownCapabilities = new Map<string, Map<string, ModelCapabilities>>();
-  const catalogCacheTtlMs = 30_000;
   const cacheKey = (config: AppConfig) =>
     JSON.stringify([
       config.gateway,
@@ -154,14 +155,18 @@ export function createGatewayService({
         throw new AppError('INVALID_GATEWAY', '首版只连接不含凭据的本机 Shunt 地址。');
       changes.gateway = changes.gateway.replace(/\/$/, '');
     }
+    const previousKey = cacheKey(effectiveConfig());
     const setsLimits = changes.maxTurns !== undefined || changes.timeoutMs !== undefined;
     settings.setConfig({
       ...settings.config(),
       ...(setsLimits ? { limitExecution: true } : {}),
       ...changes,
     });
-    catalogCache = undefined;
-    knownCapabilities.clear();
+    const nextKey = cacheKey(effectiveConfig());
+    if (nextKey !== previousKey) {
+      catalogCache = undefined;
+      knownCapabilities.clear();
+    }
     if (changes.magpieEnabled === false) {
       magpieDiscovery.abort();
       magpieDiscovery = new AbortController();
@@ -220,13 +225,14 @@ export function createGatewayService({
       if (isMagpie) {
         if (magpie && config.magpieEnabled === true) {
           const additional = await magpieModels(magpie, magpieDiscovery.signal);
-          const usable =
-            additional.discovery.status === 'ready' || additional.discovery.status === 'partial';
+          const ready = additional.discovery.status === 'ready';
+          const usable = ready || additional.discovery.status === 'partial';
           if (usable) {
             rememberCapabilities(key, additional.models, false);
             const entry = additional.models.find((item) => item.id === modelId);
             if (entry?.capabilities) return entry.capabilities;
-            return defaultModelCapabilities(modelId);
+            if (ready) return defaultModelCapabilities(modelId);
+            return knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId);
           }
         }
         return knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId);
@@ -240,7 +246,8 @@ export function createGatewayService({
           if (key === cacheKey(base)) catalogCache = { key, at: Date.now(), catalog: fresh };
           const entry = fresh.models.find((item) => item.id === modelId);
           if (entry?.capabilities) return entry.capabilities;
-          return defaultModelCapabilities(modelId);
+          if (routesReady) return defaultModelCapabilities(modelId);
+          return knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId);
         }
       }
     } catch {

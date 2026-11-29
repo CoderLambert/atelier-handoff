@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { SdkNoticeGuard } from '../server/modules/runs/sdk-notice-guard.js';
+import { sanitizeSdkNotice, SdkNoticeGuard } from '../server/modules/runs/sdk-notice-guard.js';
 import {
   consumeSdkStream,
   type SdkStreamConsumerDeps,
@@ -230,4 +230,31 @@ test('SdkNoticeGuard truncates overly long type/subtype names to keep summary pa
   const keys = Object.keys(summary.counts);
   assert.equal(keys.length, 1);
   assert.ok((keys[0]?.length ?? 0) <= 129);
+});
+
+test('consumeSdkStream truncates sampled sdk.notice type and subtype fields to 64 chars', async () => {
+  const events: Array<{ type: string; payload: Record<string, unknown> }> = [];
+  const longType = 'vendor_' + 't'.repeat(120);
+  const longSub = 'sub_' + 's'.repeat(120);
+  async function* stream(): AsyncGenerator<SDKMessage> {
+    yield { type: longType, subtype: longSub } as unknown as SDKMessage;
+    yield {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      result: 'ok',
+      stop_reason: 'end_turn',
+      num_turns: 1,
+      duration_ms: 10,
+      duration_api_ms: 5,
+      total_cost_usd: 0,
+      permission_denials: [],
+      usage: { input_tokens: 0, output_tokens: 0 },
+    } as unknown as SDKMessage;
+  }
+  await consumeSdkStream(createConsumerDeps(stream(), events));
+  const notice = events.find((event) => event.type === 'sdk.notice');
+  assert.deepEqual(notice?.payload, sanitizeSdkNotice(longType, longSub));
+  assert.equal((notice?.payload.type as string).length, 64);
+  assert.equal((notice?.payload.subtype as string).length, 64);
 });

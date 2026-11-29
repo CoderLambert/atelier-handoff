@@ -29,6 +29,13 @@ function trimPart(value: string): string {
   return value.length > MAX_KEY_PART_LENGTH ? value.slice(0, MAX_KEY_PART_LENGTH) : value;
 }
 
+export function sanitizeSdkNotice(type: string, subtype: string | null) {
+  return {
+    type: trimPart(type),
+    subtype: subtype ? trimPart(subtype) : null,
+  };
+}
+
 function noticeKey(type: string, subtype: string | null): string {
   const head = trimPart(type);
   return subtype ? `${head}:${trimPart(subtype)}` : head;

@@ -336,35 +336,51 @@ export function createSideQuestions({
     const parsed = sideQuestionSchema.safeParse({ question });
     if (!parsed.success) throw new AppError('INVALID_INPUT', '请输入不超过 4000 个字符的旁问。');
     if (pending.has(session.id) || runningCount >= maxConcurrent) throw busy();
-    const { project, context } = store.readTransaction(() => {
+    const { project, currentSession, recovery, latestRunConfig } = store.readTransaction(() => {
       const current = validate(session);
+      const rows = store.sessionSnapshots.readRecovery(session.id);
+      const sessionRuns = rows.runs.filter(
+        (run) =>
+          run.sessionId === current.session.id && run.projectId === current.session.projectId,
+      );
       return {
         project: current.project,
-        context: sideQuestionContext(
-          current.session,
-          store.sessionSnapshots.readRecovery(session.id),
-          parsed.data.question,
-        ),
+        currentSession: current.session,
+        recovery: rows,
+        latestRunConfig: sessionRuns.at(-1)?.config,
       };
     });
+    const isRunConfigAuthorized = (
+      config: NonNullable<typeof latestRunConfig>,
+      candidate: Target,
+    ) => {
+      const historicalUrl = URL.parse(config.gateway)?.href.replace(/\/$/, '');
+      const hasHistoricalRouteId =
+        typeof config.managedGatewayRouteId === 'string' && config.managedGatewayRouteId.length > 0;
+      if (
+        magpieModel(config.model) === undefined &&
+        hasHistoricalRouteId &&
+        config.managedGatewayRouteId !== candidate.managedRouteId
+      )
+        return false;
+      const sameManagedRoute =
+        magpieModel(config.model) === undefined &&
+        historicalUrl !== undefined &&
+        managedLoopback(historicalUrl, config.managedGateway) &&
+        hasHistoricalRouteId &&
+        candidate.managedRouteId !== undefined &&
+        config.managedGatewayRouteId === candidate.managedRouteId;
+      return historicalUrl === candidate.url || sameManagedRoute;
+    };
     const selectAuthorizedTarget = () => {
-      const config = context.runConfig;
-      const target = selectTarget(gateway, config?.model);
-      if (config) {
-        const historicalUrl = URL.parse(config.gateway)?.href.replace(/\/$/, '');
-        const sameManagedRoute =
-          magpieModel(config.model) === undefined &&
-          historicalUrl !== undefined &&
-          managedLoopback(historicalUrl, config.managedGateway) &&
-          typeof config.managedGatewayRouteId === 'string' &&
-          config.managedGatewayRouteId.length > 0 &&
-          target.managedRouteId !== undefined &&
-          config.managedGatewayRouteId === target.managedRouteId;
-        if (historicalUrl !== target.url && !sameManagedRoute) throw changed();
-      }
-      return target;
+      const candidate = selectTarget(gateway, latestRunConfig?.model);
+      if (latestRunConfig && !isRunConfigAuthorized(latestRunConfig, candidate)) throw changed();
+      return candidate;
     };
     const target = selectAuthorizedTarget();
+    const context = sideQuestionContext(currentSession, recovery, parsed.data.question, (run) =>
+      isRunConfigAuthorized(run.config, target),
+    );
     const controller = new AbortController();
     const abort = () => controller.abort(signal.reason);
     signal.addEventListener('abort', abort, { once: true });

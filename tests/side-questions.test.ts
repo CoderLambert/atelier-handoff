@@ -695,6 +695,75 @@ test(
     });
     assert.equal(f.requests.length, requestsAfterAllowed);
 
+    // 2b. Same URL (port unchanged) BUT upstream route identity changed -> rejected with 0 requests.
+    const sameUrlChangedSession = f.addSession('same-url-changed-route-session');
+    const sameUrlChangedRun = putRun(
+      f.store,
+      sameUrlChangedSession,
+      {
+        ...f.config,
+        gateway: managedUrl,
+        managedGateway: true,
+        managedGatewayRouteId: 'route-fingerprint-upstream-old',
+      },
+      'same-url-changed-run',
+      'completed',
+    );
+    message(
+      f.store,
+      sameUrlChangedRun,
+      'same-url-user-msg',
+      'user',
+      'SAME_URL_OLD_UPSTREAM_SECRET',
+    );
+    await assert.rejects(
+      () =>
+        managedSide.ask(sameUrlChangedSession, 'should reject same-url upstream change', signal),
+      {
+        code: 'CONTEXT_DENIED',
+        status: 403,
+      },
+    );
+    assert.equal(f.requests.length, requestsAfterAllowed);
+
+    // 2c. Mixed-route history: earlier Run on old route, latest Run on current route -> old route text excluded.
+    const mixedSession = f.addSession('mixed-route-session');
+    const oldRouteRun = putRun(
+      f.store,
+      mixedSession,
+      {
+        ...f.config,
+        gateway: oldPort,
+        managedGateway: true,
+        managedGatewayRouteId: 'route-fingerprint-upstream-old',
+      },
+      'mixed-old-run',
+      'completed',
+    );
+    message(f.store, oldRouteRun, 'mixed-old-msg', 'user', 'OLD_ROUTE_HISTORY_MUST_NOT_LEAK');
+    const currentRouteRun = putRun(
+      f.store,
+      mixedSession,
+      {
+        ...f.config,
+        gateway: managedUrl,
+        managedGateway: true,
+        managedGatewayRouteId: routeIdentityA,
+      },
+      'mixed-current-run',
+      'completed',
+    );
+    message(f.store, currentRouteRun, 'mixed-current-msg', 'user', 'CURRENT_ROUTE_VISIBLE_TEXT');
+    const mixedAnswer = await managedSide.ask(mixedSession, 'what is visible?', signal);
+    assert.deepEqual(mixedAnswer, {
+      answer: 'managed restart ok',
+      contextLimited: true,
+    });
+    const lastRequestBody = JSON.stringify(f.requests.at(-1)?.body ?? '');
+    assert.ok(lastRequestBody.includes('CURRENT_ROUTE_VISIBLE_TEXT'));
+    assert.ok(!lastRequestBody.includes('OLD_ROUTE_HISTORY_MUST_NOT_LEAK'));
+    const requestsAfterMixed = f.requests.length;
+
     // 3. Legacy managed Run without managedGatewayRouteId -> cannot prove same upstream -> rejected.
     const legacyManagedSession = f.addSession('legacy-managed-session');
     putRun(
@@ -711,7 +780,7 @@ test(
         status: 403,
       },
     );
-    assert.equal(f.requests.length, requestsAfterAllowed);
+    assert.equal(f.requests.length, requestsAfterMixed);
 
     // 4. External localhost route changed port (not managed) -> rejected with CONTEXT_DENIED.
     delete process.env.ATELIER_MANAGED_GATEWAY;
@@ -729,6 +798,6 @@ test(
       code: 'CONTEXT_DENIED',
       status: 403,
     });
-    assert.equal(f.requests.length, requestsAfterAllowed);
+    assert.equal(f.requests.length, requestsAfterMixed);
   },
 );

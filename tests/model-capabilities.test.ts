@@ -223,12 +223,25 @@ test('createRunStarter validates attachment ownership before checking model imag
 });
 
 test('transient gateway catalog 503 preserves known imageInput: false across direct send and queued dispatch, without leaking across routes', async (t) => {
-  let failRoutes = false;
+  let routeMode: 'ready' | '503' | 'partial-missing' = 'ready';
   const serverA = createServer((req, res) => {
     if (req.url === '/routes') {
-      if (failRoutes) {
+      if (routeMode === '503') {
         res.writeHead(503, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'temporarily unavailable' }));
+        return;
+      }
+      if (routeMode === 'partial-missing') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            data: [
+              { model: 'other-gateway-model', provider: 'custom', image_input: true },
+              { model: '', provider: 'broken' },
+            ],
+            routers: [],
+          }),
+        );
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -278,6 +291,7 @@ test('transient gateway catalog 503 preserves known imageInput: false across dir
       },
     },
     nativeExecution: false,
+    catalogCacheTtlMs: 1,
   });
   t.after(() => gateway.dispose());
 
@@ -289,7 +303,7 @@ test('transient gateway catalog 503 preserves known imageInput: false across dir
   });
 
   // 2. Transient 503 during refresh must NOT wipe known imageInput: false restriction.
-  failRoutes = true;
+  routeMode = '503';
   const degraded = await gateway.models(true);
   assert.equal(degraded.discovery.routes.status, 'unavailable');
   assert.deepEqual(await gateway.resolveModelCapabilities('custom-gateway-model'), {
@@ -328,6 +342,57 @@ test('transient gateway catalog 503 preserves known imageInput: false across dir
         intent: {
           request: {
             text: 'queued dispatch during 503',
+            mode: 'readonly',
+            idempotencyKey: randomUUID(),
+            contextPaths: [],
+            attachmentIds: [attachmentId],
+            extensionSelections: [],
+          },
+          model: 'custom-gateway-model',
+          scope: '',
+          executor: 'project-v1',
+        },
+      } as never),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.code === 'MODEL_IMAGE_INPUT_UNSUPPORTED' &&
+      error.status === 400,
+  );
+
+  // 2b. Unrelated config update (maxTurns) during 503 outage must NOT wipe known restrictions on the same route.
+  gateway.update({ maxTurns: 30 });
+  assert.deepEqual(await gateway.resolveModelCapabilities('custom-gateway-model'), {
+    imageInput: false,
+  });
+  await assert.rejects(
+    () =>
+      starter(sessionId, {
+        text: 'direct send after unrelated maxTurns update during 503',
+        mode: 'readonly',
+        idempotencyKey: randomUUID(),
+        attachmentIds: [attachmentId],
+      }),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.code === 'MODEL_IMAGE_INPUT_UNSUPPORTED' &&
+      error.status === 400,
+  );
+
+  // 2c. After cache TTL expires, a partial catalog omitting target model must still preserve known imageInput: false.
+  routeMode = 'partial-missing';
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(await gateway.resolveModelCapabilities('custom-gateway-model'), {
+    imageInput: false,
+  });
+  await assert.rejects(
+    () =>
+      starter(sessionId, {}, null, {
+        id: randomUUID(),
+        sessionId,
+        body_hash: 'hash-partial',
+        intent: {
+          request: {
+            text: 'queued dispatch during partial catalog refresh',
             mode: 'readonly',
             idempotencyKey: randomUUID(),
             contextPaths: [],

@@ -3,7 +3,7 @@
  * @implementation 仅投影可见文字与允许列出的完成回执元数据，对消息节选脱敏并限制发送给模型的字节数。
  * @updated 2026-11-29T00:00:00+08:00
  */
-import type { InheritedMessage, Session } from '../../../shared/types.js';
+import type { InheritedMessage, Run, Session } from '../../../shared/types.js';
 import { checkpointUserExcerpt } from '../../tool-evidence.js';
 import type { SessionSnapshotRepository } from './session-snapshot-repository.js';
 
@@ -21,12 +21,20 @@ const safeReceipts = new Set([
   'mcp__atelier__search_files',
 ]);
 
-export function sideQuestionContext(session: Session, rows: Rows, question: string) {
-  const runs = rows.runs.filter(
+export function sideQuestionContext(
+  session: Session,
+  rows: Rows,
+  question: string,
+  allowRun?: (run: Run) => boolean,
+) {
+  const sessionRuns = rows.runs.filter(
     (run) => run.sessionId === session.id && run.projectId === session.projectId,
   );
+  const runs = allowRun ? sessionRuns.filter(allowRun) : sessionRuns;
   const owned = new Map(runs.map((run) => [run.id, run]));
-  let contextLimited = runs.some((run) => run.attachmentIds.length || run.contextPaths.length);
+  let contextLimited =
+    runs.length !== sessionRuns.length ||
+    runs.some((run) => run.attachmentIds.length || run.contextPaths.length);
   let remaining = historyBytes;
   const history: Pick<InheritedMessage, 'role' | 'text'>[] = [];
   function append({ role, text }: InheritedMessage): boolean {
