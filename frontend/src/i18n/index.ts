@@ -190,6 +190,7 @@ const gitErrors = new Map<string, GitErrorKey>([
 type SideChatErrorKey =
   | 'sideChat.anchorIncomplete'
   | 'sideChat.configuring'
+  | 'sideChat.deleteParentChanged'
   | 'sideChat.imagesOnly'
   | 'sideChat.routeChanged'
   | 'sideChat.routeUnavailable'
@@ -199,6 +200,7 @@ type SideChatErrorKey =
 const sideChatErrors = new Map<string, SideChatErrorKey>([
   ['SIDE_CHAT_ANCHOR_INCOMPLETE', 'sideChat.anchorIncomplete'],
   ['SIDE_CHAT_CONFIGURING', 'sideChat.configuring'],
+  ['SIDE_CHAT_DELETE_CHANGED', 'sideChat.deleteParentChanged'],
   ['SIDE_CHAT_IMAGE_ONLY', 'sideChat.imagesOnly'],
   ['SIDE_CHAT_ROUTE_CHANGED', 'sideChat.routeChanged'],
   ['SIDE_CHAT_ROUTE_UNAVAILABLE', 'sideChat.routeUnavailable'],

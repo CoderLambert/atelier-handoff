@@ -18,6 +18,8 @@ export const createSideChatSchema = z
 
 export const updateSideChatSchema = z.strictObject({ mode: sideChatModeSchema });
 
+export const sessionDeleteSchema = z.strictObject({ sideChatIds: z.array(z.uuid()).optional() });
+
 export const sideChatSeedSchema = z.strictObject({
   version: z.literal(1),
   history: z

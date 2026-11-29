@@ -183,7 +183,9 @@ test(
         .parse(await (await request('/sessions')).json())
         .items.some((item) => item.id === id),
     );
-    assert.equal((await request(`/sessions/${source.id}`, 'DELETE')).status, 200);
+    const parentEndpoint = `/sessions/${source.id}`;
+    assert.equal((await request(parentEndpoint, 'DELETE', { sideChatIds: [id] })).status, 409);
+    assert.equal((await request(parentEndpoint, 'DELETE', { sideChatIds: [] })).status, 200);
     assert.equal(app.store.get('sessions', id).projectId, source.projectId);
     assert.equal(app.store.sideChats.get(id)?.parentSessionId, source.id);
   },
@@ -506,7 +508,8 @@ test(
       }
       await removeFiles(id);
     };
-    const deleting = request(parentEndpoint, 'DELETE');
+    assert.equal((await request(parentEndpoint, 'DELETE', { sideChatIds: [childId] })).status, 409);
+    const deleting = request(parentEndpoint, 'DELETE', { sideChatIds: [peerId, childId] });
     try {
       await Promise.race([
         entered.promise,

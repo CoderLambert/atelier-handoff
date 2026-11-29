@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { gitRestoreRequest } from '../../../shared/git-workbench.js';
+import { sessionDeleteSchema } from '../../../shared/side-chat.js';
 import { AppError, type Session } from '../../../shared/types.js';
 import type { DevelopmentWorktrees } from '../../modules/git/development-worktrees.js';
 import type { createGetSessionSnapshot } from '../../modules/sessions/get-session-snapshot.js';
@@ -108,7 +109,10 @@ export function createSessionRoutes({
     if (parts.length === 3 && method === 'DELETE') {
       if (hidden)
         throw new AppError('SIDE_CHAT_DELETE_UNAVAILABLE', '请通过来源会话删除侧聊。', 409);
-      await lifecycle.remove(id);
+      const confirmedChildren = req.headers['content-type']?.startsWith('application/json')
+        ? sessionDeleteSchema.parse(await body(req)).sideChatIds
+        : undefined;
+      await lifecycle.remove(id, confirmedChildren);
       return json(res, { ok: true });
     }
     if (parts[3] === 'messages' || parts[3] === 'message-queue') return messages(request, session);

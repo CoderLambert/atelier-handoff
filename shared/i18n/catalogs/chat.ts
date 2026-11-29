@@ -112,6 +112,14 @@ export const chat = {
     '以下未转正的侧边对话也将被删除：',
     'These unpromoted side chats will also be deleted:',
   ],
+  'sideChat.deleteParentPromoted': [
+    '已转正的侧边对话及其已继承的内容不会被删除。',
+    'Promoted side chats and the context they already inherited will not be deleted.',
+  ],
+  'sideChat.deleteParentChanged': [
+    '侧边对话列表已变化，请核对后重新确认删除。',
+    'The side chat list changed. Review it before confirming deletion again.',
+  ],
   'sideChat.deleteParentBusy': [
     '请先在侧边对话中结束运行并处理消息队列。',
     'Finish runs and clear queues in the side chats before deleting this session.',

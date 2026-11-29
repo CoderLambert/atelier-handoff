@@ -227,10 +227,15 @@ export function createSessionLifecycle({
       throw new AppError('ATTACHMENT_UPLOAD_ACTIVE', '请等附件上传结束再删除会话。', 409);
   }
 
-  async function remove(id: string) {
+  async function remove(id: string, confirmedChildren?: readonly string[]) {
     const source = store.get('sessions', id);
     const ownSideChat = store.sideChats.get(id);
     const children = store.sideChats.listChildSessionIds(id);
+    if (confirmedChildren) {
+      const confirmed = new Set(confirmedChildren);
+      if (children.length !== confirmed.size || children.some((child) => !confirmed.has(child)))
+        throw new AppError('SIDE_CHAT_DELETE_CHANGED', '侧聊列表已变化，请重新确认删除。', 409);
+    }
     for (const childId of children) {
       if (store.get('sessions', childId).projectId !== source.projectId)
         throw new AppError('CONTEXT_DENIED', '侧聊不属于来源项目。', 409);

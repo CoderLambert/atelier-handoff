@@ -201,7 +201,8 @@ try {
     );
     await sideInput.fill('QUEUED_SIDE_SMOKE');
     await sidePanel.getByRole('button', { name: '加入队列', exact: true }).click();
-    await sidePanel.getByText('QUEUED_SIDE_SMOKE', { exact: true }).waitFor();
+    // Target the visible preview, not the duplicate text in its collapsed details.
+    await sidePanel.getByLabel('查看消息 1：QUEUED_SIDE_SMOKE', { exact: true }).waitFor();
     await sidePanel.getByRole('button', { name: /^(停止|停止当前轮)$/u }).click();
     await awaitLatch(
       cancelledSideClosed.promise,

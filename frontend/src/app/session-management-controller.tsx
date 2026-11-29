@@ -97,9 +97,12 @@ export function SessionManagementController({
     try {
       const { type, session: target } = current;
       if (type === 'delete') {
-        await deleteDraft(target.id, () => removeSession.mutateAsync(target.id));
+        const sideChatIds = children.map(({ sessionId }) => sessionId);
+        await deleteDraft(target.id, () =>
+          removeSession.mutateAsync({ id: target.id, sideChatIds }),
+        );
         await Promise.all(
-          children.map(async ({ sessionId }) => {
+          sideChatIds.map(async (sessionId) => {
             await deleteDraft(sessionId, async () => undefined);
             cache.removeSessionSnapshot(sessionId);
           }),
@@ -131,6 +134,7 @@ export function SessionManagementController({
       await cache.invalidateBootstrap();
     } catch (error) {
       setManagementError(translateError(error, t('session.actionFailed')));
+      if (current.type === 'delete' && deleteTarget) void sideChats.refetch();
     } finally {
       managingLock.current = false;
       setManagingSession(false);
@@ -173,6 +177,7 @@ export function SessionManagementController({
         {request?.type === 'delete' ? (
           <div className="grid gap-2 text-sm">
             <p>{t('session.deleteWarning')}</p>
+            {deleteTarget && <p>{chat('sideChat.deleteParentPromoted')}</p>}
             {checking && <p role="status">{chat('sideChat.deleteParentChecking')}</p>}
             {unavailable && (
               <p role="alert" className="text-destructive">
