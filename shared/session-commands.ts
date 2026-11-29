@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 
-export const sessionCommandNames = ['plan', 'btw'] as const;
+export const sessionCommandNames = ['plan'] as const;
 export const sessionCommandName = z.enum(sessionCommandNames);
 export type SessionCommandName = z.infer<typeof sessionCommandName>;
 
@@ -31,9 +31,3 @@ export const planDecisionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('approve'), revision: z.string().uuid() }),
 ]);
 export type PlanDecision = z.infer<typeof planDecisionSchema>;
-
-export const sideQuestionSchema = z.strictObject({
-  question: z.string().trim().min(1).max(4_000),
-});
-export const sideAnswerSchema = z.strictObject({ answer: z.string(), contextLimited: z.boolean() });
-export type SideAnswer = z.infer<typeof sideAnswerSchema>;

@@ -35,6 +35,7 @@ function createCustomTool(
   const {
     signal,
     branchSignal,
+    run,
     toolContext,
     toolWork,
     sendInsertion,
@@ -73,6 +74,10 @@ function createCustomTool(
             await verifyDispatch();
             // The SDK already parsed the same Zod shape before calling us.
             const result = await handler(args as z.infer<z.ZodObject<S>>, id, entry.sdkPromptId);
+            if (run.sideChat) {
+              scope.throwIfAborted();
+              await verifyDispatch();
+            }
             const output = typeof result === 'string' ? result : JSON.stringify(result);
             const saved = finishTool(id, true, output);
             const summary = saved ? customOutputSummary(fullName, id, result, output) : undefined;

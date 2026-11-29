@@ -49,6 +49,8 @@ interface ConversationProps {
   onQuoteMessage?: MessageDraftAction;
   onQuoteSelection?: QuoteSelectionAction;
   onForkMessage?: (messageId: string) => void;
+  onStartSideChat?: (messageId: string) => void;
+  sideChat?: boolean;
   onRewindMessage?: MessageDraftAction;
   rewindDisabledReason?: string;
   forkingMessageId?: string;
@@ -72,6 +74,7 @@ function useTurnActions(
   const canEdit = Boolean(props.onEditMessage);
   const canQuote = Boolean(props.onQuoteMessage);
   const canFork = Boolean(props.onForkMessage);
+  const canStartSideChat = Boolean(props.onStartSideChat);
   const canRewind = Boolean(props.onRewindMessage);
   const canOpenLink = Boolean(props.onOpenLink);
   return useMemo<TurnActions>(
@@ -81,6 +84,9 @@ function useTurnActions(
       onOpenSchedule: (taskId) => current.current.onOpenSchedule?.(taskId),
       onEditMessage: canEdit ? (...args) => current.current.onEditMessage?.(...args) : undefined,
       onQuoteMessage: canQuote ? (...args) => current.current.onQuoteMessage?.(...args) : undefined,
+      onStartSideChat: canStartSideChat
+        ? (id) => current.current.onStartSideChat?.(id)
+        : undefined,
       onForkMessage: canFork ? (id) => current.current.onForkMessage?.(id) : undefined,
       onRewindMessage: canRewind
         ? (...args) => current.current.onRewindMessage?.(...args)
@@ -89,7 +95,7 @@ function useTurnActions(
       onPermission,
       onOutput,
     }),
-    [canEdit, canQuote, canFork, canRewind, canOpenLink, chooseWebLink, onPermission, onOutput],
+    [canEdit, canQuote, canFork, canStartSideChat, canRewind, canOpenLink, chooseWebLink, onPermission, onOutput],
   );
 }
 
@@ -171,7 +177,7 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
   return (
     <div
       ref={viewport}
-      id="conversation-content"
+      id={props.sideChat ? `side-conversation-${session.id}` : 'conversation-content'}
       className="conversation-content chat-conversation"
       role="region"
       aria-label={t('conversation.label')}
@@ -248,13 +254,13 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
             <div className="welcome-badge" aria-hidden="true">
               <Sparkles />
             </div>
-            <h2>{t('conversation.welcomeTitle')}</h2>
-            <p>{t('conversation.welcomeHelp')}</p>
+            <h2>{t(props.sideChat ? 'sideChat.welcomeTitle' : 'conversation.welcomeTitle')}</h2>
+            <p>{t(props.sideChat ? 'sideChat.welcomeHelp' : 'conversation.welcomeHelp')}</p>
           </div>
         ) : null}
       </div>
       {onQuoteSelection && !submitting && !archived && !webLink && !outputTool && !permission ? (
-        <SelectionQuote viewport={viewport} onQuote={onQuoteSelection} />
+        <SelectionQuote viewport={viewport} onQuote={onQuoteSelection} quoteToParent={props.sideChat} />
       ) : null}
       {unseen ? (
         <Button

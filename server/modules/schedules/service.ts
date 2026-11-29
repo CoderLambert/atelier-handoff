@@ -35,7 +35,7 @@ function safeHashEqual(leftHex: string, rightHex: string): boolean {
 }
 
 export interface ScheduleServiceOptions {
-  store: Pick<Store, 'get' | 'transaction' | 'event' | 'repos'>;
+  store: Pick<Store, 'get' | 'transaction' | 'event' | 'repos' | 'sideChats'>;
   agents: Pick<AgentProfiles, 'requireReady'>;
   nativeExecution?: boolean;
   clock?: () => Date;
@@ -125,6 +125,8 @@ export function createScheduleService({
     targetSessionId: string | null,
   ): string | null {
     if (targetMode === 'new') return null;
+    if (targetSessionId && store.sideChats.isHidden(targetSessionId))
+      throw new AppError('NOT_FOUND', '会话不存在。', 404);
     if (targetMode === 'session') {
       if (!targetSessionId) {
         throw new AppError('INVALID_INPUT', '指定已有会话模式必须选择目标会话。', 400);

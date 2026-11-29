@@ -1,6 +1,6 @@
 /**
- * @file 从隔离 Electron 窗口验证桌面规划和旁问。
- * @implementation 使用锁定 SDK 和回环模型，核对主任务独立、方案评审与批准后的实施。
+ * @file 从隔离 Electron 窗口验证桌面规划和侧边对话。
+ * @implementation 使用锁定 SDK 和回环模型，核对右栏独立、队列与转正、方案批准和双语交互。
  * @updated 2026-11-29T16:28:00+08:00
  */
 import assert from 'node:assert/strict';
@@ -20,6 +20,7 @@ await writeFile(join(project, 'private-fixture.txt'), 'UNREFERENCED_FILE_BYTES')
 const planText =
   '# Review fixture plan\n\n1. Inspect fixture.\n2. Verify controlled results without expanding @private-fixture.txt.\n';
 const sideAnswer = 'The known value is 42.';
+const queuedAnswer = 'The queued discussion finished.';
 const model = 'session-commands-loopback';
 const observed: string[] = [];
 const failures: unknown[] = [];
@@ -59,13 +60,17 @@ const gateway = createServer(async (req, res) => {
     const content = JSON.stringify(payload.messages);
     const latest = JSON.stringify(payload.messages.at(-1));
     const tools = payload.tools.map(({ name }) => name);
-    if (latest.includes('CANCEL_SIDE_SMOKE')) {
+    if (latest.includes('QUEUED_SIDE_SMOKE')) {
+      assert.deepEqual(tools, []);
+      observed.push('side-queued');
+      sendModelReply(res, model, queuedAnswer);
+    } else if (latest.includes('CANCEL_SIDE_SMOKE')) {
       assert.deepEqual(tools, []);
       assert.ok(!observed.includes('side-cancel'));
       observed.push('side-cancel');
       res.once('close', cancelledSideClosed.release);
       cancelledSideStarted.release();
-    } else if (content.includes('SIDE_QUESTION_SMOKE')) {
+    } else if (latest.includes('SIDE_QUESTION_SMOKE')) {
       assert.deepEqual(tools, []);
       assert.match(content, /KNOWN_42/);
       observed.push('side');
@@ -174,56 +179,103 @@ try {
     await awaitLatch(mainStarted.promise, 'Main query never reached the fixture gateway');
     const composer = page.locator('#prompt-input');
     await composer.fill('Draft stays in the main composer');
-    await composer.fill('/btw SIDE_QUESTION_SMOKE');
-    const beforeSide = JSON.stringify(await snapshot(page));
-    assert.ok(!beforeSide.includes('SIDE_QUESTION_SMOKE'));
-    await composer.press('Enter');
+    const composerTools = page.locator('form.chat-composer .composer-toolbar-left');
+    const sideToggle = composerTools.locator('button[aria-label="侧边对话"]');
+    const openSide = () => sideToggle.click();
+    const sidePanel = page.getByRole('region', { name: '侧边对话', exact: true });
+    const sideInput = sidePanel.locator('textarea');
+    assert.equal(await sideToggle.getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.locator('.topbar button[aria-label="侧边对话"]').count(), 0);
+    await sideToggle.press('Enter');
+    await sidePanel.waitFor();
+    assert.equal(await sideToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(await sidePanel.locator('button[aria-label="侧边对话"]').count(), 0);
+    await sidePanel.getByRole('button', { name: '从最新消息新建', exact: true }).click();
+    await sideInput.fill('SIDE_QUESTION_SMOKE');
+    await sidePanel.getByRole('button', { name: '发送任务', exact: true }).click();
     assert.equal(await composer.inputValue(), 'Draft stays in the main composer');
-    await page.getByText(sideAnswer, { exact: true }).waitFor();
+    await sidePanel.getByText(sideAnswer, { exact: true }).waitFor();
     assert.ok(observed.includes('main-started'));
     assert.ok(!observed.includes('main-released'));
     const running = JSON.stringify(await snapshot(page));
     assert.ok(!running.includes('SIDE_QUESTION_SMOKE'));
     assert.ok(!running.includes(sideAnswer));
-    await page.getByRole('button', { name: '清空旁问', exact: true }).click();
-    await page.getByText(sideAnswer, { exact: true }).waitFor({ state: 'detached' });
-    await send(page, '/btw CANCEL_SIDE_SMOKE');
+    await sideInput.fill('CANCEL_SIDE_SMOKE');
+    await sidePanel.getByRole('button', { name: '发送任务', exact: true }).click();
     await awaitLatch(
       cancelledSideStarted.promise,
       'The cancellable side query never reached the gateway',
     );
-    await page.getByRole('button', { name: '停止旁问', exact: true }).click();
-    const sidePanel = page.getByRole('region', { name: '/btw 临时旁问', exact: true });
-    const stopped = sidePanel.getByText('旁问已停止。', { exact: true });
-    await stopped.waitFor({ timeout: 3_000 }).catch(async (error: unknown) => {
-      console.error(
-        'Side panel after stop:',
-        await sidePanel.innerText({ timeout: 1_000 }).catch(() => '(closed)'),
-      );
-      throw error;
-    });
+    await sideInput.fill('QUEUED_SIDE_SMOKE');
+    await sidePanel.getByRole('button', { name: '加入队列', exact: true }).click();
+    // Target the visible preview, not the duplicate text in its collapsed details.
+    await sidePanel.getByLabel('查看消息 1：QUEUED_SIDE_SMOKE', { exact: true }).waitFor();
+    await sidePanel.getByRole('button', { name: /^(停止|停止当前轮)$/u }).click();
     await awaitLatch(
       cancelledSideClosed.promise,
-      'Stopping side question did not close its model request',
+      'Stopping the side chat did not close its model request',
     );
+    await sidePanel.getByText(queuedAnswer, { exact: true }).waitFor();
     assert.ok(!observed.includes('main-released'));
     releaseMain();
     await page.getByText('MAIN_SMOKE_OK', { exact: true }).waitFor();
-    await send(page, '/btw SIDE_QUESTION_SMOKE');
-    await page.getByText(sideAnswer, { exact: true }).waitFor();
+    await sideInput.fill('Persistent side draft');
+    await sidePanel.getByRole('button', { name: '收起侧边对话', exact: true }).click();
+    await sidePanel.waitFor({ state: 'hidden' });
+    await openSide();
+    await sidePanel.getByText(queuedAnswer, { exact: true }).waitFor();
+    assert.equal(await sideInput.inputValue(), 'Persistent side draft');
+    await sidePanel.getByRole('button', { name: '收起侧边对话', exact: true }).click();
+    await page.getByRole('button', { name: '浏览器', exact: true }).click();
+    await page.getByRole('region', { name: '桌面浏览器', exact: true }).waitFor();
+    await page.getByRole('button', { name: '收起浏览器面板', exact: true }).click();
+    await openSide();
+    assert.equal(await sideInput.inputValue(), 'Persistent side draft');
+    await electron.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1000, 800),
+    );
+    await page.waitForFunction(() => {
+      const composer = document.querySelector('#prompt-input');
+      return Boolean(composer?.closest('[inert]'));
+    });
     await page.reload();
     await page.getByText('MAIN_SMOKE_OK', { exact: true }).waitFor();
-    assert.equal(await page.getByText(sideAnswer, { exact: true }).count(), 0);
+    if ((await sideToggle.getAttribute('aria-pressed')) !== 'true') await openSide();
+    await sidePanel.getByText(queuedAnswer, { exact: true }).waitFor();
+    const originalTab = sidePanel.getByRole('tab').first();
+    await sidePanel.getByRole('button', { name: '新建侧边对话', exact: true }).click();
+    await page.getByRole('menuitem', { name: '新建空白对话', exact: true }).click();
+    const blankTab = sidePanel.getByRole('tab').nth(1);
+    await blankTab.waitFor();
+    assert.equal(await sideInput.inputValue(), '');
+    await blankTab.press('ArrowLeft');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'tab');
+    assert.equal(await originalTab.getAttribute('aria-selected'), 'true');
+    const selectedAnswer = sidePanel.getByText(queuedAnswer, { exact: true });
+    await selectedAnswer.waitFor();
+    await selectedAnswer.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await sidePanel.getByRole('button', { name: '引用到主会话草稿', exact: true }).click();
+    await sidePanel.getByRole('button', { name: '收起侧边对话', exact: true }).click();
+    await sideToggle.evaluate((node) => {
+      if (node.getAttribute('aria-pressed') !== 'false')
+        throw new Error('Side chat is still pressed');
+    });
+    await page.waitForFunction(() =>
+      document.activeElement?.matches('.composer-toolbar-left button[aria-label="侧边对话"]'),
+    );
+    await composer.waitFor({ state: 'visible' });
+    await page.locator('.composer-quotes').getByText(queuedAnswer, { exact: true }).waitFor();
+    assert.equal(await composer.inputValue(), 'Draft stays in the main composer');
+    assert.ok(!JSON.stringify(await snapshot(page)).includes('QUEUED_SIDE_SMOKE'));
 
     const mainDraft = 'Keep this draft during command submission';
     await composer.fill(mainDraft);
-    const longQuestion = `/btw ${'x'.repeat(4_001)}`;
-    await send(page, longQuestion);
-    await page.getByRole('alert').getByText('旁问不能超过 4,000 个字符。').waitFor();
-    assert.equal(await composer.inputValue(), longQuestion);
-    assert.equal(await composer.getAttribute('aria-invalid'), 'true');
-    await composer.press('Escape');
-    assert.equal(await composer.inputValue(), mainDraft);
 
     const planCommand = '/plan Investigate a safe fixture change';
     const planRoute = '**/api/sessions/*/commands/plan';
@@ -279,19 +331,31 @@ try {
       BrowserWindow.getAllWindows()[0]?.setSize(1280, 800),
     );
     await page.goto(conversation);
-    await send(page, longQuestion);
-    await page.getByRole('alert').getByText('Side questions cannot exceed 4,000 characters.').waitFor();
-    assert.equal(await composer.inputValue(), longQuestion);
-    await composer.press('Escape');
-    await page.getByRole('button', { name: '/btw Ask a side question', exact: true }).click();
-    await composer.fill('SIDE_QUESTION_SMOKE');
-    await composer.press('Enter');
+    const englishSide = page.getByRole('region', { name: 'Side chat', exact: true });
+    const englishToggle = composerTools.locator('button[aria-label="Side chat"]');
+    if ((await englishToggle.getAttribute('aria-pressed')) !== 'true') await englishToggle.click();
+    await englishSide.getByText(queuedAnswer, { exact: true }).waitFor();
+    const parentId = new URL(conversation).hash.split('/').at(-1);
+    const ids = await page.evaluate(async (id) => {
+      const response = await fetch(`/api/sessions/${id}/side-chats`);
+      return response.json() as Promise<unknown>;
+    }, parentId);
+    const originalId = z
+      .object({
+        threads: z.array(z.object({ sessionId: z.uuid(), anchorMessageId: z.uuid().nullable() })),
+      })
+      .parse(ids)
+      .threads.find(({ anchorMessageId }) => anchorMessageId !== null)?.sessionId;
+    assert.ok(originalId);
+    await englishSide.getByRole('button', { name: 'Side chat actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Promote to main session', exact: true }).click();
     await page
-      .getByRole('region', { name: 'Side question answer', exact: true })
-      .getByText(sideAnswer)
-      .waitFor();
-    await page.getByRole('button', { name: 'Clear side question', exact: true }).click();
-    await page.waitForFunction(() => document.activeElement?.id === 'prompt-input');
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Promote to main session', exact: true })
+      .click();
+    await page.waitForURL(`**/#/sessions/${originalId}`);
+    await page.getByText(queuedAnswer, { exact: true }).waitFor();
+    await page.goto(conversation);
     await page.getByRole('button', { name: '/plan Draft a plan', exact: true }).click();
     await composer.fill('Draft a second fixture plan, then cancel it');
     await composer.press('Enter');
@@ -301,7 +365,7 @@ try {
     assert.equal(observed.filter((item) => item === 'implementation').length, 1);
     assert.deepEqual(failures, []);
     console.log(
-      'Linux Electron: both commands, side isolation while main is running, one approval and localized desktop flows.',
+      'Linux Electron: independent side chat, queue and cancel, recovery, tabs, promotion, and localized plan approval.',
     );
   } finally {
     releaseMain();

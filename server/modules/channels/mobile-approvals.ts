@@ -62,6 +62,7 @@ export function createMobileApprovals(
       route.routeRevision !== run.channelRouteRevision ||
       route.atelierSessionId !== permission.sessionId ||
       route.atelierSessionId !== run.sessionId ||
+      store.sideChats.isHidden(run.sessionId) ||
       route.projectId !== run.projectId ||
       !['running', 'awaiting_permission'].includes(run.status)
     )

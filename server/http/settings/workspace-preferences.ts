@@ -10,7 +10,8 @@ import {
   type GitMultiCommitPreferences,
 } from '../../../shared/git-multi-commit.js';
 import { workspaceLayoutSchema, type WorkspaceLayout } from '../../../shared/workspace-layout.js';
-import { workspaceLocationSchema } from '../../../shared/workspace-location.js';
+import { AppError } from '../../../shared/types.js';
+import { workspaceLocationSchema, workspaceSessionId } from '../../../shared/workspace-location.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
@@ -25,6 +26,7 @@ export interface WorkspacePreferenceOptions {
     readTheme(): UiTheme;
     saveTheme(theme: UiTheme): UiTheme;
   };
+  isHiddenSideChat(id: string): boolean;
   gitMultiCommitPreferences: {
     read(): GitMultiCommitPreferences;
     save(preferences: GitMultiCommitPreferences): GitMultiCommitPreferences;
@@ -33,6 +35,7 @@ export interface WorkspacePreferenceOptions {
 
 export function createWorkspacePreferenceRoutes({
   workspaceLayout,
+  isHiddenSideChat,
   gitMultiCommitPreferences: preferences,
 }: WorkspacePreferenceOptions): RouteHandler {
   return async ({ req, res, url, method }) => {
@@ -40,6 +43,9 @@ export function createWorkspacePreferenceRoutes({
       case '/api/settings/workspace-location': {
         if (method !== 'PATCH') return false;
         const { path } = workspaceLocationSchema.parse(await body(req));
+        const sessionId = workspaceSessionId(path);
+        if (sessionId && isHiddenSideChat(sessionId))
+          throw new AppError('NOT_FOUND', '会话不存在。', 404);
         return json(res, workspaceLayout.saveLocation(path));
       }
       case '/api/settings/workspace-layout':

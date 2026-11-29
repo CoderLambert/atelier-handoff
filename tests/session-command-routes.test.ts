@@ -17,10 +17,7 @@ import { emptyDraft, now } from '../shared/types.js';
 import { createApp } from '../server/app.js';
 
 test('recognizes only exact known top-level commands', () => {
-  assert.deepEqual(parseSessionCommand(' /btw what came back? '), {
-    name: 'btw',
-    argument: 'what came back?',
-  });
+  assert.equal(parseSessionCommand(' /btw what came back? '), null);
   assert.deepEqual(parseSessionCommand('/plan'), { name: 'plan', argument: '' });
   for (const text of ['/plan.md', '/btw-unrelated', 'please /btw', '> /btw', '```\n/plan'])
     assert.equal(parseSessionCommand(text), null);

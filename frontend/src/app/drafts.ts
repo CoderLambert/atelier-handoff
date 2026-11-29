@@ -219,15 +219,16 @@ export async function submitDraft(
   readonlyProfile = false,
   defaultModel?: string,
   nativeExecution = false,
+  sideChatMode?: import('@shared/side-chat').SideChatMode,
 ) {
   if (store.getState().workspace.submitting[id]) return;
   const save = lane(id);
   const draft = readDraft(id, server);
   const draftFingerprint = JSON.stringify(draft);
   const searchChargeLimit = store.getState().workspace.searchChargeLimits[id];
-  const approvalMode = readonlyProfile ? undefined : draft.approvalMode;
+  const approvalMode = readonlyProfile || sideChatMode ? undefined : draft.approvalMode;
   const executionPreference =
-    draft.executionPreference === 'native-v1' && (!nativeExecution || readonlyProfile)
+    sideChatMode || (draft.executionPreference === 'native-v1' && (!nativeExecution || readonlyProfile))
       ? 'project-v1'
       : draft.executionPreference;
   const { messageQuotes, ...input } = draft;
@@ -237,6 +238,7 @@ export async function submitDraft(
   const payload: Omit<SessionMessageBody, 'idempotencyKey'> = {
     ...input,
     text,
+    ...(sideChatMode === 'discussion' ? { contextPaths: [], extensionSelections: undefined } : {}),
     mode: readonlyProfile ? 'readonly' : draft.mode,
     model: draft.model ?? defaultModel,
     approvalMode,
@@ -267,7 +269,7 @@ export async function submitDraft(
         executionPreference,
         model: draft.model,
         effort: draft.effort,
-        extensionSelections: retainedSkillSelections(receipt.extensions),
+        extensionSelections: sideChatMode === 'discussion' ? draft.extensionSelections : retainedSkillSelections(receipt.extensions),
       });
     }
     save.attempt = undefined;

@@ -21,6 +21,7 @@ import { fingerprint, resolveProjectPath } from '../../files.js';
 import type { Store } from '../../store.js';
 import { fileIdentity, gitError, LocalGit } from './git-cli.js';
 import { readGitOverview, readGitStatus } from './git-reader.js';
+import { sideChatForWorktree } from './side-chat-worktree.js';
 import { WorktreeSnapshots } from './worktree-snapshots.js';
 import { directoriesOverlap, WorktreeLeaseManager } from './worktree-lease-manager.js';
 import type { WorktreeOperation, WorktreeRecord } from './worktree-repository.js';
@@ -360,32 +361,48 @@ export class DevelopmentWorktrees {
     admin: string,
   ) {
     if (!operation.sessionId) throw gitError('OPERATION_FAILED', '开发会话记录缺少编号。');
-    const session: Session = {
-      id: operation.sessionId,
-      projectId: project.id,
-      title: row.branch,
-      status: 'active',
-      sdkSessionId: null,
-      createdAt: operation.createdAt,
-      updatedAt: now(),
-      draft: { ...emptyDraft(), mode: 'edit', executionPreference: 'project-v1' },
-    };
+    const sessionId = operation.sessionId;
+    const attach = operation.requestHash.startsWith('side-chat:');
     return this.store.transaction(() => {
+      const session: Session = attach
+        ? sideChatForWorktree(this.store, project, sessionId, row.mode)
+        : {
+            id: sessionId,
+            projectId: project.id,
+            title: row.branch,
+            status: 'active',
+            sdkSessionId: null,
+            createdAt: operation.createdAt,
+            updatedAt: now(),
+            draft: { ...emptyDraft(), mode: 'edit', executionPreference: 'project-v1' },
+          };
       this.records.saveWorktree({
         ...row,
         retained: null,
         directoryIdentity: identity,
         adminIdentity: admin,
       });
-      if (this.store.list('sessions').some(({ id }) => id === session.id))
+      if (!attach && this.store.list('sessions').some(({ id }) => id === sessionId))
         throw gitError('OPERATION_CONFLICT', '会话编号已被占用。');
-      this.store.put('sessions', session);
-      this.records.bind(session.id, row.id);
+      const result = attach
+        ? this.store.update('sessions', sessionId, {
+            sdkSessionId: null,
+            sdkConfigKey: undefined,
+            sdkCostTotal: undefined,
+            updatedAt: now(),
+          })
+        : this.store.put('sessions', session);
+      this.records.bind(sessionId, row.id);
       this.records.saveOperation({ ...operation, state: 'completed', finishedAt: now() });
-      this.store.event('session-' + session.id, session.id, 'session.created', {
-        worktreeId: row.id,
-      });
-      return session;
+      this.store.event(
+        'session-' + sessionId,
+        sessionId,
+        attach ? 'session.worktree_changed' : 'session.created',
+        {
+          worktreeId: row.id,
+        },
+      );
+      return result;
     });
   }
 
@@ -403,8 +420,10 @@ export class DevelopmentWorktrees {
     return this.finishCreate(project, row, operation, identity, admin);
   }
 
-  async create(project: Project, input: DevelopmentCreate) {
-    const requestHash = fingerprint(JSON.stringify([project.id, 'create', input]));
+  async create(project: Project, input: DevelopmentCreate, sideChatId?: string) {
+    const requestHash = sideChatId
+      ? 'side-chat:' + fingerprint(JSON.stringify([project.id, sideChatId, input]))
+      : fingerprint(JSON.stringify([project.id, 'create', input]));
     return this.runIdempotentWorktreeOp({
       requestId: input.requestId,
       requestHash,
@@ -412,10 +431,13 @@ export class DevelopmentWorktrees {
         if (!replay.sessionId) throw gitError('OPERATION_FAILED', '开发会话记录缺少编号。');
         return this.store.get('sessions', replay.sessionId);
       },
-      prepareTarget: async () => ({
-        git: await LocalGit.open(project.path),
-        path: input.mode === 'linked' ? join(this.managed, input.requestId) : project.path,
-      }),
+      prepareTarget: async () => {
+        if (sideChatId) sideChatForWorktree(this.store, project, sideChatId, input.mode);
+        return {
+          git: await LocalGit.open(project.path),
+          path: input.mode === 'linked' ? join(this.managed, input.requestId) : project.path,
+        };
+      },
       execute: async ({ git }) => {
         const preview = await this.previewFor(project, git, input);
         if (preview.oid !== input.expectedOid)
@@ -439,7 +461,7 @@ export class DevelopmentWorktrees {
           requestHash,
           kind: 'create',
           state: 'pending',
-          sessionId: randomUUID(),
+          sessionId: sideChatId ?? randomUUID(),
           branch: row.branch,
           oid: preview.oid,
           createdAt: now(),

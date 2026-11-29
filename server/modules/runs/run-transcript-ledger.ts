@@ -12,7 +12,8 @@ import {
   type RunTranscript as TranscriptState,
   type TranscriptNotice,
 } from '../../../shared/ordered-transcript.js';
-import type { Message, ToolCall } from '../../../shared/types.js';
+import { now, type Message, type Run, type ToolCall } from '../../../shared/types.js';
+import type { Store } from '../../store.js';
 import { RunTranscript } from '../../run-transcript.js';
 
 type ToolOrders = Pick<ToolCall, 'transcriptOrder' | 'transcriptHookOrder'>;
@@ -264,4 +265,19 @@ export class RunTranscriptLedger {
       this.saveTranscript();
     });
   }
+}
+
+export function createStoredTranscriptLedger(store: Store, run: Run) {
+  return new RunTranscriptLedger({
+    transaction: (write) => store.transaction(write),
+    saveTranscript: (transcript) => store.update('runs', run.id, { transcript }),
+    updateMessage: (id, changes) => store.update('messages', id, changes),
+    insertTool: (value) => store.put('tools', value),
+    updateToolPosition: (id, position) => store.update('tools', id, position),
+    emitMessageDelta: (id) =>
+      store.event(run.id, run.sessionId, 'message.delta', { messageId: id }),
+    emitToolAnnounced: (id, name) =>
+      store.event(run.id, run.sessionId, 'tool.announced', { toolCallId: id, tool: name }),
+    now,
+  });
 }

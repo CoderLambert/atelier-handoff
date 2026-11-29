@@ -12,7 +12,10 @@ import { createScheduleScheduler, type TriggerScheduleOptions } from './schedule
 import { createScheduleService } from './service.js';
 
 export function createSchedulesRuntime(options: {
-  store: Pick<Store, 'get' | 'list' | 'update' | 'transaction' | 'event' | 'events' | 'repos'>;
+  store: Pick<
+    Store,
+    'get' | 'list' | 'update' | 'transaction' | 'event' | 'events' | 'repos' | 'sideChats'
+  >;
   agents: Pick<AgentProfiles, 'requireReady'>;
   nativeExecution?: boolean;
   sameSessionRunning(sessionId: string): boolean;

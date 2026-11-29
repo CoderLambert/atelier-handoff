@@ -187,10 +187,33 @@ const gitErrors = new Map<string, GitErrorKey>([
   ['GIT_COMMIT_WRITE', 'errors.commitWrite'],
 ]);
 
+type SideChatErrorKey =
+  | 'sideChat.anchorIncomplete'
+  | 'sideChat.configuring'
+  | 'sideChat.deleteParentChanged'
+  | 'sideChat.imagesOnly'
+  | 'sideChat.routeChanged'
+  | 'sideChat.routeUnavailable'
+  | 'sideChat.modeDenied'
+  | 'sideChat.worktreeRequired';
+
+const sideChatErrors = new Map<string, SideChatErrorKey>([
+  ['SIDE_CHAT_ANCHOR_INCOMPLETE', 'sideChat.anchorIncomplete'],
+  ['SIDE_CHAT_CONFIGURING', 'sideChat.configuring'],
+  ['SIDE_CHAT_DELETE_CHANGED', 'sideChat.deleteParentChanged'],
+  ['SIDE_CHAT_IMAGE_ONLY', 'sideChat.imagesOnly'],
+  ['SIDE_CHAT_ROUTE_CHANGED', 'sideChat.routeChanged'],
+  ['SIDE_CHAT_ROUTE_UNAVAILABLE', 'sideChat.routeUnavailable'],
+  ['SIDE_CHAT_MODE_DENIED', 'sideChat.modeDenied'],
+  ['SIDE_CHAT_WORKTREE_REQUIRED', 'sideChat.worktreeRequired'],
+]);
+
 export function translateError(error: unknown, fallback: string): string {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
   if (typeof code === 'string' && code.startsWith('GIT_'))
     return getTranslator('git')(gitErrors.get(code) ?? 'errors.failed');
+  const sideChatKey = typeof code === 'string' ? sideChatErrors.get(code) : undefined;
+  if (sideChatKey) return getTranslator('chat')(sideChatKey);
   const key = typeof code === 'string' ? errors.get(code) : undefined;
   return key ? getTranslator('common')(key) : fallback;
 }

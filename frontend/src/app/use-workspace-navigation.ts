@@ -77,7 +77,12 @@ export function useWorkspaceNavigation({
     function onRunFinished(event: Event) {
       const custom = event as CustomEvent<{ sessionId?: string; status?: string }>;
       const finishedSessionId = custom.detail?.sessionId;
-      if (finishedSessionId && !sessionId && !draftProjectId) {
+      if (
+        finishedSessionId &&
+        !sessionId &&
+        !draftProjectId &&
+        ready?.sessions.some(({ id }) => id === finishedSessionId)
+      ) {
         void navigate({ to: `/sessions/${encodeURIComponent(finishedSessionId)}` });
       }
     }
@@ -85,7 +90,7 @@ export function useWorkspaceNavigation({
     return () => {
       window.removeEventListener('atelier:run-finished', onRunFinished);
     };
-  }, [draftProjectId, sessionId, navigate]);
+  }, [draftProjectId, sessionId, navigate, ready]);
 
   useEffect(() => {
     if (!ready || pathname !== '/') return;

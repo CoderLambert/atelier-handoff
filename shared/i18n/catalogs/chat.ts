@@ -4,6 +4,127 @@
  * @updated 2026-11-22T23:00:00+08:00
  */
 export const chat = {
+  'sideChat.title': ['侧边对话', 'Side chat'],
+  'sideChat.untitled': ['侧聊 · {{date}}', 'Side chat · {{date}}'],
+  'sideChat.anchorIncomplete': [
+    '等助手回复完成后，再从此消息开启侧聊。',
+    'Wait for the assistant to finish replying before starting from this message.',
+  ],
+  'sideChat.configuring': [
+    '侧聊正在配置工作树，请稍后重试。',
+    'The side chat is setting up a worktree. Try again in a moment.',
+  ],
+  'sideChat.routeChanged': [
+    '模型路线已变化。请恢复原路线，或新建空白侧聊。',
+    'The model route changed. Restore the original route or start a blank side chat.',
+  ],
+  'sideChat.routeUnavailable': [
+    '侧聊需要可验证的本机模型路线。',
+    'Side chat needs a verifiable local model route.',
+  ],
+  'sideChat.modeDenied': [
+    '当前侧聊模式不允许选定的工具或权限。',
+    'This side chat mode does not allow the selected tools or permissions.',
+  ],
+  'sideChat.tabs': ['侧边对话标签', 'Side chat tabs'],
+  'sideChat.new': ['新建侧边对话', 'New side chat'],
+  'sideChat.newLatest': ['从最新消息新建', 'Start from latest message'],
+  'sideChat.newBlank': ['新建空白对话', 'Start a blank chat'],
+  'sideChat.history': ['侧边对话历史', 'Side chat history'],
+  'sideChat.noHistory': ['没有已关闭的侧边对话', 'No closed side chats'],
+  'sideChat.closeTab': ['关闭标签：{{title}}', 'Close tab: {{title}}'],
+  'sideChat.anchorAction': ['从此消息开启侧边对话', 'Start a side chat from this message'],
+  'sideChat.emptyTitle': ['在侧边开启一段对话', 'Start a conversation on the side'],
+  'sideChat.emptyHelp': [
+    '从主会话带入上下文，或者新建空白对话。不影响主会话正在进行的任务。',
+    'Bring context from the main session or start blank. This won’t interrupt the main session.',
+  ],
+  'sideChat.welcomeTitle': ['在这里继续讨论', 'Continue the discussion here'],
+  'sideChat.welcomeHelp': [
+    '这段对话和草稿独立于主会话。',
+    'This conversation has its own history and draft.',
+  ],
+  'sideChat.contextNone': ['空白上下文', 'No inherited context'],
+  'sideChat.contextReady': ['已固定主会话上下文', 'Main conversation context pinned'],
+  'sideChat.contextLimited': ['已固定部分主会话上下文', 'Partial main conversation context pinned'],
+  'sideChat.discussionHelp': ['讨论模式 · 不调用工具', 'Discussion mode · No tools'],
+  'sideChat.inputPlaceholder': ['在侧边讨论…', 'Discuss on the side…'],
+  'sideChat.imagesOnly': [
+    '讨论模式仅支持 PNG 和 JPEG 图片附件。',
+    'Discussion mode only supports PNG and JPEG image attachments.',
+  ],
+  'sideChat.enableProject': ['启用项目模式', 'Enable project mode'],
+  'sideChat.projectMode': ['项目模式', 'Project mode'],
+  'sideChat.projectHelp': [
+    '项目模式允许工具访问项目。写操作仍需审批，并且只可在此侧聊独立的工作树中执行。',
+    'Project mode gives tools access to the project. Edits still require approval and must run in a worktree dedicated to this side chat.',
+  ],
+  'sideChat.projectShortHelp': [
+    '工具可访问项目；更改文件需审批。',
+    'Tools can access the project. File changes require approval.',
+  ],
+  'sideChat.switchDiscussion': ['切换到讨论模式', 'Switch to discussion mode'],
+  'sideChat.switchDiscussionHelp': [
+    '保留对话和草稿，后续消息不再调用工具。',
+    'Keep the conversation and draft, but disallow tool use for future messages.',
+  ],
+  'sideChat.worktreeRequired': [
+    '创建此侧聊的独立工作树后才可进行写操作。',
+    'Create a worktree dedicated to this side chat to enable edits.',
+  ],
+  'sideChat.createWorktree': ['创建独立工作树', 'Create a dedicated worktree'],
+  'sideChat.busyHint': [
+    '请先结束运行并处理消息队列。',
+    'Finish the current run and clear the message queue first.',
+  ],
+  'sideChat.actions': ['侧边对话操作', 'Side chat actions'],
+  'sideChat.promote': ['转为普通会话', 'Promote to main session'],
+  'sideChat.promoteHelp': [
+    '保留同一段对话和草稿，移出侧边历史，并在会话列表中打开。',
+    'Keep this conversation and its draft, remove it from side chat history, and open it in the session list.',
+  ],
+  'sideChat.delete': ['删除侧边对话', 'Delete side chat'],
+  'sideChat.deleteHelp': [
+    '此对话及其草稿将被删除。仅关闭标签可保留历史。',
+    'Delete this conversation and its draft. Close the tab instead to keep them in history.',
+  ],
+  'sideChat.cancel': ['取消', 'Cancel'],
+  'sideChat.retry': ['重试', 'Retry'],
+  'sideChat.loading': ['正在加载侧边对话…', 'Loading side chats…'],
+  'sideChat.creating': ['正在新建侧边对话…', 'Creating side chat…'],
+  'sideChat.createFailed': ['无法新建侧边对话。', 'Could not create a side chat.'],
+  'sideChat.loadFailed': ['无法加载侧边对话。', 'Could not load side chats.'],
+  'sideChat.actionFailed': ['未能完成侧边对话操作。', 'Could not complete the side chat action.'],
+  'sideChat.quoteToParent': ['引用到主会话草稿', 'Quote in main session draft'],
+  'sideChat.quoteAdded': [
+    '引用已加入主会话草稿，尚未发送。',
+    'Quote added to the main session draft. Nothing was sent.',
+  ],
+  'sideChat.quoteUnavailable': [
+    '主会话草稿当前不可用。',
+    'The main session draft is unavailable right now.',
+  ],
+  'sideChat.trace': ['侧边对话运行详情', 'Side chat run details'],
+  'sideChat.expand': ['全屏查看侧边对话', 'Expand side chat to full window'],
+  'sideChat.dock': ['还原侧边对话侧栏', 'Dock side chat sidebar'],
+  'sideChat.collapse': ['收起侧边对话', 'Hide side chat'],
+  'sideChat.deleteParentList': [
+    '以下未转正的侧边对话也将被删除：',
+    'These unpromoted side chats will also be deleted:',
+  ],
+  'sideChat.deleteParentPromoted': [
+    '已转正的侧边对话及其已继承的内容不会被删除。',
+    'Promoted side chats and the context they already inherited will not be deleted.',
+  ],
+  'sideChat.deleteParentChanged': [
+    '侧边对话列表已变化，请核对后重新确认删除。',
+    'The side chat list changed. Review it before confirming deletion again.',
+  ],
+  'sideChat.deleteParentBusy': [
+    '请先在侧边对话中结束运行并处理消息队列。',
+    'Finish runs and clear queues in the side chats before deleting this session.',
+  ],
+  'sideChat.deleteParentChecking': ['正在检查侧边对话…', 'Checking side chats…'],
   'activity.calls_one': ['工具调用 · {{count}} 次', 'Tool calls · {{count}}'],
   'activity.calls_other': ['工具调用 · {{count}} 次', 'Tool calls · {{count}}'],
   'activity.failedCount_one': ['{{count}} 次失败', '{{count}} failed'],
@@ -53,21 +174,13 @@ export const chat = {
     'Word 文档文本预览 · {{size}}',
     'Word document text preview · {{size}}',
   ],
-  'commands.answer': ['旁问回答', 'Side question answer'],
-  'commands.answerReady': ['旁问已回答', 'Side question answered'],
   'commands.approveHelp': [
     '批准此版本会开启新的受控修改任务。后续工具仍按原有权限处理。',
     'Approving this version starts a new controlled-edit run. Normal tool permissions still apply.',
   ],
   'commands.approvePlan': ['批准并开始实施', 'Approve and start implementation'],
-  'commands.ask': ['提问', 'Ask'],
   'commands.cancelPlan': ['取消方案', 'Cancel plan'],
-  'commands.clearSide': ['清空旁问', 'Clear side question'],
   'commands.close': ['关闭命令面板', 'Close command panel'],
-  'commands.contextLimited': [
-    '回答仅参考了部分已有上下文。',
-    'Only part of the available context was used.',
-  ],
   'commands.decisionFailed': ['无法保存决定，请重试。', 'Could not save the decision. Try again.'],
   'commands.goal': ['规划目标', 'Planning goal'],
   'commands.keyboard': [
@@ -76,7 +189,6 @@ export const chat = {
   ],
   'commands.menu': ['会话命令', 'Session commands'],
   'commands.menuPlan': ['/plan 规划方案', '/plan Draft a plan'],
-  'commands.menuSide': ['/btw 临时旁问', '/btw Ask a side question'],
   'commands.planApproved': ['已批准', 'Approved'],
   'commands.planApproving': ['正在批准…', 'Approving…'],
   'commands.planBlocked': [
@@ -111,51 +223,12 @@ export const chat = {
   'commands.planTitle': ['/plan 规划方案', '/plan Draft a plan'],
   'commands.proposalText': ['方案正文', 'Plan content'],
   'commands.proposalTitle': ['实施方案', 'Implementation plan'],
-  'commands.question': ['旁问内容', 'Side question'],
   'commands.reviseHelp': [
     '要调整方案，请用 /plan 说明需要修改的内容。',
     'To revise the plan, use /plan and describe what should change.',
   ],
-  'commands.sideBusy': [
-    '已有旁问正在运行，请稍后重试。',
-    'A side question is already running. Try again shortly.',
-  ],
-  'commands.sideFailed': [
-    '旁问失败，问题已保留。',
-    'The side question failed. Your question was kept.',
-  ],
-  'commands.sideHelp': [
-    '只根据已有会话内容回答，不调用工具，也不写入主会话。',
-    'Answers use existing conversation context, without calling tools or adding to the main conversation.',
-  ],
-  'commands.sideOutputLimit': [
-    '旁问回答超过长度限制，请缩小问题范围。',
-    'The answer exceeded the length limit. Try a narrower question.',
-  ],
-  'commands.sidePending': [
-    '正在回答，不影响主任务…',
-    'Answering without interrupting the main run…',
-  ],
-  'commands.sidePlaceholder': ['临时问一句（不影响当前任务）…', 'Ask a quick side question…'],
-  'commands.sideShort': ['临时旁问', 'Side question'],
-  'commands.sideShortHelp': [
-    '基于当前会话快问，不写入主历史',
-    'Quick answer from context, not saved to chat',
-  ],
 
-  'commands.sideStopped': ['旁问已停止。', 'Side question stopped.'],
-  'commands.sideTimeout': ['旁问超时，请重试。', 'The side question timed out. Try again.'],
-  'commands.sideTitle': ['/btw 临时旁问', '/btw Ask a side question'],
-  'commands.sideTooLong': [
-    '旁问不能超过 4,000 个字符。',
-    'Side questions cannot exceed 4,000 characters.',
-  ],
-  'commands.sideUnavailable': [
-    '当前无法回答旁问，请检查项目和模型网关。',
-    'Side questions are unavailable. Check the project and model gateway.',
-  ],
   'commands.startPlan': ['开始规划', 'Start planning'],
-  'commands.stopSide': ['停止旁问', 'Stop side question'],
   'commands.unavailable': [
     '此会话当前无法使用该命令。',
     'This command is unavailable in the current session.',

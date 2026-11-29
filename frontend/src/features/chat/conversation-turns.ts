@@ -186,6 +186,7 @@ export interface TurnActions {
   onEditMessage?: MessageDraftAction;
   onQuoteMessage?: MessageDraftAction;
   onForkMessage?: (messageId: string) => void;
+  onStartSideChat?: (messageId: string) => void;
   onRewindMessage?: MessageDraftAction;
 }
 
@@ -222,6 +223,7 @@ function areTurnActionsEqual(a: TurnActions, b: TurnActions) {
       a.onEditMessage === b.onEditMessage &&
       a.onQuoteMessage === b.onQuoteMessage &&
       a.onForkMessage === b.onForkMessage &&
+      a.onStartSideChat === b.onStartSideChat &&
       a.onRewindMessage === b.onRewindMessage)
   );
 }

@@ -8,15 +8,33 @@ import { AppError } from '../../../shared/errors.js';
 export function createSessionOperations() {
   const deleting = new Set<string>();
   const uploading = new Set<string>();
+  const configuring = new Set<string>();
+  function assertAvailable(id: string) {
+    if (deleting.has(id)) throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
+    if (configuring.has(id))
+      throw new AppError('SIDE_CHAT_CONFIGURING', '侧聊正在配置工作树，请稍后重试。', 409, true);
+  }
   return {
+    assertAvailable,
     isDeleting: (id: string) => deleting.has(id),
     isUploading: (id: string) => uploading.has(id),
-    async withDeletion<T>(id: string, work: () => Promise<T>): Promise<T> {
-      deleting.add(id);
+    isConfiguring: (id: string) => configuring.has(id),
+    async withDeletion<T>(ids: readonly string[], work: () => Promise<T>): Promise<T> {
+      for (const id of ids) assertAvailable(id);
+      for (const id of ids) deleting.add(id);
       try {
         return await work();
       } finally {
-        deleting.delete(id);
+        for (const id of ids) deleting.delete(id);
+      }
+    },
+    async withConfiguration<T>(id: string, work: () => Promise<T>): Promise<T> {
+      assertAvailable(id);
+      configuring.add(id);
+      try {
+        return await work();
+      } finally {
+        configuring.delete(id);
       }
     },
     async withUpload<T>(id: string, work: () => Promise<T>): Promise<T> {

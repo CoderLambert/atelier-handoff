@@ -16,6 +16,7 @@ import type { RouteHandler } from '../types.js';
 
 export function createTerminalRoutes(
   manager: Pick<TerminalManager, 'capabilities' | 'list' | 'create' | 'close' | 'ticket'>,
+  isHiddenSideChat: (id: string) => boolean = () => false,
 ): RouteHandler {
   return async ({ req, res, parts, method }) => {
     if (
@@ -28,6 +29,8 @@ export function createTerminalRoutes(
       return json(res, manager.capabilities());
     if (parts[0] !== 'api' || parts[1] !== 'sessions' || parts[3] !== 'terminals') return false;
     const sessionId = z.uuid().parse(parts[2]);
+    if (isHiddenSideChat(sessionId))
+      throw new AppError('CONTEXT_DENIED', '未转正的侧聊不能使用人工终端。', 403);
     if (parts.length === 4 && method === 'GET') return json(res, manager.list(sessionId));
     if (parts.length === 4 && method === 'POST')
       return json(

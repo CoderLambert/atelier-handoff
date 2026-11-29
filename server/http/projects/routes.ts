@@ -26,7 +26,7 @@ export function createProjectRoutes({
   isShuttingDown,
 }: {
   projects: ProjectService;
-  store: Pick<Store, 'get'>;
+  store: Pick<Store, 'get' | 'sideChats' | 'gitWorktrees'>;
   worktrees: Pick<DevelopmentWorktrees, 'resolveSession'>;
   browserAccess: Pick<DesktopBrowserAccess, 'read' | 'update'>;
   pickDirectory: typeof pickProjectDirectory;
@@ -82,6 +82,18 @@ export function createProjectRoutes({
       const session = sessionId ? store.get('sessions', z.uuid().parse(sessionId)) : undefined;
       if (session && session.projectId !== project.id)
         throw new AppError('CONTEXT_DENIED', '会话不属于此项目。', 403);
+      if (session) {
+        const sideChat = store.sideChats.get(session.id);
+        if (sideChat?.promoted === false) {
+          const workspace = store.gitWorktrees.forSession(session.id);
+          if (
+            sideChat.mode !== 'project' ||
+            workspace?.mode !== 'linked' ||
+            workspace.projectId !== project.id
+          )
+            throw new AppError('CONTEXT_DENIED', '侧聊没有可访问的独立项目工作区。', 403);
+        }
+      }
       const directory = session ? await worktrees.resolveSession(session) : project.path;
       if (parts[3] === 'files') {
         const query = url.searchParams.get('query');

@@ -34,6 +34,7 @@ export const queuedIntent = z.object({
   executor: executorSchema.optional(),
   skillScope: z.string().optional(),
   skillIds: z.array(z.string().uuid()).optional(),
+  sideChatRouteKey: z.string().optional(),
 });
 
 export type Executor = z.infer<typeof executorSchema>;

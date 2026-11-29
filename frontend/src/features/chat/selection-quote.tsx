@@ -19,9 +19,11 @@ export type { QuoteSelectionAction } from './selection-quote-model';
 export function SelectionQuote({
   viewport,
   onQuote,
+  quoteToParent,
 }: {
   viewport: RefObject<HTMLDivElement | null>;
   onQuote: QuoteSelectionAction;
+  quoteToParent?: boolean;
 }) {
   const { t } = useUiTranslation('chat');
   const button = useRef<HTMLButtonElement>(null);
@@ -146,7 +148,7 @@ export function SelectionQuote({
       }}
     >
       <Quote data-icon="inline-start" aria-hidden="true" />
-      {t('message.quoteSelection')}
+      {t(quoteToParent ? 'sideChat.quoteToParent' : 'message.quoteSelection')}
     </Button>
   ) : null;
 }

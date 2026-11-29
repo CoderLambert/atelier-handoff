@@ -6,7 +6,7 @@
 import { z } from 'zod';
 
 const sessionRoute =
-  /^\/sessions\/([^/]+)(?:\/(trace|artifacts|messages|browser|terminal)(?:\/([^/]+))?)?$/u;
+  /^\/sessions\/([^/]+)(?:\/(trace|artifacts|messages|browser|terminal|side-chat)(?:\/([^/]+))?)?$/u;
 const pages = [
   '/sessions',
   '/runs',

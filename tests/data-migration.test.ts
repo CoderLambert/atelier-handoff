@@ -609,6 +609,7 @@ await test('migration rejects links anywhere in journal evidence and preserves e
 });
 
 async function downgradeFixture(db: DatabaseSync, version: number) {
+  if (version < 19) db.exec('DROP TABLE side_chats');
   if (version < 16) db.exec(dropChannelSchema);
   if (version < 11) db.exec(dropV11Schema);
   if (version < 9) db.exec('DROP TABLE git_commit_operations');

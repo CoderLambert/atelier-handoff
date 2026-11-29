@@ -6,9 +6,10 @@
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { channelAssistantProjectId } from '@shared/channels';
+import type { SideChatMode } from '@shared/side-chat';
 import type { Draft, ReasoningEffort } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import Chat from '@/features/chat';
+import Chat, { type ChatProps } from '@/features/chat';
 import { isNativeAvailable } from '@/features/chat/composer-policy';
 import { withComposerMode, type ComposerMode } from '@/features/chat/run-mode';
 import { useRetryRun } from '@/use-query/runs/use-retry-run';
@@ -42,6 +43,11 @@ export default function SessionChat({
   onRewindMessage,
   forkingMessageId,
   focusMessageId,
+  sideChatMode,
+  configuringSideChat = false,
+  sideChatToggle,
+  onStartSideChat,
+  onQuoteToParent,
 }: {
   snapshot: Snapshot;
   defaultModel: string;
@@ -60,6 +66,11 @@ export default function SessionChat({
   onRewindMessage?: (messageId: string, expectedHeadId: string) => Promise<void>;
   forkingMessageId?: string;
   focusMessageId?: string;
+  sideChatMode?: SideChatMode;
+  configuringSideChat?: boolean;
+  sideChatToggle?: ChatProps['sideChatToggle'];
+  onStartSideChat?: (messageId: string) => void;
+  onQuoteToParent?: (messageId: string, text: string) => boolean;
 }) {
   const { t } = useUiTranslation('chat');
   const { t: tWorkbench } = useUiTranslation('workbench');
@@ -92,8 +103,12 @@ export default function SessionChat({
 
   const getDraft = useCallback(() => readDraft(id, serverDraft), [id, serverDraft]);
   const fallback = useMemo(getDraft, [getDraft]);
-  const nativeAvailable = isNativeAvailable(snapshot, nativeExecution);
-  const readonlyProfile = snapshot.agent?.mode === 'readonly';
+  const nativeAvailable = !sideChatMode && isNativeAvailable(snapshot, nativeExecution);
+  const sideChatWritable =
+    snapshot.workspace?.mode === 'linked' && snapshot.workspace.state === 'ready';
+  const forceReadonly =
+    sideChatMode === 'discussion' || (sideChatMode === 'project' && !sideChatWritable);
+  const readonlyProfile = forceReadonly || snapshot.agent?.mode === 'readonly';
 
   const changeDraft = useCallback(
     (next: Draft | ((previous: Draft) => Draft), immediate = false) => {
@@ -139,15 +154,17 @@ export default function SessionChat({
     (mode: ComposerMode) => {
       if (store.getState().workspace.submitting[id]) return;
       if (readonlyProfile && mode !== 'readonly') return;
+      if (sideChatMode && mode !== 'readonly' && mode !== 'edit') return;
       if (mode === 'native' && !nativeAvailable) return;
       if (mode !== 'automatic') store.dispatch(actions.setSearchChargeLimit({ id }));
       updateDraft(id, (previous) => withComposerMode(previous, mode), serverDraft, true);
     },
-    [id, nativeAvailable, readonlyProfile, serverDraft],
+    [id, nativeAvailable, readonlyProfile, serverDraft, sideChatMode],
   );
 
   const send = useCallback(
     async (insertIntoRunId?: string) => {
+      if (configuringSideChat) return;
       let result;
       try {
         result = await submitDraft(
@@ -157,9 +174,10 @@ export default function SessionChat({
           readonlyProfile,
           defaultModel || undefined,
           nativeAvailable,
+          sideChatMode,
         );
       } catch (error) {
-        if (hasWorkspace) void onSent(id).catch(() => {});
+        if (hasWorkspace || sideChatMode) void onSent(id).catch(() => {});
         onError(translateError(error, t('session.sendUnconfirmed')));
         return;
       }
@@ -184,6 +202,7 @@ export default function SessionChat({
       }
     },
     [
+      configuringSideChat,
       defaultModel,
       hasWorkspace,
       id,
@@ -195,6 +214,7 @@ export default function SessionChat({
       sendDraft,
       sendSessionMessage,
       serverDraft,
+      sideChatMode,
       t,
     ],
   );
@@ -296,12 +316,17 @@ export default function SessionChat({
   return (
     <Chat
       snapshot={snapshot}
-      newSession={Boolean(sendDraft)}
-      desktopCommands={Boolean(window.atelierDesktop && !sendDraft && snapshot.project.id !== channelAssistantProjectId)}
+      newSession={Boolean(sendDraft && !sideChatMode)}
+      desktopCommands={Boolean(
+        !sideChatMode &&
+        window.atelierDesktop &&
+        !sendDraft &&
+        snapshot.project.id !== channelAssistantProjectId,
+      )}
       draft={savedDraft ?? fallback}
       getDraft={getDraft}
       defaultModel={defaultModel}
-      nativeExecution={nativeExecution}
+      nativeExecution={nativeAvailable}
       onOpenLink={onOpenLink}
       onModelChange={handleModelChange}
       onEffortChange={handleEffortChange}
@@ -312,10 +337,14 @@ export default function SessionChat({
       onRetry={handleRetry}
       onTrace={onTrace}
       onOpenSchedule={onOpenSchedule}
-      onForkMessage={handleForkMessage}
-      onRewindMessage={handleRewindMessage}
+      onForkMessage={sideChatMode || snapshot.canFork === false ? undefined : handleForkMessage}
+      onRewindMessage={sideChatMode || snapshot.canFork === false ? undefined : handleRewindMessage}
+      sideChatMode={sideChatMode}
+      sideChatToggle={sideChatToggle}
+      onStartSideChat={onStartSideChat}
+      onQuoteToParent={onQuoteToParent}
       forkingMessageId={activeForkingMessageId}
-      submitting={submitting}
+      submitting={submitting || configuringSideChat}
     />
   );
 }

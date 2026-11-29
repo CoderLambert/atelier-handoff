@@ -38,6 +38,7 @@ export function createMessageRuntime({
   hasRunnerFactory,
   sessionDirectory,
   isSessionDeleting,
+  isSessionConfiguring,
   isShuttingDown,
   wakeQueue,
 }: {
@@ -52,6 +53,7 @@ export function createMessageRuntime({
     | 'transaction'
     | 'gitWorktrees'
     | 'runReceipts'
+    | 'sideChats'
     | 'repos'
     | 'skillInheritance'
   >;
@@ -80,6 +82,7 @@ export function createMessageRuntime({
   hasRunnerFactory: boolean;
   sessionDirectory(session: Session): string;
   isSessionDeleting(id: string): boolean;
+  isSessionConfiguring?(id: string): boolean;
   isShuttingDown(): boolean;
   wakeQueue(): void;
 }) {
@@ -112,6 +115,7 @@ export function createMessageRuntime({
     probeGateway: !hasRunnerFactory,
     isShuttingDown,
     isSessionDeleting,
+    isSessionConfiguring,
     sameSessionRunning: execution.sameSessionRunning,
     assertExecutionSlot: execution.assertExecutionSlot,
     insertionAction: liveInsertion.insertionAction,

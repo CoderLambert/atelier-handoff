@@ -6,6 +6,7 @@
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
+import type { SideChatMode } from '@shared/side-chat';
 import { composerTextLimit, messageQuoteLimit } from '@shared/message-quotes';
 import type { Draft, Message, ReasoningEffort } from '@shared/types';
 import type { Snapshot } from '@/api/types';
@@ -15,10 +16,10 @@ import { useRunStopPending } from '@/use-query/runs/use-stop-run';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import type { ChatLinkOpener } from './chat-web-link-dialog';
 import { Composer, type DraftChange } from './composer';
+import type { SideChatToggleProps } from './side-chat-toggle';
 import { appendDraftQuote, findActiveRun, isDirectoryAvailable } from './composer-policy';
 import { Conversation } from './conversation';
 import { useSessionCommands } from './hooks/use-session-commands';
-import { SessionCommandPane } from './session-command-pane';
 import { MessageQueue } from './message-queue';
 import {
   hasMessageForkAnchor,
@@ -33,6 +34,10 @@ export interface ChatProps {
   snapshot: Snapshot;
   newSession?: boolean;
   desktopCommands?: boolean;
+  sideChatMode?: SideChatMode;
+  sideChatToggle?: SideChatToggleProps;
+  onStartSideChat?: (messageId: string) => void;
+  onQuoteToParent?: (messageId: string, text: string) => boolean;
   draft: Draft;
   getDraft: () => Draft;
   defaultModel: string;
@@ -141,7 +146,7 @@ function SessionChat(props: ChatProps) {
     dispatch(actions.requestComposerFocus({ sessionId, caretToEnd: true }));
   }, [dispatch, sessionId]);
 
-  const directoryAvailable = isDirectoryAvailable(snapshot);
+  const directoryAvailable = Boolean(props.sideChatMode) || isDirectoryAvailable(snapshot);
   const commandsEnabled = Boolean(props.desktopCommands && !props.newSession && !archived);
   const planBlocked = Boolean(
     submitting ||
@@ -154,7 +159,6 @@ function SessionChat(props: ChatProps) {
     sessionId,
     enabled: commandsEnabled,
     planBlocked,
-    sideBlocked: !directoryAvailable,
     getDraft,
     onReturnFocus: focusInput,
   });
@@ -263,7 +267,9 @@ function SessionChat(props: ChatProps) {
         onOpenLink={onOpenLink}
         onEditMessage={editMessage}
         onQuoteMessage={quoteReply}
-        onQuoteSelection={quoteSelection}
+        onQuoteSelection={props.sideChatMode ? props.onQuoteToParent : quoteSelection}
+        onStartSideChat={props.onStartSideChat}
+        sideChat={Boolean(props.sideChatMode)}
         onForkMessage={props.onForkMessage}
         onRewindMessage={props.onRewindMessage ? chooseRewind : undefined}
         rewindDisabledReason={rewindDisabledReason}
@@ -272,13 +278,6 @@ function SessionChat(props: ChatProps) {
         desktopCommands={commandsEnabled}
         planBlocked={planBlocked}
       />
-      {commands.sideCard ? (
-        <SessionCommandPane
-          card={commands.sideCard}
-          onStop={commands.stopSide}
-          onClose={commands.closeSide}
-        />
-      ) : null}
       {snapshot.messageQueue ? (
         <MessageQueue
           key={`queue:${snapshot.session.id}`}
@@ -286,12 +285,15 @@ function SessionChat(props: ChatProps) {
           queue={snapshot.messageQueue}
           activeRun={findActiveRun(snapshot.runs, { includeQueued: false })}
           archived={archived}
-          available={isDirectoryAvailable(snapshot)}
+          available={directoryAvailable}
+          allowInsertion={!props.sideChatMode}
         />
       ) : null}
       <Composer
         key={`composer:${snapshot.session.id}`}
         snapshot={snapshot}
+        sideChatMode={props.sideChatMode}
+        sideChatToggle={props.sideChatToggle}
         newSession={props.newSession}
         draft={draft}
         taskPlanRun={composerPlan}

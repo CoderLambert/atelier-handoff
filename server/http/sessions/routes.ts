@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { gitRestoreRequest } from '../../../shared/git-workbench.js';
+import { sessionDeleteSchema } from '../../../shared/side-chat.js';
 import { AppError, type Session } from '../../../shared/types.js';
 import type { DevelopmentWorktrees } from '../../modules/git/development-worktrees.js';
 import type { createGetSessionSnapshot } from '../../modules/sessions/get-session-snapshot.js';
@@ -26,7 +27,7 @@ export function createSessionRoutes({
   commands,
   attachments,
 }: {
-  store: Pick<Store, 'get' | 'list'>;
+  store: Pick<Store, 'get' | 'list' | 'sideChats'>;
   lifecycle: SessionLifecycle;
   snapshot: ReturnType<typeof createGetSessionSnapshot>;
   forks: Pick<SessionForks, 'restoreLegacyAnchors'>;
@@ -39,6 +40,7 @@ export function createSessionRoutes({
     const { req, res, url, parts, method } = request;
     if (parts[0] !== 'api' || parts[1] !== 'sessions') return false;
     if (parts.length === 2 && method === 'GET') {
+      const hidden = new Set(store.sideChats.listHiddenSessionIds());
       const query = (url.searchParams.get('query') || '').toLowerCase();
       const projectId = url.searchParams.get('projectId');
       return json(
@@ -49,6 +51,7 @@ export function createSessionRoutes({
             .filter(
               (s) =>
                 !s.creatingFork &&
+                !hidden.has(s.id) &&
                 (!query || s.title.toLowerCase().includes(query)) &&
                 (!projectId || s.projectId === projectId) &&
                 (url.searchParams.get('includeArchived') === 'true' || s.status === 'active'),
@@ -81,9 +84,16 @@ export function createSessionRoutes({
       const restored = await forks.restoreLegacyAnchors(initial);
       const records = restored ? snapshot(id) : initial;
       const workspace = await worktrees.sessionWorkspace(records.session);
-      return json(res, { ...records, ...(workspace ? { workspace } : {}) });
+      return json(res, {
+        ...records,
+        ...(workspace ? { workspace } : {}),
+        ...(store.sideChats.get(id) ? { canFork: false } : {}),
+      });
     }
+    const hidden = store.sideChats.get(id)?.promoted === false;
     if (parts.length === 4 && parts[3] === 'upgrade-agent' && method === 'POST') {
+      if (hidden)
+        throw new AppError('SIDE_CHAT_AGENT_UNAVAILABLE', '未转正的侧聊不能绑定代理。', 409);
       const { revisionId } = z.object({ revisionId: z.string().uuid() }).parse(await body(req));
       return json(res, { session: lifecycle.upgradeAgent(id, revisionId) });
     }
@@ -97,11 +107,16 @@ export function createSessionRoutes({
     if (parts.length === 3 && method === 'PATCH')
       return json(res, await lifecycle.update(id, sessionUpdateInput.parse(await body(req))));
     if (parts.length === 3 && method === 'DELETE') {
-      await lifecycle.remove(id);
+      if (hidden)
+        throw new AppError('SIDE_CHAT_DELETE_UNAVAILABLE', '请通过来源会话删除侧聊。', 409);
+      const confirmedChildren = req.headers['content-type']?.startsWith('application/json')
+        ? sessionDeleteSchema.parse(await body(req)).sideChatIds
+        : undefined;
+      await lifecycle.remove(id, confirmedChildren);
       return json(res, { ok: true });
     }
     if (parts[3] === 'messages' || parts[3] === 'message-queue') return messages(request, session);
-    if (parts[3] === 'commands' && commands) return commands(request, session);
+    if (parts[3] === 'commands' && commands && !hidden) return commands(request, session);
     if (parts[3] === 'attachments') return attachments(request, id);
     return false;
   };

@@ -47,7 +47,7 @@ export function createChannelSessionRouting(
   }
 
   function stopPriorRun(route: ChannelSessionMapping | undefined) {
-    if (!route) return;
+    if (!route || store.sideChats.isHidden(route.atelierSessionId)) return;
     const run = store.repos.runs.findActiveBySession(route.atelierSessionId);
     if (run?.channelRouteRevision === route.routeRevision) stopRun(run);
   }
@@ -62,7 +62,9 @@ export function createChannelSessionRouting(
   function activeSession(id: string): Session | undefined {
     try {
       const session = store.get('sessions', id);
-      return session.status === 'active' && !session.creatingFork ? session : undefined;
+      return session.status === 'active' && !session.creatingFork && !store.sideChats.isHidden(id)
+        ? session
+        : undefined;
     } catch (error) {
       if (!(error instanceof AppError) || error.code !== 'NOT_FOUND') throw error;
       return undefined;
@@ -132,7 +134,9 @@ export function createChannelSessionRouting(
         workspacePath: project.path,
         updatedAt: now(),
         routeRevision: randomUUID(),
-        assistantSessionId: assistant ? session.id : (previous?.assistantSessionId ?? null),
+        assistantSessionId: assistant
+          ? session.id
+          : (visibleRoute(previous)?.assistantSessionId ?? null),
         executionMode,
       });
       return saved;
@@ -153,8 +157,15 @@ export function createChannelSessionRouting(
     return route;
   }
 
+  function visibleRoute(route: ChannelSessionMapping | undefined) {
+    if (!route || store.sideChats.isHidden(route.atelierSessionId)) return undefined;
+    return route.assistantSessionId && store.sideChats.isHidden(route.assistantSessionId)
+      ? { ...route, assistantSessionId: null }
+      : route;
+  }
+
   return {
-    get: current,
+    get: (channel: ChannelId, chatId: string) => visibleRoute(current(channel, chatId)),
     activity({
       channel,
       chatId,
@@ -162,14 +173,16 @@ export function createChannelSessionRouting(
     }: Pick<ChannelSessionResolve, 'channel' | 'chatId' | 'bindingId'>): ChannelActivity {
       return store.readTransaction(() => {
         requireBinding(channel, chatId, bindingId);
-        const route = current(channel, chatId);
+        const route = visibleRoute(current(channel, chatId));
         const assistant = !route || route.projectId === channelAssistantProjectId;
+        const hidden = new Set(store.sideChats.listHiddenSessionIds());
         const sessions = new Map(
           store
             .list('sessions')
             .filter(
               (session) =>
                 route &&
+                !hidden.has(session.id) &&
                 (assistant
                   ? session.id === route.atelierSessionId
                   : session.projectId === route.projectId),
@@ -205,7 +218,10 @@ export function createChannelSessionRouting(
       });
     },
     list(channel: ChannelId) {
-      return store.channels.listSessions(channel).filter(({ routeRevision }) => routeRevision);
+      return store.channels.listSessions(channel).flatMap((route) => {
+        const visible = route.routeRevision ? visibleRoute(route) : undefined;
+        return visible ? [visible] : [];
+      });
     },
     unbind(channel: ChannelId, chatId: string) {
       const previous = current(channel, chatId);
@@ -225,7 +241,8 @@ export function createChannelSessionRouting(
       const previous = current(channel, chatId);
       if (previous) {
         const session = activeSession(previous.atelierSessionId);
-        if (session && !fresh) return previous;
+        const route = visibleRoute(previous);
+        if (session && route && !fresh) return route;
         if (previous.projectId !== channelAssistantProjectId) {
           const prior = requireSession(previous.atelierSessionId);
           if (prior.agentRevisionId || store.gitWorktrees.forSession(prior.id))
@@ -245,7 +262,7 @@ export function createChannelSessionRouting(
         );
       } catch (error) {
         requireBinding(channel, chatId, bindingId);
-        const latest = current(channel, chatId);
+        const latest = visibleRoute(current(channel, chatId));
         if (
           !fresh &&
           !previous &&
@@ -261,21 +278,21 @@ export function createChannelSessionRouting(
       const { channel, chatId, bindingId, target } = input;
       requireBinding(channel, chatId, bindingId);
       const previous = current(channel, chatId);
-      if ((previous?.routeRevision ?? null) !== input.expectedRevision)
+      const visible = visibleRoute(previous);
+      if ((visible?.routeRevision ?? null) !== input.expectedRevision)
         throw new AppError('CHANNEL_ROUTE_CHANGED', '会话关联已变化，请重新打开设置。', 409);
       if (target.kind === 'assistant') {
         const existing = previous?.assistantSessionId
           ? activeSession(previous.assistantSessionId)
           : undefined;
-        if (existing && previous?.projectId === channelAssistantProjectId) return previous;
+        if (existing && visible?.projectId === channelAssistantProjectId) return visible;
         return change(input, previous, channelAssistantProjectId, 'readonly', existing);
       }
       const existing = target.kind === 'session' ? requireSession(target.sessionId) : undefined;
       const projectId = target.kind === 'project' ? target.projectId : existing?.projectId;
       if (!projectId || projectId === channelAssistantProjectId)
         throw new AppError('CHANNEL_PROJECT_REQUIRED', '请选择用户项目或其现有会话。', 400);
-      const retained =
-        existing && previous?.atelierSessionId === existing.id ? previous : undefined;
+      const retained = existing && visible?.atelierSessionId === existing.id ? visible : undefined;
       const executionMode = input.executionMode ?? retained?.executionMode ?? 'edit';
       if (retained?.executionMode === executionMode) return retained;
       return change(input, previous, projectId, executionMode, existing);

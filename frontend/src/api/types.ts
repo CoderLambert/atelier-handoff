@@ -45,6 +45,7 @@ export interface Bootstrap extends ConfigInfo {
 }
 
 export interface Snapshot {
+  canFork?: false;
   workspace?: GitSessionWorkspace;
   agent?: AgentSessionInfo;
   session: Session;

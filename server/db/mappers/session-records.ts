@@ -114,6 +114,9 @@ export const records = {
   }),
   runs: obj({
     purpose: z.literal('plan-proposal').optional(),
+    sideChat: z
+      .strictObject({ mode: z.enum(['discussion', 'project', 'promoted']), routeKey: z.string() })
+      .optional(),
     literalInitialPrompt: z.literal(true).optional(),
     proposal: planProposalSchema.optional(),
     transcript: runTranscriptSchema.optional(),

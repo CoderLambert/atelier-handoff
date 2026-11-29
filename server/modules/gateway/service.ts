@@ -39,11 +39,13 @@ export function createGatewayService({
   nativeExecution,
   magpie: magpieAddress,
   catalogCacheTtlMs = 30_000,
+  onRouteConfigChanged,
 }: {
   settings: GatewaySettings;
   nativeExecution: boolean;
   magpie?: string;
   catalogCacheTtlMs?: number;
+  onRouteConfigChanged?: (config: AppConfig, magpie?: string) => void;
 }) {
   const gatewayLogin = new ManagedGatewayLogin();
   const managedOrigin = process.env.ATELIER_MANAGED_GATEWAY;
@@ -162,8 +164,10 @@ export function createGatewayService({
       ...(setsLimits ? { limitExecution: true } : {}),
       ...changes,
     });
-    const nextKey = cacheKey(effectiveConfig());
+    const current = effectiveConfig();
+    const nextKey = cacheKey(current);
     if (nextKey !== previousKey) {
+      onRouteConfigChanged?.(current, magpie);
       catalogCache = undefined;
       knownCapabilities.clear();
     }
