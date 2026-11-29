@@ -13,6 +13,17 @@ import {
   channelSessionResolveSchema,
   channelSessionTargetSchema,
 } from '../../../shared/channels.js';
+import {
+  telegramTransportSchema,
+  telegramApprovalClaimSchema,
+  telegramOutboxRequestSchema,
+  telegramControlSchema,
+  telegramIngressSchema,
+  telegramDeliveryRequestSchema,
+  telegramDeliveryResultSchema,
+} from '../../../shared/telegram-lifecycle.js';
+import { createTelegramInbox } from '../../modules/channels/telegram-inbox.js';
+import { createTelegramOutbox } from '../../modules/channels/telegram-outbox.js';
 import { AppError } from '../../../shared/errors.js';
 import type { createMobileApprovals } from '../../modules/channels/mobile-approvals.js';
 import type { createChannelSessionRouting } from '../../modules/channels/session-routing.js';
@@ -34,6 +45,8 @@ export function createChannelRoutes(
   routing: ReturnType<typeof createChannelSessionRouting>,
   mobileApprovals: ReturnType<typeof createMobileApprovals>,
 ): RouteHandler {
+  const inbox = createTelegramInbox(store, routing);
+  const outbox = createTelegramOutbox(store, inbox.requireTransport);
   return async ({ req, res, url, parts, method }) => {
     const [api, resource, sub, channelParam, chatIdParam] = parts;
     if (api !== 'api' || resource !== 'channels') return false;
@@ -81,6 +94,43 @@ export function createChannelRoutes(
       if (channelParam === 'decision' && method === 'POST') {
         await mobileApprovals.decide(channelApprovalDecisionSchema.parse(await body(req)));
         return json(res, { ok: true });
+      }
+    }
+
+    if (sub === 'telegram' && parts.length === 4 && method === 'POST') {
+      const input = await body(req);
+      if (channelParam === 'connect') {
+        inbox.connect(telegramTransportSchema.parse(input));
+        return json(res, { ok: true });
+      }
+      if (channelParam === 'ingress') {
+        const { envelope, ...identity } = telegramIngressSchema.parse(input);
+        return json(res, await inbox.admit(identity, envelope));
+      }
+      if (channelParam === 'control') {
+        const { updateId, ...identity } = telegramControlSchema.parse(input);
+        return json(res, { reserved: inbox.reserveControl(identity, updateId) });
+      }
+      if (channelParam === 'approvals')
+        return json(res, { items: outbox.listApprovals(telegramTransportSchema.parse(input)) });
+      if (channelParam === 'claim-approval') {
+        const { sourceId, permissionId, ...identity } = telegramApprovalClaimSchema.parse(input);
+        return json(res, { claimed: outbox.claimApproval(identity, sourceId, permissionId) });
+      }
+      if (channelParam === 'claim')
+        return json(res, { claimed: outbox.claim(telegramDeliveryRequestSchema.parse(input)) });
+      if (channelParam === 'finish') {
+        outbox.finish(telegramDeliveryResultSchema.parse(input));
+        return json(res, { ok: true });
+      }
+      if (channelParam === 'outbox')
+        return json(res, { items: outbox.list(telegramOutboxRequestSchema.parse(input)) });
+      if (channelParam === 'stop') {
+        const { botId, generation, ...target } = telegramTransportSchema
+          .merge(channelBoundChatSchema)
+          .parse(input);
+        inbox.requireTransport({ botId, generation });
+        return json(res, { stopped: routing.stop(target) });
       }
     }
 

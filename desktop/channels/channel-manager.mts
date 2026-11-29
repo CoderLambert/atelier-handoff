@@ -349,6 +349,8 @@ export class ChannelManager {
       bindingId = access.binding.id;
     }
 
+    if (message.pairingOnly) return;
+
     if (this.sessionRouter && bindingId) {
       let routeResult;
       try {

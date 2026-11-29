@@ -3,7 +3,6 @@
  * @implementation 转发脱敏卡片并将按钮裁决提交给运行时，身份和请求版本由原有路由与审批服务校验。
  * @updated 2026-11-29T04:48:00+08:00
  */
-import type { ChannelSessionMapping } from '../../shared/channels.js';
 import { ChannelRuntimeError, type ChannelSessionTranslation } from './runtime-error.mjs';
 import type { ChannelServerClient } from './server-client.mjs';
 import type { ChannelAdapter, InboundMessage } from './types.mjs';
@@ -21,26 +20,16 @@ export class TelegramMobileApprovals {
     return this.client.setMobileApproval(input);
   }
 
-  async show(
-    message: InboundMessage,
-    mapping: ChannelSessionMapping,
-    bindingId: string,
-    runId: string,
-    permissionId: string,
+  async showRequest(
+    input: Parameters<ChannelServerClient['getMobileApproval']>[0],
     adapter: ChannelAdapter,
+    claim: () => Promise<boolean>,
+    signal?: AbortSignal,
   ) {
-    if (!message.privateChat || message.chatId !== message.senderId || !adapter.sendApproval)
-      return;
-    const { channel, chatId, routeRevision } = mapping;
-    const preview = await this.client.getMobileApproval({
-      channel,
-      chatId,
-      bindingId,
-      routeRevision,
-      runId,
-      permissionId,
-    });
-    if (!preview) return;
+    const { chatId } = input;
+    if (signal?.aborted || !adapter.sendApproval) return;
+    const preview = await this.client.getMobileApproval(input);
+    if (!preview || signal?.aborted || !(await claim()) || signal?.aborted) return;
     if (preview.kind === 'desktop') {
       await adapter.send(chatId, this.t('host.channels.sessionApprovalDesktop'));
       return;

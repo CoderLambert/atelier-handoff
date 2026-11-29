@@ -5,6 +5,7 @@
  */
 import { AppError, type RunEvent, type Session } from '../../../shared/types.js';
 import type { Runner } from '../../agent.js';
+import { queuedIntent } from '../runs/message-input.js';
 import { queueScopeChanged, type MessageQueue } from '../../message-queue.js';
 import type { Store } from '../../store.js';
 import type { StartRun } from '../runs/create-run.js';
@@ -22,8 +23,8 @@ export function createQueueScheduler({
   isShuttingDown,
   listenForRunEvents,
 }: {
-  store: Pick<Store, 'get' | 'events' | 'repos'>;
-  messageQueue: Pick<MessageQueue, 'heads' | 'block'>;
+  store: Pick<Store, 'get' | 'events' | 'repos' | 'transaction'>;
+  messageQueue: Pick<MessageQueue, 'heads' | 'block' | 'withdraw'>;
   runner: Pick<Runner, 'canInsertNext'>;
   liveInsertion: Pick<LiveInsertion, 'insertionMode' | 'insertLive'>;
   sessionDirectory(session: Session): string;
@@ -73,6 +74,19 @@ export function createQueueScheduler({
                 ].includes(error.code)
               )
                 continue;
+              if (error instanceof AppError && error.code === 'CHANNEL_ROUTE_CHANGED') {
+                const input = queuedIntent.safeParse(item.intent);
+                if (input.success && input.data.channelRoute) {
+                  const source = input.data.channelRoute.sourceId;
+                  store.transaction(() => {
+                    messageQueue.withdraw(item.session_id, item.id);
+                    if (source) store.repos.telegram.setAdmission(source, 'rejected');
+                  });
+                  queueChanged(item.session_id);
+                  wakeRequested = true;
+                  continue;
+                }
+              }
               const reason =
                 error instanceof AppError
                   ? error.code === queueScopeChanged

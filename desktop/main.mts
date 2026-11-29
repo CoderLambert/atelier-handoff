@@ -65,7 +65,6 @@ import { ChannelServerClient } from './channels/server-client.mjs';
 import { PairingGuard } from './channels/pairing-guard.mjs';
 import { SessionRouter } from './channels/session-router.mjs';
 import { TelegramMobileApprovals } from './channels/mobile-approvals.mjs';
-import { HarnessBridge } from './channels/harness-bridge.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const developmentLauncher = !app.isPackaged && process.env.ATELIER_DEV_LAUNCH === '1';
@@ -228,6 +227,9 @@ async function start(): Promise<void> {
   await loadWindow(owner, origin);
   if (!supervisor.connected || stopping) throw new DesktopHostError('host.failure.disconnected');
   focusWindow(owner);
+  void channelManager.restoreEnabledChannels().catch(() => {
+    console.error('[channels] Could not restore enabled channels.');
+  });
 }
 
 function rendererGone(): void {
@@ -239,6 +241,7 @@ function recover(reason: DesktopHostError): Promise<void> {
   return (recovery ??= (async () => {
     while (!stopping) {
       clearRuntimeWindow();
+      await channelManager.stopAll();
       await supervisor.stop();
       if (stopping) return;
       if (!(await retryRuntime(reason, lifecycle.signal))) {
@@ -297,20 +300,51 @@ const channelSecrets = new ChannelSecretStore(
   async (ciphertext) => (await safeStorage.decryptStringAsync(ciphertext)).result,
 );
 const channelConfigs = new ChannelConfigStore(regularProfile);
-const channelServerClient = new ChannelServerClient(() => runtimeConnection);
+const channelServerClient = new ChannelServerClient(
+  () => runtimeConnection,
+  () => desktopI18n.resolvedLanguage,
+);
 const channelPairingGuard = new PairingGuard(channelServerClient);
 const channelSessionRouter = new SessionRouter(channelServerClient, desktopT);
 const channelMobileApprovals = new TelegramMobileApprovals(channelServerClient, desktopT);
-const channelHarnessBridge = new HarnessBridge(
-  channelServerClient,
-  desktopT,
-  undefined,
-  undefined,
-  channelMobileApprovals,
-);
+const telegramAdapter = new TelegramAdapter({
+  lifecycle: channelServerClient,
+  showApprovals: async (identity, signal) => {
+    for (const { sourceId, ...request } of await channelServerClient.listTelegramApprovals(
+      identity,
+    )) {
+      if (signal.aborted) return;
+      await channelMobileApprovals
+        .showRequest(
+          request,
+          telegramAdapter,
+          () => channelServerClient.claimTelegramApproval(identity, sourceId, request.permissionId),
+          signal,
+        )
+        .catch(() => {});
+    }
+  },
+  translate: (key, values, locale) =>
+    (locale ? desktopI18n.getFixedT(locale, 'desktop') : desktopT)(key, {
+      code: values?.code ?? '',
+    }),
+  fetch: (input, init) =>
+    net.fetch(input instanceof URL ? input.href : input, {
+      ...init,
+      credentials: 'omit',
+      redirect: 'error',
+    }),
+});
+
 channelSessionRouter.setRunHooks({
-  stopActiveRun: (channel, chatId) => channelHarnessBridge.stopActiveRun(channel, chatId),
-  isRunActive: (channel, chatId) => channelHarnessBridge.isRunActive(channel, chatId),
+  stopActiveRun: async (channel, chatId) => {
+    const binding = (await channelServerClient.listBindings(channel)).find(
+      (item) => item.chatId === chatId,
+    );
+    return binding
+      ? telegramAdapter.stopCurrent({ channel, chatId, bindingId: binding.id })
+      : false;
+  },
 });
 const channelManager = new ChannelManager(channelSecrets, channelConfigs, {
   pairingGuard: channelPairingGuard,
@@ -318,23 +352,7 @@ const channelManager = new ChannelManager(channelSecrets, channelConfigs, {
   translate: desktopT,
   mobileApprovals: channelMobileApprovals,
 });
-channelManager.setRoutedHandler((message, mapping, adapter, bindingId) =>
-  channelHarnessBridge.enqueue(message, mapping, adapter, bindingId),
-);
-channelManager.registerAdapter(
-  new TelegramAdapter({
-    translate: (key, values, locale) =>
-      (locale ? desktopI18n.getFixedT(locale, 'desktop') : desktopT)(key, {
-        code: values?.code ?? '',
-      }),
-    fetch: (input, init) =>
-      net.fetch(input instanceof URL ? input.href : input, {
-        ...init,
-        credentials: 'omit',
-        redirect: 'error',
-      }),
-  }),
-);
+channelManager.registerAdapter(telegramAdapter);
 
 if (!app.requestSingleInstanceLock()) {
   if (developmentLauncher)
@@ -347,7 +365,16 @@ if (!app.requestSingleInstanceLock()) {
     const closeUpdate = bindLocalUpdate({
       profile: regularProfile,
       data: dataDir,
-      ready: () => Boolean(origin && window && !window.isDestroyed() && !window.webContents.isLoadingMainFrame() && supervisor.connected && !stopping && !recovery),
+      ready: () =>
+        Boolean(
+          origin &&
+          window &&
+          !window.isDestroyed() &&
+          !window.webContents.isLoadingMainFrame() &&
+          supervisor.connected &&
+          !stopping &&
+          !recovery,
+        ),
       browserBusy: browser.blocksDevelopmentRestart,
       reserve: () => supervisor.prepareDevelopmentRestart(),
       quit: () => app.quit(),
@@ -488,9 +515,6 @@ ${body}`,
           unbindChannelsIpc();
         });
         await start();
-        void channelManager.restoreEnabledChannels().catch((error: unknown) => {
-          console.error('[channels] Failed to restore enabled channels:', error);
-        });
         return;
       }
       if (

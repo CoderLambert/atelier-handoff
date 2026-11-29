@@ -143,6 +143,8 @@ export const channelActivitySchema = z.strictObject({
   running: z.number().int().nonnegative(),
   queued: z.number().int().nonnegative(),
   approvals: z.number().int().nonnegative(),
+  paused: z.number().int().nonnegative().optional(),
+  deliveryUncertain: z.number().int().nonnegative().optional(),
   activeRuns: z
     .array(
       z.strictObject({
@@ -174,6 +176,12 @@ export const channelSessionMessageSchema = channelPairingActionSchema.extend({
 export type ChannelSessionResolve = z.infer<typeof channelSessionResolveSchema>;
 export type ChannelSessionTarget = z.infer<typeof channelSessionTargetSchema>;
 export type ChannelSessionMessage = z.infer<typeof channelSessionMessageSchema>;
+
+export const channelQueueRouteSchema = channelBoundChatSchema.extend({
+  routeRevision: z.uuid(),
+  sourceId: z.uuid().optional(),
+});
+export type ChannelQueueRoute = z.infer<typeof channelQueueRouteSchema>;
 
 export type ChannelBoundChat = z.infer<typeof channelBoundChatSchema>;
 

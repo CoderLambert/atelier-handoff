@@ -602,14 +602,16 @@ test('migrates a v18 database and reopens a frozen thread without importing unre
         updatedAt: at,
         draft: emptyDraft(),
       });
-      previous.db.exec('DROP TABLE side_chats; PRAGMA user_version=18;');
+      previous.db.exec(
+        'DROP TABLE telegram_updates; DROP TABLE side_chats; PRAGMA user_version=18;',
+      );
     } finally {
       previous.close();
     }
     const upgraded = new Store(data);
     const childId = randomUUID();
     try {
-      assert.equal(upgraded.db.prepare('PRAGMA user_version').get()?.user_version, 19);
+      assert.equal(upgraded.db.prepare('PRAGMA user_version').get()?.user_version, 20);
       assert.equal(upgraded.get('sessions', id).title, 'Original');
       assert.deepEqual(upgraded.sideChats.listHiddenSessionIds(), []);
       upgraded.transaction(() => {

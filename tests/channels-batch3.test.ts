@@ -1,6 +1,6 @@
 /**
- * @file 验证 Batch 3：HarnessBridge 串行队列、1200ms 节流编辑、3800 字符分片、/stop 中止，以及 ChannelManager.broadcastToBound 定时任务推送。
- * @implementation 使用隔离目录与内存凭证验证桥接排队、节流、分片、取消和定时任务推送。
+ * @file 验证通道错误本地化及定时任务推送。
+ * @implementation 用内存凭证、隔离配置和消息替身核对定时推送开关及接收人。
  * @updated 2026-11-29T02:06:38+08:00
  */
 import assert from 'node:assert/strict';
@@ -11,19 +11,11 @@ import test from 'node:test';
 import type {
   ChannelBinding,
   ChannelId,
-  ChannelSessionMapping,
   ChannelStatus,
   ChannelTestResult,
 } from '../shared/channels.js';
-import type { RunEvent } from '../shared/types.js';
 import { ChannelManager } from '../desktop/channels/channel-manager.mjs';
-import { TelegramMobileApprovals } from '../desktop/channels/mobile-approvals.mjs';
 import { ChannelConfigStore } from '../desktop/channels/config-store.mjs';
-import {
-  HarnessBridge,
-  THINKING_PLACEHOLDER,
-  type HarnessBridgeClient,
-} from '../desktop/channels/harness-bridge.mjs';
 import { PairingGuard, type PairingBindingStore } from '../desktop/channels/pairing-guard.mjs';
 import { ChannelSecretStore } from '../desktop/channels/secret-store.mjs';
 import { memoryCredentials, unexpectedLegacyRead } from './channel-credential-fixture.js';
@@ -32,7 +24,6 @@ import { desktopI18n, desktopT } from '../desktop/host/i18n.mjs';
 import type {
   ChannelAdapter,
   ChannelStatusListener,
-  InboundMessage,
   InboundMessageHandler,
 } from '../desktop/channels/types.mjs';
 
@@ -80,152 +71,6 @@ class MockTelegramAdapter implements ChannelAdapter {
   }
 }
 
-const sampleMapping: ChannelSessionMapping = {
-  channel: 'telegram',
-  chatId: '100',
-  atelierSessionId: 'sess-100',
-  workspacePath: '/repo/demo',
-  projectId: 'proj-1',
-  routeRevision: 'revision',
-  assistantSessionId: null,
-  executionMode: 'edit',
-  updatedAt: new Date().toISOString(),
-};
-
-test('HarnessBridge sends a pending mobile approval once, even when SSE replays it', async () => {
-  const channelApprovals = new TelegramMobileApprovals(
-    {
-      async setMobileApproval() {},
-      async getMobileApproval(input) {
-        assert.equal(input.bindingId, 'binding');
-        assert.equal(input.permissionId, 'pending');
-        return { kind: 'mobile', command: 'mkdir reports', project: 'Fixture', token: 'opaque' };
-      },
-      async decideMobileApproval() {},
-    },
-    desktopT,
-  );
-  let listener: ((event: RunEvent) => void) | undefined;
-  const base = {
-    id: 1,
-    seq: 1,
-    runId: 'run',
-    sessionId: sampleMapping.atelierSessionId,
-    at: new Date().toISOString(),
-  };
-  const bridge = new HarnessBridge(
-    {
-      async isChannelBindingCurrent() {
-        return true;
-      },
-      async isChannelRouteCurrent() {
-        return true;
-      },
-      async startSessionMessage() {
-        const event = {
-          ...base,
-          type: 'permission.requested',
-          payload: { permissionId: 'pending' },
-        };
-        listener?.({ ...event, runId: 'unrelated' });
-        listener?.(event);
-        listener?.(event);
-        listener?.({ ...base, id: 2, type: 'run.finished', payload: { status: 'completed' } });
-        return { runId: 'run' };
-      },
-      async stopRun() {},
-      async getAssistantText() {
-        return 'done';
-      },
-      subscribeEvents(onEvent) {
-        listener = onEvent;
-        return () => {
-          listener = undefined;
-        };
-      },
-    },
-    desktopT,
-    undefined,
-    undefined,
-    channelApprovals,
-  );
-  const offers: { chatId: string; text: string; token: string }[] = [];
-  class ApprovalAdapter extends MockTelegramAdapter {
-    async sendApproval(chatId: string, text: string, token: string) {
-      offers.push({ chatId, text, token });
-    }
-  }
-  await bridge.enqueue(
-    { ...makeInbound('Create a directory'), privateChat: true },
-    sampleMapping,
-    new ApprovalAdapter(),
-    'binding',
-  );
-  assert.equal(offers.length, 1);
-  assert.equal(offers[0]?.chatId, sampleMapping.chatId);
-  assert.match(offers[0]?.text ?? '', /Fixture[\s\S]*mkdir reports/);
-  assert.equal(offers[0]?.token, 'opaque');
-});
-
-test('HarnessBridge stops delivering remaining chunks when a route changes mid-send', async () => {
-  let current = true;
-  let onEvent: ((event: RunEvent) => void) | undefined;
-  let started = 0;
-  const bridge = new HarnessBridge(
-    {
-      async isChannelRouteCurrent() {
-        return current;
-      },
-      async isChannelBindingCurrent() {
-        return true;
-      },
-      async startSessionMessage() {
-        started++;
-        onEvent?.({
-          id: 1,
-          seq: 1,
-          runId: 'run',
-          sessionId: sampleMapping.atelierSessionId,
-          type: 'run.finished',
-          at: new Date().toISOString(),
-          payload: { status: 'completed' },
-        });
-        return { runId: 'run' };
-      },
-      async stopRun() {},
-      async getAssistantText() {
-        return 'A'.repeat(3800) + 'B'.repeat(100);
-      },
-      subscribeEvents(listener) {
-        onEvent = listener;
-        return () => {
-          onEvent = undefined;
-        };
-      },
-    },
-    desktopT,
-  );
-  class SwitchingAdapter extends MockTelegramAdapter {
-    override async edit(chatId: string, messageId: string, text: string) {
-      await super.edit(chatId, messageId, text);
-      current = false;
-    }
-  }
-  const adapter = new SwitchingAdapter();
-  const first = bridge.enqueue(makeInbound('First'), sampleMapping, adapter, 'binding');
-  const stale = bridge.enqueue(makeInbound('Stale'), sampleMapping, adapter, 'binding');
-  await Promise.all([first, stale]);
-  assert.deepEqual(
-    adapter.sent.map(({ text }) => text),
-    [THINKING_PLACEHOLDER],
-  );
-  assert.deepEqual(
-    adapter.edits.map(({ text }) => text),
-    ['A'.repeat(3800)],
-  );
-  assert.equal(started, 1);
-});
-
 test('English Telegram route failures use the typed runtime error code', async () => {
   await desktopI18n.changeLanguage('en');
   try {
@@ -239,166 +84,6 @@ test('English Telegram route failures use the typed runtime error code', async (
   } finally {
     await desktopI18n.changeLanguage('zh-CN');
   }
-});
-
-function makeInbound(text: string, chatId = '100'): InboundMessage {
-  return {
-    channel: 'telegram',
-    chatId,
-    senderId: chatId,
-    senderName: 'Tester',
-    senderUsername: 'tester',
-    text,
-    messageId: '1',
-    receivedAt: new Date().toISOString(),
-  };
-}
-
-test('HarnessBridge sends placeholder, throttles edits, auto-chunks >3800 chars, and flushes final output', async () => {
-  const listeners = new Set<(event: RunEvent) => void>();
-  let assistantText = '';
-  let seq = 0;
-
-  const emit = (runId: string, type: string, payload: Record<string, unknown> = {}) => {
-    seq += 1;
-    const ev: RunEvent = {
-      id: seq,
-      runId,
-      sessionId: 'sess-100',
-      seq,
-      type,
-      at: new Date().toISOString(),
-      payload,
-    };
-    for (const l of listeners) l(ev);
-  };
-
-  const client: HarnessBridgeClient = {
-    async isChannelBindingCurrent() {
-      return true;
-    },
-    async isChannelRouteCurrent() {
-      return true;
-    },
-    async startSessionMessage() {
-      return { runId: 'run-1' };
-    },
-    async stopRun() {},
-    async getAssistantText() {
-      return assistantText;
-    },
-    subscribeEvents(onEvent) {
-      listeners.add(onEvent);
-      return () => listeners.delete(onEvent);
-    },
-  };
-
-  // Use 40ms throttle in unit test for fast deterministic verification
-  const bridge = new HarnessBridge(client, desktopT, 40, 3800);
-  const adapter = new MockTelegramAdapter();
-
-  const turnPromise = bridge.enqueue(
-    makeInbound('写一份长报告'),
-    sampleMapping,
-    adapter,
-    'binding',
-  );
-  await new Promise((r) => setTimeout(r, 15));
-
-  assert.equal(adapter.sent.length, 1);
-  assert.equal(adapter.sent[0]?.text, THINKING_PLACEHOLDER);
-
-  // Rapid bursts should coalesce into throttled edits
-  assistantText = '第一段内容...';
-  emit('run-1', 'message.delta');
-  assistantText = '第一段内容...第二段内容...';
-  emit('run-1', 'message.delta');
-  await new Promise((r) => setTimeout(r, 60));
-
-  assert.equal(adapter.edits.length, 1);
-  assert.equal(adapter.edits[0]?.text, '第一段内容...第二段内容...');
-
-  // Final output exceeds 3800 chars -> edits first message and sends second chunk
-  assistantText = `${'A'.repeat(3000)}\n${'B'.repeat(1500)}`;
-  emit('run-1', 'run.finished', { status: 'completed' });
-  await turnPromise;
-
-  assert.equal(adapter.sent.length, 2);
-  assert.ok(adapter.edits.at(-1)!.text.length <= 3800);
-  assert.ok(adapter.sent[1]!.text.includes('B'));
-});
-
-test('HarnessBridge enforces per-chatId serial queue and supports /stop abort', async () => {
-  const listeners = new Set<(event: RunEvent) => void>();
-  const startedOrder: string[] = [];
-  const stoppedRuns: string[] = [];
-  let seq = 0;
-
-  const emit = (runId: string, type: string, payload: Record<string, unknown> = {}) => {
-    seq += 1;
-    for (const l of listeners) {
-      l({
-        id: seq,
-        runId,
-        sessionId: 'sess-100',
-        seq,
-        type,
-        at: new Date().toISOString(),
-        payload,
-      });
-    }
-  };
-
-  const client: HarnessBridgeClient = {
-    async isChannelBindingCurrent() {
-      return true;
-    },
-    async isChannelRouteCurrent() {
-      return true;
-    },
-    async startSessionMessage(_sessionId, text) {
-      const runId = `run-${startedOrder.length + 1}`;
-      startedOrder.push(`${runId}:${text}`);
-      return { runId };
-    },
-    async stopRun(runId) {
-      stoppedRuns.push(runId);
-      emit(runId, 'run.finished', { status: 'canceled' });
-    },
-    async getAssistantText(_sessionId, runId) {
-      return runId === 'run-2' ? '第二条已完成' : '';
-    },
-    subscribeEvents(onEvent) {
-      listeners.add(onEvent);
-      return () => listeners.delete(onEvent);
-    },
-  };
-
-  const bridge = new HarnessBridge(client, desktopT, 30, 3800);
-  const adapter = new MockTelegramAdapter();
-
-  const p1 = bridge.enqueue(makeInbound('任务一'), sampleMapping, adapter, 'binding');
-  const p2 = bridge.enqueue(makeInbound('任务二'), sampleMapping, adapter, 'binding');
-
-  await new Promise((r) => setTimeout(r, 15));
-  // Only task 1 should have started; task 2 waits in the serial queue
-  assert.deepEqual(startedOrder, ['run-1:任务一']);
-  assert.equal(bridge.isRunActive('telegram', '100'), true);
-
-  // /stop aborts task 1 immediately
-  const stopped = await bridge.stopActiveRun('telegram', '100');
-  assert.equal(stopped, true);
-  assert.deepEqual(stoppedRuns, ['run-1']);
-  await p1;
-
-  // Now task 2 starts
-  await new Promise((r) => setTimeout(r, 15));
-  assert.deepEqual(startedOrder, ['run-1:任务一', 'run-2:任务二']);
-  emit('run-2', 'run.finished', { status: 'completed' });
-  await p2;
-
-  assert.equal(bridge.isRunActive('telegram', '100'), false);
-  assert.equal(adapter.edits.at(-1)?.text, '第二条已完成');
 });
 
 test('ChannelManager.broadcastToBound delivers scheduled task results only when enabled', async () => {

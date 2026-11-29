@@ -18,6 +18,23 @@ const mobileApprovalKey = (bindingId: string) => `channel-mobile-approval:${bind
 
 export function channelRepository(orm: BetterSQLite3Database) {
   return {
+    telegramSetting(key: string) {
+      return orm
+        .select({ value: settings.value })
+        .from(settings)
+        .where(eq(settings.key, `telegram-transport:${key}`))
+        .get()?.value;
+    },
+
+    putTelegramSetting(key: string, value: string) {
+      const storedKey = `telegram-transport:${key}`;
+      orm
+        .insert(settings)
+        .values({ key: storedKey, value })
+        .onConflictDoUpdate({ target: settings.key, set: { value } })
+        .run();
+    },
+
     mobileApprovalRevision(bindingId: string): string | undefined {
       return orm
         .select({ revision: settings.value })

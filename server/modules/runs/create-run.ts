@@ -4,7 +4,8 @@
  * @updated 2026-11-29T04:09:58+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { channelAssistantProjectId } from '../../../shared/channels.js';
+import { channelAssistantProjectId, type ChannelQueueRoute } from '../../../shared/channels.js';
+import { requireChannelQueueRoute } from '../channels/queue-route.js';
 import {
   AppError,
   activeStatuses,
@@ -128,15 +129,16 @@ export function createRunStarter({
     pending?: PendingSessionMessage,
     {
       reviewScope = false,
-      channelRoute,
+      channelRoute: requestedChannelRoute,
+      validateChannelAdmission,
       command,
     }: {
       reviewScope?: boolean;
-      channelRoute?: { revision: string; validate(): void };
+      channelRoute?: ChannelQueueRoute;
+      validateChannelAdmission?: () => void;
       command?: { kind: 'plan' | 'implement-plan'; accept?(workspacePath: string): void };
     } = {},
   ): Promise<SendSessionMessageResult> {
-    const validateChannelRoute = channelRoute?.validate;
     if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
     if (isSessionDeleting(sessionId)) throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
     const assertNotConfiguring = () => {
@@ -145,6 +147,10 @@ export function createRunStarter({
     };
     assertNotConfiguring();
     const intent = pending ? queuedIntent.parse(pending.intent) : undefined;
+    const channelRoute = intent?.channelRoute ?? requestedChannelRoute;
+    const validateChannelRoute = channelRoute
+      ? () => requireChannelQueueRoute(store, channelRoute, sessionId)
+      : undefined;
     const request = intent?.request ?? sessionMessageInput.parse(raw);
     if (Boolean(request.purpose) !== (command?.kind === 'plan'))
       throw new AppError('SESSION_COMMAND_REQUIRED', '请通过会话命令启动规划。', 400);
@@ -171,6 +177,7 @@ export function createRunStarter({
         '独立通道会话只接收文字，不开放项目工具。',
         403,
       );
+    validateChannelAdmission?.();
     validateChannelRoute?.();
     const key = `${sessionId}:${command ? `command:${command.kind}:` : ''}${request.idempotencyKey}`;
     const { extensionSelections: selected, ...requestBase } = request;
@@ -217,8 +224,11 @@ export function createRunStarter({
     if (session.status !== 'active')
       throw new AppError('SESSION_ARCHIVED', '请先恢复归档会话。', 409);
     const project = store.get('projects', session.projectId);
-    const canDeferSide = Boolean(
-      sideChat && !sideChat.promoted && !pending && !retryOf && !command,
+    const canDeferLease = Boolean(
+      (channelRoute?.sourceId || (sideChat && !sideChat.promoted)) &&
+      !pending &&
+      !retryOf &&
+      !command,
     );
     const isLeaseBusy = (error: unknown) =>
       error instanceof AppError && error.code === 'GIT_DIRECTORY_BUSY';
@@ -226,7 +236,7 @@ export function createRunStarter({
     const workspacePath = discussion
       ? project.path
       : await worktrees.resolveSession(session).catch((error: unknown) => {
-          if (!canDeferSide || !isLeaseBusy(error)) throw error;
+          if (!canDeferLease || !isLeaseBusy(error)) throw error;
           leaseBusy = true;
           return worktrees.directory(session);
         });
@@ -298,6 +308,7 @@ export function createRunStarter({
     }
     const planned = initialScope();
     const validateSession = (checkLease = true) => {
+      validateChannelAdmission?.();
       validateChannelRoute?.();
       if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
       if (isSessionDeleting(sessionId))
@@ -328,15 +339,19 @@ export function createRunStarter({
         ),
       );
     const sendToQueue = (latest: Session): SendSessionMessageResult => {
-      if (command || store.repos.runs.findActiveBySession(sessionId)?.purpose === 'plan-proposal')
+      if (
+        command ||
+        (!channelRoute?.sourceId &&
+          store.repos.runs.findActiveBySession(sessionId)?.purpose === 'plan-proposal')
+      )
         throw new AppError('SESSION_COMMAND_BUSY', '请等待当前任务和队列结束。', 409);
-      if (validateChannelRoute)
-        throw new AppError('CHANNEL_SESSION_BUSY', '此会话正在桌面端处理任务，请稍后重发。', 409);
       for (const id of request.attachmentIds) {
         const attachment = store.get('attachments', id);
         if (attachment.sessionId !== sessionId || attachment.removed)
           throw new AppError('CONTEXT_DENIED', '附件状态已变化，请重新选择。', 409);
       }
+      if (channelRoute?.sourceId && store.repos.telegram.countQueued(sessionId) >= 20)
+        throw new AppError('TELEGRAM_QUEUE_FULL', 'Telegram queue is full.', 409);
       const queuedMessage = messageQueue.enqueue(
         sessionId,
         key,
@@ -350,8 +365,14 @@ export function createRunStarter({
           skillScope: bundle?.skillScope,
           skillIds: planned.skills.map(({ id }) => id),
           ...(side && { sideChatRouteKey: side.metadata.routeKey }),
+          ...(channelRoute && { channelRoute }),
         },
       );
+      if (
+        channelRoute?.sourceId &&
+        store.repos.telegram.setAdmission(channelRoute.sourceId, 'queued', queuedMessage.id) !== 1
+      )
+        throw new AppError('TELEGRAM_RECEIPT_CHANGED', 'Telegram admission changed.', 409, true);
       accepted(latest);
       const candidate = store.repos.runs.findActiveBySession(sessionId);
       const active =
@@ -366,13 +387,13 @@ export function createRunStarter({
       !pending && !retryOf && (sameSessionRunning(sessionId) || messageQueue.hasPending(sessionId));
     const defer = () => {
       const result = store.transaction(
-        () => existingReceipt() ?? sendToQueue(validateSession(!canDeferSide)),
+        () => existingReceipt() ?? sendToQueue(validateSession(!canDeferLease)),
       );
       queueChanged(sessionId);
       wakeQueue();
       return result;
     };
-    if (leaseBusy || shouldQueue()) return defer();
+    if (leaseBusy || shouldQueue() || (channelRoute?.sourceId && !pending)) return defer();
     if (intent && !reviewScope && planned.scope !== intent.scope)
       throw new AppError(queueScopeChanged, '排队时的授权范围已变化，请复核后继续。', 409);
     if (probeGateway && !(await connection(selectedConfig, usingMagpie)).available)
@@ -398,7 +419,7 @@ export function createRunStarter({
         if ((await worktrees.resolveSession(session)) !== workspacePath)
           throw gitError('WORKTREE_CHANGED', '工作树已变化，请重新发送。');
       } catch (error) {
-        if (canDeferSide && isLeaseBusy(error)) return defer();
+        if (canDeferLease && isLeaseBusy(error)) return defer();
         throw error;
       }
     }
@@ -408,7 +429,7 @@ export function createRunStarter({
       ...(side && { sideChat: side.metadata, literalInitialPrompt: true as const }),
       ...(command?.kind === 'implement-plan' ? { literalInitialPrompt: true as const } : {}),
       ...(request.purpose ? { purpose: request.purpose } : {}),
-      ...(channelRoute ? { channelRouteRevision: channelRoute.revision } : {}),
+      ...(channelRoute ? { channelRouteRevision: channelRoute.routeRevision } : {}),
       id: randomUUID(),
       sessionId,
       projectId: project.id,
@@ -439,13 +460,13 @@ export function createRunStarter({
     const raced = store.transaction(() => {
       const duplicate = existingReceipt();
       if (duplicate) return duplicate;
-      const latest = validateSession(!canDeferSide);
+      const latest = validateSession(!canDeferLease);
       const currentScope = recheckScope();
       if (currentScope.scope !== planned.scope)
         throw new AppError(queueScopeChanged, '智能体、扩展或浏览器授权已变化。请重新发送。', 409);
       if (shouldQueue()) return sendToQueue(latest);
       try {
-        if (!discussion && canDeferSide) worktrees.assertUnlocked(workspacePath);
+        if (!discussion && canDeferLease) worktrees.assertUnlocked(workspacePath);
         assertExecutionSlot(sessionId, workspacePath);
       } catch (error) {
         if (
@@ -490,6 +511,11 @@ export function createRunStarter({
       if (!pending) accepted(latest);
       else store.update('sessions', sessionId, { updatedAt: now() });
       store.runReceipts.insert(key, bodyHash, run.id);
+      if (
+        channelRoute?.sourceId &&
+        store.repos.telegram.setAdmission(channelRoute.sourceId, 'running', null, run.id) !== 1
+      )
+        throw new AppError('TELEGRAM_RECEIPT_CHANGED', 'Telegram admission changed.', 409, true);
       return undefined;
     });
     if (raced) {
