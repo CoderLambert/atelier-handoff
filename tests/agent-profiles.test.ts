@@ -4,6 +4,7 @@
  * @updated 2026-11-20T14:44:21+08:00
  */
 import assert from 'node:assert/strict';
+import { seedLegacySkill } from './fixtures/legacy-skill.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -76,30 +77,16 @@ test('project agents bind immutable revisions and combine only authorized Skill 
     const { project } = await api('/api/projects', 'POST', { path: workspace }, 201);
     const { project: other } = await api('/api/projects', 'POST', { path: otherWorkspace }, 201);
     const endpoint = `/api/projects/${project.id}`;
-    const { item: skill } = await api(
-      `${endpoint}/extensions`,
-      'POST',
-      {
-        kind: 'skill',
-        name: 'meeting-notes',
-        description: 'Organize decisions and sources',
-        body: 'Use a source list.',
-        enabled: true,
-      },
-      201,
-    );
-    const { item: extra } = await api(
-      `${endpoint}/extensions`,
-      'POST',
-      {
-        kind: 'skill',
-        name: 'unlisted',
-        description: 'Separate skill',
-        body: 'This skill is outside the profile.',
-        enabled: true,
-      },
-      201,
-    );
+    const skill = seedLegacySkill(app.store, project.id, {
+      name: 'meeting-notes',
+      description: 'Organize decisions and sources',
+      body: 'Use a source list.',
+    });
+    const extra = seedLegacySkill(app.store, project.id, {
+      name: 'unlisted',
+      description: 'Separate skill',
+      body: 'This skill is outside the profile.',
+    });
     const transport = { type: 'stdio', command: process.execPath, args: [fixture], envNames: [] };
     const mcp = app.store.put('extensions', {
       id: randomUUID(),

@@ -60,21 +60,25 @@ export function SkillIdentity({ item }: { item: SkillInheritanceItem }) {
   );
 }
 
-export function SkillAvailability({ item }: { item: SkillInheritanceItem }) {
+export function SkillAvailability({ item, showName = false }: { item: SkillInheritanceItem; showName?: boolean }) {
   const { t } = useUiTranslation('extensions');
   const reason =
     item.reason === 'not-native' && item.source === 'workspace'
       ? 'inheritance.reasonWorkspaceMode'
       : item.reason && reasonLabels[item.reason];
+  const status = (
+    <Badge variant={item.effective === 'off' ? 'secondary' : item.effective === 'auto' ? 'success' : 'outline'}>
+      {t(statusLabels[item.effective])}
+    </Badge>
+  );
   return (
     <div className="flex flex-col items-start gap-1.5">
-      <Badge
-        variant={
-          item.effective === 'off' ? 'secondary' : item.effective === 'auto' ? 'success' : 'outline'
-        }
-      >
-        {t(statusLabels[item.effective])}
-      </Badge>
+      {showName ? (
+        <div className="session-skills-identity">
+          <strong className="session-skills-name">{item.name}</strong>
+          {status}
+        </div>
+      ) : status}
       {reason ? <p className="text-xs text-muted-foreground">{t(reason)}</p> : null}
       {!item.manual && item.effective !== 'off' ? (
         <p className="text-xs text-muted-foreground">{t('extensions.manualUnsupported')}</p>

@@ -37,7 +37,7 @@ test(
         import { PublicImport } from '@/features/extensions/public-import';
         uiI18n.changeLanguage('en').then(() => createRoot(document.getElementById('app')).render(
           <QueryClientProvider client={new QueryClient()}>
-            <PublicImport projectId="fixture" projectName="Fixture" kind="skill" onClose={() => {}} onSaved={() => {}} />
+            <PublicImport scope={{ type: 'global' }} kind="skill" onClose={() => {}} onSaved={() => {}} />
           </QueryClientProvider>
         ));
       `,
@@ -84,11 +84,11 @@ test(
       const page = await browser.newPage();
       page.setDefaultTimeout(3000);
       await page.route('**/api/**', async (route) => {
-        const url = route.request().url();
-        if (url.endsWith('/api/bootstrap'))
-          return route.fulfill({ json: { csrfToken: 'fixture' } });
-        if (url.endsWith('/github-connection')) return route.fulfill({ json: { login: null } });
-        if (url.endsWith('/public-preview')) {
+        const { pathname } = new URL(route.request().url());
+        if (pathname === '/api/bootstrap') return route.fulfill({ json: { csrfToken: 'fixture' } });
+        if (pathname === '/api/extensions/github-connection')
+          return route.fulfill({ json: { login: null } });
+        if (pathname === '/api/skills/public-preview') {
           const input = route.request().postDataJSON();
           if (input.source === source) return route.fulfill({ json: { items: entries } });
           if (input.source === ambiguousSource)
@@ -112,7 +112,7 @@ test(
             },
           });
         }
-        if (url.endsWith('/public-import')) {
+        if (pathname === '/api/skills/public-import') {
           imported.push(route.request().postDataJSON());
           return route.fulfill({
             json: {
@@ -145,7 +145,7 @@ test(
       await agents.click();
       assert.equal(await agents.getAttribute('aria-pressed'), 'true');
       await install.click();
-      await page.getByRole('dialog', { name: 'Imported into the current project' }).waitFor();
+      await page.getByRole('dialog', { name: 'Imported into the app library' }).waitFor();
       assert.equal(imported.length, 1);
       assert.equal(imported[0]?.key, entries[1]?.key);
       assert.deepEqual(imported[0]?.github, entries[1]?.github);

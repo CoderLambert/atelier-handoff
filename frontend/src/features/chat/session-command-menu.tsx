@@ -1,15 +1,8 @@
 /**
- * @file 提供会话命令的紧凑工具栏按钮、内联模式条与斜杠补全浮层。
- * @implementation 用单输入框内联模式和斜杠补全替代独立双输入框与简陋下拉菜单。
- * @updated 2026-11-29T18:30:00+08:00
+ * @file 提供会话规划命令按钮和输入区内联状态条。
+ * @implementation 展示规划命令的激活、阻塞、进行中及错误状态，并提供退出操作。
+ * @updated 2026-11-30T02:49:00+08:00
  */
-import {
-  useEffect,
-  useImperativeHandle,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type Ref,
-} from 'react';
 import { ClipboardList, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
@@ -28,26 +21,6 @@ export type SessionCommandsHandle = Pick<
   | 'clearError'
   | 'submit'
 >;
-
-export interface SlashCommandPopoverHandle {
-  handleKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): boolean;
-}
-
-const COMMAND_ITEMS: Array<{
-  name: 'plan';
-  slash: string;
-  labelKey: 'commands.planShort';
-  descKey: 'commands.planShortHelp';
-  icon: typeof ClipboardList;
-}> = [
-  {
-    name: 'plan',
-    slash: '/plan',
-    labelKey: 'commands.planShort',
-    descKey: 'commands.planShortHelp',
-    icon: ClipboardList,
-  },
-];
 
 export function SessionCommandButtons({
   activeCommand,
@@ -134,151 +107,19 @@ function SessionCommandBar({
   );
 }
 
-export function SlashCommandPopover({
-  query,
-  planPending,
-  onSelect,
-  onDismiss,
-  keyHandlerRef,
-}: {
-  query: string | null;
-  planPending: boolean;
-  onSelect: (name: 'plan') => void;
-  onDismiss: () => void;
-  keyHandlerRef: Ref<SlashCommandPopoverHandle>;
-}) {
-  const { t } = useUiTranslation('chat');
-  const [selectedIndex, setSelectedIndex] = useState(0);
-
-  const visibleItems =
-    query === null
-      ? []
-      : COMMAND_ITEMS.filter(
-          (item) =>
-            item.name.startsWith(query) ||
-            item.slash.slice(1).startsWith(query) ||
-            t(item.labelKey).toLowerCase().includes(query),
-        );
-
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [query]);
-
-  const activeIndex = visibleItems.length ? Math.min(selectedIndex, visibleItems.length - 1) : 0;
-
-  useImperativeHandle(
-    keyHandlerRef,
-    () => ({
-      handleKeyDown(event) {
-        if (!visibleItems.length) return false;
-        if (event.key === 'ArrowDown') {
-          event.preventDefault();
-          setSelectedIndex((prev) => (prev + 1) % visibleItems.length);
-          return true;
-        }
-        if (event.key === 'ArrowUp') {
-          event.preventDefault();
-          setSelectedIndex((prev) => (prev - 1 + visibleItems.length) % visibleItems.length);
-          return true;
-        }
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          onDismiss();
-          return true;
-        }
-        if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
-          const item = visibleItems[activeIndex];
-          if (!item) return false;
-          const disabled = planPending;
-          if (disabled) return true;
-          event.preventDefault();
-          onSelect(item.name);
-          return true;
-        }
-        return false;
-      },
-    }),
-    [activeIndex, onDismiss, onSelect, planPending, visibleItems],
-  );
-
-  if (!visibleItems.length) return null;
-
-  return (
-    <div className="slash-command-popover" role="listbox" aria-label={t('commands.menu')}>
-      {visibleItems.map((item, index) => {
-        const Icon = item.icon;
-        const disabled = planPending;
-        const active = index === activeIndex;
-        return (
-          <button
-            key={item.name}
-            type="button"
-            role="option"
-            aria-selected={active}
-            disabled={disabled}
-            className={cn('slash-command-item', active && 'is-selected')}
-            onMouseEnter={() => setSelectedIndex(index)}
-            onMouseDown={(event) => {
-              event.preventDefault();
-              if (!disabled) onSelect(item.name);
-            }}
-          >
-            <span className="slash-command-icon" aria-hidden="true">
-              <Icon />
-            </span>
-            <span className="slash-command-body">
-              <span className="slash-command-title-row">
-                <span className="slash-command-title">{t(item.labelKey)}</span>
-                <code className="slash-command-tag">{item.slash}</code>
-              </span>
-              <span className="slash-command-desc">{t(item.descKey)}</span>
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-export function SessionCommandOverlay({
-  commands,
-  slashQuery,
-  visibleCommand,
-  statusId,
-  keyHandlerRef,
-  onSelect,
-  onExit,
-}: {
+export function SessionCommandOverlay({ commands, visibleCommand, statusId, onExit }: {
   commands?: SessionCommandsHandle;
-  slashQuery: string | null;
   visibleCommand: 'plan' | null;
   statusId: string;
-  keyHandlerRef: Ref<SlashCommandPopoverHandle>;
-  onSelect: (name: 'plan') => void;
   onExit: () => void;
 }) {
-  if (!commands) return null;
-  return (
-    <>
-      {slashQuery !== null ? (
-        <SlashCommandPopover
-          query={slashQuery}
-          planPending={commands.planPending}
-          keyHandlerRef={keyHandlerRef}
-          onSelect={onSelect}
-          onDismiss={onExit}
-        />
-      ) : null}
-      {visibleCommand ? (
-        <SessionCommandBar
-          activeCommand={visibleCommand}
-          planBlocked={commands.planBlocked}
-          planPending={commands.planPending}
-          error={commands.commandError}
-          statusId={statusId}
-          onClose={onExit}
-        />
-      ) : null}
-    </>
-  );
+  if (!commands || !visibleCommand) return null;
+  return <SessionCommandBar
+    activeCommand={visibleCommand}
+    planBlocked={commands.planBlocked}
+    planPending={commands.planPending}
+    error={commands.commandError}
+    statusId={statusId}
+    onClose={onExit}
+  />;
 }

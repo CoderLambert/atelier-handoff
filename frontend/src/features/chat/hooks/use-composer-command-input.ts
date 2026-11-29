@@ -1,13 +1,13 @@
 /**
- * @file 将桌面命令输入与会话草稿分开。
- * @implementation 激活命令模式或输入斜杠前缀时仅保留组件临时文本；退出或提交后无损恢复原草稿。
- * @updated 2026-11-29T18:30:00+08:00
+ * @file 区分桌面规划命令的临时输入与会话草稿。
+ * @implementation 对活动命令模式和被识别为临时命令的文本维护独立状态，并在草稿发生外部变化时丢弃过期覆盖。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import { useState } from 'react';
 import { isTransientCommandText, parsePlanCommand } from '../session-command-model';
 
 export function useComposerCommandInput(
-  draftText: string,
+  getDraftText: () => string,
   enabled: boolean,
   activeCommand: 'plan' | null,
   writeDraft: (text: string) => void,
@@ -15,6 +15,7 @@ export function useComposerCommandInput(
   const [override, setOverride] = useState<{ text: string; previousDraft: string }>();
   const [modeText, setModeText] = useState<{ command: 'plan'; text: string }>();
 
+  const draftText = getDraftText();
   const inMode = enabled && activeCommand !== null;
   const currentModeText = inMode && modeText?.command === activeCommand ? modeText.text : '';
   const slashOverride =
@@ -27,19 +28,21 @@ export function useComposerCommandInput(
       ? trimmedStart.slice(1).toLowerCase()
       : null;
 
-  const parsedInline = !inMode && enabled ? parsePlanCommand(text) : null;
-  const resolvedCommand = inMode
-    ? activeCommand && currentModeText.trim()
-      ? { name: activeCommand, argument: currentModeText.trim() }
-      : null
-    : parsedInline;
+  const resolve = (value: string) => {
+    if (!enabled) return null;
+    if (inMode) return activeCommand && value.trim()
+      ? { name: activeCommand, argument: value.trim() }
+      : null;
+    return parsePlanCommand(value);
+  };
 
   return {
     text,
     inMode,
     activeCommand: inMode ? activeCommand : null,
     slashQuery,
-    command: resolvedCommand,
+    command: resolve(text),
+    resolve,
     transient: Boolean(inMode || slashOverride),
     blocksAttachments(pastedText: string) {
       return Boolean(inMode || slashOverride || (enabled && parsePlanCommand(pastedText)));
@@ -54,7 +57,7 @@ export function useComposerCommandInput(
         return;
       }
       if (enabled && isTransientCommandText(next)) {
-        setOverride({ text: next, previousDraft: draftText });
+        setOverride({ text: next, previousDraft: getDraftText() });
         return;
       }
       setOverride(undefined);

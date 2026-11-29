@@ -8,8 +8,9 @@ import type { Draft, SendSessionMessageResult } from '@shared/types';
 import { api } from '@/api/client';
 import { sessionKeys } from './keys';
 
-export type SessionMessageBody = Omit<Draft, 'messageQuotes'> & {
+export type SessionMessageBody = Omit<Draft, 'messageQuotes' | 'composerReferences'> & {
   idempotencyKey: string;
+  slashSelectionId?: string;
   approvalMode?: 'automatic';
   maxSearchChargeFen?: number;
 };

@@ -5,7 +5,7 @@
  */
 import { AppError, type Session } from '../../../shared/types.js';
 import type { Runner } from '../../agent.js';
-import { queueScopeChanged, type MessageQueue } from '../../message-queue.js';
+import { queueExtensionResend, queueScopeChanged, type MessageQueue } from '../../message-queue.js';
 import type { Store } from '../../store.js';
 import type { DevelopmentWorktrees } from '../git/development-worktrees.js';
 import type { StartRun } from '../runs/create-run.js';
@@ -22,7 +22,10 @@ export function createQueueActions({
   wakeQueue,
 }: {
   store: Pick<Store, 'get' | 'gitWorktrees' | 'repos'>;
-  messageQueue: Pick<MessageQueue, 'pending' | 'prioritize' | 'withdraw' | 'resume' | 'snapshot'>;
+  messageQueue: Pick<
+    MessageQueue,
+    'pending' | 'prioritize' | 'withdraw' | 'resume' | 'snapshot' | 'block'
+  >;
   runner: Pick<Runner, 'stop'>;
   liveInsertion: Pick<LiveInsertion, 'insertionAction' | 'insertLive'>;
   worktrees: Pick<DevelopmentWorktrees, 'resolveSession'>;
@@ -72,11 +75,19 @@ export function createQueueActions({
         throw new AppError('SESSION_ARCHIVED', '请先恢复归档会话。', 409);
       if (store.gitWorktrees.forSession(id)) await worktrees.resolveSession(session);
       const head = messageQueue.snapshot(id).items.find((item) => !item.delivery);
+      const cannotResume = () => new AppError('QUEUE_EXTENSION_STALE', queueExtensionResend, 409);
+      if (head?.error === queueExtensionResend) throw cannotResume();
       if (reviewItemId) {
         const item = messageQueue.pending(id, reviewItemId);
         if (!item || head?.id !== reviewItemId || !head.scopeChanged)
           throw new AppError('QUEUE_CHANGED', '待复核的队列消息已变化。', 409);
-        await createRun(id, undefined, null, item, { reviewScope: true });
+        try {
+          await createRun(id, undefined, null, item, { reviewScope: true });
+        } catch (error) {
+          if (!(error instanceof AppError) || error.code !== 'EXTENSION_CHANGED') throw error;
+          if (messageQueue.block(item, queueExtensionResend)) notify(id);
+          throw cannotResume();
+        }
       } else {
         if (head?.scopeChanged)
           throw new AppError(queueScopeChanged, '请复核当前授权后继续这条消息。', 409);

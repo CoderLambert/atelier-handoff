@@ -366,7 +366,8 @@ test('HTTP snapshots retain v5 contents, rowid order, attachment visibility, que
       const firstQueue: SessionMessageQueue = {
         items: [
           { ...priority, error: 'Keep this error', insertion: 'priority' },
-          { ...ordinary, insertion: 'live' },
+          // Pre-fingerprint queue intents can only be prioritized, not inserted live.
+          { ...ordinary, insertion: 'priority' },
         ],
         paused: true,
       };

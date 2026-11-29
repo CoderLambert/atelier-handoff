@@ -205,15 +205,8 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         taskPlanSteps.parse(args.todos);
       } else if (event.tool_name === 'Skill') {
         const skill = typeof args.skill === 'string' ? candidates.get(args.skill) : undefined;
-        if (
-          event.agent_id ||
-          (!skill &&
-            (!native ||
-              (typeof args.skill === 'string' &&
-                /^(?:host-skills|workspace-skills|atelier-skills):/iu.test(args.skill))))
-        )
-          throw new Error('该 Skill 不在本轮自动调用名单中。');
-        if (skill) skillCalls.set(id, skill);
+        if (event.agent_id || !skill) throw new Error('该 Skill 不在本轮自动调用名单中。');
+        skillCalls.set(id, skill);
       } else if (event.tool_name === 'TaskStop') {
         if (!bash?.authorizesStop(args, actor?.id))
           throw new AppError('BASH_CONTROL_UNAVAILABLE', '任务不属于本轮可停止的 Bash 命令。', 409);

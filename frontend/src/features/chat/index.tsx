@@ -16,8 +16,9 @@ import { useRunStopPending } from '@/use-query/runs/use-stop-run';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import type { ChatLinkOpener } from './chat-web-link-dialog';
 import { Composer, type DraftChange } from './composer';
+import type { ComposerEditorHandle } from './editor';
 import type { SideChatToggleProps } from './side-chat-toggle';
-import { appendDraftQuote, findActiveRun, isDirectoryAvailable } from './composer-policy';
+import { appendInlineQuote, findActiveRun, isDirectoryAvailable } from './composer-policy';
 import { Conversation } from './conversation';
 import { useSessionCommands } from './hooks/use-session-commands';
 import { MessageQueue } from './message-queue';
@@ -40,6 +41,7 @@ export interface ChatProps {
   onQuoteToParent?: (messageId: string, text: string) => boolean;
   draft: Draft;
   getDraft: () => Draft;
+  subscribeDraft?: (notify: () => void) => () => void;
   defaultModel: string;
   nativeExecution?: boolean;
   onModelChange: (model?: string) => void;
@@ -87,7 +89,7 @@ function SessionChat(props: ChatProps) {
   const stopPendingRunId = useRunStopPending(activeRun) ? activeRun?.id : undefined;
   const currentRun = activeRun ?? snapshot.runs.at(-1);
   const composerPlan = currentRun?.plan.length ? currentRun : undefined;
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const inputRef = useRef<ComposerEditorHandle>(null);
   const [replacement, setReplacement] = useState<{
     sessionId: string;
     text: string;
@@ -129,14 +131,11 @@ function SessionChat(props: ChatProps) {
 
   useLayoutEffect(() => {
     if (!composerFocus || draftDisabled) return;
-    const input = inputRef.current;
-    if (!input || input.closest('[inert]')) return;
-    input.focus({ preventScroll: true });
+    const editor = inputRef.current;
+    const input = editor?.element;
+    if (!editor || !input || input.closest('[inert]')) return;
+    editor.focus(composerFocus.caretToEnd);
     input.scrollIntoView({ block: 'nearest' });
-    if (composerFocus.caretToEnd) {
-      const length = input.value.length;
-      input.setSelectionRange(length, length);
-    }
     if (document.activeElement === input) {
       dispatch(actions.acknowledgeComposerFocus(composerFocus.requestId));
     }
@@ -170,7 +169,7 @@ function SessionChat(props: ChatProps) {
         setActionError('draft.tooLong');
         return false;
       }
-      onDraftChange((previous) => ({ ...previous, text }));
+      onDraftChange((previous) => ({ ...previous, text, composerReferences: undefined }));
       setActionError(undefined);
       setEditing(true);
       return true;
@@ -197,7 +196,7 @@ function SessionChat(props: ChatProps) {
         excerpt === undefined
           ? { id: message.id, text: message.text }
           : { id: `quote:${crypto.randomUUID()}`, sourceMessageId: message.id, text: excerpt };
-      const result = appendDraftQuote(getDraft(), quote);
+      const result = appendInlineQuote(getDraft(), quote);
       if (result.status === 'limit') {
         setActionError('draft.quoteLimit');
         return false;
@@ -207,7 +206,7 @@ function SessionChat(props: ChatProps) {
         return false;
       }
       if (result.status === 'added')
-        onDraftChange((previous) => ({ ...previous, messageQuotes: result.messageQuotes }));
+        onDraftChange((previous) => ({ ...previous, ...result.patch }));
       setActionError(undefined);
       focusInput();
       return true;
@@ -316,6 +315,7 @@ function SessionChat(props: ChatProps) {
         onEffortChange={props.onEffortChange}
         onModeChange={props.onModeChange}
         getDraft={getDraft}
+        subscribeDraft={props.subscribeDraft}
         onDraftChange={props.onDraftChange}
         onSend={props.onSend}
         onStop={props.onStop}

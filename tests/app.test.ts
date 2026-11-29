@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
 import { Store } from '../server/store.js';
@@ -98,7 +98,7 @@ async function appClient(app: Awaited<ReturnType<typeof createApp>>, pairing?: s
 }
 
 test(
-  'project directory Skills are shared by automatic approval and native trust, not ordinary edit',
+  'project directory Skills are not discovered or runnable in any execution mode',
   { skip: process.platform !== 'linux' },
   async () =>
     fixture(async (base, project) => {
@@ -149,58 +149,53 @@ test(
               items: import('../shared/skill-inheritance.js').SkillInheritanceItem[];
             }>(scope + suffix)
           ).items.find(({ source }) => source === 'workspace');
-        assert.equal((await read(''))?.effective, 'off');
-        const automatic = await read('&automatic=1');
-        const native = await read('&native=1');
-        assert.ok(automatic?.manual);
-        assert.equal(automatic.effective, 'auto');
-        assert.equal(native?.id, automatic.id);
-        assert.equal(native?.effective, 'auto');
+        for (const suffix of ['', '&automatic=1', '&native=1'])
+          assert.equal(await read(suffix), undefined);
         await request(scope + '&automatic=1&native=1', 'GET', undefined, 400);
-        const requestMessage = (policy: object, status = 202) =>
+        // A draft persisted before the discovery change may still contain the old ID/version.
+        const path = join(directory, 'SKILL.md');
+        const digest = createHash('sha256')
+          .update(JSON.stringify(['workspace', project, 'fixture-notes', path]))
+          .digest('hex');
+        const stale = {
+          id: `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8${digest.slice(13, 16)}-a${digest.slice(17, 20)}-${digest.slice(20, 32)}`,
+          version:
+            createHash('sha256')
+              .update(await readFile(path))
+              .digest()
+              .readUIntBE(0, 6) + 1,
+        };
+        const requestMessage = (policy: object, selected: boolean) =>
           request(
             `/api/sessions/${session.id}/messages`,
             'POST',
             {
-              text: 'Use this Skill',
+              text: 'Use available Skills if needed',
               mode: 'edit',
               idempotencyKey: randomUUID(),
-              extensionSelections: [{ id: automatic.id, version: automatic.version }],
+              extensionSelections: selected ? [stale] : [],
               ...policy,
             },
-            status,
+            selected ? 409 : 202,
           );
-        await requestMessage({}, 409);
-        await requestMessage({ approvalMode: 'automatic' });
-        await requestMessage({ executionPreference: 'native-v1' });
+        for (const policy of [
+          {},
+          { approvalMode: 'automatic' },
+          { executionPreference: 'native-v1' },
+        ]) {
+          await requestMessage(policy, true);
+          await requestMessage(policy, false);
+        }
         assert.deepEqual(
           captured.map(({ executor }) => executor),
-          ['project-v1', 'native-v1'],
+          ['project-v1', 'project-v1', 'native-v1'],
         );
-        assert.ok(captured.every(({ input }) => input.includes('PROJECT_FIXTURE_INSTRUCTIONS')));
-        assert.deepEqual(
-          captured[0]?.skillIds,
-          [],
-          'Do not mount the already selected text a second time',
+        assert.ok(
+          captured.every(
+            ({ input, skillIds }) =>
+              !input.includes('PROJECT_FIXTURE_INSTRUCTIONS') && skillIds.length === 0,
+          ),
         );
-        await request(
-          `/api/sessions/${session.id}/messages`,
-          'POST',
-          {
-            text: 'Use available Skills if needed',
-            mode: 'edit',
-            approvalMode: 'automatic',
-            idempotencyKey: randomUUID(),
-          },
-          202,
-        );
-        assert.deepEqual(captured[2]?.skillIds, [automatic.id]);
-        await request(scope + '&automatic=1', 'PATCH', {
-          type: 'session',
-          id: automatic.id,
-          mode: 'off',
-        });
-        await requestMessage({ approvalMode: 'automatic' }, 409);
       } finally {
         await app.close();
       }

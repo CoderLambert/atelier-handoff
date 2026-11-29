@@ -11,7 +11,7 @@ import { MutationObserver, QueryClient, QueryClientProvider } from '@tanstack/re
 import type { Run, SessionMessageQueue } from '@shared/types';
 import { ApiError } from '@/api/client';
 import { actions, store } from '@/app/store';
-import { emptyDraft } from '@/app/drafts';
+import { emptyDraft, readDraft, submitDraft } from '@/app/drafts';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import { sendSessionMessage } from '@/use-query/sessions/use-send-session-message';
 import { resumeMessageQueueOptions } from '@/use-query/sessions/use-resume-message-queue';
@@ -92,6 +92,44 @@ test('send transport accepts a queued response and preserves its retained extens
   assert.equal(result.run, undefined);
   assert.equal(result.queuedMessage?.id, 'item/1');
   assert.equal(result.queuedMessage?.extensions?.[0]?.version, 3);
+});
+
+test('draft sends a pinned slash choice without leaking or retaining its inline marker', async () => {
+  const suffix = 'Take notes';
+  const token = '/notes';
+  const sessionId = 'new:inline-slash-fixture';
+  const chosen = { id: crypto.randomUUID(), version: 2 };
+  const ambient = { id: crypto.randomUUID(), version: 1 };
+  const draft = {
+    ...emptyDraft(),
+    text: `${token} ${suffix}`,
+    composerReferences: [{ ...chosen, kind: 'skill' as const, text: token, start: 0, end: token.length }],
+    extensionSelections: [ambient],
+  };
+  const extensions = [ambient, chosen].map((item) => ({ ...item, kind: 'skill' as const, name: 'notes' }));
+  try {
+    await submitDraft(sessionId, draft, async ({ body }) => {
+      assert.equal(body.text, draft.text);
+      assert.equal(body.slashSelectionId, chosen.id);
+      assert.deepEqual(body.extensionSelections, [ambient, chosen]);
+      assert.equal('composerReferences' in body, false);
+      return { queuedMessage: { id: 'queued', text: body.text, createdAt: 'now', error: null, extensions } };
+    });
+    assert.deepEqual(readDraft('inline-slash-fixture', emptyDraft()).extensionSelections, [ambient]);
+  } finally {
+    store.dispatch(actions.dropDraft(sessionId));
+    store.dispatch(actions.dropDraft('inline-slash-fixture'));
+  }
+});
+
+test('a stale queue head can be withdrawn but not resumed or inserted', () => {
+  const [head] = queue.items;
+  assert.ok(head);
+  const item = { ...head, extensionStale: true as const, error: 'stale', insertion: 'priority' as const };
+  const markup = renderQueue({ paused: true, items: [item] }, false, true, activeRun);
+  assert.match(markup, /请撤回/);
+  assert.match(markup, /撤回消息/);
+  assert.doesNotMatch(markup, /继续队列|停止本轮并发送消息/);
 });
 
 test('withdraw and resume encode identifiers and refresh only their originating session snapshot', async (t) => {

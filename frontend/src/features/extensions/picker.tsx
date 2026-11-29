@@ -1,10 +1,11 @@
 /**
- * @file 提供输入区扩展和文件补全。
- * @implementation 随宿主输入节点同步光标和无障碍状态，只处理补全按键，并返回候选影响的草稿字段。
- * @updated 2026-11-27T21:25:00+08:00
+ * @file 提供输入区命令、Skill、MCP 和文件补全。
+ * @implementation 从编辑器订阅有效触发串，按会话范围生成候选并复核版本；把命令、Skill 和文件写成行内引用。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import {
+  Fragment,
   useCallback,
   useImperativeHandle,
   useId,
@@ -18,7 +19,8 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { AgentSessionInfo, Draft, Extension } from '@shared/types';
-import { Check, ChevronRight, File, Folder, X } from 'lucide-react';
+import { Check, ChevronRight, ClipboardList, File, Folder, Paperclip, Settings2, X } from 'lucide-react';
+import type { ComposerEditorHandle } from '@/features/chat/editor';
 import { formatBytes } from '@/utils/format';
 import { Button } from '@/components/ui/button';
 import { ExtensionKindIcon } from './components';
@@ -44,7 +46,7 @@ import {
 import './extensions.css';
 
 export interface ExtensionPickerHandle {
-  handleKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): boolean;
+  handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): boolean;
 }
 
 type PickerDraftPatch = Partial<Pick<Draft, 'text' | 'extensionSelections'>>;
@@ -59,7 +61,14 @@ export interface ExtensionPickerProps {
   draft: Draft;
   selectionMode: Draft['mode'];
   onChange: (patch: PickerDraftPatch) => void;
-  input: HTMLTextAreaElement | null;
+  editor: ComposerEditorHandle | null;
+  onPlan?: () => void;
+  onDismissPlan?: () => void;
+  planDisabled?: boolean;
+  onUpload?: () => void;
+  onSkills?: () => void;
+  slashOnly?: boolean;
+  skillsAllowed?: boolean;
   composing?: boolean;
   keyHandlerRef: Ref<ExtensionPickerHandle>;
 }
@@ -122,11 +131,20 @@ export function ExtensionPicker({
   draft,
   selectionMode,
   onChange,
-  input,
+  editor,
+  onPlan,
+  onDismissPlan,
+  planDisabled,
+  onUpload,
+  onSkills,
+  slashOnly = false,
+  skillsAllowed = true,
   composing = false,
   keyHandlerRef,
 }: ExtensionPickerProps) {
+  const input = editor?.element;
   const { t } = useUiTranslation('extensions');
+  const { t: chat } = useUiTranslation('chat');
   const {
     query,
     pickerLoading,
@@ -141,9 +159,7 @@ export function ExtensionPicker({
   const [dismissed, setDismissed] = useState('');
   const [position, setPosition] = useState<CSSProperties>({});
   const menuRef = useRef<HTMLDivElement>(null);
-  const selectionFrame = useRef<number | undefined>(undefined);
-  const committedDraftText = useRef(draft.text);
-  const items = scopeExtensions(pickerItems, agent);
+  const items = useMemo(() => scopeExtensions(pickerItems, agent), [pickerItems, agent]);
   const trigger = triggerAt(cursor.text, cursor.start, cursor.end);
   const cursorKey = (text: string, start: number, end: number) =>
     JSON.stringify([projectId, skillScope.sessionId, skillScope.mode, text, start, end]);
@@ -152,18 +168,21 @@ export function ExtensionPicker({
     projectId && cursor.focused && !cursor.disabled && !composing && dismissed !== completionKey,
   );
   const isSlash = trigger?.symbol === '/';
-  const preview = useSkillInheritance(skillScope, active && isSlash);
-  const skillItems =
-    isSlash && preview.isSuccess && !preview.isFetching ? completionSkills(preview.data.items) : [];
-  const rows =
-    !trigger || trigger.symbol === '@'
-      ? []
-      : choices(
-          isSlash ? [...items.filter(({ kind }) => kind === 'command'), ...skillItems] : items,
-          trigger,
-          cursor.text,
-          selectionMode,
-        );
+  const preview = useSkillInheritance(skillScope, active && isSlash && skillsAllowed);
+  const leadingSlash = isSlash && !cursor.text.slice(0, trigger.start).trim();
+  const skillItems = leadingSlash && skillsAllowed && preview.isSuccess ? completionSkills(preview.data.items) : [];
+  const shortcuts = leadingSlash ? [
+    ...(onUpload ? [{ id: 'file', name: chat('composer.upload'), description: chat('composer.uploadHint'), icon: Paperclip, choose: onUpload, disabled: false }] : []),
+    ...(onSkills ? [{ id: 'session-skills', name: t('inheritance.sessionTitle'), description: t('inheritance.sessionDescription'), icon: Settings2, choose: onSkills, disabled: false }] : []),
+    ...(onPlan ? [{ id: 'plan', name: chat('commands.planShort'), description: chat('commands.planShortHelp'), icon: ClipboardList, choose: onPlan, disabled: planDisabled }] : []),
+  ].filter(({ id, name }) => `${id} ${name}`.toLocaleLowerCase().includes(trigger.query)) : [];
+  const rows = !trigger || trigger.symbol === '@' ? [] : choices(
+    isSlash ? [...items.filter(({ kind, name }) => !slashOnly && kind === 'command' && !(onPlan && name === 'plan') && !(onUpload && name === 'file')), ...skillItems] : items,
+    trigger,
+    cursor.text,
+    selectionMode,
+  ).filter(({ item }) => !isSlash || (!(onPlan && item.name === 'plan') && !(onUpload && item.name === 'file') && !(onSkills && item.name === 'session-skills')))
+    .sort((a, b) => Number(a.item.kind === 'skill') - Number(b.item.kind === 'skill'));
 
   const fileSearch = useSearchProjectFiles(
     projectId,
@@ -189,17 +208,17 @@ export function ExtensionPicker({
   }, [trigger?.symbol, fileSearch.data]);
 
   const isFile = trigger?.symbol === '@';
-  const activeCount = isFile ? fileRows.length : rows.length;
+  const activeCount = isFile ? fileRows.length : shortcuts.length + rows.length;
   const selectedIndex = Math.min(index, Math.max(0, activeCount - 1));
-  const previewError = isSlash && preview.isError;
-  const previewLoading = isSlash && (preview.isPending || preview.isFetching);
+  const previewError = skillsAllowed && isSlash && preview.isError;
+  const previewLoading = skillsAllowed && isSlash && (preview.isPending || preview.isFetching);
   const open = Boolean(
     active &&
     trigger &&
     (isFile
       ? contextAllowed &&
         (fileRows.length || !trigger.query || fileSearch.isPending || fileSearch.isError)
-      : rows.length ||
+      : activeCount ||
         !trigger.query ||
         pickerLoading ||
         query.isError ||
@@ -207,17 +226,14 @@ export function ExtensionPicker({
         previewLoading),
   );
   const sync = useCallback(() => {
-    if (!input) {
-      setCursor(emptyCursor);
-      return;
-    }
-    const next: Cursor = {
-      text: input.value,
-      start: input.selectionStart,
-      end: input.selectionEnd,
+    const snapshot = editor?.getSnapshot();
+    const token = snapshot && triggerAt(snapshot.text, snapshot.start, snapshot.end);
+    const reference = token && editor?.getReferences().some(({ start, end }) => start <= token.start && end >= token.end);
+    const next: Cursor = input && snapshot && token && !reference && (!slashOnly || token.symbol === '/') ? {
+      ...snapshot,
       focused: input.ownerDocument.activeElement === input,
-      disabled: input.disabled || input.readOnly,
-    };
+      disabled: !input.isContentEditable,
+    } : emptyCursor;
     setCursor((old) =>
       old.text === next.text &&
       old.start === next.start &&
@@ -227,45 +243,27 @@ export function ExtensionPicker({
         ? old
         : next,
     );
-  }, [input]);
+  }, [editor, input, slashOnly]);
 
   function choose(choiceIndex: number) {
-    if (!open || !input || !projectId || input.disabled || input.readOnly) return;
-    const token = triggerAt(input.value, input.selectionStart, input.selectionEnd);
+    if (!open || !editor || !input?.isContentEditable || !projectId) return;
+    const { text, start, end } = editor.getSnapshot();
+    const token = triggerAt(text, start, end);
     if (!token || token.start !== trigger?.start || token.word !== trigger.word) {
       sync();
       return;
     }
-    const liveDraft = { ...draft, text: input.value };
+    const liveDraft = { ...draft, text };
     const applyChoice = (
       { draft: next, caret }: { draft: Draft; caret: number },
+      reference?: Parameters<ComposerEditorHandle['replaceSpan']>[3],
       directory = false,
     ) => {
-      // Preserve the caret for the controlled host input before React applies the draft.
-      input.value = next.text;
-      input.setSelectionRange(caret, caret);
+      const replacement = next.text.slice(token.start, caret);
+      if (!editor.replaceSpan(token.start, token.end, replacement, reference)) return;
       if (directory) setIndex(0);
       else setDismissed(cursorKey(next.text, caret, caret));
-      onChange({
-        text: next.text,
-        ...(next.extensionSelections !== draft.extensionSelections
-          ? { extensionSelections: next.extensionSelections }
-          : {}),
-      });
-      sync();
-      if (selectionFrame.current !== undefined) cancelAnimationFrame(selectionFrame.current);
-      selectionFrame.current = requestAnimationFrame(() => {
-        selectionFrame.current = undefined;
-        if (
-          !input.isConnected ||
-          committedDraftText.current !== next.text ||
-          input.value !== next.text
-        )
-          return;
-        input.focus({ preventScroll: true });
-        input.setSelectionRange(caret, caret);
-        sync();
-      });
+      if (next.extensionSelections !== draft.extensionSelections) onChange({ extensionSelections: next.extensionSelections });
     };
     if (token.symbol === '@') {
       const fileRow = fileRows[choiceIndex];
@@ -273,11 +271,22 @@ export function ExtensionPicker({
         sync();
         return;
       }
-      if (fileRow.isDirectory) applyChoice(chooseDirectory(liveDraft, token, fileRow), true);
-      else applyChoice(chooseFile(liveDraft, token, fileRow));
+      if (fileRow.isDirectory) applyChoice(chooseDirectory(liveDraft, token, fileRow), undefined, true);
+      else {
+        const next = chooseFile(liveDraft, token, fileRow);
+        applyChoice(next, { kind: 'file', text: next.draft.text.slice(token.start, next.caret - 1) });
+      }
       return;
     }
-    const row = rows[choiceIndex];
+    const shortcut = shortcuts[choiceIndex];
+    if (shortcut) {
+      if (shortcut.disabled) return;
+      setDismissed(completionKey);
+      if (shortcut.id !== 'plan') editor.replaceSpan(token.start, token.end, '');
+      shortcut.choose();
+      return;
+    }
+    const row = rows[choiceIndex - shortcuts.length];
     if (!row) return;
     const latest = (() => {
       if ('effective' in row.item) {
@@ -305,17 +314,25 @@ export function ExtensionPicker({
         return;
       }
     }
+    if ('effective' in latest || latest.kind === 'command') {
+      const literal = `/${latest.name}`;
+      editor.replaceSpan(token.start, token.end, `${literal} `, { kind: latest.kind, text: literal, id: latest.id, version: latest.version });
+      return;
+    }
     applyChoice(chooseExtension(liveDraft, token, { ...row, item: latest }, selectionMode));
   }
 
   useImperativeHandle(keyHandlerRef, () => ({
     handleKeyDown(event) {
-      if (event.currentTarget !== input || input.disabled || input.readOnly) return false;
+      if (event.currentTarget !== input || !input?.isContentEditable) return false;
       const action = selectCompletionKey(event, open, activeCount);
       if (!action) return false;
       event.preventDefault();
       event.stopPropagation();
-      if (action === 'dismiss') setDismissed(completionKey);
+      if (action === 'dismiss') {
+        setDismissed(completionKey);
+        onDismissPlan?.();
+      }
       else if (action === 'choose') choose(selectedIndex);
       else {
         const offset = action === 'next' ? 1 : -1;
@@ -346,49 +363,28 @@ export function ExtensionPicker({
       'aria-activedescendant',
     ];
     const previous = new Map(attributes.map((name) => [name, input.getAttribute(name)]));
-    const onInput = () => {
-      setDismissed('');
-      setIndex(0);
-      sync();
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) sync();
-    };
-    input.addEventListener('input', onInput);
+    const unsubscribe = editor?.subscribe(sync);
     input.addEventListener('focus', sync);
     input.addEventListener('blur', sync);
-    input.addEventListener('click', sync);
-    input.addEventListener('select', sync);
-    input.addEventListener('keyup', onKeyUp);
     input.setAttribute('aria-autocomplete', 'list');
     input.setAttribute('aria-haspopup', 'listbox');
+    sync();
     return () => {
-      input.removeEventListener('input', onInput);
+      unsubscribe?.();
       input.removeEventListener('focus', sync);
       input.removeEventListener('blur', sync);
-      input.removeEventListener('click', sync);
-      input.removeEventListener('select', sync);
-      input.removeEventListener('keyup', onKeyUp);
       for (const [name, value] of previous) {
         if (value == null) input.removeAttribute(name);
         else input.setAttribute(name, value);
       }
     };
-  }, [input, sync]);
+  }, [editor, input, sync]);
 
   useLayoutEffect(() => {
-    committedDraftText.current = draft.text;
-    sync();
-  }, [sync, draft.text, projectId, composing]);
-  useLayoutEffect(
-    () => () => {
-      if (selectionFrame.current !== undefined) {
-        cancelAnimationFrame(selectionFrame.current);
-        selectionFrame.current = undefined;
-      }
-    },
-    [input, projectId, skillScope.sessionId],
-  );
+    setDismissed((key) => key === completionKey ? key : '');
+  }, [completionKey]);
+  useLayoutEffect(() => { setIndex(0); }, [trigger?.word, trigger?.query]);
+  useLayoutEffect(sync, [sync, projectId, composing]);
 
   useLayoutEffect(() => {
     if (!input) return;
@@ -404,7 +400,7 @@ export function ExtensionPicker({
   }, [input, id, open, activeCount, selectedIndex]);
   useLayoutEffect(() => {
     if (!open || !input) return;
-    const anchor = input;
+    const anchor = isSlash ? input.closest('.composer-box') ?? input : input;
     function positionMenu() {
       const rect = anchor.getBoundingClientRect();
       const viewport = window.visualViewport;
@@ -412,11 +408,11 @@ export function ExtensionPicker({
       const topEdge = viewport?.offsetTop ?? 0;
       const width = viewport?.width ?? window.innerWidth;
       const height = viewport?.height ?? window.innerHeight;
-      const menuWidth = Math.max(0, Math.min(Math.max(rect.width, 320), 520, width - 32));
+      const menuWidth = Math.max(0, Math.min(isSlash ? rect.width : Math.min(Math.max(rect.width, 320), 520), width - 32));
       const above = rect.top - topEdge - 16;
       const below = topEdge + height - rect.bottom - 16;
       const openAbove = above >= Math.min(280, below);
-      const maxHeight = Math.max(100, Math.min(380, openAbove ? above : below));
+      const maxHeight = Math.max(100, Math.min(isSlash ? 400 : 380, openAbove ? above : below));
       setPosition({
         width: menuWidth,
         left: Math.max(leftEdge + 16, Math.min(rect.left, leftEdge + width - menuWidth - 16)),
@@ -432,7 +428,7 @@ export function ExtensionPicker({
     window.visualViewport?.addEventListener('scroll', positionMenu, { passive: true });
     const observer =
       typeof ResizeObserver !== 'undefined' ? new ResizeObserver(positionMenu) : undefined;
-    observer?.observe(input);
+    observer?.observe(anchor);
     return () => {
       window.removeEventListener('resize', positionMenu);
       window.removeEventListener('scroll', positionMenu, true);
@@ -440,7 +436,15 @@ export function ExtensionPicker({
       window.visualViewport?.removeEventListener('scroll', positionMenu);
       observer?.disconnect();
     };
-  }, [open, input]);
+  }, [open, input, isSlash]);
+  useLayoutEffect(() => {
+    if (!open || !input) return;
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !input.contains(event.target) && !menuRef.current?.contains(event.target)) setDismissed(completionKey);
+    };
+    document.addEventListener('pointerdown', dismissOutside, true);
+    return () => document.removeEventListener('pointerdown', dismissOutside, true);
+  }, [completionKey, input, open]);
   const byId = new Map(items.map((item) => [item.id, item]));
   const pickerSelections = draft.extensionSelections?.filter(({ id }) => !sessionSkillIds.has(id));
   return (
@@ -486,7 +490,7 @@ export function ExtensionPicker({
                         (value) => value.id !== selection.id,
                       ),
                     });
-                    input?.focus({ preventScroll: true });
+                    editor?.focus();
                   }}
                 >
                   <X data-icon="inline-start" aria-hidden="true" />
@@ -500,13 +504,13 @@ export function ExtensionPicker({
         ? createPortal(
             <div
               ref={menuRef}
-              className="ext-completion"
+              className={isSlash ? 'ext-completion ext-completion-slash' : 'ext-completion'}
               style={position}
               onPointerDown={(event) => {
                 if (event.button === 0) event.preventDefault();
               }}
             >
-              <div className="ext-completion-head">
+              {!isSlash && <div className="ext-completion-head">
                 <strong>
                   {trigger?.symbol === '@'
                     ? t('picker.filesHeading')
@@ -519,7 +523,7 @@ export function ExtensionPicker({
                     ? t('picker.mcpScope')
                     : t('common.currentProject')}
                 </span>
-              </div>
+              </div>}
               <div
                 id={`${id}-list`}
                 className="ext-completion-list"
@@ -532,6 +536,21 @@ export function ExtensionPicker({
                       : t('picker.chooseMcp')
                 }
               >
+                {shortcuts.length > 0 && (
+                  <div role="group" aria-label={chat('commands.addGroup')}>
+                    <div className="ext-slash-heading" aria-hidden="true">{chat('commands.addGroup')}</div>
+                    {shortcuts.map((shortcut, rowIndex) => (
+                      <button key={shortcut.id} type="button" role="option" tabIndex={-1}
+                        id={`${id}-option-${rowIndex}`} data-option-index={rowIndex}
+                        aria-selected={selectedIndex === rowIndex} aria-disabled={shortcut.disabled || undefined}
+                        onPointerMove={() => setIndex(rowIndex)} onClick={() => choose(rowIndex)}>
+                        <span className="ext-option-mark" aria-hidden="true"><shortcut.icon /></span>
+                        <span className="ext-slash-title"><strong>{shortcut.name}</strong><code>/{shortcut.id}</code></span>
+                        <small className="ext-slash-description">{shortcut.description}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {isFile ? (
                   fileRows.length ? (
                     fileRows.map((file, rowIndex) => {
@@ -607,34 +626,44 @@ export function ExtensionPicker({
                     </div>
                   )
                 ) : rows.length ? (
-                  rows.map((row, rowIndex) => (
+                  rows.map((row, rowIndex) => {
+                    const optionIndex = rowIndex + shortcuts.length;
+                    return <Fragment key={`${row.skillSource ?? row.item.kind}:${row.item.id}:${row.label}`}>
+                      {isSlash && rows[rowIndex - 1]?.item.kind !== row.item.kind && (
+                        <div className="ext-slash-heading" role="presentation">{row.item.kind === 'command' ? chat('commands.commandGroup') : row.kind}</div>
+                      )}
                     <button
-                      key={`${row.skillSource ?? row.item.kind}:${row.item.id}:${row.label}`}
                       type="button"
                       role="option"
                       tabIndex={-1}
-                      id={`${id}-option-${rowIndex}`}
-                      data-option-index={rowIndex}
-                      aria-selected={selectedIndex === rowIndex}
-                      onPointerMove={() => setIndex(rowIndex)}
+                      id={`${id}-option-${optionIndex}`}
+                      data-option-index={optionIndex}
+                      aria-selected={selectedIndex === optionIndex}
+                      onPointerMove={() => setIndex(optionIndex)}
                       onClick={(event) => {
                         event.preventDefault();
                         event.stopPropagation();
-                        choose(rowIndex);
+                        choose(optionIndex);
                       }}
                     >
                       <span className="ext-option-mark" aria-hidden="true">
                         <ExtensionKindIcon kind={row.item.kind} />
                       </span>
-                      <span className="ext-option-copy">
+                      {isSlash ? <>
+                        <span className="ext-slash-title"><strong>{row.item.name}</strong><code>{row.label}</code></span>
+                        {row.skillSource && 'effective' in row.item && <small className="ext-slash-source">
+                          {row.item.library === 'global' ? chat('commands.globalSkill') : row.item.library === 'legacy' ? chat('commands.legacySkill') : t(skillSources[row.skillSource])}
+                        </small>}
+                        <small className="ext-slash-description" title={row.description}>{row.description}</small>
+                      </> : <span className="ext-option-copy">
                         <strong>{row.label}</strong>
                         <small>
                           {row.skillSource ? t(skillSources[row.skillSource]) : null}
                           {row.skillSource && row.description ? ' · ' : null}
                           {row.description || (!row.skillSource && row.kind)}
                         </small>
-                      </span>
-                      {row.skillSource ? null : (
+                      </span>}
+                      {isSlash || row.skillSource ? null : (
                         <span className="ext-option-kind">
                           {row.item.kind === 'mcp' && row.item.projectId !== projectId
                             ? t('picker.sharedApproval')
@@ -642,7 +671,8 @@ export function ExtensionPicker({
                         </span>
                       )}
                     </button>
-                  ))
+                    </Fragment>;
+                  })
                 ) : null}
                 {!isFile && (previewError || (isSlash && query.isError)) ? (
                   <div className="ext-completion-empty" role="status">
@@ -658,7 +688,7 @@ export function ExtensionPicker({
                       {t('common.reload')}
                     </Button>
                   </div>
-                ) : !isFile && !rows.length ? (
+                ) : !isFile && !activeCount ? (
                   <div className="ext-completion-empty" role="status">
                     {query.isError ? (
                       <>
@@ -681,11 +711,11 @@ export function ExtensionPicker({
                   </div>
                 ) : null}
               </div>
-              <div className="ext-completion-footer">
+              {!isSlash && <div className="ext-completion-footer">
                 <span>{t('picker.selectHint')}</span>
                 <span>{t('picker.confirmHint')}</span>
                 <span>{t('picker.closeHint')}</span>
-              </div>
+              </div>}
             </div>,
             document.body,
           )

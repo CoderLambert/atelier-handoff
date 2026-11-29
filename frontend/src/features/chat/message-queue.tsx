@@ -57,7 +57,7 @@ export function MessageQueue({
             status: t(queue.paused ? 'queue.paused' : 'queue.ordered'),
           })}
         </span>
-        {queue.paused && queue.items.length > 0 ? (
+        {queue.paused && queue.items.length > 0 && !head?.extensionStale ? (
           <Button
             ref={resumeButton}
             size="xs"
@@ -109,7 +109,9 @@ export function MessageQueue({
                   </details>
                   {item.error ? (
                     <p className="chat-message-queue-error">
-                      {item.scopeChanged ? t('queue.scopeChanged') : item.error}
+                      {item.extensionStale
+                        ? t('queue.extensionStale')
+                        : item.scopeChanged ? t('queue.scopeChanged') : item.error}
                     </p>
                   ) : null}
                 </div>
@@ -123,7 +125,7 @@ export function MessageQueue({
                       {deliveryLabel}
                     </span>
                   ) : null}
-                  {allowInsertion && item.insertion ? (
+                  {allowInsertion && item.insertion && !item.extensionStale ? (
                     <Button
                       size="xs"
                       variant="outline"

@@ -7,14 +7,13 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { textEnhancementRequest, type TextEnhancementRequest } from '@shared/text-enhancement';
 import { useEnhanceText } from '@/use-query/text-enhancement/use-enhance-text';
 
-interface TextEnhancementOptions {
+type TextEnhancementOptions = {
   target: string;
   kind: TextEnhancementRequest['kind'];
-  text: string;
   disabled?: boolean;
   // Compare against the editor's latest value and write synchronously if it still matches.
   onReplace: (expected: string, replacement: string) => boolean;
-}
+} & ({ text: string; getText?: never } | { text?: never; getText: () => string });
 
 interface AppliedEnhancement {
   target: string;
@@ -27,6 +26,7 @@ export function useTextEnhancement({
   target,
   kind,
   text,
+  getText,
   disabled = false,
   onReplace,
 }: TextEnhancementOptions) {
@@ -70,17 +70,20 @@ export function useTextEnhancement({
     [],
   );
 
-  const input = { kind, text };
+  const currentText = getText?.() ?? text ?? '';
+  const input = { kind, text: currentText };
   const canEnhance = !disabled && textEnhancementRequest.safeParse(input).success;
   const canUndo =
     !disabled &&
     !pending &&
     applied?.target === target &&
     applied.kind === kind &&
-    applied.result === text;
+    applied.result === currentText;
 
   async function enhance() {
-    if (!canEnhance || request.current) return;
+    const text = getText?.() ?? currentText;
+    const input = { kind, text };
+    if (disabled || request.current || !textEnhancementRequest.safeParse(input).success) return;
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
@@ -108,5 +111,11 @@ export function useTextEnhancement({
     setError(undefined);
   }
 
-  return { pending, error, canEnhance, canUndo, enhance, cancel, undo };
+  function invalidate() {
+    cancel();
+    if (applied) setApplied(undefined);
+    if (error) setError(undefined);
+  }
+
+  return { pending, error, canEnhance, canUndo, enhance, cancel, undo, invalidate };
 }

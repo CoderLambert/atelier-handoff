@@ -15,6 +15,8 @@ import {
 } from '../extensions/picker-model';
 import {
   appendDraftQuote,
+  appendInlineQuote,
+  hasComposerInstruction,
   findActiveRun,
   findInsertableRunId,
   isDirectoryAvailable,
@@ -24,6 +26,21 @@ import {
 import { dispatchComposerKey, isComposerImeKey, type ComposerKey } from './use-composer-keymap';
 
 const draft: Draft = { text: 'Task', mode: 'edit', contextPaths: [], attachmentIds: [] };
+test('inline quotes use stable plaintext spans without enabling quote-only submission', () => {
+  const quote = { id: 'assistant', text: 'one\r\ntwo' };
+  const empty = { ...draft, text: '' };
+  const first = appendInlineQuote(empty, quote);
+  assert.equal(first.status, 'added');
+  if (first.status !== 'added') return;
+  const quoted = { ...empty, ...first.patch };
+  assert.equal(quoted.text, '> one\n> two\n\n');
+  assert.deepEqual(quoted.composerReferences, [{ kind: 'quote', start: 0, end: 11, text: '> one\n> two', id: 'assistant' }]);
+  assert.equal(hasComposerInstruction(quoted), false);
+  assert.equal(hasComposerInstruction({ ...quoted, text: `${quoted.text}Summarize` }), true);
+  assert.deepEqual(appendInlineQuote(quoted, quote), { status: 'duplicate' });
+  assert.deepEqual(appendInlineQuote({ ...draft, text: 'x'.repeat(composerTextLimit - 1) }, quote), { status: 'tooLong' });
+});
+
 const session = { id: 'session', status: 'active' } as const;
 const snapshot = { session, project: { available: true }, runs: [] };
 const agent = { mode: 'readonly', capabilities: [] } as const;

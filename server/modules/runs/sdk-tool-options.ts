@@ -85,7 +85,7 @@ export function buildRunSdkToolOptions({
           },
         }
       : {}),
-    skills: native ? 'all' : skills,
+    skills,
     disallowedTools: [
       ...(native ? [] : ['Bash', 'TaskStop', 'Write', 'Edit', 'NotebookEdit', 'WebFetch']),
       ...(delegate ? [] : ['Agent', 'Task']),

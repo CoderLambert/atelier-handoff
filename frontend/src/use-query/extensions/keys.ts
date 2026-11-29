@@ -1,20 +1,38 @@
 /**
- * @file 定义扩展与 GitHub 连接的 API 地址和缓存键。
- * @implementation 按项目生成目录、预览、SkillHub 搜索和工具绑定的键，单独维护 picker 目录与全局 GitHub 连接的键。
- * @updated 2026-11-27T21:25:00+08:00
+ * @file 定义应用级 Skill、项目扩展与 GitHub 连接的接口地址和缓存键。
+ * @implementation 按显式范围区分应用库和项目目录，同时维护补全目录、公开预览、市场搜索及工具绑定缓存键。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import type { PublicPreviewInput } from '@shared/public-extensions';
 
-export const endpoint = (projectId: string, suffix?: string) =>
-  `/api/projects/${encodeURIComponent(projectId)}/extensions${suffix ? `/${suffix}` : ''}`;
+export type ExtensionScope = { type: 'project'; projectId: string } | { type: 'global' };
+export const globalSkillScope = { type: 'global' } as const satisfies ExtensionScope;
+
+type ExtensionTarget = ExtensionScope | string;
+
+const all = (target: ExtensionTarget) => {
+  if (typeof target === 'string') return ['extensions', target] as const;
+  return target.type === 'global'
+    ? (['global-skills'] as const)
+    : (['extensions', target.projectId] as const);
+};
+
+export function endpoint(target: ExtensionTarget, suffix?: string) {
+  const base =
+    typeof target !== 'string' && target.type === 'global'
+      ? '/api/skills'
+      : `/api/projects/${encodeURIComponent(typeof target === 'string' ? target : target.projectId)}/extensions`;
+  return `${base}${suffix ? `/${suffix}` : ''}`;
+}
+
 export const extensionKeys = {
-  all: (projectId: string) => ['extensions', projectId] as const,
-  list: (projectId: string) => ['extensions', projectId, 'list'] as const,
-  mutations: (projectId: string) => ['extensions', projectId, 'mutation'] as const,
-  publicPreview: (projectId: string, input: PublicPreviewInput) =>
-    ['extensions', projectId, 'public-preview', input] as const,
-  skillHubSearch: (projectId: string, query: string) =>
-    ['extensions', projectId, 'skillhub-search', query] as const,
+  all,
+  list: (target: ExtensionTarget) => [...all(target), 'list'] as const,
+  mutations: (target: ExtensionTarget) => [...all(target), 'mutation'] as const,
+  publicPreview: (scope: ExtensionScope, input: PublicPreviewInput) =>
+    [...all(scope), 'public-preview', input] as const,
+  skillHubSearch: (scope: ExtensionScope, query: string) =>
+    [...all(scope), 'skillhub-search', query] as const,
   toolBindings: (projectId: string, skillId: string) =>
     ['extensions', projectId, 'tool-bindings', skillId] as const,
 };

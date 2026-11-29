@@ -145,7 +145,7 @@ try {
     2_000,
     'context trigger regains focus after Escape',
   );
-  assert.equal(await input.inputValue(), 'Preserve this draft.');
+  assert.equal(await input.textContent(), 'Preserve this draft.');
   await page.getByRole('button', { name: '浏览器', exact: true }).click();
   const browser = page.locator('.desktop-browser');
   const title = page.locator('.session-title-row h1');
@@ -340,7 +340,7 @@ try {
   await second.panel.getByText('Built-in tools', { exact: true }).waitFor();
   await reopened.mouse.click(12, 12);
   await second.panel.waitFor({ state: 'hidden' });
-  assert.equal(await reopened.locator('#prompt-input').inputValue(), 'Preserve this draft.');
+  assert.equal(await reopened.locator('#prompt-input').textContent(), 'Preserve this draft.');
 
   const tabs = reopened.getByRole('tab');
   await tabs.first().press('ArrowRight');
@@ -349,7 +349,7 @@ try {
   assert.equal(await tabs.nth(1).evaluate((element) => document.activeElement === element), true);
   await tabs.nth(1).press('Home');
   await reopened.waitForURL((url) => url.hash === chatHash);
-  assert.equal(await reopened.locator('#prompt-input').inputValue(), 'Preserve this draft.');
+  assert.equal(await reopened.locator('#prompt-input').textContent(), 'Preserve this draft.');
 
   const screenshots = process.env.ATELIER_DESIGN_SCREENSHOTS;
   const capture = async (name: string) => {

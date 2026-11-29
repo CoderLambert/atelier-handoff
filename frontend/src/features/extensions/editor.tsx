@@ -4,12 +4,12 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import type { Extension } from '@shared/types';
-import type { ExtensionKind } from './api';
+import type { ExtensionKind, ExtensionScope } from './api';
 import { MarkdownExtensionForm } from './markdown-extension-form';
 import { McpExtensionForm } from './mcp-extension-form';
 
 export function ExtensionEditor({
-  projectId,
+  scope,
   projectName,
   initialItem,
   kind,
@@ -18,8 +18,8 @@ export function ExtensionEditor({
   onClose,
   onSaved,
 }: {
-  projectId: string;
-  projectName: string;
+  scope: ExtensionScope;
+  projectName?: string;
   initialItem?: Extension;
   kind: ExtensionKind;
   importFile?: boolean;
@@ -28,10 +28,11 @@ export function ExtensionEditor({
   onSaved: (message: string) => void;
 }) {
   if (kind === 'mcp') {
+    if (scope.type !== 'project') return null;
     return (
       <McpExtensionForm
-        projectId={projectId}
-        projectName={projectName}
+        projectId={scope.projectId}
+        projectName={projectName ?? scope.projectId}
         initialItem={initialItem?.kind === 'mcp' ? initialItem : undefined}
         testOnOpen={testOnOpen}
         onClose={onClose}
@@ -41,9 +42,9 @@ export function ExtensionEditor({
   }
   return (
     <MarkdownExtensionForm
-      projectId={projectId}
+      scope={scope}
       projectName={projectName}
-      initialItem={initialItem?.kind !== 'mcp' ? initialItem : undefined}
+      initialItem={initialItem?.kind === kind ? initialItem : undefined}
       kind={kind}
       importFile={importFile}
       onClose={onClose}

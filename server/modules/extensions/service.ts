@@ -1,7 +1,7 @@
 /**
- * @file 组织项目扩展的公开视图、来源安装与 MCP 管理操作。
- * @implementation 投影包清单而不暴露文件内容，协调来源版本校验、MCP 连接释放和可取消的测试记录。
- * @updated 2026-11-26T23:27:56+08:00
+ * @file 组织应用级 Skill 与项目扩展的公开视图、来源安装和 MCP 操作。
+ * @implementation 投影公开扩展信息，协调公开来源版本校验及按范围保存，并管理 MCP 连接和可取消测试。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import type { PublicImportInput, PublicPreviewInput } from '../../../shared/public-extensions.js';
 import { AppError, type Extension, type Project } from '../../../shared/types.js';
@@ -19,7 +19,12 @@ export interface ExtensionServiceOptions {
     | 'get'
     | 'save'
     | 'remove'
-    | 'installedGithubVersion'
+    | 'installedGlobalGithubVersion'
+    | 'listGlobalSkills'
+    | 'saveGlobalSkill'
+    | 'removeGlobalSkill'
+    | 'copyLegacySkill'
+    | 'saveGlobalPublic'
     | 'savePublic'
     | 'recordTest'
   >;
@@ -32,7 +37,7 @@ export interface ExtensionServiceOptions {
   publicSourceFetch?: typeof fetch;
 }
 
-function publicExtension(item: Extension) {
+export function publicExtension(item: Extension) {
   if (item.kind === 'mcp' || !item.package) return item;
   const { package: pkg, ...fields } = item;
   return {
@@ -109,11 +114,11 @@ export function createExtensionService({
       throw new AppError('INVALID_INPUT', '请选择 Skill。');
   }
 
-  function installedPublicImport(projectId: string, input: PublicImportInput) {
+  function installedGlobalPublicImport(input: PublicImportInput) {
     if (!isGithubSkill(input)) return;
     if (!input.github || !input.packageDigest)
       throw new AppError('PUBLIC_SOURCE_CHANGED', '请重新预览 GitHub Skill 后安装。', 409);
-    const installed = extensions.installedGithubVersion(projectId, input);
+    const installed = extensions.installedGlobalGithubVersion(input);
     if (installed) return { item: publicExtension(installed), changed: false };
   }
 
@@ -136,7 +141,7 @@ export function createExtensionService({
   }
 
   async function installPublicImport(
-    projectId: string,
+    projectId: string | null,
     input: PublicImportInput,
     items: PublicEntry[],
   ) {
@@ -148,7 +153,10 @@ export function createExtensionService({
     );
     if (!item || !item.revision)
       throw new AppError('PUBLIC_SOURCE_CHANGED', '公开来源已更新，请重新预览。', 409);
-    const saved = extensions.savePublic(projectId, item, input.update);
+    const saved =
+      projectId === null
+        ? extensions.saveGlobalPublic(item, input.update)
+        : extensions.savePublic(projectId, item, input.update);
     if (saved.changed && saved.item.kind === 'mcp') await mcpSessions.close(saved.item.id);
     return { ...saved, item: publicExtension(saved.item) };
   }
@@ -198,7 +206,7 @@ export function createExtensionService({
     listPublicExtensions,
     browserPreview,
     requireSkill,
-    installedPublicImport,
+    installedGlobalPublicImport,
     fetchPublicEntries,
     installPublicImport,
     updateExtension,

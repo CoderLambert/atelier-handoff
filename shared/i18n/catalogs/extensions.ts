@@ -1,7 +1,7 @@
 /**
- * @file 提供智能体、项目扩展与项目选择界面的双语词条。
+ * @file 提供智能体、应用级 Skill、项目扩展与项目选择界面的双语词条。
  * @implementation 以语义键定义简体中文和英文文案、插值变量及数量复数分支。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2026-11-30T02:49:00+08:00
  */
 export const extensions = {
   'common.cancel': ['取消', 'Cancel'],
@@ -429,13 +429,18 @@ export const extensions = {
   ],
   'inheritance.sessionTitle': ['本会话 Skills', 'Session Skills'],
   'inheritance.sessionDescription': [
-    '查看下一次新运行的可用范围。会话只能限制上层策略；手动选择只会添加到草稿，不会发送。',
-    'Check what is available for the next new run. This session can only narrow the parent policy. Selecting a Skill adds it to the draft without sending it.',
+    '设置影响下一次新运行。添加到草稿不会发送。',
+    'Settings apply to the next new run. Adding to the draft does not send it.',
   ],
-  'inheritance.activeRun': [
-    '当前运行继续使用启动时的 Skill 范围。',
-    'The active run keeps the Skill scope it started with.',
-  ],
+  'inheritance.activeRun': ['当前运行不受影响。', 'The active run is unaffected.'],
+  'inheritance.sessionDraftGroup': ['草稿中', 'In draft'],
+  'inheritance.sessionAvailableGroup': ['可用', 'Available'],
+  'inheritance.sessionUnavailableGroup': ['不可用', 'Unavailable'],
+  'inheritance.sessionAvailableTotal': ['可用 {{total, number}} 项', '{{total, number}} available'],
+  'inheritance.sessionDraftTotal': ['草稿已选 {{total, number}} 项', '{{total, number}} in draft'],
+  'inheritance.sessionStaleBadge': ['选择已失效', 'Selection expired'],
+  'inheritance.showFullDescription': ['展开全文', 'Show full description'],
+  'inheritance.showLessDescription': ['收起描述', 'Show less'],
   'inheritance.recordedOnRun': ['已记录在当前运行中', 'Recorded on active run'],
   'inheritance.sessionPolicy': [
     '{{name}}（{{source}}）的会话限制',
@@ -476,6 +481,54 @@ export const extensions = {
   'inheritance.selectionLimit': [
     '草稿中的 Skill 和工具最多可选 {{count, number}} 项。',
     'You can select up to {{count, number}} Skills and tools per draft.',
+  ],
+  'extensions.versionTag': ['v{{version}}', 'v{{version}}'],
+  'globalSkills.title': ['扩展', 'Extensions'],
+  'globalSkills.subtitle': [
+    '在应用中管理 Skills，在各项目中配置命令、MCP 与 Hooks。',
+    'Manage Skills for the app, and configure commands, MCP, and Hooks in each project.',
+  ],
+  'globalSkills.library': ['应用 Skill 库', 'App Skill library'],
+  'globalSkills.scope': ['安装位置 · 应用 Skill 库', 'Destination · App Skill library'],
+  'globalSkills.manualOnly': [
+    '在任意项目的普通会话中输入 / 手动选择已启用的 Skill。模型不会自动调用，也不会继承项目工具绑定。',
+    'Type / in a regular chat in any project to select an enabled Skill. App Skills are never invoked automatically and do not inherit project tool bindings.',
+  ],
+  'globalSkills.loading': ['正在读取应用 Skill 库…', 'Loading the app Skill library…'],
+  'globalSkills.createdLocally': ['在应用库中创建', 'Created in the app library'],
+  'globalSkills.deleteHelp': [
+    '删除后，其他项目也无法再选用此 Skill。',
+    'After deletion, this Skill will no longer be available to select in any project.',
+  ],
+  'globalSkills.copyView': ['复制旧项目 Skills', 'Copy legacy project Skills'],
+  'globalSkills.copyProject': ['来源项目', 'Source project'],
+  'globalSkills.create': ['新建 Skill', 'New Skill'],
+  'globalSkills.copyHelp': [
+    '只将选中的版本复制到应用库。旧项目 Skill 和历史引用保持不变；不会覆盖应用库中的同名 Skill。',
+    'Only the selected version is copied to the app library. The original and its existing references stay unchanged. Copying never overwrites a Skill with the same name.',
+  ],
+  'globalSkills.noLegacy': ['此项目没有旧版 Skills。', 'This project has no legacy Skills.'],
+  'globalSkills.copy': ['复制到应用库', 'Copy to app library'],
+  'globalSkills.copyNamed': ['复制 {{name}} 到应用库', 'Copy {{name}} to app library'],
+  'globalSkills.copied': ['已将 {{name}} 复制到应用库。', 'Copied {{name}} to the app library.'],
+  'globalSkills.import': ['导入到应用库', 'Import into app library'],
+  'globalSkills.imported': ['已导入到应用库', 'Imported into the app library'],
+  'globalSkills.localVersion': ['应用库正文 · v{{version}}', 'App library body · v{{version}}'],
+  'globalSkills.githubPolicy': [
+    '应用库的 Skill 只能手动选择。脚本遵循会话权限。动态命令展开和插件钩子不可用。',
+    'App library Skills are manual only. Scripts follow session permissions. Dynamic command expansion and plugin hooks are unavailable.',
+  ],
+  'globalSkills.nameTaken': [
+    '应用库已有同名 Skill，未覆盖现有条目。',
+    'The app library already has a Skill with this name. The existing entry was not overwritten.',
+  ],
+  'globalSkills.changed': [
+    'Skill 版本已变化。请核对最新版本后重试。',
+    'The Skill version changed. Review the latest version, then try again.',
+  ],
+  'globalSkills.sourceExists': [
+    '应用库已导入此 Skill，请从对应卡片检查更新。',
+    'This Skill is already in the app library. Check for updates from its card.',
   ],
   'extensions.searchPlaceholder': ['搜索名称或描述', 'Search names or descriptions'],
   'extensions.searchLabel': ['搜索扩展', 'Search extensions'],

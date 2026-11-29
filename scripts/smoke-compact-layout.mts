@@ -672,7 +672,7 @@ async function checkCase(
   );
 
   await composer.waitFor();
-  assert.equal(await composer.inputValue(), draftText);
+  assert.equal(await composer.textContent(), draftText);
   const mode = page.getByRole('combobox', { name: t.mode, exact: true });
   assert.ok((await mode.innerText()).includes(t.readonly));
   await mode.click();

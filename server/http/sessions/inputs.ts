@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { composerTextLimit, messageQuotesSchema } from '../../../shared/message-quotes.js';
+import { composerReferencesSchema } from '../../../shared/composer-references.js';
 import { reasoningEfforts } from '../../../shared/types.js';
 import { extensionSelections } from '../../extensions.js';
 import { gatewayModelId } from '../../gateway-models.js';
@@ -14,6 +15,7 @@ const draftSchema = z
   .object({
     text: z.string().max(composerTextLimit),
     messageQuotes: messageQuotesSchema.optional(),
+    composerReferences: composerReferencesSchema.optional(),
     mode: z.enum(['readonly', 'edit']),
     model: gatewayModelId.optional(),
     effort: z.enum(reasoningEfforts).optional(),

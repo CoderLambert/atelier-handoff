@@ -1,7 +1,7 @@
 /**
- * @file 管理会话草稿、引用、运行偏好与任务发送。
- * @implementation 按项目复用新会话草稿编号并在本地保存编辑内容。已有会话的草稿串行同步，提交时组合正文、引用与幂等键。
- * @updated 2026-11-28T15:51:00+08:00
+ * @file 管理会话草稿、运行偏好与消息提交。
+ * @implementation 持久化与正文匹配的行内引用；提交时组合正文和幂等键，并从开头的斜杠引用提取精确扩展版本。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import {
   composerTextLimit,
@@ -15,7 +15,8 @@ import {
   type Draft,
   type ExtensionSelection,
 } from '@shared/types';
-import { appendDraftQuote } from '@/features/chat/composer-policy';
+import { composerReferencesSchema, leadingSlashSelection, matchComposerReferences } from '@shared/composer-references';
+import { appendInlineQuote } from '@/features/chat/composer-policy';
 import { draftSelectionLimit } from '@/features/extensions/inheritance-model';
 import { parseSearchChargeLimit } from '@/features/chat/run-mode';
 import { getTranslator } from '@/i18n';
@@ -29,6 +30,8 @@ import { actions, store } from './store';
 type DraftUpdate = Draft | ((previous: Draft) => Draft);
 interface SaveLane {
   timer?: ReturnType<typeof setTimeout>;
+  localTimer?: ReturnType<typeof setTimeout>;
+  pendingLocal?: Draft;
   sequence: number;
   write?: Promise<void>;
   attempt?: { fingerprint: string; key: string };
@@ -130,16 +133,19 @@ function lane(id: string) {
 }
 function localDraft(id: string): Partial<Draft> {
   try {
-    return JSON.parse(storage.get(key(id)) ?? '{}') as Partial<Draft>;
+    const draft = JSON.parse(storage.get(key(id)) ?? '{}') as Partial<Draft>;
+    if ('messageQuotes' in draft) draft.messageQuotes = messageQuotesSchema.safeParse(draft.messageQuotes).data;
+    if ('composerReferences' in draft) draft.composerReferences = matchComposerReferences(draft.text ?? '', composerReferencesSchema.safeParse(draft.composerReferences).data);
+    return draft;
   } catch {
     return {};
   }
 }
 function persistedDraft(draft: Draft): Draft {
-  const quotes = messageQuotesSchema.safeParse(draft.messageQuotes).data;
   return {
     text: draft.text,
-    ...(quotes?.length ? { messageQuotes: quotes } : {}),
+    ...(draft.composerReferences?.length ? { composerReferences: draft.composerReferences } : {}),
+    ...(draft.messageQuotes?.length ? { messageQuotes: draft.messageQuotes } : {}),
     contextPaths: draft.contextPaths,
     attachmentIds: draft.attachmentIds,
     extensionSelections: draft.extensionSelections,
@@ -171,22 +177,37 @@ export function readDraft(id: string, server?: Draft): Draft {
           model: local.model,
           effort: local.effort,
           messageQuotes: local.messageQuotes,
+          composerReferences: local.composerReferences,
         }
       : {}),
   });
 }
-export function updateDraft(id: string, update: DraftUpdate, server?: Draft, immediate = false) {
+function flushLocalDraft(id: string, save: SaveLane) {
+  clearTimeout(save.localTimer);
+  save.localTimer = undefined;
+  const draft = save.pendingLocal;
+  save.pendingLocal = undefined;
+  if (!draft) return;
+  storage.set(key(id), JSON.stringify(isNewSessionDraft(id) ? { ...draft, attachmentIds: [] } : draft));
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    for (const [id, save] of saves) if (save.pendingLocal) flushLocalDraft(id, save);
+  });
+}
+
+export function updateDraft(id: string, update: DraftUpdate, server?: Draft, flush: boolean | 'typing' = false) {
   const draft = persistedDraft(
     typeof update === 'function' ? update(readDraft(id, server)) : update,
   );
   const save = lane(id);
   const sequence = ++save.sequence;
   store.dispatch(actions.setDraft({ id, draft }));
-  if (isNewSessionDraft(id)) {
-    storage.set(key(id), JSON.stringify({ ...draft, attachmentIds: [] }));
-    return;
-  }
-  storage.set(key(id), JSON.stringify(draft));
+  save.pendingLocal = draft;
+  if (flush === 'typing') save.localTimer ??= setTimeout(() => flushLocalDraft(id, save), 120);
+  else flushLocalDraft(id, save);
+  if (isNewSessionDraft(id)) return;
   clearTimeout(save.timer);
   const enqueue = () => {
     save.write = (save.write ?? Promise.resolve()).then(async () => {
@@ -199,16 +220,16 @@ export function updateDraft(id: string, update: DraftUpdate, server?: Draft, imm
       }
     });
   };
-  if (immediate) enqueue();
+  if (flush === true) enqueue();
   else save.timer = setTimeout(enqueue, 500);
 }
 
 export function appendFileQuote(id: string, server: Draft, file: FileQuoteSource, text: string) {
   if (store.getState().workspace.submitting[id]) return 'unavailable';
   const draft = readDraft(id, server);
-  const result = appendDraftQuote(draft, { id: `quote:${crypto.randomUUID()}`, text, file });
+  const result = appendInlineQuote(draft, { id: `quote:${crypto.randomUUID()}`, text, file });
   if (result.status !== 'added') return result.status;
-  updateDraft(id, { ...draft, messageQuotes: result.messageQuotes }, server, true);
+  updateDraft(id, { ...draft, ...result.patch }, server, true);
   return 'added';
 }
 
@@ -224,6 +245,7 @@ export async function submitDraft(
   if (store.getState().workspace.submitting[id]) return;
   const save = lane(id);
   const draft = readDraft(id, server);
+  flushLocalDraft(id, save);
   const draftFingerprint = JSON.stringify(draft);
   const searchChargeLimit = store.getState().workspace.searchChargeLimits[id];
   const approvalMode = readonlyProfile || sideChatMode ? undefined : draft.approvalMode;
@@ -231,13 +253,21 @@ export async function submitDraft(
     sideChatMode || (draft.executionPreference === 'native-v1' && (!nativeExecution || readonlyProfile))
       ? 'project-v1'
       : draft.executionPreference;
-  const { messageQuotes, ...input } = draft;
+  const { messageQuotes, composerReferences, ...input } = draft;
+  const slashSelection = leadingSlashSelection(input.text, composerReferences);
+  const extensionSelections = slashSelection
+    ? [...(input.extensionSelections ?? []).filter(({ id }) => id !== slashSelection.id), slashSelection]
+    : input.extensionSelections;
+  if (sideChatMode !== 'discussion' && extensionSelections && extensionSelections.length > draftSelectionLimit)
+    throw new Error(getTranslator('extensions')('inheritance.selectionLimit', { count: draftSelectionLimit }));
   const text = formatMessageText(input.text, messageQuotes);
   if (text.length > composerTextLimit)
     throw new Error(getTranslator('navigation')('drafts.inputTooLong'));
   const payload: Omit<SessionMessageBody, 'idempotencyKey'> = {
     ...input,
     text,
+    extensionSelections,
+    ...(slashSelection && sideChatMode !== 'discussion' ? { slashSelectionId: slashSelection.id } : {}),
     ...(sideChatMode === 'discussion' ? { contextPaths: [], extensionSelections: undefined } : {}),
     mode: readonlyProfile ? 'readonly' : draft.mode,
     model: draft.model ?? defaultModel,
@@ -269,7 +299,7 @@ export async function submitDraft(
         executionPreference,
         model: draft.model,
         effort: draft.effort,
-        extensionSelections: sideChatMode === 'discussion' ? draft.extensionSelections : retainedSkillSelections(receipt.extensions),
+        extensionSelections: sideChatMode === 'discussion' ? draft.extensionSelections : retainedSkillSelections(receipt.extensions).filter(({ id }) => id !== slashSelection?.id || draft.extensionSelections?.some((selection) => selection.id === id)),
       });
     }
     save.attempt = undefined;
@@ -295,6 +325,8 @@ export async function deleteDraft(id: string, remove: () => Promise<unknown>) {
     throw error;
   }
   clearTimeout(save.timer);
+  clearTimeout(save.localTimer);
+  save.pendingLocal = undefined;
   save.sequence++;
   saves.delete(id);
   storage.remove(key(id));

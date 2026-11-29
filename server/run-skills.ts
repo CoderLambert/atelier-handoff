@@ -6,7 +6,7 @@
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Extension, SkillPackage, UsedExtension } from '../shared/types.js';
-import { inspectMarkdown } from './extensions.js';
+import { inspectMarkdown, isGlobalSkill } from './extensions.js';
 import type { LocalSkill } from './local-skill-catalog.js';
 import { writeSkillPackage } from './skill-package-runtime.js';
 
@@ -18,6 +18,7 @@ export type RunSkill = UsedExtension & {
   package?: SkillPackage;
   manual?: boolean;
   nativePackage?: boolean;
+  global?: true;
   local?: LocalSkill;
 };
 
@@ -26,7 +27,7 @@ export function selectRunSkills(installed: Extension[], selected: UsedExtension[
   return installed.flatMap((item) => {
     if (item.kind !== 'skill' || !item.enabled) return [];
     const manual = explicit.has(item.id);
-    if (manual ? !item.package : item.autoInvoke === false) return [];
+    if (manual ? !item.package : isGlobalSkill(item) || item.autoInvoke === false) return [];
     const metadata = inspectMarkdown(item.body, item.package);
     // Keep SDK command names exact and filesystem-safe, even for old stored records.
     const description = item.description || metadata.description;
@@ -47,6 +48,7 @@ export function selectRunSkills(installed: Extension[], selected: UsedExtension[
         text: metadata.text,
         ...(item.package ? { package: item.package } : {}),
         ...(manual ? { manual: true } : {}),
+        ...(isGlobalSkill(item) ? { global: true } : {}),
         ...(item.origin?.github ? { nativePackage: true } : {}),
       },
     ];
@@ -59,62 +61,43 @@ export function sdkSkillName(skill: RunSkill) {
     : `${pluginName}:${skill.name}`;
 }
 
-export function isProjectMarkdownSkill({ local }: RunSkill) {
-  return local?.source === 'workspace' && local.projectMarkdown === true && local.auto;
-}
-
 export async function mountLocalRunSkills(
   sdkDirectory: string,
   skills: RunSkill[],
   native: boolean,
 ) {
-  const directories: string[] = [];
+  if (!native) return [];
+  const locals = skills.flatMap(({ local, manual }) => (local && !manual ? [local] : []));
+  if (!locals.length) return [];
+  const name = 'host-skills';
+  const root = await mkdtemp(join(sdkDirectory, `${name}-`));
   try {
-    for (const source of ['host', 'workspace'] as const) {
-      const locals = skills.flatMap((skill) => {
-        const { local, manual } = skill;
-        return !manual && local?.source === source && (native || isProjectMarkdownSkill(skill))
-          ? [local]
-          : [];
-      });
-      if (!locals.length) continue;
-      const name = `${source}-skills`;
-      const root = await mkdtemp(join(sdkDirectory, `${name}-`));
-      directories.push(root);
-      const manifest = join(root, '.claude-plugin');
-      await mkdir(manifest, { mode: 0o700 });
-      await writeFile(join(manifest, 'plugin.json'), JSON.stringify({ name }), { mode: 0o600 });
-      for (const skill of locals) {
-        if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/u.test(skill.slug))
-          throw new Error('Invalid local Skill directory name');
-        const destination = join(root, 'skills', skill.slug);
-        await mkdir(destination, { recursive: true, mode: 0o700 });
-        // Only native mode may keep the original SDK metadata or access the source directory.
-        const document = native
-          ? skill.document
-          : `---\nname: ${skill.slug}\ndescription: ${JSON.stringify(skill.description)}\nuser-invocable: false\n---\n\n${skill.text}\n`;
-        await writeFile(join(destination, 'SKILL.md'), document, { mode: 0o600, flag: 'wx' });
-        if (!native) continue;
-        const entries = await readdir(skill.directory, { withFileTypes: true });
-        for (const entry of entries) {
-          if (
-            entry.name === 'SKILL.md' ||
-            !(entry.isFile() || entry.isDirectory() || entry.isSymbolicLink())
-          )
-            continue;
-          await symlink(
-            join(skill.directory, entry.name),
-            join(destination, entry.name),
-            entry.isDirectory() ? 'dir' : undefined,
-          );
-        }
+    const manifest = join(root, '.claude-plugin');
+    await mkdir(manifest, { mode: 0o700 });
+    await writeFile(join(manifest, 'plugin.json'), JSON.stringify({ name }), { mode: 0o600 });
+    for (const skill of locals) {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/u.test(skill.slug))
+        throw new Error('Invalid host Skill directory name');
+      const destination = join(root, 'skills', skill.slug);
+      await mkdir(destination, { recursive: true, mode: 0o700 });
+      await writeFile(join(destination, 'SKILL.md'), skill.document, { mode: 0o600, flag: 'wx' });
+      const entries = await readdir(skill.directory, { withFileTypes: true });
+      for (const entry of entries) {
+        if (
+          entry.name === 'SKILL.md' ||
+          !(entry.isFile() || entry.isDirectory() || entry.isSymbolicLink())
+        )
+          continue;
+        await symlink(
+          join(skill.directory, entry.name),
+          join(destination, entry.name),
+          entry.isDirectory() ? 'dir' : undefined,
+        );
       }
     }
-    return directories;
+    return [root];
   } catch (error) {
-    await Promise.all(
-      directories.map((directory) => rm(directory, { recursive: true, force: true })),
-    );
+    await rm(root, { recursive: true, force: true });
     throw error;
   }
 }

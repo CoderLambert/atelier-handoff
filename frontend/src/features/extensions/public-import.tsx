@@ -28,12 +28,13 @@ import {
   useInvalidateExtensionPickers,
   type ExtensionKind,
   type PublicEntry,
-  type StartSkill,
+  type ExtensionScope,
+  type StartInstalledSkill,
 } from './api';
 import { Input } from '@/components/ui/input';
 
 export function PublicImport({
-  projectId,
+  scope,
   projectName,
   kind,
   updating,
@@ -41,13 +42,13 @@ export function PublicImport({
   onSaved,
   onStartSkill,
 }: {
-  projectId: string;
-  projectName: string;
+  scope: ExtensionScope;
+  projectName?: string;
   kind: ExtensionKind;
   updating?: Extension;
   onClose: () => void;
   onSaved: (message: string) => void;
-  onStartSkill?: StartSkill;
+  onStartSkill?: StartInstalledSkill;
 }) {
   const { t } = useUiTranslation('extensions');
   const initialSource = updating?.origin?.location ?? '';
@@ -59,7 +60,7 @@ export function PublicImport({
   const [choice, setChoice] = useState<PublicEntry>();
   const [installed, setInstalled] = useState<Extension>();
   const [starting, setStarting] = useState(false);
-  const mutation = useImportPublicExtension(projectId);
+  const mutation = useImportPublicExtension(scope);
   const invalidatePickers = useInvalidateExtensionPickers();
   const githubSource =
     kind === 'skill' &&
@@ -67,7 +68,7 @@ export function PublicImport({
     !submitted.startsWith('skillhub:');
   const github = useGithubPublicConnection(githubSource);
   const updateGithub = useUpdateGithubPublicConnection();
-  const query = usePublicExtensionPreview(projectId, { source: submitted, kind });
+  const query = usePublicExtensionPreview(scope, { source: submitted, kind });
   const results = (query.data ?? []).filter(
     (entry) => !updating || entry.key === updating.origin?.key,
   );
@@ -81,7 +82,7 @@ export function PublicImport({
     available.length === 1 ? available[0] : recommended.length === 1 ? recommended[0] : undefined;
   const selected = choice ?? (query.isSuccess && !query.isFetching ? suggested : undefined);
   // Pinned details have a distinct cache key and their own cancellation lifecycle.
-  const detail = usePublicExtensionPreview(projectId, {
+  const detail = usePublicExtensionPreview(scope, {
     source: selected?.location ?? '',
     kind,
     github: selected?.github,
@@ -164,7 +165,11 @@ export function PublicImport({
         ...(updating ? { update: { id: updating.id, version: updating.version } } : {}),
       });
       if (item.kind !== 'skill') void invalidatePickers();
-      onSaved(updating ? t('publicImport.synced') : t('publicImport.imported'));
+      onSaved(
+        updating
+          ? t('publicImport.synced')
+          : t(scope.type === 'global' ? 'globalSkills.imported' : 'publicImport.imported'),
+      );
       if (entry.github && !updating) setInstalled(item);
       else onClose();
     } catch (cause) {
@@ -172,7 +177,9 @@ export function PublicImport({
         setStale(true);
         setReplaceConfirmed(false);
       }
-      setError(`${messageOf(cause)}${isConflict(cause) ? t('publicImport.conflictSuffix') : ''}`);
+      setError(
+        `${messageOf(cause, scope.type)}${isConflict(cause) ? t('publicImport.conflictSuffix') : ''}`,
+      );
     }
   }
   async function changeGithubConnection(connect: boolean) {
@@ -188,16 +195,16 @@ export function PublicImport({
     setStarting(true);
     setError('');
     try {
-      await onStartSkill(projectId, { id: item.id, version: item.version }, false);
+      await onStartSkill({ id: item.id, version: item.version }, false);
     } catch (cause) {
-      setError(messageOf(cause));
+      setError(messageOf(cause, scope.type));
       setStarting(false);
     }
   }
   if (installed) {
     return (
       <FeatureDialog
-        title={t('publicImport.imported')}
+        title={t(scope.type === 'global' ? 'globalSkills.imported' : 'publicImport.imported')}
         description={installed.name}
         busy={starting}
         onClose={onClose}
@@ -230,7 +237,11 @@ export function PublicImport({
   return (
     <FeatureDialog
       title={updating ? t('publicImport.sync') : t('extensions.publicImport')}
-      description={t('publicImport.project', { name: projectName })}
+      description={
+        scope.type === 'global'
+          ? t('globalSkills.scope')
+          : t('publicImport.project', { name: projectName ?? scope.projectId })
+      }
       busy={mutation.isPending}
       className="ext-public-import-dialog"
       onClose={onClose}
@@ -309,11 +320,18 @@ export function PublicImport({
               {t('publicImport.backToResults')}
             </ActionButton>
           ) : null}
-          <ErrorMessage error={active.error} />
+          <ErrorMessage error={active.error && messageOf(active.error, scope.type)} />
           {updating && updating.kind !== 'mcp' && !upToDate ? (
             <section className="ext-preview-pane">
               <details>
-                <summary>{t('publicImport.localVersion', { version: updating.version })}</summary>
+                <summary>
+                  {t(
+                    scope.type === 'global'
+                      ? 'globalSkills.localVersion'
+                      : 'publicImport.localVersion',
+                    { version: updating.version },
+                  )}
+                </summary>
                 <pre className="ext-body-preview" tabIndex={0}>
                   {updating.body}
                 </pre>
@@ -370,7 +388,11 @@ export function PublicImport({
                     </section>
                   ) : null}
                   {skillPreview ? (
-                    <GithubSkillPreview entry={skillPreview} current={upToDate} />
+                    <GithubSkillPreview
+                      entry={skillPreview}
+                      current={upToDate}
+                      global={scope.type === 'global'}
+                    />
                   ) : githubCatalog && !selected ? (
                     <p className="ext-import-empty">{t('publicImport.chooseSkill')}</p>
                   ) : null}
@@ -411,7 +433,11 @@ export function PublicImport({
                       {entry.revision
                         ? updating
                           ? t('publicImport.applyUpdate')
-                          : t('publicImport.import')
+                          : t(
+                              scope.type === 'global'
+                                ? 'globalSkills.import'
+                                : 'publicImport.import',
+                            )
                         : t('publicImport.viewFile')}
                     </ActionButton>
                   )}
@@ -454,7 +480,15 @@ export function PublicImport({
   );
 }
 
-function GithubSkillPreview({ entry, current }: { entry: PublicEntry; current: boolean }) {
+function GithubSkillPreview({
+  entry,
+  current,
+  global,
+}: {
+  entry: PublicEntry;
+  current: boolean;
+  global: boolean;
+}) {
   const { t } = useUiTranslation('extensions');
   const manifest = entry.packageManifest;
   const version = entry.github;
@@ -493,7 +527,9 @@ function GithubSkillPreview({ entry, current }: { entry: PublicEntry; current: b
       {entry.body != null ? (
         <MarkdownPreview body={entry.body} label={t('publicImport.skillBody')} />
       ) : null}
-      <p className="ext-help">{t('publicImport.githubPolicy')}</p>
+      <p className="ext-help">
+        {t(global ? 'globalSkills.githubPolicy' : 'publicImport.githubPolicy')}
+      </p>
     </article>
   );
 }

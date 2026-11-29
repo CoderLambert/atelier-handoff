@@ -8,7 +8,7 @@ import { AppError, type Session } from '../../../shared/types.js';
 import type { AgentProfiles } from '../../agent-profiles.js';
 import { agentCapabilitiesFor, resolveAgentExtensions } from '../../agent-scope.js';
 import type { DesktopBrowserAccess } from '../../desktop-browser-access.js';
-import type { ProjectExtensions } from '../../extensions.js';
+import { extensionSlash, type ProjectExtensions } from '../../extensions.js';
 import { fingerprint } from '../../files.js';
 import type { RunSkill } from '../../run-skills.js';
 import {
@@ -65,23 +65,37 @@ export function prepareRunScope({
       (request.attachmentIds.length && !capabilities.includes('attachments')))
   )
     throw new AppError('AGENT_CAPABILITY_DENIED', '此智能体未启用所选上下文或附件能力。', 403);
-  const skillInputs = () =>
-    skills.context(
-      projectId,
-      session,
-      executor === 'native-v1',
-      workspacePath,
-      executor === 'project-v1' && request.mode === 'edit' && request.approvalMode === 'automatic',
-    );
+  const skillInputs = () => skills.context(projectId, session, executor === 'native-v1');
   const resolveExtensions = () => {
-    if (discussion || request.purpose || retryOf || projectId === channelAssistantProjectId)
+    if (discussion || request.purpose || retryOf || projectId === channelAssistantProjectId) {
+      if (request.slashSelectionId)
+        throw new AppError('EXTENSION_SLASH_MISMATCH', '此运行不支持斜杠扩展。');
       return null;
+    }
+    const { slashSelectionId } = request;
+    if (slashSelectionId && !request.extensionSelections.some(({ id }) => id === slashSelectionId))
+      throw new AppError('EXTENSION_SLASH_MISMATCH', '缺少所选斜杠扩展，请重新选择。');
     const context = skillInputs();
     const snapshot = inheritance.snapshot(context, true);
     const selections = resolveSkillSelections(snapshot, request.extensionSelections);
+    const slash = extensionSlash(request.text);
+    const hostSlashIds = selections.local
+      .filter(({ name }) => name === slash?.name)
+      .map(({ id }) => id);
     const bundle = revision
-      ? resolveAgentExtensions(extensions, revision, request.mode, request.text, selections.project)
-      : extensions.resolve(projectId, request.mode, request.text, selections.project);
+      ? resolveAgentExtensions(
+          extensions,
+          revision,
+          request.mode,
+          request.text,
+          selections.project,
+          slashSelectionId,
+        )
+      : extensions.resolve(projectId, request.mode, request.text, selections.project, undefined, {
+          globalSkills: context.installed,
+          hostSlashIds,
+          slashSelectionId,
+        });
     const scoped = applySkillScope(
       snapshot,
       bundle,
@@ -89,6 +103,7 @@ export function prepareRunScope({
       selections.local,
       request.text,
       allowedSkillIds,
+      slashSelectionId,
     );
     return { ...bundle, ...scoped, skillScope: skills.automatic(context, snapshot) };
   };

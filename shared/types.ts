@@ -9,6 +9,7 @@ import type { BashExecution } from './bash-execution.js';
 import type { ContextUsage } from './context-usage.js';
 import type { Extension, ExtensionSelection, UsedExtension } from './extensions.js';
 import type { MessageQuote } from './message-quotes.js';
+import type { ComposerReference } from './composer-references.js';
 import type { AppConfig, ReasoningEffort } from './models.js';
 import type { RunTranscript, TranscriptPart } from './ordered-transcript.js';
 import type { RunRequestTiming } from './request-timing.js';
@@ -45,6 +46,7 @@ export interface Project {
 
 export interface Draft {
   text: string;
+  composerReferences?: ComposerReference[];
   messageQuotes?: MessageQuote[];
   contextPaths: string[];
   attachmentIds: string[];
@@ -144,6 +146,7 @@ export interface QueuedSessionMessage {
   createdAt: string;
   error: string | null;
   scopeChanged?: true;
+  extensionStale?: true;
   extensions?: Run['extensions'];
   insertion?: 'live' | 'priority';
   delivery?: 'waiting' | 'sending' | 'unknown';

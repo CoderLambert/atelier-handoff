@@ -332,7 +332,7 @@ test('HTTP import and update preserve project, pinned package bytes and old vers
   const bind = (path: string) => api<{ project: Project }>('/api/projects', 'POST', { path }, 201);
   const { project } = await bind(projectDir);
   const { project: other } = await bind(otherDir);
-  const endpoint = `/api/projects/${project.id}/extensions`;
+  const endpoint = '/api/skills';
   const source = repo + '/blob/feature/tools/skills/sample/SKILL.md';
   const preview = async (location = source) => {
     const { items } = await api<{ items: PublicEntry[] }>(endpoint + '/public-preview', 'POST', {
@@ -362,12 +362,13 @@ test('HTTP import and update preserve project, pinned package bytes and old vers
   type Saved = { item: Extension; changed: boolean };
   const pre = await preview();
   const registry = new ProjectExtensions(app.store);
-  const legacy = registry.savePublic(project.id, { ...pre, github: undefined }).item;
-  const disabled = registry.save(
-    project.id,
-    { version: legacy.version, enabled: false },
-    legacy.id,
-  );
+  const readInstalled = (id: string) => {
+    const found = registry.listGlobalSkills().find((item) => item.id === id);
+    assert.ok(found);
+    return found;
+  };
+  const legacy = registry.saveGlobalPublic({ ...pre, github: undefined }).item;
+  const disabled = registry.saveGlobalSkill({ version: legacy.version, enabled: false }, legacy.id);
   const update = (item: Extension) => ({ id: item.id, version: item.version });
   const upgraded = (
     await api<Saved>(endpoint + '/public-import', 'POST', {
@@ -379,8 +380,7 @@ test('HTTP import and update preserve project, pinned package bytes and old vers
   assert.equal(upgraded.enabled, false);
   assert.equal(upgraded.origin?.packageDigest, pre.packageManifest.digest);
   assert.equal(upgraded.origin?.github?.commit, first);
-  const current = registry.save(
-    project.id,
+  const current = registry.saveGlobalSkill(
     { version: upgraded.version, enabled: true, autoInvoke: false },
     upgraded.id,
   );
@@ -398,12 +398,12 @@ test('HTTP import and update preserve project, pinned package bytes and old vers
   interruption = true;
   const attemptedUpdate = { ...input(newer), update: update(current) };
   await api(endpoint + '/public-import', 'POST', attemptedUpdate, 502);
-  assert.equal(registry.get(project.id, current.id).origin?.github?.commit, first);
+  assert.equal(readInstalled(current.id).origin?.github?.commit, first);
   interruption = false;
   const synced = (await api<Saved>(endpoint + '/public-import', 'POST', attemptedUpdate)).item;
   assert.equal(synced.origin?.github?.commit, second);
   assert.equal(synced.enabled, true);
-  const origin = registry.get(project.id, current.id);
+  const origin = readInstalled(current.id);
   assert.ok(origin.kind === 'skill');
   assert.ok(origin.package?.files.find((file) => file.path === 'scripts/sample')?.executable);
   assert.equal(
@@ -442,10 +442,7 @@ test('HTTP import and update preserve project, pinned package bytes and old vers
     const { items } = await api<{ items: Array<{ id: string; effective: string }> }>(
       `/api/skill-inheritance?sessionId=${session.id}`,
     );
-    assert.equal(
-      items.find((item) => item.id === synced.id)?.effective,
-      session.projectId === project.id ? 'manual' : undefined,
-    );
+    assert.equal(items.find((item) => item.id === synced.id)?.effective, 'manual');
   }
   const send = (session: Session, text: string, selection?: Extension, status = 202) =>
     api(
@@ -462,7 +459,7 @@ test('HTTP import and update preserve project, pinned package bytes and old vers
     );
   await send(ordinary.session, 'unselected');
   assert.equal(requests.at(-1)?.skills.length, 0);
-  await send(ordinary.session, '/sample review');
+  await send(ordinary.session, '/sample review', synced);
   await send(linked.session, 'read notes', synced);
   assert.equal(requests.at(-1)?.path, linked.workspace.path);
   for (const run of requests.slice(-2)) {
@@ -470,9 +467,9 @@ test('HTTP import and update preserve project, pinned package bytes and old vers
     assert.equal(run.skills[0]?.version, synced.version);
     assert.equal(readSkillResource(run.skills[0]!, 'references/notes.md'), 'changed reference');
   }
-  await send(otherSession.session, 'cross-project', synced, 409);
-  const edited = registry.save(
-    project.id,
+  await send(otherSession.session, 'cross-project', synced);
+  assert.match(requests.at(-1)?.prompt ?? '', /Use \[notes\]/);
+  const edited = registry.saveGlobalSkill(
     { version: synced.version, body: 'local edit' },
     synced.id,
   );
@@ -486,7 +483,7 @@ test('HTTP import and update preserve project, pinned package bytes and old vers
     409,
   );
   assert.equal(originalPinnedUpdate.error.code, 'PUBLIC_LOCAL_MODIFIED');
-  assert.equal(registry.get(project.id, edited.id).version, edited.version);
+  assert.equal(readInstalled(edited.id).version, edited.version);
   const repeatEdited = await api<{ error: { code: string } }>(
     endpoint + '/public-import',
     'POST',
@@ -497,13 +494,14 @@ test('HTTP import and update preserve project, pinned package bytes and old vers
 
   const longLocation =
     'https://raw.githubusercontent.com/sample/skills/main/' + 'segment/'.repeat(35) + 'SKILL.md';
-  const long = registry.savePublic(other.id, {
+  const long = registry.saveGlobalPublic({
     ...pre,
+    name: 'long-sample',
+    key: 'long-sample/SKILL.md',
     location: longLocation,
     package: origin.package,
   }).item;
-  const toggled = registry.save(
-    other.id,
+  const toggled = registry.saveGlobalSkill(
     { version: long.version, enabled: !long.enabled },
     long.id,
   );

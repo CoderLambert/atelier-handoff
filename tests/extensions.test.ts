@@ -4,6 +4,7 @@
  * @updated 2026-11-26T15:53:01+08:00
  */
 import assert from 'node:assert/strict';
+import { seedLegacySkill } from './fixtures/legacy-skill.js';
 import test from 'node:test';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -62,27 +63,14 @@ test('project extensions resolve isolated, versioned commands and skills through
         201,
       )
     ).item;
-    const skill = (
-      await api(
-        endpoint,
-        'POST',
-        {
-          kind: 'skill',
-          name: 'review',
-          body: '---\ndescription: Review instructions\n---\nUse a checklist.',
-          enabled: true,
-        },
-        201,
-      )
-    ).item;
-    const unsupported = (
-      await api(
-        endpoint,
-        'POST',
-        { kind: 'skill', name: 'scripted', body: 'Prepare !`./script`', enabled: true },
-        201,
-      )
-    ).item;
+    const skill = seedLegacySkill(app.store, project.id, {
+      name: 'review',
+      body: '---\ndescription: Review instructions\n---\nUse a checklist.',
+    });
+    const unsupported = seedLegacySkill(app.store, project.id, {
+      name: 'scripted',
+      body: 'Prepare !`./script`',
+    });
     assert.equal(unsupported.enabled, false);
     assert.equal(unsupported.supported, false);
     assert.equal(skill.description, 'Review instructions');
@@ -147,10 +135,14 @@ test('project extensions resolve isolated, versioned commands and skills through
       revision: 'first',
       body: 'Initial instructions',
     };
-    const imported = registry.savePublic(project.id, source).item;
+    const seeded = seedLegacySkill(app.store, project.id, source);
+    const imported = app.store.put('extensions', {
+      ...seeded,
+      origin: { location: source.location, key: source.key, revision: source.revision },
+    });
     assert.ok(imported.enabled);
     assert.equal(imported.origin?.location, source.location);
-    assert.throws(() => registry.savePublic(project.id, source), { code: 'PUBLIC_SOURCE_EXISTS' });
+    assert.throws(() => registry.savePublic(project.id, source), { code: 'EXTENSION_KIND' });
     assert.equal(registry.savePublic(project.id, source, imported).changed, false);
     const synced = registry.savePublic(
       project.id,
@@ -166,30 +158,16 @@ test('project extensions resolve isolated, versioned commands and skills through
       enabled: true,
       version: skill.version + 1,
     });
-    await api(
-      endpoint,
-      'POST',
-      {
-        kind: 'skill',
-        name: 'local-manual',
-        description: 'Manual only',
-        body: 'Manual instructions',
-        enabled: true,
-        autoInvoke: false,
-      },
-      201,
-    );
-    await api(
-      endpoint,
-      'POST',
-      {
-        kind: 'skill',
-        name: 'upstream-manual',
-        body: '---\ndescription: Manual only\ndisable-model-invocation: true\n---\nManual instructions.',
-        enabled: true,
-      },
-      201,
-    );
+    seedLegacySkill(app.store, project.id, {
+      name: 'local-manual',
+      description: 'Manual only',
+      body: 'Manual instructions',
+      autoInvoke: false,
+    });
+    seedLegacySkill(app.store, project.id, {
+      name: 'upstream-manual',
+      body: '---\ndescription: Manual only\ndisable-model-invocation: true\n---\nManual instructions.',
+    });
     await api(
       submit,
       'POST',
@@ -204,8 +182,7 @@ test('project extensions resolve isolated, versioned commands and skills through
     assert.deepEqual(started[2]!.skills.map((item) => item.name).sort(), ['design', 'review']);
     assert.doesNotMatch(started[2]!.prompt, /Use a checklist/);
 
-    const legacy = registry.save(project.id, {
-      kind: 'skill',
+    const legacy = seedLegacySkill(app.store, project.id, {
       name: 'test-plan',
       description: 'Old curated install',
       body: 'Local changes',

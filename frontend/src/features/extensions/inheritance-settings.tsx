@@ -1,6 +1,6 @@
 /**
- * @file 提供全局和项目级 Skill 继承设置。
- * @implementation 查询并更新本机 Skill 策略和项目继承方式，展示搜索、可用状态及保存反馈。
+ * @file 提供全局本机 Skill 继承设置。
+ * @implementation 查询并更新本机 Skill 策略，展示搜索、可用状态及保存反馈。
  * @updated 2026-11-26T00:06:59+08:00
  */
 import { useId, useState } from 'react';
@@ -9,7 +9,6 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { useSkillInheritance } from '@/use-query/skill-inheritance/use-skill-inheritance';
 import { useUpdateSkillInheritance } from '@/use-query/skill-inheritance/use-update-skill-inheritance';
-import type { SkillInheritanceScope } from '@/use-query/skill-inheritance/keys';
 import {
   policies,
   SkillAvailability,
@@ -127,70 +126,5 @@ export function GlobalSkillInheritance() {
         </section>
       ) : null}
     </div>
-  );
-}
-
-export function ProjectSkillInheritance({ projectId }: { projectId: string }) {
-  const { t } = useUiTranslation('extensions');
-  const id = useId();
-  const scope: SkillInheritanceScope = { type: 'project', projectId };
-  const query = useSkillInheritance(scope);
-  const update = useUpdateSkillInheritance(scope);
-  const view = query.data;
-  const workspace = view?.items.filter(({ source }) => source === 'workspace') ?? [];
-  return (
-    <section className="skill-inheritance-view skill-inheritance-project" aria-labelledby={id}>
-      <div className="skill-inheritance-panel">
-        <div className="skill-inheritance-heading">
-          <div>
-            <h2 id={id} className="text-base font-semibold">
-              {t('inheritance.projectTitle')}
-            </h2>
-            <p className="text-sm text-muted-foreground">{t('inheritance.projectHelp')}</p>
-          </div>
-          {view ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <SkillPolicySelect
-                value={view.projectMode}
-                label={t('inheritance.projectTitle')}
-                options={[
-                  { value: 'follow', label: t('inheritance.projectFollow') },
-                  { value: 'block', label: t('inheritance.projectBlock') },
-                ]}
-                disabled={update.saving || query.isError}
-                onChange={(mode) => update.save({ type: 'project', mode })}
-              />
-              {view.projectMode === 'follow' && !view.enabled ? (
-                <Badge variant="secondary">{t('inheritance.reasonGlobalOff')}</Badge>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-        <SkillAvailabilityFeedback
-          error={query.isError}
-          loading={query.isPending}
-          fetching={query.isFetching}
-          reload={() => void query.refetch()}
-          saveError={update.error}
-          saving={update.saving}
-        />
-      </div>
-      {workspace.length ? (
-        <div className="skill-inheritance-view">
-          <div>
-            <h3 className="text-sm font-semibold">{t('inheritance.sourceWorkspace')}</h3>
-            <p className="text-sm text-muted-foreground">{t('inheritance.workspaceHelp')}</p>
-          </div>
-          <ul className="skill-inheritance-list">
-            {workspace.map((item) => (
-              <li className="skill-inheritance-row" key={item.id}>
-                <SkillIdentity item={item} />
-                <Badge variant="outline">{t(policies[item.mode])}</Badge>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </section>
   );
 }

@@ -4,6 +4,7 @@
  * @updated 2026-11-27T02:25:28+08:00
  */
 import test from 'node:test';
+import { seedLegacySkill } from './fixtures/legacy-skill.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -181,9 +182,7 @@ test('queued turns persist, run FIFO after cleanup and resume after reopening', 
     await running.request(`/api/runs/${a.id}/stop`, 'POST', {});
     assert.equal(starts.length, 1);
     await writeFile(file, 'effect of the first turn');
-    const registry = new ProjectExtensions(running.app.store);
-    const newlyAvailable = registry.save(p.project.id, {
-      kind: 'skill',
+    const newlyAvailable = seedLegacySkill(running.app.store, p.project.id, {
       name: 'queue-added',
       body: '---\ndescription: A fixture skill added while the queue waits.\n---\nNew Skill.',
       enabled: true,

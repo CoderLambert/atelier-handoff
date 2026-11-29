@@ -1,7 +1,7 @@
 /**
- * @file 提供任务输入、文本增强、引用、附件编辑和运行停止操作。
- * @implementation 管理输入、发送锁和运行操作。编辑或发送时取消增强，写回前复核当前草稿。
- * @updated 2026-11-28T17:50:11+08:00
+ * @file 组合会话输入编辑器、补全、草稿上下文与发送操作。
+ * @implementation 连接 Lexical 编辑器、命令临时输入和扩展选择，提交前同步读取输入，并协调附件、文本增强和发送锁。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import { ComposerStopButton } from './composer-stop-button';
 import { useUiTranslation } from '@/i18n';
@@ -20,7 +20,7 @@ import { stagedAttachment } from './staged-attachments';
 import { useSessionSkills } from '@/features/extensions/use-session-skills';
 import { ComposerContextChips, ComposerQuotes } from './composer-context';
 import { composerErrorText, type ComposerError } from './composer-errors';
-import { selectComposerPolicy } from './composer-policy';
+import { hasComposerInstruction, selectComposerPolicy } from './composer-policy';
 import { ContextPicker } from './context-picker';
 import { selectContextUsage } from './context-usage-model';
 import { ContextUsagePopover } from './context-usage-popover';
@@ -30,7 +30,7 @@ import type { ComposerMode } from './run-mode';
 import { TaskPlan } from './task-plan';
 import { useComposerKeymap } from './use-composer-keymap';
 import { useComposerAttachments, type DraftChange } from './hooks/use-composer-attachments';
-import { Textarea } from '@/components/ui/textarea';
+import { ComposerEditor, type ComposerEditorHandle } from './editor';
 import { TextEnhanceAction } from '@/features/text-enhancement/text-enhance-action';
 import { useTextEnhancement } from '@/features/text-enhancement/use-text-enhancement';
 import { useComposerCommandInput } from './hooks/use-composer-command-input';
@@ -38,7 +38,6 @@ import {
   SessionCommandButtons,
   SessionCommandOverlay,
   type SessionCommandsHandle,
-  type SlashCommandPopoverHandle,
 } from './session-command-menu';
 import { ComposerInputHelp, ComposerModeHelp } from './composer-help';
 import { SideChatToggle, type SideChatToggleProps } from './side-chat-toggle';
@@ -64,6 +63,7 @@ export function Composer({
   onModeChange,
   onDraftChange,
   getDraft,
+  subscribeDraft,
   onSend,
   onStop,
   stopPendingRunId,
@@ -76,7 +76,7 @@ export function Composer({
   draft: Draft;
   taskPlanRun?: Run;
   commands?: SessionCommandsHandle;
-  inputRef?: RefObject<HTMLTextAreaElement | null>;
+  inputRef?: RefObject<ComposerEditorHandle | null>;
   editingMessage?: boolean;
   draftActionError?: string;
   onRemoveQuote: (id: string) => void;
@@ -87,6 +87,7 @@ export function Composer({
   onModeChange: (mode: ComposerMode) => void;
   onDraftChange: DraftChange;
   getDraft: () => Draft;
+  subscribeDraft?: (notify: () => void) => () => void;
   onSend: (insertIntoRunId?: string) => Promise<void>;
   onStop: (runId: string) => void;
   stopPendingRunId?: string;
@@ -97,16 +98,15 @@ export function Composer({
   const scopedId = (id: string) => sideChatMode ? `${id}-${inputId}` : id;
   const discussion = sideChatMode === 'discussion';
   const readonlySideChat = Boolean(sideChatMode && (discussion || snapshot.workspace?.mode !== 'linked' || snapshot.workspace.state !== 'ready'));
-  const [input, setInput] = useState<HTMLTextAreaElement | null>(null);
+  const [input, setInput] = useState<ComposerEditorHandle | null>(null);
   const bindInput = useCallback(
-    (element: HTMLTextAreaElement | null) => {
+    (element: ComposerEditorHandle | null) => {
       if (externalInputRef) externalInputRef.current = element;
       setInput(element);
     },
     [externalInputRef],
   );
   const pickerKeyHandlerRef = useRef<ExtensionPickerHandle>(null);
-  const slashKeyHandlerRef = useRef<SlashCommandPopoverHandle>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const sendLock = useRef(false);
   const [contextOpen, setContextOpen] = useState(false);
@@ -145,9 +145,7 @@ export function Composer({
   });
   const stopping = run !== undefined && (run.status === 'stopping' || run.id === stopPendingRunId);
   const sendLabel = queueing ? t('composer.queue') : t('composer.sendTask');
-  const quoteTooLong =
-    Boolean(draft.messageQuotes?.length) &&
-    formatMessageText(draft.text, draft.messageQuotes).length > composerTextLimit;
+  const quoteTooLong = Boolean(draft.messageQuotes?.length) && formatMessageText(draft.text, draft.messageQuotes).length > composerTextLimit;
   const {
     uploads,
     removing,
@@ -178,25 +176,30 @@ export function Composer({
   const enhancement = useTextEnhancement({
     target: sessionId,
     kind: 'instruction',
-    text: draft.text,
+    getText: () => getDraft().text,
     disabled: archived || submitting,
     onReplace(expected, text) {
       if (sendLock.current || getDraft().text !== expected) return false;
-      onDraftChange((previous) => ({ ...previous, text }));
+      onDraftChange((previous) => ({ ...previous, text, composerReferences: undefined }));
       return true;
     },
   });
   const commandInput = useComposerCommandInput(
-    draft.text,
+    () => getDraft().text,
     Boolean(commands),
     commands?.activeCommand ?? null,
-    (text) => onDraftChange((previous) => ({ ...previous, text })),
+    (text) => {
+      const references = input?.getReferences();
+      onDraftChange((previous) => ({ ...previous, text,
+        composerReferences: references?.length ? references.slice(0, 128) : undefined,
+      }), 'typing');
+    },
   );
-  const visibleCommand =
-    commandInput.activeCommand ??
-    (commandInput.slashQuery === null ? (commandInput.command?.name ?? null) : null);
+  const visibleCommand = commandInput.activeCommand ?? (commandInput.slashQuery === null ? commandInput.command?.name ?? null : null);
   const commandStatusId = scopedId('chat-composer-command-status');
   const planPending = commands?.planPending === true;
+  const uploadDisabled = !attachmentsAllowed || archived || submitting || busy || draft.attachmentIds.length >= 20;
+  const editorDisabled = archived || planPending || (newSession && submitting);
   const { dropAllowed, ...dragProps } = dragHandlers(commandInput.transient);
   const canSendMessage =
     !archived &&
@@ -206,14 +209,10 @@ export function Composer({
     !busy &&
     (discussion || !agent?.issues.length) &&
     !quoteTooLong &&
-    !hasUnsupportedImageAttachment &&
-    Boolean(draft.text.trim());
-  const canSendCommand =
-    commandInput.command &&
-    !planPending &&
-    !commands?.planBlocked;
-  const canSend =
-    commandInput.transient || commandInput.command ? Boolean(canSendCommand) : canSendMessage;
+    !hasUnsupportedImageAttachment;
+  const canSendCommand = commandInput.command && !planPending && !commands?.planBlocked;
+  const canSend = commandInput.transient || commandInput.command
+    ? Boolean(canSendCommand) : canSendMessage && hasComposerInstruction(draft);
   const exitCommandMode = () => {
     if (planPending) return;
     commandInput.clear();
@@ -221,40 +220,45 @@ export function Composer({
   };
   const keymap = useComposerKeymap({
     insertRunId,
+    disabled: editorDisabled,
     consumeCompletion: (event) => {
-      if (commandInput.slashQuery !== null && slashKeyHandlerRef.current?.handleKeyDown(event))
-        return true;
       if (commandInput.inMode && event.key === 'Backspace' && !commandInput.text) {
         event.preventDefault();
         exitCommandMode();
         return true;
       }
-      return (
-        !commandInput.transient && (pickerKeyHandlerRef.current?.handleKeyDown(event) ?? false)
-      );
+      return !commandInput.inMode && (pickerKeyHandlerRef.current?.handleKeyDown(event) ?? false);
     },
     onEscape: commandInput.transient ? exitCommandMode : undefined,
     onSubmit: (runId) => void submit(runId),
   });
+  const temporaryText = commandInput.transient ? commandInput.text : null;
+  const controlledText = subscribeDraft ? null : draft.text;
+  const controlledReferences = subscribeDraft ? undefined : draft.composerReferences;
   useLayoutEffect(() => {
-    if (CSS.supports('field-sizing', 'content')) return;
     if (!input) return;
-    input.style.height = 'auto';
-    input.style.height = `${input.scrollHeight}px`;
-  }, [input, commandInput.text]);
+    if (temporaryText !== null) {
+      if (input.getSnapshot().text !== temporaryText) input.setText(temporaryText, undefined, []);
+      return;
+    }
+    const sync = () => {
+      const current = getDraft();
+      input.setText(current.text, undefined, current.composerReferences ?? []);
+    };
+    sync();
+    return subscribeDraft?.(sync);
+  }, [temporaryText, controlledText, controlledReferences, getDraft, input, subscribeDraft]);
   async function submit(insertIntoRunId?: string) {
-    if (commandInput.transient || commandInput.command) {
-      if (canSendCommand && commandInput.command && commands) {
+    const text = input?.getSnapshot().text ?? commandInput.text;
+    const command = commandInput.resolve(text);
+    if (command || commandInput.inMode || text !== getDraft().text) {
+      if (command && commands && !planPending && !commands.planBlocked) {
         enhancement.cancel();
-        const submitted = await commands.submit(
-          commandInput.command.name,
-          commandInput.command.argument,
-        );
-        if (submitted) commandInput.clear();
+        if (await commands.submit(command.name, command.argument)) commandInput.clear();
       }
       return;
     }
-    if (!canSendMessage || pendingOperations.current || sendLock.current) return;
+    if (!canSendMessage || !hasComposerInstruction(getDraft()) || pendingOperations.current || sendLock.current) return;
     sendLock.current = true;
     enhancement.cancel();
     setError(undefined);
@@ -296,7 +300,7 @@ export function Composer({
               className="composer-starter-btn"
               onClick={() => {
                 enhancement.cancel();
-                onDraftChange((previous) => ({ ...previous, text: starter }));
+                onDraftChange((previous) => ({ ...previous, text: starter, composerReferences: undefined }));
                 input?.focus();
               }}
             >
@@ -318,14 +322,8 @@ export function Composer({
       <div className="composer-box">
         <SessionCommandOverlay
           commands={commands}
-          slashQuery={commandInput.slashQuery}
           visibleCommand={visibleCommand}
           statusId={commandStatusId}
-          keyHandlerRef={slashKeyHandlerRef}
-          onSelect={(name) => {
-            commandInput.clear();
-            commands?.activate(name);
-          }}
           onExit={exitCommandMode}
         />
         {!discussion && <ComposerModeHelp id={scopedId('composer-mode-help')} mode={mode} readonlyProfile={readonlyProfile} />}
@@ -355,16 +353,16 @@ export function Composer({
           onRemoveAttachment={removeAttachment}
           onDismissUpload={dismissUpload}
         />
-        <label
+        <div
           className={cn('composer-label', !archived && !editingMessage && 'sr-only')}
-          htmlFor={scopedId('prompt-input')}
+          id={scopedId('prompt-label')}
         >
           {archived
             ? t('composer.archivedLabel')
             : editingMessage
               ? t('composer.editingLabel')
               : t('composer.continue')}
-        </label>
+        </div>
         {editingMessage ? (
           <p id={scopedId('composer-edit-help')} className="composer-edit-help">
             {t('composer.editHelp')}
@@ -375,14 +373,15 @@ export function Composer({
           disabled={archived || submitting}
           onRemoveQuote={onRemoveQuote}
         />
-        <Textarea
+        <ComposerEditor
           ref={bindInput}
           id={scopedId('prompt-input')}
-          rows={1}
+          className="composer-editor"
+          aria-labelledby={scopedId('prompt-label')}
           maxLength={composerTextLimit}
-          value={commandInput.text}
-          disabled={archived}
-          readOnly={planPending || (newSession && submitting)}
+          initialText={commandInput.text}
+          initialReferences={draft.composerReferences}
+          disabled={editorDisabled}
           aria-invalid={
             Boolean(visibleCommand ? commands?.commandError : quoteTooLong) || undefined
           }
@@ -401,23 +400,23 @@ export function Composer({
           title={t('composer.inputHint')}
           onCompositionStart={keymap.onCompositionStart}
           onCompositionEnd={keymap.onCompositionEnd}
-          onKeyDown={keymap.onKeyDown}
-          onPaste={(event) =>
+          onKeyDownCapture={keymap.onKeyDown}
+          onPasteCapture={(event) =>
             handlePaste(
               event,
               commandInput.blocksAttachments(event.clipboardData.getData('text/plain')),
             )
           }
           onChange={(event) => {
-            enhancement.cancel();
+            enhancement.invalidate();
             commands?.clearError();
-            commandInput.change(event.target.value);
+            commandInput.change(event.text);
           }}
         />
-        {!discussion && !commandInput.transient ? (
+        {!commandInput.inMode ? (
           <fieldset className="chat-extension-fieldset" disabled={archived || submitting}>
             <legend className="sr-only">{t('composer.extensions')}</legend>
-            <DraftSessionSkills skills={sessionSkills} disabled={skillsDisabled} />
+            {!discussion && <DraftSessionSkills skills={sessionSkills} disabled={skillsDisabled} />}
             <ExtensionPicker
               projectId={archived ? undefined : snapshot.project.id}
               agent={agent}
@@ -430,12 +429,26 @@ export function Composer({
               onChange={(patch) => {
                 if (!skillsDisabled) onDraftChange((previous) => ({ ...previous, ...patch }));
               }}
-              input={input}
+              editor={input}
+              slashOnly={discussion}
+              skillsAllowed={!discussion}
+              onUpload={uploadDisabled ? undefined : () => fileInput.current?.click()}
+              onSkills={skillsDisabled ? undefined : () => sessionSkills.setOpen(true)}
+              onPlan={commands ? () => { commandInput.clear(); commands.activate('plan'); input?.focus(); } : undefined}
+              onDismissPlan={commandInput.transient ? exitCommandMode : undefined}
+              planDisabled={planPending}
               composing={keymap.composing}
               keyHandlerRef={pickerKeyHandlerRef}
             />
           </fieldset>
         ) : null}
+        {!discussion && <SessionSkillsControl
+          canChangePolicy={!newSession}
+          skills={sessionSkills}
+          activeRun={run?.startedAt ? run : undefined}
+          disabled={skillsDisabled}
+          onCloseFocus={() => input?.focus()}
+        />}
         <div className="composer-toolbar">
           <div className="composer-toolbar-left">
             {!discussion && <Button
@@ -470,14 +483,6 @@ export function Composer({
             </Button>
             {commands ? <SessionCommandButtons {...commands} /> : null}
             {!sideChatMode && !commandInput.transient ? <TextEnhanceAction action={enhancement} compact /> : null}
-            {!discussion && <SessionSkillsControl
-              compact
-              canChangePolicy={!newSession}
-              skills={sessionSkills}
-              activeRun={run?.startedAt ? run : undefined}
-              disabled={skillsDisabled}
-              selectionCount={draft.extensionSelections?.length ?? 0}
-            />}
             {sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
             {!discussion && <ComposerModeSelector
               mode={mode}

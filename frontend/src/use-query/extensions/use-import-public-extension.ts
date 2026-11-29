@@ -1,23 +1,23 @@
 /**
- * @file 安装或更新项目的公开扩展。
- * @implementation 保存预览所选版本，写入项目扩展缓存并刷新会话技能可用性。
- * @updated 2026-11-26T12:00:00+08:00
+ * @file 向指定范围安装或更新公开扩展。
+ * @implementation 提交预览所选版本，更新对应目录缓存，并在结果为 Skill 时刷新相应会话 Skill 查询。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
 import type { PublicImportInput } from '@shared/public-extensions';
 import type { Extension } from '@shared/types';
-import { invalidateSkillCatalogs } from '@/use-query/skill-inheritance/keys';
-import { endpoint, extensionKeys } from './keys';
+import { extensionMutationScope, invalidateScopedSkillCatalogs } from './use-extension-mutation';
+import { endpoint, extensionKeys, type ExtensionScope } from './keys';
 
-export function useImportPublicExtension(projectId: string) {
+export function useImportPublicExtension(scope: ExtensionScope) {
   const client = useQueryClient();
-  const list = extensionKeys.list(projectId);
+  const list = extensionKeys.list(scope);
   return useMutation({
-    mutationKey: extensionKeys.mutations(projectId),
-    scope: { id: `extensions:${projectId}` },
+    mutationKey: extensionKeys.mutations(scope),
+    scope: extensionMutationScope(scope),
     mutationFn: (body: PublicImportInput) =>
-      api<{ item: Extension; changed: boolean }>(endpoint(projectId, 'public-import'), {
+      api<{ item: Extension; changed: boolean }>(endpoint(scope, 'public-import'), {
         method: 'POST',
         body,
       }),
@@ -30,7 +30,7 @@ export function useImportPublicExtension(projectId: string) {
       );
       await Promise.all([
         client.invalidateQueries({ queryKey: list }),
-        ...(item.kind === 'skill' ? [invalidateSkillCatalogs(client, projectId)] : []),
+        ...(item.kind === 'skill' ? [invalidateScopedSkillCatalogs(client, scope)] : []),
       ]);
     },
   });

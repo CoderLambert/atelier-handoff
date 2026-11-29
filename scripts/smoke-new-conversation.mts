@@ -97,7 +97,7 @@ try {
     });
   await input.fill('项目一首条消息');
   await clickRepeatedly();
-  assert.equal(await input.inputValue(), '项目一首条消息');
+  assert.equal(await input.textContent(), '项目一首条消息');
   assert.equal((await bootstrap()).sessions.length, 0, 'draft clicks do not persist a session');
 
   const { csrfToken, projects } = await bootstrap();
@@ -117,13 +117,13 @@ try {
   const project2 = z.object({ project: z.object({ id: z.uuid() }) }).parse(other).project;
   await page.getByRole('button', { name: '在「Second project」中新建会话' }).click();
   await page.waitForURL(`**/#/drafts/${project2.id}`);
-  assert.equal(await input.inputValue(), '');
+  assert.equal(await input.textContent(), '');
   await input.fill('Second project draft');
   await page.getByRole('button', { name: '在「First project」中新建会话' }).click();
   await page.waitForURL(`**/#/drafts/${project1.id}`);
-  assert.equal(await input.inputValue(), '项目一首条消息');
+  assert.equal(await input.textContent(), '项目一首条消息');
   await page.reload();
-  assert.equal(await input.inputValue(), '项目一首条消息');
+  assert.equal(await input.textContent(), '项目一首条消息');
   await page.locator('form.composer input[type=file]').setInputFiles({
     name: 'local-note.txt',
     mimeType: 'text/plain',
@@ -178,7 +178,7 @@ try {
   await page.waitForFunction(
     () => !document.querySelector<HTMLTextAreaElement>('#prompt-input')?.readOnly,
   );
-  assert.equal(await input.inputValue(), '项目一首条消息');
+  assert.equal(await input.textContent(), '项目一首条消息');
   const { sessions } = await bootstrap();
   assert.equal(sessions.length, 1);
   const firstSessionId = sessions[0]?.id;
@@ -194,7 +194,7 @@ try {
   await page.waitForFunction(
     () => !document.querySelector<HTMLTextAreaElement>('#prompt-input')?.readOnly,
   );
-  assert.equal(await input.inputValue(), '项目一首条消息');
+  assert.equal(await input.textContent(), '项目一首条消息');
   assert.equal(messageRequests, 1);
   await input.press('Enter');
   await page.waitForURL(`**/#/sessions/${firstSessionId}`);
@@ -234,12 +234,12 @@ try {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1280, 800));
   await page.getByRole('button', { name: 'New session in “Second project”', exact: true }).click();
   await page.waitForURL(`**/#/drafts/${project2.id}`);
-  assert.equal(await input.inputValue(), 'Second project draft');
+  assert.equal(await input.textContent(), 'Second project draft');
   await page.getByRole('button', { name: 'New session', exact: true }).click();
-  assert.equal(await input.inputValue(), 'Second project draft');
+  assert.equal(await input.textContent(), 'Second project draft');
   await page.getByRole('button', { name: 'New session in “First project”', exact: true }).click();
   await page.waitForURL(`**/#/drafts/${project1.id}`);
-  assert.equal(await input.inputValue(), '');
+  assert.equal(await input.textContent(), '');
   assert.equal((await bootstrap()).sessions.length, 1);
   console.log(
     'Passed: project drafts, reload, attachment, response-loss retries, Chinese and English',

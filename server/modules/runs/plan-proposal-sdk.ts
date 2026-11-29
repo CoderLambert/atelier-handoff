@@ -292,11 +292,12 @@ export class PlanProposalSdk {
   }
 
   isHandoff(result: SDKResultMessage, sdkSessionId: string) {
+    // The SDK can honor our interruption before the model's HTTP response closes.
     this.acknowledged = Boolean(
       this.savedExit &&
       result.session_id === sdkSessionId &&
       result.subtype === 'error_during_execution' &&
-      result.terminal_reason === 'aborted_tools' &&
+      (result.terminal_reason === 'aborted_tools' || result.terminal_reason === 'aborted_streaming') &&
       result.permission_denials.some(
         ({ tool_name, tool_use_id }) =>
           tool_name === exitPlanTool && tool_use_id === this.savedExit,

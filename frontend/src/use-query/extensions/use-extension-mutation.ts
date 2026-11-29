@@ -1,12 +1,13 @@
 /**
- * @file 提供扩展目录的修改操作。
- * @implementation 按项目串行修改扩展及更新目录缓存，操作结束后同时刷新 picker 缓存。
- * @updated 2026-11-27T00:00:00+08:00
+ * @file 提供应用级和项目扩展目录的修改与缓存同步。
+ * @implementation 按范围串行修改并更新目录缓存；应用库修改取消并刷新会话 Skill 查询，项目修改刷新补全目录。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { Extension } from '@shared/types';
 import { api } from '@/api/client';
-import { endpoint, extensionKeys } from './keys';
+import { invalidateSkillCatalogs, skillInheritanceKeys } from '@/use-query/skill-inheritance/keys';
+import { endpoint, extensionKeys, type ExtensionScope } from './keys';
 import { invalidateExtensionPickers } from './picker-cache';
 
 export type ItemResponse = { item?: Extension; extension?: Extension } | Extension | undefined;
@@ -24,43 +25,62 @@ interface ExtensionOperation {
   removeId?: string;
 }
 
-// Hook-level callbacks finish even when the dialog that started a request unmounts.
-// Every operation carries its own project key; late responses cannot update another project.
-export function useExtensionMutation<T = ItemResponse>(projectId: string) {
-  const client = useQueryClient();
-  return useMutation(extensionMutationOptions<T>(client, projectId));
+export function extensionMutationScope(scope: ExtensionScope) {
+  return { id: scope.type === 'global' ? 'global-skills' : `extensions:${scope.projectId}` };
 }
 
-export function extensionMutationOptions<T = ItemResponse>(client: QueryClient, projectId: string) {
+export async function invalidateScopedSkillCatalogs(client: QueryClient, scope: ExtensionScope) {
+  if (scope.type === 'project') return invalidateSkillCatalogs(client, scope.projectId);
+  const filters = { queryKey: skillInheritanceKeys.all };
+  // An in-flight first load might hold the catalog from before the mutation.
+  await client.cancelQueries(filters);
+  await client.invalidateQueries(filters);
+}
+
+// Cache updates are tied to the operation's scope even if the initiating dialog unmounts.
+export function useExtensionMutation<T = ItemResponse>(target: ExtensionScope | string) {
+  const client = useQueryClient();
+  return useMutation(extensionMutationOptions<T>(client, target));
+}
+
+export function extensionMutationOptions<T = ItemResponse>(
+  client: QueryClient,
+  target: ExtensionScope | string,
+) {
+  const scope: ExtensionScope =
+    typeof target === 'string' ? { type: 'project', projectId: target } : target;
+  const list = extensionKeys.list(scope);
   return {
-    mutationKey: extensionKeys.mutations(projectId),
-    scope: { id: `extensions:${projectId}` },
+    mutationKey: extensionKeys.mutations(scope),
+    scope: extensionMutationScope(scope),
     mutationFn: (operation: ExtensionOperation) =>
-      api<T>(endpoint(projectId, operation.suffix), {
+      api<T>(endpoint(scope, operation.suffix), {
         method: operation.method,
         body: operation.body,
       }),
     onMutate: async () => {
-      await client.cancelQueries({ queryKey: extensionKeys.list(projectId) });
+      await client.cancelQueries({ queryKey: list });
     },
     onSuccess: (result: T, operation: ExtensionOperation) => {
       const item = returnedItem(result as ItemResponse);
       if (item)
-        client.setQueryData<Extension[]>(extensionKeys.list(projectId), (items) => {
+        client.setQueryData<Extension[]>(list, (items) => {
           if (!items) return [item];
           return items.some((old) => old.id === item.id)
             ? items.map((old) => (old.id === item.id ? item : old))
             : [...items, item];
         });
       if (operation.removeId)
-        client.setQueryData<Extension[]>(extensionKeys.list(projectId), (items) =>
+        client.setQueryData<Extension[]>(list, (items) =>
           items?.filter((old) => old.id !== operation.removeId),
         );
     },
     onSettled: () =>
       Promise.all([
-        client.invalidateQueries({ queryKey: extensionKeys.list(projectId) }),
-        invalidateExtensionPickers(client),
+        client.invalidateQueries({ queryKey: list }),
+        scope.type === 'global'
+          ? invalidateScopedSkillCatalogs(client, scope)
+          : invalidateExtensionPickers(client),
       ]),
   };
 }

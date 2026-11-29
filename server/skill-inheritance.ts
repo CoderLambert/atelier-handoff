@@ -1,7 +1,7 @@
 /**
- * @file 计算并应用全局、项目和会话的 Skill 继承策略。
- * @implementation 汇总安装项与本机目录生成可用性快照，校验策略和手动选择，并按可选允许列表组装自动 Skill 与手动指令。
- * @updated 2026-11-27T02:25:28+08:00
+ * @file 计算并应用安装 Skill 与本机 Skill 的继承和运行选择。
+ * @implementation 合并应用库、旧项目安装项和本机目录的可用性；校验手动选择及自动范围，并处理同名挂载冲突。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import {
   AppError,
@@ -14,22 +14,20 @@ import type {
   SkillInheritancePatch,
   SkillInheritanceView,
 } from '../shared/skill-inheritance.js';
-import { inspectMarkdown, type ExtensionBundle } from './extensions.js';
 import {
-  discoverHostSkills,
-  discoverLocalSkills,
-  discoverProjectMarkdownSkills,
-  type LocalSkill,
-} from './local-skill-catalog.js';
+  extensionSlash,
+  inspectMarkdown,
+  isGlobalSkill,
+  type ExtensionBundle,
+} from './extensions.js';
+import { discoverHostSkills, type LocalSkill } from './local-skill-catalog.js';
 import { selectRunSkills, type RunSkill } from './run-skills.js';
 import type { Store } from './store.js';
 
 export type SkillContext = {
   projectId?: string;
   sessionId?: string;
-  directory?: string;
   native: boolean;
-  workspaceAutomatic?: boolean;
   installed?: Extension[];
   boundAuto?: ReadonlySet<string>;
 };
@@ -41,38 +39,23 @@ export class SkillInheritance {
   ) {}
 
   snapshot(context: SkillContext, forRun = false) {
-    const {
-      projectId,
-      sessionId,
-      directory,
-      native,
-      workspaceAutomatic,
-      installed = [],
-      boundAuto,
-    } = context;
-    const allowProjectMarkdown = Boolean(!native && workspaceAutomatic && !boundAuto);
+    const { projectId, sessionId, native, installed = [], boundAuto } = context;
     const enabled = this.policy.readGlobal();
     const projectMode = projectId ? this.policy.projectMode(projectId) : 'follow';
     const globalModes = this.policy.hostModes();
     const overrides = sessionId ? this.policy.sessionModes(sessionId) : undefined;
-    const workspace = !directory
-      ? []
-      : native
-        ? discoverLocalSkills('workspace', directory)
-        : !forRun || allowProjectMarkdown
-          ? discoverProjectMarkdownSkills(directory)
-          : [];
     const host =
-      !forRun || (native && enabled && projectMode === 'follow')
+      !boundAuto && (!forRun || (native && enabled && projectMode === 'follow'))
         ? discoverHostSkills(this.home)
         : [];
-    const local = new Map([...workspace, ...host].map((skill) => [skill.id, skill]));
+    const local = new Map(host.map((skill) => [skill.id, skill]));
     const items: SkillInheritanceItem[] = [];
     for (const skill of installed) {
       if (skill.kind !== 'skill') continue;
       const meta = inspectMarkdown(skill.body, skill.package);
       const manual = skill.supported && skill.userInvocable;
       const auto = Boolean(
+        !isGlobalSkill(skill) &&
         (!boundAuto || boundAuto.has(skill.id)) &&
         meta.supported &&
         meta.modelInvocable &&
@@ -92,6 +75,7 @@ export class SkillInheritance {
         description: skill.description || meta.description,
         version: skill.version,
         source: 'atelier',
+        library: isGlobalSkill(skill) ? 'global' : 'legacy',
         manual,
         auto,
         mode,
@@ -99,24 +83,16 @@ export class SkillInheritance {
       });
     }
     for (const { id, source, name, description, version, auto, manual } of local.values()) {
-      const mode =
-        source === 'host'
-          ? (globalModes.get(id) ?? 'off')
-          : auto
-            ? 'auto'
-            : manual
-              ? 'manual'
-              : 'off';
-      const unavailable =
-        source === 'host' && !enabled
-          ? 'global-off'
-          : source === 'host' && projectMode === 'block'
-            ? 'project-blocked'
-            : !native && (source === 'host' ? projectId : !allowProjectMarkdown)
-              ? 'not-native'
-              : mode === 'off' || (mode === 'manual' && !manual) || (mode === 'auto' && !auto)
-                ? 'disabled'
-                : undefined;
+      const mode = globalModes.get(id) ?? 'off';
+      const unavailable = !enabled
+        ? 'global-off'
+        : projectMode === 'block'
+          ? 'project-blocked'
+          : !native && projectId
+            ? 'not-native'
+            : mode === 'off' || (mode === 'manual' && !manual) || (mode === 'auto' && !auto)
+              ? 'disabled'
+              : undefined;
       items.push({
         id,
         name,
@@ -203,24 +179,36 @@ export function applySkillScope(
   local: LocalSkill[],
   requestText: string,
   allowedSkillIds?: ReadonlySet<string>,
+  slashSelectionId?: string,
 ) {
   const items = new Map(snapshot.view.items.map((item) => [item.id, item]));
   const isAutomatic = (id: string) =>
     items.get(id)?.effective === 'auto' && (allowedSkillIds?.has(id) ?? true);
   for (const ref of bundle.used) {
-    if (ref.kind === 'skill' && items.get(ref.id)?.effective === 'off')
+    if (ref.kind !== 'skill') continue;
+    const item = items.get(ref.id);
+    if (!item || item.effective === 'off' || !item.manual || item.version !== ref.version)
       throw new AppError('EXTENSION_CHANGED', '所选 Skill 已停用，请重新选择。', 409);
   }
+  const explicit = new Set(bundle.used.filter(({ kind }) => kind === 'skill').map(({ id }) => id));
+  const globalPackageNames = new Set(
+    installed.flatMap((item) =>
+      item.kind === 'skill' && item.package && isGlobalSkill(item) && explicit.has(item.id)
+        ? [item.name]
+        : [],
+    ),
+  );
+  // Exact global selection wins over an automatic legacy mount with the same SDK/package key.
   const skills = selectRunSkills(
-    installed.filter(({ id }) => isAutomatic(id) || bundle.used.some((ref) => ref.id === id)),
+    installed.filter(
+      ({ id, name }) => explicit.has(id) || (isAutomatic(id) && !globalPackageNames.has(name)),
+    ),
     bundle.used,
   );
+  if (new Set(skills.map(({ name }) => name)).size !== skills.length)
+    throw new AppError('EXTENSION_UNAVAILABLE', '本轮不能同时挂载同名 Skill。', 409);
   for (const skill of snapshot.local.values()) {
-    if (
-      !isAutomatic(skill.id) ||
-      (skill.projectMarkdown && local.some(({ id }) => id === skill.id))
-    )
-      continue;
+    if (!isAutomatic(skill.id) || local.some(({ id }) => id === skill.id)) continue;
     skills.push({
       ...localReference(skill),
       kind: 'skill',
@@ -231,16 +219,17 @@ export function applySkillScope(
   }
   const localInstructions = local.map((skill) => {
     const label = `Skill ${skill.source}-skills:${skill.slug}`;
-    const body = skill.projectMarkdown
-      ? skill.text
-      : skill.text.replaceAll('${CLAUDE_SKILL_DIR}', () => skill.directory);
+    const slash = extensionSlash(requestText);
+    const args =
+      slash && (slashSelectionId ? skill.id === slashSelectionId : slash.name === skill.name)
+        ? slash.args
+        : requestText;
+    const body = skill.text.replaceAll('${CLAUDE_SKILL_DIR}', () => skill.directory);
     const text = body.replace(/\$ARGUMENTS|\$0|\$1|\$2|\$3/gu, (match) => {
-      if (match === '$ARGUMENTS') return requestText;
-      return requestText.split(/\s+/u)[Number(match.slice(1))] ?? '';
+      if (match === '$ARGUMENTS') return args;
+      return args.split(/\s+/u)[Number(match.slice(1))] ?? '';
     });
-    return skill.projectMarkdown
-      ? `${label}（仅 Markdown 正文，不提供附属文件）：\n${text}`
-      : `${label}（附属文件目录：${skill.directory}）：\n${text}`;
+    return `${label}（附属文件目录：${skill.directory}）：\n${text}`;
   });
   const used = [...bundle.used, ...local.map(localReference)];
   return { skills, used, prompt: [...localInstructions, bundle.prompt].join('\n\n') };

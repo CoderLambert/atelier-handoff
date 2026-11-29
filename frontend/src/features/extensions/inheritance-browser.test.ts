@@ -4,12 +4,12 @@
  * @updated 2026-11-26T00:06:59+08:00
  */
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { chromium } from 'playwright-core';
+import { chromium, type Page } from 'playwright-core';
 import type { SkillInheritanceItem, SkillInheritancePatch } from '@shared/skill-inheritance';
 
 const browserPath = [
@@ -31,16 +31,19 @@ const host: SkillInheritanceItem = {
   auto: true,
 };
 const missing = '90000000-0000-4000-8000-000000000002';
-const workspace: SkillInheritanceItem = {
+const legacy: SkillInheritanceItem = {
   ...host,
+  description: 'A long legacy Skill description. '.repeat(30),
   id: '90000000-0000-4000-8000-000000000003',
-  source: 'workspace',
+  source: 'atelier',
+  library: 'legacy',
   version: 3,
 };
 const installed: SkillInheritanceItem = {
   ...host,
   id: '90000000-0000-4000-8000-000000000004',
   source: 'atelier',
+  library: 'global',
   version: 4,
 };
 
@@ -69,8 +72,9 @@ async function fixtureBundle() {
             <ExtensionsPage projects={[project]}/>
             <button type="button" onClick={() => setDraft(d => ({...d, approvalMode:'automatic', executionPreference:'project-v1'}))}>Automatic fixture mode</button>
             <button type="button" onClick={() => setDraft(d => ({...d, approvalMode:undefined, executionPreference:'project-v1'}))}>Controlled fixture mode</button>
+            <button type="button" onClick={() => setDraft(d => ({...d, extensionSelections:[...d.extensionSelections, {id:${JSON.stringify(host.id)},version:2}]}))}>Restore saved fixture selection</button>
             <button type="button" onClick={() => void uiI18n.changeLanguage('zh-CN')}>中文</button>
-            <Composer snapshot={snapshot} draft={draft} nativeExecution submitting={false}
+            <Composer snapshot={snapshot} draft={draft} getDraft={() => draft} nativeExecution submitting={false}
               defaultModel="fixture" onDraftChange={setDraft} onRemoveQuote={() => {}} onModeChange={() => {}}
               onModelChange={() => {}} onEffortChange={() => {}} onStop={() => {}}
               onSend={async () => setSent(s => s + 1)}/>
@@ -93,18 +97,40 @@ async function fixtureBundle() {
   return bundle;
 }
 
+function sessionControls(page: Page) {
+  const input = page.locator('#prompt-input');
+  const menu = page.getByRole('listbox', { name: /Choose a command or Skill|选择命令或 Skill/ });
+  return {
+    input,
+    menu,
+    async openPolicy(name = 'Session Skills') {
+      await input.press('ControlOrMeta+a');
+      await input.press('Backspace');
+      await input.pressSequentially('/session-skills');
+      await menu.getByRole('option').filter({ hasText: name }).click();
+    },
+  };
+}
+
 test(
-  'inheritance controls preserve project actions and update only explicit draft choices',
+  'inheritance controls keep host policy, restrictions and explicit slash selections independent',
   { skip: !browserPath, timeout: 45_000 },
   async () => {
     const bundle = await fixtureBundle();
+    const css = ['../../components/ui/overlay.css', './inheritance.css']
+      .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
+      .join('\n');
     let enabled = false;
     let mode: SkillInheritanceItem['mode'] = 'off';
-    let projectMode: 'follow' | 'block' = 'follow';
     let override: SkillInheritanceItem['override'] = 'follow';
-    let workspaceOverride: SkillInheritanceItem['override'] = 'follow';
+    let legacyOverride: SkillInheritanceItem['override'] = 'follow';
     let failOnce = true;
     let failAutomaticPreview = true;
+    let emptyAutomaticPreview = false;
+    let releaseAutomaticPreview: () => void = () => {};
+    const automaticPreviewGate = new Promise<void>((resolve) => {
+      releaseAutomaticPreview = resolve;
+    });
     const mutations: { scope: string; patch: SkillInheritancePatch }[] = [];
     const queries: string[] = [];
     const server = createServer(async (request, response) => {
@@ -116,6 +142,13 @@ test(
       if (url.pathname === '/bundle.js') {
         response.writeHead(200, { 'Content-Type': 'text/javascript' });
         response.end(bundle);
+      } else if (url.pathname === '/fixture.css') {
+        response.writeHead(200, { 'Content-Type': 'text/css' });
+        // The fixture bundles no Tailwind utilities; provide the shared Dialog positioning classes.
+        response.end(`${css}
+*, ::before, ::after { box-sizing: border-box; }
+          p { margin: 0; } .react-dialog, .react-dialog-overlay { position: fixed; }
+          .react-dialog-overlay { inset: 0; }`);
       } else if (url.pathname === '/api/skill-inheritance') {
         if (request.method === 'PATCH') {
           let body = '';
@@ -124,14 +157,13 @@ test(
           mutations.push({ scope: url.search, patch });
           if (patch.type === 'global') enabled = patch.enabled;
           if (patch.type === 'host') mode = patch.mode;
-          if (patch.type === 'project') projectMode = patch.mode;
           if (patch.type === 'session') {
             if (failOnce) {
               failOnce = false;
               json({ error: { code: 'CONFLICT' } }, 409);
               return;
             }
-            if (patch.id === workspace.id) workspaceOverride = patch.mode;
+            if (patch.id === legacy.id) legacyOverride = patch.mode;
             else if (patch.id === host.id) override = patch.mode;
           }
         } else {
@@ -142,20 +174,18 @@ test(
         const native = url.searchParams.has('native');
         if (automatic && native) return json({ error: { code: 'CONFLICT' } }, 400);
         if (automatic && failAutomaticPreview && request.method === 'GET') {
+          await automaticPreviewGate;
           return json({ error: { code: 'CONFLICT' } }, 503);
         }
-        const global = !session && !url.searchParams.has('projectId');
         const reason = !enabled
           ? 'global-off'
-          : !global && projectMode === 'block'
-            ? 'project-blocked'
-            : session && !native && !automatic
-              ? 'not-native'
-              : mode === 'off' || automatic
-                ? 'disabled'
-                : session && override === 'off'
-                  ? 'session-off'
-                  : undefined;
+          : session && !native
+            ? 'not-native'
+            : mode === 'off'
+              ? 'disabled'
+              : session && override === 'off'
+                ? 'session-off'
+                : undefined;
         const item: SkillInheritanceItem = {
           ...host,
           mode,
@@ -165,21 +195,23 @@ test(
         };
         json({
           enabled,
-          projectMode,
-          items: session
-            ? [
-                item,
-                {
-                  ...workspace,
-                  mode: 'auto',
-                  override: workspaceOverride,
-                  effective:
-                    workspaceOverride === 'off' || (!native && !automatic) ? 'off' : 'auto',
-                  reason: workspaceOverride === 'off' ? 'session-off' : undefined,
-                },
-                { ...installed, mode: 'manual', effective: automatic ? 'off' : 'manual' },
-              ]
-            : [item],
+          projectMode: 'follow',
+          items:
+            emptyAutomaticPreview && automatic
+              ? []
+              : session
+                ? [
+                    item,
+                    {
+                      ...legacy,
+                      mode: 'auto',
+                      override: legacyOverride,
+                      effective: legacyOverride === 'off' ? 'off' : 'auto',
+                      reason: legacyOverride === 'off' ? 'session-off' : undefined,
+                    },
+                    { ...installed, auto: false, mode: 'manual', effective: 'manual' },
+                  ]
+                : [item],
         });
       } else if (url.pathname === '/api/bootstrap') {
         json({ csrfToken: 'fixture-only', config: { gateway: 'http://localhost:1' } });
@@ -190,7 +222,7 @@ test(
       } else {
         response.writeHead(200, { 'Content-Type': 'text/html' });
         response.end(
-          '<!doctype html><meta charset="utf-8"><div id="app"></div><script type="module" src="/bundle.js"></script>',
+          '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/fixture.css"><div id="app"></div><script type="module" src="/bundle.js"></script>',
         );
       }
     });
@@ -211,14 +243,15 @@ test(
       for (const name of ['Skill market', 'Import from a public source', 'Import Markdown']) {
         await page.getByRole('button', { name, exact: true }).waitFor();
       }
-      const project = page.getByRole('combobox', { name: 'Local inheritance for this project' });
-      await project.click();
-      await page.getByRole('option', { name: 'Block for this project' }).click();
-      await project.getByText('Block for this project').waitFor();
-      await project.click();
-      await page.getByRole('option', { name: 'Follow global policy' }).click();
-      await project.getByText('Follow global policy').waitFor();
+      assert.equal(
+        await page.getByRole('combobox', { name: 'Local inheritance for this project' }).count(),
+        0,
+      );
       await page.getByRole('button', { name: 'Local inheritance', exact: true }).click();
+      assert.equal(
+        await page.getByRole('combobox', { name: 'Select the project for extensions' }).count(),
+        0,
+      );
       const master = page.getByRole('switch', { name: 'Inherit local Skills' });
       await master.waitFor();
       assert.equal(await master.isChecked(), false);
@@ -230,39 +263,95 @@ test(
       assert.equal(await master.isChecked(), false);
       await master.press('Space');
       await page.waitForFunction(() => document.querySelector('[role="switch"]:checked') !== null);
-      assert.deepEqual(mutations.slice(0, 4), [
-        { scope: '?projectId=alpha', patch: { type: 'project', mode: 'block' } },
-        { scope: '?projectId=alpha', patch: { type: 'project', mode: 'follow' } },
+      assert.deepEqual(mutations, [
         { scope: '', patch: { type: 'host', id: host.id, mode: 'manual' } },
         { scope: '', patch: { type: 'global', enabled: true } },
       ]);
-      const trigger = page.getByRole('button', { name: 'Session Skills' });
-      await trigger.click();
+      assert.equal(await page.getByRole('button', { name: 'Session Skills' }).count(), 0);
+      const { input, menu, openPolicy } = sessionControls(page);
+      const option = (source: string) => menu.getByRole('option').filter({ hasText: source });
+      await openPolicy();
       const dialog = page.getByRole('dialog', { name: 'Session Skills' });
       await dialog.getByText('Recorded on active run').waitFor();
-      await dialog.getByText('Draft Skills no longer listed').waitFor();
+      const draftGroup = dialog.getByRole('region', { name: 'In draft', exact: true });
+      const availableGroup = dialog.getByRole('region', { name: 'Available', exact: true });
+      const unavailableGroup = dialog.getByRole('region', { name: 'Unavailable', exact: true });
+      await draftGroup
+        .getByText('This draft selection is no longer valid.', { exact: false })
+        .waitFor();
+      const duplicates = availableGroup.getByRole('listitem').filter({ hasText: 'fixture-notes' });
+      assert.equal(await duplicates.count(), 3);
+      assert.equal(await duplicates.getByText('Local user directory', { exact: true }).count(), 1);
+      assert.equal(await duplicates.getByText('Atelier-installed', { exact: true }).count(), 2);
+      assert.equal(await dialog.getByText('Workspace directory', { exact: true }).count(), 0);
+      const expand = availableGroup.getByRole('button', { name: 'Show full description' });
+      await expand.waitFor();
+      const description = dialog
+        .locator('.session-skills-description > p')
+        .filter({ hasText: 'A long legacy' });
+      const collapsedHeight = await description.evaluate((element) => element.clientHeight);
+      await expand.press('Enter');
+      const collapse = availableGroup.getByRole('button', { name: 'Show less' });
+      assert.equal(await collapse.getAttribute('aria-expanded'), 'true');
+      assert.ok((await description.evaluate((element) => element.clientHeight)) > collapsedHeight);
+      for (const width of [1440, 375]) {
+        await page.setViewportSize({ width, height: width === 375 ? 600 : 900 });
+        const layout = await dialog.evaluate((element) => {
+          const header = element.querySelector('.session-skills-header');
+          const list = element.querySelector('.session-skills-scroll');
+          const row = element.querySelector('.session-skills-row');
+          if (!header || !list || !row) throw new Error('Missing Skill dialog layout');
+          const headerTop = header.getBoundingClientRect().top;
+          const dialogTop = element.getBoundingClientRect().top;
+          list.scrollTop = list.scrollHeight;
+          return {
+            fits:
+              element.scrollWidth <= element.clientWidth && list.scrollWidth <= list.clientWidth,
+            scrolled: list.scrollTop > 0,
+            headerStill: header.getBoundingClientRect().top === headerTop,
+            dialogStill:
+              element.getBoundingClientRect().top === dialogTop && element.scrollTop === 0,
+            columns: getComputedStyle(row).gridTemplateColumns.split(' ').length,
+          };
+        });
+        assert.equal(layout.fits, true);
+        assert.equal(layout.headerStill && layout.dialogStill, true);
+        assert.equal(layout.columns, width === 375 ? 1 : 2);
+        if (width === 375) assert.equal(layout.scrolled, true);
+      }
+      await collapse.press('Space');
+      await expand.waitFor();
+      await page.setViewportSize({ width: 1440, height: 900 });
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'hidden' });
-      const input = page.locator('#prompt-input');
-      const menu = page.getByRole('listbox', { name: 'Choose a command or Skill' });
-      const option = (source: string) => menu.getByRole('option').filter({ hasText: source });
+      await page.waitForFunction(() => document.activeElement?.id === 'prompt-input');
       await input.fill('please /fixture');
-      await option('Local user directory').waitFor();
-      await option('Workspace directory').waitFor();
-      await option('Atelier-installed').waitFor();
-      await input.fill('Keep original text');
-      await trigger.click();
-      await dialog.getByRole('button', { name: `Remove ${missing} from draft` }).click();
-      const add = dialog.getByRole('button', {
-        name: 'Add fixture-notes (Local user directory) to draft',
+      await menu.waitFor({ state: 'hidden' });
+      await input.fill('/fixture');
+      for (const source of ['Local user directory', 'Global Skill', 'Legacy project Skill']) {
+        await option(source).waitFor();
+      }
+      assert.equal(await option('Workspace directory').count(), 0);
+      await option('Local user directory').click();
+      await input.press('End');
+      await input.pressSequentially('notes argument');
+      assert.equal(await input.textContent(), '/fixture-notes notes argument');
+      const readDraft = async () =>
+        JSON.parse((await page.locator('#draft').textContent()) ?? '{}');
+      const expectedReference = (item: SkillInheritanceItem) => ({
+        kind: 'skill',
+        text: '/fixture-notes',
+        start: 0,
+        end: '/fixture-notes'.length,
+        id: item.id,
+        version: item.version,
       });
-      await add.click();
-      assert.deepEqual(
-        JSON.parse((await page.locator('#draft').textContent()) ?? '{}').extensionSelections,
-        [{ id: host.id, version: 2 }],
-      );
+      assert.deepEqual((await readDraft()).composerReferences, [expectedReference(host)]);
+      assert.deepEqual((await readDraft()).extensionSelections, [{ id: missing, version: 1 }]);
+      await page.getByRole('button', { name: 'Restore saved fixture selection' }).click();
+      await openPolicy();
+      await dialog.getByRole('button', { name: `Remove ${missing} from draft` }).click();
       assert.equal(await page.locator('#sent').textContent(), '0');
-      assert.equal(await page.locator('#prompt-input').inputValue(), 'Keep original text');
       const restriction = dialog.getByRole('combobox', {
         name: 'Session restriction for fixture-notes (Local user directory)',
       });
@@ -272,7 +361,8 @@ test(
       await restriction.getByText('Follow parent policy').waitFor();
       await restriction.click();
       await page.getByRole('option', { name: 'Off', exact: true }).click();
-      await dialog.getByText('Disabled for this session.').waitFor();
+      await draftGroup.getByText('Disabled for this session.').waitFor();
+      await draftGroup.getByText('Selection expired').waitFor();
       await dialog
         .getByRole('button', { name: 'Remove fixture-notes (Local user directory) from draft' })
         .click();
@@ -280,101 +370,94 @@ test(
         JSON.parse((await page.locator('#draft').textContent()) ?? '{}').extensionSelections,
         [],
       );
+      await unavailableGroup.getByText('Disabled for this session.').waitFor();
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'hidden' });
-      await page.waitForFunction(
-        () => document.activeElement?.getAttribute('aria-label') === 'Session Skills',
-      );
-      assert.equal(await trigger.evaluate((element) => element === document.activeElement), true);
-      await input.fill('please /fixture');
-      await option('Workspace directory').waitFor();
-      await option('Atelier-installed').waitFor();
+      await page.waitForFunction(() => document.activeElement?.id === 'prompt-input');
+      await input.fill('/fixture');
+      await option('Global Skill').waitFor();
+      await option('Legacy project Skill').waitFor();
       assert.equal(await option('Local user directory').count(), 0); // Restricted earlier in this session.
-      await input.fill('Keep original text');
-      await menu.waitFor({ state: 'hidden' });
-      await trigger.click();
+      await openPolicy();
       await restriction.click();
       await page.getByRole('option', { name: 'Follow parent policy' }).click();
-      await add.waitFor();
+      await availableGroup.getByText('Local user directory', { exact: true }).waitFor();
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'hidden' });
       await page.getByRole('button', { name: 'Controlled fixture mode' }).click();
-      await trigger.click();
+      await openPolicy();
       await dialog.getByText('Available only in Native trust mode.').waitFor();
       assert.equal(await restriction.isDisabled(), true);
-      assert.equal(await add.count(), 0);
+      assert.equal(await dialog.getByRole('button', { name: /Add .* to draft/ }).count(), 0);
       assert.ok(queries.includes('?sessionId=session-alpha&native=1'));
       assert.ok(queries.includes('?sessionId=session-alpha'));
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'hidden' });
-
-      await page.waitForFunction(
-        () => document.activeElement?.getAttribute('aria-label') === 'Session Skills',
-      );
-      await input.fill('please /fixture');
-      await option('Atelier-installed').waitFor();
+      await input.fill('/fixture');
+      await option('Global Skill').waitFor();
+      await option('Legacy project Skill').waitFor();
       assert.equal(await option('Workspace directory').count(), 0);
-      await option('Atelier-installed').click();
-      await page
-        .getByRole('button', { name: 'Remove fixture-notes (Atelier-installed) from draft' })
-        .waitFor();
+      await option('Global Skill').click();
+      assert.equal(await input.textContent(), '/fixture-notes ');
+      assert.deepEqual((await readDraft()).composerReferences, [expectedReference(installed)]);
+      assert.deepEqual((await readDraft()).extensionSelections, []);
 
       await page.getByRole('button', { name: 'Automatic fixture mode' }).click();
-      await input.fill('please /fixture');
-      await menu.getByText('Couldn’t load Skill availability. Reload to try again.').waitFor();
-      assert.equal(await menu.getByRole('option').count(), 0);
-      failAutomaticPreview = false;
-      await menu.getByRole('button', { name: 'Reload' }).click();
-      await option('Workspace directory').waitFor();
-      assert.equal(await option('Local user directory').count(), 0);
-      assert.equal(await option('Atelier-installed').count(), 0);
-      await option('Workspace directory').click();
-      const workspaceChip = page.getByRole('button', {
-        name: 'Remove fixture-notes (Workspace directory) from draft',
-      });
-      await workspaceChip.waitFor();
-      assert.deepEqual(
-        JSON.parse((await page.locator('#draft').textContent()) ?? '{}').extensionSelections,
-        [
-          { id: installed.id, version: installed.version },
-          { id: workspace.id, version: workspace.version },
-        ],
-      );
-      assert.equal(await input.inputValue(), 'please ');
-      assert.equal(await page.locator('#sent').textContent(), '0');
-      await trigger.click();
+      await openPolicy();
+      await dialog.getByRole('status').filter({ hasText: 'Loading Skill availability' }).waitFor();
+      releaseAutomaticPreview();
       await dialog
-        .getByRole('combobox', {
-          name: 'Session restriction for fixture-notes (Workspace directory)',
-        })
-        .click();
+        .getByRole('alert')
+        .filter({ hasText: 'Couldn’t load Skill availability' })
+        .waitFor();
+      failAutomaticPreview = false;
+      await dialog.getByRole('button', { name: 'Reload' }).click();
+      await availableGroup.getByText('Version 3', { exact: true }).waitFor();
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      await input.fill('/fixture');
+      await option('Legacy project Skill').waitFor();
+      assert.equal(await option('Local user directory').count(), 0);
+      assert.equal(await option('Workspace directory').count(), 0);
+      await option('Legacy project Skill').click();
+      await openPolicy();
+      const legacyPolicy = availableGroup
+        .getByRole('listitem')
+        .filter({ hasText: 'Version 3' })
+        .getByRole('combobox');
+      await legacyPolicy.click();
       await page.getByRole('option', { name: 'Off', exact: true }).click();
-      await dialog.getByText('Remove from draft', { exact: true }).first().waitFor();
-      await page.waitForFunction(
-        () =>
-          !document.querySelector(
-            '[aria-label="Session restriction for fixture-notes (Workspace directory)"][disabled]',
-          ),
-      );
+      await dialog.getByText('Disabled for this session.').waitFor();
       const automaticScope = '?sessionId=session-alpha&automatic=1';
       assert.ok(queries.includes(automaticScope));
       assert.deepEqual(mutations.at(-1), {
         scope: automaticScope,
-        patch: { type: 'session', id: workspace.id, mode: 'off' },
+        patch: { type: 'session', id: legacy.id, mode: 'off' },
       });
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'hidden' });
-      await workspaceChip.click();
       await page.getByRole('button', { name: 'Controlled fixture mode' }).click();
       await page.getByRole('button', { name: '中文', exact: true }).click();
-      await page.getByRole('button', { name: '本会话 Skills' }).click();
+      await openPolicy('本会话 Skills');
       await page
         .getByRole('dialog', { name: '本会话 Skills' })
         .getByText('仅在本机信任模式下可用。')
         .waitFor();
       assert.equal(await page.locator('#sent').textContent(), '0');
+
+      emptyAutomaticPreview = true;
+      const emptyPage = await browser.newPage();
+      await emptyPage.goto(`http://127.0.0.1:${address.port}`);
+      await emptyPage.getByRole('button', { name: 'Automatic fixture mode' }).click();
+      await sessionControls(emptyPage).openPolicy();
+      const emptyDialog = emptyPage.getByRole('dialog', { name: 'Session Skills' });
+      await emptyDialog.getByRole('button', { name: `Remove ${missing} from draft` }).click();
+      await emptyDialog.getByText('No Skills in this session.').waitFor();
+      assert.equal(await emptyDialog.getByRole('region').count(), 0);
+      await emptyPage.close();
       assert.deepEqual(errors, []);
     } finally {
+      releaseAutomaticPreview();
       await browser.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

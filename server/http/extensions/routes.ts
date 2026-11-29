@@ -1,21 +1,23 @@
 /**
- * @file 提供项目扩展、浏览器预览与公开 GitHub 连接 HTTP 接口。
- * @implementation 保留原有路径优先级和 JSON 校验，在公开来源读取和 MCP 测试期间跟踪客户端断连。
- * @updated 2026-11-26T23:33:05+08:00
+ * @file 提供应用级 Skill、项目扩展、浏览器预览及公开来源的 HTTP 接口。
+ * @implementation 区分应用库与项目范围，处理旧项目 Skill 复制、公开安装及预览，并将客户端断连传入长操作。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import { z } from 'zod';
+import { extensionVersionSchema } from '../../../shared/extensions.js';
 import { githubPublicAuthPatch } from '../../../shared/github-public-auth.js';
 import { publicImportSchema, publicPreviewSchema } from '../../../shared/public-extensions.js';
 import { AppError, type SkillToolBinding } from '../../../shared/types.js';
 import {
   createExtensionService,
+  publicExtension,
   publicPreviewEntries,
   type ExtensionServiceOptions,
 } from '../../modules/extensions/service.js';
 import { searchSkillHub } from '../../skillhub.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
-import type { RouteHandler } from '../types.js';
+import type { RouteHandler, RouteRequest } from '../types.js';
 
 export interface ExtensionRoutesOptions extends ExtensionServiceOptions {
   skillToolBindings: {
@@ -30,7 +32,83 @@ export function createExtensionRoutes(options: ExtensionRoutesOptions): RouteHan
   const { extensions, getProject, githubPublicAuth, skillToolBindings } = options;
   const service = createExtensionService(options);
 
-  return async ({ req, res, url, parts, method }) => {
+  async function publicSource({ req, res }: RouteRequest, id: string, projectId: string | null) {
+    const payload = await body(req);
+    const importing = id === 'public-import' ? publicImportSchema.parse(payload) : undefined;
+    const input = importing ?? publicPreviewSchema.parse(payload);
+    if (
+      (projectId === null && input.kind !== 'skill') ||
+      (projectId !== null && importing?.kind === 'skill' && !importing.update)
+    )
+      throw new AppError('EXTENSION_KIND', '新 Skill 只能安装到全局库。', 409);
+    if (importing && projectId === null) {
+      const installed = service.installedGlobalPublicImport(importing);
+      if (installed) return json(res, installed);
+    }
+    // Stop network discovery on disconnect; persist only after the pinned preview matches.
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    res.once('close', cancel);
+    let items: Awaited<ReturnType<typeof service.fetchPublicEntries>>;
+    try {
+      items = await service.fetchPublicEntries(input, controller.signal);
+      if (controller.signal.aborted) return true;
+    } finally {
+      res.off('close', cancel);
+    }
+    if (!importing) return json(res, { items: publicPreviewEntries(items) });
+    const saved = await service.installPublicImport(projectId, importing, items);
+    return json(res, saved, saved.changed && !importing.update ? 201 : 200);
+  }
+
+  async function globalSkills(request: RouteRequest) {
+    const { req, res, url, parts, method } = request;
+    if (parts.length === 2 && method === 'GET')
+      return json(res, { items: extensions.listGlobalSkills().map(publicExtension) });
+    if (parts.length === 2 && method === 'POST')
+      return json(res, { item: publicExtension(extensions.saveGlobalSkill(await body(req))) }, 201);
+    if (parts.length === 3) {
+      const id = parts[2];
+      if (id === 'skillhub-search' && method === 'GET') {
+        const query = skillHubQuery.parse(url.searchParams.get('q') ?? '');
+        return json(res, { items: await searchSkillHub(query) });
+      }
+      if ((id === 'public-preview' || id === 'public-import') && method === 'POST')
+        return publicSource(request, id, null);
+      if (id === 'copy-from-project' && method === 'POST') {
+        const input = z
+          .strictObject({
+            projectId: z.uuid(),
+            id: z.uuid(),
+            version: extensionVersionSchema,
+          })
+          .parse(await body(req));
+        const { item, changed } = extensions.copyLegacySkill(
+          input.projectId,
+          input.id,
+          input.version,
+        );
+        return json(res, { item: publicExtension(item) }, changed ? 201 : 200);
+      }
+      if (method === 'PATCH') {
+        const item = extensions.saveGlobalSkill(await body(req), z.uuid().parse(id));
+        return json(res, { item: publicExtension(item) });
+      }
+      if (method === 'DELETE') {
+        const version = z.coerce
+          .number()
+          .pipe(extensionVersionSchema)
+          .parse(url.searchParams.get('version'));
+        extensions.removeGlobalSkill(z.uuid().parse(id), version);
+        return json(res, { ok: true });
+      }
+    }
+    throw new AppError('NOT_FOUND', 'Skill 接口不存在。', 404);
+  }
+
+  return async (request) => {
+    const { req, res, url, parts, method } = request;
+    if (parts[0] === 'api' && parts[1] === 'skills') return globalSkills(request);
     if (url.pathname === '/api/extensions/github-connection') {
       if (method === 'GET') return json(res, { login: githubPublicAuth.read() });
       if (method === 'PUT') {
@@ -78,28 +156,7 @@ export function createExtensionRoutes(options: ExtensionRoutesOptions): RouteHan
         (id === 'public-preview' || id === 'public-import')
       ) {
         getProject(projectId);
-        const payload = await body(req);
-        const importing = id === 'public-import' ? publicImportSchema.parse(payload) : undefined;
-        const input = importing ?? publicPreviewSchema.parse(payload);
-        if (importing) {
-          const installed = service.installedPublicImport(projectId, importing);
-          if (installed) return json(res, installed);
-        }
-
-        // 仅在读取公开来源时监听断连，安装发生在解除监听之后。
-        const controller = new AbortController();
-        const cancel = () => controller.abort();
-        res.once('close', cancel);
-        let items: Awaited<ReturnType<typeof service.fetchPublicEntries>>;
-        try {
-          items = await service.fetchPublicEntries(input, controller.signal);
-          if (controller.signal.aborted) return true;
-        } finally {
-          res.off('close', cancel);
-        }
-        if (!importing) return json(res, { items: publicPreviewEntries(items) });
-        const saved = await service.installPublicImport(projectId, importing, items);
-        return json(res, saved, saved.changed && !importing.update ? 201 : 200);
+        return publicSource(request, id, projectId);
       }
       if (parts.length === 5 && method === 'PATCH')
         return json(res, { item: await service.updateExtension(projectId, id, await body(req)) });

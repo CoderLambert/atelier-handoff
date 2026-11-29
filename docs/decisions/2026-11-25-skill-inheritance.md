@@ -2,6 +2,8 @@
 
 ## 背景与目标
 
+> 关于新安装的 Skill、项目目录发现与会话入口，以后续[应用级 Skill 库决策](2026-11-30-global-skill-library.md)为准。以下保留原方案的历史依据。
+
 用户确认按 `prototype/atelier-skill-settings.html` 实现。原扩展页管理项目安装的 Skill，但本机信任下，`mountHostSkills` 另将用户和工作目录的 `.claude/skills` 整目录交给 SDK；本机项既不可见，也不能逐项关闭。保留项目扩展全部操作，将「本机继承 · 全局」作为并列入口，并在输入区提供「本会话 Skills」。
 
 ## 依据与取舍

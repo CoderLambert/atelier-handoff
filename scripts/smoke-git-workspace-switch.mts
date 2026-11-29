@@ -108,7 +108,7 @@ try {
     .getByRole('alert')
     .getByText(/不是 Git 仓库/)
     .waitFor();
-  assert.equal(await input.inputValue(), chat);
+  assert.equal(await input.textContent(), chat);
   await input.fill(first);
   await input.press('Enter');
   await picker.waitFor({ state: 'hidden' });

@@ -1,3 +1,8 @@
+/**
+ * @file 验证公开 Skill 包的读取、校验和应用库持久化。
+ * @implementation 使用构造的 ZIP 与隔离存储覆盖包安全限制、预览内容边界、附属文件及版本更新。
+ * @updated 2026-11-30T02:49:00+08:00
+ */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -255,7 +260,7 @@ test('registry persists packages, preserves them during edits and syncs support-
       { includePackage: true },
     );
     let registry = new ProjectExtensions(store);
-    let item = registry.savePublic('project', entry!).item;
+    let item = registry.saveGlobalPublic(entry!).item;
     assert.equal(item.kind, 'skill');
     if (item.kind !== 'skill') throw new Error('Expected skill');
     assert.equal(item.supported, true);
@@ -265,9 +270,10 @@ test('registry persists packages, preserves them during edits and syncs support-
     store.close();
     store = new Store(directory);
     registry = new ProjectExtensions(store);
-    item = registry.get('project', item.id);
-    const renamed = registry.save(
-      'project',
+    const reopened = registry.listGlobalSkills().find(({ id }) => id === item.id);
+    assert.ok(reopened);
+    item = reopened;
+    const renamed = registry.saveGlobalSkill(
       {
         version: item.version,
         name: 'renamed',
@@ -283,13 +289,12 @@ test('registry persists packages, preserves them during edits and syncs support-
       ...entry!,
       package: await readSkillPackage(archive([manifest, { ...notes, body: 'Revised support' }])),
     };
-    const synced = registry.savePublic('project', changedPackage, renamed);
+    const synced = registry.saveGlobalPublic(changedPackage, renamed);
     assert.equal(synced.changed, true);
     assert.equal(synced.item.version, renamed.version + 1);
     assert.equal(synced.item.enabled, false);
-    assert.equal(registry.savePublic('project', changedPackage, synced.item).changed, false);
-    const edited = registry.save(
-      'project',
+    assert.equal(registry.saveGlobalPublic(changedPackage, synced.item).changed, false);
+    const edited = registry.saveGlobalSkill(
       { version: synced.item.version, body: 'Local instructions' },
       synced.item.id,
     );
@@ -301,10 +306,10 @@ test('registry persists packages, preserves them during edits and syncs support-
       ).toString(),
       edited.body,
     );
-    assert.throws(() => registry.savePublic('project', entry!, edited), {
+    assert.throws(() => registry.saveGlobalPublic(entry!, edited), {
       code: 'PUBLIC_LOCAL_MODIFIED',
     });
-    const plain = registry.save('project', {
+    const plain = registry.saveGlobalSkill({
       kind: 'skill',
       name: 'plain',
       body: 'Local',

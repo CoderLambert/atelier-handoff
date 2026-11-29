@@ -655,7 +655,7 @@ try {
     'worktree restored to its original path',
   );
   assert.equal(
-    await page.locator('#prompt-input').inputValue(),
+    await page.locator('#prompt-input').textContent(),
     'Draft preserved across worktree restore',
   );
   assert.equal(git(first.path, 'status', '--porcelain=v2', '-z'), statusBefore);

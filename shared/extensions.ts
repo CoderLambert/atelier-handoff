@@ -1,7 +1,7 @@
 /**
- * @file 定义项目扩展的数据结构、统一前后端校验契约及结构化诊断分类。
- * @implementation 提供零 Node 依赖的浏览器安全校验函数、单一 Zod 输入模型以及前后端共用的诊断原文与分类码。
- * @updated 2026-11-27T21:25:00+08:00
+ * @file 定义 Skill 与扩展的数据结构、共享校验契约和诊断分类。
+ * @implementation 提供浏览器可用的扩展输入校验、版本与选择类型，以及前后端共用的诊断信息。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import { z } from 'zod';
 
@@ -54,6 +54,7 @@ export interface ExtensionBase {
   enabled: boolean;
   version: number;
   origin?: ExtensionOrigin;
+  copiedFrom?: { id: string; version: number };
 }
 
 export interface SkillPackage {

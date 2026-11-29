@@ -1,32 +1,42 @@
 /**
- * @file 查询项目的扩展目录和聊天 picker 目录。
- * @implementation 按 scope 使用独立缓存键，由服务端决定 picker 可见的跨项目扩展并暴露复合加载状态，支持按需强制刷新目录。
- * @updated 2026-11-27T22:35:00+08:00
+ * @file 查询应用级 Skill、项目扩展和会话补全目录。
+ * @implementation 按范围使用独立缓存键；项目补全目录由服务端返回，并提供加载状态、缓存读取和刷新。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Extension } from '@shared/extensions';
 import { api } from '@/api/client';
-import { endpoint, extensionKeys, extensionPickerKeys } from './keys';
+import { endpoint, extensionKeys, extensionPickerKeys, type ExtensionScope } from './keys';
 import { invalidateExtensionPickers, pickerCatalogItems } from './picker-cache';
 
 type ExtensionCatalogScope = 'project' | 'picker';
 
-export const extensionsQuery = (projectId: string, scope: ExtensionCatalogScope = 'project') =>
-  queryOptions({
-    queryKey:
-      scope === 'picker' ? extensionPickerKeys.list(projectId) : extensionKeys.list(projectId),
+const scopedExtensionsQuery = (scope: ExtensionScope, picker = false) => {
+  const projectPicker = scope.type === 'project' && picker;
+  return queryOptions({
+    queryKey: projectPicker ? extensionPickerKeys.list(scope.projectId) : extensionKeys.list(scope),
     queryFn: async ({ signal }) => {
-      const path = endpoint(projectId);
+      const path = endpoint(scope);
       const result = await api<{ items: Extension[] }>(
-        scope === 'picker' ? `${path}?scope=picker` : path,
-        { signal },
+        projectPicker ? `${path}?scope=picker` : path,
+        {
+          signal,
+        },
       );
       if (!Array.isArray(result?.items)) throw new Error('扩展列表响应缺少 items。');
       return result.items;
     },
     staleTime: 30_000,
-    enabled: Boolean(projectId),
+    enabled: scope.type === 'global' || Boolean(scope.projectId),
   });
+};
+
+export const extensionsQuery = (projectId: string, scope: ExtensionCatalogScope = 'project') =>
+  scopedExtensionsQuery({ type: 'project', projectId }, scope === 'picker');
+
+export function useScopedExtensions(scope: ExtensionScope) {
+  return useQuery(scopedExtensionsQuery(scope));
+}
 
 export function useExtensions(projectId?: string, scope?: ExtensionCatalogScope) {
   return useQuery(extensionsQuery(projectId ?? '', scope));

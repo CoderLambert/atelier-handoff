@@ -60,7 +60,12 @@ const gateway = createServer(async (req, res) => {
     const content = JSON.stringify(payload.messages);
     const latest = JSON.stringify(payload.messages.at(-1));
     const tools = payload.tools.map(({ name }) => name);
-    if (latest.includes('QUEUED_SIDE_SMOKE')) {
+    if (content.includes('GLOBAL_SKILL_SMOKE')) {
+      // The native SDK can append a separate reminder after the user message.
+      assert.match(content, /Global fixture: \[GLOBAL_SKILL_SMOKE\]/u);
+      observed.push('global-skill');
+      sendModelReply(res, model, 'GLOBAL_SKILL_OK');
+    } else if (latest.includes('QUEUED_SIDE_SMOKE')) {
       assert.deepEqual(tools, []);
       observed.push('side-queued');
       sendModelReply(res, model, queuedAnswer);
@@ -107,7 +112,13 @@ const gateway = createServer(async (req, res) => {
         ]);
       } else {
         observed.push('proposal');
-        sendModelReply(res, model, [{ id: 'toolu_exit_smoke', name: 'ExitPlanMode', input: {} }]);
+        sendModelReply(
+          res,
+          model,
+          [{ id: 'toolu_exit_smoke', name: 'ExitPlanMode', input: {} }],
+          undefined,
+          2_000,
+        );
       }
     } else if (content.includes('WAIT_MAIN_SMOKE')) {
       observed.push('main-started');
@@ -168,11 +179,12 @@ async function verifySessionNavigation(page: Page, language: 'zh' | 'en') {
 }
 
 try {
+  const packaged = process.env.ATELIER_TEST_DESKTOP_EXECUTABLE;
   const electron = await _electron.launch({
     chromiumSandbox: true,
-    executablePath: resolve('node_modules/electron/dist/electron'),
+    executablePath: resolve(packaged ?? 'node_modules/electron/dist/electron'),
     args: [
-      resolve('dist/desktop/main.mjs'),
+      ...(packaged ? [] : [resolve('dist/desktop/main.mjs')]),
       `--user-data-dir=${join(root, 'profile')}`,
       '--disable-gpu',
       ...(process.env.WAYLAND_DISPLAY ? ['--ozone-platform=wayland'] : []),
@@ -202,15 +214,15 @@ try {
     await page.waitForURL('**/#/sessions/*');
     const conversation = page.url();
     await verifySessionNavigation(page, 'zh');
+    const composer = page.locator('#prompt-input');
     await send(page, 'WAIT_MAIN_SMOKE');
     await awaitLatch(mainStarted.promise, 'Main query never reached the fixture gateway');
-    const composer = page.locator('#prompt-input');
     await composer.fill('Draft stays in the main composer');
     const composerTools = page.locator('form.chat-composer .composer-toolbar-left');
     const sideToggle = composerTools.locator('button[aria-label="侧边对话"]');
     const openSide = () => sideToggle.click();
     const sidePanel = page.getByRole('region', { name: '侧边对话', exact: true });
-    const sideInput = sidePanel.locator('textarea');
+    const sideInput = sidePanel.locator('.composer-editor');
     assert.equal(await sideToggle.getAttribute('aria-pressed'), 'false');
     assert.equal(await page.locator('.topbar button[aria-label="侧边对话"]').count(), 0);
     await sideToggle.press('Enter');
@@ -223,7 +235,7 @@ try {
     assert.ok(!observed.includes('side'));
     await sideInput.fill('SIDE_QUESTION_SMOKE');
     await sidePanel.getByRole('button', { name: '发送任务', exact: true }).click();
-    assert.equal(await composer.inputValue(), 'Draft stays in the main composer');
+    assert.equal(await composer.textContent(), 'Draft stays in the main composer');
     await sidePanel.getByText(sideAnswer, { exact: true }).waitFor();
     assert.ok(observed.includes('main-started'));
     assert.ok(!observed.includes('main-released'));
@@ -254,7 +266,7 @@ try {
     await sidePanel.waitFor({ state: 'hidden' });
     await openSide();
     await sidePanel.getByText(queuedAnswer, { exact: true }).waitFor();
-    assert.equal(await sideInput.inputValue(), 'Persistent side draft');
+    assert.equal(await sideInput.textContent(), 'Persistent side draft');
     assert.equal(await initialTab.getAttribute('data-thread-id'), initialSideId);
     await sidePanel.getByRole('button', { name: /^关闭标签：/u }).click();
     await sideInput.waitFor({ state: 'hidden' });
@@ -266,7 +278,7 @@ try {
     await openSide();
     await sideInput.waitFor();
     assert.equal(await initialTab.getAttribute('data-thread-id'), initialSideId);
-    assert.equal(await sideInput.inputValue(), 'Persistent side draft');
+    assert.equal(await sideInput.textContent(), 'Persistent side draft');
     await electron.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]?.setContentSize(1000, 800),
     );
@@ -283,7 +295,7 @@ try {
     await page.getByRole('menuitem', { name: '新建空白对话', exact: true }).click();
     const blankTab = sidePanel.getByRole('tab').nth(1);
     await blankTab.waitFor();
-    assert.equal(await sideInput.inputValue(), '');
+    assert.equal(await sideInput.textContent(), '');
     await blankTab.press('ArrowLeft');
     await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'tab');
     assert.equal(await originalTab.getAttribute('aria-selected'), 'true');
@@ -306,12 +318,16 @@ try {
       document.activeElement?.matches('.composer-toolbar-left button[aria-label="侧边对话"]'),
     );
     await composer.waitFor({ state: 'visible' });
-    await page.locator('.composer-quotes').getByText(queuedAnswer, { exact: true }).waitFor();
-    assert.equal(await composer.inputValue(), 'Draft stays in the main composer');
+    const inlineQuote = composer.locator('.composer-inline-reference');
+    await inlineQuote.waitFor();
+    assert.equal(await inlineQuote.textContent(), `> ${queuedAnswer}`);
+    assert.ok((await composer.textContent())?.startsWith('Draft stays in the main composer'));
     assert.ok(!JSON.stringify(await snapshot(page)).includes('QUEUED_SIDE_SMOKE'));
 
     const mainDraft = 'Keep this draft during command submission';
-    await composer.fill(mainDraft);
+    await composer.press('Control+a');
+    await page.keyboard.insertText(mainDraft);
+    assert.equal(await composer.textContent(), mainDraft);
 
     const planCommand = '/plan Investigate a safe fixture change';
     const planRoute = '**/api/sessions/*/commands/plan';
@@ -328,23 +344,34 @@ try {
     );
     try {
       await send(page, planCommand);
-      await awaitLatch(planRequestSeen.promise, 'Inline plan did not reach the API');
+      await awaitLatch(planRequestSeen.promise, 'Inline plan did not reach the API').catch(
+        async (error: unknown) => {
+          console.error(
+            'Inline plan fixture:',
+            await composer.textContent(),
+            await page.getByRole('listbox').allTextContents(),
+            observed,
+            await page.locator('#conversation-content').innerText(),
+          );
+          throw error;
+        },
+      );
       await page.getByText('正在提交规划目标…', { exact: true }).waitFor();
       assert.equal(await composer.isEditable(), false);
       assert.equal(await page.getByRole('button', { name: '关闭命令面板' }).isDisabled(), true);
       await composer.press('Escape');
       await composer.press('A');
-      assert.equal(await composer.inputValue(), planCommand);
+      assert.equal(await composer.textContent(), planCommand);
     } finally {
       planResponse.release();
     }
     await page.getByRole('alert').getByText('无法开始规划，目标已保留。').waitFor();
-    assert.equal(await composer.inputValue(), planCommand);
+    assert.equal(await composer.textContent(), planCommand);
     assert.equal(await composer.isEditable(), true);
     await composer.press('Enter');
     const approve = page.getByRole('button', { name: /批准|Approve/u }).first();
     await approve.waitFor();
-    assert.equal(await composer.inputValue(), mainDraft);
+    assert.equal(await composer.textContent(), mainDraft);
     assert.ok(!observed.includes('implementation'));
     await approve.click();
     await page
@@ -399,10 +426,52 @@ try {
     await cancel.click();
     await page.getByText('Cancelled', { exact: true }).waitFor();
     await verifySessionNavigation(page, 'en');
+    const installation = await page.evaluate(async () => {
+      const { csrfToken } = await (await fetch('/api/bootstrap')).json();
+      const response = await fetch('/api/skills', {
+        method: 'POST',
+        headers: { 'X-Atelier-Token': csrfToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'skill',
+          name: 'fixture-notes',
+          description: 'Fixture notes',
+          enabled: true,
+          body: 'Global fixture: [$ARGUMENTS]',
+        }),
+      });
+      return { status: response.status, result: (await response.json()) as unknown };
+    });
+    assert.equal(installation.status, 201, JSON.stringify(installation.result));
+    await page.getByRole('button', { name: 'New session', exact: true }).click();
+    await page.waitForURL('**/#/drafts/*');
+    await composer.locator('p').waitFor({ state: 'attached' });
+    await composer.pressSequentially('/fixture-notes');
+    const choice = page.getByRole('option', { name: /fixture-notes/u });
+    await choice.waitFor();
+    await composer.press('Tab');
+    assert.equal(
+      await composer.locator('.composer-inline-reference').textContent(),
+      '/fixture-notes',
+    );
+    await page.keyboard.insertText('GLOBAL_SKILL_SMOKE');
+    await composer.press('Enter');
+    await page
+      .getByText('GLOBAL_SKILL_OK', { exact: true })
+      .waitFor()
+      .catch(async (error: unknown) => {
+        console.error(
+          'Global Skill fixture:',
+          failures,
+          observed,
+          await page.locator('body').innerText(),
+        );
+        throw error;
+      });
+    assert.equal(observed.filter((item) => item === 'global-skill').length, 1);
     assert.equal(observed.filter((item) => item === 'implementation').length, 1);
     assert.deepEqual(failures, []);
     console.log(
-      'Linux Electron: independent side chat, queue and cancel, recovery, tabs, promotion, and localized plan approval.',
+      'Linux Electron: independent side chat, queue and cancel, recovery, tabs, promotion, localized plan approval, and global Skill invocation.',
     );
   } finally {
     releaseMain();

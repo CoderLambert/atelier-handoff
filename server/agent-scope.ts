@@ -36,6 +36,7 @@ export function resolveAgentExtensions(
   mode: Mode,
   text: string,
   selections: ExtensionSelection[],
+  slashSelectionId?: string,
 ) {
   const { projectId, config } = revision;
   const skills = new Map(config.skills.map((skill) => [skill.id, skill]));
@@ -71,5 +72,6 @@ export function resolveAgentExtensions(
     text,
     [...explicit.values()],
     new Set([...skills.keys(), ...services.keys()]),
+    { slashSelectionId },
   );
 }

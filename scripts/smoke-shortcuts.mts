@@ -188,7 +188,7 @@ try {
   await page.getByRole('tab', { name: /交付物/u }).waitFor();
   await navigate('i');
   await page.waitForFunction(() => document.activeElement?.id === 'prompt-input');
-  assert.equal(await page.locator('#prompt-input').inputValue(), '保留我的会话草稿');
+  assert.equal(await page.locator('#prompt-input').textContent(), '保留我的会话草稿');
   checked.push('input focus returns from content page without losing draft');
 
   const secondId = await openPersistedSessionFixture(page);
@@ -204,10 +204,10 @@ try {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await page.waitForURL(conversation);
-  assert.equal(await page.locator('#prompt-input').inputValue(), '保留我的会话草稿');
+  assert.equal(await page.locator('#prompt-input').textContent(), '保留我的会话草稿');
   await navigate('j');
   await page.waitForURL(`${origin}/#/sessions/${secondId}`);
-  assert.equal(await page.locator('#prompt-input').inputValue(), secondDraft);
+  assert.equal(await page.locator('#prompt-input').textContent(), secondDraft);
   checked.push(
     'continuous typing, conversation search and adjacent navigation preserve both drafts',
   );

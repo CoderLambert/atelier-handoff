@@ -88,6 +88,7 @@ test(
               name,
             );
           assert.equal(text.split('NATIVE_PROJECT_INSTRUCTION').length - 1, 1);
+          assert.doesNotMatch(JSON.stringify(body.tools), /Use for fixture checks/);
           assert.ok(text.includes('NATIVE_AGENTS_TAIL'), 'rules past 8 KiB reach the model');
           assert.ok(text.includes('NATIVE_IMPORTED_RULE'), 'another SDK import still resolves');
           const system = body.system?.map(({ text: section }) => section).join('\n') ?? '';
@@ -135,8 +136,8 @@ test(
           ]);
         } else {
           assert.ok(
-            text.includes('NATIVE_SKILL_BODY'),
-            'project Skill is discoverable and loaded by the real CLI',
+            !text.includes('NATIVE_SKILL_BODY'),
+            'project Skill must not load even after an explicit SDK tool attempt',
           );
           sendModelReply(res, model, 'Fixture verified.');
         }
@@ -217,7 +218,7 @@ test(
       });
       const inheritance = new SkillInheritance(store.skillInheritance, join(root, 'empty-home'));
       const snapshot = inheritance.snapshot(
-        { projectId: project.id, directory: projectPath, sessionId: session.id, native: true },
+        { projectId: project.id, sessionId: session.id, native: true },
         true,
       );
       const { skills } = applySkillScope(
@@ -254,7 +255,6 @@ test(
           ['Bash', 'succeeded'],
           ['Bash', 'succeeded'],
           ['Bash', 'succeeded'],
-          ['Skill', 'succeeded'],
         ],
       );
     } finally {

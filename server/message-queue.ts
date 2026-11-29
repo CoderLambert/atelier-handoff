@@ -46,6 +46,7 @@ const summarySchema = z.object({
 type QueueRow = z.infer<typeof rowSchema>;
 export type PendingSessionMessage = QueueRow & { intent: unknown };
 export const queueScopeChanged = 'QUEUE_SCOPE_CHANGED';
+export const queueExtensionResend = '排队时选择的扩展已失效。请撤回，重新选择扩展后再发送。';
 const legacyScopeError = '排队时的智能体、扩展或浏览器授权已变化。请撤回并重新发送。';
 
 export function hasQueueScopeError(error: string | null) {
@@ -100,6 +101,7 @@ export class MessageQueue {
       ...summarySchema.parse(JSON.parse(row.data)),
       error: scopeChanged ? '排队时的授权范围已变化，请复核后继续。' : row.error,
       ...(scopeChanged ? { scopeChanged: true as const } : {}),
+      ...(row.error === queueExtensionResend ? { extensionStale: true as const } : {}),
       ...(row.delivery ? { delivery: row.delivery } : {}),
     };
   }

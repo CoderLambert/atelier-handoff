@@ -41,12 +41,14 @@ export function dispatchComposerKey(
 
 export function useComposerKeymap({
   insertRunId,
+  disabled,
   consumeCompletion,
   onSubmit,
   onEscape,
 }: {
   insertRunId?: string;
-  consumeCompletion: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => boolean;
+  disabled?: boolean;
+  consumeCompletion: (event: ReactKeyboardEvent<HTMLDivElement>) => boolean;
   onSubmit: (runId?: string) => void;
   onEscape?: () => void;
 }) {
@@ -62,8 +64,8 @@ export function useComposerKeymap({
       composition.current = { active: false, until: Date.now() + compositionProtectionMs };
       setComposing(false);
     },
-    onKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
-      if (event.defaultPrevented || event.currentTarget.disabled) return;
+    onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+      if (event.defaultPrevented || disabled) return;
       const ime = isComposerImeKey(event.nativeEvent, composition.current, Date.now());
       if (onEscape && !ime && event.key === 'Escape') {
         event.preventDefault();
@@ -71,14 +73,12 @@ export function useComposerKeymap({
         onEscape();
         return;
       }
-      if (event.currentTarget.readOnly) return;
       const action = dispatchComposerKey(event.nativeEvent, {
         ime,
         completionConsumed: !ime && consumeCompletion(event),
         insertAvailable: insertRunId !== undefined,
       });
       if (action === 'ime') {
-        if (event.key === 'Enter') event.stopPropagation();
         return;
       }
       if (action === 'default' || action === 'completion') return;

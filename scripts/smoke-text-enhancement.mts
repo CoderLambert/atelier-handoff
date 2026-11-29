@@ -170,17 +170,17 @@ try {
   const undo = page.getByRole('button', { name: '撤销增强', exact: true });
   await enhance.press('Enter');
   await undo.waitFor();
-  assert.deepEqual(modelRequests[0], { draft: original, result: await input.inputValue() });
-  assert.notEqual(await input.inputValue(), original);
+  assert.deepEqual(modelRequests[0], { draft: original, result: await input.textContent() });
+  assert.notEqual(await input.textContent(), original);
   assert.deepEqual(counts(), [0, 0, 0, 0]);
   await undo.press('Space');
-  assert.equal(await input.inputValue(), original);
+  assert.equal(await input.textContent(), original);
   assert.deepEqual(counts(), [0, 0, 0, 0]);
 
   modelMode = 'invalid';
   await enhance.press('Space');
   await page.getByText('模型返回的增强内容无效、不完整或过长。请重试。', { exact: true }).waitFor();
-  assert.equal(await input.inputValue(), original);
+  assert.equal(await input.textContent(), original);
   assert.deepEqual(counts(), [0, 0, 0, 0]);
 
   modelMode = 'hold';
@@ -194,13 +194,13 @@ try {
   await expectSignal(heldZh, 'Chinese request did not reach the gateway');
   await cancel.press('Space');
   await expectSignal(closedZh, 'The gateway request survived cancellation');
-  assert.equal(await input.inputValue(), original);
+  assert.equal(await input.textContent(), original);
   assert.deepEqual(counts(), [0, 0, 0, 0]);
 
   modelMode = 'success';
   await enhance.press('Enter');
   await undo.waitFor();
-  const sentText = await input.inputValue();
+  const sentText = await input.textContent();
   modelMode = 'hold';
   const heldWhileSending = once(upstream, 'held');
   const closedWhileSending = once(upstream, 'closed');
@@ -250,11 +250,11 @@ try {
   await enhanceEn.press('Space');
   await undoEn.waitFor();
   assert.equal(
-    await input.inputValue(),
+    await input.textContent(),
     'Read ./sample in read-only mode and summarize the findings.',
   );
   await undoEn.press('Enter');
-  assert.equal(await input.inputValue(), 'Read ./sample in read-only mode');
+  assert.equal(await input.textContent(), 'Read ./sample in read-only mode');
 
   modelMode = 'invalid';
   await enhanceEn.press('Space');
@@ -263,7 +263,7 @@ try {
       exact: true,
     })
     .waitFor();
-  assert.equal(await input.inputValue(), 'Read ./sample in read-only mode');
+  assert.equal(await input.textContent(), 'Read ./sample in read-only mode');
   assert.deepEqual(counts(), baseline);
 
   modelMode = 'hold';
@@ -277,13 +277,13 @@ try {
   await input.fill('Edited while waiting');
   await expectSignal(closedEn, 'The gateway request survived the edit');
   await enhanceEn.waitFor();
-  assert.equal(await input.inputValue(), 'Edited while waiting');
+  assert.equal(await input.textContent(), 'Edited while waiting');
   assert.deepEqual(counts(), baseline);
   modelMode = 'success';
   await input.fill('Check the send limit');
   await enhanceEn.press('Space');
   await undoEn.waitFor();
-  assert.equal((await input.inputValue()).length, composerTextLimit);
+  assert.equal((await input.textContent())?.length, composerTextLimit);
   const send = page.getByRole('button', { name: 'Send task', exact: true });
   assert.equal(await send.isDisabled(), true);
   await page
@@ -293,7 +293,7 @@ try {
     )
     .waitFor();
   await undoEn.press('Enter');
-  assert.equal(await input.inputValue(), 'Check the send limit');
+  assert.equal(await input.textContent(), 'Check the send limit');
   assert.equal(await send.isEnabled(), true);
   await quotes.getByText('Fixture reply', { exact: true }).waitFor();
   assert.deepEqual(counts(), baseline);

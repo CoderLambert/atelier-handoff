@@ -1,4 +1,10 @@
+/**
+ * @file 验证旧项目 Skill 在 SDK 运行中的调用和版本记录。
+ * @implementation 使用隔离存储、旧 Skill 夹具和回环模型响应，观察 SDK 的 Skill 调用及运行记录。
+ * @updated 2026-11-30T02:49:00+08:00
+ */
 import assert from 'node:assert/strict';
+import { seedLegacySkill } from './fixtures/legacy-skill.js';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
@@ -194,8 +200,7 @@ test(
         updatedAt: now(),
       });
       const registry = new ProjectExtensions(store);
-      const installed = registry.save(project.id, {
-        kind: 'skill',
+      const installed = seedLegacySkill(store, project.id, {
         name: skillName,
         body: `---\ndescription: ${description}\n---\nInitial fixture instructions.`,
         enabled: true,

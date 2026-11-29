@@ -21,7 +21,7 @@ import { useRemoveAttachment } from '@/use-query/attachments/use-remove-attachme
 import { removeStagedAttachment, stageAttachment, stagedAttachment } from '../staged-attachments';
 
 export type AttachmentActionError = { type: 'limit' } | { type: 'remove'; cause: unknown };
-export type DraftChange = (draft: Draft | ((previous: Draft) => Draft)) => void;
+export type DraftChange = (draft: Draft | ((previous: Draft) => Draft), flush?: 'typing') => void;
 interface UploadEntry {
   id: string;
   name: string;

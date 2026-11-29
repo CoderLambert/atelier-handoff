@@ -214,6 +214,10 @@ export const chat = {
     'The current agent is read-only and cannot implement this plan.',
   ],
   'commands.planReview': ['待评审', 'Ready for review'],
+  'commands.addGroup': ['添加', 'Add'],
+  'commands.globalSkill': ['全局 Skill', 'Global Skill'],
+  'commands.legacySkill': ['旧项目 Skill', 'Legacy project Skill'],
+  'commands.commandGroup': ['指令', 'Commands'],
   'commands.planShort': ['规划方案', 'Plan'],
   'commands.planShortHelp': [
     '只读调研并生成待审方案，不改文件',
@@ -851,6 +855,10 @@ export const chat = {
     'Prioritizing stops the current turn before running this message.',
   ],
   'queue.resume': ['继续队列', 'Resume queue'],
+  'queue.extensionStale': [
+    '排队时选择的扩展已失效。请撤回，重新选择扩展后再发送。',
+    'A selected extension changed. Withdraw this message, select the extension again, and resend.',
+  ],
   'queue.scopeChanged': [
     '排队时的授权范围已变化，请复核后继续。',
     'The queued message’s permissions changed. Review them to continue.',

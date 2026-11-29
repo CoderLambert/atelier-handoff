@@ -22,6 +22,7 @@ export function sendModelReply(
   model: string,
   reply: string | Array<string | FixtureTool | FixtureThinking>,
   usage = defaultUsage,
+  closeDelayMs = 0,
 ) {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -88,5 +89,10 @@ export function sendModelReply(
     usage,
   });
   send('message_stop');
-  res.end();
+  if (closeDelayMs === 0) {
+    res.end();
+    return;
+  }
+  const timer = setTimeout(() => res.end(), closeDelayMs).unref();
+  res.once('close', () => clearTimeout(timer));
 }

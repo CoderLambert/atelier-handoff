@@ -5,7 +5,7 @@
  */
 import { AppError, type RunEvent, type Session } from '../../../shared/types.js';
 import type { Runner } from '../../agent.js';
-import { queueScopeChanged, type MessageQueue } from '../../message-queue.js';
+import { queueExtensionResend, queueScopeChanged, type MessageQueue } from '../../message-queue.js';
 import type { Store } from '../../store.js';
 import type { StartRun } from '../runs/create-run.js';
 import type { LiveInsertion } from './live-insertion.js';
@@ -77,7 +77,9 @@ export function createQueueScheduler({
                 error instanceof AppError
                   ? error.code === queueScopeChanged
                     ? queueScopeChanged
-                    : error.message
+                    : error.code === 'EXTENSION_CHANGED'
+                      ? queueExtensionResend
+                      : error.message
                   : '无法启动这条消息，请检查运行设置。';
               if (messageQueue.block(item, reason)) queueChanged(item.session_id);
             }

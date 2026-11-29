@@ -1,13 +1,14 @@
 /**
- * @file 校验与执行 Skill 工具绑定。
- * @implementation 限制公网 HTTPS 模板并防范私网 SSRF，通过 Drizzle 仓储持久化每个 Skill 的绑定配置。
- * @updated 2026-11-27T12:15:00-06:00
+ * @file 校验、保存并执行旧项目 Skill 的工具绑定。
+ * @implementation 要求 Skill 与 MCP 授权归属当前项目，限制公网 HTTPS 地址并通过仓储保存项目绑定。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import { Resolver } from 'node:dns/promises';
 import { request } from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import { z } from 'zod';
 import { AppError, type SkillToolBinding } from '../shared/types.js';
+import { isGlobalSkill } from './extensions.js';
 import type { Store } from './store.js';
 
 const identifier = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
@@ -118,7 +119,7 @@ export function saveSkillToolBindings(
   input: unknown,
 ) {
   const skill = store.get('extensions', skillId);
-  if (skill.kind !== 'skill' || skill.projectId !== projectId)
+  if (skill.kind !== 'skill' || isGlobalSkill(skill) || skill.projectId !== projectId)
     throw new AppError('NOT_FOUND', 'Skill 不存在。', 404);
   const { bindings } = config.parse(input);
   if (new Set(bindings.map(({ name }) => name)).size !== bindings.length)

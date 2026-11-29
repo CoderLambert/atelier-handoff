@@ -8,11 +8,18 @@ import { getTranslator, translateError } from '@/i18n';
 import { classifyExtensionDiagnostic, type ExtensionDiagnosticCode } from '@shared/extensions';
 import type { Extension, ExtensionSelection } from '@shared/types';
 
-export { endpoint, extensionKeys, extensionPickerKeys } from '@/use-query/extensions/keys';
+export {
+  endpoint,
+  extensionKeys,
+  extensionPickerKeys,
+  globalSkillScope,
+  type ExtensionScope,
+} from '@/use-query/extensions/keys';
 export {
   extensionsQuery,
   useExtensionPickerCatalog,
   useExtensions,
+  useScopedExtensions,
 } from '@/use-query/extensions/use-extensions';
 export {
   invalidateExtensionPickers,
@@ -39,6 +46,10 @@ export type McpExtension = Extract<Extension, { kind: 'mcp' }>;
 export type MarkdownExtension = Exclude<Extension, McpExtension>;
 export type StartSkill = (
   projectId: string,
+  selection: ExtensionSelection,
+  editable: boolean,
+) => Promise<void>;
+export type StartInstalledSkill = (
   selection: ExtensionSelection,
   editable: boolean,
 ) => Promise<void>;
@@ -93,9 +104,14 @@ const publicSourceErrors = [
   ['PUBLIC_LOCAL_MODIFIED', 'publicImport.localModified'],
 ] as const;
 
-export function messageOf(error: unknown) {
+export function messageOf(error: unknown, scope?: 'global' | 'project') {
   const t = getTranslator('extensions');
   if (error instanceof ApiError) {
+    if (scope === 'global') {
+      if (error.code === 'EXTENSION_NAME_TAKEN') return t('globalSkills.nameTaken');
+      if (error.code === 'EXTENSION_CHANGED') return t('globalSkills.changed');
+      if (error.code === 'PUBLIC_SOURCE_EXISTS') return t('globalSkills.sourceExists');
+    }
     const key = publicSourceErrors.find(([code]) => code === error.code)?.[1];
     return key ? t(key) : translateError(error, t('common.operationFailed'));
   }

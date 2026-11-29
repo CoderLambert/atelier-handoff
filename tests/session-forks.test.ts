@@ -323,7 +323,7 @@ test(
       );
 
       const { item: skill } = await http<{ item: { id: string; version: number } }>(
-        `/api/projects/${project.id}/extensions`,
+        '/api/skills',
         'POST',
         {
           kind: 'skill',

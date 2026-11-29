@@ -11,10 +11,11 @@ import { useImportPublicExtension } from '@/use-query/extensions/use-import-publ
 import {
   extensionDetail,
   messageOf,
-  useExtensions,
+  useScopedExtensions,
   useSkillHubSearch,
   type SkillHubItem,
-  type StartSkill,
+  type ExtensionScope,
+  type StartInstalledSkill,
 } from './api';
 import { ActionButton, ErrorMessage, MarketCategoryIcon, MarkdownPreview } from './components';
 import { Input } from '@/components/ui/input';
@@ -53,13 +54,13 @@ const categoryLabels: Record<string, string> = {
 };
 
 export function SkillHubMarket({
-  projectId,
+  scope,
   onSaved,
   onStartSkill,
 }: {
-  projectId: string;
+  scope: ExtensionScope;
   onSaved: (message: string) => void;
-  onStartSkill?: StartSkill;
+  onStartSkill?: StartInstalledSkill;
 }) {
   const { t } = useUiTranslation('extensions');
   const detailId = useId();
@@ -76,10 +77,10 @@ export function SkillHubMarket({
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [starting, setStarting] = useState(false);
-  const install = useImportPublicExtension(projectId);
-  const extensions = useExtensions(projectId);
-  const results = useSkillHubSearch(projectId, query);
-  const preview = usePublicExtensionPreview(projectId, {
+  const install = useImportPublicExtension(scope);
+  const extensions = useScopedExtensions(scope);
+  const results = useSkillHubSearch(scope, query);
+  const preview = usePublicExtensionPreview(scope, {
     source: selected?.source ?? '',
     kind: 'skill',
   });
@@ -131,7 +132,7 @@ export function SkillHubMarket({
       setMessage(status);
       onSaved(status);
     } catch (failure) {
-      setError(messageOf(failure));
+      setError(messageOf(failure, scope.type));
     }
   }
   async function startSkill() {
@@ -140,12 +141,12 @@ export function SkillHubMarket({
     setError('');
     try {
       await onStartSkill(
-        projectId,
         { id: installed.id, version: installed.version },
-        entry?.packageManifest?.files.some((path) => /\.py$/i.test(path)) ?? false,
+        scope.type === 'project' &&
+          (entry?.packageManifest?.files.some((path) => /\.py$/i.test(path)) ?? false),
       );
     } catch (cause) {
-      setError(messageOf(cause));
+      setError(messageOf(cause, scope.type));
     } finally {
       setStarting(false);
     }
@@ -286,7 +287,7 @@ export function SkillHubMarket({
               <div ref={detailScroll} className="skillhub-detail-scroll">
                 <p className="skillhub-detail-description">{selected.description}</p>
                 {preview.isFetching ? <p role="status">{t('market.loading')}</p> : null}
-                <ErrorMessage error={preview.error} />
+                <ErrorMessage error={preview.error && messageOf(preview.error, scope.type)} />
                 {entry?.packageManifest ? (
                   <details className="ext-preview">
                     <summary>
@@ -312,7 +313,7 @@ export function SkillHubMarket({
                 <ErrorMessage error={error} />
                 <p className="ext-help">
                   {installed
-                    ? t('market.installed')
+                    ? t(scope.type === 'global' ? 'globalSkills.imported' : 'market.installed')
                     : entry?.packageManifest
                       ? t('market.importPackage', { count: entry.packageManifest.files.length })
                       : t('market.manualImport')}
@@ -333,7 +334,7 @@ export function SkillHubMarket({
                     ? t('market.imported')
                     : install.isPending
                       ? t('publicImport.importing')
-                      : t('market.import')}
+                      : t(scope.type === 'global' ? 'globalSkills.import' : 'market.import')}
                 </ActionButton>
                 {installed &&
                 installed.kind === 'skill' &&

@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { AppError } from '../../../../shared/errors.js';
 import { commandsAvailable, runCommand } from '../../../commands.js';
 import { isLegacyDesktopPlaywright } from '../../../extension-mcp.js';
-import { isSharedMcp } from '../../../extensions.js';
+import { isGlobalSkill, isSharedMcp } from '../../../extensions.js';
 import { readProjectText, resolveProjectPath } from '../../../files.js';
 import type { RunSkill } from '../../../run-skills.js';
 import { readSkillResource, supportsSearch } from '../../../skill-package-runtime.js';
@@ -213,7 +213,7 @@ export function registerExtensionTools(host: ExtensionToolHost, registration: To
     const current = getExtension(skill.id);
     if (
       current.kind !== 'skill' ||
-      current.projectId !== projectId ||
+      (skill.global ? !isGlobalSkill(current) : current.projectId !== projectId) ||
       !current.enabled ||
       current.version !== skill.version ||
       current.package?.digest !== skill.package?.digest

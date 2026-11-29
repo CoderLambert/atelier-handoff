@@ -30,11 +30,6 @@
     "reason": "URL 协议格式的技术占位符"
   },
   {
-    "file": "frontend/src/features/extensions/index.tsx",
-    "fingerprint": "544f45186af3a1119127",
-    "reason": "软件版本号的技术标识前缀"
-  },
-  {
     "file": "frontend/src/features/extensions/skillhub-market.tsx",
     "fingerprint": "544f45186af3a1119127",
     "reason": "扩展版本号的技术标识前缀"

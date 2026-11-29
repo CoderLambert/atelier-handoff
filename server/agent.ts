@@ -33,9 +33,9 @@ import { canReadToolOutput } from './tool-output-context.js';
 import { NativeBashTasks } from './native-bash.js';
 import { SubagentRun } from './subagent-run.js';
 import { McpSessions } from './extension-mcp.js';
-import type { EnabledMcp } from './extensions.js';
+import { isCurrentProjectSkill, type EnabledMcp } from './extensions.js';
 import type { DesktopBrowserAccess } from './desktop-browser-access.js';
-import { isProjectMarkdownSkill, sdkSkillName, type RunSkill } from './run-skills.js';
+import { sdkSkillName, type RunSkill } from './run-skills.js';
 import { executeSkillPackage } from './skill-package-runtime.js';
 import {
   LiveTurnCoordinator,
@@ -236,20 +236,11 @@ export class AgentRunner implements Runner {
       verifyCurrent();
     };
     const automaticSkills = skills.filter(
-      (skill) =>
-        !skill.manual &&
-        (!skill.local ||
-          native ||
-          (run.executor === 'project-v1' &&
-            run.mode === 'edit' &&
-            automaticApproval &&
-            !run.agent &&
-            !run.retryOf &&
-            isProjectMarkdownSkill(skill))),
+      (skill) => !skill.manual && !skill.global && (!skill.local || native),
     );
     const selectedSkills = (run.extensions ?? []).filter(({ kind }) => kind === 'skill');
-    const installedSelections = selectedSkills.filter(
-      ({ source }) => !source || source === 'atelier',
+    const installedSelections = selectedSkills.filter((skill) =>
+      isCurrentProjectSkill(this.store, project.id, skill),
     );
     const skillBindings = installedSelections.flatMap((skill) =>
       readSkillToolBindings(this.store, project.id, skill.id).map((binding) => ({

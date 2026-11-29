@@ -1,7 +1,7 @@
 /**
- * @file 管理项目扩展配置及运行时选择。
- * @implementation 复用共享扩展输入与诊断契约校验并保存扩展，解析 Skill 与 MCP 选择及工具授权，并识别桌面端不可用的旧版浏览器扩展。
- * @updated 2026-11-27T21:25:00+08:00
+ * @file 管理应用级 Skill、项目扩展及运行时扩展选择。
+ * @implementation 隔离应用库与项目目录；按来源版本显式复制旧项目 Skill，校验重名和副本冲突，并解析斜杠选择及工具授权。
+ * @updated 2026-11-30T02:49:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
@@ -140,6 +140,39 @@ function browserProvider(
   return { provider: 'playwright-browser', browserOrigins: allowed?.split(';').filter(Boolean) };
 }
 
+const globalSkillScope = 'atelier:global-skills';
+
+export function extensionSlash(text: string) {
+  const match = /^\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,63})(?:\s+|$)/u.exec(text);
+  const name = match?.[1];
+  return match && name ? { name, args: text.slice(match[0].length).trim() } : undefined;
+}
+
+export function isGlobalSkill(item: Extension) {
+  return item.kind === 'skill' && item.projectId === globalSkillScope;
+}
+
+export function isCurrentProjectSkill(
+  store: Pick<Store, 'get'>,
+  projectId: string,
+  { source, id, version }: UsedExtension,
+) {
+  if (source && source !== 'atelier') return false;
+  try {
+    const current = store.get('extensions', id);
+    return (
+      current.kind === 'skill' &&
+      !isGlobalSkill(current) &&
+      current.enabled &&
+      current.version === version &&
+      current.projectId === projectId
+    );
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'NOT_FOUND') return false;
+    throw error;
+  }
+}
+
 export class ProjectExtensions {
   constructor(
     private store: Store,
@@ -159,12 +192,35 @@ export class ProjectExtensions {
     });
   }
 
-  list(projectId: string): Extension[] {
+  private requireProject(projectId: string) {
+    if (projectId === globalSkillScope) throw new AppError('NOT_FOUND', '项目不存在。', 404);
     this.store.get('projects', projectId);
+  }
+
+  private scopedCatalog(projectId: string): Extension[] {
+    if (projectId !== globalSkillScope) this.requireProject(projectId);
     return this.store
       .list('extensions')
-      .filter((item) => item.projectId === projectId)
+      .filter((item) =>
+        projectId === globalSkillScope ? isGlobalSkill(item) : item.projectId === projectId,
+      )
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  list(projectId: string): Extension[] {
+    if (projectId === globalSkillScope) throw new AppError('NOT_FOUND', '项目不存在。', 404);
+    return this.scopedCatalog(projectId);
+  }
+
+  listGlobalSkills(): Extension[] {
+    return this.scopedCatalog(globalSkillScope);
+  }
+
+  installedSkills(projectId: string): Extension[] {
+    return [
+      ...this.list(projectId).filter((item) => item.kind === 'skill'),
+      ...this.listGlobalSkills(),
+    ];
   }
 
   selectionCatalog(projectId: string): Extension[] {
@@ -172,18 +228,70 @@ export class ProjectExtensions {
     const names = new Set(local.filter((item) => item.kind === 'mcp').map(({ name }) => name));
     const shared = this.store
       .list('extensions')
-      .filter((item) => item.projectId !== projectId && isSharedMcp(item) && !names.has(item.name));
+      .filter(
+        (item) =>
+          item.projectId !== projectId &&
+          item.projectId !== globalSkillScope &&
+          isSharedMcp(item) &&
+          !names.has(item.name),
+      );
     return [...local, ...shared].sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  private getScoped(projectId: string, id: string): Extension {
+    try {
+      const record = this.store.get('extensions', id);
+      if (projectId === globalSkillScope ? isGlobalSkill(record) : record.projectId === projectId)
+        return record;
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== 'NOT_FOUND') throw error;
+    }
+    throw new AppError('NOT_FOUND', '扩展不存在。', 404);
+  }
+
   get(projectId: string, id: string): Extension {
-    const record = this.store.get('extensions', id);
-    if (record.projectId !== projectId) throw new AppError('NOT_FOUND', '项目扩展不存在。', 404);
-    return record;
+    this.requireProject(projectId);
+    return this.getScoped(projectId, id);
   }
 
   save(projectId: string, raw: unknown, id?: string): Extension {
+    this.requireProject(projectId);
     return this.store.transaction(() => this.saveRecord(projectId, raw, id));
+  }
+
+  saveGlobalSkill(raw: unknown, id?: string): Extension {
+    return this.store.transaction(() => this.saveRecord(globalSkillScope, raw, id));
+  }
+
+  copyLegacySkill(projectId: string, id: string, version: number) {
+    return this.store.transaction(() => {
+      const source = this.get(projectId, id);
+      if (source.kind !== 'skill') throw new AppError('INVALID_INPUT', '请选择旧项目 Skill。');
+      if (source.version !== version)
+        throw new AppError('EXTENSION_CHANGED', '配置已更新，请重新选择。', 409);
+      const global = this.listGlobalSkills();
+      const copy = global.find(
+        (item) => item.copiedFrom?.id === id && item.copiedFrom.version === version,
+      );
+      if (copy) {
+        if (copy.version !== 1)
+          throw new AppError('EXTENSION_CHANGED', '全局副本已修改，不能重新复制并覆盖。', 409);
+        return { item: copy, changed: false };
+      }
+      if (global.some((item) => item.name === source.name))
+        throw new AppError('EXTENSION_NAME_TAKEN', '全局库已有同名 Skill。', 409);
+      return {
+        item: this.store.put('extensions', {
+          ...source,
+          id: randomUUID(),
+          projectId: globalSkillScope,
+          version: 1,
+          autoInvoke: false,
+          copiedFrom: { id, version },
+        }),
+        changed: true,
+      };
+    });
   }
 
   private saveRecord(
@@ -192,8 +300,8 @@ export class ProjectExtensions {
     id?: string,
     importedPackage?: SkillPackage,
   ): Extension {
-    const catalog = this.list(projectId);
-    const previous = id ? this.get(projectId, id) : undefined;
+    const catalog = this.scopedCatalog(projectId);
+    const previous = id ? this.getScoped(projectId, id) : undefined;
     if (previous) {
       const update = z.object({ version: extensionVersionSchema }).passthrough().parse(raw);
       if (update.version !== previous.version)
@@ -201,6 +309,10 @@ export class ProjectExtensions {
     }
     const supplied = z.record(z.string(), z.unknown()).parse(raw);
     const input = extensionInput.parse({ ...previous, ...supplied });
+    if (
+      projectId === globalSkillScope ? input.kind !== 'skill' : !previous && input.kind === 'skill'
+    )
+      throw new AppError('EXTENSION_KIND', '新 Skill 只能安装到全局库。', 409);
     if (previous && previous.kind !== input.kind)
       throw new AppError('EXTENSION_KIND', '扩展类型无法修改。');
     if (
@@ -221,6 +333,7 @@ export class ProjectExtensions {
       description: input.description,
       enabled: input.enabled,
       origin: previous?.origin,
+      ...(previous?.copiedFrom ? { copiedFrom: previous.copiedFrom } : {}),
     };
     let record: Extension;
     if (input.kind === 'mcp') {
@@ -280,7 +393,10 @@ export class ProjectExtensions {
         compatibility: meta.compatibility,
         userInvocable: meta.userInvocable,
         ...(input.kind === 'skill'
-          ? { autoInvoke: input.autoInvoke, modelInvocable: meta.modelInvocable }
+          ? {
+              autoInvoke: projectId === globalSkillScope ? false : input.autoInvoke,
+              modelInvocable: meta.modelInvocable,
+            }
           : {}),
         enabled: meta.supported && base.enabled,
         description: base.description || meta.description,
@@ -308,10 +424,10 @@ export class ProjectExtensions {
       );
   }
 
-  installedGithubVersion(projectId: string, input: PublicImportInput) {
+  installedGlobalGithubVersion(input: PublicImportInput) {
     if (input.update || !input.github || !input.packageDigest || input.kind !== 'skill') return;
     const pin = input.github;
-    const existing = this.list(projectId).find(
+    const existing = this.listGlobalSkills().find(
       (item) =>
         item.kind === 'skill' &&
         item.origin?.location === input.source &&
@@ -327,13 +443,28 @@ export class ProjectExtensions {
   }
 
   savePublic(projectId: string, entry: PublicEntry, update?: { id: string; version: number }) {
+    this.requireProject(projectId);
+    return this.savePublicScoped(projectId, entry, update);
+  }
+
+  saveGlobalPublic(entry: PublicEntry, update?: { id: string; version: number }) {
+    return this.savePublicScoped(globalSkillScope, entry, update);
+  }
+
+  private savePublicScoped(
+    projectId: string,
+    entry: PublicEntry,
+    update?: { id: string; version: number },
+  ) {
+    if (projectId === globalSkillScope ? entry.kind !== 'skill' : !update && entry.kind === 'skill')
+      throw new AppError('EXTENSION_KIND', '新 Skill 只能安装到全局库。', 409);
     if (!entry.revision || entry.issue)
       throw new AppError(
         'PUBLIC_SOURCE_UNSUPPORTED',
         entry.issue || '请先选择并预览要导入的条目。',
       );
     return this.store.transaction(() => {
-      const previous = update ? this.get(projectId, update.id) : undefined;
+      const previous = update ? this.getScoped(projectId, update.id) : undefined;
       if (
         update &&
         (!previous?.origin ||
@@ -354,7 +485,7 @@ export class ProjectExtensions {
         if (!entry.github) this.assertPublicUnedited(previous);
       }
       if (!previous) {
-        const existing = this.list(projectId).find(
+        const existing = this.scopedCatalog(projectId).find(
           (item) =>
             item.kind === entry.kind &&
             item.origin?.location === entry.location &&
@@ -362,7 +493,7 @@ export class ProjectExtensions {
         );
         const identicalGithubVersion =
           entry.github &&
-          this.list(projectId).find(
+          this.scopedCatalog(projectId).find(
             (item) =>
               item.kind === 'skill' &&
               item.origin?.key === entry.key &&
@@ -443,6 +574,14 @@ export class ProjectExtensions {
     this.store.delete('extensions', id);
   }
 
+  removeGlobalSkill(id: string, version: number) {
+    this.store.transaction(() => {
+      if (this.getScoped(globalSkillScope, id).version !== version)
+        throw new AppError('EXTENSION_CHANGED', '配置已更新，请重新选择。', 409);
+      this.store.delete('extensions', id);
+    });
+  }
+
   recordTest(
     extension: McpExtension,
     result: Pick<McpExtension, 'tools' | 'status' | 'statusMessage'>,
@@ -469,22 +608,62 @@ export class ProjectExtensions {
     text: string,
     selections: ExtensionSelection[],
     scope?: ReadonlySet<string>,
+    context?: { globalSkills?: Extension[]; hostSlashIds?: string[]; slashSelectionId?: string },
   ): ExtensionBundle {
-    const catalog = (
-      scope || !selections.length ? this.list(projectId) : this.selectionCatalog(projectId)
-    ).filter((item) => !scope || scope.has(item.id));
     const supplied = new Map(selections.map((selection) => [selection.id, selection]));
-    const slash = /^\/([a-z0-9][a-z0-9_-]{0,63})(?:\s+|$)/.exec(text);
-    let args = text;
-    if (slash) {
-      const item = catalog.find((entry) => entry.kind !== 'mcp' && entry.name === slash[1]);
-      if (!item)
+    const catalog = [
+      ...(scope || !selections.length ? this.list(projectId) : this.selectionCatalog(projectId)),
+      ...(!scope
+        ? (context?.globalSkills ?? []).filter(
+            (item) => isGlobalSkill(item) && supplied.has(item.id),
+          )
+        : []),
+    ].filter((item) => !scope || scope.has(item.id));
+    const byId = new Map(catalog.map((item) => [item.id, item]));
+    const exact = ({ id, version }: ExtensionSelection) => {
+      const item = byId.get(id);
+      if (!item || !item.enabled || item.version !== version)
         throw new AppError(
-          'EXTENSION_UNKNOWN',
-          `找不到 /${slash[1]}，可在扩展页导入或从输入框选择。`,
+          'EXTENSION_CHANGED',
+          '所选扩展已禁用、移动或更新，请移除旧选择后重新选取。',
+          409,
         );
-      if (!supplied.has(item.id)) supplied.set(item.id, { id: item.id, version: item.version });
-      args = text.slice(slash[0].length).trim();
+      return item;
+    };
+    const slash = extensionSlash(text);
+    const args = slash?.args ?? text;
+    const slashSelectionId = context?.slashSelectionId;
+    const hostSlashIds = context?.hostSlashIds ?? [];
+    const hostSlash = slashSelectionId
+      ? hostSlashIds.includes(slashSelectionId)
+      : hostSlashIds.length > 0;
+    if (slashSelectionId) {
+      const selection = supplied.get(slashSelectionId);
+      const target = selection && exact(selection);
+      if (
+        !slash ||
+        (!hostSlash && (!target || target.kind === 'mcp' || target.name !== slash.name))
+      )
+        throw new AppError('EXTENSION_SLASH_MISMATCH', '斜杠命令与所选扩展不匹配，请重新选择。');
+    } else if (slash) {
+      for (const selection of supplied.values()) exact(selection);
+      const pinned = catalog.filter(
+        (entry) => entry.kind !== 'mcp' && entry.name === slash.name && supplied.has(entry.id),
+      );
+      const matchCount = pinned.length + hostSlashIds.length;
+      if (matchCount > 1)
+        throw new AppError('EXTENSION_UNAVAILABLE', `/${slash.name} 存在多个已选项。`, 409);
+      if (matchCount === 0) {
+        const item = catalog.find(
+          (entry) => entry.kind !== 'mcp' && entry.name === slash.name && !isGlobalSkill(entry),
+        );
+        if (!item)
+          throw new AppError(
+            'EXTENSION_UNKNOWN',
+            `找不到 /${slash.name}，可在扩展页导入或从输入框选择。`,
+          );
+        supplied.set(item.id, { id: item.id, version: item.version });
+      }
     }
     if (!scope) {
       for (const item of catalog) {
@@ -512,19 +691,19 @@ export class ProjectExtensions {
     const used: UsedExtension[] = [];
     const mcp: McpExtension[] = [];
     for (const selection of supplied.values()) {
-      const item = catalog.find((entry) => entry.id === selection.id);
-      if (!item || !item.enabled || item.version !== selection.version)
-        throw new AppError(
-          'EXTENSION_CHANGED',
-          '所选扩展已禁用、移动或更新，请移除旧选择后重新选取。',
-          409,
-        );
+      const item = exact(selection);
       const reference = { id: item.id, kind: item.kind, name: item.name, version: item.version };
       if (item.kind !== 'mcp') {
+        if (item.kind === 'skill' && selection.tools !== undefined)
+          throw new AppError('EXTENSION_UNAVAILABLE', 'Skill 选择不包含 MCP 工具。', 409);
         if (!item.supported || !item.userInvocable)
           throw new AppError('EXTENSION_UNAVAILABLE', `/${item.name} 当前无法手动调用。`, 409);
         const template = inspectMarkdown(item.body, item.package).text;
-        const rendered = template.replaceAll('$ARGUMENTS', () => args);
+        const rendered = template.replaceAll('$ARGUMENTS', () =>
+          slash && (slashSelectionId ? item.id !== slashSelectionId : item.name !== slash.name)
+            ? text
+            : args,
+        );
         instructions.push(`扩展 ${item.name}（${item.kind}）说明：\n${rendered}`);
         used.push(reference);
         continue;
@@ -558,7 +737,9 @@ export class ProjectExtensions {
     return {
       prompt: instructions.length
         ? `${instructions.join('\n\n')}\n\n本轮用户要求：\n${args}`
-        : text,
+        : hostSlash
+          ? args
+          : text,
       used,
       mcp,
     };

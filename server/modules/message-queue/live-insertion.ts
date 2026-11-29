@@ -22,7 +22,7 @@ export function createLiveInsertion({
   queueChanged,
   wakeQueue,
 }: {
-  store: Pick<Store, 'get' | 'skillInheritance'>;
+  store: Pick<Store, 'get'>;
   gateway: Pick<GatewayService, 'effectiveConfig' | 'magpie'>;
   runner: Pick<Runner, 'insert' | 'canInsertNow' | 'hasLiveInputSlot'>;
   messageQueue: Pick<MessageQueue, 'beginLive' | 'dispatched' | 'confirmLive' | 'releaseLive'>;
@@ -63,28 +63,9 @@ export function createLiveInsertion({
       !/^\s*[/!]/u.test(request.text);
     if (!compatible || runner.canInsertNow?.(run.id) === false) return 'priority';
     const session = store.get('sessions', run.sessionId);
-    const workspaceAutomatic =
-      executor === 'project-v1' &&
-      request.mode === 'edit' &&
-      request.approvalMode === 'automatic' &&
-      !session.agentRevisionId;
-    if (!skillScope) {
-      // Legacy intents cannot be inserted into a scope that now admits project directory Skills.
-      const restricted = [...store.skillInheritance.sessionModes(session.id).values()].some(
-        (mode) => mode !== 'follow',
-      );
-      return executor === 'project-v1' && !workspaceAutomatic && !restricted ? 'live' : 'priority';
-    }
+    if (!skillScope) return 'priority';
     return skillScope ===
-      skills.automatic(
-        skills.context(
-          run.projectId,
-          session,
-          executor === 'native-v1',
-          run.workspacePath,
-          workspaceAutomatic,
-        ),
-      )
+      skills.automatic(skills.context(run.projectId, session, executor === 'native-v1'))
       ? 'live'
       : 'priority';
   }

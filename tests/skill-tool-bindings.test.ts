@@ -1,10 +1,15 @@
+/**
+ * @file 验证 Skill 工具绑定的地址校验、项目归属和 MCP 授权。
+ * @implementation 使用旧项目 Skill 夹具和隔离存储检查 HTTPS 模板、绑定持久化及未授权 MCP 工具的拒绝。
+ * @updated 2026-11-30T02:49:00+08:00
+ */
 import assert from 'node:assert/strict';
+import { seedLegacySkill } from './fixtures/legacy-skill.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { ProjectExtensions } from '../server/extensions.js';
 import {
   httpBindingUrl,
   readSkillToolBindings,
@@ -49,8 +54,7 @@ test('Skill bindings persist per project and reject ungranted MCP tools', async 
       available: true,
       createdAt: new Date().toISOString(),
     });
-    const skill = new ProjectExtensions(store).save(project.id, {
-      kind: 'skill',
+    const skill = seedLegacySkill(store, project.id, {
       name: 'forecast',
       enabled: true,
       body: '# Forecast',

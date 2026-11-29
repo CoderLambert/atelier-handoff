@@ -3,9 +3,10 @@
  * @implementation 按共享扩展契约校验名称、描述、来源与正文，支持导入本地 Markdown 文件并托管 Skill 工具绑定弹窗。
  * @updated 2026-11-27T21:25:00+08:00
  */
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Switch } from '@/components/ui/switch';
 import { useUiTranslation } from '@/i18n';
+import { ApiError } from '@/api/client';
 import {
   EXTENSION_BODY_MAX,
   EXTENSION_DESCRIPTION_MAX,
@@ -13,19 +14,15 @@ import {
   EXTENSION_SOURCE_MAX,
 } from '@shared/extensions';
 import {
-  allowsAuto,
-  autoEnabled,
   extensionDetail,
   isConflict,
   kinds,
   messageOf,
-  returnedItem,
-  useExtensionCache,
   useExtensionMutation,
+  type ExtensionScope,
   type MarkdownExtension,
 } from './api';
 import { ActionButton, ErrorMessage, FeatureDialog, Field, MarkdownPreview } from './components';
-import { SkillToolBindingsDialog } from './tool-bindings';
 import { parseExtensionPayload } from './validation';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -40,7 +37,7 @@ export function deriveMarkdownExtensionName(filename: string): string {
 }
 
 export function MarkdownExtensionForm({
-  projectId,
+  scope,
   projectName,
   initialItem,
   kind,
@@ -48,8 +45,8 @@ export function MarkdownExtensionForm({
   onClose,
   onSaved,
 }: {
-  projectId: string;
-  projectName: string;
+  scope: ExtensionScope;
+  projectName?: string;
   initialItem?: MarkdownExtension;
   kind: 'skill' | 'command';
   importFile?: boolean;
@@ -57,22 +54,17 @@ export function MarkdownExtensionForm({
   onSaved: (message: string) => void;
 }) {
   const { t } = useUiTranslation('extensions');
-  const id = useId();
-  const save = useExtensionMutation(projectId);
-  const cache = useExtensionCache(projectId);
-  const [item, setItem] = useState(initialItem);
+  const projectId = scope.type === 'project' ? scope.projectId : undefined;
+  const save = useExtensionMutation(scope);
   const [name, setName] = useState(initialItem?.name ?? '');
   const [description, setDescription] = useState(initialItem?.description ?? '');
   const [enabled, setEnabled] = useState(initialItem?.enabled ?? true);
   const [source, setSource] = useState(initialItem?.source ?? 'manual');
   const [body, setBody] = useState(initialItem?.body ?? '');
-  const [autoInvoke, setAutoInvoke] = useState(autoEnabled(initialItem));
   const [error, setError] = useState('');
   const [stale, setStale] = useState(false);
   const [working, setWorking] = useState(false);
   const [readingFile, setReadingFile] = useState(false);
-  const [bindingsOpen, setBindingsOpen] = useState(false);
-  const bindingsButton = useRef<HTMLButtonElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const fileSequence = useRef(0);
   const mounted = useRef(true);
@@ -107,7 +99,11 @@ export function MarkdownExtensionForm({
       setError('');
     } catch (cause) {
       if (mounted.current && sequence === fileSequence.current)
-        setError(cause instanceof TypeError ? t('extensionEditor.invalidUtf8') : messageOf(cause));
+        setError(
+          cause instanceof TypeError
+            ? t('extensionEditor.invalidUtf8')
+            : messageOf(cause, scope.type),
+        );
     } finally {
       if (mounted.current && sequence === fileSequence.current) setReadingFile(false);
     }
@@ -125,31 +121,34 @@ export function MarkdownExtensionForm({
         enabled,
         source: source.trim(),
         body,
-        ...(kind === 'skill' ? { autoInvoke: allowsAuto(item) && autoInvoke } : {}),
+        ...(kind === 'skill' ? { autoInvoke: false } : {}),
       });
     } catch (cause) {
-      setError(messageOf(cause));
+      setError(messageOf(cause, scope.type));
       return;
     }
     setError('');
     setWorking(true);
     try {
-      const result = await save.mutateAsync({
-        suffix: item ? encodeURIComponent(item.id) : undefined,
-        method: item ? 'PATCH' : 'POST',
-        body: { ...fields, ...(item ? { version: item.version } : {}) },
+      await save.mutateAsync({
+        suffix: initialItem ? encodeURIComponent(initialItem.id) : undefined,
+        method: initialItem ? 'PATCH' : 'POST',
+        body: { ...fields, ...(initialItem ? { version: initialItem.version } : {}) },
       });
-      const returned = returnedItem(result);
-      if (mounted.current && returned && returned.kind !== 'mcp') setItem(returned);
       if (mounted.current) {
         onSaved(t('extensionEditor.saved'));
         onClose();
       }
     } catch (cause) {
       if (mounted.current) {
-        setStale(isConflict(cause));
+        const changed = Boolean(
+          initialItem &&
+          isConflict(cause) &&
+          !(cause instanceof ApiError && cause.code === 'EXTENSION_NAME_TAKEN'),
+        );
+        setStale(changed);
         setError(
-          `${messageOf(cause)}${isConflict(cause) ? t('extensionEditor.conflictSuffix') : ''}`,
+          `${messageOf(cause, scope.type)}${changed ? t('extensionEditor.conflictSuffix') : ''}`,
         );
       }
     } finally {
@@ -159,9 +158,17 @@ export function MarkdownExtensionForm({
 
   return (
     <FeatureDialog
-      title={`${initialItem ? t('agents.edit') : t('extensionEditor.new')} ${kinds[kind]}`}
-      description={t('extensionEditor.project', { name: projectName })}
-      busy={busy || bindingsOpen}
+      title={
+        kind === 'skill' && !initialItem
+          ? t('globalSkills.create')
+          : `${initialItem ? t('agents.edit') : t('extensionEditor.new')} ${kinds[kind]}`
+      }
+      description={
+        projectId
+          ? t('extensionEditor.project', { name: projectName ?? projectId })
+          : t('globalSkills.scope')
+      }
+      busy={busy}
       onClose={onClose}
     >
       <form className="ext-editor" onSubmit={(event) => void submit(event)}>
@@ -182,23 +189,6 @@ export function MarkdownExtensionForm({
               {t('extensionEditor.enable')}
             </label>
           </div>
-          {kind === 'skill' ? (
-            <section className="ext-tool-section" aria-label={t('extensionEditor.bindingsLabel')}>
-              <div className="ext-tool-heading">
-                <h3>{t('extensionEditor.bindings')}</h3>
-                <ActionButton
-                  ref={bindingsButton}
-                  disabled={!item}
-                  onClick={() => setBindingsOpen(true)}
-                >
-                  {t('extensionEditor.configureBindings')}
-                </ActionButton>
-              </div>
-              <p className="ext-help">
-                {item ? t('extensionEditor.bindingsHelp') : t('extensionEditor.saveSkillFirst')}
-              </p>
-            </section>
-          ) : null}
           <Field label={t('common.description')}>
             <Textarea
               rows={2}
@@ -242,34 +232,11 @@ export function MarkdownExtensionForm({
             onChange={(event) => setBody(event.target.value)}
           />
           <MarkdownPreview body={body} />
-          {kind === 'skill' ? (
-            <>
-              <label className="ext-auto-field">
-                <Switch
-                  checked={autoInvoke && allowsAuto(item)}
-                  disabled={busy || !allowsAuto(item)}
-                  aria-describedby={`${id}-auto-invoke-help`}
-                  onCheckedChange={setAutoInvoke}
-                />
-                <span>
-                  {t('extensions.autoLabel')}
-                  <small id={`${id}-auto-invoke-help`}>
-                    {allowsAuto(item)
-                      ? t('extensionEditor.autoHelp')
-                      : t('extensionEditor.autoForbidden')}
-                  </small>
-                </span>
-              </label>
-              <p className="ext-help">
-                {t('extensionEditor.metadataHelp')}
-                {item?.userInvocable === false
-                  ? t('extensionEditor.noManual')
-                  : t('extensionEditor.manualHelp')}
-              </p>
-            </>
+          {kind === 'skill' && !projectId ? (
+            <p className="ext-help">{t('globalSkills.manualOnly')}</p>
           ) : null}
-          {item?.compatibility ? (
-            <p className="ext-compatibility">{extensionDetail(item.compatibility)}</p>
+          {initialItem?.compatibility ? (
+            <p className="ext-compatibility">{extensionDetail(initialItem.compatibility)}</p>
           ) : null}
         </fieldset>
         <ErrorMessage error={error} />
@@ -285,23 +252,6 @@ export function MarkdownExtensionForm({
           </ActionButton>
         </div>
       </form>
-      {bindingsOpen && item?.kind === 'skill' ? (
-        <SkillToolBindingsDialog
-          projectId={projectId}
-          projectName={projectName}
-          skillId={item.id}
-          skillName={item.name}
-          onClose={() => {
-            setBindingsOpen(false);
-            requestAnimationFrame(() => bindingsButton.current?.focus());
-          }}
-          onSaved={() => {
-            const latest = cache.getById(item.id);
-            if (latest && latest.kind !== 'mcp') setItem(latest);
-            onSaved(t('extensionEditor.bindingsSaved'));
-          }}
-        />
-      ) : null}
     </FeatureDialog>
   );
 }

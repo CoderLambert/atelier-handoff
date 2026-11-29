@@ -161,6 +161,12 @@ test(
       'WORKSPACE_INHERITANCE_DESCRIPTION',
       'WORKSPACE_INHERITANCE_BODY',
     );
+    await install(
+      root,
+      'ancestor-notes',
+      'ANCESTOR_INHERITANCE_DESCRIPTION',
+      'ANCESTOR_INHERITANCE_BODY',
+    );
     const gatewayUrl = await listen(gateway);
     const pairing = 'local-fixture-pairing';
     app = await createApp({
@@ -218,12 +224,13 @@ test(
     const pathA = `${scope}?sessionId=${a.id}&native=1`;
     const pathB = `${scope}?sessionId=${b.id}&native=1`;
     const aView = await read(pathA);
-    assert.equal(aView.items.filter(({ name }) => name === 'fixture-notes').length, 2);
-    assert.notEqual(aView.items.find(({ source }) => source === 'workspace')?.id, skill.id);
+    assert.equal(aView.items.filter(({ name }) => name === 'fixture-notes').length, 1);
+    assert.ok(aView.items.every(({ source }) => source !== 'workspace'));
     async function run(
       sessionId: string,
       text: string,
       extensionSelections?: { id: string; version: number }[],
+      slashSelectionId?: string,
     ) {
       const {
         run: { id },
@@ -231,7 +238,7 @@ test(
         await api(
           `sessions/${sessionId}/messages`,
           'POST',
-          { ...native, text, extensionSelections, idempotencyKey: randomUUID() },
+          { ...native, text, extensionSelections, slashSelectionId, idempotencyKey: randomUUID() },
           202,
         ),
       );
@@ -248,7 +255,7 @@ test(
       assert.fail(`run ${id} did not finish`);
     }
     await run(a.id, 'default off');
-    assert.ok(capture[0]?.includes('WORKSPACE_INHERITANCE_DESCRIPTION'));
+    assert.ok(!capture[0]?.includes('WORKSPACE_INHERITANCE_DESCRIPTION'));
     assert.ok(!capture[0]?.includes('HOST_INHERITANCE_DESCRIPTION'));
     assert.equal((await patch({ type: 'global', enabled: true })).items[0]?.effective, 'off');
     await patch({ type: 'host', id: skill.id, mode: 'auto' });
@@ -284,7 +291,7 @@ test(
     await patch({ type: 'host', id: skill.id, mode: 'manual' });
     assert.equal((await read(pathB)).items.find(({ id }) => id === skill.id)?.effective, 'manual');
     const beforeManual = capture.length;
-    await run(b.id, 'manual selected', [{ id: skill.id, version: skill.version }]);
+    await run(b.id, '/fixture-notes', [{ id: skill.id, version: skill.version }], skill.id);
     assert.ok(capture[beforeManual]?.includes('HOST_INHERITANCE_BODY'));
     assert.ok(!capture[beforeManual]?.includes('HOST_INHERITANCE_DESCRIPTION'));
     const projectScope = `${scope}?projectId=${bound.id}`;
@@ -344,6 +351,29 @@ test(
     const fresh = await createSession();
     await run(fresh.id, 'spawn-local-scope-branch');
     assert.equal(childCapture.length, 1, 'SDK executed a real child query');
+    assert.ok(
+      capture.every(
+        (body) => !/(?:WORKSPACE|ANCESTOR)_INHERITANCE_(?:DESCRIPTION|BODY)/u.test(body),
+      ),
+    );
+    const { item: weather } = z.object({ item: ident.extend({ version: z.number() }) }).parse(
+      await api(
+        'skills',
+        'POST',
+        {
+          kind: 'skill',
+          name: 'weather',
+          enabled: true,
+          body: 'GLOBAL_WEATHER_TEXT [$ARGUMENTS]',
+        },
+        201,
+      ),
+    );
+    const beforeWeather = capture.length;
+    await run(fresh.id, '/weather Paris', [weather]);
+    const weatherRequest = capture[beforeWeather];
+    assert.match(weatherRequest ?? '', /GLOBAL_WEATHER_TEXT \[Paris\]/u);
+    assert.doesNotMatch(weatherRequest ?? '', /mcp__atelier__weather/u);
     assert.ok(
       childCapture.every(
         (body) =>

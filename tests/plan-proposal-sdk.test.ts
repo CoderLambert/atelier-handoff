@@ -38,6 +38,7 @@ async function withPlanFixture(
     receipts: Map<string, z.infer<typeof receiptSchema>>;
     round: number;
     send: (...reply: Array<string | FixtureTool>) => void;
+    sendWithDelayedClose: (...reply: Array<string | FixtureTool>) => void;
   }) => void | Promise<void>,
   verify: (state: {
     store: Store;
@@ -98,6 +99,7 @@ async function withPlanFixture(
         receipts,
         round: requests,
         send: (...reply) => sendModelReply(response, model, reply),
+        sendWithDelayedClose: (...reply) => sendModelReply(response, model, reply, undefined, 2_000),
       });
     } catch (error) {
       errors.push(error);
@@ -294,6 +296,30 @@ test(
         assert.ok(!JSON.stringify(events).includes(finalPlan));
         assert.ok(!JSON.stringify(events).includes(draft));
         assert.ok(!JSON.stringify(store.repos.tools.listByRun(run.id)).includes(finalPlan));
+      },
+    );
+  },
+);
+
+test(
+  'real SDK keeps the submitted plan when ExitPlanMode interrupts a response still closing',
+  options,
+  async () => {
+    await withPlanFixture(
+      ({ round, draft, send, sendWithDelayedClose }) => {
+        if (round === 1)
+          return send(call('Write', 'draft', { file_path: draft, content: finalPlan }));
+        assert.equal(round, 2);
+        sendWithDelayedClose(call('ExitPlanMode', 'handoff'));
+      },
+      ({ store, run, requests }) => {
+        assert.equal(requests, 2);
+        const result = store.runHistory(run.id).events.find(({ type }) => type === 'sdk.result');
+        assert.equal(result?.payload.terminalReason, 'aborted_streaming');
+        assert.equal(run.status, 'completed', run.error ?? undefined);
+        assert.equal(run.proposal?.text, finalPlan);
+        assert.equal(run.proposal?.state, 'review');
+        assert.equal(result?.payload.disposition, 'proposal_review');
       },
     );
   },

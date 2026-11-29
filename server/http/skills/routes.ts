@@ -52,13 +52,7 @@ export function createSkillRoutes({
       throw new AppError('SESSION_ARCHIVED', '请先恢复归档会话。', 409);
     const projectId = session?.projectId ?? scope.projectId;
     const context = projectId
-      ? skills.context(
-          projectId,
-          session,
-          session || scope.draft ? scope.native === '1' : true,
-          undefined,
-          scope.automatic === '1',
-        )
+      ? skills.context(projectId, session, session || scope.draft ? scope.native === '1' : true)
       : { native: nativeExecution };
     const view = patch ? inheritance.update(context, patch) : inheritance.snapshot(context).view;
     if (patch) wakeQueue();

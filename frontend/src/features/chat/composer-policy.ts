@@ -118,6 +118,39 @@ export function appendDraftQuote(
   return { status: 'added', messageQuotes };
 }
 
+export function appendInlineQuote(draft: Draft, quote: MessageQuote):
+  | { status: 'added'; patch: Pick<Draft, 'text' | 'composerReferences'> }
+  | { status: 'duplicate' | 'limit' | 'tooLong' } {
+  const check = appendDraftQuote(draft, quote);
+  if (check.status !== 'added') return check;
+  const references = draft.composerReferences ?? [];
+  const existing = references.filter(({ kind }) => kind === 'quote');
+  const text = formatMessageText('', [quote]);
+  const id = quote.sourceMessageId ?? (quote.file ? undefined : quote.id);
+  if (existing.some((item) => item.text === text && item.id === id)) return { status: 'duplicate' };
+  if (existing.length + (draft.messageQuotes?.length ?? 0) >= messageQuoteLimit || references.length >= 128)
+    return { status: 'limit' };
+  const prefix = draft.text ? `${draft.text.replace(/\n{0,2}$/u, '')}\n\n` : '';
+  const next = `${prefix}${text}\n\n`;
+  if (formatMessageText(next, draft.messageQuotes).length > composerTextLimit) return { status: 'tooLong' };
+  return {
+    status: 'added',
+    patch: { text: next, composerReferences: [...references, {
+      kind: 'quote', start: prefix.length, end: prefix.length + text.length, text, ...(id ? { id } : {}),
+    }] },
+  };
+}
+
+export function hasComposerInstruction({ text, composerReferences }: Pick<Draft, 'text' | 'composerReferences'>) {
+  let start = 0;
+  for (const reference of composerReferences ?? []) {
+    if (reference.kind !== 'quote') continue;
+    if (text.slice(start, reference.start).trim()) return true;
+    start = reference.end;
+  }
+  return Boolean(text.slice(start).trim());
+}
+
 export function hasUnsupportedImageAttachments(
   imageInputAllowed: boolean,
   attachmentIds: readonly string[],

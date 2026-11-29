@@ -17,7 +17,7 @@ const browserPath = [
 ].find((path) => path && existsSync(path));
 
 test(
-  'file completion exposes its active option and restores the textarea caret',
+  'file completion exposes its active option and restores the editor caret',
   {
     skip: !browserPath,
     timeout: 30_000,
@@ -35,6 +35,7 @@ test(
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
         import { ExtensionPicker } from '@/features/extensions/picker';
         import { extensionPickerKeys } from '@/features/extensions/api';
+        import { ComposerEditor } from '@/features/chat/editor';
         import { useComposerKeymap } from '@/features/chat/use-composer-keymap';
         import { projectKeys } from '@/use-query/projects/keys';
 
@@ -65,17 +66,17 @@ test(
           });
           window.fixture = {
             replaceInput: () => setVersion((previous) => previous + 1),
-            setText: (text) => setDraft((previous) => ({ ...previous, text })),
+            setText: (text) => { input?.setText(text, { start: text.length, end: text.length }); setDraft((previous) => ({ ...previous, text })); },
           };
           return <>
-            <textarea key={version} ref={setInput} aria-label="Composer" value={draft.text}
-              onKeyDown={keymap.onKeyDown} onCompositionStart={keymap.onCompositionStart}
+            <ComposerEditor key={version} ref={setInput} aria-label="Composer" initialText={draft.text}
+              onKeyDownCapture={keymap.onKeyDown} onCompositionStart={keymap.onCompositionStart}
               onCompositionEnd={keymap.onCompositionEnd}
-              onChange={(event) => setDraft({ ...draft, text: event.target.value })} />
+              onChange={({ text }) => setDraft((previous) => ({ ...previous, text }))} />
             <ExtensionPicker projectId={projectId} sessionId={sessionId} skillScope={skillScope}
               sessionSkillIds={new Set()} draft={draft} selectionMode="readonly"
               onChange={(patch) => setDraft((previous) => ({ ...previous, ...patch }))}
-              input={input} composing={keymap.composing} keyHandlerRef={pickerKeyHandlerRef} />
+              editor={input} composing={keymap.composing} keyHandlerRef={pickerKeyHandlerRef} />
             <output id="draft">{JSON.stringify(draft)}</output>
             <output id="submissions">{JSON.stringify(submissions)}</output>
           </>;
@@ -117,16 +118,16 @@ test(
       await assertActiveOption('src/');
       await input.press('Enter');
       await assertActiveOption('index');
-      assert.equal(await input.inputValue(), '@src/');
+      assert.equal(await input.textContent(), '@src/');
       assert.equal(await page.locator('#submissions').textContent(), '[]');
       await page.getByRole('option', { name: /index/ }).click();
       await page.waitForFunction(() => {
-        const input = document.querySelector('textarea');
+        const input = document.querySelector('[role="textbox"]');
         return (
-          input?.value === '@src/index.ts ' &&
+          input?.textContent === '@src/index.ts ' &&
           input === document.activeElement &&
-          input.selectionStart === input.value.length &&
-          input.selectionEnd === input.selectionStart &&
+          document.getSelection()?.isCollapsed &&
+          input.querySelector('[data-reference-kind="file"]')?.textContent === '@src/index.ts' &&
           !input.hasAttribute('aria-activedescendant')
         );
       });
@@ -155,7 +156,7 @@ test(
       await input.press('Control+Enter');
       assert.equal(await page.locator('#submissions').textContent(), '["send","run"]');
       await input.press('Tab');
-      assert.equal(await input.inputValue(), '@README.md ');
+      assert.equal(await input.textContent(), '@README.md ');
       assert.equal(await page.locator('#submissions').textContent(), '["send","run"]');
     } finally {
       await browser.close();

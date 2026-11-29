@@ -18,7 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { appendDraftQuote } from '@/features/chat/composer-policy';
+import { appendInlineQuote } from '@/features/chat/composer-policy';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useSessionSnapshot } from '@/use-query/sessions/use-session-snapshot';
 import { hasSideChatActivity } from '@/use-query/side-chats/use-side-chat-activity';
@@ -67,7 +67,7 @@ export function SideChatThread({
       }
       const draft = readDraft(parent.id, parent.draft);
       const quote = { id: crypto.randomUUID(), text, sourceMessageId: messageId };
-      const result = appendDraftQuote(draft, quote);
+      const result = appendInlineQuote(draft, quote);
       switch (result.status) {
         case 'tooLong':
           setError(t('draft.selectionTooLong'));
@@ -78,7 +78,7 @@ export function SideChatThread({
         case 'added':
           updateDraft(
             parent.id,
-            { ...draft, messageQuotes: result.messageQuotes },
+            { ...draft, ...result.patch },
             parent.draft,
             true,
           );

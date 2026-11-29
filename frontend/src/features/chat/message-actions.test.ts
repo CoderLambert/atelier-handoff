@@ -1,7 +1,7 @@
 /**
  * @file 验证消息布局、操作、引用草稿、快捷插入及任务清单。
- * @implementation 使用隔离浏览器覆盖消息布局、草稿操作、发送恢复、清单交互和输入时的历史渲染及自动高度。
- * @updated 2026-11-27T00:33:30+08:00
+ * @implementation 使用隔离 Chromium 验证消息操作、Lexical 行内引用与草稿恢复、发送重试及输入布局。
+ * @updated 2026-11-30T02:31:45+08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -122,7 +122,7 @@ const snapshot: Snapshot = {
   })),
 };
 
-test('submission combines quote cards after the editable text and normalizes quote line endings', () => {
+test('legacy submission appends separate quotes and normalizes quote line endings', () => {
   assert.equal(
     formatMessageText('草稿  \n', [
       { id: 'a', text: 'a\r\n\r\nb' },
@@ -467,7 +467,27 @@ test(
       await page.goto(`http://127.0.0.1:${address.port}`);
       const user = page.locator('[data-message-id="user"]');
       const assistant = page.locator('[data-message-id="assistant"]');
-      const input = page.locator('#prompt-input');
+      const input = page.getByRole('textbox').and(page.locator('#prompt-input[contenteditable]'));
+      // Lexical leaves a DOM <br> for the caret in the empty paragraph.
+      const readInput = () => input.evaluate((element) => {
+        if (!(element instanceof HTMLElement)) throw new Error('Missing contenteditable composer');
+        return element.dataset.empty === 'true' ? element.textContent : element.innerText;
+      });
+      const quotes = input.locator('[data-reference-kind="quote"]');
+      const quoteLiteral = (text: string) => formatMessageText('', [{ id: 'assistant', text }]);
+      const removeQuote = async (index: number) => {
+        await input.focus();
+        await quotes.nth(index).evaluate((token) => {
+          const selection = getSelection();
+          if (!selection || !token.parentNode) throw new Error('Missing inline quote selection');
+          const range = document.createRange();
+          range.setStartAfter(token);
+          range.collapse(true);
+          selection.removeAllRanges();
+          selection.addRange(range);
+        });
+        await page.keyboard.press('Backspace');
+      };
       const edit = user.getByRole('button', { name: '编辑后发送', exact: true });
       const quote = assistant.getByRole('button', { name: '引用回复', exact: true });
       const copy = assistant.getByRole('button', { name: '复制 Markdown', exact: true });
@@ -489,7 +509,7 @@ test(
         0,
       );
       assert.equal(await page.locator('.message .avatar').count(), 0);
-      assert.equal(await input.inputValue(), initialDraft.text);
+      assert.equal(await readInput(), initialDraft.text);
       assert.equal(await page.locator('[data-message-id="empty"] .message-actions').count(), 0);
       const send = page.getByRole('button', { name: '发送任务', exact: true });
       const iconWidth = (button: typeof edit) =>
@@ -547,7 +567,7 @@ test(
       await edit.click();
       await dialog.getByRole('button', { name: '替换草稿正文', exact: true }).click();
       await page.waitForFunction(() => document.activeElement?.id === 'prompt-input');
-      assert.equal(await input.inputValue(), userText);
+      assert.equal(await readInput(), userText);
       assert.equal(
         await input.getAttribute('aria-describedby'),
         'input-help chat-composer-error composer-edit-help',
@@ -565,21 +585,30 @@ test(
       assert.deepEqual((await readDraft()).attachmentIds, ['current-file', 'later-file']);
       await quote.click();
       await page.waitForFunction(() => document.activeElement?.id === 'prompt-input');
-      const cards = page.getByRole('list', { name: '已引用的回复' });
-      await cards.waitFor();
-      assert.equal(await cards.locator('.composer-quote-excerpt').textContent(), assistantText);
-      assert.equal(await input.inputValue(), userText);
-      const quoteState = [{ id: 'assistant', text: assistantText }];
-      assert.deepEqual((await readDraft()).messageQuotes, quoteState);
-      assert.equal(
-        await input.evaluate((element: HTMLTextAreaElement) => element.selectionStart),
-        userText.length,
-      );
+      await quotes.first().waitFor();
+      const wholeQuote = quoteLiteral(assistantText);
+      assert.equal(await quotes.first().textContent(), wholeQuote);
+      const quotedDraft = await readDraft();
+      assert.equal(quotedDraft.text, `${userText}\n\n${wholeQuote}\n\n`);
+      assert.deepEqual(quotedDraft.composerReferences, [{
+        kind: 'quote', id: 'assistant', text: wholeQuote,
+        start: userText.length + 2, end: userText.length + 2 + wholeQuote.length,
+      }]);
+      assert.equal(quotedDraft.messageQuotes, undefined);
+      assert.equal(await input.evaluate((element) => {
+        const selection = getSelection();
+        if (!selection?.isCollapsed || !element.contains(selection.anchorNode)) return false;
+        const tail = document.createRange();
+        tail.selectNodeContents(element);
+        tail.setStart(selection.anchorNode ?? element, selection.anchorOffset);
+        return tail.toString() === '';
+      }), true, 'focus lands past the appended quote');
       await quote.click();
-      assert.equal(await cards.getByRole('listitem').count(), 1);
-      await cards.getByRole('button', { name: '移除引用 1' }).click();
-      await cards.waitFor({ state: 'hidden' });
-      assert.equal(await input.inputValue(), userText);
+      assert.equal(await quotes.count(), 1);
+      assert.deepEqual(await readDraft(), quotedDraft);
+      await removeQuote(0);
+      await quotes.first().waitFor({ state: 'detached' });
+      assert.equal((await readDraft()).text.trimEnd(), userText);
       assert.deepEqual((await readDraft()).contextPaths, initialDraft.contextPaths);
 
       const selectionQuote = page.getByRole('button', { name: '引用所选', exact: true });
@@ -601,10 +630,11 @@ test(
       assert.match(selected ?? '', /第一段内容。\n+第二段/);
       await selectionQuote.click();
       await page.waitForFunction(() => document.activeElement?.id === 'prompt-input');
-      assert.equal(await input.inputValue(), userText);
-      assert.equal(await cards.locator('.composer-quote-excerpt').textContent(), selected);
-      const selectionState = (await readDraft()).messageQuotes;
-      assert.equal(selectionState?.[0]?.sourceMessageId, 'assistant');
+      const selectedQuote = quoteLiteral(selected ?? '');
+      assert.equal(await quotes.first().textContent(), selectedQuote);
+      const selectionState = (await readDraft()).composerReferences;
+      assert.equal(selectionState?.[0]?.id, 'assistant');
+      assert.equal(selectionState?.[0]?.text, selectedQuote);
 
       const selectText = async (locator: typeof firstParagraph) => {
         await locator.scrollIntoViewIfNeeded();
@@ -624,28 +654,26 @@ test(
       await selectText(lastParagraph);
       await page.keyboard.press('Alt+Shift+q');
       await page.waitForFunction(() => document.activeElement?.id === 'prompt-input');
-      assert.deepEqual(await cards.locator('.composer-quote-excerpt').allTextContents(), [
-        selected,
-        '第二段内容。',
-      ]);
+      const paragraphQuote = '> 第二段内容。';
+      assert.deepEqual(await quotes.allTextContents(), [selectedQuote, paragraphQuote]);
+      const twoQuotes = await readDraft();
       await selectText(lastParagraph);
       await selectionQuote.click();
-      assert.equal(await cards.getByRole('listitem').count(), 2);
+      assert.deepEqual(await readDraft(), twoQuotes);
       await selectText(firstParagraph);
       await page.evaluate("window.fixture.switch('session-b')");
       await page.locator('[data-session-id="session-b"]').waitFor();
       assert.equal(await selectionQuote.count(), 0);
-      assert.equal(await cards.count(), 0);
+      assert.equal(await quotes.count(), 0);
       await page.evaluate("window.fixture.switch('session-a')");
       await page.locator('[data-session-id="session-a"]').waitFor();
-      assert.deepEqual(await cards.locator('.composer-quote-excerpt').allTextContents(), [
-        selected,
-        '第二段内容。',
-      ]);
-      await cards.getByRole('button', { name: '移除引用 1' }).click();
-      assert.equal(await cards.locator('.composer-quote-excerpt').textContent(), '第二段内容。');
-      await cards.getByRole('button', { name: '移除引用 1' }).click();
-      await cards.waitFor({ state: 'hidden' });
+      assert.deepEqual(await quotes.allTextContents(), [selectedQuote, paragraphQuote]);
+      assert.deepEqual(await readDraft(), twoQuotes);
+      await removeQuote(0);
+      await quotes.nth(1).waitFor({ state: 'detached' });
+      assert.equal(await quotes.first().textContent(), paragraphQuote);
+      await removeQuote(0);
+      await quotes.first().waitFor({ state: 'detached' });
 
       await page.evaluate(() => {
         const user = document.querySelector('[data-message-id="user"] .message-text')?.firstChild;
@@ -669,7 +697,7 @@ test(
       await selectText(lastParagraph);
       await selectionQuote.click();
       await page.getByRole('alert').filter({ hasText: '选中的文字会超过输入上限' }).waitFor();
-      assert.equal(await cards.count(), 0);
+      assert.equal(await quotes.count(), 0);
       await quote.click();
       await page.getByRole('alert').filter({ hasText: '整条引用会超过输入上限' }).waitFor();
       assert.equal((await readDraft()).text.length, composerTextLimit - 1);
@@ -680,7 +708,7 @@ test(
       await page.evaluate("window.fixture.switch('session-b')");
       await page.locator('[data-session-id="session-b"]').waitFor();
       assert.equal(await dialog.count(), 0);
-      assert.equal(await input.inputValue(), initialDraft.text);
+      assert.equal(await readInput(), initialDraft.text);
       await page.evaluate("window.setClipboardMode('hold')");
       await copy.click();
       await assistant.getByRole('status').filter({ hasText: '正在复制' }).waitFor();
@@ -690,7 +718,7 @@ test(
       assert.equal((await readDraft()).text.length, composerTextLimit - 1);
       await page.evaluate("window.fixture.text(''); window.fixture.patch({ archived: true })");
       await page.waitForFunction(
-        () => document.querySelector<HTMLTextAreaElement>('#prompt-input')?.disabled,
+        () => document.querySelector('#prompt-input')?.getAttribute('contenteditable') === 'false',
       );
       assert.equal(await edit.isDisabled(), true);
       assert.equal(await quote.isDisabled(), true);
@@ -705,7 +733,7 @@ test(
       );
       await edit.click();
       await page.waitForFunction(() => document.activeElement?.id === 'prompt-input');
-      assert.equal(await input.inputValue(), userText);
+      assert.equal(await readInput(), userText);
       const inherited = page.getByRole('region', { name: '分支继承的对话', exact: true });
       assert.equal(await inherited.locator('strong').filter({ hasText: '继承正文' }).count(), 1);
       assert.equal(await inherited.getByRole('button').count(), 0);
@@ -722,35 +750,37 @@ test(
       await page.waitForFunction(() => document.activeElement?.id === 'prompt-input');
       await selectText(lastParagraph);
       await selectionQuote.click();
-      const submittedQuotes = (await readDraft()).messageQuotes;
-      assert.deepEqual(
-        submittedQuotes?.map(({ text }) => text),
-        [assistantText, '第二段内容。'],
-      );
+      const submittedDraft = await readDraft();
+      assert.deepEqual(submittedDraft.composerReferences?.map(({ text }) => text), [wholeQuote, paragraphQuote]);
+      assert.equal(submittedDraft.text, `${userText}\n\n${wholeQuote}\n\n${paragraphQuote}\n\n`);
       await input.dispatchEvent('compositionstart');
       await page.keyboard.press('Enter');
       await page.keyboard.press('Alt+Enter');
       assert.equal(sends.length, 0);
       assert.equal(inserts.length, 0);
       await input.dispatchEvent('compositionend');
-      const submittedText = await input.inputValue();
       await queue.click();
       await page.waitForFunction("window.events.some(([type]) => type === 'error')");
-      assert.equal(await input.inputValue(), submittedText);
+      assert.deepEqual(await readDraft(), submittedDraft);
+      assert.deepEqual(await quotes.allTextContents(), [wholeQuote, paragraphQuote]);
       await queue.click();
       await page.waitForFunction("window.events.some(([type]) => type === 'sent')");
       assert.equal(sends.length, 2);
       assert.deepEqual(sends[0], sends[1]);
       assert.equal(sends[0]?.path, '/api/sessions/session-a/messages');
-      assert.equal(sends[0]?.body.text, formatMessageText(submittedText, submittedQuotes));
+      assert.equal(sends[0]?.body.text, submittedDraft.text);
       assert.equal(sends[0]?.body.messageQuotes, undefined);
+      assert.equal(sends[0]?.body.composerReferences, undefined);
       assert.equal(inserts.length, 0);
-      await cards.waitFor({ state: 'hidden' });
+      await quotes.first().waitFor({ state: 'detached' });
       assert.equal(sends[0]?.body.model, initialDraft.model);
       assert.equal(sends[0]?.body.mode, initialDraft.mode);
       assert.deepEqual(sends[0]?.body.attachmentIds, ['current-file', 'later-file']);
       assert.deepEqual(sends[0]?.body.contextPaths, ['current.txt']);
-      assert.equal(await input.inputValue(), '');
+      assert.equal(await readInput(), '');
+      const clearedDraft = await readDraft();
+      assert.equal(clearedDraft.text, '');
+      assert.equal(clearedDraft.composerReferences?.length ?? 0, 0);
       assert.equal(await page.getByText('编辑后将作为新一轮发送', { exact: true }).count(), 0);
       assert.equal(await input.getAttribute('aria-keyshortcuts'), 'Control+Enter Alt+Enter');
       await input.fill('立即补充');
@@ -774,7 +804,7 @@ test(
           (event) => event[0] === 'error' && event[1]?.includes('消息已提交'),
         ),
       );
-      assert.equal(await input.inputValue(), '');
+      assert.equal(await readInput(), '');
       const errorsBeforeQueueing = await page.evaluate(
         "window.events.filter(([type]) => type === 'error').length",
       );
@@ -1101,14 +1131,12 @@ test(
         return reads;
       });
       await input.pressSequentially('typing a draft');
-      assert.equal(await input.inputValue(), 'typing a draft');
+      assert.equal(await readInput(), 'typing a draft');
       assert.equal((await readDraft()).text, 'typing a draft');
       const { count } = await scrollHeightReads.jsonValue();
       await scrollHeightReads.dispose();
       await input.evaluate((element) => Reflect.deleteProperty(element, 'scrollHeight'));
-      if (await page.evaluate(() => CSS.supports('field-sizing', 'content'))) {
-        assert.equal(count, 0, 'Native sizing should not synchronously read textarea geometry');
-      }
+      assert.equal(count, 0, 'Contenteditable sizing should not synchronously read scroll geometry');
       const readHeight = () => input.evaluate((element) => element.clientHeight);
       const initialHeight = await readHeight();
       await input.fill('first\nsecond\nthird\nfourth');
@@ -1125,7 +1153,7 @@ test(
       );
       await page.evaluate("window.fixture.patch({ assistantText: '更新中的回复' })");
       await assistant.getByText('更新中的回复', { exact: true }).waitFor();
-      assert.equal(await input.inputValue(), 'typing a draft');
+      assert.equal(await readInput(), 'typing a draft');
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

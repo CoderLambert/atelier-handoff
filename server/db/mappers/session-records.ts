@@ -10,6 +10,7 @@ import { runRequestTimingSchema } from '../../../shared/request-timing.js';
 import { bashExecutionSchema } from '../../../shared/bash-execution.js';
 import { rtkTraceSchema } from '../../../shared/rtk-trace.js';
 import { messageQuotesSchema } from '../../../shared/message-quotes.js';
+import { composerReferencesSchema } from '../../../shared/composer-references.js';
 import { skillInheritanceSourceSchema } from '../../../shared/skill-inheritance.js';
 import { planProposalSchema } from '../../../shared/session-commands.js';
 import {
@@ -102,6 +103,7 @@ export const records = {
     draft: obj({
       text: str,
       messageQuotes: messageQuotesSchema.optional(),
+      composerReferences: composerReferencesSchema.optional(),
       mode,
       contextPaths: strings,
       attachmentIds: strings,

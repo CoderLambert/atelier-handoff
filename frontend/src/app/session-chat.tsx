@@ -8,9 +8,11 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { channelAssistantProjectId } from '@shared/channels';
 import type { SideChatMode } from '@shared/side-chat';
 import type { Draft, ReasoningEffort } from '@shared/types';
+import { composerTextLimit, formatMessageText, type MessageQuote } from '@shared/message-quotes';
+import { shallowEqual } from 'react-redux';
 import type { Snapshot } from '@/api/types';
 import Chat, { type ChatProps } from '@/features/chat';
-import { isNativeAvailable } from '@/features/chat/composer-policy';
+import { hasComposerInstruction, isNativeAvailable } from '@/features/chat/composer-policy';
 import { withComposerMode, type ComposerMode } from '@/features/chat/run-mode';
 import { useRetryRun } from '@/use-query/runs/use-retry-run';
 import { useStopRun } from '@/use-query/runs/use-stop-run';
@@ -24,6 +26,27 @@ import { readDraft, submitDraft, updateDraft } from './drafts';
 import { actions, store, useWorkspace } from './store';
 
 const ignoreTrace = () => {};
+const quoteLengths = new WeakMap<readonly MessageQuote[], number>();
+
+function draftOverflows({ text, messageQuotes }: Draft) {
+  if (!messageQuotes?.length) return false;
+  let length = quoteLengths.get(messageQuotes);
+  if (length === undefined) {
+    length = formatMessageText('', messageQuotes).length;
+    quoteLengths.set(messageQuotes, length);
+  }
+  return text.length + (text ? 2 : 0) + length > composerTextLimit;
+}
+
+// Text and token positions go straight to the editor. The chat only observes UI boundaries.
+function sameDraftShell(a?: Draft, b?: Draft) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const { text: left, composerReferences: _leftReferences, ...leftShell } = a;
+  const { text: right, composerReferences: _rightReferences, ...rightShell } = b;
+  return shallowEqual(leftShell, rightShell) && Boolean(left) === Boolean(right) &&
+    hasComposerInstruction(a) === hasComposerInstruction(b) && draftOverflows(a) === draftOverflows(b);
+}
 
 export default function SessionChat({
   snapshot,
@@ -89,7 +112,7 @@ export default function SessionChat({
     }
   }, [focusMessageId, id]);
 
-  const savedDraft = useWorkspace((state) => state.workspace.drafts[id]);
+  const savedDraft = useWorkspace((state) => state.workspace.drafts[id], sameDraftShell);
   const submitting = useWorkspace((state) => state.workspace.submitting[id] === true);
   const { mutateAsync: sendSessionMessage } = useSendSessionMessage();
   const { mutateAsync: insertQueuedMessage } = useInsertQueuedMessage(id);
@@ -103,6 +126,15 @@ export default function SessionChat({
 
   const getDraft = useCallback(() => readDraft(id, serverDraft), [id, serverDraft]);
   const fallback = useMemo(getDraft, [getDraft]);
+  const subscribeDraft = useCallback((notify: () => void) => {
+    let previous = store.getState().workspace.drafts[id];
+    return store.subscribe(() => {
+      const current = store.getState().workspace.drafts[id];
+      if (current === previous) return;
+      previous = current;
+      notify();
+    });
+  }, [id]);
   const nativeAvailable = !sideChatMode && isNativeAvailable(snapshot, nativeExecution);
   const sideChatWritable =
     snapshot.workspace?.mode === 'linked' && snapshot.workspace.state === 'ready';
@@ -111,7 +143,7 @@ export default function SessionChat({
   const readonlyProfile = forceReadonly || snapshot.agent?.mode === 'readonly';
 
   const changeDraft = useCallback(
-    (next: Draft | ((previous: Draft) => Draft), immediate = false) => {
+    (next: Draft | ((previous: Draft) => Draft), immediate: boolean | 'typing' = false) => {
       updateDraft(
         id,
         (previous) => {
@@ -325,6 +357,7 @@ export default function SessionChat({
       )}
       draft={savedDraft ?? fallback}
       getDraft={getDraft}
+      subscribeDraft={subscribeDraft}
       defaultModel={defaultModel}
       nativeExecution={nativeAvailable}
       onOpenLink={onOpenLink}
