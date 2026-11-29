@@ -6,15 +6,19 @@
 import { useUiTranslation, translateError } from '@/i18n';
 import { useRef, useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
-import type { Draft } from '@shared/types';
+import { modelSupportsImageInput, type Attachment, type Draft } from '@shared/types';
 import { attachmentKeys } from '@/use-query/attachments/keys';
+import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
+import { hasUnsupportedImageAttachments } from '../composer-policy';
 import {
+  attachmentAccept,
+  attachmentNonImageAccept,
   AttachmentValidationError,
   useUploadAttachment,
   validateAttachment,
 } from '@/use-query/attachments/use-upload-attachment';
 import { useRemoveAttachment } from '@/use-query/attachments/use-remove-attachment';
-import { removeStagedAttachment, stageAttachment } from '../staged-attachments';
+import { removeStagedAttachment, stageAttachment, stagedAttachment } from '../staged-attachments';
 
 export type AttachmentActionError = { type: 'limit' } | { type: 'remove'; cause: unknown };
 export type DraftChange = (draft: Draft | ((previous: Draft) => Draft)) => void;
@@ -27,6 +31,8 @@ interface UploadEntry {
 export function useComposerAttachments({
   sessionId,
   draft,
+  attachments,
+  activeModel,
   newSession,
   onDraftChange,
   attachmentsAllowed,
@@ -36,6 +42,8 @@ export function useComposerAttachments({
 }: {
   sessionId: string;
   draft: Draft;
+  attachments: readonly Pick<Attachment, 'id' | 'mime'>[];
+  activeModel: string;
   newSession: boolean;
   onDraftChange: DraftChange;
   attachmentsAllowed: boolean;
@@ -47,7 +55,14 @@ export function useComposerAttachments({
   const pendingOperations = useRef(0);
   const [uploads, setUploads] = useState<UploadEntry[]>([]);
   const [removing, setRemoving] = useState<string[]>([]);
-  const upload = useUploadAttachment(sessionId);
+  const imageInputAllowed = modelSupportsImageInput(activeModel, useGatewayModels(false).data);
+  const hasUnsupportedImageAttachment = hasUnsupportedImageAttachments(
+    imageInputAllowed,
+    draft.attachmentIds,
+    attachments,
+    newSession ? (id) => stagedAttachment(sessionId, id)?.file.name : undefined,
+  );
+  const upload = useUploadAttachment(sessionId, imageInputAllowed);
   const remove = useRemoveAttachment(sessionId);
   const mutationCount = useIsMutating({ mutationKey: attachmentKeys.operation(sessionId) });
   const busy = mutationCount > 0 || uploads.some((entry) => !entry.failure) || removing.length > 0;
@@ -63,7 +78,7 @@ export function useComposerAttachments({
       setUploads((previous) => [...previous, { id: entryId, name: file.name }]);
       const changeDraft = onDraftChange;
       const add = newSession
-        ? validateAttachment(file).then(() => stageAttachment(sessionId, file))
+        ? validateAttachment(file, imageInputAllowed).then(() => stageAttachment(sessionId, file))
         : upload.mutateAsync(file).then(({ id }) => id);
       void add
         .then(
@@ -131,6 +146,9 @@ export function useComposerAttachments({
     pendingOperations,
     busy,
     canUpload,
+    fileAccept: imageInputAllowed ? attachmentAccept : attachmentNonImageAccept,
+    imageInputAllowed,
+    hasUnsupportedImageAttachment,
     queueUpload,
     removeAttachment,
     dismissUpload: (id: string) =>

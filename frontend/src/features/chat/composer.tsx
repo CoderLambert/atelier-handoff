@@ -7,8 +7,7 @@ import { useUiTranslation } from '@/i18n';
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowUp, Paperclip, Plus } from 'lucide-react';
 import { composerTextLimit, formatMessageText } from '@shared/message-quotes';
-import type { Draft, ReasoningEffort, Run } from '@shared/types';
-import { attachmentAccept } from '@/use-query/attachments/use-upload-attachment';
+import { modelSupportsImageInput, type Draft, type ReasoningEffort, type Run } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
@@ -135,6 +134,9 @@ export function Composer({
     pendingOperations,
     busy,
     canUpload,
+    fileAccept,
+    imageInputAllowed,
+    hasUnsupportedImageAttachment,
     queueUpload,
     removeAttachment,
     dismissUpload,
@@ -142,6 +144,8 @@ export function Composer({
     sessionId,
     newSession,
     draft,
+    attachments: snapshot.attachments,
+    activeModel: draft.model ?? defaultModel,
     onDraftChange,
     attachmentsAllowed,
     archived,
@@ -170,6 +174,7 @@ export function Composer({
     !busy &&
     !agent?.issues.length &&
     !quoteTooLong &&
+    !hasUnsupportedImageAttachment &&
     Boolean(draft.text.trim());
   const canSendCommand =
     commandInput.command &&
@@ -363,31 +368,24 @@ export function Composer({
             if (commandInput.blocksAttachments(text)) return;
             const files = Array.from(event.clipboardData.files)
               .filter((file) => file.type === 'image/png' || file.type === 'image/jpeg')
-              .map(
-                (file, index) =>
-                  new File(
-                    [file],
-                    t('composer.screenshotName', {
-                      timestamp: Date.now(),
-                      number: index + 1,
-                      extension: file.type === 'image/png' ? 'png' : 'jpg',
-                    }),
-                    { type: file.type },
-                  ),
-              );
+              .map((file, index) => {
+                const extension = file.type === 'image/png' ? 'png' : 'jpg';
+                const name = t('composer.screenshotName', {
+                  timestamp: Date.now(),
+                  number: index + 1,
+                  extension,
+                });
+                return new File([file], name, { type: file.type });
+              });
             if (!files.length) return;
             if (!event.clipboardData.getData('text/plain')) event.preventDefault();
-            if (
-              !attachmentsAllowed ||
-              archived ||
-              submitting ||
-              busy ||
-              pendingOperations.current
-            ) {
-              setError({
-                type: 'notice',
-                key: !attachmentsAllowed ? 'composer.attachmentsDisabled' : 'composer.pasteBusy',
-              });
+            if (!imageInputAllowed || !canUpload || pendingOperations.current) {
+              const key = !imageInputAllowed
+                ? 'composer.imageInputUnsupported'
+                : !attachmentsAllowed
+                  ? 'composer.attachmentsDisabled'
+                  : 'composer.pasteBusy';
+              setError({ type: 'notice', key });
               return;
             }
             queueUpload(files);
@@ -565,6 +563,7 @@ export function Composer({
       <ComposerInputHelp mode={mode} queueing={queueing} insertRunId={insertRunId} />
       <p id="chat-composer-error" className="chat-composer-error" role="alert">
         {draftActionError ||
+          (hasUnsupportedImageAttachment ? t('composer.imageInputUnsupported') : '') ||
           (quoteTooLong ? t('composer.quoteTooLong') : '') ||
           errorText ||
           (archived
@@ -577,7 +576,7 @@ export function Composer({
         ref={fileInput}
         type="file"
         multiple
-        accept={attachmentAccept}
+        accept={fileAccept}
         hidden
         onChange={(event) => {
           queueUpload(event.target.files);

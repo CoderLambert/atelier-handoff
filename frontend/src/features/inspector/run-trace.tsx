@@ -6,7 +6,7 @@
 import { OptionsSelect } from '@/components/options-select';
 import { useUiTranslation } from '@/i18n';
 import { skillInheritanceSourceSchema } from '@shared/skill-inheritance';
-import { useMemo, useState } from 'react';
+import { isValidElement, useMemo, useState } from 'react';
 import { Activity, Download, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -190,14 +190,27 @@ function TraceDetail({
           ],
           [
             t('trace.estimate'),
-            run.usage.sdkEstimateUsd == null
-              ? t('trace.unknown')
-              : t('trace.estimateValue', {
-                  amount: run.usage.sdkEstimateUsd.toLocaleString(locale, {
-                    minimumFractionDigits: 6,
-                    maximumFractionDigits: 6,
-                  }),
-                }),
+            (() => {
+              const text =
+                run.usage.sdkEstimateUsd == null
+                  ? t('trace.unknown')
+                  : t('trace.estimateValue', {
+                      amount: run.usage.sdkEstimateUsd.toLocaleString(locale, {
+                        minimumFractionDigits: 6,
+                        maximumFractionDigits: 6,
+                      }),
+                    });
+              return run.usage.pricingBasis === 'unknown' ? (
+                <span
+                  className="cursor-help underline decoration-dotted underline-offset-2"
+                  title={t('trace.estimateUnknownTooltip')}
+                >
+                  {text}
+                </span>
+              ) : (
+                text
+              );
+            })(),
           ],
         ] satisfies [string, unknown][])
       : []),
@@ -271,7 +284,7 @@ function TraceDetail({
       <dl className="grid grid-cols-1 gap-x-7 gap-y-4 rounded-xl border border-border bg-card p-5 text-card-foreground sm:grid-cols-2 lg:grid-cols-3">
         {facts.map(([label, value]) => (
           <DetailField key={label} label={label}>
-            {value == null ? null : String(value)}
+            {value == null ? null : isValidElement(value) ? value : String(value)}
           </DetailField>
         ))}
       </dl>

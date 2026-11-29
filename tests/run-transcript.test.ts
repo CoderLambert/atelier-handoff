@@ -142,3 +142,81 @@ test('unstamped replies belong to the last SDK-confirmed user until the insertio
     ],
   );
 });
+
+test('ignores thinking and redacted_thinking blocks in stream and assistant receipts', () => {
+  const transcript = new RunTranscript();
+  transcript.associateInput(userA, 'reply-a');
+  send(
+    transcript,
+    { type: 'message_start', message: modelMessage('native-think') },
+    'reply-a',
+    userA,
+  );
+  send(
+    transcript,
+    {
+      type: 'content_block_start',
+      index: 0,
+      content_block: { type: 'thinking', thinking: '', signature: '' },
+    },
+    'reply-a',
+  );
+  send(
+    transcript,
+    {
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'thinking_delta', thinking: 'HIDDEN_REASONING', estimated_tokens: 0 },
+    },
+    'reply-a',
+  );
+  send(
+    transcript,
+    {
+      type: 'content_block_start',
+      index: 1,
+      content_block: { type: 'redacted_thinking', data: 'REDACTED_BLOB' },
+    },
+    'reply-a',
+  );
+  send(
+    transcript,
+    {
+      type: 'content_block_start',
+      index: 2,
+      content_block: { type: 'text', text: '', citations: null },
+    },
+    'reply-a',
+  );
+  send(
+    transcript,
+    {
+      type: 'content_block_delta',
+      index: 2,
+      delta: { type: 'text_delta', text: 'visible answer' },
+    },
+    'reply-a',
+  );
+  transcript.acceptAssistant(
+    {
+      type: 'assistant',
+      uuid: randomUUID(),
+      parent_tool_use_id: null,
+      session_id: sdkSessionId,
+      user_message_uuid: userA,
+      message: {
+        ...modelMessage('native-think'),
+        content: [
+          { type: 'thinking', thinking: 'HIDDEN_REASONING', signature: 'sig-1' },
+          { type: 'redacted_thinking', data: 'REDACTED_BLOB' },
+          { type: 'text', text: 'visible answer', citations: null },
+        ],
+      },
+    },
+    'reply-a',
+    localToolId,
+  );
+  const changes = transcript.takeChanges();
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0]?.text, 'visible answer');
+});

@@ -776,8 +776,12 @@ export const inspector = {
     '{{amount}} fen (known paid searches only)',
   ],
   'trace.estimateValue': [
-    '${{amount}} USD（网关实际费用未知）',
-    '${{amount}} USD (actual gateway cost unknown)',
+    '${{amount}} USD（SDK 估算，未按当前渠道校准）',
+    '${{amount}} USD (SDK estimate, uncalibrated for this gateway)',
+  ],
+  'trace.estimateUnknownTooltip': [
+    '该费用仅来自 SDK 参考估算，尚未按当前模型网关或渠道的实际费率校准，不代表最终账单。',
+    'This cost is an SDK reference estimate and has not been calibrated against the active gateway or provider pricing.',
   ],
   'trace.skillAvailable_one': ['{{count}} 个可用', '{{count}} available'],
   'trace.skillAvailable_other': ['{{count}} 个可用', '{{count}} available'],

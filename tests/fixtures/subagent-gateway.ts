@@ -7,7 +7,8 @@ import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 
 export type FixtureTool = { name: string; id: string; input: Record<string, unknown> };
-export type FixtureThinking = { thinking: string; signature: string };
+export type FixtureThinking =
+  { thinking: string; signature: string } | { redactedThinking: string };
 
 const defaultUsage = {
   input_tokens: 12,
@@ -46,6 +47,11 @@ export function sendModelReply(
     if (typeof block === 'string') {
       send('content_block_start', { index, content_block: { type: 'text', text: '' } });
       send('content_block_delta', { index, delta: { type: 'text_delta', text: block } });
+    } else if ('redactedThinking' in block) {
+      send('content_block_start', {
+        index,
+        content_block: { type: 'redacted_thinking', data: block.redactedThinking },
+      });
     } else if ('thinking' in block) {
       send('content_block_start', {
         index,

@@ -11,7 +11,11 @@ export type ComposerError =
   | { type: 'send'; cause: unknown }
   | {
       type: 'notice';
-      key: 'composer.attachmentsDisabled' | 'composer.dropBusy' | 'composer.pasteBusy';
+      key:
+        | 'composer.attachmentsDisabled'
+        | 'composer.dropBusy'
+        | 'composer.pasteBusy'
+        | 'composer.imageInputUnsupported';
     };
 
 export function composerErrorText(

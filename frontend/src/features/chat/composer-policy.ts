@@ -11,7 +11,14 @@ import {
   messageQuotesSchema,
   type MessageQuote,
 } from '@shared/message-quotes';
-import { activeStatuses, type AgentSessionInfo, type Draft, type Run } from '@shared/types';
+import {
+  activeStatuses,
+  attachmentImageMime,
+  type AgentSessionInfo,
+  type Attachment,
+  type Draft,
+  type Run,
+} from '@shared/types';
 import { composerMode } from './run-mode';
 
 type NativeScope = {
@@ -109,4 +116,19 @@ export function appendDraftQuote(
   )
     return { status: 'tooLong' };
   return { status: 'added', messageQuotes };
+}
+
+export function hasUnsupportedImageAttachments(
+  imageInputAllowed: boolean,
+  attachmentIds: readonly string[],
+  attachments: readonly Pick<Attachment, 'id' | 'mime'>[],
+  stagedName?: (id: string) => string | undefined,
+): boolean {
+  if (imageInputAllowed) return false;
+  return attachmentIds.some((id) => {
+    const name = stagedName?.(id);
+    if (name) return Boolean(attachmentImageMime(name));
+    const existing = attachments.find((item) => item.id === id);
+    return existing?.mime === 'image/png' || existing?.mime === 'image/jpeg';
+  });
 }

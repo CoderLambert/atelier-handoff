@@ -8,7 +8,9 @@ import { channelAssistantProjectId } from '../../../shared/channels.js';
 import {
   AppError,
   activeStatuses,
+  defaultModelCapabilities,
   now,
+  type ModelCapabilities,
   type Run,
   type Session,
   type SendSessionMessageResult,
@@ -82,6 +84,7 @@ interface CreateRunOptions {
   insertionAction(item: PendingSessionMessage, run: Run): InsertionMode | undefined;
   queueChanged(sessionId: string): void;
   wakeQueue(): void;
+  resolveModelCapabilities?: (modelId: string) => ModelCapabilities;
 }
 
 export function createRunStarter({
@@ -105,6 +108,7 @@ export function createRunStarter({
   insertionAction,
   queueChanged,
   wakeQueue,
+  resolveModelCapabilities = defaultModelCapabilities,
 }: CreateRunOptions) {
   const { effectiveConfig, connection, magpie, requireMagpieEnabled } = gateway;
   return async function createRun(
@@ -222,6 +226,18 @@ export function createRunStarter({
         throw new AppError('MAGPIE_UNAVAILABLE', 'Magpie 网关未配置或模型 ID 无效。', 400);
       selectedConfig.gateway = magpie;
       selectedConfig.managedGateway = false;
+    }
+    if (request.attachmentIds.length && !resolveModelCapabilities(model).imageInput) {
+      for (const id of request.attachmentIds) {
+        const attachment = store.get('attachments', id);
+        if (attachment.mime === 'image/png' || attachment.mime === 'image/jpeg') {
+          throw new AppError(
+            'MODEL_IMAGE_INPUT_UNSUPPORTED',
+            '当前所选模型不支持图片输入，请移除图片附件或切换支持视觉的模型。',
+            400,
+          );
+        }
+      }
     }
     const planned = initialScope();
     const validateSession = () => {

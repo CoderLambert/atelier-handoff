@@ -36,6 +36,10 @@ export const chat = {
     'Could not remove the attachment. Try again.',
   ],
   'attachment.requireUtf8': ['请上传 UTF-8 文本文件', 'Upload a UTF-8 text file'],
+  'attachment.imageUnsupported': [
+    '当前模型不支持图片输入，仅支持文档或文本附件。',
+    'The selected model does not support image input. Only document or text attachments are allowed.',
+  ],
   'attachment.supportedFiles': [
     '支持 XLS、XLSX、PDF、DOCX、5 MiB 以内的 PNG、JPEG 或 1 MiB 以内的 UTF-8 文本文件',
     'Supported files: XLS, XLSX, PDF, DOCX, PNG or JPEG up to 5 MiB, or UTF-8 text up to 1 MiB',
@@ -150,6 +154,10 @@ export const chat = {
     'This session is archived. Messages cannot be sent and drafts cannot be edited.',
   ],
   'composer.archivedLabel': ['已归档的会话', 'Archived session'],
+  'composer.imageInputUnsupported': [
+    '当前模型不支持图片输入，请移除图片附件或切换模型。',
+    'The selected model does not support image input. Remove image attachments or switch models.',
+  ],
   'composer.attachmentsDisabled': [
     '当前智能体未启用附件。',
     'Attachments are disabled for this agent.',

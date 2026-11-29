@@ -46,6 +46,8 @@ const modelSchema = z.object({
   owned_by: gatewayModelSchema.shape.provider,
   reasoning_levels: z.array(z.string()).optional(),
   tool_call: z.boolean().optional(),
+  vision: z.boolean().optional(),
+  image_input: z.boolean().optional(),
   object: z.string().optional(),
 });
 
@@ -90,11 +92,15 @@ export async function magpieModels(
         }
         if ((model.object && model.object !== 'model') || model.tool_call === false) continue;
         const id = `${magpieModelPrefix}${model.id}`;
+        const explicitImageInput = model.image_input ?? model.vision;
         models.set(id, {
           id,
           source: 'magpie',
           displayName: model.display_name,
           provider: model.owned_by,
+          ...(explicitImageInput !== undefined
+            ? { capabilities: { imageInput: explicitImageInput } }
+            : {}),
           supportedEfforts:
             model.reasoning_levels &&
             reasoningEfforts.filter((level) => model.reasoning_levels?.includes(level)),

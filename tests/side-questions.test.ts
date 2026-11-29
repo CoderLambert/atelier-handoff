@@ -287,21 +287,37 @@ test(
   },
 );
 
+test('reasoning blocks are ignored while the text answer is returned', options, async (t) => {
+  const f = await fixture(t, ({ body }, res) =>
+    sendModelReply(res, String(body.model), [
+      { thinking: 'PROVIDER_REASONING', signature: 'fixture-signature' },
+      'answer after reasoning',
+    ]),
+  );
+  const session = f.addSession('session');
+  const run = putRun(f.store, session, f.config, 'run', 'completed');
+  message(f.store, run, 'user', 'user', 'VISIBLE');
+  assert.deepEqual(await f.side.ask(session, 'question', signal), {
+    answer: 'answer after reasoning',
+    contextLimited: false,
+  });
+});
+
 test(
-  'reasoning blocks are ignored while the text answer is returned',
+  'redacted_thinking blocks are ignored while the text answer is returned',
   options,
   async (t) => {
     const f = await fixture(t, ({ body }, res) =>
       sendModelReply(res, String(body.model), [
-        { thinking: 'PROVIDER_REASONING', signature: 'fixture-signature' },
-        'answer after reasoning',
+        { redactedThinking: 'REDACTED_REASONING' },
+        'answer after redacted reasoning',
       ]),
     );
     const session = f.addSession('session');
     const run = putRun(f.store, session, f.config, 'run', 'completed');
     message(f.store, run, 'user', 'user', 'VISIBLE');
     assert.deepEqual(await f.side.ask(session, 'question', signal), {
-      answer: 'answer after reasoning',
+      answer: 'answer after redacted reasoning',
       contextLimited: false,
     });
   },

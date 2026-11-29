@@ -11,17 +11,23 @@ import { api } from '@/api/client';
 import { attachmentKeys } from './keys';
 
 export class AttachmentValidationError extends Error {
-  constructor(readonly translationKey: 'attachment.supportedFiles' | 'attachment.requireUtf8') {
+  constructor(
+    readonly translationKey:
+      'attachment.supportedFiles' | 'attachment.requireUtf8' | 'attachment.imageUnsupported',
+  ) {
     super(getTranslator('chat')(translationKey));
   }
 }
 
-export const attachmentAccept =
-  '.png,.jpg,.jpeg,.xls,.xlsx,.pdf,.docx,.txt,.md,.json,.csv,.js,.ts,.jsx,.tsx,.css,.html,.yaml,.yml,.log,.py';
+export const attachmentNonImageAccept =
+  '.xls,.xlsx,.pdf,.docx,.txt,.md,.json,.csv,.js,.ts,.jsx,.tsx,.css,.html,.yaml,.yml,.log,.py';
+export const attachmentAccept = `.png,.jpg,.jpeg,${attachmentNonImageAccept}`;
 const textFile = /\.(txt|md|json|csv|js|ts|jsx|tsx|css|html|yaml|yml|log|py)$/i;
 
-async function validatedLegacyBytes(file: File) {
+async function validatedLegacyBytes(file: File, imageInputAllowed = true) {
   const image = attachmentImageMime(file.name);
+  if (image && !imageInputAllowed)
+    throw new AttachmentValidationError('attachment.imageUnsupported');
   if (
     image
       ? file.size > maxImageAttachmentBytes
@@ -40,12 +46,12 @@ async function validatedLegacyBytes(file: File) {
   return bytes;
 }
 
-export async function validateAttachment(file: File) {
-  if (!documentAttachmentMime(file.name)) await validatedLegacyBytes(file);
+export async function validateAttachment(file: File, imageInputAllowed = true) {
+  if (!documentAttachmentMime(file.name)) await validatedLegacyBytes(file, imageInputAllowed);
 }
 
-async function legacyAttachmentBody(file: File) {
-  const bytes = await validatedLegacyBytes(file);
+async function legacyAttachmentBody(file: File, imageInputAllowed = true) {
+  const bytes = await validatedLegacyBytes(file, imageInputAllowed);
   let binary = '';
   for (let offset = 0; offset < bytes.length; offset += 8192) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
@@ -53,23 +59,27 @@ async function legacyAttachmentBody(file: File) {
   return { name: file.name, mime: file.type || 'text/plain', contentBase64: btoa(binary) };
 }
 
-export async function uploadAttachment(sessionId: string, file: File): Promise<Attachment> {
+export async function uploadAttachment(
+  sessionId: string,
+  file: File,
+  imageInputAllowed = true,
+): Promise<Attachment> {
   const document = documentAttachmentMime(file.name);
   const result = await api<{ attachment: Attachment }>(
     `/api/sessions/${encodeURIComponent(sessionId)}/attachments${document ? `?name=${encodeURIComponent(file.name)}` : ''}`,
     document
       ? { method: 'POST', rawBody: file }
-      : { method: 'POST', body: await legacyAttachmentBody(file) },
+      : { method: 'POST', body: await legacyAttachmentBody(file, imageInputAllowed) },
   );
   return result.attachment;
 }
 
-export function useUploadAttachment(sessionId: string) {
+export function useUploadAttachment(sessionId: string, imageInputAllowed = true) {
   const client = useQueryClient();
   return useMutation({
     mutationKey: attachmentKeys.operation(sessionId),
     scope: { id: attachmentKeys.scope(sessionId) },
-    mutationFn: (file: File) => uploadAttachment(sessionId, file),
+    mutationFn: (file: File) => uploadAttachment(sessionId, file, imageInputAllowed),
     retry: false,
     onSettled: () => {
       void client.invalidateQueries({ queryKey: attachmentKeys.snapshot(sessionId) });

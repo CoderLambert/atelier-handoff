@@ -5,7 +5,12 @@
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { gatewayModelSchema, type AppConfig, type GatewayModelCatalog } from '../shared/types.js';
+import {
+  defaultModelCapabilities,
+  gatewayModelSchema,
+  type AppConfig,
+  type GatewayModelCatalog,
+} from '../shared/types.js';
 import { codexModelCatalog } from './codex-model-catalog.js';
 
 export const gatewayModelId = gatewayModelSchema.shape.id;
@@ -14,6 +19,8 @@ const route = z.object({
   provider: z.string().max(200).optional(),
   effort: z.string().max(40).optional(),
   service_tier: z.string().max(40).optional(),
+  image_input: z.boolean().optional(),
+  capabilities: z.object({ imageInput: z.boolean().optional() }).optional(),
 });
 const routesPayload = z.object({
   data: z.array(z.unknown()),
@@ -70,14 +77,19 @@ export async function gatewayModels(
           rejectedCount++;
           continue;
         }
-        const { model, provider, effort, service_tier } = parsed.data;
+        const { model, provider, effort, service_tier, image_input, capabilities } = parsed.data;
+        const explicitImageInput = capabilities?.imageInput ?? image_input;
+        const previous = visibleRoutes.get(model);
         // Missing fields on duplicate/router entries cannot erase known execution metadata.
         const value = {
-          ...visibleRoutes.get(model),
+          ...previous,
           id: model,
           ...(provider === undefined ? {} : { provider }),
           ...(effort === undefined ? {} : { effort }),
           ...(service_tier === undefined ? {} : { serviceTier: service_tier }),
+          ...(explicitImageInput !== undefined
+            ? { capabilities: { ...previous?.capabilities, imageInput: explicitImageInput } }
+            : {}),
         };
         visibleRoutes.set(model, value);
         catalog.set(model, value);

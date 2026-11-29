@@ -10,10 +10,40 @@ export type ReasoningEffort = (typeof reasoningEfforts)[number];
 
 export const magpieModelPrefix = 'magpie:';
 
+export const modelCapabilitiesSchema = z.object({
+  imageInput: z.boolean(),
+  toolCalling: z.boolean().optional(),
+  reasoning: z.boolean().optional(),
+  streaming: z.boolean().optional(),
+});
+
+export type ModelCapabilities = z.infer<typeof modelCapabilitiesSchema>;
+
+const textOnlyModelPattern = /(?:^|[:/])deepseek-(?:chat|reasoner|r1|v3|flash)(?:$|[-:@.])/iu;
+
+export function defaultModelCapabilities(modelId: string): ModelCapabilities {
+  const normalized = modelId.startsWith(magpieModelPrefix)
+    ? modelId.slice(magpieModelPrefix.length)
+    : modelId;
+  return {
+    imageInput: !textOnlyModelPattern.test(normalized),
+  };
+}
+
+export function modelSupportsImageInput(
+  modelId: string,
+  catalog?: Pick<GatewayModelCatalog, 'models'>,
+): boolean {
+  const entry = catalog?.models.find((item) => item.id === modelId);
+  if (entry?.capabilities?.imageInput !== undefined) return entry.capabilities.imageInput;
+  return defaultModelCapabilities(modelId).imageInput;
+}
+
 export const gatewayModelSchema = z.object({
   id: z.string().trim().max(200).regex(/^\S+$/u),
   displayName: z.string().min(1).max(200).optional(),
   supportedEfforts: z.array(z.enum(reasoningEfforts)).optional(),
+  capabilities: modelCapabilitiesSchema.optional(),
   source: z.literal('magpie').optional(),
   provider: z.string().max(200).optional(),
   effort: z.string().max(40).optional(),
