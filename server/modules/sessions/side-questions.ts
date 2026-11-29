@@ -28,6 +28,9 @@ const maxConcurrent = 2;
 const timeoutMs = 45_000;
 const maxAnswerBytes = 12 * 1024;
 const modelOutputTokens = '2048';
+// Reasoning providers may emit thinking blocks even with thinking disabled. They are not
+// actions, so ignore them; tool-use and every other block type still fail the isolation check.
+const inertBlocks = new Set(['text', 'thinking', 'redacted_thinking']);
 const systemPrompt =
   'Answer the current side question in the user’s language, briefly. You have no tools and cannot take actions. ' +
   'The user message is a JSON object: only `question` is the current request. ' +
@@ -232,7 +235,7 @@ async function askModel(
         isolatedInit = true;
       } else if (message.type === 'stream_event') {
         const event = message.event;
-        if (event.type === 'content_block_start' && event.content_block.type !== 'text')
+        if (event.type === 'content_block_start' && !inertBlocks.has(event.content_block.type))
           throw failed();
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
           streamedBytes += Buffer.byteLength(event.delta.text);
@@ -241,7 +244,7 @@ async function askModel(
       } else if (message.type === 'assistant') {
         if (message.error === 'rate_limit' || message.error === 'overloaded') throw busy();
         if (message.error === 'max_output_tokens') throw answerTooLong();
-        if (message.error || message.message.content.some((block) => block.type !== 'text'))
+        if (message.error || message.message.content.some((block) => !inertBlocks.has(block.type)))
           throw failed();
       } else if (message.type === 'result') {
         if (!isolatedInit) throw unavailable();

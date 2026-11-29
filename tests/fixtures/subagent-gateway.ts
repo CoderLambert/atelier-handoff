@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 
 export type FixtureTool = { name: string; id: string; input: Record<string, unknown> };
+export type FixtureThinking = { thinking: string; signature: string };
 
 const defaultUsage = {
   input_tokens: 12,
@@ -18,7 +19,7 @@ const defaultUsage = {
 export function sendModelReply(
   res: ServerResponse,
   model: string,
-  reply: string | Array<string | FixtureTool>,
+  reply: string | Array<string | FixtureTool | FixtureThinking>,
   usage = defaultUsage,
 ) {
   res.writeHead(200, {
@@ -45,6 +46,19 @@ export function sendModelReply(
     if (typeof block === 'string') {
       send('content_block_start', { index, content_block: { type: 'text', text: '' } });
       send('content_block_delta', { index, delta: { type: 'text_delta', text: block } });
+    } else if ('thinking' in block) {
+      send('content_block_start', {
+        index,
+        content_block: { type: 'thinking', thinking: '' },
+      });
+      send('content_block_delta', {
+        index,
+        delta: { type: 'thinking_delta', thinking: block.thinking },
+      });
+      send('content_block_delta', {
+        index,
+        delta: { type: 'signature_delta', signature: block.signature },
+      });
     } else {
       const { name, id, input } = block;
       send('content_block_start', {
@@ -60,7 +74,9 @@ export function sendModelReply(
   });
   send('message_delta', {
     delta: {
-      stop_reason: blocks.some((block) => typeof block !== 'string') ? 'tool_use' : 'end_turn',
+      stop_reason: blocks.some((block) => typeof block === 'object' && 'name' in block)
+        ? 'tool_use'
+        : 'end_turn',
       stop_sequence: null,
     },
     usage,
