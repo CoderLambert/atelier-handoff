@@ -41,6 +41,7 @@ import {
   type SlashCommandPopoverHandle,
 } from './session-command-menu';
 import { ComposerInputHelp, ComposerModeHelp } from './composer-help';
+import { SideChatToggle, type SideChatToggleProps } from './side-chat-toggle';
 
 export type { DraftChange } from './hooks/use-composer-attachments';
 
@@ -48,6 +49,7 @@ export function Composer({
   snapshot,
   newSession = false,
   sideChatMode,
+  sideChatToggle,
   draft,
   taskPlanRun,
   commands,
@@ -70,6 +72,7 @@ export function Composer({
   snapshot: Snapshot;
   newSession?: boolean;
   sideChatMode?: SideChatMode;
+  sideChatToggle?: SideChatToggleProps;
   draft: Draft;
   taskPlanRun?: Run;
   commands?: SessionCommandsHandle;
@@ -475,6 +478,7 @@ export function Composer({
               disabled={skillsDisabled}
               selectionCount={draft.extensionSelections?.length ?? 0}
             />}
+            {sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
             {!discussion && <ComposerModeSelector
               mode={mode}
               nativeExecution={nativeAvailable}

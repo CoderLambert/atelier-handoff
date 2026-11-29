@@ -179,10 +179,17 @@ try {
     await awaitLatch(mainStarted.promise, 'Main query never reached the fixture gateway');
     const composer = page.locator('#prompt-input');
     await composer.fill('Draft stays in the main composer');
-    const openSide = () => page.getByRole('button', { name: '侧边对话', exact: true }).click();
+    const composerTools = page.locator('form.chat-composer .composer-toolbar-left');
+    const sideToggle = composerTools.locator('button[aria-label="侧边对话"]');
+    const openSide = () => sideToggle.click();
     const sidePanel = page.getByRole('region', { name: '侧边对话', exact: true });
     const sideInput = sidePanel.locator('textarea');
-    await openSide();
+    assert.equal(await sideToggle.getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.locator('.topbar button[aria-label="侧边对话"]').count(), 0);
+    await sideToggle.press('Enter');
+    await sidePanel.waitFor();
+    assert.equal(await sideToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(await sidePanel.locator('button[aria-label="侧边对话"]').count(), 0);
     await sidePanel.getByRole('button', { name: '从最新消息新建', exact: true }).click();
     await sideInput.fill('SIDE_QUESTION_SMOKE');
     await sidePanel.getByRole('button', { name: '发送任务', exact: true }).click();
@@ -233,8 +240,7 @@ try {
     });
     await page.reload();
     await page.getByText('MAIN_SMOKE_OK', { exact: true }).waitFor();
-    const toggleAfterReload = page.getByRole('button', { name: '侧边对话', exact: true });
-    if ((await toggleAfterReload.getAttribute('aria-pressed')) !== 'true') await openSide();
+    if ((await sideToggle.getAttribute('aria-pressed')) !== 'true') await openSide();
     await sidePanel.getByText(queuedAnswer, { exact: true }).waitFor();
     const originalTab = sidePanel.getByRole('tab').first();
     await sidePanel.getByRole('button', { name: '新建侧边对话', exact: true }).click();
@@ -256,6 +262,13 @@ try {
     });
     await sidePanel.getByRole('button', { name: '引用到主会话草稿', exact: true }).click();
     await sidePanel.getByRole('button', { name: '收起侧边对话', exact: true }).click();
+    await sideToggle.evaluate((node) => {
+      if (node.getAttribute('aria-pressed') !== 'false')
+        throw new Error('Side chat is still pressed');
+    });
+    await page.waitForFunction(() =>
+      document.activeElement?.matches('.composer-toolbar-left button[aria-label="侧边对话"]'),
+    );
     await composer.waitFor({ state: 'visible' });
     await page.locator('.composer-quotes').getByText(queuedAnswer, { exact: true }).waitFor();
     assert.equal(await composer.inputValue(), 'Draft stays in the main composer');
@@ -319,8 +332,8 @@ try {
     );
     await page.goto(conversation);
     const englishSide = page.getByRole('region', { name: 'Side chat', exact: true });
-    if (!(await englishSide.isVisible()))
-      await page.getByRole('button', { name: 'Side chat', exact: true }).click();
+    const englishToggle = composerTools.locator('button[aria-label="Side chat"]');
+    if ((await englishToggle.getAttribute('aria-pressed')) !== 'true') await englishToggle.click();
     await englishSide.getByText(queuedAnswer, { exact: true }).waitFor();
     const parentId = new URL(conversation).hash.split('/').at(-1);
     const ids = await page.evaluate(async (id) => {

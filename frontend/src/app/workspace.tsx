@@ -533,10 +533,6 @@ export default function Workspace() {
                       browserOpen: browserActive && !panel.rightCollapsed,
                       browserTrigger,
                       onToggleBrowser: panel.toggleBrowser,
-                      sideChatOpen: panel.activePanel === 'side-chat' && !panel.rightCollapsed,
-                      sideChatTrigger: panel.sideChatTrigger,
-                      sideChatDisabled: gitBusy || !sideChatAvailable,
-                      onToggleSideChat: panel.toggleSideChat,
                       terminalOpen: terminalActive && !panel.rightCollapsed,
                       terminalTrigger: panel.terminalTrigger,
                       terminalDisabled: gitBusy || panel.terminalLoading,
@@ -670,6 +666,12 @@ export default function Workspace() {
                             focusMessageId={messageId}
                             onSent={cache.revalidateSession}
                             onError={setNotice}
+                            sideChatToggle={sideChatAvailable ? {
+                              pressed: panel.activePanel === 'side-chat' && !panel.rightCollapsed,
+                              triggerRef: panel.sideChatTrigger,
+                              disabled: gitBusy,
+                              onToggle: panel.toggleSideChat,
+                            } : undefined}
                             onStartSideChat={sideChatAvailable && snapshot.session.status === 'active' && !gitBusy ? panel.openSideChatFromMessage : undefined}
                             onTrace={nav.openTrace}
                             onOpenSchedule={(taskId) => openSchedule(snapshot.project.id, taskId)}

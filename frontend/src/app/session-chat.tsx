@@ -9,7 +9,7 @@ import { channelAssistantProjectId } from '@shared/channels';
 import type { SideChatMode } from '@shared/side-chat';
 import type { Draft, ReasoningEffort } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import Chat from '@/features/chat';
+import Chat, { type ChatProps } from '@/features/chat';
 import { isNativeAvailable } from '@/features/chat/composer-policy';
 import { withComposerMode, type ComposerMode } from '@/features/chat/run-mode';
 import { useRetryRun } from '@/use-query/runs/use-retry-run';
@@ -45,6 +45,7 @@ export default function SessionChat({
   focusMessageId,
   sideChatMode,
   configuringSideChat = false,
+  sideChatToggle,
   onStartSideChat,
   onQuoteToParent,
 }: {
@@ -67,6 +68,7 @@ export default function SessionChat({
   focusMessageId?: string;
   sideChatMode?: SideChatMode;
   configuringSideChat?: boolean;
+  sideChatToggle?: ChatProps['sideChatToggle'];
   onStartSideChat?: (messageId: string) => void;
   onQuoteToParent?: (messageId: string, text: string) => boolean;
 }) {
@@ -338,6 +340,7 @@ export default function SessionChat({
       onForkMessage={sideChatMode || snapshot.canFork === false ? undefined : handleForkMessage}
       onRewindMessage={sideChatMode || snapshot.canFork === false ? undefined : handleRewindMessage}
       sideChatMode={sideChatMode}
+      sideChatToggle={sideChatToggle}
       onStartSideChat={onStartSideChat}
       onQuoteToParent={onQuoteToParent}
       forkingMessageId={activeForkingMessageId}

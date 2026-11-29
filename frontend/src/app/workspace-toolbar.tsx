@@ -12,7 +12,6 @@ import {
   GitBranch,
   Globe,
   Menu,
-  MessagesSquare,
   TerminalSquare,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -46,10 +45,6 @@ interface WorkspaceToolbarProps {
     browserOpen: boolean;
     browserTrigger: Ref<HTMLButtonElement>;
     onToggleBrowser: () => void;
-    sideChatOpen: boolean;
-    sideChatTrigger: Ref<HTMLButtonElement>;
-    sideChatDisabled: boolean;
-    onToggleSideChat: () => void;
     terminalOpen: boolean;
     terminalTrigger: Ref<HTMLButtonElement>;
     terminalDisabled: boolean;
@@ -73,7 +68,6 @@ export function WorkspaceToolbar({
 }: WorkspaceToolbarProps) {
   const { t } = useUiTranslation('workbench');
   const { t: git } = useUiTranslation('git');
-  const { t: chat } = useUiTranslation('chat');
   const { t: terminal } = useUiTranslation('terminal');
   const { t: navigation } = useUiTranslation('navigation');
   const connectionStatusId = useId();
@@ -142,20 +136,6 @@ export function WorkspaceToolbar({
             ) : null}
             {sessionActions ? (
               <>
-                <Button
-                  ref={sessionActions.sideChatTrigger}
-                  variant="ghost"
-                  size="icon-sm"
-                  className="topbar-tool-btn"
-                  data-active={sessionActions.sideChatOpen || undefined}
-                  aria-label={chat('sideChat.title')}
-                  title={chat('sideChat.title')}
-                  aria-pressed={sessionActions.sideChatOpen}
-                  disabled={sessionActions.sideChatDisabled}
-                  onClick={sessionActions.onToggleSideChat}
-                >
-                  <MessagesSquare data-icon="inline-start" aria-hidden="true" />
-                </Button>
                 <Button
                   ref={sessionActions.terminalTrigger}
                   variant="ghost"

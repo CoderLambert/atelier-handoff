@@ -16,6 +16,7 @@ import { useRunStopPending } from '@/use-query/runs/use-stop-run';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import type { ChatLinkOpener } from './chat-web-link-dialog';
 import { Composer, type DraftChange } from './composer';
+import type { SideChatToggleProps } from './side-chat-toggle';
 import { appendDraftQuote, findActiveRun, isDirectoryAvailable } from './composer-policy';
 import { Conversation } from './conversation';
 import { useSessionCommands } from './hooks/use-session-commands';
@@ -34,6 +35,7 @@ export interface ChatProps {
   newSession?: boolean;
   desktopCommands?: boolean;
   sideChatMode?: SideChatMode;
+  sideChatToggle?: SideChatToggleProps;
   onStartSideChat?: (messageId: string) => void;
   onQuoteToParent?: (messageId: string, text: string) => boolean;
   draft: Draft;
@@ -291,6 +293,7 @@ function SessionChat(props: ChatProps) {
         key={`composer:${snapshot.session.id}`}
         snapshot={snapshot}
         sideChatMode={props.sideChatMode}
+        sideChatToggle={props.sideChatToggle}
         newSession={props.newSession}
         draft={draft}
         taskPlanRun={composerPlan}
