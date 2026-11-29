@@ -1,6 +1,6 @@
 # Linux 用户级桌面一键更新
 
-状态：实现完成，端到端切换待提交后验收。仅更新当前用户已有的解包式菜单安装，不更改系统包、正式发布、SDK 权限或模型配置。[任务看板](../../openspec/roadmaps/build-atelier-desktop/task-board.md) · [基线与切换受阻](../../openspec/roadmaps/build-atelier-desktop/task-logs/2026-11-29.md)
+状态：实现完成；真实候选已构建并通过隔离冒烟，切换已预约，等待旧实例正常退出后执行。仅更新当前用户已有的解包式菜单安装，不更改系统包、正式发布、SDK 权限或模型配置。[任务看板](../../openspec/roadmaps/build-atelier-desktop/task-board.md) · [基线与切换受阻](../../openspec/roadmaps/build-atelier-desktop/task-logs/2026-11-29.md)
 
 ## 依据与选择
 
@@ -20,4 +20,6 @@
 - 入口 `npm run desktop:update-local`：`scripts/linux/update-local.mts` 校验安装、菜单与数据路径，`--status` 读取回执；`local-update-build.mts` 从提交或显式文件集合冻结源码、组装候选并在隔离 profile/data 冷启动；`local-update-files.mts` 负责指纹、资源校验与原子切换；`local-update-apply.mts` 由 `systemd-run --user` 独立服务等待旧实例释放、备份、切换、启动并核对；`desktop/host/local-update.mts` 在 profile 私有 Unix socket 上只接受状态探测与重启预约；协议在 `shared/desktop-local-update.ts`。
 - `npm run check` 通过。`tests/desktop-local-update.test.ts` 3 项通过：忙时延迟退出、候选校验和与原子替换、备份保留项目/会话/设置。
 - 手工核对失败路径：缺少 `--data/--profile`、脏工作区、非用户私有安装目录均被拒绝且提示明确；`--status` 无回执时输出可读。
-- 未完成：真实候选构建与端到端切换。当前改动未提交，命令按设计拒绝脏工作区；正在运行的 0.2.0 实例早于本协议，切换会停在 `deferred` 并提示正常退出。提交后在同一安装上执行并核对 `updated` 回执、新旧数据可读与备份。
+- 工作区提交 `95dc0f5` 后执行真实构建：29 秒内完成源码快照、检查、编译、资源清单校验和真实 Electron 隔离冷启动，候选 `local-39fd0f74…` 记入 `.updates`。首次冒烟在无图形变量的 shell 中因 `Missing X server or $DISPLAY` 失败，未留下候选；补上 `XDG_RUNTIME_DIR`/`WAYLAND_DISPLAY` 后通过。日常应从桌面会话终端运行。
+- 旧实例 0.2.0 无重启协议且持有 `server.lock`，独立服务的首次切换在 6 ms 内记为 `deferred`，保留旧版与候选。重跑在 978 ms 内复用候选，并进入 `waiting-for-normal-quit`（900 秒窗口）；正常退出后由独立服务备份、切换、启动并核对数据，结果写入 `--status`。未强杀当前实例。
+- 未完成：`updated` 回执需等用户正常退出后由独立服务产生；本轮无法在承载聊天的旧实例仍运行时验证新窗口项目、会话与设置。
