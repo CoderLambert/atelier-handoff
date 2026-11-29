@@ -22,7 +22,10 @@ try {
   await mkdir(evidence, { recursive: true });
   execFileSync('git', ['init', '-b', 'main', project]);
   await writeFile(join(project, 'README.md'), '# Isolated layout fixture\n');
-  execFileSync('git', ['-C', project, 'add', 'README.md']);
+  for (const file of ['diff-a.txt', 'diff-b.txt', 'diff-c.txt']) {
+    await writeFile(join(project, file), 'Fixture diff line\n'.repeat(50));
+  }
+  execFileSync('git', ['-C', project, 'add', '.']);
   execFileSync('git', [
     '-C',
     project,
@@ -138,7 +141,6 @@ try {
         await terminalInput.press('Enter');
       }
       const commit = panel.locator('textarea').first();
-      if (definition.selector === '.git-board') await commit.fill('Retained Git draft');
       const native =
         definition.selector === '.workspace-browser-panel'
           ? await untilNative((view) => Boolean(view?.bounds.width))
@@ -147,6 +149,39 @@ try {
       await width(450);
       await dragTo(0);
       await width(1440);
+      if (definition.selector === '.git-board') {
+        await panel
+          .getByText(language ? 'Branches and commits' : '分支与提交', { exact: true })
+          .click();
+        await panel.locator('.git-commit-row').first().click();
+        const diff = panel.getByRole('region', { name: language ? 'Diff preview' : '差异预览' });
+        await diff.locator('table').nth(2).waitFor();
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+          0,
+          'Inline diff headers must not extend the document scroll area',
+        );
+        const bounds = await diff.boundingBox();
+        assert.ok(bounds);
+        await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+        await page.mouse.wheel(0, 10_000);
+        await page.waitForFunction(() => {
+          const diff = document.querySelector('.git-history-detail-pane .git-diff-code');
+          return (
+            diff &&
+            diff.scrollHeight > diff.clientHeight &&
+            diff.scrollTop >= diff.scrollHeight - diff.clientHeight - 1
+          );
+        });
+        await page.mouse.wheel(0, 10_000);
+        await page.waitForFunction(() => window.scrollY === 0);
+        await panel.getByRole('button', { name: language ? 'Close detail' : '关闭详情' }).click();
+        await panel.getByText(language ? 'File changes' : '文件变动', { exact: true }).click();
+        console.log(
+          `Git diff (${language ? 'en' : 'zh-CN'}): scrolled to the pane bottom without document overflow`,
+        );
+        await commit.fill('Retained Git draft');
+      }
       const expand = panel.getByRole('button', {
         name: language ? /^Expand .* to full window$/u : /^全屏/u,
       });

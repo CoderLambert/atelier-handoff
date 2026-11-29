@@ -489,6 +489,10 @@
   .git-diff-code:focus-visible {
     outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
   }
+  .git-patch {
+    /* Keep the visually hidden table header inside the diff scroll area. */
+    position: relative;
+  }
   .git-patch + .git-patch {
     border-block-start: 1px solid var(--ui-border);
   }
