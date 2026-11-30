@@ -1,7 +1,7 @@
 /**
  * @file 展示工作区路径、连接状态和常用操作。
  * @implementation 消费工作区传入的项目选择、会话导航及面板动作，提供工作空间管理、浏览器、终端和 Git 入口，并反馈选中、禁用和连接状态。
- * @updated 2026-11-26T17:15:12+08:00
+ * @updated 2026-11-30T15:20:00+08:00
  */
 import { useId, type ReactNode, type Ref } from 'react';
 import {
@@ -103,11 +103,11 @@ export function WorkspaceToolbar({
           <FolderOpen data-icon="inline-start" aria-hidden="true" />
           <span className="truncate">{projectName ?? t('navigation.home')}</span>
         </Button>
-        {sessionContext ? (
+        {sessionContext?.project ? (
           <WorkspaceSessionBranch
             context={sessionContext}
             disabled={gitAction?.busy}
-            onOpen={() => openGit(sessionContext.project, 'worktrees')}
+            onOpen={() => sessionContext.project && openGit(sessionContext.project, 'worktrees')}
           />
         ) : null}
         <span className="breadcrumb-slash" aria-hidden="true">

@@ -1,7 +1,7 @@
 /**
  * @file 定义聊天、任务输入、附件与审批界面的双语文案。
  * @implementation 以语义键提供简体中文和英文整句，包含插值与复数分支。
- * @updated 2026-11-22T23:00:00+08:00
+ * @updated 2026-11-30T15:10:00+08:00
  */
 export const chat = {
   'sideChat.title': ['侧边对话', 'Side chat'],
@@ -186,22 +186,49 @@ export const chat = {
   'commands.modeOn': ['开启规划模式', 'Enable Plan mode'],
   'commands.modeOff': ['关闭规划模式', 'Exit Plan mode'],
   'commands.modeLocked': ['当前还不能切换规划模式。', 'Plan mode cannot be changed right now.'],
-  'commands.modeChanged': ['规划模式已变化。请确认输入框中的模式后重试。草稿已保留。', 'Plan mode changed. Check the mode in the composer before retrying. Your draft was kept.'],
-  'commands.planUsage': ['用 /plan 开启，/plan off 关闭，或在 /plan 后输入规划目标。', 'Use /plan to enable, /plan off to exit, or type a goal after /plan to start planning.'],
-  'commands.planReadOnlyHelp': ['消息将用于只读规划，不会直接实施。', 'Messages start read-only planning, not implementation.'],
-  'commands.planWaitRun': ['当前任务与已有队列处理完毕后才能发送规划目标。草稿会保留。', 'Wait for the current task and queued messages before sending a planning goal. Your draft will be kept.'],
-  'commands.planTextOnly': ['规划仅支持文本。请移除附件、上下文和 Skill 或命令选择，或关闭规划模式。草稿已保留。', 'Planning only supports text. Remove attachments, context, and skill or command selections, or exit Plan mode. Your draft was kept.'],
+  'commands.modeChanged': [
+    '规划模式已变化。请确认输入框中的模式后重试。草稿已保留。',
+    'Plan mode changed. Check the mode in the composer before retrying. Your draft was kept.',
+  ],
+  'commands.planUsage': [
+    '用 /plan 开启，/plan off 关闭，或在 /plan 后输入规划目标。',
+    'Use /plan to enable, /plan off to exit, or type a goal after /plan to start planning.',
+  ],
+  'commands.planReadOnlyHelp': [
+    '消息将用于只读规划，不会直接实施。',
+    'Messages start read-only planning, not implementation.',
+  ],
+  'commands.planWaitRun': [
+    '当前任务与已有队列处理完毕后才能发送规划目标。草稿会保留。',
+    'Wait for the current task and queued messages before sending a planning goal. Your draft will be kept.',
+  ],
+  'commands.planTextOnly': [
+    '规划仅支持文本。请移除附件、上下文和 Skill 或命令选择，或关闭规划模式。草稿已保留。',
+    'Planning only supports text. Remove attachments, context, and skill or command selections, or exit Plan mode. Your draft was kept.',
+  ],
   'commands.approveContinue': ['批准并继续', 'Approve and continue'],
-  'commands.approveContinueHelp': ['批准后在本轮继续；写入和命令仍需单独授权。', 'Approval continues this turn. Writes and commands still require separate authorization.'],
+  'commands.approveContinueHelp': [
+    '批准后在本轮继续；写入和命令仍需单独授权。',
+    'Approval continues this turn. Writes and commands still require separate authorization.',
+  ],
   'commands.continuePlanning': ['继续规划', 'Keep planning'],
   'commands.revising': ['正在发送反馈…', 'Sending feedback…'],
   'commands.dismissReview': ['收回评审', 'Dismiss review'],
   'commands.dismissing': ['正在收回评审…', 'Dismissing review…'],
   'commands.feedbackLabel': ['反馈（可选）', 'Feedback (optional)'],
-  'commands.feedbackPlaceholder': ['希望下一版如何调整？', 'What should change in the next revision?'],
-  'commands.feedbackTooLong': ['反馈不能超过 {{count}} 个字符。', 'Feedback must be at most {{count}} characters.'],
+  'commands.feedbackPlaceholder': [
+    '希望下一版如何调整？',
+    'What should change in the next revision?',
+  ],
+  'commands.feedbackTooLong': [
+    '反馈不能超过 {{count}} 个字符。',
+    'Feedback must be at most {{count}} characters.',
+  ],
   'commands.revisionNumber': ['第 {{number}} 版', 'Revision {{number}}'],
-  'commands.openRevision': ['预览第 {{number}} 版：{{title}}', 'Preview revision {{number}}: {{title}}'],
+  'commands.openRevision': [
+    '预览第 {{number}} 版：{{title}}',
+    'Preview revision {{number}}: {{title}}',
+  ],
   'commands.openLegacyPreview': ['预览旧版方案', 'Preview legacy plan'],
   'commands.planRevised': ['已反馈', 'Feedback sent'],
   'commands.planDismissed': ['已收回', 'Dismissed'],
@@ -213,7 +240,10 @@ export const chat = {
   'commands.previewCollapse': ['收起方案预览', 'Collapse plan preview'],
   'commands.previewClose': ['关闭此方案预览', 'Close this plan preview'],
   'commands.previewLoading': ['正在加载此修订…', 'Loading this revision…'],
-  'commands.previewFailed': ['无法加载此修订。该版本可能已不可用。', 'Could not load this revision. It may no longer be available.'],
+  'commands.previewFailed': [
+    '无法加载此修订。该版本可能已不可用。',
+    'Could not load this revision. It may no longer be available.',
+  ],
   'commands.previewRetry': ['重试加载', 'Retry loading'],
   'commands.cancelPlan': ['取消方案', 'Cancel plan'],
   'commands.close': ['关闭命令面板', 'Close command panel'],
@@ -302,7 +332,10 @@ export const chat = {
     '在智能体管理中检查依赖并发布新版。',
     'Check dependencies in agent management and publish a new version.',
   ],
-  'composer.contextHint': ['从当前项目选择文件作为消息上下文', 'Choose files from this project to include with the message'],
+  'composer.contextHint': [
+    '从当前项目选择文件作为消息上下文',
+    'Choose files from this project to include with the message',
+  ],
   'composer.contextChip': ['上下文 · {{path}} ×', 'Context · {{path}} ×'],
   'composer.continue': ['继续对话', 'Continue conversation'],
   'composer.controlledFooter': [
@@ -344,7 +377,10 @@ export const chat = {
     '当前无法粘贴截图，请等操作结束后重试。',
     'Screenshots cannot be pasted right now. Wait for the current operation to finish.',
   ],
-  'composer.placeholder': ['输入消息，或键入 / 打开命令菜单…', 'Type a message or / to open commands…'],
+  'composer.placeholder': [
+    '输入消息，或键入 / 打开命令菜单…',
+    'Type a message or / to open commands…',
+  ],
   'composer.inputHint': [
     '/ 打开命令菜单，@ 引用文件，# 选择 MCP',
     '/ opens commands, @ references files, # chooses MCP',
@@ -402,8 +438,14 @@ export const chat = {
   ],
   'composer.openCommands': ['添加或调用命令', 'Add or run a command'],
   'composer.upload': ['上传附件', 'Upload attachment'],
-  'composer.uploadPlanUnavailable': ['用 /plan off 退出规划模式后可上传附件', 'Use /plan off to leave Plan mode before uploading attachments'],
-  'composer.uploadPlanRunning': ['请先完成或停止当前规划，再退出规划模式上传附件', 'Finish or stop planning, then leave Plan mode to upload attachments'],
+  'composer.uploadPlanUnavailable': [
+    '用 /plan off 退出规划模式后可上传附件',
+    'Use /plan off to leave Plan mode before uploading attachments',
+  ],
+  'composer.uploadPlanRunning': [
+    '请先完成或停止当前规划，再退出规划模式上传附件',
+    'Finish or stop planning, then leave Plan mode to upload attachments',
+  ],
   'composer.uploadHint': [
     '上传 XLS、XLSX、PDF、DOCX、文本或 PNG、JPEG 图片',
     'Upload XLS, XLSX, PDF, DOCX, text, or PNG and JPEG images',
@@ -1031,5 +1073,9 @@ export const chat = {
   'tool.weather': ['查询天气', 'Look up weather'],
   'tool.write': ['写入文件', 'Write file'],
   'permission.unknownSubagent': ['未知子代理', 'Unknown subagent'],
+  'composer.workspaceFreeReadonly': [
+    '独立会话 · 仅只读与跨项目任务查询',
+    'Standalone · read-only & cross-project schedules',
+  ],
   'message.errorDetails': ['错误详情', 'Error details'],
 } as const;

@@ -1,7 +1,7 @@
 /**
  * @file 展示和筛选运行及交付物列表。
  * @implementation 按项目、会话和状态查询分页数据，展示运行模式并提供打开操作。
- * @updated 2026-11-20T14:44:21+08:00
+ * @updated 2026-11-30T15:20:00+08:00
  */
 import { OptionsSelect } from '@/components/options-select';
 import { useUiTranslation } from '@/i18n';
@@ -258,7 +258,9 @@ function CollectionView({ view, projects, onOpenRun, sessionId }: CollectionsPro
                 </span>
                 <span className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
                   <span>
-                    {projectNames.get(run.projectId) ?? t('collections.projectUnavailable')}
+                    {run.projectId
+                      ? (projectNames.get(run.projectId) ?? t('collections.projectUnavailable'))
+                      : t('collections.standaloneSession')}
                   </span>
                   <time dateTime={run.createdAt}>{formatDate(run.createdAt)}</time>
                   <span>{runModeLabel(run)}</span>

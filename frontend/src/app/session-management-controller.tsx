@@ -1,7 +1,7 @@
 /**
  * @file 管理会话重命名、归档、恢复与删除弹窗及提交流程。
  * @implementation 独立持有表单状态、并发提交锁、删除草稿清理、缓存失效与关闭焦点归还，避免污染工作区外壳状态。
- * @updated 2026-11-27T19:25:00+08:00
+ * @updated 2026-11-30T15:20:00+08:00
  */
 import { useRef, useState } from 'react';
 import type { Session } from '@shared/types';
@@ -128,7 +128,7 @@ export function SessionManagementController({
             : { status: type === 'archive' ? 'archived' : 'active' }),
         });
         void cache.revalidateSession(target.id);
-        cache.invalidateProjectGit(target.projectId);
+        if (target.projectId) cache.invalidateProjectGit(target.projectId);
       }
       onClose();
       await cache.invalidateBootstrap();

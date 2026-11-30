@@ -1,7 +1,7 @@
 /**
  * @file 组合会话输入编辑器、补全、草稿上下文与发送操作。
  * @implementation 连接 Lexical 编辑器、临时规划命令与扩展补全；左侧入口复用补全面板和原生附件选择，并协调草稿、文本增强与发送锁。
- * @updated 2026-11-30T11:01:20+08:00
+ * @updated 2026-11-30T15:35:00+08:00
  */
 import { ComposerRunStatus } from './composer-run-status';
 import { ComposerStopButton } from './composer-stop-button';
@@ -132,24 +132,26 @@ export function Composer({
     queueing,
     insertRunId: insertableRunId,
   } = selectComposerPolicy(snapshot, draft, nativeExecution);
-  const mode = readonlySideChat ? 'readonly' : sideChatMode && defaultModePolicy === 'automatic' ? 'edit' : defaultModePolicy;
+  const workspaceFree = snapshot.project === null;
+  const mode = workspaceFree || readonlySideChat ? 'readonly' : sideChatMode && defaultModePolicy === 'automatic' ? 'edit' : defaultModePolicy;
   const planningNext = commands?.target === 'on';
   const planningNow = run?.livePlan?.phase === 'planning';
   const planBlockedRun = planningNext && queueing;
   const planBlockedInput = planningNext && hasNonPlanInput(draft);
-  const contextAllowed = !discussion && contextCapability && !planningNext;
-  const attachmentsAllowed = !planningNext && (discussion || attachmentCapability);
+  const contextAllowed = !workspaceFree && !discussion && contextCapability && !planningNext;
+  const attachmentsAllowed = !workspaceFree && !planningNext && (discussion || attachmentCapability);
   const planAttachmentHint = planningNext && attachmentCapability
     ? planningNow ? 'composer.uploadPlanRunning' : 'composer.uploadPlanUnavailable'
     : undefined;
   const directoryAvailable = discussion || directoryReady;
   const canPickContext = contextAllowed && directoryAvailable && !archived && !submitting;
   const insertRunId = sideChatMode || planningNow || planningNext ? undefined : insertableRunId;
-  const skillsDisabled = discussion || archived || submitting;
+  const skillsDisabled = workspaceFree || discussion || archived || submitting;
   const skillMode = mode === 'native' || mode === 'automatic' ? mode : 'controlled';
+  const projectId = snapshot.project?.id ?? '';
   const skillScope: SessionSkillScope = newSession
-    ? { type: 'draft', projectId: snapshot.project.id, mode: skillMode }
-    : { type: 'session', projectId: snapshot.project.id, sessionId, mode: skillMode };
+    ? { type: 'draft', projectId, mode: skillMode }
+    : { type: 'session', projectId, sessionId, mode: skillMode };
   const sessionSkills = useSessionSkills({
     scope: skillScope,
     selections: draft.extensionSelections,
@@ -451,9 +453,9 @@ export function Composer({
         />
         <fieldset className="chat-extension-fieldset" disabled={archived || submitting}>
             <legend className="sr-only">{t('composer.extensions')}</legend>
-            {!discussion && <DraftSessionSkills skills={sessionSkills} disabled={skillsDisabled} />}
-            <ExtensionPicker
-              projectId={archived ? undefined : snapshot.project.id}
+            {!workspaceFree && !discussion && <DraftSessionSkills skills={sessionSkills} disabled={skillsDisabled} />}
+            {!workspaceFree && <ExtensionPicker
+              projectId={archived ? undefined : projectId}
               agent={agent}
               sessionId={snapshot.workspace ? sessionId : undefined}
               skillScope={skillScope}
@@ -481,9 +483,9 @@ export function Composer({
               planDisabled={planPending}
               composing={keymap.composing}
               keyHandlerRef={pickerKeyHandlerRef}
-            />
+            />}
           </fieldset>
-        {!discussion && <SessionSkillsControl
+        {!workspaceFree && !discussion && <SessionSkillsControl
           canChangePolicy={!newSession}
           skills={sessionSkills}
           activeRun={run?.startedAt ? run : undefined}
@@ -492,7 +494,7 @@ export function Composer({
         />}
         <div className="composer-toolbar">
           <div className="composer-toolbar-left">
-            <Button
+            {!workspaceFree ? <Button
               ref={commandLauncher}
               variant="ghost"
               size="icon-sm"
@@ -510,8 +512,8 @@ export function Composer({
               }}
             >
               <Plus aria-hidden="true" />
-            </Button>
-            {!discussion && <ComposerModeSelector
+            </Button> : <span className="px-2 text-xs text-muted-foreground">{t('composer.workspaceFreeReadonly')}</span>}
+            {!workspaceFree && !discussion && <ComposerModeSelector
               mode={mode}
               nativeExecution={nativeAvailable}
               readonlyProfile={readonlyProfile}
@@ -578,7 +580,7 @@ export function Composer({
           event.target.value = '';
         }}
       />
-      {contextOpen && canPickContext ? (
+      {contextOpen && canPickContext && snapshot.project ? (
         <ContextPicker
           projectId={snapshot.project.id}
           sessionId={snapshot.workspace ? sessionId : undefined}

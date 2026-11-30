@@ -1,7 +1,7 @@
 /**
  * @file 展示工作台导航、项目与会话侧栏。
  * @implementation 记忆化格式化器、运行状态映射与交互回调，组合 SidebarSearchBar 与 SidebarProjectGroup 分层渲染项目及会话树。
- * @updated 2026-11-27T22:25:00+08:00
+ * @updated 2026-11-30T15:35:00+08:00
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
@@ -30,7 +30,8 @@ import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { useActiveRuns } from '@/use-query/runs/use-active-runs';
 import { sessionSwitchItems } from './session-switcher-model';
-import { buildProjectSessionGroups, type SessionTreePagination } from './session-tree';
+import { buildProjectSessionGroups, buildStandaloneSessionGroup, type SessionTreePagination } from './session-tree';
+import { SidebarStandaloneGroup, standaloneGroupId } from './sidebar-standalone-group';
 import { CollapsedSessionMenuItems } from './sidebar-collapsed-sessions';
 import type { SessionAction } from './sidebar-session-menu';
 import { SidebarProjectGroup } from './sidebar-project-group';
@@ -57,6 +58,7 @@ export function Sidebar({
   onView,
   onNew,
   onNewProject,
+  onNewStandalone,
   onProjects,
   onSettings,
   onOpenSwitcher,
@@ -75,6 +77,7 @@ export function Sidebar({
   onView: (view: View) => void;
   onNew: () => void;
   onNewProject?: (id: string) => void;
+  onNewStandalone?: () => void;
   onProjects: () => void;
   onSettings: () => void;
   onOpenSwitcher?: () => void;
@@ -125,10 +128,8 @@ export function Sidebar({
     return [...map.values()];
   }, [projects, project]);
 
-  const groups = useMemo(
-    () => buildProjectSessionGroups(sessions ?? [], knownProjects, filter),
-    [sessions, knownProjects, filter],
-  );
+  const groups = useMemo(() => buildProjectSessionGroups(sessions ?? [], knownProjects, filter), [sessions, knownProjects, filter]);
+  const standalone = useMemo(() => buildStandaloneSessionGroup(sessions ?? [], filter), [sessions, filter]);
 
   const selected = view === 'chat' ? current : undefined;
   const unseenOutcomes = useWorkspace((state) => state.workspace.unseenRunOutcomes);
@@ -314,7 +315,8 @@ export function Sidebar({
               {t('sidebar.sessionsLoading')}
             </p>
           ) : null}
-          {sessions && !groups.length ? (
+          {onNewStandalone ? <SidebarStandaloneGroup {...standalone} selected={selected} filter={filter} treeId={treeId} sessionsLoaded={Boolean(sessions)} pagination={pagination.get(standaloneGroupId)} closedSelection={closedProjects.get(standaloneGroupId)} hasClosedEntry={closedProjects.has(standaloneGroupId)} numberFormat={numberFormat} bySession={bySession} unseenOutcomes={unseenOutcomes} closedBranches={closedBranches} runStatus={runStatus} menuBoundary={menuBoundary} now={now} onSession={onSession} onSessionAction={onSessionAction} onNewStandalone={onNewStandalone} onToggleGroup={handleToggleProject} onToggleBranch={handleToggleBranch} onPageChange={handlePageChange} /> : null}
+          {sessions && !groups.length && !standalone.nodes.length ? (
             <div className="sidebar-empty">
               <p className="search-empty">
                 {filter ? t('sidebar.noMatches') : t('sidebar.noProjectsOrSessions')}

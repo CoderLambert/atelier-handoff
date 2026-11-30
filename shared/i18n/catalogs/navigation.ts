@@ -1,7 +1,7 @@
 /**
  * @file 定义侧栏、项目选择和会话导航文案。
  * @implementation 以成对词条维护简体中文与英文的状态、标题和辅助名称。
- * @updated 2026-11-22T22:58:24+08:00
+ * @updated 2026-11-30T15:10:00+08:00
  */
 export const navigation = {
   'brand.name': ['atelier', 'atelier'],
@@ -95,6 +95,9 @@ export const navigation = {
   'projects.chooseDirectory': ['选择目录', 'Choose directory'],
   'projects.bind': ['绑定项目', 'Bind project'],
   'projects.openFailed': ['无法打开项目。', 'Could not open the project.'],
+  'sidebar.standaloneSessions': ['独立会话', 'Standalone sessions'],
+  'sidebar.newStandaloneSession': ['新建独立会话', 'New standalone session'],
+  'sidebar.noStandaloneSessions': ['暂无独立会话', 'No standalone sessions'],
   'drafts.inputTooLong': [
     '正文和引用合计超过输入上限。',
     'The message and quotes exceed the input limit.',

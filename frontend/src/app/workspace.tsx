@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
  * @implementation 组合导航、查询缓存、工作区面板与快捷键宿主，将会话头部、快捷键装配和弹窗抽屉委托给独立子模块。
- * @updated 2026-11-27T12:48:00-06:00
+ * @updated 2026-11-30T15:35:00+08:00
  */
 import { channelAssistantProjectId } from '@shared/channels';
 import {
@@ -29,7 +29,7 @@ import { useWorkspaceLayout } from '@/use-query/settings/use-workspace-layout';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
 import { useWorkspaceEvents } from '@/use-query/workspace/use-workspace-events';
-import { appendFileQuote, defaultNewSessionDraft, lastSession, newSessionDraftId } from './drafts';
+import { appendFileQuote, defaultNewSessionDraft, lastSession, newSessionDraftId , standaloneDraftKey } from './drafts';
 import { PanelHost } from './panels/panel-host';
 import { WorkspaceRightPanel } from './panels/workspace-right-panel';
 import { panels } from './panels/registry';
@@ -109,7 +109,8 @@ export default function Workspace() {
     onNoProjects: openProjectsOnEmpty,
   });
   const { pathname, sessionId, routePanel, trace, messageId, view, tab, section, canGoBack } = nav;
-  const draftProject = ready.data?.projects.find(({ id }) => id === nav.draftProjectId);
+  const standaloneDraft = nav.draftProjectId === standaloneDraftKey;
+  const draftProject = standaloneDraft ? undefined : ready.data?.projects.find(({ id }) => id === nav.draftProjectId);
 
   const session = useSessionSnapshot(sessionId);
   const snapshot = session.data;
@@ -161,9 +162,7 @@ export default function Workspace() {
   const focusGeneration = useRef(0);
   const drawerTrigger = useRef<HTMLElement | null>(null);
   const openBrowserRef = useRef(openBrowser);
-  useLayoutEffect(() => {
-    openBrowserRef.current = openBrowser;
-  });
+  useLayoutEffect(() => { openBrowserRef.current = openBrowser; });
 
   useWorkspaceEvents(ready.data?.cursor, view === 'chat' ? sessionId : undefined);
 
@@ -206,7 +205,7 @@ export default function Workspace() {
     [t, updateLayoutMutate],
   );
 
-  const snapshotProjectId = snapshot?.project.id;
+  const snapshotProjectId = snapshot?.project?.id;
   const handleOpenDesktopLink = useCallback(
     async (url: string, destination: 'internal' | 'external') => {
       const bridge = window.atelierDesktop;
@@ -311,6 +310,7 @@ export default function Workspace() {
     projects: ready.data?.projects,
     onSessionAction: openSessionAction,
     onNewProject: (id: string) => void nav.openDraft(id).catch(showSessionError),
+    onNewStandalone: () => void nav.openDraft(standaloneDraftKey).catch(showSessionError),
     sessions: ready.data?.sessions,
     sessionsFailed: ready.isError,
     onRetrySessions: () => void ready.refetch(),
@@ -378,7 +378,7 @@ export default function Workspace() {
       />
     ) : null;
 
-  const sideChatAvailable = Boolean(snapshot && snapshot.session.id === sessionId && snapshot.project.id !== channelAssistantProjectId && !snapshot.session.creatingFork);
+  const sideChatAvailable = Boolean(snapshot?.project && snapshot.session.id === sessionId && snapshot.project.id !== channelAssistantProjectId && !snapshot.session.creatingFork);
   const sessionTitle = snapshot?.session.title;
   const shortcutCommands = useWorkspaceShortcuts({
     sessions: ready.data?.sessions ?? [],
@@ -612,7 +612,7 @@ export default function Workspace() {
                   <section
                     className="conversation-screen"
                     aria-label={t('session.workspace')}
-                    data-has-session={Boolean(sessionId || draftProject)}
+                    data-has-session={Boolean(sessionId || draftProject || standaloneDraft)}
                   >
                     {sessionId && snapshot ? (
                       <WorkspaceSessionHeader
@@ -626,7 +626,7 @@ export default function Workspace() {
                           )
                         }
                         onOpenAgents={() => nav.openView('agents')}
-                        onShowWorktree={() => openGit(snapshot.project, 'worktrees')}
+                        onShowWorktree={() => snapshot.project && openGit(snapshot.project, 'worktrees')}
                         onRefreshWorktree={async () => {
                           await cache.revalidateSession(snapshot.session.id);
                           void cache.invalidateBootstrap();
@@ -678,7 +678,7 @@ export default function Workspace() {
                             onStartSideChat={sideChatAvailable && snapshot.session.status === 'active' && !gitBusy ? panel.openSideChatFromMessage : undefined}
                             onOpenPlan={!gitBusy ? panel.openPlan : undefined}
                             onTrace={nav.openTrace}
-                            onOpenSchedule={(taskId) => openSchedule(snapshot.project.id, taskId)}
+                            onOpenSchedule={(taskId) => snapshot.project && openSchedule(snapshot.project.id, taskId)}
                             onOpenSession={nav.openSession}
                             getLocationPath={nav.getCurrentPath}
                           />
@@ -696,23 +696,23 @@ export default function Workspace() {
                           <div className="react-scroll-view">
                             <Collections
                               view="artifacts"
-                              projects={[snapshot.project]}
+                              projects={snapshot.project ? [snapshot.project] : []}
                               sessionId={snapshot.session.id}
                               onOpenRun={(run: Run) => nav.openSession(run.sessionId, run.id)}
                             />
                           </div>
                         ) : null}
-                        {draftProject ? (
+                        {draftProject || standaloneDraft ? (
                           <NewSessionChat
-                            key={draftProject.id}
-                            project={draftProject}
+                            key={standaloneDraft ? standaloneDraftKey : draftProject!.id}
+                            project={standaloneDraft ? null : draftProject!}
                             defaultModel={ready.data?.config.model ?? ''}
                             nativeExecution={nativeExecution}
                             onSent={nav.replaceDraft}
                             onError={setNotice}
                           />
                         ) : null}
-                        {!snapshot && !draftProject ? (
+                        {!snapshot && !draftProject && !standaloneDraft ? (
                           session.isError ? (
                             <div role="alert" className="empty-text">
                               <p>{translateError(session.error, t('session.loadFailed'))}</p>

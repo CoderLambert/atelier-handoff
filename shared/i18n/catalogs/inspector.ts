@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-11-22T23:00:00+08:00
+ * @updated 2026-11-30T15:10:00+08:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -1046,6 +1046,7 @@ export const inspector = {
     '无法读取会话关联，请刷新后重试。',
     'Could not load conversation links. Refresh and try again.',
   ],
+  'collections.standaloneSession': ['独立会话', 'Standalone session'],
   'settings.channelsBindingsEmpty': ['暂无已绑定的账号。', 'No bound accounts yet.'],
   'settings.channelsUnbind': ['解绑', 'Unbind'],
   'settings.channelsChatIdLabel': ['Chat ID：{{chatId}}', 'Chat ID: {{chatId}}'],

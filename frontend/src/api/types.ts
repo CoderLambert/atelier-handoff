@@ -1,7 +1,7 @@
 /**
  * @file 定义前端工作台 API 的响应类型。
  * @implementation 组合共享领域记录，描述启动信息、含兼容性可选消息队列及子任务的会话快照和内置网关状态。
- * @updated 2026-11-21T02:17:11+08:00
+ * @updated 2026-11-30T15:10:00+08:00
  */
 import type { GitSessionWorkspace } from '@shared/git-workbench';
 import type { Subagent } from '@shared/subagents';
@@ -50,7 +50,7 @@ export interface Snapshot {
   agent?: AgentSessionInfo;
   session: Session;
   messageQueue?: SessionMessageQueue;
-  project: Project;
+  project: Project | null;
   messages: Message[];
   inheritedMessages?: Session['inheritedMessages'];
   runs: Run[];

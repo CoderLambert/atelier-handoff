@@ -210,7 +210,7 @@ test('rewind blocks every active run and unresolved queue, approval or submissio
   );
   assert.match(
     rewindUnavailableReason(
-      { ...snapshot, project: { ...snapshot.project, available: false } },
+      { ...snapshot, project: { ...snapshot.project!, available: false } },
       false,
     ) ?? '',
     /不可用/,
@@ -469,10 +469,12 @@ test(
       const assistant = page.locator('[data-message-id="assistant"]');
       const input = page.getByRole('textbox').and(page.locator('#prompt-input[contenteditable]'));
       // Lexical leaves a DOM <br> for the caret in the empty paragraph.
-      const readInput = () => input.evaluate((element) => {
-        if (!(element instanceof HTMLElement)) throw new Error('Missing contenteditable composer');
-        return element.dataset.empty === 'true' ? element.textContent : element.innerText;
-      });
+      const readInput = () =>
+        input.evaluate((element) => {
+          if (!(element instanceof HTMLElement))
+            throw new Error('Missing contenteditable composer');
+          return element.dataset.empty === 'true' ? element.textContent : element.innerText;
+        });
       const quotes = input.locator('[data-reference-kind="quote"]');
       const quoteLiteral = (text: string) => formatMessageText('', [{ id: 'assistant', text }]);
       const removeQuote = async (index: number) => {
@@ -590,19 +592,28 @@ test(
       assert.equal(await quotes.first().textContent(), wholeQuote);
       const quotedDraft = await readDraft();
       assert.equal(quotedDraft.text, `${userText}\n\n${wholeQuote}\n\n`);
-      assert.deepEqual(quotedDraft.composerReferences, [{
-        kind: 'quote', id: 'assistant', text: wholeQuote,
-        start: userText.length + 2, end: userText.length + 2 + wholeQuote.length,
-      }]);
+      assert.deepEqual(quotedDraft.composerReferences, [
+        {
+          kind: 'quote',
+          id: 'assistant',
+          text: wholeQuote,
+          start: userText.length + 2,
+          end: userText.length + 2 + wholeQuote.length,
+        },
+      ]);
       assert.equal(quotedDraft.messageQuotes, undefined);
-      assert.equal(await input.evaluate((element) => {
-        const selection = getSelection();
-        if (!selection?.isCollapsed || !element.contains(selection.anchorNode)) return false;
-        const tail = document.createRange();
-        tail.selectNodeContents(element);
-        tail.setStart(selection.anchorNode ?? element, selection.anchorOffset);
-        return tail.toString() === '';
-      }), true, 'focus lands past the appended quote');
+      assert.equal(
+        await input.evaluate((element) => {
+          const selection = getSelection();
+          if (!selection?.isCollapsed || !element.contains(selection.anchorNode)) return false;
+          const tail = document.createRange();
+          tail.selectNodeContents(element);
+          tail.setStart(selection.anchorNode ?? element, selection.anchorOffset);
+          return tail.toString() === '';
+        }),
+        true,
+        'focus lands past the appended quote',
+      );
       await quote.click();
       assert.equal(await quotes.count(), 1);
       assert.deepEqual(await readDraft(), quotedDraft);
@@ -751,7 +762,10 @@ test(
       await selectText(lastParagraph);
       await selectionQuote.click();
       const submittedDraft = await readDraft();
-      assert.deepEqual(submittedDraft.composerReferences?.map(({ text }) => text), [wholeQuote, paragraphQuote]);
+      assert.deepEqual(
+        submittedDraft.composerReferences?.map(({ text }) => text),
+        [wholeQuote, paragraphQuote],
+      );
       assert.equal(submittedDraft.text, `${userText}\n\n${wholeQuote}\n\n${paragraphQuote}\n\n`);
       await input.dispatchEvent('compositionstart');
       await page.keyboard.press('Enter');
@@ -1136,7 +1150,11 @@ test(
       const { count } = await scrollHeightReads.jsonValue();
       await scrollHeightReads.dispose();
       await input.evaluate((element) => Reflect.deleteProperty(element, 'scrollHeight'));
-      assert.equal(count, 0, 'Contenteditable sizing should not synchronously read scroll geometry');
+      assert.equal(
+        count,
+        0,
+        'Contenteditable sizing should not synchronously read scroll geometry',
+      );
       const readHeight = () => input.evaluate((element) => element.clientHeight);
       const initialHeight = await readHeight();
       await input.fill('first\nsecond\nthird\nfourth');

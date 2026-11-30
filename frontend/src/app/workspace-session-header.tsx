@@ -1,7 +1,7 @@
 /**
  * @file 渲染会话顶部的代理版本、工作树状态与分叉来源栏。
  * @implementation 将会话头部元信息与操作按钮从 Workspace 主布局组件拆出。
- * @updated 2026-11-27T12:48:00-06:00
+ * @updated 2026-11-30T15:20:00+08:00
  */
 import type { Session } from '@shared/types';
 import { GitBranch } from 'lucide-react';
@@ -21,9 +21,16 @@ export function WorkspaceSessionBranch({
   onOpen: () => void;
 }) {
   const { t } = useUiTranslation('git');
-  const projectBranch = useProjectGitBranch(project.id, !workspace && project.available);
-  const branch = workspace?.state === 'ready' ? workspace.branch : projectBranch;
-  if (branch === undefined) return null;
+  const projectBranch = useProjectGitBranch(
+    project?.id ?? '',
+    Boolean(project && !workspace && project.available),
+  );
+  const branch = !project
+    ? undefined
+    : workspace?.state === 'ready'
+      ? workspace.branch
+      : projectBranch;
+  if (!project || branch === undefined) return null;
   const label = branch === null ? t('worktree.detached') : branch;
   const description = t('worktree.currentBranch', { branch: label });
   return (

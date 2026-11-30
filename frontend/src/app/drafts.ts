@@ -1,7 +1,7 @@
 /**
  * @file 管理会话草稿、运行偏好与消息提交。
  * @implementation 持久化行内引用，提交时携带正文、幂等键和精确扩展版本；规划提交另带模式版本。
- * @updated 2026-11-30T04:01:45+08:00
+ * @updated 2026-11-30T15:10:00+08:00
  */
 import {
   composerTextLimit,
@@ -15,7 +15,11 @@ import {
   type Draft,
   type ExtensionSelection,
 } from '@shared/types';
-import { composerReferencesSchema, leadingSlashSelection, matchComposerReferences } from '@shared/composer-references';
+import {
+  composerReferencesSchema,
+  leadingSlashSelection,
+  matchComposerReferences,
+} from '@shared/composer-references';
 import { appendInlineQuote } from '@/features/chat/composer-policy';
 import { draftSelectionLimit } from '@/features/extensions/inheritance-model';
 import { parseSearchChargeLimit } from '@/features/chat/run-mode';
@@ -74,6 +78,7 @@ export const storage = {
     }
   },
 };
+export const standaloneDraftKey = 'standalone';
 const projectDraftKey = (projectId: string) => `atelier-new-session:${projectId}`;
 const windowDraftIds = new Map<string, string>();
 
@@ -134,8 +139,13 @@ function lane(id: string) {
 function localDraft(id: string): Partial<Draft> {
   try {
     const draft = JSON.parse(storage.get(key(id)) ?? '{}') as Partial<Draft>;
-    if ('messageQuotes' in draft) draft.messageQuotes = messageQuotesSchema.safeParse(draft.messageQuotes).data;
-    if ('composerReferences' in draft) draft.composerReferences = matchComposerReferences(draft.text ?? '', composerReferencesSchema.safeParse(draft.composerReferences).data);
+    if ('messageQuotes' in draft)
+      draft.messageQuotes = messageQuotesSchema.safeParse(draft.messageQuotes).data;
+    if ('composerReferences' in draft)
+      draft.composerReferences = matchComposerReferences(
+        draft.text ?? '',
+        composerReferencesSchema.safeParse(draft.composerReferences).data,
+      );
     return draft;
   } catch {
     return {};
@@ -188,7 +198,10 @@ function flushLocalDraft(id: string, save: SaveLane) {
   const draft = save.pendingLocal;
   save.pendingLocal = undefined;
   if (!draft) return;
-  storage.set(key(id), JSON.stringify(isNewSessionDraft(id) ? { ...draft, attachmentIds: [] } : draft));
+  storage.set(
+    key(id),
+    JSON.stringify(isNewSessionDraft(id) ? { ...draft, attachmentIds: [] } : draft),
+  );
 }
 
 if (typeof window !== 'undefined') {
@@ -197,7 +210,12 @@ if (typeof window !== 'undefined') {
   });
 }
 
-export function updateDraft(id: string, update: DraftUpdate, server?: Draft, flush: boolean | 'typing' = false) {
+export function updateDraft(
+  id: string,
+  update: DraftUpdate,
+  server?: Draft,
+  flush: boolean | 'typing' = false,
+) {
   const draft = persistedDraft(
     typeof update === 'function' ? update(readDraft(id, server)) : update,
   );
@@ -242,6 +260,7 @@ export async function submitDraft(
   nativeExecution = false,
   sideChatMode?: import('@shared/side-chat').SideChatMode,
   plan?: { expectedVersion: string | null; planning: boolean },
+  workspaceFree = false,
 ) {
   if (store.getState().workspace.submitting[id]) return;
   const save = lane(id);
@@ -249,35 +268,61 @@ export async function submitDraft(
   flushLocalDraft(id, save);
   const draftFingerprint = JSON.stringify(draft);
   const searchChargeLimit = store.getState().workspace.searchChargeLimits[id];
-  const approvalMode = readonlyProfile || sideChatMode ? undefined : draft.approvalMode;
+  const approvalMode =
+    workspaceFree || readonlyProfile || sideChatMode ? undefined : draft.approvalMode;
   const executionPreference =
-    sideChatMode || (draft.executionPreference === 'native-v1' && (!nativeExecution || readonlyProfile))
+    workspaceFree ||
+    sideChatMode ||
+    (draft.executionPreference === 'native-v1' && (!nativeExecution || readonlyProfile))
       ? 'project-v1'
       : draft.executionPreference;
   const { messageQuotes, composerReferences, ...input } = draft;
   const slashSelection = leadingSlashSelection(input.text, composerReferences);
   const extensionSelections = slashSelection
-    ? [...(input.extensionSelections ?? []).filter(({ id }) => id !== slashSelection.id), slashSelection]
+    ? [
+        ...(input.extensionSelections ?? []).filter(({ id }) => id !== slashSelection.id),
+        slashSelection,
+      ]
     : input.extensionSelections;
-  if (sideChatMode !== 'discussion' && extensionSelections && extensionSelections.length > draftSelectionLimit)
-    throw new Error(getTranslator('extensions')('inheritance.selectionLimit', { count: draftSelectionLimit }));
+  if (
+    sideChatMode !== 'discussion' &&
+    extensionSelections &&
+    extensionSelections.length > draftSelectionLimit
+  )
+    throw new Error(
+      getTranslator('extensions')('inheritance.selectionLimit', { count: draftSelectionLimit }),
+    );
   const text = formatMessageText(input.text, messageQuotes);
   if (text.length > composerTextLimit)
     throw new Error(getTranslator('navigation')('drafts.inputTooLong'));
-  const payload: Omit<SessionMessageBody, 'idempotencyKey'> = {
-    ...input,
-    text,
-    extensionSelections,
-    ...(slashSelection && sideChatMode !== 'discussion' ? { slashSelectionId: slashSelection.id } : {}),
-    ...(sideChatMode === 'discussion' ? { contextPaths: [], extensionSelections: undefined } : {}),
-    mode: readonlyProfile ? 'readonly' : draft.mode,
-    model: draft.model ?? defaultModel,
-    approvalMode: plan?.planning ? undefined : approvalMode,
-    executionPreference,
-    ...(approvalMode && !plan?.planning
-      ? { maxSearchChargeFen: parseSearchChargeLimit(searchChargeLimit ?? '0') }
-      : {}),
-  };
+  const payload: Omit<SessionMessageBody, 'idempotencyKey'> = workspaceFree
+    ? {
+        text,
+        mode: 'readonly',
+        model: draft.model ?? defaultModel,
+        effort: draft.effort,
+        contextPaths: [],
+        attachmentIds: [],
+        executionPreference: 'project-v1',
+      }
+    : {
+        ...input,
+        text,
+        extensionSelections,
+        ...(slashSelection && sideChatMode !== 'discussion'
+          ? { slashSelectionId: slashSelection.id }
+          : {}),
+        ...(sideChatMode === 'discussion'
+          ? { contextPaths: [], extensionSelections: undefined }
+          : {}),
+        mode: readonlyProfile ? 'readonly' : draft.mode,
+        model: draft.model ?? defaultModel,
+        approvalMode: plan?.planning ? undefined : approvalMode,
+        executionPreference,
+        ...(approvalMode && !plan?.planning
+          ? { maxSearchChargeFen: parseSearchChargeLimit(searchChargeLimit ?? '0') }
+          : {}),
+      };
   const fingerprint = JSON.stringify(payload);
   if (save.attempt?.fingerprint !== fingerprint)
     save.attempt = { fingerprint, key: crypto.randomUUID() };
@@ -304,7 +349,14 @@ export async function submitDraft(
         executionPreference,
         model: draft.model,
         effort: draft.effort,
-        extensionSelections: sideChatMode === 'discussion' ? draft.extensionSelections : retainedSkillSelections(receipt.extensions).filter(({ id }) => id !== slashSelection?.id || draft.extensionSelections?.some((selection) => selection.id === id)),
+        extensionSelections:
+          sideChatMode === 'discussion'
+            ? draft.extensionSelections
+            : retainedSkillSelections(receipt.extensions).filter(
+                ({ id }) =>
+                  id !== slashSelection?.id ||
+                  draft.extensionSelections?.some((selection) => selection.id === id),
+              ),
       });
     }
     save.attempt = undefined;

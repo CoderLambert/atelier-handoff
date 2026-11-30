@@ -1,7 +1,7 @@
 /**
  * @file 聚合会话与从消息派生的分支。
  * @implementation 使用来源 ID 组织项目内的会话，保留搜索命中的祖先，按各组最新活动排序。
- * @updated 2026-11-21T19:45:00+08:00
+ * @updated 2026-11-30T15:10:00+08:00
  */
 import type { Project, Session } from '@shared/types';
 
@@ -111,6 +111,7 @@ export function buildProjectSessionGroups(
   const projectsById = new Map(projects.map((project) => [project.id, project]));
   for (const project of projectsById.values()) byProject.set(project.id, []);
   for (const session of sessions) {
+    if (session.projectId === null) continue;
     const group = byProject.get(session.projectId);
     if (group) group.push(session);
     else byProject.set(session.projectId, [session]);
@@ -137,6 +138,25 @@ export function buildProjectSessionGroups(
       (a, b) =>
         b.latestActivity.localeCompare(a.latestActivity) || a.projectId.localeCompare(b.projectId),
     );
+}
+
+export interface StandaloneSessionGroup {
+  nodes: SessionNode[];
+  sessionCount: number;
+  archivedCount: number;
+}
+
+/** Strictly collect only projectless sessions (projectId === null); never absorb orphan or assistant sessions. */
+export function buildStandaloneSessionGroup(
+  sessions: readonly Session[],
+  query: string,
+): StandaloneSessionGroup {
+  const entries = sessions.filter((session) => session.projectId === null);
+  return {
+    nodes: buildSessionTree(entries, query),
+    sessionCount: entries.length,
+    archivedCount: entries.filter((session) => session.status === 'archived').length,
+  };
 }
 
 export interface SessionTreePagination {

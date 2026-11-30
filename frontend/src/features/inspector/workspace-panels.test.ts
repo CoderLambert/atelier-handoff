@@ -78,7 +78,7 @@ const value: Snapshot = {
 const ready: Bootstrap = {
   csrfToken: 'fixture',
   cursor: 0,
-  projects: [value.project],
+  projects: [value.project!],
   sessions: [value.session],
   runs: value.runs,
   artifacts: [],
@@ -185,7 +185,7 @@ test(
               worktrees: [
                 {
                   id: projectId,
-                  path: value.project.path,
+                  path: value.project!.path,
                   branch: 'live-checkout',
                   head: null,
                   scope: 'project',

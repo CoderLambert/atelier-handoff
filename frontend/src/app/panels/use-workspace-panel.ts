@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航和焦点。
  * @implementation 统一管理右栏布局与焦点；有符合条件的新评审时按修订自动预览，不打断 Git 或定时任务。
- * @updated 2026-11-30T10:25:47+08:00
+ * @updated 2026-11-30T15:20:00+08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
@@ -94,7 +94,13 @@ export function useWorkspacePanel({
     }
   }, [planRequest, sessionId]);
   const planPanel = planRequest?.instance.target.sessionId === sessionId ? planRequest : undefined;
-  const activePanel = gitBoard ? 'git' : schedulePanel ? 'schedule' : planPanel ? 'plan' : route.routePanel;
+  const activePanel = gitBoard
+    ? 'git'
+    : schedulePanel
+      ? 'schedule'
+      : planPanel
+        ? 'plan'
+        : route.routePanel;
   const panelKey =
     gitBoard?.instance.instanceId ??
     schedulePanel?.instance.instanceId ??
@@ -108,41 +114,62 @@ export function useWorkspacePanel({
     snapshot,
   );
 
-  const planProjectId = snapshot?.session.id === sessionId ? snapshot?.project.id : undefined;
-  const showPlan = useCallback((target: Parameters<OpenPlanPreview>[0], trigger?: HTMLButtonElement) => {
-    if (busyRef.current || target.sessionId !== sessionId || !planProjectId) return false;
-    const instanceId = planPreviewIdentity(target);
-    planReturnLayout.current ??= { collapsed: collapsedPanel, expanded: expandedPanel };
-    dispatch(actions.setDrawer(undefined));
-    gitSelection.current = undefined;
-    setGitBoard(undefined);
-    setSchedulePanel(undefined);
-    planTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    setCollapsedPanel(undefined);
-    setPlanRequest({
-      instance: { instanceId, panelId: 'atelier.plan', target: { scope: 'session', sessionId, projectId: planProjectId } },
-      runId: target.runId,
-      revision: target.revision,
-      automatic: !trigger,
-    });
-    return true;
-  }, [collapsedPanel, dispatch, expandedPanel, planProjectId, sessionId]);
+  const planProjectId = snapshot?.session.id === sessionId ? snapshot?.project?.id : undefined;
+  const showPlan = useCallback(
+    (target: Parameters<OpenPlanPreview>[0], trigger?: HTMLButtonElement) => {
+      if (busyRef.current || target.sessionId !== sessionId || !planProjectId) return false;
+      const instanceId = planPreviewIdentity(target);
+      planReturnLayout.current ??= { collapsed: collapsedPanel, expanded: expandedPanel };
+      dispatch(actions.setDrawer(undefined));
+      gitSelection.current = undefined;
+      setGitBoard(undefined);
+      setSchedulePanel(undefined);
+      planTrigger.current =
+        trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      setCollapsedPanel(undefined);
+      setPlanRequest({
+        instance: {
+          instanceId,
+          panelId: 'atelier.plan',
+          target: { scope: 'session', sessionId, projectId: planProjectId },
+        },
+        runId: target.runId,
+        revision: target.revision,
+        automatic: !trigger,
+      });
+      return true;
+    },
+    [collapsedPanel, dispatch, expandedPanel, planProjectId, sessionId],
+  );
 
-  const reviewingRun = autoPreviewPlans && snapshot?.session.status === 'active'
-    ? snapshot.runs.findLast((run) => activeStatuses.includes(run.status) && run.livePlan?.phase === 'planning')
-    : undefined;
+  const reviewingRun =
+    autoPreviewPlans && snapshot?.session.status === 'active'
+      ? snapshot.runs.findLast(
+          (run) => activeStatuses.includes(run.status) && run.livePlan?.phase === 'planning',
+        )
+      : undefined;
   const latestRevision = reviewingRun?.livePlan?.revisions.at(-1);
   const reviewRunId = reviewingRun?.id;
   const reviewRevision = latestRevision?.state === 'review' ? latestRevision.revision : undefined;
   const openPlanId = planPanel?.instance.instanceId;
   useEffect(() => {
     // Do not dismiss a Git or scheduling surface to bring up a background review.
-    if (!sessionId || !reviewRunId || !reviewRevision || gitBoard || schedulePanel || gitBusy) return;
+    if (!sessionId || !reviewRunId || !reviewRevision || gitBoard || schedulePanel || gitBusy)
+      return;
     const target = { sessionId, runId: reviewRunId, revision: reviewRevision };
     const id = planPreviewIdentity(target);
     if (autoPreviewedPlan.current.get(sessionId) === id) return;
     if (openPlanId === id || showPlan(target)) autoPreviewedPlan.current.set(sessionId, id);
-  }, [gitBoard, gitBusy, openPlanId, reviewRevision, reviewRunId, schedulePanel, sessionId, showPlan]);
+  }, [
+    gitBoard,
+    gitBusy,
+    openPlanId,
+    reviewRevision,
+    reviewRunId,
+    schedulePanel,
+    sessionId,
+    showPlan,
+  ]);
 
   function restorePlanFocus() {
     const trigger = planTrigger.current;
@@ -182,7 +209,7 @@ export function useWorkspacePanel({
       project: target,
       tab,
       tree:
-        target && snapshot?.project.id === target.id && snapshot.workspace?.mode === 'linked'
+        target && snapshot?.project?.id === target.id && snapshot.workspace?.mode === 'linked'
           ? snapshot.workspace.id
           : undefined,
     });
@@ -299,7 +326,7 @@ export function useWorkspacePanel({
     if (
       route.routePanel !== 'terminal' &&
       capabilities.data?.supported &&
-      snapshot &&
+      snapshot?.project &&
       sessionId &&
       terminalCanCreate
     ) {

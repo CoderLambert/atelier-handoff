@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
  * @implementation 按会话提供草稿与稳定的操作回调，支持注入草稿首发动作，内聚停止、重试和消息分支或回退。
- * @updated 2026-11-28T15:51:00+08:00
+ * @updated 2026-11-30T15:20:00+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
@@ -46,8 +46,12 @@ function sameDraftShell(a?: Draft, b?: Draft) {
   if (!a || !b) return false;
   const { text: left, composerReferences: _leftReferences, ...leftShell } = a;
   const { text: right, composerReferences: _rightReferences, ...rightShell } = b;
-  return shallowEqual(leftShell, rightShell) && Boolean(left) === Boolean(right) &&
-    hasComposerInstruction(a) === hasComposerInstruction(b) && draftOverflows(a) === draftOverflows(b);
+  return (
+    shallowEqual(leftShell, rightShell) &&
+    Boolean(left) === Boolean(right) &&
+    hasComposerInstruction(a) === hasComposerInstruction(b) &&
+    draftOverflows(a) === draftOverflows(b)
+  );
 }
 
 export default function SessionChat({
@@ -104,6 +108,7 @@ export default function SessionChat({
   const { t } = useUiTranslation('chat');
   const { t: tWorkbench } = useUiTranslation('workbench');
   const { id, draft: serverDraft } = snapshot.session;
+  const workspaceFree = snapshot.project === null;
   const hasWorkspace = Boolean(snapshot.workspace);
 
   useEffect(() => {
@@ -132,15 +137,18 @@ export default function SessionChat({
 
   const getDraft = useCallback(() => readDraft(id, serverDraft), [id, serverDraft]);
   const fallback = useMemo(getDraft, [getDraft]);
-  const subscribeDraft = useCallback((notify: () => void) => {
-    let previous = store.getState().workspace.drafts[id];
-    return store.subscribe(() => {
-      const current = store.getState().workspace.drafts[id];
-      if (current === previous) return;
-      previous = current;
-      notify();
-    });
-  }, [id]);
+  const subscribeDraft = useCallback(
+    (notify: () => void) => {
+      let previous = store.getState().workspace.drafts[id];
+      return store.subscribe(() => {
+        const current = store.getState().workspace.drafts[id];
+        if (current === previous) return;
+        previous = current;
+        notify();
+      });
+    },
+    [id],
+  );
   const nativeAvailable = !sideChatMode && isNativeAvailable(snapshot, nativeExecution);
   const sideChatWritable =
     snapshot.workspace?.mode === 'linked' && snapshot.workspace.state === 'ready';
@@ -192,19 +200,28 @@ export default function SessionChat({
     (mode: ComposerMode) => {
       if (store.getState().workspace.submitting[id]) return;
       if (readonlyProfile && mode !== 'readonly') return;
+      if (workspaceFree) return;
       if (sideChatMode && mode !== 'readonly' && mode !== 'edit') return;
       if (mode === 'native' && !nativeAvailable) return;
       if (mode !== 'automatic') store.dispatch(actions.setSearchChargeLimit({ id }));
       updateDraft(id, (previous) => withComposerMode(previous, mode), serverDraft, true);
     },
-    [id, nativeAvailable, readonlyProfile, serverDraft, sideChatMode],
+    [id, nativeAvailable, readonlyProfile, serverDraft, sideChatMode, workspaceFree],
   );
 
   const desktopCommands = Boolean(
-    planCapability && !sideChatMode && !sendDraft && snapshot.canFork !== false &&
-    !snapshot.session.origin && !snapshot.session.creatingFork && snapshot.project.id !== channelAssistantProjectId,
+    planCapability &&
+    !sideChatMode &&
+    !sendDraft &&
+    snapshot.canFork !== false &&
+    !snapshot.session.origin &&
+    !snapshot.session.creatingFork &&
+    snapshot.project !== null &&
+    snapshot.project.id !== channelAssistantProjectId,
   );
-  const expectedPlanModeVersion = desktopCommands ? snapshot.session.planMode?.version ?? null : undefined;
+  const expectedPlanModeVersion = desktopCommands
+    ? (snapshot.session.planMode?.version ?? null)
+    : undefined;
   const planning = desktopCommands && targetPlanMode(snapshot.session.planMode) === 'on';
   const send = useCallback(
     async (insertIntoRunId?: string) => {
@@ -219,7 +236,10 @@ export default function SessionChat({
           defaultModel || undefined,
           nativeAvailable,
           sideChatMode,
-          expectedPlanModeVersion === undefined ? undefined : { expectedVersion: expectedPlanModeVersion, planning },
+          expectedPlanModeVersion === undefined
+            ? undefined
+            : { expectedVersion: expectedPlanModeVersion, planning },
+          workspaceFree,
         );
       } catch (error) {
         if (hasWorkspace || sideChatMode || expectedPlanModeVersion !== undefined)
@@ -264,6 +284,7 @@ export default function SessionChat({
       serverDraft,
       sideChatMode,
       t,
+      workspaceFree,
     ],
   );
 

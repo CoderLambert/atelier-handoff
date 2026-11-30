@@ -1,7 +1,7 @@
 /**
  * @file 派生输入区和队列的使用条件，校验草稿引用。
  * @implementation 从会话快照推导目录、模式及插话目标，按引用来源去重并用发送正文的实际长度校验追加。
- * @updated 2026-11-27T18:34:46+08:00
+ * @updated 2026-11-30T15:20:00+08:00
  */
 import type { Snapshot } from '@/api/types';
 import {
@@ -23,11 +23,11 @@ import { composerMode } from './run-mode';
 
 type NativeScope = {
   agent?: Pick<AgentSessionInfo, 'mode'>;
-  session: Pick<Snapshot['session'], 'id' | 'agentRevisionId'>;
+  session: Pick<Snapshot['session'], 'id' | 'agentRevisionId'> & { projectId?: string | null };
 };
 type DirectoryScope = {
   workspace?: Pick<NonNullable<Snapshot['workspace']>, 'state'>;
-  project: Pick<Snapshot['project'], 'available'>;
+  project: Pick<NonNullable<Snapshot['project']>, 'available'> | null;
 };
 type ComposerRun = Pick<Run, 'id' | 'sessionId' | 'status'>;
 type ComposerSnapshot<T extends ComposerRun> = NativeScope &
@@ -42,11 +42,11 @@ type ComposerSnapshot<T extends ComposerRun> = NativeScope &
   };
 
 export function isNativeAvailable({ agent, session }: NativeScope, nativeExecution: boolean) {
-  return nativeExecution && !agent && !session.agentRevisionId;
+  return nativeExecution && session.projectId !== null && !agent && !session.agentRevisionId;
 }
 
 export function isDirectoryAvailable({ workspace, project }: DirectoryScope) {
-  return workspace ? workspace.state === 'ready' : project.available;
+  return workspace ? workspace.state === 'ready' : (project?.available ?? true);
 }
 
 export function findActiveRun<T extends Pick<Run, 'status'>>(
@@ -118,7 +118,10 @@ export function appendDraftQuote(
   return { status: 'added', messageQuotes };
 }
 
-export function appendInlineQuote(draft: Draft, quote: MessageQuote):
+export function appendInlineQuote(
+  draft: Draft,
+  quote: MessageQuote,
+):
   | { status: 'added'; patch: Pick<Draft, 'text' | 'composerReferences'> }
   | { status: 'duplicate' | 'limit' | 'tooLong' } {
   const check = appendDraftQuote(draft, quote);
@@ -128,20 +131,37 @@ export function appendInlineQuote(draft: Draft, quote: MessageQuote):
   const text = formatMessageText('', [quote]);
   const id = quote.sourceMessageId ?? (quote.file ? undefined : quote.id);
   if (existing.some((item) => item.text === text && item.id === id)) return { status: 'duplicate' };
-  if (existing.length + (draft.messageQuotes?.length ?? 0) >= messageQuoteLimit || references.length >= 128)
+  if (
+    existing.length + (draft.messageQuotes?.length ?? 0) >= messageQuoteLimit ||
+    references.length >= 128
+  )
     return { status: 'limit' };
   const prefix = draft.text ? `${draft.text.replace(/\n{0,2}$/u, '')}\n\n` : '';
   const next = `${prefix}${text}\n\n`;
-  if (formatMessageText(next, draft.messageQuotes).length > composerTextLimit) return { status: 'tooLong' };
+  if (formatMessageText(next, draft.messageQuotes).length > composerTextLimit)
+    return { status: 'tooLong' };
   return {
     status: 'added',
-    patch: { text: next, composerReferences: [...references, {
-      kind: 'quote', start: prefix.length, end: prefix.length + text.length, text, ...(id ? { id } : {}),
-    }] },
+    patch: {
+      text: next,
+      composerReferences: [
+        ...references,
+        {
+          kind: 'quote',
+          start: prefix.length,
+          end: prefix.length + text.length,
+          text,
+          ...(id ? { id } : {}),
+        },
+      ],
+    },
   };
 }
 
-export function hasComposerInstruction({ text, composerReferences }: Pick<Draft, 'text' | 'composerReferences'>) {
+export function hasComposerInstruction({
+  text,
+  composerReferences,
+}: Pick<Draft, 'text' | 'composerReferences'>) {
   let start = 0;
   for (const reference of composerReferences ?? []) {
     if (reference.kind !== 'quote') continue;
