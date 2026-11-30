@@ -1,7 +1,7 @@
 /**
  * @file 将本地 Lexical 实例绑定到会话输入的可编辑元素。
- * @implementation 保留原生输入，捕获 Enter 或 Tab 时先提交待处理编辑，不触发逐键 React 更新。
- * @updated 2026-11-30T02:24:23+08:00
+ * @implementation 保留原生输入并向运行时同步可选高亮规则；捕获 Enter 或 Tab 时先提交待处理编辑。
+ * @updated 2026-11-30T10:25:47+08:00
  */
 import { forwardRef, useImperativeHandle, useLayoutEffect, useState, useRef, type HTMLAttributes } from 'react';
 import { createComposerEditorRuntime } from './runtime';

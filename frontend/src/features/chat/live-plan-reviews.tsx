@@ -1,7 +1,7 @@
 /**
  * @file 在对话轮展示当前方案评审与历史修订入口。
- * @implementation 仅从 Run 读取修订状态，决定固定到当前修订；反馈失败后保留输入。
- * @updated 2026-11-30T03:31:00+08:00
+ * @implementation 按服务端状态和权限区分可操作评审与单行历史；决定绑定运行和修订，反馈失败后保留输入。
+ * @updated 2026-11-30T10:25:47+08:00
  */
 import { useId, useRef, useState } from 'react';
 import { PanelRightOpen } from 'lucide-react';

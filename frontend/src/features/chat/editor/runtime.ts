@@ -1,7 +1,7 @@
 /**
  * @file 管理会话编辑器的 Lexical 实例、编辑命令和纯文本读写。
- * @implementation 文档和选区留在本地，原子引用和捕获阶段提交均使用规范化纯文本。
- * @updated 2026-11-30T02:24:23+08:00
+ * @implementation 在本地维护文档、选区和原子引用；从纯文本投影更新可选高亮，避免干预输入法组合。
+ * @updated 2026-11-30T10:25:47+08:00
  */
 import { createEmptyHistoryState, registerHistory } from '@lexical/history';
 import { registerPlainText } from '@lexical/plain-text';

@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航和焦点。
- * @implementation 管理工作区右栏和焦点；方案预览按会话及修订标识，关闭后恢复原布局和触发焦点。
- * @updated 2026-11-30T04:01:45+08:00
+ * @implementation 统一管理右栏布局与焦点；有符合条件的新评审时按修订自动预览，不打断 Git 或定时任务。
+ * @updated 2026-11-30T10:25:47+08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';

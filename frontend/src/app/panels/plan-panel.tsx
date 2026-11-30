@@ -1,7 +1,7 @@
 /**
  * @file 在工作区右侧以只读方式预览固定的方案修订。
- * @implementation 复用标准布局操作和 Markdown 渲染器，正文通过会话与修订键读取。
- * @updated 2026-11-30T03:31:00+08:00
+ * @implementation 按会话、运行与修订读取正文，复用 Markdown 和面板布局；自动停靠时不抢焦点。
+ * @updated 2026-11-30T10:25:47+08:00
  */
 import { useEffect, useRef } from 'react';
 import { ClipboardList, X } from 'lucide-react';
