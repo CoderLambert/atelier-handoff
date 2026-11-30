@@ -3,7 +3,7 @@
  * @implementation 常规列表只读可见性，父会话列表联查子会话标题；冻结正文仅经运行时仓储取出。
  * @updated 2026-11-29T23:56:00+08:00
  */
-import { and, desc, eq, getTableColumns } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, notExists } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import {
   sideChatSeedSchema,
@@ -14,6 +14,7 @@ import {
 import { AppError } from '../../../shared/errors.js';
 import { decodeRecord, records } from '../mappers/session-records.js';
 import { sessions } from '../schema/session-snapshot.js';
+import { sessionDeletionMembers } from '../schema/session-deletion.js';
 import { sideChats } from '../schema/side-chats.js';
 
 function decode(row: typeof sideChats.$inferSelect): SideChatRecord {
@@ -28,6 +29,13 @@ const childOf = (parentId: string) =>
   and(eq(parentSessionId, parentId), eq(sideChats.promoted, false));
 
 export function sideChatRepository(db: BetterSQLite3Database) {
+  const visibleChild = () =>
+    notExists(
+      db
+        .select({ id: sessionDeletionMembers.sessionId })
+        .from(sessionDeletionMembers)
+        .where(eq(sessionDeletionMembers.sessionId, sessionId)),
+    );
   return {
     get(id: string): SideChatRecord | undefined {
       const row = db.select().from(sideChats).where(eq(sessionId, id)).get();
@@ -46,9 +54,16 @@ export function sideChatRepository(db: BetterSQLite3Database) {
       return db
         .select({ sessionId })
         .from(sideChats)
-        .where(childOf(parentId))
+        .where(and(childOf(parentId), visibleChild()))
         .all()
         .map((row) => row.sessionId);
+    },
+    countPromotedChildren(parentId: string): number {
+      return db
+        .select({ sessionId })
+        .from(sideChats)
+        .where(and(eq(parentSessionId, parentId), eq(sideChats.promoted, true), visibleChild()))
+        .all().length;
     },
     listThreads(parentId: string, expectedProjectId: string): SideChatInfo[] {
       return db
@@ -64,7 +79,7 @@ export function sideChatRepository(db: BetterSQLite3Database) {
         })
         .from(sideChats)
         .innerJoin(sessions, eq(sessions.id, sessionId))
-        .where(and(childOf(parentId), eq(projectId, expectedProjectId)))
+        .where(and(childOf(parentId), eq(projectId, expectedProjectId), visibleChild()))
         .orderBy(desc(createdAt), desc(sessionId))
         .all()
         .flatMap(({ sessionData, ...thread }) => {

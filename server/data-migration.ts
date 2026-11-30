@@ -288,6 +288,8 @@ async function validateStaged(path: string) {
         );
       throw error;
     }
+    if (store.repos.sessionDeletion.hasPending())
+      throw new AppError('SESSION_CLEANUP_PENDING', '请先在原工作台完成会话清理后再迁入。', 409);
     await verifyCommitMigration(path, store);
     const projects = store.list('projects');
     const sessions = store.list('sessions');

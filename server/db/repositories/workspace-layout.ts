@@ -4,6 +4,8 @@
  * @updated 2026-11-22T00:00:00+08:00
  */
 import { eq } from 'drizzle-orm';
+import { sessionDeletionRepository } from './session-deletion.js';
+import { AppError } from '../../../shared/errors.js';
 import { isWorkspaceLocation, workspaceSessionId } from '../../../shared/workspace-location.js';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
@@ -43,10 +45,19 @@ export function workspaceLayoutRepository(db: BetterSQLite3Database) {
       const id = readValue(lastSessionKey);
       return id ? workspaceSessionId(`/sessions/${id}`) : undefined;
     },
+    clearSessionLocation(id: string): void {
+      const location = readValue(locationKey);
+      if (location && workspaceSessionId(location) === id)
+        db.delete(settings).where(eq(settings.key, locationKey)).run();
+      if (readValue(lastSessionKey) === id)
+        db.delete(settings).where(eq(settings.key, lastSessionKey)).run();
+    },
     saveLocation(path: string) {
       db.transaction(() => {
-        saveValue(locationKey, path);
         const id = workspaceSessionId(path);
+        if (id && sessionDeletionRepository(db).contains(id))
+          throw new AppError('NOT_FOUND', '会话不存在。', 404);
+        saveValue(locationKey, path);
         if (id) saveValue(lastSessionKey, id);
       });
       return { path };

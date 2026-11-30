@@ -3,6 +3,8 @@
  * @implementation 以具名操作表达入队、队首领取、优先、实时插入投递、撤回和恢复，所有状态转换带归属谓词并返回受影响行数。
  * @updated 2026-11-27T20:10:00+08:00
  */
+import { sessionDeletionRepository } from './session-deletion.js';
+import { AppError } from '../../../shared/errors.js';
 import { and, asc, desc, eq, isNull, or } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { pendingMessages as table } from '../schema/message-queue.js';
@@ -46,6 +48,8 @@ export function messageQueueRepository(db: BetterSQLite3Database) {
       return db.select().from(table).where(eq(table.requestKey, key)).get();
     },
     enqueue(entry: NewPendingMessage): void {
+      if (sessionDeletionRepository(db).contains(entry.sessionId))
+        throw new AppError('SESSION_DELETING', '会话正在删除或已删除。', 409);
       const paused = db
         .select({ seq: table.seq })
         .from(table)

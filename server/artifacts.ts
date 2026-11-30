@@ -1,6 +1,6 @@
 /**
  * @file 管理会话附件、交付物与工具结果的本地原件。
- * @implementation 限定文件类型、大小和路径，在写入前后核对发布范围，读取时复核原件指纹，同时管理附件、工具回执和 SDK Bash 日志。
+ * @implementation 校验文件和会话归属，管理附件、交付物及 Bash 日志，并委托适配器清理会话自有文件。
  * @updated 2026-11-30T14:30:00+08:00
  */
 import { randomUUID } from 'node:crypto';
@@ -39,6 +39,7 @@ import {
 } from '../shared/types.js';
 import { Store } from './store.js';
 import { fingerprint, mimeFor, resolveProjectPath, safeName, textExtensions } from './files.js';
+import { deleteSessionOwnedFiles, isSessionFileUuid } from './session-owned-files.js';
 
 const MAX_TEXT_ARTIFACT = 1024 * 1024;
 const MAX_PDF_ARTIFACT = 16 * 1024 * 1024;
@@ -115,7 +116,7 @@ export class FileRecords {
     return new FileRecords(this.store, check);
   }
   private path(kind: 'artifacts' | 'attachments', id: string): string {
-    if (!/^[a-f0-9-]{36}$/.test(id)) throw new AppError('NOT_FOUND', '文件记录不存在。', 404);
+    if (!isSessionFileUuid(id)) throw new AppError('NOT_FOUND', '文件记录不存在。', 404);
     return join(this.store.directory, kind, id);
   }
   async upload(sessionId: string, name: string, contentBase64: string) {
@@ -169,7 +170,13 @@ export class FileRecords {
       flag: 'wx',
       mode: 0o600,
     });
-    this.store.put('attachments', attachment);
+    try {
+      this.store.put('attachments', attachment);
+    } catch (error) {
+      // The file write can finish after the deletion mark rejected the new record.
+      await unlink(this.path('attachments', attachment.id));
+      throw error;
+    }
     this.store.event('session-' + sessionId, sessionId, 'attachment.created', {
       attachmentId: attachment.id,
     });
@@ -248,21 +255,26 @@ export class FileRecords {
     }
   }
   attachmentFile(id: string, sessionId: string) {
+    this.store.get('sessions', sessionId);
     const attachment = this.store.get('attachments', id);
     if (attachment.sessionId !== sessionId || attachment.removed)
       throw new AppError('CONTEXT_DENIED', '附件不属于当前会话或已移除。', 403);
     return { attachment, path: this.path('attachments', id) };
   }
   async attachmentContent(id: string, sessionId: string) {
-    const { attachment, path } = this.attachmentFile(id, sessionId);
-    return { attachment, bytes: await readFile(path) };
+    const { path } = this.attachmentFile(id, sessionId);
+    const bytes = await readFile(path).catch((error: unknown) => {
+      this.attachmentFile(id, sessionId);
+      throw error;
+    });
+    return { attachment: this.attachmentFile(id, sessionId).attachment, bytes };
   }
   async removeAttachment(id: string, sessionId: string): Promise<void> {
+    const session = this.store.get('sessions', sessionId);
     const item = this.store.get('attachments', id);
     if (item.sessionId !== sessionId)
       throw new AppError('CONTEXT_DENIED', '附件不属于当前会话。', 403);
     this.store.update('attachments', id, { removed: true });
-    const session = this.store.get('sessions', sessionId);
     this.store.update('sessions', sessionId, {
       draft: {
         ...session.draft,
@@ -374,16 +386,21 @@ export class FileRecords {
   async content(id: string) {
     const artifact = this.store.get('artifacts', id);
     this.store.get('sessions', artifact.sessionId);
+    let bytes: Buffer;
     try {
-      const bytes = await readFile(this.path('artifacts', id));
+      bytes = await readFile(this.path('artifacts', id));
       if (fingerprint(bytes) !== artifact.fingerprint) throw new Error('changed');
-      return { artifact, bytes };
     } catch {
+      this.store.get('sessions', artifact.sessionId);
       this.store.update('artifacts', id, { availability: 'unavailable' });
       throw new AppError('ARTIFACT_UNAVAILABLE', '成果文件丢失或版本不匹配。', 409);
     }
+    this.store.get('sessions', artifact.sessionId);
+    return { artifact, bytes };
   }
   saveOutput(id: string, output: string): void {
+    const tool = this.store.get('tools', id);
+    this.store.get('sessions', tool.sessionId);
     mkdirSync(join(this.store.directory, 'tool-output'), {
       recursive: true,
       mode: 0o700,
@@ -467,23 +484,29 @@ export class FileRecords {
       tool.bashLog &&
       ['complete', 'partial'].includes(tool.bashLog.status)
     ) {
+      let text: string;
       try {
-        return await readCapturedBashLog(this.store.directory, fingerprint(id), tool.bashLog);
+        text = await readCapturedBashLog(this.store.directory, fingerprint(id), tool.bashLog);
       } catch {
+        this.store.get('sessions', tool.sessionId);
         throw new AppError(
           'OUTPUT_UNAVAILABLE',
           '已采集的命令日志丢失或损坏，原始回执仍可查看。',
           404,
         );
       }
+      this.store.get('sessions', tool.sessionId);
+      return text;
     }
     let text = tool.output;
     if (tool.outputTruncated) {
       try {
         text = await readFile(join(this.store.directory, 'tool-output', fingerprint(id)), 'utf8');
       } catch {
+        this.store.get('sessions', tool.sessionId);
         throw new AppError('OUTPUT_UNAVAILABLE', '完整工具输出已丢失，短预览仍可查看。', 404);
       }
+      this.store.get('sessions', tool.sessionId);
     }
     if (!display || !['Bash', 'mcp__atelier__run_command', 'run_command'].includes(tool.name))
       return text;
@@ -516,13 +539,8 @@ export class FileRecords {
     return text;
   }
   async deleteSessionFiles(sessionId: string): Promise<void> {
-    for (const tool of this.store.list('tools').filter((tool) => tool.sessionId === sessionId)) {
-      await unlink(join(this.store.directory, 'tool-output', fingerprint(tool.id))).catch(() => {});
-      if (tool.bashLog?.status === 'complete' || tool.bashLog?.status === 'partial')
-        await this.discardBashLog(tool.id);
-    }
-    for (const kind of ['attachments', 'artifacts'] as const)
-      for (const item of this.store.list(kind).filter((item) => item.sessionId === sessionId))
-        await unlink(this.path(kind, item.id)).catch(() => {});
+    await deleteSessionOwnedFiles(this.store.directory, sessionId, (id) =>
+      this.store.repos.sessionDeletion.filesForSession(id),
+    );
   }
 }

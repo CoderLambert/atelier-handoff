@@ -3,6 +3,7 @@
  * @implementation 显示自动进入的侧聊、标签切换和紧凑的加载与错误提示。
  * @updated 2026-11-30T01:30+08:00
  */
+import { useRef } from 'react';
 import { MessagesSquare } from 'lucide-react';
 import { PanelLayoutButtons } from '@/components/panel-layout-buttons';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,7 @@ export default function SideChatPanel(props: SideChatPanelProps) {
 
 function SideChatPanelContent(props: SideChatPanelProps) {
   const { parent } = props;
+  const historyTrigger = useRef<HTMLButtonElement>(null);
   const { t } = useUiTranslation('chat');
   const { list, threads, tabs, selected, canCreate, create, start, retry } =
     useSideChatEntry(props);
@@ -48,6 +50,7 @@ function SideChatPanelContent(props: SideChatPanelProps) {
           onOpen={tabs.open}
           onClose={tabs.close}
           onCreate={start}
+          historyRef={historyTrigger}
         />
         {create.isPending && (
           <p className="side-chat-feedback" role="status">
@@ -90,6 +93,7 @@ function SideChatPanelContent(props: SideChatPanelProps) {
               defaultModel={props.defaultModel}
               onOpenLink={props.onOpenLink}
               onOpenSession={props.onOpenSession}
+              getDeletionFallbackFocus={() => historyTrigger.current}
             />
           </TabsContent>
         ) : list.isSuccess && !create.isPending && !create.error ? (

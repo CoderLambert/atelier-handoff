@@ -303,14 +303,18 @@ test('dual-write, deletion cascade, and project session list read cutover via HT
     assert.deepEqual(listAfterDetach.items, []);
     assert.equal(app.store.get('sessions', draftId).projectId, projectId);
 
-    // 6. Re-attach and delete session -> ON DELETE CASCADE clears project_session_refs
+    // 6. Re-attach and accept deletion and immediately detach project_session_refs
     app.store.projectSessionRefs.attach(projectId, draftId, created1.session.createdAt);
     assert.equal(app.store.projectSessionRefs.has(projectId, draftId), true);
+    const { version } = await fetch(`${origin}/api/sessions/${draftId}/deletion-preview`).then(
+      (r) => r.json(),
+    );
     const delRes = await fetch(`${origin}/api/sessions/${draftId}`, {
       method: 'DELETE',
       headers,
+      body: JSON.stringify({ version }),
     });
-    assert.equal(delRes.status, 200);
+    assert.equal(delRes.status, 202);
     assert.equal(app.store.projectSessionRefs.has(projectId, draftId), false);
     app.store.assertForeignKeyIntegrity();
   } finally {

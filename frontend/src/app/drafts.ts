@@ -339,6 +339,7 @@ export async function submitDraft(
         idempotencyKey: attempt.key,
       },
     });
+    if (saves.get(id) !== save) return result;
     if (!plan?.planning && store.getState().workspace.searchChargeLimits[id] === searchChargeLimit)
       store.dispatch(actions.setSearchChargeLimit({ id }));
     if (JSON.stringify(readDraft(id, server)) === draftFingerprint) {
@@ -362,7 +363,7 @@ export async function submitDraft(
     save.attempt = undefined;
     return result;
   } catch (error) {
-    updateDraft(id, readDraft(id, server));
+    if (saves.get(id) === save) updateDraft(id, readDraft(id, server));
     throw error;
   } finally {
     store.dispatch(actions.setSubmitting({ id, pending: false }));
@@ -381,11 +382,19 @@ export async function deleteDraft(id: string, remove: () => Promise<unknown>) {
     if (current) updateDraft(id, current);
     throw error;
   }
-  clearTimeout(save.timer);
-  clearTimeout(save.localTimer);
-  save.pendingLocal = undefined;
-  save.sequence++;
-  saves.delete(id);
+  discardDraft(id);
+}
+
+// Once deletion is accepted, don't wait for a draft write or let one recreate local state.
+export function discardDraft(id: string) {
+  const save = saves.get(id);
+  if (save) {
+    clearTimeout(save.timer);
+    clearTimeout(save.localTimer);
+    save.pendingLocal = undefined;
+    save.sequence++;
+    saves.delete(id);
+  }
   storage.remove(key(id));
   store.dispatch(actions.dropDraft(id));
 }

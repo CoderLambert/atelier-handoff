@@ -1,3 +1,5 @@
+import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
+import type { SessionDeletion } from '../modules/sessions/deletion.js';
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
  * @implementation 聚合核心领域路由并保持匹配顺序，避免顶层 app.ts 超过热点行数上限。
@@ -77,6 +79,7 @@ export function buildRuntimeRoutes(deps: {
   worktrees: DevelopmentWorktrees;
   commitAnalyses: CommitAnalysisSessions;
   lifecycle: SessionLifecycle;
+  deletion: SessionDeletion;
   snapshot: ReturnType<typeof createGetSessionSnapshot>;
   forks: SessionForks;
   createRun: StartRun;
@@ -148,6 +151,7 @@ export function buildRuntimeRoutes(deps: {
       isShuttingDown: deps.isShuttingDown,
     }),
     deps.projectRoute,
+    createSessionDeletionRoutes(deps.deletion, desktopLinux),
     ...(desktopLinux ? [createSideChatRoutes(createSideChats(deps))] : []),
     createSessionRoutes({
       store,

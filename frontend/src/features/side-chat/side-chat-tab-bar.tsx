@@ -3,7 +3,7 @@
  * @implementation 区分关标签与删除，关标签后把键盘焦点交还邻近标签或历史入口。
  * @updated 2026-11-30T00:32+08:00
  */
-import { useRef } from 'react';
+import { useRef, type RefObject } from 'react';
 import { History, Plus, X } from 'lucide-react';
 import type { SideChatInfo } from '@shared/side-chat';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,7 @@ export function SideChatTabBar({
   onOpen,
   onClose,
   onCreate,
+  historyRef,
 }: {
   threads: readonly SideChatInfo[];
   openIds: readonly string[];
@@ -35,11 +36,11 @@ export function SideChatTabBar({
   onOpen: (id: string) => void;
   onClose: (id: string) => void;
   onCreate: (empty?: true) => void;
+  historyRef: RefObject<HTMLButtonElement | null>;
 }) {
   const { t } = useUiTranslation('chat');
   const titleOf = useSideChatTitle();
   const tabsRef = useRef<HTMLDivElement>(null);
-  const historyRef = useRef<HTMLButtonElement>(null);
 
   function close(id: string) {
     const index = openIds.indexOf(id);

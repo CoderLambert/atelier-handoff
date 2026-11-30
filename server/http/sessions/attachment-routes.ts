@@ -67,6 +67,7 @@ export function createAttachmentRoutes({
         const metadata = await lstat(path);
         if (!metadata.isFile() || metadata.size !== attachment.size)
           throw new AppError('ATTACHMENT_UNAVAILABLE', '附件原件不可用。', 404);
+        files.attachmentFile(attachment.id, id);
         res.writeHead(200, {
           'Content-Type': download ? 'application/octet-stream' : attachment.mime,
           'Content-Length': attachment.size,

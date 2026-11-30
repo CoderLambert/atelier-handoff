@@ -8,6 +8,7 @@ import type { Session } from '../../../shared/types.js';
 import type { AgentProfiles } from '../../agent-profiles.js';
 import type { Store } from '../../store.js';
 import type { StartRun } from '../runs/create-run.js';
+import { createScheduleDeletionParticipant } from './deletion-participant.js';
 import { createScheduleScheduler, type TriggerScheduleOptions } from './scheduler.js';
 import { createScheduleService } from './service.js';
 
@@ -67,5 +68,8 @@ export function createSchedulesRuntime(options: {
     return scheduler;
   }
 
-  return { service, mcpHost, attach };
+  const deletionParticipant = createScheduleDeletionParticipant(options.store, () =>
+    rescheduleTasks?.(),
+  );
+  return { service, mcpHost, attach, deletionParticipant };
 }

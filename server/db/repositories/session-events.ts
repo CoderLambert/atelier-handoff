@@ -3,7 +3,8 @@
  * @implementation 封装事件游标、顺序追加、增量拉取、会话与运行历史读取以及按会话删除，保持原有事件结构与顺序。
  * @updated 2026-11-27T11:20:00-08:00
  */
-import { and, asc, count, desc, eq, gt, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, ne, notExists } from 'drizzle-orm';
+import { sessionDeletionMembers } from '../schema/session-deletion.js';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import type { RunEvent } from '../../../shared/types.js';
 import { events } from '../schema/session-snapshot.js';
@@ -63,7 +64,17 @@ export function sessionEventRepository(db: BetterSQLite3Database) {
       return db
         .select()
         .from(events)
-        .where(gt(events.id, cursor))
+        .where(
+          and(
+            gt(events.id, cursor),
+            notExists(
+              db
+                .select({ id: sessionDeletionMembers.sessionId })
+                .from(sessionDeletionMembers)
+                .where(eq(sessionDeletionMembers.sessionId, events.sessionId)),
+            ),
+          ),
+        )
         .orderBy(asc(events.id))
         .limit(limit)
         .all()

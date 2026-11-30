@@ -6,7 +6,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { AgentCard, Session } from '@shared/types';
 import { api } from '@/api/client';
-import { keys } from '@/app/events';
+import { keys } from '@/use-query/workspace/keys';
 import { agentKeys } from './keys';
 
 export function useStartAgentSession(projectId: string) {

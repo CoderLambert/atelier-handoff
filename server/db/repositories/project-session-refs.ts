@@ -6,10 +6,15 @@
 import { and, desc, eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { projectSessionRefs } from '../schema/project-session-refs.js';
+import { sessionDeletionRepository } from './session-deletion.js';
+import { AppError } from '../../../shared/errors.js';
 
 export function projectSessionRefsRepository(db: BetterSQLite3Database) {
+  const deletion = sessionDeletionRepository(db);
   return {
     attach(projectId: string, sessionId: string, createdAt: string): void {
+      if (deletion.contains(sessionId))
+        throw new AppError('SESSION_DELETING', '会话正在删除或已删除。', 409);
       db.insert(projectSessionRefs)
         .values({ projectId, sessionId, createdAt })
         .onConflictDoNothing()

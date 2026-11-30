@@ -25,7 +25,8 @@ import { DevelopmentWorktreeForm } from '@/features/git/create-development-sessi
 import { translateError, useUiTranslation } from '@/i18n';
 import { useGitOverview } from '@/use-query/git/use-git-overview';
 import { useCreateSideChatWorktree } from '@/use-query/side-chats/use-create-side-chat-worktree';
-import { useDeleteSideChat } from '@/use-query/side-chats/use-delete-side-chat';
+import { SessionDeletionDialog } from '@/features/session-deletion/session-deletion-dialog';
+import { useSideChatTitle } from './use-side-chat-title';
 import { usePromoteSideChat } from '@/use-query/side-chats/use-promote-side-chat';
 import { useUpdateSideChat } from '@/use-query/side-chats/use-update-side-chat';
 
@@ -40,7 +41,6 @@ const actionDescriptions = {
   project: 'sideChat.projectHelp',
   discussion: 'sideChat.switchDiscussionHelp',
   promote: 'sideChat.promoteHelp',
-  delete: 'sideChat.deleteHelp',
   worktree: 'sideChat.worktreeRequired',
 } as const;
 type Action = keyof typeof actionTitles;
@@ -52,6 +52,7 @@ export function SideChatThreadSettings({
   parentWorkspaceId,
   onOpenSession,
   onConfiguring,
+  getDeletionFallbackFocus,
 }: {
   thread: SideChatInfo;
   snapshot: Snapshot;
@@ -59,6 +60,7 @@ export function SideChatThreadSettings({
   parentWorkspaceId?: string;
   onOpenSession: (sessionId: string) => void;
   onConfiguring: (busy: boolean) => void;
+  getDeletionFallbackFocus: () => HTMLElement | null;
 }) {
   const { t } = useUiTranslation('chat');
   const [action, setAction] = useState<Action>();
@@ -67,7 +69,9 @@ export function SideChatThreadSettings({
   const lock = useRef(false);
   const { parentSessionId, sessionId, projectId, mode } = thread;
   const update = useUpdateSideChat(parentSessionId);
-  const remove = useDeleteSideChat(parentSessionId);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const pendingDelete = useRef(false);
+  const titleOf = useSideChatTitle();
   const promote = usePromoteSideChat(parentSessionId);
   const hasWorktree = snapshot.workspace?.mode === 'linked' && snapshot.workspace.state === 'ready';
   const modeAction = mode === 'discussion' ? 'project' : 'discussion';
@@ -88,7 +92,7 @@ export function SideChatThreadSettings({
     setAction(next);
   }
 
-  async function confirm(next: Exclude<Action, 'worktree'>) {
+  async function confirm(next: Exclude<Action, 'worktree' | 'delete'>) {
     if (busy || lock.current) return;
     lock.current = true;
     setError('');
@@ -97,8 +101,6 @@ export function SideChatThreadSettings({
       if (next === 'promote') {
         const { session } = await promote.mutateAsync(sessionId);
         onOpenSession(session.id);
-      } else if (next === 'delete') {
-        await remove.mutateAsync(sessionId);
       } else {
         await update.mutateAsync({ childId: sessionId, mode: next });
       }
@@ -156,6 +158,7 @@ export function SideChatThreadSettings({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
+                ref={menuTrigger}
                 type="button"
                 variant="ghost"
                 size="icon-xs"
@@ -165,14 +168,24 @@ export function SideChatThreadSettings({
                 <Ellipsis aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent
+              align="end"
+              onCloseAutoFocus={() => {
+                if (pendingDelete.current) {
+                  pendingDelete.current = false;
+                  queueMicrotask(() => select('delete'));
+                }
+              }}
+            >
               <DropdownMenuItem disabled={busy || configuring} onSelect={() => select('promote')}>
                 {t('sideChat.promote')}
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={busy || configuring}
+                disabled={configuring}
                 className="text-destructive"
-                onSelect={() => select('delete')}
+                onSelect={() => {
+                  pendingDelete.current = true;
+                }}
               >
                 {t('sideChat.delete')}
               </DropdownMenuItem>
@@ -180,14 +193,28 @@ export function SideChatThreadSettings({
           </DropdownMenu>
         </div>
       </div>
+      {action === 'delete' && (
+        <SessionDeletionDialog
+          key={sessionId}
+          id={sessionId}
+          parentId={parentSessionId}
+          title={titleOf(thread)}
+          actionLabel={t('sideChat.delete')}
+          cancelLabel={t('sideChat.cancel')}
+          trigger={menuTrigger.current}
+          onClose={() => setAction(undefined)}
+          onPendingChange={reportConfiguring}
+          fallbackFocus={getDeletionFallbackFocus}
+        />
+      )}
       <Dialog
-        open={Boolean(action)}
+        open={Boolean(action && action !== 'delete')}
         onOpenChange={(open) => {
           if (!open && !configuring) setAction(undefined);
         }}
       >
         <DialogContent>
-          {action && (
+          {action && action !== 'delete' && (
             <>
               <DialogHeader>
                 <DialogTitle>{t(actionTitles[action])}</DialogTitle>
@@ -222,7 +249,6 @@ export function SideChatThreadSettings({
                     </Button>
                     <Button
                       type="button"
-                      variant={action === 'delete' ? 'destructive' : 'default'}
                       disabled={busy || configuring}
                       onClick={() => void confirm(action)}
                     >

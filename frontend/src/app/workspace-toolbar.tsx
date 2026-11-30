@@ -24,6 +24,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
+import { SessionDeletionStatusIndicator } from '@/features/session-deletion/session-deletion-status-indicator';
 import { useUiTranslation } from '@/i18n';
 import { WorkspaceSessionBranch } from './workspace-session-header';
 
@@ -119,6 +120,7 @@ export function WorkspaceToolbar({
       </div>
       <div className="topbar-actions">
         {sessionNavigation}
+        <SessionDeletionStatusIndicator />
         <span
           className="connection-state"
           data-connected={connected}

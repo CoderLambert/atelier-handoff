@@ -3,6 +3,7 @@
  * @implementation 在隔离项目和数据根中通过配对 HTTP 与 WebSocket 覆盖权限、幂等创建、会话保护及同一 PTY 重连。
  * @updated 2026-11-26T04:09:19+08:00
  */
+import { sessionDeletionPreviewSchema } from '../shared/session-deletion.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -192,9 +193,19 @@ test('terminal create is idempotent, refuses client executable fields and blocks
     });
     assert.equal(archive.status, 409);
     assert.equal(errorSchema.parse(archive.value).error.code, 'TERMINAL_ACTIVE');
-    const deletion = await context.request(`/api/sessions/${context.sessionId}`, 'DELETE');
+    const endpoint = `/api/sessions/${context.sessionId}`;
+    const preview = await context.request(`${endpoint}/deletion-preview`);
+    const input = (value: unknown) => ({
+      version: sessionDeletionPreviewSchema.parse(value).version,
+    });
+    assert.ok(
+      sessionDeletionPreviewSchema
+        .parse(preview.value)
+        .impacts.some(({ code }) => code === 'active_terminal'),
+    );
+    const deletion = await context.request(endpoint, 'DELETE', input(preview.value));
     assert.equal(deletion.status, 409);
-    assert.equal(errorSchema.parse(deletion.value).error.code, 'TERMINAL_ACTIVE');
+    assert.equal(errorSchema.parse(deletion.value).error.code, 'SESSION_DELETION_BLOCKED');
     const close = await context.request(`${path}/${request.terminalId}`, 'DELETE', { runtimeId });
     assert.equal(close.status, 200);
     assert.equal(terminalCloseResponseSchema.parse(close.value).state, 'closed');
@@ -202,8 +213,14 @@ test('terminal create is idempotent, refuses client executable fields and blocks
     assert.equal(lateCreate.status, 409);
     assert.equal(errorSchema.parse(lateCreate.value).error.code, 'TERMINAL_CLOSED');
     assert.equal(
-      (await context.request(`/api/sessions/${context.sessionId}`, 'DELETE')).status,
-      200,
+      (
+        await context.request(
+          endpoint,
+          'DELETE',
+          input((await context.request(`${endpoint}/deletion-preview`)).value),
+        )
+      ).status,
+      202,
     );
   } finally {
     await context.dispose();

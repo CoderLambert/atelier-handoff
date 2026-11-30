@@ -101,6 +101,7 @@ export async function reclaimWorktree(
         throw gitError('DIRECTORY_BUSY', '所有关联会话均归档后才能回收工作树。');
       await ctx.checkManaged(path);
       const { git, entry } = await checkWorktreeCheckout(row, path);
+      if (!ctx.allArchived(row)) throw gitError('DIRECTORY_BUSY', '工作树关联已变化。');
       if (!entry.head) throw gitError('BASE_MISSING', '工作树没有可保存的基线提交。');
       let operation: WorktreeOperation = {
         id: requestId,
@@ -303,6 +304,7 @@ export async function restoreWorktree(
         scratchIdentity: null,
         error: null,
       };
+      ctx.store.get('sessions', session.id);
       ctx.store.gitWorktrees.saveOperation(operation);
       const staging = scratchPath(ctx.managed, 'restore', operation.id);
       try {

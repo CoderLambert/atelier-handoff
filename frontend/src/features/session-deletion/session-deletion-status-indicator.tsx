@@ -1,0 +1,91 @@
+import { useRef } from 'react';
+import { Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useSessionDeletionStatuses } from '@/use-query/session-deletions/use-session-deletion-status';
+import { dismissSessionDeletion, useTrackedSessionDeletions } from './operations';
+import { useSessionDeletionText } from './text';
+
+export function SessionDeletionStatusIndicator() {
+  const { text } = useSessionDeletionText();
+  const ids = useTrackedSessionDeletions();
+  const queries = useSessionDeletionStatuses(ids);
+  const trigger = useRef<HTMLButtonElement>(null);
+  if (!ids.length) return null;
+  const latest = queries[0];
+  const latestText = text(
+    latest?.isError ? 'statusFailed' : (latest?.data?.state ?? 'statusLoading'),
+  );
+  const summary = text(
+    latest?.isError
+      ? 'cleanupUnknown'
+      : latest?.data?.state === 'completed'
+        ? 'cleanupComplete'
+        : latest?.data?.state === 'retrying'
+          ? 'cleanupRetrying'
+          : latest?.data
+            ? 'cleanupPending'
+            : 'statusLoading',
+  );
+
+  function dismiss(id: string) {
+    trigger.current?.focus({ preventScroll: true });
+    dismissSessionDeletion(id);
+  }
+  return (
+    <Popover>
+      <span className="sr-only" role="status">
+        {latestText}
+      </span>
+      <PopoverTrigger asChild>
+        <Button
+          ref={trigger}
+          variant="ghost"
+          size="sm"
+          aria-label={text('cleanup')}
+          aria-description={latestText}
+          title={latestText}
+        >
+          <Trash2 data-icon="inline-start" aria-hidden="true" />
+          <span aria-hidden="true" className="hidden xl:inline">
+            {summary}
+          </span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" side="bottom" aria-label={text('cleanup')} className="w-80">
+        <h2 className="mb-2 font-semibold">{text('cleanup')}</h2>
+        <ul className="flex max-h-72 flex-col gap-3 overflow-auto text-sm">
+          {ids.map((id, index) => {
+            const query = queries[index];
+            const status = query?.data;
+            return (
+              <li key={id} className="flex flex-col items-start gap-1">
+                <p>{text(status?.state ?? (query?.isError ? 'statusFailed' : 'statusLoading'))}</p>
+                <bdi className="break-all text-xs text-muted-foreground">
+                  {status?.rootSessionId ?? id}
+                </bdi>
+                {query?.isError && status && <p>{text('statusFailed')}</p>}
+                {query?.isError && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    disabled={query.isFetching}
+                    onClick={() => void query.refetch()}
+                  >
+                    {text('retry')}
+                  </Button>
+                )}
+                {(status?.state === 'completed' || query?.isError) && (
+                  <Button type="button" variant="ghost" size="xs" onClick={() => dismiss(id)}>
+                    {text('dismiss')}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}

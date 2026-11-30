@@ -78,15 +78,20 @@ export async function apiBytes(path: string, options: { signal?: AbortSignal } =
   return response.arrayBuffer();
 }
 
-export function bootstrap(): Promise<Bootstrap> {
-  bootstrapRequest ??= requestJson<Bootstrap>('/api/bootstrap')
-    .then((result) => {
-      token = result.csrfToken;
-      return result;
-    })
-    .finally(() => {
-      bootstrapRequest = undefined;
-    });
+function readBootstrap(signal?: AbortSignal) {
+  return requestJson<Bootstrap>('/api/bootstrap', { signal }).then((result) => {
+    signal?.throwIfAborted();
+    token = result.csrfToken;
+    return result;
+  });
+}
+
+export function bootstrap(signal?: AbortSignal): Promise<Bootstrap> {
+  // Query reads must be cancellable without aborting callers that only need a CSRF token.
+  if (signal) return readBootstrap(signal);
+  bootstrapRequest ??= readBootstrap().finally(() => {
+    bootstrapRequest = undefined;
+  });
   return bootstrapRequest;
 }
 

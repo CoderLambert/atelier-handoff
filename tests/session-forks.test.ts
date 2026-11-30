@@ -191,7 +191,10 @@ test(
       await mkdir(unfinishedDirectory);
       app.store.put('sessions', { ...a, id: unfinishedId, creatingFork: true, sdkSessionId: null });
       assert.ok(!(await bootstrap()).sessions.some(({ id }) => id === unfinishedId));
-      await http(`/api/sessions/${parent.id}`, 'DELETE');
+      const { version } = await http<{ version: string }>(
+        `/api/sessions/${parent.id}/deletion-preview`,
+      );
+      await http(`/api/sessions/${parent.id}`, 'DELETE', { version }, 202);
       await app.close();
       app = await createApp({ root, data });
       base = await listen(app.server);

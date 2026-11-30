@@ -5,12 +5,12 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { bootstrap } from '@/api/client';
-import { keys } from '@/app/events';
+import { keys } from './keys';
 
 export function useBootstrap() {
   return useQuery({
     queryKey: keys.bootstrap,
-    queryFn: bootstrap,
+    queryFn: ({ signal }) => bootstrap(signal),
     staleTime: 30_000,
   });
 }

@@ -52,9 +52,9 @@ export interface WorkspaceOverlaysProps {
   onOpenProjectDraft: (id: string) => Promise<void>;
   onOpenGit: (project: Project) => void;
   sessionAction?: SessionActionRequest;
-  getCurrentPath: () => string;
   onOpenSession: (id?: string) => void;
   onCloseSessionAction: () => void;
+  getDeletionFallbackFocus: () => HTMLElement | null;
   notice: string;
 }
 
@@ -82,9 +82,9 @@ export function WorkspaceOverlays({
   onOpenProjectDraft,
   onOpenGit,
   sessionAction,
-  getCurrentPath,
   onOpenSession,
   onCloseSessionAction,
+  getDeletionFallbackFocus,
   notice,
 }: WorkspaceOverlaysProps) {
   const { t } = useUiTranslation('workbench');
@@ -157,10 +157,9 @@ export function WorkspaceOverlays({
       ) : null}
       <SessionManagementController
         request={sessionAction}
-        sessions={[...sessions]}
-        getCurrentPath={getCurrentPath}
         onOpenSession={onOpenSession}
         onClose={onCloseSessionAction}
+        getDeletionFallbackFocus={getDeletionFallbackFocus}
       />
       <WorkspaceNotice message={notice} />
     </>

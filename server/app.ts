@@ -5,7 +5,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
-import { AppError, type Run, type Session } from '../shared/types.js';
+import { type Run, type Session } from '../shared/types.js';
 import { AgentRunner } from './agent.js';
 import { AgentProfiles } from './agent-profiles.js';
 import { FileRecords } from './artifacts.js';
@@ -36,12 +36,14 @@ import { PermissionService } from './permissions.js';
 import { pickProjectDirectory } from './project-picker.js';
 import { RtkSettings } from './rtk-settings.js';
 import { createRuntimeGateway } from './runtime/gateway-runtime.js';
+import { createSessionDeletionRuntime } from './runtime/session-deletion-runtime.js';
 import { createMessageRuntime } from './runtime/message-runtime.js';
 import { createTelegramRuntime } from './runtime/telegram-runtime.js';
 import type { CreateAppOptions } from './runtime/types.js';
 import { SessionForks } from './session-forks.js';
 import { SkillInheritance } from './skill-inheritance.js';
 import { Store } from './store.js';
+import { shutdownTerminal } from './runtime/shutdown-terminal.js';
 export async function createApp(options: CreateAppOptions) {
   const desktopPaired = Boolean(options.desktopPairing);
   const nativeExecution =
@@ -53,10 +55,10 @@ export async function createApp(options: CreateAppOptions) {
   const messageQueue = new MessageQueue(store);
   const mcpSessions = new McpSessions();
   const commitAnalyses = new CommitAnalysisSessions();
-  const operations = createSessionOperations();
+  const operations = createSessionOperations(store.repos.sessionDeletion.contains);
   let scheduler: { wake(): void } | undefined;
   const wakeQueue = () => scheduler?.wake();
-  const hasPending = (id: string) => messageQueue.hasPending(id);
+  const hasPending = messageQueue.hasPending.bind(messageQueue);
   const execution = createExecutionSlots({
     store,
     directory: (session): string => worktrees.directory(session),
@@ -157,23 +159,17 @@ export async function createApp(options: CreateAppOptions) {
   const lifecycle = createSessionLifecycle({
     store,
     worktrees,
-    files,
     agents,
     terminals,
     forks,
     messageQueue,
     operations,
-    data: options.data,
     nativeExecution,
     sameSessionRunning: execution.sameSessionRunning,
     isShuttingDown,
     onSessionArchived: (id) => schedulesRuntime.service.pauseForArchivedSession(id),
-    onSessionDeleted: (id) => schedulesRuntime.service.pauseForDeletedSession(id),
   });
-  const scheduleScheduler = schedulesRuntime.attach({
-    createSession: (input) => lifecycle.create(input),
-    createRun,
-  });
+  const scheduleScheduler = schedulesRuntime.attach({ createSession: lifecycle.create, createRun });
   const runControls = createRunControls({
     store,
     runner,
@@ -195,6 +191,15 @@ export async function createApp(options: CreateAppOptions) {
     runControls,
     permissions,
   });
+  const deletion = createSessionDeletionRuntime({
+    store,
+    operations,
+    files,
+    terminals,
+    forks,
+    participants: [schedulesRuntime.deletionParticipant],
+  });
+  deletion.start();
   const streams = new Set<Parameters<ReturnType<typeof createRequestHandler>>[1]>();
   const { server, hasWrites, stopListening, drainConnections } = createRuntimeHttpServer(
     createRequestHandler({
@@ -226,6 +231,7 @@ export async function createApp(options: CreateAppOptions) {
         worktrees,
         commitAnalyses,
         lifecycle,
+        deletion,
         snapshot,
         forks,
         createRun,
@@ -255,18 +261,12 @@ export async function createApp(options: CreateAppOptions) {
         queueScheduler.detachRunnerEvents();
         const results = await Promise.allSettled([
           channels?.close(),
+          deletion.close(),
           runner.shutdown(),
           gateway.dispose(),
           queueScheduler.waitForDrain(),
           scheduleScheduler.stop(),
-          terminals.shutdown().then((report) => {
-            if (report.failed.length)
-              throw new AppError(
-                'TERMINAL_CLEANUP_FAILED',
-                `终端清理未完成：${report.failed.join(', ')}`,
-                500,
-              );
-          }),
+          shutdownTerminal(terminals),
           terminalTransport.dispose(),
         ]);
         const failure = results.find((result) => result.status === 'rejected');

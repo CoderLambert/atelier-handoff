@@ -51,6 +51,8 @@ import { applyLivePlanReviews } from './migrations/apply-live-plan-reviews.js';
 import { livePlanReviewRepository } from './repositories/live-plan-reviews.js';
 import { applyProjectSessionRefs } from './migrations/apply-project-session-refs.js';
 import { projectSessionRefsRepository } from './repositories/project-session-refs.js';
+import { applySessionDeletion } from './migrations/apply-session-deletion.js';
+import { sessionDeletionRepository } from './repositories/session-deletion.js';
 
 // The transitional Store only uses scalar bindings and ordinary row-object statements.
 type Scalar = string | number | bigint | Uint8Array | null;
@@ -64,7 +66,7 @@ export interface LegacyDatabase {
   close(): void;
 }
 
-export const LATEST_SCHEMA_VERSION = 23;
+export const LATEST_SCHEMA_VERSION = 24;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -100,6 +102,7 @@ export function openWorkbenchDatabase(path: string) {
     },
     { version: 22, apply: () => applyLivePlanReviews(native.exec.bind(native)) },
     { version: 23, apply: () => applyProjectSessionRefs(native.exec.bind(native)) },
+    { version: 24, apply: () => applySessionDeletion(native.exec.bind(native)) },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),
@@ -126,6 +129,7 @@ export function openWorkbenchDatabase(path: string) {
     telegram: telegramRepository(orm),
     livePlanReviews: livePlanReviewRepository(orm),
     projectSessionRefs: projectSessionRefsRepository(orm),
+    sessionDeletion: sessionDeletionRepository(orm),
   };
   return {
     db,

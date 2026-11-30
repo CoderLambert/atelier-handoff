@@ -8,20 +8,13 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { RunEvent, RunStatus } from '@shared/types';
 import { channelIdSchema } from '@shared/channels';
 import { channelKeys } from '@/use-query/channels/keys';
-import { sessionKeys } from '@/use-query/sessions/keys';
 import { sideChatKeys } from '@/use-query/side-chats/keys';
+import { keys } from '@/use-query/workspace/keys';
+import { acceptSessionDeletionEvent } from '@/features/session-deletion/acceptance';
 import { notifyRunFinished } from '@/notifications';
 import { actions, store } from './store';
 
-export const keys = {
-  bootstrap: ['bootstrap'] as const,
-  sessions: ['sessions'] as const,
-  snapshot: sessionKeys.snapshot,
-  runs: ['runs'] as const,
-  artifacts: ['artifacts'] as const,
-  trace: ['trace'] as const,
-  schedules: ['schedules'] as const,
-};
+export { keys } from '@/use-query/workspace/keys';
 
 type RefreshKey = readonly [string, ...unknown[]];
 export function useRunEvents(client: QueryClient, cursor?: number, viewedSessionId?: string) {
@@ -103,6 +96,11 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       } catch {
         return;
       }
+      if (event?.type === 'session.deletion.accepted') {
+        acceptSessionDeletionEvent(client, event.payload);
+        return;
+      }
+      if (!event || typeof event.type !== 'string') return;
       if (event.sessionId) schedule(keys.snapshot(event.sessionId));
       if (event.type === 'message.delta') return;
       if (event.type.startsWith('session.') && typeof event.payload?.parentSessionId === 'string') {

@@ -133,6 +133,16 @@ export function useWorkspaceNavigation({
     [dispatch, navigate],
   );
 
+  const replaceSession = useCallback(
+    (id?: string) => {
+      dispatch(actions.setDrawer(undefined));
+      if (id)
+        void navigate({ to: '/sessions/$sessionId', params: { sessionId: id }, replace: true });
+      else void navigate({ to: '/sessions', replace: true });
+    },
+    [dispatch, navigate],
+  );
+
   const openDraft = useCallback(
     (projectId: string) => {
       dispatch(actions.setDrawer(undefined));
@@ -249,6 +259,7 @@ export function useWorkspaceNavigation({
     section,
     canGoBack,
     openSession,
+    replaceSession,
     openDraft,
     startSkillDraft,
     replaceDraft,

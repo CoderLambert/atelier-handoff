@@ -3,6 +3,10 @@
  * @implementation 在隔离临时目录内启动真实 HTTP 和 SQLite，不访问模型服务。
  * @updated 2026-11-29T23:55:00+08:00
  */
+import {
+  sessionDeletionPreviewSchema,
+  sessionDeletionStatusSchema,
+} from '../shared/session-deletion.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -184,8 +188,18 @@ test(
         .items.some((item) => item.id === id),
     );
     const parentEndpoint = `/sessions/${source.id}`;
-    assert.equal((await request(parentEndpoint, 'DELETE', { sideChatIds: [id] })).status, 409);
-    assert.equal((await request(parentEndpoint, 'DELETE', { sideChatIds: [] })).status, 200);
+    const preview = sessionDeletionPreviewSchema.parse(
+      await (await request(`${parentEndpoint}/deletion-preview`)).json(),
+    );
+    assert.ok(!preview.sessionIds.includes(id));
+    assert.equal(
+      (await request(parentEndpoint, 'DELETE', { version: '0'.repeat(64) })).status,
+      409,
+    );
+    assert.equal(
+      (await request(parentEndpoint, 'DELETE', { version: preview.version })).status,
+      202,
+    );
     assert.equal(app.store.get('sessions', id).projectId, source.projectId);
     assert.equal(app.store.sideChats.get(id)?.parentSessionId, source.id);
   },
@@ -473,11 +487,15 @@ test(
       );
     const endpoint = sidePath(source.id, childId);
     const parentEndpoint = `/sessions/${source.id}`;
+    const deletePreview = async (path: string) =>
+      sessionDeletionPreviewSchema.parse(await (await request(`${path}/deletion-preview`)).json());
+    const confirm = async (path: string) =>
+      request(path, 'DELETE', { version: (await deletePreview(path)).version });
     const child = app.store.get('sessions', childId);
     const run = app.store.put('runs', runFor(child, config, { status: 'running', endedAt: null }));
     assert.equal((await request(endpoint, 'PATCH', { mode: 'project' })).status, 409);
     assert.equal((await request(`${endpoint}/promote`, 'POST')).status, 409);
-    assert.equal((await request(parentEndpoint, 'DELETE')).status, 409);
+    assert.equal((await confirm(parentEndpoint)).status, 409);
     assert.ok(app.store.sideChats.get(peerId));
     app.store.update('runs', run.id, { status: 'completed', endedAt: second(10) });
     const permissionId = randomUUID();
@@ -500,7 +518,7 @@ test(
       reason: 'fixture',
     });
     assert.equal((await request(endpoint, 'PATCH', { mode: 'project' })).status, 409);
-    assert.equal((await request(endpoint, 'DELETE')).status, 409);
+    assert.equal((await confirm(endpoint)).status, 409);
     app.store.update('permissions', permissionId, { status: 'denied' });
     const queued = randomUUID();
     app.store.repos.messageQueue.enqueue({
@@ -511,7 +529,7 @@ test(
       data: '{}',
     });
     assert.equal((await request(`${endpoint}/promote`, 'POST')).status, 409);
-    assert.equal((await request(parentEndpoint, 'DELETE')).status, 409);
+    assert.equal((await confirm(parentEndpoint)).status, 409);
     app.store.repos.messageQueue.withdraw(childId, queued);
     const createWorktreeInput = {
       requestId: randomUUID(),
@@ -527,7 +545,10 @@ test(
         .status,
       409,
     );
-    assert.equal((await request(`/sessions/${childId}`, 'DELETE')).status, 409);
+    assert.equal(
+      (await request(`/sessions/${childId}`, 'DELETE', { version: '0'.repeat(64) })).status,
+      409,
+    );
     assert.equal((await request(`/sessions/${childId}/terminals`)).status, 403);
     assert.equal(
       (await request(`/projects/${source.projectId}/files?sessionId=${childId}`)).status,
@@ -547,31 +568,40 @@ test(
       }
       await removeFiles(id);
     };
-    assert.equal((await request(parentEndpoint, 'DELETE', { sideChatIds: [childId] })).status, 409);
-    const deleting = request(parentEndpoint, 'DELETE', { sideChatIds: [peerId, childId] });
+    assert.equal(
+      (await request(parentEndpoint, 'DELETE', { version: '0'.repeat(64) })).status,
+      409,
+    );
+    const accepted = await confirm(parentEndpoint);
+    assert.equal(accepted.status, 202);
+    const operation = sessionDeletionStatusSchema.parse(await accepted.json());
     try {
-      await Promise.race([
-        entered.promise,
-        deleting.then(async (response) => assert.fail(await response.text())),
-      ]);
+      await entered.promise;
+      assert.ok(operation.sessionIds.includes(childId) && operation.sessionIds.includes(peerId));
       assert.equal((await request(`${endpoint}/promote`, 'POST')).status, 409);
       assert.equal(
         (await request(`/sessions/${childId}`, 'PATCH', { title: 'racing update' })).status,
-        409,
+        404,
       );
       assert.equal(
         (await request(sidePath(source.id), 'POST', { idempotencyKey: randomUUID(), empty: true }))
           .status,
         409,
       );
+      for (const id of operation.sessionIds)
+        assert.equal((await request(`/sessions/${id}`)).status, 404);
     } finally {
       resume.resolve();
     }
-    assert.equal((await deleting).status, 200);
-    for (const id of [source.id, childId, peerId]) {
-      assert.equal((await request(`/sessions/${id}`)).status, 404);
-      assert.equal(app.store.sideChats.get(id), undefined);
+    for (let poll = 0; poll < 100; poll++) {
+      if (!app.store.repos.sessionDeletion.hasPending()) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
     }
+    assert.equal(
+      app.store.repos.sessionDeletion.find(operation.operationId)?.completedAt != null,
+      true,
+    );
+    for (const id of operation.sessionIds) assert.equal(app.store.sideChats.get(id), undefined);
     assert.equal(app.store.repos.messageQueue.findByRequestKey(queued), undefined);
     app.store.assertForeignKeyIntegrity();
   },
@@ -611,7 +641,10 @@ test('migrates a v18 database and reopens a frozen thread without importing unre
     const upgraded = new Store(data);
     const childId = randomUUID();
     try {
-      assert.equal(upgraded.db.prepare('PRAGMA user_version').get()?.user_version, LATEST_SCHEMA_VERSION);
+      assert.equal(
+        upgraded.db.prepare('PRAGMA user_version').get()?.user_version,
+        LATEST_SCHEMA_VERSION,
+      );
       assert.equal(upgraded.get('sessions', id).title, 'Original');
       assert.deepEqual(upgraded.sideChats.listHiddenSessionIds(), []);
       upgraded.transaction(() => {

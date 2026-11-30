@@ -208,7 +208,7 @@ export class Store {
   }
   transaction<T>(work: () => T): T {
     const previous = this.pendingEvents;
-    const pending = previous ?? [];
+    const pending: RunEvent[] = [];
     this.pendingEvents = pending;
     let result: T;
     try {
@@ -218,16 +218,41 @@ export class Store {
       throw error;
     }
     this.pendingEvents = previous;
-    if (!previous) for (const event of pending) this.events.emit('event', event);
+    if (previous) for (const event of pending) previous.push(event);
+    else for (const event of pending) this.events.emit('event', event);
     return result;
   }
   get<K extends Table>(table: K, id: string): Tables[K] {
-    return this.repos.documents.get(table, id);
+    if (table === 'sessions' && this.repos.sessionDeletion.contains(id))
+      throw new AppError('NOT_FOUND', '记录不存在或已删除。', 404);
+    const record = this.repos.documents.get(table, id);
+    if (
+      'sessionId' in record &&
+      typeof record.sessionId === 'string' &&
+      this.repos.sessionDeletion.contains(record.sessionId)
+    )
+      throw new AppError('NOT_FOUND', '记录不存在或已删除。', 404);
+    return record;
   }
   list<K extends Table>(table: K): Tables[K][] {
-    return this.repos.documents.list(table);
+    const rows = this.repos.documents.list(table);
+    const pending = new Set(this.repos.sessionDeletion.pendingSessionIds());
+    if (!pending.size) return rows;
+    return rows.filter(
+      (record) =>
+        !pending.has(
+          table === 'sessions'
+            ? record.id
+            : 'sessionId' in record && typeof record.sessionId === 'string'
+              ? record.sessionId
+              : '',
+        ),
+    );
   }
   put<K extends Table>(table: K, value: Tables[K]): Tables[K] {
+    const id = table === 'sessions' ? value.id : 'sessionId' in value ? value.sessionId : undefined;
+    if (typeof id === 'string' && this.repos.sessionDeletion.contains(id))
+      throw new AppError('SESSION_DELETING', '会话正在删除或已删除。', 409);
     return this.repos.documents.put(table, value);
   }
   update<K extends Table>(table: K, id: string, changes: Partial<Tables[K]>): Tables[K] {
@@ -245,6 +270,8 @@ export class Store {
     type: string,
     payload: Record<string, unknown> = {},
   ): RunEvent {
+    if (sessionId && this.repos.sessionDeletion.contains(sessionId))
+      throw new AppError('SESSION_DELETING', '会话正在删除或已删除。', 409);
     const event = this.repos.sessionEvents.append(runId, sessionId, type, now(), payload);
     if (this.pendingEvents) this.pendingEvents.push(event);
     else this.events.emit('event', event);

@@ -26,10 +26,6 @@ export function createSideChatRoutes(chats: SideChats): RouteHandler {
       const { mode } = updateSideChatSchema.parse(await body(req));
       return json(res, { thread: chats.update(parentId, childId, mode) });
     }
-    if (parts.length === 5 && method === 'DELETE') {
-      await chats.remove(parentId, childId);
-      return json(res, { ok: true });
-    }
     if (parts.length === 6 && parts[5] === 'promote' && method === 'POST')
       return json(res, { session: chats.promote(parentId, childId) });
     if (parts.length === 6 && parts[5] === 'worktree' && method === 'POST') {

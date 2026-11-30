@@ -38,6 +38,7 @@ export function SideChatThread({
   defaultModel,
   onOpenSession,
   onOpenLink,
+  getDeletionFallbackFocus,
 }: {
   thread: SideChatInfo;
   parent: Session;
@@ -45,6 +46,7 @@ export function SideChatThread({
   defaultModel: string;
   onOpenSession: SideChatPanelProps['onOpenSession'];
   onOpenLink?: SideChatPanelProps['onOpenLink'];
+  getDeletionFallbackFocus: () => HTMLElement | null;
 }) {
   const { t } = useUiTranslation('chat');
   const titleOf = useSideChatTitle();
@@ -76,12 +78,7 @@ export function SideChatThread({
           setError(t('draft.quoteLimit', { count: messageQuoteLimit }));
           return false;
         case 'added':
-          updateDraft(
-            parent.id,
-            { ...draft, ...result.patch },
-            parent.draft,
-            true,
-          );
+          updateDraft(parent.id, { ...draft, ...result.patch }, parent.draft, true);
           break;
         case 'duplicate':
           break;
@@ -115,6 +112,7 @@ export function SideChatThread({
         parentWorkspaceId={parentWorkspaceId}
         onOpenSession={onOpenSession}
         onConfiguring={setConfiguring}
+        getDeletionFallbackFocus={getDeletionFallbackFocus}
       />
       {error && (
         <p className="side-chat-feedback" role="alert">

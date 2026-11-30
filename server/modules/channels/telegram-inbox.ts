@@ -139,7 +139,7 @@ export function createTelegramInbox(
         requireTransport(identity);
         if (
           channels.findBinding('telegram', envelope.chatId)?.id !== binding.id ||
-          routing.get('telegram', envelope.chatId)?.routeRevision !== mapping.routeRevision
+          !routing.isCurrentTarget(mapping)
         )
           return {
             row: repo.admit({ ...envelope, botId: identity.botId, digest, state: 'rejected' }),

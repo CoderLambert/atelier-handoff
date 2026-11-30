@@ -3,9 +3,10 @@
  * @implementation 通过 Drizzle 操作 channel_bindings 与 channel_sessions，支持按通道查询、幂等绑定、解绑和会话映射更新。
  * @updated 2026-11-28T10:30:00+08:00
  */
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, or } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import {
+  channelIdSchema,
   channelSessionMappingSchema,
   type ChannelBinding,
   type ChannelId,
@@ -138,6 +139,80 @@ export function channelRepository(orm: BetterSQLite3Database) {
         .where(eq(channelSessions.channel, channel))
         .all()
         .map((row) => channelSessionMappingSchema.parse(row));
+    },
+
+    listDeletionReferences(sessionId: string) {
+      return orm
+        .select({
+          channel: channelSessions.channel,
+          chatId: channelSessions.chatId,
+          atelierSessionId: channelSessions.atelierSessionId,
+          projectId: channelSessions.projectId,
+          routeRevision: channelSessions.routeRevision,
+          assistantSessionId: channelSessions.assistantSessionId,
+          bindingId: channelBindings.id,
+        })
+        .from(channelSessions)
+        .leftJoin(
+          channelBindings,
+          and(
+            eq(channelBindings.channel, channelSessions.channel),
+            eq(channelBindings.chatId, channelSessions.chatId),
+          ),
+        )
+        .where(
+          or(
+            eq(channelSessions.atelierSessionId, sessionId),
+            eq(channelSessions.assistantSessionId, sessionId),
+          ),
+        )
+        .orderBy(asc(channelSessions.channel), asc(channelSessions.chatId))
+        .all()
+        .map((row) => ({ ...row, channel: channelIdSchema.parse(row.channel) }));
+    },
+
+    detachDeletedTarget(input: {
+      channel: ChannelId;
+      chatId: string;
+      sessionId: string;
+      expectedRevision: string;
+      routeRevision: string;
+      replacement?: string;
+      clearAssistant: boolean;
+      updatedAt: string;
+    }): boolean {
+      const {
+        channel,
+        chatId,
+        sessionId,
+        expectedRevision,
+        routeRevision,
+        replacement,
+        clearAssistant,
+        updatedAt,
+      } = input;
+      return (
+        orm
+          .update(channelSessions)
+          .set({
+            routeRevision,
+            updatedAt,
+            ...(replacement !== undefined ? { atelierSessionId: replacement } : {}),
+            ...(clearAssistant ? { assistantSessionId: null } : {}),
+          })
+          .where(
+            and(
+              eq(channelSessions.channel, channel),
+              eq(channelSessions.chatId, chatId),
+              eq(channelSessions.routeRevision, expectedRevision),
+              replacement !== undefined
+                ? eq(channelSessions.atelierSessionId, sessionId)
+                : undefined,
+              clearAssistant ? eq(channelSessions.assistantSessionId, sessionId) : undefined,
+            ),
+          )
+          .run().changes > 0
+      );
     },
 
     upsertSession(mapping: ChannelSessionMapping): ChannelSessionMapping {

@@ -15,7 +15,7 @@ import {
   useState,
 } from 'react';
 import { Activity, FileDiff, FileText, FolderOpen, MessagesSquare } from 'lucide-react';
-import type { Run, Session } from '@shared/types';
+import type { Run } from '@shared/types';
 import type { WorkspaceLayout } from '@shared/workspace-layout';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
@@ -34,10 +34,9 @@ import { PanelHost } from './panels/panel-host';
 import { WorkspaceRightPanel } from './panels/workspace-right-panel';
 import { panels } from './panels/registry';
 import { useWorkspacePanel } from './panels/use-workspace-panel';
-import type { SessionActionRequest } from './session-management-controller';
 import { Sidebar } from './sidebar';
 import { actions, useAppDispatch, useWorkspace } from './store';
-import type { SessionAction } from './types';
+import { useSessionManagement } from './use-session-management';
 import { useWorkspaceNavigation } from './use-workspace-navigation';
 import { useWorkspaceShortcuts } from './use-workspace-shortcuts';
 import { WorkspaceOverlays } from './workspace-overlays';
@@ -100,7 +99,6 @@ export default function Workspace() {
   const ready = useBootstrap();
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [sessionAction, setSessionAction] = useState<SessionActionRequest>();
   const [notice, setNotice] = useState('');
 
   const openProjectsOnEmpty = useCallback(() => setProjectsOpen(true), []);
@@ -164,6 +162,7 @@ export default function Workspace() {
   const openBrowserRef = useRef(openBrowser);
   useLayoutEffect(() => { openBrowserRef.current = openBrowser; });
 
+  const { mainRef, openSessionAction, sessionManagement } = useSessionManagement(nav);
   useWorkspaceEvents(ready.data?.cursor, view === 'chat' ? sessionId : undefined);
 
   useEffect(() => {
@@ -289,19 +288,6 @@ export default function Workspace() {
     if (panel.fullWindow) panel.collapseRight(false);
     nav.openSession(id);
   }
-
-  const openSessionAction = useCallback(
-    (type: SessionAction, target: Session) => {
-      dispatch(actions.setDrawer(undefined));
-      setSessionAction({
-        type,
-        session: target,
-        trigger: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-      });
-    },
-    [dispatch],
-  );
-  const closeSessionAction = useCallback(() => setSessionAction(undefined), []);
 
   const sideProps = {
     project,
@@ -454,7 +440,7 @@ export default function Workspace() {
           />
         }
         center={
-          <main className="main">
+          <main ref={mainRef} className="main" tabIndex={-1}>
             <WorkspaceToolbar
               projectName={project?.name}
               projectPath={project?.path}
@@ -769,10 +755,8 @@ export default function Workspace() {
         loading={loading}
         onOpenProjectDraft={nav.openDraft}
         onOpenGit={openGit}
-        sessionAction={sessionAction}
-        getCurrentPath={nav.getCurrentPath}
         onOpenSession={nav.openSession}
-        onCloseSessionAction={closeSessionAction}
+        {...sessionManagement}
         notice={notice}
       />
     </div>

@@ -239,6 +239,49 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
       .map(toTask);
   }
 
+  function listDeletionTargets(sessionId: string) {
+    return orm
+      .select({
+        id: scheduledTasks.id,
+        targetMode: scheduledTasks.targetMode,
+        status: scheduledTasks.status,
+        updatedAt: scheduledTasks.updatedAt,
+      })
+      .from(scheduledTasks)
+      .where(
+        and(
+          eq(scheduledTasks.targetSessionId, sessionId),
+          inArray(scheduledTasks.targetMode, ['session', 'new_once']),
+        ),
+      )
+      .orderBy(asc(scheduledTasks.id))
+      .all();
+  }
+
+  function detachDeletedTarget(
+    task: ReturnType<typeof listDeletionTargets>[number],
+    sessionId: string,
+    updatedAt: string,
+  ) {
+    const pause = task.targetMode === 'session' && task.status === 'active';
+    return orm
+      .update(scheduledTasks)
+      .set({
+        targetSessionId: null,
+        updatedAt,
+        ...(pause ? { status: 'paused', pauseReason: 'target_deleted' } : {}),
+      })
+      .where(
+        and(
+          eq(scheduledTasks.id, task.id),
+          eq(scheduledTasks.targetSessionId, sessionId),
+          eq(scheduledTasks.targetMode, task.targetMode),
+        ),
+      )
+      .returning({ id: scheduledTasks.id, projectId: scheduledTasks.projectId })
+      .get();
+  }
+
   function insert(task: ScheduledTask): ScheduledTask {
     orm
       .insert(scheduledTasks)
@@ -416,6 +459,8 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
     listDue,
     nextDue,
     listByTargetSession,
+    listDeletionTargets,
+    detachDeletedTarget,
     insert,
     update,
     remove,

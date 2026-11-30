@@ -4,13 +4,10 @@
  * @updated 2026-11-30T14:20:00+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
 import { channelAssistantProjectId } from '../../../shared/channels.js';
 import type { GitRestoreRequest } from '../../../shared/git-workbench.js';
 import { AppError, emptyDraft, now, type Session } from '../../../shared/types.js';
 import type { AgentProfiles } from '../../agent-profiles.js';
-import type { FileRecords } from '../../artifacts.js';
 import { resolveProjectPath } from '../../files.js';
 import type { MessageQueue } from '../../message-queue.js';
 import { publicSession, type SessionForks } from '../../session-forks.js';
@@ -27,12 +24,9 @@ interface SessionLifecycleOptions {
     | 'list'
     | 'put'
     | 'update'
-    | 'delete'
     | 'transaction'
     | 'event'
     | 'gitWorktrees'
-    | 'sessionEvents'
-    | 'runReceipts'
     | 'sideChats'
     | 'projectSessionRefs'
     | 'repos'
@@ -41,35 +35,29 @@ interface SessionLifecycleOptions {
     DevelopmentWorktrees,
     'archive' | 'assertUnlocked' | 'resolveSession' | 'restore' | 'sessionWorkspace'
   >;
-  files: Pick<FileRecords, 'deleteSessionFiles'>;
   agents: Pick<AgentProfiles, 'requireReady' | 'revision' | 'card'>;
   terminals: Pick<TerminalManager, 'assertSessionIdle' | 'disposeSession'>;
   forks: Pick<SessionForks, 'usingSource' | 'create'>;
   messageQueue: Pick<MessageQueue, 'hasPending'>;
   operations: SessionOperations;
-  data: string;
   nativeExecution: boolean;
   sameSessionRunning(id: string): boolean;
   isShuttingDown(): boolean;
   onSessionArchived?(id: string): void;
-  onSessionDeleted?(id: string): void;
 }
 
 export function createSessionLifecycle({
   store,
   worktrees,
-  files,
   agents,
   terminals,
   forks,
   messageQueue,
   operations,
-  data,
   nativeExecution,
   sameSessionRunning,
   isShuttingDown,
   onSessionArchived,
-  onSessionDeleted,
 }: SessionLifecycleOptions) {
   async function create(
     input: {
@@ -176,7 +164,9 @@ export function createSessionLifecycle({
       throw new AppError('WORKTREE_UNAVAILABLE', '无项目会话不支持工作树恢复。', 409);
     if (store.sideChats.get(current.id)?.promoted === false)
       throw new AppError('SIDE_CHAT_WORKTREE_UNAVAILABLE', '请通过侧聊管理独立工作树。', 409);
-    const session = await worktrees.restore(current, input);
+    const session = await operations.withConfiguration(current.id, () =>
+      worktrees.restore(current, input),
+    );
     return {
       session: publicSession(session),
       workspace: await worktrees.sessionWorkspace(session),
@@ -239,75 +229,7 @@ export function createSessionLifecycle({
     return { session: publicSession(session), ...(workspace ? { workspace } : {}) };
   }
 
-  function assertRemovable(id: string) {
-    operations.assertAvailable(id);
-    terminals.assertSessionIdle(id);
-    if (
-      sameSessionRunning(id) ||
-      messageQueue.hasPending(id) ||
-      store.repos.permissions.hasPendingBySession(id)
-    )
-      throw new AppError('RUN_ACTIVE', '请先处理活动运行、审批和待处理消息再删除会话。', 409);
-    if (forks.usingSource(id))
-      throw new AppError('FORK_ACTIVE', '请等分支创建结束再删除来源会话。', 409);
-    if (operations.isUploading(id))
-      throw new AppError('ATTACHMENT_UPLOAD_ACTIVE', '请等附件上传结束再删除会话。', 409);
-  }
-
-  async function remove(id: string, confirmedChildren?: readonly string[]) {
-    const source = store.get('sessions', id);
-    const ownSideChat = store.sideChats.get(id);
-    const children = store.sideChats.listChildSessionIds(id);
-    if (confirmedChildren) {
-      const confirmed = new Set(confirmedChildren);
-      if (children.length !== confirmed.size || children.some((child) => !confirmed.has(child)))
-        throw new AppError('SIDE_CHAT_DELETE_CHANGED', '侧聊列表已变化，请重新确认删除。', 409);
-    }
-    for (const childId of children) {
-      if (store.get('sessions', childId).projectId !== source.projectId)
-        throw new AppError('CONTEXT_DENIED', '侧聊不属于来源项目。', 409);
-    }
-    const ids = [id, ...children];
-    // Check and lock the entire deletion set without yielding. A child may receive a new
-    // queue item or worktree request after the first await otherwise.
-    for (const target of ids) assertRemovable(target);
-    const targets = new Set(ids);
-    await operations.withDeletion(ids, async () => {
-      for (const target of ids) {
-        await terminals.disposeSession(target);
-        await files.deleteSessionFiles(target);
-        await rm(join(data, 'sdk', target), { recursive: true, force: true });
-      }
-      store.transaction(() => {
-        for (const table of [
-          'runs',
-          'messages',
-          'tools',
-          'permissions',
-          'artifacts',
-          'attachments',
-        ] as const) {
-          for (const item of store.list(table)) {
-            if (targets.has(item.sessionId)) store.delete(table, item.id);
-          }
-        }
-        for (const target of ids) {
-          store.delete('sessions', target);
-          store.sessionEvents.deleteForSession(target);
-          store.repos.messageQueue.deleteForSession(target);
-          store.runReceipts.deleteForSession(target);
-          const parentSessionId = target === id ? ownSideChat?.parentSessionId : id;
-          store.event('deleted-' + target, '', 'session.deleted', {
-            sessionId: target,
-            ...(parentSessionId ? { parentSessionId } : {}),
-          });
-        }
-      });
-      for (const target of ids) onSessionDeleted?.(target);
-    });
-  }
-
-  return { create, fork, upgradeAgent, restore, update, remove };
+  return { create, fork, upgradeAgent, restore, update };
 }
 
 export type SessionLifecycle = ReturnType<typeof createSessionLifecycle>;

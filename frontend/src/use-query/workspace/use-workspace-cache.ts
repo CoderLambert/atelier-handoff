@@ -5,7 +5,8 @@
  */
 import { useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { keys } from '@/app/events';
+import type { Bootstrap } from '@/api/types';
+import { keys } from './keys';
 import { gitKeys } from '@/use-query/git/keys';
 import { sessionSnapshotOptions } from '@/use-query/sessions/use-session-snapshot';
 
@@ -13,6 +14,9 @@ export function useWorkspaceCache() {
   const client = useQueryClient();
   return useMemo(
     () => ({
+      getSessions() {
+        return client.getQueryData<Bootstrap>(keys.bootstrap)?.sessions ?? [];
+      },
       async revalidateSession(id: string) {
         void client.invalidateQueries({ queryKey: keys.sessions });
         void client.invalidateQueries({ queryKey: keys.runs });
@@ -25,14 +29,8 @@ export function useWorkspaceCache() {
       invalidateBootstrap() {
         return client.invalidateQueries({ queryKey: keys.bootstrap });
       },
-      invalidateSessions() {
-        void client.invalidateQueries({ queryKey: keys.sessions });
-      },
       invalidateProjectGit(projectId: string) {
         void client.invalidateQueries({ queryKey: gitKeys.project(projectId) });
-      },
-      removeSessionSnapshot(id: string) {
-        client.removeQueries({ queryKey: keys.snapshot(id), exact: true });
       },
       fetchSessionSnapshot(id: string) {
         return client.fetchQuery(sessionSnapshotOptions(id));

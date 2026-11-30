@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { keys } from '@/app/events';
+import { keys } from '@/use-query/workspace/keys';
 import type { Session } from '@shared/types';
 import { refreshSideChatList, sideChatUrl } from './keys';
 

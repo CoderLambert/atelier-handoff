@@ -16,6 +16,7 @@ import {
 } from '../../../shared/schedules.js';
 import type { AgentProfiles } from '../../agent-profiles.js';
 import type { Store } from '../../store.js';
+import { nextScheduleRevision } from './revision.js';
 import {
   computeNextRunAt,
   normalizeTiming,
@@ -196,51 +197,51 @@ export function createScheduleService({
       input.maxSearchChargeFen,
       input.agentRevisionId ?? null,
     );
-    const targetSessionId = validateTargetSession(
-      project.id,
-      input.targetMode,
-      input.targetSessionId ?? null,
-    );
     if (input.agentRevisionId) agents.requireReady(project.id, input.agentRevisionId);
     const timing = normalizeTiming(input.timing, timeZone, input.targetMode, nowDate);
     const nextRunAt = computeNextRunAt(timing, timeZone, nowDate);
     if (timing.kind !== 'manual' && !nextRunAt) {
       throw new AppError('SCHEDULE_INVALID_TIMING', '定时任务的执行时间必须晚于当前时刻。', 400);
     }
-    const task: ScheduledTask = {
-      id: randomUUID(),
-      projectId: project.id,
-      slug,
-      targetMode: input.targetMode,
-      targetSessionId,
-      agentRevisionId: input.agentRevisionId ?? null,
-      model: input.model ?? null,
-      effort: input.effort ?? null,
-      title: input.title,
-      prompt: input.prompt,
-      timing,
-      timeZone,
-      mode: input.mode,
-      executionPreference: input.executionPreference,
-      approvalMode,
-      maxSearchChargeFen: input.maxSearchChargeFen,
-      timeoutMs: input.timeoutMs ?? null,
-      misfirePolicy: input.misfirePolicy,
-      overlapPolicy: input.overlapPolicy,
-      notifyPolicy: input.notifyPolicy,
-      remoteTriggerEnabled: false,
-      hasTriggerToken: false,
-      status: 'active',
-      pauseReason: null,
-      nextRunAt,
-      lastRunAt: null,
-      consecutiveFailures: 0,
-      createdBy: actor.createdBy,
-      createdSessionId: actor.createdSessionId ?? null,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    store.repos.schedules.insert(task);
+    const task = store.transaction(() =>
+      store.repos.schedules.insert({
+        id: randomUUID(),
+        projectId: project.id,
+        slug,
+        targetMode: input.targetMode,
+        targetSessionId: validateTargetSession(
+          project.id,
+          input.targetMode,
+          input.targetSessionId ?? null,
+        ),
+        agentRevisionId: input.agentRevisionId ?? null,
+        model: input.model ?? null,
+        effort: input.effort ?? null,
+        title: input.title,
+        prompt: input.prompt,
+        timing,
+        timeZone,
+        mode: input.mode,
+        executionPreference: input.executionPreference,
+        approvalMode,
+        maxSearchChargeFen: input.maxSearchChargeFen,
+        timeoutMs: input.timeoutMs ?? null,
+        misfirePolicy: input.misfirePolicy,
+        overlapPolicy: input.overlapPolicy,
+        notifyPolicy: input.notifyPolicy,
+        remoteTriggerEnabled: false,
+        hasTriggerToken: false,
+        status: 'active',
+        pauseReason: null,
+        nextRunAt,
+        lastRunAt: null,
+        consecutiveFailures: 0,
+        createdBy: actor.createdBy,
+        createdSessionId: actor.createdSessionId ?? null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }),
+    );
     emitTaskEvent(task, 'schedule.updated');
     onChanged?.();
     return task;
@@ -249,7 +250,6 @@ export function createScheduleService({
   function update(id: string, raw: unknown): ScheduledTask {
     const patch = updateScheduledTaskInputSchema.parse(raw);
     const nowDate = clock();
-    const nowIso = nowDate.toISOString();
     const updated = store.transaction(() => {
       const current = store.repos.schedules.get(id);
       if (patch.expectedUpdatedAt !== undefined && patch.expectedUpdatedAt !== current.updatedAt) {
@@ -361,7 +361,7 @@ export function createScheduleService({
             : current.pauseReason,
         consecutiveFailures: resuming ? 0 : current.consecutiveFailures,
         nextRunAt,
-        updatedAt: nowIso,
+        updatedAt: nextScheduleRevision(current.updatedAt, nowDate),
       };
       return store.repos.schedules.update(nextTask);
     });
@@ -378,19 +378,27 @@ export function createScheduleService({
   }
 
   function issueTriggerToken(id: string): { task: ScheduledTask; token: string } {
-    store.repos.schedules.get(id);
+    const current = store.repos.schedules.get(id);
     const token = `atk_${randomBytes(32).toString('base64url')}`;
     const hash = hashTriggerToken(token);
-    const nowIso = clock().toISOString();
-    const task = store.repos.schedules.setTriggerToken(id, hash, true, nowIso);
+    const task = store.repos.schedules.setTriggerToken(
+      id,
+      hash,
+      true,
+      nextScheduleRevision(current.updatedAt, clock()),
+    );
     emitTaskEvent(task, 'schedule.updated');
     return { task, token };
   }
 
   function revokeTriggerToken(id: string): ScheduledTask {
-    store.repos.schedules.get(id);
-    const nowIso = clock().toISOString();
-    const task = store.repos.schedules.setTriggerToken(id, null, false, nowIso);
+    const current = store.repos.schedules.get(id);
+    const task = store.repos.schedules.setTriggerToken(
+      id,
+      null,
+      false,
+      nextScheduleRevision(current.updatedAt, clock()),
+    );
     emitTaskEvent(task, 'schedule.updated');
     return task;
   }
@@ -414,7 +422,7 @@ export function createScheduleService({
 
   function pauseForArchivedSession(sessionId: string): void {
     const tasks = store.repos.schedules.listByTargetSession(sessionId);
-    const nowIso = clock().toISOString();
+    const nowDate = clock();
     let changed = false;
     for (const task of tasks) {
       if (task.status !== 'active') continue;
@@ -422,29 +430,10 @@ export function createScheduleService({
         ...task,
         status: 'paused',
         pauseReason: 'target_archived',
-        updatedAt: nowIso,
+        updatedAt: nextScheduleRevision(task.updatedAt, nowDate),
       };
       store.repos.schedules.update(paused);
       emitTaskEvent(paused, 'schedule.updated');
-      changed = true;
-    }
-    if (changed) onChanged?.();
-  }
-
-  function pauseForDeletedSession(sessionId: string): void {
-    const tasks = store.repos.schedules.listByTargetSession(sessionId);
-    const nowIso = clock().toISOString();
-    let changed = false;
-    for (const task of tasks) {
-      const updated: ScheduledTask = {
-        ...task,
-        targetSessionId: null,
-        status: task.status === 'active' ? 'paused' : task.status,
-        pauseReason: task.status === 'active' ? 'target_deleted' : task.pauseReason,
-        updatedAt: nowIso,
-      };
-      store.repos.schedules.update(updated);
-      emitTaskEvent(updated, 'schedule.updated');
       changed = true;
     }
     if (changed) onChanged?.();
@@ -463,7 +452,6 @@ export function createScheduleService({
     revokeTriggerToken,
     verifyTriggerToken,
     pauseForArchivedSession,
-    pauseForDeletedSession,
   };
 }
 

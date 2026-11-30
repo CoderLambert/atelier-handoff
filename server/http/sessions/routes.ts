@@ -6,7 +6,6 @@
 import { z } from 'zod';
 import { channelAssistantProjectId } from '../../../shared/channels.js';
 import { gitRestoreRequest } from '../../../shared/git-workbench.js';
-import { sessionDeleteSchema } from '../../../shared/side-chat.js';
 import { AppError, type Session } from '../../../shared/types.js';
 import type { DevelopmentWorktrees } from '../../modules/git/development-worktrees.js';
 import type { createGetSessionSnapshot } from '../../modules/sessions/get-session-snapshot.js';
@@ -102,6 +101,7 @@ export function createSessionRoutes({
       const workspace = records.session.projectId
         ? await worktrees.sessionWorkspace(records.session)
         : undefined;
+      store.get('sessions', id);
       return json(res, {
         ...records,
         ...(workspace ? { workspace } : {}),
@@ -124,15 +124,6 @@ export function createSessionRoutes({
       return json(res, await lifecycle.restore(session, gitRestoreRequest.parse(await body(req))));
     if (parts.length === 3 && method === 'PATCH')
       return json(res, await lifecycle.update(id, sessionUpdateInput.parse(await body(req))));
-    if (parts.length === 3 && method === 'DELETE') {
-      if (hidden)
-        throw new AppError('SIDE_CHAT_DELETE_UNAVAILABLE', '请通过来源会话删除侧聊。', 409);
-      const confirmedChildren = req.headers['content-type']?.startsWith('application/json')
-        ? sessionDeleteSchema.parse(await body(req)).sideChatIds
-        : undefined;
-      await lifecycle.remove(id, confirmedChildren);
-      return json(res, { ok: true });
-    }
     if (parts[3] === 'messages' || parts[3] === 'message-queue') return messages(request, session);
     if (parts[3] === 'commands' && commands && !hidden) return commands(request, session);
     if (parts[3] === 'attachments') return attachments(request, id);

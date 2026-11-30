@@ -5,29 +5,19 @@
  */
 import { AppError } from '../../../shared/errors.js';
 
-export function createSessionOperations() {
-  const deleting = new Set<string>();
+export function createSessionOperations(isDeleting: (id: string) => boolean) {
   const uploading = new Set<string>();
   const configuring = new Set<string>();
   function assertAvailable(id: string) {
-    if (deleting.has(id)) throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
+    if (isDeleting(id)) throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
     if (configuring.has(id))
       throw new AppError('SIDE_CHAT_CONFIGURING', '侧聊正在配置工作树，请稍后重试。', 409, true);
   }
   return {
     assertAvailable,
-    isDeleting: (id: string) => deleting.has(id),
+    isDeleting,
     isUploading: (id: string) => uploading.has(id),
     isConfiguring: (id: string) => configuring.has(id),
-    async withDeletion<T>(ids: readonly string[], work: () => Promise<T>): Promise<T> {
-      for (const id of ids) assertAvailable(id);
-      for (const id of ids) deleting.add(id);
-      try {
-        return await work();
-      } finally {
-        for (const id of ids) deleting.delete(id);
-      }
-    },
     async withConfiguration<T>(id: string, work: () => Promise<T>): Promise<T> {
       assertAvailable(id);
       configuring.add(id);
@@ -38,7 +28,7 @@ export function createSessionOperations() {
       }
     },
     async withUpload<T>(id: string, work: () => Promise<T>): Promise<T> {
-      if (deleting.has(id)) throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
+      if (isDeleting(id)) throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
       if (uploading.has(id))
         throw new AppError('ATTACHMENT_UPLOAD_ACTIVE', '此会话正在上传附件，请稍后重试。', 409);
       uploading.add(id);

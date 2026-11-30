@@ -6,9 +6,10 @@
 import type { ChannelQueueRoute } from '../../../shared/channels.js';
 import { AppError } from '../../../shared/errors.js';
 import type { Store } from '../../store.js';
+import { activeChannelSession } from './route-session.js';
 
 export function requireChannelQueueRoute(
-  store: Pick<Store, 'repos'>,
+  store: Pick<Store, 'get' | 'repos' | 'sideChats'>,
   source: ChannelQueueRoute,
   sessionId?: string,
 ) {
@@ -29,10 +30,13 @@ export function requireChannelQueueRoute(
   }
   const binding = store.repos.channels.findBinding(source.channel, source.chatId);
   const route = store.repos.channels.getSession(source.channel, source.chatId);
+  const session = route && activeChannelSession(store, route.atelierSessionId);
   if (
     binding?.id !== source.bindingId ||
-    route?.routeRevision !== source.routeRevision ||
-    store.repos.sideChats.isHidden(route.atelierSessionId) ||
+    !route?.routeRevision ||
+    route.routeRevision !== source.routeRevision ||
+    !session ||
+    session.projectId !== route.projectId ||
     (sessionId !== undefined && route.atelierSessionId !== sessionId)
   ) {
     throw new AppError('CHANNEL_ROUTE_CHANGED', '会话关联已变化，请重新发送。', 409);

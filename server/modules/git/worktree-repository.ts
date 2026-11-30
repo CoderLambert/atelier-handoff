@@ -51,6 +51,7 @@ export interface WorktreeRepository {
   forSession(sessionId: string): WorktreeRecord | undefined;
   sessions(worktreeId: string): string[];
   bind(sessionId: string, worktreeId: string): void;
+  unbind(sessionId: string): void;
   saveWorktree(value: WorktreeRecord): void;
   operation(id: string): WorktreeOperation | undefined;
   pendingOperations(): WorktreeOperation[];

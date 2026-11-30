@@ -17,7 +17,6 @@ import { publicSession } from '../../session-forks.js';
 import type { Store } from '../../store.js';
 import type { GatewayService } from '../gateway/service.js';
 import type { DevelopmentWorktrees } from '../git/development-worktrees.js';
-import type { SessionLifecycle } from './lifecycle.js';
 import type { SessionOperations } from './operations.js';
 import { sideChatRouteKey } from './side-chat-route.js';
 import { emptySideChatSeed, freezeSideChatContext } from './side-question-context.js';
@@ -42,7 +41,6 @@ const notFound = () => new AppError('NOT_FOUND', '侧聊或来源会话不存在
 export function createSideChats({
   store,
   gateway,
-  lifecycle,
   operations,
   worktrees,
   isShuttingDown,
@@ -59,7 +57,6 @@ export function createSideChats({
     | 'repos'
   >;
   gateway: Pick<GatewayService, 'effectiveConfig' | 'magpie' | 'requireMagpieEnabled'>;
-  lifecycle: Pick<SessionLifecycle, 'remove'>;
   operations: SessionOperations;
   worktrees: Pick<DevelopmentWorktrees, 'create' | 'sessionWorkspace'>;
   isShuttingDown(): boolean;
@@ -224,12 +221,6 @@ export function createSideChats({
     });
   }
 
-  function remove(parentId: string, id: string) {
-    assertWritable(parentId);
-    child(parentId, id);
-    return lifecycle.remove(id);
-  }
-
   function createWorktree(parentId: string, id: string, input: DevelopmentCreate) {
     assertWritable(parentId);
     const { chat, project } = child(parentId, id);
@@ -249,7 +240,7 @@ export function createSideChats({
     });
   }
 
-  return { list, create, update, promote, remove, createWorktree };
+  return { list, create, update, promote, createWorktree };
 }
 
 export type SideChats = ReturnType<typeof createSideChats>;

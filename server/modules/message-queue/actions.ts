@@ -66,6 +66,7 @@ export function createQueueActions({
       await liveInsertion.insertLive(item, active, 'now');
     },
     withdraw(id: string, itemId: string) {
+      store.get('sessions', id);
       messageQueue.withdraw(id, itemId);
       notify(id);
     },
@@ -74,6 +75,7 @@ export function createQueueActions({
       if (session.status !== 'active')
         throw new AppError('SESSION_ARCHIVED', '请先恢复归档会话。', 409);
       if (store.gitWorktrees.forSession(id)) await worktrees.resolveSession(session);
+      store.get('sessions', id);
       const head = messageQueue.snapshot(id).items.find((item) => !item.delivery);
       const cannotResume = () => new AppError('QUEUE_EXTENSION_STALE', queueExtensionResend, 409);
       if (head?.error === queueExtensionResend) throw cannotResume();

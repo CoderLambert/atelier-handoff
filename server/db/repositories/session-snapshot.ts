@@ -11,6 +11,7 @@ import { decodePayload, decodeRecord, records } from '../mappers/session-records
 import * as schema from '../schema/session-snapshot.js';
 import { subagents } from '../schema/subagents.js';
 import { decodeSubagent } from './subagents.js';
+import { sessionDeletionRepository } from './session-deletion.js';
 
 const insertionOrder = asc(sql.identifier('rowid'));
 const scoped = {
@@ -29,11 +30,18 @@ export function sessionSnapshotRepository(db: BetterSQLite3Database): SessionSna
       .where(eq(table.sessionId, id))
       .orderBy(insertionOrder)
       .all();
-  const readRecovery = (id: string) => ({
-    runs: rows(id, scoped.runs).map((row) => decodeRecord(records.runs, row)),
-    messages: rows(id, scoped.messages).map((row) => decodeRecord(records.messages, row)),
-    tools: rows(id, scoped.tools).map((row) => decodeRecord(records.tools, row)),
-  });
+  const deletion = sessionDeletionRepository(db);
+  function assertReadable(id: string) {
+    if (deletion.contains(id)) throw new AppError('NOT_FOUND', '记录不存在或已删除。', 404);
+  }
+  const readRecovery = (id: string) => {
+    assertReadable(id);
+    return {
+      runs: rows(id, scoped.runs).map((row) => decodeRecord(records.runs, row)),
+      messages: rows(id, scoped.messages).map((row) => decodeRecord(records.messages, row)),
+      tools: rows(id, scoped.tools).map((row) => decodeRecord(records.tools, row)),
+    };
+  };
   return {
     readRecovery,
     read(id) {

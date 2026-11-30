@@ -95,16 +95,15 @@ export function createProjectRoutes({
         }
       }
       const directory = session ? await worktrees.resolveSession(session) : project.path;
-      if (parts[3] === 'files') {
-        const query = url.searchParams.get('query');
-        return json(
-          res,
-          query === null
+      const query = url.searchParams.get('query');
+      const result =
+        parts[3] === 'files'
+          ? query === null
             ? await listProjectFiles(directory, path)
-            : await findProjectFiles(directory, query),
-        );
-      }
-      return json(res, { path, text: await readProjectText(directory, path) });
+            : await findProjectFiles(directory, query)
+          : { path, text: await readProjectText(directory, path) };
+      if (session) store.get('sessions', session.id);
+      return json(res, result);
     }
     return false;
   };

@@ -16,6 +16,7 @@ import {
 import { activeStatuses, type RunEvent, type Session } from '../../../shared/types.js';
 import type { Store } from '../../store.js';
 import type { StartRun } from '../runs/create-run.js';
+import { nextScheduleRevision } from './revision.js';
 import { computeNextRunAt } from './timing.js';
 
 const MISFIRE_THRESHOLD_MS = 60_000;
@@ -103,12 +104,17 @@ export function createScheduleScheduler({
   let tickAgain = false;
   let started = false;
 
+  function eventSessionId(task: Pick<ScheduledTask, 'targetSessionId' | 'projectId'>) {
+    return task.targetSessionId && !store.repos.sessionDeletion.contains(task.targetSessionId)
+      ? task.targetSessionId
+      : `schedule:${task.projectId}`;
+  }
+
   function emitTaskEvent(
     task: Pick<ScheduledTask, 'id' | 'targetSessionId' | 'projectId'>,
     type: string,
   ) {
-    const sessionId = task.targetSessionId ?? `schedule:${task.projectId}`;
-    store.event(`schedule-${task.id}`, sessionId, type, {
+    store.event(`schedule-${task.id}`, eventSessionId(task), type, {
       taskId: task.id,
       projectId: task.projectId,
     });
@@ -144,12 +150,13 @@ export function createScheduleScheduler({
     triggered: boolean,
   ): ScheduledTask {
     const nowIso = nowDate.toISOString();
+    const updatedAt = nextScheduleRevision(task.updatedAt, nowDate);
     if (task.timing.kind === 'manual') {
       return {
         ...task,
         nextRunAt: null,
         lastRunAt: triggered ? nowIso : task.lastRunAt,
-        updatedAt: nowIso,
+        updatedAt,
       };
     }
     const nextRunAt =
@@ -164,8 +171,29 @@ export function createScheduleScheduler({
       status: nextStatus,
       nextRunAt,
       lastRunAt: triggered ? nowIso : task.lastRunAt,
-      updatedAt: nowIso,
+      updatedAt,
     };
+  }
+
+  function stillCurrent(task: ScheduledTask): boolean {
+    return store.repos.schedules.find(task.id)?.updatedAt === task.updatedAt;
+  }
+
+  function assertCurrent(task: ScheduledTask): void {
+    if (!stillCurrent(task))
+      throw new AppError('SCHEDULE_CONFLICT', '定时任务已更新，请重试。', 409);
+  }
+
+  function requireDispatchSession(task: ScheduledTask, sessionId: string): void {
+    const session = store.get('sessions', sessionId);
+    if (
+      session.projectId !== task.projectId ||
+      store.sideChats.isHidden(session.id) ||
+      session.creatingFork
+    )
+      throw new AppError('SCHEDULE_CONFLICT', '目标会话已变化，请重试。', 409);
+    if (session.status !== 'active')
+      throw new AppError('SCHEDULE_TARGET_ARCHIVED', '目标会话已归档，请先恢复或更换目标。', 409);
   }
 
   async function resolveTargetSession(
@@ -262,13 +290,17 @@ export function createScheduleScheduler({
         finishedAt: nowIso,
       };
       store.transaction(() => {
+        assertCurrent(task);
         store.repos.schedules.insertRun(record);
-        if (resolved.skipReason === 'target_archived' || resolved.skipReason === 'target_missing') {
+        if (
+          task.pauseReason !== 'target_deleted' &&
+          (resolved.skipReason === 'target_archived' || resolved.skipReason === 'target_missing')
+        ) {
           store.repos.schedules.update({
             ...task,
             status: 'paused',
             pauseReason: resolved.skipReason,
-            updatedAt: nowIso,
+            updatedAt: nextScheduleRevision(task.updatedAt, nowDate),
           });
         }
       });
@@ -300,6 +332,8 @@ export function createScheduleScheduler({
         finishedAt: nowIso,
       };
       store.transaction(() => {
+        assertCurrent(task);
+        requireDispatchSession(task, session.id);
         store.repos.schedules.insertRun(record);
         if (consumeSchedule) {
           store.repos.schedules.update(advanceTaskAfterOccurrence(updatedTask, nowDate, false));
@@ -336,9 +370,15 @@ export function createScheduleScheduler({
 
     const nextTaskState = consumeSchedule
       ? advanceTaskAfterOccurrence(updatedTask, nowDate, true)
-      : { ...updatedTask, lastRunAt: nowIso, updatedAt: nowIso };
+      : {
+          ...updatedTask,
+          lastRunAt: nowIso,
+          updatedAt: nextScheduleRevision(task.updatedAt, nowDate),
+        };
 
     store.transaction(() => {
+      assertCurrent(task);
+      requireDispatchSession(task, session.id);
       store.repos.schedules.insertRun(initialRecord);
       store.repos.schedules.update(nextTaskState);
     });
@@ -365,11 +405,16 @@ export function createScheduleScheduler({
           visitedTaskIds: nextVisited,
         },
       });
+      let persistedRunId: string | null = null;
+      if (result.run) {
+        try {
+          persistedRunId = store.get('runs', result.run.id).id;
+        } catch (error) {
+          if (!(error instanceof AppError) || error.code !== 'NOT_FOUND') throw error;
+        }
+      }
       let updatedRecord =
-        store.repos.schedules.updateRun(runRecordId, {
-          runId: result.run ? result.run.id : null,
-          targetSessionId: session.id,
-        }) ?? initialRecord;
+        store.repos.schedules.updateRun(runRecordId, { runId: persistedRunId }) ?? initialRecord;
       if (result.run && !activeStatuses.includes(result.run.status)) {
         updatedRecord = finalizeRunRecord(updatedRecord, result.run.id) ?? updatedRecord;
       } else {
@@ -379,23 +424,25 @@ export function createScheduleScheduler({
       return updatedRecord;
     } catch (error) {
       const message = error instanceof Error ? error.message : '无法启动定时任务运行。';
-      const failedAt = clock().toISOString();
+      const failedAt = clock();
       const failedRecord =
         store.repos.schedules.updateRun(runRecordId, {
           status: 'failed',
           error: message,
-          finishedAt: failedAt,
+          finishedAt: failedAt.toISOString(),
         }) ?? initialRecord;
       const latestTask = store.repos.schedules.find(task.id);
-      if (latestTask) {
+      if (latestTask?.updatedAt === nextTaskState.updatedAt) {
         const failures = latestTask.consecutiveFailures + 1;
-        const autoPaused = failures >= SCHEDULE_CONSECUTIVE_FAILURE_LIMIT;
+        const autoPaused =
+          failures >= SCHEDULE_CONSECUTIVE_FAILURE_LIMIT &&
+          latestTask.pauseReason !== 'target_deleted';
         store.repos.schedules.update({
           ...latestTask,
           consecutiveFailures: failures,
           status: autoPaused ? 'paused' : latestTask.status,
           pauseReason: autoPaused ? 'consecutive_failures' : latestTask.pauseReason,
-          updatedAt: failedAt,
+          updatedAt: nextScheduleRevision(latestTask.updatedAt, failedAt),
         });
         emitTaskEvent(latestTask, 'schedule.updated');
       }
@@ -411,7 +458,8 @@ export function createScheduleScheduler({
     const due = store.repos.schedules.listDue(nowIso);
     for (const task of due) {
       if (isShuttingDown()) break;
-      if (!task.nextRunAt) continue;
+      // Earlier entries may have awaited run admission while this task changed.
+      if (!task.nextRunAt || !stillCurrent(task)) continue;
       const dueMs = new Date(task.nextRunAt).getTime();
       const isMisfire = nowDate.getTime() - dueMs > MISFIRE_THRESHOLD_MS;
 
@@ -448,7 +496,12 @@ export function createScheduleScheduler({
         break;
       }
 
-      await dispatchTask(task, isMisfire ? 'misfire' : 'scheduled', task.nextRunAt, true);
+      try {
+        await dispatchTask(task, isMisfire ? 'misfire' : 'scheduled', task.nextRunAt, true);
+      } catch (error) {
+        if (!(error instanceof AppError) || error.code !== 'SCHEDULE_CONFLICT') throw error;
+        // The current occurrence, if any, will be considered on the next tick.
+      }
     }
   }
 
@@ -582,23 +635,25 @@ export function createScheduleScheduler({
       runStatus = 'failed';
     }
     const succeeded = runStatus === 'completed';
-    const finishedAt = clock().toISOString();
+    const finishedAt = clock();
     const updated = store.repos.schedules.updateRun(record.id, {
       status: succeeded ? 'completed' : 'failed',
       error: succeeded ? null : (runError ?? `运行以状态 ${runStatus ?? 'unknown'} 结束。`),
-      finishedAt,
+      finishedAt: finishedAt.toISOString(),
     });
     const task = store.repos.schedules.find(record.taskId);
     if (task) {
-      const failures = succeeded ? 0 : task.consecutiveFailures + 1;
-      const autoPaused = !succeeded && failures >= SCHEDULE_CONSECUTIVE_FAILURE_LIMIT;
-      store.repos.schedules.update({
-        ...task,
-        consecutiveFailures: failures,
-        status: autoPaused ? 'paused' : task.status,
-        pauseReason: autoPaused ? 'consecutive_failures' : task.pauseReason,
-        updatedAt: finishedAt,
-      });
+      if (task.targetMode === 'new' || task.targetSessionId === record.targetSessionId) {
+        const failures = succeeded ? 0 : task.consecutiveFailures + 1;
+        const autoPaused = !succeeded && failures >= SCHEDULE_CONSECUTIVE_FAILURE_LIMIT;
+        store.repos.schedules.update({
+          ...task,
+          consecutiveFailures: failures,
+          status: autoPaused ? 'paused' : task.status,
+          pauseReason: autoPaused ? 'consecutive_failures' : task.pauseReason,
+          updatedAt: nextScheduleRevision(task.updatedAt, finishedAt),
+        });
+      }
       const assistantText = store
         .list('messages')
         .filter((msg) => msg.runId === runId && msg.role === 'assistant')
@@ -606,21 +661,16 @@ export function createScheduleScheduler({
         .join('\n');
       const notify = shouldNotifyScheduledRun(task.notifyPolicy, succeeded, assistantText);
       emitTaskEvent(task, 'schedule.updated');
-      store.event(
-        `schedule-${task.id}`,
-        task.targetSessionId ?? `schedule:${task.projectId}`,
-        'schedule.run.updated',
-        {
-          taskId: task.id,
-          taskTitle: task.title,
-          projectId: task.projectId,
-          runId,
-          status: succeeded ? 'completed' : 'failed',
-          notify,
-          summary: assistantText.slice(0, 3500),
-          error: succeeded ? null : (runError ?? null),
-        },
-      );
+      store.event(`schedule-${task.id}`, eventSessionId(task), 'schedule.run.updated', {
+        taskId: task.id,
+        taskTitle: task.title,
+        projectId: task.projectId,
+        runId,
+        status: succeeded ? 'completed' : 'failed',
+        notify,
+        summary: assistantText.slice(0, 3500),
+        error: succeeded ? null : (runError ?? null),
+      });
     }
     return updated;
   }

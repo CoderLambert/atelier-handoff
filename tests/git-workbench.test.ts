@@ -668,6 +668,16 @@ test('development sessions support shared and independent execution with exclusi
         '/api/sessions/' + two.session.id,
       );
       assert.deepEqual(saved.workspace, two.workspace);
+      app.store.gitWorktrees.bind(original.id, one.workspace.id);
+      const deletionPath = `/api/sessions/${one.session.id}`;
+      const preview = await request<{ version: string; impacts: { code: string }[] }>(
+        `${deletionPath}/deletion-preview`,
+      );
+      assert.ok(preview.impacts.some(({ code }) => code === 'worktree_binding'));
+      await request(deletionPath, 'DELETE', { version: preview.version }, 202);
+      assert.deepEqual(app.store.gitWorktrees.sessions(one.workspace.id), [original.id]);
+      assert.equal(await readFile(join(one.workspace.path, 'same.txt'), 'utf8'), 'login checkout\n');
+      assert.equal(git(one.workspace.path, 'branch', '--show-current').trim(), 'feature/login');
       git(two.workspace.path, 'switch', '-c', 'externally-switched');
       const stale = await request<{ error: { code: string } }>(
         '/api/sessions/' + two.session.id + '/messages',

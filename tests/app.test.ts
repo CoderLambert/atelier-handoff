@@ -812,8 +812,17 @@ test('real HTTP and SQLite: projects, isolated drafts, idempotent runs, uploads,
       );
       try {
         await entered;
-        const blocked = await request(`/api/sessions/${s1.id}`, 'DELETE', {}, 409);
-        assert.equal(blocked.error.code, 'ATTACHMENT_UPLOAD_ACTIVE');
+        const preview = await request(`/api/sessions/${s1.id}/deletion-preview`);
+        assert.ok(
+          preview.impacts.some((impact: { code: string }) => impact.code === 'active_upload'),
+        );
+        const blocked = await request(
+          `/api/sessions/${s1.id}`,
+          'DELETE',
+          { version: preview.version },
+          409,
+        );
+        assert.equal(blocked.error.code, 'SESSION_DELETION_BLOCKED');
       } finally {
         releaseUpload();
       }
@@ -877,7 +886,8 @@ test('real HTTP and SQLite: projects, isolated drafts, idempotent runs, uploads,
         { text: 'overlapping project run', idempotencyKey: randomUUID() },
         409,
       );
-      await request(`/api/sessions/${s1.id}`, 'DELETE', {}, 409);
+      const runningPreview = await request(`/api/sessions/${s1.id}/deletion-preview`);
+      await request(`/api/sessions/${s1.id}`, 'DELETE', { version: runningPreview.version }, 409);
       const longOutput = 'long-output '.repeat(3000) + 'END';
       const toolId = run.id + ':large-output';
       app.store.put('tools', {
@@ -1107,7 +1117,8 @@ test('real HTTP and SQLite: projects, isolated drafts, idempotent runs, uploads,
         'Renamed',
       );
       await request(`/api/sessions/${s1.id}`, 'PATCH', { status: 'active' });
-      await request(`/api/sessions/${s1.id}`, 'DELETE', {});
+      const readyPreview = await request(`/api/sessions/${s1.id}/deletion-preview`);
+      await request(`/api/sessions/${s1.id}`, 'DELETE', { version: readyPreview.version }, 202);
       assert.equal(await readFile(join(project, 'note.txt'), 'utf8'), 'ORIGINAL\n');
       await request(`/api/artifacts/${artifact.id}/content`, 'GET', undefined, 404);
     } finally {

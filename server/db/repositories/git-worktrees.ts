@@ -5,6 +5,8 @@
  */
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { eq } from 'drizzle-orm';
+import { AppError } from '../../../shared/errors.js';
+import { sessionDeletionRepository } from './session-deletion.js';
 import {
   gitSessionWorktrees,
   gitWorktrees,
@@ -52,7 +54,12 @@ export function gitWorktreeRepository(orm: BetterSQLite3Database): WorktreeRepos
         .map(({ id }) => id);
     },
     bind(sessionId, worktreeId) {
+      if (sessionDeletionRepository(orm).contains(sessionId))
+        throw new AppError('SESSION_DELETING', '会话正在删除或已删除。', 409);
       orm.insert(gitSessionWorktrees).values({ sessionId, worktreeId }).run();
+    },
+    unbind(sessionId) {
+      orm.delete(gitSessionWorktrees).where(eq(gitSessionWorktrees.sessionId, sessionId)).run();
     },
     saveWorktree(value) {
       const row = {
