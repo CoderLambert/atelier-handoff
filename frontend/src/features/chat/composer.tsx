@@ -7,7 +7,7 @@ import { ComposerRunStatus } from './composer-run-status';
 import { ComposerStopButton } from './composer-stop-button';
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowUp, Paperclip, Plus } from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
 import { composerTextLimit, formatMessageText } from '@shared/message-quotes';
 import type { Draft, ReasoningEffort, Run } from '@shared/types';
 import type { SideChatMode } from '@shared/side-chat';
@@ -277,6 +277,13 @@ export function Composer({
     }
   }
 
+  const contextSample = selectContextUsage(
+    snapshot.runs,
+    snapshot.session.sdkSessionId,
+    run?.id,
+    draft.model ?? defaultModel,
+  );
+
   return (
     <form
       className="composer chat-composer"
@@ -441,6 +448,7 @@ export function Composer({
               slashOnly={discussion}
               skillsAllowed={!discussion && !planningNext}
               onUpload={uploadDisabled ? undefined : () => fileInput.current?.click()}
+              onContext={canPickContext ? () => setContextOpen(true) : undefined}
               onSkills={skillsDisabled || planningNext ? undefined : () => sessionSkills.setOpen(true)}
               onPlan={commands ? () => { commandInput.change('/plan '); input?.focus(); } : undefined}
               onDismissPlan={commandInput.transient ? exitCommandMode : undefined}
@@ -458,38 +466,6 @@ export function Composer({
         />}
         <div className="composer-toolbar">
           <div className="composer-toolbar-left">
-            {!discussion && <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="composer-action-btn"
-              aria-label={t('composer.context')}
-              title={t('context.title')}
-              disabled={!canPickContext}
-              onClick={() => setContextOpen(true)}
-            >
-              <Plus aria-hidden="true" />
-            </Button>}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="composer-action-btn attach-button"
-              disabled={
-                !attachmentsAllowed ||
-                archived ||
-                submitting ||
-                busy ||
-                draft.attachmentIds.length >= 20
-              }
-              aria-label={t('composer.upload')}
-              title={t('composer.uploadHint')}
-              onClick={() => fileInput.current?.click()}
-            >
-              <Paperclip data-icon="inline-start" aria-hidden="true" />
-            </Button>
-            {!sideChatMode && !commandInput.transient ? <TextEnhanceAction action={enhancement} compact /> : null}
-            {sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
             {!discussion && <ComposerModeSelector
               mode={mode}
               nativeExecution={nativeAvailable}
@@ -500,21 +476,10 @@ export function Composer({
               disabled={archived || submitting || planningNext}
               onModeChange={onModeChange}
             />}
+            {!sideChatMode && !commandInput.transient ? <TextEnhanceAction action={enhancement} compact /> : null}
+            {sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
           </div>
           <div className="composer-toolbar-right">
-            <ComposerRunStatus dragging={dragging} dropAllowed={dropAllowed} submitting={submitting}
-              busy={busy} stopping={stopping} status={run?.status} />
-            {run && <ComposerStopButton run={run} stopping={stopping} hasQueuedMessages={hasQueuedMessages} onStop={onStop} />}
-            <ContextUsagePopover
-              sample={selectContextUsage(
-                snapshot.runs,
-                snapshot.session.sdkSessionId,
-                run?.id,
-                draft.model ?? defaultModel,
-              )}
-              running={Boolean(run)}
-              hasRuns={snapshot.runs.length > 0}
-            />
             <ModelPicker
               compact
               model={draft.model}
@@ -524,6 +489,7 @@ export function Composer({
               onModelChange={onModelChange}
               onEffortChange={onEffortChange}
             />
+            {run && <ComposerStopButton run={run} stopping={stopping} hasQueuedMessages={hasQueuedMessages} onStop={onStop} />}
             <Button
               type="submit"
               size="icon"
@@ -536,6 +502,11 @@ export function Composer({
             </Button>
           </div>
         </div>
+      </div>
+      <div className="composer-status-dock">
+        <ComposerRunStatus dragging={dragging} dropAllowed={dropAllowed} submitting={submitting}
+          busy={busy} stopping={stopping} status={run?.status} />
+        {contextSample ? <ContextUsagePopover sample={contextSample} /> : null}
       </div>
       <ComposerInputHelp id={scopedId('input-help')} discussion={discussion} mode={mode} queueing={queueing} insertRunId={insertRunId} />
       <p id={scopedId('chat-composer-error')} className="chat-composer-error" role="alert">

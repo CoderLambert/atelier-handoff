@@ -302,7 +302,7 @@ export const chat = {
     '在智能体管理中检查依赖并发布新版。',
     'Check dependencies in agent management and publish a new version.',
   ],
-  'composer.context': ['上下文', 'Context'],
+  'composer.contextHint': ['从当前项目选择文件作为消息上下文', 'Choose files from this project to include with the message'],
   'composer.contextChip': ['上下文 · {{path}} ×', 'Context · {{path}} ×'],
   'composer.continue': ['继续对话', 'Continue conversation'],
   'composer.controlledFooter': [
@@ -344,10 +344,10 @@ export const chat = {
     '当前无法粘贴截图，请等操作结束后重试。',
     'Screenshots cannot be pasted right now. Wait for the current operation to finish.',
   ],
-  'composer.placeholder': ['输入消息…', 'Type a message…'],
+  'composer.placeholder': ['输入消息，或键入 / 打开命令菜单…', 'Type a message or / to open commands…'],
   'composer.inputHint': [
-    '/ 调用 Command 或 Skill，# 选择 MCP',
-    '/ for a Command or Skill, # to choose MCP',
+    '/ 打开命令菜单，@ 引用文件，# 选择 MCP',
+    '/ opens commands, @ references files, # chooses MCP',
   ],
   'composer.processingAttachments': ['正在处理附件…', 'Processing attachments…'],
   'composer.projectUnavailable': [
@@ -438,17 +438,7 @@ export const chat = {
   'context.title': ['选择项目上下文', 'Choose project context'],
   'window.title': ['上下文详情', 'Context details'],
   'window.staleTitle': ['上下文详情（上次采样）', 'Context details (previous measurement)'],
-  'window.triggerEmpty': ['上下文', 'Context'],
-  'window.triggerRemaining': ['剩 {{percent}}', '{{percent}} left'],
-  'window.waiting': ['本轮完成后将显示上下文用量。', 'Context usage will appear after this turn.'],
-  'window.noSample': [
-    '暂无上下文用量。发送一条任务后可查看。',
-    'No context usage yet. Send a task to see it here.',
-  ],
-  'window.noMeasurement': [
-    '此会话暂无可用的上下文采样。',
-    'No context measurement is available for this session.',
-  ],
+  'window.triggerUsed': ['上下文已用 {{percent}}', '{{percent}} of context used'],
   'window.unavailable': ['暂不可用', 'Unavailable'],
   'window.availableLabel': ['可用窗口', 'Available context'],
   'window.tokenAmount': ['{{tokens}} tokens', '{{tokens}} tokens'],

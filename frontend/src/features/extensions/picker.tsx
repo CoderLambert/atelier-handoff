@@ -66,6 +66,7 @@ export interface ExtensionPickerProps {
   onDismissPlan?: () => void;
   planDisabled?: boolean;
   onUpload?: () => void;
+  onContext?: () => void;
   onSkills?: () => void;
   slashOnly?: boolean;
   skillsAllowed?: boolean;
@@ -136,6 +137,7 @@ export function ExtensionPicker({
   onDismissPlan,
   planDisabled,
   onUpload,
+  onContext,
   onSkills,
   slashOnly = false,
   skillsAllowed = true,
@@ -173,15 +175,16 @@ export function ExtensionPicker({
   const skillItems = leadingSlash && skillsAllowed && preview.isSuccess ? completionSkills(preview.data.items) : [];
   const shortcuts = leadingSlash ? [
     ...(onUpload ? [{ id: 'file', name: chat('composer.upload'), description: chat('composer.uploadHint'), icon: Paperclip, choose: onUpload, disabled: false }] : []),
+    ...(onContext ? [{ id: 'context', name: chat('context.title'), description: chat('composer.contextHint'), icon: Folder, choose: onContext, disabled: false }] : []),
     ...(onSkills ? [{ id: 'session-skills', name: t('inheritance.sessionTitle'), description: t('inheritance.sessionDescription'), icon: Settings2, choose: onSkills, disabled: false }] : []),
     ...(onPlan ? [{ id: 'plan', name: chat('commands.planShort'), description: chat('commands.planShortHelp'), icon: ClipboardList, choose: onPlan, disabled: planDisabled }] : []),
   ].filter(({ id, name }) => `${id} ${name}`.toLocaleLowerCase().includes(trigger.query)) : [];
   const rows = !trigger || trigger.symbol === '@' ? [] : choices(
-    isSlash ? [...items.filter(({ kind, name }) => !slashOnly && kind === 'command' && !(onPlan && name === 'plan') && !(onUpload && name === 'file')), ...skillItems] : items,
+    isSlash ? [...items.filter(({ kind }) => !slashOnly && kind === 'command'), ...skillItems] : items,
     trigger,
     cursor.text,
     selectionMode,
-  ).filter(({ item }) => !isSlash || (!(onPlan && item.name === 'plan') && !(onUpload && item.name === 'file') && !(onSkills && item.name === 'session-skills')))
+  ).filter(({ item }) => !isSlash || !shortcuts.some(({ id }) => id === item.name))
     .sort((a, b) => Number(a.item.kind === 'skill') - Number(b.item.kind === 'skill'));
 
   const fileSearch = useSearchProjectFiles(

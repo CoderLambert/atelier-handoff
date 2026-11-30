@@ -29,6 +29,7 @@ git('config', 'core.hooksPath', '/dev/null');
 await writeFile(join(repo, 'hello.txt'), 'hello\n');
 git('add', 'hello.txt');
 git('commit', '-m', 'initial');
+git('branch', 'history-only');
 
 let replyToTool: ServerResponse | undefined;
 const gateway = createServer(async (request, response) => {
@@ -106,6 +107,9 @@ try {
   await page.locator('.topbar').getByRole('button', { name: 'Git', exact: true }).click();
   assert.equal((await openStream).status(), 200);
   const board = page.locator('.git-board');
+  const sessionHeader = page.locator('.conversation-screen > .session-header');
+  const mainBranch = sessionHeader.getByRole('button', { name: '当前分支：main', exact: true });
+  await mainBranch.waitFor();
   await board.getByText('0 个文件变动', { exact: true }).waitFor();
 
   await writeFile(join(repo, '.git', 'allow-fixture-stage'), '');
@@ -124,6 +128,12 @@ try {
   assert.equal(git('log', '-1', '--format=%s'), subject);
   assert.equal(await page.getByText(reply, { exact: true }).count(), 0);
   console.log('file count and history refreshed before the conversation finished');
+
+  const historyBranch = board.getByRole('button', { name: 'history-only', exact: true });
+  await historyBranch.click();
+  await board.getByRole('button', { name: 'history-only', exact: true, pressed: true }).waitFor();
+  await mainBranch.waitFor();
+  await board.locator('.git-head-card').click();
 
   await board.getByText('initial', { exact: true }).first().click();
   const detail = board.locator('.git-commit-detail-header');
@@ -151,6 +161,17 @@ try {
   await page.getByText(reply, { exact: true }).waitFor();
   console.log('external edits refreshed the diff twice with the same file status');
 
+  await board.waitFor({ state: 'hidden' });
+  git('switch', '--quiet', '-c', 'actual-checkout');
+  await sessionHeader
+    .getByRole('button', { name: '当前分支：actual-checkout', exact: true })
+    .waitFor({ timeout: 25_000 });
+  git('switch', '--quiet', '--detach');
+  await sessionHeader
+    .getByRole('button', { name: '当前分支：分离 HEAD', exact: true })
+    .waitFor({ timeout: 25_000 });
+  console.log('session branch ignored history selection and followed external checkouts');
+
   const conversation = page.url();
   await page.goto(new URL('/#/settings/models', conversation).href);
   await page.getByRole('combobox', { name: '界面语言', exact: true }).click();
@@ -158,8 +179,12 @@ try {
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
   await page.goto(conversation);
   await page.locator('#prompt-input').waitFor();
-  if (!(await board.isVisible()))
-    await page.locator('.topbar').getByRole('button', { name: 'Git', exact: true }).click();
+  const detached = sessionHeader.getByRole('button', {
+    name: 'Current branch: Detached HEAD',
+    exact: true,
+  });
+  await detached.waitFor();
+  if (!(await board.isVisible())) await detached.click();
   await board.getByRole('tab', { name: 'File changes', exact: true }).click();
   await board.getByText('1 changed file', { exact: true }).waitFor();
   await writeFile(join(repo, 'hello.txt'), 'conversation change\n');

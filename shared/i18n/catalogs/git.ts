@@ -63,6 +63,7 @@ export const git = {
   'state.changed': ['目录或分支已变化', 'Checkout or branch changed'],
   'worktree.select': ['选择工作树', 'Choose a worktree'],
   'worktree.detached': ['分离 HEAD', 'Detached HEAD'],
+  'worktree.currentBranch': ['当前分支：{{branch}}', 'Current branch: {{branch}}'],
   'worktree.locked': ['已锁定', 'Locked'],
   'worktree.viewFiles': ['查看文件变动', 'View file changes'],
   'worktree.manage': ['查看工作树', 'View worktrees'],

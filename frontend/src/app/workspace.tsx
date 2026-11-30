@@ -605,13 +605,8 @@ export default function Workspace() {
                     className="conversation-screen"
                     aria-label={t('session.workspace')}
                     data-has-session={Boolean(sessionId || draftProject)}
-                    data-has-context={Boolean(
-                      snapshot?.agent || snapshot?.workspace || snapshot?.session.fork,
-                    )}
                   >
-                    {sessionId &&
-                    snapshot &&
-                    (snapshot.agent || snapshot.workspace || snapshot.session.fork) ? (
+                    {sessionId && snapshot ? (
                       <WorkspaceSessionHeader
                         snapshot={snapshot}
                         sessions={ready.data?.sessions ?? []}

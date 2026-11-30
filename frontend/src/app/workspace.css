@@ -454,7 +454,7 @@
   padding-inline: clamp(16px, 4vw, 40px);
 }
 
-.react-workspace .conversation-screen[data-has-context='true'] {
+.react-workspace .conversation-screen:has(> .session-header) {
   grid-template-rows: auto minmax(0, 1fr);
 }
 

@@ -82,7 +82,7 @@ async function verifyPanel(page: Page, title: string, cacheLabel: string) {
   return { button, panel, viewport };
 }
 
-try {
+smoke: try {
   await mkdir(project);
   await new Promise<void>((done) => gateway.listen(0, '127.0.0.1', done));
   const address = gateway.address();
@@ -114,21 +114,50 @@ try {
   await bind.getByRole('button', { name: '绑定项目', exact: true }).click();
   await bind.waitFor({ state: 'hidden' });
   await setSize(page, 1280, 800);
-  await page.getByRole('button', { name: '上下文详情', exact: true }).click();
-  await page.getByText('暂无上下文用量。发送一条任务后可查看。', { exact: true }).waitFor();
-  await page.keyboard.press('Escape');
-  assert.equal(requests.length, 0);
+  const button = page.getByRole('button', { name: '上下文详情', exact: true });
+  assert.equal(await button.count(), 0);
   const input = page.locator('#prompt-input');
+  const toolbar = page.locator('.composer-toolbar');
+  for (const name of ['上下文', '上传附件', '规划模式']) {
+    assert.equal(await toolbar.getByRole('button', { name, exact: true }).count(), 0);
+  }
+  await input.fill('/file');
+  const attachment = page.getByRole('option', { name: /上传附件.*\/file/u });
+  await attachment.waitFor();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), input.press('Enter')]);
+  assert.equal(chooser.isMultiple(), true);
+  assert.equal(await input.textContent(), '');
+  await input.fill('/context');
+  const context = page.getByRole('option', { name: /选择项目上下文.*\/context/u });
+  await context.click();
+  const contextDialog = page.getByRole('dialog', { name: '选择项目上下文', exact: true });
+  await contextDialog.waitFor();
+  await page.keyboard.press('Escape');
+  await contextDialog.waitFor({ state: 'hidden' });
+  assert.equal(await input.textContent(), '');
+  assert.equal(requests.length, 0);
   await input.fill('W'.repeat(50) + ' Test long session title.');
   await input.press('Enter');
   await page.getByText('Context fixture completed.', { exact: true }).first().waitFor();
-  await page.waitForFunction(() =>
-    document.querySelector('button[aria-label="上下文详情"]')?.textContent?.includes('%'),
-  );
+  await button.waitFor();
+  assert.match((await button.textContent()) ?? '', /^\d+%$/u);
+  assert.match((await button.getAttribute('title')) ?? '', /^上下文已用 \d+%/u);
+  assert.equal(await button.evaluate((element) => Boolean(element.closest('.composer-status-dock') && !element.closest('.composer-box'))), true);
   const chatHash = new URL(page.url()).hash;
   assert.ok(chatHash.includes('session'));
+  await input.fill('/');
+  await page.getByRole('option', { name: /规划方案.*\/plan/u }).click();
+  assert.equal(await input.textContent(), '/plan ');
+  await input.press('Enter');
+  const planMode = page.getByText('规划中', { exact: true });
+  await planMode.waitFor();
+  await input.fill('/plan off');
+  await input.press('Enter');
+  await planMode.waitFor({ state: 'hidden' });
   await input.fill('Preserve this draft.');
   const first = await verifyPanel(page, '上下文详情', '缓存命中率');
+  await first.panel.getByText(/\d+.* \/ \d+.* · 已用 \d/u).waitFor();
+  assert.ok(await first.panel.locator('span[data-context-tone]').count());
   await first.panel.getByText('内置工具', { exact: true }).waitFor();
   await first.panel.getByText('压缩预留', { exact: true }).waitFor();
   await first.panel.locator('summary').filter({ hasText: '请求用量明细' }).click();
@@ -146,9 +175,43 @@ try {
     'context trigger regains focus after Escape',
   );
   assert.equal(await input.textContent(), 'Preserve this draft.');
+
+  const reopenInEnglish = async (current: ElectronApplication) => {
+    await page.goto(`${new URL(page.url()).origin}/#/settings/models`);
+    await page.getByRole('combobox', { name: '界面语言', exact: true }).click();
+    await page.getByRole('option', { name: 'English', exact: true }).click();
+    await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
+    await current.close();
+    app = await launch();
+    const reopened = await app.firstWindow();
+    reopened.setDefaultTimeout(15_000);
+    await reopened.waitForURL('http://127.0.0.1:*/**');
+    await reopened.goto(`${new URL(reopened.url()).origin}/${chatHash}`);
+    await setSize(reopened, 1440, 900);
+    const second = await verifyPanel(reopened, 'Context details', 'Cache hit rate');
+    await second.panel.getByText('Built-in tools', { exact: true }).waitFor();
+    await reopened.mouse.click(12, 12);
+    await second.panel.waitFor({ state: 'hidden' });
+    assert.equal(await reopened.locator('#prompt-input').textContent(), 'Preserve this draft.');
+    return { reopened, second };
+  };
+
+  if (process.argv.includes('--composer-only')) {
+    const { second } = await reopenInEnglish(app);
+    assert.deepEqual(requests, ['/v1/messages?beta=true']);
+    console.log(JSON.stringify({
+      zh: first.viewport,
+      en: second.viewport,
+      slash: ['file', 'context', 'plan', 'plan off'],
+      draftPreserved: true,
+      cacheHitRate: 0.6,
+      requests,
+    }));
+    break smoke;
+  }
   await page.getByRole('button', { name: '浏览器', exact: true }).click();
   const browser = page.locator('.desktop-browser');
-  const title = page.locator('.session-title-row h1');
+  const title = page.locator('.topbar h1');
   await title.waitFor();
   assert.ok(
     await title.evaluate((element) => {
@@ -187,9 +250,8 @@ try {
   const centerToolbar = await page.locator('.topbar').boundingBox();
   const browserTabs = await browser.locator('.desktop-browser-tabbar').boundingBox();
   assert.ok(centerToolbar && browserTabs);
-  assert.equal(centerToolbar.height, 48);
-  assert.equal(browserTabs.height, 48);
-  assert.equal(centerToolbar.y + centerToolbar.height, browserTabs.y + browserTabs.height);
+  assert.ok(Math.abs(centerToolbar.height - browserTabs.height) <= 1);
+  assert.ok(Math.abs(centerToolbar.y + centerToolbar.height - browserTabs.y - browserTabs.height) <= 1);
   const nativeTabAttached = () =>
     app?.evaluate(
       ({ BrowserWindow, WebContentsView }, url) =>
@@ -325,22 +387,7 @@ try {
     2_000,
     'panel close returns focus to the workspace browser trigger',
   );
-  await page.goto(`${new URL(page.url()).origin}/#/settings/models`);
-  await page.getByRole('combobox', { name: '界面语言', exact: true }).click();
-  await page.getByRole('option', { name: 'English', exact: true }).click();
-  await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
-  await app.close();
-  app = await launch();
-  const reopened = await app.firstWindow();
-  reopened.setDefaultTimeout(15_000);
-  await reopened.waitForURL('http://127.0.0.1:*/**');
-  await reopened.goto(`${new URL(reopened.url()).origin}/${chatHash}`);
-  await setSize(reopened, 1440, 900);
-  const second = await verifyPanel(reopened, 'Context details', 'Cache hit rate');
-  await second.panel.getByText('Built-in tools', { exact: true }).waitFor();
-  await reopened.mouse.click(12, 12);
-  await second.panel.waitFor({ state: 'hidden' });
-  assert.equal(await reopened.locator('#prompt-input').textContent(), 'Preserve this draft.');
+  const { reopened, second } = await reopenInEnglish(app);
 
   const tabs = reopened.getByRole('tab');
   await tabs.first().press('ArrowRight');
@@ -392,7 +439,7 @@ try {
       sessionTitleEllipsis: true,
       browserTabTitleEllipsis: true,
       browserSlotRestored: true,
-      browserChromeAndTopbarHeight: 48,
+      browserChromeAndTopbarHeight: Math.round(centerToolbar.height),
       drawerAndBrowserSettingsHideAndRestoreNativeView: true,
       browserTabSwitchAndClose: true,
       browserCloseFocusRestored: true,

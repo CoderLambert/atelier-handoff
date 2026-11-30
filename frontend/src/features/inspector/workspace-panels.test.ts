@@ -12,6 +12,7 @@ import { compile } from '@tailwindcss/node';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import type { Bootstrap, Snapshot } from '@/api/types';
+import type { GitOverview } from '@shared/git-workbench';
 import { defaultShortcutPreferences } from '@shared/shortcuts';
 import { initialWorkspaceLayout, type WorkspaceLayout } from '@shared/workspace-layout';
 
@@ -177,6 +178,23 @@ test(
         }
         res.setHeader('Content-Type', 'application/json');
         if (path === '/api/bootstrap') return void res.end(JSON.stringify(ready));
+        if (path === `/api/projects/${projectId}/git`)
+          return void res.end(
+            JSON.stringify({
+              branches: [],
+              worktrees: [
+                {
+                  id: projectId,
+                  path: value.project.path,
+                  branch: 'live-checkout',
+                  head: null,
+                  scope: 'project',
+                  state: 'ready',
+                  locked: false,
+                },
+              ],
+            } satisfies GitOverview),
+          );
         if (path === '/api/terminals/capabilities')
           return void res.end(
             JSON.stringify({
@@ -238,6 +256,7 @@ test(
       page.on('pageerror', (error) => errors.push(error.message));
       await page.goto(`http://127.0.0.1:${address.port}/#${tracePath}`);
       await page.getByRole('region', { name: '运行执行轨迹', exact: true }).waitFor();
+      await page.getByRole('button', { name: '当前分支：live-checkout', exact: true }).waitFor();
       const browserButton = page.getByRole('button', { name: '浏览器', exact: true });
       const splitter = page.getByRole('separator', { name: '调整右侧工具宽度', exact: true });
       const panel = page.locator('.workspace-browser-panel');

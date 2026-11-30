@@ -3,18 +3,43 @@
  * @implementation 按项目隔离取消信号和读取结果。
  * @updated 2026-11-24T03:36:56+08:00
  */
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { ApiError, api } from '@/api/client';
 import type { GitOverview } from '@shared/git-workbench';
 import { gitKeys, gitUrl } from './keys';
 
-export function useGitOverview(projectId: string) {
-  const client = useQueryClient();
-  const overview = useQuery({
+function overviewOptions(projectId: string) {
+  return queryOptions({
     queryKey: gitKeys.overview(projectId),
     queryFn: ({ signal }) => api<GitOverview>(gitUrl(projectId), { signal }),
     retry: false,
   });
+}
+
+export function useProjectGitBranch(projectId: string, enabled: boolean) {
+  const select = useCallback(
+    ({ worktrees }: GitOverview) => {
+      const checkout = worktrees.find(({ id, state }) => id === projectId && state === 'ready');
+      // A null branch with a valid HEAD means the checkout is detached.
+      return checkout?.branch ?? (checkout?.head ? null : undefined);
+    },
+    [projectId],
+  );
+  const { data, isError } = useQuery({
+    ...overviewOptions(projectId),
+    enabled,
+    select,
+    // The Git panel may be closed when a checkout changes outside Atelier.
+    refetchInterval: ({ state: { error } }) =>
+      error instanceof ApiError && error.code === 'GIT_NOT_REPOSITORY' ? false : 15_000,
+  });
+  return enabled && !isError ? data : undefined;
+}
+
+export function useGitOverview(projectId: string) {
+  const client = useQueryClient();
+  const overview = useQuery(overviewOptions(projectId));
   return {
     overview,
     refresh: () => client.invalidateQueries({ queryKey: gitKeys.project(projectId) }),

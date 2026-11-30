@@ -3,7 +3,7 @@
  * @implementation 按 SDK 分类呈现估算窗口，并将缓存命中率与累计用量区分。
  * @updated 2026-11-23T03:40:00+08:00
  */
-import { ChevronRight, Gauge } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useId, useRef, type ReactNode } from 'react';
 import { cacheHitRatio, contextStats, type ContextUsage } from '@shared/context-usage';
 import { Button } from '@/components/ui/button';
@@ -34,10 +34,18 @@ const messageLabels = [
   ['unattributedTokens', 'window.otherMessages'],
 ] as const;
 
-function Metric({ label, children }: { label: string; children: ReactNode }) {
+function categoryTone(id: string | undefined) {
+  if (id === 'system_prompt') return 'system';
+  if (id === 'messages') return 'messages';
+  if (id === 'system_tools' || id === 'mcp_tools') return 'tools';
+  return 'other';
+}
+
+function Metric({ label, children, tone }: { label: string; children: ReactNode; tone?: string }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 py-0.5">
       <dt className="truncate text-muted-foreground" title={label}>
+        {tone && <span data-context-tone={tone} className="me-1.5 inline-block size-2 rounded-full" aria-hidden="true" />}
         {label}
       </dt>
       <dd className="text-right font-medium tabular-nums">{children}</dd>
@@ -61,67 +69,44 @@ function UsageDisclosure({ label, children }: { label: string; children: ReactNo
   );
 }
 
-export function ContextUsagePopover({
-  sample,
-  running,
-  hasRuns,
-}: {
-  sample?: { context: ContextUsage; previous: boolean };
-  running: boolean;
-  hasRuns: boolean;
+export function ContextUsagePopover({ sample }: {
+  sample: { context: ContextUsage; previous: boolean };
 }) {
   const { t, locale } = useUiTranslation('chat');
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const context = sample?.context;
-  const stats = context ? contextStats(context) : undefined;
-  const remaining = stats?.remainingRatio;
-  const level =
-    remaining === undefined
-      ? 'empty'
-      : remaining < 0.15
-        ? 'danger'
-        : remaining < 0.3
-          ? 'warning'
-          : 'normal';
-  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
-  const remainingLabel =
-    remaining === undefined
-      ? undefined
-      : t('window.triggerRemaining', { percent: percent.format(remaining) });
-  const triggerTitle = t(sample?.previous ? 'window.staleTitle' : 'window.title');
-  const emptyMessage = running
-    ? 'window.waiting'
-    : hasRuns
-      ? 'window.noMeasurement'
-      : 'window.noSample';
+  const stats = contextStats(sample.context);
+  const level = stats.remainingRatio < 0.15 ? 'danger' : stats.remainingRatio < 0.3 ? 'warning' : 'normal';
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(stats.usedRatio);
+  const fillPercent = Math.min(100, stats.usedRatio * 100);
+  const usedLabel = t('window.triggerUsed', { percent });
+  const description = sample.previous ? `${usedLabel} · ${t('window.staleTitle')}` : usedLabel;
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button
           type="button"
           variant="ghost"
-          size={remaining === undefined ? 'icon-xs' : 'xs'}
+          size="xs"
           className="context-usage-trigger"
           data-level={level}
-          data-stale={sample?.previous || undefined}
+          data-stale={sample.previous || undefined}
           aria-label={t('window.title')}
-          aria-description={
-            sample?.previous && remainingLabel
-              ? `${remainingLabel} · ${triggerTitle}`
-              : remainingLabel
-          }
-          title={remainingLabel ? `${triggerTitle} · ${remainingLabel}` : triggerTitle}
+          aria-description={description}
+          title={description}
         >
-          <Gauge aria-hidden="true" data-icon="inline-start" />
-          {remaining !== undefined ? (
-            <span className="tabular-nums" aria-hidden="true">
-              {percent.format(remaining)}
-            </span>
-          ) : null}
+          <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={1.75} aria-hidden="true">
+            <circle cx={8} cy={8} r={6} opacity={0.24} />
+            {fillPercent > 0 && <circle cx={8} cy={8} r={6} pathLength={100}
+              transform="rotate(-90 8 8)" strokeDasharray={`${fillPercent} 100`} />}
+          </svg>
+          <span className="tabular-nums" aria-hidden="true">{percent}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        side="top"
+        align="center"
+        sideOffset={8}
         aria-labelledby={headingId}
         className="flex w-[min(23rem,calc(100vw_-_24px))] flex-col gap-2.5 text-sm leading-snug [&_dd]:m-0 [&_dl]:m-0"
         onOpenAutoFocus={(event) => {
@@ -137,13 +122,7 @@ export function ContextUsagePopover({
         >
           {t('window.title')}
         </h2>
-        {sample && stats ? (
-          <ContextUsageDetails context={sample.context} stats={stats} previous={sample.previous} />
-        ) : (
-          <p className="text-muted-foreground" role="status">
-            {t(emptyMessage)}
-          </p>
-        )}
+        <ContextUsageDetails context={sample.context} stats={stats} fillPercent={fillPercent} previous={sample.previous} />
       </PopoverContent>
     </Popover>
   );
@@ -152,10 +131,12 @@ export function ContextUsagePopover({
 function ContextUsageDetails({
   context,
   stats,
+  fillPercent,
   previous,
 }: {
   context: ContextUsage;
   stats: ReturnType<typeof contextStats>;
+  fillPercent: number;
   previous: boolean;
 }) {
   const { t, locale } = useUiTranslation('chat');
@@ -170,11 +151,12 @@ function ContextUsageDetails({
     .filter((row) => row.kind === 'used' && row.tokens > 0)
     .toSorted((left, right) => right.tokens - left.tokens);
   const deferred = context.categories.filter((row) => row.kind === 'deferred' && row.tokens > 0);
-  const rows = (categories: typeof used) =>
+  const rows = (categories: typeof used, showTone = false) =>
     categories.map((row, index) => {
       const label = row.id && categoryLabels.get(row.id);
       return (
-        <Metric key={`${row.id ?? row.name}:${index}`} label={label ? t(label) : row.name}>
+        <Metric key={`${row.id ?? row.name}:${index}`} label={label ? t(label) : row.name}
+          tone={showTone ? categoryTone(row.id) : undefined}>
           {tokens(row.tokens)}
         </Metric>
       );
@@ -191,40 +173,27 @@ function ContextUsageDetails({
   });
   return (
     <>
-      <dl className="grid grid-cols-2 divide-x divide-border rounded-lg border border-border bg-muted/50">
-        <div className="min-w-0 px-3 py-2.5">
-          <dt className="text-xs text-muted-foreground">{t('window.availableLabel')}</dt>
-          <dd className="text-xl leading-tight font-semibold tabular-nums">
-            {percent.format(stats.remainingRatio)}
-          </dd>
-          <dd className="text-xs text-muted-foreground tabular-nums">
-            {t('window.tokenAmount', { tokens: tokens(stats.remainingTokens) })}
-          </dd>
-        </div>
-        <div className="min-w-0 px-3 py-2.5">
-          <dt className="text-xs text-muted-foreground">{t('window.cacheHit')}</dt>
-          <dd className="text-xl leading-tight font-semibold tabular-nums">
-            {hit === null ? t('window.unavailable') : percent.format(hit)}
-          </dd>
-          <dd className="text-xs text-muted-foreground">{t('window.latestRequest')}</dd>
-        </div>
-      </dl>
-      <dl className="grid">
-        <Metric label={t('window.effectiveWindow')}>
-          {t('window.used', {
-            used: tokens(context.usedTokens),
-            max: tokens(context.windowTokens),
-            percent: percent.format(stats.usedRatio),
-          })}
-        </Metric>
-        {stats.reservedTokens > 0 && (
-          <Metric label={t('window.reserve')}>{tokens(stats.reservedTokens)}</Metric>
-        )}
-      </dl>
+      <p className="m-0 font-semibold tabular-nums">
+        {t('window.used', {
+          used: tokens(context.usedTokens),
+          max: tokens(context.windowTokens),
+          percent: percent.format(stats.usedRatio),
+        })}
+      </p>
       <section className="grid gap-1 border-t border-border pt-2.5">
         <h3 className="m-0 text-sm font-semibold">{t('window.composition')}</h3>
+        <div className="my-1 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+          {fillPercent > 0 && (
+            <div className="flex h-full overflow-hidden rounded-full bg-muted-foreground" style={{ width: `${fillPercent}%` }}>
+              {used.map((row, index) => (
+                <span key={`${row.id ?? row.name}:${index}`} data-context-tone={categoryTone(row.id)}
+                  style={{ flex: `${row.tokens} 1 0px` }} />
+              ))}
+            </div>
+          )}
+        </div>
         {used.length ? (
-          <dl>{rows(used)}</dl>
+          <dl>{rows(used, true)}</dl>
         ) : (
           <p className="m-0 text-muted-foreground">{t('window.unavailable')}</p>
         )}
@@ -244,6 +213,17 @@ function ContextUsageDetails({
           </UsageDisclosure>
         )}
       </section>
+      <dl className="grid border-t border-border pt-2">
+        <Metric label={t('window.availableLabel')}>
+          {t('window.tokenAmount', { tokens: tokens(stats.remainingTokens) })}
+        </Metric>
+        {stats.reservedTokens > 0 && (
+          <Metric label={t('window.reserve')}>{tokens(stats.reservedTokens)}</Metric>
+        )}
+        {hit !== null && (
+          <Metric label={t('window.cacheHit')}>{percent.format(hit)}</Metric>
+        )}
+      </dl>
       {usage && (
         <section className="border-t border-border">
           <UsageDisclosure label={t('window.requestDetails')}>

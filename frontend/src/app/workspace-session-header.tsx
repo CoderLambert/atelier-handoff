@@ -4,10 +4,12 @@
  * @updated 2026-11-27T12:48:00-06:00
  */
 import type { Session } from '@shared/types';
+import { GitBranch } from 'lucide-react';
 import type { Snapshot } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { SessionWorktree } from '@/features/git/session-worktree';
 import { useUiTranslation } from '@/i18n';
+import { useProjectGitBranch } from '@/use-query/git/use-git-overview';
 
 export interface WorkspaceSessionHeaderProps {
   snapshot: Snapshot;
@@ -31,7 +33,14 @@ export function WorkspaceSessionHeader({
   onOpenOriginMessage,
 }: WorkspaceSessionHeaderProps) {
   const { t } = useUiTranslation('workbench');
+  const { t: git } = useUiTranslation('git');
+  const { project, workspace } = snapshot;
+  const branch = useProjectGitBranch(project.id, !workspace && project.available);
+  const branchLabel = branch === null ? git('worktree.detached') : branch;
   const upgradableAgent = snapshot.agent?.canUpgrade ? snapshot.agent : undefined;
+
+  if (!snapshot.agent && !workspace && !snapshot.session.fork && branchLabel === undefined)
+    return null;
 
   return (
     <header className="session-header">
@@ -59,13 +68,25 @@ export function WorkspaceSessionHeader({
           </Button>
         ) : null}
       </div>
-      {snapshot.workspace ? (
+      {workspace ? (
         <SessionWorktree
           session={snapshot.session}
-          workspace={snapshot.workspace}
+          workspace={workspace}
           onShowTree={onShowWorktree}
           onRefresh={onRefreshWorktree}
         />
+      ) : branchLabel !== undefined ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="git-session-chip"
+          title={git('worktree.currentBranch', { branch: branchLabel })}
+          aria-label={git('worktree.currentBranch', { branch: branchLabel })}
+          onClick={onShowWorktree}
+        >
+          <GitBranch data-icon="inline-start" aria-hidden="true" />
+          <span className="truncate">{branchLabel}</span>
+        </Button>
       ) : null}
       {snapshot.session.fork
         ? (() => {
