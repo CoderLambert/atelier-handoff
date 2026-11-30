@@ -27,7 +27,8 @@ import {
 } from 'lexical';
 import { $createComposerReferenceNode, ComposerReferenceNode } from './reference-node';
 import { $projectComposerText, $selectComposerSpan, $textNodes, boundedText, canonicalText } from './text-projection';
-import type { ComposerEditorHandle, ComposerEditorReference, ComposerEditorSelection, ComposerEditorSnapshot } from './types';
+import { createComposerTextHighlight } from './text-highlight';
+import type { ComposerEditorHandle, ComposerEditorHighlightRange, ComposerEditorReference, ComposerEditorSelection, ComposerEditorSnapshot } from './types';
 
 const EXTERNAL_SYNC_TAG = 'atelier-draft-sync';
 
@@ -122,6 +123,7 @@ interface RuntimeOptions {
 export interface ComposerEditorRuntime extends ComposerEditorHandle {
   readonly editor: LexicalEditor;
   attach(element: HTMLDivElement): () => void;
+  setHighlightRange(findRange?: ComposerEditorHighlightRange): void;
 }
 
 export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEditorRuntime {
@@ -134,6 +136,18 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
   let element: HTMLDivElement | null = null;
   let composing = false;
   let pendingSync: (() => void) | undefined;
+  let findHighlightRange: ComposerEditorHighlightRange | undefined;
+  const highlight = createComposerTextHighlight();
+
+  function updateHighlight(projection: ReturnType<typeof $projectComposerText>) {
+    if (element && findHighlightRange) highlight.update(editor, projection, findHighlightRange(projection.text));
+  }
+
+  function refreshHighlight() {
+    if (element && findHighlightRange && !composing && !editor.isComposing()) {
+      updateHighlight(editor.getEditorState().read($projectComposerText));
+    }
+  }
 
   editor.update(() => {
     $writeText(initialText, validReferences(initialText, options.references ?? []));
@@ -184,9 +198,11 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
       $limitComposition(snapshot.text, options.maxLength());
     }
   });
-  editor.registerUpdateListener(({ editorState, tags }) => {
+  editor.registerUpdateListener(({ editorState, tags, dirtyElements, dirtyLeaves }) => {
     if (composing || editor.isComposing()) return;
-    observe(editorState.read($projectComposerText), tags.has(EXTERNAL_SYNC_TAG));
+    const projection = editorState.read($projectComposerText);
+    if (dirtyElements.size || dirtyLeaves.size) updateHighlight(projection);
+    observe(projection, tags.has(EXTERNAL_SYNC_TAG));
   });
   editor.registerCommand(BEFORE_INPUT_COMMAND, event => {
     if (composing || editor.isComposing() || !event.data ||
@@ -230,6 +246,7 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
     element = root;
     root.dataset.empty = String(!snapshot.text);
     editor.setRootElement(root);
+    refreshHighlight();
     const startComposition = () => { composing = true; };
     const finishComposition = () => {
       composing = false;
@@ -238,7 +255,8 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
         flush(); // Commit the native composition before applying an external draft.
         const sync = pendingSync;
         pendingSync = undefined;
-        sync?.();
+        if (sync) sync();
+        refreshHighlight();
       });
     };
     root.addEventListener('compositionstart', startComposition, true);
@@ -246,6 +264,7 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
     return () => {
       root.removeEventListener('compositionstart', startComposition, true);
       root.removeEventListener('compositionend', finishComposition, true);
+      highlight.clear();
       editor.setRootElement(null);
       element = null;
       composing = false;
@@ -256,6 +275,11 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
   return {
     editor,
     attach,
+    setHighlightRange(findRange) {
+      findHighlightRange = findRange;
+      if (findRange) refreshHighlight();
+      else highlight.clear();
+    },
     get element() { return element; },
     focus(caretToEnd = false) {
       element?.focus();

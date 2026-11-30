@@ -76,11 +76,11 @@ export function WorkspaceRightPanel({
     );
   }
   if (panel.planPanel) {
-    const { instance, runId, revision } = panel.planPanel;
+    const { instance, runId, revision, automatic } = panel.planPanel;
     return (
       <PanelHost
         definition={panels.plan}
-        view={{ ...panelActions, instance, runId, revision, visible: true, onClose: panel.closePlan }}
+        view={{ ...panelActions, instance, runId, revision, automatic, visible: true, onClose: panel.closePlan }}
       />
     );
   }

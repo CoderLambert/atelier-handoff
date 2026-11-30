@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
-import type { Project, Session } from '@shared/types';
+import { activeStatuses, type Project, type Session } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import type {
   PanelInstance,
@@ -43,16 +43,19 @@ interface PlanPanelRequest {
   instance: PanelInstance<'atelier.plan', SessionPanelTarget>;
   runId: string;
   revision: string;
+  automatic: boolean;
 }
 
 export function useWorkspacePanel({
   sessionId,
   snapshot,
   width,
+  autoPreviewPlans = false,
 }: {
   sessionId?: string;
   snapshot?: Snapshot;
   width: number;
+  autoPreviewPlans?: boolean;
 }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -61,7 +64,8 @@ export function useWorkspacePanel({
   const [gitBoard, setGitBoard] = useState<GitPanelRequest>();
   const [schedulePanel, setSchedulePanel] = useState<SchedulePanelRequest>();
   const [planRequest, setPlanRequest] = useState<PlanPanelRequest>();
-  const planTrigger = useRef<HTMLButtonElement | null>(null);
+  const planTrigger = useRef<HTMLElement | null>(null);
+  const autoPreviewedPlan = useRef(new Map<string, string>());
   const planReturnLayout = useRef<{ collapsed?: string; expanded?: string } | null>(null);
   const [gitBusy, setGitBusy] = useState(false);
   const busyRef = useRef(false);
@@ -105,22 +109,40 @@ export function useWorkspacePanel({
   );
 
   const planProjectId = snapshot?.session.id === sessionId ? snapshot?.project.id : undefined;
-  const openPlan = useCallback<OpenPlanPreview>((target, trigger) => {
-    if (busyRef.current || target.sessionId !== sessionId || !planProjectId) return;
+  const showPlan = useCallback((target: Parameters<OpenPlanPreview>[0], trigger?: HTMLButtonElement) => {
+    if (busyRef.current || target.sessionId !== sessionId || !planProjectId) return false;
     const instanceId = planPreviewIdentity(target);
     planReturnLayout.current ??= { collapsed: collapsedPanel, expanded: expandedPanel };
     dispatch(actions.setDrawer(undefined));
     gitSelection.current = undefined;
     setGitBoard(undefined);
     setSchedulePanel(undefined);
-    planTrigger.current = trigger;
+    planTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setCollapsedPanel(undefined);
     setPlanRequest({
       instance: { instanceId, panelId: 'atelier.plan', target: { scope: 'session', sessionId, projectId: planProjectId } },
       runId: target.runId,
       revision: target.revision,
+      automatic: !trigger,
     });
+    return true;
   }, [collapsedPanel, dispatch, expandedPanel, planProjectId, sessionId]);
+
+  const reviewingRun = autoPreviewPlans && snapshot?.session.status === 'active'
+    ? snapshot.runs.findLast((run) => activeStatuses.includes(run.status) && run.livePlan?.phase === 'planning')
+    : undefined;
+  const latestRevision = reviewingRun?.livePlan?.revisions.at(-1);
+  const reviewRunId = reviewingRun?.id;
+  const reviewRevision = latestRevision?.state === 'review' ? latestRevision.revision : undefined;
+  const openPlanId = planPanel?.instance.instanceId;
+  useEffect(() => {
+    // Do not dismiss a Git or scheduling surface to bring up a background review.
+    if (!sessionId || !reviewRunId || !reviewRevision || gitBoard || schedulePanel || gitBusy) return;
+    const target = { sessionId, runId: reviewRunId, revision: reviewRevision };
+    const id = planPreviewIdentity(target);
+    if (autoPreviewedPlan.current.get(sessionId) === id) return;
+    if (openPlanId === id || showPlan(target)) autoPreviewedPlan.current.set(sessionId, id);
+  }, [gitBoard, gitBusy, openPlanId, reviewRevision, reviewRunId, schedulePanel, sessionId, showPlan]);
 
   function restorePlanFocus() {
     const trigger = planTrigger.current;
@@ -337,7 +359,7 @@ export function useWorkspacePanel({
     clearSchedule,
     buildScheduleView,
     planPanel,
-    openPlan,
+    openPlan: showPlan,
     closePlan: () => clearPlan(true),
     browserTrigger,
     openBrowser: () => openRoute('browser'),

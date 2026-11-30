@@ -8,6 +8,8 @@ export interface ComposerEditorSelection {
   end: number;
 }
 
+export type ComposerEditorHighlightRange = (text: string) => ComposerEditorSelection | null;
+
 export interface ComposerEditorSnapshot extends ComposerEditorSelection {
   text: string;
 }

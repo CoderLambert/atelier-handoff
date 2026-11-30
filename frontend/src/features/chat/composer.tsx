@@ -40,7 +40,7 @@ import {
   type SessionCommandsHandle,
 } from './session-command-menu';
 import { ComposerInputHelp, ComposerModeHelp } from './composer-help';
-import { hasNonPlanInput } from './session-command-model';
+import { hasNonPlanInput, planCommandSpan } from './session-command-model';
 import { SideChatToggle, type SideChatToggleProps } from './side-chat-toggle';
 
 export type { DraftChange } from './hooks/use-composer-attachments';
@@ -397,6 +397,7 @@ export function Composer({
           maxLength={composerTextLimit}
           initialText={commandInput.text}
           initialReferences={draft.composerReferences}
+          highlightRange={commands ? planCommandSpan : undefined}
           disabled={editorDisabled}
           aria-invalid={
             Boolean(commands?.commandError || (!commandInput.command && quoteTooLong)) || undefined
@@ -480,15 +481,18 @@ export function Composer({
             {sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
           </div>
           <div className="composer-toolbar-right">
-            <ModelPicker
-              compact
-              model={draft.model}
-              effort={draft.effort}
-              defaultModel={defaultModel}
-              disabled={archived || submitting}
-              onModelChange={onModelChange}
-              onEffortChange={onEffortChange}
-            />
+            <div className="flex min-w-0 items-center gap-1">
+              {contextSample ? <ContextUsagePopover sample={contextSample} /> : null}
+              <ModelPicker
+                compact
+                model={draft.model}
+                effort={draft.effort}
+                defaultModel={defaultModel}
+                disabled={archived || submitting}
+                onModelChange={onModelChange}
+                onEffortChange={onEffortChange}
+              />
+            </div>
             {run && <ComposerStopButton run={run} stopping={stopping} hasQueuedMessages={hasQueuedMessages} onStop={onStop} />}
             <Button
               type="submit"
@@ -506,7 +510,6 @@ export function Composer({
       <div className="composer-status-dock">
         <ComposerRunStatus dragging={dragging} dropAllowed={dropAllowed} submitting={submitting}
           busy={busy} stopping={stopping} status={run?.status} />
-        {contextSample ? <ContextUsagePopover sample={contextSample} /> : null}
       </div>
       <ComposerInputHelp id={scopedId('input-help')} discussion={discussion} mode={mode} queueing={queueing} insertRunId={insertRunId} />
       <p id={scopedId('chat-composer-error')} className="chat-composer-error" role="alert">

@@ -17,6 +17,7 @@ export interface PlanPanelProps extends PanelViewProps<
 > {
   runId: string;
   revision: string;
+  automatic: boolean;
   onClose: () => void;
 }
 
@@ -24,6 +25,7 @@ export default function PlanPanel({
   instance,
   runId,
   revision,
+  automatic,
   onClose,
   visible,
   ...layout
@@ -31,9 +33,10 @@ export default function PlanPanel({
   const { t } = useUiTranslation('chat');
   const heading = useRef<HTMLHeadingElement>(null);
   const query = usePlanRevision(instance.target.sessionId, runId, revision, visible);
+  const focusOnOpen = !automatic || layout.expanded;
   useEffect(() => {
-    if (visible) heading.current?.focus({ preventScroll: true });
-  }, [instance.instanceId, visible]);
+    if (visible && focusOnOpen) heading.current?.focus({ preventScroll: true });
+  }, [focusOnOpen, instance.instanceId, visible]);
 
   return (
     <section

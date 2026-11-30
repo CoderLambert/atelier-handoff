@@ -352,7 +352,17 @@ try {
     await page.keyboard.insertText(mainDraft);
     assert.equal(await composer.textContent(), mainDraft);
 
+    await electron.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900),
+    );
+    await page.waitForFunction(() => window.innerWidth >= 1120);
     const planCommand = '/plan Investigate a safe fixture change';
+    const preview = page.getByRole('region', { name: '方案预览', exact: true });
+    const revisionRequests: string[] = [];
+    page.on('response', (response) => {
+      if (response.url().includes('/revisions/'))
+        revisionRequests.push(`${response.status()} ${response.url()}`);
+    });
     const planRoute = '**/api/sessions/*/commands/plan';
     const planRequestSeen = latch();
     const planResponse = latch();
@@ -366,7 +376,16 @@ try {
       { times: 1 },
     );
     try {
-      await send(page, planCommand);
+      await composer.fill(planCommand);
+      await page.waitForFunction(() => {
+        const editor = document.querySelector('#prompt-input');
+        if (!editor) return false;
+        const highlight = CSS.highlights.get('atelier-composer-command');
+        return highlight?.size === 1 && [...highlight].some((range) =>
+          range instanceof Range && editor.contains(range.startContainer) && range.toString() === '/plan',
+        ) && getComputedStyle(editor, '::highlight(atelier-composer-command)').backgroundColor !== 'rgba(0, 0, 0, 0)';
+      });
+      await composer.press('Enter');
       await awaitLatch(planRequestSeen.promise, 'Inline plan did not reach the API').catch(
         async (error: unknown) => {
           console.error(
@@ -394,6 +413,8 @@ try {
     await composer.press('Enter');
     const approve = page.getByRole('button', { name: '批准并继续', exact: true });
     await approve.waitFor();
+    await preview.getByRole('heading', { name: planTitle, exact: true }).waitFor();
+    assert.ok(await composer.evaluate((node) => !node.closest('[inert]')));
     assert.equal(await composer.textContent(), mainDraft);
     assert.ok(!observed.includes('implementation'));
     const planState = z.object({
@@ -405,21 +426,6 @@ try {
     assert.equal(planRun.mode, 'readonly');
     await page.reload();
     await approve.waitFor();
-    const restoredSide = page.getByRole('button', { name: '收起侧边对话', exact: true });
-    if (await restoredSide.isVisible()) await restoredSide.click();
-    await page.waitForFunction(() => !document.querySelector('#prompt-input')?.closest('[inert]'));
-    const previewFirst = page.getByRole('button', {
-      name: `预览第 1 版：${planTitle}`,
-      exact: true,
-    });
-    const revisionRequests: string[] = [];
-    page.on('response', (response) => {
-      if (response.url().includes('/revisions/'))
-        revisionRequests.push(`${response.status()} ${response.url()}`);
-    });
-    await previewFirst.click();
-    const preview = page.getByRole('region', { name: '方案预览', exact: true })
-      .or(page.getByRole('dialog', { name: '方案预览', exact: true }));
     await preview.getByRole('heading', { name: planTitle, exact: true }).waitFor().catch(async (error: unknown) => {
       console.error('Plan preview fixture:', revisionRequests, await preview.allTextContents(),
         await page.getByRole('alert').allTextContents(), await page.getByRole('heading').allTextContents());
@@ -428,8 +434,13 @@ try {
     await page.getByRole('button', { name: '收起方案预览', exact: true }).click();
     await page.getByRole('textbox', { name: '反馈（可选）' }).fill('Review feedback fixture');
     await page.getByRole('button', { name: '继续规划', exact: true }).click();
-    await page.getByRole('button', { name: `预览第 2 版：${revisedTitle}`, exact: true }).waitFor();
+    const previewRevised = page.getByRole('button', { name: `预览第 2 版：${revisedTitle}`, exact: true });
+    await previewRevised.waitFor();
+    await preview.getByRole('heading', { name: revisedTitle, exact: true }).waitFor();
     await approve.click();
+    await approve.waitFor({ state: 'detached' });
+    const approvedHistory = page.locator('[data-plan-history]').filter({ has: previewRevised });
+    await approvedHistory.getByText('已批准', { exact: true }).waitFor();
     await page
       .getByText('IMPLEMENTATION_SMOKE_OK', { exact: true })
       .waitFor()
@@ -451,8 +462,9 @@ try {
     await page.getByRole('combobox', { name: '界面语言', exact: true }).click();
     await page.getByRole('option', { name: 'English', exact: true }).click();
     await electron.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]?.setSize(1280, 800),
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900),
     );
+    await page.waitForFunction(() => window.innerWidth >= 1120);
     await page.goto(conversation);
     const englishSide = page.getByRole('region', { name: 'Side chat', exact: true });
     const englishToggle = composerTools.locator('button[aria-label="Side chat"]');
@@ -482,9 +494,17 @@ try {
     await page
       .getByRole('button', { name: `Preview revision 1: ${planTitle}`, exact: true })
       .click();
+    const englishFullPreview = page.getByRole('dialog', { name: 'Plan preview', exact: true });
     const englishPreview = page.getByRole('region', { name: 'Plan preview', exact: true })
-      .or(page.getByRole('dialog', { name: 'Plan preview', exact: true }));
+      .or(englishFullPreview);
+    const revealConversation = async () => {
+      if (await englishFullPreview.isVisible()) {
+        await englishFullPreview.getByRole('button', { name: 'Collapse plan preview', exact: true }).click();
+        await page.waitForFunction(() => !document.querySelector('#prompt-input')?.closest('[inert]'));
+      }
+    };
     await englishPreview.getByRole('heading', { name: planTitle, exact: true }).waitFor();
+    await revealConversation();
     await page.getByRole('button', { name: 'Browser', exact: true }).click();
     await page.getByRole('region', { name: 'Desktop browser', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Hide browser panel', exact: true }).click();
@@ -497,6 +517,8 @@ try {
     const mode = page.getByText('Plan mode', { exact: true });
     await mode.waitFor();
     await send(page, 'Draft another fixture plan to dismiss');
+    await englishPreview.getByRole('heading', { name: planTitle, exact: true }).waitFor();
+    await revealConversation();
     await page.getByRole('button', { name: 'Dismiss review', exact: true }).click();
     await page.getByText('Dismissed', { exact: true }).waitFor();
     assert.equal(await mode.isVisible(), true);

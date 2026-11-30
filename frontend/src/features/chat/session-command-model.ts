@@ -27,6 +27,13 @@ export function parsePlanCommand(text: string): { name: 'plan'; argument: string
   return parsed?.name === 'plan' ? { name: 'plan', argument: parsed.argument } : null;
 }
 
+export function planCommandSpan(text: string) {
+  const command = parsePlanCommand(text);
+  if (!command) return null;
+  const start = text.length - text.trimStart().length;
+  return { start, end: start + 1 + command.name.length };
+}
+
 export function isTransientCommandText(text: string) {
   const start = text.trimStart();
   return (

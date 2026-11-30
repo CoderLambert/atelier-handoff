@@ -5,7 +5,7 @@
  */
 import { forwardRef, useImperativeHandle, useLayoutEffect, useState, useRef, type HTMLAttributes } from 'react';
 import { createComposerEditorRuntime } from './runtime';
-import type { ComposerEditorHandle, ComposerEditorReference, ComposerEditorSnapshot } from './types';
+import type { ComposerEditorHandle, ComposerEditorHighlightRange, ComposerEditorReference, ComposerEditorSnapshot } from './types';
 
 export type {
   ComposerEditorHandle,
@@ -18,6 +18,7 @@ export type {
 interface ComposerEditorProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'onChange' | 'contentEditable' | 'role'> {
   initialText: string;
   initialReferences?: readonly ComposerEditorReference[];
+  highlightRange?: ComposerEditorHighlightRange;
   onChange: (snapshot: ComposerEditorSnapshot) => void;
   placeholder?: string;
   disabled?: boolean;
@@ -27,6 +28,7 @@ interface ComposerEditorProps extends Omit<HTMLAttributes<HTMLDivElement>, 'chil
 export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorProps>(function ComposerEditor({
   initialText,
   initialReferences,
+  highlightRange,
   onChange,
   placeholder,
   disabled = false,
@@ -51,6 +53,9 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     const root = elementRef.current;
     if (root) return runtime.attach(root);
   }, [runtime]);
+  useLayoutEffect(() => {
+    runtime.setHighlightRange(highlightRange);
+  }, [highlightRange, runtime]);
   useLayoutEffect(() => {
     runtime.editor.setEditable(!disabled);
   }, [disabled, runtime]);

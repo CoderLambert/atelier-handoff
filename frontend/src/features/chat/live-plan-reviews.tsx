@@ -162,6 +162,35 @@ function RevisionCard({
   const { t } = useUiTranslation('chat');
   const id = useId();
   const { revision, state, title } = item;
+  const status = (
+    <Badge variant={state === 'approved' ? 'success' : state === 'review' || state === 'approving' ? 'info' : 'secondary'}>
+      {t(stateLabels[state])}
+    </Badge>
+  );
+  const preview = onOpen ? (
+    <Button
+      type="button"
+      size="icon-sm"
+      variant={actionable ? 'outline' : 'ghost'}
+      aria-label={t('commands.openRevision', { number, title })}
+      title={t('commands.previewTitle')}
+      onClick={(event) => onOpen({ sessionId, runId, revision }, event.currentTarget)}
+    >
+      <PanelRightOpen aria-hidden="true" />
+    </Button>
+  ) : null;
+  if (!actionable) {
+    return (
+      <div className="flex min-h-7 items-center gap-2 px-2 text-xs" data-plan-history>
+        <span className="shrink-0 text-muted-foreground">
+          {t('commands.revisionNumber', { number })}
+        </span>
+        <span className="min-w-0 flex-1 truncate" title={title}>{title}</span>
+        {status}
+        {preview}
+      </div>
+    );
+  }
   return (
     <section className="session-proposal" aria-labelledby={id}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -174,39 +203,16 @@ function RevisionCard({
           </h3>
         </div>
         <div className="flex items-center gap-2">
-          <Badge
-            variant={
-              state === 'approved'
-                ? 'success'
-                : state === 'review' || state === 'approving'
-                  ? 'info'
-                  : 'secondary'
-            }
-          >
-            {t(stateLabels[state])}
-          </Badge>
-          {onOpen ? (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="outline"
-              aria-label={t('commands.openRevision', { number, title })}
-              title={t('commands.previewTitle')}
-              onClick={(event) => onOpen({ sessionId, runId, revision }, event.currentTarget)}
-            >
-              <PanelRightOpen aria-hidden="true" />
-            </Button>
-          ) : null}
+          {status}
+          {preview}
         </div>
       </div>
-      {actionable ? (
-        <RevisionDecision
-          sessionId={sessionId}
-          runId={runId}
-          revision={revision}
-          canApprove={canApprove}
-        />
-      ) : null}
+      <RevisionDecision
+        sessionId={sessionId}
+        runId={runId}
+        revision={revision}
+        canApprove={canApprove}
+      />
     </section>
   );
 }

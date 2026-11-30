@@ -4,7 +4,7 @@
  * @updated 2026-11-30T02:24:23+08:00
  */
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
@@ -33,13 +33,14 @@ test('keeps editor focus, clipboard plaintext, reference undo, and IME outside t
         import React, { useRef, useLayoutEffect, StrictMode } from 'react';
         import { createRoot } from 'react-dom/client';
         import { ComposerEditor } from './frontend/src/features/chat/editor';
+        import { planCommandSpan } from './frontend/src/features/chat/session-command-model';
         const state = window.composerFixture = { changes: [], renders: 0, submits: 0, composition: false };
         function Fixture() {
           const ref = useRef(null);
           state.renders++;
           useLayoutEffect(() => { state.editor = ref.current }, []);
           return <ComposerEditor ref={ref} aria-label="message" initialText="/skill" maxLength={40}
-            style={{ whiteSpace: 'pre-wrap' }}
+            className="composer-editor" highlightRange={planCommandSpan} style={{ whiteSpace: 'pre-wrap' }}
             onChange={snapshot => state.changes.push(snapshot)}
             onCompositionStart={() => { state.composition = true }}
             onCompositionEnd={() => { state.composition = false }}
@@ -67,6 +68,8 @@ test('keeps editor focus, clipboard plaintext, reference undo, and IME outside t
   try {
     const page = await browser.newPage();
     await page.setContent('<!doctype html><button>outside</button><div id="root"></div>');
+    await page.addStyleTag({ content: readFileSync(new URL('../chat.css', import.meta.url), 'utf8') });
+    await page.addStyleTag({ content: ':root { --ui-accent: rgb(211, 222, 233); }' });
     await page.addScriptTag({ content: script });
     const editor = page.getByRole('textbox', { name: 'message' });
     await editor.waitFor();
@@ -159,9 +162,50 @@ test('keeps editor focus, clipboard plaintext, reference undo, and IME outside t
     });
     assert.equal(await editor.locator('[data-reference-kind=quote]').textContent(), quote);
 
-    await editor.fill('/plan arguments');
+    const highlighted = () => editor.evaluate(root =>
+      Array.from(CSS.highlights.get('atelier-composer-command')?.values() ?? [], range =>
+        range instanceof Range && root.contains(range.commonAncestorContainer) ? range.toString() : '',
+      ).filter(Boolean),
+    );
+    await editor.fill('');
+    await editor.pressSequentially('/pla');
+    assert.deepEqual(await highlighted(), []);
+    await editor.pressSequentially('n');
+    assert.equal(await editor.innerText(), '/plan');
+    assert.deepEqual(await highlighted(), ['/plan']);
+    assert.equal(await editor.evaluate(root =>
+      getComputedStyle(root, '::highlight(atelier-composer-command)').backgroundColor,
+    ), 'rgb(211, 222, 233)');
+    await editor.press('ArrowLeft');
+    await page.waitForFunction(() => {
+      const { text, start, end } = window.composerFixture.editor.getSnapshot();
+      return text === '/plan' && start === 4 && end === 4;
+    }, undefined, { timeout: 2000 });
+    await editor.press('ArrowRight');
+    await editor.pressSequentially('s');
+    assert.deepEqual(await highlighted(), []);
+    await editor.press('Backspace');
+    assert.deepEqual(await highlighted(), ['/plan']);
+    await editor.pressSequentially(' off');
+    assert.deepEqual(await highlighted(), ['/plan']);
     await editor.press('Enter');
-    assert.equal(await page.evaluate(() => window.composerFixture.submittedText), '/plan arguments');
+    assert.equal(await page.evaluate(() => window.composerFixture.submittedText), '/plan off');
+    await page.evaluate(() => window.composerFixture.editor.setText('/plan '));
+    assert.deepEqual(await highlighted(), ['/plan']);
+    const beforeGoal = await page.evaluate(() => window.composerFixture.changes.length);
+    await cdp.send('Input.imeSetComposition', { text: 'renwu', selectionStart: 5, selectionEnd: 5 });
+    assert.equal(await page.evaluate(() => window.composerFixture.changes.length), beforeGoal);
+    assert.deepEqual(await highlighted(), ['/plan']);
+    await cdp.send('Input.insertText', { text: '任务' });
+    await page.waitForFunction(() => window.composerFixture.editor.getSnapshot().text === '/plan 任务');
+    assert.deepEqual(await highlighted(), ['/plan']);
+    assert.deepEqual(await page.evaluate(() => window.composerFixture.editor.getReferences()), []);
+    await editor.press('Enter');
+    assert.equal(await page.evaluate(() => window.composerFixture.submittedText), '/plan 任务');
+    await page.evaluate(() => window.composerFixture.editor.setText(' \n/plan 换行'));
+    assert.deepEqual(await highlighted(), ['/plan']);
+    await page.evaluate(() => window.composerFixture.editor.setText('draft mentions /plan'));
+    assert.deepEqual(await highlighted(), []);
     const captureFlush = await editor.evaluate(root => {
       const { editor } = window.composerFixture;
       editor.setText('before');

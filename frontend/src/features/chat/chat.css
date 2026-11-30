@@ -805,6 +805,11 @@
   box-decoration-break: clone;
 }
 
+.composer-editor::highlight(atelier-composer-command) {
+  background-color: var(--ui-accent);
+  color: var(--ui-accent-foreground);
+}
+
 .chat-composer .composer-editor:focus,
 .chat-composer .composer-editor:focus-visible {
   outline: 0;
@@ -924,7 +929,7 @@
   margin-top: 4px;
 }
 
-.chat-composer .composer-status-dock:not(:has(.context-usage-trigger, .composer-run-status:not(:empty))) {
+.chat-composer .composer-status-dock:not(:has(.composer-run-status:not(:empty))) {
   display: none;
 }
 

@@ -129,7 +129,13 @@ export default function Workspace() {
   const nativeExecution = ready.data?.capabilities.nativeExecution === true;
 
   const width = useWorkspaceViewport();
-  const panel = useWorkspacePanel({ sessionId, snapshot, width });
+  const panel = useWorkspacePanel({
+    sessionId,
+    snapshot,
+    width,
+    autoPreviewPlans: desktop && ready.data?.capabilities.commands === true &&
+      view === 'chat' && tab === 'conversation' && !drawer,
+  });
   const {
     gitBoard,
     gitBusy,

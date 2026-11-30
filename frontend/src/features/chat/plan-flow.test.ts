@@ -162,7 +162,7 @@ test(
           const [, refresh] = useState(0);
           const {t} = useUiTranslation('chat');
           const {data: snapshot} = useSessionSnapshot(sessionId);
-          const panel = useWorkspacePanel({sessionId, snapshot, width:1280});
+          const panel = useWorkspacePanel({sessionId, snapshot, width:1280, autoPreviewPlans:true});
           window.fixture = {select, refresh:() => query.invalidateQueries({queryKey:sessionKeys.snapshot(sessionId)}), locale:(locale) => uiI18n.changeLanguage(locale)};
           if (!snapshot) return null;
           const getDraft = () => readDraft(sessionId, snapshot.session.draft);
@@ -217,6 +217,7 @@ test(
       const late = responseGate();
       const requests: Array<{ path: string; body: unknown }> = [];
       let rejectDecision = true;
+      let delaySecondPreview = false;
       await page.route('**/api/**', async (route) => {
         const path = new URL(route.request().url()).pathname;
         const method = route.request().method();
@@ -246,8 +247,9 @@ test(
           return reply(route, { ...summary, text: '# Immutable older Markdown' });
         }
         if (path.endsWith(`/revisions/${second}`)) {
-          await late.promise;
           const summary = run.livePlan?.revisions[1];
+          if (!delaySecondPreview) return reply(route, { ...summary, text: '# Current revision Markdown' });
+          await late.promise;
           await reply(route, { ...summary, text: 'Late first-session plan' }).catch(
             () => undefined,
           );
@@ -270,7 +272,19 @@ test(
           `${String(error)}\n${errors.join('\n')}\n${await page.locator('body').innerText()}`,
         );
       });
+      const highlights = () => editor.evaluate((root) => Array.from(
+        CSS.highlights.get('atelier-composer-command')?.values() ?? [],
+        (range) => range instanceof Range && root.contains(range.commonAncestorContainer) ? range.toString() : '',
+      ).filter(Boolean));
+      await editor.fill('/pl');
+      await page.getByRole('option', { name: /规划方案/ }).click();
+      assert.equal(await editor.textContent(), '/plan ');
+      assert.deepEqual(await highlights(), ['/plan']);
+      await editor.press('Escape');
+      assert.equal(await editor.innerText(), draft.text);
       await editor.fill('/plan');
+      assert.equal(await editor.innerText(), '/plan');
+      assert.deepEqual(await highlights(), ['/plan']);
       const pendingMode = page.waitForRequest((request) => request.url().endsWith('/plan/mode'));
       await editor.press('Enter');
       await pendingMode;
@@ -297,7 +311,10 @@ test(
       };
       one = {
         ...one,
-        runs: [historical, run],
+        runs: [historical, {
+          ...run,
+          livePlan: { phase: 'planning', revisions: [{ revision: first, title: 'Initial steps', state: 'review', createdAt: at }] },
+        }],
         messages: [
           {
             id: 'old-user',
@@ -317,8 +334,25 @@ test(
           },
         ],
       };
+      await editor.focus();
       await page.evaluate('window.fixture.refresh()');
+      const preview = page.getByRole('region', { name: '方案预览', exact: true });
+      await preview.getByRole('heading', { name: 'Immutable older Markdown' }).waitFor();
+      assert.equal(await editor.evaluate((node) => node === document.activeElement), true);
+      await page.getByRole('button', { name: '关闭此方案预览' }).click();
+      await page.evaluate('window.fixture.refresh()');
+      assert.equal(await preview.count(), 0);
+      one = { ...one, runs: [historical, run] };
+      await page.evaluate('window.fixture.refresh()');
+      await preview.getByRole('heading', { name: 'Current revision Markdown' }).waitFor();
       await page.getByText('待评审', { exact: true }).waitFor();
+      const toolbar = page.locator('.composer-box .composer-toolbar-right');
+      await toolbar.getByRole('button', { name: '上下文详情', exact: true }).waitFor();
+      assert.equal(await toolbar.evaluate((node) => {
+        const context = node.querySelector('.context-usage-trigger');
+        const model = node.querySelector('[aria-label="模型与推理深度"]');
+        return Boolean(context && model && (context.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING));
+      }), true);
       await page.getByRole('textbox', { name: '反馈（可选）' }).fill('One risk to address');
       await page.getByRole('button', { name: '继续规划', exact: true }).click();
       await page.getByRole('alert').filter({ hasText: '当前' }).last().waitFor();
@@ -341,6 +375,25 @@ test(
       await approve.waitFor();
       assert.equal(await review.getByText('Approved', { exact: true }).count(), 0);
       assert.deepEqual(requests[3]?.body, { action: 'approve', revision: second });
+
+      assert.ok(run.livePlan);
+      const implementation: Run = {
+        ...run,
+        livePlan: {
+          phase: 'editing',
+          revisions: run.livePlan.revisions.map((item) =>
+            item.revision === second ? { ...item, state: 'approved' } : item,
+          ),
+        },
+      };
+      one = { ...one, runs: [historical, implementation] };
+      await page.evaluate('window.fixture.refresh()');
+      const approvedHistory = page.locator('[data-plan-history]').filter({ hasText: 'Safer steps' });
+      await approvedHistory.getByText('Approved', { exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Current revision Markdown' }).waitFor();
+      await review.waitFor({ state: 'detached' });
+      assert.equal(await page.getByRole('textbox', { name: 'Feedback (optional)' }).count(), 0);
+      assert.equal(await toolbar.getByRole('button', { name: 'Context details', exact: true }).count(), 1);
 
       const old = page.getByRole('button', { name: 'Preview revision 1: Initial steps' });
       await old.focus();
@@ -369,6 +422,7 @@ test(
       await page.getByRole('button', { name: 'Preview legacy plan' }).click();
       await page.getByRole('heading', { name: 'Legacy proposal Markdown' }).waitFor();
       await page.getByRole('button', { name: 'Close this plan preview' }).click();
+      delaySecondPreview = true;
       const pendingPreview = page.waitForRequest((request) =>
         request.url().endsWith(`/revisions/${second}`),
       );
