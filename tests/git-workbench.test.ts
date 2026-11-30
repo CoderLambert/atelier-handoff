@@ -196,6 +196,56 @@ test('Git board reads the exact stage, file diff, local refs, and paged commits'
     }
   }));
 
+test('Git streams reconnect to prune ignored directories created after subscription', () =>
+  fixture(async (repo, data) => {
+    const app = await createApp({ root, data });
+    const lifetime = new AbortController();
+    try {
+      const request = await client(app);
+      const { project } = await request<{ project: Project }>(
+        '/api/projects',
+        'POST',
+        { path: repo },
+        201,
+      );
+      const address = app.server.address();
+      assert.ok(address && typeof address === 'object');
+      const url = `http://127.0.0.1:${address.port}/api/projects/${project.id}/git/worktrees/${project.id}/changes`;
+      const connect = async () => {
+        const response = await fetch(url, {
+          signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(10_000)]),
+        });
+        assert.equal(response.status, 200);
+        assert.ok(response.body);
+        return response.body.pipeThrough(new TextDecoderStream()).getReader();
+      };
+      const reader = await connect();
+      let frames = '';
+      while (!frames.includes('data: {}')) frames += (await reader.read()).value;
+      for (let i = 0; i < 300; i++)
+        await mkdir(join(repo, 'cache', String(i)), { recursive: true });
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        frames += chunk.value;
+      }
+      assert.ok(
+        frames.includes('retry: 500'),
+        'new ignored trees trigger bounded watcher teardown',
+      );
+      const reopened = await connect();
+      let fresh = '';
+      while (!fresh.includes('data: {}')) fresh += (await reopened.read()).value;
+      await writeFile(join(repo, 'same.txt'), 'after reconnect');
+      let changed = '';
+      while (!changed.includes('data: {}')) changed += (await reopened.read()).value;
+      assert.ok(changed.includes('data: {}'), 'ordinary edits still notify after pruning');
+    } finally {
+      lifetime.abort();
+      await app.close();
+    }
+  }));
+
 test('Git worktree streams observe external edits, the selected index, and shared refs', () =>
   fixture(async (repo, data, base) => {
     const app = await createApp({ root, data });

@@ -39,14 +39,8 @@ function metadataPath(git: LocalGit, path: string) {
   return entry === 'worktrees' && (!file || ['HEAD', 'gitdir', 'locked'].includes(file));
 }
 
-export async function streamGitChanges(
-  git: LocalGit,
-  response: ServerResponse,
-  streams: Set<ServerResponse>,
-  signal: AbortSignal,
-) {
-  // Use Git's ignores to skip existing generated directory trees without guessing their names.
-  const ignored = new Set(
+async function ignoredDirectories(git: LocalGit, signal: AbortSignal) {
+  return new Set(
     (
       await git.text(
         ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'],
@@ -57,6 +51,18 @@ export async function streamGitChanges(
       .filter((path) => path.endsWith('/'))
       .map((path) => path.slice(0, -1).split('/').join(sep)),
   );
+}
+
+export async function streamGitChanges(
+  git: LocalGit,
+  response: ServerResponse,
+  streams: Set<ServerResponse>,
+  signal: AbortSignal,
+) {
+  // Use Git's ignores to skip existing generated directory trees without guessing their names.
+  const lifetime = new AbortController();
+  const watchSignal = AbortSignal.any([signal, lifetime.signal]);
+  const ignored = await ignoredDirectories(git, watchSignal);
   signal.throwIfAborted();
 
   const options = { persistent: false, followSymlinks: false, ignoreInitial: true, atomic: false };
@@ -92,9 +98,41 @@ export async function streamGitChanges(
     send(`retry: ${retry}\n\n`);
     response.end();
   }
-  files.on('all', (_event, path) => {
+  let refreshing = false;
+  let pendingDirectories = false;
+  let directoryTimer: ReturnType<typeof setTimeout> | undefined;
+  async function refreshDirectories() {
+    if (refreshing || watchSignal.aborted) return;
+    refreshing = true;
+    try {
+      do {
+        pendingDirectories = false;
+        const latest = await ignoredDirectories(git, watchSignal);
+        if (watchSignal.aborted) return;
+        if ([...latest].some((path) => !ignored.has(path))) {
+          // Reconnect closes every descendant watcher, including scans still in flight.
+          restart(500);
+          return;
+        }
+      } while (pendingDirectories);
+    } catch {
+      if (!watchSignal.aborted) restart(10_000);
+    } finally {
+      refreshing = false;
+    }
+  }
+  files.on('all', (event, path) => {
     if (basename(path) === '.gitignore') restart(500);
-    else changed();
+    else {
+      changed();
+      if (event === 'addDir') {
+        pendingDirectories = true;
+        directoryTimer ??= setTimeout(() => {
+          directoryTimer = undefined;
+          void refreshDirectories();
+        }, 160);
+      }
+    }
   });
   metadata.on('all', (_event, path) => {
     if (path === git.common + sep + 'info' + sep + 'exclude') restart(500);
@@ -113,8 +151,10 @@ export async function streamGitChanges(
   streams.add(response);
   const heartbeat = setInterval(() => send(': heartbeat\n\n'), 15_000);
   response.once('close', () => {
+    lifetime.abort();
     clearInterval(heartbeat);
     clearTimeout(timer);
+    clearTimeout(directoryTimer);
     streams.delete(response);
     void Promise.allSettled([files.close(), metadata.close()]);
   });
