@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
  * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记迁移。
- * @updated 2026-11-27T15:00:00+08:00
+ * @updated 2026-11-30T13:20:00+08:00
  */
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -49,6 +49,8 @@ import { applyTelegramTextBatches } from './migrations/apply-telegram-text-batch
 import { telegramRepository } from './repositories/telegram.js';
 import { applyLivePlanReviews } from './migrations/apply-live-plan-reviews.js';
 import { livePlanReviewRepository } from './repositories/live-plan-reviews.js';
+import { applyProjectSessionRefs } from './migrations/apply-project-session-refs.js';
+import { projectSessionRefsRepository } from './repositories/project-session-refs.js';
 
 // The transitional Store only uses scalar bindings and ordinary row-object statements.
 type Scalar = string | number | bigint | Uint8Array | null;
@@ -62,7 +64,7 @@ export interface LegacyDatabase {
   close(): void;
 }
 
-export const LATEST_SCHEMA_VERSION = 22;
+export const LATEST_SCHEMA_VERSION = 23;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -97,6 +99,7 @@ export function openWorkbenchDatabase(path: string) {
       },
     },
     { version: 22, apply: () => applyLivePlanReviews(native.exec.bind(native)) },
+    { version: 23, apply: () => applyProjectSessionRefs(native.exec.bind(native)) },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),
@@ -122,6 +125,7 @@ export function openWorkbenchDatabase(path: string) {
     sideChats: sideChatRepository(orm),
     telegram: telegramRepository(orm),
     livePlanReviews: livePlanReviewRepository(orm),
+    projectSessionRefs: projectSessionRefsRepository(orm),
   };
   return {
     db,

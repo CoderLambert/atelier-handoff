@@ -231,6 +231,7 @@ async function verifyResources(
     'resources/runtime/server/db/migrations/0020-telegram-lifecycle.sql',
     'resources/runtime/server/db/migrations/0021-telegram-text-batches.sql',
     'resources/runtime/server/db/migrations/0022-live-plan-reviews.sql',
+    'resources/runtime/server/db/migrations/0023-project-session-refs.sql',
   ];
   assert.deepEqual(
     [...seen].filter(

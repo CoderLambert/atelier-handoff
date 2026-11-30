@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台 SQLite 数据和运行事件。
  * @implementation 持有 Drizzle 仓储共享的连接及事件事务，按注册表升级架构；文档表、事件与配置读写全部委托 Drizzle 仓储，运行中断恢复委托 recovery 用例在单事务内完成。
- * @updated 2026-11-27T11:20:00-08:00
+ * @updated 2026-11-30T13:20:00+08:00
  */
 import { mkdirSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
@@ -85,6 +85,9 @@ export class Store {
   }
   get sideChats() {
     return this.repos.sideChats;
+  }
+  get projectSessionRefs() {
+    return this.repos.projectSessionRefs;
   }
   readonly events = new EventEmitter();
   private pendingEvents: RunEvent[] | undefined;

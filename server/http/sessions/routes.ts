@@ -1,9 +1,10 @@
 /**
  * @file 注册会话读取、生命周期、消息与附件路由。
  * @implementation 先处理列表和分支创建，再验证会话就绪后将子路径交给各自适配器。
- * @updated 2026-11-26T23:20:03+08:00
+ * @updated 2026-11-30T13:20:00+08:00
  */
 import { z } from 'zod';
+import { channelAssistantProjectId } from '../../../shared/channels.js';
 import { gitRestoreRequest } from '../../../shared/git-workbench.js';
 import { sessionDeleteSchema } from '../../../shared/side-chat.js';
 import { AppError, type Session } from '../../../shared/types.js';
@@ -27,7 +28,7 @@ export function createSessionRoutes({
   commands,
   attachments,
 }: {
-  store: Pick<Store, 'get' | 'list' | 'sideChats'>;
+  store: Pick<Store, 'get' | 'list' | 'sideChats' | 'projectSessionRefs'>;
   lifecycle: SessionLifecycle;
   snapshot: ReturnType<typeof createGetSessionSnapshot>;
   forks: Pick<SessionForks, 'restoreLegacyAnchors'>;
@@ -43,6 +44,13 @@ export function createSessionRoutes({
       const hidden = new Set(store.sideChats.listHiddenSessionIds());
       const query = (url.searchParams.get('query') || '').toLowerCase();
       const projectId = url.searchParams.get('projectId');
+      const projectRefs =
+        projectId && projectId !== channelAssistantProjectId
+          ? new Set(store.projectSessionRefs.listSessionIdsByProject(projectId))
+          : undefined;
+      const referenced = projectId
+        ? undefined
+        : new Set(store.projectSessionRefs.listAllSessionIds());
       return json(
         res,
         page(
@@ -53,7 +61,11 @@ export function createSessionRoutes({
                 !s.creatingFork &&
                 !hidden.has(s.id) &&
                 (!query || s.title.toLowerCase().includes(query)) &&
-                (!projectId || s.projectId === projectId) &&
+                (projectId
+                  ? projectRefs
+                    ? projectRefs.has(s.id)
+                    : s.projectId === projectId
+                  : referenced!.has(s.id) || s.projectId === channelAssistantProjectId) &&
                 (url.searchParams.get('includeArchived') === 'true' || s.status === 'active'),
             )
             .map(publicSession)

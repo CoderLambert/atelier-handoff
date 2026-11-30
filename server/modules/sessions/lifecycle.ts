@@ -1,7 +1,7 @@
 /**
  * @file 管理会话创建、归档、恢复、智能体升级和删除。
  * @implementation 在事务中按项目与草稿来源复用新会话编号。归档、恢复和删除时复核资源占用并提交状态及清理记录。
- * @updated 2026-11-28T15:51:00+08:00
+ * @updated 2026-11-30T13:20:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
@@ -34,6 +34,7 @@ interface SessionLifecycleOptions {
     | 'sessionEvents'
     | 'runReceipts'
     | 'sideChats'
+    | 'projectSessionRefs'
     | 'repos'
   >;
   worktrees: Pick<
@@ -118,6 +119,9 @@ export function createSessionLifecycle({
       }
       if (input.agentRevisionId) agents.requireReady(project.id, input.agentRevisionId);
       store.put('sessions', session);
+      if (project.id !== channelAssistantProjectId) {
+        store.projectSessionRefs.attach(project.id, session.id, session.createdAt);
+      }
       persist?.(session);
       store.event('session-' + session.id, session.id, 'session.created', {});
       return session;

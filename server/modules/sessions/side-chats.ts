@@ -1,7 +1,7 @@
 /**
  * @file 实现侧聊创建、冻结上下文、模式切换和转正。
  * @implementation 在 SQLite 事务内核对归属与幂等性，首次打开可复用同一父会话的侧聊，否则校验模型路线并冻结上下文。
- * @updated 2026-11-30T01:35:00+08:00
+ * @updated 2026-11-30T13:20:00+08:00
  */
 import { channelAssistantProjectId } from '../../../shared/channels.js';
 import type { DevelopmentCreate } from '../../../shared/git-workbench.js';
@@ -49,7 +49,14 @@ export function createSideChats({
 }: {
   store: Pick<
     Store,
-    'get' | 'put' | 'transaction' | 'event' | 'sessionSnapshots' | 'sideChats' | 'repos'
+    | 'get'
+    | 'put'
+    | 'transaction'
+    | 'event'
+    | 'sessionSnapshots'
+    | 'sideChats'
+    | 'projectSessionRefs'
+    | 'repos'
   >;
   gateway: Pick<GatewayService, 'effectiveConfig' | 'magpie' | 'requireMagpieEnabled'>;
   lifecycle: Pick<SessionLifecycle, 'remove'>;
@@ -207,6 +214,7 @@ export function createSideChats({
       if (chat.promoted) return publicSession(session);
       assertIdle(id);
       store.sideChats.promote(id);
+      store.projectSessionRefs.attach(session.projectId, session.id, session.createdAt);
       const promoted = store.put('sessions', { ...session, updatedAt: now() });
       store.event(`session-${id}`, id, 'session.updated', { parentSessionId: parentId });
       return publicSession(promoted);

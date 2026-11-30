@@ -1,7 +1,7 @@
 /**
  * @file 绑定开发会话与实际 Git 工作目录。
  * @implementation 协调工作树创建、切换、查询与写租约预留，将路径守卫和回收/恢复流程委托给独立子模块。
- * @updated 2026-11-27T12:45:00-06:00
+ * @updated 2026-11-30T13:20:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -392,6 +392,7 @@ export class DevelopmentWorktrees {
             updatedAt: now(),
           })
         : this.store.put('sessions', session);
+      if (!attach) this.store.projectSessionRefs.attach(project.id, sessionId, session.createdAt);
       this.records.bind(sessionId, row.id);
       this.records.saveOperation({ ...operation, state: 'completed', finishedAt: now() });
       this.store.event(

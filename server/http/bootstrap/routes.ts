@@ -1,8 +1,9 @@
 /**
  * @file 提供桌面工作台的初始快照和令牌。
  * @implementation 复用项目可用性及网关状态服务，返回当前事件游标和有限的最近记录。
- * @updated 2026-11-26T23:20:03+08:00
+ * @updated 2026-11-30T13:20:00+08:00
  */
+import { channelAssistantProjectId } from '../../../shared/channels.js';
 import { workspaceSessionId } from '../../../shared/workspace-location.js';
 import type { GatewayService } from '../../modules/gateway/service.js';
 import type { ProjectService } from '../../modules/projects/service.js';
@@ -18,7 +19,7 @@ export function createBootstrapRoutes({
   csrfToken,
   sideChatEnabled = false,
 }: {
-  store: Pick<Store, 'cursor' | 'list' | 'workspaceLayout' | 'sideChats'>;
+  store: Pick<Store, 'cursor' | 'list' | 'workspaceLayout' | 'sideChats' | 'projectSessionRefs'>;
   projects: Pick<ProjectService, 'list'>;
   gateway: Pick<GatewayService, 'configInfo'>;
   csrfToken: string;
@@ -29,6 +30,7 @@ export function createBootstrapRoutes({
     const projectList = await projects.list();
     const info = await gateway.configInfo();
     const hidden = new Set(store.sideChats.listHiddenSessionIds());
+    const referenced = new Set(store.projectSessionRefs.listAllSessionIds());
     const location = store.workspaceLayout.readLocation();
     const locationSession = location && workspaceSessionId(location);
     const lastSession = store.workspaceLayout.readLastSession();
@@ -40,7 +42,12 @@ export function createBootstrapRoutes({
       workspaceLastSession: lastSession && hidden.has(lastSession) ? undefined : lastSession,
       sessions: store
         .list('sessions')
-        .filter((session) => !session.creatingFork && !hidden.has(session.id))
+        .filter(
+          (session) =>
+            !session.creatingFork &&
+            !hidden.has(session.id) &&
+            (referenced.has(session.id) || session.projectId === channelAssistantProjectId),
+        )
         .map(publicSession)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
       runs: store

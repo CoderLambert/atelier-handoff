@@ -1,11 +1,12 @@
 /**
  * @file 从已完成的消息创建同项目独立会话。
  * @implementation 在源会话工作目录读取 SDK 记录并复制到新会话，持久化来源和继承的工作树绑定。
- * @updated 2026-11-24T03:39:03+08:00
+ * @updated 2026-11-30T13:20:00+08:00
  */
 import { lstat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { channelAssistantProjectId } from '../shared/channels.js';
 import {
   AppError,
   activeStatuses,
@@ -244,6 +245,9 @@ export class SessionForks {
         const worktree = this.store.gitWorktrees.forSession(source.id);
         if (worktree) this.store.gitWorktrees.bind(id, worktree.id);
         const ready = this.store.update('sessions', id, { sdkSessionId, creatingFork: undefined });
+        if (project.id !== channelAssistantProjectId) {
+          this.store.projectSessionRefs.attach(project.id, id, ready.createdAt);
+        }
         this.store.event(`session-${id}`, id, 'session.created', { sourceSessionId });
         return ready;
       });
