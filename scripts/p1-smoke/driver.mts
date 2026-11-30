@@ -1,7 +1,7 @@
 /**
  * @file 执行 Linux 安装态验收。
  * @implementation 驱动隔离窗口（Xvfb 或单 socket 隔离 Wayland）与回环 SDK，验证有序工具明细、浏览器、队列、人工终端和退出清理。
- * @updated 2026-11-30T22:15:00+08:00
+ * @updated 2026-11-30T22:40:00+08:00
  */
 // External acceptance controller, compiled from TS into a temporary test resource.
 import assert from 'node:assert/strict';
@@ -1171,21 +1171,10 @@ async function automaticToolsSdk(run: Launch, fixture: Fixtures, projectId: stri
   assert.equal(granted.enabled, true);
   assert.equal(granted.autoUseInChat, true);
 
-  const [newSession] = await Promise.all([
-    page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' &&
-        new URL(response.url()).pathname === '/api/sessions',
-    ),
-    page.getByRole('button', { name: '新建会话', exact: true }).click(),
-  ]);
-  assert.equal(newSession.status(), 201);
-  const session = record(record((await newSession.json()) as unknown).session);
-  const sessionId = string(session.id);
-  assert.equal(session.projectId, projectId);
-  const sessionRoute = `/api/sessions/${sessionId}`;
-  const thread = page.locator(`.message-thread[data-session-id="${sessionId}"]`);
-  await thread.waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await page.waitForURL((url) => url.hash === `#/drafts/${projectId}`);
+  const draftThread = page.locator('.message-thread[data-session-id^="new:"]');
+  await draftThread.waitFor({ state: 'visible' });
   await page.getByRole('button', { name: '浏览器', exact: true }).click();
   await page.getByRole('button', { name: '人工接管', exact: true }).waitFor({ state: 'visible' });
   const mode = page.getByRole('combobox', { name: '运行模式', exact: true });
@@ -1198,7 +1187,7 @@ async function automaticToolsSdk(run: Launch, fixture: Fixtures, projectId: stri
   await page.getByRole('option', { name: /全工具自动化/ }).click();
   await mode.getByText('全工具自动化', { exact: true }).waitFor({ state: 'visible' });
   await page.getByRole('textbox', { name: '继续对话', exact: true }).fill(automaticPrompt);
-  const chat = await thread.evaluateHandle((element) => {
+  const chat = await page.locator('main').evaluateHandle((element) => {
     const selectors = '.chat-approval';
     const violations: string[] = [];
     const inspect = (node: Node) => {
@@ -1217,16 +1206,31 @@ async function automaticToolsSdk(run: Launch, fixture: Fixtures, projectId: stri
     observer.observe(element, { childList: true, subtree: true, attributes: true });
     return { observer, violations };
   });
+  let sessionId = '';
+  let thread = draftThread;
   try {
-    const [sent] = await Promise.all([
+    const [newSession, sent] = await Promise.all([
       page.waitForResponse(
         (response) =>
           response.request().method() === 'POST' &&
-          new URL(response.url()).pathname === `${sessionRoute}/messages`,
+          new URL(response.url()).pathname === '/api/sessions',
+      ),
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          /^\/api\/sessions\/[^/]+\/messages$/u.test(new URL(response.url()).pathname),
       ),
       page.getByRole('button', { name: '发送任务', exact: true }).click(),
     ]);
+    assert.equal(newSession.status(), 201);
+    const session = record(record((await newSession.json()) as unknown).session);
+    sessionId = string(session.id);
+    assert.equal(session.projectId, projectId);
+    const sessionRoute = `/api/sessions/${sessionId}`;
+    assert.equal(new URL(sent.url()).pathname, `${sessionRoute}/messages`);
     assert.equal(sent.status(), 202);
+    thread = page.locator(`.message-thread[data-session-id="${sessionId}"]`);
+    await thread.waitFor({ state: 'visible' });
     const submitted = record(sent.request().postDataJSON() as unknown);
     assert.equal(submitted.text, automaticPrompt);
     assert.equal(submitted.mode, 'edit');
@@ -1549,21 +1553,16 @@ async function functional(
   await page.getByLabel('本机目录', { exact: true }).fill(join(directory, 'project'));
   await page.getByRole('button', { name: '绑定项目', exact: true }).click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
-  let bootstrap = await api(page, '/api/bootstrap');
+  const bootstrap = await api(page, '/api/bootstrap');
   const project = record(array(bootstrap.projects)[0], 'created project');
   const projectId = string(project.id);
   assert.equal(project.path, join(directory, 'project'));
-  await until(
-    async () => {
-      bootstrap = await api(page, '/api/bootstrap');
-      return array(bootstrap.sessions).length ? true : undefined;
-    },
-    5000,
-    'project session creation',
+  await page.waitForURL((url) => url.hash === `#/drafts/${projectId}`);
+  assert.equal(
+    array(bootstrap.sessions).length,
+    0,
+    'Draft-first project binding must not create a session before the first message',
   );
-  const session = record(array(bootstrap.sessions)[0], 'created session');
-  const sessionId = string(session.id);
-  assert.equal(session.projectId, projectId);
   evidence.checks.projectCreatedThroughUi = true;
   async function nativeBrowser(): Promise<void> {
     evidence.phase = 'native-html';
@@ -1714,7 +1713,19 @@ async function functional(
   await page.getByRole('combobox', { name: '运行模式', exact: true }).click();
   await page.getByRole('option', { name: /受控修改/ }).click();
   await page.getByRole('textbox', { name: '继续对话', exact: true }).fill(prompt);
-  await page.getByRole('button', { name: '发送任务', exact: true }).click();
+  const [createdSession] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/api/sessions',
+    ),
+    page.getByRole('button', { name: '发送任务', exact: true }).click(),
+  ]);
+  assert.equal(createdSession.status(), 201);
+  const session = record(record((await createdSession.json()) as unknown).session);
+  const sessionId = string(session.id);
+  assert.equal(session.projectId, projectId);
+  await page.waitForURL((url) => url.hash === `#/sessions/${sessionId}`);
   const snapshot = await until(
     async () => {
       const state = await api(page, `/api/sessions/${sessionId}`);

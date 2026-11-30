@@ -1,7 +1,7 @@
 /**
  * @file 在隔离 Electron 中验证浏览器取消、超时和状态恢复。
  * @implementation 用本地页面和调试响应故障验证慢速导航、原页面与未提交输入的保留、超时标签替换、旧请求隔离以及网页进程退出后的恢复。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2026-11-30T22:40:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -170,9 +170,7 @@ async function regression() {
 
     const fresh = await controller.runTool(snapshot());
     assert.doesNotMatch(fresh.text ?? '', /STALE SNAPSHOT/u);
-    const buttonRef = /"ref":"(r\d+-\d+)","role":"button","name":"Apply"/u.exec(
-      fresh.text ?? '',
-    )?.[1];
+    const buttonRef = /^\s*-\s+button\s+"Apply"\s+\[ref=(r\d+-\d+)\]/mu.exec(fresh.text ?? '')?.[1];
     assert.ok(buttonRef);
     const stalledInput = injectedCommand(original, 'Input.dispatchMouseEvent');
     const click: DesktopBrowserCall = {
