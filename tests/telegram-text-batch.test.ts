@@ -272,7 +272,6 @@ test('disabling text batching preserves standalone receipts and current control 
   const bindingId = randomUUID();
   const revision = randomUUID();
   const sessionId = randomUUID();
-  const projectId = randomUUID();
   const timestamp = new Date().toISOString();
   const sent: string[] = [];
   const inbox = createTelegramInbox(
@@ -322,7 +321,7 @@ test('disabling text batching preserves standalone receipts and current control 
   });
   store.put('sessions', {
     id: sessionId,
-    projectId,
+    projectId: null,
     title: 'Test',
     status: 'active',
     sdkSessionId: null,
@@ -331,11 +330,12 @@ test('disabling text batching preserves standalone receipts and current control 
     draft: emptyDraft(),
   });
   store.channels.upsertSession({
+    targetKind: 'assistant',
     channel: 'telegram',
     chatId: '100',
     atelierSessionId: sessionId,
-    projectId,
-    workspacePath: root,
+    projectId: null,
+    workspacePath: '',
     updatedAt: timestamp,
     routeRevision: revision,
     assistantSessionId: null,

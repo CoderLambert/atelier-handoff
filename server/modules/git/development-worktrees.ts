@@ -17,10 +17,17 @@ import type {
 } from '../../../shared/git-workbench.js';
 import { emptyDraft, type Project, type Run, type Session } from '../../../shared/types.js';
 import { AppError, now } from '../../../shared/errors.js';
-import { fingerprint, resolveProjectPath } from '../../files.js';
+import { fingerprint } from '../../files.js';
+import type { RunScope } from '../../../shared/run-scope.js';
 import type { Store } from '../../store.js';
 import { fileIdentity, gitError, LocalGit } from './git-cli.js';
 import { readGitOverview, readGitStatus } from './git-reader.js';
+import {
+  resolveWorkspaceTarget,
+  sessionWorkspaceTarget,
+  type TerminalWorkspaceReservation,
+} from './session-workspace.js';
+export type { TerminalWorkspaceReservation } from './session-workspace.js';
 import { sideChatForWorktree } from './side-chat-worktree.js';
 import { WorktreeSnapshots } from './worktree-snapshots.js';
 import { directoriesOverlap, WorktreeLeaseManager } from './worktree-lease-manager.js';
@@ -48,16 +55,6 @@ interface WorktreeDependencies {
   inUse(path: string): boolean;
   closeDirectory(path: string): Promise<void>;
   released(): void;
-}
-
-export interface TerminalWorkspaceReservation {
-  readonly projectId: string;
-  readonly sessionId: string;
-  readonly workspaceId: string | null;
-  readonly path: string;
-  resolve(): Promise<string>;
-  assertSpawnAllowed(): void;
-  release(): void;
 }
 
 export class DevelopmentWorktrees {
@@ -100,39 +97,32 @@ export class DevelopmentWorktrees {
     };
   }
 
-  private projectFor(session: Session) {
-    if (!session.projectId) throw gitError('WORKTREE_MISSING', '无项目会话没有工作目录。', 404);
-    return this.store.get('projects', session.projectId);
+  private target(session: Session, scope?: RunScope) {
+    return sessionWorkspaceTarget(this.store, this.managed, session.id, scope);
   }
-  directory(session: Session) {
-    const project = this.projectFor(session);
-    const row = this.records.forSession(session.id);
-    return row ? this.path(project, row) : project.path;
+  directory(session: Session, scope?: RunScope) {
+    return this.target(session, scope).path;
   }
 
   /** Retain a directory without occupying the short-lived Git write lease. */
   reserveTerminalWorkspace(
     session: Session,
     expectedWorkspaceId: string | null,
+    scope?: RunScope,
   ): TerminalWorkspaceReservation {
-    const workspaceId = this.records.forSession(session.id)?.id ?? null;
+    const { scope: verified, project, row, path } = this.target(session, scope);
+    const workspaceId = row?.id ?? null;
     if (workspaceId !== expectedWorkspaceId)
       throw gitError('WORKTREE_CHANGED', '会话工作目录已变化，请重新打开终端。');
-    const path = this.directory(session);
     const reservation = this.leaseManager.reserveTerminal(path);
+    let directoryIdentity: string | undefined;
     const assertSpawnAllowed = () => {
-      const current = this.store.get('sessions', session.id);
-      if (
-        !reservation.isActive() ||
-        current.projectId !== session.projectId ||
-        (this.records.forSession(session.id)?.id ?? null) !== workspaceId ||
-        this.directory(current) !== path
-      )
+      if (!reservation.isActive() || this.directory(session, verified) !== path)
         throw gitError('WORKTREE_CHANGED', '终端的工作目录预留已失效。');
       this.assertUnlocked(path);
     };
     return {
-      projectId: this.projectFor(session).id,
+      projectId: project.id,
       sessionId: session.id,
       workspaceId,
       path,
@@ -141,9 +131,12 @@ export class DevelopmentWorktrees {
       resolve: async () => {
         try {
           assertSpawnAllowed();
-          const resolved = await this.resolveSession(this.store.get('sessions', session.id));
+          const resolved = await this.resolveSession(session, verified);
+          const identity = await fileIdentity(resolved);
           assertSpawnAllowed();
-          if (resolved !== path) throw gitError('WORKTREE_CHANGED', '终端的工作目录已变化。');
+          if (resolved !== path || (directoryIdentity && directoryIdentity !== identity))
+            throw gitError('WORKTREE_CHANGED', '终端的工作目录已变化。');
+          directoryIdentity = identity;
           return resolved;
         } catch (error) {
           reservation.release();
@@ -233,31 +226,27 @@ export class DevelopmentWorktrees {
     }
   }
 
-  async sessionWorkspace(session: Session) {
-    const row = session.projectId ? this.records.forSession(session.id) : undefined;
-    return row ? this.state(this.projectFor(session), row) : undefined;
+  async sessionWorkspace(session: Session, scope?: RunScope) {
+    if (!this.records.forSession(session.id)) return undefined;
+    const { project, row } = this.target(session, scope);
+    return row ? this.state(project, row) : undefined;
   }
-  async resolveSession(session: Session) {
-    const project = this.projectFor(session);
-    const row = this.records.forSession(session.id);
-    const path = row ? this.path(project, row) : project.path;
-    this.assertUnlocked(path);
-    if (!row) return resolveProjectPath(path, '', { directory: true });
-    if (!(await pathExists(path)))
-      throw gitError('WORKTREE_MISSING', '工作树缺失。请先恢复，或在系统 Git 中检查目录。');
-    if (!row.directoryIdentity) throw gitError('WORKTREE_CHANGED', '工作树尚未核对。');
-    try {
-      await checkWorktreeCheckout(row, path);
-    } catch (error) {
-      if (error instanceof AppError && error.code === 'GIT_UNAVAILABLE') throw error;
-      throw gitError('WORKTREE_CHANGED', '工作树位置、仓库身份或分支已变化。');
-    }
+  async resolveSession(session: Session, scope?: RunScope) {
+    const target = this.target(session, scope);
+    this.assertUnlocked(target.path);
+    const path = await resolveWorkspaceTarget(target);
+    if (this.directory(session, target.scope) !== target.path)
+      throw gitError('WORKTREE_CHANGED', '会话工作目录已变化，请重新选择。');
+    this.assertUnlocked(target.path);
     return path;
   }
 
   async verifyRun(run: Run) {
     if (!run.workspacePath) return;
-    const path = await this.resolveSession(this.store.get('sessions', run.sessionId));
+    const session = this.store.get('sessions', run.sessionId);
+    if (!run.runScope && this.target(session).scope.projectId !== run.projectId)
+      throw gitError('WORKTREE_CHANGED', '本轮工作区归属已变化，请重新发送。');
+    const path = await this.resolveSession(session, run.runScope);
     if (path !== run.workspacePath)
       throw gitError('WORKTREE_CHANGED', '本轮工作树已变化，请重新发送。');
   }
@@ -433,6 +422,12 @@ export class DevelopmentWorktrees {
       requestHash,
       onReplay: (replay) => {
         if (!replay.sessionId) throw gitError('OPERATION_FAILED', '开发会话记录缺少编号。');
+        if (sideChatId)
+          this.target(this.store.get('sessions', sideChatId), {
+            kind: 'workspace',
+            projectId: project.id,
+            worktreeId: replay.worktreeId,
+          });
         return this.store.get('sessions', replay.sessionId);
       },
       prepareTarget: async () => {
@@ -473,6 +468,7 @@ export class DevelopmentWorktrees {
           scratchIdentity: null,
           error: null,
         };
+        if (sideChatId) sideChatForWorktree(this.store, project, sideChatId, input.mode);
         this.store.transaction(() => {
           this.records.saveWorktree(row);
           this.records.saveOperation(operation);
@@ -547,10 +543,11 @@ export class DevelopmentWorktrees {
     });
   }
 
-  async archive(session: Session) {
+  async archive(session: Session, scope?: RunScope) {
     const row = this.records.forSession(session.id);
-    if (row?.mode !== 'linked' || !this.allArchived(row)) return this.sessionWorkspace(session);
-    const project = this.projectFor(session);
+    if (row?.mode !== 'linked' || !this.allArchived(row))
+      return this.sessionWorkspace(session, scope);
+    const { project } = this.target(session, scope);
     const workspace = await this.state(project, row);
     if (workspace.state !== 'ready') return workspace;
     try {
@@ -564,7 +561,7 @@ export class DevelopmentWorktrees {
         !this.records.pendingOperations().some((operation) => operation.worktreeId === row.id)
       )
         this.records.saveWorktree({ ...current, retained: retentionReason(error) });
-      return this.sessionWorkspace(session);
+      return this.sessionWorkspace(session, scope);
     }
   }
 
@@ -589,10 +586,14 @@ export class DevelopmentWorktrees {
     return reclaimWorktree(this.lifecycleContext(), project, id, requestId);
   }
 
-  async restore(session: Session, input: GitRestoreRequest) {
-    return restoreWorktree(this.lifecycleContext(), session, input);
+  async restore(session: Session, input: GitRestoreRequest, scope?: RunScope) {
+    return restoreWorktree(
+      this.lifecycleContext(),
+      session,
+      input,
+      this.target(session, scope).scope,
+    );
   }
-
   async recover() {
     return recoverWorktrees(this.lifecycleContext());
   }

@@ -74,6 +74,7 @@ export type TerminalRecord = z.infer<typeof terminalRecordSchema>;
 export const terminalRuntimeRequestSchema = z.strictObject({ runtimeId: uuid });
 export const terminalCreateRequestSchema = terminalRuntimeRequestSchema.extend({
   terminalId: uuid,
+  projectId: z.string().min(1).optional(),
   expectedWorkspaceId: uuid.nullable(),
   cols,
   rows,

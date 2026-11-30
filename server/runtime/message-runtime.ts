@@ -3,7 +3,7 @@
  * @implementation 注入统一唤醒和事件通知，连接启动、实时插入、调度与队列读模型而不接触 HTTP。
  * @updated 2026-11-27T20:20:00+08:00
  */
-import type { Run, Session } from '../../shared/types.js';
+import type { Run } from '../../shared/types.js';
 import type { Runner } from '../agent.js';
 import type { AgentProfiles } from '../agent-profiles.js';
 import type { FileRecords } from '../artifacts.js';
@@ -36,7 +36,6 @@ export function createMessageRuntime({
   execution,
   nativeExecution,
   hasRunnerFactory,
-  sessionDirectory,
   isSessionDeleting,
   isSessionConfiguring,
   isShuttingDown,
@@ -80,7 +79,6 @@ export function createMessageRuntime({
   >;
   nativeExecution: boolean;
   hasRunnerFactory: boolean;
-  sessionDirectory(session: Session): string;
   isSessionDeleting(id: string): boolean;
   isSessionConfiguring?(id: string): boolean;
   isShuttingDown(): boolean;
@@ -128,10 +126,8 @@ export function createMessageRuntime({
     messageQueue,
     runner,
     liveInsertion,
-    sessionDirectory,
     createRun,
     queueChanged,
-    assertExecutionSlot: execution.assertExecutionSlot,
     isShuttingDown,
     listenForRunEvents: hasRunnerFactory,
   });

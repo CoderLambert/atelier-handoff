@@ -137,6 +137,7 @@ async function fixture(t: TestContext, respond: (request: Request, res: ServerRe
     updatedAt: at,
     draft: { ...emptyDraft(), text: 'UNSUBMITTED_DRAFT_DO_NOT_SEND' },
   });
+  store.projectSessionRefs.attach(projectId, parent.id, at);
   const list = `/sessions/${parent.id}/side-chats`;
   const create = async (extra: { anchorMessageId?: string; empty?: true } = {}) => {
     const id = randomUUID();
@@ -403,7 +404,9 @@ test(
     await f.request(child.path + '/message-queue/resume', 'POST', {});
     await until(() => {
       const latest = state.repos.runs.latestBySession(child.id);
-      return latest && latest.id !== orphan.id && latest.status === 'completed' ? latest : undefined;
+      return latest && latest.id !== orphan.id && latest.status === 'completed'
+        ? latest
+        : undefined;
     }, 'resumed side turn');
     assert.equal(state.repos.messageQueue.findPending(child.id, queuedMessage.id), undefined);
     assert.equal(f.requests.length, 1);

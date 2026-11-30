@@ -82,14 +82,12 @@ export function sideChatRepository(db: BetterSQLite3Database) {
         .where(and(childOf(parentId), eq(projectId, expectedProjectId), visibleChild()))
         .orderBy(desc(createdAt), desc(sessionId))
         .all()
-        .flatMap(({ sessionData, ...thread }) => {
+        .map(({ sessionData, ...thread }) => {
           const session = decodeRecord(records.sessions, {
             id: thread.sessionId,
             data: sessionData,
           });
-          return session.projectId === expectedProjectId
-            ? [{ ...thread, title: session.title }]
-            : [];
+          return { ...thread, title: session.title };
         });
     },
     listHiddenSessionIds(): string[] {

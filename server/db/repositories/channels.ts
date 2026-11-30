@@ -6,6 +6,7 @@
 import { and, asc, desc, eq, or } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import {
+  channelAssistantProjectId,
   channelIdSchema,
   channelSessionMappingSchema,
   type ChannelBinding,
@@ -16,6 +17,12 @@ import { channelBindings, channelSessions } from '../schema/channels.js';
 import { settings } from '../schema/settings.js';
 
 const mobileApprovalKey = (bindingId: string) => `channel-mobile-approval:${bindingId}`;
+
+function readSessionMapping(row: typeof channelSessions.$inferSelect): ChannelSessionMapping {
+  return channelSessionMappingSchema.parse(
+    row.targetKind === 'assistant' ? { ...row, projectId: null, workspacePath: '' } : row,
+  );
+}
 
 export function channelRepository(orm: BetterSQLite3Database) {
   return {
@@ -129,7 +136,7 @@ export function channelRepository(orm: BetterSQLite3Database) {
         .from(channelSessions)
         .where(and(eq(channelSessions.channel, channel), eq(channelSessions.chatId, chatId)))
         .get();
-      return row && channelSessionMappingSchema.parse(row);
+      return row && readSessionMapping(row);
     },
 
     listSessions(channel: ChannelId): ChannelSessionMapping[] {
@@ -138,7 +145,7 @@ export function channelRepository(orm: BetterSQLite3Database) {
         .from(channelSessions)
         .where(eq(channelSessions.channel, channel))
         .all()
-        .map((row) => channelSessionMappingSchema.parse(row));
+        .map((row) => readSessionMapping(row));
     },
 
     listDeletionReferences(sessionId: string) {
@@ -147,7 +154,7 @@ export function channelRepository(orm: BetterSQLite3Database) {
           channel: channelSessions.channel,
           chatId: channelSessions.chatId,
           atelierSessionId: channelSessions.atelierSessionId,
-          projectId: channelSessions.projectId,
+          targetKind: channelSessions.targetKind,
           routeRevision: channelSessions.routeRevision,
           assistantSessionId: channelSessions.assistantSessionId,
           bindingId: channelBindings.id,
@@ -216,20 +223,14 @@ export function channelRepository(orm: BetterSQLite3Database) {
     },
 
     upsertSession(mapping: ChannelSessionMapping): ChannelSessionMapping {
+      const { channel, chatId, ...fields } = mapping;
+      const target = { ...fields, projectId: mapping.projectId ?? channelAssistantProjectId };
       orm
         .insert(channelSessions)
-        .values(mapping)
+        .values({ channel, chatId, ...target })
         .onConflictDoUpdate({
           target: [channelSessions.channel, channelSessions.chatId],
-          set: {
-            atelierSessionId: mapping.atelierSessionId,
-            projectId: mapping.projectId,
-            workspacePath: mapping.workspacePath,
-            updatedAt: mapping.updatedAt,
-            routeRevision: mapping.routeRevision,
-            assistantSessionId: mapping.assistantSessionId,
-            executionMode: mapping.executionMode,
-          },
+          set: target,
         })
         .run();
       return mapping;

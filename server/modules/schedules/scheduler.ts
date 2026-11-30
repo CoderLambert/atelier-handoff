@@ -15,8 +15,10 @@ import {
 } from '../../../shared/schedules.js';
 import { activeStatuses, type RunEvent, type Session } from '../../../shared/types.js';
 import type { Store } from '../../store.js';
+import type { ConsumerScopeStore } from '../runs/consumer-scope.js';
 import type { StartRun } from '../runs/create-run.js';
 import { nextScheduleRevision } from './revision.js';
+import { isUnavailableScheduleTarget, requireScheduleTarget } from './target.js';
 import { computeNextRunAt } from './timing.js';
 
 const MISFIRE_THRESHOLD_MS = 60_000;
@@ -73,10 +75,7 @@ export interface TriggerScheduleResult {
 }
 
 export interface ScheduleSchedulerOptions {
-  store: Pick<
-    Store,
-    'get' | 'list' | 'update' | 'transaction' | 'event' | 'events' | 'repos' | 'sideChats'
-  >;
+  store: ConsumerScopeStore & Pick<Store, 'list' | 'transaction' | 'event' | 'events'>;
   createSession(input: {
     projectId: string;
     agentRevisionId?: string;
@@ -185,42 +184,45 @@ export function createScheduleScheduler({
   }
 
   function requireDispatchSession(task: ScheduledTask, sessionId: string): void {
-    const session = store.get('sessions', sessionId);
-    if (
-      session.projectId !== task.projectId ||
-      store.sideChats.isHidden(session.id) ||
-      session.creatingFork
-    )
+    try {
+      requireScheduleTarget(store, task.projectId, sessionId);
+    } catch (error) {
+      if (!isUnavailableScheduleTarget(error)) throw error;
       throw new AppError('SCHEDULE_CONFLICT', '目标会话已变化，请重试。', 409);
-    if (session.status !== 'active')
-      throw new AppError('SCHEDULE_TARGET_ARCHIVED', '目标会话已归档，请先恢复或更换目标。', 409);
+    }
   }
 
   async function resolveTargetSession(
     task: ScheduledTask,
     nowDate: Date,
-  ): Promise<{ session: Session; updatedTask: ScheduledTask } | { skipReason: string }> {
-    if (task.targetSessionId && store.sideChats.isHidden(task.targetSessionId))
-      return { skipReason: 'target_missing' };
+  ): Promise<
+    | { sessionId: string; updatedTask: ScheduledTask }
+    | { skipReason: 'target_deleted' | 'target_missing' | 'target_archived' }
+  > {
+    const target = task.targetSessionId;
+    const deleted =
+      task.targetMode !== 'new' && target !== null && store.repos.sessionDeletion.contains(target);
     if (task.targetMode === 'session') {
-      if (!task.targetSessionId) return { skipReason: 'target_missing' };
+      if (deleted || (target === null && task.pauseReason === 'target_deleted')) {
+        return { skipReason: 'target_deleted' };
+      }
+      if (target === null) return { skipReason: 'target_missing' };
+    }
+    if (task.targetMode !== 'new' && target !== null && !deleted) {
       try {
-        const session = store.get('sessions', task.targetSessionId);
-        if (session.status !== 'active') return { skipReason: 'target_archived' };
-        return { session, updatedTask: task };
-      } catch {
-        return { skipReason: 'target_missing' };
+        requireScheduleTarget(store, task.projectId, target);
+        return { sessionId: target, updatedTask: task };
+      } catch (error) {
+        if (!isUnavailableScheduleTarget(error)) throw error;
+        return {
+          skipReason:
+            error.code === 'SCHEDULE_TARGET_ARCHIVED' ? 'target_archived' : 'target_missing',
+        };
       }
     }
-    if (task.targetMode === 'new_once' && task.targetSessionId) {
-      try {
-        const session = store.get('sessions', task.targetSessionId);
-        if (session.status !== 'active') return { skipReason: 'target_archived' };
-        return { session, updatedTask: task };
-      } catch {
-        // Fall through to recreate a dedicated automation session if previous was deleted.
-      }
-    }
+    // A dedicated session is created only when unbound or durably deleted. Losing
+    // a project reference (or getting a generic NOT_FOUND) is not proof of deletion.
+    store.get('projects', task.projectId);
     const stamp = new Intl.DateTimeFormat('sv-SE', {
       timeZone: task.timeZone,
       month: '2-digit',
@@ -238,7 +240,7 @@ export function createScheduleScheduler({
     });
     const updatedTask =
       task.targetMode === 'new_once' ? { ...task, targetSessionId: session.id } : task;
-    return { session, updatedTask };
+    return { sessionId: session.id, updatedTask };
   }
 
   async function dispatchTask(
@@ -292,15 +294,17 @@ export function createScheduleScheduler({
       store.transaction(() => {
         assertCurrent(task);
         store.repos.schedules.insertRun(record);
-        if (
-          task.pauseReason !== 'target_deleted' &&
-          (resolved.skipReason === 'target_archived' || resolved.skipReason === 'target_missing')
-        ) {
+        const updatedAt = nextScheduleRevision(task.updatedAt, nowDate);
+        if (resolved.skipReason === 'target_deleted') {
+          if (task.targetSessionId) {
+            store.repos.schedules.detachDeletedTarget(task, task.targetSessionId, updatedAt);
+          }
+        } else {
           store.repos.schedules.update({
             ...task,
             status: 'paused',
             pauseReason: resolved.skipReason,
-            updatedAt: nextScheduleRevision(task.updatedAt, nowDate),
+            updatedAt,
           });
         }
       });
@@ -308,9 +312,9 @@ export function createScheduleScheduler({
       return record;
     }
 
-    const { session, updatedTask } = resolved;
+    const { sessionId, updatedTask } = resolved;
     if (
-      sameSessionRunning(session.id) &&
+      sameSessionRunning(sessionId) &&
       task.overlapPolicy === 'skip' &&
       triggerKind !== 'manual'
     ) {
@@ -319,7 +323,7 @@ export function createScheduleScheduler({
         taskId: task.id,
         triggerKind,
         scheduledFor,
-        targetSessionId: session.id,
+        targetSessionId: sessionId,
         runId: null,
         promptSnapshot: effectivePrompt,
         status: 'skipped',
@@ -333,10 +337,15 @@ export function createScheduleScheduler({
       };
       store.transaction(() => {
         assertCurrent(task);
-        requireDispatchSession(task, session.id);
+        requireDispatchSession(task, sessionId);
         store.repos.schedules.insertRun(record);
         if (consumeSchedule) {
           store.repos.schedules.update(advanceTaskAfterOccurrence(updatedTask, nowDate, false));
+        } else if (updatedTask !== task) {
+          store.repos.schedules.update({
+            ...updatedTask,
+            updatedAt: nextScheduleRevision(task.updatedAt, nowDate),
+          });
         }
       });
       emitTaskEvent(updatedTask, 'schedule.run.updated');
@@ -355,7 +364,7 @@ export function createScheduleScheduler({
       taskId: task.id,
       triggerKind,
       scheduledFor,
-      targetSessionId: session.id,
+      targetSessionId: sessionId,
       runId: null,
       promptSnapshot: effectivePrompt,
       status: 'dispatched',
@@ -378,7 +387,7 @@ export function createScheduleScheduler({
 
     store.transaction(() => {
       assertCurrent(task);
-      requireDispatchSession(task, session.id);
+      requireDispatchSession(task, sessionId);
       store.repos.schedules.insertRun(initialRecord);
       store.repos.schedules.update(nextTaskState);
     });
@@ -386,25 +395,31 @@ export function createScheduleScheduler({
     const nextVisited = Array.from(new Set([...(meta?.visitedTaskIds ?? []), task.id]));
 
     try {
-      const result = await createRun(session.id, {
-        text: effectivePrompt,
-        idempotencyKey: runIdempotencyKey,
-        mode: task.mode,
-        executionPreference: task.executionPreference,
-        ...(task.model ? { model: task.model } : {}),
-        ...(task.effort ? { effort: task.effort } : {}),
-        ...(task.approvalMode ? { approvalMode: task.approvalMode } : {}),
-        ...(task.maxSearchChargeFen > 0 ? { maxSearchChargeFen: task.maxSearchChargeFen } : {}),
-        scheduleMeta: {
-          taskId: task.id,
-          taskName: task.title,
-          triggerKind,
-          scheduledFor,
-          triggerSource,
-          chainDepth,
-          visitedTaskIds: nextVisited,
+      const result = await createRun(
+        sessionId,
+        {
+          text: effectivePrompt,
+          idempotencyKey: runIdempotencyKey,
+          mode: task.mode,
+          executionPreference: task.executionPreference,
+          ...(task.model ? { model: task.model } : {}),
+          ...(task.effort ? { effort: task.effort } : {}),
+          ...(task.approvalMode ? { approvalMode: task.approvalMode } : {}),
+          ...(task.maxSearchChargeFen > 0 ? { maxSearchChargeFen: task.maxSearchChargeFen } : {}),
+          scheduleMeta: {
+            taskId: task.id,
+            taskName: task.title,
+            triggerKind,
+            scheduledFor,
+            triggerSource,
+            chainDepth,
+            visitedTaskIds: nextVisited,
+          },
         },
-      });
+        null,
+        undefined,
+        { targetProjectId: task.projectId, scheduleDispatch: { taskId: task.id, runRecordId } },
+      );
       let persistedRunId: string | null = null;
       if (result.run) {
         try {
@@ -413,8 +428,17 @@ export function createScheduleScheduler({
           if (!(error instanceof AppError) || error.code !== 'NOT_FOUND') throw error;
         }
       }
-      let updatedRecord =
-        store.repos.schedules.updateRun(runRecordId, { runId: persistedRunId }) ?? initialRecord;
+      // The queue may have already associated its run by the time admission returns.
+      // Never overwrite that association with null on a queued response.
+      let updatedRecord = store.repos.schedules.findRunById(runRecordId) ?? initialRecord;
+      // Standalone scheduler adapters may persist the Run without associating it.
+      if (
+        persistedRunId &&
+        updatedRecord.runId === null &&
+        store.repos.schedules.associateRun(task.id, runRecordId, sessionId, persistedRunId)
+      ) {
+        updatedRecord = { ...updatedRecord, runId: persistedRunId };
+      }
       if (result.run && !activeStatuses.includes(result.run.status)) {
         updatedRecord = finalizeRunRecord(updatedRecord, result.run.id) ?? updatedRecord;
       } else {

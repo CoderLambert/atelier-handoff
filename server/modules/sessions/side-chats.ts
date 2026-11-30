@@ -3,7 +3,7 @@
  * @implementation 在 SQLite 事务内核对归属与幂等性，首次打开可复用同一父会话的侧聊，否则校验模型路线并冻结上下文。
  * @updated 2026-11-30T14:35:00+08:00
  */
-import { channelAssistantProjectId } from '../../../shared/channels.js';
+import { resolveConsumerRunScope, requireConsumerWorkspace } from '../runs/consumer-scope.js';
 import type { DevelopmentCreate } from '../../../shared/git-workbench.js';
 import type {
   CreateSideChat,
@@ -48,6 +48,7 @@ export function createSideChats({
   store: Pick<
     Store,
     | 'get'
+    | 'gitWorktrees'
     | 'put'
     | 'transaction'
     | 'event'
@@ -61,31 +62,21 @@ export function createSideChats({
   worktrees: Pick<DevelopmentWorktrees, 'create' | 'sessionWorkspace'>;
   isShuttingDown(): boolean;
 }) {
-  function parent(id: string) {
+  function parent(id: string, projectId?: string) {
     const session = store.get('sessions', id);
-    if (
-      !session.projectId ||
-      session.projectId === channelAssistantProjectId ||
-      session.creatingFork ||
-      store.sideChats.get(id)?.promoted === false
-    )
-      throw notFound();
-    return { session, project: store.get('projects', session.projectId) };
+    if (session.creatingFork || store.sideChats.get(id)?.promoted === false) throw notFound();
+    const scope = resolveConsumerRunScope(store, id, projectId);
+    if (scope.kind !== 'workspace') throw notFound();
+    return { session, scope, project: store.get('projects', scope.projectId) };
   }
 
   function child(parentId: string, childId: string, includePromoted = false) {
-    const { session: source, project } = parent(parentId);
     const chat = store.sideChats.get(childId);
-    if (
-      !chat ||
-      (!includePromoted && chat.promoted) ||
-      chat.parentSessionId !== source.id ||
-      chat.projectId !== project.id
-    )
+    if (!chat || (!includePromoted && chat.promoted) || chat.parentSessionId !== parentId)
       throw notFound();
-    const session = store.get('sessions', childId);
-    if (session.projectId !== source.projectId) throw notFound();
-    return { chat, session, project };
+    const { project } = parent(parentId, chat.projectId);
+    requireConsumerWorkspace(store, childId, project.id);
+    return { chat, session: store.get('sessions', childId), project };
   }
 
   function assertWritable(id: string) {
@@ -103,8 +94,8 @@ export function createSideChats({
       throw new AppError('RUN_ACTIVE', '请先处理侧聊中的活动运行、审批和待发消息。', 409);
   }
 
-  function list(parentId: string) {
-    const { project } = parent(parentId);
+  function list(parentId: string, projectId?: string) {
+    const { project } = parent(parentId, projectId);
     return store.sideChats.listThreads(parentId, project.id);
   }
 
@@ -113,12 +104,12 @@ export function createSideChats({
     return store.transaction(() => {
       assertWritable(parentId);
       assertWritable(id);
-      const { session: source, project } = parent(parentId);
+      const { session: source, project, scope } = parent(parentId, input.projectId);
       const replay = store.sideChats.get(id);
       if (replay) {
         if (
           replay.parentSessionId !== source.id ||
-          replay.projectId !== source.projectId ||
+          replay.projectId !== project.id ||
           replay.empty !== Boolean(input.empty) ||
           replay.requestedAnchorMessageId !== (input.anchorMessageId ?? null)
         ) {
@@ -153,6 +144,7 @@ export function createSideChats({
         ? null
         : freezeSideChatContext(
             source,
+            scope,
             store.sessionSnapshots.readRecovery(source.id),
             (run) => sideChatRouteKey(run.config) === route,
             input.anchorMessageId,
@@ -163,7 +155,7 @@ export function createSideChats({
       const createdAt = now();
       const session: Session = {
         id,
-        projectId: source.projectId,
+        projectId: project.id,
         status: 'active',
         title: '侧聊',
         sdkSessionId: null,
@@ -208,13 +200,11 @@ export function createSideChats({
   function promote(parentId: string, id: string) {
     return store.transaction(() => {
       assertWritable(parentId);
-      const { chat, session } = child(parentId, id, true);
+      const { chat, session, project } = child(parentId, id, true);
       if (chat.promoted) return publicSession(session);
       assertIdle(id);
       store.sideChats.promote(id);
-      if (session.projectId) {
-        store.projectSessionRefs.attach(session.projectId, session.id, session.createdAt);
-      }
+      store.projectSessionRefs.attach(project.id, session.id, session.createdAt);
       const promoted = store.put('sessions', { ...session, updatedAt: now() });
       store.event(`session-${id}`, id, 'session.updated', { parentSessionId: parentId });
       return publicSession(promoted);
@@ -235,7 +225,10 @@ export function createSideChats({
       const session = await worktrees.create(project, input, id);
       return {
         session: publicSession(session),
-        workspace: await worktrees.sessionWorkspace(session),
+        workspace: await worktrees.sessionWorkspace(
+          session,
+          requireConsumerWorkspace(store, id, project.id),
+        ),
       };
     });
   }

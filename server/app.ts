@@ -5,7 +5,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
-import { type Run, type Session } from '../shared/types.js';
+import { type Run } from '../shared/types.js';
 import { AgentRunner } from './agent.js';
 import { AgentProfiles } from './agent-profiles.js';
 import { FileRecords } from './artifacts.js';
@@ -61,7 +61,7 @@ export async function createApp(options: CreateAppOptions) {
   const hasPending = messageQueue.hasPending.bind(messageQueue);
   const execution = createExecutionSlots({
     store,
-    directory: (session): string => worktrees.directory(session),
+    directory: (session, scope): string => worktrees.directory(session, scope),
     assertUnlocked: (path): void => worktrees.assertUnlocked(path),
     hasPending,
     usingForkSource: (id): boolean => forks.usingSource(id),
@@ -71,13 +71,12 @@ export async function createApp(options: CreateAppOptions) {
     closeDirectory: (path) => mcpSessions.closeDirectory(path),
     released: wakeQueue,
   });
-  const forks = new SessionForks(store, undefined, hasPending, (session) =>
-    worktrees.resolveSession(session),
+  const forks = new SessionForks(store, undefined, hasPending, (session, scope) =>
+    worktrees.resolveSession(session, scope),
   );
   await forks.recover();
   await worktrees.recover();
   const verifyWorkspace = (run: Run) => worktrees.verifyRun(run);
-  const sessionDirectory = (session: Session) => worktrees.directory(session);
   const permissions = new PermissionService(store, options.permissionTtlMs, verifyWorkspace);
   const files = new FileRecords(store);
   const browserAccess = new DesktopBrowserAccess(
@@ -142,7 +141,6 @@ export async function createApp(options: CreateAppOptions) {
     execution,
     nativeExecution,
     hasRunnerFactory: Boolean(options.runnerFactory),
-    sessionDirectory,
     isSessionDeleting: operations.isDeleting,
     isSessionConfiguring: operations.isConfiguring,
     isShuttingDown,

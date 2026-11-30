@@ -6,7 +6,8 @@
 import { lstat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { channelAssistantProjectId } from '../shared/channels.js';
+import { runScopeKey } from '../shared/run-scope.js';
+import { requireConsumerWorkspace, type WorkspaceRunScope } from './modules/runs/consumer-scope.js';
 import {
   AppError,
   activeStatuses,
@@ -23,11 +24,18 @@ import type { Store } from './store.js';
 import type { SessionSnapshotRecords } from './modules/sessions/session-snapshot-repository.js';
 
 export const sessionForkRequest = z.strictObject({
+  projectId: z.string().min(1).optional(),
   messageId: z.uuid(),
   idempotencyKey: z.uuid(),
   rewindFromHead: z.uuid().optional(),
 });
 type SessionForkRequest = z.infer<typeof sessionForkRequest>;
+
+function matchesForkScope(run: Run, scope: WorkspaceRunScope) {
+  return run.runScope
+    ? runScopeKey(run.runScope) === runScopeKey(scope)
+    : run.projectId === scope.projectId;
+}
 
 export function publicSession(session: Session): Session {
   const { inheritedMessages: _history, creatingFork: _creating, ...publicFields } = session;
@@ -37,7 +45,13 @@ export function publicSession(session: Session): Session {
 export class SessionForks {
   private readonly pending = new Map<
     string,
-    { sourceSessionId: string; messageId: string; rewind: boolean; result: Promise<Session> }
+    {
+      sourceSessionId: string;
+      messageId: string;
+      rewind: boolean;
+      scopeKey: string;
+      result: Promise<Session>;
+    }
   >();
 
   private readonly legacyChecks = new Map<string, Promise<boolean> | null>();
@@ -46,7 +60,10 @@ export class SessionForks {
     private readonly store: Store,
     private readonly forkTranscript = forkSessionTranscript,
     private readonly hasPendingMessages: (id: string) => boolean = () => false,
-    private readonly resolveWorkspace?: (session: Session) => Promise<string>,
+    private readonly resolveWorkspace?: (
+      session: Session,
+      scope: WorkspaceRunScope,
+    ) => Promise<string>,
   ) {}
 
   async restoreLegacyAnchors({
@@ -54,13 +71,21 @@ export class SessionForks {
     messages,
     runs,
     project,
+    scope,
   }: {
     session: Session;
     messages: Message[];
     runs: Run[];
     project: Project;
+    scope?: WorkspaceRunScope;
   }): Promise<boolean> {
-    const checking = this.legacyChecks.get(session.id);
+    const key = JSON.stringify([
+      session.id,
+      project.id,
+      scope && runScopeKey(scope),
+      session.sdkSessionId,
+    ]);
+    const checking = this.legacyChecks.get(key);
     if (checking !== undefined) return checking ?? false;
     if (
       session.creatingFork ||
@@ -68,8 +93,9 @@ export class SessionForks {
       runs.some(({ status }) => activeStatuses.includes(status))
     )
       return false;
+    const scopedRuns = scope ? runs.filter((run) => matchesForkScope(run, scope)) : runs;
     const completed = new Set(
-      runs.filter(({ status }) => status === 'completed').map(({ id }) => id),
+      scopedRuns.filter(({ status }) => status === 'completed').map(({ id }) => id),
     );
     if (
       !messages.some(
@@ -77,7 +103,10 @@ export class SessionForks {
       )
     )
       return false;
-    const check = Promise.resolve(this.resolveWorkspace?.(session) ?? project.path)
+    if (scope?.worktreeId && !this.resolveWorkspace) return false;
+    const check = Promise.resolve(
+      (scope && this.resolveWorkspace?.(session, scope)) ?? project.path,
+    )
       .then((path) => readLegacyForkTurns(path, this.sdkDirectory(session.id)))
       .then((turns) => {
         const current = this.findExisting(session.id);
@@ -87,7 +116,7 @@ export class SessionForks {
           current.sdkConfigKey !== session.sdkConfigKey
         )
           return false;
-        const matches = matchLegacyForkAnchors(session, runs, messages, turns);
+        const matches = matchLegacyForkAnchors(session, scopedRuns, messages, turns);
         if (!matches.length) return false;
         this.store.transaction(() => {
           for (const { id, anchor } of matches) {
@@ -99,9 +128,9 @@ export class SessionForks {
       })
       .catch(() => false)
       .finally(() => {
-        this.legacyChecks.set(session.id, null);
+        this.legacyChecks.set(key, null);
       });
-    this.legacyChecks.set(session.id, check);
+    this.legacyChecks.set(key, check);
     return check;
   }
 
@@ -120,12 +149,17 @@ export class SessionForks {
   async create(sourceSessionId: string, request: SessionForkRequest): Promise<Session> {
     const { idempotencyKey, messageId } = request;
     const rewind = Boolean(request.rewindFromHead);
+    if (this.store.sideChats.get(sourceSessionId))
+      throw new AppError('SIDE_CHAT_FORK_UNAVAILABLE', '侧聊来源会话不能创建分支。', 409);
+    const scope = requireConsumerWorkspace(this.store, sourceSessionId, request.projectId);
+    const scopeKey = runScopeKey(scope);
     const pending = this.pending.get(idempotencyKey);
     if (pending) {
       if (
         pending.sourceSessionId !== sourceSessionId ||
         pending.messageId !== messageId ||
-        pending.rewind !== rewind
+        pending.rewind !== rewind ||
+        pending.scopeKey !== scopeKey
       )
         throw new AppError('FORK_REQUEST_CONFLICT', '分支请求已用于其他消息。', 409);
       return pending.result;
@@ -140,6 +174,9 @@ export class SessionForks {
         throw new AppError('FORK_REQUEST_CONFLICT', '分支请求已用于其他消息。', 409);
       if (existing.creatingFork)
         throw new AppError('FORK_NOT_READY', '分支仍在创建，请重试。', 409, true);
+      const existingScope = requireConsumerWorkspace(this.store, existing.id, scope.projectId);
+      if (runScopeKey(existingScope) !== scopeKey)
+        throw new AppError('FORK_REQUEST_CONFLICT', '分支请求已用于其他工作区。', 409);
       return publicSession(existing);
     }
     if (
@@ -149,8 +186,8 @@ export class SessionForks {
       )
     )
       throw new AppError('REWIND_PENDING', '此会话正在回退，请稍后重试。', 409, true);
-    const result = this.createFromMessage(sourceSessionId, request);
-    this.pending.set(idempotencyKey, { sourceSessionId, messageId, rewind, result });
+    const result = this.createFromMessage(sourceSessionId, request, scope);
+    this.pending.set(idempotencyKey, { sourceSessionId, messageId, rewind, scopeKey, result });
     try {
       return await result;
     } finally {
@@ -170,22 +207,27 @@ export class SessionForks {
   private async createFromMessage(
     sourceSessionId: string,
     { messageId, idempotencyKey: id, rewindFromHead }: SessionForkRequest,
+    scope: WorkspaceRunScope,
   ) {
+    const project = this.store.get('projects', scope.projectId);
     const initial = this.store.sessionSnapshots.read(sourceSessionId);
-    if (!initial.project)
-      throw new AppError('FORK_POINT_UNAVAILABLE', '无项目会话不能创建分支。', 409);
     const message = initial.messages.find((item) => item.id === messageId);
     const recovered =
       message &&
       !message.forkAnchor &&
-      (await this.restoreLegacyAnchors({ ...initial, project: initial.project }));
+      (await this.restoreLegacyAnchors({ ...initial, project, scope }));
     const records = recovered ? this.store.sessionSnapshots.read(sourceSessionId) : initial;
-    const { session: source, messages, runs, project } = records;
-    if (!project) throw new AppError('FORK_POINT_UNAVAILABLE', '无项目会话不能创建分支。', 409);
+    const { session: source, messages, runs } = records;
     const index = messages.findIndex((message) => message.id === messageId);
     const anchor = messages[index]?.forkAnchor;
     const run = runs.find((item) => item.id === messages[index]?.runId);
-    if (source.creatingFork || !anchor || !run || activeStatuses.includes(run.status))
+    if (
+      source.creatingFork ||
+      !anchor ||
+      !run ||
+      activeStatuses.includes(run.status) ||
+      !matchesForkScope(run, scope)
+    )
       throw new AppError('FORK_POINT_UNAVAILABLE', '该消息目前没有可用的分支起点。', 409);
     if (rewindFromHead) this.validateRewind(records, messageId, rewindFromHead);
     const targetDirectory = this.sdkDirectory(id);
@@ -195,12 +237,24 @@ export class SessionForks {
     });
     if (existingDirectory)
       throw new AppError('FORK_REQUEST_CONFLICT', '分支保存位置已存在，请重新发起分支操作。', 409);
+    const assertSource = () => {
+      const current = requireConsumerWorkspace(this.store, source.id, scope.projectId);
+      if (
+        runScopeKey(current) !== runScopeKey(scope) ||
+        this.store.get('projects', scope.projectId).path !== project.path
+      )
+        throw new AppError('FORK_POINT_UNAVAILABLE', '来源工作区已变化，请重新选择。', 409);
+    };
+    assertSource();
     const title = rewindFromHead ? source.title : `${source.title.slice(0, 155)} · 分支`;
     const at = now();
+    const scopedPrefixRuns = new Set(
+      runs.filter((item) => matchesForkScope(item, scope)).map(({ id }) => id),
+    );
     this.store.put('sessions', {
       id,
       projectId: project.id,
-      ...(source.agentRevisionId ? { agentRevisionId: source.agentRevisionId } : {}),
+      ...(run.agent ? { agentRevisionId: run.agent.revisionId } : {}),
       title,
       status: 'active',
       sdkSessionId: null,
@@ -216,9 +270,10 @@ export class SessionForks {
         ...(rewindFromHead ? { kind: 'rewind' } : {}),
       },
       inheritedMessages: [
-        ...(source.inheritedMessages ?? []),
+        ...(source.projectId === scope.projectId ? (source.inheritedMessages ?? []) : []),
         ...messages
           .slice(0, index + 1)
+          .filter(({ runId }) => scopedPrefixRuns.has(runId))
           .map(({ id, role, text, createdAt }) => ({ id, role, text, createdAt })),
       ],
       draft: {
@@ -231,8 +286,17 @@ export class SessionForks {
       },
     });
     try {
-      const projectPath = await (this.resolveWorkspace?.(source) ??
+      if (scope.worktreeId && !this.resolveWorkspace)
+        throw new AppError('FORK_POINT_UNAVAILABLE', '无法核对来源工作树。', 409);
+      const projectPath = await (this.resolveWorkspace?.(source, scope) ??
         resolveProjectPath(project.path, '', { directory: true }));
+      assertSource();
+      if (
+        !run.runScope &&
+        ((run.workspacePath && run.workspacePath !== projectPath) ||
+          (scope.worktreeId && !run.workspacePath))
+      )
+        throw new AppError('FORK_POINT_UNAVAILABLE', '无法证明此消息来自当前工作树。', 409);
       const sdkSessionId = await this.forkTranscript({
         projectPath,
         sourceDirectory: this.sdkDirectory(source.id),
@@ -242,18 +306,16 @@ export class SessionForks {
         title,
       });
       const session = this.store.transaction(() => {
+        assertSource();
         if (rewindFromHead)
           this.validateRewind(
             this.store.sessionSnapshots.read(sourceSessionId),
             messageId,
             rewindFromHead,
           );
-        const worktree = this.store.gitWorktrees.forSession(source.id);
-        if (worktree) this.store.gitWorktrees.bind(id, worktree.id);
         const ready = this.store.update('sessions', id, { sdkSessionId, creatingFork: undefined });
-        if (project.id !== channelAssistantProjectId) {
-          this.store.projectSessionRefs.attach(project.id, id, ready.createdAt);
-        }
+        this.store.projectSessionRefs.attach(project.id, id, ready.createdAt);
+        if (scope.worktreeId) this.store.gitWorktrees.bind(id, scope.worktreeId);
         this.store.event(`session-${id}`, id, 'session.created', { sourceSessionId });
         return ready;
       });

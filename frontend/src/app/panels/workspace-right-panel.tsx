@@ -94,14 +94,15 @@ export function WorkspaceRightPanel({
   }
   if (panel.activePanel === 'side-chat') {
     const { snapshot, ...sideChatProps } = sideChat;
-    if (!snapshot || !snapshot.session.projectId) return null;
-    const { id, projectId } = snapshot.session;
+    if (!snapshot?.project) return null;
+    const { id } = snapshot.session;
+    const projectId = snapshot.project.id;
     return (
       <PanelHost
         definition={panels.sideChat}
         view={{
           instance: {
-            instanceId: `side-chat:${id}`,
+            instanceId: `side-chat:${projectId}:${id}`,
             panelId: 'atelier.side-chat',
             target: { scope: 'session', projectId, sessionId: id },
           },

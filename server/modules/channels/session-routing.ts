@@ -4,8 +4,6 @@
  * @updated 2026-11-29T04:09:58+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, realpath } from 'node:fs/promises';
-import { join } from 'node:path';
 import {
   canConfigurePrivateTelegramMode,
   channelAssistantProjectId,
@@ -18,6 +16,8 @@ import {
   type ChannelSessionResolve,
   type ChannelSessionTarget,
 } from '../../../shared/channels.js';
+import { z } from 'zod';
+import { resolveRunScope, runScopeSchema, type RunScope } from '../../../shared/run-scope.js';
 import { AppError, now, type Session } from '../../../shared/types.js';
 import type { AgentProfiles } from '../../agent-profiles.js';
 import { resolveProjectPath } from '../../files.js';
@@ -26,7 +26,29 @@ import type { RunControls } from '../runs/controls.js';
 import type { StartRun } from '../runs/create-run.js';
 import { assertNativeExecution } from '../runs/execution-policy.js';
 import type { SessionLifecycle } from '../sessions/lifecycle.js';
-import { activeChannelSession, isDetachedChannelTarget } from './route-session.js';
+import {
+  activeChannelSession,
+  channelProject,
+  currentChannelRouteSession,
+  isChannelSessionInTarget,
+  type ChannelRouteTarget,
+} from './route-session.js';
+
+const queueScopeSchema = z.object({ intent: z.object({ runScope: runScopeSchema }) });
+
+function matchesActivityScope(scope: RunScope, projectId: string | null) {
+  return scope.kind === 'workspace' ? scope.projectId === projectId : projectId === null;
+}
+
+function queuedInActivityScope(data: string, projectId: string | null) {
+  try {
+    const parsed = queueScopeSchema.safeParse(JSON.parse(data));
+    return parsed.success && matchesActivityScope(parsed.data.intent.runScope, projectId);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return false;
+  }
+}
 
 export function createChannelSessionRouting(
   store: Store,
@@ -75,77 +97,84 @@ export function createChannelSessionRouting(
     return session;
   }
 
-  async function ensureAssistantWorkspace() {
-    const path = join(await realpath(store.directory), 'channel-assistant');
-    await mkdir(path, { mode: 0o700 }).catch((error: unknown) => {
-      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
-    });
-    await resolveProjectPath(path, '', { directory: true });
-    if (!store.list('projects').some(({ id }) => id === channelAssistantProjectId)) {
-      store.put('projects', {
-        id: channelAssistantProjectId,
-        name: 'Telegram',
-        path,
-        branch: '',
-        available: true,
-        createdAt: now(),
-      });
-    }
+  const assistantTarget = { targetKind: 'assistant', projectId: null } as const;
+
+  function availableAssistant(id: string | null | undefined) {
+    const session = id ? activeSession(id) : undefined;
+    return session && isChannelSessionInTarget(store, session, assistantTarget)
+      ? session
+      : undefined;
+  }
+
+  function requireTarget(session: Session, target: ChannelRouteTarget) {
+    if (!isChannelSessionInTarget(store, session, target))
+      throw new AppError('CHANNEL_ROUTE_CHANGED', '会话关联已变化，请重新选择。', 409);
+    return session;
   }
 
   async function change(
     input: Pick<ChannelSessionTarget, 'channel' | 'chatId' | 'bindingId'>,
     previous: ChannelSessionMapping | undefined,
-    projectId: string,
+    target: ChannelRouteTarget,
     executionMode: ChannelExecutionMode,
     existing?: Session,
   ): Promise<ChannelSessionMapping> {
     const { channel, chatId, bindingId } = input;
     const binding = requireBinding(channel, chatId, bindingId);
-    const assistant = projectId === channelAssistantProjectId;
     if (channelModeRequiresPrivateChat(executionMode) && !canConfigurePrivateTelegramMode(chatId))
       throw new AppError('CHANNEL_PRIVATE_REQUIRED', '此模式仅可用于已配对的 Telegram 私聊。', 403);
-    if (assistant) await ensureAssistantWorkspace();
-    const project = store.get('projects', projectId);
+    const project =
+      target.targetKind === 'project' ? store.get('projects', target.projectId) : null;
     let saved: ChannelSessionMapping | undefined;
     const persist = ({ id }: Session) => {
       requireBinding(channel, chatId, bindingId);
       const latest = current(channel, chatId);
       if (latest?.routeRevision !== previous?.routeRevision)
         throw new AppError('CHANNEL_ROUTE_CHANGED', '会话关联已变化，请重试。', 409);
-      const session = requireSession(id);
-      if (session.projectId !== project.id)
-        throw new AppError('CHANNEL_ROUTE_CHANGED', '会话关联已变化，请重试。', 409);
+      const session = requireTarget(requireSession(id), target);
       if (executionMode === 'native') assertNativeExecution(nativeExecution, session, 'edit');
       if (
         executionMode !== 'readonly' &&
+        project &&
         session.agentRevisionId &&
         agents.requireReady(project.id, session.agentRevisionId).config.mode === 'readonly'
       )
         throw new AppError('AGENT_MODE_DENIED', '此智能体只允许只读运行。', 403);
       if (previous && channel === 'telegram')
         store.repos.telegram.batches.cancelRoute(chatId, previous.routeRevision);
-      saved = store.channels.upsertSession({
+      const mapping = {
         channel,
         chatId,
         atelierSessionId: session.id,
-        projectId: project.id,
-        workspacePath: project.path,
         updatedAt: now(),
         routeRevision: randomUUID(),
-        assistantSessionId: assistant
-          ? session.id
-          : (latest?.assistantSessionId && activeSession(latest.assistantSessionId)?.id) || null,
-        executionMode,
-      });
+      };
+      saved = store.channels.upsertSession(
+        project
+          ? {
+              ...mapping,
+              targetKind: 'project',
+              projectId: project.id,
+              workspacePath: project.path,
+              executionMode,
+              assistantSessionId: availableAssistant(latest?.assistantSessionId)?.id ?? null,
+            }
+          : {
+              ...mapping,
+              ...assistantTarget,
+              workspacePath: '',
+              executionMode: 'readonly',
+              assistantSessionId: session.id,
+            },
+      );
       return saved;
     };
     if (existing) {
-      await resolveProjectPath(project.path, '', { directory: true });
+      if (project) await resolveProjectPath(project.path, '', { directory: true });
       store.transaction(() => persist(existing));
     } else {
       await lifecycle.create(
-        { projectId, title: `Telegram · ${binding.label || chatId}` },
+        { projectId: target.projectId, title: `Telegram · ${binding.label || chatId}` },
         persist,
       );
     }
@@ -158,7 +187,7 @@ export function createChannelSessionRouting(
 
   function visibleRoute(route: ChannelSessionMapping | undefined) {
     if (!route || store.sideChats.isHidden(route.atelierSessionId)) return undefined;
-    return route.assistantSessionId && !activeSession(route.assistantSessionId)
+    return route.assistantSessionId && !availableAssistant(route.assistantSessionId)
       ? { ...route, assistantSessionId: null }
       : route;
   }
@@ -167,12 +196,10 @@ export function createChannelSessionRouting(
     get: (channel: ChannelId, chatId: string) => visibleRoute(current(channel, chatId)),
     isCurrentTarget({ channel, chatId, routeRevision, atelierSessionId }: ChannelSessionMapping) {
       const route = current(channel, chatId);
-      const session = route && activeSession(route.atelierSessionId);
       return (
         route?.routeRevision === routeRevision &&
         route.atelierSessionId === atelierSessionId &&
-        session !== undefined &&
-        session.projectId === route.projectId
+        Boolean(currentChannelRouteSession(store, route))
       );
     },
     activity({
@@ -183,26 +210,26 @@ export function createChannelSessionRouting(
       return store.readTransaction(() => {
         requireBinding(channel, chatId, bindingId);
         const route = visibleRoute(current(channel, chatId));
-        const assistant = !route || route.projectId === channelAssistantProjectId;
-        const hidden = new Set(store.sideChats.listHiddenSessionIds());
-        const unavailable = route && isDetachedChannelTarget(route.atelierSessionId);
+        const currentSession = route && currentChannelRouteSession(store, route);
+        const project = route?.targetKind === 'project' ? route.projectId : null;
+        const sessionIds = currentSession
+          ? project
+            ? store.projectSessionRefs.listSessionIdsByProject(project)
+            : [currentSession.id]
+          : [];
         const sessions = new Map(
-          store
-            .list('sessions')
-            .filter(
-              (session) =>
-                route &&
-                !unavailable &&
-                !hidden.has(session.id) &&
-                (assistant
-                  ? session.id === route.atelierSessionId
-                  : session.projectId === route.projectId),
-            )
-            .map((session) => [session.id, session.title]),
+          sessionIds.flatMap((id) => {
+            const session = activeSession(id);
+            return session && route && isChannelSessionInTarget(store, session, route)
+              ? [[session.id, session.title] as const]
+              : [];
+          }),
         );
-        const runs = store.repos.runs.listActive().flatMap(({ id, sessionId, status }) => {
+        const runs = store.repos.runs.listActive().flatMap((run) => {
+          const { id, sessionId, status } = run;
           const sessionTitle = sessions.get(sessionId);
           return sessionTitle !== undefined &&
+            matchesActivityScope(resolveRunScope(run), project) &&
             (status === 'running' ||
               status === 'queued' ||
               status === 'awaiting_permission' ||
@@ -212,7 +239,9 @@ export function createChannelSessionRouting(
         });
         const runIds = new Set(runs.map(({ id }) => id));
         const queuedMessages = [...sessions.keys()].flatMap((id) =>
-          store.repos.messageQueue.listBySession(id),
+          store.repos.messageQueue
+            .listBySession(id)
+            .filter(({ data }) => queuedInActivityScope(data, project)),
         );
         const paused = queuedMessages.filter((item) => item.paused || item.error).length;
         const botId = store.channels.telegramSetting('bot');
@@ -226,9 +255,9 @@ export function createChannelSessionRouting(
               )
             : 0;
         return {
-          projectName: route && !assistant ? store.get('projects', route.projectId).name : null,
-          executionMode: route && !assistant ? route.executionMode : null,
-          sessionId: unavailable ? null : (route?.atelierSessionId ?? null),
+          projectName: project ? (channelProject(store, project)?.name ?? null) : null,
+          executionMode: route?.targetKind === 'project' ? route.executionMode : null,
+          sessionId: currentSession?.id ?? null,
           running: runs.filter(({ status }) => status !== 'queued').length,
           queued: runs.filter(({ status }) => status === 'queued').length + queuedMessages.length,
           ...(paused ? { paused } : {}),
@@ -264,14 +293,11 @@ export function createChannelSessionRouting(
       requireBinding(channel, chatId, bindingId);
       const previous = current(channel, chatId);
       if (previous) {
-        const session = activeSession(previous.atelierSessionId);
         const route = visibleRoute(previous);
-        if (session?.projectId === previous.projectId && route && !fresh) return route;
-        if (previous.projectId !== channelAssistantProjectId) {
-          const prior = requireSession(previous.atelierSessionId);
-          if (prior.projectId !== previous.projectId)
-            throw new AppError('CHANNEL_ROUTE_CHANGED', '会话关联已变化，请重新选择。', 409);
-          if (prior.agentRevisionId || store.gitWorktrees.forSession(prior.id))
+        if (route && !fresh && currentChannelRouteSession(store, previous)) return route;
+        if (previous.targetKind === 'project') {
+          const prior = requireTarget(requireSession(previous.atelierSessionId), previous);
+          if (fresh && (prior.agentRevisionId || store.gitWorktrees.forSession(prior.id)))
             throw new AppError(
               'CHANNEL_NEW_SCOPE',
               '此会话绑定了智能体或独立工作树，请在桌面端选择新的会话。',
@@ -283,7 +309,7 @@ export function createChannelSessionRouting(
         return await change(
           input,
           previous,
-          previous?.projectId ?? channelAssistantProjectId,
+          previous ?? assistantTarget,
           previous?.executionMode ?? 'readonly',
         );
       } catch (error) {
@@ -291,9 +317,9 @@ export function createChannelSessionRouting(
         const latest = visibleRoute(current(channel, chatId));
         if (
           !fresh &&
-          (!previous || previous.projectId === channelAssistantProjectId) &&
-          latest?.projectId === channelAssistantProjectId &&
-          activeSession(latest.atelierSessionId)?.projectId === latest.projectId &&
+          (!previous || previous.targetKind === 'assistant') &&
+          latest?.targetKind === 'assistant' &&
+          currentChannelRouteSession(store, latest) &&
           error instanceof AppError &&
           error.code === 'CHANNEL_ROUTE_CHANGED'
         )
@@ -309,25 +335,33 @@ export function createChannelSessionRouting(
       if ((visible?.routeRevision ?? null) !== input.expectedRevision)
         throw new AppError('CHANNEL_ROUTE_CHANGED', '会话关联已变化，请重新打开设置。', 409);
       if (target.kind === 'assistant') {
-        const existing = previous?.assistantSessionId
-          ? activeSession(previous.assistantSessionId)
-          : undefined;
-        if (existing && visible?.projectId === channelAssistantProjectId) return visible;
-        return change(input, previous, channelAssistantProjectId, 'readonly', existing);
+        const existing = availableAssistant(previous?.assistantSessionId);
+        if (existing?.id === visible?.atelierSessionId && visible?.targetKind === 'assistant')
+          return visible;
+        return change(input, previous, assistantTarget, 'readonly', existing);
       }
       const existing = target.kind === 'session' ? requireSession(target.sessionId) : undefined;
-      const projectId = target.kind === 'project' ? target.projectId : existing?.projectId;
+      const refs = existing ? store.projectSessionRefs.listProjectIdsBySession(existing.id) : [];
+      const projectId = target.projectId ?? (refs.length === 1 ? refs[0] : undefined);
       if (!projectId || projectId === channelAssistantProjectId)
         throw new AppError('CHANNEL_PROJECT_REQUIRED', '请选择用户项目或其现有会话。', 400);
-      const retained = existing && visible?.atelierSessionId === existing.id ? visible : undefined;
+      const scope = { targetKind: 'project', projectId } as const;
+      if (existing) requireTarget(existing, scope);
+      const retained =
+        existing &&
+        visible?.targetKind === 'project' &&
+        visible.projectId === projectId &&
+        visible.atelierSessionId === existing.id
+          ? visible
+          : undefined;
       const executionMode = input.executionMode ?? retained?.executionMode ?? 'edit';
       if (retained?.executionMode === executionMode) return retained;
-      return change(input, previous, projectId, executionMode, existing);
+      return change(input, previous, scope, executionMode, existing);
     },
     stop(input: Pick<ChannelSessionResolve, 'channel' | 'chatId' | 'bindingId'>) {
       requireBinding(input.channel, input.chatId, input.bindingId);
       const route = current(input.channel, input.chatId);
-      if (!route || !activeSession(route.atelierSessionId)) return false;
+      if (!route || !currentChannelRouteSession(store, route)) return false;
       const run = store.repos.runs.findActiveBySession(route.atelierSessionId);
       if (!run || run.channelRouteRevision !== route.routeRevision) return false;
       stopRun(run);
@@ -345,10 +379,8 @@ export function createChannelSessionRouting(
       };
       const route = requireRoute();
       const binding = requireBinding(channel, chatId);
-      const session = requireSession(route.atelierSessionId);
-      if (session.projectId !== route.projectId)
-        throw new AppError('CHANNEL_ROUTE_CHANGED', '会话关联已变化，请重新发送。', 409);
-      const mode = route.projectId === channelAssistantProjectId ? 'readonly' : route.executionMode;
+      const session = requireTarget(requireSession(route.atelierSessionId), route);
+      const mode = route.executionMode;
       if (
         channelModeRequiresPrivateChat(mode) &&
         (!privateChat || !canConfigurePrivateTelegramMode(chatId))

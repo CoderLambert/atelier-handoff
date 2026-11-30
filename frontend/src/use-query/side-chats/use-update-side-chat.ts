@@ -19,8 +19,11 @@ export function useUpdateSideChat(parentId: string) {
         }),
       ),
     onSuccess: ({ thread }) =>
-      refreshSideChatList(client, parentId, (threads) =>
-        threads.map((item) => (item.sessionId === thread.sessionId ? thread : item)),
+      refreshSideChatList(
+        client,
+        parentId,
+        (threads) => threads.map((item) => (item.sessionId === thread.sessionId ? thread : item)),
+        thread.projectId,
       ),
   });
 }

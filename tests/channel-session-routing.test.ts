@@ -109,6 +109,11 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
 
   const [first, same] = await Promise.all([resolve(), resolve()]);
   assert.equal(first.atelierSessionId, same.atelierSessionId);
+  assert.equal(first.targetKind, 'assistant');
+  assert.equal(first.projectId, null);
+  assert.equal(first.workspacePath, '');
+  assert.equal(app.store.get('sessions', first.atelierSessionId).projectId, null);
+  assert.deepEqual(app.store.list('projects'), []);
   assert.deepEqual((await client.fetchBootstrap()).projects, []);
   const two = await bind('200');
   assert.notEqual((await resolve(two)).atelierSessionId, first.atelierSessionId);
@@ -122,7 +127,10 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
     assert.fail('Run did not complete.');
   };
   const standalone = await client.startSessionMessage(first, 'Say hello.');
-  assert.equal((await finished(standalone.runId)).mode, 'readonly');
+  const assistantRun = await finished(standalone.runId);
+  assert.equal(assistantRun.mode, 'readonly');
+  assert.equal(assistantRun.projectId, null);
+  assert.equal(assistantRun.workspaceFreeToolPolicy, 'text_only');
   assert.equal(
     await client.getAssistantText(first.atelierSessionId, standalone.runId),
     'Telegram test reply.',
@@ -532,6 +540,7 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
   });
   const synthetic = {
     ...app.store.get('runs', standalone.runId),
+    runScope: { kind: 'workspace', projectId: project.id, worktreeId: null },
     id: randomUUID(),
     projectId: project.id,
     sessionId: session.id,
@@ -769,6 +778,7 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
 
   const legacy = await bind('300');
   app.store.channels.upsertSession({
+    targetKind: 'project',
     channel: legacy.channel,
     chatId: legacy.chatId,
     atelierSessionId: session.id,
@@ -802,6 +812,7 @@ test('v16 channel routes remain stored and upgrade without gaining a verified ro
     createdAt: new Date().toISOString(),
   });
   first.channels.upsertSession({
+    targetKind: 'project',
     channel: 'telegram',
     chatId: '99',
     atelierSessionId: 'before',
@@ -816,6 +827,7 @@ test('v16 channel routes remain stored and upgrade without gaining a verified ro
   const database = new DatabaseSync(join(directory, 'atelier.sqlite'));
   database.exec(`
     DROP TABLE telegram_updates; DROP TABLE side_chats;
+    ALTER TABLE channel_sessions DROP COLUMN target_kind;
     ALTER TABLE channel_sessions DROP COLUMN execution_mode;
     ALTER TABLE channel_sessions DROP COLUMN route_revision;
     ALTER TABLE channel_sessions DROP COLUMN assistant_session_id;
@@ -827,6 +839,7 @@ test('v16 channel routes remain stored and upgrade without gaining a verified ro
     assert.equal(upgraded.channels.findBinding('telegram', '99')?.label, 'Before');
     const route = upgraded.channels.getSession('telegram', '99');
     assert.equal(route?.atelierSessionId, 'before');
+    assert.equal(route.targetKind, 'project');
     assert.equal(route.routeRevision, '');
     assert.equal(route.assistantSessionId, null);
     assert.equal(route.executionMode, 'edit');
@@ -858,6 +871,7 @@ test('v17 route upgrade keeps controlled projects and readonly agent scopes', as
       ...(withAgent ? { agentRevisionId: randomUUID() } : {}),
     });
     old.channels.upsertSession({
+      targetKind: 'project',
       channel: 'telegram',
       chatId: id,
       atelierSessionId: id,
@@ -872,7 +886,7 @@ test('v17 route upgrade keeps controlled projects and readonly agent scopes', as
   old.close();
   const database = new DatabaseSync(join(directory, 'atelier.sqlite'));
   database.exec(
-    'DROP TABLE telegram_updates; DROP TABLE side_chats; ALTER TABLE channel_sessions DROP COLUMN execution_mode; PRAGMA user_version = 17;',
+    'DROP TABLE telegram_updates; DROP TABLE side_chats; ALTER TABLE channel_sessions DROP COLUMN target_kind; ALTER TABLE channel_sessions DROP COLUMN execution_mode; PRAGMA user_version = 17;',
   );
   database.close();
   const upgraded = new Store(directory);

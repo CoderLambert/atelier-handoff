@@ -141,6 +141,7 @@ test('SQLite v16 migration creates channel_bindings and channel_sessions with CR
     assert.equal(store.repos.channels.findBinding('telegram', '998877')?.username, '@alice');
 
     store.repos.channels.upsertSession({
+      targetKind: 'project',
       channel: 'telegram',
       chatId: '998877',
       atelierSessionId: 'session-1',

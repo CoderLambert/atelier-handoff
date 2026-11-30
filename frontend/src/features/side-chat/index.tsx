@@ -16,7 +16,7 @@ import type { SideChatPanelProps } from './types';
 import './side-chat.css';
 
 export default function SideChatPanel(props: SideChatPanelProps) {
-  return <SideChatPanelContent key={props.instance.target.sessionId} {...props} />;
+  return <SideChatPanelContent key={props.instance.instanceId} {...props} />;
 }
 
 function SideChatPanelContent(props: SideChatPanelProps) {

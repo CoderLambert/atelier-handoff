@@ -12,10 +12,13 @@ import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
 
 export function createSideChatRoutes(chats: SideChats): RouteHandler {
-  return async ({ req, res, parts, method }) => {
+  return async ({ req, res, parts, method, url }) => {
     if (parts[0] !== 'api' || parts[1] !== 'sessions' || parts[3] !== 'side-chats') return false;
     const parentId = z.uuid().parse(parts[2]);
-    if (parts.length === 4 && method === 'GET') return json(res, { threads: chats.list(parentId) });
+    if (parts.length === 4 && method === 'GET') {
+      const projectId = z.string().min(1).nullable().parse(url.searchParams.get('projectId'));
+      return json(res, { threads: chats.list(parentId, projectId ?? undefined) });
+    }
     if (parts.length === 4 && method === 'POST') {
       const input = createSideChatSchema.parse(await body(req));
       return json(res, { thread: chats.create(parentId, input) }, 201);

@@ -9,6 +9,10 @@ import { gitRestoreRequest } from '../../../shared/git-workbench.js';
 import { AppError, type Session } from '../../../shared/types.js';
 import type { DevelopmentWorktrees } from '../../modules/git/development-worktrees.js';
 import type { createGetSessionSnapshot } from '../../modules/sessions/get-session-snapshot.js';
+import {
+  resolveConsumerRunScope,
+  type WorkspaceRunScope,
+} from '../../modules/runs/consumer-scope.js';
 import type { SessionLifecycle } from '../../modules/sessions/lifecycle.js';
 import { publicSession, sessionForkRequest, type SessionForks } from '../../session-forks.js';
 import type { Store } from '../../store.js';
@@ -27,7 +31,10 @@ export function createSessionRoutes({
   commands,
   attachments,
 }: {
-  store: Pick<Store, 'get' | 'list' | 'sideChats' | 'projectSessionRefs'>;
+  store: Pick<
+    Store,
+    'get' | 'list' | 'sideChats' | 'projectSessionRefs' | 'repos' | 'gitWorktrees'
+  >;
   lifecycle: SessionLifecycle;
   snapshot: ReturnType<typeof createGetSessionSnapshot>;
   forks: Pick<SessionForks, 'restoreLegacyAnchors'>;
@@ -93,19 +100,34 @@ export function createSessionRoutes({
     if (session.creatingFork)
       throw new AppError('FORK_NOT_READY', '分支仍在创建，请稍后重试。', 409, true);
     if (parts.length === 3 && method === 'GET') {
+      const requestedProject = z
+        .string()
+        .min(1)
+        .nullable()
+        .parse(url.searchParams.get('projectId'));
+      let scope: WorkspaceRunScope | undefined;
+      try {
+        const resolved = resolveConsumerRunScope(store, id, requestedProject ?? undefined);
+        if (resolved.kind === 'workspace') scope = resolved;
+      } catch (error) {
+        if (requestedProject || !(error instanceof AppError) || error.code !== 'RUN_SCOPE_MISMATCH')
+          throw error;
+        // History remains readable when there is no unique current workspace.
+      }
       const initial = snapshot(id);
-      const restored = initial.project
-        ? await forks.restoreLegacyAnchors({ ...initial, project: initial.project })
-        : false;
+      const project = scope && store.get('projects', scope.projectId);
+      const restored =
+        scope && project ? await forks.restoreLegacyAnchors({ ...initial, project, scope }) : false;
       const records = restored ? snapshot(id) : initial;
-      const workspace = records.session.projectId
-        ? await worktrees.sessionWorkspace(records.session)
+      const workspace = scope
+        ? await worktrees.sessionWorkspace(records.session, scope)
         : undefined;
       store.get('sessions', id);
       return json(res, {
         ...records,
+        project: project ?? null,
         ...(workspace ? { workspace } : {}),
-        ...(!records.session.projectId || store.sideChats.get(id) ? { canFork: false } : {}),
+        ...(!scope || store.sideChats.get(id) ? { canFork: false } : {}),
       });
     }
     const hidden = store.sideChats.get(id)?.promoted === false;

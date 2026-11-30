@@ -5,7 +5,6 @@
  */
 import { basename } from 'node:path';
 import {
-  channelAssistantProjectId,
   type ChannelActivity,
   type ChannelId,
   type ChannelSessionMapping,
@@ -67,7 +66,7 @@ export class SessionRouter {
   }
 
   private scopeLabel(mapping?: ChannelSessionMapping | null) {
-    return !mapping || mapping.projectId === channelAssistantProjectId
+    return !mapping || mapping.targetKind === 'assistant'
       ? this.translate('host.channels.sessionAssistant')
       : this.translate('host.channels.sessionProject', { name: basename(mapping.workspacePath) });
   }
@@ -94,12 +93,12 @@ export class SessionRouter {
       this.store.listChannelProjects(),
       this.store.getChannelSession(channel, chatId),
     ]);
-    const currentProject = current?.projectId ?? channelAssistantProjectId;
+    const currentProject = current?.projectId ?? null;
     if (choice.kind !== 'page') {
       const project =
         choice.kind === 'project'
           ? projects.find(({ id }) => id === choice.projectId)
-          : { id: channelAssistantProjectId, name: t('host.channels.sessionAssistantButton') };
+          : { id: null, name: t('host.channels.sessionAssistantButton') };
       if (!project) return { replyText: t('host.channels.sessionProjectUnavailable') };
       if (current && project.id === currentProject)
         return {
@@ -115,11 +114,11 @@ export class SessionRouter {
       return { replyText: t('host.channels.sessionProjectSwitched', { name: project.name }) };
     }
     const offset = choice.offset < projects.length ? choice.offset : 0;
-    const mark = (id: string, name: string) =>
+    const mark = (id: string | null, name: string) =>
       (id === currentProject ? `✅ ${name}` : name).slice(0, 80);
     const buttons: ProjectButton[] = [
       {
-        label: mark(channelAssistantProjectId, t('host.channels.sessionAssistantButton')),
+        label: mark(null, t('host.channels.sessionAssistantButton')),
         action: { kind: 'assistant' },
       },
       ...projects.slice(offset, offset + projectPageSize).map(({ id, name }): ProjectButton => ({
@@ -177,9 +176,7 @@ export class SessionRouter {
         replyText: [
           t('host.channels.sessionNew', { id: fresh.atelierSessionId.slice(0, 8) }),
           ...(message.privateChat === false ? [] : [this.scopeLabel(fresh)]),
-          ...(fresh.projectId === channelAssistantProjectId
-            ? []
-            : [this.modeLabel(fresh.executionMode)]),
+          ...(fresh.targetKind === 'assistant' ? [] : [this.modeLabel(fresh.executionMode)]),
         ].join('\n'),
       };
     }
@@ -244,9 +241,7 @@ export class SessionRouter {
         replyText: [
           t(running ? 'host.channels.sessionRunning' : 'host.channels.sessionIdle'),
           ...(message.privateChat === false ? [] : [this.scopeLabel(existing)]),
-          ...(existing && existing.projectId !== channelAssistantProjectId
-            ? [this.modeLabel(existing.executionMode)]
-            : []),
+          ...(existing?.targetKind === 'project' ? [this.modeLabel(existing.executionMode)] : []),
           existing
             ? t('host.channels.sessionCurrent', { id: existing.atelierSessionId.slice(0, 8) })
             : t('host.channels.sessionMissing'),

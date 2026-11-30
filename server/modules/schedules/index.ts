@@ -7,16 +7,14 @@ import { AppError } from '../../../shared/errors.js';
 import type { Session } from '../../../shared/types.js';
 import type { AgentProfiles } from '../../agent-profiles.js';
 import type { Store } from '../../store.js';
+import type { ConsumerScopeStore } from '../runs/consumer-scope.js';
 import type { StartRun } from '../runs/create-run.js';
 import { createScheduleDeletionParticipant } from './deletion-participant.js';
 import { createScheduleScheduler, type TriggerScheduleOptions } from './scheduler.js';
 import { createScheduleService } from './service.js';
 
 export function createSchedulesRuntime(options: {
-  store: Pick<
-    Store,
-    'get' | 'list' | 'update' | 'transaction' | 'event' | 'events' | 'repos' | 'sideChats'
-  >;
+  store: ConsumerScopeStore & Pick<Store, 'list' | 'transaction' | 'event' | 'events'>;
   agents: Pick<AgentProfiles, 'requireReady'>;
   nativeExecution?: boolean;
   sameSessionRunning(sessionId: string): boolean;

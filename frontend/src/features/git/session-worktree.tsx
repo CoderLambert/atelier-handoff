@@ -23,11 +23,13 @@ import { Input } from '@/components/ui/input';
 
 export function SessionWorktree({
   session,
+  projectId,
   workspace,
   onShowTree,
   onRefresh,
 }: {
   session: Session;
+  projectId: string | null;
   workspace: GitSessionWorkspace;
   onShowTree: () => void;
   onRefresh: () => Promise<void>;
@@ -37,7 +39,7 @@ export function SessionWorktree({
   const [name, setName] = useState('');
   const request = useRef<string | undefined>(undefined);
   const trigger = useRef<HTMLButtonElement>(null);
-  const restore = useRestoreWorktree(session.id, session.projectId);
+  const restore = useRestoreWorktree(session.id, projectId);
   const requireBranch =
     workspace.needsBranch ||
     (restore.error instanceof ApiError && restore.error.code === 'GIT_RESTORE_BRANCH_REQUIRED');

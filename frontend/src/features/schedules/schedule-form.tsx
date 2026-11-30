@@ -23,6 +23,7 @@ import { reasoningEfforts } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useChannelProjectSessions } from '@/use-query/channels/use-channel-project-sessions';
 import { useAppConfig } from '@/use-query/settings/use-app-config';
 import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
 import {
@@ -174,9 +175,11 @@ export function ScheduleForm({
     );
   }, [task]);
 
-  const projectSessions = sessions.filter(
-    (item) => item.projectId === projectId && item.status === 'active',
+  const targetChoices = useChannelProjectSessions(
+    targetMode === 'session' ? projectId || null : null,
   );
+  const projectSessions = targetChoices.data ?? [];
+  const selectedTarget = projectSessions.find(({ id }) => id === targetSessionId);
 
   function buildTiming(): ScheduleTiming {
     switch (timingKind) {
@@ -201,6 +204,7 @@ export function ScheduleForm({
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (targetMode === 'session' && !selectedTarget) return;
     const timing = buildTiming();
     const effectiveExecution: ScheduleExecutionPreference =
       permissionMode === 'edit' ? executionPreference : 'project-v1';
@@ -290,7 +294,7 @@ export function ScheduleForm({
       : targetMode === 'new_once'
         ? task?.targetSessionId
         : null;
-  const sessionModel = projectSessions.find((item) => item.id === inheritedSessionId)?.draft.model;
+  const sessionModel = sessions.find((item) => item.id === inheritedSessionId)?.draft.model;
   const workspaceDefaultModel = config.data?.config.model ?? modelCatalog.data?.defaultModel ?? '';
   const inheritedModel = sessionModel || workspaceDefaultModel;
   const defaultModelLabel = sessionModel
@@ -386,8 +390,16 @@ export function ScheduleForm({
           {targetMode === 'session' ? (
             <div className="schedules-field">
               <span className="schedules-label">{t('target.session')}</span>
-              <Select value={targetSessionId} onValueChange={setTargetSessionId}>
-                <SelectTrigger className="w-full" aria-label={t('target.session')}>
+              <Select
+                value={selectedTarget?.id ?? ''}
+                onValueChange={setTargetSessionId}
+                disabled={targetChoices.isPending || !projectSessions.length}
+              >
+                <SelectTrigger
+                  className="w-full"
+                  aria-label={t('target.session')}
+                  aria-busy={targetChoices.isPending}
+                >
                   <SelectValue placeholder="—" />
                 </SelectTrigger>
                 <SelectContent position="popper" align="start">
@@ -398,6 +410,29 @@ export function ScheduleForm({
                   ))}
                 </SelectContent>
               </Select>
+              {targetChoices.isPending ? (
+                <p className="schedules-muted" role="status">
+                  {t('target.loading')}
+                </p>
+              ) : targetChoices.isError ? (
+                <div>
+                  <p className="schedules-muted" role="alert">
+                    {t('target.loadError')}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void targetChoices.refetch()}
+                  >
+                    {t('target.retry')}
+                  </Button>
+                </div>
+              ) : !projectSessions.length ? (
+                <p className="schedules-muted">{t('target.empty')}</p>
+              ) : !selectedTarget && (task?.pauseReason === 'target_deleted' || targetSessionId) ? (
+                <p className="schedules-muted">{t('target.reselect')}</p>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -779,7 +814,7 @@ export function ScheduleForm({
             !title.trim() ||
             !prompt.trim() ||
             !projectId ||
-            (targetMode === 'session' && !targetSessionId)
+            (targetMode === 'session' && !selectedTarget)
           }
         >
           {mode === 'create' ? t('actions.create') : t('actions.save')}

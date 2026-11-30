@@ -3,7 +3,7 @@
  * @implementation 负责任务增删改查、按 ID 或别名寻址、单任务远程令牌哈希存储、到期扫描、幂等运行记录与 200 条上限裁剪。
  * @updated 2026-11-27T15:05:00+08:00
  */
-import { and, asc, desc, eq, inArray, isNotNull, lte, notInArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, notInArray, or } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { AppError } from '../../../shared/errors.js';
 import {
@@ -234,7 +234,12 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
     return orm
       .select()
       .from(scheduledTasks)
-      .where(eq(scheduledTasks.targetSessionId, sessionId))
+      .where(
+        and(
+          eq(scheduledTasks.targetSessionId, sessionId),
+          inArray(scheduledTasks.targetMode, ['session', 'new_once']),
+        ),
+      )
       .all()
       .map(toTask);
   }
@@ -319,9 +324,16 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
       .all()
       .map((entry) => entry.id);
     if (keep.length < SCHEDULE_HISTORY_LIMIT) return;
+    // Dispatched records also authorize queued turns, so they are not just history.
     orm
       .delete(scheduledTaskRuns)
-      .where(and(eq(scheduledTaskRuns.taskId, taskId), notInArray(scheduledTaskRuns.id, keep)))
+      .where(
+        and(
+          eq(scheduledTaskRuns.taskId, taskId),
+          notInArray(scheduledTaskRuns.id, keep),
+          inArray(scheduledTaskRuns.status, ['completed', 'failed', 'skipped']),
+        ),
+      )
       .run();
   }
 
@@ -397,6 +409,29 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
     return row ? toTaskRun(row) : undefined;
   }
 
+  function associateRun(
+    taskId: string,
+    runRecordId: string,
+    targetSessionId: string,
+    runId: string,
+  ) {
+    return (
+      orm
+        .update(scheduledTaskRuns)
+        .set({ runId })
+        .where(
+          and(
+            eq(scheduledTaskRuns.id, runRecordId),
+            eq(scheduledTaskRuns.taskId, taskId),
+            eq(scheduledTaskRuns.targetSessionId, targetSessionId),
+            eq(scheduledTaskRuns.status, 'dispatched'),
+            or(isNull(scheduledTaskRuns.runId), eq(scheduledTaskRuns.runId, runId)),
+          ),
+        )
+        .run().changes === 1
+    );
+  }
+
   function updateRun(
     id: string,
     patch: Partial<
@@ -469,6 +504,7 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
     findRunByKey,
     findRunByIdempotency,
     findRunByRunId,
+    associateRun,
     updateRun,
     listRuns,
     listDispatchedRuns,

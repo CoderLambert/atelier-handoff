@@ -36,6 +36,7 @@ export async function terminalFixture() {
     draft: emptyDraft(),
   };
   store.put('sessions', session);
+  store.projectSessionRefs.attach(project.id, session.id, session.createdAt);
   const worktrees = new DevelopmentWorktrees(store, await realpath(store.directory), {
     inUse: () => false,
     closeDirectory: async () => {},

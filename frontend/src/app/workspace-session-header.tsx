@@ -111,6 +111,7 @@ export function WorkspaceSessionHeader({
       {worktreeNotice ? (
         <SessionWorktree
           session={session}
+          projectId={snapshot.project?.id ?? null}
           workspace={worktreeNotice}
           onShowTree={onShowWorktree}
           onRefresh={onRefreshWorktree}

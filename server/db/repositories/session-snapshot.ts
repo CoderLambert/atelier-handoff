@@ -51,8 +51,6 @@ export function sessionSnapshotRepository(db: BetterSQLite3Database): SessionSna
       const projectRow = session.projectId
         ? db.select().from(schema.projects).where(eq(schema.projects.id, session.projectId)).get()
         : undefined;
-      if (session.projectId && !projectRow)
-        throw new AppError('NOT_FOUND', '记录不存在或已删除。', 404);
       const attachments = schema.attachments;
       const events = schema.events;
       return {

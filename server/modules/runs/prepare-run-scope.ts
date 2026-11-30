@@ -3,7 +3,7 @@
  * @implementation 解析扩展与浏览器授权并生成可复核的授权指纹，独立助手不继承扩展或浏览器授权。
  * @updated 2026-11-30T14:25:00+08:00
  */
-import { channelAssistantProjectId } from '../../../shared/channels.js';
+import type { WorkspaceFreeToolPolicy } from '../../../shared/run-tool-policy.js';
 import { isWorkspaceFreeScope, runScopeKey, type RunScope } from '../../../shared/run-scope.js';
 import { AppError, type Session } from '../../../shared/types.js';
 import type { AgentProfiles } from '../../agent-profiles.js';
@@ -28,6 +28,7 @@ export function prepareRunScope({
   skills,
   browserAccess,
   runScope,
+  workspaceFreeToolPolicy,
   session,
   request,
   discussion = false,
@@ -43,6 +44,7 @@ export function prepareRunScope({
   skills: SkillScope;
   browserAccess: Pick<DesktopBrowserAccess, 'read'>;
   runScope: RunScope;
+  workspaceFreeToolPolicy?: WorkspaceFreeToolPolicy;
   session: Session;
   request: SessionMessageInput;
   discussion?: boolean;
@@ -56,7 +58,12 @@ export function prepareRunScope({
   if (isWorkspaceFreeScope(runScope)) {
     if (request.slashSelectionId || request.extensionSelections.length)
       throw new AppError('EXTENSION_SLASH_MISMATCH', '无项目运行不支持扩展或斜杠技能。', 403);
-    const scope = fingerprint(JSON.stringify({ runScope: scopeKey }));
+    const scope = fingerprint(
+      JSON.stringify({
+        runScope: scopeKey,
+        ...(workspaceFreeToolPolicy === 'text_only' ? { workspaceFreeToolPolicy } : {}),
+      }),
+    );
     const resolved = () => ({ skills: [] as RunSkill[], browserRevision: undefined, scope });
     return {
       revision: undefined,
@@ -84,7 +91,7 @@ export function prepareRunScope({
     throw new AppError('AGENT_CAPABILITY_DENIED', '此智能体未启用所选上下文或附件能力。', 403);
   const skillInputs = () => skills.context(projectId, session, executor === 'native-v1');
   const resolveExtensions = () => {
-    if (discussion || request.purpose || retryOf || projectId === channelAssistantProjectId) {
+    if (discussion || request.purpose || retryOf) {
       if (request.slashSelectionId)
         throw new AppError('EXTENSION_SLASH_MISMATCH', '此运行不支持斜杠扩展。');
       return null;
@@ -132,10 +139,7 @@ export function prepareRunScope({
   const resolveScope = (currentBundle: ReturnType<typeof resolveExtensions>) => {
     const skills: RunSkill[] = currentBundle?.skills ?? [];
     const policy =
-      !discussion &&
-      !retryOf &&
-      projectId !== channelAssistantProjectId &&
-      (!capabilities || capabilities.includes('browser'))
+      !discussion && !retryOf && (!capabilities || capabilities.includes('browser'))
         ? browserAccess.read(projectId)
         : undefined;
     const browserRevision =

@@ -1,3 +1,8 @@
+/**
+ * @file 同步已接受删除关联的查询缓存。
+ * @implementation 解除会话、侧聊和受影响项目的缓存关联，不从旧会话归属判断执行权限。
+ * @updated 2026-11-30T18:22:00+08:00
+ */
 import type { QueryClient } from '@tanstack/react-query';
 import { sessionDeletionPreviewSchema, type SessionDeletionStatus } from '@shared/session-deletion';
 import { workspaceSessionId } from '@shared/workspace-location';
@@ -49,7 +54,7 @@ export function applyAcceptedDeletion(
     });
   }
   if (parentId && !deleted.has(parentId)) {
-    void client.cancelQueries({ queryKey: sideChatKeys.list(parentId), exact: true });
+    void client.cancelQueries({ queryKey: sideChatKeys.list(parentId) });
     refreshSideChatList(client, parentId, (threads) =>
       threads.filter(({ sessionId }) => !deleted.has(sessionId)),
     );
@@ -62,7 +67,7 @@ export function applyAcceptedDeletion(
       client.removeQueries({ queryKey: runKeys.trace(runId), exact: true });
     client.removeQueries({ queryKey: snapshotKey, exact: true });
     client.removeQueries({ queryKey: [...keys.sessions, id] });
-    client.removeQueries({ queryKey: sideChatKeys.list(id), exact: true });
+    client.removeQueries({ queryKey: sideChatKeys.list(id) });
   }
   void client.invalidateQueries({
     queryKey: sessionDeletionKeys.previews,

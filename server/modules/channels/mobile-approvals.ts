@@ -14,7 +14,7 @@ import {
 import { AppError, type Permission } from '../../../shared/types.js';
 import type { PermissionService } from '../../permissions.js';
 import type { Store } from '../../store.js';
-import { activeChannelSession } from './route-session.js';
+import { currentChannelRouteSession } from './route-session.js';
 
 const literalCommand =
   /^(?:git (?:switch -c|branch) |mkdir |touch )([A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*)$/u;
@@ -59,11 +59,12 @@ export function createMobileApprovals(
     if (
       permission.status !== 'pending' ||
       Date.parse(permission.expiresAt) <= Date.now() ||
-      !route?.routeRevision ||
+      route?.targetKind !== 'project' ||
+      !route.routeRevision ||
       route.routeRevision !== run.channelRouteRevision ||
       route.atelierSessionId !== permission.sessionId ||
       route.atelierSessionId !== run.sessionId ||
-      activeChannelSession(store, run.sessionId)?.projectId !== route.projectId ||
+      !currentChannelRouteSession(store, route) ||
       route.projectId !== run.projectId ||
       !['running', 'awaiting_permission'].includes(run.status)
     )

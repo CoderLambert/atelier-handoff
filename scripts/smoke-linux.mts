@@ -233,6 +233,7 @@ async function verifyResources(
     'resources/runtime/server/db/migrations/0022-live-plan-reviews.sql',
     'resources/runtime/server/db/migrations/0023-project-session-refs.sql',
     'resources/runtime/server/db/migrations/0024-session-deletion.sql',
+    'resources/runtime/server/db/migrations/0025-session-consumer-cutover.sql',
   ];
   assert.deepEqual(
     [...seen].filter(

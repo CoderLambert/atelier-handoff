@@ -3,6 +3,7 @@
  * @implementation 复用幂等骨架、快照校验与临时目录清理，安全推进工作树回收、快照恢复和中断恢复。
  * @updated 2026-11-30T14:30:00+08:00
  */
+import { requireConsumerWorkspace, type WorkspaceRunScope } from '../runs/consumer-scope.js';
 import type {
   GitRestoreRequest,
   GitRetentionReason,
@@ -227,6 +228,7 @@ export async function completeRestoreWorktree(
   await ctx.snapshots.verify(git, manifest);
   const session = ctx.store.get('sessions', operation.sessionId);
   return ctx.store.transaction(() => {
+    assertRestoreBinding(ctx, session.id, project.id, row.id);
     ctx.finish(
       {
         ...restored,
@@ -249,23 +251,40 @@ export async function completeRestoreWorktree(
   });
 }
 
+function assertRestoreBinding(
+  ctx: WorktreeLifecycleContext,
+  sessionId: string,
+  projectId: string,
+  worktreeId: string,
+) {
+  const scope = requireConsumerWorkspace(ctx.store, sessionId, projectId);
+  if (scope.worktreeId !== worktreeId)
+    throw gitError('WORKTREE_CHANGED', '此会话的工作树绑定已变化。');
+}
+
 export async function restoreWorktree(
   ctx: WorktreeLifecycleContext,
   session: Session,
   input: GitRestoreRequest,
+  scope: WorkspaceRunScope,
 ): Promise<Session> {
   const row = ctx.store.gitWorktrees.forSession(session.id);
   if (!row || row.mode !== 'linked')
     throw gitError('WORKTREE_MISSING', '此会话没有可恢复的工作树。', 404);
-  if (!session.projectId) throw gitError('WORKTREE_MISSING', '无项目会话没有可恢复的工作树。', 404);
-  const project = ctx.store.get('projects', session.projectId);
+  const project = ctx.store.get('projects', scope.projectId);
+  assertRestoreBinding(ctx, session.id, project.id, row.id);
   const requestHash = fingerprint(
     JSON.stringify([project.id, 'restore', session.id, input.branch]),
   );
   return ctx.runIdempotentWorktreeOp({
     requestId: input.requestId,
     requestHash,
-    onReplay: () => ctx.store.get('sessions', session.id),
+    onReplay: (prior) => {
+      if (prior.worktreeId !== row.id)
+        throw gitError('WORKTREE_CHANGED', '此会话的工作树绑定已变化。');
+      assertRestoreBinding(ctx, session.id, project.id, row.id);
+      return ctx.store.get('sessions', session.id);
+    },
     prepareTarget: async () => ({
       git: await openWorktreeRepository(project, row),
       path: worktreePath(ctx.managed, project, row),
@@ -304,7 +323,7 @@ export async function restoreWorktree(
         scratchIdentity: null,
         error: null,
       };
-      ctx.store.get('sessions', session.id);
+      assertRestoreBinding(ctx, session.id, project.id, row.id);
       ctx.store.gitWorktrees.saveOperation(operation);
       const staging = scratchPath(ctx.managed, 'restore', operation.id);
       try {
@@ -320,6 +339,7 @@ export async function restoreWorktree(
         ]);
         await ctx.snapshots.verify(scratch, manifest);
         if (await pathExists(path)) throw gitError('DESTINATION_EXISTS', '原工作目录已被占用。');
+        assertRestoreBinding(ctx, session.id, project.id, row.id);
         await source.run(['worktree', 'move', '--', staging, path]);
         return await completeRestoreWorktree(ctx, project, current, operation);
       } catch (error) {

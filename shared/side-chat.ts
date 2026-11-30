@@ -11,6 +11,7 @@ export type SideChatMode = z.infer<typeof sideChatModeSchema>;
 export const createSideChatSchema = z
   .strictObject({
     idempotencyKey: z.uuid(),
+    projectId: z.string().min(1).optional(),
     anchorMessageId: z.uuid().optional(),
     empty: z.literal(true).optional(),
     reuseExisting: z.literal(true).optional(),

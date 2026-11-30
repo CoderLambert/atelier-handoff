@@ -108,6 +108,7 @@ test(
       updatedAt: now(),
       draft: { ...emptyDraft(), text: 'unsent draft' },
     });
+    app.store.projectSessionRefs.attach(project.id, session.id, session.createdAt);
     const path = `/api/sessions/${session.id}`;
     const post = (suffix: string, data: unknown, paired = true) =>
       fetch(`${origin}${path}/${suffix}`, {
@@ -203,6 +204,7 @@ async function liveFixture(t: TestContext) {
     updatedAt: now(),
     draft: emptyDraft(),
   });
+  app.store.projectSessionRefs.attach(project.id, session.id, session.createdAt);
   const route = (suffix: string, sessionId = session.id) =>
     `${origin}/api/sessions/${sessionId}/${suffix}`;
   const post = (suffix: string, input: unknown, sessionId?: string) =>

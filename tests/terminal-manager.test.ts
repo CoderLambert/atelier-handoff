@@ -631,3 +631,21 @@ test('retained screens count toward admission and a full tombstone ledger never 
     await f.dispose();
   }
 });
+
+test('terminal launch requires a current project reference and rechecks it at first ready', async () => {
+  const f = await fixture();
+  try {
+    const request = { ...f.request(), projectId: f.project.id };
+    f.store.projectSessionRefs.detach(f.project.id, f.session.id);
+    await assert.rejects(f.manager.create(f.session.id, request), { code: 'RUN_SCOPE_MISMATCH' });
+    f.store.projectSessionRefs.attach(f.project.id, f.session.id, f.session.createdAt);
+    const { terminal } = await f.manager.create(f.session.id, request);
+    assert.equal(terminal.projectId, f.project.id);
+    const connected = await f.attach(request.terminalId);
+    f.store.projectSessionRefs.detach(f.project.id, f.session.id);
+    await assert.rejects(connected.ready(), { code: 'RUN_SCOPE_MISMATCH' });
+    assert.equal(f.processes.length, 0);
+  } finally {
+    await f.dispose();
+  }
+});

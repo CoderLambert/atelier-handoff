@@ -20,6 +20,7 @@ import {
 } from '../../../shared/terminal.js';
 import { AppError, now } from '../../../shared/errors.js';
 import type { Store } from '../../store.js';
+import { requireConsumerWorkspace } from '../runs/consumer-scope.js';
 import type { DevelopmentWorktrees } from '../git/development-worktrees.js';
 import {
   createTerminalProcessProvider,
@@ -108,12 +109,18 @@ export class TerminalManager {
     const session = this.options.store.get('sessions', sessionId);
     if (creating) {
       this.assertSupported();
-      if (!session.projectId) throw terminalError('TERMINAL_UNAVAILABLE', 403);
       if (this.options.isSessionDeleting(sessionId)) throw terminalError('SESSION_DELETING');
       if (session.creatingFork) throw terminalError('FORK_NOT_READY');
       if (session.status !== 'active') throw terminalError('SESSION_ARCHIVED');
     }
     return session;
+  }
+
+  private assertTerminalSession(entry: TerminalInstance) {
+    const { sessionId, projectId, workspaceId } = entry.record;
+    this.session(sessionId, true);
+    const scope = requireConsumerWorkspace(this.options.store, sessionId, projectId);
+    if ((scope.worktreeId ?? null) !== workspaceId) throw terminalError('TERMINAL_CLOSED');
   }
 
   private owned(sessionId: string, terminalId: string): TerminalInstance {
@@ -139,16 +146,15 @@ export class TerminalManager {
   private createEntry(
     sessionId: string,
     terminalId: string,
+    projectId: string,
     cols = 80,
     rows = 24,
   ): TerminalInstance {
-    const session = this.session(sessionId);
-    if (!session.projectId) throw terminalError('TERMINAL_UNAVAILABLE', 403);
     return new TerminalInstance({
       runtimeId: this.runtimeId,
       terminalId,
       sessionId,
-      projectId: session.projectId,
+      projectId,
       workspaceId: null,
       initialCwd: '',
       shellName: this.provider?.shellName ?? '',
@@ -167,7 +173,8 @@ export class TerminalManager {
   ): Promise<{ terminal: TerminalRecord }> {
     const input = terminalCreateRequestSchema.parse(raw);
     this.assertRuntime(input.runtimeId);
-    this.session(sessionId, true);
+    const session = this.session(sessionId, true);
+    const scope = requireConsumerWorkspace(this.options.store, sessionId, input.projectId);
     const fingerprint = JSON.stringify(input);
     const prior = this.entries.get(input.terminalId);
     if (prior) {
@@ -177,6 +184,11 @@ export class TerminalManager {
       )
         throw terminalError('TERMINAL_ID_CONFLICT');
       if (isTerminalClosedOrClosing(prior.record.state)) throw terminalError('TERMINAL_CLOSED');
+      if (
+        prior.record.projectId !== scope.projectId ||
+        (scope.worktreeId ?? null) !== input.expectedWorkspaceId
+      )
+        throw terminalError('TERMINAL_ID_CONFLICT');
       if (prior.creation) await prior.creation;
       if (isTerminalClosedOrClosing(prior.record.state)) throw terminalError('TERMINAL_CLOSED');
       return { terminal: prior.snapshotRecord() };
@@ -191,7 +203,13 @@ export class TerminalManager {
         terminalLimits.perSession
     )
       throw terminalError('TERMINAL_LIMIT');
-    const entry = this.createEntry(sessionId, input.terminalId, input.cols, input.rows);
+    const entry = this.createEntry(
+      sessionId,
+      input.terminalId,
+      scope.projectId,
+      input.cols,
+      input.rows,
+    );
     entry.fingerprint = fingerprint;
     this.entries.set(input.terminalId, entry);
     entry.firstReadyTimer = setTimeout(() => {
@@ -201,8 +219,9 @@ export class TerminalManager {
     entry.creation = (async () => {
       try {
         entry.reservation = this.options.worktrees.reserveTerminalWorkspace(
-          this.session(sessionId, true),
+          session,
           input.expectedWorkspaceId,
+          scope,
         );
         const provider = this.provider;
         if (!provider) throw terminalError('TERMINAL_UNAVAILABLE', 403);
@@ -261,7 +280,7 @@ export class TerminalManager {
     const entry = this.owned(sessionId, terminalId);
     if (isTerminalClosedOrClosing(entry.record.state) || entry.record.state === 'creating')
       throw terminalError('TERMINAL_CLOSED');
-    if (entry.record.state !== 'exited') this.session(sessionId, true);
+    if (entry.record.state !== 'exited') this.assertTerminalSession(entry);
     this.revokeTickets(terminalId);
     const ticket = randomBytes(32).toString('hex');
     const expiresAt = Date.now() + terminalLimits.ticketTtlMs;
@@ -283,7 +302,7 @@ export class TerminalManager {
     this.tickets.delete(ticket);
     const entry = this.owned(claim.sessionId, claim.terminalId);
     if (isTerminalClosedOrClosing(entry.record.state)) throw terminalError('TERMINAL_CLOSED');
-    if (entry.record.state !== 'exited') this.session(claim.sessionId, true);
+    if (entry.record.state !== 'exited') this.assertTerminalSession(entry);
     return { sessionId: claim.sessionId, terminalId: claim.terminalId };
   }
 
@@ -305,7 +324,7 @@ export class TerminalManager {
     if (!entry.screen || isTerminalClosedOrClosing(entry.record.state)) {
       throw terminalError('TERMINAL_CLOSED');
     }
-    if (entry.record.state !== 'exited') this.session(sessionId, true);
+    if (entry.record.state !== 'exited') this.assertTerminalSession(entry);
     entry.attachment?.close('TERMINAL_REPLACED');
 
     const attachment = new TerminalAttachmentSession(randomUUID(), connection, entry.seq, {
@@ -443,7 +462,7 @@ export class TerminalManager {
       if (!reservation || !spawn) throw terminalError('TERMINAL_CLOSED');
       const cwd = await reservation.resolve();
       this.current(entry, attachment);
-      this.session(entry.record.sessionId, true);
+      this.assertTerminalSession(entry);
       reservation.assertSpawnAllowed();
       entry.process = spawn({
         cwd,
@@ -496,7 +515,7 @@ export class TerminalManager {
       attachment.acknowledgeOutput(frame.seq);
       return;
     }
-    this.session(entry.record.sessionId, true);
+    this.assertTerminalSession(entry);
     if (!isTerminalRunning(entry.record, entry.observedExit) || !entry.process) {
       throw terminalError('TERMINAL_NOT_RUNNING');
     }
@@ -517,7 +536,7 @@ export class TerminalManager {
     attachment.acceptCommandSeq(frame.commandSeq);
     await entry.enqueue(() => {
       this.current(entry, attachment);
-      this.session(entry.record.sessionId, true);
+      this.assertTerminalSession(entry);
       if (!entry.process || !isTerminalRunning(entry.record, entry.observedExit)) {
         throw terminalError('TERMINAL_NOT_RUNNING');
       }
@@ -555,7 +574,8 @@ export class TerminalManager {
     if (!entry) {
       if (this.entries.size >= terminalLimits.ledger)
         return { runtimeId, terminalId, state: 'closed' };
-      entry = this.createEntry(sessionId, terminalId);
+      const scope = requireConsumerWorkspace(this.options.store, sessionId);
+      entry = this.createEntry(sessionId, terminalId, scope.projectId);
       this.entries.set(terminalId, entry);
     }
     return this.closeEntry(entry);

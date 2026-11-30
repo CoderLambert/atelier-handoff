@@ -4,7 +4,6 @@
  * @updated 2026-11-30T00:00:00+08:00
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { channelAssistantProjectId } from '../../../shared/channels.js';
 import type { Store } from '../../store.js';
 import type { SessionDeletionParticipant } from '../sessions/deletion-types.js';
 import { detachedChannelTarget } from './route-session.js';
@@ -17,7 +16,7 @@ export function createChannelDeletionParticipant(
     inspect(sessionId) {
       return channels.listDeletionReferences(sessionId).flatMap((route) => {
         const activeTarget = route.atelierSessionId === sessionId;
-        const assistant = route.projectId === channelAssistantProjectId;
+        const assistant = route.targetKind === 'assistant';
         const ref = {
           kind: 'detach' as const,
           sessionId,

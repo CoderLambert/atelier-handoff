@@ -94,6 +94,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
         request: {
           runtimeId: intent.runtimeId,
           terminalId: intent.terminalId,
+          projectId: intent.projectId,
           expectedWorkspaceId: intent.expectedWorkspaceId,
           cols: 80,
           rows: 24,

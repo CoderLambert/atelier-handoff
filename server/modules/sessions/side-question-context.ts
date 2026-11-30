@@ -4,6 +4,8 @@
  * @updated 2026-11-29T23:58:00+08:00
  */
 import { AppError } from '../../../shared/errors.js';
+import { resolveRunScope, runScopeKey } from '../../../shared/run-scope.js';
+import type { WorkspaceRunScope } from '../runs/consumer-scope.js';
 import type { SideChatSeed } from '../../../shared/side-chat.js';
 import type { Message, Run, Session, ToolCall } from '../../../shared/types.js';
 import { checkpointUserExcerpt } from '../../tool-evidence.js';
@@ -67,13 +69,15 @@ function toolPosition(tool: ToolCall, anchor: Message): WindowPosition {
 
 export function freezeSideChatContext(
   session: Session,
+  scope: WorkspaceRunScope,
   rows: Rows,
   allowRun: (run: Run) => boolean,
   requestedAnchorMessageId?: string,
   hasAttachments = false,
 ) {
+  const scopeKey = runScopeKey(scope);
   const sessionRuns = rows.runs.filter(
-    (run) => run.sessionId === session.id && run.projectId === session.projectId,
+    (run) => run.sessionId === session.id && runScopeKey(resolveRunScope(run)) === scopeKey,
   );
   const owned = new Map(sessionRuns.map((run) => [run.id, run]));
   const allowed = new Set(sessionRuns.filter(allowRun).map((run) => run.id));

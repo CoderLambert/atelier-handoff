@@ -1,3 +1,8 @@
+/**
+ * @file 验证会话显式删除的事务与恢复约定。
+ * @implementation 使用临时 SQLite 和隔离子进程覆盖回滚、重复确认和中断续作。
+ * @updated 2026-11-30T18:22:00+08:00
+ */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -9,7 +14,7 @@ import { AppError, emptyDraft, now } from '../shared/types.js';
 import { createSessionDeletion } from '../server/modules/sessions/deletion.js';
 import type { SessionDeletionParticipant } from '../server/modules/sessions/deletion-types.js';
 import { FileRecords } from '../server/artifacts.js';
-import { Store } from '../server/store.js';
+import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
 
 const isError = (code: string) => (error: unknown) =>
   error instanceof AppError && error.code === code;
@@ -58,7 +63,7 @@ test('v23 upgrade, stale impact, transaction rollback and subsequent retry retai
   );
   store.close();
   store = new Store(dir);
-  assert.equal(store.db.prepare('PRAGMA user_version').get()?.user_version, 24);
+  assert.equal(store.db.prepare('PRAGMA user_version').get()?.user_version, LATEST_SCHEMA_VERSION);
   assert.equal(store.get('sessions', id).id, id);
   const events: string[] = [];
   store.events.on('event', ({ type }: { type: string }) => events.push(type));

@@ -3,7 +3,7 @@
  * @implementation 合并唤醒，在活动运行允许时插入，否则通过执行槽创建下一轮。启动失败时阻塞消息并保留授权变化错误码，关停时等待在途 drain。
  * @updated 2026-11-27T20:10:00+08:00
  */
-import { AppError, type RunEvent, type Session } from '../../../shared/types.js';
+import { AppError, type RunEvent } from '../../../shared/types.js';
 import type { Runner } from '../../agent.js';
 import { queueExtensionResend, queueScopeChanged, type MessageQueue } from '../../message-queue.js';
 import type { Store } from '../../store.js';
@@ -16,8 +16,6 @@ export function createQueueScheduler({
   messageQueue,
   runner,
   liveInsertion,
-  sessionDirectory,
-  assertExecutionSlot,
   createRun,
   queueChanged,
   isShuttingDown,
@@ -27,8 +25,6 @@ export function createQueueScheduler({
   messageQueue: Pick<MessageQueue, 'heads' | 'block' | 'withdraw'>;
   runner: Pick<Runner, 'canInsertNext'>;
   liveInsertion: Pick<LiveInsertion, 'insertionMode' | 'insertLive'>;
-  sessionDirectory(session: Session): string;
-  assertExecutionSlot(sessionId: string, path: string): void;
   createRun: StartRun;
   queueChanged(sessionId: string): void;
   isShuttingDown(): boolean;
@@ -58,7 +54,7 @@ export function createQueueScheduler({
                 await insertLive(item, active, 'next');
                 continue;
               }
-              assertExecutionSlot(session.id, sessionDirectory(session));
+              if (active) continue;
               await createRun(session.id, undefined, null, item);
             } catch (error) {
               if (isShuttingDown()) break;

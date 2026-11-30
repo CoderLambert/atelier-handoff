@@ -87,6 +87,7 @@ export const channelBindingSchema = z.strictObject({
 });
 export type ChannelBinding = z.infer<typeof channelBindingSchema>;
 
+// Legacy project key used only for storage compatibility and historical records.
 export const channelAssistantProjectId = 'channel-assistant';
 
 export const channelExecutionModeSchema = z.enum(['readonly', 'edit', 'automatic', 'native']);
@@ -100,17 +101,28 @@ export function canConfigurePrivateTelegramMode(chatId: string) {
   return /^[1-9]\d*$/u.test(chatId);
 }
 
-export const channelSessionMappingSchema = z.strictObject({
+const channelSessionMappingBase = z.strictObject({
   channel: channelIdSchema,
   chatId: z.string().min(1),
   atelierSessionId: z.string().min(1),
-  workspacePath: z.string(),
-  projectId: z.string().min(1),
   updatedAt: z.string(),
   routeRevision: z.string(),
   assistantSessionId: z.string().min(1).nullable(),
-  executionMode: channelExecutionModeSchema,
 });
+export const channelSessionMappingSchema = z.discriminatedUnion('targetKind', [
+  channelSessionMappingBase.extend({
+    targetKind: z.literal('assistant'),
+    projectId: z.null(),
+    workspacePath: z.literal(''),
+    executionMode: z.literal('readonly'),
+  }),
+  channelSessionMappingBase.extend({
+    targetKind: z.literal('project'),
+    projectId: z.string().min(1),
+    workspacePath: z.string(),
+    executionMode: channelExecutionModeSchema,
+  }),
+]);
 export type ChannelSessionMapping = z.infer<typeof channelSessionMappingSchema>;
 
 export const channelStateSnapshotSchema = z.strictObject({
@@ -164,7 +176,11 @@ export const channelSessionTargetSchema = channelBoundChatSchema.extend({
   target: z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('assistant') }),
     z.strictObject({ kind: z.literal('project'), projectId: z.string().min(1) }),
-    z.strictObject({ kind: z.literal('session'), sessionId: z.string().min(1) }),
+    z.strictObject({
+      kind: z.literal('session'),
+      sessionId: z.string().min(1),
+      projectId: z.string().min(1).optional(),
+    }),
   ]),
 });
 export const channelSessionMessageSchema = channelPairingActionSchema.extend({

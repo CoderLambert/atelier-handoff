@@ -230,6 +230,7 @@ test('projectless session lifecycle, snapshot(project: null), guards, and worksp
     assert.equal(run.projectId, null);
     assert.deepEqual(run.runScope, { kind: 'workspace_free' });
     assert.equal(run.mode, 'readonly');
+    assert.equal(run.workspaceFreeToolPolicy, 'cross_project_readonly');
     assert.equal(startedRuns.length, 1);
     assert.deepEqual(startedRuns[0]?.runScope, { kind: 'workspace_free' });
   } finally {

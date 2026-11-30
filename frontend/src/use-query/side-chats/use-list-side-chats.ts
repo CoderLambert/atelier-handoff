@@ -7,17 +7,22 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
 import { sideChatKeys, sideChatListSchema, sideChatUrl } from './keys';
 
-export function listSideChatsOptions(parentId?: string) {
+export function listSideChatsOptions(parentId?: string, projectId?: string) {
   return queryOptions({
-    queryKey: sideChatKeys.list(parentId),
+    queryKey: sideChatKeys.list(parentId, projectId),
     enabled: Boolean(parentId),
     queryFn: async ({ signal }) =>
       parentId
-        ? sideChatListSchema.parse(await api(sideChatUrl(parentId), { signal }))
+        ? sideChatListSchema.parse(
+            await api(
+              `${sideChatUrl(parentId)}${projectId ? `?${new URLSearchParams({ projectId })}` : ''}`,
+              { signal },
+            ),
+          )
         : { threads: [] },
   });
 }
 
-export function useListSideChats(parentId?: string) {
-  return useQuery(listSideChatsOptions(parentId));
+export function useListSideChats(parentId?: string, projectId?: string) {
+  return useQuery(listSideChatsOptions(parentId, projectId));
 }

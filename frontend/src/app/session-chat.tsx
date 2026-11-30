@@ -325,13 +325,14 @@ export default function SessionChat({
     async (messageId: string, rewindFromHead?: string) => {
       if (forking.current) throw new Error(tWorkbench('session.actionBusy'));
       const sourcePath = getLocationPath?.();
-      const key = JSON.stringify([id, messageId, rewindFromHead]);
+      const key = JSON.stringify([id, snapshot.project?.id, messageId, rewindFromHead]);
       const idempotencyKey = forkKeys.current.get(key) ?? crypto.randomUUID();
       forkKeys.current.set(key, idempotencyKey);
       forking.current = true;
       try {
         const { session: child } = await forkSessionAsync({
           sessionId: id,
+          projectId: snapshot.project?.id,
           messageId,
           idempotencyKey,
           rewindFromHead,
@@ -350,7 +351,15 @@ export default function SessionChat({
         forking.current = false;
       }
     },
-    [forkSessionAsync, getLocationPath, id, onError, onOpenSession, tWorkbench],
+    [
+      forkSessionAsync,
+      getLocationPath,
+      id,
+      onError,
+      onOpenSession,
+      snapshot.project?.id,
+      tWorkbench,
+    ],
   );
 
   const handleForkMessage = useCallback(

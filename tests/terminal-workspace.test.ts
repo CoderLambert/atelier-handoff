@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { access, writeFile } from 'node:fs/promises';
+import { access, mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LocalGit } from '../server/modules/git/git-cli.js';
 import { terminalFixture } from './fixtures/terminal-fixture.js';
@@ -125,6 +125,55 @@ test('real Git in-place development requires its workspace ID and resolves the p
     assert.equal(await hold.resolve(), f.project.path);
     hold.assertSpawnAllowed();
     hold.release();
+  } finally {
+    await f.dispose();
+  }
+});
+
+test('worktree resolution rejects ambiguity, cross-project bindings, and a stale explicit scope', async () => {
+  const f = await terminalFixture();
+  try {
+    const other = { ...f.project, id: randomUUID(), path: f.base };
+    f.store.put('projects', other);
+    f.store.projectSessionRefs.attach(other.id, f.session.id, f.session.createdAt);
+    assert.throws(() => f.worktrees.directory(f.session), { code: 'RUN_SCOPE_MISMATCH' });
+    const scope = { kind: 'workspace' as const, projectId: other.id, worktreeId: null };
+    assert.equal(await f.worktrees.resolveSession(f.session, scope), other.path);
+    const worktreeId = randomUUID();
+    f.store.gitWorktrees.saveWorktree({
+      id: worktreeId,
+      projectId: other.id,
+      repositoryId: 'test',
+      mode: 'linked',
+      branch: 'test',
+      directoryIdentity: null,
+      adminIdentity: null,
+      snapshotId: null,
+      snapshotDigest: null,
+      retained: null,
+      rebuildable: [],
+    });
+    f.store.gitWorktrees.bind(f.session.id, worktreeId);
+    assert.throws(() => f.worktrees.directory(f.session), { code: 'RUN_SCOPE_MISMATCH' });
+    await assert.rejects(f.worktrees.resolveSession(f.session, scope), {
+      code: 'GIT_WORKTREE_CHANGED',
+    });
+    assert.throws(() => f.worktrees.directory(f.session, { ...scope, projectId: f.project.id }), {
+      code: 'RUN_SCOPE_MISMATCH',
+    });
+  } finally {
+    await f.dispose();
+  }
+});
+
+test('a terminal reservation rejects the same path after the directory itself is replaced', async () => {
+  const f = await terminalFixture();
+  try {
+    const hold = f.worktrees.reserveTerminalWorkspace(f.session, null);
+    assert.equal(await hold.resolve(), f.project.path);
+    await rename(f.project.path, join(f.base, 'original-project'));
+    await mkdir(f.project.path);
+    await assert.rejects(hold.resolve(), { code: 'GIT_WORKTREE_CHANGED' });
   } finally {
     await f.dispose();
   }

@@ -3,6 +3,7 @@
  * @implementation 按会话和执行范围形成有界的用户要求、来源与操作摘要，直接复用无状态工具证据投影而不依赖停滞观察状态机。
  * @updated 2026-11-30T14:25:00+08:00
  */
+import { workspaceFreeToolPolicy } from '../shared/run-tool-policy.js';
 import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '../shared/run-scope.js';
 import type { InheritedMessage, Message, Run, ToolCall } from '../shared/types.js';
 import {
@@ -17,12 +18,23 @@ type RecoveryRows = {
   messages: readonly Message[];
   tools: readonly ToolCall[];
 };
-type Scope = Pick<Run, 'id' | 'projectId' | 'runScope' | 'sessionId' | 'executor' | 'agent'>;
+type Scope = Pick<
+  Run,
+  | 'id'
+  | 'projectId'
+  | 'runScope'
+  | 'sessionId'
+  | 'executor'
+  | 'agent'
+  | 'workspaceFreeToolPolicy'
+  | 'channelRouteRevision'
+>;
 type Receipt = Pick<ProgressEvidence, 'runId' | 'toolCallId' | 'tool' | 'outcome'>;
 
 /** Rows are in persistent insertion order, also when timestamps tie. */
 function previousRuns(current: Scope, runs: readonly Run[]): Run[] {
-  const currentScopeKey = runScopeKey(resolveRunScope(current));
+  const currentScope = resolveRunScope(current);
+  const currentScopeKey = runScopeKey(currentScope);
   const prior: Run[] = [];
   for (const run of runs) {
     if (
@@ -33,7 +45,11 @@ function previousRuns(current: Scope, runs: readonly Run[]): Run[] {
       return prior;
     if (
       run.sessionId !== current.sessionId ||
-      runScopeKey(resolveRunScope(run)) !== currentScopeKey
+      runScopeKey(resolveRunScope(run)) !== currentScopeKey ||
+      (currentScope.kind === 'workspace_free' &&
+        (workspaceFreeToolPolicy(current) !== workspaceFreeToolPolicy(run) ||
+          (workspaceFreeToolPolicy(current) === 'text_only' &&
+            current.channelRouteRevision !== run.channelRouteRevision)))
     )
       continue;
     if (

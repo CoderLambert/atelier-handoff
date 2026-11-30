@@ -93,7 +93,7 @@ async function fixture(t: TestContext) {
       available: true,
       createdAt: at,
     });
-    return app.store.put('sessions', {
+    const session = app.store.put('sessions', {
       id: randomUUID(),
       projectId,
       title: 'Source',
@@ -103,6 +103,8 @@ async function fixture(t: TestContext) {
       updatedAt: at,
       draft: emptyDraft(),
     });
+    app.store.projectSessionRefs.attach(projectId, session.id, at);
+    return session;
   }
   return { app, config, parent, request, data };
 }
@@ -304,6 +306,7 @@ test(
     });
     const routeRevision = randomUUID();
     const current = app.store.channels.upsertSession({
+      targetKind: 'project',
       channel: binding.channel,
       chatId: binding.chatId,
       atelierSessionId: source.id,
@@ -683,3 +686,65 @@ test('migrates a v18 database and reopens a frozen thread without importing unre
     await rm(data, { recursive: true, force: true });
   }
 });
+
+test(
+  'explicit side chat project selects its own history and UI list, never the legacy project field',
+  linux,
+  async (t) => {
+    const { app, config, parent, request } = await fixture(t);
+    const source = parent();
+    const other = parent();
+    assert.ok(source.projectId && other.projectId);
+    app.store.projectSessionRefs.attach(other.projectId, source.id, at);
+    const send = (text: string, projectId: string) => {
+      const run = app.store.put(
+        'runs',
+        runFor(source, config, {
+          projectId,
+          runScope: { kind: 'workspace', projectId, worktreeId: null },
+        }),
+      );
+      return app.store.put('messages', {
+        id: randomUUID(),
+        sessionId: source.id,
+        runId: run.id,
+        role: 'user',
+        text,
+        createdAt: at,
+      });
+    };
+    send('PRIMARY PROJECT HISTORY', source.projectId);
+    const chosen = send('SELECTED PROJECT HISTORY', other.projectId);
+    const id = randomUUID();
+    const endpoint = sidePath(source.id);
+    assert.equal((await request(endpoint, 'POST', { idempotencyKey: id })).status, 409);
+    const created = await request(endpoint, 'POST', {
+      idempotencyKey: id,
+      projectId: other.projectId,
+      anchorMessageId: chosen.id,
+    });
+    assert.equal(created.status, 201, await created.clone().text());
+    assert.equal(app.store.sideChats.get(id)?.projectId, other.projectId);
+    assert.deepEqual(
+      app.store.sideChats.get(id)?.seed.history.map(({ text }) => text),
+      ['SELECTED PROJECT HISTORY'],
+    );
+    assert.deepEqual(
+      threadsEnvelope.parse(
+        await (await request(`${endpoint}?projectId=${source.projectId}`)).json(),
+      ).threads,
+      [],
+    );
+    assert.equal(
+      threadsEnvelope.parse(
+        await (await request(`${endpoint}?projectId=${other.projectId}`)).json(),
+      ).threads[0]?.sessionId,
+      id,
+    );
+    app.store.projectSessionRefs.detach(other.projectId, source.id);
+    assert.equal(
+      (await request(sidePath(source.id, id), 'PATCH', { mode: 'project' })).status,
+      409,
+    );
+  },
+);

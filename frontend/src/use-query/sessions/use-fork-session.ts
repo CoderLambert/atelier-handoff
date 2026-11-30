@@ -9,6 +9,7 @@ import { api } from '@/api/client';
 
 export interface ForkSessionInput {
   sessionId: string;
+  projectId?: string;
   messageId: string;
   idempotencyKey: string;
   rewindFromHead?: string;

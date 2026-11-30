@@ -6,6 +6,7 @@
 import type { DevelopmentCreate } from '../../../shared/git-workbench.js';
 import type { Project } from '../../../shared/types.js';
 import type { Store } from '../../store.js';
+import { requireConsumerWorkspace } from '../runs/consumer-scope.js';
 import { gitError } from './git-cli.js';
 
 export function sideChatForWorktree(
@@ -22,16 +23,15 @@ export function sideChatForWorktree(
     side.projectId !== project.id
   )
     throw gitError('SIDE_CHAT_WORKTREE_DENIED', '仅项目执行侧聊可创建独立工作树。', 403);
+  requireConsumerWorkspace(store, side.parentSessionId, project.id);
+  requireConsumerWorkspace(store, sessionId, project.id);
   const session = store.get('sessions', sessionId);
-  if (
-    session.status !== 'active' ||
-    session.projectId !== project.id ||
-    store.gitWorktrees.forSession(sessionId)
-  )
+  if (session.status !== 'active' || store.gitWorktrees.forSession(sessionId))
     throw gitError('SIDE_CHAT_WORKTREE_DENIED', '无法替换侧聊的现有工作目录。', 409);
   if (
     store.repos.runs.hasActiveBySession(sessionId) ||
-    store.repos.messageQueue.hasPending(sessionId)
+    store.repos.messageQueue.hasPending(sessionId) ||
+    store.repos.permissions.hasPendingBySession(sessionId)
   )
     throw gitError('SESSION_BUSY', '请先完成侧聊的运行和待发消息。', 409);
   return session;

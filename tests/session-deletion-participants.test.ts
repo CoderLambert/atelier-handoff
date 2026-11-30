@@ -9,7 +9,6 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { channelAssistantProjectId } from '../shared/channels.js';
 import { AppError, emptyDraft, type Session } from '../shared/types.js';
 import { createChannelDeletionParticipant } from '../server/modules/channels/deletion-participant.js';
 import { requireChannelQueueRoute } from '../server/modules/channels/queue-route.js';
@@ -73,8 +72,8 @@ function fixture(t: TestContext) {
     });
   };
   const workspace = project('project');
-  const session = (projectId: string) =>
-    store.put('sessions', {
+  const session = (projectId: string | null) => {
+    const created = store.put('sessions', {
       id: randomUUID(),
       projectId,
       title: 'Session',
@@ -84,10 +83,13 @@ function fixture(t: TestContext) {
       updatedAt: at,
       draft: emptyDraft(),
     });
+    if (projectId) store.projectSessionRefs.attach(projectId, created.id, at);
+    return created;
+  };
   return { store, project, workspace, session };
 }
 
-test('schedule detach preserves history and only pauses active fixed schedules', (t) => {
+test('schedule detach preserves history and only pauses active fixed schedules', async (t) => {
   const { store, workspace, session } = fixture(t);
   const target = session(workspace.id);
   const service = createScheduleService({ store, agents, clock });
@@ -180,6 +182,28 @@ test('schedule detach preserves history and only pauses active fixed schedules',
     () => service.update(fixed.id, { targetSessionId: target.id }),
     hasCode('NOT_FOUND'),
   );
+  const scheduler = createScheduleScheduler({
+    store,
+    clock,
+    isShuttingDown: () => false,
+    sameSessionRunning: () => false,
+    createSession: async () => assert.fail('Fixed tasks must not create a target'),
+    createRun: async () => assert.fail('A deleted target cannot dispatch'),
+  });
+  const skipped = await scheduler.runNow(fixed.id);
+  assert.equal(skipped.status, 'skipped');
+  assert.equal(skipped.skipReason, 'target_deleted');
+  assert.equal(service.get(fixed.id).pauseReason, 'target_deleted');
+  const edited = service.update(fixed.id, { title: 'Waiting for replacement' });
+  assert.equal(edited.pauseReason, 'target_deleted');
+  assert.throws(() => service.update(fixed.id, { status: 'active' }), hasCode('INVALID_INPUT'));
+  const replacement = session(workspace.id);
+  const reselected = service.update(fixed.id, { targetSessionId: replacement.id });
+  assert.equal(reselected.status, 'paused');
+  assert.equal(reselected.pauseReason, 'manual');
+  const resumed = service.update(fixed.id, { status: 'active' });
+  assert.equal(resumed.targetSessionId, replacement.id);
+  assert.equal(resumed.pauseReason, null);
 });
 
 test('schedule dispatch cannot restore a detached target after resolving it, and new_once can recreate', async (t) => {
@@ -207,7 +231,10 @@ test('schedule dispatch cannot restore a detached target after resolving it, and
   });
   const pending = scheduler.runNow(task.id);
   const participant = createScheduleDeletionParticipant(store, undefined, clock);
-  store.transaction(() => participant.detach?.(target.id));
+  store.transaction(() => {
+    markDeleting(store, target.id);
+    participant.detach?.(target.id);
+  });
   await assert.rejects(pending, hasCode('SCHEDULE_CONFLICT'));
   assert.equal(service.get(task.id).targetSessionId, null);
   assert.deepEqual(service.listRuns(task.id), []);
@@ -260,18 +287,20 @@ test('an in-flight schedule failure does not replace target_deleted or lose the 
 });
 
 test('channel detach invalidates old Telegram delivery, keeps pairing, and only rebuilds assistant routes', async (t) => {
-  const { store, workspace, project, session } = fixture(t);
+  const { store, workspace, session } = fixture(t);
   const target = session(workspace.id);
   const other = session(workspace.id);
-  const assistantProject = project(channelAssistantProjectId);
-  const assistant = session(assistantProject.id);
+  const assistant = session(null);
+  for (const linked of [target, other])
+    store.projectSessionRefs.attach(workspace.id, linked.id, linked.createdAt);
   const routing = createChannelSessionRouting(
     store,
     {
       create: async (input, persist) =>
         store.transaction(() => {
-          assert.ok(input.projectId);
-          const created: Session = session(input.projectId);
+          const created = session(input.projectId ?? null);
+          if (input.projectId)
+            store.projectSessionRefs.attach(input.projectId, created.id, created.createdAt);
           persist?.(created);
           return created;
         }),
@@ -295,13 +324,13 @@ test('channel detach invalidates old Telegram delivery, keeps pairing, and only 
       username: null,
       createdAt: at,
     });
-    assert.ok(linked.projectId);
     store.channels.upsertSession({
       channel,
       chatId,
       atelierSessionId: linked.id,
-      projectId: linked.projectId,
-      workspacePath: workspace.path,
+      ...(linked.projectId
+        ? { targetKind: 'project', projectId: linked.projectId, workspacePath: workspace.path }
+        : { targetKind: 'assistant', projectId: null, workspacePath: '' }),
       updatedAt: at,
       routeRevision,
       assistantSessionId,
@@ -384,7 +413,8 @@ test('channel detach invalidates old Telegram delivery, keeps pairing, and only 
     routing.resolve({ ...standalone, fresh: false }),
     routing.resolve({ ...standalone, fresh: false }),
   ]);
-  assert.equal(rebuilt.projectId, assistantProject.id);
+  assert.equal(rebuilt.targetKind, 'assistant');
+  assert.equal(rebuilt.projectId, null);
   assert.notEqual(rebuilt.atelierSessionId, assistant.id);
   assert.equal(same.atelierSessionId, rebuilt.atelierSessionId);
 

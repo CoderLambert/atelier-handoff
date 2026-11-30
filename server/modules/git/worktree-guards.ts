@@ -40,6 +40,7 @@ export async function assertIdleGit(git: LocalGit, ownIndexLock = false): Promis
 }
 
 export function worktreePath(managed: string, project: Project, row: WorktreeRecord): string {
+  if (row.projectId !== project.id) throw gitError('WORKTREE_CHANGED', '工作树不属于所选项目。');
   return row.mode === 'linked' ? join(managed, row.id) : project.path;
 }
 

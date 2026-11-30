@@ -38,9 +38,15 @@ export function createLiveInsertion({
     run: Run,
     current: AppConfig = effectiveConfig(),
   ) {
-    if (run.sideChat || run.livePlan) return undefined;
+    if (run.sideChat || run.livePlan || run.channelRouteRevision) return undefined;
     const parsed = queuedIntent.safeParse(item.intent);
-    if (!parsed.success || parsed.data.channelRoute) return undefined;
+    if (
+      !parsed.success ||
+      parsed.data.channelRoute ||
+      parsed.data.scheduleDispatch ||
+      parsed.data.request.scheduleMeta
+    )
+      return undefined;
     const { request, model, scope, runScope, skillScope, executor = 'project-v1' } = parsed.data;
     const activeScope = resolveRunScope(run);
     if (runScope && runScopeKey(runScope) !== runScopeKey(activeScope)) return undefined;

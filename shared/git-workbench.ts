@@ -56,7 +56,10 @@ export const developmentPreview = z.strictObject({
 });
 export const developmentCreate = developmentPreview.extend({ expectedOid: gitOid });
 export const gitReclaimRequest = z.strictObject({ requestId: z.uuid() });
-export const gitRestoreRequest = gitReclaimRequest.extend({ branch: gitBranchName.optional() });
+export const gitRestoreRequest = gitReclaimRequest.extend({
+  branch: gitBranchName.optional(),
+  projectId: z.string().min(1).optional(),
+});
 export const gitCacheRequest = z.strictObject({
   path: gitPath,
   rebuildable: z.boolean().default(true),

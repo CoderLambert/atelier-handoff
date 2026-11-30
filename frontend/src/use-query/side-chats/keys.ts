@@ -9,7 +9,10 @@ import { sideChatModeSchema, type SideChatInfo } from '@shared/side-chat';
 
 export const sideChatKeys = {
   all: ['side-chats'] as const,
-  list: (parentId?: string) => ['side-chats', parentId] as const,
+  list: (parentId?: string, projectId?: string) =>
+    projectId
+      ? (['side-chats', parentId, projectId] as const)
+      : (['side-chats', parentId] as const),
 };
 
 export function sideChatUrl(parentId: string, childId?: string) {
@@ -34,11 +37,12 @@ export function refreshSideChatList(
   client: QueryClient,
   parentId: string,
   mutation: (threads: SideChatInfo[]) => SideChatInfo[],
+  projectId?: string,
 ) {
   const queryKey = sideChatKeys.list(parentId);
-  client.setQueryData<{ threads: SideChatInfo[] }>(
-    queryKey,
-    (previous) => previous && { threads: mutation(previous.threads) },
-  );
-  void client.invalidateQueries({ queryKey });
+  const update = (previous: { threads: SideChatInfo[] } | undefined) =>
+    previous && { threads: mutation(previous.threads) };
+  if (projectId) client.setQueryData(sideChatKeys.list(parentId, projectId), update);
+  else client.setQueriesData({ queryKey }, update);
+  void client.invalidateQueries({ queryKey: sideChatKeys.list(parentId) });
 }

@@ -4,6 +4,8 @@
  * @updated 2026-11-29T23:50:00+08:00
  */
 import { AppError, type AppConfig, type Run, type Session } from '../../../shared/types.js';
+import { runScopeKey, type RunScope } from '../../../shared/run-scope.js';
+import { requireConsumerWorkspace } from './consumer-scope.js';
 import type { SideChatRecord } from '../../../shared/side-chat.js';
 import { magpieModel } from '../../magpie-models.js';
 import type { Store } from '../../store.js';
@@ -52,6 +54,7 @@ export function prepareSideChatPolicy({
   chat,
   session,
   selectedConfig,
+  scope,
   queuedRouteKey,
   wantsWrite,
 }: {
@@ -60,6 +63,7 @@ export function prepareSideChatPolicy({
   chat: SideChatRecord;
   session: Session;
   selectedConfig: AppConfig;
+  scope?: RunScope;
   queuedRouteKey?: string;
   wantsWrite: boolean;
 }) {
@@ -67,10 +71,22 @@ export function prepareSideChatPolicy({
   if (!routeKey || (queuedRouteKey !== undefined && queuedRouteKey !== routeKey))
     throw sideRouteChanged();
   const mode = modeOf(chat);
+  const expected = scope ?? requireConsumerWorkspace(store, session.id, chat.projectId);
   const validate = () => {
     const current = store.sideChats.get(session.id);
-    if (!current || current.projectId !== session.projectId || modeOf(current) !== mode)
+    if (
+      !current ||
+      current.projectId !== chat.projectId ||
+      current.parentSessionId !== chat.parentSessionId ||
+      modeOf(current) !== mode ||
+      expected.kind !== 'workspace' ||
+      expected.projectId !== chat.projectId ||
+      runScopeKey(requireConsumerWorkspace(store, session.id, expected.projectId)) !==
+        runScopeKey(expected)
+    )
       throw new AppError('SIDE_CHAT_CHANGED', '侧聊的模式或归属已变化，请重新发送。', 409);
+    if (!current.promoted)
+      requireConsumerWorkspace(store, current.parentSessionId, expected.projectId);
     const defaults = gateway.effectiveConfig();
     const usesMagpie = magpieModel(selectedConfig.model) !== undefined;
     if (usesMagpie && (defaults.magpieEnabled !== true || !gateway.magpie))
@@ -90,7 +106,7 @@ export function prepareSideChatPolicy({
       const binding = store.gitWorktrees.forSession(session.id);
       if (
         binding?.mode !== 'linked' ||
-        binding.projectId !== session.projectId ||
+        binding.projectId !== expected.projectId ||
         store.gitWorktrees.sessions(binding.id).some((id) => id !== session.id)
       )
         throw new AppError('SIDE_CHAT_WORKTREE_REQUIRED', '侧聊修改需要此会话独占的工作树。', 409);

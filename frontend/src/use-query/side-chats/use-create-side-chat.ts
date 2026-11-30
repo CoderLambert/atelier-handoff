@@ -22,9 +22,11 @@ export function useCreateSideChat(parentId: string) {
         }),
       ),
     onSuccess: ({ thread }) =>
-      refreshSideChatList(client, parentId, (threads) => [
-        thread,
-        ...threads.filter((item) => item.sessionId !== thread.sessionId),
-      ]),
+      refreshSideChatList(
+        client,
+        parentId,
+        (threads) => [thread, ...threads.filter((item) => item.sessionId !== thread.sessionId)],
+        thread.projectId,
+      ),
   });
 }

@@ -125,7 +125,7 @@ test(
         available: true,
         createdAt: now(),
       });
-      store.put('sessions', {
+      const session = store.put('sessions', {
         id: 'fixture-session',
         projectId: 'fixture-project',
         title: 'Fixture',
@@ -135,6 +135,7 @@ test(
         createdAt: now(),
         updatedAt: now(),
       });
+      store.projectSessionRefs.attach('fixture-project', session.id, session.createdAt);
       const run: Run = store.put('runs', {
         id: 'fixture-run',
         projectId: 'fixture-project',

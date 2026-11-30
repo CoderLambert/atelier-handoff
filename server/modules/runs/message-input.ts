@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { channelQueueRouteSchema } from '../../../shared/channels.js';
+import { workspaceFreeToolPolicySchema } from '../../../shared/run-tool-policy.js';
 import { runScopeSchema } from '../../../shared/run-scope.js';
 import { composerTextLimit } from '../../../shared/message-quotes.js';
 import { runScheduleMetaSchema } from '../../../shared/schedules.js';
@@ -31,11 +32,15 @@ export const sessionMessageInput = z.object({
   scheduleMeta: runScheduleMetaSchema.optional(),
 });
 
+export const scheduleDispatchSchema = z.strictObject({ taskId: z.uuid(), runRecordId: z.uuid() });
+
 export const queuedIntent = z.object({
   request: sessionMessageInput,
   model: gatewayModelId,
   scope: z.string(),
   runScope: runScopeSchema.optional(),
+  workspaceFreeToolPolicy: workspaceFreeToolPolicySchema.optional(),
+  scheduleDispatch: scheduleDispatchSchema.optional(),
   executor: executorSchema.optional(),
   skillScope: z.string().optional(),
   skillIds: z.array(z.string().uuid()).optional(),
@@ -45,3 +50,5 @@ export const queuedIntent = z.object({
 
 export type Executor = z.infer<typeof executorSchema>;
 export type SessionMessageInput = z.infer<typeof sessionMessageInput>;
+
+export type ScheduleDispatch = z.infer<typeof scheduleDispatchSchema>;

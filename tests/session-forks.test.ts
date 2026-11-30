@@ -141,12 +141,34 @@ test(
         userOrigin.forkAnchor,
       );
       assert.equal(requests.length, count);
+      const otherPath = join(directory, 'other');
+      await mkdir(otherPath);
+      const { project: other } = await http<{ project: { id: string } }>(
+        '/api/projects',
+        'POST',
+        { path: otherPath },
+        201,
+      );
+      app.store.projectSessionRefs.attach(other.id, parent.id, parent.createdAt);
+      const forkEndpoint = `/api/sessions/${parent.id}/fork`;
+      await http(forkEndpoint, 'POST', { messageId: origin.id, idempotencyKey: randomUUID() }, 409);
+      const crossProject = await http<{ error: { code: string } }>(
+        forkEndpoint,
+        'POST',
+        {
+          projectId: other.id,
+          messageId: origin.id,
+          idempotencyKey: randomUUID(),
+        },
+        409,
+      );
+      assert.equal(crossProject.error.code, 'FORK_POINT_UNAVAILABLE');
       const input = { messageId: origin.id, idempotencyKey: randomUUID() };
       const create = (messageId: string, idempotencyKey = randomUUID()) =>
         http<{ session: Session }>(
           `/api/sessions/${parent.id}/fork`,
           'POST',
-          { messageId, idempotencyKey },
+          { messageId, idempotencyKey, projectId: project.id },
           201,
         );
       const [{ session: a }, duplicate, { session: b }, { session: userBranch }] =

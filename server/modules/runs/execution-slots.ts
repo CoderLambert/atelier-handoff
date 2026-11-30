@@ -3,9 +3,15 @@
  * @implementation 按会话、重叠目录和全局运行数检查执行槽，为工作树保留原运行、审批、队列与分支保护。
  * @updated 2026-11-30T14:25:00+08:00
  */
+import { z } from 'zod';
+import { resolveRunScope, type RunScope } from '../../../shared/run-scope.js';
+import { resolveConsumerRunScope } from './consumer-scope.js';
+import { queuedIntent } from './message-input.js';
 import { AppError, type Session } from '../../../shared/types.js';
 import type { Store } from '../../store.js';
 import { directoriesOverlap } from '../git/development-worktrees.js';
+
+const queuedEnvelope = z.object({ intent: z.unknown() });
 
 export function createExecutionSlots({
   store,
@@ -15,12 +21,21 @@ export function createExecutionSlots({
   usingForkSource,
 }: {
   store: Pick<Store, 'list' | 'get' | 'repos' | 'sideChats' | 'gitWorktrees'>;
-  directory(session: Session): string;
+  directory(session: Session, scope: RunScope): string;
   assertUnlocked(path: string): void;
   hasPending(sessionId: string): boolean;
   usingForkSource(sessionId: string): boolean;
 }) {
   const sameSessionRunning = (id: string) => store.repos.runs.hasActiveBySession(id);
+
+  const runDirectory = (
+    run: Parameters<typeof resolveRunScope>[0] & { workspacePath?: string },
+  ) => {
+    const scope = resolveRunScope(run);
+    return scope.kind === 'workspace'
+      ? (run.workspacePath ?? store.get('projects', scope.projectId).path)
+      : null;
+  };
 
   function assertExecutionSlot(sessionId: string, path: string | null) {
     const side = store.sideChats.get(sessionId);
@@ -30,8 +45,8 @@ export function createExecutionSlots({
     if (
       active.some((run) => {
         if (run.sessionId === sessionId) return true;
-        if (path === null || !run.projectId) return false;
-        const other = run.workspacePath ?? store.get('projects', run.projectId).path;
+        const other = runDirectory(run);
+        if (path === null || other === null) return false;
         return (
           !discussion &&
           run.sideChat?.mode !== 'discussion' &&
@@ -54,30 +69,56 @@ export function createExecutionSlots({
   }
 
   function directoryInUse(path: string) {
-    const sessions = new Set(
-      store
-        .list('sessions')
-        .filter(
-          (session) => session.projectId !== null && directoriesOverlap(path, directory(session)),
-        )
-        .map((session) => session.id),
+    const active = store.repos.runs.listActive();
+    if (
+      active.some((run) => {
+        const other = runDirectory(run);
+        return other !== null && directoriesOverlap(path, other);
+      })
+    )
+      return true;
+    const pendingApprovals = new Set(
+      store.repos.permissions.listPending().map(({ sessionId }) => sessionId),
     );
-    return (
-      store.repos.runs
-        .listActive()
-        .some(
-          (run) =>
-            run.projectId !== null &&
-            directoriesOverlap(
-              path,
-              run.workspacePath ?? store.get('projects', run.projectId).path,
-            ),
-        ) ||
-      store.repos.permissions
-        .listPending()
-        .some((permission) => sessions.has(permission.sessionId)) ||
-      [...sessions].some((id) => hasPending(id) || usingForkSource(id))
-    );
+    return store.list('sessions').some((session) => {
+      const queued = hasPending(session.id);
+      if (!queued && !pendingApprovals.has(session.id) && !usingForkSource(session.id))
+        return false;
+      const scopes: RunScope[] = [];
+      if (queued)
+        for (const row of store.repos.messageQueue.listBySession(session.id)) {
+          try {
+            const intent = queuedIntent.safeParse(queuedEnvelope.parse(JSON.parse(row.data)).intent);
+            if (intent.success && intent.data.runScope) scopes.push(intent.data.runScope);
+          } catch {
+            /* Invalid queue data cannot select a workspace. */
+          }
+        }
+      for (const projectId of store.repos.projectSessionRefs.listProjectIdsBySession(session.id)) {
+        try {
+          scopes.push(resolveConsumerRunScope(store, session.id, projectId));
+        } catch (error) {
+          if (!(error instanceof AppError)) throw error;
+        }
+      }
+      const side = store.sideChats.get(session.id);
+      if (side && !side.promoted) {
+        try {
+          scopes.push(resolveConsumerRunScope(store, session.id, side.projectId));
+        } catch (error) {
+          if (!(error instanceof AppError)) throw error;
+        }
+      }
+      return scopes.some((scope) => {
+        if (scope.kind === 'workspace_free') return false;
+        try {
+          return directoriesOverlap(path, directory(session, scope));
+        } catch (error) {
+          if (!(error instanceof AppError)) throw error;
+          return false;
+        }
+      });
+    });
   }
 
   return { assertExecutionSlot, sameSessionRunning, directoryInUse };

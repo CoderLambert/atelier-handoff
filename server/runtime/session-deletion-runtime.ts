@@ -1,3 +1,8 @@
+/**
+ * @file 装配会话删除参与方及执行约束。
+ * @implementation 从实时父子关系及当前作用域检查删除影响，清理限于会话自有资源。
+ * @updated 2026-11-30T18:22:00+08:00
+ */
 import { createChannelDeletionParticipant } from '../modules/channels/deletion-participant.js';
 import { AppError } from '../../shared/errors.js';
 import { workspaceSessionId } from '../../shared/workspace-location.js';
@@ -11,7 +16,7 @@ import type {
   SessionDeletionParticipant,
 } from '../modules/sessions/deletion-types.js';
 import type { SessionOperations } from '../modules/sessions/operations.js';
-import { channelAssistantProjectId } from '../../shared/channels.js';
+import { requireConsumerWorkspace } from '../modules/runs/consumer-scope.js';
 
 export function createSessionDeletionRuntime({
   store,
@@ -113,14 +118,12 @@ export function createSessionDeletionRuntime({
           !side ||
           side.promoted ||
           side.parentSessionId !== parentId ||
-          !source.projectId ||
-          source.projectId === channelAssistantProjectId ||
-          side.projectId !== source.projectId ||
-          session.projectId !== source.projectId ||
           source.creatingFork ||
           store.sideChats.isHidden(parentId)
         )
           throw new AppError('NOT_FOUND', '侧聊或来源会话不存在。', 404);
+        requireConsumerWorkspace(store, parentId, side.projectId);
+        requireConsumerWorkspace(store, id, side.projectId);
       } else if (side && !side.promoted) {
         throw new AppError('SIDE_CHAT_DELETE_UNAVAILABLE', '请通过来源会话删除侧聊。', 409);
       }

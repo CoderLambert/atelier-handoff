@@ -1,3 +1,8 @@
+/**
+ * @file 协调会话删除影响预览和可恢复清理。
+ * @implementation 使用领域参与方解析活引用，在同一事务中持久封锁，后台按回执重试清理。
+ * @updated 2026-11-30T18:22:00+08:00
+ */
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError } from '../../../shared/errors.js';
 import type {
@@ -53,13 +58,10 @@ export function createSessionDeletion({
     parentId: string | null,
   ): { preview: SessionDeletionPreview; targets: SessionDeletionMember[] } {
     validateRoot(id, parentId);
-    const root = store.get('sessions', id);
     const targets = [{ sessionId: id, parentSessionId: parentId }];
     const impacts: DeletionImpact[] = [];
     for (const childId of [...children(id)].sort()) {
       const child = store.get('sessions', childId);
-      if (child.projectId !== root.projectId)
-        throw new AppError('CONTEXT_DENIED', '侧聊不属于来源项目。', 409);
       targets.push({ sessionId: childId, parentSessionId: id });
       impacts.push({ kind: 'delete', code: 'side_chat', sessionId: childId, label: child.title });
     }

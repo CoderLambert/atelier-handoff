@@ -3,6 +3,7 @@
  * @implementation 校验 JSON 字段和记录主键，保留已有可选字段，读取失败返回脱敏错误。
  * @updated 2026-11-30T14:20:00+08:00
  */
+import { workspaceFreeToolPolicySchema } from '../../../shared/run-tool-policy.js';
 import { runScopeSchema } from '../../../shared/run-scope.js';
 import { taskPlanningPolicySchema } from '../../../shared/task-planning.js';
 import { z } from 'zod';
@@ -133,6 +134,7 @@ export const records = {
     ...scoped,
     projectId: str.nullable(),
     runScope: runScopeSchema.optional(),
+    workspaceFreeToolPolicy: workspaceFreeToolPolicySchema.optional(),
     prompt: str,
     mode,
     status: z.enum([

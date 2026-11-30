@@ -3,6 +3,7 @@
  * @implementation 协调 SDK 流、澄清、工具与子任务，将 Telegram 回复归属与运行终态一并保存。
  * @updated 2026-11-30T14:30:00+08:00
  */
+import { workspaceFreeToolPolicy } from '../shared/run-tool-policy.js';
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
@@ -603,7 +604,7 @@ export class AgentRunner implements Runner {
             ? {}
             : {
                 systemPrompt: systemPromptForRun({
-                  workspaceFree,
+                  workspaceFree, workspaceFreeToolPolicy: workspaceFreeToolPolicy(run),
                   automaticApproval,
                   delegate,
                   planGuidance,

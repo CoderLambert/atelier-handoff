@@ -4,7 +4,7 @@
  * @updated 2026-11-30T14:25:00+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { channelAssistantProjectId, type ChannelQueueRoute } from '../../../shared/channels.js';
+import { type ChannelQueueRoute } from '../../../shared/channels.js';
 import {
   isWorkspaceFreeScope,
   resolveRunScope,
@@ -46,7 +46,9 @@ import type { SkillScope } from '../skills/scope.js';
 import { acceptedMessageChanges } from './accepted-message.js';
 import { assertNativeExecution } from './execution-policy.js';
 import { emptyMessageContext, loadMessageContext } from './load-message-context.js';
-import { queuedIntent, sessionMessageInput } from './message-input.js';
+import { resolveConsumerRunScope } from './consumer-scope.js';
+import { requireScheduleDispatch, associateScheduleRun } from './schedule-dispatch.js';
+import { queuedIntent, sessionMessageInput, type ScheduleDispatch } from './message-input.js';
 import { preparePlanInput } from './plan-input.js';
 import { planChanged } from './session-plan-mode.js';
 import { prepareRunScope } from './prepare-run-scope.js';
@@ -138,6 +140,8 @@ export function createRunStarter({
     {
       reviewScope = false,
       channelRoute: requestedChannelRoute,
+      targetProjectId,
+      scheduleDispatch: requestedDispatch,
       validateChannelAdmission,
       command,
       desktopPlan = false,
@@ -145,6 +149,8 @@ export function createRunStarter({
       reviewScope?: boolean;
       desktopPlan?: boolean;
       channelRoute?: ChannelQueueRoute;
+      targetProjectId?: string | null;
+      scheduleDispatch?: ScheduleDispatch;
       validateChannelAdmission?: () => void;
       command?: { kind: 'plan' | 'implement-plan'; accept?(workspacePath: string): void };
     } = {},
@@ -158,11 +164,15 @@ export function createRunStarter({
     assertNotConfiguring();
     const intent = pending ? queuedIntent.parse(pending.intent) : undefined;
     const channelRoute = intent?.channelRoute ?? requestedChannelRoute;
+    const scheduleDispatch = intent?.scheduleDispatch ?? requestedDispatch;
     const validateChannelRoute = channelRoute
       ? () => requireChannelQueueRoute(store, channelRoute, sessionId)
       : undefined;
     const input = intent?.request ?? sessionMessageInput.parse(raw);
-    if (desktopPlan && input.scheduleMeta)
+    if (
+      Boolean(input.scheduleMeta) !== Boolean(scheduleDispatch) ||
+      (scheduleDispatch && input.scheduleMeta?.taskId !== scheduleDispatch.taskId)
+    )
       throw new AppError('SCHEDULE_META_RESERVED', '普通消息不能指定计划任务信息。', 400);
     if (Boolean(input.purpose) !== (command?.kind === 'plan'))
       throw new AppError('SESSION_COMMAND_REQUIRED', '请通过会话命令启动规划。', 400);
@@ -175,47 +185,58 @@ export function createRunStarter({
       Boolean(channelRoute || input.scheduleMeta || (!sideChat?.promoted && command)),
       session,
     );
-    const binding = session.projectId ? store.gitWorktrees.forSession(session.id) : undefined;
-    const runScope: RunScope = session.projectId
-      ? { kind: 'workspace', projectId: session.projectId, worktreeId: binding?.id ?? null }
-      : { kind: 'workspace_free' };
-    const workspaceFree = isWorkspaceFreeScope(runScope);
-    if (workspaceFree) {
-      if (
-        input.mode !== 'readonly' ||
-        input.executionPreference === 'native-v1' ||
-        input.approvalMode === 'automatic' ||
-        input.contextPaths.length > 0 ||
-        input.attachmentIds.length > 0 ||
-        input.extensionSelections.length > 0 ||
-        input.slashSelectionId !== undefined ||
-        input.purpose !== undefined ||
-        command !== undefined ||
-        channelRoute !== undefined ||
-        input.scheduleMeta !== undefined
-      )
-        throw new AppError(
-          'WORKSPACE_FREE_READONLY',
-          '无项目会话仅支持只读对话与跨项目只读查询，不开放项目文件、扩展或写操作。',
-          403,
-        );
+    const retryScope = retryOf ? resolveRunScope(store.get('runs', retryOf)) : undefined;
+    function currentScope(acceptedRunId?: string): RunScope {
+      const route = validateChannelRoute?.();
+      const task =
+        scheduleDispatch &&
+        requireScheduleDispatch(store, scheduleDispatch, sessionId, acceptedRunId);
+      const expected = intent?.runScope ?? retryScope;
+      const explicit = route
+        ? route.projectId
+        : task
+          ? task.projectId
+          : expected
+            ? expected.kind === 'workspace'
+              ? expected.projectId
+              : null
+            : targetProjectId;
+      return resolveConsumerRunScope(store, sessionId, explicit);
     }
-    const assistant = session.projectId === channelAssistantProjectId;
+    const runScope = currentScope();
+    const workspaceFree = isWorkspaceFreeScope(runScope);
+    const workspaceFreeToolPolicy = workspaceFree
+      ? channelRoute
+        ? 'text_only'
+        : 'cross_project_readonly'
+      : undefined;
     if (
-      assistant &&
+      (intent?.runScope && runScopeKey(runScope) !== runScopeKey(intent.runScope)) ||
+      (intent?.workspaceFreeToolPolicy &&
+        workspaceFreeToolPolicy !== intent.workspaceFreeToolPolicy)
+    )
+      throw new AppError(queueScopeChanged, '排队时的执行范围已变化，请重新发送。', 409);
+    const binding = workspaceFree ? undefined : store.gitWorktrees.forSession(sessionId);
+    if (
+      workspaceFree &&
       (input.mode !== 'readonly' ||
         input.executionPreference === 'native-v1' ||
+        input.approvalMode === 'automatic' ||
         input.contextPaths.length ||
         input.attachmentIds.length ||
-        input.extensionSelections.length)
+        input.extensionSelections.length ||
+        input.slashSelectionId !== undefined ||
+        input.purpose ||
+        command ||
+        scheduleDispatch ||
+        session.agentRevisionId)
     )
       throw new AppError(
-        'CHANNEL_ASSISTANT_TEXT_ONLY',
-        '独立通道会话只接收文字，不开放项目工具。',
+        'WORKSPACE_FREE_READONLY',
+        '无项目运行仅支持只读文字，不开放项目文件、扩展或写操作。',
         403,
       );
     validateChannelAdmission?.();
-    validateChannelRoute?.();
     const key = `${sessionId}:${command ? `command:${command.kind}:` : ''}${input.idempotencyKey}`;
     const {
       extensionSelections: selected,
@@ -227,6 +248,7 @@ export function createRunStarter({
       fingerprint(
         JSON.stringify({
           ...requestBase,
+          ...(targetProjectId !== undefined ? { targetProjectId } : {}),
           ...(selected.length ? { extensionSelections: selected } : {}),
           retryOf,
           ...(session.agentRevisionId ? { agentRevisionId: session.agentRevisionId } : {}),
@@ -258,7 +280,11 @@ export function createRunStarter({
       if (!latest || latest.delivery || !hasQueueScopeError(latest.error))
         throw new AppError('QUEUE_CHANGED', '待复核的队列消息已变化。', 409);
     };
-    if (reviewScope) validateReview();
+    if (reviewScope) {
+      validateReview();
+      if (!intent?.runScope || intent.scheduleDispatch || channelRoute)
+        throw new AppError(queueScopeChanged, '此排队请求无法重新授权，请撤回后重新发送。', 409);
+    }
     // Missing fields in persisted queue intents retain the original project executor.
     const executor = intent
       ? (intent.executor ?? 'project-v1')
@@ -293,10 +319,10 @@ export function createRunStarter({
       ? null
       : discussion
         ? project.path
-        : await worktrees.resolveSession(session).catch((error: unknown) => {
+        : await worktrees.resolveSession(session, runScope).catch((error: unknown) => {
             if (!canDeferLease || !isLeaseBusy(error)) throw error;
             leaseBusy = true;
-            return worktrees.directory(session);
+            return worktrees.directory(session, runScope);
           });
     const { revision, capabilities, bundle, resolvedInput, initialScope, recheckScope } =
       prepareRunScope({
@@ -306,6 +332,7 @@ export function createRunStarter({
         skills,
         browserAccess,
         runScope,
+        workspaceFreeToolPolicy,
         session,
         request,
         discussion,
@@ -338,6 +365,7 @@ export function createRunStarter({
         chat: sideChat,
         session,
         selectedConfig,
+        scope: runScope,
         queuedRouteKey: intent?.sideChatRouteKey,
         wantsWrite: request.mode === 'edit',
       });
@@ -364,9 +392,10 @@ export function createRunStarter({
       }
     }
     const planned = initialScope();
-    const validateSession = (checkLease = true) => {
+    const validateSession = (checkLease = true, acceptedRunId?: string) => {
       validateChannelAdmission?.();
-      validateChannelRoute?.();
+      if (runScopeKey(currentScope(acceptedRunId)) !== runScopeKey(runScope))
+        throw new AppError(queueScopeChanged, '执行范围已变化，请重新发送。', 409);
       if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
       if (isSessionDeleting(sessionId))
         throw new AppError('SESSION_DELETING', '会话正在删除。', 409);
@@ -423,6 +452,8 @@ export function createRunStarter({
           model,
           scope: planned.scope,
           runScope,
+          workspaceFreeToolPolicy,
+          scheduleDispatch,
           executor,
           skillScope: bundle?.skillScope,
           skillIds: planned.skills.map(({ id }) => id),
@@ -482,7 +513,7 @@ export function createRunStarter({
         : emptyMessageContext(resolvedInput);
     if (!discussion && binding) {
       try {
-        if ((await worktrees.resolveSession(session)) !== workspacePath)
+        if ((await worktrees.resolveSession(session, runScope)) !== workspacePath)
           throw gitError('WORKTREE_CHANGED', '工作树已变化，请重新发送。');
       } catch (error) {
         if (canDeferLease && isLeaseBusy(error)) return defer();
@@ -491,9 +522,7 @@ export function createRunStarter({
     }
     const promptMessageId = randomUUID();
     const run: Run = {
-      ...(workspacePath !== null && !discussion && (binding || command || side || livePlan)
-        ? { workspacePath }
-        : {}),
+      ...(workspacePath !== null && !discussion ? { workspacePath } : {}),
       ...(livePlan && { livePlan: { phase: 'planning', revisions: [] } }),
       ...(side && { sideChat: side.metadata, literalInitialPrompt: true as const }),
       ...(command?.kind === 'implement-plan' ? { literalInitialPrompt: true as const } : {}),
@@ -503,6 +532,7 @@ export function createRunStarter({
       sessionId,
       projectId: project ? project.id : null,
       runScope,
+      ...(workspaceFreeToolPolicy ? { workspaceFreeToolPolicy } : {}),
       prompt: request.text,
       mode: request.mode,
       executor,
@@ -567,10 +597,11 @@ export function createRunStarter({
       }
       if (currentScope.browserRevision) run.browserRevision = currentScope.browserRevision;
       run.taskPlanning =
-        workspaceFree || assistant || discussion
+        workspaceFree || discussion
           ? { mode: 'off' }
           : resolveTaskPlanning(store.repos.taskPlanning.read(), model, run.agent);
       store.put('runs', run);
+      if (scheduleDispatch) associateScheduleRun(store, scheduleDispatch, session.id, run.id);
       store.put('messages', {
         id: promptMessageId,
         sessionId,
@@ -625,13 +656,9 @@ export function createRunStarter({
           : ''),
       bundle?.mcp,
       planned.skills,
-      revision || validateChannelRoute || side
-        ? () => {
-            if (side) validateSession();
-            else validateChannelRoute?.();
-            if (project && revision) agents.requireReady(project.id, revision.id);
-          }
-        : undefined,
+      () => {
+        validateSession(true, run.id);
+      },
       images,
       promptMessageId,
     );

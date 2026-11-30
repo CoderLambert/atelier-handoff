@@ -13,6 +13,7 @@ import type { MessageQueue } from '../../message-queue.js';
 import { publicSession, type SessionForks } from '../../session-forks.js';
 import type { Store } from '../../store.js';
 import type { DevelopmentWorktrees } from '../git/development-worktrees.js';
+import { requireConsumerWorkspace } from '../runs/consumer-scope.js';
 import { assertNativeExecution } from '../runs/execution-policy.js';
 import type { TerminalManager } from '../terminal/manager.js';
 import type { SessionOperations } from './operations.js';
@@ -125,8 +126,6 @@ export function createSessionLifecycle({
   function fork(id: string, input: Parameters<SessionForks['create']>[1]) {
     if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
     operations.assertAvailable(id);
-    if (!store.get('sessions', id).projectId)
-      throw new AppError('FORK_UNAVAILABLE', '无项目会话不能创建分支。', 409);
     if (store.sideChats.get(id))
       throw new AppError('SIDE_CHAT_FORK_UNAVAILABLE', '侧聊来源会话不能创建分支。', 409);
     return forks.create(id, input);
@@ -160,16 +159,15 @@ export function createSessionLifecycle({
 
   async function restore(current: Session, input: GitRestoreRequest) {
     operations.assertAvailable(current.id);
-    if (!current.projectId)
-      throw new AppError('WORKTREE_UNAVAILABLE', '无项目会话不支持工作树恢复。', 409);
     if (store.sideChats.get(current.id)?.promoted === false)
       throw new AppError('SIDE_CHAT_WORKTREE_UNAVAILABLE', '请通过侧聊管理独立工作树。', 409);
+    const scope = requireConsumerWorkspace(store, current.id, input.projectId);
     const session = await operations.withConfiguration(current.id, () =>
-      worktrees.restore(current, input),
+      worktrees.restore(current, input, scope),
     );
     return {
       session: publicSession(session),
-      workspace: await worktrees.sessionWorkspace(session),
+      workspace: await worktrees.sessionWorkspace(session, scope),
     };
   }
 
@@ -202,8 +200,12 @@ export function createSessionLifecycle({
           .some((permission) => permission.sessionId === id && permission.status === 'pending'))
     )
       throw new AppError('RUN_ACTIVE', '请先处理活动运行、审批及待处理消息再归档。', 409);
-    if (update.status === 'active' && store.gitWorktrees.forSession(id)) {
-      const path = await worktrees.resolveSession(prior);
+    const scope =
+      update.status && store.gitWorktrees.forSession(id)
+        ? requireConsumerWorkspace(store, id)
+        : undefined;
+    if (update.status === 'active' && scope) {
+      const path = await worktrees.resolveSession(prior, scope);
       worktrees.assertUnlocked(path);
       operations.assertAvailable(id);
     }
@@ -217,12 +219,11 @@ export function createSessionLifecycle({
       ...update,
       updatedAt: update.title || update.status ? now() : prior.updatedAt,
     });
-    const workspace = !session.projectId
-      ? undefined
-      : update.status === 'archived'
-        ? await worktrees.archive(session)
+    const workspace =
+      update.status === 'archived'
+        ? await worktrees.archive(session, scope)
         : update.status === 'active'
-          ? await worktrees.sessionWorkspace(session)
+          ? await worktrees.sessionWorkspace(session, scope)
           : undefined;
     if (update.status === 'archived') onSessionArchived?.(id);
     if (!update.draft) store.event('session-' + id, id, 'session.updated', {});

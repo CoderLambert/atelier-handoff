@@ -118,5 +118,23 @@
     "key": "driver-call:68a4403f7ed63e71",
     "decision": "docs/decisions/2026-11-29-telegram-session-routing.md",
     "test": "tests/channel-session-routing.test.ts"
+  },
+  {
+    "file": "server/db/migrations/apply-session-consumer-cutover.ts",
+    "key": "sql:ba9485ae724c5208",
+    "decision": "docs/decisions/2026-11-30-session-consumer-cutover.md",
+    "test": "tests/session-consumer-cutover-migration.test.ts"
+  },
+  {
+    "file": "server/db/migrations/apply-session-consumer-cutover.ts",
+    "key": "sql:08d72d9e1b335f0e",
+    "decision": "docs/decisions/2026-11-30-session-consumer-cutover.md",
+    "test": "tests/session-consumer-cutover-migration.test.ts"
+  },
+  {
+    "file": "server/db/migrations/apply-session-consumer-cutover.ts",
+    "key": "driver-call:1a20d62202ee5212",
+    "decision": "docs/decisions/2026-11-30-session-consumer-cutover.md",
+    "test": "tests/session-consumer-cutover-migration.test.ts"
   }
 ]

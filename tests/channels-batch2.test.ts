@@ -79,12 +79,13 @@ function createMemorySessionStore(): SessionRouterStore & { createdCount: number
       const mapping: ChannelSessionMapping = {
         channel,
         chatId,
-        projectId: 'channel-assistant',
-        workspacePath: '/workspace/demo',
+        targetKind: 'assistant',
+        projectId: null,
+        workspacePath: '',
         atelierSessionId: `sess-${store.createdCount}-abcdef`,
         updatedAt: new Date().toISOString(),
         assistantSessionId: null,
-        executionMode: 'edit',
+        executionMode: 'readonly',
         routeRevision: 'revision',
       };
       sessions.set(`${channel}:${chatId}`, mapping);
@@ -244,7 +245,9 @@ test('SessionRouter intercepts /new, /stop, /status without forwarding to LLM an
   const fwd1 = await router.routeMessage(makeMsg('帮我检查仓库状态'), 'binding');
   assert.equal(fwd1.kind, 'forward');
   assert.equal(fwd1.mapping.atelierSessionId, 'sess-1-abcdef');
-  assert.equal(fwd1.mapping.workspacePath, '/workspace/demo');
+  assert.equal(fwd1.mapping.targetKind, 'assistant');
+  assert.equal(fwd1.mapping.projectId, null);
+  assert.equal(fwd1.mapping.workspacePath, '');
 
   // Second normal message reuses same session
   const fwd2 = await router.routeMessage(makeMsg('再看一下 git log'), 'binding');
@@ -292,6 +295,7 @@ test('ChannelManager end-to-end with SQLite Store, PairingGuard, and SessionRout
       },
       async resolveChannelSession({ channel, chatId }) {
         return sqliteStore.channels.upsertSession({
+          targetKind: 'project',
           channel,
           chatId,
           atelierSessionId: 'sess-sqlite-001',

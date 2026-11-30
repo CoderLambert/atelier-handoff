@@ -16,7 +16,9 @@ import {
 } from '../../../shared/schedules.js';
 import type { AgentProfiles } from '../../agent-profiles.js';
 import type { Store } from '../../store.js';
+import type { ConsumerScopeStore } from '../runs/consumer-scope.js';
 import { nextScheduleRevision } from './revision.js';
+import { requireScheduleTarget } from './target.js';
 import {
   computeNextRunAt,
   normalizeTiming,
@@ -36,7 +38,7 @@ function safeHashEqual(leftHex: string, rightHex: string): boolean {
 }
 
 export interface ScheduleServiceOptions {
-  store: Pick<Store, 'get' | 'transaction' | 'event' | 'repos' | 'sideChats'>;
+  store: ConsumerScopeStore & Pick<Store, 'transaction' | 'event'>;
   agents: Pick<AgentProfiles, 'requireReady'>;
   nativeExecution?: boolean;
   clock?: () => Date;
@@ -126,29 +128,20 @@ export function createScheduleService({
     targetSessionId: string | null,
   ): string | null {
     if (targetMode === 'new') return null;
-    if (targetSessionId && store.sideChats.isHidden(targetSessionId))
-      throw new AppError('NOT_FOUND', '会话不存在。', 404);
-    if (targetMode === 'session') {
-      if (!targetSessionId) {
-        throw new AppError('INVALID_INPUT', '指定已有会话模式必须选择目标会话。', 400);
-      }
-      const session = store.get('sessions', targetSessionId);
-      if (session.projectId !== projectId) {
-        throw new AppError('INVALID_INPUT', '目标会话不属于当前项目。', 400);
-      }
-      if (session.status !== 'active') {
-        throw new AppError('SCHEDULE_TARGET_ARCHIVED', '目标会话已归档，请先恢复或更换目标。', 409);
-      }
-      return session.id;
+    if (targetMode === 'session' && !targetSessionId) {
+      throw new AppError('INVALID_INPUT', '指定已有会话模式必须选择目标会话。', 400);
     }
     if (targetSessionId) {
-      const session = store.get('sessions', targetSessionId);
-      if (session.projectId !== projectId) {
-        throw new AppError('INVALID_INPUT', '目标会话不属于当前项目。', 400);
+      try {
+        requireScheduleTarget(store, projectId, targetSessionId);
+      } catch (error) {
+        if (error instanceof AppError && error.code === 'RUN_SCOPE_MISMATCH') {
+          throw new AppError('INVALID_INPUT', '目标会话不属于当前项目工作区。', 400);
+        }
+        throw error;
       }
-      return session.id;
     }
-    return null;
+    return targetSessionId;
   }
 
   function list(filter?: { projectId?: string; status?: ScheduleStatus }): ScheduledTask[] {
@@ -264,11 +257,16 @@ export function createScheduleService({
           : nextTargetMode === 'new'
             ? null
             : current.targetSessionId;
-      const targetSessionId = validateTargetSession(
-        current.projectId,
-        nextTargetMode,
-        rawTargetSessionId,
-      );
+      // A detached fixed target may remain unset during edits, but cannot be resumed unset.
+      const keepingDetachedTarget =
+        current.targetMode === 'session' &&
+        current.targetSessionId === null &&
+        nextTargetMode === 'session' &&
+        rawTargetSessionId === null &&
+        (patch.status ?? current.status) !== 'active';
+      const targetSessionId = keepingDetachedTarget
+        ? null
+        : validateTargetSession(current.projectId, nextTargetMode, rawTargetSessionId);
       const nextMode = patch.mode ?? current.mode;
       const nextExecutionPreference: ScheduleExecutionPreference =
         patch.executionPreference !== undefined
@@ -312,6 +310,12 @@ export function createScheduleService({
       const nextStatus: ScheduleStatus = patch.status ?? current.status;
       const resuming = current.status !== 'active' && nextStatus === 'active';
       const pausing = nextStatus === 'paused';
+      const targetChanged =
+        targetSessionId !== current.targetSessionId || nextTargetMode !== current.targetMode;
+      const targetPause =
+        current.pauseReason === 'target_deleted' ||
+        current.pauseReason === 'target_archived' ||
+        current.pauseReason === 'target_missing';
 
       let nextRunAt = current.nextRunAt;
       if (nextTiming.kind === 'manual') {
@@ -355,7 +359,7 @@ export function createScheduleService({
         notifyPolicy: patch.notifyPolicy ?? current.notifyPolicy,
         status: nextStatus,
         pauseReason: pausing
-          ? (current.pauseReason ?? 'manual')
+          ? ((targetChanged && targetPause ? null : current.pauseReason) ?? 'manual')
           : resuming
             ? null
             : current.pauseReason,

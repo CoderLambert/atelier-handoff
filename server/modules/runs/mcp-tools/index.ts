@@ -5,7 +5,7 @@
  */
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { channelAssistantProjectId } from '../../../../shared/channels.js';
+import { workspaceFreeToolPolicy } from '../../../../shared/run-tool-policy.js';
 import { isWorkspaceFreeScope, resolveRunScope } from '../../../../shared/run-scope.js';
 import { callMcp } from '../../../extension-mcp.js';
 import { customOutputSummary, modelOutputSummary } from '../../../tool-output-context.js';
@@ -121,8 +121,6 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   const mcpTools: McpTools = [];
   const mcpInputs = new Map<string, ParseMcpInput>();
   const runScope = host.runScope ?? resolveRunScope(host.run);
-  if (host.run.projectId === channelAssistantProjectId)
-    return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance: [], mcpInputs };
   const registration: ToolRegistration = {
     custom: createCustomTool(host, mcpInputs, 'atelier'),
     path: z.string().min(1).max(1000),
@@ -130,7 +128,8 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
     mcpTools,
   };
   if (isWorkspaceFreeScope(runScope)) {
-    registerWorkspaceFreeTools(host, registration);
+    if (workspaceFreeToolPolicy(host.run) === 'cross_project_readonly')
+      registerWorkspaceFreeTools(host, registration);
     keepMcpInputs(mcpInputs, mcpTools, 'atelier');
     return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance: [], mcpInputs };
   }

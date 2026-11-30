@@ -15,6 +15,7 @@ import type { RunTranscript, TranscriptPart } from './ordered-transcript.js';
 import type { RunRequestTiming } from './request-timing.js';
 import type { RtkTrace } from './rtk-trace.js';
 import type { RunScope } from './run-scope.js';
+import type { WorkspaceFreeToolPolicy } from './run-tool-policy.js';
 import type { RunScheduleMeta } from './schedules.js';
 import type { LivePlan, PlanProposal, SessionPlanMode } from './session-commands.js';
 
@@ -127,6 +128,7 @@ export interface Run {
   sessionId: string;
   projectId: string | null;
   runScope?: RunScope;
+  workspaceFreeToolPolicy?: WorkspaceFreeToolPolicy;
   prompt: string;
   status: RunStatus;
   mode: Mode;

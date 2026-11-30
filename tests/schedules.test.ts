@@ -6,6 +6,7 @@
 import { dropChannelSchema } from './fixtures/downgrade-v11.js';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -29,9 +30,16 @@ import {
   createScheduleScheduler,
   shouldNotifyScheduledRun,
 } from '../server/modules/schedules/scheduler.js';
+import { SCHEDULE_HISTORY_LIMIT } from '../shared/schedules.js';
 import { createScheduleService } from '../server/modules/schedules/service.js';
 import { computeNextRunAt, normalizeTiming } from '../server/modules/schedules/timing.js';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
+
+function putLinkedSession(store: Store, projectId: string, session: Session) {
+  store.put('sessions', session);
+  store.projectSessionRefs.attach(projectId, session.id, session.createdAt);
+  return session;
+}
 
 function createFixture() {
   const dir = mkdtempSync(join(tmpdir(), 'atelier-schedules-'));
@@ -48,7 +56,7 @@ function createFixture() {
     available: true,
     createdAt: now(),
   });
-  const session = store.put('sessions', {
+  const session = putLinkedSession(store, project.id, {
     id: 'sess-1',
     projectId: project.id,
     title: 'Main Session',
@@ -214,8 +222,7 @@ test('scheduler: enforces misfire coalescing, slot reservation, and consecutive 
           updatedAt: currentTime.toISOString(),
           draft: emptyDraft(),
         };
-        fixture.store.put('sessions', created);
-        return created;
+        return putLinkedSession(fixture.store, input.projectId, created);
       },
       createRun: async (sessionId, raw) => {
         if (shouldFail) throw new AppError('SDK_UNAVAILABLE', 'gateway offline', 503);
@@ -275,6 +282,185 @@ test('scheduler: enforces misfire coalescing, slot reservation, and consecutive 
     await scheduler.stop();
   } finally {
     fixture.cleanup();
+  }
+});
+
+test('scheduler uses live workspace refs and does not recreate revoked or archived new_once targets', async () => {
+  const { store, session, project, agents, cleanup } = createFixture();
+  try {
+    const service = createScheduleService({ store, agents });
+    const createTarget = (targetMode: 'session' | 'new_once' | 'new') =>
+      service.create({
+        projectId: project.id,
+        targetMode,
+        targetSessionId: session.id,
+        title: 'Daily report',
+        prompt: 'Report',
+        timing: { kind: 'manual' },
+      });
+    let createdSessions = 0;
+    let dispatched = 0;
+    const scheduler = createScheduleScheduler({
+      store,
+      createSession: async () => {
+        createdSessions++;
+        return putLinkedSession(store, project.id, { ...session, id: randomUUID() });
+      },
+      createRun: async (sessionId, _input, _retryOf, _pending, options) => {
+        dispatched++;
+        const dispatch = options?.scheduleDispatch;
+        assert.ok(dispatch);
+        assert.equal(options?.targetProjectId, project.id);
+        const receipt = service.getRun(dispatch.runRecordId);
+        assert.equal(receipt.taskId, dispatch.taskId);
+        assert.equal(receipt.targetSessionId, sessionId);
+        assert.equal(receipt.status, 'dispatched');
+        return {
+          queuedMessage: { id: randomUUID(), text: 'Report', createdAt: now(), error: null },
+        };
+      },
+      sameSessionRunning: () => false,
+      isShuttingDown: () => false,
+    });
+
+    // A live ref works even when the legacy project field carries no workspace.
+    store.update('sessions', session.id, { projectId: null });
+    const fixed = createTarget('session');
+    const dedicated = createTarget('new_once');
+    store.update('sessions', session.id, { creatingFork: true });
+    assert.throws(
+      () => createTarget('session'),
+      (error: unknown) => error instanceof AppError && error.code === 'INVALID_INPUT',
+    );
+    store.update('sessions', session.id, { creatingFork: undefined });
+    assert.equal((await scheduler.runNow(fixed.id)).targetSessionId, session.id);
+    assert.equal((await scheduler.runNow(dedicated.id)).targetSessionId, session.id);
+    assert.equal(dispatched, 2);
+
+    store.update('sessions', session.id, { status: 'archived' });
+    service.pauseForArchivedSession(session.id);
+    assert.equal(service.get(dedicated.id).pauseReason, 'target_archived');
+    assert.equal((await scheduler.runNow(dedicated.id)).skipReason, 'target_archived');
+    assert.equal(service.get(dedicated.id).targetSessionId, session.id);
+
+    // Even a matching legacy project field cannot revive a revoked relation.
+    store.update('sessions', session.id, { projectId: project.id, status: 'active' });
+    store.projectSessionRefs.detach(project.id, session.id);
+    assert.throws(
+      () => createTarget('session'),
+      (error: unknown) => error instanceof AppError && error.code === 'INVALID_INPUT',
+    );
+    assert.throws(
+      () => service.update(dedicated.id, { status: 'active' }),
+      (error: unknown) => error instanceof AppError && error.code === 'INVALID_INPUT',
+    );
+    assert.equal((await scheduler.runNow(dedicated.id)).skipReason, 'target_missing');
+    assert.equal((await scheduler.runNow(fixed.id)).skipReason, 'target_missing');
+    assert.equal(service.get(dedicated.id).targetSessionId, session.id);
+    assert.equal(service.get(dedicated.id).status, 'paused');
+    assert.equal(createdSessions, 0);
+    assert.equal(dispatched, 2);
+
+    // A valid ref does not authorize using a worktree belonging to another project.
+    const otherPath = join(project.path, 'other');
+    mkdirSync(otherPath);
+    const otherProject = store.put('projects', { ...project, id: randomUUID(), path: otherPath });
+    store.projectSessionRefs.attach(project.id, session.id, now());
+    store.projectSessionRefs.attach(otherProject.id, session.id, now());
+    const worktreeId = randomUUID();
+    store.gitWorktrees.saveWorktree({
+      id: worktreeId,
+      projectId: otherProject.id,
+      repositoryId: 'other-repository',
+      mode: 'in_place',
+      branch: 'main',
+      directoryIdentity: null,
+      adminIdentity: null,
+      snapshotId: null,
+      snapshotDigest: null,
+      retained: null,
+      rebuildable: [],
+    });
+    store.gitWorktrees.bind(session.id, worktreeId);
+    assert.equal((await scheduler.runNow(dedicated.id)).skipReason, 'target_missing');
+    assert.equal(createdSessions, 0);
+    assert.equal(dispatched, 2);
+
+    const alwaysNew = createTarget('new');
+    // A stale legacy target must not affect this mode.
+    store.repos.schedules.update({ ...alwaysNew, targetSessionId: session.id });
+    const first = await scheduler.runNow(alwaysNew.id);
+    const second = await scheduler.runNow(alwaysNew.id);
+    assert.ok(first.targetSessionId && second.targetSessionId);
+    assert.notEqual(first.targetSessionId, session.id);
+    assert.notEqual(first.targetSessionId, second.targetSessionId);
+    assert.equal(createdSessions, 2);
+    assert.equal(dispatched, 4);
+  } finally {
+    cleanup();
+  }
+});
+
+test('schedule receipts survive history pruning and cannot be assigned to a different run', async () => {
+  const { store, session, project, agents, cleanup } = createFixture();
+  try {
+    const service = createScheduleService({ store, agents });
+    const task = service.create({
+      projectId: project.id,
+      targetMode: 'session',
+      targetSessionId: session.id,
+      title: 'Report',
+      prompt: 'Report',
+      timing: { kind: 'manual' },
+    });
+    const run = makeRun(randomUUID(), session.id, project.id, 'running');
+    const schedules = store.repos.schedules;
+    const scheduler = createScheduleScheduler({
+      store,
+      createSession: async () => assert.fail('The task is already bound'),
+      createRun: async (sessionId, _input, _retryOf, _pending, options) => {
+        assert.ok(options?.scheduleDispatch);
+        const { taskId, runRecordId } = options.scheduleDispatch;
+        store.put('runs', run);
+        assert.equal(
+          schedules.associateRun('unrelated-task', runRecordId, sessionId, run.id),
+          false,
+        );
+        assert.equal(schedules.associateRun(taskId, runRecordId, 'wrong-target', run.id), false);
+        assert.equal(schedules.associateRun(taskId, runRecordId, sessionId, run.id), true);
+        assert.equal(schedules.associateRun(taskId, runRecordId, sessionId, run.id), true);
+        const other = store.put('runs', { ...run, id: randomUUID() });
+        assert.equal(schedules.associateRun(taskId, runRecordId, sessionId, other.id), false);
+        return {
+          queuedMessage: { id: randomUUID(), text: 'Report', createdAt: now(), error: null },
+        };
+      },
+      sameSessionRunning: () => false,
+      isShuttingDown: () => false,
+      clock: () => new Date('2026-11-30T08:00:00Z'),
+    });
+    const receipt = await scheduler.runNow(task.id);
+    assert.equal(receipt.runId, run.id);
+    store.transaction(() => {
+      for (let i = 0; i < SCHEDULE_HISTORY_LIMIT + 1; i++) {
+        schedules.insertRun({
+          ...receipt,
+          id: randomUUID(),
+          status: 'skipped',
+          skipReason: 'session_busy',
+          runId: null,
+          createdAt: '2026-11-30T09:00:00.000Z',
+          finishedAt: '2026-11-30T09:00:00.000Z',
+        });
+      }
+    });
+    assert.equal(schedules.findRunByRunId(run.id)?.id, receipt.id);
+    assert.equal(
+      schedules.listRuns(task.id, SCHEDULE_HISTORY_LIMIT + 1).length,
+      SCHEDULE_HISTORY_LIMIT,
+    );
+  } finally {
+    cleanup();
   }
 });
 
@@ -423,6 +609,25 @@ test('http routes: full CRUD + runNow + history flow on live local server', asyn
       available: true,
       createdAt: now(),
     });
+    const target = app.store.put('sessions', {
+      id: randomUUID(),
+      projectId: null,
+      title: 'Linked session',
+      status: 'active',
+      sdkSessionId: null,
+      draft: emptyDraft(),
+      createdAt: now(),
+      updatedAt: now(),
+    });
+    app.store.projectSessionRefs.attach(project.id, target.id, target.createdAt);
+    const listTargets = async () => {
+      const query = new URLSearchParams({ projectId: project.id });
+      const response = await fetch(`${base}/api/sessions?${query}`);
+      assert.equal(response.status, 200);
+      const page: { items: Array<Pick<Session, 'id' | 'projectId'>> } = await response.json();
+      return page.items.map(({ id, projectId }) => ({ id, projectId }));
+    };
+    assert.deepEqual(await listTargets(), [{ id: target.id, projectId: null }]);
 
     const createdRes = await fetch(`${base}/api/schedules`, {
       method: 'POST',
@@ -431,8 +636,10 @@ test('http routes: full CRUD + runNow + history flow on live local server', asyn
         projectId: project.id,
         title: 'Daily git check',
         prompt: 'Check git status',
-        timing: { kind: 'daily', time: '09:00', everyDays: 1 },
+        timing: { kind: 'manual' },
         timeZone: 'Asia/Shanghai',
+        targetMode: 'session',
+        targetSessionId: target.id,
       }),
     });
     assert.equal(createdRes.status, 201);
@@ -447,11 +654,31 @@ test('http routes: full CRUD + runNow + history flow on live local server', asyn
     const historyRes = await fetch(`${base}/api/schedules/${task.id}/runs`);
     assert.equal(historyRes.status, 200);
     const history = (await historyRes.json()) as {
-      items: Array<{ triggerKind: string; status: string }>;
+      items: Array<{ triggerKind: string; status: string; runId: string | null }>;
     };
     assert.equal(history.items.length, 1);
     assert.equal(history.items[0]?.triggerKind, 'manual');
     assert.equal(history.items[0]?.status, 'completed');
+    const runId = history.items[0]?.runId;
+    assert.ok(runId);
+    assert.deepEqual(app.store.get('runs', runId).runScope, {
+      kind: 'workspace',
+      projectId: project.id,
+      worktreeId: null,
+    });
+
+    app.store.projectSessionRefs.detach(project.id, target.id);
+    assert.deepEqual(await listTargets(), []);
+    const revoked = await fetch(`${base}/api/schedules/${task.id}/run`, {
+      method: 'POST',
+      headers,
+    });
+    assert.equal(revoked.status, 201);
+    assert.deepEqual(await revoked.json().then(({ run }) => [run.status, run.skipReason]), [
+      'skipped',
+      'target_missing',
+    ]);
+    assert.equal(app.store.list('runs').length, 1);
 
     const delRes = await fetch(`${base}/api/schedules/${task.id}`, {
       method: 'DELETE',
@@ -532,7 +759,7 @@ test('unified trigger: manual timing, slug uniqueness, input injection, idempote
     const scheduler = createScheduleScheduler({
       store: fixture.store,
       createSession: async ({ projectId, title }) =>
-        fixture.store.put('sessions', {
+        putLinkedSession(fixture.store, projectId, {
           id: `sess-${Math.random().toString(36).slice(2, 8)}`,
           projectId,
           title: title ?? 'Automation',
@@ -854,7 +1081,7 @@ test('native-v1 host project execution: validates capability & policy and forwar
     const scheduler = createScheduleScheduler({
       store: fixture.store,
       createSession: async ({ projectId, title }) =>
-        fixture.store.put('sessions', {
+        putLinkedSession(fixture.store, projectId, {
           id: 'sess-native-1',
           projectId,
           title: title ?? 'Automation',
@@ -945,7 +1172,7 @@ test('model and reasoning effort: persists on task and forwards to createRun', a
     const scheduler = createScheduleScheduler({
       store: fixture.store,
       createSession: async ({ projectId, title }) =>
-        fixture.store.put('sessions', {
+        putLinkedSession(fixture.store, projectId, {
           id: 'sess-model-1',
           projectId,
           title: title ?? 'Automation',

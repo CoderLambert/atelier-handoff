@@ -3,6 +3,7 @@
  * @implementation 以宿主确认的托管网关身份计算兼容键，并用消息锚点验证旧键及分叉来源。
  * @updated 2026-11-30T14:25:00+08:00
  */
+import { workspaceFreeToolPolicy } from '../shared/run-tool-policy.js';
 import { resolveRunScope, runScopeKey } from '../shared/run-scope.js';
 import { AppError, type Message, type Run, type Session } from '../shared/types.js';
 import { fingerprint } from './files.js';
@@ -13,7 +14,14 @@ type Recovery = ReturnType<SessionSnapshotRepository['readRecovery']>;
 type ResumeStore = Pick<Store, 'get' | 'readTransaction' | 'sessionSnapshots'>;
 type Compatibility = Pick<
   Run,
-  'projectId' | 'runScope' | 'config' | 'executor' | 'agent' | 'sideChat'
+  | 'projectId'
+  | 'runScope'
+  | 'config'
+  | 'executor'
+  | 'agent'
+  | 'sideChat'
+  | 'workspaceFreeToolPolicy'
+  | 'channelRouteRevision'
 >;
 
 function managedLoopback(run: Compatibility): boolean {
@@ -25,6 +33,10 @@ function compatibilityPayload(run: Compatibility, managed: boolean, includeScope
   return {
     recoveryIdentity: managed ? 2 : 1,
     ...(includeScope ? { scopeKey: runScopeKey(resolveRunScope(run)) } : {}),
+    ...(resolveRunScope(run).kind === 'workspace_free' &&
+    workspaceFreeToolPolicy(run) === 'text_only'
+      ? { workspaceFreeToolPolicy: 'text_only', route: run.channelRouteRevision }
+      : {}),
     gateway: managed ? 'atelier-managed-shunt' : run.config.gateway,
     executor: run.executor === 'native-v1' ? 'native-v1' : 'project-v1',
     ...(run.agent ? { agentRevisionId: run.agent.revisionId } : {}),

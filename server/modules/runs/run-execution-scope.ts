@@ -7,6 +7,8 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { channelAssistantProjectId } from '../../../shared/channels.js';
+import type { WorkspaceFreeToolPolicy } from '../../../shared/run-tool-policy.js';
+import { AppError } from '../../../shared/errors.js';
 import { isWorkspaceFreeScope, resolveRunScope, type RunScope } from '../../../shared/run-scope.js';
 import type { Project, Run } from '../../../shared/types.js';
 import type { RunSkill } from '../../run-skills.js';
@@ -36,12 +38,13 @@ export interface RunExecutionContext {
 
 export function systemPromptForRun(opts: {
   workspaceFree: boolean;
+  workspaceFreeToolPolicy?: WorkspaceFreeToolPolicy;
   automaticApproval: boolean;
   delegate: boolean;
   planGuidance: string;
   assistant: boolean;
 }): NonNullable<Options['systemPrompt']> {
-  if (opts.workspaceFree) return workspaceFreeSystemPrompt();
+  if (opts.workspaceFree) return workspaceFreeSystemPrompt(opts.workspaceFreeToolPolicy);
   const approvalInstruction = opts.automaticApproval
     ? '本轮已启用全工具自动化，应用会自动裁决本轮已授权工具的审批；跨项目 MCP 调用仍需逐次人工审批。按工具返回结果继续任务。'
     : '本轮按工具操作需要逐次审批。';
@@ -53,12 +56,18 @@ export function systemPromptForRun(opts: {
   );
 }
 
-export function workspaceFreeSystemPrompt(): NonNullable<Options['systemPrompt']> {
+export function workspaceFreeSystemPrompt(
+  policy: WorkspaceFreeToolPolicy = 'cross_project_readonly',
+): NonNullable<Options['systemPrompt']> {
   return {
     type: 'custom',
     snapshot: false,
     prompt:
-      '你是 Atelier 的无项目独立助手（workspace_free 模式）。使用用户的语言，先给结论，简洁说明实际结果。当前会话未挂载任何项目工作区，不具备项目文件读写、终端、浏览器、扩展、Skill 或本机执行权限。如需了解跨项目定时任务状态，可调用只读工具 list_cross_project_scheduled_tasks，不得宣称执行了任何暂停、触发或文件修改操作。',
+      '你是 Atelier 的无项目独立助手（workspace_free 模式）。使用用户的语言，先给结论，简洁说明实际结果。当前会话未挂载任何项目工作区，不具备项目文件读写、终端、浏览器、扩展、Skill 或本机执行权限。' +
+      (policy === 'text_only'
+        ? '本轮只处理文本，不提供工具或跨项目数据。'
+        : '如需了解跨项目定时任务状态，可调用只读工具 list_cross_project_scheduled_tasks。') +
+      '不得宣称执行了任何暂停、触发或文件修改操作。',
   };
 }
 
@@ -93,8 +102,10 @@ export function resolveRunExecutionContext({
       packages: new Map(),
     };
   }
+  if (runScope.projectId === channelAssistantProjectId)
+    throw new AppError('RUN_SCOPE_MISMATCH', '旧通道工作区不再接受运行。', 409);
   const project = store.get('projects', runScope.projectId);
-  const assistant = project.id === channelAssistantProjectId;
+  const assistant = false;
   const workingDirectory = run.workspacePath ?? project.path;
   const automaticSkills = skills.filter(
     (skill) => !skill.manual && !skill.global && (!skill.local || native),

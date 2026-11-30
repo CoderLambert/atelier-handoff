@@ -20,7 +20,11 @@ export const channelSessions = sqliteTable(
     channel: text('channel').notNull(),
     chatId: text('chat_id').notNull(),
     atelierSessionId: text('atelier_session_id').notNull(),
+    // Keep the legacy NOT NULL storage column; assistant DTOs expose a null project ID.
     projectId: text('project_id').notNull(),
+    targetKind: text('target_kind', { enum: ['assistant', 'project'] })
+      .notNull()
+      .default('project'),
     workspacePath: text('workspace_path').notNull().default(''),
     updatedAt: text('updated_at').notNull(),
     routeRevision: text('route_revision').notNull().default(''),

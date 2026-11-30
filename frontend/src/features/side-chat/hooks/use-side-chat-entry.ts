@@ -17,10 +17,12 @@ const emptyThreads: SideChatInfo[] = [];
 
 export function useSideChatEntry({
   parent,
+  instance,
   anchor,
   onAnchorConsumed,
-}: Pick<SideChatPanelProps, 'parent' | 'anchor' | 'onAnchorConsumed'>) {
-  const list = useListSideChats(parent.id);
+}: Pick<SideChatPanelProps, 'parent' | 'instance' | 'anchor' | 'onAnchorConsumed'>) {
+  const { projectId } = instance.target;
+  const list = useListSideChats(parent.id, projectId);
   const threads = list.data?.threads ?? emptyThreads;
   const tabs = useSideChatTabs(parent.id, threads);
   const selected = threads.find(({ sessionId }) => sessionId === tabs.selectedId);
@@ -35,7 +37,7 @@ export function useSideChatEntry({
     if (locked.current) return;
     locked.current = true;
     try {
-      const { thread } = await create.mutateAsync(input);
+      const { thread } = await create.mutateAsync({ ...input, projectId });
       tabs.open(thread.sessionId);
     } catch {
       // The mutation exposes the error and original request for retry.

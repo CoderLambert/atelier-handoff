@@ -15,7 +15,7 @@ export function useRestoreWorktree(sessionId: string, projectId: string | null) 
     mutationFn: (body: GitRestoreRequest) =>
       api<{ session: Session; workspace: GitSessionWorkspace }>(
         '/api/sessions/' + encodeURIComponent(sessionId) + '/worktree/restore',
-        { method: 'POST', body },
+        { method: 'POST', body: { ...body, ...(projectId ? { projectId } : {}) } },
       ),
     onSuccess: () => {
       if (projectId) void client.invalidateQueries({ queryKey: gitKeys.project(projectId) });

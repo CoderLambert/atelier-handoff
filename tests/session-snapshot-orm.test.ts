@@ -288,6 +288,10 @@ test('HTTP snapshots retain v5 contents, rowid order, attachment visibility, que
     const { app, get } = await serve(join(directory, 'data'));
     try {
       const { first, second, outside, empty } = seed(app.store.put.bind(app.store), directory);
+      for (const session of [first, second, outside, empty]) {
+        assert.ok(session.projectId);
+        app.store.projectSessionRefs.attach(session.projectId, session.id, session.createdAt);
+      }
       app.store.setConfig(config);
       const oldRevision: AgentRevision = {
         id: randomUUID(),
@@ -410,7 +414,9 @@ test('HTTP snapshots retain v5 contents, rowid order, attachment visibility, que
         id: randomUUID(),
         projectId: randomUUID(),
       });
-      await get(orphan.id, 404);
+      const orphanSnapshot = await get(orphan.id);
+      assert.ok(orphanSnapshot && typeof orphanSnapshot === 'object' && 'project' in orphanSnapshot);
+      assert.equal(orphanSnapshot.project, null);
     } finally {
       await app.close();
     }
@@ -707,6 +713,10 @@ test('subagent snapshots retain ordered session history and terminal summaries a
     let expected: Subagent[];
     try {
       const { first, second, outside, empty } = seed(app.store.put.bind(app.store), directory);
+      for (const session of [first, second, outside, empty]) {
+        assert.ok(session.projectId);
+        app.store.projectSessionRefs.attach(session.projectId, session.id, session.createdAt);
+      }
       sessionId = first.id;
       const tasks = [subagent(first, 3), subagent(first, 2), subagent(first, 1, earlier)];
       for (const item of tasks) app.store.startSubagent(item);
