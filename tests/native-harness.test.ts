@@ -63,7 +63,7 @@ test(
     const root = await mkdtemp(join(tmpdir(), 'atelier-native-'));
     const projectPath = join(root, 'project');
     const sibling = join(root, 'sibling.txt');
-    const releaseNote = join(projectPath, 'release.txt');
+    const releaseNote = join(projectPath, '.git/info/exclude');
     const model = 'fixture-native';
     const marker = randomUUID();
     const releaseMarker = randomUUID();
@@ -110,10 +110,16 @@ test(
               id: 'toolu_native_edit',
               input: { file_path: sibling, old_string: marker, new_string: 'changed in fixture' },
             },
+            {
+              name: 'Edit',
+              id: 'toolu_native_git_edit',
+              input: { file_path: releaseNote, old_string: releaseMarker, new_string: '/fixture/' },
+            },
           ]);
         } else if (stage >= 3 && stage <= 5) {
           context.mock.timers.setTime(epoch + (stage - 3) * 31_000);
           assert.equal(await readFile(sibling, 'utf8'), 'changed in fixture\n');
+          assert.equal(await readFile(releaseNote, 'utf8'), '/fixture/\n');
           sendModelReply(res, model, [
             {
               name: 'Bash',
@@ -164,6 +170,7 @@ test(
     );
     await writeFile(join(projectPath, 'CLAUDE.md'), '@AGENTS.md\n@./AGENTS.md\n@extra.md');
     await writeFile(join(projectPath, 'extra.md'), 'NATIVE_IMPORTED_RULE\n');
+    await mkdir(join(projectPath, '.git/info'), { recursive: true });
     await writeFile(sibling, marker + '\n');
     await writeFile(releaseNote, releaseMarker + '\n');
     await new Promise<void>((done) => gateway.listen(0, '127.0.0.1', done));
@@ -251,6 +258,7 @@ test(
         [
           ['Read', 'succeeded'],
           ['Read', 'succeeded'],
+          ['Edit', 'succeeded'],
           ['Edit', 'succeeded'],
           ['Bash', 'succeeded'],
           ['Bash', 'succeeded'],
