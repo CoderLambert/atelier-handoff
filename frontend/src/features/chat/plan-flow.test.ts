@@ -1,7 +1,7 @@
 /**
  * @file 验证桌面规划的编辑器、快照、评审及修订预览。
- * @implementation 隔离 Chromium 中运行真实 React、Lexical、查询与工作区面板；HTTP 用延迟响应夹具。
- * @updated 2026-11-30T03:41:00+08:00
+ * @implementation 在 Chromium 中运行真实 React、Lexical、查询与工作区面板，以延迟 HTTP 夹具验证命令入口、草稿隔离、附件限制及服务端规划和评审状态。
+ * @updated 2026-11-30T11:01:20+08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';

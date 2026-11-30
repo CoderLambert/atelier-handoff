@@ -1,7 +1,7 @@
 /**
  * @file 验证会话输入内核在 Chromium 中的光标、粘贴和输入法行为。
- * @implementation 挂载真实 React 和 Lexical，验证多行引用、同任务发送读取和 Chromium 输入法。
- * @updated 2026-11-30T02:24:23+08:00
+ * @implementation 挂载真实 React 和 Lexical，验证多行引用、同任务发送读取、Chromium 输入法及规划命令的高亮范围和样式。
+ * @updated 2026-11-30T11:01:20+08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

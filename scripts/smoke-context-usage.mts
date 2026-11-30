@@ -1,7 +1,7 @@
 /**
  * @file 验证 Electron 会话、上下文详情和工作台布局。
- * @implementation 用隔离 profile 与回环模型覆盖草稿、键盘导航、界面语言、原生网页和多尺寸截图。
- * @updated 2026-11-23T05:06:46+08:00
+ * @implementation 用隔离 profile 与回环模型覆盖命令入口、原生附件选择、草稿保留和双主题规划高亮，并检查上下文详情、界面语言、原生网页与多尺寸布局。
+ * @updated 2026-11-30T11:01:20+08:00
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

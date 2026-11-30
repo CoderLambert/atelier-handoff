@@ -1,7 +1,7 @@
 /**
  * @file 组合会话输入编辑器、补全、草稿上下文与发送操作。
- * @implementation 连接 Lexical 编辑器、命令临时输入和扩展选择，提交前同步读取输入，并协调附件、文本增强和发送锁。
- * @updated 2026-11-30T02:49:00+08:00
+ * @implementation 连接 Lexical 编辑器、临时规划命令与扩展补全；左侧入口复用补全面板和原生附件选择，并协调草稿、文本增强与发送锁。
+ * @updated 2026-11-30T11:01:20+08:00
  */
 import { ComposerRunStatus } from './composer-run-status';
 import { ComposerStopButton } from './composer-stop-button';

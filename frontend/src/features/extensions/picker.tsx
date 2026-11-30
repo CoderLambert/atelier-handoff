@@ -1,7 +1,7 @@
 /**
- * @file 提供输入区命令、Skill、MCP 和文件补全。
- * @implementation 从编辑器订阅有效触发串，按会话范围生成候选并复核版本；把命令、Skill 和文件写成行内引用。
- * @updated 2026-11-30T02:49:00+08:00
+ * @file 提供输入区快捷动作及命令、Skill、MCP 和文件补全。
+ * @implementation 在工具栏入口与编辑器触发之间复用候选面板；按会话范围生成候选、复核版本并写入行内引用。
+ * @updated 2026-11-30T11:01:20+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import {

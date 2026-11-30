@@ -1,7 +1,7 @@
 /**
- * @file 提供会话 Plan 开关和服务端确认的徽章。
- * @implementation 命令输入、请求和草稿限制有独立提示，不用请求状态替代权威模式。
- * @updated 2026-11-30T03:27:00+08:00
+ * @file 显示会话规划命令的状态、提示和临时输入退出入口。
+ * @implementation 根据服务端模式显示徽章，分别提示命令请求、草稿限制和错误；仅在临时命令输入时提供退出操作。
+ * @updated 2026-11-30T11:01:20+08:00
  */
 import { X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
