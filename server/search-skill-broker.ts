@@ -82,6 +82,34 @@ function reply(response: ServerResponse, status: number, code: string) {
   response.end(JSON.stringify({ code }));
 }
 
+// Give normal clients time to finish a slightly oversized upload before closing.
+// Never buffer rejected bytes or drain an unlimited/slow upload.
+async function discardRejectedBody(request: IncomingMessage): Promise<void> {
+  if (request.readableEnded || request.destroyed) return;
+  await new Promise<void>((resolve) => {
+    let discarded = 0;
+    const done = () => {
+      clearTimeout(timer);
+      request.pause();
+      request.off('data', data);
+      request.off('end', done);
+      request.off('error', done);
+      request.off('aborted', done);
+      resolve();
+    };
+    const data = (chunk: Buffer) => {
+      discarded += chunk.length;
+      if (discarded >= 1024 * 1024) done();
+    };
+    const timer = setTimeout(done, 1000);
+    request.on('data', data);
+    request.once('end', done);
+    request.once('error', done);
+    request.once('aborted', done);
+    request.resume();
+  });
+}
+
 async function readRequest(request: IncomingMessage) {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -166,6 +194,7 @@ export async function startSearchSkillBroker(
     }
     const length = request.headers['content-length'];
     if (length && Number(length) > requestLimit) {
+      await discardRejectedBody(request);
       reply(response, 413, 'BROKER_REQUEST_TOO_LARGE');
       return;
     }
@@ -181,6 +210,7 @@ export async function startSearchSkillBroker(
       try {
         body = await readRequest(request);
       } catch {
+        await discardRejectedBody(request);
         reply(response, 413, 'BROKER_REQUEST_TOO_LARGE');
         return;
       }

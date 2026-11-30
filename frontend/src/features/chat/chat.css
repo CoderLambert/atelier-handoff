@@ -789,7 +789,7 @@
   opacity: 0.72;
 }
 
-.chat-composer .composer-editor[data-empty='true']::before {
+.chat-composer .composer-editor[data-empty='true']:not(:focus-within)::before {
   position: absolute;
   inset-inline-start: 0;
   content: attr(data-placeholder);
