@@ -1,7 +1,7 @@
 /**
  * @file 定义 Linux 安装验收的数据契约和通用工具。
- * @implementation 提供安装配置、浏览器与自动化证据类型，记录进程启动身份，并复用校验、脱敏和限时轮询。
- * @updated 2026-11-26T01:30:00+08:00
+ * @implementation 提供安装配置（含 Xvfb/Wayland 显示契约）、浏览器与自动化证据类型，记录进程启动身份，并复用校验、脱敏和限时轮询。
+ * @updated 2026-11-30T22:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import { desktopBrowserAccessStateSchema } from '../../shared/desktop-browser.js';
@@ -71,10 +71,14 @@ export function browserSnapshot(value: unknown): {
   };
 }
 
+export type DriverDisplayConfig =
+  | { mode: 'xvfb'; xvfb: string }
+  | { mode: 'wayland'; socketPath: string; waylandDisplay: string };
+
 export interface DriverConfig {
   app: string;
   launcher: string | null;
-  xvfb: string;
+  display: DriverDisplayConfig;
   playwright: string;
   sourceProbe: string;
   startupMs: number;
@@ -154,12 +158,28 @@ export function positive(value: unknown, label: string): number {
   return value;
 }
 
+function displayConfig(value: unknown): DriverDisplayConfig {
+  const input = record(value, 'driver display config');
+  const mode = string(input.mode, 'display mode');
+  if (mode === 'xvfb') {
+    return { mode: 'xvfb', xvfb: string(input.xvfb, 'xvfb path') };
+  }
+  if (mode === 'wayland') {
+    return {
+      mode: 'wayland',
+      socketPath: string(input.socketPath, 'wayland socket path'),
+      waylandDisplay: string(input.waylandDisplay, 'wayland display'),
+    };
+  }
+  throw new Error(`Invalid display mode: ${mode}`);
+}
+
 export function config(value: unknown): DriverConfig {
   const input = record(value, 'driver config');
   return {
     app: string(input.app),
     launcher: input.launcher === null ? null : string(input.launcher),
-    xvfb: string(input.xvfb),
+    display: displayConfig(input.display),
     playwright: string(input.playwright),
     sourceProbe: string(input.sourceProbe),
     startupMs: positive(input.startupMs, 'startup budget'),

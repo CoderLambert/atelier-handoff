@@ -1,7 +1,7 @@
 /**
  * @file 执行 Linux 安装态验收。
- * @implementation 驱动隔离窗口与回环 SDK，验证有序工具明细、浏览器、队列、人工终端和退出清理。
- * @updated 2026-11-26T04:17:21+08:00
+ * @implementation 驱动隔离窗口（Xvfb 或单 socket 隔离 Wayland）与回环 SDK，验证有序工具明细、浏览器、队列、人工终端和退出清理。
+ * @updated 2026-11-30T22:15:00+08:00
  */
 // External acceptance controller, compiled from TS into a temporary test resource.
 import assert from 'node:assert/strict';
@@ -17,6 +17,11 @@ import type { DesktopBrowserBridge } from '../../shared/desktop-browser.js';
 import type { Store } from '../../server/store.js';
 import type { FileRecords } from '../../server/artifacts.js';
 type Chromium = typeof import('playwright-core').chromium;
+import {
+  prepareWaylandRuntimeLink,
+  smokeElectronDisplayArgs,
+  smokeElectronDisplayEnv,
+} from '../linux/smoke-display.mjs';
 import {
   array,
   browserAccess,
@@ -221,6 +226,21 @@ async function launch(
     forced: false,
   };
   evidence.launches.push(metric);
+  const runtimeDir = join(directory, 'xdg-runtime');
+  const displayEnv =
+    cfg.display.mode === 'wayland'
+      ? smokeElectronDisplayEnv(
+          {
+            mode: 'wayland',
+            waylandDisplay: await prepareWaylandRuntimeLink(
+              runtimeDir,
+              cfg.display.socketPath,
+              cfg.display.waylandDisplay,
+            ),
+          },
+          runtimeDir,
+        )
+      : smokeElectronDisplayEnv({ mode: 'xvfb', xDisplay: ':99' }, runtimeDir);
   const started = performance.now();
   const child = spawn(
     cfg.launcher ?? cfg.app,
@@ -231,6 +251,7 @@ async function launch(
       '--disable-gpu',
       '--disable-dev-shm-usage',
       '--no-first-run',
+      ...smokeElectronDisplayArgs(cfg.display.mode),
     ],
     {
       cwd: directory,
@@ -241,10 +262,9 @@ async function launch(
         XDG_CONFIG_HOME: join(directory, 'xdg-config'),
         XDG_DATA_HOME: join(directory, 'xdg-data'),
         XDG_CACHE_HOME: join(directory, 'xdg-cache'),
-        XDG_RUNTIME_DIR: join(directory, 'xdg-runtime'),
         TMPDIR: '/tmp',
         LANG: 'C.UTF-8',
-        DISPLAY: ':99',
+        ...displayEnv,
         ATELIER_DATA_DIR: join(directory, 'data'),
         ATELIER_PORT: '0',
         ...(managed ? {} : { ATELIER_GATEWAY: fixture.gatewayUrl }),
@@ -2011,6 +2031,7 @@ async function main(): Promise<void> {
       developmentNodeUnavailable: true,
       npmUnavailable: true,
       bwrapUnavailable: true,
+      displayMode: cfg.display.mode,
       packagedNode: process.version,
       externalNetwork: 'unshared namespace: loopback only',
       chromiumSandbox: 'enabled; no --no-sandbox argument',
@@ -2020,37 +2041,41 @@ async function main(): Promise<void> {
     // Module checked at runtime; the matching real playwright-core declarations
     // define this sole external-controller boundary and all browser calls below.
     const chromium = loaded.chromium as Chromium;
-    await mkdir('/tmp/.X11-unix', { mode: 0o1777, recursive: true });
-    xvfb = spawn(
-      cfg.xvfb,
-      [':99', '-screen', '0', '1440x1000x24', '-nolisten', 'tcp', '-ac', '-extension', 'GLX'],
-      {
-        env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      },
-    );
-    let xvfbError: Error | undefined;
-    xvfb.once('error', (error) => {
-      xvfbError = error;
-    });
-    const appendXvfb = (chunk: Buffer): void => {
-      xvfbLog = (xvfbLog + chunk.toString()).slice(-32768);
-    };
-    xvfb.stdout?.on('data', appendXvfb);
-    xvfb.stderr?.on('data', appendXvfb);
-    await until(
-      async () => {
-        if (xvfbError) throw xvfbError;
-        assert.equal(xvfb?.exitCode, null, 'Xvfb exited');
-        assert.equal(xvfb?.signalCode, null, 'Xvfb was terminated');
-        return await access('/tmp/.X11-unix/X99').then(
-          () => true,
-          () => undefined,
-        );
-      },
-      5000,
-      'dedicated Xvfb display',
-    );
+    if (cfg.display.mode === 'xvfb') {
+      await mkdir('/tmp/.X11-unix', { mode: 0o1777, recursive: true });
+      xvfb = spawn(
+        cfg.display.xvfb,
+        [':99', '-screen', '0', '1440x1000x24', '-nolisten', 'tcp', '-ac', '-extension', 'GLX'],
+        {
+          env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+      let xvfbError: Error | undefined;
+      xvfb.once('error', (error) => {
+        xvfbError = error;
+      });
+      const appendXvfb = (chunk: Buffer): void => {
+        xvfbLog = (xvfbLog + chunk.toString()).slice(-32768);
+      };
+      xvfb.stdout?.on('data', appendXvfb);
+      xvfb.stderr?.on('data', appendXvfb);
+      await until(
+        async () => {
+          if (xvfbError) throw xvfbError;
+          assert.equal(xvfb?.exitCode, null, 'Xvfb exited');
+          assert.equal(xvfb?.signalCode, null, 'Xvfb was terminated');
+          return await access('/tmp/.X11-unix/X99').then(
+            () => true,
+            () => undefined,
+          );
+        },
+        5000,
+        'dedicated Xvfb display',
+      );
+    } else {
+      await access(cfg.display.socketPath, constants.R_OK | constants.W_OK);
+    }
     fixture = await fixtures();
     let ids: Awaited<ReturnType<typeof functional>> | undefined;
     let pdfArtifactId: string | undefined;
@@ -2248,8 +2273,8 @@ async function main(): Promise<void> {
       await exited;
       clearTimeout(timer);
       evidence.checks.xvfbStopped = true;
+      await writeFile(join(root, 'xvfb.log'), redactLog(xvfbLog), { mode: 0o600 });
     }
-    await writeFile(join(root, 'xvfb.log'), redactLog(xvfbLog), { mode: 0o600 });
     await save();
     process.stdout.write(
       JSON.stringify({

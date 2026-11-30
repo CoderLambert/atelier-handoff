@@ -1,8 +1,8 @@
 #!/usr/bin/env -S tsx
 /**
  * @file 组织已安装 Linux 应用的冒烟验收。
- * @implementation 在隔离环境运行安装态验收驱动，核对 SQLite 原生绑定与迁移、PTY 和 RTK 资源。
- * @updated 2026-11-29T01:33:00+08:00
+ * @implementation 在隔离环境运行安装态验收驱动，支持 Xvfb 优先与单 socket Wayland 回退，核对 SQLite 原生绑定与迁移、PTY 和 RTK 资源。
+ * @updated 2026-11-30T22:15:00+08:00
  */
 // Controller only. esbuild emits the driver into a private test-resource directory;
 // neither the driver nor its dependencies are copied into the distributed app.
@@ -34,6 +34,12 @@ import {
   terminalRuntimeVersions,
 } from './linux/terminal-resources.mjs';
 import {
+  parseDisplayRequest,
+  resolveLinuxSmokeDisplay,
+  splitOptionValue,
+  type SmokeDisplayRequest,
+} from './linux/smoke-display.mjs';
+import {
   array,
   errorText,
   positive,
@@ -46,16 +52,19 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const help = `Usage: tsx scripts/smoke-linux.mts --app /installed/atelier [options]
 A positional installed executable is also accepted. Installs/extracts nothing.
-  --playwright PATH  Existing playwright-core module directory (controller only)
-  --xvfb PATH        Existing Xvfb executable (default: /usr/bin/Xvfb)
-  --artifact PATH    Also record archive/package SHA-256 and bytes
-  --startup-ms N     Usable UI budget per launch (default: 30000)
-  --shutdown-ms N    Graceful process-tree shutdown budget (default: 10000)
-  --rss-mib N        Optional sampled process-tree RSS budget
-Ten fresh profile/data starts plus an offline persistence reopen. Dedicated Xvfb,
-private PID/mount/network namespaces, separate HOME/XDG/profile/data/project,
-installed artifact read-only, no source or development Node/npm/tsx in target.
-Requires Linux, working bubblewrap, Xvfb and existing playwright-core. No paid call.
+  --playwright PATH            Existing playwright-core module directory (controller only)
+  --display auto|xvfb|wayland  Display backend (default: auto; prefers Xvfb, falls back to Wayland)
+  --xvfb PATH                  Existing Xvfb executable (default: /usr/bin/Xvfb)
+  --artifact PATH              Also record archive/package SHA-256 and bytes
+  --startup-ms N               Usable UI budget per launch (default: 30000)
+  --shutdown-ms N              Graceful process-tree shutdown budget (default: 10000)
+  --rss-mib N                  Optional sampled process-tree RSS budget
+Ten fresh profile/data starts plus an offline persistence reopen. Dedicated Xvfb
+(or isolated single-socket Wayland fallback), private PID/mount/network namespaces,
+separate HOME/XDG/profile/data/project, installed artifact read-only, no source or
+development Node/npm/tsx in target.
+Requires Linux, working bubblewrap, Xvfb (or active Wayland when --display=auto|wayland)
+and existing playwright-core. No paid call.
 JSON, redacted logs and fixture screenshots remain in a fresh private temp directory.
 Exit 0: passed; 1: acceptance failure; 2: prerequisites unavailable.
 Fresh means empty profile/data, not flushed kernel disk caches.
@@ -64,6 +73,7 @@ Fresh means empty profile/data, not flushed kernel disk caches.
 interface Options {
   app: string;
   playwright?: string;
+  display: SmokeDisplayRequest;
   xvfb: string;
   artifact?: string;
   startupMs: number;
@@ -73,7 +83,8 @@ interface Options {
 
 export function options(args: string[]): Options | null {
   let app: string | undefined, playwright: string | undefined, artifact: string | undefined;
-  let xvfb = '/usr/bin/Xvfb',
+  let display: SmokeDisplayRequest = 'auto',
+    xvfb = '/usr/bin/Xvfb',
     startupMs = 30_000,
     shutdownMs = 10_000,
     rssMiB: number | null = null;
@@ -81,10 +92,22 @@ export function options(args: string[]): Options | null {
     const arg = args[index];
     assert.ok(arg);
     if (arg === '--help' || arg === '-h') return null;
+    const inlineDisplay = splitOptionValue(arg, '--display');
+    if (inlineDisplay !== undefined) {
+      display = parseDisplayRequest(inlineDisplay, '--display');
+      continue;
+    }
+    const inlineXvfb = splitOptionValue(arg, '--xvfb');
+    if (inlineXvfb !== undefined) {
+      if (!inlineXvfb) throw new Error('Missing value for --xvfb');
+      xvfb = inlineXvfb;
+      continue;
+    }
     if (
       [
         '--app',
         '--playwright',
+        '--display',
         '--xvfb',
         '--artifact',
         '--startup-ms',
@@ -100,6 +123,9 @@ export function options(args: string[]): Options | null {
           break;
         case '--playwright':
           playwright = value;
+          break;
+        case '--display':
+          display = parseDisplayRequest(value, '--display');
           break;
         case '--xvfb':
           xvfb = value;
@@ -121,7 +147,7 @@ export function options(args: string[]): Options | null {
     else throw new Error(`Unknown argument: ${arg}`);
   }
   if (!app) throw new Error('--app or a positional installed executable is required');
-  return { app, playwright, artifact, xvfb, startupMs, shutdownMs, rssMiB };
+  return { app, playwright, display, artifact, xvfb, startupMs, shutdownMs, rssMiB };
 }
 
 async function hashFile(path: string): Promise<string> {
@@ -482,8 +508,13 @@ async function main(): Promise<void> {
     ])
       await access(join(install, item), constants.R_OK);
     await access(join(install, 'resources/runtime/bin/node'), constants.X_OK);
-    const xvfb = await realpath(resolve(opts.xvfb));
-    await access(xvfb, constants.X_OK);
+    const display = await resolveLinuxSmokeDisplay({
+      requested: opts.display,
+      xvfbPath: opts.xvfb,
+    });
+    process.stderr.write(
+      `[smoke-linux] display=${display.mode} (requested=${display.requested})\n`,
+    );
     await access('/usr/bin/bwrap', constants.X_OK);
     const playwright = await playwrightRoot(opts.playwright ?? process.env.PLAYWRIGHT_MODULE);
     const installed = await inventory(install);
@@ -491,6 +522,8 @@ async function main(): Promise<void> {
     const entry = await packageEntry(install);
     if (entry) report.packageIntegration = entry.evidence;
     const artifact = opts.artifact ? await realpath(resolve(opts.artifact)) : undefined;
+    report.display = display.mode;
+    report.requestedDisplay = display.requested;
     report.system = {
       platform: process.platform,
       arch: arch(),
@@ -516,12 +549,18 @@ async function main(): Promise<void> {
     report.tooling = {
       controllerNode: process.version,
       playwright: playwright.version,
-      xvfbSha256: await hashFile(xvfb),
+      displayMode: display.mode,
+      requestedDisplay: display.requested,
+      xvfbSha256: display.mode === 'xvfb' ? await hashFile(display.xvfbPath) : null,
     };
     report.isolation = {
       sourceMounted: false,
       privateNetwork: true,
-      display: 'dedicated Xvfb inside private PID/mount/network namespaces',
+      displayMode: display.mode,
+      display:
+        display.mode === 'xvfb'
+          ? 'dedicated Xvfb inside private PID/mount/network namespaces'
+          : 'single host Wayland socket bind-mounted into private PID/mount/network namespaces with per-launch XDG_RUNTIME_DIR',
       applicationPath: '/opt/atelier',
       targetPath: 'packaged runtime bin plus empty directory',
       directories:
@@ -530,10 +569,18 @@ async function main(): Promise<void> {
       driver:
         'TypeScript compiled as external temporary test resource; installed executable launched normally with CDP flags; no main/preload injection',
     };
+    const driverDisplay: DriverConfig['display'] =
+      display.mode === 'xvfb'
+        ? { mode: 'xvfb', xvfb: '/opt/smoke-Xvfb' }
+        : {
+            mode: 'wayland',
+            socketPath: `/smoke/wayland/${display.waylandDisplay}`,
+            waylandDisplay: display.waylandDisplay,
+          };
     const config: DriverConfig = {
       app: `/opt/atelier/${relative(install, app)}`,
       launcher: entry ? '/opt/smoke-launcher' : null,
-      xvfb: '/opt/smoke-Xvfb',
+      display: driverDisplay,
       playwright: '/test-driver/index.mjs',
       sourceProbe: resolve(here, '..', 'server/main.ts'),
       startupMs: opts.startupMs,
@@ -599,9 +646,15 @@ async function main(): Promise<void> {
       '--ro-bind',
       playwright.root,
       '/test-driver',
-      '--ro-bind',
-      xvfb,
-      '/opt/smoke-Xvfb',
+      ...(display.mode === 'xvfb'
+        ? ['--ro-bind', display.xvfbPath, '/opt/smoke-Xvfb']
+        : [
+            '--dir',
+            '/smoke/wayland',
+            '--bind',
+            display.socketPath,
+            `/smoke/wayland/${display.waylandDisplay}`,
+          ]),
     ];
     if (entry) args.push('--ro-bind', entry.launcher, '/opt/smoke-launcher');
     const masked = new Set<string>();
@@ -701,6 +754,9 @@ async function main(): Promise<void> {
       exit.code === 0 && inner.status === 'passed' && artifactEvidence.unchanged
         ? 'passed'
         : 'failed';
+    process.stderr.write(
+      `[smoke-linux] status=${String(report.status)} display=${display.mode} (requested=${display.requested})\n`,
+    );
     process.exitCode = report.status === 'passed' ? 0 : 1;
   } catch (error) {
     report.error = redact(errorText(error), [
