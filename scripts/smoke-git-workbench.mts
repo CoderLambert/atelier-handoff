@@ -208,7 +208,13 @@ async function createDevelopmentSession(page: Page, branch: string, english: boo
     })
     .click();
   await form.waitFor({ state: 'hidden' });
-  await page.locator('.git-session-chip').filter({ hasText: branch }).waitFor();
+  await page
+    .locator('.topbar')
+    .getByRole('button', {
+      name: english ? `Current branch: ${branch}` : `当前分支：${branch}`,
+      exact: true,
+    })
+    .waitFor();
   const id = new URL(page.url()).hash.split('/')[2];
   assert.ok(id);
   const record = await sessionInfo(page, id);

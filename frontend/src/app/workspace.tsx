@@ -458,6 +458,8 @@ export default function Workspace() {
             <WorkspaceToolbar
               projectName={project?.name}
               projectPath={project?.path}
+              sessionContext={view === 'chat' && sessionId ? snapshot : undefined}
+              openGit={openGit}
               onOpenProjects={sideProps.onProjects}
               sessionNavigation={
                 view === 'chat' && sessionId ? (

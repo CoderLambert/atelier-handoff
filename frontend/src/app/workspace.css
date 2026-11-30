@@ -233,6 +233,24 @@
   color: var(--ui-foreground);
 }
 
+.topbar .workspace-branch-trigger {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  min-inline-size: var(--ui-size-xs);
+  max-inline-size: min(12rem, 36%);
+  padding-inline: 6px;
+  color: var(--ui-muted-foreground);
+}
+
+.topbar .workspace-branch-trigger:hover {
+  color: var(--ui-foreground);
+}
+
+.topbar .workspace-branch-trigger > svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
 .topbar .workspace-session-tabs {
   flex: none;
   align-items: center;
@@ -434,8 +452,17 @@
     padding-inline: 2px;
     gap: 0;
   }
+  .topbar .workspace-branch-trigger {
+    max-inline-size: 28%;
+  }
   .topbar .workspace-session-tabs {
     padding-inline-end: 4px;
+  }
+}
+
+@container (max-width: 460px) {
+  .topbar .workspace-branch-trigger > span {
+    display: none;
   }
 }
 

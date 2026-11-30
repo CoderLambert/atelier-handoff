@@ -99,6 +99,7 @@ try {
     .getByRole('alert')
     .getByText(/不是 Git 仓库/)
     .waitFor();
+  assert.equal(await page.locator('.topbar .workspace-branch-trigger').count(), 0);
   await board.getByRole('button', { name: '选择或添加仓库' }).click();
   const picker = page.getByRole('dialog', { name: '选择或添加仓库' });
   const input = picker.getByLabel('Git 检出根目录');
@@ -108,7 +109,7 @@ try {
     .getByRole('alert')
     .getByText(/不是 Git 仓库/)
     .waitFor();
-  assert.equal(await input.textContent(), chat);
+  assert.equal(await input.inputValue(), chat);
   await input.fill(first);
   await input.press('Enter');
   await picker.waitFor({ state: 'hidden' });
@@ -161,7 +162,10 @@ try {
   await create.getByLabel('New branch name').fill('fixture-linked');
   await create.getByRole('button', { name: 'Preview development session' }).click();
   await create.getByRole('button', { name: 'Create development session', exact: true }).click();
-  const chip = page.locator('.git-session-chip').filter({ hasText: 'fixture-linked' });
+  const chip = page.locator('.topbar').getByRole('button', {
+    name: 'Current branch: fixture-linked',
+    exact: true,
+  });
   await chip.waitFor();
   assert.notEqual(page.url(), sessionUrl);
   assert.equal(git(first, 'branch', '--list', 'fixture-linked'), '');

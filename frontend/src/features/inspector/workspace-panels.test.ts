@@ -256,7 +256,13 @@ test(
       page.on('pageerror', (error) => errors.push(error.message));
       await page.goto(`http://127.0.0.1:${address.port}/#${tracePath}`);
       await page.getByRole('region', { name: '运行执行轨迹', exact: true }).waitFor();
-      await page.getByRole('button', { name: '当前分支：live-checkout', exact: true }).waitFor();
+      const branch = page.getByRole('button', { name: '当前分支：live-checkout', exact: true });
+      await branch.waitFor();
+      assert.ok(
+        await branch.evaluate((element) => element.parentElement?.matches('.topbar .breadcrumbs')),
+        'checkout belongs beside the project, not in a separate conversation row',
+      );
+      assert.equal(await page.locator('.conversation-screen > .session-header').count(), 0);
       const browserButton = page.getByRole('button', { name: '浏览器', exact: true });
       const splitter = page.getByRole('separator', { name: '调整右侧工具宽度', exact: true });
       const panel = page.locator('.workspace-browser-panel');

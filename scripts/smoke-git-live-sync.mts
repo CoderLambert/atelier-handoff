@@ -107,8 +107,8 @@ try {
   await page.locator('.topbar').getByRole('button', { name: 'Git', exact: true }).click();
   assert.equal((await openStream).status(), 200);
   const board = page.locator('.git-board');
-  const sessionHeader = page.locator('.conversation-screen > .session-header');
-  const mainBranch = sessionHeader.getByRole('button', { name: '当前分支：main', exact: true });
+  const breadcrumbs = page.locator('.topbar .breadcrumbs');
+  const mainBranch = breadcrumbs.getByRole('button', { name: '当前分支：main', exact: true });
   await mainBranch.waitFor();
   await board.getByText('0 个文件变动', { exact: true }).waitFor();
 
@@ -162,12 +162,23 @@ try {
   console.log('external edits refreshed the diff twice with the same file status');
 
   await board.waitFor({ state: 'hidden' });
-  git('switch', '--quiet', '-c', 'actual-checkout');
-  await sessionHeader
-    .getByRole('button', { name: '当前分支：actual-checkout', exact: true })
-    .waitFor({ timeout: 25_000 });
+  const longBranch =
+    'feat/actual-checkout-with-a-long-name-that-must-not-displace-the-session-title';
+  git('switch', '--quiet', '-c', longBranch);
+  const checkout = breadcrumbs.getByRole('button', {
+    name: `当前分支：${longBranch}`,
+    exact: true,
+  });
+  await checkout.waitFor({ timeout: 25_000 });
+  assert.equal(await checkout.getAttribute('title'), `当前分支：${longBranch}`);
+  assert.ok(
+    await checkout.locator('span').evaluate((text) => text.clientWidth < text.scrollWidth),
+    'the full branch name stays accessible without expanding the toolbar',
+  );
+  const branchScreenshot = process.env.ATELIER_BRANCH_CHROME_SCREENSHOT;
+  if (branchScreenshot) await page.screenshot({ path: branchScreenshot });
   git('switch', '--quiet', '--detach');
-  await sessionHeader
+  await breadcrumbs
     .getByRole('button', { name: '当前分支：分离 HEAD', exact: true })
     .waitFor({ timeout: 25_000 });
   console.log('session branch ignored history selection and followed external checkouts');
@@ -179,7 +190,7 @@ try {
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
   await page.goto(conversation);
   await page.locator('#prompt-input').waitFor();
-  const detached = sessionHeader.getByRole('button', {
+  const detached = breadcrumbs.getByRole('button', {
     name: 'Current branch: Detached HEAD',
     exact: true,
   });

@@ -11,6 +11,38 @@ import { SessionWorktree } from '@/features/git/session-worktree';
 import { useUiTranslation } from '@/i18n';
 import { useProjectGitBranch } from '@/use-query/git/use-git-overview';
 
+export function WorkspaceSessionBranch({
+  context: { project, workspace },
+  disabled,
+  onOpen,
+}: {
+  context: Pick<Snapshot, 'project' | 'workspace'>;
+  disabled?: boolean;
+  onOpen: () => void;
+}) {
+  const { t } = useUiTranslation('git');
+  const projectBranch = useProjectGitBranch(project.id, !workspace && project.available);
+  const branch = workspace?.state === 'ready' ? workspace.branch : projectBranch;
+  if (branch === undefined) return null;
+  const label = branch === null ? t('worktree.detached') : branch;
+  const description = t('worktree.currentBranch', { branch: label });
+  return (
+    <Button
+      size="xs"
+      variant="ghost"
+      className="workspace-branch-trigger"
+      title={description}
+      aria-label={description}
+      aria-description={workspace?.mode === 'linked' ? t('scope.managed') : undefined}
+      disabled={disabled}
+      onClick={onOpen}
+    >
+      <GitBranch data-icon="inline-start" aria-hidden="true" />
+      <span className="truncate">{label}</span>
+    </Button>
+  );
+}
+
 export interface WorkspaceSessionHeaderProps {
   snapshot: Snapshot;
   sessions: readonly Session[];
@@ -33,14 +65,15 @@ export function WorkspaceSessionHeader({
   onOpenOriginMessage,
 }: WorkspaceSessionHeaderProps) {
   const { t } = useUiTranslation('workbench');
-  const { t: git } = useUiTranslation('git');
-  const { project, workspace } = snapshot;
-  const branch = useProjectGitBranch(project.id, !workspace && project.available);
-  const branchLabel = branch === null ? git('worktree.detached') : branch;
+  const { session, workspace } = snapshot;
+  const worktreeNotice =
+    workspace &&
+    (workspace.state !== 'ready' || (session.status === 'archived' && workspace.retained))
+      ? workspace
+      : undefined;
   const upgradableAgent = snapshot.agent?.canUpgrade ? snapshot.agent : undefined;
 
-  if (!snapshot.agent && !workspace && !snapshot.session.fork && branchLabel === undefined)
-    return null;
+  if (!snapshot.agent && !worktreeNotice && !session.fork) return null;
 
   return (
     <header className="session-header">
@@ -68,25 +101,13 @@ export function WorkspaceSessionHeader({
           </Button>
         ) : null}
       </div>
-      {workspace ? (
+      {worktreeNotice ? (
         <SessionWorktree
-          session={snapshot.session}
-          workspace={workspace}
+          session={session}
+          workspace={worktreeNotice}
           onShowTree={onShowWorktree}
           onRefresh={onRefreshWorktree}
         />
-      ) : branchLabel !== undefined ? (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="git-session-chip"
-          title={git('worktree.currentBranch', { branch: branchLabel })}
-          aria-label={git('worktree.currentBranch', { branch: branchLabel })}
-          onClick={onShowWorktree}
-        >
-          <GitBranch data-icon="inline-start" aria-hidden="true" />
-          <span className="truncate">{branchLabel}</span>
-        </Button>
       ) : null}
       {snapshot.session.fork
         ? (() => {

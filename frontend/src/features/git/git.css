@@ -1316,18 +1316,6 @@
   .git-review dd {
     overflow-wrap: anywhere;
   }
-  .git-session-worktree {
-    display: grid;
-    gap: 6px;
-  }
-  .git-session-chip {
-    justify-self: start;
-    max-width: 100%;
-    min-width: 0;
-  }
-  .git-session-chip small {
-    color: var(--ui-muted-foreground);
-  }
   .git-session-state {
     display: flex;
     align-items: center;

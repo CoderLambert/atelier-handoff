@@ -14,6 +14,8 @@ import {
   Menu,
   TerminalSquare,
 } from 'lucide-react';
+import type { Project } from '@shared/types';
+import type { Snapshot } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -23,10 +25,13 @@ import {
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
+import { WorkspaceSessionBranch } from './workspace-session-header';
 
 interface WorkspaceToolbarProps {
   projectName?: string;
   projectPath?: string;
+  sessionContext?: Pick<Snapshot, 'project' | 'workspace'>;
+  openGit: (project: Project, tab: 'worktrees') => void;
   onOpenProjects?: () => void;
   sessionNavigation?: ReactNode;
   title: string;
@@ -55,6 +60,8 @@ interface WorkspaceToolbarProps {
 export function WorkspaceToolbar({
   projectName,
   projectPath,
+  sessionContext,
+  openGit,
   onOpenProjects,
   sessionNavigation,
   title,
@@ -96,6 +103,13 @@ export function WorkspaceToolbar({
           <FolderOpen data-icon="inline-start" aria-hidden="true" />
           <span className="truncate">{projectName ?? t('navigation.home')}</span>
         </Button>
+        {sessionContext ? (
+          <WorkspaceSessionBranch
+            context={sessionContext}
+            disabled={gitAction?.busy}
+            onOpen={() => openGit(sessionContext.project, 'worktrees')}
+          />
+        ) : null}
         <span className="breadcrumb-slash" aria-hidden="true">
           /
         </span>

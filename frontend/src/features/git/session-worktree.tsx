@@ -4,7 +4,7 @@
  * @updated 2026-11-24T03:36:56+08:00
  */
 import { useRef, useState } from 'react';
-import { ArchiveRestore, GitBranch } from 'lucide-react';
+import { ArchiveRestore } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import {
@@ -57,50 +57,36 @@ export function SessionWorktree({
   }
 
   return (
-    <div className="git-session-worktree">
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        className="git-session-chip"
-        title={workspace.retainedPath ?? workspace.path}
-        onClick={onShowTree}
-      >
-        <GitBranch data-icon="inline-start" aria-hidden="true" />
-        <span className="truncate">{workspace.branch}</span>
-        <small>{t(workspace.mode === 'linked' ? 'scope.managed' : 'scope.project')}</small>
-      </Button>
-      {workspace.state !== 'ready' || retained ? (
-        <div className="git-session-state">
-          <div role="status">
-            <p>
-              {t(
-                workspace.state === 'ready'
-                  ? 'worktree.archivedRetained'
-                  : `state.${workspace.state}`,
-              )}
-            </p>
-            <p className="git-hint">
-              {retained ? t(`retained.${retained}`) : t('restore.sendingPaused')}
-            </p>
-            {workspace.retainedPath ? <p className="git-path">{workspace.retainedPath}</p> : null}
-          </div>
-          {canRestore ? (
-            <Button ref={trigger} type="button" size="sm" onClick={() => setOpen(true)}>
-              <ArchiveRestore data-icon="inline-start" aria-hidden="true" />
-              {t('restore.title')}
-            </Button>
-          ) : workspace.state === 'ready' ? (
-            <Button type="button" size="sm" variant="outline" onClick={onShowTree}>
-              {t('worktree.manage')}
-            </Button>
-          ) : (
-            <Button type="button" size="sm" variant="outline" onClick={() => void onRefresh()}>
-              {t('board.refresh')}
-            </Button>
-          )}
+    <>
+      <div className="git-session-state">
+        <div role="status">
+          <p>
+            {t(
+              workspace.state === 'ready'
+                ? 'worktree.archivedRetained'
+                : `state.${workspace.state}`,
+            )}
+          </p>
+          <p className="git-hint">
+            {retained ? t(`retained.${retained}`) : t('restore.sendingPaused')}
+          </p>
+          {workspace.retainedPath ? <p className="git-path">{workspace.retainedPath}</p> : null}
         </div>
-      ) : null}
+        {canRestore ? (
+          <Button ref={trigger} type="button" size="sm" onClick={() => setOpen(true)}>
+            <ArchiveRestore data-icon="inline-start" aria-hidden="true" />
+            {t('restore.title')}
+          </Button>
+        ) : workspace.state === 'ready' ? (
+          <Button type="button" size="sm" variant="outline" onClick={onShowTree}>
+            {t('worktree.manage')}
+          </Button>
+        ) : (
+          <Button type="button" size="sm" variant="outline" onClick={() => void onRefresh()}>
+            {t('board.refresh')}
+          </Button>
+        )}
+      </div>
       <Dialog
         open={open}
         onOpenChange={(next) => {
@@ -168,6 +154,6 @@ export function SessionWorktree({
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
