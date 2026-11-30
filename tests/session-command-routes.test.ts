@@ -326,10 +326,10 @@ test(
     const approve = { action: 'approve', revision: second.revision };
     const dismiss = { action: 'dismiss', revision: second.revision };
     assert.equal((await post(endpoint, approve, other.id)).status, 404);
-    const project = store.get('projects', session.projectId);
-    store.update('projects', session.projectId, { path: `${directory}-changed` });
+    const project = store.get('projects', session.projectId!);
+    store.update('projects', session.projectId!, { path: `${directory}-changed` });
     assert.equal((await post(endpoint, approve)).status, 409);
-    store.update('projects', session.projectId, { path: project.path });
+    store.update('projects', session.projectId!, { path: project.path });
     const replies = await Promise.all([post(endpoint, approve), post(endpoint, approve)]);
     assert.deepEqual(
       replies.map((reply) => reply.status),
@@ -471,7 +471,7 @@ test(
     store.sideChats.insert({
       sessionId: side.id,
       parentSessionId: session.id,
-      projectId: side.projectId,
+      projectId: side.projectId!,
       mode: 'discussion',
       contextState: 'none',
       createdAt: now(),

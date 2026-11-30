@@ -1,7 +1,7 @@
 /**
  * @file 从已完成的消息创建同项目独立会话。
  * @implementation 在源会话工作目录读取 SDK 记录并复制到新会话，持久化来源和继承的工作树绑定。
- * @updated 2026-11-30T13:20:00+08:00
+ * @updated 2026-11-30T14:35:00+08:00
  */
 import { lstat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -172,10 +172,16 @@ export class SessionForks {
     { messageId, idempotencyKey: id, rewindFromHead }: SessionForkRequest,
   ) {
     const initial = this.store.sessionSnapshots.read(sourceSessionId);
+    if (!initial.project)
+      throw new AppError('FORK_POINT_UNAVAILABLE', '无项目会话不能创建分支。', 409);
     const message = initial.messages.find((item) => item.id === messageId);
-    const recovered = message && !message.forkAnchor && (await this.restoreLegacyAnchors(initial));
+    const recovered =
+      message &&
+      !message.forkAnchor &&
+      (await this.restoreLegacyAnchors({ ...initial, project: initial.project }));
     const records = recovered ? this.store.sessionSnapshots.read(sourceSessionId) : initial;
     const { session: source, messages, runs, project } = records;
+    if (!project) throw new AppError('FORK_POINT_UNAVAILABLE', '无项目会话不能创建分支。', 409);
     const index = messages.findIndex((message) => message.id === messageId);
     const anchor = messages[index]?.forkAnchor;
     const run = runs.find((item) => item.id === messages[index]?.runId);

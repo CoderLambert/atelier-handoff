@@ -1,7 +1,7 @@
 /**
  * @file 管理同轮规划评审的持久记录与有界等待。
  * @implementation 事务提交后唤醒本进程中的原生调用；批准仅在运行时核对成功批次后兑现。
- * @updated 2026-11-30T03:26:00+08:00
+ * @updated 2026-11-30T14:30:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -60,6 +60,7 @@ export function livePlanTitle(text: string): string | undefined {
 }
 
 function workspaceBinding(store: ReviewStore, session: Session): string {
+  if (!session.projectId) throw stalePlan();
   const { path, available } = store.get('projects', session.projectId);
   if (!available) throw stalePlan();
   const row = store.gitWorktrees.forSession(session.id);

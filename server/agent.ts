@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行、SDK 会话续接、工具生命周期与取消。
  * @implementation 协调 SDK 流、澄清、工具与子任务，将 Telegram 回复归属与运行终态一并保存。
- * @updated 2026-11-30T02:21:28+08:00
+ * @updated 2026-11-30T14:30:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -10,7 +10,6 @@ import { confirmedRtkTrace } from './builtin-rtk.js';
 import type { RtkTrace } from '../shared/rtk-trace.js';
 import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '../shared/bash-execution.js';
-import { channelAssistantProjectId } from '../shared/channels.js';
 import { AppError, now, type Run } from '../shared/types.js';
 import { Store } from './store.js';
 import { PermissionService } from './permissions.js';
@@ -33,9 +32,9 @@ import { canReadToolOutput } from './tool-output-context.js';
 import { NativeBashTasks } from './native-bash.js';
 import { SubagentRun } from './subagent-run.js';
 import { McpSessions } from './extension-mcp.js';
-import { isCurrentProjectSkill, type EnabledMcp } from './extensions.js';
+import type { EnabledMcp } from './extensions.js';
 import type { DesktopBrowserAccess } from './desktop-browser-access.js';
-import { sdkSkillName, type RunSkill } from './run-skills.js';
+import type { RunSkill } from './run-skills.js';
 import { executeSkillPackage } from './skill-package-runtime.js';
 import {
   LiveTurnCoordinator,
@@ -44,15 +43,15 @@ import {
 } from './modules/runs/live-turn-coordinator.js';
 import { finalizeUnfinishedRunTools } from './modules/runs/recovery.js';
 import { createStoredTranscriptLedger } from './modules/runs/run-transcript-ledger.js';
-import {
-  buildControlledSystemPrompt,
-  buildInitialPrompt,
-  RunEnvironment,
-} from './modules/runs/run-environment.js';
+import { buildInitialPrompt, RunEnvironment } from './modules/runs/run-environment.js';
 import { executeSideDiscussion } from './modules/runs/side-discussion.js';
 import { verifiedSideChatInput, withSideChatSeed } from './modules/runs/side-chat-policy.js';
 import { createRunPlanning } from './modules/runs/task-planning.js';
 import { createRunProcessOwner } from './modules/runs/run-process-owner.js';
+import {
+  resolveRunExecutionContext,
+  systemPromptForRun,
+} from './modules/runs/run-execution-scope.js';
 import { resolveRunOutcome, type RunCancelReason } from './modules/runs/run-outcome.js';
 import { RunAcceptanceStop } from './modules/runs/acceptance-stop.js';
 import { consumeSdkStream } from './modules/runs/sdk-stream-consumer.js';
@@ -62,7 +61,7 @@ import { createRunToolHooks } from './modules/runs/tool-hooks.js';
 import { ProjectWrites, ToolInvocationGate } from './modules/runs/tool-invocation-gate.js';
 import { type RunMcpToolHost } from './modules/runs/mcp-tools/index.js';
 import { assembleRunTools } from './modules/runs/live-plan-sdk.js';
-import { hasSkillToolBindingConfig, readSkillToolBindings } from './skill-tool-bindings.js';
+import { readSkillToolBindings } from './skill-tool-bindings.js';
 
 export type { AttachmentImages, LiveInput } from './modules/runs/live-turn-coordinator.js';
 
@@ -207,13 +206,13 @@ export class AgentRunner implements Runner {
     if (native && (run.mode !== 'edit' || run.agent || run.retryOf || process.platform !== 'linux'))
       throw new AppError('NATIVE_EXECUTION_UNAVAILABLE', '此运行不支持本机执行。', 409);
     const automaticApproval = run.approvalMode === 'automatic';
-    const project = this.store.get('projects', run.projectId);
-    const assistant = project.id === channelAssistantProjectId;
-    const approvalInstruction = automaticApproval
-      ? '本轮已启用全工具自动化，应用会自动裁决本轮已授权工具的审批；跨项目 MCP 调用仍需逐次人工审批。按工具返回结果继续任务。'
-      : '本轮按工具操作需要逐次审批。';
-    const workingDirectory = run.workspacePath ?? project.path;
-    const proposal = PlanProposalSdk.forRun(run, this.store, workingDirectory);
+    const execCtx = resolveRunExecutionContext({ store: this.store, run, skills, native });
+    const { runScope, workspaceFree, projectId, assistant, workingDirectory } = execCtx;
+    if (workspaceFree && (native || run.mode !== 'readonly'))
+      throw new AppError('WORKSPACE_FREE_READONLY', '无项目会话仅支持只读运行。', 403);
+    const proposal = workspaceFree
+      ? undefined
+      : PlanProposalSdk.forRun(run, this.store, workingDirectory);
     if (proposal) skills = [];
     const session = this.store.get('sessions', run.sessionId);
     const toolContext = new AsyncLocalStorage<AbortSignal>();
@@ -236,31 +235,7 @@ export class AgentRunner implements Runner {
       if (run.workspacePath) await this.verifyWorkspace?.(run);
       verifyCurrent();
     };
-    const automaticSkills = skills.filter(
-      (skill) => !skill.manual && !skill.global && (!skill.local || native),
-    );
-    const selectedSkills = (run.extensions ?? []).filter(({ kind }) => kind === 'skill');
-    const installedSelections = selectedSkills.filter((skill) =>
-      isCurrentProjectSkill(this.store, project.id, skill),
-    );
-    const skillBindings = installedSelections.flatMap((skill) =>
-      readSkillToolBindings(this.store, project.id, skill.id).map((binding) => ({
-        skill,
-        binding,
-      })),
-    );
-    const weatherEnabled = [
-      ...automaticSkills.filter(({ local }) => !local),
-      ...installedSelections,
-    ].some(
-      (skill) =>
-        skill.name === 'weather' && !hasSkillToolBindingConfig(this.store, project.id, skill.id),
-    );
-    // Share one exact namespace allowlist between the SDK, the tool hook and discovery reporting.
-    const candidates = new Map(automaticSkills.map((skill) => [sdkSkillName(skill), skill]));
-    const packages = new Map(
-      skills.filter((skill) => !skill.local && skill.package).map((skill) => [skill.name, skill]),
-    );
+    const { automaticSkills, skillBindings, weatherEnabled, candidates, packages } = execCtx;
     const skillCalls = new Map<string, RunSkill>();
     const sdkDirectory = join(this.store.directory, 'sdk', session.id);
     const environment = new RunEnvironment({
@@ -281,7 +256,7 @@ export class AgentRunner implements Runner {
     const inherited = session.inheritedMessages ?? [];
     const checkpoint = recovery ? sessionRecoveryContext(run, recovery, inherited) : '';
     const historyContext = recovery
-      ? recentConversationContext(run, recovery.messages, inherited)
+      ? recentConversationContext(run, recovery.messages, inherited, recovery.runs)
       : '';
     if (!proposal && session.sdkSessionId && !resumeExisting)
       this.store.event(run.id, session.id, 'sdk.context_restarted', {
@@ -332,7 +307,8 @@ export class AgentRunner implements Runner {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const commands = new Set<Promise<unknown>>();
     const toolWork = new Map<Promise<unknown>, string | undefined>();
-    const delegate = !assistant && !proposal && process.env.ATELIER_DISABLE_SUBAGENTS !== '1';
+    const delegate =
+      !workspaceFree && !assistant && !proposal && process.env.ATELIER_DISABLE_SUBAGENTS !== '1';
     const sdkSessionId = (resumeExisting && session.sdkSessionId) || randomUUID();
     const acceptance = new RunAcceptanceStop(
       run,
@@ -449,51 +425,62 @@ export class AgentRunner implements Runner {
       getStopSubagent: () => live.stopSubagent,
       cleanError: (error, maxChars) => this.clean(error, maxChars),
     });
-    const { mcpServers, bindingGuidance, mcpInputs, livePlan } = assembleRunTools({
-      run,
-      projectId: project.id,
-      workingDirectory,
-      native,
-      automaticApproval,
-      allowed,
-      verifyCurrent,
-      verifyDispatch,
-      signal,
-      toolSignal,
-      branchSignal: (id) => subagents.branchSignal(id),
-      toolContext,
-      toolWork,
-      commands,
-      sendInsertion: () => turn.sendInsertion(),
-      claimTool: (ticket, name, args) => toolGate.claim(ticket, name, args),
-      finishTool,
-      cleanError: (error) => this.clean(error, Infinity),
-      pagedOutputIds,
-      updatePlan,
-      requestClarification: (question, sdkPromptId) =>
-        acceptance.requestClarification(question, sdkPromptId, presentQuestion),
-      getTool: (id) => this.store.get('tools', id),
-      getExtension: (id) => this.store.get('extensions', id),
-      event: (type, payload) => this.store.event(run.id, session.id, type, payload),
-      approve: (operation, scope) =>
-        this.permissions.request(run, workingDirectory, operation, scope),
-      writeProject,
-      artifacts: runFiles,
-      browserAccess: this.browserAccess,
-      mcp,
-      mcpSessions: this.mcpSessions,
-      skillBindings,
-      readSkillBindings: (id) => readSkillToolBindings(this.store, project.id, id),
-      weatherEnabled,
-      packages,
-      storage: this.store.directory,
-      executePackage: (options) =>
-        executeSkillPackage({ ...options, run, storage: this.store.directory, files: runFiles }),
-      schedules: this.schedules,
-    }, proposal && run.livePlan && {
-      proposal, store: this.store, sdkSessionId, getConnection: () => connection,
-      cancellation: live.cancellation, capability: planning.allowed,
-    });
+    const { mcpServers, bindingGuidance, mcpInputs, livePlan } = assembleRunTools(
+      {
+        run,
+        projectId,
+        runScope,
+        listProjectNames: () => new Map(this.store.list('projects').map((p) => [p.id, p.name])),
+        workingDirectory,
+        native,
+        automaticApproval,
+        allowed,
+        verifyCurrent,
+        verifyDispatch,
+        signal,
+        toolSignal,
+        branchSignal: (id) => subagents.branchSignal(id),
+        toolContext,
+        toolWork,
+        commands,
+        sendInsertion: () => turn.sendInsertion(),
+        claimTool: (ticket, name, args) => toolGate.claim(ticket, name, args),
+        finishTool,
+        cleanError: (error) => this.clean(error, Infinity),
+        pagedOutputIds,
+        updatePlan,
+        requestClarification: (question, sdkPromptId) =>
+          acceptance.requestClarification(question, sdkPromptId, presentQuestion),
+        getTool: (id) => this.store.get('tools', id),
+        getExtension: (id) => this.store.get('extensions', id),
+        event: (type, payload) => this.store.event(run.id, session.id, type, payload),
+        approve: (operation, scope) =>
+          this.permissions.request(run, workingDirectory, operation, scope),
+        writeProject,
+        artifacts: runFiles,
+        browserAccess: this.browserAccess,
+        mcp,
+        mcpSessions: this.mcpSessions,
+        skillBindings,
+        readSkillBindings: (id) =>
+          projectId ? readSkillToolBindings(this.store, projectId, id) : [],
+        weatherEnabled,
+        packages,
+        storage: this.store.directory,
+        executePackage: (options) =>
+          executeSkillPackage({ ...options, run, storage: this.store.directory, files: runFiles }),
+        schedules: this.schedules,
+      },
+      proposal &&
+        run.livePlan && {
+          proposal,
+          store: this.store,
+          sdkSessionId,
+          getConnection: () => connection,
+          cancellation: live.cancellation,
+          capability: planning.allowed,
+        },
+    );
     if (bindingGuidance.length)
       this.store.event(run.id, session.id, 'skill.tools_resolved', { entries: bindingGuidance });
     const localTools = (names: string[]) =>
@@ -517,23 +504,27 @@ export class AgentRunner implements Runner {
         config: run.config,
         modelId,
         signal,
-        skills,
+        skills: workspaceFree ? [] : skills,
         automaticSkills,
         privateDirectory: await proposal?.prepare(),
-        attachments: allowed('attachments')
-          ? {
-              ids: run.attachmentIds,
-              file: (id) => this.files.attachmentFile(id, session.id),
-              clean: (error) => this.clean(error),
-            }
-          : undefined,
-        rtk: this.rtk && { binary: this.rtk.binary, home: join(this.store.directory, 'rtk') },
+        attachments:
+          !workspaceFree && allowed('attachments')
+            ? {
+                ids: run.attachmentIds,
+                file: (id) => this.files.attachmentFile(id, session.id),
+                clean: (error) => this.clean(error),
+              }
+            : undefined,
+        rtk:
+          !workspaceFree && this.rtk
+            ? { binary: this.rtk.binary, home: join(this.store.directory, 'rtk') }
+            : undefined,
       });
       const finishBashTaskForRun = (task: Parameters<typeof finishBashTask>[0]) =>
         finishBashTask(task, sdkTemp);
       const hooks = createRunToolHooks({
         run,
-        projectId: project.id,
+        projectId: projectId ?? '',
         sessionId: session.id,
         workingDirectory,
         native,
@@ -584,7 +575,8 @@ export class AgentRunner implements Runner {
           ...(run.config.effort ? { effort: run.config.effort } : {}),
           ...buildRunSdkToolOptions({
             native,
-            read: allowed('read') || documentPaths.size > 0,
+            read: !workspaceFree && (allowed('read') || documentPaths.size > 0),
+            workspaceFree,
             delegate,
             exploreTools,
             workerTools,
@@ -610,16 +602,21 @@ export class AgentRunner implements Runner {
           ...(proposal
             ? {}
             : {
-                systemPrompt: buildControlledSystemPrompt(
-                  approvalInstruction,
+                systemPrompt: systemPromptForRun({
+                  workspaceFree,
+                  automaticApproval,
                   delegate,
                   planGuidance,
                   assistant,
-                ),
+                }),
               }),
           ...(native ? nativeSdkOptions(planGuidance) : {}),
           hooks: proposal
-            ? { ...hooks, PostToolBatch: livePlan?.postBatch, UserPromptSubmit: acceptance.hooks.UserPromptSubmit }
+            ? {
+                ...hooks,
+                PostToolBatch: livePlan?.postBatch,
+                UserPromptSubmit: acceptance.hooks.UserPromptSubmit,
+              }
             : { ...hooks, ...acceptance.hooks },
           spawnClaudeCodeProcess: processOwner.spawnClaudeCodeProcess,
         },
@@ -631,7 +628,7 @@ export class AgentRunner implements Runner {
           native,
           mode: run.mode,
           proposal: Boolean(proposal),
-          selectedSkill: !proposal && selectedSkills.length > 0,
+          selectedSkill: !proposal && execCtx.hasSelectedSkill,
           projectInstructions: native ? projectInstructionContext(workingDirectory) : '',
           checkpoint,
           historyContext:
@@ -657,7 +654,9 @@ export class AgentRunner implements Runner {
         sessionId: session.id,
         configKey,
         resumeExisting,
-        planHandoff: livePlan?.intentionalStop ?? (proposal && ((result) => proposal.isHandoff(result, sdkSessionId))),
+        planHandoff:
+          livePlan?.intentionalStop ??
+          (proposal && ((result) => proposal.isHandoff(result, sdkSessionId))),
         initialModel: modelId,
         initialCost: resumeExisting ? (session.sdkCostTotal ?? null) : 0,
         signal,

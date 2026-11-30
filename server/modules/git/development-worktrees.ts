@@ -1,7 +1,7 @@
 /**
  * @file 绑定开发会话与实际 Git 工作目录。
  * @implementation 协调工作树创建、切换、查询与写租约预留，将路径守卫和回收/恢复流程委托给独立子模块。
- * @updated 2026-11-30T13:20:00+08:00
+ * @updated 2026-11-30T14:30:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -100,8 +100,12 @@ export class DevelopmentWorktrees {
     };
   }
 
+  private projectFor(session: Session) {
+    if (!session.projectId) throw gitError('WORKTREE_MISSING', '无项目会话没有工作目录。', 404);
+    return this.store.get('projects', session.projectId);
+  }
   directory(session: Session) {
-    const project = this.store.get('projects', session.projectId);
+    const project = this.projectFor(session);
     const row = this.records.forSession(session.id);
     return row ? this.path(project, row) : project.path;
   }
@@ -128,7 +132,7 @@ export class DevelopmentWorktrees {
       this.assertUnlocked(path);
     };
     return {
-      projectId: session.projectId,
+      projectId: this.projectFor(session).id,
       sessionId: session.id,
       workspaceId,
       path,
@@ -230,12 +234,11 @@ export class DevelopmentWorktrees {
   }
 
   async sessionWorkspace(session: Session) {
-    const row = this.records.forSession(session.id);
-    return row && this.state(this.store.get('projects', session.projectId), row);
+    const row = session.projectId ? this.records.forSession(session.id) : undefined;
+    return row ? this.state(this.projectFor(session), row) : undefined;
   }
-
   async resolveSession(session: Session) {
-    const project = this.store.get('projects', session.projectId);
+    const project = this.projectFor(session);
     const row = this.records.forSession(session.id);
     const path = row ? this.path(project, row) : project.path;
     this.assertUnlocked(path);
@@ -547,7 +550,7 @@ export class DevelopmentWorktrees {
   async archive(session: Session) {
     const row = this.records.forSession(session.id);
     if (row?.mode !== 'linked' || !this.allArchived(row)) return this.sessionWorkspace(session);
-    const project = this.store.get('projects', session.projectId);
+    const project = this.projectFor(session);
     const workspace = await this.state(project, row);
     if (workspace.state !== 'ready') return workspace;
     try {

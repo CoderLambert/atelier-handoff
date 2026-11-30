@@ -1,7 +1,7 @@
 /**
  * @file 使用 Drizzle 按会话读取完整快照所需的数据库记录。
  * @implementation 按会话索引实现恢复读取并在完整快照中复用，另处理可见附件、审批、最近事件和游标。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2026-11-30T14:20:00+08:00
  */
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -40,17 +40,16 @@ export function sessionSnapshotRepository(db: BetterSQLite3Database): SessionSna
       const sessionRow = db.select().from(schema.sessions).where(eq(schema.sessions.id, id)).get();
       if (!sessionRow) throw new AppError('NOT_FOUND', '记录不存在或已删除。', 404);
       const session = decodeRecord(records.sessions, sessionRow);
-      const projectRow = db
-        .select()
-        .from(schema.projects)
-        .where(eq(schema.projects.id, session.projectId))
-        .get();
-      if (!projectRow) throw new AppError('NOT_FOUND', '记录不存在或已删除。', 404);
+      const projectRow = session.projectId
+        ? db.select().from(schema.projects).where(eq(schema.projects.id, session.projectId)).get()
+        : undefined;
+      if (session.projectId && !projectRow)
+        throw new AppError('NOT_FOUND', '记录不存在或已删除。', 404);
       const attachments = schema.attachments;
       const events = schema.events;
       return {
         session,
-        project: decodeRecord(records.projects, projectRow),
+        project: projectRow ? decodeRecord(records.projects, projectRow) : null,
         ...readRecovery(id),
         subagents: db
           .select()

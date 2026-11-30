@@ -1,7 +1,7 @@
 /**
  * @file 管理会话创建、归档、恢复、智能体升级和删除。
  * @implementation 在事务中按项目与草稿来源复用新会话编号。归档、恢复和删除时复核资源占用并提交状态及清理记录。
- * @updated 2026-11-30T13:20:00+08:00
+ * @updated 2026-11-30T14:20:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
@@ -73,7 +73,7 @@ export function createSessionLifecycle({
 }: SessionLifecycleOptions) {
   async function create(
     input: {
-      projectId: string;
+      projectId?: string | null;
       agentRevisionId?: string;
       title?: string;
       origin?: 'schedule';
@@ -81,12 +81,15 @@ export function createSessionLifecycle({
     },
     persist?: (session: Session) => void,
   ) {
-    const project = store.get('projects', input.projectId);
-    await resolveProjectPath(project.path, '', { directory: true });
+    const targetProjectId = input.projectId ?? null;
+    if (!targetProjectId && input.agentRevisionId)
+      throw new AppError('AGENT_PROJECT_REQUIRED', '无项目会话不能绑定项目智能体。', 400);
+    const project = targetProjectId ? store.get('projects', targetProjectId) : null;
+    if (project) await resolveProjectPath(project.path, '', { directory: true });
     const session: Session = {
       id: input.draftId ?? randomUUID(),
       ...(input.draftId ? { createdFromDraft: true } : {}),
-      projectId: project.id,
+      projectId: project ? project.id : null,
       title: input.title?.trim() || '新会话',
       ...(input.origin ? { origin: input.origin } : {}),
       status: 'active',
@@ -94,7 +97,10 @@ export function createSessionLifecycle({
       createdAt: now(),
       updatedAt: now(),
       draft:
-        nativeExecution && !input.agentRevisionId && project.id !== channelAssistantProjectId
+        project &&
+        nativeExecution &&
+        !input.agentRevisionId &&
+        project.id !== channelAssistantProjectId
           ? { ...emptyDraft(), mode: 'edit', executionPreference: 'native-v1' }
           : emptyDraft(),
       ...(input.agentRevisionId ? { agentRevisionId: input.agentRevisionId } : {}),
@@ -109,7 +115,7 @@ export function createSessionLifecycle({
         }
         if (existing) {
           if (
-            existing.projectId !== project.id ||
+            existing.projectId !== (project ? project.id : null) ||
             !existing.createdFromDraft ||
             store.sideChats.get(existing.id)
           )
@@ -117,9 +123,9 @@ export function createSessionLifecycle({
           return existing;
         }
       }
-      if (input.agentRevisionId) agents.requireReady(project.id, input.agentRevisionId);
+      if (project && input.agentRevisionId) agents.requireReady(project.id, input.agentRevisionId);
       store.put('sessions', session);
-      if (project.id !== channelAssistantProjectId) {
+      if (project && project.id !== channelAssistantProjectId) {
         store.projectSessionRefs.attach(project.id, session.id, session.createdAt);
       }
       persist?.(session);
@@ -131,6 +137,8 @@ export function createSessionLifecycle({
   function fork(id: string, input: Parameters<SessionForks['create']>[1]) {
     if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
     operations.assertAvailable(id);
+    if (!store.get('sessions', id).projectId)
+      throw new AppError('FORK_UNAVAILABLE', '无项目会话不能创建分支。', 409);
     if (store.sideChats.get(id))
       throw new AppError('SIDE_CHAT_FORK_UNAVAILABLE', '侧聊来源会话不能创建分支。', 409);
     return forks.create(id, input);
@@ -140,6 +148,7 @@ export function createSessionLifecycle({
     const session = store.transaction(() => {
       const current = store.get('sessions', id);
       if (
+        !current.projectId ||
         current.status !== 'active' ||
         operations.isDeleting(id) ||
         current.agentRevisionId !== revisionId ||
@@ -163,6 +172,8 @@ export function createSessionLifecycle({
 
   async function restore(current: Session, input: GitRestoreRequest) {
     operations.assertAvailable(current.id);
+    if (!current.projectId)
+      throw new AppError('WORKTREE_UNAVAILABLE', '无项目会话不支持工作树恢复。', 409);
     if (store.sideChats.get(current.id)?.promoted === false)
       throw new AppError('SIDE_CHAT_WORKTREE_UNAVAILABLE', '请通过侧聊管理独立工作树。', 409);
     const session = await worktrees.restore(current, input);
@@ -178,6 +189,17 @@ export function createSessionLifecycle({
     if (update.status && store.sideChats.get(id)?.promoted === false)
       throw new AppError('SIDE_CHAT_STATUS_UNAVAILABLE', '未转正的侧聊不能归档或恢复。', 409);
     if (update.status === 'archived') terminals.assertSessionIdle(id);
+    if (!prior.projectId && update.draft) {
+      if (
+        update.draft.mode !== 'readonly' ||
+        update.draft.executionPreference === 'native-v1' ||
+        update.draft.approvalMode === 'automatic' ||
+        update.draft.contextPaths.length > 0 ||
+        update.draft.attachmentIds.length > 0 ||
+        (update.draft.extensionSelections?.length ?? 0) > 0
+      )
+        throw new AppError('WORKSPACE_FREE_READONLY', '无项目会话仅支持只读文本草稿。', 403);
+    }
     if (update.draft?.executionPreference === 'native-v1')
       assertNativeExecution(nativeExecution, prior, update.draft.mode, update.draft.approvalMode);
     if (
@@ -205,8 +227,9 @@ export function createSessionLifecycle({
       ...update,
       updatedAt: update.title || update.status ? now() : prior.updatedAt,
     });
-    const workspace =
-      update.status === 'archived'
+    const workspace = !session.projectId
+      ? undefined
+      : update.status === 'archived'
         ? await worktrees.archive(session)
         : update.status === 'active'
           ? await worktrees.sessionWorkspace(session)

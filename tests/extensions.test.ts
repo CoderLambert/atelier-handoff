@@ -293,7 +293,7 @@ test('shared MCP is explicit, versioned, and not editable from another project',
     data: folder,
     runnerFactory: (store) => ({
       start(run, _prompt, mcp = []) {
-        started.push({ projectId: run.projectId, extensionIds: mcp.map(({ id }) => id) });
+        started.push({ projectId: run.projectId!, extensionIds: mcp.map(({ id }) => id) });
         store.update('runs', run.id, { status: 'completed' });
       },
       stop() {},

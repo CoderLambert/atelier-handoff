@@ -1,7 +1,7 @@
 /**
  * @file 实现侧聊创建、冻结上下文、模式切换和转正。
  * @implementation 在 SQLite 事务内核对归属与幂等性，首次打开可复用同一父会话的侧聊，否则校验模型路线并冻结上下文。
- * @updated 2026-11-30T13:20:00+08:00
+ * @updated 2026-11-30T14:35:00+08:00
  */
 import { channelAssistantProjectId } from '../../../shared/channels.js';
 import type { DevelopmentCreate } from '../../../shared/git-workbench.js';
@@ -67,6 +67,7 @@ export function createSideChats({
   function parent(id: string) {
     const session = store.get('sessions', id);
     if (
+      !session.projectId ||
       session.projectId === channelAssistantProjectId ||
       session.creatingFork ||
       store.sideChats.get(id)?.promoted === false
@@ -115,7 +116,7 @@ export function createSideChats({
     return store.transaction(() => {
       assertWritable(parentId);
       assertWritable(id);
-      const { session: source } = parent(parentId);
+      const { session: source, project } = parent(parentId);
       const replay = store.sideChats.get(id);
       if (replay) {
         if (
@@ -137,7 +138,7 @@ export function createSideChats({
       if (source.status !== 'active')
         throw new AppError('SESSION_ARCHIVED', '请先恢复来源会话。', 409);
       if (input.reuseExisting) {
-        const [existing] = store.sideChats.listThreads(parentId, source.projectId);
+        const [existing] = store.sideChats.listThreads(parentId, project.id);
         if (existing) return existing;
       }
       const config = { ...gateway.effectiveConfig() };
@@ -176,7 +177,7 @@ export function createSideChats({
       const chat: SideChatRecord = {
         sessionId: id,
         parentSessionId: source.id,
-        projectId: source.projectId,
+        projectId: project.id,
         mode: 'discussion',
         createdAt,
         promoted: false,
@@ -214,7 +215,9 @@ export function createSideChats({
       if (chat.promoted) return publicSession(session);
       assertIdle(id);
       store.sideChats.promote(id);
-      store.projectSessionRefs.attach(session.projectId, session.id, session.createdAt);
+      if (session.projectId) {
+        store.projectSessionRefs.attach(session.projectId, session.id, session.createdAt);
+      }
       const promoted = store.put('sessions', { ...session, updatedAt: now() });
       store.event(`session-${id}`, id, 'session.updated', { parentSessionId: parentId });
       return publicSession(promoted);

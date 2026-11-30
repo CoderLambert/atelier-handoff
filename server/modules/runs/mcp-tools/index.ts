@@ -1,17 +1,19 @@
 /**
  * @file 装配运行的 Atelier MCP 工具并统一处理 SDK 工具回执。
  * @implementation 从注册 schema 派生票据解析器，在取消作用域内核验执行；独立装配获批规划的受控工具。
- * @updated 2026-11-30T04:01:45+08:00
+ * @updated 2026-11-30T14:25:00+08:00
  */
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { channelAssistantProjectId } from '../../../../shared/channels.js';
+import { isWorkspaceFreeScope, resolveRunScope } from '../../../../shared/run-scope.js';
 import { callMcp } from '../../../extension-mcp.js';
 import { customOutputSummary, modelOutputSummary } from '../../../tool-output-context.js';
 import { registerBrowserTools } from './browser-tools.js';
 import { registerBuiltinTools, registerWeatherAndCommand } from './builtin-tools.js';
 import { registerExtensionTools, registerSkillBindings } from './extension-tools.js';
 import { registerScheduleTools } from './schedule-tools.js';
+import { registerWorkspaceFreeTools } from './workspace-free-tools.js';
 import type {
   CustomToolRegistrar,
   McpTools,
@@ -118,6 +120,7 @@ function createCustomTool(
 export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callMcp = callMcp) {
   const mcpTools: McpTools = [];
   const mcpInputs = new Map<string, ParseMcpInput>();
+  const runScope = host.runScope ?? resolveRunScope(host.run);
   if (host.run.projectId === channelAssistantProjectId)
     return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance: [], mcpInputs };
   const registration: ToolRegistration = {
@@ -126,6 +129,11 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
     reason: z.string().min(1).max(1000),
     mcpTools,
   };
+  if (isWorkspaceFreeScope(runScope)) {
+    registerWorkspaceFreeTools(host, registration);
+    keepMcpInputs(mcpInputs, mcpTools, 'atelier');
+    return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance: [], mcpInputs };
+  }
   registerBuiltinTools(host, registration);
   if (host.run.purpose === 'plan-proposal') {
     // Registration creates parsers even for filtered tools; only retain dispatched tools.
@@ -159,10 +167,11 @@ export function buildPlanEditTools(host: RunMcpToolHost) {
       await host.verifyDispatch();
       return host.approve({ ...operation, requireManual: true }, signal);
     },
-    writeProject: (effect) => host.writeProject(async () => {
-      await host.verifyDispatch();
-      return effect();
-    }),
+    writeProject: (effect) =>
+      host.writeProject(async () => {
+        await host.verifyDispatch();
+        return effect();
+      }),
   };
   const mcpInputs = new Map<string, ParseMcpInput>();
   const registration: ToolRegistration = {
@@ -176,5 +185,9 @@ export function buildPlanEditTools(host: RunMcpToolHost) {
   const operations = new Set(['write_file', 'edit_file', 'delete_file', 'run_command']);
   const tools = registration.mcpTools.filter(({ name }) => operations.has(name));
   keepMcpInputs(mcpInputs, tools, planEditServerName);
-  return { servers: runMcpServers(tools, planEditServerName), names: tools.map(({ name }) => name), mcpInputs };
+  return {
+    servers: runMcpServers(tools, planEditServerName),
+    names: tools.map(({ name }) => name),
+    mcpInputs,
+  };
 }

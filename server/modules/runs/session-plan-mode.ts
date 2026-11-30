@@ -1,7 +1,7 @@
 /**
  * @file 管理桌面会话规划模式及忙时待生效意图。
  * @implementation 在接受消息和写入会话模式时复核版本；旧队列不会读取或修改该意图。
- * @updated 2026-11-30T03:26:00+08:00
+ * @updated 2026-11-30T14:20:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { channelAssistantProjectId } from '../../../shared/channels.js';
@@ -14,6 +14,7 @@ type ModeScope = Pick<Store, 'sideChats'>;
 
 export function supportsSessionPlan(store: ModeScope, session: Session): boolean {
   return (
+    session.projectId !== null &&
     session.projectId !== channelAssistantProjectId &&
     !session.origin &&
     !session.creatingFork &&

@@ -1,7 +1,7 @@
 /**
  * @file 装配 SDK 工具、委派和权限策略。
  * @implementation 本机信任的宿主权限请求直接允许，受控运行保持拒绝回退；提案运行独立装配调查工具和权限回调。
- * @updated 2026-11-30T12:00:00+08:00
+ * @updated 2026-11-30T14:55:00+08:00
  */
 import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk';
 import { nativeWorkTools } from '../../native-harness.js';
@@ -10,6 +10,7 @@ import { draftTools, exitPlanTool, proposalPrompt } from './plan-proposal-sdk.js
 interface SdkTools {
   native: boolean;
   read: boolean;
+  workspaceFree?: boolean;
   delegate: boolean;
   exploreTools: string[];
   workerTools: string[];
@@ -23,6 +24,7 @@ interface SdkTools {
 export function buildRunSdkToolOptions({
   native,
   read,
+  workspaceFree = false,
   delegate,
   exploreTools,
   workerTools,
@@ -39,6 +41,38 @@ export function buildRunSdkToolOptions({
     strictMcpConfig: true,
     mcpServers,
   };
+  if (workspaceFree)
+    return {
+      ...base,
+      tools: [],
+      skills: [],
+      plugins: [],
+      disallowedTools: [
+        'Read',
+        'Glob',
+        'Grep',
+        'Bash',
+        'TaskStop',
+        'Write',
+        'Edit',
+        'NotebookEdit',
+        'WebFetch',
+        'WebSearch',
+        'Agent',
+        'Task',
+        'Skill',
+        ...planning.disabledNativeTools,
+      ],
+      permissionMode: 'default',
+      canUseTool: async (toolName, input) =>
+        toolName === 'mcp__atelier__list_cross_project_scheduled_tasks'
+          ? { behavior: 'allow', updatedInput: input }
+          : {
+              behavior: 'deny',
+              message: '无项目会话仅允许使用受控只读工具。',
+            },
+      persistSession: true,
+    };
   if (proposalPermission)
     return {
       ...base,

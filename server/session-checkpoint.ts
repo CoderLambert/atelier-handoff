@@ -1,8 +1,9 @@
 /**
  * @file 从持久化会话历史生成跨轮恢复检查点。
  * @implementation 按会话和执行范围形成有界的用户要求、来源与操作摘要，直接复用无状态工具证据投影而不依赖停滞观察状态机。
- * @updated 2026-11-27T19:48:00+08:00
+ * @updated 2026-11-30T14:25:00+08:00
  */
+import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '../shared/run-scope.js';
 import type { InheritedMessage, Message, Run, ToolCall } from '../shared/types.js';
 import {
   checkpointToolRecord,
@@ -16,20 +17,25 @@ type RecoveryRows = {
   messages: readonly Message[];
   tools: readonly ToolCall[];
 };
-type Scope = Pick<Run, 'id' | 'projectId' | 'sessionId' | 'executor' | 'agent'>;
+type Scope = Pick<Run, 'id' | 'projectId' | 'runScope' | 'sessionId' | 'executor' | 'agent'>;
 type Receipt = Pick<ProgressEvidence, 'runId' | 'toolCallId' | 'tool' | 'outcome'>;
 
 /** Rows are in persistent insertion order, also when timestamps tie. */
 function previousRuns(current: Scope, runs: readonly Run[]): Run[] {
+  const currentScopeKey = runScopeKey(resolveRunScope(current));
   const prior: Run[] = [];
   for (const run of runs) {
     if (
       run.id === current.id &&
       run.sessionId === current.sessionId &&
-      run.projectId === current.projectId
+      runScopeKey(resolveRunScope(run)) === currentScopeKey
     )
       return prior;
-    if (run.sessionId !== current.sessionId || run.projectId !== current.projectId) continue;
+    if (
+      run.sessionId !== current.sessionId ||
+      runScopeKey(resolveRunScope(run)) !== currentScopeKey
+    )
+      continue;
     if (
       current.executor !== 'native-v1' &&
       ((run.executor ?? 'project-v1') !== (current.executor ?? 'project-v1') ||
@@ -96,7 +102,8 @@ export function sessionRecoveryContext(
   inherited: readonly InheritedMessage[] = [],
 ): string {
   const runs = previousRuns(current, rows.runs);
-  if (!runs.length && !inherited.length) return '';
+  const effectiveInherited = isWorkspaceFreeScope(resolveRunScope(current)) ? [] : inherited;
+  if (!runs.length && !effectiveInherited.length) return '';
   const ids = new Set(runs.map(({ id }) => id));
   const messages = groupRows(
     rows.messages.filter(({ role }) => role === 'user'),
@@ -133,7 +140,7 @@ export function sessionRecoveryContext(
     tool,
     outcome,
   });
-  for (const message of inherited) {
+  for (const message of effectiveInherited) {
     if (message.role !== 'user') continue;
     if (message.text.length > 768) shortened = true;
     requests.add({
@@ -221,6 +228,7 @@ export function recentConversationContext(
   current: Scope,
   messages: readonly Message[],
   inherited: readonly InheritedMessage[],
+  runs?: readonly Run[],
 ): string {
   const limit = 96 * 1024;
   const notice = '仅恢复最近的对话片段。较早的完整记录可在会话中查看。\n';
@@ -245,13 +253,23 @@ export function recentConversationContext(
     }
     return false;
   };
+  const compatibleRunIds = runs
+    ? new Set(previousRuns(current, runs).map(({ id }) => id))
+    : undefined;
+  const effectiveInherited = isWorkspaceFreeScope(resolveRunScope(current)) ? [] : inherited;
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
-    if (m && m.sessionId === current.sessionId && m.runId !== current.id && !append(m))
+    if (
+      m &&
+      m.sessionId === current.sessionId &&
+      m.runId !== current.id &&
+      (!compatibleRunIds || compatibleRunIds.has(m.runId)) &&
+      !append(m)
+    )
       return notice + lines.reverse().join('\n\n');
   }
-  for (let i = inherited.length - 1; i >= 0; i--) {
-    const m = inherited[i];
+  for (let i = effectiveInherited.length - 1; i >= 0; i--) {
+    const m = effectiveInherited[i];
     if (m && !append(m)) return notice + lines.reverse().join('\n\n');
   }
   return lines.reverse().join('\n\n');

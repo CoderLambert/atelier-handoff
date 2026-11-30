@@ -1,7 +1,7 @@
 /**
  * @file 注册 Skill 工具绑定、包脚本和运行选中的 MCP 工具。
  * @implementation 在调用期间重新解析项目授权和扩展版本，通过统一 MCP 执行器接入绑定与外部工具。
- * @updated 2026-11-27T22:35:00+08:00
+ * @updated 2026-11-30T14:35:00+08:00
  */
 import { existsSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
@@ -345,6 +345,12 @@ export function registerExtensionTools(host: ExtensionToolHost, registration: To
                   ];
             let plan;
             if (args.stage === 'execute') {
+              if (!run.projectId)
+                throw new AppError(
+                  'WORKSPACE_FREE_READONLY',
+                  '无项目运行不支持扩展技能状态。',
+                  403,
+                );
               const state = join(storage, 'skill-state', run.projectId, skill.id);
               const request = await readProjectText(state, `requests/${input}.json`, 65_000);
               const parsed = z

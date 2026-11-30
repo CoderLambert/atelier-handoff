@@ -1,9 +1,10 @@
 /**
  * @file 解析运行的智能体、Skill、MCP 和浏览器授权范围。
  * @implementation 解析扩展与浏览器授权并生成可复核的授权指纹，独立助手不继承扩展或浏览器授权。
- * @updated 2026-11-29T03:00:49+08:00
+ * @updated 2026-11-30T14:25:00+08:00
  */
 import { channelAssistantProjectId } from '../../../shared/channels.js';
+import { isWorkspaceFreeScope, runScopeKey, type RunScope } from '../../../shared/run-scope.js';
 import { AppError, type Session } from '../../../shared/types.js';
 import type { AgentProfiles } from '../../agent-profiles.js';
 import { agentCapabilitiesFor, resolveAgentExtensions } from '../../agent-scope.js';
@@ -26,7 +27,7 @@ export function prepareRunScope({
   inheritance,
   skills,
   browserAccess,
-  projectId,
+  runScope,
   session,
   request,
   discussion = false,
@@ -41,16 +42,32 @@ export function prepareRunScope({
   inheritance: Pick<SkillInheritance, 'snapshot'>;
   skills: SkillScope;
   browserAccess: Pick<DesktopBrowserAccess, 'read'>;
-  projectId: string;
+  runScope: RunScope;
   session: Session;
   request: SessionMessageInput;
   discussion?: boolean;
   executor: Executor;
   retryOf: string | null;
-  workspacePath: string;
+  workspacePath: string | null;
   binding: Pick<WorktreeRecord, 'id' | 'branch'> | undefined;
   allowedSkillIds?: ReadonlySet<string>;
 }) {
+  const scopeKey = runScopeKey(runScope);
+  if (isWorkspaceFreeScope(runScope)) {
+    if (request.slashSelectionId || request.extensionSelections.length)
+      throw new AppError('EXTENSION_SLASH_MISMATCH', '无项目运行不支持扩展或斜杠技能。', 403);
+    const scope = fingerprint(JSON.stringify({ runScope: scopeKey }));
+    const resolved = () => ({ skills: [] as RunSkill[], browserRevision: undefined, scope });
+    return {
+      revision: undefined,
+      capabilities: undefined,
+      bundle: null,
+      resolvedInput: request.text,
+      initialScope: resolved,
+      recheckScope: resolved,
+    };
+  }
+  const projectId = runScope.projectId;
   const revision = session.agentRevisionId
     ? agents.requireReady(projectId, session.agentRevisionId)
     : undefined;
@@ -125,6 +142,7 @@ export function prepareRunScope({
       policy?.available && policy.enabled ? (policy.revision ?? undefined) : undefined;
     const scope = fingerprint(
       JSON.stringify({
+        runScope: scopeKey,
         agent: revision?.id,
         used: currentBundle?.used,
         mcp: currentBundle?.mcp,

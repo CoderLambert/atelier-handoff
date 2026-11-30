@@ -1,10 +1,11 @@
 /**
  * @file 定义提交会话消息和持久队列意图的校验契约。
  * @implementation 共用请求 schema，记录排队时的授权指纹，并兼容旧队列记录中可选的执行器、Skill 范围和 Skill ID。
- * @updated 2026-11-27T02:25:28+08:00
+ * @updated 2026-11-30T14:25:00+08:00
  */
 import { z } from 'zod';
 import { channelQueueRouteSchema } from '../../../shared/channels.js';
+import { runScopeSchema } from '../../../shared/run-scope.js';
 import { composerTextLimit } from '../../../shared/message-quotes.js';
 import { runScheduleMetaSchema } from '../../../shared/schedules.js';
 import { reasoningEfforts } from '../../../shared/types.js';
@@ -34,6 +35,7 @@ export const queuedIntent = z.object({
   request: sessionMessageInput,
   model: gatewayModelId,
   scope: z.string(),
+  runScope: runScopeSchema.optional(),
   executor: executorSchema.optional(),
   skillScope: z.string().optional(),
   skillIds: z.array(z.string().uuid()).optional(),

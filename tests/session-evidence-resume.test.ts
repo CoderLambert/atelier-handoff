@@ -380,8 +380,7 @@ for (const scenario of scenarios)
       const legacy = snapshotSchema.parse(await http(`/api/sessions/${session.id}`));
       assert.equal(legacy.session.sdkConfigKey, legacyKey);
       assert.ok(legacy.messages.every(({ forkAnchor }) => forkAnchor?.configKey === legacyKey));
-      if (scenario.managed) assert.notEqual(first.session.sdkConfigKey, legacyKey);
-      else assert.equal(first.session.sdkConfigKey, legacyKey);
+      assert.notEqual(first.session.sdkConfigKey, legacyKey);
 
       let targetSessionId = session.id;
       let resumeSdkSessionId = sdkSessionId;
@@ -526,9 +525,7 @@ for (const scenario of scenarios)
       const second = snapshotSchema.parse(await http(`/api/sessions/${targetSessionId}`));
       if (scenario.resumes) assert.equal(second.session.sdkSessionId, resumeSdkSessionId);
       else assert.notEqual(second.session.sdkSessionId, resumeSdkSessionId);
-      if (scenario.managed || !scenario.resumes)
-        assert.notEqual(second.session.sdkConfigKey, legacyKey);
-      else assert.equal(second.session.sdkConfigKey, legacyKey);
+      assert.notEqual(second.session.sdkConfigKey, legacyKey);
       assert.equal(second.messages.length, scenario.fork ? 2 : 4);
       assert.equal(second.messages.at(-1)?.text, finalReply);
       assert.ok(

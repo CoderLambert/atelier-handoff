@@ -1,7 +1,7 @@
 /**
  * @file 管理人工终端的会话归属和生命周期。
  * @implementation 协调终端进程、票据、工作树占用及清理，报告活动进程供重启判断。
- * @updated 2026-12-08T12:00:00+00:00
+ * @updated 2026-11-30T14:20:00+08:00
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
@@ -108,6 +108,7 @@ export class TerminalManager {
     const session = this.options.store.get('sessions', sessionId);
     if (creating) {
       this.assertSupported();
+      if (!session.projectId) throw terminalError('TERMINAL_UNAVAILABLE', 403);
       if (this.options.isSessionDeleting(sessionId)) throw terminalError('SESSION_DELETING');
       if (session.creatingFork) throw terminalError('FORK_NOT_READY');
       if (session.status !== 'active') throw terminalError('SESSION_ARCHIVED');
@@ -142,6 +143,7 @@ export class TerminalManager {
     rows = 24,
   ): TerminalInstance {
     const session = this.session(sessionId);
+    if (!session.projectId) throw terminalError('TERMINAL_UNAVAILABLE', 403);
     return new TerminalInstance({
       runtimeId: this.runtimeId,
       terminalId,

@@ -1,11 +1,12 @@
 /**
  * @file 定义运行 MCP 工具宿主与注册器共享契约。
  * @implementation 打破 mcp-tools 桶文件与各子注册模块间的仅类型循环依赖，保持单一权威类型来源。
- * @updated 2026-11-27T15:10:00+08:00
+ * @updated 2026-11-30T14:25:00+08:00
  */
 import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { createSdkMcpServer } from '@anthropic-ai/claude-agent-sdk';
 import type { z } from 'zod';
+import type { RunScope } from '../../../../shared/run-scope.js';
 import type {
   AgentCapability,
   Extension,
@@ -40,7 +41,9 @@ export type CustomToolRegistrar = <S extends z.ZodRawShape>(
 
 export interface RunMcpToolHost {
   run: Run;
-  projectId: string;
+  projectId: string | null;
+  runScope?: RunScope;
+  listProjectNames?: () => Map<string, string>;
   workingDirectory: string;
   native: boolean;
   automaticApproval: boolean;

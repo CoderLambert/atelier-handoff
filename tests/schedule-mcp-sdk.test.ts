@@ -172,7 +172,7 @@ test(
       for (const id of ['toolu_invalid', 'toolu_unknown']) {
         assert.equal(receipts.get(id)?.is_error, true, id);
       }
-      const tasks = schedules.list({ projectId: run.projectId });
+      const tasks = schedules.list({ projectId: run.projectId! });
       assert.equal(tasks.length, 2);
       const intervalTask = tasks.find(({ title }) => title === 'Interval fixture');
       const dailyTask = tasks.find(({ title }) => title === 'Daily fixture');

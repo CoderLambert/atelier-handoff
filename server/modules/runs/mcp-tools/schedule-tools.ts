@@ -1,7 +1,7 @@
 /**
  * @file 注册定时任务管理与跨会话触发相关的内置 MCP 工具。
  * @implementation 允许会话内 Agent 列出、创建、更新、删除、按需触发或查询定时任务运行结果；涉及高权限写任务时强制走人工审批并传递链路深度防环。
- * @updated 2026-11-27T15:10:00+08:00
+ * @updated 2026-11-30T14:35:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '../../../../shared/errors.js';
@@ -21,7 +21,7 @@ import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
 export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRegistration) {
   const { schedules, run, projectId, approve, toolSignal, verifyCurrent, automaticApproval } = host;
-  if (!schedules) return;
+  if (!schedules || !projectId) return;
   const { custom, mcpTools } = registration;
 
   mcpTools.push(

@@ -1,8 +1,9 @@
 /**
  * @file 判定已排队消息的实时插入兼容性并跟踪回执。
  * @implementation 对照冻结配置和当前工具范围；保持原 native runner 插入、派发、确认和失败释放回调。
- * @updated 2026-11-26T23:20:03+08:00
+ * @updated 2026-11-30T14:25:00+08:00
  */
+import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '../../../shared/run-scope.js';
 import { AppError, type AppConfig, type Run } from '../../../shared/types.js';
 import type { Runner } from '../../agent.js';
 import { magpieModel } from '../../magpie-models.js';
@@ -40,7 +41,9 @@ export function createLiveInsertion({
     if (run.sideChat || run.livePlan) return undefined;
     const parsed = queuedIntent.safeParse(item.intent);
     if (!parsed.success || parsed.data.channelRoute) return undefined;
-    const { request, model, scope, skillScope, executor = 'project-v1' } = parsed.data;
+    const { request, model, scope, runScope, skillScope, executor = 'project-v1' } = parsed.data;
+    const activeScope = resolveRunScope(run);
+    if (runScope && runScopeKey(runScope) !== runScopeKey(activeScope)) return undefined;
     if (executor === 'native-v1' && !nativeExecution) return undefined;
     const usesMagpie = magpieModel(model) !== undefined;
     if (usesMagpie && current.magpieEnabled !== true) return undefined;
@@ -62,10 +65,11 @@ export function createLiveInsertion({
       !request.extensionSelections.length &&
       !/^\s*[/!]/u.test(request.text);
     if (!compatible || runner.canInsertNow?.(run.id) === false) return 'priority';
+    if (isWorkspaceFreeScope(activeScope)) return 'live';
     const session = store.get('sessions', run.sessionId);
     if (!skillScope) return 'priority';
     return skillScope ===
-      skills.automatic(skills.context(run.projectId, session, executor === 'native-v1'))
+      skills.automatic(skills.context(activeScope.projectId, session, executor === 'native-v1'))
       ? 'live'
       : 'priority';
   }

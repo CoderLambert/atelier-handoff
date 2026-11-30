@@ -1,7 +1,7 @@
 /**
  * @file 管理运行时 Skill 包资源与脚本执行。
  * @implementation 校验包内路径，读取文本资源，写入临时包目录并通过受控 Python 执行器发布允许的产物。
- * @updated 2026-11-27T22:10:00+08:00
+ * @updated 2026-11-30T14:35:00+08:00
  */
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -71,9 +71,10 @@ export async function executeSkillPackage(options: {
   try {
     const root = join(scratch, 'package');
     const output = join(scratch, 'output');
-    const state = options.search
-      ? join(storage, 'skill-state', run.projectId, skill.id)
-      : join(scratch, 'state');
+    const state =
+      options.search && run.projectId
+        ? join(storage, 'skill-state', run.projectId, skill.id)
+        : join(scratch, 'state');
     for (const dir of [root, output, state]) await mkdir(dir, { recursive: true, mode: 0o700 });
     await writeSkillPackage(root, skill.package);
     options.validate();

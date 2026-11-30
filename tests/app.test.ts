@@ -1142,7 +1142,7 @@ test('repeated stop and shutdown preserve the first cancellation and finalize on
     const run = runData();
     const at = now();
     store.put('projects', {
-      id: run.projectId,
+      id: run.projectId!,
       name: 'fixture',
       path: project,
       branch: '',

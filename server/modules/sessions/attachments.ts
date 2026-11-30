@@ -1,7 +1,7 @@
 /**
  * @file 管理会话附件上传和移除的操作边界。
  * @implementation 复核绑定智能体能力，在读取上传流期间阻止会话删除，并保护排队消息引用。
- * @updated 2026-11-26T23:20:03+08:00
+ * @updated 2026-11-30T14:20:00+08:00
  */
 import { AppError, type Attachment } from '../../../shared/types.js';
 import type { AgentProfiles } from '../../agent-profiles.js';
@@ -26,6 +26,8 @@ export function createSessionAttachments({
   return {
     upload(id: string, readUpload: () => Promise<Attachment>) {
       const session = store.get('sessions', id);
+      if (!session.projectId)
+        throw new AppError('WORKSPACE_FREE_READONLY', '无项目会话不支持上传附件。', 403);
       if (
         session.agentRevisionId &&
         !agents

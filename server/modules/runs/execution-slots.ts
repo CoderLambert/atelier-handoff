@@ -1,7 +1,7 @@
 /**
  * @file 判定活动运行和目录占用。
  * @implementation 按会话、重叠目录和全局运行数检查执行槽，为工作树保留原运行、审批、队列与分支保护。
- * @updated 2026-11-27T20:10:00+08:00
+ * @updated 2026-11-30T14:25:00+08:00
  */
 import { AppError, type Session } from '../../../shared/types.js';
 import type { Store } from '../../store.js';
@@ -22,24 +22,25 @@ export function createExecutionSlots({
 }) {
   const sameSessionRunning = (id: string) => store.repos.runs.hasActiveBySession(id);
 
-  function assertExecutionSlot(sessionId: string, path: string) {
+  function assertExecutionSlot(sessionId: string, path: string | null) {
     const side = store.sideChats.get(sessionId);
     const discussion = side?.mode === 'discussion' && !side.promoted;
-    if (!discussion) assertUnlocked(path);
+    if (path !== null && !discussion) assertUnlocked(path);
     const active = store.repos.runs.listActive();
     if (
       active.some((run) => {
+        if (run.sessionId === sessionId) return true;
+        if (path === null || !run.projectId) return false;
         const other = run.workspacePath ?? store.get('projects', run.projectId).path;
         return (
-          run.sessionId === sessionId ||
-          (!discussion &&
-            run.sideChat?.mode !== 'discussion' &&
-            ((path !== other && directoriesOverlap(path, other)) ||
-              (path === other && run.sideChat?.mode === 'project' && run.mode === 'edit') ||
-              (path === other &&
-                side?.mode === 'project' &&
-                !side.promoted &&
-                store.gitWorktrees.forSession(sessionId)?.mode === 'linked')))
+          !discussion &&
+          run.sideChat?.mode !== 'discussion' &&
+          ((path !== other && directoriesOverlap(path, other)) ||
+            (path === other && run.sideChat?.mode === 'project' && run.mode === 'edit') ||
+            (path === other &&
+              side?.mode === 'project' &&
+              !side.promoted &&
+              store.gitWorktrees.forSession(sessionId)?.mode === 'linked'))
         );
       })
     )
@@ -56,14 +57,21 @@ export function createExecutionSlots({
     const sessions = new Set(
       store
         .list('sessions')
-        .filter((session) => directoriesOverlap(path, directory(session)))
+        .filter(
+          (session) => session.projectId !== null && directoriesOverlap(path, directory(session)),
+        )
         .map((session) => session.id),
     );
     return (
       store.repos.runs
         .listActive()
-        .some((run) =>
-          directoriesOverlap(path, run.workspacePath ?? store.get('projects', run.projectId).path),
+        .some(
+          (run) =>
+            run.projectId !== null &&
+            directoriesOverlap(
+              path,
+              run.workspacePath ?? store.get('projects', run.projectId).path,
+            ),
         ) ||
       store.repos.permissions
         .listPending()

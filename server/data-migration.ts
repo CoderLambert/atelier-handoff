@@ -1,7 +1,7 @@
 /**
  * @file 将旧工作区迁入另一个本机数据目录。
  * @implementation 独占并备份来源，核对工作树和多提交操作及其恢复证据，阻止未完成或证据不一致的迁移，再验证并发布目标目录。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2026-11-30T14:30:00+08:00
  */
 import { createHash } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
@@ -303,9 +303,10 @@ async function validateStaged(path: string) {
     const sessionIds = new Set(sessions.map(({ id }) => id));
     const runIds = new Set(runs.map(({ id }) => id));
     if (
-      sessions.some(({ projectId }) => !projectIds.has(projectId)) ||
+      sessions.some(({ projectId }) => projectId !== null && !projectIds.has(projectId)) ||
       runs.some(
-        ({ projectId, sessionId }) => !projectIds.has(projectId) || !sessionIds.has(sessionId),
+        ({ projectId, sessionId }) =>
+          (projectId !== null && !projectIds.has(projectId)) || !sessionIds.has(sessionId),
       )
     )
       throw new Error('旧版项目、会话或运行的引用不完整。');

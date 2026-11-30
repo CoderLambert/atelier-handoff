@@ -1,7 +1,7 @@
 /**
  * @file 编排开发工作树的回收、恢复与启动对账流程。
  * @implementation 复用幂等骨架、快照校验与临时目录清理，安全推进工作树回收、快照恢复和中断恢复。
- * @updated 2026-11-27T12:45:00-06:00
+ * @updated 2026-11-30T14:30:00+08:00
  */
 import type {
   GitRestoreRequest,
@@ -256,6 +256,7 @@ export async function restoreWorktree(
   const row = ctx.store.gitWorktrees.forSession(session.id);
   if (!row || row.mode !== 'linked')
     throw gitError('WORKTREE_MISSING', '此会话没有可恢复的工作树。', 404);
+  if (!session.projectId) throw gitError('WORKTREE_MISSING', '无项目会话没有可恢复的工作树。', 404);
   const project = ctx.store.get('projects', session.projectId);
   const requestHash = fingerprint(
     JSON.stringify([project.id, 'restore', session.id, input.branch]),

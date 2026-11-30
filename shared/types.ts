@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台核心业务类型并重导出分域契约。
  * @implementation 描述项目、会话、运行、消息及核心记录表结构，同时保留分域后的错误、模型、扩展和智能体兼容导出。
- * @updated 2026-11-30T02:21:28+08:00
+ * @updated 2026-11-30T14:20:00+08:00
  */
 import type { TaskPlanningPolicy } from './task-planning.js';
 import type { AgentProfile, AgentRevision, AgentRunInfo, Mode } from './agents.js';
@@ -14,6 +14,7 @@ import type { AppConfig, ReasoningEffort } from './models.js';
 import type { RunTranscript, TranscriptPart } from './ordered-transcript.js';
 import type { RunRequestTiming } from './request-timing.js';
 import type { RtkTrace } from './rtk-trace.js';
+import type { RunScope } from './run-scope.js';
 import type { RunScheduleMeta } from './schedules.js';
 import type { LivePlan, PlanProposal, SessionPlanMode } from './session-commands.js';
 
@@ -69,7 +70,7 @@ export interface SessionForkOrigin {
 
 export interface Session {
   id: string;
-  projectId: string;
+  projectId: string | null;
   agentRevisionId?: string;
   fork?: SessionForkOrigin;
   inheritedMessages?: InheritedMessage[];
@@ -124,7 +125,8 @@ export interface Run {
   inputScope?: string;
   id: string;
   sessionId: string;
-  projectId: string;
+  projectId: string | null;
+  runScope?: RunScope;
   prompt: string;
   status: RunStatus;
   mode: Mode;

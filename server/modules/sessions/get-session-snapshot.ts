@@ -1,7 +1,7 @@
 /**
  * @file 组合会话快照和会话级操作状态。
  * @implementation 在同一读取事务内装配有序记录、智能体升级资格与活动运行对应的队列动作。
- * @updated 2026-11-21T01:00:00+08:00
+ * @updated 2026-11-30T14:20:00+08:00
  */
 import type {
   AgentCard,
@@ -28,11 +28,16 @@ export function createGetSessionSnapshot(dependencies: SnapshotDependencies) {
         runs,
         messages,
       } = records;
-      const agent = session.agentRevisionId
-        ? dependencies.boundAgent(session.projectId, session.agentRevisionId)
-        : undefined;
+      const agent =
+        session.projectId && session.agentRevisionId
+          ? dependencies.boundAgent(session.projectId, session.agentRevisionId)
+          : undefined;
       const latest =
-        agent?.issues.length && session.status === 'active' && !runs.length && !messages.length
+        session.projectId &&
+        agent?.issues.length &&
+        session.status === 'active' &&
+        !runs.length &&
+        !messages.length
           ? dependencies.latestAgent(session.projectId, agent.id)
           : undefined;
       const active = runs.find(

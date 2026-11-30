@@ -1,7 +1,7 @@
 /**
  * @file 注册会话读取、生命周期、消息与附件路由。
  * @implementation 先处理列表和分支创建，再验证会话就绪后将子路径交给各自适配器。
- * @updated 2026-11-30T13:20:00+08:00
+ * @updated 2026-11-30T14:30:00+08:00
  */
 import { z } from 'zod';
 import { channelAssistantProjectId } from '../../../shared/channels.js';
@@ -65,7 +65,9 @@ export function createSessionRoutes({
                   ? projectRefs
                     ? projectRefs.has(s.id)
                     : s.projectId === projectId
-                  : referenced!.has(s.id) || s.projectId === channelAssistantProjectId) &&
+                  : referenced!.has(s.id) ||
+                    s.projectId === null ||
+                    s.projectId === channelAssistantProjectId) &&
                 (url.searchParams.get('includeArchived') === 'true' || s.status === 'active'),
             )
             .map(publicSession)
@@ -93,13 +95,17 @@ export function createSessionRoutes({
       throw new AppError('FORK_NOT_READY', '分支仍在创建，请稍后重试。', 409, true);
     if (parts.length === 3 && method === 'GET') {
       const initial = snapshot(id);
-      const restored = await forks.restoreLegacyAnchors(initial);
+      const restored = initial.project
+        ? await forks.restoreLegacyAnchors({ ...initial, project: initial.project })
+        : false;
       const records = restored ? snapshot(id) : initial;
-      const workspace = await worktrees.sessionWorkspace(records.session);
+      const workspace = records.session.projectId
+        ? await worktrees.sessionWorkspace(records.session)
+        : undefined;
       return json(res, {
         ...records,
         ...(workspace ? { workspace } : {}),
-        ...(store.sideChats.get(id) ? { canFork: false } : {}),
+        ...(!records.session.projectId || store.sideChats.get(id) ? { canFork: false } : {}),
       });
     }
     const hidden = store.sideChats.get(id)?.promoted === false;

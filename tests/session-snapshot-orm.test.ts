@@ -193,7 +193,7 @@ function records(session: Session, position: number): { [K in ScopedTable]: Tabl
     artifacts: {
       id: id('artifact'),
       sessionId: session.id,
-      projectId: session.projectId,
+      projectId: session.projectId!,
       runId,
       name: `result-${position}.md`,
       mime: 'text/markdown',
@@ -292,7 +292,7 @@ test('HTTP snapshots retain v5 contents, rowid order, attachment visibility, que
       const oldRevision: AgentRevision = {
         id: randomUUID(),
         agentId: randomUUID(),
-        projectId: first.projectId,
+        projectId: first.projectId!,
         version: 1,
         config: {
           name: 'Frozen agent',

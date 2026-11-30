@@ -1,7 +1,7 @@
 /**
  * @file 提供会话快捷切换的筛选与相邻导航规则。
  * @implementation 以最近更新和 ID 稳定排序，搜索标题与项目，归档可检索但不参与连续切换。
- * @updated 2026-11-26T20:00:00+08:00
+ * @updated 2026-11-30T14:55:00+08:00
  */
 import type { Project, Session } from '../../../shared/types.js';
 
@@ -23,7 +23,10 @@ export function sessionSwitchItems(
   const filter = query.trim().toLocaleLowerCase();
   return sessions
     .filter((session) => !session.creatingFork)
-    .map((session) => ({ session, projectName: names.get(session.projectId) ?? '' }))
+    .map((session) => ({
+      session,
+      projectName: session.projectId ? (names.get(session.projectId) ?? '') : '',
+    }))
     .filter(({ session, projectName }) =>
       `${session.title}\n${projectName}`.toLocaleLowerCase().includes(filter),
     )

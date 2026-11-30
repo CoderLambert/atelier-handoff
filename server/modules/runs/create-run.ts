@@ -1,10 +1,16 @@
 /**
  * @file 接收消息并创建会话运行。
  * @implementation 复核远程路由和独立助手权限，按队列、重试和请求解析执行器，记录并传递可撤销的通道授权。
- * @updated 2026-11-29T04:09:58+08:00
+ * @updated 2026-11-30T14:25:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { channelAssistantProjectId, type ChannelQueueRoute } from '../../../shared/channels.js';
+import {
+  isWorkspaceFreeScope,
+  resolveRunScope,
+  runScopeKey,
+  type RunScope,
+} from '../../../shared/run-scope.js';
 import { requireChannelQueueRoute } from '../channels/queue-route.js';
 import {
   AppError,
@@ -86,7 +92,7 @@ interface CreateRunOptions {
   isSessionDeleting(id: string): boolean;
   isSessionConfiguring?(id: string): boolean;
   sameSessionRunning(id: string): boolean;
-  assertExecutionSlot(sessionId: string, path: string): void;
+  assertExecutionSlot(sessionId: string, path: string | null): void;
   insertionAction(item: PendingSessionMessage, run: Run): InsertionMode | undefined;
   queueChanged(sessionId: string): void;
   wakeQueue(): void;
@@ -169,6 +175,31 @@ export function createRunStarter({
       Boolean(channelRoute || input.scheduleMeta || (!sideChat?.promoted && command)),
       session,
     );
+    const binding = session.projectId ? store.gitWorktrees.forSession(session.id) : undefined;
+    const runScope: RunScope = session.projectId
+      ? { kind: 'workspace', projectId: session.projectId, worktreeId: binding?.id ?? null }
+      : { kind: 'workspace_free' };
+    const workspaceFree = isWorkspaceFreeScope(runScope);
+    if (workspaceFree) {
+      if (
+        input.mode !== 'readonly' ||
+        input.executionPreference === 'native-v1' ||
+        input.approvalMode === 'automatic' ||
+        input.contextPaths.length > 0 ||
+        input.attachmentIds.length > 0 ||
+        input.extensionSelections.length > 0 ||
+        input.slashSelectionId !== undefined ||
+        input.purpose !== undefined ||
+        command !== undefined ||
+        channelRoute !== undefined ||
+        input.scheduleMeta !== undefined
+      )
+        throw new AppError(
+          'WORKSPACE_FREE_READONLY',
+          '无项目会话仅支持只读对话与跨项目只读查询，不开放项目文件、扩展或写操作。',
+          403,
+        );
+    }
     const assistant = session.projectId === channelAssistantProjectId;
     if (
       assistant &&
@@ -242,8 +273,14 @@ export function createRunStarter({
       throw new AppError('AUTOMATION_BUDGET_INVALID', '费用上限适用于本轮全工具自动化。', 400);
     if (session.status !== 'active')
       throw new AppError('SESSION_ARCHIVED', '请先恢复归档会话。', 409);
-    const project = store.get('projects', session.projectId);
+    if (retryOf) {
+      const priorRun = store.get('runs', retryOf);
+      if (runScopeKey(resolveRunScope(priorRun)) !== runScopeKey(runScope))
+        throw new AppError('RUN_SCOPE_MISMATCH', '重试运行的执行范围与原运行不一致。', 409);
+    }
+    const project = workspaceFree ? null : store.get('projects', runScope.projectId);
     const canDeferLease = Boolean(
+      !workspaceFree &&
       (channelRoute?.sourceId || (sideChat && !sideChat.promoted)) &&
       !pending &&
       !retryOf &&
@@ -252,14 +289,15 @@ export function createRunStarter({
     const isLeaseBusy = (error: unknown) =>
       error instanceof AppError && error.code === 'GIT_DIRECTORY_BUSY';
     let leaseBusy = false;
-    const workspacePath = discussion
-      ? project.path
-      : await worktrees.resolveSession(session).catch((error: unknown) => {
-          if (!canDeferLease || !isLeaseBusy(error)) throw error;
-          leaseBusy = true;
-          return worktrees.directory(session);
-        });
-    const binding = store.gitWorktrees.forSession(session.id);
+    const workspacePath = !project
+      ? null
+      : discussion
+        ? project.path
+        : await worktrees.resolveSession(session).catch((error: unknown) => {
+            if (!canDeferLease || !isLeaseBusy(error)) throw error;
+            leaseBusy = true;
+            return worktrees.directory(session);
+          });
     const { revision, capabilities, bundle, resolvedInput, initialScope, recheckScope } =
       prepareRunScope({
         agents,
@@ -267,7 +305,7 @@ export function createRunStarter({
         inheritance,
         skills,
         browserAccess,
-        projectId: project.id,
+        runScope,
         session,
         request,
         discussion,
@@ -335,12 +373,13 @@ export function createRunStarter({
       if (usingMagpie) requireMagpieEnabled();
       assertNotConfiguring();
       side?.validate();
-      if (!discussion && checkLease) worktrees.assertUnlocked(workspacePath);
+      if (workspacePath !== null && !discussion && checkLease)
+        worktrees.assertUnlocked(workspacePath);
       const latest = store.get('sessions', sessionId);
       if (latest.status !== 'active') throw new AppError('SESSION_ARCHIVED', '会话已归档。', 409);
       if (latest.agentRevisionId !== session.agentRevisionId)
         throw new AppError('AGENT_CHANGED', '会话的智能体版本已变化，请重试。', 409);
-      if (revision) agents.requireReady(project.id, revision.id);
+      if (project && revision) agents.requireReady(project.id, revision.id);
       planInput.validate(latest);
       return latest;
     };
@@ -383,6 +422,7 @@ export function createRunStarter({
           request,
           model,
           scope: planned.scope,
+          runScope,
           executor,
           skillScope: bundle?.skillScope,
           skillIds: planned.skills.map(({ id }) => id),
@@ -430,7 +470,7 @@ export function createRunStarter({
         true,
       );
     const { context, images } =
-      request.contextPaths.length || request.attachmentIds.length
+      workspacePath !== null && (request.contextPaths.length || request.attachmentIds.length)
         ? await loadMessageContext({
             files,
             sessionId,
@@ -451,7 +491,9 @@ export function createRunStarter({
     }
     const promptMessageId = randomUUID();
     const run: Run = {
-      ...(!discussion && (binding || command || side || livePlan) ? { workspacePath } : {}),
+      ...(workspacePath !== null && !discussion && (binding || command || side || livePlan)
+        ? { workspacePath }
+        : {}),
       ...(livePlan && { livePlan: { phase: 'planning', revisions: [] } }),
       ...(side && { sideChat: side.metadata, literalInitialPrompt: true as const }),
       ...(command?.kind === 'implement-plan' ? { literalInitialPrompt: true as const } : {}),
@@ -459,7 +501,8 @@ export function createRunStarter({
       ...(channelRoute ? { channelRouteRevision: channelRoute.routeRevision } : {}),
       id: randomUUID(),
       sessionId,
-      projectId: project.id,
+      projectId: project ? project.id : null,
+      runScope,
       prompt: request.text,
       mode: request.mode,
       executor,
@@ -493,7 +536,8 @@ export function createRunStarter({
         throw new AppError(queueScopeChanged, '智能体、扩展或浏览器授权已变化。请重新发送。', 409);
       if (shouldQueue()) return sendToQueue(latest);
       try {
-        if (!discussion && canDeferLease) worktrees.assertUnlocked(workspacePath);
+        if (workspacePath !== null && !discussion && canDeferLease)
+          worktrees.assertUnlocked(workspacePath);
         assertExecutionSlot(sessionId, workspacePath);
       } catch (error) {
         if (
@@ -507,7 +551,7 @@ export function createRunStarter({
           return sendToQueue(latest);
         throw error;
       }
-      command?.accept?.(workspacePath);
+      if (workspacePath !== null) command?.accept?.(workspacePath);
       if (pending) {
         if (reviewScope) {
           validateReview();
@@ -523,7 +567,7 @@ export function createRunStarter({
       }
       if (currentScope.browserRevision) run.browserRevision = currentScope.browserRevision;
       run.taskPlanning =
-        assistant || discussion
+        workspaceFree || assistant || discussion
           ? { mode: 'off' }
           : resolveTaskPlanning(store.repos.taskPlanning.read(), model, run.agent);
       store.put('runs', run);
@@ -547,7 +591,10 @@ export function createRunStarter({
         const sources = store.repos.telegram.batches.members(channelRoute.sourceId);
         if (sources.length > 1)
           store.event(run.id, sessionId, 'telegram.text_batch', {
-            sources: sources.map(({ updateId, sourceMessageId }) => ({ updateId, sourceMessageId })),
+            sources: sources.map(({ updateId, sourceMessageId }) => ({
+              updateId,
+              sourceMessageId,
+            })),
           });
       }
       return undefined;
@@ -582,7 +629,7 @@ export function createRunStarter({
         ? () => {
             if (side) validateSession();
             else validateChannelRoute?.();
-            if (revision) agents.requireReady(project.id, revision.id);
+            if (project && revision) agents.requireReady(project.id, revision.id);
           }
         : undefined,
       images,

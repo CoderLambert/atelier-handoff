@@ -1,8 +1,9 @@
 /**
  * @file 解码旧版 SQLite 快照记录。
  * @implementation 校验 JSON 字段和记录主键，保留已有可选字段，读取失败返回脱敏错误。
- * @updated 2026-11-21T01:00:00+08:00
+ * @updated 2026-11-30T14:20:00+08:00
  */
+import { runScopeSchema } from '../../../shared/run-scope.js';
 import { taskPlanningPolicySchema } from '../../../shared/task-planning.js';
 import { z } from 'zod';
 import { contextUsageSchema } from '../../../shared/context-usage.js';
@@ -77,7 +78,7 @@ export const records = {
   }),
   sessions: obj({
     ...identity,
-    projectId: str,
+    projectId: str.nullable(),
     title: str,
     status: z.enum(['active', 'archived']),
     agentRevisionId: str.optional(),
@@ -130,7 +131,8 @@ export const records = {
     transcript: runTranscriptSchema.optional(),
     taskPlanning: taskPlanningPolicySchema.optional(),
     ...scoped,
-    projectId: str,
+    projectId: str.nullable(),
+    runScope: runScopeSchema.optional(),
     prompt: str,
     mode,
     status: z.enum([

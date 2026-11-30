@@ -1,7 +1,7 @@
 /**
  * @file 管理会话附件、交付物与工具结果的本地原件。
  * @implementation 限定文件类型、大小和路径，在写入前后核对发布范围，读取时复核原件指纹，同时管理附件、工具回执和 SDK Bash 日志。
- * @updated 2026-11-28T19:47:32+08:00
+ * @updated 2026-11-30T14:30:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { constants, mkdirSync, writeFileSync } from 'node:fs';
@@ -336,6 +336,8 @@ export class FileRecords {
     mime: string,
   ): Promise<Artifact> {
     this.checkPublication?.(name);
+    if (!run.projectId)
+      throw new AppError('WORKSPACE_FREE_READONLY', '无项目会话不支持发布项目交付物。', 403);
     const artifact: Artifact = {
       id: randomUUID(),
       runId: run.id,
@@ -405,6 +407,8 @@ export class FileRecords {
       const tool = this.store.get('tools', id);
       const run = this.store.get('runs', tool.runId);
       const session = this.store.get('sessions', tool.sessionId);
+      if (!run.projectId)
+        throw new AppError('WORKSPACE_FREE_READONLY', '无项目会话不支持保存工具输出到项目。', 403);
       const project = this.store.get('projects', run.projectId);
       const assertCurrent = () => {
         signal?.throwIfAborted();
