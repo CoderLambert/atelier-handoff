@@ -400,7 +400,10 @@ export const chat = {
     '可从会话顶部使用新版智能体。',
     'You can switch to the new agent version at the top of the session.',
   ],
+  'composer.openCommands': ['添加或调用命令', 'Add or run a command'],
   'composer.upload': ['上传附件', 'Upload attachment'],
+  'composer.uploadPlanUnavailable': ['用 /plan off 退出规划模式后可上传附件', 'Use /plan off to leave Plan mode before uploading attachments'],
+  'composer.uploadPlanRunning': ['请先完成或停止当前规划，再退出规划模式上传附件', 'Finish or stop planning, then leave Plan mode to upload attachments'],
   'composer.uploadHint': [
     '上传 XLS、XLSX、PDF、DOCX、文本或 PNG、JPEG 图片',
     'Upload XLS, XLSX, PDF, DOCX, text, or PNG and JPEG images',

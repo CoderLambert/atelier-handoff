@@ -13,9 +13,10 @@ import { commandError } from './session-command-errors';
 
 export type SessionCommandsHandle = ReturnType<typeof useSessionCommands>;
 
-export function SessionCommandOverlay({ commands, commandArgument, transient, statusId, onExit, blockedInput, blockedRun }: {
+export function SessionCommandOverlay({ commands, commandArgument, pickedPlan, transient, statusId, onExit, blockedInput, blockedRun }: {
   commands?: SessionCommandsHandle;
   commandArgument?: string;
+  pickedPlan: boolean;
   transient: boolean;
   statusId: string;
   onExit: () => void;
@@ -25,11 +26,12 @@ export function SessionCommandOverlay({ commands, commandArgument, transient, st
   const { t } = useUiTranslation('chat');
   if (!commands) return null;
   const { planMode, planPending, commandError: error, target } = commands;
-  if (commandArgument === undefined && !planPending && !planMode?.pending && target === 'off' && !error) return null;
+  if (commandArgument === undefined && !pickedPlan && !planPending && !planMode?.pending && target === 'off' && !error) return null;
   const errorText = error?.status === 'tooLong' ? t('draft.tooLong') : error?.status === 'error'
     ? commandError(error.cause, t('commands.planFailed'), t) : '';
   const hint = errorText || (planPending ? t('commands.planPending')
     : commandArgument !== undefined ? t(commands.canSubmit(commandArgument) ? 'commands.planUsage' : 'commands.planBlocked')
+    : pickedPlan ? t('commands.planUsage')
     : blockedInput ? t('commands.planTextOnly')
     : blockedRun && target === 'on' ? t('commands.planWaitRun')
     : target === 'on' ? t('commands.planReadOnlyHelp') : '');
@@ -41,7 +43,7 @@ export function SessionCommandOverlay({ commands, commandArgument, transient, st
         ) : planMode?.mode === 'on' ? <Badge variant="info">{t('commands.modeActive')}</Badge> : null}
         {hint ? <span className={cn('text-xs', errorText ? 'text-destructive' : 'text-muted-foreground')}>{hint}</span> : null}
       </div>
-      {transient && commandArgument !== undefined ? (
+      {transient && (commandArgument !== undefined || pickedPlan) ? (
         <Button type="button" size="icon-xs" variant="ghost" aria-label={t('commands.close')}
           title={t('commands.close')} disabled={planPending} onClick={onExit}>
           <X aria-hidden="true" />

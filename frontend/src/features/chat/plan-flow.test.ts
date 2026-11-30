@@ -272,6 +272,42 @@ test(
           `${String(error)}\n${errors.join('\n')}\n${await page.locator('body').innerText()}`,
         );
       });
+      await editor.fill('/file');
+      const attachment = page.getByRole('option', { name: /上传附件.*\/file/u });
+      await attachment.waitFor();
+      const slashChooser = page.waitForEvent('filechooser');
+      await editor.press('Enter');
+      assert.equal((await slashChooser).isMultiple(), true);
+      await editor.fill(draft.text);
+      const launcher = page.getByRole('button', { name: '添加或调用命令', exact: true });
+      await launcher.click();
+      assert.equal(await launcher.getAttribute('aria-expanded'), 'true');
+      assert.equal(await editor.textContent(), draft.text);
+      const toolbarChooser = page.waitForEvent('filechooser');
+      await attachment.click();
+      assert.equal((await toolbarChooser).isMultiple(), true);
+      assert.equal(await launcher.getAttribute('aria-expanded'), 'false');
+      assert.equal(await editor.textContent(), draft.text);
+      await editor.fill('/plan /');
+      assert.equal(await page.getByRole('listbox').count(), 0);
+      await launcher.press('Enter');
+      await attachment.waitFor();
+      assert.equal(await editor.evaluate((root) => root === document.activeElement), true);
+      await editor.press('Escape');
+      assert.equal(await launcher.getAttribute('aria-expanded'), 'false');
+      assert.equal(await editor.textContent(), '/plan /');
+      await launcher.click();
+      const planDraftChooser = page.waitForEvent('filechooser');
+      await editor.press('Enter');
+      assert.equal((await planDraftChooser).isMultiple(), true);
+      assert.equal(await editor.textContent(), draft.text);
+      await launcher.click();
+      await page.getByRole('option', { name: /规划方案/ }).click();
+      await editor.fill('plan syntax was edited');
+      await editor.press('Enter');
+      assert.equal(requests.length, 0);
+      await editor.press('Escape');
+      assert.equal(await editor.textContent(), draft.text);
       const highlights = () => editor.evaluate((root) => Array.from(
         CSS.highlights.get('atelier-composer-command')?.values() ?? [],
         (range) => range instanceof Range && root.contains(range.commonAncestorContainer) ? range.toString() : '',
@@ -293,6 +329,11 @@ test(
       await page.getByText('规划中', { exact: true }).waitFor();
       assert.equal(await editor.innerText(), draft.text);
       assert.deepEqual(requests[0]?.body, { mode: 'on', expectedVersion: null });
+      await launcher.click();
+      await attachment.waitFor();
+      assert.equal(await attachment.getAttribute('aria-disabled'), 'true');
+      assert.match(await attachment.innerText(), /退出规划模式后可上传附件/u);
+      await editor.press('Escape');
       await editor.press('Enter');
       await page.getByRole('alert').filter({ hasText: '草稿已保留' }).waitFor();
       assert.equal(await editor.innerText(), draft.text);
@@ -339,6 +380,11 @@ test(
       const preview = page.getByRole('region', { name: '方案预览', exact: true });
       await preview.getByRole('heading', { name: 'Immutable older Markdown' }).waitFor();
       assert.equal(await editor.evaluate((node) => node === document.activeElement), true);
+      await launcher.click();
+      await attachment.waitFor();
+      assert.equal(await attachment.getAttribute('aria-disabled'), 'true');
+      assert.match(await attachment.innerText(), /先完成或停止当前规划/u);
+      await editor.press('Escape');
       await page.getByRole('button', { name: '关闭此方案预览' }).click();
       await page.evaluate('window.fixture.refresh()');
       assert.equal(await preview.count(), 0);

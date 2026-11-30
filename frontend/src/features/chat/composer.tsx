@@ -7,7 +7,7 @@ import { ComposerRunStatus } from './composer-run-status';
 import { ComposerStopButton } from './composer-stop-button';
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, Plus } from 'lucide-react';
 import { composerTextLimit, formatMessageText } from '@shared/message-quotes';
 import type { Draft, ReasoningEffort, Run } from '@shared/types';
 import type { SideChatMode } from '@shared/side-chat';
@@ -109,6 +109,10 @@ export function Composer({
   );
   const pickerKeyHandlerRef = useRef<ExtensionPickerHandle>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const commandLauncher = useRef<HTMLButtonElement>(null);
+  const commandMenuId = useId();
+  const [commandMenuOpen, setCommandMenuOpen] = useState(false);
+  const closeCommandMenu = useCallback(() => setCommandMenuOpen(false), []);
   const sendLock = useRef(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [error, setError] = useState<ComposerError>();
@@ -135,6 +139,9 @@ export function Composer({
   const planBlockedInput = planningNext && hasNonPlanInput(draft);
   const contextAllowed = !discussion && contextCapability && !planningNext;
   const attachmentsAllowed = !planningNext && (discussion || attachmentCapability);
+  const planAttachmentHint = planningNext && attachmentCapability
+    ? planningNow ? 'composer.uploadPlanRunning' : 'composer.uploadPlanUnavailable'
+    : undefined;
   const directoryAvailable = discussion || directoryReady;
   const canPickContext = contextAllowed && directoryAvailable && !archived && !submitting;
   const insertRunId = sideChatMode || planningNow || planningNext ? undefined : insertableRunId;
@@ -176,7 +183,7 @@ export function Composer({
     imageOnly: discussion,
     archived,
     submitting,
-    onNotice: (key) => setError({ type: 'notice', key }),
+    onNotice: (key) => setError({ type: 'notice', key: key === 'composer.attachmentsDisabled' ? planAttachmentHint ?? key : key }),
     onError: (error) => setError({ type: 'attachment', error }),
   });
   const enhancement = useTextEnhancement({
@@ -231,12 +238,22 @@ export function Composer({
     disabled: editorDisabled,
     consumeCompletion: (event) => {
       // An exact bare /plan is a mode command, not a request to expand its completion.
-      if (event.key === 'Enter' && commandInput.command) return false;
+      if (event.key === 'Enter' && commandInput.command && !commandMenuOpen) return false;
       return pickerKeyHandlerRef.current?.handleKeyDown(event) ?? false;
     },
-    onEscape: commandInput.transient ? exitCommandMode : undefined,
+    onEscape: commandInput.transient && !commandMenuOpen ? exitCommandMode : undefined,
     onSubmit: (runId) => void submit(runId),
   });
+  const launcherDisabled = !input || editorDisabled || submitting || keymap.composing;
+  function leaveTemporaryCommand() {
+    if (!commandInput.transient) return;
+    commandInput.clear();
+    commands?.clearError();
+  }
+  const openUpload = uploadDisabled ? undefined : () => {
+    leaveTemporaryCommand();
+    fileInput.current?.click();
+  };
   const temporaryText = commandInput.transient ? commandInput.text : null;
   const controlledText = subscribeDraft ? null : draft.text;
   const controlledReferences = subscribeDraft ? undefined : draft.composerReferences;
@@ -336,6 +353,7 @@ export function Composer({
         <SessionCommandOverlay
           commands={commands}
           commandArgument={commandInput.command?.argument}
+          pickedPlan={commandInput.pickedPlan}
           transient={commandInput.transient}
           blockedInput={planBlockedInput}
           blockedRun={planBlockedRun}
@@ -425,6 +443,7 @@ export function Composer({
             )
           }
           onChange={(event) => {
+            if (commandMenuOpen) setCommandMenuOpen(false);
             enhancement.invalidate();
             commands?.clearError();
             commandInput.change(event.text);
@@ -448,10 +467,16 @@ export function Composer({
               editor={input}
               slashOnly={discussion}
               skillsAllowed={!discussion && !planningNext}
-              onUpload={uploadDisabled ? undefined : () => fileInput.current?.click()}
-              onContext={canPickContext ? () => setContextOpen(true) : undefined}
-              onSkills={skillsDisabled || planningNext ? undefined : () => sessionSkills.setOpen(true)}
-              onPlan={commands ? () => { commandInput.change('/plan '); input?.focus(); } : undefined}
+              launcher={{
+                ref: commandLauncher, listId: commandMenuId, open: commandMenuOpen,
+                disabled: launcherDisabled, close: closeCommandMenu,
+              }}
+              planArgument={Boolean(commandInput.command) || commandInput.pickedPlan}
+              onUpload={openUpload}
+              uploadUnavailableHint={planAttachmentHint ? t(planAttachmentHint) : undefined}
+              onContext={canPickContext ? () => { leaveTemporaryCommand(); setContextOpen(true); } : undefined}
+              onSkills={skillsDisabled || planningNext ? undefined : () => { leaveTemporaryCommand(); sessionSkills.setOpen(true); }}
+              onPlan={commands ? commandInput.pickPlan : undefined}
               onDismissPlan={commandInput.transient ? exitCommandMode : undefined}
               planDisabled={planPending}
               composing={keymap.composing}
@@ -467,6 +492,25 @@ export function Composer({
         />}
         <div className="composer-toolbar">
           <div className="composer-toolbar-left">
+            <Button
+              ref={commandLauncher}
+              variant="ghost"
+              size="icon-sm"
+              className="composer-command-launcher"
+              aria-label={t('composer.openCommands')}
+              title={t('composer.openCommands')}
+              aria-haspopup="listbox"
+              aria-expanded={commandMenuOpen}
+              aria-controls={commandMenuOpen ? `${commandMenuId}-list` : undefined}
+              disabled={launcherDisabled}
+              onMouseDown={(event) => { if (event.button === 0) event.preventDefault(); }}
+              onClick={() => {
+                input?.focus();
+                setCommandMenuOpen(!commandMenuOpen);
+              }}
+            >
+              <Plus aria-hidden="true" />
+            </Button>
             {!discussion && <ComposerModeSelector
               mode={mode}
               nativeExecution={nativeAvailable}

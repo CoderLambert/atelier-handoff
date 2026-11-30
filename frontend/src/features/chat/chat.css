@@ -806,8 +806,9 @@
 }
 
 .composer-editor::highlight(atelier-composer-command) {
-  background-color: var(--ui-accent);
-  color: var(--ui-accent-foreground);
+  color: color-mix(in srgb, var(--ui-primary) 76%, var(--ui-foreground));
+  text-decoration: underline solid 1px;
+  text-underline-offset: 0.22em;
 }
 
 .chat-composer .composer-editor:focus,
@@ -918,6 +919,16 @@
 .chat-composer .composer-toolbar-right {
   justify-content: flex-end;
   margin-inline-start: auto;
+}
+
+.chat-composer .composer-command-launcher {
+  border-radius: var(--radius-pill);
+  color: var(--ui-muted-foreground);
+}
+
+.chat-composer .composer-command-launcher[aria-expanded='true'] {
+  background: var(--ui-accent);
+  color: var(--ui-accent-foreground);
 }
 
 .chat-composer .composer-status-dock {

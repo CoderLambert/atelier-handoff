@@ -14,6 +14,8 @@ export type ComposerError =
       key:
         | 'sideChat.imagesOnly'
         | 'composer.attachmentsDisabled'
+        | 'composer.uploadPlanRunning'
+        | 'composer.uploadPlanUnavailable'
         | 'composer.dropBusy'
         | 'composer.pasteBusy'
         | 'composer.imageInputUnsupported';

@@ -16,6 +16,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type Ref,
+  type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { AgentSessionInfo, Draft, Extension } from '@shared/types';
@@ -35,6 +36,7 @@ import { skillSources } from './inheritance-controls';
 import {
   allowedTools,
   choices,
+  type CompletionTrigger,
   chooseDirectory,
   chooseExtension,
   chooseFile,
@@ -62,10 +64,19 @@ export interface ExtensionPickerProps {
   selectionMode: Draft['mode'];
   onChange: (patch: PickerDraftPatch) => void;
   editor: ComposerEditorHandle | null;
+  launcher?: {
+    ref: RefObject<HTMLButtonElement | null>;
+    listId: string;
+    open: boolean;
+    disabled: boolean;
+    close: () => void;
+  };
+  planArgument?: boolean;
   onPlan?: () => void;
   onDismissPlan?: () => void;
   planDisabled?: boolean;
   onUpload?: () => void;
+  uploadUnavailableHint?: string;
   onContext?: () => void;
   onSkills?: () => void;
   slashOnly?: boolean;
@@ -101,6 +112,7 @@ interface Cursor {
   disabled: boolean;
 }
 const emptyCursor: Cursor = { text: '', start: 0, end: 0, focused: false, disabled: false };
+const launchedSlash: CompletionTrigger = { start: 0, end: 0, symbol: '/', query: '', word: '' };
 function scopeExtensions(items: Extension[], agent?: AgentSessionInfo): Extension[] {
   if (!agent) return items;
   return items.flatMap((item): Extension[] => {
@@ -133,10 +145,13 @@ export function ExtensionPicker({
   selectionMode,
   onChange,
   editor,
+  launcher,
+  planArgument,
   onPlan,
   onDismissPlan,
   planDisabled,
   onUpload,
+  uploadUnavailableHint,
   onContext,
   onSkills,
   slashOnly = false,
@@ -155,31 +170,38 @@ export function ExtensionPicker({
     invalidate: invalidatePickers,
   } = useExtensionPickerCatalog(projectId);
   const readCachedSkills = useReadCachedSkillInheritance(skillScope);
-  const id = useId();
+  const fallbackId = useId();
+  const id = launcher?.listId ?? fallbackId;
+  const launched = Boolean(launcher?.open && !launcher.disabled);
+  const closeLauncher = launcher?.close;
+  const launcherRef = launcher?.ref;
   const [cursor, setCursor] = useState(emptyCursor);
   const [index, setIndex] = useState(0);
   const [dismissed, setDismissed] = useState('');
   const [position, setPosition] = useState<CSSProperties>({});
   const menuRef = useRef<HTMLDivElement>(null);
   const items = useMemo(() => scopeExtensions(pickerItems, agent), [pickerItems, agent]);
-  const trigger = triggerAt(cursor.text, cursor.start, cursor.end);
+  const inlineTrigger = triggerAt(cursor.text, cursor.start, cursor.end);
+  const leadingInlineSlash = inlineTrigger?.symbol === '/' && !cursor.text.slice(0, inlineTrigger.start).trim();
+  const trigger = launched ? launchedSlash : planArgument && !leadingInlineSlash ? null : inlineTrigger;
   const cursorKey = (text: string, start: number, end: number) =>
     JSON.stringify([projectId, skillScope.sessionId, skillScope.mode, text, start, end]);
   const completionKey = cursorKey(cursor.text, cursor.start, cursor.end);
   const active = Boolean(
-    projectId && cursor.focused && !cursor.disabled && !composing && dismissed !== completionKey,
+    projectId && !composing && (launched || (cursor.focused && !cursor.disabled && dismissed !== completionKey)),
   );
   const isSlash = trigger?.symbol === '/';
-  const preview = useSkillInheritance(skillScope, active && isSlash && skillsAllowed);
-  const leadingSlash = isSlash && !cursor.text.slice(0, trigger.start).trim();
+  const catalogAllowed = !(launched && planArgument);
+  const preview = useSkillInheritance(skillScope, active && isSlash && skillsAllowed && catalogAllowed);
+  const leadingSlash = isSlash && (launched || leadingInlineSlash);
   const skillItems = leadingSlash && skillsAllowed && preview.isSuccess ? completionSkills(preview.data.items) : [];
   const shortcuts = leadingSlash ? [
-    ...(onUpload ? [{ id: 'file', name: chat('composer.upload'), description: chat('composer.uploadHint'), icon: Paperclip, choose: onUpload, disabled: false }] : []),
+    ...(onUpload || (launched && uploadUnavailableHint) ? [{ id: 'file', name: chat('composer.upload'), description: uploadUnavailableHint ?? chat('composer.uploadHint'), icon: Paperclip, choose: onUpload, disabled: !onUpload }] : []),
     ...(onContext ? [{ id: 'context', name: chat('context.title'), description: chat('composer.contextHint'), icon: Folder, choose: onContext, disabled: false }] : []),
     ...(onSkills ? [{ id: 'session-skills', name: t('inheritance.sessionTitle'), description: t('inheritance.sessionDescription'), icon: Settings2, choose: onSkills, disabled: false }] : []),
     ...(onPlan ? [{ id: 'plan', name: chat('commands.planShort'), description: chat('commands.planShortHelp'), icon: ClipboardList, choose: onPlan, disabled: planDisabled }] : []),
   ].filter(({ id, name }) => `${id} ${name}`.toLocaleLowerCase().includes(trigger.query)) : [];
-  const rows = !trigger || trigger.symbol === '@' ? [] : choices(
+  const rows = !trigger || trigger.symbol === '@' || !catalogAllowed ? [] : choices(
     isSlash ? [...items.filter(({ kind }) => !slashOnly && kind === 'command'), ...skillItems] : items,
     trigger,
     cursor.text,
@@ -213,8 +235,8 @@ export function ExtensionPicker({
   const isFile = trigger?.symbol === '@';
   const activeCount = isFile ? fileRows.length : shortcuts.length + rows.length;
   const selectedIndex = Math.min(index, Math.max(0, activeCount - 1));
-  const previewError = skillsAllowed && isSlash && preview.isError;
-  const previewLoading = skillsAllowed && isSlash && (preview.isPending || preview.isFetching);
+  const previewError = catalogAllowed && skillsAllowed && isSlash && preview.isError;
+  const previewLoading = catalogAllowed && skillsAllowed && isSlash && (preview.isPending || preview.isFetching);
   const open = Boolean(
     active &&
     trigger &&
@@ -222,6 +244,7 @@ export function ExtensionPicker({
       ? contextAllowed &&
         (fileRows.length || !trigger.query || fileSearch.isPending || fileSearch.isError)
       : activeCount ||
+        launched ||
         !trigger.query ||
         pickerLoading ||
         query.isError ||
@@ -251,8 +274,11 @@ export function ExtensionPicker({
   function choose(choiceIndex: number) {
     if (!open || !editor || !input?.isContentEditable || !projectId) return;
     const { text, start, end } = editor.getSnapshot();
-    const token = triggerAt(text, start, end);
-    if (!token || token.start !== trigger?.start || token.word !== trigger.word) {
+    const liveToken = triggerAt(text, start, end);
+    const token = launched
+      ? liveToken?.symbol === '/' && !text.slice(0, liveToken.start).trim() ? liveToken : launchedSlash
+      : liveToken;
+    if (!token || (!launched && (token.start !== trigger?.start || token.word !== trigger.word))) {
       sync();
       return;
     }
@@ -284,9 +310,10 @@ export function ExtensionPicker({
     const shortcut = shortcuts[choiceIndex];
     if (shortcut) {
       if (shortcut.disabled) return;
+      if (!launched && shortcut.id !== 'plan' && !editor.replaceSpan(token.start, token.end, '')) return;
       setDismissed(completionKey);
-      if (shortcut.id !== 'plan') editor.replaceSpan(token.start, token.end, '');
-      shortcut.choose();
+      if (launched) closeLauncher?.();
+      shortcut.choose?.();
       return;
     }
     const row = rows[choiceIndex - shortcuts.length];
@@ -319,7 +346,7 @@ export function ExtensionPicker({
     }
     if ('effective' in latest || latest.kind === 'command') {
       const literal = `/${latest.name}`;
-      editor.replaceSpan(token.start, token.end, `${literal} `, { kind: latest.kind, text: literal, id: latest.id, version: latest.version });
+      if (editor.replaceSpan(token.start, token.end, `${literal} `, { kind: latest.kind, text: literal, id: latest.id, version: latest.version }) && launched) closeLauncher?.();
       return;
     }
     applyChoice(chooseExtension(liveDraft, token, { ...row, item: latest }, selectionMode));
@@ -329,14 +356,15 @@ export function ExtensionPicker({
     handleKeyDown(event) {
       if (event.currentTarget !== input || !input?.isContentEditable) return false;
       const action = selectCompletionKey(event, open, activeCount);
-      if (!action) return false;
+      if (!action && !(launched && event.key === 'Enter' && !event.shiftKey)) return false;
       event.preventDefault();
       event.stopPropagation();
+      if (!action) return true;
       if (action === 'dismiss') {
         setDismissed(completionKey);
-        onDismissPlan?.();
-      }
-      else if (action === 'choose') choose(selectedIndex);
+        if (launched) closeLauncher?.();
+        else onDismissPlan?.();
+      } else if (action === 'choose') choose(selectedIndex);
       else {
         const offset = action === 'next' ? 1 : -1;
         setIndex((selectedIndex + offset + activeCount) % activeCount);
@@ -386,7 +414,10 @@ export function ExtensionPicker({
   useLayoutEffect(() => {
     setDismissed((key) => key === completionKey ? key : '');
   }, [completionKey]);
-  useLayoutEffect(() => { setIndex(0); }, [trigger?.word, trigger?.query]);
+  useLayoutEffect(() => { setIndex(0); }, [trigger?.word, trigger?.query, launched]);
+  useLayoutEffect(() => {
+    if (launcher?.open && (!launched || !projectId)) closeLauncher?.();
+  }, [launcher?.open, launched, projectId, closeLauncher]);
   useLayoutEffect(sync, [sync, projectId, composing]);
 
   useLayoutEffect(() => {
@@ -443,11 +474,19 @@ export function ExtensionPicker({
   useLayoutEffect(() => {
     if (!open || !input) return;
     const dismissOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !input.contains(event.target) && !menuRef.current?.contains(event.target)) setDismissed(completionKey);
+      const target = event.target;
+      if (!(target instanceof Node) || menuRef.current?.contains(target) || launcherRef?.current?.contains(target)) return;
+      if (!input.contains(target)) setDismissed(completionKey);
+      if (launched) closeLauncher?.();
     };
+    const dismissOnBlur = () => { if (launched) closeLauncher?.(); };
     document.addEventListener('pointerdown', dismissOutside, true);
-    return () => document.removeEventListener('pointerdown', dismissOutside, true);
-  }, [completionKey, input, open]);
+    input.addEventListener('blur', dismissOnBlur);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside, true);
+      input.removeEventListener('blur', dismissOnBlur);
+    };
+  }, [closeLauncher, completionKey, input, launched, launcherRef, open]);
   const byId = new Map(items.map((item) => [item.id, item]));
   const pickerSelections = draft.extensionSelections?.filter(({ id }) => !sessionSkillIds.has(id));
   return (
@@ -677,7 +716,7 @@ export function ExtensionPicker({
                     </Fragment>;
                   })
                 ) : null}
-                {!isFile && (previewError || (isSlash && query.isError)) ? (
+                {!isFile && (previewError || (catalogAllowed && isSlash && query.isError)) ? (
                   <div className="ext-completion-empty" role="status">
                     {previewError ? t('inheritance.loadFailed') : messageOf(query.error)}{' '}
                     <Button

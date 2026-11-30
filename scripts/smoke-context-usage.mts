@@ -87,19 +87,23 @@ smoke: try {
   await new Promise<void>((done) => gateway.listen(0, '127.0.0.1', done));
   const address = gateway.address();
   assert.ok(address && typeof address !== 'string');
+  const packaged = process.env.ATELIER_TEST_DESKTOP_EXECUTABLE;
   const launch = () =>
     _electron.launch({
-      executablePath: resolve('node_modules/electron/dist/electron'),
+      ...(packaged ? { chromiumSandbox: true } : {}),
+      executablePath: resolve(packaged ?? 'node_modules/electron/dist/electron'),
       args: [
-        resolve('dist/desktop/main.mjs'),
+        ...(packaged ? [] : [resolve('dist/desktop/main.mjs')]),
         `--user-data-dir=${join(directory, 'profile')}`,
         '--disable-gpu',
+        ...(process.env.WAYLAND_DISPLAY ? ['--ozone-platform=wayland'] : []),
       ],
       env: {
         ...process.env,
         ATELIER_DATA_DIR: join(directory, 'data'),
         ATELIER_PORT: '0',
         ATELIER_GATEWAY: `http://127.0.0.1:${address.port}`,
+        ATELIER_GATEWAY_TOKEN: model,
         ATELIER_MODEL: model,
         ATELIER_NATIVE_EXECUTION: '1',
         ATELIER_MAGPIE_URL: '',
@@ -121,6 +125,9 @@ smoke: try {
   for (const name of ['上下文', '上传附件', '规划模式']) {
     assert.equal(await toolbar.getByRole('button', { name, exact: true }).count(), 0);
   }
+  const launcher = toolbar.getByRole('button', { name: '添加或调用命令', exact: true });
+  await launcher.waitFor();
+  assert.equal(await launcher.evaluate((node) => node === node.parentElement?.firstElementChild), true);
   await input.fill('/file');
   const attachment = page.getByRole('option', { name: /上传附件.*\/file/u });
   await attachment.waitFor();
@@ -135,6 +142,16 @@ smoke: try {
   await page.keyboard.press('Escape');
   await contextDialog.waitFor({ state: 'hidden' });
   assert.equal(await input.textContent(), '');
+  const ordinaryDraft = 'Preserve this draft while adding a file.';
+  await input.fill(ordinaryDraft);
+  await launcher.click();
+  const [stagedChooser] = await Promise.all([page.waitForEvent('filechooser'), attachment.click()]);
+  await stagedChooser.setFiles({ name: 'composer-fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('draft attachment fixture\n') });
+  const staged = page.getByRole('button', { name: '移除附件 composer-fixture.txt', exact: true });
+  await staged.waitFor();
+  assert.equal(await input.textContent(), ordinaryDraft);
+  await staged.click();
+  await staged.waitFor({ state: 'hidden' });
   assert.equal(requests.length, 0);
   await input.fill('W'.repeat(50) + ' Test long session title.');
   await input.press('Enter');
@@ -142,7 +159,42 @@ smoke: try {
   await button.waitFor();
   assert.match((await button.textContent()) ?? '', /^\d+%$/u);
   assert.match((await button.getAttribute('title')) ?? '', /^上下文已用 \d+%/u);
-  assert.equal(await button.evaluate((element) => Boolean(element.closest('.composer-status-dock') && !element.closest('.composer-box'))), true);
+  assert.equal(await button.evaluate((element) => Boolean(element.closest('.composer-toolbar-right'))), true);
+  await input.fill(ordinaryDraft);
+  await input.fill('/plan /');
+  assert.equal(await page.getByRole('listbox').count(), 0);
+  const screenshotDirectory = process.env.ATELIER_COMPOSER_SCREENSHOTS;
+  const initialTheme = await page.locator('html').getAttribute('data-theme');
+  const colors = [];
+  for (const theme of ['classic', 'midnight']) {
+    await page.locator('html').evaluate((root, theme) => root.setAttribute('data-theme', theme), theme);
+    const { color, decoration, fill, range } = await input.evaluate((root) => {
+      const highlight = getComputedStyle(root, '::highlight(atelier-composer-command)');
+      return {
+        color: highlight.color, decoration: highlight.textDecorationLine, fill: highlight.backgroundColor,
+        range: [...(CSS.highlights.get('atelier-composer-command')?.values() ?? [])].map(String),
+      };
+    });
+    assert.deepEqual(range, ['/plan']);
+    assert.equal(decoration, 'underline');
+    assert.equal(fill, 'rgba(0, 0, 0, 0)');
+    colors.push(color);
+    if (screenshotDirectory) await page.locator('.composer-box').screenshot({ path: join(screenshotDirectory, `plan-${theme}.png`) });
+  }
+  assert.notEqual(colors[0], colors[1]);
+  await page.locator('html').evaluate((root, theme) => {
+    if (theme) root.setAttribute('data-theme', theme);
+    else root.removeAttribute('data-theme');
+  }, initialTheme);
+  await launcher.click();
+  if (screenshotDirectory) await page.getByRole('listbox').screenshot({ path: join(screenshotDirectory, 'attachment-menu.png') });
+  const [uploadedChooser] = await Promise.all([page.waitForEvent('filechooser'), attachment.click()]);
+  await uploadedChooser.setFiles({ name: 'uploaded-fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('existing session fixture\n') });
+  const uploaded = page.getByRole('button', { name: '移除附件 uploaded-fixture.txt', exact: true });
+  await uploaded.waitFor();
+  assert.equal(await input.textContent(), ordinaryDraft);
+  await uploaded.click();
+  await uploaded.waitFor({ state: 'hidden' });
   const chatHash = new URL(page.url()).hash;
   assert.ok(chatHash.includes('session'));
   await input.fill('/');
@@ -192,7 +244,15 @@ smoke: try {
     await second.panel.getByText('Built-in tools', { exact: true }).waitFor();
     await reopened.mouse.click(12, 12);
     await second.panel.waitFor({ state: 'hidden' });
-    assert.equal(await reopened.locator('#prompt-input').textContent(), 'Preserve this draft.');
+    const editor = reopened.locator('#prompt-input');
+    const add = reopened.getByRole('button', { name: 'Add or run a command', exact: true });
+    await add.press('Enter');
+    const file = reopened.getByRole('option', { name: /Upload attachment.*\/file/u });
+    await file.waitFor();
+    assert.equal(await editor.evaluate((root) => root === document.activeElement), true);
+    const [englishChooser] = await Promise.all([reopened.waitForEvent('filechooser'), editor.press('Enter')]);
+    assert.equal(englishChooser.isMultiple(), true);
+    assert.equal(await editor.textContent(), 'Preserve this draft.');
     return { reopened, second };
   };
 

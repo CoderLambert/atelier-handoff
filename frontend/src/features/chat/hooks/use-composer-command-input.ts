@@ -11,7 +11,7 @@ export function useComposerCommandInput(
   enabled: boolean,
   writeDraft: (text: string) => void,
 ) {
-  const [override, setOverride] = useState<{ text: string; previousDraft: string }>();
+  const [override, setOverride] = useState<{ text: string; previousDraft: string; pickedPlan: boolean }>();
   const draftText = getDraftText();
   const slashOverride = enabled && override?.previousDraft === draftText ? override : undefined;
   const text = slashOverride?.text ?? draftText;
@@ -22,6 +22,10 @@ export function useComposerCommandInput(
     command: resolve(text),
     resolve,
     transient: Boolean(slashOverride),
+    pickedPlan: slashOverride?.pickedPlan === true,
+    pickPlan() {
+      if (enabled) setOverride({ text: '/plan ', previousDraft: getDraftText(), pickedPlan: true });
+    },
     blocksAttachments(pastedText: string) {
       return Boolean(slashOverride || (enabled && parsePlanCommand(pastedText)));
     },
@@ -29,8 +33,8 @@ export function useComposerCommandInput(
       setOverride(undefined);
     },
     change(next: string) {
-      if (enabled && isTransientCommandText(next)) {
-        setOverride({ text: next, previousDraft: getDraftText() });
+      if (enabled && (slashOverride?.pickedPlan || isTransientCommandText(next))) {
+        setOverride({ text: next, previousDraft: getDraftText(), pickedPlan: slashOverride?.pickedPlan ?? false });
         return;
       }
       setOverride(undefined);

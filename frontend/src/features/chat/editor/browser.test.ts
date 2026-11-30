@@ -69,7 +69,7 @@ test('keeps editor focus, clipboard plaintext, reference undo, and IME outside t
     const page = await browser.newPage();
     await page.setContent('<!doctype html><button>outside</button><div id="root"></div>');
     await page.addStyleTag({ content: readFileSync(new URL('../chat.css', import.meta.url), 'utf8') });
-    await page.addStyleTag({ content: ':root { --ui-accent: rgb(211, 222, 233); }' });
+    await page.addStyleTag({ content: ':root { --ui-primary: #496a3b; --ui-foreground: #222; }' });
     await page.addScriptTag({ content: script });
     const editor = page.getByRole('textbox', { name: 'message' });
     await editor.waitFor();
@@ -173,9 +173,13 @@ test('keeps editor focus, clipboard plaintext, reference undo, and IME outside t
     await editor.pressSequentially('n');
     assert.equal(await editor.innerText(), '/plan');
     assert.deepEqual(await highlighted(), ['/plan']);
-    assert.equal(await editor.evaluate(root =>
-      getComputedStyle(root, '::highlight(atelier-composer-command)').backgroundColor,
-    ), 'rgb(211, 222, 233)');
+    const commandStyle = await editor.evaluate(root => {
+      const highlight = getComputedStyle(root, '::highlight(atelier-composer-command)');
+      return { color: highlight.color, background: highlight.backgroundColor, decoration: highlight.textDecorationLine };
+    });
+    assert.match(commandStyle.color, /^color\(srgb /u);
+    assert.equal(commandStyle.background, 'rgba(0, 0, 0, 0)');
+    assert.equal(commandStyle.decoration, 'underline');
     await editor.press('ArrowLeft');
     await page.waitForFunction(() => {
       const { text, start, end } = window.composerFixture.editor.getSnapshot();
