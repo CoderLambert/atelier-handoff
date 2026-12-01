@@ -1,17 +1,27 @@
 /**
  * @file 定义多 ProviderEndpoint 配置契约、协议枚举与端点安全校验。
- * @implementation 支持 Anthropic Messages 与 OpenAI Chat Completions 双协议、多鉴权方式及环境变量密钥引用，确保外网端点强制 HTTPS 且不含内嵌凭据。
- * @updated 2026-12-01T00:16:00-06:00
+ * @implementation 支持 Anthropic Messages、OpenAI Chat/Responses 与 Google Gemini 协议、多鉴权方式及模型发现模式，确保外网端点强制 HTTPS 且不含内嵌凭据。
+ * @updated 2026-12-01T03:45:00-06:00
  */
 import { z } from 'zod';
 
-export const providerProtocols = ['anthropic-messages', 'openai-chat'] as const;
+export const providerProtocols = [
+  'anthropic-messages',
+  'openai-chat',
+  'openai-responses',
+  'google-gemini',
+] as const;
 export type ProviderProtocol = (typeof providerProtocols)[number];
 
 export const providerAuthSchemes = ['bearer', 'x-api-key', 'none'] as const;
 export type ProviderAuthScheme = (typeof providerAuthSchemes)[number];
 
-export const providerDiscoveryModes = ['openai-models', 'shunt-routes', 'static'] as const;
+export const providerDiscoveryModes = [
+  'openai-models',
+  'google-models',
+  'shunt-routes',
+  'static',
+] as const;
 export type ProviderDiscoveryMode = (typeof providerDiscoveryModes)[number];
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);

@@ -1,7 +1,7 @@
 /**
  * @file 接收消息并创建会话运行。
  * @implementation 复核远程路由和独立助手权限，按队列、重试和请求解析执行器，记录并传递可撤销的通道授权。
- * @updated 2026-12-01T01:18:00-06:00
+ * @updated 2026-12-01T03:45:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { type ChannelQueueRoute } from '../../../shared/channels.js';
@@ -357,16 +357,6 @@ export function createRunStarter({
     }
     const { config: selectedConfig, target: resolvedTarget } = resolvedRoute;
     const usingMagpie = resolvedTarget.providerKind === 'magpie';
-    if (
-      resolvedTarget.providerKind === 'provider' &&
-      resolvedTarget.protocol !== 'anthropic-messages'
-    ) {
-      throw new AppError(
-        'PROVIDER_PROTOCOL_UNSUPPORTED',
-        '当前主对话运行引擎仅支持 Anthropic Messages 协议提供方，请改用 Anthropic 兼容端点（如 DeepSeek /anthropic、LiteLLM /v1/messages 或 Shunt/Magpie）。',
-        400,
-      );
-    }
     const side =
       sideChat &&
       prepareSideChatPolicy({

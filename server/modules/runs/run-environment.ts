@@ -1,7 +1,7 @@
 /**
  * @file 准备一轮 SDK 的环境、附件视图、临时目录和提示。
  * @implementation 准备 SDK 临时环境和受控提示，为独立助手使用纯文本提示，运行结束后清理临时资源。
- * @updated 2026-12-01T01:18:00-06:00
+ * @updated 2026-12-01T03:45:00-06:00
  */
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -14,6 +14,7 @@ import {
   builtinRtkLauncher,
   mountBuiltinRtkPlugin,
 } from '../../builtin-rtk.js';
+import { openAnthropicBridge, type AnthropicBridgeHandle } from '../providers/anthropic-bridge.js';
 import { resolveModelTarget } from '../providers/resolver.js';
 import { openManagedShuntRequestIds } from '../../managed-shunt-request-ids.js';
 import { hostEnvironment } from '../../native-harness.js';
@@ -60,6 +61,7 @@ export class RunEnvironment {
   private mountedRtk: { path: string; launcher: string } | undefined;
   private requestTraces: RequestTraces | undefined;
   private requestIds: Awaited<ReturnType<typeof openManagedShuntRequestIds>>;
+  private anthropicBridge: AnthropicBridgeHandle | undefined;
 
   constructor(private readonly options: RunEnvironmentOptions) {}
 
@@ -153,7 +155,9 @@ export class RunEnvironment {
     const target = resolveModelTarget(config);
     const token = target.token;
     const compactWindow = autoCompactWindowForProfile(target.profile);
-    if (this.requestTraces) {
+    if (target.protocol !== 'anthropic-messages') {
+      this.anthropicBridge = await openAnthropicBridge(target, signal);
+    } else if (this.requestTraces) {
       try {
         this.requestIds = await openManagedShuntRequestIds(config, token, signal);
       } catch {
@@ -162,9 +166,13 @@ export class RunEnvironment {
     }
     signal.throwIfAborted();
     Object.assign(env, this.requestTraces?.env, {
-      ANTHROPIC_BASE_URL: this.requestIds?.origin ?? config.gateway,
-      ANTHROPIC_AUTH_TOKEN: target.authScheme === 'x-api-key' ? '' : token,
-      ANTHROPIC_API_KEY: target.authScheme === 'x-api-key' ? token : '',
+      ANTHROPIC_BASE_URL: this.anthropicBridge?.origin ?? this.requestIds?.origin ?? config.gateway,
+      ANTHROPIC_AUTH_TOKEN: this.anthropicBridge
+        ? this.anthropicBridge.token
+        : target.authScheme === 'x-api-key'
+          ? ''
+          : token,
+      ANTHROPIC_API_KEY: this.anthropicBridge ? '' : target.authScheme === 'x-api-key' ? token : '',
       ANTHROPIC_MODEL: modelId,
       ANTHROPIC_DEFAULT_OPUS_MODEL: modelId,
       ANTHROPIC_DEFAULT_SONNET_MODEL: modelId,
@@ -229,6 +237,7 @@ export class RunEnvironment {
       spans: Awaited<ReturnType<RequestTraces['close']>> | undefined,
     ) => Promise<T>,
   ): Promise<T> {
+    await this.anthropicBridge?.close();
     await this.requestIds?.close();
     const spans = await this.requestTraces?.close();
     // In-flight tools can still read Bash logs and attachment views.

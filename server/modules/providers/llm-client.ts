@@ -1,10 +1,11 @@
 /**
  * @file 提供面向单轮模型请求的统一 LlmClient 与多协议传输路由。
- * @implementation 聚合 AnthropicMessagesTransport 与 OpenAIChatTransport，依据 ResolvedModelTarget.protocol 自动派发并保持协议边界一致。
- * @updated 2026-12-01T00:18:00-06:00
+ * @implementation 聚合 AnthropicMessagesTransport、OpenAIChatTransport、OpenAIResponsesTransport 与 GoogleGeminiTransport，依据 ResolvedModelTarget.protocol 自动派发并保持协议边界一致。
+ * @updated 2026-12-01T03:45:00-06:00
  */
 import { z } from 'zod';
 import { redactSecrets } from '../../secret-redaction.js';
+import { GoogleGeminiTransport, OpenAIResponsesTransport } from './ai-sdk-transports.js';
 import { OpenAIChatTransport } from './openai-chat-transport.js';
 import { resolveMessagesEndpoint, type ProviderProtocol } from './resolver.js';
 import {
@@ -31,6 +32,7 @@ export {
   type LlmUsage,
 } from './transport-types.js';
 export { buildOpenAIChatBody, OpenAIChatTransport } from './openai-chat-transport.js';
+export { GoogleGeminiTransport, OpenAIResponsesTransport } from './ai-sdk-transports.js';
 
 const ANTHROPIC_VERSION = '2023-06-01';
 
@@ -191,6 +193,8 @@ export class LlmClient {
     transports: readonly LlmTransport[] = [
       new AnthropicMessagesTransport(),
       new OpenAIChatTransport(),
+      new OpenAIResponsesTransport(),
+      new GoogleGeminiTransport(),
     ],
   ) {
     this.transports = new Map(transports.map((transport) => [transport.protocol, transport]));

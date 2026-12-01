@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-12-01T00:54:00-06:00
+ * @updated 2026-12-01T03:55:00-06:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -469,6 +469,8 @@ export const inspector = {
   'settings.providerProtocol': ['通信协议', 'Protocol'],
   'settings.providerProtocolAnthropic': ['Anthropic Messages', 'Anthropic Messages'],
   'settings.providerProtocolOpenAI': ['OpenAI Chat Completions', 'OpenAI Chat Completions'],
+  'settings.providerProtocolOpenAIResponses': ['OpenAI Responses', 'OpenAI Responses'],
+  'settings.providerProtocolGoogleGemini': ['Google Gemini', 'Google Gemini'],
   'settings.providerBaseUrl': ['接口地址', 'Base URL'],
   'settings.providerBaseUrlHint': [
     '本机回环支持 http/https；远端地址须使用 https 且不含内嵌凭据。',
@@ -485,6 +487,7 @@ export const inspector = {
   ],
   'settings.providerDiscovery': ['模型发现方式', 'Model discovery'],
   'settings.providerDiscoveryOpenAI': ['标准 /v1/models', 'Standard /v1/models'],
+  'settings.providerDiscoveryGoogle': ['Gemini /v1beta/models', 'Gemini /v1beta/models'],
   'settings.providerDiscoveryShunt': ['Shunt /routes', 'Shunt /routes'],
   'settings.providerDiscoveryStatic': ['静态列表', 'Static list'],
   'settings.providerModels': ['静态模型列表', 'Static models'],
@@ -544,7 +547,8 @@ export const inspector = {
     '已启用自定义模型提供方；本机 Shunt / 外部网关仅作可选回退。',
     'Custom model providers are active; local Shunt / external gateway is optional.',
   ],
-  'settings.providerPresetOpenAI': ['OpenAI 兼容', 'OpenAI-compatible'],
+  'settings.providerPresetGemini': ['Google Gemini', 'Google Gemini'],
+  'settings.providerPresetOpenAI': ['OpenAI', 'OpenAI'],
   'settings.providerPresetAnthropic': ['Anthropic 兼容', 'Anthropic-compatible'],
   'settings.providerAdvancedToggle': [
     '高级选项（ID / 协议 / 鉴权 / 环境变量 / 发现方式）',

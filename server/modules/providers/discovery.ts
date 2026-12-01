@@ -1,7 +1,7 @@
 /**
- * @file 为多 ProviderEndpoint 提供通用模型目录发现（openai-models / shunt-routes / static）。
- * @implementation 支持 LiteLLM、DeepSeek、OpenAI 及自定义网关的标准 /v1/models 分页发现，并与 Atelier 内置模型画像合并能力元数据。
- * @updated 2026-12-01T00:18:00-06:00
+ * @file 为多 ProviderEndpoint 提供通用模型目录发现（openai-models / google-models / shunt-routes / static）。
+ * @implementation 支持 LiteLLM、DeepSeek、OpenAI、Google Gemini 及自定义网关的模型分页发现，并与 Atelier 内置模型画像合并能力元数据。
+ * @updated 2026-12-01T03:45:00-06:00
  */
 import { z } from 'zod';
 import {
@@ -34,6 +34,19 @@ const openAiModelEntry = z.object({
   context_length: z.number().int().positive().optional(),
   context_window: z.number().int().positive().optional(),
   object: z.string().optional(),
+});
+
+const googleModelsPayload = z.object({
+  models: z.array(z.unknown()).max(2000).default([]),
+  nextPageToken: z.string().max(1024).optional(),
+});
+
+const googleModelEntry = z.object({
+  name: z.string().trim().min(1).max(260),
+  displayName: gatewayModelSchema.shape.displayName,
+  inputTokenLimit: z.number().int().positive().optional(),
+  outputTokenLimit: z.number().int().positive().optional(),
+  supportedGenerationMethods: z.array(z.string()).optional(),
 });
 
 const shuntRoutesPayload = z.object({
@@ -103,7 +116,8 @@ export async function discoverSingleProvider(
 
   const timeout = AbortSignal.timeout(2500);
   const signal = cancellation ? AbortSignal.any([timeout, cancellation]) : timeout;
-  const headers = buildProviderAuthHeaders(endpoint.authScheme, resolveProviderToken(endpoint));
+  const token = resolveProviderToken(endpoint);
+  const headers = buildProviderAuthHeaders(endpoint.authScheme, token);
 
   if (endpoint.discovery === 'shunt-routes') {
     const models = new Map<string, CatalogModel>();
@@ -151,6 +165,88 @@ export async function discoverSingleProvider(
           : 'http';
       return { models: [], discovery: { status: 'unavailable', reason, modelCount: 0 } };
     }
+  }
+
+  if (endpoint.discovery === 'google-models') {
+    const googleHeaders: Record<string, string> =
+      endpoint.authScheme !== 'none' && token ? { 'x-goog-api-key': token } : {};
+    const models = new Map<string, CatalogModel>();
+    const cursors = new Set<string>();
+    let rejectedCount = 0;
+    let reason: DiscoverySource['reason'];
+    let pageToken: string | undefined;
+    try {
+      for (let page = 0; page < 8; page++) {
+        const pageUrl = new URL(targetUrl.href);
+        if (pageToken) pageUrl.searchParams.set('pageToken', pageToken);
+        const response = await fetch(pageUrl, {
+          signal,
+          redirect: 'error',
+          headers: googleHeaders,
+        });
+        if (!response.ok) {
+          reason = 'http';
+          break;
+        }
+        const parsed = googleModelsPayload.safeParse(await response.json());
+        if (!parsed.success) {
+          reason = 'protocol';
+          break;
+        }
+        for (const raw of parsed.data.models) {
+          const entry = googleModelEntry.safeParse(raw);
+          if (!entry.success) {
+            rejectedCount++;
+            continue;
+          }
+          if (
+            entry.data.supportedGenerationMethods &&
+            !entry.data.supportedGenerationMethods.includes('generateContent')
+          ) {
+            continue;
+          }
+          const rawId = entry.data.name.replace(/^models\//u, '');
+          const validId = gatewayModelSchema.shape.id.safeParse(rawId);
+          if (!validId.success || validId.data.length + endpoint.id.length + 1 > 200) {
+            rejectedCount++;
+            continue;
+          }
+          const model = buildProviderModel(endpoint, validId.data, {
+            displayName: entry.data.displayName,
+            provider: endpoint.name,
+            ...(entry.data.inputTokenLimit !== undefined
+              ? { capabilities: { contextWindow: entry.data.inputTokenLimit } }
+              : {}),
+          });
+          models.set(model.id, model);
+        }
+        const nextToken = parsed.data.nextPageToken;
+        if (!nextToken) break;
+        if (page === 7 || cursors.has(nextToken)) {
+          reason = 'pagination-limit';
+          break;
+        }
+        cursors.add(nextToken);
+        pageToken = nextToken;
+      }
+    } catch (error) {
+      reason = signal.aborted ? 'timeout' : error instanceof SyntaxError ? 'protocol' : 'http';
+    }
+    return {
+      models: [...models.values()],
+      discovery: {
+        status: reason
+          ? models.size
+            ? 'partial'
+            : 'unavailable'
+          : rejectedCount
+            ? 'partial'
+            : 'ready',
+        reason: reason ?? (rejectedCount ? 'protocol' : undefined),
+        modelCount: models.size,
+        ...(rejectedCount ? { rejectedCount } : {}),
+      },
+    };
   }
 
   // Standard OpenAI / LiteLLM / DeepSeek /v1/models discovery

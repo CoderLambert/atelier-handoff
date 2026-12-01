@@ -1,7 +1,7 @@
 /**
  * @file 提供统一的扩展模型提供方设置卡片（合并 Magpie 与自定义 Provider 接入点，弹窗配置与一键预设）。
  * @implementation 将 Magpie 收敛为标准列表行，通过共享 Dialog、厂商预设与可折叠高级选项管理多 ProviderEndpoint，全部操作即时保存。
- * @updated 2026-12-01T08:09:47+00:00
+ * @updated 2026-12-01T03:55:00-06:00
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -54,7 +54,8 @@ interface ProviderDraft {
   modelsText: string;
 }
 
-type PresetKey = 'deepseek' | 'zhipu' | 'openrouter' | 'litellm' | 'anthropic' | 'openai';
+type PresetKey =
+  'gemini' | 'openai' | 'deepseek' | 'zhipu' | 'openrouter' | 'litellm' | 'anthropic';
 
 function slugifyProviderId(name: string): string {
   const slug = name
@@ -67,6 +68,22 @@ function slugifyProviderId(name: string): string {
 }
 
 function draftFromPreset(preset: PresetKey): ProviderDraft {
+  if (preset === 'gemini') {
+    return {
+      id: 'gemini',
+      idTouched: false,
+      name: 'Google Gemini',
+      enabled: true,
+      protocol: 'google-gemini',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+      authScheme: 'x-api-key',
+      apiKey: '',
+      clearApiKey: false,
+      apiKeyEnv: 'GEMINI_API_KEY',
+      discovery: 'google-models',
+      modelsText: '',
+    };
+  }
   if (preset === 'deepseek') {
     return {
       id: 'deepseek',
@@ -148,11 +165,11 @@ function draftFromPreset(preset: PresetKey): ProviderDraft {
     };
   }
   return {
-    id: 'openai-custom',
+    id: 'openai',
     idTouched: false,
     name: 'OpenAI',
     enabled: true,
-    protocol: 'openai-chat',
+    protocol: 'openai-responses',
     baseUrl: 'https://api.openai.com/v1',
     authScheme: 'bearer',
     apiKey: '',
@@ -373,9 +390,13 @@ export function ProvidersSettingsCard({
                   <strong className="truncate text-sm">{provider.name}</strong>
                   <Badge variant="outline">{provider.id}</Badge>
                   <Badge variant="secondary">
-                    {provider.protocol === 'openai-chat'
-                      ? t('settings.providerProtocolOpenAI')
-                      : t('settings.providerProtocolAnthropic')}
+                    {provider.protocol === 'google-gemini'
+                      ? t('settings.providerProtocolGoogleGemini')
+                      : provider.protocol === 'openai-responses'
+                        ? t('settings.providerProtocolOpenAIResponses')
+                        : provider.protocol === 'openai-chat'
+                          ? t('settings.providerProtocolOpenAI')
+                          : t('settings.providerProtocolAnthropic')}
                   </Badge>
                   {status && status.status !== 'skipped' ? (
                     <Badge variant={status.status === 'ready' ? 'secondary' : 'outline'}>
@@ -469,12 +490,13 @@ export function ProvidersSettingsCard({
               </span>
               {(
                 [
+                  ['gemini', t('settings.providerPresetGemini')],
+                  ['openai', t('settings.providerPresetOpenAI')],
                   ['deepseek', 'DeepSeek'],
                   ['zhipu', t('settings.providerPresetZhipu')],
                   ['openrouter', t('settings.providerPresetOpenRouter')],
                   ['litellm', 'LiteLLM'],
                   ['anthropic', t('settings.providerPresetAnthropic')],
-                  ['openai', t('settings.providerPresetOpenAI')],
                 ] as const
               ).map(([presetKey, label]) => (
                 <Button
@@ -670,6 +692,12 @@ export function ProvidersSettingsCard({
                             <SelectItem value="anthropic-messages">
                               {t('settings.providerProtocolAnthropic')}
                             </SelectItem>
+                            <SelectItem value="google-gemini">
+                              {t('settings.providerProtocolGoogleGemini')}
+                            </SelectItem>
+                            <SelectItem value="openai-responses">
+                              {t('settings.providerProtocolOpenAIResponses')}
+                            </SelectItem>
                             <SelectItem value="openai-chat">
                               {t('settings.providerProtocolOpenAI')}
                             </SelectItem>
@@ -743,6 +771,9 @@ export function ProvidersSettingsCard({
                         <SelectGroup>
                           <SelectItem value="openai-models">
                             {t('settings.providerDiscoveryOpenAI')}
+                          </SelectItem>
+                          <SelectItem value="google-models">
+                            {t('settings.providerDiscoveryGoogle')}
                           </SelectItem>
                           <SelectItem value="shunt-routes">
                             {t('settings.providerDiscoveryShunt')}

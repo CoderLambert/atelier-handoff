@@ -1,7 +1,7 @@
 /**
  * @file 验证统一模型路由解析、运行环境构建、侧聊路由键与主任务协议守卫。
  * @implementation 覆盖自定义 ProviderEndpoint、Magpie 与 Shunt 的统一启停校验、环境变量认证映射、侧聊路由隔离与主任务 Anthropic 协议守卫。
- * @updated 2026-12-01T02:45:00-06:00
+ * @updated 2026-12-01T03:50:00-06:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -436,19 +436,15 @@ test('createRunStarter enforces unified provider enabled and protocol guards and
       error instanceof AppError && error.code === 'PROVIDER_DISABLED' && error.status === 409,
   );
 
-  await assert.rejects(
-    () =>
-      start(session.id, {
-        text: 'hello',
-        mode: 'readonly',
-        model: 'litellm:gpt-4.1',
-        idempotencyKey: randomUUID(),
-      }),
-    (error: unknown) =>
-      error instanceof AppError &&
-      error.code === 'PROVIDER_PROTOCOL_UNSUPPORTED' &&
-      error.status === 400,
-  );
+  const bridged = await start(session.id, {
+    text: 'hello openai chat',
+    mode: 'readonly',
+    model: 'litellm:gpt-4.1',
+    idempotencyKey: randomUUID(),
+  });
+  assert.ok('run' in bridged && bridged.run);
+  assert.equal(bridged.run.config.model, 'litellm:gpt-4.1');
+  assert.equal(bridged.run.config.gateway, 'http://127.0.0.1:4000');
 
   const result = await start(session.id, {
     text: 'hello deepseek',
