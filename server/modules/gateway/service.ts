@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台的有效网关配置、连接探测和模型目录。
  * @implementation 合并持久配置与宿主托管地址，跟踪 Magpie 发现的取消状态，并随运行时释放登录进程。
- * @updated 2026-12-01T04:25:00-06:00
+ * @updated 2026-12-01T06:12:00-06:00
  */
 import {
   AppError,
@@ -182,6 +182,7 @@ export function createGatewayService({
         ...(parsed.data.searxngUrl
           ? { searxngUrl: parsed.data.searxngUrl.replace(/\/+$/u, '') }
           : {}),
+        ...(parsed.data.model ? { model: parsed.data.model } : {}),
       };
     }
     if (changes.providers !== undefined) {

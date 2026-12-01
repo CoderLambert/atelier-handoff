@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-12-01T04:25:00-06:00
+ * @updated 2026-12-01T06:12:00-06:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -585,6 +585,15 @@ export const inspector = {
   ],
   'settings.webSearchSave': ['保存搜索设置', 'Save search settings'],
   'settings.webSearchSaved': ['联网搜索配置已保存。', 'Web search settings saved.'],
+  'settings.webSearchModel': ['托管搜索模型（可选）', 'Hosted search model (optional)'],
+  'settings.webSearchModelPlaceholder': [
+    '留空自动选择最新可用 Flash，例如 gemini-3.8-flash',
+    'Leave blank for auto Flash selection, e.g. gemini-3.8-flash',
+  ],
+  'settings.webSearchModelHint': [
+    '留空时自动优选同代或最新可用轻量模型，遇 404 自动回退，避免模型下线失效。',
+    'Leave blank to auto-pick the latest available lightweight model with automatic 404 fallback.',
+  ],
   'settings.magpieUnavailable': [
     '无法读取 Magpie 模型，请检查本机 Magpie 是否正在运行，再刷新模型列表。',
     'Could not load Magpie models. Check that Magpie is running locally, then refresh the model list.',

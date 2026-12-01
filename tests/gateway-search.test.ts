@@ -1,7 +1,7 @@
 /**
  * @file 验证两层联网搜索（SearXNG / Tavily / Brave 独立搜索优先 + Anthropic / Google Gemini / OpenAI Responses / DeepSeek 自动借道兜底）与来源域名过滤。
  * @implementation 以本地合成 HTTP 替身覆盖域名白名单、错误脱敏、独立 0600 搜索密钥存储及 auto 回退优先级。
- * @updated 2026-12-01T04:25:00-06:00
+ * @updated 2026-12-01T06:12:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -10,7 +10,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import type { AppConfig } from '../shared/types.js';
-import { searchGateway } from '../server/gateway-search.js';
+import {
+  clearGatewaySearchCaches,
+  pickLatestGeminiFlashModel,
+  searchGateway,
+} from '../server/gateway-search.js';
 import { createGatewayService } from '../server/modules/gateway/service.js';
 import {
   ProviderSecretStore,
@@ -68,6 +72,7 @@ test('Shunt search uses the current model and keeps only structured citations fr
     assert.match(JSON.stringify(request), /"allowed_domains":\["baidu.com"\]/);
     assert.match(JSON.stringify(request), /今天新闻/u);
     available = false;
+    clearGatewaySearchCaches();
     await assert.rejects(
       searchGateway(config, searchRequest, AbortSignal.timeout(10_000)),
       /没有返回网页搜索调用/u,
@@ -240,6 +245,7 @@ test('searchGateway routes openai-responses to native webSearch and borrows sear
         },
       ],
     };
+    clearGatewaySearchCaches();
     const borrowedRes = await searchGateway(
       deepSeekConfig,
       searchRequest,
@@ -456,6 +462,7 @@ test('searchGateway supports SearXNG, Tavily, and Brave with domain whitelist, e
     assert.match(hits.at(-1) ?? '', /"include_domains":\["baidu.com"\]/);
 
     // 3. Tavily error redacts API key
+    clearGatewaySearchCaches();
     failTavilyWithSecret = true;
     await assert.rejects(
       searchGateway(
@@ -486,6 +493,7 @@ test('searchGateway supports SearXNG, Tavily, and Brave with domain whitelist, e
     assert.match(hits.at(-1) ?? '', /^brave:BSA-secret-token-665544:site:baidu.com 今天新闻:10$/u);
 
     // 5. Brave error redacts API key
+    clearGatewaySearchCaches();
     failBraveWithSecret = true;
     await assert.rejects(
       searchGateway(
@@ -511,6 +519,7 @@ test('searchGateway supports SearXNG, Tavily, and Brave with domain whitelist, e
     assert.equal(hits.at(-1), 'model-anthropic');
 
     // 7. Auto priority #4: Clearing Brave too falls back to model-hosted search
+    clearGatewaySearchCaches();
     gateway.update({ webSearchSecrets: { brave: null } });
     const r5 = await searchGateway(
       { ...savedConfig, webSearch: { provider: 'auto' } },
@@ -538,6 +547,161 @@ test('searchGateway supports SearXNG, Tavily, and Brave with domain whitelist, e
     secretStore.dispose();
     setActiveProviderSecretStore(null);
     await rm(secretDir, { recursive: true, force: true });
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('pickLatestGeminiFlashModel selects highest-version stable text flash model', () => {
+  assert.equal(
+    pickLatestGeminiFlashModel([
+      'gemini:gemini-2.0-flash',
+      'gemini:gemini-2.5-flash-lite',
+      'gemini:gemini-2.5-flash',
+      'gemini:gemini-3.8-flash-image',
+      'gemini:gemini-3.8-flash-preview',
+      'gemini:gemini-3.8-flash',
+      'gemini:gemini-3.0-flash',
+    ]),
+    'gemini-3.8-flash',
+  );
+});
+
+test('searchGateway resolves Google grounding redirects, extracts excerpts, auto-falls back on 404, and caches repeated queries', async () => {
+  clearGatewaySearchCaches();
+  const requestedModels: string[] = [];
+  const fixture = createServer(async (req, res) => {
+    const url = req.url ?? '';
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+
+    if (url.startsWith('/v1beta/models') && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          models: [
+            {
+              name: 'models/gemini-2.5-flash',
+              displayName: 'Gemini 2.5 Flash',
+              supportedGenerationMethods: ['generateContent'],
+            },
+            {
+              name: 'models/gemini-3.8-pro',
+              displayName: 'Gemini 3.8 Pro',
+              supportedGenerationMethods: ['generateContent'],
+            },
+          ],
+        }),
+      );
+      return;
+    }
+
+    const match = /\/models\/([^:]+):generateContent/.exec(url);
+    const modelId = match?.[1] ?? 'unknown';
+    requestedModels.push(modelId);
+
+    // Simulate deprecated/missing same-gen flash (404) -> must automatically fall back to discovered 2.5-flash
+    if (modelId === 'gemini-3.8-flash') {
+      res
+        .writeHead(404, { 'Content-Type': 'application/json' })
+        .end(
+          JSON.stringify({ error: { code: 404, message: 'models/gemini-3.8-flash is not found' } }),
+        );
+      return;
+    }
+
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+      JSON.stringify({
+        candidates: [
+          {
+            content: { role: 'model', parts: [{ text: 'Verified snippet from Baidu.' }] },
+            finishReason: 'STOP',
+            groundingMetadata: {
+              groundingChunks: [
+                {
+                  web: {
+                    uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/token-ok',
+                    title: 'baike.baidu.com',
+                  },
+                },
+                {
+                  web: {
+                    uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/token-bad',
+                    title: 'evil.example.com',
+                  },
+                },
+              ],
+              groundingSupports: [
+                {
+                  segment: { text: 'Excerpt from official Baidu page' },
+                  groundingChunkIndices: [0],
+                },
+              ],
+            },
+          },
+        ],
+        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 },
+      }),
+    );
+  });
+
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+  try {
+    const addr = fixture.address();
+    assert.ok(addr && typeof addr === 'object');
+    const config: AppConfig = {
+      gateway: `http://127.0.0.1:${addr.port}/v1beta`,
+      model: 'gemini:gemini-3.8-pro',
+      maxTurns: 1,
+      timeoutMs: 30_000,
+      providers: [
+        {
+          id: 'gemini',
+          name: 'Google Gemini',
+          enabled: true,
+          protocol: 'google-gemini',
+          baseUrl: `http://127.0.0.1:${addr.port}/v1beta`,
+          authScheme: 'none',
+          discovery: 'google-models',
+        },
+      ],
+    };
+
+    const resolveRedirect = async (rawUrl: string) => {
+      if (rawUrl.endsWith('/token-ok')) return 'https://baike.baidu.com/item/real-page';
+      if (rawUrl.endsWith('/token-bad')) return 'https://evil.example.com/phish';
+      return undefined;
+    };
+
+    // 1. First call tries derived gemini-3.8-flash (404), falls back to discovered gemini-2.5-flash, resolves redirect & excerpt
+    const r1 = await searchGateway(config, searchRequest, AbortSignal.timeout(10_000), {
+      resolveRedirect,
+    });
+    assert.deepEqual(requestedModels, ['gemini-3.8-flash', 'gemini-2.5-flash']);
+    assert.deepEqual(r1.sources, [
+      {
+        url: 'https://baike.baidu.com/item/real-page',
+        title: 'baike.baidu.com',
+        excerpt: 'Excerpt from official Baidu page',
+      },
+    ]);
+
+    // 2. Identical query hits 5-minute TTL cache (0 new HTTP requests)
+    const r2 = await searchGateway(config, searchRequest, AbortSignal.timeout(10_000), {
+      resolveRedirect,
+    });
+    assert.deepEqual(r2.sources, r1.sources);
+    assert.equal(requestedModels.length, 2);
+
+    // 3. New query skips cooled-down 404 gemini-3.8-flash and goes straight to gemini-2.5-flash
+    await searchGateway(
+      config,
+      { query: '另一条新闻', domain: 'baidu.com' },
+      AbortSignal.timeout(10_000),
+      { resolveRedirect },
+    );
+    assert.deepEqual(requestedModels, ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash']);
+  } finally {
+    clearGatewaySearchCaches();
     fixture.closeAllConnections();
     await new Promise<void>((resolve) => fixture.close(() => resolve()));
   }

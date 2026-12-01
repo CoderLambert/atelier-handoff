@@ -1,7 +1,7 @@
 /**
  * @file 验证自维护模型画像、统一模型目标解析器、LlmClient 协议适配及运行环境派生。
  * @implementation 使用本地回环 HTTP 替身覆盖默认思考模型、tool_choice 兼容、thinking 块容忍、结构化错误体、截断检查与大窗口压缩阈值。
- * @updated 2026-11-30T08:52:00-06:00
+ * @updated 2026-12-01T06:12:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -15,7 +15,7 @@ import {
   resolveModelProfile,
   type AppConfig,
 } from '../shared/types.js';
-import { searchGateway } from '../server/gateway-search.js';
+import { clearGatewaySearchCaches, searchGateway } from '../server/gateway-search.js';
 import { suggestCommitMessage } from '../server/modules/git/commit-suggestion.js';
 import {
   buildAnthropicMessagesBody,
@@ -289,6 +289,7 @@ test('searchGateway disables thinking for default-thinking models, tolerates thi
   assert.equal('tool_choice' in (seenBodies[0] ?? {}), false);
 
   fail400 = true;
+  clearGatewaySearchCaches();
   await assert.rejects(
     () =>
       searchGateway(

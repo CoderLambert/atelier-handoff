@@ -1,7 +1,7 @@
 /**
  * @file 提供设置页「模型与网关」下的简洁联网搜索配置卡片（SearXNG / Tavily / Brave / 自动回退）。
  * @implementation 默认折叠为单行模式选择，按需展开填写 SearXNG 地址或 Tavily/Brave API Key；密钥走独立 0600 凭证存储，不回传明文。
- * @updated 2026-12-01T04:25:00-06:00
+ * @updated 2026-12-01T06:12:00-06:00
  */
 import { useId, useState, type FormEvent } from 'react';
 import { Check, ChevronDown, ChevronRight } from 'lucide-react';
@@ -38,6 +38,7 @@ export function WebSearchSettingsCard({
   const mutation = useUpdateAppConfig();
   const [provider, setProvider] = useState<WebSearchProvider>(webSearch?.provider ?? 'auto');
   const [searxngUrl, setSearxngUrl] = useState(webSearch?.searxngUrl ?? '');
+  const [searchModel, setSearchModel] = useState(webSearch?.model ?? '');
   const [tavilyKey, setTavilyKey] = useState('');
   const [clearTavily, setClearTavily] = useState(false);
   const [braveKey, setBraveKey] = useState('');
@@ -53,6 +54,7 @@ export function WebSearchSettingsCard({
   const showSearxng = provider === 'searxng' || (provider === 'auto' && expanded);
   const showTavily = provider === 'tavily' || (provider === 'auto' && expanded);
   const showBrave = provider === 'brave' || (provider === 'auto' && expanded);
+  const showModelOverride = (provider === 'model' || provider === 'auto') && expanded;
 
   async function save(event?: FormEvent, nextProviderOverride?: WebSearchProvider) {
     event?.preventDefault();
@@ -60,9 +62,11 @@ export function WebSearchSettingsCard({
     setSavedNotice(false);
     const activeProvider = nextProviderOverride ?? provider;
     const trimmedUrl = searxngUrl.trim();
+    const trimmedModel = searchModel.trim();
     const candidate = {
       provider: activeProvider,
       ...(trimmedUrl ? { searxngUrl: trimmedUrl } : {}),
+      ...(trimmedModel ? { model: trimmedModel } : {}),
     };
     const parsed = webSearchConfigSchema.safeParse(candidate);
     if (!parsed.success) {
@@ -133,7 +137,7 @@ export function WebSearchSettingsCard({
               </SelectContent>
             </Select>
           </div>
-          {provider === 'auto' ? (
+          {provider === 'auto' || provider === 'model' ? (
             <Button
               type="button"
               size="sm"
@@ -275,6 +279,27 @@ export function WebSearchSettingsCard({
                   autoComplete="new-password"
                   spellCheck={false}
                 />
+              </div>
+            ) : null}
+
+            {showModelOverride ? (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-medium" htmlFor={`${id}-search-model`}>
+                  {t('settings.webSearchModel')}
+                </label>
+                <Input
+                  id={`${id}-search-model`}
+                  className="field"
+                  value={searchModel}
+                  onChange={(event) => {
+                    setSearchModel(event.target.value);
+                    setSavedNotice(false);
+                  }}
+                  placeholder={t('settings.webSearchModelPlaceholder')}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <p className="text-xs text-muted-foreground">{t('settings.webSearchModelHint')}</p>
               </div>
             ) : null}
 

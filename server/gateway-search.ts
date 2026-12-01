@@ -1,7 +1,7 @@
 /**
- * @file 提供「纯搜索后端优先 + 模型托管搜索兜底」的两层联网搜索路由与域名来源校验。
- * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时自动回退至 Google Gemini、OpenAI Responses、Anthropic 或自动借道提供方；全链路强制校验返回来源的真实域名并脱敏错误。
- * @updated 2026-12-01T04:25:00-06:00
+ * @file 提供「纯搜索后端优先 + 模型托管搜索兜底」的两层联网搜索路由、Gemini 防过期动态择优与域名来源校验。
+ * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时回退至模型托管搜索；Gemini 托管搜索支持 vertexaisearch 跳转链接安全还原、groundingSupports 摘要提取、动态 Flash 择优与 404 自动降级、关思考提速以及 5 分钟短期去重缓存。
+ * @updated 2026-12-01T06:12:00-06:00
  */
 import { APICallError, generateText } from 'ai';
 import { z } from 'zod';
@@ -17,6 +17,7 @@ import {
   createOpenAiProvider,
   redactTokenAndSecrets,
 } from './modules/providers/ai-sdk-transports.js';
+import { discoverSingleProvider } from './modules/providers/discovery.js';
 import { defaultLlmClient, LlmError } from './modules/providers/llm-client.js';
 import {
   resolveGatewayToken,
@@ -61,11 +62,29 @@ export interface GatewaySearchResult {
 export interface GatewaySearchOptions {
   tavilyEndpoint?: string;
   braveEndpoint?: string;
+  resolveRedirect?: (redirectUrl: string, signal: AbortSignal) => Promise<string | undefined>;
+  disableCache?: boolean;
 }
 
 const DEFAULT_TAVILY_ENDPOINT = 'https://api.tavily.com/search';
 const DEFAULT_BRAVE_ENDPOINT = 'https://api.search.brave.com/res/v1/web/search';
 const MAX_SEARCH_RESPONSE_BYTES = 512 * 1024;
+const GOOGLE_GROUNDING_REDIRECT_HOST = 'vertexaisearch.cloud.google.com';
+const GOOGLE_GROUNDING_REDIRECT_PREFIX = '/grounding-api-redirect/';
+const SEARCH_CACHE_TTL_MS = 5 * 60_000;
+const SEARCH_CACHE_MAX_ENTRIES = 64;
+const FAILED_MODEL_COOLDOWN_MS = 10 * 60_000;
+const DISCOVERED_FLASH_TTL_MS = 30 * 60_000;
+
+const searchResultCache = new Map<string, { expiresAt: number; result: GatewaySearchResult }>();
+const failedSearchModels = new Map<string, number>();
+const discoveredGeminiFlashCache = new Map<string, { expiresAt: number; modelId: string | null }>();
+
+export function clearGatewaySearchCaches(): void {
+  searchResultCache.clear();
+  failedSearchModels.clear();
+  discoveredGeminiFlashCache.clear();
+}
 
 const sourceSchema = z.object({
   url: z.string().max(4096),
@@ -153,6 +172,48 @@ function resolveBraveApiKey(): string {
   return getStoredWebSearchSecret('brave') || process.env.BRAVE_SEARCH_API_KEY?.trim() || '';
 }
 
+function isModelOnCooldown(baseUrl: string, modelId: string): boolean {
+  const key = `${baseUrl}|${modelId}`;
+  const expiresAt = failedSearchModels.get(key);
+  if (expiresAt === undefined) return false;
+  if (expiresAt <= Date.now()) {
+    failedSearchModels.delete(key);
+    return false;
+  }
+  return true;
+}
+
+function markModelFailed(baseUrl: string, modelId: string): void {
+  failedSearchModels.set(`${baseUrl}|${modelId}`, Date.now() + FAILED_MODEL_COOLDOWN_MS);
+}
+
+function readCachedSearch(key: string): GatewaySearchResult | undefined {
+  const entry = searchResultCache.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= Date.now()) {
+    searchResultCache.delete(key);
+    return undefined;
+  }
+  return {
+    ...entry.result,
+    sources: entry.result.sources.map((s) => ({ ...s })),
+  };
+}
+
+function writeCachedSearch(key: string, result: GatewaySearchResult): void {
+  if (searchResultCache.size >= SEARCH_CACHE_MAX_ENTRIES) {
+    const oldestKey = searchResultCache.keys().next().value;
+    if (oldestKey !== undefined) searchResultCache.delete(oldestKey);
+  }
+  searchResultCache.set(key, {
+    expiresAt: Date.now() + SEARCH_CACHE_TTL_MS,
+    result: {
+      ...result,
+      sources: result.sources.map((s) => ({ ...s })),
+    },
+  });
+}
+
 export function supportsDirectHostedSearch(target: ResolvedModelTarget): boolean {
   if (target.protocol === 'google-gemini' || target.protocol === 'openai-responses') {
     return true;
@@ -175,7 +236,7 @@ export function supportsDirectHostedSearch(target: ResolvedModelTarget): boolean
 function defaultSearchModelForProvider(provider: ProviderEndpoint): string {
   const configured = provider.models?.find((m) => m.trim().length > 0);
   if (configured) return configured;
-  if (provider.protocol === 'google-gemini') return 'gemini-2.5-flash';
+  if (provider.protocol === 'google-gemini') return 'gemini-flash-latest';
   if (provider.protocol === 'openai-responses') return 'gpt-4.1-mini';
   return 'claude-sonnet-4-5';
 }
@@ -277,6 +338,167 @@ function addVerifiedSource(
     title,
     ...(excerpt ? { excerpt } : {}),
   });
+}
+
+export function isGoogleGroundingRedirectUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname.toLowerCase() === GOOGLE_GROUNDING_REDIRECT_HOST &&
+      parsed.pathname.startsWith(GOOGLE_GROUNDING_REDIRECT_PREFIX)
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function defaultResolveGoogleRedirect(
+  redirectUrl: string,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  const timeoutSignal = AbortSignal.any([signal, AbortSignal.timeout(3000)]);
+  const tryMethod = async (method: 'HEAD' | 'GET'): Promise<string | undefined> => {
+    const response = await fetch(redirectUrl, {
+      method,
+      redirect: 'manual',
+      signal: timeoutSignal,
+    });
+    const location = response.headers.get('location');
+    void response.body?.cancel();
+    if (!location) return undefined;
+    try {
+      return new URL(location, redirectUrl).href;
+    } catch {
+      return undefined;
+    }
+  };
+  try {
+    const fromHead = await tryMethod('HEAD');
+    if (fromHead) return fromHead;
+    return await tryMethod('GET');
+  } catch {
+    return undefined;
+  }
+}
+
+export function pickLatestGeminiFlashModel(modelIds: readonly string[]): string | undefined {
+  const excludedPattern = /(?:embedding|image|audio|tts|live|robotics|computer-use|vision|aqa)/iu;
+  const flashPattern = /^gemini-(\d+(?:\.\d+)?)-flash(?:$|[-.])/iu;
+  const scored: Array<{
+    id: string;
+    major: number;
+    minor: number;
+    isLite: boolean;
+    isPreview: boolean;
+  }> = [];
+
+  for (const rawId of modelIds) {
+    const id = rawId.includes(':') ? rawId.slice(rawId.indexOf(':') + 1) : rawId;
+    if (excludedPattern.test(id)) continue;
+    const match = flashPattern.exec(id);
+    if (!match?.[1]) continue;
+    const [majorStr, minorStr = '0'] = match[1].split('.');
+    const major = Number(majorStr);
+    const minor = Number(minorStr);
+    if (!Number.isFinite(major) || !Number.isFinite(minor)) continue;
+    scored.push({
+      id,
+      major,
+      minor,
+      isLite: /lite/iu.test(id),
+      isPreview: /(?:preview|exp|beta|alpha)/iu.test(id),
+    });
+  }
+
+  scored.sort((a, b) => {
+    if (a.major !== b.major) return b.major - a.major;
+    if (a.minor !== b.minor) return b.minor - a.minor;
+    if (a.isLite !== b.isLite) return a.isLite ? 1 : -1;
+    if (a.isPreview !== b.isPreview) return a.isPreview ? 1 : -1;
+    return a.id.length - b.id.length;
+  });
+  return scored[0]?.id;
+}
+
+async function discoverLatestGeminiFlash(
+  config: AppConfig,
+  target: ResolvedModelTarget,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  const cacheKey = `${target.baseUrl}|${target.providerId ?? ''}`;
+  const cached = discoveredGeminiFlashCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.modelId ?? undefined;
+  }
+  const provider = (config.providers ?? []).find((p) => p.id === target.providerId);
+  if (!provider || provider.discovery !== 'google-models') {
+    return undefined;
+  }
+  try {
+    const discoverySignal = AbortSignal.any([signal, AbortSignal.timeout(2500)]);
+    const discovered = await discoverSingleProvider(provider, discoverySignal);
+    const picked = pickLatestGeminiFlashModel(discovered.models.map((m) => m.id));
+    discoveredGeminiFlashCache.set(cacheKey, {
+      expiresAt: Date.now() + DISCOVERED_FLASH_TTL_MS,
+      modelId: picked ?? null,
+    });
+    return picked;
+  } catch {
+    return undefined;
+  }
+}
+
+async function resolveGeminiSearchCandidates(
+  config: AppConfig,
+  target: ResolvedModelTarget,
+  signal: AbortSignal,
+): Promise<string[]> {
+  const rawCandidates: string[] = [];
+  const add = (id: string | undefined) => {
+    const trimmed = id?.trim();
+    if (trimmed && !rawCandidates.includes(trimmed)) {
+      rawCandidates.push(trimmed);
+    }
+  };
+
+  // Layer 1: Explicit user override in AppConfig.webSearch.model
+  add(config.webSearch?.model);
+
+  // Layer 2: Same-generation flash derivation & dynamic /v1beta/models latest flash
+  const primary = target.upstreamModelId;
+  const primaryIsFlash = /flash/iu.test(primary) && !/(?:image|audio|tts)/iu.test(primary);
+  if (primaryIsFlash) {
+    add(primary);
+  } else {
+    if (/-pro(?=$|[-.])/iu.test(primary)) {
+      add(primary.replace(/-pro(?=$|[-.])/iu, '-flash'));
+    }
+    const discoveredFlash = await discoverLatestGeminiFlash(config, target, signal);
+    add(discoveredFlash);
+    add('gemini-flash-latest');
+    add(primary);
+  }
+
+  // Layer 3: Filter cooled-down dead models, always keeping at least the final fallback
+  const active = rawCandidates.filter((id) => !isModelOnCooldown(target.baseUrl, id));
+  return active.length > 0 ? active : [primary];
+}
+
+function resolveOpenAiSearchCandidates(config: AppConfig, target: ResolvedModelTarget): string[] {
+  const rawCandidates: string[] = [];
+  const add = (id: string | undefined) => {
+    const trimmed = id?.trim();
+    if (trimmed && !rawCandidates.includes(trimmed)) rawCandidates.push(trimmed);
+  };
+  add(config.webSearch?.model);
+  const primary = target.upstreamModelId;
+  if (!/(?:mini|nano)/iu.test(primary) && /^(?:gpt-5|gpt-4\.1|o3|o4)/iu.test(primary)) {
+    add('gpt-4.1-mini');
+  }
+  add(primary);
+  const active = rawCandidates.filter((id) => !isModelOnCooldown(target.baseUrl, id));
+  return active.length > 0 ? active : [primary];
 }
 
 async function fetchJsonBackend(
@@ -462,30 +684,64 @@ async function searchWithBrave(
 }
 
 async function searchWithGoogleGemini(
+  config: AppConfig,
   target: ResolvedModelTarget,
   query: string,
   domain: string,
   signal: AbortSignal,
+  options: GatewaySearchOptions,
 ): Promise<GatewaySearchResult> {
   const google = createGoogleProvider(target);
-  let result;
-  try {
-    result = await generateText({
-      model: google(target.upstreamModelId),
-      tools: {
-        google_search: google.tools.googleSearch({}),
-      },
-      prompt: `在 site:${domain} 域名范围内联网搜索以下内容，并引用来自 ${domain} 的原始网页来源。不要使用其他网站。\n用户查询：${query}`,
-      maxOutputTokens: 1200,
-      abortSignal: signal,
-    });
-  } catch (error) {
-    signal.throwIfAborted();
-    if (APICallError.isInstance(error)) {
-      const detail = redactTokenAndSecrets(error.message, target.token).slice(0, 400);
+  const candidates = await resolveGeminiSearchCandidates(config, target, signal);
+  const resolveRedirect = options.resolveRedirect ?? defaultResolveGoogleRedirect;
+
+  let result:
+    | {
+        sources?: ReadonlyArray<{ sourceType: string; url?: string; title?: string }>;
+        providerMetadata?: Record<string, unknown>;
+      }
+    | undefined;
+  let lastError: unknown;
+
+  for (let i = 0; i < candidates.length; i++) {
+    const modelId = candidates[i]!;
+    try {
+      result = await generateText({
+        model: google(modelId),
+        tools: {
+          google_search: google.tools.googleSearch({}),
+        },
+        providerOptions: {
+          google: {
+            thinkingConfig: { thinkingBudget: 0 },
+          },
+        },
+        prompt: `在 site:${domain} 域名范围内联网搜索以下内容，并引用来自 ${domain} 的原始网页来源。不要使用其他网站。\n用户查询：${query}`,
+        maxOutputTokens: 512,
+        abortSignal: signal,
+      });
+      break;
+    } catch (error) {
+      signal.throwIfAborted();
+      lastError = error;
+      const canFallback =
+        i < candidates.length - 1 &&
+        APICallError.isInstance(error) &&
+        (error.statusCode === 404 || error.statusCode === 400);
+      if (canFallback) {
+        markModelFailed(target.baseUrl, modelId);
+        continue;
+      }
+      break;
+    }
+  }
+
+  if (!result) {
+    if (APICallError.isInstance(lastError)) {
+      const detail = redactTokenAndSecrets(lastError.message, target.token).slice(0, 400);
       throw new AppError(
         'GATEWAY_SEARCH_UNAVAILABLE',
-        `Google Gemini 网页搜索失败（HTTP ${error.statusCode ?? 'unknown'}）${detail ? `：${detail}` : ''}。`,
+        `Google Gemini 网页搜索失败（HTTP ${lastError.statusCode ?? 'unknown'}）${detail ? `：${detail}` : ''}。`,
         502,
       );
     }
@@ -493,28 +749,66 @@ async function searchWithGoogleGemini(
   }
 
   signal.throwIfAborted();
-  const sources = new Map<string, GatewaySearchSource>();
-  for (const source of result.sources ?? []) {
-    if (source.sourceType === 'url') {
-      addVerifiedSource(sources, domain, source.url, source.title);
-    }
-  }
+
+  // Extract groundingSupports excerpts indexed by groundingChunk index
+  const excerptByChunkIndex = new Map<number, string>();
   const googleMeta = result.providerMetadata?.google;
-  if (isRecord(googleMeta) && isRecord(googleMeta.groundingMetadata)) {
-    const chunks = googleMeta.groundingMetadata.groundingChunks;
-    if (Array.isArray(chunks)) {
-      for (const chunk of chunks) {
-        if (isRecord(chunk) && isRecord(chunk.web) && typeof chunk.web.uri === 'string') {
-          addVerifiedSource(
-            sources,
-            domain,
-            chunk.web.uri,
-            typeof chunk.web.title === 'string' ? chunk.web.title : undefined,
-          );
+  const groundingMeta =
+    isRecord(googleMeta) && isRecord(googleMeta.groundingMetadata)
+      ? googleMeta.groundingMetadata
+      : undefined;
+  if (groundingMeta && Array.isArray(groundingMeta.groundingSupports)) {
+    for (const support of groundingMeta.groundingSupports) {
+      if (!isRecord(support) || !isRecord(support.segment)) continue;
+      const text = typeof support.segment.text === 'string' ? support.segment.text.trim() : '';
+      if (!text || !Array.isArray(support.groundingChunkIndices)) continue;
+      for (const idx of support.groundingChunkIndices) {
+        if (typeof idx === 'number' && !excerptByChunkIndex.has(idx)) {
+          excerptByChunkIndex.set(idx, text);
         }
       }
     }
   }
+
+  const rawCandidates: Array<{ url: string; title?: string; excerpt?: string }> = [];
+  const seenRawUrls = new Set<string>();
+  const pushRaw = (url: string | undefined, title?: string, excerpt?: string) => {
+    if (!url || seenRawUrls.has(url)) return;
+    seenRawUrls.add(url);
+    rawCandidates.push({ url, title, excerpt });
+  };
+
+  if (groundingMeta && Array.isArray(groundingMeta.groundingChunks)) {
+    groundingMeta.groundingChunks.forEach((chunk, index) => {
+      if (isRecord(chunk) && isRecord(chunk.web) && typeof chunk.web.uri === 'string') {
+        pushRaw(
+          chunk.web.uri,
+          typeof chunk.web.title === 'string' ? chunk.web.title : undefined,
+          excerptByChunkIndex.get(index),
+        );
+      }
+    });
+  }
+  for (const source of result.sources ?? []) {
+    if (source.sourceType === 'url') {
+      pushRaw(source.url, source.title);
+    }
+  }
+
+  const bounded = rawCandidates.slice(0, 12);
+  const resolvedUrls = await Promise.all(
+    bounded.map(async (item) => {
+      if (isGoogleGroundingRedirectUrl(item.url)) {
+        return resolveRedirect(item.url, signal);
+      }
+      return item.url;
+    }),
+  );
+
+  const sources = new Map<string, GatewaySearchSource>();
+  bounded.forEach((item, index) => {
+    addVerifiedSource(sources, domain, resolvedUrls[index], item.title, item.excerpt);
+  });
 
   return {
     query,
@@ -525,30 +819,57 @@ async function searchWithGoogleGemini(
 }
 
 async function searchWithOpenAIResponses(
+  config: AppConfig,
   target: ResolvedModelTarget,
   query: string,
   domain: string,
   signal: AbortSignal,
 ): Promise<GatewaySearchResult> {
   const openai = createOpenAiProvider(target);
-  let result;
-  try {
-    result = await generateText({
-      model: openai.responses(target.upstreamModelId),
-      tools: {
-        web_search: openai.tools.webSearch({}),
-      },
-      prompt: `在 site:${domain} 域名范围内联网搜索以下内容，并引用来自 ${domain} 的原始网页来源。不要使用其他网站。\n用户查询：${query}`,
-      maxOutputTokens: 1200,
-      abortSignal: signal,
-    });
-  } catch (error) {
-    signal.throwIfAborted();
-    if (APICallError.isInstance(error)) {
-      const detail = redactTokenAndSecrets(error.message, target.token).slice(0, 400);
+  const candidates = resolveOpenAiSearchCandidates(config, target);
+
+  let result:
+    | {
+        sources?: ReadonlyArray<{ sourceType: string; url?: string; title?: string }>;
+        providerMetadata?: Record<string, unknown>;
+      }
+    | undefined;
+  let lastError: unknown;
+
+  for (let i = 0; i < candidates.length; i++) {
+    const modelId = candidates[i]!;
+    try {
+      result = await generateText({
+        model: openai.responses(modelId),
+        tools: {
+          web_search: openai.tools.webSearch({}),
+        },
+        prompt: `在 site:${domain} 域名范围内联网搜索以下内容，并引用来自 ${domain} 的原始网页来源。不要使用其他网站。\n用户查询：${query}`,
+        maxOutputTokens: 512,
+        abortSignal: signal,
+      });
+      break;
+    } catch (error) {
+      signal.throwIfAborted();
+      lastError = error;
+      const canFallback =
+        i < candidates.length - 1 &&
+        APICallError.isInstance(error) &&
+        (error.statusCode === 404 || error.statusCode === 400);
+      if (canFallback) {
+        markModelFailed(target.baseUrl, modelId);
+        continue;
+      }
+      break;
+    }
+  }
+
+  if (!result) {
+    if (APICallError.isInstance(lastError)) {
+      const detail = redactTokenAndSecrets(lastError.message, target.token).slice(0, 400);
       throw new AppError(
         'GATEWAY_SEARCH_UNAVAILABLE',
-        `OpenAI 网页搜索失败（HTTP ${error.statusCode ?? 'unknown'}）${detail ? `：${detail}` : ''}。`,
+        `OpenAI 网页搜索失败（HTTP ${lastError.statusCode ?? 'unknown'}）${detail ? `：${detail}` : ''}。`,
         502,
       );
     }
@@ -660,6 +981,23 @@ export async function searchGateway(
   const searxngUrl = config.webSearch?.searxngUrl?.trim() || '';
   const tavilyKey = resolveTavilyApiKey();
   const braveKey = resolveBraveApiKey();
+  const normalizedQuery = query.trim().toLowerCase();
+
+  const runWithCache = async (
+    scope: string,
+    execute: () => Promise<GatewaySearchResult>,
+  ): Promise<GatewaySearchResult> => {
+    const cacheKey = `${scope}|${domain}|${normalizedQuery}`;
+    if (!options.disableCache) {
+      const cached = readCachedSearch(cacheKey);
+      if (cached) return cached;
+    }
+    const result = await execute();
+    if (!options.disableCache) {
+      writeCachedSearch(cacheKey, result);
+    }
+    return result;
+  };
 
   // Layer 1: Dedicated pure-search backends (zero extra LLM round-trip)
   if (mode === 'searxng') {
@@ -670,7 +1008,9 @@ export async function searchGateway(
         502,
       );
     }
-    return searchWithSearxng(searxngUrl, query, domain, requestSignal);
+    return runWithCache(`searxng:${searxngUrl}`, () =>
+      searchWithSearxng(searxngUrl, query, domain, requestSignal),
+    );
   }
   if (mode === 'tavily') {
     if (!tavilyKey) {
@@ -680,7 +1020,9 @@ export async function searchGateway(
         502,
       );
     }
-    return searchWithTavily(tavilyKey, query, domain, requestSignal, options.tavilyEndpoint);
+    return runWithCache(`tavily:${options.tavilyEndpoint ?? DEFAULT_TAVILY_ENDPOINT}`, () =>
+      searchWithTavily(tavilyKey, query, domain, requestSignal, options.tavilyEndpoint),
+    );
   }
   if (mode === 'brave') {
     if (!braveKey) {
@@ -690,17 +1032,25 @@ export async function searchGateway(
         502,
       );
     }
-    return searchWithBrave(braveKey, query, domain, requestSignal, options.braveEndpoint);
+    return runWithCache(`brave:${options.braveEndpoint ?? DEFAULT_BRAVE_ENDPOINT}`, () =>
+      searchWithBrave(braveKey, query, domain, requestSignal, options.braveEndpoint),
+    );
   }
   if (mode === 'auto') {
     if (searxngUrl) {
-      return searchWithSearxng(searxngUrl, query, domain, requestSignal);
+      return runWithCache(`searxng:${searxngUrl}`, () =>
+        searchWithSearxng(searxngUrl, query, domain, requestSignal),
+      );
     }
     if (tavilyKey) {
-      return searchWithTavily(tavilyKey, query, domain, requestSignal, options.tavilyEndpoint);
+      return runWithCache(`tavily:${options.tavilyEndpoint ?? DEFAULT_TAVILY_ENDPOINT}`, () =>
+        searchWithTavily(tavilyKey, query, domain, requestSignal, options.tavilyEndpoint),
+      );
     }
     if (braveKey) {
-      return searchWithBrave(braveKey, query, domain, requestSignal, options.braveEndpoint);
+      return runWithCache(`brave:${options.braveEndpoint ?? DEFAULT_BRAVE_ENDPOINT}`, () =>
+        searchWithBrave(braveKey, query, domain, requestSignal, options.braveEndpoint),
+      );
     }
   }
 
@@ -713,11 +1063,14 @@ export async function searchGateway(
       502,
     );
   }
-  if (searchTarget.protocol === 'google-gemini') {
-    return searchWithGoogleGemini(searchTarget, query, domain, requestSignal);
-  }
-  if (searchTarget.protocol === 'openai-responses') {
-    return searchWithOpenAIResponses(searchTarget, query, domain, requestSignal);
-  }
-  return searchWithAnthropic(searchTarget, query, domain, requestSignal);
+  const modelScope = `model:${searchTarget.protocol}:${searchTarget.baseUrl}:${config.webSearch?.model ?? searchTarget.upstreamModelId}`;
+  return runWithCache(modelScope, () => {
+    if (searchTarget.protocol === 'google-gemini') {
+      return searchWithGoogleGemini(config, searchTarget, query, domain, requestSignal, options);
+    }
+    if (searchTarget.protocol === 'openai-responses') {
+      return searchWithOpenAIResponses(config, searchTarget, query, domain, requestSignal);
+    }
+    return searchWithAnthropic(searchTarget, query, domain, requestSignal);
+  });
 }

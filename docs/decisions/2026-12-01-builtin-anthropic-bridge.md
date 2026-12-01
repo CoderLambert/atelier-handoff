@@ -41,6 +41,10 @@
 - **第二层（模型托管搜索兜底）**：`google-gemini` 使用 `google.tools.googleSearch({})`；`openai-responses` 使用 `openai.tools.webSearch({})`；`anthropic-messages` / Shunt / Magpie 保持 `web_search_20250305`；当主模型为 DeepSeek / 智谱 / `openai-chat` 等无内置搜索模型时，按优先级（`google-gemini` → `openai-responses` → `anthropic-messages` / Shunt）自动借道完成搜索。
 - **`'auto'` 路由顺序**：SearXNG（已配置地址）→ Tavily（已存密钥或 `TAVILY_API_KEY`）→ Brave（已存密钥或 `BRAVE_SEARCH_API_KEY`）→ 模型托管搜索兜底；`'model'` 模式强制跳过独立搜索后端。
 
+- **Gemini 托管搜索防过期与真实链接还原**：
+  - 针对真实 Gemini Grounding 返回的 `https://vertexaisearch.cloud.google.com/grounding-api-redirect/...` 跳转链接，使用 `redirect: 'manual'` 发轻量 `HEAD`/`GET` 读取 `Location` 还原真实目标 URL，再走严格 `domain` 白名单校验，同时从 `groundingSupports` 提取关联片段作为 `excerpt`。
+  - 搜索子请求通过三层防过期策略择优轻量模型（可选 `AppConfig.webSearch.model` 覆盖 → 同代 `-pro` 推 `-flash` 与 `/v1beta/models` 动态选最新稳定 `gemini-*-flash` → `gemini-flash-latest` 与当前主模型兜底），遇到 404/400 自动无感回退并短期冷却失效模型；同时显式关闭思考（`thinkingBudget: 0`）并内置 5 分钟 / 64 条有界去重缓存。
+
 ## 验证与回退
 
 - 单元测试覆盖：协议桥流式文本/思考/多轮 `tool_use` + `thoughtSignature` 往返与冷恢复兜底、Schema 清洗、Anthropic 私有字段过滤、非流式响应、`/v1/messages/count_tokens`、中断取消、错误脱敏；Gemini 模型发现；`GoogleGeminiTransport` / `OpenAIResponsesTransport`；以及 `searchGateway` 的 Gemini / OpenAI / Anthropic 与 DeepSeek 自动借道搜索路径。
