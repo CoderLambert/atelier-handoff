@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 查询键与授权项目入口。
- * @implementation 按项目分离可失效的工作树查询和按提交固定的历史缓存，再按路径、变更层及分析快照细分查询键。
- * @updated 2026-11-26T21:32:56+08:00
+ * @implementation 按项目分离可失效的工作树查询和按提交固定的历史缓存，再按路径、变更层、提交汇总及分析快照细分查询键。
+ * @updated 2026-12-02T01:43:00+08:00
  */
 import type { GitDiffLayer, GitHistoryQuery } from '@shared/git-workbench';
 
@@ -13,6 +13,7 @@ export const gitKeys = {
   live,
   overview: (id: string) => [...live(id), 'overview'] as const,
   files: (id: string, tree?: string) => [...live(id), 'files', tree] as const,
+  commitSummary: (id: string, tree?: string) => [...live(id), 'commit-summary', tree] as const,
   diffs,
   diff: (id: string, tree?: string, path?: string, layer?: GitDiffLayer) =>
     [...diffs(id, tree), path, layer] as const,

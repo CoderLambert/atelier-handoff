@@ -583,9 +583,44 @@ export const git = {
   'multi.created_other': ['已创建 {{count}} 个提交。', 'Created {{count}} commits.'],
   'commit.ai': ['AI 提交', 'AI commit'],
   'commit.aiTooltip': [
-    '选择模型并核对工作区，再分析多个提交分组',
-    'Choose a model, review the working tree, then plan commit groups',
+    '快速提交改动，留空可由 AI 后台自动生成提交信息',
+    'Quick commit changes, or leave empty to auto-generate with AI',
   ],
+  'commit.moreOptions': ['更多提交方式', 'More commit options'],
+  'commit.quickMenuAction': ['快速提交…', 'Quick commit…'],
+  'commit.multiPlanMenuAction': ['AI 多提交计划…', 'AI commit plan…'],
+  'commit.manualMenuAction': ['手动分组提交…', 'Manual commit…'],
+  'commit.quickCancelGenerate': ['取消生成提交信息', 'Cancel message generation'],
+  'commit.quickGenerating': ['正在生成提交信息…', 'Generating commit message…'],
+  'commit.quickCommitting': ['正在提交…', 'Committing…'],
+  'commit.quickDialogTitle': ['提交', 'Commit'],
+  'commit.quickSummaryPrefix_one': [
+    '将 {{count}} 个文件改动提交到',
+    'Commit {{count}} file change to',
+  ],
+  'commit.quickSummaryPrefix_other': [
+    '将 {{count}} 个文件改动提交到',
+    'Commit {{count}} file changes to',
+  ],
+  'commit.includeUnstaged': ['包含未暂存的改动', 'Include unstaged changes'],
+  'commit.quickAutoPlaceholder': [
+    '描述你的改动，或留空由 AI 自动生成',
+    'Describe your changes, or leave empty to auto-generate',
+  ],
+  'commit.quickSubmitButton': ['提交', 'Commit'],
+  'commit.quickNoStagedHint': [
+    '当前暂存区没有改动，请勾选「包含未暂存的改动」或先暂存文件。',
+    'No staged changes. Check "Include unstaged changes" or stage files first.',
+  ],
+  'commit.quickInvalidMessage': [
+    '提交标题不能为空且不超过 240 个字符。',
+    'Commit subject must be 1–240 characters on a single line.',
+  ],
+  'commit.quickGenerateFailed': [
+    'AI 未能生成提交信息，请检查模型配置或手动填写说明后提交。',
+    'Could not auto-generate a commit message. Check model settings or enter a message manually.',
+  ],
+  'commit.quickAiCreated': ['已提交 {{oid}}：{{title}}', 'Committed {{oid}}: {{title}}'],
   'commit.review': ['核对 Git 提交', 'Review Git commit'],
   'commit.description': [
     '核对暂存文件，编辑提交说明，再确认本机提交。',

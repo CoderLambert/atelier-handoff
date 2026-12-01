@@ -1,7 +1,7 @@
 /**
- * @file 提供项目 Git 概览、工作树读取、历史和变更订阅接口。
+ * @file 提供项目 Git 概览、工作树读取、历史、快速提交汇总和变更订阅接口。
  * @implementation 保留检出和路径授权顺序；为查询传递断开信号，将 SSE 响应纳入运行时关闭管理。
- * @updated 2026-11-26T23:24:11+08:00
+ * @updated 2026-12-02T01:41:00+08:00
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
@@ -29,6 +29,7 @@ import {
   readGitHistory,
   readGitStatus,
 } from '../../modules/git/git-reader.js';
+import { readCommitSummary } from '../../modules/git/staged-commit.js';
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';
 import { streamGitChanges } from './changes.js';
@@ -72,6 +73,7 @@ export function readProjectGit(
       const { git, rebuildable } = await worktrees.checkout(project, id, signal);
       if (action === 'commit-plan-pending')
         return json(res, { items: await listPendingCommitPlans(store, project.id, git) });
+      if (action === 'commit-summary') return json(res, await readCommitSummary(git, signal));
       if (action === 'status')
         return json(res, { ...(await readGitStatus(git, signal)), rebuildable });
       if (action === 'changes') {

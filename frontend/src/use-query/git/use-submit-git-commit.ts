@@ -18,6 +18,7 @@ export function useSubmitGitCommit(projectId: string, treeId: string) {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: gitKeys.overview(projectId) });
       void client.invalidateQueries({ queryKey: gitKeys.files(projectId, treeId) });
+      void client.invalidateQueries({ queryKey: gitKeys.commitSummary(projectId, treeId) });
       void client.invalidateQueries({ queryKey: gitKeys.diffs(projectId, treeId) });
     },
   });
