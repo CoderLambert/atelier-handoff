@@ -1,12 +1,13 @@
 /**
  * @file 管理工作台的有效网关配置、连接探测和模型目录。
  * @implementation 合并持久配置与宿主托管地址，跟踪 Magpie 发现的取消状态，并随运行时释放登录进程。
- * @updated 2026-12-01T00:20:00-06:00
+ * @updated 2026-12-01T01:40:00-06:00
  */
 import {
   AppError,
   defaultModelCapabilities,
   parseProviderModelRef,
+  providerEndpointIdSchema,
   providerEndpointSchema,
   type AppConfig,
   type GatewayModelCatalog,
@@ -18,6 +19,7 @@ import { gatewayToken } from '../../gateway-search.js';
 import { magpieModel, magpieModels, magpieOrigin } from '../../magpie-models.js';
 import { ManagedGatewayLogin } from '../../managed-gateway-login.js';
 import { discoverProviderModels } from '../providers/discovery.js';
+import type { ProviderSecretStore } from '../providers/secret-store.js';
 
 interface GatewaySettings {
   config(): AppConfig;
@@ -36,19 +38,23 @@ export type GatewayConfigPatch = Partial<
     | 'maxTurns'
     | 'timeoutMs'
   >
->;
+> & {
+  providerSecrets?: Record<string, string | null>;
+};
 
 export function createGatewayService({
   settings,
   nativeExecution,
   magpie: magpieAddress,
   catalogCacheTtlMs = 30_000,
+  providerSecrets,
   onRouteConfigChanged,
 }: {
   settings: GatewaySettings;
   nativeExecution: boolean;
   magpie?: string;
   catalogCacheTtlMs?: number;
+  providerSecrets?: ProviderSecretStore;
   onRouteConfigChanged?: (config: AppConfig, magpie?: string) => void;
 }) {
   const gatewayLogin = new ManagedGatewayLogin();
@@ -132,6 +138,7 @@ export function createGatewayService({
       config,
       capabilities: { commands: commandsAvailable(), nativeExecution },
       connection: status,
+      providerSecrets: providerSecrets?.statusMap((config.providers ?? []).map((p) => p.id)) ?? {},
       ...(gateway
         ? { managedGateway: { ...gateway, externalGateway: settings.config().gateway } }
         : {}),
@@ -139,7 +146,14 @@ export function createGatewayService({
   }
 
   function update(patch: GatewayConfigPatch): void {
-    const changes = { ...patch };
+    const { providerSecrets: secretUpdates, ...changes } = patch;
+    if (secretUpdates !== undefined) {
+      for (const id of Object.keys(secretUpdates)) {
+        if (!providerEndpointIdSchema.safeParse(id).success) {
+          throw new AppError('INVALID_PROVIDERS', `Provider 编号无效：${id}。`);
+        }
+      }
+    }
     if (changes.managedGateway && !managedOrigin)
       throw new AppError('MANAGED_GATEWAY_UNAVAILABLE', '内置 Shunt 当前不可用。', 409);
     if (changes.magpieEnabled && !magpie)
@@ -185,10 +199,19 @@ export function createGatewayService({
       ...(setsLimits ? { limitExecution: true } : {}),
       ...changes,
     });
+    let secretsChanged = false;
+    if (secretUpdates !== undefined && providerSecrets) {
+      secretsChanged = providerSecrets.applyUpdates(secretUpdates) || secretsChanged;
+    }
+    if (changes.providers !== undefined && providerSecrets) {
+      secretsChanged =
+        providerSecrets.prune(new Set(changes.providers.map((entry) => entry.id))) ||
+        secretsChanged;
+    }
     const current = effectiveConfig();
     const nextKey = cacheKey(current);
-    if (nextKey !== previousKey) {
-      onRouteConfigChanged?.(current, magpie);
+    if (nextKey !== previousKey || secretsChanged) {
+      if (nextKey !== previousKey) onRouteConfigChanged?.(current, magpie);
       catalogCache = undefined;
       knownCapabilities.clear();
     }
@@ -329,7 +352,10 @@ export function createGatewayService({
     models,
     resolveModelCapabilities,
     login: () => gatewayLogin.login(),
-    dispose: () => gatewayLogin.dispose(),
+    dispose: () => {
+      providerSecrets?.dispose();
+      gatewayLogin.dispose();
+    },
   };
 }
 

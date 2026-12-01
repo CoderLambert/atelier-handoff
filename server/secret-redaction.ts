@@ -1,7 +1,7 @@
 /**
  * @file 对运行诊断和恢复上下文中的凭据统一脱敏。
- * @implementation 清理应用已知的环境凭据及常见凭据格式，按调用边界保留或删除 URL 的非敏感诊断信息。
- * @updated 2026-11-27T16:58:55+08:00
+ * @implementation 清理应用已知的环境凭据、动态注册的 Provider 密钥及常见凭据格式，按调用边界保留或删除 URL 的非敏感诊断信息。
+ * @updated 2026-12-01T01:40:00-06:00
  */
 const tokenEnvironmentKeys = [
   'ATELIER_GATEWAY_TOKEN',
@@ -10,6 +10,15 @@ const tokenEnvironmentKeys = [
   'ANTHROPIC_AUTH_TOKEN',
   'ANTHROPIC_API_KEY',
 ] as const;
+
+const dynamicSecretSources = new Set<() => readonly string[]>();
+
+export function registerSecretSource(getter: () => readonly string[]): () => void {
+  dynamicSecretSources.add(getter);
+  return () => {
+    dynamicSecretSources.delete(getter);
+  };
+}
 
 function checkpointUrl(raw: string): string {
   try {
@@ -39,9 +48,11 @@ export function redactSecrets(
     key,
   );
   // Read values at call time and match longer overlapping values first.
-  const configuredTokens = tokenEnvironmentKeys
-    .map((name) => env[name])
-    .filter((value): value is string => Boolean(value))
+  const configuredTokens = [
+    ...tokenEnvironmentKeys.map((name) => env[name]),
+    ...Array.from(dynamicSecretSources, (source) => source()).flat(),
+  ]
+    .filter((entry): entry is string => Boolean(entry))
     .sort((left, right) => right.length - left.length);
   for (const secret of configuredTokens) safe = safe.replaceAll(secret, () => hidden);
   if (checkpoint) {

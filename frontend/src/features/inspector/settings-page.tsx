@@ -1,7 +1,7 @@
 /**
  * @file 提供模型、任务规划、布局、快捷操作、通知和诊断设置页面。
  * @implementation 组织设置区块与访问状态，维护网关和执行偏好，并独立管理网关草稿和账号、Magpie 保存状态。
- * @updated 2026-12-01T00:56:00-06:00
+ * @updated 2026-12-01T01:40:00-06:00
  */
 import { useUiTranslation, getTranslator, useUiLanguage } from '@/i18n';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -838,6 +838,7 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
           magpieEnabled && catalog.data?.discovery.magpie?.status === 'unavailable',
         )}
         providers={initial.config.providers ?? []}
+        providerSecrets={initial.providerSecrets}
         discovery={catalog.data?.discovery.providers}
       />
     </div>

@@ -515,15 +515,32 @@ export const inspector = {
   'settings.providerLocalProxyBadge': ['本机代理', 'Local proxy'],
   'settings.providerDialogEditTitle': ['编辑模型提供方', 'Edit model provider'],
   'settings.providerDialogHint': [
-    '选择常用预设或自定义地址；密钥仅引用环境变量名，不保存明文。',
-    'Start from a preset or customize an endpoint. API keys are referenced by environment variable name only.',
+    '选择常用预设或自定义地址，直接填写 API Key 即可使用（密钥单独保存在本机受限凭证文件，不写入配置库）。',
+    'Start from a preset or customize an endpoint. API keys are stored in a local restricted credential file, separate from config.',
+  ],
+  'settings.providerApiKey': ['API Key', 'API key'],
+  'settings.providerApiKeyPlaceholder': ['输入 sk-... 密钥', 'Enter API key (e.g. sk-...)'],
+  'settings.providerApiKeyKeepPlaceholder': [
+    '留空则保持当前已存密钥不变',
+    'Leave blank to keep the saved key',
+  ],
+  'settings.providerApiKeyHint': [
+    '直接填写后将优先使用该密钥，不回传前端且自动脱敏；如需用环境变量，可在下方高级选项设置。',
+    'Saved locally with restricted permissions and never sent back to the UI. You can also use an env var under Advanced.',
+  ],
+  'settings.providerApiKeySavedBadge': ['已保存密钥', 'Key saved'],
+  'settings.providerApiKeyClear': ['清除密钥', 'Clear key'],
+  'settings.providerApiKeyUndoClear': ['撤销清除', 'Keep key'],
+  'settings.providerApiKeyClearingHint': [
+    '保存后将删除已存密钥；若高级选项配置了环境变量名，将自动回退使用环境变量。',
+    'The saved key will be removed on save; an env var under Advanced will be used as fallback if set.',
   ],
   'settings.providerPresetsLabel': ['快捷预设：', 'Presets:'],
   'settings.providerPresetOpenAI': ['OpenAI 兼容', 'OpenAI-compatible'],
   'settings.providerPresetAnthropic': ['Anthropic 兼容', 'Anthropic-compatible'],
   'settings.providerAdvancedToggle': [
-    '高级选项（ID / 协议 / 鉴权 / 发现方式）',
-    'Advanced (ID, protocol, auth, discovery)',
+    '高级选项（ID / 协议 / 鉴权 / 环境变量 / 发现方式）',
+    'Advanced (ID, protocol, auth, env var, discovery)',
   ],
   'settings.providerEnableToggle': ['启用 {{name}}', 'Enable {{name}}'],
   'settings.magpieUnavailable': [

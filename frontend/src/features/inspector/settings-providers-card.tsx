@@ -1,7 +1,7 @@
 /**
  * @file 提供统一的扩展模型提供方设置卡片（合并 Magpie 与自定义 Provider 接入点，弹窗配置与一键预设）。
  * @implementation 将 Magpie 收敛为标准列表行，通过共享 Dialog、厂商预设与可折叠高级选项管理多 ProviderEndpoint，全部操作即时保存。
- * @updated 2026-12-01T00:54:00-06:00
+ * @updated 2026-12-01T01:40:00-06:00
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -47,6 +47,8 @@ interface ProviderDraft {
   protocol: ProviderProtocol;
   baseUrl: string;
   authScheme: ProviderAuthScheme;
+  apiKey: string;
+  clearApiKey: boolean;
   apiKeyEnv: string;
   discovery: ProviderDiscoveryMode;
   modelsText: string;
@@ -74,6 +76,8 @@ function draftFromPreset(preset: PresetKey): ProviderDraft {
       protocol: 'anthropic-messages',
       baseUrl: 'https://api.deepseek.com/anthropic',
       authScheme: 'bearer',
+      apiKey: '',
+      clearApiKey: false,
       apiKeyEnv: 'DEEPSEEK_API_KEY',
       discovery: 'static',
       modelsText: 'deepseek-flash, deepseek-v4-pro',
@@ -88,6 +92,8 @@ function draftFromPreset(preset: PresetKey): ProviderDraft {
       protocol: 'openai-chat',
       baseUrl: 'http://127.0.0.1:4000',
       authScheme: 'bearer',
+      apiKey: '',
+      clearApiKey: false,
       apiKeyEnv: 'LITELLM_API_KEY',
       discovery: 'openai-models',
       modelsText: '',
@@ -102,6 +108,8 @@ function draftFromPreset(preset: PresetKey): ProviderDraft {
       protocol: 'anthropic-messages',
       baseUrl: 'https://api.anthropic.com',
       authScheme: 'x-api-key',
+      apiKey: '',
+      clearApiKey: false,
       apiKeyEnv: 'ANTHROPIC_API_KEY',
       discovery: 'openai-models',
       modelsText: '',
@@ -130,6 +138,8 @@ function draftFromProvider(provider: ProviderEndpoint): ProviderDraft {
     protocol: provider.protocol,
     baseUrl: provider.baseUrl,
     authScheme: provider.authScheme,
+    apiKey: '',
+    clearApiKey: false,
     apiKeyEnv: provider.apiKeyEnv ?? '',
     discovery: provider.discovery,
     modelsText: (provider.models ?? []).join(', '),
@@ -148,11 +158,13 @@ export function ProvidersSettingsCard({
   magpieEnabled,
   magpieUnavailable,
   providers,
+  providerSecrets,
   discovery,
 }: {
   magpieEnabled: boolean;
   magpieUnavailable: boolean;
   providers: readonly ProviderEndpoint[];
+  providerSecrets?: Readonly<Record<string, boolean>>;
   discovery?: DiscoveryMap;
 }) {
   const { t } = useUiTranslation('inspector');
@@ -178,11 +190,19 @@ export function ProvidersSettingsCard({
     }
   }
 
-  async function saveProviders(next: ProviderEndpoint[]): Promise<boolean> {
+  async function saveProviders(
+    next: ProviderEndpoint[],
+    secretUpdates?: Record<string, string | null>,
+  ): Promise<boolean> {
     if (providerLock.current) return false;
     providerLock.current = true;
     try {
-      await providerMutation.mutateAsync({ providers: next });
+      await providerMutation.mutateAsync({
+        providers: next,
+        ...(secretUpdates && Object.keys(secretUpdates).length > 0
+          ? { providerSecrets: secretUpdates }
+          : {}),
+      });
       return true;
     } catch {
       return false;
@@ -258,7 +278,14 @@ export function ProvidersSettingsCard({
       editingId === '__new__'
         ? [...providers, parsed.data]
         : providers.map((entry) => (entry.id === editingId ? parsed.data : entry));
-    const ok = await saveProviders(next);
+    const trimmedKey = draft.apiKey.trim();
+    const secretUpdates: Record<string, string | null> = {};
+    if (parsed.data.authScheme === 'none' || draft.clearApiKey) {
+      secretUpdates[parsed.data.id] = null;
+    } else if (trimmedKey) {
+      secretUpdates[parsed.data.id] = trimmedKey;
+    }
+    const ok = await saveProviders(next, secretUpdates);
     if (ok) setEditingId(null);
   }
 
@@ -328,7 +355,11 @@ export function ProvidersSettingsCard({
                 </div>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">
                   {provider.baseUrl}
-                  {provider.apiKeyEnv ? ` · $${provider.apiKeyEnv}` : ''}
+                  {providerSecrets?.[provider.id]
+                    ? ` · ${t('settings.providerApiKeySavedBadge')}`
+                    : provider.apiKeyEnv
+                      ? ` · $${provider.apiKeyEnv}`
+                      : ''}
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
@@ -472,20 +503,59 @@ export function ProvidersSettingsCard({
 
             {draft.authScheme !== 'none' ? (
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium" htmlFor={`${id}-provider-env`}>
-                  {t('settings.providerApiKeyEnv')}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-sm font-medium" htmlFor={`${id}-provider-key`}>
+                    {t('settings.providerApiKey')}
+                  </label>
+                  {editingId !== '__new__' && editingId !== null && providerSecrets?.[editingId] ? (
+                    <div className="flex items-center gap-1.5">
+                      {!draft.clearApiKey ? (
+                        <Badge variant="secondary">{t('settings.providerApiKeySavedBadge')}</Badge>
+                      ) : null}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-6 px-2 text-xs"
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            clearApiKey: !draft.clearApiKey,
+                            apiKey: '',
+                          })
+                        }
+                      >
+                        {draft.clearApiKey
+                          ? t('settings.providerApiKeyUndoClear')
+                          : t('settings.providerApiKeyClear')}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
                 <Input
-                  id={`${id}-provider-env`}
+                  id={`${id}-provider-key`}
                   className="field"
-                  value={draft.apiKeyEnv}
-                  onChange={(event) => setDraft({ ...draft, apiKeyEnv: event.target.value })}
-                  placeholder={t('settings.providerApiKeyEnvPlaceholder')}
-                  autoComplete="off"
+                  type="password"
+                  disabled={draft.clearApiKey}
+                  value={draft.apiKey}
+                  onChange={(event) =>
+                    setDraft({ ...draft, apiKey: event.target.value, clearApiKey: false })
+                  }
+                  placeholder={
+                    editingId !== '__new__' &&
+                    editingId !== null &&
+                    providerSecrets?.[editingId] &&
+                    !draft.clearApiKey
+                      ? t('settings.providerApiKeyKeepPlaceholder')
+                      : t('settings.providerApiKeyPlaceholder')
+                  }
+                  autoComplete="new-password"
                   spellCheck={false}
                 />
                 <p className="text-xs text-muted-foreground">
-                  {t('settings.providerApiKeyEnvHint')}
+                  {draft.clearApiKey
+                    ? t('settings.providerApiKeyClearingHint')
+                    : t('settings.providerApiKeyHint')}
                 </p>
               </div>
             ) : null}
@@ -599,6 +669,26 @@ export function ProvidersSettingsCard({
                       </Select>
                     </div>
                   </div>
+
+                  {draft.authScheme !== 'none' ? (
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-sm font-medium" htmlFor={`${id}-provider-env`}>
+                        {t('settings.providerApiKeyEnv')}
+                      </label>
+                      <Input
+                        id={`${id}-provider-env`}
+                        className="field"
+                        value={draft.apiKeyEnv}
+                        onChange={(event) => setDraft({ ...draft, apiKeyEnv: event.target.value })}
+                        placeholder={t('settings.providerApiKeyEnvPlaceholder')}
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        {t('settings.providerApiKeyEnvHint')}
+                      </p>
+                    </div>
+                  ) : null}
 
                   <div className="flex flex-col gap-1.5">
                     <label className="text-sm font-medium" htmlFor={`${id}-provider-discovery`}>

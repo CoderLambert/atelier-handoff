@@ -1,7 +1,7 @@
 /**
  * @file 统一解析模型调用目标、端点地址、认证令牌与能力画像。
  * @implementation 支持多 ProviderEndpoint（含 LiteLLM、直连厂商）、Magpie 与 Shunt 统一路由解析与可用性校验，消除全仓散落的网关前缀分流。
- * @updated 2026-12-01T01:15:00-06:00
+ * @updated 2026-12-01T01:40:00-06:00
  */
 import {
   gatewayModelSchema,
@@ -15,6 +15,7 @@ import {
   type ProviderProtocol,
 } from '../../../shared/types.js';
 import { magpieModel } from '../../magpie-models.js';
+import { getStoredProviderSecret } from './secret-store.js';
 
 export type { ProviderAuthScheme, ProviderProtocol };
 export type ProviderKind = 'shunt' | 'magpie' | 'provider' | 'external';
@@ -65,9 +66,13 @@ export function resolveGatewayToken(
 }
 
 export function resolveProviderToken(
-  endpoint: Pick<ProviderEndpoint, 'authScheme' | 'apiKeyEnv'>,
+  endpoint: Pick<ProviderEndpoint, 'authScheme' | 'apiKeyEnv'> & { id?: string },
 ): string {
   if (endpoint.authScheme === 'none') return '';
+  if (endpoint.id) {
+    const stored = getStoredProviderSecret(endpoint.id);
+    if (stored) return stored;
+  }
   if (!endpoint.apiKeyEnv) return '';
   return process.env[endpoint.apiKeyEnv]?.trim() ?? '';
 }

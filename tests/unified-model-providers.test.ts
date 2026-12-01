@@ -1,11 +1,11 @@
 /**
  * @file 验证统一模型路由解析、运行环境构建、侧聊路由键与主任务协议守卫。
  * @implementation 覆盖自定义 ProviderEndpoint、Magpie 与 Shunt 的统一启停校验、环境变量认证映射、侧聊路由隔离与主任务 Anthropic 协议守卫。
- * @updated 2026-12-01T01:35:00-06:00
+ * @updated 2026-12-01T01:42:00-06:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -16,7 +16,13 @@ import {
   type Run,
   type Session,
 } from '../shared/types.js';
-import { resolveEffectiveModelRoute } from '../server/modules/providers/resolver.js';
+import { createGatewayService } from '../server/modules/gateway/service.js';
+import {
+  resolveEffectiveModelRoute,
+  resolveProviderToken,
+} from '../server/modules/providers/resolver.js';
+import { ProviderSecretStore } from '../server/modules/providers/secret-store.js';
+import { redactSecrets } from '../server/secret-redaction.js';
 import { createRunStarter } from '../server/modules/runs/create-run.js';
 import { RunEnvironment } from '../server/modules/runs/run-environment.js';
 import { sideChatRouteKey } from '../server/modules/sessions/side-chat-route.js';
@@ -456,4 +462,87 @@ test('createRunStarter enforces unified provider enabled and protocol guards and
   assert.equal(result.run.config.managedGateway, false);
   assert.equal(startedRun?.id, result.run.id);
   assert.equal(gatewayProbeCalls, 0);
+});
+
+test('ProviderSecretStore persists direct API keys with 0600 permissions, overrides env var, redacts logs, and never leaks to AppConfig', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-provider-secrets-'));
+  const prevEnv = process.env.TEST_FALLBACK_DS_KEY;
+  process.env.TEST_FALLBACK_DS_KEY = 'env-fallback-key';
+  const secretStore = new ProviderSecretStore(dir);
+
+  try {
+    let savedConfig = baseConfig();
+    const gateway = createGatewayService({
+      settings: {
+        config: () => savedConfig,
+        setConfig: (next) => {
+          savedConfig = next;
+        },
+      },
+      nativeExecution: false,
+      providerSecrets: secretStore,
+    });
+
+    const deepseek: ProviderEndpoint = {
+      id: 'deepseek',
+      name: 'DeepSeek',
+      enabled: true,
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://api.deepseek.com/anthropic',
+      authScheme: 'bearer',
+      apiKeyEnv: 'TEST_FALLBACK_DS_KEY',
+      discovery: 'static',
+      models: ['deepseek-flash'],
+    };
+
+    gateway.update({
+      providers: [deepseek],
+      providerSecrets: { deepseek: 'direct-secret-value-9981' },
+    });
+
+    // Plaintext key must never be stored in AppConfig.
+    assert.equal('providerSecrets' in savedConfig, false);
+    assert.equal(JSON.stringify(savedConfig).includes('direct-secret-value-9981'), false);
+
+    // Direct stored secret takes precedence over apiKeyEnv and is redacted automatically.
+    assert.equal(resolveProviderToken(deepseek), 'direct-secret-value-9981');
+    assert.equal(
+      redactSecrets('Authorization failed for direct-secret-value-9981', 'diagnostic').includes(
+        'direct-secret-value-9981',
+      ),
+      false,
+    );
+
+    // File permissions are restricted to owner read/write (0600).
+    const fileInfo = await stat(join(dir, 'provider-secrets.json'));
+    assert.equal(fileInfo.mode & 0o777, 0o600);
+
+    // Reloading from disk restores the saved key.
+    const reloaded = new ProviderSecretStore(dir, { registerGlobal: false });
+    assert.equal(reloaded.get('deepseek'), 'direct-secret-value-9981');
+    reloaded.dispose();
+
+    // configInfo exposes only boolean status, never plaintext.
+    const info = await gateway.configInfo();
+    assert.deepEqual(info.providerSecrets, { deepseek: true });
+    assert.equal(JSON.stringify(info).includes('direct-secret-value-9981'), false);
+
+    // Clearing the direct key falls back to apiKeyEnv.
+    gateway.update({ providerSecrets: { deepseek: null } });
+    assert.equal(resolveProviderToken(deepseek), 'env-fallback-key');
+    assert.deepEqual((await gateway.configInfo()).providerSecrets, {});
+
+    // Deleting a provider prunes its stored key.
+    gateway.update({ providerSecrets: { deepseek: 'direct-secret-again' } });
+    assert.equal(secretStore.has('deepseek'), true);
+    gateway.update({ providers: [] });
+    assert.equal(secretStore.has('deepseek'), false);
+
+    gateway.dispose();
+  } finally {
+    secretStore.dispose();
+    if (prevEnv === undefined) delete process.env.TEST_FALLBACK_DS_KEY;
+    else process.env.TEST_FALLBACK_DS_KEY = prevEnv;
+    await rm(dir, { recursive: true, force: true });
+  }
 });
