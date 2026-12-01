@@ -1,7 +1,7 @@
 /**
  * @file 定义聊天消息、输入区及执行反馈的布局和状态。
  * @implementation 用工作台主题组织消息、输入和进度，设置有序轮次与后续消息的间距，并定义草稿滚动槽和 Electron 原生滚动条外观。
- * @updated 2026-12-01T11:02:00-06:00
+ * @updated 2026-12-01T11:06:00-06:00
  */
 .chat-markdown {
   --markdown-bg: var(--ui-background);
@@ -851,30 +851,47 @@
   position: relative;
   width: 100%;
   box-sizing: border-box;
-  margin: 0 0 2px;
-  padding: 9px 14px 9px 20px;
-  border: 1px solid color-mix(in srgb, var(--ui-border) 75%, transparent);
+  margin: 2px 0 8px;
+  padding: 10px 14px 10px 22px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 62%, transparent);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--ui-muted) 65%, var(--ui-card));
-  color: var(--ui-muted-foreground);
+  background: color-mix(in srgb, var(--ui-muted) 45%, var(--ui-card));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ui-shadow) 45%, transparent);
+  color: var(--ui-secondary-foreground);
   font-size: var(--text-sm);
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 7.5em;
+  max-height: 6.5em;
   overflow-y: auto;
   box-decoration-break: slice;
+  transition:
+    background-color var(--motion-feedback) ease,
+    border-color var(--motion-feedback) ease;
+}
+
+.composer-inline-reference.composer-inline-quote:first-child {
+  margin-top: 0;
+}
+
+.composer-inline-reference.composer-inline-quote:hover {
+  background: color-mix(in srgb, var(--ui-muted) 68%, var(--ui-card));
+  border-color: color-mix(in srgb, var(--ui-primary) 34%, var(--ui-border));
 }
 
 .composer-inline-reference.composer-inline-quote::before {
   content: '';
   position: absolute;
-  inset-block: 8px;
-  inset-inline-start: 8px;
+  inset-block: 9px;
+  inset-inline-start: 10px;
   width: 3px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ui-primary) 70%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 75%, transparent);
   pointer-events: none;
+}
+
+.composer-inline-reference.composer-inline-quote + br {
+  display: none;
 }
 
 .composer-editor::highlight(atelier-composer-command) {
