@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 工作树 HEAD 卡片与可筛选的分组分支侧栏。
- * @implementation 按本地和远端分组分支，确认时标明来源与工作树目标，将合并结果反馈给用户。
- * @updated 2026-11-27T01:02:41+08:00
+ * @implementation 按本地和远端分组分支，支持双向分支合并确认与结果提示，保持当前工作树状态清晰。
+ * @updated 2026-12-02T01:26:00+08:00
  */
 import { useCallback, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
@@ -110,10 +110,10 @@ export function GitBranchSidebar({
   }, []);
 
   const headDisplayName = tree.branch || t('worktree.detached');
-  const worktreePathMap = useMemo(() => {
-    const map = new Map<string, string>();
+  const worktreeMap = useMemo(() => {
+    const map = new Map<string, GitWorktree>();
     overview.worktrees.forEach((wt) => {
-      map.set(wt.id, wt.path);
+      map.set(wt.id, wt);
     });
     return map;
   }, [overview.worktrees]);
@@ -167,11 +167,25 @@ export function GitBranchSidebar({
       const mergeIntoWorktree = () =>
         setMergeRequest({
           cwd: tree.path,
+          direction: 'intoCurrent',
           source: { kind: branch.kind, name: branch.name },
           targetBranch: tree.branch,
         });
 
       if (branch.kind === 'local') {
+        const targetWorktree = branch.worktreeId ? worktreeMap.get(branch.worktreeId) : undefined;
+        const targetWorktreeUnavailable = Boolean(
+          targetWorktree && targetWorktree.state !== 'ready',
+        );
+        const mergeCurrentIntoTarget = () => {
+          if (!tree.branch) return;
+          setMergeRequest({
+            cwd: tree.path,
+            direction: 'currentIntoTarget',
+            source: { kind: 'local', name: tree.branch },
+            targetBranch: branch.name,
+          });
+        };
         const items: GitContextMenuItem[] = [
           {
             label: t('branch.contextSwitch'),
@@ -182,6 +196,11 @@ export function GitBranchSidebar({
             label: t('branch.contextMerge'),
             disabled: isHead,
             onClick: mergeIntoWorktree,
+          },
+          {
+            label: t('branch.contextMergeCurrentInto'),
+            disabled: isHead || !tree.branch || targetWorktreeUnavailable,
+            onClick: mergeCurrentIntoTarget,
           },
           {
             label: t('branch.contextRename'),
@@ -227,7 +246,7 @@ export function GitBranchSidebar({
         setContextMenu({ x: e.clientX, y: e.clientY, items });
       }
     },
-    [tree.branch, tree.path, t, handleDoubleClickBranch, showToast, onRefreshAll],
+    [tree.branch, tree.path, worktreeMap, t, handleDoubleClickBranch, showToast, onRefreshAll],
   );
 
   const mergeTargetName = mergeRequest?.targetBranch ?? t('worktree.detached');
@@ -239,6 +258,7 @@ export function GitBranchSidebar({
     if (!bridge) return;
 
     setMerging(true);
+    onBusy?.(true);
     try {
       const res = await bridge.mergeBranch(mergeRequest);
       const branches = { name: mergeRequest.source.name, target: mergeTargetName };
@@ -251,6 +271,16 @@ export function GitBranchSidebar({
           break;
         case 'targetChanged':
           showToast?.(t('branch.mergeTargetChanged'), 'error');
+          break;
+        case 'conflicts':
+          showToast?.(t('branch.mergeConflicts', branches), 'error', res.stderr || res.stdout);
+          break;
+        case 'targetWorktreeDirty':
+          showToast?.(
+            t('branch.mergeTargetWorktreeDirty', branches),
+            'error',
+            res.stderr || res.stdout,
+          );
           break;
         case 'failed':
           showToast?.(t('branch.mergeFailed'), 'error', res.stderr || res.stdout);
@@ -265,6 +295,7 @@ export function GitBranchSidebar({
       );
     } finally {
       setMerging(false);
+      onBusy?.(false);
       setMergeRequest(null);
     }
   };
@@ -329,7 +360,7 @@ export function GitBranchSidebar({
                     }
                     isHead={item.name === tree.branch}
                     worktreePath={
-                      item.worktreeId ? worktreePathMap.get(item.worktreeId) : undefined
+                      item.worktreeId ? worktreeMap.get(item.worktreeId)?.path : undefined
                     }
                     searchQuery={branchQuery}
                     onSelect={onSelectBranch}
@@ -445,10 +476,15 @@ export function GitBranchSidebar({
             <DialogHeader>
               <DialogTitle>{t('branch.mergeConfirmTitle')}</DialogTitle>
               <DialogDescription className="text-xs pt-2">
-                {t('branch.mergeConfirmDesc', {
-                  name: mergeRequest.source.name,
-                  target: mergeTargetName,
-                })}
+                {t(
+                  mergeRequest.direction === 'currentIntoTarget'
+                    ? 'branch.mergeCurrentIntoConfirmDesc'
+                    : 'branch.mergeConfirmDesc',
+                  {
+                    name: mergeRequest.source.name,
+                    target: mergeTargetName,
+                  },
+                )}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter className="mt-4 gap-2">

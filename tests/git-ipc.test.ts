@@ -1,14 +1,15 @@
 /**
  * @file 测试桌面端 Git 执行服务及基础操作。
- * @implementation 使用真实临时仓库验证 Git 操作，覆盖引用碰撞、合并无变更、目标变更和冲突恢复。
- * @updated 2026-11-27T01:02:41+08:00
+ * @implementation 使用真实临时仓库验证 Git 操作，覆盖引用碰撞、双向分支合并、跨工作树合并、无变更、目标变更和冲突恢复。
+ * @updated 2026-12-02T01:27:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
+import { gitMergeRequestSchema } from '../shared/desktop-git.js';
 import {
   getGitCommitStats,
   getGitRepoStatus,
@@ -452,4 +453,261 @@ test('remote branch deletion checks the reviewed OID and preserves local branche
   } finally {
     cleanup();
   }
+});
+
+describe('将当前分支快速合并到目标本地分支（currentIntoTarget）', () => {
+  test('校验 currentIntoTarget 请求契约约束', () => {
+    assert.equal(
+      gitMergeRequestSchema.safeParse({
+        cwd: '/tmp/repo',
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'feat/a' },
+        targetBranch: 'main',
+      }).success,
+      true,
+    );
+    assert.equal(
+      gitMergeRequestSchema.safeParse({
+        cwd: '/tmp/repo',
+        direction: 'currentIntoTarget',
+        source: { kind: 'remote', name: 'origin/feat' },
+        targetBranch: 'main',
+      }).success,
+      false,
+    );
+    assert.equal(
+      gitMergeRequestSchema.safeParse({
+        cwd: '/tmp/repo',
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'feat/a' },
+        targetBranch: null,
+      }).success,
+      false,
+    );
+    assert.equal(
+      gitMergeRequestSchema.safeParse({
+        cwd: '/tmp/repo',
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'main' },
+        targetBranch: 'main',
+      }).success,
+      false,
+    );
+  });
+
+  test('支持快进合并与无冲突三方合并，保留当前分支及未提交改动，并拒绝冲突且不污染状态', async () => {
+    const { dir, cleanup } = createTestRepo();
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).trim();
+    try {
+      writeFileSync(join(dir, 'shared.txt'), 'base\n');
+      git('add', 'shared.txt');
+      git('commit', '-m', 'base commit');
+
+      // 在 feat/a 上提交新文件，同时保留未提交改动
+      git('switch', '-c', 'feat/a');
+      writeFileSync(join(dir, 'feat.txt'), 'from feat a\n');
+      git('add', 'feat.txt');
+      git('commit', '-m', 'feat a commit');
+      const featTip = git('rev-parse', 'HEAD');
+      writeFileSync(join(dir, 'wip.txt'), 'uncommitted draft\n');
+
+      // 1. 当前分支漂移校验
+      const stale = await gitMergeBranch({
+        cwd: dir,
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'other' },
+        targetBranch: 'main',
+      });
+      assert.equal(stale.status, 'targetChanged');
+
+      // 2. 快进合并 feat/a -> main
+      const ffRes = await gitMergeBranch({
+        cwd: dir,
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'feat/a' },
+        targetBranch: 'main',
+      });
+      assert.equal(ffRes.status, 'merged');
+      assert.equal(git('rev-parse', 'refs/heads/main'), featTip);
+      assert.equal((await getGitRepoStatus(dir)).currentBranch, 'feat/a');
+      assert.equal(readFileSync(join(dir, 'wip.txt'), 'utf8'), 'uncommitted draft\n');
+
+      // 3. 再次合并返回 upToDate
+      const upToDateRes = await gitMergeBranch({
+        cwd: dir,
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'feat/a' },
+        targetBranch: 'main',
+      });
+      assert.equal(upToDateRes.status, 'upToDate');
+
+      // 4. 分叉无冲突三方合并（先在 main 上制造独立提交）
+      git('switch', '-c', 'release');
+      writeFileSync(join(dir, 'release.txt'), 'release note\n');
+      git('add', 'release.txt');
+      git('commit', '-m', 'release commit');
+      const releaseBefore = git('rev-parse', 'refs/heads/release');
+
+      git('switch', 'feat/a');
+      writeFileSync(join(dir, 'feat2.txt'), 'second feat\n');
+      git('add', 'feat2.txt');
+      git('commit', '-m', 'feat a second commit');
+      const featSecondTip = git('rev-parse', 'HEAD');
+
+      const threeWayRes = await gitMergeBranch({
+        cwd: dir,
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'feat/a' },
+        targetBranch: 'release',
+      });
+      assert.equal(threeWayRes.status, 'merged');
+      assert.equal((await getGitRepoStatus(dir)).currentBranch, 'feat/a');
+      assert.equal(readFileSync(join(dir, 'wip.txt'), 'utf8'), 'uncommitted draft\n');
+      const releaseAfter = git('rev-parse', 'refs/heads/release');
+      assert.equal(git('rev-parse', `${releaseAfter}^1`), releaseBefore);
+      assert.equal(git('rev-parse', `${releaseAfter}^2`), featSecondTip);
+      assert.equal(git('show', 'refs/heads/release:release.txt'), 'release note');
+      assert.equal(git('show', 'refs/heads/release:feat2.txt'), 'second feat');
+
+      // 5. 分叉冲突合并：返回 conflicts 且不改动任何分支或工作树
+      git('switch', '-c', 'conflict-target', 'main');
+      writeFileSync(join(dir, 'shared.txt'), 'target edit\n');
+      git('commit', '-am', 'target edit');
+      const conflictTargetBefore = git('rev-parse', 'refs/heads/conflict-target');
+
+      git('switch', 'feat/a');
+      writeFileSync(join(dir, 'shared.txt'), 'source edit\n');
+      git('commit', '-am', 'source edit');
+
+      const conflictRes = await gitMergeBranch({
+        cwd: dir,
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'feat/a' },
+        targetBranch: 'conflict-target',
+      });
+      assert.equal(conflictRes.status, 'conflicts');
+      assert.ok(conflictRes.stderr.includes('shared.txt'));
+      assert.equal(git('rev-parse', 'refs/heads/conflict-target'), conflictTargetBefore);
+      const statusAfterConflict = await getGitRepoStatus(dir);
+      assert.equal(statusAfterConflict.currentBranch, 'feat/a');
+      assert.equal(statusAfterConflict.repoState, 'NORMAL');
+    } finally {
+      cleanup();
+    }
+  });
+
+  test('遵循 merge.ff=false 与 merge.ff=only 配置', async () => {
+    const { dir, cleanup } = createTestRepo();
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).trim();
+    try {
+      writeFileSync(join(dir, 'a.txt'), 'base\n');
+      git('add', 'a.txt');
+      git('commit', '-m', 'base');
+      const mainBase = git('rev-parse', 'refs/heads/main');
+
+      git('switch', '-c', 'feat/no-ff');
+      writeFileSync(join(dir, 'b.txt'), 'b\n');
+      git('add', 'b.txt');
+      git('commit', '-m', 'feat b');
+      const featTip = git('rev-parse', 'HEAD');
+
+      git('config', 'merge.ff', 'false');
+      const noFfRes = await gitMergeBranch({
+        cwd: dir,
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'feat/no-ff' },
+        targetBranch: 'main',
+      });
+      assert.equal(noFfRes.status, 'merged');
+      const mainAfter = git('rev-parse', 'refs/heads/main');
+      assert.notEqual(mainAfter, featTip);
+      assert.equal(git('rev-parse', `${mainAfter}^1`), mainBase);
+      assert.equal(git('rev-parse', `${mainAfter}^2`), featTip);
+
+      // 分叉 + merge.ff=only 应失败
+      git('switch', '-c', 'diverge', mainBase);
+      writeFileSync(join(dir, 'c.txt'), 'c\n');
+      git('add', 'c.txt');
+      git('commit', '-m', 'c');
+      git('config', 'merge.ff', 'only');
+
+      const ffOnlyRes = await gitMergeBranch({
+        cwd: dir,
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'diverge' },
+        targetBranch: 'main',
+      });
+      assert.equal(ffOnlyRes.status, 'failed');
+      assert.equal(git('rev-parse', 'refs/heads/main'), mainAfter);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test('目标分支在另一工作树检出时：洁净可合并并同步工作树、脏工作树返回 targetWorktreeDirty、冲突不污染目标工作树', async () => {
+    const { dir, cleanup } = createTestRepo();
+    const linkedParent = mkdtempSync(join(tmpdir(), 'atelier-git-wt-'));
+    const featWorktree = join(linkedParent, 'feat-wt');
+    const gitIn = (cwd: string, ...args: string[]) =>
+      execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
+    try {
+      writeFileSync(join(dir, 'shared.txt'), 'v1\n');
+      gitIn(dir, 'add', 'shared.txt');
+      gitIn(dir, 'commit', '-m', 'init');
+
+      // 主目录保持检出 main，新建关联工作树检出 feat/wt
+      gitIn(dir, 'worktree', 'add', '-b', 'feat/wt', featWorktree, 'main');
+
+      // 1. 目标工作树脏时拒绝合并
+      writeFileSync(join(featWorktree, 'new.txt'), 'from wt\n');
+      gitIn(featWorktree, 'add', 'new.txt');
+      gitIn(featWorktree, 'commit', '-m', 'wt commit');
+      writeFileSync(join(dir, 'dirty.txt'), 'dirty\n');
+
+      const dirtyRes = await gitMergeBranch({
+        cwd: featWorktree,
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'feat/wt' },
+        targetBranch: 'main',
+      });
+      assert.equal(dirtyRes.status, 'targetWorktreeDirty');
+
+      // 2. 清理目标工作树后成功合并并同步目标工作树文件
+      rmSync(join(dir, 'dirty.txt'));
+      const cleanRes = await gitMergeBranch({
+        cwd: featWorktree,
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'feat/wt' },
+        targetBranch: 'main',
+      });
+      assert.equal(cleanRes.status, 'merged');
+      assert.equal(readFileSync(join(dir, 'new.txt'), 'utf8'), 'from wt\n');
+      assert.equal((await getGitRepoStatus(featWorktree)).currentBranch, 'feat/wt');
+      assert.equal((await getGitRepoStatus(dir)).isDirty, false);
+
+      // 3. 跨工作树存在冲突时返回 conflicts 且目标工作树保持 NORMAL
+      writeFileSync(join(dir, 'shared.txt'), 'main conflict\n');
+      gitIn(dir, 'commit', '-am', 'main conflict');
+      const mainBeforeConflict = gitIn(dir, 'rev-parse', 'HEAD');
+
+      writeFileSync(join(featWorktree, 'shared.txt'), 'wt conflict\n');
+      gitIn(featWorktree, 'commit', '-am', 'wt conflict');
+
+      const conflictRes = await gitMergeBranch({
+        cwd: featWorktree,
+        direction: 'currentIntoTarget',
+        source: { kind: 'local', name: 'feat/wt' },
+        targetBranch: 'main',
+      });
+      assert.equal(conflictRes.status, 'conflicts');
+      assert.ok(conflictRes.stderr.includes('shared.txt'));
+      assert.equal(gitIn(dir, 'rev-parse', 'HEAD'), mainBeforeConflict);
+      assert.equal((await getGitRepoStatus(dir)).repoState, 'NORMAL');
+    } finally {
+      rmSync(linkedParent, { recursive: true, force: true });
+      cleanup();
+    }
+  });
 });

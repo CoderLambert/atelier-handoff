@@ -872,6 +872,10 @@ export const git = {
   'branch.autoStashSwitch': ['自动暂存并切换', 'Auto-stash & switch'],
   'branch.contextSwitch': ['切换到此分支', 'Switch to this branch'],
   'branch.contextMerge': ['合并到当前分支', 'Merge into current branch'],
+  'branch.contextMergeCurrentInto': [
+    '将当前分支合并到此分支',
+    'Merge current branch into this branch',
+  ],
   'branch.contextRename': ['重命名', 'Rename'],
   'branch.contextDelete': ['删除本地分支', 'Delete local branch'],
   'branch.contextDeleteRemote': ['删除远端分支', 'Delete remote branch'],
@@ -988,6 +992,10 @@ export const git = {
     '即将把分支 {{name}} 合并到 {{target}}。是否继续？',
     'Merge branch {{name}} into {{target}}?',
   ],
+  'branch.mergeCurrentIntoConfirmDesc': [
+    '即将把当前分支 {{name}} 的已提交内容合并到 {{target}}，当前工作区仍保持在 {{name}}。是否继续？',
+    'Merge committed changes from current branch {{name}} into {{target}} while staying on {{name}}?',
+  ],
   'branch.mergeDone': ['已将 {{name}} 合并到 {{target}}', 'Merged {{name}} into {{target}}'],
   'branch.mergeUpToDate': [
     '{{target}} 已包含 {{name}} 的全部提交，分支未移动。',
@@ -996,6 +1004,14 @@ export const git = {
   'branch.mergeTargetChanged': [
     '工作树当前分支已变更，请核对后重新合并。',
     'The checked-out branch changed. Check the target and try again.',
+  ],
+  'branch.mergeConflicts': [
+    '无法直接合并：将 {{name}} 合并到 {{target}} 存在冲突，请先切换到 {{target}} 后再合并并解决冲突。',
+    'Cannot merge directly: merging {{name}} into {{target}} has conflicts. Switch to {{target}} and merge to resolve them.',
+  ],
+  'branch.mergeTargetWorktreeDirty': [
+    '目标分支 {{target}} 在其他工作树中存在未提交改动或进行中的操作，请先处理该工作树后再合并。',
+    'Target branch {{target}} is checked out in another worktree with uncommitted changes or an in-progress operation. Clean that worktree and try again.',
   ],
   'branch.mergeFailed': ['合并分支失败', 'Could not merge branch'],
   'commit.inputPlaceholder': [

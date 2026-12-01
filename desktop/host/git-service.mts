@@ -1,7 +1,7 @@
 /**
  * @file 提供主进程 Git CLI 执行服务与基础操作。
- * @implementation 通过参数数组执行 Git。分支合并使用完整引用并核对工作树目标，区分改动、无变更和失败。
- * @updated 2026-11-27T01:02:41+08:00
+ * @implementation 通过参数数组执行 Git。分支合并支持将他分支并入当前工作树，或在不切换当前分支的前提下将当前分支合并到目标本地分支。
+ * @updated 2026-12-02T01:25:00+08:00
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -364,11 +364,285 @@ export async function gitDeleteRemoteBranch({
   return { success: res.success, stdout: res.stdout, stderr: res.stderr };
 }
 
+const GIT_OID_RE = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
+
+function formatMergeTreeConflicts(stdout: string): string {
+  const details = stdout.split(/\r?\n/u).slice(1).join('\n').trim();
+  return details || 'Merge conflict detected.';
+}
+
+async function findBranchWorktree(
+  cwd: string,
+  branchRef: string,
+): Promise<{ path: string; missing: boolean } | null> {
+  const res = await execGit(cwd, ['worktree', 'list', '--porcelain', '-z']);
+  if (!res.success) {
+    throw new Error(res.stderr.trim() || 'Unable to inspect git worktrees.');
+  }
+  for (const block of res.stdout.split('\0\0')) {
+    if (!block) continue;
+    const lines = block.split('\0');
+    const path = lines.find((line) => line.startsWith('worktree '))?.slice(9);
+    const branch = lines.find((line) => line.startsWith('branch '))?.slice(7);
+    if (path && branch === branchRef) {
+      const missing =
+        lines.some((line) => line === 'prunable' || line.startsWith('prunable ')) ||
+        !existsSync(path);
+      return { path, missing };
+    }
+  }
+  return null;
+}
+
+async function gitMergeCurrentIntoTarget(
+  cwd: string,
+  sourceName: string,
+  targetBranch: string,
+): Promise<GitMergeResult> {
+  if (sourceName === targetBranch) {
+    return { status: 'failed', stdout: '', stderr: 'Source and target branches must differ.' };
+  }
+
+  const sourceRef = `refs/heads/${sourceName}`;
+  const targetRef = `refs/heads/${targetBranch}`;
+
+  const headRes = await execGit(cwd, ['symbolic-ref', '--quiet', 'HEAD']);
+  if (!headRes.success && headRes.code !== 1) {
+    return { status: 'failed', stdout: headRes.stdout, stderr: headRes.stderr };
+  }
+  const actualHead = headRes.success ? headRes.stdout.trim() : null;
+  if (actualHead !== sourceRef) {
+    return { status: 'targetChanged', stdout: '', stderr: '' };
+  }
+
+  const [sourceShow, targetShow] = await Promise.all([
+    execGit(cwd, ['show-ref', '--verify', '--hash', '--', sourceRef]),
+    execGit(cwd, ['show-ref', '--verify', '--hash', '--', targetRef]),
+  ]);
+  if (!sourceShow.success) {
+    return { status: 'failed', stdout: sourceShow.stdout, stderr: sourceShow.stderr };
+  }
+  if (!targetShow.success) {
+    return { status: 'failed', stdout: targetShow.stdout, stderr: targetShow.stderr };
+  }
+
+  const sourceOid = sourceShow.stdout.trim();
+  const targetOid = targetShow.stdout.trim();
+  if (!GIT_OID_RE.test(sourceOid) || !GIT_OID_RE.test(targetOid)) {
+    return { status: 'failed', stdout: '', stderr: 'Unable to resolve branch commit OID.' };
+  }
+
+  const alreadyMerged = await execGit(cwd, ['merge-base', '--is-ancestor', sourceOid, targetOid]);
+  if (alreadyMerged.success) {
+    return { status: 'upToDate', stdout: 'Already up to date.\n', stderr: '' };
+  }
+  if (alreadyMerged.code !== 1) {
+    return { status: 'failed', stdout: alreadyMerged.stdout, stderr: alreadyMerged.stderr };
+  }
+
+  let targetWorktree: { path: string; missing: boolean } | null;
+  try {
+    targetWorktree = await findBranchWorktree(cwd, targetRef);
+  } catch (err) {
+    return {
+      status: 'failed',
+      stdout: '',
+      stderr: err instanceof Error ? err.message : String(err),
+    };
+  }
+
+  const canFastForwardRes = await execGit(cwd, [
+    'merge-base',
+    '--is-ancestor',
+    targetOid,
+    sourceOid,
+  ]);
+  if (!canFastForwardRes.success && canFastForwardRes.code !== 1) {
+    return {
+      status: 'failed',
+      stdout: canFastForwardRes.stdout,
+      stderr: canFastForwardRes.stderr,
+    };
+  }
+  const canFastForward = canFastForwardRes.success;
+
+  if (targetWorktree) {
+    if (targetWorktree.missing) {
+      return {
+        status: 'failed',
+        stdout: '',
+        stderr: `Target branch worktree is missing: ${targetWorktree.path}`,
+      };
+    }
+    let targetStatus: GitRepoStatus;
+    try {
+      targetStatus = await getGitRepoStatus(targetWorktree.path);
+    } catch (err) {
+      return {
+        status: 'failed',
+        stdout: '',
+        stderr: err instanceof Error ? err.message : String(err),
+      };
+    }
+    if (targetStatus.repoState !== 'NORMAL' || targetStatus.isDirty) {
+      return { status: 'targetWorktreeDirty', stdout: '', stderr: targetWorktree.path };
+    }
+    if (!canFastForward) {
+      const mergeTreeRes = await execGit(cwd, [
+        '-c',
+        'core.quotePath=false',
+        'merge-tree',
+        '--write-tree',
+        '--name-only',
+        targetOid,
+        sourceOid,
+      ]);
+      if (mergeTreeRes.code === 1) {
+        return {
+          status: 'conflicts',
+          stdout: '',
+          stderr: formatMergeTreeConflicts(mergeTreeRes.stdout),
+        };
+      }
+      if (!mergeTreeRes.success) {
+        return { status: 'failed', stdout: mergeTreeRes.stdout, stderr: mergeTreeRes.stderr };
+      }
+    }
+
+    const targetHeadRes = await execGit(targetWorktree.path, ['symbolic-ref', '--quiet', 'HEAD']);
+    if (!targetHeadRes.success || targetHeadRes.stdout.trim() !== targetRef) {
+      return { status: 'targetChanged', stdout: '', stderr: '' };
+    }
+
+    const mergeRes = await execGit(targetWorktree.path, ['merge', '--no-edit', '--', sourceRef]);
+    if (!mergeRes.success) {
+      return { status: 'failed', stdout: mergeRes.stdout, stderr: mergeRes.stderr };
+    }
+    return {
+      status: mergeRes.stdout.trim() === 'Already up to date.' ? 'upToDate' : 'merged',
+      stdout: mergeRes.stdout,
+      stderr: mergeRes.stderr,
+    };
+  }
+
+  const ffConfigRes = await execGit(cwd, ['config', '--get', 'merge.ff']);
+  const ffMode = ffConfigRes.success ? ffConfigRes.stdout.trim().toLowerCase() : '';
+  const allowFastForward = ffMode !== 'false' && ffMode !== 'no' && ffMode !== '0';
+
+  if (canFastForward && allowFastForward) {
+    const updateRes = await execGit(cwd, [
+      'update-ref',
+      '-m',
+      `merge ${sourceName}: Fast-forward`,
+      targetRef,
+      sourceOid,
+      targetOid,
+    ]);
+    if (!updateRes.success) {
+      return { status: 'failed', stdout: updateRes.stdout, stderr: updateRes.stderr };
+    }
+    return {
+      status: 'merged',
+      stdout: `Fast-forward ${targetBranch} to ${sourceName}\n`,
+      stderr: '',
+    };
+  }
+
+  if (!canFastForward && ffMode === 'only') {
+    return {
+      status: 'failed',
+      stdout: '',
+      stderr: 'fatal: Not possible to fast-forward, aborting.',
+    };
+  }
+
+  let treeOid: string;
+  if (canFastForward) {
+    const treeRes = await execGit(cwd, ['rev-parse', '--verify', `${sourceOid}^{tree}`]);
+    if (!treeRes.success) {
+      return { status: 'failed', stdout: treeRes.stdout, stderr: treeRes.stderr };
+    }
+    treeOid = treeRes.stdout.trim();
+  } else {
+    const mergeTreeRes = await execGit(cwd, [
+      '-c',
+      'core.quotePath=false',
+      'merge-tree',
+      '--write-tree',
+      '--name-only',
+      targetOid,
+      sourceOid,
+    ]);
+    if (mergeTreeRes.code === 1) {
+      return {
+        status: 'conflicts',
+        stdout: '',
+        stderr: formatMergeTreeConflicts(mergeTreeRes.stdout),
+      };
+    }
+    if (!mergeTreeRes.success) {
+      return { status: 'failed', stdout: mergeTreeRes.stdout, stderr: mergeTreeRes.stderr };
+    }
+    treeOid = mergeTreeRes.stdout.trim().split(/\r?\n/u)[0]?.trim() ?? '';
+  }
+
+  if (!GIT_OID_RE.test(treeOid)) {
+    return { status: 'failed', stdout: '', stderr: 'Unable to resolve merged tree OID.' };
+  }
+
+  const gpgSignRes = await execGit(cwd, ['config', '--type=bool', '--get', 'commit.gpgsign']);
+  const gpgSign = gpgSignRes.success && gpgSignRes.stdout.trim() === 'true';
+  const commitArgs = [
+    'commit-tree',
+    treeOid,
+    '-p',
+    targetOid,
+    '-p',
+    sourceOid,
+    ...(gpgSign ? ['-S'] : []),
+    '-m',
+    `Merge branch '${sourceName}' into ${targetBranch}`,
+  ];
+  const commitRes = await execGit(cwd, commitArgs);
+  if (!commitRes.success) {
+    return { status: 'failed', stdout: commitRes.stdout, stderr: commitRes.stderr };
+  }
+  const newCommitOid = commitRes.stdout.trim();
+  if (!GIT_OID_RE.test(newCommitOid)) {
+    return { status: 'failed', stdout: commitRes.stdout, stderr: 'Invalid merge commit OID.' };
+  }
+
+  const updateRes = await execGit(cwd, [
+    'update-ref',
+    '-m',
+    `merge ${sourceName}: Merge made by the 'ort' strategy.`,
+    targetRef,
+    newCommitOid,
+    targetOid,
+  ]);
+  if (!updateRes.success) {
+    return { status: 'failed', stdout: updateRes.stdout, stderr: updateRes.stderr };
+  }
+  return { status: 'merged', stdout: updateRes.stdout, stderr: updateRes.stderr };
+}
+
 export async function gitMergeBranch({
   cwd,
+  direction = 'intoCurrent',
   source,
   targetBranch,
 }: GitMergeRequest): Promise<GitMergeResult> {
+  if (direction === 'currentIntoTarget') {
+    if (source.kind !== 'local' || targetBranch === null) {
+      return {
+        status: 'failed',
+        stdout: '',
+        stderr: 'Merging current branch into target requires local source and target branches.',
+      };
+    }
+    return gitMergeCurrentIntoTarget(cwd, source.name, targetBranch);
+  }
+
   const sourceRef = `refs/${source.kind === 'local' ? 'heads' : 'remotes'}/${source.name}`;
   const sourceResult = await execGit(cwd, ['show-ref', '--verify', '--', sourceRef]);
   if (!sourceResult.success) {

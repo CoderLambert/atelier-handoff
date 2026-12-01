@@ -1,7 +1,7 @@
 /**
  * @file 定义桌面端 Git 操作的共享 IPC 契约、类型与校验 Schema。
- * @implementation 声明 Git IPC 通道和校验结构。分支合并按工作树绑定来源及目标，并返回明确结果。
- * @updated 2026-11-27T01:02:41+08:00
+ * @implementation 声明 Git IPC 通道和校验结构。分支合并支持双向目标校验，并返回冲突、脏工作树等结构化结果。
+ * @updated 2026-12-02T01:25:00+08:00
  */
 import { z } from 'zod';
 
@@ -86,15 +86,51 @@ export const gitDeleteRemoteBranchRequestSchema = z.strictObject({
 });
 export type GitDeleteRemoteBranchRequest = z.infer<typeof gitDeleteRemoteBranchRequestSchema>;
 
-export const gitMergeRequestSchema = z.strictObject({
-  cwd: z.string().min(1),
-  source: z.strictObject({ kind: z.enum(['local', 'remote']), name: existingBranchName }),
-  targetBranch: existingBranchName.nullable(),
-});
+export const gitMergeDirectionSchema = z.enum(['intoCurrent', 'currentIntoTarget']);
+export type GitMergeDirection = z.infer<typeof gitMergeDirectionSchema>;
+
+export const gitMergeRequestSchema = z
+  .strictObject({
+    cwd: z.string().min(1),
+    direction: gitMergeDirectionSchema.optional(),
+    source: z.strictObject({ kind: z.enum(['local', 'remote']), name: existingBranchName }),
+    targetBranch: existingBranchName.nullable(),
+  })
+  .superRefine((request, ctx) => {
+    if (request.direction === 'currentIntoTarget') {
+      if (request.source.kind !== 'local') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['source', 'kind'],
+          message: 'Merging current branch into target requires a local source branch.',
+        });
+      }
+      if (request.targetBranch === null) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['targetBranch'],
+          message: 'Merging current branch into target requires a local target branch.',
+        });
+      } else if (request.targetBranch === request.source.name) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['targetBranch'],
+          message: 'Source and target branches must differ.',
+        });
+      }
+    }
+  });
 export type GitMergeRequest = z.infer<typeof gitMergeRequestSchema>;
 
 export const gitMergeResultSchema = gitOpResultSchema.omit({ success: true }).extend({
-  status: z.enum(['merged', 'upToDate', 'targetChanged', 'failed']),
+  status: z.enum([
+    'merged',
+    'upToDate',
+    'targetChanged',
+    'conflicts',
+    'targetWorktreeDirty',
+    'failed',
+  ]),
 });
 export type GitMergeResult = z.infer<typeof gitMergeResultSchema>;
 
