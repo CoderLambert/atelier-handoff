@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-11-30T15:10:00+08:00
+ * @updated 2026-12-01T00:54:00-06:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -445,6 +445,112 @@ export const inspector = {
     'Enable the locally running Magpie. This switch is saved immediately and independently.',
   ],
   'settings.magpieSaving': ['正在保存 Magpie 设置…', 'Saving Magpie settings…'],
+  'settings.providersTitle': ['扩展模型提供方', 'Additional model providers'],
+  'settings.providersHint': [
+    '可与主网关同时启用，发现的模型会自动汇总到模型选择器中。此区块修改即时生效。',
+    'Can run alongside the primary gateway. Discovered models appear in the model picker automatically. Changes here save immediately.',
+  ],
+  'settings.providersEmpty': [
+    '尚未添加自定义 Provider。添加后，发现的模型会以 <ID>:<模型名> 形式出现在模型选择器中。',
+    'No custom providers configured yet. Discovered models appear in the model picker as <id>:<model>.',
+  ],
+  'settings.providersAdd': ['添加 Provider', 'Add provider'],
+  'settings.providersEdit': ['编辑', 'Edit'],
+  'settings.providersRemove': ['删除', 'Remove'],
+  'settings.providersSave': ['保存 Provider', 'Save provider'],
+  'settings.providersCancel': ['取消', 'Cancel'],
+  'settings.providersSaving': ['正在保存 Provider 配置…', 'Saving provider configuration…'],
+  'settings.providerId': ['Provider 编号', 'Provider ID'],
+  'settings.providerIdHint': [
+    '用于模型前缀路由（小写字母、数字、- 或 _，不可使用 magpie）。',
+    'Used as the model prefix (lowercase letters, digits, - or _; "magpie" is reserved).',
+  ],
+  'settings.providerName': ['显示名称', 'Display name'],
+  'settings.providerProtocol': ['通信协议', 'Protocol'],
+  'settings.providerProtocolAnthropic': ['Anthropic Messages', 'Anthropic Messages'],
+  'settings.providerProtocolOpenAI': ['OpenAI Chat Completions', 'OpenAI Chat Completions'],
+  'settings.providerBaseUrl': ['接口地址', 'Base URL'],
+  'settings.providerBaseUrlHint': [
+    '本机回环支持 http/https；远端地址须使用 https 且不含内嵌凭据。',
+    'Loopback allows http/https; remote endpoints require https without embedded credentials.',
+  ],
+  'settings.providerAuth': ['鉴权方式', 'Authentication'],
+  'settings.providerAuthBearer': ['Authorization: Bearer', 'Authorization: Bearer'],
+  'settings.providerAuthApiKey': ['x-api-key', 'x-api-key'],
+  'settings.providerAuthNone': ['无鉴权', 'None'],
+  'settings.providerApiKeyEnv': ['密钥环境变量名', 'API key env var'],
+  'settings.providerApiKeyEnvHint': [
+    '例如 DEEPSEEK_API_KEY 或 LITELLM_API_KEY（仅保存变量名）。',
+    'For example DEEPSEEK_API_KEY or LITELLM_API_KEY (name only).',
+  ],
+  'settings.providerDiscovery': ['模型发现方式', 'Model discovery'],
+  'settings.providerDiscoveryOpenAI': ['标准 /v1/models', 'Standard /v1/models'],
+  'settings.providerDiscoveryShunt': ['Shunt /routes', 'Shunt /routes'],
+  'settings.providerDiscoveryStatic': ['静态列表', 'Static list'],
+  'settings.providerModels': ['静态模型列表', 'Static models'],
+  'settings.providerModelsHint': [
+    '用逗号或空格分隔模型 ID，例如 deepseek-flash, deepseek-v4-pro。',
+    'Comma- or space-separated model IDs, e.g. deepseek-flash, deepseek-v4-pro.',
+  ],
+  'settings.providerStatusReady': ['已发现 {{count}} 个模型', '{{count}} models'],
+  'settings.providerStatusPartial': ['部分发现（{{count}}）', 'Partial ({{count}})'],
+  'settings.providerStatusUnavailable': ['暂不可达', 'Unavailable'],
+  'settings.providerInvalid': [
+    'Provider 配置无效，请检查编号格式、HTTPS 地址与环境变量名。',
+    'Invalid provider configuration. Check the ID format, HTTPS URL, and env var name.',
+  ],
+  'settings.providerDuplicateId': [
+    'Provider 编号「{{id}}」已存在。',
+    'Provider ID "{{id}}" already exists.',
+  ],
+  'settings.providerIdPlaceholder': ['例如 litellm 或 deepseek', 'e.g. litellm or deepseek'],
+  'settings.providerNamePlaceholder': ['例如 LiteLLM 或 DeepSeek', 'e.g. LiteLLM or DeepSeek'],
+  'settings.providerBaseUrlPlaceholder': ['http://127.0.0.1:4000', 'http://127.0.0.1:4000'],
+  'settings.providerApiKeyEnvPlaceholder': ['DEEPSEEK_API_KEY', 'DEEPSEEK_API_KEY'],
+  'settings.providerModelsPlaceholder': [
+    'deepseek-flash, deepseek-v4-pro',
+    'deepseek-flash, deepseek-v4-pro',
+  ],
+  'settings.providerMagpieName': ['Magpie', 'Magpie'],
+  'settings.providerLocalProxyBadge': ['本机代理', 'Local proxy'],
+  'settings.providerDialogEditTitle': ['编辑模型提供方', 'Edit model provider'],
+  'settings.providerDialogHint': [
+    '选择常用预设或自定义地址，直接填写 API Key 即可使用（密钥单独保存在本机受限凭证文件，不写入配置库）。',
+    'Start from a preset or customize an endpoint. API keys are stored in a local restricted credential file, separate from config.',
+  ],
+  'settings.providerApiKey': ['API Key', 'API key'],
+  'settings.providerApiKeyPlaceholder': ['输入 sk-... 密钥', 'Enter API key (e.g. sk-...)'],
+  'settings.providerApiKeyKeepPlaceholder': [
+    '留空则保持当前已存密钥不变',
+    'Leave blank to keep the saved key',
+  ],
+  'settings.providerApiKeyHint': [
+    '直接填写后将优先使用该密钥，不回传前端且自动脱敏；如需用环境变量，可在下方高级选项设置。',
+    'Saved locally with restricted permissions and never sent back to the UI. You can also use an env var under Advanced.',
+  ],
+  'settings.providerApiKeySavedBadge': ['已保存密钥', 'Key saved'],
+  'settings.providerApiKeyClear': ['清除密钥', 'Clear key'],
+  'settings.providerApiKeyUndoClear': ['撤销清除', 'Keep key'],
+  'settings.providerApiKeyClearingHint': [
+    '保存后将删除已存密钥；若高级选项配置了环境变量名，将自动回退使用环境变量。',
+    'The saved key will be removed on save; an env var under Advanced will be used as fallback if set.',
+  ],
+  'settings.providerPresetsLabel': ['快捷预设：', 'Presets:'],
+  'settings.providerPresetZhipu': ['智谱 GLM', 'Zhipu GLM'],
+  'settings.providerPresetOpenRouter': ['OpenRouter', 'OpenRouter'],
+  'settings.gatewayCollapseShow': ['展开配置', 'Expand'],
+  'settings.gatewayCollapseHide': ['收起', 'Collapse'],
+  'settings.gatewayCollapsedSummary': [
+    '已启用自定义模型提供方；本机 Shunt / 外部网关仅作可选回退。',
+    'Custom model providers are active; local Shunt / external gateway is optional.',
+  ],
+  'settings.providerPresetOpenAI': ['OpenAI 兼容', 'OpenAI-compatible'],
+  'settings.providerPresetAnthropic': ['Anthropic 兼容', 'Anthropic-compatible'],
+  'settings.providerAdvancedToggle': [
+    '高级选项（ID / 协议 / 鉴权 / 环境变量 / 发现方式）',
+    'Advanced (ID, protocol, auth, env var, discovery)',
+  ],
+  'settings.providerEnableToggle': ['启用 {{name}}', 'Enable {{name}}'],
   'settings.magpieUnavailable': [
     '无法读取 Magpie 模型，请检查本机 Magpie 是否正在运行，再刷新模型列表。',
     'Could not load Magpie models. Check that Magpie is running locally, then refresh the model list.',

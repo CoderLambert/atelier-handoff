@@ -1,10 +1,11 @@
 /**
  * @file 提供网关配置、模型目录与托管网关登录 HTTP 接口。
- * @implementation 用精确路径处理模型和登录请求，保留 config 前缀的读写契约，并将解析后的配置交给网关服务。
- * @updated 2026-11-27T21:25:00+08:00
+ * @implementation 用精确路径处理模型和登录请求，保留 config 前缀的读写契约并校验多 ProviderEndpoint 配置与独立密钥更新。
+ * @updated 2026-12-01T01:40:00-06:00
  */
 import { z } from 'zod';
 import { AppError } from '../../../shared/errors.js';
+import { providerEndpointIdSchema, providerEndpointSchema } from '../../../shared/types.js';
 import type { GatewayService } from '../../modules/gateway/service.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
@@ -14,6 +15,8 @@ const configSchema = z.object({
   gateway: z.string().url().optional(),
   managedGateway: z.boolean().optional(),
   magpieEnabled: z.boolean().optional(),
+  providers: z.array(providerEndpointSchema).max(32).optional(),
+  providerSecrets: z.record(providerEndpointIdSchema, z.string().max(4096).nullable()).optional(),
   model: z.string().min(1).max(200).optional(),
   limitExecution: z.boolean().optional(),
   maxTurns: z.number().int().min(1).max(100).optional(),

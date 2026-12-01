@@ -1,0 +1,187 @@
+/**
+ * @file 独立管理自定义模型提供方的本地 API Key 凭证文件。
+ * @implementation 将直接输入的 API Key 以 0o600 权限原子写入独立文件，不落入 AppConfig 或 Run 快照，并自动注册到日志脱敏模块；损坏文件先隔离备份，不可写时拒绝覆盖。
+ * @updated 2026-12-01T02:45:00-06:00
+ */
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { z } from 'zod';
+import { AppError } from '../../../shared/errors.js';
+import { providerEndpointIdSchema } from '../../../shared/types.js';
+import { registerSecretSource } from '../../secret-redaction.js';
+
+const secretsFileSchema = z.object({
+  formatVersion: z.literal(1),
+  secrets: z.record(z.string(), z.string()),
+});
+
+export type ProviderSecretStoreIssue = 'corrupt' | 'unreadable';
+
+let activeStore: ProviderSecretStore | null = null;
+
+export function getStoredProviderSecret(providerId: string): string | undefined {
+  return activeStore?.get(providerId);
+}
+
+export function setActiveProviderSecretStore(store: ProviderSecretStore | null): void {
+  activeStore = store;
+}
+
+function isMissingFile(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
+}
+
+export class ProviderSecretStore {
+  private readonly filePath: string;
+  private readonly unregisterRedaction: () => void;
+  private cache = new Map<string, string>();
+  private writable = true;
+  private loadIssue: ProviderSecretStoreIssue | undefined;
+
+  constructor(directory: string, options: { registerGlobal?: boolean } = {}) {
+    this.filePath = join(directory, 'provider-secrets.json');
+    this.load();
+    this.unregisterRedaction = registerSecretSource(() => Array.from(this.cache.values()));
+    if (options.registerGlobal !== false) {
+      activeStore = this;
+    }
+  }
+
+  get lastLoadIssue(): ProviderSecretStoreIssue | undefined {
+    return this.loadIssue;
+  }
+
+  private load(): void {
+    let raw: string;
+    try {
+      raw = readFileSync(this.filePath, 'utf8');
+    } catch (error) {
+      if (isMissingFile(error)) return;
+      // Preserve unreadable files (e.g. EACCES) in place instead of renaming them as corrupt.
+      this.loadIssue = 'unreadable';
+      this.writable = false;
+      return;
+    }
+    let data: z.infer<typeof secretsFileSchema>;
+    try {
+      data = secretsFileSchema.parse(JSON.parse(raw));
+    } catch {
+      this.quarantineCorruptFile();
+      return;
+    }
+    for (const [id, value] of Object.entries(data.secrets)) {
+      const trimmed = value.trim();
+      if (trimmed && providerEndpointIdSchema.safeParse(id).success) {
+        this.cache.set(id, trimmed);
+      }
+    }
+  }
+
+  private quarantineCorruptFile(): void {
+    this.loadIssue = 'corrupt';
+    try {
+      // Preserve the original bytes for diagnosis before allowing a fresh file to be written.
+      renameSync(this.filePath, `${this.filePath}.corrupt-${Date.now()}`);
+    } catch {
+      this.loadIssue = 'unreadable';
+      this.writable = false;
+    }
+  }
+
+  private persist(cache: ReadonlyMap<string, string>): void {
+    if (!this.writable) {
+      throw new AppError(
+        'PROVIDER_SECRETS_UNAVAILABLE',
+        'Provider 密钥文件不可写，请检查数据目录权限后重试。',
+        500,
+      );
+    }
+    if (cache.size === 0) {
+      rmSync(this.filePath, { force: true });
+      return;
+    }
+    mkdirSync(dirname(this.filePath), { recursive: true, mode: 0o700 });
+    const payload = JSON.stringify(
+      { formatVersion: 1, secrets: Object.fromEntries(cache.entries()) },
+      null,
+      2,
+    );
+    const temporary = `${this.filePath}.${randomUUID()}.tmp`;
+    try {
+      writeFileSync(temporary, payload, { mode: 0o600, flag: 'wx' });
+      renameSync(temporary, this.filePath);
+    } finally {
+      rmSync(temporary, { force: true });
+    }
+  }
+
+  get(providerId: string): string | undefined {
+    return this.cache.get(providerId);
+  }
+
+  has(providerId: string): boolean {
+    return this.cache.has(providerId);
+  }
+
+  statusMap(providerIds: readonly string[]): Record<string, boolean> {
+    const map: Record<string, boolean> = {};
+    for (const id of providerIds) {
+      if (this.cache.has(id)) map[id] = true;
+    }
+    return map;
+  }
+
+  snapshot(): ReadonlyMap<string, string> {
+    return new Map(this.cache);
+  }
+
+  restore(snapshot: ReadonlyMap<string, string>): void {
+    if (
+      snapshot.size === this.cache.size &&
+      Array.from(snapshot).every(([id, value]) => this.cache.get(id) === value)
+    )
+      return;
+    const next = new Map(snapshot);
+    this.persist(next);
+    this.cache = next;
+  }
+
+  applyUpdates(updates: Readonly<Record<string, string | null>>): boolean {
+    const next = new Map(this.cache);
+    let changed = false;
+    for (const [providerId, rawValue] of Object.entries(updates)) {
+      const trimmed = rawValue?.trim() ?? '';
+      if (!trimmed) {
+        if (next.delete(providerId)) changed = true;
+      } else if (next.get(providerId) !== trimmed) {
+        next.set(providerId, trimmed);
+        changed = true;
+      }
+    }
+    if (!changed) return false;
+    this.persist(next);
+    this.cache = next;
+    return true;
+  }
+
+  prune(validProviderIds: ReadonlySet<string>): boolean {
+    const next = new Map(this.cache);
+    let changed = false;
+    for (const providerId of Array.from(next.keys())) {
+      if (!validProviderIds.has(providerId)) {
+        next.delete(providerId);
+        changed = true;
+      }
+    }
+    if (!changed) return false;
+    this.persist(next);
+    this.cache = next;
+    return true;
+  }
+
+  dispose(): void {
+    this.unregisterRedaction();
+    if (activeStore === this) activeStore = null;
+  }
+}

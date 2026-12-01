@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行、SDK 会话续接、工具生命周期与取消。
  * @implementation 协调 SDK 流、澄清、工具与子任务，将 Telegram 回复归属与运行终态一并保存。
- * @updated 2026-11-30T14:30:00+08:00
+ * @updated 2026-12-01T01:18:00-06:00
  */
 import { workspaceFreeToolPolicy } from '../shared/run-tool-policy.js';
 import { randomUUID } from 'node:crypto';
@@ -9,14 +9,14 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
 import { confirmedRtkTrace } from './builtin-rtk.js';
 import type { RtkTrace } from '../shared/rtk-trace.js';
-import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '../shared/bash-execution.js';
 import { AppError, now, type Run } from '../shared/types.js';
 import { Store } from './store.js';
 import { PermissionService } from './permissions.js';
 import { FileRecords } from './artifacts.js';
 import { resolveProjectPath } from './files.js';
-import { magpieModel } from './magpie-models.js';
+import { resolveModelTarget } from './modules/providers/resolver.js';
 import {
   nativeReadTools,
   nativeSdkOptions,
@@ -55,7 +55,11 @@ import {
 } from './modules/runs/run-execution-scope.js';
 import { resolveRunOutcome, type RunCancelReason } from './modules/runs/run-outcome.js';
 import { RunAcceptanceStop } from './modules/runs/acceptance-stop.js';
-import { consumeSdkStream } from './modules/runs/sdk-stream-consumer.js';
+import {
+  defaultAgentRuntimeAdapter,
+  type AgentRuntimeAdapter,
+  type AgentRuntimeConnection,
+} from './modules/runs/agent-runtime-adapter.js';
 import { SdkTaskCoordinator } from './modules/runs/sdk-task-coordinator.js';
 import { createToolCallRecorder } from './modules/runs/tool-call-recorder.js';
 import { createRunToolHooks } from './modules/runs/tool-hooks.js';
@@ -109,6 +113,7 @@ export class AgentRunner implements Runner {
     private readonly onInputCheckpoint?: (sessionId: string) => void,
     private readonly rtk?: { binary: string; enabled(projectId: string): boolean },
     private readonly schedules?: RunMcpToolHost['schedules'],
+    private readonly runtimeAdapter: AgentRuntimeAdapter = defaultAgentRuntimeAdapter,
   ) {}
   start(
     run: Run,
@@ -251,7 +256,7 @@ export class AgentRunner implements Runner {
       rtkPlans.delete(id);
       if (rtk) this.store.update('tools', id, { rtk });
     };
-    const modelId = magpieModel(run.config.model) ?? run.config.model;
+    const modelId = resolveModelTarget(run.config).upstreamModelId;
     const { configKey, resumeExisting, recovery } = prepareRunSdkResume(this.store, session, run);
     const requestTiming = new RequestTiming();
     const inherited = session.inheritedMessages ?? [];
@@ -263,7 +268,7 @@ export class AgentRunner implements Runner {
       this.store.event(run.id, session.id, 'sdk.context_restarted', {
         reason: '本轮权限、模型或扩展范围变化，保留应用历史并新建 SDK 上下文。',
       });
-    let connection: ReturnType<typeof query> | undefined;
+    let connection: AgentRuntimeConnection | undefined;
     const processOwner = createRunProcessOwner({
       native,
       abortController: live.cancellation,
@@ -568,59 +573,54 @@ export class AgentRunner implements Runner {
       verifyCurrent();
       this.store.update('runs', run.id, { status: 'running', startedAt: now() });
       this.store.event(run.id, run.sessionId, 'run.status_changed', { status: 'running' });
-      connection = query({
+      connection = this.runtimeAdapter.start({
         prompt: run.sideChat ? verifiedSideChatInput(turn.input, verifyCurrent) : turn.input,
-        options: {
-          cwd: workingDirectory,
-          model: modelId,
-          ...(run.config.effort ? { effort: run.config.effort } : {}),
-          ...buildRunSdkToolOptions({
-            native,
-            read: !workspaceFree && (allowed('read') || documentPaths.size > 0),
-            workspaceFree,
-            delegate,
-            exploreTools,
-            workerTools,
-            skills: [...candidates.keys()],
-            plugins: environment.plugins,
-            mcpServers,
-            planning,
-            proposalPermission: proposal?.canUseTool({
-              mcpInputs,
-              matches: (ticket, name, args, useId) =>
-                toolGate.matches(ticket, name, args, appToolId(useId)),
-              verifyDispatch,
-              onSaved: () => turn.onClosing(),
-              review: livePlan?.review,
-            }),
+        cwd: workingDirectory,
+        model: modelId,
+        effort: run.config.effort,
+        toolOptions: buildRunSdkToolOptions({
+          native,
+          read: !workspaceFree && (allowed('read') || documentPaths.size > 0),
+          workspaceFree,
+          delegate,
+          exploreTools,
+          workerTools,
+          skills: [...candidates.keys()],
+          plugins: environment.plugins,
+          mcpServers,
+          planning,
+          proposalPermission: proposal?.canUseTool({
+            mcpInputs,
+            matches: (ticket, name, args, useId) =>
+              toolGate.matches(ticket, name, args, appToolId(useId)),
+            verifyDispatch,
+            onSaved: () => turn.onClosing(),
+            review: livePlan?.review,
           }),
-          includePartialMessages: true,
-          extraArgs: { 'replay-user-messages': null },
-          ...(run.config.limitExecution ? { maxTurns: run.config.maxTurns } : {}),
-          ...(resumeExisting ? { resume: sdkSessionId } : { sessionId: sdkSessionId }),
-          env: { ...env, CLAUDE_CODE_ENABLE_TASKS: '0' },
-          abortController: livePlan?.sdkCancellation ?? live.cancellation,
-          ...(proposal
-            ? {}
-            : {
-                systemPrompt: systemPromptForRun({
-                  workspaceFree, workspaceFreeToolPolicy: workspaceFreeToolPolicy(run),
-                  automaticApproval,
-                  delegate,
-                  planGuidance,
-                  assistant,
-                }),
-              }),
-          ...(native ? nativeSdkOptions(planGuidance) : {}),
-          hooks: proposal
-            ? {
-                ...hooks,
-                PostToolBatch: livePlan?.postBatch,
-                UserPromptSubmit: acceptance.hooks.UserPromptSubmit,
-              }
-            : { ...hooks, ...acceptance.hooks },
-          spawnClaudeCodeProcess: processOwner.spawnClaudeCodeProcess,
-        },
+        }),
+        ...(run.config.limitExecution ? { maxTurns: run.config.maxTurns } : {}),
+        ...(resumeExisting ? { resumeSessionId: sdkSessionId } : { sessionId: sdkSessionId }),
+        env: { ...env, CLAUDE_CODE_ENABLE_TASKS: '0' },
+        abortController: livePlan?.sdkCancellation ?? live.cancellation,
+        systemPrompt: proposal
+          ? undefined
+          : systemPromptForRun({
+              workspaceFree,
+              workspaceFreeToolPolicy: workspaceFreeToolPolicy(run),
+              automaticApproval,
+              delegate,
+              planGuidance,
+              assistant,
+            }),
+        ...(native ? { nativeOptions: nativeSdkOptions(planGuidance) } : {}),
+        hooks: proposal
+          ? {
+              ...hooks,
+              PostToolBatch: livePlan?.postBatch,
+              UserPromptSubmit: acceptance.hooks.UserPromptSubmit,
+            }
+          : { ...hooks, ...acceptance.hooks },
+        spawnClaudeCodeProcess: processOwner.spawnClaudeCodeProcess,
       });
       if (run.config.limitExecution)
         timer = setTimeout(() => this.cancel(run.id, 'timeout'), run.config.timeoutMs);
@@ -649,7 +649,7 @@ export class AgentRunner implements Runner {
         promptMessageId,
         run.literalInitialPrompt,
       );
-      ({ failure } = await consumeSdkStream({
+      ({ failure } = await this.runtimeAdapter.consume({
         connection,
         run,
         sessionId: session.id,

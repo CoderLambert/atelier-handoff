@@ -1,7 +1,7 @@
 /**
  * @file 实现侧聊创建、冻结上下文、模式切换和转正。
  * @implementation 在 SQLite 事务内核对归属与幂等性，首次打开可复用同一父会话的侧聊，否则校验模型路线并冻结上下文。
- * @updated 2026-11-30T14:35:00+08:00
+ * @updated 2026-12-01T01:18:00-06:00
  */
 import { resolveConsumerRunScope, requireConsumerWorkspace } from '../runs/consumer-scope.js';
 import type { DevelopmentCreate } from '../../../shared/git-workbench.js';
@@ -12,7 +12,7 @@ import type {
   SideChatRecord,
 } from '../../../shared/side-chat.js';
 import { AppError, emptyDraft, now, type Session } from '../../../shared/types.js';
-import { magpieModel } from '../../magpie-models.js';
+import { resolveEffectiveModelRoute } from '../providers/resolver.js';
 import { publicSession } from '../../session-forks.js';
 import type { Store } from '../../store.js';
 import type { GatewayService } from '../gateway/service.js';
@@ -129,14 +129,17 @@ export function createSideChats({
         const [existing] = store.sideChats.listThreads(parentId, project.id);
         if (existing) return existing;
       }
-      const config = { ...gateway.effectiveConfig() };
-      // Use the same model selection as the source composer (without copying its draft).
-      if (source.draft.model) config.model = source.draft.model;
-      if (magpieModel(config.model) !== undefined) {
-        gateway.requireMagpieEnabled();
-        config.gateway = gateway.magpie ?? '';
-        config.managedGateway = false;
+      const defaults = gateway.effectiveConfig();
+      const targetModel = source.draft.model ?? defaults.model;
+      const resolved = resolveEffectiveModelRoute(defaults, {
+        model: targetModel,
+        magpieOrigin: gateway.magpie,
+      });
+      if (!resolved.ok) {
+        if (resolved.code === 'MAGPIE_DISABLED') gateway.requireMagpieEnabled();
+        throw new AppError(resolved.code, resolved.message, resolved.status);
       }
+      const config = resolved.config;
       const route = sideChatRouteKey(config);
       if (!route)
         throw new AppError('SIDE_CHAT_ROUTE_UNAVAILABLE', '侧聊需要可验证的本机模型路线。', 409);

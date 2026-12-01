@@ -1,7 +1,7 @@
 /**
  * @file 管理工作树文件变更和单提交用例。
  * @implementation 在已授权检出上读取暂存草稿和可选模型建议；工作区修改、暂存和提交使用同一排他写入边界。
- * @updated 2026-11-26T23:24:11+08:00
+ * @updated 2026-12-01T01:18:00-06:00
  */
 import type { z } from 'zod';
 import type {
@@ -11,7 +11,7 @@ import type {
   GitFileIndexRequest,
 } from '../../../shared/git-workbench.js';
 import type { Project } from '../../../shared/types.js';
-import { magpieModel } from '../../magpie-models.js';
+import { resolveEffectiveModelRoute } from '../providers/resolver.js';
 import type { GatewayService } from '../gateway/service.js';
 import { suggestCommitMessage } from './commit-suggestion.js';
 import type { DevelopmentWorktrees } from './development-worktrees.js';
@@ -30,13 +30,8 @@ export async function draftWorktreeCommit(
   const { git } = await worktrees.checkout(project, id, signal);
   const { draft, patch } = await readStagedChanges(git, input.generate, signal);
   const defaults = gateway.effectiveConfig();
-  const { magpie } = gateway;
-  const config =
-    magpieModel(defaults.model) === undefined
-      ? defaults
-      : defaults.magpieEnabled && magpie
-        ? { ...defaults, gateway: magpie, managedGateway: false }
-        : undefined;
+  const resolved = resolveEffectiveModelRoute(defaults, { magpieOrigin: gateway.magpie });
+  const config = resolved.ok ? resolved.config : undefined;
   if (config && input.generate)
     draft.suggestion = await suggestCommitMessage(config, input.locale, draft, patch, signal);
   return draft;

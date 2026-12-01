@@ -1,7 +1,7 @@
 /**
  * @file 接收消息并创建会话运行。
  * @implementation 复核远程路由和独立助手权限，按队列、重试和请求解析执行器，记录并传递可撤销的通道授权。
- * @updated 2026-11-30T14:25:00+08:00
+ * @updated 2026-12-01T01:18:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { type ChannelQueueRoute } from '../../../shared/channels.js';
@@ -29,8 +29,7 @@ import type { FileRecords } from '../../artifacts.js';
 import type { DesktopBrowserAccess } from '../../desktop-browser-access.js';
 import type { ProjectExtensions } from '../../extensions.js';
 import { fingerprint } from '../../files.js';
-import { gatewayModelId } from '../../gateway-models.js';
-import { magpieModel } from '../../magpie-models.js';
+import { resolveEffectiveModelRoute } from '../providers/resolver.js';
 import {
   hasQueueScopeError,
   queueScopeChanged,
@@ -347,15 +346,26 @@ export function createRunStarter({
     const model =
       intent?.model ?? priorConfig?.model ?? request.model ?? session.draft.model ?? defaults.model;
     const effort = priorConfig ? priorConfig.effort : request.effort;
-    const nativeMagpieModel = magpieModel(model);
-    const usingMagpie = nativeMagpieModel !== undefined;
-    const selectedConfig = { ...defaults, model, effort };
-    if (usingMagpie) {
-      requireMagpieEnabled();
-      if (!magpie || !gatewayModelId.safeParse(nativeMagpieModel).success)
-        throw new AppError('MAGPIE_UNAVAILABLE', 'Magpie 网关未配置或模型 ID 无效。', 400);
-      selectedConfig.gateway = magpie;
-      selectedConfig.managedGateway = false;
+    const resolvedRoute = resolveEffectiveModelRoute(defaults, {
+      model,
+      effort,
+      magpieOrigin: magpie,
+    });
+    if (!resolvedRoute.ok) {
+      if (resolvedRoute.code === 'MAGPIE_DISABLED') requireMagpieEnabled();
+      throw new AppError(resolvedRoute.code, resolvedRoute.message, resolvedRoute.status);
+    }
+    const { config: selectedConfig, target: resolvedTarget } = resolvedRoute;
+    const usingMagpie = resolvedTarget.providerKind === 'magpie';
+    if (
+      resolvedTarget.providerKind === 'provider' &&
+      resolvedTarget.protocol !== 'anthropic-messages'
+    ) {
+      throw new AppError(
+        'PROVIDER_PROTOCOL_UNSUPPORTED',
+        '当前主对话运行引擎仅支持 Anthropic Messages 协议提供方，请改用 Anthropic 兼容端点（如 DeepSeek /anthropic、LiteLLM /v1/messages 或 Shunt/Magpie）。',
+        400,
+      );
     }
     const side =
       sideChat &&
@@ -493,7 +503,11 @@ export function createRunStarter({
     if (leaseBusy || shouldQueue() || (channelRoute?.sourceId && !pending)) return defer();
     if (intent && !reviewScope && planned.scope !== intent.scope)
       throw new AppError(queueScopeChanged, '排队时的授权范围已变化，请复核后继续。', 409);
-    if (probeGateway && !(await connection(selectedConfig, usingMagpie)).available)
+    if (
+      probeGateway &&
+      resolvedTarget.providerKind !== 'provider' &&
+      !(await connection(selectedConfig, usingMagpie)).available
+    )
       throw new AppError(
         'SDK_UNAVAILABLE',
         `无法连接本机 ${usingMagpie ? 'Magpie' : 'Shunt'}，请先启动网关或检查设置；任务尚未开始，输入已保留。`,

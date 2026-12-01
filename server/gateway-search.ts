@@ -1,21 +1,14 @@
 /**
  * @file 请求当前网关的托管网页搜索，并验证结果网址。
- * @implementation 绑定指定域名与当前运行的认证，读取搜索结果及引用并校验实际主机名。
- * @updated 2026-11-21T03:00:00+08:00
+ * @implementation 通过统一模型解析器与 LlmClient 调用托管搜索，兼容思考模型并校验返回来源的真实域名。
+ * @updated 2026-11-30T08:45:00-06:00
  */
 import { z } from 'zod';
 import { AppError, type AppConfig } from '../shared/types.js';
-import { magpieModel } from './magpie-models.js';
+import { defaultLlmClient, LlmError } from './modules/providers/llm-client.js';
+import { resolveGatewayToken, resolveModelTarget } from './modules/providers/resolver.js';
 
-export function gatewayToken(config: AppConfig) {
-  if (magpieModel(config.model) !== undefined)
-    return process.env.ATELIER_MAGPIE_TOKEN || 'local-placeholder';
-  return (
-    (config.managedGateway && config.gateway === process.env.ATELIER_MANAGED_GATEWAY
-      ? process.env.ATELIER_MANAGED_GATEWAY_TOKEN
-      : process.env.ATELIER_GATEWAY_TOKEN) || 'local-placeholder'
-  );
-}
+export const gatewayToken = resolveGatewayToken;
 
 export const gatewaySearchArgs = {
   query: z.string().trim().min(1).max(500),
@@ -35,22 +28,23 @@ const sourceSchema = z.object({
   title: z.string().max(1000).nullable().optional(),
   cited_text: z.string().max(8000).optional(),
 });
-const responseSchema = z.object({
-  content: z.array(
-    z.discriminatedUnion('type', [
-      z.object({ type: z.literal('server_tool_use'), name: z.string() }),
-      z.object({
-        type: z.literal('web_search_tool_result'),
-        content: z.union([z.array(z.unknown()), z.object({ error_code: z.string().optional() })]),
-      }),
-      z.object({
-        type: z.literal('text'),
-        text: z.string(),
-        citations: z.array(z.unknown()).nullable().optional(),
-      }),
-    ]),
-  ),
-});
+
+const searchBlockSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('server_tool_use'), name: z.string() }),
+  z.object({
+    type: z.literal('web_search_tool_result'),
+    content: z.union([z.array(z.unknown()), z.object({ error_code: z.string().optional() })]),
+  }),
+  z.object({
+    type: z.literal('text'),
+    text: z.string(),
+    citations: z.array(z.unknown()).nullable().optional(),
+  }),
+  z.object({ type: z.literal('thinking') }),
+  z.object({ type: z.literal('redacted_thinking') }),
+]);
+
+const responseContentSchema = z.array(searchBlockSchema);
 
 export async function searchGateway(
   config: AppConfig,
@@ -58,20 +52,14 @@ export async function searchGateway(
   signal: AbortSignal,
 ) {
   const { query, domain } = z.object(gatewaySearchArgs).parse(input);
-  const endpoint = new URL(config.gateway);
-  endpoint.pathname = `${endpoint.pathname.replace(/\/$/, '').replace(/\/v1$/, '')}/v1/messages`;
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
-    headers: {
-      Authorization: `Bearer ${gatewayToken(config)}`,
-      'Content-Type': 'application/json',
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: magpieModel(config.model) ?? config.model,
-      max_tokens: 1200,
+  const target = resolveModelTarget(config);
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
+  let response;
+  try {
+    response = await defaultLlmClient.send({
+      target,
+      taskKind: 'utility',
+      maxTokens: 1200,
       messages: [
         {
           role: 'user',
@@ -81,31 +69,32 @@ export async function searchGateway(
       tools: [
         { type: 'web_search_20250305', name: 'web_search', max_uses: 1, allowed_domains: [domain] },
       ],
-      tool_choice: { type: 'tool', name: 'web_search' },
-    }),
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new AppError(
-      'GATEWAY_SEARCH_UNAVAILABLE',
-      `当前模型网关的网页搜索失败（HTTP ${response.status}）。`,
-      502,
-    );
+      signal: requestSignal,
+    });
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof LlmError && error.kind === 'http') {
+      const detail = error.details.upstreamMessage ? `：${error.details.upstreamMessage}` : '';
+      throw new AppError(
+        'GATEWAY_SEARCH_UNAVAILABLE',
+        `当前模型网关的网页搜索失败（HTTP ${error.details.httpStatus ?? 'unknown'}）${detail}。`,
+        502,
+      );
+    }
+    throw new AppError('GATEWAY_SEARCH_UNAVAILABLE', '当前模型网关的网页搜索失败。', 502);
   }
-  const raw: unknown = await response.json();
+
   signal.throwIfAborted();
-  const result = responseSchema.safeParse(raw);
+  const parsed = responseContentSchema.safeParse(response.content);
   if (
-    !result.success ||
-    !result.data.content.some(
-      (block) => block.type === 'server_tool_use' && block.name === 'web_search',
-    )
+    !parsed.success ||
+    !parsed.data.some((block) => block.type === 'server_tool_use' && block.name === 'web_search')
   ) {
     throw new AppError('GATEWAY_SEARCH_UNAVAILABLE', '当前模型网关没有返回网页搜索调用。', 502);
   }
 
   const sources = new Map<string, { url: string; title: string; excerpt?: string }>();
-  for (const block of result.data.content) {
+  for (const block of parsed.data) {
     if (block.type === 'web_search_tool_result' && !Array.isArray(block.content)) {
       throw new AppError('GATEWAY_SEARCH_FAILED', '当前模型网关未能完成网页搜索。', 502);
     }

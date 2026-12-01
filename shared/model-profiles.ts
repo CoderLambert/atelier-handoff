@@ -1,0 +1,217 @@
+/**
+ * @file 维护 Atelier 内置的跨厂商模型能力与协议画像注册表。
+ * @implementation 以 Atelier 自身为主真源解析模型族、上下文窗口、思考模式默认值与工具选择约束，支持显式覆写且不依赖特定网关私有字段。
+ * @updated 2026-12-01T08:09:47+00:00
+ */
+
+export const reasoningEfforts = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type ReasoningEffort = (typeof reasoningEfforts)[number];
+
+export const magpieModelPrefix = 'magpie:';
+
+export type ModelVendor = 'anthropic' | 'deepseek' | 'zhipu' | 'openai' | 'google' | 'unknown';
+export type ThinkingDefault = 'enabled' | 'disabled';
+export type ToolChoiceInThinking = 'auto-only' | 'full';
+export type WebSearchProtocol = 'anthropic' | 'none';
+export type SystemRole = 'system' | 'developer';
+
+export interface ModelProfile {
+  vendor: ModelVendor;
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  thinkingDefault?: ThinkingDefault;
+  toolChoiceInThinking?: ToolChoiceInThinking;
+  systemRole?: SystemRole;
+  webSearch?: WebSearchProtocol;
+  supportedEfforts?: readonly ReasoningEffort[];
+  imageInput?: boolean;
+  reasoning?: boolean;
+  toolCalling?: boolean;
+  streaming?: boolean;
+}
+
+interface ModelProfileRule {
+  pattern: RegExp;
+  profile: ModelProfile;
+}
+
+const CONTEXT_SUFFIX_PATTERN = /\[(\d+(?:\.\d+)?)([km])\]$/iu;
+
+const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
+  {
+    pattern: /(?:^|[:/])deepseek-(?:flash|v4-flash)(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'deepseek',
+      contextWindow: 1_000_000,
+      maxOutputTokens: 384_000,
+      thinkingDefault: 'enabled',
+      toolChoiceInThinking: 'auto-only',
+      webSearch: 'anthropic',
+      supportedEfforts: ['low', 'high', 'max'],
+      imageInput: true,
+      reasoning: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])deepseek-v4-pro(?:$|[-:@.])/iu,
+    profile: {
+      vendor: 'deepseek',
+      contextWindow: 1_000_000,
+      maxOutputTokens: 384_000,
+      thinkingDefault: 'enabled',
+      toolChoiceInThinking: 'auto-only',
+      webSearch: 'anthropic',
+      supportedEfforts: ['low', 'high', 'max'],
+      imageInput: false,
+      reasoning: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])deepseek-(?:reasoner|r1)(?:$|[-:@.])/iu,
+    profile: {
+      vendor: 'deepseek',
+      contextWindow: 128_000,
+      thinkingDefault: 'enabled',
+      toolChoiceInThinking: 'auto-only',
+      imageInput: false,
+      reasoning: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])deepseek-(?:chat|v3)(?:$|[-:@.])/iu,
+    profile: {
+      vendor: 'deepseek',
+      contextWindow: 128_000,
+      thinkingDefault: 'disabled',
+      toolChoiceInThinking: 'auto-only',
+      imageInput: false,
+      reasoning: false,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])claude-(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'anthropic',
+      contextWindow: 200_000,
+      thinkingDefault: 'disabled',
+      toolChoiceInThinking: 'auto-only',
+      webSearch: 'anthropic',
+      imageInput: true,
+      reasoning: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])(?:gpt-5|gpt-6|codex|o1|o3|o4)(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'openai',
+      systemRole: 'developer',
+      imageInput: true,
+      reasoning: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])(?:gpt-4o|gpt-4\.1)(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'openai',
+      imageInput: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])gemini-(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'google',
+      contextWindow: 1_000_000,
+      imageInput: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])glm-(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'zhipu',
+      contextWindow: 200_000,
+      thinkingDefault: 'disabled',
+      toolChoiceInThinking: 'auto-only',
+      imageInput: true,
+      reasoning: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+];
+
+export function stripModelRoutingPrefix(modelId: string): string {
+  const trimmed = modelId.trim();
+  return trimmed.startsWith(magpieModelPrefix) ? trimmed.slice(magpieModelPrefix.length) : trimmed;
+}
+
+function parseContextWindowSuffix(modelId: string): { baseId: string; contextWindow?: number } {
+  const match = CONTEXT_SUFFIX_PATTERN.exec(modelId);
+  if (!match) return { baseId: modelId };
+  const amount = Number(match[1]);
+  const unit = match[2]?.toLowerCase();
+  if (!Number.isFinite(amount) || amount <= 0) return { baseId: modelId };
+  const multiplier = unit === 'm' ? 1_000_000 : 1_000;
+  return {
+    baseId: modelId.slice(0, match.index),
+    contextWindow: Math.round(amount * multiplier),
+  };
+}
+
+function mergeDefined<T extends object>(base: T, overrides?: Partial<T>): T {
+  if (!overrides) return { ...base };
+  const next = { ...base };
+  for (const [key, value] of Object.entries(overrides) as [keyof T, T[keyof T]][]) {
+    if (value !== undefined) next[key] = value;
+  }
+  return next;
+}
+
+export function resolveModelProfile(
+  modelId: string,
+  overrides?: Partial<ModelProfile>,
+): ModelProfile {
+  const withoutPrefix = stripModelRoutingPrefix(modelId);
+  const { baseId, contextWindow: suffixWindow } = parseContextWindowSuffix(withoutPrefix);
+  const matched = MODEL_PROFILE_RULES.find((rule) => rule.pattern.test(baseId))?.profile;
+  const base: ModelProfile = matched
+    ? {
+        ...matched,
+        ...(suffixWindow !== undefined ? { contextWindow: suffixWindow } : {}),
+      }
+    : {
+        vendor: 'unknown',
+        ...(suffixWindow !== undefined ? { contextWindow: suffixWindow } : {}),
+      };
+  return mergeDefined(base, overrides);
+}
+
+/**
+ * Computes an automatic compaction threshold for large-window models (> 200K) so
+ * Claude Agent SDK does not underestimate 1M-context models to its 200K fallback.
+ */
+export function autoCompactWindowForProfile(
+  profile: Pick<ModelProfile, 'contextWindow'>,
+): number | undefined {
+  const window = profile.contextWindow;
+  if (typeof window !== 'number' || !Number.isFinite(window) || window <= 200_000) {
+    return undefined;
+  }
+  if (window >= 1_000_000) return 786_432;
+  return Math.floor(window * 0.75);
+}

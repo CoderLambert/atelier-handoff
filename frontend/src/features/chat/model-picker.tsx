@@ -1,7 +1,7 @@
 /**
  * @file 为会话选择网关模型和推理深度。
  * @implementation 支持独立控件或组合弹层，按来源展示模型与可选深度，处理固定档位、目录降级和手动 ID 校验。
- * @updated 2026-11-25T17:48:40+08:00
+ * @updated 2026-12-01T00:28:00-06:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useId, useRef, useState } from 'react';
@@ -224,10 +224,23 @@ export function ModelPicker({
               </SelectItem>
             ) : null}
           </SelectGroup>
-          {(['Shunt', 'Magpie'] as const).map((gateway) => {
-            const entries = models.filter(
-              (entry) => (entry.source === 'magpie' ? 'Magpie' : 'Shunt') === gateway,
-            );
+          {[
+            'Shunt',
+            'Magpie',
+            ...[
+              ...new Set(
+                models
+                  .filter((entry) => entry.source === 'provider')
+                  .map((entry) => entry.providerId || entry.provider || 'Provider'),
+              ),
+            ],
+          ].map((gateway) => {
+            const entries = models.filter((entry) => {
+              if (entry.source === 'provider') {
+                return (entry.providerId || entry.provider || 'Provider') === gateway;
+              }
+              return (entry.source === 'magpie' ? 'Magpie' : 'Shunt') === gateway;
+            });
             if (!entries.length) return null;
             return (
               <SelectGroup key={gateway}>

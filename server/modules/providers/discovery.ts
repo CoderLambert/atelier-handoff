@@ -1,0 +1,253 @@
+/**
+ * @file 为多 ProviderEndpoint 提供通用模型目录发现（openai-models / shunt-routes / static）。
+ * @implementation 支持 LiteLLM、DeepSeek、OpenAI 及自定义网关的标准 /v1/models 分页发现，并与 Atelier 内置模型画像合并能力元数据。
+ * @updated 2026-12-01T00:18:00-06:00
+ */
+import { z } from 'zod';
+import {
+  defaultModelCapabilities,
+  gatewayModelSchema,
+  reasoningEfforts,
+  type GatewayModelCatalog,
+  type ProviderEndpoint,
+} from '../../../shared/types.js';
+import { resolveDiscoveryEndpoint, resolveProviderToken } from './resolver.js';
+import { buildProviderAuthHeaders } from './transport-types.js';
+
+type CatalogModel = GatewayModelCatalog['models'][number];
+type DiscoverySource = GatewayModelCatalog['discovery']['routes'];
+
+const openAiModelsPayload = z.object({
+  data: z.array(z.unknown()).max(2000),
+  has_more: z.boolean().optional(),
+  last_id: z.string().max(200).nullable().optional(),
+});
+
+const openAiModelEntry = z.object({
+  id: gatewayModelSchema.shape.id,
+  display_name: gatewayModelSchema.shape.displayName,
+  owned_by: gatewayModelSchema.shape.provider,
+  reasoning_levels: z.array(z.string()).optional(),
+  tool_call: z.boolean().optional(),
+  vision: z.boolean().optional(),
+  image_input: z.boolean().optional(),
+  context_length: z.number().int().positive().optional(),
+  context_window: z.number().int().positive().optional(),
+  object: z.string().optional(),
+});
+
+const shuntRoutesPayload = z.object({
+  data: z.array(z.unknown()),
+  routers: z.array(z.unknown()).default([]),
+});
+
+const shuntRouteEntry = z.object({
+  model: gatewayModelSchema.shape.id,
+  provider: z.string().max(200).optional(),
+  effort: z.string().max(40).optional(),
+  service_tier: z.string().max(40).optional(),
+  image_input: z.boolean().optional(),
+  capabilities: z.object({ imageInput: z.boolean().optional() }).optional(),
+});
+
+function buildProviderModel(
+  endpoint: ProviderEndpoint,
+  upstreamModelId: string,
+  extra: Partial<Omit<CatalogModel, 'id' | 'source' | 'providerId'>> = {},
+): CatalogModel {
+  const defaults = defaultModelCapabilities(upstreamModelId);
+  const capabilities = {
+    ...defaults,
+    ...extra.capabilities,
+  };
+  return {
+    id: `${endpoint.id}:${upstreamModelId}`,
+    source: 'provider',
+    providerId: endpoint.id,
+    provider: extra.provider ?? endpoint.name,
+    ...(extra.displayName ? { displayName: extra.displayName } : {}),
+    ...(extra.effort ? { effort: extra.effort } : {}),
+    ...(extra.serviceTier ? { serviceTier: extra.serviceTier } : {}),
+    ...(extra.supportedEfforts ? { supportedEfforts: extra.supportedEfforts } : {}),
+    ...(Object.keys(capabilities).length > 0 ? { capabilities } : {}),
+  };
+}
+
+export async function discoverSingleProvider(
+  endpoint: ProviderEndpoint,
+  cancellation?: AbortSignal,
+): Promise<{ models: CatalogModel[]; discovery: DiscoverySource }> {
+  if (!endpoint.enabled) {
+    return {
+      models: [],
+      discovery: { status: 'skipped', reason: 'not-applicable', modelCount: 0 },
+    };
+  }
+  if (endpoint.discovery === 'static') {
+    const models = (endpoint.models ?? [])
+      .filter((id) => id.length + endpoint.id.length + 1 <= 200)
+      .map((id) => buildProviderModel(endpoint, id));
+    return {
+      models,
+      discovery: { status: 'ready', modelCount: models.length },
+    };
+  }
+
+  const targetUrl = resolveDiscoveryEndpoint(endpoint.baseUrl, endpoint.discovery);
+  if (!targetUrl) {
+    return {
+      models: [],
+      discovery: { status: 'unavailable', reason: 'protocol', modelCount: 0 },
+    };
+  }
+
+  const timeout = AbortSignal.timeout(2500);
+  const signal = cancellation ? AbortSignal.any([timeout, cancellation]) : timeout;
+  const headers = buildProviderAuthHeaders(endpoint.authScheme, resolveProviderToken(endpoint));
+
+  if (endpoint.discovery === 'shunt-routes') {
+    const models = new Map<string, CatalogModel>();
+    let rejectedCount = 0;
+    try {
+      const response = await fetch(targetUrl, { signal, redirect: 'error', headers });
+      if (!response.ok) {
+        return { models: [], discovery: { status: 'unavailable', reason: 'http', modelCount: 0 } };
+      }
+      const parsed = shuntRoutesPayload.safeParse(await response.json());
+      if (!parsed.success) {
+        return {
+          models: [],
+          discovery: { status: 'unavailable', reason: 'protocol', modelCount: 0 },
+        };
+      }
+      for (const raw of [...parsed.data.routers, ...parsed.data.data]) {
+        const entry = shuntRouteEntry.safeParse(raw);
+        if (!entry.success || entry.data.model.length + endpoint.id.length + 1 > 200) {
+          rejectedCount++;
+          continue;
+        }
+        const imageInput = entry.data.capabilities?.imageInput ?? entry.data.image_input;
+        const model = buildProviderModel(endpoint, entry.data.model, {
+          provider: entry.data.provider ?? endpoint.name,
+          effort: entry.data.effort,
+          serviceTier: entry.data.service_tier,
+          ...(imageInput !== undefined ? { capabilities: { imageInput } } : {}),
+        });
+        models.set(model.id, model);
+      }
+      return {
+        models: [...models.values()],
+        discovery: {
+          status: rejectedCount ? 'partial' : 'ready',
+          modelCount: models.size,
+          ...(rejectedCount ? { rejectedCount, reason: 'protocol' as const } : {}),
+        },
+      };
+    } catch (error) {
+      const reason = signal.aborted
+        ? 'timeout'
+        : error instanceof SyntaxError
+          ? 'protocol'
+          : 'http';
+      return { models: [], discovery: { status: 'unavailable', reason, modelCount: 0 } };
+    }
+  }
+
+  // Standard OpenAI / LiteLLM / DeepSeek /v1/models discovery
+  const models = new Map<string, CatalogModel>();
+  const cursors = new Set<string>();
+  let rejectedCount = 0;
+  let reason: DiscoverySource['reason'];
+  let after: string | undefined;
+  try {
+    for (let page = 0; page < 8; page++) {
+      const pageUrl = new URL(targetUrl.href);
+      if (after) pageUrl.searchParams.set('after_id', after);
+      const response = await fetch(pageUrl, { signal, redirect: 'error', headers });
+      if (!response.ok) {
+        reason = 'http';
+        break;
+      }
+      const parsed = openAiModelsPayload.safeParse(await response.json());
+      if (!parsed.success) {
+        reason = 'protocol';
+        break;
+      }
+      for (const raw of parsed.data.data) {
+        const entry = openAiModelEntry.safeParse(raw);
+        if (!entry.success || entry.data.id.length + endpoint.id.length + 1 > 200) {
+          rejectedCount++;
+          continue;
+        }
+        if (
+          (entry.data.object && entry.data.object !== 'model') ||
+          entry.data.tool_call === false
+        ) {
+          continue;
+        }
+        const imageInput = entry.data.image_input ?? entry.data.vision;
+        const contextWindow = entry.data.context_window ?? entry.data.context_length;
+        const model = buildProviderModel(endpoint, entry.data.id, {
+          displayName: entry.data.display_name,
+          provider: entry.data.owned_by ?? endpoint.name,
+          ...(imageInput !== undefined || contextWindow !== undefined
+            ? {
+                capabilities: {
+                  ...(imageInput !== undefined ? { imageInput } : {}),
+                  ...(contextWindow !== undefined ? { contextWindow } : {}),
+                },
+              }
+            : {}),
+          supportedEfforts:
+            entry.data.reasoning_levels &&
+            reasoningEfforts.filter((level) => entry.data.reasoning_levels?.includes(level)),
+        });
+        models.set(model.id, model);
+      }
+      if (!parsed.data.has_more) break;
+      const cursor = parsed.data.last_id;
+      if (page === 7 || !cursor || cursors.has(cursor)) {
+        reason = 'pagination-limit';
+        break;
+      }
+      cursors.add(cursor);
+      after = cursor;
+    }
+  } catch (error) {
+    reason = signal.aborted ? 'timeout' : error instanceof SyntaxError ? 'protocol' : 'http';
+  }
+  return {
+    models: [...models.values()],
+    discovery: {
+      status: reason
+        ? models.size
+          ? 'partial'
+          : 'unavailable'
+        : rejectedCount
+          ? 'partial'
+          : 'ready',
+      reason: reason ?? (rejectedCount ? 'protocol' : undefined),
+      modelCount: models.size,
+      ...(rejectedCount ? { rejectedCount } : {}),
+    },
+  };
+}
+
+export async function discoverProviderModels(
+  providers: readonly ProviderEndpoint[],
+  cancellation?: AbortSignal,
+): Promise<{ models: CatalogModel[]; discovery: Record<string, DiscoverySource> }> {
+  const results = await Promise.all(
+    providers.map(async (provider) => ({
+      id: provider.id,
+      result: await discoverSingleProvider(provider, cancellation),
+    })),
+  );
+  const models: CatalogModel[] = [];
+  const discovery: Record<string, DiscoverySource> = {};
+  for (const { id, result } of results) {
+    models.push(...result.models);
+    discovery[id] = result.discovery;
+  }
+  return { models, discovery };
+}
