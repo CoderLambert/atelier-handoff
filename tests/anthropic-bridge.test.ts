@@ -1,7 +1,7 @@
 /**
  * @file 验证内置 Anthropic /v1/messages 回环协议桥、Gemini 模型发现与新协议 LlmTransport。
  * @implementation 覆盖流式 SSE 文本/思考/多轮 tool_use 与 thoughtSignature 缓存及冷恢复、Schema 清洗、私有字段过滤、非流式与 count_tokens、中断取消、错误脱敏与 Gemini 模型分页发现。
- * @updated 2026-12-01T03:50:00-06:00
+ * @updated 2026-12-01T08:03:00-06:00
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -603,5 +603,65 @@ test('LlmClient dispatches GoogleGeminiTransport and OpenAIResponsesTransport en
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Anthropic bridge folds inline role=system messages from Claude Agent SDK into top-level system prompt', async () => {
+  let capturedSystem: string | undefined;
+  let capturedRoles: string[] = [];
+  const target: ResolvedModelTarget = {
+    rawModelId: 'google:gemini-2.5-flash',
+    upstreamModelId: 'gemini-2.5-flash',
+    providerKind: 'provider',
+    providerId: 'google',
+    protocol: 'google-gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    authScheme: 'x-api-key',
+    token: 'AIza-system-role-test',
+    managedGateway: false,
+    profile: resolveModelProfile('gemini-2.5-flash'),
+  };
+
+  const bridge = await openAnthropicBridge(target, AbortSignal.timeout(10_000), {
+    modelFactory: () => ({}) as never,
+    generateTextFn: (async (params: Record<string, unknown>) => {
+      capturedSystem = typeof params.system === 'string' ? params.system : undefined;
+      capturedRoles = Array.isArray(params.messages)
+        ? (params.messages as Array<{ role?: string }>).map((m) => m.role ?? '')
+        : [];
+      return {
+        content: [{ type: 'text', text: 'ok' }],
+        text: 'ok',
+        reasoning: [],
+        toolCalls: [],
+        finishReason: 'stop',
+        usage: { inputTokens: 10, outputTokens: 2 },
+      };
+    }) as never,
+  });
+
+  try {
+    const res = await fetch(`${bridge.origin}/v1/messages?beta=true`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bridge.token}`,
+      },
+      body: JSON.stringify({
+        model: 'google:gemini-2.5-flash',
+        max_tokens: 128,
+        stream: false,
+        system: [{ type: 'text', text: 'Top-level system instruction' }],
+        messages: [
+          { role: 'user', content: [{ type: 'text', text: 'Hello Gemini' }] },
+          { role: 'system', content: [{ type: 'text', text: 'Inline SDK system reminder' }] },
+        ],
+      }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(capturedSystem, 'Top-level system instruction\n\nInline SDK system reminder');
+    assert.deepEqual(capturedRoles, ['user']);
+  } finally {
+    await bridge.close();
   }
 });

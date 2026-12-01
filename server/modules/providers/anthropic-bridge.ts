@@ -1,7 +1,7 @@
 /**
  * @file 内置按需回环 Anthropic /v1/messages → Vercel AI SDK 轻量协议桥。
  * @implementation 仅对非 anthropic-messages 协议按需监听 127.0.0.1 随机端口，使用单次随机 Bearer Token 鉴权并拒绝 connect/upgrade；覆盖流式 SSE、非流式 JSON、count_tokens、Gemini thoughtSignature 缓存与冷恢复兜底、Schema 清洗、私有字段过滤、双向 AbortSignal 与脱敏错误响应。
- * @updated 2026-12-01T03:45:00-06:00
+ * @updated 2026-12-01T08:03:00-06:00
  */
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -279,6 +279,7 @@ function convertAnthropicMessages(
   rawMessages: unknown,
   target: ResolvedModelTarget,
   thoughtSignatureCache: ReadonlyMap<string, string>,
+  extraSystemParts: string[] = [],
 ): ModelMessage[] {
   if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
     throw new BridgeRequestError(
@@ -291,11 +292,25 @@ function convertAnthropicMessages(
   const toolNameByCallId = new Map<string, string>();
 
   for (const rawMsg of rawMessages) {
-    if (!isRecord(rawMsg) || (rawMsg.role !== 'user' && rawMsg.role !== 'assistant')) {
+    if (!isRecord(rawMsg) || typeof rawMsg.role !== 'string') {
       throw new BridgeRequestError(
         400,
         'invalid_request_error',
-        'Each message must have role "user" or "assistant".',
+        'Each message must have role "user", "assistant", or "system".',
+      );
+    }
+    if (rawMsg.role === 'system' || rawMsg.role === 'developer') {
+      const sysText = extractSystemPrompt(rawMsg.content);
+      if (sysText) {
+        extraSystemParts.push(sysText);
+      }
+      continue;
+    }
+    if (rawMsg.role !== 'user' && rawMsg.role !== 'assistant') {
+      throw new BridgeRequestError(
+        400,
+        'invalid_request_error',
+        `Unsupported message role: ${rawMsg.role}`,
       );
     }
 
@@ -351,6 +366,22 @@ function convertAnthropicMessages(
             toolName,
             output: convertToolResultOutput(block.content, block.is_error === true),
           });
+        } else if (block.type === 'document' && isRecord(block.source)) {
+          if (
+            block.source.type === 'base64' &&
+            typeof block.source.media_type === 'string' &&
+            typeof block.source.data === 'string'
+          ) {
+            userParts.push({
+              type: 'file',
+              data: block.source.data,
+              mediaType: block.source.media_type,
+            });
+          } else if (block.source.type === 'text' && typeof block.source.data === 'string') {
+            userParts.push({ type: 'text', text: block.source.data });
+          }
+        } else if (block.type === 'tool_reference') {
+          continue;
         } else {
           throw new BridgeRequestError(
             400,
@@ -401,8 +432,12 @@ function convertAnthropicMessages(
             ? { providerOptions: { google: { thoughtSignature: sig } } }
             : {}),
         });
-      } else if (block.type === 'redacted_thinking') {
-        // Redacted Anthropic thinking cannot be replayed to non-Anthropic upstreams.
+      } else if (
+        block.type === 'redacted_thinking' ||
+        block.type === 'server_tool_use' ||
+        block.type === 'web_search_tool_result'
+      ) {
+        // Anthropic-only server/redacted blocks cannot be replayed to non-Anthropic upstreams.
         continue;
       } else if (
         block.type === 'tool_use' &&
@@ -493,8 +528,18 @@ export function normalizeAnthropicBridgeRequest(
       'Request body must be a JSON object.',
     );
   }
-  const system = extractSystemPrompt(rawBody.system);
-  const messages = convertAnthropicMessages(rawBody.messages, target, thoughtSignatureCache);
+  const topSystem = extractSystemPrompt(rawBody.system);
+  const extraSystemParts: string[] = [];
+  const messages = convertAnthropicMessages(
+    rawBody.messages,
+    target,
+    thoughtSignatureCache,
+    extraSystemParts,
+  );
+  const systemParts = [topSystem, ...extraSystemParts].filter(
+    (part): part is string => typeof part === 'string' && part.length > 0,
+  );
+  const system = systemParts.length > 0 ? systemParts.join('\n\n') : undefined;
   const tools = convertAnthropicTools(rawBody.tools, target.protocol);
   const toolChoice = convertToolChoice(rawBody.tool_choice, Boolean(tools));
   const rawMax =
