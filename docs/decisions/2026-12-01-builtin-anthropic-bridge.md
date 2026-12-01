@@ -30,11 +30,16 @@
 5. **SSE 状态机与中断防扣费**：严格按 `message_start` → `content_block_start` / `content_block_delta` / `content_block_stop`（支持 `thinking`、`text`、`tool_use` 交错）→ `message_delta`（准确映射 `stop_reason` 与 `usage`）→ `message_stop` 发射；同时支持 `stream: false` 与 `/v1/messages/count_tokens` 轻量估算；HTTP 连接断开与 `RunEnvironment` 的 `AbortSignal` 双向绑定到 `streamText({ abortSignal })`，立即终止上游生成。
 6. **诚实边界**：仅使用官方 API Key（或用户自建兼容端点），不内置 ChatGPT 网页订阅 OAuth；如需订阅额度，用户仍可选择 Shunt 或外部 LiteLLM。
 
-### 3. 多后端联网搜索与自动借道
+### 3. 两层联网搜索路由（纯搜索后端优先 + 模型托管搜索兜底）
 
 - 保持内置 MCP 工具 `web_search({ query, domain })` 返回 `{ query, domain, sources: [{ url, title, excerpt }] }` 及严格域名归属校验不变。
-- `google-gemini` 使用 `@ai-sdk/google` 原生 `google.tools.googleSearch({})`；`openai-responses` 使用 `@ai-sdk/openai` 原生 `openai.tools.webSearch({})`；`anthropic-messages` / Shunt / Magpie 保持 `web_search_20250305`。
-- 当主模型为不具备托管搜索能力的直连 Provider（如 DeepSeek、智谱或 `openai-chat`）时，自动在用户已启用的 Provider 中按优先级（`google-gemini` → `openai-responses` → `anthropic-messages` / Shunt）借道完成搜索，并将统一来源 JSON 返回主模型继续推理。
+- 新增可选 `AppConfig.webSearch`（`provider: 'auto' | 'searxng' | 'tavily' | 'brave' | 'model'`，默认 `'auto'`；`searxngUrl` 遵循 `isSafeProviderEndpointUrl` 安全策略）。Tavily / Brave API Key 复用 `0600` 独立凭证文件（`ProviderSecretStore` 保留键 `__web_search:tavily` / `__web_search:brave`，避免与自定义 Provider ID 冲突且不受 Provider 增删裁剪影响），绝不落入 `AppConfig` / `Run` 快照并自动注册到 `secret-redaction.ts`。
+- **第一层（零额外 LLM 调用）**：
+  - `searxng`：`GET <searxngUrl>/search?q=site:<domain>+<query>&format=json`；
+  - `tavily`：`POST https://api.tavily.com/search`（`search_depth: 'basic'`、`include_domains: [domain]`、`max_results: 10`）；
+  - `brave`：`GET https://api.search.brave.com/res/v1/web/search?q=site:<domain>+<query>&count=10`（`X-Subscription-Token`）。
+- **第二层（模型托管搜索兜底）**：`google-gemini` 使用 `google.tools.googleSearch({})`；`openai-responses` 使用 `openai.tools.webSearch({})`；`anthropic-messages` / Shunt / Magpie 保持 `web_search_20250305`；当主模型为 DeepSeek / 智谱 / `openai-chat` 等无内置搜索模型时，按优先级（`google-gemini` → `openai-responses` → `anthropic-messages` / Shunt）自动借道完成搜索。
+- **`'auto'` 路由顺序**：SearXNG（已配置地址）→ Tavily（已存密钥或 `TAVILY_API_KEY`）→ Brave（已存密钥或 `BRAVE_SEARCH_API_KEY`）→ 模型托管搜索兜底；`'model'` 模式强制跳过独立搜索后端。
 
 ## 验证与回退
 

@@ -1,7 +1,7 @@
 /**
- * @file 定义多 ProviderEndpoint 配置契约、协议枚举与端点安全校验。
- * @implementation 支持 Anthropic Messages、OpenAI Chat/Responses 与 Google Gemini 协议、多鉴权方式及模型发现模式，确保外网端点强制 HTTPS 且不含内嵌凭据。
- * @updated 2026-12-01T03:45:00-06:00
+ * @file 定义多 ProviderEndpoint 与独立联网搜索配置契约、协议枚举及端点安全校验。
+ * @implementation 支持 Anthropic Messages、OpenAI Chat/Responses 与 Google Gemini 协议、多鉴权方式、模型发现模式及独立搜索配置（SearXNG/Tavily/Brave/自动/模型托管），确保外网端点强制 HTTPS 且不含内嵌凭据。
+ * @updated 2026-12-01T04:25:00-06:00
  */
 import { z } from 'zod';
 
@@ -24,6 +24,12 @@ export const providerDiscoveryModes = [
 ] as const;
 export type ProviderDiscoveryMode = (typeof providerDiscoveryModes)[number];
 
+export const webSearchProviders = ['auto', 'searxng', 'tavily', 'brave', 'model'] as const;
+export type WebSearchProvider = (typeof webSearchProviders)[number];
+
+export const webSearchSecretProviders = ['tavily', 'brave'] as const;
+export type WebSearchSecretProvider = (typeof webSearchSecretProviders)[number];
+
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
 export function isLoopbackHostname(hostname: string): boolean {
@@ -42,6 +48,22 @@ export function isSafeProviderEndpointUrl(rawUrl: string): boolean {
     return false;
   }
 }
+
+export const webSearchConfigSchema = z.object({
+  provider: z.enum(webSearchProviders).default('auto'),
+  searxngUrl: z
+    .string()
+    .trim()
+    .url()
+    .max(2048)
+    .refine(
+      isSafeProviderEndpointUrl,
+      'Remote SearXNG endpoints must use HTTPS without embedded credentials or query strings.',
+    )
+    .optional(),
+});
+
+export type WebSearchConfig = z.infer<typeof webSearchConfigSchema>;
 
 export const providerEndpointIdSchema = z
   .string()

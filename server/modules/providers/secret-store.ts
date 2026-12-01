@@ -1,14 +1,14 @@
 /**
- * @file 独立管理自定义模型提供方的本地 API Key 凭证文件。
- * @implementation 将直接输入的 API Key 以 0o600 权限原子写入独立文件，不落入 AppConfig 或 Run 快照，并自动注册到日志脱敏模块；损坏文件先隔离备份，不可写时拒绝覆盖。
- * @updated 2026-12-01T02:45:00-06:00
+ * @file 独立管理自定义模型提供方与独立搜索服务的本地 API Key 凭证文件。
+ * @implementation 将直接输入的 API Key（含 Tavily/Brave 搜索密钥）以 0o600 权限原子写入独立文件，不落入 AppConfig 或 Run 快照，并自动注册到日志脱敏模块；损坏文件先隔离备份，不可写时拒绝覆盖。
+ * @updated 2026-12-01T04:25:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { AppError } from '../../../shared/errors.js';
-import { providerEndpointIdSchema } from '../../../shared/types.js';
+import { providerEndpointIdSchema, type WebSearchSecretProvider } from '../../../shared/types.js';
 import { registerSecretSource } from '../../secret-redaction.js';
 
 const secretsFileSchema = z.object({
@@ -16,12 +16,27 @@ const secretsFileSchema = z.object({
   secrets: z.record(z.string(), z.string()),
 });
 
+export const WEB_SEARCH_SECRET_KEYS: Readonly<Record<WebSearchSecretProvider, string>> = {
+  tavily: '__web_search:tavily',
+  brave: '__web_search:brave',
+};
+
+const WEB_SEARCH_SECRET_KEY_SET = new Set<string>(Object.values(WEB_SEARCH_SECRET_KEYS));
+
+export function isWebSearchSecretKey(key: string): boolean {
+  return WEB_SEARCH_SECRET_KEY_SET.has(key);
+}
+
 export type ProviderSecretStoreIssue = 'corrupt' | 'unreadable';
 
 let activeStore: ProviderSecretStore | null = null;
 
 export function getStoredProviderSecret(providerId: string): string | undefined {
   return activeStore?.get(providerId);
+}
+
+export function getStoredWebSearchSecret(provider: WebSearchSecretProvider): string | undefined {
+  return activeStore?.get(WEB_SEARCH_SECRET_KEYS[provider]);
 }
 
 export function setActiveProviderSecretStore(store: ProviderSecretStore | null): void {
@@ -72,7 +87,7 @@ export class ProviderSecretStore {
     }
     for (const [id, value] of Object.entries(data.secrets)) {
       const trimmed = value.trim();
-      if (trimmed && providerEndpointIdSchema.safeParse(id).success) {
+      if (trimmed && (providerEndpointIdSchema.safeParse(id).success || isWebSearchSecretKey(id))) {
         this.cache.set(id, trimmed);
       }
     }
@@ -132,6 +147,13 @@ export class ProviderSecretStore {
     return map;
   }
 
+  webSearchStatusMap(): Record<WebSearchSecretProvider, boolean> {
+    return {
+      tavily: this.cache.has(WEB_SEARCH_SECRET_KEYS.tavily),
+      brave: this.cache.has(WEB_SEARCH_SECRET_KEYS.brave),
+    };
+  }
+
   snapshot(): ReadonlyMap<string, string> {
     return new Map(this.cache);
   }
@@ -169,6 +191,7 @@ export class ProviderSecretStore {
     const next = new Map(this.cache);
     let changed = false;
     for (const providerId of Array.from(next.keys())) {
+      if (isWebSearchSecretKey(providerId)) continue;
       if (!validProviderIds.has(providerId)) {
         next.delete(providerId);
         changed = true;

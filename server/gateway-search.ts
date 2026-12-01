@@ -1,12 +1,13 @@
 /**
- * @file 请求当前网关或已配置提供方的托管网页搜索，并验证结果网址。
- * @implementation 支持 Google Gemini 原生 googleSearch、OpenAI Responses 原生 webSearch 与 Anthropic web_search_20250305；当主模型不支持内置搜索时自动借道已启用的托管搜索提供方，严格校验返回来源的真实域名。
- * @updated 2026-12-01T03:45:00-06:00
+ * @file 提供「纯搜索后端优先 + 模型托管搜索兜底」的两层联网搜索路由与域名来源校验。
+ * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时自动回退至 Google Gemini、OpenAI Responses、Anthropic 或自动借道提供方；全链路强制校验返回来源的真实域名并脱敏错误。
+ * @updated 2026-12-01T04:25:00-06:00
  */
 import { APICallError, generateText } from 'ai';
 import { z } from 'zod';
 import {
   AppError,
+  isSafeProviderEndpointUrl,
   resolveModelProfile,
   type AppConfig,
   type ProviderEndpoint,
@@ -23,6 +24,11 @@ import {
   resolveProviderToken,
   type ResolvedModelTarget,
 } from './modules/providers/resolver.js';
+import { getStoredWebSearchSecret } from './modules/providers/secret-store.js';
+import {
+  parseUpstreamErrorBody,
+  readBoundedResponseBytes,
+} from './modules/providers/transport-types.js';
 
 export const gatewayToken = resolveGatewayToken;
 
@@ -52,10 +58,59 @@ export interface GatewaySearchResult {
   message?: string;
 }
 
+export interface GatewaySearchOptions {
+  tavilyEndpoint?: string;
+  braveEndpoint?: string;
+}
+
+const DEFAULT_TAVILY_ENDPOINT = 'https://api.tavily.com/search';
+const DEFAULT_BRAVE_ENDPOINT = 'https://api.search.brave.com/res/v1/web/search';
+const MAX_SEARCH_RESPONSE_BYTES = 512 * 1024;
+
 const sourceSchema = z.object({
   url: z.string().max(4096),
   title: z.string().max(1000).nullable().optional(),
   cited_text: z.string().max(8000).optional(),
+});
+
+const searxngResponseSchema = z.object({
+  results: z
+    .array(
+      z.object({
+        url: z.string().max(4096),
+        title: z.string().max(1000).nullable().optional(),
+        content: z.string().max(8000).nullable().optional(),
+      }),
+    )
+    .default([]),
+});
+
+const tavilyResponseSchema = z.object({
+  results: z
+    .array(
+      z.object({
+        url: z.string().max(4096),
+        title: z.string().max(1000).nullable().optional(),
+        content: z.string().max(8000).nullable().optional(),
+      }),
+    )
+    .default([]),
+});
+
+const braveResponseSchema = z.object({
+  web: z
+    .object({
+      results: z
+        .array(
+          z.object({
+            url: z.string().max(4096),
+            title: z.string().max(1000).nullable().optional(),
+            description: z.string().max(8000).nullable().optional(),
+          }),
+        )
+        .default([]),
+    })
+    .optional(),
 });
 
 const searchBlockSchema = z.discriminatedUnion('type', [
@@ -90,6 +145,14 @@ function hostnameOf(rawUrl: string): string {
   }
 }
 
+function resolveTavilyApiKey(): string {
+  return getStoredWebSearchSecret('tavily') || process.env.TAVILY_API_KEY?.trim() || '';
+}
+
+function resolveBraveApiKey(): string {
+  return getStoredWebSearchSecret('brave') || process.env.BRAVE_SEARCH_API_KEY?.trim() || '';
+}
+
 export function supportsDirectHostedSearch(target: ResolvedModelTarget): boolean {
   if (target.protocol === 'google-gemini' || target.protocol === 'openai-responses') {
     return true;
@@ -97,8 +160,6 @@ export function supportsDirectHostedSearch(target: ResolvedModelTarget): boolean
   if (target.protocol === 'openai-chat') {
     return false;
   }
-  // anthropic-messages: Shunt / Magpie / external gateways support hosted web_search_20250305;
-  // direct DeepSeek and Zhipu Anthropic-compatible APIs do not provide hosted web search.
   if (target.providerKind !== 'provider') {
     return true;
   }
@@ -166,9 +227,8 @@ export function resolveSearchTarget(config: AppConfig): ResolvedModelTarget | un
     }
   }
 
-  // Fallback to legacy Shunt / external Anthropic gateway if configured and distinct from primary.
   if (config.gateway && config.gateway !== primary.baseUrl) {
-    const legacyTarget: ResolvedModelTarget = {
+    return {
       rawModelId: config.model,
       upstreamModelId: config.model.includes(':')
         ? config.model.slice(config.model.indexOf(':') + 1)
@@ -181,7 +241,6 @@ export function resolveSearchTarget(config: AppConfig): ResolvedModelTarget | un
       managedGateway: Boolean(config.managedGateway),
       profile: resolveModelProfile(config.model),
     };
-    return legacyTarget;
   }
 
   return undefined;
@@ -218,6 +277,188 @@ function addVerifiedSource(
     title,
     ...(excerpt ? { excerpt } : {}),
   });
+}
+
+async function fetchJsonBackend(
+  label: string,
+  url: string | URL,
+  init: RequestInit,
+  signal: AbortSignal,
+  secretToRedact?: string,
+): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, redirect: 'error', signal });
+  } catch (error) {
+    signal.throwIfAborted();
+    const detail =
+      error instanceof Error
+        ? redactTokenAndSecrets(error.message, secretToRedact).slice(0, 300)
+        : '';
+    throw new AppError(
+      'GATEWAY_SEARCH_UNAVAILABLE',
+      `${label} 网页搜索网络请求失败${detail ? `：${detail}` : ''}。`,
+      502,
+    );
+  }
+
+  if (!response.ok) {
+    const err = await parseUpstreamErrorBody(response);
+    signal.throwIfAborted();
+    const rawDetail = err.upstreamMessage
+      ? redactTokenAndSecrets(err.upstreamMessage, secretToRedact).slice(0, 400)
+      : '';
+    throw new AppError(
+      'GATEWAY_SEARCH_UNAVAILABLE',
+      `${label} 网页搜索失败（HTTP ${response.status}）${rawDetail ? `：${rawDetail}` : ''}。`,
+      502,
+    );
+  }
+
+  const rawBody = await readBoundedResponseBytes(response, MAX_SEARCH_RESPONSE_BYTES);
+  signal.throwIfAborted();
+  if (!rawBody.ok) {
+    throw new AppError(
+      'GATEWAY_SEARCH_UNAVAILABLE',
+      `${label} 网页搜索返回超出限制或无效流。`,
+      502,
+    );
+  }
+  try {
+    return JSON.parse(rawBody.text);
+  } catch {
+    throw new AppError('GATEWAY_SEARCH_UNAVAILABLE', `${label} 网页搜索响应不是有效 JSON。`, 502);
+  }
+}
+
+async function searchWithSearxng(
+  searxngUrl: string,
+  query: string,
+  domain: string,
+  signal: AbortSignal,
+): Promise<GatewaySearchResult> {
+  if (!isSafeProviderEndpointUrl(searxngUrl)) {
+    throw new AppError(
+      'GATEWAY_SEARCH_UNAVAILABLE',
+      'SearXNG 搜索地址无效，远端地址必须使用 HTTPS 且不含内嵌凭据。',
+      502,
+    );
+  }
+  const endpoint = new URL(searxngUrl);
+  const trimmedPath = endpoint.pathname.replace(/\/+$/u, '');
+  endpoint.pathname = trimmedPath.endsWith('/search') ? trimmedPath : `${trimmedPath}/search`;
+  endpoint.searchParams.set('q', `site:${domain} ${query}`);
+  endpoint.searchParams.set('format', 'json');
+
+  const payload = await fetchJsonBackend(
+    'SearXNG',
+    endpoint,
+    { method: 'GET', headers: { Accept: 'application/json' } },
+    signal,
+  );
+  const parsed = searxngResponseSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new AppError('GATEWAY_SEARCH_UNAVAILABLE', 'SearXNG 网页搜索响应格式无效。', 502);
+  }
+  const sources = new Map<string, GatewaySearchSource>();
+  for (const item of parsed.data.results) {
+    addVerifiedSource(sources, domain, item.url, item.title, item.content);
+  }
+  return {
+    query,
+    domain,
+    sources: [...sources.values()].slice(0, 12),
+    ...(sources.size
+      ? {}
+      : { message: `已通过 SearXNG 执行搜索，未返回可核对的 ${domain} 域名来源。` }),
+  };
+}
+
+async function searchWithTavily(
+  apiKey: string,
+  query: string,
+  domain: string,
+  signal: AbortSignal,
+  endpointUrl = DEFAULT_TAVILY_ENDPOINT,
+): Promise<GatewaySearchResult> {
+  const payload = await fetchJsonBackend(
+    'Tavily',
+    endpointUrl,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        query,
+        search_depth: 'basic',
+        include_domains: [domain],
+        max_results: 10,
+      }),
+    },
+    signal,
+    apiKey,
+  );
+  const parsed = tavilyResponseSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new AppError('GATEWAY_SEARCH_UNAVAILABLE', 'Tavily 网页搜索响应格式无效。', 502);
+  }
+  const sources = new Map<string, GatewaySearchSource>();
+  for (const item of parsed.data.results) {
+    addVerifiedSource(sources, domain, item.url, item.title, item.content);
+  }
+  return {
+    query,
+    domain,
+    sources: [...sources.values()].slice(0, 12),
+    ...(sources.size
+      ? {}
+      : { message: `已通过 Tavily 执行搜索，未返回可核对的 ${domain} 域名来源。` }),
+  };
+}
+
+async function searchWithBrave(
+  apiKey: string,
+  query: string,
+  domain: string,
+  signal: AbortSignal,
+  endpointUrl = DEFAULT_BRAVE_ENDPOINT,
+): Promise<GatewaySearchResult> {
+  const endpoint = new URL(endpointUrl);
+  endpoint.searchParams.set('q', `site:${domain} ${query}`);
+  endpoint.searchParams.set('count', '10');
+
+  const payload = await fetchJsonBackend(
+    'Brave',
+    endpoint,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'X-Subscription-Token': apiKey,
+      },
+    },
+    signal,
+    apiKey,
+  );
+  const parsed = braveResponseSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new AppError('GATEWAY_SEARCH_UNAVAILABLE', 'Brave 网页搜索响应格式无效。', 502);
+  }
+  const sources = new Map<string, GatewaySearchSource>();
+  for (const item of parsed.data.web?.results ?? []) {
+    addVerifiedSource(sources, domain, item.url, item.title, item.description);
+  }
+  return {
+    query,
+    domain,
+    sources: [...sources.values()].slice(0, 12),
+    ...(sources.size
+      ? {}
+      : { message: `已通过 Brave 执行搜索，未返回可核对的 ${domain} 域名来源。` }),
+  };
 }
 
 async function searchWithGoogleGemini(
@@ -411,17 +652,67 @@ export async function searchGateway(
   config: AppConfig,
   input: z.infer<z.ZodObject<typeof gatewaySearchArgs>>,
   signal: AbortSignal,
+  options: GatewaySearchOptions = {},
 ): Promise<GatewaySearchResult> {
   const { query, domain } = z.object(gatewaySearchArgs).parse(input);
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
+  const mode = config.webSearch?.provider ?? 'auto';
+  const searxngUrl = config.webSearch?.searxngUrl?.trim() || '';
+  const tavilyKey = resolveTavilyApiKey();
+  const braveKey = resolveBraveApiKey();
+
+  // Layer 1: Dedicated pure-search backends (zero extra LLM round-trip)
+  if (mode === 'searxng') {
+    if (!searxngUrl) {
+      throw new AppError(
+        'GATEWAY_SEARCH_UNAVAILABLE',
+        '已选择 SearXNG 联网搜索，但未配置 SearXNG 地址。',
+        502,
+      );
+    }
+    return searchWithSearxng(searxngUrl, query, domain, requestSignal);
+  }
+  if (mode === 'tavily') {
+    if (!tavilyKey) {
+      throw new AppError(
+        'GATEWAY_SEARCH_UNAVAILABLE',
+        '已选择 Tavily 联网搜索，但未配置 Tavily API Key。',
+        502,
+      );
+    }
+    return searchWithTavily(tavilyKey, query, domain, requestSignal, options.tavilyEndpoint);
+  }
+  if (mode === 'brave') {
+    if (!braveKey) {
+      throw new AppError(
+        'GATEWAY_SEARCH_UNAVAILABLE',
+        '已选择 Brave 联网搜索，但未配置 Brave API Key。',
+        502,
+      );
+    }
+    return searchWithBrave(braveKey, query, domain, requestSignal, options.braveEndpoint);
+  }
+  if (mode === 'auto') {
+    if (searxngUrl) {
+      return searchWithSearxng(searxngUrl, query, domain, requestSignal);
+    }
+    if (tavilyKey) {
+      return searchWithTavily(tavilyKey, query, domain, requestSignal, options.tavilyEndpoint);
+    }
+    if (braveKey) {
+      return searchWithBrave(braveKey, query, domain, requestSignal, options.braveEndpoint);
+    }
+  }
+
+  // Layer 2: Model-hosted search fallback (Gemini / OpenAI / Anthropic / DeepSeek auto-borrow)
   const searchTarget = resolveSearchTarget(config);
   if (!searchTarget) {
     throw new AppError(
       'GATEWAY_SEARCH_UNAVAILABLE',
-      '当前模型提供方不支持内置网页搜索，且未配置可用的联网搜索提供方（如 Google Gemini、OpenAI 或 Anthropic）。',
+      '当前模型提供方不支持内置网页搜索，且未配置可用的独立搜索（SearXNG/Tavily/Brave）或托管搜索提供方（Google Gemini / OpenAI / Anthropic）。',
       502,
     );
   }
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
   if (searchTarget.protocol === 'google-gemini') {
     return searchWithGoogleGemini(searchTarget, query, domain, requestSignal);
   }

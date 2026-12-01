@@ -1,13 +1,22 @@
 /**
- * @file 验证多后端站点搜索（Anthropic / Google Gemini / OpenAI Responses / DeepSeek 自动借道）及来源域名过滤。
- * @implementation 以本地合成响应覆盖域名授权、实际出处、自动借道搜索后端和服务不可用的场景。
- * @updated 2026-12-01T03:50:00-06:00
+ * @file 验证两层联网搜索（SearXNG / Tavily / Brave 独立搜索优先 + Anthropic / Google Gemini / OpenAI Responses / DeepSeek 自动借道兜底）与来源域名过滤。
+ * @implementation 以本地合成 HTTP 替身覆盖域名白名单、错误脱敏、独立 0600 搜索密钥存储及 auto 回退优先级。
+ * @updated 2026-12-01T04:25:00-06:00
  */
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import type { AppConfig } from '../shared/types.js';
 import { searchGateway } from '../server/gateway-search.js';
+import { createGatewayService } from '../server/modules/gateway/service.js';
+import {
+  ProviderSecretStore,
+  setActiveProviderSecretStore,
+} from '../server/modules/providers/secret-store.js';
+import { redactSecrets } from '../server/secret-redaction.js';
 
 const searchRequest = { query: '今天新闻', domain: 'baidu.com' };
 
@@ -180,7 +189,6 @@ test('searchGateway routes openai-responses to native webSearch and borrows sear
     const addr = fixture.address();
     assert.ok(addr && typeof addr === 'object');
 
-    // Direct OpenAI Responses search
     const openAiConfig: AppConfig = {
       gateway: `http://127.0.0.1:${addr.port}/v1`,
       model: 'openai:gpt-4.1-mini',
@@ -204,7 +212,6 @@ test('searchGateway routes openai-responses to native webSearch and borrows sear
     ]);
     assert.match(openAiHits[0] ?? '', /"type":"web_search"/);
 
-    // DeepSeek active model automatically borrows enabled OpenAI Responses provider for search
     const deepSeekConfig: AppConfig = {
       gateway: 'https://api.deepseek.com/anthropic',
       model: 'deepseek:deepseek-flash',
@@ -243,7 +250,6 @@ test('searchGateway routes openai-responses to native webSearch and borrows sear
     ]);
     assert.equal(openAiHits.length, 2);
 
-    // DeepSeek with no other hosted-search provider returns clear unavailable error
     const noSearchConfig: AppConfig = {
       gateway: 'https://api.deepseek.com/anthropic',
       model: 'deepseek:deepseek-flash',
@@ -267,6 +273,271 @@ test('searchGateway routes openai-responses to native webSearch and borrows sear
       /不支持内置网页搜索/u,
     );
   } finally {
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('searchGateway supports SearXNG, Tavily, and Brave with domain whitelist, error redaction, and auto priority fallback', async () => {
+  const hits: string[] = [];
+  let failTavilyWithSecret = false;
+  let failBraveWithSecret = false;
+  const tavilySecret = 'tvly-secret-token-998877';
+  const braveSecret = 'BSA-secret-token-665544';
+
+  const fixture = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const bodyText = Buffer.concat(chunks).toString();
+
+    if (url.pathname === '/searxng/search') {
+      hits.push(`searxng:${url.searchParams.get('q')}:${url.searchParams.get('format')}`);
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          results: [
+            {
+              url: 'https://news.baidu.com/searx',
+              title: 'SearXNG Baidu',
+              content: 'Local searxng snippet',
+            },
+            { url: 'https://evil-baidu.com/phish', title: 'Blocked' },
+            { url: 'javascript:alert(1)', title: 'Bad proto' },
+          ],
+        }),
+      );
+      return;
+    }
+
+    if (url.pathname === '/tavily/search') {
+      hits.push(`tavily:${req.headers.authorization ?? ''}:${bodyText}`);
+      if (failTavilyWithSecret) {
+        res
+          .writeHead(401, { 'Content-Type': 'application/json' })
+          .end(JSON.stringify({ error: { message: `Invalid key ${tavilySecret}` } }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          results: [
+            {
+              url: 'https://tieba.baidu.com/p/123',
+              title: 'Tavily Baidu',
+              content: 'Tavily snippet',
+            },
+            { url: 'https://notbaidu.com/x', title: 'Blocked' },
+          ],
+        }),
+      );
+      return;
+    }
+
+    if (url.pathname === '/brave/search') {
+      hits.push(
+        `brave:${req.headers['x-subscription-token'] ?? ''}:${url.searchParams.get('q')}:${url.searchParams.get('count')}`,
+      );
+      if (failBraveWithSecret) {
+        res
+          .writeHead(403, { 'Content-Type': 'application/json' })
+          .end(JSON.stringify({ message: `Token ${braveSecret} rejected` }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          web: {
+            results: [
+              {
+                url: 'https://zhidao.baidu.com/question/1',
+                title: 'Brave Baidu',
+                description: 'Brave snippet',
+              },
+              { url: 'https://baidu.com.attacker.test/', title: 'Blocked' },
+            ],
+          },
+        }),
+      );
+      return;
+    }
+
+    if (url.pathname === '/v1/messages') {
+      hits.push('model-anthropic');
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          content: [
+            { type: 'server_tool_use', name: 'web_search' },
+            {
+              type: 'web_search_tool_result',
+              content: [{ url: 'https://baike.baidu.com/fallback', title: 'Model Fallback' }],
+            },
+          ],
+        }),
+      );
+      return;
+    }
+
+    res.writeHead(404).end();
+  });
+
+  const secretDir = await mkdtemp(join(tmpdir(), 'atelier-websearch-secrets-'));
+  const secretStore = new ProviderSecretStore(secretDir);
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const addr = fixture.address();
+    assert.ok(addr && typeof addr === 'object');
+    const origin = `http://127.0.0.1:${addr.port}`;
+    const endpoints = {
+      tavilyEndpoint: `${origin}/tavily/search`,
+      braveEndpoint: `${origin}/brave/search`,
+    };
+
+    // Save Tavily & Brave keys through GatewayService to verify 0600 store, redaction, and prune safety
+    let savedConfig: AppConfig = {
+      gateway: origin,
+      model: 'fixture-model',
+      maxTurns: 1,
+      timeoutMs: 30_000,
+    };
+    const gateway = createGatewayService({
+      settings: {
+        config: () => savedConfig,
+        setConfig: (next) => {
+          savedConfig = next;
+        },
+      },
+      nativeExecution: false,
+      providerSecrets: secretStore,
+    });
+    gateway.update({
+      webSearch: { provider: 'auto', searxngUrl: `${origin}/searxng` },
+      webSearchSecrets: { tavily: tavilySecret, brave: braveSecret },
+    });
+    // Keys must never appear in AppConfig and must be auto-redacted
+    assert.equal(JSON.stringify(savedConfig).includes(tavilySecret), false);
+    assert.equal(JSON.stringify(savedConfig).includes(braveSecret), false);
+    assert.equal(
+      redactSecrets(`leaked ${tavilySecret}`, 'diagnostic').includes(tavilySecret),
+      false,
+    );
+    assert.equal(redactSecrets(`leaked ${braveSecret}`, 'diagnostic').includes(braveSecret), false);
+
+    // Updating providers must NOT prune webSearchSecrets
+    gateway.update({ providers: [] });
+    const info = await gateway.configInfo();
+    assert.deepEqual(info.webSearchSecrets, { tavily: true, brave: true });
+
+    // 1. Auto priority #1: SearXNG wins over Tavily, Brave, and model-hosted
+    const r1 = await searchGateway(
+      savedConfig,
+      searchRequest,
+      AbortSignal.timeout(10_000),
+      endpoints,
+    );
+    assert.deepEqual(r1.sources, [
+      {
+        url: 'https://news.baidu.com/searx',
+        title: 'SearXNG Baidu',
+        excerpt: 'Local searxng snippet',
+      },
+    ]);
+    assert.equal(hits.at(-1), 'searxng:site:baidu.com 今天新闻:json');
+
+    // 2. Auto priority #2: Removing searxngUrl falls through to Tavily
+    const r2 = await searchGateway(
+      { ...savedConfig, webSearch: { provider: 'auto' } },
+      searchRequest,
+      AbortSignal.timeout(10_000),
+      endpoints,
+    );
+    assert.deepEqual(r2.sources, [
+      { url: 'https://tieba.baidu.com/p/123', title: 'Tavily Baidu', excerpt: 'Tavily snippet' },
+    ]);
+    assert.match(hits.at(-1) ?? '', /"search_depth":"basic"/);
+    assert.match(hits.at(-1) ?? '', /"include_domains":\["baidu.com"\]/);
+
+    // 3. Tavily error redacts API key
+    failTavilyWithSecret = true;
+    await assert.rejects(
+      searchGateway(
+        { ...savedConfig, webSearch: { provider: 'tavily' } },
+        searchRequest,
+        AbortSignal.timeout(10_000),
+        endpoints,
+      ),
+      (err: unknown) => err instanceof Error && !err.message.includes(tavilySecret),
+    );
+    failTavilyWithSecret = false;
+
+    // 4. Auto priority #3: Clearing Tavily falls through to Brave
+    gateway.update({ webSearchSecrets: { tavily: null } });
+    const r3 = await searchGateway(
+      { ...savedConfig, webSearch: { provider: 'auto' } },
+      searchRequest,
+      AbortSignal.timeout(10_000),
+      endpoints,
+    );
+    assert.deepEqual(r3.sources, [
+      {
+        url: 'https://zhidao.baidu.com/question/1',
+        title: 'Brave Baidu',
+        excerpt: 'Brave snippet',
+      },
+    ]);
+    assert.match(hits.at(-1) ?? '', /^brave:BSA-secret-token-665544:site:baidu.com 今天新闻:10$/u);
+
+    // 5. Brave error redacts API key
+    failBraveWithSecret = true;
+    await assert.rejects(
+      searchGateway(
+        { ...savedConfig, webSearch: { provider: 'brave' } },
+        searchRequest,
+        AbortSignal.timeout(10_000),
+        endpoints,
+      ),
+      (err: unknown) => err instanceof Error && !err.message.includes(braveSecret),
+    );
+    failBraveWithSecret = false;
+
+    // 6. Explicit 'model' mode skips standalone backends even when Brave is configured
+    const r4 = await searchGateway(
+      { ...savedConfig, webSearch: { provider: 'model' } },
+      searchRequest,
+      AbortSignal.timeout(10_000),
+      endpoints,
+    );
+    assert.deepEqual(r4.sources, [
+      { url: 'https://baike.baidu.com/fallback', title: 'Model Fallback' },
+    ]);
+    assert.equal(hits.at(-1), 'model-anthropic');
+
+    // 7. Auto priority #4: Clearing Brave too falls back to model-hosted search
+    gateway.update({ webSearchSecrets: { brave: null } });
+    const r5 = await searchGateway(
+      { ...savedConfig, webSearch: { provider: 'auto' } },
+      searchRequest,
+      AbortSignal.timeout(10_000),
+      endpoints,
+    );
+    assert.deepEqual(r5.sources, [
+      { url: 'https://baike.baidu.com/fallback', title: 'Model Fallback' },
+    ]);
+
+    // 8. Remote non-HTTPS SearXNG URL is rejected
+    await assert.rejects(
+      searchGateway(
+        {
+          ...savedConfig,
+          webSearch: { provider: 'searxng', searxngUrl: 'http://searx.example.com' },
+        },
+        searchRequest,
+        AbortSignal.timeout(10_000),
+      ),
+      /HTTPS/u,
+    );
+  } finally {
+    secretStore.dispose();
+    setActiveProviderSecretStore(null);
+    await rm(secretDir, { recursive: true, force: true });
     fixture.closeAllConnections();
     await new Promise<void>((resolve) => fixture.close(() => resolve()));
   }

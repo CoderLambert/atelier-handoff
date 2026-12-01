@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台的有效网关配置、连接探测和模型目录。
  * @implementation 合并持久配置与宿主托管地址，跟踪 Magpie 发现的取消状态，并随运行时释放登录进程。
- * @updated 2026-12-01T02:45:00-06:00
+ * @updated 2026-12-01T04:25:00-06:00
  */
 import {
   AppError,
@@ -9,7 +9,9 @@ import {
   parseProviderModelRef,
   providerEndpointIdSchema,
   providerEndpointSchema,
+  webSearchConfigSchema,
   type AppConfig,
+  type WebSearchSecretProvider,
   type GatewayModelCatalog,
   type ModelCapabilities,
 } from '../../../shared/types.js';
@@ -19,7 +21,7 @@ import { gatewayToken } from '../../gateway-search.js';
 import { magpieModel, magpieModels, magpieOrigin } from '../../magpie-models.js';
 import { ManagedGatewayLogin } from '../../managed-gateway-login.js';
 import { discoverProviderModels } from '../providers/discovery.js';
-import type { ProviderSecretStore } from '../providers/secret-store.js';
+import { WEB_SEARCH_SECRET_KEYS, type ProviderSecretStore } from '../providers/secret-store.js';
 
 interface GatewaySettings {
   config(): AppConfig;
@@ -33,6 +35,7 @@ export type GatewayConfigPatch = Partial<
     | 'managedGateway'
     | 'magpieEnabled'
     | 'providers'
+    | 'webSearch'
     | 'model'
     | 'limitExecution'
     | 'maxTurns'
@@ -40,6 +43,7 @@ export type GatewayConfigPatch = Partial<
   >
 > & {
   providerSecrets?: Record<string, string | null>;
+  webSearchSecrets?: Partial<Record<WebSearchSecretProvider, string | null>>;
 };
 
 export function createGatewayService({
@@ -139,6 +143,7 @@ export function createGatewayService({
       capabilities: { commands: commandsAvailable(), nativeExecution },
       connection: status,
       providerSecrets: providerSecrets?.statusMap((config.providers ?? []).map((p) => p.id)) ?? {},
+      webSearchSecrets: providerSecrets?.webSearchStatusMap() ?? { tavily: false, brave: false },
       ...(gateway
         ? { managedGateway: { ...gateway, externalGateway: settings.config().gateway } }
         : {}),
@@ -146,7 +151,11 @@ export function createGatewayService({
   }
 
   function update(patch: GatewayConfigPatch): void {
-    const { providerSecrets: secretUpdates, ...changes } = patch;
+    const {
+      providerSecrets: secretUpdates,
+      webSearchSecrets: webSearchSecretUpdates,
+      ...changes
+    } = patch;
     if (secretUpdates !== undefined) {
       for (const id of Object.keys(secretUpdates)) {
         if (!providerEndpointIdSchema.safeParse(id).success) {
@@ -163,6 +172,18 @@ export function createGatewayService({
         409,
       );
     if (changes.managedGateway && changes.gateway === managedOrigin) delete changes.gateway;
+    if (changes.webSearch !== undefined) {
+      const parsed = webSearchConfigSchema.safeParse(changes.webSearch);
+      if (!parsed.success) {
+        throw new AppError('INVALID_WEB_SEARCH', '联网搜索配置无效，请检查 SearXNG 地址格式。');
+      }
+      changes.webSearch = {
+        provider: parsed.data.provider,
+        ...(parsed.data.searxngUrl
+          ? { searxngUrl: parsed.data.searxngUrl.replace(/\/+$/u, '') }
+          : {}),
+      };
+    }
     if (changes.providers !== undefined) {
       const seenIds = new Set<string>();
       const normalized = [];
@@ -199,14 +220,35 @@ export function createGatewayService({
       ...(setsLimits ? { limitExecution: true } : {}),
       ...changes,
     };
+    const normalizedWebSearchSecrets: Record<string, string | null> | undefined =
+      webSearchSecretUpdates !== undefined
+        ? Object.fromEntries(
+            Object.entries(webSearchSecretUpdates)
+              .filter(
+                (entry): entry is [WebSearchSecretProvider, string | null] =>
+                  entry[1] !== undefined && entry[0] in WEB_SEARCH_SECRET_KEYS,
+              )
+              .map(([key, value]) => [WEB_SEARCH_SECRET_KEYS[key], value]),
+          )
+        : undefined;
     const previousSecrets =
-      providerSecrets && (secretUpdates !== undefined || changes.providers !== undefined)
+      providerSecrets &&
+      (secretUpdates !== undefined ||
+        normalizedWebSearchSecrets !== undefined ||
+        changes.providers !== undefined)
         ? providerSecrets.snapshot()
         : undefined;
     let secretsChanged = false;
     try {
       if (secretUpdates !== undefined && providerSecrets) {
         secretsChanged = providerSecrets.applyUpdates(secretUpdates) || secretsChanged;
+      }
+      if (
+        normalizedWebSearchSecrets !== undefined &&
+        Object.keys(normalizedWebSearchSecrets).length > 0 &&
+        providerSecrets
+      ) {
+        secretsChanged = providerSecrets.applyUpdates(normalizedWebSearchSecrets) || secretsChanged;
       }
       if (changes.providers !== undefined && providerSecrets) {
         secretsChanged =

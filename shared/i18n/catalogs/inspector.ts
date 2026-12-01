@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-12-01T03:55:00-06:00
+ * @updated 2026-12-01T04:25:00-06:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -555,6 +555,36 @@ export const inspector = {
     'Advanced (ID, protocol, auth, env var, discovery)',
   ],
   'settings.providerEnableToggle': ['启用 {{name}}', 'Enable {{name}}'],
+  'settings.webSearchTitle': ['联网搜索', 'Web search'],
+  'settings.webSearchHint': [
+    '优先使用纯搜索后端（零额外模型往返），未配置时自动回退至模型托管搜索。',
+    'Prefers a dedicated search backend (zero extra LLM round-trip) and falls back to model-hosted search.',
+  ],
+  'settings.webSearchProviderLabel': ['联网搜索后端', 'Web search backend'],
+  'settings.webSearchProviderAuto': [
+    '自动（优先独立搜索 / 回退模型托管）',
+    'Auto (dedicated search first, model fallback)',
+  ],
+  'settings.webSearchProviderSearxng': ['SearXNG（自部署）', 'SearXNG (self-hosted)'],
+  'settings.webSearchProviderTavily': ['Tavily Search API', 'Tavily Search API'],
+  'settings.webSearchProviderBrave': ['Brave Search API', 'Brave Search API'],
+  'settings.webSearchProviderModel': ['仅使用模型托管搜索', 'Model-hosted search only'],
+  'settings.webSearchSearxngUrl': ['SearXNG 地址', 'SearXNG URL'],
+  'settings.webSearchSearxngPlaceholder': ['http://127.0.0.1:8080', 'http://127.0.0.1:8080'],
+  'settings.webSearchSearxngHint': [
+    '本机回环支持 http/https，远端须使用 https（需开启 SearXNG JSON 格式）。',
+    'Loopback allows http/https; remote endpoints require https with SearXNG JSON enabled.',
+  ],
+  'settings.webSearchTavilyKey': ['Tavily API Key', 'Tavily API key'],
+  'settings.webSearchTavilyPlaceholder': ['输入 tvly-... 密钥', 'Enter tvly-... API key'],
+  'settings.webSearchBraveKey': ['Brave API Key', 'Brave API key'],
+  'settings.webSearchBravePlaceholder': ['输入 BSA... 密钥', 'Enter BSA... API key'],
+  'settings.webSearchInvalidUrl': [
+    'SearXNG 地址无效：本机回环允许 http/https，远端必须使用 https 且不含内嵌凭据。',
+    'Invalid SearXNG URL: loopback allows http/https; remote URLs must use https without credentials.',
+  ],
+  'settings.webSearchSave': ['保存搜索设置', 'Save search settings'],
+  'settings.webSearchSaved': ['联网搜索配置已保存。', 'Web search settings saved.'],
   'settings.magpieUnavailable': [
     '无法读取 Magpie 模型，请检查本机 Magpie 是否正在运行，再刷新模型列表。',
     'Could not load Magpie models. Check that Magpie is running locally, then refresh the model list.',

@@ -1,7 +1,7 @@
 /**
  * @file 定义模型目录发现与全局网关配置契约。
- * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托、多 ProviderEndpoint 配置及应用运行配置类型。
- * @updated 2026-12-01T00:16:00-06:00
+ * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托、多 ProviderEndpoint、独立联网搜索配置及应用运行配置类型。
+ * @updated 2026-12-01T04:25:00-06:00
  */
 import { z } from 'zod';
 import {
@@ -10,7 +10,7 @@ import {
   resolveModelProfile,
   type ReasoningEffort,
 } from './model-profiles.js';
-import type { ProviderEndpoint } from './providers.js';
+import type { ProviderEndpoint, WebSearchConfig } from './providers.js';
 
 export {
   autoCompactWindowForProfile,
@@ -35,10 +35,16 @@ export {
   providerEndpointIdSchema,
   providerEndpointSchema,
   providerProtocols,
+  webSearchConfigSchema,
+  webSearchProviders,
+  webSearchSecretProviders,
   type ProviderAuthScheme,
   type ProviderDiscoveryMode,
   type ProviderEndpoint,
   type ProviderProtocol,
+  type WebSearchConfig,
+  type WebSearchProvider,
+  type WebSearchSecretProvider,
 } from './providers.js';
 
 export const modelCapabilitiesSchema = z.object({
@@ -143,6 +149,7 @@ export interface AppConfig {
   managedGatewayRouteId?: string;
   magpieEnabled?: boolean;
   providers?: ProviderEndpoint[];
+  webSearch?: WebSearchConfig;
   model: string;
   effort?: ReasoningEffort;
   limitExecution?: boolean;

@@ -1,7 +1,7 @@
 /**
  * @file 提供模型、任务规划、布局、快捷操作、通知和诊断设置页面。
  * @implementation 组织设置区块与访问状态，维护网关和执行偏好，并独立管理网关草稿和账号、Magpie 保存状态。
- * @updated 2026-12-01T02:05:00-06:00
+ * @updated 2026-12-01T04:25:00-06:00
  */
 import { useUiTranslation, getTranslator, useUiLanguage } from '@/i18n';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -49,6 +49,7 @@ import { NotificationSettings } from './notification-settings';
 import { ChannelSettings } from './channel-settings';
 import { BundledAccountCard } from './settings-account-card';
 import { ProvidersSettingsCard } from './settings-providers-card';
+import { WebSearchSettingsCard } from './settings-web-search-card';
 import {
   normalizeGatewayUrl,
   validateSettingsDraft,
@@ -877,6 +878,10 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
         providers={initial.config.providers ?? []}
         providerSecrets={initial.providerSecrets}
         discovery={catalog.data?.discovery.providers}
+      />
+      <WebSearchSettingsCard
+        webSearch={initial.config.webSearch}
+        webSearchSecrets={initial.webSearchSecrets}
       />
     </div>
   );
