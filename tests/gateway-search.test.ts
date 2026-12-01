@@ -1,7 +1,7 @@
 /**
  * @file 验证两层联网搜索（SearXNG / Tavily / Brave 独立搜索优先 + Anthropic / Google Gemini / OpenAI Responses / DeepSeek 自动借道兜底）与来源域名过滤。
  * @implementation 以本地合成 HTTP 替身覆盖域名白名单、错误脱敏、独立 0600 搜索密钥存储及 auto 回退优先级。
- * @updated 2026-12-01T06:12:00-06:00
+ * @updated 2026-12-01T07:05:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -702,6 +702,179 @@ test('searchGateway resolves Google grounding redirects, extracts excerpts, auto
     assert.deepEqual(requestedModels, ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash']);
   } finally {
     clearGatewaySearchCaches();
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('searchGateway supports open-web search without domain, forwards timeRange, and preserves publishedDate and searchedAt', async () => {
+  clearGatewaySearchCaches();
+  const seen: {
+    searxQuery?: string;
+    searxRange?: string;
+    tavilyBody?: Record<string, unknown>;
+    braveQuery?: string;
+    braveFreshness?: string;
+  } = {};
+  const fixture = createServer(async (req, res) => {
+    const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (reqUrl.pathname === '/searx/search') {
+      seen.searxQuery = reqUrl.searchParams.get('q') ?? undefined;
+      seen.searxRange = reqUrl.searchParams.get('time_range') ?? undefined;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          results: [
+            {
+              url: 'https://openai.com/index/news',
+              title: 'OpenAI News',
+              content: 'Latest release notes',
+              publishedDate: '2026-11-28T10:00:00Z',
+            },
+            {
+              url: 'https://blog.google/technology/ai/',
+              title: 'Google AI Blog',
+              content: 'Gemini update',
+              pubdate: '2026-11-20',
+            },
+          ],
+        }),
+      );
+      return;
+    }
+    if (reqUrl.pathname === '/tavily/search') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      seen.tavilyBody = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<
+        string,
+        unknown
+      >;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          results: [
+            {
+              url: 'https://www.anthropic.com/news/release',
+              title: 'Anthropic Release',
+              content: 'Model launch details',
+              published_date: '2026-11-15',
+            },
+          ],
+        }),
+      );
+      return;
+    }
+    if (reqUrl.pathname === '/brave/search') {
+      seen.braveQuery = reqUrl.searchParams.get('q') ?? undefined;
+      seen.braveFreshness = reqUrl.searchParams.get('freshness') ?? undefined;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          web: {
+            results: [
+              {
+                url: 'https://github.com/org/repo',
+                title: 'Repo Release',
+                description: 'Open source model weights',
+                page_age: '2026-11-25T08:00:00',
+              },
+            ],
+          },
+        }),
+      );
+      return;
+    }
+    res.writeHead(404).end();
+  });
+
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', () => resolve()));
+  const addr = fixture.address();
+  assert.ok(addr && typeof addr === 'object');
+
+  const prevTavily = process.env.TAVILY_API_KEY;
+  const prevBrave = process.env.BRAVE_SEARCH_API_KEY;
+  process.env.TAVILY_API_KEY = 'tvly-openweb-test';
+  process.env.BRAVE_SEARCH_API_KEY = 'BSA-openweb-test';
+
+  const baseConfig: AppConfig = {
+    gateway: '',
+    model: 'deepseek-chat',
+    managedGateway: false,
+    permissions: 'ask',
+    theme: 'light',
+  };
+
+  try {
+    // 1. SearXNG open-web search (domain omitted, timeRange: 'month')
+    const rSearx = await searchGateway(
+      {
+        ...baseConfig,
+        webSearch: { provider: 'searxng', searxngUrl: `http://127.0.0.1:${addr.port}/searx` },
+      },
+      { query: 'LLM news 2026', timeRange: 'month' },
+      AbortSignal.timeout(10_000),
+    );
+    assert.equal(seen.searxQuery, 'LLM news 2026');
+    assert.equal(seen.searxRange, 'month');
+    assert.match(rSearx.searchedAt, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(rSearx.domain, undefined);
+    assert.equal(rSearx.timeRange, 'month');
+    assert.deepEqual(rSearx.sources, [
+      {
+        url: 'https://openai.com/index/news',
+        title: 'OpenAI News',
+        excerpt: 'Latest release notes',
+        publishedDate: '2026-11-28T10:00:00Z',
+      },
+      {
+        url: 'https://blog.google/technology/ai/',
+        title: 'Google AI Blog',
+        excerpt: 'Gemini update',
+        publishedDate: '2026-11-20',
+      },
+    ]);
+
+    // 2. Tavily open-web search with empty-string domain normalized to open-web + timeRange: 'week'
+    const rTavily = await searchGateway(
+      { ...baseConfig, webSearch: { provider: 'tavily' } },
+      { query: 'AI release 2026', domain: '' as unknown as undefined, timeRange: 'week' },
+      AbortSignal.timeout(10_000),
+      { tavilyEndpoint: `http://127.0.0.1:${addr.port}/tavily/search` },
+    );
+    assert.equal(seen.tavilyBody?.include_domains, undefined);
+    assert.equal(seen.tavilyBody?.time_range, 'week');
+    assert.deepEqual(rTavily.sources, [
+      {
+        url: 'https://www.anthropic.com/news/release',
+        title: 'Anthropic Release',
+        excerpt: 'Model launch details',
+        publishedDate: '2026-11-15',
+      },
+    ]);
+
+    // 3. Brave open-web search maps timeRange: 'day' -> freshness: 'pd' and preserves page_age
+    const rBrave = await searchGateway(
+      { ...baseConfig, webSearch: { provider: 'brave' } },
+      { query: 'open weights 2026', timeRange: 'day' },
+      AbortSignal.timeout(10_000),
+      { braveEndpoint: `http://127.0.0.1:${addr.port}/brave/search` },
+    );
+    assert.equal(seen.braveQuery, 'open weights 2026');
+    assert.equal(seen.braveFreshness, 'pd');
+    assert.deepEqual(rBrave.sources, [
+      {
+        url: 'https://github.com/org/repo',
+        title: 'Repo Release',
+        excerpt: 'Open source model weights',
+        publishedDate: '2026-11-25T08:00:00',
+      },
+    ]);
+  } finally {
+    clearGatewaySearchCaches();
+    if (prevTavily === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = prevTavily;
+    if (prevBrave === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
+    else process.env.BRAVE_SEARCH_API_KEY = prevBrave;
     fixture.closeAllConnections();
     await new Promise<void>((resolve) => fixture.close(() => resolve()));
   }

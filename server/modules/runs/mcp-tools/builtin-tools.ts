@@ -1,7 +1,7 @@
 /**
  * @file 注册澄清、计划、项目文件、交付物、工具输出和检索工具。
  * @implementation 按模式及能力装配工具，将主任务的澄清交给宿主记录，并委托审批、工作区写入、输出分页和命令登记。
- * @updated 2026-11-29T00:37:27+08:00
+ * @updated 2026-12-01T07:05:00-06:00
  */
 import { z } from 'zod';
 import { AppError } from '../../../../shared/errors.js';
@@ -172,7 +172,7 @@ export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolReg
     mcpTools.push(
       custom(
         'web_search',
-        'Search public web pages on one website through the current model gateway. Use for requested web research. Supply a domain such as baidu.com and a concise public query. Report only verified URLs from sources.',
+        'Search public web pages through the configured web search backend or model gateway. Prefer open-web search (omit domain) for news or general research; pass domain only when restricting to one site (e.g. github.com). For recent news or releases, include the current year/month in query and set timeRange (day/week/month/year). Report only verified URLs and dates from sources; if sources is empty, state nothing was found instead of guessing.',
         gatewaySearchArgs,
         async (args) => searchGateway(run.config, args, toolSignal()),
       ),
@@ -307,7 +307,9 @@ export function registerWeatherAndCommand(host: RunMcpToolHost, registration: To
             },
             toolSignal(),
           );
-          const work = writeProject(() => runCommand(workingDirectory, args.command, toolSignal(), verifyCurrent));
+          const work = writeProject(() =>
+            runCommand(workingDirectory, args.command, toolSignal(), verifyCurrent),
+          );
           commands.add(work);
           try {
             const result = await work;

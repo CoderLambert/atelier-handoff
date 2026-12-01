@@ -1,7 +1,7 @@
 /**
  * @file 提供「纯搜索后端优先 + 模型托管搜索兜底」的两层联网搜索路由、Gemini 防过期动态择优与域名来源校验。
  * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时回退至模型托管搜索；Gemini 托管搜索支持 vertexaisearch 跳转链接安全还原、groundingSupports 摘要提取、动态 Flash 择优与 404 自动降级、关思考提速以及 5 分钟短期去重缓存。
- * @updated 2026-12-01T06:12:00-06:00
+ * @updated 2026-12-01T07:05:00-06:00
  */
 import { APICallError, generateText } from 'ai';
 import { z } from 'zod';
@@ -33,6 +33,9 @@ import {
 
 export const gatewayToken = resolveGatewayToken;
 
+export const gatewaySearchTimeRangeSchema = z.enum(['day', 'week', 'month', 'year']);
+export type GatewaySearchTimeRange = z.infer<typeof gatewaySearchTimeRangeSchema>;
+
 export const gatewaySearchArgs = {
   query: z.string().trim().min(1).max(500),
   domain: z
@@ -43,20 +46,46 @@ export const gatewaySearchArgs = {
     .regex(
       /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
       '请填写网站域名，例如 baidu.com。',
-    ),
+    )
+    .optional(),
+  timeRange: gatewaySearchTimeRangeSchema.optional(),
 };
 
 export interface GatewaySearchSource {
   url: string;
   title: string;
   excerpt?: string;
+  publishedDate?: string;
 }
 
 export interface GatewaySearchResult {
   query: string;
-  domain: string;
+  domain?: string;
+  timeRange?: GatewaySearchTimeRange;
+  searchedAt: string;
   sources: GatewaySearchSource[];
   message?: string;
+}
+
+const BRAVE_FRESHNESS: Record<GatewaySearchTimeRange, string> = {
+  day: 'pd',
+  week: 'pw',
+  month: 'pm',
+  year: 'py',
+};
+
+const TIME_RANGE_ZH: Record<GatewaySearchTimeRange, string> = {
+  day: '24 小时',
+  week: '1 周',
+  month: '1 个月',
+  year: '1 年',
+};
+
+function currentLocalDateString(now = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 export interface GatewaySearchOptions {
@@ -99,6 +128,8 @@ const searxngResponseSchema = z.object({
         url: z.string().max(4096),
         title: z.string().max(1000).nullable().optional(),
         content: z.string().max(8000).nullable().optional(),
+        publishedDate: z.string().max(100).nullable().optional(),
+        pubdate: z.string().max(100).nullable().optional(),
       }),
     )
     .default([]),
@@ -111,6 +142,7 @@ const tavilyResponseSchema = z.object({
         url: z.string().max(4096),
         title: z.string().max(1000).nullable().optional(),
         content: z.string().max(8000).nullable().optional(),
+        published_date: z.string().max(100).nullable().optional(),
       }),
     )
     .default([]),
@@ -125,6 +157,8 @@ const braveResponseSchema = z.object({
             url: z.string().max(4096),
             title: z.string().max(1000).nullable().optional(),
             description: z.string().max(8000).nullable().optional(),
+            page_age: z.string().max(100).nullable().optional(),
+            age: z.string().max(100).nullable().optional(),
           }),
         )
         .default([]),
@@ -309,10 +343,11 @@ export function resolveSearchTarget(config: AppConfig): ResolvedModelTarget | un
 
 function addVerifiedSource(
   sources: Map<string, GatewaySearchSource>,
-  domain: string,
+  domain: string | undefined,
   rawUrl: string | undefined,
   rawTitle?: string | null,
   rawExcerpt?: string | null,
+  rawPublishedDate?: string | null,
 ): void {
   if (!rawUrl) return;
   let url: URL;
@@ -326,18 +361,29 @@ function addVerifiedSource(
     !['http:', 'https:'].includes(url.protocol) ||
     url.username ||
     url.password ||
-    (host !== domain && !host.endsWith(`.${domain}`))
+    (domain && host !== domain && !host.endsWith(`.${domain}`))
   ) {
     return;
   }
   const existing = sources.get(url.href);
   const title = rawTitle?.trim() || existing?.title || host;
   const excerpt = rawExcerpt?.trim() ? rawExcerpt.trim().slice(0, 800) : existing?.excerpt;
+  const publishedDate = rawPublishedDate?.trim()
+    ? rawPublishedDate.trim().slice(0, 64)
+    : existing?.publishedDate;
   sources.set(url.href, {
     url: url.href,
     title,
     ...(excerpt ? { excerpt } : {}),
+    ...(publishedDate ? { publishedDate } : {}),
   });
+}
+
+function emptySearchMessage(backendLabel: string | undefined, domain: string | undefined): string {
+  const prefix = backendLabel ? `已通过 ${backendLabel} 执行` : '已执行';
+  return domain
+    ? `${prefix}搜索，未返回可核对的 ${domain} 域名来源；请勿编造结果。`
+    : `${prefix}全网搜索，未返回可核对的公开网页来源；请勿编造结果。`;
 }
 
 export function isGoogleGroundingRedirectUrl(rawUrl: string): boolean {
@@ -556,7 +602,9 @@ async function fetchJsonBackend(
 async function searchWithSearxng(
   searxngUrl: string,
   query: string,
-  domain: string,
+  domain: string | undefined,
+  timeRange: GatewaySearchTimeRange | undefined,
+  searchedAt: string,
   signal: AbortSignal,
 ): Promise<GatewaySearchResult> {
   if (!isSafeProviderEndpointUrl(searxngUrl)) {
@@ -569,8 +617,11 @@ async function searchWithSearxng(
   const endpoint = new URL(searxngUrl);
   const trimmedPath = endpoint.pathname.replace(/\/+$/u, '');
   endpoint.pathname = trimmedPath.endsWith('/search') ? trimmedPath : `${trimmedPath}/search`;
-  endpoint.searchParams.set('q', `site:${domain} ${query}`);
+  endpoint.searchParams.set('q', domain ? `site:${domain} ${query}` : query);
   endpoint.searchParams.set('format', 'json');
+  if (timeRange) {
+    endpoint.searchParams.set('time_range', timeRange);
+  }
 
   const payload = await fetchJsonBackend(
     'SearXNG',
@@ -584,22 +635,31 @@ async function searchWithSearxng(
   }
   const sources = new Map<string, GatewaySearchSource>();
   for (const item of parsed.data.results) {
-    addVerifiedSource(sources, domain, item.url, item.title, item.content);
+    addVerifiedSource(
+      sources,
+      domain,
+      item.url,
+      item.title,
+      item.content,
+      item.publishedDate ?? item.pubdate,
+    );
   }
   return {
     query,
-    domain,
+    ...(domain ? { domain } : {}),
+    ...(timeRange ? { timeRange } : {}),
+    searchedAt,
     sources: [...sources.values()].slice(0, 12),
-    ...(sources.size
-      ? {}
-      : { message: `已通过 SearXNG 执行搜索，未返回可核对的 ${domain} 域名来源。` }),
+    ...(sources.size ? {} : { message: emptySearchMessage('SearXNG', domain) }),
   };
 }
 
 async function searchWithTavily(
   apiKey: string,
   query: string,
-  domain: string,
+  domain: string | undefined,
+  timeRange: GatewaySearchTimeRange | undefined,
+  searchedAt: string,
   signal: AbortSignal,
   endpointUrl = DEFAULT_TAVILY_ENDPOINT,
 ): Promise<GatewaySearchResult> {
@@ -616,7 +676,8 @@ async function searchWithTavily(
       body: JSON.stringify({
         query,
         search_depth: 'basic',
-        include_domains: [domain],
+        ...(domain ? { include_domains: [domain] } : {}),
+        ...(timeRange ? { time_range: timeRange } : {}),
         max_results: 10,
       }),
     },
@@ -629,28 +690,33 @@ async function searchWithTavily(
   }
   const sources = new Map<string, GatewaySearchSource>();
   for (const item of parsed.data.results) {
-    addVerifiedSource(sources, domain, item.url, item.title, item.content);
+    addVerifiedSource(sources, domain, item.url, item.title, item.content, item.published_date);
   }
   return {
     query,
-    domain,
+    ...(domain ? { domain } : {}),
+    ...(timeRange ? { timeRange } : {}),
+    searchedAt,
     sources: [...sources.values()].slice(0, 12),
-    ...(sources.size
-      ? {}
-      : { message: `已通过 Tavily 执行搜索，未返回可核对的 ${domain} 域名来源。` }),
+    ...(sources.size ? {} : { message: emptySearchMessage('Tavily', domain) }),
   };
 }
 
 async function searchWithBrave(
   apiKey: string,
   query: string,
-  domain: string,
+  domain: string | undefined,
+  timeRange: GatewaySearchTimeRange | undefined,
+  searchedAt: string,
   signal: AbortSignal,
   endpointUrl = DEFAULT_BRAVE_ENDPOINT,
 ): Promise<GatewaySearchResult> {
   const endpoint = new URL(endpointUrl);
-  endpoint.searchParams.set('q', `site:${domain} ${query}`);
+  endpoint.searchParams.set('q', domain ? `site:${domain} ${query}` : query);
   endpoint.searchParams.set('count', '10');
+  if (timeRange) {
+    endpoint.searchParams.set('freshness', BRAVE_FRESHNESS[timeRange]);
+  }
 
   const payload = await fetchJsonBackend(
     'Brave',
@@ -671,23 +737,45 @@ async function searchWithBrave(
   }
   const sources = new Map<string, GatewaySearchSource>();
   for (const item of parsed.data.web?.results ?? []) {
-    addVerifiedSource(sources, domain, item.url, item.title, item.description);
+    addVerifiedSource(
+      sources,
+      domain,
+      item.url,
+      item.title,
+      item.description,
+      item.page_age ?? item.age,
+    );
   }
   return {
     query,
-    domain,
+    ...(domain ? { domain } : {}),
+    ...(timeRange ? { timeRange } : {}),
+    searchedAt,
     sources: [...sources.values()].slice(0, 12),
-    ...(sources.size
-      ? {}
-      : { message: `已通过 Brave 执行搜索，未返回可核对的 ${domain} 域名来源。` }),
+    ...(sources.size ? {} : { message: emptySearchMessage('Brave', domain) }),
   };
+}
+
+function buildHostedSearchPrompt(
+  query: string,
+  domain: string | undefined,
+  timeRange: GatewaySearchTimeRange | undefined,
+  searchedAt: string,
+): string {
+  const scope = domain
+    ? `在 site:${domain} 域名范围内联网搜索以下内容，并引用来自 ${domain} 的原始网页来源。不要使用其他网站。`
+    : '联网搜索以下内容，并返回可核对的原始网页来源。';
+  const recency = timeRange ? `优先检索最近 ${TIME_RANGE_ZH[timeRange]} 内的最新信息。` : '';
+  return `当前日期：${searchedAt}。${scope}${recency}\n用户查询：${query}`;
 }
 
 async function searchWithGoogleGemini(
   config: AppConfig,
   target: ResolvedModelTarget,
   query: string,
-  domain: string,
+  domain: string | undefined,
+  timeRange: GatewaySearchTimeRange | undefined,
+  searchedAt: string,
   signal: AbortSignal,
   options: GatewaySearchOptions,
 ): Promise<GatewaySearchResult> {
@@ -716,7 +804,7 @@ async function searchWithGoogleGemini(
             thinkingConfig: { thinkingBudget: 0 },
           },
         },
-        prompt: `在 site:${domain} 域名范围内联网搜索以下内容，并引用来自 ${domain} 的原始网页来源。不要使用其他网站。\n用户查询：${query}`,
+        prompt: buildHostedSearchPrompt(query, domain, timeRange, searchedAt),
         maxOutputTokens: 512,
         abortSignal: signal,
       });
@@ -812,9 +900,11 @@ async function searchWithGoogleGemini(
 
   return {
     query,
-    domain,
+    ...(domain ? { domain } : {}),
+    ...(timeRange ? { timeRange } : {}),
+    searchedAt,
     sources: [...sources.values()].slice(0, 12),
-    ...(sources.size ? {} : { message: `已执行搜索，未返回可以核对的 ${domain} 域名来源。` }),
+    ...(sources.size ? {} : { message: emptySearchMessage(undefined, domain) }),
   };
 }
 
@@ -822,7 +912,9 @@ async function searchWithOpenAIResponses(
   config: AppConfig,
   target: ResolvedModelTarget,
   query: string,
-  domain: string,
+  domain: string | undefined,
+  timeRange: GatewaySearchTimeRange | undefined,
+  searchedAt: string,
   signal: AbortSignal,
 ): Promise<GatewaySearchResult> {
   const openai = createOpenAiProvider(target);
@@ -844,7 +936,7 @@ async function searchWithOpenAIResponses(
         tools: {
           web_search: openai.tools.webSearch({}),
         },
-        prompt: `在 site:${domain} 域名范围内联网搜索以下内容，并引用来自 ${domain} 的原始网页来源。不要使用其他网站。\n用户查询：${query}`,
+        prompt: buildHostedSearchPrompt(query, domain, timeRange, searchedAt),
         maxOutputTokens: 512,
         abortSignal: signal,
       });
@@ -886,16 +978,20 @@ async function searchWithOpenAIResponses(
 
   return {
     query,
-    domain,
+    ...(domain ? { domain } : {}),
+    ...(timeRange ? { timeRange } : {}),
+    searchedAt,
     sources: [...sources.values()].slice(0, 12),
-    ...(sources.size ? {} : { message: `已执行搜索，未返回可以核对的 ${domain} 域名来源。` }),
+    ...(sources.size ? {} : { message: emptySearchMessage(undefined, domain) }),
   };
 }
 
 async function searchWithAnthropic(
   target: ResolvedModelTarget,
   query: string,
-  domain: string,
+  domain: string | undefined,
+  timeRange: GatewaySearchTimeRange | undefined,
+  searchedAt: string,
   signal: AbortSignal,
 ): Promise<GatewaySearchResult> {
   let response;
@@ -907,11 +1003,16 @@ async function searchWithAnthropic(
       messages: [
         {
           role: 'user',
-          content: `在 ${domain} 域名范围内联网搜索。返回几条可核对的结果，每一条都必须带托管搜索给出的原始引用网址。不要使用其他网站。用户查询：${query}`,
+          content: buildHostedSearchPrompt(query, domain, timeRange, searchedAt),
         },
       ],
       tools: [
-        { type: 'web_search_20250305', name: 'web_search', max_uses: 1, allowed_domains: [domain] },
+        {
+          type: 'web_search_20250305',
+          name: 'web_search',
+          max_uses: 1,
+          ...(domain ? { allowed_domains: [domain] } : {}),
+        },
       ],
       signal,
     });
@@ -963,9 +1064,11 @@ async function searchWithAnthropic(
   }
   return {
     query,
-    domain,
+    ...(domain ? { domain } : {}),
+    ...(timeRange ? { timeRange } : {}),
+    searchedAt,
     sources: [...sources.values()].slice(0, 12),
-    ...(sources.size ? {} : { message: `已执行搜索，网关未返回可以核对的 ${domain} 域名来源。` }),
+    ...(sources.size ? {} : { message: emptySearchMessage(undefined, domain) }),
   };
 }
 
@@ -975,7 +1078,12 @@ export async function searchGateway(
   signal: AbortSignal,
   options: GatewaySearchOptions = {},
 ): Promise<GatewaySearchResult> {
-  const { query, domain } = z.object(gatewaySearchArgs).parse(input);
+  const normalizedInput =
+    typeof input.domain === 'string' && input.domain.trim() === ''
+      ? { ...input, domain: undefined }
+      : input;
+  const { query, domain, timeRange } = z.object(gatewaySearchArgs).parse(normalizedInput);
+  const searchedAt = currentLocalDateString();
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
   const mode = config.webSearch?.provider ?? 'auto';
   const searxngUrl = config.webSearch?.searxngUrl?.trim() || '';
@@ -987,7 +1095,7 @@ export async function searchGateway(
     scope: string,
     execute: () => Promise<GatewaySearchResult>,
   ): Promise<GatewaySearchResult> => {
-    const cacheKey = `${scope}|${domain}|${normalizedQuery}`;
+    const cacheKey = `${scope}|${domain ?? '*'}|${timeRange ?? '*'}|${normalizedQuery}`;
     if (!options.disableCache) {
       const cached = readCachedSearch(cacheKey);
       if (cached) return cached;
@@ -1009,7 +1117,7 @@ export async function searchGateway(
       );
     }
     return runWithCache(`searxng:${searxngUrl}`, () =>
-      searchWithSearxng(searxngUrl, query, domain, requestSignal),
+      searchWithSearxng(searxngUrl, query, domain, timeRange, searchedAt, requestSignal),
     );
   }
   if (mode === 'tavily') {
@@ -1021,7 +1129,15 @@ export async function searchGateway(
       );
     }
     return runWithCache(`tavily:${options.tavilyEndpoint ?? DEFAULT_TAVILY_ENDPOINT}`, () =>
-      searchWithTavily(tavilyKey, query, domain, requestSignal, options.tavilyEndpoint),
+      searchWithTavily(
+        tavilyKey,
+        query,
+        domain,
+        timeRange,
+        searchedAt,
+        requestSignal,
+        options.tavilyEndpoint,
+      ),
     );
   }
   if (mode === 'brave') {
@@ -1033,23 +1149,47 @@ export async function searchGateway(
       );
     }
     return runWithCache(`brave:${options.braveEndpoint ?? DEFAULT_BRAVE_ENDPOINT}`, () =>
-      searchWithBrave(braveKey, query, domain, requestSignal, options.braveEndpoint),
+      searchWithBrave(
+        braveKey,
+        query,
+        domain,
+        timeRange,
+        searchedAt,
+        requestSignal,
+        options.braveEndpoint,
+      ),
     );
   }
   if (mode === 'auto') {
     if (searxngUrl) {
       return runWithCache(`searxng:${searxngUrl}`, () =>
-        searchWithSearxng(searxngUrl, query, domain, requestSignal),
+        searchWithSearxng(searxngUrl, query, domain, timeRange, searchedAt, requestSignal),
       );
     }
     if (tavilyKey) {
       return runWithCache(`tavily:${options.tavilyEndpoint ?? DEFAULT_TAVILY_ENDPOINT}`, () =>
-        searchWithTavily(tavilyKey, query, domain, requestSignal, options.tavilyEndpoint),
+        searchWithTavily(
+          tavilyKey,
+          query,
+          domain,
+          timeRange,
+          searchedAt,
+          requestSignal,
+          options.tavilyEndpoint,
+        ),
       );
     }
     if (braveKey) {
       return runWithCache(`brave:${options.braveEndpoint ?? DEFAULT_BRAVE_ENDPOINT}`, () =>
-        searchWithBrave(braveKey, query, domain, requestSignal, options.braveEndpoint),
+        searchWithBrave(
+          braveKey,
+          query,
+          domain,
+          timeRange,
+          searchedAt,
+          requestSignal,
+          options.braveEndpoint,
+        ),
       );
     }
   }
@@ -1066,11 +1206,28 @@ export async function searchGateway(
   const modelScope = `model:${searchTarget.protocol}:${searchTarget.baseUrl}:${config.webSearch?.model ?? searchTarget.upstreamModelId}`;
   return runWithCache(modelScope, () => {
     if (searchTarget.protocol === 'google-gemini') {
-      return searchWithGoogleGemini(config, searchTarget, query, domain, requestSignal, options);
+      return searchWithGoogleGemini(
+        config,
+        searchTarget,
+        query,
+        domain,
+        timeRange,
+        searchedAt,
+        requestSignal,
+        options,
+      );
     }
     if (searchTarget.protocol === 'openai-responses') {
-      return searchWithOpenAIResponses(config, searchTarget, query, domain, requestSignal);
+      return searchWithOpenAIResponses(
+        config,
+        searchTarget,
+        query,
+        domain,
+        timeRange,
+        searchedAt,
+        requestSignal,
+      );
     }
-    return searchWithAnthropic(searchTarget, query, domain, requestSignal);
+    return searchWithAnthropic(searchTarget, query, domain, timeRange, searchedAt, requestSignal);
   });
 }

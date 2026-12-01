@@ -1,7 +1,7 @@
 /**
  * @file 按显式 RunScope 解析运行的目录、Skill 绑定与工作区隔离上下文。
  * @implementation 为 workspace_free 运行提供独立的私有空目录并清空项目 Skill/扩展/子任务能力，避免 server/agent.ts 膨胀越线。
- * @updated 2026-11-30T14:30:00+08:00
+ * @updated 2026-12-01T07:05:00-06:00
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +16,7 @@ import { sdkSkillName } from '../../run-skills.js';
 import { hasSkillToolBindingConfig, readSkillToolBindings } from '../../skill-tool-bindings.js';
 import type { Store } from '../../store.js';
 import { isCurrentProjectSkill } from '../../extensions.js';
-import { buildControlledSystemPrompt } from './run-environment.js';
+import { buildControlledSystemPrompt, formatLocalDate } from './run-environment.js';
 
 export interface RunExecutionContext {
   runScope: RunScope;
@@ -63,7 +63,7 @@ export function workspaceFreeSystemPrompt(
     type: 'custom',
     snapshot: false,
     prompt:
-      '你是 Atelier 的无项目独立助手（workspace_free 模式）。使用用户的语言，先给结论，简洁说明实际结果。当前会话未挂载任何项目工作区，不具备项目文件读写、终端、浏览器、扩展、Skill 或本机执行权限。' +
+      `当前本地日期：${formatLocalDate()}。你是 Atelier 的无项目独立助手（workspace_free 模式）。使用用户的语言，先给结论，简洁说明实际结果。当前会话未挂载任何项目工作区，不具备项目文件读写、终端、浏览器、扩展、Skill 或本机执行权限。` +
       (policy === 'text_only'
         ? '本轮只处理文本，不提供工具或跨项目数据。'
         : '如需了解跨项目定时任务状态，可调用只读工具 list_cross_project_scheduled_tasks。') +
