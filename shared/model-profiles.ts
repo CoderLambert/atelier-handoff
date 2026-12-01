@@ -9,7 +9,7 @@ export type ReasoningEffort = (typeof reasoningEfforts)[number];
 
 export const magpieModelPrefix = 'magpie:';
 
-export type ModelVendor = 'anthropic' | 'deepseek' | 'openai' | 'google' | 'unknown';
+export type ModelVendor = 'anthropic' | 'deepseek' | 'zhipu' | 'openai' | 'google' | 'unknown';
 export type ThinkingDefault = 'enabled' | 'disabled';
 export type ToolChoiceInThinking = 'auto-only' | 'full';
 export type WebSearchProtocol = 'anthropic' | 'none';
@@ -111,7 +111,7 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     },
   },
   {
-    pattern: /(?:^|[:/])(?:gpt-5|gpt-6|o1|o3|o4)(?:$|[-:@.a-z0-9])/iu,
+    pattern: /(?:^|[:/])(?:gpt-5|gpt-6|codex|o1|o3|o4)(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'openai',
       systemRole: 'developer',
@@ -136,6 +136,19 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       vendor: 'google',
       contextWindow: 1_000_000,
       imageInput: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])glm-(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'zhipu',
+      contextWindow: 200_000,
+      thinkingDefault: 'disabled',
+      toolChoiceInThinking: 'auto-only',
+      imageInput: true,
+      reasoning: true,
       toolCalling: true,
       streaming: true,
     },

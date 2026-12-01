@@ -54,7 +54,7 @@ interface ProviderDraft {
   modelsText: string;
 }
 
-type PresetKey = 'deepseek' | 'litellm' | 'openai' | 'anthropic';
+type PresetKey = 'deepseek' | 'zhipu' | 'openrouter' | 'litellm' | 'anthropic' | 'openai';
 
 function slugifyProviderId(name: string): string {
   const slug = name
@@ -83,13 +83,45 @@ function draftFromPreset(preset: PresetKey): ProviderDraft {
       modelsText: 'deepseek-flash, deepseek-v4-pro',
     };
   }
+  if (preset === 'zhipu') {
+    return {
+      id: 'zhipu',
+      idTouched: false,
+      name: '智谱 GLM',
+      enabled: true,
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://open.bigmodel.cn/api/anthropic',
+      authScheme: 'x-api-key',
+      apiKey: '',
+      clearApiKey: false,
+      apiKeyEnv: 'ZHIPU_API_KEY',
+      discovery: 'static',
+      modelsText: 'glm-5.4, glm-5.3',
+    };
+  }
+  if (preset === 'openrouter') {
+    return {
+      id: 'openrouter',
+      idTouched: false,
+      name: 'OpenRouter',
+      enabled: true,
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://openrouter.ai/api',
+      authScheme: 'bearer',
+      apiKey: '',
+      clearApiKey: false,
+      apiKeyEnv: 'OPENROUTER_API_KEY',
+      discovery: 'openai-models',
+      modelsText: '',
+    };
+  }
   if (preset === 'litellm') {
     return {
       id: 'litellm',
       idTouched: false,
       name: 'LiteLLM',
       enabled: true,
-      protocol: 'openai-chat',
+      protocol: 'anthropic-messages',
       baseUrl: 'http://127.0.0.1:4000',
       authScheme: 'bearer',
       apiKey: '',
@@ -438,9 +470,11 @@ export function ProvidersSettingsCard({
               {(
                 [
                   ['deepseek', 'DeepSeek'],
+                  ['zhipu', t('settings.providerPresetZhipu')],
+                  ['openrouter', t('settings.providerPresetOpenRouter')],
                   ['litellm', 'LiteLLM'],
-                  ['openai', t('settings.providerPresetOpenAI')],
                   ['anthropic', t('settings.providerPresetAnthropic')],
+                  ['openai', t('settings.providerPresetOpenAI')],
                 ] as const
               ).map(([presetKey, label]) => (
                 <Button
