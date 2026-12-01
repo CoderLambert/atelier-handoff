@@ -1,7 +1,7 @@
 /**
  * @file 组合会话输入编辑器、补全、草稿上下文与发送操作。
  * @implementation 连接 Lexical 编辑器、临时规划命令与扩展补全；左侧入口复用补全面板和原生附件选择，并协调草稿、文本增强与发送锁。
- * @updated 2026-11-30T15:35:00+08:00
+ * @updated 2026-12-01T10:33:00-06:00
  */
 import { ComposerRunStatus } from './composer-run-status';
 import { ComposerStopButton } from './composer-stop-button';
@@ -434,7 +434,6 @@ export function Composer({
               ? 'commands.planPlaceholder'
               : discussion ? 'sideChat.inputPlaceholder' : 'composer.placeholder',
           )}
-          title={t('composer.inputHint')}
           onCompositionStart={keymap.onCompositionStart}
           onCompositionEnd={keymap.onCompositionEnd}
           onKeyDownCapture={keymap.onKeyDown}

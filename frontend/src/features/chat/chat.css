@@ -1,7 +1,7 @@
 /**
  * @file 定义聊天消息、输入区及执行反馈的布局和状态。
  * @implementation 用工作台主题组织消息、输入和进度，设置有序轮次与后续消息的间距，并定义草稿滚动槽和 Electron 原生滚动条外观。
- * @updated 2026-12-01T10:18:00-06:00
+ * @updated 2026-12-01T10:33:00-06:00
  */
 .chat-markdown {
   --markdown-bg: var(--ui-background);
@@ -717,14 +717,16 @@
   min-height: 44px;
   max-height: 220px;
   overflow-y: auto;
-  scrollbar-gutter: stable;
   border: 0;
   padding: 0;
-  padding-inline-end: 4px;
   background: transparent;
   color: var(--ui-card-foreground);
   font-size: var(--text-base);
   line-height: 1.6;
+}
+
+.chat-composer .composer-editor p {
+  margin: 0;
 }
 
 @media (forced-colors: none) {
@@ -807,22 +809,33 @@
 
 .composer-inline-reference.composer-inline-quote {
   display: block;
+  position: relative;
   width: 100%;
   box-sizing: border-box;
-  margin-block: 4px 6px;
-  padding: 8px 12px;
-  border: 1px solid var(--ui-border-subtle);
-  border-inline-start: 3px solid var(--ui-primary);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--ui-muted) 80%, transparent);
-  color: var(--ui-secondary-foreground);
+  margin: 0 0 2px;
+  padding: 9px 14px 9px 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 75%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ui-muted) 65%, var(--ui-card));
+  color: var(--ui-muted-foreground);
   font-size: var(--text-sm);
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 8.5em;
+  max-height: 7.5em;
   overflow-y: auto;
   box-decoration-break: slice;
+}
+
+.composer-inline-reference.composer-inline-quote::before {
+  content: '';
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 8px;
+  width: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-primary) 70%, transparent);
+  pointer-events: none;
 }
 
 .composer-editor::highlight(atelier-composer-command) {
