@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行、SDK 会话续接、工具生命周期与取消。
  * @implementation 协调 SDK 流、澄清、工具与子任务，将 Telegram 回复归属与运行终态一并保存。
- * @updated 2026-12-01T01:18:00-06:00
+ * @updated 2026-12-01T07:50:00-06:00
  */
 import { workspaceFreeToolPolicy } from '../shared/run-tool-policy.js';
 import { randomUUID } from 'node:crypto';
@@ -494,7 +494,7 @@ export class AgentRunner implements Runner {
     const exploreTools = [
       ...(native ? nativeReadTools.filter((name) => name !== 'Read') : []),
       ...(allowed('read') || documentPaths.size ? ['Read'] : []),
-      ...localTools(['list_files', 'search_files', 'web_search', 'read_tool_output']),
+      ...localTools(['list_files', 'search_files', 'web_search', 'web_fetch', 'read_tool_output']),
     ];
     const workerTools = [
       ...exploreTools,

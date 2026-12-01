@@ -1,7 +1,7 @@
 /**
  * @file 验证两层联网搜索（SearXNG / Tavily / Brave 独立搜索优先 + Anthropic / Google Gemini / OpenAI Responses / DeepSeek 自动借道兜底）与来源域名过滤。
  * @implementation 以本地合成 HTTP 替身覆盖域名白名单、错误脱敏、独立 0600 搜索密钥存储及 auto 回退优先级。
- * @updated 2026-12-01T07:05:00-06:00
+ * @updated 2026-12-01T07:50:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -875,6 +875,105 @@ test('searchGateway supports open-web search without domain, forwards timeRange,
     else process.env.TAVILY_API_KEY = prevTavily;
     if (prevBrave === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
     else process.env.BRAVE_SEARCH_API_KEY = prevBrave;
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('searchGateway auto-enables news topic for day/week and falls back when SearXNG fails or returns empty in auto mode', async () => {
+  clearGatewaySearchCaches();
+  let searxMode: 'empty' | 'error' = 'empty';
+  const seen: { searxCategories?: string; tavilyTopic?: string } = {};
+
+  const fixture = createServer(async (req, res) => {
+    const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (reqUrl.pathname === '/searx/search') {
+      seen.searxCategories = reqUrl.searchParams.get('categories') ?? undefined;
+      if (searxMode === 'error') {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate limited' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          results: [],
+          unresponsive_engines: [
+            ['google', 'CAPTCHA'],
+            ['bing', 'timeout'],
+          ],
+        }),
+      );
+      return;
+    }
+    if (reqUrl.pathname === '/tavily/search') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
+      seen.tavilyTopic = typeof body.topic === 'string' ? body.topic : undefined;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          results: [
+            {
+              url: 'https://openai.com/index/gpt-6-2',
+              title: 'GPT-6.2 Launch',
+              content: 'Official launch details',
+              published_date: '2026-11-17',
+            },
+          ],
+        }),
+      );
+      return;
+    }
+    res.writeHead(404).end();
+  });
+
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', () => resolve()));
+  const addr = fixture.address();
+  assert.ok(addr && typeof addr === 'object');
+
+  const prevTavily = process.env.TAVILY_API_KEY;
+  process.env.TAVILY_API_KEY = 'tvly-fallback-test';
+  const config: AppConfig = {
+    gateway: '',
+    model: 'deepseek-chat',
+    managedGateway: false,
+    maxTurns: 4,
+    timeoutMs: 30_000,
+    webSearch: {
+      provider: 'auto',
+      searxngUrl: `http://127.0.0.1:${addr.port}/searx`,
+    },
+  };
+
+  try {
+    // 1. SearXNG returns 0 results (unresponsive_engines) -> auto falls back to Tavily with topic='news' (inferred from timeRange='week')
+    const r1 = await searchGateway(
+      config,
+      { query: 'AI news 2026', timeRange: 'week' },
+      AbortSignal.timeout(10_000),
+      { tavilyEndpoint: `http://127.0.0.1:${addr.port}/tavily/search` },
+    );
+    assert.equal(seen.searxCategories, 'news');
+    assert.equal(seen.tavilyTopic, 'news');
+    assert.equal(r1.topic, 'news');
+    assert.equal(r1.sources[0]?.url, 'https://openai.com/index/gpt-6-2');
+
+    // 2. SearXNG throws 503 -> auto falls back cleanly to Tavily
+    clearGatewaySearchCaches();
+    searxMode = 'error';
+    const r2 = await searchGateway(
+      config,
+      { query: 'AI news 2026 error test', topic: 'news' },
+      AbortSignal.timeout(10_000),
+      { tavilyEndpoint: `http://127.0.0.1:${addr.port}/tavily/search` },
+    );
+    assert.equal(r2.sources[0]?.title, 'GPT-6.2 Launch');
+  } finally {
+    clearGatewaySearchCaches();
+    if (prevTavily === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = prevTavily;
     fixture.closeAllConnections();
     await new Promise<void>((resolve) => fixture.close(() => resolve()));
   }

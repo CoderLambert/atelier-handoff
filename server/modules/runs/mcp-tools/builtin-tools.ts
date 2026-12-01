@@ -1,7 +1,7 @@
 /**
  * @file 注册澄清、计划、项目文件、交付物、工具输出和检索工具。
  * @implementation 按模式及能力装配工具，将主任务的澄清交给宿主记录，并委托审批、工作区写入、输出分页和命令登记。
- * @updated 2026-12-01T07:05:00-06:00
+ * @updated 2026-12-01T07:50:00-06:00
  */
 import { z } from 'zod';
 import { AppError } from '../../../../shared/errors.js';
@@ -15,6 +15,7 @@ import {
   MAX_TEXT,
 } from '../../../files.js';
 import { gatewaySearchArgs, searchGateway } from '../../../gateway-search.js';
+import { fetchPublicWebPage, webFetchArgs } from '../../../web-fetch.js';
 import { canReadToolOutput } from '../../../tool-output-context.js';
 import { searchToolOutput } from '../../../tool-output-search.js';
 import { lookupWeather, weatherLocation } from '../../../weather.js';
@@ -172,9 +173,15 @@ export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolReg
     mcpTools.push(
       custom(
         'web_search',
-        'Search public web pages through the configured web search backend or model gateway. Prefer open-web search (omit domain) for news or general research; pass domain only when restricting to one site (e.g. github.com). For recent news or releases, include the current year/month in query and set timeRange (day/week/month/year). Report only verified URLs and dates from sources; if sources is empty, state nothing was found instead of guessing.',
+        'Search public web pages through the configured web search backend or model gateway. Prefer open-web search (omit domain) for news or general research; pass domain only when restricting to one site (e.g. github.com). For recent news or releases, include the current year/month in query, set timeRange (day/week/month/year) and topic (news/general), and for international tech/releases consider parallel Chinese + English queries. Pair with web_fetch when full-page details are needed. Report only verified URLs and dates from sources; if sources is empty, state nothing was found instead of guessing.',
         gatewaySearchArgs,
         async (args) => searchGateway(run.config, args, toolSignal()),
+      ),
+      custom(
+        'web_fetch',
+        'Fetch and extract readable text from a public http/https web page URL (such as a URL returned by web_search) to verify full details like API docs, changelogs, pricing, or release notes. Blocks local and private network addresses.',
+        webFetchArgs,
+        async (args) => fetchPublicWebPage(args, toolSignal()),
       ),
     );
   if (!native && run.mode === 'edit' && allowed('write'))

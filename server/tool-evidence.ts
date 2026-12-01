@@ -1,7 +1,7 @@
 /**
  * @file 提供无状态工具证据分类、来源指纹与恢复摘要投影辅助方法。
  * @implementation 将工具操作类型、结果判定、来源脱敏和检查点摘录从停滞观察器拆离，供运行观察与会话恢复共用。
- * @updated 2026-11-27T19:48:00+08:00
+ * @updated 2026-12-01T07:50:00-06:00
  */
 import { createHash } from 'node:crypto';
 import type { ToolCall } from '../shared/types.js';
@@ -121,7 +121,7 @@ function operationOf(tool: ToolCall, hints: ProgressHints): ProgressOperation {
   if (hints.operation) return hints.operation;
   const name = toolName(tool.name);
   if (['WebSearch', 'Grep', 'Glob', 'web_search', 'search_files'].includes(name)) return 'search';
-  if (['Read', 'WebFetch', 'read_file', 'list_files'].includes(name)) return 'read';
+  if (['Read', 'WebFetch', 'read_file', 'list_files', 'web_fetch'].includes(name)) return 'read';
   if (
     [
       'Write',

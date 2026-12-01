@@ -1,7 +1,7 @@
 /**
  * @file 提供「纯搜索后端优先 + 模型托管搜索兜底」的两层联网搜索路由、Gemini 防过期动态择优与域名来源校验。
  * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时回退至模型托管搜索；Gemini 托管搜索支持 vertexaisearch 跳转链接安全还原、groundingSupports 摘要提取、动态 Flash 择优与 404 自动降级、关思考提速以及 5 分钟短期去重缓存。
- * @updated 2026-12-01T07:05:00-06:00
+ * @updated 2026-12-01T07:50:00-06:00
  */
 import { APICallError, generateText } from 'ai';
 import { z } from 'zod';
@@ -35,6 +35,8 @@ export const gatewayToken = resolveGatewayToken;
 
 export const gatewaySearchTimeRangeSchema = z.enum(['day', 'week', 'month', 'year']);
 export type GatewaySearchTimeRange = z.infer<typeof gatewaySearchTimeRangeSchema>;
+export const gatewaySearchTopicSchema = z.enum(['general', 'news']);
+export type GatewaySearchTopic = z.infer<typeof gatewaySearchTopicSchema>;
 
 export const gatewaySearchArgs = {
   query: z.string().trim().min(1).max(500),
@@ -49,6 +51,7 @@ export const gatewaySearchArgs = {
     )
     .optional(),
   timeRange: gatewaySearchTimeRangeSchema.optional(),
+  topic: gatewaySearchTopicSchema.optional(),
 };
 
 export interface GatewaySearchSource {
@@ -62,6 +65,7 @@ export interface GatewaySearchResult {
   query: string;
   domain?: string;
   timeRange?: GatewaySearchTimeRange;
+  topic?: GatewaySearchTopic;
   searchedAt: string;
   sources: GatewaySearchSource[];
   message?: string;
@@ -133,6 +137,7 @@ const searxngResponseSchema = z.object({
       }),
     )
     .default([]),
+  unresponsive_engines: z.array(z.unknown()).optional(),
 });
 
 const tavilyResponseSchema = z.object({
@@ -604,6 +609,7 @@ async function searchWithSearxng(
   query: string,
   domain: string | undefined,
   timeRange: GatewaySearchTimeRange | undefined,
+  topic: GatewaySearchTopic,
   searchedAt: string,
   signal: AbortSignal,
 ): Promise<GatewaySearchResult> {
@@ -621,6 +627,9 @@ async function searchWithSearxng(
   endpoint.searchParams.set('format', 'json');
   if (timeRange) {
     endpoint.searchParams.set('time_range', timeRange);
+  }
+  if (topic === 'news') {
+    endpoint.searchParams.set('categories', 'news');
   }
 
   const payload = await fetchJsonBackend(
@@ -648,6 +657,7 @@ async function searchWithSearxng(
     query,
     ...(domain ? { domain } : {}),
     ...(timeRange ? { timeRange } : {}),
+    ...(topic === 'news' ? { topic } : {}),
     searchedAt,
     sources: [...sources.values()].slice(0, 12),
     ...(sources.size ? {} : { message: emptySearchMessage('SearXNG', domain) }),
@@ -659,6 +669,7 @@ async function searchWithTavily(
   query: string,
   domain: string | undefined,
   timeRange: GatewaySearchTimeRange | undefined,
+  topic: GatewaySearchTopic,
   searchedAt: string,
   signal: AbortSignal,
   endpointUrl = DEFAULT_TAVILY_ENDPOINT,
@@ -675,6 +686,7 @@ async function searchWithTavily(
       },
       body: JSON.stringify({
         query,
+        topic,
         search_depth: 'basic',
         ...(domain ? { include_domains: [domain] } : {}),
         ...(timeRange ? { time_range: timeRange } : {}),
@@ -696,6 +708,7 @@ async function searchWithTavily(
     query,
     ...(domain ? { domain } : {}),
     ...(timeRange ? { timeRange } : {}),
+    ...(topic === 'news' ? { topic } : {}),
     searchedAt,
     sources: [...sources.values()].slice(0, 12),
     ...(sources.size ? {} : { message: emptySearchMessage('Tavily', domain) }),
@@ -760,13 +773,15 @@ function buildHostedSearchPrompt(
   query: string,
   domain: string | undefined,
   timeRange: GatewaySearchTimeRange | undefined,
+  topic: GatewaySearchTopic,
   searchedAt: string,
 ): string {
   const scope = domain
     ? `在 site:${domain} 域名范围内联网搜索以下内容，并引用来自 ${domain} 的原始网页来源。不要使用其他网站。`
     : '联网搜索以下内容，并返回可核对的原始网页来源。';
   const recency = timeRange ? `优先检索最近 ${TIME_RANGE_ZH[timeRange]} 内的最新信息。` : '';
-  return `当前日期：${searchedAt}。${scope}${recency}\n用户查询：${query}`;
+  const channel = topic === 'news' ? '重点关注近期权威新闻、官方公告与版本发布动态。' : '';
+  return `当前日期：${searchedAt}。${scope}${recency}${channel}\n用户查询：${query}`;
 }
 
 async function searchWithGoogleGemini(
@@ -775,6 +790,7 @@ async function searchWithGoogleGemini(
   query: string,
   domain: string | undefined,
   timeRange: GatewaySearchTimeRange | undefined,
+  topic: GatewaySearchTopic,
   searchedAt: string,
   signal: AbortSignal,
   options: GatewaySearchOptions,
@@ -804,7 +820,7 @@ async function searchWithGoogleGemini(
             thinkingConfig: { thinkingBudget: 0 },
           },
         },
-        prompt: buildHostedSearchPrompt(query, domain, timeRange, searchedAt),
+        prompt: buildHostedSearchPrompt(query, domain, timeRange, topic, searchedAt),
         maxOutputTokens: 512,
         abortSignal: signal,
       });
@@ -914,6 +930,7 @@ async function searchWithOpenAIResponses(
   query: string,
   domain: string | undefined,
   timeRange: GatewaySearchTimeRange | undefined,
+  topic: GatewaySearchTopic,
   searchedAt: string,
   signal: AbortSignal,
 ): Promise<GatewaySearchResult> {
@@ -936,7 +953,7 @@ async function searchWithOpenAIResponses(
         tools: {
           web_search: openai.tools.webSearch({}),
         },
-        prompt: buildHostedSearchPrompt(query, domain, timeRange, searchedAt),
+        prompt: buildHostedSearchPrompt(query, domain, timeRange, topic, searchedAt),
         maxOutputTokens: 512,
         abortSignal: signal,
       });
@@ -991,6 +1008,7 @@ async function searchWithAnthropic(
   query: string,
   domain: string | undefined,
   timeRange: GatewaySearchTimeRange | undefined,
+  topic: GatewaySearchTopic,
   searchedAt: string,
   signal: AbortSignal,
 ): Promise<GatewaySearchResult> {
@@ -1003,7 +1021,7 @@ async function searchWithAnthropic(
       messages: [
         {
           role: 'user',
-          content: buildHostedSearchPrompt(query, domain, timeRange, searchedAt),
+          content: buildHostedSearchPrompt(query, domain, timeRange, topic, searchedAt),
         },
       ],
       tools: [
@@ -1082,7 +1100,9 @@ export async function searchGateway(
     typeof input.domain === 'string' && input.domain.trim() === ''
       ? { ...input, domain: undefined }
       : input;
-  const { query, domain, timeRange } = z.object(gatewaySearchArgs).parse(normalizedInput);
+  const { query, domain, timeRange, topic } = z.object(gatewaySearchArgs).parse(normalizedInput);
+  const effectiveTopic: GatewaySearchTopic =
+    topic ?? (timeRange === 'day' || timeRange === 'week' ? 'news' : 'general');
   const searchedAt = currentLocalDateString();
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
   const mode = config.webSearch?.provider ?? 'auto';
@@ -1095,16 +1115,64 @@ export async function searchGateway(
     scope: string,
     execute: () => Promise<GatewaySearchResult>,
   ): Promise<GatewaySearchResult> => {
-    const cacheKey = `${scope}|${domain ?? '*'}|${timeRange ?? '*'}|${normalizedQuery}`;
+    const cacheKey = `${scope}|${domain ?? '*'}|${timeRange ?? '*'}|${effectiveTopic}|${normalizedQuery}`;
     if (!options.disableCache) {
       const cached = readCachedSearch(cacheKey);
       if (cached) return cached;
     }
     const result = await execute();
-    if (!options.disableCache) {
+    if (!options.disableCache && result.sources.length > 0) {
       writeCachedSearch(cacheKey, result);
     }
     return result;
+  };
+
+  const runModelHostedSearch = (): Promise<GatewaySearchResult> => {
+    const searchTarget = resolveSearchTarget(config);
+    if (!searchTarget) {
+      throw new AppError(
+        'GATEWAY_SEARCH_UNAVAILABLE',
+        '当前模型提供方不支持内置网页搜索，且未配置可用的独立搜索（SearXNG/Tavily/Brave）或托管搜索提供方（Google Gemini / OpenAI / Anthropic）。',
+        502,
+      );
+    }
+    const modelScope = `model:${searchTarget.protocol}:${searchTarget.baseUrl}:${config.webSearch?.model ?? searchTarget.upstreamModelId}`;
+    return runWithCache(modelScope, () => {
+      if (searchTarget.protocol === 'google-gemini') {
+        return searchWithGoogleGemini(
+          config,
+          searchTarget,
+          query,
+          domain,
+          timeRange,
+          effectiveTopic,
+          searchedAt,
+          requestSignal,
+          options,
+        );
+      }
+      if (searchTarget.protocol === 'openai-responses') {
+        return searchWithOpenAIResponses(
+          config,
+          searchTarget,
+          query,
+          domain,
+          timeRange,
+          effectiveTopic,
+          searchedAt,
+          requestSignal,
+        );
+      }
+      return searchWithAnthropic(
+        searchTarget,
+        query,
+        domain,
+        timeRange,
+        effectiveTopic,
+        searchedAt,
+        requestSignal,
+      );
+    });
   };
 
   // Layer 1: Dedicated pure-search backends (zero extra LLM round-trip)
@@ -1117,7 +1185,15 @@ export async function searchGateway(
       );
     }
     return runWithCache(`searxng:${searxngUrl}`, () =>
-      searchWithSearxng(searxngUrl, query, domain, timeRange, searchedAt, requestSignal),
+      searchWithSearxng(
+        searxngUrl,
+        query,
+        domain,
+        timeRange,
+        effectiveTopic,
+        searchedAt,
+        requestSignal,
+      ),
     );
   }
   if (mode === 'tavily') {
@@ -1134,6 +1210,7 @@ export async function searchGateway(
         query,
         domain,
         timeRange,
+        effectiveTopic,
         searchedAt,
         requestSignal,
         options.tavilyEndpoint,
@@ -1161,10 +1238,27 @@ export async function searchGateway(
     );
   }
   if (mode === 'auto') {
+    let searxEmptyResult: GatewaySearchResult | undefined;
+    let searxError: unknown;
     if (searxngUrl) {
-      return runWithCache(`searxng:${searxngUrl}`, () =>
-        searchWithSearxng(searxngUrl, query, domain, timeRange, searchedAt, requestSignal),
-      );
+      try {
+        const searxResult = await runWithCache(`searxng:${searxngUrl}`, () =>
+          searchWithSearxng(
+            searxngUrl,
+            query,
+            domain,
+            timeRange,
+            effectiveTopic,
+            searchedAt,
+            requestSignal,
+          ),
+        );
+        if (searxResult.sources.length > 0) return searxResult;
+        searxEmptyResult = searxResult;
+      } catch (error) {
+        requestSignal.throwIfAborted();
+        searxError = error;
+      }
     }
     if (tavilyKey) {
       return runWithCache(`tavily:${options.tavilyEndpoint ?? DEFAULT_TAVILY_ENDPOINT}`, () =>
@@ -1173,6 +1267,7 @@ export async function searchGateway(
           query,
           domain,
           timeRange,
+          effectiveTopic,
           searchedAt,
           requestSignal,
           options.tavilyEndpoint,
@@ -1192,42 +1287,13 @@ export async function searchGateway(
         ),
       );
     }
+    if (resolveSearchTarget(config)) {
+      return runModelHostedSearch();
+    }
+    if (searxEmptyResult) return searxEmptyResult;
+    if (searxError) throw searxError;
   }
 
   // Layer 2: Model-hosted search fallback (Gemini / OpenAI / Anthropic / DeepSeek auto-borrow)
-  const searchTarget = resolveSearchTarget(config);
-  if (!searchTarget) {
-    throw new AppError(
-      'GATEWAY_SEARCH_UNAVAILABLE',
-      '当前模型提供方不支持内置网页搜索，且未配置可用的独立搜索（SearXNG/Tavily/Brave）或托管搜索提供方（Google Gemini / OpenAI / Anthropic）。',
-      502,
-    );
-  }
-  const modelScope = `model:${searchTarget.protocol}:${searchTarget.baseUrl}:${config.webSearch?.model ?? searchTarget.upstreamModelId}`;
-  return runWithCache(modelScope, () => {
-    if (searchTarget.protocol === 'google-gemini') {
-      return searchWithGoogleGemini(
-        config,
-        searchTarget,
-        query,
-        domain,
-        timeRange,
-        searchedAt,
-        requestSignal,
-        options,
-      );
-    }
-    if (searchTarget.protocol === 'openai-responses') {
-      return searchWithOpenAIResponses(
-        config,
-        searchTarget,
-        query,
-        domain,
-        timeRange,
-        searchedAt,
-        requestSignal,
-      );
-    }
-    return searchWithAnthropic(searchTarget, query, domain, timeRange, searchedAt, requestSignal);
-  });
+  return runModelHostedSearch();
 }
