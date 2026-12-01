@@ -800,8 +800,8 @@ test('searchGateway supports open-web search without domain, forwards timeRange,
     gateway: '',
     model: 'deepseek-chat',
     managedGateway: false,
-    permissions: 'ask',
-    theme: 'light',
+    maxTurns: 4,
+    timeoutMs: 30_000,
   };
 
   try {
