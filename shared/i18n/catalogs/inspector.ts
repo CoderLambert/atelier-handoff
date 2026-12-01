@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-12-01T00:28:00-06:00
+ * @updated 2026-12-01T00:54:00-06:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -445,10 +445,10 @@ export const inspector = {
     'Enable the locally running Magpie. This switch is saved immediately and independently.',
   ],
   'settings.magpieSaving': ['正在保存 Magpie 设置…', 'Saving Magpie settings…'],
-  'settings.providersTitle': ['自定义 Provider 接入点', 'Custom model providers'],
+  'settings.providersTitle': ['扩展模型提供方', 'Additional model providers'],
   'settings.providersHint': [
-    '可同时配置 LiteLLM、直连厂商（如 DeepSeek）或其他兼容网关；密钥仅通过环境变量名引用，不保存明文。',
-    'Configure LiteLLM, direct vendor endpoints (such as DeepSeek), or custom gateways. API keys are referenced by environment variable name only.',
+    '可与主网关同时启用，发现的模型会自动汇总到模型选择器中。此区块修改即时生效。',
+    'Can run alongside the primary gateway. Discovered models appear in the model picker automatically. Changes here save immediately.',
   ],
   'settings.providersEmpty': [
     '尚未添加自定义 Provider。添加后，发现的模型会以 <ID>:<模型名> 形式出现在模型选择器中。',
@@ -510,6 +510,19 @@ export const inspector = {
   'settings.providerModelsPlaceholder': [
     'deepseek-flash, deepseek-v4-pro',
     'deepseek-flash, deepseek-v4-pro',
+  ],
+  'settings.providerLocalProxyBadge': ['本机代理', 'Local proxy'],
+  'settings.providerDialogEditTitle': ['编辑模型提供方', 'Edit model provider'],
+  'settings.providerDialogHint': [
+    '选择常用预设或自定义地址；密钥仅引用环境变量名，不保存明文。',
+    'Start from a preset or customize an endpoint. API keys are referenced by environment variable name only.',
+  ],
+  'settings.providerPresetsLabel': ['快捷预设：', 'Presets:'],
+  'settings.providerPresetOpenAI': ['OpenAI 兼容', 'OpenAI-compatible'],
+  'settings.providerPresetAnthropic': ['Anthropic 兼容', 'Anthropic-compatible'],
+  'settings.providerAdvancedToggle': [
+    '高级选项（ID / 协议 / 鉴权 / 发现方式）',
+    'Advanced (ID, protocol, auth, discovery)',
   ],
   'settings.providerEnableToggle': ['启用 {{name}}', 'Enable {{name}}'],
   'settings.magpieUnavailable': [

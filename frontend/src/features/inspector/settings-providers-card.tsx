@@ -1,10 +1,10 @@
 /**
- * @file 提供多 ProviderEndpoint（如 LiteLLM、直连厂商、自定义网关）的独立设置卡片组件。
- * @implementation 复用工作台共享表单控件实现增删改启停与即时保存，使用 providerEndpointSchema 校验外网 HTTPS 与环境变量密钥名。
- * @updated 2026-12-01T00:28:00-06:00
+ * @file 提供统一的扩展模型提供方设置卡片（合并 Magpie 与自定义 Provider 接入点，弹窗配置与一键预设）。
+ * @implementation 将 Magpie 收敛为标准列表行，通过共享 Dialog、厂商预设与可折叠高级选项管理多 ProviderEndpoint，全部操作即时保存。
+ * @updated 2026-12-01T00:54:00-06:00
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   providerEndpointSchema,
   type GatewayModelCatalog,
@@ -15,6 +15,14 @@ import {
 } from '@shared/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -33,6 +41,7 @@ type DiscoveryMap = NonNullable<GatewayModelCatalog['discovery']['providers']>;
 
 interface ProviderDraft {
   id: string;
+  idTouched: boolean;
   name: string;
   enabled: boolean;
   protocol: ProviderProtocol;
@@ -43,15 +52,70 @@ interface ProviderDraft {
   modelsText: string;
 }
 
-function emptyDraft(): ProviderDraft {
+type PresetKey = 'deepseek' | 'litellm' | 'openai' | 'anthropic';
+
+function slugifyProviderId(name: string): string {
+  const slug = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/gu, '-')
+    .replace(/^-+|-+$/gu, '')
+    .slice(0, 48);
+  return slug === 'magpie' ? 'magpie-custom' : slug;
+}
+
+function draftFromPreset(preset: PresetKey): ProviderDraft {
+  if (preset === 'deepseek') {
+    return {
+      id: 'deepseek',
+      idTouched: false,
+      name: 'DeepSeek',
+      enabled: true,
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://api.deepseek.com/anthropic',
+      authScheme: 'bearer',
+      apiKeyEnv: 'DEEPSEEK_API_KEY',
+      discovery: 'static',
+      modelsText: 'deepseek-flash, deepseek-v4-pro',
+    };
+  }
+  if (preset === 'litellm') {
+    return {
+      id: 'litellm',
+      idTouched: false,
+      name: 'LiteLLM',
+      enabled: true,
+      protocol: 'openai-chat',
+      baseUrl: 'http://127.0.0.1:4000',
+      authScheme: 'bearer',
+      apiKeyEnv: 'LITELLM_API_KEY',
+      discovery: 'openai-models',
+      modelsText: '',
+    };
+  }
+  if (preset === 'anthropic') {
+    return {
+      id: 'anthropic-custom',
+      idTouched: false,
+      name: 'Anthropic',
+      enabled: true,
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://api.anthropic.com',
+      authScheme: 'x-api-key',
+      apiKeyEnv: 'ANTHROPIC_API_KEY',
+      discovery: 'openai-models',
+      modelsText: '',
+    };
+  }
   return {
-    id: '',
-    name: '',
+    id: 'openai-custom',
+    idTouched: false,
+    name: 'OpenAI',
     enabled: true,
     protocol: 'openai-chat',
-    baseUrl: '',
+    baseUrl: 'https://api.openai.com/v1',
     authScheme: 'bearer',
-    apiKeyEnv: '',
+    apiKeyEnv: 'OPENAI_API_KEY',
     discovery: 'openai-models',
     modelsText: '',
   };
@@ -60,6 +124,7 @@ function emptyDraft(): ProviderDraft {
 function draftFromProvider(provider: ProviderEndpoint): ProviderDraft {
   return {
     id: provider.id,
+    idTouched: true,
     name: provider.name,
     enabled: provider.enabled,
     protocol: provider.protocol,
@@ -80,51 +145,72 @@ function parseStaticModels(text: string): string[] | undefined {
 }
 
 export function ProvidersSettingsCard({
+  magpieEnabled,
+  magpieUnavailable,
   providers,
   discovery,
 }: {
+  magpieEnabled: boolean;
+  magpieUnavailable: boolean;
   providers: readonly ProviderEndpoint[];
   discovery?: DiscoveryMap;
 }) {
   const { t } = useUiTranslation('inspector');
   const id = useId();
-  const mutation = useUpdateAppConfig();
-  const lock = useRef(false);
+  const magpieMutation = useUpdateAppConfig();
+  const providerMutation = useUpdateAppConfig();
+  const magpieLock = useRef(false);
+  const providerLock = useRef(false);
   const [editingId, setEditingId] = useState<string | '__new__' | null>(null);
-  const [draft, setDraft] = useState<ProviderDraft>(emptyDraft);
+  const [draft, setDraft] = useState<ProviderDraft>(() => draftFromPreset('deepseek'));
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [validationError, setValidationError] = useState('');
 
-  async function saveProviders(next: ProviderEndpoint[]): Promise<boolean> {
-    if (lock.current) return false;
-    lock.current = true;
+  async function toggleMagpie(enabled: boolean) {
+    if (magpieLock.current) return;
+    magpieLock.current = true;
     try {
-      await mutation.mutateAsync({ providers: next });
+      await magpieMutation.mutateAsync({ magpieEnabled: enabled });
+    } catch {
+      // Keep the switch on its last saved value and show the mutation error.
+    } finally {
+      magpieLock.current = false;
+    }
+  }
+
+  async function saveProviders(next: ProviderEndpoint[]): Promise<boolean> {
+    if (providerLock.current) return false;
+    providerLock.current = true;
+    try {
+      await providerMutation.mutateAsync({ providers: next });
       return true;
     } catch {
       return false;
     } finally {
-      lock.current = false;
+      providerLock.current = false;
     }
   }
 
   function startCreate() {
     setValidationError('');
-    setDraft(emptyDraft());
+    setAdvancedOpen(false);
+    setDraft(draftFromPreset('deepseek'));
     setEditingId('__new__');
   }
 
   function startEdit(provider: ProviderEndpoint) {
     setValidationError('');
+    setAdvancedOpen(false);
     setDraft(draftFromProvider(provider));
     setEditingId(provider.id);
   }
 
-  function cancelEdit() {
+  function closeDialog() {
     setValidationError('');
     setEditingId(null);
   }
 
-  async function toggleEnabled(providerId: string, enabled: boolean) {
+  async function toggleProviderEnabled(providerId: string, enabled: boolean) {
     const next = providers.map((entry) =>
       entry.id === providerId ? { ...entry, enabled } : entry,
     );
@@ -140,8 +226,11 @@ export function ProvidersSettingsCard({
   async function submitDraft(event: FormEvent) {
     event.preventDefault();
     setValidationError('');
+    const resolvedId = (
+      draft.idTouched ? draft.id : slugifyProviderId(draft.name) || draft.id
+    ).trim();
     const candidate = {
-      id: draft.id.trim(),
+      id: resolvedId,
       name: draft.name.trim(),
       enabled: draft.enabled,
       protocol: draft.protocol,
@@ -173,270 +262,393 @@ export function ProvidersSettingsCard({
     if (ok) setEditingId(null);
   }
 
+  const busy = providerMutation.isPending || magpieMutation.isPending;
+
   return (
-    <fieldset className="settings-form-section" disabled={mutation.isPending}>
+    <fieldset className="settings-form-section" disabled={busy}>
       <legend>{t('settings.providersTitle')}</legend>
-      <p className="settings-section-description">{t('settings.providersHint')}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="settings-section-description m-0 flex-1">{t('settings.providersHint')}</p>
+        <Button type="button" size="sm" variant="outline" onClick={startCreate}>
+          <Plus data-icon="inline-start" aria-hidden="true" />
+          {t('settings.providersAdd')}
+        </Button>
+      </div>
 
-      {providers.length === 0 && editingId === null ? (
-        <p className="settings-help">{t('settings.providersEmpty')}</p>
-      ) : null}
-
-      {providers.length > 0 ? (
-        <div className="flex flex-col gap-2">
-          {providers.map((provider) => {
-            const status = discovery?.[provider.id];
-            return (
-              <div
-                key={provider.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/60 px-3 py-2"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <strong className="truncate text-sm">{provider.name}</strong>
-                    <Badge variant="outline">{provider.id}</Badge>
-                    <Badge variant="secondary">
-                      {provider.protocol === 'openai-chat'
-                        ? t('settings.providerProtocolOpenAI')
-                        : t('settings.providerProtocolAnthropic')}
-                    </Badge>
-                    {status && status.status !== 'skipped' ? (
-                      <Badge variant={status.status === 'ready' ? 'secondary' : 'outline'}>
-                        {status.status === 'ready'
-                          ? t('settings.providerStatusReady', { count: status.modelCount })
-                          : status.status === 'partial'
-                            ? t('settings.providerStatusPartial', { count: status.modelCount })
-                            : t('settings.providerStatusUnavailable')}
-                      </Badge>
-                    ) : null}
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {provider.baseUrl}
-                    {provider.apiKeyEnv ? ` · $${provider.apiKeyEnv}` : ''}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Switch
-                    className="settings-switch"
-                    checked={provider.enabled}
-                    disabled={mutation.isPending}
-                    aria-label={t('settings.providerEnableToggle', { name: provider.name })}
-                    onCheckedChange={(checked) => void toggleEnabled(provider.id, checked)}
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={mutation.isPending}
-                    onClick={() => startEdit(provider)}
-                  >
-                    <Pencil data-icon="inline-start" aria-hidden="true" />
-                    {t('settings.providersEdit')}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={mutation.isPending}
-                    onClick={() => void removeProvider(provider.id)}
-                  >
-                    <Trash2 data-icon="inline-start" aria-hidden="true" />
-                    {t('settings.providersRemove')}
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {editingId !== null ? (
-        <form
-          className="mt-3 flex flex-col gap-3 rounded-lg border border-border bg-background/80 p-3"
-          onSubmit={(event) => void submitDraft(event)}
-          noValidate
-        >
-          <div className="settings-field-row">
-            <div className="settings-field-copy">
-              <label htmlFor={`${id}-provider-id`}>{t('settings.providerId')}</label>
-              <p>{t('settings.providerIdHint')}</p>
+      <div className="mt-3 flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/60 px-3 py-2.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong className="text-sm">Magpie</strong>
+              <Badge variant="outline">{t('settings.providerLocalProxyBadge')}</Badge>
+              {magpieEnabled && magpieUnavailable ? (
+                <Badge variant="outline">{t('settings.providerStatusUnavailable')}</Badge>
+              ) : null}
             </div>
-            <Input
-              id={`${id}-provider-id`}
-              className="field settings-input"
-              disabled={editingId !== '__new__' || mutation.isPending}
-              value={draft.id}
-              onChange={(event) => setDraft({ ...draft, id: event.target.value })}
-              placeholder={t('settings.providerIdPlaceholder')}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-          <div className="settings-field-row">
-            <div className="settings-field-copy">
-              <label htmlFor={`${id}-provider-name`}>{t('settings.providerName')}</label>
-            </div>
-            <Input
-              id={`${id}-provider-name`}
-              className="field settings-input"
-              value={draft.name}
-              onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-              placeholder={t('settings.providerNamePlaceholder')}
-            />
-          </div>
-          <div className="settings-field-row">
-            <div className="settings-field-copy">
-              <label htmlFor={`${id}-provider-protocol`}>{t('settings.providerProtocol')}</label>
-            </div>
-            <Select
-              value={draft.protocol}
-              onValueChange={(value) => setDraft({ ...draft, protocol: value as ProviderProtocol })}
-            >
-              <SelectTrigger id={`${id}-provider-protocol`} className="w-full min-w-0">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" align="end">
-                <SelectGroup>
-                  <SelectItem value="anthropic-messages">
-                    {t('settings.providerProtocolAnthropic')}
-                  </SelectItem>
-                  <SelectItem value="openai-chat">
-                    {t('settings.providerProtocolOpenAI')}
-                  </SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="settings-field-row">
-            <div className="settings-field-copy">
-              <label htmlFor={`${id}-provider-url`}>{t('settings.providerBaseUrl')}</label>
-              <p>{t('settings.providerBaseUrlHint')}</p>
-            </div>
-            <Input
-              id={`${id}-provider-url`}
-              className="field settings-input"
-              type="url"
-              value={draft.baseUrl}
-              onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })}
-              placeholder={t('settings.providerBaseUrlPlaceholder')}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-          <div className="settings-field-row">
-            <div className="settings-field-copy">
-              <label htmlFor={`${id}-provider-auth`}>{t('settings.providerAuth')}</label>
-            </div>
-            <Select
-              value={draft.authScheme}
-              onValueChange={(value) =>
-                setDraft({ ...draft, authScheme: value as ProviderAuthScheme })
-              }
-            >
-              <SelectTrigger id={`${id}-provider-auth`} className="w-full min-w-0">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" align="end">
-                <SelectGroup>
-                  <SelectItem value="bearer">{t('settings.providerAuthBearer')}</SelectItem>
-                  <SelectItem value="x-api-key">{t('settings.providerAuthApiKey')}</SelectItem>
-                  <SelectItem value="none">{t('settings.providerAuthNone')}</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          {draft.authScheme !== 'none' ? (
-            <div className="settings-field-row">
-              <div className="settings-field-copy">
-                <label htmlFor={`${id}-provider-env`}>{t('settings.providerApiKeyEnv')}</label>
-                <p>{t('settings.providerApiKeyEnvHint')}</p>
-              </div>
-              <Input
-                id={`${id}-provider-env`}
-                className="field settings-input"
-                value={draft.apiKeyEnv}
-                onChange={(event) => setDraft({ ...draft, apiKeyEnv: event.target.value })}
-                placeholder={t('settings.providerApiKeyEnvPlaceholder')}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
-          ) : null}
-          <div className="settings-field-row">
-            <div className="settings-field-copy">
-              <label htmlFor={`${id}-provider-discovery`}>{t('settings.providerDiscovery')}</label>
-            </div>
-            <Select
-              value={draft.discovery}
-              onValueChange={(value) =>
-                setDraft({ ...draft, discovery: value as ProviderDiscoveryMode })
-              }
-            >
-              <SelectTrigger id={`${id}-provider-discovery`} className="w-full min-w-0">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" align="end">
-                <SelectGroup>
-                  <SelectItem value="openai-models">
-                    {t('settings.providerDiscoveryOpenAI')}
-                  </SelectItem>
-                  <SelectItem value="shunt-routes">
-                    {t('settings.providerDiscoveryShunt')}
-                  </SelectItem>
-                  <SelectItem value="static">{t('settings.providerDiscoveryStatic')}</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          {draft.discovery === 'static' ? (
-            <div className="settings-field-row">
-              <div className="settings-field-copy">
-                <label htmlFor={`${id}-provider-models`}>{t('settings.providerModels')}</label>
-                <p>{t('settings.providerModelsHint')}</p>
-              </div>
-              <Input
-                id={`${id}-provider-models`}
-                className="field settings-input"
-                value={draft.modelsText}
-                onChange={(event) => setDraft({ ...draft, modelsText: event.target.value })}
-                placeholder={t('settings.providerModelsPlaceholder')}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
-          ) : null}
-          {validationError ? (
-            <p className="settings-error" role="alert">
-              {validationError}
+            <p id={`${id}-magpie-help`} className="mt-0.5 text-xs text-muted-foreground">
+              {t('settings.magpieHint')}
             </p>
-          ) : null}
-          <div className="flex items-center justify-end gap-2">
-            <Button type="button" size="sm" variant="ghost" onClick={cancelEdit}>
-              {t('settings.providersCancel')}
-            </Button>
-            <Button type="submit" size="sm" disabled={mutation.isPending}>
-              {t('settings.providersSave')}
-            </Button>
           </div>
-        </form>
-      ) : (
-        <div className="mt-2">
-          <Button type="button" size="sm" variant="outline" onClick={startCreate}>
-            <Plus data-icon="inline-start" aria-hidden="true" />
-            {t('settings.providersAdd')}
-          </Button>
+          <Switch
+            id={`${id}-magpie`}
+            className="settings-switch"
+            checked={magpieEnabled}
+            disabled={magpieMutation.isPending}
+            aria-label={t('settings.magpieEnable')}
+            aria-describedby={`${id}-magpie-help`}
+            onCheckedChange={(checked) => void toggleMagpie(checked)}
+          />
         </div>
-      )}
 
-      {mutation.isPending ? (
+        {providers.map((provider) => {
+          const status = discovery?.[provider.id];
+          return (
+            <div
+              key={provider.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/60 px-3 py-2.5"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong className="truncate text-sm">{provider.name}</strong>
+                  <Badge variant="outline">{provider.id}</Badge>
+                  <Badge variant="secondary">
+                    {provider.protocol === 'openai-chat'
+                      ? t('settings.providerProtocolOpenAI')
+                      : t('settings.providerProtocolAnthropic')}
+                  </Badge>
+                  {status && status.status !== 'skipped' ? (
+                    <Badge variant={status.status === 'ready' ? 'secondary' : 'outline'}>
+                      {status.status === 'ready'
+                        ? t('settings.providerStatusReady', { count: status.modelCount })
+                        : status.status === 'partial'
+                          ? t('settings.providerStatusPartial', { count: status.modelCount })
+                          : t('settings.providerStatusUnavailable')}
+                    </Badge>
+                  ) : null}
+                </div>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                  {provider.baseUrl}
+                  {provider.apiKeyEnv ? ` · $${provider.apiKeyEnv}` : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Switch
+                  className="settings-switch"
+                  checked={provider.enabled}
+                  disabled={providerMutation.isPending}
+                  aria-label={t('settings.providerEnableToggle', { name: provider.name })}
+                  onCheckedChange={(checked) => void toggleProviderEnabled(provider.id, checked)}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={providerMutation.isPending}
+                  onClick={() => startEdit(provider)}
+                >
+                  <Pencil data-icon="inline-start" aria-hidden="true" />
+                  {t('settings.providersEdit')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={providerMutation.isPending}
+                  onClick={() => void removeProvider(provider.id)}
+                >
+                  <Trash2 data-icon="inline-start" aria-hidden="true" />
+                  {t('settings.providersRemove')}
+                </Button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {magpieMutation.error ? (
+        <p className="settings-error" role="alert">
+          {errorMessage(magpieMutation.error)}
+        </p>
+      ) : providerMutation.error ? (
+        <p className="settings-error" role="alert">
+          {errorMessage(providerMutation.error)}
+        </p>
+      ) : magpieMutation.isPending ? (
+        <p className="settings-help" role="status">
+          {t('settings.magpieSaving')}
+        </p>
+      ) : providerMutation.isPending ? (
         <p className="settings-help" role="status">
           {t('settings.providersSaving')}
         </p>
-      ) : mutation.error ? (
-        <p className="settings-error" role="alert">
-          {errorMessage(mutation.error)}
-        </p>
       ) : null}
+
+      <Dialog
+        open={editingId !== null}
+        onOpenChange={(open) => (!open ? closeDialog() : undefined)}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              {editingId === '__new__'
+                ? t('settings.providersAdd')
+                : t('settings.providerDialogEditTitle')}
+            </DialogTitle>
+            <DialogDescription>{t('settings.providerDialogHint')}</DialogDescription>
+          </DialogHeader>
+
+          {editingId === '__new__' ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">
+                {t('settings.providerPresetsLabel')}
+              </span>
+              {(
+                [
+                  ['deepseek', 'DeepSeek'],
+                  ['litellm', 'LiteLLM'],
+                  ['openai', t('settings.providerPresetOpenAI')],
+                  ['anthropic', t('settings.providerPresetAnthropic')],
+                ] as const
+              ).map(([presetKey, label]) => (
+                <Button
+                  key={presetKey}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setValidationError('');
+                    setDraft(draftFromPreset(presetKey));
+                  }}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => void submitDraft(event)}
+            noValidate
+          >
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium" htmlFor={`${id}-provider-name`}>
+                {t('settings.providerName')}
+              </label>
+              <Input
+                id={`${id}-provider-name`}
+                className="field"
+                value={draft.name}
+                onChange={(event) => {
+                  const name = event.target.value;
+                  setDraft({
+                    ...draft,
+                    name,
+                    ...(editingId === '__new__' && !draft.idTouched
+                      ? { id: slugifyProviderId(name) }
+                      : {}),
+                  });
+                }}
+                placeholder={t('settings.providerNamePlaceholder')}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium" htmlFor={`${id}-provider-url`}>
+                {t('settings.providerBaseUrl')}
+              </label>
+              <Input
+                id={`${id}-provider-url`}
+                className="field"
+                type="url"
+                value={draft.baseUrl}
+                onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })}
+                placeholder={t('settings.providerBaseUrlPlaceholder')}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <p className="text-xs text-muted-foreground">{t('settings.providerBaseUrlHint')}</p>
+            </div>
+
+            {draft.authScheme !== 'none' ? (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-medium" htmlFor={`${id}-provider-env`}>
+                  {t('settings.providerApiKeyEnv')}
+                </label>
+                <Input
+                  id={`${id}-provider-env`}
+                  className="field"
+                  value={draft.apiKeyEnv}
+                  onChange={(event) => setDraft({ ...draft, apiKeyEnv: event.target.value })}
+                  placeholder={t('settings.providerApiKeyEnvPlaceholder')}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t('settings.providerApiKeyEnvHint')}
+                </p>
+              </div>
+            ) : null}
+
+            {draft.discovery === 'static' ? (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-medium" htmlFor={`${id}-provider-models`}>
+                  {t('settings.providerModels')}
+                </label>
+                <Input
+                  id={`${id}-provider-models`}
+                  className="field"
+                  value={draft.modelsText}
+                  onChange={(event) => setDraft({ ...draft, modelsText: event.target.value })}
+                  placeholder={t('settings.providerModelsPlaceholder')}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <p className="text-xs text-muted-foreground">{t('settings.providerModelsHint')}</p>
+              </div>
+            ) : null}
+
+            <div className="border-t border-border pt-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="px-0"
+                onClick={() => setAdvancedOpen((open) => !open)}
+              >
+                {advancedOpen ? (
+                  <ChevronDown data-icon="inline-start" aria-hidden="true" />
+                ) : (
+                  <ChevronRight data-icon="inline-start" aria-hidden="true" />
+                )}
+                {t('settings.providerAdvancedToggle')}
+              </Button>
+
+              {advancedOpen ? (
+                <div className="mt-2 flex flex-col gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-sm font-medium" htmlFor={`${id}-provider-id`}>
+                      {t('settings.providerId')}
+                    </label>
+                    <Input
+                      id={`${id}-provider-id`}
+                      className="field"
+                      disabled={editingId !== '__new__' || providerMutation.isPending}
+                      value={draft.id}
+                      onChange={(event) =>
+                        setDraft({ ...draft, id: event.target.value, idTouched: true })
+                      }
+                      placeholder={t('settings.providerIdPlaceholder')}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <p className="text-xs text-muted-foreground">{t('settings.providerIdHint')}</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-sm font-medium" htmlFor={`${id}-provider-protocol`}>
+                        {t('settings.providerProtocol')}
+                      </label>
+                      <Select
+                        value={draft.protocol}
+                        onValueChange={(value) =>
+                          setDraft({ ...draft, protocol: value as ProviderProtocol })
+                        }
+                      >
+                        <SelectTrigger id={`${id}-provider-protocol`} className="w-full min-w-0">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent position="popper" align="end">
+                          <SelectGroup>
+                            <SelectItem value="anthropic-messages">
+                              {t('settings.providerProtocolAnthropic')}
+                            </SelectItem>
+                            <SelectItem value="openai-chat">
+                              {t('settings.providerProtocolOpenAI')}
+                            </SelectItem>
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-sm font-medium" htmlFor={`${id}-provider-auth`}>
+                        {t('settings.providerAuth')}
+                      </label>
+                      <Select
+                        value={draft.authScheme}
+                        onValueChange={(value) =>
+                          setDraft({ ...draft, authScheme: value as ProviderAuthScheme })
+                        }
+                      >
+                        <SelectTrigger id={`${id}-provider-auth`} className="w-full min-w-0">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent position="popper" align="end">
+                          <SelectGroup>
+                            <SelectItem value="bearer">
+                              {t('settings.providerAuthBearer')}
+                            </SelectItem>
+                            <SelectItem value="x-api-key">
+                              {t('settings.providerAuthApiKey')}
+                            </SelectItem>
+                            <SelectItem value="none">{t('settings.providerAuthNone')}</SelectItem>
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-sm font-medium" htmlFor={`${id}-provider-discovery`}>
+                      {t('settings.providerDiscovery')}
+                    </label>
+                    <Select
+                      value={draft.discovery}
+                      onValueChange={(value) =>
+                        setDraft({ ...draft, discovery: value as ProviderDiscoveryMode })
+                      }
+                    >
+                      <SelectTrigger id={`${id}-provider-discovery`} className="w-full min-w-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent position="popper" align="end">
+                        <SelectGroup>
+                          <SelectItem value="openai-models">
+                            {t('settings.providerDiscoveryOpenAI')}
+                          </SelectItem>
+                          <SelectItem value="shunt-routes">
+                            {t('settings.providerDiscoveryShunt')}
+                          </SelectItem>
+                          <SelectItem value="static">
+                            {t('settings.providerDiscoveryStatic')}
+                          </SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {validationError ? (
+              <p className="settings-error" role="alert">
+                {validationError}
+              </p>
+            ) : null}
+
+            <DialogFooter>
+              <Button type="button" size="sm" variant="ghost" onClick={closeDialog}>
+                {t('settings.providersCancel')}
+              </Button>
+              <Button type="submit" size="sm" disabled={providerMutation.isPending}>
+                {t('settings.providersSave')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </fieldset>
   );
 }
