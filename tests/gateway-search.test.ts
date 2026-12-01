@@ -11,8 +11,11 @@ import { join } from 'node:path';
 import test from 'node:test';
 import type { AppConfig } from '../shared/types.js';
 import {
+  buildGeminiSearchThinkingConfig,
   clearGatewaySearchCaches,
+  pickFastestGeminiSearchModel,
   pickLatestGeminiFlashModel,
+  rankSearchSources,
   resolveSearchTarget,
   searchGateway,
 } from '../server/gateway-search.js';
@@ -1062,6 +1065,332 @@ test('searchGateway relaxes SearXNG categories/time_range on empty results and b
     assert.equal(borrowedTarget?.providerId, 'google-direct');
   } finally {
     clearGatewaySearchCaches();
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('buildGeminiSearchThinkingConfig picks model-family thinking parameters and retries without thinkingConfig on HTTP 400 rejection', async () => {
+  assert.deepEqual(buildGeminiSearchThinkingConfig('gemini-3.6-flash'), {
+    thinkingLevel: 'minimal',
+  });
+  assert.deepEqual(buildGeminiSearchThinkingConfig('gemini-3.8-flash'), {
+    thinkingLevel: 'low',
+  });
+  assert.deepEqual(buildGeminiSearchThinkingConfig('google-gemini:gemini-3.8-pro'), {
+    thinkingLevel: 'low',
+  });
+  assert.deepEqual(buildGeminiSearchThinkingConfig('gemini-4-carbon'), {
+    thinkingLevel: 'low',
+  });
+  assert.deepEqual(buildGeminiSearchThinkingConfig('gemini-2.5-flash'), { thinkingBudget: 0 });
+  assert.deepEqual(buildGeminiSearchThinkingConfig('gemini-2.5-pro'), { thinkingLevel: 'low' });
+  assert.equal(buildGeminiSearchThinkingConfig('gemini-3.5-flash-lite'), undefined);
+  assert.equal(buildGeminiSearchThinkingConfig('gemini-2.0-flash'), undefined);
+  assert.equal(buildGeminiSearchThinkingConfig('gemini-flash-latest'), undefined);
+
+  clearGatewaySearchCaches();
+  const receivedBodies: Array<Record<string, unknown>> = [];
+  let rejectThinkingOnce = false;
+  const fixture = createServer(async (req, res) => {
+    if (req.method === 'GET' && (req.url ?? '').startsWith('/v1beta/models')) {
+      res
+        .writeHead(200, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify({ models: [] }));
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const body = JSON.parse(Buffer.concat(chunks).toString()) as Record<string, unknown>;
+    receivedBodies.push(body);
+    const genCfg = body.generationConfig as Record<string, unknown> | undefined;
+    if (rejectThinkingOnce && genCfg?.thinkingConfig) {
+      res.writeHead(400, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          error: {
+            code: 400,
+            message: 'Thinking level LOW is not supported for this model.',
+            status: 'INVALID_ARGUMENT',
+          },
+        }),
+      );
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+      JSON.stringify({
+        candidates: [
+          {
+            content: { role: 'model', parts: [{ text: '- Gemini 3.8 Flash release note.' }] },
+            finishReason: 'STOP',
+            groundingMetadata: {
+              groundingChunks: [
+                { web: { uri: 'https://blog.google/gemini', title: 'blog.google' } },
+              ],
+            },
+          },
+        ],
+        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 },
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+  try {
+    const addr = fixture.address();
+    assert.ok(addr && typeof addr === 'object');
+    const config: AppConfig = {
+      gateway: `http://127.0.0.1:${addr.port}/v1beta`,
+      model: 'gemini:gemini-3.8-flash',
+      maxTurns: 1,
+      timeoutMs: 30_000,
+      providers: [
+        {
+          id: 'gemini',
+          name: 'Google Gemini',
+          enabled: true,
+          protocol: 'google-gemini',
+          baseUrl: `http://127.0.0.1:${addr.port}/v1beta`,
+          authScheme: 'none',
+          discovery: 'google-models',
+        },
+      ],
+    };
+    const res = await searchGateway(config, { query: 'Gemini 3.8' }, AbortSignal.timeout(10_000));
+    assert.equal(res.sources[0]?.url, 'https://blog.google/gemini');
+    const firstGenCfg = receivedBodies[0]?.generationConfig as Record<string, unknown> | undefined;
+    const firstThinking = firstGenCfg?.thinkingConfig as Record<string, unknown> | undefined;
+    assert.equal(firstThinking?.thinkingLevel, 'low');
+    assert.equal(firstThinking?.thinkingBudget, undefined);
+
+    // If a model rejects thinkingConfig with HTTP 400, automatically retry without it and remember
+    clearGatewaySearchCaches();
+    receivedBodies.length = 0;
+    rejectThinkingOnce = true;
+    const resRetry = await searchGateway(
+      config,
+      { query: 'Gemini 3.8 retry' },
+      AbortSignal.timeout(10_000),
+    );
+    assert.equal(resRetry.sources[0]?.url, 'https://blog.google/gemini');
+    assert.equal(receivedBodies.length, 2);
+    const secondGenCfg = receivedBodies[1]?.generationConfig as Record<string, unknown> | undefined;
+    assert.equal(secondGenCfg?.thinkingConfig, undefined);
+
+    // Subsequent query skips thinkingConfig immediately (only 1 request)
+    await searchGateway(config, { query: 'Gemini 3.8 cached skip' }, AbortSignal.timeout(10_000));
+    assert.equal(receivedBodies.length, 3);
+  } finally {
+    clearGatewaySearchCaches();
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('Gemini search decouples to discovered minimal-thinking flash-lite, merges multi-segment excerpts, and ranks primary sources first', async () => {
+  assert.equal(
+    pickFastestGeminiSearchModel([
+      'gemini:gemini-3.8-flash',
+      'gemini:gemini-3.6-flash',
+      'gemini:gemini-3.5-flash-lite-tts',
+      'gemini:gemini-3.5-flash-lite',
+      'gemini:gemini-2.5-flash',
+    ]),
+    'gemini-3.5-flash-lite',
+  );
+  assert.equal(
+    pickFastestGeminiSearchModel([
+      'gemini:gemini-3.8-flash',
+      'gemini:gemini-3.6-flash',
+      'gemini:gemini-2.5-flash',
+    ]),
+    'gemini-3.6-flash',
+  );
+
+  const ranked = rankSearchSources([
+    { url: 'https://www.reddit.com/r/LocalLLaMA/post/1', title: 'reddit.com' },
+    { url: 'https://example-blog.test/post', title: 'example-blog.test' },
+    { url: 'https://techcrunch.com/2026/11/30/news', title: 'techcrunch.com' },
+    { url: 'https://openai.com/index/release', title: 'openai.com' },
+  ]);
+  assert.deepEqual(
+    ranked.map((s) => s.title),
+    ['openai.com', 'techcrunch.com', 'example-blog.test', 'reddit.com'],
+  );
+
+  clearGatewaySearchCaches();
+  const requestedModels: string[] = [];
+  const fixture = createServer(async (req, res) => {
+    const url = req.url ?? '';
+    if (req.method === 'GET' && url.startsWith('/v1beta/models')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          models: [
+            {
+              name: 'models/gemini-3.8-flash',
+              displayName: 'Gemini 3.8 Flash',
+              supportedGenerationMethods: ['generateContent'],
+            },
+            {
+              name: 'models/gemini-3.5-flash-lite',
+              displayName: 'Gemini 3.5 Flash-Lite',
+              supportedGenerationMethods: ['generateContent'],
+            },
+          ],
+        }),
+      );
+      return;
+    }
+    const match = /\/models\/([^:]+):generateContent/.exec(url);
+    requestedModels.push(match?.[1] ?? 'unknown');
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+      JSON.stringify({
+        candidates: [
+          {
+            content: { role: 'model', parts: [{ text: 'Summary' }] },
+            finishReason: 'STOP',
+            groundingMetadata: {
+              groundingChunks: [
+                { web: { uri: 'https://www.reddit.com/r/AI/post/1', title: 'reddit.com' } },
+                { web: { uri: 'https://openai.com/index/gpt-6-2', title: 'openai.com' } },
+              ],
+              groundingSupports: [
+                { segment: { text: 'Released on 2026-11-18.' }, groundingChunkIndices: [1] },
+                { segment: { text: 'Adds long-horizon reasoning.' }, groundingChunkIndices: [1] },
+                { segment: { text: 'Community discussion.' }, groundingChunkIndices: [0] },
+              ],
+            },
+          },
+        ],
+        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 },
+      }),
+    );
+  });
+
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+  try {
+    const addr = fixture.address();
+    assert.ok(addr && typeof addr === 'object');
+    const config: AppConfig = {
+      gateway: `http://127.0.0.1:${addr.port}/v1beta`,
+      model: 'gemini:gemini-3.8-flash',
+      maxTurns: 1,
+      timeoutMs: 30_000,
+      providers: [
+        {
+          id: 'gemini',
+          name: 'Google Gemini',
+          enabled: true,
+          protocol: 'google-gemini',
+          baseUrl: `http://127.0.0.1:${addr.port}/v1beta`,
+          authScheme: 'none',
+          discovery: 'google-models',
+        },
+      ],
+    };
+    const res = await searchGateway(
+      config,
+      { query: 'OpenAI GPT-6.2' },
+      AbortSignal.timeout(10_000),
+    );
+    assert.deepEqual(requestedModels, ['gemini-3.5-flash-lite']);
+    assert.deepEqual(res.sources, [
+      {
+        url: 'https://openai.com/index/gpt-6-2',
+        title: 'openai.com',
+        excerpt: 'Released on 2026-11-18. Adds long-horizon reasoning.',
+      },
+      {
+        url: 'https://www.reddit.com/r/AI/post/1',
+        title: 'reddit.com',
+        excerpt: 'Community discussion.',
+      },
+    ]);
+  } finally {
+    clearGatewaySearchCaches();
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('auto mode cools down failed backends and falls back from Tavily/Brave failures to model-hosted search', async () => {
+  clearGatewaySearchCaches();
+  const hits: string[] = [];
+  const fixture = createServer(async (req, res) => {
+    const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (reqUrl.pathname === '/searx/search') {
+      hits.push('searxng');
+      res
+        .writeHead(503, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify({ error: 'down' }));
+      return;
+    }
+    if (reqUrl.pathname === '/tavily/search') {
+      hits.push('tavily');
+      res
+        .writeHead(429, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify({ error: { message: 'quota exceeded' } }));
+      return;
+    }
+    if (reqUrl.pathname === '/v1/messages') {
+      hits.push('model');
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          content: [
+            { type: 'server_tool_use', name: 'web_search' },
+            {
+              type: 'web_search_tool_result',
+              content: [{ url: 'https://openai.com/news', title: 'OpenAI News' }],
+            },
+          ],
+        }),
+      );
+      return;
+    }
+    res.writeHead(404).end();
+  });
+
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+  const addr = fixture.address();
+  assert.ok(addr && typeof addr === 'object');
+  const origin = `http://127.0.0.1:${addr.port}`;
+  const prevTavily = process.env.TAVILY_API_KEY;
+  process.env.TAVILY_API_KEY = 'tvly-cooldown-test';
+
+  try {
+    const config: AppConfig = {
+      gateway: origin,
+      model: 'fixture-model',
+      maxTurns: 1,
+      timeoutMs: 30_000,
+      webSearch: {
+        provider: 'auto',
+        searxngUrl: `${origin}/searx`,
+      },
+    };
+    const opts = { tavilyEndpoint: `${origin}/tavily/search` };
+
+    // First query: SearXNG 503 -> Tavily 429 -> falls back to model-hosted search
+    const r1 = await searchGateway(
+      config,
+      { query: 'first query' },
+      AbortSignal.timeout(10_000),
+      opts,
+    );
+    assert.equal(r1.sources[0]?.url, 'https://openai.com/news');
+    assert.deepEqual(hits, ['searxng', 'tavily', 'model']);
+
+    // Second query: both SearXNG and Tavily are on cooldown -> goes straight to model-hosted search
+    const r2 = await searchGateway(
+      config,
+      { query: 'second query' },
+      AbortSignal.timeout(10_000),
+      opts,
+    );
+    assert.equal(r2.sources[0]?.url, 'https://openai.com/news');
+    assert.deepEqual(hits, ['searxng', 'tavily', 'model', 'model']);
+  } finally {
+    clearGatewaySearchCaches();
+    if (prevTavily === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = prevTavily;
     fixture.closeAllConnections();
     await new Promise<void>((resolve) => fixture.close(() => resolve()));
   }

@@ -4,7 +4,7 @@
  * @updated 2026-11-30T14:25:00+08:00
  */
 import type { AsyncLocalStorage } from 'node:async_hooks';
-import type { createSdkMcpServer } from '@anthropic-ai/claude-agent-sdk';
+import type { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import type { z } from 'zod';
 import type { RunScope } from '../../../../shared/run-scope.js';
 import type {
@@ -32,11 +32,14 @@ import type { ScheduleService } from '../../schedules/service.js';
 export type McpTools = NonNullable<Parameters<typeof createSdkMcpServer>[0]['tools']>;
 export type ParseMcpInput = (input: Record<string, unknown>) => Record<string, unknown>;
 
+export type CustomToolExtras = Parameters<typeof tool>[4];
+
 export type CustomToolRegistrar = <S extends z.ZodRawShape>(
   name: string,
   description: string,
   schema: S,
   handler: (args: z.infer<z.ZodObject<S>>, id: string, sdkPromptId?: string) => Promise<unknown>,
+  extras?: CustomToolExtras,
 ) => McpTools[number];
 
 export interface RunMcpToolHost {

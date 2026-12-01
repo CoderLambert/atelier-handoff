@@ -22,6 +22,14 @@ import { lookupWeather, weatherLocation } from '../../../weather.js';
 import { describeTaskPlanTool, taskPlanSteps } from '../task-plan-guidance.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
+const READ_ONLY_LOCAL_ANNOTATIONS = {
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+} as const;
+
+const READ_ONLY_OPEN_WORLD_ANNOTATIONS = {
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+} as const;
+
 export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolRegistration) {
   const { custom, mcpTools, path, reason } = registration;
   const proposal = host.run.purpose === 'plan-proposal';
@@ -71,12 +79,14 @@ export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolReg
         'List a project directory. Excludes private settings, secrets, links, and dependencies. Paths are project-relative.',
         { path: z.string().default('') },
         async (args) => listProjectFiles(workingDirectory, args.path),
+        READ_ONLY_LOCAL_ANNOTATIONS,
       ),
       custom(
         'search_files',
         'Search project UTF-8 text for a literal substring. Returns matching relative paths, line numbers, and snippets; output limits are explicit.',
         { query: z.string().min(1).max(200) },
         async (args) => searchProject(workingDirectory, args.query, toolSignal()),
+        READ_ONLY_LOCAL_ANNOTATIONS,
       ),
       custom(
         'publish_artifact',
@@ -167,21 +177,24 @@ export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolReg
           nextOffset: offset + limit < output.length ? offset + limit : null,
         };
       },
+      READ_ONLY_LOCAL_ANNOTATIONS,
     ),
   );
   if (allowed('search'))
     mcpTools.push(
       custom(
         'web_search',
-        'Search public web pages through the configured web search backend or model gateway. Prefer open-web search (omit domain) for news or general research; pass domain only when restricting to one site (e.g. github.com). For recent news or releases, include the current year/month in query, set timeRange (day/week/month/year) and topic (news/general), and for international tech/releases consider parallel Chinese + English queries. Pair with web_fetch when full-page details are needed. Report only verified URLs and dates from sources; if sources is empty, state nothing was found instead of guessing.',
+        'Search public web pages through the configured web search backend or model gateway. Prefer open-web search (omit domain) for news or general research; pass domain only when restricting to one site (e.g. github.com). For recent news or releases, include the current year/month in query and set timeRange (day/week/month/year) and topic (news/general). When researching multiple entities or topics (e.g. multiple vendors or products), emit all independent web_search calls in parallel in the very first turn instead of probing one by one. Pair with web_fetch on primary/official URLs (avoid low-signal forums/aggregators) when full-page details are needed. Report only verified URLs and dates from sources; if sources is empty, state nothing was found instead of guessing.',
         gatewaySearchArgs,
         async (args) => searchGateway(run.config, args, toolSignal()),
+        READ_ONLY_OPEN_WORLD_ANNOTATIONS,
       ),
       custom(
         'web_fetch',
         'Fetch and extract readable text from a public http/https web page URL (such as a URL returned by web_search) to verify full details like API docs, changelogs, pricing, or release notes. Blocks local and private network addresses.',
         webFetchArgs,
         async (args) => fetchPublicWebPage(args, toolSignal()),
+        READ_ONLY_OPEN_WORLD_ANNOTATIONS,
       ),
     );
   if (!native && run.mode === 'edit' && allowed('write'))
@@ -296,6 +309,7 @@ export function registerWeatherAndCommand(host: RunMcpToolHost, registration: To
         'Read current weather and a three-day forecast from wttr.in. Only the requested place is sent to the provider. Report the matched place and ask for clarification if it does not match.',
         { location: weatherLocation },
         async (args) => lookupWeather(args.location, toolSignal()),
+        READ_ONLY_OPEN_WORLD_ANNOTATIONS,
       ),
     );
   if (!native && run.mode === 'edit' && allowed('command') && commandsAvailable())

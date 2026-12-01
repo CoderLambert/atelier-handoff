@@ -107,15 +107,23 @@ const GOOGLE_GROUNDING_REDIRECT_PREFIX = '/grounding-api-redirect/';
 const SEARCH_CACHE_TTL_MS = 5 * 60_000;
 const SEARCH_CACHE_MAX_ENTRIES = 64;
 const FAILED_MODEL_COOLDOWN_MS = 10 * 60_000;
+const FAILED_BACKEND_COOLDOWN_MS = 60_000;
 const DISCOVERED_FLASH_TTL_MS = 30 * 60_000;
 
 const searchResultCache = new Map<string, { expiresAt: number; result: GatewaySearchResult }>();
 const failedSearchModels = new Map<string, number>();
-const discoveredGeminiFlashCache = new Map<string, { expiresAt: number; modelId: string | null }>();
+const failedSearchBackends = new Map<string, number>();
+const thinkingConfigUnsupportedModels = new Set<string>();
+const discoveredGeminiFlashCache = new Map<
+  string,
+  { expiresAt: number; latestFlash: string | null; fastestSearch: string | null }
+>();
 
 export function clearGatewaySearchCaches(): void {
   searchResultCache.clear();
   failedSearchModels.clear();
+  failedSearchBackends.clear();
+  thinkingConfigUnsupportedModels.clear();
   discoveredGeminiFlashCache.clear();
 }
 
@@ -224,6 +232,20 @@ function isModelOnCooldown(baseUrl: string, modelId: string): boolean {
 
 function markModelFailed(baseUrl: string, modelId: string): void {
   failedSearchModels.set(`${baseUrl}|${modelId}`, Date.now() + FAILED_MODEL_COOLDOWN_MS);
+}
+
+function isBackendOnCooldown(backendKey: string): boolean {
+  const expiresAt = failedSearchBackends.get(backendKey);
+  if (expiresAt === undefined) return false;
+  if (expiresAt <= Date.now()) {
+    failedSearchBackends.delete(backendKey);
+    return false;
+  }
+  return true;
+}
+
+function markBackendFailed(backendKey: string): void {
+  failedSearchBackends.set(backendKey, Date.now() + FAILED_BACKEND_COOLDOWN_MS);
 }
 
 function readCachedSearch(key: string): GatewaySearchResult | undefined {
@@ -420,14 +442,102 @@ export function isGoogleGroundingRedirectUrl(rawUrl: string): boolean {
   }
 }
 
+const PRIMARY_AUTHORITY_DOMAINS = new Set([
+  'openai.com',
+  'anthropic.com',
+  'claude.com',
+  'blog.google',
+  'deepmind.google',
+  'ai.google.dev',
+  'deepseek.com',
+  'qwen.ai',
+  'qwenlm.github.io',
+  'aliyun.com',
+  'alibabacloud.com',
+  'meta.com',
+  'ai.meta.com',
+  'x.ai',
+  'mistral.ai',
+  'cohere.com',
+  'github.com',
+  'arxiv.org',
+  'huggingface.co',
+  'pytorch.org',
+  'nodejs.org',
+  'developer.mozilla.org',
+]);
+
+const AUTHORITATIVE_NEWS_DOMAINS = new Set([
+  'reuters.com',
+  'bloomberg.com',
+  'apnews.com',
+  'techcrunch.com',
+  'theverge.com',
+  'arstechnica.com',
+  'wired.com',
+  'venturebeat.com',
+  'theinformation.com',
+  'wsj.com',
+  'ft.com',
+  'cnbc.com',
+  'bbc.com',
+  'nytimes.com',
+  'thenewstack.io',
+  '36kr.com',
+  'jiqizhixin.com',
+  'qbitai.com',
+  'infoq.cn',
+]);
+
+const LOW_SIGNAL_DOMAINS = new Set([
+  'reddit.com',
+  'quora.com',
+  'pinterest.com',
+  'sohu.com',
+  'baijiahao.baidu.com',
+  'csdn.net',
+]);
+
+function matchesDomainSet(host: string, set: ReadonlySet<string>): boolean {
+  if (set.has(host)) return true;
+  for (const domain of set) {
+    if (host.endsWith(`.${domain}`)) return true;
+  }
+  return false;
+}
+
+function authorityTier(rawUrl: string): number {
+  const host = hostnameOf(rawUrl);
+  if (!host) return 0;
+  if (matchesDomainSet(host, LOW_SIGNAL_DOMAINS)) return -2;
+  if (
+    matchesDomainSet(host, PRIMARY_AUTHORITY_DOMAINS) ||
+    /^(?:docs|blog|api-docs|platform|developer|developers|research|newsroom)\./u.test(host) ||
+    /\.(?:gov|edu)(?:\.[a-z]{2})?$/u.test(host)
+  ) {
+    return 2;
+  }
+  if (matchesDomainSet(host, AUTHORITATIVE_NEWS_DOMAINS)) return 1;
+  return 0;
+}
+
+export function rankSearchSources(
+  sources: Iterable<GatewaySearchSource>,
+  limit = 12,
+): GatewaySearchSource[] {
+  const list = [...sources];
+  list.sort((a, b) => authorityTier(b.url) - authorityTier(a.url));
+  return list.slice(0, limit);
+}
+
 async function defaultResolveGoogleRedirect(
   redirectUrl: string,
   signal: AbortSignal,
 ): Promise<string | undefined> {
-  const timeoutSignal = AbortSignal.any([signal, AbortSignal.timeout(3000)]);
-  const tryMethod = async (method: 'HEAD' | 'GET'): Promise<string | undefined> => {
+  const attempt = async (timeoutMs: number): Promise<string | undefined> => {
+    const timeoutSignal = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
     const response = await fetch(redirectUrl, {
-      method,
+      method: 'GET',
       redirect: 'manual',
       signal: timeoutSignal,
     });
@@ -441,12 +551,52 @@ async function defaultResolveGoogleRedirect(
     }
   };
   try {
-    const fromHead = await tryMethod('HEAD');
-    if (fromHead) return fromHead;
-    return await tryMethod('GET');
+    const first = await attempt(3500);
+    if (first) return first;
+  } catch {
+    if (signal.aborted) return undefined;
+  }
+  try {
+    return await attempt(1500);
   } catch {
     return undefined;
   }
+}
+
+export function supportsMinimalOrOffThinking(modelId: string): boolean {
+  const normalized = modelId.includes(':') ? modelId.slice(modelId.indexOf(':') + 1) : modelId;
+  if (/flash-lite/iu.test(normalized)) return true;
+  if (/^gemini-2\.5-flash(?:$|[-.])/iu.test(normalized)) return true;
+  if (/^gemini-3(?:\.[0-6])?-flash(?:$|[-.])/iu.test(normalized)) return true;
+  return false;
+}
+
+export function buildGeminiSearchThinkingConfig(
+  modelId: string,
+): { thinkingLevel: 'minimal' | 'low' } | { thinkingBudget: 0 } | undefined {
+  const normalized = modelId.includes(':') ? modelId.slice(modelId.indexOf(':') + 1) : modelId;
+  // Flash-Lite models default to minimal/off thinking; keep their native minimum.
+  if (/flash-lite/iu.test(normalized)) {
+    return undefined;
+  }
+  // Gemini 3.0 - 3.6 Flash officially support thinkingLevel: 'minimal'.
+  if (/^gemini-3(?:\.[0-6])?-flash(?:$|[-.])/iu.test(normalized)) {
+    return { thinkingLevel: 'minimal' };
+  }
+  // Gemini 3.7+, Gemini 4+, and Pro models support thinkingLevel: 'low' as minimum.
+  if (/^gemini-(?:[3-9]|\d{2,})(?:\.\d+)?(?=$|[-.])/iu.test(normalized)) {
+    return { thinkingLevel: 'low' };
+  }
+  if (/^gemini-2\.5(?=$|[-.])/iu.test(normalized)) {
+    return /flash/iu.test(normalized) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' };
+  }
+  return undefined;
+}
+
+function isThinkingConfigRejection(error: unknown): boolean {
+  if (!APICallError.isInstance(error) || error.statusCode !== 400) return false;
+  const detail = `${error.message ?? ''} ${error.responseBody ?? ''}`;
+  return /\bthinking\b/iu.test(detail);
 }
 
 export function pickLatestGeminiFlashModel(modelIds: readonly string[]): string | undefined {
@@ -488,31 +638,80 @@ export function pickLatestGeminiFlashModel(modelIds: readonly string[]): string 
   return scored[0]?.id;
 }
 
-async function discoverLatestGeminiFlash(
+export function pickFastestGeminiSearchModel(modelIds: readonly string[]): string | undefined {
+  const excludedPattern = /(?:embedding|image|audio|tts|live|robotics|computer-use|vision|aqa)/iu;
+  const flashPattern = /^gemini-(\d+(?:\.\d+)?)-flash(?:$|[-.])/iu;
+  const scored: Array<{
+    id: string;
+    tier: number;
+    major: number;
+    minor: number;
+    isPreview: boolean;
+  }> = [];
+
+  for (const rawId of modelIds) {
+    const id = rawId.includes(':') ? rawId.slice(rawId.indexOf(':') + 1) : rawId;
+    if (excludedPattern.test(id)) continue;
+    if (!supportsMinimalOrOffThinking(id)) continue;
+    const match = flashPattern.exec(id);
+    if (!match?.[1]) continue;
+    const [majorStr, minorStr = '0'] = match[1].split('.');
+    const major = Number(majorStr);
+    const minor = Number(minorStr);
+    if (!Number.isFinite(major) || !Number.isFinite(minor)) continue;
+    const isLite = /lite/iu.test(id);
+    // Prefer Gemini 3+ flash-lite (default minimal) > Gemini 3.0-3.6 flash (minimal) > Gemini 2.5 flash-lite/flash (off/budget 0)
+    const tier = major >= 3 ? (isLite ? 3 : 2) : isLite ? 1 : 0;
+    scored.push({
+      id,
+      tier,
+      major,
+      minor,
+      isPreview: /(?:preview|exp|beta|alpha)/iu.test(id),
+    });
+  }
+
+  scored.sort((a, b) => {
+    if (a.tier !== b.tier) return b.tier - a.tier;
+    if (a.major !== b.major) return b.major - a.major;
+    if (a.minor !== b.minor) return b.minor - a.minor;
+    if (a.isPreview !== b.isPreview) return a.isPreview ? 1 : -1;
+    return a.id.length - b.id.length;
+  });
+  return scored[0]?.id;
+}
+
+async function discoverGeminiSearchModels(
   config: AppConfig,
   target: ResolvedModelTarget,
   signal: AbortSignal,
-): Promise<string | undefined> {
+): Promise<{ latestFlash?: string; fastestSearch?: string }> {
   const cacheKey = `${target.baseUrl}|${target.providerId ?? ''}`;
   const cached = discoveredGeminiFlashCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
-    return cached.modelId ?? undefined;
+    return {
+      latestFlash: cached.latestFlash ?? undefined,
+      fastestSearch: cached.fastestSearch ?? undefined,
+    };
   }
   const provider = (config.providers ?? []).find((p) => p.id === target.providerId);
   if (!provider || provider.discovery !== 'google-models') {
-    return undefined;
+    return {};
   }
   try {
     const discoverySignal = AbortSignal.any([signal, AbortSignal.timeout(2500)]);
     const discovered = await discoverSingleProvider(provider, discoverySignal);
-    const picked = pickLatestGeminiFlashModel(discovered.models.map((m) => m.id));
+    const ids = discovered.models.map((m) => m.id);
+    const latestFlash = pickLatestGeminiFlashModel(ids);
+    const fastestSearch = pickFastestGeminiSearchModel(ids);
     discoveredGeminiFlashCache.set(cacheKey, {
       expiresAt: Date.now() + DISCOVERED_FLASH_TTL_MS,
-      modelId: picked ?? null,
+      latestFlash: latestFlash ?? null,
+      fastestSearch: fastestSearch ?? null,
     });
-    return picked;
+    return { latestFlash, fastestSearch };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -532,17 +731,23 @@ async function resolveGeminiSearchCandidates(
   // Layer 1: Explicit user override in AppConfig.webSearch.model
   add(config.webSearch?.model);
 
-  // Layer 2: Same-generation flash derivation & dynamic /v1beta/models latest flash
+  // Layer 2: Prefer minimal/zero-thinking Flash models discovered from the account's /v1beta/models
   const primary = target.upstreamModelId;
   const primaryIsFlash = /flash/iu.test(primary) && !/(?:image|audio|tts)/iu.test(primary);
-  if (primaryIsFlash) {
+  if (primaryIsFlash && supportsMinimalOrOffThinking(primary)) {
+    add(primary);
+  } else if (primaryIsFlash) {
+    // Models like gemini-3.8-flash require thinkingLevel 'low'; prefer an available minimal/off Flash model first.
+    const discovered = await discoverGeminiSearchModels(config, target, signal);
+    add(discovered.fastestSearch);
     add(primary);
   } else {
     if (/-pro(?=$|[-.])/iu.test(primary)) {
       add(primary.replace(/-pro(?=$|[-.])/iu, '-flash'));
     }
-    const discoveredFlash = await discoverLatestGeminiFlash(config, target, signal);
-    add(discoveredFlash);
+    const discovered = await discoverGeminiSearchModels(config, target, signal);
+    add(discovered.fastestSearch);
+    add(discovered.latestFlash);
     add('gemini-flash-latest');
     add(primary);
   }
@@ -686,7 +891,7 @@ async function searchWithSearxng(
     ...(timeRange ? { timeRange } : {}),
     ...(topic === 'news' ? { topic } : {}),
     searchedAt,
-    sources: [...sources.values()].slice(0, 12),
+    sources: rankSearchSources(sources.values(), 12),
     ...(sources.size ? {} : { message: emptySearchMessage('SearXNG', domain) }),
   };
 }
@@ -737,7 +942,7 @@ async function searchWithTavily(
     ...(timeRange ? { timeRange } : {}),
     ...(topic === 'news' ? { topic } : {}),
     searchedAt,
-    sources: [...sources.values()].slice(0, 12),
+    sources: rankSearchSources(sources.values(), 12),
     ...(sources.size ? {} : { message: emptySearchMessage('Tavily', domain) }),
   };
 }
@@ -791,7 +996,7 @@ async function searchWithBrave(
     ...(domain ? { domain } : {}),
     ...(timeRange ? { timeRange } : {}),
     searchedAt,
-    sources: [...sources.values()].slice(0, 12),
+    sources: rankSearchSources(sources.values(), 12),
     ...(sources.size ? {} : { message: emptySearchMessage('Brave', domain) }),
   };
 }
@@ -808,7 +1013,7 @@ function buildHostedSearchPrompt(
     : '联网搜索以下内容，并返回可核对的原始网页来源。';
   const recency = timeRange ? `优先检索最近 ${TIME_RANGE_ZH[timeRange]} 内的最新信息。` : '';
   const channel = topic === 'news' ? '重点关注近期权威新闻、官方公告与版本发布动态。' : '';
-  return `当前日期：${searchedAt}。${scope}${recency}${channel}\n用户查询：${query}`;
+  return `当前日期：${searchedAt}。${scope}${recency}${channel}请用 3-5 条极简要点列出最相关的核实事实与日期，不要展开长文。\n用户查询：${query}`;
 }
 
 async function searchWithGoogleGemini(
@@ -836,24 +1041,55 @@ async function searchWithGoogleGemini(
 
   for (let i = 0; i < candidates.length; i++) {
     const modelId = candidates[i]!;
-    try {
-      result = await generateText({
+    const thinkingCacheKey = `${target.baseUrl}|${modelId}`;
+    const thinkingConfig = thinkingConfigUnsupportedModels.has(thinkingCacheKey)
+      ? undefined
+      : buildGeminiSearchThinkingConfig(modelId);
+    const runGeminiCall = (cfg: ReturnType<typeof buildGeminiSearchThinkingConfig>) =>
+      generateText({
         model: google(modelId),
         tools: {
           google_search: google.tools.googleSearch({}),
         },
-        providerOptions: {
-          google: {
-            thinkingConfig: { thinkingBudget: 0 },
-          },
-        },
+        ...(cfg
+          ? {
+              providerOptions: {
+                google: {
+                  thinkingConfig: cfg,
+                },
+              },
+            }
+          : {}),
         prompt: buildHostedSearchPrompt(query, domain, timeRange, topic, searchedAt),
-        maxOutputTokens: 512,
+        // Gemini counts thinking tokens inside maxOutputTokens; leave headroom so low thinking
+        // does not truncate output text / groundingSupports excerpts.
+        maxOutputTokens: 1024,
         abortSignal: signal,
       });
+    try {
+      result = await runGeminiCall(thinkingConfig);
       break;
     } catch (error) {
       signal.throwIfAborted();
+      if (thinkingConfig && isThinkingConfigRejection(error)) {
+        thinkingConfigUnsupportedModels.add(thinkingCacheKey);
+        try {
+          result = await runGeminiCall(undefined);
+          break;
+        } catch (retryError) {
+          signal.throwIfAborted();
+          lastError = retryError;
+          const canFallback =
+            i < candidates.length - 1 &&
+            APICallError.isInstance(retryError) &&
+            (retryError.statusCode === 404 || retryError.statusCode === 400);
+          if (canFallback) {
+            markModelFailed(target.baseUrl, modelId);
+            continue;
+          }
+          break;
+        }
+      }
       lastError = error;
       const canFallback =
         i < candidates.length - 1 &&
@@ -881,8 +1117,8 @@ async function searchWithGoogleGemini(
 
   signal.throwIfAborted();
 
-  // Extract groundingSupports excerpts indexed by groundingChunk index
-  const excerptByChunkIndex = new Map<number, string>();
+  // Extract and merge multi-segment groundingSupports excerpts indexed by groundingChunk index
+  const segmentsByChunkIndex = new Map<number, string[]>();
   const googleMeta = result.providerMetadata?.google;
   const groundingMeta =
     isRecord(googleMeta) && isRecord(googleMeta.groundingMetadata)
@@ -894,11 +1130,19 @@ async function searchWithGoogleGemini(
       const text = typeof support.segment.text === 'string' ? support.segment.text.trim() : '';
       if (!text || !Array.isArray(support.groundingChunkIndices)) continue;
       for (const idx of support.groundingChunkIndices) {
-        if (typeof idx === 'number' && !excerptByChunkIndex.has(idx)) {
-          excerptByChunkIndex.set(idx, text);
+        if (typeof idx !== 'number') continue;
+        const list = segmentsByChunkIndex.get(idx) ?? [];
+        if (list.length < 3 && !list.includes(text)) {
+          list.push(text);
+          segmentsByChunkIndex.set(idx, list);
         }
       }
     }
+  }
+  const excerptByChunkIndex = new Map<number, string>();
+  for (const [idx, segments] of segmentsByChunkIndex) {
+    const joined = segments.join(' ').trim();
+    if (joined) excerptByChunkIndex.set(idx, joined.slice(0, 600));
   }
 
   const rawCandidates: Array<{ url: string; title?: string; excerpt?: string }> = [];
@@ -926,7 +1170,7 @@ async function searchWithGoogleGemini(
     }
   }
 
-  const bounded = rawCandidates.slice(0, 12);
+  const bounded = rawCandidates.slice(0, 10);
   const resolvedUrls = await Promise.all(
     bounded.map(async (item) => {
       if (isGoogleGroundingRedirectUrl(item.url)) {
@@ -946,7 +1190,7 @@ async function searchWithGoogleGemini(
     ...(domain ? { domain } : {}),
     ...(timeRange ? { timeRange } : {}),
     searchedAt,
-    sources: [...sources.values()].slice(0, 12),
+    sources: rankSearchSources(sources.values(), 10),
     ...(sources.size ? {} : { message: emptySearchMessage(undefined, domain) }),
   };
 }
@@ -1025,7 +1269,7 @@ async function searchWithOpenAIResponses(
     ...(domain ? { domain } : {}),
     ...(timeRange ? { timeRange } : {}),
     searchedAt,
-    sources: [...sources.values()].slice(0, 12),
+    sources: rankSearchSources(sources.values(), 12),
     ...(sources.size ? {} : { message: emptySearchMessage(undefined, domain) }),
   };
 }
@@ -1112,7 +1356,7 @@ async function searchWithAnthropic(
     ...(domain ? { domain } : {}),
     ...(timeRange ? { timeRange } : {}),
     searchedAt,
-    sources: [...sources.values()].slice(0, 12),
+    sources: rankSearchSources(sources.values(), 12),
     ...(sources.size ? {} : { message: emptySearchMessage(undefined, domain) }),
   };
 }
@@ -1265,60 +1509,92 @@ export async function searchGateway(
     );
   }
   if (mode === 'auto') {
-    let searxEmptyResult: GatewaySearchResult | undefined;
-    let searxError: unknown;
+    const standaloneBackends: Array<{
+      key: string;
+      execute: () => Promise<GatewaySearchResult>;
+    }> = [];
     if (searxngUrl) {
-      try {
-        const searxResult = await runWithCache(`searxng:${searxngUrl}`, () =>
-          searchWithSearxng(
-            searxngUrl,
-            query,
-            domain,
-            timeRange,
-            effectiveTopic,
-            searchedAt,
-            requestSignal,
+      const scope = `searxng:${searxngUrl}`;
+      standaloneBackends.push({
+        key: scope,
+        execute: () =>
+          runWithCache(scope, () =>
+            searchWithSearxng(
+              searxngUrl,
+              query,
+              domain,
+              timeRange,
+              effectiveTopic,
+              searchedAt,
+              requestSignal,
+            ),
           ),
-        );
-        if (searxResult.sources.length > 0) return searxResult;
-        searxEmptyResult = searxResult;
-      } catch (error) {
-        requestSignal.throwIfAborted();
-        searxError = error;
-      }
+      });
     }
     if (tavilyKey) {
-      return runWithCache(`tavily:${options.tavilyEndpoint ?? DEFAULT_TAVILY_ENDPOINT}`, () =>
-        searchWithTavily(
-          tavilyKey,
-          query,
-          domain,
-          timeRange,
-          effectiveTopic,
-          searchedAt,
-          requestSignal,
-          options.tavilyEndpoint,
-        ),
-      );
+      const scope = `tavily:${options.tavilyEndpoint ?? DEFAULT_TAVILY_ENDPOINT}`;
+      standaloneBackends.push({
+        key: scope,
+        execute: () =>
+          runWithCache(scope, () =>
+            searchWithTavily(
+              tavilyKey,
+              query,
+              domain,
+              timeRange,
+              effectiveTopic,
+              searchedAt,
+              requestSignal,
+              options.tavilyEndpoint,
+            ),
+          ),
+      });
     }
     if (braveKey) {
-      return runWithCache(`brave:${options.braveEndpoint ?? DEFAULT_BRAVE_ENDPOINT}`, () =>
-        searchWithBrave(
-          braveKey,
-          query,
-          domain,
-          timeRange,
-          searchedAt,
-          requestSignal,
-          options.braveEndpoint,
-        ),
-      );
+      const scope = `brave:${options.braveEndpoint ?? DEFAULT_BRAVE_ENDPOINT}`;
+      standaloneBackends.push({
+        key: scope,
+        execute: () =>
+          runWithCache(scope, () =>
+            searchWithBrave(
+              braveKey,
+              query,
+              domain,
+              timeRange,
+              searchedAt,
+              requestSignal,
+              options.braveEndpoint,
+            ),
+          ),
+      });
     }
-    if (resolveSearchTarget(config)) {
+
+    const hasModelFallback = Boolean(resolveSearchTarget(config));
+    let lastEmptyResult: GatewaySearchResult | undefined;
+    let lastError: unknown;
+
+    for (let i = 0; i < standaloneBackends.length; i++) {
+      const backend = standaloneBackends[i]!;
+      const hasSubsequentFallback = i < standaloneBackends.length - 1 || hasModelFallback;
+      if (hasSubsequentFallback && isBackendOnCooldown(backend.key)) {
+        continue;
+      }
+      try {
+        const result = await backend.execute();
+        if (result.sources.length > 0) return result;
+        lastEmptyResult = result;
+      } catch (error) {
+        requestSignal.throwIfAborted();
+        markBackendFailed(backend.key);
+        lastError = error;
+      }
+    }
+
+    if (hasModelFallback) {
       return runModelHostedSearch();
     }
-    if (searxEmptyResult) return searxEmptyResult;
-    if (searxError) throw searxError;
+    if (lastEmptyResult) return lastEmptyResult;
+    if (lastError) throw lastError;
   }
 
   // Layer 2: Model-hosted search fallback (Gemini / OpenAI / Anthropic / DeepSeek auto-borrow)

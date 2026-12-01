@@ -60,6 +60,7 @@ function createCustomTool(
     description: string,
     schema: S,
     handler: (args: z.infer<z.ZodObject<S>>, id: string, sdkPromptId?: string) => Promise<unknown>,
+    extras?: Parameters<typeof tool>[4],
   ) => {
     const fullName = `mcp__${server}__${name}`;
     const inputSchema = z.strictObject(schema);
@@ -112,6 +113,7 @@ function createCustomTool(
           sendInsertion();
         }
       },
+      extras,
     );
   };
   return custom;
