@@ -1,7 +1,7 @@
 /**
  * @file 定义模型目录发现与全局网关配置契约。
- * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托及应用运行配置类型。
- * @updated 2026-11-30T08:42:00-06:00
+ * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托、多 ProviderEndpoint 配置及应用运行配置类型。
+ * @updated 2026-12-01T00:16:00-06:00
  */
 import { z } from 'zod';
 import {
@@ -10,6 +10,7 @@ import {
   resolveModelProfile,
   type ReasoningEffort,
 } from './model-profiles.js';
+import type { ProviderEndpoint } from './providers.js';
 
 export {
   autoCompactWindowForProfile,
@@ -24,6 +25,21 @@ export {
   type ToolChoiceInThinking,
   type WebSearchProtocol,
 } from './model-profiles.js';
+
+export {
+  isLoopbackHostname,
+  isSafeProviderEndpointUrl,
+  parseProviderModelRef,
+  providerAuthSchemes,
+  providerDiscoveryModes,
+  providerEndpointIdSchema,
+  providerEndpointSchema,
+  providerProtocols,
+  type ProviderAuthScheme,
+  type ProviderDiscoveryMode,
+  type ProviderEndpoint,
+  type ProviderProtocol,
+} from './providers.js';
 
 export const modelCapabilitiesSchema = z.object({
   imageInput: z.boolean().optional(),
@@ -83,7 +99,8 @@ export const gatewayModelSchema = z.object({
   displayName: z.string().min(1).max(200).optional(),
   supportedEfforts: z.array(z.enum(reasoningEfforts)).optional(),
   capabilities: modelCapabilitiesSchema.optional(),
-  source: z.literal('magpie').optional(),
+  source: z.enum(['magpie', 'provider']).optional(),
+  providerId: z.string().max(64).optional(),
   provider: z.string().max(200).optional(),
   effort: z.string().max(40).optional(),
   serviceTier: z.string().max(40).optional(),
@@ -114,6 +131,7 @@ export const gatewayModelCatalogSchema = z.object({
     routes: modelDiscoverySourceSchema,
     codex: modelDiscoverySourceSchema,
     magpie: modelDiscoverySourceSchema.optional(),
+    providers: z.record(z.string(), modelDiscoverySourceSchema).optional(),
   }),
 });
 
@@ -124,6 +142,7 @@ export interface AppConfig {
   managedGateway?: boolean;
   managedGatewayRouteId?: string;
   magpieEnabled?: boolean;
+  providers?: ProviderEndpoint[];
   model: string;
   effort?: ReasoningEffort;
   limitExecution?: boolean;

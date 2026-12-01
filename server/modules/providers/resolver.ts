@@ -1,19 +1,28 @@
 /**
  * @file 统一解析模型调用目标、端点地址、认证令牌与能力画像。
- * @implementation 收口 Shunt/Magpie/外部网关的路由与令牌选择，避免业务模块散落网关前缀判断，为后续接入 LiteLLM 等多 Provider 留出边界。
- * @updated 2026-11-30T08:42:00-06:00
+ * @implementation 支持多 ProviderEndpoint（含 LiteLLM、直连厂商）、Magpie 与 Shunt 路由解析，并提供标准化的 Messages、Chat Completions 与模型发现端点拼接。
+ * @updated 2026-12-01T00:16:00-06:00
  */
-import { resolveModelProfile, type AppConfig, type ModelProfile } from '../../../shared/types.js';
+import {
+  isSafeProviderEndpointUrl,
+  parseProviderModelRef,
+  resolveModelProfile,
+  type AppConfig,
+  type ModelProfile,
+  type ProviderAuthScheme,
+  type ProviderEndpoint,
+  type ProviderProtocol,
+} from '../../../shared/types.js';
 import { magpieModel } from '../../magpie-models.js';
 
-export type ProviderAuthScheme = 'bearer' | 'x-api-key';
-export type ProviderProtocol = 'anthropic-messages';
-export type ProviderKind = 'shunt' | 'magpie' | 'external';
+export type { ProviderAuthScheme, ProviderProtocol };
+export type ProviderKind = 'shunt' | 'magpie' | 'provider' | 'external';
 
 export interface ResolvedModelTarget {
   readonly rawModelId: string;
   readonly upstreamModelId: string;
   readonly providerKind: ProviderKind;
+  readonly providerId?: string;
   readonly protocol: ProviderProtocol;
   readonly baseUrl: string;
   readonly authScheme: ProviderAuthScheme;
@@ -41,7 +50,16 @@ export function resolveGatewayToken(
   );
 }
 
-export function resolveMessagesEndpoint(baseUrl: string): URL | undefined {
+export function resolveProviderToken(
+  endpoint: Pick<ProviderEndpoint, 'authScheme' | 'apiKeyEnv'>,
+): string {
+  if (endpoint.authScheme === 'none') return '';
+  if (!endpoint.apiKeyEnv) return '';
+  return process.env[endpoint.apiKeyEnv]?.trim() ?? '';
+}
+
+function parseCleanBaseUrl(baseUrl: string, requireSafePolicy = false): URL | undefined {
+  if (requireSafePolicy && !isSafeProviderEndpointUrl(baseUrl)) return undefined;
   try {
     const endpoint = new URL(baseUrl);
     if (
@@ -53,18 +71,72 @@ export function resolveMessagesEndpoint(baseUrl: string): URL | undefined {
     ) {
       return undefined;
     }
-    endpoint.pathname = `${endpoint.pathname.replace(/\/$/u, '').replace(/\/v1$/u, '')}/v1/messages`;
     return endpoint;
   } catch {
     return undefined;
   }
 }
 
+export function resolveMessagesEndpoint(baseUrl: string): URL | undefined {
+  const endpoint = parseCleanBaseUrl(baseUrl);
+  if (!endpoint) return undefined;
+  endpoint.pathname = `${endpoint.pathname.replace(/\/$/u, '').replace(/\/v1$/u, '')}/v1/messages`;
+  return endpoint;
+}
+
+export function resolveChatCompletionsEndpoint(baseUrl: string): URL | undefined {
+  const endpoint = parseCleanBaseUrl(baseUrl);
+  if (!endpoint) return undefined;
+  const trimmed = endpoint.pathname.replace(/\/$/u, '');
+  if (trimmed.endsWith('/chat/completions')) {
+    endpoint.pathname = trimmed;
+  } else {
+    endpoint.pathname = `${trimmed.replace(/\/v1$/u, '')}/v1/chat/completions`;
+  }
+  return endpoint;
+}
+
+export function resolveDiscoveryEndpoint(
+  baseUrl: string,
+  mode: 'openai-models' | 'shunt-routes',
+): URL | undefined {
+  const endpoint = parseCleanBaseUrl(baseUrl, true);
+  if (!endpoint) return undefined;
+  const trimmed = endpoint.pathname.replace(/\/$/u, '');
+  if (mode === 'shunt-routes') {
+    endpoint.pathname = `${trimmed}/routes`;
+  } else {
+    endpoint.pathname = `${trimmed.replace(/\/v1$/u, '')}/v1/models`;
+  }
+  return endpoint;
+}
+
 export function resolveModelTarget(
-  config: Pick<AppConfig, 'gateway' | 'managedGateway' | 'model'>,
+  config: Pick<AppConfig, 'gateway' | 'managedGateway' | 'model' | 'providers'>,
   options: ResolveModelTargetOptions = {},
 ): ResolvedModelTarget {
   const rawModelId = options.model ?? config.model;
+  const enabledProviders = (config.providers ?? []).filter((provider) => provider.enabled);
+  if (enabledProviders.length > 0) {
+    const byId = new Map(enabledProviders.map((provider) => [provider.id, provider]));
+    const ref = parseProviderModelRef(rawModelId, new Set(byId.keys()));
+    if (ref) {
+      const provider = byId.get(ref.providerId)!;
+      return {
+        rawModelId,
+        upstreamModelId: ref.upstreamModelId,
+        providerKind: 'provider',
+        providerId: provider.id,
+        protocol: provider.protocol,
+        baseUrl: provider.baseUrl,
+        authScheme: provider.authScheme,
+        token: resolveProviderToken(provider),
+        managedGateway: false,
+        profile: resolveModelProfile(ref.upstreamModelId, options.profileOverrides),
+      };
+    }
+  }
+
   const nativeMagpie = magpieModel(rawModelId);
   const usingMagpie = nativeMagpie !== undefined;
   const upstreamModelId = nativeMagpie ?? rawModelId;

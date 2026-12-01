@@ -1,89 +1,37 @@
 /**
- * @file 提供面向单轮模型请求的统一 LlmClient 与可插拔 Anthropic Messages 传输实现。
- * @implementation 依据 ModelProfile 自动处理思考模式、tool_choice 兼容、thinking 块过滤、有界响应与结构化错误体解析。
- * @updated 2026-11-30T08:42:00-06:00
+ * @file 提供面向单轮模型请求的统一 LlmClient 与多协议传输路由。
+ * @implementation 聚合 AnthropicMessagesTransport 与 OpenAIChatTransport，依据 ResolvedModelTarget.protocol 自动派发并保持协议边界一致。
+ * @updated 2026-12-01T00:18:00-06:00
  */
 import { z } from 'zod';
-import type { ReasoningEffort } from '../../../shared/types.js';
 import { redactSecrets } from '../../secret-redaction.js';
+import { OpenAIChatTransport } from './openai-chat-transport.js';
+import { resolveMessagesEndpoint, type ProviderProtocol } from './resolver.js';
 import {
-  resolveMessagesEndpoint,
-  type ProviderProtocol,
-  type ResolvedModelTarget,
-} from './resolver.js';
+  buildProviderAuthHeaders,
+  DEFAULT_MAX_RESPONSE_BYTES,
+  LlmError,
+  parseUpstreamErrorBody,
+  readBoundedResponseBytes,
+  type LlmRequest,
+  type LlmResponse,
+  type LlmTransport,
+} from './transport-types.js';
 
-export type LlmTaskKind = 'utility' | 'reasoning';
+export {
+  LlmError,
+  type LlmContentBlock,
+  type LlmErrorKind,
+  type LlmMessage,
+  type LlmRequest,
+  type LlmResponse,
+  type LlmTaskKind,
+  type LlmToolChoice,
+  type LlmTransport,
+  type LlmUsage,
+} from './transport-types.js';
+export { buildOpenAIChatBody, OpenAIChatTransport } from './openai-chat-transport.js';
 
-export type LlmToolChoice =
-  { type: 'auto' } | { type: 'any' } | { type: 'none' } | { type: 'tool'; name: string };
-
-export interface LlmMessage {
-  role: 'user' | 'assistant';
-  content: string | unknown[];
-}
-
-export interface LlmRequest {
-  target: ResolvedModelTarget;
-  taskKind: LlmTaskKind;
-  system?: string;
-  messages: LlmMessage[];
-  maxTokens: number;
-  effort?: ReasoningEffort;
-  tools?: unknown[];
-  toolChoice?: LlmToolChoice;
-  maxResponseBytes?: number;
-  maxContentBlocks?: number;
-  signal: AbortSignal;
-}
-
-export interface LlmContentBlock {
-  type: string;
-  text?: string;
-  name?: string;
-  content?: unknown;
-  citations?: unknown;
-  [key: string]: unknown;
-}
-
-export interface LlmUsage {
-  inputTokens: number | null;
-  outputTokens: number | null;
-  cacheReadTokens: number | null;
-  cacheCreationTokens: number | null;
-}
-
-export interface LlmResponse {
-  stopReason: string | null | undefined;
-  content: LlmContentBlock[];
-  text: string;
-  usage: LlmUsage | null;
-}
-
-export type LlmErrorKind =
-  'invalid-endpoint' | 'http' | 'network' | 'aborted' | 'invalid-response' | 'response-too-large';
-
-export class LlmError extends Error {
-  constructor(
-    readonly kind: LlmErrorKind,
-    message: string,
-    readonly details: {
-      httpStatus?: number;
-      upstreamType?: string;
-      upstreamMessage?: string;
-    } = {},
-  ) {
-    super(message);
-    this.name = 'LlmError';
-  }
-}
-
-export interface LlmTransport {
-  readonly protocol: ProviderProtocol;
-  send(request: LlmRequest): Promise<LlmResponse>;
-}
-
-const DEFAULT_MAX_RESPONSE_BYTES = 256 * 1024;
-const MAX_ERROR_BODY_BYTES = 8 * 1024;
 const ANTHROPIC_VERSION = '2023-06-01';
 
 const rawContentBlockSchema = z
@@ -108,89 +56,6 @@ const rawEnvelopeSchema = z.object({
     })
     .optional(),
 });
-
-const upstreamErrorSchema = z.object({
-  error: z
-    .object({
-      type: z.string().max(120).optional(),
-      message: z.string().max(2000).optional(),
-    })
-    .optional(),
-  message: z.string().max(2000).optional(),
-});
-
-async function readBoundedBytes(
-  response: Response,
-  maxBytes: number,
-): Promise<{ ok: true; text: string } | { ok: false; reason: 'invalid' | 'too-large' }> {
-  const reader = response.body?.getReader();
-  if (!reader) return { ok: false, reason: 'invalid' };
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > maxBytes) {
-        await reader.cancel();
-        return { ok: false, reason: 'too-large' };
-      }
-      chunks.push(value);
-    }
-    return { ok: true, text: Buffer.concat(chunks, size).toString('utf8') };
-  } finally {
-    reader.releaseLock();
-  }
-}
-
-async function parseErrorBody(
-  response: Response,
-): Promise<{ upstreamType?: string; upstreamMessage?: string }> {
-  try {
-    const reader = response.body?.getReader();
-    if (!reader) return {};
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    try {
-      while (size < MAX_ERROR_BODY_BYTES) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const remaining = MAX_ERROR_BODY_BYTES - size;
-        if (value.length > remaining) {
-          chunks.push(value.subarray(0, remaining));
-          size += remaining;
-          await reader.cancel();
-          break;
-        }
-        chunks.push(value);
-        size += value.length;
-      }
-    } finally {
-      reader.releaseLock();
-    }
-    const rawText = Buffer.concat(chunks, size).toString('utf8').trim();
-    if (!rawText) return {};
-    try {
-      const parsed = upstreamErrorSchema.safeParse(JSON.parse(rawText));
-      if (parsed.success) {
-        const upstreamType = parsed.data.error?.type;
-        const message = parsed.data.error?.message ?? parsed.data.message;
-        return {
-          ...(upstreamType ? { upstreamType } : {}),
-          ...(message
-            ? { upstreamMessage: redactSecrets(message, 'diagnostic').slice(0, 600) }
-            : {}),
-        };
-      }
-    } catch {
-      /* Plain-text upstream error body falls through below. */
-    }
-    return { upstreamMessage: redactSecrets(rawText, 'diagnostic').slice(0, 400) };
-  } catch {
-    return {};
-  }
-}
 
 export function buildAnthropicMessagesBody(request: LlmRequest): Record<string, unknown> {
   const { target, taskKind, system, messages, maxTokens, effort, tools, toolChoice } = request;
@@ -238,9 +103,7 @@ export class AnthropicMessagesTransport implements LlmTransport {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'anthropic-version': ANTHROPIC_VERSION,
-      ...(request.target.authScheme === 'x-api-key'
-        ? { 'x-api-key': request.target.token }
-        : { Authorization: `Bearer ${request.target.token}` }),
+      ...buildProviderAuthHeaders(request.target.authScheme, request.target.token),
     };
     let response: Response;
     try {
@@ -261,7 +124,7 @@ export class AnthropicMessagesTransport implements LlmTransport {
       );
     }
     if (!response.ok) {
-      const errorDetails = await parseErrorBody(response);
+      const errorDetails = await parseUpstreamErrorBody(response);
       if (request.signal.aborted) {
         throw new LlmError('aborted', '模型请求已取消或超时。');
       }
@@ -271,7 +134,7 @@ export class AnthropicMessagesTransport implements LlmTransport {
         ...errorDetails,
       });
     }
-    const rawBody = await readBoundedBytes(
+    const rawBody = await readBoundedResponseBytes(
       response,
       request.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES,
     );
@@ -324,7 +187,12 @@ export class AnthropicMessagesTransport implements LlmTransport {
 export class LlmClient {
   private readonly transports: ReadonlyMap<ProviderProtocol, LlmTransport>;
 
-  constructor(transports: readonly LlmTransport[] = [new AnthropicMessagesTransport()]) {
+  constructor(
+    transports: readonly LlmTransport[] = [
+      new AnthropicMessagesTransport(),
+      new OpenAIChatTransport(),
+    ],
+  ) {
     this.transports = new Map(transports.map((transport) => [transport.protocol, transport]));
   }
 

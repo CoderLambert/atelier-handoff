@@ -1,11 +1,13 @@
 /**
  * @file 管理工作台的有效网关配置、连接探测和模型目录。
  * @implementation 合并持久配置与宿主托管地址，跟踪 Magpie 发现的取消状态，并随运行时释放登录进程。
- * @updated 2026-11-26T22:26:22+08:00
+ * @updated 2026-12-01T00:20:00-06:00
  */
 import {
   AppError,
   defaultModelCapabilities,
+  parseProviderModelRef,
+  providerEndpointSchema,
   type AppConfig,
   type GatewayModelCatalog,
   type ModelCapabilities,
@@ -15,6 +17,7 @@ import { gatewayModels } from '../../gateway-models.js';
 import { gatewayToken } from '../../gateway-search.js';
 import { magpieModel, magpieModels, magpieOrigin } from '../../magpie-models.js';
 import { ManagedGatewayLogin } from '../../managed-gateway-login.js';
+import { discoverProviderModels } from '../providers/discovery.js';
 
 interface GatewaySettings {
   config(): AppConfig;
@@ -27,6 +30,7 @@ export type GatewayConfigPatch = Partial<
     | 'gateway'
     | 'managedGateway'
     | 'magpieEnabled'
+    | 'providers'
     | 'model'
     | 'limitExecution'
     | 'maxTurns'
@@ -60,6 +64,7 @@ export function createGatewayService({
       Boolean(config.managedGateway),
       config.managedGatewayRouteId ?? '',
       config.magpieEnabled === true,
+      config.providers ?? [],
     ]);
   function rememberCapabilities(
     key: string,
@@ -144,6 +149,22 @@ export function createGatewayService({
         409,
       );
     if (changes.managedGateway && changes.gateway === managedOrigin) delete changes.gateway;
+    if (changes.providers !== undefined) {
+      const seenIds = new Set<string>();
+      const normalized = [];
+      for (const entry of changes.providers) {
+        const parsed = providerEndpointSchema.safeParse(entry);
+        if (!parsed.success) {
+          throw new AppError('INVALID_PROVIDERS', 'Provider 端点配置无效，请检查地址和字段格式。');
+        }
+        if (seenIds.has(parsed.data.id)) {
+          throw new AppError('INVALID_PROVIDERS', `Provider 编号重复：${parsed.data.id}。`);
+        }
+        seenIds.add(parsed.data.id);
+        normalized.push(parsed.data);
+      }
+      changes.providers = normalized;
+    }
     if (changes.gateway) {
       const gateway = new URL(changes.gateway);
       if (
@@ -180,14 +201,20 @@ export function createGatewayService({
   async function models(refresh: boolean): Promise<GatewayModelCatalog> {
     const config = effectiveConfig();
     const signal = magpieDiscovery.signal;
-    const [catalog, additional] = await Promise.all([
+    const configuredProviders = config.providers ?? [];
+    const [catalog, additional, providerCatalog] = await Promise.all([
       gatewayModels(config, undefined, { refresh }),
       magpie && config.magpieEnabled === true ? magpieModels(magpie, signal) : undefined,
+      configuredProviders.length > 0 ? discoverProviderModels(configuredProviders) : undefined,
     ]);
     catalog.models = catalog.models.filter(({ id }) => magpieModel(id) === undefined);
     if (additional && !signal.aborted && settings.config().magpieEnabled === true) {
       catalog.models.push(...additional.models);
       catalog.discovery.magpie = additional.discovery;
+    }
+    if (providerCatalog && configuredProviders.length > 0) {
+      catalog.models.push(...providerCatalog.models);
+      catalog.discovery.providers = providerCatalog.discovery;
     }
     const key = cacheKey(config);
     const routesReady = catalog.discovery.routes.status === 'ready';
@@ -196,14 +223,24 @@ export function createGatewayService({
       !additional ||
       additional.discovery.status === 'ready' ||
       additional.discovery.status === 'partial';
+    const providersUsable =
+      Boolean(providerCatalog) &&
+      Object.values(providerCatalog?.discovery ?? {}).some(
+        (source) => source.status === 'ready' || source.status === 'partial',
+      );
     if (routesUsable) {
-      const nonMagpie = catalog.models.filter(({ id }) => magpieModel(id) === undefined);
-      rememberCapabilities(key, nonMagpie, routesReady && !additional);
+      const nonMagpie = catalog.models.filter(
+        ({ id, source }) => magpieModel(id) === undefined && source !== 'provider',
+      );
+      rememberCapabilities(key, nonMagpie, routesReady && !additional && !providerCatalog);
     }
     if (additional && magpieUsable) {
       rememberCapabilities(key, additional.models, false);
     }
-    if (routesUsable || (additional && magpieUsable)) {
+    if (providerCatalog && providersUsable) {
+      rememberCapabilities(key, providerCatalog.models, false);
+    }
+    if (routesUsable || (additional && magpieUsable) || providersUsable) {
       catalogCache = { key, at: Date.now(), catalog };
     }
     return catalog;
@@ -224,8 +261,30 @@ export function createGatewayService({
       const entry = cached.models.find((item) => item.id === modelId);
       if (entry?.capabilities) return entry.capabilities;
     }
+    const enabledProviders = (config.providers ?? []).filter((entry) => entry.enabled);
+    const providerRef = parseProviderModelRef(
+      modelId,
+      new Set(enabledProviders.map((entry) => entry.id)),
+    );
     const isMagpie = magpieModel(modelId) !== undefined;
     try {
+      if (providerRef) {
+        const provider = enabledProviders.find((entry) => entry.id === providerRef.providerId);
+        if (provider) {
+          const discovered = await discoverProviderModels([provider]);
+          const status = discovered.discovery[provider.id]?.status;
+          if (status === 'ready' || status === 'partial') {
+            rememberCapabilities(key, discovered.models, false);
+            const entry = discovered.models.find((item) => item.id === modelId);
+            if (entry?.capabilities) return entry.capabilities;
+            if (status === 'ready') return defaultModelCapabilities(providerRef.upstreamModelId);
+          }
+        }
+        return (
+          knownCapabilities.get(key)?.get(modelId) ??
+          defaultModelCapabilities(providerRef.upstreamModelId)
+        );
+      }
       if (isMagpie) {
         if (magpie && config.magpieEnabled === true) {
           const additional = await magpieModels(magpie, magpieDiscovery.signal);
