@@ -1,12 +1,14 @@
 /**
  * @file 展示 Git 文件、提交、差异及操作入口。
- * @implementation 按工作树和变更层展示文件与差异，提供布局切换、完整内容预览、本机定位及文件层级操作。
- * @updated 2026-11-27T21:55:00+08:00
+ * @implementation 按工作树和变更层展示文件与差异，提供快速提交拆分按钮、非阻塞 AI 提交进度、多提交规划及文件层级操作。
+ * @updated 2026-12-02T01:44:00+08:00
  */
 import { useRef, useState } from 'react';
 import {
+  ChevronDown,
   GitCommitHorizontal,
   GitPullRequest,
+  LoaderCircle,
   Minus,
   Plus,
   Sparkles,
@@ -23,6 +25,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useGitFiles } from '@/use-query/git/use-git-files';
 import { useUpdateGitFileIndex } from '@/use-query/git/use-update-git-file-index';
@@ -43,7 +51,9 @@ import { GitFileActions } from './git-file-actions';
 import type { GitOpenFile } from './git-open-file';
 import { GitFileLabel } from './git-file-label';
 import { GitMultiCommitDialog } from './git-multi-commit-dialog';
+import { GitQuickCommitDialog } from './git-quick-commit-dialog';
 import { useGitMultiCommitReview } from './hooks/use-git-multi-commit-review';
+import { useGitQuickCommit } from './hooks/use-git-quick-commit';
 import { usePendingMultiCommits } from '@/use-query/git/use-pending-multi-commits';
 import { useRecoverMultiCommit } from '@/use-query/git/use-recover-multi-commit';
 import { useAbandonMultiCommit } from '@/use-query/git/use-abandon-multi-commit';
@@ -177,6 +187,19 @@ export function GitFilesView({
     layer,
     files: status.data?.files.filter((file) => layerFiles(file, layer)) ?? [],
   }));
+  const quickCommit = useGitQuickCommit({
+    projectId,
+    treeId: tree.id,
+    stagedCount: groups[0]?.files.length ?? 0,
+    totalCount: status.data?.files.length ?? 0,
+    onBusy,
+    onCommitted: () => {
+      void status.refetch();
+      onRefreshAll?.();
+    },
+    showToast,
+  });
+  const quickCommitBusy = quickCommit.phase !== 'idle';
   const firstGroup = groups.find(({ files }) => files.length);
   const firstFile = firstGroup?.files[0];
   const selectedGroup =
@@ -284,32 +307,83 @@ export function GitFilesView({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={commitDisabled}
-            onClick={(event) => {
-              trigger.current = event.currentTarget;
-              review.startManual();
-            }}
-          >
-            <GitCommitHorizontal data-icon="inline-start" aria-hidden="true" />
-            {t('multi.manualHeading')}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            title={t('commit.aiTooltip')}
-            disabled={commitDisabled}
-            onClick={(event) => {
-              trigger.current = event.currentTarget;
-              review.start();
-            }}
-          >
-            <Sparkles data-icon="inline-start" aria-hidden="true" />
-            {t('commit.ai')}
-          </Button>
+          <div className="inline-flex items-center">
+            <Button
+              type="button"
+              size="sm"
+              className="rounded-r-none border-r border-primary-foreground/20"
+              title={quickCommit.phase === 'idle' ? t('commit.aiTooltip') : undefined}
+              disabled={
+                commitDisabled ||
+                quickCommitBusy ||
+                conflictFiles.length > 0 ||
+                (quickCommit.phase === 'idle' && fileCount === 0)
+              }
+              onClick={(event) => {
+                trigger.current = event.currentTarget;
+                quickCommit.start();
+              }}
+            >
+              {quickCommitBusy ? (
+                <LoaderCircle
+                  className="animate-spin"
+                  data-icon="inline-start"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Sparkles data-icon="inline-start" aria-hidden="true" />
+              )}
+              <span>
+                {quickCommit.phase === 'generating'
+                  ? t('commit.quickGenerating')
+                  : quickCommit.phase === 'committing'
+                    ? t('commit.quickCommitting')
+                    : t('commit.ai')}
+              </span>
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="rounded-l-none px-1.5"
+                  disabled={
+                    quickCommit.phase === 'committing' ||
+                    (quickCommit.phase === 'idle' && commitDisabled)
+                  }
+                  aria-label={t('commit.moreOptions')}
+                >
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                {quickCommit.phase === 'generating' ? (
+                  <DropdownMenuItem onSelect={() => quickCommit.cancelGeneration()}>
+                    <X className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t('commit.quickCancelGenerate')}</span>
+                  </DropdownMenuItem>
+                ) : (
+                  <>
+                    <DropdownMenuItem
+                      disabled={fileCount === 0 || conflictFiles.length > 0}
+                      onSelect={() => quickCommit.start()}
+                    >
+                      <Sparkles className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('commit.quickMenuAction')}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => review.start()}>
+                      <Sparkles className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('commit.multiPlanMenuAction')}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => review.startManual()}>
+                      <GitCommitHorizontal className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('commit.manualMenuAction')}</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
       </div>
 
@@ -656,6 +730,12 @@ export function GitFilesView({
           )}
         </section>
       </div>
+
+      <GitQuickCommitDialog
+        quick={quickCommit}
+        fallbackBranch={tree.branch}
+        restoreFocus={() => (trigger.current ?? toolbar.current)?.focus({ preventScroll: true })}
+      />
 
       <GitMultiCommitDialog
         review={review}
