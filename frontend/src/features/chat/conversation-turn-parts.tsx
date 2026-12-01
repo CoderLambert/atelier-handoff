@@ -1,7 +1,7 @@
 /**
  * @file 有序对话与旧历史共用的气泡、消息页脚、审批及运行结果。
  * @implementation 保留消息操作与时间格式，校验最近用户消息对应的验收回执，按成果 ID 和指纹展示已核对的版本。
- * @updated 2026-11-28T19:47:32+08:00
+ * @updated 2026-12-01T11:02:00-06:00
  */
 import { useMemo } from 'react';
 import { Activity, File, Folder, RotateCcw, Shield } from 'lucide-react';
@@ -123,50 +123,108 @@ function RunResult({
   );
 }
 
+function renderMentionText(text: string, keyPrefix: string): React.ReactNode[] {
+  const regex = /(?:^|(?<=[\s(\["']))@([a-zA-Z0-9_\-./]+)(?=[,.;:!?)\]"'\s]|$)/g;
+  const nodes: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(text)) !== null) {
+    const fullMatch = match[0];
+    const rawPath = match[1];
+    if (!rawPath) continue;
+
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+
+    const isDir = rawPath.endsWith('/');
+    const cleanPath = isDir ? rawPath.slice(0, -1) : rawPath;
+    const lastSlash = cleanPath.lastIndexOf('/');
+    const dir = lastSlash >= 0 ? cleanPath.slice(0, lastSlash + 1) : '';
+    const name = (lastSlash >= 0 ? cleanPath.slice(lastSlash + 1) : cleanPath) + (isDir ? '/' : '');
+
+    nodes.push(
+      <span
+        key={`${keyPrefix}:${match.index}`}
+        className="composer-file-mention-badge"
+        title={rawPath}
+      >
+        {isDir ? (
+          <Folder className="file-mention-icon" aria-hidden="true" />
+        ) : (
+          <File className="file-mention-icon" aria-hidden="true" />
+        )}
+        <span className="file-mention-at">@</span>
+        {dir ? <span className="file-mention-dir">{dir}</span> : null}
+        <strong className="file-mention-name">{name}</strong>
+      </span>,
+    );
+
+    lastIndex = match.index + fullMatch.length;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+
+  return nodes.length ? nodes : [text];
+}
+
+function splitUserMessageSegments(
+  text: string,
+): Array<{ kind: 'quote' | 'text'; content: string }> {
+  const lines = text.split(/\r?\n/);
+  const segments: Array<{ kind: 'quote' | 'text'; content: string }> = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i]!;
+    if (/^>(?: |$)/.test(line)) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && /^>(?: |$)/.test(lines[i]!)) {
+        quoteLines.push(lines[i]!.replace(/^> ?/, ''));
+        i += 1;
+      }
+      segments.push({ kind: 'quote', content: quoteLines.join('\n').trimEnd() });
+      // Swallow a single blank separator line between a quote card and following text
+      if (i < lines.length && lines[i]!.trim() === '') {
+        i += 1;
+      }
+      continue;
+    }
+
+    const textLines: string[] = [];
+    while (i < lines.length && !/^>(?: |$)/.test(lines[i]!)) {
+      textLines.push(lines[i]!);
+      i += 1;
+    }
+    const content = textLines.join('\n');
+    if (content.length > 0) {
+      segments.push({ kind: 'text', content });
+    }
+  }
+
+  return segments;
+}
+
 function FormattedUserMessage({ text }: { text: string }) {
   const parts = useMemo(() => {
-    const regex = /(?:^|(?<=[\s(\["']))@([a-zA-Z0-9_\-./]+)(?=[,.;:!?)\]"'\s]|$)/g;
-    const nodes: React.ReactNode[] = [];
-    let lastIndex = 0;
-    let match: RegExpExecArray | null;
-
-    while ((match = regex.exec(text)) !== null) {
-      const fullMatch = match[0];
-      const rawPath = match[1];
-      if (!rawPath) continue;
-
-      if (match.index > lastIndex) {
-        nodes.push(text.slice(lastIndex, match.index));
-      }
-
-      const isDir = rawPath.endsWith('/');
-      const cleanPath = isDir ? rawPath.slice(0, -1) : rawPath;
-      const lastSlash = cleanPath.lastIndexOf('/');
-      const dir = lastSlash >= 0 ? cleanPath.slice(0, lastSlash + 1) : '';
-      const name =
-        (lastSlash >= 0 ? cleanPath.slice(lastSlash + 1) : cleanPath) + (isDir ? '/' : '');
-
-      nodes.push(
-        <span key={match.index} className="composer-file-mention-badge" title={rawPath}>
-          {isDir ? (
-            <Folder className="file-mention-icon" aria-hidden="true" />
-          ) : (
-            <File className="file-mention-icon" aria-hidden="true" />
-          )}
-          <span className="file-mention-at">@</span>
-          {dir ? <span className="file-mention-dir">{dir}</span> : null}
-          <strong className="file-mention-name">{name}</strong>
-        </span>,
-      );
-
-      lastIndex = match.index + fullMatch.length;
+    if (!/(?:^|\n)>(?: |$)/.test(text)) {
+      return renderMentionText(text, 'plain');
     }
-
-    if (lastIndex < text.length) {
-      nodes.push(text.slice(lastIndex));
-    }
-
-    return nodes.length ? nodes : [text];
+    const segments = splitUserMessageSegments(text);
+    return segments.map((segment, index) =>
+      segment.kind === 'quote' ? (
+        <blockquote key={`q:${index}`} className="user-message-quote">
+          {segment.content}
+        </blockquote>
+      ) : (
+        <div key={`t:${index}`} className="user-message-text-segment">
+          {renderMentionText(segment.content, `t:${index}`)}
+        </div>
+      ),
+    );
   }, [text]);
 
   return <>{parts}</>;

@@ -1,7 +1,7 @@
 /**
  * @file 定义聊天消息、输入区及执行反馈的布局和状态。
  * @implementation 用工作台主题组织消息、输入和进度，设置有序轮次与后续消息的间距，并定义草稿滚动槽和 Electron 原生滚动条外观。
- * @updated 2026-12-01T10:33:00-06:00
+ * @updated 2026-12-01T11:02:00-06:00
  */
 .chat-markdown {
   --markdown-bg: var(--ui-background);
@@ -98,6 +98,45 @@
   background: var(--ui-muted);
   color: var(--ui-foreground);
   box-shadow: 0 1px 2px var(--ui-shadow);
+}
+
+.chat-conversation .user-message-quote {
+  position: relative;
+  margin: 0 0 8px;
+  padding: 8px 12px 8px 18px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 65%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ui-card) 74%, transparent);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 9em;
+  overflow-y: auto;
+}
+
+.chat-conversation .user-message-quote::before {
+  content: '';
+  position: absolute;
+  inset-block: 7px;
+  inset-inline-start: 7px;
+  width: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-primary) 72%, transparent);
+}
+
+.chat-conversation .user-message-quote:not(:first-child) {
+  margin-top: 8px;
+}
+
+.chat-conversation .user-message-quote:last-child {
+  margin-bottom: 0;
+}
+
+.chat-conversation .user-message-text-segment {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .chat-conversation .message-footer {
