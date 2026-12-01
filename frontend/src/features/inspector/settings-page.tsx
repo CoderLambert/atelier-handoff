@@ -1,7 +1,7 @@
 /**
  * @file 提供模型、任务规划、布局、快捷操作、通知和诊断设置页面。
  * @implementation 组织设置区块与访问状态，维护网关和执行偏好，并独立管理网关草稿和账号、Magpie 保存状态。
- * @updated 2026-12-01T00:28:00-06:00
+ * @updated 2026-12-01T00:56:00-06:00
  */
 import { useUiTranslation, getTranslator, useUiLanguage } from '@/i18n';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -46,7 +46,6 @@ import { TaskPlanningSettings } from './task-planning-settings';
 import { NotificationSettings } from './notification-settings';
 import { ChannelSettings } from './channel-settings';
 import { BundledAccountCard } from './settings-account-card';
-import { MagpieToggleCard } from './settings-magpie-card';
 import { ProvidersSettingsCard } from './settings-providers-card';
 import {
   normalizeGatewayUrl,
@@ -474,100 +473,7 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
   return (
     <div className="settings-form">
       {usingBundled && bundled ? <BundledAccountCard bundled={bundled} /> : null}
-      <MagpieToggleCard
-        magpieEnabled={magpieEnabled}
-        magpieUnavailable={Boolean(
-          magpieEnabled && catalog.data?.discovery.magpie?.status === 'unavailable',
-        )}
-      />
-      <ProvidersSettingsCard
-        providers={initial.config.providers ?? []}
-        discovery={catalog.data?.discovery.providers}
-      />
-
       <form className="settings-form" onSubmit={(event) => void submit(event)} noValidate>
-        <fieldset className="settings-form-section" disabled={formBusy}>
-          <legend>{t('settings.gatewayConnection')}</legend>
-          <div className="settings-connection" role="status" data-connected={connection.available}>
-            {connection.available ? (
-              <CircleCheck aria-hidden="true" />
-            ) : (
-              <CircleHelp aria-hidden="true" />
-            )}
-            <div>
-              <strong>
-                {connection.available
-                  ? t('settings.gatewayAvailable')
-                  : t('settings.gatewayDisconnected')}
-              </strong>
-              <p>
-                {t(
-                  connection.available
-                    ? 'settings.gatewayReachableHint'
-                    : 'settings.gatewayUnreachableHint',
-                )}
-              </p>
-            </div>
-          </div>
-          {bundled ? (
-            <div className="settings-field-row">
-              <div className="settings-field-copy">
-                <label htmlFor={`${id}-gateway-source`}>{t('settings.gatewaySource')}</label>
-                <p>{t('settings.gatewaySourceHint')}</p>
-              </div>
-              <Select
-                value={managedGateway ? 'bundled' : 'external'}
-                disabled={formBusy}
-                onValueChange={(value) => {
-                  change();
-                  setModelOpen(false);
-                  setManagedGateway(value === 'bundled');
-                }}
-              >
-                <SelectTrigger id={`${id}-gateway-source`} className="w-full min-w-0">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper" align="end">
-                  <SelectGroup>
-                    <SelectItem value="bundled">{t('settings.bundledShunt')}</SelectItem>
-                    <SelectItem value="external">{t('settings.externalGateway')}</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-          ) : null}
-          {!usingBundled ? (
-            <div className="settings-field-row" data-invalid={validation?.field === 'gateway'}>
-              <div className="settings-field-copy">
-                <label htmlFor={`${id}-gateway`}>{t('settings.gatewayAddress')}</label>
-                <p id={`${id}-gateway-help`}>{t('settings.gatewayAddressHint')}</p>
-              </div>
-              <Input
-                id={`${id}-gateway`}
-                className="field settings-input"
-                autoComplete="url"
-                type="url"
-                required
-                disabled={formBusy}
-                value={gateway}
-                aria-invalid={validation?.field === 'gateway'}
-                aria-describedby={`${id}-gateway-help${validation?.field === 'gateway' ? ` ${id}-validation` : ''}`}
-                onChange={(event) => {
-                  change();
-                  setModelOpen(false);
-                  setGateway(event.target.value);
-                }}
-                placeholder="http://127.0.0.1:3001"
-              />
-            </div>
-          ) : null}
-          {sourceChanged ? (
-            <p className="settings-source-notice" role="status">
-              {t('settings.gatewayUnsaved')}
-            </p>
-          ) : null}
-        </fieldset>
-
         <fieldset className="settings-form-section" disabled={formBusy}>
           <legend>{t('settings.defaultModel')}</legend>
           {magpieModelDisabled ? (
@@ -730,6 +636,88 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
         </fieldset>
 
         <fieldset className="settings-form-section" disabled={formBusy}>
+          <legend>{t('settings.gatewayConnection')}</legend>
+          <div className="settings-connection" role="status" data-connected={connection.available}>
+            {connection.available ? (
+              <CircleCheck aria-hidden="true" />
+            ) : (
+              <CircleHelp aria-hidden="true" />
+            )}
+            <div>
+              <strong>
+                {connection.available
+                  ? t('settings.gatewayAvailable')
+                  : t('settings.gatewayDisconnected')}
+              </strong>
+              <p>
+                {t(
+                  connection.available
+                    ? 'settings.gatewayReachableHint'
+                    : 'settings.gatewayUnreachableHint',
+                )}
+              </p>
+            </div>
+          </div>
+          {bundled ? (
+            <div className="settings-field-row">
+              <div className="settings-field-copy">
+                <label htmlFor={`${id}-gateway-source`}>{t('settings.gatewaySource')}</label>
+                <p>{t('settings.gatewaySourceHint')}</p>
+              </div>
+              <Select
+                value={managedGateway ? 'bundled' : 'external'}
+                disabled={formBusy}
+                onValueChange={(value) => {
+                  change();
+                  setModelOpen(false);
+                  setManagedGateway(value === 'bundled');
+                }}
+              >
+                <SelectTrigger id={`${id}-gateway-source`} className="w-full min-w-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper" align="end">
+                  <SelectGroup>
+                    <SelectItem value="bundled">{t('settings.bundledShunt')}</SelectItem>
+                    <SelectItem value="external">{t('settings.externalGateway')}</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+          {!usingBundled ? (
+            <div className="settings-field-row" data-invalid={validation?.field === 'gateway'}>
+              <div className="settings-field-copy">
+                <label htmlFor={`${id}-gateway`}>{t('settings.gatewayAddress')}</label>
+                <p id={`${id}-gateway-help`}>{t('settings.gatewayAddressHint')}</p>
+              </div>
+              <Input
+                id={`${id}-gateway`}
+                className="field settings-input"
+                autoComplete="url"
+                type="url"
+                required
+                disabled={formBusy}
+                value={gateway}
+                aria-invalid={validation?.field === 'gateway'}
+                aria-describedby={`${id}-gateway-help${validation?.field === 'gateway' ? ` ${id}-validation` : ''}`}
+                onChange={(event) => {
+                  change();
+                  setModelOpen(false);
+                  setGateway(event.target.value);
+                }}
+                placeholder="http://127.0.0.1:3001"
+              />
+            </div>
+          ) : null}
+          {sourceChanged ? (
+            <p className="settings-source-notice" role="status">
+              {t('settings.gatewayUnsaved')}
+            </p>
+          ) : null}
+        </fieldset>
+
+        <fieldset className="settings-form-section" disabled={formBusy}>
           <legend>{t('settings.execution')}</legend>
           <div className="settings-execution-toggle">
             <div className="settings-field-copy">
@@ -844,6 +832,14 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
           </Button>
         </div>
       </form>
+      <ProvidersSettingsCard
+        magpieEnabled={magpieEnabled}
+        magpieUnavailable={Boolean(
+          magpieEnabled && catalog.data?.discovery.magpie?.status === 'unavailable',
+        )}
+        providers={initial.config.providers ?? []}
+        discovery={catalog.data?.discovery.providers}
+      />
     </div>
   );
 }

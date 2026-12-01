@@ -279,7 +279,7 @@ export function ProvidersSettingsCard({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/60 px-3 py-2.5">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <strong className="text-sm">Magpie</strong>
+              <strong className="text-sm">{t('settings.providerMagpieName')}</strong>
               <Badge variant="outline">{t('settings.providerLocalProxyBadge')}</Badge>
               {magpieEnabled && magpieUnavailable ? (
                 <Badge variant="outline">{t('settings.providerStatusUnavailable')}</Badge>

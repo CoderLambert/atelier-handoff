@@ -511,6 +511,7 @@ export const inspector = {
     'deepseek-flash, deepseek-v4-pro',
     'deepseek-flash, deepseek-v4-pro',
   ],
+  'settings.providerMagpieName': ['Magpie', 'Magpie'],
   'settings.providerLocalProxyBadge': ['本机代理', 'Local proxy'],
   'settings.providerDialogEditTitle': ['编辑模型提供方', 'Edit model provider'],
   'settings.providerDialogHint': [
