@@ -1,11 +1,11 @@
 /**
  * @file 验证统一模型路由解析、运行环境构建、侧聊路由键与主任务协议守卫。
  * @implementation 覆盖自定义 ProviderEndpoint、Magpie 与 Shunt 的统一启停校验、环境变量认证映射、侧聊路由隔离与主任务 Anthropic 协议守卫。
- * @updated 2026-12-01T08:09:47+00:00
+ * @updated 2026-12-01T02:45:00-06:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -620,6 +620,34 @@ test('GatewayService rolls back provider secrets when config persistence fails',
     assert.deepEqual(savedConfig.providers, []);
   } finally {
     gateway.dispose();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('ProviderSecretStore leaves unreadable secret files in place and refuses overwrite', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-provider-secrets-unreadable-'));
+  const secretPath = join(dir, 'provider-secrets.json');
+  try {
+    await writeFile(
+      secretPath,
+      JSON.stringify({ formatVersion: 1, secrets: { deepseek: 'keep-me' } }),
+      { mode: 0o600 },
+    );
+    await chmod(secretPath, 0o000);
+    const store = new ProviderSecretStore(dir, { registerGlobal: false });
+    try {
+      assert.equal(store.lastLoadIssue, 'unreadable');
+      assert.deepEqual(await readdir(dir), ['provider-secrets.json']);
+      assert.throws(
+        () => store.applyUpdates({ deepseek: 'overwrite-attempt' }),
+        (error: unknown) =>
+          error instanceof AppError && error.code === 'PROVIDER_SECRETS_UNAVAILABLE',
+      );
+    } finally {
+      store.dispose();
+    }
+  } finally {
+    await chmod(secretPath, 0o600).catch(() => undefined);
     await rm(dir, { recursive: true, force: true });
   }
 });

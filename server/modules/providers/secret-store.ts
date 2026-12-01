@@ -1,7 +1,7 @@
 /**
  * @file 独立管理自定义模型提供方的本地 API Key 凭证文件。
  * @implementation 将直接输入的 API Key 以 0o600 权限原子写入独立文件，不落入 AppConfig 或 Run 快照，并自动注册到日志脱敏模块；损坏文件先隔离备份，不可写时拒绝覆盖。
- * @updated 2026-12-01T08:09:47+00:00
+ * @updated 2026-12-01T02:45:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -58,14 +58,16 @@ export class ProviderSecretStore {
       raw = readFileSync(this.filePath, 'utf8');
     } catch (error) {
       if (isMissingFile(error)) return;
-      this.quarantineUnreadableFile();
+      // Preserve unreadable files (e.g. EACCES) in place instead of renaming them as corrupt.
+      this.loadIssue = 'unreadable';
+      this.writable = false;
       return;
     }
     let data: z.infer<typeof secretsFileSchema>;
     try {
       data = secretsFileSchema.parse(JSON.parse(raw));
     } catch {
-      this.quarantineUnreadableFile();
+      this.quarantineCorruptFile();
       return;
     }
     for (const [id, value] of Object.entries(data.secrets)) {
@@ -76,7 +78,7 @@ export class ProviderSecretStore {
     }
   }
 
-  private quarantineUnreadableFile(): void {
+  private quarantineCorruptFile(): void {
     this.loadIssue = 'corrupt';
     try {
       // Preserve the original bytes for diagnosis before allowing a fresh file to be written.
