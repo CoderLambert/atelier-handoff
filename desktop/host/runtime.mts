@@ -7,6 +7,7 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { clearRtkEnvironment } from '../../shared/builtin-rtk.js';
+import { applyRuntimeProxyEnvironment } from '../../shared/proxy-env.js';
 import type { ManagedShuntConnection } from './managed-shunt.mjs';
 import {
   desktopHostDeadlines,
@@ -110,7 +111,10 @@ export class RuntimeSupervisor {
     });
   }
 
-  async start(gateway?: ManagedShuntConnection): Promise<{ origin: string; pairing: string }> {
+  async start(
+    gateway?: ManagedShuntConnection,
+    systemProxyUrl?: string,
+  ): Promise<{ origin: string; pairing: string }> {
     if (this.current) throw new DesktopHostError('host.failure.notStopped');
     const { root, packaged, dataDir, rtkBinary } = this.options;
     if (rtkBinary !== undefined && !isAbsolute(rtkBinary))
@@ -133,6 +137,7 @@ export class RuntimeSupervisor {
         : {}),
     };
     clearRtkEnvironment(env);
+    applyRuntimeProxyEnvironment(env, systemProxyUrl);
     if (packaged) {
       env.PATH = [nodeBin, process.env.PATH].filter(Boolean).join(delimiter);
       delete env.NODE_PATH;

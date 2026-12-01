@@ -8,6 +8,7 @@ import {
   net,
   powerMonitor,
   safeStorage,
+  session,
   type BrowserWindow,
   type Event as ElectronEvent,
 } from 'electron';
@@ -19,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, join } from 'node:path';
 import { RuntimeSupervisor } from './host/runtime.mjs';
 import { rtkRelease } from '../shared/builtin-rtk.js';
+import { parseElectronProxyString } from '../shared/proxy-env.js';
 import { ManagedShunt, type ManagedShuntConnection } from './host/managed-shunt.mjs';
 import {
   bindPairing,
@@ -200,6 +202,28 @@ function clearRuntimeWindow(): void {
   if (window && !window.isDestroyed()) window.hide();
 }
 
+async function resolveSystemProxyUrl(): Promise<string | undefined> {
+  if (
+    process.env.HTTPS_PROXY?.trim() ||
+    process.env.https_proxy?.trim() ||
+    process.env.HTTP_PROXY?.trim() ||
+    process.env.http_proxy?.trim() ||
+    process.env.ALL_PROXY?.trim() ||
+    process.env.all_proxy?.trim()
+  ) {
+    return undefined;
+  }
+  try {
+    const resolved = await Promise.race([
+      session.defaultSession.resolveProxy('https://generativelanguage.googleapis.com'),
+      new Promise<string>((resolve) => setTimeout(() => resolve('DIRECT'), 1000)),
+    ]);
+    return parseElectronProxyString(resolved);
+  } catch {
+    return undefined;
+  }
+}
+
 async function start(): Promise<void> {
   if (stopping) return;
   let gateway: ManagedShuntConnection | undefined;
@@ -209,7 +233,9 @@ async function start(): Promise<void> {
     if (!stopping) console.error('内置 Shunt 启动失败。');
   }
   if (stopping) return;
-  const connection = await supervisor.start(gateway);
+  const systemProxyUrl = await resolveSystemProxyUrl();
+  if (stopping) return;
+  const connection = await supervisor.start(gateway, systemProxyUrl);
   if (stopping) return;
   runtimeConnection = connection;
   origin = connection.origin;

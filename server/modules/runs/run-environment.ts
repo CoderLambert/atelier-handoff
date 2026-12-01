@@ -7,6 +7,7 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
 import { isDocumentAttachmentMime } from '../../../shared/document-attachments.js';
+import { ensureLoopbackNoProxy } from '../../../shared/proxy-env.js';
 import { autoCompactWindowForProfile, type Run } from '../../../shared/types.js';
 import { prepareDocumentView } from '../../attachment-document-reader.js';
 import {
@@ -194,6 +195,7 @@ export class RunEnvironment {
       ...(config.effort ? { CLAUDE_CODE_ALWAYS_ENABLE_EFFORT: '1' } : {}),
       MCP_TOOL_TIMEOUT: '180000',
     });
+    ensureLoopbackNoProxy(env);
     return { env, attachmentGuidance, sdkTemp };
   }
 
