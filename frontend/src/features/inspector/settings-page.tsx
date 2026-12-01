@@ -1,7 +1,7 @@
 /**
  * @file 提供模型、任务规划、布局、快捷操作、通知和诊断设置页面。
  * @implementation 组织设置区块与访问状态，维护网关和执行偏好，并独立管理网关草稿和账号、Magpie 保存状态。
- * @updated 2026-11-28T21:32:37+08:00
+ * @updated 2026-12-01T00:28:00-06:00
  */
 import { useUiTranslation, getTranslator, useUiLanguage } from '@/i18n';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -47,6 +47,7 @@ import { NotificationSettings } from './notification-settings';
 import { ChannelSettings } from './channel-settings';
 import { BundledAccountCard } from './settings-account-card';
 import { MagpieToggleCard } from './settings-magpie-card';
+import { ProvidersSettingsCard } from './settings-providers-card';
 import {
   normalizeGatewayUrl,
   validateSettingsDraft,
@@ -479,6 +480,10 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
           magpieEnabled && catalog.data?.discovery.magpie?.status === 'unavailable',
         )}
       />
+      <ProvidersSettingsCard
+        providers={initial.config.providers ?? []}
+        discovery={catalog.data?.discovery.providers}
+      />
 
       <form className="settings-form" onSubmit={(event) => void submit(event)} noValidate>
         <fieldset className="settings-form-section" disabled={formBusy}>
@@ -643,10 +648,23 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
                         </SelectItem>
                       ) : null}
                     </SelectGroup>
-                    {(['Shunt', 'Magpie'] as const).map((gateway) => {
-                      const entries = models.filter(
-                        (entry) => (entry.source === 'magpie' ? 'Magpie' : 'Shunt') === gateway,
-                      );
+                    {[
+                      'Shunt',
+                      'Magpie',
+                      ...[
+                        ...new Set(
+                          models
+                            .filter((entry) => entry.source === 'provider')
+                            .map((entry) => entry.providerId || entry.provider || 'Provider'),
+                        ),
+                      ],
+                    ].map((gateway) => {
+                      const entries = models.filter((entry) => {
+                        if (entry.source === 'provider') {
+                          return (entry.providerId || entry.provider || 'Provider') === gateway;
+                        }
+                        return (entry.source === 'magpie' ? 'Magpie' : 'Shunt') === gateway;
+                      });
                       if (!entries.length) return null;
                       return (
                         <SelectGroup key={gateway}>

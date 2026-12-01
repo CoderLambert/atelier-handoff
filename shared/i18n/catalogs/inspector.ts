@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-11-30T15:10:00+08:00
+ * @updated 2026-12-01T00:28:00-06:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -445,6 +445,73 @@ export const inspector = {
     'Enable the locally running Magpie. This switch is saved immediately and independently.',
   ],
   'settings.magpieSaving': ['正在保存 Magpie 设置…', 'Saving Magpie settings…'],
+  'settings.providersTitle': ['自定义 Provider 接入点', 'Custom model providers'],
+  'settings.providersHint': [
+    '可同时配置 LiteLLM、直连厂商（如 DeepSeek）或其他兼容网关；密钥仅通过环境变量名引用，不保存明文。',
+    'Configure LiteLLM, direct vendor endpoints (such as DeepSeek), or custom gateways. API keys are referenced by environment variable name only.',
+  ],
+  'settings.providersEmpty': [
+    '尚未添加自定义 Provider。添加后，发现的模型会以 <ID>:<模型名> 形式出现在模型选择器中。',
+    'No custom providers configured yet. Discovered models appear in the model picker as <id>:<model>.',
+  ],
+  'settings.providersAdd': ['添加 Provider', 'Add provider'],
+  'settings.providersEdit': ['编辑', 'Edit'],
+  'settings.providersRemove': ['删除', 'Remove'],
+  'settings.providersSave': ['保存 Provider', 'Save provider'],
+  'settings.providersCancel': ['取消', 'Cancel'],
+  'settings.providersSaving': ['正在保存 Provider 配置…', 'Saving provider configuration…'],
+  'settings.providerId': ['Provider 编号', 'Provider ID'],
+  'settings.providerIdHint': [
+    '用于模型前缀路由（小写字母、数字、- 或 _，不可使用 magpie）。',
+    'Used as the model prefix (lowercase letters, digits, - or _; "magpie" is reserved).',
+  ],
+  'settings.providerName': ['显示名称', 'Display name'],
+  'settings.providerProtocol': ['通信协议', 'Protocol'],
+  'settings.providerProtocolAnthropic': ['Anthropic Messages', 'Anthropic Messages'],
+  'settings.providerProtocolOpenAI': ['OpenAI Chat Completions', 'OpenAI Chat Completions'],
+  'settings.providerBaseUrl': ['接口地址', 'Base URL'],
+  'settings.providerBaseUrlHint': [
+    '本机回环支持 http/https；远端地址须使用 https 且不含内嵌凭据。',
+    'Loopback allows http/https; remote endpoints require https without embedded credentials.',
+  ],
+  'settings.providerAuth': ['鉴权方式', 'Authentication'],
+  'settings.providerAuthBearer': ['Authorization: Bearer', 'Authorization: Bearer'],
+  'settings.providerAuthApiKey': ['x-api-key', 'x-api-key'],
+  'settings.providerAuthNone': ['无鉴权', 'None'],
+  'settings.providerApiKeyEnv': ['密钥环境变量名', 'API key env var'],
+  'settings.providerApiKeyEnvHint': [
+    '例如 DEEPSEEK_API_KEY 或 LITELLM_API_KEY（仅保存变量名）。',
+    'For example DEEPSEEK_API_KEY or LITELLM_API_KEY (name only).',
+  ],
+  'settings.providerDiscovery': ['模型发现方式', 'Model discovery'],
+  'settings.providerDiscoveryOpenAI': ['标准 /v1/models', 'Standard /v1/models'],
+  'settings.providerDiscoveryShunt': ['Shunt /routes', 'Shunt /routes'],
+  'settings.providerDiscoveryStatic': ['静态列表', 'Static list'],
+  'settings.providerModels': ['静态模型列表', 'Static models'],
+  'settings.providerModelsHint': [
+    '用逗号或空格分隔模型 ID，例如 deepseek-flash, deepseek-v4-pro。',
+    'Comma- or space-separated model IDs, e.g. deepseek-flash, deepseek-v4-pro.',
+  ],
+  'settings.providerStatusReady': ['已发现 {{count}} 个模型', '{{count}} models'],
+  'settings.providerStatusPartial': ['部分发现（{{count}}）', 'Partial ({{count}})'],
+  'settings.providerStatusUnavailable': ['暂不可达', 'Unavailable'],
+  'settings.providerInvalid': [
+    'Provider 配置无效，请检查编号格式、HTTPS 地址与环境变量名。',
+    'Invalid provider configuration. Check the ID format, HTTPS URL, and env var name.',
+  ],
+  'settings.providerDuplicateId': [
+    'Provider 编号「{{id}}」已存在。',
+    'Provider ID "{{id}}" already exists.',
+  ],
+  'settings.providerIdPlaceholder': ['例如 litellm 或 deepseek', 'e.g. litellm or deepseek'],
+  'settings.providerNamePlaceholder': ['例如 LiteLLM 或 DeepSeek', 'e.g. LiteLLM or DeepSeek'],
+  'settings.providerBaseUrlPlaceholder': ['http://127.0.0.1:4000', 'http://127.0.0.1:4000'],
+  'settings.providerApiKeyEnvPlaceholder': ['DEEPSEEK_API_KEY', 'DEEPSEEK_API_KEY'],
+  'settings.providerModelsPlaceholder': [
+    'deepseek-flash, deepseek-v4-pro',
+    'deepseek-flash, deepseek-v4-pro',
+  ],
+  'settings.providerEnableToggle': ['启用 {{name}}', 'Enable {{name}}'],
   'settings.magpieUnavailable': [
     '无法读取 Magpie 模型，请检查本机 Magpie 是否正在运行，再刷新模型列表。',
     'Could not load Magpie models. Check that Magpie is running locally, then refresh the model list.',
