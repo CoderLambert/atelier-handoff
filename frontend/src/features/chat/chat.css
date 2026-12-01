@@ -1,7 +1,7 @@
 /**
  * @file 定义聊天消息、输入区及执行反馈的布局和状态。
  * @implementation 用工作台主题组织消息、输入和进度，设置有序轮次与后续消息的间距，并定义草稿滚动槽和 Electron 原生滚动条外观。
- * @updated 2026-12-01T11:06:00-06:00
+ * @updated 2026-12-01T11:12:00-06:00
  */
 .chat-markdown {
   --markdown-bg: var(--ui-background);
@@ -852,7 +852,7 @@
   width: 100%;
   box-sizing: border-box;
   margin: 2px 0 8px;
-  padding: 10px 14px 10px 22px;
+  padding: 10px 36px 10px 22px;
   border: 1px solid color-mix(in srgb, var(--ui-border) 62%, transparent);
   border-radius: 10px;
   background: color-mix(in srgb, var(--ui-muted) 45%, var(--ui-card));
@@ -888,6 +888,37 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--ui-primary) 75%, transparent);
   pointer-events: none;
+}
+
+.composer-inline-reference.composer-inline-quote::after {
+  content: '×';
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-xs);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-base);
+  line-height: 1;
+  opacity: 0.72;
+  cursor: pointer;
+  transition:
+    opacity var(--motion-feedback) ease,
+    background-color var(--motion-feedback) ease,
+    color var(--motion-feedback) ease;
+}
+
+.composer-inline-reference.composer-inline-quote:hover::after {
+  opacity: 1;
+  background: color-mix(in srgb, var(--ui-border) 55%, transparent);
+  color: var(--ui-foreground);
+}
+
+.chat-composer .composer-editor[aria-disabled='true'] .composer-inline-quote::after {
+  display: none;
 }
 
 .composer-inline-reference.composer-inline-quote + br {

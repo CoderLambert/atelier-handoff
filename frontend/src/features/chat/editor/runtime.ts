@@ -1,14 +1,16 @@
 /**
  * @file 管理会话编辑器的 Lexical 实例、编辑命令和纯文本读写。
  * @implementation 在本地维护文档、选区和原子引用；从纯文本投影更新可选高亮，避免干预输入法组合。
- * @updated 2026-11-30T10:25:47+08:00
+ * @updated 2026-12-01T11:12:00-06:00
  */
 import { createEmptyHistoryState, registerHistory } from '@lexical/history';
 import { registerPlainText } from '@lexical/plain-text';
 import {
   $createParagraphNode,
+  $getNearestNodeFromDOMNode,
   $getRoot,
   $hasUpdateTag,
+  $isLineBreakNode,
   BEFORE_INPUT_COMMAND,
   CLEAR_HISTORY_COMMAND,
   COMMAND_PRIORITY_HIGH,
@@ -259,11 +261,45 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
         refreshHighlight();
       });
     };
+    const removeQuoteOnCloseClick = (event: MouseEvent) => {
+      if (event.button !== 0 || !editor.isEditable() || composing || editor.isComposing()) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const quoteEl = target?.closest<HTMLElement>('[data-reference-kind="quote"]');
+      if (!quoteEl || !root.contains(quoteEl)) return;
+      const rect = quoteEl.getBoundingClientRect();
+      const hitSize = 32;
+      if (
+        event.clientX < rect.right - hitSize ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.top + hitSize
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      editor.update(
+        () => {
+          const node = $getNearestNodeFromDOMNode(quoteEl);
+          if (!(node instanceof ComposerReferenceNode) || node.kind !== 'quote') return;
+          for (let i = 0; i < 2; i++) {
+            const next = node.getNextSibling();
+            if (next && $isLineBreakNode(next)) next.remove();
+            else break;
+          }
+          node.remove();
+        },
+        { discrete: true, tag: HISTORY_PUSH_TAG },
+      );
+      root.focus();
+    };
     root.addEventListener('compositionstart', startComposition, true);
     root.addEventListener('compositionend', finishComposition, true);
+    root.addEventListener('mousedown', removeQuoteOnCloseClick, true);
     return () => {
       root.removeEventListener('compositionstart', startComposition, true);
       root.removeEventListener('compositionend', finishComposition, true);
+      root.removeEventListener('mousedown', removeQuoteOnCloseClick, true);
       highlight.clear();
       editor.setRootElement(null);
       element = null;
