@@ -1,7 +1,7 @@
 /**
  * @file 启动不读取工作目录或用户配置的无工具讨论 SDK。
  * @implementation 隔离 CLI 进程及环境，只在验证握手后发送单轮输入，校验流并等待进程组退出。
- * @updated 2026-11-29T23:59:56+08:00
+ * @updated 2026-12-01T06:18:00-06:00
  */
 import { lstat, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,7 @@ import {
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import { AppError } from '../../../shared/errors.js';
+import type { ProviderAuthScheme } from '../../../shared/types.js';
 import { createHarnessProcess } from '../../harness-process.js';
 import type { AttachmentImages } from './live-turn-coordinator.js';
 
@@ -27,6 +28,7 @@ export async function* isolatedDiscussion({
   model,
   url,
   token,
+  authScheme = 'bearer',
   prompt,
   images,
   promptMessageId,
@@ -36,6 +38,7 @@ export async function* isolatedDiscussion({
   model: string;
   url: string;
   token: string;
+  authScheme?: ProviderAuthScheme;
   prompt: string;
   images?: AttachmentImages;
   promptMessageId?: SDKUserMessage['uuid'];
@@ -85,8 +88,8 @@ export async function* isolatedDiscussion({
       XDG_DATA_HOME: xdg,
       XDG_STATE_HOME: xdg,
       ANTHROPIC_BASE_URL: url,
-      ANTHROPIC_AUTH_TOKEN: token,
-      ANTHROPIC_API_KEY: '',
+      ANTHROPIC_AUTH_TOKEN: authScheme === 'x-api-key' ? '' : token,
+      ANTHROPIC_API_KEY: authScheme === 'x-api-key' ? token : '',
       ANTHROPIC_MODEL: model,
       ANTHROPIC_DEFAULT_OPUS_MODEL: model,
       ANTHROPIC_DEFAULT_SONNET_MODEL: model,

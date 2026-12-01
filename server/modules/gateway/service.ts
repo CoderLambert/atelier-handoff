@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台的有效网关配置、连接探测和模型目录。
  * @implementation 合并持久配置与宿主托管地址，跟踪 Magpie 发现的取消状态，并随运行时释放登录进程。
- * @updated 2026-12-01T06:12:00-06:00
+ * @updated 2026-12-01T06:18:00-06:00
  */
 import {
   AppError,
@@ -17,7 +17,7 @@ import {
 } from '../../../shared/types.js';
 import { commandsAvailable } from '../../commands.js';
 import { gatewayModels } from '../../gateway-models.js';
-import { gatewayToken } from '../../gateway-search.js';
+import { clearGatewaySearchCaches, gatewayToken } from '../../gateway-search.js';
 import { magpieModel, magpieModels, magpieOrigin } from '../../magpie-models.js';
 import { ManagedGatewayLogin } from '../../managed-gateway-login.js';
 import { discoverProviderModels } from '../providers/discovery.js';
@@ -269,6 +269,9 @@ export function createGatewayService({
     }
     const current = effectiveConfig();
     const nextKey = cacheKey(current);
+    if (nextKey !== previousKey || secretsChanged || changes.webSearch !== undefined) {
+      clearGatewaySearchCaches();
+    }
     if (nextKey !== previousKey || secretsChanged) {
       if (nextKey !== previousKey) onRouteConfigChanged?.(current, magpie);
       catalogCache = undefined;

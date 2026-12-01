@@ -1,11 +1,12 @@
 /**
  * @file 将无工具的侧聊轮次接入常规运行、消息和转录。
  * @implementation 隔离 SDK 不留原生会话文件，每轮只恢复已核验的侧聊历史和冻结种子。
- * @updated 2026-12-01T01:18:00-06:00
+ * @updated 2026-12-01T06:18:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { AppError, now, type Run } from '../../../shared/types.js';
+import { openAnthropicBridge, type AnthropicBridgeHandle } from '../providers/anthropic-bridge.js';
 import { resolveModelTarget } from '../providers/resolver.js';
 import { redactSecrets } from '../../secret-redaction.js';
 import { recentConversationContext } from '../../session-checkpoint.js';
@@ -70,6 +71,7 @@ export async function executeSideDiscussion({
   let textBytes = 0;
   let gotResult = false;
   const target = resolveModelTarget(run.config);
+  let bridge: AnthropicBridgeHandle | undefined;
   let observedModel = target.upstreamModelId;
   const started = performance.now();
   const timer = setTimeout(timeout, run.config.timeoutMs);
@@ -110,10 +112,14 @@ export async function executeSideDiscussion({
       store.event(id, sessionId, 'run.status_changed', { status: 'running' });
     });
     ledger.startFlushing();
+    if (target.protocol !== 'anthropic-messages') {
+      bridge = await openAnthropicBridge(target, cancel.signal);
+    }
     for await (const message of isolatedDiscussion({
       model: observedModel,
-      url: run.config.gateway,
-      token: target.token,
+      url: bridge?.origin ?? run.config.gateway,
+      token: bridge?.token ?? target.token,
+      authScheme: bridge ? 'bearer' : target.authScheme,
       prompt: history ? `Quoted background:\n${history}\n\nCurrent request:\n${input}` : input,
       images,
       promptMessageId,
@@ -195,6 +201,7 @@ export async function executeSideDiscussion({
         code: cause instanceof AppError ? cause.code : null,
       });
   } finally {
+    await bridge?.close();
     clearTimeout(timer);
     clearInterval(watch);
     ledger.dispose();
