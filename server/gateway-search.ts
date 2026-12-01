@@ -1,7 +1,7 @@
 /**
  * @file 提供「纯搜索后端优先 + 模型托管搜索兜底」的两层联网搜索路由、Gemini 防过期动态择优与域名来源校验。
  * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时回退至模型托管搜索；Gemini 托管搜索支持 vertexaisearch 跳转链接安全还原、groundingSupports 摘要提取、动态 Flash 择优与 404 自动降级、关思考提速以及 5 分钟短期去重缓存。
- * @updated 2026-12-01T07:50:00-06:00
+ * @updated 2026-12-01T07:58:00-06:00
  */
 import { APICallError, generateText } from 'ai';
 import { z } from 'zod';
@@ -303,13 +303,29 @@ function providerHasUsableAuth(provider: ProviderEndpoint): boolean {
 
 export function resolveSearchTarget(config: AppConfig): ResolvedModelTarget | undefined {
   const primary = resolveModelTarget(config);
+  const providers = (config.providers ?? []).filter(
+    (provider) => provider.enabled && provider.id !== primary.providerId,
+  );
+
+  // When a non-Anthropic model (e.g. Gemini/OpenAI via LiteLLM) is routed over anthropic-messages,
+  // prefer a configured direct google-gemini / openai-responses provider so native search is used.
+  const isProxiedNonAnthropic =
+    primary.protocol === 'anthropic-messages' &&
+    !primary.managedGateway &&
+    primary.profile.vendor !== 'anthropic';
+  if (isProxiedNonAnthropic) {
+    for (const protocol of ['google-gemini', 'openai-responses'] as const) {
+      for (const provider of providers) {
+        if (provider.protocol !== protocol || !providerHasUsableAuth(provider)) continue;
+        return providerToSearchTarget(provider);
+      }
+    }
+  }
+
   if (supportsDirectHostedSearch(primary)) {
     return primary;
   }
 
-  const providers = (config.providers ?? []).filter(
-    (provider) => provider.enabled && provider.id !== primary.providerId,
-  );
   const priorityOrder: ReadonlyArray<ProviderEndpoint['protocol']> = [
     'google-gemini',
     'openai-responses',
@@ -620,38 +636,49 @@ async function searchWithSearxng(
       502,
     );
   }
-  const endpoint = new URL(searxngUrl);
-  const trimmedPath = endpoint.pathname.replace(/\/+$/u, '');
-  endpoint.pathname = trimmedPath.endsWith('/search') ? trimmedPath : `${trimmedPath}/search`;
-  endpoint.searchParams.set('q', domain ? `site:${domain} ${query}` : query);
-  endpoint.searchParams.set('format', 'json');
-  if (timeRange) {
-    endpoint.searchParams.set('time_range', timeRange);
-  }
-  if (topic === 'news') {
-    endpoint.searchParams.set('categories', 'news');
-  }
+  const querySearxng = async (
+    useTimeRange: GatewaySearchTimeRange | undefined,
+    useNewsCategory: boolean,
+  ): Promise<Map<string, GatewaySearchSource>> => {
+    const endpoint = new URL(searxngUrl);
+    const trimmedPath = endpoint.pathname.replace(/\/+$/u, '');
+    endpoint.pathname = trimmedPath.endsWith('/search') ? trimmedPath : `${trimmedPath}/search`;
+    endpoint.searchParams.set('q', domain ? `site:${domain} ${query}` : query);
+    endpoint.searchParams.set('format', 'json');
+    if (useTimeRange) {
+      endpoint.searchParams.set('time_range', useTimeRange);
+    }
+    if (useNewsCategory) {
+      endpoint.searchParams.set('categories', 'news');
+    }
 
-  const payload = await fetchJsonBackend(
-    'SearXNG',
-    endpoint,
-    { method: 'GET', headers: { Accept: 'application/json' } },
-    signal,
-  );
-  const parsed = searxngResponseSchema.safeParse(payload);
-  if (!parsed.success) {
-    throw new AppError('GATEWAY_SEARCH_UNAVAILABLE', 'SearXNG 网页搜索响应格式无效。', 502);
-  }
-  const sources = new Map<string, GatewaySearchSource>();
-  for (const item of parsed.data.results) {
-    addVerifiedSource(
-      sources,
-      domain,
-      item.url,
-      item.title,
-      item.content,
-      item.publishedDate ?? item.pubdate,
+    const payload = await fetchJsonBackend(
+      'SearXNG',
+      endpoint,
+      { method: 'GET', headers: { Accept: 'application/json' } },
+      signal,
     );
+    const parsed = searxngResponseSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new AppError('GATEWAY_SEARCH_UNAVAILABLE', 'SearXNG 网页搜索响应格式无效。', 502);
+    }
+    const found = new Map<string, GatewaySearchSource>();
+    for (const item of parsed.data.results) {
+      addVerifiedSource(
+        found,
+        domain,
+        item.url,
+        item.title,
+        item.content,
+        item.publishedDate ?? item.pubdate,
+      );
+    }
+    return found;
+  };
+
+  let sources = await querySearxng(timeRange, topic === 'news');
+  if (sources.size === 0 && (topic === 'news' || timeRange !== undefined)) {
+    sources = await querySearxng(undefined, false);
   }
   return {
     query,

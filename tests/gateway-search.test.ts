@@ -1,7 +1,7 @@
 /**
  * @file 验证两层联网搜索（SearXNG / Tavily / Brave 独立搜索优先 + Anthropic / Google Gemini / OpenAI Responses / DeepSeek 自动借道兜底）与来源域名过滤。
  * @implementation 以本地合成 HTTP 替身覆盖域名白名单、错误脱敏、独立 0600 搜索密钥存储及 auto 回退优先级。
- * @updated 2026-12-01T07:50:00-06:00
+ * @updated 2026-12-01T07:58:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -13,6 +13,7 @@ import type { AppConfig } from '../shared/types.js';
 import {
   clearGatewaySearchCaches,
   pickLatestGeminiFlashModel,
+  resolveSearchTarget,
   searchGateway,
 } from '../server/gateway-search.js';
 import { createGatewayService } from '../server/modules/gateway/service.js';
@@ -883,12 +884,14 @@ test('searchGateway supports open-web search without domain, forwards timeRange,
 test('searchGateway auto-enables news topic for day/week and falls back when SearXNG fails or returns empty in auto mode', async () => {
   clearGatewaySearchCaches();
   let searxMode: 'empty' | 'error' = 'empty';
-  const seen: { searxCategories?: string; tavilyTopic?: string } = {};
+  const seen: { searxCategories: Array<string | undefined>; tavilyTopic?: string } = {
+    searxCategories: [],
+  };
 
   const fixture = createServer(async (req, res) => {
     const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
     if (reqUrl.pathname === '/searx/search') {
-      seen.searxCategories = reqUrl.searchParams.get('categories') ?? undefined;
+      seen.searxCategories.push(reqUrl.searchParams.get('categories') ?? undefined);
       if (searxMode === 'error') {
         res.writeHead(503, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate limited' }));
@@ -955,7 +958,7 @@ test('searchGateway auto-enables news topic for day/week and falls back when Sea
       AbortSignal.timeout(10_000),
       { tavilyEndpoint: `http://127.0.0.1:${addr.port}/tavily/search` },
     );
-    assert.equal(seen.searxCategories, 'news');
+    assert.deepEqual(seen.searxCategories, ['news', undefined]);
     assert.equal(seen.tavilyTopic, 'news');
     assert.equal(r1.topic, 'news');
     assert.equal(r1.sources[0]?.url, 'https://openai.com/index/gpt-6-2');
@@ -974,6 +977,91 @@ test('searchGateway auto-enables news topic for day/week and falls back when Sea
     clearGatewaySearchCaches();
     if (prevTavily === undefined) delete process.env.TAVILY_API_KEY;
     else process.env.TAVILY_API_KEY = prevTavily;
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('searchGateway relaxes SearXNG categories/time_range on empty results and borrows direct Gemini for LiteLLM Gemini models', async () => {
+  clearGatewaySearchCaches();
+  const searxCalls: Array<{ categories: string | null; timeRange: string | null }> = [];
+  const fixture = createServer((req, res) => {
+    const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (reqUrl.pathname === '/searx/search') {
+      const categories = reqUrl.searchParams.get('categories');
+      const timeRange = reqUrl.searchParams.get('time_range');
+      searxCalls.push({ categories, timeRange });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      // Return empty when categories=news or time_range is present, succeed on relaxed general query
+      if (categories || timeRange) {
+        res.end(JSON.stringify({ results: [] }));
+        return;
+      }
+      res.end(
+        JSON.stringify({
+          results: [
+            {
+              url: 'https://blog.google/technology/ai/gemini-4/',
+              title: 'Gemini 4 Announcement',
+              content: 'Official Gemini 4 news',
+              publishedDate: '2026-11-18',
+            },
+          ],
+        }),
+      );
+      return;
+    }
+    res.writeHead(404).end();
+  });
+
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', () => resolve()));
+  const addr = fixture.address();
+  assert.ok(addr && typeof addr === 'object');
+
+  try {
+    // 1. SearXNG strict news+year returns empty -> automatically retries without categories/time_range and succeeds
+    const r = await searchGateway(
+      {
+        gateway: '',
+        model: 'deepseek-chat',
+        managedGateway: false,
+        maxTurns: 4,
+        timeoutMs: 30_000,
+        webSearch: { provider: 'searxng', searxngUrl: `http://127.0.0.1:${addr.port}/searx` },
+      },
+      { query: '最新大模型发布 2026', timeRange: 'year', topic: 'news' },
+      AbortSignal.timeout(10_000),
+    );
+    assert.deepEqual(searxCalls, [
+      { categories: 'news', timeRange: 'year' },
+      { categories: null, timeRange: null },
+    ]);
+    assert.equal(r.sources.length, 1);
+    assert.equal(r.sources[0]?.url, 'https://blog.google/technology/ai/gemini-4/');
+
+    // 2. LiteLLM serving Gemini over anthropic-messages borrows an enabled direct google-gemini provider
+    const borrowedTarget = resolveSearchTarget({
+      gateway: 'http://127.0.0.1:4000',
+      model: 'gemini-3-pro',
+      managedGateway: false,
+      maxTurns: 4,
+      timeoutMs: 30_000,
+      providers: [
+        {
+          id: 'google-direct',
+          name: 'Google Gemini',
+          enabled: true,
+          protocol: 'google-gemini',
+          baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+          authScheme: 'none',
+          discovery: 'google-models',
+        },
+      ],
+    });
+    assert.equal(borrowedTarget?.protocol, 'google-gemini');
+    assert.equal(borrowedTarget?.providerId, 'google-direct');
+  } finally {
+    clearGatewaySearchCaches();
     fixture.closeAllConnections();
     await new Promise<void>((resolve) => fixture.close(() => resolve()));
   }
