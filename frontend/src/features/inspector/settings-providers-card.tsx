@@ -1,7 +1,7 @@
 /**
  * @file 提供统一的扩展模型提供方设置卡片（合并 Magpie 与自定义 Provider 接入点，弹窗配置与一键预设）。
  * @implementation 将 Magpie 收敛为标准列表行，通过共享 Dialog、厂商预设与可折叠高级选项管理多 ProviderEndpoint，全部操作即时保存。
- * @updated 2026-12-01T01:40:00-06:00
+ * @updated 2026-12-01T02:05:00-06:00
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -54,7 +54,7 @@ interface ProviderDraft {
   modelsText: string;
 }
 
-type PresetKey = 'deepseek' | 'litellm' | 'openai' | 'anthropic';
+type PresetKey = 'deepseek' | 'zhipu' | 'openrouter' | 'litellm' | 'anthropic' | 'openai';
 
 function slugifyProviderId(name: string): string {
   const slug = name
@@ -83,13 +83,45 @@ function draftFromPreset(preset: PresetKey): ProviderDraft {
       modelsText: 'deepseek-flash, deepseek-v4-pro',
     };
   }
+  if (preset === 'zhipu') {
+    return {
+      id: 'zhipu',
+      idTouched: false,
+      name: '智谱 GLM',
+      enabled: true,
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://open.bigmodel.cn/api/anthropic',
+      authScheme: 'x-api-key',
+      apiKey: '',
+      clearApiKey: false,
+      apiKeyEnv: 'ZHIPU_API_KEY',
+      discovery: 'static',
+      modelsText: 'glm-5.4, glm-5.3',
+    };
+  }
+  if (preset === 'openrouter') {
+    return {
+      id: 'openrouter',
+      idTouched: false,
+      name: 'OpenRouter',
+      enabled: true,
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://openrouter.ai/api',
+      authScheme: 'bearer',
+      apiKey: '',
+      clearApiKey: false,
+      apiKeyEnv: 'OPENROUTER_API_KEY',
+      discovery: 'openai-models',
+      modelsText: '',
+    };
+  }
   if (preset === 'litellm') {
     return {
       id: 'litellm',
       idTouched: false,
       name: 'LiteLLM',
       enabled: true,
-      protocol: 'openai-chat',
+      protocol: 'anthropic-messages',
       baseUrl: 'http://127.0.0.1:4000',
       authScheme: 'bearer',
       apiKey: '',
@@ -123,6 +155,8 @@ function draftFromPreset(preset: PresetKey): ProviderDraft {
     protocol: 'openai-chat',
     baseUrl: 'https://api.openai.com/v1',
     authScheme: 'bearer',
+    apiKey: '',
+    clearApiKey: false,
     apiKeyEnv: 'OPENAI_API_KEY',
     discovery: 'openai-models',
     modelsText: '',
@@ -436,9 +470,11 @@ export function ProvidersSettingsCard({
               {(
                 [
                   ['deepseek', 'DeepSeek'],
+                  ['zhipu', t('settings.providerPresetZhipu')],
+                  ['openrouter', t('settings.providerPresetOpenRouter')],
                   ['litellm', 'LiteLLM'],
-                  ['openai', t('settings.providerPresetOpenAI')],
                   ['anthropic', t('settings.providerPresetAnthropic')],
+                  ['openai', t('settings.providerPresetOpenAI')],
                 ] as const
               ).map(([presetKey, label]) => (
                 <Button

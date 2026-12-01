@@ -536,6 +536,14 @@ export const inspector = {
     'The saved key will be removed on save; an env var under Advanced will be used as fallback if set.',
   ],
   'settings.providerPresetsLabel': ['快捷预设：', 'Presets:'],
+  'settings.providerPresetZhipu': ['智谱 GLM', 'Zhipu GLM'],
+  'settings.providerPresetOpenRouter': ['OpenRouter', 'OpenRouter'],
+  'settings.gatewayCollapseShow': ['展开配置', 'Expand'],
+  'settings.gatewayCollapseHide': ['收起', 'Collapse'],
+  'settings.gatewayCollapsedSummary': [
+    '已启用自定义模型提供方；本机 Shunt / 外部网关仅作可选回退。',
+    'Custom model providers are active; local Shunt / external gateway is optional.',
+  ],
   'settings.providerPresetOpenAI': ['OpenAI 兼容', 'OpenAI-compatible'],
   'settings.providerPresetAnthropic': ['Anthropic 兼容', 'Anthropic-compatible'],
   'settings.providerAdvancedToggle': [
