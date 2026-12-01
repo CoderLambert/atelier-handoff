@@ -1,7 +1,7 @@
 /**
  * @file 定义单轮 LlmClient 共享传输契约、错误模型与有界 HTTP 读取工具。
  * @implementation 隔离协议无关的请求/响应类型、鉴权头构造与脱敏错误体解析，避免各传输实现间产生循环依赖。
- * @updated 2026-12-01T00:18:00-06:00
+ * @updated 2026-12-01T08:09:47+00:00
  */
 import { z } from 'zod';
 import type { ReasoningEffort } from '../../../shared/types.js';
@@ -59,7 +59,13 @@ export interface LlmResponse {
 }
 
 export type LlmErrorKind =
-  'invalid-endpoint' | 'http' | 'network' | 'aborted' | 'invalid-response' | 'response-too-large';
+  | 'invalid-endpoint'
+  | 'unsupported-input'
+  | 'http'
+  | 'network'
+  | 'aborted'
+  | 'invalid-response'
+  | 'response-too-large';
 
 export class LlmError extends Error {
   constructor(

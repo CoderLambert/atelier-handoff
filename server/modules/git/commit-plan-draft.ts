@@ -1,7 +1,7 @@
 /**
  * @file 从已授权工作树读取、分析或修改多提交草稿。
  * @implementation 在读取快照前检查补充要求，按当前模型配置调度分析或修改，仅返回可公开的变更单元和进度。
- * @updated 2026-12-01T01:18:00-06:00
+ * @updated 2026-12-01T08:09:47+00:00
  */
 import type {
   MultiCommitDraft,
@@ -62,7 +62,8 @@ export function prepareCommitPlanDraft(
     });
     let config: AppConfig | undefined;
     if (resolved.ok) {
-      config = resolved.config;
+      // Commit drafts follow only the per-request effort; the global chat effort is not inherited.
+      config = { ...resolved.config, effort: input.effort };
     } else if (input.generate && input.model !== undefined) {
       if (resolved.code === 'MAGPIE_DISABLED') gateway.requireMagpieEnabled();
       throw new AppError(resolved.code, resolved.message, resolved.status);

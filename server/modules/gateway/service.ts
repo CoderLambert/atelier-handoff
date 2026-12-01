@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台的有效网关配置、连接探测和模型目录。
  * @implementation 合并持久配置与宿主托管地址，跟踪 Magpie 发现的取消状态，并随运行时释放登录进程。
- * @updated 2026-12-01T01:40:00-06:00
+ * @updated 2026-12-01T08:09:47+00:00
  */
 import {
   AppError,
@@ -194,11 +194,15 @@ export function createGatewayService({
     }
     const previousKey = cacheKey(effectiveConfig());
     const setsLimits = changes.maxTurns !== undefined || changes.timeoutMs !== undefined;
-    settings.setConfig({
+    const nextConfig = {
       ...settings.config(),
       ...(setsLimits ? { limitExecution: true } : {}),
       ...changes,
-    });
+    };
+    const previousSecrets =
+      providerSecrets && (secretUpdates !== undefined || changes.providers !== undefined)
+        ? providerSecrets.snapshot()
+        : undefined;
     let secretsChanged = false;
     if (secretUpdates !== undefined && providerSecrets) {
       secretsChanged = providerSecrets.applyUpdates(secretUpdates) || secretsChanged;
@@ -207,6 +211,18 @@ export function createGatewayService({
       secretsChanged =
         providerSecrets.prune(new Set(changes.providers.map((entry) => entry.id))) ||
         secretsChanged;
+    }
+    try {
+      settings.setConfig(nextConfig);
+    } catch (error) {
+      if (previousSecrets && providerSecrets) {
+        try {
+          providerSecrets.restore(previousSecrets);
+        } catch {
+          // Keep the original persistence failure; a rollback failure is reported by the store.
+        }
+      }
+      throw error;
     }
     const current = effectiveConfig();
     const nextKey = cacheKey(current);

@@ -1,7 +1,7 @@
 /**
  * @file 提供统一的扩展模型提供方设置卡片（合并 Magpie 与自定义 Provider 接入点，弹窗配置与一键预设）。
  * @implementation 将 Magpie 收敛为标准列表行，通过共享 Dialog、厂商预设与可折叠高级选项管理多 ProviderEndpoint，全部操作即时保存。
- * @updated 2026-12-01T01:40:00-06:00
+ * @updated 2026-12-01T08:09:47+00:00
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -123,6 +123,8 @@ function draftFromPreset(preset: PresetKey): ProviderDraft {
     protocol: 'openai-chat',
     baseUrl: 'https://api.openai.com/v1',
     authScheme: 'bearer',
+    apiKey: '',
+    clearApiKey: false,
     apiKeyEnv: 'OPENAI_API_KEY',
     discovery: 'openai-models',
     modelsText: '',

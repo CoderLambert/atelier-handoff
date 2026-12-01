@@ -1,7 +1,7 @@
 /**
  * @file 统一解析模型调用目标、端点地址、认证令牌与能力画像。
  * @implementation 支持多 ProviderEndpoint（含 LiteLLM、直连厂商）、Magpie 与 Shunt 统一路由解析与可用性校验，消除全仓散落的网关前缀分流。
- * @updated 2026-12-01T01:40:00-06:00
+ * @updated 2026-12-01T08:09:47+00:00
  */
 import {
   gatewayModelSchema,
@@ -130,17 +130,22 @@ export function resolveDiscoveryEndpoint(
   return endpoint;
 }
 
+/**
+ * Maps an already-selected route to its transport details. Callers that accept user model
+ * selection must resolve availability first via `resolveEffectiveModelRoute`; this function
+ * deliberately never falls back to the primary gateway for a provider-prefixed model ID.
+ */
 export function resolveModelTarget(
   config: Pick<AppConfig, 'gateway' | 'managedGateway' | 'model' | 'providers'>,
   options: ResolveModelTargetOptions = {},
 ): ResolvedModelTarget {
   const rawModelId = options.model ?? config.model;
-  const enabledProviders = (config.providers ?? []).filter((provider) => provider.enabled);
-  if (enabledProviders.length > 0) {
-    const byId = new Map(enabledProviders.map((provider) => [provider.id, provider]));
+  const providers = config.providers ?? [];
+  if (providers.length > 0) {
+    const byId = new Map(providers.map((provider) => [provider.id, provider]));
     const ref = parseProviderModelRef(rawModelId, new Set(byId.keys()));
-    if (ref) {
-      const provider = byId.get(ref.providerId)!;
+    const provider = ref ? byId.get(ref.providerId) : undefined;
+    if (ref && provider) {
       return {
         rawModelId,
         upstreamModelId: ref.upstreamModelId,
@@ -195,8 +200,8 @@ export function resolveEffectiveModelRoute(
   if (providers.length > 0) {
     const byId = new Map(providers.map((provider) => [provider.id, provider]));
     const ref = parseProviderModelRef(model, new Set(byId.keys()));
-    if (ref) {
-      const provider = byId.get(ref.providerId)!;
+    const provider = ref ? byId.get(ref.providerId) : undefined;
+    if (ref && provider) {
       if (!provider.enabled) {
         return {
           ok: false,

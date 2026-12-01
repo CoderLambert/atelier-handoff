@@ -1,7 +1,7 @@
 /**
  * @file 验证多 ProviderEndpoint 配置校验、OpenAIChatTransport 协议转换、通用模型发现与 GatewayService 集成。
  * @implementation 覆盖回环/HTTPS 端点安全策略、LiteLLM 与 DeepSeek Chat Completions 载荷/响应归一化、缓存用量映射与目录合并。
- * @updated 2026-12-01T00:22:00-06:00
+ * @updated 2026-12-01T08:09:47+00:00
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -94,6 +94,21 @@ test('resolveModelTarget routes <providerId>:<modelId> and normalizes Chat Compl
     assert.equal(target.token, 'sk-test-provider-secret');
     assert.equal(target.profile.vendor, 'deepseek');
     assert.equal(target.profile.contextWindow, 1_000_000);
+
+    const paused: ProviderEndpoint = {
+      ...provider,
+      id: 'paused',
+      enabled: false,
+      authScheme: 'none',
+    };
+    const pausedTarget = resolveModelTarget({
+      gateway: 'http://127.0.0.1:3001',
+      model: 'paused:deepseek-flash',
+      providers: [paused],
+    });
+    assert.equal(pausedTarget.providerKind, 'provider');
+    assert.equal(pausedTarget.providerId, 'paused');
+    assert.equal(pausedTarget.upstreamModelId, 'deepseek-flash');
   } finally {
     if (previous === undefined) delete process.env.TEST_DEEPSEEK_PROVIDER_KEY;
     else process.env.TEST_DEEPSEEK_PROVIDER_KEY = previous;
@@ -214,6 +229,8 @@ test('OpenAIChatTransport translates thinking mode, reasoning_content, tool_call
   });
   assert.equal('thinking' in reasoningBody, false);
   assert.equal(reasoningBody.reasoning_effort, 'max');
+  assert.equal(reasoningBody.max_tokens, 4096);
+  assert.equal('max_completion_tokens' in reasoningBody, false);
   assert.equal('tool_choice' in reasoningBody, false);
 
   const ok = await defaultLlmClient.send({
@@ -225,6 +242,8 @@ test('OpenAIChatTransport translates thinking mode, reasoning_content, tool_call
     signal: AbortSignal.timeout(5000),
   });
   assert.equal(seenRequests[0]?.url, '/v1/chat/completions');
+  assert.equal(seenRequests[0]?.body.max_tokens, 512);
+  assert.equal('max_completion_tokens' in (seenRequests[0]?.body ?? {}), false);
   assert.deepEqual(seenRequests[0]?.body.thinking, { type: 'disabled' });
   assert.equal(ok.stopReason, 'end_turn');
   assert.equal(ok.text, 'concise answer');
@@ -268,6 +287,75 @@ test('OpenAIChatTransport translates thinking mode, reasoning_content, tool_call
       error.kind === 'http' &&
       error.details.httpStatus === 429 &&
       !error.details.upstreamMessage?.includes('sk-abcdef1234567890abcdef123456'),
+  );
+});
+
+test('OpenAIChatTransport uses max_completion_tokens, developer role, and clamped effort for OpenAI models', () => {
+  const provider: ProviderEndpoint = {
+    id: 'openai',
+    name: 'OpenAI',
+    enabled: true,
+    protocol: 'openai-chat',
+    baseUrl: 'https://api.openai.com/v1',
+    authScheme: 'bearer',
+    discovery: 'static',
+    models: ['gpt-4.1', 'o3'],
+  };
+  const o3 = resolveModelTarget({
+    gateway: 'http://127.0.0.1:3001',
+    model: 'openai:o3',
+    providers: [provider],
+  });
+  const reasoningBody = buildOpenAIChatBody({
+    target: o3,
+    taskKind: 'reasoning',
+    system: 'Be exact.',
+    maxTokens: 4096,
+    effort: 'max',
+    messages: [{ role: 'user', content: 'analyze' }],
+    signal: new AbortController().signal,
+  });
+  assert.equal(reasoningBody.max_completion_tokens, 4096);
+  assert.equal('max_tokens' in reasoningBody, false);
+  assert.equal(reasoningBody.reasoning_effort, 'high');
+  assert.deepEqual(reasoningBody.messages, [
+    { role: 'developer', content: 'Be exact.' },
+    { role: 'user', content: 'analyze' },
+  ]);
+  assert.equal('thinking' in reasoningBody, false);
+
+  const gpt = resolveModelTarget({
+    gateway: 'http://127.0.0.1:3001',
+    model: 'openai:gpt-4.1',
+    providers: [provider],
+  });
+  const utilityBody = buildOpenAIChatBody({
+    target: gpt,
+    taskKind: 'utility',
+    system: 'Rewrite.',
+    maxTokens: 512,
+    messages: [{ role: 'user', content: 'draft' }],
+    signal: new AbortController().signal,
+  });
+  assert.equal(utilityBody.max_completion_tokens, 512);
+  assert.deepEqual(utilityBody.messages, [
+    { role: 'system', content: 'Rewrite.' },
+    { role: 'user', content: 'draft' },
+  ]);
+  assert.equal('thinking' in utilityBody, false);
+
+  assert.throws(
+    () =>
+      buildOpenAIChatBody({
+        target: gpt,
+        taskKind: 'utility',
+        maxTokens: 128,
+        messages: [
+          { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'x' }] },
+        ],
+        signal: new AbortController().signal,
+      }),
+    (error: unknown) => error instanceof LlmError && error.kind === 'unsupported-input',
   );
 });
 

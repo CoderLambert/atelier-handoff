@@ -1,9 +1,10 @@
 /**
  * @file 提供 OpenAI Chat Completions 兼容传输层（支持 LiteLLM、DeepSeek Chat API 与 OpenAI）。
  * @implementation 将标准 LlmRequest 转换为 /v1/chat/completions 载荷，归一化 reasoning_content、tool_calls、finish_reason 与缓存用量。
- * @updated 2026-12-01T00:18:00-06:00
+ * @updated 2026-12-01T08:09:47+00:00
  */
 import { z } from 'zod';
+import type { ReasoningEffort, ModelVendor } from '../../../shared/types.js';
 import { redactSecrets } from '../../secret-redaction.js';
 import { resolveChatCompletionsEndpoint, type ProviderProtocol } from './resolver.js';
 import {
@@ -72,42 +73,61 @@ function mapFinishReason(reason: string | null | undefined): string | null | und
   return reason;
 }
 
+const chatContentBlockSchema = z.union([
+  z.object({ type: z.literal('text'), text: z.string() }).passthrough(),
+  z
+    .object({
+      type: z.literal('image'),
+      source: z
+        .object({
+          type: z.literal('base64'),
+          media_type: z.string().min(1),
+          data: z.string().min(1),
+        })
+        .passthrough(),
+    })
+    .passthrough(),
+]);
+
 function normalizeMessageContent(content: string | unknown[]): string | unknown[] {
   if (typeof content === 'string') return content;
-  return content.map((block) => {
-    if (
-      typeof block === 'object' &&
-      block !== null &&
-      'type' in block &&
-      block.type === 'image' &&
-      'source' in block &&
-      typeof block.source === 'object' &&
-      block.source !== null &&
-      'type' in block.source &&
-      block.source.type === 'base64' &&
-      'media_type' in block.source &&
-      'data' in block.source
-    ) {
-      return {
-        type: 'image_url',
-        image_url: {
-          url: `data:${String(block.source.media_type)};base64,${String(block.source.data)}`,
-        },
-      };
+  return content.map((raw) => {
+    const parsed = chatContentBlockSchema.safeParse(raw);
+    if (!parsed.success) {
+      throw new LlmError(
+        'unsupported-input',
+        '模型消息包含 OpenAI Chat 传输无法表达的内容块（仅支持文本与内联图片）。',
+      );
     }
-    return block;
+    const block = parsed.data;
+    if (block.type === 'text') return { type: 'text', text: block.text };
+    return {
+      type: 'image_url',
+      image_url: {
+        url: `data:${block.source.media_type};base64,${block.source.data}`,
+      },
+    };
   });
+}
+
+function reasoningEffortForVendor(effort: ReasoningEffort, vendor: ModelVendor): string {
+  // OpenAI documents low/medium/high; DeepSeek documents low/high/max and maps the rest itself.
+  return vendor === 'openai' && (effort === 'xhigh' || effort === 'max') ? 'high' : effort;
 }
 
 export function buildOpenAIChatBody(request: LlmRequest): Record<string, unknown> {
   const { target, taskKind, system, messages, maxTokens, effort, tools, toolChoice } = request;
   const { profile } = target;
-  const disableThinking = taskKind === 'utility' && profile.thinkingDefault === 'enabled';
+  // Only DeepSeek documents a `thinking` request field; OpenAI vendors expose reasoning effort instead.
+  const disableThinking =
+    taskKind === 'utility' &&
+    profile.vendor === 'deepseek' &&
+    profile.thinkingDefault === 'enabled';
   const effectiveThinkingEnabled = !disableThinking && profile.thinkingDefault === 'enabled';
 
   const openAiMessages: Array<{ role: string; content: string | unknown[] }> = [];
   if (system !== undefined) {
-    openAiMessages.push({ role: 'system', content: system });
+    openAiMessages.push({ role: profile.systemRole ?? 'system', content: system });
   }
   for (const message of messages) {
     openAiMessages.push({
@@ -116,19 +136,23 @@ export function buildOpenAIChatBody(request: LlmRequest): Record<string, unknown
     });
   }
 
+  const tokenLimit =
+    profile.maxOutputTokens !== undefined
+      ? Math.min(maxTokens, profile.maxOutputTokens)
+      : maxTokens;
   const body: Record<string, unknown> = {
     model: target.upstreamModelId,
-    max_tokens:
-      profile.maxOutputTokens !== undefined
-        ? Math.min(maxTokens, profile.maxOutputTokens)
-        : maxTokens,
+    // OpenAI deprecated max_tokens and rejects it for o-series models; DeepSeek documents max_tokens.
+    ...(profile.vendor === 'openai'
+      ? { max_completion_tokens: tokenLimit }
+      : { max_tokens: tokenLimit }),
     messages: openAiMessages,
   };
   if (disableThinking) {
     body.thinking = { type: 'disabled' };
   }
   if (effort && taskKind === 'reasoning') {
-    body.reasoning_effort = effort;
+    body.reasoning_effort = reasoningEffortForVendor(effort, profile.vendor);
   }
 
   const convertedTools: unknown[] = [];
@@ -178,6 +202,8 @@ export class OpenAIChatTransport implements LlmTransport {
       'Content-Type': 'application/json',
       ...buildProviderAuthHeaders(request.target.authScheme, request.target.token),
     };
+    // Build before the network try block so unsupported-input errors keep their type.
+    const payload = JSON.stringify(buildOpenAIChatBody(request));
     let response: Response;
     try {
       response = await fetch(endpoint, {
@@ -185,7 +211,7 @@ export class OpenAIChatTransport implements LlmTransport {
         redirect: 'error',
         signal: request.signal,
         headers,
-        body: JSON.stringify(buildOpenAIChatBody(request)),
+        body: payload,
       });
     } catch (error) {
       if (request.signal.aborted) {
@@ -231,7 +257,10 @@ export class OpenAIChatTransport implements LlmTransport {
       throw new LlmError('invalid-response', '模型响应格式不符合 OpenAI Chat 协议约定。');
     }
 
-    const choice = envelope.data.choices[0]!;
+    const choice = envelope.data.choices[0];
+    if (!choice) {
+      throw new LlmError('invalid-response', '模型响应未包含候选结果。');
+    }
     const blocks: LlmContentBlock[] = [];
     if (choice.message.reasoning_content) {
       blocks.push({ type: 'thinking', thinking: choice.message.reasoning_content });

@@ -1,7 +1,7 @@
 /**
  * @file 维护 Atelier 内置的跨厂商模型能力与协议画像注册表。
  * @implementation 以 Atelier 自身为主真源解析模型族、上下文窗口、思考模式默认值与工具选择约束，支持显式覆写且不依赖特定网关私有字段。
- * @updated 2026-11-30T08:42:00-06:00
+ * @updated 2026-12-01T08:09:47+00:00
  */
 
 export const reasoningEfforts = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -13,6 +13,7 @@ export type ModelVendor = 'anthropic' | 'deepseek' | 'openai' | 'google' | 'unkn
 export type ThinkingDefault = 'enabled' | 'disabled';
 export type ToolChoiceInThinking = 'auto-only' | 'full';
 export type WebSearchProtocol = 'anthropic' | 'none';
+export type SystemRole = 'system' | 'developer';
 
 export interface ModelProfile {
   vendor: ModelVendor;
@@ -20,6 +21,7 @@ export interface ModelProfile {
   maxOutputTokens?: number;
   thinkingDefault?: ThinkingDefault;
   toolChoiceInThinking?: ToolChoiceInThinking;
+  systemRole?: SystemRole;
   webSearch?: WebSearchProtocol;
   supportedEfforts?: readonly ReasoningEffort[];
   imageInput?: boolean;
@@ -109,7 +111,18 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     },
   },
   {
-    pattern: /(?:^|[:/])(?:gpt-4o|gpt-4\.1|gpt-5|gpt-6|o1|o3|o4)(?:$|[-:@.a-z0-9])/iu,
+    pattern: /(?:^|[:/])(?:gpt-5|gpt-6|o1|o3|o4)(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'openai',
+      systemRole: 'developer',
+      imageInput: true,
+      reasoning: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])(?:gpt-4o|gpt-4\.1)(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'openai',
       imageInput: true,

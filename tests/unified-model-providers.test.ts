@@ -1,11 +1,11 @@
 /**
  * @file 验证统一模型路由解析、运行环境构建、侧聊路由键与主任务协议守卫。
  * @implementation 覆盖自定义 ProviderEndpoint、Magpie 与 Shunt 的统一启停校验、环境变量认证映射、侧聊路由隔离与主任务 Anthropic 协议守卫。
- * @updated 2026-12-01T01:42:00-06:00
+ * @updated 2026-12-01T08:09:47+00:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -543,6 +543,83 @@ test('ProviderSecretStore persists direct API keys with 0600 permissions, overri
     secretStore.dispose();
     if (prevEnv === undefined) delete process.env.TEST_FALLBACK_DS_KEY;
     else process.env.TEST_FALLBACK_DS_KEY = prevEnv;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('ProviderSecretStore quarantines a corrupt secret file instead of silently overwriting it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-provider-secrets-corrupt-'));
+  const corrupted = '{"formatVersion":1,"secrets":';
+  try {
+    await writeFile(join(dir, 'provider-secrets.json'), corrupted);
+    const store = new ProviderSecretStore(dir, { registerGlobal: false });
+    try {
+      assert.equal(store.lastLoadIssue, 'corrupt');
+      assert.equal(store.has('deepseek'), false);
+
+      const backup = (await readdir(dir)).find((name) =>
+        name.startsWith('provider-secrets.json.corrupt-'),
+      );
+      assert.ok(backup);
+      assert.equal(await readFile(join(dir, backup), 'utf8'), corrupted);
+
+      store.applyUpdates({ deepseek: 'fresh-secret' });
+      assert.equal(store.get('deepseek'), 'fresh-secret');
+      assert.ok((await readdir(dir)).includes(backup));
+
+      const reloaded = new ProviderSecretStore(dir, { registerGlobal: false });
+      try {
+        assert.equal(reloaded.lastLoadIssue, undefined);
+        assert.equal(reloaded.get('deepseek'), 'fresh-secret');
+      } finally {
+        reloaded.dispose();
+      }
+    } finally {
+      store.dispose();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('GatewayService rolls back provider secrets when config persistence fails', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-provider-secrets-rollback-'));
+  const secretStore = new ProviderSecretStore(dir, { registerGlobal: false });
+  secretStore.applyUpdates({ deepseek: 'old-secret' });
+  const savedConfig = baseConfig();
+  const gateway = createGatewayService({
+    settings: {
+      config: () => savedConfig,
+      setConfig: () => {
+        throw new Error('disk full');
+      },
+    },
+    nativeExecution: false,
+    providerSecrets: secretStore,
+  });
+  const deepseek: ProviderEndpoint = {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    enabled: true,
+    protocol: 'anthropic-messages',
+    baseUrl: 'https://api.deepseek.com/anthropic',
+    authScheme: 'bearer',
+    discovery: 'static',
+    models: ['deepseek-flash'],
+  };
+  try {
+    assert.throws(
+      () =>
+        gateway.update({
+          providers: [deepseek],
+          providerSecrets: { deepseek: 'new-secret' },
+        }),
+      /disk full/u,
+    );
+    assert.equal(secretStore.get('deepseek'), 'old-secret');
+    assert.deepEqual(savedConfig.providers, []);
+  } finally {
+    gateway.dispose();
     await rm(dir, { recursive: true, force: true });
   }
 });
