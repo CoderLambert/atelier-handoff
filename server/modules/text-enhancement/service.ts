@@ -1,17 +1,16 @@
 /**
  * @file 通过工作台默认模型改写独立草稿正文。
  * @implementation 通过统一模型目标解析器与 LlmClient 发送轻量改写请求，限制耗时和响应字节并严格校验完整文本。
- * @updated 2026-11-30T08:45:00-06:00
+ * @updated 2026-12-01T01:18:00-06:00
  */
 import { AppError } from '../../../shared/errors.js';
 import {
   textEnhancementResult,
   type TextEnhancementRequest,
 } from '../../../shared/text-enhancement.js';
-import { magpieModel } from '../../magpie-models.js';
 import type { GatewayService } from '../gateway/service.js';
 import { defaultLlmClient, LlmError } from '../providers/llm-client.js';
-import { resolveModelTarget } from '../providers/resolver.js';
+import { resolveEffectiveModelRoute } from '../providers/resolver.js';
 
 const instructions: Record<TextEnhancementRequest['kind'], string> = {
   instruction:
@@ -34,11 +33,12 @@ export function createTextEnhancer(gateway: GatewayService) {
     const timeout = AbortSignal.timeout(30_000);
     const requestSignal = AbortSignal.any([signal, timeout]);
     try {
-      if (magpieModel(config.model) !== undefined) {
-        gateway.requireMagpieEnabled();
-        if (!gateway.magpie) throw new Error('Missing Magpie gateway');
+      const resolved = resolveEffectiveModelRoute(config, { magpieOrigin: gateway.magpie });
+      if (!resolved.ok) {
+        if (resolved.code === 'MAGPIE_DISABLED') gateway.requireMagpieEnabled();
+        throw new Error(resolved.message);
       }
-      const target = resolveModelTarget(config, { magpieOrigin: gateway.magpie });
+      const target = resolved.target;
       const response = await defaultLlmClient.send({
         target,
         taskKind: 'utility',

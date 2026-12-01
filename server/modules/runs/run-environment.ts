@@ -1,7 +1,7 @@
 /**
  * @file 准备一轮 SDK 的环境、附件视图、临时目录和提示。
  * @implementation 准备 SDK 临时环境和受控提示，为独立助手使用纯文本提示，运行结束后清理临时资源。
- * @updated 2026-11-30T08:48:00-06:00
+ * @updated 2026-12-01T01:18:00-06:00
  */
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -150,7 +150,7 @@ export class RunEnvironment {
     } catch {
       event('sdk.notice', { type: 'request_traces_unavailable' });
     }
-    const target = resolveModelTarget(config, { model: modelId });
+    const target = resolveModelTarget(config);
     const token = target.token;
     const compactWindow = autoCompactWindowForProfile(target.profile);
     if (this.requestTraces) {
@@ -163,8 +163,8 @@ export class RunEnvironment {
     signal.throwIfAborted();
     Object.assign(env, this.requestTraces?.env, {
       ANTHROPIC_BASE_URL: this.requestIds?.origin ?? config.gateway,
-      ANTHROPIC_AUTH_TOKEN: token,
-      ANTHROPIC_API_KEY: '',
+      ANTHROPIC_AUTH_TOKEN: target.authScheme === 'x-api-key' ? '' : token,
+      ANTHROPIC_API_KEY: target.authScheme === 'x-api-key' ? token : '',
       ANTHROPIC_MODEL: modelId,
       ANTHROPIC_DEFAULT_OPUS_MODEL: modelId,
       ANTHROPIC_DEFAULT_SONNET_MODEL: modelId,

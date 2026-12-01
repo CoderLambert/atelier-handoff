@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行、SDK 会话续接、工具生命周期与取消。
  * @implementation 协调 SDK 流、澄清、工具与子任务，将 Telegram 回复归属与运行终态一并保存。
- * @updated 2026-12-01T00:32:00-06:00
+ * @updated 2026-12-01T01:18:00-06:00
  */
 import { workspaceFreeToolPolicy } from '../shared/run-tool-policy.js';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +16,7 @@ import { Store } from './store.js';
 import { PermissionService } from './permissions.js';
 import { FileRecords } from './artifacts.js';
 import { resolveProjectPath } from './files.js';
-import { magpieModel } from './magpie-models.js';
+import { resolveModelTarget } from './modules/providers/resolver.js';
 import {
   nativeReadTools,
   nativeSdkOptions,
@@ -256,7 +256,7 @@ export class AgentRunner implements Runner {
       rtkPlans.delete(id);
       if (rtk) this.store.update('tools', id, { rtk });
     };
-    const modelId = magpieModel(run.config.model) ?? run.config.model;
+    const modelId = resolveModelTarget(run.config).upstreamModelId;
     const { configKey, resumeExisting, recovery } = prepareRunSdkResume(this.store, session, run);
     const requestTiming = new RequestTiming();
     const inherited = session.inheritedMessages ?? [];

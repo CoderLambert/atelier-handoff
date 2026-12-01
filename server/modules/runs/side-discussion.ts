@@ -1,13 +1,12 @@
 /**
  * @file 将无工具的侧聊轮次接入常规运行、消息和转录。
  * @implementation 隔离 SDK 不留原生会话文件，每轮只恢复已核验的侧聊历史和冻结种子。
- * @updated 2026-11-29T23:59:56+08:00
+ * @updated 2026-12-01T01:18:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { AppError, now, type Run } from '../../../shared/types.js';
-import { gatewayToken } from '../../gateway-search.js';
-import { magpieModel } from '../../magpie-models.js';
+import { resolveModelTarget } from '../providers/resolver.js';
 import { redactSecrets } from '../../secret-redaction.js';
 import { recentConversationContext } from '../../session-checkpoint.js';
 import type { Store } from '../../store.js';
@@ -70,7 +69,8 @@ export async function executeSideDiscussion({
   let cleanupUncertain = false;
   let textBytes = 0;
   let gotResult = false;
-  let observedModel = magpieModel(run.config.model) ?? run.config.model;
+  const target = resolveModelTarget(run.config);
+  let observedModel = target.upstreamModelId;
   const started = performance.now();
   const timer = setTimeout(timeout, run.config.timeoutMs);
   const watch = setInterval(() => {
@@ -113,7 +113,7 @@ export async function executeSideDiscussion({
     for await (const message of isolatedDiscussion({
       model: observedModel,
       url: run.config.gateway,
-      token: gatewayToken(run.config),
+      token: target.token,
       prompt: history ? `Quoted background:\n${history}\n\nCurrent request:\n${input}` : input,
       images,
       promptMessageId,

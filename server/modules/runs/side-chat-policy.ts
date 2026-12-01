@@ -1,13 +1,13 @@
 /**
  * @file 在消息提交、队列派发及 SDK 边界校验侧聊身份与权限。
  * @implementation 模型线路由运行时固定，讨论不能启用项目工具，修改只允许在独占的 linked 工作树中进行。
- * @updated 2026-11-29T23:50:00+08:00
+ * @updated 2026-12-01T01:18:00-06:00
  */
 import { AppError, type AppConfig, type Run, type Session } from '../../../shared/types.js';
 import { runScopeKey, type RunScope } from '../../../shared/run-scope.js';
 import { requireConsumerWorkspace } from './consumer-scope.js';
 import type { SideChatRecord } from '../../../shared/side-chat.js';
-import { magpieModel } from '../../magpie-models.js';
+import { resolveEffectiveModelRoute } from '../providers/resolver.js';
 import type { Store } from '../../store.js';
 import type { GatewayService } from '../gateway/service.js';
 import { sideChatRouteKey } from '../sessions/side-chat-route.js';
@@ -88,18 +88,18 @@ export function prepareSideChatPolicy({
     if (!current.promoted)
       requireConsumerWorkspace(store, current.parentSessionId, expected.projectId);
     const defaults = gateway.effectiveConfig();
-    const usesMagpie = magpieModel(selectedConfig.model) !== undefined;
-    if (usesMagpie && (defaults.magpieEnabled !== true || !gateway.magpie))
-      throw sideRouteChanged();
-    const effective = usesMagpie
-      ? { ...defaults, managedGateway: false, gateway: gateway.magpie ?? '' }
-      : defaults;
+    const liveRoute = resolveEffectiveModelRoute(defaults, {
+      model: selectedConfig.model,
+      magpieOrigin: gateway.magpie,
+    });
+    if (!liveRoute.ok) throw sideRouteChanged();
+    const effective = liveRoute.config;
     const latest = store.repos.runs.latestBySession(session.id);
     if (
       (current.routeKey && current.routeKey !== routeKey) ||
       (latest && latest.sideChat?.routeKey !== routeKey) ||
       effective.gateway !== selectedConfig.gateway ||
-      sideChatRouteKey({ ...effective, model: selectedConfig.model }) !== routeKey
+      sideChatRouteKey(effective) !== routeKey
     )
       throw sideRouteChanged();
     if (mode === 'project' && wantsWrite) {
@@ -140,15 +140,14 @@ export function stopSideChatsOnRouteChange(
 ) {
   for (const run of store.repos.runs.listActive()) {
     if (!run.sideChat) continue;
-    const model = run.config.model;
-    const usesMagpie = magpieModel(model) !== undefined;
-    const current = usesMagpie
-      ? { ...config, gateway: magpie ?? '', managedGateway: false, model }
-      : { ...config, model };
+    const liveRoute = resolveEffectiveModelRoute(config, {
+      model: run.config.model,
+      magpieOrigin: magpie,
+    });
     if (
-      (usesMagpie && config.magpieEnabled !== true) ||
-      current.gateway !== run.config.gateway ||
-      sideChatRouteKey(current) !== run.sideChat.routeKey
+      !liveRoute.ok ||
+      liveRoute.config.gateway !== run.config.gateway ||
+      sideChatRouteKey(liveRoute.config) !== run.sideChat.routeKey
     )
       stop(run.id, 'route-changed');
   }

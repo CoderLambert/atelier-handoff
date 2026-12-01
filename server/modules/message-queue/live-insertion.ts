@@ -1,12 +1,12 @@
 /**
  * @file 判定已排队消息的实时插入兼容性并跟踪回执。
  * @implementation 对照冻结配置和当前工具范围；保持原 native runner 插入、派发、确认和失败释放回调。
- * @updated 2026-11-30T14:25:00+08:00
+ * @updated 2026-12-01T01:18:00-06:00
  */
 import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '../../../shared/run-scope.js';
 import { AppError, type AppConfig, type Run } from '../../../shared/types.js';
 import type { Runner } from '../../agent.js';
-import { magpieModel } from '../../magpie-models.js';
+import { resolveEffectiveModelRoute } from '../providers/resolver.js';
 import type { MessageQueue, PendingSessionMessage } from '../../message-queue.js';
 import type { Store } from '../../store.js';
 import type { GatewayService } from '../gateway/service.js';
@@ -51,8 +51,8 @@ export function createLiveInsertion({
     const activeScope = resolveRunScope(run);
     if (runScope && runScopeKey(runScope) !== runScopeKey(activeScope)) return undefined;
     if (executor === 'native-v1' && !nativeExecution) return undefined;
-    const usesMagpie = magpieModel(model) !== undefined;
-    if (usesMagpie && current.magpieEnabled !== true) return undefined;
+    const liveRoute = resolveEffectiveModelRoute(current, { model, magpieOrigin: magpie });
+    if (!liveRoute.ok) return undefined;
     const compatible =
       Boolean(runner.insert) &&
       scope === run.inputScope &&
@@ -62,7 +62,7 @@ export function createLiveInsertion({
       request.effort === run.config.effort &&
       request.approvalMode === run.approvalMode &&
       request.maxSearchChargeFen === run.maxSearchChargeFen &&
-      (usesMagpie ? magpie : current.gateway) === run.config.gateway &&
+      liveRoute.config.gateway === run.config.gateway &&
       current.limitExecution === run.config.limitExecution &&
       current.maxTurns === run.config.maxTurns &&
       current.timeoutMs === run.config.timeoutMs &&

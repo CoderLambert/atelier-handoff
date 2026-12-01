@@ -1,9 +1,10 @@
 /**
  * @file 统一解析模型调用目标、端点地址、认证令牌与能力画像。
- * @implementation 支持多 ProviderEndpoint（含 LiteLLM、直连厂商）、Magpie 与 Shunt 路由解析，并提供标准化的 Messages、Chat Completions 与模型发现端点拼接。
- * @updated 2026-12-01T00:16:00-06:00
+ * @implementation 支持多 ProviderEndpoint（含 LiteLLM、直连厂商）、Magpie 与 Shunt 统一路由解析与可用性校验，消除全仓散落的网关前缀分流。
+ * @updated 2026-12-01T01:15:00-06:00
  */
 import {
+  gatewayModelSchema,
   isSafeProviderEndpointUrl,
   parseProviderModelRef,
   resolveModelProfile,
@@ -36,6 +37,19 @@ export interface ResolveModelTargetOptions {
   magpieOrigin?: string;
   profileOverrides?: Partial<ModelProfile>;
 }
+
+export type EffectiveModelRoute =
+  | {
+      ok: true;
+      config: AppConfig;
+      target: ResolvedModelTarget;
+    }
+  | {
+      ok: false;
+      code: 'MAGPIE_DISABLED' | 'MAGPIE_UNAVAILABLE' | 'PROVIDER_DISABLED' | 'PROVIDER_UNAVAILABLE';
+      message: string;
+      status: number;
+    };
 
 export function resolveGatewayToken(
   config: Pick<AppConfig, 'gateway' | 'managedGateway' | 'model'>,
@@ -153,5 +167,101 @@ export function resolveModelTarget(
     token: resolveGatewayToken(effectiveConfig),
     managedGateway,
     profile: resolveModelProfile(upstreamModelId, options.profileOverrides),
+  };
+}
+
+/**
+ * Resolves a model selection against the live AppConfig (custom providers, Magpie, or primary
+ * gateway), returning either the normalized effective AppConfig + ResolvedModelTarget or a
+ * structured availability error.
+ */
+export function resolveEffectiveModelRoute(
+  defaults: AppConfig,
+  options: {
+    model?: string;
+    effort?: AppConfig['effort'];
+    magpieOrigin?: string;
+    profileOverrides?: Partial<ModelProfile>;
+  } = {},
+): EffectiveModelRoute {
+  const model = options.model ?? defaults.model;
+  const effort = options.effort !== undefined ? options.effort : defaults.effort;
+  const providers = defaults.providers ?? [];
+  if (providers.length > 0) {
+    const byId = new Map(providers.map((provider) => [provider.id, provider]));
+    const ref = parseProviderModelRef(model, new Set(byId.keys()));
+    if (ref) {
+      const provider = byId.get(ref.providerId)!;
+      if (!provider.enabled) {
+        return {
+          ok: false,
+          code: 'PROVIDER_DISABLED',
+          message: `模型提供方「${provider.name}」已关闭。请在模型与网关设置中开启，或改选其他模型。`,
+          status: 409,
+        };
+      }
+      if (!gatewayModelSchema.shape.id.safeParse(ref.upstreamModelId).success) {
+        return {
+          ok: false,
+          code: 'PROVIDER_UNAVAILABLE',
+          message: `模型提供方「${provider.name}」的模型 ID 无效。`,
+          status: 400,
+        };
+      }
+      const config: AppConfig = {
+        ...defaults,
+        model,
+        effort,
+        gateway: provider.baseUrl,
+        managedGateway: false,
+      };
+      return {
+        ok: true,
+        config,
+        target: resolveModelTarget(config, { profileOverrides: options.profileOverrides }),
+      };
+    }
+  }
+
+  const nativeMagpie = magpieModel(model);
+  if (nativeMagpie !== undefined) {
+    if (defaults.magpieEnabled !== true) {
+      return {
+        ok: false,
+        code: 'MAGPIE_DISABLED',
+        message: 'Magpie 接入已关闭。请在模型与网关设置中开启，或改选 Shunt 模型。',
+        status: 409,
+      };
+    }
+    if (!options.magpieOrigin || !gatewayModelSchema.shape.id.safeParse(nativeMagpie).success) {
+      return {
+        ok: false,
+        code: 'MAGPIE_UNAVAILABLE',
+        message: 'Magpie 网关未配置或模型 ID 无效。',
+        status: 400,
+      };
+    }
+    const config: AppConfig = {
+      ...defaults,
+      model,
+      effort,
+      gateway: options.magpieOrigin,
+      managedGateway: false,
+    };
+    return {
+      ok: true,
+      config,
+      target: resolveModelTarget(config, {
+        magpieOrigin: options.magpieOrigin,
+        profileOverrides: options.profileOverrides,
+      }),
+    };
+  }
+
+  const config: AppConfig = { ...defaults, model, effort };
+  return {
+    ok: true,
+    config,
+    target: resolveModelTarget(config, { profileOverrides: options.profileOverrides }),
   };
 }

@@ -1,7 +1,7 @@
 /**
  * @file 从已授权工作树读取、分析或修改多提交草稿。
  * @implementation 在读取快照前检查补充要求，按当前模型配置调度分析或修改，仅返回可公开的变更单元和进度。
- * @updated 2026-11-26T23:24:11+08:00
+ * @updated 2026-12-01T01:18:00-06:00
  */
 import type {
   MultiCommitDraft,
@@ -9,8 +9,7 @@ import type {
   MultiCommitRevisionRequest,
 } from '../../../shared/git-multi-commit.js';
 import { AppError, type AppConfig, type Project } from '../../../shared/types.js';
-import { gatewayModelId } from '../../gateway-models.js';
-import { magpieModel } from '../../magpie-models.js';
+import { resolveEffectiveModelRoute } from '../providers/resolver.js';
 import type { GatewayService } from '../gateway/service.js';
 import {
   commitAnalysisCandidates,
@@ -56,20 +55,17 @@ export function prepareCommitPlanDraft(
     const candidates = commitAnalysisCandidates(units);
     const defaults = gateway.effectiveConfig();
     const model = input.model ?? defaults.model;
-    const nativeMagpieModel = magpieModel(model);
-    const { magpie } = gateway;
-    let config: AppConfig | undefined = { ...defaults, model, effort: input.effort };
-    if (nativeMagpieModel !== undefined) {
-      const validModel = gatewayModelId.safeParse(nativeMagpieModel).success;
-      if (input.generate && input.model !== undefined) {
-        gateway.requireMagpieEnabled();
-        if (!magpie || !validModel)
-          throw new AppError('MAGPIE_UNAVAILABLE', 'Magpie 网关未配置或模型 ID 无效。', 400);
-      }
-      config =
-        defaults.magpieEnabled && magpie && validModel
-          ? { ...config, gateway: magpie, managedGateway: false }
-          : undefined;
+    const resolved = resolveEffectiveModelRoute(defaults, {
+      model,
+      effort: input.effort,
+      magpieOrigin: gateway.magpie,
+    });
+    let config: AppConfig | undefined;
+    if (resolved.ok) {
+      config = resolved.config;
+    } else if (input.generate && input.model !== undefined) {
+      if (resolved.code === 'MAGPIE_DISABLED') gateway.requireMagpieEnabled();
+      throw new AppError(resolved.code, resolved.message, resolved.status);
     }
     if (input.resume && !config)
       throw gitError('PLAN_ANALYSIS_STALE', '模型接入配置已变化，请重新开始。');

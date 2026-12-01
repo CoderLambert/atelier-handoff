@@ -1,0 +1,459 @@
+/**
+ * @file 验证统一模型路由解析、运行环境构建、侧聊路由键与主任务协议守卫。
+ * @implementation 覆盖自定义 ProviderEndpoint、Magpie 与 Shunt 的统一启停校验、环境变量认证映射、侧聊路由隔离与主任务 Anthropic 协议守卫。
+ * @updated 2026-12-01T01:35:00-06:00
+ */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import {
+  AppError,
+  type AppConfig,
+  type ProviderEndpoint,
+  type Run,
+  type Session,
+} from '../shared/types.js';
+import { resolveEffectiveModelRoute } from '../server/modules/providers/resolver.js';
+import { createRunStarter } from '../server/modules/runs/create-run.js';
+import { RunEnvironment } from '../server/modules/runs/run-environment.js';
+import { sideChatRouteKey } from '../server/modules/sessions/side-chat-route.js';
+
+function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+  return {
+    gateway: 'http://127.0.0.1:8787',
+    managedGateway: true,
+    managedGatewayRouteId: 'route-managed-1',
+    magpieEnabled: false,
+    model: 'claude-sonnet-4-5',
+    maxTurns: 25,
+    timeoutMs: 60_000,
+    providers: [],
+    ...overrides,
+  };
+}
+
+test('resolveEffectiveModelRoute handles custom providers, disabled state, Magpie, and primary gateway', () => {
+  const deepseekProvider: ProviderEndpoint = {
+    id: 'deepseek',
+    name: 'DeepSeek Direct',
+    enabled: true,
+    protocol: 'anthropic-messages',
+    baseUrl: 'https://api.deepseek.com/anthropic',
+    authScheme: 'x-api-key',
+    apiKeyEnv: 'TEST_UNIFIED_DEEPSEEK_KEY',
+    discovery: 'static',
+    models: ['deepseek-flash'],
+  };
+  const disabledLiteLlm: ProviderEndpoint = {
+    id: 'litellm',
+    name: 'Local LiteLLM',
+    enabled: false,
+    protocol: 'openai-chat',
+    baseUrl: 'http://127.0.0.1:4000',
+    authScheme: 'bearer',
+    discovery: 'openai-models',
+    models: [],
+  };
+  const defaults = baseConfig({ providers: [deepseekProvider, disabledLiteLlm] });
+
+  const enabledRoute = resolveEffectiveModelRoute(defaults, {
+    model: 'deepseek:deepseek-flash',
+    effort: 'high',
+  });
+  assert.equal(enabledRoute.ok, true);
+  assert.equal(enabledRoute.config.gateway, 'https://api.deepseek.com/anthropic');
+  assert.equal(enabledRoute.config.managedGateway, false);
+  assert.equal(enabledRoute.config.effort, 'high');
+  assert.equal(enabledRoute.target.providerKind, 'provider');
+  assert.equal(enabledRoute.target.providerId, 'deepseek');
+  assert.equal(enabledRoute.target.upstreamModelId, 'deepseek-flash');
+  assert.equal(enabledRoute.target.protocol, 'anthropic-messages');
+  assert.equal(enabledRoute.target.profile.contextWindow, 1_000_000);
+
+  const disabledRoute = resolveEffectiveModelRoute(defaults, { model: 'litellm:gpt-4.1' });
+  assert.equal(disabledRoute.ok, false);
+  assert.equal(disabledRoute.code, 'PROVIDER_DISABLED');
+  assert.equal(disabledRoute.status, 409);
+
+  const invalidProviderModel = resolveEffectiveModelRoute(defaults, {
+    model: 'deepseek:bad model id with spaces',
+  });
+  assert.equal(invalidProviderModel.ok, false);
+  assert.equal(invalidProviderModel.code, 'PROVIDER_UNAVAILABLE');
+  assert.equal(invalidProviderModel.status, 400);
+
+  const magpieDisabled = resolveEffectiveModelRoute(defaults, {
+    model: 'magpie:claude-sonnet-4-5',
+    magpieOrigin: 'http://127.0.0.1:9001',
+  });
+  assert.equal(magpieDisabled.ok, false);
+  assert.equal(magpieDisabled.code, 'MAGPIE_DISABLED');
+  assert.equal(magpieDisabled.status, 409);
+
+  const magpieEnabled = resolveEffectiveModelRoute(baseConfig({ magpieEnabled: true }), {
+    model: 'magpie:claude-sonnet-4-5',
+    magpieOrigin: 'http://127.0.0.1:9001',
+  });
+  assert.equal(magpieEnabled.ok, true);
+  assert.equal(magpieEnabled.config.gateway, 'http://127.0.0.1:9001');
+  assert.equal(magpieEnabled.config.managedGateway, false);
+  assert.equal(magpieEnabled.target.providerKind, 'magpie');
+  assert.equal(magpieEnabled.target.upstreamModelId, 'claude-sonnet-4-5');
+
+  const magpieMissingOrigin = resolveEffectiveModelRoute(baseConfig({ magpieEnabled: true }), {
+    model: 'magpie:claude-sonnet-4-5',
+  });
+  assert.equal(magpieMissingOrigin.ok, false);
+  assert.equal(magpieMissingOrigin.code, 'MAGPIE_UNAVAILABLE');
+  assert.equal(magpieMissingOrigin.status, 400);
+
+  const primaryRoute = resolveEffectiveModelRoute(defaults, { model: 'claude-sonnet-4-5' });
+  assert.equal(primaryRoute.ok, true);
+  assert.equal(primaryRoute.config.gateway, 'http://127.0.0.1:8787');
+  assert.equal(primaryRoute.config.managedGateway, true);
+  assert.equal(primaryRoute.target.providerKind, 'shunt');
+});
+
+test('RunEnvironment.prepare maps custom provider authScheme and auto-compact window', async () => {
+  const tempRoot = await mkdtemp(join(tmpdir(), 'atelier-run-env-'));
+  const prevXKey = process.env.TEST_ENV_DEEPSEEK_KEY;
+  const prevBearer = process.env.TEST_ENV_LITELLM_KEY;
+  process.env.TEST_ENV_DEEPSEEK_KEY = 'sk-deepseek-secret';
+  process.env.TEST_ENV_LITELLM_KEY = 'sk-litellm-bearer';
+
+  try {
+    const deepseekProvider: ProviderEndpoint = {
+      id: 'deepseek',
+      name: 'DeepSeek Direct',
+      enabled: true,
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://api.deepseek.com/anthropic',
+      authScheme: 'x-api-key',
+      apiKeyEnv: 'TEST_ENV_DEEPSEEK_KEY',
+      discovery: 'static',
+      models: ['deepseek-flash'],
+    };
+    const bearerProvider: ProviderEndpoint = {
+      id: 'litellm',
+      name: 'LiteLLM',
+      enabled: true,
+      protocol: 'anthropic-messages',
+      baseUrl: 'http://127.0.0.1:4000',
+      authScheme: 'bearer',
+      apiKeyEnv: 'TEST_ENV_LITELLM_KEY',
+      discovery: 'openai-models',
+      models: [],
+    };
+
+    const envXKey = new RunEnvironment({
+      native: false,
+      sdkDirectory: join(tempRoot, 'sdk-xkey'),
+      event: () => {},
+    });
+    const preparedXKey = await envXKey.prepare({
+      config: baseConfig({
+        gateway: deepseekProvider.baseUrl,
+        managedGateway: false,
+        model: 'deepseek:deepseek-flash',
+        providers: [deepseekProvider],
+      }),
+      modelId: 'deepseek-flash',
+      signal: new AbortController().signal,
+      skills: [],
+      automaticSkills: [],
+    });
+    assert.equal(preparedXKey.env.ANTHROPIC_BASE_URL, 'https://api.deepseek.com/anthropic');
+    assert.equal(preparedXKey.env.ANTHROPIC_API_KEY, 'sk-deepseek-secret');
+    assert.equal(preparedXKey.env.ANTHROPIC_AUTH_TOKEN, '');
+    assert.equal(preparedXKey.env.ANTHROPIC_MODEL, 'deepseek-flash');
+    assert.equal(preparedXKey.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '786432');
+    await envXKey.dispose(async () => undefined);
+
+    const envBearer = new RunEnvironment({
+      native: false,
+      sdkDirectory: join(tempRoot, 'sdk-bearer'),
+      event: () => {},
+    });
+    const preparedBearer = await envBearer.prepare({
+      config: baseConfig({
+        gateway: bearerProvider.baseUrl,
+        managedGateway: false,
+        model: 'litellm:claude-sonnet-4-5',
+        providers: [bearerProvider],
+      }),
+      modelId: 'claude-sonnet-4-5',
+      signal: new AbortController().signal,
+      skills: [],
+      automaticSkills: [],
+    });
+    assert.equal(preparedBearer.env.ANTHROPIC_BASE_URL, 'http://127.0.0.1:4000');
+    assert.equal(preparedBearer.env.ANTHROPIC_AUTH_TOKEN, 'sk-litellm-bearer');
+    assert.equal(preparedBearer.env.ANTHROPIC_API_KEY, '');
+    await envBearer.dispose(async () => undefined);
+  } finally {
+    if (prevXKey === undefined) delete process.env.TEST_ENV_DEEPSEEK_KEY;
+    else process.env.TEST_ENV_DEEPSEEK_KEY = prevXKey;
+    if (prevBearer === undefined) delete process.env.TEST_ENV_LITELLM_KEY;
+    else process.env.TEST_ENV_LITELLM_KEY = prevBearer;
+    await rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('sideChatRouteKey isolates custom providers, allows remote HTTPS providers, and rejects unsafe HTTP', () => {
+  const remoteHttpsProvider: ProviderEndpoint = {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    enabled: true,
+    protocol: 'anthropic-messages',
+    baseUrl: 'https://api.deepseek.com/anthropic',
+    authScheme: 'x-api-key',
+    discovery: 'static',
+    models: ['deepseek-flash'],
+  };
+  const unsafeHttpProvider: ProviderEndpoint = {
+    id: 'unsafe',
+    name: 'Unsafe Remote',
+    enabled: true,
+    protocol: 'anthropic-messages',
+    baseUrl: 'http://api.example.com',
+    authScheme: 'bearer',
+    discovery: 'static',
+    models: ['m1'],
+  };
+
+  const providerKey = sideChatRouteKey({
+    gateway: 'https://api.deepseek.com/anthropic',
+    managedGateway: false,
+    model: 'deepseek:deepseek-flash',
+    providers: [remoteHttpsProvider],
+  });
+  const managedKey = sideChatRouteKey({
+    gateway: 'http://127.0.0.1:8787',
+    managedGateway: true,
+    managedGatewayRouteId: 'route-1',
+    model: 'claude-sonnet-4-5',
+    providers: [remoteHttpsProvider],
+  });
+  const magpieKey = sideChatRouteKey({
+    gateway: 'http://127.0.0.1:9001',
+    managedGateway: false,
+    model: 'magpie:claude-sonnet-4-5',
+    providers: [remoteHttpsProvider],
+  });
+  const externalKey = sideChatRouteKey({
+    gateway: 'http://127.0.0.1:9001',
+    managedGateway: false,
+    model: 'claude-sonnet-4-5',
+    providers: [remoteHttpsProvider],
+  });
+  const unsafeKey = sideChatRouteKey({
+    gateway: 'http://api.example.com',
+    managedGateway: false,
+    model: 'unsafe:m1',
+    providers: [unsafeHttpProvider],
+  });
+
+  assert.ok(providerKey);
+  assert.ok(managedKey);
+  assert.ok(magpieKey);
+  assert.ok(externalKey);
+  assert.notEqual(providerKey, managedKey);
+  assert.notEqual(providerKey, magpieKey);
+  assert.notEqual(magpieKey, externalKey);
+  assert.equal(unsafeKey, null);
+});
+
+test('createRunStarter enforces unified provider enabled and protocol guards and skips Shunt probe for custom providers', async () => {
+  const session: Session = {
+    id: 'sess-1',
+    projectId: null,
+    sdkSessionId: null,
+    title: 'Provider Test',
+    status: 'active',
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    draft: { text: '', mode: 'readonly', contextPaths: [], attachmentIds: [] },
+  };
+  const providers: ProviderEndpoint[] = [
+    {
+      id: 'deepseek',
+      name: 'DeepSeek Anthropic',
+      enabled: true,
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://api.deepseek.com/anthropic',
+      authScheme: 'x-api-key',
+      discovery: 'static',
+      models: ['deepseek-flash'],
+    },
+    {
+      id: 'litellm',
+      name: 'LiteLLM Chat',
+      enabled: true,
+      protocol: 'openai-chat',
+      baseUrl: 'http://127.0.0.1:4000',
+      authScheme: 'bearer',
+      discovery: 'openai-models',
+      models: ['gpt-4.1'],
+    },
+    {
+      id: 'disabled-p',
+      name: 'Disabled Provider',
+      enabled: false,
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://api.example.com/anthropic',
+      authScheme: 'bearer',
+      discovery: 'static',
+      models: ['m1'],
+    },
+  ];
+
+  let startedRun: Run | undefined;
+  let gatewayProbeCalls = 0;
+  const runs = new Map<string, Run>();
+
+  const store = {
+    get(table: string, id: string) {
+      if (table === 'sessions' && id === session.id) return session;
+      if (table === 'runs' && runs.has(id)) return runs.get(id)!;
+      throw new Error(`unexpected store.get(${table}, ${id})`);
+    },
+    list() {
+      return [];
+    },
+    update(_table: string, _id: string, patch: Partial<Session>) {
+      return { ...session, ...patch };
+    },
+    put<T>(table: string, value: T) {
+      if (table === 'runs') runs.set((value as unknown as Run).id, value as unknown as Run);
+      return value;
+    },
+    event() {},
+    transaction<T>(fn: () => T) {
+      return fn();
+    },
+    gitWorktrees: { forSession: () => undefined },
+    runReceipts: { find: () => undefined, insert: () => {} },
+    sideChats: { get: () => undefined, update: () => undefined },
+    repos: {
+      list: () => [],
+      projectSessionRefs: { listProjectIdsBySession: () => [], has: () => false },
+    },
+  };
+
+  const start = createRunStarter({
+    store: store as unknown as Parameters<typeof createRunStarter>[0]['store'],
+    worktrees: {
+      directory: () => '',
+      resolveSession: async () => '',
+      assertUnlocked: () => {},
+    },
+    files: {
+      attachmentFile: () => {
+        throw new Error('unused');
+      },
+      attachmentContent: () => {
+        throw new Error('unused');
+      },
+    },
+    agents: {
+      requireReady: () => {
+        throw new Error('unused');
+      },
+    },
+    extensions: {
+      get: () => {
+        throw new Error('unused');
+      },
+      resolve: () => ({ prompt: '', used: [], mcp: [], env: {} }),
+    },
+    inheritance: {
+      snapshot: () => ({
+        view: { enabled: false, projectMode: 'follow' as const, items: [] },
+        local: new Map(),
+      }),
+    },
+    skills: {
+      resolve: () => ({ skills: [], automaticSkills: [], notices: [] }),
+    } as unknown as Parameters<typeof createRunStarter>[0]['skills'],
+    browserAccess: { read: () => ({ enabled: false }) } as unknown as Parameters<
+      typeof createRunStarter
+    >[0]['browserAccess'],
+    runner: {
+      start(run: Run) {
+        startedRun = run;
+      },
+    },
+    gateway: {
+      effectiveConfig: () => baseConfig({ providers }),
+      connection: async () => {
+        gatewayProbeCalls += 1;
+        return { available: false, message: 'shunt down' };
+      },
+      magpie: undefined,
+      requireMagpieEnabled: () => {
+        throw new AppError('MAGPIE_DISABLED', 'disabled', 409);
+      },
+    },
+    messageQueue: {
+      receipt: () => undefined,
+      enqueue: () => {
+        throw new Error('unused');
+      },
+      hasPending: () => false,
+      pending: () => undefined,
+      consume: () => {},
+      resume: () => {},
+    },
+    nativeExecution: false,
+    probeGateway: true,
+    isShuttingDown: () => false,
+    isSessionDeleting: () => false,
+    sameSessionRunning: () => false,
+    assertExecutionSlot: () => {},
+    insertionAction: () => undefined,
+    queueChanged: () => {},
+    wakeQueue: () => {},
+  });
+
+  await assert.rejects(
+    () =>
+      start(session.id, {
+        text: 'hello',
+        mode: 'readonly',
+        model: 'disabled-p:m1',
+        idempotencyKey: randomUUID(),
+      }),
+    (error: unknown) =>
+      error instanceof AppError && error.code === 'PROVIDER_DISABLED' && error.status === 409,
+  );
+
+  await assert.rejects(
+    () =>
+      start(session.id, {
+        text: 'hello',
+        mode: 'readonly',
+        model: 'litellm:gpt-4.1',
+        idempotencyKey: randomUUID(),
+      }),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.code === 'PROVIDER_PROTOCOL_UNSUPPORTED' &&
+      error.status === 400,
+  );
+
+  const result = await start(session.id, {
+    text: 'hello deepseek',
+    mode: 'readonly',
+    model: 'deepseek:deepseek-flash',
+    idempotencyKey: randomUUID(),
+  });
+  assert.ok('run' in result && result.run);
+  assert.equal(result.run.config.model, 'deepseek:deepseek-flash');
+  assert.equal(result.run.config.gateway, 'https://api.deepseek.com/anthropic');
+  assert.equal(result.run.config.managedGateway, false);
+  assert.equal(startedRun?.id, result.run.id);
+  assert.equal(gatewayProbeCalls, 0);
+});
