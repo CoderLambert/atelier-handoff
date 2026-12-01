@@ -1,20 +1,20 @@
 /**
  * @file 准备一轮 SDK 的环境、附件视图、临时目录和提示。
  * @implementation 准备 SDK 临时环境和受控提示，为独立助手使用纯文本提示，运行结束后清理临时资源。
- * @updated 2026-11-29T03:00:49+08:00
+ * @updated 2026-11-30T08:48:00-06:00
  */
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
 import { isDocumentAttachmentMime } from '../../../shared/document-attachments.js';
-import type { Run } from '../../../shared/types.js';
+import { autoCompactWindowForProfile, type Run } from '../../../shared/types.js';
 import { prepareDocumentView } from '../../attachment-document-reader.js';
 import {
   builtinRtkAvailable,
   builtinRtkLauncher,
   mountBuiltinRtkPlugin,
 } from '../../builtin-rtk.js';
-import { gatewayToken } from '../../gateway-search.js';
+import { resolveModelTarget } from '../providers/resolver.js';
 import { openManagedShuntRequestIds } from '../../managed-shunt-request-ids.js';
 import { hostEnvironment } from '../../native-harness.js';
 import {
@@ -150,7 +150,9 @@ export class RunEnvironment {
     } catch {
       event('sdk.notice', { type: 'request_traces_unavailable' });
     }
-    const token = gatewayToken(config);
+    const target = resolveModelTarget(config, { model: modelId });
+    const token = target.token;
+    const compactWindow = autoCompactWindowForProfile(target.profile);
     if (this.requestTraces) {
       try {
         this.requestIds = await openManagedShuntRequestIds(config, token, signal);
@@ -168,6 +170,10 @@ export class RunEnvironment {
       ANTHROPIC_DEFAULT_SONNET_MODEL: modelId,
       ANTHROPIC_DEFAULT_HAIKU_MODEL: modelId,
       ANTHROPIC_SMALL_FAST_MODEL: modelId,
+      CLAUDE_CODE_SUBAGENT_MODEL: modelId,
+      ...(compactWindow !== undefined
+        ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow) }
+        : {}),
       CLAUDE_CONFIG_DIR: sdkDirectory,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
       CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',

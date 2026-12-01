@@ -1,37 +1,60 @@
 /**
  * @file 定义模型目录发现与全局网关配置契约。
- * @implementation 共享推理强度、网关模型目录 Zod 校验架构及应用运行配置类型。
- * @updated 2026-11-27T21:25:00+08:00
+ * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托及应用运行配置类型。
+ * @updated 2026-11-30T08:42:00-06:00
  */
 import { z } from 'zod';
+import {
+  magpieModelPrefix,
+  reasoningEfforts,
+  resolveModelProfile,
+  type ReasoningEffort,
+} from './model-profiles.js';
 
-export const reasoningEfforts = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
-export type ReasoningEffort = (typeof reasoningEfforts)[number];
-
-export const magpieModelPrefix = 'magpie:';
+export {
+  autoCompactWindowForProfile,
+  magpieModelPrefix,
+  reasoningEfforts,
+  resolveModelProfile,
+  stripModelRoutingPrefix,
+  type ModelProfile,
+  type ModelVendor,
+  type ReasoningEffort,
+  type ThinkingDefault,
+  type ToolChoiceInThinking,
+  type WebSearchProtocol,
+} from './model-profiles.js';
 
 export const modelCapabilitiesSchema = z.object({
   imageInput: z.boolean().optional(),
   toolCalling: z.boolean().optional(),
   reasoning: z.boolean().optional(),
   streaming: z.boolean().optional(),
+  contextWindow: z.number().int().positive().optional(),
+  maxOutputTokens: z.number().int().positive().optional(),
+  thinkingDefault: z.enum(['enabled', 'disabled']).optional(),
+  toolChoiceInThinking: z.enum(['auto-only', 'full']).optional(),
+  webSearch: z.enum(['anthropic', 'none']).optional(),
 });
 
 export type ModelCapabilities = z.infer<typeof modelCapabilitiesSchema>;
 export type ImageInputCapability = 'supported' | 'unsupported' | 'unknown';
 
-const verifiedImageSupportedPattern =
-  /(?:^|[:/])(?:claude-|gpt-4o|gpt-4\.1|gpt-5|o1|o3|o4|gemini-|deepseek-flash)(?:$|[-:@.a-z0-9])/iu;
-const verifiedImageUnsupportedPattern =
-  /(?:^|[:/])deepseek-(?:v4-pro|chat|reasoner|r1|v3)(?:$|[-:@.])/iu;
-
 export function defaultModelCapabilities(modelId: string): ModelCapabilities {
-  const normalized = modelId.startsWith(magpieModelPrefix)
-    ? modelId.slice(magpieModelPrefix.length)
-    : modelId;
-  if (verifiedImageUnsupportedPattern.test(normalized)) return { imageInput: false };
-  if (verifiedImageSupportedPattern.test(normalized)) return { imageInput: true };
-  return {};
+  const profile = resolveModelProfile(modelId);
+  return {
+    ...(profile.imageInput !== undefined ? { imageInput: profile.imageInput } : {}),
+    ...(profile.toolCalling !== undefined ? { toolCalling: profile.toolCalling } : {}),
+    ...(profile.reasoning !== undefined ? { reasoning: profile.reasoning } : {}),
+    ...(profile.streaming !== undefined ? { streaming: profile.streaming } : {}),
+    ...(profile.contextWindow !== undefined ? { contextWindow: profile.contextWindow } : {}),
+    ...(profile.maxOutputTokens !== undefined ? { maxOutputTokens: profile.maxOutputTokens } : {}),
+    ...(profile.thinkingDefault !== undefined ? { thinkingDefault: profile.thinkingDefault } : {}),
+    ...(profile.toolChoiceInThinking !== undefined
+      ? { toolChoiceInThinking: profile.toolChoiceInThinking }
+      : {}),
+    ...(profile.webSearch !== undefined ? { webSearch: profile.webSearch } : {}),
+  };
 }
 
 export function resolveImageInputCapability(
