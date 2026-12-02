@@ -547,7 +547,7 @@ export function Composer({
               aria-label={sendLabel}
               title={sendLabel + (insertRunId ? t('composer.insertShortcut') : '')}
             >
-              <ArrowUp aria-hidden="true" />
+              <ArrowUp aria-hidden="true" className="size-[17px]" />
             </Button>
           </div>
         </div>

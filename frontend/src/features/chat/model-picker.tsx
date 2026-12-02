@@ -312,7 +312,7 @@ export function ModelPicker({
               </span>
             ) : null}
             <ChevronDown
-              className="size-3.5 shrink-0 text-muted-foreground transition-transform"
+              className="size-3 shrink-0 text-muted-foreground transition-transform"
               aria-hidden="true"
             />
           </Button>
