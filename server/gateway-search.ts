@@ -1,7 +1,7 @@
 /**
  * @file 提供「纯搜索后端优先 + 模型托管搜索兜底」的两层联网搜索路由、Gemini 防过期动态择优与域名来源校验。
  * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时回退至模型托管搜索；Gemini 托管搜索支持 vertexaisearch 跳转链接安全还原、groundingSupports 摘要提取、动态 Flash 择优与 404 自动降级、关思考提速以及 5 分钟短期去重缓存。
- * @updated 2026-12-01T17:02:00-08:00
+ * @updated 2026-12-02T17:02:00-08:00
  */
 import { APICallError, generateText } from 'ai';
 import { z } from 'zod';
@@ -69,6 +69,7 @@ export interface GatewaySearchDiagnostics {
   supplementedBy?: string;
   redirectResolved?: number;
   redirectTotal?: number;
+  unresponsiveEngines?: string[];
 }
 
 export interface GatewaySearchResult {
@@ -887,6 +888,77 @@ async function fetchJsonBackend(
   }
 }
 
+const MAX_SEARXNG_CONCURRENCY = 2;
+const searxngConcurrencyState = new Map<string, { active: number; waiters: Array<() => void> }>();
+
+function containsCjkCharacters(text: string): boolean {
+  return /\p{Script=Han}/u.test(text);
+}
+
+function formatSearxngUnresponsiveEngines(raw: readonly unknown[] | undefined): string[] {
+  if (!raw?.length) return [];
+  const seen = new Set<string>();
+  const formatted: string[] = [];
+  for (const entry of raw) {
+    let label = '';
+    if (Array.isArray(entry)) {
+      const engine = typeof entry[0] === 'string' ? entry[0].trim() : '';
+      const reason = typeof entry[1] === 'string' ? entry[1].trim() : '';
+      label = engine && reason ? `${engine}: ${reason}` : engine;
+    } else if (typeof entry === 'string') {
+      label = entry.trim();
+    }
+    if (!label) continue;
+    const clipped = label.slice(0, 80);
+    if (seen.has(clipped)) continue;
+    seen.add(clipped);
+    formatted.push(clipped);
+    if (formatted.length >= 8) break;
+  }
+  return formatted;
+}
+
+async function withSearxngConcurrencySlot<T>(
+  originKey: string,
+  signal: AbortSignal,
+  run: () => Promise<T>,
+): Promise<T> {
+  signal.throwIfAborted();
+  let state = searxngConcurrencyState.get(originKey);
+  if (!state) {
+    state = { active: 0, waiters: [] };
+    searxngConcurrencyState.set(originKey, state);
+  }
+  if (state.active >= MAX_SEARXNG_CONCURRENCY) {
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        const idx = state!.waiters.indexOf(wake);
+        if (idx >= 0) state!.waiters.splice(idx, 1);
+        reject(signal.reason instanceof Error ? signal.reason : new Error('Aborted'));
+      };
+      const wake = () => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      state!.waiters.push(wake);
+    });
+    signal.throwIfAborted();
+  }
+  state.active += 1;
+  try {
+    return await run();
+  } finally {
+    state.active -= 1;
+    const next = state.waiters.shift();
+    if (next) {
+      next();
+    } else if (state.active === 0) {
+      searxngConcurrencyState.delete(originKey);
+    }
+  }
+}
+
 async function searchWithSearxng(
   searxngUrl: string,
   query: string,
@@ -903,15 +975,22 @@ async function searchWithSearxng(
       502,
     );
   }
+  const baseEndpoint = new URL(searxngUrl);
+  const originKey = baseEndpoint.origin;
+
   const querySearxng = async (
     useTimeRange: GatewaySearchTimeRange | undefined,
     useNewsCategory: boolean,
-  ): Promise<Map<string, GatewaySearchSource>> => {
+    language: string | undefined,
+  ): Promise<{ sources: Map<string, GatewaySearchSource>; unresponsiveEngines: string[] }> => {
     const endpoint = new URL(searxngUrl);
     const trimmedPath = endpoint.pathname.replace(/\/+$/u, '');
     endpoint.pathname = trimmedPath.endsWith('/search') ? trimmedPath : `${trimmedPath}/search`;
     endpoint.searchParams.set('q', domain ? `site:${domain} ${query}` : query);
     endpoint.searchParams.set('format', 'json');
+    if (language) {
+      endpoint.searchParams.set('language', language);
+    }
     if (useTimeRange) {
       endpoint.searchParams.set('time_range', useTimeRange);
     }
@@ -940,13 +1019,37 @@ async function searchWithSearxng(
         item.publishedDate ?? item.pubdate,
       );
     }
-    return found;
+    return {
+      sources: found,
+      unresponsiveEngines: formatSearxngUnresponsiveEngines(parsed.data.unresponsive_engines),
+    };
   };
 
-  let sources = await querySearxng(timeRange, topic === 'news');
-  if (sources.size === 0 && (topic === 'news' || timeRange !== undefined)) {
-    sources = await querySearxng(undefined, false);
-  }
+  const initialLanguage = containsCjkCharacters(query) ? 'zh-CN' : undefined;
+  const outcome = await withSearxngConcurrencySlot(originKey, signal, async () => {
+    let attempt = await querySearxng(timeRange, topic === 'news', initialLanguage);
+    if (
+      attempt.sources.size === 0 &&
+      (topic === 'news' || timeRange !== undefined || initialLanguage !== undefined)
+    ) {
+      const relaxed = await querySearxng(undefined, false, initialLanguage ? 'all' : undefined);
+      attempt = {
+        sources: relaxed.sources,
+        unresponsiveEngines: relaxed.unresponsiveEngines.length
+          ? relaxed.unresponsiveEngines
+          : attempt.unresponsiveEngines,
+      };
+    }
+    return attempt;
+  });
+
+  const { sources, unresponsiveEngines } = outcome;
+  const baseEmptyMessage = emptySearchMessage('SearXNG', domain);
+  const emptyMessage =
+    unresponsiveEngines.length > 0
+      ? `${baseEmptyMessage.replace(/。$/u, '')}（上游不可用引擎：${unresponsiveEngines.slice(0, 4).join('、')}）。`
+      : baseEmptyMessage;
+
   return {
     query,
     ...(domain ? { domain } : {}),
@@ -954,8 +1057,12 @@ async function searchWithSearxng(
     ...(topic === 'news' ? { topic } : {}),
     searchedAt,
     sources: rankSearchSources(sources.values(), 12),
-    ...(sources.size ? {} : { message: emptySearchMessage('SearXNG', domain) }),
-    diagnostics: { backend: 'searxng', cached: false },
+    ...(sources.size ? {} : { message: emptyMessage }),
+    diagnostics: {
+      backend: 'searxng',
+      cached: false,
+      ...(unresponsiveEngines.length ? { unresponsiveEngines } : {}),
+    },
   };
 }
 
