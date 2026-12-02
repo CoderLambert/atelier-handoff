@@ -1,7 +1,7 @@
 /**
- * @file 渲染侧栏会话列表区域，统一编排按项目、按状态与不分组三种视图。
- * @implementation 隔离多分组视图构建、平铺切片、项目副标题解析与空状态交互，保持 sidebar.tsx 精简聚焦于导航与顶层状态。
- * @updated 2026-12-02T04:30:00-06:00
+ * @file 渲染侧栏会话列表区域，统一编排按项目、按任务处理状态与不分组三种视图。
+ * @implementation 隔离多分组视图构建、历史运行状态查询融合、平铺切片、项目副标题解析与空状态交互，保持 sidebar.tsx 精简聚焦于导航与顶层状态。
+ * @updated 2026-12-02T04:38:00-06:00
  */
 import { useCallback, useMemo } from 'react';
 import { FolderOpen, RotateCcw } from 'lucide-react';
@@ -17,6 +17,7 @@ import {
   type DropPosition,
   type SidebarPreferences,
 } from '@/features/sidebar/sidebar-preferences';
+import { useRuns } from '@/use-query/runs/use-runs';
 import {
   buildFlatSessionTree,
   buildProjectSessionGroups,
@@ -141,6 +142,23 @@ export function SidebarSessionList({
     [knownProjects],
   );
 
+  // Only query recent run history when grouping by status so project view stays zero-overhead.
+  const recentRuns = useRuns(
+    prefs.groupBy === 'status'
+      ? { projectId: '', sessionId: '', status: '', limit: 500, offset: 0 }
+      : undefined,
+  );
+  const runStatusBySession = useMemo(() => {
+    const map = new Map<string, RunStatus>();
+    for (const run of recentRuns.data?.items ?? []) {
+      if (!map.has(run.sessionId)) map.set(run.sessionId, run.status);
+    }
+    for (const [sessionId, run] of bySession) {
+      map.set(sessionId, run.status);
+    }
+    return map;
+  }, [recentRuns.data?.items, bySession]);
+
   const filterCriteria = useMemo<SessionFilterCriteria>(
     () => ({
       running: prefs.filters.running,
@@ -148,10 +166,18 @@ export function SidebarSessionList({
       scheduled: prefs.filters.scheduled,
       archivedOnly: prefs.archivedOnly,
       activeSessionIds,
+      runStatusBySession,
       unseenOutcomes,
       selectedSessionId: selected,
     }),
-    [prefs.filters, prefs.archivedOnly, activeSessionIds, unseenOutcomes, selected],
+    [
+      prefs.filters,
+      prefs.archivedOnly,
+      activeSessionIds,
+      runStatusBySession,
+      unseenOutcomes,
+      selected,
+    ],
   );
 
   const rawGroups = useMemo(

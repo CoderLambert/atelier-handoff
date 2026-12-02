@@ -1,10 +1,23 @@
 /**
- * @file 记忆化渲染侧栏按状态分组的会话区块。
- * @implementation 复用 SidebarSessionGroupBody 渲染运行中、未读结果、进行中与已归档分组，支持双行项目副标题与渐进折叠。
- * @updated 2026-12-02T04:22:00-06:00
+ * @file 记忆化渲染侧栏按任务处理状态分组的会话区块。
+ * @implementation 复用 SidebarSessionGroupBody 按待审批、执行中、排队中、正在停止、执行异常、已中断、已完成、空闲与已归档分组展示，支持双行项目副标题与渐进折叠。
+ * @updated 2026-12-02T04:38:00-06:00
  */
 import { memo, useMemo } from 'react';
-import { Activity, Archive, BellDot, ChevronDown, ChevronRight, MessageSquare } from 'lucide-react';
+import {
+  Activity,
+  AlertCircle,
+  Archive,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  MessageSquare,
+  OctagonX,
+  PauseCircle,
+  ShieldAlert,
+  StopCircle,
+} from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { useUiTranslation } from '@/i18n';
 import {
@@ -19,9 +32,15 @@ import type { SessionAction } from './sidebar-session-menu';
 import type { ActiveSessionDrag, SessionProjectSubtitle } from './sidebar-session-row';
 
 const STATUS_ICONS: Record<SessionStatusBucket, typeof Activity> = {
+  awaiting_permission: ShieldAlert,
   running: Activity,
-  unread: BellDot,
-  active: MessageSquare,
+  queued: Clock,
+  stopping: OctagonX,
+  failed: AlertCircle,
+  interrupted: PauseCircle,
+  stopped: StopCircle,
+  completed: CheckCircle2,
+  idle: MessageSquare,
   archived: Archive,
 };
 
@@ -161,7 +180,10 @@ export const SidebarStatusGroup = memo(function SidebarStatusGroup({
   const visibleRootIds = useMemo(() => orderedNodes.map((node) => node.session.id), [orderedNodes]);
   const revealSelected = selectedPath.length > 0 && closedSelection !== selected;
   const expanded = Boolean(filter) || revealSelected || !hasClosedEntry;
-  const title = t(`sidebar.statusGroup.${group.statusKey}`);
+  const title =
+    group.statusKey === 'archived'
+      ? t('session.archived')
+      : (runStatus[group.statusKey] ?? t('status.idle'));
   const groupDomId = `${treeId}-status-${group.statusKey}`;
   const Chevron = expanded ? ChevronDown : ChevronRight;
   const StatusIcon = STATUS_ICONS[group.statusKey];
@@ -184,7 +206,7 @@ export const SidebarStatusGroup = memo(function SidebarStatusGroup({
           disabled={Boolean(filter)}
         >
           <Chevron aria-hidden="true" />
-          <StatusIcon aria-hidden="true" />
+          <StatusIcon className="sidebar-status-icon" aria-hidden="true" />
           <span className="truncate">{title}</span>
           <span className="sidebar-project-count">{numberFormat.format(group.sessionCount)}</span>
         </button>

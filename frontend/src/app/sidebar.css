@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台侧栏、列表顶栏、级联视图控制菜单与会话行的样式。
  * @implementation 严格遵循 DESIGN.md 设计令牌（48px 顶栏、4px 栅格、--radius-sm/md/lg、--ui-selected 统一选中态与 WCAG AA 文字对比度），覆盖 agy 极简项目层级、单/双行会话行、定时任务微标与折叠图标轨。
- * @updated 2026-12-02T04:24:00-06:00
+ * @updated 2026-12-02T04:39:00-06:00
  */
 .atelier-sidebar {
   --sidebar-surface: var(--ui-sidebar);
@@ -384,6 +384,24 @@
 .sidebar-project-toggle:disabled {
   opacity: 1;
   cursor: default;
+}
+
+.sidebar-project[data-status-group='running'] .sidebar-status-icon {
+  color: var(--ui-info);
+}
+
+.sidebar-project:is([data-status-group='awaiting_permission'], [data-status-group='stopping'])
+  .sidebar-status-icon {
+  color: var(--ui-warning);
+}
+
+.sidebar-project:is([data-status-group='failed'], [data-status-group='interrupted'])
+  .sidebar-status-icon {
+  color: var(--ui-destructive);
+}
+
+.sidebar-project[data-status-group='completed'] .sidebar-status-icon {
+  color: var(--ui-success);
 }
 
 .sidebar-project-count {

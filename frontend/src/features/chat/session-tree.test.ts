@@ -1,11 +1,11 @@
 /**
- * @file 验证侧栏中的会话分支归组、搜索、多维筛选及按状态/平铺视图构建。
- * @implementation 用固定会话关系检查嵌套、最近活动排序、运行/未读/定时任务/归档过滤、状态分桶与平铺聚合。
- * @updated 2026-12-02T04:28:00-06:00
+ * @file 验证侧栏中的会话分支归组、搜索、多维筛选及按任务处理状态/平铺视图构建。
+ * @implementation 用固定会话关系检查嵌套、最近活动排序、运行/未读/定时任务/归档过滤、任务状态分桶与平铺聚合。
+ * @updated 2026-12-02T04:38:00-06:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Project, Session } from '@shared/types';
+import type { Project, RunStatus, Session } from '@shared/types';
 import {
   buildFlatSessionTree,
   buildSessionTree,
@@ -170,36 +170,47 @@ test('structured filters narrow by running, unread, scheduled origin, and archiv
   );
 });
 
-test('buildStatusSessionGroups buckets sessions by running, unread, active, and archived', () => {
+test('buildStatusSessionGroups buckets sessions by canonical RunStatus, idle, and archived', () => {
   const projects = [project('p1', 'Alpha'), project('p2', 'Beta')];
   const mixed = [
-    session('s-run', 22, undefined, 'p1'),
-    session('s-unread', 21, undefined, 'p2'),
-    session('s-active', 20, undefined, null),
-    session('s-arch', 19, undefined, 'p1', { status: 'archived' }),
+    session('s-approval', 25, undefined, 'p1'),
+    session('s-run', 24, undefined, 'p1'),
+    session('s-fail', 23, undefined, 'p2'),
+    session('s-done', 22, undefined, 'p2'),
+    session('s-idle', 21, undefined, null),
+    session('s-arch', 20, undefined, 'p1', { status: 'archived' }),
   ];
+  const runStatusBySession = new Map<string, RunStatus>([
+    ['s-approval', 'awaiting_permission'],
+    ['s-run', 'running'],
+    ['s-fail', 'failed'],
+    ['s-done', 'completed'],
+    ['s-arch', 'completed'],
+  ]);
   const groups = buildStatusSessionGroups(mixed, projects, '', {
-    activeSessionIds: new Set(['s-run']),
-    unseenOutcomes: { 's-unread': 'completed' },
+    activeSessionIds: new Set(['s-approval', 's-run']),
+    runStatusBySession,
   });
   assert.deepEqual(
     groups.map((g) => [g.statusKey, g.nodes.map((n) => n.session.id)]),
     [
+      ['awaiting_permission', ['s-approval']],
       ['running', ['s-run']],
-      ['unread', ['s-unread']],
-      ['active', ['s-active']],
+      ['failed', ['s-fail']],
+      ['completed', ['s-done']],
+      ['idle', ['s-idle']],
       ['archived', ['s-arch']],
     ],
   );
 
   // Project name search works in status view
   const betaOnly = buildStatusSessionGroups(mixed, projects, 'beta', {
-    activeSessionIds: new Set(['s-run']),
-    unseenOutcomes: { 's-unread': 'completed' },
+    activeSessionIds: new Set(['s-approval', 's-run']),
+    runStatusBySession,
   });
   assert.deepEqual(
     betaOnly.map((g) => g.statusKey),
-    ['unread'],
+    ['failed', 'completed'],
   );
 });
 

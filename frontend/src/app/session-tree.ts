@@ -1,7 +1,7 @@
 /**
- * @file 聚合会话与从消息派生的分支，支持按项目、状态与平铺模式构建侧栏会话树。
- * @implementation 使用来源 ID 组织会话层级，支持按运行状态、未读结果、定时任务与归档过滤并保留命中分支的祖先路径。
- * @updated 2026-12-02T04:18:00-06:00
+ * @file 聚合会话与从消息派生的分支，支持按项目、任务处理状态与平铺模式构建侧栏会话树。
+ * @implementation 使用来源 ID 组织会话层级，支持按运行状态、未读结果、定时任务与归档过滤，并按会话真实任务状态（待审批/执行中/排队中/正在停止/执行异常/已中断/已完成/空闲/已归档）分桶。
+ * @updated 2026-12-02T04:38:00-06:00
  */
 import type { Project, RunStatus, Session } from '@shared/types';
 
@@ -18,16 +18,23 @@ export interface SessionFilterCriteria {
   readonly scheduled?: boolean;
   readonly archivedOnly?: boolean;
   readonly activeSessionIds?: ReadonlySet<string>;
+  readonly runStatusBySession?: ReadonlyMap<string, RunStatus>;
   readonly unseenOutcomes?: Readonly<Record<string, RunStatus | undefined>>;
   readonly selectedSessionId?: string;
 }
 
-export type SessionStatusBucket = 'running' | 'unread' | 'active' | 'archived';
+export type SessionStatusBucket = RunStatus | 'idle' | 'archived';
 
 const STATUS_BUCKET_ORDER: readonly SessionStatusBucket[] = [
+  'awaiting_permission',
   'running',
-  'unread',
-  'active',
+  'queued',
+  'stopping',
+  'failed',
+  'interrupted',
+  'stopped',
+  'completed',
+  'idle',
   'archived',
 ];
 
@@ -55,18 +62,21 @@ export function classifySessionStatusBucket(
   session: Session,
   {
     activeSessionIds,
+    runStatusBySession,
     unseenOutcomes,
-    selectedSessionId,
   }: {
     activeSessionIds?: ReadonlySet<string>;
+    runStatusBySession?: ReadonlyMap<string, RunStatus>;
     unseenOutcomes?: Readonly<Record<string, RunStatus | undefined>>;
-    selectedSessionId?: string;
   },
 ): SessionStatusBucket {
   if (session.status === 'archived') return 'archived';
+  const latestRunStatus = runStatusBySession?.get(session.id);
+  if (latestRunStatus) return latestRunStatus;
   if (activeSessionIds?.has(session.id)) return 'running';
-  if (selectedSessionId !== session.id && unseenOutcomes?.[session.id]) return 'unread';
-  return 'active';
+  const unseen = unseenOutcomes?.[session.id];
+  if (unseen) return unseen;
+  return 'idle';
 }
 
 export function buildSessionTree(
@@ -246,7 +256,7 @@ export interface StatusSessionGroup {
   latestActivity: string;
 }
 
-/** Group all matching sessions by live run / unread / active / archived status buckets. */
+/** Group all matching sessions by their canonical task processing status (RunStatus / idle / archived). */
 export function buildStatusSessionGroups(
   sessions: readonly Session[],
   projects: readonly Project[],
@@ -261,8 +271,8 @@ export function buildStatusSessionGroups(
   for (const session of sessions) {
     const bucket = classifySessionStatusBucket(session, {
       activeSessionIds: criteria?.activeSessionIds,
+      runStatusBySession: criteria?.runStatusBySession,
       unseenOutcomes: criteria?.unseenOutcomes,
-      selectedSessionId: criteria?.selectedSessionId,
     });
     buckets.get(bucket)?.push(session);
   }

@@ -1,7 +1,7 @@
 /**
  * @file 展示工作台导航、项目与会话侧栏。
  * @implementation 采用 agy 风格极简分区骨架：48px 顶部工具栏、主新建按钮、双组导航、列表顶栏（级联视图控制与快速添加项目）、多模式会话列表与极简底栏。
- * @updated 2026-12-02T04:30:00-06:00
+ * @updated 2026-12-02T04:40:00-06:00
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
@@ -88,6 +88,7 @@ export function Sidebar({
       completed: t('status.completed'),
       failed: t('status.failed'),
       interrupted: t('status.interrupted'),
+      stopped: t('status.stopped'),
     }),
     [t],
   );

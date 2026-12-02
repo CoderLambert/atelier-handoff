@@ -1,7 +1,7 @@
 /**
  * @file 定义侧栏、项目选择和会话导航文案。
  * @implementation 以成对词条维护简体中文与英文的状态、标题、级联视图控制菜单和辅助名称。
- * @updated 2026-12-02T04:18:00-06:00
+ * @updated 2026-12-02T04:38:00-06:00
  */
 export const navigation = {
   'brand.name': ['atelier', 'atelier'],
@@ -17,6 +17,7 @@ export const navigation = {
   'status.completed': ['已完成', 'Completed'],
   'status.failed': ['执行异常', 'Run failed'],
   'status.interrupted': ['已中断', 'Interrupted'],
+  'status.stopped': ['已停止', 'Stopped'],
   'session.priorVersion': ['回退前', 'Before rewind'],
   'session.branch': ['分支', 'Branch'],
   'session.archived': ['已归档', 'Archived'],
@@ -90,10 +91,6 @@ export const navigation = {
   'sidebar.view.autoPin': ['自动置顶活跃/选中会话', 'Auto pin active / selected'],
   'sidebar.view.archivedOnly': ['仅看已归档', 'Archived only'],
   'sidebar.view.markAllRead': ['全部标为已读', 'Mark all as read'],
-  'sidebar.statusGroup.running': ['运行中', 'Running'],
-  'sidebar.statusGroup.unread': ['未读结果', 'Unread'],
-  'sidebar.statusGroup.active': ['进行中', 'Active'],
-  'sidebar.statusGroup.archived': ['已归档', 'Archived'],
   'sidebar.settings': ['工作台设置', 'Workbench settings'],
   'sidebar.soundSettings': ['提示音', 'Sound Chime'],
   'sidebar.soundCurrent': ['提示音：{{volume}}%', 'Sound: {{volume}}%'],
