@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 看板、开发会话和暂存提交的共享契约。
- * @implementation 校验本机引用、工作树、文件层级与内容来源、索引操作、丢弃请求和提交回执。
- * @updated 2026-11-25T16:53:09+08:00
+ * @implementation 校验本机引用、工作树、文件层级与内容来源、索引操作、丢弃请求、快速提交汇总和提交回执。
+ * @updated 2026-12-02T01:41:00+08:00
  */
 import { z } from 'zod';
 import { uiLocaleSchema } from './i18n/locale.js';
@@ -155,6 +155,7 @@ export interface GitDevelopmentPreview {
 export const gitCommitDraftRequest = z.strictObject({
   locale: uiLocaleSchema,
   generate: z.boolean().default(true),
+  includeUnstaged: z.boolean().default(false),
 });
 const gitStagedVersion = z.string().regex(/^[a-f0-9]{64}$/u);
 export const gitCommitTitle = z
@@ -171,7 +172,20 @@ export const gitCommitMessage = z.strictObject({
   title: gitCommitTitle,
   body: gitCommitBody.default(''),
 });
-export const gitCommitRequest = gitCommitMessage.extend({ version: gitStagedVersion });
+export const gitCommitRequest = gitCommitMessage.extend({
+  version: gitStagedVersion,
+  includeUnstaged: z.boolean().default(false),
+});
+export const gitCommitScopeStats = z.strictObject({
+  fileCount: z.number().int().nonnegative(),
+  added: z.number().int().nonnegative(),
+  removed: z.number().int().nonnegative(),
+});
+export const gitCommitSummary = z.strictObject({
+  branch: z.string().nullable(),
+  staged: gitCommitScopeStats,
+  all: gitCommitScopeStats,
+});
 export const gitStagedFile = z.strictObject({
   path: gitPath,
   previousPath: gitPath.optional(),
@@ -192,4 +206,5 @@ export const gitCommitReceipt = z.strictObject({ oid: gitOid });
 export type GitCommitDraftRequest = z.input<typeof gitCommitDraftRequest>;
 export type GitCommitDraft = z.infer<typeof gitCommitDraft>;
 export type GitCommitRequest = z.input<typeof gitCommitRequest>;
+export type GitCommitSummary = z.infer<typeof gitCommitSummary>;
 export type GitStagedFile = z.infer<typeof gitStagedFile>;

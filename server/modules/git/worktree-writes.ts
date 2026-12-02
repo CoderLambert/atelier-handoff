@@ -1,7 +1,7 @@
 /**
  * @file 管理工作树文件变更和单提交用例。
- * @implementation 在已授权检出上读取暂存草稿和可选模型建议；工作区修改、暂存和提交使用同一排他写入边界。
- * @updated 2026-12-01T01:18:00-06:00
+ * @implementation 在已授权检出上读取暂存或含未暂存草稿和可选模型建议；工作区修改、暂存和提交使用同一排他写入边界。
+ * @updated 2026-12-02T01:41:00+08:00
  */
 import type { z } from 'zod';
 import type {
@@ -28,7 +28,12 @@ export async function draftWorktreeCommit(
   signal: AbortSignal,
 ) {
   const { git } = await worktrees.checkout(project, id, signal);
-  const { draft, patch } = await readStagedChanges(git, input.generate, signal);
+  const { draft, patch } = await readStagedChanges(
+    git,
+    input.generate,
+    signal,
+    input.includeUnstaged,
+  );
   const defaults = gateway.effectiveConfig();
   const resolved = resolveEffectiveModelRoute(defaults, { magpieOrigin: gateway.magpie });
   const config = resolved.ok ? resolved.config : undefined;

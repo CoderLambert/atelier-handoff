@@ -676,7 +676,10 @@ test('development sessions support shared and independent execution with exclusi
       assert.ok(preview.impacts.some(({ code }) => code === 'worktree_binding'));
       await request(deletionPath, 'DELETE', { version: preview.version }, 202);
       assert.deepEqual(app.store.gitWorktrees.sessions(one.workspace.id), [original.id]);
-      assert.equal(await readFile(join(one.workspace.path, 'same.txt'), 'utf8'), 'login checkout\n');
+      assert.equal(
+        await readFile(join(one.workspace.path, 'same.txt'), 'utf8'),
+        'login checkout\n',
+      );
       assert.equal(git(one.workspace.path, 'branch', '--show-current').trim(), 'feature/login');
       git(two.workspace.path, 'switch', '-c', 'externally-switched');
       const stale = await request<{ error: { code: string } }>(
@@ -1219,6 +1222,125 @@ test('AI commit reviews only the index and creates one commit from the edited me
       await request(path + '/commit', 'POST', edited, 409);
       assert.equal(git(repo, 'rev-list', '--count', 'HEAD').trim(), '2');
       assert.equal(calls.length, 1);
+    } finally {
+      await app.close();
+      gateway.closeAllConnections();
+      await new Promise<void>((resolve) => gateway.close(() => resolve()));
+    }
+  }));
+
+test('quick AI commit summarizes staged vs all changes, auto-generates without mutating index, and commits unstaged changes atomically', () =>
+  fixture(async (repo, data) => {
+    const calls: unknown[] = [];
+    const gateway = createServer(async (req, res) => {
+      if (req.method === 'GET') return res.end('{}');
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      calls.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      res.setHeader('content-type', 'application/json');
+      res.end(
+        JSON.stringify({
+          content: [{ type: 'text', text: 'feat: 自动提交未暂存改动\n\n包含新增文件' }],
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => gateway.listen(0, '127.0.0.1', resolve));
+    const gatewayAddress = gateway.address();
+    assert.ok(gatewayAddress && typeof gatewayAddress === 'object');
+    const app = await createApp({ root, data });
+    app.store.setConfig({
+      ...app.store.config(),
+      gateway: 'http://127.0.0.1:' + gatewayAddress.port,
+      model: 'git-fixture',
+    });
+    try {
+      const request = await client(app);
+      const { project } = await request<{ project: Project }>(
+        '/api/projects',
+        'POST',
+        { path: repo },
+        201,
+      );
+      const path = '/api/projects/' + project.id + '/git/worktrees/' + project.id;
+
+      // 仅修改未暂存文件 + 新增未跟踪文件（暂存区为空）
+      await writeFile(join(repo, 'same.txt'), 'base updated\nline 2\n');
+      await writeFile(join(repo, 'brand-new.txt'), 'alpha\nbeta\n');
+      const indexBefore = await readFile(join(repo, '.git/index'));
+
+      // 1. commit-summary 返回准确的 staged vs all 统计且不修改真实索引
+      const summary = await request<{
+        branch: string | null;
+        staged: { fileCount: number; added: number; removed: number };
+        all: { fileCount: number; added: number; removed: number };
+      }>(path + '/commit-summary');
+      assert.equal(summary.branch, 'main');
+      assert.deepEqual(summary.staged, { fileCount: 0, added: 0, removed: 0 });
+      assert.deepEqual(summary.all, { fileCount: 2, added: 4, removed: 1 });
+      assert.deepEqual(await readFile(join(repo, '.git/index')), indexBefore);
+
+      // 2. includeUnstaged: true 起草时将未暂存与未跟踪变更发给模型，但真实索引保持未变
+      const draft = await request<{
+        version: string;
+        fileCount: number;
+        suggestion: { title: string; body: string } | null;
+      }>(path + '/commit-draft', 'POST', {
+        locale: 'zh-CN',
+        generate: true,
+        includeUnstaged: true,
+      });
+      assert.equal(draft.fileCount, 2);
+      assert.deepEqual(draft.suggestion, {
+        title: 'feat: 自动提交未暂存改动',
+        body: '包含新增文件',
+      });
+      assert.deepEqual(await readFile(join(repo, '.git/index')), indexBefore);
+      assert.match(JSON.stringify(calls[0]), /brand-new\.txt/u);
+
+      // 3. 跨模式提交（未传 includeUnstaged）触发版本冲突 409
+      await request(
+        path + '/commit',
+        'POST',
+        { version: draft.version, title: 'wrong mode', body: '' },
+        409,
+      );
+
+      // 4. 生成期间工作区变动触发 409 GIT_COMMIT_STALE
+      await writeFile(join(repo, 'brand-new.txt'), 'alpha\nbeta\ngamma\n');
+      const stale = await request<{ error: { code: string } }>(
+        path + '/commit',
+        'POST',
+        {
+          version: draft.version,
+          title: 'stale',
+          body: '',
+          includeUnstaged: true,
+        },
+        409,
+      );
+      assert.equal(stale.error.code, 'GIT_COMMIT_STALE');
+      assert.deepEqual(await readFile(join(repo, '.git/index')), indexBefore);
+
+      // 5. 重新获取版本并执行 includeUnstaged: true 提交，HEAD 与真实索引同步洁净
+      const fresh = await request<{ version: string }>(path + '/commit-draft', 'POST', {
+        locale: 'zh-CN',
+        generate: false,
+        includeUnstaged: true,
+      });
+      const receipt = await request<{ oid: string }>(
+        path + '/commit',
+        'POST',
+        {
+          version: fresh.version,
+          title: draft.suggestion.title,
+          body: draft.suggestion.body,
+          includeUnstaged: true,
+        },
+        201,
+      );
+      assert.equal(receipt.oid, git(repo, 'rev-parse', 'HEAD').trim());
+      assert.equal(git(repo, 'show', 'HEAD:brand-new.txt'), 'alpha\nbeta\ngamma\n');
+      assert.equal(git(repo, 'status', '--porcelain'), '');
     } finally {
       await app.close();
       gateway.closeAllConnections();
