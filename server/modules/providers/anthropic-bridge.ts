@@ -30,6 +30,7 @@ import {
   normalizeToolSchema,
   redactTokenAndSecrets,
 } from './ai-sdk-transports.js';
+import type { ReasoningEffort } from '../../../shared/types.js';
 import type { ResolvedModelTarget } from './resolver.js';
 
 export { SKIP_THOUGHT_SIGNATURE_VALIDATOR };
@@ -67,6 +68,7 @@ export interface OpenAnthropicBridgeOptions {
   modelFactory?: (target: ResolvedModelTarget, overrideModelId?: string) => LanguageModel;
   streamTextFn?: typeof streamText;
   generateTextFn?: typeof generateText;
+  defaultEffort?: ReasoningEffort;
 }
 
 interface NormalizedBridgeRequest {
@@ -459,6 +461,7 @@ export function normalizeAnthropicBridgeRequest(
   rawBody: unknown,
   target: ResolvedModelTarget,
   sessionOrCache?: BridgeAdapterSessionState | ReadonlyMap<string, string>,
+  defaultEffort?: ReasoningEffort,
 ): NormalizedBridgeRequest {
   if (!isRecord(rawBody)) {
     throw new BridgeRequestError(
@@ -501,6 +504,7 @@ export function normalizeAnthropicBridgeRequest(
     rawBody,
     target,
     toolChoice: baseToolChoice,
+    defaultEffort,
   });
   const effectiveToolChoice =
     overrides?.toolChoiceOverride === null
@@ -670,7 +674,12 @@ export async function openAnthropicBridge(
 
     try {
       const rawBody = await readJsonBody(incoming);
-      const normalized = normalizeAnthropicBridgeRequest(rawBody, target, sessionState);
+      const normalized = normalizeAnthropicBridgeRequest(
+        rawBody,
+        target,
+        sessionState,
+        options.defaultEffort,
+      );
       const model = modelFactory(target);
       const messageId = `msg_bridge_${randomUUID()}`;
 

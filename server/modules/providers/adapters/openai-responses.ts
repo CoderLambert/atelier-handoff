@@ -33,10 +33,14 @@ export const openAiResponsesAdapter: ProviderAdapter = {
     return createOpenAiProvider(target).responses(modelId);
   },
 
-  buildBridgeRequestOverrides({ rawBody }: BridgeAdapterRequestContext): BridgeRequestOverrides {
+  buildBridgeRequestOverrides({
+    rawBody,
+    defaultEffort,
+  }: BridgeAdapterRequestContext): BridgeRequestOverrides {
     const thinking = isRecord(rawBody.thinking) ? rawBody.thinking : undefined;
     const outputConfig = isRecord(rawBody.output_config) ? rawBody.output_config : undefined;
-    const effort = typeof outputConfig?.effort === 'string' ? outputConfig.effort : undefined;
+    const bodyEffort = typeof outputConfig?.effort === 'string' ? outputConfig.effort : undefined;
+    const effort = bodyEffort ?? defaultEffort;
     const mappedEffort = mapOpenAiEffort(effort);
     if (!mappedEffort && thinking?.type !== 'enabled') {
       return {};

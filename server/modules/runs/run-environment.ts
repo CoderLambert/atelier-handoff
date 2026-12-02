@@ -157,7 +157,9 @@ export class RunEnvironment {
     const token = target.token;
     const compactWindow = autoCompactWindowForProfile(target.profile);
     if (target.protocol !== 'anthropic-messages') {
-      this.anthropicBridge = await openAnthropicBridge(target, signal);
+      this.anthropicBridge = await openAnthropicBridge(target, signal, {
+        defaultEffort: config.effort,
+      });
     } else if (this.requestTraces) {
       try {
         this.requestIds = await openManagedShuntRequestIds(config, token, signal);

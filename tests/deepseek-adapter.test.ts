@@ -427,3 +427,22 @@ test('discoverSingleProvider filters non-chat Google models (lyria, tts, image, 
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Anthropic bridge enforces defaultEffort=off on DeepSeek even when Claude Code CLI omits thinking from the HTTP body', () => {
+  const dsFlash = deepSeekTarget({ upstreamModelId: 'deepseek-flash' });
+  const normalized = normalizeAnthropicBridgeRequest(
+    {
+      model: 'deepseek:deepseek-flash',
+      stream: true,
+      temperature: 0.6,
+      messages: [{ role: 'user', content: 'No thinking' }],
+    },
+    dsFlash,
+    undefined,
+    'off',
+  );
+  assert.deepEqual(normalized.providerOptions, {
+    deepseek: { thinking: { type: 'disabled' } },
+  });
+  assert.equal(normalized.temperature, 0.6);
+});

@@ -94,12 +94,15 @@ export const deepSeekAdapter: ProviderAdapter = {
     rawBody,
     target,
     toolChoice,
+    defaultEffort,
   }: BridgeAdapterRequestContext): BridgeRequestOverrides {
     const thinking = isRecord(rawBody.thinking) ? rawBody.thinking : undefined;
     const outputConfig = isRecord(rawBody.output_config) ? rawBody.output_config : undefined;
-    const effort = typeof outputConfig?.effort === 'string' ? outputConfig.effort : undefined;
+    const bodyEffort = typeof outputConfig?.effort === 'string' ? outputConfig.effort : undefined;
+    const effort = bodyEffort ?? defaultEffort;
 
-    const explicitDisabled = thinking?.type === 'disabled' || effort === 'off';
+    const explicitDisabled =
+      defaultEffort === 'off' || thinking?.type === 'disabled' || effort === 'off';
     const explicitEnabled =
       thinking?.type === 'enabled' ||
       thinking?.type === 'adaptive' ||

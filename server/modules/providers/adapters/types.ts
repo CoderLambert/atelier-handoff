@@ -12,6 +12,7 @@ import type {
   ToolChoice,
   ToolSet,
 } from 'ai';
+import type { ReasoningEffort } from '../../../../shared/types.js';
 import type { ProviderProtocol, ResolvedModelTarget } from '../resolver.js';
 import type { LlmRequest } from '../transport-types.js';
 
@@ -22,6 +23,7 @@ export interface BridgeAdapterRequestContext {
   readonly rawBody: Record<string, unknown>;
   readonly target: ResolvedModelTarget;
   readonly toolChoice?: ToolChoice<ToolSet>;
+  readonly defaultEffort?: ReasoningEffort;
 }
 
 export interface BridgeRequestOverrides {

@@ -166,13 +166,15 @@ export const googleGeminiAdapter: ProviderAdapter = {
   buildBridgeRequestOverrides({
     rawBody,
     target,
+    defaultEffort,
   }: BridgeAdapterRequestContext): BridgeRequestOverrides {
     const thinking = isRecord(rawBody.thinking) ? rawBody.thinking : undefined;
     const outputConfig = isRecord(rawBody.output_config) ? rawBody.output_config : undefined;
-    const effort = typeof outputConfig?.effort === 'string' ? outputConfig.effort : undefined;
+    const bodyEffort = typeof outputConfig?.effort === 'string' ? outputConfig.effort : undefined;
+    const effort = bodyEffort ?? defaultEffort;
     const isGemini3 = /(?:^|[:/])gemini-3(?:\.|[-]|$)/iu.test(target.upstreamModelId);
 
-    if (thinking?.type === 'disabled' || effort === 'off') {
+    if (defaultEffort === 'off' || thinking?.type === 'disabled' || effort === 'off') {
       const thinkingConfig: Record<string, JSONValue> = isGemini3
         ? { thinkingLevel: 'low' }
         : { thinkingBudget: 0 };
