@@ -190,11 +190,11 @@ export const desktop = {
     '远程拉取代码、编译并重启应用',
     'Pull, rebuild, and restart desktop app',
   ],
-  'host.channels.telegramRebuildPrivateOnly': [
+  'host.channels.sessionRebuildPrivateOnly': [
     '仅支持在已配对的本人私聊中执行远程编译重启。',
     'Remote rebuild and restart is only available in a paired private chat.',
   ],
-  'host.channels.telegramRebuildUnavailable': [
+  'host.channels.sessionRebuildUnavailable': [
     '当前运行模式未启用远程编译重启。',
     'Remote rebuild and restart is not available in this runtime.',
   ],

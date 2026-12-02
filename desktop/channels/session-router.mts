@@ -241,12 +241,12 @@ export class SessionRouter {
         return {
           kind: 'command',
           command: '/rebuild',
-          replyText: t('host.channels.telegramRebuildPrivateOnly'),
+          replyText: t('host.channels.sessionRebuildPrivateOnly'),
         };
       }
       const replyText = this.hooks.triggerRebuild
         ? await this.hooks.triggerRebuild(channel, chatId)
-        : t('host.channels.telegramRebuildUnavailable');
+        : t('host.channels.sessionRebuildUnavailable');
       return {
         kind: 'command',
         command: '/rebuild',
