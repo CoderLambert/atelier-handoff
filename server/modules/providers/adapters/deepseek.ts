@@ -1,7 +1,7 @@
 /**
  * @file 提供基于 @ai-sdk/deepseek 的独立 DeepSeek 协议适配器。
  * @implementation 封装 DeepSeek 端点归一化、thinking 开关与 reasoningEffort 映射、思考模式下 temperature/topP 与强制 toolChoice 约束处理，以及 promptCacheHitTokens 元数据提取，与其他厂商完全解耦。
- * @updated 2026-12-01T19:20:00-08:00
+ * @updated 2026-12-01T20:10:00-08:00
  */
 import { createDeepSeek, type DeepSeekProvider } from '@ai-sdk/deepseek';
 import type { JSONValue, LanguageModel, LanguageModelUsage, ProviderMetadata } from 'ai';
@@ -99,8 +99,11 @@ export const deepSeekAdapter: ProviderAdapter = {
     const outputConfig = isRecord(rawBody.output_config) ? rawBody.output_config : undefined;
     const effort = typeof outputConfig?.effort === 'string' ? outputConfig.effort : undefined;
 
-    const explicitDisabled = thinking?.type === 'disabled';
-    const explicitEnabled = thinking?.type === 'enabled' || thinking?.type === 'adaptive';
+    const explicitDisabled = thinking?.type === 'disabled' || effort === 'off';
+    const explicitEnabled =
+      thinking?.type === 'enabled' ||
+      thinking?.type === 'adaptive' ||
+      Boolean(effort && effort !== 'off');
     const thinkingEnabled = explicitDisabled
       ? false
       : explicitEnabled || isDeepSeekThinkingByDefault(target);
@@ -120,8 +123,12 @@ export const deepSeekAdapter: ProviderAdapter = {
 
   buildSingleTurnProviderOptions(request: LlmRequest) {
     const disableThinking =
-      request.taskKind === 'utility' && isDeepSeekThinkingByDefault(request.target);
-    const thinkingEnabled = !disableThinking && isDeepSeekThinkingByDefault(request.target);
+      request.effort === 'off' ||
+      (request.taskKind === 'utility' && isDeepSeekThinkingByDefault(request.target));
+    const thinkingEnabled =
+      !disableThinking &&
+      (isDeepSeekThinkingByDefault(request.target) ||
+        Boolean(request.effort && request.taskKind === 'reasoning'));
     const mappedEffort =
       thinkingEnabled && request.taskKind === 'reasoning'
         ? mapDeepSeekEffort(request.effort as ReasoningEffort | undefined)

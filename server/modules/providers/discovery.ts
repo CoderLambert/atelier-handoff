@@ -32,6 +32,17 @@ const openAiModelEntry = z.object({
   tool_call: z.boolean().optional(),
   vision: z.boolean().optional(),
   image_input: z.boolean().optional(),
+  supports_vision: z.boolean().optional(),
+  architecture: z
+    .object({
+      input_modalities: z.array(z.string()).optional(),
+    })
+    .optional(),
+  modalities: z
+    .object({
+      input: z.array(z.string()).optional(),
+    })
+    .optional(),
   context_length: z.number().int().positive().optional(),
   context_window: z.number().int().positive().optional(),
   object: z.string().optional(),
@@ -286,15 +297,37 @@ export async function discoverSingleProvider(
         ) {
           continue;
         }
-        const imageInput = entry.data.image_input ?? entry.data.vision;
+        const rawModalities =
+          entry.data.architecture?.input_modalities ?? entry.data.modalities?.input;
+        const modalitySet = rawModalities
+          ? new Set(rawModalities.map((item) => item.toLowerCase()))
+          : undefined;
+        const inputModalities = modalitySet
+          ? {
+              ...(modalitySet.has('image') ? { image: true } : {}),
+              ...(modalitySet.has('file') || modalitySet.has('pdf') ? { pdf: true } : {}),
+              ...(modalitySet.has('audio') ? { audio: true } : {}),
+              ...(modalitySet.has('video') ? { video: true } : {}),
+            }
+          : undefined;
+        const imageInput =
+          entry.data.image_input ??
+          entry.data.vision ??
+          entry.data.supports_vision ??
+          (modalitySet ? modalitySet.has('image') : undefined);
         const contextWindow = entry.data.context_window ?? entry.data.context_length;
         const model = buildProviderModel(endpoint, entry.data.id, {
           displayName: entry.data.display_name,
           provider: entry.data.owned_by ?? endpoint.name,
-          ...(imageInput !== undefined || contextWindow !== undefined
+          ...(imageInput !== undefined ||
+          contextWindow !== undefined ||
+          (inputModalities && Object.keys(inputModalities).length > 0)
             ? {
                 capabilities: {
                   ...(imageInput !== undefined ? { imageInput } : {}),
+                  ...(inputModalities && Object.keys(inputModalities).length > 0
+                    ? { inputModalities }
+                    : {}),
                   ...(contextWindow !== undefined ? { contextWindow } : {}),
                 },
               }

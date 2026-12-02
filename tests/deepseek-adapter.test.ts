@@ -317,3 +317,41 @@ test('Google Gemini adapter maps output_config.effort to Gemini 3.x thinkingLeve
   });
   assert.deepEqual(gemini3.profile.supportedEfforts, ['low', 'medium', 'high']);
 });
+
+test('DeepSeek adapter supports turning thinking off via effort=off and turning thinking on for deepseek-chat', () => {
+  const v4Pro = deepSeekTarget({ upstreamModelId: 'deepseek-v4-pro' });
+  const offReq = normalizeAnthropicBridgeRequest(
+    {
+      model: 'deepseek:deepseek-v4-pro',
+      stream: true,
+      temperature: 0.5,
+      output_config: { effort: 'off' },
+      messages: [{ role: 'user', content: 'No thinking please' }],
+    },
+    v4Pro,
+  );
+  assert.deepEqual(offReq.providerOptions, {
+    deepseek: { thinking: { type: 'disabled' } },
+  });
+  assert.equal(offReq.temperature, 0.5);
+
+  const dsChat = deepSeekTarget({ upstreamModelId: 'deepseek-chat' });
+  const onReq = normalizeAnthropicBridgeRequest(
+    {
+      model: 'deepseek:deepseek-chat',
+      stream: true,
+      output_config: { effort: 'low' },
+      messages: [{ role: 'user', content: 'Think briefly' }],
+    },
+    dsChat,
+  );
+  assert.deepEqual(onReq.providerOptions, {
+    deepseek: { thinking: { type: 'enabled' }, reasoningEffort: 'low' },
+  });
+  assert.equal(resolveModelProfile('deepseek-flash').imageInput, true);
+  assert.equal(resolveModelProfile('deepseek-v4-pro').imageInput, false);
+  assert.equal(resolveModelProfile('deepseek-v4-flash-vision-exp').imageInput, true);
+  assert.equal(resolveModelProfile('deepseek-flash').thinkingControl, 'toggleable');
+  assert.equal(resolveModelProfile('gemini-3.8-flash').thinkingControl, 'always-on');
+  assert.equal(resolveModelProfile('gpt-4o').thinkingControl, 'unsupported');
+});

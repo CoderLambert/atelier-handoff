@@ -172,7 +172,7 @@ export const googleGeminiAdapter: ProviderAdapter = {
     const effort = typeof outputConfig?.effort === 'string' ? outputConfig.effort : undefined;
     const isGemini3 = /(?:^|[:/])gemini-3(?:\.|[-]|$)/iu.test(target.upstreamModelId);
 
-    if (thinking?.type === 'disabled') {
+    if (thinking?.type === 'disabled' || effort === 'off') {
       const thinkingConfig: Record<string, JSONValue> = isGemini3
         ? { thinkingLevel: 'low' }
         : { thinkingBudget: 0 };
@@ -219,6 +219,13 @@ export const googleGeminiAdapter: ProviderAdapter = {
   },
 
   buildSingleTurnProviderOptions(request: LlmRequest) {
+    if (request.effort === 'off') {
+      const isGemini3 = /(?:^|[:/])gemini-3(?:\.|[-]|$)/iu.test(request.target.upstreamModelId);
+      const thinkingConfig: Record<string, JSONValue> = isGemini3
+        ? { thinkingLevel: 'low' }
+        : { thinkingBudget: 0 };
+      return { google: { thinkingConfig } };
+    }
     if (request.taskKind !== 'reasoning' || !request.effort) {
       return undefined;
     }

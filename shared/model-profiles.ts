@@ -4,14 +4,22 @@
  * @updated 2026-12-01T08:09:47+00:00
  */
 
-export const reasoningEfforts = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export const reasoningEfforts = ['off', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type ReasoningEffort = (typeof reasoningEfforts)[number];
 
 export const magpieModelPrefix = 'magpie:';
 
 export type ModelVendor = 'anthropic' | 'deepseek' | 'zhipu' | 'openai' | 'google' | 'unknown';
 export type ThinkingDefault = 'enabled' | 'disabled';
+export type ThinkingControl = 'toggleable' | 'always-on' | 'unsupported';
 export type ToolChoiceInThinking = 'auto-only' | 'full';
+
+export interface InputModalities {
+  image?: boolean;
+  pdf?: boolean;
+  audio?: boolean;
+  video?: boolean;
+}
 export type WebSearchProtocol = 'anthropic' | 'none';
 export type SystemRole = 'system' | 'developer';
 
@@ -20,11 +28,13 @@ export interface ModelProfile {
   contextWindow?: number;
   maxOutputTokens?: number;
   thinkingDefault?: ThinkingDefault;
+  thinkingControl?: ThinkingControl;
   toolChoiceInThinking?: ToolChoiceInThinking;
   systemRole?: SystemRole;
   webSearch?: WebSearchProtocol;
   supportedEfforts?: readonly ReasoningEffort[];
   imageInput?: boolean;
+  inputModalities?: InputModalities;
   reasoning?: boolean;
   toolCalling?: boolean;
   streaming?: boolean;
@@ -39,16 +49,36 @@ const CONTEXT_SUFFIX_PATTERN = /\[(\d+(?:\.\d+)?)([km])\]$/iu;
 
 const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
   {
+    pattern: /(?:^|[:/])deepseek-v4-flash-vision(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'deepseek',
+      contextWindow: 1_000_000,
+      maxOutputTokens: 384_000,
+      thinkingDefault: 'enabled',
+      thinkingControl: 'toggleable',
+      toolChoiceInThinking: 'auto-only',
+      webSearch: 'anthropic',
+      supportedEfforts: ['off', 'low', 'high', 'max'],
+      imageInput: true,
+      inputModalities: { image: true },
+      reasoning: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
     pattern: /(?:^|[:/])deepseek-(?:flash|v4-flash)(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'deepseek',
       contextWindow: 1_000_000,
       maxOutputTokens: 384_000,
       thinkingDefault: 'enabled',
+      thinkingControl: 'toggleable',
       toolChoiceInThinking: 'auto-only',
       webSearch: 'anthropic',
-      supportedEfforts: ['low', 'high', 'max'],
+      supportedEfforts: ['off', 'low', 'high', 'max'],
       imageInput: true,
+      inputModalities: { image: true },
       reasoning: true,
       toolCalling: true,
       streaming: true,
@@ -61,9 +91,10 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       contextWindow: 1_000_000,
       maxOutputTokens: 384_000,
       thinkingDefault: 'enabled',
+      thinkingControl: 'toggleable',
       toolChoiceInThinking: 'auto-only',
       webSearch: 'anthropic',
-      supportedEfforts: ['low', 'high', 'max'],
+      supportedEfforts: ['off', 'low', 'high', 'max'],
       imageInput: false,
       reasoning: true,
       toolCalling: true,
@@ -76,7 +107,9 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       vendor: 'deepseek',
       contextWindow: 128_000,
       thinkingDefault: 'enabled',
+      thinkingControl: 'always-on',
       toolChoiceInThinking: 'auto-only',
+      supportedEfforts: ['low', 'high', 'max'],
       imageInput: false,
       reasoning: true,
       toolCalling: true,
@@ -89,9 +122,11 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       vendor: 'deepseek',
       contextWindow: 128_000,
       thinkingDefault: 'disabled',
+      thinkingControl: 'toggleable',
       toolChoiceInThinking: 'auto-only',
+      supportedEfforts: ['off', 'low', 'high', 'max'],
       imageInput: false,
-      reasoning: false,
+      reasoning: true,
       toolCalling: true,
       streaming: true,
     },
@@ -102,9 +137,12 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       vendor: 'anthropic',
       contextWindow: 200_000,
       thinkingDefault: 'disabled',
+      thinkingControl: 'toggleable',
       toolChoiceInThinking: 'auto-only',
       webSearch: 'anthropic',
+      supportedEfforts: ['off', 'low', 'medium', 'high', 'max'],
       imageInput: true,
+      inputModalities: { image: true, pdf: true },
       reasoning: true,
       toolCalling: true,
       streaming: true,
@@ -115,8 +153,10 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     profile: {
       vendor: 'openai',
       systemRole: 'developer',
+      thinkingControl: 'always-on',
       supportedEfforts: ['low', 'medium', 'high'],
       imageInput: true,
+      inputModalities: { image: true, pdf: true },
       reasoning: true,
       toolCalling: true,
       streaming: true,
@@ -126,7 +166,26 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])(?:gpt-4o|gpt-4\.1)(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'openai',
+      thinkingControl: 'unsupported',
+      supportedEfforts: [],
       imageInput: true,
+      inputModalities: { image: true, pdf: true },
+      reasoning: false,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])gemini-3(?:\.|[-]|$)/iu,
+    profile: {
+      vendor: 'google',
+      contextWindow: 1_000_000,
+      thinkingDefault: 'enabled',
+      thinkingControl: 'always-on',
+      supportedEfforts: ['low', 'medium', 'high'],
+      imageInput: true,
+      inputModalities: { image: true, pdf: true, audio: true, video: true },
+      reasoning: true,
       toolCalling: true,
       streaming: true,
     },
@@ -136,8 +195,10 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     profile: {
       vendor: 'google',
       contextWindow: 1_000_000,
-      supportedEfforts: ['low', 'medium', 'high'],
+      thinkingControl: 'toggleable',
+      supportedEfforts: ['off', 'low', 'medium', 'high'],
       imageInput: true,
+      inputModalities: { image: true, pdf: true, audio: true, video: true },
       reasoning: true,
       toolCalling: true,
       streaming: true,
@@ -149,8 +210,11 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       vendor: 'zhipu',
       contextWindow: 200_000,
       thinkingDefault: 'disabled',
+      thinkingControl: 'toggleable',
       toolChoiceInThinking: 'auto-only',
+      supportedEfforts: ['off', 'low', 'high'],
       imageInput: true,
+      inputModalities: { image: true },
       reasoning: true,
       toolCalling: true,
       streaming: true,

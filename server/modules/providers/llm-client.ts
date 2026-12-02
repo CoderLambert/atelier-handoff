@@ -70,7 +70,8 @@ const rawEnvelopeSchema = z.object({
 export function buildAnthropicMessagesBody(request: LlmRequest): Record<string, unknown> {
   const { target, taskKind, system, messages, maxTokens, effort, tools, toolChoice } = request;
   const { profile } = target;
-  const disableThinking = taskKind === 'utility' && profile.thinkingDefault === 'enabled';
+  const disableThinking =
+    effort === 'off' || (taskKind === 'utility' && profile.thinkingDefault === 'enabled');
   const effectiveThinkingEnabled = !disableThinking && profile.thinkingDefault === 'enabled';
   const body: Record<string, unknown> = {
     model: target.upstreamModelId,
@@ -84,7 +85,7 @@ export function buildAnthropicMessagesBody(request: LlmRequest): Record<string, 
   if (disableThinking) {
     body.thinking = { type: 'disabled' };
   }
-  if (effort && taskKind === 'reasoning') {
+  if (effort && effort !== 'off' && taskKind === 'reasoning') {
     body.output_config = { effort };
   }
   if (tools?.length) {

@@ -70,6 +70,7 @@ export const schedules = {
   'fields.effort': ['推理强度', 'Reasoning effort'],
   'fields.effortDefault': ['自动（由模型决定）', 'Automatic (model default)'],
   'fields.effortFixed': ['模型固定（{{effort}}）', 'Fixed ({{effort}})'],
+  'effort.off': ['关闭', 'Off'],
   'effort.low': ['低', 'Low'],
   'effort.medium': ['中', 'Medium'],
   'effort.high': ['高', 'High'],
