@@ -54,7 +54,12 @@ const googleModelsPayload = z.object({
 });
 
 const NON_CHAT_GOOGLE_MODEL_PATTERN =
-  /(?:^|[-_/])(?:tts|image|imagen|veo|embedding|aqa|bison|gecko|learnlm|native-audio)(?:$|[-_/])/iu;
+  /(?:^|[-_/])(?:tts|image|audio|native-audio|live|robotics|computer-use|deep-research|embedding|aqa|bison|gecko|learnlm)(?:$|[-_/])/iu;
+
+function isChatCapableGoogleModelId(rawId: string): boolean {
+  if (!/^gemini-/iu.test(rawId)) return false;
+  return !NON_CHAT_GOOGLE_MODEL_PATTERN.test(rawId);
+}
 
 const googleModelEntry = z.object({
   name: z.string().trim().min(1).max(260),
@@ -226,7 +231,7 @@ export async function discoverSingleProvider(
             continue;
           }
           const rawId = entry.data.name.replace(/^models\//u, '');
-          if (NON_CHAT_GOOGLE_MODEL_PATTERN.test(rawId)) {
+          if (!isChatCapableGoogleModelId(rawId)) {
             continue;
           }
           const validId = gatewayModelSchema.shape.id.safeParse(rawId);

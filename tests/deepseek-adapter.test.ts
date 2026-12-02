@@ -19,6 +19,7 @@ import {
   normalizeAnthropicBridgeRequest,
   openAnthropicBridge,
 } from '../server/modules/providers/anthropic-bridge.js';
+import { discoverSingleProvider } from '../server/modules/providers/discovery.js';
 import type { ResolvedModelTarget } from '../server/modules/providers/resolver.js';
 import { RunTranscript } from '../server/run-transcript.js';
 
@@ -354,4 +355,75 @@ test('DeepSeek adapter supports turning thinking off via effort=off and turning 
   assert.equal(resolveModelProfile('deepseek-flash').thinkingControl, 'toggleable');
   assert.equal(resolveModelProfile('gemini-3.8-flash').thinkingControl, 'always-on');
   assert.equal(resolveModelProfile('gpt-4o').thinkingControl, 'unsupported');
+});
+
+test('discoverSingleProvider filters non-chat Google models (lyria, tts, image, robotics, computer-use, gemma) while preserving chat Gemini models', async () => {
+  const { createServer } = await import('node:http');
+  const server = createServer((_req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(
+      JSON.stringify({
+        models: [
+          {
+            name: 'models/gemini-4-hydrogen',
+            displayName: 'Gemini 4 Hydrogen',
+            inputTokenLimit: 1_048_576,
+            supportedGenerationMethods: ['generateContent'],
+            thinking: true,
+          },
+          {
+            name: 'models/lyria-3-pro-preview',
+            displayName: 'Lyria 3 Pro Preview',
+            inputTokenLimit: 1_048_576,
+            supportedGenerationMethods: ['generateContent'],
+          },
+          {
+            name: 'models/gemini-robotics-er-2-preview',
+            displayName: 'Gemini Robotics-ER 2 Preview',
+            inputTokenLimit: 131_072,
+            supportedGenerationMethods: ['generateContent'],
+            thinking: true,
+          },
+          {
+            name: 'models/gemini-2.5-computer-use-preview-10-2025',
+            displayName: 'Gemini 2.5 Computer Use',
+            inputTokenLimit: 131_072,
+            supportedGenerationMethods: ['generateContent'],
+          },
+          {
+            name: 'models/gemini-3.8-flash-tts',
+            displayName: 'Gemini 3.8 Flash TTS',
+            supportedGenerationMethods: ['generateContent'],
+          },
+          {
+            name: 'models/gemma-3-27b-it',
+            displayName: 'Gemma 3 27B',
+            supportedGenerationMethods: ['generateContent'],
+          },
+        ],
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  try {
+    const result = await discoverSingleProvider({
+      id: 'google-gemini',
+      name: 'Google Gemini',
+      enabled: true,
+      protocol: 'google-gemini',
+      baseUrl: `http://127.0.0.1:${address.port}/v1beta`,
+      authScheme: 'none',
+      discovery: 'google-models',
+    });
+    assert.deepEqual(
+      result.models.map((item) => item.id),
+      ['google-gemini:gemini-4-hydrogen'],
+    );
+    assert.equal(result.models[0]?.capabilities?.reasoning, true);
+    assert.equal(result.models[0]?.capabilities?.contextWindow, 1_048_576);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
