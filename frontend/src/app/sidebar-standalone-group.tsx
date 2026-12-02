@@ -1,21 +1,22 @@
 /**
  * @file 记忆化渲染侧栏无项目独立会话分组及新建入口。
- * @implementation 复用项目分组的渐进折叠与同组根会话拖动排序体验，仅展示 projectId 为 null 的独立会话。
- * @updated 2026-12-02T02:56:00-06:00
+ * @implementation 复用 SidebarSessionGroupBody 消除与项目分组的重复逻辑，仅展示 projectId 为 null 的独立会话。
+ * @updated 2026-12-02T03:45:00-06:00
  */
 import { memo, useMemo } from 'react';
-import { ChevronDown, ChevronRight, ChevronUp, MessageSquare, Plus, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronRight, MessageSquare, Plus } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
-import type { SessionNode } from './session-tree';
 import {
   applySessionOrder,
   sliceVisibleSessionNodes,
   type DropPosition,
-} from './sidebar-preferences';
+} from '@/features/sidebar/sidebar-preferences';
+import type { SessionNode } from './session-tree';
+import { SidebarSessionGroupBody } from './sidebar-session-group-body';
 import type { SessionAction } from './sidebar-session-menu';
-import { SidebarSessionRow } from './sidebar-session-row';
+import type { ActiveSessionDrag } from './sidebar-session-row';
 
 export const standaloneGroupId = 'standalone';
 
@@ -31,6 +32,8 @@ export interface SidebarStandaloneGroupProps {
   readonly listExpanded: boolean;
   readonly manualOrder: readonly string[] | undefined;
   readonly activeSessionIds: ReadonlySet<string>;
+  readonly activeSessionDrag: ActiveSessionDrag | null;
+  readonly dragClearSeq: number;
   readonly closedSelection: string | undefined;
   readonly hasClosedEntry: boolean;
   readonly numberFormat: Intl.NumberFormat;
@@ -46,6 +49,8 @@ export interface SidebarStandaloneGroupProps {
   readonly onToggleGroup: (groupId: string, expanded: boolean) => void;
   readonly onToggleBranch: (sessionId: string, expanded: boolean) => void;
   readonly onToggleListExpanded: (groupId: string) => void;
+  readonly onSessionDragStart: (drag: ActiveSessionDrag) => void;
+  readonly onDragEndAll: () => void;
   readonly onReorderSession: (
     groupId: string,
     visibleRootIds: readonly string[],
@@ -53,7 +58,14 @@ export interface SidebarStandaloneGroupProps {
     targetId: string,
     position: DropPosition,
   ) => void;
+  readonly onPinSession: (groupId: string, sessionId: string) => void;
   readonly onUnpinSession: (groupId: string, sessionId: string) => void;
+  readonly onMoveSession: (
+    groupId: string,
+    visibleRootIds: readonly string[],
+    sessionId: string,
+    direction: 'up' | 'down',
+  ) => void;
   readonly onResetGroupOrder: (groupId: string) => void;
 }
 
@@ -69,6 +81,8 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
   listExpanded,
   manualOrder,
   activeSessionIds,
+  activeSessionDrag,
+  dragClearSeq,
   closedSelection,
   hasClosedEntry,
   numberFormat,
@@ -84,8 +98,12 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
   onToggleGroup,
   onToggleBranch,
   onToggleListExpanded,
+  onSessionDragStart,
+  onDragEndAll,
   onReorderSession,
+  onPinSession,
   onUnpinSession,
+  onMoveSession,
   onResetGroupOrder,
 }: SidebarStandaloneGroupProps) {
   const { t } = useUiTranslation('navigation');
@@ -103,18 +121,38 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
       }),
     [orderedNodes, visibleLimit, listExpanded, filter, selected, activeSessionIds, manualOrder],
   );
+  const visibleRootIds = useMemo(() => orderedNodes.map((node) => node.session.id), [orderedNodes]);
   const revealSelected = selectedPath.length > 0 && closedSelection !== selected;
   const expanded = Boolean(filter) || revealSelected || !hasClosedEntry;
   const title = t('sidebar.standaloneSessions');
   const groupDomId = `${treeId}-standalone`;
   const Chevron = expanded ? ChevronDown : ChevronRight;
-  const visibleRootIds = useMemo(() => orderedNodes.map((node) => node.session.id), [orderedNodes]);
-  const hasManualOrder = Boolean(manualOrder?.length);
 
   if (filter && !nodes.length) return null;
 
+  const beforeList = (
+    <>
+      {archivedCount > 0 ? (
+        <p className="sidebar-archive-summary">
+          {t('sidebar.archivedSessions', {
+            count: archivedCount,
+            countText: numberFormat.format(archivedCount),
+          })}
+        </p>
+      ) : null}
+      {!nodes.length && sessionsLoaded ? (
+        <p className="sidebar-project-empty">{t('sidebar.noStandaloneSessions')}</p>
+      ) : null}
+    </>
+  );
+
   return (
-    <section className="sidebar-project" data-standalone-group="true" aria-label={title}>
+    <section
+      className="sidebar-project"
+      data-standalone-group="true"
+      data-active-project={selectedPath.length > 0 || undefined}
+      aria-label={title}
+    >
       <div className="sidebar-project-heading">
         <button
           type="button"
@@ -142,92 +180,44 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
           <Plus aria-hidden="true" />
         </Button>
       </div>
-      <div id={groupDomId} className="sidebar-group-body" hidden={!expanded}>
-        {archivedCount > 0 ? (
-          <p className="sidebar-archive-summary">
-            {t('sidebar.archivedSessions', {
-              count: archivedCount,
-              countText: numberFormat.format(archivedCount),
-            })}
-          </p>
-        ) : null}
-        {!nodes.length && sessionsLoaded ? (
-          <p className="sidebar-project-empty">{t('sidebar.noStandaloneSessions')}</p>
-        ) : null}
-        {visibleNodes.length > 0 ? (
-          <ul className="history-tree" aria-label={t('sidebar.sessionTree', { title })}>
-            {visibleNodes.map((node) => (
-              <SidebarSessionRow
-                key={node.session.id}
-                node={node}
-                groupId={standaloneGroupId}
-                pinned={manualSet.has(node.session.id)}
-                overflowSelected={overflowSelectedId === node.session.id}
-                depth={0}
-                selected={selected}
-                selectedPath={selectedPath}
-                filter={filter}
-                treeId={treeId}
-                bySession={bySession}
-                unseenOutcomes={unseenOutcomes}
-                closedBranches={closedBranches}
-                runStatus={runStatus}
-                menuBoundary={menuBoundary}
-                now={now}
-                onSession={onSession}
-                onSessionAction={onSessionAction}
-                onToggleBranch={onToggleBranch}
-                onReorderSession={(draggedId, targetId, position) =>
-                  onReorderSession(standaloneGroupId, visibleRootIds, draggedId, targetId, position)
-                }
-                onUnpinSession={(sessionId) => onUnpinSession(standaloneGroupId, sessionId)}
-              />
-            ))}
-          </ul>
-        ) : null}
-        {hiddenCount > 0 || canCollapse || hasManualOrder ? (
-          <div className="sidebar-group-footer">
-            {hiddenCount > 0 ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="sidebar-expand-more"
-                onClick={() => onToggleListExpanded(standaloneGroupId)}
-              >
-                <ChevronDown aria-hidden="true" />
-                <span>
-                  {t('sidebar.showMoreSessions', { countText: numberFormat.format(hiddenCount) })}
-                </span>
-              </Button>
-            ) : canCollapse ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="sidebar-expand-more"
-                onClick={() => onToggleListExpanded(standaloneGroupId)}
-              >
-                <ChevronUp aria-hidden="true" />
-                <span>{t('sidebar.collapseSessions')}</span>
-              </Button>
-            ) : null}
-            {hasManualOrder ? (
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                className="sidebar-reset-order"
-                aria-label={t('sidebar.resetGroupOrder')}
-                title={t('sidebar.resetGroupOrder')}
-                onClick={() => onResetGroupOrder(standaloneGroupId)}
-              >
-                <RotateCcw aria-hidden="true" />
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+      <SidebarSessionGroupBody
+        groupId={standaloneGroupId}
+        groupDomId={groupDomId}
+        title={title}
+        expanded={expanded}
+        visibleNodes={visibleNodes}
+        visibleRootIds={visibleRootIds}
+        hiddenCount={hiddenCount}
+        canCollapse={canCollapse}
+        overflowSelectedId={overflowSelectedId}
+        selectedPath={selectedPath}
+        manualSet={manualSet}
+        hasManualOrder={Boolean(manualOrder?.length)}
+        activeSessionDrag={activeSessionDrag}
+        dragClearSeq={dragClearSeq}
+        selected={selected}
+        filter={filter}
+        treeId={treeId}
+        numberFormat={numberFormat}
+        bySession={bySession}
+        unseenOutcomes={unseenOutcomes}
+        closedBranches={closedBranches}
+        runStatus={runStatus}
+        menuBoundary={menuBoundary}
+        now={now}
+        beforeList={beforeList}
+        onSession={onSession}
+        onSessionAction={onSessionAction}
+        onToggleBranch={onToggleBranch}
+        onToggleListExpanded={onToggleListExpanded}
+        onSessionDragStart={onSessionDragStart}
+        onDragEndAll={onDragEndAll}
+        onReorderSession={onReorderSession}
+        onPinSession={onPinSession}
+        onUnpinSession={onUnpinSession}
+        onMoveSession={onMoveSession}
+        onResetGroupOrder={onResetGroupOrder}
+      />
     </section>
   );
 });

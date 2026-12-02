@@ -17,7 +17,7 @@
     "dev:server": "node --env-file-if-exists=.env --import tsx --watch server/main.ts",
     "build": "vite build --config frontend/vite.config.ts",
     "prestart": "npm run build",
-    "test:frontend": "TSX_TSCONFIG_PATH=frontend/tsconfig.json node --import tsx --test frontend/src/features/*/*.test.ts frontend/src/features/chat/editor/*.test.ts",
+    "test:frontend": "TSX_TSCONFIG_PATH=frontend/tsconfig.json node --import tsx --test frontend/src/app/*.test.ts frontend/src/features/*/*.test.ts frontend/src/features/chat/editor/*.test.ts",
     "build:markdown": "npm run build --workspace @atelier/markdown",
     "pack:markdown": "mkdir -p .local/packages && npm pack --workspace @atelier/markdown --pack-destination .local/packages",
     "predev": "npm run build:markdown && npm run prepare:preview",

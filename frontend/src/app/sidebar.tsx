@@ -1,7 +1,7 @@
 /**
  * @file 展示工作台导航、项目与会话侧栏。
- * @implementation 采用柔和留白分区骨架（顶部工具栏、主新建按钮、注册表驱动的常驻主导航、项目会话树与极简底部系统栏），支持默认折叠最近 N 条与项目/会话拖动排序。
- * @updated 2026-12-02T02:58:00-06:00
+ * @implementation 采用柔和留白分区骨架（48px 顶部工具栏、主新建按钮、工作场景/工作台能力双组导航、项目会话树与极简底栏），统一托管拖拽清理信号与无障碍排序。
+ * @updated 2026-12-02T03:46:00-06:00
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FolderOpen, Plus } from 'lucide-react';
@@ -9,29 +9,33 @@ import { type Project, type RunStatus, type Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
-import { useActiveRuns } from '@/use-query/runs/use-active-runs';
-import { getEnabledSidebarNavItems } from './navigation-registry';
-import { sessionSwitchItems } from './session-switcher-model';
-import { buildProjectSessionGroups, buildStandaloneSessionGroup } from './session-tree';
-import { SidebarFooter, SidebarNavSection } from './sidebar-nav-section';
 import {
   applyProjectOrder,
+  moveSidebarSession,
+  pinSidebarSession,
   resetSidebarGroupOrder,
   unpinSidebarSession,
   updateSidebarProjectOrder,
   updateSidebarSessionOrder,
   useSidebarPreferences,
   type DropPosition,
-} from './sidebar-preferences';
+} from '@/features/sidebar/sidebar-preferences';
+import { useActiveRuns } from '@/use-query/runs/use-active-runs';
+import { getEnabledSidebarNavItems } from './navigation-registry';
+import { sessionSwitchItems } from './session-switcher-model';
+import { buildProjectSessionGroups, buildStandaloneSessionGroup } from './session-tree';
+import { SidebarFooter, SidebarNavSection } from './sidebar-nav-section';
 import { SidebarProjectGroup } from './sidebar-project-group';
 import type { SessionAction } from './sidebar-session-menu';
+import type { ActiveSessionDrag } from './sidebar-session-row';
 import { SidebarStandaloneGroup, standaloneGroupId } from './sidebar-standalone-group';
 import { SidebarToolbar } from './sidebar-toolbar';
 import { useWorkspace, type View } from './store';
 import './sidebar.css';
 
-const primaryNavItems = getEnabledSidebarNavItems('primary');
-const collapsedNavItems = primaryNavItems.filter((item) => item.id !== 'chat');
+const workspaceNavItems = getEnabledSidebarNavItems('workspace');
+const manageNavItems = getEnabledSidebarNavItems('manage');
+const collapsedWorkspaceNavItems = workspaceNavItems.filter((item) => item.id !== 'chat');
 
 export function Sidebar({
   project,
@@ -109,6 +113,9 @@ export function Sidebar({
   const [closedBranches, setClosedBranches] = useState(() => new Map<string, string | undefined>());
   const [closedProjects, setClosedProjects] = useState(() => new Map<string, string | undefined>());
   const [menuBoundary, setMenuBoundary] = useState<HTMLElement | null>(null);
+  const [activeProjectDragId, setActiveProjectDragId] = useState<string | null>(null);
+  const [activeSessionDrag, setActiveSessionDrag] = useState<ActiveSessionDrag | null>(null);
+  const [dragClearSeq, setDragClearSeq] = useState(0);
   const treeId = useId();
   const filter = search.trim();
   const knownProjects = useMemo(() => {
@@ -152,6 +159,12 @@ export function Sidebar({
         : [],
     [collapsed, sessions, knownProjects],
   );
+
+  const handleDragEndAll = useCallback(() => {
+    setActiveProjectDragId(null);
+    setActiveSessionDrag(null);
+    setDragClearSeq((seq) => seq + 1);
+  }, []);
 
   const handleToggleBranch = useCallback(
     (sessionId: string, expanded: boolean) => {
@@ -208,9 +221,25 @@ export function Sidebar({
     [],
   );
 
+  const handlePinSession = useCallback((groupId: string, sessionId: string) => {
+    pinSidebarSession(groupId, sessionId);
+  }, []);
+
   const handleUnpinSession = useCallback((groupId: string, sessionId: string) => {
     unpinSidebarSession(groupId, sessionId);
   }, []);
+
+  const handleMoveSession = useCallback(
+    (
+      groupId: string,
+      visibleRootIds: readonly string[],
+      sessionId: string,
+      direction: 'up' | 'down',
+    ) => {
+      moveSidebarSession(groupId, visibleRootIds, sessionId, direction);
+    },
+    [],
+  );
 
   const handleResetGroupOrder = useCallback((groupId: string) => {
     resetSidebarGroupOrder(groupId);
@@ -223,6 +252,8 @@ export function Sidebar({
     sessionsLoaded: Boolean(sessions),
     visibleLimit: prefs.defaultVisibleSessions,
     activeSessionIds,
+    activeSessionDrag,
+    dragClearSeq,
     numberFormat,
     bySession,
     unseenOutcomes,
@@ -234,8 +265,12 @@ export function Sidebar({
     onSessionAction,
     onToggleBranch: handleToggleBranch,
     onToggleListExpanded: handleToggleListExpanded,
+    onSessionDragStart: setActiveSessionDrag,
+    onDragEndAll: handleDragEndAll,
     onReorderSession: handleReorderSession,
+    onPinSession: handlePinSession,
     onUnpinSession: handleUnpinSession,
+    onMoveSession: handleMoveSession,
     onResetGroupOrder: handleResetGroupOrder,
   };
 
@@ -262,7 +297,6 @@ export function Sidebar({
         onOpenSearch={() => setSearchOpen(true)}
         onCloseSearch={closeSearch}
         onView={onView}
-        onProjects={onProjects}
         onSession={onSession}
         onNew={onNew}
         onOpenSwitcher={onOpenSwitcher}
@@ -286,7 +320,8 @@ export function Sidebar({
       ) : null}
 
       <SidebarNavSection
-        items={collapsed ? collapsedNavItems : primaryNavItems}
+        workspaceItems={collapsed ? collapsedWorkspaceNavItems : workspaceNavItems}
+        manageItems={manageNavItems}
         view={view}
         collapsed={collapsed}
         onView={onView}
@@ -334,6 +369,7 @@ export function Sidebar({
               key={group.projectId}
               group={group}
               activeProjectId={project?.id}
+              activeProjectDragId={activeProjectDragId}
               {...sharedTreeProps}
               listExpanded={expandedLists.has(group.projectId)}
               manualOrder={prefs.sessionOrderByGroup[group.projectId]}
@@ -342,6 +378,7 @@ export function Sidebar({
               onNew={onNew}
               onNewProject={onNewProject}
               onToggleProject={handleToggleProject}
+              onProjectDragStart={setActiveProjectDragId}
               onReorderProject={handleReorderProject}
             />
           ))}

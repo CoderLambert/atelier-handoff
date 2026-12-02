@@ -1,7 +1,7 @@
 /**
  * @file 聚合会话与从消息派生的分支。
  * @implementation 使用来源 ID 组织项目内的会话，保留搜索命中的祖先，按各组最新活动排序。
- * @updated 2026-11-30T15:10:00+08:00
+ * @updated 2026-12-02T03:40:00-06:00
  */
 import type { Project, Session } from '@shared/types';
 
@@ -156,37 +156,6 @@ export function buildStandaloneSessionGroup(
     nodes: buildSessionTree(entries, query),
     sessionCount: entries.length,
     archivedCount: entries.filter((session) => session.status === 'archived').length,
-  };
-}
-
-export interface SessionTreePagination {
-  filter: string;
-  selected?: string;
-  page: number;
-}
-
-/** A root and all its descendants always occupy the same page. */
-export function paginateSessionTree(
-  nodes: SessionNode[],
-  selected: string | undefined,
-  filter: string,
-  pagination?: SessionTreePagination,
-  pageSize = 50,
-) {
-  const selectedPath = findSessionPath(nodes, selected);
-  const rootIndex = nodes.findIndex(({ session }) => session.id === selectedPath[0]);
-  const lastPage = Math.max(0, Math.ceil(nodes.length / pageSize) - 1);
-  const page =
-    pagination?.filter === filter && pagination.selected === selected
-      ? Math.max(0, Math.min(pagination.page, lastPage))
-      : filter
-        ? 0
-        : Math.max(0, Math.floor(rootIndex / pageSize));
-  return {
-    page,
-    lastPage,
-    selectedPath,
-    nodes: nodes.slice(page * pageSize, (page + 1) * pageSize),
   };
 }
 

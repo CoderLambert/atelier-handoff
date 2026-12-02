@@ -1,33 +1,35 @@
 /**
  * @file 记忆化渲染侧栏单条会话及分支树节点。
- * @implementation 按需递归渲染展开的子分支行，为同分组根会话提供轻量原生拖放重排与手动置顶标识。
- * @updated 2026-12-02T02:56:00-06:00
+ * @implementation 消费父级托管的拖拽状态与清理信号以防取消拖拽残留指示线，固定标记采用不透明主色并通过菜单提供单指针排序替代。
+ * @updated 2026-12-02T03:45:00-06:00
  */
-import { memo, useState, type DragEvent } from 'react';
+import { memo, useEffect, useState, type DragEvent } from 'react';
 import { Archive, ChevronDown, ChevronRight, GitBranch, History, Pin } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
+import type { DropPosition } from '@/features/sidebar/sidebar-preferences';
 import { formatSessionTime } from '@/utils/format';
 import type { SessionNode } from './session-tree';
-import type { DropPosition } from './sidebar-preferences';
 import { SidebarSessionMenu, type SessionAction } from './sidebar-session-menu';
 
 const SESSION_DRAG_MIME = 'application/x-atelier-session';
 
-interface DraggedSessionPayload {
-  groupId: string;
-  sessionId: string;
+export interface ActiveSessionDrag {
+  readonly groupId: string;
+  readonly sessionId: string;
 }
-
-let activeSessionDrag: DraggedSessionPayload | null = null;
 
 export interface SidebarSessionRowProps {
   readonly node: SessionNode;
   readonly groupId?: string;
   readonly pinned?: boolean;
   readonly overflowSelected?: boolean;
+  readonly canMoveUp?: boolean;
+  readonly canMoveDown?: boolean;
+  readonly activeSessionDrag?: ActiveSessionDrag | null;
+  readonly dragClearSeq?: number;
   readonly selected: string | undefined;
   readonly selectedPath: readonly string[];
   readonly filter: string;
@@ -42,8 +44,12 @@ export interface SidebarSessionRowProps {
   readonly onSession: (id: string) => void;
   readonly onSessionAction?: (type: SessionAction, session: Session) => void;
   readonly onToggleBranch: (sessionId: string, expanded: boolean) => void;
+  readonly onSessionDragStart?: (drag: ActiveSessionDrag) => void;
+  readonly onDragEndAll?: () => void;
   readonly onReorderSession?: (draggedId: string, targetId: string, position: DropPosition) => void;
+  readonly onPinSession?: (sessionId: string) => void;
   readonly onUnpinSession?: (sessionId: string) => void;
+  readonly onMoveSession?: (sessionId: string, direction: 'up' | 'down') => void;
 }
 
 export const SidebarSessionRow = memo(function SidebarSessionRow({
@@ -51,6 +57,10 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   groupId,
   pinned = false,
   overflowSelected = false,
+  canMoveUp = false,
+  canMoveDown = false,
+  activeSessionDrag = null,
+  dragClearSeq = 0,
   selected,
   selectedPath,
   filter,
@@ -65,12 +75,22 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   onSession,
   onSessionAction,
   onToggleBranch,
+  onSessionDragStart,
+  onDragEndAll,
   onReorderSession,
+  onPinSession,
   onUnpinSession,
+  onMoveSession,
 }: SidebarSessionRowProps) {
   const { t, locale } = useUiTranslation('navigation');
   const [dragging, setDragging] = useState(false);
   const [dropPosition, setDropPosition] = useState<DropPosition | null>(null);
+
+  useEffect(() => {
+    setDragging(false);
+    setDropPosition(null);
+  }, [dragClearSeq]);
+
   const active = bySession.get(session.id);
   const archived = session.status === 'archived';
   const unseen = selected === session.id ? undefined : unseenOutcomes[session.id];
@@ -98,8 +118,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
 
   const handleDragStart = (event: DragEvent<HTMLDivElement>) => {
     if (!canDrag || !groupId) return;
-    const payload: DraggedSessionPayload = { groupId, sessionId: session.id };
-    activeSessionDrag = payload;
+    const payload: ActiveSessionDrag = { groupId, sessionId: session.id };
+    onSessionDragStart?.(payload);
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData(SESSION_DRAG_MIME, JSON.stringify(payload));
     event.dataTransfer.setData('text/plain', session.title);
@@ -107,9 +127,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   };
 
   const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (!canDrag || !groupId) return;
-    const dragged = activeSessionDrag;
-    if (!dragged || dragged.groupId !== groupId || dragged.sessionId === session.id) return;
+    if (!canDrag || !groupId || !activeSessionDrag) return;
+    if (activeSessionDrag.groupId !== groupId || activeSessionDrag.sessionId === session.id) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
     const rect = event.currentTarget.getBoundingClientRect();
@@ -118,25 +137,26 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   };
 
   const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+    const related = event.relatedTarget;
+    if (!(related instanceof Node) || !event.currentTarget.contains(related)) {
       setDropPosition(null);
     }
   };
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-    if (!canDrag || !groupId || !onReorderSession) return;
-    const dragged = activeSessionDrag;
+    if (!canDrag || !groupId || !onReorderSession || !activeSessionDrag) return;
     setDropPosition(null);
-    if (!dragged || dragged.groupId !== groupId || dragged.sessionId === session.id) return;
+    if (activeSessionDrag.groupId !== groupId || activeSessionDrag.sessionId === session.id) return;
     event.preventDefault();
     const rect = event.currentTarget.getBoundingClientRect();
     const pos: DropPosition = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
-    activeSessionDrag = null;
-    onReorderSession(dragged.sessionId, session.id, pos);
+    const draggedId = activeSessionDrag.sessionId;
+    onDragEndAll?.();
+    onReorderSession(draggedId, session.id, pos);
   };
 
   const handleDragEnd = () => {
-    activeSessionDrag = null;
+    onDragEndAll?.();
     setDragging(false);
     setDropPosition(null);
   };
@@ -149,7 +169,6 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
         data-status={archived ? undefined : status}
         data-has-children={hasChildren || undefined}
         data-has-status={Boolean(dot) || undefined}
-        data-pinned={pinned || undefined}
         data-dragging={dragging || undefined}
         data-drop-position={dropPosition ?? undefined}
         draggable={canDrag}
@@ -186,19 +205,18 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
           onClick={() => onSession(session.id)}
         >
           {hasChildren ? null : dot}
-          <span className="history-title truncate" title={session.title}>
-            {session.title}
-          </span>
-          <span className="history-meta">
+          <span className="history-title-wrap">
             {pinned ? (
-              <span
-                className="history-meta-icon sidebar-session-pin"
-                title={t('sidebar.pinnedSession')}
-              >
+              <span className="sidebar-session-pin" title={t('sidebar.pinnedSession')}>
                 <Pin aria-hidden="true" />
                 <span className="sr-only">{t('sidebar.pinnedSession')}</span>
               </span>
             ) : null}
+            <span className="history-title truncate" title={session.title}>
+              {session.title}
+            </span>
+          </span>
+          <span className="history-meta">
             {branchLabel ? (
               <span className="history-meta-icon" title={branchLabel}>
                 <BranchIcon aria-hidden="true" />
@@ -224,7 +242,12 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
             onAction={onSessionAction}
             boundary={menuBoundary}
             pinned={pinned}
+            canReorder={canDrag}
+            canMoveUp={canMoveUp}
+            canMoveDown={canMoveDown}
+            onPin={onPinSession ? () => onPinSession(session.id) : undefined}
             onUnpin={onUnpinSession ? () => onUnpinSession(session.id) : undefined}
+            onMove={onMoveSession ? (direction) => onMoveSession(session.id, direction) : undefined}
           />
         ) : null}
       </div>

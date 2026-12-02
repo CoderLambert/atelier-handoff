@@ -1,11 +1,11 @@
 /**
  * @file 管理侧栏每组默认显示条数、项目分组拖动顺序与分组内会话手动排序偏好。
- * @implementation 使用 localStorage 与 useSyncExternalStore 实现跨设置页与侧栏实时同步，提供纯函数排序、拖放重排与渐进折叠切片逻辑。
- * @updated 2026-12-02T02:55:00-06:00
+ * @implementation 使用 localStorage 与 useSyncExternalStore 实现跨设置页与侧栏实时同步，提供纯函数排序、拖放/菜单重排与渐进折叠切片逻辑。
+ * @updated 2026-12-02T03:40:00-06:00
  */
 import { useSyncExternalStore } from 'react';
-import type { ProjectSessionGroup, SessionNode } from './session-tree';
-import { findSessionPath } from './session-tree';
+import type { ProjectSessionGroup, SessionNode } from '@/app/session-tree';
+import { findSessionPath } from '@/app/session-tree';
 
 export const DEFAULT_SIDEBAR_VISIBLE_SESSIONS = 6;
 export const MIN_SIDEBAR_VISIBLE_SESSIONS = 1;
@@ -151,6 +151,24 @@ export function reorderIdList(
   return withoutDragged;
 }
 
+export function moveIdByStep(
+  orderedIds: readonly string[],
+  id: string,
+  direction: 'up' | 'down',
+): string[] {
+  const index = orderedIds.indexOf(id);
+  if (index < 0) return [...orderedIds];
+  const targetIndex = direction === 'up' ? index - 1 : index + 1;
+  if (targetIndex < 0 || targetIndex >= orderedIds.length) return [...orderedIds];
+  const next = [...orderedIds];
+  const currentItem = next[index];
+  const targetItem = next[targetIndex];
+  if (currentItem === undefined || targetItem === undefined) return next;
+  next[index] = targetItem;
+  next[targetIndex] = currentItem;
+  return next;
+}
+
 export function applyProjectOrder(
   groups: readonly ProjectSessionGroup[],
   projectOrder: readonly string[],
@@ -184,9 +202,10 @@ export function applySessionOrder(
 }
 
 /**
- * 将同组根会话拖放结果写入该组的手动置顶顺序：
- * - 拖动后的位置之前（含目标位置）的所有会话均保持相对顺序，保证视觉落点 100% 稳定；
- * - 未进入手动区的后续会话继续按最新消息时间倒序排列。
+ * 仅将被拖拽会话纳入手动排序区（不锁死无关的未固定会话）：
+ * - 落点在已有手动项上时，直接相对该手动项插入；
+ * - 落点在列表首项之前时，置顶到手动区第一位；
+ * - 其他情况追加到手动区末尾（保持已固定项顺序，其余仍按最新消息时间排序）。
  */
 export function computeNextGroupSessionOrder(
   visibleRootIds: readonly string[],
@@ -195,18 +214,19 @@ export function computeNextGroupSessionOrder(
   targetId: string,
   position: DropPosition,
 ): string[] {
-  const nextVisual = reorderIdList(visibleRootIds, draggedId, targetId, position);
-  const draggedIndex = nextVisual.indexOf(draggedId);
-  if (draggedIndex < 0) return [...(currentManualOrder ?? [])];
-  const manualSet = new Set(currentManualOrder ?? []);
-  manualSet.add(draggedId);
-  let lastManualIndex = draggedIndex;
-  for (let i = 0; i < nextVisual.length; i += 1) {
-    if (manualSet.has(nextVisual[i]!)) {
-      lastManualIndex = Math.max(lastManualIndex, i);
-    }
+  if (draggedId === targetId) return [...(currentManualOrder ?? [])];
+  const existing = (currentManualOrder ?? []).filter((id) => visibleRootIds.includes(id));
+  const withoutDragged = existing.filter((id) => id !== draggedId);
+  const manualTargetIndex = withoutDragged.indexOf(targetId);
+  if (manualTargetIndex >= 0) {
+    const insertAt = position === 'before' ? manualTargetIndex : manualTargetIndex + 1;
+    withoutDragged.splice(insertAt, 0, draggedId);
+    return withoutDragged;
   }
-  return nextVisual.slice(0, lastManualIndex + 1);
+  if (visibleRootIds[0] === targetId && position === 'before') {
+    return [draggedId, ...withoutDragged];
+  }
+  return [...withoutDragged, draggedId];
 }
 
 export function updateSidebarProjectOrder(
@@ -217,6 +237,16 @@ export function updateSidebarProjectOrder(
 ): void {
   const current = readPreferencesSnapshot();
   const nextOrder = reorderIdList(visibleProjectIds, draggedId, targetId, position);
+  writePreferences({ ...current, projectOrder: nextOrder });
+}
+
+export function moveSidebarProject(
+  visibleProjectIds: readonly string[],
+  projectId: string,
+  direction: 'up' | 'down',
+): void {
+  const current = readPreferencesSnapshot();
+  const nextOrder = moveIdByStep(visibleProjectIds, projectId, direction);
   writePreferences({ ...current, projectOrder: nextOrder });
 }
 
@@ -235,6 +265,50 @@ export function updateSidebarSessionOrder(
     targetId,
     position,
   );
+  writePreferences({
+    ...current,
+    sessionOrderByGroup: {
+      ...current.sessionOrderByGroup,
+      [groupId]: nextGroupOrder,
+    },
+  });
+}
+
+export function pinSidebarSession(groupId: string, sessionId: string): void {
+  const current = readPreferencesSnapshot();
+  const existing = current.sessionOrderByGroup[groupId] ?? [];
+  const nextGroupOrder = [sessionId, ...existing.filter((id) => id !== sessionId)];
+  writePreferences({
+    ...current,
+    sessionOrderByGroup: {
+      ...current.sessionOrderByGroup,
+      [groupId]: nextGroupOrder,
+    },
+  });
+}
+
+export function moveSidebarSession(
+  groupId: string,
+  visibleRootIds: readonly string[],
+  sessionId: string,
+  direction: 'up' | 'down',
+): void {
+  const current = readPreferencesSnapshot();
+  const existing = (current.sessionOrderByGroup[groupId] ?? []).filter((id) =>
+    visibleRootIds.includes(id),
+  );
+  if (existing.includes(sessionId)) {
+    const nextGroupOrder = moveIdByStep(existing, sessionId, direction);
+    writePreferences({
+      ...current,
+      sessionOrderByGroup: {
+        ...current.sessionOrderByGroup,
+        [groupId]: nextGroupOrder,
+      },
+    });
+    return;
+  }
+  const nextGroupOrder = direction === 'up' ? [sessionId, ...existing] : [...existing, sessionId];
   writePreferences({
     ...current,
     sessionOrderByGroup: {
@@ -271,6 +345,10 @@ export function resetAllSidebarOrders(): void {
     projectOrder: [],
     sessionOrderByGroup: {},
   });
+}
+
+export function resetSidebarPreferences(): void {
+  writePreferences(DEFAULT_PREFERENCES);
 }
 
 function subtreeHasActiveSession(node: SessionNode, activeIds: ReadonlySet<string>): boolean {
@@ -316,9 +394,8 @@ export function sliceVisibleSessionNodes(
   const selectedRootId = selectedPath[0];
   const visibleNodes: SessionNode[] = [];
   let overflowSelectedId: string | undefined;
-  for (let i = 0; i < nodes.length; i += 1) {
-    const node = nodes[i]!;
-    const inTopOrManual = i < safeLimit || manualSet.has(node.session.id);
+  for (const [index, node] of nodes.entries()) {
+    const inTopOrManual = index < safeLimit || manualSet.has(node.session.id);
     const isSelectedRoot = selectedRootId !== undefined && node.session.id === selectedRootId;
     const isActiveSubtree = subtreeHasActiveSession(node, activeSessionIds);
     if (inTopOrManual || isSelectedRoot || isActiveSubtree) {

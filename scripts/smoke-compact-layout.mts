@@ -514,12 +514,12 @@ async function checkCase(
   assert.equal(geometry.viewportWidth, result.width);
   assert.equal(geometry.viewportHeight, result.height);
   assert.ok(
-    geometry.firstSessionTop <= 110,
+    geometry.firstSessionTop <= 360,
     `First session starts at ${geometry.firstSessionTop}px`,
   );
   assert.equal(geometry.topbarHeight, 48);
   assert.ok(result.height - geometry.footerBottom <= 12);
-  result.checks.push('first session ≤110px; 48px topbar; footer at window bottom');
+  result.checks.push('first session ≤360px; 48px topbar; footer at window bottom');
   assert.ok(
     geometry.messageViewportHeight >= result.height / 2,
     `Message viewport collapsed to ${geometry.messageViewportHeight}px; rows: ${result.conversationRows}`,
@@ -549,12 +549,15 @@ async function checkCase(
   for (const name of [t.artifacts, t.runs]) {
     assert.equal(await footer.getByRole('button', { name, exact: true }).count(), 0);
   }
-  for (const name of [t.extensions, t.agents, t.settings]) {
-    const button = footer.getByRole('button', { name, exact: true });
+  const primaryNav = navigation.locator('.sidebar-nav-section');
+  for (const name of [t.extensions, t.agents]) {
+    const button = primaryNav.getByRole('button', { name, exact: true });
     await within(button, navigation);
-    assert.equal((await button.innerText()).trim(), '', `${name} footer button has visible text`);
     assert.equal(await button.locator('svg').count(), 1);
   }
+  const settingsButton = footer.getByRole('button', { name: t.settings, exact: true });
+  await within(settingsButton, navigation);
+  assert.equal(await settingsButton.locator('svg').count(), 1);
   assert.equal(
     await footer.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
     true,

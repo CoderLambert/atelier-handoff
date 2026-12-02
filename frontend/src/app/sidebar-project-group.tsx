@@ -1,24 +1,24 @@
 /**
- * @file 记忆化渲染侧栏单个项目分组及其会话树、渐进折叠与拖放重排控件。
- * @implementation 支持项目分组拖动排序、同组根会话手动排序、默认展示最近 N 条与一键展开/收起。
- * @updated 2026-12-02T02:56:00-06:00
+ * @file 记忆化渲染侧栏单个项目分组及其标题拖拽控制。
+ * @implementation 复用 SidebarSessionGroupBody 处理列表渲染与渐进折叠，仅高亮当前活跃项目标题并由父级托管项目拖拽清理。
+ * @updated 2026-12-02T03:45:00-06:00
  */
-import { memo, useMemo, useState, type DragEvent } from 'react';
-import { ChevronDown, ChevronRight, ChevronUp, FolderOpen, Plus, RotateCcw } from 'lucide-react';
+import { memo, useEffect, useMemo, useState, type DragEvent } from 'react';
+import { ChevronDown, ChevronRight, FolderOpen, Plus } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
-import type { ProjectSessionGroup } from './session-tree';
 import {
   applySessionOrder,
   sliceVisibleSessionNodes,
   type DropPosition,
-} from './sidebar-preferences';
+} from '@/features/sidebar/sidebar-preferences';
+import type { ProjectSessionGroup } from './session-tree';
+import { SidebarSessionGroupBody } from './sidebar-session-group-body';
 import type { SessionAction } from './sidebar-session-menu';
-import { SidebarSessionRow } from './sidebar-session-row';
+import type { ActiveSessionDrag } from './sidebar-session-row';
 
 const PROJECT_DRAG_MIME = 'application/x-atelier-project';
-let activeProjectDragId: string | null = null;
 
 export interface SidebarProjectGroupProps {
   readonly group: ProjectSessionGroup;
@@ -31,6 +31,9 @@ export interface SidebarProjectGroupProps {
   readonly listExpanded: boolean;
   readonly manualOrder: readonly string[] | undefined;
   readonly activeSessionIds: ReadonlySet<string>;
+  readonly activeProjectDragId: string | null;
+  readonly activeSessionDrag: ActiveSessionDrag | null;
+  readonly dragClearSeq: number;
   readonly closedSelection: string | undefined;
   readonly hasClosedEntry: boolean;
   readonly numberFormat: Intl.NumberFormat;
@@ -47,6 +50,9 @@ export interface SidebarProjectGroupProps {
   readonly onToggleProject: (projectId: string, expanded: boolean) => void;
   readonly onToggleBranch: (sessionId: string, expanded: boolean) => void;
   readonly onToggleListExpanded: (groupId: string) => void;
+  readonly onProjectDragStart: (projectId: string) => void;
+  readonly onSessionDragStart: (drag: ActiveSessionDrag) => void;
+  readonly onDragEndAll: () => void;
   readonly onReorderProject: (draggedId: string, targetId: string, position: DropPosition) => void;
   readonly onReorderSession: (
     groupId: string,
@@ -55,7 +61,14 @@ export interface SidebarProjectGroupProps {
     targetId: string,
     position: DropPosition,
   ) => void;
+  readonly onPinSession: (groupId: string, sessionId: string) => void;
   readonly onUnpinSession: (groupId: string, sessionId: string) => void;
+  readonly onMoveSession: (
+    groupId: string,
+    visibleRootIds: readonly string[],
+    sessionId: string,
+    direction: 'up' | 'down',
+  ) => void;
   readonly onResetGroupOrder: (groupId: string) => void;
 }
 
@@ -70,6 +83,9 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
   listExpanded,
   manualOrder,
   activeSessionIds,
+  activeProjectDragId,
+  activeSessionDrag,
+  dragClearSeq,
   closedSelection,
   hasClosedEntry,
   numberFormat,
@@ -86,14 +102,24 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
   onToggleProject,
   onToggleBranch,
   onToggleListExpanded,
+  onProjectDragStart,
+  onSessionDragStart,
+  onDragEndAll,
   onReorderProject,
   onReorderSession,
+  onPinSession,
   onUnpinSession,
+  onMoveSession,
   onResetGroupOrder,
 }: SidebarProjectGroupProps) {
   const { t } = useUiTranslation('navigation');
   const [dragging, setDragging] = useState(false);
   const [dropPosition, setDropPosition] = useState<DropPosition | null>(null);
+
+  useEffect(() => {
+    setDragging(false);
+    setDropPosition(null);
+  }, [dragClearSeq]);
 
   const orderedNodes = useMemo(
     () => applySessionOrder(group.nodes, manualOrder),
@@ -112,6 +138,7 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
       }),
     [orderedNodes, visibleLimit, listExpanded, filter, selected, activeSessionIds, manualOrder],
   );
+  const visibleRootIds = useMemo(() => orderedNodes.map((node) => node.session.id), [orderedNodes]);
 
   const revealSelected = selectedPath.length > 0 && closedSelection !== selected;
   const expanded = Boolean(filter) || revealSelected || !hasClosedEntry;
@@ -122,12 +149,11 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
   const canCreate =
     group.project?.available && (onNewProject || activeProjectId === group.projectId);
   const canDragProject = !filter;
-  const visibleRootIds = useMemo(() => orderedNodes.map((node) => node.session.id), [orderedNodes]);
-  const hasManualOrder = Boolean(manualOrder?.length);
+  const isActiveProject = activeProjectId === group.projectId;
 
   const handleProjectDragStart = (event: DragEvent<HTMLDivElement>) => {
     if (!canDragProject) return;
-    activeProjectDragId = group.projectId;
+    onProjectDragStart(group.projectId);
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData(PROJECT_DRAG_MIME, group.projectId);
     event.dataTransfer.setData('text/plain', projectTitle);
@@ -144,32 +170,53 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
   };
 
   const handleProjectDragLeave = (event: DragEvent<HTMLElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+    const related = event.relatedTarget;
+    if (!(related instanceof Node) || !event.currentTarget.contains(related)) {
       setDropPosition(null);
     }
   };
 
   const handleProjectDrop = (event: DragEvent<HTMLElement>) => {
-    const draggedId = activeProjectDragId;
     setDropPosition(null);
-    if (!canDragProject || !draggedId || draggedId === group.projectId) return;
+    if (!canDragProject || !activeProjectDragId || activeProjectDragId === group.projectId) return;
     event.preventDefault();
     const rect = event.currentTarget.getBoundingClientRect();
     const pos: DropPosition = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
-    activeProjectDragId = null;
+    const draggedId = activeProjectDragId;
+    onDragEndAll();
     onReorderProject(draggedId, group.projectId, pos);
   };
 
   const handleProjectDragEnd = () => {
-    activeProjectDragId = null;
+    onDragEndAll();
     setDragging(false);
     setDropPosition(null);
   };
+
+  const beforeList = (
+    <>
+      {group.archivedCount > 0 ? (
+        <p className="sidebar-archive-summary">
+          {t('sidebar.archivedSessions', {
+            count: group.archivedCount,
+            countText: numberFormat.format(group.archivedCount),
+          })}
+        </p>
+      ) : null}
+      {group.project && !group.project.available ? (
+        <p className="sidebar-project-empty">{t('sidebar.projectUnavailable')}</p>
+      ) : null}
+      {!group.nodes.length && sessionsLoaded ? (
+        <p className="sidebar-project-empty">{t('sidebar.noSessions')}</p>
+      ) : null}
+    </>
+  );
 
   return (
     <section
       className="sidebar-project"
       data-project-id={group.projectId}
+      data-active-project={isActiveProject || undefined}
       data-dragging={dragging || undefined}
       data-drop-position={dropPosition ?? undefined}
       aria-label={projectTitle}
@@ -210,97 +257,44 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
           </Button>
         ) : null}
       </div>
-      <div id={groupDomId} className="sidebar-group-body" hidden={!expanded}>
-        {group.archivedCount > 0 ? (
-          <p className="sidebar-archive-summary">
-            {t('sidebar.archivedSessions', {
-              count: group.archivedCount,
-              countText: numberFormat.format(group.archivedCount),
-            })}
-          </p>
-        ) : null}
-        {group.project && !group.project.available ? (
-          <p className="sidebar-project-empty">{t('sidebar.projectUnavailable')}</p>
-        ) : null}
-        {!group.nodes.length && sessionsLoaded ? (
-          <p className="sidebar-project-empty">{t('sidebar.noSessions')}</p>
-        ) : null}
-        {visibleNodes.length > 0 ? (
-          <ul
-            className="history-tree"
-            aria-label={t('sidebar.sessionTree', { title: projectTitle })}
-          >
-            {visibleNodes.map((node) => (
-              <SidebarSessionRow
-                key={node.session.id}
-                node={node}
-                groupId={group.projectId}
-                pinned={manualSet.has(node.session.id)}
-                overflowSelected={overflowSelectedId === node.session.id}
-                selected={selected}
-                selectedPath={selectedPath}
-                filter={filter}
-                treeId={treeId}
-                bySession={bySession}
-                unseenOutcomes={unseenOutcomes}
-                closedBranches={closedBranches}
-                runStatus={runStatus}
-                menuBoundary={menuBoundary}
-                now={now}
-                onSession={onSession}
-                onSessionAction={onSessionAction}
-                onToggleBranch={onToggleBranch}
-                onReorderSession={(draggedId, targetId, position) =>
-                  onReorderSession(group.projectId, visibleRootIds, draggedId, targetId, position)
-                }
-                onUnpinSession={(sessionId) => onUnpinSession(group.projectId, sessionId)}
-              />
-            ))}
-          </ul>
-        ) : null}
-        {hiddenCount > 0 || canCollapse || hasManualOrder ? (
-          <div className="sidebar-group-footer">
-            {hiddenCount > 0 ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="sidebar-expand-more"
-                onClick={() => onToggleListExpanded(group.projectId)}
-              >
-                <ChevronDown aria-hidden="true" />
-                <span>
-                  {t('sidebar.showMoreSessions', { countText: numberFormat.format(hiddenCount) })}
-                </span>
-              </Button>
-            ) : canCollapse ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="sidebar-expand-more"
-                onClick={() => onToggleListExpanded(group.projectId)}
-              >
-                <ChevronUp aria-hidden="true" />
-                <span>{t('sidebar.collapseSessions')}</span>
-              </Button>
-            ) : null}
-            {hasManualOrder ? (
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                className="sidebar-reset-order"
-                aria-label={t('sidebar.resetGroupOrder')}
-                title={t('sidebar.resetGroupOrder')}
-                onClick={() => onResetGroupOrder(group.projectId)}
-              >
-                <RotateCcw aria-hidden="true" />
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+      <SidebarSessionGroupBody
+        groupId={group.projectId}
+        groupDomId={groupDomId}
+        title={projectTitle}
+        expanded={expanded}
+        visibleNodes={visibleNodes}
+        visibleRootIds={visibleRootIds}
+        hiddenCount={hiddenCount}
+        canCollapse={canCollapse}
+        overflowSelectedId={overflowSelectedId}
+        selectedPath={selectedPath}
+        manualSet={manualSet}
+        hasManualOrder={Boolean(manualOrder?.length)}
+        activeSessionDrag={activeSessionDrag}
+        dragClearSeq={dragClearSeq}
+        selected={selected}
+        filter={filter}
+        treeId={treeId}
+        numberFormat={numberFormat}
+        bySession={bySession}
+        unseenOutcomes={unseenOutcomes}
+        closedBranches={closedBranches}
+        runStatus={runStatus}
+        menuBoundary={menuBoundary}
+        now={now}
+        beforeList={beforeList}
+        onSession={onSession}
+        onSessionAction={onSessionAction}
+        onToggleBranch={onToggleBranch}
+        onToggleListExpanded={onToggleListExpanded}
+        onSessionDragStart={onSessionDragStart}
+        onDragEndAll={onDragEndAll}
+        onReorderSession={onReorderSession}
+        onPinSession={onPinSession}
+        onUnpinSession={onUnpinSession}
+        onMoveSession={onMoveSession}
+        onResetGroupOrder={onResetGroupOrder}
+      />
     </section>
   );
 });

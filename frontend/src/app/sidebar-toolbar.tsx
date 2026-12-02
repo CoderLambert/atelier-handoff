@@ -4,14 +4,7 @@
  * @updated 2026-12-02T02:44:00-06:00
  */
 import type { RefObject } from 'react';
-import {
-  FolderOpen,
-  MessagesSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Plus,
-  Search,
-} from 'lucide-react';
+import { MessagesSquare, PanelLeftClose, PanelLeftOpen, Plus, Search } from 'lucide-react';
 import type { Run, RunStatus } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import {
@@ -43,7 +36,6 @@ export function SidebarToolbar({
   onOpenSearch,
   onCloseSearch,
   onView,
-  onProjects,
   onSession,
   onNew,
   onOpenSwitcher,
@@ -64,7 +56,6 @@ export function SidebarToolbar({
   onOpenSearch: () => void;
   onCloseSearch: () => void;
   onView: (view: View) => void;
-  onProjects: () => void;
   onSession: (id: string) => void;
   onNew: () => void;
   onOpenSwitcher?: () => void;
@@ -109,10 +100,6 @@ export function SidebarToolbar({
                 >
                   <MessagesSquare aria-hidden="true" />
                   {t('links.chat')}
-                </DropdownMenuItem>
-                <DropdownMenuItem className="sidebar-session-menu-item" onSelect={onProjects}>
-                  <FolderOpen aria-hidden="true" />
-                  {t('sidebar.workspaceSettings')}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
               <CollapsedSessionMenuItems

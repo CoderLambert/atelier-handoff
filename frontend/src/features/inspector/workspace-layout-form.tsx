@@ -4,7 +4,7 @@
  * @updated 2026-12-02T02:58:00-06:00
  */
 import { useUiTranslation } from '@/i18n';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemePicker } from '@/components/theme-picker';
@@ -20,12 +20,13 @@ import {
 } from '@shared/workspace-layout';
 import { Input } from '@/components/ui/input';
 import {
+  DEFAULT_SIDEBAR_VISIBLE_SESSIONS,
   MAX_SIDEBAR_VISIBLE_SESSIONS,
   MIN_SIDEBAR_VISIBLE_SESSIONS,
-  resetAllSidebarOrders,
+  resetSidebarPreferences,
   setSidebarVisibleSessionLimit,
   useSidebarPreferences,
-} from '@/app/sidebar-preferences';
+} from '@/features/sidebar/sidebar-preferences';
 
 export interface WorkspaceLayoutFormProps {
   layout: WorkspaceLayout;
@@ -38,7 +39,24 @@ export function WorkspaceLayoutForm({ layout, pending, error, onApply }: Workspa
   const { t } = useUiTranslation('inspector');
   const { theme, setTheme } = useUiTheme();
   const sidebarPrefs = useSidebarPreferences();
-  const hasSidebarManualOrder =
+  const [visibleDraft, setVisibleDraft] = useState(String(sidebarPrefs.defaultVisibleSessions));
+  useEffect(() => {
+    setVisibleDraft(String(sidebarPrefs.defaultVisibleSessions));
+  }, [sidebarPrefs.defaultVisibleSessions]);
+  const parsedVisible = visibleDraft.trim() === '' ? Number.NaN : Number(visibleDraft);
+  const invalidVisible =
+    !Number.isInteger(parsedVisible) ||
+    parsedVisible < MIN_SIDEBAR_VISIBLE_SESSIONS ||
+    parsedVisible > MAX_SIDEBAR_VISIBLE_SESSIONS;
+  const commitVisibleDraft = () => {
+    if (invalidVisible) {
+      setVisibleDraft(String(sidebarPrefs.defaultVisibleSessions));
+      return;
+    }
+    setSidebarVisibleSessionLimit(parsedVisible);
+  };
+  const hasCustomSidebarPrefs =
+    sidebarPrefs.defaultVisibleSessions !== DEFAULT_SIDEBAR_VISIBLE_SESSIONS ||
     sidebarPrefs.projectOrder.length > 0 ||
     Object.keys(sidebarPrefs.sessionOrderByGroup).length > 0;
   const id = useId();
@@ -123,14 +141,20 @@ export function WorkspaceLayoutForm({ layout, pending, error, onApply }: Workspa
       </fieldset>
       <fieldset className="settings-form-section">
         <legend>{t('layout.sidebarSection')}</legend>
-        <div className="settings-field-row">
+        <p className="settings-section-description">{t('layout.sidebarLocalHint')}</p>
+        <div className="settings-field-row" data-invalid={invalidVisible}>
           <div className="settings-field-copy">
             <label htmlFor={`${id}-visible-sessions`}>{t('layout.visibleSessionsLabel')}</label>
             <p id={`${id}-visible-sessions-help`}>
-              {t('layout.visibleSessionsHint', {
-                min: MIN_SIDEBAR_VISIBLE_SESSIONS,
-                max: MAX_SIDEBAR_VISIBLE_SESSIONS,
-              })}
+              {invalidVisible
+                ? t('layout.visibleSessionsInvalid', {
+                    min: MIN_SIDEBAR_VISIBLE_SESSIONS,
+                    max: MAX_SIDEBAR_VISIBLE_SESSIONS,
+                  })
+                : t('layout.visibleSessionsHint', {
+                    min: MIN_SIDEBAR_VISIBLE_SESSIONS,
+                    max: MAX_SIDEBAR_VISIBLE_SESSIONS,
+                  })}
             </p>
           </div>
           <Input
@@ -140,20 +164,25 @@ export function WorkspaceLayoutForm({ layout, pending, error, onApply }: Workspa
             min={MIN_SIDEBAR_VISIBLE_SESSIONS}
             max={MAX_SIDEBAR_VISIBLE_SESSIONS}
             step={1}
-            value={String(sidebarPrefs.defaultVisibleSessions)}
+            value={visibleDraft}
+            aria-invalid={invalidVisible}
             aria-describedby={`${id}-visible-sessions-help`}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              if (Number.isInteger(next)) setSidebarVisibleSessionLimit(next);
+            onChange={(event) => setVisibleDraft(event.target.value)}
+            onBlur={commitVisibleDraft}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commitVisibleDraft();
+              }
             }}
           />
         </div>
-        {hasSidebarManualOrder ? (
+        {hasCustomSidebarPrefs ? (
           <div className="settings-field-row">
             <div className="settings-field-copy" />
-            <Button type="button" variant="outline" size="sm" onClick={resetAllSidebarOrders}>
+            <Button type="button" variant="outline" size="sm" onClick={resetSidebarPreferences}>
               <RotateCcw data-icon="inline-start" aria-hidden="true" />
-              {t('layout.resetSidebarOrder')}
+              {t('layout.resetSidebarDefaults')}
             </Button>
           </div>
         ) : null}

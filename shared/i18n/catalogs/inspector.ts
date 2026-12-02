@@ -874,7 +874,15 @@ export const inspector = {
     '每个项目默认展示最近会话条数（{{min}}–{{max}}），超出部分自动折叠。',
     'Recent sessions shown per group ({{min}}–{{max}}); older sessions collapse automatically.',
   ],
-  'layout.resetSidebarOrder': ['恢复默认排序', 'Reset manual order'],
+  'layout.sidebarLocalHint': [
+    '仅保存在本机浏览器，修改后立即生效，不影响上方工作区宽度设置。',
+    'Stored locally on this device and applied immediately, separate from workspace widths above.',
+  ],
+  'layout.visibleSessionsInvalid': [
+    '请输入 {{min}} 到 {{max}} 之间的整数。',
+    'Enter a whole number between {{min}} and {{max}}.',
+  ],
+  'layout.resetSidebarDefaults': ['恢复侧栏默认', 'Reset sidebar defaults'],
   'layout.invalidWidth': [
     '请输入有效范围内的整数宽度。',
     'Enter an integer width within the allowed range.',
