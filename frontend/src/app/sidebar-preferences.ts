@@ -300,6 +300,7 @@ export function sliceVisibleSessionNodes(
   hiddenCount: number;
   selectedPath: string[];
   canCollapse: boolean;
+  overflowSelectedId?: string;
 } {
   const selectedPath = findSessionPath([...nodes], selected);
   const safeLimit = clampVisibleSessionLimit(limit);
@@ -314,14 +315,18 @@ export function sliceVisibleSessionNodes(
   const manualSet = new Set(manualOrder ?? []);
   const selectedRootId = selectedPath[0];
   const visibleNodes: SessionNode[] = [];
+  let overflowSelectedId: string | undefined;
   for (let i = 0; i < nodes.length; i += 1) {
     const node = nodes[i]!;
-    const keep =
-      i < safeLimit ||
-      manualSet.has(node.session.id) ||
-      (selectedRootId !== undefined && node.session.id === selectedRootId) ||
-      subtreeHasActiveSession(node, activeSessionIds);
-    if (keep) visibleNodes.push(node);
+    const inTopOrManual = i < safeLimit || manualSet.has(node.session.id);
+    const isSelectedRoot = selectedRootId !== undefined && node.session.id === selectedRootId;
+    const isActiveSubtree = subtreeHasActiveSession(node, activeSessionIds);
+    if (inTopOrManual || isSelectedRoot || isActiveSubtree) {
+      visibleNodes.push(node);
+      if (!inTopOrManual && isSelectedRoot) {
+        overflowSelectedId = node.session.id;
+      }
+    }
   }
   const hiddenCount = Math.max(0, nodes.length - visibleNodes.length);
   return {
@@ -329,5 +334,6 @@ export function sliceVisibleSessionNodes(
     hiddenCount,
     selectedPath,
     canCollapse: false,
+    ...(overflowSelectedId ? { overflowSelectedId } : {}),
   };
 }

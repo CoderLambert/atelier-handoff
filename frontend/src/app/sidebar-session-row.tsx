@@ -27,6 +27,7 @@ export interface SidebarSessionRowProps {
   readonly node: SessionNode;
   readonly groupId?: string;
   readonly pinned?: boolean;
+  readonly overflowSelected?: boolean;
   readonly selected: string | undefined;
   readonly selectedPath: readonly string[];
   readonly filter: string;
@@ -49,6 +50,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   node: { session, children, priorVersion },
   groupId,
   pinned = false,
+  overflowSelected = false,
   selected,
   selectedPath,
   filter,
@@ -140,7 +142,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   };
 
   return (
-    <li data-session-node={session.id}>
+    <li data-session-node={session.id} data-overflow-selected={overflowSelected || undefined}>
       <div
         className="history-node-row sidebar-session-row"
         data-selected={selected === session.id || undefined}

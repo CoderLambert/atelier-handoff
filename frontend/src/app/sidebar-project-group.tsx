@@ -100,7 +100,7 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
     [group.nodes, manualOrder],
   );
   const manualSet = useMemo(() => new Set(manualOrder ?? []), [manualOrder]);
-  const { visibleNodes, hiddenCount, selectedPath, canCollapse } = useMemo(
+  const { visibleNodes, hiddenCount, selectedPath, canCollapse, overflowSelectedId } = useMemo(
     () =>
       sliceVisibleSessionNodes(orderedNodes, {
         limit: visibleLimit,
@@ -210,7 +210,7 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
           </Button>
         ) : null}
       </div>
-      <div id={groupDomId} hidden={!expanded}>
+      <div id={groupDomId} className="sidebar-group-body" hidden={!expanded}>
         {group.archivedCount > 0 ? (
           <p className="sidebar-archive-summary">
             {t('sidebar.archivedSessions', {
@@ -236,6 +236,7 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
                 node={node}
                 groupId={group.projectId}
                 pinned={manualSet.has(node.session.id)}
+                overflowSelected={overflowSelectedId === node.session.id}
                 selected={selected}
                 selectedPath={selectedPath}
                 filter={filter}
