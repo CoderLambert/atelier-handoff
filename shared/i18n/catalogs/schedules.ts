@@ -1,7 +1,7 @@
 /**
  * @file 定义定时任务界面的中英文词条目录。
  * @implementation 覆盖导航入口、AI/脚本双 Tab 分类、任务列表、规则表单、脚本编辑器与 AI 生成、回调联动、执行记录与状态标签。
- * @updated 2026-12-02T08:50:00-06:00
+ * @updated 2026-12-02T09:10:00-06:00
  */
 export const schedules = {
   title: ['自动化任务', 'Scheduled tasks'],
@@ -188,6 +188,21 @@ export const schedules = {
   'history.finishedAt': ['完成于 {{time}}', 'Finished {{time}}'],
   'history.hash': ['输出指纹 #{{hash}}', 'Digest #{{hash}}'],
   'history.linesBytes': ['{{lines}} 行 · {{bytes}} B', '{{lines}} lines · {{bytes}} B'],
+  'history.filterAll': ['全部 ({{count}})', 'All ({{count}})'],
+  'history.filterChanged': ['仅变化 ({{count}})', 'Changed ({{count}})'],
+  'history.filterFailed': ['仅失败 ({{count}})', 'Failed ({{count}})'],
+  'history.filterEmpty': ['当前筛选条件下暂无运行记录。', 'No runs match this filter.'],
+  'history.tabOutput': ['输出日志', 'Output logs'],
+  'history.tabScript': ['本次执行脚本', 'Executed script'],
+  'history.tabPrompt': ['本次任务提示词', 'Task prompt'],
+  'history.copyFullLog': ['复制完整日志', 'Copy full log'],
+  'meta.cadenceLabel': ['调度节奏', 'Cadence'],
+  'meta.nextRunLabel': ['下次运行', 'Next run'],
+  'meta.lastResultLabel': ['最近结果', 'Last result'],
+  'meta.notifyLabel': ['通知 / 回调', 'Notify / Callback'],
+  'meta.neverRan': ['尚未执行', 'Not run yet'],
+  'meta.lastFailed': ['上次失败', 'Last failed'],
+  'meta.moreActions': ['更多操作', 'More actions'],
   'meta.nextRun': ['下次运行 {{time}}', 'Next run {{time}}'],
   'meta.noNextRun': ['暂无后续运行', 'No upcoming run'],
   'meta.lastRun': ['上次运行 {{time}}', 'Last run {{time}}'],

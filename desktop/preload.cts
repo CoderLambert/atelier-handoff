@@ -1,7 +1,7 @@
 /**
  * @file 向渲染进程提供受限的桌面能力桥接。
  * @implementation 通过 Electron IPC 转发浏览器、快捷键、文件、界面设置、通知和 Git 操作，校验请求与响应并管理订阅。
- * @updated 2026-11-26T21:40:00+08:00
+ * @updated 2026-12-02T09:05:00-06:00
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import {
@@ -189,6 +189,8 @@ import {
   desktopUiNotificationChannels,
   desktopUiNotificationGetSchema,
   desktopUiNotificationResultSchema,
+  desktopSystemNotificationInputSchema,
+  desktopSystemNotificationResultSchema,
   desktopUiNotificationSetSchema,
   desktopWindowFocusResultSchema,
   type DesktopUiNotificationsBridge,
@@ -208,6 +210,14 @@ const uiNotifications: DesktopUiNotificationsBridge = {
   async focusWindow() {
     const response: unknown = await ipcRenderer.invoke(desktopUiNotificationChannels.focusWindow);
     return desktopWindowFocusResultSchema.parse(response);
+  },
+  async showSystemNotification(input) {
+    const request = desktopSystemNotificationInputSchema.parse(input);
+    const response: unknown = await ipcRenderer.invoke(
+      desktopUiNotificationChannels.showSystemNotification,
+      request,
+    );
+    return desktopSystemNotificationResultSchema.parse(response);
   },
 };
 contextBridge.exposeInMainWorld('atelierUiNotifications', uiNotifications);

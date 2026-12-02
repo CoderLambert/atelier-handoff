@@ -1,13 +1,15 @@
 /**
  * @file 绑定桌面通知偏好与窗口唤醒 IPC。
  * @implementation 复用统一的可信偏好绑定器处理通知偏好读写，并绑定窗口激活通道及对称清理函数。
- * @updated 2026-11-27T23:50:00+08:00
+ * @updated 2026-12-02T09:05:00-06:00
  */
-import { ipcMain, type BrowserWindow } from 'electron';
+import { Notification, ipcMain, type BrowserWindow } from 'electron';
 import {
   desktopUiNotificationChannels,
   desktopUiNotificationGetSchema,
   desktopUiNotificationResultSchema,
+  desktopSystemNotificationInputSchema,
+  desktopSystemNotificationResultSchema,
   desktopUiNotificationSetSchema,
   desktopWindowFocusResultSchema,
   type DesktopUiNotifications,
@@ -48,8 +50,23 @@ export function bindUiNotifications(
     return desktopWindowFocusResultSchema.parse({ focused: true });
   });
 
+  ipcMain.handle(desktopUiNotificationChannels.showSystemNotification, (event, raw) => {
+    const { owner } = assertTrustedIpc(event);
+    const input = desktopSystemNotificationInputSchema.parse(raw);
+    if (!Notification.isSupported()) {
+      return desktopSystemNotificationResultSchema.parse({ shown: false });
+    }
+    const popup = new Notification({ title: input.title, body: input.body });
+    popup.on('click', () => {
+      if (!owner.isDestroyed()) focusWindow(owner);
+    });
+    popup.show();
+    return desktopSystemNotificationResultSchema.parse({ shown: true });
+  });
+
   return () => {
     unbind();
     ipcMain.removeHandler(desktopUiNotificationChannels.focusWindow);
+    ipcMain.removeHandler(desktopUiNotificationChannels.showSystemNotification);
   };
 }

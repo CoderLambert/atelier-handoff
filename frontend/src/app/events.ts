@@ -1,7 +1,7 @@
 /**
  * @file 订阅运行事件并刷新工作台数据。
  * @implementation 从游标建立 SSE，合并查询失效请求并分发结束通知。记录后台会话的未查看结果，进入或删除会话时清除。
- * @updated 2026-11-25T19:11:00+08:00
+ * @updated 2026-12-02T09:05:00-06:00
  */
 import { useEffect, useEffectEvent } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
@@ -11,7 +11,7 @@ import { channelKeys } from '@/use-query/channels/keys';
 import { sideChatKeys } from '@/use-query/side-chats/keys';
 import { keys } from '@/use-query/workspace/keys';
 import { acceptSessionDeletionEvent } from '@/features/session-deletion/acceptance';
-import { notifyRunFinished } from '@/notifications';
+import { notifyRunFinished, notifyScheduledTaskResult } from '@/notifications';
 import { actions, store } from './store';
 
 export { keys } from '@/use-query/workspace/keys';
@@ -116,11 +116,35 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       }
       if (event.type === 'artifact.created') schedule(keys.artifacts);
       if (event.type.startsWith('schedule.')) schedule(keys.schedules);
-      if (event.type === 'schedule.run.updated' && event.payload?.notify === true) {
-        notifyRunFinished(
-          (event.payload as { status?: RunStatus } | undefined)?.status,
-          event.sessionId,
-        );
+      if (event.type === 'schedule.run.updated') {
+        const payload = event.payload as
+          | {
+              status?: RunStatus;
+              notify?: boolean;
+              notifyPolicy?: string;
+              taskTitle?: string;
+              summary?: string;
+              error?: string | null;
+              exitCode?: number | null;
+              durationMs?: number | null;
+              outputChanged?: boolean | null;
+            }
+          | undefined;
+        const finished = payload?.status === 'completed' || payload?.status === 'failed';
+        const shouldPopup =
+          finished && (payload?.notify === true || (payload?.status === 'completed' && payload?.notifyPolicy !== 'never'));
+        if (shouldPopup) {
+          notifyScheduledTaskResult({
+            taskTitle: payload?.taskTitle,
+            status: payload?.status,
+            sessionId: event.sessionId,
+            summary: payload?.summary,
+            error: payload?.error,
+            exitCode: payload?.exitCode,
+            durationMs: payload?.durationMs,
+            outputChanged: payload?.outputChanged,
+          });
+        }
       }
       if (event.type === 'run.finished') {
         markUnseenOutcome(event);

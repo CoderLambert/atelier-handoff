@@ -1,7 +1,7 @@
 /**
  * @file 管理全局通知与提示音偏好、播放服务及窗口唤醒。
  * @implementation 优先使用桌面 profile IPC 桥接持久化，在 SSE 接收到 run.finished 时自动裁决提示音和窗口焦点。
- * @updated 2026-11-23T18:25:00+08:00
+ * @updated 2026-12-02T09:05:00-06:00
  */
 import { useEffect, useState } from 'react';
 import type { RunStatus } from '@shared/types';
@@ -113,6 +113,67 @@ export function notifyRunFinished(status?: RunStatus, sessionId?: string): void 
       );
     }
   }
+}
+
+export function showSystemNotification(title: string, body: string): void {
+  const bridge = desktopBridge();
+  if (bridge?.showSystemNotification) {
+    void bridge.showSystemNotification({ title: title.slice(0, 160), body: body.slice(0, 500) }).catch(() => undefined);
+    return;
+  }
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') return;
+  const openBrowserNotification = () => {
+    try {
+      const popup = new Notification(title.slice(0, 160), { body: body.slice(0, 500) });
+      popup.onclick = () => window.focus();
+    } catch {
+      // Ignore unsupported browser notification context
+    }
+  };
+  if (Notification.permission === 'granted') {
+    openBrowserNotification();
+  } else if (Notification.permission === 'default') {
+    void Notification.requestPermission()
+      .then((perm) => {
+        if (perm === 'granted') openBrowserNotification();
+      })
+      .catch(() => undefined);
+  }
+}
+
+export function notifyScheduledTaskResult(detail: {
+  taskTitle?: string;
+  status?: RunStatus;
+  sessionId?: string;
+  summary?: string;
+  error?: string | null;
+  exitCode?: number | null;
+  durationMs?: number | null;
+  outputChanged?: boolean | null;
+}): void {
+  notifyRunFinished(detail.status, detail.sessionId);
+  const succeeded = detail.status === 'completed';
+  const titlePrefix = succeeded ? '✅ 定时任务已完成' : '❌ 定时任务执行失败';
+  const title = detail.taskTitle ? `${titlePrefix} · ${detail.taskTitle}` : titlePrefix;
+  const metaParts: string[] = [];
+  if (typeof detail.exitCode === 'number') metaParts.push(`退出码 ${detail.exitCode}`);
+  if (typeof detail.durationMs === 'number') {
+    metaParts.push(
+      detail.durationMs < 1000
+        ? `${detail.durationMs}ms`
+        : `${(detail.durationMs / 1000).toFixed(1)}s`,
+    );
+  }
+  if (detail.outputChanged === true) metaParts.push('输出有变化');
+  const firstLine = (detail.error || detail.summary || '')
+    .trim()
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .find(Boolean);
+  const body = [metaParts.join(' · '), firstLine || (succeeded ? '任务已执行完成。' : '请查看运行日志排查错误。')]
+    .filter(Boolean)
+    .join('\n');
+  showSystemNotification(title, body);
 }
 
 export function useUiNotifications() {
