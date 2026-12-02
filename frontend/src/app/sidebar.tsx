@@ -1,7 +1,7 @@
 /**
  * @file 展示工作台导航、项目与会话侧栏。
- * @implementation 采用 agy 风格极简分区骨架：48px 顶部工具栏、主新建按钮、双组导航、列表顶栏（级联视图控制与快速添加项目）、多模式会话列表与极简底栏。
- * @updated 2026-12-02T04:40:00-06:00
+ * @implementation 采用 agy 风格极简分区骨架：48px 顶部工具栏、主新建按钮、双组导航、列表顶栏（级联视图控制与快速添加项目）、独立置顶区、多模式会话列表与极简底栏。
+ * @updated 2026-12-02T05:06:00-06:00
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
@@ -10,10 +10,12 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import {
+  moveSidebarPinnedSession,
   moveSidebarSession,
   pinSidebarSession,
   resetSidebarGroupOrder,
   unpinSidebarSession,
+  updateSidebarPinnedOrder,
   updateSidebarProjectOrder,
   updateSidebarSessionOrder,
   useSidebarPreferences,
@@ -209,6 +211,25 @@ export function Sidebar({
     [],
   );
 
+  const handleReorderPinned = useCallback(
+    (
+      visiblePinnedIds: readonly string[],
+      draggedId: string,
+      targetId: string,
+      position: DropPosition,
+    ) => {
+      updateSidebarPinnedOrder(visiblePinnedIds, draggedId, targetId, position);
+    },
+    [],
+  );
+
+  const handleMovePinned = useCallback(
+    (visiblePinnedIds: readonly string[], sessionId: string, direction: 'up' | 'down') => {
+      moveSidebarPinnedSession(visiblePinnedIds, sessionId, direction);
+    },
+    [],
+  );
+
   const handleReorderSession = useCallback(
     (
       groupId: string,
@@ -222,12 +243,12 @@ export function Sidebar({
     [],
   );
 
-  const handlePinSession = useCallback((groupId: string, sessionId: string) => {
-    pinSidebarSession(groupId, sessionId);
+  const handlePinSession = useCallback((_groupId: string, sessionId: string) => {
+    pinSidebarSession(sessionId);
   }, []);
 
-  const handleUnpinSession = useCallback((groupId: string, sessionId: string) => {
-    unpinSidebarSession(groupId, sessionId);
+  const handleUnpinSession = useCallback((_groupId: string, sessionId: string) => {
+    unpinSidebarSession(sessionId);
   }, []);
 
   const handleMoveSession = useCallback(
@@ -343,6 +364,8 @@ export function Sidebar({
             onSessionDragStart={setActiveSessionDrag}
             onDragEndAll={handleDragEndAll}
             onReorderProject={handleReorderProject}
+            onReorderPinned={handleReorderPinned}
+            onMovePinned={handleMovePinned}
             onReorderSession={handleReorderSession}
             onPinSession={handlePinSession}
             onUnpinSession={handleUnpinSession}

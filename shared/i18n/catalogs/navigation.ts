@@ -1,7 +1,7 @@
 /**
  * @file 定义侧栏、项目选择和会话导航文案。
- * @implementation 以成对词条维护简体中文与英文的状态、标题、级联视图控制菜单和辅助名称。
- * @updated 2026-12-02T04:38:00-06:00
+ * @implementation 以成对词条维护简体中文与英文的状态、标题、置顶区、级联视图控制菜单和辅助名称。
+ * @updated 2026-12-02T05:05:00-06:00
  */
 export const navigation = {
   'brand.name': ['atelier', 'atelier'],
@@ -38,6 +38,7 @@ export const navigation = {
   'sidebar.clearSearch': ['清空搜索', 'Clear search'],
   'sidebar.closeSearch': ['关闭搜索', 'Close search'],
   'sidebar.sessions': ['会话', 'Sessions'],
+  'sidebar.pinnedSection': ['置顶会话', 'Pinned'],
   'sidebar.sectionProjects': ['项目', 'Projects'],
   'sidebar.sectionConversations': ['会话', 'Conversations'],
   'sidebar.sessionsAndProjects': ['会话与项目', 'Sessions and projects'],
@@ -63,7 +64,7 @@ export const navigation = {
   'sidebar.resetGroupOrder': ['恢复按时间排序', 'Reset to time order'],
   'sidebar.dragProjectHint': ['拖动调整项目顺序', 'Drag to reorder project'],
   'sidebar.dragSessionHint': ['拖动调整会话顺序', 'Drag to reorder session'],
-  'sidebar.pinnedSession': ['已固定排序', 'Pinned in manual order'],
+  'sidebar.pinnedSession': ['已置顶', 'Pinned'],
   'sidebar.viewControl': ['视图与筛选', 'View and filter'],
   'sidebar.view.groupBy': ['分组方式', 'Group by'],
   'sidebar.view.groupProject': ['项目', 'Project'],
@@ -106,8 +107,8 @@ export const navigation = {
   'sidebar.themeMidnight': ['深空墨夜', 'Midnight Slate'],
   'sessionMenu.manage': ['管理会话「{{title}}」', 'Manage session “{{title}}”'],
   'sessionMenu.rename': ['重命名', 'Rename'],
-  'sessionMenu.pin': ['置顶固定', 'Pin to top'],
-  'sessionMenu.unpin': ['取消固定排序', 'Unpin from manual order'],
+  'sessionMenu.pin': ['置顶会话', 'Pin conversation'],
+  'sessionMenu.unpin': ['取消置顶', 'Unpin'],
   'sessionMenu.moveUp': ['上移', 'Move up'],
   'sessionMenu.moveDown': ['下移', 'Move down'],
   'sessionMenu.restore': ['恢复会话', 'Restore session'],

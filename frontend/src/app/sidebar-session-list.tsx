@@ -1,7 +1,7 @@
 /**
- * @file 渲染侧栏会话列表区域，统一编排按项目、按任务处理状态与不分组三种视图。
- * @implementation 隔离多分组视图构建、历史运行状态查询融合、平铺切片、项目副标题解析与空状态交互，保持 sidebar.tsx 精简聚焦于导航与顶层状态。
- * @updated 2026-12-02T04:38:00-06:00
+ * @file 渲染侧栏会话列表区域，统一编排置顶会话模块及按项目、按任务处理状态与不分组三种视图。
+ * @implementation 隔离置顶区拆分去重、历史运行状态融合、平铺切片、项目副标题解析与空状态交互，保持 sidebar.tsx 精简聚焦于导航与顶层状态。
+ * @updated 2026-12-02T05:06:00-06:00
  */
 import { useCallback, useMemo } from 'react';
 import { FolderOpen, RotateCcw } from 'lucide-react';
@@ -23,8 +23,10 @@ import {
   buildProjectSessionGroups,
   buildStandaloneSessionGroup,
   buildStatusSessionGroups,
+  partitionPinnedSessions,
   type SessionFilterCriteria,
 } from './session-tree';
+import { pinnedGroupId, SidebarPinnedGroup } from './sidebar-pinned-group';
 import { SidebarProjectGroup } from './sidebar-project-group';
 import { SidebarSessionGroupBody } from './sidebar-session-group-body';
 import type { SessionAction } from './sidebar-session-menu';
@@ -75,6 +77,17 @@ export interface SidebarSessionListProps {
     targetId: string,
     position: DropPosition,
   ) => void;
+  readonly onReorderPinned: (
+    visiblePinnedIds: readonly string[],
+    draggedId: string,
+    targetId: string,
+    position: DropPosition,
+  ) => void;
+  readonly onMovePinned: (
+    visiblePinnedIds: readonly string[],
+    sessionId: string,
+    direction: 'up' | 'down',
+  ) => void;
   readonly onReorderSession: (
     groupId: string,
     visibleRootIds: readonly string[],
@@ -93,48 +106,51 @@ export interface SidebarSessionListProps {
   readonly onResetGroupOrder: (groupId: string) => void;
 }
 
-export function SidebarSessionList({
-  prefs,
-  project,
-  knownProjects,
-  sessions,
-  sessionsFailed,
-  selected,
-  filter,
-  treeId,
-  numberFormat,
-  bySession,
-  activeSessionIds,
-  unseenOutcomes,
-  expandedLists,
-  closedBranches,
-  closedProjects,
-  runStatus,
-  menuBoundary,
-  now,
-  activeProjectDragId,
-  activeSessionDrag,
-  dragClearSeq,
-  onRetrySessions,
-  onProjects,
-  onNew,
-  onNewProject,
-  onNewStandalone,
-  onSession,
-  onSessionAction,
-  onToggleBranch,
-  onToggleProject,
-  onToggleListExpanded,
-  onProjectDragStart,
-  onSessionDragStart,
-  onDragEndAll,
-  onReorderProject,
-  onReorderSession,
-  onPinSession,
-  onUnpinSession,
-  onMoveSession,
-  onResetGroupOrder,
-}: SidebarSessionListProps) {
+export function SidebarSessionList(props: SidebarSessionListProps) {
+  const {
+    prefs,
+    project,
+    knownProjects,
+    sessions,
+    sessionsFailed,
+    selected,
+    filter,
+    treeId,
+    numberFormat,
+    bySession,
+    activeSessionIds,
+    unseenOutcomes,
+    expandedLists,
+    closedBranches,
+    closedProjects,
+    runStatus,
+    menuBoundary,
+    now,
+    activeProjectDragId,
+    activeSessionDrag,
+    dragClearSeq,
+    onRetrySessions,
+    onProjects,
+    onNew,
+    onNewProject,
+    onNewStandalone,
+    onSession,
+    onSessionAction,
+    onToggleBranch,
+    onToggleProject,
+    onToggleListExpanded,
+    onProjectDragStart,
+    onSessionDragStart,
+    onDragEndAll,
+    onReorderProject,
+    onReorderPinned,
+    onMovePinned,
+    onReorderSession,
+    onPinSession,
+    onUnpinSession,
+    onMoveSession,
+    onResetGroupOrder,
+  } = props;
   const { t, locale } = useUiTranslation('navigation');
   const filtersActive = hasActiveSidebarFilters(prefs);
   const projectsById = useMemo(
@@ -153,9 +169,7 @@ export function SidebarSessionList({
     for (const run of recentRuns.data?.items ?? []) {
       if (!map.has(run.sessionId)) map.set(run.sessionId, run.status);
     }
-    for (const [sessionId, run] of bySession) {
-      map.set(sessionId, run.status);
-    }
+    for (const [sessionId, run] of bySession) map.set(sessionId, run.status);
     return map;
   }, [recentRuns.data?.items, bySession]);
 
@@ -180,12 +194,24 @@ export function SidebarSessionList({
     ],
   );
 
+  const { pinnedNodes, remainingSessions } = useMemo(
+    () =>
+      partitionPinnedSessions(
+        sessions ?? [],
+        knownProjects,
+        prefs.pinnedSessionIds,
+        filter,
+        filterCriteria,
+      ),
+    [sessions, knownProjects, prefs.pinnedSessionIds, filter, filterCriteria],
+  );
+
   const rawGroups = useMemo(
     () =>
       prefs.groupBy === 'project'
-        ? buildProjectSessionGroups(sessions ?? [], knownProjects, filter, filterCriteria)
+        ? buildProjectSessionGroups(remainingSessions, knownProjects, filter, filterCriteria)
         : [],
-    [prefs.groupBy, sessions, knownProjects, filter, filterCriteria],
+    [prefs.groupBy, remainingSessions, knownProjects, filter, filterCriteria],
   );
   const groups = useMemo(
     () =>
@@ -201,23 +227,23 @@ export function SidebarSessionList({
   const standalone = useMemo(
     () =>
       prefs.groupBy === 'project'
-        ? buildStandaloneSessionGroup(sessions ?? [], filter, filterCriteria)
+        ? buildStandaloneSessionGroup(remainingSessions, filter, filterCriteria)
         : { nodes: [], sessionCount: 0, archivedCount: 0 },
-    [prefs.groupBy, sessions, filter, filterCriteria],
+    [prefs.groupBy, remainingSessions, filter, filterCriteria],
   );
 
   const statusGroups = useMemo(
     () =>
       prefs.groupBy === 'status'
-        ? buildStatusSessionGroups(sessions ?? [], knownProjects, filter, filterCriteria)
+        ? buildStatusSessionGroups(remainingSessions, knownProjects, filter, filterCriteria)
         : [],
-    [prefs.groupBy, sessions, knownProjects, filter, filterCriteria],
+    [prefs.groupBy, remainingSessions, knownProjects, filter, filterCriteria],
   );
 
   const flatManualOrder = prefs.sessionOrderByGroup[flatGroupId];
   const flatOrderedNodes = useMemo(() => {
     if (prefs.groupBy !== 'none') return [];
-    const base = buildFlatSessionTree(sessions ?? [], knownProjects, filter, filterCriteria);
+    const base = buildFlatSessionTree(remainingSessions, knownProjects, filter, filterCriteria);
     return sortSessionNodes(base, {
       sortBy: prefs.sessionSort,
       manualOrder: flatManualOrder,
@@ -228,7 +254,7 @@ export function SidebarSessionList({
     });
   }, [
     prefs.groupBy,
-    sessions,
+    remainingSessions,
     knownProjects,
     filter,
     filterCriteria,
@@ -263,10 +289,7 @@ export function SidebarSessionList({
       flatManualOrder,
     ],
   );
-  const flatRootIds = useMemo(
-    () => flatOrderedNodes.map((node) => node.session.id),
-    [flatOrderedNodes],
-  );
+  const flatRootIds = useMemo(() => flatOrderedNodes.map((n) => n.session.id), [flatOrderedNodes]);
   const flatManualSet = useMemo(
     () => (prefs.sessionSort === 'manual' ? new Set(flatManualOrder ?? []) : new Set<string>()),
     [prefs.sessionSort, flatManualOrder],
@@ -329,6 +352,7 @@ export function SidebarSessionList({
 
   const isListEmpty =
     Boolean(sessions) &&
+    !pinnedNodes.length &&
     (prefs.groupBy === 'project'
       ? !groups.length && !standalone.nodes.length
       : prefs.groupBy === 'status'
@@ -347,6 +371,35 @@ export function SidebarSessionList({
           {t('sidebar.sessionsLoading')}
         </p>
       ) : null}
+
+      <SidebarPinnedGroup
+        nodes={pinnedNodes}
+        selected={selected}
+        filter={filter}
+        treeId={treeId}
+        showRelativeTime={prefs.showRelativeTime}
+        resolveProjectSubtitle={resolveProjectSubtitle}
+        activeSessionDrag={activeSessionDrag}
+        dragClearSeq={dragClearSeq}
+        closedSelection={closedProjects.get(pinnedGroupId)}
+        hasClosedEntry={closedProjects.has(pinnedGroupId)}
+        numberFormat={numberFormat}
+        bySession={bySession}
+        unseenOutcomes={unseenOutcomes}
+        closedBranches={closedBranches}
+        runStatus={runStatus}
+        menuBoundary={menuBoundary}
+        now={now}
+        onSession={onSession}
+        onSessionAction={onSessionAction}
+        onToggleGroup={onToggleProject}
+        onToggleBranch={onToggleBranch}
+        onSessionDragStart={onSessionDragStart}
+        onDragEndAll={onDragEndAll}
+        onReorderPinned={onReorderPinned}
+        onUnpinSession={(sessionId) => onUnpinSession(pinnedGroupId, sessionId)}
+        onMovePinned={onMovePinned}
+      />
 
       {prefs.groupBy === 'project' ? (
         <>

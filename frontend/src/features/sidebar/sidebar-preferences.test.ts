@@ -1,7 +1,7 @@
 /**
  * @file 验证侧栏偏好解析、分组与会话/项目排序、自动置顶、渐进折叠切片、拖拽重排及全部已读状态。
  * @implementation 覆盖默认 6 条截断、showAll 模式、多维排序、Auto Pin 置顶、项目排序、筛选标记、损坏 JSON 容错及 store.acknowledgeAllRunOutcomes。
- * @updated 2026-12-02T04:28:00-06:00
+ * @updated 2026-12-02T05:07:00-06:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -288,4 +288,12 @@ test('workspace store acknowledgeAllRunOutcomes clears all unseen run outcomes',
   assert.equal(Object.keys(testStore.getState().workspace.unseenRunOutcomes).length, 2);
   testStore.dispatch(actions.acknowledgeAllRunOutcomes());
   assert.deepEqual(testStore.getState().workspace.unseenRunOutcomes, {});
+});
+
+test('parseSidebarPreferences normalizes pinnedSessionIds and marks custom preferences', () => {
+  const parsed = parseSidebarPreferences(
+    JSON.stringify({ pinnedSessionIds: ['s2', 's1', 's2', '', 123] }),
+  );
+  assert.deepEqual(parsed.pinnedSessionIds, ['s2', 's1']);
+  assert.equal(hasCustomSidebarPreferences(parsed), true);
 });

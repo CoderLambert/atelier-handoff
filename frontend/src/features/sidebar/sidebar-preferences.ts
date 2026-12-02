@@ -1,7 +1,7 @@
 /**
- * @file 管理侧栏分组、会话/项目排序、筛选条件、展示偏好与手动拖拽顺序。
- * @implementation 使用 localStorage 与 useSyncExternalStore 实现跨设置页与侧栏实时同步，提供纯函数分组排序、自动置顶、拖放/菜单重排与渐进折叠切片逻辑。
- * @updated 2026-12-02T04:18:00-06:00
+ * @file 管理侧栏分组、会话/项目排序、筛选条件、展示偏好、置顶会话列表与手动拖拽顺序。
+ * @implementation 使用 localStorage 与 useSyncExternalStore 实现跨设置页与侧栏实时同步，提供纯函数分组排序、独立置顶区排序、自动置顶、拖放/菜单重排与渐进折叠切片逻辑。
+ * @updated 2026-12-02T05:05:00-06:00
  */
 import { useSyncExternalStore } from 'react';
 import type { ProjectSessionGroup, SessionNode } from '@/app/session-tree';
@@ -34,6 +34,7 @@ export interface SidebarPreferences {
   readonly showProjectSubtitle: boolean;
   readonly autoPinActive: boolean;
   readonly archivedOnly: boolean;
+  readonly pinnedSessionIds: readonly string[];
   readonly projectOrder: readonly string[];
   readonly sessionOrderByGroup: Readonly<Record<string, readonly string[]>>;
 }
@@ -57,6 +58,7 @@ export const DEFAULT_SIDEBAR_PREFERENCES: SidebarPreferences = {
   showProjectSubtitle: true,
   autoPinActive: false,
   archivedOnly: false,
+  pinnedSessionIds: [],
   projectOrder: [],
   sessionOrderByGroup: {},
 };
@@ -131,6 +133,7 @@ export function parseSidebarPreferences(raw: string | null): SidebarPreferences 
       typeof parsed.showProjectSubtitle === 'boolean' ? parsed.showProjectSubtitle : true;
     const autoPinActive = parsed.autoPinActive === true;
     const archivedOnly = parsed.archivedOnly === true;
+    const pinnedSessionIds = normalizeStringArray(parsed.pinnedSessionIds);
     const projectOrder = normalizeStringArray(parsed.projectOrder);
     const sessionOrderByGroup: Record<string, readonly string[]> = {};
     if (
@@ -156,6 +159,7 @@ export function parseSidebarPreferences(raw: string | null): SidebarPreferences 
       showProjectSubtitle,
       autoPinActive,
       archivedOnly,
+      pinnedSessionIds,
       projectOrder,
       sessionOrderByGroup,
     };
@@ -232,6 +236,7 @@ export function hasCustomSidebarPreferences(prefs: SidebarPreferences): boolean 
     !prefs.showRelativeTime ||
     !prefs.showProjectSubtitle ||
     prefs.autoPinActive ||
+    prefs.pinnedSessionIds.length > 0 ||
     prefs.projectOrder.length > 0 ||
     Object.keys(prefs.sessionOrderByGroup).length > 0
   );
@@ -527,6 +532,46 @@ export function moveSidebarProject(
   writePreferences({ ...current, projectSort: 'custom', projectOrder: nextOrder });
 }
 
+export function pinSidebarSession(sessionId: string): void {
+  const current = readPreferencesSnapshot();
+  const nextPinned = [sessionId, ...current.pinnedSessionIds.filter((id) => id !== sessionId)];
+  writePreferences({ ...current, pinnedSessionIds: nextPinned });
+}
+
+export function unpinSidebarSession(sessionId: string): void {
+  const current = readPreferencesSnapshot();
+  if (!current.pinnedSessionIds.includes(sessionId)) return;
+  writePreferences({
+    ...current,
+    pinnedSessionIds: current.pinnedSessionIds.filter((id) => id !== sessionId),
+  });
+}
+
+export function updateSidebarPinnedOrder(
+  visiblePinnedIds: readonly string[],
+  draggedId: string,
+  targetId: string,
+  position: DropPosition,
+): void {
+  const current = readPreferencesSnapshot();
+  const reorderedVisible = reorderIdList(visiblePinnedIds, draggedId, targetId, position);
+  const visibleSet = new Set(reorderedVisible);
+  const trailingHidden = current.pinnedSessionIds.filter((id) => !visibleSet.has(id));
+  writePreferences({ ...current, pinnedSessionIds: [...reorderedVisible, ...trailingHidden] });
+}
+
+export function moveSidebarPinnedSession(
+  visiblePinnedIds: readonly string[],
+  sessionId: string,
+  direction: 'up' | 'down',
+): void {
+  const current = readPreferencesSnapshot();
+  const movedVisible = moveIdByStep(visiblePinnedIds, sessionId, direction);
+  const visibleSet = new Set(movedVisible);
+  const trailingHidden = current.pinnedSessionIds.filter((id) => !visibleSet.has(id));
+  writePreferences({ ...current, pinnedSessionIds: [...movedVisible, ...trailingHidden] });
+}
+
 export function updateSidebarSessionOrder(
   groupId: string,
   visibleRootIds: readonly string[],
@@ -542,20 +587,6 @@ export function updateSidebarSessionOrder(
     targetId,
     position,
   );
-  writePreferences({
-    ...current,
-    sessionSort: 'manual',
-    sessionOrderByGroup: {
-      ...current.sessionOrderByGroup,
-      [groupId]: nextGroupOrder,
-    },
-  });
-}
-
-export function pinSidebarSession(groupId: string, sessionId: string): void {
-  const current = readPreferencesSnapshot();
-  const existing = current.sessionOrderByGroup[groupId] ?? [];
-  const nextGroupOrder = [sessionId, ...existing.filter((id) => id !== sessionId)];
   writePreferences({
     ...current,
     sessionSort: 'manual',
@@ -597,17 +628,6 @@ export function moveSidebarSession(
       [groupId]: nextGroupOrder,
     },
   });
-}
-
-export function unpinSidebarSession(groupId: string, sessionId: string): void {
-  const current = readPreferencesSnapshot();
-  const existing = current.sessionOrderByGroup[groupId];
-  if (!existing?.includes(sessionId)) return;
-  const remaining = existing.filter((id) => id !== sessionId);
-  const nextMap = { ...current.sessionOrderByGroup };
-  if (remaining.length > 0) nextMap[groupId] = remaining;
-  else delete nextMap[groupId];
-  writePreferences({ ...current, sessionOrderByGroup: nextMap });
 }
 
 export function resetSidebarGroupOrder(groupId: string): void {

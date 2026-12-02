@@ -1,7 +1,7 @@
 /**
  * @file 记忆化渲染侧栏单条会话及分支树节点。
  * @implementation 支持 agy 风格单行紧凑与双行项目副标题两种模式、定时任务专属微标、相对时间开关与父级托管拖拽排序。
- * @updated 2026-12-02T04:22:00-06:00
+ * @updated 2026-12-02T05:06:00-06:00
  */
 import { memo, useEffect, useState, type DragEvent } from 'react';
 import {
@@ -40,6 +40,7 @@ export interface SidebarSessionRowProps {
   readonly node: SessionNode;
   readonly groupId?: string;
   readonly pinned?: boolean;
+  readonly showPinBadge?: boolean;
   readonly overflowSelected?: boolean;
   readonly showRelativeTime?: boolean;
   readonly resolveProjectSubtitle?: (session: Session) => SessionProjectSubtitle | undefined;
@@ -73,6 +74,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   node: { session, children, priorVersion },
   groupId,
   pinned = false,
+  showPinBadge = false,
   overflowSelected = false,
   showRelativeTime = true,
   resolveProjectSubtitle,
@@ -233,7 +235,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
           {hasChildren ? null : dot}
           <span className="history-item-main">
             <span className="history-title-wrap">
-              {pinned ? (
+              {pinned && showPinBadge ? (
                 <span className="sidebar-session-pin" title={t('sidebar.pinnedSession')}>
                   <Pin aria-hidden="true" />
                   <span className="sr-only">{t('sidebar.pinnedSession')}</span>
