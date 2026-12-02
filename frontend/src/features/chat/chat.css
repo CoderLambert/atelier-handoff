@@ -1124,7 +1124,7 @@
 .chat-composer .composer-model-trigger {
   height: 30px;
   padding-inline: 8px;
-  border: 1px solid var(--ui-border);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 75%, var(--ui-card));
   border-radius: 9px;
   background: var(--ui-card);
   color: var(--ui-foreground);
@@ -1138,8 +1138,8 @@
 
 .chat-composer .composer-model-trigger:hover,
 .chat-composer .composer-model-trigger[data-state='open'] {
-  border-color: color-mix(in srgb, var(--ui-border) 60%, var(--ui-foreground));
-  background: color-mix(in srgb, var(--ui-accent) 60%, var(--ui-card));
+  border-color: color-mix(in srgb, var(--ui-border) 45%, var(--ui-muted-foreground));
+  background: color-mix(in srgb, var(--ui-card) 88%, var(--ui-muted));
 }
 
 .chat-composer .composer-model-trigger svg {
