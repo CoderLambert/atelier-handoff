@@ -1,10 +1,10 @@
-import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
-import type { SessionDeletion } from '../modules/sessions/deletion.js';
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
  * @implementation 聚合核心领域路由并保持匹配顺序，避免顶层 app.ts 超过热点行数上限。
  * @updated 2026-12-02T07:35:00-06:00
  */
+import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
+import type { SessionDeletion } from '../modules/sessions/deletion.js';
 import type { ServerResponse } from 'node:http';
 import type { AgentProfiles } from '../agent-profiles.js';
 import type { FileRecords } from '../artifacts.js';
