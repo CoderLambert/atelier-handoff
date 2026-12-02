@@ -1,7 +1,7 @@
 /**
  * @file 管理已配对聊天的独立会话与显式项目会话关联。
  * @implementation 持久化版本化路由及模式，校验配对与私聊授权，切换或解绑时按路由停止旧运行。
- * @updated 2026-11-29T04:09:58+08:00
+ * @updated 2026-12-02T09:46:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -363,7 +363,8 @@ export function createChannelSessionRouting(
       const route = current(input.channel, input.chatId);
       if (!route || !currentChannelRouteSession(store, route)) return false;
       const run = store.repos.runs.findActiveBySession(route.atelierSessionId);
-      if (!run || run.channelRouteRevision !== route.routeRevision) return false;
+      if (!run || (run.channelRouteRevision && run.channelRouteRevision !== route.routeRevision))
+        return false;
       stopRun(run);
       return true;
     },

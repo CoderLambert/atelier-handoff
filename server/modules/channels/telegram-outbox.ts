@@ -1,7 +1,7 @@
 /**
  * @file 从持久 Telegram 回执和运行终态投影待发分片。
  * @implementation 先复核来源与路由，再以分片条件领取；未知发送结果不自动重放。
- * @updated 2026-12-02T09:28:00-06:00
+ * @updated 2026-12-02T09:46:00-06:00
  */
 import { desktop } from '../../../shared/i18n/catalogs/desktop.js';
 import type { UiLocale } from '../../../shared/i18n/locale.js';
@@ -35,11 +35,26 @@ export function createTelegramOutbox(
     if (row.batchError) return [t('host.channels.telegramNotAdmitted')];
     if (row.nextPart === 0) {
       const count = row.batchId ? repo.batches.members(row.id).length : 1;
-      return [
-        count > 1
-          ? t('host.channels.batchQueued').replace('{{count}}', String(count))
-          : t('host.channels.telegramQueued'),
-      ];
+      if (count > 1) return [t('host.channels.batchQueued').replace('{{count}}', String(count))];
+      if (!row.runId && row.queueId) {
+        const route = store.channels.getSession('telegram', row.chatId);
+        const activeRun = route
+          ? store.repos.runs.findActiveBySession(route.atelierSessionId)
+          : undefined;
+        if (activeRun) {
+          const awaitingApproval =
+            activeRun.status === 'awaiting_permission' ||
+            store.repos.permissions.listPendingByRun(activeRun.id).length > 0;
+          return [
+            t(
+              awaitingApproval
+                ? 'host.channels.telegramQueuedBehindApproval'
+                : 'host.channels.telegramQueuedBehindRun',
+            ),
+          ];
+        }
+      }
+      return [t('host.channels.telegramQueued')];
     }
     if (!row.runId) {
       if (!row.queueId) return undefined;

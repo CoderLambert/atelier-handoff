@@ -1,7 +1,7 @@
 /**
  * @file 验证 Telegram 配对、独立助手和项目会话关联。
  * @implementation 在隔离运行时验证四种执行模式、项目扩展、私聊和智能体边界、旧库升级及路由撤销。
- * @updated 2026-11-29T04:09:58+08:00
+ * @updated 2026-12-02T09:46:00-06:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -364,14 +364,14 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
       true,
     );
     const desktopOnly = await waitPermission(unsupported.runId);
-    assert.deepEqual(
-      await client.getMobileApproval({
-        ...previewInput,
-        runId: unsupported.runId,
-        permissionId: desktopOnly.id,
-      }),
-      { kind: 'desktop' },
-    );
+    const compoundPreview = await client.getMobileApproval({
+      ...previewInput,
+      runId: unsupported.runId,
+      permissionId: desktopOnly.id,
+    });
+    assert.equal(compoundPreview?.kind, 'mobile');
+    assert.equal(compoundPreview.command, 'touch refused.txt && true');
+    assert.equal(compoundPreview.project, 'project');
     await client.stopRun(unsupported.runId);
     await finished(unsupported.runId, 'stopped');
     await assert.rejects(access(join(workspace, 'refused.txt')), { code: 'ENOENT' });

@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面宿主、恢复、迁入与原生文件操作的双语词条。
  * @implementation 以稳定语义键和整句插值提供中文及英文，诊断原文由宿主作为数据保留。
- * @updated 2026-12-02T08:15:00-06:00
+ * @updated 2026-12-02T09:46:00-06:00
  */
 export const desktop = {
   'host.failure.portInUse': [
@@ -146,6 +146,14 @@ export const desktop = {
     'Could not reach the Telegram Bot API ({{code}}). Check your network or proxy.',
   ],
   'host.channels.telegramQueued': ['已接收，等待执行。', 'Received; queued for execution.'],
+  'host.channels.telegramQueuedBehindApproval': [
+    '已接收并排队：当前会话有待审批操作，处理后将自动继续（发送 /status 查看，/stop 可中止当前任务）。',
+    'Queued: the current session is waiting for approval and will continue once resolved (send /status to inspect or /stop to cancel the active run).',
+  ],
+  'host.channels.telegramQueuedBehindRun': [
+    '已接收并排队：当前会话正在处理上一条任务，完成后将自动继续（发送 /stop 可中止当前任务）。',
+    'Queued: the current session is busy with an active task and will continue automatically once it finishes (send /stop to cancel the active run).',
+  ],
   'host.channels.batchQueued': [
     '已将 {{count}} 条消息合并为一轮，等待执行。',
     'Combined {{count}} messages into one turn; queued for execution.',
