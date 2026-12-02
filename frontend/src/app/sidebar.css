@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台侧栏、列表顶栏、级联视图控制菜单与会话行的样式。
  * @implementation 严格遵循 DESIGN.md 设计令牌（48px 顶栏、4px 栅格、--radius-sm/md/lg、--ui-selected 统一选中态与 WCAG AA 文字对比度），覆盖 agy 极简项目层级、单/双行会话行、定时任务微标与折叠图标轨。
- * @updated 2026-12-02T05:07:00-06:00
+ * @updated 2026-12-02T06:16:00-06:00
  */
 .atelier-sidebar {
   --sidebar-surface: var(--ui-sidebar);
@@ -336,6 +336,7 @@
 }
 
 .sidebar-pinned-section {
+  overflow: hidden;
   margin-block-end: 12px;
   padding-block-end: 10px;
   border-block-end: 1px solid color-mix(in srgb, var(--ui-border-subtle) 72%, transparent);

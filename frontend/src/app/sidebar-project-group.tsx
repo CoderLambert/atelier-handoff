@@ -1,7 +1,7 @@
 /**
  * @file 记忆化渲染侧栏单个项目分组及其标题拖拽控制。
  * @implementation 复用 SidebarSessionGroupBody 处理排序、渐进折叠与相对时间透传，收敛为 agy 极简项目标题与空状态层次。
- * @updated 2026-12-02T06:12:00-06:00
+ * @updated 2026-12-02T06:16:00-06:00
  */
 import { memo, useEffect, useMemo, useState, type DragEvent } from 'react';
 import type { Transition } from 'motion/react';
@@ -23,7 +23,7 @@ import type { ActiveSessionDrag } from './sidebar-session-row';
 
 const PROJECT_DRAG_MIME = 'application/x-atelier-project';
 const GROUP_LAYOUT_TRANSITION: Transition = {
-  layout: { type: 'spring', stiffness: 460, damping: 38, mass: 0.8 },
+  layout: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
 };
 
 export interface SidebarProjectGroupProps {
@@ -45,6 +45,7 @@ export interface SidebarProjectGroupProps {
   readonly activeProjectDragId: string | null;
   readonly activeSessionDrag: ActiveSessionDrag | null;
   readonly dragClearSeq: number;
+  readonly layoutDependency?: string;
   readonly closedSelection: string | undefined;
   readonly hasClosedEntry: boolean;
   readonly numberFormat: Intl.NumberFormat;
@@ -102,6 +103,7 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
   activeProjectDragId,
   activeSessionDrag,
   dragClearSeq,
+  layoutDependency,
   closedSelection,
   hasClosedEntry,
   numberFormat,
@@ -245,6 +247,7 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
   return (
     <m.section
       layout={dragging ? false : 'position'}
+      layoutDependency={layoutDependency}
       transition={GROUP_LAYOUT_TRANSITION}
       className="sidebar-project"
       data-project-id={group.projectId}

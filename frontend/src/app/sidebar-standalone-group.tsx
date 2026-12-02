@@ -1,11 +1,9 @@
 /**
  * @file 记忆化渲染侧栏无项目独立会话分组及新建入口。
  * @implementation 复用 SidebarSessionGroupBody 处理排序、渐进折叠与相对时间透传，仅展示 projectId 为 null 的独立会话。
- * @updated 2026-12-02T06:12:00-06:00
+ * @updated 2026-12-02T06:16:00-06:00
  */
 import { memo, useMemo } from 'react';
-import type { Transition } from 'motion/react';
-import * as m from 'motion/react-m';
 import { ChevronDown, ChevronRight, MessageSquare, Plus } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
@@ -22,10 +20,6 @@ import type { SessionAction } from './sidebar-session-menu';
 import type { ActiveSessionDrag } from './sidebar-session-row';
 
 export const standaloneGroupId = 'standalone';
-const GROUP_LAYOUT_TRANSITION: Transition = {
-  layout: { type: 'spring', stiffness: 460, damping: 38, mass: 0.8 },
-};
-
 export interface SidebarStandaloneGroupProps {
   readonly nodes: SessionNode[];
   readonly sessionCount: number;
@@ -178,9 +172,7 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
     ) : null;
 
   return (
-    <m.section
-      layout="position"
-      transition={GROUP_LAYOUT_TRANSITION}
+    <section
       className="sidebar-project"
       data-standalone-group="true"
       data-active-project={selectedPath.length > 0 || undefined}
@@ -255,6 +247,6 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
         onMoveSession={onMoveSession}
         onResetGroupOrder={onResetGroupOrder}
       />
-    </m.section>
+    </section>
   );
 });

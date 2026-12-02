@@ -1,7 +1,7 @@
 /**
  * @file 记忆化渲染侧栏顶部的独立置顶会话模块（为空时自动隐藏）。
  * @implementation 复用 SidebarSessionGroupBody 支持置顶会话拖拽重排、上下移动、取消置顶及项目副标题显示，与下方分组列表视觉轻分层。
- * @updated 2026-12-02T06:12:00-06:00
+ * @updated 2026-12-02T06:16:00-06:00
  */
 import { memo, useMemo } from 'react';
 import type { Transition } from 'motion/react';
@@ -17,9 +17,8 @@ import type { ActiveSessionDrag, SessionProjectSubtitle } from './sidebar-sessio
 
 export const pinnedGroupId = 'pinned';
 const PINNED_TRANSITION: Transition = {
-  layout: { type: 'spring', stiffness: 460, damping: 38, mass: 0.8 },
-  opacity: { duration: 0.16 },
-  y: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
+  duration: 0.18,
+  ease: [0.22, 1, 0.36, 1],
 };
 
 export interface SidebarPinnedGroupProps {
@@ -103,10 +102,9 @@ export const SidebarPinnedGroup = memo(function SidebarPinnedGroup({
 
   return (
     <m.section
-      layout="position"
-      initial={{ opacity: 0, y: -6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
+      initial={{ opacity: 0, height: 0 }}
+      animate={{ opacity: 1, height: 'auto' }}
+      exit={{ opacity: 0, height: 0 }}
       transition={PINNED_TRANSITION}
       className="sidebar-project sidebar-pinned-section"
       data-pinned-group="true"

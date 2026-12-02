@@ -1,7 +1,7 @@
 /**
  * @file 记忆化渲染侧栏单条会话及分支树节点。
  * @implementation 支持 agy 风格单行紧凑与双行项目副标题两种模式、定时任务专属微标、相对时间开关与父级托管拖拽排序。
- * @updated 2026-12-02T06:12:00-06:00
+ * @updated 2026-12-02T06:16:00-06:00
  */
 import { memo, useEffect, useState, type DragEvent } from 'react';
 import type { Transition } from 'motion/react';
@@ -28,7 +28,7 @@ import { SidebarSessionMenu, type SessionAction } from './sidebar-session-menu';
 
 const SESSION_DRAG_MIME = 'application/x-atelier-session';
 const ROW_LAYOUT_TRANSITION: Transition = {
-  layout: { type: 'spring', stiffness: 520, damping: 40, mass: 0.75 },
+  layout: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
 };
 
 export interface ActiveSessionDrag {
@@ -53,6 +53,7 @@ export interface SidebarSessionRowProps {
   readonly canMoveDown?: boolean;
   readonly activeSessionDrag?: ActiveSessionDrag | null;
   readonly dragClearSeq?: number;
+  readonly layoutDependency?: string;
   readonly selected: string | undefined;
   readonly selectedPath: readonly string[];
   readonly filter: string;
@@ -87,6 +88,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   canMoveDown = false,
   activeSessionDrag = null,
   dragClearSeq = 0,
+  layoutDependency,
   selected,
   selectedPath,
   filter,
@@ -195,6 +197,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   return (
     <m.li
       layout={dragging ? false : 'position'}
+      layoutDependency={layoutDependency}
       transition={ROW_LAYOUT_TRANSITION}
       data-session-node={session.id}
       data-overflow-selected={overflowSelected || undefined}

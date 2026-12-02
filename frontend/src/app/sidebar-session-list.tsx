@@ -1,10 +1,11 @@
 /**
  * @file 渲染侧栏会话列表区域，统一编排置顶会话模块及按项目、按任务处理状态与不分组三种视图。
  * @implementation 隔离置顶区拆分去重、历史运行状态融合、平铺切片、项目副标题解析与空状态交互，保持 sidebar.tsx 精简聚焦于导航与顶层状态。
- * @updated 2026-12-02T06:12:00-06:00
+ * @updated 2026-12-02T06:16:00-06:00
  */
 import { useCallback, useMemo } from 'react';
 import { AnimatePresence, LayoutGroup } from 'motion/react';
+import * as m from 'motion/react-m';
 import { FolderOpen, RotateCcw } from 'lucide-react';
 import type { Project, Run, RunStatus, Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
@@ -225,6 +226,7 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
     [rawGroups, prefs.projectSort, prefs.projectOrder, locale],
   );
   const visibleProjectIds = useMemo(() => groups.map((group) => group.projectId), [groups]);
+  const projectOrderKey = useMemo(() => visibleProjectIds.join('|'), [visibleProjectIds]);
 
   const standalone = useMemo(
     () =>
@@ -363,131 +365,32 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
         : !flatOrderedNodes.length);
 
   return (
-    <LayoutGroup id={`${treeId}-list`}>
-      <div className="history-wrap min-h-0 flex-1 overflow-auto">
-        {sessionsFailed ? (
-          <Button variant="ghost" onClick={onRetrySessions}>
-            {t('sidebar.sessionsFailed')}
-          </Button>
-        ) : null}
-        {!sessions && !sessionsFailed ? (
-          <p className="search-empty" role="status">
-            {t('sidebar.sessionsLoading')}
-          </p>
-        ) : null}
+    <m.div layoutScroll className="history-wrap min-h-0 flex-1 overflow-auto">
+      {sessionsFailed ? (
+        <Button variant="ghost" onClick={onRetrySessions}>
+          {t('sidebar.sessionsFailed')}
+        </Button>
+      ) : null}
+      {!sessions && !sessionsFailed ? (
+        <p className="search-empty" role="status">
+          {t('sidebar.sessionsLoading')}
+        </p>
+      ) : null}
 
-        <AnimatePresence initial={false}>
-          {pinnedNodes.length > 0 ? (
-            <SidebarPinnedGroup
-              key="pinned-section"
-              nodes={pinnedNodes}
-              selected={selected}
-              filter={filter}
-              treeId={treeId}
-              showRelativeTime={prefs.showRelativeTime}
-              resolveProjectSubtitle={resolveProjectSubtitle}
-              activeSessionDrag={activeSessionDrag}
-              dragClearSeq={dragClearSeq}
-              closedSelection={closedProjects.get(pinnedGroupId)}
-              hasClosedEntry={closedProjects.has(pinnedGroupId)}
-              numberFormat={numberFormat}
-              bySession={bySession}
-              unseenOutcomes={unseenOutcomes}
-              closedBranches={closedBranches}
-              runStatus={runStatus}
-              menuBoundary={menuBoundary}
-              now={now}
-              onSession={onSession}
-              onSessionAction={onSessionAction}
-              onToggleGroup={onToggleProject}
-              onToggleBranch={onToggleBranch}
-              onSessionDragStart={onSessionDragStart}
-              onDragEndAll={onDragEndAll}
-              onReorderPinned={onReorderPinned}
-              onUnpinSession={(sessionId) => onUnpinSession(pinnedGroupId, sessionId)}
-              onMovePinned={onMovePinned}
-            />
-          ) : null}
-        </AnimatePresence>
-
-        {prefs.groupBy === 'project' ? (
-          <>
-            {onNewStandalone ? (
-              <SidebarStandaloneGroup
-                {...standalone}
-                {...sharedTreeProps}
-                hasActiveFilters={filtersActive}
-                listExpanded={expandedLists.has(standaloneGroupId)}
-                manualOrder={prefs.sessionOrderByGroup[standaloneGroupId]}
-                closedSelection={closedProjects.get(standaloneGroupId)}
-                hasClosedEntry={closedProjects.has(standaloneGroupId)}
-                onNewStandalone={onNewStandalone}
-                onToggleGroup={onToggleProject}
-              />
-            ) : null}
-            {groups.map((group) => (
-              <SidebarProjectGroup
-                key={group.projectId}
-                group={group}
-                activeProjectId={project?.id}
-                activeProjectDragId={activeProjectDragId}
-                {...sharedTreeProps}
-                listExpanded={expandedLists.has(group.projectId)}
-                manualOrder={prefs.sessionOrderByGroup[group.projectId]}
-                closedSelection={closedProjects.get(group.projectId)}
-                hasClosedEntry={closedProjects.has(group.projectId)}
-                onNew={onNew}
-                onNewProject={onNewProject}
-                onToggleProject={onToggleProject}
-                onProjectDragStart={onProjectDragStart}
-                onReorderProject={handleReorderProject}
-              />
-            ))}
-          </>
-        ) : null}
-
-        {prefs.groupBy === 'status'
-          ? statusGroups.map((group) => {
-              const id = statusGroupId(group.statusKey);
-              return (
-                <SidebarStatusGroup
-                  key={group.statusKey}
-                  group={group}
-                  {...sharedTreeProps}
-                  resolveProjectSubtitle={resolveProjectSubtitle}
-                  listExpanded={expandedLists.has(id)}
-                  manualOrder={prefs.sessionOrderByGroup[id]}
-                  closedSelection={closedProjects.get(id)}
-                  hasClosedEntry={closedProjects.has(id)}
-                  onToggleGroup={onToggleProject}
-                />
-              );
-            })
-          : null}
-
-        {prefs.groupBy === 'none' && flatOrderedNodes.length > 0 ? (
-          <SidebarSessionGroupBody
-            groupId={flatGroupId}
-            groupDomId={`${treeId}-flat`}
-            title={t('sidebar.sectionConversations')}
-            expanded
-            flat
-            visibleNodes={flatSlice.visibleNodes}
-            visibleRootIds={flatRootIds}
-            hiddenCount={flatSlice.hiddenCount}
-            canCollapse={flatSlice.canCollapse}
-            overflowSelectedId={flatSlice.overflowSelectedId}
-            selectedPath={flatSlice.selectedPath}
-            pinnedIds={pinnedIds}
-            manualSet={flatManualSet}
-            hasManualOrder={prefs.sessionSort === 'manual' && Boolean(flatManualOrder?.length)}
+      <AnimatePresence initial={false}>
+        {pinnedNodes.length > 0 ? (
+          <SidebarPinnedGroup
+            key="pinned-section"
+            nodes={pinnedNodes}
+            selected={selected}
+            filter={filter}
+            treeId={treeId}
             showRelativeTime={prefs.showRelativeTime}
             resolveProjectSubtitle={resolveProjectSubtitle}
             activeSessionDrag={activeSessionDrag}
             dragClearSeq={dragClearSeq}
-            selected={selected}
-            filter={filter}
-            treeId={treeId}
+            closedSelection={closedProjects.get(pinnedGroupId)}
+            hasClosedEntry={closedProjects.has(pinnedGroupId)}
             numberFormat={numberFormat}
             bySession={bySession}
             unseenOutcomes={unseenOutcomes}
@@ -497,37 +400,134 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
             now={now}
             onSession={onSession}
             onSessionAction={onSessionAction}
+            onToggleGroup={onToggleProject}
             onToggleBranch={onToggleBranch}
-            onToggleListExpanded={onToggleListExpanded}
             onSessionDragStart={onSessionDragStart}
             onDragEndAll={onDragEndAll}
-            onReorderSession={onReorderSession}
-            onPinSession={onPinSession}
-            onUnpinSession={onUnpinSession}
-            onMoveSession={onMoveSession}
-            onResetGroupOrder={onResetGroupOrder}
+            onReorderPinned={onReorderPinned}
+            onUnpinSession={(sessionId) => onUnpinSession(pinnedGroupId, sessionId)}
+            onMovePinned={onMovePinned}
           />
         ) : null}
+      </AnimatePresence>
 
-        {isListEmpty ? (
-          <div className="sidebar-empty">
-            <p className="search-empty">
-              {filter || filtersActive ? t('sidebar.noMatches') : t('sidebar.noProjectsOrSessions')}
-            </p>
-            {filtersActive ? (
-              <Button variant="outline" size="sm" onClick={clearSidebarFilters}>
-                <RotateCcw data-icon="inline-start" aria-hidden="true" />
-                {t('sidebar.view.clearFilters')}
-              </Button>
-            ) : !filter ? (
-              <Button variant="outline" size="sm" onClick={onProjects}>
-                <FolderOpen data-icon="inline-start" aria-hidden="true" />
-                {t('sidebar.bindProject')}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </LayoutGroup>
+      {prefs.groupBy === 'project' ? (
+        <>
+          {onNewStandalone ? (
+            <SidebarStandaloneGroup
+              {...standalone}
+              {...sharedTreeProps}
+              hasActiveFilters={filtersActive}
+              listExpanded={expandedLists.has(standaloneGroupId)}
+              manualOrder={prefs.sessionOrderByGroup[standaloneGroupId]}
+              closedSelection={closedProjects.get(standaloneGroupId)}
+              hasClosedEntry={closedProjects.has(standaloneGroupId)}
+              onNewStandalone={onNewStandalone}
+              onToggleGroup={onToggleProject}
+            />
+          ) : null}
+          {groups.map((group) => (
+            <SidebarProjectGroup
+              key={group.projectId}
+              group={group}
+              activeProjectId={project?.id}
+              activeProjectDragId={activeProjectDragId}
+              {...sharedTreeProps}
+              listExpanded={expandedLists.has(group.projectId)}
+              manualOrder={prefs.sessionOrderByGroup[group.projectId]}
+              closedSelection={closedProjects.get(group.projectId)}
+              hasClosedEntry={closedProjects.has(group.projectId)}
+              onNew={onNew}
+              onNewProject={onNewProject}
+              onToggleProject={onToggleProject}
+              onProjectDragStart={onProjectDragStart}
+              onReorderProject={handleReorderProject}
+            />
+          ))}
+        </>
+      ) : null}
+
+      {prefs.groupBy === 'status'
+        ? statusGroups.map((group) => {
+            const id = statusGroupId(group.statusKey);
+            return (
+              <SidebarStatusGroup
+                key={group.statusKey}
+                group={group}
+                {...sharedTreeProps}
+                resolveProjectSubtitle={resolveProjectSubtitle}
+                listExpanded={expandedLists.has(id)}
+                manualOrder={prefs.sessionOrderByGroup[id]}
+                closedSelection={closedProjects.get(id)}
+                hasClosedEntry={closedProjects.has(id)}
+                onToggleGroup={onToggleProject}
+              />
+            );
+          })
+        : null}
+
+      {prefs.groupBy === 'none' && flatOrderedNodes.length > 0 ? (
+        <SidebarSessionGroupBody
+          groupId={flatGroupId}
+          groupDomId={`${treeId}-flat`}
+          title={t('sidebar.sectionConversations')}
+          expanded
+          flat
+          visibleNodes={flatSlice.visibleNodes}
+          visibleRootIds={flatRootIds}
+          hiddenCount={flatSlice.hiddenCount}
+          canCollapse={flatSlice.canCollapse}
+          overflowSelectedId={flatSlice.overflowSelectedId}
+          selectedPath={flatSlice.selectedPath}
+          pinnedIds={pinnedIds}
+          manualSet={flatManualSet}
+          hasManualOrder={prefs.sessionSort === 'manual' && Boolean(flatManualOrder?.length)}
+          showRelativeTime={prefs.showRelativeTime}
+          resolveProjectSubtitle={resolveProjectSubtitle}
+          activeSessionDrag={activeSessionDrag}
+          dragClearSeq={dragClearSeq}
+          selected={selected}
+          filter={filter}
+          treeId={treeId}
+          numberFormat={numberFormat}
+          bySession={bySession}
+          unseenOutcomes={unseenOutcomes}
+          closedBranches={closedBranches}
+          runStatus={runStatus}
+          menuBoundary={menuBoundary}
+          now={now}
+          onSession={onSession}
+          onSessionAction={onSessionAction}
+          onToggleBranch={onToggleBranch}
+          onToggleListExpanded={onToggleListExpanded}
+          onSessionDragStart={onSessionDragStart}
+          onDragEndAll={onDragEndAll}
+          onReorderSession={onReorderSession}
+          onPinSession={onPinSession}
+          onUnpinSession={onUnpinSession}
+          onMoveSession={onMoveSession}
+          onResetGroupOrder={onResetGroupOrder}
+        />
+      ) : null}
+
+      {isListEmpty ? (
+        <div className="sidebar-empty">
+          <p className="search-empty">
+            {filter || filtersActive ? t('sidebar.noMatches') : t('sidebar.noProjectsOrSessions')}
+          </p>
+          {filtersActive ? (
+            <Button variant="outline" size="sm" onClick={clearSidebarFilters}>
+              <RotateCcw data-icon="inline-start" aria-hidden="true" />
+              {t('sidebar.view.clearFilters')}
+            </Button>
+          ) : !filter ? (
+            <Button variant="outline" size="sm" onClick={onProjects}>
+              <FolderOpen data-icon="inline-start" aria-hidden="true" />
+              {t('sidebar.bindProject')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </m.div>
   );
 }
