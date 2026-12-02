@@ -300,7 +300,12 @@ export function createGatewayService({
       magpie && config.magpieEnabled === true ? magpieModels(magpie, signal) : undefined,
       configuredProviders.length > 0 ? discoverProviderModels(configuredProviders) : undefined,
     ]);
-    catalog.models = catalog.models.filter(({ id }) => magpieModel(id) === undefined);
+    const configuredProviderIds = new Set(configuredProviders.map((provider) => provider.id));
+    catalog.models = catalog.models.filter(
+      ({ id }) =>
+        magpieModel(id) === undefined &&
+        parseProviderModelRef(id, configuredProviderIds) === undefined,
+    );
     if (additional && !signal.aborted && settings.config().magpieEnabled === true) {
       catalog.models.push(...additional.models);
       catalog.discovery.magpie = additional.discovery;
@@ -309,6 +314,14 @@ export function createGatewayService({
       catalog.models.push(...providerCatalog.models);
       catalog.discovery.providers = providerCatalog.discovery;
     }
+    const deduped = new Map<string, GatewayModelCatalog['models'][number]>();
+    for (const entry of catalog.models) {
+      const existing = deduped.get(entry.id);
+      if (!existing || (existing.source === undefined && entry.source !== undefined)) {
+        deduped.set(entry.id, entry);
+      }
+    }
+    catalog.models = [...deduped.values()];
     const key = cacheKey(config);
     const routesReady = catalog.discovery.routes.status === 'ready';
     const routesUsable = routesReady || catalog.discovery.routes.status === 'partial';

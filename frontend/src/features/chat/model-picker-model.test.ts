@@ -53,13 +53,19 @@ const sampleModels: CatalogModelEntry[] = [
 ];
 
 test('buildProviderGroups groups models by provider with accurate counts', () => {
-  const groups = buildProviderGroups(sampleModels);
+  const withShunt: CatalogModelEntry[] = [
+    ...sampleModels,
+    { id: 'deepseek-flash', provider: 'deepseek' },
+    { id: 'gpt-6.1-sol', provider: 'chatgpt-plan' },
+  ];
+  const groups = buildProviderGroups(withShunt);
   assert.deepEqual(
-    groups.map((group) => [group.id, group.count]),
+    groups.map((group) => [group.id, group.label, group.count]),
     [
-      ['deepseek', 2],
-      ['gemini', 2],
-      ['openai', 1],
+      ['provider:deepseek', 'deepseek', 2],
+      ['provider:gemini', 'gemini', 2],
+      ['provider:openai', 'openai', 1],
+      ['shunt', 'Shunt', 2],
     ],
   );
 });
@@ -112,7 +118,7 @@ test('filterAndSortModels filters by provider and capability keyword and sorts b
   );
 
   const visionOnly = filterAndSortModels(sampleModels, {
-    providerKey: 'deepseek',
+    providerKey: 'provider:deepseek',
     query: '识图',
     usageCounts: {},
   });

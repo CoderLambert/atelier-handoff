@@ -1,7 +1,7 @@
 /**
  * @file 提供模型选择器的数据分组、能力标签派生、关键词筛选与本地使用频次排序。
  * @implementation 结合 CatalogModel.capabilities 与默认 ModelProfile 画像生成统一能力徽章（推理、可关思考、识图、PDF、音视频、上下文窗口），按服务商分组并支持按本地使用次数优先排序。
- * @updated 2026-12-01T20:25:00-08:00
+ * @updated 2026-12-01T20:30:00-08:00
  */
 import {
   defaultModelCapabilities,
@@ -62,10 +62,9 @@ export function recordModelUsage(modelId: string): Record<string, number> {
 
 export function resolveProviderKey(entry: CatalogModelEntry): string {
   if (entry.source === 'provider') {
-    return entry.providerId || entry.provider || 'provider';
+    return `provider:${entry.providerId || entry.provider || 'custom'}`;
   }
   if (entry.source === 'magpie') return 'magpie';
-  if (entry.provider) return entry.provider;
   return 'shunt';
 }
 
@@ -73,9 +72,18 @@ export function resolveProviderLabel(entry: CatalogModelEntry): string {
   if (entry.source === 'provider') {
     return entry.providerId || entry.provider || 'Provider';
   }
-  if (entry.source === 'magpie') return 'magpie';
-  if (entry.provider) return entry.provider;
+  if (entry.source === 'magpie') return 'Magpie';
   return 'Shunt';
+}
+
+export function resolveModelSubtitleProvider(entry: CatalogModelEntry): string {
+  if (entry.source === 'provider') {
+    return entry.providerId || entry.provider || 'Provider';
+  }
+  if (entry.source === 'magpie') {
+    return entry.provider ? `Magpie · ${entry.provider}` : 'Magpie';
+  }
+  return entry.provider ? `Shunt · ${entry.provider}` : 'Shunt';
 }
 
 export function resolveUpstreamModelId(entry: CatalogModelEntry): string {
@@ -169,6 +177,7 @@ export function filterAndSortModels(
       entry.id,
       resolveUpstreamModelId(entry),
       resolveProviderLabel(entry),
+      resolveModelSubtitleProvider(entry),
       caps.reasoning ? 'reasoning 推理 思考' : '',
       caps.thinkingControl === 'toggleable' ? 'toggleable 可关思考 思考开关' : '',
       caps.imageInput || caps.inputModalities?.image ? 'vision image 识图 多模态 图片' : '',

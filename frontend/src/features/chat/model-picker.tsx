@@ -41,6 +41,7 @@ import {
   filterAndSortModels,
   readModelUsageCounts,
   recordModelUsage,
+  resolveModelSubtitleProvider,
   resolveProviderLabel,
   resolveUpstreamModelId,
   type ModelCapabilityBadge,
@@ -356,7 +357,10 @@ export function ModelPicker({
               ))}
             </aside>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5">
+            <div
+              key={activeProvider}
+              className="flex min-w-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5"
+            >
               {discoveryMessages.map((message) => (
                 <p
                   key={message}
@@ -437,13 +441,13 @@ export function ModelPicker({
               {filteredModels.map((entry) => {
                 const entryDisabled = magpieDisabled(entry.id);
                 const isSelected = model === entry.id;
-                const providerLabel = resolveProviderLabel(entry);
+                const providerLabel = resolveModelSubtitleProvider(entry);
                 const upstreamId = resolveUpstreamModelId(entry);
                 const count = usageCounts[entry.id] ?? 0;
                 const badges = deriveModelCapabilityBadges(entry);
                 return (
                   <button
-                    key={entry.id}
+                    key={`${entry.source ?? 'shunt'}:${entry.providerId ?? ''}:${entry.id}`}
                     type="button"
                     disabled={entryDisabled}
                     onClick={() => select(entry.id)}
