@@ -1,12 +1,17 @@
 /**
  * @file 从持久 Telegram 回执和运行终态投影待发分片。
  * @implementation 先复核来源与路由，再以分片条件领取；未知发送结果不自动重放。
- * @updated 2026-11-30T02:00:00+08:00
+ * @updated 2026-12-02T09:28:00-06:00
  */
 import { desktop } from '../../../shared/i18n/catalogs/desktop.js';
 import type { UiLocale } from '../../../shared/i18n/locale.js';
 import type { ChannelApprovalPreviewRequest } from '../../../shared/channels.js';
-import { splitTelegramMessage, TELEGRAM_STREAM_CHUNK_LENGTH } from '../../../shared/channels.js';
+import {
+  canConfigurePrivateTelegramMode,
+  splitTelegramMessage,
+  TELEGRAM_STREAM_CHUNK_LENGTH,
+} from '../../../shared/channels.js';
+import { currentChannelRouteSession } from './route-session.js';
 import type {
   TelegramDeliveryOffer,
   TelegramDeliveryRequest,
@@ -97,23 +102,58 @@ export function createTelegramOutbox(
     if (store.channels.telegramSetting(approvalKey(permissionId))) return undefined;
     const row = repo.findByRun(identity.botId, runId);
     if (
-      !row?.privateChat ||
-      row.senderId !== row.chatId ||
-      !row.bindingId ||
-      !row.routeRevision ||
-      !canDeliver(row)
-    )
+      row?.privateChat &&
+      row.senderId === row.chatId &&
+      row.bindingId &&
+      row.routeRevision &&
+      canDeliver(row) &&
+      store.channels.mobileApprovalRevision(row.bindingId)
+    ) {
+      return {
+        channel: 'telegram',
+        chatId: row.chatId,
+        bindingId: row.bindingId,
+        routeRevision: row.routeRevision,
+        runId,
+        permissionId,
+        sourceId: row.id,
+      } satisfies ChannelApprovalPreviewRequest & { sourceId: string };
+    }
+    let run;
+    try {
+      run = store.get('runs', runId);
+    } catch {
       return undefined;
-    if (!store.channels.mobileApprovalRevision(row.bindingId)) return undefined;
-    return {
-      channel: 'telegram',
-      chatId: row.chatId,
-      bindingId: row.bindingId,
-      routeRevision: row.routeRevision,
-      runId,
-      permissionId,
-      sourceId: row.id,
-    } satisfies ChannelApprovalPreviewRequest & { sourceId: string };
+    }
+    if (!activeStatuses.includes(run.status)) return undefined;
+    for (const route of store.channels.listSessions('telegram')) {
+      if (
+        route.atelierSessionId !== run.sessionId ||
+        !route.routeRevision ||
+        !canConfigurePrivateTelegramMode(route.chatId) ||
+        !currentChannelRouteSession(store, route)
+      )
+        continue;
+      const targetMatches =
+        route.targetKind === 'project'
+          ? route.projectId === run.projectId
+          : route.targetKind === 'assistant'
+            ? run.projectId === null
+            : false;
+      if (!targetMatches) continue;
+      const binding = store.channels.findBinding('telegram', route.chatId);
+      if (!binding || !store.channels.mobileApprovalRevision(binding.id)) continue;
+      return {
+        channel: 'telegram',
+        chatId: route.chatId,
+        bindingId: binding.id,
+        routeRevision: route.routeRevision,
+        runId,
+        permissionId,
+        sourceId: route.routeRevision,
+      } satisfies ChannelApprovalPreviewRequest & { sourceId: string };
+    }
+    return undefined;
   }
   let cursor = 0;
   return {
@@ -140,14 +180,11 @@ export function createTelegramOutbox(
     claimApproval(identity: TelegramTransport, sourceId: string, permissionId: string) {
       return store.transaction(() => {
         requireTransport(identity);
-        const row = repo.findById(sourceId);
-        if (
-          !row?.runId ||
-          row.botId !== identity.botId ||
-          !store.repos.permissions.listPendingByRun(row.runId).some(({ id }) => id === permissionId)
-        )
-          return false;
-        const offer = approvalOffer(identity, row.runId, permissionId);
+        const permission = store.repos.permissions
+          .listPending()
+          .find(({ id }) => id === permissionId);
+        if (!permission) return false;
+        const offer = approvalOffer(identity, permission.runId, permissionId);
         if (offer?.sourceId !== sourceId) return false;
         store.channels.putTelegramSetting(approvalKey(permissionId), sourceId);
         return true;

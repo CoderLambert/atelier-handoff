@@ -1,7 +1,7 @@
 /**
  * @file 定义外部消息通道（Telegram 等）的三端共享类型、校验契约与 IPC 通道名。
  * @implementation 使用 Zod 约束通道连接、配对、绑定、会话路由与执行模式，提供私聊要求、Token 掩码和消息分片函数。
- * @updated 2026-11-29T04:09:58+08:00
+ * @updated 2026-12-02T09:28:00-06:00
  */
 import { z } from 'zod';
 
@@ -220,7 +220,7 @@ export const channelApprovalPreviewSchema = z
     z.strictObject({
       kind: z.literal('mobile'),
       token: channelApprovalTokenSchema,
-      command: z.string().min(1).max(180),
+      command: z.string().min(1).max(600),
       project: z.string().min(1).max(100),
     }),
   ])

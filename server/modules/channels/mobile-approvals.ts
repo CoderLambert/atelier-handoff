@@ -1,7 +1,7 @@
 /**
  * @file 为 Telegram 私聊投影和裁决版本化的单次工具审批。
- * @implementation 签名绑定配对代次、路由、运行和审批版本，提交时复用本地审批服务。
- * @updated 2026-11-29T04:48:00+08:00
+ * @implementation 签名绑定配对代次、路由、运行和审批版本，支持桌面或 Telegram 发起的已绑定会话全量审批，提交时复用本地审批服务。
+ * @updated 2026-12-02T09:28:00-06:00
  */
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
@@ -19,10 +19,38 @@ import { currentChannelRouteSession } from './route-session.js';
 const literalCommand =
   /^(?:git (?:switch -c|branch) |mkdir |touch )([A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*)$/u;
 
+const MAX_APPROVAL_SUMMARY = 500;
+
 export function mobileApprovalCommand(command: string | null): string | undefined {
   if (!command || command.length > 180) return undefined;
   const match = literalCommand.exec(command);
   return match?.[0] === command ? command : undefined;
+}
+
+function sanitizeApprovalText(value: string): string {
+  return value
+    .replace(/\r\n?/gu, '\n')
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (ch) => (ch === '\n' ? '\n' : ' '))
+    .trim();
+}
+
+export function mobileApprovalSummary(
+  permission: Pick<Permission, 'kind' | 'command' | 'path' | 'reason'>,
+): string {
+  const command = permission.command ? sanitizeApprovalText(permission.command) : '';
+  const path = permission.path ? sanitizeApprovalText(permission.path) : '';
+  const reason = permission.reason ? sanitizeApprovalText(permission.reason) : '';
+  let text = '';
+  if (command) {
+    text = command;
+  } else if (path) {
+    text = reason ? `[${permission.kind}] ${path}\n${reason}` : `[${permission.kind}] ${path}`;
+  } else if (reason) {
+    text = `[${permission.kind}] ${reason}`;
+  } else {
+    text = `[${permission.kind}] pending approval`;
+  }
+  return text.length > MAX_APPROVAL_SUMMARY ? `${text.slice(0, MAX_APPROVAL_SUMMARY - 1)}…` : text;
 }
 
 function staleApproval() {
@@ -56,26 +84,25 @@ export function createMobileApprovals(
     currentBinding(input);
     const route = store.channels.getSession(input.channel, input.chatId);
     const run = store.get('runs', permission.runId);
+    const targetMatches =
+      route?.targetKind === 'project'
+        ? route.projectId === run.projectId
+        : route?.targetKind === 'assistant'
+          ? run.projectId === null
+          : false;
     if (
       permission.status !== 'pending' ||
       Date.parse(permission.expiresAt) <= Date.now() ||
-      route?.targetKind !== 'project' ||
-      !route.routeRevision ||
-      route.routeRevision !== run.channelRouteRevision ||
+      !route?.routeRevision ||
+      (run.channelRouteRevision && route.routeRevision !== run.channelRouteRevision) ||
       route.atelierSessionId !== permission.sessionId ||
       route.atelierSessionId !== run.sessionId ||
       !currentChannelRouteSession(store, route) ||
-      route.projectId !== run.projectId ||
+      !targetMatches ||
       !['running', 'awaiting_permission'].includes(run.status)
     )
       throw staleApproval();
-    const command =
-      permission.kind === 'command' &&
-      permission.path === null &&
-      run.executor === 'project-v1' &&
-      store.get('tools', permission.toolCallId).name === 'mcp__atelier__run_command'
-        ? mobileApprovalCommand(permission.command)
-        : undefined;
+    const command = mobileApprovalSummary(permission);
     return { route, command, revision: store.channels.mobileApprovalRevision(input.bindingId) };
   }
 
@@ -111,11 +138,13 @@ export function createMobileApprovals(
       const { route, command, revision } = pending(input, permission);
       if (route.routeRevision !== input.routeRevision) throw staleApproval();
       if (!revision) return null;
-      if (!command) return { kind: 'desktop' };
-      const project = store
-        .get('projects', route.projectId)
-        .name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ' ')
-        .trim();
+      const project =
+        route.targetKind === 'project' && route.projectId
+          ? store
+              .get('projects', route.projectId)
+              .name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ' ')
+              .trim()
+          : 'Atelier';
       return {
         kind: 'mobile',
         token: tokenFor(permission, input.bindingId, route.routeRevision, revision),

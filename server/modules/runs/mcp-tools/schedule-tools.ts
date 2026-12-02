@@ -1,7 +1,7 @@
 /**
  * @file 注册定时任务管理与跨会话触发相关的内置 MCP 工具。
  * @implementation 允许会话内 Agent 列出、创建、更新、删除、按需触发或查询 AI/脚本定时任务；创建或修改脚本正文及高权限写任务时强制走人工审批并传递链路深度防环。
- * @updated 2026-12-02T08:15:00-06:00
+ * @updated 2026-12-02T09:28:00-06:00
  */
 import { z } from 'zod';
 import { AppError } from '../../../../shared/errors.js';
@@ -52,7 +52,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
     ),
     custom(
       'create_scheduled_task',
-      'Create a durable scheduled or on-demand (timing.kind="manual") automation task in the current project. Set executorKind="script" to create a zero-AI Bash command/script task (prompt holds the Bash script). Creating a script task or an edit + automatic AI task requires explicit manual user approval.',
+      'Create a durable scheduled or on-demand (timing.kind="manual") automation task in the current project. Set executorKind="script" to create a zero-AI Bash command/script task (prompt holds the Bash script). Note: script tasks run directly in the host user\'s login Bash environment (scriptEnvPolicy="host_inherit"), NOT inside run_command\'s bubblewrap sandbox, so host utilities (such as systemctl/systemd, git credentials, and local CLIs) are available when the schedule fires—do not assume sandbox run_command restrictions apply to scheduled scripts. Creating a script task or an edit + automatic AI task requires explicit manual user approval.',
       {
         executorKind: scheduleExecutorKindSchema.default('agent'),
         slug: scheduleSlugSchema.nullable().optional(),
