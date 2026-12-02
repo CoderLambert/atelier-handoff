@@ -1,9 +1,11 @@
 /**
  * @file 记忆化渲染侧栏按任务处理状态分组的会话区块。
  * @implementation 复用 SidebarSessionGroupBody 按待审批、执行中、排队中、正在停止、执行异常、已中断、已完成、空闲与已归档分组展示，支持双行项目副标题与渐进折叠。
- * @updated 2026-12-02T05:12:00-06:00
+ * @updated 2026-12-02T06:12:00-06:00
  */
 import { memo, useMemo } from 'react';
+import type { Transition } from 'motion/react';
+import * as m from 'motion/react-m';
 import {
   Activity,
   AlertCircle,
@@ -42,6 +44,10 @@ const STATUS_ICONS: Record<SessionStatusBucket, typeof Activity> = {
   completed: CheckCircle2,
   idle: MessageSquare,
   archived: Archive,
+};
+
+const GROUP_LAYOUT_TRANSITION: Transition = {
+  layout: { type: 'spring', stiffness: 460, damping: 38, mass: 0.8 },
 };
 
 export function statusGroupId(statusKey: SessionStatusBucket): string {
@@ -191,7 +197,9 @@ export const SidebarStatusGroup = memo(function SidebarStatusGroup({
   const StatusIcon = STATUS_ICONS[group.statusKey];
 
   return (
-    <section
+    <m.section
+      layout="position"
+      transition={GROUP_LAYOUT_TRANSITION}
       className="sidebar-project"
       data-status-group={group.statusKey}
       data-active-project={selectedPath.length > 0 || undefined}
@@ -253,6 +261,6 @@ export const SidebarStatusGroup = memo(function SidebarStatusGroup({
         onMoveSession={onMoveSession}
         onResetGroupOrder={onResetGroupOrder}
       />
-    </section>
+    </m.section>
   );
 });

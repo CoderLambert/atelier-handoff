@@ -1,9 +1,11 @@
 /**
  * @file 记忆化渲染侧栏单个项目分组及其标题拖拽控制。
  * @implementation 复用 SidebarSessionGroupBody 处理排序、渐进折叠与相对时间透传，收敛为 agy 极简项目标题与空状态层次。
- * @updated 2026-12-02T05:12:00-06:00
+ * @updated 2026-12-02T06:12:00-06:00
  */
 import { memo, useEffect, useMemo, useState, type DragEvent } from 'react';
+import type { Transition } from 'motion/react';
+import * as m from 'motion/react-m';
 import { ChevronDown, ChevronRight, FolderOpen, Plus } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
@@ -20,6 +22,9 @@ import type { SessionAction } from './sidebar-session-menu';
 import type { ActiveSessionDrag } from './sidebar-session-row';
 
 const PROJECT_DRAG_MIME = 'application/x-atelier-project';
+const GROUP_LAYOUT_TRANSITION: Transition = {
+  layout: { type: 'spring', stiffness: 460, damping: 38, mass: 0.8 },
+};
 
 export interface SidebarProjectGroupProps {
   readonly group: ProjectSessionGroup;
@@ -238,7 +243,9 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
   );
 
   return (
-    <section
+    <m.section
+      layout={dragging ? false : 'position'}
+      transition={GROUP_LAYOUT_TRANSITION}
       className="sidebar-project"
       data-project-id={group.projectId}
       data-active-project={isActiveProject || undefined}
@@ -324,6 +331,6 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
         onMoveSession={onMoveSession}
         onResetGroupOrder={onResetGroupOrder}
       />
-    </section>
+    </m.section>
   );
 });

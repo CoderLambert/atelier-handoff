@@ -1,7 +1,7 @@
 /**
  * @file 启动工作台渲染进程。
- * @implementation 在挂载前应用语言偏好，装配路由、查询与工作区状态，并异步加载遵从系统偏好的局部动效。
- * @updated 2026-11-23T05:01:49+08:00
+ * @implementation 在挂载前应用语言偏好，装配路由、查询与工作区状态，并异步加载遵从系统偏好的局部与布局动效。
+ * @updated 2026-12-02T06:12:00-06:00
  */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -27,7 +27,7 @@ const client = new QueryClient({
 });
 
 const loadMotionFeatures = () =>
-  import('./components/ui/motion-features').then((module) => module.domAnimation);
+  import('./components/ui/motion-features').then((module) => module.domMax);
 
 const root = document.getElementById('root');
 if (root) {

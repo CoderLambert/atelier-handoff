@@ -1,7 +1,7 @@
 /**
  * @file 管理侧栏分组、会话/项目排序、筛选条件、展示偏好、置顶会话列表与手动拖拽顺序。
  * @implementation 使用 localStorage 与 useSyncExternalStore 实现跨设置页与侧栏实时同步，提供纯函数分组排序、独立置顶区排序、自动置顶、拖放/菜单重排与渐进折叠切片逻辑。
- * @updated 2026-12-02T05:05:00-06:00
+ * @updated 2026-12-02T06:12:00-06:00
  */
 import { useSyncExternalStore } from 'react';
 import type { ProjectSessionGroup, SessionNode } from '@/app/session-tree';
@@ -51,7 +51,7 @@ export const DEFAULT_SIDEBAR_PREFERENCES: SidebarPreferences = {
   defaultVisibleSessions: DEFAULT_SIDEBAR_VISIBLE_SESSIONS,
   showAllSessions: false,
   groupBy: 'project',
-  sessionSort: 'updated',
+  sessionSort: 'created',
   projectSort: 'custom',
   filters: DEFAULT_FILTERS,
   showRelativeTime: true,
@@ -94,7 +94,7 @@ function parseGroupBy(raw: unknown): SidebarGroupBy {
 function parseSessionSort(raw: unknown): SidebarSessionSort {
   return raw === 'updated' || raw === 'created' || raw === 'title' || raw === 'manual'
     ? raw
-    : 'updated';
+    : 'created';
 }
 
 function parseProjectSort(raw: unknown): SidebarProjectSort {

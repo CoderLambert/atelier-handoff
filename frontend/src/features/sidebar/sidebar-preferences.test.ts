@@ -1,7 +1,7 @@
 /**
  * @file 验证侧栏偏好解析、分组与会话/项目排序、自动置顶、渐进折叠切片、拖拽重排及全部已读状态。
  * @implementation 覆盖默认 6 条截断、showAll 模式、多维排序、Auto Pin 置顶、项目排序、筛选标记、损坏 JSON 容错及 store.acknowledgeAllRunOutcomes。
- * @updated 2026-12-02T05:07:00-06:00
+ * @updated 2026-12-02T06:12:00-06:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -106,7 +106,7 @@ test('parseSidebarPreferences validates view control fields and falls back on in
     }),
   );
   assert.equal(fallback.groupBy, 'project');
-  assert.equal(fallback.sessionSort, 'updated');
+  assert.equal(fallback.sessionSort, 'created');
   assert.equal(fallback.projectSort, 'custom');
   assert.deepEqual(fallback.filters, DEFAULT_SIDEBAR_PREFERENCES.filters);
   assert.equal(hasActiveSidebarFilters(fallback), false);

@@ -1,7 +1,7 @@
 /**
  * @file 渲染侧栏会话区顶栏标题、级联视图控制菜单与快速添加项目按钮。
  * @implementation 使用 DropdownMenuSub 实现分组方式、会话排序、项目排序（动态）、筛选、展示、快捷开关与全部标为已读操作，严格使用设计系统语义令牌。
- * @updated 2026-12-02T04:22:00-06:00
+ * @updated 2026-12-02T06:12:00-06:00
  */
 import {
   Archive,
@@ -83,8 +83,8 @@ export function SidebarListHeader({
   ];
 
   const sessionSortOptions: readonly { value: SidebarSessionSort; label: string }[] = [
-    { value: 'updated', label: t('sidebar.view.sortUpdated') },
     { value: 'created', label: t('sidebar.view.sortCreated') },
+    { value: 'updated', label: t('sidebar.view.sortUpdated') },
     { value: 'title', label: t('sidebar.view.sortTitle') },
     { value: 'manual', label: t('sidebar.view.sortManual') },
   ];

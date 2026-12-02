@@ -1,9 +1,11 @@
 /**
  * @file 记忆化渲染侧栏顶部的独立置顶会话模块（为空时自动隐藏）。
  * @implementation 复用 SidebarSessionGroupBody 支持置顶会话拖拽重排、上下移动、取消置顶及项目副标题显示，与下方分组列表视觉轻分层。
- * @updated 2026-12-02T05:12:00-06:00
+ * @updated 2026-12-02T06:12:00-06:00
  */
 import { memo, useMemo } from 'react';
+import type { Transition } from 'motion/react';
+import * as m from 'motion/react-m';
 import { ChevronDown, ChevronRight, Pin } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { useUiTranslation } from '@/i18n';
@@ -14,6 +16,11 @@ import type { SessionAction } from './sidebar-session-menu';
 import type { ActiveSessionDrag, SessionProjectSubtitle } from './sidebar-session-row';
 
 export const pinnedGroupId = 'pinned';
+const PINNED_TRANSITION: Transition = {
+  layout: { type: 'spring', stiffness: 460, damping: 38, mass: 0.8 },
+  opacity: { duration: 0.16 },
+  y: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
+};
 
 export interface SidebarPinnedGroupProps {
   readonly nodes: readonly SessionNode[];
@@ -95,7 +102,12 @@ export const SidebarPinnedGroup = memo(function SidebarPinnedGroup({
   const Chevron = expanded ? ChevronDown : ChevronRight;
 
   return (
-    <section
+    <m.section
+      layout="position"
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -6 }}
+      transition={PINNED_TRANSITION}
       className="sidebar-project sidebar-pinned-section"
       data-pinned-group="true"
       data-active-project={selectedPath.length > 0 || undefined}
@@ -162,6 +174,6 @@ export const SidebarPinnedGroup = memo(function SidebarPinnedGroup({
         }
         onResetGroupOrder={() => undefined}
       />
-    </section>
+    </m.section>
   );
 });
