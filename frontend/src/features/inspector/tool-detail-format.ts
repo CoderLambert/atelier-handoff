@@ -1,7 +1,7 @@
 /**
  * @file 将已记录工具参数和回执转换为工具详情展示数据。
  * @implementation 从参数和回执提取摘要、输出与日志字段，识别 Read 图片，并依据原生 Bash 执行阶段生成状态与提示。
- * @updated 2026-11-29T04:23:26+08:00
+ * @updated 2026-12-01T18:10:00-08:00
  */
 import { getTranslator } from '@/i18n';
 import type { ToolCall } from '@shared/types';
@@ -22,12 +22,21 @@ export interface ToolInputView {
   parameters: string;
   rawInput: boolean;
 }
+export interface WebSearchDiagnosticsView {
+  backend: string;
+  model?: string;
+  cached?: boolean;
+  supplementedBy?: string;
+  sourceCount?: number;
+}
+
 export interface ToolOutputView {
   sections: ToolTextSection[];
   image?: true;
   exitCode?: number | null;
   interrupted?: boolean;
   backgroundTaskId?: string;
+  webSearch?: WebSearchDiagnosticsView;
   truncated: boolean;
 }
 
@@ -184,12 +193,79 @@ export function toolCallSummary(tool: ToolCall): string {
   return input.target ? `${input.name} · ${input.target}` : input.name;
 }
 
+const SEARCH_BACKEND_LABELS: Record<string, string> = {
+  searxng: 'SearXNG',
+  tavily: 'Tavily',
+  brave: 'Brave',
+  'google-gemini': 'Gemini',
+  'openai-responses': 'OpenAI',
+  anthropic: 'Anthropic',
+};
+
+function formatSearchBackendName(backend: string): string {
+  return SEARCH_BACKEND_LABELS[backend] ?? backend;
+}
+
+function extractWebSearchDiagnostics(
+  toolName: string,
+  parsed: unknown,
+): WebSearchDiagnosticsView | undefined {
+  if (toolName !== 'web_search' && toolName !== 'WebSearch') return undefined;
+  let payload = record(parsed);
+  if (!payload && Array.isArray(parsed)) {
+    for (const item of parsed) {
+      const block = record(item);
+      if (block?.type === 'text' && typeof block.text === 'string') {
+        const inner = record(parse(block.text));
+        if (inner) {
+          payload = inner;
+          break;
+        }
+      }
+    }
+  }
+  if (!payload) return undefined;
+  const diag = record(payload.diagnostics);
+  const backend = nonempty(diag?.backend);
+  if (!backend) return undefined;
+  const model = nonempty(diag?.model);
+  const supplementedBy = nonempty(diag?.supplementedBy);
+  const cached = typeof diag?.cached === 'boolean' ? diag.cached : undefined;
+  const sourceCount = Array.isArray(payload.sources) ? payload.sources.length : undefined;
+  return {
+    backend,
+    ...(model ? { model } : {}),
+    ...(cached !== undefined ? { cached } : {}),
+    ...(supplementedBy ? { supplementedBy } : {}),
+    ...(sourceCount !== undefined ? { sourceCount } : {}),
+  };
+}
+
+export function formatWebSearchBadge(
+  info: WebSearchDiagnosticsView,
+  options: { includeModel?: boolean } = {},
+): string {
+  const t = getTranslator('inspector');
+  const base = formatSearchBackendName(info.backend);
+  const withModel = options.includeModel && info.model ? `${base} (${info.model})` : base;
+  const engine = info.supplementedBy
+    ? `${withModel} + ${formatSearchBackendName(info.supplementedBy)}`
+    : withModel;
+  const parts = [engine];
+  if (info.cached) parts.push(t('tool.searchCached'));
+  if (typeof info.sourceCount === 'number') {
+    parts.push(t('tool.searchSourceCount', { count: info.sourceCount }));
+  }
+  return parts.join(' · ');
+}
+
 export function toolOutputView(tool: ToolCall): ToolOutputView {
   if (isReadImageOutput(tool)) return { sections: [], truncated: false, image: true };
   const t = getTranslator('inspector');
   const { name, isCommand } = toolInputView(tool);
   const parsed = parse(tool.output);
   const result = record(parsed);
+  const webSearch = extractWebSearchDiagnostics(name, parsed);
   if (
     name === 'Bash' &&
     result &&
@@ -255,6 +331,7 @@ export function toolOutputView(tool: ToolCall): ToolOutputView {
         ]
       : [],
     exitCode: typeof code === 'number' && !Number.isSafeInteger(code) ? undefined : code,
+    ...(webSearch ? { webSearch } : {}),
     truncated: tool.outputTruncated === true,
   };
 }

@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息、子任务和执行轨迹中展示工具调用详情。
  * @implementation 展示命令、参数、回执及内联 Read 图片，为可控的原生 Bash 提供转后台和停止操作，通过回调打开完整输出。
- * @updated 2026-11-29T04:23:26+08:00
+ * @updated 2026-12-01T18:10:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useId, useRef, useState } from 'react';
@@ -13,6 +13,7 @@ import { StatusBadge, errorMessage, formatDate, formatDuration } from './shared'
 import { tokenizeShell } from './shell-highlight';
 import { ToolOutputImage } from './tool-output-image';
 import {
+  formatWebSearchBadge,
   splitCommandForDisplay,
   toolDisplayStatus,
   toolInputView,
@@ -187,6 +188,9 @@ export function ToolDetailBody({
             tool.endedAt ? Date.parse(tool.endedAt) - Date.parse(tool.startedAt) : null,
           )}
         </span>
+        {output.webSearch ? (
+          <span>{formatWebSearchBadge(output.webSearch, { includeModel: true })}</span>
+        ) : null}
         {automaticallyApproved ? <span>{t('common.approvalAutomatic')}</span> : null}
         {waiting && tool.bashExecution ? (
           <span>
@@ -366,6 +370,14 @@ export function ToolDetail({
             <span className="tool-detail__name" title={input.name}>
               {input.name}
             </span>
+            {output.webSearch ? (
+              <span
+                className="tool-detail__search-backend"
+                title={formatWebSearchBadge(output.webSearch, { includeModel: true })}
+              >
+                {formatWebSearchBadge(output.webSearch)}
+              </span>
+            ) : null}
             {description ? (
               <span className="tool-detail__description" title={description}>
                 {description}
