@@ -1,7 +1,7 @@
 /**
  * @file 为会话选择网关模型、思考开关与推理深度。
- * @implementation 采用双栏服务商+模型卡片弹层展示模型能力（推理、可关思考、识图、PDF、音视频与上下文窗口）及本地使用频次排序，并独立提供推理深度/关闭思考下拉控制、目录降级提示与手动 ID 校验。
- * @updated 2026-12-01T20:15:00-08:00
+ * @implementation 采用双栏服务商+模型卡片弹层展示模型能力（推理、可关思考、识图、PDF、音视频与上下文窗口）及本地使用频次排序；紧凑布局把推理深度并入同一弹层，独立布局保留原下拉，并处理目录降级提示与手动 ID 校验。
+ * @updated 2026-12-02T13:00:00+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useId, useMemo, useRef, useState } from 'react';
@@ -143,6 +143,8 @@ export function ModelPicker({
         : !supportedEfforts.length
           ? t('model.noEffort')
           : t('model.effortHelp');
+  const showEffortSuffix =
+    compact && (fixedEffort !== undefined || (effort !== undefined && effort !== 'off'));
 
   const discovery = catalog.data?.discovery;
   const discoveryMessages = [
@@ -210,6 +212,62 @@ export function ModelPicker({
       ? `${modelName} · ${currentProviderLabel}`
       : modelName;
 
+  function renderEffortSelect(inPopover: boolean) {
+    return (
+      <Select
+        value={fixedEffort ?? effort ?? defaultValue}
+        open={effortOpen && !effortDisabled}
+        onOpenChange={setEffortOpen}
+        disabled={effortDisabled}
+        onValueChange={(value) => {
+          if (effortDisabled) return;
+          if (value === defaultValue) onEffortChange();
+          else {
+            const level = supportedEfforts.find((entry) => entry === value);
+            if (level) onEffortChange(level);
+          }
+        }}
+      >
+        <SelectTrigger
+          id={`${id}-effort`}
+          size="sm"
+          className={cn(
+            inPopover
+              ? 'h-8 min-w-36 justify-between border-border/70 bg-background text-xs'
+              : 'composer-ghost-select shrink-0 gap-1 border border-border/60 bg-background/50 px-2.5 text-xs font-medium hover:bg-accent/70',
+          )}
+          aria-label={t('model.chooseEffort')}
+          aria-describedby={`${id}-effort-help`}
+          aria-invalid={fixedEffort === undefined && unsupportedEffort}
+          title={effortTitle}
+        >
+          {inPopover ? null : (
+            <Zap
+              className={cn(
+                'size-3.5 shrink-0',
+                selectedEffort === 'off' ? 'text-muted-foreground/50' : 'text-muted-foreground',
+              )}
+              aria-hidden="true"
+            />
+          )}
+          <SelectValue>{effortLabel}</SelectValue>
+        </SelectTrigger>
+        <SelectContent position="popper" side="top" align="end" sideOffset={4}>
+          <SelectGroup>
+            <SelectLabel>{t('model.effort')}</SelectLabel>
+            <SelectItem value={defaultValue}>{t('model.default')}</SelectItem>
+            {supportedEfforts.map((level) => (
+              <SelectItem key={level} value={level} textValue={t(effortLabels[level])}>
+                <span>{t(effortLabels[level])}</span>
+                <span className="ml-2 text-xs text-muted-foreground">{t(effortHints[level])}</span>
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    );
+  }
+
   return (
     <div className="flex min-w-0 items-center gap-1">
       <Popover
@@ -228,7 +286,7 @@ export function ModelPicker({
             type="button"
             size="sm"
             variant="ghost"
-            aria-label={t('model.choose')}
+            aria-label={t('model.settings')}
             aria-describedby={modelUnavailable ? `${id}-model-help` : undefined}
             title={
               modelUnavailable
@@ -241,11 +299,18 @@ export function ModelPicker({
             disabled={disabled}
             className={cn(
               'min-w-0 gap-1.5 border border-border/60 bg-background/50 px-2.5 text-xs font-medium hover:bg-accent/70 data-[state=open]:bg-accent',
-              compact ? 'max-w-52' : 'max-w-60',
+              compact ? 'composer-model-trigger max-w-64' : 'max-w-60',
             )}
           >
-            <Cpu className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {compact ? null : (
+              <Cpu className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            )}
             <span className="truncate">{triggerDisplayLabel}</span>
+            {showEffortSuffix ? (
+              <span className="composer-effort-suffix shrink-0" aria-hidden="true">
+                {t('model.effortSummary', { effort: effortLabel })}
+              </span>
+            ) : null}
             <ChevronDown
               className="size-3.5 shrink-0 text-muted-foreground transition-transform"
               aria-hidden="true"
@@ -488,55 +553,27 @@ export function ModelPicker({
               })}
             </div>
           </div>
+          {compact ? (
+            <div className="flex items-center justify-between gap-4 border-t border-border/70 px-3.5 py-2.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <Zap className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                  {t('model.effort')}
+                </div>
+                <p
+                  className="mt-0.5 truncate text-[11px] text-muted-foreground"
+                  title={effortTitle}
+                >
+                  {effortTitle}
+                </p>
+              </div>
+              {renderEffortSelect(true)}
+            </div>
+          ) : null}
         </PopoverContent>
       </Popover>
 
-      <Select
-        value={fixedEffort ?? effort ?? defaultValue}
-        open={effortOpen && !effortDisabled}
-        onOpenChange={setEffortOpen}
-        disabled={effortDisabled}
-        onValueChange={(value) => {
-          if (effortDisabled) return;
-          if (value === defaultValue) onEffortChange();
-          else {
-            const level = supportedEfforts.find((entry) => entry === value);
-            if (level) onEffortChange(level);
-          }
-        }}
-      >
-        <SelectTrigger
-          id={`${id}-effort`}
-          size="sm"
-          presentation="field"
-          className="composer-ghost-select shrink-0 gap-1 border border-border/60 bg-background/50 px-2.5 text-xs font-medium hover:bg-accent/70"
-          aria-label={t('model.chooseEffort')}
-          aria-describedby={`${id}-effort-help`}
-          aria-invalid={fixedEffort === undefined && unsupportedEffort}
-          title={effortTitle}
-        >
-          <Zap
-            className={cn(
-              'size-3.5 shrink-0',
-              selectedEffort === 'off' ? 'text-muted-foreground/50' : 'text-muted-foreground',
-            )}
-            aria-hidden="true"
-          />
-          <SelectValue>{effortLabel}</SelectValue>
-        </SelectTrigger>
-        <SelectContent position="popper" side="top" align="end" sideOffset={4}>
-          <SelectGroup>
-            <SelectLabel>{t('model.effort')}</SelectLabel>
-            <SelectItem value={defaultValue}>{t('model.default')}</SelectItem>
-            {supportedEfforts.map((level) => (
-              <SelectItem key={level} value={level} textValue={t(effortLabels[level])}>
-                <span>{t(effortLabels[level])}</span>
-                <span className="ml-2 text-xs text-muted-foreground">{t(effortHints[level])}</span>
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+      {compact ? null : renderEffortSelect(false)}
 
       {modelUnavailable ? (
         <span id={`${id}-model-help`} className="sr-only">

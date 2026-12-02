@@ -1,7 +1,7 @@
 /**
  * @file 验证模型菜单的降级提示、刷新和来源切换。
- * @implementation 在隔离浏览器和回环目录替身中检查手动 ID、路由深度、显式刷新及迟到响应隔离，不调用模型。
- * @updated 2026-11-22T01:30:00+08:00
+ * @implementation 在隔离浏览器和回环目录替身中检查弹层内推理深度、手动 ID、显式刷新及迟到响应隔离，不调用模型。
+ * @updated 2026-12-02T13:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -132,58 +132,46 @@ test(
       const settings = page.getByRole('button', { name: '模型与推理深度', exact: true });
       await settings.waitFor();
       await settings.click();
-      const picker = page.getByRole('combobox', { name: '选择模型', exact: true });
+      await page.getByText('可用模型', { exact: true }).waitFor();
       const effort = page.getByRole('combobox', { name: '选择推理深度', exact: true });
-      assert.equal(await picker.getAttribute('data-presentation'), 'menu');
-      assert.equal(await effort.getAttribute('data-presentation'), 'menu');
-      assert.equal(await picker.getByText('模型', { exact: true }).count(), 1);
-      assert.equal(await effort.getByText('推理深度', { exact: true }).count(), 1);
-      await picker.click();
+      assert.equal(await effort.getAttribute('data-presentation'), 'field');
       await page
         .getByText('补充模型列表暂不可用，仍可选择已显示的模型或手动输入 ID。', { exact: true })
         .waitFor();
-      assert.equal(
-        await page.getByRole('option', { name: 'saved-manual-id', exact: true }).count(),
-        1,
-      );
+      assert.equal(await page.getByRole('button', { name: /saved-manual-id/ }).count(), 1);
       assert.equal(await page.locator('#selection').textContent(), 'saved-manual-id:low');
-      await page.getByRole('option', { name: 'Shared A', exact: true }).click();
-      assert.equal(
-        await page.getByRole('combobox', { name: '选择推理深度', exact: true }).isDisabled(),
-        true,
-      );
-      assert.equal(await effort.locator('[data-slot="select-value"]').textContent(), '高');
+      await page.getByRole('button', { name: /Shared A/ }).click();
       assert.equal(await page.locator('#selection').textContent(), 'shared:low');
-      await picker.click();
-      await page.getByRole('option', { name: '手动输入 ID…', exact: true }).click();
+      await settings.click();
+      const fixed = page.getByRole('combobox', { name: '选择推理深度', exact: true });
+      await page.waitForFunction(() =>
+        document.querySelector('[aria-label="选择推理深度"]')?.hasAttribute('disabled'),
+      );
+      assert.equal(await fixed.isDisabled(), true);
+      assert.equal((await fixed.textContent())?.trim(), '高');
+      await page.getByRole('button', { name: '手动输入模型 ID', exact: true }).click();
       const input = page.getByRole('textbox', { name: '模型 ID', exact: true });
       await input.fill('custom-manual');
       await page.getByRole('button', { name: '使用此模型', exact: true }).click();
       assert.equal(await page.locator('#selection').textContent(), 'custom-manual:low');
       await settings.click();
-      await effort.click();
-      await page.getByRole('option', { name: '中', exact: true }).click();
+      await page.getByRole('combobox', { name: '选择推理深度', exact: true }).click();
+      await page.getByRole('option', { name: /^中/ }).click();
       assert.equal(await page.locator('#selection').textContent(), 'custom-manual:medium');
-      await effort.click();
-      await page.getByRole('option', { name: '低', exact: true }).click();
-      await picker.click();
-      await page.getByRole('option', { name: '刷新模型列表', exact: true }).click();
-      await page.waitForFunction(
-        () =>
-          document.querySelector('[aria-label="选择模型"]')?.getAttribute('aria-expanded') ===
-          'false',
-      );
-      assert.ok(requests.includes('/api/models?refresh=1'));
-      await picker.click();
-      await page.getByRole('option', { name: 'Only A', exact: true }).waitFor();
+      if ((await settings.getAttribute('aria-expanded')) !== 'true') await settings.click();
+      await page.getByRole('combobox', { name: '选择推理深度', exact: true }).click();
+      await page.getByRole('option', { name: /^低/ }).click();
+      assert.equal(await page.locator('#selection').textContent(), 'custom-manual:low');
+      if ((await settings.getAttribute('aria-expanded')) !== 'true') await settings.click();
+      await Promise.all([
+        page.waitForRequest((request) => request.url().includes('/api/models?refresh=1')),
+        page.getByRole('button', { name: '刷新模型列表', exact: true }).click(),
+      ]);
+      assert.ok(requests.some((request) => request.includes('refresh=1')));
+      await page.getByRole('button', { name: /Only A/ }).waitFor();
       hold = true;
       const refreshBefore = requests.filter((request) => request.includes('refresh=1')).length;
-      await page.getByRole('option', { name: '刷新模型列表', exact: true }).click();
-      await page.waitForFunction(
-        () =>
-          document.querySelector('[aria-label="选择模型"]')?.getAttribute('aria-expanded') ===
-          'false',
-      );
+      await page.getByRole('button', { name: '刷新模型列表', exact: true }).click();
       await new Promise<void>((resolve, reject) => {
         const deadline = setTimeout(() => {
           clearInterval(interval);
@@ -200,14 +188,10 @@ test(
       source = sourceB;
       hold = false;
       await page.evaluate('window.fixture.switchSource()');
-      await picker.click();
-      await page.getByRole('option', { name: 'Only B', exact: true }).waitFor();
+      await page.getByRole('button', { name: /Only B/ }).waitFor();
       heldResponse?.end(JSON.stringify(sourceA));
-      assert.equal(await page.getByRole('option', { name: 'Only A', exact: true }).count(), 0);
-      assert.equal(
-        await page.getByRole('option', { name: 'custom-manual', exact: true }).count(),
-        1,
-      );
+      assert.equal(await page.getByRole('button', { name: /Only A/ }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: /custom-manual/ }).count(), 1);
       assert.equal(await page.locator('#selection').textContent(), 'custom-manual:low');
       assert.deepEqual(errors, []);
     } finally {
