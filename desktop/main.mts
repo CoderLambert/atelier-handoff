@@ -1,7 +1,7 @@
 /**
  * @file 管理桌面应用、内置网关及原生操作入口的生命周期。
  * @implementation 装配可信窗口、运行时、网关与消息通道，将通道凭证和 Telegram 传输交给桌面服务。
- * @updated 2026-12-02T08:20:00-06:00
+ * @updated 2026-12-02T10:00:00-06:00
  */
 import {
   app,
@@ -68,6 +68,10 @@ import { ChannelServerClient } from './channels/server-client.mjs';
 import { PairingGuard } from './channels/pairing-guard.mjs';
 import { SessionRouter } from './channels/session-router.mjs';
 import { TelegramMobileApprovals } from './channels/mobile-approvals.mjs';
+import {
+  createRemoteRebuildController,
+  isAtelierSourceDir,
+} from './channels/remote-rebuild.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const developmentLauncher = !app.isPackaged && process.env.ATELIER_DEV_LAUNCH === '1';
@@ -378,6 +382,41 @@ const telegramAdapter = new TelegramAdapter({
     }),
 });
 
+const remoteRebuild = createRemoteRebuildController({
+  packaged: app.isPackaged,
+  resolveSourceDir: async () => {
+    const explicit = process.env.ATELIER_SOURCE_DIR?.trim();
+    if (explicit && (await isAtelierSourceDir(explicit))) return explicit;
+    if (!app.isPackaged && (await isAtelierSourceDir(root))) return root;
+    try {
+      const projects = await channelServerClient.listChannelProjects();
+      for (const project of projects) {
+        if (await isAtelierSourceDir(project.path)) return project.path;
+      }
+    } catch {
+      // Ignore bootstrap lookup errors; caller reports missing source directory.
+    }
+    return undefined;
+  },
+  send: async (chatId, text) => {
+    await telegramAdapter.send(chatId, text);
+  },
+  restart: async () => {
+    if (developmentLauncher && process.send && origin) {
+      const message = developmentRestartAccepted.parse({
+        type: 'atelier-dev:restarting',
+        port: Number(new URL(origin).port),
+      });
+      if (process.connected) {
+        process.send(message, () => app.quit());
+        return;
+      }
+    }
+    app.relaunch();
+    app.quit();
+  },
+});
+
 channelSessionRouter.setRunHooks({
   stopActiveRun: async (channel, chatId) => {
     const binding = (await channelServerClient.listBindings(channel)).find(
@@ -387,6 +426,7 @@ channelSessionRouter.setRunHooks({
       ? telegramAdapter.stopCurrent({ channel, chatId, bindingId: binding.id })
       : false;
   },
+  triggerRebuild: (_channel, chatId) => remoteRebuild.trigger(chatId),
 });
 const channelManager = new ChannelManager(channelSecrets, channelConfigs, {
   pairingGuard: channelPairingGuard,

@@ -1,7 +1,7 @@
 /**
  * @file 验证 grammY 主进程打包产物能够发出 Bot API 请求。
  * @implementation 在回环 HTTP 端点验证打包后使用标准 Fetch，并覆盖安全的连接错误。
- * @updated 2026-12-02T08:50:00-06:00
+ * @updated 2026-12-02T10:00:00-06:00
  */
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -260,8 +260,8 @@ test('private menu registration and callback dispatch use grammY without accepti
     { text: '/projects', choice: { kind: 'project', projectId: 'demo' }, privateChat: true },
     { text: 'hello', choice: undefined, privateChat: true },
   ]);
-  const commands = ['projects', 'tasks', 'status', 'new', 'stop'];
-  const suffixes = ['Projects', 'Tasks', 'Status', 'New', 'Stop'];
+  const commands = ['projects', 'tasks', 'status', 'new', 'stop', 'rebuild'];
+  const suffixes = ['Projects', 'Tasks', 'Status', 'New', 'Stop', 'Rebuild'];
   assert.deepEqual(
     requests.filter(({ method }) => method === 'setMyCommands').map(({ payload }) => payload),
     (['en', 'zh-CN'] as const).map((locale) => ({

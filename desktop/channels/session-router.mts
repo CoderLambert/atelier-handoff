@@ -1,7 +1,7 @@
 /**
  * @file 解析外部通道聊天的会话路由并处理基础指令。
  * @implementation 委托运行时解析或切换会话，按当前范围处理 /new、/stop、/status，并携带路由映射转发普通消息。
- * @updated 2026-12-02T08:20:00-06:00
+ * @updated 2026-12-02T10:00:00-06:00
  */
 import { basename } from 'node:path';
 import {
@@ -30,9 +30,10 @@ export interface SessionRouterStore extends ScheduleCommandStore {
 export interface SessionRunHooks {
   stopActiveRun?(channel: ChannelId, chatId: string): Promise<boolean>;
   isRunActive?(channel: ChannelId, chatId: string): boolean;
+  triggerRebuild?(channel: ChannelId, chatId: string): Promise<string>;
 }
 
-const localCommands = ['/projects', '/tasks', '/status', '/new', '/stop'] as const;
+const localCommands = ['/projects', '/tasks', '/status', '/new', '/stop', '/rebuild'] as const;
 type LocalCommand = (typeof localCommands)[number];
 const projectPageSize = 8;
 
@@ -232,6 +233,24 @@ export class SessionRouter {
         kind: 'command',
         command: '/stop',
         replyText: t(stopped ? 'host.channels.sessionStopping' : 'host.channels.sessionIdle'),
+      };
+    }
+
+    if (command === '/rebuild') {
+      if (!message.privateChat || message.chatId !== message.senderId) {
+        return {
+          kind: 'command',
+          command: '/rebuild',
+          replyText: t('host.channels.telegramRebuildPrivateOnly'),
+        };
+      }
+      const replyText = this.hooks.triggerRebuild
+        ? await this.hooks.triggerRebuild(channel, chatId)
+        : t('host.channels.telegramRebuildUnavailable');
+      return {
+        kind: 'command',
+        command: '/rebuild',
+        replyText,
       };
     }
 

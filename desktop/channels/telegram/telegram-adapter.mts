@@ -1,7 +1,7 @@
 /**
  * @file 基于 grammY Long Polling 实现 Telegram Bot 通道适配器。
  * @implementation 用 grammY 轮询与发送；将普通私聊文本和控制边界交由运行时持久确认。
- * @updated 2026-12-02T08:20:00-06:00
+ * @updated 2026-12-02T10:00:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -73,6 +73,7 @@ const commands = {
   status: 'host.channels.telegramCommandStatus',
   new: 'host.channels.telegramCommandNew',
   stop: 'host.channels.telegramCommandStop',
+  rebuild: 'host.channels.telegramCommandRebuild',
 } as const;
 
 // Fail closed on new Telegram message shapes, without changing their standalone admission.
