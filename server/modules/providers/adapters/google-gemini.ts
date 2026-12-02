@@ -1,12 +1,12 @@
 /**
  * @file 提供 Google Gemini 协议的独立 AI SDK 适配器。
  * @implementation 封装 @ai-sdk/google 实例化、v1beta 地址归一化、Gemini JSON Schema 清洗、thinkingConfig 参数映射及 thoughtSignature 缓存与冷恢复兜底，与其他厂商完全解耦。
- * @updated 2026-12-01T19:20:00-08:00
+ * @updated 2026-12-01T19:38:00-08:00
  */
 import { createGoogleGenerativeAI, type GoogleGenerativeAIProvider } from '@ai-sdk/google';
-import type { JSONSchema7, LanguageModel, ProviderMetadata } from 'ai';
+import type { JSONSchema7, JSONValue, LanguageModel, ProviderMetadata } from 'ai';
 import type { ResolvedModelTarget } from '../resolver.js';
-import { LlmError } from '../transport-types.js';
+import { LlmError, type LlmRequest } from '../transport-types.js';
 import type {
   BridgeAdapterRequestContext,
   BridgeAdapterSessionState,
@@ -163,25 +163,77 @@ export const googleGeminiAdapter: ProviderAdapter = {
     return sanitizeJsonSchemaForGemini(schema);
   },
 
-  buildBridgeRequestOverrides({ rawBody }: BridgeAdapterRequestContext): BridgeRequestOverrides {
+  buildBridgeRequestOverrides({
+    rawBody,
+    target,
+  }: BridgeAdapterRequestContext): BridgeRequestOverrides {
     const thinking = isRecord(rawBody.thinking) ? rawBody.thinking : undefined;
-    if (thinking?.type !== 'enabled') {
+    const outputConfig = isRecord(rawBody.output_config) ? rawBody.output_config : undefined;
+    const effort = typeof outputConfig?.effort === 'string' ? outputConfig.effort : undefined;
+    const isGemini3 = /(?:^|[:/])gemini-3(?:\.|[-]|$)/iu.test(target.upstreamModelId);
+
+    if (thinking?.type === 'disabled') {
+      const thinkingConfig: Record<string, JSONValue> = isGemini3
+        ? { thinkingLevel: 'low' }
+        : { thinkingBudget: 0 };
+      return { providerOptions: { google: { thinkingConfig } } };
+    }
+
+    const mappedLevel =
+      effort === 'low' || effort === 'medium' || effort === 'high'
+        ? effort
+        : effort === 'xhigh' || effort === 'max'
+          ? 'high'
+          : undefined;
+    const explicitEnabled = thinking?.type === 'enabled' || thinking?.type === 'adaptive';
+    if (!explicitEnabled && !mappedLevel) {
       return {};
     }
-    const budget =
-      typeof thinking.budget_tokens === 'number' && Number.isFinite(thinking.budget_tokens)
+
+    if (isGemini3) {
+      const thinkingConfig: Record<string, JSONValue> = {
+        includeThoughts: true,
+        ...(mappedLevel ? { thinkingLevel: mappedLevel } : {}),
+      };
+      return { providerOptions: { google: { thinkingConfig } } };
+    }
+
+    const explicitBudget =
+      typeof thinking?.budget_tokens === 'number' && Number.isFinite(thinking.budget_tokens)
         ? Math.max(0, Math.floor(thinking.budget_tokens))
         : undefined;
-    return {
-      providerOptions: {
-        google: {
-          thinkingConfig: {
-            includeThoughts: true,
-            ...(budget !== undefined ? { thinkingBudget: budget } : {}),
-          },
-        },
-      },
+    const effortBudget =
+      mappedLevel === 'low'
+        ? 1024
+        : mappedLevel === 'medium'
+          ? 4096
+          : mappedLevel === 'high'
+            ? 8192
+            : undefined;
+    const budget = explicitBudget ?? effortBudget;
+    const thinkingConfig: Record<string, JSONValue> = {
+      includeThoughts: true,
+      ...(budget !== undefined ? { thinkingBudget: budget } : {}),
     };
+    return { providerOptions: { google: { thinkingConfig } } };
+  },
+
+  buildSingleTurnProviderOptions(request: LlmRequest) {
+    if (request.taskKind !== 'reasoning' || !request.effort) {
+      return undefined;
+    }
+    const mappedLevel =
+      request.effort === 'low' || request.effort === 'medium' || request.effort === 'high'
+        ? request.effort
+        : 'high';
+    const isGemini3 = /(?:^|[:/])gemini-3(?:\.|[-]|$)/iu.test(request.target.upstreamModelId);
+    const thinkingConfig: Record<string, JSONValue> = isGemini3
+      ? { includeThoughts: true, thinkingLevel: mappedLevel }
+      : {
+          includeThoughts: true,
+          thinkingBudget: mappedLevel === 'low' ? 1024 : mappedLevel === 'medium' ? 4096 : 8192,
+        };
+    return { google: { thinkingConfig } };
   },
 
   createBridgeSessionState(legacyCache?: ReadonlyMap<string, string>): BridgeAdapterSessionState {

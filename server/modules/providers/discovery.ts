@@ -8,6 +8,7 @@ import {
   defaultModelCapabilities,
   gatewayModelSchema,
   reasoningEfforts,
+  resolveModelProfile,
   type GatewayModelCatalog,
   type ProviderEndpoint,
 } from '../../../shared/types.js';
@@ -69,10 +70,14 @@ function buildProviderModel(
   extra: Partial<Omit<CatalogModel, 'id' | 'source' | 'providerId'>> = {},
 ): CatalogModel {
   const defaults = defaultModelCapabilities(upstreamModelId);
+  const profile = resolveModelProfile(upstreamModelId);
   const capabilities = {
     ...defaults,
     ...extra.capabilities,
   };
+  const supportedEfforts =
+    extra.supportedEfforts ??
+    (profile.supportedEfforts ? [...profile.supportedEfforts] : undefined);
   return {
     id: `${endpoint.id}:${upstreamModelId}`,
     source: 'provider',
@@ -81,7 +86,7 @@ function buildProviderModel(
     ...(extra.displayName ? { displayName: extra.displayName } : {}),
     ...(extra.effort ? { effort: extra.effort } : {}),
     ...(extra.serviceTier ? { serviceTier: extra.serviceTier } : {}),
-    ...(extra.supportedEfforts ? { supportedEfforts: extra.supportedEfforts } : {}),
+    ...(supportedEfforts ? { supportedEfforts } : {}),
     ...(Object.keys(capabilities).length > 0 ? { capabilities } : {}),
   };
 }

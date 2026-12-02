@@ -726,6 +726,11 @@ export const chat = {
   'model.effortMedium': ['中', 'Medium'],
   'model.effortSummary': ['深度 · {{effort}}', 'Effort · {{effort}}'],
   'model.effortVeryHigh': ['很高', 'Very high'],
+  'model.effortLowHint': ['检索/摘要快', 'Fast search & summary'],
+  'model.effortMediumHint': ['均衡', 'Balanced'],
+  'model.effortHighHint': ['深度推理', 'Deep reasoning'],
+  'model.effortVeryHighHint': ['复杂分析', 'Complex analysis'],
+  'model.effortMaxHint': ['极限深度', 'Maximum depth'],
   'model.empty': [
     '模型列表为空，仍可跟随默认或手动输入 ID。',
     'The model list is empty. You can use the default or enter an ID manually.',

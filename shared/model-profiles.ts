@@ -115,6 +115,7 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     profile: {
       vendor: 'openai',
       systemRole: 'developer',
+      supportedEfforts: ['low', 'medium', 'high'],
       imageInput: true,
       reasoning: true,
       toolCalling: true,
@@ -135,7 +136,9 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     profile: {
       vendor: 'google',
       contextWindow: 1_000_000,
+      supportedEfforts: ['low', 'medium', 'high'],
       imageInput: true,
+      reasoning: true,
       toolCalling: true,
       streaming: true,
     },

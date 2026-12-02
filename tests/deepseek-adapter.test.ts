@@ -270,3 +270,50 @@ test('RunTranscript preserves thinking parts in order without polluting public m
   assert.equal(changes[0]?.transcriptParts?.[0]?.thinking, '逐步推理中…');
   assert.equal(changes[0]?.transcriptParts?.[1]?.kind, undefined);
 });
+
+test('Google Gemini adapter maps output_config.effort to Gemini 3.x thinkingLevel and Gemini 2.5 thinkingBudget', () => {
+  const gemini3 = {
+    rawModelId: 'gemini:gemini-3.8-flash',
+    upstreamModelId: 'gemini-3.8-flash',
+    providerKind: 'provider' as const,
+    providerId: 'gemini',
+    protocol: 'google-gemini' as const,
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    authScheme: 'x-api-key' as const,
+    token: 'gm-secret',
+    managedGateway: false,
+    profile: resolveModelProfile('gemini-3.8-flash'),
+  };
+  const g3Low = normalizeAnthropicBridgeRequest(
+    {
+      model: 'gemini:gemini-3.8-flash',
+      stream: true,
+      output_config: { effort: 'low' },
+      messages: [{ role: 'user', content: 'Quick summary' }],
+    },
+    gemini3,
+  );
+  assert.deepEqual(g3Low.providerOptions, {
+    google: { thinkingConfig: { includeThoughts: true, thinkingLevel: 'low' } },
+  });
+
+  const gemini25 = {
+    ...gemini3,
+    rawModelId: 'gemini:gemini-2.5-flash',
+    upstreamModelId: 'gemini-2.5-flash',
+    profile: resolveModelProfile('gemini-2.5-flash'),
+  };
+  const g25Medium = normalizeAnthropicBridgeRequest(
+    {
+      model: 'gemini:gemini-2.5-flash',
+      stream: true,
+      output_config: { effort: 'medium' },
+      messages: [{ role: 'user', content: 'Balanced analysis' }],
+    },
+    gemini25,
+  );
+  assert.deepEqual(g25Medium.providerOptions, {
+    google: { thinkingConfig: { includeThoughts: true, thinkingBudget: 4096 } },
+  });
+  assert.deepEqual(gemini3.profile.supportedEfforts, ['low', 'medium', 'high']);
+});

@@ -45,6 +45,14 @@ const effortLabels = {
   max: 'model.effortMax',
 } as const satisfies Record<ReasoningEffort, string>;
 
+const effortHints = {
+  low: 'model.effortLowHint',
+  medium: 'model.effortMediumHint',
+  high: 'model.effortHighHint',
+  xhigh: 'model.effortVeryHighHint',
+  max: 'model.effortMaxHint',
+} as const satisfies Record<ReasoningEffort, string>;
+
 export function ModelPicker({
   model,
   effort,
@@ -328,8 +336,9 @@ export function ModelPicker({
             <SelectLabel>{t('model.effort')}</SelectLabel>
             <SelectItem value={defaultValue}>{t('model.default')}</SelectItem>
             {supportedEfforts.map((level) => (
-              <SelectItem key={level} value={level}>
-                {t(effortLabels[level])}
+              <SelectItem key={level} value={level} textValue={t(effortLabels[level])}>
+                <span>{t(effortLabels[level])}</span>
+                <span className="ml-2 text-xs text-muted-foreground">{t(effortHints[level])}</span>
               </SelectItem>
             ))}
           </SelectGroup>
