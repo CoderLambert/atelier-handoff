@@ -90,8 +90,8 @@ function draftFromPreset(preset: PresetKey): ProviderDraft {
       idTouched: false,
       name: 'DeepSeek',
       enabled: true,
-      protocol: 'anthropic-messages',
-      baseUrl: 'https://api.deepseek.com/anthropic',
+      protocol: 'deepseek',
+      baseUrl: 'https://api.deepseek.com',
       authScheme: 'bearer',
       apiKey: '',
       clearApiKey: false,
@@ -390,13 +390,15 @@ export function ProvidersSettingsCard({
                   <strong className="truncate text-sm">{provider.name}</strong>
                   <Badge variant="outline">{provider.id}</Badge>
                   <Badge variant="secondary">
-                    {provider.protocol === 'google-gemini'
-                      ? t('settings.providerProtocolGoogleGemini')
-                      : provider.protocol === 'openai-responses'
-                        ? t('settings.providerProtocolOpenAIResponses')
-                        : provider.protocol === 'openai-chat'
-                          ? t('settings.providerProtocolOpenAI')
-                          : t('settings.providerProtocolAnthropic')}
+                    {provider.protocol === 'deepseek'
+                      ? t('settings.providerProtocolDeepSeek')
+                      : provider.protocol === 'google-gemini'
+                        ? t('settings.providerProtocolGoogleGemini')
+                        : provider.protocol === 'openai-responses'
+                          ? t('settings.providerProtocolOpenAIResponses')
+                          : provider.protocol === 'openai-chat'
+                            ? t('settings.providerProtocolOpenAI')
+                            : t('settings.providerProtocolAnthropic')}
                   </Badge>
                   {status && status.status !== 'skipped' ? (
                     <Badge variant={status.status === 'ready' ? 'secondary' : 'outline'}>
@@ -691,6 +693,9 @@ export function ProvidersSettingsCard({
                           <SelectGroup>
                             <SelectItem value="anthropic-messages">
                               {t('settings.providerProtocolAnthropic')}
+                            </SelectItem>
+                            <SelectItem value="deepseek">
+                              {t('settings.providerProtocolDeepSeek')}
                             </SelectItem>
                             <SelectItem value="google-gemini">
                               {t('settings.providerProtocolGoogleGemini')}

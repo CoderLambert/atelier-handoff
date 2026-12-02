@@ -1,0 +1,272 @@
+/**
+ * @file 验证基于 @ai-sdk/deepseek 的独立协议适配器、多厂商注册表解耦及思考过程全链路转录与投影。
+ * @implementation 覆盖 DeepSeek URL 归一化、thinking/reasoningEffort 映射、思考模式参数约束、桥接 SSE 推理流与缓存用量提取、RunTranscript 思考块捕获与前端 orderedTranscriptRows 投影。
+ * @updated 2026-12-01T19:32:00-08:00
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { LanguageModel } from 'ai';
+import { resolveModelProfile } from '../shared/types.js';
+import {
+  deepSeekAdapter,
+  normalizeDeepSeekBaseUrl,
+} from '../server/modules/providers/adapters/deepseek.js';
+import {
+  getProviderAdapter,
+  listProviderAdapters,
+} from '../server/modules/providers/adapters/registry.js';
+import {
+  normalizeAnthropicBridgeRequest,
+  openAnthropicBridge,
+} from '../server/modules/providers/anthropic-bridge.js';
+import type { ResolvedModelTarget } from '../server/modules/providers/resolver.js';
+import { RunTranscript } from '../server/run-transcript.js';
+
+function deepSeekTarget(overrides: Partial<ResolvedModelTarget> = {}): ResolvedModelTarget {
+  const upstreamModelId = overrides.upstreamModelId ?? 'deepseek-v4-pro';
+  return {
+    rawModelId: `deepseek:${upstreamModelId}`,
+    upstreamModelId,
+    providerKind: 'provider',
+    providerId: 'deepseek',
+    protocol: 'deepseek',
+    baseUrl: 'https://api.deepseek.com',
+    authScheme: 'bearer',
+    token: 'sk-ds-secret-token-123456',
+    managedGateway: false,
+    profile: resolveModelProfile(upstreamModelId),
+    ...overrides,
+  };
+}
+
+test('ProviderAdapter registry exposes decoupled adapters for all bridged protocols', () => {
+  const protocols = listProviderAdapters()
+    .map((adapter) => adapter.protocol)
+    .sort();
+  assert.deepEqual(protocols, ['deepseek', 'google-gemini', 'openai-chat', 'openai-responses']);
+  assert.equal(getProviderAdapter('deepseek'), deepSeekAdapter);
+  assert.throws(() => getProviderAdapter('anthropic-messages'), /不支持通过 AI SDK 桥接/);
+});
+
+test('normalizeDeepSeekBaseUrl normalizes bare, /anthropic, and custom proxy URLs', () => {
+  assert.equal(normalizeDeepSeekBaseUrl('https://api.deepseek.com'), 'https://api.deepseek.com/v1');
+  assert.equal(
+    normalizeDeepSeekBaseUrl('https://api.deepseek.com/anthropic'),
+    'https://api.deepseek.com/v1',
+  );
+  assert.equal(
+    normalizeDeepSeekBaseUrl('https://api.deepseek.com/v1/'),
+    'https://api.deepseek.com/v1',
+  );
+  assert.equal(
+    normalizeDeepSeekBaseUrl('https://proxy.example.com/ds/v1'),
+    'https://proxy.example.com/ds/v1',
+  );
+  assert.equal(normalizeDeepSeekBaseUrl('https://user:pass@api.deepseek.com'), undefined);
+});
+
+test('DeepSeek adapter enforces thinking-mode constraints and maps reasoningEffort', () => {
+  const target = deepSeekTarget({ upstreamModelId: 'deepseek-v4-pro' });
+  const normalized = normalizeAnthropicBridgeRequest(
+    {
+      model: 'deepseek:deepseek-v4-pro',
+      stream: true,
+      temperature: 0.7,
+      top_p: 0.9,
+      output_config: { effort: 'xhigh' },
+      tools: [
+        {
+          name: 'read_file',
+          description: 'Read a file',
+          input_schema: { type: 'object', properties: { path: { type: 'string' } } },
+        },
+      ],
+      tool_choice: { type: 'tool', name: 'read_file' },
+      messages: [{ role: 'user', content: 'Analyze this repo' }],
+    },
+    target,
+  );
+
+  assert.deepEqual(normalized.providerOptions, {
+    deepseek: {
+      thinking: { type: 'enabled' },
+      reasoningEffort: 'max',
+    },
+  });
+  assert.equal(normalized.temperature, undefined);
+  assert.equal(normalized.topP, undefined);
+  assert.equal(normalized.toolChoice, 'auto');
+
+  const disabled = normalizeAnthropicBridgeRequest(
+    {
+      model: 'deepseek:deepseek-v4-pro',
+      stream: false,
+      temperature: 0.4,
+      top_p: 0.85,
+      thinking: { type: 'disabled' },
+      tools: [
+        {
+          name: 'read_file',
+          description: 'Read a file',
+          input_schema: { type: 'object', properties: { path: { type: 'string' } } },
+        },
+      ],
+      tool_choice: { type: 'any' },
+      messages: [{ role: 'user', content: 'Fast reply' }],
+    },
+    target,
+  );
+
+  assert.deepEqual(disabled.providerOptions, {
+    deepseek: { thinking: { type: 'disabled' } },
+  });
+  assert.equal(disabled.temperature, 0.4);
+  assert.equal(disabled.topP, 0.85);
+  assert.equal(disabled.toolChoice, 'required');
+});
+
+test('Anthropic bridge streams DeepSeek reasoning-delta and promptCacheHitTokens metadata', async () => {
+  const controller = new AbortController();
+  const fakeModel = { specificationVersion: 'v4' } as unknown as LanguageModel;
+  const bridge = await openAnthropicBridge(deepSeekTarget(), controller.signal, {
+    modelFactory: () => fakeModel,
+    streamTextFn: (() => ({
+      fullStream: (async function* () {
+        yield { type: 'reasoning-delta', text: '先检查架构边界，' };
+        yield { type: 'reasoning-delta', text: '再确认适配层。' };
+        yield { type: 'text-delta', text: '已完成分析。' };
+        yield {
+          type: 'finish',
+          finishReason: 'stop',
+          totalUsage: {
+            inputTokens: 120,
+            outputTokens: 45,
+          },
+          providerMetadata: {
+            deepseek: { promptCacheHitTokens: 64 },
+          },
+        };
+      })(),
+    })) as unknown as NonNullable<Parameters<typeof openAnthropicBridge>[2]>['streamTextFn'],
+  });
+
+  try {
+    const res = await fetch(`${bridge.origin}/v1/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${bridge.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'deepseek:deepseek-v4-pro',
+        stream: true,
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    });
+    assert.equal(res.status, 200);
+    const sseText = await res.text();
+    assert.match(sseText, /"type":"thinking_delta","thinking":"先检查架构边界，"/);
+    assert.match(sseText, /"type":"thinking_delta","thinking":"再确认适配层。"/);
+    assert.match(sseText, /"type":"text_delta","text":"已完成分析。"/);
+    assert.match(sseText, /"cache_read_input_tokens":64/);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('RunTranscript preserves thinking parts in order without polluting public message text', () => {
+  const transcript = new RunTranscript();
+  transcript.associateInput('u1', 'a1');
+  const mapTool = (id: string) => `app_${id}`;
+
+  transcript.acceptStream(
+    {
+      type: 'stream_event',
+      event: {
+        type: 'message_start',
+        message: { id: 'msg_1' },
+      },
+      user_message_uuid: 'u1',
+    } as never,
+    'a1',
+    mapTool,
+  );
+  transcript.acceptStream(
+    {
+      type: 'stream_event',
+      event: {
+        type: 'content_block_start',
+        index: 0,
+        content_block: { type: 'thinking', thinking: '' },
+      },
+      user_message_uuid: 'u1',
+    } as never,
+    'a1',
+    mapTool,
+  );
+  transcript.acceptStream(
+    {
+      type: 'stream_event',
+      event: {
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'thinking_delta', thinking: '逐步推理中…' },
+      },
+      user_message_uuid: 'u1',
+    } as never,
+    'a1',
+    mapTool,
+  );
+  transcript.acceptStream(
+    {
+      type: 'stream_event',
+      event: {
+        type: 'content_block_start',
+        index: 1,
+        content_block: { type: 'text', text: '' },
+      },
+      user_message_uuid: 'u1',
+    } as never,
+    'a1',
+    mapTool,
+  );
+  transcript.acceptStream(
+    {
+      type: 'stream_event',
+      event: {
+        type: 'content_block_delta',
+        index: 1,
+        delta: { type: 'text_delta', text: '这是最终结论。' },
+      },
+      user_message_uuid: 'u1',
+    } as never,
+    'a1',
+    mapTool,
+  );
+
+  // Confirm with assistant receipt containing both thinking and text blocks
+  transcript.acceptAssistant(
+    {
+      type: 'assistant',
+      uuid: 'asst_1',
+      user_message_uuid: 'u1',
+      message: {
+        id: 'msg_1',
+        content: [
+          { type: 'thinking', thinking: '逐步推理中…' },
+          { type: 'text', text: '这是最终结论。' },
+        ],
+      },
+    } as never,
+    'a1',
+    mapTool,
+  );
+
+  const changes = transcript.takeChanges();
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0]?.text, '这是最终结论。');
+  assert.equal(changes[0]?.transcriptParts?.length, 2);
+  assert.equal(changes[0]?.transcriptParts?.[0]?.kind, 'thinking');
+  assert.equal(changes[0]?.transcriptParts?.[0]?.thinking, '逐步推理中…');
+  assert.equal(changes[0]?.transcriptParts?.[1]?.kind, undefined);
+});

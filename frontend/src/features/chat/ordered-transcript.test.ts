@@ -150,6 +150,52 @@ test('transcript keeps native arrival order through reverse tool completion and 
   assert.ok(text.every((row) => row.message === messages[1]));
 });
 
+test('projects thinking parts in order and attaches footer only to the last text part', () => {
+  const run = {
+    id: 'run-thinking',
+    sessionId: 'sess-1',
+    status: 'completed',
+    createdAt: '2026-12-01T19:00:00.000Z',
+  } as Run;
+  const message: Message = {
+    id: 'msg-thinking',
+    sessionId: 'sess-1',
+    runId: 'run-thinking',
+    role: 'assistant',
+    text: 'Final answer',
+    transcriptParts: [
+      {
+        id: 'msg-thinking:1',
+        kind: 'thinking',
+        order: 1,
+        at: '2026-12-01T19:00:01.000Z',
+        start: 0,
+        end: 0,
+        thinking: 'Step-by-step reasoning',
+      },
+      {
+        id: 'msg-thinking:2',
+        order: 2,
+        at: '2026-12-01T19:00:02.000Z',
+        start: 0,
+        end: 'Final answer'.length,
+      },
+    ],
+    createdAt: '2026-12-01T19:00:01.000Z',
+  };
+  const rows = orderedTranscriptRows(run, [message], []);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0]?.kind, 'thinking');
+  if (rows[0]?.kind === 'thinking') {
+    assert.equal(rows[0].text, 'Step-by-step reasoning');
+  }
+  assert.equal(rows[1]?.kind, 'text');
+  if (rows[1]?.kind === 'text') {
+    assert.equal(rows[1].text, 'Final answer');
+    assert.equal(rows[1].footer, true);
+  }
+});
+
 test('only adjacent read calls are eligible to fold', () => {
   const read = tools.map((item) => ({ ...item, name: 'Read', status: 'succeeded' as const }));
   assert.equal(

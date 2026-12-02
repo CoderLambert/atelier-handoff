@@ -1,7 +1,7 @@
 /**
  * @file 内置按需回环 Anthropic /v1/messages → Vercel AI SDK 轻量协议桥。
- * @implementation 仅对非 anthropic-messages 协议按需监听 127.0.0.1 随机端口，使用单次随机 Bearer Token 鉴权并拒绝 connect/upgrade；覆盖流式 SSE、非流式 JSON、count_tokens、Gemini thoughtSignature 缓存与冷恢复兜底、Schema 清洗、私有字段过滤、双向 AbortSignal 与脱敏错误响应。
- * @updated 2026-12-01T08:03:00-06:00
+ * @implementation 仅对非 anthropic-messages 协议按需监听 127.0.0.1 随机端口，使用单次随机 Bearer Token 鉴权并拒绝 connect/upgrade；通过 ProviderAdapter 注册表解耦各厂商差异，统一覆盖流式 SSE、非流式 JSON、count_tokens、Schema 归一化、私有字段过滤、双向 AbortSignal 与脱敏错误响应。
+ * @updated 2026-12-01T19:25:00-08:00
  */
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -21,6 +21,9 @@ import {
   type ToolSet,
   type UserContent,
 } from 'ai';
+import { SKIP_THOUGHT_SIGNATURE_VALIDATOR } from './adapters/google-gemini.js';
+import { getProviderAdapter } from './adapters/registry.js';
+import type { BridgeAdapterSessionState, ProviderOptionsMap } from './adapters/types.js';
 import {
   createAiSdkModel,
   mapAiSdkFinishReason,
@@ -29,7 +32,7 @@ import {
 } from './ai-sdk-transports.js';
 import type { ResolvedModelTarget } from './resolver.js';
 
-export const SKIP_THOUGHT_SIGNATURE_VALIDATOR = 'skip_thought_signature_validator';
+export { SKIP_THOUGHT_SIGNATURE_VALIDATOR };
 
 const MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 const SERVER_TOOL_PREFIXES = [
@@ -77,7 +80,7 @@ interface NormalizedBridgeRequest {
   stopSequences?: string[];
   tools?: ToolSet;
   toolChoice?: ToolChoice<ToolSet>;
-  providerOptions?: Record<string, Record<string, unknown>>;
+  providerOptions?: ProviderOptionsMap;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -102,18 +105,6 @@ function isAuthorized(incoming: IncomingMessage, token: string): boolean {
     return true;
   }
   return false;
-}
-
-function extractThoughtSignature(metadata: ProviderMetadata | undefined): string | undefined {
-  const googleMeta = metadata?.google;
-  if (
-    isRecord(googleMeta) &&
-    typeof googleMeta.thoughtSignature === 'string' &&
-    googleMeta.thoughtSignature
-  ) {
-    return googleMeta.thoughtSignature;
-  }
-  return undefined;
 }
 
 function mapErrorStatusToAnthropicType(status: number): string {
@@ -277,8 +268,7 @@ function convertToolResultOutput(rawContent: unknown, isError: boolean): ToolRes
 
 function convertAnthropicMessages(
   rawMessages: unknown,
-  target: ResolvedModelTarget,
-  thoughtSignatureCache: ReadonlyMap<string, string>,
+  sessionState: BridgeAdapterSessionState | undefined,
   extraSystemParts: string[] = [],
 ): ModelMessage[] {
   if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
@@ -423,14 +413,11 @@ function convertAnthropicMessages(
       if (block.type === 'text' && typeof block.text === 'string') {
         assistantParts.push({ type: 'text', text: block.text });
       } else if (block.type === 'thinking' && typeof block.thinking === 'string') {
-        const sig =
-          typeof block.signature === 'string' && block.signature ? block.signature : undefined;
+        const providerOptions = sessionState?.decorateAssistantReasoningPart?.(block);
         assistantParts.push({
           type: 'reasoning',
           text: block.thinking,
-          ...(target.protocol === 'google-gemini' && sig
-            ? { providerOptions: { google: { thoughtSignature: sig } } }
-            : {}),
+          ...(providerOptions ? { providerOptions } : {}),
         });
       } else if (
         block.type === 'redacted_thinking' ||
@@ -445,16 +432,13 @@ function convertAnthropicMessages(
         typeof block.name === 'string'
       ) {
         toolNameByCallId.set(block.id, block.name);
-        const thoughtSignature =
-          target.protocol === 'google-gemini'
-            ? (thoughtSignatureCache.get(block.id) ?? SKIP_THOUGHT_SIGNATURE_VALIDATOR)
-            : undefined;
+        const providerOptions = sessionState?.decorateAssistantToolCallPart?.(block.id);
         assistantParts.push({
           type: 'tool-call',
           toolCallId: block.id,
           toolName: block.name,
           input: block.input ?? {},
-          ...(thoughtSignature ? { providerOptions: { google: { thoughtSignature } } } : {}),
+          ...(providerOptions ? { providerOptions } : {}),
         });
       } else {
         throw new BridgeRequestError(
@@ -471,55 +455,10 @@ function convertAnthropicMessages(
   return messages;
 }
 
-function buildProviderOptions(
-  rawBody: Record<string, unknown>,
-  target: ResolvedModelTarget,
-): Record<string, Record<string, unknown>> | undefined {
-  const thinking = isRecord(rawBody.thinking) ? rawBody.thinking : undefined;
-  const outputConfig = isRecord(rawBody.output_config) ? rawBody.output_config : undefined;
-  const effort = typeof outputConfig?.effort === 'string' ? outputConfig.effort : undefined;
-
-  if (target.protocol === 'google-gemini') {
-    if (thinking?.type === 'enabled') {
-      const budget =
-        typeof thinking.budget_tokens === 'number' && Number.isFinite(thinking.budget_tokens)
-          ? Math.max(0, Math.floor(thinking.budget_tokens))
-          : undefined;
-      return {
-        google: {
-          thinkingConfig: {
-            includeThoughts: true,
-            ...(budget !== undefined ? { thinkingBudget: budget } : {}),
-          },
-        },
-      };
-    }
-    return undefined;
-  }
-
-  if (target.protocol === 'openai-responses') {
-    const mappedEffort =
-      effort === 'low' || effort === 'medium' || effort === 'high'
-        ? effort
-        : effort === 'xhigh' || effort === 'max'
-          ? 'high'
-          : undefined;
-    if (mappedEffort || thinking?.type === 'enabled') {
-      return {
-        openai: {
-          reasoningSummary: 'auto',
-          ...(mappedEffort ? { reasoningEffort: mappedEffort } : {}),
-        },
-      };
-    }
-  }
-  return undefined;
-}
-
 export function normalizeAnthropicBridgeRequest(
   rawBody: unknown,
   target: ResolvedModelTarget,
-  thoughtSignatureCache: ReadonlyMap<string, string>,
+  sessionOrCache?: BridgeAdapterSessionState | ReadonlyMap<string, string>,
 ): NormalizedBridgeRequest {
   if (!isRecord(rawBody)) {
     throw new BridgeRequestError(
@@ -528,20 +467,23 @@ export function normalizeAnthropicBridgeRequest(
       'Request body must be a JSON object.',
     );
   }
+  const adapter =
+    target.protocol !== 'anthropic-messages' ? getProviderAdapter(target.protocol) : undefined;
+  const isLegacyCache = (
+    value: BridgeAdapterSessionState | ReadonlyMap<string, string> | undefined,
+  ): value is ReadonlyMap<string, string> => value instanceof Map;
+  const sessionState: BridgeAdapterSessionState | undefined = isLegacyCache(sessionOrCache)
+    ? adapter?.createBridgeSessionState?.(sessionOrCache)
+    : (sessionOrCache ?? adapter?.createBridgeSessionState?.());
   const topSystem = extractSystemPrompt(rawBody.system);
   const extraSystemParts: string[] = [];
-  const messages = convertAnthropicMessages(
-    rawBody.messages,
-    target,
-    thoughtSignatureCache,
-    extraSystemParts,
-  );
+  const messages = convertAnthropicMessages(rawBody.messages, sessionState, extraSystemParts);
   const systemParts = [topSystem, ...extraSystemParts].filter(
     (part): part is string => typeof part === 'string' && part.length > 0,
   );
   const system = systemParts.length > 0 ? systemParts.join('\n\n') : undefined;
   const tools = convertAnthropicTools(rawBody.tools, target.protocol);
-  const toolChoice = convertToolChoice(rawBody.tool_choice, Boolean(tools));
+  const baseToolChoice = convertToolChoice(rawBody.tool_choice, Boolean(tools));
   const rawMax =
     typeof rawBody.max_tokens === 'number' &&
     Number.isFinite(rawBody.max_tokens) &&
@@ -555,7 +497,15 @@ export function normalizeAnthropicBridgeRequest(
   const stopSequences = Array.isArray(rawBody.stop_sequences)
     ? rawBody.stop_sequences.filter((item): item is string => typeof item === 'string')
     : undefined;
-  const providerOptions = buildProviderOptions(rawBody, target);
+  const overrides = adapter?.buildBridgeRequestOverrides?.({
+    rawBody,
+    target,
+    toolChoice: baseToolChoice,
+  });
+  const effectiveToolChoice =
+    overrides?.toolChoiceOverride === null
+      ? undefined
+      : (overrides?.toolChoiceOverride ?? baseToolChoice);
 
   return {
     modelId: typeof rawBody.model === 'string' && rawBody.model ? rawBody.model : target.rawModelId,
@@ -563,12 +513,14 @@ export function normalizeAnthropicBridgeRequest(
     ...(system !== undefined ? { system } : {}),
     messages,
     ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
-    ...(typeof rawBody.temperature === 'number' ? { temperature: rawBody.temperature } : {}),
-    ...(typeof rawBody.top_p === 'number' ? { topP: rawBody.top_p } : {}),
+    ...(!overrides?.omitTemperature && typeof rawBody.temperature === 'number'
+      ? { temperature: rawBody.temperature }
+      : {}),
+    ...(!overrides?.omitTopP && typeof rawBody.top_p === 'number' ? { topP: rawBody.top_p } : {}),
     ...(stopSequences?.length ? { stopSequences } : {}),
     ...(tools ? { tools } : {}),
-    ...(toolChoice ? { toolChoice } : {}),
-    ...(providerOptions ? { providerOptions } : {}),
+    ...(effectiveToolChoice ? { toolChoice: effectiveToolChoice } : {}),
+    ...(overrides?.providerOptions ? { providerOptions: overrides.providerOptions } : {}),
   };
 }
 
@@ -577,9 +529,15 @@ function estimateInputTokens(rawBody: unknown): number {
   return Math.max(1, Math.ceil(serialized.length / 4));
 }
 
-function toAnthropicUsage(usage: LanguageModelUsage | undefined) {
-  const cacheRead = usage?.inputTokenDetails?.cacheReadTokens ?? 0;
-  const cacheCreation = usage?.inputTokenDetails?.cacheWriteTokens ?? 0;
+function toAnthropicUsage(
+  usage: LanguageModelUsage | undefined,
+  sessionState?: BridgeAdapterSessionState,
+  providerMetadata?: ProviderMetadata,
+) {
+  const details = sessionState?.extractUsageDetails?.(usage, providerMetadata);
+  const cacheRead = details?.cacheReadTokens ?? usage?.inputTokenDetails?.cacheReadTokens ?? 0;
+  const cacheCreation =
+    details?.cacheCreationTokens ?? usage?.inputTokenDetails?.cacheWriteTokens ?? 0;
   const inputTokens =
     usage?.inputTokenDetails?.noCacheTokens ?? Math.max(0, (usage?.inputTokens ?? 0) - cacheRead);
   const outputTokens = usage?.outputTokens ?? 0;
@@ -636,7 +594,9 @@ export async function openAnthropicBridge(
 ): Promise<AnthropicBridgeHandle> {
   signal.throwIfAborted();
   const bridgeToken = randomBytes(32).toString('hex');
-  const thoughtSignatureCache = new Map<string, string>();
+  const adapter =
+    target.protocol !== 'anthropic-messages' ? getProviderAdapter(target.protocol) : undefined;
+  const sessionState = adapter?.createBridgeSessionState?.();
   const activeControllers = new Set<AbortController>();
   const modelFactory = options.modelFactory ?? createAiSdkModel;
   const runStreamText = options.streamTextFn ?? streamText;
@@ -710,7 +670,7 @@ export async function openAnthropicBridge(
 
     try {
       const rawBody = await readJsonBody(incoming);
-      const normalized = normalizeAnthropicBridgeRequest(rawBody, target, thoughtSignatureCache);
+      const normalized = normalizeAnthropicBridgeRequest(rawBody, target, sessionState);
       const model = modelFactory(target);
       const messageId = `msg_bridge_${randomUUID()}`;
 
@@ -736,7 +696,7 @@ export async function openAnthropicBridge(
         let sawToolCalls = false;
         for (const part of result.content) {
           if (part.type === 'reasoning' && part.text) {
-            const sig = extractThoughtSignature(part.providerMetadata);
+            const sig = sessionState?.extractReasoningSignature?.(part.providerMetadata);
             content.push({
               type: 'thinking',
               thinking: part.text,
@@ -746,8 +706,7 @@ export async function openAnthropicBridge(
             content.push({ type: 'text', text: part.text });
           } else if (part.type === 'tool-call') {
             sawToolCalls = true;
-            const sig = extractThoughtSignature(part.providerMetadata);
-            if (sig) thoughtSignatureCache.set(part.toolCallId, sig);
+            sessionState?.observeToolMetadata?.(part.toolCallId, part.providerMetadata);
             content.push({
               type: 'tool_use',
               id: part.toolCallId,
@@ -767,7 +726,11 @@ export async function openAnthropicBridge(
             content,
             stop_reason: mapAiSdkFinishReason(result.finishReason, sawToolCalls),
             stop_sequence: null,
-            usage: toAnthropicUsage(result.totalUsage ?? result.usage),
+            usage: toAnthropicUsage(
+              result.totalUsage ?? result.usage,
+              sessionState,
+              result.providerMetadata,
+            ),
           },
           requestId,
         );
@@ -888,8 +851,7 @@ export async function openAnthropicBridge(
         if (part.type === 'tool-input-start') {
           ensureSseStarted();
           closeActiveBlock();
-          const sig = extractThoughtSignature(part.providerMetadata);
-          if (sig) thoughtSignatureCache.set(part.id, sig);
+          sessionState?.observeToolMetadata?.(part.id, part.providerMetadata);
           const index = nextBlockIndex++;
           activeBlock = { index, type: 'tool_use', id: part.id };
           openToolBlocks.set(part.id, { index, emittedDelta: false, closed: false });
@@ -922,8 +884,7 @@ export async function openAnthropicBridge(
         }
 
         if (part.type === 'tool-input-end') {
-          const sig = extractThoughtSignature(part.providerMetadata);
-          if (sig) thoughtSignatureCache.set(part.id, sig);
+          sessionState?.observeToolMetadata?.(part.id, part.providerMetadata);
           const entry = openToolBlocks.get(part.id);
           if (entry && entry.emittedDelta && activeBlock?.id === part.id) {
             closeActiveBlock();
@@ -934,8 +895,7 @@ export async function openAnthropicBridge(
         if (part.type === 'tool-call') {
           ensureSseStarted();
           sawToolUse = true;
-          const sig = extractThoughtSignature(part.providerMetadata);
-          if (sig) thoughtSignatureCache.set(part.toolCallId, sig);
+          sessionState?.observeToolMetadata?.(part.toolCallId, part.providerMetadata);
           const existing = openToolBlocks.get(part.toolCallId);
           if (existing) {
             if (!existing.emittedDelta && !existing.closed) {
@@ -984,13 +944,17 @@ export async function openAnthropicBridge(
         if (part.type === 'finish') {
           ensureSseStarted();
           closeActiveBlock();
+          const finishMeta =
+            'providerMetadata' in part
+              ? (part.providerMetadata as ProviderMetadata | undefined)
+              : undefined;
           writeSseEvent(outgoing, 'message_delta', {
             type: 'message_delta',
             delta: {
               stop_reason: mapAiSdkFinishReason(part.finishReason, sawToolUse),
               stop_sequence: null,
             },
-            usage: toAnthropicUsage(part.totalUsage),
+            usage: toAnthropicUsage(part.totalUsage, sessionState, finishMeta),
           });
           writeSseEvent(outgoing, 'message_stop', { type: 'message_stop' });
           emittedStop = true;

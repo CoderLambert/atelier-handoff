@@ -1,12 +1,13 @@
 /**
  * @file 定义多 ProviderEndpoint 与独立联网搜索配置契约、协议枚举及端点安全校验。
- * @implementation 支持 Anthropic Messages、OpenAI Chat/Responses 与 Google Gemini 协议、多鉴权方式、模型发现模式及独立搜索配置（SearXNG/Tavily/Brave/自动/模型托管），确保外网端点强制 HTTPS 且不含内嵌凭据。
- * @updated 2026-12-01T17:02:00-08:00
+ * @implementation 支持 Anthropic Messages、DeepSeek、OpenAI Chat/Responses 与 Google Gemini 协议、多鉴权方式、模型发现模式及独立搜索配置（SearXNG/Tavily/Brave/自动/模型托管），确保外网端点强制 HTTPS 且不含内嵌凭据。
+ * @updated 2026-12-01T19:22:00-08:00
  */
 import { z } from 'zod';
 
 export const providerProtocols = [
   'anthropic-messages',
+  'deepseek',
   'openai-chat',
   'openai-responses',
   'google-gemini',

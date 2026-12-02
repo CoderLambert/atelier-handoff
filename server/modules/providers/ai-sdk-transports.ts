@@ -1,10 +1,8 @@
 /**
- * @file 提供基于 Vercel AI SDK 的 Google Gemini 与 OpenAI Responses 传输层、模型工厂及 JSON Schema 清洗工具。
- * @implementation 统一构造 @ai-sdk/google 与 @ai-sdk/openai 模型实例，实现单轮 LlmTransport（GoogleGeminiTransport / OpenAIResponsesTransport）与 Gemini Schema 清洗，避免 Zod 4 转换问题。
- * @updated 2026-12-01T03:45:00-06:00
+ * @file 提供基于 Vercel AI SDK 的多厂商模型工厂、JSON Schema 归一化与单轮 LlmTransport 实现。
+ * @implementation 通过 ProviderAdapter 注册表统一分发模型实例化、Schema 清洗与单轮推理参数，实现 GoogleGeminiTransport、OpenAIResponsesTransport 与 DeepSeekTransport，避免厂商逻辑耦合。
+ * @updated 2026-12-01T19:25:00-08:00
  */
-import { createGoogleGenerativeAI, type GoogleGenerativeAIProvider } from '@ai-sdk/google';
-import { createOpenAI, type OpenAIProvider } from '@ai-sdk/openai';
 import {
   APICallError,
   generateText,
@@ -19,8 +17,16 @@ import {
   type ToolSet,
 } from 'ai';
 import { z } from 'zod';
-import type { ReasoningEffort } from '../../../shared/types.js';
 import { redactSecrets } from '../../secret-redaction.js';
+import { createDeepSeekProvider, normalizeDeepSeekBaseUrl } from './adapters/deepseek.js';
+import {
+  createGoogleProvider,
+  normalizeGoogleBaseUrl,
+  sanitizeJsonSchemaForGemini,
+} from './adapters/google-gemini.js';
+import { createOpenAiProvider, normalizeOpenAiBaseUrl } from './adapters/openai-common.js';
+import { getProviderAdapter } from './adapters/registry.js';
+import type { AiSdkBridgeProtocol } from './adapters/types.js';
 import type { ProviderProtocol, ResolvedModelTarget } from './resolver.js';
 import {
   LlmError,
@@ -33,170 +39,29 @@ import {
   type LlmUsage,
 } from './transport-types.js';
 
-const GEMINI_UNSUPPORTED_SCHEMA_KEYS = new Set([
-  '$schema',
-  '$id',
-  '$defs',
-  '$ref',
-  '$comment',
-  'definitions',
-  'additionalProperties',
-  'patternProperties',
-  'propertyNames',
-  'default',
-  'examples',
-  'exclusiveMinimum',
-  'exclusiveMaximum',
-  'minProperties',
-  'maxProperties',
-  'uniqueItems',
-  'contentEncoding',
-  'contentMediaType',
-  'readOnly',
-  'writeOnly',
-  'deprecated',
-]);
-
-function normalizeBaseUrl(rawUrl: string): string | undefined {
-  try {
-    const parsed = new URL(rawUrl);
-    if (
-      !['http:', 'https:'].includes(parsed.protocol) ||
-      parsed.username ||
-      parsed.password ||
-      parsed.search ||
-      parsed.hash
-    ) {
-      return undefined;
-    }
-    return parsed.href.replace(/\/+$/u, '');
-  } catch {
-    return undefined;
-  }
-}
-
-export function normalizeGoogleBaseUrl(rawUrl: string): string | undefined {
-  const normalized = normalizeBaseUrl(rawUrl);
-  if (!normalized) return undefined;
-  const parsed = new URL(normalized);
-  const trimmedPath = parsed.pathname.replace(/\/+$/u, '');
-  if (!trimmedPath || trimmedPath === '/') {
-    parsed.pathname = '/v1beta';
-  } else if (!/\/v1(?:beta|alpha)?$/u.test(trimmedPath)) {
-    parsed.pathname = `${trimmedPath}/v1beta`;
-  }
-  return parsed.href.replace(/\/+$/u, '');
-}
-
-export function normalizeOpenAiBaseUrl(rawUrl: string): string | undefined {
-  const normalized = normalizeBaseUrl(rawUrl);
-  if (!normalized) return undefined;
-  const parsed = new URL(normalized);
-  const trimmedPath = parsed.pathname.replace(/\/+$/u, '');
-  if (!trimmedPath || trimmedPath === '/') {
-    parsed.pathname = '/v1';
-  }
-  return parsed.href.replace(/\/+$/u, '');
-}
-
-export function createGoogleProvider(target: ResolvedModelTarget): GoogleGenerativeAIProvider {
-  const baseURL = normalizeGoogleBaseUrl(target.baseUrl);
-  if (!baseURL) {
-    throw new LlmError('invalid-endpoint', 'Google Gemini 网关地址无效。');
-  }
-  return createGoogleGenerativeAI({
-    baseURL,
-    apiKey: target.authScheme === 'none' ? '' : target.token || 'unused',
-  });
-}
-
-export function createOpenAiProvider(target: ResolvedModelTarget): OpenAIProvider {
-  const baseURL = normalizeOpenAiBaseUrl(target.baseUrl);
-  if (!baseURL) {
-    throw new LlmError('invalid-endpoint', 'OpenAI 网关地址无效。');
-  }
-  const extraHeaders =
-    target.authScheme === 'x-api-key' && target.token ? { 'x-api-key': target.token } : undefined;
-  return createOpenAI({
-    baseURL,
-    apiKey: target.authScheme === 'none' ? '' : target.token || 'unused',
-    ...(extraHeaders ? { headers: extraHeaders } : {}),
-  });
-}
+export {
+  createDeepSeekProvider,
+  createGoogleProvider,
+  createOpenAiProvider,
+  normalizeDeepSeekBaseUrl,
+  normalizeGoogleBaseUrl,
+  normalizeOpenAiBaseUrl,
+  sanitizeJsonSchemaForGemini,
+};
 
 export function createAiSdkModel(
   target: ResolvedModelTarget,
   overrideModelId?: string,
 ): LanguageModel {
-  const modelId = overrideModelId || target.upstreamModelId;
-  if (target.protocol === 'google-gemini') {
-    return createGoogleProvider(target)(modelId);
-  }
-  if (target.protocol === 'openai-responses') {
-    return createOpenAiProvider(target).responses(modelId);
-  }
-  if (target.protocol === 'openai-chat') {
-    return createOpenAiProvider(target).chat(modelId);
-  }
-  throw new LlmError('invalid-endpoint', `不支持通过 AI SDK 桥接的协议：${target.protocol}`);
-}
-
-function sanitizeSchemaNodeForGemini(node: unknown): unknown {
-  if (Array.isArray(node)) {
-    return node.map((item) => sanitizeSchemaNodeForGemini(item));
-  }
-  if (!node || typeof node !== 'object') {
-    return node;
-  }
-  const record = node as Record<string, unknown>;
-  const cleaned: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(record)) {
-    if (GEMINI_UNSUPPORTED_SCHEMA_KEYS.has(key)) continue;
-    if (key === 'const') {
-      cleaned.enum = [value];
-      continue;
-    }
-    if (key === 'type' && Array.isArray(value)) {
-      const nonNull = value.filter(
-        (item): item is string => typeof item === 'string' && item !== 'null',
-      );
-      cleaned.type = nonNull[0] ?? 'string';
-      if (value.includes('null')) cleaned.nullable = true;
-      continue;
-    }
-    if (key === 'properties' && value && typeof value === 'object' && !Array.isArray(value)) {
-      const props: Record<string, unknown> = {};
-      for (const [propName, propSchema] of Object.entries(value as Record<string, unknown>)) {
-        props[propName] = sanitizeSchemaNodeForGemini(propSchema);
-      }
-      cleaned.properties = props;
-      continue;
-    }
-    cleaned[key] = sanitizeSchemaNodeForGemini(value);
-  }
-  if (cleaned.type === 'object' && cleaned.properties === undefined) {
-    cleaned.properties = {};
-  }
-  return cleaned;
-}
-
-export function sanitizeJsonSchemaForGemini(schema: unknown): JSONSchema7 {
-  const base =
-    schema && typeof schema === 'object' && !Array.isArray(schema)
-      ? (sanitizeSchemaNodeForGemini(schema) as Record<string, unknown>)
-      : {};
-  if (base.type === undefined) {
-    base.type = 'object';
-  }
-  if (base.type === 'object' && base.properties === undefined) {
-    base.properties = {};
-  }
-  return base as JSONSchema7;
+  return getProviderAdapter(target.protocol).createModel(target, overrideModelId);
 }
 
 export function normalizeToolSchema(schema: unknown, protocol: ProviderProtocol): JSONSchema7 {
-  if (protocol === 'google-gemini') {
-    return sanitizeJsonSchemaForGemini(schema);
+  if (protocol !== 'anthropic-messages') {
+    const adapter = getProviderAdapter(protocol);
+    if (adapter.normalizeToolSchema) {
+      return adapter.normalizeToolSchema(schema);
+    }
   }
   if (schema && typeof schema === 'object' && !Array.isArray(schema)) {
     const record = { ...(schema as Record<string, unknown>) };
@@ -238,11 +103,6 @@ export function redactTokenAndSecrets(message: string, token?: string): string {
     sanitized = sanitized.split(token).join('[REDACTED]');
   }
   return sanitized;
-}
-
-function mapOpenAiEffort(effort: ReasoningEffort): 'low' | 'medium' | 'high' {
-  if (effort === 'xhigh' || effort === 'max') return 'high';
-  return effort;
 }
 
 const simpleBlockSchema = z.union([
@@ -334,10 +194,11 @@ function convertSimpleToolChoice(
 }
 
 async function sendViaAiSdk(
-  protocol: 'google-gemini' | 'openai-responses',
+  protocol: AiSdkBridgeProtocol,
   request: LlmRequest,
 ): Promise<LlmResponse> {
-  const model = createAiSdkModel(request.target);
+  const adapter = getProviderAdapter(protocol);
+  const model = adapter.createModel(request.target);
   const messages = convertSimpleMessages(request.messages);
   const tools = convertSimpleTools(request.tools, protocol);
   const toolChoice = convertSimpleToolChoice(request.toolChoice, Boolean(tools));
@@ -345,11 +206,7 @@ async function sendViaAiSdk(
     request.target.profile.maxOutputTokens !== undefined
       ? Math.min(request.maxTokens, request.target.profile.maxOutputTokens)
       : request.maxTokens;
-
-  const providerOptions =
-    protocol === 'openai-responses' && request.effort && request.taskKind === 'reasoning'
-      ? { openai: { reasoningEffort: mapOpenAiEffort(request.effort) } }
-      : undefined;
+  const providerOptions = adapter.buildSingleTurnProviderOptions?.(request);
 
   let result;
   try {
@@ -437,5 +294,13 @@ export class OpenAIResponsesTransport implements LlmTransport {
 
   send(request: LlmRequest): Promise<LlmResponse> {
     return sendViaAiSdk('openai-responses', request);
+  }
+}
+
+export class DeepSeekTransport implements LlmTransport {
+  readonly protocol: ProviderProtocol = 'deepseek';
+
+  send(request: LlmRequest): Promise<LlmResponse> {
+    return sendViaAiSdk('deepseek', request);
   }
 }

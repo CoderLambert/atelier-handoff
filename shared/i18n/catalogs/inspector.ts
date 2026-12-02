@@ -468,6 +468,7 @@ export const inspector = {
   'settings.providerName': ['显示名称', 'Display name'],
   'settings.providerProtocol': ['通信协议', 'Protocol'],
   'settings.providerProtocolAnthropic': ['Anthropic Messages', 'Anthropic Messages'],
+  'settings.providerProtocolDeepSeek': ['DeepSeek', 'DeepSeek'],
   'settings.providerProtocolOpenAI': ['OpenAI Chat Completions', 'OpenAI Chat Completions'],
   'settings.providerProtocolOpenAIResponses': ['OpenAI Responses', 'OpenAI Responses'],
   'settings.providerProtocolGoogleGemini': ['Google Gemini', 'Google Gemini'],

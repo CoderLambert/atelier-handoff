@@ -2240,3 +2240,46 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.transcript-thinking {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.transcript-thinking-toggle {
+  color: var(--ui-muted-foreground);
+  gap: 6px;
+}
+
+.transcript-thinking[data-streaming] .transcript-thinking-toggle {
+  color: var(--ui-primary);
+}
+
+.transcript-thinking-icon,
+.transcript-thinking-chevron {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.transcript-thinking-chevron {
+  transition: transform 0.15s ease;
+}
+
+.transcript-thinking-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.transcript-thinking-body {
+  width: 100%;
+  min-width: 0;
+  border-inline-start: 2px solid var(--ui-border);
+  padding-inline-start: 12px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
