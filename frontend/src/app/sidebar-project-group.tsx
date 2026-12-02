@@ -1,7 +1,7 @@
 /**
  * @file 记忆化渲染侧栏单个项目分组及其标题拖拽控制。
- * @implementation 复用 SidebarSessionGroupBody 处理列表渲染与渐进折叠，仅高亮当前活跃项目标题并由父级托管项目拖拽清理。
- * @updated 2026-12-02T03:45:00-06:00
+ * @implementation 复用 SidebarSessionGroupBody 处理排序、渐进折叠与相对时间透传，收敛为 agy 极简项目标题与空状态层次。
+ * @updated 2026-12-02T04:24:00-06:00
  */
 import { memo, useEffect, useMemo, useState, type DragEvent } from 'react';
 import { ChevronDown, ChevronRight, FolderOpen, Plus } from 'lucide-react';
@@ -9,9 +9,10 @@ import type { Run, RunStatus, Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import {
-  applySessionOrder,
   sliceVisibleSessionNodes,
+  sortSessionNodes,
   type DropPosition,
+  type SidebarSessionSort,
 } from '@/features/sidebar/sidebar-preferences';
 import type { ProjectSessionGroup } from './session-tree';
 import { SidebarSessionGroupBody } from './sidebar-session-group-body';
@@ -28,6 +29,10 @@ export interface SidebarProjectGroupProps {
   readonly activeProjectId: string | undefined;
   readonly sessionsLoaded: boolean;
   readonly visibleLimit: number;
+  readonly showAllSessions: boolean;
+  readonly sessionSort: SidebarSessionSort;
+  readonly autoPinActive: boolean;
+  readonly showRelativeTime: boolean;
   readonly listExpanded: boolean;
   readonly manualOrder: readonly string[] | undefined;
   readonly activeSessionIds: ReadonlySet<string>;
@@ -80,6 +85,10 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
   activeProjectId,
   sessionsLoaded,
   visibleLimit,
+  showAllSessions,
+  sessionSort,
+  autoPinActive,
+  showRelativeTime,
   listExpanded,
   manualOrder,
   activeSessionIds,
@@ -112,7 +121,7 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
   onMoveSession,
   onResetGroupOrder,
 }: SidebarProjectGroupProps) {
-  const { t } = useUiTranslation('navigation');
+  const { t, locale } = useUiTranslation('navigation');
   const [dragging, setDragging] = useState(false);
   const [dropPosition, setDropPosition] = useState<DropPosition | null>(null);
 
@@ -122,21 +131,43 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
   }, [dragClearSeq]);
 
   const orderedNodes = useMemo(
-    () => applySessionOrder(group.nodes, manualOrder),
-    [group.nodes, manualOrder],
+    () =>
+      sortSessionNodes(group.nodes, {
+        sortBy: sessionSort,
+        manualOrder,
+        autoPinActive,
+        activeSessionIds,
+        selected,
+        locale,
+      }),
+    [group.nodes, sessionSort, manualOrder, autoPinActive, activeSessionIds, selected, locale],
   );
-  const manualSet = useMemo(() => new Set(manualOrder ?? []), [manualOrder]);
+  const manualSet = useMemo(
+    () => (sessionSort === 'manual' ? new Set(manualOrder ?? []) : new Set<string>()),
+    [sessionSort, manualOrder],
+  );
   const { visibleNodes, hiddenCount, selectedPath, canCollapse, overflowSelectedId } = useMemo(
     () =>
       sliceVisibleSessionNodes(orderedNodes, {
         limit: visibleLimit,
+        showAll: showAllSessions,
         expanded: listExpanded,
         filter,
         selected,
         activeSessionIds,
-        manualOrder,
+        manualOrder: sessionSort === 'manual' ? manualOrder : undefined,
       }),
-    [orderedNodes, visibleLimit, listExpanded, filter, selected, activeSessionIds, manualOrder],
+    [
+      orderedNodes,
+      visibleLimit,
+      showAllSessions,
+      listExpanded,
+      filter,
+      selected,
+      activeSessionIds,
+      sessionSort,
+      manualOrder,
+    ],
   );
   const visibleRootIds = useMemo(() => orderedNodes.map((node) => node.session.id), [orderedNodes]);
 
@@ -195,14 +226,6 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
 
   const beforeList = (
     <>
-      {group.archivedCount > 0 ? (
-        <p className="sidebar-archive-summary">
-          {t('sidebar.archivedSessions', {
-            count: group.archivedCount,
-            countText: numberFormat.format(group.archivedCount),
-          })}
-        </p>
-      ) : null}
       {group.project && !group.project.available ? (
         <p className="sidebar-project-empty">{t('sidebar.projectUnavailable')}</p>
       ) : null}
@@ -242,7 +265,9 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
           <Chevron aria-hidden="true" />
           <FolderOpen aria-hidden="true" />
           <span className="truncate">{projectTitle}</span>
-          <span className="sidebar-project-count">{numberFormat.format(group.sessionCount)}</span>
+          {group.sessionCount > 0 ? (
+            <span className="sidebar-project-count">{numberFormat.format(group.sessionCount)}</span>
+          ) : null}
         </button>
         {canCreate ? (
           <Button
@@ -269,7 +294,8 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
         overflowSelectedId={overflowSelectedId}
         selectedPath={selectedPath}
         manualSet={manualSet}
-        hasManualOrder={Boolean(manualOrder?.length)}
+        hasManualOrder={sessionSort === 'manual' && Boolean(manualOrder?.length)}
+        showRelativeTime={showRelativeTime}
         activeSessionDrag={activeSessionDrag}
         dragClearSeq={dragClearSeq}
         selected={selected}

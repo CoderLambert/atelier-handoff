@@ -1,23 +1,29 @@
 /**
- * @file 复用项目分组与独立会话分组的公共会话列表体（排序、渐进折叠、树渲染与底部展开/重置）。
- * @implementation 消除 sidebar-project-group 与 sidebar-standalone-group 的重复列表逻辑，统一维护排序、折叠与无障碍重排接线。
- * @updated 2026-12-02T03:45:00-06:00
+ * @file 复用项目分组、状态分组、平铺列表与独立会话分组的公共会话列表体。
+ * @implementation 统一处理渐进折叠、agy 风格轻量「查看全部 (N)」展开条、相对时间与项目副标题透传及无障碍重排接线。
+ * @updated 2026-12-02T04:22:00-06:00
  */
 import { memo, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import type { DropPosition } from '@/features/sidebar/sidebar-preferences';
 import type { SessionNode } from './session-tree';
 import type { SessionAction } from './sidebar-session-menu';
-import { SidebarSessionRow, type ActiveSessionDrag } from './sidebar-session-row';
+import {
+  SidebarSessionRow,
+  type ActiveSessionDrag,
+  type SessionProjectSubtitle,
+} from './sidebar-session-row';
 
 export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
   groupId,
   groupDomId,
   title,
   expanded,
+  flat = false,
   visibleNodes,
   visibleRootIds,
   hiddenCount,
@@ -26,6 +32,8 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
   selectedPath,
   manualSet,
   hasManualOrder,
+  showRelativeTime = true,
+  resolveProjectSubtitle,
   activeSessionDrag,
   dragClearSeq,
   selected,
@@ -55,6 +63,7 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
   groupDomId: string;
   title: string;
   expanded: boolean;
+  flat?: boolean;
   visibleNodes: readonly SessionNode[];
   visibleRootIds: readonly string[];
   hiddenCount: number;
@@ -63,6 +72,8 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
   selectedPath: readonly string[];
   manualSet: ReadonlySet<string>;
   hasManualOrder: boolean;
+  showRelativeTime?: boolean;
+  resolveProjectSubtitle?: (session: Session) => SessionProjectSubtitle | undefined;
   activeSessionDrag: ActiveSessionDrag | null;
   dragClearSeq: number;
   selected: string | undefined;
@@ -101,7 +112,11 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
 }) {
   const { t } = useUiTranslation('navigation');
   return (
-    <div id={groupDomId} className="sidebar-group-body" hidden={!expanded}>
+    <div
+      id={groupDomId}
+      className={cn('sidebar-group-body', flat && 'sidebar-group-body-flat')}
+      hidden={!expanded}
+    >
       {beforeList}
       {visibleNodes.length > 0 ? (
         <ul className="history-tree" aria-label={t('sidebar.sessionTree', { title })}>
@@ -112,6 +127,8 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
               groupId={groupId}
               pinned={manualSet.has(node.session.id)}
               overflowSelected={overflowSelectedId === node.session.id}
+              showRelativeTime={showRelativeTime}
+              resolveProjectSubtitle={resolveProjectSubtitle}
               canMoveUp={index > 0}
               canMoveDown={index < visibleNodes.length - 1}
               activeSessionDrag={activeSessionDrag}
@@ -147,29 +164,23 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
       {hiddenCount > 0 || canCollapse || hasManualOrder ? (
         <div className="sidebar-group-footer">
           {hiddenCount > 0 ? (
-            <Button
+            <button
               type="button"
-              size="sm"
-              variant="ghost"
-              className="sidebar-expand-more"
+              className="sidebar-see-all"
               onClick={() => onToggleListExpanded(groupId)}
             >
-              <ChevronDown aria-hidden="true" />
-              <span>
-                {t('sidebar.showMoreSessions', { countText: numberFormat.format(hiddenCount) })}
-              </span>
-            </Button>
+              {t('sidebar.showMoreSessions', {
+                countText: numberFormat.format(visibleRootIds.length),
+              })}
+            </button>
           ) : canCollapse ? (
-            <Button
+            <button
               type="button"
-              size="sm"
-              variant="ghost"
-              className="sidebar-expand-more"
+              className="sidebar-see-all"
               onClick={() => onToggleListExpanded(groupId)}
             >
-              <ChevronUp aria-hidden="true" />
-              <span>{t('sidebar.collapseSessions')}</span>
-            </Button>
+              {t('sidebar.collapseSessions')}
+            </button>
           ) : null}
           {hasManualOrder ? (
             <Button

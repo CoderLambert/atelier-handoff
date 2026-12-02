@@ -1,10 +1,20 @@
 /**
  * @file 记忆化渲染侧栏单条会话及分支树节点。
- * @implementation 消费父级托管的拖拽状态与清理信号以防取消拖拽残留指示线，固定标记采用不透明主色并通过菜单提供单指针排序替代。
- * @updated 2026-12-02T03:45:00-06:00
+ * @implementation 支持 agy 风格单行紧凑与双行项目副标题两种模式、定时任务专属微标、相对时间开关与父级托管拖拽排序。
+ * @updated 2026-12-02T04:22:00-06:00
  */
 import { memo, useEffect, useState, type DragEvent } from 'react';
-import { Archive, ChevronDown, ChevronRight, GitBranch, History, Pin } from 'lucide-react';
+import {
+  Archive,
+  CalendarClock,
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  GitBranch,
+  History,
+  MessageSquare,
+  Pin,
+} from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
@@ -21,11 +31,18 @@ export interface ActiveSessionDrag {
   readonly sessionId: string;
 }
 
+export interface SessionProjectSubtitle {
+  readonly label: string;
+  readonly standalone: boolean;
+}
+
 export interface SidebarSessionRowProps {
   readonly node: SessionNode;
   readonly groupId?: string;
   readonly pinned?: boolean;
   readonly overflowSelected?: boolean;
+  readonly showRelativeTime?: boolean;
+  readonly resolveProjectSubtitle?: (session: Session) => SessionProjectSubtitle | undefined;
   readonly canMoveUp?: boolean;
   readonly canMoveDown?: boolean;
   readonly activeSessionDrag?: ActiveSessionDrag | null;
@@ -57,6 +74,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   groupId,
   pinned = false,
   overflowSelected = false,
+  showRelativeTime = true,
+  resolveProjectSubtitle,
   canMoveUp = false,
   canMoveDown = false,
   activeSessionDrag = null,
@@ -93,16 +112,19 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
 
   const active = bySession.get(session.id);
   const archived = session.status === 'archived';
+  const scheduled = session.origin === 'schedule';
   const unseen = selected === session.id ? undefined : unseenOutcomes[session.id];
   const status = active?.status ?? unseen ?? 'idle';
   const statusLabel = runStatus[status] ?? t('status.idle');
   const updatedAt = new Date(session.updatedAt);
+  const subtitle = resolveProjectSubtitle?.(session);
   const branchLabel = priorVersion
     ? t('session.priorVersion')
     : session.fork && !session.fork.kind
       ? t('session.branch')
       : undefined;
   const BranchIcon = priorVersion ? History : GitBranch;
+  const SubtitleIcon = subtitle?.standalone ? MessageSquare : Folder;
   const dot =
     archived || status === 'idle' ? null : (
       <span className="sidebar-session-status" title={statusLabel} aria-hidden="true" />
@@ -161,6 +183,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
     setDropPosition(null);
   };
 
+  const showMeta = Boolean(branchLabel || archived || showRelativeTime);
+
   return (
     <li data-session-node={session.id} data-overflow-selected={overflowSelected || undefined}>
       <div
@@ -169,6 +193,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
         data-status={archived ? undefined : status}
         data-has-children={hasChildren || undefined}
         data-has-status={Boolean(dot) || undefined}
+        data-multiline={Boolean(subtitle) || undefined}
+        data-scheduled={scheduled || undefined}
         data-dragging={dragging || undefined}
         data-drop-position={dropPosition ?? undefined}
         draggable={canDrag}
@@ -205,35 +231,51 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
           onClick={() => onSession(session.id)}
         >
           {hasChildren ? null : dot}
-          <span className="history-title-wrap">
-            {pinned ? (
-              <span className="sidebar-session-pin" title={t('sidebar.pinnedSession')}>
-                <Pin aria-hidden="true" />
-                <span className="sr-only">{t('sidebar.pinnedSession')}</span>
+          <span className="history-item-main">
+            <span className="history-title-wrap">
+              {pinned ? (
+                <span className="sidebar-session-pin" title={t('sidebar.pinnedSession')}>
+                  <Pin aria-hidden="true" />
+                  <span className="sr-only">{t('sidebar.pinnedSession')}</span>
+                </span>
+              ) : null}
+              {scheduled ? (
+                <span className="sidebar-session-schedule-badge" title={t('session.scheduled')}>
+                  <CalendarClock aria-hidden="true" />
+                  <span className="sr-only">{t('session.scheduled')}</span>
+                </span>
+              ) : null}
+              <span className="history-title truncate" title={session.title}>
+                {session.title}
               </span>
-            ) : null}
-            <span className="history-title truncate" title={session.title}>
-              {session.title}
             </span>
-          </span>
-          <span className="history-meta">
-            {branchLabel ? (
-              <span className="history-meta-icon" title={branchLabel}>
-                <BranchIcon aria-hidden="true" />
-                <span className="sr-only">{branchLabel}</span>
+            {subtitle ? (
+              <span className="sidebar-session-subtitle" title={subtitle.label}>
+                <SubtitleIcon aria-hidden="true" />
+                <span className="truncate">{subtitle.label}</span>
               </span>
             ) : null}
-            {archived ? (
-              <span className="history-meta-icon" title={t('session.archived')}>
-                <Archive aria-hidden="true" />
-                <span className="sr-only">{t('session.archived')}</span>
-              </span>
-            ) : (
-              <time dateTime={session.updatedAt} title={updatedAt.toLocaleString(locale)}>
-                {formatSessionTime(updatedAt, now, locale)}
-              </time>
-            )}
           </span>
+          {showMeta ? (
+            <span className="history-meta">
+              {branchLabel ? (
+                <span className="history-meta-icon" title={branchLabel}>
+                  <BranchIcon aria-hidden="true" />
+                  <span className="sr-only">{branchLabel}</span>
+                </span>
+              ) : null}
+              {archived ? (
+                <span className="history-meta-icon" title={t('session.archived')}>
+                  <Archive aria-hidden="true" />
+                  <span className="sr-only">{t('session.archived')}</span>
+                </span>
+              ) : showRelativeTime ? (
+                <time dateTime={session.updatedAt} title={updatedAt.toLocaleString(locale)}>
+                  {formatSessionTime(updatedAt, now, locale)}
+                </time>
+              ) : null}
+            </span>
+          ) : null}
           {archived ? null : <span className="sr-only">{statusLabel}</span>}
         </button>
         {onSessionAction ? (
@@ -263,6 +305,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
                 <SidebarSessionRow
                   key={child.session.id}
                   node={child}
+                  showRelativeTime={showRelativeTime}
+                  resolveProjectSubtitle={resolveProjectSubtitle}
                   selected={selected}
                   selectedPath={selectedPath}
                   filter={filter}

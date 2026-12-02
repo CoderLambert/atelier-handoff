@@ -1,7 +1,7 @@
 /**
- * @file 定义工作台侧栏及会话菜单的样式。
- * @implementation 严格遵循 DESIGN.md 设计令牌（48px 顶栏、4px 栅格、--radius-md/lg、--ui-selected 统一选中态与 WCAG AA 文字对比度），覆盖双组主导航、项目轨道、拖拽落点与折叠图标轨。
- * @updated 2026-12-02T03:46:00-06:00
+ * @file 定义工作台侧栏、列表顶栏、级联视图控制菜单与会话行的样式。
+ * @implementation 严格遵循 DESIGN.md 设计令牌（48px 顶栏、4px 栅格、--radius-sm/md/lg、--ui-selected 统一选中态与 WCAG AA 文字对比度），覆盖 agy 极简项目层级、单/双行会话行、定时任务微标与折叠图标轨。
+ * @updated 2026-12-02T04:24:00-06:00
  */
 .atelier-sidebar {
   --sidebar-surface: var(--ui-sidebar);
@@ -222,17 +222,107 @@
   color: var(--ui-primary);
 }
 
+.sidebar-list-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 4px 4px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--ui-border-subtle) 72%, transparent);
+}
+
+.sidebar-list-header-title {
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.sidebar-list-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.atelier-sidebar .sidebar-list-header-btn {
+  position: relative;
+  width: var(--ui-size-xs);
+  height: var(--ui-size-xs);
+  min-width: var(--ui-size-xs);
+  min-height: var(--ui-size-xs);
+  border-radius: var(--radius-sm);
+  color: var(--ui-muted-foreground);
+}
+
+.atelier-sidebar .sidebar-list-header-btn:hover,
+.atelier-sidebar .sidebar-list-header-btn[data-state='open'] {
+  background: var(--sidebar-row-hover);
+  color: var(--ui-foreground);
+}
+
+.atelier-sidebar .sidebar-list-header-btn[data-active='true'] {
+  color: var(--ui-primary);
+}
+
+.atelier-sidebar .sidebar-list-header-btn > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sidebar-filter-dot {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-primary);
+}
+
+.sidebar-view-menu {
+  min-width: 224px;
+}
+
+.sidebar-view-submenu {
+  min-width: 176px;
+}
+
+.sidebar-view-menu-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--ui-primary);
+}
+
+.sidebar-view-menu-check > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sidebar-view-menu-badge {
+  margin-inline-start: auto;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-selected);
+  color: var(--ui-selected-foreground);
+  font: 600 var(--text-xs)/1.5 var(--font-mono);
+}
+
 .atelier-sidebar .history-wrap {
   min-height: 0;
-  padding: 12px 0 8px;
-  border-top: 1px solid color-mix(in srgb, var(--ui-border-subtle) 72%, transparent);
+  padding: 4px 0 8px;
 }
 
 .sidebar-empty {
   display: grid;
   justify-items: start;
   gap: 12px;
-  padding: 8px;
+  padding: 8px 12px;
 }
 
 .atelier-sidebar .sidebar-icon {
@@ -250,7 +340,7 @@
 }
 
 .sidebar-project + .sidebar-project {
-  margin-block-start: 16px;
+  margin-block-start: 12px;
 }
 
 .sidebar-project-heading {
@@ -258,7 +348,7 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  margin-block-end: 4px;
+  margin-block-end: 2px;
 }
 
 .sidebar-project-toggle {
@@ -298,11 +388,8 @@
 
 .sidebar-project-count {
   margin-inline-start: auto;
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ui-foreground) 7%, transparent);
   color: var(--ui-muted-foreground);
-  font: 500 var(--text-xs)/1.5 var(--font-mono);
+  font: 500 var(--text-xs)/1.4 var(--font-mono);
 }
 
 .atelier-sidebar .sidebar-project-new {
@@ -318,7 +405,13 @@
 .sidebar-group-body {
   margin-inline-start: 10px;
   padding-inline-start: 8px;
-  border-inline-start: 1px solid color-mix(in srgb, var(--ui-border) 60%, transparent);
+  border-inline-start: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent);
+}
+
+.sidebar-group-body-flat {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  border-inline-start: 0;
 }
 
 .sidebar-group-body[hidden] {
@@ -327,10 +420,10 @@
 
 .sidebar-project-empty,
 .sidebar-archive-summary {
-  margin: 4px 8px 8px;
+  margin: 4px 8px 6px;
   color: var(--ui-muted-foreground);
   font-size: var(--text-xs);
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .atelier-sidebar .history-tree {
@@ -414,10 +507,23 @@
   margin: 0;
   background: transparent;
   box-shadow: none;
+  text-align: start;
+}
+
+.atelier-sidebar .sidebar-session-row[data-multiline='true'] .history-item {
+  align-items: start;
+  padding-block: 6px;
 }
 
 .atelier-sidebar .sidebar-session-row[data-has-status]:not([data-has-children]) .history-item {
   padding-inline-start: 20px;
+}
+
+.history-item-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
 }
 
 .history-title-wrap {
@@ -425,6 +531,22 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+.sidebar-session-subtitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+.sidebar-session-subtitle > svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
 }
 
 .sidebar-session-pin {
@@ -436,6 +558,24 @@
 .sidebar-session-pin > svg {
   width: 12px;
   height: 12px;
+}
+
+.sidebar-session-schedule-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  background: var(--ui-info-soft);
+  border: 1px solid var(--ui-info-border);
+  color: var(--ui-info);
+}
+
+.sidebar-session-schedule-badge > svg {
+  width: 11px;
+  height: 11px;
 }
 
 .atelier-sidebar .history-title {
@@ -497,6 +637,10 @@
   height: 6px;
   border-radius: 50%;
   background: var(--session-status-color, var(--ui-muted-foreground));
+}
+
+.sidebar-session-row[data-multiline='true'] .sidebar-session-status {
+  inset-block-start: 12px;
 }
 
 .history-disclosure .sidebar-session-status {
@@ -655,31 +799,24 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  margin-block-start: 4px;
+  margin-block-start: 2px;
+  padding-inline: 8px 4px;
 }
 
-.atelier-sidebar .sidebar-expand-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--ui-size-xs);
-  padding: 0 8px;
-  border-radius: var(--radius-md);
+.sidebar-see-all {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
   color: var(--ui-muted-foreground);
   font-size: var(--text-xs);
   font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: color var(--motion-feedback) ease;
 }
 
-.atelier-sidebar .sidebar-expand-more:hover {
-  background: var(--sidebar-row-hover);
+.sidebar-see-all:hover {
   color: var(--ui-foreground);
-}
-
-.atelier-sidebar .sidebar-expand-more > svg,
-.atelier-sidebar .sidebar-reset-order > svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
 }
 
 .atelier-sidebar .sidebar-reset-order {
@@ -688,6 +825,12 @@
 
 .atelier-sidebar .sidebar-reset-order:hover {
   color: var(--ui-foreground);
+}
+
+.atelier-sidebar .sidebar-reset-order > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 
 .sidebar-project[data-dragging='true'],

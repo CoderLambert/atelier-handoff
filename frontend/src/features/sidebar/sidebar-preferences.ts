@@ -1,7 +1,7 @@
 /**
- * @file 管理侧栏每组默认显示条数、项目分组拖动顺序与分组内会话手动排序偏好。
- * @implementation 使用 localStorage 与 useSyncExternalStore 实现跨设置页与侧栏实时同步，提供纯函数排序、拖放/菜单重排与渐进折叠切片逻辑。
- * @updated 2026-12-02T03:40:00-06:00
+ * @file 管理侧栏分组、会话/项目排序、筛选条件、展示偏好与手动拖拽顺序。
+ * @implementation 使用 localStorage 与 useSyncExternalStore 实现跨设置页与侧栏实时同步，提供纯函数分组排序、自动置顶、拖放/菜单重排与渐进折叠切片逻辑。
+ * @updated 2026-12-02T04:18:00-06:00
  */
 import { useSyncExternalStore } from 'react';
 import type { ProjectSessionGroup, SessionNode } from '@/app/session-tree';
@@ -10,25 +10,59 @@ import { findSessionPath } from '@/app/session-tree';
 export const DEFAULT_SIDEBAR_VISIBLE_SESSIONS = 6;
 export const MIN_SIDEBAR_VISIBLE_SESSIONS = 1;
 export const MAX_SIDEBAR_VISIBLE_SESSIONS = 50;
+export const VISIBLE_SESSION_PRESETS = [3, 6, 10] as const;
 
 export type DropPosition = 'before' | 'after';
+export type SidebarGroupBy = 'project' | 'status' | 'none';
+export type SidebarSessionSort = 'updated' | 'created' | 'title' | 'manual';
+export type SidebarProjectSort = 'custom' | 'recent' | 'name';
+
+export interface SidebarFilterState {
+  readonly running: boolean;
+  readonly unread: boolean;
+  readonly scheduled: boolean;
+}
 
 export interface SidebarPreferences {
   readonly defaultVisibleSessions: number;
+  readonly showAllSessions: boolean;
+  readonly groupBy: SidebarGroupBy;
+  readonly sessionSort: SidebarSessionSort;
+  readonly projectSort: SidebarProjectSort;
+  readonly filters: SidebarFilterState;
+  readonly showRelativeTime: boolean;
+  readonly showProjectSubtitle: boolean;
+  readonly autoPinActive: boolean;
+  readonly archivedOnly: boolean;
   readonly projectOrder: readonly string[];
   readonly sessionOrderByGroup: Readonly<Record<string, readonly string[]>>;
 }
 
 const STORAGE_KEY = 'atelier.sidebar.preferences.v1';
 
-const DEFAULT_PREFERENCES: SidebarPreferences = {
+const DEFAULT_FILTERS: SidebarFilterState = {
+  running: false,
+  unread: false,
+  scheduled: false,
+};
+
+export const DEFAULT_SIDEBAR_PREFERENCES: SidebarPreferences = {
   defaultVisibleSessions: DEFAULT_SIDEBAR_VISIBLE_SESSIONS,
+  showAllSessions: false,
+  groupBy: 'project',
+  sessionSort: 'updated',
+  projectSort: 'custom',
+  filters: DEFAULT_FILTERS,
+  showRelativeTime: true,
+  showProjectSubtitle: true,
+  autoPinActive: false,
+  archivedOnly: false,
   projectOrder: [],
   sessionOrderByGroup: {},
 };
 
 let cachedRaw: string | null | undefined;
-let cachedPrefs: SidebarPreferences = DEFAULT_PREFERENCES;
+let cachedPrefs: SidebarPreferences = DEFAULT_SIDEBAR_PREFERENCES;
 const listeners = new Set<() => void>();
 
 export function clampVisibleSessionLimit(value: number): number {
@@ -51,17 +85,52 @@ function normalizeStringArray(raw: unknown): string[] {
   return result;
 }
 
+function parseGroupBy(raw: unknown): SidebarGroupBy {
+  return raw === 'project' || raw === 'status' || raw === 'none' ? raw : 'project';
+}
+
+function parseSessionSort(raw: unknown): SidebarSessionSort {
+  return raw === 'updated' || raw === 'created' || raw === 'title' || raw === 'manual'
+    ? raw
+    : 'updated';
+}
+
+function parseProjectSort(raw: unknown): SidebarProjectSort {
+  return raw === 'custom' || raw === 'recent' || raw === 'name' ? raw : 'custom';
+}
+
+function parseFilters(raw: unknown): SidebarFilterState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return DEFAULT_FILTERS;
+  const obj = raw as Record<string, unknown>;
+  return {
+    running: obj.running === true,
+    unread: obj.unread === true,
+    scheduled: obj.scheduled === true,
+  };
+}
+
 export function parseSidebarPreferences(raw: string | null): SidebarPreferences {
-  if (!raw) return DEFAULT_PREFERENCES;
+  if (!raw) return DEFAULT_SIDEBAR_PREFERENCES;
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return DEFAULT_PREFERENCES;
+      return DEFAULT_SIDEBAR_PREFERENCES;
     }
     const defaultVisibleSessions =
       typeof parsed.defaultVisibleSessions === 'number'
         ? clampVisibleSessionLimit(parsed.defaultVisibleSessions)
         : DEFAULT_SIDEBAR_VISIBLE_SESSIONS;
+    const showAllSessions = parsed.showAllSessions === true;
+    const groupBy = parseGroupBy(parsed.groupBy);
+    const sessionSort = parseSessionSort(parsed.sessionSort);
+    const projectSort = parseProjectSort(parsed.projectSort);
+    const filters = parseFilters(parsed.filters);
+    const showRelativeTime =
+      typeof parsed.showRelativeTime === 'boolean' ? parsed.showRelativeTime : true;
+    const showProjectSubtitle =
+      typeof parsed.showProjectSubtitle === 'boolean' ? parsed.showProjectSubtitle : true;
+    const autoPinActive = parsed.autoPinActive === true;
+    const archivedOnly = parsed.archivedOnly === true;
     const projectOrder = normalizeStringArray(parsed.projectOrder);
     const sessionOrderByGroup: Record<string, readonly string[]> = {};
     if (
@@ -76,9 +145,22 @@ export function parseSidebarPreferences(raw: string | null): SidebarPreferences 
         if (list.length > 0) sessionOrderByGroup[groupId] = list;
       }
     }
-    return { defaultVisibleSessions, projectOrder, sessionOrderByGroup };
+    return {
+      defaultVisibleSessions,
+      showAllSessions,
+      groupBy,
+      sessionSort,
+      projectSort,
+      filters,
+      showRelativeTime,
+      showProjectSubtitle,
+      autoPinActive,
+      archivedOnly,
+      projectOrder,
+      sessionOrderByGroup,
+    };
   } catch {
-    return DEFAULT_PREFERENCES;
+    return DEFAULT_SIDEBAR_PREFERENCES;
   }
 }
 
@@ -126,14 +208,106 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useSidebarPreferences(): SidebarPreferences {
-  return useSyncExternalStore(subscribe, readPreferencesSnapshot, () => DEFAULT_PREFERENCES);
+  return useSyncExternalStore(
+    subscribe,
+    readPreferencesSnapshot,
+    () => DEFAULT_SIDEBAR_PREFERENCES,
+  );
+}
+
+export function hasActiveSidebarFilters(prefs: SidebarPreferences): boolean {
+  return (
+    prefs.filters.running || prefs.filters.unread || prefs.filters.scheduled || prefs.archivedOnly
+  );
+}
+
+export function hasCustomSidebarPreferences(prefs: SidebarPreferences): boolean {
+  return (
+    prefs.defaultVisibleSessions !== DEFAULT_SIDEBAR_VISIBLE_SESSIONS ||
+    prefs.showAllSessions ||
+    prefs.groupBy !== DEFAULT_SIDEBAR_PREFERENCES.groupBy ||
+    prefs.sessionSort !== DEFAULT_SIDEBAR_PREFERENCES.sessionSort ||
+    prefs.projectSort !== DEFAULT_SIDEBAR_PREFERENCES.projectSort ||
+    hasActiveSidebarFilters(prefs) ||
+    !prefs.showRelativeTime ||
+    !prefs.showProjectSubtitle ||
+    prefs.autoPinActive ||
+    prefs.projectOrder.length > 0 ||
+    Object.keys(prefs.sessionOrderByGroup).length > 0
+  );
 }
 
 export function setSidebarVisibleSessionLimit(limit: number): void {
   const current = readPreferencesSnapshot();
   const nextLimit = clampVisibleSessionLimit(limit);
-  if (nextLimit === current.defaultVisibleSessions) return;
-  writePreferences({ ...current, defaultVisibleSessions: nextLimit });
+  if (nextLimit === current.defaultVisibleSessions && !current.showAllSessions) return;
+  writePreferences({ ...current, defaultVisibleSessions: nextLimit, showAllSessions: false });
+}
+
+export function setSidebarShowAllSessions(showAllSessions: boolean): void {
+  const current = readPreferencesSnapshot();
+  if (current.showAllSessions === showAllSessions) return;
+  writePreferences({ ...current, showAllSessions });
+}
+
+export function setSidebarGroupBy(groupBy: SidebarGroupBy): void {
+  const current = readPreferencesSnapshot();
+  if (current.groupBy === groupBy) return;
+  writePreferences({ ...current, groupBy });
+}
+
+export function setSidebarSessionSort(sessionSort: SidebarSessionSort): void {
+  const current = readPreferencesSnapshot();
+  if (current.sessionSort === sessionSort) return;
+  writePreferences({ ...current, sessionSort });
+}
+
+export function setSidebarProjectSort(projectSort: SidebarProjectSort): void {
+  const current = readPreferencesSnapshot();
+  if (current.projectSort === projectSort) return;
+  writePreferences({ ...current, projectSort });
+}
+
+export function toggleSidebarFilter(key: keyof SidebarFilterState): void {
+  const current = readPreferencesSnapshot();
+  writePreferences({
+    ...current,
+    filters: { ...current.filters, [key]: !current.filters[key] },
+  });
+}
+
+export function clearSidebarFilters(): void {
+  const current = readPreferencesSnapshot();
+  if (!hasActiveSidebarFilters(current)) return;
+  writePreferences({
+    ...current,
+    filters: DEFAULT_FILTERS,
+    archivedOnly: false,
+  });
+}
+
+export function setSidebarShowRelativeTime(showRelativeTime: boolean): void {
+  const current = readPreferencesSnapshot();
+  if (current.showRelativeTime === showRelativeTime) return;
+  writePreferences({ ...current, showRelativeTime });
+}
+
+export function setSidebarShowProjectSubtitle(showProjectSubtitle: boolean): void {
+  const current = readPreferencesSnapshot();
+  if (current.showProjectSubtitle === showProjectSubtitle) return;
+  writePreferences({ ...current, showProjectSubtitle });
+}
+
+export function setSidebarAutoPinActive(autoPinActive: boolean): void {
+  const current = readPreferencesSnapshot();
+  if (current.autoPinActive === autoPinActive) return;
+  writePreferences({ ...current, autoPinActive });
+}
+
+export function setSidebarArchivedOnly(archivedOnly: boolean): void {
+  const current = readPreferencesSnapshot();
+  if (current.archivedOnly === archivedOnly) return;
+  writePreferences({ ...current, archivedOnly });
 }
 
 export function reorderIdList(
@@ -185,6 +359,38 @@ export function applyProjectOrder(
   });
 }
 
+export function sortProjectGroups(
+  groups: readonly ProjectSessionGroup[],
+  {
+    projectSort,
+    projectOrder,
+    locale,
+  }: {
+    projectSort: SidebarProjectSort;
+    projectOrder: readonly string[];
+    locale?: string;
+  },
+): ProjectSessionGroup[] {
+  if (groups.length <= 1) return [...groups];
+  if (projectSort === 'recent') {
+    return [...groups].sort(
+      (a, b) =>
+        b.latestActivity.localeCompare(a.latestActivity) || a.projectId.localeCompare(b.projectId),
+    );
+  }
+  if (projectSort === 'name') {
+    return [...groups].sort((a, b) => {
+      const nameA = a.project?.name ?? a.projectId;
+      const nameB = b.project?.name ?? b.projectId;
+      return (
+        nameA.localeCompare(nameB, locale, { sensitivity: 'base' }) ||
+        a.projectId.localeCompare(b.projectId)
+      );
+    });
+  }
+  return applyProjectOrder(groups, projectOrder);
+}
+
 export function applySessionOrder(
   nodes: readonly SessionNode[],
   manualOrder: readonly string[] | undefined,
@@ -199,6 +405,77 @@ export function applySessionOrder(
     if (rankB !== undefined) return 1;
     return 0;
   });
+}
+
+function subtreeHasActiveSession(node: SessionNode, activeIds: ReadonlySet<string>): boolean {
+  if (activeIds.has(node.session.id)) return true;
+  return node.children.some((child) => subtreeHasActiveSession(child, activeIds));
+}
+
+function subtreeContainsSession(node: SessionNode, targetId: string | undefined): boolean {
+  if (!targetId) return false;
+  if (node.session.id === targetId) return true;
+  return node.children.some((child) => subtreeContainsSession(child, targetId));
+}
+
+export function sortSessionNodes(
+  nodes: readonly SessionNode[],
+  {
+    sortBy,
+    manualOrder,
+    autoPinActive = false,
+    activeSessionIds,
+    selected,
+    locale,
+  }: {
+    sortBy: SidebarSessionSort;
+    manualOrder?: readonly string[];
+    autoPinActive?: boolean;
+    activeSessionIds?: ReadonlySet<string>;
+    selected?: string;
+    locale?: string;
+  },
+): SessionNode[] {
+  if (nodes.length <= 1) return [...nodes];
+  let sorted: SessionNode[];
+  if (sortBy === 'created') {
+    sorted = [...nodes].sort(
+      (a, b) =>
+        b.session.createdAt.localeCompare(a.session.createdAt) ||
+        a.session.id.localeCompare(b.session.id),
+    );
+  } else if (sortBy === 'title') {
+    sorted = [...nodes].sort(
+      (a, b) =>
+        a.session.title.localeCompare(b.session.title, locale, { sensitivity: 'base' }) ||
+        a.session.id.localeCompare(b.session.id),
+    );
+  } else if (sortBy === 'manual') {
+    const byUpdated = [...nodes].sort(
+      (a, b) =>
+        b.latestActivity.localeCompare(a.latestActivity) ||
+        a.session.id.localeCompare(b.session.id),
+    );
+    sorted = applySessionOrder(byUpdated, manualOrder);
+  } else {
+    sorted = [...nodes].sort(
+      (a, b) =>
+        b.latestActivity.localeCompare(a.latestActivity) ||
+        a.session.id.localeCompare(b.session.id),
+    );
+  }
+
+  if (!autoPinActive || (!activeSessionIds?.size && !selected)) return sorted;
+
+  const promoted: SessionNode[] = [];
+  const rest: SessionNode[] = [];
+  for (const node of sorted) {
+    const isActive = activeSessionIds ? subtreeHasActiveSession(node, activeSessionIds) : false;
+    const isSelected = subtreeContainsSession(node, selected);
+    if (isActive || isSelected) promoted.push(node);
+    else rest.push(node);
+  }
+  return [...promoted, ...rest];
 }
 
 /**
@@ -237,7 +514,7 @@ export function updateSidebarProjectOrder(
 ): void {
   const current = readPreferencesSnapshot();
   const nextOrder = reorderIdList(visibleProjectIds, draggedId, targetId, position);
-  writePreferences({ ...current, projectOrder: nextOrder });
+  writePreferences({ ...current, projectSort: 'custom', projectOrder: nextOrder });
 }
 
 export function moveSidebarProject(
@@ -247,7 +524,7 @@ export function moveSidebarProject(
 ): void {
   const current = readPreferencesSnapshot();
   const nextOrder = moveIdByStep(visibleProjectIds, projectId, direction);
-  writePreferences({ ...current, projectOrder: nextOrder });
+  writePreferences({ ...current, projectSort: 'custom', projectOrder: nextOrder });
 }
 
 export function updateSidebarSessionOrder(
@@ -267,6 +544,7 @@ export function updateSidebarSessionOrder(
   );
   writePreferences({
     ...current,
+    sessionSort: 'manual',
     sessionOrderByGroup: {
       ...current.sessionOrderByGroup,
       [groupId]: nextGroupOrder,
@@ -280,6 +558,7 @@ export function pinSidebarSession(groupId: string, sessionId: string): void {
   const nextGroupOrder = [sessionId, ...existing.filter((id) => id !== sessionId)];
   writePreferences({
     ...current,
+    sessionSort: 'manual',
     sessionOrderByGroup: {
       ...current.sessionOrderByGroup,
       [groupId]: nextGroupOrder,
@@ -301,6 +580,7 @@ export function moveSidebarSession(
     const nextGroupOrder = moveIdByStep(existing, sessionId, direction);
     writePreferences({
       ...current,
+      sessionSort: 'manual',
       sessionOrderByGroup: {
         ...current.sessionOrderByGroup,
         [groupId]: nextGroupOrder,
@@ -311,6 +591,7 @@ export function moveSidebarSession(
   const nextGroupOrder = direction === 'up' ? [sessionId, ...existing] : [...existing, sessionId];
   writePreferences({
     ...current,
+    sessionSort: 'manual',
     sessionOrderByGroup: {
       ...current.sessionOrderByGroup,
       [groupId]: nextGroupOrder,
@@ -348,18 +629,14 @@ export function resetAllSidebarOrders(): void {
 }
 
 export function resetSidebarPreferences(): void {
-  writePreferences(DEFAULT_PREFERENCES);
-}
-
-function subtreeHasActiveSession(node: SessionNode, activeIds: ReadonlySet<string>): boolean {
-  if (activeIds.has(node.session.id)) return true;
-  return node.children.some((child) => subtreeHasActiveSession(child, activeIds));
+  writePreferences(DEFAULT_SIDEBAR_PREFERENCES);
 }
 
 export function sliceVisibleSessionNodes(
   nodes: readonly SessionNode[],
   {
     limit,
+    showAll = false,
     expanded,
     filter,
     selected,
@@ -367,6 +644,7 @@ export function sliceVisibleSessionNodes(
     manualOrder,
   }: {
     limit: number;
+    showAll?: boolean;
     expanded: boolean;
     filter: string;
     selected: string | undefined;
@@ -382,12 +660,12 @@ export function sliceVisibleSessionNodes(
 } {
   const selectedPath = findSessionPath([...nodes], selected);
   const safeLimit = clampVisibleSessionLimit(limit);
-  if (filter || expanded || nodes.length <= safeLimit) {
+  if (showAll || filter || expanded || nodes.length <= safeLimit) {
     return {
       visibleNodes: [...nodes],
       hiddenCount: 0,
       selectedPath,
-      canCollapse: !filter && expanded && nodes.length > safeLimit,
+      canCollapse: !showAll && !filter && expanded && nodes.length > safeLimit,
     };
   }
   const manualSet = new Set(manualOrder ?? []);

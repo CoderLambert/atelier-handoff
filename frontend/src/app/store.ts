@@ -1,7 +1,7 @@
 /**
  * @file 管理工作区界面与会话交互状态。
- * @implementation 使用 Redux 保存导航、连接状态、草稿、提交状态、临时搜索费用上限、未查看运行结果以及统一的输入焦点请求信号。
- * @updated 2026-11-27T19:25:00+08:00
+ * @implementation 使用 Redux 保存导航、连接状态、草稿、提交状态、临时搜索费用上限、未查看运行结果（含全部标为已读）以及统一的输入焦点请求信号。
+ * @updated 2026-12-02T04:18:00-06:00
  */
 import { configureStore, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { useDispatch, useSelector } from 'react-redux';
@@ -52,6 +52,9 @@ const workspace = createSlice({
     },
     acknowledgeRunOutcome(state, action: PayloadAction<string>) {
       delete state.unseenRunOutcomes[action.payload];
+    },
+    acknowledgeAllRunOutcomes(state) {
+      state.unseenRunOutcomes = {};
     },
     setDraft(state, action: PayloadAction<{ id: string; draft: Draft }>) {
       state.drafts[action.payload.id] = action.payload.draft;

@@ -1,7 +1,7 @@
 /**
  * @file 编辑桌面工作区的主题皮肤与默认面板宽度。
- * @implementation 提供主题预览，校验并保存导航栏和共享右侧工具的默认宽度，同时更新当前尺寸。
- * @updated 2026-12-02T02:58:00-06:00
+ * @implementation 提供主题预览，校验并保存导航栏和共享右侧工具的默认宽度，同时同步侧栏视图与显示条数偏好重置。
+ * @updated 2026-12-02T04:24:00-06:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useEffect, useId, useState } from 'react';
@@ -20,7 +20,7 @@ import {
 } from '@shared/workspace-layout';
 import { Input } from '@/components/ui/input';
 import {
-  DEFAULT_SIDEBAR_VISIBLE_SESSIONS,
+  hasCustomSidebarPreferences,
   MAX_SIDEBAR_VISIBLE_SESSIONS,
   MIN_SIDEBAR_VISIBLE_SESSIONS,
   resetSidebarPreferences,
@@ -55,10 +55,7 @@ export function WorkspaceLayoutForm({ layout, pending, error, onApply }: Workspa
     }
     setSidebarVisibleSessionLimit(parsedVisible);
   };
-  const hasCustomSidebarPrefs =
-    sidebarPrefs.defaultVisibleSessions !== DEFAULT_SIDEBAR_VISIBLE_SESSIONS ||
-    sidebarPrefs.projectOrder.length > 0 ||
-    Object.keys(sidebarPrefs.sessionOrderByGroup).length > 0;
+  const hasCustomSidebarPrefs = hasCustomSidebarPreferences(sidebarPrefs);
   const id = useId();
   const [left, setLeft] = useState(String(layout.defaults.left));
   const [right, setRight] = useState(String(Math.max(minInspectorWidth, layout.defaults.right)));
@@ -71,6 +68,8 @@ export function WorkspaceLayoutForm({ layout, pending, error, onApply }: Workspa
     !Number.isInteger(Number(right)) ||
     Number(right) < minInspectorWidth ||
     Number(right) > maxInspectorWidth;
+  void theme;
+  void setTheme;
   return (
     <form
       className="settings-form"
