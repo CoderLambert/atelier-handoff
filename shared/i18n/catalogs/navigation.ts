@@ -32,6 +32,7 @@ export const navigation = {
   'sidebar.newSession': ['新建会话', 'New session'],
   'sidebar.search': ['搜索项目或会话', 'Search projects or sessions'],
   'sidebar.searchPlaceholder': ['搜索', 'Search'],
+  'sidebar.clearSearch': ['清空搜索', 'Clear search'],
   'sidebar.closeSearch': ['关闭搜索', 'Close search'],
   'sidebar.sessions': ['会话', 'Sessions'],
   'sidebar.sessionsAndProjects': ['会话与项目', 'Sessions and projects'],

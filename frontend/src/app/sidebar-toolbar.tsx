@@ -63,7 +63,10 @@ export function SidebarToolbar({
 }) {
   const { t } = useUiTranslation('navigation');
   return (
-    <div className="sidebar-toolbar">
+    <div
+      className="sidebar-toolbar"
+      data-search-open={searchOpen && !collapsed ? 'true' : undefined}
+    >
       {searchOpen && !collapsed ? (
         <SidebarSearchBar
           inputRef={searchInput}
