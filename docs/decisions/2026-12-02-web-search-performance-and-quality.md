@@ -13,7 +13,7 @@
 
 ---
 
-## 本轮已落地优化方案（提交 `87d1b02`）
+## 第一阶段：基础并发、子模型解耦与质量优化（提交 `87d1b02`）
 
 ### 1. 只读内置 MCP 工具并发化
 - **改动**：`server/modules/runs/mcp-tools/types.ts`、`server/modules/runs/mcp-tools/index.ts`、`server/modules/runs/mcp-tools/builtin-tools.ts`
@@ -72,30 +72,23 @@
 
 ---
 
-## 验证与回退
+## 第二阶段：P0–P2 演进能力全部落地（提交 `79d1056` / `40e16f6` / `33ae53d` / `0844661`）
 
-- **自动化验证**：`tests/gateway-search.test.ts`、`tests/run-mcp-tools.test.ts`、`tests/web-fetch.test.ts` 共 **31/31 通过**；`npm run check`、`npm run build` 全绿。
-- **真实模型验证**：通过运行 `df221381` 在真实 Electron + Gemini API 链路验证首轮 5 路并发、单次 3.5s–5.1s 返回、一手官网排序置顶。
-- **回退路径**：本轮改动完全隔离在 `server/gateway-search.ts`、`server/web-fetch.ts` 与 `server/modules/runs/mcp-tools/`，无数据库结构或外部契约破坏；单条 `git revert 87d1b02` 即可无损回退。
+此前规划的 8 项 P0–P2 演进方向已全部实现并合入 `feat/builtin-anthropic-bridge`：
+
+| 优先级 | 编号与能力 | 状态 | 关键实现与提交 |
+|---|---|---|---|
+| **P0** | 1–2. 独立搜索引擎常态化 & `auto` 稀疏结果补漏 | 已落地 | `79d1056`：无 `domain` 限制下 SearXNG 结果稀疏时按需触发备用后端补齐并按 URL 去重合并。 |
+| **P1** | 3. 搜索可观测性与工具卡片后端徽章 | 已落地 | `79d1056`、`33ae53d`：工具回执记录实际搜索后端、检索子模型、缓存命中与跳转还原率；前端 `ToolDetail` 展示实际搜索后端徽章。 |
+| **P1** | 4. 并发同查询去重（In-flight Coalescing） | 已落地 | `79d1056`：带引用计数的在途 `web_search` / `web_fetch` 请求合并，单个调用中止不误杀其他并发调用。 |
+| **P1** | 5–6. `web_fetch` 发布日期提取与站点短时冷却 | 已落地 | `79d1056`：HTML 解析提取 `publishedDate`（Open Graph / JSON-LD / `<time>`），并对 403/反爬与连续超时主机做短时失败冷却。 |
+| **P2** | 7. 设置页高级搜索配置与连通性测试 | 已落地 | `40e16f6`：支持 `preferredDomains`、`blockedDomains` 与 `POST /api/config/web-search-test` 一键测速连通性。 |
+| **P2** | 8. 主模型推理耗时治理 | 已落地 | `0844661`（及后续 `142a7c4`、`a8f4a9a`）：Gemini 3.x `thinkingLevel` / Gemini 2.5 `thinkingBudget` 映射、模型档位继承、速度提示及 `effort: 'off'` 关思考开关，详见 [2026-12-02-deepseek-adapter-thinking-and-model-picker.md](./2026-12-02-deepseek-adapter-thinking-and-model-picker.md)。 |
 
 ---
 
-## 后续可进一步补充的方向
+## 验证与回退
 
-当前 `df221381` 中，76.1s 总耗时里搜索工具仅占 **9.4s（12%）**，其余 **67.3s（88%）** 在主模型推理与撰写。后续可按优先级从以下 5 个方向继续演进：
-
-### P0：独立搜索引擎常态化与混合补漏
-1. **优先启用纯搜索后端（Tavily / Brave / 本地 SearXNG）**：纯 HTTP 搜索单次 0.5s–2s，且原生返回**完整文章标题**与 **`publishedDate`**（弥补 Gemini Grounding 只有裸域名、缺发布日期的天然短板）。
-2. **`auto` 模式可选「稀疏结果补漏」**：当开网检索（无 `domain` 限制）走 SearXNG 仅返回 1–2 条低相关结果时，可增加策略开关或按需触发备用后端补齐并按 URL 去重合并（注意仅在结果明显不足时触发，避免拖慢正常秒级查询）。
-
-### P1：搜索可观测性与执行轨迹诊断
-3. **工具回执增加轻量元数据（仅诊断视图展示）**：在运行诊断 / 工具记录中标明每次 `web_search` 实际使用的后端（`searxng` / `tavily` / `brave` / `google-gemini`）、实际检索子模型（如 `gemini-3.5-flash-lite`）、是否命中缓存、以及 `vertexaisearch` 跳转还原成功率（`resolved / total`），方便一眼排查某次变慢或少结果的原因。
-4. **并发同查询去重（In-flight Coalescing）**：并发开启后，若同一轮多个子代理或主模型重复发起相同 `web_search` / `web_fetch` 请求，可增加带引用计数的在途请求合并（确保单个调用取消不会误取消其他并发调用）。
-
-### P1：`web_fetch` 抓取质量与日期提取增强
-5. **正文提取保留发布日期与结构化元信息**：在 `server/web-fetch.ts` 解析 HTML 时，顺带提取 `<meta property="article:published_time">`、JSON-LD `datePublished`、`<time datetime>` 等字段，作为 `publishedDate` 返回，帮助主模型在核对新闻/版本发布时间时减少误判。
-6. **站点友好度与防挂死策略**：对常见返回 403/反爬的站点（如 Reddit、部分付费墙）或连续超时域名做短时失败记忆与明确错误提示，引导模型直接改抓一手官网或其他来源。
-
-### P2：用户可配置搜索策略与主模型减负
-7. **设置页补充高级搜索选项**：支持用户在「设置 → 网页搜索」显式查看/覆写检索子模型（`webSearch.model`）、配置偏好域名白名单或屏蔽低质域名列表，以及一键测试当前搜索后端连通性与延迟。
-8. **主模型推理耗时治理**：当前 88% 耗时集中在主模型推理；后续可为纯信息检索/摘要类会话提供更直观的推理深度快捷档位（例如在输入区快速切 `low` / `medium`），在保证核验准确的前提下把端到端整轮进一步压进 **30–45 秒**。
+- **自动化验证**：`tests/gateway-search.test.ts`、`tests/run-mcp-tools.test.ts`、`tests/web-fetch.test.ts` 全量通过；`npm run check`、`npm run check:headers`、`npm run build` 全绿。
+- **真实模型验证**：通过运行 `df221381` 在真实 Electron + Gemini API 链路验证首轮 5 路并发、单次 3.5s–5.1s 返回、一手官网排序置顶。
+- **回退路径**：改动隔离在 `server/gateway-search.ts`、`server/web-fetch.ts`、`server/modules/runs/mcp-tools/` 与前端设置/工具徽章展示层，无破坏性数据库迁移；可按提交粒度独立回退。
