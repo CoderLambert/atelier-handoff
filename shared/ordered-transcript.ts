@@ -1,7 +1,7 @@
 /**
  * @file 定义新运行的会话顺序与错误提示契约。
- * @implementation 正文片段引用同一消息内的 UTF-16 区间，工具和通知按首次观察位置关联。
- * @updated 2026-11-26T00:56:00+08:00
+ * @implementation 正文片段引用同一消息内的 UTF-16 区间，思考片段以独立 kind/thinking 字段保序持久化且不污染公开正文，工具和通知按首次观察位置关联。
+ * @updated 2026-12-01T19:28:00-08:00
  */
 import { z } from 'zod';
 
@@ -13,10 +13,12 @@ const transcriptPartSchema = z
   .object({
     ...positioned,
     id: z.string().min(1),
+    kind: z.enum(['text', 'thinking']).optional(),
     start: z.int().nonnegative(),
-    end: z.int().positive(),
+    end: z.int().nonnegative(),
+    thinking: z.string().optional(),
   })
-  .refine(({ start, end }) => start < end);
+  .refine((part) => (part.kind === 'thinking' ? Boolean(part.thinking) : part.start < part.end));
 
 const toolNotice = {
   ...positioned,

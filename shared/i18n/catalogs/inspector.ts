@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-12-01T17:04:00-08:00
+ * @updated 2026-12-01T18:10:00-08:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -468,6 +468,7 @@ export const inspector = {
   'settings.providerName': ['显示名称', 'Display name'],
   'settings.providerProtocol': ['通信协议', 'Protocol'],
   'settings.providerProtocolAnthropic': ['Anthropic Messages', 'Anthropic Messages'],
+  'settings.providerProtocolDeepSeek': ['DeepSeek', 'DeepSeek'],
   'settings.providerProtocolOpenAI': ['OpenAI Chat Completions', 'OpenAI Chat Completions'],
   'settings.providerProtocolOpenAIResponses': ['OpenAI Responses', 'OpenAI Responses'],
   'settings.providerProtocolGoogleGemini': ['Google Gemini', 'Google Gemini'],
@@ -732,6 +733,8 @@ export const inspector = {
   'tool.executionResult': ['执行结果', 'Execution result'],
   'tool.exitCode': ['退出码', 'Exit code'],
   'tool.exitCodeSummary': ['退出码 {{code}}', 'Exit {{code}}'],
+  'tool.searchCached': ['缓存', 'cached'],
+  'tool.searchSourceCount': ['{{count}} 条', '{{count}} sources'],
   'tool.notProvided': ['未提供', 'Not provided'],
   'tool.interrupted': ['中断', 'Interrupted'],
   'tool.yes': ['是', 'Yes'],

@@ -327,5 +327,9 @@ test('handles reasoning blocks coexisting with tool_use and continues cleanly on
   const changes = transcript.takeChanges();
   assert.equal(changes.length, 1);
   assert.equal(changes[0]?.text, 'final answer after tool');
-  assert.ok((changes[0]?.transcriptParts?.[0]?.order ?? 0) > (tools[0]?.order ?? 0));
+  const thinkingPart = changes[0]?.transcriptParts?.find((part) => part.kind === 'thinking');
+  const textPart = changes[0]?.transcriptParts?.find((part) => part.kind !== 'thinking');
+  assert.equal(thinkingPart?.thinking, 'PLAN_TOOL');
+  assert.ok((thinkingPart?.order ?? 0) < (tools[0]?.order ?? 0));
+  assert.ok((textPart?.order ?? 0) > (tools[0]?.order ?? 0));
 });

@@ -41,7 +41,11 @@ export class ClaudeAgentSdkAdapter implements AgentRuntimeAdapter {
       options: {
         cwd: params.cwd,
         model: params.model,
-        ...(params.effort ? { effort: params.effort } : {}),
+        ...(params.effort === 'off'
+          ? { thinking: { type: 'disabled' as const } }
+          : params.effort
+            ? { effort: params.effort }
+            : {}),
         ...params.toolOptions,
         includePartialMessages: true,
         extraArgs: { 'replay-user-messages': null },

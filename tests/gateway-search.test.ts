@@ -1685,3 +1685,150 @@ test('GatewayService.testWebSearch probes draft config without persisting and re
     await new Promise<void>((resolve) => fixture.close(() => resolve()));
   }
 });
+
+test('searchGateway sets language=zh-CN for CJK SearXNG queries, relaxes to all, surfaces unresponsive_engines, and caps concurrency to 2', async () => {
+  clearGatewaySearchCaches();
+  const seenParams: Array<{
+    q: string | null;
+    language: string | null;
+    categories: string | null;
+  }> = [];
+  let active = 0;
+  let maxActive = 0;
+
+  const server = createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (url.pathname === '/searx/search') {
+      const q = url.searchParams.get('q');
+      const language = url.searchParams.get('language');
+      const categories = url.searchParams.get('categories');
+      seenParams.push({ q, language, categories });
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      setTimeout(() => {
+        active -= 1;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (q === 'DeepSeek 最新模型') {
+          if (language === 'zh-CN') {
+            res.end(
+              JSON.stringify({
+                results: [],
+                unresponsive_engines: [
+                  ['google', 'too many requests'],
+                  ['baidu', 'timeout'],
+                ],
+              }),
+            );
+            return;
+          }
+          res.end(
+            JSON.stringify({
+              results: [
+                {
+                  url: 'https://deepseek.com/news/v4',
+                  title: 'DeepSeek V4',
+                  content: 'Relaxed fallback hit',
+                },
+              ],
+              unresponsive_engines: [['google', 'too many requests']],
+            }),
+          );
+          return;
+        }
+        if (q === '空结果测试') {
+          res.end(
+            JSON.stringify({
+              results: [],
+              unresponsive_engines: [
+                ['google', 'captcha'],
+                ['bing', 'timeout'],
+              ],
+            }),
+          );
+          return;
+        }
+        res.end(
+          JSON.stringify({
+            results: [
+              {
+                url: `https://example.com/${encodeURIComponent(q ?? '')}`,
+                title: `Result for ${q}`,
+                content: 'ok',
+              },
+            ],
+          }),
+        );
+      }, 40);
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address() as { port: number };
+  const config: Parameters<typeof searchGateway>[0] = {
+    gateway: '',
+    model: 'deepseek-chat',
+    managedGateway: false,
+    maxTurns: 4,
+    timeoutMs: 30_000,
+    webSearch: {
+      provider: 'searxng',
+      searxngUrl: `http://127.0.0.1:${addr.port}/searx`,
+    },
+  };
+
+  try {
+    // 1. CJK query starts with language=zh-CN and relaxes to language=all on empty results
+    const relaxed = await searchGateway(
+      config,
+      { query: 'DeepSeek 最新模型', topic: 'news' },
+      new AbortController().signal,
+      { disableCache: true },
+    );
+    assert.equal(relaxed.sources.length, 1);
+    assert.equal(relaxed.sources[0]?.url, 'https://deepseek.com/news/v4');
+    assert.deepEqual(relaxed.diagnostics?.unresponsiveEngines, ['google: too many requests']);
+    assert.deepEqual(seenParams.slice(0, 2), [
+      { q: 'DeepSeek 最新模型', language: 'zh-CN', categories: 'news' },
+      { q: 'DeepSeek 最新模型', language: 'all', categories: null },
+    ]);
+
+    // 2. Empty result surfaces unresponsive_engines in message and diagnostics
+    const empty = await searchGateway(
+      config,
+      { query: '空结果测试' },
+      new AbortController().signal,
+      { disableCache: true },
+    );
+    assert.equal(empty.sources.length, 0);
+    assert.deepEqual(empty.diagnostics?.unresponsiveEngines, ['google: captcha', 'bing: timeout']);
+    assert.match(empty.message ?? '', /google: captcha/);
+    assert.match(empty.message ?? '', /bing: timeout/);
+
+    // 3. 4 concurrent English queries to the same SearXNG origin are capped at 2 in-flight
+    maxActive = 0;
+    const batch = await Promise.all([
+      searchGateway(config, { query: 'alpha' }, new AbortController().signal, {
+        disableCache: true,
+      }),
+      searchGateway(config, { query: 'beta' }, new AbortController().signal, {
+        disableCache: true,
+      }),
+      searchGateway(config, { query: 'gamma' }, new AbortController().signal, {
+        disableCache: true,
+      }),
+      searchGateway(config, { query: 'delta' }, new AbortController().signal, {
+        disableCache: true,
+      }),
+    ]);
+    assert.equal(
+      batch.every((item) => item.sources.length === 1),
+      true,
+    );
+    assert.ok(maxActive <= 2, `expected max concurrent SearXNG requests <= 2, got ${maxActive}`);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

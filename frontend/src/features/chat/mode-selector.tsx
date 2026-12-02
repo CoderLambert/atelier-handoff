@@ -61,7 +61,7 @@ export function ComposerModeSelector({
   const selected = modes[mode];
   const Icon = selected.icon;
   return (
-    <div className="flex max-w-full flex-wrap items-center gap-2">
+    <div className="flex max-w-full items-center gap-2">
       <Select
         value={mode}
         disabled={disabled}

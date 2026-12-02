@@ -157,7 +157,9 @@ export class RunEnvironment {
     const token = target.token;
     const compactWindow = autoCompactWindowForProfile(target.profile);
     if (target.protocol !== 'anthropic-messages') {
-      this.anthropicBridge = await openAnthropicBridge(target, signal);
+      this.anthropicBridge = await openAnthropicBridge(target, signal, {
+        defaultEffort: config.effort,
+      });
     } else if (this.requestTraces) {
       try {
         this.requestIds = await openManagedShuntRequestIds(config, token, signal);
@@ -192,7 +194,9 @@ export class RunEnvironment {
         : { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }),
       CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS: '1',
       CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false',
-      ...(config.effort ? { CLAUDE_CODE_ALWAYS_ENABLE_EFFORT: '1' } : {}),
+      ...(config.effort && config.effort !== 'off'
+        ? { CLAUDE_CODE_ALWAYS_ENABLE_EFFORT: '1' }
+        : {}),
       MCP_TOOL_TIMEOUT: '180000',
     });
     ensureLoopbackNoProxy(env);

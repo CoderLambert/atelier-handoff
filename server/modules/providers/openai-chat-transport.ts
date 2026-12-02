@@ -120,9 +120,8 @@ export function buildOpenAIChatBody(request: LlmRequest): Record<string, unknown
   const { profile } = target;
   // Only DeepSeek documents a `thinking` request field; OpenAI vendors expose reasoning effort instead.
   const disableThinking =
-    taskKind === 'utility' &&
     profile.vendor === 'deepseek' &&
-    profile.thinkingDefault === 'enabled';
+    (effort === 'off' || (taskKind === 'utility' && profile.thinkingDefault === 'enabled'));
   const effectiveThinkingEnabled = !disableThinking && profile.thinkingDefault === 'enabled';
 
   const openAiMessages: Array<{ role: string; content: string | unknown[] }> = [];
@@ -151,7 +150,7 @@ export function buildOpenAIChatBody(request: LlmRequest): Record<string, unknown
   if (disableThinking) {
     body.thinking = { type: 'disabled' };
   }
-  if (effort && taskKind === 'reasoning') {
+  if (effort && effort !== 'off' && taskKind === 'reasoning') {
     body.reasoning_effort = reasoningEffortForVendor(effort, profile.vendor);
   }
 

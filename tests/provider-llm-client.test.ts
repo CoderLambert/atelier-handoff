@@ -35,7 +35,7 @@ test('resolveModelProfile owns multi-vendor capabilities and derives auto-compac
   assert.equal(flash.imageInput, true);
   assert.equal(flash.thinkingDefault, 'enabled');
   assert.equal(flash.toolChoiceInThinking, 'auto-only');
-  assert.deepEqual(flash.supportedEfforts, ['low', 'high', 'max']);
+  assert.deepEqual(flash.supportedEfforts, ['off', 'low', 'high', 'max']);
   assert.equal(autoCompactWindowForProfile(flash), 786_432);
 
   const pro = resolveModelProfile('deepseek-v4-pro');

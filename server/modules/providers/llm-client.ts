@@ -1,11 +1,15 @@
 /**
  * @file 提供面向单轮模型请求的统一 LlmClient 与多协议传输路由。
- * @implementation 聚合 AnthropicMessagesTransport、OpenAIChatTransport、OpenAIResponsesTransport 与 GoogleGeminiTransport，依据 ResolvedModelTarget.protocol 自动派发并保持协议边界一致。
- * @updated 2026-12-01T03:45:00-06:00
+ * @implementation 聚合 AnthropicMessagesTransport、DeepSeekTransport、OpenAIChatTransport、OpenAIResponsesTransport 与 GoogleGeminiTransport，依据 ResolvedModelTarget.protocol 自动派发并保持协议边界一致。
+ * @updated 2026-12-01T19:25:00-08:00
  */
 import { z } from 'zod';
 import { redactSecrets } from '../../secret-redaction.js';
-import { GoogleGeminiTransport, OpenAIResponsesTransport } from './ai-sdk-transports.js';
+import {
+  DeepSeekTransport,
+  GoogleGeminiTransport,
+  OpenAIResponsesTransport,
+} from './ai-sdk-transports.js';
 import { OpenAIChatTransport } from './openai-chat-transport.js';
 import { resolveMessagesEndpoint, type ProviderProtocol } from './resolver.js';
 import {
@@ -32,7 +36,11 @@ export {
   type LlmUsage,
 } from './transport-types.js';
 export { buildOpenAIChatBody, OpenAIChatTransport } from './openai-chat-transport.js';
-export { GoogleGeminiTransport, OpenAIResponsesTransport } from './ai-sdk-transports.js';
+export {
+  DeepSeekTransport,
+  GoogleGeminiTransport,
+  OpenAIResponsesTransport,
+} from './ai-sdk-transports.js';
 
 const ANTHROPIC_VERSION = '2023-06-01';
 
@@ -62,7 +70,8 @@ const rawEnvelopeSchema = z.object({
 export function buildAnthropicMessagesBody(request: LlmRequest): Record<string, unknown> {
   const { target, taskKind, system, messages, maxTokens, effort, tools, toolChoice } = request;
   const { profile } = target;
-  const disableThinking = taskKind === 'utility' && profile.thinkingDefault === 'enabled';
+  const disableThinking =
+    effort === 'off' || (taskKind === 'utility' && profile.thinkingDefault === 'enabled');
   const effectiveThinkingEnabled = !disableThinking && profile.thinkingDefault === 'enabled';
   const body: Record<string, unknown> = {
     model: target.upstreamModelId,
@@ -76,7 +85,7 @@ export function buildAnthropicMessagesBody(request: LlmRequest): Record<string, 
   if (disableThinking) {
     body.thinking = { type: 'disabled' };
   }
-  if (effort && taskKind === 'reasoning') {
+  if (effort && effort !== 'off' && taskKind === 'reasoning') {
     body.output_config = { effort };
   }
   if (tools?.length) {
@@ -192,6 +201,7 @@ export class LlmClient {
   constructor(
     transports: readonly LlmTransport[] = [
       new AnthropicMessagesTransport(),
+      new DeepSeekTransport(),
       new OpenAIChatTransport(),
       new OpenAIResponsesTransport(),
       new GoogleGeminiTransport(),

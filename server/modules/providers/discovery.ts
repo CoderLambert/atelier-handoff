@@ -8,6 +8,7 @@ import {
   defaultModelCapabilities,
   gatewayModelSchema,
   reasoningEfforts,
+  resolveModelProfile,
   type GatewayModelCatalog,
   type ProviderEndpoint,
 } from '../../../shared/types.js';
@@ -31,6 +32,17 @@ const openAiModelEntry = z.object({
   tool_call: z.boolean().optional(),
   vision: z.boolean().optional(),
   image_input: z.boolean().optional(),
+  supports_vision: z.boolean().optional(),
+  architecture: z
+    .object({
+      input_modalities: z.array(z.string()).optional(),
+    })
+    .optional(),
+  modalities: z
+    .object({
+      input: z.array(z.string()).optional(),
+    })
+    .optional(),
   context_length: z.number().int().positive().optional(),
   context_window: z.number().int().positive().optional(),
   object: z.string().optional(),
@@ -41,12 +53,21 @@ const googleModelsPayload = z.object({
   nextPageToken: z.string().max(1024).optional(),
 });
 
+const NON_CHAT_GOOGLE_MODEL_PATTERN =
+  /(?:^|[-_/])(?:tts|image|audio|native-audio|live|robotics|computer-use|deep-research|embedding|aqa|bison|gecko|learnlm)(?:$|[-_/])/iu;
+
+function isChatCapableGoogleModelId(rawId: string): boolean {
+  if (!/^gemini-/iu.test(rawId)) return false;
+  return !NON_CHAT_GOOGLE_MODEL_PATTERN.test(rawId);
+}
+
 const googleModelEntry = z.object({
   name: z.string().trim().min(1).max(260),
   displayName: gatewayModelSchema.shape.displayName,
   inputTokenLimit: z.number().int().positive().optional(),
   outputTokenLimit: z.number().int().positive().optional(),
   supportedGenerationMethods: z.array(z.string()).optional(),
+  thinking: z.boolean().optional(),
 });
 
 const shuntRoutesPayload = z.object({
@@ -69,10 +90,14 @@ function buildProviderModel(
   extra: Partial<Omit<CatalogModel, 'id' | 'source' | 'providerId'>> = {},
 ): CatalogModel {
   const defaults = defaultModelCapabilities(upstreamModelId);
+  const profile = resolveModelProfile(upstreamModelId);
   const capabilities = {
     ...defaults,
     ...extra.capabilities,
   };
+  const supportedEfforts =
+    extra.supportedEfforts ??
+    (profile.supportedEfforts ? [...profile.supportedEfforts] : undefined);
   return {
     id: `${endpoint.id}:${upstreamModelId}`,
     source: 'provider',
@@ -81,7 +106,7 @@ function buildProviderModel(
     ...(extra.displayName ? { displayName: extra.displayName } : {}),
     ...(extra.effort ? { effort: extra.effort } : {}),
     ...(extra.serviceTier ? { serviceTier: extra.serviceTier } : {}),
-    ...(extra.supportedEfforts ? { supportedEfforts: extra.supportedEfforts } : {}),
+    ...(supportedEfforts ? { supportedEfforts } : {}),
     ...(Object.keys(capabilities).length > 0 ? { capabilities } : {}),
   };
 }
@@ -206,17 +231,24 @@ export async function discoverSingleProvider(
             continue;
           }
           const rawId = entry.data.name.replace(/^models\//u, '');
+          if (!isChatCapableGoogleModelId(rawId)) {
+            continue;
+          }
           const validId = gatewayModelSchema.shape.id.safeParse(rawId);
           if (!validId.success || validId.data.length + endpoint.id.length + 1 > 200) {
             rejectedCount++;
             continue;
           }
+          const googleCaps = {
+            ...(entry.data.inputTokenLimit !== undefined
+              ? { contextWindow: entry.data.inputTokenLimit }
+              : {}),
+            ...(entry.data.thinking !== undefined ? { reasoning: entry.data.thinking } : {}),
+          };
           const model = buildProviderModel(endpoint, validId.data, {
             displayName: entry.data.displayName,
             provider: endpoint.name,
-            ...(entry.data.inputTokenLimit !== undefined
-              ? { capabilities: { contextWindow: entry.data.inputTokenLimit } }
-              : {}),
+            ...(Object.keys(googleCaps).length > 0 ? { capabilities: googleCaps } : {}),
           });
           models.set(model.id, model);
         }
@@ -281,15 +313,37 @@ export async function discoverSingleProvider(
         ) {
           continue;
         }
-        const imageInput = entry.data.image_input ?? entry.data.vision;
+        const rawModalities =
+          entry.data.architecture?.input_modalities ?? entry.data.modalities?.input;
+        const modalitySet = rawModalities
+          ? new Set(rawModalities.map((item) => item.toLowerCase()))
+          : undefined;
+        const inputModalities = modalitySet
+          ? {
+              ...(modalitySet.has('image') ? { image: true } : {}),
+              ...(modalitySet.has('file') || modalitySet.has('pdf') ? { pdf: true } : {}),
+              ...(modalitySet.has('audio') ? { audio: true } : {}),
+              ...(modalitySet.has('video') ? { video: true } : {}),
+            }
+          : undefined;
+        const imageInput =
+          entry.data.image_input ??
+          entry.data.vision ??
+          entry.data.supports_vision ??
+          (modalitySet ? modalitySet.has('image') : undefined);
         const contextWindow = entry.data.context_window ?? entry.data.context_length;
         const model = buildProviderModel(endpoint, entry.data.id, {
           displayName: entry.data.display_name,
           provider: entry.data.owned_by ?? endpoint.name,
-          ...(imageInput !== undefined || contextWindow !== undefined
+          ...(imageInput !== undefined ||
+          contextWindow !== undefined ||
+          (inputModalities && Object.keys(inputModalities).length > 0)
             ? {
                 capabilities: {
                   ...(imageInput !== undefined ? { imageInput } : {}),
+                  ...(inputModalities && Object.keys(inputModalities).length > 0
+                    ? { inputModalities }
+                    : {}),
                   ...(contextWindow !== undefined ? { contextWindow } : {}),
                 },
               }

@@ -512,21 +512,21 @@ export function Composer({
             >
               <Plus aria-hidden="true" />
             </Button> : <span className="px-2 text-xs text-muted-foreground">{t('composer.workspaceFreeReadonly')}</span>}
-            {!workspaceFree && !discussion && <ComposerModeSelector
-              mode={mode}
-              nativeExecution={nativeAvailable}
-              readonlyProfile={readonlyProfile}
-              controlledOnly={Boolean(sideChatMode)}
-              editUnavailable={readonlySideChat}
-              helpId={scopedId('composer-mode-help')}
-              disabled={archived || submitting || planningNext}
-              onModeChange={onModeChange}
-            />}
             {!sideChatMode && !commandInput.transient ? <TextEnhanceAction action={enhancement} compact /> : null}
             {sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
           </div>
           <div className="composer-toolbar-right">
-            <div className="flex min-w-0 items-center gap-1">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {!workspaceFree && !discussion && <ComposerModeSelector
+                mode={mode}
+                nativeExecution={nativeAvailable}
+                readonlyProfile={readonlyProfile}
+                controlledOnly={Boolean(sideChatMode)}
+                editUnavailable={readonlySideChat}
+                helpId={scopedId('composer-mode-help')}
+                disabled={archived || submitting || planningNext}
+                onModeChange={onModeChange}
+              />}
               {contextSample ? <ContextUsagePopover sample={contextSample} /> : null}
               <ModelPicker
                 compact
@@ -547,7 +547,7 @@ export function Composer({
               aria-label={sendLabel}
               title={sendLabel + (insertRunId ? t('composer.insertShortcut') : '')}
             >
-              <ArrowUp aria-hidden="true" />
+              <ArrowUp aria-hidden="true" className="size-[17px]" />
             </Button>
           </div>
         </div>

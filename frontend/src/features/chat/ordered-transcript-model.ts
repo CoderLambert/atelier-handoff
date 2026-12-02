@@ -1,7 +1,7 @@
 /**
  * @file 将新运行的权威顺序投影为对话行。
- * @implementation 保留原消息身份及 UTF-16 文本区间，过滤历史 SDK 重试通知，只合并相邻的只读工具展示组。
- * @updated 2026-11-27T19:30:00+08:00
+ * @implementation 保留原消息身份、思考片段及 UTF-16 文本区间，过滤历史 SDK 重试通知，只合并相邻的只读工具展示组。
+ * @updated 2026-12-01T19:28:00-08:00
  */
 import type { Message, Run, ToolCall } from '@shared/types';
 import type { TranscriptNotice } from '@shared/ordered-transcript';
@@ -17,6 +17,14 @@ export type TranscriptRow =
       text: string;
       at: string;
       footer: boolean;
+    }
+  | {
+      kind: 'thinking';
+      key: string;
+      order: number;
+      message: Message;
+      text: string;
+      at: string;
     }
   | { kind: 'tool'; key: string; order: number; tools: ToolCall[] }
   | { kind: 'notice'; key: string; order: number; notice: VisibleNotice };
@@ -47,7 +55,26 @@ export function orderedTranscriptRows(
       });
     } else if (message.role === 'assistant') {
       const parts = message.transcriptParts ?? [];
-      parts.forEach((part, index) =>
+      let lastTextIndex = -1;
+      for (let i = parts.length - 1; i >= 0; i--) {
+        if (parts[i]?.kind !== 'thinking') {
+          lastTextIndex = i;
+          break;
+        }
+      }
+      parts.forEach((part, index) => {
+        if (part.kind === 'thinking') {
+          if (!part.thinking) return;
+          rows.push({
+            kind: 'thinking',
+            key: part.id,
+            order: part.order,
+            message,
+            text: part.thinking,
+            at: part.at,
+          });
+          return;
+        }
         rows.push({
           kind: 'text',
           key: part.id,
@@ -55,9 +82,9 @@ export function orderedTranscriptRows(
           message,
           text: message.text.slice(part.start, part.end),
           at: part.at,
-          footer: index === parts.length - 1,
-        }),
-      );
+          footer: index === lastTextIndex,
+        });
+      });
     }
   }
   for (const tool of tools) {

@@ -1,7 +1,7 @@
 /**
  * @file 验证多提交的分析、对话审查和手动编辑交互。
  * @implementation 在隔离 Chromium 和本机 HTTP 替身中验证双语、模型选择、分析进度与续跑，以及对话修改、撤销、详细编辑和批量分配。
- * @updated 2026-11-25T01:22:11+08:00
+ * @updated 2026-12-02T13:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -431,23 +431,20 @@ test(
           .map((request) => request.body),
         [{ locale: 'zh-CN', generate: false }],
       );
-      const picker = page.getByRole('combobox', { name: '选择模型', exact: true });
+      const picker = page.getByRole('button', { name: '模型与推理深度', exact: true });
       assert.match((await picker.textContent()) ?? '', /workspace-default/);
       await picker.click();
-      assert.equal(
-        await page.getByRole('option', { name: 'magpie:disabled', exact: true }).isDisabled(),
-        true,
-      );
+      assert.equal(await page.locator('button[title="magpie:disabled"]').isDisabled(), true);
       holdPreferenceSave = true;
       const firstPreferenceRequest = page.waitForRequest(
         (request) =>
           request.url().endsWith('/api/settings/git-multi-commit-preferences') &&
           request.method() === 'PATCH',
       );
-      await page.getByRole('option', { name: /Other model/ }).click();
+      await page.getByRole('button', { name: /Other model/ }).click();
       await firstPreferenceRequest;
       await page.getByRole('combobox', { name: '选择推理深度' }).click();
-      await page.getByRole('option', { name: '高', exact: true }).click();
+      await page.getByRole('option', { name: /^高/ }).click();
       await page.waitForFunction("window.fixture.review.effort === 'high'");
       assert.equal(await analyze.isDisabled(), true);
       assert.ok(heldPreference);
@@ -522,7 +519,7 @@ test(
       await page.waitForTimeout(1100); // One poll interval must pass without another progress request.
       assert.equal(progressReads, progressAtClose);
       await picker.click();
-      await page.getByRole('option', { name: '手动输入 ID…', exact: true }).click();
+      await page.getByRole('button', { name: '手动输入模型 ID', exact: true }).click();
       const manual = page.getByRole('textbox', { name: '模型 ID', exact: true });
       await manual.fill('magpie:disabled');
       assert.equal(
@@ -855,12 +852,12 @@ test(
         if (reason === 'missing-id') {
           const first = requests.filter((request) => request.body.generate === true).at(-1)
             ?.body.analysisId;
-          const retryPicker = page.getByRole('combobox', {
-            name: 'Choose model',
+          const retryPicker = page.getByRole('button', {
+            name: 'Model and reasoning effort',
             exact: true,
           });
           await retryPicker.click();
-          await page.getByRole('option', { name: /Other model/ }).click();
+          await page.getByRole('button', { name: /Other model/ }).click();
           await page.getByRole('button', { name: 'Start AI planning again', exact: true }).click();
           await page.getByText(text, { exact: false }).waitFor();
           const retry = requests.filter((request) => request.body.generate === true).at(-1)?.body;
@@ -877,23 +874,27 @@ test(
             response.url().endsWith('/api/settings/git-multi-commit-preferences') &&
             response.request().method() === 'PATCH',
         ),
-        page.getByRole('option', { name: 'Medium', exact: true }).click(),
+        page.getByRole('option', { name: /^Medium/ }).click(),
       ]);
       assert.deepEqual(savedPreferences, { model: 'other-model', effort: 'medium' });
       await page.reload();
       await page.getByRole('button', { name: 'Open fixture' }).click();
       await page.getByRole('button', { name: '让 AI 规划分组', exact: true }).waitFor();
       assert.match(
-        (await page.getByRole('combobox', { name: '选择模型', exact: true }).textContent()) ?? '',
+        (await page.getByRole('button', { name: '模型与推理深度', exact: true }).textContent()) ??
+          '',
         /other-model|Other model/,
       );
       assert.match(
         (await page.getByRole('combobox', { name: '选择推理深度' }).textContent()) ?? '',
         /中/,
       );
-      await page.getByRole('combobox', { name: '选择模型', exact: true }).click();
-      await page.getByRole('option', { name: /Fixed model/ }).click();
+      await page.getByRole('button', { name: '模型与推理深度', exact: true }).click();
+      await page.getByRole('button', { name: /Fixed model/ }).click();
       const fixed = page.getByRole('combobox', { name: '选择推理深度' });
+      await page.waitForFunction(() =>
+        document.querySelector('[aria-label="选择推理深度"]')?.hasAttribute('disabled'),
+      );
       assert.equal(await fixed.isDisabled(), true);
       assert.match((await fixed.textContent()) ?? '', /高/);
       await page.getByRole('button', { name: '让 AI 规划分组', exact: true }).click();
@@ -904,12 +905,13 @@ test(
       assert.equal(fixedRequest?.model, 'fixed-model');
       assert.equal(fixedRequest?.effort, undefined);
       failPreferenceSave = true;
-      await page.getByRole('combobox', { name: '选择模型', exact: true }).click();
-      await page.getByRole('option', { name: /Other model/ }).click();
+      await page.getByRole('button', { name: '模型与推理深度', exact: true }).click();
+      await page.getByRole('button', { name: /Other model/ }).click();
       const saveError = page.getByRole('alert').filter({ hasText: '当前选择尚未保存' });
       await saveError.waitFor();
       assert.match(
-        (await page.getByRole('combobox', { name: '选择模型', exact: true }).textContent()) ?? '',
+        (await page.getByRole('button', { name: '模型与推理深度', exact: true }).textContent()) ??
+          '',
         /other-model|Other model/,
       );
       failPreferenceSave = false;

@@ -1,12 +1,17 @@
 /**
- * @file 为会话选择网关模型和推理深度。
- * @implementation 支持独立控件或组合弹层，按来源展示模型与可选深度，处理固定档位、目录降级和手动 ID 校验。
- * @updated 2026-12-01T00:28:00-06:00
+ * @file 为会话选择网关模型、思考开关与推理深度。
+ * @implementation 采用双栏服务商+模型卡片弹层展示模型能力（推理、可关思考、识图、PDF、音视频与上下文窗口）及本地使用频次排序；紧凑布局把推理深度并入同一弹层，独立布局保留原下拉，并处理目录降级提示与手动 ID 校验。
+ * @updated 2026-12-02T13:00:00+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
-import { useId, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { magpieModelPrefix, reasoningEfforts, type ReasoningEffort } from '@shared/types';
+import { useId, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, Cpu, RefreshCw, Search, SlidersHorizontal, Zap } from 'lucide-react';
+import {
+  defaultModelCapabilities,
+  magpieModelPrefix,
+  reasoningEfforts,
+  type ReasoningEffort,
+} from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -25,24 +30,41 @@ import {
   SelectGroup,
   SelectItem,
   SelectLabel,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
 import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
 import { Input } from '@/components/ui/input';
+import {
+  buildProviderGroups,
+  deriveModelCapabilityBadges,
+  filterAndSortModels,
+  readModelUsageCounts,
+  recordModelUsage,
+  resolveModelSubtitleProvider,
+  resolveProviderLabel,
+  resolveUpstreamModelId,
+  type ModelCapabilityBadge,
+} from './model-picker-model';
 
 const defaultValue = 'workspace-default';
-const manualValue = 'manual-entry';
-const retryValue = 'retry-catalog';
-const modelValue = (id: string) => `model:${id}`;
 
 const effortLabels = {
+  off: 'model.effortOff',
   low: 'model.effortLow',
   medium: 'model.effortMedium',
   high: 'model.effortHigh',
   xhigh: 'model.effortVeryHigh',
   max: 'model.effortMax',
+} as const satisfies Record<ReasoningEffort, string>;
+
+const effortHints = {
+  off: 'model.effortOffHint',
+  low: 'model.effortLowHint',
+  medium: 'model.effortMediumHint',
+  high: 'model.effortHighHint',
+  xhigh: 'model.effortVeryHighHint',
+  max: 'model.effortMaxHint',
 } as const satisfies Record<ReasoningEffort, string>;
 
 export function ModelPicker({
@@ -66,26 +88,46 @@ export function ModelPicker({
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [effortOpen, setEffortOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualInput, setManualInput] = useState('');
-  const catalog = useGatewayModels((settingsOpen || open || effortOpen) && !disabled);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedProvider, setSelectedProvider] = useState<string>('all');
+  const [usageCounts, setUsageCounts] = useState<Record<string, number>>(() =>
+    readModelUsageCounts(),
+  );
+
+  const catalog = useGatewayModels((open || effortOpen) && !disabled);
   const workspaceDefault = catalog.data?.defaultModel ?? defaultModel;
   const models = catalog.data?.models ?? [];
   const currentModel = model ?? workspaceDefault;
-  const magpieDisabled = (id: string) => !catalog.magpieEnabled && id.startsWith(magpieModelPrefix);
+  const magpieDisabled = (targetId: string) =>
+    !catalog.magpieEnabled && targetId.startsWith(magpieModelPrefix);
   const modelUnavailable = magpieDisabled(currentModel);
   const currentRoute = models.find((entry) => entry.id === currentModel);
+  const currentCaps = currentRoute?.capabilities ?? defaultModelCapabilities(currentModel);
   const modelName = currentRoute?.displayName || currentModel || t('model.label');
+  const currentProviderLabel = currentRoute ? resolveProviderLabel(currentRoute) : undefined;
   const fixedEffort = currentRoute?.effort;
   const selectedEffort =
     fixedEffort === undefined ? effort : reasoningEfforts.find((level) => level === fixedEffort);
-  const supportedEfforts = reasoningEfforts.filter(
-    (level) => !currentRoute?.supportedEfforts || currentRoute.supportedEfforts.includes(level),
-  );
-  const effortDisabled = disabled || fixedEffort !== undefined;
-  const unsupportedEffort = effort !== undefined && !supportedEfforts.includes(effort);
+
+  const supportedEfforts = useMemo(() => {
+    const base = reasoningEfforts.filter(
+      (level) => !currentRoute?.supportedEfforts || currentRoute.supportedEfforts.includes(level),
+    );
+    if (currentCaps.thinkingControl === 'always-on') {
+      return base.filter((level) => level !== 'off');
+    }
+    if (currentCaps.thinkingControl === 'unsupported') {
+      return [];
+    }
+    return base;
+  }, [currentRoute?.supportedEfforts, currentCaps.thinkingControl]);
+
+  const effortDisabled = disabled || fixedEffort !== undefined || supportedEfforts.length === 0;
+  const unsupportedEffort =
+    effort !== undefined && supportedEfforts.length > 0 && !supportedEfforts.includes(effort);
   const effortLabel = selectedEffort
     ? t(effortLabels[selectedEffort])
     : fixedEffort !== undefined
@@ -101,6 +143,9 @@ export function ModelPicker({
         : !supportedEfforts.length
           ? t('model.noEffort')
           : t('model.effortHelp');
+  const showEffortSuffix =
+    compact && (fixedEffort !== undefined || (effort !== undefined && effort !== 'off'));
+
   const discovery = catalog.data?.discovery;
   const discoveryMessages = [
     discovery?.routes.status === 'partial'
@@ -117,6 +162,22 @@ export function ModelPicker({
           : undefined,
     discovery?.magpie?.status === 'partial' ? t('model.magpiePartial') : undefined,
   ].filter(Boolean);
+
+  const providerGroups = useMemo(() => buildProviderGroups(models), [models]);
+  const activeProvider =
+    selectedProvider === 'all' || providerGroups.some((group) => group.id === selectedProvider)
+      ? selectedProvider
+      : 'all';
+  const filteredModels = useMemo(
+    () =>
+      filterAndSortModels(models, {
+        providerKey: activeProvider,
+        query: searchQuery,
+        usageCounts,
+      }),
+    [models, activeProvider, searchQuery, usageCounts],
+  );
+
   const manualId = manualInput.trim();
   const magpieNotice = t('model.magpieDisabledHelp');
   const manualError = magpieDisabled(manualId)
@@ -128,172 +189,31 @@ export function ModelPicker({
 
   function select(value?: string) {
     if (disabled) return;
+    if (value) {
+      setUsageCounts(recordModelUsage(value));
+    }
     onModelChange(value);
     setManualOpen(false);
     setOpen(false);
   }
 
-  const controls = (
-    <>
-      <Select
-        value={model === undefined ? defaultValue : modelValue(model)}
-        open={open && !disabled}
-        onOpenChange={setOpen}
-        disabled={disabled}
-        onValueChange={(value) => {
-          if (disabled) return;
-          if (value === manualValue) {
-            setManualInput(model ?? '');
-            setManualOpen(true);
-            setOpen(false);
-            setSettingsOpen(false);
-          } else if (value === retryValue) {
-            void catalog.refresh();
-          } else if (value === defaultValue) {
-            select();
-          } else {
-            const entry = models.find((item) => modelValue(item.id) === value);
-            if (entry) select(entry.id);
-          }
-        }}
-      >
-        <SelectTrigger
-          ref={compact ? undefined : triggerRef}
-          id={`${id}-model`}
-          size="sm"
-          presentation={compact ? 'menu' : 'field'}
-          className={cn(
-            'min-w-0 [&_[data-slot=select-value]]:min-w-0',
-            !compact && 'composer-ghost-select max-w-48',
-          )}
-          aria-label={t('model.choose')}
-          aria-describedby={modelUnavailable ? `${id}-model-help` : undefined}
-          title={
-            modelUnavailable
-              ? magpieNotice
-              : t('model.triggerTitle', {
-                  model: currentModel,
-                  defaultNote: model === undefined ? t('model.defaultNote') : '',
-                })
-          }
-        >
-          {compact ? <span className="shrink-0">{t('model.label')}</span> : null}
-          <SelectValue>
-            <span className="truncate">
-              {modelUnavailable
-                ? t('model.magpieDisabled')
-                : compact
-                  ? modelName
-                  : t('model.current', { model: modelName })}
-            </span>
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent
-          position="popper"
-          side="top"
-          align="end"
-          sideOffset={4}
-          className="max-h-[min(20rem,var(--radix-select-content-available-height))] w-72 max-w-[calc(100vw-32px)]"
-          onCloseAutoFocus={(event) => {
-            if (manualOpen) event.preventDefault();
-          }}
-        >
-          <SelectGroup>
-            <SelectLabel>{t('model.label')}</SelectLabel>
-            <SelectItem
-              value={defaultValue}
-              textValue={t('model.defaultText', { model: workspaceDefault })}
-              title={t('model.defaultTitle', { model: workspaceDefault })}
-              disabled={magpieDisabled(workspaceDefault)}
-            >
-              {magpieDisabled(workspaceDefault)
-                ? t('model.defaultDisabled')
-                : t('model.useDefault')}
-            </SelectItem>
-            {model !== undefined && !models.some((entry) => entry.id === model) ? (
-              <SelectItem
-                value={modelValue(model)}
-                textValue={model}
-                title={model}
-                className="[&>span:last-child]:min-w-0"
-                disabled={modelUnavailable}
-              >
-                <span className="truncate">
-                  {modelUnavailable ? t('model.disabledEntry', { model }) : model}
-                </span>
-              </SelectItem>
-            ) : null}
-          </SelectGroup>
-          {[
-            'Shunt',
-            'Magpie',
-            ...[
-              ...new Set(
-                models
-                  .filter((entry) => entry.source === 'provider')
-                  .map((entry) => entry.providerId || entry.provider || 'Provider'),
-              ),
-            ],
-          ].map((gateway) => {
-            const entries = models.filter((entry) => {
-              if (entry.source === 'provider') {
-                return (entry.providerId || entry.provider || 'Provider') === gateway;
-              }
-              return (entry.source === 'magpie' ? 'Magpie' : 'Shunt') === gateway;
-            });
-            if (!entries.length) return null;
-            return (
-              <SelectGroup key={gateway}>
-                <SelectLabel>{gateway}</SelectLabel>
-                {entries.map((entry) => (
-                  <SelectItem
-                    key={entry.id}
-                    value={modelValue(entry.id)}
-                    disabled={magpieDisabled(entry.id)}
-                    textValue={[entry.displayName, entry.id].filter(Boolean).join(' ')}
-                    title={entry.id}
-                    className="[&>span:last-child]:min-w-0"
-                  >
-                    <span className="truncate">{entry.displayName || entry.id}</span>
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            );
-          })}
-          {catalog.isFetching ? (
-            <p className="px-2 py-1.5 text-xs text-muted-foreground" role="status">
-              {catalog.data ? t('model.refreshing') : t('model.loading')}
-            </p>
-          ) : null}
-          {catalog.isError ? (
-            <p className="px-2 py-1.5 text-xs text-destructive wrap-anywhere" role="alert">
-              {t('model.loadFailed', { message: translateError(catalog.error, t('model.retry')) })}
-            </p>
-          ) : catalog.data && !models.length ? (
-            <p className="px-2 py-1.5 text-xs text-muted-foreground" role="status">
-              {t('model.empty')}
-            </p>
-          ) : null}
-          {discoveryMessages.map((message) => (
-            <p key={message} className="px-2 py-1.5 text-xs text-warning" role="status">
-              {message}
-            </p>
-          ))}
-          <SelectSeparator />
-          <SelectGroup>
-            <SelectItem
-              value={retryValue}
-              disabled={catalog.isFetching}
-              textValue={t('model.refresh')}
-            >
-              {catalog.isError ? t('model.reload') : t('model.refresh')}
-            </SelectItem>
-            <SelectItem value={manualValue} textValue={t('model.manualTitle')}>
-              {t('model.manual')}
-            </SelectItem>
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+  function renderBadgeLabel(badge: ModelCapabilityBadge): string {
+    if (badge.kind === 'context') return badge.label ?? '';
+    if (badge.kind === 'reasoning') return t('model.capReasoning');
+    if (badge.kind === 'thinkingToggle') return t('model.capThinkingToggle');
+    if (badge.kind === 'image') return t('model.capVision');
+    if (badge.kind === 'pdf') return t('model.capPdf');
+    return t('model.capMedia');
+  }
+
+  const triggerDisplayLabel = modelUnavailable
+    ? t('model.magpieDisabled')
+    : currentProviderLabel && !modelName.toLowerCase().includes(currentProviderLabel.toLowerCase())
+      ? `${modelName} · ${currentProviderLabel}`
+      : modelName;
+
+  function renderEffortSelect(inPopover: boolean) {
+    return (
       <Select
         value={fixedEffort ?? effort ?? defaultValue}
         open={effortOpen && !effortDisabled}
@@ -311,71 +231,350 @@ export function ModelPicker({
         <SelectTrigger
           id={`${id}-effort`}
           size="sm"
-          presentation={compact ? 'menu' : 'field'}
-          className={!compact ? 'composer-ghost-select shrink-0' : undefined}
+          className={cn(
+            inPopover
+              ? 'h-8 min-w-36 justify-between border-border/70 bg-background text-xs'
+              : 'composer-ghost-select shrink-0 gap-1 border border-border/60 bg-background/50 px-2.5 text-xs font-medium hover:bg-accent/70',
+          )}
           aria-label={t('model.chooseEffort')}
           aria-describedby={`${id}-effort-help`}
           aria-invalid={fixedEffort === undefined && unsupportedEffort}
           title={effortTitle}
         >
-          {compact ? <span className="shrink-0">{t('model.effort')}</span> : null}
-          <SelectValue>
-            {compact ? effortLabel : t('model.effortSummary', { effort: effortLabel })}
-          </SelectValue>
+          {inPopover ? null : (
+            <Zap
+              className={cn(
+                'size-3.5 shrink-0',
+                selectedEffort === 'off' ? 'text-muted-foreground/50' : 'text-muted-foreground',
+              )}
+              aria-hidden="true"
+            />
+          )}
+          <SelectValue>{effortLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent position="popper" side="top" align="end" sideOffset={4}>
           <SelectGroup>
             <SelectLabel>{t('model.effort')}</SelectLabel>
             <SelectItem value={defaultValue}>{t('model.default')}</SelectItem>
             {supportedEfforts.map((level) => (
-              <SelectItem key={level} value={level}>
-                {t(effortLabels[level])}
+              <SelectItem key={level} value={level} textValue={t(effortLabels[level])}>
+                <span>{t(effortLabels[level])}</span>
+                <span className="ml-2 text-xs text-muted-foreground">{t(effortHints[level])}</span>
               </SelectItem>
             ))}
           </SelectGroup>
         </SelectContent>
       </Select>
-    </>
-  );
+    );
+  }
 
   return (
-    <>
-      {compact ? (
-        <Popover open={settingsOpen && !disabled} onOpenChange={setSettingsOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              ref={triggerRef}
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-label={t('model.settings')}
-              title={`${modelName} · ${effortLabel}`}
-              disabled={disabled}
-              className="max-w-60 min-w-0 gap-1.5 data-[state=open]:bg-accent data-[state=open]:[&>svg]:rotate-180"
-            >
-              <span className="truncate">
-                {modelUnavailable ? t('model.magpieDisabled') : modelName}
-              </span>
-              <span className="shrink-0 text-muted-foreground">{effortLabel}</span>
-              <ChevronDown data-icon="inline-end" aria-hidden="true" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent
+    <div className="flex min-w-0 items-center gap-1">
+      <Popover
+        open={open && !disabled}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (!nextOpen) {
+            setSearchQuery('');
+          }
+        }}
+      >
+        <PopoverTrigger asChild>
+          <Button
+            ref={triggerRef}
+            id={`${id}-model`}
+            type="button"
+            size="sm"
+            variant="ghost"
             aria-label={t('model.settings')}
-            className="grid w-64 max-w-[calc(100vw-24px)] gap-0.5 p-1"
-            onCloseAutoFocus={(event) => {
-              if (manualOpen) event.preventDefault();
-            }}
+            aria-describedby={modelUnavailable ? `${id}-model-help` : undefined}
+            title={
+              modelUnavailable
+                ? magpieNotice
+                : t('model.triggerTitle', {
+                    model: currentModel,
+                    defaultNote: model === undefined ? t('model.defaultNote') : '',
+                  })
+            }
+            disabled={disabled}
+            className={cn(
+              'min-w-0 gap-1.5 border border-border/60 bg-background/50 px-2.5 text-xs font-medium hover:bg-accent/70 data-[state=open]:bg-accent',
+              compact ? 'composer-model-trigger max-w-64' : 'max-w-60',
+            )}
           >
-            {controls}
-            {unsupportedEffort && !effortDisabled ? (
-              <p className="px-2.5 py-1.5 text-xs text-warning">{effortTitle}</p>
+            {compact ? null : (
+              <Cpu className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            )}
+            <span className="truncate">{triggerDisplayLabel}</span>
+            {showEffortSuffix ? (
+              <span className="composer-effort-suffix shrink-0" aria-hidden="true">
+                {t('model.effortSummary', { effort: effortLabel })}
+              </span>
             ) : null}
-          </PopoverContent>
-        </Popover>
-      ) : (
-        controls
-      )}
+            <ChevronDown
+              className="size-3 shrink-0 text-muted-foreground transition-transform"
+              aria-hidden="true"
+            />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          side="top"
+          align="end"
+          sideOffset={6}
+          aria-label={t('model.availableTitle')}
+          className="flex w-[min(36rem,calc(100vw-24px))] flex-col overflow-hidden rounded-xl border border-border bg-popover p-0 shadow-lg"
+          onCloseAutoFocus={(event) => {
+            if (manualOpen) event.preventDefault();
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 px-3.5 pt-3 pb-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t('model.availableTitle')}
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="outline"
+                aria-label={t('model.refresh')}
+                title={t('model.refresh')}
+                disabled={catalog.isFetching}
+                onClick={() => void catalog.refresh()}
+              >
+                <RefreshCw
+                  className={cn('size-3.5', catalog.isFetching && 'animate-spin')}
+                  aria-hidden="true"
+                />
+              </Button>
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="outline"
+                aria-label={t('model.manualTitle')}
+                title={t('model.manualTitle')}
+                onClick={() => {
+                  setManualInput(model ?? '');
+                  setManualOpen(true);
+                  setOpen(false);
+                }}
+              >
+                <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="border-b border-border/70 px-3.5 pb-2.5">
+            <div className="relative flex items-center">
+              <Search
+                className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder={t('model.searchPlaceholder')}
+                aria-label={t('model.searchPlaceholder')}
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="flex h-[min(22rem,55vh)] min-h-48">
+            <aside
+              aria-label={t('model.providersHeading')}
+              className="flex w-36 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border/70 p-2"
+            >
+              <span className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                {t('model.providersHeading')}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedProvider('all')}
+                className={cn(
+                  'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors',
+                  activeProvider === 'all'
+                    ? 'bg-primary/15 font-medium text-primary'
+                    : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
+              >
+                <span className="truncate">{t('model.allProviders')}</span>
+                <span className="shrink-0 tabular-nums text-[11px] opacity-75">
+                  {models.length}
+                </span>
+              </button>
+              {providerGroups.map((group) => (
+                <button
+                  key={group.id}
+                  type="button"
+                  onClick={() => setSelectedProvider(group.id)}
+                  className={cn(
+                    'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors',
+                    activeProvider === group.id
+                      ? 'bg-primary/15 font-medium text-primary'
+                      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                  )}
+                >
+                  <span className="truncate">{group.label}</span>
+                  <span className="shrink-0 tabular-nums text-[11px] opacity-75">
+                    {group.count}
+                  </span>
+                </button>
+              ))}
+            </aside>
+
+            <div
+              key={activeProvider}
+              className="flex min-w-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5"
+            >
+              {discoveryMessages.map((message) => (
+                <p
+                  key={message}
+                  className="rounded-md bg-warning/10 px-2.5 py-1.5 text-xs text-warning"
+                  role="status"
+                >
+                  {message}
+                </p>
+              ))}
+              {catalog.isError ? (
+                <p className="px-2.5 py-1.5 text-xs text-destructive wrap-anywhere" role="alert">
+                  {t('model.loadFailed', {
+                    message: translateError(catalog.error, t('model.retry')),
+                  })}
+                </p>
+              ) : null}
+
+              {activeProvider === 'all' && !searchQuery.trim() ? (
+                <button
+                  type="button"
+                  disabled={magpieDisabled(workspaceDefault)}
+                  onClick={() => select(undefined)}
+                  className={cn(
+                    'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors',
+                    model === undefined
+                      ? 'bg-accent text-foreground'
+                      : 'hover:bg-accent/60 text-foreground',
+                    magpieDisabled(workspaceDefault) && 'cursor-not-allowed opacity-50',
+                  )}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-medium">
+                      {magpieDisabled(workspaceDefault)
+                        ? t('model.defaultDisabled')
+                        : t('model.useDefault')}
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-muted-foreground">
+                      {workspaceDefault}
+                    </div>
+                  </div>
+                  {model === undefined ? (
+                    <Check className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  ) : null}
+                </button>
+              ) : null}
+
+              {model !== undefined && !models.some((entry) => entry.id === model) ? (
+                <button
+                  type="button"
+                  disabled={modelUnavailable}
+                  onClick={() => select(model)}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg bg-accent px-2.5 py-2 text-left"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-medium">
+                      {modelUnavailable ? t('model.disabledEntry', { model }) : model}
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-muted-foreground">
+                      {t('model.manualBadge')}
+                    </div>
+                  </div>
+                  <Check className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                </button>
+              ) : null}
+
+              {catalog.isFetching && !models.length ? (
+                <p className="px-2.5 py-4 text-center text-xs text-muted-foreground" role="status">
+                  {t('model.loading')}
+                </p>
+              ) : null}
+
+              {!catalog.isFetching && filteredModels.length === 0 ? (
+                <p className="px-2.5 py-4 text-center text-xs text-muted-foreground" role="status">
+                  {searchQuery.trim() ? t('model.noSearchMatch') : t('model.empty')}
+                </p>
+              ) : null}
+
+              {filteredModels.map((entry) => {
+                const entryDisabled = magpieDisabled(entry.id);
+                const isSelected = model === entry.id;
+                const providerLabel = resolveModelSubtitleProvider(entry);
+                const upstreamId = resolveUpstreamModelId(entry);
+                const count = usageCounts[entry.id] ?? 0;
+                const badges = deriveModelCapabilityBadges(entry);
+                return (
+                  <button
+                    key={`${entry.source ?? 'shunt'}:${entry.providerId ?? ''}:${entry.id}`}
+                    type="button"
+                    disabled={entryDisabled}
+                    onClick={() => select(entry.id)}
+                    title={entry.id}
+                    className={cn(
+                      'flex w-full flex-col gap-1 rounded-lg px-2.5 py-2 text-left transition-colors',
+                      isSelected ? 'bg-accent text-foreground' : 'hover:bg-accent/60',
+                      entryDisabled && 'cursor-not-allowed opacity-50',
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-medium">
+                        {entry.displayName || upstreamId}
+                      </span>
+                      {isSelected ? (
+                        <Check className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <span className="font-mono">{providerLabel}</span>
+                      <span className="truncate font-mono opacity-80">{upstreamId}</span>
+                      {count > 0 ? (
+                        <span className="rounded border border-primary/30 bg-primary/12 px-1.5 py-0 text-[10px] font-medium text-primary tabular-nums">
+                          {t('model.usedCount', { count })}
+                        </span>
+                      ) : null}
+                      {badges.map((badge) => (
+                        <span
+                          key={`${badge.kind}:${badge.label ?? ''}`}
+                          className="rounded border border-border/80 bg-muted/60 px-1.5 py-0 text-[10px] text-muted-foreground"
+                        >
+                          {renderBadgeLabel(badge)}
+                        </span>
+                      ))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {compact ? (
+            <div className="flex items-center justify-between gap-4 border-t border-border/70 px-3.5 py-2.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <Zap className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                  {t('model.effort')}
+                </div>
+                <p
+                  className="mt-0.5 truncate text-[11px] text-muted-foreground"
+                  title={effortTitle}
+                >
+                  {effortTitle}
+                </p>
+              </div>
+              {renderEffortSelect(true)}
+            </div>
+          ) : null}
+        </PopoverContent>
+      </Popover>
+
+      {compact ? null : renderEffortSelect(false)}
+
       {modelUnavailable ? (
         <span id={`${id}-model-help`} className="sr-only">
           {magpieNotice}
@@ -384,6 +583,7 @@ export function ModelPicker({
       <span id={`${id}-effort-help`} className="sr-only">
         {effortTitle}
       </span>
+
       <Dialog open={manualOpen && !disabled} onOpenChange={setManualOpen}>
         <DialogContent
           onCloseAutoFocus={(event) => {
@@ -432,6 +632,6 @@ export function ModelPicker({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }

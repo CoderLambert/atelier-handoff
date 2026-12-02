@@ -1,9 +1,10 @@
 /**
- * @file 按运行时到达顺序展示正文、工具和可见通知。
- * @implementation 从单轮切片投影正文、工具和通知，复用对话页脚与摘要，并比较实体引用以隔离历史渲染。
- * @updated 2026-11-27T19:30:00+08:00
+ * @file 按运行时到达顺序展示思考过程、正文、工具和可见通知。
+ * @implementation 从单轮切片投影思考块、正文、工具和通知，复用对话页脚与摘要，并比较实体引用以隔离历史渲染。
+ * @updated 2026-12-01T19:28:00-08:00
  */
 import { memo, useId, useMemo, useState, type ReactNode } from 'react';
+import { ChevronRight, Sparkles } from 'lucide-react';
 import type { Permission, ToolCall } from '@shared/types';
 import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
@@ -25,6 +26,64 @@ import {
 import { areOrderedTurnPropsEqual, isActive, type OrderedTurnProps } from './conversation-turns';
 import { Markdown } from './markdown';
 import { orderedTranscriptRows, type TranscriptRow } from './ordered-transcript-model';
+
+function TranscriptThinkingRow({
+  text,
+  order,
+  partId,
+  messageId,
+  runId,
+  streaming,
+  onLinkClick,
+}: {
+  text: string;
+  order: number;
+  partId: string;
+  messageId: string;
+  runId: string;
+  streaming: boolean;
+  onLinkClick: OrderedTurnProps['actions']['onLinkClick'];
+}) {
+  const { t } = useUiTranslation('chat');
+  const panelId = useId();
+  const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
+  const open = userExpanded ?? streaming;
+
+  return (
+    <div
+      className="transcript-thinking"
+      data-transcript-kind="thinking"
+      data-transcript-order={order}
+      data-transcript-part-id={partId}
+      data-message-id={messageId}
+      data-run-id={runId}
+      data-streaming={streaming || undefined}
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        className="transcript-thinking-toggle"
+        data-preserve-scroll
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setUserExpanded(!open)}
+      >
+        <Sparkles className="transcript-thinking-icon" aria-hidden="true" />
+        <span>{t(streaming ? 'transcript.thinkingLive' : 'transcript.thinkingDone')}</span>
+        <ChevronRight
+          className={cn('transcript-thinking-chevron', open && 'is-open')}
+          aria-hidden="true"
+        />
+      </Button>
+      {open ? (
+        <div id={panelId} className="transcript-thinking-body">
+          <Markdown text={text} streaming={streaming} onLinkClick={onLinkClick} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function TranscriptNoticeRow({
   notice,
@@ -164,6 +223,7 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
   const latestContentOrder = rows.findLast(
     (row) => row.kind === 'text' || row.kind === 'user',
   )?.order;
+  const latestRowKey = rows.at(-1)?.key;
   const scheduleCards = useMemo(
     () =>
       tools
@@ -189,6 +249,16 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
             </TranscriptTools>
           ) : row.kind === 'notice' ? (
             <TranscriptNoticeRow notice={row.notice} />
+          ) : row.kind === 'thinking' ? (
+            <TranscriptThinkingRow
+              text={row.text}
+              order={row.order}
+              partId={row.key}
+              messageId={row.message.id}
+              runId={run.id}
+              streaming={isActive(run) && row.key === latestRowKey}
+              onLinkClick={onLinkClick}
+            />
           ) : (
             <article
               className={cn('message', row.kind === 'text' ? 'assistant-message' : 'user-message')}

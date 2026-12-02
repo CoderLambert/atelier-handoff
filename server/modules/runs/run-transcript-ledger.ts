@@ -1,7 +1,7 @@
 /**
  * @file 管理单轮运行的转录顺位、工具公告与通知。
  * @implementation 批量保存 SDK 转录与澄清、协调工具顺位，并在终态保存首条 Telegram 输入独占的公开正文。
- * @updated 2026-11-30T02:21:28+08:00
+ * @updated 2026-12-01T19:28:00-08:00
  */
 import type {
   SDKAssistantMessage,
@@ -86,11 +86,13 @@ class TelegramReplyCapture {
     const changes = this.transcript.takeChanges();
     const parts = changes.flatMap(({ id, text, transcriptParts }) =>
       this.owners.get(id) === 'initial'
-        ? (transcriptParts ?? []).map(({ order, start, end }) => ({
-            order,
-            text: text.slice(start, end),
-            model: id.startsWith('reply:'),
-          }))
+        ? (transcriptParts ?? [])
+            .filter((part) => part.kind !== 'thinking')
+            .map(({ order, start, end }) => ({
+              order,
+              text: text.slice(start, end),
+              model: id.startsWith('reply:'),
+            }))
         : [],
     );
     const resultOwned =

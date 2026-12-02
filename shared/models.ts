@@ -1,7 +1,7 @@
 /**
  * @file 定义模型目录发现与全局网关配置契约。
  * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托、多 ProviderEndpoint、独立联网搜索配置及应用运行配置类型。
- * @updated 2026-12-01T04:25:00-06:00
+ * @updated 2026-12-01T20:10:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -18,9 +18,11 @@ export {
   reasoningEfforts,
   resolveModelProfile,
   stripModelRoutingPrefix,
+  type InputModalities,
   type ModelProfile,
   type ModelVendor,
   type ReasoningEffort,
+  type ThinkingControl,
   type ThinkingDefault,
   type ToolChoiceInThinking,
   type WebSearchProtocol,
@@ -55,6 +57,15 @@ export const modelCapabilitiesSchema = z.object({
   contextWindow: z.number().int().positive().optional(),
   maxOutputTokens: z.number().int().positive().optional(),
   thinkingDefault: z.enum(['enabled', 'disabled']).optional(),
+  thinkingControl: z.enum(['toggleable', 'always-on', 'unsupported']).optional(),
+  inputModalities: z
+    .object({
+      image: z.boolean().optional(),
+      pdf: z.boolean().optional(),
+      audio: z.boolean().optional(),
+      video: z.boolean().optional(),
+    })
+    .optional(),
   toolChoiceInThinking: z.enum(['auto-only', 'full']).optional(),
   webSearch: z.enum(['anthropic', 'none']).optional(),
 });
@@ -72,6 +83,8 @@ export function defaultModelCapabilities(modelId: string): ModelCapabilities {
     ...(profile.contextWindow !== undefined ? { contextWindow: profile.contextWindow } : {}),
     ...(profile.maxOutputTokens !== undefined ? { maxOutputTokens: profile.maxOutputTokens } : {}),
     ...(profile.thinkingDefault !== undefined ? { thinkingDefault: profile.thinkingDefault } : {}),
+    ...(profile.thinkingControl !== undefined ? { thinkingControl: profile.thinkingControl } : {}),
+    ...(profile.inputModalities !== undefined ? { inputModalities: profile.inputModalities } : {}),
     ...(profile.toolChoiceInThinking !== undefined
       ? { toolChoiceInThinking: profile.toolChoiceInThinking }
       : {}),
