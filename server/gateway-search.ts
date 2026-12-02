@@ -1,7 +1,7 @@
 /**
  * @file 提供「纯搜索后端优先 + 模型托管搜索兜底」的两层联网搜索路由、Gemini 防过期动态择优与域名来源校验。
  * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时回退至模型托管搜索；Gemini 托管搜索支持 vertexaisearch 跳转链接安全还原、groundingSupports 摘要提取、动态 Flash 择优与 404 自动降级、关思考提速以及 5 分钟短期去重缓存。
- * @updated 2026-12-01T07:58:00-06:00
+ * @updated 2026-12-01T18:52:00-06:00
  */
 import { APICallError, generateText } from 'ai';
 import { z } from 'zod';
@@ -61,6 +61,16 @@ export interface GatewaySearchSource {
   publishedDate?: string;
 }
 
+export interface GatewaySearchDiagnostics {
+  backend:
+    'searxng' | 'tavily' | 'brave' | 'google-gemini' | 'openai-responses' | 'anthropic-messages';
+  model?: string;
+  cached: boolean;
+  supplementedBy?: string;
+  redirectResolved?: number;
+  redirectTotal?: number;
+}
+
 export interface GatewaySearchResult {
   query: string;
   domain?: string;
@@ -69,6 +79,7 @@ export interface GatewaySearchResult {
   searchedAt: string;
   sources: GatewaySearchSource[];
   message?: string;
+  diagnostics?: GatewaySearchDiagnostics;
 }
 
 const BRAVE_FRESHNESS: Record<GatewaySearchTimeRange, string> = {
@@ -110,7 +121,15 @@ const FAILED_MODEL_COOLDOWN_MS = 10 * 60_000;
 const FAILED_BACKEND_COOLDOWN_MS = 60_000;
 const DISCOVERED_FLASH_TTL_MS = 30 * 60_000;
 
+interface InFlightSearch {
+  controller: AbortController;
+  waiters: number;
+  promise: Promise<GatewaySearchResult>;
+}
+
+const SPARSE_OPEN_WEB_THRESHOLD = 3;
 const searchResultCache = new Map<string, { expiresAt: number; result: GatewaySearchResult }>();
+const inFlightSearches = new Map<string, InFlightSearch>();
 const failedSearchModels = new Map<string, number>();
 const failedSearchBackends = new Map<string, number>();
 const thinkingConfigUnsupportedModels = new Set<string>();
@@ -258,6 +277,9 @@ function readCachedSearch(key: string): GatewaySearchResult | undefined {
   return {
     ...entry.result,
     sources: entry.result.sources.map((s) => ({ ...s })),
+    ...(entry.result.diagnostics
+      ? { diagnostics: { ...entry.result.diagnostics, cached: true } }
+      : {}),
   };
 }
 
@@ -893,6 +915,7 @@ async function searchWithSearxng(
     searchedAt,
     sources: rankSearchSources(sources.values(), 12),
     ...(sources.size ? {} : { message: emptySearchMessage('SearXNG', domain) }),
+    diagnostics: { backend: 'searxng', cached: false },
   };
 }
 
@@ -944,6 +967,7 @@ async function searchWithTavily(
     searchedAt,
     sources: rankSearchSources(sources.values(), 12),
     ...(sources.size ? {} : { message: emptySearchMessage('Tavily', domain) }),
+    diagnostics: { backend: 'tavily', cached: false },
   };
 }
 
@@ -998,6 +1022,7 @@ async function searchWithBrave(
     searchedAt,
     sources: rankSearchSources(sources.values(), 12),
     ...(sources.size ? {} : { message: emptySearchMessage('Brave', domain) }),
+    diagnostics: { backend: 'brave', cached: false },
   };
 }
 
@@ -1038,9 +1063,11 @@ async function searchWithGoogleGemini(
       }
     | undefined;
   let lastError: unknown;
+  let usedModelId: string | undefined;
 
   for (let i = 0; i < candidates.length; i++) {
     const modelId = candidates[i]!;
+    usedModelId = modelId;
     const thinkingCacheKey = `${target.baseUrl}|${modelId}`;
     const thinkingConfig = thinkingConfigUnsupportedModels.has(thinkingCacheKey)
       ? undefined
@@ -1171,10 +1198,15 @@ async function searchWithGoogleGemini(
   }
 
   const bounded = rawCandidates.slice(0, 10);
+  let redirectTotal = 0;
+  let redirectResolved = 0;
   const resolvedUrls = await Promise.all(
     bounded.map(async (item) => {
       if (isGoogleGroundingRedirectUrl(item.url)) {
-        return resolveRedirect(item.url, signal);
+        redirectTotal += 1;
+        const resolved = await resolveRedirect(item.url, signal);
+        if (resolved) redirectResolved += 1;
+        return resolved;
       }
       return item.url;
     }),
@@ -1192,6 +1224,12 @@ async function searchWithGoogleGemini(
     searchedAt,
     sources: rankSearchSources(sources.values(), 10),
     ...(sources.size ? {} : { message: emptySearchMessage(undefined, domain) }),
+    diagnostics: {
+      backend: 'google-gemini',
+      ...(usedModelId ? { model: usedModelId } : {}),
+      cached: false,
+      ...(redirectTotal > 0 ? { redirectResolved, redirectTotal } : {}),
+    },
   };
 }
 
@@ -1215,9 +1253,11 @@ async function searchWithOpenAIResponses(
       }
     | undefined;
   let lastError: unknown;
+  let usedModelId: string | undefined;
 
   for (let i = 0; i < candidates.length; i++) {
     const modelId = candidates[i]!;
+    usedModelId = modelId;
     try {
       result = await generateText({
         model: openai.responses(modelId),
@@ -1271,6 +1311,11 @@ async function searchWithOpenAIResponses(
     searchedAt,
     sources: rankSearchSources(sources.values(), 12),
     ...(sources.size ? {} : { message: emptySearchMessage(undefined, domain) }),
+    diagnostics: {
+      backend: 'openai-responses',
+      ...(usedModelId ? { model: usedModelId } : {}),
+      cached: false,
+    },
   };
 }
 
@@ -1358,6 +1403,40 @@ async function searchWithAnthropic(
     searchedAt,
     sources: rankSearchSources(sources.values(), 12),
     ...(sources.size ? {} : { message: emptySearchMessage(undefined, domain) }),
+    diagnostics: {
+      backend: 'anthropic-messages',
+      model: target.upstreamModelId,
+      cached: false,
+    },
+  };
+}
+
+function mergeSupplementedResults(
+  primary: GatewaySearchResult,
+  supplement: GatewaySearchResult,
+): GatewaySearchResult {
+  const merged = new Map<string, GatewaySearchSource>();
+  for (const s of [...primary.sources, ...supplement.sources]) {
+    const existing = merged.get(s.url);
+    if (!existing) {
+      merged.set(s.url, { ...s });
+    } else if (!existing.publishedDate && s.publishedDate) {
+      merged.set(s.url, { ...existing, publishedDate: s.publishedDate });
+    }
+  }
+  return {
+    ...primary,
+    sources: rankSearchSources(merged.values(), 12),
+    ...(primary.diagnostics
+      ? {
+          diagnostics: {
+            ...primary.diagnostics,
+            ...(supplement.diagnostics?.backend
+              ? { supplementedBy: supplement.diagnostics.backend }
+              : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -1384,18 +1463,84 @@ export async function searchGateway(
 
   const runWithCache = async (
     scope: string,
-    execute: () => Promise<GatewaySearchResult>,
+    execute: (execSignal: AbortSignal) => Promise<GatewaySearchResult>,
   ): Promise<GatewaySearchResult> => {
+    requestSignal.throwIfAborted();
     const cacheKey = `${scope}|${domain ?? '*'}|${timeRange ?? '*'}|${effectiveTopic}|${normalizedQuery}`;
     if (!options.disableCache) {
       const cached = readCachedSearch(cacheKey);
       if (cached) return cached;
     }
-    const result = await execute();
-    if (!options.disableCache && result.sources.length > 0) {
-      writeCachedSearch(cacheKey, result);
+    if (options.disableCache) {
+      return execute(requestSignal);
     }
-    return result;
+
+    let entry = inFlightSearches.get(cacheKey);
+    if (!entry) {
+      const controller = new AbortController();
+      const promise = execute(controller.signal)
+        .then((result) => {
+          if (result.sources.length > 0) {
+            writeCachedSearch(cacheKey, result);
+          }
+          return result;
+        })
+        .finally(() => {
+          if (inFlightSearches.get(cacheKey)?.promise === promise) {
+            inFlightSearches.delete(cacheKey);
+          }
+        });
+      entry = { controller, waiters: 0, promise };
+      inFlightSearches.set(cacheKey, entry);
+    }
+
+    entry.waiters += 1;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      entry.waiters -= 1;
+      if (entry.waiters <= 0) {
+        entry.controller.abort();
+        if (inFlightSearches.get(cacheKey) === entry) {
+          inFlightSearches.delete(cacheKey);
+        }
+      }
+    };
+
+    return await new Promise<GatewaySearchResult>((resolve, reject) => {
+      const onAbort = () => {
+        release();
+        reject(requestSignal.reason ?? new DOMException('Aborted', 'AbortError'));
+      };
+      if (requestSignal.aborted) {
+        onAbort();
+        return;
+      }
+      requestSignal.addEventListener('abort', onAbort, { once: true });
+      entry.promise.then(
+        (result) => {
+          requestSignal.removeEventListener('abort', onAbort);
+          if (!released) {
+            released = true;
+            entry.waiters -= 1;
+            resolve({
+              ...result,
+              sources: result.sources.map((s) => ({ ...s })),
+              ...(result.diagnostics ? { diagnostics: { ...result.diagnostics } } : {}),
+            });
+          }
+        },
+        (error) => {
+          requestSignal.removeEventListener('abort', onAbort);
+          if (!released) {
+            released = true;
+            entry.waiters -= 1;
+            reject(error);
+          }
+        },
+      );
+    });
   };
 
   const runModelHostedSearch = (): Promise<GatewaySearchResult> => {
@@ -1408,7 +1553,7 @@ export async function searchGateway(
       );
     }
     const modelScope = `model:${searchTarget.protocol}:${searchTarget.baseUrl}:${config.webSearch?.model ?? searchTarget.upstreamModelId}`;
-    return runWithCache(modelScope, () => {
+    return runWithCache(modelScope, (execSignal) => {
       if (searchTarget.protocol === 'google-gemini') {
         return searchWithGoogleGemini(
           config,
@@ -1418,7 +1563,7 @@ export async function searchGateway(
           timeRange,
           effectiveTopic,
           searchedAt,
-          requestSignal,
+          execSignal,
           options,
         );
       }
@@ -1431,7 +1576,7 @@ export async function searchGateway(
           timeRange,
           effectiveTopic,
           searchedAt,
-          requestSignal,
+          execSignal,
         );
       }
       return searchWithAnthropic(
@@ -1441,7 +1586,7 @@ export async function searchGateway(
         timeRange,
         effectiveTopic,
         searchedAt,
-        requestSignal,
+        execSignal,
       );
     });
   };
@@ -1455,7 +1600,7 @@ export async function searchGateway(
         502,
       );
     }
-    return runWithCache(`searxng:${searxngUrl}`, () =>
+    return runWithCache(`searxng:${searxngUrl}`, (execSignal) =>
       searchWithSearxng(
         searxngUrl,
         query,
@@ -1463,7 +1608,7 @@ export async function searchGateway(
         timeRange,
         effectiveTopic,
         searchedAt,
-        requestSignal,
+        execSignal,
       ),
     );
   }
@@ -1475,17 +1620,19 @@ export async function searchGateway(
         502,
       );
     }
-    return runWithCache(`tavily:${options.tavilyEndpoint ?? DEFAULT_TAVILY_ENDPOINT}`, () =>
-      searchWithTavily(
-        tavilyKey,
-        query,
-        domain,
-        timeRange,
-        effectiveTopic,
-        searchedAt,
-        requestSignal,
-        options.tavilyEndpoint,
-      ),
+    return runWithCache(
+      `tavily:${options.tavilyEndpoint ?? DEFAULT_TAVILY_ENDPOINT}`,
+      (execSignal) =>
+        searchWithTavily(
+          tavilyKey,
+          query,
+          domain,
+          timeRange,
+          effectiveTopic,
+          searchedAt,
+          execSignal,
+          options.tavilyEndpoint,
+        ),
     );
   }
   if (mode === 'brave') {
@@ -1496,29 +1643,31 @@ export async function searchGateway(
         502,
       );
     }
-    return runWithCache(`brave:${options.braveEndpoint ?? DEFAULT_BRAVE_ENDPOINT}`, () =>
+    return runWithCache(`brave:${options.braveEndpoint ?? DEFAULT_BRAVE_ENDPOINT}`, (execSignal) =>
       searchWithBrave(
         braveKey,
         query,
         domain,
         timeRange,
         searchedAt,
-        requestSignal,
+        execSignal,
         options.braveEndpoint,
       ),
     );
   }
   if (mode === 'auto') {
     const standaloneBackends: Array<{
+      kind: 'searxng' | 'tavily' | 'brave';
       key: string;
       execute: () => Promise<GatewaySearchResult>;
     }> = [];
     if (searxngUrl) {
       const scope = `searxng:${searxngUrl}`;
       standaloneBackends.push({
+        kind: 'searxng',
         key: scope,
         execute: () =>
-          runWithCache(scope, () =>
+          runWithCache(scope, (execSignal) =>
             searchWithSearxng(
               searxngUrl,
               query,
@@ -1526,7 +1675,7 @@ export async function searchGateway(
               timeRange,
               effectiveTopic,
               searchedAt,
-              requestSignal,
+              execSignal,
             ),
           ),
       });
@@ -1534,9 +1683,10 @@ export async function searchGateway(
     if (tavilyKey) {
       const scope = `tavily:${options.tavilyEndpoint ?? DEFAULT_TAVILY_ENDPOINT}`;
       standaloneBackends.push({
+        kind: 'tavily',
         key: scope,
         execute: () =>
-          runWithCache(scope, () =>
+          runWithCache(scope, (execSignal) =>
             searchWithTavily(
               tavilyKey,
               query,
@@ -1544,7 +1694,7 @@ export async function searchGateway(
               timeRange,
               effectiveTopic,
               searchedAt,
-              requestSignal,
+              execSignal,
               options.tavilyEndpoint,
             ),
           ),
@@ -1553,16 +1703,17 @@ export async function searchGateway(
     if (braveKey) {
       const scope = `brave:${options.braveEndpoint ?? DEFAULT_BRAVE_ENDPOINT}`;
       standaloneBackends.push({
+        kind: 'brave',
         key: scope,
         execute: () =>
-          runWithCache(scope, () =>
+          runWithCache(scope, (execSignal) =>
             searchWithBrave(
               braveKey,
               query,
               domain,
               timeRange,
               searchedAt,
-              requestSignal,
+              execSignal,
               options.braveEndpoint,
             ),
           ),
@@ -1581,7 +1732,34 @@ export async function searchGateway(
       }
       try {
         const result = await backend.execute();
-        if (result.sources.length > 0) return result;
+        if (result.sources.length > 0) {
+          // Sparse open-web supplement: when SearXNG returns only 1-2 results on an open-web query,
+          // supplement from the next available fallback backend and merge deduplicated sources.
+          if (
+            backend.kind === 'searxng' &&
+            !domain &&
+            result.sources.length < SPARSE_OPEN_WEB_THRESHOLD &&
+            hasSubsequentFallback
+          ) {
+            const nextStandalone = standaloneBackends
+              .slice(i + 1)
+              .find((candidate) => !isBackendOnCooldown(candidate.key));
+            try {
+              const supplement = nextStandalone
+                ? await nextStandalone.execute()
+                : hasModelFallback
+                  ? await runModelHostedSearch()
+                  : undefined;
+              if (supplement && supplement.sources.length > 0) {
+                return mergeSupplementedResults(result, supplement);
+              }
+            } catch (suppError) {
+              requestSignal.throwIfAborted();
+              if (nextStandalone) markBackendFailed(nextStandalone.key);
+            }
+          }
+          return result;
+        }
         lastEmptyResult = result;
       } catch (error) {
         requestSignal.throwIfAborted();

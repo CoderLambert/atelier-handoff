@@ -1,7 +1,7 @@
 /**
  * @file 验证 web_fetch 的 SSRF 内网防护、HTML 正文提取、内容类型校验、截断与缓存行为。
  * @implementation 使用本地回环 HTTP 替身测试正文提取、重定向跟踪、二进制拦截、截断与缓存，并验证私网/回环/元数据 IP 默认被拒绝。
- * @updated 2026-12-01T07:48:00-06:00
+ * @updated 2026-12-01T18:55:00-06:00
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -155,6 +155,98 @@ test('fetchPublicWebPage follows redirects, extracts HTML/JSON, rejects binary, 
       }),
       /不支持读取该内容类型/,
     );
+  } finally {
+    clearWebFetchCache();
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('extractReadableHtml extracts publishedDate from meta, JSON-LD, and time tags', () => {
+  const fromMeta = extractReadableHtml(
+    '<html><head><meta property="article:published_time" content="2026-11-19T08:00:00Z"></head><body><p>Body</p></body></html>',
+  );
+  assert.equal(fromMeta.publishedDate, '2026-11-19T08:00:00Z');
+
+  const fromJsonLd = extractReadableHtml(
+    '<html><head><script type="application/ld+json">{"@type":"NewsArticle","datePublished":"2026-11-24"}</script></head><body><p>Body</p></body></html>',
+  );
+  assert.equal(fromJsonLd.publishedDate, '2026-11-24');
+
+  const fromTime = extractReadableHtml(
+    '<html><body><time datetime="2026-11-12">Nov 12</time><p>Body</p></body></html>',
+  );
+  assert.equal(fromTime.publishedDate, '2026-11-12');
+});
+
+test('fetchPublicWebPage coalesces concurrent requests with ref-counted abort and cools down repeated 403 hosts', async () => {
+  clearWebFetchCache();
+  let slowHits = 0;
+  let forbiddenHits = 0;
+
+  const fixture = createServer((req, res) => {
+    const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (reqUrl.pathname === '/slow') {
+      slowHits += 1;
+      setTimeout(() => {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(
+          '<html><head><title>Slow Page</title><meta property="article:published_time" content="2026-11-28"></head><body><p>Shared content</p></body></html>',
+        );
+      }, 60);
+      return;
+    }
+    if (reqUrl.pathname === '/blocked') {
+      forbiddenHits += 1;
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      res.end('Forbidden');
+      return;
+    }
+    res.writeHead(404).end();
+  });
+
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', () => resolve()));
+  const addr = fixture.address();
+  assert.ok(addr && typeof addr === 'object');
+  const base = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    // 1. Two concurrent callers share 1 upstream request; aborting caller A does not cancel caller B
+    const abortA = new AbortController();
+    const pA = fetchPublicWebPage({ url: `${base}/slow` }, abortA.signal, {
+      allowPrivateNetwork: true,
+    });
+    const pB = fetchPublicWebPage({ url: `${base}/slow` }, AbortSignal.timeout(5_000), {
+      allowPrivateNetwork: true,
+    });
+    abortA.abort();
+    await assert.rejects(pA);
+    const resB = await pB;
+    assert.equal(slowHits, 1);
+    assert.equal(resB.title, 'Slow Page');
+    assert.equal(resB.publishedDate, '2026-11-28');
+
+    // 2. Two consecutive 403s trigger host cooldown; third call short-circuits without hitting upstream
+    await assert.rejects(
+      fetchPublicWebPage({ url: `${base}/blocked` }, AbortSignal.timeout(5_000), {
+        allowPrivateNetwork: true,
+      }),
+      /HTTP 403/,
+    );
+    await assert.rejects(
+      fetchPublicWebPage({ url: `${base}/blocked` }, AbortSignal.timeout(5_000), {
+        allowPrivateNetwork: true,
+      }),
+      /HTTP 403/,
+    );
+    assert.equal(forbiddenHits, 2);
+    await assert.rejects(
+      fetchPublicWebPage({ url: `${base}/blocked` }, AbortSignal.timeout(5_000), {
+        allowPrivateNetwork: true,
+      }),
+      /已临时跳过/,
+    );
+    assert.equal(forbiddenHits, 2);
   } finally {
     clearWebFetchCache();
     fixture.closeAllConnections();

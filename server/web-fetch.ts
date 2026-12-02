@@ -1,7 +1,7 @@
 /**
  * @file 提供带 SSRF 内网防护、正文提取与短期缓存的只读网页抓取工具（web_fetch）。
  * @implementation 校验公开 http/https URL 并解析 DNS 拦截本机/私网/链路本地地址，手动校验每一跳重定向，限流读取 HTML/文本/JSON 并提取干净正文与标题。
- * @updated 2026-12-01T07:45:00-06:00
+ * @updated 2026-12-01T18:48:00-06:00
  */
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
@@ -18,6 +18,7 @@ export interface WebFetchResult {
   url: string;
   finalUrl: string;
   title?: string;
+  publishedDate?: string;
   contentType: string;
   content: string;
   fetchedAt: string;
@@ -36,6 +37,8 @@ const MAX_REDIRECTS = 5;
 const FETCH_TIMEOUT_MS = 8_000;
 const CACHE_TTL_MS = 5 * 60_000;
 const CACHE_MAX_ENTRIES = 48;
+const HOST_COOLDOWN_MS = 5 * 60_000;
+const HOST_FAILURE_THRESHOLD = 2;
 
 const ALLOWED_CONTENT_TYPES = [
   'text/html',
@@ -47,10 +50,42 @@ const ALLOWED_CONTENT_TYPES = [
   'text/xml',
 ];
 
+interface InFlightFetch {
+  controller: AbortController;
+  waiters: number;
+  promise: Promise<WebFetchResult>;
+}
+
 const fetchCache = new Map<string, { expiresAt: number; result: WebFetchResult }>();
+const inFlightFetches = new Map<string, InFlightFetch>();
+const hostFailureState = new Map<string, { count: number; cooldownUntil?: number }>();
 
 export function clearWebFetchCache(): void {
   fetchCache.clear();
+  hostFailureState.clear();
+}
+
+function isHostOnCooldown(host: string): boolean {
+  const state = hostFailureState.get(host);
+  if (!state?.cooldownUntil) return false;
+  if (state.cooldownUntil <= Date.now()) {
+    hostFailureState.delete(host);
+    return false;
+  }
+  return true;
+}
+
+function recordHostFailure(host: string): void {
+  const prev = hostFailureState.get(host);
+  const count = (prev?.count ?? 0) + 1;
+  hostFailureState.set(host, {
+    count,
+    ...(count >= HOST_FAILURE_THRESHOLD ? { cooldownUntil: Date.now() + HOST_COOLDOWN_MS } : {}),
+  });
+}
+
+function clearHostFailure(host: string): void {
+  hostFailureState.delete(host);
 }
 
 function isBlockedIpv4(ip: string): boolean {
@@ -179,11 +214,59 @@ function decodeHtmlEntities(text: string): string {
     });
 }
 
-export function extractReadableHtml(html: string): { title?: string; content: string } {
+function extractPublishedDateFromHtml(html: string): string | undefined {
+  const sanitize = (raw: string | undefined): string | undefined => {
+    const cleaned = raw ? decodeHtmlEntities(raw).trim() : '';
+    if (!cleaned || cleaned.length > 64) return undefined;
+    // Require at least a 4-digit year so non-date metadata is ignored
+    return /\b(?:19|20)\d{2}\b/.test(cleaned) ? cleaned : undefined;
+  };
+
+  // 1. Meta tags (property/name/itemprop + content in either order)
+  const metaTags = html.match(/<meta\b[^>]*>/giu) ?? [];
+  for (const tag of metaTags) {
+    const keyMatch = tag.match(/\b(?:property|name|itemprop)\s*=\s*["']([^"']+)["']/iu);
+    const key = keyMatch?.[1]?.toLowerCase().trim();
+    if (
+      key &&
+      [
+        'article:published_time',
+        'og:article:published_time',
+        'pubdate',
+        'publishdate',
+        'publish_date',
+        'datepublished',
+        'dc.date.issued',
+        'dc.date',
+        'date',
+      ].includes(key)
+    ) {
+      const contentMatch = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/iu);
+      const parsed = sanitize(contentMatch?.[1]);
+      if (parsed) return parsed;
+    }
+  }
+
+  // 2. JSON-LD datePublished
+  const jsonLdMatch = html.match(/"datePublished"\s*:\s*"([^"]{4,64})"/iu);
+  const fromJsonLd = sanitize(jsonLdMatch?.[1]);
+  if (fromJsonLd) return fromJsonLd;
+
+  // 3. <time datetime="...">
+  const timeMatch = html.match(/<time\b[^>]*\bdatetime\s*=\s*["']([^"']{4,64})["']/iu);
+  return sanitize(timeMatch?.[1]);
+}
+
+export function extractReadableHtml(html: string): {
+  title?: string;
+  publishedDate?: string;
+  content: string;
+} {
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/iu);
   const title = titleMatch?.[1]
     ? decodeHtmlEntities(titleMatch[1].replace(/\s+/gu, ' ').trim()).slice(0, 300) || undefined
     : undefined;
+  const publishedDate = extractPublishedDateFromHtml(html);
 
   const cleaned = html
     .replace(/<!--[\s\S]*?-->/gu, ' ')
@@ -201,6 +284,7 @@ export function extractReadableHtml(html: string): { title?: string; content: st
 
   return {
     ...(title ? { title } : {}),
+    ...(publishedDate ? { publishedDate } : {}),
     content: lines.join('\n'),
   };
 }
@@ -216,28 +300,26 @@ function currentLocalDateString(now = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-export async function fetchPublicWebPage(
-  input: z.infer<z.ZodObject<typeof webFetchArgs>>,
+async function executePublicWebFetch(
+  rawUrl: string,
+  maxChars: number,
+  allowPrivate: boolean,
   signal: AbortSignal,
-  options: WebFetchOptions = {},
 ): Promise<WebFetchResult> {
-  const { url: rawUrl, maxChars = DEFAULT_MAX_CHARS } = z.object(webFetchArgs).parse(input);
-  const allowPrivate = Boolean(options.allowPrivateNetwork);
-  const cacheKey = `${rawUrl}|${maxChars}`;
-
-  if (!options.disableCache) {
-    const cached = fetchCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return { ...cached.result };
-    }
-    if (cached) fetchCache.delete(cacheKey);
-  }
-
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)]);
   let currentUrl = await assertSafeFetchUrl(rawUrl, allowPrivate);
-  let response: Response | undefined;
+  const initialHost = currentUrl.hostname.toLowerCase();
+  if (isHostOnCooldown(initialHost)) {
+    throw new AppError(
+      'WEB_FETCH_UNAVAILABLE',
+      `目标站点 ${initialHost} 近期连续拒绝访问或超时，已临时跳过；请改抓一手官网或其他来源。`,
+      502,
+    );
+  }
 
+  let response: Response | undefined;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const hopHost = currentUrl.hostname.toLowerCase();
     try {
       response = await fetch(currentUrl, {
         method: 'GET',
@@ -250,7 +332,15 @@ export async function fetchPublicWebPage(
         signal: requestSignal,
       });
     } catch (error) {
-      requestSignal.throwIfAborted();
+      if (signal.aborted) signal.throwIfAborted();
+      if (requestSignal.aborted) {
+        recordHostFailure(hopHost);
+        throw new AppError(
+          'WEB_FETCH_UNAVAILABLE',
+          `抓取 ${hopHost} 超时（超过 ${Math.round(FETCH_TIMEOUT_MS / 1000)} 秒），请改抓其他来源。`,
+          502,
+        );
+      }
       const detail = error instanceof Error ? error.message.slice(0, 200) : '';
       throw new AppError(
         'WEB_FETCH_UNAVAILABLE',
@@ -275,11 +365,21 @@ export async function fetchPublicWebPage(
   if (!response) {
     throw new AppError('WEB_FETCH_UNAVAILABLE', '未能获取目标网页响应。', 502);
   }
+  const finalHost = currentUrl.hostname.toLowerCase();
   if (!response.ok) {
     void response.body?.cancel();
+    if (response.status === 403 || response.status === 429) {
+      recordHostFailure(finalHost);
+      throw new AppError(
+        'WEB_FETCH_UNAVAILABLE',
+        `目标网页返回 HTTP ${response.status}（可能存在访问限制或反爬），请改抓一手官网或其他来源。`,
+        502,
+      );
+    }
     throw new AppError('WEB_FETCH_UNAVAILABLE', `目标网页返回 HTTP ${response.status}。`, 502);
   }
 
+  clearHostFailure(finalHost);
   const contentType = normalizeContentType(response.headers.get('content-type'));
   if (!ALLOWED_CONTENT_TYPES.includes(contentType)) {
     void response.body?.cancel();
@@ -297,10 +397,12 @@ export async function fetchPublicWebPage(
   }
 
   let title: string | undefined;
+  let publishedDate: string | undefined;
   let extracted: string;
   if (contentType === 'text/html' || contentType === 'application/xhtml+xml') {
     const parsed = extractReadableHtml(body.text);
     title = parsed.title;
+    publishedDate = parsed.publishedDate;
     extracted = parsed.content;
   } else {
     extracted = body.text.trim();
@@ -308,23 +410,102 @@ export async function fetchPublicWebPage(
 
   const truncated = extracted.length > maxChars;
   const content = truncated ? `${extracted.slice(0, maxChars)}\n...[内容已截断]` : extracted;
-  const result: WebFetchResult = {
+  return {
     url: rawUrl,
     finalUrl: currentUrl.href,
     ...(title ? { title } : {}),
+    ...(publishedDate ? { publishedDate } : {}),
     contentType,
     content,
     fetchedAt: currentLocalDateString(),
     truncated,
   };
+}
+
+export async function fetchPublicWebPage(
+  input: z.infer<z.ZodObject<typeof webFetchArgs>>,
+  signal: AbortSignal,
+  options: WebFetchOptions = {},
+): Promise<WebFetchResult> {
+  signal.throwIfAborted();
+  const { url: rawUrl, maxChars = DEFAULT_MAX_CHARS } = z.object(webFetchArgs).parse(input);
+  const allowPrivate = Boolean(options.allowPrivateNetwork);
+  const cacheKey = `${rawUrl}|${maxChars}`;
 
   if (!options.disableCache) {
-    if (fetchCache.size >= CACHE_MAX_ENTRIES) {
-      const oldest = fetchCache.keys().next().value;
-      if (oldest !== undefined) fetchCache.delete(oldest);
+    const cached = fetchCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return { ...cached.result };
     }
-    fetchCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, result });
+    if (cached) fetchCache.delete(cacheKey);
   }
 
-  return result;
+  if (options.disableCache) {
+    return executePublicWebFetch(rawUrl, maxChars, allowPrivate, signal);
+  }
+
+  let entry = inFlightFetches.get(cacheKey);
+  if (!entry) {
+    const controller = new AbortController();
+    const promise = executePublicWebFetch(rawUrl, maxChars, allowPrivate, controller.signal)
+      .then((result) => {
+        if (fetchCache.size >= CACHE_MAX_ENTRIES) {
+          const oldest = fetchCache.keys().next().value;
+          if (oldest !== undefined) fetchCache.delete(oldest);
+        }
+        fetchCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, result });
+        return result;
+      })
+      .finally(() => {
+        if (inFlightFetches.get(cacheKey)?.promise === promise) {
+          inFlightFetches.delete(cacheKey);
+        }
+      });
+    entry = { controller, waiters: 0, promise };
+    inFlightFetches.set(cacheKey, entry);
+  }
+
+  entry.waiters += 1;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    entry.waiters -= 1;
+    if (entry.waiters <= 0) {
+      entry.controller.abort();
+      if (inFlightFetches.get(cacheKey) === entry) {
+        inFlightFetches.delete(cacheKey);
+      }
+    }
+  };
+
+  return await new Promise<WebFetchResult>((resolve, reject) => {
+    const onAbort = () => {
+      release();
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    entry.promise.then(
+      (result) => {
+        signal.removeEventListener('abort', onAbort);
+        if (!released) {
+          released = true;
+          entry.waiters -= 1;
+          resolve({ ...result });
+        }
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        if (!released) {
+          released = true;
+          entry.waiters -= 1;
+          reject(error);
+        }
+      },
+    );
+  });
 }

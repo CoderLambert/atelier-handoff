@@ -1,7 +1,7 @@
 /**
  * @file 验证两层联网搜索（SearXNG / Tavily / Brave 独立搜索优先 + Anthropic / Google Gemini / OpenAI Responses / DeepSeek 自动借道兜底）与来源域名过滤。
  * @implementation 以本地合成 HTTP 替身覆盖域名白名单、错误脱敏、独立 0600 搜索密钥存储及 auto 回退优先级。
- * @updated 2026-12-01T07:58:00-06:00
+ * @updated 2026-12-01T18:55:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -1387,6 +1387,120 @@ test('auto mode cools down failed backends and falls back from Tavily/Brave fail
     );
     assert.equal(r2.sources[0]?.url, 'https://openai.com/news');
     assert.deepEqual(hits, ['searxng', 'tavily', 'model', 'model']);
+  } finally {
+    clearGatewaySearchCaches();
+    if (prevTavily === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = prevTavily;
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('searchGateway supplements sparse open-web SearXNG results, coalesces concurrent calls, and populates diagnostics', async () => {
+  clearGatewaySearchCaches();
+  let searxHits = 0;
+  let tavilyHits = 0;
+
+  const fixture = createServer(async (req, res) => {
+    const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (reqUrl.pathname === '/searx/search') {
+      searxHits += 1;
+      setTimeout(() => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            results: [
+              {
+                url: 'https://example.org/sparse-hit',
+                title: 'Sparse Hit',
+                content: 'Only one result from SearXNG',
+              },
+            ],
+          }),
+        );
+      }, 50);
+      return;
+    }
+    if (reqUrl.pathname === '/tavily/search') {
+      tavilyHits += 1;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          results: [
+            {
+              url: 'https://example.org/sparse-hit',
+              title: 'Sparse Hit',
+              content: 'Duplicate with date',
+              published_date: '2026-11-27',
+            },
+            {
+              url: 'https://openai.com/index/update',
+              title: 'OpenAI Official Update',
+              content: 'Authoritative announcement',
+              published_date: '2026-11-29',
+            },
+          ],
+        }),
+      );
+      return;
+    }
+    res.writeHead(404).end();
+  });
+
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', () => resolve()));
+  const addr = fixture.address();
+  assert.ok(addr && typeof addr === 'object');
+
+  const prevTavily = process.env.TAVILY_API_KEY;
+  process.env.TAVILY_API_KEY = 'tvly-coalesce-test';
+  const config: AppConfig = {
+    gateway: '',
+    model: 'deepseek-chat',
+    managedGateway: false,
+    maxTurns: 4,
+    timeoutMs: 30_000,
+    webSearch: {
+      provider: 'auto',
+      searxngUrl: `http://127.0.0.1:${addr.port}/searx`,
+    },
+  };
+
+  try {
+    // 1. Concurrent identical open-web queries coalesce SearXNG + supplement sparse (<3) hit with Tavily
+    const abortA = new AbortController();
+    const pA = searchGateway(config, { query: 'AI release 2026' }, abortA.signal, {
+      tavilyEndpoint: `http://127.0.0.1:${addr.port}/tavily/search`,
+    });
+    const pB = searchGateway(config, { query: 'AI release 2026' }, AbortSignal.timeout(10_000), {
+      tavilyEndpoint: `http://127.0.0.1:${addr.port}/tavily/search`,
+    });
+    abortA.abort();
+    await assert.rejects(pA);
+    const resB = await pB;
+
+    assert.equal(searxHits, 1);
+    assert.equal(tavilyHits, 1);
+    assert.equal(resB.sources.length, 2);
+    assert.equal(resB.sources[0]?.url, 'https://openai.com/index/update');
+    assert.equal(resB.sources[1]?.publishedDate, '2026-11-27');
+    assert.deepEqual(resB.diagnostics, {
+      backend: 'searxng',
+      cached: false,
+      supplementedBy: 'tavily',
+    });
+
+    // 2. Subsequent Tavily direct query hits cache with cached: true
+    const cachedTavily = await searchGateway(
+      { ...config, webSearch: { provider: 'tavily' } },
+      { query: 'AI release 2026' },
+      AbortSignal.timeout(10_000),
+      { tavilyEndpoint: `http://127.0.0.1:${addr.port}/tavily/search` },
+    );
+    assert.equal(tavilyHits, 1);
+    assert.deepEqual(cachedTavily.diagnostics, {
+      backend: 'tavily',
+      cached: true,
+    });
   } finally {
     clearGatewaySearchCaches();
     if (prevTavily === undefined) delete process.env.TAVILY_API_KEY;
