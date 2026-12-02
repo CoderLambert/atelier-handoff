@@ -1,7 +1,7 @@
 /**
  * @file 提供模型选择器的数据分组、能力标签派生、关键词筛选与本地使用频次排序。
  * @implementation 结合 CatalogModel.capabilities 与默认 ModelProfile 画像生成统一能力徽章（推理、可关思考、识图、PDF、音视频、上下文窗口），按服务商分组并支持按本地使用次数优先排序。
- * @updated 2026-12-01T20:15:00-08:00
+ * @updated 2026-12-01T20:25:00-08:00
  */
 import {
   defaultModelCapabilities,
@@ -114,23 +114,21 @@ export function formatContextWindow(tokens: number | undefined): string | undefi
 
 export function deriveModelCapabilityBadges(entry: CatalogModelEntry): ModelCapabilityBadge[] {
   const caps = resolveEffectiveCapabilities(entry);
+  const declared = entry.capabilities;
   const badges: ModelCapabilityBadge[] = [];
-  if (caps.reasoning) {
+  if (caps.reasoning === true) {
     badges.push({ kind: 'reasoning' });
   }
-  if (caps.thinkingControl === 'toggleable') {
-    badges.push({ kind: 'thinkingToggle' });
-  }
-  if (caps.imageInput === true || caps.inputModalities?.image === true) {
+  if (caps.imageInput === true || declared?.inputModalities?.image === true) {
     badges.push({ kind: 'image' });
   }
-  if (caps.inputModalities?.pdf === true) {
+  if (declared?.inputModalities?.pdf === true) {
     badges.push({ kind: 'pdf' });
   }
-  if (caps.inputModalities?.audio === true || caps.inputModalities?.video === true) {
+  if (declared?.inputModalities?.audio === true || declared?.inputModalities?.video === true) {
     badges.push({ kind: 'media' });
   }
-  const ctxLabel = formatContextWindow(caps.contextWindow);
+  const ctxLabel = formatContextWindow(declared?.contextWindow);
   if (ctxLabel) {
     badges.push({ kind: 'context', label: ctxLabel });
   }

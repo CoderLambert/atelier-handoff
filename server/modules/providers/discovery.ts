@@ -53,12 +53,16 @@ const googleModelsPayload = z.object({
   nextPageToken: z.string().max(1024).optional(),
 });
 
+const NON_CHAT_GOOGLE_MODEL_PATTERN =
+  /(?:^|[-_/])(?:tts|image|imagen|veo|embedding|aqa|bison|gecko|learnlm|native-audio)(?:$|[-_/])/iu;
+
 const googleModelEntry = z.object({
   name: z.string().trim().min(1).max(260),
   displayName: gatewayModelSchema.shape.displayName,
   inputTokenLimit: z.number().int().positive().optional(),
   outputTokenLimit: z.number().int().positive().optional(),
   supportedGenerationMethods: z.array(z.string()).optional(),
+  thinking: z.boolean().optional(),
 });
 
 const shuntRoutesPayload = z.object({
@@ -222,17 +226,24 @@ export async function discoverSingleProvider(
             continue;
           }
           const rawId = entry.data.name.replace(/^models\//u, '');
+          if (NON_CHAT_GOOGLE_MODEL_PATTERN.test(rawId)) {
+            continue;
+          }
           const validId = gatewayModelSchema.shape.id.safeParse(rawId);
           if (!validId.success || validId.data.length + endpoint.id.length + 1 > 200) {
             rejectedCount++;
             continue;
           }
+          const googleCaps = {
+            ...(entry.data.inputTokenLimit !== undefined
+              ? { contextWindow: entry.data.inputTokenLimit }
+              : {}),
+            ...(entry.data.thinking !== undefined ? { reasoning: entry.data.thinking } : {}),
+          };
           const model = buildProviderModel(endpoint, validId.data, {
             displayName: entry.data.displayName,
             provider: endpoint.name,
-            ...(entry.data.inputTokenLimit !== undefined
-              ? { capabilities: { contextWindow: entry.data.inputTokenLimit } }
-              : {}),
+            ...(Object.keys(googleCaps).length > 0 ? { capabilities: googleCaps } : {}),
           });
           models.set(model.id, model);
         }

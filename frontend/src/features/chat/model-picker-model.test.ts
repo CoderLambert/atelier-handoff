@@ -1,7 +1,7 @@
 /**
- * @file 验证模型选择器的服务商分组、能力徽章派生、关键词搜索与使用频次排序。
- * @implementation 覆盖 DeepSeek、Gemini 与 GPT 模型的思考开关、多模态识图/PDF/音视频及上下文窗口徽章派生与按频次置顶排序。
- * @updated 2026-12-01T20:20:00-08:00
+ * @file 验证模型选择器的服务商分组、高置信度能力徽章派生、关键词搜索与使用频次排序。
+ * @implementation 覆盖 DeepSeek、Gemini 与特化/预览模型的宁缺毋滥能力标注（不向未确认模型误贴推理/识图标签）及按频次置顶排序。
+ * @updated 2026-12-01T20:25:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -33,6 +33,15 @@ const sampleModels: CatalogModelEntry[] = [
     source: 'provider',
     providerId: 'gemini',
     provider: 'Google Gemini',
+    capabilities: { contextWindow: 1_048_576 },
+  },
+  {
+    id: 'gemini:gemini-robotics-er-2-preview',
+    displayName: 'Gemini Robotics-ER 2 Preview',
+    source: 'provider',
+    providerId: 'gemini',
+    provider: 'Google Gemini',
+    capabilities: { contextWindow: 131_072 },
   },
   {
     id: 'openai:gpt-4o',
@@ -49,35 +58,42 @@ test('buildProviderGroups groups models by provider with accurate counts', () =>
     groups.map((group) => [group.id, group.count]),
     [
       ['deepseek', 2],
-      ['gemini', 1],
+      ['gemini', 2],
       ['openai', 1],
     ],
   );
 });
 
-test('deriveModelCapabilityBadges reflects thinking toggle and multimodal capabilities accurately', () => {
+test('deriveModelCapabilityBadges only emits high-confidence badges and never guesses on specialized previews', () => {
   const dsFlash = deriveModelCapabilityBadges(sampleModels[0]!);
   assert.deepEqual(
     dsFlash.map((badge) => badge.kind),
-    ['reasoning', 'thinkingToggle', 'image', 'context'],
+    ['reasoning', 'image'],
   );
 
   const dsPro = deriveModelCapabilityBadges(sampleModels[1]!);
   assert.deepEqual(
     dsPro.map((badge) => badge.kind),
-    ['reasoning', 'thinkingToggle', 'context'],
+    ['reasoning'],
   );
 
   const gemini3 = deriveModelCapabilityBadges(sampleModels[2]!);
   assert.deepEqual(
     gemini3.map((badge) => badge.kind),
-    ['reasoning', 'image', 'pdf', 'media', 'context'],
+    ['reasoning', 'image', 'context'],
   );
 
-  const gpt4o = deriveModelCapabilityBadges(sampleModels[3]!);
+  // Specialized preview model must NOT get guessed reasoning/image/pdf/media badges; only API-declared 131K
+  const robotics = deriveModelCapabilityBadges(sampleModels[3]!);
+  assert.deepEqual(
+    robotics.map((badge) => [badge.kind, badge.label]),
+    [['context', '131K']],
+  );
+
+  const gpt4o = deriveModelCapabilityBadges(sampleModels[4]!);
   assert.deepEqual(
     gpt4o.map((badge) => badge.kind),
-    ['image', 'pdf'],
+    ['image'],
   );
 });
 

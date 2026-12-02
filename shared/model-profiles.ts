@@ -60,7 +60,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       webSearch: 'anthropic',
       supportedEfforts: ['off', 'low', 'high', 'max'],
       imageInput: true,
-      inputModalities: { image: true },
       reasoning: true,
       toolCalling: true,
       streaming: true,
@@ -78,7 +77,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       webSearch: 'anthropic',
       supportedEfforts: ['off', 'low', 'high', 'max'],
       imageInput: true,
-      inputModalities: { image: true },
       reasoning: true,
       toolCalling: true,
       streaming: true,
@@ -142,7 +140,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       webSearch: 'anthropic',
       supportedEfforts: ['off', 'low', 'medium', 'high', 'max'],
       imageInput: true,
-      inputModalities: { image: true, pdf: true },
       reasoning: true,
       toolCalling: true,
       streaming: true,
@@ -156,7 +153,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       thinkingControl: 'always-on',
       supportedEfforts: ['low', 'medium', 'high'],
       imageInput: true,
-      inputModalities: { image: true, pdf: true },
       reasoning: true,
       toolCalling: true,
       streaming: true,
@@ -169,14 +165,15 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       thinkingControl: 'unsupported',
       supportedEfforts: [],
       imageInput: true,
-      inputModalities: { image: true, pdf: true },
       reasoning: false,
       toolCalling: true,
       streaming: true,
     },
   },
   {
-    pattern: /(?:^|[:/])gemini-3(?:\.|[-]|$)/iu,
+    // Verified general-purpose Gemini 3.x chat models only (excludes -tts, -image, -live, robotics, etc.)
+    pattern:
+      /(?:^|[:/])gemini-3(?:\.\d+)?-(?:pro|flash(?:-lite)?)(?:$|-(?:preview|latest|\d{2,4}))$/iu,
     profile: {
       vendor: 'google',
       contextWindow: 1_000_000,
@@ -184,22 +181,45 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       thinkingControl: 'always-on',
       supportedEfforts: ['low', 'medium', 'high'],
       imageInput: true,
-      inputModalities: { image: true, pdf: true, audio: true, video: true },
       reasoning: true,
       toolCalling: true,
       streaming: true,
     },
   },
   {
-    pattern: /(?:^|[:/])gemini-(?:$|[-:@.a-z0-9])/iu,
+    // Verified general-purpose Gemini 2.5 chat models only (excludes -tts, -image, -computer-use, etc.)
+    pattern:
+      /(?:^|[:/])gemini-2\.5-(?:pro|flash(?:-lite)?)(?:$|-(?:preview|latest|\d{2,4})(?:-\d{2,4})*)$/iu,
     profile: {
       vendor: 'google',
       contextWindow: 1_000_000,
       thinkingControl: 'toggleable',
       supportedEfforts: ['off', 'low', 'medium', 'high'],
       imageInput: true,
-      inputModalities: { image: true, pdf: true, audio: true, video: true },
       reasoning: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    // Verified general-purpose Gemini 2.0 chat models
+    pattern: /(?:^|[:/])gemini-2\.0-(?:pro|flash(?:-lite)?)(?:$|-(?:exp|latest|\d{2,4}))$/iu,
+    profile: {
+      vendor: 'google',
+      contextWindow: 1_000_000,
+      thinkingControl: 'unsupported',
+      supportedEfforts: [],
+      imageInput: true,
+      reasoning: false,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    // Other specialized/preview Gemini endpoints: vendor only, no guessed reasoning/vision labels
+    pattern: /(?:^|[:/])gemini-(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'google',
       toolCalling: true,
       streaming: true,
     },
@@ -214,7 +234,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       toolChoiceInThinking: 'auto-only',
       supportedEfforts: ['off', 'low', 'high'],
       imageInput: true,
-      inputModalities: { image: true },
       reasoning: true,
       toolCalling: true,
       streaming: true,
