@@ -1,10 +1,10 @@
 /**
  * @file 展示定时任务的运行历史记录列表。
- * @implementation 支持 AI 任务会话跳转与脚本任务退出码、耗时、变更状态及 stdout/stderr 日志展示。
- * @updated 2026-12-02T07:25:00-06:00
+ * @implementation 展示完整时间链路（开始/结束/耗时/输出指纹）、分离展示标准输出(stdout)/标准错误(stderr)或 AI 执行结果，并支持折叠查看脚本/提示词快照与一键复制完整追踪日志。
+ * @updated 2026-12-02T08:50:00-06:00
  */
 import { useState } from 'react';
-import { ArrowUpRight, Check, Clock, Copy, Terminal } from 'lucide-react';
+import { ArrowUpRight, Check, Clock, Copy, FileText, Terminal } from 'lucide-react';
 import type { ScheduledTaskRun, ScheduleExecutorKind } from '@shared/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,13 @@ function statusVariant(status: ScheduledTaskRun['status']) {
     default:
       return 'outline' as const;
   }
+}
+
+function measureText(text: string): { lines: number; bytes: number } {
+  return {
+    lines: text ? text.split(/\r?\n/u).length : 0,
+    bytes: new TextEncoder().encode(text).length,
+  };
 }
 
 export function ScheduleHistory({
@@ -50,9 +57,17 @@ export function ScheduleHistory({
       : t('history.durationSec', { sec: (durationMs / 1000).toFixed(1) });
 
   const copyOutput = async (entry: ScheduledTaskRun) => {
-    const text = [entry.stdout, entry.stderr].filter(Boolean).join('\n--- stderr ---\n');
-    if (!text) return;
-    await navigator.clipboard?.writeText(text);
+    const sections = [
+      `Time: ${entry.createdAt}${entry.finishedAt ? ` -> ${entry.finishedAt}` : ''}`,
+      `Status: ${entry.status}${entry.exitCode !== null ? ` (exit ${entry.exitCode})` : ''}`,
+      entry.durationMs !== null ? `Duration: ${entry.durationMs}ms` : null,
+      entry.outputHash ? `Output Hash: ${entry.outputHash}` : null,
+      entry.stdout ? `\n--- stdout ---\n${entry.stdout}` : null,
+      entry.stderr ? `\n--- stderr ---\n${entry.stderr}` : null,
+      entry.error ? `\n--- error ---\n${entry.error}` : null,
+    ].filter(Boolean);
+    if (sections.length === 0) return;
+    await navigator.clipboard?.writeText(sections.join('\n'));
     setCopiedId(entry.id);
     setTimeout(() => setCopiedId((prev) => (prev === entry.id ? null : prev)), 1800);
   };
@@ -68,19 +83,34 @@ export function ScheduleHistory({
     <ul className="schedules-history-list">
       {runs.map((entry) => {
         const isScriptRun =
-          executorKind === 'script' ||
-          entry.exitCode !== null ||
-          entry.stdout !== null ||
-          entry.stderr !== null;
-        const hasOutput = Boolean(entry.stdout?.trim() || entry.stderr?.trim());
+          executorKind === 'script' || entry.exitCode !== null || entry.stderr !== null;
+        const stdoutText = entry.stdout ?? '';
+        const stderrText = entry.stderr ?? '';
+        const hasStdout = stdoutText.trim().length > 0;
+        const hasStderr = stderrText.trim().length > 0;
+        const stdoutStats = measureText(stdoutText.trimEnd());
+        const stderrStats = measureText(stderrText.trimEnd());
 
         return (
           <li key={entry.id} className="schedules-history-item">
             <div className="schedules-history-head">
-              <span className="schedules-history-time">
-                <Clock className="size-3.5" aria-hidden="true" />
-                {formatTime(entry.createdAt)}
-              </span>
+              <div className="schedules-history-time-group">
+                <span className="schedules-history-time">
+                  <Clock className="size-3.5" aria-hidden="true" />
+                  {formatTime(entry.createdAt)}
+                </span>
+                {entry.finishedAt ? (
+                  <span className="schedules-muted">
+                    {t('history.finishedAt', { time: formatTime(entry.finishedAt) })}
+                  </span>
+                ) : null}
+                {entry.outputHash ? (
+                  <span className="schedules-history-hash">
+                    {t('history.hash', { hash: entry.outputHash.slice(0, 8) })}
+                  </span>
+                ) : null}
+              </div>
+
               <div className="schedules-history-badges">
                 <Badge variant="outline">{t(`trigger.${entry.triggerKind}`)}</Badge>
                 <Badge variant={statusVariant(entry.status)}>
@@ -91,7 +121,7 @@ export function ScheduleHistory({
                     {t('history.exitCode', { code: entry.exitCode })}
                   </Badge>
                 ) : null}
-                {isScriptRun && entry.durationMs !== null ? (
+                {entry.durationMs !== null ? (
                   <Badge variant="outline">{formatDuration(entry.durationMs)}</Badge>
                 ) : null}
                 {isScriptRun && entry.outputChanged !== null ? (
@@ -112,54 +142,72 @@ export function ScheduleHistory({
                     <ArrowUpRight className="size-3.5" aria-hidden="true" />
                   </Button>
                 ) : null}
+                {hasStdout || hasStderr || entry.error ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void copyOutput(entry)}
+                  >
+                    {copiedId === entry.id ? (
+                      <Check className="size-3" aria-hidden="true" />
+                    ) : (
+                      <Copy className="size-3" aria-hidden="true" />
+                    )}
+                    <span>
+                      {copiedId === entry.id ? t('remote.copied') : t('actions.copyOutput')}
+                    </span>
+                  </Button>
+                ) : null}
               </div>
             </div>
 
-            {isScriptRun ? (
-              <div className="schedules-history-script-block">
-                <pre className="schedules-history-command">{entry.promptSnapshot}</pre>
-                {hasOutput ? (
-                  <div className="schedules-history-output">
-                    <div className="schedules-history-output-bar">
-                      <span className="schedules-history-output-label">
-                        <Terminal className="size-3" aria-hidden="true" />
-                        <span>
-                          {entry.stdout?.trim() ? t('history.stdout') : t('history.stderr')}
-                          {entry.outputTruncated ? ` ${t('history.truncated')}` : ''}
-                        </span>
-                      </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void copyOutput(entry)}
-                      >
-                        {copiedId === entry.id ? (
-                          <Check className="size-3" aria-hidden="true" />
-                        ) : (
-                          <Copy className="size-3" aria-hidden="true" />
-                        )}
-                        <span>
-                          {copiedId === entry.id ? t('remote.copied') : t('actions.copyOutput')}
-                        </span>
-                      </Button>
-                    </div>
-                    {entry.stdout?.trim() ? (
-                      <pre className="schedules-history-pre">{entry.stdout}</pre>
-                    ) : null}
-                    {entry.stderr?.trim() ? (
-                      <pre className="schedules-history-pre schedules-history-pre-err">
-                        {entry.stderr}
-                      </pre>
-                    ) : null}
-                  </div>
-                ) : entry.status === 'completed' ? (
-                  <p className="schedules-muted">{t('history.noOutput')}</p>
-                ) : null}
+            {hasStdout ? (
+              <div className="schedules-history-output">
+                <div className="schedules-history-output-bar">
+                  <span className="schedules-history-output-label">
+                    {isScriptRun ? (
+                      <Terminal className="size-3" aria-hidden="true" />
+                    ) : (
+                      <FileText className="size-3" aria-hidden="true" />
+                    )}
+                    <span>
+                      {isScriptRun ? t('history.stdout') : t('history.aiResult')}
+                      {' · '}
+                      {t('history.linesBytes', {
+                        lines: stdoutStats.lines,
+                        bytes: stdoutStats.bytes,
+                      })}
+                      {entry.outputTruncated ? ` ${t('history.truncated')}` : ''}
+                    </span>
+                  </span>
+                </div>
+                <pre className="schedules-history-pre">{stdoutText}</pre>
               </div>
-            ) : (
-              <p className="schedules-history-prompt">{entry.promptSnapshot}</p>
-            )}
+            ) : null}
+
+            {hasStderr ? (
+              <div className="schedules-history-output">
+                <div className="schedules-history-output-bar">
+                  <span className="schedules-history-output-label schedules-history-output-label-err">
+                    <Terminal className="size-3" aria-hidden="true" />
+                    <span>
+                      {t('history.stderr')}
+                      {' · '}
+                      {t('history.linesBytes', {
+                        lines: stderrStats.lines,
+                        bytes: stderrStats.bytes,
+                      })}
+                    </span>
+                  </span>
+                </div>
+                <pre className="schedules-history-pre schedules-history-pre-err">{stderrText}</pre>
+              </div>
+            ) : null}
+
+            {!hasStdout && !hasStderr && entry.status === 'completed' ? (
+              <p className="schedules-muted">{t('history.noOutput')}</p>
+            ) : null}
 
             {entry.error ? (
               <p className="schedules-history-error" role="alert">
@@ -168,6 +216,13 @@ export function ScheduleHistory({
             ) : entry.skipReason ? (
               <p className="schedules-muted">{entry.skipReason}</p>
             ) : null}
+
+            <details className="schedules-history-snapshot-details">
+              <summary className="schedules-history-snapshot-summary">
+                {isScriptRun ? t('history.scriptSnapshot') : t('history.promptSnapshot')}
+              </summary>
+              <pre className="schedules-history-command">{entry.promptSnapshot}</pre>
+            </details>
           </li>
         );
       })}

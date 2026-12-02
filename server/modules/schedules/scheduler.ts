@@ -1,7 +1,7 @@
 /**
  * @file 驱动定时任务到期触发、统一触发漏斗、脚本子进程执行、变更检测、回调联动与运行结果回写。
  * @implementation 维护单定时器加 60 秒漂移自检，所有触发入口统一收口到 trigger()，按 executorKind 分流至 Agent Runtime 或本地 ScriptRunner，独立管理脚本并发池并支持 on_change 哈希检测与 Telegram/AI 链式回调。
- * @updated 2026-12-02T07:20:00-06:00
+ * @updated 2026-12-02T08:50:00-06:00
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError } from '../../../shared/errors.js';
@@ -989,9 +989,24 @@ export function createScheduleScheduler({
     }
     const succeeded = runStatus === 'completed';
     const finishedAt = clock();
+    const assistantText = store
+      .list('messages')
+      .filter((msg) => msg.runId === runId && msg.role === 'assistant')
+      .map((msg) => msg.text)
+      .join('\n');
+    const durationMs = Math.max(0, finishedAt.getTime() - new Date(record.createdAt).getTime());
+    const maxBytes = 64 * 1024;
+    const assistantBuf = Buffer.from(assistantText, 'utf8');
+    const outputTruncated = assistantBuf.length > maxBytes;
+    const stdout = assistantText
+      ? (outputTruncated ? assistantBuf.subarray(0, maxBytes).toString('utf8') : assistantText)
+      : null;
     const updated = store.repos.schedules.updateRun(record.id, {
       status: succeeded ? 'completed' : 'failed',
       error: succeeded ? null : (runError ?? `运行以状态 ${runStatus ?? 'unknown'} 结束。`),
+      durationMs,
+      stdout,
+      outputTruncated,
       finishedAt: finishedAt.toISOString(),
     });
     const task = store.repos.schedules.find(record.taskId);
@@ -1007,11 +1022,6 @@ export function createScheduleScheduler({
           updatedAt: nextScheduleRevision(task.updatedAt, finishedAt),
         });
       }
-      const assistantText = store
-        .list('messages')
-        .filter((msg) => msg.runId === runId && msg.role === 'assistant')
-        .map((msg) => msg.text)
-        .join('\n');
       const notify = shouldNotifyScheduledRun(task.notifyPolicy, succeeded, assistantText);
       emitTaskEvent(task, 'schedule.updated');
       store.event(`schedule-${task.id}`, eventSessionId(task), 'schedule.run.updated', {

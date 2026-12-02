@@ -1,7 +1,7 @@
 /**
  * @file 提供定时脚本任务的 AI 初始化草稿生成服务。
  * @implementation 复用统一模型目标解析器与 LlmClient，按项目上下文和用户目标生成结构化 Bash 脚本草稿与建议调度频率，不自动保存或执行。
- * @updated 2026-12-02T07:20:00-06:00
+ * @updated 2026-12-02T08:50:00-06:00
  */
 import { AppError } from '../../../shared/errors.js';
 import type { UiLocale } from '../../../shared/i18n/locale.js';
@@ -49,7 +49,7 @@ export async function generateScheduleScriptDraft(
       '{"title": string, "script": string, "suggestedTiming"?: {"kind":"interval","everySeconds":number}|{"kind":"daily","time":"HH:mm","everyDays":1}|{"kind":"weekly","time":"HH:mm","weekdays":[1..7]}|{"kind":"cron","expression":string}|{"kind":"manual"}, "explanation"?: string, "requiredTools"?: string[]}. ' +
       'Rules: ' +
       '1) Start scripts with `set -euo pipefail` when multi-line. ' +
-      '2) Keep output clean, deterministic, and concise so output-diff (`on_change`) notifications work reliably (avoid volatile timestamps unless needed). ' +
+      '2) Print clear, structured, traceable progress and result details (e.g. branch name, commit summary, changed counts, or issue list). Avoid suppressing useful command output with `2>/dev/null` unless checking optional tool existence, and avoid volatile per-second timestamps so `on_change` diff detection stays accurate. ' +
       '3) If the script should alert on special findings, print a line starting with `ATTENTION:`. ' +
       '4) Never include destructive commands (like `rm -rf /` or `git reset --hard`) unless explicitly requested. ' +
       langRule,
