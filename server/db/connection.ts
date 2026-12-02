@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
  * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记迁移。
- * @updated 2026-12-02T08:15:00-06:00
+ * @updated 2026-12-02T09:18:00-06:00
  */
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -107,8 +107,34 @@ export function openWorkbenchDatabase(path: string) {
     { version: 23, apply: () => applyProjectSessionRefs(native.exec.bind(native)) },
     { version: 24, apply: () => applySessionDeletion(native.exec.bind(native)) },
     { version: 25, apply: () => applySessionConsumerCutover(db) },
-    { version: 26, apply: () => applyScheduleScriptExecutor(native.exec.bind(native)) },
-    { version: 27, apply: () => applyScheduleTelegramChat(native.exec.bind(native)) },
+    {
+      version: 26,
+      apply: () => {
+        const execute = native.exec.bind(native);
+        const taskCols = native.pragma('table_info(scheduled_tasks)') as Array<{ name?: string }>;
+        const runCols = native.pragma('table_info(scheduled_task_runs)') as Array<{ name?: string }>;
+        if (
+          taskCols.some((c) => c.name === 'executor_kind') &&
+          runCols.some((c) => c.name === 'exit_code')
+        ) {
+          native.pragma('user_version = 26');
+          return;
+        }
+        applyScheduleScriptExecutor(execute);
+      },
+    },
+    {
+      version: 27,
+      apply: () => {
+        const execute = native.exec.bind(native);
+        const taskCols = native.pragma('table_info(scheduled_tasks)') as Array<{ name?: string }>;
+        if (taskCols.some((c) => c.name === 'notify_telegram_chat_id')) {
+          native.pragma('user_version = 27');
+          return;
+        }
+        applyScheduleTelegramChat(execute);
+      },
+    },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),

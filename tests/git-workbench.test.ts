@@ -1,7 +1,7 @@
 /**
  * @file 验证本机 Git 看板、开发会话和暂存提交。
  * @implementation 用独立 SQLite、真实 Git 和回环模型验证工作树生命周期、文件与提交操作，以及工作树和共享引用变动通知。
- * @updated 2026-11-27T20:15:00+08:00
+ * @updated 2026-12-02T09:18:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import type { Session, Run, Project } from '../shared/types.js';
@@ -445,6 +445,36 @@ test('Git full file content follows the selected snapshot and returns the parent
       await request(deletedFile + 'commit', 'GET', undefined, 404);
       await request(
         `${base}/worktrees/${project.id}/file-content?path=.env&source=worktree`,
+        'GET',
+        undefined,
+        403,
+      );
+      await mkdir(join(repo, '.claude', 'commands'), { recursive: true });
+      await mkdir(join(repo, '.claude', 'skills', 'tasks'), { recursive: true });
+      await writeFile(join(repo, '.claude', 'commands', 'tasks.md'), '# /tasks\n');
+      await writeFile(join(repo, '.claude', 'skills', 'tasks', 'SKILL.md'), '# tasks skill\n');
+      await writeFile(join(repo, '.claude', 'settings.local.json'), '{"env":{"TOKEN":"x"}}\n');
+      await writeFile(join(repo, '.claude', 'skills', 'tasks', '.env'), 'SECRET=1\n');
+      assert.deepEqual(
+        await request(
+          `${base}/worktrees/${project.id}/file-content?path=.claude/commands/tasks.md&source=worktree`,
+        ),
+        { text: '# /tasks\n' },
+      );
+      assert.deepEqual(
+        await request(
+          `${base}/worktrees/${project.id}/file-content?path=.claude/skills/tasks/SKILL.md&source=worktree`,
+        ),
+        { text: '# tasks skill\n' },
+      );
+      await request(
+        `${base}/worktrees/${project.id}/file-content?path=.claude/settings.local.json&source=worktree`,
+        'GET',
+        undefined,
+        403,
+      );
+      await request(
+        `${base}/worktrees/${project.id}/file-content?path=.claude/skills/tasks/.env&source=worktree`,
         'GET',
         undefined,
         403,
