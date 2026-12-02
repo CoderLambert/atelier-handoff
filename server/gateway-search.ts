@@ -1,7 +1,7 @@
 /**
  * @file 提供「纯搜索后端优先 + 模型托管搜索兜底」的两层联网搜索路由、Gemini 防过期动态择优与域名来源校验。
  * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时回退至模型托管搜索；Gemini 托管搜索支持 vertexaisearch 跳转链接安全还原、groundingSupports 摘要提取、动态 Flash 择优与 404 自动降级、关思考提速以及 5 分钟短期去重缓存。
- * @updated 2026-12-01T18:52:00-06:00
+ * @updated 2026-12-01T17:02:00-08:00
  */
 import { APICallError, generateText } from 'ai';
 import { z } from 'zod';
@@ -106,6 +106,8 @@ function currentLocalDateString(now = new Date()): string {
 export interface GatewaySearchOptions {
   tavilyEndpoint?: string;
   braveEndpoint?: string;
+  tavilyApiKey?: string | null;
+  braveApiKey?: string | null;
   resolveRedirect?: (redirectUrl: string, signal: AbortSignal) => Promise<string | undefined>;
   disableCache?: boolean;
 }
@@ -528,9 +530,15 @@ function matchesDomainSet(host: string, set: ReadonlySet<string>): boolean {
   return false;
 }
 
-function authorityTier(rawUrl: string): number {
+export interface RankSearchSourcesOptions {
+  preferredDomains?: readonly string[];
+  blockedDomains?: readonly string[];
+}
+
+function authorityTier(rawUrl: string, preferredSet?: ReadonlySet<string>): number {
   const host = hostnameOf(rawUrl);
   if (!host) return 0;
+  if (preferredSet && preferredSet.size > 0 && matchesDomainSet(host, preferredSet)) return 3;
   if (matchesDomainSet(host, LOW_SIGNAL_DOMAINS)) return -2;
   if (
     matchesDomainSet(host, PRIMARY_AUTHORITY_DOMAINS) ||
@@ -546,10 +554,42 @@ function authorityTier(rawUrl: string): number {
 export function rankSearchSources(
   sources: Iterable<GatewaySearchSource>,
   limit = 12,
+  options: RankSearchSourcesOptions = {},
 ): GatewaySearchSource[] {
-  const list = [...sources];
-  list.sort((a, b) => authorityTier(b.url) - authorityTier(a.url));
+  const blockedSet =
+    options.blockedDomains && options.blockedDomains.length > 0
+      ? new Set(options.blockedDomains.map((d) => d.toLowerCase()))
+      : undefined;
+  const preferredSet =
+    options.preferredDomains && options.preferredDomains.length > 0
+      ? new Set(options.preferredDomains.map((d) => d.toLowerCase()))
+      : undefined;
+  const list = [...sources].filter((source) => {
+    if (!blockedSet) return true;
+    const host = hostnameOf(source.url);
+    return !host || !matchesDomainSet(host, blockedSet);
+  });
+  list.sort((a, b) => authorityTier(b.url, preferredSet) - authorityTier(a.url, preferredSet));
   return list.slice(0, limit);
+}
+
+function applyDomainPolicy(
+  result: GatewaySearchResult,
+  preferredDomains: readonly string[],
+  blockedDomains: readonly string[],
+  domain: string | undefined,
+): GatewaySearchResult {
+  if (preferredDomains.length === 0 && blockedDomains.length === 0) return result;
+  const ranked = rankSearchSources(result.sources, 12, { preferredDomains, blockedDomains });
+  const message =
+    ranked.length === 0 && result.sources.length > 0
+      ? emptySearchMessage(result.diagnostics?.backend, domain)
+      : result.message;
+  return {
+    ...result,
+    ...(message ? { message } : {}),
+    sources: ranked,
+  };
 }
 
 async function defaultResolveGoogleRedirect(
@@ -1457,29 +1497,40 @@ export async function searchGateway(
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
   const mode = config.webSearch?.provider ?? 'auto';
   const searxngUrl = config.webSearch?.searxngUrl?.trim() || '';
-  const tavilyKey = resolveTavilyApiKey();
-  const braveKey = resolveBraveApiKey();
+  const preferredDomains = config.webSearch?.preferredDomains ?? [];
+  const blockedDomains = config.webSearch?.blockedDomains ?? [];
+  const tavilyKey =
+    options.tavilyApiKey !== undefined ? options.tavilyApiKey?.trim() || '' : resolveTavilyApiKey();
+  const braveKey =
+    options.braveApiKey !== undefined ? options.braveApiKey?.trim() || '' : resolveBraveApiKey();
   const normalizedQuery = query.trim().toLowerCase();
+  const domainPolicyKey = `${preferredDomains.join(',')}|${blockedDomains.join(',')}`;
 
   const runWithCache = async (
     scope: string,
     execute: (execSignal: AbortSignal) => Promise<GatewaySearchResult>,
   ): Promise<GatewaySearchResult> => {
     requestSignal.throwIfAborted();
-    const cacheKey = `${scope}|${domain ?? '*'}|${timeRange ?? '*'}|${effectiveTopic}|${normalizedQuery}`;
+    const cacheKey = `${scope}|${domain ?? '*'}|${timeRange ?? '*'}|${effectiveTopic}|${domainPolicyKey}|${normalizedQuery}`;
     if (!options.disableCache) {
       const cached = readCachedSearch(cacheKey);
       if (cached) return cached;
     }
     if (options.disableCache) {
-      return execute(requestSignal);
+      return applyDomainPolicy(
+        await execute(requestSignal),
+        preferredDomains,
+        blockedDomains,
+        domain,
+      );
     }
 
     let entry = inFlightSearches.get(cacheKey);
     if (!entry) {
       const controller = new AbortController();
       const promise = execute(controller.signal)
-        .then((result) => {
+        .then((rawResult) => {
+          const result = applyDomainPolicy(rawResult, preferredDomains, blockedDomains, domain);
           if (result.sources.length > 0) {
             writeCachedSearch(cacheKey, result);
           }
@@ -1751,7 +1802,12 @@ export async function searchGateway(
                   ? await runModelHostedSearch()
                   : undefined;
               if (supplement && supplement.sources.length > 0) {
-                return mergeSupplementedResults(result, supplement);
+                return applyDomainPolicy(
+                  mergeSupplementedResults(result, supplement),
+                  preferredDomains,
+                  blockedDomains,
+                  domain,
+                );
               }
             } catch (suppError) {
               requestSignal.throwIfAborted();

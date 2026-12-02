@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-12-01T06:12:00-06:00
+ * @updated 2026-12-01T17:04:00-08:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -593,6 +593,38 @@ export const inspector = {
   'settings.webSearchModelHint': [
     '留空时自动优选同代或最新可用轻量模型，遇 404 自动回退，避免模型下线失效。',
     'Leave blank to auto-pick the latest available lightweight model with automatic 404 fallback.',
+  ],
+  'settings.webSearchPreferredDomains': ['优先域名（可选）', 'Preferred domains (optional)'],
+  'settings.webSearchPreferredDomainsPlaceholder': [
+    '例如 docs.python.org, reuters.com',
+    'e.g. docs.python.org, reuters.com',
+  ],
+  'settings.webSearchPreferredDomainsHint': [
+    '逗号分隔；命中这些域名（含子域）的搜索结果会排在最前面。',
+    'Comma-separated; matching domains and subdomains rank highest.',
+  ],
+  'settings.webSearchBlockedDomains': ['屏蔽域名（可选）', 'Blocked domains (optional)'],
+  'settings.webSearchBlockedDomainsPlaceholder': [
+    '例如 csdn.net, quora.com',
+    'e.g. csdn.net, quora.com',
+  ],
+  'settings.webSearchBlockedDomainsHint': [
+    '逗号分隔；命中这些域名（含子域）的结果会在所有搜索后端中过滤掉。',
+    'Comma-separated; matching domains and subdomains are filtered across all backends.',
+  ],
+  'settings.webSearchInvalidDomains': [
+    '域名列表格式无效：请填写合法域名（如 docs.python.org），用逗号分隔，每项最多 50 个。',
+    'Invalid domain list: enter valid hostnames (e.g. docs.python.org), comma-separated, up to 50 entries.',
+  ],
+  'settings.webSearchTest': ['测试搜索', 'Test search'],
+  'settings.webSearchTesting': ['测试中…', 'Testing…'],
+  'settings.webSearchTestSuccess': [
+    '连通正常：{{backend}}，耗时 {{latencyMs}} ms，返回 {{count}} 条来源。',
+    'Connected via {{backend}} in {{latencyMs}} ms ({{count}} sources).',
+  ],
+  'settings.webSearchTestFailed': [
+    '测试失败（{{latencyMs}} ms）：{{message}}',
+    'Test failed ({{latencyMs}} ms): {{message}}',
   ],
   'settings.magpieUnavailable': [
     '无法读取 Magpie 模型，请检查本机 Magpie 是否正在运行，再刷新模型列表。',

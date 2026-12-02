@@ -1,16 +1,17 @@
 /**
  * @file 提供设置页「模型与网关」下的简洁联网搜索配置卡片（SearXNG / Tavily / Brave / 自动回退）。
- * @implementation 默认折叠为单行模式选择，按需展开填写 SearXNG 地址或 Tavily/Brave API Key；密钥走独立 0600 凭证存储，不回传明文。
- * @updated 2026-12-01T06:12:00-06:00
+ * @implementation 默认折叠为单行模式选择与一键连通性测试，按需展开填写 SearXNG 地址、Tavily/Brave API Key 与域名偏好/屏蔽规则；密钥走独立 0600 凭证存储，不回传明文。
+ * @updated 2026-12-01T17:04:00-08:00
  */
 import { useId, useState, type FormEvent } from 'react';
-import { Check, ChevronDown, ChevronRight } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, ChevronRight, Loader2, Wifi } from 'lucide-react';
 import {
   webSearchConfigSchema,
   type WebSearchConfig,
   type WebSearchProvider,
   type WebSearchSecretProvider,
 } from '@shared/types';
+import { parseWebSearchDomainInput, webSearchDomainListSchema } from '@shared/providers';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +24,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useUiTranslation } from '@/i18n';
+import { useTestWebSearch } from '@/use-query/settings/use-test-web-search';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
 import { errorMessage } from './shared';
 
@@ -36,9 +38,16 @@ export function WebSearchSettingsCard({
   const { t } = useUiTranslation('inspector');
   const id = useId();
   const mutation = useUpdateAppConfig();
+  const testMutation = useTestWebSearch();
   const [provider, setProvider] = useState<WebSearchProvider>(webSearch?.provider ?? 'auto');
   const [searxngUrl, setSearxngUrl] = useState(webSearch?.searxngUrl ?? '');
   const [searchModel, setSearchModel] = useState(webSearch?.model ?? '');
+  const [preferredDomainsInput, setPreferredDomainsInput] = useState(
+    () => webSearch?.preferredDomains?.join(', ') ?? '',
+  );
+  const [blockedDomainsInput, setBlockedDomainsInput] = useState(
+    () => webSearch?.blockedDomains?.join(', ') ?? '',
+  );
   const [tavilyKey, setTavilyKey] = useState('');
   const [clearTavily, setClearTavily] = useState(false);
   const [braveKey, setBraveKey] = useState('');
@@ -56,34 +65,62 @@ export function WebSearchSettingsCard({
   const showBrave = provider === 'brave' || (provider === 'auto' && expanded);
   const showModelOverride = (provider === 'model' || provider === 'auto') && expanded;
 
-  async function save(event?: FormEvent, nextProviderOverride?: WebSearchProvider) {
-    event?.preventDefault();
-    setValidationError('');
-    setSavedNotice(false);
+  function buildValidatedDraft(nextProviderOverride?: WebSearchProvider): {
+    webSearch: WebSearchConfig;
+    webSearchSecrets: Partial<Record<WebSearchSecretProvider, string | null>>;
+  } | null {
     const activeProvider = nextProviderOverride ?? provider;
     const trimmedUrl = searxngUrl.trim();
     const trimmedModel = searchModel.trim();
+    const preferredRaw = parseWebSearchDomainInput(preferredDomainsInput);
+    const blockedRaw = parseWebSearchDomainInput(blockedDomainsInput);
+
+    if (
+      (preferredRaw.length > 0 && !webSearchDomainListSchema.safeParse(preferredRaw).success) ||
+      (blockedRaw.length > 0 && !webSearchDomainListSchema.safeParse(blockedRaw).success)
+    ) {
+      setValidationError(t('settings.webSearchInvalidDomains'));
+      return null;
+    }
+
     const candidate = {
       provider: activeProvider,
       ...(trimmedUrl ? { searxngUrl: trimmedUrl } : {}),
       ...(trimmedModel ? { model: trimmedModel } : {}),
+      ...(preferredRaw.length > 0 ? { preferredDomains: preferredRaw } : {}),
+      ...(blockedRaw.length > 0 ? { blockedDomains: blockedRaw } : {}),
     };
     const parsed = webSearchConfigSchema.safeParse(candidate);
     if (!parsed.success) {
       setValidationError(t('settings.webSearchInvalidUrl'));
-      return;
+      return null;
     }
+
     const secretUpdates: Partial<Record<WebSearchSecretProvider, string | null>> = {};
     if (clearTavily) secretUpdates.tavily = null;
     else if (tavilyKey.trim()) secretUpdates.tavily = tavilyKey.trim();
     if (clearBrave) secretUpdates.brave = null;
     else if (braveKey.trim()) secretUpdates.brave = braveKey.trim();
 
+    return { webSearch: parsed.data, webSearchSecrets: secretUpdates };
+  }
+
+  async function save(event?: FormEvent, nextProviderOverride?: WebSearchProvider) {
+    event?.preventDefault();
+    setValidationError('');
+    setSavedNotice(false);
+    const draft = buildValidatedDraft(nextProviderOverride);
+    if (!draft) return;
+
     try {
       await mutation.mutateAsync({
-        webSearch: parsed.data,
-        ...(Object.keys(secretUpdates).length > 0 ? { webSearchSecrets: secretUpdates } : {}),
+        webSearch: draft.webSearch,
+        ...(Object.keys(draft.webSearchSecrets).length > 0
+          ? { webSearchSecrets: draft.webSearchSecrets }
+          : {}),
       });
+      setPreferredDomainsInput(draft.webSearch.preferredDomains?.join(', ') ?? '');
+      setBlockedDomainsInput(draft.webSearch.blockedDomains?.join(', ') ?? '');
       setTavilyKey('');
       setClearTavily(false);
       setBraveKey('');
@@ -94,6 +131,29 @@ export function WebSearchSettingsCard({
     }
   }
 
+  async function runConnectivityTest() {
+    setValidationError('');
+    const draft = buildValidatedDraft();
+    if (!draft) return;
+    try {
+      await testMutation.mutateAsync({
+        webSearch: draft.webSearch,
+        ...(Object.keys(draft.webSearchSecrets).length > 0
+          ? { webSearchSecrets: draft.webSearchSecrets }
+          : {}),
+      });
+    } catch {
+      // Mutation error is rendered below.
+    }
+  }
+
+  const testResult = testMutation.data;
+  const testBackendLabel = testResult?.backend
+    ? testResult.model
+      ? `${testResult.backend} (${testResult.model})`
+      : testResult.backend
+    : provider;
+
   return (
     <fieldset className="settings-form-section" disabled={mutation.isPending}>
       <legend>{t('settings.webSearchTitle')}</legend>
@@ -101,7 +161,7 @@ export function WebSearchSettingsCard({
 
       <form className="mt-3 flex flex-col gap-3" onSubmit={(event) => void save(event)} noValidate>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-[240px] flex-1">
+          <div className="min-w-[220px] flex-1">
             <Select
               value={provider}
               onValueChange={(value) => {
@@ -109,6 +169,7 @@ export function WebSearchSettingsCard({
                 setProvider(next);
                 setSavedNotice(false);
                 setValidationError('');
+                testMutation.reset();
                 if (next === 'searxng' || next === 'tavily' || next === 'brave') {
                   setExpanded(true);
                 } else if (next === 'model') {
@@ -137,6 +198,20 @@ export function WebSearchSettingsCard({
               </SelectContent>
             </Select>
           </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={testMutation.isPending || mutation.isPending}
+            onClick={() => void runConnectivityTest()}
+          >
+            {testMutation.isPending ? (
+              <Loader2 className="animate-spin" data-icon="inline-start" aria-hidden="true" />
+            ) : (
+              <Wifi data-icon="inline-start" aria-hidden="true" />
+            )}
+            {testMutation.isPending ? t('settings.webSearchTesting') : t('settings.webSearchTest')}
+          </Button>
           {provider === 'auto' || provider === 'model' ? (
             <Button
               type="button"
@@ -153,6 +228,40 @@ export function WebSearchSettingsCard({
             </Button>
           ) : null}
         </div>
+
+        {testResult ? (
+          <div
+            className={
+              testResult.ok
+                ? 'flex items-center gap-1.5 rounded-md border border-border bg-background/60 px-2.5 py-1.5 text-xs text-foreground'
+                : 'flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-1.5 text-xs text-destructive'
+            }
+            role={testResult.ok ? 'status' : 'alert'}
+            aria-live="polite"
+          >
+            {testResult.ok ? (
+              <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {testResult.ok
+                ? t('settings.webSearchTestSuccess', {
+                    backend: testBackendLabel,
+                    latencyMs: testResult.latencyMs,
+                    count: testResult.sourceCount,
+                  })
+                : t('settings.webSearchTestFailed', {
+                    latencyMs: testResult.latencyMs,
+                    message: testResult.message ?? '',
+                  })}
+            </span>
+          </div>
+        ) : testMutation.error ? (
+          <p className="settings-error" role="alert">
+            {errorMessage(testMutation.error)}
+          </p>
+        ) : null}
 
         {showDetails ? (
           <div className="flex flex-col gap-3 rounded-lg border border-border bg-background/60 p-3">
@@ -302,6 +411,48 @@ export function WebSearchSettingsCard({
                 <p className="text-xs text-muted-foreground">{t('settings.webSearchModelHint')}</p>
               </div>
             ) : null}
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium" htmlFor={`${id}-preferred-domains`}>
+                {t('settings.webSearchPreferredDomains')}
+              </label>
+              <Input
+                id={`${id}-preferred-domains`}
+                className="field"
+                value={preferredDomainsInput}
+                onChange={(event) => {
+                  setPreferredDomainsInput(event.target.value);
+                  setSavedNotice(false);
+                }}
+                placeholder={t('settings.webSearchPreferredDomainsPlaceholder')}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t('settings.webSearchPreferredDomainsHint')}
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium" htmlFor={`${id}-blocked-domains`}>
+                {t('settings.webSearchBlockedDomains')}
+              </label>
+              <Input
+                id={`${id}-blocked-domains`}
+                className="field"
+                value={blockedDomainsInput}
+                onChange={(event) => {
+                  setBlockedDomainsInput(event.target.value);
+                  setSavedNotice(false);
+                }}
+                placeholder={t('settings.webSearchBlockedDomainsPlaceholder')}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t('settings.webSearchBlockedDomainsHint')}
+              </p>
+            </div>
 
             <div className="flex items-center justify-between gap-2 pt-1">
               <div className="text-xs text-muted-foreground" aria-live="polite">

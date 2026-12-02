@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台的有效网关配置、连接探测和模型目录。
  * @implementation 合并持久配置与宿主托管地址，跟踪 Magpie 发现的取消状态，并随运行时释放登录进程。
- * @updated 2026-12-01T06:18:00-06:00
+ * @updated 2026-12-01T17:02:00-08:00
  */
 import {
   AppError,
@@ -11,13 +11,15 @@ import {
   providerEndpointSchema,
   webSearchConfigSchema,
   type AppConfig,
+  type WebSearchConfig,
   type WebSearchSecretProvider,
   type GatewayModelCatalog,
   type ModelCapabilities,
 } from '../../../shared/types.js';
+import type { WebSearchTestResult } from '../../../shared/providers.js';
 import { commandsAvailable } from '../../commands.js';
 import { gatewayModels } from '../../gateway-models.js';
-import { clearGatewaySearchCaches, gatewayToken } from '../../gateway-search.js';
+import { clearGatewaySearchCaches, gatewayToken, searchGateway } from '../../gateway-search.js';
 import { magpieModel, magpieModels, magpieOrigin } from '../../magpie-models.js';
 import { ManagedGatewayLogin } from '../../managed-gateway-login.js';
 import { discoverProviderModels } from '../providers/discovery.js';
@@ -183,6 +185,12 @@ export function createGatewayService({
           ? { searxngUrl: parsed.data.searxngUrl.replace(/\/+$/u, '') }
           : {}),
         ...(parsed.data.model ? { model: parsed.data.model } : {}),
+        ...(parsed.data.preferredDomains?.length
+          ? { preferredDomains: parsed.data.preferredDomains }
+          : {}),
+        ...(parsed.data.blockedDomains?.length
+          ? { blockedDomains: parsed.data.blockedDomains }
+          : {}),
       };
     }
     if (changes.providers !== undefined) {
@@ -404,6 +412,76 @@ export function createGatewayService({
     return knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId);
   }
 
+  async function testWebSearch(override?: {
+    webSearch?: WebSearchConfig;
+    webSearchSecrets?: Partial<Record<WebSearchSecretProvider, string | null>>;
+  }): Promise<WebSearchTestResult> {
+    const base = effectiveConfig();
+    let webSearch = base.webSearch;
+    if (override?.webSearch !== undefined) {
+      const parsed = webSearchConfigSchema.safeParse(override.webSearch);
+      if (!parsed.success) {
+        throw new AppError('INVALID_WEB_SEARCH', '联网搜索配置无效，请检查地址或域名列表格式。');
+      }
+      webSearch = {
+        provider: parsed.data.provider,
+        ...(parsed.data.searxngUrl
+          ? { searxngUrl: parsed.data.searxngUrl.replace(/\/+$/u, '') }
+          : {}),
+        ...(parsed.data.model ? { model: parsed.data.model } : {}),
+        ...(parsed.data.preferredDomains?.length
+          ? { preferredDomains: parsed.data.preferredDomains }
+          : {}),
+        ...(parsed.data.blockedDomains?.length
+          ? { blockedDomains: parsed.data.blockedDomains }
+          : {}),
+      };
+    }
+    const testConfig: AppConfig = { ...base, ...(webSearch ? { webSearch } : {}) };
+    const draftSecrets = override?.webSearchSecrets;
+    const redactSecrets = (text: string): string => {
+      let safe = text;
+      for (const secret of [draftSecrets?.tavily, draftSecrets?.brave]) {
+        const trimmed = secret?.trim();
+        if (trimmed) safe = safe.split(trimmed).join('[REDACTED]');
+      }
+      return safe;
+    };
+    const startedAt = Date.now();
+    try {
+      const result = await searchGateway(
+        testConfig,
+        { query: 'OpenAI' },
+        AbortSignal.timeout(15_000),
+        {
+          disableCache: true,
+          ...(draftSecrets?.tavily !== undefined ? { tavilyApiKey: draftSecrets.tavily } : {}),
+          ...(draftSecrets?.brave !== undefined ? { braveApiKey: draftSecrets.brave } : {}),
+        },
+      );
+      const latencyMs = Date.now() - startedAt;
+      return {
+        ok: result.sources.length > 0,
+        backend: result.diagnostics?.backend,
+        ...(result.diagnostics?.model ? { model: result.diagnostics.model } : {}),
+        latencyMs,
+        sourceCount: result.sources.length,
+        ...(result.sources.length === 0 && result.message
+          ? { message: redactSecrets(result.message) }
+          : {}),
+      };
+    } catch (error) {
+      const latencyMs = Date.now() - startedAt;
+      const rawMessage = error instanceof Error ? error.message : String(error);
+      return {
+        ok: false,
+        latencyMs,
+        sourceCount: 0,
+        message: redactSecrets(rawMessage),
+      };
+    }
+  }
+
   return {
     effectiveConfig,
     requireMagpieEnabled,
@@ -411,6 +489,7 @@ export function createGatewayService({
     connection,
     configInfo,
     update,
+    testWebSearch,
     models,
     resolveModelCapabilities,
     login: () => gatewayLogin.login(),

@@ -1,7 +1,7 @@
 /**
  * @file 验证两层联网搜索（SearXNG / Tavily / Brave 独立搜索优先 + Anthropic / Google Gemini / OpenAI Responses / DeepSeek 自动借道兜底）与来源域名过滤。
  * @implementation 以本地合成 HTTP 替身覆盖域名白名单、错误脱敏、独立 0600 搜索密钥存储及 auto 回退优先级。
- * @updated 2026-12-01T18:55:00-06:00
+ * @updated 2026-12-01T17:06:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -9,7 +9,8 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import type { AppConfig } from '../shared/types.js';
+import { parseWebSearchDomainInput } from '../shared/providers.js';
+import { webSearchConfigSchema, type AppConfig } from '../shared/types.js';
 import {
   buildGeminiSearchThinkingConfig,
   clearGatewaySearchCaches,
@@ -1505,6 +1506,181 @@ test('searchGateway supplements sparse open-web SearXNG results, coalesces concu
     clearGatewaySearchCaches();
     if (prevTavily === undefined) delete process.env.TAVILY_API_KEY;
     else process.env.TAVILY_API_KEY = prevTavily;
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('preferredDomains boosts matching hosts to top tier and blockedDomains filters across backends and cache keys', async () => {
+  clearGatewaySearchCaches();
+  assert.deepEqual(parseWebSearchDomainInput('Docs.Python.org, *.example.com；  reuters.com\n'), [
+    'Docs.Python.org',
+    '*.example.com',
+    'reuters.com',
+  ]);
+  const parsed = webSearchConfigSchema.parse({
+    provider: 'searxng',
+    preferredDomains: ['Docs.Python.org', '*.example.com.', 'docs.python.org'],
+    blockedDomains: ['CSDN.net', 'spam.example.org'],
+  });
+  assert.deepEqual(parsed.preferredDomains, ['docs.python.org', 'example.com']);
+  assert.deepEqual(parsed.blockedDomains, ['csdn.net', 'spam.example.org']);
+  assert.equal(
+    webSearchConfigSchema.safeParse({ provider: 'auto', blockedDomains: ['not a domain'] }).success,
+    false,
+  );
+
+  // Unit ranking check: preferred domain beats primary authority and overrides low-signal; blocked domain & subdomains removed
+  const ranked = rankSearchSources(
+    [
+      { url: 'https://openai.com/news', title: 'OpenAI' },
+      { url: 'https://sub.custom-lab.org/post', title: 'Custom Lab' },
+      { url: 'https://blog.csdn.net/article/123', title: 'CSDN' },
+      { url: 'https://reddit.com/r/ml/1', title: 'Reddit' },
+    ],
+    12,
+    {
+      preferredDomains: ['custom-lab.org', 'reddit.com'],
+      blockedDomains: ['csdn.net'],
+    },
+  );
+  assert.deepEqual(
+    ranked.map((s) => s.url),
+    ['https://sub.custom-lab.org/post', 'https://reddit.com/r/ml/1', 'https://openai.com/news'],
+  );
+
+  // End-to-end SearXNG test with cache key isolation between domain policies
+  let searxHits = 0;
+  const fixture = createServer((req, res) => {
+    searxHits += 1;
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+      JSON.stringify({
+        results: [
+          { url: 'https://openai.com/index/a', title: 'OpenAI', content: 'Official post' },
+          { url: 'https://blog.csdn.net/u/1', title: 'CSDN mirror', content: 'Scraped' },
+          { url: 'https://docs.my-org.dev/guide', title: 'MyOrg Guide', content: 'Internal docs' },
+        ],
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+  const addr = fixture.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseConfig: AppConfig = {
+    gateway: 'http://127.0.0.1:3001',
+    model: 'test-model',
+    maxTurns: 4,
+    timeoutMs: 30_000,
+    webSearch: {
+      provider: 'searxng',
+      searxngUrl: `http://127.0.0.1:${addr.port}`,
+    },
+  };
+  try {
+    const plain = await searchGateway(
+      baseConfig,
+      { query: 'policy test' },
+      AbortSignal.timeout(5000),
+    );
+    assert.equal(plain.sources.length, 3);
+    assert.equal(searxHits, 1);
+
+    const filtered = await searchGateway(
+      {
+        ...baseConfig,
+        webSearch: {
+          ...baseConfig.webSearch!,
+          preferredDomains: ['my-org.dev'],
+          blockedDomains: ['csdn.net'],
+        },
+      },
+      { query: 'policy test' },
+      AbortSignal.timeout(5000),
+    );
+    assert.equal(searxHits, 2);
+    assert.deepEqual(
+      filtered.sources.map((s) => s.url),
+      ['https://docs.my-org.dev/guide', 'https://openai.com/index/a'],
+    );
+  } finally {
+    clearGatewaySearchCaches();
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('GatewayService.testWebSearch probes draft config without persisting and redacts secrets on error', async () => {
+  clearGatewaySearchCaches();
+  let mode: 'ok' | 'fail' = 'ok';
+  const fixture = createServer((req, res) => {
+    if (mode === 'fail') {
+      res
+        .writeHead(502, { 'Content-Type': 'text/plain' })
+        .end('upstream rejected tvly-super-secret-key');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+      JSON.stringify({
+        results: [
+          { url: 'https://openai.com/news', title: 'OpenAI News', content: 'Latest updates' },
+        ],
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+  const addr = fixture.address();
+  assert.ok(addr && typeof addr === 'object');
+
+  let savedConfig: AppConfig = {
+    gateway: 'http://127.0.0.1:3001',
+    model: 'test-model',
+    maxTurns: 4,
+    timeoutMs: 30_000,
+    webSearch: { provider: 'auto' },
+  };
+  let setConfigCalls = 0;
+  const service = createGatewayService({
+    settings: {
+      config: () => savedConfig,
+      setConfig: (next) => {
+        setConfigCalls += 1;
+        savedConfig = next;
+      },
+    },
+    nativeExecution: false,
+  });
+
+  try {
+    const okResult = await service.testWebSearch({
+      webSearch: {
+        provider: 'searxng',
+        searxngUrl: `http://127.0.0.1:${addr.port}`,
+      },
+    });
+    assert.equal(okResult.ok, true);
+    assert.equal(okResult.backend, 'searxng');
+    assert.equal(okResult.sourceCount, 1);
+    assert.equal(typeof okResult.latencyMs, 'number');
+    assert.equal(setConfigCalls, 0);
+
+    mode = 'fail';
+    const failResult = await service.testWebSearch({
+      webSearch: {
+        provider: 'searxng',
+        searxngUrl: `http://127.0.0.1:${addr.port}`,
+      },
+      webSearchSecrets: {
+        tavily: 'tvly-super-secret-key',
+      },
+    });
+    assert.equal(failResult.ok, false);
+    assert.equal(failResult.sourceCount, 0);
+    assert.ok(failResult.message);
+    assert.ok(!failResult.message.includes('tvly-super-secret-key'));
+    assert.equal(setConfigCalls, 0);
+  } finally {
+    service.dispose();
+    clearGatewaySearchCaches();
     fixture.closeAllConnections();
     await new Promise<void>((resolve) => fixture.close(() => resolve()));
   }
