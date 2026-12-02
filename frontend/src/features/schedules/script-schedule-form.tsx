@@ -1,7 +1,7 @@
 /**
  * @file 提供无 AI 介入的本地脚本定时任务新建与编辑表单组件。
  * @implementation 包含等宽 Bash 脚本编辑器、内嵌 AI 生成脚本草稿助手、6 种调度规则、工作目录/超时配置及 Telegram 与 AI 任务链式回调配置。
- * @updated 2026-12-02T08:20:00-06:00
+ * @updated 2026-12-02T08:28:00-06:00
  */
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ChevronDown, SlidersHorizontal, Sparkles, Terminal } from 'lucide-react';
@@ -225,6 +225,11 @@ export function ScriptScheduleForm({
       {
         onSuccess: (draft) => {
           setGeneratedDraft(draft);
+          if (!script.trim()) {
+            setScript(draft.script);
+            if (!title.trim()) setTitle(draft.title);
+            if (draft.suggestedTiming) applyTiming(draft.suggestedTiming);
+          }
         },
       },
     );
