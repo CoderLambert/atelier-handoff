@@ -1,26 +1,12 @@
 /**
  * @file 展示工作台导航、项目与会话侧栏。
  * @implementation 采用柔和留白分区骨架（顶部工具栏、主新建按钮、注册表驱动的常驻主导航、项目会话树与极简底部系统栏），支持展开态列表与折叠态图标轨。
- * @updated 2026-12-02T02:42:00-06:00
+ * @updated 2026-12-02T02:44:00-06:00
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import {
-  FolderOpen,
-  MessagesSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Plus,
-  Search,
-} from 'lucide-react';
+import { FolderOpen, Plus } from 'lucide-react';
 import { type Project, type RunStatus, type Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-} from '@/components/ui/dropdown-menu';
 import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { useActiveRuns } from '@/use-query/runs/use-active-runs';
@@ -31,12 +17,11 @@ import {
   buildStandaloneSessionGroup,
   type SessionTreePagination,
 } from './session-tree';
-import { CollapsedSessionMenuItems } from './sidebar-collapsed-sessions';
 import { SidebarFooter, SidebarNavSection } from './sidebar-nav-section';
 import { SidebarProjectGroup } from './sidebar-project-group';
-import { SidebarSearchBar } from './sidebar-search-bar';
 import type { SessionAction } from './sidebar-session-menu';
 import { SidebarStandaloneGroup, standaloneGroupId } from './sidebar-standalone-group';
+import { SidebarToolbar } from './sidebar-toolbar';
 import { useWorkspace, type View } from './store';
 import './sidebar.css';
 
@@ -215,135 +200,28 @@ export function Sidebar({
       aria-label={t('sidebar.navigation')}
       data-collapsed={collapsed}
     >
-      <div className="sidebar-toolbar">
-        {searchOpen && !collapsed ? (
-          <SidebarSearchBar
-            inputRef={searchInput}
-            value={search}
-            onChange={setSearch}
-            onClose={closeSearch}
-          />
-        ) : collapsed ? (
-          <>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="sidebar-home sidebar-icon"
-                  aria-label={t('sidebar.sessionsAndProjects')}
-                  aria-current={view === 'chat' ? 'page' : undefined}
-                  title={t('sidebar.sessionsAndProjects')}
-                >
-                  <MessagesSquare aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                className="sidebar-session-menu sidebar-session-menu-wide"
-                side="right"
-                align="start"
-                sideOffset={10}
-                collisionPadding={12}
-              >
-                <DropdownMenuGroup>
-                  <DropdownMenuItem
-                    className="sidebar-session-menu-item"
-                    onSelect={() => onView('chat')}
-                  >
-                    <MessagesSquare aria-hidden="true" />
-                    {t('links.chat')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="sidebar-session-menu-item" onSelect={onProjects}>
-                    <FolderOpen aria-hidden="true" />
-                    {t('sidebar.workspaceSettings')}
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-                <CollapsedSessionMenuItems
-                  recentSessions={recentSessions}
-                  selected={selected}
-                  bySession={bySession}
-                  unseenOutcomes={unseenOutcomes}
-                  runStatus={runStatus}
-                  onSession={onSession}
-                  onOpenSwitcher={onOpenSwitcher}
-                />
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <div className="sidebar-toolbar-actions">
-              <Button
-                ref={searchTrigger}
-                variant="ghost"
-                size="icon-sm"
-                className="sidebar-icon"
-                aria-label={t('sidebar.search')}
-                title={t('sidebar.search')}
-                disabled={!onOpenSwitcher && !onToggleCollapsed}
-                onClick={() => {
-                  if (onOpenSwitcher) {
-                    onOpenSwitcher();
-                    return;
-                  }
-                  onToggleCollapsed?.();
-                  setSearchOpen(true);
-                }}
-              >
-                <Search aria-hidden="true" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="sidebar-icon"
-                onClick={onNew}
-                aria-label={t('sidebar.newSession')}
-                title={t('sidebar.newSession')}
-              >
-                <Plus aria-hidden="true" />
-              </Button>
-              {onToggleCollapsed ? (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="sidebar-icon"
-                  onClick={onToggleCollapsed}
-                  aria-label={t('sidebar.expand')}
-                  title={t('sidebar.expand')}
-                >
-                  <PanelLeftOpen aria-hidden="true" />
-                </Button>
-              ) : null}
-            </div>
-          </>
-        ) : (
-          <>
-            <span className="sidebar-brand">{t('brand.name')}</span>
-            <div className="sidebar-toolbar-actions">
-              <Button
-                ref={searchTrigger}
-                variant="ghost"
-                size="icon-sm"
-                className="sidebar-icon"
-                aria-label={t('sidebar.search')}
-                title={t('sidebar.search')}
-                onClick={() => setSearchOpen(true)}
-              >
-                <Search aria-hidden="true" />
-              </Button>
-              {onToggleCollapsed ? (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="sidebar-icon"
-                  onClick={onToggleCollapsed}
-                  aria-label={t('sidebar.collapse')}
-                  title={t('sidebar.collapse')}
-                >
-                  <PanelLeftClose aria-hidden="true" />
-                </Button>
-              ) : null}
-            </div>
-          </>
-        )}
-      </div>
+      <SidebarToolbar
+        collapsed={collapsed}
+        view={view}
+        searchOpen={searchOpen}
+        search={search}
+        searchInput={searchInput}
+        searchTrigger={searchTrigger}
+        recentSessions={recentSessions}
+        selected={selected}
+        bySession={bySession}
+        unseenOutcomes={unseenOutcomes}
+        runStatus={runStatus}
+        onSearchChange={setSearch}
+        onOpenSearch={() => setSearchOpen(true)}
+        onCloseSearch={closeSearch}
+        onView={onView}
+        onProjects={onProjects}
+        onSession={onSession}
+        onNew={onNew}
+        onOpenSwitcher={onOpenSwitcher}
+        onToggleCollapsed={onToggleCollapsed}
+      />
 
       {!collapsed ? (
         <div className="sidebar-primary-actions">
