@@ -1,7 +1,7 @@
 /**
  * @file 验证侧栏中的会话分支归组、搜索、多维筛选及按任务处理状态/平铺视图构建。
  * @implementation 用固定会话关系检查嵌套、最近活动排序、运行/未读/定时任务/归档过滤、任务状态分桶与平铺聚合。
- * @updated 2026-12-02T05:07:00-06:00
+ * @updated 2026-12-02T05:12:00-06:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -11,7 +11,7 @@ import {
   buildSessionTree,
   buildStatusSessionGroups,
   findSessionPath,
-  partitionPinnedSessions,
+  buildPinnedSessionNodes,
 } from '@/app/session-tree';
 
 function session(
@@ -234,7 +234,7 @@ test('buildFlatSessionTree merges projects and standalone sessions and matches p
   );
 });
 
-test('partitionPinnedSessions separates pinned roots in custom order and deduplicates remaining sessions', () => {
+test('buildPinnedSessionNodes extracts pinned roots in custom order while keeping branches and respecting filters', () => {
   const projects = [project('p1', 'Alpha'), project('p2', 'Beta')];
   const mixed = [
     session('p1-a', 20, undefined, 'p1'),
@@ -243,25 +243,18 @@ test('partitionPinnedSessions separates pinned roots in custom order and dedupli
     session('p2-c', 23, undefined, 'p2'),
   ];
 
-  const empty = partitionPinnedSessions(mixed, projects, [], '');
-  assert.equal(empty.pinnedNodes.length, 0);
-  assert.equal(empty.remainingSessions.length, 4);
+  assert.equal(buildPinnedSessionNodes(mixed, projects, [], '').length, 0);
 
-  const part = partitionPinnedSessions(mixed, projects, ['p2-b', 'p1-a'], '');
+  const pinned = buildPinnedSessionNodes(mixed, projects, ['p2-b', 'p1-a'], '');
   assert.deepEqual(
-    part.pinnedNodes.map((n) => n.session.id),
+    pinned.map((n) => n.session.id),
     ['p2-b', 'p1-a'],
   );
   assert.deepEqual(
-    part.pinnedNodes[1]?.children.map((c) => c.session.id),
+    pinned[1]?.children.map((c) => c.session.id),
     ['p1-a-branch'],
-  );
-  assert.deepEqual(
-    part.remainingSessions.map((s) => s.id),
-    ['p2-c'],
   );
 
   // Filtered out pinned sessions yield an empty pinned section
-  const filtered = partitionPinnedSessions(mixed, projects, ['p2-b'], 'nonexistent');
-  assert.equal(filtered.pinnedNodes.length, 0);
+  assert.equal(buildPinnedSessionNodes(mixed, projects, ['p2-b'], 'nonexistent').length, 0);
 });

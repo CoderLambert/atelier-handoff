@@ -1,7 +1,7 @@
 /**
  * @file 记忆化渲染侧栏顶部的独立置顶会话模块（为空时自动隐藏）。
  * @implementation 复用 SidebarSessionGroupBody 支持置顶会话拖拽重排、上下移动、取消置顶及项目副标题显示，与下方分组列表视觉轻分层。
- * @updated 2026-12-02T05:05:00-06:00
+ * @updated 2026-12-02T05:12:00-06:00
  */
 import { memo, useMemo } from 'react';
 import { ChevronDown, ChevronRight, Pin } from 'lucide-react';
@@ -129,6 +129,7 @@ export const SidebarPinnedGroup = memo(function SidebarPinnedGroup({
         hiddenCount={0}
         canCollapse={false}
         selectedPath={selectedPath}
+        pinnedIds={pinnedSet}
         manualSet={pinnedSet}
         hasManualOrder={false}
         showRelativeTime={showRelativeTime}

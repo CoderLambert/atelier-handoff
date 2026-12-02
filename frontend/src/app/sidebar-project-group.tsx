@@ -1,7 +1,7 @@
 /**
  * @file 记忆化渲染侧栏单个项目分组及其标题拖拽控制。
  * @implementation 复用 SidebarSessionGroupBody 处理排序、渐进折叠与相对时间透传，收敛为 agy 极简项目标题与空状态层次。
- * @updated 2026-12-02T04:24:00-06:00
+ * @updated 2026-12-02T05:12:00-06:00
  */
 import { memo, useEffect, useMemo, useState, type DragEvent } from 'react';
 import { ChevronDown, ChevronRight, FolderOpen, Plus } from 'lucide-react';
@@ -33,6 +33,7 @@ export interface SidebarProjectGroupProps {
   readonly sessionSort: SidebarSessionSort;
   readonly autoPinActive: boolean;
   readonly showRelativeTime: boolean;
+  readonly pinnedIds: ReadonlySet<string>;
   readonly listExpanded: boolean;
   readonly manualOrder: readonly string[] | undefined;
   readonly activeSessionIds: ReadonlySet<string>;
@@ -89,6 +90,7 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
   sessionSort,
   autoPinActive,
   showRelativeTime,
+  pinnedIds,
   listExpanded,
   manualOrder,
   activeSessionIds,
@@ -293,6 +295,7 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
         canCollapse={canCollapse}
         overflowSelectedId={overflowSelectedId}
         selectedPath={selectedPath}
+        pinnedIds={pinnedIds}
         manualSet={manualSet}
         hasManualOrder={sessionSort === 'manual' && Boolean(manualOrder?.length)}
         showRelativeTime={showRelativeTime}

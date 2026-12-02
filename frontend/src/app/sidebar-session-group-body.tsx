@@ -1,7 +1,7 @@
 /**
  * @file 复用置顶区、项目分组、状态分组、平铺列表与独立会话分组的公共会话列表体。
  * @implementation 统一处理渐进折叠、agy 风格轻量「查看全部 (N)」展开条、相对时间与项目副标题透传及无障碍重排接线。
- * @updated 2026-12-02T05:06:00-06:00
+ * @updated 2026-12-02T05:12:00-06:00
  */
 import { memo, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
@@ -24,7 +24,8 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
   title,
   expanded,
   flat = false,
-  showPinBadge = false,
+  showPinBadge = true,
+  pinnedIds,
   visibleNodes,
   visibleRootIds,
   hiddenCount,
@@ -66,6 +67,7 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
   expanded: boolean;
   flat?: boolean;
   showPinBadge?: boolean;
+  pinnedIds?: ReadonlySet<string>;
   visibleNodes: readonly SessionNode[];
   visibleRootIds: readonly string[];
   hiddenCount: number;
@@ -127,7 +129,7 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
               key={node.session.id}
               node={node}
               groupId={groupId}
-              pinned={manualSet.has(node.session.id)}
+              pinned={pinnedIds ? pinnedIds.has(node.session.id) : manualSet.has(node.session.id)}
               showPinBadge={showPinBadge}
               overflowSelected={overflowSelectedId === node.session.id}
               showRelativeTime={showRelativeTime}

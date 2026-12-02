@@ -1,7 +1,7 @@
 /**
  * @file 记忆化渲染侧栏按任务处理状态分组的会话区块。
  * @implementation 复用 SidebarSessionGroupBody 按待审批、执行中、排队中、正在停止、执行异常、已中断、已完成、空闲与已归档分组展示，支持双行项目副标题与渐进折叠。
- * @updated 2026-12-02T04:38:00-06:00
+ * @updated 2026-12-02T05:12:00-06:00
  */
 import { memo, useMemo } from 'react';
 import {
@@ -58,6 +58,7 @@ export interface SidebarStatusGroupProps {
   readonly sessionSort: SidebarSessionSort;
   readonly autoPinActive: boolean;
   readonly showRelativeTime: boolean;
+  readonly pinnedIds: ReadonlySet<string>;
   readonly resolveProjectSubtitle?: (session: Session) => SessionProjectSubtitle | undefined;
   readonly listExpanded: boolean;
   readonly manualOrder: readonly string[] | undefined;
@@ -108,6 +109,7 @@ export const SidebarStatusGroup = memo(function SidebarStatusGroup({
   sessionSort,
   autoPinActive,
   showRelativeTime,
+  pinnedIds,
   resolveProjectSubtitle,
   listExpanded,
   manualOrder,
@@ -222,6 +224,7 @@ export const SidebarStatusGroup = memo(function SidebarStatusGroup({
         canCollapse={canCollapse}
         overflowSelectedId={overflowSelectedId}
         selectedPath={selectedPath}
+        pinnedIds={pinnedIds}
         manualSet={manualSet}
         hasManualOrder={sessionSort === 'manual' && Boolean(manualOrder?.length)}
         showRelativeTime={showRelativeTime}

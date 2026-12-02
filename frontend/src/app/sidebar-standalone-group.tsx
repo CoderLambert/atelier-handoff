@@ -1,7 +1,7 @@
 /**
  * @file 记忆化渲染侧栏无项目独立会话分组及新建入口。
  * @implementation 复用 SidebarSessionGroupBody 处理排序、渐进折叠与相对时间透传，仅展示 projectId 为 null 的独立会话。
- * @updated 2026-12-02T04:24:00-06:00
+ * @updated 2026-12-02T05:12:00-06:00
  */
 import { memo, useMemo } from 'react';
 import { ChevronDown, ChevronRight, MessageSquare, Plus } from 'lucide-react';
@@ -35,6 +35,7 @@ export interface SidebarStandaloneGroupProps {
   readonly sessionSort: SidebarSessionSort;
   readonly autoPinActive: boolean;
   readonly showRelativeTime: boolean;
+  readonly pinnedIds: ReadonlySet<string>;
   readonly listExpanded: boolean;
   readonly manualOrder: readonly string[] | undefined;
   readonly activeSessionIds: ReadonlySet<string>;
@@ -88,6 +89,7 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
   sessionSort,
   autoPinActive,
   showRelativeTime,
+  pinnedIds,
   listExpanded,
   manualOrder,
   activeSessionIds,
@@ -217,6 +219,7 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
         canCollapse={canCollapse}
         overflowSelectedId={overflowSelectedId}
         selectedPath={selectedPath}
+        pinnedIds={pinnedIds}
         manualSet={manualSet}
         hasManualOrder={sessionSort === 'manual' && Boolean(manualOrder?.length)}
         showRelativeTime={showRelativeTime}

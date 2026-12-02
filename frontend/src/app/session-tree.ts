@@ -1,7 +1,7 @@
 /**
  * @file 聚合会话与从消息派生的分支，支持置顶会话拆分以及按项目、任务处理状态与平铺模式构建侧栏会话树。
  * @implementation 使用来源 ID 组织会话层级，支持置顶区去重拆分、多维筛选与会话真实任务状态分桶。
- * @updated 2026-12-02T05:05:00-06:00
+ * @updated 2026-12-02T05:12:00-06:00
  */
 import type { Project, RunStatus, Session } from '@shared/types';
 
@@ -180,24 +180,18 @@ function countTreeSessions(nodes: readonly SessionNode[]): number {
 }
 
 /**
- * Partition explicitly pinned root sessions (preserving their pinned order and nested branches)
- * away from the remaining sessions so each conversation appears once in the sidebar.
+ * Build the ordered pinned session nodes (retaining nested branches) without removing them
+ * from their original project, status, or flat groups.
  */
-export function partitionPinnedSessions(
+export function buildPinnedSessionNodes(
   sessions: readonly Session[],
   projects: readonly Project[],
   pinnedSessionIds: readonly string[],
   query: string,
   criteria?: SessionFilterCriteria,
-): {
-  pinnedNodes: SessionNode[];
-  remainingSessions: Session[];
-} {
-  if (!pinnedSessionIds.length || !sessions.length) {
-    return { pinnedNodes: [], remainingSessions: [...sessions] };
-  }
+): SessionNode[] {
+  if (!pinnedSessionIds.length || !sessions.length) return [];
   const pinnedRank = new Map(pinnedSessionIds.map((id, index) => [id, index]));
-  // Determine which full subtrees belong to pinned roots (unfiltered) so they are never duplicated below.
   const fullTree = buildSessionTree(sessions, '');
   const claimedIds = new Set<string>();
   for (const node of fullTree) {
@@ -205,16 +199,12 @@ export function partitionPinnedSessions(
       collectSubtreeIds(node, claimedIds);
     }
   }
-  if (!claimedIds.size) {
-    return { pinnedNodes: [], remainingSessions: [...sessions] };
-  }
+  if (!claimedIds.size) return [];
   const pinnedSourceSessions = sessions.filter((session) => claimedIds.has(session.id));
   const filteredPinnedTree = buildFlatSessionTree(pinnedSourceSessions, projects, query, criteria);
-  const pinnedNodes = filteredPinnedTree
+  return filteredPinnedTree
     .filter((node) => pinnedRank.has(node.session.id))
     .sort((a, b) => (pinnedRank.get(a.session.id) ?? 0) - (pinnedRank.get(b.session.id) ?? 0));
-  const remainingSessions = sessions.filter((session) => !claimedIds.has(session.id));
-  return { pinnedNodes, remainingSessions };
 }
 
 export interface ProjectSessionGroup {

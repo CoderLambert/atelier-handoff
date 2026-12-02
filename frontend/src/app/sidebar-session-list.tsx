@@ -1,7 +1,7 @@
 /**
  * @file 渲染侧栏会话列表区域，统一编排置顶会话模块及按项目、按任务处理状态与不分组三种视图。
  * @implementation 隔离置顶区拆分去重、历史运行状态融合、平铺切片、项目副标题解析与空状态交互，保持 sidebar.tsx 精简聚焦于导航与顶层状态。
- * @updated 2026-12-02T05:06:00-06:00
+ * @updated 2026-12-02T05:12:00-06:00
  */
 import { useCallback, useMemo } from 'react';
 import { FolderOpen, RotateCcw } from 'lucide-react';
@@ -23,7 +23,7 @@ import {
   buildProjectSessionGroups,
   buildStandaloneSessionGroup,
   buildStatusSessionGroups,
-  partitionPinnedSessions,
+  buildPinnedSessionNodes,
   type SessionFilterCriteria,
 } from './session-tree';
 import { pinnedGroupId, SidebarPinnedGroup } from './sidebar-pinned-group';
@@ -194,9 +194,10 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
     ],
   );
 
-  const { pinnedNodes, remainingSessions } = useMemo(
+  const pinnedIds = useMemo(() => new Set(prefs.pinnedSessionIds), [prefs.pinnedSessionIds]);
+  const pinnedNodes = useMemo(
     () =>
-      partitionPinnedSessions(
+      buildPinnedSessionNodes(
         sessions ?? [],
         knownProjects,
         prefs.pinnedSessionIds,
@@ -209,9 +210,9 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
   const rawGroups = useMemo(
     () =>
       prefs.groupBy === 'project'
-        ? buildProjectSessionGroups(remainingSessions, knownProjects, filter, filterCriteria)
+        ? buildProjectSessionGroups(sessions ?? [], knownProjects, filter, filterCriteria)
         : [],
-    [prefs.groupBy, remainingSessions, knownProjects, filter, filterCriteria],
+    [prefs.groupBy, sessions, knownProjects, filter, filterCriteria],
   );
   const groups = useMemo(
     () =>
@@ -227,23 +228,23 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
   const standalone = useMemo(
     () =>
       prefs.groupBy === 'project'
-        ? buildStandaloneSessionGroup(remainingSessions, filter, filterCriteria)
+        ? buildStandaloneSessionGroup(sessions ?? [], filter, filterCriteria)
         : { nodes: [], sessionCount: 0, archivedCount: 0 },
-    [prefs.groupBy, remainingSessions, filter, filterCriteria],
+    [prefs.groupBy, sessions, filter, filterCriteria],
   );
 
   const statusGroups = useMemo(
     () =>
       prefs.groupBy === 'status'
-        ? buildStatusSessionGroups(remainingSessions, knownProjects, filter, filterCriteria)
+        ? buildStatusSessionGroups(sessions ?? [], knownProjects, filter, filterCriteria)
         : [],
-    [prefs.groupBy, remainingSessions, knownProjects, filter, filterCriteria],
+    [prefs.groupBy, sessions, knownProjects, filter, filterCriteria],
   );
 
   const flatManualOrder = prefs.sessionOrderByGroup[flatGroupId];
   const flatOrderedNodes = useMemo(() => {
     if (prefs.groupBy !== 'none') return [];
-    const base = buildFlatSessionTree(remainingSessions, knownProjects, filter, filterCriteria);
+    const base = buildFlatSessionTree(sessions ?? [], knownProjects, filter, filterCriteria);
     return sortSessionNodes(base, {
       sortBy: prefs.sessionSort,
       manualOrder: flatManualOrder,
@@ -254,7 +255,7 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
     });
   }, [
     prefs.groupBy,
-    remainingSessions,
+    sessions,
     knownProjects,
     filter,
     filterCriteria,
@@ -327,6 +328,7 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
     sessionSort: prefs.sessionSort,
     autoPinActive: prefs.autoPinActive,
     showRelativeTime: prefs.showRelativeTime,
+    pinnedIds,
     activeSessionIds,
     activeSessionDrag,
     dragClearSeq,
@@ -469,6 +471,7 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
           canCollapse={flatSlice.canCollapse}
           overflowSelectedId={flatSlice.overflowSelectedId}
           selectedPath={flatSlice.selectedPath}
+          pinnedIds={pinnedIds}
           manualSet={flatManualSet}
           hasManualOrder={prefs.sessionSort === 'manual' && Boolean(flatManualOrder?.length)}
           showRelativeTime={prefs.showRelativeTime}
