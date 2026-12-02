@@ -1,7 +1,7 @@
 /**
  * @file 定义定时任务与触发历史的 Drizzle 表结构。
- * @implementation 使用外键级联管理项目归属与会话解绑，并维护别名、单任务远程令牌哈希、幂等键与链路深度字段。
- * @updated 2026-11-27T15:00:00+08:00
+ * @implementation 使用外键级联管理项目归属与会话解绑，并维护 AI/脚本双执行器、回调配置、退出码与输出快照字段。
+ * @updated 2026-12-02T07:15:00-06:00
  */
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { projects, runs, sessions } from './session-snapshot.js';
@@ -11,6 +11,7 @@ export const scheduledTasks = sqliteTable('scheduled_tasks', {
   projectId: text('project_id')
     .notNull()
     .references(() => projects.id, { onDelete: 'cascade' }),
+  executorKind: text('executor_kind').notNull().default('agent'),
   slug: text('slug'),
   targetMode: text('target_mode').notNull(),
   targetSessionId: text('target_session_id').references(() => sessions.id, {
@@ -21,6 +22,11 @@ export const scheduledTasks = sqliteTable('scheduled_tasks', {
   effort: text('effort'),
   title: text('title').notNull(),
   prompt: text('prompt').notNull(),
+  scriptCwd: text('script_cwd'),
+  scriptEnvPolicy: text('script_env_policy').notNull().default('host_inherit'),
+  callbackCondition: text('callback_condition'),
+  callbackTaskId: text('callback_task_id'),
+  notifyTelegram: integer('notify_telegram').notNull().default(0),
   timingKind: text('timing_kind').notNull(),
   timingJson: text('timing_json').notNull(),
   timeZone: text('time_zone').notNull(),
@@ -58,6 +64,13 @@ export const scheduledTaskRuns = sqliteTable('scheduled_task_runs', {
   status: text('status').notNull(),
   skipReason: text('skip_reason'),
   error: text('error'),
+  exitCode: integer('exit_code'),
+  durationMs: integer('duration_ms'),
+  stdout: text('stdout'),
+  stderr: text('stderr'),
+  outputTruncated: integer('output_truncated').notNull().default(0),
+  outputHash: text('output_hash'),
+  outputChanged: integer('output_changed'),
   idempotencyKey: text('idempotency_key'),
   triggerSource: text('trigger_source'),
   chainDepth: integer('chain_depth').notNull().default(0),

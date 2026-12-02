@@ -1,15 +1,14 @@
 /**
  * @file 提供工作台自动化定时任务的全局管理页面。
- * @implementation 采用 Atelier 原生工作台双栏布局与 Radix Select 筛选，左侧展示任务清单与调度摘要，右侧提供规则编辑与运行记录双页签。
- * @updated 2026-11-27T23:59:00+08:00
+ * @implementation 采用 AI 任务 / 脚本任务双 Tab 分类与双栏主从布局，分别承载 Agent 规则表单与无 AI 介入的 Bash 脚本编辑器及运行日志视图。
+ * @updated 2026-12-02T07:25:00-06:00
  */
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, Clock, Pause, Play, Plus, Trash2, Zap } from 'lucide-react';
-import type { Project, ScheduledTask, Session } from '@shared/types';
+import { ArrowUpRight, Bot, Clock, Pause, Play, Plus, Terminal, Trash2, Zap } from 'lucide-react';
+import type { Project, ScheduledTask, ScheduleExecutorKind, Session } from '@shared/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select,
   SelectContent,
@@ -17,18 +16,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useUiTranslation } from '@/i18n';
-import { useScheduleRuns } from '@/use-query/schedules/use-schedule-runs';
 import { useCreateSchedule } from '@/use-query/schedules/use-create-schedule';
 import { useDeleteSchedule } from '@/use-query/schedules/use-delete-schedule';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
-import { useUpdateSchedule } from '@/use-query/schedules/use-update-schedule';
+import { useScheduleRuns } from '@/use-query/schedules/use-schedule-runs';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
+import { useUpdateSchedule } from '@/use-query/schedules/use-update-schedule';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import { formatScheduleSummary } from './schedule-card';
 import { ScheduleForm } from './schedule-form';
 import { ScheduleHistory } from './schedule-history';
 import { ScheduleTriggerSection } from './schedule-trigger-section';
+import { ScriptScheduleForm } from './script-schedule-form';
 import './schedules.css';
 
 const ALL_PROJECTS = '__all__';
@@ -52,6 +53,7 @@ export default function SchedulesPage({
 }) {
   const { t, locale } = useUiTranslation('schedules');
   const [filterProjectId, setFilterProjectId] = useState<string>('');
+  const [activeKind, setActiveKind] = useState<ScheduleExecutorKind>('agent');
   const bootstrap = useBootstrap();
   const nativeExecution = bootstrap.data?.capabilities.nativeExecution === true;
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
@@ -59,7 +61,17 @@ export default function SchedulesPage({
   const [tab, setTab] = useState<'rules' | 'history'>('rules');
 
   const schedulesQuery = useSchedules(filterProjectId || undefined);
-  const tasks = schedulesQuery.data ?? [];
+  const allTasks = schedulesQuery.data ?? [];
+
+  const agentTasks = useMemo(
+    () => allTasks.filter((item) => item.executorKind !== 'script'),
+    [allTasks],
+  );
+  const scriptTasks = useMemo(
+    () => allTasks.filter((item) => item.executorKind === 'script'),
+    [allTasks],
+  );
+  const tasks = activeKind === 'script' ? scriptTasks : agentTasks;
 
   const activeTask = useMemo(
     () => (creating ? undefined : (tasks.find((item) => item.id === selectedId) ?? tasks[0])),
@@ -95,6 +107,16 @@ export default function SchedulesPage({
     setCreating(true);
     setTab('rules');
   };
+
+  const handleKindChange = (value: string) => {
+    const nextKind = value as ScheduleExecutorKind;
+    setActiveKind(nextKind);
+    setCreating(false);
+    setSelectedId(undefined);
+    setTab('rules');
+  };
+
+  const newButtonLabel = activeKind === 'script' ? t('newScriptTask') : t('newAgentTask');
 
   return (
     <div className="schedules-page">
@@ -135,10 +157,27 @@ export default function SchedulesPage({
               disabled={projects.length === 0}
             >
               <Plus className="size-4" aria-hidden="true" />
-              <span>{t('newTask')}</span>
+              <span>{newButtonLabel}</span>
             </Button>
           </div>
         </header>
+
+        <div className="schedules-kind-bar">
+          <Tabs value={activeKind} onValueChange={handleKindChange} variant="pill">
+            <TabsList>
+              <TabsTrigger value="agent">
+                <Bot className="size-3.5" aria-hidden="true" />
+                <span>{t('kind.agent')}</span>
+                <span className="schedules-kind-count">{agentTasks.length}</span>
+              </TabsTrigger>
+              <TabsTrigger value="script">
+                <Terminal className="size-3.5" aria-hidden="true" />
+                <span>{t('kind.script')}</span>
+                <span className="schedules-kind-count">{scriptTasks.length}</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
 
         <div className="schedules-layout">
           <aside className="schedules-list-pane" aria-label={t('title')}>
@@ -150,15 +189,17 @@ export default function SchedulesPage({
 
             {tasks.length === 0 && !schedulesQuery.isLoading ? (
               <EmptyState
-                icon={<Clock />}
-                title={t('emptyTitle')}
-                description={t('emptyDescription')}
+                icon={activeKind === 'script' ? <Terminal /> : <Bot />}
+                title={activeKind === 'script' ? t('emptyScriptTitle') : t('emptyTitle')}
+                description={
+                  activeKind === 'script' ? t('emptyScriptDescription') : t('emptyDescription')
+                }
                 className="border-0 bg-transparent px-4 py-10"
                 action={
                   !creating && projects.length > 0 ? (
                     <Button type="button" variant="outline" size="sm" onClick={startCreating}>
                       <Plus className="size-3.5" aria-hidden="true" />
-                      <span>{t('newTask')}</span>
+                      <span>{newButtonLabel}</span>
                     </Button>
                   ) : null
                 }
@@ -213,29 +254,52 @@ export default function SchedulesPage({
               <div className="schedules-detail-body">
                 <div className="schedules-detail-head">
                   <div>
-                    <h2 className="schedules-detail-title">{t('newTask')}</h2>
-                    <p className="schedules-muted">{t('subtitle')}</p>
+                    <h2 className="schedules-detail-title">{newButtonLabel}</h2>
+                    <p className="schedules-muted">
+                      {activeKind === 'script' ? t('emptyScriptDescription') : t('subtitle')}
+                    </p>
                   </div>
                 </div>
-                <ScheduleForm
-                  mode="create"
-                  projects={projects}
-                  sessions={sessions}
-                  defaultProjectId={filterProjectId || projectId || projects[0]?.id}
-                  nativeExecution={nativeExecution}
-                  pending={createMutation.isPending}
-                  error={createMutation.error?.message}
-                  onCancel={() => setCreating(false)}
-                  onCreate={(input) => {
-                    createMutation.mutate(input, {
-                      onSuccess: (created) => {
-                        setCreating(false);
-                        setSelectedId(created.id);
-                        setTab('rules');
-                      },
-                    });
-                  }}
-                />
+                {activeKind === 'script' ? (
+                  <ScriptScheduleForm
+                    mode="create"
+                    projects={projects}
+                    aiTasks={agentTasks}
+                    defaultProjectId={filterProjectId || projectId || projects[0]?.id}
+                    pending={createMutation.isPending}
+                    error={createMutation.error?.message}
+                    onCancel={() => setCreating(false)}
+                    onCreate={(input) => {
+                      createMutation.mutate(input, {
+                        onSuccess: (created) => {
+                          setCreating(false);
+                          setSelectedId(created.id);
+                          setTab('rules');
+                        },
+                      });
+                    }}
+                  />
+                ) : (
+                  <ScheduleForm
+                    mode="create"
+                    projects={projects}
+                    sessions={sessions}
+                    defaultProjectId={filterProjectId || projectId || projects[0]?.id}
+                    nativeExecution={nativeExecution}
+                    pending={createMutation.isPending}
+                    error={createMutation.error?.message}
+                    onCancel={() => setCreating(false)}
+                    onCreate={(input) => {
+                      createMutation.mutate(input, {
+                        onSuccess: (created) => {
+                          setCreating(false);
+                          setSelectedId(created.id);
+                          setTab('rules');
+                        },
+                      });
+                    }}
+                  />
+                )}
               </div>
             ) : activeTask ? (
               <div className="schedules-detail-body">
@@ -243,6 +307,11 @@ export default function SchedulesPage({
                   <div className="schedules-detail-heading">
                     <div className="schedules-detail-title-row">
                       <h2 className="schedules-detail-title">{activeTask.title}</h2>
+                      <Badge variant="outline" className="shrink-0">
+                        {activeTask.executorKind === 'script'
+                          ? t('kind.badgeScript')
+                          : t('kind.badgeAgent')}
+                      </Badge>
                       <Badge variant={statusBadgeVariant(activeTask.status)} className="shrink-0">
                         {t(`status.${activeTask.status}`)}
                       </Badge>
@@ -332,27 +401,40 @@ export default function SchedulesPage({
 
                 {tab === 'rules' ? (
                   <>
-                    <ScheduleForm
-                      mode="edit"
-                      task={activeTask}
-                      projects={projects}
-                      sessions={sessions}
-                      nativeExecution={nativeExecution}
-                      pending={updateMutation.isPending}
-                      error={mutationError}
-                      onUpdate={(id, patch) => updateMutation.mutate({ id, patch })}
-                    />
+                    {activeTask.executorKind === 'script' ? (
+                      <ScriptScheduleForm
+                        mode="edit"
+                        task={activeTask}
+                        projects={projects}
+                        aiTasks={agentTasks}
+                        pending={updateMutation.isPending}
+                        error={mutationError}
+                        onUpdate={(id, patch) => updateMutation.mutate({ id, patch })}
+                      />
+                    ) : (
+                      <ScheduleForm
+                        mode="edit"
+                        task={activeTask}
+                        projects={projects}
+                        sessions={sessions}
+                        nativeExecution={nativeExecution}
+                        pending={updateMutation.isPending}
+                        error={mutationError}
+                        onUpdate={(id, patch) => updateMutation.mutate({ id, patch })}
+                      />
+                    )}
                     <ScheduleTriggerSection task={activeTask} />
                   </>
                 ) : (
                   <ScheduleHistory
                     runs={runsQuery.data ?? []}
                     loading={runsQuery.isLoading}
+                    executorKind={activeTask.executorKind}
                     onOpenSession={onOpenSession}
                   />
                 )}
 
-                {activeTask.targetSessionId ? (
+                {activeTask.executorKind !== 'script' && activeTask.targetSessionId ? (
                   <div className="schedules-footer-link">
                     <Button
                       type="button"
@@ -369,7 +451,11 @@ export default function SchedulesPage({
             ) : (
               <div className="schedules-empty schedules-detail-empty">
                 <div className="schedules-empty-icon" aria-hidden="true">
-                  <Clock className="size-5" />
+                  {activeKind === 'script' ? (
+                    <Terminal className="size-5" />
+                  ) : (
+                    <Clock className="size-5" />
+                  )}
                 </div>
                 <p className="schedules-empty-copy">{t('meta.selectPrompt')}</p>
               </div>

@@ -1,14 +1,16 @@
 /**
  * @file 注册定时任务管理与跨会话触发相关的内置 MCP 工具。
- * @implementation 允许会话内 Agent 列出、创建、更新、删除、按需触发或查询定时任务运行结果；涉及高权限写任务时强制走人工审批并传递链路深度防环。
- * @updated 2026-11-30T14:35:00+08:00
+ * @implementation 允许会话内 Agent 列出、创建、更新、删除、按需触发或查询 AI/脚本定时任务；创建或修改脚本正文及高权限写任务时强制走人工审批并传递链路深度防环。
+ * @updated 2026-12-02T07:20:00-06:00
  */
 import { z } from 'zod';
 import { AppError } from '../../../../shared/errors.js';
 import {
   SCHEDULE_TRIGGER_INPUT_MAX_LENGTH,
+  scheduleCallbackConditionSchema,
   scheduleEffortSchema,
   scheduleExecutionPreferenceSchema,
+  scheduleExecutorKindSchema,
   scheduleModelSchema,
   scheduleMisfirePolicySchema,
   scheduleNotifyPolicySchema,
@@ -19,6 +21,11 @@ import {
 } from '../../../../shared/schedules.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
+function previewScript(script: string): string {
+  const singleLine = script.trim().replace(/\s+/gu, ' ');
+  return singleLine.length > 240 ? `${singleLine.slice(0, 240)}…` : singleLine;
+}
+
 export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRegistration) {
   const { schedules, run, projectId, approve, toolSignal, verifyCurrent, automaticApproval } = host;
   if (!schedules || !projectId) return;
@@ -27,22 +34,35 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
   mcpTools.push(
     custom(
       'list_scheduled_tasks',
-      'List scheduled or on-demand automation tasks in the current project, including their id, slug, title, timing, status, and nextRunAt.',
+      'List scheduled or on-demand automation tasks (both AI agent tasks and standalone Bash script tasks) in the current project, including their id, executorKind, slug, title, timing, status, and nextRunAt.',
       {
         status: z.enum(['active', 'paused', 'ended']).optional(),
+        executorKind: scheduleExecutorKindSchema.optional(),
       },
       async (args) => {
         verifyCurrent();
-        return { items: schedules.list({ projectId, status: args.status }) };
+        return {
+          items: schedules.list({
+            projectId,
+            status: args.status,
+            executorKind: args.executorKind,
+          }),
+        };
       },
     ),
     custom(
       'create_scheduled_task',
-      'Create a durable scheduled or on-demand (timing.kind="manual") automation task in the current project. Optional slug provides a stable alias for triggering. Creating an edit + automatic task requires explicit manual user approval.',
+      'Create a durable scheduled or on-demand (timing.kind="manual") automation task in the current project. Set executorKind="script" to create a zero-AI Bash command/script task (prompt holds the Bash script). Creating a script task or an edit + automatic AI task requires explicit manual user approval.',
       {
+        executorKind: scheduleExecutorKindSchema.default('agent'),
         slug: scheduleSlugSchema.nullable().optional(),
         title: z.string().trim().min(1).max(160),
         prompt: z.string().trim().min(1).max(32_000),
+        scriptCwd: z.string().trim().max(500).nullable().optional(),
+        callbackCondition: scheduleCallbackConditionSchema.nullable().optional(),
+        callbackTaskId: z.string().trim().min(1).max(160).nullable().optional(),
+        notifyTelegram: z.boolean().default(false),
+        timeoutMs: z.number().int().min(5_000).max(3_600_000).nullable().optional(),
         timing: scheduleTimingSchema,
         timeZone: z.string().trim().min(1).max(100).optional(),
         targetMode: scheduleTargetModeSchema.default('new_once'),
@@ -59,11 +79,13 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
         reason: z.string().trim().min(1).max(500).optional(),
       },
       async (args, toolCallId) => {
+        const isScript = args.executorKind === 'script';
         const targetSessionId =
-          args.targetMode === 'session'
+          !isScript && args.targetMode === 'session'
             ? (args.targetSessionId ?? run.sessionId)
             : (args.targetSessionId ?? null);
         const requiresManual =
+          isScript ||
           args.executionPreference === 'native-v1' ||
           (args.mode === 'edit' &&
             (args.approvalMode === 'automatic' || args.maxSearchChargeFen > 0));
@@ -72,9 +94,14 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
             {
               toolCallId,
               kind: 'mcp',
-              command: `create_scheduled_task: ${args.title} (${args.mode}/${args.approvalMode ?? 'manual'})`,
+              command: isScript
+                ? `create_scheduled_task [script]: ${args.title}\n${previewScript(args.prompt)}`
+                : `create_scheduled_task: ${args.title} (${args.mode}/${args.approvalMode ?? 'manual'})`,
               reason:
-                args.reason ?? `创建具有无人值守修改权限的定时任务「${args.title}」需要人工确认。`,
+                args.reason ??
+                (isScript
+                  ? `创建将在本机无人值守执行的定时脚本任务「${args.title}」需要人工确认。`
+                  : `创建具有无人值守修改权限的定时任务「${args.title}」需要人工确认。`),
               requireManual: true,
             },
             toolSignal(),
@@ -84,9 +111,17 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
         const task = schedules.create(
           {
             projectId,
+            executorKind: args.executorKind,
             ...(args.slug !== undefined ? { slug: args.slug } : {}),
             title: args.title,
             prompt: args.prompt,
+            ...(args.scriptCwd !== undefined ? { scriptCwd: args.scriptCwd } : {}),
+            ...(args.callbackCondition !== undefined
+              ? { callbackCondition: args.callbackCondition }
+              : {}),
+            ...(args.callbackTaskId !== undefined ? { callbackTaskId: args.callbackTaskId } : {}),
+            notifyTelegram: args.notifyTelegram,
+            ...(args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : {}),
             timing: args.timing,
             ...(args.timeZone ? { timeZone: args.timeZone } : {}),
             targetMode: args.targetMode,
@@ -108,13 +143,18 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
     ),
     custom(
       'update_scheduled_task',
-      'Update, pause, or resume an existing scheduled task in the current project. Editing a paused task keeps it paused unless status="active" is explicitly passed.',
+      'Update, pause, or resume an existing AI or script scheduled task in the current project. Editing a paused task keeps it paused unless status="active" is explicitly passed.',
       {
         id: z.string().min(1),
         expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
         slug: scheduleSlugSchema.nullable().optional(),
         title: z.string().trim().min(1).max(160).optional(),
         prompt: z.string().trim().min(1).max(32_000).optional(),
+        scriptCwd: z.string().trim().max(500).nullable().optional(),
+        callbackCondition: scheduleCallbackConditionSchema.nullable().optional(),
+        callbackTaskId: z.string().trim().min(1).max(160).nullable().optional(),
+        notifyTelegram: z.boolean().optional(),
+        timeoutMs: z.number().int().min(5_000).max(3_600_000).nullable().optional(),
         timing: scheduleTimingSchema.optional(),
         timeZone: z.string().trim().min(1).max(100).optional(),
         model: scheduleModelSchema.nullable().optional(),
@@ -123,6 +163,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
         executionPreference: scheduleExecutionPreferenceSchema.optional(),
         approvalMode: z.literal('automatic').nullable().optional(),
         maxSearchChargeFen: z.number().int().min(0).max(100_000).optional(),
+        notifyPolicy: scheduleNotifyPolicySchema.optional(),
         status: z.enum(['active', 'paused']).optional(),
         reason: z.string().trim().min(1).max(500).optional(),
       },
@@ -131,6 +172,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
         if (current.projectId !== projectId) {
           throw new AppError('NOT_FOUND', '当前项目不存在该定时任务。', 404);
         }
+        const isScript = current.executorKind === 'script';
         const nextMode = args.mode ?? current.mode;
         const nextApproval =
           args.approvalMode !== undefined
@@ -139,22 +181,32 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
               ? null
               : current.approvalMode;
         const nextExec = args.executionPreference ?? current.executionPreference;
-        const escalatesPrivilege =
-          (nextExec === 'native-v1' &&
-            (current.executionPreference !== 'native-v1' || args.prompt !== undefined)) ||
-          (nextMode === 'edit' &&
-            nextApproval === 'automatic' &&
-            (current.approvalMode !== 'automatic' ||
-              args.prompt !== undefined ||
-              (args.maxSearchChargeFen !== undefined &&
-                args.maxSearchChargeFen > current.maxSearchChargeFen)));
+        const escalatesPrivilege = isScript
+          ? args.prompt !== undefined ||
+            args.scriptCwd !== undefined ||
+            args.callbackTaskId !== undefined ||
+            (current.status !== 'active' && args.status === 'active')
+          : (nextExec === 'native-v1' &&
+              (current.executionPreference !== 'native-v1' || args.prompt !== undefined)) ||
+            (nextMode === 'edit' &&
+              nextApproval === 'automatic' &&
+              (current.approvalMode !== 'automatic' ||
+                args.prompt !== undefined ||
+                (args.maxSearchChargeFen !== undefined &&
+                  args.maxSearchChargeFen > current.maxSearchChargeFen)));
         if (escalatesPrivilege) {
           await approve(
             {
               toolCallId,
               kind: 'mcp',
-              command: `update_scheduled_task: ${current.title} (${nextMode}/${nextApproval ?? 'manual'})`,
-              reason: args.reason ?? `修改高权限无人值守定时任务「${current.title}」需要人工确认。`,
+              command: isScript
+                ? `update_scheduled_task [script]: ${current.title}${args.prompt ? `\n${previewScript(args.prompt)}` : ''}`
+                : `update_scheduled_task: ${current.title} (${nextMode}/${nextApproval ?? 'manual'})`,
+              reason:
+                args.reason ??
+                (isScript
+                  ? `修改或启用定时脚本任务「${current.title}」需要人工确认。`
+                  : `修改高权限无人值守定时任务「${current.title}」需要人工确认。`),
               requireManual: true,
             },
             toolSignal(),
@@ -184,7 +236,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
     ),
     custom(
       'trigger_scheduled_task',
-      'Asynchronously trigger an automation task in the current project by its id or slug. Optional input is appended to this single run without mutating the task template. Returns immediately with the task run record.',
+      'Asynchronously trigger an AI or script automation task in the current project by its id or slug. Optional input is appended to this single run (or passed via ATELIER_SCHEDULE_INPUT for script tasks) without mutating the task template. Returns immediately with the task run record.',
       {
         target: z.string().trim().min(1).max(160),
         input: z.string().trim().min(1).max(SCHEDULE_TRIGGER_INPUT_MAX_LENGTH).optional(),
@@ -194,6 +246,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
       async (args, toolCallId) => {
         const targetTask = schedules.resolve(args.target, projectId);
         const requiresManual =
+          (targetTask.executorKind === 'script' && !automaticApproval) ||
           (targetTask.executionPreference === 'native-v1' && !host.native) ||
           (targetTask.mode === 'edit' &&
             targetTask.approvalMode === 'automatic' &&
@@ -206,7 +259,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
               command: `trigger_scheduled_task: ${targetTask.slug ?? targetTask.title}`,
               reason:
                 args.reason ??
-                `触发具有无人值守修改权限的任务「${targetTask.title}」需要人工确认。`,
+                `触发任务「${targetTask.title}」需要人工确认。`,
               requireManual: true,
             },
             toolSignal(),
@@ -237,6 +290,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
         return {
           task: {
             id: targetTask.id,
+            executorKind: targetTask.executorKind,
             slug: targetTask.slug,
             title: targetTask.title,
           },
@@ -247,7 +301,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
     ),
     custom(
       'get_scheduled_task_run',
-      'Read the status and result metadata of a previously triggered automation task run in the current project.',
+      'Read the status and result metadata (including exitCode, stdout, stderr, and outputChanged for script tasks) of a previously triggered automation task run in the current project.',
       {
         runRecordId: z.string().trim().min(1),
       },
@@ -261,6 +315,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
         return {
           task: {
             id: task.id,
+            executorKind: task.executorKind,
             slug: task.slug,
             title: task.title,
           },

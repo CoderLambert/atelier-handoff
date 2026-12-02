@@ -1,10 +1,10 @@
 /**
  * @file 提供工作台右侧受控的定时任务详情面板。
- * @implementation 复用 PanelLayoutButtons、Radix Select 任务切换器与规则表单/运行历史双页签。
- * @updated 2026-11-27T23:59:00+08:00
+ * @implementation 复用 PanelLayoutButtons、Radix Select 任务切换器，按 AI/脚本执行器类型渲染对应表单与运行日志视图。
+ * @updated 2026-12-02T07:25:00-06:00
  */
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Clock, Pause, Play, Trash2, Zap } from 'lucide-react';
+import { ArrowUpRight, Bot, Clock, Pause, Play, Terminal, Trash2, Zap } from 'lucide-react';
 import type { Project, Session } from '@shared/types';
 import { PanelLayoutButtons } from '@/components/panel-layout-buttons';
 import { Badge } from '@/components/ui/badge';
@@ -27,6 +27,7 @@ import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import { ScheduleForm } from './schedule-form';
 import { ScheduleHistory } from './schedule-history';
 import { ScheduleTriggerSection } from './schedule-trigger-section';
+import { ScriptScheduleForm } from './script-schedule-form';
 import './schedules.css';
 
 export function ScheduleInspectorPanel({
@@ -58,6 +59,7 @@ export function ScheduleInspectorPanel({
   const nativeExecution = bootstrap.data?.capabilities.nativeExecution === true;
   const schedulesQuery = useSchedules(projectId);
   const tasks = schedulesQuery.data ?? [];
+  const aiTasks = useMemo(() => tasks.filter((item) => item.executorKind !== 'script'), [tasks]);
   const activeTask = useMemo(
     () => tasks.find((item) => item.id === selectedId) ?? tasks[0],
     [selectedId, tasks],
@@ -80,7 +82,11 @@ export function ScheduleInspectorPanel({
     <div className="schedule-right-panel">
       <header className="schedule-right-panel-header">
         <div className="schedule-right-panel-heading">
-          <Clock className="size-4 shrink-0" aria-hidden="true" />
+          {activeTask?.executorKind === 'script' ? (
+            <Terminal className="size-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <Bot className="size-4 shrink-0" aria-hidden="true" />
+          )}
           <span className="schedule-right-panel-title">{activeTask?.title ?? t('title')}</span>
         </div>
         <div className="schedule-right-panel-controls">
@@ -92,6 +98,7 @@ export function ScheduleInspectorPanel({
               <SelectContent position="popper" align="end">
                 {tasks.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
+                    {item.executorKind === 'script' ? `[${t('kind.badgeScript')}] ` : ''}
                     {item.title}
                   </SelectItem>
                 ))}
@@ -113,6 +120,11 @@ export function ScheduleInspectorPanel({
             <div className="schedules-detail-head">
               <div className="schedules-detail-heading">
                 <div className="schedules-detail-title-row">
+                  <Badge variant="outline">
+                    {activeTask.executorKind === 'script'
+                      ? t('kind.badgeScript')
+                      : t('kind.badgeAgent')}
+                  </Badge>
                   <Badge
                     variant={
                       activeTask.status === 'active'
@@ -224,31 +236,48 @@ export function ScheduleInspectorPanel({
 
             {tab === 'rules' ? (
               <>
-                <ScheduleForm
-                  mode="edit"
-                  task={activeTask}
-                  projects={projects}
-                  sessions={sessions}
-                  nativeExecution={nativeExecution}
-                  pending={updateMutation.isPending}
-                  error={
-                    updateMutation.error?.message ??
-                    runNowMutation.error?.message ??
-                    deleteMutation.error?.message
-                  }
-                  onUpdate={(id, patch) => updateMutation.mutate({ id, patch })}
-                />
+                {activeTask.executorKind === 'script' ? (
+                  <ScriptScheduleForm
+                    mode="edit"
+                    task={activeTask}
+                    projects={projects}
+                    aiTasks={aiTasks}
+                    pending={updateMutation.isPending}
+                    error={
+                      updateMutation.error?.message ??
+                      runNowMutation.error?.message ??
+                      deleteMutation.error?.message
+                    }
+                    onUpdate={(id, patch) => updateMutation.mutate({ id, patch })}
+                  />
+                ) : (
+                  <ScheduleForm
+                    mode="edit"
+                    task={activeTask}
+                    projects={projects}
+                    sessions={sessions}
+                    nativeExecution={nativeExecution}
+                    pending={updateMutation.isPending}
+                    error={
+                      updateMutation.error?.message ??
+                      runNowMutation.error?.message ??
+                      deleteMutation.error?.message
+                    }
+                    onUpdate={(id, patch) => updateMutation.mutate({ id, patch })}
+                  />
+                )}
                 <ScheduleTriggerSection task={activeTask} />
               </>
             ) : (
               <ScheduleHistory
                 runs={runsQuery.data ?? []}
                 loading={runsQuery.isLoading}
+                executorKind={activeTask.executorKind}
                 onOpenSession={onOpenSession}
               />
             )}
 
-            {activeTask.targetSessionId ? (
+            {activeTask.executorKind !== 'script' && activeTask.targetSessionId ? (
               <div className="schedules-footer-link">
                 <Button
                   type="button"

@@ -680,3 +680,155 @@
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+/* AI / Script 2-Tab classification bar */
+.schedules-kind-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.schedules-kind-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ui-foreground) 8%, transparent);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+}
+
+/* Script editor & inline AI draft generator */
+.schedules-script-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.schedules-script-editor {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  tab-size: 2;
+}
+
+.schedules-ai-draft-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 28%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 4%, var(--ui-card));
+}
+
+.schedules-ai-draft-title {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ui-foreground);
+}
+
+.schedules-ai-draft-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.schedules-ai-draft-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ui-border-subtle);
+}
+
+.schedules-ai-draft-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--text-sm);
+}
+
+.schedules-code-preview,
+.schedules-history-command,
+.schedules-history-pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.schedules-history-script-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.schedules-history-output {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.schedules-history-output-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.schedules-history-output-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--ui-muted-foreground);
+}
+
+.schedules-history-pre-err {
+  border-color: color-mix(in srgb, var(--ui-destructive) 35%, var(--ui-border));
+  color: var(--ui-destructive);
+}
+
+.schedules-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-background);
+  cursor: pointer;
+  font-size: var(--text-xs);
+  color: var(--ui-foreground);
+}
+
+.schedules-checkbox-row input[type='checkbox'] {
+  margin-top: 2px;
+}
+
+.schedules-checkbox-hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--ui-muted-foreground);
+}

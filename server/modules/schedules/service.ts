@@ -1,15 +1,19 @@
 /**
  * @file 提供定时任务的增删改查、别名寻址、单任务远程令牌签发与会话生命周期联动。
- * @implementation 统一校验项目、目标会话、权限组合与调度规则；修改已暂停任务时保持暂停，归档/删除目标会话时安全暂停关联任务。
- * @updated 2026-11-27T15:05:00+08:00
+ * @implementation 统一校验项目、AI/脚本双执行器字段、工作目录边界、权限组合与调度规则；修改已暂停任务时保持暂停，归档/删除目标会话时安全暂停关联 AI 任务。
+ * @updated 2026-12-02T07:20:00-06:00
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AppError } from '../../../shared/errors.js';
 import {
+  SCHEDULE_SCRIPT_DEFAULT_TIMEOUT_MS,
+  SCHEDULE_SCRIPT_MAX_TIMEOUT_MS,
+  SCHEDULE_SCRIPT_MIN_TIMEOUT_MS,
   createScheduledTaskInputSchema,
   updateScheduledTaskInputSchema,
   type ScheduleCreatedBy,
   type ScheduleExecutionPreference,
+  type ScheduleExecutorKind,
   type ScheduledTask,
   type ScheduledTaskRun,
   type ScheduleStatus,
@@ -18,6 +22,7 @@ import type { AgentProfiles } from '../../agent-profiles.js';
 import type { Store } from '../../store.js';
 import type { ConsumerScopeStore } from '../runs/consumer-scope.js';
 import { nextScheduleRevision } from './revision.js';
+import { resolveScriptCwd } from './script-runner.js';
 import { requireScheduleTarget } from './target.js';
 import {
   computeNextRunAt,
@@ -106,6 +111,31 @@ export function createScheduleService({
     }
   }
 
+  function validateScriptConfig(
+    projectRoot: string,
+    scriptCwd: string | null,
+    timeoutMs: number | null,
+    callbackTaskId: string | null,
+    selfTaskId?: string,
+  ): number {
+    resolveScriptCwd(projectRoot, scriptCwd);
+    const effectiveTimeout = timeoutMs ?? SCHEDULE_SCRIPT_DEFAULT_TIMEOUT_MS;
+    if (
+      effectiveTimeout < SCHEDULE_SCRIPT_MIN_TIMEOUT_MS ||
+      effectiveTimeout > SCHEDULE_SCRIPT_MAX_TIMEOUT_MS
+    ) {
+      throw new AppError(
+        'INVALID_INPUT',
+        `脚本超时时间需在 ${SCHEDULE_SCRIPT_MIN_TIMEOUT_MS / 1000} 秒到 ${SCHEDULE_SCRIPT_MAX_TIMEOUT_MS / 1000} 秒之间。`,
+        400,
+      );
+    }
+    if (callbackTaskId && selfTaskId && callbackTaskId === selfTaskId) {
+      throw new AppError('INVALID_INPUT', '脚本任务的回调目标不能指向自身。', 400);
+    }
+    return effectiveTimeout;
+  }
+
   function validateSlugUnique(
     projectId: string,
     slug: string | null,
@@ -144,7 +174,11 @@ export function createScheduleService({
     return targetSessionId;
   }
 
-  function list(filter?: { projectId?: string; status?: ScheduleStatus }): ScheduledTask[] {
+  function list(filter?: {
+    projectId?: string;
+    status?: ScheduleStatus;
+    executorKind?: ScheduleExecutorKind;
+  }): ScheduledTask[] {
     return store.repos.schedules.list(filter);
   }
 
@@ -179,19 +213,74 @@ export function createScheduleService({
     const nowDate = clock();
     const nowIso = nowDate.toISOString();
     const project = store.get('projects', input.projectId);
+    const executorKind = input.executorKind;
     const slug = input.slug ?? null;
     validateSlugUnique(project.id, slug);
     const timeZone = validateTimeZone(input.timeZone ?? resolveSystemTimeZone());
-    const approvalMode = input.approvalMode ?? null;
-    validatePolicyCombination(
-      input.mode,
-      input.executionPreference,
-      approvalMode,
-      input.maxSearchChargeFen,
-      input.agentRevisionId ?? null,
+
+    const isScript = executorKind === 'script';
+    const scriptCwd = isScript ? (input.scriptCwd?.trim() || null) : null;
+    const scriptEnvPolicy = input.scriptEnvPolicy;
+    const callbackTaskId = isScript ? (input.callbackTaskId?.trim() || null) : null;
+    const callbackCondition =
+      isScript && (callbackTaskId || input.notifyTelegram)
+        ? (input.callbackCondition ?? 'on_error')
+        : isScript
+          ? (input.callbackCondition ?? null)
+          : null;
+
+    let effectiveTimeoutMs: number | null = input.timeoutMs ?? null;
+    let effectiveTargetMode = input.targetMode;
+    let effectiveTargetSessionId: string | null = null;
+    let effectiveAgentRevisionId: string | null = null;
+    let effectiveModel: string | null = null;
+    let effectiveEffort: ScheduledTask['effort'] = null;
+    let effectiveMode: 'readonly' | 'edit' = input.mode;
+    let effectiveExecutionPreference: ScheduleExecutionPreference = input.executionPreference;
+    let effectiveApprovalMode: 'automatic' | null = input.approvalMode ?? null;
+    let effectiveMaxSearchChargeFen = input.maxSearchChargeFen;
+
+    if (isScript) {
+      effectiveTimeoutMs = validateScriptConfig(
+        project.path,
+        scriptCwd,
+        input.timeoutMs ?? null,
+        callbackTaskId,
+      );
+      effectiveTargetMode = 'new';
+      effectiveTargetSessionId = null;
+      effectiveAgentRevisionId = null;
+      effectiveModel = null;
+      effectiveEffort = null;
+      effectiveMode = 'edit';
+      effectiveExecutionPreference = 'project-v1';
+      effectiveApprovalMode = null;
+      effectiveMaxSearchChargeFen = 0;
+    } else {
+      validatePolicyCombination(
+        input.mode,
+        input.executionPreference,
+        effectiveApprovalMode,
+        input.maxSearchChargeFen,
+        input.agentRevisionId ?? null,
+      );
+      if (input.agentRevisionId) agents.requireReady(project.id, input.agentRevisionId);
+      effectiveTargetSessionId = validateTargetSession(
+        project.id,
+        input.targetMode,
+        input.targetSessionId ?? null,
+      );
+      effectiveAgentRevisionId = input.agentRevisionId ?? null;
+      effectiveModel = input.model ?? null;
+      effectiveEffort = input.effort ?? null;
+    }
+
+    const timing = normalizeTiming(
+      input.timing,
+      timeZone,
+      isScript ? 'new_once' : effectiveTargetMode,
+      nowDate,
     );
-    if (input.agentRevisionId) agents.requireReady(project.id, input.agentRevisionId);
-    const timing = normalizeTiming(input.timing, timeZone, input.targetMode, nowDate);
     const nextRunAt = computeNextRunAt(timing, timeZone, nowDate);
     if (timing.kind !== 'manual' && !nextRunAt) {
       throw new AppError('SCHEDULE_INVALID_TIMING', '定时任务的执行时间必须晚于当前时刻。', 400);
@@ -200,25 +289,27 @@ export function createScheduleService({
       store.repos.schedules.insert({
         id: randomUUID(),
         projectId: project.id,
+        executorKind,
         slug,
-        targetMode: input.targetMode,
-        targetSessionId: validateTargetSession(
-          project.id,
-          input.targetMode,
-          input.targetSessionId ?? null,
-        ),
-        agentRevisionId: input.agentRevisionId ?? null,
-        model: input.model ?? null,
-        effort: input.effort ?? null,
+        targetMode: effectiveTargetMode,
+        targetSessionId: effectiveTargetSessionId,
+        agentRevisionId: effectiveAgentRevisionId,
+        model: effectiveModel,
+        effort: effectiveEffort,
         title: input.title,
         prompt: input.prompt,
+        scriptCwd,
+        scriptEnvPolicy,
+        callbackCondition,
+        callbackTaskId,
+        notifyTelegram: input.notifyTelegram,
         timing,
         timeZone,
-        mode: input.mode,
-        executionPreference: input.executionPreference,
-        approvalMode,
-        maxSearchChargeFen: input.maxSearchChargeFen,
-        timeoutMs: input.timeoutMs ?? null,
+        mode: effectiveMode,
+        executionPreference: effectiveExecutionPreference,
+        approvalMode: effectiveApprovalMode,
+        maxSearchChargeFen: effectiveMaxSearchChargeFen,
+        timeoutMs: effectiveTimeoutMs,
         misfirePolicy: input.misfirePolicy,
         overlapPolicy: input.overlapPolicy,
         notifyPolicy: input.notifyPolicy,
@@ -250,63 +341,108 @@ export function createScheduleService({
       }
       const nextSlug = patch.slug !== undefined ? patch.slug : current.slug;
       validateSlugUnique(current.projectId, nextSlug, current.id);
-      const nextTargetMode = patch.targetMode ?? current.targetMode;
-      const rawTargetSessionId =
-        patch.targetSessionId !== undefined
-          ? patch.targetSessionId
-          : nextTargetMode === 'new'
-            ? null
-            : current.targetSessionId;
-      // A detached fixed target may remain unset during edits, but cannot be resumed unset.
-      const keepingDetachedTarget =
-        current.targetMode === 'session' &&
-        current.targetSessionId === null &&
-        nextTargetMode === 'session' &&
-        rawTargetSessionId === null &&
-        (patch.status ?? current.status) !== 'active';
-      const targetSessionId = keepingDetachedTarget
-        ? null
-        : validateTargetSession(current.projectId, nextTargetMode, rawTargetSessionId);
-      const nextMode = patch.mode ?? current.mode;
-      const nextExecutionPreference: ScheduleExecutionPreference =
-        patch.executionPreference !== undefined
-          ? patch.executionPreference
-          : nextMode === 'readonly'
-            ? 'project-v1'
-            : current.executionPreference;
-      const nextApprovalMode =
-        patch.approvalMode !== undefined
-          ? patch.approvalMode
-          : nextMode === 'readonly' || nextExecutionPreference === 'native-v1'
-            ? null
-            : current.approvalMode;
-      const nextMaxSearchChargeFen =
-        patch.maxSearchChargeFen !== undefined
-          ? patch.maxSearchChargeFen
-          : nextApprovalMode !== 'automatic'
-            ? 0
-            : current.maxSearchChargeFen;
-      const nextAgentRevisionId =
-        patch.agentRevisionId !== undefined ? patch.agentRevisionId : current.agentRevisionId;
-      validatePolicyCombination(
-        nextMode,
-        nextExecutionPreference,
-        nextApprovalMode,
-        nextMaxSearchChargeFen,
-        nextAgentRevisionId,
-      );
 
-      if (nextAgentRevisionId) agents.requireReady(current.projectId, nextAgentRevisionId);
+      const isScript = current.executorKind === 'script';
+      let nextTargetMode = current.targetMode;
+      let targetSessionId = current.targetSessionId;
+      let nextMode = current.mode;
+      let nextExecutionPreference = current.executionPreference;
+      let nextApprovalMode = current.approvalMode;
+      let nextMaxSearchChargeFen = current.maxSearchChargeFen;
+      let nextAgentRevisionId = current.agentRevisionId;
+      let nextModel = current.model;
+      let nextEffort = current.effort;
+      let nextScriptCwd = current.scriptCwd;
+      let nextScriptEnvPolicy = current.scriptEnvPolicy;
+      let nextCallbackCondition = current.callbackCondition;
+      let nextCallbackTaskId = current.callbackTaskId;
+      let nextNotifyTelegram =
+        patch.notifyTelegram !== undefined ? patch.notifyTelegram : current.notifyTelegram;
+      let nextTimeoutMs = patch.timeoutMs !== undefined ? patch.timeoutMs : current.timeoutMs;
+
+      if (isScript) {
+        const project = store.get('projects', current.projectId);
+        nextScriptCwd =
+          patch.scriptCwd !== undefined ? (patch.scriptCwd?.trim() || null) : current.scriptCwd;
+        nextScriptEnvPolicy = patch.scriptEnvPolicy ?? current.scriptEnvPolicy;
+        nextCallbackTaskId =
+          patch.callbackTaskId !== undefined
+            ? (patch.callbackTaskId?.trim() || null)
+            : current.callbackTaskId;
+        nextCallbackCondition =
+          patch.callbackCondition !== undefined
+            ? patch.callbackCondition
+            : current.callbackCondition;
+        nextTimeoutMs = validateScriptConfig(
+          project.path,
+          nextScriptCwd,
+          nextTimeoutMs,
+          nextCallbackTaskId,
+          current.id,
+        );
+      } else {
+        nextTargetMode = patch.targetMode ?? current.targetMode;
+        const rawTargetSessionId =
+          patch.targetSessionId !== undefined
+            ? patch.targetSessionId
+            : nextTargetMode === 'new'
+              ? null
+              : current.targetSessionId;
+        const keepingDetachedTarget =
+          current.targetMode === 'session' &&
+          current.targetSessionId === null &&
+          nextTargetMode === 'session' &&
+          rawTargetSessionId === null &&
+          (patch.status ?? current.status) !== 'active';
+        targetSessionId = keepingDetachedTarget
+          ? null
+          : validateTargetSession(current.projectId, nextTargetMode, rawTargetSessionId);
+        nextMode = patch.mode ?? current.mode;
+        nextExecutionPreference =
+          patch.executionPreference !== undefined
+            ? patch.executionPreference
+            : nextMode === 'readonly'
+              ? 'project-v1'
+              : current.executionPreference;
+        nextApprovalMode =
+          patch.approvalMode !== undefined
+            ? patch.approvalMode
+            : nextMode === 'readonly' || nextExecutionPreference === 'native-v1'
+              ? null
+              : current.approvalMode;
+        nextMaxSearchChargeFen =
+          patch.maxSearchChargeFen !== undefined
+            ? patch.maxSearchChargeFen
+            : nextApprovalMode !== 'automatic'
+              ? 0
+              : current.maxSearchChargeFen;
+        nextAgentRevisionId =
+          patch.agentRevisionId !== undefined ? patch.agentRevisionId : current.agentRevisionId;
+        nextModel = patch.model !== undefined ? patch.model : current.model;
+        nextEffort = patch.effort !== undefined ? patch.effort : current.effort;
+        validatePolicyCombination(
+          nextMode,
+          nextExecutionPreference,
+          nextApprovalMode,
+          nextMaxSearchChargeFen,
+          nextAgentRevisionId,
+        );
+        if (nextAgentRevisionId) agents.requireReady(current.projectId, nextAgentRevisionId);
+      }
 
       const nextTimeZone = validateTimeZone(patch.timeZone ?? current.timeZone);
       const timingChanged =
         (patch.timing !== undefined && !timingEquals(patch.timing, current.timing)) ||
         nextTimeZone !== current.timeZone;
       const nextTiming = timingChanged
-        ? normalizeTiming(patch.timing ?? current.timing, nextTimeZone, nextTargetMode, nowDate)
+        ? normalizeTiming(
+            patch.timing ?? current.timing,
+            nextTimeZone,
+            isScript ? 'new_once' : nextTargetMode,
+            nowDate,
+          )
         : current.timing;
 
-      // Invariant: editing a paused or ended task never silently re-enables it unless status='active' is explicit.
       const nextStatus: ScheduleStatus = patch.status ?? current.status;
       const resuming = current.status !== 'active' && nextStatus === 'active';
       const pausing = nextStatus === 'paused';
@@ -342,18 +478,23 @@ export function createScheduleService({
         slug: nextSlug,
         title: patch.title ?? current.title,
         prompt: patch.prompt ?? current.prompt,
+        scriptCwd: nextScriptCwd,
+        scriptEnvPolicy: nextScriptEnvPolicy,
+        callbackCondition: nextCallbackCondition,
+        callbackTaskId: nextCallbackTaskId,
+        notifyTelegram: nextNotifyTelegram,
         timing: nextTiming,
         timeZone: nextTimeZone,
         targetMode: nextTargetMode,
         targetSessionId,
         agentRevisionId: nextAgentRevisionId,
-        model: patch.model !== undefined ? patch.model : current.model,
-        effort: patch.effort !== undefined ? patch.effort : current.effort,
+        model: nextModel,
+        effort: nextEffort,
         mode: nextMode,
         executionPreference: nextExecutionPreference,
         approvalMode: nextApprovalMode,
         maxSearchChargeFen: nextMaxSearchChargeFen,
-        timeoutMs: patch.timeoutMs !== undefined ? patch.timeoutMs : current.timeoutMs,
+        timeoutMs: nextTimeoutMs,
         misfirePolicy: patch.misfirePolicy ?? current.misfirePolicy,
         overlapPolicy: patch.overlapPolicy ?? current.overlapPolicy,
         notifyPolicy: patch.notifyPolicy ?? current.notifyPolicy,

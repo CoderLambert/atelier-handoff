@@ -54,6 +54,7 @@ import { projectSessionRefsRepository } from './repositories/project-session-ref
 import { applySessionDeletion } from './migrations/apply-session-deletion.js';
 import { sessionDeletionRepository } from './repositories/session-deletion.js';
 import { applySessionConsumerCutover } from './migrations/apply-session-consumer-cutover.js';
+import { applyScheduleScriptExecutor } from './migrations/apply-schedule-script-executor.js';
 
 // The transitional Store only uses scalar bindings and ordinary row-object statements.
 type Scalar = string | number | bigint | Uint8Array | null;
@@ -67,7 +68,7 @@ export interface LegacyDatabase {
   close(): void;
 }
 
-export const LATEST_SCHEMA_VERSION = 25;
+export const LATEST_SCHEMA_VERSION = 26;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -105,6 +106,7 @@ export function openWorkbenchDatabase(path: string) {
     { version: 23, apply: () => applyProjectSessionRefs(native.exec.bind(native)) },
     { version: 24, apply: () => applySessionDeletion(native.exec.bind(native)) },
     { version: 25, apply: () => applySessionConsumerCutover(db) },
+    { version: 26, apply: () => applyScheduleScriptExecutor(native.exec.bind(native)) },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),
