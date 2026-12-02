@@ -58,3 +58,12 @@
   - `output_truncated INTEGER NOT NULL DEFAULT 0`
   - `output_hash TEXT`
   - `output_changed INTEGER`
+
+## 补充决策：Telegram 定向 Chat 推送与 `/tasks` 统一交互菜单（Schema v27）
+
+1. **任务级目标 Chat（`notify_telegram_chat_id`）**
+   - 在 `scheduled_tasks` 增加 `notify_telegram_chat_id`（迁移 `0027-schedule-telegram-chat.sql`），表单开启「转发告警/结果到 Telegram」后可从已配对的 Telegram 聊天列表中指定目标 Chat（留空则回退到首个已配对聊天）。
+   - 后端通过 `server/modules/schedules/telegram-alerts.ts` 队列与 `/api/channels/telegram/schedule-alerts`、`/api/channels/telegram/ack-schedule-alert` 接口向桌面端 Telegram 适配器投递定向告警，并在告警消息下方附带快捷操作按钮（立即执行、查看详情、暂停/恢复、用 Bot 修改）。
+2. **Telegram Bot 统一菜单（`/tasks`）与对话操控修改**
+   - 在 Bot 命令菜单（`setMyCommands`）新增 `/tasks`，展示全部定时任务（区分 `[脚本]` / `[AI]` 与运行状态），支持分页选择查看任意任务的最新运行结果（退出码、耗时、变更状态、stdout/stderr 摘要）及最近历史记录。
+   - 支持直接通过内联按钮执行「立即执行」「暂停/恢复」「查看历史」，以及点击「用 Bot 修改」自动将当前聊天切换到任务所属项目并引导用户以自然语言描述修改需求，由 Bot 调用 `update_scheduled_task` MCP 工具并下发移动端人工审批确认按钮。

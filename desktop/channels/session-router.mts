@@ -1,7 +1,7 @@
 /**
  * @file 解析外部通道聊天的会话路由并处理基础指令。
  * @implementation 委托运行时解析或切换会话，按当前范围处理 /new、/stop、/status，并携带路由映射转发普通消息。
- * @updated 2026-11-29T03:00:49+08:00
+ * @updated 2026-12-02T08:20:00-06:00
  */
 import { basename } from 'node:path';
 import {
@@ -12,9 +12,10 @@ import {
   type ChannelSessionTarget,
 } from '../../shared/channels.js';
 import type { ChannelSessionTranslation } from './runtime-error.mjs';
-import type { InboundMessage, ProjectButton, ProjectChoice } from './types.mjs';
+import { handleScheduleTaskAction, type ScheduleCommandStore } from './schedule-commands.mjs';
+import type { InboundMessage, ProjectButton, ProjectChoice, TaskButton } from './types.mjs';
 
-export interface SessionRouterStore {
+export interface SessionRouterStore extends ScheduleCommandStore {
   listChannelProjects?(): Promise<{ id: string; name: string }[]>;
   getChannelActivity?(
     channel: ChannelId,
@@ -31,12 +32,18 @@ export interface SessionRunHooks {
   isRunActive?(channel: ChannelId, chatId: string): boolean;
 }
 
-const localCommands = ['/projects', '/status', '/new', '/stop'] as const;
+const localCommands = ['/projects', '/tasks', '/status', '/new', '/stop'] as const;
 type LocalCommand = (typeof localCommands)[number];
 const projectPageSize = 8;
 
 export type SessionRouteResult =
-  | { kind: 'command'; command: LocalCommand; replyText: string; buttons?: ProjectButton[] }
+  | {
+      kind: 'command';
+      command: LocalCommand;
+      replyText: string;
+      buttons?: ProjectButton[];
+      taskButtons?: TaskButton[][];
+    }
   | { kind: 'forward'; mapping: ChannelSessionMapping; text: string };
 
 export function parseSlashCommand(text: string): LocalCommand | null {
@@ -150,6 +157,44 @@ export class SessionRouter {
     const { channel, chatId } = message;
     const command = parseSlashCommand(message.text);
     const t = this.translate;
+
+    if (command === '/tasks' || message.taskAction) {
+      if (!message.privateChat) {
+        return {
+          kind: 'command',
+          command: '/tasks',
+          replyText: t('host.channels.sessionProjectsPrivate'),
+        };
+      }
+      const reply = await handleScheduleTaskAction(
+        this.store,
+        message.taskAction ?? { kind: 'list', offset: 0 },
+        async (targetProjectId) => {
+          if (!this.store.listChannelProjects) return null;
+          const [projects, current] = await Promise.all([
+            this.store.listChannelProjects(),
+            this.store.getChannelSession(channel, chatId),
+          ]);
+          const proj = projects.find((item) => item.id === targetProjectId);
+          if (!proj) return null;
+          if (current?.projectId !== targetProjectId) {
+            await this.set({
+              channel,
+              chatId,
+              bindingId,
+              expectedRevision: current?.routeRevision ?? null,
+              target: { kind: 'project', projectId: targetProjectId },
+            });
+          }
+          return proj.name;
+        },
+      );
+      return {
+        kind: 'command',
+        command: '/tasks',
+        ...reply,
+      };
+    }
 
     if (command === '/projects' || message.projectAction) {
       return {

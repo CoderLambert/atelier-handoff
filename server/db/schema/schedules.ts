@@ -1,7 +1,7 @@
 /**
  * @file 定义定时任务与触发历史的 Drizzle 表结构。
  * @implementation 使用外键级联管理项目归属与会话解绑，并维护 AI/脚本双执行器、回调配置、退出码与输出快照字段。
- * @updated 2026-12-02T07:15:00-06:00
+ * @updated 2026-12-02T08:15:00-06:00
  */
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { projects, runs, sessions } from './session-snapshot.js';
@@ -27,6 +27,7 @@ export const scheduledTasks = sqliteTable('scheduled_tasks', {
   callbackCondition: text('callback_condition'),
   callbackTaskId: text('callback_task_id'),
   notifyTelegram: integer('notify_telegram').notNull().default(0),
+  notifyTelegramChatId: text('notify_telegram_chat_id'),
   timingKind: text('timing_kind').notNull(),
   timingJson: text('timing_json').notNull(),
   timeZone: text('time_zone').notNull(),

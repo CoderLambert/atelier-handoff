@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
  * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记迁移。
- * @updated 2026-12-02T07:35:00-06:00
+ * @updated 2026-12-02T08:15:00-06:00
  */
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -55,6 +55,7 @@ import { applySessionDeletion } from './migrations/apply-session-deletion.js';
 import { sessionDeletionRepository } from './repositories/session-deletion.js';
 import { applySessionConsumerCutover } from './migrations/apply-session-consumer-cutover.js';
 import { applyScheduleScriptExecutor } from './migrations/apply-schedule-script-executor.js';
+import { applyScheduleTelegramChat } from './migrations/apply-schedule-telegram-chat.js';
 
 // The transitional Store only uses scalar bindings and ordinary row-object statements.
 type Scalar = string | number | bigint | Uint8Array | null;
@@ -68,7 +69,7 @@ export interface LegacyDatabase {
   close(): void;
 }
 
-export const LATEST_SCHEMA_VERSION = 26;
+export const LATEST_SCHEMA_VERSION = 27;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -107,6 +108,7 @@ export function openWorkbenchDatabase(path: string) {
     { version: 24, apply: () => applySessionDeletion(native.exec.bind(native)) },
     { version: 25, apply: () => applySessionConsumerCutover(db) },
     { version: 26, apply: () => applyScheduleScriptExecutor(native.exec.bind(native)) },
+    { version: 27, apply: () => applyScheduleTelegramChat(native.exec.bind(native)) },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),

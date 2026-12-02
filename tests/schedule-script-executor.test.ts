@@ -1,7 +1,7 @@
 /**
  * @file 覆盖脚本定时任务执行器、变更检测、回调触发与 SQLite v26 调度的单元测试。
  * @implementation 使用临时项目目录与真实 SQLite 迁移验证子进程执行、工作目录防越界、超时终止、64KB 截断、on_change 哈希比对及链式回调。
- * @updated 2026-12-02T07:35:00-06:00
+ * @updated 2026-12-02T08:25:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -17,7 +17,9 @@ import {
   shouldNotifyScheduledRun,
   shouldTriggerScriptCallback,
 } from '../server/modules/schedules/scheduler.js';
+import { handleScheduleTaskAction } from '../desktop/channels/schedule-commands.mjs';
 import { createSchedulesRuntime } from '../server/modules/schedules/index.js';
+import { createScheduleTelegramAlertQueue } from '../server/modules/schedules/telegram-alerts.js';
 import { Store } from '../server/store.js';
 
 function createTempDir(prefix: string) {
@@ -197,6 +199,115 @@ test('scheduler runs script tasks without creating sessions, tracks outputChange
     assert.equal(telegramNotifications, 2);
     assert.equal(chainedInputs.length, 1);
     assert.ok(chainedInputs[0]?.includes('gh auth expired'));
+
+    await scheduler.stop();
+  } finally {
+    store.close();
+    rmSync(dataDir, { recursive: true, force: true });
+    rmSync(projectDir, { recursive: true, force: true });
+  }
+});
+
+test('Telegram alert queue routes to task-specified notifyTelegramChatId and supports /tasks menu controls', async () => {
+  const dataDir = createTempDir('atelier-tg-alert-db-');
+  const projectDir = createTempDir('atelier-tg-alert-proj-');
+  const store = new Store(dataDir);
+  try {
+    const nowIso = new Date().toISOString();
+    const project = store.put('projects', {
+      id: 'proj-tg-test',
+      name: 'Issue Tracker',
+      path: projectDir,
+      branch: 'main',
+      available: true,
+      createdAt: nowIso,
+    });
+    store.channels.upsertBinding({
+      id: 'bind-1',
+      channel: 'telegram',
+      chatId: '10001',
+      label: 'Primary Chat',
+      username: 'alice',
+      createdAt: nowIso,
+    });
+    store.channels.upsertBinding({
+      id: 'bind-2',
+      channel: 'telegram',
+      chatId: '20002',
+      label: 'Ops Alerts',
+      username: 'ops',
+      createdAt: nowIso,
+    });
+
+    const alertQueue = createScheduleTelegramAlertQueue(store);
+    const runtime = createSchedulesRuntime({
+      store,
+      agents: { requireReady: () => { throw new Error('unused'); } },
+      nativeExecution: true,
+      sameSessionRunning: () => false,
+      isShuttingDown: () => false,
+    });
+    const task = runtime.service.create({
+      projectId: project.id,
+      executorKind: 'script',
+      title: 'Check GitHub Issues',
+      prompt: 'echo "open: #42"',
+      timing: { kind: 'manual' },
+      notifyPolicy: 'on_change',
+      notifyTelegram: true,
+      notifyTelegramChatId: '20002',
+    });
+
+    const scheduler = runtime.attach({
+      createSession: async () => { throw new Error('unused'); },
+      createRun: async () => ({ run: null, queued: null }) as never,
+      onTelegramNotify: (n) => {
+        alertQueue.enqueue(n);
+      },
+    });
+
+    await scheduler.runNow(task.id);
+    await scheduler.drainScripts();
+
+    const alerts = alertQueue.list();
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0]?.chatId, '20002');
+    assert.equal(alerts[0]?.taskId, task.id);
+    assert.equal(alertQueue.ack(alerts[0]!.id), true);
+    assert.equal(alertQueue.list().length, 0);
+
+    const commandStore = {
+      listSchedules: async () => runtime.service.list(),
+      getSchedule: async (id: string) => runtime.service.get(id),
+      listScheduleRuns: async (id: string, limit?: number) => runtime.service.listRuns(id, limit),
+      runScheduleNow: async (id: string) => ({ run: await scheduler.runNow(id) }),
+      updateSchedule: async (id: string, patch: Record<string, unknown>) =>
+        runtime.service.update(id, patch),
+    };
+
+    const listMenu = await handleScheduleTaskAction(commandStore, { kind: 'list', offset: 0 }, async () => null);
+    assert.ok(listMenu.replyText.includes('定时任务菜单'));
+    assert.equal(listMenu.taskButtons?.length, 1);
+
+    const detail = await handleScheduleTaskAction(commandStore, { kind: 'view', taskId: task.id }, async () => null);
+    assert.ok(detail.replyText.includes('open: #42'));
+    assert.ok(detail.replyText.includes('退出码：0'));
+
+    const toggled = await handleScheduleTaskAction(commandStore, { kind: 'toggle', taskId: task.id }, async () => null);
+    assert.ok(toggled.replyText.includes('已暂停'));
+    assert.equal(runtime.service.get(task.id).status, 'paused');
+
+    let switchedProject: string | null = null;
+    const editHandoff = await handleScheduleTaskAction(
+      commandStore,
+      { kind: 'edit', taskId: task.id },
+      async (pid) => {
+        switchedProject = pid;
+        return project.name;
+      },
+    );
+    assert.equal(switchedProject, project.id);
+    assert.ok(editHandoff.replyText.includes('Issue Tracker'));
 
     await scheduler.stop();
   } finally {

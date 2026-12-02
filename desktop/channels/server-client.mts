@@ -1,7 +1,7 @@
 /**
  * @file 桌面端通道模块访问本地 Atelier Server HTTP API 与 SSE 事件流的客户端。
  * @implementation 携带配对头与 CSRF 令牌，提供通道会话、运行、Telegram 持久接收及控制边界和 SSE 订阅。
- * @updated 2026-11-30T03:23:36+08:00
+ * @updated 2026-12-02T08:20:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -31,6 +31,14 @@ import {
 } from '../../shared/telegram-lifecycle.js';
 import { uiLocaleSchema } from '../../shared/i18n/locale.js';
 import { desktopPairingHeader } from '../../shared/desktop-host.js';
+import {
+  scheduledTaskRunSchema,
+  scheduledTaskSchema,
+  telegramScheduleAlertSchema,
+  type ScheduledTask,
+  type ScheduledTaskRun,
+  type TelegramScheduleAlert,
+} from '../../shared/schedules.js';
 import type { RunEvent } from '../../shared/types.js';
 import { ChannelRuntimeError } from './runtime-error.mjs';
 
@@ -120,7 +128,7 @@ export class ChannelServerClient {
   }
 
   async requestJson<T>(
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     payload?: unknown,
     retryOnToken = true,
@@ -182,6 +190,60 @@ export class ChannelServerClient {
   ): Promise<void> {
     const input = telegramControlFinishSchema.parse({ ...identity, updateId, chatId });
     await this.requestJson('POST', '/api/channels/telegram/finish-control', input);
+  }
+
+  async listTelegramScheduleAlerts(identity: TelegramTransport): Promise<TelegramScheduleAlert[]> {
+    return z
+      .object({ items: z.array(telegramScheduleAlertSchema) })
+      .parse(await this.requestJson('POST', '/api/channels/telegram/schedule-alerts', identity))
+      .items;
+  }
+
+  async ackTelegramScheduleAlert(identity: TelegramTransport, id: string): Promise<boolean> {
+    return z
+      .object({ acked: z.boolean() })
+      .parse(
+        await this.requestJson('POST', '/api/channels/telegram/ack-schedule-alert', {
+          ...identity,
+          id,
+        }),
+      ).acked;
+  }
+
+  async listSchedules(): Promise<ScheduledTask[]> {
+    return z
+      .object({ items: z.array(scheduledTaskSchema) })
+      .parse(await this.requestJson('GET', '/api/schedules')).items;
+  }
+
+  async getSchedule(id: string): Promise<ScheduledTask> {
+    return z
+      .object({ task: scheduledTaskSchema })
+      .parse(await this.requestJson('GET', `/api/schedules/${encodeURIComponent(id)}`)).task;
+  }
+
+  async listScheduleRuns(id: string, limit = 5): Promise<ScheduledTaskRun[]> {
+    return z
+      .object({ items: z.array(scheduledTaskRunSchema) })
+      .parse(
+        await this.requestJson(
+          'GET',
+          `/api/schedules/${encodeURIComponent(id)}/runs?limit=${encodeURIComponent(String(limit))}`,
+        ),
+      ).items;
+  }
+
+  async runScheduleNow(id: string): Promise<{ run: ScheduledTaskRun }> {
+    return z
+      .object({ run: scheduledTaskRunSchema })
+      .parse(await this.requestJson('POST', `/api/schedules/${encodeURIComponent(id)}/run`, {}));
+  }
+
+  async updateSchedule(id: string, patch: Record<string, unknown>): Promise<ScheduledTask> {
+    return z
+      .object({ task: scheduledTaskSchema })
+      .parse(await this.requestJson('PATCH', `/api/schedules/${encodeURIComponent(id)}`, patch))
+      .task;
   }
 
   async listTelegramApprovals(identity: TelegramTransport) {

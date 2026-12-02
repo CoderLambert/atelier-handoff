@@ -1,7 +1,7 @@
 /**
  * @file 基于 grammY Long Polling 实现 Telegram Bot 通道适配器。
  * @implementation 用 grammY 轮询与发送；将普通私聊文本和控制边界交由运行时持久确认。
- * @updated 2026-11-30T03:23:36+08:00
+ * @updated 2026-12-02T08:20:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -41,6 +41,8 @@ import type {
   OutboundMessageRef,
   ProjectButton,
   ProjectChoice,
+  TaskButton,
+  TaskChoice,
 } from '../types.mjs';
 
 interface TelegramClientOptions {
@@ -67,6 +69,7 @@ interface TelegramClientOptions {
 
 const commands = {
   projects: 'host.channels.telegramCommandProjects',
+  tasks: 'host.channels.telegramCommandTasks',
   status: 'host.channels.telegramCommandStatus',
   new: 'host.channels.telegramCommandNew',
   stop: 'host.channels.telegramCommandStop',
@@ -99,6 +102,33 @@ function isOrdinaryText(message: Message, text: string): boolean {
 function encodeChoice(choice: ProjectChoice): string {
   if (choice.kind === 'project') return `at:p:${choice.projectId}`;
   return choice.kind === 'assistant' ? 'at:a' : `at:l:${choice.offset}`;
+}
+
+function encodeTaskChoice(choice: TaskChoice): string {
+  if (choice.kind === 'list') return `as:l:${choice.offset}`;
+  const prefix = {
+    view: 'v',
+    run: 'r',
+    toggle: 'p',
+    history: 'h',
+    edit: 'e',
+  }[choice.kind];
+  return `as:${prefix}:${choice.taskId}`;
+}
+
+function decodeTaskChoice(data: string): TaskChoice | undefined {
+  const offset = /^as:l:(\d{1,9})$/u.exec(data)?.[1];
+  if (offset) return { kind: 'list', offset: Number(offset) };
+  const match = /^as:([vrphe]):([a-zA-Z0-9_-]{1,56})$/u.exec(data);
+  if (!match) return undefined;
+  const [, code, taskId] = match;
+  if (!taskId) return undefined;
+  if (code === 'v') return { kind: 'view', taskId };
+  if (code === 'r') return { kind: 'run', taskId };
+  if (code === 'p') return { kind: 'toggle', taskId };
+  if (code === 'h') return { kind: 'history', taskId };
+  if (code === 'e') return { kind: 'edit', taskId };
+  return undefined;
 }
 
 function decodeChoice(data: string): ProjectChoice | undefined {
@@ -284,6 +314,7 @@ export class TelegramAdapter implements ChannelAdapter {
       text: string,
       projectAction?: ProjectChoice,
       approvalAction?: InboundMessage['approvalAction'],
+      taskAction?: TaskChoice,
     ) => {
       const { chat, from, msg } = ctx;
       if (!chat || !from || !msg || from.is_bot) return;
@@ -370,6 +401,13 @@ export class TelegramAdapter implements ChannelAdapter {
       if (addressed && addressed.toLowerCase() !== me.username?.toLowerCase()) return;
       await dispatch(ctx, text);
     });
+    bot.callbackQuery(/^as:/u, async (ctx) => {
+      await ctx.answerCallbackQuery().catch(() => undefined);
+      const choice = decodeTaskChoice(ctx.callbackQuery.data);
+      if (choice && ctx.chat?.type === 'private' && ctx.from.id === ctx.chat.id)
+        await dispatch(ctx, '/tasks', undefined, undefined, choice);
+    });
+
     bot.callbackQuery(/^at:/u, async (ctx) => {
       // Acknowledge promptly so Telegram clears its spinner even if the local runtime is busy.
       await ctx.answerCallbackQuery().catch(() => undefined);
@@ -546,6 +584,22 @@ export class TelegramAdapter implements ChannelAdapter {
       lastMessageId = String(sent.message_id);
     }
     return { messageId: lastMessageId };
+  }
+
+  async sendTaskChoices(chatId: string, text: string, rows: TaskButton[][]): Promise<void> {
+    const active = this.bot;
+    if (!active) throw new Error(this.client.translate('host.channels.telegramNetwork'));
+    const keyboard = new InlineKeyboard(
+      rows
+        .map((row) =>
+          row.flatMap(({ label, action }) => {
+            const data = encodeTaskChoice(action);
+            return decodeTaskChoice(data) ? [InlineKeyboard.text(label, data)] : [];
+          }),
+        )
+        .filter((row) => row.length > 0),
+    );
+    await active.api.sendMessage(chatId, text, { reply_markup: keyboard });
   }
 
   async sendProjectChoices(chatId: string, text: string, choices: ProjectButton[]): Promise<void> {

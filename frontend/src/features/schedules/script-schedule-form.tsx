@@ -1,7 +1,7 @@
 /**
  * @file 提供无 AI 介入的本地脚本定时任务新建与编辑表单组件。
  * @implementation 包含等宽 Bash 脚本编辑器、内嵌 AI 生成脚本草稿助手、6 种调度规则、工作目录/超时配置及 Telegram 与 AI 任务链式回调配置。
- * @updated 2026-12-02T07:25:00-06:00
+ * @updated 2026-12-02T08:20:00-06:00
  */
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ChevronDown, SlidersHorizontal, Sparkles, Terminal } from 'lucide-react';
@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useUiTranslation } from '@/i18n';
+import { useChannelBindings } from '@/use-query/channels/use-channel-bindings';
 import { useGenerateScriptDraft } from '@/use-query/schedules/use-generate-script-draft';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -116,6 +117,10 @@ export function ScriptScheduleForm({
   );
   const [callbackTaskId, setCallbackTaskId] = useState(task?.callbackTaskId ?? '');
   const [notifyTelegram, setNotifyTelegram] = useState(task?.notifyTelegram ?? false);
+  const [notifyTelegramChatId, setNotifyTelegramChatId] = useState(
+    task?.notifyTelegramChatId ?? '',
+  );
+  const telegramBindings = useChannelBindings('telegram', notifyTelegram);
   const [advancedOpen, setAdvancedOpen] = useState(
     Boolean(task?.scriptCwd || task?.callbackTaskId || task?.notifyTelegram),
   );
@@ -159,6 +164,7 @@ export function ScriptScheduleForm({
     setCallbackCondition(task.callbackCondition ?? '');
     setCallbackTaskId(task.callbackTaskId ?? '');
     setNotifyTelegram(task.notifyTelegram);
+    setNotifyTelegramChatId(task.notifyTelegramChatId ?? '');
     setAdvancedOpen(Boolean(task.scriptCwd || task.callbackTaskId || task.notifyTelegram));
   }, [task]);
 
@@ -259,6 +265,7 @@ export function ScriptScheduleForm({
         callbackCondition: normalizedCallbackCondition,
         callbackTaskId: normalizedCallbackTaskId,
         notifyTelegram,
+        notifyTelegramChatId: notifyTelegram ? (notifyTelegramChatId.trim() || null) : null,
         timeoutMs: clampedTimeoutMs,
         timing,
         timeZone: timeZone.trim() || defaultTimeZone(),
@@ -283,6 +290,7 @@ export function ScriptScheduleForm({
         callbackCondition: normalizedCallbackCondition,
         callbackTaskId: normalizedCallbackTaskId,
         notifyTelegram,
+        notifyTelegramChatId: notifyTelegram ? (notifyTelegramChatId.trim() || null) : null,
         timeoutMs: clampedTimeoutMs,
         timing,
         timeZone: timeZone.trim() || defaultTimeZone(),
@@ -750,6 +758,34 @@ export function ScriptScheduleForm({
                 <span className="schedules-checkbox-hint">{t('fields.notifyTelegramHint')}</span>
               </span>
             </label>
+            {notifyTelegram ? (
+              <div className="schedules-field">
+                <span className="schedules-label">{t('fields.notifyTelegramChat')}</span>
+                <Select
+                  value={notifyTelegramChatId || NONE_OPTION}
+                  onValueChange={(value) =>
+                    setNotifyTelegramChatId(value === NONE_OPTION ? '' : value)
+                  }
+                >
+                  <SelectTrigger className="w-full" aria-label={t('fields.notifyTelegramChat')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" align="start">
+                    <SelectItem value={NONE_OPTION}>
+                      {(telegramBindings.data?.length ?? 0) > 0
+                        ? t('fields.notifyTelegramChatAuto')
+                        : t('fields.notifyTelegramChatEmpty')}
+                    </SelectItem>
+                    {(telegramBindings.data ?? []).map((binding) => (
+                      <SelectItem key={binding.chatId} value={binding.chatId}>
+                        {binding.label}
+                        {binding.username ? ` (@${binding.username})` : ''} · {binding.chatId}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>

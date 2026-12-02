@@ -1,7 +1,7 @@
 /**
  * @file 装配定时任务领域服务与调度器。
  * @implementation 统一创建 ScheduleService 与 ScheduleScheduler，并通过 mcpHost 桥接服务与延迟挂载的触发器，支持 Telegram 告警通知回调，避免循环依赖。
- * @updated 2026-12-02T07:20:00-06:00
+ * @updated 2026-12-02T08:25:00-06:00
  */
 import { AppError } from '../../../shared/errors.js';
 import type { Session } from '../../../shared/types.js';
@@ -16,9 +16,10 @@ import {
   type TriggerScheduleOptions,
 } from './scheduler.js';
 import { createScheduleService } from './service.js';
+import { createScheduleTelegramAlertQueue } from './telegram-alerts.js';
 
 export function createSchedulesRuntime(options: {
-  store: ConsumerScopeStore & Pick<Store, 'list' | 'transaction' | 'event' | 'events'>;
+  store: ConsumerScopeStore & Pick<Store, 'list' | 'transaction' | 'event' | 'events' | 'channels'>;
   agents: Pick<AgentProfiles, 'requireReady'>;
   nativeExecution?: boolean;
   sameSessionRunning(sessionId: string): boolean;
@@ -31,6 +32,7 @@ export function createSchedulesRuntime(options: {
     nativeExecution: options.nativeExecution,
     onChanged: () => rescheduleTasks?.(),
   });
+  const telegramAlerts = createScheduleTelegramAlertQueue(options.store);
   let scheduler: ReturnType<typeof createScheduleScheduler> | undefined;
 
   const mcpHost = {
@@ -65,7 +67,7 @@ export function createSchedulesRuntime(options: {
       createRun: deps.createRun,
       sameSessionRunning: options.sameSessionRunning,
       isShuttingDown: options.isShuttingDown,
-      onTelegramNotify: deps.onTelegramNotify,
+      onTelegramNotify: deps.onTelegramNotify ?? ((n) => { telegramAlerts.enqueue(n); }),
     });
     rescheduleTasks = scheduler.reschedule;
     scheduler.start();
@@ -75,5 +77,5 @@ export function createSchedulesRuntime(options: {
   const deletionParticipant = createScheduleDeletionParticipant(options.store, () =>
     rescheduleTasks?.(),
   );
-  return { service, mcpHost, attach, deletionParticipant };
+  return { service, mcpHost, attach, deletionParticipant, telegramAlerts };
 }

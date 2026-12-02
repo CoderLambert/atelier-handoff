@@ -1,7 +1,7 @@
 /**
  * @file 管理桌面应用、内置网关及原生操作入口的生命周期。
  * @implementation 装配可信窗口、运行时、网关与消息通道，将通道凭证和 Telegram 传输交给桌面服务。
- * @updated 2026-11-29T02:06:38+08:00
+ * @updated 2026-12-02T08:20:00-06:00
  */
 import {
   app,
@@ -61,6 +61,7 @@ import { ChannelSecretStore } from './channels/secret-store.mjs';
 import { createDesktopCredentialStore } from './host/credential-store.mjs';
 import { ChannelConfigStore } from './channels/config-store.mjs';
 import { ChannelManager } from './channels/channel-manager.mjs';
+import { buildAlertActionButtons } from './channels/schedule-commands.mjs';
 import { TelegramAdapter } from './channels/telegram/telegram-adapter.mjs';
 import { bindChannelsIpc } from './channels/channels-ipc.mjs';
 import { ChannelServerClient } from './channels/server-client.mjs';
@@ -348,6 +349,21 @@ const telegramAdapter = new TelegramAdapter({
           signal,
         )
         .catch(() => {});
+    }
+    for (const alert of await channelServerClient
+      .listTelegramScheduleAlerts(identity)
+      .catch(() => [])) {
+      if (signal.aborted) return;
+      try {
+        await telegramAdapter.sendTaskChoices(
+          alert.chatId,
+          alert.text,
+          buildAlertActionButtons(alert.taskId),
+        );
+        await channelServerClient.ackTelegramScheduleAlert(identity, alert.id);
+      } catch {
+        // Retry on next delivery cycle.
+      }
     }
   },
   translate: (key, values, locale) =>

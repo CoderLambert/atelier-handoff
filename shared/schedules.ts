@@ -1,7 +1,7 @@
 /**
  * @file 定义定时任务与运行历史的共享 Schema 与类型契约。
  * @implementation 用 Zod 统一前后端、HTTP 接口、MCP 工具与 SQLite 持久层的调度规则、AI/脚本双执行器字段、变更检测、回调联动与状态校验。
- * @updated 2026-12-02T07:15:00-06:00
+ * @updated 2026-12-02T08:15:00-06:00
  */
 import { z } from 'zod';
 import { reasoningEfforts } from './models.js';
@@ -167,6 +167,7 @@ export const scheduledTaskSchema = z
     callbackCondition: scheduleCallbackConditionSchema.nullable().default(null),
     callbackTaskId: z.string().min(1).max(160).nullable().default(null),
     notifyTelegram: z.boolean().default(false),
+    notifyTelegramChatId: z.string().trim().min(1).max(120).nullable().default(null),
     timing: scheduleTimingSchema,
     timeZone: z.string().min(1).max(100),
     mode: z.enum(['readonly', 'edit']),
@@ -232,6 +233,7 @@ export const createScheduledTaskInputSchema = z
     callbackCondition: scheduleCallbackConditionSchema.nullable().optional(),
     callbackTaskId: z.string().trim().min(1).max(160).nullable().optional(),
     notifyTelegram: z.boolean().default(false),
+    notifyTelegramChatId: z.string().trim().min(1).max(120).nullable().default(null),
     timing: scheduleTimingSchema,
     timeZone: z.string().trim().min(1).max(100).optional(),
     targetMode: scheduleTargetModeSchema.default('new_once'),
@@ -262,6 +264,7 @@ export const updateScheduledTaskInputSchema = z
     callbackCondition: scheduleCallbackConditionSchema.nullable().optional(),
     callbackTaskId: z.string().trim().min(1).max(160).nullable().optional(),
     notifyTelegram: z.boolean().optional(),
+    notifyTelegramChatId: z.string().trim().min(1).max(120).nullable().optional(),
     timing: scheduleTimingSchema.optional(),
     timeZone: z.string().trim().min(1).max(100).optional(),
     targetMode: scheduleTargetModeSchema.optional(),
@@ -319,3 +322,17 @@ export type TriggerScheduledTaskBody = z.infer<typeof triggerScheduledTaskBodySc
 export const SCHEDULE_CONSECUTIVE_FAILURE_LIMIT = 5;
 export const SCHEDULE_HISTORY_LIMIT = 200;
 export const SCHEDULE_MIN_NEW_SESSION_INTERVAL_SECONDS = 300;
+
+export const telegramScheduleAlertSchema = z
+  .object({
+    id: z.string().min(1),
+    chatId: z.string().min(1),
+    taskId: z.string().min(1),
+    taskTitle: z.string().min(1),
+    executorKind: scheduleExecutorKindSchema,
+    status: scheduleRunStatusSchema,
+    text: z.string().min(1),
+    createdAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+export type TelegramScheduleAlert = z.infer<typeof telegramScheduleAlertSchema>;

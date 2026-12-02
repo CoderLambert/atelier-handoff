@@ -1,7 +1,7 @@
 /**
  * @file 提供定时任务的增删改查、别名寻址、单任务远程令牌签发与会话生命周期联动。
  * @implementation 统一校验项目、AI/脚本双执行器字段、工作目录边界、权限组合与调度规则；修改已暂停任务时保持暂停，归档/删除目标会话时安全暂停关联 AI 任务。
- * @updated 2026-12-02T07:20:00-06:00
+ * @updated 2026-12-02T08:15:00-06:00
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AppError } from '../../../shared/errors.js';
@@ -303,6 +303,7 @@ export function createScheduleService({
         callbackCondition,
         callbackTaskId,
         notifyTelegram: input.notifyTelegram,
+        notifyTelegramChatId: input.notifyTelegramChatId?.trim() || null,
         timing,
         timeZone,
         mode: effectiveMode,
@@ -358,6 +359,10 @@ export function createScheduleService({
       let nextCallbackTaskId = current.callbackTaskId;
       let nextNotifyTelegram =
         patch.notifyTelegram !== undefined ? patch.notifyTelegram : current.notifyTelegram;
+      const nextNotifyTelegramChatId =
+        patch.notifyTelegramChatId !== undefined
+          ? (patch.notifyTelegramChatId?.trim() || null)
+          : current.notifyTelegramChatId;
       let nextTimeoutMs = patch.timeoutMs !== undefined ? patch.timeoutMs : current.timeoutMs;
 
       if (isScript) {
@@ -483,6 +488,7 @@ export function createScheduleService({
         callbackCondition: nextCallbackCondition,
         callbackTaskId: nextCallbackTaskId,
         notifyTelegram: nextNotifyTelegram,
+        notifyTelegramChatId: nextNotifyTelegramChatId,
         timing: nextTiming,
         timeZone: nextTimeZone,
         targetMode: nextTargetMode,

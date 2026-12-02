@@ -1,7 +1,7 @@
 /**
  * @file 提供消息通道绑定、会话路由和派发的 HTTP 接口。
  * @implementation 校验请求，绑定操作使用仓储，会话查询、解析、显式关联及消息派发委托运行时路由服务。
- * @updated 2026-11-29T03:00:49+08:00
+ * @updated 2026-12-02T08:15:00-06:00
  */
 import { z } from 'zod';
 import {
@@ -24,6 +24,7 @@ import {
   telegramDeliveryResultSchema,
 } from '../../../shared/telegram-lifecycle.js';
 import type { createTelegramInbox } from '../../modules/channels/telegram-inbox.js';
+import type { ScheduleTelegramAlertQueue } from '../../modules/schedules/telegram-alerts.js';
 import { createTelegramOutbox } from '../../modules/channels/telegram-outbox.js';
 import { AppError } from '../../../shared/errors.js';
 import type { createMobileApprovals } from '../../modules/channels/mobile-approvals.js';
@@ -46,6 +47,7 @@ export function createChannelRoutes(
   routing: ReturnType<typeof createChannelSessionRouting>,
   mobileApprovals: ReturnType<typeof createMobileApprovals>,
   inbox: ReturnType<typeof createTelegramInbox>,
+  scheduleAlerts?: ScheduleTelegramAlertQueue,
 ): RouteHandler {
   const outbox = createTelegramOutbox(store, inbox.requireTransport);
   return async ({ req, res, url, parts, method }) => {
@@ -119,6 +121,17 @@ export function createChannelRoutes(
       }
       if (channelParam === 'approvals')
         return json(res, { items: outbox.listApprovals(telegramTransportSchema.parse(input)) });
+      if (channelParam === 'schedule-alerts') {
+        inbox.requireTransport(telegramTransportSchema.parse(input));
+        return json(res, { items: scheduleAlerts?.list() ?? [] });
+      }
+      if (channelParam === 'ack-schedule-alert') {
+        const { id, ...identity } = telegramTransportSchema
+          .extend({ id: z.string().min(1) })
+          .parse(input);
+        inbox.requireTransport(identity);
+        return json(res, { acked: scheduleAlerts?.ack(id) ?? false });
+      }
       if (channelParam === 'claim-approval') {
         const { sourceId, permissionId, ...identity } = telegramApprovalClaimSchema.parse(input);
         return json(res, { claimed: outbox.claimApproval(identity, sourceId, permissionId) });

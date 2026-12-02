@@ -1,7 +1,7 @@
 /**
  * @file 注册定时任务管理与跨会话触发相关的内置 MCP 工具。
  * @implementation 允许会话内 Agent 列出、创建、更新、删除、按需触发或查询 AI/脚本定时任务；创建或修改脚本正文及高权限写任务时强制走人工审批并传递链路深度防环。
- * @updated 2026-12-02T07:20:00-06:00
+ * @updated 2026-12-02T08:15:00-06:00
  */
 import { z } from 'zod';
 import { AppError } from '../../../../shared/errors.js';
@@ -62,6 +62,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
         callbackCondition: scheduleCallbackConditionSchema.nullable().optional(),
         callbackTaskId: z.string().trim().min(1).max(160).nullable().optional(),
         notifyTelegram: z.boolean().default(false),
+        notifyTelegramChatId: z.string().trim().min(1).max(120).nullable().optional(),
         timeoutMs: z.number().int().min(5_000).max(3_600_000).nullable().optional(),
         timing: scheduleTimingSchema,
         timeZone: z.string().trim().min(1).max(100).optional(),
@@ -121,6 +122,9 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
               : {}),
             ...(args.callbackTaskId !== undefined ? { callbackTaskId: args.callbackTaskId } : {}),
             notifyTelegram: args.notifyTelegram,
+            ...(args.notifyTelegramChatId !== undefined
+              ? { notifyTelegramChatId: args.notifyTelegramChatId }
+              : {}),
             ...(args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : {}),
             timing: args.timing,
             ...(args.timeZone ? { timeZone: args.timeZone } : {}),
@@ -154,6 +158,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
         callbackCondition: scheduleCallbackConditionSchema.nullable().optional(),
         callbackTaskId: z.string().trim().min(1).max(160).nullable().optional(),
         notifyTelegram: z.boolean().optional(),
+        notifyTelegramChatId: z.string().trim().min(1).max(120).nullable().optional(),
         timeoutMs: z.number().int().min(5_000).max(3_600_000).nullable().optional(),
         timing: scheduleTimingSchema.optional(),
         timeZone: z.string().trim().min(1).max(100).optional(),

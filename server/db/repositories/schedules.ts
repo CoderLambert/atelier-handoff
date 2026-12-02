@@ -1,7 +1,7 @@
 /**
  * @file 提供定时任务及触发历史的 Drizzle SQLite 仓储。
  * @implementation 负责任务增删改查、按执行类型筛选、别名寻址、远程令牌哈希存储、到期扫描、输出哈希查询与 200 条上限裁剪。
- * @updated 2026-12-02T07:15:00-06:00
+ * @updated 2026-12-02T08:15:00-06:00
  */
 import type { z } from 'zod';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, notInArray, or } from 'drizzle-orm';
@@ -40,6 +40,7 @@ function toTask(row: TaskRow): ScheduledTask {
     callbackCondition: row.callbackCondition ?? null,
     callbackTaskId: row.callbackTaskId ?? null,
     notifyTelegram: Boolean(row.notifyTelegram),
+    notifyTelegramChatId: row.notifyTelegramChatId ?? null,
     timing: scheduleTimingSchema.parse(JSON.parse(row.timingJson) as unknown),
     timeZone: row.timeZone,
     mode: row.mode,
@@ -81,6 +82,7 @@ function toTaskMutableColumns(task: ScheduledTask) {
     callbackCondition: task.callbackCondition,
     callbackTaskId: task.callbackTaskId,
     notifyTelegram: task.notifyTelegram ? 1 : 0,
+    notifyTelegramChatId: task.notifyTelegramChatId,
     timingKind: task.timing.kind,
     timingJson: JSON.stringify(task.timing),
     timeZone: task.timeZone,

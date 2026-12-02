@@ -1,7 +1,7 @@
 /**
  * @file 通道适配器注册表与生命周期管理器。
  * @implementation 管理配置、通道凭证、配对、路由及启停。派发已路由消息后释放接收入口，允许后续指令继续处理。
- * @updated 2026-11-29T02:06:38+08:00
+ * @updated 2026-12-02T08:20:00-06:00
  */
 import {
   maskBotToken,
@@ -360,7 +360,13 @@ export class ChannelManager {
         return;
       }
       if (routeResult.kind === 'command') {
-        if (routeResult.buttons?.length && adapter.sendProjectChoices)
+        if (routeResult.taskButtons?.length && adapter.sendTaskChoices)
+          await adapter.sendTaskChoices(
+            message.chatId,
+            routeResult.replyText,
+            routeResult.taskButtons,
+          );
+        else if (routeResult.buttons?.length && adapter.sendProjectChoices)
           await adapter.sendProjectChoices(
             message.chatId,
             routeResult.replyText,

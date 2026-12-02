@@ -1,7 +1,7 @@
 /**
  * @file 定义定时任务界面的中英文词条目录。
  * @implementation 覆盖导航入口、AI/脚本双 Tab 分类、任务列表、规则表单、脚本编辑器与 AI 生成、回调联动、执行记录与状态标签。
- * @updated 2026-12-02T07:15:00-06:00
+ * @updated 2026-12-02T08:15:00-06:00
  */
 export const schedules = {
   title: ['自动化任务', 'Scheduled tasks'],
@@ -115,6 +115,9 @@ export const schedules = {
   'fields.callbackTask': ['链式触发 AI 任务（可选）', 'Chain AI task (optional)'],
   'fields.callbackTaskNone': ['不触发下游任务', 'Do not chain another task'],
   'fields.notifyTelegram': ['转发告警/结果到 Telegram', 'Forward alerts/results to Telegram'],
+  'fields.notifyTelegramChat': ['目标 Telegram 聊天', 'Target Telegram chat'],
+  'fields.notifyTelegramChatAuto': ['自动（首个已配对聊天）', 'Auto (first paired chat)'],
+  'fields.notifyTelegramChatEmpty': ['尚未配对 Telegram 聊天', 'No paired Telegram chats'],
   'fields.notifyTelegramHint': [
     '开启后，命中通知或回调条件时同步推送到已绑定的 Telegram 通道。',
     'When enabled, forwards matching notifications or callback alerts to the bound Telegram channel.',

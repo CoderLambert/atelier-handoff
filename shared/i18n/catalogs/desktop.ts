@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面宿主、恢复、迁入与原生文件操作的双语词条。
  * @implementation 以稳定语义键和整句插值提供中文及英文，诊断原文由宿主作为数据保留。
- * @updated 2026-11-22T16:00:00+08:00
+ * @updated 2026-12-02T08:15:00-06:00
  */
 export const desktop = {
   'host.failure.portInUse': [
@@ -177,6 +177,7 @@ export const desktop = {
   ],
   'host.channels.telegramCommandNew': ['开启新会话', 'Start a new conversation'],
   'host.channels.telegramCommandStop': ['中止本聊天的当前任务', 'Stop this chat’s current task'],
+  'host.channels.telegramCommandTasks': ['查看并管理定时任务', 'View and manage scheduled tasks'],
   'host.channels.sessionPaired': [
     '✅ 配对已批准。可以发送消息，或使用 /projects、/status、/new、/stop。',
     '✅ Pairing approved. Send a message or use /projects, /status, /new, or /stop.',
