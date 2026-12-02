@@ -1,11 +1,11 @@
 /**
  * @file 提供侧栏会话操作菜单。
- * @implementation 使用 Radix 菜单限制弹层边界，并在菜单关闭后交付重命名、归档、恢复或删除动作。
- * @updated 2026-11-23T18:25:00+08:00
+ * @implementation 使用 Radix 菜单限制弹层边界，并在菜单关闭后交付重命名、取消固定排序、归档、恢复或删除动作。
+ * @updated 2026-12-02T02:56:00-06:00
  */
 import { useRef } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Archive, ArchiveRestore, Ellipsis, Pencil, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Ellipsis, Pencil, PinOff, Trash2 } from 'lucide-react';
 import type { Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
@@ -18,13 +18,17 @@ export function SidebarSessionMenu({
   session,
   onAction,
   boundary,
+  pinned = false,
+  onUnpin,
 }: {
   session: Session;
   onAction: (type: SessionAction, session: Session) => void;
   boundary: HTMLElement | null;
+  pinned?: boolean;
+  onUnpin?: () => void;
 }) {
   const { t } = useUiTranslation('navigation');
-  const pendingAction = useRef<SessionAction | undefined>(undefined);
+  const pendingAction = useRef<SessionAction | 'unpin' | undefined>(undefined);
   const archived = session.status === 'archived';
   const ArchiveIcon = archived ? ArchiveRestore : Archive;
   return (
@@ -52,10 +56,26 @@ export function SidebarSessionMenu({
           onCloseAutoFocus={() => {
             const action = pendingAction.current;
             pendingAction.current = undefined;
-            if (action) queueMicrotask(() => onAction(action, session));
+            if (!action) return;
+            if (action === 'unpin') {
+              queueMicrotask(() => onUnpin?.());
+              return;
+            }
+            queueMicrotask(() => onAction(action, session));
           }}
         >
           <DropdownMenu.Group>
+            {pinned && onUnpin ? (
+              <DropdownMenu.Item
+                className="sidebar-session-menu-item"
+                onSelect={() => {
+                  pendingAction.current = 'unpin';
+                }}
+              >
+                <PinOff aria-hidden="true" />
+                {t('sessionMenu.unpin')}
+              </DropdownMenu.Item>
+            ) : null}
             <DropdownMenu.Item
               className="sidebar-session-menu-item"
               onSelect={() => {

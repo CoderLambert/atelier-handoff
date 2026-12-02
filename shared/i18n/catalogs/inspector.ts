@@ -868,6 +868,13 @@ export const inspector = {
     '保存后立即应用。拖动面板边界可调整宽度，收起右侧工具仍会保留最近使用的尺寸。',
     'Changes apply when saved. Drag panel borders to resize; hiding the right tool preserves its last size.',
   ],
+  'layout.sidebarSection': ['侧栏会话列表', 'Sidebar sessions'],
+  'layout.visibleSessionsLabel': ['每组默认显示条数', 'Default visible sessions per group'],
+  'layout.visibleSessionsHint': [
+    '每个项目默认展示最近会话条数（{{min}}–{{max}}），超出部分自动折叠。',
+    'Recent sessions shown per group ({{min}}–{{max}}); older sessions collapse automatically.',
+  ],
+  'layout.resetSidebarOrder': ['恢复默认排序', 'Reset manual order'],
   'layout.invalidWidth': [
     '请输入有效范围内的整数宽度。',
     'Enter an integer width within the allowed range.',

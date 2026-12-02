@@ -1,14 +1,19 @@
 /**
  * @file 记忆化渲染侧栏无项目独立会话分组及新建入口。
- * @implementation 复用项目分组的视觉层级与行项组件，仅展示 projectId 为 null 的独立会话并提供草稿先行的新建按钮。
- * @updated 2026-11-30T15:20:00+08:00
+ * @implementation 复用项目分组的渐进折叠与同组根会话拖动排序体验，仅展示 projectId 为 null 的独立会话。
+ * @updated 2026-12-02T02:56:00-06:00
  */
-import { memo } from 'react';
-import { ChevronDown, ChevronRight, MessageSquare, Plus } from 'lucide-react';
+import { memo, useMemo } from 'react';
+import { ChevronDown, ChevronRight, ChevronUp, MessageSquare, Plus, RotateCcw } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
-import { paginateSessionTree, type SessionNode, type SessionTreePagination } from './session-tree';
+import type { SessionNode } from './session-tree';
+import {
+  applySessionOrder,
+  sliceVisibleSessionNodes,
+  type DropPosition,
+} from './sidebar-preferences';
 import type { SessionAction } from './sidebar-session-menu';
 import { SidebarSessionRow } from './sidebar-session-row';
 
@@ -22,7 +27,10 @@ export interface SidebarStandaloneGroupProps {
   readonly filter: string;
   readonly treeId: string;
   readonly sessionsLoaded: boolean;
-  readonly pagination: SessionTreePagination | undefined;
+  readonly visibleLimit: number;
+  readonly listExpanded: boolean;
+  readonly manualOrder: readonly string[] | undefined;
+  readonly activeSessionIds: ReadonlySet<string>;
   readonly closedSelection: string | undefined;
   readonly hasClosedEntry: boolean;
   readonly numberFormat: Intl.NumberFormat;
@@ -37,7 +45,16 @@ export interface SidebarStandaloneGroupProps {
   readonly onNewStandalone: () => void;
   readonly onToggleGroup: (groupId: string, expanded: boolean) => void;
   readonly onToggleBranch: (sessionId: string, expanded: boolean) => void;
-  readonly onPageChange: (groupId: string, page: number) => void;
+  readonly onToggleListExpanded: (groupId: string) => void;
+  readonly onReorderSession: (
+    groupId: string,
+    visibleRootIds: readonly string[],
+    draggedId: string,
+    targetId: string,
+    position: DropPosition,
+  ) => void;
+  readonly onUnpinSession: (groupId: string, sessionId: string) => void;
+  readonly onResetGroupOrder: (groupId: string) => void;
 }
 
 export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
@@ -48,7 +65,10 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
   filter,
   treeId,
   sessionsLoaded,
-  pagination,
+  visibleLimit,
+  listExpanded,
+  manualOrder,
+  activeSessionIds,
   closedSelection,
   hasClosedEntry,
   numberFormat,
@@ -63,15 +83,33 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
   onNewStandalone,
   onToggleGroup,
   onToggleBranch,
-  onPageChange,
+  onToggleListExpanded,
+  onReorderSession,
+  onUnpinSession,
+  onResetGroupOrder,
 }: SidebarStandaloneGroupProps) {
   const { t } = useUiTranslation('navigation');
-  const page = paginateSessionTree(nodes, selected, filter, pagination);
-  const revealSelected = page.selectedPath.length > 0 && closedSelection !== selected;
+  const orderedNodes = useMemo(() => applySessionOrder(nodes, manualOrder), [nodes, manualOrder]);
+  const manualSet = useMemo(() => new Set(manualOrder ?? []), [manualOrder]);
+  const { visibleNodes, hiddenCount, selectedPath, canCollapse } = useMemo(
+    () =>
+      sliceVisibleSessionNodes(orderedNodes, {
+        limit: visibleLimit,
+        expanded: listExpanded,
+        filter,
+        selected,
+        activeSessionIds,
+        manualOrder,
+      }),
+    [orderedNodes, visibleLimit, listExpanded, filter, selected, activeSessionIds, manualOrder],
+  );
+  const revealSelected = selectedPath.length > 0 && closedSelection !== selected;
   const expanded = Boolean(filter) || revealSelected || !hasClosedEntry;
   const title = t('sidebar.standaloneSessions');
   const groupDomId = `${treeId}-standalone`;
   const Chevron = expanded ? ChevronDown : ChevronRight;
+  const visibleRootIds = useMemo(() => orderedNodes.map((node) => node.session.id), [orderedNodes]);
+  const hasManualOrder = Boolean(manualOrder?.length);
 
   if (filter && !nodes.length) return null;
 
@@ -116,15 +154,17 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
         {!nodes.length && sessionsLoaded ? (
           <p className="sidebar-project-empty">{t('sidebar.noStandaloneSessions')}</p>
         ) : null}
-        {nodes.length > 0 ? (
+        {visibleNodes.length > 0 ? (
           <ul className="history-tree" aria-label={t('sidebar.sessionTree', { title })}>
-            {page.nodes.map((node) => (
+            {visibleNodes.map((node) => (
               <SidebarSessionRow
                 key={node.session.id}
                 node={node}
+                groupId={standaloneGroupId}
+                pinned={manualSet.has(node.session.id)}
                 depth={0}
                 selected={selected}
-                selectedPath={page.selectedPath}
+                selectedPath={selectedPath}
                 filter={filter}
                 treeId={treeId}
                 bySession={bySession}
@@ -136,36 +176,54 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
                 onSession={onSession}
                 onSessionAction={onSessionAction}
                 onToggleBranch={onToggleBranch}
+                onReorderSession={(draggedId, targetId, position) =>
+                  onReorderSession(standaloneGroupId, visibleRootIds, draggedId, targetId, position)
+                }
+                onUnpinSession={(sessionId) => onUnpinSession(standaloneGroupId, sessionId)}
               />
             ))}
           </ul>
         ) : null}
-        {page.lastPage > 0 ? (
-          <div className="sidebar-pagination">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={page.page <= 0}
-              onClick={() => onPageChange(standaloneGroupId, page.page - 1)}
-            >
-              {t('sidebar.previousPage')}
-            </Button>
-            <span>
-              {t('sidebar.page', {
-                page: numberFormat.format(page.page + 1),
-                total: numberFormat.format(page.lastPage + 1),
-              })}
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={page.page >= page.lastPage}
-              onClick={() => onPageChange(standaloneGroupId, page.page + 1)}
-            >
-              {t('sidebar.nextPage')}
-            </Button>
+        {hiddenCount > 0 || canCollapse || hasManualOrder ? (
+          <div className="sidebar-group-footer">
+            {hiddenCount > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="sidebar-expand-more"
+                onClick={() => onToggleListExpanded(standaloneGroupId)}
+              >
+                <ChevronDown aria-hidden="true" />
+                <span>
+                  {t('sidebar.showMoreSessions', { countText: numberFormat.format(hiddenCount) })}
+                </span>
+              </Button>
+            ) : canCollapse ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="sidebar-expand-more"
+                onClick={() => onToggleListExpanded(standaloneGroupId)}
+              >
+                <ChevronUp aria-hidden="true" />
+                <span>{t('sidebar.collapseSessions')}</span>
+              </Button>
+            ) : null}
+            {hasManualOrder ? (
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="sidebar-reset-order"
+                aria-label={t('sidebar.resetGroupOrder')}
+                title={t('sidebar.resetGroupOrder')}
+                onClick={() => onResetGroupOrder(standaloneGroupId)}
+              >
+                <RotateCcw aria-hidden="true" />
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>

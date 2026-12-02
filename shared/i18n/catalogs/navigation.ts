@@ -1,7 +1,7 @@
 /**
  * @file 定义侧栏、项目选择和会话导航文案。
  * @implementation 以成对词条维护简体中文与英文的状态、标题和辅助名称。
- * @updated 2026-11-30T15:10:00+08:00
+ * @updated 2026-12-02T02:55:00-06:00
  */
 export const navigation = {
   'brand.name': ['atelier', 'atelier'],
@@ -63,6 +63,12 @@ export const navigation = {
   'sidebar.previousPage': ['上一页', 'Previous page'],
   'sidebar.nextPage': ['下一页', 'Next page'],
   'sidebar.page': ['{{page}} / {{total}}', '{{page}} / {{total}}'],
+  'sidebar.showMoreSessions': ['展开其余 {{countText}} 条', 'Show {{countText}} more'],
+  'sidebar.collapseSessions': ['收起', 'Show less'],
+  'sidebar.resetGroupOrder': ['恢复按时间排序', 'Reset to time order'],
+  'sidebar.dragProjectHint': ['拖动调整项目顺序', 'Drag to reorder project'],
+  'sidebar.dragSessionHint': ['拖动调整会话顺序', 'Drag to reorder session'],
+  'sidebar.pinnedSession': ['已固定排序', 'Pinned in manual order'],
   'sidebar.settings': ['工作台设置', 'Workbench settings'],
   'sidebar.soundSettings': ['提示音', 'Sound Chime'],
   'sidebar.soundCurrent': ['提示音：{{volume}}%', 'Sound: {{volume}}%'],
@@ -78,6 +84,7 @@ export const navigation = {
   'sidebar.themeMidnight': ['深空墨夜', 'Midnight Slate'],
   'sessionMenu.manage': ['管理会话「{{title}}」', 'Manage session “{{title}}”'],
   'sessionMenu.rename': ['重命名', 'Rename'],
+  'sessionMenu.unpin': ['取消固定排序', 'Unpin from manual order'],
   'sessionMenu.restore': ['恢复会话', 'Restore session'],
   'sessionMenu.archive': ['归档会话', 'Archive session'],
   'sessionMenu.delete': ['删除会话', 'Delete session'],

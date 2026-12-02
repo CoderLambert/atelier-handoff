@@ -1,7 +1,7 @@
 /**
  * @file 展示工作台导航、项目与会话侧栏。
- * @implementation 采用柔和留白分区骨架（顶部工具栏、主新建按钮、注册表驱动的常驻主导航、项目会话树与极简底部系统栏），支持展开态列表与折叠态图标轨。
- * @updated 2026-12-02T02:44:00-06:00
+ * @implementation 采用柔和留白分区骨架（顶部工具栏、主新建按钮、注册表驱动的常驻主导航、项目会话树与极简底部系统栏），支持默认折叠最近 N 条与项目/会话拖动排序。
+ * @updated 2026-12-02T02:58:00-06:00
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FolderOpen, Plus } from 'lucide-react';
@@ -12,12 +12,17 @@ import { useUiTranslation } from '@/i18n';
 import { useActiveRuns } from '@/use-query/runs/use-active-runs';
 import { getEnabledSidebarNavItems } from './navigation-registry';
 import { sessionSwitchItems } from './session-switcher-model';
-import {
-  buildProjectSessionGroups,
-  buildStandaloneSessionGroup,
-  type SessionTreePagination,
-} from './session-tree';
+import { buildProjectSessionGroups, buildStandaloneSessionGroup } from './session-tree';
 import { SidebarFooter, SidebarNavSection } from './sidebar-nav-section';
+import {
+  applyProjectOrder,
+  resetSidebarGroupOrder,
+  unpinSidebarSession,
+  updateSidebarProjectOrder,
+  updateSidebarSessionOrder,
+  useSidebarPreferences,
+  type DropPosition,
+} from './sidebar-preferences';
 import { SidebarProjectGroup } from './sidebar-project-group';
 import type { SessionAction } from './sidebar-session-menu';
 import { SidebarStandaloneGroup, standaloneGroupId } from './sidebar-standalone-group';
@@ -68,6 +73,7 @@ export function Sidebar({
   onToggleCollapsed?: () => void;
 }) {
   const { t, locale } = useUiTranslation('navigation');
+  const prefs = useSidebarPreferences();
   const numberFormat = useMemo(() => new Intl.NumberFormat(locale), [locale]);
   const runStatus = useMemo<Partial<Record<RunStatus | 'idle', string>>>(
     () => ({
@@ -99,7 +105,7 @@ export function Sidebar({
     setSearchOpen(false);
     requestAnimationFrame(() => searchTrigger.current?.focus());
   }, []);
-  const [pagination, setPagination] = useState(() => new Map<string, SessionTreePagination>());
+  const [expandedLists, setExpandedLists] = useState(() => new Set<string>());
   const [closedBranches, setClosedBranches] = useState(() => new Map<string, string | undefined>());
   const [closedProjects, setClosedProjects] = useState(() => new Map<string, string | undefined>());
   const [menuBoundary, setMenuBoundary] = useState<HTMLElement | null>(null);
@@ -111,9 +117,13 @@ export function Sidebar({
     return [...map.values()];
   }, [projects, project]);
 
-  const groups = useMemo(
+  const rawGroups = useMemo(
     () => buildProjectSessionGroups(sessions ?? [], knownProjects, filter),
     [sessions, knownProjects, filter],
+  );
+  const groups = useMemo(
+    () => applyProjectOrder(rawGroups, prefs.projectOrder),
+    [rawGroups, prefs.projectOrder],
   );
   const standalone = useMemo(
     () => buildStandaloneSessionGroup(sessions ?? [], filter),
@@ -130,6 +140,7 @@ export function Sidebar({
       ),
     [activity],
   );
+  const activeSessionIds = useMemo(() => new Set(bySession.keys()), [bySession]);
   const now = useMemo(() => new Date(), [sessions, activity]);
 
   const recentSessions = useMemo(
@@ -166,20 +177,52 @@ export function Sidebar({
     [selected],
   );
 
-  const handlePageChange = useCallback(
-    (projectId: string, nextPage: number) => {
-      setPagination((previous) =>
-        new Map(previous).set(projectId, { filter, selected, page: nextPage }),
-      );
+  const handleToggleListExpanded = useCallback((groupId: string) => {
+    setExpandedLists((previous) => {
+      const next = new Set(previous);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
+  }, []);
+
+  const visibleProjectIds = useMemo(() => groups.map((group) => group.projectId), [groups]);
+
+  const handleReorderProject = useCallback(
+    (draggedId: string, targetId: string, position: DropPosition) => {
+      updateSidebarProjectOrder(visibleProjectIds, draggedId, targetId, position);
     },
-    [filter, selected],
+    [visibleProjectIds],
   );
+
+  const handleReorderSession = useCallback(
+    (
+      groupId: string,
+      visibleRootIds: readonly string[],
+      draggedId: string,
+      targetId: string,
+      position: DropPosition,
+    ) => {
+      updateSidebarSessionOrder(groupId, visibleRootIds, draggedId, targetId, position);
+    },
+    [],
+  );
+
+  const handleUnpinSession = useCallback((groupId: string, sessionId: string) => {
+    unpinSidebarSession(groupId, sessionId);
+  }, []);
+
+  const handleResetGroupOrder = useCallback((groupId: string) => {
+    resetSidebarGroupOrder(groupId);
+  }, []);
 
   const sharedTreeProps = {
     selected,
     filter,
     treeId,
     sessionsLoaded: Boolean(sessions),
+    visibleLimit: prefs.defaultVisibleSessions,
+    activeSessionIds,
     numberFormat,
     bySession,
     unseenOutcomes,
@@ -190,7 +233,10 @@ export function Sidebar({
     onSession,
     onSessionAction,
     onToggleBranch: handleToggleBranch,
-    onPageChange: handlePageChange,
+    onToggleListExpanded: handleToggleListExpanded,
+    onReorderSession: handleReorderSession,
+    onUnpinSession: handleUnpinSession,
+    onResetGroupOrder: handleResetGroupOrder,
   };
 
   return (
@@ -262,7 +308,8 @@ export function Sidebar({
             <SidebarStandaloneGroup
               {...standalone}
               {...sharedTreeProps}
-              pagination={pagination.get(standaloneGroupId)}
+              listExpanded={expandedLists.has(standaloneGroupId)}
+              manualOrder={prefs.sessionOrderByGroup[standaloneGroupId]}
               closedSelection={closedProjects.get(standaloneGroupId)}
               hasClosedEntry={closedProjects.has(standaloneGroupId)}
               onNewStandalone={onNewStandalone}
@@ -288,12 +335,14 @@ export function Sidebar({
               group={group}
               activeProjectId={project?.id}
               {...sharedTreeProps}
-              pagination={pagination.get(group.projectId)}
+              listExpanded={expandedLists.has(group.projectId)}
+              manualOrder={prefs.sessionOrderByGroup[group.projectId]}
               closedSelection={closedProjects.get(group.projectId)}
               hasClosedEntry={closedProjects.has(group.projectId)}
               onNew={onNew}
               onNewProject={onNewProject}
               onToggleProject={handleToggleProject}
+              onReorderProject={handleReorderProject}
             />
           ))}
         </div>

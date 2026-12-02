@@ -1,7 +1,7 @@
 /**
  * @file 编辑桌面工作区的主题皮肤与默认面板宽度。
  * @implementation 提供主题预览，校验并保存导航栏和共享右侧工具的默认宽度，同时更新当前尺寸。
- * @updated 2026-11-27T02:41:56+08:00
+ * @updated 2026-12-02T02:58:00-06:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useId, useState } from 'react';
@@ -19,6 +19,13 @@ import {
   type WorkspaceLayout,
 } from '@shared/workspace-layout';
 import { Input } from '@/components/ui/input';
+import {
+  MAX_SIDEBAR_VISIBLE_SESSIONS,
+  MIN_SIDEBAR_VISIBLE_SESSIONS,
+  resetAllSidebarOrders,
+  setSidebarVisibleSessionLimit,
+  useSidebarPreferences,
+} from '@/app/sidebar-preferences';
 
 export interface WorkspaceLayoutFormProps {
   layout: WorkspaceLayout;
@@ -30,6 +37,10 @@ export interface WorkspaceLayoutFormProps {
 export function WorkspaceLayoutForm({ layout, pending, error, onApply }: WorkspaceLayoutFormProps) {
   const { t } = useUiTranslation('inspector');
   const { theme, setTheme } = useUiTheme();
+  const sidebarPrefs = useSidebarPreferences();
+  const hasSidebarManualOrder =
+    sidebarPrefs.projectOrder.length > 0 ||
+    Object.keys(sidebarPrefs.sessionOrderByGroup).length > 0;
   const id = useId();
   const [left, setLeft] = useState(String(layout.defaults.left));
   const [right, setRight] = useState(String(Math.max(minInspectorWidth, layout.defaults.right)));
@@ -109,6 +120,43 @@ export function WorkspaceLayoutForm({ layout, pending, error, onApply }: Workspa
           />
         </div>
         <p className="settings-help">{t('layout.saveHint')}</p>
+      </fieldset>
+      <fieldset className="settings-form-section">
+        <legend>{t('layout.sidebarSection')}</legend>
+        <div className="settings-field-row">
+          <div className="settings-field-copy">
+            <label htmlFor={`${id}-visible-sessions`}>{t('layout.visibleSessionsLabel')}</label>
+            <p id={`${id}-visible-sessions-help`}>
+              {t('layout.visibleSessionsHint', {
+                min: MIN_SIDEBAR_VISIBLE_SESSIONS,
+                max: MAX_SIDEBAR_VISIBLE_SESSIONS,
+              })}
+            </p>
+          </div>
+          <Input
+            id={`${id}-visible-sessions`}
+            type="number"
+            className="field settings-input"
+            min={MIN_SIDEBAR_VISIBLE_SESSIONS}
+            max={MAX_SIDEBAR_VISIBLE_SESSIONS}
+            step={1}
+            value={String(sidebarPrefs.defaultVisibleSessions)}
+            aria-describedby={`${id}-visible-sessions-help`}
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              if (Number.isInteger(next)) setSidebarVisibleSessionLimit(next);
+            }}
+          />
+        </div>
+        {hasSidebarManualOrder ? (
+          <div className="settings-field-row">
+            <div className="settings-field-copy" />
+            <Button type="button" variant="outline" size="sm" onClick={resetAllSidebarOrders}>
+              <RotateCcw data-icon="inline-start" aria-hidden="true" />
+              {t('layout.resetSidebarOrder')}
+            </Button>
+          </div>
+        ) : null}
       </fieldset>
       <div className="settings-save-bar">
         <div className="settings-save-feedback" aria-live="polite">
