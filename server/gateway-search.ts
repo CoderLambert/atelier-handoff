@@ -1,7 +1,7 @@
 /**
  * @file 提供「纯搜索后端优先 + 模型托管搜索兜底」的两层联网搜索路由、Gemini 防过期动态择优与域名来源校验。
  * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时回退至模型托管搜索；火山方舟订阅端点（/api/plan、/api/coding）视为可托管搜索的主端点，不因模型厂商画像或已启用的直连 Gemini/OpenAI Provider 被旁路；Gemini 托管搜索支持 vertexaisearch 跳转链接安全还原、groundingSupports 摘要提取、动态 Flash 择优与 404 自动降级、关思考提速以及 5 分钟短期去重缓存。
- * @updated 2026-12-03T23:10:00+08:00
+ * @updated 2026-12-04T00:10:00+08:00
  */
 import { APICallError, generateText } from 'ai';
 import { z } from 'zod';
@@ -111,7 +111,17 @@ export interface GatewaySearchOptions {
   braveApiKey?: string | null;
   resolveRedirect?: (redirectUrl: string, signal: AbortSignal) => Promise<string | undefined>;
   disableCache?: boolean;
+  /** Override the model-hosted search timeout (tests only). */
+  hostedTimeoutMs?: number;
 }
+
+/**
+ * Standalone search APIs (SearXNG/Tavily/Brave) are pure search calls and stay on a tight window.
+ * Model-hosted search bundles a provider-side search plus an LLM summary round-trip; the Ark
+ * subscription endpoint routinely takes 30-40s for a successful call, so it needs a larger window.
+ */
+const STANDALONE_SEARCH_TIMEOUT_MS = 45_000;
+export const HOSTED_SEARCH_TIMEOUT_MS = 90_000;
 
 const DEFAULT_TAVILY_ENDPOINT = 'https://api.tavily.com/search';
 const DEFAULT_BRAVE_ENDPOINT = 'https://api.search.brave.com/res/v1/web/search';
@@ -1604,9 +1614,13 @@ async function searchWithAnthropic(
   }
 
   const sources = new Map<string, GatewaySearchSource>();
+  let sawToolResultError = false;
   for (const block of parsed.data) {
     if (block.type === 'web_search_tool_result' && !Array.isArray(block.content)) {
-      throw new AppError('GATEWAY_SEARCH_FAILED', '当前模型网关未能完成网页搜索。', 502);
+      // Terminating error blocks (e.g. Ark's web_search_tool_result_error/max_uses_exceeded) can
+      // follow a valid result block. Keep the sources already collected instead of failing the run.
+      sawToolResultError = true;
+      continue;
     }
     const candidates =
       block.type === 'text'
@@ -1626,6 +1640,9 @@ async function searchWithAnthropic(
         source.data.cited_text,
       );
     }
+  }
+  if (sources.size === 0 && sawToolResultError) {
+    throw new AppError('GATEWAY_SEARCH_FAILED', '当前模型网关未能完成网页搜索。', 502);
   }
   return {
     query,
@@ -1685,7 +1702,14 @@ export async function searchGateway(
   const effectiveTopic: GatewaySearchTopic =
     topic ?? (timeRange === 'day' || timeRange === 'week' ? 'news' : 'general');
   const searchedAt = currentLocalDateString();
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
+  const requestSignal = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(STANDALONE_SEARCH_TIMEOUT_MS),
+  ]);
+  const hostedSignal = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(options.hostedTimeoutMs ?? HOSTED_SEARCH_TIMEOUT_MS),
+  ]);
   const mode = config.webSearch?.provider ?? 'auto';
   const searxngUrl = config.webSearch?.searxngUrl?.trim() || '';
   const preferredDomains = config.webSearch?.preferredDomains ?? [];
@@ -1700,8 +1724,9 @@ export async function searchGateway(
   const runWithCache = async (
     scope: string,
     execute: (execSignal: AbortSignal) => Promise<GatewaySearchResult>,
+    scopeSignal: AbortSignal = requestSignal,
   ): Promise<GatewaySearchResult> => {
-    requestSignal.throwIfAborted();
+    scopeSignal.throwIfAborted();
     const cacheKey = `${scope}|${domain ?? '*'}|${timeRange ?? '*'}|${effectiveTopic}|${domainPolicyKey}|${normalizedQuery}`;
     if (!options.disableCache) {
       const cached = readCachedSearch(cacheKey);
@@ -1709,7 +1734,7 @@ export async function searchGateway(
     }
     if (options.disableCache) {
       return applyDomainPolicy(
-        await execute(requestSignal),
+        await execute(scopeSignal),
         preferredDomains,
         blockedDomains,
         domain,
@@ -1753,16 +1778,16 @@ export async function searchGateway(
     return await new Promise<GatewaySearchResult>((resolve, reject) => {
       const onAbort = () => {
         release();
-        reject(requestSignal.reason ?? new DOMException('Aborted', 'AbortError'));
+        reject(scopeSignal.reason ?? new DOMException('Aborted', 'AbortError'));
       };
-      if (requestSignal.aborted) {
+      if (scopeSignal.aborted) {
         onAbort();
         return;
       }
-      requestSignal.addEventListener('abort', onAbort, { once: true });
+      scopeSignal.addEventListener('abort', onAbort, { once: true });
       entry.promise.then(
         (result) => {
-          requestSignal.removeEventListener('abort', onAbort);
+          scopeSignal.removeEventListener('abort', onAbort);
           if (!released) {
             released = true;
             entry.waiters -= 1;
@@ -1774,7 +1799,7 @@ export async function searchGateway(
           }
         },
         (error) => {
-          requestSignal.removeEventListener('abort', onAbort);
+          scopeSignal.removeEventListener('abort', onAbort);
           if (!released) {
             released = true;
             entry.waiters -= 1;
@@ -1795,10 +1820,35 @@ export async function searchGateway(
       );
     }
     const modelScope = `model:${searchTarget.protocol}:${searchTarget.baseUrl}:${config.webSearch?.model ?? searchTarget.upstreamModelId}`;
-    return runWithCache(modelScope, (execSignal) => {
-      if (searchTarget.protocol === 'google-gemini') {
-        return searchWithGoogleGemini(
-          config,
+    return runWithCache(
+      modelScope,
+      (execSignal) => {
+        if (searchTarget.protocol === 'google-gemini') {
+          return searchWithGoogleGemini(
+            config,
+            searchTarget,
+            query,
+            domain,
+            timeRange,
+            effectiveTopic,
+            searchedAt,
+            execSignal,
+            options,
+          );
+        }
+        if (searchTarget.protocol === 'openai-responses') {
+          return searchWithOpenAIResponses(
+            config,
+            searchTarget,
+            query,
+            domain,
+            timeRange,
+            effectiveTopic,
+            searchedAt,
+            execSignal,
+          );
+        }
+        return searchWithAnthropic(
           searchTarget,
           query,
           domain,
@@ -1806,30 +1856,18 @@ export async function searchGateway(
           effectiveTopic,
           searchedAt,
           execSignal,
-          options,
+        );
+      },
+      hostedSignal,
+    ).catch((error: unknown) => {
+      if (hostedSignal.aborted && !signal.aborted) {
+        throw new AppError(
+          'GATEWAY_SEARCH_TIMEOUT',
+          `模型托管网页搜索在 ${Math.round((options.hostedTimeoutMs ?? HOSTED_SEARCH_TIMEOUT_MS) / 1000)} 秒内未返回；该路径包含提供商侧搜索与模型总结，耗时通常高于独立搜索后端，可改用 SearXNG/Tavily/Brave 或稍后重试。`,
+          504,
         );
       }
-      if (searchTarget.protocol === 'openai-responses') {
-        return searchWithOpenAIResponses(
-          config,
-          searchTarget,
-          query,
-          domain,
-          timeRange,
-          effectiveTopic,
-          searchedAt,
-          execSignal,
-        );
-      }
-      return searchWithAnthropic(
-        searchTarget,
-        query,
-        domain,
-        timeRange,
-        effectiveTopic,
-        searchedAt,
-        execSignal,
-      );
+      throw error;
     });
   };
 

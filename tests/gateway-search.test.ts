@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { parseWebSearchDomainInput } from '../shared/providers.js';
+import { AppError } from '../shared/errors.js';
 import { webSearchConfigSchema, type AppConfig, type ProviderEndpoint } from '../shared/types.js';
 import {
   buildGeminiSearchThinkingConfig,
@@ -1263,6 +1264,131 @@ test('GatewayService rejects an unknown hostedProviderId and persists a valid pi
     assert.equal(savedConfig.webSearch?.hostedProviderId, undefined);
   } finally {
     service.dispose();
+  }
+});
+
+test('Anthropic hosted search tolerates a trailing tool-result error block after valid sources', async () => {
+  const fixture = createServer(async (req, res) => {
+    if (req.method !== 'POST' || req.url !== '/v1/messages') {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+      JSON.stringify({
+        stop_reason: 'end_turn',
+        content: [
+          { type: 'server_tool_use', id: 'srv-1', name: 'web_search' },
+          {
+            type: 'web_search_tool_result',
+            tool_use_id: 'srv-1',
+            content: [
+              {
+                type: 'web_search_result',
+                title: 'Ark release notes',
+                url: 'https://docs.volcengine.com/docs/ark/release',
+                encrypted_content: 'opaque',
+              },
+            ],
+          },
+          // Ark appends this terminal block when max_uses is reached; it must not discard sources.
+          {
+            type: 'web_search_tool_result',
+            tool_use_id: 'srv-1',
+            content: { type: 'web_search_tool_result_error', error_code: 'max_uses_exceeded' },
+          },
+          { type: 'text', text: 'summary' },
+        ],
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+  const addr = fixture.address();
+  assert.ok(addr && typeof addr === 'object');
+  const config: AppConfig = {
+    gateway: `http://127.0.0.1:${addr.port}`,
+    model: 'fixture-model',
+    maxTurns: 1,
+    timeoutMs: 30_000,
+    webSearch: { provider: 'model' },
+  };
+  try {
+    const result = await searchGateway(
+      config,
+      { query: '火山引擎 发布公告' },
+      AbortSignal.timeout(10_000),
+      { disableCache: true },
+    );
+    assert.deepEqual(result.sources, [
+      { url: 'https://docs.volcengine.com/docs/ark/release', title: 'Ark release notes' },
+    ]);
+
+    // A response containing only the error block still fails explicitly.
+    const failingFixture = createServer(async (_req, response) => {
+      response.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          content: [
+            { type: 'server_tool_use', id: 'srv-2', name: 'web_search' },
+            {
+              type: 'web_search_tool_result',
+              tool_use_id: 'srv-2',
+              content: { type: 'web_search_tool_result_error', error_code: 'upstream_error' },
+            },
+          ],
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => failingFixture.listen(0, '127.0.0.1', resolve));
+    const failingAddr = failingFixture.address();
+    assert.ok(failingAddr && typeof failingAddr === 'object');
+    await assert.rejects(
+      searchGateway(
+        { ...config, gateway: `http://127.0.0.1:${failingAddr.port}` },
+        { query: '无结果查询' },
+        AbortSignal.timeout(10_000),
+        { disableCache: true },
+      ),
+      (error: unknown) => error instanceof AppError && error.code === 'GATEWAY_SEARCH_FAILED',
+    );
+    failingFixture.closeAllConnections();
+    await new Promise<void>((resolve) => failingFixture.close(() => resolve()));
+  } finally {
+    clearGatewaySearchCaches();
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('model-hosted search uses its own longer timeout and reports a dedicated timeout error', async () => {
+  // The fixture never responds; a short hosted timeout must surface GATEWAY_SEARCH_TIMEOUT
+  // instead of the generic abort string, while standalone backends keep the 45s window.
+  const fixture = createServer(async () => undefined);
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+  const addr = fixture.address();
+  assert.ok(addr && typeof addr === 'object');
+  const config: AppConfig = {
+    gateway: `http://127.0.0.1:${addr.port}`,
+    model: 'fixture-model',
+    maxTurns: 1,
+    timeoutMs: 30_000,
+    webSearch: { provider: 'model' },
+  };
+  const started = Date.now();
+  try {
+    await assert.rejects(
+      searchGateway(config, { query: '慢响应端点' }, AbortSignal.timeout(10_000), {
+        hostedTimeoutMs: 300,
+        disableCache: true,
+      }),
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.code === 'GATEWAY_SEARCH_TIMEOUT' &&
+        error.status === 504,
+    );
+    assert.ok(Date.now() - started < 3_000, 'hosted timeout must fire on its own short window');
+  } finally {
+    clearGatewaySearchCaches();
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
   }
 });
 
