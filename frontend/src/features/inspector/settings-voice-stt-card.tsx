@@ -1,7 +1,7 @@
 /**
  * @file 提供设置页「模型与网关」下的通用语音识别（STT）配置卡片。
- * @implementation 支持自动、Google Gemini 与 OpenAI 兼容 Whisper 协议切换，可复用已有模型提供商或配置独立地址、0600 密钥、模型与语言提示，并支持一键测试连接。
- * @updated 2026-12-02T23:56:00-06:00
+ * @implementation 支持自动、Google Gemini 与 OpenAI 兼容 Whisper 协议切换，采用单行工具栏与分组双列呼吸感表单布局，可复用已有模型提供商或配置独立地址、0600 密钥、模型与语言提示，并支持一键测试连接。
+ * @updated 2026-12-03T00:32:00-06:00
  */
 import { useId, useState, type FormEvent } from 'react';
 import { AlertCircle, Check, ChevronDown, ChevronRight, Loader2, Wifi } from 'lucide-react';
@@ -51,7 +51,9 @@ export function VoiceSttSettingsCard({
   const [apiKey, setApiKey] = useState('');
   const [clearSecret, setClearSecret] = useState(false);
   const [expanded, setExpanded] = useState(
-    () => (voiceStt?.protocol ?? 'auto') !== 'auto' || Boolean(voiceStt?.model || voiceStt?.baseUrl || voiceStt?.providerId),
+    () =>
+      (voiceStt?.protocol ?? 'auto') !== 'auto' ||
+      Boolean(voiceStt?.model || voiceStt?.baseUrl || voiceStt?.providerId),
   );
   const [validationError, setValidationError] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
@@ -135,149 +137,170 @@ export function VoiceSttSettingsCard({
       <legend>{t('settings.voiceSttTitle')}</legend>
       <p className="settings-section-description m-0">{t('settings.voiceSttHint')}</p>
 
-      <div className="settings-provider-panel">
-        <div className="settings-field">
-          <div className="settings-web-search-toolbar">
-            <div className="settings-web-search-select">
-              <label htmlFor={`${id}-protocol`}>{t('settings.voiceSttProtocolLabel')}</label>
-              <Select
-                value={protocol}
-                onValueChange={(value) => {
-                  const next = value as VoiceSttProtocol;
-                  setProtocol(next);
-                  setSavedNotice(false);
-                  setValidationError('');
-                  testMutation.reset();
-                  if (next !== 'auto') setExpanded(true);
-                  if (next === 'auto') void save(undefined, next);
-                }}
+      <form className="mt-3 flex flex-col gap-4" onSubmit={(e) => void save(e)} noValidate>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="min-w-[240px] flex-1">
+            <Select
+              value={protocol}
+              onValueChange={(value) => {
+                const next = value as VoiceSttProtocol;
+                setProtocol(next);
+                setSavedNotice(false);
+                setValidationError('');
+                testMutation.reset();
+                if (next !== 'auto') setExpanded(true);
+                if (next === 'auto') void save(undefined, next);
+              }}
+            >
+              <SelectTrigger
+                id={`${id}-protocol`}
+                aria-label={t('settings.voiceSttProtocolLabel')}
+                className="w-full min-w-0"
               >
-                <SelectTrigger id={`${id}-protocol`} aria-label={t('settings.voiceSttProtocolLabel')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="auto">{t('settings.voiceSttProtocolAuto')}</SelectItem>
-                    <SelectItem value="google-gemini">{t('settings.voiceSttProtocolGemini')}</SelectItem>
-                    <SelectItem value="openai-whisper">{t('settings.voiceSttProtocolOpenAi')}</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="settings-web-search-actions">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void runConnectivityTest()}
-                disabled={testMutation.isPending || mutation.isPending}
-              >
-                {testMutation.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                {testMutation.isPending ? t('settings.voiceSttTesting') : t('settings.voiceSttTest')}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-expanded={showDetails}
-                onClick={() => setExpanded((prev) => !prev)}
-              >
-                {showDetails ? (
-                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                {showDetails ? t('settings.voiceSttHideDetails') : t('settings.voiceSttShowDetails')}
-              </Button>
-            </div>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                <SelectGroup>
+                  <SelectItem value="auto">{t('settings.voiceSttProtocolAuto')}</SelectItem>
+                  <SelectItem value="google-gemini">
+                    {t('settings.voiceSttProtocolGemini')}
+                  </SelectItem>
+                  <SelectItem value="openai-whisper">
+                    {t('settings.voiceSttProtocolOpenAi')}
+                  </SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
 
-          {testResult ? (
-            <div
-              className={`settings-web-search-status ${testResult.ok ? 'is-ok' : 'is-error'}`}
-              role="status"
-            >
-              {testResult.ok ? (
-                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              ) : (
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span>
-                {testResult.ok
-                  ? t('settings.voiceSttTestOk', {
-                      backend: testTargetLabel,
-                      ms: testResult.latencyMs,
-                    })
-                  : t('settings.voiceSttTestFailed', {
-                      backend: testTargetLabel,
-                      message: testResult.message || t('settings.voiceSttTestUnknownError'),
-                    })}
-              </span>
-            </div>
-          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void runConnectivityTest()}
+            disabled={testMutation.isPending || mutation.isPending}
+          >
+            {testMutation.isPending ? (
+              <Loader2 className="animate-spin" data-icon="inline-start" aria-hidden="true" />
+            ) : (
+              <Wifi data-icon="inline-start" aria-hidden="true" />
+            )}
+            {testMutation.isPending ? t('settings.voiceSttTesting') : t('settings.voiceSttTest')}
+          </Button>
 
-          {testMutation.isError ? (
-            <p className="settings-error m-0" role="alert">
-              {errorMessage(testMutation.error)}
-            </p>
-          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={showDetails}
+            onClick={() => setExpanded((prev) => !prev)}
+          >
+            {showDetails ? (
+              <ChevronDown data-icon="inline-start" aria-hidden="true" />
+            ) : (
+              <ChevronRight data-icon="inline-start" aria-hidden="true" />
+            )}
+            {showDetails ? t('settings.voiceSttHideDetails') : t('settings.voiceSttShowDetails')}
+          </Button>
         </div>
 
+        {testResult ? (
+          <div
+            className={
+              testResult.ok
+                ? 'flex items-center gap-2 rounded-md border border-border bg-background/60 px-3 py-2 text-xs text-foreground'
+                : 'flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive'
+            }
+            role={testResult.ok ? 'status' : 'alert'}
+            aria-live="polite"
+          >
+            {testResult.ok ? (
+              <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {testResult.ok
+                ? t('settings.voiceSttTestOk', {
+                    backend: testTargetLabel,
+                    ms: testResult.latencyMs,
+                  })
+                : t('settings.voiceSttTestFailed', {
+                    backend: testTargetLabel,
+                    message: testResult.message || t('settings.voiceSttTestUnknownError'),
+                  })}
+            </span>
+          </div>
+        ) : testMutation.isError ? (
+          <p className="settings-error m-0" role="alert">
+            {errorMessage(testMutation.error)}
+          </p>
+        ) : null}
+
         {showDetails ? (
-          <form className="settings-web-search-details" onSubmit={(e) => void save(e)}>
-            <div className="settings-field">
-              <label htmlFor={`${id}-provider`}>{t('settings.voiceSttLinkedProvider')}</label>
-              <Select
-                value={providerId}
-                onValueChange={(value) => {
-                  setProviderId(value);
-                  setSavedNotice(false);
-                }}
-              >
-                <SelectTrigger id={`${id}-provider`} aria-label={t('settings.voiceSttLinkedProvider')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={CUSTOM_PROVIDER_VALUE}>
-                      {t('settings.voiceSttLinkedProviderNone')}
-                    </SelectItem>
-                    {enabledProviders.map((item) => (
-                      <SelectItem key={item.id} value={item.id}>
-                        {item.name} ({item.protocol})
+          <div className="flex flex-col gap-4 rounded-lg border border-border/70 bg-muted/20 p-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={`${id}-provider`} className="text-xs font-medium text-foreground">
+                  {t('settings.voiceSttLinkedProvider')}
+                </label>
+                <Select
+                  value={providerId}
+                  onValueChange={(value) => {
+                    setProviderId(value);
+                    setSavedNotice(false);
+                  }}
+                >
+                  <SelectTrigger
+                    id={`${id}-provider`}
+                    aria-label={t('settings.voiceSttLinkedProvider')}
+                    className="w-full min-w-0"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" align="start">
+                    <SelectGroup>
+                      <SelectItem value={CUSTOM_PROVIDER_VALUE}>
+                        {t('settings.voiceSttLinkedProviderNone')}
                       </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+                      {enabledProviders.map((item) => (
+                        <SelectItem key={item.id} value={item.id}>
+                          {item.name} ({item.protocol})
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={`${id}-model`} className="text-xs font-medium text-foreground">
+                  {t('settings.voiceSttModel')}
+                </label>
+                <Input
+                  id={`${id}-model`}
+                  className="field settings-input"
+                  value={model}
+                  onChange={(e) => {
+                    setModel(e.target.value);
+                    setSavedNotice(false);
+                  }}
+                  placeholder={
+                    protocol === 'openai-whisper'
+                      ? t('settings.voiceSttModelPlaceholderOpenAi')
+                      : t('settings.voiceSttModelPlaceholderGemini')
+                  }
+                />
+              </div>
             </div>
 
-            <div className="settings-field">
-              <label htmlFor={`${id}-model`}>{t('settings.voiceSttModel')}</label>
-              <Input
-                id={`${id}-model`}
-                value={model}
-                onChange={(e) => {
-                  setModel(e.target.value);
-                  setSavedNotice(false);
-                }}
-                placeholder={
-                  protocol === 'openai-whisper'
-                    ? t('settings.voiceSttModelPlaceholderOpenAi')
-                    : t('settings.voiceSttModelPlaceholderGemini')
-                }
-              />
-            </div>
-
-            <div className="settings-field">
-              <label htmlFor={`${id}-url`}>{t('settings.voiceSttBaseUrl')}</label>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={`${id}-url`} className="text-xs font-medium text-foreground">
+                {t('settings.voiceSttBaseUrl')}
+              </label>
               <Input
                 id={`${id}-url`}
+                className="field settings-input"
                 value={baseUrl}
                 onChange={(e) => {
                   setBaseUrl(e.target.value);
@@ -289,73 +312,88 @@ export function VoiceSttSettingsCard({
                     : t('settings.voiceSttBaseUrlPlaceholderGemini')
                 }
               />
-              <span className="settings-hint">{t('settings.voiceSttBaseUrlHint')}</span>
+              <span className="text-xs text-muted-foreground">
+                {t('settings.voiceSttBaseUrlHint')}
+              </span>
             </div>
 
-            <div className="settings-field">
-              <div className="settings-provider-secret-header">
-                <label htmlFor={`${id}-key`}>{t('settings.voiceSttApiKey')}</label>
-                {voiceSttSecret && !clearSecret ? (
-                  <Badge variant="secondary">{t('settings.voiceSttSecretStored')}</Badge>
-                ) : null}
-              </div>
-              <div className="settings-provider-secret-row">
-                <Input
-                  id={`${id}-key`}
-                  type="password"
-                  autoComplete="new-password"
-                  value={apiKey}
-                  onChange={(e) => {
-                    setApiKey(e.target.value);
-                    if (e.target.value) setClearSecret(false);
-                    setSavedNotice(false);
-                  }}
-                  placeholder={t('settings.voiceSttApiKeyPlaceholder')}
-                />
-                {voiceSttSecret ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setClearSecret((prev) => !prev);
-                      setApiKey('');
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor={`${id}-key`} className="text-xs font-medium text-foreground">
+                    {t('settings.voiceSttApiKey')}
+                  </label>
+                  {voiceSttSecret && !clearSecret ? (
+                    <Badge variant="secondary">{t('settings.voiceSttSecretStored')}</Badge>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id={`${id}-key`}
+                    className="field settings-input flex-1"
+                    type="password"
+                    autoComplete="new-password"
+                    value={apiKey}
+                    onChange={(e) => {
+                      setApiKey(e.target.value);
+                      if (e.target.value) setClearSecret(false);
                       setSavedNotice(false);
                     }}
-                  >
-                    {clearSecret ? t('settings.voiceSttSecretKeep') : t('settings.voiceSttSecretClear')}
-                  </Button>
-                ) : null}
+                    placeholder={t('settings.voiceSttApiKeyPlaceholder')}
+                  />
+                  {voiceSttSecret ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setClearSecret((prev) => !prev);
+                        setApiKey('');
+                        setSavedNotice(false);
+                      }}
+                    >
+                      {clearSecret
+                        ? t('settings.voiceSttSecretKeep')
+                        : t('settings.voiceSttSecretClear')}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={`${id}-lang`} className="text-xs font-medium text-foreground">
+                  {t('settings.voiceSttLanguage')}
+                </label>
+                <Input
+                  id={`${id}-lang`}
+                  className="field settings-input"
+                  value={language}
+                  onChange={(e) => {
+                    setLanguage(e.target.value);
+                    setSavedNotice(false);
+                  }}
+                  placeholder={t('settings.voiceSttLanguagePlaceholder')}
+                />
               </div>
             </div>
 
-            <div className="settings-field">
-              <label htmlFor={`${id}-lang`}>{t('settings.voiceSttLanguage')}</label>
-              <Input
-                id={`${id}-lang`}
-                value={language}
-                onChange={(e) => {
-                  setLanguage(e.target.value);
-                  setSavedNotice(false);
-                }}
-                placeholder={t('settings.voiceSttLanguagePlaceholder')}
-              />
-            </div>
-
-            <div className="settings-provider-footer">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+              <div className="min-w-0 flex-1 text-xs" aria-live="polite">
+                {savedNotice ? (
+                  <span className="inline-flex items-center gap-1.5 text-foreground" role="status">
+                    <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {t('settings.voiceSttSaved')}
+                  </span>
+                ) : null}
+              </div>
               <Button type="submit" size="sm" disabled={mutation.isPending}>
                 {mutation.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  <Loader2 className="animate-spin" data-icon="inline-start" aria-hidden="true" />
                 ) : null}
                 {t('settings.voiceSttSave')}
               </Button>
-              {savedNotice ? (
-                <span className="settings-saved-notice" role="status">
-                  {t('settings.voiceSttSaved')}
-                </span>
-              ) : null}
             </div>
-          </form>
+          </div>
         ) : null}
 
         {validationError ? (
@@ -368,7 +406,7 @@ export function VoiceSttSettingsCard({
             {errorMessage(mutation.error)}
           </p>
         ) : null}
-      </div>
+      </form>
     </fieldset>
   );
 }
