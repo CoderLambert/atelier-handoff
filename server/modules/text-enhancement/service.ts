@@ -1,7 +1,7 @@
 /**
  * @file 通过工作台默认模型改写独立草稿正文。
- * @implementation 通过统一模型目标解析器与 LlmClient 发送轻量改写请求，限制耗时和响应字节并严格校验完整文本。
- * @updated 2026-12-01T01:18:00-06:00
+ * @implementation 通过统一模型目标解析器与 LlmClient 发送流式改写请求，以事件间空闲超时替代硬总超时并严格校验完整文本。
+ * @updated 2026-12-03T23:10:00+08:00
  */
 import { AppError } from '../../../shared/errors.js';
 import {
@@ -9,8 +9,15 @@ import {
   type TextEnhancementRequest,
 } from '../../../shared/text-enhancement.js';
 import type { GatewayService } from '../gateway/service.js';
+import { createIdleAbort } from '../providers/idle-abort.js';
 import { defaultLlmClient, LlmError } from '../providers/llm-client.js';
 import { resolveEffectiveModelRoute } from '../providers/resolver.js';
+
+// 测试接缝：单测可压缩到毫秒级，避免真实等待。空闲阈值依据 Ark 实测健康流最大事件间隔 243ms 设定，余量约 120 倍。
+export const enhancementLimits = {
+  idleTimeoutMs: 30_000,
+  totalTimeoutMs: 300_000,
+} as const;
 
 const instructions: Record<TextEnhancementRequest['kind'], string> = {
   instruction:
@@ -30,8 +37,11 @@ const invalidResult = () =>
 export function createTextEnhancer(gateway: GatewayService) {
   return async (input: TextEnhancementRequest, signal: AbortSignal) => {
     const config = gateway.effectiveConfig();
-    const timeout = AbortSignal.timeout(30_000);
-    const requestSignal = AbortSignal.any([signal, timeout]);
+    const idle = createIdleAbort({
+      idleTimeoutMs: enhancementLimits.idleTimeoutMs,
+      totalTimeoutMs: enhancementLimits.totalTimeoutMs,
+      parentSignal: signal,
+    });
     try {
       const resolved = resolveEffectiveModelRoute(config, { magpieOrigin: gateway.magpie });
       if (!resolved.ok) {
@@ -46,9 +56,10 @@ export function createTextEnhancer(gateway: GatewayService) {
         system: instructions[input.kind],
         messages: [{ role: 'user', content: input.text }],
         maxResponseBytes: 256 * 1024,
-        signal: requestSignal,
+        stream: true,
+        onActivity: () => idle.noteActivity(),
+        signal: idle.signal,
       });
-      requestSignal.throwIfAborted();
       if (
         response.stopReason !== 'end_turn' ||
         !response.content.length ||
@@ -65,7 +76,7 @@ export function createTextEnhancer(gateway: GatewayService) {
       return result.data;
     } catch (error) {
       signal.throwIfAborted();
-      if (timeout.aborted)
+      if (idle.firedReason !== null)
         throw new AppError('TEXT_ENHANCEMENT_TIMEOUT', '增强提示词请求超时。', 504, true);
       if (error instanceof AppError && error.code === 'TEXT_ENHANCEMENT_INVALID') throw error;
       if (
@@ -74,6 +85,8 @@ export function createTextEnhancer(gateway: GatewayService) {
       )
         throw invalidResult();
       throw new AppError('TEXT_ENHANCEMENT_UNAVAILABLE', '无法使用默认模型增强提示词。', 502, true);
+    } finally {
+      idle.close();
     }
   };
 }

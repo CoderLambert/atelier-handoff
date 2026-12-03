@@ -1,6 +1,6 @@
 /**
  * @file 验证自维护模型画像、统一模型目标解析器、LlmClient 协议适配及运行环境派生。
- * @implementation 使用本地回环 HTTP 替身覆盖默认思考模型、tool_choice 兼容、thinking 块容忍、结构化错误体、截断检查与大窗口压缩阈值。
+ * @implementation 使用本地回环 HTTP 替身覆盖默认思考模型、tool_choice 兼容、thinking 块容忍、结构化错误体、截断检查、SSE 流式聚合与大窗口压缩阈值。
  * @updated 2026-12-03T23:10:00+08:00
  */
 import assert from 'node:assert/strict';
@@ -259,6 +259,141 @@ test('AnthropicMessagesTransport parses thinking blocks and structured 4xx error
       error.details.httpStatus === 429 &&
       !error.details.upstreamMessage?.includes('sk-1234567890abcdef1234567890'),
   );
+});
+
+test('AnthropicMessagesTransport aggregates SSE streams, reports activity, and falls back to JSON', async (t) => {
+  let mode: 'sse' | 'sse-error' | 'json-fallback' = 'sse';
+  const writeSse = (res: import('node:http').ServerResponse, event: unknown) => {
+    const typed = event as { type: string };
+    res.write(`event: ${typed.type}\ndata: ${JSON.stringify(event)}\n\n`);
+  };
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { stream?: boolean };
+    if (mode === 'json-fallback' || !body.stream) {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          stop_reason: 'end_turn',
+          content: [{ type: 'text', text: 'json reply' }],
+        }),
+      );
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    writeSse(res, {
+      type: 'message_start',
+      message: {
+        usage: { input_tokens: 100, output_tokens: 1, cache_read_input_tokens: 50 },
+      },
+    });
+    if (mode === 'sse-error') {
+      writeSse(res, {
+        type: 'error',
+        error: { type: 'overloaded_error', message: 'Upstream overloaded' },
+      });
+      res.end();
+      return;
+    }
+    writeSse(res, { type: 'ping' });
+    writeSse(res, { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } });
+    writeSse(res, {
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'thinking_delta', thinking: 'chain of thought' },
+    });
+    writeSse(res, { type: 'content_block_stop', index: 0 });
+    writeSse(res, { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } });
+    writeSse(res, {
+      type: 'content_block_delta',
+      index: 1,
+      delta: { type: 'text_delta', text: 'final ' },
+    });
+    writeSse(res, {
+      type: 'content_block_delta',
+      index: 1,
+      delta: { type: 'text_delta', text: 'answer' },
+    });
+    writeSse(res, { type: 'content_block_stop', index: 1 });
+    writeSse(res, {
+      type: 'message_delta',
+      delta: { stop_reason: 'end_turn', stop_sequence: null },
+      usage: { output_tokens: 40 },
+    });
+    writeSse(res, { type: 'message_stop' });
+    res.end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  const port = (server.address() as AddressInfo).port;
+  const target = resolveModelTarget({
+    gateway: `http://127.0.0.1:${port}`,
+    model: 'ark-code-latest',
+  });
+
+  const body = buildAnthropicMessagesBody({
+    target,
+    taskKind: 'utility',
+    maxTokens: 512,
+    messages: [{ role: 'user', content: 'hello' }],
+    stream: true,
+    signal: new AbortController().signal,
+  });
+  assert.equal(body.stream, true);
+
+  let activity = 0;
+  const ok = await defaultLlmClient.send({
+    target,
+    taskKind: 'utility',
+    maxTokens: 512,
+    messages: [{ role: 'user', content: 'hello' }],
+    stream: true,
+    onActivity: () => {
+      activity += 1;
+    },
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(ok.stopReason, 'end_turn');
+  assert.deepEqual(
+    ok.content.map((block) => block.type),
+    ['thinking', 'text'],
+  );
+  assert.equal(ok.text, 'final answer');
+  assert.equal(ok.usage?.inputTokens, 100);
+  assert.equal(ok.usage?.outputTokens, 40);
+  assert.equal(ok.usage?.cacheReadTokens, 50);
+  assert.ok(activity > 0);
+
+  mode = 'sse-error';
+  await assert.rejects(
+    () =>
+      defaultLlmClient.send({
+        target,
+        taskKind: 'utility',
+        maxTokens: 512,
+        messages: [{ role: 'user', content: 'hello' }],
+        stream: true,
+        signal: AbortSignal.timeout(5000),
+      }),
+    (error: unknown) =>
+      error instanceof LlmError &&
+      error.kind === 'http' &&
+      error.details.upstreamType === 'overloaded_error',
+  );
+
+  mode = 'json-fallback';
+  const fallback = await defaultLlmClient.send({
+    target,
+    taskKind: 'utility',
+    maxTokens: 512,
+    messages: [{ role: 'user', content: 'hello' }],
+    stream: true,
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(fallback.text, 'json reply');
 });
 
 test('searchGateway disables thinking for default-thinking models, tolerates thinking blocks, and surfaces 400 reason', async (t) => {
