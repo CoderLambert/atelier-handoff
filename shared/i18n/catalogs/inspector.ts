@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-12-02T23:57:00-06:00
+ * @updated 2026-12-03T00:14:00-06:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -556,6 +556,13 @@ export const inspector = {
     'Advanced (ID, protocol, auth, env var, discovery)',
   ],
   'settings.providerEnableToggle': ['启用 {{name}}', 'Enable {{name}}'],
+  'settings.gatewayTabGeneral': ['基础与执行', 'General & execution'],
+  'settings.gatewayTabProviders': ['提供商与账号', 'Providers & accounts'],
+  'settings.gatewayTabCapabilities': ['扩展能力（搜索与语音）', 'Capabilities (Search & Voice)'],
+  'settings.gatewaySummaryModel': ['模型：{{model}}', 'Model: {{model}}'],
+  'settings.gatewaySummaryProviders': ['提供商：{{count}} 个已启用', 'Providers: {{count}} active'],
+  'settings.gatewaySummarySearch': ['搜索：{{mode}}', 'Search: {{mode}}'],
+  'settings.gatewaySummaryVoice': ['语音：{{mode}}', 'Voice: {{mode}}'],
   'settings.voiceSttTitle': ['语音识别（STT）', 'Speech-to-Text (STT)'],
   'settings.voiceSttHint': [
     '全局通用的语音转文字服务（供 Telegram 语音消息及后续语音入口复用），支持 Gemini 与 OpenAI 兼容 Whisper 协议。',
