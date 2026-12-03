@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-12-01T18:10:00-08:00
+ * @updated 2026-12-02T23:57:00-06:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -556,6 +556,74 @@ export const inspector = {
     'Advanced (ID, protocol, auth, env var, discovery)',
   ],
   'settings.providerEnableToggle': ['启用 {{name}}', 'Enable {{name}}'],
+  'settings.voiceSttTitle': ['语音识别（STT）', 'Speech-to-Text (STT)'],
+  'settings.voiceSttHint': [
+    '全局通用的语音转文字服务（供 Telegram 语音消息及后续语音入口复用），支持 Gemini 与 OpenAI 兼容 Whisper 协议。',
+    'Shared speech-to-text service for Telegram voice notes and future voice inputs, supporting Gemini and OpenAI-compatible Whisper APIs.',
+  ],
+  'settings.voiceSttProtocolLabel': ['语音识别协议', 'STT protocol'],
+  'settings.voiceSttProtocolAuto': [
+    '自动（优先复用已配置提供商）',
+    'Auto (reuse configured provider)',
+  ],
+  'settings.voiceSttProtocolGemini': ['Google Gemini（多模态转写）', 'Google Gemini (multimodal)'],
+  'settings.voiceSttProtocolOpenAi': [
+    'OpenAI 兼容（Whisper / Groq / 本地）',
+    'OpenAI-compatible (Whisper / Groq / local)',
+  ],
+  'settings.voiceSttTest': ['测试连接', 'Test connection'],
+  'settings.voiceSttTesting': ['测试中…', 'Testing…'],
+  'settings.voiceSttShowDetails': ['展开配置', 'Configure'],
+  'settings.voiceSttHideDetails': ['收起配置', 'Hide details'],
+  'settings.voiceSttTestOk': [
+    '连接正常：{{backend}}（{{ms}} ms）',
+    'Connected: {{backend}} ({{ms}} ms)',
+  ],
+  'settings.voiceSttTestFailed': [
+    '测试失败（{{backend}}）：{{message}}',
+    'Test failed ({{backend}}): {{message}}',
+  ],
+  'settings.voiceSttTestUnknownError': ['未知错误', 'Unknown error'],
+  'settings.voiceSttLinkedProvider': ['复用已有模型提供商（可选）', 'Reuse existing provider (optional)'],
+  'settings.voiceSttLinkedProviderNone': ['不绑定（使用下方自定义配置或自动匹配）', 'None (use custom settings or auto-match)'],
+  'settings.voiceSttModel': ['语音模型（可选）', 'Speech model (optional)'],
+  'settings.voiceSttModelPlaceholderGemini': [
+    '留空默认 gemini-2.5-flash',
+    'Leave blank for gemini-2.5-flash',
+  ],
+  'settings.voiceSttModelPlaceholderOpenAi': [
+    '留空默认 gpt-4o-mini-transcribe，例如 whisper-large-v3-turbo',
+    'Leave blank for gpt-4o-mini-transcribe, e.g. whisper-large-v3-turbo',
+  ],
+  'settings.voiceSttBaseUrl': ['自定义接口地址（可选）', 'Custom base URL (optional)'],
+  'settings.voiceSttBaseUrlPlaceholderOpenAi': [
+    'https://api.openai.com/v1',
+    'https://api.openai.com/v1',
+  ],
+  'settings.voiceSttBaseUrlPlaceholderGemini': [
+    'https://generativelanguage.googleapis.com/v1beta',
+    'https://generativelanguage.googleapis.com/v1beta',
+  ],
+  'settings.voiceSttBaseUrlHint': [
+    '本机回环支持 http/https（如本地 faster-whisper），远端须使用 https。',
+    'Loopback supports http/https (e.g. local faster-whisper); remote endpoints require https.',
+  ],
+  'settings.voiceSttApiKey': ['独立 API Key（可选）', 'Dedicated API key (optional)'],
+  'settings.voiceSttApiKeyPlaceholder': [
+    '留空则复用已选提供商或环境变量密钥',
+    'Leave blank to reuse linked provider or environment key',
+  ],
+  'settings.voiceSttLanguage': ['识别语言提示（可选）', 'Language hint (optional)'],
+  'settings.voiceSttLanguagePlaceholder': ['留空自动检测，例如 zh 或 en', 'Leave blank for auto-detect, e.g. zh or en'],
+  'settings.voiceSttInvalidConfig': [
+    '语音识别配置无效：远端地址须为 HTTPS，模型名与语言代码不可含空格。',
+    'Invalid STT config: remote URLs must use HTTPS, and model/language cannot contain spaces.',
+  ],
+  'settings.voiceSttSecretStored': ['已保存密钥', 'Key saved'],
+  'settings.voiceSttSecretKeep': ['保留已存密钥', 'Keep saved key'],
+  'settings.voiceSttSecretClear': ['清除密钥', 'Clear key'],
+  'settings.voiceSttSave': ['保存语音设置', 'Save STT settings'],
+  'settings.voiceSttSaved': ['语音识别配置已保存。', 'STT settings saved.'],
   'settings.webSearchTitle': ['联网搜索', 'Web search'],
   'settings.webSearchHint': [
     '优先使用纯搜索后端（零额外模型往返），未配置时自动回退至模型托管搜索。',

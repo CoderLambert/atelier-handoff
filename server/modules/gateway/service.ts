@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台的有效网关配置、连接探测和模型目录。
  * @implementation 合并持久配置与宿主托管地址，跟踪 Magpie 发现的取消状态，并随运行时释放登录进程。
- * @updated 2026-12-01T17:02:00-08:00
+ * @updated 2026-12-02T23:55:00-06:00
  */
 import {
   AppError,
@@ -9,8 +9,11 @@ import {
   parseProviderModelRef,
   providerEndpointIdSchema,
   providerEndpointSchema,
+  voiceSttConfigSchema,
   webSearchConfigSchema,
   type AppConfig,
+  type VoiceSttConfig,
+  type VoiceSttTestResult,
   type WebSearchConfig,
   type WebSearchSecretProvider,
   type GatewayModelCatalog,
@@ -23,7 +26,12 @@ import { clearGatewaySearchCaches, gatewayToken, searchGateway } from '../../gat
 import { magpieModel, magpieModels, magpieOrigin } from '../../magpie-models.js';
 import { ManagedGatewayLogin } from '../../managed-gateway-login.js';
 import { discoverProviderModels } from '../providers/discovery.js';
-import { WEB_SEARCH_SECRET_KEYS, type ProviderSecretStore } from '../providers/secret-store.js';
+import {
+  VOICE_STT_SECRET_KEY,
+  WEB_SEARCH_SECRET_KEYS,
+  type ProviderSecretStore,
+} from '../providers/secret-store.js';
+import { testVoiceSttConnection } from '../voice/transcribe.js';
 
 interface GatewaySettings {
   config(): AppConfig;
@@ -38,6 +46,7 @@ export type GatewayConfigPatch = Partial<
     | 'magpieEnabled'
     | 'providers'
     | 'webSearch'
+    | 'voiceStt'
     | 'model'
     | 'limitExecution'
     | 'maxTurns'
@@ -46,6 +55,7 @@ export type GatewayConfigPatch = Partial<
 > & {
   providerSecrets?: Record<string, string | null>;
   webSearchSecrets?: Partial<Record<WebSearchSecretProvider, string | null>>;
+  voiceSttSecret?: string | null;
 };
 
 export function createGatewayService({
@@ -146,6 +156,7 @@ export function createGatewayService({
       connection: status,
       providerSecrets: providerSecrets?.statusMap((config.providers ?? []).map((p) => p.id)) ?? {},
       webSearchSecrets: providerSecrets?.webSearchStatusMap() ?? { tavily: false, brave: false },
+      voiceSttSecret: providerSecrets?.hasVoiceSttSecret() ?? false,
       ...(gateway
         ? { managedGateway: { ...gateway, externalGateway: settings.config().gateway } }
         : {}),
@@ -156,6 +167,7 @@ export function createGatewayService({
     const {
       providerSecrets: secretUpdates,
       webSearchSecrets: webSearchSecretUpdates,
+      voiceSttSecret: voiceSttSecretUpdate,
       ...changes
     } = patch;
     if (secretUpdates !== undefined) {
@@ -174,6 +186,19 @@ export function createGatewayService({
         409,
       );
     if (changes.managedGateway && changes.gateway === managedOrigin) delete changes.gateway;
+    if (changes.voiceStt !== undefined) {
+      const parsed = voiceSttConfigSchema.safeParse(changes.voiceStt);
+      if (!parsed.success) {
+        throw new AppError('INVALID_VOICE_STT', '语音识别配置无效，请检查地址与模型格式。');
+      }
+      changes.voiceStt = {
+        protocol: parsed.data.protocol,
+        ...(parsed.data.providerId ? { providerId: parsed.data.providerId } : {}),
+        ...(parsed.data.baseUrl ? { baseUrl: parsed.data.baseUrl.replace(/\/+$/u, '') } : {}),
+        ...(parsed.data.model ? { model: parsed.data.model } : {}),
+        ...(parsed.data.language ? { language: parsed.data.language } : {}),
+      };
+    }
     if (changes.webSearch !== undefined) {
       const parsed = webSearchConfigSchema.safeParse(changes.webSearch);
       if (!parsed.success) {
@@ -244,6 +269,7 @@ export function createGatewayService({
       providerSecrets &&
       (secretUpdates !== undefined ||
         normalizedWebSearchSecrets !== undefined ||
+        voiceSttSecretUpdate !== undefined ||
         changes.providers !== undefined)
         ? providerSecrets.snapshot()
         : undefined;
@@ -258,6 +284,9 @@ export function createGatewayService({
         providerSecrets
       ) {
         secretsChanged = providerSecrets.applyUpdates(normalizedWebSearchSecrets) || secretsChanged;
+      }
+      if (voiceSttSecretUpdate !== undefined && providerSecrets) {
+        secretsChanged = providerSecrets.applyUpdates({ [VOICE_STT_SECRET_KEY]: voiceSttSecretUpdate }) || secretsChanged;
       }
       if (changes.providers !== undefined && providerSecrets) {
         secretsChanged =
@@ -425,6 +454,31 @@ export function createGatewayService({
     return knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId);
   }
 
+  async function testVoiceStt(override?: {
+    voiceStt?: VoiceSttConfig;
+    voiceSttSecret?: string | null;
+  }): Promise<VoiceSttTestResult> {
+    const base = effectiveConfig();
+    let voiceStt = base.voiceStt;
+    if (override?.voiceStt !== undefined) {
+      const parsed = voiceSttConfigSchema.safeParse(override.voiceStt);
+      if (!parsed.success) {
+        throw new AppError('INVALID_VOICE_STT', '语音识别配置无效，请检查地址与模型格式。');
+      }
+      voiceStt = {
+        protocol: parsed.data.protocol,
+        ...(parsed.data.providerId ? { providerId: parsed.data.providerId } : {}),
+        ...(parsed.data.baseUrl ? { baseUrl: parsed.data.baseUrl.replace(/\/+$/u, '') } : {}),
+        ...(parsed.data.model ? { model: parsed.data.model } : {}),
+        ...(parsed.data.language ? { language: parsed.data.language } : {}),
+      };
+    }
+    return await testVoiceSttConnection(base, {
+      voiceStt,
+      voiceSttSecret: override?.voiceSttSecret,
+    });
+  }
+
   async function testWebSearch(override?: {
     webSearch?: WebSearchConfig;
     webSearchSecrets?: Partial<Record<WebSearchSecretProvider, string | null>>;
@@ -503,6 +557,7 @@ export function createGatewayService({
     configInfo,
     update,
     testWebSearch,
+    testVoiceStt,
     models,
     resolveModelCapabilities,
     login: () => gatewayLogin.login(),

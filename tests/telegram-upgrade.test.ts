@@ -1,7 +1,7 @@
 /**
  * @file 验证 Telegram 升级后的 HTML 渲染、统一主控面板、Gemini 语音转写与重启上线回执。
  * @implementation 使用隔离临时目录和模拟依赖测试 M1-M5 新增核心模块。
- * @updated 2026-12-02T23:42:00-06:00
+ * @updated 2026-12-02T23:57:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -15,6 +15,7 @@ import { formatTelegramHtml, hasRichMarkdown } from '../desktop/channels/telegra
 import { TelegramAdapter } from '../desktop/channels/telegram/telegram-adapter.mjs';
 import { ChannelServerClient } from '../desktop/channels/server-client.mjs';
 import { transcribeVoiceWithGemini } from '../server/modules/channels/voice-transcribe.js';
+import { testVoiceSttConnection, transcribeAudio } from '../server/modules/voice/transcribe.js';
 
 test('formatTelegramHtml safely converts Markdown, tables, and rules via markdown-it', () => {
   const md = [
@@ -343,4 +344,69 @@ test('ChannelServerClient exposes transcribeTelegramVoice and uploadSessionAttac
   const client = new ChannelServerClient(() => undefined);
   assert.equal(typeof client.transcribeTelegramVoice, 'function');
   assert.equal(typeof client.uploadSessionAttachment, 'function');
+});
+
+test('transcribeAudio supports OpenAI-compatible Whisper protocol and connectivity probe', async () => {
+  let capturedUrl = '';
+  let capturedAuth = '';
+  const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
+    capturedUrl = String(url);
+    capturedAuth = String((init?.headers as Record<string, string> | undefined)?.Authorization ?? '');
+    if (capturedUrl.endsWith('/models')) {
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ text: '来自 Whisper 的语音转写' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  const store = {
+    config: () => ({
+      gateway: 'http://127.0.0.1:8080',
+      model: 'openai:gpt-5',
+      maxTurns: 10,
+      timeoutMs: 60000,
+      providers: [
+        {
+          id: 'groq-stt',
+          name: 'Groq',
+          protocol: 'openai-chat' as const,
+          baseUrl: 'https://api.groq.com/openai/v1',
+          authScheme: 'bearer' as const,
+          apiKeyEnv: 'GROQ_TEST_KEY',
+          discovery: 'static' as const,
+          models: ['whisper-large-v3-turbo'],
+          enabled: true,
+        },
+      ],
+      voiceStt: {
+        protocol: 'openai-whisper' as const,
+        providerId: 'groq-stt',
+        model: 'whisper-large-v3-turbo',
+        language: 'zh',
+      },
+    }),
+  };
+
+  process.env.GROQ_TEST_KEY = 'gsk_test_123';
+  try {
+    const res = await transcribeAudio(
+      store,
+      { audioBase64: Buffer.from('fake-ogg').toString('base64'), mimeType: 'audio/ogg' },
+      fakeFetch,
+    );
+    assert.equal(res.protocol, 'openai-whisper');
+    assert.equal(res.model, 'whisper-large-v3-turbo');
+    assert.equal(res.text, '来自 Whisper 的语音转写');
+    assert.equal(capturedUrl, 'https://api.groq.com/openai/v1/audio/transcriptions');
+    assert.equal(capturedAuth, 'Bearer gsk_test_123');
+
+    const probe = await testVoiceSttConnection(store.config(), {}, fakeFetch);
+    assert.equal(probe.ok, true);
+    assert.equal(probe.protocol, 'openai-whisper');
+    assert.equal(probe.model, 'whisper-large-v3-turbo');
+  } finally {
+    delete process.env.GROQ_TEST_KEY;
+  }
 });

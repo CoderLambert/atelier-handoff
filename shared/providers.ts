@@ -1,7 +1,7 @@
 /**
  * @file 定义多 ProviderEndpoint 与独立联网搜索配置契约、协议枚举及端点安全校验。
  * @implementation 支持 Anthropic Messages、DeepSeek、OpenAI Chat/Responses 与 Google Gemini 协议、多鉴权方式、模型发现模式及独立搜索配置（SearXNG/Tavily/Brave/自动/模型托管），确保外网端点强制 HTTPS 且不含内嵌凭据。
- * @updated 2026-12-01T19:22:00-08:00
+ * @updated 2026-12-02T23:55:00-06:00
  */
 import { z } from 'zod';
 
@@ -151,4 +151,34 @@ export function parseProviderModelRef(
   const upstreamModelId = modelId.slice(separator + 1);
   if (!upstreamModelId || !providerIds.has(providerId)) return undefined;
   return { providerId, upstreamModelId };
+}
+
+export const voiceSttProtocols = ['auto', 'google-gemini', 'openai-whisper'] as const;
+export type VoiceSttProtocol = (typeof voiceSttProtocols)[number];
+
+export const voiceSttConfigSchema = z.object({
+  protocol: z.enum(voiceSttProtocols).default('auto'),
+  providerId: providerEndpointIdSchema.optional(),
+  baseUrl: z
+    .string()
+    .trim()
+    .url()
+    .max(2048)
+    .refine(
+      isSafeProviderEndpointUrl,
+      'Remote STT endpoints must use HTTPS without embedded credentials or query strings.',
+    )
+    .optional(),
+  model: z.string().trim().min(1).max(200).regex(/^\S+$/u).optional(),
+  language: z.string().trim().min(1).max(32).regex(/^[a-zA-Z0-9_-]+$/u).optional(),
+});
+
+export type VoiceSttConfig = z.infer<typeof voiceSttConfigSchema>;
+
+export interface VoiceSttTestResult {
+  ok: boolean;
+  protocol?: string;
+  model?: string;
+  latencyMs: number;
+  message?: string;
 }
