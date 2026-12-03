@@ -206,7 +206,24 @@ export function useQuickActions({
       if (!check.ok) return false;
 
       if (action.target.kind === 'panel') {
-        handlers.openPanel(action.target.panelId, action.target.tab);
+        const { panelId, tab, panelAction } = action.target;
+        if (panelAction && typeof window !== 'undefined') {
+          (
+            window as Window & {
+              __atelierPendingPanelAction?: { panelId: string; action: string; expiresAt: number };
+            }
+          ).__atelierPendingPanelAction = {
+            panelId,
+            action: panelAction,
+            expiresAt: Date.now() + 5000,
+          };
+        }
+        handlers.openPanel(panelId, tab);
+        if (panelAction && typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('atelier:panel-action', { detail: { panelId, action: panelAction } }),
+          );
+        }
         return true;
       }
 

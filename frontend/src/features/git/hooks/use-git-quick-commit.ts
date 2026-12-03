@@ -64,6 +64,35 @@ export function useGitQuickCommit({
     setOpen(true);
   }, [stagedCount]);
 
+  useEffect(() => {
+    const consumePending = () => {
+      const win = window as Window & {
+        __atelierPendingPanelAction?: { panelId: string; action: string; expiresAt: number };
+      };
+      const pending = win.__atelierPendingPanelAction;
+      if (
+        pending &&
+        pending.panelId === 'atelier.git' &&
+        pending.action === 'ai-commit' &&
+        pending.expiresAt > Date.now()
+      ) {
+        delete win.__atelierPendingPanelAction;
+        start();
+      }
+    };
+    consumePending();
+    const onPanelAction = (event: Event) => {
+      const detail = (event as CustomEvent<{ panelId?: string; action?: string } | undefined>).detail;
+      if (detail?.panelId === 'atelier.git' && detail?.action === 'ai-commit') {
+        const win = window as Window & { __atelierPendingPanelAction?: unknown };
+        delete win.__atelierPendingPanelAction;
+        start();
+      }
+    };
+    window.addEventListener('atelier:panel-action', onPanelAction);
+    return () => window.removeEventListener('atelier:panel-action', onPanelAction);
+  }, [start]);
+
   const close = useCallback(() => {
     setValidationError(null);
     setOpen(false);

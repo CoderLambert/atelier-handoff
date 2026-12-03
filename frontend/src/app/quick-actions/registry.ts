@@ -21,7 +21,7 @@ export type QuickActionCondition =
 export type QuickActionGroup = 'automation' | 'git' | 'tools';
 
 export type QuickActionTarget =
-  | { kind: 'panel'; panelId: string; tab?: 'files' | 'history' | 'worktrees' }
+  | { kind: 'panel'; panelId: string; tab?: 'files' | 'history' | 'worktrees'; panelAction?: string }
   | { kind: 'schedule-run'; taskId: string }
   | { kind: 'view'; view: 'chat' | 'schedules' | 'extensions' | 'agents' | 'settings' };
 
