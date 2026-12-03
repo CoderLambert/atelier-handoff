@@ -1,7 +1,7 @@
 /**
  * @file 提供消息通道绑定、会话路由和派发的 HTTP 接口。
  * @implementation 校验请求，绑定操作使用仓储，会话查询、解析、显式关联及消息派发委托运行时路由服务。
- * @updated 2026-12-02T22:25:00-06:00
+ * @updated 2026-12-02T23:32:00-06:00
  */
 import { z } from 'zod';
 import {
@@ -64,7 +64,6 @@ export function createChannelRoutes(
           items: store.channels.listBindings(channel).map((binding) => ({
             ...binding,
             mobileApproval: Boolean(store.channels.mobileApprovalRevision(binding.id)),
-            effort: store.channels.channelEffort(binding.id),
             mirrorDesktopReplies: store.channels.mirrorDesktopReplies(binding.id),
           })),
         });
@@ -109,12 +108,10 @@ export function createChannelRoutes(
       const binding = store.channels.findBinding(input.channel, input.chatId);
       if (!binding || binding.id !== input.bindingId)
         throw new AppError('NOT_FOUND', '未找到对应的通道配对绑定。', 404);
-      if (input.effort !== undefined) store.channels.setChannelEffort(binding.id, input.effort);
       if (input.mirrorDesktopReplies !== undefined)
         store.channels.setMirrorDesktopReplies(binding.id, input.mirrorDesktopReplies);
       return json(res, {
         ok: true,
-        effort: store.channels.channelEffort(binding.id),
         mirrorDesktopReplies: store.channels.mirrorDesktopReplies(binding.id),
       });
     }

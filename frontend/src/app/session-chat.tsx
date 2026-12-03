@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
  * @implementation 按会话提供草稿与稳定的操作回调，支持注入草稿首发动作，内聚停止、重试和消息分支或回退。
- * @updated 2026-11-30T15:20:00+08:00
+ * @updated 2026-12-02T23:32:00-06:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
@@ -24,7 +24,7 @@ import {
   useSendSessionMessage,
   type SendSessionMessage,
 } from '@/use-query/sessions/use-send-session-message';
-import { readDraft, submitDraft, updateDraft } from './drafts';
+import { readDraft, submitDraft, syncServerDraftControls, updateDraft } from './drafts';
 import { actions, store, useWorkspace } from './store';
 
 const ignoreTrace = () => {};
@@ -134,6 +134,30 @@ export default function SessionChat({
   const retryKeys = useRef(new Map<string, string>());
   const forkKeys = useRef(new Map<string, string>());
   const forking = useRef(false);
+
+  const serverControlsRef = useRef<{ id: string; sig: string } | null>(null);
+  useEffect(() => {
+    const sig = JSON.stringify([
+      serverDraft.model ?? null,
+      serverDraft.effort ?? null,
+      serverDraft.mode,
+      serverDraft.executionPreference ?? null,
+      serverDraft.approvalMode ?? null,
+    ]);
+    const prev = serverControlsRef.current;
+    serverControlsRef.current = { id, sig };
+    if (prev && prev.id === id && prev.sig !== sig) {
+      syncServerDraftControls(id, serverDraft);
+    }
+  }, [
+    id,
+    serverDraft,
+    serverDraft.model,
+    serverDraft.effort,
+    serverDraft.mode,
+    serverDraft.executionPreference,
+    serverDraft.approvalMode,
+  ]);
 
   const getDraft = useCallback(() => readDraft(id, serverDraft), [id, serverDraft]);
   const fallback = useMemo(getDraft, [getDraft]);

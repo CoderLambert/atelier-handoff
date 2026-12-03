@@ -1,10 +1,11 @@
 /**
  * @file 桌面端通道模块访问本地 Atelier Server HTTP API 与 SSE 事件流的客户端。
  * @implementation 携带配对头与 CSRF 令牌，提供通道会话、运行、Telegram 持久接收及控制边界和 SSE 订阅。
- * @updated 2026-12-02T22:48:00-06:00
+ * @updated 2026-12-02T23:32:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import type { Draft, ReasoningEffort } from '../../shared/types.js';
 import {
   channelActivitySchema,
   channelApprovalPreviewSchema,
@@ -349,10 +350,45 @@ export class ChannelServerClient {
     channel: ChannelId;
     chatId: string;
     bindingId: string;
-    effort?: 'low' | 'medium' | 'high' | 'max' | null;
     mirrorDesktopReplies?: boolean;
   }): Promise<void> {
     await this.requestJson<unknown>('PUT', '/api/channels/preferences', input);
+  }
+
+  async getSessionDraft(sessionId: string): Promise<Draft | null> {
+    const data = await this.requestJson<{ session?: { draft?: Draft } }>(
+      'GET',
+      `/api/sessions/${encodeURIComponent(sessionId)}`,
+    );
+    return data.session?.draft ?? null;
+  }
+
+  async updateSessionConfig(
+    sessionId: string,
+    patch: { model?: string; effort?: ReasoningEffort | null },
+  ): Promise<void> {
+    const current = await this.getSessionDraft(sessionId);
+    const base: Draft = current ?? {
+      text: '',
+      contextPaths: [],
+      attachmentIds: [],
+      extensionSelections: [],
+      mode: 'readonly',
+    };
+    const next: Draft = { ...base };
+    if (patch.model !== undefined) {
+      if (next.model !== patch.model) {
+        delete next.effort;
+      }
+      next.model = patch.model;
+    }
+    if (patch.effort !== undefined) {
+      if (patch.effort === null) delete next.effort;
+      else next.effort = patch.effort;
+    }
+    await this.requestJson<unknown>('PATCH', `/api/sessions/${encodeURIComponent(sessionId)}`, {
+      draft: next,
+    });
   }
 
   async listProjectSessions(projectId: string | null) {
@@ -381,10 +417,6 @@ export class ChannelServerClient {
       .filter((m): m is { id: string; name?: string; label?: string } => typeof m.id === 'string' && m.id.length > 0)
       .map((m) => ({ id: m.id, label: m.label || m.name || m.id }));
     return { current, models };
-  }
-
-  async updateDefaultModel(model: string): Promise<void> {
-    await this.requestJson<unknown>('PATCH', '/api/config', { model });
   }
 
   async getGitStatus(projectId: string) {

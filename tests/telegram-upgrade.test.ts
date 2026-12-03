@@ -1,7 +1,7 @@
 /**
  * @file 验证 Telegram 升级后的 HTML 渲染、统一主控面板、Gemini 语音转写与重启上线回执。
  * @implementation 使用隔离临时目录和模拟依赖测试 M1-M5 新增核心模块。
- * @updated 2026-12-02T23:16:00-06:00
+ * @updated 2026-12-02T23:32:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -112,7 +112,7 @@ test('TelegramAdapter prefers sendRichMessage for rich Markdown and falls back t
 
 test('unified /menu panel switches sessions, updates model/effort/sync, and exports git diff', async () => {
   let currentModel = 'deepseek:deepseek-chat';
-  let effort: 'low' | 'medium' | 'high' | 'max' | null = null;
+  let effort: 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | undefined = undefined;
   let mirror = true;
   let mobileApproval = true;
   let activeSessionId = 'sess-11111111';
@@ -154,7 +154,6 @@ test('unified /menu panel switches sessions, updates model/effort/sync, and expo
         username: 'owner',
         createdAt: new Date().toISOString(),
         mobileApproval,
-        effort,
         mirrorDesktopReplies: mirror,
       },
     ],
@@ -162,8 +161,21 @@ test('unified /menu panel switches sessions, updates model/effort/sync, and expo
       mobileApproval = enabled;
     },
     updateChannelPreferences: async (input) => {
-      if (input.effort !== undefined) effort = input.effort;
       if (input.mirrorDesktopReplies !== undefined) mirror = input.mirrorDesktopReplies;
+    },
+    getSessionDraft: async () => ({
+      model: currentModel,
+      effort,
+      mode: 'edit',
+    }),
+    updateSessionConfig: async (_sessionId, patch) => {
+      if (patch.model !== undefined) {
+        if (patch.model !== currentModel) effort = undefined;
+        currentModel = patch.model;
+      }
+      if (patch.effort !== undefined) {
+        effort = patch.effort ?? undefined;
+      }
     },
     listProjectSessions: async () => [
       { id: 'sess-11111111', projectId: 'proj-1', title: '当前会话', updatedAt: '2026-12-02T10:00:00Z' },
@@ -176,9 +188,6 @@ test('unified /menu panel switches sessions, updates model/effort/sync, and expo
         { id: 'google:gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
       ],
     }),
-    updateDefaultModel: async (model) => {
-      currentModel = model;
-    },
     getGitDiff: async (_pid, layer) => (layer === 'unstaged' ? 'diff --git a/a.ts b/a.ts\n+hello\n' : ''),
   };
 

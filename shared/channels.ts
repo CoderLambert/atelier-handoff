@@ -1,9 +1,10 @@
 /**
  * @file 定义外部消息通道（Telegram 等）的三端共享类型、校验契约与 IPC 通道名。
  * @implementation 使用 Zod 约束通道连接、配对、绑定、会话路由与执行模式，提供私聊要求、Token 掩码和消息分片函数。
- * @updated 2026-12-02T22:25:00-06:00
+ * @updated 2026-12-02T23:32:00-06:00
  */
 import { z } from 'zod';
+import type { Draft } from './types.js';
 
 export const channelIdSchema = z.enum(['telegram']);
 export type ChannelId = z.infer<typeof channelIdSchema>;
@@ -84,7 +85,6 @@ export const channelBindingSchema = z.strictObject({
   username: z.string().nullable(),
   createdAt: z.string(),
   mobileApproval: z.boolean().optional(),
-  effort: z.enum(['low', 'medium', 'high', 'max']).nullable().optional(),
   mirrorDesktopReplies: z.boolean().optional(),
 });
 export type ChannelBinding = z.infer<typeof channelBindingSchema>;
@@ -102,6 +102,52 @@ export function channelModeRequiresPrivateChat(mode: ChannelExecutionMode) {
 export function canConfigurePrivateTelegramMode(chatId: string) {
   return /^[1-9]\d*$/u.test(chatId);
 }
+
+export function draftToChannelExecutionMode(
+  draft: Pick<Draft, 'mode' | 'executionPreference' | 'approvalMode'>,
+): ChannelExecutionMode {
+  if (draft.mode === 'readonly') return 'readonly';
+  if (draft.approvalMode === 'automatic') return 'automatic';
+  if (draft.executionPreference === 'native-v1') return 'native';
+  return 'edit';
+}
+
+export function applyChannelExecutionModeToDraft(
+  draft: Draft,
+  mode: ChannelExecutionMode,
+): Draft {
+  if (mode === 'readonly') {
+    return {
+      ...draft,
+      mode: 'readonly',
+      executionPreference: 'project-v1',
+      approvalMode: undefined,
+    };
+  }
+  if (mode === 'automatic') {
+    return {
+      ...draft,
+      mode: 'edit',
+      executionPreference: 'project-v1',
+      approvalMode: 'automatic',
+    };
+  }
+  if (mode === 'native') {
+    return {
+      ...draft,
+      mode: 'edit',
+      executionPreference: 'native-v1',
+      approvalMode: undefined,
+    };
+  }
+  return {
+    ...draft,
+    mode: 'edit',
+    executionPreference: 'project-v1',
+    approvalMode: undefined,
+  };
+}
+
 
 const channelSessionMappingBase = z.strictObject({
   channel: channelIdSchema,
@@ -204,7 +250,6 @@ export type ChannelQueueRoute = z.infer<typeof channelQueueRouteSchema>;
 export type ChannelBoundChat = z.infer<typeof channelBoundChatSchema>;
 
 export const channelPreferencesSchema = channelBoundChatSchema.extend({
-  effort: z.enum(['low', 'medium', 'high', 'max']).nullable().optional(),
   mirrorDesktopReplies: z.boolean().optional(),
 });
 export type ChannelPreferences = z.infer<typeof channelPreferencesSchema>;

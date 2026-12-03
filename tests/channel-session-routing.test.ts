@@ -1,7 +1,7 @@
 /**
  * @file 验证 Telegram 配对、独立助手和项目会话关联。
  * @implementation 在隔离运行时验证四种执行模式、项目扩展、私聊和智能体边界、旧库升级及路由撤销。
- * @updated 2026-12-02T09:46:00-06:00
+ * @updated 2026-12-02T23:34:00-06:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -331,7 +331,7 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
       { code: 'CHANNEL_APPROVAL_STALE' },
     );
     await client.setMobileApproval({ ...boundChat, enabled: false });
-    assert.equal(await client.getMobileApproval(previewInput), null);
+    assert.deepEqual(await client.getMobileApproval(previewInput), { kind: 'desktop' });
     await client.setMobileApproval({ ...boundChat, enabled: true });
     await assert.rejects(
       client.decideMobileApproval({

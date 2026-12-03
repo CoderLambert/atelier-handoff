@@ -1,7 +1,7 @@
 /**
  * @file 处理 Telegram 统一主控面板（/menu）的 4 分类交互逻辑。
  * @implementation 收敛会话与项目、模型与权限、定时任务、研发与运维控制面，支持历史会话切换、桌面等价配置与 Git 快捷操作。
- * @updated 2026-12-02T22:30:00-06:00
+ * @updated 2026-12-02T23:32:00-06:00
  */
 import type {
   ChannelBinding,
@@ -10,6 +10,7 @@ import type {
   ChannelSessionMapping,
   ChannelSessionTarget,
 } from '../../shared/channels.js';
+import type { Draft, ReasoningEffort } from '../../shared/types.js';
 import type { MenuButton } from './types.mjs';
 
 export interface MenuCommandStore {
@@ -26,7 +27,6 @@ export interface MenuCommandStore {
     channel: ChannelId;
     chatId: string;
     bindingId: string;
-    effort?: 'low' | 'medium' | 'high' | 'max' | null;
     mirrorDesktopReplies?: boolean;
   }): Promise<void>;
   listProjectSessions?(
@@ -37,7 +37,11 @@ export interface MenuCommandStore {
     limit?: number,
   ): Promise<Array<{ role: string; text: string; createdAt?: string }>>;
   listAvailableModels?(): Promise<{ current: string; models: Array<{ id: string; label: string }> }>;
-  updateDefaultModel?(model: string): Promise<void>;
+  getSessionDraft?(sessionId: string): Promise<Pick<Draft, 'model' | 'effort' | 'mode' | 'executionPreference' | 'approvalMode'> | null>;
+  updateSessionConfig?(
+    sessionId: string,
+    patch: { model?: string; effort?: ReasoningEffort | null },
+  ): Promise<void>;
   getGitStatus?(projectId: string): Promise<{
     branch?: string;
     staged?: Array<{ path: string; status?: string }>;
@@ -65,9 +69,11 @@ const MODE_LABELS: Record<ChannelExecutionMode, string> = {
 };
 const EFFORT_LABELS: Record<string, string> = {
   default: '默认',
+  off: '关闭',
   low: '低',
   medium: '中',
   high: '高',
+  xhigh: '极高',
   max: '最高',
 };
 
@@ -232,9 +238,14 @@ export async function handleMenuAction(
       await store.updateChannelPreferences?.({ channel, chatId, bindingId, mirrorDesktopReplies });
     } else if (action.startsWith('am:eset:')) {
       const raw = action.slice('am:eset:'.length);
-      const effort =
-        raw === 'low' || raw === 'medium' || raw === 'high' || raw === 'max' ? raw : null;
-      await store.updateChannelPreferences?.({ channel, chatId, bindingId, effort });
+      const effort: ReasoningEffort | null =
+        raw === 'off' || raw === 'low' || raw === 'medium' || raw === 'high' || raw === 'xhigh' || raw === 'max'
+          ? raw
+          : null;
+      const mapping = await store.getChannelSession(channel, chatId);
+      if (mapping) {
+        await store.updateSessionConfig?.(mapping.atelierSessionId, { effort });
+      }
     } else if (action.startsWith('am:xset:')) {
       const mode = action.slice('am:xset:'.length) as ChannelExecutionMode;
       const mapping = await store.getChannelSession(channel, chatId);
@@ -259,16 +270,18 @@ export async function handleMenuAction(
       store.listBindings?.(channel) ?? Promise.resolve([]),
       store.listAvailableModels?.() ?? Promise.resolve({ current: '', models: [] }),
     ]);
+    const sessionDraft = mapping ? await store.getSessionDraft?.(mapping.atelierSessionId) : null;
     const binding = bindings.find((b) => b.id === bindingId);
     const mobileApproval = binding?.mobileApproval === true;
     const mirrorSync = binding?.mirrorDesktopReplies !== false;
-    const effort = binding?.effort ?? 'default';
+    const activeModel = sessionDraft?.model || modelInfo.current || '默认';
+    const effort = sessionDraft?.effort ?? 'default';
     const modeLabel = mapping?.targetKind === 'project' ? MODE_LABELS[mapping.executionMode] : '独立对话';
 
     return {
       replyText: [
-        '**⚙️ 模型与权限设置**',
-        `• 当前模型：\`${modelInfo.current || '默认'}\``,
+        '**⚙️ 模型与权限设置**（与桌面端当前会话实时同步）',
+        `• 当前模型：\`${activeModel}\``,
         `• 推理强度：**${EFFORT_LABELS[effort] ?? effort}**`,
         `• 执行模式：**${modeLabel}**`,
         `• 手机审批：**${mobileApproval ? '已开启' : '已关闭'}**`,
@@ -293,7 +306,13 @@ export async function handleMenuAction(
 
   if (action.startsWith('am:mdl:')) {
     const offset = Math.max(0, Number(action.slice('am:mdl:'.length)) || 0);
-    const { current, models } = (await store.listAvailableModels?.()) ?? { current: '', models: [] };
+    const [mapping, modelData] = await Promise.all([
+      store.getChannelSession(channel, chatId),
+      store.listAvailableModels?.() ?? Promise.resolve({ current: '', models: [] }),
+    ]);
+    const sessionDraft = mapping ? await store.getSessionDraft?.(mapping.atelierSessionId) : null;
+    const current = sessionDraft?.model || modelData.current;
+    const { models } = modelData;
     if (models.length === 0) {
       return {
         replyText: '暂未获取到可用模型列表，请检查网关或提供商配置。',
@@ -328,24 +347,33 @@ export async function handleMenuAction(
         menuButtons: [[{ label: '🤖 重新选择', data: 'am:mdl:0' }]],
       };
     }
-    await store.updateDefaultModel?.(picked.id);
+    const mapping = await store.getChannelSession(channel, chatId);
+    if (!mapping) {
+      return {
+        replyText: '当前尚未绑定会话，请先在「会话与项目」中选择项目或会话。',
+        menuButtons: [[{ label: '📂 会话与项目', data: 'am:cat:session' }]],
+      };
+    }
+    await store.updateSessionConfig?.(mapping.atelierSessionId, { model: picked.id });
     return {
-      replyText: `✅ 已切换默认模型为 \`${picked.id}\`。`,
+      replyText: `✅ 已将当前会话模型切换为 \`${picked.id}\`（桌面端同步生效）。`,
       menuButtons: [[{ label: '⬅️ 模型与权限', data: 'am:cat:config' }, { label: '🏠 主菜单', data: 'am:home' }]],
     };
   }
 
   if (action === 'am:eff') {
     return {
-      replyText: '**🧠 选择推理强度**（对当前私聊后续对话生效）：',
+      replyText: '**🧠 选择推理强度**（同步作用于当前会话）：',
       menuButtons: [
         [
           { label: '默认', data: 'am:eset:default' },
+          { label: '关闭', data: 'am:eset:off' },
           { label: '低', data: 'am:eset:low' },
-          { label: '中', data: 'am:eset:medium' },
         ],
         [
+          { label: '中', data: 'am:eset:medium' },
           { label: '高', data: 'am:eset:high' },
+          { label: '极高', data: 'am:eset:xhigh' },
           { label: '最高', data: 'am:eset:max' },
         ],
         [{ label: '⬅️ 返回', data: 'am:cat:config' }],

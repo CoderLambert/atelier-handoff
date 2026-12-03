@@ -1,7 +1,7 @@
 /**
  * @file 提供外部消息通道绑定与会话路由的 SQLite 仓储实现。
  * @implementation 通过 Drizzle 操作 channel_bindings 与 channel_sessions，支持按通道查询、幂等绑定、解绑和会话映射更新。
- * @updated 2026-12-02T22:25:00-06:00
+ * @updated 2026-12-02T23:32:00-06:00
  */
 import { and, asc, desc, eq, or } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -17,7 +17,6 @@ import { channelBindings, channelSessions } from '../schema/channels.js';
 import { settings } from '../schema/settings.js';
 
 const mobileApprovalKey = (bindingId: string) => `channel-mobile-approval:${bindingId}`;
-const effortKey = (bindingId: string) => `channel-effort:${bindingId}`;
 const mirrorDesktopKey = (bindingId: string) => `channel-mirror-desktop:${bindingId}`;
 
 function readSessionMapping(row: typeof channelSessions.$inferSelect): ChannelSessionMapping {
@@ -62,30 +61,6 @@ export function channelRepository(orm: BetterSQLite3Database) {
           .insert(settings)
           .values({ key, value: revision })
           .onConflictDoUpdate({ target: settings.key, set: { value: revision } })
-          .run();
-      }
-    },
-
-    channelEffort(bindingId: string): 'low' | 'medium' | 'high' | 'max' | null {
-      const value = orm
-        .select({ value: settings.value })
-        .from(settings)
-        .where(eq(settings.key, effortKey(bindingId)))
-        .get()?.value;
-      return value === 'low' || value === 'medium' || value === 'high' || value === 'max'
-        ? value
-        : null;
-    },
-
-    setChannelEffort(bindingId: string, effort: 'low' | 'medium' | 'high' | 'max' | null): void {
-      const key = effortKey(bindingId);
-      if (!effort) {
-        orm.delete(settings).where(eq(settings.key, key)).run();
-      } else {
-        orm
-          .insert(settings)
-          .values({ key, value: effort })
-          .onConflictDoUpdate({ target: settings.key, set: { value: effort } })
           .run();
       }
     },

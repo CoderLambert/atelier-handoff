@@ -1,7 +1,7 @@
 /**
  * @file 管理会话创建、归档、恢复、智能体升级和删除。
  * @implementation 在事务中按项目与草稿来源复用新会话编号。归档、恢复和删除时复核资源占用并提交状态及清理记录。
- * @updated 2026-11-30T14:20:00+08:00
+ * @updated 2026-12-02T23:32:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { channelAssistantProjectId } from '../../../shared/channels.js';
@@ -226,7 +226,16 @@ export function createSessionLifecycle({
           ? await worktrees.sessionWorkspace(session, scope)
           : undefined;
     if (update.status === 'archived') onSessionArchived?.(id);
-    if (!update.draft) store.event('session-' + id, id, 'session.updated', {});
+    const draftControlsChanged = Boolean(
+      update.draft &&
+        (update.draft.model !== prior.draft.model ||
+          update.draft.effort !== prior.draft.effort ||
+          update.draft.mode !== prior.draft.mode ||
+          update.draft.executionPreference !== prior.draft.executionPreference ||
+          update.draft.approvalMode !== prior.draft.approvalMode),
+    );
+    if (!update.draft || draftControlsChanged)
+      store.event('session-' + id, id, 'session.updated', {});
     return { session: publicSession(session), ...(workspace ? { workspace } : {}) };
   }
 
