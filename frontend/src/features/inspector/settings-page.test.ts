@@ -1,7 +1,7 @@
 /**
  * @file 验证独立设置页的模型选择、保存、布局和诊断交互。
  * @implementation 在隔离浏览器与回环配置替身中覆盖 Magpie 开关的独立保存、失败恢复和草稿保留，以及目录切换、布局校验和诊断导出。
- * @updated 2026-11-22T13:50:57+08:00
+ * @updated 2026-12-03T00:18:00-06:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -195,6 +195,7 @@ test(
       await page.getByRole('option', { name: '简体中文', exact: true }).click();
       await page.getByRole('heading', { name: '设置', exact: true }).waitFor();
       assert.equal(await manual.inputValue(), 'custom-manual');
+      await page.getByRole('tab', { name: /提供商与账号/ }).click();
       const magpieSwitch = page.getByRole('switch', { name: '允许接入 Magpie' });
       assert.equal(await magpieSwitch.isChecked(), false);
       await magpieSwitch.click();
@@ -222,6 +223,7 @@ test(
       const rightToolWidth = page.getByRole('spinbutton', { name: '右侧工具宽度', exact: true });
       await rightToolWidth.fill('720');
       await page.getByRole('button', { name: '模型与网关', exact: true }).click();
+      await page.getByRole('tab', { name: '基础与执行', exact: true }).click();
       assert.equal(await manual.inputValue(), 'custom-manual');
       await page.getByRole('combobox', { name: '网关来源', exact: true }).click();
       await page.getByRole('option', { name: '外部网关', exact: true }).click();

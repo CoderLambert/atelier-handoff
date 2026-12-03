@@ -1,7 +1,7 @@
 /**
  * @file 提供模型、任务规划、布局、快捷操作、通知和诊断设置页面。
  * @implementation 组织设置区块与访问状态，维护网关和执行偏好，并独立管理网关草稿和账号、Magpie 保存状态。
- * @updated 2026-12-02T23:57:00-06:00
+ * @updated 2026-12-03T00:18:00-06:00
  */
 import { useUiTranslation, getTranslator, useUiLanguage } from '@/i18n';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -29,6 +29,7 @@ import { magpieModelPrefix } from '@shared/types';
 import type { ConfigInfo } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select,
   SelectContent,
@@ -400,6 +401,7 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
   const [modelOpen, setModelOpen] = useState(false);
   const hasEnabledProviders = (initial.config.providers ?? []).some((provider) => provider.enabled);
   const [gatewayExpanded, setGatewayExpanded] = useState(() => !hasEnabledProviders);
+  const [gatewayTab, setGatewayTab] = useState<'general' | 'providers' | 'capabilities'>('general');
   const [limitExecution, setLimitExecution] = useState(initial.config.limitExecution ?? false);
   const [maxTurns, setMaxTurns] = useState(String(initial.config.maxTurns));
   const [timeoutMs, setTimeoutMs] = useState(String(initial.config.timeoutMs));
@@ -476,10 +478,62 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
     }
   }
 
+  const enabledProviderCount = (initial.config.providers ?? []).filter((p) => p.enabled !== false).length;
+  const searchModeSummary = initial.config.webSearch?.provider ?? 'auto';
+  const voiceModeSummary = initial.config.voiceStt?.protocol ?? 'auto';
+
   return (
     <div className="settings-form">
-      {usingBundled && bundled ? <BundledAccountCard bundled={bundled} /> : null}
-      <form className="settings-form" onSubmit={(event) => void submit(event)} noValidate>
+      <div className="settings-gateway-overview" role="region" aria-label={t('settings.gatewayConnection')}>
+        <button
+          type="button"
+          className="settings-gateway-pill"
+          onClick={() => setGatewayTab('general')}
+        >
+          {t('settings.gatewaySummaryModel', { model: selectedModel?.displayName || model || '—' })}
+        </button>
+        <button
+          type="button"
+          className="settings-gateway-pill"
+          onClick={() => setGatewayTab('providers')}
+        >
+          {t('settings.gatewaySummaryProviders', { count: enabledProviderCount })}
+        </button>
+        <button
+          type="button"
+          className="settings-gateway-pill"
+          onClick={() => setGatewayTab('capabilities')}
+        >
+          {t('settings.gatewaySummarySearch', { mode: searchModeSummary })}
+        </button>
+        <button
+          type="button"
+          className="settings-gateway-pill"
+          onClick={() => setGatewayTab('capabilities')}
+        >
+          {t('settings.gatewaySummaryVoice', { mode: voiceModeSummary })}
+        </button>
+      </div>
+
+      <Tabs
+        value={gatewayTab}
+        onValueChange={(next) => setGatewayTab(next as 'general' | 'providers' | 'capabilities')}
+        variant="pill"
+        className="settings-gateway-tabs"
+      >
+        <TabsList className="settings-gateway-tabs-list">
+          <TabsTrigger value="general">{t('settings.gatewayTabGeneral')}</TabsTrigger>
+          <TabsTrigger value="providers">
+            {t('settings.gatewayTabProviders')}
+            {enabledProviderCount > 0 ? (
+              <span className="settings-gateway-tab-count">{enabledProviderCount}</span>
+            ) : null}
+          </TabsTrigger>
+          <TabsTrigger value="capabilities">{t('settings.gatewayTabCapabilities')}</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="general" className="settings-gateway-tab-panel">
+          <form className="settings-form" onSubmit={(event) => void submit(event)} noValidate>
         <fieldset className="settings-form-section" disabled={formBusy}>
           <legend>{t('settings.defaultModel')}</legend>
           {magpieModelDisabled ? (
@@ -870,25 +924,38 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
             {mutation.isPending ? t('settings.savingAndChecking') : t('settings.save')}
           </Button>
         </div>
-      </form>
-      <ProvidersSettingsCard
-        magpieEnabled={magpieEnabled}
-        magpieUnavailable={Boolean(
-          magpieEnabled && catalog.data?.discovery.magpie?.status === 'unavailable',
-        )}
-        providers={initial.config.providers ?? []}
-        providerSecrets={initial.providerSecrets}
-        discovery={catalog.data?.discovery.providers}
-      />
-      <WebSearchSettingsCard
-        webSearch={initial.config.webSearch}
-        webSearchSecrets={initial.webSearchSecrets}
-      />
-      <VoiceSttSettingsCard
-        voiceStt={initial.config.voiceStt}
-        voiceSttSecret={initial.voiceSttSecret}
-        providers={initial.config.providers ?? []}
-      />
+          </form>
+        </TabsContent>
+
+        <TabsContent value="providers" className="settings-gateway-tab-panel">
+          <div className="settings-form">
+            <ProvidersSettingsCard
+              magpieEnabled={magpieEnabled}
+              magpieUnavailable={Boolean(
+                magpieEnabled && catalog.data?.discovery.magpie?.status === 'unavailable',
+              )}
+              providers={initial.config.providers ?? []}
+              providerSecrets={initial.providerSecrets}
+              discovery={catalog.data?.discovery.providers}
+            />
+            {usingBundled && bundled ? <BundledAccountCard bundled={bundled} /> : null}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="capabilities" className="settings-gateway-tab-panel">
+          <div className="settings-form">
+            <WebSearchSettingsCard
+              webSearch={initial.config.webSearch}
+              webSearchSecrets={initial.webSearchSecrets}
+            />
+            <VoiceSttSettingsCard
+              voiceStt={initial.config.voiceStt}
+              voiceSttSecret={initial.voiceSttSecret}
+              providers={initial.config.providers ?? []}
+            />
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
