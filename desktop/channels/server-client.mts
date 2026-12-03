@@ -1,7 +1,7 @@
 /**
  * @file 桌面端通道模块访问本地 Atelier Server HTTP API 与 SSE 事件流的客户端。
  * @implementation 携带配对头与 CSRF 令牌，提供通道会话、运行、Telegram 持久接收及控制边界和 SSE 订阅。
- * @updated 2026-12-02T23:42:00-06:00
+ * @updated 2026-12-02T23:47:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -424,10 +424,25 @@ export class ChannelServerClient {
   }
 
   async getRecentMessages(sessionId: string, limit = 8) {
-    const data = await this.requestJson<{
-      messages?: Array<{ role: string; text: string; createdAt?: string }>;
-    }>('GET', `/api/sessions/${encodeURIComponent(sessionId)}/messages?limit=${limit}`);
-    return data.messages ?? [];
+    type PageShape = {
+      items?: Array<{ role: string; text: string; createdAt?: string }>;
+      total?: number;
+      nextOffset?: number | null;
+    };
+    const safeLimit = Math.max(1, Math.min(200, limit));
+    const first = await this.requestJson<PageShape>(
+      'GET',
+      `/api/sessions/${encodeURIComponent(sessionId)}/messages?limit=${safeLimit}`,
+    );
+    if (first.nextOffset !== null && first.nextOffset !== undefined && typeof first.total === 'number') {
+      const tailOffset = Math.max(0, first.total - safeLimit);
+      const tail = await this.requestJson<PageShape>(
+        'GET',
+        `/api/sessions/${encodeURIComponent(sessionId)}/messages?offset=${tailOffset}&limit=${safeLimit}`,
+      );
+      return tail.items ?? [];
+    }
+    return (first.items ?? []).slice(-safeLimit);
   }
 
   async listAvailableModels(): Promise<{ current: string; models: Array<{ id: string; label: string }> }> {
@@ -598,10 +613,19 @@ export class ChannelServerClient {
   }
 
   async getAssistantText(sessionId: string, runId: string): Promise<string> {
-    const data = await this.requestJson<unknown>(
-      'GET',
-      `/api/sessions/${encodeURIComponent(sessionId)}/messages?limit=200`,
-    );
+    const fetchPage = async (offset: number) =>
+      (await this.requestJson<{
+        items?: unknown[];
+        total?: number;
+        nextOffset?: number | null;
+      }>(
+        'GET',
+        `/api/sessions/${encodeURIComponent(sessionId)}/messages?offset=${offset}&limit=200`,
+      ));
+    let data = await fetchPage(0);
+    if (data.nextOffset !== null && data.nextOffset !== undefined && typeof data.total === 'number') {
+      data = await fetchPage(Math.max(0, data.total - 200));
+    }
     const parsed = messagesListResponseSchema.parse(data);
     return parsed.items
       .filter((item) => item.runId === runId && item.role === 'assistant')
