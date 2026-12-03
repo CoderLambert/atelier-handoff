@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台的有效网关配置、连接探测和模型目录。
  * @implementation 合并持久配置与宿主托管地址，跟踪 Magpie 发现的取消状态，并随运行时释放登录进程。
- * @updated 2026-12-03T23:10:00+08:00
+ * @updated 2026-12-03T23:50:00+08:00
  */
 import {
   AppError,
@@ -36,7 +36,12 @@ import {
   WEB_SEARCH_SECRET_KEYS,
   type ProviderSecretStore,
 } from '../providers/secret-store.js';
-import { testVoiceSttConnection } from '../voice/transcribe.js';
+import {
+  isVoiceSttCompatibleProvider,
+  listVoiceSttProviders,
+  sttProtocolForProvider,
+  testVoiceSttConnection,
+} from '../voice/transcribe.js';
 
 interface GatewaySettings {
   config(): AppConfig;
@@ -162,6 +167,7 @@ export function createGatewayService({
       providerSecrets: providerSecrets?.statusMap((config.providers ?? []).map((p) => p.id)) ?? {},
       webSearchSecrets: providerSecrets?.webSearchStatusMap() ?? { tavily: false, brave: false },
       voiceSttSecret: providerSecrets?.hasVoiceSttSecret() ?? false,
+      voiceSttProviders: listVoiceSttProviders(config),
       hostedSearchProviders: listHostedSearchProviders(config),
       ...(gateway
         ? { managedGateway: { ...gateway, externalGateway: settings.config().gateway } }
@@ -196,6 +202,27 @@ export function createGatewayService({
       const parsed = voiceSttConfigSchema.safeParse(changes.voiceStt);
       if (!parsed.success) {
         throw new AppError('INVALID_VOICE_STT', '语音识别配置无效，请检查地址与模型格式。');
+      }
+      if (parsed.data.providerId) {
+        const nextProviders = changes.providers ?? effectiveConfig().providers ?? [];
+        const linked = nextProviders.find(
+          (entry) => entry.id === parsed.data.providerId && entry.enabled !== false,
+        );
+        if (!linked || !isVoiceSttCompatibleProvider(linked)) {
+          throw new AppError(
+            'INVALID_VOICE_STT',
+            `语音识别提供方「${parsed.data.providerId}」不存在、已停用或不支持语音识别协议。`,
+          );
+        }
+        if (
+          parsed.data.protocol !== 'auto' &&
+          parsed.data.protocol !== sttProtocolForProvider(linked)
+        ) {
+          throw new AppError(
+            'INVALID_VOICE_STT',
+            `语音识别协议与提供方「${linked.name}」支持的协议不一致。`,
+          );
+        }
       }
       changes.voiceStt = {
         protocol: parsed.data.protocol,

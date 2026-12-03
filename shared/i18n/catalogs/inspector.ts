@@ -609,6 +609,14 @@ export const inspector = {
   'settings.voiceSttTestUnknownError': ['未知错误', 'Unknown error'],
   'settings.voiceSttLinkedProvider': ['复用已有模型提供商（可选）', 'Reuse existing provider (optional)'],
   'settings.voiceSttLinkedProviderNone': ['不绑定（使用下方自定义配置或自动匹配）', 'None (use custom settings or auto-match)'],
+  'settings.voiceSttLinkedProviderHint': [
+    '仅列出实现了语音转写协议的已启用提供商（Google Gemini 或 OpenAI 兼容 Whisper）；Anthropic、DeepSeek 等聊天协议不支持语音识别，不会出现在这里。',
+    'Only enabled providers implementing a transcription protocol (Google Gemini or OpenAI-compatible Whisper) are listed; chat-only protocols such as Anthropic or DeepSeek do not support STT and never appear here.',
+  ],
+  'settings.voiceSttLinkedProviderStale': [
+    '已绑定的提供商「{{provider}}」已停用或不支持语音识别，请重新选择或改为「不绑定」。',
+    'The linked provider "{{provider}}" is disabled or does not support speech recognition. Pick another provider or choose the unlinked option.',
+  ],
   'settings.voiceSttModel': ['语音模型（可选）', 'Speech model (optional)'],
   'settings.voiceSttModelPlaceholderGemini': [
     '留空默认 gemini-2.5-flash',

@@ -40,8 +40,15 @@ export interface ConfigInfo {
   providerSecrets?: Record<string, boolean>;
   webSearchSecrets?: Partial<Record<WebSearchSecretProvider, boolean>>;
   voiceSttSecret?: boolean;
+  voiceSttProviders?: VoiceSttProviderEntry[];
   hostedSearchProviders?: HostedSearchProviderEntry[];
   managedGateway?: { configPath: string; accountPresent: boolean; externalGateway: string };
+}
+
+export interface VoiceSttProviderEntry {
+  id: string;
+  name: string;
+  protocol: string;
 }
 
 export interface Bootstrap extends ConfigInfo {

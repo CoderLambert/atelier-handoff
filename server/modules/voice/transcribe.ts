@@ -1,10 +1,16 @@
 /**
  * @file 通用多协议语音转文字（STT）模块，支持 Google Gemini 与 OpenAI 兼容音频转写协议。
- * @implementation 按全局 AppConfig.voiceStt（自动 / Gemini / OpenAI 兼容 Whisper）解析端点与密钥，支持复用已有模型提供商或独立 0600 密钥，并提供连通性探测。
- * @updated 2026-12-02T23:54:00-06:00
+ * @implementation 按全局 AppConfig.voiceStt（自动 / Gemini / OpenAI 兼容 Whisper）解析端点与密钥，仅允许绑定实现了对应音频协议的模型提供商，支持复用已有模型提供商或独立 0600 密钥，并提供连通性探测与可用提供商清单。
+ * @updated 2026-12-03T23:50:00+08:00
  */
 import { AppError } from '../../../shared/errors.js';
-import type { AppConfig, ProviderEndpoint, VoiceSttConfig, VoiceSttTestResult } from '../../../shared/types.js';
+import type {
+  AppConfig,
+  ProviderEndpoint,
+  VoiceSttConfig,
+  VoiceSttProtocol,
+  VoiceSttTestResult,
+} from '../../../shared/types.js';
 import type { Store } from '../../store.js';
 import { resolveProviderToken } from '../providers/resolver.js';
 import { getStoredProviderSecret, VOICE_STT_SECRET_KEY } from '../providers/secret-store.js';
@@ -56,8 +62,60 @@ function findConfiguredProvider(
   return providers.find((p) => p.id === providerId && p.enabled !== false);
 }
 
-function inferProtocolFromProvider(provider: ProviderEndpoint): 'google-gemini' | 'openai-whisper' {
-  return provider.protocol === 'google-gemini' ? 'google-gemini' : 'openai-whisper';
+export type VoiceSttWireProtocol = Exclude<VoiceSttProtocol, 'auto'>;
+
+/**
+ * Provider protocols that actually implement an audio transcription API. Chat-only protocols
+ * (anthropic-messages, deepseek) must never appear in the STT provider picker.
+ */
+const STT_COMPATIBLE_PROTOCOLS = new Set<ProviderEndpoint['protocol']>([
+  'google-gemini',
+  'openai-responses',
+  'openai-chat',
+]);
+
+export function isVoiceSttCompatibleProvider(provider: ProviderEndpoint): boolean {
+  return STT_COMPATIBLE_PROTOCOLS.has(provider.protocol);
+}
+
+export function sttProtocolForProvider(provider: ProviderEndpoint): VoiceSttWireProtocol {
+  if (provider.protocol === 'google-gemini') return 'google-gemini';
+  if (provider.protocol === 'openai-responses' || provider.protocol === 'openai-chat') {
+    return 'openai-whisper';
+  }
+  throw new AppError(
+    'STT_UNAVAILABLE',
+    `模型提供方「${provider.name}」使用 ${provider.protocol} 协议，不支持语音识别；请选择 Google Gemini 或 OpenAI 兼容（Whisper）提供方。`,
+    400,
+  );
+}
+
+export interface VoiceSttProviderEntry {
+  id: string;
+  name: string;
+  protocol: ProviderEndpoint['protocol'];
+}
+
+function providerHasUsableAuth(provider: ProviderEndpoint): boolean {
+  if (provider.authScheme === 'none') return true;
+  return resolveProviderToken(provider).length > 0;
+}
+
+/**
+ * Single source of truth for the STT provider picker: enabled providers whose protocol implements
+ * audio transcription and whose credentials are currently usable. The UI must not re-derive this.
+ */
+export function listVoiceSttProviders(
+  config: Pick<AppConfig, 'providers'>,
+): VoiceSttProviderEntry[] {
+  return (config.providers ?? [])
+    .filter(
+      (provider) =>
+        provider.enabled !== false &&
+        isVoiceSttCompatibleProvider(provider) &&
+        providerHasUsableAuth(provider),
+    )
+    .map((provider) => ({ id: provider.id, name: provider.name, protocol: provider.protocol }));
 }
 
 export function resolveVoiceSttTarget(
@@ -71,10 +129,40 @@ export function resolveVoiceSttTarget(
       ? (options.secretOverride?.trim() ?? '')
       : (getStoredProviderSecret(VOICE_STT_SECRET_KEY)?.trim() ?? '');
   const linkedProvider = findConfiguredProvider(providers, stt.providerId);
+  if (stt.providerId) {
+    if (!linkedProvider) {
+      throw new AppError(
+        'STT_UNAVAILABLE',
+        `语音识别绑定的模型提供方「${stt.providerId}」不存在或已停用，请在「设置 → 语音识别（STT）」重新选择。`,
+        400,
+      );
+    }
+    if (!isVoiceSttCompatibleProvider(linkedProvider)) {
+      throw new AppError(
+        'STT_UNAVAILABLE',
+        `模型提供方「${linkedProvider.name}」使用 ${linkedProvider.protocol} 协议，不提供语音识别接口；请改选 Google Gemini 或 OpenAI 兼容（Whisper）提供方，或选择「不绑定」使用自定义地址。`,
+        400,
+      );
+    }
+    const linkedWireProtocol = sttProtocolForProvider(linkedProvider);
+    if (stt.protocol !== 'auto' && stt.protocol !== linkedWireProtocol) {
+      throw new AppError(
+        'STT_UNAVAILABLE',
+        `语音识别协议（${stt.protocol}）与绑定提供方「${linkedProvider.name}」支持的协议（${linkedWireProtocol}）不一致，请统一后重试。`,
+        400,
+      );
+    }
+  }
   const envModel = process.env.ATELIER_STT_MODEL?.trim();
   const language = stt.language?.trim() || undefined;
 
-  const resolveGemini = (preferredProvider?: ProviderEndpoint): ResolvedVoiceSttTarget | null => {
+  const resolveGemini = (
+    preferredProvider?: ProviderEndpoint,
+    options: { useCustomBaseUrl?: boolean } = {},
+  ): ResolvedVoiceSttTarget | null => {
+    // In auto fallback, a custom baseUrl belongs to the user's OpenAI-compatible setup and must
+    // never leak into a Gemini-protocol target; a linked provider always owns its endpoint.
+    const useCustomBaseUrl = options.useCustomBaseUrl ?? true;
     const provider =
       preferredProvider ??
       providers.find((p) => p.protocol === 'google-gemini' && Boolean(resolveProviderToken(p)));
@@ -85,7 +173,7 @@ export function resolveVoiceSttTarget(
       process.env.GOOGLE_API_KEY?.trim() ||
       '';
     const baseUrl = trimTrailingSlash(
-      stt.baseUrl || provider?.baseUrl || DEFAULT_GEMINI_BASE,
+      (useCustomBaseUrl ? stt.baseUrl : undefined) || provider?.baseUrl || DEFAULT_GEMINI_BASE,
     );
     if (!apiKey && !isLocalEndpoint(baseUrl)) return null;
     const model = (
@@ -97,7 +185,11 @@ export function resolveVoiceSttTarget(
     return { protocol: 'google-gemini', apiKey, baseUrl, model, language };
   };
 
-  const resolveOpenAiWhisper = (preferredProvider?: ProviderEndpoint): ResolvedVoiceSttTarget | null => {
+  const resolveOpenAiWhisper = (
+    preferredProvider?: ProviderEndpoint,
+    options: { useCustomBaseUrl?: boolean } = {},
+  ): ResolvedVoiceSttTarget | null => {
+    const useCustomBaseUrl = options.useCustomBaseUrl ?? true;
     const provider =
       preferredProvider ??
       providers.find(
@@ -111,7 +203,7 @@ export function resolveVoiceSttTarget(
       process.env.OPENAI_API_KEY?.trim() ||
       '';
     const baseUrl = trimTrailingSlash(
-      stt.baseUrl || provider?.baseUrl || DEFAULT_OPENAI_BASE,
+      (useCustomBaseUrl ? stt.baseUrl : undefined) || provider?.baseUrl || DEFAULT_OPENAI_BASE,
     );
     if (!apiKey && !isLocalEndpoint(baseUrl)) return null;
     const model = stt.model || envModel || DEFAULT_OPENAI_MODEL;
@@ -138,17 +230,18 @@ export function resolveVoiceSttTarget(
     );
   }
 
-  // auto mode: linked provider first, then enabled Gemini, then enabled OpenAI-compatible, then env keys
+  // auto mode: linked provider first (guaranteed STT-compatible by the upfront validation),
+  // then enabled Gemini, then enabled OpenAI-compatible, then env keys
   if (linkedProvider) {
-    const inferred = inferProtocolFromProvider(linkedProvider);
+    const inferred = sttProtocolForProvider(linkedProvider);
     const target =
       inferred === 'google-gemini'
-        ? resolveGemini(linkedProvider)
-        : resolveOpenAiWhisper(linkedProvider);
+        ? resolveGemini(linkedProvider, { useCustomBaseUrl: false })
+        : resolveOpenAiWhisper(linkedProvider, { useCustomBaseUrl: false });
     if (target) return target;
   }
 
-  const geminiTarget = resolveGemini();
+  const geminiTarget = resolveGemini(undefined, { useCustomBaseUrl: false });
   if (geminiTarget) return geminiTarget;
 
   const openAiTarget = resolveOpenAiWhisper();

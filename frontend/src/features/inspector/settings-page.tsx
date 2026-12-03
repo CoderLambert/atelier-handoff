@@ -952,7 +952,7 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
             <VoiceSttSettingsCard
               voiceStt={initial.config.voiceStt}
               voiceSttSecret={initial.voiceSttSecret}
-              providers={initial.config.providers ?? []}
+              sttProviders={initial.voiceSttProviders ?? []}
             />
           </div>
         </TabsContent>

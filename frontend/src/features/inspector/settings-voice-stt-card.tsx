@@ -1,16 +1,12 @@
 /**
  * @file 提供设置页「模型与网关」下的通用语音识别（STT）配置卡片。
- * @implementation 支持自动、Google Gemini 与 OpenAI 兼容 Whisper 协议切换，采用单行工具栏与分组双列呼吸感表单布局，可复用已有模型提供商或配置独立地址、0600 密钥、模型与语言提示，并支持一键测试连接。
- * @updated 2026-12-03T00:32:00-06:00
+ * @implementation 支持自动、Google Gemini 与 OpenAI 兼容 Whisper 协议切换，采用单行工具栏与分组双列呼吸感表单布局；提供商下拉只展示服务端确认具备语音转写协议的已启用项，聊天类提供商（Anthropic/DeepSeek 等）不会出现，并对历史失效绑定给出显式告警。
+ * @updated 2026-12-03T23:50:00+08:00
  */
 import { useId, useState, type FormEvent } from 'react';
 import { AlertCircle, Check, ChevronDown, ChevronRight, Loader2, Wifi } from 'lucide-react';
-import {
-  voiceSttConfigSchema,
-  type ProviderEndpoint,
-  type VoiceSttConfig,
-  type VoiceSttProtocol,
-} from '@shared/types';
+import { voiceSttConfigSchema, type VoiceSttConfig, type VoiceSttProtocol } from '@shared/types';
+import type { VoiceSttProviderEntry } from '@/api/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,17 +22,22 @@ import { useUiTranslation } from '@/i18n';
 import { useTestVoiceStt } from '@/use-query/settings/use-test-voice-stt';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
 import { errorMessage } from './shared';
+import {
+  CUSTOM_STT_PROVIDER_VALUE,
+  filterVoiceSttProviders,
+  isStaleVoiceSttProvider,
+} from './voice-stt-options';
 
-const CUSTOM_PROVIDER_VALUE = '__custom__';
+const CUSTOM_PROVIDER_VALUE = CUSTOM_STT_PROVIDER_VALUE;
 
 export function VoiceSttSettingsCard({
   voiceStt,
   voiceSttSecret,
-  providers,
+  sttProviders,
 }: {
   voiceStt?: VoiceSttConfig;
   voiceSttSecret?: boolean;
-  providers: ProviderEndpoint[];
+  sttProviders: VoiceSttProviderEntry[];
 }) {
   const { t } = useUiTranslation('inspector');
   const id = useId();
@@ -58,7 +59,8 @@ export function VoiceSttSettingsCard({
   const [validationError, setValidationError] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
 
-  const enabledProviders = providers.filter((p) => p.enabled !== false);
+  const visibleProviders = filterVoiceSttProviders(sttProviders, protocol);
+  const staleLinkedProvider = isStaleVoiceSttProvider(voiceStt?.providerId, sttProviders);
   const showDetails = expanded || protocol !== 'auto';
 
   function buildValidatedDraft(nextProtocolOverride?: VoiceSttProtocol): {
@@ -263,7 +265,7 @@ export function VoiceSttSettingsCard({
                       <SelectItem value={CUSTOM_PROVIDER_VALUE}>
                         {t('settings.voiceSttLinkedProviderNone')}
                       </SelectItem>
-                      {enabledProviders.map((item) => (
+                      {visibleProviders.map((item) => (
                         <SelectItem key={item.id} value={item.id}>
                           {item.name} ({item.protocol})
                         </SelectItem>
@@ -271,6 +273,17 @@ export function VoiceSttSettingsCard({
                     </SelectGroup>
                   </SelectContent>
                 </Select>
+                <span className="text-xs text-muted-foreground">
+                  {t('settings.voiceSttLinkedProviderHint')}
+                </span>
+                {staleLinkedProvider ? (
+                  <span className="flex items-center gap-1.5 text-xs text-destructive" role="alert">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {t('settings.voiceSttLinkedProviderStale', {
+                      provider: voiceStt?.providerId ?? '',
+                    })}
+                  </span>
+                ) : null}
               </div>
 
               <div className="flex flex-col gap-1.5">
