@@ -1,7 +1,7 @@
 /**
  * @file 桌面端通道模块访问本地 Atelier Server HTTP API 与 SSE 事件流的客户端。
  * @implementation 携带配对头与 CSRF 令牌，提供通道会话、运行、Telegram 持久接收及控制边界和 SSE 订阅。
- * @updated 2026-12-02T23:32:00-06:00
+ * @updated 2026-12-02T23:42:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -344,6 +344,31 @@ export class ChannelServerClient {
 
   async setMobileApproval(input: ChannelBoundChat & { enabled: boolean }): Promise<void> {
     await this.requestJson<unknown>('PUT', '/api/channels/approvals/settings', input);
+  }
+
+  async transcribeTelegramVoice(input: {
+    audioBase64: string;
+    mimeType: string;
+    model?: string;
+  }): Promise<{ text: string; model: string }> {
+    return await this.requestJson<{ text: string; model: string }>(
+      'POST',
+      '/api/channels/telegram/transcribe',
+      input,
+    );
+  }
+
+  async uploadSessionAttachment(
+    sessionId: string,
+    name: string,
+    contentBase64: string,
+  ): Promise<{ id: string; name: string }> {
+    const data = await this.requestJson<{ attachment: { id: string; name: string } }>(
+      'POST',
+      `/api/sessions/${encodeURIComponent(sessionId)}/attachments`,
+      { name, contentBase64 },
+    );
+    return { id: data.attachment.id, name: data.attachment.name };
   }
 
   async updateChannelPreferences(input: {

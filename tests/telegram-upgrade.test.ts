@@ -1,7 +1,7 @@
 /**
  * @file 验证 Telegram 升级后的 HTML 渲染、统一主控面板、Gemini 语音转写与重启上线回执。
  * @implementation 使用隔离临时目录和模拟依赖测试 M1-M5 新增核心模块。
- * @updated 2026-12-02T23:32:00-06:00
+ * @updated 2026-12-02T23:42:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -13,6 +13,7 @@ import { SessionRouter } from '../desktop/channels/session-router.mjs';
 import { createRemoteRebuildController } from '../desktop/channels/remote-rebuild.mjs';
 import { formatTelegramHtml, hasRichMarkdown } from '../desktop/channels/telegram/format-html.mjs';
 import { TelegramAdapter } from '../desktop/channels/telegram/telegram-adapter.mjs';
+import { ChannelServerClient } from '../desktop/channels/server-client.mjs';
 import { transcribeVoiceWithGemini } from '../server/modules/channels/voice-transcribe.js';
 
 test('formatTelegramHtml safely converts Markdown, tables, and rules via markdown-it', () => {
@@ -336,4 +337,10 @@ test('SessionRouter routes /menu and am:* callbacks to unified menuButtons', asy
   assert.equal(res.kind, 'command');
   assert.equal(res.command, '/menu');
   assert.equal(res.menuButtons?.length, 2);
+});
+
+test('ChannelServerClient exposes transcribeTelegramVoice and uploadSessionAttachment for TelegramAdapter', () => {
+  const client = new ChannelServerClient(() => undefined);
+  assert.equal(typeof client.transcribeTelegramVoice, 'function');
+  assert.equal(typeof client.uploadSessionAttachment, 'function');
 });

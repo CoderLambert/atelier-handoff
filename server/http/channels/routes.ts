@@ -1,7 +1,7 @@
 /**
  * @file 提供消息通道绑定、会话路由和派发的 HTTP 接口。
  * @implementation 校验请求，绑定操作使用仓储，会话查询、解析、显式关联及消息派发委托运行时路由服务。
- * @updated 2026-12-02T23:32:00-06:00
+ * @updated 2026-12-02T23:42:00-06:00
  */
 import { z } from 'zod';
 import {
@@ -117,7 +117,7 @@ export function createChannelRoutes(
     }
 
     if (sub === 'telegram' && parts.length === 4 && method === 'POST') {
-      const input = await body(req);
+      const input = await body(req, channelParam === 'transcribe' ? 10_000_000 : undefined);
       if (channelParam === 'connect') {
         inbox.connect(telegramTransportSchema.parse(input));
         return json(res, { ok: true });

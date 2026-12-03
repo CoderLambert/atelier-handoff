@@ -1,7 +1,7 @@
 /**
  * @file 基于 grammY Long Polling 实现 Telegram Bot 通道适配器。
  * @implementation 用 grammY 轮询与发送；将普通私聊文本和控制边界交由运行时持久确认。
- * @updated 2026-12-02T23:15:00-06:00
+ * @updated 2026-12-02T23:42:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -424,15 +424,16 @@ export class TelegramAdapter implements ChannelAdapter {
       const isOwnerPrivate = chat.type === 'private' && Boolean(from) && from?.id === chat.id;
       const msg = ctx.message;
 
-      // Multimodal: Voice -> Gemini STT
-      if (msg.voice && isOwnerPrivate && lifecycle?.transcribeTelegramVoice) {
+      // Multimodal: Voice / Audio -> Gemini STT
+      const voiceAsset = msg.voice ?? msg.audio;
+      if (voiceAsset && isOwnerPrivate && lifecycle?.transcribeTelegramVoice) {
         const chatIdStr = String(chat.id);
         this.startTyping(chatIdStr);
         try {
-          const audio = await downloadTelegramFile(msg.voice.file_id, 6_000_000);
+          const audio = await downloadTelegramFile(voiceAsset.file_id, 6_000_000);
           const { text: transcript } = await lifecycle.transcribeTelegramVoice({
             audioBase64: audio.toString('base64'),
-            mimeType: msg.voice.mime_type || 'audio/ogg',
+            mimeType: voiceAsset.mime_type || 'audio/ogg',
           });
           await this.send(chatIdStr, `🎙️ 语音识别：${transcript}`);
           await dispatch(ctx, transcript);
