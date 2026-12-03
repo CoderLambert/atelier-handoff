@@ -354,6 +354,17 @@ export const inspector = {
     '在任务执行结束后，自动唤醒并聚焦当前工作台。',
     'Automatically bring the workbench to the foreground when tasks complete.',
   ],
+  'settings.notificationsSystem': ['系统桌面通知', 'System desktop notifications'],
+  'settings.notificationsSystemDescription': [
+    '定时脚本完成/失败，或窗口在后台时对话任务结束，弹出操作系统原生通知。',
+    'Show native OS notifications when scheduled scripts finish or background runs complete.',
+  ],
+  'settings.notificationsTestSystem': ['测试系统通知', 'Test notification'],
+  'settings.notificationsTestSystemTitle': ['Atelier 系统通知测试', 'Atelier Notification Test'],
+  'settings.notificationsTestSystemBody': [
+    '如果你看到这条弹窗，说明系统桌面通知已正常工作。',
+    'If you see this popup, native desktop notifications are working.',
+  ],
   'settings.notificationsFocusOnCompletion': ['完成时聚焦窗口', 'Focus Window on Completion'],
   'settings.notificationsFocusOnCompletionDescription': [
     '在后台或非激活状态下完成任务时，自动将应用窗口前置并聚焦会话。',

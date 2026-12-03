@@ -1,11 +1,11 @@
 /**
- * @file 聚合静态面板派生项与动态定时任务投影，并提供统一动作分发与钉选状态。
- * @implementation 复用 useSchedules 与 useRunScheduleNow 实现自动化脚本的原地一键触发，避免各业务模块手写快捷入口逻辑。
- * @updated 2026-12-03T05:10:00-06:00
+ * @file 聚合静态面板派生项与动态定时任务投影，并提供统一动作分发、执行追踪与钉选状态。
+ * @implementation 复用 useSchedules 与 useRunScheduleNow 原地触发自动化任务，并监听 SSE 完成事件实时更新运行反馈。
+ * @updated 2026-12-03T05:26:00-06:00
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Play } from 'lucide-react';
-import type { Project } from '@shared/types';
+import type { Project, RunStatus } from '@shared/types';
 import { uiI18n, useUiTranslation } from '@/i18n';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
@@ -25,26 +25,51 @@ export interface QuickActionHandlers {
 }
 
 export interface QuickActionFeedback {
-  kind: 'success' | 'error';
+  kind: 'running' | 'success' | 'error';
   text: string;
+}
+
+interface ScheduleRunEventDetail {
+  taskId?: string;
+  taskTitle?: string;
+  status?: RunStatus;
+  exitCode?: number | null;
+  durationMs?: number | null;
+  error?: string | null;
+}
+
+const SAFETY_TIMEOUT_MS = 120_000;
+
+function formatRunMeta(detail: ScheduleRunEventDetail): string {
+  const parts: string[] = [];
+  if (typeof detail.exitCode === 'number') parts.push(`退出码 ${detail.exitCode}`);
+  if (typeof detail.durationMs === 'number') {
+    parts.push(
+      detail.durationMs < 1000
+        ? `${detail.durationMs}ms`
+        : `${(detail.durationMs / 1000).toFixed(1)}s`,
+    );
+  }
+  if (detail.error) parts.push(detail.error.slice(0, 80));
+  return parts.length ? ` · ${parts.join(' · ')}` : '';
 }
 
 export function useQuickActions({
   context,
   projects,
   handlers,
-  menuOpen,
 }: {
   context: QuickActionContext;
   projects: readonly Project[];
   handlers: QuickActionHandlers;
-  menuOpen: boolean;
+  menuOpen?: boolean;
 }) {
   const { t, locale } = useUiTranslation('workbench');
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => readPinnedQuickActionIds());
   const [runningTaskIds, setRunningTaskIds] = useState<ReadonlySet<string>>(() => new Set());
   const [feedback, setFeedback] = useState<QuickActionFeedback | null>(null);
   const feedbackTimer = useRef<number | null>(null);
+  const trackedTasksRef = useRef<Map<string, { title: string; timeoutId: number }>>(new Map());
 
   const schedulesQuery = useSchedules();
   const runScheduleNow = useRunScheduleNow();
@@ -90,13 +115,74 @@ export function useQuickActions({
     [actions, pinnedIds],
   );
 
-  const showFeedback = useCallback((next: QuickActionFeedback) => {
-    setFeedback(next);
-    if (feedbackTimer.current !== null) window.clearTimeout(feedbackTimer.current);
-    feedbackTimer.current = window.setTimeout(() => {
-      setFeedback(null);
+  const dismissFeedback = useCallback(() => {
+    if (feedbackTimer.current !== null) {
+      window.clearTimeout(feedbackTimer.current);
       feedbackTimer.current = null;
-    }, 3200);
+    }
+    setFeedback(null);
+  }, []);
+
+  const showFeedback = useCallback((next: QuickActionFeedback, autoDismissMs?: number) => {
+    setFeedback(next);
+    if (feedbackTimer.current !== null) {
+      window.clearTimeout(feedbackTimer.current);
+      feedbackTimer.current = null;
+    }
+    if (autoDismissMs && autoDismissMs > 0) {
+      feedbackTimer.current = window.setTimeout(() => {
+        setFeedback(null);
+        feedbackTimer.current = null;
+      }, autoDismissMs);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onScheduleRunUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<ScheduleRunEventDetail | undefined>).detail;
+      const taskId = detail?.taskId;
+      if (!taskId) return;
+      const tracked = trackedTasksRef.current.get(taskId);
+      if (!tracked) return;
+      if (detail.status !== 'completed' && detail.status !== 'failed') return;
+
+      window.clearTimeout(tracked.timeoutId);
+      trackedTasksRef.current.delete(taskId);
+      setRunningTaskIds((prev) => {
+        if (!prev.has(taskId)) return prev;
+        const next = new Set(prev);
+        next.delete(taskId);
+        return next;
+      });
+
+      const title = detail.taskTitle || tracked.title;
+      const meta = formatRunMeta(detail);
+      if (detail.status === 'completed') {
+        showFeedback(
+          { kind: 'success', text: t('quickActions.scheduleCompleted', { title, meta }) },
+          5000,
+        );
+      } else {
+        showFeedback(
+          { kind: 'error', text: t('quickActions.scheduleFailedDetail', { title, meta }) },
+          6000,
+        );
+      }
+    };
+
+    window.addEventListener('atelier:schedule-run-updated', onScheduleRunUpdated);
+    return () => {
+      window.removeEventListener('atelier:schedule-run-updated', onScheduleRunUpdated);
+    };
+  }, [showFeedback, t]);
+
+  useEffect(() => {
+    const tracked = trackedTasksRef.current;
+    return () => {
+      if (feedbackTimer.current !== null) window.clearTimeout(feedbackTimer.current);
+      for (const entry of tracked.values()) window.clearTimeout(entry.timeoutId);
+      tracked.clear();
+    };
   }, []);
 
   const togglePin = useCallback((id: string) => {
@@ -132,27 +218,45 @@ export function useQuickActions({
       if (action.target.kind === 'schedule-run') {
         const { taskId } = action.target;
         if (runningTaskIds.has(taskId)) return false;
+
         setRunningTaskIds((prev) => new Set(prev).add(taskId));
-        try {
-          await runScheduleNow.mutateAsync(taskId);
-          showFeedback({
-            kind: 'success',
-            text: t('quickActions.scheduleTriggered', { title: action.title }),
-          });
-          return true;
-        } catch (cause) {
-          const message =
-            cause instanceof Error && cause.message
-              ? cause.message
-              : t('quickActions.scheduleFailed');
-          showFeedback({ kind: 'error', text: message });
-          return false;
-        } finally {
+        showFeedback({
+          kind: 'running',
+          text: t('quickActions.scheduleRunning', { title: action.title }),
+        });
+
+        const existing = trackedTasksRef.current.get(taskId);
+        if (existing) window.clearTimeout(existing.timeoutId);
+        const timeoutId = window.setTimeout(() => {
+          trackedTasksRef.current.delete(taskId);
           setRunningTaskIds((prev) => {
             const next = new Set(prev);
             next.delete(taskId);
             return next;
           });
+        }, SAFETY_TIMEOUT_MS);
+        trackedTasksRef.current.set(taskId, { title: action.title, timeoutId });
+
+        try {
+          await runScheduleNow.mutateAsync(taskId);
+          return true;
+        } catch (cause) {
+          const entry = trackedTasksRef.current.get(taskId);
+          if (entry) {
+            window.clearTimeout(entry.timeoutId);
+            trackedTasksRef.current.delete(taskId);
+          }
+          setRunningTaskIds((prev) => {
+            const next = new Set(prev);
+            next.delete(taskId);
+            return next;
+          });
+          const message =
+            cause instanceof Error && cause.message
+              ? cause.message
+              : t('quickActions.scheduleFailed');
+          showFeedback({ kind: 'error', text: message }, 5000);
+          return false;
         }
       }
 
@@ -168,6 +272,7 @@ export function useQuickActions({
     runningTaskIds,
     schedulesLoading: schedulesQuery.isLoading,
     feedback,
+    dismissFeedback,
     canRun,
     togglePin,
     dispatch,

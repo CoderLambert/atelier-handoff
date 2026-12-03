@@ -13,6 +13,7 @@ export const desktopUiNotificationsSchema = z.strictObject({
   completionSound: z.boolean(),
   failureSound: z.boolean(),
   focusOnCompletion: z.boolean(),
+  systemNotifications: z.boolean().default(true),
   minimizeToTrayOnClose: z.boolean().default(false),
   volume: z.number().int().min(0).max(100),
 });
@@ -24,6 +25,7 @@ export const defaultDesktopUiNotifications: DesktopUiNotifications = {
   completionSound: true,
   failureSound: true,
   focusOnCompletion: true,
+  systemNotifications: true,
   minimizeToTrayOnClose: false,
   volume: 80,
 };
@@ -52,6 +54,10 @@ export function resolveDesktopUiNotifications(value: unknown): DesktopUiNotifica
         typeof candidate.focusOnCompletion === 'boolean'
           ? candidate.focusOnCompletion
           : defaultDesktopUiNotifications.focusOnCompletion,
+      systemNotifications:
+        typeof candidate.systemNotifications === 'boolean'
+          ? candidate.systemNotifications
+          : defaultDesktopUiNotifications.systemNotifications,
       minimizeToTrayOnClose:
         typeof candidate.minimizeToTrayOnClose === 'boolean'
           ? candidate.minimizeToTrayOnClose

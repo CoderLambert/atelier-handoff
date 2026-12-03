@@ -113,6 +113,18 @@ export function notifyRunFinished(status?: RunStatus, sessionId?: string): void 
       );
     }
   }
+
+  if (
+    config.systemNotifications &&
+    typeof document !== 'undefined' &&
+    (document.visibilityState === 'hidden' || !document.hasFocus()) &&
+    (status === 'completed' || status === 'failed')
+  ) {
+    showSystemNotification(
+      status === 'completed' ? '✅ 对话任务已完成' : '❌ 对话任务执行失败',
+      status === 'completed' ? 'AI 已完成当前回复，点击返回工作台查看。' : '当前对话任务执行失败，请返回工作台查看详情。',
+    );
+  }
 }
 
 export function showSystemNotification(title: string, body: string): void {
@@ -173,6 +185,12 @@ export function notifyScheduledTaskResult(detail: {
   const body = [metaParts.join(' · '), firstLine || (succeeded ? '任务已执行完成。' : '请查看运行日志排查错误。')]
     .filter(Boolean)
     .join('\n');
+  if (inMemoryNotifications.systemNotifications) {
+    showSystemNotification(title, body);
+  }
+}
+
+export function sendTestSystemNotification(title: string, body: string): void {
   showSystemNotification(title, body);
 }
 
@@ -192,5 +210,6 @@ export function useUiNotifications() {
     setNotifications,
     updateNotifications: setUiNotifications,
     playTestSound,
+    sendTestSystemNotification,
   };
 }

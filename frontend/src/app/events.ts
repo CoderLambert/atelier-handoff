@@ -117,6 +117,9 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       if (event.type === 'artifact.created') schedule(keys.artifacts);
       if (event.type.startsWith('schedule.')) schedule(keys.schedules);
       if (event.type === 'schedule.run.updated') {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('atelier:schedule-run-updated', { detail: event.payload }));
+        }
         const payload = event.payload as
           | {
               status?: RunStatus;

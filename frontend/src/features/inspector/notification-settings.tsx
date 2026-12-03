@@ -4,7 +4,7 @@
  * @updated 2026-11-27T23:50:00+08:00
  */
 import { useId } from 'react';
-import { Volume2 } from 'lucide-react';
+import { BellRing, Volume2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -21,7 +21,7 @@ import { type SoundTheme } from '@shared/desktop-ui-notifications';
 
 export function NotificationSettings() {
   const { t } = useUiTranslation('inspector');
-  const { notifications, updateNotifications, playTestSound } = useUiNotifications();
+  const { notifications, updateNotifications, playTestSound, sendTestSystemNotification } = useUiNotifications();
   const isDesktop = typeof window !== 'undefined' && Boolean(window.atelierUiNotifications);
 
   const completionId = useId();
@@ -29,6 +29,7 @@ export function NotificationSettings() {
   const failureId = useId();
   const volumeId = useId();
   const focusId = useId();
+  const systemNotifyId = useId();
   const trayId = useId();
 
   return (
@@ -147,6 +148,35 @@ export function NotificationSettings() {
         <p className="settings-section-description">
           {t('settings.notificationsWindowGroupDescription')}
         </p>
+
+        <div className="settings-field-row">
+          <div className="settings-field-copy">
+            <label htmlFor={systemNotifyId}>{t('settings.notificationsSystem')}</label>
+            <p>{t('settings.notificationsSystemDescription')}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Switch
+              id={systemNotifyId}
+              checked={notifications.systemNotifications}
+              onCheckedChange={(checked) => updateNotifications({ systemNotifications: checked })}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() =>
+                sendTestSystemNotification(
+                  t('settings.notificationsTestSystemTitle'),
+                  t('settings.notificationsTestSystemBody'),
+                )
+              }
+            >
+              <BellRing className="size-3.5" aria-hidden="true" />
+              <span>{t('settings.notificationsTestSystem')}</span>
+            </Button>
+          </div>
+        </div>
 
         <div className="settings-field-row">
           <div className="settings-field-copy">

@@ -76,6 +76,7 @@ test('desktop notifications IPC channels and schemas validate payloads', () => {
     completionSound: true,
     failureSound: false,
     focusOnCompletion: true,
+    systemNotifications: true,
     minimizeToTrayOnClose: false,
     volume: 60,
   };
@@ -99,6 +100,7 @@ test('desktop notifications preference persists in user profile across loads', a
       completionSound: false,
       failureSound: true,
       focusOnCompletion: false,
+      systemNotifications: true,
       minimizeToTrayOnClose: true,
       volume: 45,
     };

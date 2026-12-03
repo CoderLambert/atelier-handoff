@@ -3,6 +3,7 @@
  * @implementation 复用统一的可信偏好绑定器处理通知偏好读写，并绑定窗口激活通道及对称清理函数。
  * @updated 2026-12-02T09:05:00-06:00
  */
+import { execFile } from 'node:child_process';
 import { Notification, ipcMain, type BrowserWindow } from 'electron';
 import {
   desktopUiNotificationChannels,
@@ -50,18 +51,34 @@ export function bindUiNotifications(
     return desktopWindowFocusResultSchema.parse({ focused: true });
   });
 
-  ipcMain.handle(desktopUiNotificationChannels.showSystemNotification, (event, raw) => {
+  const sendLinuxFallback = (title: string, body: string): Promise<boolean> =>
+    new Promise((resolve) => {
+      if (process.platform !== 'linux') {
+        resolve(false);
+        return;
+      }
+      execFile('notify-send', ['-a', 'Atelier', title, body], { timeout: 3000 }, (error) => {
+        resolve(!error);
+      });
+    });
+
+  ipcMain.handle(desktopUiNotificationChannels.showSystemNotification, async (event, raw) => {
     const { owner } = assertTrustedIpc(event);
     const input = desktopSystemNotificationInputSchema.parse(raw);
-    if (!Notification.isSupported()) {
-      return desktopSystemNotificationResultSchema.parse({ shown: false });
+    if (Notification.isSupported()) {
+      try {
+        const popup = new Notification({ title: input.title, body: input.body });
+        popup.on('click', () => {
+          if (!owner.isDestroyed()) focusWindow(owner);
+        });
+        popup.show();
+        return desktopSystemNotificationResultSchema.parse({ shown: true });
+      } catch {
+        // Fall through to Linux notify-send fallback.
+      }
     }
-    const popup = new Notification({ title: input.title, body: input.body });
-    popup.on('click', () => {
-      if (!owner.isDestroyed()) focusWindow(owner);
-    });
-    popup.show();
-    return desktopSystemNotificationResultSchema.parse({ shown: true });
+    const shown = await sendLinuxFallback(input.title, input.body);
+    return desktopSystemNotificationResultSchema.parse({ shown });
   });
 
   return () => {
