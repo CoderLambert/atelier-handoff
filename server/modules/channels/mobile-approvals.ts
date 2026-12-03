@@ -1,7 +1,7 @@
 /**
  * @file 为 Telegram 私聊投影和裁决版本化的单次工具审批。
  * @implementation 签名绑定配对代次、路由、运行和审批版本，支持桌面或 Telegram 发起的已绑定会话全量审批，提交时复用本地审批服务。
- * @updated 2026-12-02T09:28:00-06:00
+ * @updated 2026-12-02T22:18:00-06:00
  */
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
@@ -137,7 +137,7 @@ export function createMobileApprovals(
       if (permission.runId !== input.runId) throw staleApproval();
       const { route, command, revision } = pending(input, permission);
       if (route.routeRevision !== input.routeRevision) throw staleApproval();
-      if (!revision) return null;
+      if (!revision) return { kind: 'desktop' };
       const project =
         route.targetKind === 'project' && route.projectId
           ? store

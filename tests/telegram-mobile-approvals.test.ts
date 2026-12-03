@@ -1,7 +1,7 @@
 /**
  * @file 验证 Telegram 手机审批的展示范围、桌面发起同步投递和授权边界。
  * @implementation 使用合成命令与隔离存储检查摘要格式化、绑定身份、桌面发起审批同步与单次裁决。
- * @updated 2026-12-02T09:30:00-06:00
+ * @updated 2026-12-02T22:20:00-06:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -195,8 +195,20 @@ test('desktop-initiated run approvals in a Telegram-bound session are offered, p
     });
     const outbox = createTelegramOutbox(store, () => {});
 
-    // Disabled by default: nothing offered.
-    assert.deepEqual(outbox.listApprovals(identity), []);
+    // Disabled by default: offers a desktop-only reminder instead of staying silent.
+    const disabledOffers = outbox.listApprovals(identity);
+    assert.equal(disabledOffers.length, 1);
+    assert.deepEqual(
+      approvals.preview({
+        channel: 'telegram',
+        chatId,
+        bindingId,
+        routeRevision,
+        runId,
+        permissionId,
+      }),
+      { kind: 'desktop' },
+    );
 
     // Enable mobile approval on the private binding.
     approvals.setEnabled({ channel: 'telegram', chatId, bindingId }, true);

@@ -260,8 +260,8 @@ test('private menu registration and callback dispatch use grammY without accepti
     { text: '/projects', choice: { kind: 'project', projectId: 'demo' }, privateChat: true },
     { text: 'hello', choice: undefined, privateChat: true },
   ]);
-  const commands = ['projects', 'tasks', 'status', 'new', 'stop', 'rebuild'];
-  const suffixes = ['Projects', 'Tasks', 'Status', 'New', 'Stop', 'Rebuild'];
+  const commands = ['menu', 'status', 'stop'];
+  const suffixes = ['Menu', 'Status', 'Stop'];
   assert.deepEqual(
     requests.filter(({ method }) => method === 'setMyCommands').map(({ payload }) => payload),
     (['en', 'zh-CN'] as const).map((locale) => ({

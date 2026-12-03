@@ -1,7 +1,7 @@
 /**
  * @file 桌面端通道模块访问本地 Atelier Server HTTP API 与 SSE 事件流的客户端。
  * @implementation 携带配对头与 CSRF 令牌，提供通道会话、运行、Telegram 持久接收及控制边界和 SSE 订阅。
- * @updated 2026-12-02T08:20:00-06:00
+ * @updated 2026-12-02T22:25:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -59,6 +59,22 @@ const bootstrapSummarySchema = z.object({
       }),
     )
     .default([]),
+  sessions: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        projectId: z.string().nullable(),
+        title: z.string(),
+        status: z.string(),
+        updatedAt: z.string(),
+      }),
+    )
+    .default([]),
+  config: z
+    .object({
+      model: z.string().optional(),
+    })
+    .optional(),
 });
 const responseErrorSchema = z.object({
   error: z.object({ code: z.string().optional(), message: z.string().optional() }),
@@ -327,6 +343,98 @@ export class ChannelServerClient {
 
   async setMobileApproval(input: ChannelBoundChat & { enabled: boolean }): Promise<void> {
     await this.requestJson<unknown>('PUT', '/api/channels/approvals/settings', input);
+  }
+
+  async updateChannelPreferences(input: {
+    channel: ChannelId;
+    chatId: string;
+    bindingId: string;
+    effort?: 'low' | 'medium' | 'high' | 'max' | null;
+    mirrorDesktopReplies?: boolean;
+  }): Promise<void> {
+    await this.requestJson<unknown>('PUT', '/api/channels/preferences', input);
+  }
+
+  async listProjectSessions(projectId: string | null) {
+    const boot = await this.fetchBootstrap();
+    return boot.sessions
+      .filter((s) => s.status === 'active' && s.projectId === projectId)
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  }
+
+  async getRecentMessages(sessionId: string, limit = 8) {
+    const data = await this.requestJson<{
+      messages?: Array<{ role: string; text: string; createdAt?: string }>;
+    }>('GET', `/api/sessions/${encodeURIComponent(sessionId)}/messages?limit=${limit}`);
+    return data.messages ?? [];
+  }
+
+  async listAvailableModels(): Promise<{ current: string; models: Array<{ id: string; label: string }> }> {
+    const [boot, data] = await Promise.all([
+      this.fetchBootstrap(),
+      this.requestJson<{
+        models?: Array<{ id?: string; name?: string; label?: string }>;
+      }>('GET', '/api/models').catch(() => ({ models: [] })),
+    ]);
+    const current = boot.config?.model ?? '';
+    const models = (data.models ?? [])
+      .filter((m): m is { id: string; name?: string; label?: string } => typeof m.id === 'string' && m.id.length > 0)
+      .map((m) => ({ id: m.id, label: m.label || m.name || m.id }));
+    return { current, models };
+  }
+
+  async updateDefaultModel(model: string): Promise<void> {
+    await this.requestJson<unknown>('PATCH', '/api/config', { model });
+  }
+
+  async getGitStatus(projectId: string) {
+    return this.requestJson<{
+      branch?: string;
+      staged?: Array<{ path: string; status?: string }>;
+      unstaged?: Array<{ path: string; status?: string }>;
+      untracked?: Array<{ path: string }>;
+    }>('GET', `/api/projects/${encodeURIComponent(projectId)}/git/worktrees/${encodeURIComponent(projectId)}/status`);
+  }
+
+  async getGitDiff(projectId: string, layer: 'unstaged' | 'staged' = 'unstaged') {
+    const data = await this.requestJson<{ diff?: string; patch?: string }>(
+      'GET',
+      `/api/projects/${encodeURIComponent(projectId)}/git/worktrees/${encodeURIComponent(projectId)}/diff?layer=${layer}`,
+    );
+    return data.diff ?? data.patch ?? '';
+  }
+
+  async transcribeTelegramVoice(input: {
+    audioBase64: string;
+    mimeType: string;
+    model?: string;
+  }): Promise<{ text: string; model: string }> {
+    return this.requestJson<{ text: string; model: string }>(
+      'POST',
+      '/api/channels/telegram/transcribe',
+      input,
+    );
+  }
+
+  async uploadSessionAttachment(
+    sessionId: string,
+    name: string,
+    contentBase64: string,
+  ): Promise<{ id: string; name: string }> {
+    const data = await this.requestJson<{ attachment: { id: string; name: string } }>(
+      'POST',
+      `/api/sessions/${encodeURIComponent(sessionId)}/attachments`,
+      { name, contentBase64 },
+    );
+    return data.attachment;
+  }
+
+  async triggerQuickAiCommit(projectId: string) {
+    return this.requestJson<{ commit?: { oid?: string; subject?: string }; message?: string }>(
+      'POST',
+      `/api/projects/${encodeURIComponent(projectId)}/git/worktrees/${encodeURIComponent(projectId)}/quick-commit`,
+      { scope: 'all' },
+    );
   }
 
   async getMobileApproval(input: ChannelApprovalPreviewRequest) {

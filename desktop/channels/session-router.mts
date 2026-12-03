@@ -1,7 +1,7 @@
 /**
  * @file 解析外部通道聊天的会话路由并处理基础指令。
  * @implementation 委托运行时解析或切换会话，按当前范围处理 /new、/stop、/status，并携带路由映射转发普通消息。
- * @updated 2026-12-02T10:00:00-06:00
+ * @updated 2026-12-02T22:30:00-06:00
  */
 import { basename } from 'node:path';
 import {
@@ -12,10 +12,11 @@ import {
   type ChannelSessionTarget,
 } from '../../shared/channels.js';
 import type { ChannelSessionTranslation } from './runtime-error.mjs';
+import { buildHomeMenu, handleMenuAction, type MenuCommandStore } from './menu-commands.mjs';
 import { handleScheduleTaskAction, type ScheduleCommandStore } from './schedule-commands.mjs';
-import type { InboundMessage, ProjectButton, ProjectChoice, TaskButton } from './types.mjs';
+import type { InboundMessage, MenuButton, ProjectButton, ProjectChoice, TaskButton } from './types.mjs';
 
-export interface SessionRouterStore extends ScheduleCommandStore {
+export interface SessionRouterStore extends ScheduleCommandStore, MenuCommandStore {
   listChannelProjects?(): Promise<{ id: string; name: string }[]>;
   getChannelActivity?(
     channel: ChannelId,
@@ -33,7 +34,7 @@ export interface SessionRunHooks {
   triggerRebuild?(channel: ChannelId, chatId: string): Promise<string>;
 }
 
-const localCommands = ['/projects', '/tasks', '/status', '/new', '/stop', '/rebuild'] as const;
+const localCommands = ['/menu', '/projects', '/sessions', '/tasks', '/status', '/new', '/stop', '/rebuild', '/git'] as const;
 type LocalCommand = (typeof localCommands)[number];
 const projectPageSize = 8;
 
@@ -44,6 +45,8 @@ export type SessionRouteResult =
       replyText: string;
       buttons?: ProjectButton[];
       taskButtons?: TaskButton[][];
+      menuButtons?: MenuButton[][];
+      document?: { filename: string; content: string; caption?: string };
     }
   | { kind: 'forward'; mapping: ChannelSessionMapping; text: string };
 

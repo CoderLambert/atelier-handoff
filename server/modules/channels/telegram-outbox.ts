@@ -1,7 +1,7 @@
 /**
  * @file 从持久 Telegram 回执和运行终态投影待发分片。
  * @implementation 先复核来源与路由，再以分片条件领取；未知发送结果不自动重放。
- * @updated 2026-12-02T09:46:00-06:00
+ * @updated 2026-12-02T22:18:00-06:00
  */
 import { desktop } from '../../../shared/i18n/catalogs/desktop.js';
 import type { UiLocale } from '../../../shared/i18n/locale.js';
@@ -121,8 +121,7 @@ export function createTelegramOutbox(
       row.senderId === row.chatId &&
       row.bindingId &&
       row.routeRevision &&
-      canDeliver(row) &&
-      store.channels.mobileApprovalRevision(row.bindingId)
+      canDeliver(row)
     ) {
       return {
         channel: 'telegram',
@@ -157,7 +156,7 @@ export function createTelegramOutbox(
             : false;
       if (!targetMatches) continue;
       const binding = store.channels.findBinding('telegram', route.chatId);
-      if (!binding || !store.channels.mobileApprovalRevision(binding.id)) continue;
+      if (!binding) continue;
       return {
         channel: 'telegram',
         chatId: route.chatId,

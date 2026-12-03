@@ -1,10 +1,10 @@
 /**
  * @file 支持从 Telegram 私聊远程拉取代码、编译并重启桌面应用。
  * @implementation 串行防重入执行 git pull 与构建命令，开发模式直接重启 Electron，打包模式委托 desktop:update-local。
- * @updated 2026-12-02T10:00:00-06:00
+ * @updated 2026-12-02T22:20:00-06:00
  */
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -26,6 +26,7 @@ export interface RemoteRebuildOptions {
   restart(): Promise<void>;
   runCommand?: CommandRunner;
   flushDelayMs?: number;
+  receiptDir?: string;
 }
 
 const MAX_CAPTURED_CHARS = 32_000;
@@ -97,6 +98,42 @@ export function createRemoteRebuildController(options: RemoteRebuildOptions) {
   const runCommand = options.runCommand ?? defaultCommandRunner;
   const flushDelayMs = options.flushDelayMs ?? 600;
   let inProgress = false;
+  const receiptFile = options.receiptDir
+    ? join(options.receiptDir, 'telegram-rebuild-receipt.json')
+    : undefined;
+
+  async function savePendingReceipt(chatId: string, refLabel: string): Promise<void> {
+    if (!receiptFile || !options.receiptDir) return;
+    try {
+      await mkdir(options.receiptDir, { recursive: true });
+      await writeFile(
+        receiptFile,
+        JSON.stringify({ chatId, refLabel, createdAt: Date.now() }),
+        'utf8',
+      );
+    } catch {
+      // Non-fatal: restart still proceeds without an online receipt.
+    }
+  }
+
+  async function notifyOnlineIfPending(): Promise<void> {
+    if (!receiptFile) return;
+    try {
+      const raw = await readFile(receiptFile, 'utf8');
+      await unlink(receiptFile).catch(() => {});
+      const parsed = JSON.parse(raw) as { chatId?: string; refLabel?: string; createdAt?: number };
+      if (
+        typeof parsed.chatId === 'string' &&
+        typeof parsed.createdAt === 'number' &&
+        Date.now() - parsed.createdAt < 15 * 60_000
+      ) {
+        const ref = typeof parsed.refLabel === 'string' && parsed.refLabel ? `（${parsed.refLabel}）` : '';
+        await options.send(parsed.chatId, `✅ 桌面应用已重启上线${ref}，可以继续远程调试。`);
+      }
+    } catch {
+      // No pending receipt or already consumed.
+    }
+  }
 
   async function runPipeline(chatId: string, sourceDir: string): Promise<void> {
     const startedAt = Date.now();
@@ -162,12 +199,14 @@ export function createRemoteRebuildController(options: RemoteRebuildOptions) {
       }
 
       if (options.packaged) {
+        await savePendingReceipt(chatId, refLabel);
         await notify(
           `✅ 本地打包更新已提交（${refLabel}，耗时 ${elapsedSec}s）${dirtyNote}，独立更新服务即将自动重启应用。`,
         );
         return;
       }
 
+      await savePendingReceipt(chatId, refLabel);
       await notify(
         `✅ 编译完成（${refLabel}，耗时 ${elapsedSec}s）${dirtyNote}，正在重启桌面应用，预计几秒后恢复在线…`,
       );
@@ -181,6 +220,7 @@ export function createRemoteRebuildController(options: RemoteRebuildOptions) {
 
   return {
     isRunning: () => inProgress,
+    notifyOnlineIfPending,
     async trigger(chatId: string): Promise<string> {
       if (inProgress) {
         return '⏳ 远程编译重启正在进行中，请等待当前流程完成后再试。';

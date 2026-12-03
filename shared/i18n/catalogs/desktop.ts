@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面宿主、恢复、迁入与原生文件操作的双语词条。
  * @implementation 以稳定语义键和整句插值提供中文及英文，诊断原文由宿主作为数据保留。
- * @updated 2026-12-02T10:00:00-06:00
+ * @updated 2026-12-02T22:20:00-06:00
  */
 export const desktop = {
   'host.failure.portInUse': [
@@ -178,6 +178,10 @@ export const desktop = {
     '等待 Telegram Bot API 响应超时。请检查网络或代理。',
     'The Telegram Bot API took too long to respond. Check your network or proxy.',
   ],
+  'host.channels.telegramCommandMenu': [
+    '打开主控面板（会话/模型/权限/定时任务/运维）',
+    'Open unified control panel (sessions/models/tasks/ops)',
+  ],
   'host.channels.telegramCommandProjects': ['查看并切换本地项目', 'View and switch local projects'],
   'host.channels.telegramCommandStatus': [
     '查看运行、排队和待审批任务',
@@ -248,8 +252,8 @@ export const desktop = {
     'Approval requested · {{project}}\nRun in the project sandbox\n{{command}}',
   ],
   'host.channels.sessionApprovalDesktop': [
-    '有一项操作等待审批，请在 Atelier 桌面的项目会话中查看并处理。',
-    'An operation is waiting for approval. Review it in the project conversation on your desktop.',
+    '⚠️ 当前任务正在等待审批，但此对话尚未开启「手机审批」。请回到桌面端处理，或在 /menu → 模型与权限 中开启手机审批。',
+    '⚠️ The active task is waiting for approval, but mobile approval is off for this chat. Approve on desktop or enable mobile approval in /menu.',
   ],
   'host.channels.sessionApprovalAllow': ['允许本次', 'Allow once'],
   'host.channels.sessionApprovalDeny': ['拒绝', 'Deny'],

@@ -1,13 +1,14 @@
 /**
  * @file 提供消息通道绑定、会话路由和派发的 HTTP 接口。
  * @implementation 校验请求，绑定操作使用仓储，会话查询、解析、显式关联及消息派发委托运行时路由服务。
- * @updated 2026-12-02T08:15:00-06:00
+ * @updated 2026-12-02T22:25:00-06:00
  */
 import { z } from 'zod';
 import {
   channelBoundChatSchema,
   channelApprovalPreviewRequestSchema,
   channelApprovalDecisionSchema,
+  channelPreferencesSchema,
   channelIdSchema,
   channelSessionMessageSchema,
   channelSessionResolveSchema,
@@ -27,6 +28,7 @@ import type { createTelegramInbox } from '../../modules/channels/telegram-inbox.
 import type { ScheduleTelegramAlertQueue } from '../../modules/schedules/telegram-alerts.js';
 import { createTelegramOutbox } from '../../modules/channels/telegram-outbox.js';
 import { AppError } from '../../../shared/errors.js';
+import { transcribeVoiceWithGemini } from '../../modules/channels/voice-transcribe.js';
 import type { createMobileApprovals } from '../../modules/channels/mobile-approvals.js';
 import type { createChannelSessionRouting } from '../../modules/channels/session-routing.js';
 import type { Store } from '../../store.js';
@@ -62,6 +64,8 @@ export function createChannelRoutes(
           items: store.channels.listBindings(channel).map((binding) => ({
             ...binding,
             mobileApproval: Boolean(store.channels.mobileApprovalRevision(binding.id)),
+            effort: store.channels.channelEffort(binding.id),
+            mirrorDesktopReplies: store.channels.mirrorDesktopReplies(binding.id),
           })),
         });
       }
@@ -98,6 +102,21 @@ export function createChannelRoutes(
         await mobileApprovals.decide(channelApprovalDecisionSchema.parse(await body(req)));
         return json(res, { ok: true });
       }
+    }
+
+    if (sub === 'preferences' && parts.length === 3 && method === 'PUT') {
+      const input = channelPreferencesSchema.parse(await body(req));
+      const binding = store.channels.findBinding(input.channel, input.chatId);
+      if (!binding || binding.id !== input.bindingId)
+        throw new AppError('NOT_FOUND', '未找到对应的通道配对绑定。', 404);
+      if (input.effort !== undefined) store.channels.setChannelEffort(binding.id, input.effort);
+      if (input.mirrorDesktopReplies !== undefined)
+        store.channels.setMirrorDesktopReplies(binding.id, input.mirrorDesktopReplies);
+      return json(res, {
+        ok: true,
+        effort: store.channels.channelEffort(binding.id),
+        mirrorDesktopReplies: store.channels.mirrorDesktopReplies(binding.id),
+      });
     }
 
     if (sub === 'telegram' && parts.length === 4 && method === 'POST') {
@@ -144,6 +163,16 @@ export function createChannelRoutes(
       }
       if (channelParam === 'outbox')
         return json(res, { items: outbox.list(telegramOutboxRequestSchema.parse(input)) });
+      if (channelParam === 'transcribe') {
+        const parsed = z
+          .strictObject({
+            audioBase64: z.string().min(1).max(10_000_000),
+            mimeType: z.string().min(1).max(120).default('audio/ogg'),
+            model: z.string().min(1).max(120).optional(),
+          })
+          .parse(input);
+        return json(res, await transcribeVoiceWithGemini(store, parsed));
+      }
       if (channelParam === 'stop') {
         const { botId, generation, ...target } = telegramTransportSchema
           .merge(channelBoundChatSchema)

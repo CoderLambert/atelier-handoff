@@ -1,7 +1,7 @@
 /**
  * @file 管理桌面应用、内置网关及原生操作入口的生命周期。
  * @implementation 装配可信窗口、运行时、网关与消息通道，将通道凭证和 Telegram 传输交给桌面服务。
- * @updated 2026-12-02T10:00:00-06:00
+ * @updated 2026-12-02T22:20:00-06:00
  */
 import {
   app,
@@ -352,7 +352,9 @@ const telegramAdapter = new TelegramAdapter({
           () => channelServerClient.claimTelegramApproval(identity, sourceId, request.permissionId),
           signal,
         )
-        .catch(() => {});
+        .catch((error: unknown) => {
+          console.warn('[channels] Failed to deliver mobile approval:', error);
+        });
     }
     for (const alert of await channelServerClient
       .listTelegramScheduleAlerts(identity)
@@ -384,6 +386,7 @@ const telegramAdapter = new TelegramAdapter({
 
 const remoteRebuild = createRemoteRebuildController({
   packaged: app.isPackaged,
+  receiptDir: dataDir,
   resolveSourceDir: async () => {
     const explicit = process.env.ATELIER_SOURCE_DIR?.trim();
     if (explicit && (await isAtelierSourceDir(explicit))) return explicit;
@@ -427,6 +430,12 @@ channelSessionRouter.setRunHooks({
       : false;
   },
   triggerRebuild: (_channel, chatId) => remoteRebuild.trigger(chatId),
+});
+
+telegramAdapter.onStatusChange((status) => {
+  if (status.state === 'connected') {
+    void remoteRebuild.notifyOnlineIfPending();
+  }
 });
 const channelManager = new ChannelManager(channelSecrets, channelConfigs, {
   pairingGuard: channelPairingGuard,
@@ -553,7 +562,63 @@ if (!app.requestSingleInstanceLock()) {
             () => desktopT('host.files.invalidSource'),
           ),
         );
+        const mirroredDesktopRuns = new Set<string>();
         const unbindSchedulePush = channelServerClient.subscribeEvents((event) => {
+          if (event.type === 'run.updated') {
+            const payload = event.payload ?? {};
+            const status = payload.status;
+            const runId = typeof payload.runId === 'string' ? payload.runId : typeof payload.id === 'string' ? payload.id : '';
+            const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId : '';
+            const fromChannel = Boolean(payload.channelRouteRevision);
+            if (
+              status === 'completed' &&
+              !fromChannel &&
+              runId &&
+              sessionId &&
+              !mirroredDesktopRuns.has(runId) &&
+              telegramAdapter.getStatus().state === 'connected'
+            ) {
+              mirroredDesktopRuns.add(runId);
+              if (mirroredDesktopRuns.size > 500) {
+                const oldest = mirroredDesktopRuns.values().next().value;
+                if (oldest) mirroredDesktopRuns.delete(oldest);
+              }
+              void (async () => {
+                try {
+                  const bindings = await channelServerClient.listBindings('telegram');
+                  for (const binding of bindings) {
+                    if (binding.mirrorDesktopReplies === false) continue;
+                    const mapping = await channelServerClient.getChannelSession('telegram', binding.chatId);
+                    if (!mapping || mapping.atelierSessionId !== sessionId) continue;
+                    const text = (await channelServerClient.getAssistantText(sessionId, runId)).trim();
+                    if (!text) continue;
+                    const promptRaw = typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
+                    const promptFirst = promptRaw ? promptRaw.split(/\r?\n/u)[0]?.slice(0, 80) : '';
+                    const header = promptFirst
+                      ? `🖥️ **桌面会话已完成**\n> ${promptFirst}\n\n`
+                      : '🖥️ **桌面会话已完成**\n\n';
+                    if (text.length > 3500) {
+                      await telegramAdapter.send(
+                        binding.chatId,
+                        `${header}${text.slice(0, 1200)}…\n\n📄 回复较长，完整内容见下方附件。`,
+                      );
+                      await telegramAdapter.sendDocument(
+                        binding.chatId,
+                        `desktop-reply-${runId.slice(0, 8)}.md`,
+                        text,
+                        '桌面端完整回复',
+                      );
+                    } else {
+                      await telegramAdapter.send(binding.chatId, `${header}${text}`);
+                    }
+                  }
+                } catch (error) {
+                  console.warn('[channels] Failed to mirror desktop reply to Telegram:', error);
+                }
+              })();
+            }
+            return;
+          }
           if (event.type !== 'schedule.run.updated') return;
           const payload = event.payload ?? {};
           const status = payload.status;
