@@ -1,7 +1,7 @@
 /**
  * @file 验证自维护模型画像、统一模型目标解析器、LlmClient 协议适配及运行环境派生。
  * @implementation 使用本地回环 HTTP 替身覆盖默认思考模型、tool_choice 兼容、thinking 块容忍、结构化错误体、截断检查与大窗口压缩阈值。
- * @updated 2026-12-01T06:12:00-06:00
+ * @updated 2026-12-03T23:10:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -65,12 +65,40 @@ test('resolveModelProfile owns multi-vendor capabilities and derives auto-compac
   const unknown = resolveModelProfile('custom-local-llm');
   assert.equal(unknown.vendor, 'unknown');
   assert.equal(autoCompactWindowForProfile(unknown), undefined);
+
+  const arkAuto = resolveModelProfile('ark-code-latest');
+  assert.equal(arkAuto.vendor, 'volcengine');
+  assert.equal(arkAuto.toolCalling, true);
+
+  const doubao = resolveModelProfile('doubao-seed-2.1-pro');
+  assert.equal(doubao.vendor, 'volcengine');
+  assert.equal(doubao.imageInput, true);
+  assert.deepEqual(doubao.inputModalities, { image: true, video: true });
+  assert.equal(doubao.maxOutputTokens, 256_000);
+
+  const kimiPro = resolveModelProfile('kimi-k3.1-pro');
+  assert.equal(kimiPro.vendor, 'moonshot');
+  assert.equal(kimiPro.maxOutputTokens, 1_000_000);
+
+  const flash41 = resolveModelProfile('deepseek-v4.1-flash');
+  assert.equal(flash41.vendor, 'deepseek');
+  assert.equal(flash41.contextWindow, undefined);
+  assert.equal(autoCompactWindowForProfile(flash41), undefined);
+
+  const flash41Long = resolveModelProfile('deepseek-v4.1-flash[1m]');
+  assert.equal(flash41Long.vendor, 'deepseek');
+  assert.equal(flash41Long.contextWindow, 1_000_000);
+  assert.equal(autoCompactWindowForProfile(flash41Long), 786_432);
 });
 
 test('resolveModelTarget and resolveMessagesEndpoint normalize routing without duplicating /v1', () => {
   assert.equal(
     resolveMessagesEndpoint('http://127.0.0.1:3001/v1/')?.href,
     'http://127.0.0.1:3001/v1/messages',
+  );
+  assert.equal(
+    resolveMessagesEndpoint('https://ark.cn-beijing.volces.com/api/plan')?.href,
+    'https://ark.cn-beijing.volces.com/api/plan/v1/messages',
   );
   assert.equal(
     resolveMessagesEndpoint('https://api.deepseek.com/anthropic')?.href,

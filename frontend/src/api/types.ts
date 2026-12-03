@@ -27,6 +27,12 @@ export interface Page<T> {
   nextOffset: number | null;
 }
 
+export interface HostedSearchProviderEntry {
+  id: string;
+  name: string;
+  protocol: string;
+}
+
 export interface ConfigInfo {
   config: AppConfig;
   capabilities: { commands: boolean; nativeExecution?: boolean };
@@ -34,6 +40,7 @@ export interface ConfigInfo {
   providerSecrets?: Record<string, boolean>;
   webSearchSecrets?: Partial<Record<WebSearchSecretProvider, boolean>>;
   voiceSttSecret?: boolean;
+  hostedSearchProviders?: HostedSearchProviderEntry[];
   managedGateway?: { configPath: string; accountPresent: boolean; externalGateway: string };
 }
 

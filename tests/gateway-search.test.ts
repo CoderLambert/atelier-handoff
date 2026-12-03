@@ -1,7 +1,7 @@
 /**
  * @file 验证两层联网搜索（SearXNG / Tavily / Brave 独立搜索优先 + Anthropic / Google Gemini / OpenAI Responses / DeepSeek 自动借道兜底）与来源域名过滤。
  * @implementation 以本地合成 HTTP 替身覆盖域名白名单、错误脱敏、独立 0600 搜索密钥存储及 auto 回退优先级。
- * @updated 2026-12-01T17:06:00-08:00
+ * @updated 2026-12-03T23:10:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -10,10 +10,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { parseWebSearchDomainInput } from '../shared/providers.js';
-import { webSearchConfigSchema, type AppConfig } from '../shared/types.js';
+import { webSearchConfigSchema, type AppConfig, type ProviderEndpoint } from '../shared/types.js';
 import {
   buildGeminiSearchThinkingConfig,
   clearGatewaySearchCaches,
+  listHostedSearchProviders,
   pickFastestGeminiSearchModel,
   pickLatestGeminiFlashModel,
   rankSearchSources,
@@ -1068,6 +1069,200 @@ test('searchGateway relaxes SearXNG categories/time_range on empty results and b
     clearGatewaySearchCaches();
     fixture.closeAllConnections();
     await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
+test('Agent Plan hosted search stays on the subscription endpoint instead of borrowing providers', () => {
+  const agentPlanProvider = {
+    id: 'agent-plan',
+    name: '火山方舟 Agent Plan',
+    enabled: true,
+    protocol: 'anthropic-messages',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/plan',
+    authScheme: 'bearer',
+    discovery: 'static',
+    models: ['glm-5.4', 'doubao-seed-2.1-lite'],
+  } satisfies ProviderEndpoint;
+  const googleProvider = {
+    id: 'google-direct',
+    name: 'Google Gemini',
+    enabled: true,
+    protocol: 'google-gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    authScheme: 'none',
+    discovery: 'google-models',
+  } satisfies ProviderEndpoint;
+
+  for (const model of ['agent-plan:glm-5.4', 'agent-plan:doubao-seed-2.1-lite']) {
+    const target = resolveSearchTarget({
+      gateway: agentPlanProvider.baseUrl,
+      model,
+      managedGateway: false,
+      maxTurns: 4,
+      timeoutMs: 30_000,
+      providers: [agentPlanProvider, googleProvider],
+    });
+    assert.equal(target?.providerId, 'agent-plan');
+    assert.equal(target?.protocol, 'anthropic-messages');
+  }
+
+  // The metered /api/v3 base is not a plan endpoint and still borrows a native search provider.
+  const meteredTarget = resolveSearchTarget({
+    gateway: 'https://ark.cn-beijing.volces.com/api/v3',
+    model: 'agent-plan:glm-5.4',
+    managedGateway: false,
+    maxTurns: 4,
+    timeoutMs: 30_000,
+    providers: [
+      { ...agentPlanProvider, baseUrl: 'https://ark.cn-beijing.volces.com/api/v3' },
+      googleProvider,
+    ],
+  });
+  assert.equal(meteredTarget?.providerId, 'google-direct');
+});
+
+test('explicit hostedProviderId pins hosted search and rejects unusable choices', () => {
+  const googleProvider = {
+    id: 'google-direct',
+    name: 'Google Gemini',
+    enabled: true,
+    protocol: 'google-gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    authScheme: 'none',
+    discovery: 'google-models',
+  } satisfies ProviderEndpoint;
+  const agentPlanProvider = {
+    id: 'agent-plan',
+    name: '火山方舟 Agent Plan',
+    enabled: true,
+    protocol: 'anthropic-messages',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/plan',
+    authScheme: 'none',
+    discovery: 'static',
+    models: ['ark-code-latest'],
+  } satisfies ProviderEndpoint;
+  const deepSeekProvider = {
+    id: 'deepseek-direct',
+    name: 'DeepSeek',
+    enabled: true,
+    protocol: 'deepseek',
+    baseUrl: 'https://api.deepseek.com',
+    authScheme: 'none',
+    discovery: 'static',
+    models: ['deepseek-v4-pro'],
+  } satisfies ProviderEndpoint;
+  const disabledAnthropic = {
+    id: 'disabled-anthropic',
+    name: 'Disabled Anthropic',
+    enabled: false,
+    protocol: 'anthropic-messages',
+    baseUrl: 'https://example.test/api',
+    authScheme: 'none',
+    discovery: 'static',
+  } satisfies ProviderEndpoint;
+
+  const providers = [googleProvider, agentPlanProvider, deepSeekProvider, disabledAnthropic];
+  const baseConfig: AppConfig = {
+    gateway: agentPlanProvider.baseUrl,
+    model: 'agent-plan:glm-5.4',
+    managedGateway: false,
+    maxTurns: 4,
+    timeoutMs: 30_000,
+    providers,
+  };
+
+  // The primary model itself supports hosted search, but the explicit pin must win.
+  const pinned = resolveSearchTarget({
+    ...baseConfig,
+    webSearch: { provider: 'model', hostedProviderId: 'google-direct' },
+  });
+  assert.equal(pinned?.providerId, 'google-direct');
+  assert.equal(pinned?.protocol, 'google-gemini');
+
+  // A model override is honored for every protocol, including anthropic-messages.
+  const overridden = resolveSearchTarget({
+    ...baseConfig,
+    webSearch: { provider: 'model', hostedProviderId: 'agent-plan', model: 'glm-5.4' },
+  });
+  assert.equal(overridden?.providerId, 'agent-plan');
+  assert.equal(overridden?.upstreamModelId, 'glm-5.4');
+  assert.equal(overridden?.baseUrl, 'https://ark.cn-beijing.volces.com/api/plan');
+
+  assert.throws(
+    () =>
+      resolveSearchTarget({
+        ...baseConfig,
+        webSearch: { provider: 'model', hostedProviderId: 'missing-provider' },
+      }),
+    /GATEWAY_SEARCH_UNAVAILABLE|托管搜索提供商/u,
+  );
+  assert.throws(
+    () =>
+      resolveSearchTarget({
+        ...baseConfig,
+        webSearch: { provider: 'model', hostedProviderId: 'disabled-anthropic' },
+      }),
+    /托管搜索提供商/u,
+  );
+  assert.throws(
+    () =>
+      resolveSearchTarget({
+        ...baseConfig,
+        webSearch: { provider: 'model', hostedProviderId: 'deepseek-direct' },
+      }),
+    /不支持模型托管网页搜索/u,
+  );
+
+  // The picker list only contains enabled providers that can serve hosted search today.
+  assert.deepEqual(
+    listHostedSearchProviders(baseConfig).map((entry) => entry.id),
+    ['google-direct', 'agent-plan'],
+  );
+
+  // Without the field, implicit routing is unchanged and stays on the primary.
+  const implicit = resolveSearchTarget({ ...baseConfig, webSearch: { provider: 'model' } });
+  assert.equal(implicit?.providerId, 'agent-plan');
+});
+
+test('GatewayService rejects an unknown hostedProviderId and persists a valid pin', () => {
+  let savedConfig: AppConfig = {
+    gateway: 'http://127.0.0.1:3001',
+    model: 'fixture-model',
+    maxTurns: 4,
+    timeoutMs: 30_000,
+    providers: [
+      {
+        id: 'agent-plan',
+        name: '火山方舟 Agent Plan',
+        enabled: true,
+        protocol: 'anthropic-messages',
+        baseUrl: 'https://ark.cn-beijing.volces.com/api/plan',
+        authScheme: 'none',
+        discovery: 'static',
+        models: ['ark-code-latest'],
+      },
+    ],
+  };
+  const service = createGatewayService({
+    settings: {
+      config: () => savedConfig,
+      setConfig: (next) => {
+        savedConfig = next;
+      },
+    },
+    nativeExecution: false,
+  });
+  try {
+    assert.throws(
+      () => service.update({ webSearch: { provider: 'model', hostedProviderId: 'ghost' } }),
+      /INVALID_WEB_SEARCH|托管搜索提供商/u,
+    );
+    service.update({ webSearch: { provider: 'model', hostedProviderId: 'agent-plan' } });
+    assert.equal(savedConfig.webSearch?.hostedProviderId, 'agent-plan');
+    service.update({ webSearch: { provider: 'auto' } });
+    assert.equal(savedConfig.webSearch?.hostedProviderId, undefined);
+  } finally {
+    service.dispose();
   }
 });
 

@@ -947,6 +947,7 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
             <WebSearchSettingsCard
               webSearch={initial.config.webSearch}
               webSearchSecrets={initial.webSearchSecrets}
+              hostedSearchProviders={initial.hostedSearchProviders}
             />
             <VoiceSttSettingsCard
               voiceStt={initial.config.voiceStt}

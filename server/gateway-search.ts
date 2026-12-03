@@ -1,7 +1,7 @@
 /**
  * @file 提供「纯搜索后端优先 + 模型托管搜索兜底」的两层联网搜索路由、Gemini 防过期动态择优与域名来源校验。
- * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时回退至模型托管搜索；Gemini 托管搜索支持 vertexaisearch 跳转链接安全还原、groundingSupports 摘要提取、动态 Flash 择优与 404 自动降级、关思考提速以及 5 分钟短期去重缓存。
- * @updated 2026-12-02T17:02:00-08:00
+ * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时回退至模型托管搜索；火山方舟订阅端点（/api/plan、/api/coding）视为可托管搜索的主端点，不因模型厂商画像或已启用的直连 Gemini/OpenAI Provider 被旁路；Gemini 托管搜索支持 vertexaisearch 跳转链接安全还原、groundingSupports 摘要提取、动态 Flash 择优与 404 自动降级、关思考提速以及 5 分钟短期去重缓存。
+ * @updated 2026-12-03T23:10:00+08:00
  */
 import { APICallError, generateText } from 'ai';
 import { z } from 'zod';
@@ -221,6 +221,24 @@ const responseContentSchema = z.array(searchBlockSchema);
 const NO_HOSTED_SEARCH_VENDORS = new Set(['deepseek', 'zhipu']);
 const NO_HOSTED_SEARCH_HOSTS = new Set(['api.deepseek.com', 'open.bigmodel.cn']);
 
+// Anthropic-compatible plan endpoints implement server-side web search themselves, so any model
+// routed through them can search even when the model vendor normally lacks hosted search.
+const HOSTED_SEARCH_ENDPOINTS: ReadonlyArray<{ hostname: string; pathname: RegExp }> = [
+  { hostname: 'ark.cn-beijing.volces.com', pathname: /^\/api\/(?:plan|coding)(?:\/|$)/u },
+];
+
+function isHostedAnthropicSearchEndpoint(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    return HOSTED_SEARCH_ENDPOINTS.some(
+      (endpoint) =>
+        endpoint.hostname === url.hostname.toLowerCase() && endpoint.pathname.test(url.pathname),
+    );
+  } catch {
+    return false;
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -310,6 +328,9 @@ export function supportsDirectHostedSearch(target: ResolvedModelTarget): boolean
   if (target.providerKind !== 'provider') {
     return true;
   }
+  if (isHostedAnthropicSearchEndpoint(target.baseUrl)) {
+    return true;
+  }
   if (NO_HOSTED_SEARCH_VENDORS.has(target.profile.vendor)) {
     return false;
   }
@@ -348,7 +369,69 @@ function providerHasUsableAuth(provider: ProviderEndpoint): boolean {
   return resolveProviderToken(provider).length > 0;
 }
 
+export interface HostedSearchProviderEntry {
+  id: string;
+  name: string;
+  protocol: ProviderEndpoint['protocol'];
+}
+
+/**
+ * Lists the enabled providers that can actually serve model-hosted web search with the current
+ * credentials. Capability rules (vendor/host blocklists, plan endpoint allowlist) stay server-side;
+ * the settings UI renders this list instead of duplicating that knowledge.
+ */
+export function listHostedSearchProviders(config: AppConfig): HostedSearchProviderEntry[] {
+  return (config.providers ?? [])
+    .filter(
+      (provider) =>
+        provider.enabled &&
+        providerHasUsableAuth(provider) &&
+        supportsDirectHostedSearch(providerToSearchTarget(provider)),
+    )
+    .map((provider) => ({
+      id: provider.id,
+      name: provider.name,
+      protocol: provider.protocol,
+    }));
+}
+
+function applyHostedModelOverride(
+  target: ResolvedModelTarget,
+  overrideModel: string | undefined,
+): ResolvedModelTarget {
+  const modelId = overrideModel?.trim();
+  if (!modelId) return target;
+  return {
+    ...target,
+    rawModelId: `${target.providerId ?? 'gateway'}:${modelId}`,
+    upstreamModelId: modelId,
+    profile: resolveModelProfile(modelId),
+  };
+}
+
 export function resolveSearchTarget(config: AppConfig): ResolvedModelTarget | undefined {
+  // Explicit user choice wins over every implicit borrowing rule and never silently falls back.
+  const explicitHostedId = config.webSearch?.hostedProviderId?.trim();
+  if (explicitHostedId) {
+    const provider = (config.providers ?? []).find((entry) => entry.id === explicitHostedId);
+    if (!provider || !provider.enabled || !providerHasUsableAuth(provider)) {
+      throw new AppError(
+        'GATEWAY_SEARCH_UNAVAILABLE',
+        `托管搜索提供商「${explicitHostedId}」不可用：请确认该 Provider 已启用且密钥有效。`,
+        502,
+      );
+    }
+    const target = providerToSearchTarget(provider);
+    if (!supportsDirectHostedSearch(target)) {
+      throw new AppError(
+        'GATEWAY_SEARCH_UNAVAILABLE',
+        `模型提供方「${provider.name}」不支持模型托管网页搜索，请改选其他提供商或使用独立搜索后端。`,
+        502,
+      );
+    }
+    return applyHostedModelOverride(target, config.webSearch?.model);
+  }
+
   const primary = resolveModelTarget(config);
   const providers = (config.providers ?? []).filter(
     (provider) => provider.enabled && provider.id !== primary.providerId,
@@ -359,7 +442,8 @@ export function resolveSearchTarget(config: AppConfig): ResolvedModelTarget | un
   const isProxiedNonAnthropic =
     primary.protocol === 'anthropic-messages' &&
     !primary.managedGateway &&
-    primary.profile.vendor !== 'anthropic';
+    primary.profile.vendor !== 'anthropic' &&
+    !isHostedAnthropicSearchEndpoint(primary.baseUrl);
   if (isProxiedNonAnthropic) {
     for (const protocol of ['google-gemini', 'openai-responses'] as const) {
       for (const provider of providers) {

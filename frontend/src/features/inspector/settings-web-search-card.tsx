@@ -1,7 +1,7 @@
 /**
- * @file 提供设置页「模型与网关」下的简洁联网搜索配置卡片（SearXNG / Tavily / Brave / 自动回退）。
- * @implementation 默认折叠为单行模式选择与一键连通性测试，按需展开填写 SearXNG 地址、Tavily/Brave API Key 与域名偏好/屏蔽规则；密钥走独立 0600 凭证存储，不回传明文。
- * @updated 2026-12-01T17:04:00-08:00
+ * @file 提供设置页「模型与网关」下的简洁联网搜索配置卡片（SearXNG / Tavily / Brave / 自动回退 / 模型托管）。
+ * @implementation 默认折叠为单行模式选择与一键连通性测试，按需展开填写 SearXNG 地址、Tavily/Brave API Key、托管搜索提供商与域名偏好/屏蔽规则；密钥走独立 0600 凭证存储，不回传明文。
+ * @updated 2026-12-03T23:10:00+08:00
  */
 import { useId, useState, type FormEvent } from 'react';
 import { AlertCircle, Check, ChevronDown, ChevronRight, Loader2, Wifi } from 'lucide-react';
@@ -12,6 +12,7 @@ import {
   type WebSearchSecretProvider,
 } from '@shared/types';
 import { parseWebSearchDomainInput, webSearchDomainListSchema } from '@shared/providers';
+import type { HostedSearchProviderEntry } from '@/api/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,14 +27,17 @@ import {
 import { useUiTranslation } from '@/i18n';
 import { useTestWebSearch } from '@/use-query/settings/use-test-web-search';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
+import { AUTO_HOSTED_PROVIDER_VALUE, buildHostedSearchOptions } from './hosted-search-options';
 import { errorMessage } from './shared';
 
 export function WebSearchSettingsCard({
   webSearch,
   webSearchSecrets,
+  hostedSearchProviders,
 }: {
   webSearch?: WebSearchConfig;
   webSearchSecrets?: Partial<Record<WebSearchSecretProvider, boolean>>;
+  hostedSearchProviders?: HostedSearchProviderEntry[];
 }) {
   const { t } = useUiTranslation('inspector');
   const id = useId();
@@ -42,6 +46,9 @@ export function WebSearchSettingsCard({
   const [provider, setProvider] = useState<WebSearchProvider>(webSearch?.provider ?? 'auto');
   const [searxngUrl, setSearxngUrl] = useState(webSearch?.searxngUrl ?? '');
   const [searchModel, setSearchModel] = useState(webSearch?.model ?? '');
+  const [hostedProviderId, setHostedProviderId] = useState(
+    webSearch?.hostedProviderId ?? AUTO_HOSTED_PROVIDER_VALUE,
+  );
   const [preferredDomainsInput, setPreferredDomainsInput] = useState(
     () => webSearch?.preferredDomains?.join(', ') ?? '',
   );
@@ -64,6 +71,11 @@ export function WebSearchSettingsCard({
   const showTavily = provider === 'tavily' || (provider === 'auto' && expanded);
   const showBrave = provider === 'brave' || (provider === 'auto' && expanded);
   const showModelOverride = (provider === 'model' || provider === 'auto') && expanded;
+  const showHostedProvider = provider === 'model' || provider === 'auto';
+  const hostedOptions = buildHostedSearchOptions(
+    hostedSearchProviders ?? [],
+    t('settings.webSearchHostedProviderAuto'),
+  );
 
   function buildValidatedDraft(nextProviderOverride?: WebSearchProvider): {
     webSearch: WebSearchConfig;
@@ -83,10 +95,15 @@ export function WebSearchSettingsCard({
       return null;
     }
 
+    const explicitHostedProviderId =
+      hostedProviderId.trim() && hostedProviderId !== AUTO_HOSTED_PROVIDER_VALUE
+        ? hostedProviderId.trim()
+        : '';
     const candidate = {
       provider: activeProvider,
       ...(trimmedUrl ? { searxngUrl: trimmedUrl } : {}),
       ...(trimmedModel ? { model: trimmedModel } : {}),
+      ...(explicitHostedProviderId ? { hostedProviderId: explicitHostedProviderId } : {}),
       ...(preferredRaw.length > 0 ? { preferredDomains: preferredRaw } : {}),
       ...(blockedRaw.length > 0 ? { blockedDomains: blockedRaw } : {}),
     };
@@ -388,6 +405,41 @@ export function WebSearchSettingsCard({
                   autoComplete="new-password"
                   spellCheck={false}
                 />
+              </div>
+            ) : null}
+
+            {showHostedProvider ? (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-medium" htmlFor={`${id}-hosted-provider`}>
+                  {t('settings.webSearchHostedProvider')}
+                </label>
+                <Select
+                  value={hostedProviderId}
+                  onValueChange={(value) => {
+                    setHostedProviderId(value);
+                    setSavedNotice(false);
+                  }}
+                >
+                  <SelectTrigger
+                    id={`${id}-hosted-provider`}
+                    className="w-full min-w-0"
+                    aria-label={t('settings.webSearchHostedProvider')}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" align="start">
+                    <SelectGroup>
+                      {hostedOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {t('settings.webSearchHostedProviderHint')}
+                </p>
               </div>
             ) : null}
 

@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-12-03T00:14:00-06:00
+ * @updated 2026-12-03T23:10:00+08:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -551,6 +551,11 @@ export const inspector = {
     'The saved key will be removed on save; an env var under Advanced will be used as fallback if set.',
   ],
   'settings.providerPresetsLabel': ['快捷预设：', 'Presets:'],
+  'settings.providerPresetArkPlan': ['火山方舟 Agent Plan', 'Volcengine Agent Plan'],
+  'settings.providerPresetArkPlanHint': [
+    'Agent Plan 专用接入：使用订阅控制台发放的专属 API Key，Anthropic 协议地址为 /api/plan；请勿改用 /api/v3（不抵扣订阅额度）。模型列表可在开通管理页核对。',
+    'Agent Plan only: use the subscription-specific API key with the /api/plan Anthropic endpoint. Do not use /api/v3, which bypasses subscription quota. Verify model names in the plan console.',
+  ],
   'settings.providerPresetZhipu': ['智谱 GLM', 'Zhipu GLM'],
   'settings.providerPresetOpenRouter': ['OpenRouter', 'OpenRouter'],
   'settings.gatewayCollapseShow': ['展开配置', 'Expand'],
@@ -680,6 +685,15 @@ export const inspector = {
   'settings.webSearchModelHint': [
     '留空时自动优选同代或最新可用轻量模型，遇 404 自动回退，避免模型下线失效。',
     'Leave blank to auto-pick the latest available lightweight model with automatic 404 fallback.',
+  ],
+  'settings.webSearchHostedProvider': ['托管搜索提供商', 'Hosted search provider'],
+  'settings.webSearchHostedProviderAuto': [
+    '自动（跟随当前模型与默认回退）',
+    'Automatic (follow the current model and default fallback)',
+  ],
+  'settings.webSearchHostedProviderHint': [
+    '固定由哪个已接入的提供商承接模型托管搜索。「仅模型托管」模式下始终生效；自动模式下仅在独立搜索后端失败或无结果时生效。',
+    'Pins which connected provider serves model-hosted search. Always effective in model-only mode; in auto mode it applies only when standalone backends fail or return nothing.',
   ],
   'settings.webSearchPreferredDomains': ['优先域名（可选）', 'Preferred domains (optional)'],
   'settings.webSearchPreferredDomainsPlaceholder': [

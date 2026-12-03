@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台的有效网关配置、连接探测和模型目录。
  * @implementation 合并持久配置与宿主托管地址，跟踪 Magpie 发现的取消状态，并随运行时释放登录进程。
- * @updated 2026-12-02T23:55:00-06:00
+ * @updated 2026-12-03T23:10:00+08:00
  */
 import {
   AppError,
@@ -22,7 +22,12 @@ import {
 import type { WebSearchTestResult } from '../../../shared/providers.js';
 import { commandsAvailable } from '../../commands.js';
 import { gatewayModels } from '../../gateway-models.js';
-import { clearGatewaySearchCaches, gatewayToken, searchGateway } from '../../gateway-search.js';
+import {
+  clearGatewaySearchCaches,
+  gatewayToken,
+  listHostedSearchProviders,
+  searchGateway,
+} from '../../gateway-search.js';
 import { magpieModel, magpieModels, magpieOrigin } from '../../magpie-models.js';
 import { ManagedGatewayLogin } from '../../managed-gateway-login.js';
 import { discoverProviderModels } from '../providers/discovery.js';
@@ -157,6 +162,7 @@ export function createGatewayService({
       providerSecrets: providerSecrets?.statusMap((config.providers ?? []).map((p) => p.id)) ?? {},
       webSearchSecrets: providerSecrets?.webSearchStatusMap() ?? { tavily: false, brave: false },
       voiceSttSecret: providerSecrets?.hasVoiceSttSecret() ?? false,
+      hostedSearchProviders: listHostedSearchProviders(config),
       ...(gateway
         ? { managedGateway: { ...gateway, externalGateway: settings.config().gateway } }
         : {}),
@@ -204,12 +210,25 @@ export function createGatewayService({
       if (!parsed.success) {
         throw new AppError('INVALID_WEB_SEARCH', '联网搜索配置无效，请检查 SearXNG 地址格式。');
       }
+      if (parsed.data.hostedProviderId) {
+        const nextProviders = changes.providers ?? effectiveConfig().providers ?? [];
+        const match = nextProviders.find(
+          (entry) => entry.id === parsed.data.hostedProviderId && entry.enabled,
+        );
+        if (!match) {
+          throw new AppError(
+            'INVALID_WEB_SEARCH',
+            `托管搜索提供商「${parsed.data.hostedProviderId}」不存在或已停用。`,
+          );
+        }
+      }
       changes.webSearch = {
         provider: parsed.data.provider,
         ...(parsed.data.searxngUrl
           ? { searxngUrl: parsed.data.searxngUrl.replace(/\/+$/u, '') }
           : {}),
         ...(parsed.data.model ? { model: parsed.data.model } : {}),
+        ...(parsed.data.hostedProviderId ? { hostedProviderId: parsed.data.hostedProviderId } : {}),
         ...(parsed.data.preferredDomains?.length
           ? { preferredDomains: parsed.data.preferredDomains }
           : {}),
@@ -286,7 +305,9 @@ export function createGatewayService({
         secretsChanged = providerSecrets.applyUpdates(normalizedWebSearchSecrets) || secretsChanged;
       }
       if (voiceSttSecretUpdate !== undefined && providerSecrets) {
-        secretsChanged = providerSecrets.applyUpdates({ [VOICE_STT_SECRET_KEY]: voiceSttSecretUpdate }) || secretsChanged;
+        secretsChanged =
+          providerSecrets.applyUpdates({ [VOICE_STT_SECRET_KEY]: voiceSttSecretUpdate }) ||
+          secretsChanged;
       }
       if (changes.providers !== undefined && providerSecrets) {
         secretsChanged =
@@ -496,6 +517,7 @@ export function createGatewayService({
           ? { searxngUrl: parsed.data.searxngUrl.replace(/\/+$/u, '') }
           : {}),
         ...(parsed.data.model ? { model: parsed.data.model } : {}),
+        ...(parsed.data.hostedProviderId ? { hostedProviderId: parsed.data.hostedProviderId } : {}),
         ...(parsed.data.preferredDomains?.length
           ? { preferredDomains: parsed.data.preferredDomains }
           : {}),
