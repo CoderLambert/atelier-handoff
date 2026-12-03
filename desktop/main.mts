@@ -1,7 +1,7 @@
 /**
  * @file 管理桌面应用、内置网关及原生操作入口的生命周期。
  * @implementation 装配可信窗口、运行时、网关与消息通道，将通道凭证和 Telegram 传输交给桌面服务。
- * @updated 2026-12-02T22:20:00-06:00
+ * @updated 2026-12-02T22:45:00-06:00
  */
 import {
   app,
@@ -564,12 +564,12 @@ if (!app.requestSingleInstanceLock()) {
         );
         const mirroredDesktopRuns = new Set<string>();
         const unbindSchedulePush = channelServerClient.subscribeEvents((event) => {
-          if (event.type === 'run.updated') {
+          if (event.type === 'run.finished') {
             const payload = event.payload ?? {};
             const status = payload.status;
-            const runId = typeof payload.runId === 'string' ? payload.runId : typeof payload.id === 'string' ? payload.id : '';
-            const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId : '';
-            const fromChannel = Boolean(payload.channelRouteRevision);
+            const runId = event.runId;
+            const sessionId = event.sessionId;
+            const fromChannel = Boolean(payload.fromChannel);
             if (
               status === 'completed' &&
               !fromChannel &&
@@ -592,7 +592,7 @@ if (!app.requestSingleInstanceLock()) {
                     if (!mapping || mapping.atelierSessionId !== sessionId) continue;
                     const text = (await channelServerClient.getAssistantText(sessionId, runId)).trim();
                     if (!text) continue;
-                    const promptRaw = typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
+                    const promptRaw = typeof payload.promptPreview === 'string' ? payload.promptPreview.trim() : '';
                     const promptFirst = promptRaw ? promptRaw.split(/\r?\n/u)[0]?.slice(0, 80) : '';
                     const header = promptFirst
                       ? `🖥️ **桌面会话已完成**\n> ${promptFirst}\n\n`
