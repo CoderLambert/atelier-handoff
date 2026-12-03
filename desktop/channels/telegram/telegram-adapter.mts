@@ -1,7 +1,7 @@
 /**
  * @file 基于 grammY Long Polling 实现 Telegram Bot 通道适配器。
  * @implementation 用 grammY 轮询与发送；将普通私聊文本和控制边界交由运行时持久确认。
- * @updated 2026-12-02T22:48:00-06:00
+ * @updated 2026-12-02T23:15:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -25,7 +25,7 @@ import {
   type ApiClientOptions,
   type Context,
 } from 'grammy/web';
-import { formatTelegramHtml } from './format-html.mjs';
+import { formatTelegramHtml, hasRichMarkdown } from './format-html.mjs';
 import type { Message } from 'grammy/types';
 import type { desktop } from '../../../shared/i18n/catalogs/desktop.js';
 import {
@@ -702,7 +702,14 @@ export class TelegramAdapter implements ChannelAdapter {
     this.typingTimers.delete(chatId);
   }
 
-  private async sendFormatted(
+  private isRichFallbackError(error: unknown): boolean {
+    return (
+      error instanceof GrammyError &&
+      (error.error_code === 400 || error.error_code === 404 || error.error_code === 501)
+    );
+  }
+
+  private async sendHtmlWithFallback(
     api: Bot['api'],
     chatId: string,
     text: string,
@@ -729,6 +736,28 @@ export class TelegramAdapter implements ChannelAdapter {
     }
   }
 
+  private async sendFormatted(
+    api: Bot['api'],
+    chatId: string,
+    text: string,
+    extra: Record<string, unknown> = {},
+    signal?: AbortSignal,
+  ) {
+    if (hasRichMarkdown(text) && Buffer.byteLength(text, 'utf8') <= 30_000) {
+      try {
+        return await api.sendRichMessage(
+          chatId,
+          { markdown: text },
+          extra as Parameters<Bot['api']['sendRichMessage']>[2],
+          signal ? webSignal(signal) : undefined,
+        );
+      } catch (error) {
+        if (!this.isRichFallbackError(error)) throw error;
+      }
+    }
+    return await this.sendHtmlWithFallback(api, chatId, text, extra, signal);
+  }
+
   private async stopPolling(): Promise<void> {
     this.clearAllTyping();
     const polling = this.pollingPromise;
@@ -746,10 +775,18 @@ export class TelegramAdapter implements ChannelAdapter {
   async send(chatId: string, text: string): Promise<OutboundMessageRef> {
     const active = this.bot;
     if (!active) throw new Error('Telegram Bot 尚未连接。');
+    if (hasRichMarkdown(text) && Buffer.byteLength(text, 'utf8') <= 30_000) {
+      try {
+        const sent = await active.api.sendRichMessage(chatId, { markdown: text });
+        return { messageId: String(sent.message_id) };
+      } catch (error) {
+        if (!this.isRichFallbackError(error)) throw error;
+      }
+    }
     const chunks = splitTelegramMessage(text, TELEGRAM_MAX_MESSAGE_LENGTH);
     let lastMessageId = '';
     for (const chunk of chunks) {
-      const sent = await this.sendFormatted(active.api, chatId, chunk);
+      const sent = await this.sendHtmlWithFallback(active.api, chatId, chunk);
       lastMessageId = String(sent.message_id);
     }
     return { messageId: lastMessageId };

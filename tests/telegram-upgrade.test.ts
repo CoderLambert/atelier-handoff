@@ -1,7 +1,7 @@
 /**
  * @file 验证 Telegram 升级后的 HTML 渲染、统一主控面板、Gemini 语音转写与重启上线回执。
  * @implementation 使用隔离临时目录和模拟依赖测试 M1-M5 新增核心模块。
- * @updated 2026-12-02T23:02:00-06:00
+ * @updated 2026-12-02T23:16:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -11,26 +11,103 @@ import test from 'node:test';
 import { buildHomeMenu, handleMenuAction, type MenuCommandStore } from '../desktop/channels/menu-commands.mjs';
 import { SessionRouter } from '../desktop/channels/session-router.mjs';
 import { createRemoteRebuildController } from '../desktop/channels/remote-rebuild.mjs';
-import { formatTelegramHtml } from '../desktop/channels/telegram/format-html.mjs';
+import { formatTelegramHtml, hasRichMarkdown } from '../desktop/channels/telegram/format-html.mjs';
+import { TelegramAdapter } from '../desktop/channels/telegram/telegram-adapter.mjs';
 import { transcribeVoiceWithGemini } from '../server/modules/channels/voice-transcribe.js';
 
-test('formatTelegramHtml safely converts Markdown to Telegram HTML subset', () => {
+test('formatTelegramHtml safely converts Markdown, tables, and rules via markdown-it', () => {
   const md = [
     '# 标题 <script>',
-    '普通 **加粗** 与 `const x = a < b;`',
+    '普通 **加粗**、*斜体*、~~删除~~ 与 `const x = a < b;`',
+    '',
+    '---',
     '> 引用内容',
     '```ts',
     'const ok = 1 < 2 && 3 > 1;',
     '```',
+    '| 项目 | 状态 |',
+    '| :--- | :--- |',
+    '| **操作系统** | Linux omarchy |',
+    '| 内存 | 62 GiB |',
+    '',
+    '| 服务 | 端口 | 状态 |',
+    '| --- | --- | --- |',
+    '| API | 3000 | 运行中 |',
+    '',
     '[文档](https://example.com/a?x=1&y=2)',
   ].join('\n');
   const html = formatTelegramHtml(md);
   assert.ok(html.includes('<b>标题 &lt;script&gt;</b>'));
   assert.ok(html.includes('<b>加粗</b>'));
+  assert.ok(html.includes('<i>斜体</i>'));
+  assert.ok(html.includes('<s>删除</s>'));
   assert.ok(html.includes('<code>const x = a &lt; b;</code>'));
+  assert.ok(html.includes('──────────'));
   assert.ok(html.includes('<blockquote>引用内容</blockquote>'));
-  assert.ok(html.includes('<pre><code>const ok = 1 &lt; 2 &amp;&amp; 3 &gt; 1;</code></pre>'));
+  assert.ok(html.includes('<pre><code class="language-ts">const ok = 1 &lt; 2 &amp;&amp; 3 &gt; 1;</code></pre>'));
+  assert.ok(html.includes('• <b>操作系统</b>：Linux omarchy'));
+  assert.ok(html.includes('• <b>内存</b>：62 GiB'));
+  assert.ok(html.includes('• <b>API</b>'));
+  assert.ok(html.includes('  端口：3000'));
+  assert.ok(html.includes('  状态：运行中'));
+  assert.ok(!html.includes('| :--- |'));
   assert.ok(html.includes('<a href="https://example.com/a?x=1&amp;y=2">文档</a>'));
+
+  assert.equal(hasRichMarkdown('已接收，等待执行。'), false);
+  assert.equal(hasRichMarkdown('| A | B |\n| --- | --- |\n| 1 | 2 |'), true);
+});
+
+test('TelegramAdapter prefers sendRichMessage for rich Markdown and falls back to HTML sendMessage', async () => {
+  const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
+  let failRich = false;
+  const mockFetch = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = url.split('/').pop() ?? '';
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+    calls.push({ method, body });
+    if (method === 'getMe') {
+      return new Response(JSON.stringify({ ok: true, result: { id: 1, is_bot: true, first_name: 'Bot', username: 'atelier_bot' } }), { status: 200 });
+    }
+    if (method === 'deleteWebhook' || method === 'setMyCommands') {
+      return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+    }
+    if (method === 'getUpdates') {
+      return new Response(JSON.stringify({ ok: true, result: [] }), { status: 200 });
+    }
+    if (method === 'sendRichMessage') {
+      if (failRich) {
+        return new Response(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: rich_message invalid' }), { status: 400 });
+      }
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 101 } }), { status: 200 });
+    }
+    if (method === 'sendMessage') {
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 102 } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+  }) as typeof fetch;
+
+  const adapter = new TelegramAdapter({
+    fetch: mockFetch,
+    apiRoot: 'https://telegram.test',
+    translate: (key) => key,
+  });
+  await adapter.start('123:test-token');
+  try {
+    const md = '### 状态\n| 项目 | 值 |\n| --- | --- |\n| CPU | 10% |';
+    const richRes = await adapter.send('10001', md);
+    assert.equal(richRes.messageId, '101');
+    const richCall = calls.find((c) => c.method === 'sendRichMessage');
+    assert.deepEqual(richCall?.body.rich_message, { markdown: md });
+
+    failRich = true;
+    const fallbackRes = await adapter.send('10001', md);
+    assert.equal(fallbackRes.messageId, '102');
+    const htmlCall = calls.filter((c) => c.method === 'sendMessage').at(-1);
+    assert.equal(htmlCall?.body.parse_mode, 'HTML');
+    assert.match(String(htmlCall?.body.text ?? ''), /• <b>CPU<\/b>：10%/);
+  } finally {
+    await adapter.stop();
+  }
 });
 
 test('unified /menu panel switches sessions, updates model/effort/sync, and exports git diff', async () => {
