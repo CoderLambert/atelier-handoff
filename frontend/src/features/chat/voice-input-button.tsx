@@ -190,14 +190,14 @@ export function VoiceInputButton({
     <Button
       type="button"
       variant="ghost"
-      size="icon-xs"
-      className="composer-action-btn"
+      size="icon"
+      className="composer-voice-button shrink-0"
       aria-label={t('voice.start')}
       title={t('voice.start')}
       disabled={disabled}
       onClick={() => void handleStart()}
     >
-      <Mic className="size-4" aria-hidden="true" />
+      <Mic className="size-[16px]" aria-hidden="true" />
     </Button>
   );
 }

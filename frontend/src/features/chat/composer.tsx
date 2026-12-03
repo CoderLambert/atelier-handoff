@@ -515,11 +515,6 @@ export function Composer({
               <Plus aria-hidden="true" />
             </Button> : <span className="px-2 text-xs text-muted-foreground">{t('composer.workspaceFreeReadonly')}</span>}
             {!sideChatMode && !commandInput.transient ? <TextEnhanceAction action={enhancement} compact /> : null}
-            <VoiceInputButton disabled={editorDisabled || submitting} onError={setVoiceError} onTranscript={(transcript) => {
-              setVoiceError(''); enhancement.cancel(); leaveTemporaryCommand();
-              onDraftChange((prev) => ({ ...prev, text: prev.text && !/\s$/.test(prev.text) ? `${prev.text} ${transcript}` : `${prev.text}${transcript}` }));
-              input?.focus();
-            }} />
             {sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
           </div>
           <div className="composer-toolbar-right">
@@ -546,6 +541,11 @@ export function Composer({
               />
             </div>
             {run && <ComposerStopButton run={run} stopping={stopping} hasQueuedMessages={hasQueuedMessages} onStop={onStop} />}
+            <VoiceInputButton disabled={editorDisabled || submitting} onError={setVoiceError} onTranscript={(transcript) => {
+              setVoiceError(''); enhancement.cancel(); leaveTemporaryCommand();
+              onDraftChange((prev) => ({ ...prev, text: prev.text && !/\s$/.test(prev.text) ? `${prev.text} ${transcript}` : `${prev.text}${transcript}` }));
+              input?.focus();
+            }} />
             <Button
               type="submit"
               size="icon"

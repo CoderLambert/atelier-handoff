@@ -13,6 +13,8 @@ export const common = {
   'enhancement.cancel': ['取消增强', 'Cancel enhancement'],
   'enhancement.undo': ['撤销增强', 'Undo enhancement'],
   'enhancement.pending': ['正在增强提示词。', 'Enhancing the prompt.'],
+  'enhancement.pendingShort': ['增强中…', 'Enhancing…'],
+  'enhancement.undoShort': ['撤销', 'Undo'],
   'enhancement.applied': ['已回填增强后的提示词。', 'The enhanced prompt is ready to edit.'],
   'enhancement.failed': ['增强提示词失败，请重试。', 'Could not enhance the prompt. Try again.'],
   'enhancement.timeout': ['增强提示词超时，请重试。', 'Prompt enhancement timed out. Try again.'],

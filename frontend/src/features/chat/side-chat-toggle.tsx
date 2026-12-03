@@ -1,10 +1,10 @@
 /**
  * @file 主输入框底部的侧边对话入口。
- * @implementation 反映工作区面板打开状态，把键盘焦点交还给同一个按钮。
- * @updated 2026-11-30T01:15:00+08:00
+ * @implementation 使用语义化的右侧面板展开/收起图标反映侧边对话打开状态，并保持焦点回落。
+ * @updated 2026-12-03T01:22:00-06:00
  */
 import type { Ref } from 'react';
-import { MessagesSquare } from 'lucide-react';
+import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
 
@@ -30,7 +30,7 @@ export function SideChatToggle({ pressed, disabled, triggerRef, onToggle }: Side
       disabled={disabled}
       onClick={onToggle}
     >
-      <MessagesSquare aria-hidden="true" />
+      {pressed ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
     </Button>
   );
 }

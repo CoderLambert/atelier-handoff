@@ -4,7 +4,7 @@
  * @updated 2026-12-02T06:16:00-06:00
  */
 import { memo, useMemo } from 'react';
-import { ChevronDown, ChevronRight, MessageSquare, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, MessageSquareDashed, Plus } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
@@ -189,7 +189,7 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
           disabled={Boolean(filter)}
         >
           <Chevron aria-hidden="true" />
-          <MessageSquare aria-hidden="true" />
+          <MessageSquareDashed aria-hidden="true" />
           <span className="truncate">{title}</span>
           {sessionCount > 0 ? (
             <span className="sidebar-project-count">{numberFormat.format(sessionCount)}</span>
