@@ -1,7 +1,7 @@
 /**
  * @file 解析外部通道聊天的会话路由并处理基础指令。
  * @implementation 委托运行时解析或切换会话，按当前范围处理 /new、/stop、/status，并携带路由映射转发普通消息。
- * @updated 2026-12-02T22:30:00-06:00
+ * @updated 2026-12-02T23:02:00-06:00
  */
 import { basename } from 'node:path';
 import {
@@ -161,6 +161,73 @@ export class SessionRouter {
     const { channel, chatId } = message;
     const command = parseSlashCommand(message.text);
     const t = this.translate;
+
+    if (command === '/menu' || message.menuAction) {
+      if (!message.privateChat || message.chatId !== message.senderId) {
+        return {
+          kind: 'command',
+          command: '/menu',
+          replyText: t('host.channels.sessionRebuildPrivateOnly'),
+        };
+      }
+      if (!message.menuAction) {
+        const home = buildHomeMenu();
+        return {
+          kind: 'command',
+          command: '/menu',
+          replyText: home.replyText,
+          menuButtons: home.menuButtons,
+        };
+      }
+      const res = await handleMenuAction(this.store, {
+        channel,
+        chatId,
+        bindingId,
+        action: message.menuAction,
+        onNewSession: async () => {
+          const fresh = await this.store.resolveChannelSession({
+            channel,
+            chatId,
+            bindingId,
+            fresh: true,
+          });
+          return t('host.channels.sessionNew', { id: fresh.atelierSessionId.slice(0, 8) });
+        },
+        onTriggerRebuild: this.hooks.triggerRebuild
+          ? () => this.hooks.triggerRebuild!(channel, chatId)
+          : undefined,
+      });
+      return {
+        kind: 'command',
+        command: '/menu',
+        replyText: res.replyText,
+        menuButtons: res.menuButtons,
+        document: res.document,
+      };
+    }
+
+    if (command === '/sessions' || command === '/git') {
+      if (!message.privateChat || message.chatId !== message.senderId) {
+        return {
+          kind: 'command',
+          command,
+          replyText: t('host.channels.sessionRebuildPrivateOnly'),
+        };
+      }
+      const res = await handleMenuAction(this.store, {
+        channel,
+        chatId,
+        bindingId,
+        action: command === '/sessions' ? 'am:sess:0' : 'am:git:st',
+      });
+      return {
+        kind: 'command',
+        command,
+        replyText: res.replyText,
+        menuButtons: res.menuButtons,
+        document: res.document,
+      };
+    }
 
     if (command === '/tasks' || message.taskAction) {
       if (!message.privateChat) {

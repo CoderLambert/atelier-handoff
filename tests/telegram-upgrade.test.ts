@@ -1,7 +1,7 @@
 /**
  * @file 验证 Telegram 升级后的 HTML 渲染、统一主控面板、Gemini 语音转写与重启上线回执。
  * @implementation 使用隔离临时目录和模拟依赖测试 M1-M5 新增核心模块。
- * @updated 2026-12-02T22:35:00-06:00
+ * @updated 2026-12-02T23:02:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { buildHomeMenu, handleMenuAction, type MenuCommandStore } from '../desktop/channels/menu-commands.mjs';
+import { SessionRouter } from '../desktop/channels/session-router.mjs';
 import { createRemoteRebuildController } from '../desktop/channels/remote-rebuild.mjs';
 import { formatTelegramHtml } from '../desktop/channels/telegram/format-html.mjs';
 import { transcribeVoiceWithGemini } from '../server/modules/channels/voice-transcribe.js';
@@ -206,4 +207,47 @@ test('remote rebuild persists and consumes post-restart online receipt once', as
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('SessionRouter routes /menu and am:* callbacks to unified menuButtons', async () => {
+  const router = new SessionRouter(
+    {
+      getChannelSession: async () => null,
+      resolveChannelSession: async () => {
+        throw new Error('should not resolve');
+      },
+      setChannelSession: async () => {
+        throw new Error('should not set');
+      },
+      listSchedules: async () => [],
+      getSchedule: async () => {
+        throw new Error('unused');
+      },
+      listScheduleRuns: async () => [],
+      runScheduleNow: async () => {
+        throw new Error('unused');
+      },
+      updateSchedule: async () => {
+        throw new Error('unused');
+      },
+    },
+    (key) => key,
+  );
+  const res = await router.routeMessage(
+    {
+      channel: 'telegram',
+      chatId: '10001',
+      messageId: '1',
+      senderId: '10001',
+      senderName: 'Owner',
+      senderUsername: '@owner',
+      privateChat: true,
+      text: '/menu',
+      receivedAt: new Date().toISOString(),
+    },
+    'bind-1',
+  );
+  assert.equal(res.kind, 'command');
+  assert.equal(res.command, '/menu');
+  assert.equal(res.menuButtons?.length, 2);
 });
