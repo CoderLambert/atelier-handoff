@@ -32,7 +32,7 @@ export default function GitWorkspace({
   projects: readonly Project[];
   selectionId: string;
   initialTree?: string;
-  initialTab?: 'files' | 'worktrees';
+  initialTab?: 'files' | 'history' | 'worktrees';
   layout: PanelLayoutActions;
   busy: boolean;
   onBusy: (busy: boolean) => void;

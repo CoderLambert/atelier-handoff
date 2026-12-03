@@ -38,6 +38,7 @@ import { Sidebar } from './sidebar';
 import { actions, useAppDispatch, useWorkspace } from './store';
 import { useSessionManagement } from './use-session-management';
 import { useWorkspaceNavigation } from './use-workspace-navigation';
+import { QuickActionLauncher } from './quick-actions/quick-action-launcher';
 import { useWorkspaceShortcuts } from './use-workspace-shortcuts';
 import { WorkspaceOverlays } from './workspace-overlays';
 import { WorkspacePanels, useWorkspaceViewport } from './workspace-panels';
@@ -510,6 +511,15 @@ export default function Workspace() {
               }
               connected={connected}
               canGoBack={canGoBack}
+              quickActions={<QuickActionLauncher
+                context={{ hasSession: Boolean(sessionId), hasSnapshot: Boolean(snapshot), projectAvailable: Boolean(project?.available), gitBusy, terminalLoading: panel.terminalLoading }}
+                projects={ready.data?.projects ?? []}
+                handlers={{ openView: nav.openView, openPanel: (panelId, targetTab) => {
+                  if (panelId === 'atelier.git') panel.showGit(project, ready.data?.projects, targetTab);
+                  else if (panelId === 'atelier.terminal') panel.openTerminal();
+                  else if (panelId === 'atelier.browser') openBrowser();
+                } }}
+              />}
               gitAction={{
                 open: Boolean(gitBoard && !panel.rightCollapsed),
                 busy: gitBusy,

@@ -3,7 +3,7 @@
  * @implementation 管理工作树、视图、文件标签和滚动位置，协调同步反馈，并接入忙碌保护。
  * @updated 2026-11-27T21:55:00+08:00
  */
-import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -80,6 +80,7 @@ export function GitBoard({
   const { t, locale } = useUiTranslation('git');
   const { overview, refresh } = useGitOverview(projectId);
   const [tab, setTab] = useState<GitTab>(initialTab ?? 'files');
+  useEffect(() => { if (initialTab) { setTab(initialTab); setFileTabs((current) => (current.active ? { ...current, active: undefined } : current)); } }, [initialTab]);
   const [selectedTree, selectTree] = useState(initialTree ?? projectId);
   const [creating, setCreating] = useState(false);
   const [fileTabs, setFileTabs] = useState<{ items: OpenFileTab[]; active?: string }>({

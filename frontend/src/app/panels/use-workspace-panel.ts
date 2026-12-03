@@ -32,7 +32,7 @@ interface GitPanelRequest {
   selectionId: string;
   project?: Project;
   tree?: string;
-  tab?: 'files' | 'worktrees';
+  tab?: 'files' | 'history' | 'worktrees';
 }
 interface SchedulePanelRequest {
   instance: PanelInstance<'atelier.schedule', ProjectPanelTarget>;
@@ -189,7 +189,7 @@ export function useWorkspacePanel({
     planReturnLayout.current = null;
   }
 
-  function openGit(target?: Project, tab?: 'files' | 'worktrees') {
+  function openGit(target?: Project, tab?: 'files' | 'history' | 'worktrees') {
     if (busyRef.current) return;
     clearPlan();
     setCollapsedPanel(undefined);
@@ -214,14 +214,22 @@ export function useWorkspacePanel({
           : undefined,
     });
   }
-  function showGit(fallback?: Project, projects: readonly Project[] = []) {
+  function showGit(
+    fallback?: Project,
+    projects: readonly Project[] = [],
+    tab?: 'files' | 'history' | 'worktrees',
+  ) {
     if (busyRef.current) return;
-    if (gitBoard) {
+    if (gitBoard && !tab) {
       setCollapsedPanel(undefined);
       return;
     }
     const saved = readGitRepositoryPreference();
-    openGit(projects.find((item) => item.id === saved && item.available) ?? fallback);
+    const target =
+      gitBoard?.project ??
+      projects.find((item) => item.id === saved && item.available) ??
+      fallback;
+    openGit(target, tab);
   }
   function selectGit(selectionId: string, target: Project) {
     if (gitSelection.current !== selectionId || busyRef.current) return;
