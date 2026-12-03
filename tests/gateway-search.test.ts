@@ -1358,6 +1358,118 @@ test('Anthropic hosted search tolerates a trailing tool-result error block after
   }
 });
 
+test('Anthropic SSE hosted search resolves when the tool-result block arrives and skips the summary', async () => {
+  const sseEvent = (data: unknown) => `event: message\ndata: ${JSON.stringify(data)}\n\n`;
+  let aborted = false;
+  const fixture = createServer(async (req, res) => {
+    if (req.method !== 'POST' || req.url !== '/v1/messages') {
+      res.writeHead(404).end();
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const body = JSON.parse(Buffer.concat(chunks).toString()) as { stream?: boolean };
+    assert.equal(body.stream, true);
+    req.on('aborted', () => {
+      aborted = true;
+    });
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    });
+    res.write(sseEvent({ type: 'message_start', message: { usage: {} } }));
+    res.write(
+      sseEvent({
+        type: 'content_block_start',
+        index: 0,
+        content_block: { type: 'thinking', thinking: '' },
+      }),
+    );
+    res.write(sseEvent({ type: 'content_block_stop', index: 0 }));
+    res.write(
+      sseEvent({
+        type: 'content_block_start',
+        index: 1,
+        content_block: { type: 'server_tool_use', id: 'srv-1', name: 'web_search', input: {} },
+      }),
+    );
+    res.write(sseEvent({ type: 'content_block_stop', index: 1 }));
+    res.write(
+      sseEvent({
+        type: 'content_block_start',
+        index: 2,
+        content_block: {
+          type: 'web_search_tool_result',
+          tool_use_id: 'srv-1',
+          content: [
+            {
+              type: 'web_search_result',
+              title: 'Ark SSE result',
+              url: 'https://docs.volcengine.com/sse',
+              encrypted_content: 'opaque',
+            },
+          ],
+        },
+      }),
+    );
+    res.write(sseEvent({ type: 'content_block_stop', index: 2 }));
+    res.write(
+      sseEvent({
+        type: 'content_block_start',
+        index: 3,
+        content_block: {
+          type: 'web_search_tool_result',
+          tool_use_id: 'srv-1',
+          content: { type: 'web_search_tool_result_error', error_code: 'max_uses_exceeded' },
+        },
+      }),
+    );
+    res.write(sseEvent({ type: 'content_block_stop', index: 3 }));
+    // The next block marks the end of the tool phase; the client should cancel here and never
+    // wait for the long model summary that follows.
+    res.write(
+      sseEvent({
+        type: 'content_block_start',
+        index: 4,
+        content_block: { type: 'thinking', thinking: '' },
+      }),
+    );
+    // Give the client a tick to cancel before draining the rest of the summary.
+    setTimeout(() => {
+      if (!aborted) res.end(sseEvent({ type: 'message_stop' }));
+    }, 200);
+  });
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+  const addr = fixture.address();
+  assert.ok(addr && typeof addr === 'object');
+  const config: AppConfig = {
+    gateway: `http://127.0.0.1:${addr.port}`,
+    model: 'fixture-model',
+    maxTurns: 1,
+    timeoutMs: 30_000,
+    webSearch: { provider: 'model' },
+  };
+  try {
+    const started = Date.now();
+    const result = await searchGateway(config, { query: '流式搜索' }, AbortSignal.timeout(10_000), {
+      disableCache: true,
+    });
+    assert.ok(
+      Date.now() - started < 2_000,
+      'must resolve at the tool-result boundary, not at message_stop',
+    );
+    assert.deepEqual(result.sources, [
+      { url: 'https://docs.volcengine.com/sse', title: 'Ark SSE result' },
+    ]);
+    assert.equal(result.diagnostics?.backend, 'anthropic-messages');
+  } finally {
+    clearGatewaySearchCaches();
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
 test('model-hosted search uses its own longer timeout and reports a dedicated timeout error', async () => {
   // The fixture never responds; a short hosted timeout must surface GATEWAY_SEARCH_TIMEOUT
   // instead of the generic abort string, while standalone backends keep the 45s window.
