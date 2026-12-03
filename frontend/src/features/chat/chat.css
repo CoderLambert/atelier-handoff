@@ -1146,6 +1146,43 @@
   color: var(--ui-muted-foreground);
 }
 
+.chat-composer .composer-voice-active {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chat-composer .composer-voice-stop-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding-inline: 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--ui-destructive) 40%, transparent);
+  background: color-mix(in srgb, var(--ui-destructive) 12%, transparent);
+  color: var(--ui-destructive);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.chat-composer .composer-voice-stop-pill:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ui-destructive) 20%, transparent);
+  color: var(--ui-destructive);
+}
+
+.chat-composer .composer-voice-transcribing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding-inline: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+
 .chat-composer .composer-effort-suffix {
   color: var(--ui-muted-foreground);
   font-size: var(--text-xs);

@@ -56,6 +56,7 @@ import { createSettingsRoutes } from './settings/routes.js';
 import { createSkillRoutes } from './skills/routes.js';
 import { createTerminalRoutes } from './terminal/routes.js';
 import { createTextEnhancementRoutes } from './text-enhancement-routes.js';
+import { createVoiceRoutes } from './voice-routes.js';
 import type { RouteHandler } from './types.js';
 
 export function buildRuntimeRoutes(deps: {
@@ -101,6 +102,7 @@ export function buildRuntimeRoutes(deps: {
     createScheduleTriggerRoutes(deps.schedules, deps.scheduleScheduler),
     createTerminalRoutes(deps.terminals, (id) => store.sideChats.get(id)?.promoted === false),
     createTextEnhancementRoutes(deps.gateway),
+    createVoiceRoutes(store),
     createBootstrapRoutes({
       store,
       projects: deps.projects,
