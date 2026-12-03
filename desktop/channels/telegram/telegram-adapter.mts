@@ -1,7 +1,7 @@
 /**
  * @file 基于 grammY Long Polling 实现 Telegram Bot 通道适配器。
  * @implementation 用 grammY 轮询与发送；将普通私聊文本和控制边界交由运行时持久确认。
- * @updated 2026-12-02T22:35:00-06:00
+ * @updated 2026-12-02T22:48:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -465,9 +465,10 @@ export class TelegramAdapter implements ChannelAdapter {
             bytes.toString('base64'),
           );
           const caption = msg.caption?.trim();
+          const marker = `[telegram-attachment:${uploaded.id}]`;
           const promptText = caption
-            ? `${caption}\n[已上传附件：${uploaded.name}]`
-            : `请查看并分析我刚上传的附件：${uploaded.name}`;
+            ? `${caption}\n${marker}`
+            : `请查看并分析我刚上传的附件：${uploaded.name}\n${marker}`;
           await this.send(chatIdStr, `📎 已上传附件到当前会话：\`${uploaded.name}\``);
           await dispatch(ctx, promptText);
         } catch (error) {

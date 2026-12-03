@@ -1,7 +1,7 @@
 /**
  * @file 桌面端通道模块访问本地 Atelier Server HTTP API 与 SSE 事件流的客户端。
  * @implementation 携带配对头与 CSRF 令牌，提供通道会话、运行、Telegram 持久接收及控制边界和 SSE 订阅。
- * @updated 2026-12-02T22:25:00-06:00
+ * @updated 2026-12-02T22:48:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -388,53 +388,84 @@ export class ChannelServerClient {
   }
 
   async getGitStatus(projectId: string) {
-    return this.requestJson<{
-      branch?: string;
-      staged?: Array<{ path: string; status?: string }>;
-      unstaged?: Array<{ path: string; status?: string }>;
-      untracked?: Array<{ path: string }>;
-    }>('GET', `/api/projects/${encodeURIComponent(projectId)}/git/worktrees/${encodeURIComponent(projectId)}/status`);
+    const base = `/api/projects/${encodeURIComponent(projectId)}/git/worktrees/${encodeURIComponent(projectId)}`;
+    const [raw, summary] = await Promise.all([
+      this.requestJson<{
+        files?: Array<{
+          kind: 'tracked' | 'untracked' | 'unmerged';
+          path: string;
+          index?: string;
+          worktree?: string;
+        }>;
+      }>('GET', `${base}/status`),
+      this.requestJson<{ branch?: string | null }>('GET', `${base}/commit-summary`).catch(() => ({
+        branch: null,
+      })),
+    ]);
+    const files = raw.files ?? [];
+    const staged = files
+      .filter((f) => f.kind === 'tracked' && f.index && f.index !== '.')
+      .map((f) => ({ path: f.path, status: f.index }));
+    const unstaged = files
+      .filter((f) => f.kind === 'tracked' && f.worktree && f.worktree !== '.')
+      .map((f) => ({ path: f.path, status: f.worktree }));
+    const untracked = files.filter((f) => f.kind === 'untracked').map((f) => ({ path: f.path }));
+    return {
+      branch: summary.branch ?? undefined,
+      staged,
+      unstaged,
+      untracked,
+    };
   }
 
   async getGitDiff(projectId: string, layer: 'unstaged' | 'staged' = 'unstaged') {
-    const data = await this.requestJson<{ diff?: string; patch?: string }>(
-      'GET',
-      `/api/projects/${encodeURIComponent(projectId)}/git/worktrees/${encodeURIComponent(projectId)}/diff?layer=${layer}`,
-    );
-    return data.diff ?? data.patch ?? '';
-  }
-
-  async transcribeTelegramVoice(input: {
-    audioBase64: string;
-    mimeType: string;
-    model?: string;
-  }): Promise<{ text: string; model: string }> {
-    return this.requestJson<{ text: string; model: string }>(
-      'POST',
-      '/api/channels/telegram/transcribe',
-      input,
-    );
-  }
-
-  async uploadSessionAttachment(
-    sessionId: string,
-    name: string,
-    contentBase64: string,
-  ): Promise<{ id: string; name: string }> {
-    const data = await this.requestJson<{ attachment: { id: string; name: string } }>(
-      'POST',
-      `/api/sessions/${encodeURIComponent(sessionId)}/attachments`,
-      { name, contentBase64 },
-    );
-    return data.attachment;
+    const status = await this.getGitStatus(projectId);
+    const targets = (layer === 'staged' ? status.staged : status.unstaged).slice(0, 15);
+    if (targets.length === 0) return '';
+    const base = `/api/projects/${encodeURIComponent(projectId)}/git/worktrees/${encodeURIComponent(projectId)}`;
+    const chunks: string[] = [];
+    for (const file of targets) {
+      try {
+        const res = await this.requestJson<{ text?: string; binary?: boolean }>(
+          'GET',
+          `${base}/diff?path=${encodeURIComponent(file.path)}&layer=${layer}`,
+        );
+        if (res.binary) chunks.push(`# ${file.path} (binary file)`);
+        else if (res.text) chunks.push(res.text);
+      } catch {
+        // Skip files whose state changed mid-export.
+      }
+    }
+    return chunks.join('\n\n');
   }
 
   async triggerQuickAiCommit(projectId: string) {
-    return this.requestJson<{ commit?: { oid?: string; subject?: string }; message?: string }>(
+    const base = `/api/projects/${encodeURIComponent(projectId)}/git/worktrees/${encodeURIComponent(projectId)}`;
+    const draft = await this.requestJson<{
+      version: string;
+      title: string;
+      body?: string;
+    }>('POST', `${base}/commit-draft`, {
+      locale: 'zh-CN',
+      generate: true,
+      includeUnstaged: true,
+    });
+    const committed = await this.requestJson<{ oid?: string; title?: string; subject?: string }>(
       'POST',
-      `/api/projects/${encodeURIComponent(projectId)}/git/worktrees/${encodeURIComponent(projectId)}/quick-commit`,
-      { scope: 'all' },
+      `${base}/commit`,
+      {
+        version: draft.version,
+        title: draft.title,
+        body: draft.body ?? '',
+        includeUnstaged: true,
+      },
     );
+    return {
+      commit: {
+        oid: committed.oid,
+        subject: committed.title ?? committed.subject ?? draft.title,
+      },
+    };
   }
 
   async getMobileApproval(input: ChannelApprovalPreviewRequest) {

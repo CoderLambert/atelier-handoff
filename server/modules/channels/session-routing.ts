@@ -1,7 +1,7 @@
 /**
  * @file 管理已配对聊天的独立会话与显式项目会话关联。
  * @implementation 持久化版本化路由及模式，校验配对与私聊授权，切换或解绑时按路由停止旧运行。
- * @updated 2026-12-02T22:25:00-06:00
+ * @updated 2026-12-02T22:48:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -391,10 +391,18 @@ export function createChannelSessionRouting(
           '此模式仅可用于已配对的 Telegram 私聊。',
           403,
         );
+      const attachmentIds: string[] = [];
+      const cleanedText = text
+        .replace(/\[telegram-attachment:([a-f0-9-]{36})\]/giu, (_m, id: string) => {
+          attachmentIds.push(id);
+          return '';
+        })
+        .trim();
       return createRun(
         session.id,
         {
-          text,
+          text: cleanedText || text,
+          ...(attachmentIds.length ? { attachmentIds } : {}),
           idempotencyKey,
           mode: mode === 'readonly' ? 'readonly' : 'edit',
           executionPreference: mode === 'native' ? 'native-v1' : 'project-v1',

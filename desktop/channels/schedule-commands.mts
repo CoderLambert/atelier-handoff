@@ -17,6 +17,7 @@ export interface ScheduleCommandStore {
 export interface TaskMenuReply {
   replyText: string;
   taskButtons?: TaskButton[][];
+  document?: { filename: string; content: string; caption?: string };
 }
 
 const TASK_PAGE_SIZE = 8;
@@ -228,7 +229,7 @@ export async function handleScheduleTaskAction(
     if (!latest) {
       return {
         replyText: `定时任务「${task.title}」暂无运行日志可导出。`,
-        taskButtons: buildTaskDetailButtons(task),
+        taskButtons: taskDetailButtons(task),
       };
     }
     const content = [
@@ -238,11 +239,8 @@ export async function handleScheduleTaskAction(
       `- Status: ${latest.status}`,
       `- Exit Code: ${latest.exitCode ?? 'N/A'}`,
       `- Duration: ${latest.durationMs ?? 'N/A'}ms`,
-      `- Started: ${latest.startedAt ?? latest.createdAt}`,
-      `- Finished: ${latest.endedAt ?? 'N/A'}`,
-      '',
-      '## Summary',
-      latest.summary || '(empty)',
+      `- Started: ${latest.scheduledFor}`,
+      `- Finished: ${latest.finishedAt ?? 'N/A'}`,
       '',
       '## STDOUT',
       latest.stdout || '(empty)',
@@ -260,7 +258,7 @@ export async function handleScheduleTaskAction(
         content,
         caption: `${task.title} 完整运行日志`,
       },
-      taskButtons: buildTaskDetailButtons(task),
+      taskButtons: taskDetailButtons(task),
     };
   }
 
