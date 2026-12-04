@@ -1,0 +1,21 @@
+# Enforce LF line endings across platforms regardless of local core.autocrlf.
+* text=auto eol=lf
+
+# Keep Windows scripts CRLF if introduced.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Explicit binary assets (never perform EOL conversion).
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.pdf binary
+*.zst binary
+*.zip binary

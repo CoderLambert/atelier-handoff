@@ -48,35 +48,25 @@ Test-Path 'C:\Program Files\Git\bin\bash.exe'   # 期望 True
 
 只有 `npm ci` 日志出现 `node-gyp rebuild` 且失败时，再安装 Visual Studio 2022 Build Tools（勾选 “使用 C++ 的桌面开发”）与 Python 3.12，然后重试。
 
-## 3. 克隆与换行符（必做）
+## 3. 克隆与换行符
 
-仓库没有 `.gitattributes` 兜底，而 Windows 版 Git 默认 `core.autocrlf=true`，会把 LF 转成 CRLF，导致 Prettier `format:check` 大面积误报。三选一：
+仓库根目录已配置 [`.gitattributes`](../.gitattributes)（`* text=auto eol=lf`），会自动覆盖 Windows Git 默认的 `core.autocrlf=true`，**新克隆直接按常规 `git clone` 即可保持 LF**：
 
 ```powershell
-# ① 克隆当次生效，不改任何配置（最克制，推荐）
-git -c core.autocrlf=false clone -b chore/path-aliases-and-dep-guard https://github.com/CoderLambert/atelier-handoff.git
-
-# ② 已克隆后，仅对本仓库关闭
+git clone https://github.com/CoderLambert/atelier-handoff.git
 cd atelier-handoff
-git config core.autocrlf false
-
-# ③ 全局关闭（影响这台机器所有仓库）
-git config --global core.autocrlf false
 ```
 
-验证：
+验证工作树换行符（索引 `i/` 与工作树 `w/` 均应为 `lf`）：
 
 ```powershell
-git config --get core.autocrlf          # 输出空或 False
-git ls-files --eol | Select-Object -First 5   # 索引(i/)与工作树(w/)均应为 lf
+git ls-files --eol | Select-Object -First 5
 ```
 
-已经用默认配置克隆过的补救（无需重新下载）：
+如果是在**加入 `.gitattributes` 之前**已经用 `core.autocrlf=true` 克隆过旧副本、导致 `format:check` 报大量 CRLF 差异，可按以下方式刷新工作树（无需重新下载）：
 
 ```powershell
-git config core.autocrlf false
-git rm --cached -r . --quiet
-git reset --hard HEAD
+git checkout -- .
 ```
 
 ## 4. 安装依赖
@@ -176,7 +166,7 @@ Electron 窗口出现后按清单验收：
 
 | 现象 | 处理 |
 | --- | --- |
-| `format:check` 全仓报错 | `core.autocrlf` 未关，按第 3 节补救后 `git reset --hard HEAD` |
+| `format:check` 全仓报错 | 旧工作树残留 CRLF（或检出时尚未带 `.gitattributes`），执行 `git checkout -- .` 刷新工作树换行符后重试 |
 | `npm ci` 卡在 node-gyp / 找不到 MSBuild | 预编译未命中，安装 VS 2022 Build Tools（C++ 桌面负载）+ Python 3.12 后重试；确认未设置 `npm_config_build_from_source` |
 | 启动终端报 `pty.node` 加载失败 | 检查 `node_modules/node-pty/prebuilds/win32-x64/pty.node` 是否存在、架构是否 x64；删除 `node_modules` 重新 `npm ci` |
 | better-sqlite3 报 `EBUSY`/`EPERM` | Windows 文件锁，常见于杀毒软件实时扫描或上次进程未退出；关闭占用句柄、把项目目录加入杀软排除项后重试 |
