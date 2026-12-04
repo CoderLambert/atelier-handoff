@@ -1,19 +1,19 @@
 /**
  * @file 将声明式 Typed RPC 引擎装配到 Electron ipcMain。
- * @implementation 极薄适配层，默认注入 Electron ipcMain，保留 rpc-core 的全部安全守卫与对称清理能力。
- * @updated 2026-12-03T22:08:00-06:00
+ * @implementation 极薄适配层，提供 bindTrustedRpcProcedures 与可跨子模块注入的 createTrustedRpcBinder。
+ * @updated 2026-12-03T22:31:00-06:00
  */
-import { ipcMain } from 'electron';
+import { ipcMain, type BrowserWindow } from 'electron';
 import type { RpcContract } from '../../shared/desktop-rpc/types.js';
-import {
-  bindRpcProcedures,
-  type BindRpcProceduresOptions,
-  type TrustedRpcContext,
-  type TrustedRpcErrorMessages,
-  type TrustedRpcHandlers,
-} from './rpc-core.mjs';
+import type {
+  TrustedRpcBinder,
+  TrustedRpcContext,
+  TrustedRpcErrorMessages,
+  TrustedRpcHandlers,
+} from '../rpc-types.mjs';
+import { bindRpcProcedures, type BindRpcProceduresOptions } from './rpc-core.mjs';
 
-export type { TrustedRpcContext, TrustedRpcErrorMessages, TrustedRpcHandlers };
+export type { TrustedRpcBinder, TrustedRpcContext, TrustedRpcErrorMessages, TrustedRpcHandlers };
 
 export type BindTrustedRpcProceduresOptions<
   TContract extends RpcContract,
@@ -28,4 +28,16 @@ export function bindTrustedRpcProcedures<
     ...options,
     ipc: ipcMain,
   });
+}
+
+export function createTrustedRpcBinder<Connection extends { origin: string }>(host: {
+  getWindow: () => BrowserWindow | undefined;
+  getConnection: () => Connection | undefined;
+  isStopping: () => boolean;
+}): TrustedRpcBinder<Connection> {
+  return (options) =>
+    bindTrustedRpcProcedures({
+      ...host,
+      ...options,
+    });
 }

@@ -13,8 +13,12 @@ import {
 import { createDesktopRpcBridge } from '../shared/desktop-rpc/bridge.js';
 import { uiNotificationsRpcContract } from '../shared/desktop-rpc/ui-notifications.js';
 import {
+  browserExtensionsRpcContract,
+  channelsRpcContract,
   clipboardRpcContract,
+  desktopRpcMethods,
   filesRpcContract,
+  gitRpcContract,
   uiLanguageRpcContract,
   uiThemeRpcContract,
 } from '../shared/desktop-rpc/index.js';
@@ -386,4 +390,77 @@ test('Phase 2 contracts (uiLanguage, uiTheme, clipboard, files) validate payload
   for (const ch of Object.values(desktopFilesChannels)) {
     assert.ok(removed.includes(ch), `Expected ${ch} to be unbound`);
   }
+});
+
+test('Phase 3 contracts (git 23, channels 8, browserExtensions 1) enforce Zod schemas and unbind cleanly', async () => {
+  assert.equal(Object.keys(gitRpcContract).length, 23);
+  assert.equal(Object.keys(channelsRpcContract).length, 8);
+  assert.equal(Object.keys(browserExtensionsRpcContract).length, 1);
+  assert.equal(desktopRpcMethods.length, 46);
+
+  const { ipc, handlers, removed } = createMockIpc();
+  const fixture = createWindowFixture('http://127.0.0.1:4312');
+  const connection: Connection = { origin: 'http://127.0.0.1:4312', id: 1 };
+
+  const okOp = { success: true, stdout: '', stderr: '' };
+  const { unbind } = bindRpcProcedures({
+    ipc,
+    contract: {
+      'git.status': gitRpcContract['git.status'],
+      'git.reset': gitRpcContract['git.reset'],
+      'browserExtensions.vimium': browserExtensionsRpcContract['browserExtensions.vimium'],
+    },
+    getWindow: () => fixture.owner,
+    getConnection: () => connection,
+    isStopping: () => false,
+    handlers: {
+      'git.status': () => ({
+        currentBranch: 'feat/desktop-typed-rpc',
+        upstream: 'origin/feat/desktop-typed-rpc',
+        ahead: 1,
+        behind: 0,
+        isDirty: false,
+        repoState: 'NORMAL' as const,
+        conflictFiles: [],
+      }),
+      'git.reset': () => okOp,
+      'browserExtensions.vimium': () => ({
+        version: '2.1.2',
+        defaultEnabled: true,
+        projectMode: 'inherit' as const,
+        startupEnabled: true,
+        restartRequired: false,
+        runtime: 'loaded' as const,
+      }),
+    },
+  });
+
+  const bridge = createDesktopRpcBridge(async (channel, input) => {
+    const handler = handlers.get(channel);
+    assert.ok(handler, `Missing handler for ${channel}`);
+    return handler(fixture.makeEvent(), input);
+  });
+
+  const status = await bridge.invoke('git.status', { cwd: '/repo' });
+  assert.equal((status as { currentBranch: string }).currentBranch, 'feat/desktop-typed-rpc');
+  assert.deepEqual(
+    await bridge.invoke('git.reset', { cwd: '/repo', hash: 'abc1234', mode: 'mixed' }),
+    okOp,
+  );
+  // Reject invalid git reset mode via Zod.
+  await assert.rejects(() =>
+    bridge.invoke('git.reset', { cwd: '/repo', hash: 'abc1234', mode: 'invalid-mode' }),
+  );
+  // Reject empty cwd via Zod.
+  await assert.rejects(() => bridge.invoke('git.status', { cwd: '' }));
+
+  const vimium = await bridge.invoke('browserExtensions.vimium', {
+    projectId: '11111111-1111-4111-8111-111111111111',
+    action: 'get',
+  });
+  assert.equal((vimium as { version: string | null }).version, '2.1.2');
+
+  unbind();
+  assert.equal(handlers.size, 0);
+  assert.equal(removed.length, 3);
 });

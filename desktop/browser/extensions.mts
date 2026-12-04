@@ -3,18 +3,10 @@
  * @implementation 在完整重启后应用设置，拒绝扩展访问本地工作台服务，不改变 Agent 审批。
  * @updated 2026-11-29T12:00:00+08:00
  */
-import {
-  dialog,
-  ipcMain,
-  type BrowserWindow,
-  type IpcMainInvokeEvent,
-  type Session,
-} from 'electron';
-import {
-  desktopBrowserExtensionChannel,
-  desktopBrowserExtensionRequestSchema,
-  desktopBrowserExtensionStateSchema,
-} from '../../shared/desktop-browser-extension.js';
+import { dialog, type Session } from 'electron';
+import { desktopBrowserExtensionStateSchema } from '../../shared/desktop-browser-extension.js';
+import { browserExtensionsRpcContract } from '../../shared/desktop-rpc/browser-extensions.js';
+import type { TrustedRpcBinder } from '../rpc-types.mjs';
 import { desktopPairingHeader } from '../../shared/desktop-host.js';
 
 import {
@@ -90,58 +82,55 @@ export function createBrowserExtensions(root: string, getOrigin: () => string | 
     }
   }
 
-  function bindIpc(
-    assertTrusted: (event: IpcMainInvokeEvent) => {
-      owner: BrowserWindow;
-      connection: { origin: string; pairing: string };
-    },
-  ) {
-    ipcMain.handle(desktopBrowserExtensionChannel, async (event, input: unknown) => {
-      const { owner, connection } = assertTrusted(event);
-      const request = desktopBrowserExtensionRequestSchema.parse(input);
-      const assertCurrent = () => {
-        if (assertTrusted(event).connection !== connection)
-          throw new Error('Workbench connection changed.');
-      };
-      const project = await fetch(
-        new URL(
-          `/api/projects/${encodeURIComponent(request.projectId)}/desktop-browser`,
-          connection.origin,
-        ),
-        {
-          headers: { [desktopPairingHeader]: connection.pairing },
-          redirect: 'error',
-          signal: AbortSignal.timeout(5000),
-        },
-      );
-      await project.body?.cancel();
-      if (!project.ok) throw new Error('The project is not available.');
-      assertCurrent();
-      if (request.action === 'import') {
-        if (importing) throw new Error('A Vimium import is already open.');
-        importing = true;
-        try {
-          if (await store.readVimium()) throw new Error('Vimium is already installed.');
-          assertCurrent();
-          const picked = await dialog.showOpenDialog(owner, { properties: ['openDirectory'] });
-          const directory = picked.canceled ? undefined : picked.filePaths[0];
-          if (directory) {
-            assertCurrent();
-            await store.importVimium(directory);
+  function bindIpc(bindRpc: TrustedRpcBinder<{ origin: string; pairing: string }>) {
+    const { unbind } = bindRpc({
+      contract: browserExtensionsRpcContract,
+      handlers: {
+        'browserExtensions.vimium': async (
+          request,
+          { owner, connection, assertCurrentConnection },
+        ) => {
+          const project = await fetch(
+            new URL(
+              `/api/projects/${encodeURIComponent(request.projectId)}/desktop-browser`,
+              connection.origin,
+            ),
+            {
+              headers: { [desktopPairingHeader]: connection.pairing },
+              redirect: 'error',
+              signal: AbortSignal.timeout(5000),
+            },
+          );
+          await project.body?.cancel();
+          if (!project.ok) throw new Error('The project is not available.');
+          assertCurrentConnection();
+          if (request.action === 'import') {
+            if (importing) throw new Error('A Vimium import is already open.');
+            importing = true;
+            try {
+              if (await store.readVimium()) throw new Error('Vimium is already installed.');
+              assertCurrentConnection();
+              const picked = await dialog.showOpenDialog(owner, { properties: ['openDirectory'] });
+              const directory = picked.canceled ? undefined : picked.filePaths[0];
+              if (directory) {
+                assertCurrentConnection();
+                await store.importVimium(directory);
+              }
+            } finally {
+              importing = false;
+            }
+          } else if (request.action === 'default' || request.action === 'project') {
+            if (!(await store.readVimium())) throw new Error('Import Vimium before enabling it.');
+            assertCurrentConnection();
+            if (request.action === 'default') await store.setDefaultEnabled(request.enabled);
+            else await store.setProjectMode(request.projectId, request.mode);
           }
-        } finally {
-          importing = false;
-        }
-      } else if (request.action === 'default' || request.action === 'project') {
-        if (!(await store.readVimium())) throw new Error('Import Vimium before enabling it.');
-        assertCurrent();
-        if (request.action === 'default') await store.setDefaultEnabled(request.enabled);
-        else await store.setProjectMode(request.projectId, request.mode);
-      }
-      assertCurrent();
-      return getState(request.projectId);
+          assertCurrentConnection();
+          return getState(request.projectId);
+        },
+      },
     });
-    return () => ipcMain.removeHandler(desktopBrowserExtensionChannel);
+    return unbind;
   }
 
   return { initialize, attach, bindIpc };

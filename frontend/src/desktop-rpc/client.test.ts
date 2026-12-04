@@ -22,6 +22,9 @@ import { desktopUiLanguageClient, isDesktopUiLanguageAvailable } from './ui-lang
 import { desktopUiThemeClient, isDesktopUiThemeAvailable } from './ui-theme';
 import { desktopClipboardClient, isDesktopClipboardAvailable } from './clipboard';
 import { isDesktopFilesAvailable, resolveDesktopFilesBridge } from './files';
+import { isDesktopGitAvailable, resolveDesktopGitBridge } from './git';
+import { isDesktopChannelsAvailable, resolveDesktopChannelsBridge } from './channels';
+import { desktopBrowserExtensionsClient, isDesktopBrowserExtensionsAvailable } from './browser-extensions';
 
 function withWindow(
   value: Partial<Window> | undefined,
@@ -245,6 +248,111 @@ test('Phase 2 frontend adapters prefer atelierRpc, fall back to legacy bridges, 
       assert.equal(await desktopClipboardClient.writeText('legacy-copy'), true);
       assert.equal(legacyClipboard, 'legacy-copy');
       assert.equal(await resolveDesktopFilesBridge()?.pickDirectory(), '/legacy');
+    },
+  );
+});
+
+test('Phase 3 frontend adapters (git, channels, browserExtensions) route RPC and degrade safely', async () => {
+  await withWindow({}, async () => {
+    assert.equal(isDesktopGitAvailable(), false);
+    assert.equal(isDesktopChannelsAvailable(), false);
+    assert.equal(isDesktopBrowserExtensionsAvailable(), false);
+    assert.equal(resolveDesktopGitBridge(), undefined);
+    assert.equal(resolveDesktopChannelsBridge(), undefined);
+    assert.equal(
+      await desktopBrowserExtensionsClient.vimium({
+        action: 'get',
+        projectId: '11111111-1111-4111-8111-111111111111',
+      }),
+      undefined,
+    );
+  });
+
+  let subscribed = 0;
+  await withWindow(
+    {
+      atelierRpc: {
+        async invoke(method) {
+          if (method === 'git.status') {
+            return {
+              currentBranch: 'main',
+              upstream: null,
+              ahead: 0,
+              behind: 0,
+              isDirty: false,
+              repoState: 'NORMAL',
+              conflictFiles: [],
+            };
+          }
+          if (method === 'browserExtensions.vimium') {
+            return {
+              version: '2.1.2',
+              defaultEnabled: true,
+              projectMode: 'on',
+              startupEnabled: true,
+              restartRequired: false,
+              runtime: 'loaded',
+            };
+          }
+          if (method === 'channels.testConnection') {
+            return { ok: true, botUsername: 'atelier_bot', error: null };
+          }
+          throw new Error(`Unexpected method ${method}`);
+        },
+      },
+      atelierChannels: {
+        getState: async () => {
+          throw new Error('legacy should not be called');
+        },
+        saveConfig: async () => {
+          throw new Error('legacy should not be called');
+        },
+        testConnection: async () => {
+          throw new Error('legacy should not be called');
+        },
+        toggle: async () => {
+          throw new Error('legacy should not be called');
+        },
+        approvePairing: async () => {
+          throw new Error('legacy should not be called');
+        },
+        rejectPairing: async () => {
+          throw new Error('legacy should not be called');
+        },
+        unbind: async () => {
+          throw new Error('legacy should not be called');
+        },
+        setSession: async () => {
+          throw new Error('legacy should not be called');
+        },
+        onStatusChanged: () => {
+          subscribed++;
+          return () => undefined;
+        },
+        onPairingRequested: () => {
+          subscribed++;
+          return () => undefined;
+        },
+      },
+    },
+    async () => {
+      const git = resolveDesktopGitBridge();
+      assert.ok(git);
+      assert.equal((await git.getStatus('/repo')).currentBranch, 'main');
+
+      const channels = resolveDesktopChannelsBridge();
+      assert.ok(channels);
+      const testRes = await channels.testConnection({ channel: 'telegram', token: '123:abc' });
+      assert.equal(testRes.ok, true);
+      channels.onStatusChanged(() => undefined)();
+      channels.onPairingRequested(() => undefined)();
+      assert.equal(subscribed, 2);
+
+      const ext = await desktopBrowserExtensionsClient.vimium({
+        action: 'get',
+        projectId: '11111111-1111-4111-8111-111111111111',
+      });
+      assert.equal(ext?.version, '2.1.2');
     },
   );
 });

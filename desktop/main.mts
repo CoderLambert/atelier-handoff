@@ -50,7 +50,8 @@ import { bindUiTheme } from './host/ui-theme-ipc.mjs';
 import { DesktopUiNotificationsPreferences } from './host/ui-notifications.mjs';
 import { bindUiNotifications } from './host/ui-notifications-ipc.mjs';
 import { bindDesktopGit } from './host/git-ipc.mjs';
-import { createTrustedIpcGuard, createTrustedSenderPredicate } from './host/trusted-ipc.mjs';
+import { createTrustedSenderPredicate } from './host/trusted-ipc.mjs';
+import { createTrustedRpcBinder } from './host/rpc.mjs';
 import { asDesktopHostError, DesktopHostError, desktopI18n, desktopT } from './host/i18n.mjs';
 import {
   developmentRestartAccepted,
@@ -557,14 +558,12 @@ if (!app.requestSingleInstanceLock()) {
         );
         const unbindDesktopShortcutIpc = desktopShortcuts.bindIpc();
         const unbindBrowserIpc = browser.bindIpc();
-        const unbindBrowserExtensions = browserExtensions.bindIpc(
-          createTrustedIpcGuard(
-            windowHost.getWindow,
-            () => runtimeConnection,
-            windowHost.isStopping,
-            () => desktopT('host.files.invalidSource'),
-          ),
-        );
+        const bindHostRpc = createTrustedRpcBinder({
+          getWindow: windowHost.getWindow,
+          getConnection: () => runtimeConnection,
+          isStopping: windowHost.isStopping,
+        });
+        const unbindBrowserExtensions = browserExtensions.bindIpc(bindHostRpc);
         const mirroredDesktopRuns = new Set<string>();
         const unbindSchedulePush = channelServerClient.subscribeEvents((event) => {
           if (event.type === 'run.finished') {
@@ -647,12 +646,8 @@ ${body}`,
         });
         const unbindChannelsIpc = bindChannelsIpc(channelManager, {
           getWindow: windowHost.getWindow,
-          isTrustedSender: createTrustedSenderPredicate(
-            windowHost.getWindow,
-            windowHost.getOrigin,
-            windowHost.isStopping,
-          ),
           isStopping: windowHost.isStopping,
+          bindRpc: bindHostRpc,
         });
         const onSystemResume = () => supervisor.notifySystemResume();
         powerMonitor.on('resume', onSystemResume);
