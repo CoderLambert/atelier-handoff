@@ -21,6 +21,7 @@
 | SQLite、ORM、查询、事务、迁移及数据访问边界 | [数据库规则](.claude/rules/database.md) 和 [ORM 架构决策](docs/decisions/2026-11-21-orm-architecture.md) |
 | 应用状态、会话、草稿、查询、SSE、取消与恢复 | [状态管理](.claude/rules/state.md) |
 | 用户功能、工具与权限、前端 feature、可复用包 | [功能模块](.claude/rules/features.md) |
+| 新增文件、目录组织、大文件拆分与结构重构 | [目录结构与文件拆分](.claude/rules/repo-structure.md)（全仓始终生效） |
 
 ## 语言与质量门槛
 
@@ -30,7 +31,7 @@
 - React 服务端状态统一走 TanStack Query（`scripts/query-legacy.json` 已清零，不得新增豁免）。按 API 操作在 `frontend/src/use-query/<领域>/` 建立独立 hook，复杂交互编排归同域业务 hook，组件消费数据与动作。
 - 把一次用户操作追到真正拥有状态的层。跨边界传 ID 和数据，不传框架对象、任意频道或未验证路径。废弃实现随经过验证的替代一起清理。
 - 局部高频状态（浏览器 Tab/URL、表单编辑态、局部弹窗与筛选）就近留在消费面板或子控制器内，不挂回 `Workspace` 等顶层外壳；传给 `memo` 子树的回调与派生对象保持引用稳定，交互信号（如输入框聚焦）只保留单一权威通道，乐观或本地覆盖态在确认后显式释放。
-- 遵循无环与职责分层：共享类型独立放 `types.ts`（子模块禁止反向导入同目录 `index.ts`），不在同域保留重复协调器，遵守 `scripts/check-import-boundaries.mts` 的循环检查与热点文件行数上限；桌面 IPC 复用 `desktop/host/trusted-ipc.mts` 并在组合入口显式绑定，Git 持久状态与 Worktree 变更走安全原子 I/O 与租约包装，高吞吐流式通道明确背压水位。
+- 遵循无环与职责分层：共享类型独立放 `types.ts`（子模块禁止反向导入同目录 `index.ts`），不在同域保留重复协调器，遵守 `scripts/check-import-boundaries.mts` 的循环检查与热点文件行数上限；桌面 IPC 复用 `desktop/host/rpc/trusted-guard.mts` 并在组合入口显式绑定；新增代码与重构严格遵循[目录结构与文件拆分](.claude/rules/repo-structure.md)的根目录白名单、逻辑分层与去冗余命名约定，Git 持久状态与 Worktree 变更走安全原子 I/O 与租约包装，高吞吐流式通道明确背压水位。
 - Agent 执行行为以 Claude CLI 与项目锁定的原生 Claude Agent SDK 为对齐基准，包括同批前台子代理的调度。任何偏离原生行为的限制或语义变更，都必须先向用户说明差异并获得明确确认；不得自行决定，也不得从已有例外推定后续偏离已获授权。
 - 使用隔离项目和临时数据根测试，桌面测试另隔离 `userData`。实施结束运行 `npm run check`、`npm test`、`npm run build`。桌面改动从真实 Electron 窗口验证，发行改动从实际安装件验证。报告明确区分替身、真实 SDK、实际模型和系统包测试，有失败则留下复现步骤。
 
