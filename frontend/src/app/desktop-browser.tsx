@@ -3,6 +3,7 @@
  * @implementation 以两行组织标签、下载、布局与导航操作；结合项目授权和人工控制同步原生网页视图，并将槽位观测与状态推导拆出到独立模块。
  * @updated 2026-11-27T22:00:00+08:00
  */
+import { isDesktopBrowserExtensionsAvailable } from '@/desktop-rpc/browser-extensions';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -279,7 +280,7 @@ export function DesktopBrowser({
                 </div>
               ) : null}
             </section>
-            {window.atelierBrowserExtensions ? (
+            {isDesktopBrowserExtensionsAvailable() ? (
               <BrowserVimiumSettings key={projectId} projectId={projectId} />
             ) : null}
             <section

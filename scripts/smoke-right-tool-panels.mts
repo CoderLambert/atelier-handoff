@@ -230,11 +230,17 @@ try {
     }
     if (language === 0) {
       await page.evaluate(async () => {
-        const { atelierUiLanguage } = window as Window & {
+        const win = window as Window & {
+          atelierRpc?: { invoke(method: string, input?: unknown): Promise<unknown> };
           atelierUiLanguage?: DesktopUiLanguageBridge;
         };
-        if (!atelierUiLanguage) throw new Error('Missing desktop locale bridge');
-        await atelierUiLanguage.set('en');
+        if (win.atelierRpc) {
+          await win.atelierRpc.invoke('uiLanguage.set', 'en');
+        } else if (win.atelierUiLanguage) {
+          await win.atelierUiLanguage.set('en');
+        } else {
+          throw new Error('Missing desktop locale bridge');
+        }
       });
       await tool.getByRole('button', { name: '收起浏览器面板', exact: true }).click();
       await page.getByRole('tab', { name: '会话', exact: true }).click();

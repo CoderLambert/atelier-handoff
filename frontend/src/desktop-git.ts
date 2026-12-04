@@ -1,12 +1,13 @@
 /**
  * @file 提供前端访问桌面端 Git 桥接接口的统一入口。
- * @implementation 声明类型化访问函数，桌面环境返回 window.atelierGit，Web 环境返回 undefined。
- * @updated 2026-11-25T03:15:00+08:00
+ * @implementation 委托 desktop-rpc Git 适配器，优先走 Typed RPC 并兼容旧 window.atelierGit，纯 Web 环境返回 undefined。
+ * @updated 2026-12-03T22:32:00-06:00
  */
 import type { DesktopGitBridge } from '@shared/desktop-git';
+import { resolveDesktopGitBridge } from './desktop-rpc/git';
 
 export function desktopGitBridge(): DesktopGitBridge | undefined {
-  return typeof window === 'undefined' ? undefined : window.atelierGit;
+  return resolveDesktopGitBridge();
 }
 
 export const getDesktopGitBridge = desktopGitBridge;

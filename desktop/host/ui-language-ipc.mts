@@ -1,17 +1,12 @@
 /**
- * @file 绑定可信工作台的语言偏好 IPC。
- * @implementation 复用统一的可信偏好绑定器校验窗口、连接和关停状态，并返回对称清理函数。
- * @updated 2026-11-27T22:00:00+08:00
+ * @file 绑定可信工作台的语言偏好声明式 Typed RPC 路由。
+ * @implementation 复用统一 RPC 绑定器校验窗口、连接稳定性和关停状态，并返回对称清理函数。
+ * @updated 2026-12-03T22:22:00-06:00
  */
 import type { BrowserWindow } from 'electron';
-import {
-  desktopUiLanguageChannels,
-  desktopUiLanguageGetSchema,
-  desktopUiLanguageResultSchema,
-  desktopUiLanguageSetSchema,
-} from '../../shared/desktop-ui-language.js';
+import { uiLanguageRpcContract } from '../../shared/desktop-rpc/ui-language.js';
+import { bindTrustedRpcProcedures } from './rpc.mjs';
 import type { DesktopUiLanguagePreferences } from './ui-language.mjs';
-import { bindTrustedPreferenceIpc } from './trusted-ipc.mjs';
 
 type Connection = { origin: string };
 
@@ -21,18 +16,14 @@ export function bindUiLanguage(
   getConnection: () => Connection | undefined,
   isStopping: () => boolean,
 ): () => void {
-  const { unbind } = bindTrustedPreferenceIpc({
-    channels: desktopUiLanguageChannels,
-    getSchema: desktopUiLanguageGetSchema,
-    setSchema: desktopUiLanguageSetSchema,
-    resultSchema: desktopUiLanguageResultSchema,
-    preferences,
+  const { unbind } = bindTrustedRpcProcedures({
+    contract: uiLanguageRpcContract,
     getWindow,
     getConnection,
     isStopping,
-    messages: {
-      invalidSource: 'Untrusted UI language request.',
-      connectionChanged: 'UI language request connection changed.',
+    handlers: {
+      'uiLanguage.get': () => preferences.get(),
+      'uiLanguage.set': (locale, ctx) => preferences.set(locale, ctx.assertCurrentConnection),
     },
   });
   return unbind;

@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { resolveDesktopChannelsBridge } from '@/desktop-rpc/channels';
 import { useUiTranslation } from '@/i18n';
 import { useChannelSessions } from '@/use-query/channels/use-channel-sessions';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
@@ -38,7 +39,7 @@ const statusBadgeVariant = {
 
 export function ChannelSettings() {
   const { t } = useUiTranslation('inspector');
-  const bridge = typeof window !== 'undefined' ? window.atelierChannels : undefined;
+  const bridge = resolveDesktopChannelsBridge();
   const tokenInputId = useId();
   const toggleId = useId();
   const schedulePushId = useId();

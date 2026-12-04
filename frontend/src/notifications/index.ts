@@ -9,19 +9,19 @@ import {
   defaultDesktopUiNotifications,
   resolveDesktopUiNotifications,
   type DesktopUiNotifications,
-  type DesktopUiNotificationsBridge,
   type SoundTheme,
 } from '@shared/desktop-ui-notifications';
+import {
+  canShowDesktopSystemNotification,
+  desktopUiNotificationsClient,
+  isDesktopUiNotificationsAvailable,
+} from '@/desktop-rpc/ui-notifications';
 import { soundChime } from './sound-chime';
 
 const STORAGE_KEY = 'atelier-ui-notifications-v1';
 
 let inMemoryNotifications: DesktopUiNotifications = defaultDesktopUiNotifications;
 const subscribers = new Set<(notifications: DesktopUiNotifications) => void>();
-
-function desktopBridge(): DesktopUiNotificationsBridge | undefined {
-  return typeof window !== 'undefined' ? window.atelierUiNotifications : undefined;
-}
 
 function readLocalBackup(): DesktopUiNotifications {
   if (typeof window === 'undefined') return defaultDesktopUiNotifications;
@@ -49,14 +49,15 @@ export function initializeUiNotificationsSync(): DesktopUiNotifications {
 }
 
 export async function initializeUiNotifications(): Promise<DesktopUiNotifications> {
-  const bridge = desktopBridge();
-  if (bridge) {
+  if (isDesktopUiNotificationsAvailable()) {
     try {
-      const persisted = await bridge.get();
-      inMemoryNotifications = resolveDesktopUiNotifications(persisted);
-      writeLocalBackup(inMemoryNotifications);
-      subscribers.forEach((callback) => callback(inMemoryNotifications));
-      return inMemoryNotifications;
+      const persisted = await desktopUiNotificationsClient.get();
+      if (persisted) {
+        inMemoryNotifications = resolveDesktopUiNotifications(persisted);
+        writeLocalBackup(inMemoryNotifications);
+        subscribers.forEach((callback) => callback(inMemoryNotifications));
+        return inMemoryNotifications;
+      }
     } catch {
       // Fall through to local backup
     }
@@ -78,9 +79,8 @@ export function setUiNotifications(patch: Partial<DesktopUiNotifications>): Desk
   inMemoryNotifications = next;
   writeLocalBackup(next);
   subscribers.forEach((callback) => callback(next));
-  const bridge = desktopBridge();
-  if (bridge) {
-    void bridge.set(next).catch(() => undefined);
+  if (isDesktopUiNotificationsAvailable()) {
+    void desktopUiNotificationsClient.set(next).catch(() => undefined);
   }
   return next;
 }
@@ -100,9 +100,8 @@ export function notifyRunFinished(status?: RunStatus, sessionId?: string): void 
   }
 
   if (config.focusOnCompletion) {
-    const bridge = desktopBridge();
-    if (bridge) {
-      void bridge.focusWindow().catch(() => undefined);
+    if (isDesktopUiNotificationsAvailable()) {
+      void desktopUiNotificationsClient.focusWindow().catch(() => undefined);
     }
     if (typeof window !== 'undefined') {
       window.focus();
@@ -122,15 +121,18 @@ export function notifyRunFinished(status?: RunStatus, sessionId?: string): void 
   ) {
     showSystemNotification(
       status === 'completed' ? '✅ 对话任务已完成' : '❌ 对话任务执行失败',
-      status === 'completed' ? 'AI 已完成当前回复，点击返回工作台查看。' : '当前对话任务执行失败，请返回工作台查看详情。',
+      status === 'completed'
+        ? 'AI 已完成当前回复，点击返回工作台查看。'
+        : '当前对话任务执行失败，请返回工作台查看详情。',
     );
   }
 }
 
 export function showSystemNotification(title: string, body: string): void {
-  const bridge = desktopBridge();
-  if (bridge?.showSystemNotification) {
-    void bridge.showSystemNotification({ title: title.slice(0, 160), body: body.slice(0, 500) }).catch(() => undefined);
+  if (canShowDesktopSystemNotification()) {
+    void desktopUiNotificationsClient
+      .showSystemNotification({ title: title.slice(0, 160), body: body.slice(0, 500) })
+      .catch(() => undefined);
     return;
   }
   if (typeof window === 'undefined' || typeof Notification === 'undefined') return;
@@ -182,7 +184,10 @@ export function notifyScheduledTaskResult(detail: {
     .split(/\r?\n/u)
     .map((line) => line.trim())
     .find(Boolean);
-  const body = [metaParts.join(' · '), firstLine || (succeeded ? '任务已执行完成。' : '请查看运行日志排查错误。')]
+  const body = [
+    metaParts.join(' · '),
+    firstLine || (succeeded ? '任务已执行完成。' : '请查看运行日志排查错误。'),
+  ]
     .filter(Boolean)
     .join('\n');
   if (inMemoryNotifications.systemNotifications) {

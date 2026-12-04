@@ -124,6 +124,19 @@ export const desktop = {
     '交付物超过另存大小限制。',
     'The deliverable exceeds the size limit for saving a copy.',
   ],
+  'host.rpc.invalidSource': [
+    '桌面 RPC 请求来源无效。',
+    'The desktop RPC request came from an untrusted source.',
+  ],
+  'host.rpc.connectionChanged': [
+    '工作台连接已更新，请重试。',
+    'The workspace connection has changed. Please try again.',
+  ],
+  'host.rpc.invalidInput': ['桌面 RPC 请求参数无效。', 'The desktop RPC request input is invalid.'],
+  'host.rpc.invalidOutput': [
+    '桌面 RPC 返回结果无效。',
+    'The desktop RPC response payload is invalid.',
+  ],
   'host.clipboard.invalidInput': [
     '剪贴板内容无效或超出长度限制。',
     'Clipboard content is invalid or exceeds the maximum length.',

@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DesktopUiLanguageBridge } from '@shared/desktop-ui-language';
+import { desktopUiLanguageClient, isDesktopUiLanguageAvailable } from '@/desktop-rpc/ui-language';
 import { createUiI18n, type UiNamespace } from '@shared/i18n';
 import {
   defaultUiLocale,
@@ -18,11 +18,6 @@ export type { UiLocale } from '@shared/i18n/locale';
 
 const storageKey = 'atelier.ui-language.v1';
 export const uiI18n = createUiI18n(defaultUiLocale);
-
-function desktopBridge(): DesktopUiLanguageBridge | undefined {
-  if (typeof window === 'undefined') return undefined;
-  return (window as Window & { atelierUiLanguage?: DesktopUiLanguageBridge }).atelierUiLanguage;
-}
 
 async function withDeadline<T>(result: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -41,9 +36,10 @@ async function withDeadline<T>(result: Promise<T>): Promise<T> {
 export async function initializeUiLanguage(): Promise<void> {
   let locale: UiLocale = defaultUiLocale;
   try {
-    const desktop = desktopBridge();
     locale = resolveUiLocale(
-      desktop ? await withDeadline(desktop.get()) : localStorage.getItem(storageKey),
+      isDesktopUiLanguageAvailable()
+        ? await withDeadline(desktopUiLanguageClient.get())
+        : localStorage.getItem(storageKey),
     );
   } catch {
     // An unreadable preference still allows the workspace to open in its default language.
@@ -81,9 +77,8 @@ export function useUiLanguage() {
     setFailed(false);
     try {
       const requested = uiLocaleSchema.parse(next);
-      const desktop = desktopBridge();
-      if (desktop) {
-        const saved = uiLocaleSchema.parse(await desktop.set(requested));
+      if (isDesktopUiLanguageAvailable()) {
+        const saved = uiLocaleSchema.parse(await desktopUiLanguageClient.set(requested));
         await uiI18n.changeLanguage(saved);
       } else {
         localStorage.setItem(storageKey, requested);

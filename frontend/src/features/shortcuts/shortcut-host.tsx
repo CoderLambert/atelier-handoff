@@ -3,6 +3,7 @@
  * @implementation 精确消费可用命令，在模态和输入法边界暂停并支持统一快捷浮层按键开合切换；同步受限原生命令注册，并在弹层退出后交接业务焦点。
  * @updated 2026-12-03T21:22:00+08:00
  */
+import { resolveDesktopShortcutsBridge } from '@/desktop-rpc/shortcuts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   formatShortcutBinding,
@@ -148,7 +149,9 @@ export function ShortcutHost({
         !input.altKey &&
         !input.shiftKey &&
         event.target instanceof Element &&
-        event.target.closest('[data-shortcut-surface="switcher"], [data-shortcut-surface="quick-actions"]')
+        event.target.closest(
+          '[data-shortcut-surface="switcher"], [data-shortcut-surface="quick-actions"]',
+        )
       ) {
         // The switcher owns the first key. Keep its held repeats from reaching the new focus.
         keyGuard.consume(input.code);
@@ -237,7 +240,7 @@ export function ShortcutHost({
   const nativeSync = useRef<() => void>(() => {});
   useLayoutEffect(() => nativeSync.current(), [preferences.data, availability, contextKey, open]);
   useEffect(() => {
-    const bridge = window.atelierShortcuts;
+    const bridge = resolveDesktopShortcutsBridge();
     if (!bridge) return;
     let registration: {
       revision: string;

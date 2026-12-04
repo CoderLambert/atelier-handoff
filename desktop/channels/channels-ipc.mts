@@ -1,38 +1,28 @@
 /**
- * @file 绑定外部消息通道的受信任 Electron IPC 处理器与状态/配对推送。
- * @implementation 校验渲染进程来源和参数，转发配置、连接测试、启停、配对、解绑与会话关联，并推送实时状态。
- * @updated 2026-11-29T03:00:49+08:00
+ * @file 绑定外部消息通道的受信任 Electron RPC 处理器与状态/配对推送。
+ * @implementation 8 条请求-响应通道复用主进程注入的声明式 Typed RPC 绑定器，2 条主进程事件推送保持独立订阅转发。
+ * @updated 2026-12-03T22:31:00-06:00
  */
-import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import type { BrowserWindow } from 'electron';
 import {
-  channelConfigUpdateSchema,
-  channelIdSchema,
-  channelPairingActionSchema,
-  channelSessionMappingSchema,
-  channelSessionTargetSchema,
-  channelStateSnapshotSchema,
   channelStatusSchema,
-  channelTestRequestSchema,
-  channelTestResultSchema,
-  channelToggleRequestSchema,
   desktopChannelsIpc,
   pendingPairingSchema,
 } from '../../shared/channels.js';
+import { channelsRpcContract } from '../../shared/desktop-rpc/channels.js';
+import type { TrustedRpcBinder } from '../rpc-types.mjs';
 import type { ChannelManager } from './channel-manager.mjs';
 
-export interface ChannelsIpcHost {
+export interface ChannelsIpcHost<Connection extends { origin: string } = { origin: string }> {
   getWindow(): BrowserWindow | undefined;
-  isTrustedSender(event: IpcMainInvokeEvent): boolean;
   isStopping(): boolean;
+  bindRpc: TrustedRpcBinder<Connection>;
 }
 
-export function bindChannelsIpc(manager: ChannelManager, host: ChannelsIpcHost): () => void {
-  const assertTrusted = (event: IpcMainInvokeEvent) => {
-    if (host.isStopping() || !host.isTrustedSender(event)) {
-      throw new Error('Untrusted channels IPC request.');
-    }
-  };
-
+export function bindChannelsIpc<Connection extends { origin: string }>(
+  manager: ChannelManager,
+  host: ChannelsIpcHost<Connection>,
+): () => void {
   const sendToRenderer = (channel: string, payload: unknown) => {
     const win = host.getWindow();
     if (!win || win.isDestroyed() || win.webContents.isDestroyed() || host.isStopping()) return;
@@ -47,74 +37,23 @@ export function bindChannelsIpc(manager: ChannelManager, host: ChannelsIpcHost):
     sendToRenderer(desktopChannelsIpc.pairingRequested, pendingPairingSchema.parse(pairing));
   });
 
-  ipcMain.handle(desktopChannelsIpc.getState, async (event, channelInput: unknown) => {
-    assertTrusted(event);
-    const channel = channelIdSchema.parse(channelInput);
-    return channelStateSnapshotSchema.parse(await manager.getStateSnapshot(channel));
-  });
-
-  ipcMain.handle(desktopChannelsIpc.saveConfig, async (event, input: unknown) => {
-    assertTrusted(event);
-    const parsed = channelConfigUpdateSchema.parse(input);
-    return channelStateSnapshotSchema.parse(await manager.saveConfig(parsed));
-  });
-
-  ipcMain.handle(desktopChannelsIpc.testConnection, async (event, input: unknown) => {
-    assertTrusted(event);
-    const parsed = channelTestRequestSchema.parse(input);
-    return channelTestResultSchema.parse(
-      await manager.testConnection(parsed.channel, parsed.token),
-    );
-  });
-
-  ipcMain.handle(desktopChannelsIpc.toggle, async (event, input: unknown) => {
-    assertTrusted(event);
-    const parsed = channelToggleRequestSchema.parse(input);
-    return channelStateSnapshotSchema.parse(
-      await manager.toggleChannel(parsed.channel, parsed.enabled),
-    );
-  });
-
-  ipcMain.handle(desktopChannelsIpc.approvePairing, async (event, input: unknown) => {
-    assertTrusted(event);
-    const parsed = channelPairingActionSchema.parse(input);
-    return channelStateSnapshotSchema.parse(
-      await manager.approvePairing(parsed.channel, parsed.chatId),
-    );
-  });
-
-  ipcMain.handle(desktopChannelsIpc.rejectPairing, async (event, input: unknown) => {
-    assertTrusted(event);
-    const parsed = channelPairingActionSchema.parse(input);
-    return channelStateSnapshotSchema.parse(
-      await manager.rejectPairing(parsed.channel, parsed.chatId),
-    );
-  });
-
-  ipcMain.handle(desktopChannelsIpc.unbind, async (event, input: unknown) => {
-    assertTrusted(event);
-    const parsed = channelPairingActionSchema.parse(input);
-    return channelStateSnapshotSchema.parse(
-      await manager.unbindAccount(parsed.channel, parsed.chatId),
-    );
-  });
-
-  ipcMain.handle(desktopChannelsIpc.setSession, async (event, input: unknown) => {
-    assertTrusted(event);
-    const parsed = channelSessionTargetSchema.parse(input);
-    return channelSessionMappingSchema.parse(await manager.setSession(parsed));
+  const { unbind: unbindRpc } = host.bindRpc({
+    contract: channelsRpcContract,
+    handlers: {
+      'channels.getState': (channel) => manager.getStateSnapshot(channel),
+      'channels.saveConfig': (input) => manager.saveConfig(input),
+      'channels.testConnection': (input) => manager.testConnection(input.channel, input.token),
+      'channels.toggle': (input) => manager.toggleChannel(input.channel, input.enabled),
+      'channels.approvePairing': (input) => manager.approvePairing(input.channel, input.chatId),
+      'channels.rejectPairing': (input) => manager.rejectPairing(input.channel, input.chatId),
+      'channels.unbind': (input) => manager.unbindAccount(input.channel, input.chatId),
+      'channels.setSession': (input) => manager.setSession(input),
+    },
   });
 
   return () => {
     unbindStatus();
     unbindPairing();
-    ipcMain.removeHandler(desktopChannelsIpc.getState);
-    ipcMain.removeHandler(desktopChannelsIpc.saveConfig);
-    ipcMain.removeHandler(desktopChannelsIpc.testConnection);
-    ipcMain.removeHandler(desktopChannelsIpc.toggle);
-    ipcMain.removeHandler(desktopChannelsIpc.approvePairing);
-    ipcMain.removeHandler(desktopChannelsIpc.rejectPairing);
-    ipcMain.removeHandler(desktopChannelsIpc.unbind);
-    ipcMain.removeHandler(desktopChannelsIpc.setSession);
+    unbindRpc();
   };
 }
