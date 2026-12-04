@@ -6,7 +6,7 @@
 import { lstat, open, rename, unlink, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '../../../../shared/errors.js';
 import {
   hashCommitJournalIndex,
   isLegalJournalAdvance,
@@ -15,10 +15,10 @@ import {
   type CommitJournalObservation,
   type CommitJournalRecord,
   type CommitJournalState,
-} from './commit-journal.js';
-import type { CommitPlanExecutionCoordinator } from './commit-plan-execution.js';
-import { assertIdleGit } from './development-worktrees.js';
-import { fileIdentity, gitError, LocalGit } from './git-cli.js';
+} from '../commit-journal.js';
+import type { CommitPlanExecutionCoordinator } from './execution.js';
+import { assertIdleGit } from '../development-worktrees.js';
+import { fileIdentity, gitError, LocalGit } from '../git-cli.js';
 import {
   errnoIs as errorIs,
   OPEN_DIRECTORY_FLAGS,
@@ -26,7 +26,7 @@ import {
   readRegularFileSafely,
   statIdentity as identity,
   verifyCheckoutDirectories,
-} from './git-safe-io.js';
+} from '../git-safe-io.js';
 
 export interface CommitPlanRecoveryAhead {
   operation: CommitJournalRecord;

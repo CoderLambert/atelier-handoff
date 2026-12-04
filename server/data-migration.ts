@@ -25,7 +25,7 @@ import { acquireDataOwner } from './data-owner.js';
 import { LATEST_SCHEMA_VERSION, Store } from './store.js';
 import { fingerprint } from './files.js';
 import { AppError } from '../shared/errors.js';
-import { WorktreeSnapshots } from './modules/git/worktree-snapshots.js';
+import { WorktreeSnapshots } from './modules/git/worktree/snapshots.js';
 import { readCapturedBashLog } from './bash-log-capture.js';
 import { CommitJournal, type CommitJournalRecord } from './modules/git/commit-journal.js';
 import {

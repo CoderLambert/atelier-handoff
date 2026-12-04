@@ -5,8 +5,8 @@
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { gitCommitMessage } from '../../../shared/git-workbench.js';
-import { AppError } from '../../../shared/errors.js';
+import { gitCommitMessage } from '../../../../shared/git-workbench.js';
+import { AppError } from '../../../../shared/errors.js';
 import {
   gitCommitPlanSnapshotSchema,
   type GitCommitPlanFile,
@@ -14,7 +14,7 @@ import {
   type GitCommitPlanHunk,
   type GitCommitPlanSnapshot,
   type GitCommitPlanUnit,
-} from './commit-plan-snapshot.js';
+} from './snapshot.js';
 
 const id = z.string().min(1).max(128);
 export const gitCommitPlanCompilationSchema = z.strictObject({

@@ -9,15 +9,15 @@ import type {
   GitCommitRequest,
   GitFileDiscardRequest,
   GitFileIndexRequest,
-} from '../../../shared/git-workbench.js';
-import type { Project } from '../../../shared/types.js';
-import { resolveEffectiveModelRoute } from '../providers/resolver.js';
-import type { GatewayService } from '../gateway/service.js';
-import { suggestCommitMessage } from './commit-suggestion.js';
-import type { DevelopmentWorktrees } from './development-worktrees.js';
-import { discardGitFiles } from './git-file-discard.js';
-import { updateGitFileIndex } from './git-file-index.js';
-import { commitStagedChanges, readStagedChanges } from './staged-commit.js';
+} from '../../../../shared/git-workbench.js';
+import type { Project } from '../../../../shared/types.js';
+import { resolveEffectiveModelRoute } from '../../providers/resolver.js';
+import type { GatewayService } from '../../gateway/service.js';
+import { suggestCommitMessage } from '../commit-suggestion.js';
+import type { DevelopmentWorktrees } from '../development-worktrees.js';
+import { discardGitFiles } from '../git-file-discard.js';
+import { updateGitFileIndex } from '../git-file-index.js';
+import { commitStagedChanges, readStagedChanges } from '../staged-commit.js';
 
 export async function draftWorktreeCommit(
   worktrees: Pick<DevelopmentWorktrees, 'checkout'>,

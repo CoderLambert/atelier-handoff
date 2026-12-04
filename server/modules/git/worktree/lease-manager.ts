@@ -3,8 +3,8 @@
  * @implementation 隔离互斥路径锁、仓库独占锁与可并发的终端目录预留状态，并在释放租约时通知队列调度。
  * @updated 2026-11-27T21:42:00+08:00
  */
-import { inside } from '../../files.js';
-import { gitError } from './git-cli.js';
+import { inside } from '../../../files.js';
+import { gitError } from '../git-cli.js';
 
 export const directoriesOverlap = (a: string, b: string) => inside(a, b) || inside(b, a);
 

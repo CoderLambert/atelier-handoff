@@ -18,10 +18,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { MAX_MULTI_COMMIT_GROUPS } from '../../../shared/git-multi-commit.js';
-import { gitOid } from '../../../shared/git-workbench.js';
-import { AppError } from '../../../shared/errors.js';
-import { fingerprint, resolveProjectPath } from '../../files.js';
+import { MAX_MULTI_COMMIT_GROUPS } from '../../../../shared/git-multi-commit.js';
+import { gitOid } from '../../../../shared/git-workbench.js';
+import { AppError } from '../../../../shared/errors.js';
+import { fingerprint, resolveProjectPath } from '../../../files.js';
 import {
   hashCommitJournalIndex,
   hashCommitJournalRequest,
@@ -29,19 +29,19 @@ import {
   type CommitJournalPrepare,
   type CommitJournalRecord,
   type CommitJournalTransition,
-} from './commit-journal.js';
+} from '../commit-journal.js';
 import {
   compileCommitPlan,
   type GitCommitPlanCompilation,
   type GitCommitPlanCompiledFile,
-} from './commit-plan-compiler.js';
+} from './compiler.js';
 import {
   gitCommitPlanSnapshotSchema,
   readCommitPlanSnapshot,
   type GitCommitPlanSnapshot,
-} from './commit-plan-snapshot.js';
-import { assertIdleGit } from './development-worktrees.js';
-import { fileIdentity, gitError, LocalGit } from './git-cli.js';
+} from './snapshot.js';
+import { assertIdleGit } from '../development-worktrees.js';
+import { fileIdentity, gitError, LocalGit } from '../git-cli.js';
 import {
   errnoIs as errorIs,
   OPEN_DIRECTORY_FLAGS,
@@ -50,7 +50,7 @@ import {
   sameInode,
   statIdentity as inode,
   verifyCheckoutDirectories,
-} from './git-safe-io.js';
+} from '../git-safe-io.js';
 
 /** The host must coordinate its authoritative operation repository AND durable index journal.
  * Methods resolve only after both agree durably. A file journal alone is not business authority.

@@ -28,7 +28,7 @@ import {
   resolveModelTarget,
   type ResolvedModelTarget,
 } from '../providers/resolver.js';
-import { canSendCommitDiff } from './commit-plan-privacy.js';
+import { canSendCommitDiff } from './commit-plan/privacy.js';
 
 /** Hard budgets: over-budget data is rejected whole, never silently sliced. */
 export const commitPlanLimits = Object.freeze({

@@ -14,8 +14,8 @@ import test from 'node:test';
 import { createApp } from '../server/app.js';
 import { Store } from '../server/store.js';
 import { LocalGit } from '../server/modules/git/git-cli.js';
-import { readCommitPlanSnapshot } from '../server/modules/git/commit-plan-snapshot.js';
-import { compileCommitPlan } from '../server/modules/git/commit-plan-compiler.js';
+import { readCommitPlanSnapshot } from '../server/modules/git/commit-plan/snapshot.js';
+import { compileCommitPlan } from '../server/modules/git/commit-plan/compiler.js';
 import { CommitJournal } from '../server/modules/git/commit-journal.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -76,8 +76,8 @@ test('a prepared journal without a database claim remains visible and can be saf
     import {Store} from ${JSON.stringify(new URL('../server/store.ts', import.meta.url).href)};
     import {LocalGit,fileIdentity} from ${JSON.stringify(module('git-cli'))};
     import {CommitJournal} from ${JSON.stringify(module('commit-journal'))};
-    import {commitPlanCoordinator} from ${JSON.stringify(module('commit-plan-coordinator'))};
-    import {executeCommitPlan} from ${JSON.stringify(module('commit-plan-execution'))};
+    import {commitPlanCoordinator} from ${JSON.stringify(module('commit-plan/coordinator'))};
+    import {executeCommitPlan} from ${JSON.stringify(module('commit-plan/execution'))};
     const [repo,data,projectId,digest,id,snapshot,plan]=process.argv.slice(1);
     const store=new Store(data), git=await LocalGit.open(repo), journal=new CommitJournal(data);
     const base=commitPlanCoordinator(store,journal,projectId,git.repositoryId,await fileIdentity(repo),await fileIdentity(git.admin),digest);

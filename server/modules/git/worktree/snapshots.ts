@@ -8,10 +8,10 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, open, readlink, symlink } from 'node:fs/promises';
 import { isAbsolute, join, sep } from 'node:path';
 import { z } from 'zod';
-import { gitBranchName, gitOid, gitPath } from '../../../shared/git-workbench.js';
-import { fingerprint } from '../../files.js';
-import { fileIdentity, gitError, gitText, type LocalGit } from './git-cli.js';
-import { readGitStatus } from './git-reader.js';
+import { gitBranchName, gitOid, gitPath } from '../../../../shared/git-workbench.js';
+import { fingerprint } from '../../../files.js';
+import { fileIdentity, gitError, gitText, type LocalGit } from '../git-cli.js';
+import { readGitStatus } from '../git-reader.js';
 
 const bytesLimit = 64 * 1024 * 1024;
 const maxEntries = 15_000;

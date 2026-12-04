@@ -29,9 +29,9 @@ import {
 } from './session-workspace.js';
 export type { TerminalWorkspaceReservation } from './session-workspace.js';
 import { sideChatForWorktree } from './side-chat-worktree.js';
-import { WorktreeSnapshots } from './worktree-snapshots.js';
-import { directoriesOverlap, WorktreeLeaseManager } from './worktree-lease-manager.js';
-import type { WorktreeOperation, WorktreeRecord } from './worktree-repository.js';
+import { WorktreeSnapshots } from './worktree/snapshots.js';
+import { directoriesOverlap, WorktreeLeaseManager } from './worktree/lease-manager.js';
+import type { WorktreeOperation, WorktreeRecord } from './worktree/repository.js';
 import {
   assertIdleGit,
   checkWorktreeCheckout,
@@ -41,13 +41,13 @@ import {
   retentionReason,
   scratchPath,
   worktreePath,
-} from './worktree-guards.js';
+} from './worktree/guards.js';
 import {
   reclaimWorktree,
   recoverWorktrees,
   restoreWorktree,
   type WorktreeLifecycleContext,
-} from './worktree-lifecycle.js';
+} from './worktree/lifecycle.js';
 
 export { assertIdleGit, directoriesOverlap, pathExists };
 

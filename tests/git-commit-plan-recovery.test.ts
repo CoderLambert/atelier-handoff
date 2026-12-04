@@ -25,16 +25,16 @@ import { createApp } from '../server/app.js';
 import { fileURLToPath } from 'node:url';
 import { CommitJournal, type CommitJournalRecord } from '../server/modules/git/commit-journal.js';
 import { hashCommitRepositoryIdentity } from '../server/modules/git/commit-operation-repository.js';
-import { compileCommitPlan } from '../server/modules/git/commit-plan-compiler.js';
-import { commitPlanCoordinator } from '../server/modules/git/commit-plan-coordinator.js';
-import type { CommitPlanExecutionCoordinator } from '../server/modules/git/commit-plan-execution.js';
+import { compileCommitPlan } from '../server/modules/git/commit-plan/compiler.js';
+import { commitPlanCoordinator } from '../server/modules/git/commit-plan/coordinator.js';
+import type { CommitPlanExecutionCoordinator } from '../server/modules/git/commit-plan/execution.js';
 import {
   abandonCommitPlan,
   recoverCommitPlan,
   type CommitPlanRecoveryOptions,
   type CommitPlanRecoveryCoordinator,
-} from '../server/modules/git/commit-plan-recovery.js';
-import { readCommitPlanSnapshot } from '../server/modules/git/commit-plan-snapshot.js';
+} from '../server/modules/git/commit-plan/recovery.js';
+import { readCommitPlanSnapshot } from '../server/modules/git/commit-plan/snapshot.js';
 import { fileIdentity, LocalGit } from '../server/modules/git/git-cli.js';
 
 const git = (repo: string, args: string[]) =>
@@ -160,8 +160,8 @@ async function crash(
     import {Store} from ${JSON.stringify(new URL('../server/store.ts', import.meta.url).href)};
     import {LocalGit,fileIdentity} from ${JSON.stringify(module('git-cli'))};
     import {CommitJournal} from ${JSON.stringify(module('commit-journal'))};
-    import {commitPlanCoordinator} from ${JSON.stringify(module('commit-plan-coordinator'))};
-    import {executeCommitPlan} from ${JSON.stringify(module('commit-plan-execution'))};
+    import {commitPlanCoordinator} from ${JSON.stringify(module('commit-plan/coordinator'))};
+    import {executeCommitPlan} from ${JSON.stringify(module('commit-plan/execution'))};
     const [repo,data,projectId,digest,operationId,phase,snapshot,compilation]=process.argv.slice(1);
     const store=new Store(data); const git=await LocalGit.open(repo);const journal=new CommitJournal(data);
     const base=commitPlanCoordinator(store,journal,projectId,git.repositoryId,await fileIdentity(repo),await fileIdentity(git.admin),digest);
@@ -209,8 +209,8 @@ async function crashAbandon(
     import {Store} from ${JSON.stringify(new URL('../server/store.ts', import.meta.url).href)};
     import {LocalGit,fileIdentity} from ${JSON.stringify(module('git-cli'))};
     import {CommitJournal} from ${JSON.stringify(module('commit-journal'))};
-    import {commitPlanCoordinator} from ${JSON.stringify(module('commit-plan-coordinator'))};
-    import {abandonCommitPlan} from ${JSON.stringify(module('commit-plan-recovery'))};
+    import {commitPlanCoordinator} from ${JSON.stringify(module('commit-plan/coordinator'))};
+    import {abandonCommitPlan} from ${JSON.stringify(module('commit-plan/recovery'))};
     const [repo,data,projectId,digest,operationId,phase]=process.argv.slice(1);
     const store=new Store(data);const git=await LocalGit.open(repo);const journal=new CommitJournal(data);
     const base=commitPlanCoordinator(store,journal,projectId,git.repositoryId,await fileIdentity(repo),await fileIdentity(git.admin),digest);

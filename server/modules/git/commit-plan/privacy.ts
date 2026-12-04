@@ -3,8 +3,8 @@
  * @implementation 识别固定密钥格式与疑似硬编码字面值，按冻结差异两侧的坐标定位，供模型披露与本地提交判断使用。
  * @updated 2026-11-24T21:39:03+08:00
  */
-import type { MultiCommitCredential } from '../../../shared/git-multi-commit.js';
-import type { GitCommitPlanHunk } from './commit-plan-snapshot.js';
+import type { MultiCommitCredential } from '../../../../shared/git-multi-commit.js';
+import type { GitCommitPlanHunk } from './snapshot.js';
 
 type Rule = MultiCommitCredential['rule'];
 type Lines = ReadonlyMap<number, Rule>;

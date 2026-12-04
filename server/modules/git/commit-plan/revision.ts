@@ -11,18 +11,22 @@ import {
   multiCommitRevisionResponse,
   type MultiCommitRevisionRequest,
   type MultiCommitUnit,
-} from '../../../shared/git-multi-commit.js';
-import { gitCommitBody, gitCommitMessage, gitCommitTitle } from '../../../shared/git-workbench.js';
-import { AppError, type AppConfig } from '../../../shared/types.js';
-import { buildAnthropicMessagesBody } from '../providers/llm-client.js';
-import { resolveModelTarget } from '../providers/resolver.js';
+} from '../../../../shared/git-multi-commit.js';
+import {
+  gitCommitBody,
+  gitCommitMessage,
+  gitCommitTitle,
+} from '../../../../shared/git-workbench.js';
+import { AppError, type AppConfig } from '../../../../shared/types.js';
+import { buildAnthropicMessagesBody } from '../../providers/llm-client.js';
+import { resolveModelTarget } from '../../providers/resolver.js';
 import {
   commitModelEndpoint,
   commitPlanLimits,
   requestCommitModelJson,
   type CommitPlanUnit,
-} from './commit-planner.js';
-import { canSendCommitDiff } from './commit-plan-privacy.js';
+} from '../commit-planner.js';
+import { canSendCommitDiff } from './privacy.js';
 
 const ids = z.array(z.string().min(1).max(256)).min(1).max(4096);
 const groupId = z.uuid();

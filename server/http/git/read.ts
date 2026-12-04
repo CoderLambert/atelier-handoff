@@ -19,7 +19,7 @@ import type { CommitAnalysisSessions } from '../../modules/git/commit-analysis-s
 import {
   listPendingCommitPlans,
   type CommitPlanStore,
-} from '../../modules/git/commit-plan-operations.js';
+} from '../../modules/git/commit-plan/operations.js';
 import type { DevelopmentWorktrees } from '../../modules/git/development-worktrees.js';
 import { gitError, LocalGit } from '../../modules/git/git-cli.js';
 import { readGitFileContent } from '../../modules/git/git-file-content.js';

@@ -8,12 +8,12 @@ import { createHash } from 'node:crypto';
 import { lstat, open } from 'node:fs/promises';
 import { isAbsolute, join, sep } from 'node:path';
 import { z } from 'zod';
-import { gitOid, gitPath } from '../../../shared/git-workbench.js';
-import { AppError } from '../../../shared/errors.js';
-import { fingerprint, MAX_TEXT, resolveProjectPath } from '../../files.js';
-import { fileIdentity, gitError, gitText, type LocalGit } from './git-cli.js';
-import { readGitStatus } from './git-reader.js';
-import { OPEN_REGULAR_READ_FLAGS, readHeadTarget, readRegularFileSafely } from './git-safe-io.js';
+import { gitOid, gitPath } from '../../../../shared/git-workbench.js';
+import { AppError } from '../../../../shared/errors.js';
+import { fingerprint, MAX_TEXT, resolveProjectPath } from '../../../files.js';
+import { fileIdentity, gitError, gitText, type LocalGit } from '../git-cli.js';
+import { readGitStatus } from '../git-reader.js';
+import { OPEN_REGULAR_READ_FLAGS, readHeadTarget, readRegularFileSafely } from '../git-safe-io.js';
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);
 const mode = z.string().regex(/^[0-7]{6}$/u);

@@ -8,22 +8,22 @@ import {
   multiCommitValidate,
   type MultiCommitSubmit,
   type MultiCommitValidate,
-} from '../../../shared/git-multi-commit.js';
-import type { Project } from '../../../shared/types.js';
-import { fingerprint } from '../../files.js';
-import type { Store } from '../../store.js';
-import { CommitJournal } from './commit-journal.js';
+} from '../../../../shared/git-multi-commit.js';
+import type { Project } from '../../../../shared/types.js';
+import { fingerprint } from '../../../files.js';
+import type { Store } from '../../../store.js';
+import { CommitJournal } from '../commit-journal.js';
 import {
   hashCommitRepositoryIdentity,
   type CommitOperationScope,
-} from './commit-operation-repository.js';
-import { commitPlanCoordinator } from './commit-plan-coordinator.js';
-import { executeCommitPlan } from './commit-plan-execution.js';
-import { validateCommitPlan } from './commit-plan-preview.js';
-import { abandonCommitPlan, recoverCommitPlan } from './commit-plan-recovery.js';
-import { readCommitPlanSnapshot } from './commit-plan-snapshot.js';
-import type { DevelopmentWorktrees } from './development-worktrees.js';
-import { fileIdentity, gitError, type LocalGit } from './git-cli.js';
+} from '../commit-operation-repository.js';
+import { commitPlanCoordinator } from './coordinator.js';
+import { executeCommitPlan } from './execution.js';
+import { validateCommitPlan } from './preview.js';
+import { abandonCommitPlan, recoverCommitPlan } from './recovery.js';
+import { readCommitPlanSnapshot } from './snapshot.js';
+import type { DevelopmentWorktrees } from '../development-worktrees.js';
+import { fileIdentity, gitError, type LocalGit } from '../git-cli.js';
 
 export type CommitPlanStore = Pick<Store, 'directory' | 'gitCommitOperations'>;
 

@@ -10,7 +10,7 @@ import {
   gitCheckoutMode,
   gitPath,
   gitRetentionReason,
-} from '../../../shared/git-workbench.js';
+} from '../../../../shared/git-workbench.js';
 
 export const worktreeRecord = z.strictObject({
   id: z.uuid(),

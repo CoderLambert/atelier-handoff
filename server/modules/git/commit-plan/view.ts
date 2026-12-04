@@ -4,14 +4,14 @@
  * @updated 2026-11-24T14:41:22+08:00
  */
 import { formatPatch, structuredPatch } from 'diff';
-import { multiCommitUnit, type MultiCommitUnit } from '../../../shared/git-multi-commit.js';
-import type { GitCommitPlanFileState, GitCommitPlanSnapshot } from './commit-plan-snapshot.js';
+import { multiCommitUnit, type MultiCommitUnit } from '../../../../shared/git-multi-commit.js';
+import type { GitCommitPlanFileState, GitCommitPlanSnapshot } from './snapshot.js';
 import {
   credentialInHunks,
   credentialInPath,
   credentialInWholeChange,
   credentialLines,
-} from './commit-plan-privacy.js';
+} from './privacy.js';
 
 const maxDiff = 128 * 1024;
 export const commitPlanText = (state: GitCommitPlanFileState): string | undefined =>

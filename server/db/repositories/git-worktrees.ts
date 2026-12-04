@@ -16,7 +16,7 @@ import {
   worktreeRecord,
   worktreeOperation,
   type WorktreeRepository,
-} from '../../modules/git/worktree-repository.js';
+} from '../../modules/git/worktree/repository.js';
 
 function record(row: typeof gitWorktrees.$inferSelect) {
   return worktreeRecord.parse({ ...row, rebuildable: JSON.parse(row.rebuildable) });

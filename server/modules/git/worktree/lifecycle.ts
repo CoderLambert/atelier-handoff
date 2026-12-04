@@ -3,20 +3,20 @@
  * @implementation 复用幂等骨架、快照校验与临时目录清理，安全推进工作树回收、快照恢复和中断恢复。
  * @updated 2026-11-30T14:30:00+08:00
  */
-import { requireConsumerWorkspace, type WorkspaceRunScope } from '../runs/consumer-scope.js';
+import { requireConsumerWorkspace, type WorkspaceRunScope } from '../../runs/consumer-scope.js';
 import type {
   GitRestoreRequest,
   GitRetentionReason,
   GitSessionWorkspace,
-} from '../../../shared/git-workbench.js';
-import type { Project, Session } from '../../../shared/types.js';
-import { now } from '../../../shared/errors.js';
-import { fingerprint } from '../../files.js';
-import type { Store } from '../../store.js';
-import { fileIdentity, gitError, LocalGit } from './git-cli.js';
-import { captureCheckout, type WorktreeSnapshots } from './worktree-snapshots.js';
-import type { WorktreeLeaseManager } from './worktree-lease-manager.js';
-import type { WorktreeOperation, WorktreeRecord } from './worktree-repository.js';
+} from '../../../../shared/git-workbench.js';
+import type { Project, Session } from '../../../../shared/types.js';
+import { now } from '../../../../shared/errors.js';
+import { fingerprint } from '../../../files.js';
+import type { Store } from '../../../store.js';
+import { fileIdentity, gitError, LocalGit } from '../git-cli.js';
+import { captureCheckout, type WorktreeSnapshots } from './snapshots.js';
+import type { WorktreeLeaseManager } from './lease-manager.js';
+import type { WorktreeOperation, WorktreeRecord } from './repository.js';
 import {
   assertIdleGit,
   checkWorktreeCheckout,
@@ -28,7 +28,7 @@ import {
   returnParkedWorktree,
   scratchPath,
   worktreePath,
-} from './worktree-guards.js';
+} from './guards.js';
 
 export interface WorktreeLifecycleContext {
   readonly store: Store;

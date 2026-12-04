@@ -17,7 +17,7 @@ import {
   resolveSkillSelections,
   type SkillInheritance,
 } from '../../skill-inheritance.js';
-import type { WorktreeRecord } from '../git/worktree-repository.js';
+import type { WorktreeRecord } from '../git/worktree/repository.js';
 import type { SkillScope } from '../skills/scope.js';
 import type { Executor, SessionMessageInput } from './message-input.js';
 

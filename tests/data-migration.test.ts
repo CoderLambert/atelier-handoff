@@ -33,7 +33,7 @@ import {
   hashCommitJournalRequest,
   type CommitJournalPrepare,
 } from '../server/modules/git/commit-journal.js';
-import { commitPlanCoordinator } from '../server/modules/git/commit-plan-coordinator.js';
+import { commitPlanCoordinator } from '../server/modules/git/commit-plan/coordinator.js';
 import { dropChannelSchema, dropV11Schema } from './fixtures/downgrade-v11.js';
 import { emptyDraft, now, type Run } from '../shared/types.js';
 

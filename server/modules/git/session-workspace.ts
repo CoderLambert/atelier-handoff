@@ -9,7 +9,7 @@ import { resolveProjectPath } from '../../files.js';
 import type { Store } from '../../store.js';
 import { requireConsumerWorkspace } from '../runs/consumer-scope.js';
 import { gitError } from './git-cli.js';
-import { checkWorktreeCheckout, pathExists, worktreePath } from './worktree-guards.js';
+import { checkWorktreeCheckout, pathExists, worktreePath } from './worktree/guards.js';
 
 export interface TerminalWorkspaceReservation {
   readonly projectId: string;

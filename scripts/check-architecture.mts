@@ -1,7 +1,7 @@
 /**
  * @file 检查项目架构规则、共享动作注册完整性与源码边界。
  * @implementation 验证规则引用、路径范围与源码扩展名，校验 shared/actions 领域文件聚合、ID/词条/中英文工具描述及 inputShape 参数描述，并执行导入与数据库边界检查。
- * @updated 2026-12-04T11:02:00+08:00
+ * @updated 2026-12-04T14:25:00+08:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -44,7 +44,7 @@ const rules = {
   features: [
     'frontend/src/features/extensions/editor.tsx',
     'server/artifacts.ts',
-    'server/modules/git/worktree-lease-manager.ts',
+    'server/modules/git/worktree/lease-manager.ts',
     'packages/markdown/src/index.tsx',
   ],
 };
@@ -82,26 +82,34 @@ export async function checkWorkbenchActions(
     }
     const specifier = `./${entry.name.replace(/\.ts$/, '.js')}`;
     if (!indexSource.includes(`'${specifier}'`) && !indexSource.includes(`"${specifier}"`)) {
-      errors.push(`shared/actions/${entry.name}: domain action module is not aggregated in shared/actions/index.ts.`);
+      errors.push(
+        `shared/actions/${entry.name}: domain action module is not aggregated in shared/actions/index.ts.`,
+      );
     }
   }
 
   const resolvedActions =
     actions ??
-    ((await import(pathToFileURL(resolve(actionsDir, 'index.ts')).href)) as {
-      allWorkbenchActions: readonly WorkbenchActionDefinition[];
-    }).allWorkbenchActions;
+    (
+      (await import(pathToFileURL(resolve(actionsDir, 'index.ts')).href)) as {
+        allWorkbenchActions: readonly WorkbenchActionDefinition[];
+      }
+    ).allWorkbenchActions;
   const catalogs =
     catalogsOverride ??
-    ((await import(pathToFileURL(resolve(root, 'shared/i18n/index.ts')).href)) as {
-      catalogs: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-    }).catalogs;
+    (
+      (await import(pathToFileURL(resolve(root, 'shared/i18n/index.ts')).href)) as {
+        catalogs: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+      }
+    ).catalogs;
 
   const seenIds = new Set<string>();
   const seenToolNames = new Set<string>();
   for (const action of resolvedActions) {
     if (!/^[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+$/u.test(action.id)) {
-      errors.push(`shared/actions (${action.id}): action id must be dot-qualified (e.g. git.aiCommit).`);
+      errors.push(
+        `shared/actions (${action.id}): action id must be dot-qualified (e.g. git.aiCommit).`,
+      );
     }
     if (seenIds.has(action.id)) {
       errors.push(`shared/actions (${action.id}): duplicate workbench action id.`);
@@ -158,7 +166,10 @@ async function main() {
   const claude = await readFile(resolve(defaultRoot, 'CLAUDE.md'), 'utf8');
   assert.match(claude, /^@AGENTS\.md$/m, 'CLAUDE.md must load the project-wide instructions');
   const agents = await readFile(resolve(defaultRoot, 'AGENTS.md'), 'utf8');
-  const decisions = await readFile(resolve(defaultRoot, '.claude/rules/technical-decisions.md'), 'utf8');
+  const decisions = await readFile(
+    resolve(defaultRoot, '.claude/rules/technical-decisions.md'),
+    'utf8',
+  );
   assert.ok(
     !decisions.startsWith('---') && agents.includes('.claude/rules/technical-decisions.md'),
     'Architecture research guidance must apply project-wide',

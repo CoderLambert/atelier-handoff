@@ -13,7 +13,7 @@ import { readRegularFileSafely } from '../server/modules/git/git-safe-io.js';
 import {
   directoriesOverlap,
   WorktreeLeaseManager,
-} from '../server/modules/git/worktree-lease-manager.js';
+} from '../server/modules/git/worktree/lease-manager.js';
 
 describe('readRegularFileSafely', () => {
   test('reads regular files, rejects symlinks, hard links, oversized files, and honors validateStat', async (t) => {

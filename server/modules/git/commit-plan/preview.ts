@@ -9,17 +9,13 @@ import {
   multiCommitPreview,
   type MultiCommitCredential,
   type MultiCommitValidate,
-} from '../../../shared/git-multi-commit.js';
-import { AppError } from '../../../shared/errors.js';
-import { fingerprint } from '../../files.js';
-import { compileCommitPlan, type GitCommitPlanCompiledState } from './commit-plan-compiler.js';
-import type { GitCommitPlanFileState, GitCommitPlanSnapshot } from './commit-plan-snapshot.js';
-import {
-  credentialInHunks,
-  credentialInWholeChange,
-  credentialLines,
-} from './commit-plan-privacy.js';
-import { commitPlanText, commitPlanUnits } from './commit-plan-view.js';
+} from '../../../../shared/git-multi-commit.js';
+import { AppError } from '../../../../shared/errors.js';
+import { fingerprint } from '../../../files.js';
+import { compileCommitPlan, type GitCommitPlanCompiledState } from './compiler.js';
+import type { GitCommitPlanFileState, GitCommitPlanSnapshot } from './snapshot.js';
+import { credentialInHunks, credentialInWholeChange, credentialLines } from './privacy.js';
+import { commitPlanText, commitPlanUnits } from './view.js';
 
 const maxPreviewBytes = 2 * 1024 * 1024;
 const same = (a: GitCommitPlanFileState, b: GitCommitPlanFileState) =>

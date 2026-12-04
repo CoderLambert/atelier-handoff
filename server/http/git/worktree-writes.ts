@@ -19,7 +19,7 @@ import {
   discardWorktreeFiles,
   draftWorktreeCommit,
   updateWorktreeIndex,
-} from '../../modules/git/worktree-writes.js';
+} from '../../modules/git/worktree/writes.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';

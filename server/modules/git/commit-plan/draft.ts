@@ -7,20 +7,20 @@ import type {
   MultiCommitDraft,
   MultiCommitDraftRequest,
   MultiCommitRevisionRequest,
-} from '../../../shared/git-multi-commit.js';
-import { AppError, type AppConfig, type Project } from '../../../shared/types.js';
-import { resolveEffectiveModelRoute } from '../providers/resolver.js';
-import type { GatewayService } from '../gateway/service.js';
+} from '../../../../shared/git-multi-commit.js';
+import { AppError, type AppConfig, type Project } from '../../../../shared/types.js';
+import { resolveEffectiveModelRoute } from '../../providers/resolver.js';
+import type { GatewayService } from '../../gateway/service.js';
 import {
   commitAnalysisCandidates,
   type CommitAnalysisSessions,
-} from './commit-analysis-sessions.js';
-import { canSendCommitDiff } from './commit-plan-privacy.js';
-import { reviseCommitPlan } from './commit-plan-revision.js';
-import { readCommitPlanSnapshot } from './commit-plan-snapshot.js';
-import { commitPlanUnits } from './commit-plan-view.js';
-import type { DevelopmentWorktrees } from './development-worktrees.js';
-import { gitError } from './git-cli.js';
+} from '../commit-analysis-sessions.js';
+import { canSendCommitDiff } from './privacy.js';
+import { reviseCommitPlan } from './revision.js';
+import { readCommitPlanSnapshot } from './snapshot.js';
+import { commitPlanUnits } from './view.js';
+import type { DevelopmentWorktrees } from '../development-worktrees.js';
+import { gitError } from '../git-cli.js';
 
 export interface CommitPlanDraftDependencies {
   worktrees: Pick<DevelopmentWorktrees, 'checkout'>;

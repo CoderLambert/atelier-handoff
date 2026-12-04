@@ -3,20 +3,20 @@
  * @implementation SQLite 持有项目范围的操作状态，文件日志持有校验过的索引备份；两者不一致时停止并要求恢复。
  * @updated 2026-11-27T21:40:00+08:00
  */
-import type { Store } from '../../store.js';
+import type { Store } from '../../../store.js';
 import {
   CommitJournal,
   isLegalJournalAdvance,
   type CommitJournalRecord,
-} from './commit-journal.js';
-import type { CommitPlanExecutionCoordinator } from './commit-plan-execution.js';
-import type { CommitPlanRecoveryCoordinator } from './commit-plan-recovery.js';
+} from '../commit-journal.js';
+import type { CommitPlanExecutionCoordinator } from './execution.js';
+import type { CommitPlanRecoveryCoordinator } from './recovery.js';
 import {
   hashCommitRepositoryIdentity,
   type CommitOperationRecord,
   type CommitOperationScope,
-} from './commit-operation-repository.js';
-import { gitError } from './git-cli.js';
+} from '../commit-operation-repository.js';
+import { gitError } from '../git-cli.js';
 
 const recovery = () =>
   gitError('PLAN_RECOVERY_REQUIRED', '提交状态或索引恢复证据不一致，请先核对。');

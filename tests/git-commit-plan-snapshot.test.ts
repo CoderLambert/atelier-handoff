@@ -32,7 +32,7 @@ import {
   type GitCommitPlanFileState,
   type GitCommitPlanSnapshot,
   type GitCommitPlanUnit,
-} from '../server/modules/git/commit-plan-snapshot.js';
+} from '../server/modules/git/commit-plan/snapshot.js';
 
 // Every writing command is rooted in this fixture's mkdtemp, never in the source repository.
 const git = (repo: string, ...args: string[]) =>
