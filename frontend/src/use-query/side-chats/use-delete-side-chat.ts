@@ -1,3 +1,8 @@
+/**
+ * @file 封装侧边子对话删除确认与提交变更 Hook。
+ * @implementation 向侧边子对话端点提交删除确认并按统一删除状态 Schema 解析回执。
+ * @updated 2026-12-04T04:08:00-06:00
+ */
 import { mutationOptions, useMutation } from '@tanstack/react-query';
 import {
   sessionDeletionConfirmSchema,

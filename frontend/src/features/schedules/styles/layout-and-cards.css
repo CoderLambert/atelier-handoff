@@ -1,0 +1,397 @@
+/**
+ * @file 定义定时任务页面布局、任务卡片与详情视图样式。
+ * @implementation 按功能区块拆分自 schedules.css，保持原级联顺序不变。
+ * @updated 2026-12-04T04:05:00-06:00
+ */
+
+.schedules-page {
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  padding: 32px clamp(20px, 3.5vw, 48px) 56px;
+}
+
+.schedules-page * {
+  box-sizing: border-box;
+}
+
+.schedules-page-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 1160px;
+  min-height: 100%;
+  margin-inline: auto;
+}
+
+.schedules-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+
+.schedules-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.schedules-heading-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 20%, var(--ui-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ui-primary) 9%, var(--ui-card));
+  color: var(--ui-primary);
+  box-shadow: 0 3px 10px -4px var(--ui-shadow);
+}
+
+.schedules-heading-copy {
+  min-width: 0;
+}
+
+.schedules-title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  color: var(--ui-foreground);
+}
+
+.schedules-subtitle,
+.schedules-muted {
+  margin: 4px 0 0;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--ui-muted-foreground);
+}
+
+.schedules-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.schedules-layout {
+  display: grid;
+  grid-template-columns: minmax(268px, 316px) minmax(0, 1fr);
+  gap: 24px;
+  flex: 1;
+  min-height: 0;
+  align-items: start;
+}
+
+.schedules-list-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 420px;
+  border: 0;
+  background: transparent;
+}
+
+.schedules-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 10px;
+}
+
+.schedules-list-count {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+  letter-spacing: 0.02em;
+}
+
+.schedules-detail-pane {
+  container-type: inline-size;
+  min-width: 0;
+  min-height: 420px;
+  border: 1px solid var(--ui-border);
+  border-radius: 18px;
+  background: var(--ui-card);
+  box-shadow:
+    0 8px 28px -12px var(--ui-shadow),
+    0 1px 3px var(--ui-shadow);
+}
+
+.schedules-task-list,
+.schedules-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.schedules-task-row {
+  position: relative;
+  width: 100%;
+  text-align: left;
+  padding: 13px 15px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-foreground);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition:
+    background-color var(--motion-feedback, 140ms) ease,
+    border-color var(--motion-feedback, 140ms) ease,
+    box-shadow var(--motion-feedback, 140ms) ease;
+}
+
+.schedules-task-row:hover {
+  background: color-mix(in srgb, var(--ui-card) 75%, transparent);
+  border-color: var(--ui-border-subtle);
+}
+
+.schedules-task-row-active {
+  background: var(--ui-card);
+  border-color: var(--ui-border);
+  box-shadow: 0 3px 10px -4px var(--ui-shadow);
+}
+
+.schedules-task-row-active::before {
+  content: '';
+  position: absolute;
+  inset-block: 11px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-primary);
+}
+
+.schedules-task-row-top,
+.schedules-task-row-meta,
+.schedules-detail-head,
+.schedules-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.schedules-task-name {
+  font-weight: 600;
+  font-size: var(--text-sm);
+  color: var(--ui-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedules-task-summary {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--ui-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedules-task-row-meta {
+  font-size: var(--text-xs);
+  color: var(--ui-primary, var(--ui-muted-foreground));
+}
+
+.schedules-task-project,
+.schedules-task-next {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedules-detail-body {
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.schedules-detail-head {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.schedules-detail-heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.schedules-detail-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.schedules-detail-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--ui-foreground);
+}
+
+.schedules-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.schedules-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+
+.schedules-tab {
+  padding: 8px 14px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--ui-muted-foreground);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color var(--motion-feedback, 140ms) ease;
+}
+
+.schedules-tab:hover {
+  color: var(--ui-foreground);
+}
+
+.schedules-tab-active {
+  color: var(--ui-foreground);
+  font-weight: 600;
+  border-bottom-color: var(--primary);
+}
+
+.schedules-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.schedules-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.schedules-section-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ui-background) 58%, var(--ui-card));
+}
+
+.schedules-section-heading {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--ui-muted-foreground);
+  padding: 0 4px;
+}
+
+.schedules-row-title-project {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(180px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.schedules-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.schedules-label {
+  font-size: var(--text-xs);
+  font-weight: 550;
+  color: var(--ui-muted-foreground);
+}
+
+.schedules-mono {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.schedules-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.schedules-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.schedules-weekly-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.schedules-weekdays {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.schedules-day {
+  min-width: 42px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-feedback, 140ms) ease,
+    color var(--motion-feedback, 140ms) ease,
+    border-color var(--motion-feedback, 140ms) ease;
+}
+
+.schedules-day:hover {
+  border-color: var(--ui-ring);
+}
+
+.schedules-day-active {
+  background: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+  border-color: transparent;
+}

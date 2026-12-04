@@ -1,3 +1,8 @@
+/**
+ * @file 查询侧边子对话删除前的影响范围预览。
+ * @implementation 结合父会话与子对话 ID 请求删除预览并校验返回契约。
+ * @updated 2026-12-04T04:08:00-06:00
+ */
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 import { sessionDeletionPreviewSchema } from '@shared/sessions/session-deletion';
 import { api } from '@/api/client';

@@ -1,3 +1,8 @@
+/**
+ * @file 验证代理环境变量解析、合并与回环白名单逻辑。
+ * @implementation 覆盖 Electron PAC 代理字符串解析、NO_PROXY 合并与运行时环境应用。
+ * @updated 2026-12-04T04:08:00-06:00
+ */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {

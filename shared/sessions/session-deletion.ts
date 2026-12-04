@@ -1,3 +1,8 @@
+/**
+ * @file 定义会话与侧边子对话删除流程的跨端契约与 Schema。
+ * @implementation 使用 Zod 约束删除影响项、预览、确认参数及异步删除状态结构。
+ * @updated 2026-12-04T04:08:00-06:00
+ */
 import { z } from 'zod';
 
 export const sessionDeletionImpactSchema = z.strictObject({

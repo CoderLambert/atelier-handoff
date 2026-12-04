@@ -1,0 +1,506 @@
+/**
+ * @file 定义 Git 历史概览、工作树及提交审查弹窗样式。
+ * @implementation 按功能区块拆分自 git.css，保持 @layer components 级联顺序不变。
+ * @updated 2026-12-04T04:05:00-06:00
+ */
+@layer components {
+  .git-history {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .git-history-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .git-history-commits-pane {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    transition: width 0.15s ease;
+  }
+  .git-history-commits-pane.with-detail {
+    width: clamp(340px, 38%, 460px);
+    flex-shrink: 0;
+    border-inline-end: 1px solid var(--ui-border);
+  }
+  .git-history-commits-pane.full-width {
+    flex: 1;
+    width: 100%;
+  }
+  .git-history-list {
+    flex: 1;
+    height: 100%;
+  }
+  .git-history-detail-pane {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--ui-card);
+    overflow: hidden;
+  }
+  .git-history-detail-pane .git-diff-code {
+    flex: 1;
+    overflow-x: hidden;
+    overflow-y: auto;
+    min-height: 0;
+    scrollbar-gutter: stable;
+  }
+  @container (max-width: 980px) {
+    .git-history-split[data-reviewing='true'] {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+    .git-history-split[data-reviewing='true'] > .git-branch-sidebar,
+    .git-history-split[data-reviewing='true'] .git-history-commits-pane,
+    .git-history-split[data-reviewing='true'] .git-commit-toolbar {
+      display: none;
+    }
+  }
+  .git-commit-detail-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--ui-border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--ui-card);
+    flex-shrink: 0;
+  }
+  .git-commit-detail-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .git-commit-hash-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    background: var(--ui-muted);
+    color: var(--ui-foreground);
+    border: 1px solid var(--ui-border);
+  }
+  .git-commit-subject {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--ui-foreground);
+  }
+  .git-commit-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--text-xs);
+    color: var(--ui-muted-foreground);
+  }
+  .git-commit-file-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 14px;
+    border-bottom: 1px solid var(--ui-border);
+    background: color-mix(in srgb, var(--ui-muted) 40%, transparent);
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .git-diff-added {
+    color: var(--ui-success);
+  }
+  .git-diff-removed {
+    color: var(--ui-destructive);
+  }
+  .git-history-list > button {
+    margin-top: 8px;
+  }
+  .git-history-hint,
+  .git-feedback {
+    padding: 16px;
+  }
+  .git-feedback button {
+    margin-top: 8px;
+  }
+  .git-commit-button {
+    height: auto;
+    min-height: 48px;
+    gap: 12px;
+  }
+  .git-commit-summary {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+  .git-tree-details {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 16px;
+  }
+  .git-tree-heading {
+    flex-wrap: wrap;
+    font-size: var(--text-ui);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .git-tree-state {
+    font-size: var(--text-xs);
+    font-weight: 400;
+    color: var(--ui-muted-foreground);
+  }
+  .git-path {
+    font: 12px / 1.6 var(--font-mono);
+    overflow-wrap: anywhere;
+  }
+  .git-retained {
+    padding: 8px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-md);
+    background: var(--ui-background);
+  }
+  .git-cache-list {
+    border-block: 1px solid var(--ui-border);
+    padding-block: 8px;
+  }
+  .git-cache-list h4 {
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .git-cache-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 8px;
+    overflow-wrap: anywhere;
+  }
+  .react-dialog.git-commit-dialog {
+    width: min(850px, calc(100% - 32px));
+  }
+  .react-dialog.git-commit-dialog.git-multi-commit-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: min(1360px, calc(100% - 32px));
+    height: min(1040px, calc(100dvh - 32px));
+    min-height: 0;
+    overflow: hidden;
+  }
+  .react-dialog.git-commit-dialog.git-multi-commit-intro {
+    width: min(640px, calc(100% - 32px));
+    height: auto;
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+  }
+  .git-multi-commit-dialog > .react-dialog-header {
+    flex: none;
+    margin-block-end: 0;
+  }
+  .git-multi-commit-setup {
+    flex: 0 0 auto;
+    min-height: 0;
+    max-height: min(30dvh, 280px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    display: grid;
+    gap: 12px;
+    font-size: var(--text-sm);
+    color: var(--ui-muted-foreground);
+    overflow-wrap: anywhere;
+  }
+  .git-multi-commit-intro .git-multi-commit-setup {
+    max-height: none;
+    overflow: visible;
+    padding-block: 8px 0;
+  }
+  .git-multi-commit-intro-copy {
+    display: grid;
+    gap: 4px;
+  }
+  .git-multi-commit-intro-copy strong,
+  .git-multi-commit-result strong {
+    color: var(--ui-foreground);
+  }
+  .git-multi-commit-intro-copy strong {
+    font-size: var(--text-base);
+  }
+  .git-multi-commit-result,
+  .git-multi-commit-progress,
+  .git-multi-commit-setup-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  .git-multi-commit-result p {
+    flex-basis: 100%;
+  }
+  .git-multi-commit-progress svg {
+    width: var(--ui-icon-size);
+    height: var(--ui-icon-size);
+  }
+  .git-multi-commit-live {
+    display: grid;
+    gap: 8px;
+  }
+  .git-multi-commit-live progress {
+    width: 100%;
+    max-width: 360px;
+    accent-color: var(--ui-primary);
+  }
+  .git-multi-commit-intro .git-multi-commit-setup-actions {
+    justify-content: flex-end;
+  }
+  .git-multi-commit-setup-error {
+    color: var(--ui-destructive);
+  }
+  .git-multi-commit-dialog > .git-multi-commit {
+    flex: 1 1 300px;
+    min-height: 0;
+    max-height: none;
+  }
+  .git-commit-conversation {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    gap: 12px;
+    min-height: 0;
+    font-size: var(--text-sm);
+  }
+  .git-commit-conversation[hidden] {
+    display: none;
+  }
+  .git-commit-conversation-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+  }
+  .git-commit-conversation-groups,
+  .git-commit-conversation-turns {
+    display: grid;
+    gap: 8px;
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 0;
+  }
+  .git-commit-conversation-groups > li,
+  .git-commit-conversation-turns > li {
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-md);
+    padding: 8px 12px;
+    display: grid;
+    gap: 4px;
+  }
+  .git-commit-conversation-input {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .git-commit-conversation-input textarea {
+    border: 1px solid var(--ui-input);
+    border-radius: var(--radius-md);
+    background: var(--ui-card);
+    color: var(--ui-foreground);
+    padding: 8px 10px;
+    resize: vertical;
+    min-width: 0;
+    max-height: 20vh;
+  }
+  .git-commit-conversation-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .git-commit-form,
+  .git-commit-editor {
+    display: grid;
+    gap: 14px;
+  }
+  .git-commit-columns {
+    display: grid;
+    grid-template-columns: minmax(190px, 0.85fr) minmax(0, 1.15fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .git-commit-inventory {
+    min-width: 0;
+    background: var(--ui-background);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  .git-commit-inventory header {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--ui-muted);
+    border-block-end: 1px solid var(--ui-border);
+  }
+  .git-commit-branch,
+  .git-commit-inventory-count,
+  .git-commit-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .git-commit-branch {
+    color: var(--ui-muted-foreground);
+    font: 12px / 1.5 var(--font-mono);
+  }
+  .git-commit-branch svg,
+  .git-commit-status svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+  }
+  .git-commit-inventory-count {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .git-commit-inventory-list {
+    max-height: 258px;
+    overflow: auto;
+    list-style: none;
+    margin: 0;
+    padding: 4px 8px;
+  }
+  .git-commit-inventory-list li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 5px 3px;
+  }
+  .git-commit-inventory-list .git-patch-stats,
+  .git-commit-inventory-count .git-patch-stats {
+    font: 12px / 1.5 var(--font-mono);
+  }
+  .git-commit-editor .git-field {
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .git-commit-editor :is(input, textarea) {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--ui-input);
+    border-radius: var(--radius-md);
+    background: var(--ui-card);
+    color: var(--ui-card-foreground);
+    padding: 8px 10px;
+    font: 13px / 1.6 var(--font-mono);
+  }
+  .git-commit-editor textarea {
+    min-height: 124px;
+    max-height: 40vh;
+    resize: vertical;
+  }
+  .git-commit-editor :is(input, textarea):focus-visible {
+    outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+    outline-offset: 1px;
+  }
+  .git-commit-status,
+  .git-commit-error {
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+  }
+  .git-commit-error {
+    background: var(--ui-destructive-soft);
+    color: var(--ui-destructive);
+  }
+  .git-commit-status {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    background: var(--ui-info-soft);
+    color: var(--ui-info);
+  }
+  p.git-commit-status {
+    justify-content: flex-start;
+  }
+  .git-commit-omitted {
+    padding: 7px 10px;
+    color: var(--ui-muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .git-commit-form .dialog-actions {
+    padding-top: 6px;
+  }
+  @media (max-width: 640px) {
+    .git-commit-columns {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+    .git-commit-inventory-list {
+      max-height: 120px;
+    }
+  }
+  .git-create-form,
+  .git-restore-form,
+  .git-field,
+  .git-checkout-choices {
+    display: grid;
+    gap: 8px;
+  }
+  .git-create-form,
+  .git-restore-form {
+    gap: 16px;
+  }
+  .git-checkout-choices {
+    border: 1px solid var(--ui-border);
+    padding: 8px 12px 12px;
+    border-radius: var(--radius-md);
+  }
+  .git-checkout-choices legend {
+    padding-inline: 4px;
+  }
+  .git-checkout-choices label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .git-checkout-choices input {
+    accent-color: var(--ui-primary);
+  }
+  .git-review {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 16px;
+    align-items: first baseline;
+  }
+  .git-review dt {
+    color: var(--ui-muted-foreground);
+  }
+  .git-review dd {
+    overflow-wrap: anywhere;
+  }
+  .git-session-state {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-md);
+    padding: 8px 12px;
+    font-size: var(--text-sm);
+  }
+}
