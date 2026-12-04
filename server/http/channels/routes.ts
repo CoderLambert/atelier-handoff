@@ -24,9 +24,9 @@ import {
   telegramDeliveryRequestSchema,
   telegramDeliveryResultSchema,
 } from '../../../shared/telegram-lifecycle.js';
-import type { createTelegramInbox } from '../../modules/channels/telegram-inbox.js';
+import type { createTelegramInbox } from '../../modules/channels/telegram/inbox.js';
 import type { ScheduleTelegramAlertQueue } from '../../modules/schedules/telegram-alerts.js';
-import { createTelegramOutbox } from '../../modules/channels/telegram-outbox.js';
+import { createTelegramOutbox } from '../../modules/channels/telegram/outbox.js';
 import { AppError } from '../../../shared/errors.js';
 import { transcribeVoiceWithGemini } from '../../modules/channels/voice-transcribe.js';
 import type { createMobileApprovals } from '../../modules/channels/mobile-approvals.js';

@@ -6,7 +6,7 @@
 import { createChannelRoutes } from '../http/channels/routes.js';
 import { createMobileApprovals } from '../modules/channels/mobile-approvals.js';
 import { createChannelSessionRouting } from '../modules/channels/session-routing.js';
-import { createTelegramInbox } from '../modules/channels/telegram-inbox.js';
+import { createTelegramInbox } from '../modules/channels/telegram/inbox.js';
 import type { ScheduleTelegramAlertQueue } from '../modules/schedules/telegram-alerts.js';
 import type { PermissionService } from '../permissions.js';
 

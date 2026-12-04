@@ -16,7 +16,7 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk';
 import { AgentRunner } from '../server/agent.js';
 import { FileRecords } from '../server/artifacts.js';
-import { readTelegramReply } from '../server/modules/channels/telegram-reply.js';
+import { readTelegramReply } from '../server/modules/channels/telegram/reply.js';
 import { recoverInterruptedRuntime } from '../server/modules/runs/recovery.js';
 import { createStoredTranscriptLedger } from '../server/modules/runs/run-transcript-ledger.js';
 import { PermissionService } from '../server/permissions.js';

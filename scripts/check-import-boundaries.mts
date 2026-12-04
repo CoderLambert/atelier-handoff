@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及关键文件行数上限。
- * @updated 2026-12-03T21:12:00+08:00
+ * @updated 2026-12-04T14:20:00+08:00
  */
 import { readdir, readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
@@ -93,6 +93,17 @@ const ROOT_FILE_ALLOWLIST: Readonly<
       'projects.tsx',
       'store.ts',
       'types.ts',
+    ]),
+  },
+  'server/modules/channels': {
+    markerDir: 'server/modules/channels/telegram',
+    allowed: new Set([
+      'deletion-participant.ts',
+      'mobile-approvals.ts',
+      'queue-route.ts',
+      'route-session.ts',
+      'session-routing.ts',
+      'voice-transcribe.ts',
     ]),
   },
 };

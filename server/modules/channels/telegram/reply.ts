@@ -3,8 +3,8 @@
  * @implementation 只返回终态上与原始 Telegram 输入绑定的正文，不读取会话历史或推断回复归属。
  * @updated 2026-11-30T00:00:00+08:00
  */
-import { activeStatuses, type RunStatus } from '../../../shared/types.js';
-import type { Store } from '../../store.js';
+import { activeStatuses, type RunStatus } from '../../../../shared/types.js';
+import type { Store } from '../../../store.js';
 
 export interface TelegramReply {
   status: RunStatus;

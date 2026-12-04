@@ -3,17 +3,13 @@
  * @implementation 用入站回执作为稳定请求号，路由失效时不改投，回执丢失时查询现有队列或 Run。
  * @updated 2026-11-30T02:00:00+08:00
  */
-import { AppError } from '../../../shared/errors.js';
-import type { TelegramEnvelope, TelegramTransport } from '../../../shared/telegram-lifecycle.js';
-import { fingerprint } from '../../files.js';
-import type { Store } from '../../store.js';
-import type { createChannelSessionRouting } from './session-routing.js';
-import { createTelegramBatchDispatch } from './telegram-batch-dispatch.js';
-import {
-  extendTelegramBatch,
-  telegramBacklogLimit,
-  telegramBatchIdleMs,
-} from './telegram-text-batch.js';
+import { AppError } from '../../../../shared/errors.js';
+import type { TelegramEnvelope, TelegramTransport } from '../../../../shared/telegram-lifecycle.js';
+import { fingerprint } from '../../../files.js';
+import type { Store } from '../../../store.js';
+import type { createChannelSessionRouting } from '../session-routing.js';
+import { createTelegramBatchDispatch } from './batch-dispatch.js';
+import { extendTelegramBatch, telegramBacklogLimit, telegramBatchIdleMs } from './text-batch.js';
 
 export function createTelegramInbox(
   store: Store,
