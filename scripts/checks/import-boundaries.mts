@@ -368,6 +368,10 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
     if (name.startsWith('.')) bases = [resolve(dirname(importer), name)];
     else if (name.startsWith('file:')) bases = [fileURLToPath(name)];
     else if (isAbsolute(name)) bases = [resolve(root, `.${name}`), name];
+    else if (name.startsWith('#server/'))
+      bases = [resolve(root, 'server', name.slice('#server/'.length))];
+    else if (name.startsWith('#shared/'))
+      bases = [resolve(root, 'shared', name.slice('#shared/'.length))];
     else if (isFrontend(files.get(importer) ?? '')) {
       for (const [pattern, targets] of aliases) {
         const star = pattern.indexOf('*');

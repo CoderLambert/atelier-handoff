@@ -3,6 +3,10 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#server/*": "./server/*",
+    "#shared/*": "./shared/*"
+  },
   "engines": {
     "node": ">=24"
   },
@@ -106,6 +110,7 @@
     "@types/ws": "8.18.2",
     "@types/yauzl": "3.4.0",
     "@vitejs/plugin-react": "6.3.0",
+    "dependency-cruiser": "^18.9.0",
     "electron": "45.4.1",
     "esbuild": "0.28.2",
     "postcss": "8.5.33",
@@ -113,7 +118,8 @@
     "tailwindcss": "4.3.5",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
-    "vite": "8.3.8"
+    "vite": "8.3.8",
+    "vite-tsconfig-paths": "^6.1.1"
   },
   "workspaces": [
     "packages/markdown"

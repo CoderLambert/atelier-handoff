@@ -769,6 +769,10 @@ async function packageRelease(work: string): Promise<string[]> {
     name: `${project.name}-runtime`,
     version: project.version,
     type: 'module',
+    imports: {
+      '#server/*': './server/*',
+      '#shared/*': './shared/*',
+    },
     dependencies: Object.fromEntries(
       runtimeRoots.map((name) => [name, requirePackage(releasePackages, name).manifest.version]),
     ),
