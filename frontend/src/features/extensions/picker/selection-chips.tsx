@@ -5,8 +5,8 @@
  */
 import type { Draft, Extension } from '@shared/types';
 import { X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import type { ComposerEditorHandle } from '@/features/chat/editor';
+import { Button } from '@components/ui/button';
+import type { ComposerEditorHandle } from '@/types/composer-editor';
 import { useUiTranslation } from '@/i18n';
 import { ExtensionKindIcon } from '../components';
 import { selectionReason } from './model';

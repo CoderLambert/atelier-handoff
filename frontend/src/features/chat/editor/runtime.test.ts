@@ -11,7 +11,12 @@ import type { ComposerEditorReference, ComposerEditorSnapshot } from './types';
 
 function runtime(text: string, references?: readonly ComposerEditorReference[], limit = 32_000) {
   const changes: ComposerEditorSnapshot[] = [];
-  const editor = createComposerEditorRuntime({ text, references, maxLength: () => limit, onChange: snapshot => changes.push(snapshot) });
+  const editor = createComposerEditorRuntime({
+    text,
+    references,
+    maxLength: () => limit,
+    onChange: (snapshot) => changes.push(snapshot),
+  });
   return { editor, changes };
 }
 

@@ -3,12 +3,16 @@
  * @implementation 复核运行和投递状态。恢复时校验待复核消息仍是授权变化的队首，确认后启动该消息，否则普通恢复并请求调度。
  * @updated 2026-11-27T20:10:00+08:00
  */
-import { AppError, type Session } from '../../../shared/types.js';
-import type { Runner } from '../../infra/agent/agent.js';
-import { queueExtensionResend, queueScopeChanged, type MessageQueue } from '../runs/message-queue.js';
-import type { Store } from '../../store.js';
-import type { DevelopmentWorktrees } from '../git/development-worktrees.js';
-import type { StartRun } from '../runs/create-run.js';
+import { AppError, type Session } from '#shared/types.js';
+import type { Runner } from '#server/infra/agent/agent.js';
+import {
+  queueExtensionResend,
+  queueScopeChanged,
+  type MessageQueue,
+} from '#server/modules/runs/index.js';
+import type { Store } from '#server/store.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
+import type { StartRun } from '#server/modules/runs/index.js';
 import type { LiveInsertion } from './live-insertion.js';
 
 export function createQueueActions({

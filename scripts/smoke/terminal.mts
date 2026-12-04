@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 import { z } from 'zod';
-import { terminalListResponseSchema } from '../../shared/terminal.js';
+import { terminalListResponseSchema } from '#shared/terminal.js';
 import {
   allowTerminalShell,
   runTerminalSmoke,

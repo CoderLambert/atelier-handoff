@@ -5,9 +5,9 @@
  */
 import type { Query } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { BashControl, BashExecution } from '../../../shared/bash-execution.js';
-import { AppError, now } from '../../../shared/errors.js';
-import { bashTaskFrames, sdkTaskIdentifierSchema } from '../../modules/runs/sdk-task-coordinator.js';
+import type { BashControl, BashExecution } from '#shared/run/bash-execution.js';
+import { AppError, now } from '#shared/errors.js';
+import { bashTaskFrames, sdkTaskIdentifierSchema } from '#server/modules/runs/sdk/task-frames.js';
 
 const handoff = z.object({
   backgroundTaskId: sdkTaskIdentifierSchema,

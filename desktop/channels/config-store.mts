@@ -5,19 +5,13 @@
  */
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ChannelId } from '../../shared/channels.js';
+import type { ChannelId } from '#shared/channels/channels.js';
 
 export interface StoredChannelConfig {
   enabled: boolean;
   botUsername: string | null;
   pushScheduleResults: boolean;
 }
-
-const DEFAULT_CHANNEL_CONFIG: StoredChannelConfig = {
-  enabled: false,
-  botUsername: null,
-  pushScheduleResults: false,
-};
 
 interface ConfigFile {
   formatVersion: 1;

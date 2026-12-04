@@ -6,7 +6,7 @@
 import { and, asc, count, desc, eq, gt, ne, notExists } from 'drizzle-orm';
 import { sessionDeletionMembers } from '../schema/session-deletion.js';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import type { RunEvent } from '../../../shared/types.js';
+import type { RunEvent } from '#shared/types.js';
 import { events } from '../schema/session-snapshot.js';
 
 type EventRow = typeof events.$inferSelect;

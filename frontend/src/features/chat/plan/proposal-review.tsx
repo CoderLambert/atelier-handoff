@@ -5,12 +5,12 @@
  */
 import { useId, useRef } from 'react';
 import { PanelRightOpen } from 'lucide-react';
-import type { PlanDecision, PlanProposal } from '@shared/session-commands';
+import type { PlanDecision, PlanProposal } from '@shared/sessions/session-commands';
 import { activeStatuses, type Run } from '@shared/types';
 import { useUiTranslation } from '@/i18n';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { FieldError } from '@/components/ui/field';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
+import { FieldError } from '@components/ui/field';
 import { useDecidePlan } from '@/use-query/sessions/use-decide-plan';
 import { commandError } from '../commands/errors';
 import { Markdown } from '../markdown';
@@ -83,19 +83,37 @@ export function PlanProposalReview({
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={`${id}-title`}>{t('commands.proposalTitle')}</h3>
         <div className="flex items-center gap-2">
-          <Badge variant={label === 'approved' ? 'success' : label === 'review' ? 'info' : 'secondary'}>
+          <Badge
+            variant={label === 'approved' ? 'success' : label === 'review' ? 'info' : 'secondary'}
+          >
             {t(labels[label])}
           </Badge>
-          {onOpen ? <Button type="button" size="icon-sm" variant="outline"
-            aria-label={t('commands.openLegacyPreview')} title={t('commands.openLegacyPreview')}
-            onClick={(event) => onOpen({ sessionId, runId, revision: proposal.revision }, event.currentTarget)}>
-            <PanelRightOpen aria-hidden="true" />
-          </Button> : null}
+          {onOpen ? (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="outline"
+              aria-label={t('commands.openLegacyPreview')}
+              title={t('commands.openLegacyPreview')}
+              onClick={(event) =>
+                onOpen({ sessionId, runId, revision: proposal.revision }, event.currentTarget)
+              }
+            >
+              <PanelRightOpen aria-hidden="true" />
+            </Button>
+          ) : null}
         </div>
       </header>
-      {!onOpen ? <div className="session-proposal-preview" role="region" tabIndex={0} aria-label={t('commands.proposalText')}>
-        <Markdown text={proposal.text} />
-      </div> : null}
+      {!onOpen ? (
+        <div
+          className="session-proposal-preview"
+          role="region"
+          tabIndex={0}
+          aria-label={t('commands.proposalText')}
+        >
+          <Markdown text={proposal.text} />
+        </div>
+      ) : null}
       {showActions ? (
         <footer className="flex flex-col gap-2">
           <p className="text-sm text-muted-foreground">

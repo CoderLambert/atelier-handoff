@@ -4,7 +4,7 @@
  * @updated 2026-11-27T20:10:00+08:00
  */
 import { sessionDeletionRepository } from './session-deletion.js';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import { and, asc, desc, eq, isNull, or } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { pendingMessages as table } from '../schema/message-queue.js';

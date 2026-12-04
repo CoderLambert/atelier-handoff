@@ -3,7 +3,7 @@
  * @implementation 提供防抖搜索输入、作者与时间快捷下拉及当前分支统计状态展示。
  * @updated 2026-11-25T02:49:00+08:00
  */
-import { OptionsSelect } from '@/components/options-select';
+import { OptionsSelect } from '@components/options-select';
 import { memo } from 'react';
 import { useUiTranslation } from '@/i18n';
 import { GitCollapsibleSearch } from './collapsible-search';

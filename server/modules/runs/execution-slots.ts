@@ -4,12 +4,12 @@
  * @updated 2026-11-30T14:25:00+08:00
  */
 import { z } from 'zod';
-import { resolveRunScope, type RunScope } from '../../../shared/run/scope.js';
-import { resolveConsumerRunScope } from './consumer-scope.js';
+import { resolveRunScope, type RunScope } from '#shared/run/scope.js';
+import { resolveConsumerRunScope } from '#server/infra/store/consumer-scope.js';
 import { queuedIntent } from './message-input.js';
-import { AppError, type Session } from '../../../shared/types.js';
-import type { Store } from '../../store.js';
-import { directoriesOverlap } from '../git/development-worktrees.js';
+import { AppError, type Session } from '#shared/types.js';
+import type { Store } from '#server/store.js';
+import { directoriesOverlap } from '#server/modules/git/index.js';
 
 const queuedEnvelope = z.object({ intent: z.unknown() });
 
@@ -88,7 +88,9 @@ export function createExecutionSlots({
       if (queued)
         for (const row of store.repos.messageQueue.listBySession(session.id)) {
           try {
-            const intent = queuedIntent.safeParse(queuedEnvelope.parse(JSON.parse(row.data)).intent);
+            const intent = queuedIntent.safeParse(
+              queuedEnvelope.parse(JSON.parse(row.data)).intent,
+            );
             if (intent.success && intent.data.runScope) scopes.push(intent.data.runScope);
           } catch {
             /* Invalid queue data cannot select a workspace. */

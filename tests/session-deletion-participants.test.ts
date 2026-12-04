@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { AppError, emptyDraft, type Session } from '../shared/types.js';
 import { createChannelDeletionParticipant } from '../server/modules/channels/deletion-participant.js';
-import { requireChannelQueueRoute } from '../server/modules/channels/queue-route.js';
+import { requireChannelQueueRoute } from '../server/infra/store/channel-queue-route.js';
 import { createChannelSessionRouting } from '../server/modules/channels/session-routing.js';
 import { createTelegramOutbox } from '../server/modules/channels/telegram/outbox.js';
 import { createScheduleDeletionParticipant } from '../server/modules/schedules/deletion-participant.js';

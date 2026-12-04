@@ -30,7 +30,7 @@ import {
   isDesktopBrowserReadOnlyTool,
   type DesktopBrowserCall,
   type DesktopBrowserLayout,
-} from '../../shared/desktop/browser.js';
+} from '#shared/desktop/browser.js';
 import type { BrowserRefTarget, PendingBrowserDialog } from './cdp-driver.mjs';
 import { createBrowserDownloads } from './downloads.mjs';
 import {

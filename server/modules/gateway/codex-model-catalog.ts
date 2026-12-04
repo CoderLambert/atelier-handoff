@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { z } from 'zod';
-import { reasoningEfforts, type GatewayModelCatalog } from '../../../shared/types.js';
+import { reasoningEfforts, type GatewayModelCatalog } from '#shared/types.js';
 
 type Models = GatewayModelCatalog['models'];
 type Discovery = GatewayModelCatalog['discovery']['codex'];

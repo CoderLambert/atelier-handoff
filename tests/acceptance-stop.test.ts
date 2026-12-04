@@ -15,7 +15,7 @@ import { AgentRunner } from '../server/infra/agent/agent.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';
 import { Store } from '../server/store.js';
-import { RunAcceptanceStop } from '../server/modules/runs/acceptance-stop.js';
+import { RunAcceptanceStop } from '../server/modules/runs/acceptance/stop.js';
 import { emptyDraft, now, type Run } from '../shared/types.js';
 import { sendModelReply, type FixtureTool } from './fixtures/subagent-gateway.js';
 

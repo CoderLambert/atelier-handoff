@@ -3,7 +3,7 @@
  * @implementation 解耦 ChannelManager 与具体协议实现（如 grammY），统一入站、出站、编辑与状态监听契约。
  * @updated 2026-12-02T22:18:00-06:00
  */
-import type { ChannelId, ChannelStatus, ChannelTestResult } from '../../shared/channels.js';
+import type { ChannelId, ChannelStatus, ChannelTestResult } from '#shared/channels/channels.js';
 
 export interface InboundMessage {
   channel: ChannelId;

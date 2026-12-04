@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { gitCommitSummary } from '@shared/git-workbench';
+import { gitCommitSummary } from '@shared/git/git-workbench';
 import { gitKeys, gitTreeUrl } from './keys';
 
 export function useGitCommitSummary(projectId: string, treeId: string, enabled: boolean) {

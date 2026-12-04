@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { terminalWorkspaceTarget } from '../../app/panels/terminal-target';
+import { terminalWorkspaceTarget } from '@/app/panels/terminal-target';
 
 const session = { id: '11111111-1111-4111-8111-111111111111', status: 'active' as const };
 const project = { available: true };

@@ -5,8 +5,8 @@
  */
 import { useId } from 'react';
 import { GitBranch, GitCommitHorizontal, LoaderCircle, Sparkles } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -14,12 +14,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
 import { GitFileLabel } from './files/label';
 import type { useGitCommitReview } from './hooks/use-git-commit-review';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@components/ui/input';
+import { Textarea } from '@components/ui/textarea';
 
 export function GitCommitDialog({
   review,

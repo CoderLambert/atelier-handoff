@@ -5,10 +5,10 @@
  */
 import type { RefObject } from 'react';
 import { GitPullRequest, Minus, Plus, X } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
-import type { GitDiffLayer, GitFile, GitFileDiscardRequest } from '@shared/git-workbench';
+import type { GitDiffLayer, GitFile, GitFileDiscardRequest } from '@shared/git/git-workbench';
 import { GitCommitArea } from '../commit-area';
 import { GitStashPanel } from '../stash-panel';
 import { GitFileLabel } from './label';

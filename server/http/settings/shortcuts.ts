@@ -3,7 +3,7 @@
  * @implementation 精确匹配读写路径，按共享 schema 校验后调用注入的偏好仓储，沿用公共请求保护和错误响应。
  * @updated 2026-11-27T01:18:19+08:00
  */
-import { shortcutPreferencesSchema, type ShortcutPreferences } from '../../../shared/shortcuts.js';
+import { shortcutPreferencesSchema, type ShortcutPreferences } from '#shared/shortcuts.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

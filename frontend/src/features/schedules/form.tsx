@@ -17,9 +17,9 @@ import type {
   Session,
   UpdateScheduledTaskInput,
 } from '@shared/types';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@components/ui/button';
+import { Input } from '@components/ui/input';
+import { Textarea } from '@components/ui/textarea';
 import { useChannelProjectSessions } from '@/use-query/channels/use-channel-project-sessions';
 import { useAppConfig } from '@/use-query/settings/use-app-config';
 import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
@@ -29,7 +29,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
 import { ScheduleFormAdvanced } from './form-advanced';
 import {

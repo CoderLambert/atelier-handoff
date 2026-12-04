@@ -6,7 +6,7 @@
 import {
   sessionDeletionPreviewSchema,
   sessionDeletionStatusSchema,
-} from '../shared/session-deletion.js';
+} from '../shared/sessions/session-deletion.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
-import { channelActivitySchema, channelSessionMappingSchema } from '../shared/channels.js';
+import { channelActivitySchema, channelSessionMappingSchema } from '../shared/channels/channels.js';
 import { emptyDraft, type AppConfig, type Run, type Session } from '../shared/types.js';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
 import { createApp } from '../server/app.js';

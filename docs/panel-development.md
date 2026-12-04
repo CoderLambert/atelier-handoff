@@ -23,7 +23,7 @@
 1. 在 `features/<name>/` 创建业务入口，以 `PanelViewProps<PanelInstance<...>>` 作为公共部分。独立于项目与会话的工具使用 `WorkspacePanelTarget`（如 Git，由面板选择仓库）；项目工具使用 `ProjectPanelTarget`；需要会话归属的工具使用 `SessionPanelTarget`。
 2. 为标题、按钮、状态及错误补齐中英文类型化词条。manifest 的 `titleKey` 必须是已有词条。
 3. 在静态注册表增加 `PanelDefinition<Props>`：`apiVersion: 1`、唯一 `id`、正确 `scope`、`slot: 'right'`、图标和 `load()`。
-4. 在工作区编排 hook 中提供命名的打开和导航动作；在工具栏或对应业务入口接入。需要可恢复路由时，同时更新路由定义和 `shared/workspace-location.ts` 的白名单。
+4. 在工作区编排 hook 中提供命名的打开和导航动作；在工具栏或对应业务入口接入。需要可恢复路由时，同时更新路由定义和 `shared/workspace/workspace-location.ts` 的白名单。
 5. 经 `PanelHost` 渲染并传入 ID 化 target。异步操作必须校验点击时捕获的目标，过期完成不能切换新会话的面板或焦点。
 6. 有后端资源时，先定义共享 schema、明确能力查询与资源唯一所有者，再实现 API。增加覆盖实际副作用和关键失败路径的测试；在真实 Electron 窗口验收布局、键盘和原生 Browser 遮挡。
 

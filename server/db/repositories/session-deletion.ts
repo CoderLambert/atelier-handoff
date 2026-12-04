@@ -1,9 +1,14 @@
+/**
+ * @file 提供会话删除状态与清理重试记录的 Drizzle 仓储。
+ * @implementation 追踪待删除会话、清理阶段与重试计数，支持崩溃后幂等恢复。
+ * @updated 2026-12-04T09:15:00Z
+ */
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import type {
   SessionDeletionMember,
   SessionDeletionOperation,
-} from '../../modules/sessions/deletion-types.js';
+} from '#server/modules/sessions/deletion-types.js';
 import {
   sessionDeletionMembers as members,
   sessionDeletions as operations,

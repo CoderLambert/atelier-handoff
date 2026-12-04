@@ -5,7 +5,7 @@
  */
 import { useMutation } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import type { DevelopmentPreview, GitDevelopmentPreview } from '@shared/git-workbench';
+import type { DevelopmentPreview, GitDevelopmentPreview } from '@shared/git/git-workbench';
 import { gitUrl } from './keys';
 
 export function usePreviewDevelopmentSession(projectId: string) {

@@ -7,8 +7,8 @@ import type {
   SDKAssistantMessage,
   SDKPartialAssistantMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import type { TranscriptPart } from '../../../shared/ordered-transcript.js';
-import { now, type Message } from '../../../shared/types.js';
+import type { TranscriptPart } from '#shared/sessions/ordered-transcript.js';
+import { now, type Message } from '#shared/types.js';
 
 type ContentBlockKind = 'text' | 'thinking';
 

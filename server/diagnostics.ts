@@ -4,7 +4,7 @@
  * @updated 2026-11-27T14:21:24+08:00
  */
 import { now, type Run, type RunEvent, type ToolCall } from '../shared/types.js';
-import { runRequestTimingSchema } from '../shared/request-timing.js';
+import { runRequestTimingSchema } from '../shared/run/request-timing.js';
 
 const eventFields: Record<string, readonly string[]> = {
   'run.created': ['status'],

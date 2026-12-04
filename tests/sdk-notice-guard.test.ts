@@ -6,11 +6,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { sanitizeSdkNotice, SdkNoticeGuard } from '../server/modules/runs/sdk-notice-guard.js';
+import { sanitizeSdkNotice, SdkNoticeGuard } from '../server/modules/runs/sdk/notice-guard.js';
 import {
   consumeSdkStream,
   type SdkStreamConsumerDeps,
-} from '../server/modules/runs/sdk-stream-consumer.js';
+} from '../server/modules/runs/sdk/stream-consumer.js';
 
 function createConsumerDeps(
   stream: AsyncGenerator<SDKMessage>,

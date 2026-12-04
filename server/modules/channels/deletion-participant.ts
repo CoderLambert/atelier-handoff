@@ -4,8 +4,8 @@
  * @updated 2026-11-30T00:00:00+08:00
  */
 import { createHash, randomUUID } from 'node:crypto';
-import type { Store } from '../../store.js';
-import type { SessionDeletionParticipant } from '../sessions/deletion-types.js';
+import type { Store } from '#server/store.js';
+import type { SessionDeletionParticipant } from '#server/modules/sessions/index.js';
 import { detachedChannelTarget } from './route-session.js';
 
 export function createChannelDeletionParticipant(

@@ -3,8 +3,8 @@
  * @implementation 校验音频负载并委托 server/modules/voice/transcribe.ts 执行多协议识别，支持客户端取消中断。
  * @updated 2026-12-03T01:15:00-06:00
  */
-import { voiceTranscribeRequestSchema } from '../../shared/voice.js';
-import { transcribeAudio } from '../modules/voice/transcribe.js';
+import { voiceTranscribeRequestSchema } from '#shared/voice.js';
+import { transcribeAudio } from '#server/modules/voice/index.js';
 import type { Store } from '../store.js';
 import { body } from './body.js';
 import { withClientDisconnect } from './disconnect.js';

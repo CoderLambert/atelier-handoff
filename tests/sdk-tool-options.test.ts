@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
-import { buildRunSdkToolOptions } from '../server/modules/runs/sdk-tool-options.js';
+import { buildRunSdkToolOptions } from '../server/modules/runs/sdk/tool-options.js';
 
 function options(native: boolean, proposalPermission?: CanUseTool) {
   return buildRunSdkToolOptions({

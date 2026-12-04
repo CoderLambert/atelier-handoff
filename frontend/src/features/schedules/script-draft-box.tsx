@@ -5,8 +5,8 @@
  */
 import { Sparkles } from 'lucide-react';
 import type { ScriptDraft } from '@shared/types';
-import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@components/ui/button';
+import { Textarea } from '@components/ui/textarea';
 import { useUiTranslation } from '@/i18n';
 
 export interface ScriptDraftBoxProps {

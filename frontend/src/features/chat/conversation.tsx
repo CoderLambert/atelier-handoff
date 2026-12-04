@@ -16,8 +16,8 @@ import {
 import { ArrowDown, Sparkles } from 'lucide-react';
 import type { Permission, ToolCall } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import { Button } from '@/components/ui/button';
-import { RunInspectorDialogs } from '@/features/inspector';
+import { Button } from '@components/ui/button';
+import { RunInspectorDialogs } from '@features/inspector';
 import { useUiTranslation } from '@/i18n';
 import { ChatWebLinkDialog, type ChatLinkOpener } from './chat-web-link-dialog';
 import { formatMessageTime } from './transcript/turn-parts';
@@ -85,9 +85,7 @@ function useTurnActions(
       onOpenSchedule: (taskId) => current.current.onOpenSchedule?.(taskId),
       onEditMessage: canEdit ? (...args) => current.current.onEditMessage?.(...args) : undefined,
       onQuoteMessage: canQuote ? (...args) => current.current.onQuoteMessage?.(...args) : undefined,
-      onStartSideChat: canStartSideChat
-        ? (id) => current.current.onStartSideChat?.(id)
-        : undefined,
+      onStartSideChat: canStartSideChat ? (id) => current.current.onStartSideChat?.(id) : undefined,
       onForkMessage: canFork ? (id) => current.current.onForkMessage?.(id) : undefined,
       onRewindMessage: canRewind
         ? (...args) => current.current.onRewindMessage?.(...args)
@@ -96,7 +94,17 @@ function useTurnActions(
       onPermission,
       onOutput,
     }),
-    [canEdit, canQuote, canFork, canStartSideChat, canRewind, canOpenLink, chooseWebLink, onPermission, onOutput],
+    [
+      canEdit,
+      canQuote,
+      canFork,
+      canStartSideChat,
+      canRewind,
+      canOpenLink,
+      chooseWebLink,
+      onPermission,
+      onOutput,
+    ],
   );
 }
 
@@ -235,9 +243,15 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
                   <LegacyMessageTurn turn={turn} {...state} />
                 )}
                 {ownsRunStatus && run && (run.livePlan || run.proposal) ? (
-                  <RunPlanReviews run={run} latestRunId={runs.at(-1)?.id} agentRevisionId={session.agentRevisionId}
-                    actionable={Boolean(!archived && props.desktopCommands)} onOpen={props.onOpenPlan}
-                    readonlyProfile={snapshot.agent?.mode === 'readonly'} busy={Boolean(props.planBlocked)} />
+                  <RunPlanReviews
+                    run={run}
+                    latestRunId={runs.at(-1)?.id}
+                    agentRevisionId={session.agentRevisionId}
+                    actionable={Boolean(!archived && props.desktopCommands)}
+                    onOpen={props.onOpenPlan}
+                    readonlyProfile={snapshot.agent?.mode === 'readonly'}
+                    busy={Boolean(props.planBlocked)}
+                  />
                 ) : null}
               </Fragment>
             );
@@ -253,7 +267,11 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
         ) : null}
       </div>
       {onQuoteSelection && !submitting && !archived && !webLink && !outputTool && !permission ? (
-        <SelectionQuote viewport={viewport} onQuote={onQuoteSelection} quoteToParent={props.sideChat} />
+        <SelectionQuote
+          viewport={viewport}
+          onQuote={onQuoteSelection}
+          quoteToParent={props.sideChat}
+        />
       ) : null}
       {unseen ? (
         <Button

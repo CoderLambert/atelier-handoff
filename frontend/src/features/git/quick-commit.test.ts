@@ -31,7 +31,7 @@ test(
           import React from 'react';
           import { createRoot } from 'react-dom/client';
           import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-          import { GitFilesView } from '@/features/git/views';
+          import { GitFilesView } from '@features/git/views';
           import { uiI18n } from '@/i18n';
 
           const client = new QueryClient({

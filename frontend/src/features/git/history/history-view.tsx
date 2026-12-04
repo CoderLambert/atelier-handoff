@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, GitBranch as BranchIcon, RotateCcw } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
 import { useGitHistory } from '@/use-query/git/use-git-history';
-import type { GitBranch, GitCommit, GitOverview, GitWorktree } from '@shared/git-workbench';
+import type { GitBranch, GitCommit, GitOverview, GitWorktree } from '@shared/git/git-workbench';
 import type { GitRepoStatus } from '@shared/desktop/git';
 import { GitContextMenu, type GitContextMenuItem } from '../context-menu';
 import { GitCreateBranchModal } from '../branch-dialogs';

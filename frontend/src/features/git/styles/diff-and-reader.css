@@ -1,0 +1,376 @@
+/**
+ * @file 定义 Git 文件详情、补丁差异表与代码阅读器样式。
+ * @implementation 按功能区块拆分自 git.css，保持 @layer components 级联顺序不变。
+ * @updated 2026-12-04T04:05:00-06:00
+ */
+@layer components {
+  .git-detail {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .git-detail-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: none;
+    padding: 10px 12px;
+    border-block-end: 1px solid var(--ui-border);
+    font: 13px / 1.5 var(--font-mono);
+    font-weight: 600;
+  }
+  .git-diff-code {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    overscroll-behavior: contain;
+    outline-offset: -2px;
+  }
+  .git-diff-code:focus {
+    outline: none;
+  }
+  .git-diff-code:focus-visible {
+    outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+  }
+  .git-patch {
+    /* Keep the visually hidden table header inside the diff scroll area. */
+    position: relative;
+  }
+  .git-patch + .git-patch {
+    border-block-start: 1px solid var(--ui-border);
+  }
+  .git-patch-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-width: 0;
+    gap: 12px;
+    padding: 3px 10px;
+    color: var(--ui-muted-foreground);
+    font: 12px / 1.55 var(--font-mono);
+  }
+  .git-patch-name,
+  .git-patch-stats,
+  .git-file-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .git-patch-name {
+    min-width: 0;
+    color: var(--ui-card-foreground);
+  }
+  .git-patch-name svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+  .git-patch-toggle {
+    justify-content: flex-start;
+    min-width: 0;
+    min-height: 28px;
+    padding-inline: 4px;
+    font: inherit;
+  }
+  .git-patch-toggle svg[data-collapsed='true'] {
+    rotate: -90deg;
+  }
+  .git-file-actions {
+    flex: none;
+    gap: 2px;
+    color: var(--ui-muted-foreground);
+  }
+  .git-file-reader {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+    background: var(--ui-card);
+  }
+  .git-reader-toolbar {
+    display: flex;
+    flex: none;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 12px;
+    border-block-end: 1px solid var(--ui-border);
+  }
+  .git-reader-location {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: var(--text-xs);
+  }
+  .git-reader-version {
+    flex: none;
+    color: var(--ui-muted-foreground);
+    border-inline-end: 1px solid var(--ui-border);
+    padding-inline-end: 8px;
+  }
+  .git-reader-path {
+    font-family: var(--font-mono);
+  }
+  .git-reader-viewport {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    outline-offset: -2px;
+  }
+  .git-reader-source {
+    display: flex;
+    min-width: max-content;
+    font: 13px / 1.65 var(--font-mono);
+    tab-size: 4;
+  }
+  .git-reader-source pre {
+    font: inherit;
+    white-space: pre;
+  }
+  .git-reader-numbers {
+    position: sticky;
+    inset-inline-start: 0;
+    min-width: 5ch;
+    padding: 16px 10px 24px 16px;
+    border-inline-end: 1px solid var(--ui-border);
+    text-align: end;
+    color: var(--ui-muted-foreground);
+    background: var(--ui-muted);
+    user-select: none;
+  }
+  .git-reader-code {
+    padding: 16px 20px 24px 14px;
+  }
+  .git-reader-source[data-wrap='true'] {
+    min-width: 0;
+    width: 100%;
+  }
+  .git-reader-source[data-wrap='true'] .git-reader-code {
+    min-width: 0;
+    flex: 1;
+    padding: 16px 20px 24px 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .git-reader-wrap-line {
+    display: inline-block;
+    position: relative;
+    width: 100%;
+    padding-inline-start: calc(5.5ch + 24px);
+    box-sizing: border-box;
+    min-height: 1.65em;
+  }
+  .git-reader-wrap-line::before {
+    content: attr(data-line);
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 0;
+    width: calc(5.5ch + 10px);
+    padding-inline-end: 10px;
+    border-inline-end: 1px solid var(--ui-border);
+    text-align: end;
+    color: var(--ui-muted-foreground);
+    user-select: none;
+    box-sizing: border-box;
+  }
+  .git-reader-mode-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-md);
+    background: var(--ui-muted);
+    margin-inline-end: 4px;
+  }
+  .git-reader-search {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    border-block-end: 1px solid var(--ui-border);
+    background: var(--ui-muted);
+  }
+  .git-reader-search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 140px;
+    max-width: 320px;
+  }
+  .git-reader-search-icon {
+    position: absolute;
+    inset-inline-start: 8px;
+    width: 14px;
+    height: 14px;
+    color: var(--ui-muted-foreground);
+    pointer-events: none;
+  }
+  .git-reader-search-input {
+    width: 100%;
+    height: 26px;
+    padding: 0 8px 0 26px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-sm);
+    background: var(--ui-background);
+    color: var(--ui-foreground);
+    font-size: var(--text-xs);
+    outline: none;
+  }
+  .git-reader-search-input:focus-visible {
+    border-color: var(--ui-primary);
+  }
+  .git-reader-search-count {
+    min-width: 56px;
+    padding-inline: 6px;
+    text-align: center;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-muted-foreground);
+  }
+  .git-reader-preview {
+    max-width: 82ch;
+    margin-inline: auto;
+    padding: 22px 28px 36px;
+    color: var(--ui-foreground);
+  }
+  .git-reader-empty-body {
+    color: var(--ui-muted-foreground);
+    font-size: var(--text-sm);
+  }
+  .git-search-match {
+    background: var(--ui-warning-soft);
+    color: inherit;
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 1px var(--ui-warning-border);
+  }
+  .git-search-match[data-active='true'] {
+    background: var(--ui-primary);
+    color: var(--ui-primary-foreground);
+    box-shadow: 0 0 0 1px var(--ui-primary);
+  }
+  .git-search-match[data-active='true'] .git-syntax-token {
+    color: var(--ui-primary-foreground);
+  }
+  .git-patch-stats {
+    margin-inline-start: auto;
+    flex: none;
+  }
+  .git-patch-stats span:first-child {
+    color: var(--ui-success);
+  }
+  .git-patch-stats span:last-child {
+    color: var(--ui-destructive);
+  }
+  .git-patch-raw {
+    padding: 10px 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 12px / 1.6 var(--font-mono);
+  }
+  /* raw 降级显示时仍为 diff 行着色：+ 行绿、- 行红。 */
+  .git-patch-raw > .git-raw-line[data-kind='added'] {
+    display: block;
+    background: var(--ui-success-soft);
+    color: var(--ui-success);
+  }
+  .git-patch-raw > .git-raw-line[data-kind='removed'] {
+    display: block;
+    background: var(--ui-destructive-soft);
+    color: var(--ui-destructive);
+  }
+  .git-diff-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font: 12px / 1.65 var(--font-mono);
+    tab-size: 4;
+  }
+  .git-diff-table-split th {
+    padding: 5px 10px;
+    text-align: start;
+    color: var(--ui-muted-foreground);
+    background: var(--ui-muted);
+  }
+  .git-diff-table-split th + th,
+  .git-diff-split-row td:nth-child(3) {
+    border-inline-start: 1px solid var(--ui-border);
+  }
+  .git-diff-split-row td[data-kind='added'] {
+    background: var(--ui-success-soft);
+  }
+  .git-diff-split-row td[data-kind='removed'] {
+    background: var(--ui-destructive-soft);
+  }
+  .git-diff-split-row td:not([data-kind]) {
+    background: var(--ui-muted);
+  }
+  .git-diff-number-column {
+    width: max(4ch, 36px);
+  }
+  .git-diff-sign-column {
+    width: 20px;
+  }
+  .git-diff-table td {
+    vertical-align: top;
+  }
+  .git-diff-hunk {
+    color: var(--ui-muted-foreground);
+    background: var(--ui-muted);
+  }
+  .git-diff-hunk td {
+    padding: 4px 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .git-diff-line[data-kind='added'] {
+    background: var(--ui-success-soft);
+  }
+  .git-diff-line[data-kind='removed'] {
+    background: var(--ui-destructive-soft);
+  }
+  .git-diff-line[data-kind='added'] :is(.git-diff-number, .git-diff-sign) {
+    color: var(--ui-success);
+  }
+  .git-diff-line[data-kind='removed'] :is(.git-diff-number, .git-diff-sign) {
+    color: var(--ui-destructive);
+  }
+  .git-diff-number {
+    padding-inline: 2px 5px;
+    color: var(--ui-muted-foreground);
+    text-align: end;
+    border-inline-end: 1px solid var(--ui-border);
+  }
+  .git-diff-sign {
+    text-align: center;
+  }
+  .git-diff-number,
+  .git-diff-sign,
+  .git-line-note {
+    user-select: none;
+  }
+  .git-diff-text {
+    padding-inline: 2px 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .git-line-note {
+    margin-inline-start: 8px;
+    color: var(--ui-muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .git-syntax-token {
+    color: var(--git-token-light, inherit);
+  }
+  :root[data-theme='midnight'] .git-syntax-token {
+    color: var(--git-token-dark, inherit);
+  }
+}

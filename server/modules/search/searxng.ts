@@ -4,7 +4,7 @@
  * @updated 2026-12-04T14:35:00+08:00
  */
 import { z } from 'zod';
-import { AppError, isSafeProviderEndpointUrl } from '../../../shared/types.js';
+import { AppError, isSafeProviderEndpointUrl } from '#shared/types.js';
 import {
   addVerifiedSource,
   emptySearchMessage,

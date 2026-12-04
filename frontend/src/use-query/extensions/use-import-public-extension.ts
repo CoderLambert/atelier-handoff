@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import type { PublicImportInput } from '@shared/public-extensions';
+import type { PublicImportInput } from '@shared/extensions/public-extensions';
 import type { Extension } from '@shared/types';
 import { extensionMutationScope, invalidateScopedSkillCatalogs } from './use-extension-mutation';
 import { endpoint, extensionKeys, type ExtensionScope } from './keys';

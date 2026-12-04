@@ -4,7 +4,7 @@
  * @updated 2026-11-28T21:32:37+08:00
  */
 import { useQuery } from '@tanstack/react-query';
-import { taskPlanningSettingsSchema } from '@shared/task-planning';
+import { taskPlanningSettingsSchema } from '@shared/run/task-planning';
 import { api } from '@/api/client';
 import { settingsKeys } from './keys';
 

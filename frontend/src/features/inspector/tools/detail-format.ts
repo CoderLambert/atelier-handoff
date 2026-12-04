@@ -5,8 +5,8 @@
  */
 import { getTranslator } from '@/i18n';
 import type { ToolCall } from '@shared/types';
-import { toolOutputFilename } from '@shared/tool-output-download';
-import { isReadImageOutput } from '@shared/tool-output-image';
+import { toolOutputFilename } from '@shared/tools/tool-output-download';
+import { isReadImageOutput } from '@shared/tools/tool-output-image';
 
 type RecordValue = Record<string, unknown>;
 export interface ToolTextSection {

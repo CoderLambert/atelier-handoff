@@ -22,6 +22,7 @@
 | 应用状态、会话、草稿、查询、SSE、取消与恢复 | [状态管理](.claude/rules/state.md) |
 | 用户功能、工具与权限、前端 feature、可复用包 | [功能模块](.claude/rules/features.md) |
 | 新增文件、目录组织、大文件拆分与结构重构 | [目录结构与文件拆分](.claude/rules/repo-structure.md)（全仓始终生效） |
+| 路径别名、依赖门禁、前端分包、样式拆分与提交前自检 | [Agent 工程开发与防回归规范](docs/agent-engineering-standards.md) |
 
 ## 语言与质量门槛
 

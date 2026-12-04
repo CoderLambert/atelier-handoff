@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type { ChannelId } from '../../shared/channels.js';
+import type { ChannelId } from '#shared/channels/channels.js';
 import type { CredentialStore } from '../credential-types.mjs';
 
 const legacyFile = z.object({

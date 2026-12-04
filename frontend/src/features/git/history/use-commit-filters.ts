@@ -4,7 +4,7 @@
  * @updated 2026-11-25T02:49:00+08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { GitHistoryQuery } from '@shared/git-workbench';
+import type { GitHistoryQuery } from '@shared/git/git-workbench';
 
 export function useGitCommitFilters() {
   const [searchInput, setSearchInput] = useState('');

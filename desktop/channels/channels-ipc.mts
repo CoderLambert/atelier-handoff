@@ -8,8 +8,8 @@ import {
   channelStatusSchema,
   desktopChannelsIpc,
   pendingPairingSchema,
-} from '../../shared/channels.js';
-import { channelsRpcContract } from '../../shared/desktop-rpc/channels.js';
+} from '#shared/channels/channels.js';
+import { channelsRpcContract } from '#shared/desktop-rpc/channels.js';
 import type { TrustedRpcBinder } from '../rpc-types.mjs';
 import type { ChannelManager } from './channel-manager.mjs';
 

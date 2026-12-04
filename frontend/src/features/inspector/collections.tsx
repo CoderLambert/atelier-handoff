@@ -3,16 +3,16 @@
  * @implementation 按项目、会话和状态查询分页数据，展示运行模式并提供打开操作。
  * @updated 2026-11-30T15:20:00+08:00
  */
-import { OptionsSelect } from '@/components/options-select';
+import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Activity, ChevronRight, FileText, Folder, RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
 import type { Project, Run } from '@shared/types';
 import { useRuns } from '@/use-query/runs/use-runs';
 import { useArtifacts } from '@/use-query/artifacts/use-artifacts';
-import { runModeLabel } from '@/features/chat/run/mode';
+import { runModeLabel } from '@/utils/run-mode';
 import { ArtifactAction } from './artifacts/action';
 import {
   EmptyState,
@@ -24,7 +24,7 @@ import {
   statusLabel,
   errorMessage,
 } from './shared';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 
 export type CollectionsProps = {
   view: 'runs' | 'artifacts';

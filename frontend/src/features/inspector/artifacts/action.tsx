@@ -6,8 +6,8 @@
 import { useUiTranslation } from '@/i18n';
 import { lazy, Suspense, useState } from 'react';
 import { ChevronRight, FileText } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { cn } from '@/components/ui/utils';
+import { Badge } from '@components/ui/badge';
+import { cn } from '@components/ui/utils';
 import type { Artifact } from '@shared/types';
 import { useArtifactFileActions } from '@/use-query/artifacts/use-artifact-file-actions';
 import { ArtifactFileActions } from './file-actions';

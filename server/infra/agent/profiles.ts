@@ -15,9 +15,9 @@ import {
   type AgentRevision,
   type AgentSessionInfo,
   type Extension,
-} from '../../../shared/types.js';
+} from '#shared/types.js';
 import { inspectMarkdown, ProjectExtensions } from '../skills/extensions.js';
-import { Store } from '../../store.js';
+import { Store } from '#server/store.js';
 
 const nameLimit = 80;
 const version = z.number().int().positive();

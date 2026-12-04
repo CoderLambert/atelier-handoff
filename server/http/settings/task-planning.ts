@@ -3,9 +3,9 @@
  * @implementation 按共享契约校验请求，事务内合并当前设置，单项恢复继承时删除对应模型覆盖。
  * @updated 2026-11-28T21:12:24+08:00
  */
-import { AppError } from '../../../shared/errors.js';
-import { taskPlanningPatchSchema } from '../../../shared/task-planning.js';
-import type { Store } from '../../store.js';
+import { AppError } from '#shared/errors.js';
+import { taskPlanningPatchSchema } from '#shared/run/task-planning.js';
+import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

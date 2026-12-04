@@ -26,7 +26,7 @@ import { arch, cpus, release, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { rtkLauncher, rtkRelease } from '../../shared/builtin-rtk.js';
+import { rtkLauncher, rtkRelease } from '#shared/rtk/builtin-rtk.js';
 import {
   assertPtyNativeFiles,
   ptyPackagePath,
@@ -234,7 +234,9 @@ async function verifyResources(
   );
   assert.ok(
     ![...seen].some(
-      (name) => /(?:^|\/)scripts\/p1-smoke\//.test(name) || /(?:^|\/)scripts\/smoke\/linux\.(?:mts|mjs)$/.test(name),
+      (name) =>
+        /(?:^|\/)scripts\/p1-smoke\//.test(name) ||
+        /(?:^|\/)scripts\/smoke\/linux\.(?:mts|mjs)$/.test(name),
     ),
     'Acceptance driver must not be distributed',
   );

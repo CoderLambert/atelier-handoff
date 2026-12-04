@@ -5,14 +5,18 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { composerTextLimit, messageQuoteLimit, type MessageQuote } from '@shared/message-quotes';
+import {
+  composerTextLimit,
+  messageQuoteLimit,
+  type MessageQuote,
+} from '@shared/sessions/message-quotes';
 import type { Draft, Extension, RunStatus } from '@shared/types';
 import {
   choices,
   chooseExtension,
   selectCompletionKey,
   triggerAt,
-} from '../../extensions/picker/model';
+} from '@features/extensions/picker/model';
 import {
   appendDraftQuote,
   appendInlineQuote,
@@ -34,11 +38,16 @@ test('inline quotes use stable plaintext spans without enabling quote-only submi
   if (first.status !== 'added') return;
   const quoted = { ...empty, ...first.patch };
   assert.equal(quoted.text, '> one\n> two\n\n');
-  assert.deepEqual(quoted.composerReferences, [{ kind: 'quote', start: 0, end: 11, text: '> one\n> two', id: 'assistant' }]);
+  assert.deepEqual(quoted.composerReferences, [
+    { kind: 'quote', start: 0, end: 11, text: '> one\n> two', id: 'assistant' },
+  ]);
   assert.equal(hasComposerInstruction(quoted), false);
   assert.equal(hasComposerInstruction({ ...quoted, text: `${quoted.text}Summarize` }), true);
   assert.deepEqual(appendInlineQuote(quoted, quote), { status: 'duplicate' });
-  assert.deepEqual(appendInlineQuote({ ...draft, text: 'x'.repeat(composerTextLimit - 1) }, quote), { status: 'tooLong' });
+  assert.deepEqual(
+    appendInlineQuote({ ...draft, text: 'x'.repeat(composerTextLimit - 1) }, quote),
+    { status: 'tooLong' },
+  );
 });
 
 const session = { id: 'session', status: 'active' } as const;

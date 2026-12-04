@@ -3,22 +3,22 @@
  * @implementation 在 SQLite 事务内核对归属与幂等性，首次打开可复用同一父会话的侧聊，否则校验模型路线并冻结上下文。
  * @updated 2026-12-01T01:18:00-06:00
  */
-import { resolveConsumerRunScope, requireConsumerWorkspace } from '../runs/consumer-scope.js';
-import type { DevelopmentCreate } from '../../../shared/git-workbench.js';
+import { resolveConsumerRunScope, requireConsumerWorkspace } from '#server/modules/runs/index.js';
+import type { DevelopmentCreate } from '#shared/git/git-workbench.js';
 import type {
   CreateSideChat,
   SideChatInfo,
   SideChatMode,
   SideChatRecord,
-} from '../../../shared/side-chat.js';
-import { AppError, emptyDraft, now, type Session } from '../../../shared/types.js';
-import { resolveEffectiveModelRoute } from '../providers/resolver.js';
+} from '#shared/sessions/side-chat.js';
+import { AppError, emptyDraft, now, type Session } from '#shared/types.js';
+import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
 import { publicSession } from './forks.js';
-import type { Store } from '../../store.js';
-import type { GatewayService } from '../gateway/service.js';
-import type { DevelopmentWorktrees } from '../git/development-worktrees.js';
+import type { Store } from '#server/store.js';
+import type { GatewayService } from '#server/modules/gateway/index.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import type { SessionOperations } from './operations.js';
-import { sideChatRouteKey } from './side-chat-route.js';
+import { sideChatRouteKey } from '#server/infra/agent/side-chat-route.js';
 import { emptySideChatSeed, freezeSideChatContext } from './side-question-context.js';
 
 function thread(chat: SideChatRecord, session: Session): SideChatInfo {

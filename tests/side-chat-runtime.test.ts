@@ -21,7 +21,7 @@ import {
   type ToolCall,
 } from '../shared/types.js';
 import { createApp } from '../server/app.js';
-import { sideChatRouteKey } from '../server/modules/sessions/side-chat-route.js';
+import { sideChatRouteKey } from '../server/infra/agent/side-chat-route.js';
 import type { Store } from '../server/store.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 

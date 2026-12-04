@@ -7,7 +7,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { projectSessionRefs } from '../schema/project-session-refs.js';
 import { sessionDeletionRepository } from './session-deletion.js';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 
 export function projectSessionRefsRepository(db: BetterSQLite3Database) {
   const deletion = sessionDeletionRepository(db);

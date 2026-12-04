@@ -5,7 +5,7 @@
  */
 import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { clearRtkEnvironment } from '../shared/builtin-rtk.js';
+import { clearRtkEnvironment } from '../shared/rtk/builtin-rtk.js';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { acquireDataOwner, DataOwnerError } from './data-owner.js';

@@ -127,7 +127,10 @@ smoke: try {
   }
   const launcher = toolbar.getByRole('button', { name: '添加或调用命令', exact: true });
   await launcher.waitFor();
-  assert.equal(await launcher.evaluate((node) => node === node.parentElement?.firstElementChild), true);
+  assert.equal(
+    await launcher.evaluate((node) => node === node.parentElement?.firstElementChild),
+    true,
+  );
   await input.fill('/file');
   const attachment = page.getByRole('option', { name: /上传附件.*\/file/u });
   await attachment.waitFor();
@@ -146,7 +149,11 @@ smoke: try {
   await input.fill(ordinaryDraft);
   await launcher.click();
   const [stagedChooser] = await Promise.all([page.waitForEvent('filechooser'), attachment.click()]);
-  await stagedChooser.setFiles({ name: 'composer-fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('draft attachment fixture\n') });
+  await stagedChooser.setFiles({
+    name: 'composer-fixture.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('draft attachment fixture\n'),
+  });
   const staged = page.getByRole('button', { name: '移除附件 composer-fixture.txt', exact: true });
   await staged.waitFor();
   assert.equal(await input.textContent(), ordinaryDraft);
@@ -159,7 +166,10 @@ smoke: try {
   await button.waitFor();
   assert.match((await button.textContent()) ?? '', /^\d+%$/u);
   assert.match((await button.getAttribute('title')) ?? '', /^上下文已用 \d+%/u);
-  assert.equal(await button.evaluate((element) => Boolean(element.closest('.composer-toolbar-right'))), true);
+  assert.equal(
+    await button.evaluate((element) => Boolean(element.closest('.composer-toolbar-right'))),
+    true,
+  );
   await input.fill(ordinaryDraft);
   await input.fill('/plan /');
   assert.equal(await page.getByRole('listbox').count(), 0);
@@ -167,11 +177,15 @@ smoke: try {
   const initialTheme = await page.locator('html').getAttribute('data-theme');
   const colors = [];
   for (const theme of ['classic', 'midnight']) {
-    await page.locator('html').evaluate((root, theme) => root.setAttribute('data-theme', theme), theme);
+    await page
+      .locator('html')
+      .evaluate((root, theme) => root.setAttribute('data-theme', theme), theme);
     const { color, decoration, fill, range } = await input.evaluate((root) => {
       const highlight = getComputedStyle(root, '::highlight(atelier-composer-command)');
       return {
-        color: highlight.color, decoration: highlight.textDecorationLine, fill: highlight.backgroundColor,
+        color: highlight.color,
+        decoration: highlight.textDecorationLine,
+        fill: highlight.backgroundColor,
         range: [...(CSS.highlights.get('atelier-composer-command')?.values() ?? [])].map(String),
       };
     });
@@ -179,7 +193,10 @@ smoke: try {
     assert.equal(decoration, 'underline');
     assert.equal(fill, 'rgba(0, 0, 0, 0)');
     colors.push(color);
-    if (screenshotDirectory) await page.locator('.composer-box').screenshot({ path: join(screenshotDirectory, `plan-${theme}.png`) });
+    if (screenshotDirectory)
+      await page
+        .locator('.composer-box')
+        .screenshot({ path: join(screenshotDirectory, `plan-${theme}.png`) });
   }
   assert.notEqual(colors[0], colors[1]);
   await page.locator('html').evaluate((root, theme) => {
@@ -187,9 +204,19 @@ smoke: try {
     else root.removeAttribute('data-theme');
   }, initialTheme);
   await launcher.click();
-  if (screenshotDirectory) await page.getByRole('listbox').screenshot({ path: join(screenshotDirectory, 'attachment-menu.png') });
-  const [uploadedChooser] = await Promise.all([page.waitForEvent('filechooser'), attachment.click()]);
-  await uploadedChooser.setFiles({ name: 'uploaded-fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('existing session fixture\n') });
+  if (screenshotDirectory)
+    await page
+      .getByRole('listbox')
+      .screenshot({ path: join(screenshotDirectory, 'attachment-menu.png') });
+  const [uploadedChooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    attachment.click(),
+  ]);
+  await uploadedChooser.setFiles({
+    name: 'uploaded-fixture.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('existing session fixture\n'),
+  });
   const uploaded = page.getByRole('button', { name: '移除附件 uploaded-fixture.txt', exact: true });
   await uploaded.waitFor();
   assert.equal(await input.textContent(), ordinaryDraft);
@@ -250,7 +277,10 @@ smoke: try {
     const file = reopened.getByRole('option', { name: /Upload attachment.*\/file/u });
     await file.waitFor();
     assert.equal(await editor.evaluate((root) => root === document.activeElement), true);
-    const [englishChooser] = await Promise.all([reopened.waitForEvent('filechooser'), editor.press('Enter')]);
+    const [englishChooser] = await Promise.all([
+      reopened.waitForEvent('filechooser'),
+      editor.press('Enter'),
+    ]);
     assert.equal(englishChooser.isMultiple(), true);
     assert.equal(await editor.textContent(), 'Preserve this draft.');
     return { reopened, second };
@@ -259,14 +289,16 @@ smoke: try {
   if (process.argv.includes('--composer-only')) {
     const { second } = await reopenInEnglish(app);
     assert.deepEqual(requests, ['/v1/messages?beta=true']);
-    console.log(JSON.stringify({
-      zh: first.viewport,
-      en: second.viewport,
-      slash: ['file', 'context', 'plan', 'plan off'],
-      draftPreserved: true,
-      cacheHitRate: 0.6,
-      requests,
-    }));
+    console.log(
+      JSON.stringify({
+        zh: first.viewport,
+        en: second.viewport,
+        slash: ['file', 'context', 'plan', 'plan off'],
+        draftPreserved: true,
+        cacheHitRate: 0.6,
+        requests,
+      }),
+    );
     break smoke;
   }
   await page.getByRole('button', { name: '浏览器', exact: true }).click();
@@ -311,7 +343,9 @@ smoke: try {
   const browserTabs = await browser.locator('.desktop-browser-tabbar').boundingBox();
   assert.ok(centerToolbar && browserTabs);
   assert.ok(Math.abs(centerToolbar.height - browserTabs.height) <= 1);
-  assert.ok(Math.abs(centerToolbar.y + centerToolbar.height - browserTabs.y - browserTabs.height) <= 1);
+  assert.ok(
+    Math.abs(centerToolbar.y + centerToolbar.height - browserTabs.y - browserTabs.height) <= 1,
+  );
   const nativeTabAttached = () =>
     app?.evaluate(
       ({ BrowserWindow, WebContentsView }, url) =>

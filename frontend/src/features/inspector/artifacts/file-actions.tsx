@@ -6,7 +6,7 @@
 import { useUiTranslation } from '@/i18n';
 import { Download, FolderOpen } from 'lucide-react';
 import type { Artifact } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import type { ArtifactFileActionsState } from '@/use-query/artifacts/use-artifact-file-actions';
 
 export function ArtifactFileActions({

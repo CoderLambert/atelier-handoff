@@ -6,11 +6,11 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Activity, ChevronRight } from 'lucide-react';
 import type { Permission, Run, RunEvent, ToolCall } from '@shared/types';
-import type { Subagent } from '@shared/subagents';
+import type { Subagent } from '@shared/run/subagents';
 import { useUiTranslation } from '@/i18n';
-import { Button } from '@/components/ui/button';
-import { SubagentProgress, groupRunWork } from '@/features/inspector';
-import { statusLabel } from '@/features/inspector/shared';
+import { Button } from '@components/ui/button';
+import { SubagentProgress, groupRunWork } from '@features/inspector';
+import { statusLabel } from '@features/inspector';
 import { formatDate, formatDuration } from '@/utils/format';
 import { isActive } from '../transcript/turns';
 import { RunToolActivity } from './tool-activity';

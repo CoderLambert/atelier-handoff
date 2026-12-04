@@ -7,9 +7,9 @@ import { useId, useState, type FormEvent } from 'react';
 import { AlertCircle, Check, ChevronDown, ChevronRight, Loader2, Wifi } from 'lucide-react';
 import { voiceSttConfigSchema, type VoiceSttConfig, type VoiceSttProtocol } from '@shared/types';
 import type { VoiceSttProviderEntry } from '@/api/types';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
+import { Input } from '@components/ui/input';
 import {
   Select,
   SelectContent,
@@ -17,7 +17,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
 import { useTestVoiceStt } from '@/use-query/settings/use-test-voice-stt';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';

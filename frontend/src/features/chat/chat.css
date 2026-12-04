@@ -1047,7 +1047,8 @@
   border-radius: var(--radius-pill);
   background: var(--ui-primary);
   color: var(--ui-primary-foreground);
-  box-shadow: 0 2px 6px var(--ui-shadow);  transition:
+  box-shadow: 0 2px 6px var(--ui-shadow);
+  transition:
     transform var(--motion-feedback) ease,
     background-color var(--motion-feedback) ease,
     box-shadow var(--motion-feedback) ease;

@@ -5,7 +5,7 @@
  */
 import { useMutation } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { multiCommitDraft, type MultiCommitDraftRequest } from '@shared/git-multi-commit';
+import { multiCommitDraft, type MultiCommitDraftRequest } from '@shared/git/git-multi-commit';
 import { gitTreeUrl } from './keys';
 
 export function useDraftMultiCommit(projectId: string, treeId: string) {

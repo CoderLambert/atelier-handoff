@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { useUiTranslation } from '@/i18n';
-import { gatewayModelSchema } from '@shared/models';
+import { gatewayModelSchema } from '@shared/providers/models';
 import { useDraftMultiCommit } from '@/use-query/git/use-draft-multi-commit';
 import { useReviseMultiCommit } from '@/use-query/git/use-revise-multi-commit';
 import { useCommitAnalysisProgress } from '@/use-query/git/use-commit-analysis-progress';
@@ -22,7 +22,7 @@ import {
   type MultiCommitGroup,
   type MultiCommitPreview,
   type MultiCommitValidate,
-} from '@shared/git-multi-commit';
+} from '@shared/git/git-multi-commit';
 import { useGitMultiCommitModelSelection } from './use-git-multi-commit-model-selection';
 
 type EditedPlan = { groups: MultiCommitGroup[]; excludedUnitIds: string[] };

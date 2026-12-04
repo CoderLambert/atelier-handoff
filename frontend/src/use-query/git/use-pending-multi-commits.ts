@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { multiCommitPending } from '@shared/git-multi-commit';
+import { multiCommitPending } from '@shared/git/git-multi-commit';
 import { gitTreeUrl } from './keys';
 
 export const pendingMultiCommitKey = (projectId: string, treeId: string) =>

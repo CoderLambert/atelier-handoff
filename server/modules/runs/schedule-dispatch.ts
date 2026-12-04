@@ -3,8 +3,8 @@
  * @implementation 按任务、会话和持久回执匹配派发，并在运行提交事务关联实际 Run。
  * @updated 2026-11-30T18:22:00+08:00
  */
-import { AppError } from '../../../shared/errors.js';
-import type { Store } from '../../store.js';
+import { AppError } from '#shared/errors.js';
+import type { Store } from '#server/store.js';
 import type { ScheduleDispatch } from './message-input.js';
 
 type DispatchStore = Pick<Store, 'repos'>;

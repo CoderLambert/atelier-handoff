@@ -3,25 +3,25 @@
  * @implementation 描述项目、会话、运行、消息及核心记录表结构，同时保留分域后的错误、模型、扩展和智能体兼容导出。
  * @updated 2026-11-30T14:20:00+08:00
  */
-import type { TaskPlanningPolicy } from './task-planning.js';
+import type { TaskPlanningPolicy } from './run/task-planning.js';
 import type { AgentProfile, AgentRevision, AgentRunInfo, Mode } from './agents.js';
-import type { BashExecution } from './bash-execution.js';
-import type { ContextUsage } from './context-usage.js';
-import type { Extension, ExtensionSelection, UsedExtension } from './extensions.js';
-import type { MessageQuote } from './message-quotes.js';
-import type { ComposerReference } from './composer-references.js';
-import type { AppConfig, ReasoningEffort } from './models.js';
-import type { RunTranscript, TranscriptPart } from './ordered-transcript.js';
-import type { RunRequestTiming } from './request-timing.js';
-import type { RtkTrace } from './rtk-trace.js';
+import type { BashExecution } from './run/bash-execution.js';
+import type { ContextUsage } from './run/context-usage.js';
+import type { Extension, ExtensionSelection, UsedExtension } from './extensions/extensions.js';
+import type { MessageQuote } from './sessions/message-quotes.js';
+import type { ComposerReference } from './sessions/composer-references.js';
+import type { AppConfig, ReasoningEffort } from './providers/models.js';
+import type { RunTranscript, TranscriptPart } from './sessions/ordered-transcript.js';
+import type { RunRequestTiming } from './run/request-timing.js';
+import type { RtkTrace } from './rtk/rtk-trace.js';
 import type { RunScope } from './run/scope.js';
 import type { WorkspaceFreeToolPolicy } from './run/tool-policy.js';
 import type { RunScheduleMeta } from './schedules.js';
-import type { LivePlan, PlanProposal, SessionPlanMode } from './session-commands.js';
+import type { LivePlan, PlanProposal, SessionPlanMode } from './sessions/session-commands.js';
 
 export * from './errors.js';
-export * from './models.js';
-export * from './extensions.js';
+export * from './providers/models.js';
+export * from './extensions/extensions.js';
 export * from './agents.js';
 export * from './schedules.js';
 

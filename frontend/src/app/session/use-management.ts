@@ -5,7 +5,7 @@
  */
 import { useCallback, useRef, useState } from 'react';
 import type { Session } from '@shared/types';
-import { useSessionDeletionNavigation } from '@/features/session-deletion/hooks/use-session-deletion-navigation';
+import { useSessionDeletionNavigation } from '@features/session-deletion';
 import type { SessionActionRequest } from './management-controller';
 import { actions, useAppDispatch } from '../store';
 import type { SessionAction } from '../types';

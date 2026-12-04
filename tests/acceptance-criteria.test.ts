@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readAcceptanceCriteria } from '../server/modules/runs/acceptance-criteria.js';
+import { readAcceptanceCriteria } from '../server/modules/runs/acceptance/criteria.js';
 
 const none = { replyOnly: false, artifacts: [] };
 

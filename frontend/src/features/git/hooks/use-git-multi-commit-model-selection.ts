@@ -3,7 +3,11 @@
  * @implementation 读取并更新多提交模型偏好，计算当前生效路由、固定推理强度与可用性校验结果。
  * @updated 2026-11-27T21:45:00+08:00
  */
-import { gatewayModelSchema, magpieModelPrefix, type ReasoningEffort } from '@shared/models';
+import {
+  gatewayModelSchema,
+  magpieModelPrefix,
+  type ReasoningEffort,
+} from '@shared/providers/models';
 import { useAppConfig } from '@/use-query/settings/use-app-config';
 import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
 import { useGitMultiCommitPreferences } from '@/use-query/settings/use-git-multi-commit-preferences';

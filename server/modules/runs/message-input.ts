@@ -4,14 +4,14 @@
  * @updated 2026-11-30T14:25:00+08:00
  */
 import { z } from 'zod';
-import { channelQueueRouteSchema } from '../../../shared/channels.js';
-import { workspaceFreeToolPolicySchema } from '../../../shared/run/tool-policy.js';
-import { runScopeSchema } from '../../../shared/run/scope.js';
-import { composerTextLimit } from '../../../shared/message-quotes.js';
-import { runScheduleMetaSchema } from '../../../shared/schedules.js';
-import { reasoningEfforts } from '../../../shared/types.js';
-import { extensionSelections } from '../../infra/skills/extensions.js';
-import { gatewayModelId } from '../gateway/models.js';
+import { channelQueueRouteSchema } from '#shared/channels/channels.js';
+import { workspaceFreeToolPolicySchema } from '#shared/run/tool-policy.js';
+import { runScopeSchema } from '#shared/run/scope.js';
+import { composerTextLimit } from '#shared/sessions/message-quotes.js';
+import { runScheduleMetaSchema } from '#shared/schedules.js';
+import { reasoningEfforts } from '#shared/types.js';
+import { extensionSelections } from '#server/infra/skills/extensions.js';
+import { gatewayModelId } from '#server/modules/gateway/index.js';
 
 export const executorSchema = z.enum(['native-v1', 'project-v1']);
 export const sessionMessageInput = z.object({

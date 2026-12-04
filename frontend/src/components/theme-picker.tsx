@@ -5,7 +5,7 @@
  */
 import { Check, ChevronDown } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { useUiTranslation } from '@/i18n';
 import { useUiTheme, type UiTheme } from '@/theme';
 

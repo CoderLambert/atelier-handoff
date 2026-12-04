@@ -4,7 +4,7 @@
  * @updated 2026-12-03T22:38:00-06:00
  */
 import { desktopRpcEvents, isDesktopRpcEvent } from './events.js';
-import { desktopRpcContract, isDesktopRpcMethod } from './index.js';
+import { desktopRpcContract, isDesktopRpcMethod } from './contract.js';
 import type { DesktopRpcBridge, RpcContract, RpcEventContract } from './types.js';
 
 export type RpcChannelInvoker = (channel: string, input: unknown) => Promise<unknown>;

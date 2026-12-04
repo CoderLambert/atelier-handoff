@@ -8,18 +8,19 @@ import { access } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { delimiter, isAbsolute, join, posix } from 'node:path';
 import { parseDocument } from 'yaml';
-import { AppError, type McpTransport } from '../../../shared/types.js';
+import { AppError, type McpTransport } from '#shared/types.js';
 import type {
   GithubSkillVersion,
   PublicEntry as PublicEntryDto,
-} from '../../../shared/public-extensions.js';
-import { previewGithubSkill, type PublicEntryWithPackage } from './github-skill.js';
+} from '#shared/extensions/public-extensions.js';
+import { previewGithubSkill } from './github-skill.js';
+import type { PublicEntry } from './types.js';
 import { fingerprint } from '../attachments/files.js';
 import { previewSkillHub } from './skillhub.js';
 
 const registry = 'https://registry.modelcontextprotocol.io/v0.1/servers';
 export type PublicKind = PublicEntryDto['kind'];
-export type PublicEntry = PublicEntryWithPackage;
+export type { PublicEntry };
 
 const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value)

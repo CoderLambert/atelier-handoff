@@ -19,7 +19,7 @@ import {
   type CommitOperationRecord,
   type CommitOperationRepository,
   type CommitOperationScope,
-} from '../../modules/git/commit-operation-repository.js';
+} from '#server/modules/git/commit-operation-repository.js';
 import { gitCommitOperations as operations } from '../schema/git-commit-operations.js';
 
 const storedCommits = z.strictObject({

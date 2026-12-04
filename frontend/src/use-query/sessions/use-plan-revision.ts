@@ -4,7 +4,7 @@
  * @updated 2026-11-30T03:27:00+08:00
  */
 import { useQuery } from '@tanstack/react-query';
-import { planRevisionDetailSchema } from '@shared/session-commands';
+import { planRevisionDetailSchema } from '@shared/sessions/session-commands';
 import { api } from '@/api/client';
 import { sessionKeys } from './keys';
 

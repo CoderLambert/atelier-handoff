@@ -3,11 +3,11 @@
  * @implementation 渲染当前选中文件的单层/双层差异对比、分栏切换与打开/定位操作，并导出共用的 GitQueryFeedback。
  * @updated 2026-12-04T06:36:00Z
  */
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useGitFileDiff } from '@/use-query/git/use-git-file-diff';
-import type { GitDiff, GitDiffLayer, GitFile } from '@shared/git-workbench';
+import type { GitDiff, GitDiffLayer, GitFile } from '@shared/git/git-workbench';
 import { GitDiffLayoutButton, GitPatch } from '../diff';
 import type { GitOpenFile } from '../open-file';
 import { GitFileActions } from './actions';

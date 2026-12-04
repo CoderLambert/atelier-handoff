@@ -3,9 +3,9 @@
  * @implementation 单个运行时唤醒器只读持久截止时间；派发以首条编号幂等并在提交前复查控制围栏。
  * @updated 2026-11-30T14:00:00+08:00
  */
-import { AppError } from '../../../../shared/errors.js';
-import type { Store } from '../../../store.js';
-import { requireChannelQueueRoute } from '../queue-route.js';
+import { AppError } from '#shared/errors.js';
+import type { Store } from '#server/store.js';
+import { requireChannelQueueRoute } from '#server/infra/store/channel-queue-route.js';
 import type { createChannelSessionRouting } from '../session-routing.js';
 import { telegramBatchSeparator } from './text-batch.js';
 

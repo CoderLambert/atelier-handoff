@@ -3,16 +3,16 @@
  * @implementation 支持按执行类型与项目筛选列表、创建、查看、乐观锁更新、删除、立即触发、AI 脚本草稿生成、远程令牌管理及历史记录读取。
  * @updated 2026-12-02T07:20:00-06:00
  */
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   generateScriptDraftInputSchema,
   scheduleExecutorKindSchema,
   scheduleStatusSchema,
   type GenerateScriptDraftInput,
   type ScriptDraft,
-} from '../../../shared/schedules.js';
-import type { ScheduleScheduler } from '../../modules/schedules/scheduler.js';
-import type { ScheduleService } from '../../modules/schedules/service.js';
+} from '#shared/schedules.js';
+import type { ScheduleScheduler } from '#server/modules/schedules/index.js';
+import type { ScheduleService } from '#server/modules/schedules/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

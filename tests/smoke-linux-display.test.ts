@@ -39,7 +39,15 @@ test('validateWaylandDisplayName rejects empty or traversal names and accepts va
     isAbsolutePath: true,
     rawPath: '/run/user/1000/wayland-0',
   });
-  for (const bad of ['', '   ', '..', '../wayland-0', 'foo/bar', '/run/user/../wayland-0', 'a\\b']) {
+  for (const bad of [
+    '',
+    '   ',
+    '..',
+    '../wayland-0',
+    'foo/bar',
+    '/run/user/../wayland-0',
+    'a\\b',
+  ]) {
     assert.throws(() => validateWaylandDisplayName(bad), /Wayland display is unavailable/i, bad);
   }
 });
@@ -137,15 +145,17 @@ test('strict wayland mode rejects missing WAYLAND_DISPLAY or non-socket target',
 
 test('Electron display args, env and isolated 0o700 Wayland runtime symlink are constructed cleanly', async (t) => {
   assert.deepEqual(smokeElectronDisplayArgs('xvfb'), []);
-  assert.deepEqual(smokeElectronDisplayArgs('xvfb', { explicitX11: true }), ['--ozone-platform=x11']);
+  assert.deepEqual(smokeElectronDisplayArgs('xvfb', { explicitX11: true }), [
+    '--ozone-platform=x11',
+  ]);
   assert.deepEqual(smokeElectronDisplayArgs('wayland'), ['--ozone-platform=wayland']);
   assert.deepEqual(smokeElectronDisplayArgs('wayland', { explicitX11: true }), [
     '--ozone-platform=wayland',
   ]);
-  assert.deepEqual(
-    smokeElectronDisplayEnv({ mode: 'xvfb', xDisplay: ':99' }, '/tmp/rt'),
-    { DISPLAY: ':99', XDG_RUNTIME_DIR: '/tmp/rt' },
-  );
+  assert.deepEqual(smokeElectronDisplayEnv({ mode: 'xvfb', xDisplay: ':99' }, '/tmp/rt'), {
+    DISPLAY: ':99',
+    XDG_RUNTIME_DIR: '/tmp/rt',
+  });
   assert.deepEqual(
     smokeElectronDisplayEnv({ mode: 'wayland', waylandDisplay: 'wayland-1' }, '/tmp/rt'),
     { WAYLAND_DISPLAY: 'wayland-1', XDG_RUNTIME_DIR: '/tmp/rt' },
@@ -154,7 +164,11 @@ test('Electron display args, env and isolated 0o700 Wayland runtime symlink are 
   const root = await mkdtemp(join(tmpdir(), 'atelier-smoke-display-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const runtimeDir = join(root, 'xdg-runtime');
-  const linked = await prepareWaylandRuntimeLink(runtimeDir, '/smoke/wayland/wayland-1', 'wayland-1');
+  const linked = await prepareWaylandRuntimeLink(
+    runtimeDir,
+    '/smoke/wayland/wayland-1',
+    'wayland-1',
+  );
   assert.equal(linked, 'wayland-1');
   assert.equal((await stat(runtimeDir)).mode & 0o777, 0o700);
   const linkPath = join(runtimeDir, 'wayland-1');
@@ -182,7 +196,11 @@ test('driver config validates both xvfb and wayland display unions', () => {
   assert.deepEqual(
     parseDriverConfig({
       ...base,
-      display: { mode: 'wayland', socketPath: '/smoke/wayland/wayland-1', waylandDisplay: 'wayland-1' },
+      display: {
+        mode: 'wayland',
+        socketPath: '/smoke/wayland/wayland-1',
+        waylandDisplay: 'wayland-1',
+      },
     }).display,
     { mode: 'wayland', socketPath: '/smoke/wayland/wayland-1', waylandDisplay: 'wayland-1' },
   );

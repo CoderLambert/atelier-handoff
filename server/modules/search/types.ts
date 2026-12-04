@@ -4,7 +4,7 @@
  * @updated 2026-12-04T14:35:00+08:00
  */
 import { z } from 'zod';
-import type { ProviderEndpoint } from '../../../shared/types.js';
+import type { ProviderEndpoint } from '#shared/types.js';
 
 export const gatewaySearchTimeRangeSchema = z.enum(['day', 'week', 'month', 'year']);
 export type GatewaySearchTimeRange = z.infer<typeof gatewaySearchTimeRangeSchema>;

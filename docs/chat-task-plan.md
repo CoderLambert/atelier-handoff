@@ -12,13 +12,13 @@
 | 仅在我要求时 | 用户明确要求列任务或跟踪进度时，执行模型建立清单。                                                     |
 | 关闭         | 停用清单工具。用户仍可要求模型在回复中写方案。                                                         |
 
-在「高级设置」中输入或选择模型 ID，可覆盖该模型的模式，亦可恢复继承。拆分提示词全局共用，可以编辑、保存或恢复默认。受控执行和本机信任使用同一份策略。运行中沿用开跑时的设置，之前的清单仍可回看。[生成规则](../server/modules/runs/task-plan-guidance.ts) · [设计与回退](decisions/2026-11-28-task-planning-settings.md)
+在「高级设置」中输入或选择模型 ID，可覆盖该模型的模式，亦可恢复继承。拆分提示词全局共用，可以编辑、保存或恢复默认。受控执行和本机信任使用同一份策略。运行中沿用开跑时的设置，之前的清单仍可回看。[生成规则](../shared/run/task-planning.ts) · [设计与回退](decisions/2026-11-28-task-planning-settings.md)
 
 执行模型按交付阶段合并清单进度，建立或更新时可以同轮发出独立的调查和执行操作。需求改变、阶段受阻或验收完成时更新进度。用户可以在对话里要求更细的跟踪粒度。[进度往返与验收](decisions/2026-11-30-task-plan-progress-round-trips.md)
 
 ## 计划从哪里来
 
-1. **运行时写入计划。** 工作台的 `update_plan` 和 SDK 的 `TodoWrite` 校验条目后，通过同一入口原子替换当前 `Run.plan` 并记录 `plan.updated` 事件。每条有 `content` 和 `status`，状态为 `pending`、`in_progress` 或 `completed`。[计划写入](../server/modules/runs/task-planning.ts)
+1. **运行时写入计划。** 工作台的 `update_plan` 和 SDK 的 `TodoWrite` 校验条目后，通过同一入口原子替换当前 `Run.plan` 并记录 `plan.updated` 事件。每条有 `content` 和 `status`，状态为 `pending`、`in_progress` 或 `completed`。[计划写入](../server/db/repositories/task-planning.ts)
 2. **事件通知前端刷新。** 全局 SSE 把事件送到 `useRunEvents`。前端按 `sessionId` 合并刷新请求，使 TanStack Query 中对应的会话快照失效，并通过 `GET /api/sessions/:id` 读取最新记录。连接重开时会刷新可见数据，活动会话也有已有的快照轮询兜底。计划数据随运行持久化，重新打开会话时可以从同一个接口恢复。[事件订阅](../frontend/src/app/events.ts#L16) · [快照查询](../frontend/src/app/workspace.tsx#L160) · [快照读取](../server/db/repositories/session-snapshot.ts#L24)
 3. **组件派生完成数。** `TaskPlan` 用 `completed` 条目数和列表总长度生成标题。三个状态分别使用空心圆、圆点和勾选图标，已完成文字加删除线。读屏软件可获取完整的完成数、折叠状态及每项的状态。停止、出错或收到最终回复时，界面继续展示实际保存的任务状态。[清单组件](../frontend/src/features/chat/task-plan.tsx#L12) · [双语词条](../shared/i18n/catalogs/chat.ts#L553)
 

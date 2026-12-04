@@ -3,7 +3,7 @@
  * @implementation 8 条请求-响应操作优先走 Typed RPC，2 条主进程事件推送优先走类型化事件订阅并兼容旧 window.atelierChannels。
  * @updated 2026-12-03T22:39:00-06:00
  */
-import type { DesktopChannelsBridge } from '@shared/channels';
+import type { DesktopChannelsBridge } from '@shared/channels/channels';
 import {
   callDesktopRpc,
   isDesktopRpcAvailable,

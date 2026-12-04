@@ -166,7 +166,8 @@ async function snapshot(page: Page) {
   const id = z.uuid().parse(new URL(page.url()).hash.match(/^#\/sessions\/([^/?]+)/u)?.[1]);
   return page.evaluate(async (sessionId) => {
     const response = await fetch(`/api/sessions/${sessionId}`);
-    if (!response.ok) throw new Error(`Session snapshot HTTP ${response.status}: ${await response.text()}`);
+    if (!response.ok)
+      throw new Error(`Session snapshot HTTP ${response.status}: ${await response.text()}`);
     return response.json() as Promise<unknown>;
   }, id);
 }
@@ -381,9 +382,17 @@ try {
         const editor = document.querySelector('#prompt-input');
         if (!editor) return false;
         const highlight = CSS.highlights.get('atelier-composer-command');
-        return highlight?.size === 1 && [...highlight].some((range) =>
-          range instanceof Range && editor.contains(range.startContainer) && range.toString() === '/plan',
-        ) && getComputedStyle(editor, '::highlight(atelier-composer-command)').backgroundColor !== 'rgba(0, 0, 0, 0)';
+        return (
+          highlight?.size === 1 &&
+          [...highlight].some(
+            (range) =>
+              range instanceof Range &&
+              editor.contains(range.startContainer) &&
+              range.toString() === '/plan',
+          ) &&
+          getComputedStyle(editor, '::highlight(atelier-composer-command)').backgroundColor !==
+            'rgba(0, 0, 0, 0)'
+        );
       });
       await composer.press('Enter');
       await awaitLatch(planRequestSeen.promise, 'Inline plan did not reach the API').catch(
@@ -426,15 +435,26 @@ try {
     assert.equal(planRun.mode, 'readonly');
     await page.reload();
     await approve.waitFor();
-    await preview.getByRole('heading', { name: planTitle, exact: true }).waitFor().catch(async (error: unknown) => {
-      console.error('Plan preview fixture:', revisionRequests, await preview.allTextContents(),
-        await page.getByRole('alert').allTextContents(), await page.getByRole('heading').allTextContents());
-      throw error;
-    });
+    await preview
+      .getByRole('heading', { name: planTitle, exact: true })
+      .waitFor()
+      .catch(async (error: unknown) => {
+        console.error(
+          'Plan preview fixture:',
+          revisionRequests,
+          await preview.allTextContents(),
+          await page.getByRole('alert').allTextContents(),
+          await page.getByRole('heading').allTextContents(),
+        );
+        throw error;
+      });
     await page.getByRole('button', { name: '收起方案预览', exact: true }).click();
     await page.getByRole('textbox', { name: '反馈（可选）' }).fill('Review feedback fixture');
     await page.getByRole('button', { name: '继续规划', exact: true }).click();
-    const previewRevised = page.getByRole('button', { name: `预览第 2 版：${revisedTitle}`, exact: true });
+    const previewRevised = page.getByRole('button', {
+      name: `预览第 2 版：${revisedTitle}`,
+      exact: true,
+    });
     await previewRevised.waitFor();
     await preview.getByRole('heading', { name: revisedTitle, exact: true }).waitFor();
     await approve.click();
@@ -495,12 +515,17 @@ try {
       .getByRole('button', { name: `Preview revision 1: ${planTitle}`, exact: true })
       .click();
     const englishFullPreview = page.getByRole('dialog', { name: 'Plan preview', exact: true });
-    const englishPreview = page.getByRole('region', { name: 'Plan preview', exact: true })
+    const englishPreview = page
+      .getByRole('region', { name: 'Plan preview', exact: true })
       .or(englishFullPreview);
     const revealConversation = async () => {
       if (await englishFullPreview.isVisible()) {
-        await englishFullPreview.getByRole('button', { name: 'Collapse plan preview', exact: true }).click();
-        await page.waitForFunction(() => !document.querySelector('#prompt-input')?.closest('[inert]'));
+        await englishFullPreview
+          .getByRole('button', { name: 'Collapse plan preview', exact: true })
+          .click();
+        await page.waitForFunction(
+          () => !document.querySelector('#prompt-input')?.closest('[inert]'),
+        );
       }
     };
     await englishPreview.getByRole('heading', { name: planTitle, exact: true }).waitFor();

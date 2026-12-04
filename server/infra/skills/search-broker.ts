@@ -5,7 +5,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 
 export const SEARCH_ORIGIN = 'https://skill.zhaopintong.com';
 // gateway.py persists a hash of its base URL. This logical address must stay stable

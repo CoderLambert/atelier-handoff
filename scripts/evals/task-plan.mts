@@ -14,7 +14,7 @@ import { z } from 'zod';
 import {
   buildTaskPlanGuidance,
   taskPlanToolDescription,
-} from '../../server/modules/runs/task-plan-guidance.js';
+} from '#server/modules/runs/plan/guidance.js';
 import { snapshot, writeFixture } from './harness.mjs';
 import {
   deliverySchema,

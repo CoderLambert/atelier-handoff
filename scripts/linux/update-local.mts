@@ -5,7 +5,7 @@
  */
 import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
@@ -61,12 +61,20 @@ async function main() {
     else console.log(JSON.stringify(await readJson(status), null, 2));
     return;
   }
-  const config = values.install === join(homedir(), '.local/opt/atelier') && values['desktop-id'] === 'atelier-deepseek'
-    ? await loadLocalUpdateConfig(root)
-    : undefined;
-  const { data, profile, include, buildNode } = localUpdateOptions(config, values, process.env.ATELIER_DATA_DIR);
+  const config =
+    values.install === join(homedir(), '.local/opt/atelier') &&
+    values['desktop-id'] === 'atelier-deepseek'
+      ? await loadLocalUpdateConfig(root)
+      : undefined;
+  const { data, profile, include, buildNode } = localUpdateOptions(
+    config,
+    values,
+    process.env.ATELIER_DATA_DIR,
+  );
   if (!data || !profile || !isAbsolute(data) || !isAbsolute(profile))
-    throw new Error('Set existing data and profile paths in .local/desktop-update.json or pass --data and --profile.');
+    throw new Error(
+      'Set existing data and profile paths in .local/desktop-update.json or pass --data and --profile.',
+    );
   const targetData = await realpath(data);
   const targetProfile = await realpath(profile);
   const uid = process.getuid();

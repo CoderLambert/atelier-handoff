@@ -4,18 +4,19 @@
  * @updated 2026-11-30T14:30:00+08:00
  */
 import { z } from 'zod';
-import { channelAssistantProjectId } from '../../../shared/channels.js';
-import { gitRestoreRequest } from '../../../shared/git-workbench.js';
-import { AppError, type Session } from '../../../shared/types.js';
-import type { DevelopmentWorktrees } from '../../modules/git/development-worktrees.js';
-import type { createGetSessionSnapshot } from '../../modules/sessions/get-session-snapshot.js';
+import { channelAssistantProjectId } from '#shared/channels/channels.js';
+import { gitRestoreRequest } from '#shared/git/git-workbench.js';
+import { AppError, type Session } from '#shared/types.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
+import type { createGetSessionSnapshot } from '#server/modules/sessions/index.js';
+import { resolveConsumerRunScope, type WorkspaceRunScope } from '#server/modules/runs/index.js';
+import type { SessionLifecycle } from '#server/modules/sessions/index.js';
 import {
-  resolveConsumerRunScope,
-  type WorkspaceRunScope,
-} from '../../modules/runs/consumer-scope.js';
-import type { SessionLifecycle } from '../../modules/sessions/lifecycle.js';
-import { publicSession, sessionForkRequest, type SessionForks } from '../../modules/sessions/forks.js';
-import type { Store } from '../../store.js';
+  publicSession,
+  sessionForkRequest,
+  type SessionForks,
+} from '#server/modules/sessions/index.js';
+import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json, page } from '../response.js';
 import type { RouteHandler, RouteRequest } from '../types.js';

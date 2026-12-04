@@ -4,7 +4,7 @@
  * @updated 2026-12-04T11:02:00+08:00
  */
 import { z } from 'zod';
-import { AppError } from '../../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   SCHEDULE_TRIGGER_INPUT_MAX_LENGTH,
   scheduleCallbackConditionSchema,
@@ -18,7 +18,7 @@ import {
   scheduleSlugSchema,
   scheduleTargetModeSchema,
   scheduleTimingSchema,
-} from '../../../../shared/schedules.js';
+} from '#shared/schedules.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
 function previewScript(script: string): string {
@@ -39,10 +39,14 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
         status: z
           .enum(['active', 'paused', 'ended'])
           .optional()
-          .describe('Filter by task lifecycle status: active, paused, or ended. Omit to return all.'),
+          .describe(
+            'Filter by task lifecycle status: active, paused, or ended. Omit to return all.',
+          ),
         executorKind: scheduleExecutorKindSchema
           .optional()
-          .describe('Filter by executor kind: "agent" (AI session task) or "script" (standalone Bash script).'),
+          .describe(
+            'Filter by executor kind: "agent" (AI session task) or "script" (standalone Bash script).',
+          ),
       },
       async (args) => {
         verifyCurrent();
@@ -269,14 +273,18 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
           .min(1)
           .max(160)
           .optional()
-          .describe('Optional deduplication key so retries with the same key do not trigger duplicate runs.'),
+          .describe(
+            'Optional deduplication key so retries with the same key do not trigger duplicate runs.',
+          ),
         reason: z
           .string()
           .trim()
           .min(1)
           .max(500)
           .optional()
-          .describe('Short user-facing explanation shown in the manual approval prompt when triggering script or privileged tasks.'),
+          .describe(
+            'Short user-facing explanation shown in the manual approval prompt when triggering script or privileged tasks.',
+          ),
       },
       async (args, toolCallId) => {
         const targetTask = schedules.resolve(args.target, projectId);
@@ -292,9 +300,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
               toolCallId,
               kind: 'mcp',
               command: `trigger_scheduled_task: ${targetTask.slug ?? targetTask.title}`,
-              reason:
-                args.reason ??
-                `触发任务「${targetTask.title}」需要人工确认。`,
+              reason: args.reason ?? `触发任务「${targetTask.title}」需要人工确认。`,
               requireManual: true,
             },
             toolSignal(),

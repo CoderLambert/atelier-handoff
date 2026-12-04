@@ -17,7 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { Session } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { SessionAction } from '../types';
 

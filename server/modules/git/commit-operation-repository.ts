@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { MAX_MULTI_COMMIT_GROUPS } from '../../../shared/git-multi-commit.js';
+import { MAX_MULTI_COMMIT_GROUPS } from '#shared/git/git-multi-commit.js';
 
 const uuid = z.uuid().refine((value) => value === value.toLowerCase());
 const hash = z.string().regex(/^[a-f0-9]{64}$/u);

@@ -5,7 +5,7 @@
  */
 import { useMutation } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { gitCommitDraft, type GitCommitDraftRequest } from '@shared/git-workbench';
+import { gitCommitDraft, type GitCommitDraftRequest } from '@shared/git/git-workbench';
 import { gitTreeUrl } from './keys';
 
 export function useDraftGitCommit(projectId: string, treeId: string) {

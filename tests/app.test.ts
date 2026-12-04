@@ -20,7 +20,7 @@ import { emptyDraft } from '../shared/types.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';
 import { applyText, readProjectText, textDiff } from '../server/infra/attachments/files.js';
 import { applyPatch } from 'diff';
-import { commandsAvailable, runCommand } from '../server/modules/runs/commands.js';
+import { commandsAvailable, runCommand } from '../server/infra/tools/commands.js';
 import {
   now,
   type Run,
@@ -146,7 +146,7 @@ test(
         const read = async (suffix: string) =>
           (
             await request<{
-              items: import('../shared/skill-inheritance.js').SkillInheritanceItem[];
+              items: import('../shared/extensions/skill-inheritance.js').SkillInheritanceItem[];
             }>(scope + suffix)
           ).items.find(({ source }) => source === 'workspace');
         for (const suffix of ['', '&automatic=1', '&native=1'])

@@ -3,11 +3,11 @@
  * @implementation 按工具 ID 读取归档，限制文本窗口并使用可信下载文件名，对成功的 Read 图片回执返回经校验的字节。
  * @updated 2026-11-29T04:23:26+08:00
  */
-import { toolOutputFilename } from '../../../shared/tool-output-download.js';
-import { isReadImageOutput } from '../../../shared/tool-output-image.js';
-import { AppError } from '../../../shared/errors.js';
-import type { FileRecords } from '../../infra/attachments/artifacts.js';
-import type { Store } from '../../store.js';
+import { toolOutputFilename } from '#shared/tools/tool-output-download.js';
+import { isReadImageOutput } from '#shared/tools/tool-output-image.js';
+import { AppError } from '#shared/errors.js';
+import type { FileRecords } from '#server/infra/attachments/artifacts.js';
+import type { Store } from '#server/store.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
 import { decodeToolOutputImage } from './tool-output-image.js';

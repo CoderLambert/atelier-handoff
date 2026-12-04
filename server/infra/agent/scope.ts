@@ -9,7 +9,7 @@ import {
   type AgentRevision,
   type ExtensionSelection,
   type Mode,
-} from '../../../shared/types.js';
+} from '#shared/types.js';
 import type { ProjectExtensions } from '../skills/extensions.js';
 
 export function agentCapabilitiesFor(revision: AgentRevision, mode: Mode, retry: boolean) {

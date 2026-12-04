@@ -3,7 +3,7 @@
  * @implementation 在隔离项目和数据根中通过配对 HTTP 与 WebSocket 覆盖权限、幂等创建、会话保护及同一 PTY 重连。
  * @updated 2026-11-26T04:09:19+08:00
  */
-import { sessionDeletionPreviewSchema } from '../shared/session-deletion.js';
+import { sessionDeletionPreviewSchema } from '../shared/sessions/session-deletion.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';

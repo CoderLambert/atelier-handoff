@@ -3,7 +3,7 @@
  * @implementation 隔离只读取消与交互操作 1 秒宽限期替身逻辑，确保状态标志、定时器和操作完成句柄在任意退出路径上对称释放。
  * @updated 2026-11-27T22:00:00+08:00
  */
-import { AppError } from '../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 
 export const BROWSER_STOP_GRACE_MS = 1_000;
 

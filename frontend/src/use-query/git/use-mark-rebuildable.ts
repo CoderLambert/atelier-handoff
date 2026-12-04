@@ -18,7 +18,7 @@ export function useMarkRebuildable(projectId: string, treeId: string) {
     onSuccess: (saved) => {
       client.setQueryData(
         gitKeys.files(projectId, treeId),
-        (previous: import('@shared/git-workbench').GitFileStatus | undefined) =>
+        (previous: import('@shared/git/git-workbench').GitFileStatus | undefined) =>
           previous && { ...previous, rebuildable: saved.rebuildable },
       );
     },

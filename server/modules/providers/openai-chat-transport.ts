@@ -4,8 +4,8 @@
  * @updated 2026-12-01T08:09:47+00:00
  */
 import { z } from 'zod';
-import type { ReasoningEffort, ModelVendor } from '../../../shared/types.js';
-import { redactSecrets } from '../../infra/tools/secret-redaction.js';
+import type { ReasoningEffort, ModelVendor } from '#shared/types.js';
+import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import { resolveChatCompletionsEndpoint, type ProviderProtocol } from './resolver.js';
 import {
   buildProviderAuthHeaders,

@@ -3,11 +3,11 @@
  * @implementation 隔离调度器对外接口类型与时间/并发阈值常量，供调度主循环与脚本/Agent 派发器共享。
  * @updated 2026-12-04T15:00:00+08:00
  */
-import type { ScheduledTask, ScheduledTaskRun } from '../../../shared/schedules.js';
-import type { Session } from '../../../shared/types.js';
-import type { Store } from '../../store.js';
-import type { ConsumerScopeStore } from '../runs/consumer-scope.js';
-import type { StartRun } from '../runs/create-run.js';
+import type { ScheduledTask, ScheduledTaskRun } from '#shared/schedules.js';
+import type { Session } from '#shared/types.js';
+import type { Store } from '#server/store.js';
+import type { ConsumerScopeStore } from '#server/modules/runs/index.js';
+import type { StartRun } from '#server/modules/runs/index.js';
 
 export const MISFIRE_THRESHOLD_MS = 60_000;
 export const DRIFT_FALLBACK_MS = 60_000;

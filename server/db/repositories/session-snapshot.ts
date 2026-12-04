@@ -5,8 +5,8 @@
  */
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { AppError } from '../../../shared/errors.js';
-import type { SessionSnapshotRepository } from '../../modules/sessions/session-snapshot-repository.js';
+import { AppError } from '#shared/errors.js';
+import type { SessionSnapshotRepository } from '#server/modules/sessions/session-snapshot-repository.js';
 import { decodePayload, decodeRecord, records } from '../mappers/session-records.js';
 import * as schema from '../schema/session-snapshot.js';
 import { subagents } from '../schema/subagents.js';

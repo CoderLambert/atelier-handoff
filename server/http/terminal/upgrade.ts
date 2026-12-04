@@ -4,7 +4,7 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import type { IncomingMessage, Server } from 'node:http';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 
 export function validateTerminalUpgrade(
   server: Server,

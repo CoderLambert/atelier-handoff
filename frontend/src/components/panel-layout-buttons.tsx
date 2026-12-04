@@ -4,7 +4,7 @@
  * @updated 2026-11-27T12:00:00+08:00
  */
 import { Maximize2, Minimize2, PanelRightClose } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import type { PanelLayoutActions } from '@/panel-sdk';
 
 export function PanelLayoutButtons({

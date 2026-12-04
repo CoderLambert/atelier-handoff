@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { QueryClient } from '@tanstack/react-query';
-import type { SideChatInfo } from '@shared/side-chat';
+import type { SideChatInfo } from '@shared/sessions/side-chat';
 import { listSideChatsOptions } from '@/use-query/side-chats/use-list-side-chats';
 import { isTransientCommandText, parsePlanCommand } from '../chat/commands/model';
 import {

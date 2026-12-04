@@ -4,7 +4,7 @@
  * @updated 2026-11-30T00:32+08:00
  */
 import type { Run } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 
 export function ComposerStopButton({

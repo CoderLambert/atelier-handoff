@@ -4,11 +4,21 @@
  * @updated 2026-12-04T14:45:00+08:00
  */
 import { z } from 'zod';
-import { AppError } from '../../../shared/types.js';
-import { buildAnthropicMessagesBody, defaultLlmClient, LlmError } from '../providers/llm-client.js';
-import { resolveMessagesEndpoint, type ResolvedModelTarget } from '../providers/resolver.js';
-import { buildProviderAuthHeaders, parseUpstreamErrorBody } from '../providers/transport-types.js';
-import { redactSecrets } from '../../infra/tools/secret-redaction.js';
+import { AppError } from '#shared/types.js';
+import {
+  buildAnthropicMessagesBody,
+  defaultLlmClient,
+  LlmError,
+} from '#server/modules/providers/index.js';
+import {
+  resolveMessagesEndpoint,
+  type ResolvedModelTarget,
+} from '#server/modules/providers/index.js';
+import {
+  buildProviderAuthHeaders,
+  parseUpstreamErrorBody,
+} from '#server/modules/providers/index.js';
+import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import {
   addVerifiedSource,
   buildHostedSearchPrompt,

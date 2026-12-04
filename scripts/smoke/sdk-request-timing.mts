@@ -13,7 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 import { z } from 'zod';
-import { runRequestTimingSchema, type RunRequestTiming } from '../../shared/request-timing.js';
+import { runRequestTimingSchema, type RunRequestTiming } from '#shared/run/request-timing.js';
 import { sendModelReply } from '../../tests/fixtures/subagent-gateway.js';
 import { until } from '../p1-smoke/contracts.mjs';
 

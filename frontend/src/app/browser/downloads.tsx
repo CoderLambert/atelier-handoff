@@ -12,7 +12,7 @@ import {
   type DesktopBrowserDownload,
   type DesktopBrowserState,
 } from '@shared/desktop/browser';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -21,8 +21,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
-import { cn } from '@/components/ui/utils';
+} from '@components/ui/dialog';
+import { cn } from '@components/ui/utils';
 import { translateError, useUiTranslation } from '@/i18n';
 import { BrowserDownloadPreview, type BrowserDownloadPreviewState } from './download-preview';
 

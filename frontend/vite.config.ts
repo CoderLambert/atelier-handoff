@@ -1,7 +1,7 @@
 /**
  * @file 配置工作台前端开发服务器与构建。
  * @implementation 配置 React、Tailwind、模块别名和访问范围，将本机 API 的 HTTP 与 WebSocket 请求代理到运行时。
- * @updated 2026-11-26T04:17:21+08:00
+ * @updated 2026-12-04T06:00:00-06:00
  */
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
@@ -17,13 +17,59 @@ export default defineConfig(({ mode }) => {
   return {
     root: directory,
     envDir: workspace,
-    plugins: [react(), tailwindcss()],
-    resolve: {
-      alias: {
-        '@': fileURLToPath(new URL('./src', import.meta.url)),
-        '@shared': fileURLToPath(new URL('../shared', import.meta.url)),
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: 'atelier-bundle-guardrails',
+        generateBundle(_options, bundle) {
+          const chunkLimits: Record<string, number> = {
+            index: 480 * 1024,
+            workspace: 300 * 1024,
+          };
+          const cssLimits: Record<string, number> = {
+            index: 160 * 1024,
+            workspace: 30 * 1024,
+          };
+          const seenChunks = new Set<string>();
+          for (const item of Object.values(bundle)) {
+            if (item.type === 'chunk') {
+              const limit = chunkLimits[item.name];
+              if (!limit) continue;
+              seenChunks.add(item.name);
+              const size = Buffer.byteLength(item.code, 'utf8');
+              if (size > limit) {
+                this.error(
+                  `Chunk "${item.name}" (${(size / 1024).toFixed(1)} kB) exceeds the ${(limit / 1024).toFixed(0)} kB budget. Check for accidental static imports of lazy panels or heavy libraries.`,
+                );
+              }
+            } else if (item.type === 'asset' && item.fileName.endsWith('.css')) {
+              const match = /^(?:assets\/)?([a-z0-9-]+)-[A-Za-z0-9_-]+\.css$/.exec(item.fileName);
+              const base = match?.[1];
+              const limit = base ? cssLimits[base] : undefined;
+              if (!limit) continue;
+              const size =
+                typeof item.source === 'string'
+                  ? Buffer.byteLength(item.source, 'utf8')
+                  : item.source.byteLength;
+              if (size > limit) {
+                this.error(
+                  `Stylesheet "${item.fileName}" (${(size / 1024).toFixed(1)} kB) exceeds the ${(limit / 1024).toFixed(0)} kB budget. Keep feature stylesheets inside lazy chunks.`,
+                );
+              }
+            }
+          }
+          for (const name of Object.keys(chunkLimits)) {
+            if (!seenChunks.has(name)) {
+              this.error(
+                `Expected chunk "${name}" was not emitted in bundle; verify codeSplitting and guardrail targets.`,
+              );
+            }
+          }
+        },
       },
-    },
+    ],
+    resolve: { tsconfigPaths: true },
     server: {
       host: '127.0.0.1',
       port: 5173,
@@ -52,6 +98,43 @@ export default defineConfig(({ mode }) => {
         '/api': { target: `http://127.0.0.1:${backendPort}`, changeOrigin: false, ws: true },
       },
     },
-    build: { outDir: '../dist/client', emptyOutDir: true },
+    build: {
+      outDir: '../dist/client',
+      emptyOutDir: true,
+      rolldownOptions: {
+        onwarn(warning, defaultHandler) {
+          if (warning.code === 'INEFFECTIVE_DYNAMIC_IMPORT') {
+            throw new Error(`Build failed: ${warning.message}`);
+          }
+          defaultHandler(warning);
+        },
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-react',
+                test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              },
+              {
+                name: 'vendor-tanstack',
+                test: /node_modules[\\/]@tanstack[\\/]/,
+              },
+              {
+                name: 'vendor-zod',
+                test: /node_modules[\\/]zod[\\/]/,
+              },
+              {
+                name: 'vendor-i18n',
+                test: /node_modules[\\/](i18next|react-i18next)[\\/]/,
+              },
+              {
+                name: 'vendor-state',
+                test: /node_modules[\\/](@reduxjs|redux|react-redux|immer|reselect)[\\/]/,
+              },
+            ],
+          },
+        },
+      },
+    },
   };
 });

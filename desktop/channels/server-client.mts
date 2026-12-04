@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { Draft, ReasoningEffort } from '../../shared/types.js';
+import type { Draft, ReasoningEffort } from '#shared/types.js';
 import {
   channelActivitySchema,
   channelApprovalPreviewSchema,
@@ -19,22 +19,22 @@ import {
   type ChannelSessionMapping,
   type ChannelSessionResolve,
   type ChannelSessionTarget,
-} from '../../shared/channels.js';
+} from '#shared/channels/channels.js';
 import {
   type TelegramDeliveryRequest,
   type TelegramDeliveryResult,
   type TelegramEnvelope,
   type TelegramTransport,
-} from '../../shared/telegram-lifecycle.js';
-import { desktopPairingHeader } from '../../shared/desktop/host.js';
+} from '#shared/channels/telegram-lifecycle.js';
+import { desktopPairingHeader } from '#shared/desktop/host.js';
 import {
   scheduledTaskRunSchema,
   scheduledTaskSchema,
   type ScheduledTask,
   type ScheduledTaskRun,
   type TelegramScheduleAlert,
-} from '../../shared/schedules.js';
-import type { RunEvent } from '../../shared/types.js';
+} from '#shared/schedules.js';
+import type { RunEvent } from '#shared/types.js';
 import { ChannelRuntimeError } from './runtime-error.mjs';
 import { TelegramServerClient } from './telegram/server-client.mjs';
 

@@ -4,7 +4,7 @@
  * @updated 2026-11-29T04:17:00+08:00
  */
 import { z } from 'zod';
-import { AppError, maxImageAttachmentBytes } from '../../../shared/types.js';
+import { AppError, maxImageAttachmentBytes } from '#shared/types.js';
 
 const maxEncodedImage = 4 * Math.ceil(maxImageAttachmentBytes / 3);
 const receipt = z.object({

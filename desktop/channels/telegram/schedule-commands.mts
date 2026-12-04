@@ -3,7 +3,7 @@
  * @implementation 支持分页浏览全部 AI/脚本定时任务、查看最新输出/退出码、立即执行、暂停/恢复、查看历史以及一键切换到目标项目通过 Bot 对话修改任务。
  * @updated 2026-12-02T22:45:00-06:00
  */
-import type { ScheduledTask, ScheduledTaskRun } from '../../../shared/schedules.js';
+import type { ScheduledTask, ScheduledTaskRun } from '#shared/schedules.js';
 import type { TaskButton, TaskChoice } from '../types.mjs';
 
 export interface ScheduleCommandStore {

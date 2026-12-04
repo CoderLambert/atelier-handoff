@@ -7,12 +7,12 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   SCHEDULE_SCRIPT_DEFAULT_TIMEOUT_MS,
   SCHEDULE_SCRIPT_MAX_OUTPUT_BYTES,
   type ScheduleScriptEnvPolicy,
-} from '../../../shared/schedules.js';
+} from '#shared/schedules.js';
 
 export interface ScriptExecutionProfile {
   policy: ScheduleScriptEnvPolicy;

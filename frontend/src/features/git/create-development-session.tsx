@@ -5,16 +5,16 @@
  */
 import { useId, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { translateError, useUiTranslation } from '@/i18n';
-import type { GitSessionWorkspace, DevelopmentCreate } from '@shared/git-workbench';
+import type { GitSessionWorkspace, DevelopmentCreate } from '@shared/git/git-workbench';
 import type { Session } from '@shared/types';
 import type { UseMutationResult } from '@tanstack/react-query';
 import { usePreviewDevelopmentSession } from '@/use-query/git/use-preview-development-session';
@@ -24,8 +24,8 @@ import {
   type DevelopmentPreview,
   type GitBranch,
   type GitCheckoutMode,
-} from '@shared/git-workbench';
-import { Input } from '@/components/ui/input';
+} from '@shared/git/git-workbench';
+import { Input } from '@components/ui/input';
 
 interface DevelopmentFormProps {
   projectId: string;
@@ -51,7 +51,11 @@ export function DevelopmentWorktreeForm({
   create,
   linkedOnly = false,
 }: DevelopmentFormProps & {
-  create: UseMutationResult<{ session: Session; workspace: GitSessionWorkspace }, Error, DevelopmentCreate>;
+  create: UseMutationResult<
+    { session: Session; workspace: GitSessionWorkspace },
+    Error,
+    DevelopmentCreate
+  >;
   linkedOnly?: boolean;
 }) {
   const startPointId = useId();
@@ -181,30 +185,32 @@ export function DevelopmentWorktreeForm({
               />
             </label>
           )}
-          {!linkedOnly && <fieldset className="git-checkout-choices" disabled={busy}>
-            <legend>{t('create.mode')}</legend>
-            <label>
-              <input
-                type="radio"
-                name="git-checkout-mode"
-                checked={mode === 'linked'}
-                onChange={() => setMode('linked')}
-              />
-              <span>{t('create.linked')}</span>
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="git-checkout-mode"
-                checked={mode === 'in_place'}
-                onChange={() => setMode('in_place')}
-              />
-              <span>{t('create.inPlace')}</span>
-            </label>
-            <p className="git-hint">
-              {t(mode === 'linked' ? 'create.linkedDetail' : 'create.inPlaceDetail')}
-            </p>
-          </fieldset>}
+          {!linkedOnly && (
+            <fieldset className="git-checkout-choices" disabled={busy}>
+              <legend>{t('create.mode')}</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="git-checkout-mode"
+                  checked={mode === 'linked'}
+                  onChange={() => setMode('linked')}
+                />
+                <span>{t('create.linked')}</span>
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="git-checkout-mode"
+                  checked={mode === 'in_place'}
+                  onChange={() => setMode('in_place')}
+                />
+                <span>{t('create.inPlace')}</span>
+              </label>
+              <p className="git-hint">
+                {t(mode === 'linked' ? 'create.linkedDetail' : 'create.inPlaceDetail')}
+              </p>
+            </fieldset>
+          )}
         </>
       )}
       {error || validation ? (

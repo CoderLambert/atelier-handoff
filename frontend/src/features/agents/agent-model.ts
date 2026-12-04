@@ -5,7 +5,7 @@
  */
 import { getTranslator } from '@/i18n';
 import type { AgentCapability, AgentConfig, Extension } from '@shared/types';
-import { autoEnabled, extensionDetail } from '@/features/extensions/api';
+import { autoEnabled, extensionDetail } from '@features/extensions';
 
 export type AgentOperation =
   | { action: 'create'; config: AgentConfig }

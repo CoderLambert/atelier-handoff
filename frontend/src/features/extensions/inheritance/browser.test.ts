@@ -10,7 +10,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, type Page } from 'playwright-core';
-import type { SkillInheritanceItem, SkillInheritancePatch } from '@shared/skill-inheritance';
+import type {
+  SkillInheritanceItem,
+  SkillInheritancePatch,
+} from '@shared/extensions/skill-inheritance';
 
 const browserPath = [
   process.env.ATELIER_TEST_CHROMIUM,
@@ -59,8 +62,8 @@ async function fixtureBundle() {
         import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
         import { uiI18n } from '@/i18n';
-        import { Composer } from '@/features/chat/composer/composer';
-        import ExtensionsPage from '@/features/extensions';
+        import { Composer } from '@features/chat/composer/composer';
+        import ExtensionsPage from '@features/extensions';
         const project = {id:'alpha', name:'Fixture project', path:'/mock', available:true};
         const snapshot = {project, session:{id:'session-alpha',projectId:project.id,status:'active'}, messages:[], attachments:[],
           runs:[{id:'active',status:'running',startedAt:'2026-11-25T00:00:00Z',config:{},extensions:[{id:${JSON.stringify(host.id)},name:'fixture-notes',kind:'skill',version:2}]}]};

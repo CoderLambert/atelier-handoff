@@ -5,7 +5,7 @@
  */
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { rtkSettingsViewSchema, type RtkSettingsPatch } from '@shared/rtk-settings';
+import { rtkSettingsViewSchema, type RtkSettingsPatch } from '@shared/rtk/rtk-settings';
 import { rtkSettingsEndpoint, rtkSettingsKeys } from './keys';
 
 export function useUpdateRtkSettings(projectId?: string) {

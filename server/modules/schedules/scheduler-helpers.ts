@@ -8,7 +8,7 @@ import type {
   ScheduleCallbackCondition,
   ScheduledTask,
   ScheduleNotifyPolicy,
-} from '../../../shared/schedules.js';
+} from '#shared/schedules.js';
 import { nextScheduleRevision } from './revision.js';
 import { computeNextRunAt } from './timing.js';
 import { MAX_TIMER_DELAY_MS } from './types.js';

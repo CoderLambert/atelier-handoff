@@ -8,7 +8,7 @@ import { api } from '@/api/client';
 import {
   multiCommitRevisionResponse,
   type MultiCommitRevisionRequest,
-} from '@shared/git-multi-commit';
+} from '@shared/git/git-multi-commit';
 import { gitTreeUrl } from './keys';
 
 export function useReviseMultiCommit(projectId: string, treeId: string) {

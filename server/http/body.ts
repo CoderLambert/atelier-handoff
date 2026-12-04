@@ -4,7 +4,7 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import type { IncomingMessage } from 'node:http';
-import { AppError } from '../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 
 export async function body(req: IncomingMessage, maxBytes = 1_500_000): Promise<unknown> {
   if (!req.headers['content-type']?.startsWith('application/json'))

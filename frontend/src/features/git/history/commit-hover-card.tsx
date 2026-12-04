@@ -9,7 +9,7 @@ import { Check, Copy, FileText } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
 import { resolveDesktopGitBridge as desktopGitBridge } from '@/desktop-rpc/git';
 import type { GitCommitStats } from '@shared/desktop/git';
-import type { GitCommit } from '@shared/git-workbench';
+import type { GitCommit } from '@shared/git/git-workbench';
 
 const commitStatsCache = new Map<string, GitCommitStats>();
 

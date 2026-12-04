@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { rtkSettingsViewSchema } from '@shared/rtk-settings';
+import { rtkSettingsViewSchema } from '@shared/rtk/rtk-settings';
 import { rtkSettingsEndpoint, rtkSettingsKeys } from './keys';
 
 export function useRtkSettings(projectId?: string) {

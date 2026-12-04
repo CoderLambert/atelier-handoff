@@ -103,19 +103,29 @@ test('draft sends a pinned slash choice without leaking or retaining its inline 
   const draft = {
     ...emptyDraft(),
     text: `${token} ${suffix}`,
-    composerReferences: [{ ...chosen, kind: 'skill' as const, text: token, start: 0, end: token.length }],
+    composerReferences: [
+      { ...chosen, kind: 'skill' as const, text: token, start: 0, end: token.length },
+    ],
     extensionSelections: [ambient],
   };
-  const extensions = [ambient, chosen].map((item) => ({ ...item, kind: 'skill' as const, name: 'notes' }));
+  const extensions = [ambient, chosen].map((item) => ({
+    ...item,
+    kind: 'skill' as const,
+    name: 'notes',
+  }));
   try {
     await submitDraft(sessionId, draft, async ({ body }) => {
       assert.equal(body.text, draft.text);
       assert.equal(body.slashSelectionId, chosen.id);
       assert.deepEqual(body.extensionSelections, [ambient, chosen]);
       assert.equal('composerReferences' in body, false);
-      return { queuedMessage: { id: 'queued', text: body.text, createdAt: 'now', error: null, extensions } };
+      return {
+        queuedMessage: { id: 'queued', text: body.text, createdAt: 'now', error: null, extensions },
+      };
     });
-    assert.deepEqual(readDraft('inline-slash-fixture', emptyDraft()).extensionSelections, [ambient]);
+    assert.deepEqual(readDraft('inline-slash-fixture', emptyDraft()).extensionSelections, [
+      ambient,
+    ]);
   } finally {
     store.dispatch(actions.dropDraft(sessionId));
     store.dispatch(actions.dropDraft('inline-slash-fixture'));
@@ -125,7 +135,12 @@ test('draft sends a pinned slash choice without leaking or retaining its inline 
 test('a stale queue head can be withdrawn but not resumed or inserted', () => {
   const [head] = queue.items;
   assert.ok(head);
-  const item = { ...head, extensionStale: true as const, error: 'stale', insertion: 'priority' as const };
+  const item = {
+    ...head,
+    extensionStale: true as const,
+    error: 'stale',
+    insertion: 'priority' as const,
+  };
   const markup = renderQueue({ paused: true, items: [item] }, false, true, activeRun);
   assert.match(markup, /请撤回/);
   assert.match(markup, /撤回消息/);

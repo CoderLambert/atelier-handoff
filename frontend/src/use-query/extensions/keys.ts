@@ -3,7 +3,7 @@
  * @implementation 按显式范围区分应用库和项目目录，同时维护补全目录、公开预览、市场搜索及工具绑定缓存键。
  * @updated 2026-11-30T02:49:00+08:00
  */
-import type { PublicPreviewInput } from '@shared/public-extensions';
+import type { PublicPreviewInput } from '@shared/extensions/public-extensions';
 
 export type ExtensionScope = { type: 'project'; projectId: string } | { type: 'global' };
 export const globalSkillScope = { type: 'global' } as const satisfies ExtensionScope;

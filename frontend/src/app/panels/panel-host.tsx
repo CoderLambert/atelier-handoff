@@ -4,7 +4,7 @@
  * @updated 2026-11-26T01:00:00+08:00
  */
 import { Component, lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { PanelDefinition, PanelViewProps } from '@/panel-sdk';
 

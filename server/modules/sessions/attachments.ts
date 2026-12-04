@@ -3,11 +3,11 @@
  * @implementation 复核绑定智能体能力，在读取上传流期间阻止会话删除，并保护排队消息引用。
  * @updated 2026-11-30T14:20:00+08:00
  */
-import { AppError, type Attachment } from '../../../shared/types.js';
-import type { AgentProfiles } from '../../infra/agent/profiles.js';
-import type { FileRecords } from '../../infra/attachments/artifacts.js';
-import type { MessageQueue } from '../runs/message-queue.js';
-import type { Store } from '../../store.js';
+import { AppError, type Attachment } from '#shared/types.js';
+import type { AgentProfiles } from '#server/infra/agent/profiles.js';
+import type { FileRecords } from '#server/infra/attachments/artifacts.js';
+import type { MessageQueue } from '#server/modules/runs/index.js';
+import type { Store } from '#server/store.js';
 import type { SessionOperations } from './operations.js';
 
 export function createSessionAttachments({

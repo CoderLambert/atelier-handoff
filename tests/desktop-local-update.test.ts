@@ -12,9 +12,22 @@ import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
 import { bindLocalUpdate } from '../desktop/host/lifecycle/local-update.mjs';
 import { localUpdateSocketName } from '../shared/desktop/local-update.js';
-import { loadLocalUpdateConfig, localUpdateOptions } from '../scripts/linux/local-update/config.mjs';
-import { digest, statIfPresent, switchRelease, verifyCandidate, writeState } from '../scripts/linux/local-update/files.mjs';
-import { backupDatabase, checkPreserved, controlDesktop } from '../scripts/linux/local-update/runtime.mjs';
+import {
+  loadLocalUpdateConfig,
+  localUpdateOptions,
+} from '../scripts/linux/local-update/config.mjs';
+import {
+  digest,
+  statIfPresent,
+  switchRelease,
+  verifyCandidate,
+  writeState,
+} from '../scripts/linux/local-update/files.mjs';
+import {
+  backupDatabase,
+  checkPreserved,
+  controlDesktop,
+} from '../scripts/linux/local-update/runtime.mjs';
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'at-update-'));
@@ -22,64 +35,101 @@ async function fixture(t: TestContext) {
   return root;
 }
 
-test('local update preset is private and explicit source selection takes precedence', { skip: process.platform !== 'linux' }, async (t) => {
-  const root = await fixture(t);
-  assert.equal(await loadLocalUpdateConfig(root), undefined);
-  await mkdir(join(root, '.local'));
-  const path = join(root, '.local/desktop-update.json');
-  const config = { data: join(root, 'data'), profile: join(root, 'profile'), include: ['shared/models.ts'] };
-  await writeState(path, config);
-  const loaded = await loadLocalUpdateConfig(root);
-  assert.deepEqual(loaded, config);
-  assert.deepEqual(localUpdateOptions(loaded, {}).include, config.include);
-  assert.deepEqual(localUpdateOptions(loaded, { ref: 'HEAD' }).include, []);
-  assert.deepEqual(localUpdateOptions(loaded, { include: ['package.json'] }).include, ['package.json']);
-  assert.equal(localUpdateOptions(loaded, { data: '/explicit' }, '/env').data, '/explicit');
-  await writeState(path, { ...config, profile: 'relative' });
-  await assert.rejects(loadLocalUpdateConfig(root), /Invalid local update configuration/u);
-  await rm(path);
-  await writeFile(path, JSON.stringify(config), { mode: 0o644 });
-  await assert.rejects(loadLocalUpdateConfig(root), /Expected a private file/u);
-});
+test(
+  'local update preset is private and explicit source selection takes precedence',
+  { skip: process.platform !== 'linux' },
+  async (t) => {
+    const root = await fixture(t);
+    assert.equal(await loadLocalUpdateConfig(root), undefined);
+    await mkdir(join(root, '.local'));
+    const path = join(root, '.local/desktop-update.json');
+    const config = {
+      data: join(root, 'data'),
+      profile: join(root, 'profile'),
+      include: ['shared/models.ts'],
+    };
+    await writeState(path, config);
+    const loaded = await loadLocalUpdateConfig(root);
+    assert.deepEqual(loaded, config);
+    assert.deepEqual(localUpdateOptions(loaded, {}).include, config.include);
+    assert.deepEqual(localUpdateOptions(loaded, { ref: 'HEAD' }).include, []);
+    assert.deepEqual(localUpdateOptions(loaded, { include: ['package.json'] }).include, [
+      'package.json',
+    ]);
+    assert.equal(localUpdateOptions(loaded, { data: '/explicit' }, '/env').data, '/explicit');
+    await writeState(path, { ...config, profile: 'relative' });
+    await assert.rejects(loadLocalUpdateConfig(root), /Invalid local update configuration/u);
+    await rm(path);
+    await writeFile(path, JSON.stringify(config), { mode: 0o644 });
+    await assert.rejects(loadLocalUpdateConfig(root), /Expected a private file/u);
+  },
+);
 
-test('private desktop update socket defers until both browser and runtime are idle', { skip: process.platform !== 'linux' }, async (t) => {
-  const profile = await fixture(t);
-  let browserBusy = true;
-  let runtimeBusy = true;
-  let probes = 0;
-  let quit = 0;
-  const done = new EventTarget();
-  const dispose = bindLocalUpdate({ profile, data: profile, ready: () => true, browserBusy: () => browserBusy,
-    reserve: async () => { probes++; return !runtimeBusy; },
-    quit: () => { quit++; done.dispatchEvent(new Event('quit')); },
-  });
-  try {
-    assert.equal((await controlDesktop(profile, 'status'))?.state, 'ready');
-    assert.equal((await controlDesktop(profile, 'restart'))?.state, 'browser-busy');
-    assert.equal(probes, 0);
-    browserBusy = false;
-    assert.equal((await controlDesktop(profile, 'restart'))?.state, 'runtime-busy');
-    assert.equal(quit, 0);
-    runtimeBusy = false;
-    const accepted = once(done, 'quit', { signal: AbortSignal.timeout(2_000) });
-    assert.equal((await controlDesktop(profile, 'restart'))?.state, 'accepted');
-    await accepted;
-    assert.equal(quit, 1);
-  } finally { dispose(); }
-  assert.equal(await statIfPresent(join(profile, localUpdateSocketName)), undefined);
-});
+test(
+  'private desktop update socket defers until both browser and runtime are idle',
+  { skip: process.platform !== 'linux' },
+  async (t) => {
+    const profile = await fixture(t);
+    let browserBusy = true;
+    let runtimeBusy = true;
+    let probes = 0;
+    let quit = 0;
+    const done = new EventTarget();
+    const dispose = bindLocalUpdate({
+      profile,
+      data: profile,
+      ready: () => true,
+      browserBusy: () => browserBusy,
+      reserve: async () => {
+        probes++;
+        return !runtimeBusy;
+      },
+      quit: () => {
+        quit++;
+        done.dispatchEvent(new Event('quit'));
+      },
+    });
+    try {
+      assert.equal((await controlDesktop(profile, 'status'))?.state, 'ready');
+      assert.equal((await controlDesktop(profile, 'restart'))?.state, 'browser-busy');
+      assert.equal(probes, 0);
+      browserBusy = false;
+      assert.equal((await controlDesktop(profile, 'restart'))?.state, 'runtime-busy');
+      assert.equal(quit, 0);
+      runtimeBusy = false;
+      const accepted = once(done, 'quit', { signal: AbortSignal.timeout(2_000) });
+      assert.equal((await controlDesktop(profile, 'restart'))?.state, 'accepted');
+      await accepted;
+      assert.equal(quit, 1);
+    } finally {
+      dispose();
+    }
+    assert.equal(await statIfPresent(join(profile, localUpdateSocketName)), undefined);
+  },
+);
 
 test('candidate checksum rejects changed or unexpected files and pointer replacement is atomic', async (t) => {
   const root = await fixture(t);
   const app = join(root, 'candidate');
   await mkdir(join(app, 'resources/runtime/server'), { recursive: true });
-  const files = await Promise.all(['atelier', 'resources/runtime/server/main.js'].map(async (path) => {
-    const full = join(app, path);
-    await writeFile(full, 'fixture', { mode: 0o755 });
-    const stat = await lstat(full);
-    return { path, bytes: stat.size, mode: (stat.mode & 0o777).toString(8), sha256: await digest(full) };
-  }));
-  await writeState(join(app, 'resources/resource-inventory.json'), { schemaVersion: 1, platform: 'linux-x64-glibc', files });
+  const files = await Promise.all(
+    ['atelier', 'resources/runtime/server/main.js'].map(async (path) => {
+      const full = join(app, path);
+      await writeFile(full, 'fixture', { mode: 0o755 });
+      const stat = await lstat(full);
+      return {
+        path,
+        bytes: stat.size,
+        mode: (stat.mode & 0o777).toString(8),
+        sha256: await digest(full),
+      };
+    }),
+  );
+  await writeState(join(app, 'resources/resource-inventory.json'), {
+    schemaVersion: 1,
+    platform: 'linux-x64-glibc',
+    files,
+  });
   const checksum = await verifyCandidate(app);
   assert.equal(await verifyCandidate(app, checksum), checksum);
   const current = join(root, 'current');
@@ -108,5 +158,7 @@ test('backup retains project, session and settings identity and detects a missin
     assert.doesNotThrow(() => checkPreserved(path, saved, 18));
     db.exec("DELETE FROM sessions WHERE id='s'");
     assert.throws(() => checkPreserved(path, saved, 18), /sessions/u);
-  } finally { db.close(); }
+  } finally {
+    db.close();
+  }
 });

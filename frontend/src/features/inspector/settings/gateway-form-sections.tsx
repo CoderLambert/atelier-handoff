@@ -6,8 +6,8 @@
 import { ChevronDown, ChevronRight, CircleCheck, CircleHelp, RefreshCw } from 'lucide-react';
 import type { GatewayModelCatalog } from '@shared/types';
 import type { ConfigInfo } from '@/api/types';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Button } from '@components/ui/button';
+import { Input } from '@components/ui/input';
 import {
   Select,
   SelectContent,
@@ -16,8 +16,8 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
+} from '@components/ui/select';
+import { Switch } from '@components/ui/switch';
 import { useUiTranslation } from '@/i18n';
 import { errorMessage } from '../shared';
 import type { SettingsValidationError } from './validation';

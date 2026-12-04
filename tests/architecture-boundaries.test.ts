@@ -1,7 +1,7 @@
 /**
  * @file 验证跨层导入、宿主循环、共享动作纯声明约束和运行时入口边界。
  * @implementation 在临时源码树中覆盖解析规则、允许的依赖方向、循环检查扩展、shared/actions 白名单与热点文件行数上限。
- * @updated 2026-12-04T11:03:00+08:00
+ * @updated 2026-12-04T05:55:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -48,9 +48,9 @@ async function check(sources: Record<string, string>): Promise<string[]> {
 
 test('runtime routes can call domain use cases, but neither can import composition', async () => {
   const allowed = {
-    'server/app.ts': `import './http/git/routes.js'; import './modules/git/service.js';`,
-    'server/http/git/routes.ts': `import '../../modules/git/service.js';`,
-    'server/modules/git/service.ts': 'export const useCase = 1;',
+    'server/app.ts': `import './http/git/routes.js'; import './modules/git/index.js';`,
+    'server/http/git/routes.ts': `import '#server/modules/git/index.js';`,
+    'server/modules/git/index.ts': 'export const useCase = 1;',
   };
   assert.deepEqual(await check(allowed), []);
   const errors = await check({
@@ -88,7 +88,7 @@ test('P2 composition, shared contracts and one-way host dependencies are allowed
     await check({
       'desktop/main.mts': `import './host/runtime.mjs'; import './host/window.mjs';`,
       'desktop/host/window.mts': `import type { Runtime } from './runtime.mjs';`,
-      'desktop/host/runtime.mts': `import type { Host } from '../../shared/desktop-host.js';`,
+      'desktop/host/runtime.mts': `import type { Host } from '#shared/desktop-host.js';`,
       'desktop/preload.cts': `import type { Host } from '../shared/desktop/host.js';`,
       'frontend/src/use-host.ts': `import type { Host } from '@shared/desktop/host';`,
       'server/main.ts': `import type { Host } from '../shared/desktop/host.js';`,
@@ -422,6 +422,135 @@ test('root-file allowlist blocks unauthorized flat files in refactored directori
         error.includes('desktop/host/rogue-ipc.mts') &&
         error.includes('flat root file is forbidden'),
     ),
+    errors.join('\n'),
+  );
+});
+
+test('deep relative imports (../..) and intra-module barrel imports (./index) are rejected', async () => {
+  const errors = await check({
+    'server/modules/a/deep.ts': `import '../../store.js';`,
+    'server/modules/a/self.ts': `import './index.js';`,
+    'frontend/src/features/a/sub/deep.tsx': `import '../../b/view';`,
+    'shared/desktop-rpc/bad.ts': `import './index';`,
+  });
+  assert.equal(errors.filter((e) => e.includes('deep relative imports')).length, 2);
+  assert.equal(errors.filter((e) => e.includes('intra-module barrel imports')).length, 2);
+});
+
+test('frontend canonical @features/* and @components/* aliases reject @/features/* and @/components/*', async () => {
+  const errors = await check({
+    'frontend/src/app/sample.tsx': `import { Foo } from '@/features/chat'; import { Bar } from '@/components/ui/button';`,
+  });
+  assert.equal(errors.filter((e) => e.includes('use canonical alias')).length, 2);
+});
+
+test('production code rejects any type escapes and @ts-ignore directives', async () => {
+  const errors = await check({
+    'server/bad-any.ts': 'export const value = (1 as any);',
+    'frontend/src/bad-ignore.ts': '// @ts-ignore\nexport const x = 1;',
+    'tests/allowed.test.ts': 'export const ok = (1 as any);',
+  });
+  assert.ok(errors.some((e) => e.includes('server/bad-any.ts') && e.includes('as any')));
+  assert.ok(
+    errors.some((e) => e.includes('frontend/src/bad-ignore.ts') && e.includes('@ts-ignore')),
+  );
+  assert.ok(!errors.some((e) => e.includes('tests/allowed.test.ts')));
+});
+
+test('#desktop/* alias enforces cross-layer bans, private desktop/host encapsulation, and host cycles', async () => {
+  const errors = await check({
+    'server/main.ts': `import '#desktop/host/runtime.mjs';`,
+    'shared/desktop-host.ts': `import type { Runtime } from '#desktop/host/runtime.mjs';`,
+    'desktop/preload.cts': `import '#desktop/host/window.mjs';`,
+    'desktop/host/runtime.mts': `import '#desktop/host/window.mjs';`,
+    'desktop/host/window.mts': `export type { Runtime } from '#desktop/host/runtime.mjs';`,
+  });
+  assert.ok(
+    errors.some((error) => error.includes('server cannot import desktop/frontend')),
+    errors.join('\n'),
+  );
+  assert.ok(
+    errors.some((error) => error.includes('shared cannot import application')),
+    errors.join('\n'),
+  );
+  assert.ok(
+    errors.some(
+      (error) => error.includes('desktop/preload.cts') && error.includes('private desktop/host'),
+    ),
+    errors.join('\n'),
+  );
+  assert.ok(
+    errors.some((error) => error.includes('desktop/host dependency cycle')),
+    errors.join('\n'),
+  );
+});
+
+test('AST type-safety guard catches generic any and @ts-nocheck without false-positiving on English prose', async () => {
+  assert.deepEqual(
+    await check({
+      'shared/copy.ts': `
+        // Note: any unsaved edits will be preserved as any other draft.
+        export const message = 'treat input as any other text; Note: any item works';
+      `,
+    }),
+    [],
+  );
+  const errors = await check({
+    'server/bad-types.ts': `
+      // @ts-nocheck
+      export type MapLike = Record<string, any>;
+      export type Box = Array<any>;
+    `,
+  });
+  assert.ok(
+    errors.some((error) => error.includes('type-safety escape "@ts-nocheck"')),
+    errors.join('\n'),
+  );
+  assert.equal(
+    errors.filter((error) => error.includes('type-safety escape "any"')).length,
+    2,
+    errors.join('\n'),
+  );
+});
+
+test('Babel AST guard catches export-type cycles, cross-module internals, bare ../.., and subdirectory barrel back-imports', async () => {
+  const errors = await check({
+    'frontend/tsconfig.json': JSON.stringify({
+      compilerOptions: {
+        paths: {
+          '@/*': ['./src/*'],
+          '@features/*': ['./src/features/*'],
+          '@shared/*': ['../shared/*'],
+        },
+      },
+    }),
+    'frontend/src/features/alpha/index.tsx': `export type { BetaType } from '@features/beta/internal';`,
+    'frontend/src/features/beta/index.tsx': `export type { BetaType } from './internal';`,
+    'frontend/src/features/beta/internal.ts': `export type BetaType = string;`,
+    'frontend/src/features/beta/hooks/use-beta.ts': `import '../index';`,
+    'frontend/src/app/shell.tsx': `import '@features/beta/internal';`,
+    'server/modules/a/index.ts': `export type { B } from '../b/index.js';`,
+    'server/modules/b/index.ts': `export type { A } from '../a/index.js';`,
+    'server/modules/a/sub/deep.ts': `import '../..';`,
+  });
+  assert.ok(
+    errors.some((error) => error.includes('cross-feature imports must go through')),
+    errors.join('\n'),
+  );
+  assert.ok(
+    errors.some((error) => error.includes('app shell imports into features must go through')),
+    errors.join('\n'),
+  );
+  assert.ok(
+    errors.some((error) => error.includes('intra-module barrel back-import is forbidden')),
+    errors.join('\n'),
+  );
+  assert.ok(
+    errors.some((error) => error.includes('server/modules dependency cycle')),
+    errors.join('\n'),
+  );
+  assert.ok(
+    errors.some((error) => error.includes('deep relative imports (../..*) are forbidden')),
     errors.join('\n'),
   );
 });

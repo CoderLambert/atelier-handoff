@@ -8,14 +8,14 @@ import {
   resolveModelProfile,
   type AppConfig,
   type ProviderEndpoint,
-} from '../../../shared/types.js';
-import { discoverSingleProvider } from '../providers/discovery.js';
+} from '#shared/types.js';
+import { discoverSingleProvider } from '#server/modules/providers/index.js';
 import {
   resolveGatewayToken,
   resolveModelTarget,
   resolveProviderToken,
   type ResolvedModelTarget,
-} from '../providers/resolver.js';
+} from '#server/modules/providers/index.js';
 import {
   hostnameOf,
   isHostedAnthropicSearchEndpoint,

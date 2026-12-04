@@ -3,10 +3,10 @@
  * @implementation 创建前和 SQLite 绑定事务中共用同一套项目、权限及忙碌守卫。
  * @updated 2026-11-30T00:12:00+08:00
  */
-import type { DevelopmentCreate } from '../../../shared/git-workbench.js';
-import type { Project } from '../../../shared/types.js';
-import type { Store } from '../../store.js';
-import { requireConsumerWorkspace } from '../runs/consumer-scope.js';
+import type { DevelopmentCreate } from '#shared/git/git-workbench.js';
+import type { Project } from '#shared/types.js';
+import type { Store } from '#server/store.js';
+import { requireConsumerWorkspace } from '#server/infra/store/consumer-scope.js';
 import { gitError } from './git-cli.js';
 
 export function sideChatForWorktree(

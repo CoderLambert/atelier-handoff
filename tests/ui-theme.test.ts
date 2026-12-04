@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -13,7 +13,6 @@ import {
   defaultUiTheme,
   desktopUiThemeChannels,
   desktopUiThemeGetSchema,
-  desktopUiThemePreferenceSchema,
   desktopUiThemeResultSchema,
   desktopUiThemeSetSchema,
   resolveUiTheme,

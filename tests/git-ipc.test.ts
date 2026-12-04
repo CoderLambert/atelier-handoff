@@ -28,8 +28,6 @@ import {
   gitRenameBranch,
   gitReset,
   gitRevert,
-  gitStashApply,
-  gitStashDrop,
   gitStashList,
   gitStashPop,
   gitStashPush,
@@ -203,10 +201,6 @@ describe('桌面端 Git 基础 IPC 能力', () => {
 
       writeFileSync(join(dir, 'f.txt'), 'v2\n');
       execFileSync('git', ['commit', '-am', 'commit 2'], { cwd: dir });
-      const c2Hash = execFileSync('git', ['rev-parse', 'HEAD'], {
-        cwd: dir,
-        encoding: 'utf8',
-      }).trim();
 
       // 1. amendCommit
       const amendRes = await gitAmendCommit(dir, 'commit 2 amended');

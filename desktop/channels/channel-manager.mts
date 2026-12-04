@@ -13,7 +13,7 @@ import {
   type ChannelStateSnapshot,
   type ChannelStatus,
   type ChannelTestResult,
-} from '../../shared/channels.js';
+} from '#shared/channels/channels.js';
 import type { ChannelConfigStore } from './config-store.mjs';
 import type { TelegramMobileApprovals } from './telegram/mobile-approvals.mjs';
 import type { PairingGuard, PairingRequestedListener } from './pairing-guard.mjs';

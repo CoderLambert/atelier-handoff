@@ -29,7 +29,7 @@ test(
         contents: `
           import React, { useState } from 'react';
           import { createRoot } from 'react-dom/client';
-          import { GitBranchSidebar } from '@/features/git/history/branch-sidebar';
+          import { GitBranchSidebar } from '@features/git/history/branch-sidebar';
           import { uiI18n } from '@/i18n';
 
           const requests = [];

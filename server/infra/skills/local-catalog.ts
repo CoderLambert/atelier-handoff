@@ -16,18 +16,9 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { inspectMarkdown } from './extensions.js';
-import type { SkillInheritanceItem } from '../../../shared/skill-inheritance.js';
 
-export type LocalSkill = Pick<
-  SkillInheritanceItem,
-  'id' | 'name' | 'description' | 'version' | 'manual' | 'auto'
-> & {
-  source: 'host';
-  directory: string;
-  slug: string;
-  document: string;
-  text: string;
-};
+import type { LocalSkill } from './types.js';
+export type { LocalSkill };
 
 const limit = 256 * 1024;
 const skillName = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/u;

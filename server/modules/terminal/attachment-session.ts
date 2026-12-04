@@ -3,12 +3,8 @@
  * @implementation 按单帧单次序列化计算 UTF-8 JSON 字节长度并透传预序列化负载，协调 512/384/192 KiB 流控窗口与对称关闭清理。
  * @updated 2026-11-27T22:10:00+08:00
  */
-import { AppError } from '../../../shared/errors.js';
-import {
-  terminalLimits,
-  type TerminalRecord,
-  type TerminalServerFrame,
-} from '../../../shared/terminal.js';
+import { AppError } from '#shared/errors.js';
+import { terminalLimits, type TerminalRecord, type TerminalServerFrame } from '#shared/terminal.js';
 import type { TerminalScreen } from './screen.js';
 
 export interface TerminalConnection {

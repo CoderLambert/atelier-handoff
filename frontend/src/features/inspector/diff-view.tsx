@@ -5,15 +5,14 @@
  */
 import { useUiTranslation } from '@/i18n';
 import { useMemo, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
 import { preClass } from './shared';
 import {
   lineRange,
   parsePermissionPatch,
   splitRows,
   type DiffLine,
-  type Hunk,
   type PermissionDiff,
 } from './diff-model';
 

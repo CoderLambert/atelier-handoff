@@ -7,11 +7,11 @@ import { useUiTranslation } from '@/i18n';
 import { useDeferredValue, useRef, useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import { Archive, Bot, Copy, MessageSquarePlus, Plus, RefreshCw } from 'lucide-react';
-import { CatalogProjectSelect, CatalogToolbar } from '@/components/catalog-toolbar';
+import { CatalogProjectSelect, CatalogToolbar } from '@components/catalog-toolbar';
 import type { AgentCard, Project } from '@shared/types';
-import { Button } from '@/components/ui/button';
-import { PageHeader } from '@/components/ui/page-header';
-import { messageOf, useExtensions } from '@/features/extensions/api';
+import { Button } from '@components/ui/button';
+import { PageHeader } from '@components/ui/page-header';
+import { messageOf, useExtensions } from '@features/extensions';
 import { useStartAgentSession } from '@/use-query/agents/use-start-agent-session';
 import {
   agentKeys,

@@ -5,16 +5,16 @@
  */
 import { memo } from 'react';
 import { Cloud, Ellipsis, Folder, GitBranch as BranchIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
-import type { GitBranch } from '@shared/git-workbench';
+import type { GitBranch } from '@shared/git/git-workbench';
 import { highlightMatch } from './highlight-match';
 
 export interface GitBranchItemProps {

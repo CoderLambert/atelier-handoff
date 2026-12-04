@@ -5,22 +5,16 @@
  */
 import { useUiTranslation } from '@/i18n';
 import { useEffect, useState } from 'react';
-import type { Subagent } from '@shared/subagents';
+import type { Subagent } from '@shared/run/subagents';
 import { activeStatuses, type Permission, type Run, type ToolCall } from '@shared/types';
-import type { Snapshot } from '@/api/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { Activity, ChevronRight, LoaderCircle, Square } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { Badge } from '@components/ui/badge';
 import { StatusBadge, formatDate, formatDuration, permissionOperation } from './shared';
 import { ToolDetail } from './tools/detail';
 import { useStopSubagent } from '@/use-query/runs/use-stop-subagent';
 import { errorMessage, ErrorNotice } from './shared';
-import {
-  groupRunWork,
-  permissionSubagentSource,
-  type SubagentSource,
-  type SubagentWork,
-} from './subagent-progress-model';
+import type { SubagentWork } from './subagent-progress-model';
 
 export {
   groupRunWork,

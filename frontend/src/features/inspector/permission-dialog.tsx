@@ -5,8 +5,8 @@
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { Check, LoaderCircle, Shield, X } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -14,7 +14,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import type { Permission } from '@shared/types';
 import { DiffView } from './diff-view';
 import type { SubagentSource } from './subagent-progress';

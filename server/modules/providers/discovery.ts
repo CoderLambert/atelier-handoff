@@ -11,7 +11,7 @@ import {
   resolveModelProfile,
   type GatewayModelCatalog,
   type ProviderEndpoint,
-} from '../../../shared/types.js';
+} from '#shared/types.js';
 import { resolveDiscoveryEndpoint, resolveProviderToken } from './resolver.js';
 import { buildProviderAuthHeaders } from './transport-types.js';
 

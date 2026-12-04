@@ -8,7 +8,7 @@ import { lstat, readlink, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
-import { acquireDataOwner } from '../../../server/data-owner.js';
+import { acquireDataOwner } from '#server/data-owner.js';
 import {
   statIfPresent,
   candidateSchema,
@@ -98,10 +98,19 @@ async function main(job: string) {
   async function launch() {
     await verifyMenu();
     // The desktop must outlive the updater service's cgroup.
-    await exec('systemd-run', [
-      '--user', '--quiet', '--collect', '--property=ExitType=cgroup',
-      `--setenv=XDG_DATA_HOME=${applicationHome}`, 'gtk-launch', desktopId,
-    ], { timeout: 12_000 });
+    await exec(
+      'systemd-run',
+      [
+        '--user',
+        '--quiet',
+        '--collect',
+        '--property=ExitType=cgroup',
+        `--setenv=XDG_DATA_HOME=${applicationHome}`,
+        'gtk-launch',
+        desktopId,
+      ],
+      { timeout: 12_000 },
+    );
   }
   try {
     if ((await realpath(before)) !== before || (await realpath(after)) !== after)

@@ -5,7 +5,7 @@
  */
 import { existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import type { GitCommitStats, GitRepoStatus, RepoState } from '../../../shared/desktop/git.js';
+import type { GitCommitStats, GitRepoStatus, RepoState } from '#shared/desktop/git.js';
 import { execGit } from './exec.mjs';
 
 export async function getGitRepoStatus(cwd: string): Promise<GitRepoStatus> {

@@ -5,7 +5,7 @@
  */
 import { AlertCircle, ArrowRight, GitBranch, GitMerge, Loader2, StopCircle } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { resolveDesktopGitBridge as desktopGitBridge } from '@/desktop-rpc/git';
 import type { GitRepoStatus } from '@shared/desktop/git';

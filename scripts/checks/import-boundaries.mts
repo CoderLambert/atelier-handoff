@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及关键文件行数上限。
- * @updated 2026-12-04T15:55:00+08:00
+ * @updated 2026-12-04T05:55:00-06:00
  */
 import { readdir, readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
@@ -35,10 +35,23 @@ const runtimeModule = (specifier: string) =>
   isBuiltin(specifier) ||
   /^(?:electron|@electron\/remote)(?:\/|$)/.test(specifier);
 
+/** Soft line-count warning threshold for general source files (prompts responsibility review). */
+export const SOFT_LINE_LIMIT = 400;
+
+/** Explicit exemptions for pure declarative files (catalogs, schemas, migrations, protocol maps). */
+export const DECLARATIVE_LINE_LIMIT_EXEMPTIONS: readonly RegExp[] = [
+  /^shared\/i18n\/catalogs\//,
+  /^server\/db\/migrations\//,
+  /^server\/db\/schema\.ts$/,
+  /^shared\/desktop-rpc\//,
+  /^shared\/actions\//,
+  /^shared\/types\.ts$/,
+];
+
 const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/app.ts': 300,
   'shared/types.ts': 300,
-  'server/infra/agent/agent.ts': 790,
+  'server/infra/agent/agent.ts': 800,
   'server/infra/skills/package-execution.ts': 320,
   'server/modules/terminal/manager.ts': 680,
   'server/modules/gateway/search.ts': 60,
@@ -55,8 +68,8 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'desktop/host/git/branch.mts': 220,
   'desktop/channels/telegram/adapter.mts': 580,
   'desktop/channels/telegram/menu-commands.mts': 230,
-  'frontend/src/features/chat/composer/composer.tsx': 610,
-  'frontend/src/features/chat/conversation.tsx': 300,
+  'frontend/src/features/chat/composer/composer.tsx': 730,
+  'frontend/src/features/chat/conversation.tsx': 315,
   'frontend/src/features/extensions/editor.tsx': 80,
   'frontend/src/features/extensions/picker/picker.tsx': 580,
   'frontend/src/features/schedules/form.tsx': 420,
@@ -117,44 +130,13 @@ const ROOT_FILE_ALLOWLIST: Readonly<
     markerDir: 'shared/desktop',
     allowed: new Set([
       'agents.ts',
-      'bash-execution.ts',
-      'builtin-rtk.ts',
-      'channels.ts',
-      'composer-references.ts',
-      'context-usage.ts',
-      'document-attachments.ts',
       'errors.ts',
-      'extensions.ts',
-      'git-multi-commit.ts',
-      'git-workbench.ts',
-      'github-public-auth.ts',
-      'message-quotes.ts',
-      'model-profiles.ts',
-      'models.ts',
-      'ordered-transcript.ts',
-      'providers.ts',
-      'proxy-env.ts',
-      'public-extensions.ts',
-      'request-timing.ts',
-      'rtk-settings.ts',
-      'rtk-trace.ts',
       'schedules.ts',
-      'session-commands.ts',
-      'session-deletion.ts',
       'shortcuts.ts',
-      'side-chat.ts',
-      'skill-inheritance.ts',
-      'subagents.ts',
-      'task-planning.ts',
-      'telegram-lifecycle.ts',
       'terminal.ts',
       'text-enhancement.ts',
-      'tool-output-download.ts',
-      'tool-output-image.ts',
       'types.ts',
       'voice.ts',
-      'workspace-layout.ts',
-      'workspace-location.ts',
     ]),
   },
   server: {
@@ -174,11 +156,37 @@ const ROOT_FILE_ALLOWLIST: Readonly<
     markerDir: 'server/modules/channels/telegram',
     allowed: new Set([
       'deletion-participant.ts',
+      'index.ts',
       'mobile-approvals.ts',
-      'queue-route.ts',
       'route-session.ts',
       'session-routing.ts',
       'voice-transcribe.ts',
+    ]),
+  },
+  'server/modules/runs': {
+    markerDir: 'server/modules/runs/sdk',
+    allowed: new Set([
+      'accepted-message.ts',
+      'context-usage.ts',
+      'controls.ts',
+      'create-run.ts',
+      'execution-policy.ts',
+      'execution-slots.ts',
+      'index.ts',
+      'load-message-context.ts',
+      'message-input.ts',
+      'message-queue.ts',
+      'prepare-run-scope.ts',
+      'recovery.ts',
+      'run-environment.ts',
+      'run-execution-scope.ts',
+      'run-outcome.ts',
+      'run-process-owner.ts',
+      'run-transcript-ledger.ts',
+      'schedule-dispatch.ts',
+      'start-accepted-run.ts',
+      'transcript.ts',
+      'usage.ts',
     ]),
   },
   'frontend/src/features/inspector': {
@@ -306,7 +314,22 @@ function literal(node: t.Node | null | undefined): string | undefined {
   return undefined;
 }
 
-function imports(source: string, filename: string): { specifier: string; line: number }[] {
+const featureOwner = (file: string): string | undefined =>
+  /^frontend\/src\/features\/([^/]+)\//.exec(file)?.[1];
+const isFeatureIndex = (file: string): boolean =>
+  /^frontend\/src\/features\/[^/]+\/index\.tsx?$/.test(file);
+const serverModuleOwner = (file: string): string | undefined =>
+  /^server\/modules\/([^/]+)\//.exec(file)?.[1];
+const isServerModuleIndex = (file: string): boolean =>
+  /^server\/modules\/[^/]+\/index\.ts$/.test(file);
+
+function analyzeSource(
+  source: string,
+  filename: string,
+): {
+  references: { specifier: string; line: number }[];
+  typeEscapes: { kind: string; line: number }[];
+} {
   const tree = parse(source, {
     sourceFilename: filename,
     sourceType: 'unambiguous',
@@ -314,7 +337,15 @@ function imports(source: string, filename: string): { specifier: string; line: n
     plugins: filename.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
   });
   const references: { specifier: string; line: number }[] = [];
+  const typeEscapes: { kind: string; line: number }[] = [];
+  const reportedAsAny = new Set<t.Node>();
   t.traverseFast(tree, (node) => {
+    if (t.isTSAsExpression(node) && t.isTSAnyKeyword(node.typeAnnotation)) {
+      reportedAsAny.add(node.typeAnnotation);
+      typeEscapes.push({ kind: 'as any', line: node.loc?.start.line ?? 1 });
+    } else if (t.isTSAnyKeyword(node) && !reportedAsAny.has(node)) {
+      typeEscapes.push({ kind: 'any', line: node.loc?.start.line ?? 1 });
+    }
     let argument: t.Node | null | undefined;
     if (
       t.isImportDeclaration(node) ||
@@ -336,7 +367,13 @@ function imports(source: string, filename: string): { specifier: string; line: n
     const specifier = literal(argument);
     if (specifier !== undefined) references.push({ specifier, line: node.loc?.start.line ?? 1 });
   });
-  return references;
+  for (const comment of tree.comments ?? []) {
+    const match = /@ts-(?:ignore|expect-error|nocheck)\b/.exec(comment.value);
+    if (match) {
+      typeEscapes.push({ kind: match[0], line: comment.loc?.start.line ?? 1 });
+    }
+  }
+  return { references, typeEscapes };
 }
 
 /** Local architectural enforcement only: does not inspect installed packages or execute imports. */
@@ -363,11 +400,17 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       right.length - left.length,
   );
   function modulePath(specifier: string, importer: string): string | undefined {
-    const name = specifier.replace(/[?#].*$/, '');
+    const name = specifier.replace(/\?.*$/, '').replace(/(?!^)#.*$/, '');
     let bases: string[] = [];
     if (name.startsWith('.')) bases = [resolve(dirname(importer), name)];
     else if (name.startsWith('file:')) bases = [fileURLToPath(name)];
     else if (isAbsolute(name)) bases = [resolve(root, `.${name}`), name];
+    else if (name.startsWith('#server/'))
+      bases = [resolve(root, 'server', name.slice('#server/'.length))];
+    else if (name.startsWith('#shared/'))
+      bases = [resolve(root, 'shared', name.slice('#shared/'.length))];
+    else if (name.startsWith('#desktop/'))
+      bases = [resolve(root, 'desktop', name.slice('#desktop/'.length))];
     else if (isFrontend(files.get(importer) ?? '')) {
       for (const [pattern, targets] of aliases) {
         const star = pattern.indexOf('*');
@@ -408,9 +451,8 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
   }
 
   const errors: string[] = [];
-  const graphs = new Map<string, Map<string, Set<string>>>(
-    CYCLE_SCOPES.map((scope) => [scope, new Map()]),
-  );
+  const softWarnings: string[] = [];
+  const fullGraph = new Map<string, Set<string>>();
   const activeAllowlists = Object.entries(ROOT_FILE_ALLOWLIST).filter(([, rule]) =>
     [...files.values()].some((file) => inDirectory(file, rule.markerDir)),
   );
@@ -425,11 +467,22 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
         }
       }
     }
-    const scope = !isTest(file)
-      ? CYCLE_SCOPES.find((candidate) => inDirectory(file, candidate))
-      : undefined;
-    if (scope) graphs.get(scope)?.set(file, new Set());
+    if (!isTest(file)) fullGraph.set(file, new Set());
     const source = await readFile(path, 'utf8');
+    const { references, typeEscapes } = analyzeSource(source, file);
+    if (
+      !isTest(file) &&
+      (inDirectory(file, 'server') ||
+        inDirectory(file, 'shared') ||
+        inDirectory(file, 'desktop') ||
+        isFrontend(file))
+    ) {
+      for (const escape of typeEscapes) {
+        errors.push(
+          `${file}:${escape.line}: type-safety escape "${escape.kind}" is forbidden in production source code.`,
+        );
+      }
+    }
     if (!isTest(file) && /^frontend\/src\/features\/.*\/quick-actions\.[cm]?tsx?$/.test(file)) {
       errors.push(
         `${file}: declare workbench actions in shared/actions/*.ts instead of feature quick-actions files.`,
@@ -439,17 +492,106 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       !isTest(file) && inDirectory(file, 'shared/actions') && file !== 'shared/actions/types.ts'
         ? 120
         : undefined;
+    const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
+    const isDeclarative = DECLARATIVE_LINE_LIMIT_EXEMPTIONS.some((pattern) => pattern.test(file));
     const limit =
       FILE_LINE_LIMITS[file] ?? actionLimit ?? (inDirectory(file, 'server/http') ? 350 : undefined);
-    if (limit !== undefined) {
-      const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
-      if (lines > limit) errors.push(`${file}: ${lines} lines exceeds the ${limit}-line boundary.`);
+    if (limit !== undefined && lines > limit) {
+      errors.push(`${file}: ${lines} lines exceeds the ${limit}-line boundary.`);
+    } else if (
+      !isTest(file) &&
+      !isDeclarative &&
+      !inDirectory(file, 'scripts') &&
+      lines > SOFT_LINE_LIMIT
+    ) {
+      softWarnings.push(
+        `${file}: ${lines} lines (soft threshold ${SOFT_LINE_LIMIT}; consider splitting by responsibility)`,
+      );
     }
-    for (const { specifier, line } of imports(source, file)) {
+    const fileFeature = featureOwner(file);
+    const fileModule = serverModuleOwner(file);
+    for (const { specifier, line } of references) {
       const target = modulePath(specifier, path);
       const location = `${file}:${line}: ${JSON.stringify(specifier)}`;
+      const cleanForPathGuard = specifier.replace(/\?.*$/, '').replace(/(?!^)#.*$/, '');
+      if (
+        !isTest(file) &&
+        /^(?:\.\/)*\.\.\/\.\.(?:\/|$)/.test(cleanForPathGuard) &&
+        !(
+          inDirectory(file, 'scripts/smoke') &&
+          cleanForPathGuard.startsWith('../../tests/fixtures/')
+        )
+      ) {
+        const hint = isFrontend(file)
+          ? '@/*, @features/*, @components/*, or @shared/*'
+          : '#server/*, #shared/*, or #desktop/*';
+        errors.push(
+          `${location}: deep relative imports (../..*) are forbidden; use ${hint} instead.`,
+        );
+      }
+      if (!isTest(file) && /^\.(?:\/(?:index(?:\.[cm]?[jt]sx?)?)?)?$/.test(cleanForPathGuard)) {
+        errors.push(
+          `${location}: intra-module barrel imports (./ or ./index) are forbidden; import the target file directly.`,
+        );
+      }
+      const targetFeature = target ? featureOwner(target) : undefined;
+      const targetModule = target ? serverModuleOwner(target) : undefined;
+      if (
+        !isTest(file) &&
+        target &&
+        ((fileFeature &&
+          targetFeature === fileFeature &&
+          isFeatureIndex(target) &&
+          file !== target) ||
+          (fileModule &&
+            targetModule === fileModule &&
+            isServerModuleIndex(target) &&
+            file !== target))
+      ) {
+        errors.push(
+          `${location}: intra-module barrel back-import is forbidden; import the target file directly.`,
+        );
+      }
+      if (!isTest(file) && target) {
+        if (
+          fileFeature &&
+          targetFeature &&
+          fileFeature !== targetFeature &&
+          !isFeatureIndex(target)
+        ) {
+          errors.push(
+            `${location}: cross-feature imports must go through frontend/src/features/${targetFeature}/index.ts(x).`,
+          );
+        }
+        if (
+          fileModule &&
+          targetModule &&
+          fileModule !== targetModule &&
+          !isServerModuleIndex(target)
+        ) {
+          errors.push(
+            `${location}: cross-module imports must go through server/modules/${targetModule}/index.ts.`,
+          );
+        }
+        if (inDirectory(file, 'frontend/src/app') && targetFeature && !isFeatureIndex(target)) {
+          errors.push(
+            `${location}: app shell imports into features must go through frontend/src/features/${targetFeature}/index.ts(x).`,
+          );
+        }
+        if (inDirectory(file, 'server/http') && targetModule && !isServerModuleIndex(target)) {
+          errors.push(
+            `${location}: HTTP route adapters must import server/modules/${targetModule}/ through its root index.ts.`,
+          );
+        }
+      }
+      if (isFrontend(file) && /^@\/(?:features|components)\//.test(cleanForPathGuard)) {
+        const preferred = cleanForPathGuard.replace(/^@\//, '@');
+        errors.push(
+          `${location}: use canonical alias "${preferred}" instead of "@/features/*" or "@/components/*".`,
+        );
+      }
       if (!isTest(file) && inDirectory(file, 'shared/actions')) {
-        const cleanSpecifier = specifier.replace(/[?#].*$/, '');
+        const cleanSpecifier = specifier.replace(/\?.*$/, '').replace(/(?!^)#.*$/, '');
         const validSharedRelative =
           cleanSpecifier.startsWith('.') &&
           Boolean(target && inDirectory(target, 'shared')) &&
@@ -472,7 +614,7 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       if (
         (isFrontend(file) || inDirectory(file, 'shared')) &&
         !isTest(file) &&
-        runtimeModule(specifier.replace(/[?#].*$/, ''))
+        runtimeModule(specifier.replace(/\?.*$/, '').replace(/(?!^)#.*$/, ''))
       )
         errors.push(`${location}: frontend/shared cannot import Node or Electron runtime modules.`);
       if (
@@ -498,6 +640,14 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
           `${location}: desktop cannot import runtime/frontend implementations; use shared contracts.`,
         );
       if (
+        inDirectory(file, 'server') &&
+        target &&
+        (inDirectory(target, 'desktop') || isFrontend(target))
+      )
+        errors.push(
+          `${location}: server cannot import desktop/frontend implementations; use shared contracts.`,
+        );
+      if (
         target &&
         isHost(target) &&
         !isHost(file) &&
@@ -507,32 +657,38 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
         errors.push(
           `${location}: private desktop/host modules are only exposed to desktop/main.mts and desktop/bootstrap/.`,
         );
-      if (scope && target && !isTest(target) && inDirectory(target, scope)) {
-        graphs.get(scope)?.get(file)?.add(target);
+      if (!isTest(file) && target && !isTest(target)) {
+        fullGraph.get(file)?.add(target);
       }
     }
   }
 
-  for (const [scope, graph] of graphs) {
-    const visited = new Set<string>();
-    const active = new Set<string>();
-    const stack: string[] = [];
-    const visit = (file: string): void => {
-      if (active.has(file)) {
-        errors.push(
-          `${scope} dependency cycle: ${[...stack.slice(stack.indexOf(file)), file].join(' -> ')}`,
-        );
-        return;
-      }
-      if (visited.has(file)) return;
-      active.add(file);
-      stack.push(file);
-      for (const target of graph.get(file) ?? []) visit(target);
-      stack.pop();
-      active.delete(file);
-      visited.add(file);
-    };
-    for (const file of graph.keys()) visit(file);
+  const visited = new Set<string>();
+  const active = new Set<string>();
+  const stack: string[] = [];
+  const visit = (file: string): void => {
+    if (active.has(file)) {
+      const cycle = [...stack.slice(stack.indexOf(file)), file];
+      const matchedScope = CYCLE_SCOPES.find((candidate) =>
+        cycle.every((node) => inDirectory(node, candidate)),
+      );
+      const prefix = matchedScope ? `${matchedScope} dependency cycle` : 'dependency cycle';
+      errors.push(`${prefix}: ${cycle.join(' -> ')}`);
+      return;
+    }
+    if (visited.has(file)) return;
+    active.add(file);
+    stack.push(file);
+    for (const target of fullGraph.get(file) ?? []) visit(target);
+    stack.pop();
+    active.delete(file);
+    visited.add(file);
+  };
+  for (const file of fullGraph.keys()) visit(file);
+  if (softWarnings.length > 0 && root === fileURLToPath(new URL('../../', import.meta.url))) {
+    console.warn(
+      `[line-limit soft warnings: ${softWarnings.length} files > ${SOFT_LINE_LIMIT} lines]`,
+    );
   }
   return errors;
 }

@@ -13,7 +13,7 @@ import {
   browserDownloadPreviewMaxBytes,
   browserDownloadPreviewMime,
   type DesktopBrowserDownload,
-} from '../../shared/desktop/browser.js';
+} from '#shared/desktop/browser.js';
 
 interface Transfer {
   projectId: string;

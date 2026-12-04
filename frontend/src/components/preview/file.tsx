@@ -3,9 +3,9 @@
  * @implementation 按来源及可选文件 ID 构造预览数据，注册适用插件，支持可选失败回调，并在 Markdown 中单独展示结构化元数据。
  * @updated 2026-11-21T00:00:00+08:00
  */
-import { useUiTranslation, getTranslator } from '@/i18n';
+import { useUiTranslation } from '@/i18n';
 import { useMemo, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { Markdown } from '@atelier/markdown';
 import '@atelier/markdown/style.css';
 import { readMarkdownFrontmatter } from '../markdown-frontmatter';
@@ -14,16 +14,9 @@ import {
   LocaleProvider,
   zhCN,
   enUS,
-  createPreviewPluginRegistry,
-  csvPlugin,
-  imagePlugin,
-  markdownPlugin,
-  sourceCodePlugin,
-  textPlugin,
   type FileInfo,
   type PreviewError,
 } from '@lamberl-lee/file-preview';
-import { pdfPlugin } from '@lamberl-lee/file-preview/plugins/pdf';
 import '@lamberl-lee/file-preview/styles/index.css';
 import { previewRegistry, toFileInfo, type PreviewFile } from './file-utils';
 

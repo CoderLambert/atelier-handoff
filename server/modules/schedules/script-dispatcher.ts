@@ -9,7 +9,7 @@ import {
   type ScheduledTask,
   type ScheduledTaskRun,
   type ScheduleRunTriggerKind,
-} from '../../../shared/schedules.js';
+} from '#shared/schedules.js';
 import { nextScheduleRevision } from './revision.js';
 import {
   advanceTaskAfterOccurrence,

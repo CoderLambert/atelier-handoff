@@ -9,10 +9,10 @@ import type {
   GitCommitRequest,
   GitFileDiscardRequest,
   GitFileIndexRequest,
-} from '../../../../shared/git-workbench.js';
-import type { Project } from '../../../../shared/types.js';
-import { resolveEffectiveModelRoute } from '../../providers/resolver.js';
-import type { GatewayService } from '../../gateway/service.js';
+} from '#shared/git/git-workbench.js';
+import type { Project } from '#shared/types.js';
+import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
+import type { GatewayService } from '#server/modules/gateway/index.js';
 import { suggestCommitMessage } from '../commit-suggestion.js';
 import type { DevelopmentWorktrees } from '../development-worktrees.js';
 import { discardGitFiles } from '../git-file-discard.js';

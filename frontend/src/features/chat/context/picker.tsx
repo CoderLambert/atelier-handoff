@@ -8,8 +8,8 @@ import { lazy, Suspense, useState } from 'react';
 import { ArrowLeft, ArrowUp, Check, ChevronRight, File, Folder } from 'lucide-react';
 import { useProjectFiles } from '@/use-query/projects/use-project-files';
 import { useProjectFile } from '@/use-query/projects/use-project-file';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
 import {
   Dialog,
   DialogContent,
@@ -17,9 +17,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 
-const FilePreview = lazy(() => import('@/components/preview/file'));
+const FilePreview = lazy(() => import('@components/preview/file'));
 
 export function ContextPicker({
   projectId,

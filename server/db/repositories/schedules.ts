@@ -6,7 +6,7 @@
 import type { z } from 'zod';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, notInArray, or } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   SCHEDULE_HISTORY_LIMIT,
   scheduledTaskRunSchema,
@@ -16,7 +16,7 @@ import {
   type ScheduledTaskRun,
   type ScheduleExecutorKind,
   type ScheduleStatus,
-} from '../../../shared/schedules.js';
+} from '#shared/schedules.js';
 import { scheduledTaskRuns, scheduledTasks } from '../schema/schedules.js';
 
 type TaskRow = typeof scheduledTasks.$inferSelect;
@@ -125,7 +125,10 @@ function toTaskRun(row: RunRow): ScheduledTaskRun {
     stderr: row.stderr ?? null,
     outputTruncated: Boolean(row.outputTruncated),
     outputHash: row.outputHash ?? null,
-    outputChanged: row.outputChanged === null || row.outputChanged === undefined ? null : Boolean(row.outputChanged),
+    outputChanged:
+      row.outputChanged === null || row.outputChanged === undefined
+        ? null
+        : Boolean(row.outputChanged),
     idempotencyKey: row.idempotencyKey ?? null,
     triggerSource: row.triggerSource ?? null,
     chainDepth: row.chainDepth ?? 0,
@@ -389,8 +392,7 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
         stderr: record.stderr,
         outputTruncated: record.outputTruncated ? 1 : 0,
         outputHash: record.outputHash,
-        outputChanged:
-          record.outputChanged === null ? null : record.outputChanged ? 1 : 0,
+        outputChanged: record.outputChanged === null ? null : record.outputChanged ? 1 : 0,
         idempotencyKey: record.idempotencyKey,
         triggerSource: record.triggerSource,
         chainDepth: record.chainDepth,
@@ -449,10 +451,7 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
     return row ? toTaskRun(row) : undefined;
   }
 
-  function findLastSuccessfulOutputHash(
-    taskId: string,
-    excludeRunId?: string,
-  ): string | null {
+  function findLastSuccessfulOutputHash(taskId: string, excludeRunId?: string): string | null {
     const conditions = [
       eq(scheduledTaskRuns.taskId, taskId),
       eq(scheduledTaskRuns.status, 'completed'),

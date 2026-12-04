@@ -4,16 +4,16 @@
  * @updated 2026-11-27T21:40:00+08:00
  */
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { gatewayToken } from '../gateway/search.js';
+import { gatewayToken } from '#server/modules/gateway/index.js';
 import {
   MAX_MULTI_COMMIT_GROUPS,
   type MultiCommitAnalysis,
   type MultiCommitGroup,
   type MultiCommitProgress,
   type MultiCommitUnit,
-} from '../../../shared/git-multi-commit.js';
-import type { UiLocale } from '../../../shared/i18n/locale.js';
-import { AppError, type AppConfig } from '../../../shared/types.js';
+} from '#shared/git/git-multi-commit.js';
+import type { UiLocale } from '#shared/i18n/locale.js';
+import { AppError, type AppConfig } from '#shared/types.js';
 import {
   commitPlanLimits,
   suggestCommitPlan,

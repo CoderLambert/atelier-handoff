@@ -3,7 +3,7 @@
  * @implementation 原生目录选择交给桌面宿主，全局默认与项目覆盖使用查询缓存。
  * @updated 2026-11-29T12:00:00+08:00
  */
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useVimiumSettings } from '@/use-query/browser/use-vimium-settings';
 

@@ -16,17 +16,17 @@ import {
   type ChannelSessionMessage,
   type ChannelSessionResolve,
   type ChannelSessionTarget,
-} from '../../../shared/channels.js';
+} from '#shared/channels/channels.js';
 import { z } from 'zod';
-import { resolveRunScope, runScopeSchema, type RunScope } from '../../../shared/run/scope.js';
-import { AppError, now, type Session } from '../../../shared/types.js';
-import type { AgentProfiles } from '../../infra/agent/profiles.js';
-import { resolveProjectPath } from '../../infra/attachments/files.js';
-import type { Store } from '../../store.js';
-import type { RunControls } from '../runs/controls.js';
-import type { StartRun } from '../runs/create-run.js';
-import { assertNativeExecution } from '../runs/execution-policy.js';
-import type { SessionLifecycle } from '../sessions/lifecycle.js';
+import { resolveRunScope, runScopeSchema, type RunScope } from '#shared/run/scope.js';
+import { AppError, now, type Session } from '#shared/types.js';
+import type { AgentProfiles } from '#server/infra/agent/profiles.js';
+import { resolveProjectPath } from '#server/infra/attachments/files.js';
+import type { Store } from '#server/store.js';
+import type { RunControls } from '#server/modules/runs/index.js';
+import type { StartRun } from '#server/modules/runs/index.js';
+import { assertNativeExecution } from '#server/modules/runs/index.js';
+import type { SessionLifecycle } from '#server/modules/sessions/index.js';
 import {
   activeChannelSession,
   channelProject,
@@ -195,7 +195,8 @@ export function createChannelSessionRouting(
     if (!saved) throw new Error('Channel session route was not saved.');
     const route: ChannelSessionMapping = saved;
     stopPriorRun(previous);
-    if (draftSyncedSessionId) store.event('session-' + draftSyncedSessionId, draftSyncedSessionId, 'session.updated', {});
+    if (draftSyncedSessionId)
+      store.event('session-' + draftSyncedSessionId, draftSyncedSessionId, 'session.updated', {});
     store.event('channel-' + bindingId, '', 'channel.session.changed', { channel });
     return route;
   }

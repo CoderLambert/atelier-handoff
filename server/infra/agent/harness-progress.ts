@@ -3,7 +3,7 @@
  * @implementation 复用无状态 tool-evidence 投影按执行者跟踪重复结果、重复失败与前台 Bash 重复输出，并维护反馈投递冷却。
  * @updated 2026-11-27T19:48:00+08:00
  */
-import type { Run, ToolCall } from '../../../shared/types.js';
+import type { Run, ToolCall } from '#shared/types.js';
 import {
   asRecord,
   boundedProgressHints,

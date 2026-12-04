@@ -3,7 +3,7 @@
  * @implementation 将进程清理、取消原因、SDK 回执和失败信息转换为持久化终态与诊断字段。
  * @updated 2026-11-27T18:09:00+08:00
  */
-import type { RunStatus } from '../../../shared/types.js';
+import type { RunStatus } from '#shared/types.js';
 
 export type RunCancelReason = 'user' | 'timeout' | 'shutdown' | 'route-changed';
 

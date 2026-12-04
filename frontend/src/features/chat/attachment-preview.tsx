@@ -11,10 +11,10 @@ import {
   DialogDescription,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
-import { ErrorNotice, Loading, formatBytes } from '@/features/inspector/shared';
+} from '@components/ui/dialog';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
+import { ErrorNotice, Loading, formatBytes } from '@features/inspector';
 import {
   attachmentContentUrl,
   attachmentDownloadUrl,
@@ -24,7 +24,7 @@ import {
 import { useAttachmentDocumentPreview } from '@/use-query/attachments/use-attachment-document-preview';
 import type { Attachment } from '@shared/types';
 
-const FilePreview = lazy(() => import('@/components/preview/file'));
+const FilePreview = lazy(() => import('@components/preview/file'));
 
 class PreviewBoundary extends Component<
   { children: ReactNode; fallback: ReactNode },

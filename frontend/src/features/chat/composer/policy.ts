@@ -10,7 +10,7 @@ import {
   messageQuoteLimit,
   messageQuotesSchema,
   type MessageQuote,
-} from '@shared/message-quotes';
+} from '@shared/sessions/message-quotes';
 import {
   activeStatuses,
   attachmentImageMime,

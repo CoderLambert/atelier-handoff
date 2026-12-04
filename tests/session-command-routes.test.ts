@@ -11,13 +11,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
-import { channelAssistantProjectId } from '../shared/channels.js';
+import { channelAssistantProjectId } from '../shared/channels/channels.js';
 import { desktopPairingHeader } from '../shared/desktop/host.js';
 import {
   parseSessionCommand,
   planRevisionDetailSchema,
   sessionPlanModeSchema,
-} from '../shared/session-commands.js';
+} from '../shared/sessions/session-commands.js';
 import { emptyDraft, now } from '../shared/types.js';
 import { createApp } from '../server/app.js';
 import {
@@ -27,7 +27,7 @@ import {
   endLivePlan,
   livePlanReviewTimeoutMs,
   livePlanTitle,
-} from '../server/modules/runs/live-plan-review.js';
+} from '../server/modules/runs/plan/live-review.js';
 import { Store } from '../server/store.js';
 
 const runReceipt = z.object({ run: z.object({ id: z.uuid() }) });

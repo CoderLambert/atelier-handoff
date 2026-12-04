@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { LoaderCircle, Shield } from 'lucide-react';
 import type { Run, RunEvent, ToolCall } from '@shared/types';
-import type { Subagent } from '@shared/subagents';
+import type { Subagent } from '@shared/run/subagents';
 import { useUiTranslation } from '@/i18n';
 import { formatDate, formatDuration } from '@/utils/format';
 import { deriveRunStage } from './stage';

@@ -11,7 +11,7 @@ import {
   type TelegramDeliveryRequest,
   type TelegramDeliveryResult,
   type TelegramTransport,
-} from '../../../shared/telegram-lifecycle.js';
+} from '#shared/channels/telegram-lifecycle.js';
 import { ChannelRuntimeError } from '../runtime-error.mjs';
 
 export interface TelegramDeliveryClient {

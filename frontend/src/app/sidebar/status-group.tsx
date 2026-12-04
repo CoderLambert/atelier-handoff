@@ -25,7 +25,7 @@ import {
   sortSessionNodes,
   type DropPosition,
   type SidebarSessionSort,
-} from '@/features/sidebar/sidebar-preferences';
+} from '@features/sidebar';
 import type { SessionStatusBucket, StatusSessionGroup } from '../session/tree';
 import { SidebarSessionGroupBody } from './session-group-body';
 import type { SessionAction } from './session-menu';

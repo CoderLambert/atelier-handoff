@@ -9,19 +9,19 @@ import {
   multiCommitRevisionRequest,
   multiCommitSubmit,
   multiCommitValidate,
-} from '../../../shared/git-multi-commit.js';
-import type { Project } from '../../../shared/types.js';
+} from '#shared/git/git-multi-commit.js';
+import type { Project } from '#shared/types.js';
 import {
   prepareCommitPlanDraft,
   type CommitPlanDraftDependencies,
-} from '../../modules/git/commit-plan/draft.js';
+} from '#server/modules/git/index.js';
 import {
   executeWorktreeCommitPlan,
   previewWorktreeCommitPlan,
   resolveWorktreeCommitPlan,
   type CommitPlanStore,
-} from '../../modules/git/commit-plan/operations.js';
-import type { DevelopmentWorktrees } from '../../modules/git/development-worktrees.js';
+} from '#server/modules/git/index.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';

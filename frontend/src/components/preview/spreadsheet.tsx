@@ -11,7 +11,7 @@ import {
   PreviewError,
   type FileInfo,
 } from '@lamberl-lee/file-preview';
-import { documentPreviewBytes } from '@shared/document-attachments';
+import { documentPreviewBytes } from '@shared/sessions/document-attachments';
 import { Button } from '../ui/button';
 import {
   Select,
@@ -21,15 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../ui/select';
-import type {
-  SpreadsheetErrorCode,
-  SpreadsheetSheet,
-  SpreadsheetWorkerResponse,
-} from './spreadsheet.worker';
 import {
   columnLabel,
-  isRecord,
-  isSheet,
   isWorkerResponse,
   workerErrorKeys,
   type PreviewState,

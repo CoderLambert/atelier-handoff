@@ -3,17 +3,17 @@
  * @implementation 按全局 AppConfig.voiceStt（自动 / Gemini / OpenAI 兼容 Whisper）解析端点与密钥，仅允许绑定实现了对应音频协议的模型提供商，支持复用已有模型提供商或独立 0600 密钥，并提供连通性探测与可用提供商清单。
  * @updated 2026-12-03T23:50:00+08:00
  */
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import type {
   AppConfig,
   ProviderEndpoint,
   VoiceSttConfig,
   VoiceSttProtocol,
   VoiceSttTestResult,
-} from '../../../shared/types.js';
-import type { Store } from '../../store.js';
-import { resolveProviderToken } from '../providers/resolver.js';
-import { getStoredProviderSecret, VOICE_STT_SECRET_KEY } from '../providers/secret-store.js';
+} from '#shared/types.js';
+import type { Store } from '#server/store.js';
+import { resolveProviderToken } from '#server/modules/providers/index.js';
+import { getStoredProviderSecret, VOICE_STT_SECRET_KEY } from '#server/modules/providers/index.js';
 
 export interface VoiceTranscribeInput {
   audioBase64: string;

@@ -4,7 +4,7 @@
  * @updated 2026-11-22T16:22:55+08:00
  */
 import { getTranslator } from '@/i18n';
-import type { Draft, Run } from '@shared/types';
+import type { Draft } from '@shared/types';
 
 export type ComposerMode = 'readonly' | 'edit' | 'automatic' | 'native';
 export function composerMode(
@@ -35,9 +35,4 @@ export function parseSearchChargeLimit(value: string): number | undefined {
   return limit;
 }
 
-export function runModeLabel(run: Run): string {
-  const t = getTranslator('chat');
-  if (run.executor === 'native-v1') return t('mode.native');
-  if (run.approvalMode === 'automatic') return t('mode.automatic');
-  return run.mode === 'edit' ? t('mode.controlledRun') : t('mode.readonly');
-}
+export { runModeLabel } from '@/utils/run-mode';

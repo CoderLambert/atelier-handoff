@@ -1,7 +1,7 @@
 /**
  * @file 验证原生 SDK transcript 分支的隔离、安装和独立续接。
  * @implementation 使用临时数据、真实锁定 SDK 和回环模型夹具，覆盖消息截断、UUID 重映射、源目录移除及编译后的 helper。
- * @updated 2026-11-21T22:00:00+08:00
+ * @updated 2026-12-04T05:50:00-06:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -351,7 +351,13 @@ test('compiled runtime uses its .js fork worker with local Node and packaged SDK
       format: 'esm',
       target: 'node24',
     });
-    await writeFile(join(runtime, 'package.json'), '{"type":"module"}');
+    await writeFile(
+      join(runtime, 'package.json'),
+      JSON.stringify({
+        type: 'module',
+        imports: { '#server/*': './server/*', '#shared/*': './shared/*' },
+      }),
+    );
     await symlink(join(repository, 'node_modules'), join(runtime, 'node_modules'), 'dir');
     const module: unknown = await import(
       pathToFileURL(join(runtime, 'server/modules/sessions/fork-sdk.js')).href

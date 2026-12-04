@@ -3,11 +3,11 @@
  * @implementation 通过统一模型目标解析器与 LlmClient 发送轻量提交建议请求，自动适配默认思考模型并校验截断状态。
  * @updated 2026-11-30T08:45:00-06:00
  */
-import { gitCommitMessage, type GitCommitDraft } from '../../../shared/git-workbench.js';
-import type { UiLocale } from '../../../shared/i18n/locale.js';
-import type { AppConfig } from '../../../shared/types.js';
-import { defaultLlmClient } from '../providers/llm-client.js';
-import { resolveModelTarget } from '../providers/resolver.js';
+import { gitCommitMessage, type GitCommitDraft } from '#shared/git/git-workbench.js';
+import type { UiLocale } from '#shared/i18n/locale.js';
+import type { AppConfig } from '#shared/types.js';
+import { defaultLlmClient } from '#server/modules/providers/index.js';
+import { resolveModelTarget } from '#server/modules/providers/index.js';
 
 export async function suggestCommitMessage(
   config: AppConfig,

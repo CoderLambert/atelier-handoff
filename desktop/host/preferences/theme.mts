@@ -9,10 +9,9 @@ import { join } from 'node:path';
 import {
   defaultUiTheme,
   desktopUiThemePreferenceSchema,
-  resolveUiTheme,
   uiThemeSchema,
   type UiTheme,
-} from '../../../shared/desktop/ui-theme.js';
+} from '#shared/desktop/ui-theme.js';
 
 export const desktopUiThemeFilename = 'ui-theme.json';
 const readTimeoutMs = 1_500;

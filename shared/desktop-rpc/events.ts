@@ -3,7 +3,11 @@
  * @implementation 复用既有浏览器状态、快捷键命令与消息通道推送的通道名与 Zod schema，提供静态事件白名单。
  * @updated 2026-12-03T22:38:00-06:00
  */
-import { channelStatusSchema, desktopChannelsIpc, pendingPairingSchema } from '../channels.js';
+import {
+  channelStatusSchema,
+  desktopChannelsIpc,
+  pendingPairingSchema,
+} from '../channels/channels.js';
 import { desktopBrowserChannels, desktopBrowserStateSchema } from '../desktop/browser.js';
 import { desktopShortcutChannels, desktopShortcutCommandSchema } from '../desktop/shortcuts.js';
 import { defineRpcEvent, type RpcEventName, type RpcEventPayload } from './types.js';

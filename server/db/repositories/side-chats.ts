@@ -10,8 +10,8 @@ import {
   type SideChatInfo,
   type SideChatMode,
   type SideChatRecord,
-} from '../../../shared/side-chat.js';
-import { AppError } from '../../../shared/errors.js';
+} from '#shared/sessions/side-chat.js';
+import { AppError } from '#shared/errors.js';
 import { decodeRecord, records } from '../mappers/session-records.js';
 import { sessions } from '../schema/session-snapshot.js';
 import { sessionDeletionMembers } from '../schema/session-deletion.js';

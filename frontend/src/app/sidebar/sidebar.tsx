@@ -6,8 +6,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { type Project, type RunStatus, type Session } from '@shared/types';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import {
   moveSidebarPinnedSession,
@@ -20,7 +20,7 @@ import {
   updateSidebarSessionOrder,
   useSidebarPreferences,
   type DropPosition,
-} from '@/features/sidebar/sidebar-preferences';
+} from '@features/sidebar';
 import { useActiveRuns } from '@/use-query/runs/use-active-runs';
 import { getEnabledSidebarNavItems } from '../navigation-registry';
 import { sessionSwitchItems } from '../session/switcher-model';

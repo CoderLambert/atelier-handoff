@@ -1,11 +1,12 @@
 /**
  * @file 显示已绑定的 Git 项目和添加本地仓库的入口。
  * @implementation 用可访问对话框容纳项目列表、目录表单和错误反馈。
- * @updated 2026-11-29T00:00:00+08:00
+ * @updated 2026-12-04T06:00:00-06:00
  */
+import './git.css';
 import { useId } from 'react';
 import { Check, FolderOpen } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -13,9 +14,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+} from '@components/ui/dialog';
+import { Field, FieldError, FieldLabel } from '@components/ui/field';
+import { Input } from '@components/ui/input';
 import { useUiTranslation } from '@/i18n';
 import type { Project } from '@shared/types';
 import { useGitRepositoryPicker } from './hooks/use-git-repository-picker';

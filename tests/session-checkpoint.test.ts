@@ -11,7 +11,7 @@ import {
   recentConversationContext,
   sessionCheckpointByteLimit,
   sessionRecoveryContext,
-} from '../server/modules/sessions/checkpoint.js';
+} from '../server/infra/agent/session-checkpoint.js';
 import { canReadToolOutput } from '../server/infra/tools/output-context.js';
 
 const stamp = '2026-11-22T00:00:00.000Z';

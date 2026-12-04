@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ScheduledTaskRun, ScheduleExecutorKind } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 
 type RunFilter = 'all' | 'changed' | 'failed';
@@ -197,7 +197,9 @@ export function ScheduleHistory({
             return (
               <li
                 key={entry.id}
-                className={expanded ? 'schedules-run-row schedules-run-row-open' : 'schedules-run-row'}
+                className={
+                  expanded ? 'schedules-run-row schedules-run-row-open' : 'schedules-run-row'
+                }
               >
                 <button
                   type="button"
@@ -337,9 +339,7 @@ export function ScheduleHistory({
                             ? 'schedules-run-inner-tab schedules-run-inner-tab-active'
                             : 'schedules-run-inner-tab'
                         }
-                        onClick={() =>
-                          setInnerTabs((prev) => ({ ...prev, [entry.id]: 'output' }))
-                        }
+                        onClick={() => setInnerTabs((prev) => ({ ...prev, [entry.id]: 'output' }))}
                       >
                         {t('history.tabOutput')}
                       </button>

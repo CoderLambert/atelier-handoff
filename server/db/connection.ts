@@ -57,17 +57,8 @@ import { applySessionConsumerCutover } from './migrations/apply-session-consumer
 import { applyScheduleScriptExecutor } from './migrations/apply-schedule-script-executor.js';
 import { applyScheduleTelegramChat } from './migrations/apply-schedule-telegram-chat.js';
 
-// The transitional Store only uses scalar bindings and ordinary row-object statements.
-type Scalar = string | number | bigint | Uint8Array | null;
-export interface LegacyDatabase {
-  prepare(source: string): {
-    get(...bindings: Scalar[]): Record<string, Scalar> | undefined;
-    all(...bindings: Scalar[]): Record<string, Scalar>[];
-    run(...bindings: Scalar[]): { changes: number; lastInsertRowid: number | bigint };
-  };
-  exec(source: string): unknown;
-  close(): void;
-}
+import type { LegacyDatabase } from './types.js';
+export type { LegacyDatabase };
 
 export const LATEST_SCHEMA_VERSION = 27;
 export type SchemaMigration = { version: number; apply: () => void };
@@ -112,7 +103,9 @@ export function openWorkbenchDatabase(path: string) {
       apply: () => {
         const execute = native.exec.bind(native);
         const taskCols = native.pragma('table_info(scheduled_tasks)') as Array<{ name?: string }>;
-        const runCols = native.pragma('table_info(scheduled_task_runs)') as Array<{ name?: string }>;
+        const runCols = native.pragma('table_info(scheduled_task_runs)') as Array<{
+          name?: string;
+        }>;
         if (
           taskCols.some((c) => c.name === 'executor_kind') &&
           runCols.some((c) => c.name === 'exit_code')

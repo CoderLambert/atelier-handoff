@@ -4,18 +4,18 @@
  * @updated 2026-12-02T23:32:00-06:00
  */
 import { randomUUID } from 'node:crypto';
-import { channelAssistantProjectId } from '../../../shared/channels.js';
-import type { GitRestoreRequest } from '../../../shared/git-workbench.js';
-import { AppError, emptyDraft, now, type Session } from '../../../shared/types.js';
-import type { AgentProfiles } from '../../infra/agent/profiles.js';
-import { resolveProjectPath } from '../../infra/attachments/files.js';
-import type { MessageQueue } from '../runs/message-queue.js';
+import { channelAssistantProjectId } from '#shared/channels/channels.js';
+import type { GitRestoreRequest } from '#shared/git/git-workbench.js';
+import { AppError, emptyDraft, now, type Session } from '#shared/types.js';
+import type { AgentProfiles } from '#server/infra/agent/profiles.js';
+import { resolveProjectPath } from '#server/infra/attachments/files.js';
+import type { MessageQueue } from '#server/modules/runs/index.js';
 import { publicSession, type SessionForks } from './forks.js';
-import type { Store } from '../../store.js';
-import type { DevelopmentWorktrees } from '../git/development-worktrees.js';
-import { requireConsumerWorkspace } from '../runs/consumer-scope.js';
-import { assertNativeExecution } from '../runs/execution-policy.js';
-import type { TerminalManager } from '../terminal/manager.js';
+import type { Store } from '#server/store.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
+import { requireConsumerWorkspace } from '#server/modules/runs/index.js';
+import { assertNativeExecution } from '#server/modules/runs/index.js';
+import type { TerminalManager } from '#server/modules/terminal/index.js';
 import type { SessionOperations } from './operations.js';
 
 interface SessionLifecycleOptions {
@@ -228,11 +228,11 @@ export function createSessionLifecycle({
     if (update.status === 'archived') onSessionArchived?.(id);
     const draftControlsChanged = Boolean(
       update.draft &&
-        (update.draft.model !== prior.draft.model ||
-          update.draft.effort !== prior.draft.effort ||
-          update.draft.mode !== prior.draft.mode ||
-          update.draft.executionPreference !== prior.draft.executionPreference ||
-          update.draft.approvalMode !== prior.draft.approvalMode),
+      (update.draft.model !== prior.draft.model ||
+        update.draft.effort !== prior.draft.effort ||
+        update.draft.mode !== prior.draft.mode ||
+        update.draft.executionPreference !== prior.draft.executionPreference ||
+        update.draft.approvalMode !== prior.draft.approvalMode),
     );
     if (!update.draft || draftControlsChanged)
       store.event('session-' + id, id, 'session.updated', {});

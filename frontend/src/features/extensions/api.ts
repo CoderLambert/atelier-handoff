@@ -5,7 +5,10 @@
  */
 import { ApiError } from '@/api/client';
 import { getTranslator, translateError } from '@/i18n';
-import { classifyExtensionDiagnostic, type ExtensionDiagnosticCode } from '@shared/extensions';
+import {
+  classifyExtensionDiagnostic,
+  type ExtensionDiagnosticCode,
+} from '@shared/extensions/extensions';
 import type { Extension, ExtensionSelection } from '@shared/types';
 
 export {
@@ -53,7 +56,7 @@ export type StartInstalledSkill = (
   selection: ExtensionSelection,
   editable: boolean,
 ) => Promise<void>;
-export type { PublicEntry } from '@shared/public-extensions';
+export type { PublicEntry } from '@shared/extensions/public-extensions';
 
 export const kinds: Record<ExtensionKind, string> = {
   get skill() {

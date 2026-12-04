@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SDKControlGetContextUsageResponse } from '@anthropic-ai/claude-agent-sdk';
-import { cacheHitRatio, contextStats } from '../shared/context-usage.js';
+import { cacheHitRatio, contextStats } from '../shared/run/context-usage.js';
 import { sampleContextUsage } from '../server/modules/runs/context-usage.js';
 
 const sdkContext: SDKControlGetContextUsageResponse = {

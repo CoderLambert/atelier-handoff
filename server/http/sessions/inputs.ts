@@ -4,12 +4,12 @@
  * @updated 2026-11-30T14:20:00+08:00
  */
 import { z } from 'zod';
-import { composerTextLimit, messageQuotesSchema } from '../../../shared/message-quotes.js';
-import { composerReferencesSchema } from '../../../shared/composer-references.js';
-import { reasoningEfforts } from '../../../shared/types.js';
-import { extensionSelections } from '../../infra/skills/extensions.js';
-import { gatewayModelId } from '../../modules/gateway/models.js';
-import { executorSchema } from '../../modules/runs/message-input.js';
+import { composerTextLimit, messageQuotesSchema } from '#shared/sessions/message-quotes.js';
+import { composerReferencesSchema } from '#shared/sessions/composer-references.js';
+import { reasoningEfforts } from '#shared/types.js';
+import { extensionSelections } from '#server/infra/skills/extensions.js';
+import { gatewayModelId } from '#server/modules/gateway/index.js';
+import { executorSchema } from '#server/modules/runs/index.js';
 
 const draftSchema = z
   .object({

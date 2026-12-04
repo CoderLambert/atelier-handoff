@@ -14,12 +14,12 @@ import type {
   GitSessionWorkspace,
   GitRestoreRequest,
   GitRetentionReason,
-} from '../../../shared/git-workbench.js';
-import { emptyDraft, type Project, type Run, type Session } from '../../../shared/types.js';
-import { AppError, now } from '../../../shared/errors.js';
-import { fingerprint } from '../../infra/attachments/files.js';
-import type { RunScope } from '../../../shared/run/scope.js';
-import type { Store } from '../../store.js';
+} from '#shared/git/git-workbench.js';
+import { emptyDraft, type Project, type Run, type Session } from '#shared/types.js';
+import { AppError, now } from '#shared/errors.js';
+import { fingerprint } from '#server/infra/attachments/files.js';
+import type { RunScope } from '#shared/run/scope.js';
+import type { Store } from '#server/store.js';
 import { fileIdentity, gitError, LocalGit } from './git-cli.js';
 import { readGitOverview, readGitStatus } from './git-reader.js';
 import {

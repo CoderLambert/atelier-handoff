@@ -9,7 +9,7 @@ import type { Snapshot } from '@/api/types';
 import type { Permission } from '@shared/types';
 import { RunInspectorDialogs } from './run-inspector-dialogs';
 import { ChevronRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { Loading, StatusBadge, isOperationPermission, permissionOperation } from './shared';
 
 export { ArtifactAction } from './artifacts/action';
@@ -92,3 +92,8 @@ function PermissionCard({ permission, onOpen }: { permission: Permission; onOpen
     </article>
   );
 }
+
+export * from './shared';
+export { ToolDetail } from './tools/detail';
+export * from './tools/detail-format';
+export { default as SettingsPage, type SettingsPageProps } from './settings/page';

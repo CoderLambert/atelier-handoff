@@ -4,8 +4,8 @@
  * @updated 2026-11-27T19:25:00+08:00
  */
 import type { Project, Session } from '@shared/types';
-import { initialWorkspaceLayout, type WorkspaceLayout } from '@shared/workspace-layout';
-import { isWorkspaceLocation, workspaceSessionId } from '@shared/workspace-location';
+import { initialWorkspaceLayout, type WorkspaceLayout } from '@shared/workspace/workspace-layout';
+import { isWorkspaceLocation, workspaceSessionId } from '@shared/workspace/workspace-location';
 import { sessionSwitchItems } from '../session/switcher-model';
 import type { Tab, View } from '../store';
 import type { SettingsSection } from '../types';

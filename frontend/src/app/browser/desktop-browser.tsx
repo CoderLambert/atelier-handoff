@@ -5,7 +5,7 @@
  */
 import { isDesktopBrowserExtensionsAvailable } from '@/desktop-rpc/browser-extensions';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -13,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useDesktopBrowserAccess } from '@/use-query/browser/use-desktop-browser-access';
 import { useUpdateDesktopBrowserAccess } from '@/use-query/browser/use-update-desktop-browser-access';
@@ -28,7 +28,7 @@ import {
   type DesktopBrowserAction as BrowserAction,
   type DesktopBrowserState as DesktopState,
 } from '@shared/desktop/browser';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 
 export function useDesktopBrowser(projectId: string | undefined) {
   const [state, setState] = useState<DesktopState>();

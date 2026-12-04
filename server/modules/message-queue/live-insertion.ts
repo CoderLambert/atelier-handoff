@@ -3,15 +3,15 @@
  * @implementation 对照冻结配置和当前工具范围；保持原 native runner 插入、派发、确认和失败释放回调。
  * @updated 2026-12-01T01:18:00-06:00
  */
-import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '../../../shared/run/scope.js';
-import { AppError, type AppConfig, type Run } from '../../../shared/types.js';
-import type { Runner } from '../../infra/agent/agent.js';
-import { resolveEffectiveModelRoute } from '../providers/resolver.js';
-import type { MessageQueue, PendingSessionMessage } from '../runs/message-queue.js';
-import type { Store } from '../../store.js';
-import type { GatewayService } from '../gateway/service.js';
-import { queuedIntent } from '../runs/message-input.js';
-import type { SkillScope } from '../skills/scope.js';
+import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '#shared/run/scope.js';
+import { AppError, type AppConfig, type Run } from '#shared/types.js';
+import type { Runner } from '#server/infra/agent/agent.js';
+import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
+import type { MessageQueue, PendingSessionMessage } from '#server/modules/runs/index.js';
+import type { Store } from '#server/store.js';
+import type { GatewayService } from '#server/modules/gateway/index.js';
+import { queuedIntent } from '#server/modules/runs/index.js';
+import type { SkillScope } from '#server/modules/skills/index.js';
 
 export function createLiveInsertion({
   store,

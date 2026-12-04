@@ -12,7 +12,7 @@ import {
   sdkInputIds,
   type AttachmentImages,
   type LiveInput,
-} from '../server/modules/runs/live-turn-coordinator.js';
+} from '../server/modules/runs/sdk/turn-coordinator.js';
 import { AppError } from '../shared/types.js';
 
 const sessionId = 'sdk-session';

@@ -4,7 +4,7 @@
  * @updated 2026-12-03T23:55:00-06:00
  */
 import { useCallback, useRef, useState } from 'react';
-import type { WorkspaceLayout } from '@shared/workspace-layout';
+import type { WorkspaceLayout } from '@shared/workspace/workspace-layout';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useUpdateWorkspaceLayout } from '@/use-query/settings/use-update-workspace-layout';
 import { useWorkspaceLayout } from '@/use-query/settings/use-workspace-layout';

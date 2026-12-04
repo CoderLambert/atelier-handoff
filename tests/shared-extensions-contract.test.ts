@@ -17,7 +17,7 @@ import {
   extensionInputSchema,
   isAbsoluteExecutablePath,
   validateExtensionInput,
-} from '../shared/extensions.js';
+} from '../shared/extensions/extensions.js';
 import * as compatTypes from '../shared/types.js';
 
 test('shared/errors has zero imports and shared/types retains compatibility re-exports', async () => {

@@ -4,7 +4,7 @@
  * @updated 2026-11-27T16:59:48+08:00
  */
 import type { getTranslator } from '@/i18n';
-import type { Subagent } from '@shared/subagents';
+import type { Subagent } from '@shared/run/subagents';
 import type { Run, RunEvent, ToolCall } from '@shared/types';
 
 type ChatTranslator = ReturnType<typeof getTranslator<'chat'>>;

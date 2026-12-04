@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { crc32 } from 'node:zlib';
 import { fromBuffer } from 'yauzl';
-import { AppError, type SkillPackage } from '../../../shared/types.js';
+import { AppError, type SkillPackage } from '#shared/types.js';
 
 export const skillPackageLimits = {
   archive: 8 * 1024 * 1024,

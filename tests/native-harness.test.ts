@@ -18,7 +18,10 @@ import { PermissionService } from '../server/infra/agent/permissions.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { emptyDraft, now, type Run } from '../shared/types.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
-import { hostEnvironment, projectInstructionContext } from '../server/infra/agent/native-harness.js';
+import {
+  hostEnvironment,
+  projectInstructionContext,
+} from '../server/infra/agent/native-harness.js';
 
 test('native tool environment takes the host PATH while pairing and service credentials stay with the runtime', () => {
   const env = hostEnvironment({

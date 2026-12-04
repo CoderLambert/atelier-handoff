@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ToolCall } from '../shared/types.js';
 import { NativeBashTasks } from '../server/infra/agent/native-bash.js';
-import { SdkTaskCoordinator } from '../server/modules/runs/sdk-task-coordinator.js';
-import { ProjectWrites, ToolInvocationGate } from '../server/modules/runs/tool-invocation-gate.js';
+import { SdkTaskCoordinator } from '../server/modules/runs/sdk/task-coordinator.js';
+import { ProjectWrites, ToolInvocationGate } from '../server/modules/runs/tools/invocation-gate.js';
 import { SubagentRun } from '../server/infra/agent/subagent-run.js';
 import {
   checkpointReference,

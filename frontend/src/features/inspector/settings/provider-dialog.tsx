@@ -6,8 +6,8 @@
 import type { FormEvent } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { ProviderAuthScheme, ProviderDiscoveryMode, ProviderProtocol } from '@shared/types';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -15,8 +15,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+} from '@components/ui/dialog';
+import { Input } from '@components/ui/input';
 import {
   Select,
   SelectContent,
@@ -24,7 +24,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
 import { draftFromPreset, slugifyProviderId, type ProviderDraft } from '../provider-presets';
 

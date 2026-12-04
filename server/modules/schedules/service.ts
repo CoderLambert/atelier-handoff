@@ -4,7 +4,7 @@
  * @updated 2026-12-02T08:15:00-06:00
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   SCHEDULE_SCRIPT_DEFAULT_TIMEOUT_MS,
   SCHEDULE_SCRIPT_MAX_TIMEOUT_MS,
@@ -17,10 +17,10 @@ import {
   type ScheduledTask,
   type ScheduledTaskRun,
   type ScheduleStatus,
-} from '../../../shared/schedules.js';
-import type { AgentProfiles } from '../../infra/agent/profiles.js';
-import type { Store } from '../../store.js';
-import type { ConsumerScopeStore } from '../runs/consumer-scope.js';
+} from '#shared/schedules.js';
+import type { AgentProfiles } from '#server/infra/agent/profiles.js';
+import type { Store } from '#server/store.js';
+import type { ConsumerScopeStore } from '#server/modules/runs/index.js';
 import { nextScheduleRevision } from './revision.js';
 import { resolveScriptCwd } from './script-runner.js';
 import { requireScheduleTarget } from './target.js';
@@ -219,9 +219,9 @@ export function createScheduleService({
     const timeZone = validateTimeZone(input.timeZone ?? resolveSystemTimeZone());
 
     const isScript = executorKind === 'script';
-    const scriptCwd = isScript ? (input.scriptCwd?.trim() || null) : null;
+    const scriptCwd = isScript ? input.scriptCwd?.trim() || null : null;
     const scriptEnvPolicy = input.scriptEnvPolicy;
-    const callbackTaskId = isScript ? (input.callbackTaskId?.trim() || null) : null;
+    const callbackTaskId = isScript ? input.callbackTaskId?.trim() || null : null;
     const callbackCondition =
       isScript && (callbackTaskId || input.notifyTelegram)
         ? (input.callbackCondition ?? 'on_error')
@@ -361,18 +361,18 @@ export function createScheduleService({
         patch.notifyTelegram !== undefined ? patch.notifyTelegram : current.notifyTelegram;
       const nextNotifyTelegramChatId =
         patch.notifyTelegramChatId !== undefined
-          ? (patch.notifyTelegramChatId?.trim() || null)
+          ? patch.notifyTelegramChatId?.trim() || null
           : current.notifyTelegramChatId;
       let nextTimeoutMs = patch.timeoutMs !== undefined ? patch.timeoutMs : current.timeoutMs;
 
       if (isScript) {
         const project = store.get('projects', current.projectId);
         nextScriptCwd =
-          patch.scriptCwd !== undefined ? (patch.scriptCwd?.trim() || null) : current.scriptCwd;
+          patch.scriptCwd !== undefined ? patch.scriptCwd?.trim() || null : current.scriptCwd;
         nextScriptEnvPolicy = patch.scriptEnvPolicy ?? current.scriptEnvPolicy;
         nextCallbackTaskId =
           patch.callbackTaskId !== undefined
-            ? (patch.callbackTaskId?.trim() || null)
+            ? patch.callbackTaskId?.trim() || null
             : current.callbackTaskId;
         nextCallbackCondition =
           patch.callbackCondition !== undefined

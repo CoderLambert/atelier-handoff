@@ -5,7 +5,7 @@
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { AppError } from '../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 
 export function json(res: ServerResponse, data: unknown, status = 200): true {
   res.writeHead(status, {

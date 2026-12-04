@@ -9,7 +9,7 @@ import {
   type ModelRequestTiming,
   type RunRequestTiming,
   type SdkStreamTiming,
-} from '../../../shared/request-timing.js';
+} from '#shared/run/request-timing.js';
 
 type StreamEvent = SDKPartialAssistantMessage['event'];
 type OpenStream = Omit<SdkStreamTiming, 'durationMs' | 'outcome'> & {

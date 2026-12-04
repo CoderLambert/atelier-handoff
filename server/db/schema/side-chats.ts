@@ -4,7 +4,7 @@
  * @updated 2026-11-29T23:56:00+08:00
  */
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import type { SideChatInfo, SideChatMode } from '../../../shared/side-chat.js';
+import type { SideChatInfo, SideChatMode } from '#shared/sessions/side-chat.js';
 import { projects, sessions } from './session-snapshot.js';
 
 export const sideChats = sqliteTable(

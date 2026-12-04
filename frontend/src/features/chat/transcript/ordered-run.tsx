@@ -6,23 +6,18 @@
 import { memo, useId, useMemo, useState, type ReactNode } from 'react';
 import { ChevronRight, Sparkles } from 'lucide-react';
 import type { Permission, ToolCall } from '@shared/types';
-import { cn } from '@/components/ui/utils';
+import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
-import { Button } from '@/components/ui/button';
-import { ToolDetail } from '@/features/inspector/tools/detail';
-import { toolDisplayStatus, toolOutputView } from '@/features/inspector/tools/detail-format';
-import { SubagentProgress, groupRunWork } from '@/features/inspector';
+import { Button } from '@components/ui/button';
+import { ToolDetail } from '@features/inspector';
+import { toolDisplayStatus, toolOutputView } from '@features/inspector';
+import { SubagentProgress, groupRunWork } from '@features/inspector';
 import {
   parseScheduledTaskFromTool,
   ScheduledRunBanner,
   ScheduledTaskCard,
-} from '@/features/schedules/card';
-import {
-  ChatApproval,
-  MessageFooter,
-  RunEndSummary,
-  UserMessageBubble,
-} from './turn-parts';
+} from '@features/schedules';
+import { ChatApproval, MessageFooter, RunEndSummary, UserMessageBubble } from './turn-parts';
 import { areOrderedTurnPropsEqual, isActive, type OrderedTurnProps } from './turns';
 import { Markdown } from '../markdown';
 import { orderedTranscriptRows, type TranscriptRow } from './ordered-model';

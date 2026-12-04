@@ -4,8 +4,8 @@
  * @updated 2026-12-01T07:50:00-06:00
  */
 import { z } from 'zod';
-import { AppError } from '../../../../shared/errors.js';
-import { commandsAvailable, runCommand } from '../commands.js';
+import { AppError } from '#shared/errors.js';
+import { commandsAvailable, runCommand } from '#server/infra/tools/commands.js';
 import {
   applyText,
   listProjectFiles,
@@ -13,13 +13,13 @@ import {
   resolveProjectPath,
   searchProject,
   MAX_TEXT,
-} from '../../../infra/attachments/files.js';
-import { gatewaySearchArgs, searchGateway } from '../../gateway/search.js';
-import { fetchPublicWebPage, webFetchArgs } from '../../../infra/tools/web-fetch.js';
-import { canReadToolOutput } from '../../../infra/tools/output-context.js';
-import { searchToolOutput } from '../../../infra/tools/output-search.js';
-import { lookupWeather, weatherLocation } from '../../../infra/tools/weather.js';
-import { describeTaskPlanTool, taskPlanSteps } from '../task-plan-guidance.js';
+} from '#server/infra/attachments/files.js';
+import { gatewaySearchArgs, searchGateway } from '#server/modules/gateway/index.js';
+import { fetchPublicWebPage, webFetchArgs } from '#server/infra/tools/web-fetch.js';
+import { canReadToolOutput } from '#server/infra/tools/output-context.js';
+import { searchToolOutput } from '#server/infra/tools/output-search.js';
+import { lookupWeather, weatherLocation } from '#server/infra/tools/weather.js';
+import { describeTaskPlanTool, taskPlanSteps } from '../plan/guidance.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
 const READ_ONLY_LOCAL_ANNOTATIONS = {

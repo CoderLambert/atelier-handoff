@@ -6,8 +6,8 @@
 import { execFile } from 'node:child_process';
 import { delimiter, isAbsolute } from 'node:path';
 import { z } from 'zod';
-import { githubLogin } from '../../../shared/github-public-auth.js';
-import { AppError } from '../../../shared/errors.js';
+import { githubLogin } from '#shared/extensions/github-public-auth.js';
+import { AppError } from '#shared/errors.js';
 
 const ghError = () =>
   new AppError('GITHUB_LOGIN_REQUIRED', '请先通过 GitHub CLI 登录 github.com，再连接。', 401);

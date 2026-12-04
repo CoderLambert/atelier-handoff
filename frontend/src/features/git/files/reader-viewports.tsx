@@ -14,7 +14,7 @@ import {
   type RefObject,
 } from 'react';
 import { loadCodeHighlighter, Markdown, type HighlightResult } from '@atelier/markdown';
-import { readMarkdownFrontmatter } from '@/components/markdown-frontmatter';
+import { readMarkdownFrontmatter } from '@components/markdown-frontmatter';
 import { useUiTranslation } from '@/i18n';
 import { languageForPath } from '../diff';
 import type { GitReaderScroll } from './reader-helpers';

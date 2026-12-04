@@ -1,0 +1,73 @@
+/**
+ * @file 定义 Git 工作区外壳与会话工作树横幅的轻量首屏样式。
+ * @implementation 仅保留工作区壳层与 SessionWorktree 所需样式，将完整 Git 面板样式延后至懒加载分包。
+ * @updated 2026-12-04T06:00:00-06:00
+ */
+@layer components {
+  .git-board {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    background: var(--ui-card);
+    color: var(--ui-card-foreground);
+    container-type: inline-size;
+    outline: none;
+  }
+  .git-board-heading {
+    min-height: 52px;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-inline: 16px 12px;
+    border-block-end: 1px solid var(--ui-border-subtle);
+    background: color-mix(in srgb, var(--ui-background) 88%, var(--ui-card));
+  }
+  .git-board-heading .git-board-title {
+    min-width: 0;
+  }
+  .git-board-heading h2 {
+    flex: none;
+  }
+  .git-board-project {
+    min-width: 0;
+  }
+  .git-board-heading .git-board-actions {
+    flex: none;
+  }
+  .git-board-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .git-board-title svg {
+    width: var(--ui-icon-size);
+    height: var(--ui-icon-size);
+    flex: none;
+  }
+  .git-feedback {
+    padding: 16px;
+    display: grid;
+    gap: 8px;
+  }
+  .git-feedback button {
+    justify-self: start;
+  }
+  .git-restore-form {
+    display: grid;
+    gap: 16px;
+  }
+  .git-session-state {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-md);
+    padding: 8px 12px;
+    font-size: var(--text-sm);
+  }
+}

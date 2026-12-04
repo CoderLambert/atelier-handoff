@@ -10,11 +10,11 @@ import {
   type LivePlan,
   type LivePlanDecision,
   type LivePlanRevisionSummary,
-} from '@shared/session-commands';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
-import { Textarea } from '@/components/ui/textarea';
+} from '@shared/sessions/session-commands';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
+import { Field, FieldError, FieldLabel } from '@components/ui/field';
+import { Textarea } from '@components/ui/textarea';
 import { useUiTranslation } from '@/i18n';
 import { useDecidePlan } from '@/use-query/sessions/use-decide-plan';
 import type { OpenPlanPreview } from './preview-target';
@@ -163,7 +163,15 @@ function RevisionCard({
   const id = useId();
   const { revision, state, title } = item;
   const status = (
-    <Badge variant={state === 'approved' ? 'success' : state === 'review' || state === 'approving' ? 'info' : 'secondary'}>
+    <Badge
+      variant={
+        state === 'approved'
+          ? 'success'
+          : state === 'review' || state === 'approving'
+            ? 'info'
+            : 'secondary'
+      }
+    >
       {t(stateLabels[state])}
     </Badge>
   );
@@ -185,7 +193,9 @@ function RevisionCard({
         <span className="shrink-0 text-muted-foreground">
           {t('commands.revisionNumber', { number })}
         </span>
-        <span className="min-w-0 flex-1 truncate" title={title}>{title}</span>
+        <span className="min-w-0 flex-1 truncate" title={title}>
+          {title}
+        </span>
         {status}
         {preview}
       </div>

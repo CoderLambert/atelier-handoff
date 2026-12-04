@@ -3,9 +3,9 @@
  * @implementation 统一参数上限、审批及派发前复核，保持两种来源的审批显示、取消及外部调用事件约定。
  * @updated 2026-11-30T14:35:00+08:00
  */
-import { AppError } from '../../../../shared/errors.js';
-import type { callMcp } from '../../../infra/skills/extension-mcp.js';
-import type { EnabledMcp } from '../../../infra/skills/extensions.js';
+import { AppError } from '#shared/errors.js';
+import type { callMcp } from '#server/infra/skills/extension-mcp.js';
+import type { EnabledMcp } from '#server/infra/skills/extensions.js';
 import type { RunMcpToolHost } from './types.js';
 
 export interface CheckedMcpHost extends Pick<

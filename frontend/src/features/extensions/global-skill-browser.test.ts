@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import type { Extension } from '@shared/types';
-import type { PublicEntry } from '@shared/public-extensions';
+import type { PublicEntry } from '@shared/extensions/public-extensions';
 
 const browserPath = [process.env.ATELIER_TEST_CHROMIUM, '/usr/bin/chromium'].find(
   (path) => path && existsSync(path),
@@ -59,7 +59,7 @@ test(
         import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
         import { uiI18n } from '@/i18n';
-        import ExtensionsPage from '@/features/extensions';
+        import ExtensionsPage from '@features/extensions';
         const projects = ['alpha', 'beta'].map(id => ({ id, name: id, path: '/fixture/' + id, available: true }));
         function Fixture() {
           const [hasProjects, setHasProjects] = useState(false);

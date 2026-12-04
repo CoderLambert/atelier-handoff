@@ -4,7 +4,7 @@
  * @updated 2026-11-30T00:32+08:00
  */
 import { useMemo } from 'react';
-import type { SideChatInfo } from '@shared/side-chat';
+import type { SideChatInfo } from '@shared/sessions/side-chat';
 import { useUiTranslation } from '@/i18n';
 
 export function useSideChatTitle() {

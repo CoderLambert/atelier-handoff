@@ -5,7 +5,7 @@
  */
 import type { RefObject } from 'react';
 import { Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -13,9 +13,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
-import type { GitFile, GitFileDiscardRequest } from '@shared/git-workbench';
+import type { GitFile, GitFileDiscardRequest } from '@shared/git/git-workbench';
 import { fileChangeCode } from './view-helpers';
 
 export function GitDiscardConfirmDialog({

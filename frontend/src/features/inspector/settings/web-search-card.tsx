@@ -11,11 +11,11 @@ import {
   type WebSearchProvider,
   type WebSearchSecretProvider,
 } from '@shared/types';
-import { parseWebSearchDomainInput, webSearchDomainListSchema } from '@shared/providers';
+import { parseWebSearchDomainInput, webSearchDomainListSchema } from '@shared/providers/providers';
 import type { HostedSearchProviderEntry } from '@/api/types';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
+import { Input } from '@components/ui/input';
 import {
   Select,
   SelectContent,
@@ -23,14 +23,13 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
 import { useTestWebSearch } from '@/use-query/settings/use-test-web-search';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
 import {
   AUTO_HOSTED_MODEL_VALUE,
   AUTO_HOSTED_PROVIDER_VALUE,
-  buildHostedSearchModelOptions,
   buildHostedSearchOptions,
   type HostedSearchModelOption,
 } from '../hosted-search-options';

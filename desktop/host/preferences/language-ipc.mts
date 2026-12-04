@@ -4,7 +4,7 @@
  * @updated 2026-12-03T22:22:00-06:00
  */
 import type { BrowserWindow } from 'electron';
-import { uiLanguageRpcContract } from '../../../shared/desktop-rpc/ui-language.js';
+import { uiLanguageRpcContract } from '#shared/desktop-rpc/ui-language.js';
 import { bindTrustedRpcProcedures } from '../rpc/registry.mjs';
 import type { DesktopUiLanguagePreferences } from './language.mjs';
 

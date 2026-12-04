@@ -5,7 +5,7 @@
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
-import { createHarnessProcess } from '../../infra/agent/harness-process.js';
+import { createHarnessProcess } from '#server/infra/agent/harness-process.js';
 
 interface RunProcessOwnerOptions {
   native: boolean;

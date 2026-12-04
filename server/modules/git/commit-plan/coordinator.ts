@@ -3,7 +3,7 @@
  * @implementation SQLite 持有项目范围的操作状态，文件日志持有校验过的索引备份；两者不一致时停止并要求恢复。
  * @updated 2026-11-27T21:40:00+08:00
  */
-import type { Store } from '../../../store.js';
+import type { Store } from '#server/store.js';
 import {
   CommitJournal,
   isLegalJournalAdvance,

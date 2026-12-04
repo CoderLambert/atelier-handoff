@@ -16,7 +16,7 @@ import {
 } from 'node:fs/promises';
 import { isAbsolute, normalize } from 'node:path';
 import { z } from 'zod';
-import { fingerprint } from '../../infra/attachments/files.js';
+import { fingerprint } from '#server/infra/attachments/files.js';
 
 type SessionFileIds = {
   toolIds: readonly string[];

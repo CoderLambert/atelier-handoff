@@ -8,17 +8,17 @@ import { ComposerStopButton } from './stop-button';
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowUp, Plus } from 'lucide-react';
-import { composerTextLimit, formatMessageText } from '@shared/message-quotes';
+import { composerTextLimit, formatMessageText } from '@shared/sessions/message-quotes';
 import type { Draft, ReasoningEffort, Run } from '@shared/types';
-import type { SideChatMode } from '@shared/side-chat';
+import type { SideChatMode } from '@shared/sessions/side-chat';
 import type { Snapshot } from '@/api/types';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
-import { ExtensionPicker, type ExtensionPickerHandle } from '@/features/extensions/picker/picker';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
+import { ExtensionPicker, type ExtensionPickerHandle } from '@features/extensions';
 import type { SessionSkillScope } from '@/use-query/skill-inheritance/keys';
-import { DraftSessionSkills, SessionSkillsControl } from '@/features/extensions/session-skills';
+import { DraftSessionSkills, SessionSkillsControl } from '@features/extensions';
 import { stagedAttachment } from '../staged-attachments';
-import { useSessionSkills } from '@/features/extensions/use-session-skills';
+import { useSessionSkills } from '@features/extensions';
 import { ComposerContextChips, ComposerQuotes } from './context';
 import { composerErrorText, type ComposerError } from './errors';
 import { hasComposerInstruction, selectComposerPolicy } from './policy';
@@ -32,13 +32,10 @@ import { TaskPlan } from '../plan/task-plan';
 import { useComposerKeymap } from '../use-composer-keymap';
 import { useComposerAttachments, type DraftChange } from '../hooks/use-composer-attachments';
 import { ComposerEditor, type ComposerEditorHandle } from '../editor';
-import { TextEnhanceAction } from '@/features/text-enhancement/text-enhance-action';
-import { useTextEnhancement } from '@/features/text-enhancement/use-text-enhancement';
+import { TextEnhanceAction } from '@features/text-enhancement';
+import { useTextEnhancement } from '@features/text-enhancement';
 import { useComposerCommandInput } from '../hooks/use-composer-command-input';
-import {
-  SessionCommandOverlay,
-  type SessionCommandsHandle,
-} from '../commands/menu';
+import { SessionCommandOverlay, type SessionCommandsHandle } from '../commands/menu';
 import { ComposerInputHelp, ComposerModeHelp } from './help';
 import { hasNonPlanInput, planCommandSpan } from '../commands/model';
 import { SideChatToggle, type SideChatToggleProps } from '../side-chat-toggle';
@@ -97,9 +94,12 @@ export function Composer({
 }) {
   const { t } = useUiTranslation('chat');
   const inputId = useId();
-  const scopedId = (id: string) => sideChatMode ? `${id}-${inputId}` : id;
+  const scopedId = (id: string) => (sideChatMode ? `${id}-${inputId}` : id);
   const discussion = sideChatMode === 'discussion';
-  const readonlySideChat = Boolean(sideChatMode && (discussion || snapshot.workspace?.mode !== 'linked' || snapshot.workspace.state !== 'ready'));
+  const readonlySideChat = Boolean(
+    sideChatMode &&
+    (discussion || snapshot.workspace?.mode !== 'linked' || snapshot.workspace.state !== 'ready'),
+  );
   const [input, setInput] = useState<ComposerEditorHandle | null>(null);
   const bindInput = useCallback(
     (element: ComposerEditorHandle | null) => {
@@ -135,16 +135,25 @@ export function Composer({
     insertRunId: insertableRunId,
   } = selectComposerPolicy(snapshot, draft, nativeExecution);
   const workspaceFree = snapshot.project === null;
-  const mode = workspaceFree || readonlySideChat ? 'readonly' : sideChatMode && defaultModePolicy === 'automatic' ? 'edit' : defaultModePolicy;
+  const mode =
+    workspaceFree || readonlySideChat
+      ? 'readonly'
+      : sideChatMode && defaultModePolicy === 'automatic'
+        ? 'edit'
+        : defaultModePolicy;
   const planningNext = commands?.target === 'on';
   const planningNow = run?.livePlan?.phase === 'planning';
   const planBlockedRun = planningNext && queueing;
   const planBlockedInput = planningNext && hasNonPlanInput(draft);
   const contextAllowed = !workspaceFree && !discussion && contextCapability && !planningNext;
-  const attachmentsAllowed = !workspaceFree && !planningNext && (discussion || attachmentCapability);
-  const planAttachmentHint = planningNext && attachmentCapability
-    ? planningNow ? 'composer.uploadPlanRunning' : 'composer.uploadPlanUnavailable'
-    : undefined;
+  const attachmentsAllowed =
+    !workspaceFree && !planningNext && (discussion || attachmentCapability);
+  const planAttachmentHint =
+    planningNext && attachmentCapability
+      ? planningNow
+        ? 'composer.uploadPlanRunning'
+        : 'composer.uploadPlanUnavailable'
+      : undefined;
   const directoryAvailable = discussion || directoryReady;
   const canPickContext = contextAllowed && directoryAvailable && !archived && !submitting;
   const insertRunId = sideChatMode || planningNow || planningNext ? undefined : insertableRunId;
@@ -161,8 +170,14 @@ export function Composer({
     onDraftChange,
   });
   const stopping = run !== undefined && (run.status === 'stopping' || run.id === stopPendingRunId);
-  const sendLabel = planningNext ? t('commands.startPlan') : queueing ? t('composer.queue') : t('composer.sendTask');
-  const quoteTooLong = Boolean(draft.messageQuotes?.length) && formatMessageText(draft.text, draft.messageQuotes).length > composerTextLimit;
+  const sendLabel = planningNext
+    ? t('commands.startPlan')
+    : queueing
+      ? t('composer.queue')
+      : t('composer.sendTask');
+  const quoteTooLong =
+    Boolean(draft.messageQuotes?.length) &&
+    formatMessageText(draft.text, draft.messageQuotes).length > composerTextLimit;
   const {
     uploads,
     removing,
@@ -187,7 +202,11 @@ export function Composer({
     imageOnly: discussion,
     archived,
     submitting,
-    onNotice: (key) => setError({ type: 'notice', key: key === 'composer.attachmentsDisabled' ? planAttachmentHint ?? key : key }),
+    onNotice: (key) =>
+      setError({
+        type: 'notice',
+        key: key === 'composer.attachmentsDisabled' ? (planAttachmentHint ?? key) : key,
+      }),
     onError: (error) => setError({ type: 'attachment', error }),
   });
   const enhancement = useTextEnhancement({
@@ -206,14 +225,20 @@ export function Composer({
     Boolean(commands),
     (text) => {
       const references = input?.getReferences();
-      onDraftChange((previous) => ({ ...previous, text,
-        composerReferences: references?.length ? references.slice(0, 128) : undefined,
-      }), 'typing');
+      onDraftChange(
+        (previous) => ({
+          ...previous,
+          text,
+          composerReferences: references?.length ? references.slice(0, 128) : undefined,
+        }),
+        'typing',
+      );
     },
   );
   const commandStatusId = scopedId('chat-composer-command-status');
   const planPending = commands?.planPending === true;
-  const uploadDisabled = !attachmentsAllowed || archived || submitting || busy || draft.attachmentIds.length >= 20;
+  const uploadDisabled =
+    !attachmentsAllowed || archived || submitting || busy || draft.attachmentIds.length >= 20;
   const editorDisabled = archived || planPending || (newSession && submitting);
   const { dropAllowed, ...dragProps } = dragHandlers(commandInput.transient);
   const canSendMessage =
@@ -228,9 +253,12 @@ export function Composer({
     !planningNow &&
     !planBlockedRun &&
     !planBlockedInput;
-  const canSendCommand = commandInput.command && !planPending && commands?.canSubmit(commandInput.command.argument);
-  const canSend = commandInput.transient || commandInput.command
-    ? Boolean(canSendCommand) : canSendMessage && hasComposerInstruction(draft);
+  const canSendCommand =
+    commandInput.command && !planPending && commands?.canSubmit(commandInput.command.argument);
+  const canSend =
+    commandInput.transient || commandInput.command
+      ? Boolean(canSendCommand)
+      : canSendMessage && hasComposerInstruction(draft);
   const exitCommandMode = () => {
     if (planPending) return;
     commandInput.clear();
@@ -254,10 +282,12 @@ export function Composer({
     commandInput.clear();
     commands?.clearError();
   }
-  const openUpload = uploadDisabled ? undefined : () => {
-    leaveTemporaryCommand();
-    fileInput.current?.click();
-  };
+  const openUpload = uploadDisabled
+    ? undefined
+    : () => {
+        leaveTemporaryCommand();
+        fileInput.current?.click();
+      };
   const temporaryText = commandInput.transient ? commandInput.text : null;
   const controlledText = subscribeDraft ? null : draft.text;
   const controlledReferences = subscribeDraft ? undefined : draft.composerReferences;
@@ -285,7 +315,14 @@ export function Composer({
       return;
     }
     const latest = getDraft();
-    if (!canSendMessage || !hasComposerInstruction(latest) || (planningNext && hasNonPlanInput(latest)) || pendingOperations.current || sendLock.current) return;
+    if (
+      !canSendMessage ||
+      !hasComposerInstruction(latest) ||
+      (planningNext && hasNonPlanInput(latest)) ||
+      pendingOperations.current ||
+      sendLock.current
+    )
+      return;
     sendLock.current = true;
     enhancement.cancel();
     setError(undefined);
@@ -334,7 +371,11 @@ export function Composer({
               className="composer-starter-btn"
               onClick={() => {
                 enhancement.cancel();
-                onDraftChange((previous) => ({ ...previous, text: starter, composerReferences: undefined }));
+                onDraftChange((previous) => ({
+                  ...previous,
+                  text: starter,
+                  composerReferences: undefined,
+                }));
                 input?.focus();
               }}
             >
@@ -364,7 +405,13 @@ export function Composer({
           statusId={commandStatusId}
           onExit={exitCommandMode}
         />
-        {!discussion && <ComposerModeHelp id={scopedId('composer-mode-help')} mode={mode} readonlyProfile={readonlyProfile} />}
+        {!discussion && (
+          <ComposerModeHelp
+            id={scopedId('composer-mode-help')}
+            mode={mode}
+            readonlyProfile={readonlyProfile}
+          />
+        )}
         <ComposerContextChips
           contextPaths={discussion ? [] : draft.contextPaths}
           attachmentIds={draft.attachmentIds}
@@ -434,7 +481,9 @@ export function Composer({
           placeholder={t(
             planningNext
               ? 'commands.planPlaceholder'
-              : discussion ? 'sideChat.inputPlaceholder' : 'composer.placeholder',
+              : discussion
+                ? 'sideChat.inputPlaceholder'
+                : 'composer.placeholder',
           )}
           onCompositionStart={keymap.onCompositionStart}
           onCompositionEnd={keymap.onCompositionEnd}
@@ -453,9 +502,12 @@ export function Composer({
           }}
         />
         <fieldset className="chat-extension-fieldset" disabled={archived || submitting}>
-            <legend className="sr-only">{t('composer.extensions')}</legend>
-            {!workspaceFree && !discussion && <DraftSessionSkills skills={sessionSkills} disabled={skillsDisabled} />}
-            {!workspaceFree && <ExtensionPicker
+          <legend className="sr-only">{t('composer.extensions')}</legend>
+          {!workspaceFree && !discussion && (
+            <DraftSessionSkills skills={sessionSkills} disabled={skillsDisabled} />
+          )}
+          {!workspaceFree && (
+            <ExtensionPicker
               projectId={archived ? undefined : projectId}
               agent={agent}
               sessionId={snapshot.workspace ? sessionId : undefined}
@@ -471,64 +523,96 @@ export function Composer({
               slashOnly={discussion}
               skillsAllowed={!discussion && !planningNext}
               launcher={{
-                ref: commandLauncher, listId: commandMenuId, open: commandMenuOpen,
-                disabled: launcherDisabled, close: closeCommandMenu,
+                ref: commandLauncher,
+                listId: commandMenuId,
+                open: commandMenuOpen,
+                disabled: launcherDisabled,
+                close: closeCommandMenu,
               }}
               planArgument={Boolean(commandInput.command) || commandInput.pickedPlan}
               onUpload={openUpload}
               uploadUnavailableHint={planAttachmentHint ? t(planAttachmentHint) : undefined}
-              onContext={canPickContext ? () => { leaveTemporaryCommand(); setContextOpen(true); } : undefined}
-              onSkills={skillsDisabled || planningNext ? undefined : () => { leaveTemporaryCommand(); sessionSkills.setOpen(true); }}
+              onContext={
+                canPickContext
+                  ? () => {
+                      leaveTemporaryCommand();
+                      setContextOpen(true);
+                    }
+                  : undefined
+              }
+              onSkills={
+                skillsDisabled || planningNext
+                  ? undefined
+                  : () => {
+                      leaveTemporaryCommand();
+                      sessionSkills.setOpen(true);
+                    }
+              }
               onPlan={commands ? commandInput.pickPlan : undefined}
               onDismissPlan={commandInput.transient ? exitCommandMode : undefined}
               planDisabled={planPending}
               composing={keymap.composing}
               keyHandlerRef={pickerKeyHandlerRef}
-            />}
-          </fieldset>
-        {!workspaceFree && !discussion && <SessionSkillsControl
-          canChangePolicy={!newSession}
-          skills={sessionSkills}
-          activeRun={run?.startedAt ? run : undefined}
-          disabled={skillsDisabled}
-          onCloseFocus={() => input?.focus()}
-        />}
+            />
+          )}
+        </fieldset>
+        {!workspaceFree && !discussion && (
+          <SessionSkillsControl
+            canChangePolicy={!newSession}
+            skills={sessionSkills}
+            activeRun={run?.startedAt ? run : undefined}
+            disabled={skillsDisabled}
+            onCloseFocus={() => input?.focus()}
+          />
+        )}
         <div className="composer-toolbar">
           <div className="composer-toolbar-left">
-            {!workspaceFree ? <Button
-              ref={commandLauncher}
-              variant="ghost"
-              size="icon-sm"
-              className="composer-command-launcher"
-              aria-label={t('composer.openCommands')}
-              title={t('composer.openCommands')}
-              aria-haspopup="listbox"
-              aria-expanded={commandMenuOpen}
-              aria-controls={commandMenuOpen ? `${commandMenuId}-list` : undefined}
-              disabled={launcherDisabled}
-              onMouseDown={(event) => { if (event.button === 0) event.preventDefault(); }}
-              onClick={() => {
-                input?.focus();
-                setCommandMenuOpen(!commandMenuOpen);
-              }}
-            >
-              <Plus aria-hidden="true" />
-            </Button> : <span className="px-2 text-xs text-muted-foreground">{t('composer.workspaceFreeReadonly')}</span>}
-            {!sideChatMode && !commandInput.transient ? <TextEnhanceAction action={enhancement} compact /> : null}
+            {!workspaceFree ? (
+              <Button
+                ref={commandLauncher}
+                variant="ghost"
+                size="icon-sm"
+                className="composer-command-launcher"
+                aria-label={t('composer.openCommands')}
+                title={t('composer.openCommands')}
+                aria-haspopup="listbox"
+                aria-expanded={commandMenuOpen}
+                aria-controls={commandMenuOpen ? `${commandMenuId}-list` : undefined}
+                disabled={launcherDisabled}
+                onMouseDown={(event) => {
+                  if (event.button === 0) event.preventDefault();
+                }}
+                onClick={() => {
+                  input?.focus();
+                  setCommandMenuOpen(!commandMenuOpen);
+                }}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            ) : (
+              <span className="px-2 text-xs text-muted-foreground">
+                {t('composer.workspaceFreeReadonly')}
+              </span>
+            )}
+            {!sideChatMode && !commandInput.transient ? (
+              <TextEnhanceAction action={enhancement} compact />
+            ) : null}
             {sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
           </div>
           <div className="composer-toolbar-right">
             <div className="flex min-w-0 items-center gap-1.5">
-              {!workspaceFree && !discussion && <ComposerModeSelector
-                mode={mode}
-                nativeExecution={nativeAvailable}
-                readonlyProfile={readonlyProfile}
-                controlledOnly={Boolean(sideChatMode)}
-                editUnavailable={readonlySideChat}
-                helpId={scopedId('composer-mode-help')}
-                disabled={archived || submitting || planningNext}
-                onModeChange={onModeChange}
-              />}
+              {!workspaceFree && !discussion && (
+                <ComposerModeSelector
+                  mode={mode}
+                  nativeExecution={nativeAvailable}
+                  readonlyProfile={readonlyProfile}
+                  controlledOnly={Boolean(sideChatMode)}
+                  editUnavailable={readonlySideChat}
+                  helpId={scopedId('composer-mode-help')}
+                  disabled={archived || submitting || planningNext}
+                  onModeChange={onModeChange}
+                />
+              )}
               {contextSample ? <ContextUsagePopover sample={contextSample} /> : null}
               <ModelPicker
                 compact
@@ -540,12 +624,31 @@ export function Composer({
                 onEffortChange={onEffortChange}
               />
             </div>
-            {run && <ComposerStopButton run={run} stopping={stopping} hasQueuedMessages={hasQueuedMessages} onStop={onStop} />}
-            <VoiceInputButton disabled={editorDisabled || submitting} onError={setVoiceError} onTranscript={(transcript) => {
-              setVoiceError(''); enhancement.cancel(); leaveTemporaryCommand();
-              onDraftChange((prev) => ({ ...prev, text: prev.text && !/\s$/.test(prev.text) ? `${prev.text} ${transcript}` : `${prev.text}${transcript}` }));
-              input?.focus();
-            }} />
+            {run && (
+              <ComposerStopButton
+                run={run}
+                stopping={stopping}
+                hasQueuedMessages={hasQueuedMessages}
+                onStop={onStop}
+              />
+            )}
+            <VoiceInputButton
+              disabled={editorDisabled || submitting}
+              onError={setVoiceError}
+              onTranscript={(transcript) => {
+                setVoiceError('');
+                enhancement.cancel();
+                leaveTemporaryCommand();
+                onDraftChange((prev) => ({
+                  ...prev,
+                  text:
+                    prev.text && !/\s$/.test(prev.text)
+                      ? `${prev.text} ${transcript}`
+                      : `${prev.text}${transcript}`,
+                }));
+                input?.focus();
+              }}
+            />
             <Button
               type="submit"
               size="icon"
@@ -560,10 +663,22 @@ export function Composer({
         </div>
       </div>
       <div className="composer-status-dock">
-        <ComposerRunStatus dragging={dragging} dropAllowed={dropAllowed} submitting={submitting}
-          busy={busy} stopping={stopping} status={run?.status} />
+        <ComposerRunStatus
+          dragging={dragging}
+          dropAllowed={dropAllowed}
+          submitting={submitting}
+          busy={busy}
+          stopping={stopping}
+          status={run?.status}
+        />
       </div>
-      <ComposerInputHelp id={scopedId('input-help')} discussion={discussion} mode={mode} queueing={queueing} insertRunId={insertRunId} />
+      <ComposerInputHelp
+        id={scopedId('input-help')}
+        discussion={discussion}
+        mode={mode}
+        queueing={queueing}
+        insertRunId={insertRunId}
+      />
       <p id={scopedId('chat-composer-error')} className="chat-composer-error" role="alert">
         {draftActionError ||
           (hasUnsupportedImageAttachment ? t('composer.imageInputUnsupported') : '') ||

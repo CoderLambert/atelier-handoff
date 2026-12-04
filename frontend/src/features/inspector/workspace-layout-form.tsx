@@ -6,8 +6,8 @@
 import { useUiTranslation } from '@/i18n';
 import { useEffect, useId, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { ThemePicker } from '@/components/theme-picker';
+import { Button } from '@components/ui/button';
+import { ThemePicker } from '@components/theme-picker';
 import { useUiTheme } from '@/theme';
 import {
   initialWorkspaceLayout,
@@ -17,8 +17,8 @@ import {
   maxInspectorWidth,
   paneWidthsSchema,
   type WorkspaceLayout,
-} from '@shared/workspace-layout';
-import { Input } from '@/components/ui/input';
+} from '@shared/workspace/workspace-layout';
+import { Input } from '@components/ui/input';
 import {
   hasCustomSidebarPreferences,
   MAX_SIDEBAR_VISIBLE_SESSIONS,
@@ -26,7 +26,7 @@ import {
   resetSidebarPreferences,
   setSidebarVisibleSessionLimit,
   useSidebarPreferences,
-} from '@/features/sidebar/sidebar-preferences';
+} from '@features/sidebar';
 
 export interface WorkspaceLayoutFormProps {
   layout: WorkspaceLayout;

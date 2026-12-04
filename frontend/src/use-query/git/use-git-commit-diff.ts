@@ -5,7 +5,7 @@
  */
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import type { GitDiff } from '@shared/git-workbench';
+import type { GitDiff } from '@shared/git/git-workbench';
 import { gitKeys, gitUrl } from './keys';
 
 export function useGitCommitDiff(projectId: string, oid?: string) {

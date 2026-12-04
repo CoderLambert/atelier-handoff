@@ -4,8 +4,8 @@
  * @updated 2026-11-27T15:10:00+08:00
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { desktopPairingHeader } from '../../shared/desktop/host.js';
-import { AppError } from '../../shared/errors.js';
+import { desktopPairingHeader } from '#shared/desktop/host.js';
+import { AppError } from '#shared/errors.js';
 import { serveClient } from '../client-assets.js';
 import { sendRequestError } from './response.js';
 import type { RouteHandler } from './types.js';

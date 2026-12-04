@@ -9,7 +9,7 @@ import {
   gitFileContentResponse,
   type GitCommitFileSource,
   type GitWorkingFileSource,
-} from '@shared/git-workbench';
+} from '@shared/git/git-workbench';
 import { gitKeys, gitTreeUrl, gitUrl } from './keys';
 
 export type GitFileContentTarget = { path: string } & (

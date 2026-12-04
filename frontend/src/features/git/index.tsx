@@ -1,19 +1,55 @@
 /**
  * @file 提供独立于会话的 Git 工作区外壳。
- * @implementation 保留仓库切换和布局控件，仅将仓库相关内容按选择重挂载，并透传同仓无损子视图切换序号。
- * @updated 2026-12-03T21:19:00+08:00
+ * @implementation 保留仓库切换和布局控件，按尝试序号创建可重试的懒加载主体与切仓弹窗，隔离错误边界并消除弹窗加载期 Escape 死区。
+ * @updated 2026-12-04T06:00:00-06:00
  */
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { ChevronDown, GitBranch } from 'lucide-react';
-import { PanelLayoutButtons } from '@/components/panel-layout-buttons';
-import { Button } from '@/components/ui/button';
+import { PanelLayoutButtons } from '@components/panel-layout-buttons';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { PanelLayoutActions } from '@/panel-sdk';
 import type { Project } from '@shared/types';
-import { GitBoard } from './board';
 import type { QuoteGitCode } from './code-selection';
-import { GitRepositoryDialog } from './repository-dialog';
-import './git.css';
+import './styles/workspace-shell.css';
+
+class GitLazyBoundary extends Component<
+  { children: ReactNode; fallback: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+function MountedSignal({
+  onMounted,
+  children,
+}: {
+  onMounted: (mounted: boolean) => void;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    onMounted(true);
+    return () => onMounted(false);
+  }, [onMounted]);
+  return <>{children}</>;
+}
 
 export default function GitWorkspace({
   project,
@@ -43,17 +79,62 @@ export default function GitWorkspace({
   onSelect: (project: Project) => void;
 }) {
   const { t } = useUiTranslation('git');
+  const { t: tPanel } = useUiTranslation('terminal');
   const id = useId();
   const panel = useRef<HTMLElement>(null);
   const selector = useRef<HTMLButtonElement>(null);
   const [choosing, setChoosing] = useState(false);
+  const [dialogMounted, setDialogMounted] = useState(false);
+  const [boardAttempt, setBoardAttempt] = useState(0);
+  const [dialogAttempt, setDialogAttempt] = useState(0);
   const { expanded, expandable, onRequestExpand, onRequestHide } = layout;
+
+  const GitBoard = useMemo(
+    () => lazy(() => import('./board').then((m) => ({ default: m.GitBoard }))),
+    [boardAttempt],
+  );
+  const GitRepositoryDialog = useMemo(
+    () =>
+      lazy(() => import('./repository-dialog').then((m) => ({ default: m.GitRepositoryDialog }))),
+    [dialogAttempt],
+  );
 
   useLayoutEffect(() => {
     const element = panel.current;
     if (element && !element.contains(document.activeElement))
       element.focus({ preventScroll: true });
   }, [expanded]);
+
+  const boardFallback = (
+    <div className="px-4 py-3" role="alert">
+      <p>{tPanel('panelFailed')}</p>
+      <Button size="sm" variant="outline" onClick={() => setBoardAttempt((value) => value + 1)}>
+        {t('board.retry')}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={onRequestHide}>
+        {tPanel('hideRightTool')}
+      </Button>
+    </div>
+  );
+
+  const dialogFallback = (
+    <div className="px-4 py-3" role="alert">
+      <p>{tPanel('panelFailed')}</p>
+      <Button size="sm" variant="outline" onClick={() => setDialogAttempt((value) => value + 1)}>
+        {t('board.retry')}
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          setChoosing(false);
+          selector.current?.focus({ preventScroll: true });
+        }}
+      >
+        {t('board.close')}
+      </Button>
+    </div>
+  );
 
   return (
     <section
@@ -71,10 +152,17 @@ export default function GitWorkspace({
           event.defaultPrevented ||
           !(event.target instanceof Node) ||
           !event.currentTarget.contains(event.target) ||
-          busy ||
-          choosing
+          busy
         )
           return;
+        if (choosing) {
+          if (!dialogMounted) {
+            event.preventDefault();
+            setChoosing(false);
+            selector.current?.focus({ preventScroll: true });
+          }
+          return;
+        }
         event.preventDefault();
         if (expanded && expandable) onRequestExpand();
         else onRequestHide();
@@ -116,18 +204,28 @@ export default function GitWorkspace({
         </p>
       </header>
       {project ? (
-        <GitBoard
-          key={selectionId}
-          projectId={project.id}
-          initialTree={initialTree}
-          initialTab={initialTab}
-          tabRequestSeq={tabRequestSeq}
-          busy={busy}
-          onBusy={onBusy}
-          onCreated={onCreated}
-          onQuoteCode={onQuoteCode}
-          chooseRepository={() => setChoosing(true)}
-        />
+        <GitLazyBoundary key={`${selectionId}:${boardAttempt}`} fallback={boardFallback}>
+          <Suspense
+            fallback={
+              <p className="empty-text px-5 py-4" role="status">
+                {tPanel('panelLoading')}
+              </p>
+            }
+          >
+            <GitBoard
+              key={selectionId}
+              projectId={project.id}
+              initialTree={initialTree}
+              initialTab={initialTab}
+              tabRequestSeq={tabRequestSeq}
+              busy={busy}
+              onBusy={onBusy}
+              onCreated={onCreated}
+              onQuoteCode={onQuoteCode}
+              chooseRepository={() => setChoosing(true)}
+            />
+          </Suspense>
+        </GitLazyBoundary>
       ) : (
         <div className="git-feedback">
           <p>{t('workspace.empty')}</p>
@@ -136,14 +234,27 @@ export default function GitWorkspace({
           </Button>
         </div>
       )}
-      <GitRepositoryDialog
-        open={choosing}
-        onOpenChange={setChoosing}
-        projects={projects}
-        activeId={project?.id}
-        onSelect={onSelect}
-        restoreFocus={() => selector.current?.focus({ preventScroll: true })}
-      />
+      {choosing ? (
+        <GitLazyBoundary key={`dialog:${dialogAttempt}`} fallback={dialogFallback}>
+          <Suspense fallback={null}>
+            <MountedSignal onMounted={setDialogMounted}>
+              <GitRepositoryDialog
+                open={choosing}
+                onOpenChange={setChoosing}
+                projects={projects}
+                activeId={project?.id}
+                onSelect={onSelect}
+                restoreFocus={() => selector.current?.focus({ preventScroll: true })}
+              />
+            </MountedSignal>
+          </Suspense>
+        </GitLazyBoundary>
+      ) : null}
     </section>
   );
 }
+
+export { CreateDevelopmentSession, DevelopmentWorktreeForm } from './create-development-session';
+export * from './code-selection';
+export * from './repository-preference';
+export * from './session-worktree';

@@ -10,10 +10,10 @@ import {
   type ChannelApprovalPreview,
   type ChannelApprovalPreviewRequest,
   type ChannelBoundChat,
-} from '../../../shared/channels.js';
-import { AppError, type Permission } from '../../../shared/types.js';
-import type { PermissionService } from '../../infra/agent/permissions.js';
-import type { Store } from '../../store.js';
+} from '#shared/channels/channels.js';
+import { AppError, type Permission } from '#shared/types.js';
+import type { PermissionService } from '#server/infra/agent/permissions.js';
+import type { Store } from '#server/store.js';
 import { currentChannelRouteSession } from './route-session.js';
 
 const literalCommand =

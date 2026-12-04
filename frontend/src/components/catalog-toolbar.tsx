@@ -5,7 +5,7 @@
  */
 import { Search } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { cn } from '@/components/ui/utils';
+import { cn } from '@components/ui/utils';
 import { OptionsSelect, type SelectOption } from './options-select';
 import { Input } from './ui/input';
 

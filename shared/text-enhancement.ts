@@ -4,7 +4,7 @@
  * @updated 2026-11-28T18:00:00+08:00
  */
 import { z } from 'zod';
-import { composerTextLimit } from './message-quotes.js';
+import { composerTextLimit } from './sessions/message-quotes.js';
 
 const enhancementText = z
   .string()

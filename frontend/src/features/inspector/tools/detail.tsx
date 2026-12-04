@@ -5,7 +5,7 @@
  */
 import { useUiTranslation } from '@/i18n';
 import { useId, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import type { ToolCall } from '@shared/types';
 import { ChevronRight, PanelBottom, Square } from 'lucide-react';
 import { useControlBash } from '@/use-query/runs/use-control-bash';

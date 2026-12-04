@@ -4,8 +4,8 @@
  * @updated 2026-11-30T18:22:00+08:00
  */
 import { createChannelDeletionParticipant } from '../modules/channels/deletion-participant.js';
-import { AppError } from '../../shared/errors.js';
-import { workspaceSessionId } from '../../shared/workspace-location.js';
+import { AppError } from '#shared/errors.js';
+import { workspaceSessionId } from '#shared/workspace/workspace-location.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';
 import type { SessionForks } from '../modules/sessions/forks.js';
 import type { Store } from '../store.js';
@@ -16,7 +16,7 @@ import type {
   SessionDeletionParticipant,
 } from '../modules/sessions/deletion-types.js';
 import type { SessionOperations } from '../modules/sessions/operations.js';
-import { requireConsumerWorkspace } from '../modules/runs/consumer-scope.js';
+import { requireConsumerWorkspace } from '#server/infra/store/consumer-scope.js';
 
 export function createSessionDeletionRuntime({
   store,

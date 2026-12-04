@@ -4,14 +4,14 @@
  * @updated 2026-12-04T08:00:00Z
  */
 import type { ScheduleTiming } from '@shared/types';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
 import { WEEKDAYS, toggleWeekdayValue, type TimingFieldsState } from './timing-helpers';
 

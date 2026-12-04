@@ -4,7 +4,7 @@
  * @updated 2026-11-27T18:34:46+08:00
  */
 import { getTranslator } from '@/i18n';
-import type { SkillInheritanceItem } from '@shared/skill-inheritance';
+import type { SkillInheritanceItem } from '@shared/extensions/skill-inheritance';
 import type { Draft, Extension, ExtensionSelection, Mode } from '@shared/types';
 import { canSelectSkill } from '../inheritance/model';
 

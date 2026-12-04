@@ -15,7 +15,7 @@ import {
   telegramControlSchema,
   telegramEnvelopeSchema,
   type TelegramEnvelope,
-} from '../shared/telegram-lifecycle.js';
+} from '../shared/channels/telegram-lifecycle.js';
 
 const hours = (count: number) => count * 60 * 60 * 1000;
 const updates = (...ids: number[]): readonly Update[] => ids.map((update_id) => ({ update_id }));

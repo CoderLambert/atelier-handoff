@@ -77,7 +77,11 @@ export interface QuickActionItem {
 }
 
 /** 不适合作为通用顶栏快捷入口的内置上下文面板 */
-const EXCLUDED_PANEL_IDS = new Set<string>(['atelier.plan', 'atelier.side-chat', 'atelier.schedule']);
+const EXCLUDED_PANEL_IDS = new Set<string>([
+  'atelier.plan',
+  'atelier.side-chat',
+  'atelier.schedule',
+]);
 
 const PINNED_STORAGE_KEY = 'atelier.quick-actions.pinned.v1';
 const CONFIRM_OVERRIDE_STORAGE_KEY = 'atelier.quick-actions.confirm-overrides.v1';
@@ -102,9 +106,7 @@ export function compareQuickActions(
   return left.id.localeCompare(right.id);
 }
 
-export function deriveStaticQuickActions(
-  translate: (key: string) => string,
-): QuickActionItem[] {
+export function deriveStaticQuickActions(translate: (key: string) => string): QuickActionItem[] {
   const items: QuickActionItem[] = [];
 
   for (const panel of Object.values(panels)) {
@@ -231,7 +233,9 @@ export function readQuickActionConfirmOverrides(): Record<string, boolean> {
   }
 }
 
-export function writeQuickActionConfirmOverrides(overrides: Readonly<Record<string, boolean>>): void {
+export function writeQuickActionConfirmOverrides(
+  overrides: Readonly<Record<string, boolean>>,
+): void {
   try {
     window.localStorage.setItem(CONFIRM_OVERRIDE_STORAGE_KEY, JSON.stringify(overrides));
   } catch {

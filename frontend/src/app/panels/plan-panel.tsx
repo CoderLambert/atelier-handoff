@@ -5,9 +5,9 @@
  */
 import { useEffect, useRef } from 'react';
 import { ClipboardList, X } from 'lucide-react';
-import { PanelLayoutButtons } from '@/components/panel-layout-buttons';
-import { Button } from '@/components/ui/button';
-import { Markdown } from '@/features/chat/markdown';
+import { PanelLayoutButtons } from '@components/panel-layout-buttons';
+import { Button } from '@components/ui/button';
+import { Markdown } from '@features/chat';
 import { useUiTranslation } from '@/i18n';
 import type { PanelInstance, PanelViewProps, SessionPanelTarget } from '@/panel-sdk';
 import { usePlanRevision } from '@/use-query/sessions/use-plan-revision';

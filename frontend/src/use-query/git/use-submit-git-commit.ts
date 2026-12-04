@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { gitCommitReceipt, type GitCommitRequest } from '@shared/git-workbench';
+import { gitCommitReceipt, type GitCommitRequest } from '@shared/git/git-workbench';
 import { gitKeys, gitTreeUrl } from './keys';
 
 export function useSubmitGitCommit(projectId: string, treeId: string) {

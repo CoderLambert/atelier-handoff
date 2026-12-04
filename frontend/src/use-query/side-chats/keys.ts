@@ -5,7 +5,7 @@
  */
 import type { QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { sideChatModeSchema, type SideChatInfo } from '@shared/side-chat';
+import { sideChatModeSchema, type SideChatInfo } from '@shared/sessions/side-chat';
 
 export const sideChatKeys = {
   all: ['side-chats'] as const,

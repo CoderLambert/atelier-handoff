@@ -6,8 +6,8 @@
 import type { Session } from '@shared/types';
 import { GitBranch } from 'lucide-react';
 import type { Snapshot } from '@/api/types';
-import { Button } from '@/components/ui/button';
-import { SessionWorktree } from '@/features/git/session-worktree';
+import { Button } from '@components/ui/button';
+import { SessionWorktree } from '@features/git';
 import { useUiTranslation } from '@/i18n';
 import { useProjectGitBranch } from '@/use-query/git/use-git-overview';
 

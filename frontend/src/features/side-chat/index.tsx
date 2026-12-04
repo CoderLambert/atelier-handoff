@@ -5,9 +5,9 @@
  */
 import { useRef } from 'react';
 import { MessagesSquare } from 'lucide-react';
-import { PanelLayoutButtons } from '@/components/panel-layout-buttons';
-import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { PanelLayoutButtons } from '@components/panel-layout-buttons';
+import { Button } from '@components/ui/button';
+import { Tabs, TabsContent } from '@components/ui/tabs';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useSideChatEntry } from './hooks/use-side-chat-entry';
 import { SideChatTabBar } from './side-chat-tab-bar';
@@ -107,3 +107,4 @@ function SideChatPanelContent(props: SideChatPanelProps) {
     </section>
   );
 }
+export * from './types';

@@ -5,7 +5,7 @@
  */
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { Message, Run, Session } from '../../../shared/types.js';
+import type { Message, Run, Session } from '#shared/types.js';
 import { legacyForkTurnSchema } from './fork-sdk-protocol.js';
 
 const promptMarker = '\n\n用户本轮任务：\n';

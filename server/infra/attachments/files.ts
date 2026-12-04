@@ -4,22 +4,12 @@
  * @updated 2026-12-02T09:18:00-06:00
  */
 import { constants } from 'node:fs';
-import {
-  lstat,
-  realpath,
-  readFile,
-  readdir,
-  mkdir,
-  open,
-  rename,
-  unlink,
-  link,
-} from 'node:fs/promises';
+import { lstat, realpath, readdir, mkdir, open, rename, unlink, link } from 'node:fs/promises';
 import { createTwoFilesPatch } from 'diff';
 import { createHash, randomUUID } from 'node:crypto';
 import { resolve, relative, isAbsolute, sep, dirname, basename, join, extname } from 'node:path';
 import { homedir } from 'node:os';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 
 export const fingerprint = (value: Buffer | string) =>
   createHash('sha256').update(value).digest('hex');
@@ -291,7 +281,9 @@ export async function findProjectFiles(root: string, query = '', limit = 50) {
     for (const entry of entries) {
       const rel = `${dir}/${entry.name}`;
       if (
-        isSensitiveProjectParts(rel.split('/').filter(Boolean), { directory: entry.isDirectory() }) ||
+        isSensitiveProjectParts(rel.split('/').filter(Boolean), {
+          directory: entry.isDirectory(),
+        }) ||
         entry.isSymbolicLink() ||
         (!entry.isDirectory() && !entry.isFile())
       )

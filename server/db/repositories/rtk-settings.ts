@@ -6,7 +6,7 @@
 import { eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import type { RtkProjectMode } from '../../../shared/rtk-settings.js';
+import type { RtkProjectMode } from '#shared/rtk/rtk-settings.js';
 
 const settings = sqliteTable('settings', {
   key: text().primaryKey(),

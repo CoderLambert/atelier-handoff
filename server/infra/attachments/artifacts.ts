@@ -19,7 +19,7 @@ import {
   unlink,
 } from 'node:fs/promises';
 import { join, extname, relative, sep } from 'node:path';
-import { documentAttachmentMime } from '../../../shared/document-attachments.js';
+import { documentAttachmentMime } from '#shared/sessions/document-attachments.js';
 import { validateDocumentFile } from './document-reader.js';
 import {
   captureSdkBashLog,
@@ -36,10 +36,13 @@ import {
   type Artifact,
   type Run,
   type ToolCall,
-} from '../../../shared/types.js';
-import { Store } from '../../store.js';
+} from '#shared/types.js';
+import { Store } from '#server/store.js';
 import { fingerprint, mimeFor, resolveProjectPath, safeName, textExtensions } from './files.js';
-import { deleteSessionOwnedFiles, isSessionFileUuid } from '../../modules/sessions/owned-files.js';
+import {
+  deleteSessionOwnedFiles,
+  isSessionFileUuid,
+} from '#server/modules/sessions/owned-files.js';
 
 const MAX_TEXT_ARTIFACT = 1024 * 1024;
 const MAX_PDF_ARTIFACT = 16 * 1024 * 1024;

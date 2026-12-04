@@ -3,8 +3,8 @@
  * @implementation 在确认事务中解除实时目标并记录变更，提交后重新安排调度器的唤醒时间。
  * @updated 2026-11-30T00:00:00+08:00
  */
-import type { Store } from '../../store.js';
-import type { SessionDeletionParticipant } from '../sessions/deletion-types.js';
+import type { Store } from '#server/store.js';
+import type { SessionDeletionParticipant } from '#server/modules/sessions/index.js';
 import { nextScheduleRevision } from './revision.js';
 
 export function createScheduleDeletionParticipant(

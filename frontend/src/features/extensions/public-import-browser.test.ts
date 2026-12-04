@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
-import type { PublicEntry, PublicImportInput } from '@shared/public-extensions';
+import type { PublicEntry, PublicImportInput } from '@shared/extensions/public-extensions';
 
 const browserPath = [process.env.ATELIER_TEST_CHROMIUM, '/usr/bin/chromium'].find(
   (path) => path && existsSync(path),
@@ -34,7 +34,7 @@ test(
         import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
         import { uiI18n } from '@/i18n';
-        import { PublicImport } from '@/features/extensions/public-import';
+        import { PublicImport } from '@features/extensions/public-import';
         uiI18n.changeLanguage('en').then(() => createRoot(document.getElementById('app')).render(
           <QueryClientProvider client={new QueryClient()}>
             <PublicImport scope={{ type: 'global' }} kind="skill" onClose={() => {}} onSaved={() => {}} />

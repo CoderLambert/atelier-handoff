@@ -1,6 +1,11 @@
+/**
+ * @file 提供会话删除预览与二次确认弹窗组件。
+ * @implementation 展示受影响的子会话、工作树及附件清理清单，并触发带令牌校验的删除操作。
+ * @updated 2026-12-04T09:28:00Z
+ */
 import { useRef } from 'react';
-import type { SessionDeletionImpact } from '@shared/session-deletion';
-import { Button } from '@/components/ui/button';
+import type { SessionDeletionImpact } from '@shared/sessions/session-deletion';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -8,7 +13,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { useConfirmSessionDeletion } from './hooks/use-confirm-session-deletion';
 import { useSessionDeletionText } from './text';
 

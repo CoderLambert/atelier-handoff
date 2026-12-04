@@ -8,7 +8,7 @@ import {
   validateExtensionInput,
   type ExtensionInput,
   type ExtensionValidationCode,
-} from '@shared/extensions';
+} from '@shared/extensions/extensions';
 
 const validationMessageKeys = {
   invalid_name: 'extensionEditor.invalidName',

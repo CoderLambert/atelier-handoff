@@ -16,16 +16,16 @@ import type {
   ScriptDraft,
   UpdateScheduledTaskInput,
 } from '@shared/types';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Button } from '@components/ui/button';
+import { Input } from '@components/ui/input';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
+} from '@components/ui/select';
+import { Textarea } from '@components/ui/textarea';
 import { useUiTranslation } from '@/i18n';
 import { useChannelBindings } from '@/use-query/channels/use-channel-bindings';
 import { useGenerateScriptDraft } from '@/use-query/schedules/use-generate-script-draft';

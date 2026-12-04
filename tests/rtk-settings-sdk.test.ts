@@ -18,9 +18,9 @@ import { promisify } from 'node:util';
 import { z } from 'zod';
 import { createApp } from '../server/app.js';
 import { builtinRtkAvailable } from '../server/infra/rtk/builtin.js';
-import { rtkLauncher, rtkRelease } from '../shared/builtin-rtk.js';
+import { rtkLauncher, rtkRelease } from '../shared/rtk/builtin-rtk.js';
 import { desktopPairingHeader } from '../shared/desktop/host.js';
-import { rtkSettingsViewSchema, type RtkSettingsPatch } from '../shared/rtk-settings.js';
+import { rtkSettingsViewSchema, type RtkSettingsPatch } from '../shared/rtk/rtk-settings.js';
 import type { Run, SendSessionMessageResult, ToolCall } from '../shared/types.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 

@@ -3,12 +3,12 @@
  * @implementation 以宿主确认的托管网关身份计算兼容键，并用消息锚点验证旧键及分叉来源。
  * @updated 2026-11-30T14:25:00+08:00
  */
-import { workspaceFreeToolPolicy } from '../../../shared/run/tool-policy.js';
-import { resolveRunScope, runScopeKey } from '../../../shared/run/scope.js';
-import { AppError, type Message, type Run, type Session } from '../../../shared/types.js';
+import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
+import { resolveRunScope, runScopeKey } from '#shared/run/scope.js';
+import { AppError, type Message, type Run, type Session } from '#shared/types.js';
 import { fingerprint } from '../attachments/files.js';
-import type { SessionSnapshotRepository } from '../../modules/sessions/session-snapshot-repository.js';
-import type { Store } from '../../store.js';
+import type { SessionSnapshotRepository } from '#server/modules/sessions/session-snapshot-repository.js';
+import type { Store } from '#server/store.js';
 
 type Recovery = ReturnType<SessionSnapshotRepository['readRecovery']>;
 type ResumeStore = Pick<Store, 'get' | 'readTransaction' | 'sessionSnapshots'>;

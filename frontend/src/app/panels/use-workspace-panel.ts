@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航、表驱动打开路由与焦点。
  * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
- * @updated 2026-12-03T21:19:00+08:00
+ * @updated 2026-12-04T06:00:00-06:00
  */
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
@@ -14,15 +14,12 @@ import type {
   ProjectPanelTarget,
   SessionPanelTarget,
 } from '@/panel-sdk';
-import {
-  readGitRepositoryPreference,
-  rememberGitRepository,
-} from '@/features/git/repository-preference';
-import { planPreviewIdentity, type OpenPlanPreview } from '@/features/chat/plan/preview-target';
-import type { SideChatAnchorIntent } from '@/features/side-chat/types';
-import type { TerminalLaunchIntent } from '@/features/terminal';
-import { activateTerminalRuntime } from '@/features/terminal/terminal-client';
+import { readGitRepositoryPreference, rememberGitRepository } from '@features/git';
+import { planPreviewIdentity, type OpenPlanPreview } from '@features/chat';
+import type { SideChatAnchorIntent } from '@features/side-chat';
+import type { TerminalLaunchIntent } from '@features/terminal';
 import { useTerminalCapabilities } from '@/use-query/terminal/use-terminal-capabilities';
+import { notifyTerminalRuntime } from '@/use-query/terminal/runtime-lifecycle';
 import { actions, useAppDispatch, useWorkspace, type View } from '../store';
 import { resolveNextGitBoardRequest, type GitPanelRequest } from './git-board-request';
 import { panelLocation, type RoutePanel } from './panel-location';
@@ -82,9 +79,11 @@ export function useWorkspacePanel({
   const [collapsedPanel, setCollapsedPanel] = useState<string>();
   const [expandedPanel, setExpandedPanel] = useState<string>();
   const capabilities = useTerminalCapabilities();
+  const runtimeId = capabilities.data?.runtimeId;
   useEffect(() => {
-    if (capabilities.data) activateTerminalRuntime(capabilities.data.runtimeId);
-  }, [capabilities.data?.runtimeId]);
+    if (!runtimeId) return;
+    notifyTerminalRuntime(runtimeId);
+  }, [runtimeId]);
   useEffect(() => {
     setTerminalLaunch(undefined);
     setSideChatAnchor((current) => (current?.parentId === sessionId ? current : undefined));
@@ -202,12 +201,7 @@ export function useWorkspacePanel({
       target && snapshot?.project?.id === target.id && snapshot.workspace?.mode === 'linked'
         ? snapshot.workspace.id
         : undefined;
-    const { next, reusedSelection } = resolveNextGitBoardRequest(
-      gitBoard,
-      target,
-      tab,
-      linkedTree,
-    );
+    const { next, reusedSelection } = resolveNextGitBoardRequest(gitBoard, target, tab, linkedTree);
     if (reusedSelection && !tab) return;
     if (!gitBoard) setExpandedPanel(undefined);
     gitSelection.current = next.selectionId;
@@ -225,9 +219,7 @@ export function useWorkspacePanel({
     }
     const saved = readGitRepositoryPreference();
     const target =
-      gitBoard?.project ??
-      projects.find((item) => item.id === saved && item.available) ??
-      fallback;
+      gitBoard?.project ?? projects.find((item) => item.id === saved && item.available) ?? fallback;
     openGit(target, tab);
     return target;
   }

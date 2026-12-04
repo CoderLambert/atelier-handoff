@@ -3,13 +3,19 @@
  * @implementation 投影公开扩展信息，协调公开来源版本校验及按范围保存，并管理 MCP 连接和可取消测试。
  * @updated 2026-11-30T02:49:00+08:00
  */
-import type { PublicImportInput, PublicPreviewInput } from '../../../shared/public-extensions.js';
-import { AppError, type Extension, type Project } from '../../../shared/types.js';
-import { testMcp, type McpSessions } from '../../infra/skills/extension-mcp.js';
-import { inspectMarkdown, type ProjectExtensions } from '../../infra/skills/extensions.js';
-import { resolveProjectPath } from '../../infra/attachments/files.js';
-import { authenticatedGithubFetch, currentGithubLogin } from '../../infra/skills/github-public-auth.js';
-import { previewPublic, type PublicEntry } from '../../infra/skills/public-extensions.js';
+import type {
+  PublicImportInput,
+  PublicPreviewInput,
+} from '#shared/extensions/public-extensions.js';
+import { AppError, type Extension, type Project } from '#shared/types.js';
+import { testMcp, type McpSessions } from '#server/infra/skills/extension-mcp.js';
+import { inspectMarkdown, type ProjectExtensions } from '#server/infra/skills/extensions.js';
+import { resolveProjectPath } from '#server/infra/attachments/files.js';
+import {
+  authenticatedGithubFetch,
+  currentGithubLogin,
+} from '#server/infra/skills/github-public-auth.js';
+import { previewPublic, type PublicEntry } from '#server/infra/skills/public-extensions.js';
 
 export interface ExtensionServiceOptions {
   extensions: Pick<

@@ -35,10 +35,12 @@ export function boundedText(text: string, maxLength: number): string {
 }
 
 export function $textNodes(text: string) {
-  return text.split('\n').flatMap((line, index) => [
-    ...(index === 0 ? [] : [$createLineBreakNode()]),
-    ...(line ? [$createTextNode(line)] : []),
-  ]);
+  return text
+    .split('\n')
+    .flatMap((line, index) => [
+      ...(index === 0 ? [] : [$createLineBreakNode()]),
+      ...(line ? [$createTextNode(line)] : []),
+    ]);
 }
 
 export function $projectComposerText() {
@@ -75,7 +77,10 @@ export function $projectComposerText() {
         append(text);
         if (child instanceof ComposerReferenceNode) {
           references.push({
-            start, end: offset, text, kind: child.kind,
+            start,
+            end: offset,
+            text,
+            kind: child.kind,
             ...(child.referenceId === undefined ? {} : { id: child.referenceId }),
             ...(child.referenceVersion === undefined ? {} : { version: child.referenceVersion }),
           });
@@ -93,9 +98,10 @@ export function $projectComposerText() {
   }
   walk(root);
 
-  const offsetOf = (point: PointType) => point.type === 'text'
-    ? (textOffsets.get(point.key) ?? 0) + point.offset
-    : (elementOffsets.get(point.key)?.[point.offset] ?? offset);
+  const offsetOf = (point: PointType) =>
+    point.type === 'text'
+      ? (textOffsets.get(point.key) ?? 0) + point.offset
+      : (elementOffsets.get(point.key)?.[point.offset] ?? offset);
   const pointOf = (position: number): Point | undefined => {
     const span = spans.find(({ start, end }) => position >= start && position <= end);
     if (span) return { key: span.key, offset: position - span.start, type: 'text' };
@@ -108,9 +114,10 @@ export function $projectComposerText() {
   return {
     text: chunks.join(''),
     references,
-    selection: anchor === undefined || focus === undefined
-      ? null
-      : { start: Math.min(anchor, focus), end: Math.max(anchor, focus) },
+    selection:
+      anchor === undefined || focus === undefined
+        ? null
+        : { start: Math.min(anchor, focus), end: Math.max(anchor, focus) },
     pointOf,
   };
 }

@@ -17,11 +17,11 @@ import {
   type TerminalListResponse,
   type TerminalRecord,
   type TerminalTicketResponse,
-} from '../../../shared/terminal.js';
-import { AppError, now } from '../../../shared/errors.js';
-import type { Store } from '../../store.js';
-import { requireConsumerWorkspace } from '../runs/consumer-scope.js';
-import type { DevelopmentWorktrees } from '../git/development-worktrees.js';
+} from '#shared/terminal.js';
+import { AppError, now } from '#shared/errors.js';
+import type { Store } from '#server/store.js';
+import { requireConsumerWorkspace } from '#server/modules/runs/index.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import {
   createTerminalProcessProvider,
   type TerminalProcessExit,

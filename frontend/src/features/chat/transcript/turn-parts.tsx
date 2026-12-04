@@ -8,17 +8,11 @@ import { Activity, File, Folder, RotateCcw, Shield } from 'lucide-react';
 import type { Message, Permission, Run, ToolCall } from '@shared/types';
 import { acceptanceReceipt } from '@shared/run/acceptance';
 import { useUiTranslation } from '@/i18n';
-import { Button } from '@/components/ui/button';
-import { ArtifactAction } from '@/features/inspector';
-import { permissionOperation, StatusBadge } from '@/features/inspector/shared';
+import { Button } from '@components/ui/button';
+import { ArtifactAction } from '@features/inspector';
+import { permissionOperation, StatusBadge } from '@features/inspector';
 import { AttachmentPreview } from '../attachment-preview';
-import {
-  isActive,
-  recoverable,
-  type RunSlice,
-  type TurnActions,
-  type TurnState,
-} from './turns';
+import { isActive, recoverable, type RunSlice, type TurnActions, type TurnState } from './turns';
 import { hasMessageForkAnchor, MessageActions } from '../messages/actions';
 import { RunLiveStatus } from '../run/live-status';
 import { RunSummary } from '../run/progress';

@@ -3,8 +3,8 @@
  * @implementation 隐藏侧聊不能作为目标；工作区归属由项目引用与工作树共同决定。
  * @updated 2026-11-30T00:00:00+08:00
  */
-import { AppError } from '../../../shared/errors.js';
-import { requireConsumerWorkspace, type ConsumerScopeStore } from '../runs/consumer-scope.js';
+import { AppError } from '#shared/errors.js';
+import { requireConsumerWorkspace, type ConsumerScopeStore } from '#server/modules/runs/index.js';
 
 export function requireScheduleTarget(
   store: ConsumerScopeStore,

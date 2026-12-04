@@ -12,9 +12,9 @@ import {
   reasoningEfforts,
   type ReasoningEffort,
 } from '@shared/types';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
+import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import {
   Dialog,
   DialogClose,
@@ -23,7 +23,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import {
   Select,
   SelectContent,
@@ -32,9 +32,9 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 import {
   buildProviderGroups,
   deriveModelCapabilityBadges,

@@ -3,7 +3,7 @@
  * @implementation 要求配对桌面能力、未绑定智能体的修改会话及独立的权限模式。
  * @updated 2026-11-26T23:20:03+08:00
  */
-import { AppError, type Run, type Session } from '../../../shared/types.js';
+import { AppError, type Run, type Session } from '#shared/types.js';
 
 export function assertNativeExecution(
   available: boolean,

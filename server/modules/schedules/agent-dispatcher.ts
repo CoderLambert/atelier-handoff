@@ -4,15 +4,15 @@
  * @updated 2026-12-04T15:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   SCHEDULE_CONSECUTIVE_FAILURE_LIMIT,
   type ScheduledTask,
   type ScheduledTaskRun,
   type ScheduleRunTriggerKind,
-} from '../../../shared/schedules.js';
-import { activeStatuses, type Session } from '../../../shared/types.js';
-import type { StartRun } from '../runs/create-run.js';
+} from '#shared/schedules.js';
+import { activeStatuses, type Session } from '#shared/types.js';
+import type { StartRun } from '#server/modules/runs/index.js';
 import { nextScheduleRevision } from './revision.js';
 import {
   advanceTaskAfterOccurrence,

@@ -9,7 +9,7 @@ import {
   developmentCreate,
   type DevelopmentCreate,
   type GitSessionWorkspace,
-} from '@shared/git-workbench';
+} from '@shared/git/git-workbench';
 import type { Session } from '@shared/types';
 import { gitKeys } from '@/use-query/git/keys';
 import { sessionKeys } from '@/use-query/sessions/keys';

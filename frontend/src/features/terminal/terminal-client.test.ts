@@ -15,7 +15,7 @@ import {
   terminalClientFrameSchema,
   type TerminalClientFrame,
   type TerminalRecord,
-} from '../../../../shared/terminal';
+} from '@shared/terminal';
 
 const browserPath = [
   process.env.ATELIER_TEST_CHROMIUM,
@@ -55,7 +55,7 @@ test(
         loader: 'ts',
         contents: `
       import {Terminal} from '@xterm/xterm';
-      import {getTerminalClient, activateTerminalRuntime, disposeTerminalClients} from '@/features/terminal/terminal-client';
+      import {getTerminalClient, activateTerminalRuntime, disposeTerminalClients} from '@features/terminal/terminal-client';
       const record=${JSON.stringify(record)};
       activateTerminalRuntime(record.runtimeId);
       const client=getTerminalClient(record, {receive(){},refreshRuntime(){}});

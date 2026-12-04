@@ -13,7 +13,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { AgentRunner } from '../server/infra/agent/agent.js';
-import { decideLivePlan, livePlanRevision } from '../server/modules/runs/live-plan-review.js';
+import { decideLivePlan, livePlanRevision } from '../server/modules/runs/plan/live-review.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';
 import { Store } from '../server/store.js';
@@ -51,7 +51,12 @@ async function withPlanFixture(
     draft: string;
     project: string;
   }) => void | Promise<void>,
-  drive?: (store: Store, run: Run, permissions: PermissionService, stop: () => void) => Promise<void>,
+  drive?: (
+    store: Store,
+    run: Run,
+    permissions: PermissionService,
+    stop: () => void,
+  ) => Promise<void>,
   timeoutMs = 22_000,
 ) {
   const base = await mkdtemp(join(tmpdir(), 'atelier-sdk-plan-test-'));
@@ -108,7 +113,8 @@ async function withPlanFixture(
         tools: payload.tools.map(({ name }) => name),
         wire,
         send: (...reply) => sendModelReply(response, model, reply),
-        sendWithDelayedClose: (...reply) => sendModelReply(response, model, reply, undefined, 2_000),
+        sendWithDelayedClose: (...reply) =>
+          sendModelReply(response, model, reply, undefined, 2_000),
       });
     } catch (error) {
       errors.push(error);
@@ -380,97 +386,126 @@ async function waitFor<T>(read: () => T | undefined): Promise<T> {
 const controlledWrite = 'mcp__atelier_edit__write_file';
 const editInput = { path: 'sample.txt', content: 'CONTROLLED_CHANGE', reason: 'Fixture write' };
 
-test('live SDK revises and implements in the same turn only after a separate tool decision', options, async () => {
-  let modelRound = 0;
-  await withPlanFixture(
-    ({ round, project, draft, receipts, tools, wire, send, sendWithDelayedClose }) => {
-      modelRound = round;
-      assert.equal(wire.split('Plan fixture work without implementing it.').length, 2);
-      assert.equal(tools.includes(controlledWrite), round >= 5);
-      if (round === 1) return send(call('Write', 'initial_draft', { file_path: draft, content: originalPlan }));
-      if (round === 2) return send(call('ExitPlanMode', 'first_review'));
-      if (round === 3) {
-        assert.equal(receipts.get('toolu_first_review')?.is_error, true);
-        assert.match(wire, /Fixture feedback only/u);
-        return send(call('Write', 'updated_draft', { file_path: draft, content: finalPlan }));
-      }
-      if (round === 4)
-        return sendWithDelayedClose(
-          call('ExitPlanMode', 'accepted_review'),
-          call('Write', 'parallel_write', { file_path: join(project, 'sample.txt'), content: 'FORBIDDEN' }),
-          call(controlledWrite, 'parallel_controlled', editInput),
+test(
+  'live SDK revises and implements in the same turn only after a separate tool decision',
+  options,
+  async () => {
+    let modelRound = 0;
+    await withPlanFixture(
+      ({ round, project, draft, receipts, tools, wire, send, sendWithDelayedClose }) => {
+        modelRound = round;
+        assert.equal(wire.split('Plan fixture work without implementing it.').length, 2);
+        assert.equal(tools.includes(controlledWrite), round >= 5);
+        if (round === 1)
+          return send(call('Write', 'initial_draft', { file_path: draft, content: originalPlan }));
+        if (round === 2) return send(call('ExitPlanMode', 'first_review'));
+        if (round === 3) {
+          assert.equal(receipts.get('toolu_first_review')?.is_error, true);
+          assert.match(wire, /Fixture feedback only/u);
+          return send(call('Write', 'updated_draft', { file_path: draft, content: finalPlan }));
+        }
+        if (round === 4)
+          return sendWithDelayedClose(
+            call('ExitPlanMode', 'accepted_review'),
+            call('Write', 'parallel_write', {
+              file_path: join(project, 'sample.txt'),
+              content: 'FORBIDDEN',
+            }),
+            call(controlledWrite, 'parallel_controlled', editInput),
+          );
+        if (round === 5) {
+          const receipt = receipts.get('toolu_accepted_review');
+          assert.ok(receipt && !receipt.is_error);
+          assert.match(JSON.stringify(receipt.content), /User has approved your plan/u);
+          assert.equal(receipts.get('toolu_parallel_write')?.is_error, true);
+          assert.equal(receipts.get('toolu_parallel_controlled')?.is_error, true);
+          assert.match(wire, /每项实际操作仍须单独审批/u);
+          return send(
+            call(controlledWrite, 'independent_write', editInput),
+            call('Write', 'late_native_write', {
+              file_path: join(project, 'sample.txt'),
+              content: 'FORBIDDEN',
+            }),
+            call('Bash', 'late_native_command', { command: 'printf FORBIDDEN' }),
+          );
+        }
+        assert.equal(round, 6);
+        const write = receipts.get('toolu_independent_write');
+        assert.ok(write && !write.is_error);
+        assert.match(JSON.stringify(write.content), /applied/u);
+        assert.equal(receipts.get('toolu_late_native_write')?.is_error, true);
+        assert.equal(receipts.get('toolu_late_native_command')?.is_error, true);
+        send('The fixture change is complete.');
+      },
+      async ({ store, run, project, requests }) => {
+        assert.equal(requests, 6);
+        assert.equal(run.mode, 'edit');
+        assert.equal(run.status, 'completed', run.error ?? undefined);
+        assert.equal(run.livePlan?.phase, 'ended');
+        assert.deepEqual(
+          run.livePlan?.revisions.map(({ state }) => state),
+          ['revised', 'approved'],
         );
-      if (round === 5) {
-        const receipt = receipts.get('toolu_accepted_review');
-        assert.ok(receipt && !receipt.is_error);
-        assert.match(JSON.stringify(receipt.content), /User has approved your plan/u);
-        assert.equal(receipts.get('toolu_parallel_write')?.is_error, true);
-        assert.equal(receipts.get('toolu_parallel_controlled')?.is_error, true);
-        assert.match(wire, /每项实际操作仍须单独审批/u);
-        return send(
-          call(controlledWrite, 'independent_write', editInput),
-          call('Write', 'late_native_write', { file_path: join(project, 'sample.txt'), content: 'FORBIDDEN' }),
-          call('Bash', 'late_native_command', { command: 'printf FORBIDDEN' }),
+        assert.equal(store.get('sessions', run.sessionId).planMode?.mode, 'off');
+        const [first, second] = run.livePlan?.revisions ?? [];
+        assert.ok(first && second);
+        assert.equal(
+          livePlanRevision(store, run.sessionId, run, first.revision).text,
+          originalPlan,
         );
-      }
-      assert.equal(round, 6);
-      const write = receipts.get('toolu_independent_write');
-      assert.ok(write && !write.is_error);
-      assert.match(JSON.stringify(write.content), /applied/u);
-      assert.equal(receipts.get('toolu_late_native_write')?.is_error, true);
-      assert.equal(receipts.get('toolu_late_native_command')?.is_error, true);
-      send('The fixture change is complete.');
-    },
-    async ({ store, run, project, requests }) => {
-      assert.equal(requests, 6);
-      assert.equal(run.mode, 'edit');
-      assert.equal(run.status, 'completed', run.error ?? undefined);
-      assert.equal(run.livePlan?.phase, 'ended');
-      assert.deepEqual(run.livePlan?.revisions.map(({ state }) => state), ['revised', 'approved']);
-      assert.equal(store.get('sessions', run.sessionId).planMode?.mode, 'off');
-      const [first, second] = run.livePlan?.revisions ?? [];
-      assert.ok(first && second);
-      assert.equal(livePlanRevision(store, run.sessionId, run, first.revision).text, originalPlan);
-      assert.equal(livePlanRevision(store, run.sessionId, run, second.revision).text, finalPlan);
-      const firstCall = store.repos.livePlanReviews.get(run.sessionId, run.id, first.revision);
-      const secondCall = store.repos.livePlanReviews.get(run.sessionId, run.id, second.revision);
-      assert.ok(firstCall && secondCall);
-      assert.equal(firstCall.sdkSessionId, secondCall.sdkSessionId);
-      assert.notEqual(firstCall.sdkSessionId, store.get('sessions', run.sessionId).sdkSessionId);
-      assert.equal(firstCall.toolUseId, 'toolu_first_review');
-      assert.equal(secondCall.toolUseId, 'toolu_accepted_review');
-      const history = store.runHistory(run.id);
-      assert.equal(history.events.filter(({ type }) => type === 'sdk.result').length, 1);
-      assert.equal(history.events.filter(({ type }) => type === 'permission.requested').length, 1);
-      assert.equal(await readFile(join(project, 'sample.txt'), 'utf8'), editInput.content);
-    },
-    async (store, run, permissions) => {
-      const revisionAt = (index: number) => waitFor(() => store.get('runs', run.id).livePlan?.revisions[index]);
-      const first = await revisionAt(0);
-      assert.equal(store.get('runs', run.id).mode, 'readonly');
-      assert.equal(modelRound, 2);
-      decideLivePlan(store, run.sessionId, run.id, { revision: first.revision, action: 'revise', feedback: 'Fixture feedback only' });
-      const second = await revisionAt(1);
-      assert.equal(modelRound, 4);
-      assert.equal(store.repos.permissions.listPendingByRun(run.id).length, 0);
-      decideLivePlan(store, run.sessionId, run.id, { revision: second.revision, action: 'approve' });
-      assert.equal(store.get('runs', run.id).mode, 'readonly');
-      assert.equal(store.get('sessions', run.sessionId).planMode?.mode, 'on');
-      const permission = await waitFor(() => store.repos.permissions.listPendingByRun(run.id)[0]);
-      assert.equal(modelRound, 5);
-      assert.equal(permission.kind, 'write');
-      assert.equal(permission.before, 'PLANNING_CONTROLLED_READ');
-      assert.equal(permission.after, editInput.content);
-      assert.equal(store.get('runs', run.id).livePlan?.phase, 'editing');
-      await permissions.decide(permission.id, 'allow', permission.version);
-    },
-  );
-});
+        assert.equal(livePlanRevision(store, run.sessionId, run, second.revision).text, finalPlan);
+        const firstCall = store.repos.livePlanReviews.get(run.sessionId, run.id, first.revision);
+        const secondCall = store.repos.livePlanReviews.get(run.sessionId, run.id, second.revision);
+        assert.ok(firstCall && secondCall);
+        assert.equal(firstCall.sdkSessionId, secondCall.sdkSessionId);
+        assert.notEqual(firstCall.sdkSessionId, store.get('sessions', run.sessionId).sdkSessionId);
+        assert.equal(firstCall.toolUseId, 'toolu_first_review');
+        assert.equal(secondCall.toolUseId, 'toolu_accepted_review');
+        const history = store.runHistory(run.id);
+        assert.equal(history.events.filter(({ type }) => type === 'sdk.result').length, 1);
+        assert.equal(
+          history.events.filter(({ type }) => type === 'permission.requested').length,
+          1,
+        );
+        assert.equal(await readFile(join(project, 'sample.txt'), 'utf8'), editInput.content);
+      },
+      async (store, run, permissions) => {
+        const revisionAt = (index: number) =>
+          waitFor(() => store.get('runs', run.id).livePlan?.revisions[index]);
+        const first = await revisionAt(0);
+        assert.equal(store.get('runs', run.id).mode, 'readonly');
+        assert.equal(modelRound, 2);
+        decideLivePlan(store, run.sessionId, run.id, {
+          revision: first.revision,
+          action: 'revise',
+          feedback: 'Fixture feedback only',
+        });
+        const second = await revisionAt(1);
+        assert.equal(modelRound, 4);
+        assert.equal(store.repos.permissions.listPendingByRun(run.id).length, 0);
+        decideLivePlan(store, run.sessionId, run.id, {
+          revision: second.revision,
+          action: 'approve',
+        });
+        assert.equal(store.get('runs', run.id).mode, 'readonly');
+        assert.equal(store.get('sessions', run.sessionId).planMode?.mode, 'on');
+        const permission = await waitFor(() => store.repos.permissions.listPendingByRun(run.id)[0]);
+        assert.equal(modelRound, 5);
+        assert.equal(permission.kind, 'write');
+        assert.equal(permission.before, 'PLANNING_CONTROLLED_READ');
+        assert.equal(permission.after, editInput.content);
+        assert.equal(store.get('runs', run.id).livePlan?.phase, 'editing');
+        await permissions.decide(permission.id, 'allow', permission.version);
+      },
+    );
+  },
+);
 
 test('live SDK dismisses a review without making any further model request', options, async () => {
   await withPlanFixture(
     ({ round, draft, send, sendWithDelayedClose }) => {
-      if (round === 1) return send(call('Write', 'draft', { file_path: draft, content: finalPlan }));
+      if (round === 1)
+        return send(call('Write', 'draft', { file_path: draft, content: finalPlan }));
       assert.equal(round, 2);
       sendWithDelayedClose(call('ExitPlanMode', 'dismissed_review'));
     },
@@ -492,26 +527,39 @@ for (const termination of ['user', 'timeout', 'sdk-exit'] as const) {
   test(`live SDK stops waiting for review after ${termination}`, options, async () => {
     await withPlanFixture(
       ({ round, draft, receipts, wire, send }) => {
-        if (round === 1) return send(call('Write', 'draft', { file_path: draft, content: finalPlan }));
-        assert.equal(round, 2, JSON.stringify({ receipts: [...receipts], tail: wire.slice(-2000) }));
+        if (round === 1)
+          return send(call('Write', 'draft', { file_path: draft, content: finalPlan }));
+        assert.equal(
+          round,
+          2,
+          JSON.stringify({ receipts: [...receipts], tail: wire.slice(-2000) }),
+        );
         send(call('ExitPlanMode', 'pending_review'));
       },
       async ({ store, run, requests, project }) => {
         assert.equal(requests, 2);
         assert.equal(run.mode, 'readonly');
-        assert.equal(run.status, { user: 'stopped', timeout: 'failed', 'sdk-exit': 'interrupted' }[termination]);
+        assert.equal(
+          run.status,
+          { user: 'stopped', timeout: 'failed', 'sdk-exit': 'interrupted' }[termination],
+        );
         if (termination !== 'sdk-exit')
           assert.match(run.reason ?? '', termination === 'user' ? /用户停止/u : /超过设定时限/u);
         else assert.ok(run.error || run.reason);
         assert.equal(run.livePlan?.revisions[0]?.state, 'interrupted');
         assert.equal(store.get('sessions', run.sessionId).planMode?.mode, 'on');
-        assert.equal(await readFile(join(project, 'sample.txt'), 'utf8'), 'PLANNING_CONTROLLED_READ');
+        assert.equal(
+          await readFile(join(project, 'sample.txt'), 'utf8'),
+          'PLANNING_CONTROLLED_READ',
+        );
       },
       async (store, run, _permissions, stop) => {
         await waitFor(() => store.get('runs', run.id).livePlan?.revisions[0]);
         if (termination === 'user') stop();
         if (termination === 'sdk-exit') {
-          const spawned = store.runHistory(run.id).events.find(({ type }) => type === 'process.spawned');
+          const spawned = store
+            .runHistory(run.id)
+            .events.find(({ type }) => type === 'process.spawned');
           const { pid } = z.object({ pid: z.number().int().positive() }).parse(spawned?.payload);
           process.kill(pid, 'SIGKILL'); // Only the child PID reported by this fixture's own Run.
         }

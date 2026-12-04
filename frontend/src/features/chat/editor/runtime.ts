@@ -28,17 +28,37 @@ import {
   type LexicalEditor,
 } from 'lexical';
 import { $createComposerReferenceNode, ComposerReferenceNode } from './reference-node';
-import { $projectComposerText, $selectComposerSpan, $textNodes, boundedText, canonicalText } from './text-projection';
+import {
+  $projectComposerText,
+  $selectComposerSpan,
+  $textNodes,
+  boundedText,
+  canonicalText,
+} from './text-projection';
 import { createComposerTextHighlight } from './text-highlight';
-import type { ComposerEditorHandle, ComposerEditorHighlightRange, ComposerEditorReference, ComposerEditorSelection, ComposerEditorSnapshot } from './types';
+import type {
+  ComposerEditorHandle,
+  ComposerEditorHighlightRange,
+  ComposerEditorReference,
+  ComposerEditorSelection,
+  ComposerEditorSnapshot,
+} from './types';
 
 const EXTERNAL_SYNC_TAG = 'atelier-draft-sync';
 
 function validReferences(text: string, references: readonly ComposerEditorReference[]) {
   let offset = 0;
   return references.filter(({ start, end, kind, text: literal }) => {
-    if (!Number.isInteger(start) || !Number.isInteger(end) || start < offset || end <= start || end > text.length ||
-        (kind !== 'quote' && literal.includes('\n')) || text.slice(start, end) !== literal) return false;
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < offset ||
+      end <= start ||
+      end > text.length ||
+      (kind !== 'quote' && literal.includes('\n')) ||
+      text.slice(start, end) !== literal
+    )
+      return false;
     offset = end;
     return true;
   });
@@ -48,27 +68,45 @@ function $writeText(text: string, references: readonly ComposerEditorReference[]
   const paragraph = $createParagraphNode();
   let offset = 0;
   for (const reference of references) {
-    paragraph.append(...$textNodes(text.slice(offset, reference.start)), $createComposerReferenceNode(reference));
+    paragraph.append(
+      ...$textNodes(text.slice(offset, reference.start)),
+      $createComposerReferenceNode(reference),
+    );
     offset = reference.end;
   }
   paragraph.append(...$textNodes(text.slice(offset)));
   $getRoot().clear().append(paragraph);
 }
 
-function sameReferences(a: readonly ComposerEditorReference[], b: readonly ComposerEditorReference[]) {
-  return a.length === b.length && a.every((reference, index) => {
-    const previous = b[index];
-    return previous && reference.start === previous.start && reference.end === previous.end &&
-      reference.text === previous.text && reference.kind === previous.kind && reference.id === previous.id &&
-      reference.version === previous.version;
-  });
+function sameReferences(
+  a: readonly ComposerEditorReference[],
+  b: readonly ComposerEditorReference[],
+) {
+  return (
+    a.length === b.length &&
+    a.every((reference, index) => {
+      const previous = b[index];
+      return (
+        previous &&
+        reference.start === previous.start &&
+        reference.end === previous.end &&
+        reference.text === previous.text &&
+        reference.kind === previous.kind &&
+        reference.id === previous.id &&
+        reference.version === previous.version
+      );
+    })
+  );
 }
 
 function sameSelection(a: ComposerEditorSelection, b: ComposerEditorSelection) {
   return a.start === b.start && a.end === b.end;
 }
 
-function $expandReferenceSelection(projection: ReturnType<typeof $projectComposerText>, selection: ComposerEditorSelection) {
+function $expandReferenceSelection(
+  projection: ReturnType<typeof $projectComposerText>,
+  selection: ComposerEditorSelection,
+) {
   let { start, end } = selection;
   for (const reference of projection.references) {
     if (start === end && reference.start < start && start < reference.end) {
@@ -83,7 +121,12 @@ function $expandReferenceSelection(projection: ReturnType<typeof $projectCompose
 
 function $copyText(event: ClipboardEvent, cut: boolean) {
   const projection = $projectComposerText();
-  if (!event.clipboardData || !projection.selection || projection.selection.start === projection.selection.end) return false;
+  if (
+    !event.clipboardData ||
+    !projection.selection ||
+    projection.selection.start === projection.selection.end
+  )
+    return false;
   const { start, end } = $expandReferenceSelection(projection, projection.selection);
   event.preventDefault();
   event.clipboardData.setData('text/plain', projection.text.slice(start, end));
@@ -95,7 +138,10 @@ function $pasteText(raw: string, limit: number) {
   const projection = $projectComposerText();
   if (!projection.selection || !raw) return;
   const range = $expandReferenceSelection(projection, projection.selection);
-  const text = boundedText(canonicalText(raw), limit - projection.text.length + range.end - range.start);
+  const text = boundedText(
+    canonicalText(raw),
+    limit - projection.text.length + range.end - range.start,
+  );
   if (text) $selectComposerSpan(projection, range)?.insertNodes($textNodes(text));
 }
 
@@ -108,7 +154,8 @@ function $limitComposition(previous: string, limit: number) {
   while (start < previous.length && text[start] === previous[start]) start++;
   if (start && /[\uDC00-\uDFFF]/u.test(text.charAt(start))) start--;
   let suffix = 0;
-  while (suffix < previous.length - start && text.at(-1 - suffix) === previous.at(-1 - suffix)) suffix++;
+  while (suffix < previous.length - start && text.at(-1 - suffix) === previous.at(-1 - suffix))
+    suffix++;
   if (suffix && /[\uDC00-\uDFFF]/u.test(text.charAt(text.length - suffix))) suffix--;
   const end = text.length - suffix;
   const keep = boundedText(text.slice(start, end), limit - start - suffix);
@@ -133,7 +180,11 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
   const history = createEmptyHistoryState();
   const listeners = new Set<(snapshot: ComposerEditorSnapshot) => void>();
   const initialText = canonicalText(options.text);
-  let snapshot: ComposerEditorSnapshot = { text: initialText, start: initialText.length, end: initialText.length };
+  let snapshot: ComposerEditorSnapshot = {
+    text: initialText,
+    start: initialText.length,
+    end: initialText.length,
+  };
   let references: readonly ComposerEditorReference[] = [];
   let element: HTMLDivElement | null = null;
   let composing = false;
@@ -142,7 +193,8 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
   const highlight = createComposerTextHighlight();
 
   function updateHighlight(projection: ReturnType<typeof $projectComposerText>) {
-    if (element && findHighlightRange) highlight.update(editor, projection, findHighlightRange(projection.text));
+    if (element && findHighlightRange)
+      highlight.update(editor, projection, findHighlightRange(projection.text));
   }
 
   function refreshHighlight() {
@@ -151,14 +203,24 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
     }
   }
 
-  editor.update(() => {
-    $writeText(initialText, validReferences(initialText, options.references ?? []));
-    references = $projectComposerText().references;
-  }, { discrete: true });
+  editor.update(
+    () => {
+      $writeText(initialText, validReferences(initialText, options.references ?? []));
+      references = $projectComposerText().references;
+    },
+    { discrete: true },
+  );
   history.current = { editor, editorState: editor.getEditorState() };
 
-  function observe({ text, references: nextReferences, selection }: ReturnType<typeof $projectComposerText>, external: boolean) {
-    const next = { text, start: Math.min(selection?.start ?? snapshot.start, text.length), end: Math.min(selection?.end ?? snapshot.end, text.length) };
+  function observe(
+    { text, references: nextReferences, selection }: ReturnType<typeof $projectComposerText>,
+    external: boolean,
+  ) {
+    const next = {
+      text,
+      start: Math.min(selection?.start ?? snapshot.start, text.length),
+      end: Math.min(selection?.end ?? snapshot.end, text.length),
+    };
     const changed = snapshot.text !== next.text || !sameReferences(references, nextReferences);
     if (!changed && sameSelection(next, snapshot)) return;
     if (element && !snapshot.text !== !text) element.dataset.empty = String(!text);
@@ -168,29 +230,39 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
     for (const listener of listeners) listener(snapshot);
   }
 
-  function updateFromExternal(text: string, selection?: ComposerEditorSelection, refs?: readonly ComposerEditorReference[]) {
+  function updateFromExternal(
+    text: string,
+    selection?: ComposerEditorSelection,
+    refs?: readonly ComposerEditorReference[],
+  ) {
     const normalized = canonicalText(text);
     const textChanged = normalized !== snapshot.text;
     const nextReferences = refs === undefined ? undefined : validReferences(normalized, refs);
-    const contentChanged = textChanged || (nextReferences !== undefined && !sameReferences(references, nextReferences));
+    const contentChanged =
+      textChanged || (nextReferences !== undefined && !sameReferences(references, nextReferences));
     if (!contentChanged && (!selection || sameSelection(selection, snapshot))) return;
     if (composing || editor.isComposing()) {
       pendingSync = () => updateFromExternal(text, selection, refs);
       return;
     }
     const hasFocus = element !== null && element.ownerDocument.activeElement === element;
-    editor.update(() => {
-      if (contentChanged) {
-        editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
-        $writeText(normalized, nextReferences ?? []);
-      }
-      const projection = $projectComposerText();
-      const range = selection ?? (textChanged ? { start: normalized.length, end: normalized.length } : snapshot);
-      $selectComposerSpan(projection, $expandReferenceSelection(projection, range));
-    }, {
-      discrete: true,
-      tag: [EXTERNAL_SYNC_TAG, HISTORY_MERGE_TAG, ...(hasFocus ? [] : [SKIP_DOM_SELECTION_TAG])],
-    });
+    editor.update(
+      () => {
+        if (contentChanged) {
+          editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+          $writeText(normalized, nextReferences ?? []);
+        }
+        const projection = $projectComposerText();
+        const range =
+          selection ??
+          (textChanged ? { start: normalized.length, end: normalized.length } : snapshot);
+        $selectComposerSpan(projection, $expandReferenceSelection(projection, range));
+      },
+      {
+        discrete: true,
+        tag: [EXTERNAL_SYNC_TAG, HISTORY_MERGE_TAG, ...(hasFocus ? [] : [SKIP_DOM_SELECTION_TAG])],
+      },
+    );
   }
 
   registerPlainText(editor);
@@ -206,38 +278,71 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
     if (dirtyElements.size || dirtyLeaves.size) updateHighlight(projection);
     observe(projection, tags.has(EXTERNAL_SYNC_TAG));
   });
-  editor.registerCommand(BEFORE_INPUT_COMMAND, event => {
-    if (composing || editor.isComposing() || !event.data ||
-        (event.inputType !== 'insertText' && event.inputType !== 'insertReplacementText')) return false;
-    // Most typing can use Lexical's native path without a second document walk.
-    if (snapshot.text.length + event.data.length <= options.maxLength()) return false;
-    const projection = $projectComposerText();
-    if (!projection.selection) return false;
-    const { start, end } = $expandReferenceSelection(projection, projection.selection);
-    if (projection.text.length - (end - start) + event.data.length <= options.maxLength()) return false;
-    event.preventDefault();
-    $pasteText(event.data, options.maxLength());
-    return true;
-  }, COMMAND_PRIORITY_HIGH);
-  editor.registerCommand(INSERT_LINE_BREAK_COMMAND, () => {
-    if (composing || editor.isComposing() || snapshot.text.length < options.maxLength()) return false;
-    const { text, selection } = $projectComposerText();
-    return selection !== null && text.length - (selection.end - selection.start) >= options.maxLength();
-  }, COMMAND_PRIORITY_HIGH);
-  editor.registerCommand(PASTE_COMMAND, event => {
-    event.preventDefault();
-    if ('clipboardData' in event && event.clipboardData) {
-      $pasteText(event.clipboardData.getData('text/plain'), options.maxLength());
-    }
-    return true;
-  }, COMMAND_PRIORITY_HIGH);
-  editor.registerCommand(DROP_COMMAND, event => {
-    // A native drop must not insert HTML or navigate the Electron window.
-    event.preventDefault();
-    return true;
-  }, COMMAND_PRIORITY_HIGH);
-  editor.registerCommand(COPY_COMMAND, event => !!event && 'clipboardData' in event && $copyText(event, false), COMMAND_PRIORITY_HIGH);
-  editor.registerCommand(CUT_COMMAND, event => !!event && 'clipboardData' in event && $copyText(event, true), COMMAND_PRIORITY_HIGH);
+  editor.registerCommand(
+    BEFORE_INPUT_COMMAND,
+    (event) => {
+      if (
+        composing ||
+        editor.isComposing() ||
+        !event.data ||
+        (event.inputType !== 'insertText' && event.inputType !== 'insertReplacementText')
+      )
+        return false;
+      // Most typing can use Lexical's native path without a second document walk.
+      if (snapshot.text.length + event.data.length <= options.maxLength()) return false;
+      const projection = $projectComposerText();
+      if (!projection.selection) return false;
+      const { start, end } = $expandReferenceSelection(projection, projection.selection);
+      if (projection.text.length - (end - start) + event.data.length <= options.maxLength())
+        return false;
+      event.preventDefault();
+      $pasteText(event.data, options.maxLength());
+      return true;
+    },
+    COMMAND_PRIORITY_HIGH,
+  );
+  editor.registerCommand(
+    INSERT_LINE_BREAK_COMMAND,
+    () => {
+      if (composing || editor.isComposing() || snapshot.text.length < options.maxLength())
+        return false;
+      const { text, selection } = $projectComposerText();
+      return (
+        selection !== null && text.length - (selection.end - selection.start) >= options.maxLength()
+      );
+    },
+    COMMAND_PRIORITY_HIGH,
+  );
+  editor.registerCommand(
+    PASTE_COMMAND,
+    (event) => {
+      event.preventDefault();
+      if ('clipboardData' in event && event.clipboardData) {
+        $pasteText(event.clipboardData.getData('text/plain'), options.maxLength());
+      }
+      return true;
+    },
+    COMMAND_PRIORITY_HIGH,
+  );
+  editor.registerCommand(
+    DROP_COMMAND,
+    (event) => {
+      // A native drop must not insert HTML or navigate the Electron window.
+      event.preventDefault();
+      return true;
+    },
+    COMMAND_PRIORITY_HIGH,
+  );
+  editor.registerCommand(
+    COPY_COMMAND,
+    (event) => !!event && 'clipboardData' in event && $copyText(event, false),
+    COMMAND_PRIORITY_HIGH,
+  );
+  editor.registerCommand(
+    CUT_COMMAND,
+    (event) => !!event && 'clipboardData' in event && $copyText(event, true),
+    COMMAND_PRIORITY_HIGH,
+  );
 
   function flush() {
     // A captured action must see native edits that Lexical has queued in this task.
@@ -249,7 +354,9 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
     root.dataset.empty = String(!snapshot.text);
     editor.setRootElement(root);
     refreshHighlight();
-    const startComposition = () => { composing = true; };
+    const startComposition = () => {
+      composing = true;
+    };
     const finishComposition = () => {
       composing = false;
       queueMicrotask(() => {
@@ -316,7 +423,9 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
       if (findRange) refreshHighlight();
       else highlight.clear();
     },
-    get element() { return element; },
+    get element() {
+      return element;
+    },
     focus(caretToEnd = false) {
       element?.focus();
       if (caretToEnd && !composing && !editor.isComposing()) {
@@ -324,32 +433,62 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
       }
     },
     flush,
-    getSnapshot() { return snapshot; },
-    getReferences() { return references; },
+    getSnapshot() {
+      return snapshot;
+    },
+    getReferences() {
+      return references;
+    },
     subscribe(listener) {
       listeners.add(listener);
-      return () => { listeners.delete(listener); };
+      return () => {
+        listeners.delete(listener);
+      };
     },
     setText: updateFromExternal,
     replaceSpan(start, end, raw, reference) {
-      if (composing || editor.isComposing() || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) return false;
+      if (
+        composing ||
+        editor.isComposing() ||
+        !Number.isInteger(start) ||
+        !Number.isInteger(end) ||
+        start < 0 ||
+        end < start
+      )
+        return false;
       const text = canonicalText(raw);
-      if (reference && (!reference.text || (reference.kind !== 'quote' && reference.text.includes('\n')) || !text.startsWith(reference.text))) return false;
+      if (
+        reference &&
+        (!reference.text ||
+          (reference.kind !== 'quote' && reference.text.includes('\n')) ||
+          !text.startsWith(reference.text))
+      )
+        return false;
       let replaced = false;
-      editor.update(() => {
-        const projection = $projectComposerText();
-        if (end > projection.text.length || (text && projection.text.length - (end - start) + text.length > options.maxLength())) return;
-        const selection = $selectComposerSpan(projection, { start, end });
-        if (!selection) return;
-        if (reference) {
-          selection.insertNodes([$createComposerReferenceNode(reference), ...$textNodes(text.slice(reference.text.length))]);
-        } else if (text) {
-          selection.insertNodes($textNodes(text));
-        } else {
-          selection.removeText();
-        }
-        replaced = true;
-      }, { discrete: true, tag: HISTORY_PUSH_TAG });
+      editor.update(
+        () => {
+          const projection = $projectComposerText();
+          if (
+            end > projection.text.length ||
+            (text && projection.text.length - (end - start) + text.length > options.maxLength())
+          )
+            return;
+          const selection = $selectComposerSpan(projection, { start, end });
+          if (!selection) return;
+          if (reference) {
+            selection.insertNodes([
+              $createComposerReferenceNode(reference),
+              ...$textNodes(text.slice(reference.text.length)),
+            ]);
+          } else if (text) {
+            selection.insertNodes($textNodes(text));
+          } else {
+            selection.removeText();
+          }
+          replaced = true;
+        },
+        { discrete: true, tag: HISTORY_PUSH_TAG },
+      );
       return replaced;
     },
   };

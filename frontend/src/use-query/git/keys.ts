@@ -3,7 +3,7 @@
  * @implementation 按项目分离可失效的工作树查询和按提交固定的历史缓存，再按路径、变更层、提交汇总及分析快照细分查询键。
  * @updated 2026-12-02T01:43:00+08:00
  */
-import type { GitDiffLayer, GitHistoryQuery } from '@shared/git-workbench';
+import type { GitDiffLayer, GitHistoryQuery } from '@shared/git/git-workbench';
 
 const project = (id: string) => ['git', id] as const;
 const live = (id: string) => [...project(id), 'live'] as const;

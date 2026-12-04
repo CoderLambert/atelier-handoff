@@ -4,7 +4,7 @@
  * @updated 2026-12-03T22:22:00-06:00
  */
 import { clipboard, type BrowserWindow } from 'electron';
-import { clipboardRpcContract } from '../../../shared/desktop-rpc/clipboard.js';
+import { clipboardRpcContract } from '#shared/desktop-rpc/clipboard.js';
 import { desktopT } from '../i18n.mjs';
 import { bindTrustedRpcProcedures } from '../rpc/registry.mjs';
 

@@ -1,6 +1,11 @@
+/**
+ * @file 注册会话删除预览与确认执行的 HTTP 路由。
+ * @implementation 校验删除预览令牌并委托会话删除服务执行清理。
+ * @updated 2026-12-04T09:15:00Z
+ */
 import { z } from 'zod';
-import { sessionDeletionConfirmSchema } from '../../../shared/session-deletion.js';
-import type { SessionDeletion } from '../../modules/sessions/deletion.js';
+import { sessionDeletionConfirmSchema } from '#shared/sessions/session-deletion.js';
+import type { SessionDeletion } from '#server/modules/sessions/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

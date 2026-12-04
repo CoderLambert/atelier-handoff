@@ -13,7 +13,7 @@ import {
   type ToolSet,
   type UserContent,
 } from 'ai';
-import type { ReasoningEffort } from '../../../../shared/types.js';
+import type { ReasoningEffort } from '#shared/types.js';
 import { getProviderAdapter } from '../adapters/registry.js';
 import type { BridgeAdapterSessionState } from '../adapters/types.js';
 import { normalizeToolSchema } from '../ai-sdk-transports.js';

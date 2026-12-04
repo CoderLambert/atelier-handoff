@@ -4,7 +4,7 @@
  * @updated 2026-12-03T21:17:00+08:00
  */
 import { z } from 'zod';
-import { reasoningEfforts } from './models.js';
+import { reasoningEfforts } from './providers/models.js';
 
 export const scheduleExecutorKindSchema = z.enum(['agent', 'script']);
 export type ScheduleExecutorKind = z.infer<typeof scheduleExecutorKindSchema>;

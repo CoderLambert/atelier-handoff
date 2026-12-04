@@ -1,0 +1,137 @@
+/**
+ * @file 装配 SDK 工具、委派和权限策略。
+ * @implementation 本机信任的宿主权限请求直接允许，受控运行保持拒绝回退；提案运行独立装配调查工具和权限回调。
+ * @updated 2026-11-30T14:55:00+08:00
+ */
+import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk';
+import { nativeWorkTools } from '#server/infra/agent/native-harness.js';
+import { draftTools, exitPlanTool, proposalPrompt } from '../plan/proposal-sdk.js';
+
+interface SdkTools {
+  native: boolean;
+  read: boolean;
+  workspaceFree?: boolean;
+  delegate: boolean;
+  exploreTools: string[];
+  workerTools: string[];
+  skills: string[];
+  plugins: Options['plugins'];
+  mcpServers: Options['mcpServers'];
+  planning: { enabledNativeTools: string[]; disabledNativeTools: string[] };
+  proposalPermission?: CanUseTool;
+}
+
+export function buildRunSdkToolOptions({
+  native,
+  read,
+  workspaceFree = false,
+  delegate,
+  exploreTools,
+  workerTools,
+  skills,
+  plugins,
+  mcpServers,
+  planning,
+  proposalPermission,
+}: SdkTools): Options {
+  const base: Options = {
+    allowedTools: [],
+    settingSources: [],
+    ...(native ? {} : { settings: { disableSkillShellExecution: true } }),
+    strictMcpConfig: true,
+    mcpServers,
+  };
+  if (workspaceFree)
+    return {
+      ...base,
+      tools: [],
+      skills: [],
+      plugins: [],
+      disallowedTools: [
+        'Read',
+        'Glob',
+        'Grep',
+        'Bash',
+        'TaskStop',
+        'Write',
+        'Edit',
+        'NotebookEdit',
+        'WebFetch',
+        'WebSearch',
+        'Agent',
+        'Task',
+        'Skill',
+        ...planning.disabledNativeTools,
+      ],
+      permissionMode: 'default',
+      canUseTool: async (toolName, input) =>
+        toolName === 'mcp__atelier__list_cross_project_scheduled_tasks'
+          ? { behavior: 'allow', updatedInput: input }
+          : {
+              behavior: 'deny',
+              message: '无项目会话仅允许使用受控只读工具。',
+            },
+      persistSession: true,
+    };
+  if (proposalPermission)
+    return {
+      ...base,
+      tools: [...(read ? ['Read'] : []), ...draftTools, exitPlanTool],
+      skills: [],
+      plugins: [],
+      permissionMode: 'plan',
+      canUseTool: proposalPermission,
+      persistSession: false,
+      verbatimPrompts: true,
+      systemPrompt: proposalPrompt,
+    };
+  return {
+    ...base,
+    tools: [
+      ...(native ? nativeWorkTools : read ? ['Read'] : []),
+      ...planning.enabledNativeTools,
+      ...(native || skills.length ? ['Skill'] : []),
+      ...(delegate ? ['Agent'] : []),
+    ],
+    ...(delegate
+      ? {
+          agents: {
+            'atelier-explore': {
+              description:
+                'Research an independent project question and report evidence. Read only.',
+              prompt: native
+                ? 'Investigate the specified question using available read tools. Return evidence and remaining uncertainty.'
+                : 'Use the brief as your scope. Read only the authorized project. Return concise findings, references and limitations.',
+              tools: exploreTools,
+              model: 'inherit',
+              omitClaudeMd: true,
+            },
+            'atelier-worker': {
+              description:
+                'Execute an independent project task, including authorized file edits and sandboxed commands.',
+              prompt: native
+                ? 'Use the brief as your scope. Verify effects and report concrete results. Coordinate shared file edits with the parent.'
+                : 'Use the brief as your scope. Respect approvals, stop on denial, and report actual checks, modified files and blockers.',
+              tools: workerTools,
+              model: 'inherit',
+              omitClaudeMd: true,
+            },
+          },
+        }
+      : {}),
+    skills,
+    disallowedTools: [
+      ...(native ? [] : ['Bash', 'TaskStop', 'Write', 'Edit', 'NotebookEdit', 'WebFetch']),
+      ...(delegate ? [] : ['Agent', 'Task']),
+      ...planning.disabledNativeTools,
+      'WebSearch',
+    ],
+    plugins,
+    permissionMode: 'default',
+    canUseTool: async (_toolName, input) =>
+      native
+        ? { behavior: 'allow', updatedInput: input }
+        : { behavior: 'deny', message: '请使用工作台提供的受控工具。' },
+    persistSession: true,
+  };
+}

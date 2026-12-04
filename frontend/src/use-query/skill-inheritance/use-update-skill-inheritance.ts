@@ -5,7 +5,10 @@
  */
 import { api } from '@/api/client';
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
-import { skillInheritanceViewSchema, type SkillInheritancePatch } from '@shared/skill-inheritance';
+import {
+  skillInheritanceViewSchema,
+  type SkillInheritancePatch,
+} from '@shared/extensions/skill-inheritance';
 import { skillInheritanceEndpoint, skillInheritanceKeys, type SkillInheritanceScope } from './keys';
 
 export function useUpdateSkillInheritance(scope: SkillInheritanceScope) {

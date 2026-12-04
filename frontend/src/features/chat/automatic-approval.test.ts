@@ -495,8 +495,8 @@ test(
         contents: `
       import React, {useState} from 'react';
       import {createRoot} from 'react-dom/client';
-      import {ComposerModeSelector} from '@/features/chat/mode-selector';
-      import {composerMode,withComposerMode} from '@/features/chat/run/mode';
+      import {ComposerModeSelector} from '@features/chat/mode-selector';
+      import {composerMode,withComposerMode} from '@features/chat/run/mode';
       function App() {
         const [draft,setDraft]=useState({text:'',contextPaths:[],attachmentIds:[],mode:'edit',executionPreference:'native-v1'});
         const [available,setAvailable]=useState(true);

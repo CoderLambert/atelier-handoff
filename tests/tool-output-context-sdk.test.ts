@@ -14,7 +14,7 @@ import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
 import { AgentRunner } from '../server/infra/agent/agent.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
-import { commandsAvailable } from '../server/modules/runs/commands.js';
+import { commandsAvailable } from '../server/infra/tools/commands.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';
 import { Store } from '../server/store.js';
 import { emptyDraft, now, type Run } from '../shared/types.js';

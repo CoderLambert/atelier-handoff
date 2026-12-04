@@ -5,14 +5,14 @@
  */
 import { useCallback, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
 
 export interface GitToastItem {

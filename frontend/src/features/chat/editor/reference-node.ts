@@ -36,7 +36,13 @@ export class ComposerReferenceNode extends TextNode {
   }
 
   static clone(node: ComposerReferenceNode): ComposerReferenceNode {
-    return new ComposerReferenceNode(node.__text, node.kind, node.referenceId, node.referenceVersion, node.__key);
+    return new ComposerReferenceNode(
+      node.__text,
+      node.kind,
+      node.referenceId,
+      node.referenceVersion,
+      node.__key,
+    );
   }
 
   static importJSON(value: SerializedReferenceNode): ComposerReferenceNode {
@@ -45,7 +51,9 @@ export class ComposerReferenceNode extends TextNode {
       kind: value.kind,
       id: value.referenceId,
       version: value.referenceVersion,
-    }).updateFromJSON(value).setMode('token');
+    })
+      .updateFromJSON(value)
+      .setMode('token');
   }
 
   exportJSON(): SerializedReferenceNode {
@@ -73,6 +81,10 @@ export class ComposerReferenceNode extends TextNode {
   }
 }
 
-export function $createComposerReferenceNode(value: ComposerEditorReferenceValue): ComposerReferenceNode {
-  return $applyNodeReplacement(new ComposerReferenceNode(value.text, value.kind, value.id, value.version)).setMode('token');
+export function $createComposerReferenceNode(
+  value: ComposerEditorReferenceValue,
+): ComposerReferenceNode {
+  return $applyNodeReplacement(
+    new ComposerReferenceNode(value.text, value.kind, value.id, value.version),
+  ).setMode('token');
 }

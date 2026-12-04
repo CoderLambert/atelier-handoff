@@ -6,16 +6,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Bot, Clock, Pause, Play, Terminal, Trash2, Zap } from 'lucide-react';
 import type { Project, Session } from '@shared/types';
-import { PanelLayoutButtons } from '@/components/panel-layout-buttons';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { PanelLayoutButtons } from '@components/panel-layout-buttons';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
 import type { PanelViewProps } from '@/panel-sdk';
 import { useDeleteSchedule } from '@/use-query/schedules/use-delete-schedule';

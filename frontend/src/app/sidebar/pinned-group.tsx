@@ -9,7 +9,7 @@ import * as m from 'motion/react-m';
 import { ChevronDown, ChevronRight, Pin } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { useUiTranslation } from '@/i18n';
-import type { DropPosition } from '@/features/sidebar/sidebar-preferences';
+import type { DropPosition } from '@features/sidebar';
 import { findSessionPath, type SessionNode } from '../session/tree';
 import { SidebarSessionGroupBody } from './session-group-body';
 import type { SessionAction } from './session-menu';

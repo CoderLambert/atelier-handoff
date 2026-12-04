@@ -3,10 +3,14 @@
  * @implementation 用项目路径策略限制范围，从工作树、索引或指定提交读取有界的普通 UTF-8 文件。
  * @updated 2026-11-27T21:25:00+08:00
  */
-import { AppError } from '../../../shared/errors.js';
-import { gitOid, type GitWorkingFileSource } from '../../../shared/git-workbench.js';
-import { MAX_TEXT, readProjectText, sensitiveProjectPath } from '../../infra/attachments/files.js';
-import { gitError, type LocalGit } from './git-cli.js';
+import { AppError } from '#shared/errors.js';
+import { gitOid, type GitWorkingFileSource } from '#shared/git/git-workbench.js';
+import {
+  MAX_TEXT,
+  readProjectText,
+  sensitiveProjectPath,
+} from '#server/infra/attachments/files.js';
+import type { LocalGit } from './git-cli.js';
 
 export async function readGitFileContent(
   git: LocalGit,

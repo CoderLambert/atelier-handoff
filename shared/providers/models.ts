@@ -1,0 +1,172 @@
+/**
+ * @file 定义模型目录发现与全局网关配置契约。
+ * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托、多 ProviderEndpoint、独立联网搜索配置及应用运行配置类型。
+ * @updated 2026-12-02T23:55:00-06:00
+ */
+import { z } from 'zod';
+import { reasoningEfforts, resolveModelProfile, type ReasoningEffort } from './model-profiles.js';
+import type { ProviderEndpoint, VoiceSttConfig, WebSearchConfig } from './providers.js';
+
+export {
+  autoCompactWindowForProfile,
+  magpieModelPrefix,
+  reasoningEfforts,
+  resolveModelProfile,
+  stripModelRoutingPrefix,
+  type InputModalities,
+  type ModelProfile,
+  type ModelVendor,
+  type ReasoningEffort,
+  type ThinkingControl,
+  type ThinkingDefault,
+  type ToolChoiceInThinking,
+  type WebSearchProtocol,
+} from './model-profiles.js';
+
+export {
+  isLoopbackHostname,
+  isSafeProviderEndpointUrl,
+  parseProviderModelRef,
+  providerAuthSchemes,
+  providerDiscoveryModes,
+  providerEndpointIdSchema,
+  providerEndpointSchema,
+  providerProtocols,
+  webSearchConfigSchema,
+  webSearchProviders,
+  voiceSttConfigSchema,
+  voiceSttProtocols,
+  webSearchSecretProviders,
+  type ProviderAuthScheme,
+  type ProviderDiscoveryMode,
+  type ProviderEndpoint,
+  type ProviderProtocol,
+  type WebSearchConfig,
+  type WebSearchProvider,
+  type VoiceSttConfig,
+  type VoiceSttProtocol,
+  type VoiceSttTestResult,
+  type WebSearchSecretProvider,
+} from './providers.js';
+
+export const modelCapabilitiesSchema = z.object({
+  imageInput: z.boolean().optional(),
+  toolCalling: z.boolean().optional(),
+  reasoning: z.boolean().optional(),
+  streaming: z.boolean().optional(),
+  contextWindow: z.number().int().positive().optional(),
+  maxOutputTokens: z.number().int().positive().optional(),
+  thinkingDefault: z.enum(['enabled', 'disabled']).optional(),
+  thinkingControl: z.enum(['toggleable', 'always-on', 'unsupported']).optional(),
+  inputModalities: z
+    .object({
+      image: z.boolean().optional(),
+      pdf: z.boolean().optional(),
+      audio: z.boolean().optional(),
+      video: z.boolean().optional(),
+    })
+    .optional(),
+  toolChoiceInThinking: z.enum(['auto-only', 'full']).optional(),
+  webSearch: z.enum(['anthropic', 'none']).optional(),
+});
+
+export type ModelCapabilities = z.infer<typeof modelCapabilitiesSchema>;
+export type ImageInputCapability = 'supported' | 'unsupported' | 'unknown';
+
+export function defaultModelCapabilities(modelId: string): ModelCapabilities {
+  const profile = resolveModelProfile(modelId);
+  return {
+    ...(profile.imageInput !== undefined ? { imageInput: profile.imageInput } : {}),
+    ...(profile.toolCalling !== undefined ? { toolCalling: profile.toolCalling } : {}),
+    ...(profile.reasoning !== undefined ? { reasoning: profile.reasoning } : {}),
+    ...(profile.streaming !== undefined ? { streaming: profile.streaming } : {}),
+    ...(profile.contextWindow !== undefined ? { contextWindow: profile.contextWindow } : {}),
+    ...(profile.maxOutputTokens !== undefined ? { maxOutputTokens: profile.maxOutputTokens } : {}),
+    ...(profile.thinkingDefault !== undefined ? { thinkingDefault: profile.thinkingDefault } : {}),
+    ...(profile.thinkingControl !== undefined ? { thinkingControl: profile.thinkingControl } : {}),
+    ...(profile.inputModalities !== undefined ? { inputModalities: profile.inputModalities } : {}),
+    ...(profile.toolChoiceInThinking !== undefined
+      ? { toolChoiceInThinking: profile.toolChoiceInThinking }
+      : {}),
+    ...(profile.webSearch !== undefined ? { webSearch: profile.webSearch } : {}),
+  };
+}
+
+export function resolveImageInputCapability(
+  modelId: string,
+  catalog?: Pick<GatewayModelCatalog, 'models'>,
+): ImageInputCapability {
+  const entry = catalog?.models.find((item) => item.id === modelId);
+  const declared = entry?.capabilities?.imageInput;
+  if (declared === true) return 'supported';
+  if (declared === false) return 'unsupported';
+  const inferred = defaultModelCapabilities(modelId).imageInput;
+  if (inferred === true) return 'supported';
+  if (inferred === false) return 'unsupported';
+  return 'unknown';
+}
+
+export function modelSupportsImageInput(
+  modelId: string,
+  catalog?: Pick<GatewayModelCatalog, 'models'>,
+): boolean {
+  return resolveImageInputCapability(modelId, catalog) !== 'unsupported';
+}
+
+export const gatewayModelSchema = z.object({
+  id: z.string().trim().max(200).regex(/^\S+$/u),
+  displayName: z.string().min(1).max(200).optional(),
+  supportedEfforts: z.array(z.enum(reasoningEfforts)).optional(),
+  capabilities: modelCapabilitiesSchema.optional(),
+  source: z.enum(['magpie', 'provider']).optional(),
+  providerId: z.string().max(64).optional(),
+  provider: z.string().max(200).optional(),
+  effort: z.string().max(40).optional(),
+  serviceTier: z.string().max(40).optional(),
+});
+
+export const modelDiscoverySourceSchema = z.object({
+  status: z.enum(['ready', 'partial', 'unavailable', 'stale', 'skipped']),
+  reason: z
+    .enum([
+      'timeout',
+      'process',
+      'protocol',
+      'http',
+      'identity',
+      'pagination-limit',
+      'not-applicable',
+    ])
+    .optional(),
+  modelCount: z.number().int().nonnegative(),
+  rejectedCount: z.number().int().nonnegative().optional(),
+});
+
+export const gatewayModelCatalogSchema = z.object({
+  defaultModel: gatewayModelSchema.shape.id,
+  routesAvailable: z.boolean(),
+  models: z.array(gatewayModelSchema),
+  discovery: z.object({
+    routes: modelDiscoverySourceSchema,
+    codex: modelDiscoverySourceSchema,
+    magpie: modelDiscoverySourceSchema.optional(),
+    providers: z.record(z.string(), modelDiscoverySourceSchema).optional(),
+  }),
+});
+
+export type GatewayModelCatalog = z.infer<typeof gatewayModelCatalogSchema>;
+
+export interface AppConfig {
+  gateway: string;
+  managedGateway?: boolean;
+  managedGatewayRouteId?: string;
+  magpieEnabled?: boolean;
+  providers?: ProviderEndpoint[];
+  webSearch?: WebSearchConfig;
+  voiceStt?: VoiceSttConfig;
+  model: string;
+  effort?: ReasoningEffort;
+  limitExecution?: boolean;
+  maxTurns: number;
+  timeoutMs: number;
+}

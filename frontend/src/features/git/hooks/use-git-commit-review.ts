@@ -8,7 +8,7 @@ import { ApiError } from '@/api/client';
 import { useUiTranslation } from '@/i18n';
 import { useDraftGitCommit } from '@/use-query/git/use-draft-git-commit';
 import { useSubmitGitCommit } from '@/use-query/git/use-submit-git-commit';
-import { gitCommitMessage, type GitCommitDraft } from '@shared/git-workbench';
+import { gitCommitMessage, type GitCommitDraft } from '@shared/git/git-workbench';
 
 export function useGitCommitReview(
   projectId: string,

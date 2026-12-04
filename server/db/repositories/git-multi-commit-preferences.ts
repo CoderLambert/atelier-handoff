@@ -9,7 +9,7 @@ import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import {
   gitMultiCommitPreferences,
   type GitMultiCommitPreferences,
-} from '../../../shared/git-multi-commit.js';
+} from '#shared/git/git-multi-commit.js';
 
 const settings = sqliteTable('settings', {
   key: text().primaryKey(),

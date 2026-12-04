@@ -4,7 +4,7 @@
  * @updated 2026-12-01T07:50:00-06:00
  */
 import { createHash } from 'node:crypto';
-import type { ToolCall } from '../../../shared/types.js';
+import type { ToolCall } from '#shared/types.js';
 import { redactSecrets } from './secret-redaction.js';
 
 export type ProgressOperation = 'read' | 'search' | 'write' | 'wait' | 'unknown';

@@ -1,6 +1,11 @@
+/**
+ * @file 测试 Markdown Frontmatter 解析与预览拆分逻辑。
+ * @implementation 覆盖 YAML 元数据分离、水平线保留与不完整头部降级场景。
+ * @updated 2026-12-04T09:15:00Z
+ */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readMarkdownFrontmatter } from '../../components/markdown-frontmatter';
+import { readMarkdownFrontmatter } from '@components/markdown-frontmatter';
 
 test('Markdown preview separates and formats the opening YAML fields', () => {
   const body = '\r\n# Weather\r\n\r\n---\r\nDetails\r\n';

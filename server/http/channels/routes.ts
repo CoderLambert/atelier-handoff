@@ -13,7 +13,7 @@ import {
   channelSessionMessageSchema,
   channelSessionResolveSchema,
   channelSessionTargetSchema,
-} from '../../../shared/channels.js';
+} from '#shared/channels/channels.js';
 import {
   telegramTransportSchema,
   telegramApprovalClaimSchema,
@@ -23,15 +23,15 @@ import {
   telegramIngressSchema,
   telegramDeliveryRequestSchema,
   telegramDeliveryResultSchema,
-} from '../../../shared/telegram-lifecycle.js';
-import type { createTelegramInbox } from '../../modules/channels/telegram/inbox.js';
-import type { ScheduleTelegramAlertQueue } from '../../modules/schedules/telegram-alerts.js';
-import { createTelegramOutbox } from '../../modules/channels/telegram/outbox.js';
-import { AppError } from '../../../shared/errors.js';
-import { transcribeVoiceWithGemini } from '../../modules/channels/voice-transcribe.js';
-import type { createMobileApprovals } from '../../modules/channels/mobile-approvals.js';
-import type { createChannelSessionRouting } from '../../modules/channels/session-routing.js';
-import type { Store } from '../../store.js';
+} from '#shared/channels/telegram-lifecycle.js';
+import type { createTelegramInbox } from '#server/modules/channels/index.js';
+import type { ScheduleTelegramAlertQueue } from '#server/modules/schedules/index.js';
+import { createTelegramOutbox } from '#server/modules/channels/index.js';
+import { AppError } from '#shared/errors.js';
+import { transcribeVoiceWithGemini } from '#server/modules/channels/index.js';
+import type { createMobileApprovals } from '#server/modules/channels/index.js';
+import type { createChannelSessionRouting } from '#server/modules/channels/index.js';
+import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

@@ -3,7 +3,7 @@
  * @implementation 通过具名操作持有两种互斥任务的内存标记，供运行、终端和会话用例复核。
  * @updated 2026-11-27T21:25:00+08:00
  */
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 
 export function createSessionOperations(isDeleting: (id: string) => boolean) {
   const uploading = new Set<string>();

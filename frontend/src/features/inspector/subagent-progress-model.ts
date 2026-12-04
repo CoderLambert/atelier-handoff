@@ -3,7 +3,7 @@
  * @implementation 按会话和运行切片聚合运行关联的子任务工具调用与权限，解析审批对应的子任务来源。
  * @updated 2026-11-27T19:30:00+08:00
  */
-import type { Subagent } from '@shared/subagents';
+import type { Subagent } from '@shared/run/subagents';
 import type { Permission, Run, ToolCall } from '@shared/types';
 
 interface RunWorkInput {

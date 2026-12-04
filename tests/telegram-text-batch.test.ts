@@ -18,7 +18,7 @@ import { createChannelSessionRouting } from '../server/modules/channels/session-
 import { emptyDraft } from '../shared/types.js';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
 import { extendTelegramBatch } from '../server/modules/channels/telegram/text-batch.js';
-import { composerTextLimit } from '../shared/message-quotes.js';
+import { composerTextLimit } from '../shared/sessions/message-quotes.js';
 
 const scope = { senderId: '100', bindingId: 'binding', routeRevision: 'revision' };
 const head = { ...scope, batchDueAt: 1300, createdAt: new Date(1000).toISOString() };

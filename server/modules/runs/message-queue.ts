@@ -5,8 +5,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { AppError, now, type QueuedSessionMessage } from '../../../shared/types.js';
-import type { Store } from '../../store.js';
+import { AppError, now, type QueuedSessionMessage } from '#shared/types.js';
+import type { Store } from '#server/store.js';
 
 type PendingMessageRow = NonNullable<
   ReturnType<Store['repos']['messageQueue']['findByRequestKey']>

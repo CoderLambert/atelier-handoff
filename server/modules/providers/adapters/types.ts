@@ -12,7 +12,7 @@ import type {
   ToolChoice,
   ToolSet,
 } from 'ai';
-import type { ReasoningEffort } from '../../../../shared/types.js';
+import type { ReasoningEffort } from '#shared/types.js';
 import type { ProviderProtocol, ResolvedModelTarget } from '../resolver.js';
 import type { LlmRequest } from '../transport-types.js';
 

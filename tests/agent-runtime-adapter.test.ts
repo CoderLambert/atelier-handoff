@@ -11,8 +11,8 @@ import {
   defaultAgentRuntimeAdapter,
   type AgentRuntimeAdapter,
   type AgentRuntimeStartParams,
-} from '../server/modules/runs/agent-runtime-adapter.js';
-import type { SdkStreamConsumerDeps } from '../server/modules/runs/sdk-stream-consumer.js';
+} from '../server/modules/runs/sdk/runtime-adapter.js';
+import type { SdkStreamConsumerDeps } from '../server/modules/runs/sdk/stream-consumer.js';
 
 test('AgentRuntimeRegistry resolves default ClaudeAgentSdkAdapter and supports custom adapters', () => {
   const registry = new AgentRuntimeRegistry();

@@ -12,7 +12,10 @@ import { tmpdir } from 'node:os';
 import { Store } from '../server/store.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { fingerprint } from '../server/infra/attachments/files.js';
-import { MAX_BASH_LOG_BYTES, captureSdkBashTaskLog } from '../server/infra/tools/bash-log-capture.js';
+import {
+  MAX_BASH_LOG_BYTES,
+  captureSdkBashTaskLog,
+} from '../server/infra/tools/bash-log-capture.js';
 import { emptyDraft, now } from '../shared/types.js';
 
 test(

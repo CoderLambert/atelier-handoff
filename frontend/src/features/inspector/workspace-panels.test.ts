@@ -1,7 +1,7 @@
 /**
  * @file 验证浏览器与终端面板的工作区交互。
  * @implementation 用隔离 Chromium 和原生桥替身检查共享宽度、全屏、收起后的路由与焦点，以及原生槽位的坐标去重、无关变化过滤和弹窗遮挡。
- * @updated 2026-11-27T17:02:57+08:00
+ * @updated 2026-12-04T06:08:00-06:00
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -12,9 +12,9 @@ import { compile } from '@tailwindcss/node';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import type { Bootstrap, Snapshot } from '@/api/types';
-import type { GitOverview } from '@shared/git-workbench';
+import type { GitOverview } from '@shared/git/git-workbench';
 import { defaultShortcutPreferences } from '@shared/shortcuts';
-import { initialWorkspaceLayout, type WorkspaceLayout } from '@shared/workspace-layout';
+import { initialWorkspaceLayout, type WorkspaceLayout } from '@shared/workspace/workspace-layout';
 
 const browserPath = [
   process.env.ATELIER_TEST_CHROMIUM,
@@ -229,6 +229,11 @@ test(
         if (path === '/api/settings/workspace-location') return void res.end('{}');
         if (path === '/api/settings/shortcuts' && req.method === 'GET')
           return void res.end(JSON.stringify(defaultShortcutPreferences));
+        if (
+          (path === '/api/schedules' || path.startsWith('/api/schedules?')) &&
+          req.method === 'GET'
+        )
+          return void res.end(JSON.stringify({ items: [] }));
         unexpected.push(`${req.method} ${path}`);
         res.statusCode = 404;
         return void res.end(JSON.stringify({ error: { message: `Unexpected fixture ${path}` } }));

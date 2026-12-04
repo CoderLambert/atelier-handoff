@@ -4,11 +4,11 @@
  * @updated 2026-11-28T15:51:00+08:00
  */
 import { z } from 'zod';
-import { skillInheritancePatchSchema } from '../../../shared/skill-inheritance.js';
-import { AppError } from '../../../shared/errors.js';
-import type { SkillScope } from '../../modules/skills/scope.js';
-import type { SkillInheritance } from '../../infra/skills/inheritance.js';
-import type { Store } from '../../store.js';
+import { skillInheritancePatchSchema } from '#shared/extensions/skill-inheritance.js';
+import { AppError } from '#shared/errors.js';
+import type { SkillScope } from '#server/modules/skills/index.js';
+import type { SkillInheritance } from '#server/infra/skills/inheritance.js';
+import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

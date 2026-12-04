@@ -6,8 +6,8 @@
 import { useMemo } from 'react';
 import { Plus, TerminalSquare, X } from 'lucide-react';
 import type { TerminalRecord } from '@shared/terminal';
-import { PanelLayoutButtons } from '@/components/panel-layout-buttons';
-import { Button } from '@/components/ui/button';
+import { PanelLayoutButtons } from '@components/panel-layout-buttons';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { PanelInstance, PanelViewProps, SessionPanelTarget } from '@/panel-sdk';
 import { useTerminalWorkspace, type TerminalLaunchIntent } from './hooks/use-terminal-workspace';
@@ -221,3 +221,4 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     </section>
   );
 }
+export * from './terminal-client';

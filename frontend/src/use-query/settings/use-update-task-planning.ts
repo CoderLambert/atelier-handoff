@@ -4,7 +4,7 @@
  * @updated 2026-11-28T21:12:24+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { taskPlanningSettingsSchema, type TaskPlanningPatch } from '@shared/task-planning';
+import { taskPlanningSettingsSchema, type TaskPlanningPatch } from '@shared/run/task-planning';
 import { api } from '@/api/client';
 import { settingsKeys } from './keys';
 

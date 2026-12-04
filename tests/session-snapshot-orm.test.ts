@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
 import { MessageQueue } from '../server/modules/runs/message-queue.js';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
-import type { Subagent } from '../shared/subagents.js';
+import type { Subagent } from '../shared/run/subagents.js';
 import {
   AppError,
   emptyDraft,
@@ -415,7 +415,9 @@ test('HTTP snapshots retain v5 contents, rowid order, attachment visibility, que
         projectId: randomUUID(),
       });
       const orphanSnapshot = await get(orphan.id);
-      assert.ok(orphanSnapshot && typeof orphanSnapshot === 'object' && 'project' in orphanSnapshot);
+      assert.ok(
+        orphanSnapshot && typeof orphanSnapshot === 'object' && 'project' in orphanSnapshot,
+      );
       assert.equal(orphanSnapshot.project, null);
     } finally {
       await app.close();

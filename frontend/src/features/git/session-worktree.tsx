@@ -1,25 +1,25 @@
 /**
  * @file 显示会话关联的工作树及其恢复操作。
  * @implementation 暂停不可用目录的发送，用已核对快照在原位置恢复工作树。
- * @updated 2026-11-24T03:36:56+08:00
+ * @updated 2026-12-04T06:00:00-06:00
  */
 import { useRef, useState } from 'react';
 import { ArchiveRestore } from 'lucide-react';
 import { ApiError } from '@/api/client';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useRestoreWorktree } from '@/use-query/sessions/use-restore-worktree';
-import type { GitSessionWorkspace } from '@shared/git-workbench';
+import type { GitSessionWorkspace } from '@shared/git/git-workbench';
 import type { Session } from '@shared/types';
-import './git.css';
-import { Input } from '@/components/ui/input';
+import './styles/workspace-shell.css';
+import { Input } from '@components/ui/input';
 
 export function SessionWorktree({
   session,

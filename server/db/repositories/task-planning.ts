@@ -8,7 +8,7 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import {
   taskPlanningSettingsSchema,
   type TaskPlanningSettings,
-} from '../../../shared/task-planning.js';
+} from '#shared/run/task-planning.js';
 import { settings } from '../schema/settings.js';
 
 const key = 'task-planning-v1';

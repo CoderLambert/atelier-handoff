@@ -9,25 +9,25 @@ import {
   gitCommitMessage,
   gitDiffLayer,
   gitPath,
-} from '../../../shared/git-workbench.js';
-import { uiLocaleSchema, type UiLocale } from '../../../shared/i18n/locale.js';
+} from '#shared/git/git-workbench.js';
+import { uiLocaleSchema, type UiLocale } from '#shared/i18n/locale.js';
 import {
   gatewayModelSchema,
   reasoningEfforts,
   type AppConfig,
   type ReasoningEffort,
-} from '../../../shared/types.js';
+} from '#shared/types.js';
 import {
   buildAnthropicMessagesBody,
   defaultLlmClient,
   LlmError,
   type LlmRequest,
-} from '../providers/llm-client.js';
+} from '#server/modules/providers/index.js';
 import {
   resolveMessagesEndpoint,
   resolveModelTarget,
   type ResolvedModelTarget,
-} from '../providers/resolver.js';
+} from '#server/modules/providers/index.js';
 import { canSendCommitDiff } from './commit-plan/privacy.js';
 
 /** Hard budgets: over-budget data is rejected whole, never silently sliced. */

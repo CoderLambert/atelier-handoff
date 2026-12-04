@@ -4,7 +4,7 @@
  * @updated 2026-11-27T02:41:56+08:00
  */
 import type { ComponentProps } from 'react';
-import GitWorkspace from '@/features/git';
+import GitWorkspace from '@features/git';
 import type { PanelInstance, PanelViewProps, WorkspacePanelTarget } from '@/panel-sdk';
 export interface GitPanelProps extends PanelViewProps<
   PanelInstance<'atelier.git', WorkspacePanelTarget>

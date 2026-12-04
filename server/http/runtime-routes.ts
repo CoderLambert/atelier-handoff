@@ -4,34 +4,34 @@
  * @updated 2026-12-02T07:35:00-06:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
-import type { SessionDeletion } from '../modules/sessions/deletion.js';
+import type { SessionDeletion } from '#server/modules/sessions/index.js';
 import type { ServerResponse } from 'node:http';
 import type { AgentProfiles } from '../infra/agent/profiles.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';
 import type { McpSessions } from '../infra/skills/extension-mcp.js';
 import type { ProjectExtensions } from '../infra/skills/extensions.js';
-import type { GatewayService } from '../modules/gateway/service.js';
-import type { CommitAnalysisSessions } from '../modules/git/commit-analysis-sessions.js';
-import type { DevelopmentWorktrees } from '../modules/git/development-worktrees.js';
-import type { ProjectService } from '../modules/projects/service.js';
-import type { RunControls } from '../modules/runs/controls.js';
-import { createSideChats } from '../modules/sessions/side-chats.js';
-import type { SessionOperations } from '../modules/sessions/operations.js';
-import type { StartRun } from '../modules/runs/create-run.js';
-import type { ScheduleScheduler } from '../modules/schedules/scheduler.js';
-import type { ScheduleService } from '../modules/schedules/service.js';
-import type { SessionAttachments } from '../modules/sessions/attachments.js';
-import type { createGetSessionSnapshot } from '../modules/sessions/get-session-snapshot.js';
-import type { SessionLifecycle } from '../modules/sessions/lifecycle.js';
-import type { SkillScope } from '../modules/skills/scope.js';
-import type { TerminalManager } from '../modules/terminal/manager.js';
+import type { GatewayService } from '#server/modules/gateway/index.js';
+import type { CommitAnalysisSessions } from '#server/modules/git/index.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
+import type { ProjectService } from '#server/modules/projects/index.js';
+import type { RunControls } from '#server/modules/runs/index.js';
+import { createSideChats } from '#server/modules/sessions/index.js';
+import type { SessionOperations } from '#server/modules/sessions/index.js';
+import type { StartRun } from '#server/modules/runs/index.js';
+import type { ScheduleScheduler } from '#server/modules/schedules/index.js';
+import type { ScheduleService } from '#server/modules/schedules/index.js';
+import type { SessionAttachments } from '#server/modules/sessions/index.js';
+import type { createGetSessionSnapshot } from '#server/modules/sessions/index.js';
+import type { SessionLifecycle } from '#server/modules/sessions/index.js';
+import type { SkillScope } from '#server/modules/skills/index.js';
+import type { TerminalManager } from '#server/modules/terminal/index.js';
 import type { PermissionService } from '../infra/agent/permissions.js';
 import type { RtkSettings } from '../infra/rtk/settings.js';
-import type { SessionForks } from '../modules/sessions/forks.js';
+import type { SessionForks } from '#server/modules/sessions/index.js';
 import type { SkillInheritance } from '../infra/skills/inheritance.js';
 import { readSkillToolBindings, saveSkillToolBindings } from '../infra/skills/tool-bindings.js';
 import type { Store } from '../store.js';
-import type { QueueActions } from '../modules/message-queue/actions.js';
+import type { QueueActions } from '#server/modules/message-queue/index.js';
 import { createAgentRoutes } from './agents/routes.js';
 import { createBootstrapRoutes } from './bootstrap/routes.js';
 import { createEventRoutes } from './events/routes.js';
@@ -41,9 +41,9 @@ import { createToolOutputRoutes } from './files/tool-output-routes.js';
 import { createGitRoutes } from './git/routes.js';
 import { createPermissionRoutes } from './permissions/routes.js';
 import { createRunRoutes } from './runs/routes.js';
-import { AppError } from '../../shared/errors.js';
-import { resolveEffectiveModelRoute } from '../modules/providers/resolver.js';
-import { generateScheduleScriptDraft } from '../modules/schedules/script-generator.js';
+import { AppError } from '#shared/errors.js';
+import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
+import { generateScheduleScriptDraft } from '#server/modules/schedules/index.js';
 import { createScheduleRoutes } from './schedules/routes.js';
 import { createScheduleTriggerRoutes } from './schedules/trigger-routes.js';
 import { createAttachmentRoutes } from './sessions/attachment-routes.js';
@@ -188,7 +188,11 @@ export function buildRuntimeRoutes(deps: {
           { magpieOrigin: deps.gateway.magpie },
         );
         if (!resolved.ok) {
-          throw new AppError('MODEL_UNAVAILABLE', '当前工作台未配置可用模型，无法生成脚本草稿。', 400);
+          throw new AppError(
+            'MODEL_UNAVAILABLE',
+            '当前工作台未配置可用模型，无法生成脚本草稿。',
+            400,
+          );
         }
         const locale = 'zh-CN' as const;
         return generateScheduleScriptDraft(resolved.config, locale, project, input, signal);

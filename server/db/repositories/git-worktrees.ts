@@ -5,7 +5,7 @@
  */
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { eq } from 'drizzle-orm';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import { sessionDeletionRepository } from './session-deletion.js';
 import {
   gitSessionWorktrees,
@@ -16,7 +16,7 @@ import {
   worktreeRecord,
   worktreeOperation,
   type WorktreeRepository,
-} from '../../modules/git/worktree/repository.js';
+} from '#server/modules/git/worktree/repository.js';
 
 function record(row: typeof gitWorktrees.$inferSelect) {
   return worktreeRecord.parse({ ...row, rebuildable: JSON.parse(row.rebuildable) });

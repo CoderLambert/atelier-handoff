@@ -4,13 +4,13 @@
  * @updated 2026-11-27T21:50:00+08:00
  */
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
-import { MAX_MULTI_COMMIT_GROUPS } from '@shared/git-multi-commit';
+import { MAX_MULTI_COMMIT_GROUPS } from '@shared/git/git-multi-commit';
 import type { GitMultiCommitGroup } from './types';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@components/ui/input';
+import { Textarea } from '@components/ui/textarea';
 
 export function GitMultiCommitGroupList({
   fieldsPrefix,

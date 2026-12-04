@@ -17,7 +17,7 @@ import {
   finalizeRunTranscript,
   type RunTranscript,
   type TranscriptNotice,
-} from '../shared/ordered-transcript.js';
+} from '../shared/sessions/ordered-transcript.js';
 import type { Message, ToolCall } from '../shared/types.js';
 
 const initialTime = '2026-11-27T10:00:00.000Z';

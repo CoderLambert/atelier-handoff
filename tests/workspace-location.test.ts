@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createApp } from '../server/app.js';
-import { isWorkspaceLocation } from '../shared/workspace-location.js';
+import { isWorkspaceLocation } from '../shared/workspace/workspace-location.js';
 
 const routes = [
   (id: string) => `/sessions/${id}`,

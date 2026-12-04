@@ -3,14 +3,13 @@
  * @implementation 翻译运行和审批状态，组合语义徽章、字段及反馈组件，并格式化操作和时间。
  * @updated 2026-11-23T18:25:00+08:00
  */
-import { useUiTranslation, getTranslator, getUiLocale, translateError } from '@/i18n';
+import { useUiTranslation, getTranslator, translateError } from '@/i18n';
 import type { ReactNode } from 'react';
 import { CircleAlert, FileText, LoaderCircle, type LucideIcon } from 'lucide-react';
-import { Badge, type BadgeProps } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
+import { Badge, type BadgeProps } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
 import type { Permission } from '@shared/types';
-import { formatBytes, formatDate, formatDuration } from '@/utils/format';
 
 export { formatBytes, formatDate, formatDuration } from '@/utils/format';
 

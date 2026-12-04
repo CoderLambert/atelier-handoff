@@ -8,7 +8,7 @@ import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { rtkLauncher } from '../shared/builtin-rtk.js';
+import { rtkLauncher } from '../shared/rtk/builtin-rtk.js';
 import { builtinRtkAvailable } from '../server/infra/rtk/builtin.js';
 import { planBuiltinRtkCommand } from '../server/infra/rtk/rewrite.js';
 

@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { createApp } from '../server/app.js';
 import { RtkSettings } from '../server/infra/rtk/settings.js';
 import { Store } from '../server/store.js';
-import { rtkSettingsPatchSchema, rtkSettingsViewSchema } from '../shared/rtk-settings.js';
+import { rtkSettingsPatchSchema, rtkSettingsViewSchema } from '../shared/rtk/rtk-settings.js';
 import { now } from '../shared/types.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));

@@ -3,15 +3,15 @@
  * @implementation 复用 run-trace-facts 单趟聚合事件摘要与自动审批集合，关联工具、输出、子任务与审批弹窗。
  * @updated 2026-11-27T22:25:00+08:00
  */
-import { OptionsSelect } from '@/components/options-select';
+import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
-import { skillInheritanceSourceSchema } from '@shared/skill-inheritance';
+import { skillInheritanceSourceSchema } from '@shared/extensions/skill-inheritance';
 import { isValidElement, useMemo, useState } from 'react';
 import { Activity, Download, RefreshCw } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
 import { useRunTrace } from '@/use-query/runs/use-run-trace';
-import { runModeLabel } from '@/features/chat/run/mode';
+import { runModeLabel } from '@/utils/run-mode';
 import { SubagentProgress, groupRunWork } from './subagent-progress';
 import { ToolDetail, ToolDetailBody, toolCallSummary } from './tools/detail';
 import { RunInspectorDialogs } from './run-inspector-dialogs';

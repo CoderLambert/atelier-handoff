@@ -4,7 +4,7 @@
  * @updated 2026-11-30T02:49:00+08:00
  */
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Extension } from '@shared/extensions';
+import type { Extension } from '@shared/extensions/extensions';
 import { api } from '@/api/client';
 import { endpoint, extensionKeys, extensionPickerKeys, type ExtensionScope } from './keys';
 import { invalidateExtensionPickers, pickerCatalogItems } from './picker-cache';

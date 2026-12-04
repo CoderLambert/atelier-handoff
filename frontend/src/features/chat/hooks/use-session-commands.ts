@@ -4,8 +4,8 @@
  * @updated 2026-11-30T03:27:00+08:00
  */
 import { useRef, useState } from 'react';
-import { composerTextLimit } from '@shared/message-quotes';
-import type { PlanMode, SessionPlanMode } from '@shared/session-commands';
+import { composerTextLimit } from '@shared/sessions/message-quotes';
+import type { PlanMode, SessionPlanMode } from '@shared/sessions/session-commands';
 import type { Draft } from '@shared/types';
 import { useSetPlanMode } from '@/use-query/sessions/use-set-plan-mode';
 import { useStartPlan } from '@/use-query/sessions/use-start-plan';
@@ -50,8 +50,10 @@ export function useSessionCommands({
         const { model, effort } = getDraft();
         const body = { text: intent.text, model, effort };
         const fingerprint = JSON.stringify(body);
-        const key = planAttempt.current?.fingerprint === fingerprint
-          ? planAttempt.current.key : crypto.randomUUID();
+        const key =
+          planAttempt.current?.fingerprint === fingerprint
+            ? planAttempt.current.key
+            : crypto.randomUUID();
         planAttempt.current = { fingerprint, key };
         await start.mutateAsync({ ...body, idempotencyKey: key });
         planAttempt.current = undefined;

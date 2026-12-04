@@ -8,10 +8,10 @@ import {
   browserDownloadPreviewMaxBytes,
   type DesktopBrowserDownloadPreview,
 } from '@shared/desktop/browser';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
 
-const FilePreview = lazy(() => import('@/components/preview/file'));
+const FilePreview = lazy(() => import('@components/preview/file'));
 
 export type BrowserDownloadPreviewState =
   | { kind: 'loading' }

@@ -25,7 +25,7 @@ import { ProviderSecretStore } from '../server/modules/providers/secret-store.js
 import { redactSecrets } from '../server/infra/tools/secret-redaction.js';
 import { createRunStarter } from '../server/modules/runs/create-run.js';
 import { RunEnvironment } from '../server/modules/runs/run-environment.js';
-import { sideChatRouteKey } from '../server/modules/sessions/side-chat-route.js';
+import { sideChatRouteKey } from '../server/infra/agent/side-chat-route.js';
 
 function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {

@@ -31,9 +31,9 @@ test(
         contents: `
           import React, { useState } from 'react';
           import { createRoot } from 'react-dom/client';
-          import { CatalogProjectSelect, CatalogToolbar } from '@/components/catalog-toolbar';
-          import { Switch } from '@/components/ui/switch';
-          import { OptionsSelect } from '@/components/options-select';
+          import { CatalogProjectSelect, CatalogToolbar } from '@components/catalog-toolbar';
+          import { Switch } from '@components/ui/switch';
+          import { OptionsSelect } from '@components/options-select';
           function App() {
             const [checked, setChecked] = useState(false);
             const [locked, setLocked] = useState(false);

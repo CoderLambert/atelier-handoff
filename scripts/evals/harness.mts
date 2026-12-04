@@ -625,7 +625,7 @@ async function runAtelier(
   project: string,
   result: Observation,
 ): Promise<Observation> {
-  const { createApp } = await import('../../server/app.js');
+  const { createApp } = await import('#server/app.js');
   const pairing = randomBytes(32).toString('hex');
   const app = await createApp({
     root: source,

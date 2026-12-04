@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { createSideChatSchema } from '@shared/side-chat';
+import { createSideChatSchema } from '@shared/sessions/side-chat';
 import type { z } from 'zod';
 import { refreshSideChatList, sideChatReceiptSchema, sideChatUrl } from './keys';
 
