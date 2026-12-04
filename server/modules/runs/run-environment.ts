@@ -9,23 +9,23 @@ import { delimiter, dirname, join } from 'node:path';
 import { isDocumentAttachmentMime } from '../../../shared/document-attachments.js';
 import { ensureLoopbackNoProxy } from '../../../shared/proxy-env.js';
 import { autoCompactWindowForProfile, type Run } from '../../../shared/types.js';
-import { prepareDocumentView } from '../../attachments/document-reader.js';
+import { prepareDocumentView } from '../../infra/attachments/document-reader.js';
 import {
   builtinRtkAvailable,
   builtinRtkLauncher,
   mountBuiltinRtkPlugin,
-} from '../../rtk/builtin.js';
+} from '../../infra/rtk/builtin.js';
 import { openAnthropicBridge, type AnthropicBridgeHandle } from '../providers/anthropic-bridge.js';
 import { resolveModelTarget } from '../providers/resolver.js';
-import { openManagedShuntRequestIds } from '../../gateway/managed-shunt-request-ids.js';
-import { hostEnvironment } from '../../agent/native-harness.js';
+import { openManagedShuntRequestIds } from '../gateway/managed-shunt-request-ids.js';
+import { hostEnvironment } from '../../infra/agent/native-harness.js';
 import {
   mountLocalRunSkills,
   mountManualSkillPackages,
   mountRunSkills,
   type RunSkill,
-} from '../../runs/skills.js';
-import { openSdkRequestTraces } from '../../agent/sdk-request-traces.js';
+} from '../../infra/skills/run-skills.js';
+import { openSdkRequestTraces } from '../../infra/agent/sdk-request-traces.js';
 import { clarificationGuidance } from './acceptance-stop.js';
 
 interface RunEnvironmentOptions {

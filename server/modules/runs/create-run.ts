@@ -22,21 +22,21 @@ import {
   type Session,
   type SendSessionMessageResult,
 } from '../../../shared/types.js';
-import type { Runner } from '../../agent/agent.js';
-import type { AgentProfiles } from '../../agent/profiles.js';
-import { agentRunInfo } from '../../agent/scope.js';
-import type { FileRecords } from '../../attachments/artifacts.js';
-import type { DesktopBrowserAccess } from '../../desktop/browser-access.js';
-import type { ProjectExtensions } from '../../skills/extensions.js';
-import { fingerprint } from '../../attachments/files.js';
+import type { Runner } from '../../infra/agent/agent.js';
+import type { AgentProfiles } from '../../infra/agent/profiles.js';
+import { agentRunInfo } from '../../infra/agent/scope.js';
+import type { FileRecords } from '../../infra/attachments/artifacts.js';
+import type { DesktopBrowserAccess } from '../../infra/desktop/browser-access.js';
+import type { ProjectExtensions } from '../../infra/skills/extensions.js';
+import { fingerprint } from '../../infra/attachments/files.js';
 import { resolveEffectiveModelRoute } from '../providers/resolver.js';
 import {
   hasQueueScopeError,
   queueScopeChanged,
   type MessageQueue,
   type PendingSessionMessage,
-} from '../../runs/message-queue.js';
-import type { SkillInheritance } from '../../skills/inheritance.js';
+} from './message-queue.js';
+import type { SkillInheritance } from '../../infra/skills/inheritance.js';
 import type { Store } from '../../store.js';
 import type { GatewayService } from '../gateway/service.js';
 import type { DevelopmentWorktrees } from '../git/development-worktrees.js';

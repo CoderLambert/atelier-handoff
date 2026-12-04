@@ -14,7 +14,7 @@ import {
   httpBindingUrl,
   readSkillToolBindings,
   saveSkillToolBindings,
-} from '../server/skills/tool-bindings.js';
+} from '../server/infra/skills/tool-bindings.js';
 import { Store } from '../server/store.js';
 
 const forecast = {

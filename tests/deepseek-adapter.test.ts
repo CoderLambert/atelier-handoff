@@ -21,7 +21,7 @@ import {
 } from '../server/modules/providers/anthropic-bridge.js';
 import { discoverSingleProvider } from '../server/modules/providers/discovery.js';
 import type { ResolvedModelTarget } from '../server/modules/providers/resolver.js';
-import { RunTranscript } from '../server/runs/transcript.js';
+import { RunTranscript } from '../server/modules/runs/transcript.js';
 
 function deepSeekTarget(overrides: Partial<ResolvedModelTarget> = {}): ResolvedModelTarget {
   const upstreamModelId = overrides.upstreamModelId ?? 'deepseek-v4-pro';

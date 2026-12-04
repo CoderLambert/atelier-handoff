@@ -4,9 +4,9 @@
  * @updated 2026-11-30T14:20:00+08:00
  */
 import { AppError, type Attachment } from '../../../shared/types.js';
-import type { AgentProfiles } from '../../agent/profiles.js';
-import type { FileRecords } from '../../attachments/artifacts.js';
-import type { MessageQueue } from '../../runs/message-queue.js';
+import type { AgentProfiles } from '../../infra/agent/profiles.js';
+import type { FileRecords } from '../../infra/attachments/artifacts.js';
+import type { MessageQueue } from '../runs/message-queue.js';
 import type { Store } from '../../store.js';
 import type { SessionOperations } from './operations.js';
 

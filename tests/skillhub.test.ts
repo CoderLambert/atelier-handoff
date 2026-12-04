@@ -5,8 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { inspectMarkdown } from '../server/skills/extensions.js';
-import { normalizeSkillHubMarkdown, previewSkillHub, searchSkillHub } from '../server/skills/skillhub.js';
+import { inspectMarkdown } from '../server/infra/skills/extensions.js';
+import { normalizeSkillHubMarkdown, previewSkillHub, searchSkillHub } from '../server/infra/skills/skillhub.js';
 
 const coordinates = '@example/react';
 

@@ -16,7 +16,7 @@ import {
   isAllowedSearchBrokerRequest,
   rewriteSearchCheckoutOutput,
   validateSearchSkillArgs,
-} from '../server/skills/search-broker.js';
+} from '../server/infra/skills/search-broker.js';
 import {
   terminalLimits,
   type TerminalRecord,

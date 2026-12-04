@@ -6,8 +6,8 @@
 import type { Query } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { AppError } from '../../../shared/errors.js';
-import type { BashTaskReceipt, NativeBashTasks } from '../../agent/native-bash.js';
-import type { SubagentRun } from '../../agent/subagent-run.js';
+import type { BashTaskReceipt, NativeBashTasks } from '../../infra/agent/native-bash.js';
+import type { SubagentRun } from '../../infra/agent/subagent-run.js';
 
 export const sdkTaskIdentifierSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,200}$/);
 export const sdkTaskTerminalStatusSchema = z.enum(['completed', 'failed', 'stopped']);

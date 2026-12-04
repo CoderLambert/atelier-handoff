@@ -10,7 +10,7 @@ import { isAbsolute, join, sep } from 'node:path';
 import { z } from 'zod';
 import { gitOid, gitPath } from '../../../../shared/git-workbench.js';
 import { AppError } from '../../../../shared/errors.js';
-import { fingerprint, MAX_TEXT, resolveProjectPath } from '../../../attachments/files.js';
+import { fingerprint, MAX_TEXT, resolveProjectPath } from '../../../infra/attachments/files.js';
 import { fileIdentity, gitError, gitText, type LocalGit } from '../git-cli.js';
 import { readGitStatus } from '../git-reader.js';
 import { OPEN_REGULAR_READ_FLAGS, readHeadTarget, readRegularFileSafely } from '../git-safe-io.js';

@@ -4,7 +4,7 @@
  * @updated 2026-11-27T21:40:00+08:00
  */
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { gatewayToken } from '../../gateway/search.js';
+import { gatewayToken } from '../gateway/search.js';
 import {
   MAX_MULTI_COMMIT_GROUPS,
   type MultiCommitAnalysis,

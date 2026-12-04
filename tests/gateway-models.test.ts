@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createApp } from '../server/app.js';
-import { gatewayModels } from '../server/gateway/models.js';
+import { gatewayModels } from '../server/modules/gateway/models.js';
 import { now, type AppConfig } from '../shared/types.js';
 
 const catalogConfig = (gateway: string, managedGateway = false): AppConfig => ({

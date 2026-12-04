@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { applyPatch } from 'diff';
 import { AppError } from '../shared/types.js';
-import { MAX_TEXT } from '../server/attachments/files.js';
+import { MAX_TEXT } from '../server/infra/attachments/files.js';
 import { LocalGit } from '../server/modules/git/git-cli.js';
 import {
   gitCommitPlanSnapshotSchema,

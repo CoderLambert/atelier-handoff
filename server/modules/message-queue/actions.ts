@@ -4,8 +4,8 @@
  * @updated 2026-11-27T20:10:00+08:00
  */
 import { AppError, type Session } from '../../../shared/types.js';
-import type { Runner } from '../../agent/agent.js';
-import { queueExtensionResend, queueScopeChanged, type MessageQueue } from '../../runs/message-queue.js';
+import type { Runner } from '../../infra/agent/agent.js';
+import { queueExtensionResend, queueScopeChanged, type MessageQueue } from '../runs/message-queue.js';
 import type { Store } from '../../store.js';
 import type { DevelopmentWorktrees } from '../git/development-worktrees.js';
 import type { StartRun } from '../runs/create-run.js';

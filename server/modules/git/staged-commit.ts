@@ -15,7 +15,7 @@ import {
   type GitStagedFile,
 } from '../../../shared/git-workbench.js';
 import { AppError } from '../../../shared/errors.js';
-import { fingerprint } from '../../attachments/files.js';
+import { fingerprint } from '../../infra/attachments/files.js';
 import { assertIdleGit } from './development-worktrees.js';
 import { fileIdentity, gitError, gitText, type LocalGit } from './git-cli.js';
 

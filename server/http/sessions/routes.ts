@@ -14,7 +14,7 @@ import {
   type WorkspaceRunScope,
 } from '../../modules/runs/consumer-scope.js';
 import type { SessionLifecycle } from '../../modules/sessions/lifecycle.js';
-import { publicSession, sessionForkRequest, type SessionForks } from '../../sessions/forks.js';
+import { publicSession, sessionForkRequest, type SessionForks } from '../../modules/sessions/forks.js';
 import type { Store } from '../../store.js';
 import { body } from '../body.js';
 import { json, page } from '../response.js';

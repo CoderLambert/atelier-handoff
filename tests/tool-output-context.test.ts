@@ -11,7 +11,7 @@ import {
   modelOutputSummary,
   nativeOutputReplacement,
   readOutputName,
-} from '../server/tools/output-context.js';
+} from '../server/infra/tools/output-context.js';
 
 const padding = 'ordinary line\n'.repeat(410);
 const sample = `${padding}Error: missing fixture\n17 tests passed\n${padding}last line`;

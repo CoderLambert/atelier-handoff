@@ -17,7 +17,7 @@ import {
   type ToolSet,
 } from 'ai';
 import { z } from 'zod';
-import { redactSecrets } from '../../tools/secret-redaction.js';
+import { redactSecrets } from '../../infra/tools/secret-redaction.js';
 import { createDeepSeekProvider, normalizeDeepSeekBaseUrl } from './adapters/deepseek.js';
 import {
   createGoogleProvider,

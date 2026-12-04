@@ -4,7 +4,7 @@
  * @updated 2026-12-03T23:10:00+08:00
  */
 import { z } from 'zod';
-import { redactSecrets } from '../../tools/secret-redaction.js';
+import { redactSecrets } from '../../infra/tools/secret-redaction.js';
 import {
   DeepSeekTransport,
   GoogleGeminiTransport,

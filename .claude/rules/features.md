@@ -3,12 +3,7 @@ paths:
   - "frontend/src/features/**/*"
   - "packages/**/*"
   - "server/modules/**/*"
-  - "server/agent/**/*"
-  - "server/attachments/**/*"
-  - "server/runs/**/*"
-  - "server/sessions/**/*"
-  - "server/skills/**/*"
-  - "server/tools/**/*"
+  - "server/infra/**/*"
 ---
 
 # 功能模块

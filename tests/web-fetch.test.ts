@@ -11,7 +11,7 @@ import {
   extractReadableHtml,
   fetchPublicWebPage,
   isPrivateOrReservedIp,
-} from '../server/tools/web-fetch.js';
+} from '../server/infra/tools/web-fetch.js';
 
 test('isPrivateOrReservedIp blocks loopback, RFC1918, CGNAT, link-local, and private IPv6', () => {
   for (const blocked of [

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { skillInheritancePatchSchema } from '../../../shared/skill-inheritance.js';
 import { AppError } from '../../../shared/errors.js';
 import type { SkillScope } from '../../modules/skills/scope.js';
-import type { SkillInheritance } from '../../skills/inheritance.js';
+import type { SkillInheritance } from '../../infra/skills/inheritance.js';
 import type { Store } from '../../store.js';
 import { body } from '../body.js';
 import { json } from '../response.js';

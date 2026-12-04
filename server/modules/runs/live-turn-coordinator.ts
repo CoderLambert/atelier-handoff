@@ -10,8 +10,8 @@ import type {
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import { AppError } from '../../../shared/errors.js';
-import type { NativeBashTasks } from '../../agent/native-bash.js';
-import type { SubagentRun } from '../../agent/subagent-run.js';
+import type { NativeBashTasks } from '../../infra/agent/native-bash.js';
+import type { SubagentRun } from '../../infra/agent/subagent-run.js';
 import {
   createTaskCoordinationView,
   type RunningToolEntry,

@@ -38,10 +38,10 @@ const runtimeModule = (specifier: string) =>
 const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/app.ts': 300,
   'shared/types.ts': 300,
-  'server/agent/agent.ts': 790,
-  'server/skills/package-execution.ts': 320,
+  'server/infra/agent/agent.ts': 790,
+  'server/infra/skills/package-execution.ts': 320,
   'server/modules/terminal/manager.ts': 680,
-  'server/gateway/search.ts': 60,
+  'server/modules/gateway/search.ts': 60,
   'server/modules/search/hosted.ts': 40,
   'server/modules/search/router.ts': 500,
   'server/modules/git/development-worktrees.ts': 600,
@@ -111,7 +111,7 @@ const ROOT_FILE_ALLOWLIST: Readonly<
     ]),
   },
   server: {
-    markerDir: 'server/agent',
+    markerDir: 'server/infra',
     allowed: new Set([
       'app.ts',
       'client-assets.ts',

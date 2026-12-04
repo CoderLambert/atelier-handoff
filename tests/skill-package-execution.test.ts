@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { runPackagePython } from '../server/skills/package-execution.js';
+import { runPackagePython } from '../server/infra/skills/package-execution.js';
 
 const supported =
   process.platform === 'linux' &&

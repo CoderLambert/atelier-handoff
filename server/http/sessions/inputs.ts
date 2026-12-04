@@ -7,8 +7,8 @@ import { z } from 'zod';
 import { composerTextLimit, messageQuotesSchema } from '../../../shared/message-quotes.js';
 import { composerReferencesSchema } from '../../../shared/composer-references.js';
 import { reasoningEfforts } from '../../../shared/types.js';
-import { extensionSelections } from '../../skills/extensions.js';
-import { gatewayModelId } from '../../gateway/models.js';
+import { extensionSelections } from '../../infra/skills/extensions.js';
+import { gatewayModelId } from '../../modules/gateway/models.js';
 import { executorSchema } from '../../modules/runs/message-input.js';
 
 const draftSchema = z

@@ -14,7 +14,7 @@ import {
   publicPreviewEntries,
   type ExtensionServiceOptions,
 } from '../../modules/extensions/service.js';
-import { searchSkillHub } from '../../skills/skillhub.js';
+import { searchSkillHub } from '../../infra/skills/skillhub.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler, RouteRequest } from '../types.js';

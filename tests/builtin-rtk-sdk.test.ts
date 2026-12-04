@@ -30,8 +30,8 @@ import {
   builtinRtkAvailable,
   mountBuiltinRtkPlugin,
   publishBuiltinRtkPlan,
-} from '../server/rtk/builtin.js';
-import { nativeSdkOptions } from '../server/agent/native-harness.js';
+} from '../server/infra/rtk/builtin.js';
+import { nativeSdkOptions } from '../server/infra/agent/native-harness.js';
 import { rtkLauncher, rtkRelease } from '../shared/builtin-rtk.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 

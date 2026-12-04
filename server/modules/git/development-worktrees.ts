@@ -17,7 +17,7 @@ import type {
 } from '../../../shared/git-workbench.js';
 import { emptyDraft, type Project, type Run, type Session } from '../../../shared/types.js';
 import { AppError, now } from '../../../shared/errors.js';
-import { fingerprint } from '../../attachments/files.js';
+import { fingerprint } from '../../infra/attachments/files.js';
 import type { RunScope } from '../../../shared/run-scope.js';
 import type { Store } from '../../store.js';
 import { fileIdentity, gitError, LocalGit } from './git-cli.js';

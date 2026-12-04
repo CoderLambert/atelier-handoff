@@ -21,9 +21,9 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { FileRecords } from '../server/attachments/artifacts.js';
-import { fingerprint } from '../server/attachments/files.js';
-import { deleteSessionOwnedFiles } from '../server/sessions/owned-files.js';
+import { FileRecords } from '../server/infra/attachments/artifacts.js';
+import { fingerprint } from '../server/infra/attachments/files.js';
+import { deleteSessionOwnedFiles } from '../server/modules/sessions/owned-files.js';
 import { Store } from '../server/store.js';
 import { emptyDraft, now } from '../shared/types.js';
 

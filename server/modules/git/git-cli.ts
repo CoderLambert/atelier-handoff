@@ -9,7 +9,7 @@ import { devNull, homedir } from 'node:os';
 import { join, normalize } from 'node:path';
 import { gitOid, type GitStartPoint } from '../../../shared/git-workbench.js';
 import { AppError } from '../../../shared/errors.js';
-import { resolveProjectPath } from '../../attachments/files.js';
+import { resolveProjectPath } from '../../infra/attachments/files.js';
 
 const config = [
   'core.hooksPath=' + devNull,

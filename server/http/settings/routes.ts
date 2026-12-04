@@ -4,8 +4,8 @@
  * @updated 2026-11-27T01:26:00+08:00
  */
 import { rtkSettingsPatchSchema, rtkSettingsScopeSchema } from '../../../shared/rtk-settings.js';
-import { builtinRtkAvailable } from '../../rtk/builtin.js';
-import type { RtkSettings } from '../../rtk/settings.js';
+import { builtinRtkAvailable } from '../../infra/rtk/builtin.js';
+import type { RtkSettings } from '../../infra/rtk/settings.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

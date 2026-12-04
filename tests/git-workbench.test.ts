@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
-import { commandsAvailable, runCommand } from '../server/runs/commands.js';
+import { commandsAvailable, runCommand } from '../server/modules/runs/commands.js';
 import { migrateWorkspace } from '../server/data-migration.js';
 import { createApp } from '../server/app.js';
 import { dropChannelSchema, dropV11Schema } from './fixtures/downgrade-v11.js';

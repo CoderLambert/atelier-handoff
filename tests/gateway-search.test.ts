@@ -21,13 +21,13 @@ import {
   rankSearchSources,
   resolveSearchTarget,
   searchGateway,
-} from '../server/gateway/search.js';
+} from '../server/modules/gateway/search.js';
 import { createGatewayService } from '../server/modules/gateway/service.js';
 import {
   ProviderSecretStore,
   setActiveProviderSecretStore,
 } from '../server/modules/providers/secret-store.js';
-import { redactSecrets } from '../server/tools/secret-redaction.js';
+import { redactSecrets } from '../server/infra/tools/secret-redaction.js';
 
 const searchRequest = { query: '今天新闻', domain: 'baidu.com' };
 

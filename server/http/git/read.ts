@@ -14,7 +14,7 @@ import {
   gitWorkingFileSource,
 } from '../../../shared/git-workbench.js';
 import type { Project } from '../../../shared/types.js';
-import { resolveProjectPath } from '../../attachments/files.js';
+import { resolveProjectPath } from '../../infra/attachments/files.js';
 import type { CommitAnalysisSessions } from '../../modules/git/commit-analysis-sessions.js';
 import {
   listPendingCommitPlans,

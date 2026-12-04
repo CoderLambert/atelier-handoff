@@ -4,13 +4,13 @@
  * @updated 2026-11-27T12:52:00-06:00
  */
 import { now, type Run, type ToolCall } from '../../../shared/types.js';
-import type { FileRecords } from '../../attachments/artifacts.js';
-import type { HarnessProgress, ProgressSignal } from '../../agent/harness-progress.js';
-import type { BashTaskReceipt, NativeBashTasks } from '../../agent/native-bash.js';
-import type { RequestTiming } from '../../agent/request-timing.js';
-import type { RunSkill } from '../../runs/skills.js';
+import type { FileRecords } from '../../infra/attachments/artifacts.js';
+import type { HarnessProgress, ProgressSignal } from '../../infra/agent/harness-progress.js';
+import type { BashTaskReceipt, NativeBashTasks } from '../../infra/agent/native-bash.js';
+import type { RequestTiming } from '../../infra/agent/request-timing.js';
+import type { RunSkill } from '../../infra/skills/run-skills.js';
 import type { Store } from '../../store.js';
-import type { SubagentRun } from '../../agent/subagent-run.js';
+import type { SubagentRun } from '../../infra/agent/subagent-run.js';
 import type { LiveTurnCoordinator } from './live-turn-coordinator.js';
 import type { RunTranscriptLedger } from './run-transcript-ledger.js';
 import type { SdkTaskCoordinator } from './sdk-task-coordinator.js';

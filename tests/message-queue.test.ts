@@ -14,8 +14,8 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
-import { MessageQueue } from '../server/runs/message-queue.js';
-import { ProjectExtensions } from '../server/skills/extensions.js';
+import { MessageQueue } from '../server/modules/runs/message-queue.js';
+import { ProjectExtensions } from '../server/infra/skills/extensions.js';
 import {
   emptyDraft,
   now,

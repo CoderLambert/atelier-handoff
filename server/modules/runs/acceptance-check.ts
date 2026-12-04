@@ -6,7 +6,7 @@
 import { AppError } from '../../../shared/errors.js';
 import type { AcceptanceCheck } from '../../../shared/run-acceptance.js';
 import type { Run } from '../../../shared/types.js';
-import type { FileRecords } from '../../attachments/artifacts.js';
+import type { FileRecords } from '../../infra/attachments/artifacts.js';
 import type { Store } from '../../store.js';
 import { readAcceptanceCriteria } from './acceptance-criteria.js';
 

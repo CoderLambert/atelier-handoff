@@ -12,10 +12,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { createApp } from '../server/app.js';
-import { ProjectExtensions } from '../server/skills/extensions.js';
-import { callMcp, McpSessions, testMcp } from '../server/skills/extension-mcp.js';
-import { previewPublic } from '../server/skills/public-extensions.js';
-import type { RunSkill } from '../server/runs/skills.js';
+import { ProjectExtensions } from '../server/infra/skills/extensions.js';
+import { callMcp, McpSessions, testMcp } from '../server/infra/skills/extension-mcp.js';
+import { previewPublic } from '../server/infra/skills/public-extensions.js';
+import type { RunSkill } from '../server/infra/skills/run-skills.js';
 import type { Run } from '../shared/types.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));

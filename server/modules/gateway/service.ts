@@ -20,16 +20,16 @@ import {
   type ModelCapabilities,
 } from '../../../shared/types.js';
 import type { WebSearchTestResult } from '../../../shared/providers.js';
-import { commandsAvailable } from '../../runs/commands.js';
-import { gatewayModels } from '../../gateway/models.js';
+import { commandsAvailable } from '../runs/commands.js';
+import { gatewayModels } from './models.js';
 import {
   clearGatewaySearchCaches,
   gatewayToken,
   listHostedSearchProviders,
   searchGateway,
-} from '../../gateway/search.js';
-import { magpieModel, magpieModels, magpieOrigin } from '../../gateway/magpie-models.js';
-import { ManagedGatewayLogin } from '../../gateway/managed-login.js';
+} from './search.js';
+import { magpieModel, magpieModels, magpieOrigin } from './magpie-models.js';
+import { ManagedGatewayLogin } from './managed-login.js';
 import { discoverProviderModels } from '../providers/discovery.js';
 import {
   VOICE_STT_SECRET_KEY,
