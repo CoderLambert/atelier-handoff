@@ -18,7 +18,7 @@ import {
   desktopUiNotificationsSchema,
   desktopWindowFocusResultSchema,
   resolveDesktopUiNotifications,
-} from '../shared/desktop-ui-notifications.js';
+} from '../shared/desktop/ui-notifications.js';
 import {
   desktopUiNotificationsFilename,
   DesktopUiNotificationsPreferences,

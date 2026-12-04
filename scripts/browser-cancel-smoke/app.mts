@@ -15,7 +15,7 @@ import {
   desktopBrowserStateSchema,
   type DesktopBrowserCall,
   type DesktopBrowserState,
-} from '../../shared/desktop-browser.js';
+} from '../../shared/desktop/browser.js';
 import { AppError } from '../../shared/errors.js';
 
 function deferred<T>() {

@@ -26,7 +26,7 @@ import {
   type TelegramEnvelope,
   type TelegramTransport,
 } from '../../shared/telegram-lifecycle.js';
-import { desktopPairingHeader } from '../../shared/desktop-host.js';
+import { desktopPairingHeader } from '../../shared/desktop/host.js';
 import {
   scheduledTaskRunSchema,
   scheduledTaskSchema,

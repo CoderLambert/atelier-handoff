@@ -1,7 +1,8 @@
 ---
 paths:
   - "desktop/**/*"
-  - "shared/desktop*"
+  - "shared/desktop/**/*"
+  - "shared/desktop-rpc/**/*"
   - "server/infra/desktop/**/*"
   - "server/main.ts"
   - "server/infra/skills/extension-mcp.ts"

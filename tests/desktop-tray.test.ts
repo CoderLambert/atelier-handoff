@@ -12,7 +12,7 @@ import {
   defaultDesktopUiNotifications,
   desktopUiNotificationPreferenceSchema,
   resolveDesktopUiNotifications,
-} from '../shared/desktop-ui-notifications.js';
+} from '../shared/desktop/ui-notifications.js';
 import {
   TRAY_ICON_PNG_BASE64,
   shouldHideWindowOnClose,

@@ -3,7 +3,7 @@
  * @implementation 优先通过 Typed RPC 暴露 DesktopFilesBridge 形态接口，未注入时兼容旧 window.atelierDesktopFiles，纯 Web 模式返回 undefined。
  * @updated 2026-12-03T22:24:00-06:00
  */
-import type { DesktopFilesBridge, DesktopGitFile } from '@shared/desktop-files';
+import type { DesktopFilesBridge, DesktopGitFile } from '@shared/desktop/files';
 import { callDesktopRpc, isDesktopRpcAvailable } from './client';
 
 function legacyBridge(): DesktopFilesBridge | undefined {

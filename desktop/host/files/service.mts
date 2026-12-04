@@ -11,8 +11,8 @@ import { app, dialog, shell, type BrowserWindow } from 'electron';
 import {
   desktopGitFileLocationSchema,
   type DesktopGitFile,
-} from '../../../shared/desktop-files.js';
-import { desktopPairingHeader } from '../../../shared/desktop-host.js';
+} from '../../../shared/desktop/files.js';
+import { desktopPairingHeader } from '../../../shared/desktop/host.js';
 import { desktopT } from '../i18n.mjs';
 
 export type NativeFileRuntimeConnection = { origin: string; pairing: string };

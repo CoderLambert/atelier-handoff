@@ -6,7 +6,7 @@
 import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import type { z } from 'zod';
-import type { RunScope } from '../../../../shared/run-scope.js';
+import type { RunScope } from '../../../../shared/run/scope.js';
 import type {
   AgentCapability,
   Extension,

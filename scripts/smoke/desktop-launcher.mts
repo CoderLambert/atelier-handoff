@@ -10,7 +10,7 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
-import { defaultDesktopUiNotifications } from '../../shared/desktop-ui-notifications.js';
+import { defaultDesktopUiNotifications } from '../../shared/desktop/ui-notifications.js';
 
 const root = await mkdtemp(join(tmpdir(), 'atelier-dev-close-'));
 const profile = join(root, 'profile');

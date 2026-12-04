@@ -31,7 +31,7 @@ import {
   desktopBrowserErrorCodeSchema,
   desktopBrowserProtocolVersion,
   desktopBrowserResultSchema,
-} from '../../shared/desktop-browser.js';
+} from '../../shared/desktop/browser.js';
 import { AppError } from '../../shared/types.js';
 
 const root = process.cwd();

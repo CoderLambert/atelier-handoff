@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 import {
   developmentRestartAccepted,
   developmentRestartRequest,
-} from '../shared/desktop-development-restart.js';
+} from '../shared/desktop/development-restart.js';
 
 const root = process.cwd();
 const require = createRequire(join(root, 'package.json'));

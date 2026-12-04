@@ -27,7 +27,7 @@ import {
   resolveDesktopBrowserInput,
   type DesktopBrowserAction as BrowserAction,
   type DesktopBrowserState as DesktopState,
-} from '@shared/desktop-browser';
+} from '@shared/desktop/browser';
 import { Input } from '@/components/ui/input';
 
 export function useDesktopBrowser(projectId: string | undefined) {

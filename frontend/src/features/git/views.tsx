@@ -20,7 +20,7 @@ import { useGitFiles } from '@/use-query/git/use-git-files';
 import { usePendingMultiCommits } from '@/use-query/git/use-pending-multi-commits';
 import { useRecoverMultiCommit } from '@/use-query/git/use-recover-multi-commit';
 import { useUpdateGitFileIndex } from '@/use-query/git/use-update-git-file-index';
-import type { GitRepoStatus } from '@shared/desktop-git';
+import type { GitRepoStatus } from '@shared/desktop/git';
 import type { GitDiffLayer, GitFileDiscardRequest, GitWorktree } from '@shared/git-workbench';
 
 import { GitFileDetailPane, GitQueryFeedback } from './files/detail-pane';

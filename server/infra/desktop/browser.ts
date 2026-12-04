@@ -15,7 +15,7 @@ import {
   desktopBrowserTimeoutMs,
   isDesktopBrowserInputTool,
   type DesktopBrowserResult,
-} from '../../../shared/desktop-browser.js';
+} from '../../../shared/desktop/browser.js';
 
 interface PendingCall {
   resolve(result: DesktopBrowserResult): void;

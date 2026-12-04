@@ -10,7 +10,7 @@ import {
   resolveRunScope,
   runScopeKey,
   type RunScope,
-} from '../../../shared/run-scope.js';
+} from '../../../shared/run/scope.js';
 import { requireChannelQueueRoute } from '../channels/queue-route.js';
 import {
   AppError,

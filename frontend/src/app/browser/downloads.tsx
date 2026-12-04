@@ -11,7 +11,7 @@ import {
   type DesktopBrowserBridge,
   type DesktopBrowserDownload,
   type DesktopBrowserState,
-} from '@shared/desktop-browser';
+} from '@shared/desktop/browser';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,

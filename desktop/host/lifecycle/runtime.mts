@@ -16,12 +16,12 @@ import {
   type DesktopHostFailure,
   type DesktopHostHello,
   type DesktopHostSystemResume,
-} from '../../../shared/desktop-host.js';
+} from '../../../shared/desktop/host.js';
 
 import {
   developmentRestartProbe,
   developmentRestartResult,
-} from '../../../shared/desktop-development-restart.js';
+} from '../../../shared/desktop/development-restart.js';
 import { DesktopHostError, type DesktopFailureKey } from '../i18n.mjs';
 
 const failureKey = {

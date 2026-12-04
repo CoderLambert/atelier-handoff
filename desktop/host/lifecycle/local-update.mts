@@ -10,7 +10,7 @@ import {
   localUpdateRequest,
   localUpdateSocketName,
   type LocalUpdateReply,
-} from '../../../shared/desktop-local-update.js';
+} from '../../../shared/desktop/local-update.js';
 
 export function bindLocalUpdate({
   profile,

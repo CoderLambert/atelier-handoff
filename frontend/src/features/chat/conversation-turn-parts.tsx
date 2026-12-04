@@ -6,7 +6,7 @@
 import { useMemo } from 'react';
 import { Activity, File, Folder, RotateCcw, Shield } from 'lucide-react';
 import type { Message, Permission, Run, ToolCall } from '@shared/types';
-import { acceptanceReceipt } from '@shared/run-acceptance';
+import { acceptanceReceipt } from '@shared/run/acceptance';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { ArtifactAction } from '@/features/inspector';

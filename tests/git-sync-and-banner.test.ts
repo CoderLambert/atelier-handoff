@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
-import type { GitRepoStatus } from '../shared/desktop-git.js';
+import type { GitRepoStatus } from '../shared/desktop/git.js';
 
 function computeSyncButtonState(status?: GitRepoStatus | null) {
   const upstream = status?.upstream;

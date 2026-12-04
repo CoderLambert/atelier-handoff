@@ -10,7 +10,7 @@ import {
   type DeriveDesktopBrowserStatusInput,
 } from '@/app/browser/desktop-browser-status';
 import { boundsEqual } from '@/app/browser/use-native-browser-slot';
-import type { DesktopBrowserState } from '@shared/desktop-browser';
+import type { DesktopBrowserState } from '@shared/desktop/browser';
 
 function sampleState(overrides: Partial<DesktopBrowserState> = {}): DesktopBrowserState {
   return {

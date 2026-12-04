@@ -3,7 +3,7 @@
  * @implementation 剥离下载进度计算、文件名提取与焦点恢复逻辑，保持 BrowserDownloads 组件聚焦交互与渲染。
  * @updated 2026-12-03T23:35:00-06:00
  */
-import type { DesktopBrowserAction, DesktopBrowserDownload } from '@shared/desktop-browser';
+import type { DesktopBrowserAction, DesktopBrowserDownload } from '@shared/desktop/browser';
 import type { browser } from '@shared/i18n/catalogs/browser';
 import type { UiLocale } from '@shared/i18n/locale';
 import { getTranslator } from '@/i18n';

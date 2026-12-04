@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { DesktopBrowserState, DesktopBrowserAccessState } from '@shared/desktop-browser';
+import type { DesktopBrowserState, DesktopBrowserAccessState } from '@shared/desktop/browser';
 import type { Permission } from '@shared/types';
 import { DesktopBrowser } from '@/app/browser/desktop-browser';
 import { browserKeys } from '@/use-query/browser/keys';

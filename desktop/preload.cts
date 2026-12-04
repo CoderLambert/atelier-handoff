@@ -10,7 +10,7 @@ import {
   desktopShortcutRegistrationSchema,
   desktopShortcutUpdateResultSchema,
   type DesktopShortcutsBridge,
-} from '../shared/desktop-shortcuts.js';
+} from '../shared/desktop/shortcuts.js';
 import {
   desktopBrowserChannels,
   desktopBrowserCommandSchema,
@@ -19,7 +19,7 @@ import {
   desktopBrowserReadDownloadSchema,
   desktopBrowserStateSchema,
   type DesktopBrowserBridge,
-} from '../shared/desktop-browser.js';
+} from '../shared/desktop/browser.js';
 import { createDesktopRpcBridge } from '../shared/desktop-rpc/bridge.js';
 
 const bridge: DesktopBrowserBridge = {

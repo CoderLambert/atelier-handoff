@@ -4,7 +4,7 @@
  * @updated 2026-11-30T22:15:00+08:00
  */
 import assert from 'node:assert/strict';
-import { desktopBrowserAccessStateSchema } from '../../shared/desktop-browser.js';
+import { desktopBrowserAccessStateSchema } from '../../shared/desktop/browser.js';
 
 export const browserAccess = (value: unknown) => desktopBrowserAccessStateSchema.parse(value);
 

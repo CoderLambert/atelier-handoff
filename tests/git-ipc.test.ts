@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
-import { gitMergeRequestSchema } from '../shared/desktop-git.js';
+import { gitMergeRequestSchema } from '../shared/desktop/git.js';
 import {
   getGitCommitStats,
   getGitRepoStatus,

@@ -9,7 +9,7 @@ import {
   snapshotAccessibilityTree,
   type BrowserRefTarget,
 } from '../desktop/browser/cdp-snapshot.mjs';
-import { desktopBrowserArgs, type DesktopBrowserSnapshotFind } from '../shared/desktop-browser.js';
+import { desktopBrowserArgs, type DesktopBrowserSnapshotFind } from '../shared/desktop/browser.js';
 
 const property = (name: string, value: string | boolean) => ({ name, value: { value } });
 const node = (

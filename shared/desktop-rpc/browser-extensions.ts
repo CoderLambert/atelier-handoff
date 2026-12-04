@@ -7,7 +7,7 @@ import {
   desktopBrowserExtensionChannel,
   desktopBrowserExtensionRequestSchema,
   desktopBrowserExtensionStateSchema,
-} from '../desktop-browser-extension.js';
+} from '../desktop/browser-extension.js';
 import { defineRpcProcedure } from './types.js';
 
 export const browserExtensionsRpcContract = {

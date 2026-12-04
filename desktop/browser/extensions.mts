@@ -4,10 +4,10 @@
  * @updated 2026-11-29T12:00:00+08:00
  */
 import { dialog, type Session } from 'electron';
-import { desktopBrowserExtensionStateSchema } from '../../shared/desktop-browser-extension.js';
+import { desktopBrowserExtensionStateSchema } from '../../shared/desktop/browser-extension.js';
 import { browserExtensionsRpcContract } from '../../shared/desktop-rpc/browser-extensions.js';
 import type { TrustedRpcBinder } from '../rpc-types.mjs';
-import { desktopPairingHeader } from '../../shared/desktop-host.js';
+import { desktopPairingHeader } from '../../shared/desktop/host.js';
 
 import {
   createBrowserExtensionStore,

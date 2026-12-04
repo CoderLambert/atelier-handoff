@@ -12,11 +12,11 @@ import {
   desktopBrowserProtocolVersion,
   desktopBrowserResultSchema,
   type DesktopBrowserResult,
-} from '../../shared/desktop-browser.js';
+} from '../../shared/desktop/browser.js';
 import {
   developmentRestartAccepted,
   developmentRestartRequest,
-} from '../../shared/desktop-development-restart.js';
+} from '../../shared/desktop/development-restart.js';
 import { AppError } from '../../shared/errors.js';
 import type { createBrowserController } from '../browser/controller.mjs';
 import type { createBrowserExtensions } from '../browser/extensions.mjs';

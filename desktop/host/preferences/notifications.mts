@@ -10,7 +10,7 @@ import {
   desktopUiNotificationPreferenceSchema,
   resolveDesktopUiNotifications,
   type DesktopUiNotifications,
-} from '../../../shared/desktop-ui-notifications.js';
+} from '../../../shared/desktop/ui-notifications.js';
 
 export const desktopUiNotificationsFilename = 'ui-notifications.json';
 

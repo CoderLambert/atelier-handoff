@@ -3,7 +3,7 @@
  * @implementation 用清晰早返回替代深层嵌套三元表达式，输出受 browser i18n 命名空间约束的词条键与语义色调。
  * @updated 2026-11-27T22:00:00+08:00
  */
-import type { DesktopBrowserState } from '@shared/desktop-browser';
+import type { DesktopBrowserState } from '@shared/desktop/browser';
 
 export type DesktopBrowserStatusTone = 'error' | 'busy' | 'control' | 'notice' | 'idle';
 

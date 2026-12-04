@@ -14,7 +14,7 @@ import { EventEmitter } from 'node:events';
 import { WebSocket } from 'ws';
 import { z } from 'zod';
 import { createApp } from '../server/app.js';
-import { desktopPairingHeader } from '../shared/desktop-host.js';
+import { desktopPairingHeader } from '../shared/desktop/host.js';
 import {
   terminalCapabilitiesSchema,
   terminalCloseResponseSchema,

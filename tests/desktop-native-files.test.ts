@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { desktopFilesChannels } from '../shared/desktop-files.js';
+import { desktopFilesChannels } from '../shared/desktop/files.js';
 
 test('native directory picker rejects a trusted renderer when the host is stopping', async () => {
   const electron =

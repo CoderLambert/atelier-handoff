@@ -4,7 +4,7 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { z } from 'zod';
-import { desktopBrowserAccessUpdateSchema } from '../../../shared/desktop-browser.js';
+import { desktopBrowserAccessUpdateSchema } from '../../../shared/desktop/browser.js';
 import { AppError } from '../../../shared/errors.js';
 import type { DesktopBrowserAccess } from '../../infra/desktop/browser-access.js';
 import { findProjectFiles, listProjectFiles, readProjectText } from '../../infra/attachments/files.js';

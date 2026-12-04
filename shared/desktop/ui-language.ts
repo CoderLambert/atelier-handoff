@@ -4,7 +4,7 @@
  * @updated 2026-11-22T16:00:00+08:00
  */
 import { z } from 'zod';
-import { uiLocaleSchema, type UiLocale } from './i18n/locale.js';
+import { uiLocaleSchema, type UiLocale } from '../i18n/locale.js';
 
 export const desktopUiLanguageChannels = {
   get: 'atelier-ui-language:get',

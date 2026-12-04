@@ -9,7 +9,7 @@ import type {
   GitOpResult,
   GitPullOptions,
   GitPushOptions,
-} from '../../../shared/desktop-git.js';
+} from '../../../shared/desktop/git.js';
 import { configuredRemotes, execGit, usesStandardTracking } from './exec.mjs';
 
 export async function gitFetch(cwd: string, options?: GitFetchOptions): Promise<GitOpResult> {

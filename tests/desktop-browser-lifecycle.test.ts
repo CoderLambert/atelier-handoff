@@ -31,7 +31,7 @@ import {
   desktopBrowserProtocolVersion,
   isDesktopBrowserInputTool,
   isDesktopBrowserReadOnlyTool,
-} from '../shared/desktop-browser.js';
+} from '../shared/desktop/browser.js';
 import { AppError } from '../shared/errors.js';
 
 describe('runBrowserOperation', () => {

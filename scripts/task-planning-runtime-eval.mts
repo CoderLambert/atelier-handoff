@@ -15,7 +15,7 @@ import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { z } from 'zod';
-import { acceptanceReceipt } from '../shared/run-acceptance.js';
+import { acceptanceReceipt } from '../shared/run/acceptance.js';
 import { gatewayModelSchema, reasoningEfforts } from '../shared/models.js';
 import { snapshot, writeFixture } from './harness-eval.mjs';
 import {

@@ -18,7 +18,7 @@ import {
   type ChannelSessionTarget,
 } from '../../../shared/channels.js';
 import { z } from 'zod';
-import { resolveRunScope, runScopeSchema, type RunScope } from '../../../shared/run-scope.js';
+import { resolveRunScope, runScopeSchema, type RunScope } from '../../../shared/run/scope.js';
 import { AppError, now, type Session } from '../../../shared/types.js';
 import type { AgentProfiles } from '../../infra/agent/profiles.js';
 import { resolveProjectPath } from '../../infra/attachments/files.js';

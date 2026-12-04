@@ -17,7 +17,7 @@ import {
   desktopShortcutRegistrationSchema,
   desktopShortcutUpdateResultSchema,
   type DesktopShortcutRegistration,
-} from '../shared/desktop-shortcuts.js';
+} from '../shared/desktop/shortcuts.js';
 import { matchShortcut, type ShortcutPlatform } from '../shared/shortcuts.js';
 
 interface ShortcutHost {

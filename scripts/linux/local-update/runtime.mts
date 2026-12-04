@@ -13,8 +13,8 @@ import {
   localUpdateReply,
   localUpdateSocketName,
   type LocalUpdateReply,
-} from '../../../shared/desktop-local-update.js';
-import { localUpdateRequest } from '../../../shared/desktop-local-update.js';
+} from '../../../shared/desktop/local-update.js';
+import { localUpdateRequest } from '../../../shared/desktop/local-update.js';
 import { statIfPresent } from './files.mjs';
 import type { z } from 'zod';
 

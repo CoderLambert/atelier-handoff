@@ -3,7 +3,7 @@
  * @implementation 协调 SDK 流、澄清、受控工具（含在线工作台探测）与子任务，将 Telegram 回复归属与运行终态一并保存。
  * @updated 2026-12-03T21:27:00+08:00
  */
-import { workspaceFreeToolPolicy } from '../../../shared/run-tool-policy.js';
+import { workspaceFreeToolPolicy } from '../../../shared/run/tool-policy.js';
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';

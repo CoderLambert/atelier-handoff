@@ -4,7 +4,7 @@
  * @updated 2026-11-25T16:53:09+08:00
  */
 import { z } from 'zod';
-import { gitPath } from './git-workbench.js';
+import { gitPath } from '../git-workbench.js';
 
 export const desktopFilesChannels = {
   pickDirectory: 'files:pick-directory',

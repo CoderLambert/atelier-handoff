@@ -8,7 +8,7 @@ import { Copy, GitBranch as BranchIcon, RotateCcw } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
 import { useGitHistory } from '@/use-query/git/use-git-history';
 import type { GitBranch, GitCommit, GitOverview, GitWorktree } from '@shared/git-workbench';
-import type { GitRepoStatus } from '@shared/desktop-git';
+import type { GitRepoStatus } from '@shared/desktop/git';
 import { GitContextMenu, type GitContextMenuItem } from '../context-menu';
 import { GitCreateBranchModal } from '../branch-dialogs';
 import { GitCherryPickModal, GitResetModal, GitRevertModal } from '../commit-dialogs';

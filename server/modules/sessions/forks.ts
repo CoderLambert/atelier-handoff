@@ -6,7 +6,7 @@
 import { lstat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { runScopeKey } from '../../../shared/run-scope.js';
+import { runScopeKey } from '../../../shared/run/scope.js';
 import { requireConsumerWorkspace, type WorkspaceRunScope } from '../runs/consumer-scope.js';
 import {
   AppError,

@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及关键文件行数上限。
- * @updated 2026-12-04T15:25:00+08:00
+ * @updated 2026-12-04T15:38:00+08:00
  */
 import { readdir, readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
@@ -108,6 +108,50 @@ const ROOT_FILE_ALLOWLIST: Readonly<
       'projects.tsx',
       'store.ts',
       'types.ts',
+    ]),
+  },
+  shared: {
+    markerDir: 'shared/desktop',
+    allowed: new Set([
+      'agents.ts',
+      'bash-execution.ts',
+      'builtin-rtk.ts',
+      'channels.ts',
+      'composer-references.ts',
+      'context-usage.ts',
+      'document-attachments.ts',
+      'errors.ts',
+      'extensions.ts',
+      'git-multi-commit.ts',
+      'git-workbench.ts',
+      'github-public-auth.ts',
+      'message-quotes.ts',
+      'model-profiles.ts',
+      'models.ts',
+      'ordered-transcript.ts',
+      'providers.ts',
+      'proxy-env.ts',
+      'public-extensions.ts',
+      'request-timing.ts',
+      'rtk-settings.ts',
+      'rtk-trace.ts',
+      'schedules.ts',
+      'session-commands.ts',
+      'session-deletion.ts',
+      'shortcuts.ts',
+      'side-chat.ts',
+      'skill-inheritance.ts',
+      'subagents.ts',
+      'task-planning.ts',
+      'telegram-lifecycle.ts',
+      'terminal.ts',
+      'text-enhancement.ts',
+      'tool-output-download.ts',
+      'tool-output-image.ts',
+      'types.ts',
+      'voice.ts',
+      'workspace-layout.ts',
+      'workspace-location.ts',
     ]),
   },
   server: {

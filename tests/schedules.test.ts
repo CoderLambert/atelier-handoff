@@ -25,7 +25,7 @@ import { createApp } from '../server/app.js';
 import { ProjectExtensions } from '../server/infra/skills/extensions.js';
 import { buildRunMcpTools } from '../server/modules/runs/mcp-tools/index.js';
 import type { RequestedOperation } from '../server/infra/agent/permissions.js';
-import { desktopHostSystemResumeSchema, desktopHostVersion } from '../shared/desktop-host.js';
+import { desktopHostSystemResumeSchema, desktopHostVersion } from '../shared/desktop/host.js';
 import {
   createScheduleScheduler,
   shouldNotifyScheduledRun,

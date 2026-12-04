@@ -30,7 +30,7 @@ import {
 } from '../shared/types.js';
 import type { LiveInput } from '../server/infra/agent/agent.js';
 import { MessageQueue } from '../server/modules/runs/message-queue.js';
-import { desktopPairingHeader } from '../shared/desktop-host.js';
+import { desktopPairingHeader } from '../shared/desktop/host.js';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const source = fileURLToPath(new URL('../', import.meta.url));

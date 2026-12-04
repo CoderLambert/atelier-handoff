@@ -7,7 +7,7 @@ import type {
   DesktopSystemNotificationInput,
   DesktopUiNotifications,
   DesktopUiNotificationsBridge,
-} from '@shared/desktop-ui-notifications';
+} from '@shared/desktop/ui-notifications';
 import { isDesktopRpcAvailable, tryCallDesktopRpc } from './client';
 
 function legacyBridge(): DesktopUiNotificationsBridge | undefined {

@@ -5,7 +5,7 @@
  */
 import { execFile } from 'node:child_process';
 import { Notification, type BrowserWindow } from 'electron';
-import type { DesktopSystemNotificationInput } from '../../../shared/desktop-ui-notifications.js';
+import type { DesktopSystemNotificationInput } from '../../../shared/desktop/ui-notifications.js';
 import { focusWindow } from './window.mjs';
 
 function sendLinuxNotificationFallback(title: string, body: string): Promise<boolean> {

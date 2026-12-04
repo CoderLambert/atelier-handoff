@@ -23,8 +23,8 @@ import {
   type DesktopBrowserAction,
   type DesktopBrowserCall,
   type DesktopBrowserLayout,
-} from '../../shared/desktop-browser.js';
-import { desktopShortcutChannels } from '../../shared/desktop-shortcuts.js';
+} from '../../shared/desktop/browser.js';
+import { desktopShortcutChannels } from '../../shared/desktop/shortcuts.js';
 
 async function serve(page: string) {
   const server = createServer((_request, response) => {

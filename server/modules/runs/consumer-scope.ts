@@ -5,7 +5,7 @@
  */
 import { channelAssistantProjectId } from '../../../shared/channels.js';
 import { AppError } from '../../../shared/errors.js';
-import type { RunScope } from '../../../shared/run-scope.js';
+import type { RunScope } from '../../../shared/run/scope.js';
 import type { Store } from '../../store.js';
 
 export type WorkspaceRunScope = Extract<RunScope, { kind: 'workspace' }>;

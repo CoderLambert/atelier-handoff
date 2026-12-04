@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultDesktopUiNotifications } from '@shared/desktop-ui-notifications';
+import { defaultDesktopUiNotifications } from '@shared/desktop/ui-notifications';
 import type { DesktopRpcBridge } from '@shared/desktop-rpc/types';
 import {
   callDesktopRpc,

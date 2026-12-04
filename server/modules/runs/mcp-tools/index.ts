@@ -5,8 +5,8 @@
  */
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { workspaceFreeToolPolicy } from '../../../../shared/run-tool-policy.js';
-import { isWorkspaceFreeScope, resolveRunScope } from '../../../../shared/run-scope.js';
+import { workspaceFreeToolPolicy } from '../../../../shared/run/tool-policy.js';
+import { isWorkspaceFreeScope, resolveRunScope } from '../../../../shared/run/scope.js';
 import { callMcp } from '../../../infra/skills/extension-mcp.js';
 import { customOutputSummary, modelOutputSummary } from '../../../infra/tools/output-context.js';
 import { registerBrowserTools } from './browser-tools.js';

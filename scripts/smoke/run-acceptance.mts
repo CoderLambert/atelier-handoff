@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
 import { z } from 'zod';
-import { acceptanceReceipt } from '../../shared/run-acceptance.js';
+import { acceptanceReceipt } from '../../shared/run/acceptance.js';
 import { sendModelReply } from '../../tests/fixtures/subagent-gateway.js';
 
 const scratch = await mkdtemp(join(tmpdir(), 'atelier-delivery-check-'));

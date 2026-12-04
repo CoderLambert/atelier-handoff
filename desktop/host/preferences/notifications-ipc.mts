@@ -4,7 +4,7 @@
  * @updated 2026-12-03T22:08:00-06:00
  */
 import type { BrowserWindow } from 'electron';
-import type { DesktopUiNotifications } from '../../../shared/desktop-ui-notifications.js';
+import type { DesktopUiNotifications } from '../../../shared/desktop/ui-notifications.js';
 import { uiNotificationsRpcContract } from '../../../shared/desktop-rpc/ui-notifications.js';
 import { bindTrustedRpcProcedures } from '../rpc/registry.mjs';
 import {

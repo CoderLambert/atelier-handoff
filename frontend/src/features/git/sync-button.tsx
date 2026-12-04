@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
 import { resolveDesktopGitBridge as desktopGitBridge } from '@/desktop-rpc/git';
-import type { GitRepoStatus } from '@shared/desktop-git';
+import type { GitRepoStatus } from '@shared/desktop/git';
 
 export interface GitSyncButtonProps {
   cwd?: string;

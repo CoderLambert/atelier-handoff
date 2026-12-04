@@ -9,7 +9,7 @@ import {
   desktopHostReplySchema,
   type DesktopHostHello,
   type DesktopHostReply,
-} from '../../../shared/desktop-host.js';
+} from '../../../shared/desktop/host.js';
 
 export function receiveDesktopHost(): Promise<DesktopHostHello> {
   return new Promise((resolve, reject) => {

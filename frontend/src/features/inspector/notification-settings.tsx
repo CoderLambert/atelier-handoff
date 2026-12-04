@@ -18,7 +18,7 @@ import {
 import { useUiTranslation } from '@/i18n';
 import { isDesktopUiNotificationsAvailable } from '@/desktop-rpc/ui-notifications';
 import { useUiNotifications } from '@/notifications';
-import { type SoundTheme } from '@shared/desktop-ui-notifications';
+import { type SoundTheme } from '@shared/desktop/ui-notifications';
 
 export function NotificationSettings() {
   const { t } = useUiTranslation('inspector');

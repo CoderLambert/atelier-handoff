@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
 import { channelAssistantProjectId } from '../shared/channels.js';
-import { desktopPairingHeader } from '../shared/desktop-host.js';
+import { desktopPairingHeader } from '../shared/desktop/host.js';
 import {
   parseSessionCommand,
   planRevisionDetailSchema,

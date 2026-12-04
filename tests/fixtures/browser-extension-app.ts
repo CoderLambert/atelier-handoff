@@ -15,7 +15,7 @@ import { createBrowserExtensions } from '../../desktop/browser/extensions.mjs';
 import {
   desktopBrowserProtocolVersion,
   type DesktopBrowserCall,
-} from '../../shared/desktop-browser.js';
+} from '../../shared/desktop/browser.js';
 
 const primary = '73b61d61-621a-4eed-b912-da5977abe2f4';
 const excluded = 'a81968f8-b549-49d2-bbd6-ed78da085551';

@@ -13,7 +13,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { build } from 'esbuild';
-import { desktopShortcutRegistrationSchema } from '../shared/desktop-shortcuts.js';
+import { desktopShortcutRegistrationSchema } from '../shared/desktop/shortcuts.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = promisify(execFile);

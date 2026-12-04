@@ -7,7 +7,7 @@ import { Component, lazy, Suspense, type ReactNode } from 'react';
 import {
   browserDownloadPreviewMaxBytes,
   type DesktopBrowserDownloadPreview,
-} from '@shared/desktop-browser';
+} from '@shared/desktop/browser';
 import { Button } from '@/components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
 

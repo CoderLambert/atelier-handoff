@@ -3,7 +3,7 @@
  * @implementation 优先通过 Typed RPC 暴露 DesktopGitBridge 接口，未注入时兼容旧 window.atelierGit，纯 Web 模式返回 undefined。
  * @updated 2026-12-03T22:32:00-06:00
  */
-import type { DesktopGitBridge } from '@shared/desktop-git';
+import type { DesktopGitBridge } from '@shared/desktop/git';
 import { callDesktopRpc, isDesktopRpcAvailable } from './client';
 
 function legacyBridge(): DesktopGitBridge | undefined {

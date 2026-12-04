@@ -12,7 +12,7 @@ import {
   desktopUiNotificationResultSchema,
   desktopUiNotificationSetSchema,
   desktopWindowFocusResultSchema,
-} from '../desktop-ui-notifications.js';
+} from '../desktop/ui-notifications.js';
 import { defineRpcProcedure } from './types.js';
 
 export const uiNotificationsRpcContract = {

@@ -4,7 +4,7 @@
  * @updated 2026-12-03T22:32:00-06:00
  */
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DesktopBrowserExtensionRequest } from '@shared/desktop-browser-extension';
+import type { DesktopBrowserExtensionRequest } from '@shared/desktop/browser-extension';
 import {
   desktopBrowserExtensionsClient,
   isDesktopBrowserExtensionsAvailable,

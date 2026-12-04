@@ -15,7 +15,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
 import { NativeBashTasks } from '../server/infra/agent/native-bash.js';
-import { desktopPairingHeader } from '../shared/desktop-host.js';
+import { desktopPairingHeader } from '../shared/desktop/host.js';
 import type {
   Message,
   Run,

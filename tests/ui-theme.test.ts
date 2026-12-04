@@ -19,7 +19,7 @@ import {
   resolveUiTheme,
   uiThemeBackgroundColors,
   uiThemeSchema,
-} from '../shared/desktop-ui-theme.js';
+} from '../shared/desktop/ui-theme.js';
 import {
   desktopUiThemeFilename,
   DesktopUiThemePreferences,

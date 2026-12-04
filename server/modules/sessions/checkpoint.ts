@@ -3,8 +3,8 @@
  * @implementation 按会话和执行范围形成有界的用户要求、来源与操作摘要，直接复用无状态工具证据投影而不依赖停滞观察状态机。
  * @updated 2026-11-30T14:25:00+08:00
  */
-import { workspaceFreeToolPolicy } from '../../../shared/run-tool-policy.js';
-import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '../../../shared/run-scope.js';
+import { workspaceFreeToolPolicy } from '../../../shared/run/tool-policy.js';
+import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '../../../shared/run/scope.js';
 import type { InheritedMessage, Message, Run, ToolCall } from '../../../shared/types.js';
 import {
   checkpointToolRecord,

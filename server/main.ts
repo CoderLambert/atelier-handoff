@@ -14,8 +14,8 @@ import { receiveDesktopHost, sendDesktopHost } from './infra/desktop/host.js';
 import {
   developmentRestartProbe,
   developmentRestartResult,
-} from '../shared/desktop-development-restart.js';
-import { desktopHostDeadlines, desktopHostSystemResumeSchema } from '../shared/desktop-host.js';
+} from '../shared/desktop/development-restart.js';
+import { desktopHostDeadlines, desktopHostSystemResumeSchema } from '../shared/desktop/host.js';
 
 // Startup argv is supplied by the private desktop supervisor. Environment files
 // and inherited shell variables cannot select RTK resources or its writable state.

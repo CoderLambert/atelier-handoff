@@ -4,8 +4,8 @@
  * @updated 2026-12-03T22:38:00-06:00
  */
 import { channelStatusSchema, desktopChannelsIpc, pendingPairingSchema } from '../channels.js';
-import { desktopBrowserChannels, desktopBrowserStateSchema } from '../desktop-browser.js';
-import { desktopShortcutChannels, desktopShortcutCommandSchema } from '../desktop-shortcuts.js';
+import { desktopBrowserChannels, desktopBrowserStateSchema } from '../desktop/browser.js';
+import { desktopShortcutChannels, desktopShortcutCommandSchema } from '../desktop/shortcuts.js';
 import { defineRpcEvent, type RpcEventName, type RpcEventPayload } from './types.js';
 
 export const desktopRpcEvents = {

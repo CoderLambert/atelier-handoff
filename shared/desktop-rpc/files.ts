@@ -11,7 +11,7 @@ import {
   desktopFileActionResultSchema,
   desktopFilesChannels,
   desktopGitFileSchema,
-} from '../desktop-files.js';
+} from '../desktop/files.js';
 import { defineRpcProcedure } from './types.js';
 
 export const filesRpcContract = {

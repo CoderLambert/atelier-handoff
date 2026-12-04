@@ -4,7 +4,7 @@
  * @updated 2026-11-29T23:58:00+08:00
  */
 import { AppError } from '../../../shared/errors.js';
-import { resolveRunScope, runScopeKey } from '../../../shared/run-scope.js';
+import { resolveRunScope, runScopeKey } from '../../../shared/run/scope.js';
 import type { WorkspaceRunScope } from '../runs/consumer-scope.js';
 import type { SideChatSeed } from '../../../shared/side-chat.js';
 import type { Message, Run, Session, ToolCall } from '../../../shared/types.js';

@@ -18,7 +18,7 @@ import {
   desktopUiLanguagePreferenceSchema,
   desktopUiLanguageResultSchema,
   desktopUiLanguageSetSchema,
-} from '../shared/desktop-ui-language.js';
+} from '../shared/desktop/ui-language.js';
 import type { UiLocale } from '../shared/i18n/locale.js';
 import {
   asDesktopHostError,

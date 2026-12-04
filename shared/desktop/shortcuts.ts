@@ -4,7 +4,7 @@
  * @updated 2026-11-26T21:38:00+08:00
  */
 import { z } from 'zod';
-import { shortcutBindingSchema, shortcutCommandIdSchema } from './shortcuts.js';
+import { shortcutBindingSchema, shortcutCommandIdSchema } from '../shortcuts.js';
 
 const revisionSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/u);
 
