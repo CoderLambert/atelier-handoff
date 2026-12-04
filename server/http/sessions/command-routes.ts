@@ -1,7 +1,7 @@
 /**
  * @file 暴露桌面会话命令、上下文压缩及方案评审动作。
- * @implementation 提供 `/compact` 上下文压缩、版本化规划模式切换、修订读取及评审决定，同轮评审与旧版提案使用各自的事务。
- * @updated 2026-12-05T00:28:00+08:00
+ * @implementation 提供 `/compact` 上下文压缩（支持活跃 SDK 原生压缩及中断/换模型后的历史摘要压缩）、版本化规划模式切换、修订读取及评审决定。
+ * @updated 2026-12-05T01:46:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -48,10 +48,15 @@ export function createSessionCommandRoutes({
     if (parts[4] === 'compact' && parts.length === 5 && method === 'POST') {
       res.setHeader('Cache-Control', 'no-store');
       const input = compactSessionInputSchema.parse(await body(req));
-      if (!session.sdkSessionId || !session.sdkConfigKey)
-        throw new AppError('COMPACT_UNAVAILABLE', '当前会话尚未建立可压缩的上下文。', 409);
       const snapshot = store.sessionSnapshots.read(session.id);
-      const lastRun = snapshot.runs.findLast((item) => item.status === 'completed');
+      const hasHistory =
+        Boolean(session.sdkSessionId && session.sdkConfigKey) ||
+        snapshot.messages.length > 0 ||
+        (session.inheritedMessages?.length ?? 0) > 0;
+      if (!hasHistory)
+        throw new AppError('COMPACT_UNAVAILABLE', '当前会话还没有可压缩的对话历史。', 409);
+      const lastRun =
+        snapshot.runs.findLast((item) => item.status === 'completed') ?? snapshot.runs.at(-1);
       const text = input.focus ? `/compact ${input.focus}` : '/compact';
       return json(
         res,
@@ -63,8 +68,8 @@ export function createSessionCommandRoutes({
             mode: lastRun?.mode ?? session.sdkMode ?? 'edit',
             executionPreference:
               lastRun?.executor ?? session.draft.executionPreference ?? 'project-v1',
-            model: lastRun?.config.model ?? session.draft.model,
-            effort: lastRun?.config.effort ?? session.draft.effort,
+            model: session.draft.model ?? lastRun?.config.model,
+            effort: session.draft.effort ?? lastRun?.config.effort,
             idempotencyKey: input.idempotencyKey ?? randomUUID(),
           },
           null,

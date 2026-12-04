@@ -574,7 +574,7 @@ test(
         return;
       }
       const all = JSON.stringify(body.messages ?? []);
-      if (all.includes('STOP_ME_AFTER_TOOL')) {
+      if (all.includes('STOP_ME_AFTER_TOOL') && !all.includes('<prior_conversation>')) {
         sendModelReply(res, model, [
           { name: 'Bash', id: 'toolu_wait', input: { command: 'sleep 20' } },
         ]);
@@ -729,5 +729,21 @@ test(
     assert.ok((stopDetail.run.usage?.outputTokens ?? 0) > 0);
     const partial = stopDetail.events.find((event) => event.type === 'sdk.partial_summary');
     assert.equal(partial?.payload.turns, 1);
+
+    // 5. /compact still works immediately after a stopped/interrupted run (sdkConfigKey cleared)
+    assert.equal(app.store.get('sessions', session.id).sdkConfigKey, undefined);
+    const postStopCompactRes = await fetch(`${base}/api/sessions/${session.id}/commands/compact`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ focus: 'keep stopped progress' }),
+    });
+    assert.equal(postStopCompactRes.status, 202);
+    const { run: postStopCompactRun } = runReceipt.parse(await postStopCompactRes.json());
+    const postStopCompactDetail = await waitRun(postStopCompactRun.id);
+    assert.equal(postStopCompactDetail.run.status, 'completed');
+    assert.ok(
+      app.store.get('sessions', session.id).sdkConfigKey,
+      'compacting an interrupted session re-establishes a fresh resumable SDK context',
+    );
   },
 );

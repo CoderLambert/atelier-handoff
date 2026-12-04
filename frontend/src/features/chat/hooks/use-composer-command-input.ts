@@ -30,6 +30,10 @@ export function useComposerCommandInput(
     pickPlan() {
       if (enabled) setOverride({ text: '/plan ', previousDraft: getDraftText(), pickedPlan: true });
     },
+    pickCompact() {
+      if (enabled)
+        setOverride({ text: '/compact ', previousDraft: getDraftText(), pickedPlan: false });
+    },
     blocksAttachments(pastedText: string) {
       return Boolean(slashOverride || (enabled && parseComposerCommand(pastedText)));
     },

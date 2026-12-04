@@ -272,8 +272,13 @@ export const chat = {
     'Could not compact context. Try again.',
   ],
   'commands.compactUnavailable': [
-    '当前没有可压缩的活跃上下文（新会话或上次停止后，下一轮会自动以精简上下文重新开始）。',
-    'No active context to compact (new sessions or stopped runs already start fresh with bounded recovery context on the next turn).',
+    '当前会话还没有可压缩的对话历史。',
+    'This session has no conversation history to compact yet.',
+  ],
+  'commands.compactShort': ['压缩上下文', 'Compact'],
+  'commands.compactShortHelp': [
+    '把较早对话压缩为紧凑摘要，可在 /compact 后补充要保留的重点',
+    'Summarize earlier turns into a compact context; optionally add focus after /compact',
   ],
   'commands.compactPending': ['正在压缩上下文…', 'Compacting context…'],
   'commands.compactUsage': [

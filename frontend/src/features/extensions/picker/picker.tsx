@@ -1,7 +1,7 @@
 /**
  * @file 提供输入区快捷动作及命令、Skill、MCP 和文件补全。
  * @implementation 协调光标同步、候选过滤、键盘选择、浮层定位与外部关闭，委托子组件渲染已选芯片栏与补全浮层。
- * @updated 2026-12-04T15:50:00+08:00
+ * @updated 2026-12-05T01:46:00+08:00
  */
 import {
   useCallback,
@@ -14,7 +14,7 @@ import {
   type CSSProperties,
 } from 'react';
 import type { Draft } from '@shared/types';
-import { ClipboardList, Folder, Paperclip, Settings2 } from 'lucide-react';
+import { ClipboardList, Folder, Minimize2, Paperclip, Settings2 } from 'lucide-react';
 import type { ComposerEditorHandle } from '@/types/composer-editor';
 import { useUiTranslation } from '@/i18n';
 import { useSearchProjectFiles } from '@/use-query/projects/use-search-project-files';
@@ -63,6 +63,7 @@ export function ExtensionPicker({
   launcher,
   planArgument,
   onPlan,
+  onCompact,
   onDismissPlan,
   planDisabled,
   onUpload,
@@ -167,6 +168,18 @@ export function ExtensionPicker({
                 description: chat('commands.planShortHelp'),
                 icon: ClipboardList,
                 choose: onPlan,
+                disabled: planDisabled,
+              },
+            ]
+          : []),
+        ...(onCompact
+          ? [
+              {
+                id: 'compact',
+                name: chat('commands.compactShort'),
+                description: chat('commands.compactShortHelp'),
+                icon: Minimize2,
+                choose: onCompact,
                 disabled: planDisabled,
               },
             ]
@@ -304,7 +317,12 @@ export function ExtensionPicker({
     const shortcut = shortcuts[choiceIndex];
     if (shortcut) {
       if (shortcut.disabled) return;
-      if (!launched && shortcut.id !== 'plan' && !editor.replaceSpan(token.start, token.end, ''))
+      if (
+        !launched &&
+        shortcut.id !== 'plan' &&
+        shortcut.id !== 'compact' &&
+        !editor.replaceSpan(token.start, token.end, '')
+      )
         return;
       setDismissed(completionKey);
       if (launched) closeLauncher?.();

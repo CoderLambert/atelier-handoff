@@ -533,22 +533,15 @@ export function Composer({
               onUpload={openUpload}
               uploadUnavailableHint={planAttachmentHint ? t(planAttachmentHint) : undefined}
               onContext={
-                canPickContext
-                  ? () => {
-                      leaveTemporaryCommand();
-                      setContextOpen(true);
-                    }
-                  : undefined
+                canPickContext ? () => (leaveTemporaryCommand(), setContextOpen(true)) : undefined
               }
               onSkills={
                 skillsDisabled || planningNext
                   ? undefined
-                  : () => {
-                      leaveTemporaryCommand();
-                      sessionSkills.setOpen(true);
-                    }
+                  : () => (leaveTemporaryCommand(), sessionSkills.setOpen(true))
               }
               onPlan={commands ? commandInput.pickPlan : undefined}
+              onCompact={commands ? commandInput.pickCompact : undefined}
               onDismissPlan={commandInput.transient ? exitCommandMode : undefined}
               planDisabled={planPending}
               composing={keymap.composing}
