@@ -48,13 +48,7 @@ import { useWorkspaceShortcuts } from './use-shortcuts';
 import { WorkspaceOverlays } from './overlays';
 import { WorkspacePanels, useWorkspaceViewport } from './panels';
 import { WorkspaceSessionHeader } from './session-header';
-import {
-  applyLayoutOverride,
-  composerSession,
-  releaseLayoutOverride,
-  resolveWorkspaceLayout,
-  type PendingLayoutOverride,
-} from './state';
+import { composerSession } from './state';
 import { WorkspaceToolbar } from './toolbar';
 
 const NewSessionChat = lazy(() => import('../session/new-chat'));
