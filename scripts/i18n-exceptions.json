@@ -55,7 +55,7 @@
     "reason": "UTF 编码的 BOM 标记名称"
   },
   {
-    "file": "frontend/src/features/inspector/settings/page.tsx",
+    "file": "frontend/src/features/inspector/settings/gateway-form-sections.tsx",
     "fingerprint": "9a5dc986f8669a3f0615",
     "reason": "网关 URL 格式的本机占位符"
   },
