@@ -18,7 +18,7 @@ import { createApp } from '../server/app.js';
 import { buildRunMcpTools } from '../server/modules/runs/mcp-tools/index.js';
 import { buildRunSdkToolOptions } from '../server/modules/runs/sdk-tool-options.js';
 import { prepareSdkResume } from '../server/infra/agent/sdk-resume.js';
-import { recentConversationContext, sessionRecoveryContext } from '../server/modules/sessions/checkpoint.js';
+import { recentConversationContext, sessionRecoveryContext } from '../server/infra/agent/session-checkpoint.js';
 import { Store } from '../server/store.js';
 
 function makeRun(

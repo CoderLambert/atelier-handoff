@@ -28,7 +28,7 @@ import {
   listHostedSearchProviders,
   searchGateway,
 } from './search.js';
-import { magpieModel, magpieModels, magpieOrigin } from './magpie-models.js';
+import { magpieModel, magpieModels, magpieOrigin } from '#server/modules/providers/index.js';
 import { ManagedGatewayLogin } from './managed-login.js';
 import { discoverProviderModels } from '#server/modules/providers/index.js';
 import {

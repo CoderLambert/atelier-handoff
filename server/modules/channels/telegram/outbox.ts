@@ -21,7 +21,7 @@ import type {
 import { activeStatuses, AppError } from '#shared/types.js';
 import type { Store } from '#server/store.js';
 import { readTelegramReply } from './reply.js';
-import { requireChannelQueueRoute } from '../queue-route.js';
+import { requireChannelQueueRoute } from '#server/infra/store/channel-queue-route.js';
 
 type TelegramRow = NonNullable<ReturnType<Store['repos']['telegram']['findById']>>;
 

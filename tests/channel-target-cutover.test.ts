@@ -14,7 +14,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { ChannelServerClient } from '../desktop/channels/server-client.mjs';
 import { createApp } from '../server/app.js';
-import { requireChannelQueueRoute } from '../server/modules/channels/queue-route.js';
+import { requireChannelQueueRoute } from '../server/infra/store/channel-queue-route.js';
 import { createChannelSessionRouting } from '../server/modules/channels/session-routing.js';
 import { Store } from '../server/store.js';
 import { channelSessionMappingSchema } from '../shared/channels.js';

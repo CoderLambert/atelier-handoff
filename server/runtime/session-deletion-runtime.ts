@@ -16,7 +16,7 @@ import type {
   SessionDeletionParticipant,
 } from '../modules/sessions/deletion-types.js';
 import type { SessionOperations } from '../modules/sessions/operations.js';
-import { requireConsumerWorkspace } from '../modules/runs/consumer-scope.js';
+import { requireConsumerWorkspace } from '#server/infra/store/consumer-scope.js';
 
 export function createSessionDeletionRuntime({
   store,

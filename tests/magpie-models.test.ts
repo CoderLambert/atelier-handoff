@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { createApp } from '../server/app.js';
-import { magpieModels, magpieOrigin } from '../server/modules/gateway/magpie-models.js';
+import { magpieModels, magpieOrigin } from '../server/modules/providers/magpie-models.js';
 import type { GatewayModelCatalog, Run, Session } from '../shared/types.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 

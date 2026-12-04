@@ -45,7 +45,7 @@ import type { SkillScope } from '#server/modules/skills/index.js';
 import { acceptedMessageChanges } from './accepted-message.js';
 import { assertNativeExecution } from './execution-policy.js';
 import { emptyMessageContext, loadMessageContext } from './load-message-context.js';
-import { resolveConsumerRunScope } from './consumer-scope.js';
+import { resolveConsumerRunScope } from '#server/infra/store/consumer-scope.js';
 import { requireScheduleDispatch, associateScheduleRun } from './schedule-dispatch.js';
 import { queuedIntent, sessionMessageInput, type ScheduleDispatch } from './message-input.js';
 import { preparePlanInput } from './plan-input.js';

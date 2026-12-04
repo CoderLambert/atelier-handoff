@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { resolveRunScope, type RunScope } from '#shared/run/scope.js';
-import { resolveConsumerRunScope } from './consumer-scope.js';
+import { resolveConsumerRunScope } from '#server/infra/store/consumer-scope.js';
 import { queuedIntent } from './message-input.js';
 import { AppError, type Session } from '#shared/types.js';
 import type { Store } from '#server/store.js';

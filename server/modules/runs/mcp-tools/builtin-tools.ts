@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
-import { commandsAvailable, runCommand } from '../commands.js';
+import { commandsAvailable, runCommand } from '#server/infra/tools/commands.js';
 import {
   applyText,
   listProjectFiles,

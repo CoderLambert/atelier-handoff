@@ -5,7 +5,7 @@
  */
 import { AppError } from '#shared/errors.js';
 import type { Store } from '#server/store.js';
-import { requireChannelQueueRoute } from '../queue-route.js';
+import { requireChannelQueueRoute } from '#server/infra/store/channel-queue-route.js';
 import type { createChannelSessionRouting } from '../session-routing.js';
 import { telegramBatchSeparator } from './text-batch.js';
 

@@ -8,7 +8,7 @@ import { lstat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
-import { commandsAvailable, runCommand } from '../commands.js';
+import { commandsAvailable, runCommand } from '#server/infra/tools/commands.js';
 import { isLegacyDesktopPlaywright } from '#server/infra/skills/extension-mcp.js';
 import { isGlobalSkill, isSharedMcp } from '#server/infra/skills/extensions.js';
 import { readProjectText, resolveProjectPath } from '#server/infra/attachments/files.js';

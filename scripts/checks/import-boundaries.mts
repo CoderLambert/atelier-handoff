@@ -189,7 +189,6 @@ const ROOT_FILE_ALLOWLIST: Readonly<
       'deletion-participant.ts',
       'index.ts',
       'mobile-approvals.ts',
-      'queue-route.ts',
       'route-session.ts',
       'session-routing.ts',
       'voice-transcribe.ts',

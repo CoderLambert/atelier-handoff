@@ -25,7 +25,7 @@ import {
 } from './native-harness.js';
 import { HarnessProgress, type ProgressSignal } from './harness-progress.js';
 import { redactSecrets } from '../tools/secret-redaction.js';
-import { recentConversationContext, sessionRecoveryContext } from '#server/modules/sessions/checkpoint.js';
+import { recentConversationContext, sessionRecoveryContext } from './session-checkpoint.js';
 import { PlanProposalSdk, prepareRunSdkResume } from '#server/modules/runs/plan-proposal-sdk.js';
 import { buildRunSdkToolOptions } from '#server/modules/runs/sdk-tool-options.js';
 import { RequestTiming } from './request-timing.js';

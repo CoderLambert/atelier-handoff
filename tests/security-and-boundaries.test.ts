@@ -10,7 +10,7 @@ import { createServer, request as httpRequest } from 'node:http';
 import { link, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commandsAvailable, runCommand } from '../server/modules/runs/commands.js';
+import { commandsAvailable, runCommand } from '../server/infra/tools/commands.js';
 import { findProjectFiles, listProjectFiles } from '../server/infra/attachments/files.js';
 import { createRequestHandler } from '../server/http/request-handler.js';
 

@@ -20,7 +20,7 @@ import { emptyDraft } from '../shared/types.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';
 import { applyText, readProjectText, textDiff } from '../server/infra/attachments/files.js';
 import { applyPatch } from 'diff';
-import { commandsAvailable, runCommand } from '../server/modules/runs/commands.js';
+import { commandsAvailable, runCommand } from '../server/infra/tools/commands.js';
 import {
   now,
   type Run,
