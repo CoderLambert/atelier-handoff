@@ -496,3 +496,10 @@ const clipboardBridge: DesktopClipboardBridge = {
   },
 };
 contextBridge.exposeInMainWorld('atelierClipboard', clipboardBridge);
+
+import { createDesktopRpcBridge } from '../shared/desktop-rpc/bridge.js';
+
+contextBridge.exposeInMainWorld(
+  'atelierRpc',
+  createDesktopRpcBridge((channel, input) => ipcRenderer.invoke(channel, input)),
+);

@@ -16,13 +16,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useUiTranslation } from '@/i18n';
+import { isDesktopUiNotificationsAvailable } from '@/desktop-rpc/ui-notifications';
 import { useUiNotifications } from '@/notifications';
 import { type SoundTheme } from '@shared/desktop-ui-notifications';
 
 export function NotificationSettings() {
   const { t } = useUiTranslation('inspector');
   const { notifications, updateNotifications, playTestSound, sendTestSystemNotification } = useUiNotifications();
-  const isDesktop = typeof window !== 'undefined' && Boolean(window.atelierUiNotifications);
+  const isDesktop = isDesktopUiNotificationsAvailable();
 
   const completionId = useId();
   const themeId = useId();

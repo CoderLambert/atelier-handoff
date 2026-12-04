@@ -1,51 +1,13 @@
 /**
  * @file 校验工作台主进程 IPC 的发送来源并统一可信偏好通道绑定。
- * @implementation 提供可复用的主 frame 与连接稳定性校验，复用偏好读写模版并在退出或解绑时对称注销 IPC。
- * @updated 2026-11-27T22:00:00+08:00
+ * @implementation 复导出纯来源守卫原语，提供既有偏好读写模板并在退出或解绑时对称注销 IPC。
+ * @updated 2026-12-03T22:08:00-06:00
  */
-import { ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, type BrowserWindow } from 'electron';
 import type { z } from 'zod';
+import { createTrustedIpcGuard, createTrustedSenderPredicate } from './trusted-ipc-guard.mjs';
 
-function isTrustedMainFrameSender(
-  event: IpcMainEvent | IpcMainInvokeEvent,
-  owner: BrowserWindow | undefined,
-  origin: string | undefined,
-  isStopping: () => boolean,
-): owner is BrowserWindow {
-  if (isStopping() || !owner || owner.isDestroyed() || !origin) return false;
-  const contents = owner.webContents;
-  if (contents.isDestroyed()) return false;
-  return (
-    event.sender === contents &&
-    event.senderFrame !== null &&
-    event.senderFrame === contents.mainFrame &&
-    event.senderFrame.origin === origin
-  );
-}
-
-export function createTrustedSenderPredicate(
-  getWindow: () => BrowserWindow | undefined,
-  getOrigin: () => string | undefined,
-  isStopping: () => boolean,
-): (event: IpcMainEvent | IpcMainInvokeEvent) => boolean {
-  return (event) => isTrustedMainFrameSender(event, getWindow(), getOrigin(), isStopping);
-}
-
-export function createTrustedIpcGuard<Connection extends { origin: string }>(
-  getWindow: () => BrowserWindow | undefined,
-  getConnection: () => Connection | undefined,
-  isStopping: () => boolean,
-  invalidSource: () => string,
-) {
-  return function assertTrustedIpc(event: IpcMainInvokeEvent) {
-    const owner = getWindow();
-    const connection = getConnection();
-    if (!connection || !isTrustedMainFrameSender(event, owner, connection.origin, isStopping)) {
-      throw new Error(invalidSource());
-    }
-    return { owner, connection };
-  };
-}
+export { createTrustedIpcGuard, createTrustedSenderPredicate };
 
 export interface TrustedPreferenceIpcOptions<
   TGet,

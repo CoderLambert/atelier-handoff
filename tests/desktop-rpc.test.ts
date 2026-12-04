@@ -1,0 +1,307 @@
+/**
+ * @file 验证主进程声明式 Desktop RPC 守卫链、Zod 校验、双语错误与对称清理。
+ * @implementation 在纯 Node 环境下使用可注入 IPC 适配器覆盖非法来源、连接切换、关停态、入参出参校验、preload 桥接白名单与 unbind 清理。
+ * @updated 2026-12-03T22:12:00-06:00
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
+import {
+  defaultDesktopUiNotifications,
+  desktopUiNotificationChannels,
+} from '../shared/desktop-ui-notifications.js';
+import { createDesktopRpcBridge } from '../shared/desktop-rpc/bridge.js';
+import { uiNotificationsRpcContract } from '../shared/desktop-rpc/ui-notifications.js';
+import { bindRpcProcedures, type TrustedRpcIpcAdapter } from '../desktop/host/rpc-core.mjs';
+import { desktopI18n, desktopT } from '../desktop/host/i18n.mjs';
+
+type Connection = { origin: string; id: number };
+type IpcHandler = (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown> | unknown;
+
+function createMockIpc(): {
+  ipc: TrustedRpcIpcAdapter;
+  handlers: Map<string, IpcHandler>;
+  removed: string[];
+} {
+  const handlers = new Map<string, IpcHandler>();
+  const removed: string[] = [];
+  return {
+    handlers,
+    removed,
+    ipc: {
+      handle(channel, listener) {
+        handlers.set(channel, listener);
+      },
+      removeHandler(channel) {
+        handlers.delete(channel);
+        removed.push(channel);
+      },
+    },
+  };
+}
+
+function createWindowFixture(origin: string) {
+  let windowDestroyed = false;
+  let contentsDestroyed = false;
+  const mainFrame = { origin };
+  const webContents = {
+    mainFrame,
+    isDestroyed: () => contentsDestroyed,
+  };
+  const owner = {
+    webContents,
+    isDestroyed: () => windowDestroyed,
+  } as unknown as BrowserWindow;
+
+  const makeEvent = (overrides?: {
+    sender?: unknown;
+    senderFrame?: { origin: string } | null;
+  }): IpcMainInvokeEvent =>
+    ({
+      sender: overrides && 'sender' in overrides ? overrides.sender : webContents,
+      senderFrame: overrides && 'senderFrame' in overrides ? overrides.senderFrame : mainFrame,
+    }) as unknown as IpcMainInvokeEvent;
+
+  return {
+    owner,
+    makeEvent,
+    destroyWindow: () => {
+      windowDestroyed = true;
+    },
+    destroyContents: () => {
+      contentsDestroyed = true;
+    },
+  };
+}
+
+test('createDesktopRpcBridge enforces method whitelist and validates input/output', async () => {
+  const seen: { channel: string; input: unknown }[] = [];
+  const bridge = createDesktopRpcBridge(async (channel, input) => {
+    seen.push({ channel, input });
+    if (channel === desktopUiNotificationChannels.focusWindow) return { focused: true };
+    if (channel === desktopUiNotificationChannels.showSystemNotification) return { shown: true };
+    return defaultDesktopUiNotifications;
+  });
+
+  const focusResult = await bridge.invoke('uiNotifications.focusWindow');
+  assert.deepEqual(focusResult, { focused: true });
+  assert.deepEqual(seen[0], {
+    channel: desktopUiNotificationChannels.focusWindow,
+    input: undefined,
+  });
+
+  const showResult = await bridge.invoke('uiNotifications.showSystemNotification', {
+    title: '  Task Done  ',
+    body: 'All checks passed',
+  });
+  assert.deepEqual(showResult, { shown: true });
+  assert.deepEqual(seen[1], {
+    channel: desktopUiNotificationChannels.showSystemNotification,
+    input: { title: 'Task Done', body: 'All checks passed' },
+  });
+
+  // Unknown and prototype-property methods must be rejected before invoking IPC.
+  await assert.rejects(() => bridge.invoke('unknown.method'), /Unknown desktop RPC method/);
+  await assert.rejects(() => bridge.invoke('toString'), /Unknown desktop RPC method/);
+  await assert.rejects(() => bridge.invoke('constructor'), /Unknown desktop RPC method/);
+
+  // Invalid input fails Zod validation before reaching invokeChannel.
+  const countBefore = seen.length;
+  await assert.rejects(() =>
+    bridge.invoke('uiNotifications.showSystemNotification', { title: '   ', body: 'empty title' }),
+  );
+  assert.equal(seen.length, countBefore);
+
+  // Invalid response fails Zod output validation.
+  const badBridge = createDesktopRpcBridge(async () => ({ focused: 'yes' }));
+  await assert.rejects(() => badBridge.invoke('uiNotifications.focusWindow'));
+});
+
+test('bindRpcProcedures rejects untrusted senders, subframes, wrong origins, and stopping state', async () => {
+  const { ipc, handlers } = createMockIpc();
+  const fixture = createWindowFixture('http://127.0.0.1:4312');
+  let connection: Connection | undefined = { origin: 'http://127.0.0.1:4312', id: 1 };
+  let stopping = false;
+
+  const { unbind } = bindRpcProcedures({
+    ipc,
+    contract: uiNotificationsRpcContract,
+    getWindow: () => fixture.owner,
+    getConnection: () => connection,
+    isStopping: () => stopping,
+    handlers: {
+      'uiNotifications.get': () => defaultDesktopUiNotifications,
+      'uiNotifications.set': (input) => input,
+      'uiNotifications.focusWindow': () => ({ focused: true }),
+      'uiNotifications.showSystemNotification': () => ({ shown: true }),
+    },
+  });
+
+  const getHandler = handlers.get(desktopUiNotificationChannels.get);
+  assert.ok(getHandler);
+
+  // Trusted call succeeds.
+  assert.deepEqual(await getHandler(fixture.makeEvent(), undefined), defaultDesktopUiNotifications);
+
+  // Wrong sender, null senderFrame, subframe, wrong origin.
+  await assert.rejects(
+    () => Promise.resolve(getHandler(fixture.makeEvent({ sender: {} }), undefined)),
+    (error: Error) => error.message === desktopT('host.rpc.invalidSource'),
+  );
+  await assert.rejects(
+    () => Promise.resolve(getHandler(fixture.makeEvent({ senderFrame: null }), undefined)),
+    (error: Error) => error.message === desktopT('host.rpc.invalidSource'),
+  );
+  await assert.rejects(
+    () =>
+      Promise.resolve(
+        getHandler(fixture.makeEvent({ senderFrame: { origin: 'http://127.0.0.1:4312' } }), undefined),
+      ),
+    (error: Error) => error.message === desktopT('host.rpc.invalidSource'),
+  );
+  await assert.rejects(
+    () =>
+      Promise.resolve(
+        getHandler(fixture.makeEvent({ senderFrame: { origin: 'https://evil.example' } }), undefined),
+      ),
+    (error: Error) => error.message === desktopT('host.rpc.invalidSource'),
+  );
+
+  // Stopping state blocks requests.
+  stopping = true;
+  await assert.rejects(
+    () => Promise.resolve(getHandler(fixture.makeEvent(), undefined)),
+    (error: Error) => error.message === desktopT('host.rpc.invalidSource'),
+  );
+  stopping = false;
+
+  // Missing connection blocks requests.
+  connection = undefined;
+  await assert.rejects(
+    () => Promise.resolve(getHandler(fixture.makeEvent(), undefined)),
+    (error: Error) => error.message === desktopT('host.rpc.invalidSource'),
+  );
+  connection = { origin: 'http://127.0.0.1:4312', id: 1 };
+
+  // Destroyed window blocks requests.
+  fixture.destroyWindow();
+  await assert.rejects(
+    () => Promise.resolve(getHandler(fixture.makeEvent(), undefined)),
+    (error: Error) => error.message === desktopT('host.rpc.invalidSource'),
+  );
+
+  unbind();
+});
+
+test('bindRpcProcedures intercepts connectionChanged during async execution', async () => {
+  const { ipc, handlers } = createMockIpc();
+  const fixture = createWindowFixture('http://127.0.0.1:4312');
+  let connection: Connection = { origin: 'http://127.0.0.1:4312', id: 1 };
+  let midFlightChecked = false;
+
+  const { unbind } = bindRpcProcedures({
+    ipc,
+    contract: uiNotificationsRpcContract,
+    getWindow: () => fixture.owner,
+    getConnection: () => connection,
+    isStopping: () => false,
+    handlers: {
+      'uiNotifications.get': () => defaultDesktopUiNotifications,
+      'uiNotifications.set': async (input, ctx) => {
+        // Simulate runtime reconnect with same origin but new connection object.
+        connection = { origin: 'http://127.0.0.1:4312', id: 2 };
+        midFlightChecked = true;
+        ctx.assertCurrentConnection();
+        return input;
+      },
+      'uiNotifications.focusWindow': () => ({ focused: true }),
+      'uiNotifications.showSystemNotification': async () => {
+        // Even if handler forgets to call assertCurrentConnection, post-await guard catches it.
+        connection = { origin: 'http://127.0.0.1:4312', id: 3 };
+        return { shown: true };
+      },
+    },
+  });
+
+  const setHandler = handlers.get(desktopUiNotificationChannels.set);
+  const showHandler = handlers.get(desktopUiNotificationChannels.showSystemNotification);
+  assert.ok(setHandler && showHandler);
+
+  await assert.rejects(
+    () => Promise.resolve(setHandler(fixture.makeEvent(), defaultDesktopUiNotifications)),
+    (error: Error) => error.message === desktopT('host.rpc.connectionChanged'),
+  );
+  assert.equal(midFlightChecked, true);
+
+  await assert.rejects(
+    () => Promise.resolve(showHandler(fixture.makeEvent(), { title: 'Hi', body: 'Test' })),
+    (error: Error) => error.message === desktopT('host.rpc.connectionChanged'),
+  );
+
+  unbind();
+});
+
+test('bindRpcProcedures validates Zod input/output with bilingual errors and unbinds symmetrically', async () => {
+  const { ipc, handlers, removed } = createMockIpc();
+  const fixture = createWindowFixture('http://127.0.0.1:4312');
+  const connection: Connection = { origin: 'http://127.0.0.1:4312', id: 1 };
+
+  const { unbind } = bindRpcProcedures({
+    ipc,
+    contract: uiNotificationsRpcContract,
+    getWindow: () => fixture.owner,
+    getConnection: () => connection,
+    isStopping: () => false,
+    handlers: {
+      'uiNotifications.get': () => defaultDesktopUiNotifications,
+      'uiNotifications.set': (input) => input,
+      // Intentionally return malformed output to verify output schema guard.
+      'uiNotifications.focusWindow': () => ({ focused: 'invalid' }) as unknown as { focused: boolean },
+      'uiNotifications.showSystemNotification': () => ({ shown: true }),
+    },
+  });
+
+  const showHandler = handlers.get(desktopUiNotificationChannels.showSystemNotification);
+  const focusHandler = handlers.get(desktopUiNotificationChannels.focusWindow);
+  assert.ok(showHandler && focusHandler);
+
+  const previousLanguage = desktopI18n.resolvedLanguage ?? 'zh-CN';
+  try {
+    await desktopI18n.changeLanguage('en-US');
+    await assert.rejects(
+      () => Promise.resolve(showHandler(fixture.makeEvent(), { title: '', body: 'bad' })),
+      (error: Error) => error.message === 'The desktop RPC request input is invalid.',
+    );
+    await assert.rejects(
+      () => Promise.resolve(focusHandler(fixture.makeEvent(), undefined)),
+      (error: Error) => error.message === 'The desktop RPC response payload is invalid.',
+    );
+
+    await desktopI18n.changeLanguage('zh-CN');
+    await assert.rejects(
+      () => Promise.resolve(showHandler(fixture.makeEvent(), { title: '', body: 'bad' })),
+      (error: Error) => error.message === '桌面 RPC 请求参数无效。',
+    );
+  } finally {
+    await desktopI18n.changeLanguage(previousLanguage);
+  }
+
+  // End-to-end bridge -> IPC -> bindRpcProcedures check.
+  const bridge = createDesktopRpcBridge(async (channel, input) => {
+    const handler = handlers.get(channel);
+    assert.ok(handler, `Missing handler for ${channel}`);
+    return handler(fixture.makeEvent(), input);
+  });
+  assert.deepEqual(await bridge.invoke('uiNotifications.get'), defaultDesktopUiNotifications);
+
+  // Symmetric and idempotent unbind.
+  assert.equal(handlers.size, 4);
+  unbind();
+  assert.equal(handlers.size, 0);
+  assert.deepEqual(
+    [...removed].sort(),
+    Object.values(desktopUiNotificationChannels).sort(),
+  );
+  unbind();
+  assert.equal(removed.length, 4);
+});
