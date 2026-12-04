@@ -7,7 +7,7 @@ import { AlertCircle, ArrowRight, GitBranch, GitMerge, Loader2, StopCircle } fro
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
-import { desktopGitBridge } from '@/desktop-git';
+import { resolveDesktopGitBridge as desktopGitBridge } from '@/desktop-rpc/git';
 import type { GitRepoStatus } from '@shared/desktop-git';
 
 export interface GitStateBannerProps {

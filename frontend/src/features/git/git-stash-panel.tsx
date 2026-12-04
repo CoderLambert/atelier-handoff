@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
 import type { GitStashItem } from '@shared/desktop-git';
-import { getDesktopGitBridge } from '@/desktop-git';
+import { resolveDesktopGitBridge as getDesktopGitBridge } from '@/desktop-rpc/git';
 import { Input } from '@/components/ui/input';
 
 export interface GitStashPanelProps {

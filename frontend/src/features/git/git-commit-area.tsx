@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
-import { getDesktopGitBridge } from '@/desktop-git';
+import { resolveDesktopGitBridge as getDesktopGitBridge } from '@/desktop-rpc/git';
 import { Textarea } from '@/components/ui/textarea';
 
 export interface GitCommitAreaProps {

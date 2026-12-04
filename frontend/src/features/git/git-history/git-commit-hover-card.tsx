@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, FileText } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
-import { desktopGitBridge } from '@/desktop-git';
+import { resolveDesktopGitBridge as desktopGitBridge } from '@/desktop-rpc/git';
 import type { GitCommitStats } from '@shared/desktop-git';
 import type { GitCommit } from '@shared/git-workbench';
 

@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { FileText, FolderOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { desktopFilesBridge } from '@/desktop-files';
+import { resolveDesktopFilesBridge as desktopFilesBridge } from '@/desktop-rpc/files';
 import { useUiTranslation } from '@/i18n';
 import type { GitOpenFile } from './git-open-file';
 

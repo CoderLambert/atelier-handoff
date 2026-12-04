@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
-import { desktopGitBridge } from '@/desktop-git';
+import { resolveDesktopGitBridge as desktopGitBridge } from '@/desktop-rpc/git';
 import type { GitRepoStatus } from '@shared/desktop-git';
 
 export interface GitSyncButtonProps {

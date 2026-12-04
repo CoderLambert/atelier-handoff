@@ -39,7 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { desktopFilesBridge } from '@/desktop-files';
+import { resolveDesktopFilesBridge as desktopFilesBridge } from '@/desktop-rpc/files';
 import { useAppConfig } from '@/use-query/settings/use-app-config';
 import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';

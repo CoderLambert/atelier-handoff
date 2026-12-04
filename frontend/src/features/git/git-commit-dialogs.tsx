@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
-import { getDesktopGitBridge } from '@/desktop-git';
+import { resolveDesktopGitBridge as getDesktopGitBridge } from '@/desktop-rpc/git';
 
 export interface GitResetModalProps {
   open: boolean;
