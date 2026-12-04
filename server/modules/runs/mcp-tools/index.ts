@@ -1,7 +1,7 @@
 /**
  * @file 装配运行的 Atelier MCP 工具并统一处理 SDK 工具回执。
- * @implementation 从注册 schema 派生票据解析器，在取消作用域内核验执行；独立装配获批规划的受控工具。
- * @updated 2026-11-30T14:25:00+08:00
+ * @implementation 从注册 schema 派生票据解析器，在取消作用域内核验执行；接入受控工作台动作工具并独立装配获批规划的受控工具。
+ * @updated 2026-12-03T21:27:00+08:00
  */
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import { registerBrowserTools } from './browser-tools.js';
 import { registerBuiltinTools, registerWeatherAndCommand } from './builtin-tools.js';
 import { registerExtensionTools, registerSkillBindings } from './extension-tools.js';
 import { registerScheduleTools } from './schedule-tools.js';
+import { registerWorkbenchActionTools } from './workbench-action-tools.js';
 import { registerWorkspaceFreeTools } from './workspace-free-tools.js';
 import type {
   CustomToolRegistrar,
@@ -153,6 +154,7 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   registerWeatherAndCommand(host, registration);
   registerExtensionTools(mcpExecution, registration);
   registerScheduleTools(host, registration);
+  registerWorkbenchActionTools(host, registration);
   return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance, mcpInputs };
 }
 

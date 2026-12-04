@@ -1,10 +1,11 @@
 /**
- * @file 订阅运行事件并刷新工作台数据。
- * @implementation 从游标建立 SSE，合并查询失效请求并分发结束通知。记录后台会话的未查看结果，进入或删除会话时清除。
- * @updated 2026-12-02T09:05:00-06:00
+ * @file 订阅运行事件并刷新工作台数据，同时安全分发实时 UI 动作意图。
+ * @implementation 从游标建立 SSE，合并查询失效请求并分发结束通知；对 ui.action 执行实时游标水位、时效窗口与当前会话三重校验以防止断线重连回放。
+ * @updated 2026-12-03T21:27:00+08:00
  */
 import { useEffect, useEffectEvent } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
+import { uiActionEventPayloadSchema, type UiActionEventPayload } from '@shared/actions';
 import type { RunEvent, RunStatus } from '@shared/types';
 import { channelIdSchema } from '@shared/channels';
 import { channelKeys } from '@/use-query/channels/keys';
@@ -15,6 +16,30 @@ import { notifyRunFinished, notifyScheduledTaskResult } from '@/notifications';
 import { actions, store } from './store';
 
 export { keys } from '@/use-query/workspace/keys';
+
+const UI_ACTION_MAX_AGE_MS = 15_000;
+
+export function shouldAcceptLiveUiActionEvent(
+  event: RunEvent,
+  options: {
+    minLiveEventId: number;
+    viewedSessionId?: string;
+    nowMs?: number;
+    maxAgeMs?: number;
+  },
+): UiActionEventPayload | null {
+  if (event.type !== 'ui.action') return null;
+  if (event.id <= options.minLiveEventId) return null;
+  if (!options.viewedSessionId || event.sessionId !== options.viewedSessionId) return null;
+  const eventAtMs = Date.parse(event.at);
+  const nowMs = options.nowMs ?? Date.now();
+  const maxAgeMs = options.maxAgeMs ?? UI_ACTION_MAX_AGE_MS;
+  if (Number.isFinite(eventAtMs) && nowMs - eventAtMs > maxAgeMs) {
+    return null;
+  }
+  const parsed = uiActionEventPayloadSchema.safeParse(event.payload);
+  return parsed.success ? parsed.data : null;
+}
 
 type RefreshKey = readonly [string, ...unknown[]];
 export function useRunEvents(client: QueryClient, cursor?: number, viewedSessionId?: string) {
@@ -30,12 +55,27 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       store.dispatch(actions.markRunOutcome({ sessionId: event.sessionId, status }));
     }
   });
+  const dispatchLiveUiAction = useEffectEvent((event: RunEvent, minLiveEventId: number) => {
+    const accepted = shouldAcceptLiveUiActionEvent(event, {
+      minLiveEventId,
+      viewedSessionId,
+    });
+    if (!accepted) return;
+    store.dispatch(
+      actions.requestUiAction({
+        sessionId: event.sessionId,
+        projectId: accepted.projectId,
+        target: accepted.target,
+      }),
+    );
+  });
   useEffect(() => {
     if (viewedSessionId) store.dispatch(actions.acknowledgeRunOutcome(viewedSessionId));
   }, [viewedSessionId]);
   useEffect(() => {
     if (!ready) return;
     let latest = cursor ?? 0;
+    let minLiveEventId = latest;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const pending = new Map<string, RefreshKey>();
@@ -84,6 +124,7 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
     source.onerror = () => store.dispatch(actions.setConnected(false));
     source.addEventListener('cursor-reset', (event) => {
       latest = Number((event as MessageEvent).lastEventId) || 0;
+      minLiveEventId = latest;
       refreshVisible();
     });
     source.onmessage = (message) => {
@@ -101,6 +142,10 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
         return;
       }
       if (!event || typeof event.type !== 'string') return;
+      if (event.type === 'ui.action') {
+        dispatchLiveUiAction(event, minLiveEventId);
+        return;
+      }
       if (event.sessionId) schedule(keys.snapshot(event.sessionId));
       if (event.type === 'message.delta') return;
       if (event.type.startsWith('session.') && typeof event.payload?.parentSessionId === 'string') {
@@ -118,7 +163,9 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       if (event.type.startsWith('schedule.')) schedule(keys.schedules);
       if (event.type === 'schedule.run.updated') {
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('atelier:schedule-run-updated', { detail: event.payload }));
+          window.dispatchEvent(
+            new CustomEvent('atelier:schedule-run-updated', { detail: event.payload }),
+          );
         }
         const payload = event.payload as
           | {
@@ -135,7 +182,9 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
           | undefined;
         const finished = payload?.status === 'completed' || payload?.status === 'failed';
         const shouldPopup =
-          finished && (payload?.notify === true || (payload?.status === 'completed' && payload?.notifyPolicy !== 'never'));
+          finished &&
+          (payload?.notify === true ||
+            (payload?.status === 'completed' && payload?.notifyPolicy !== 'never'));
         if (shouldPopup) {
           notifyScheduledTaskResult({
             taskTitle: payload?.taskTitle,

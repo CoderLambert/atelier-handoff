@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
- * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖及反向依赖，并限制关键文件行数棘轮上限。
- * @updated 2026-11-27T22:35:00+08:00
+ * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及关键文件行数上限。
+ * @updated 2026-12-03T21:12:00+08:00
  */
 import { readdir, readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
@@ -173,7 +173,17 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       : undefined;
     if (scope) graphs.get(scope)?.set(file, new Set());
     const source = await readFile(path, 'utf8');
-    const limit = FILE_LINE_LIMITS[file] ?? (inDirectory(file, 'server/http') ? 350 : undefined);
+    if (!isTest(file) && /^frontend\/src\/features\/.*\/quick-actions\.[cm]?tsx?$/.test(file)) {
+      errors.push(
+        `${file}: declare workbench actions in shared/actions/*.ts instead of feature quick-actions files.`,
+      );
+    }
+    const actionLimit =
+      !isTest(file) && inDirectory(file, 'shared/actions') && file !== 'shared/actions/types.ts'
+        ? 120
+        : undefined;
+    const limit =
+      FILE_LINE_LIMITS[file] ?? actionLimit ?? (inDirectory(file, 'server/http') ? 350 : undefined);
     if (limit !== undefined) {
       const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
       if (lines > limit) errors.push(`${file}: ${lines} lines exceeds the ${limit}-line boundary.`);
@@ -181,6 +191,18 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
     for (const { specifier, line } of imports(source, file)) {
       const target = modulePath(specifier, path);
       const location = `${file}:${line}: ${JSON.stringify(specifier)}`;
+      if (!isTest(file) && inDirectory(file, 'shared/actions')) {
+        const cleanSpecifier = specifier.replace(/[?#].*$/, '');
+        const validSharedRelative =
+          cleanSpecifier.startsWith('.') &&
+          Boolean(target && inDirectory(target, 'shared')) &&
+          !(file !== 'shared/actions/index.ts' && target === 'shared/actions/index.ts');
+        if (cleanSpecifier !== 'zod' && !validSharedRelative) {
+          errors.push(
+            `${location}: shared/actions modules may only import zod or relative shared contracts without barrel back-imports.`,
+          );
+        }
+      }
       const domain = inDirectory(file, 'server/modules');
       if (target && domain && inDirectory(target, 'server/http'))
         errors.push(`${location}: server domain modules cannot import HTTP adapters.`);

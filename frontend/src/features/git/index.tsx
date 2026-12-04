@@ -1,7 +1,7 @@
 /**
  * @file 提供独立于会话的 Git 工作区外壳。
- * @implementation 保留仓库切换和布局控件，仅将仓库相关内容按选择重挂载。
- * @updated 2026-11-29T00:00:00+08:00
+ * @implementation 保留仓库切换和布局控件，仅将仓库相关内容按选择重挂载，并透传同仓无损子视图切换序号。
+ * @updated 2026-12-03T21:19:00+08:00
  */
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, GitBranch } from 'lucide-react';
@@ -21,6 +21,7 @@ export default function GitWorkspace({
   selectionId,
   initialTree,
   initialTab,
+  tabRequestSeq,
   layout,
   busy,
   onBusy,
@@ -33,6 +34,7 @@ export default function GitWorkspace({
   selectionId: string;
   initialTree?: string;
   initialTab?: 'files' | 'history' | 'worktrees';
+  tabRequestSeq?: number;
   layout: PanelLayoutActions;
   busy: boolean;
   onBusy: (busy: boolean) => void;
@@ -119,6 +121,7 @@ export default function GitWorkspace({
           projectId={project.id}
           initialTree={initialTree}
           initialTab={initialTab}
+          tabRequestSeq={tabRequestSeq}
           busy={busy}
           onBusy={onBusy}
           onCreated={onCreated}

@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台快捷导航、会话切换与配置的双语文案。
- * @implementation 覆盖按键提示、录制、冲突、保存反馈及键盘可访问名称。
- * @updated 2026-11-26T22:00:00+08:00
+ * @implementation 覆盖按键提示、统一快捷入口、录制、冲突、保存反馈及键盘可访问名称。
+ * @updated 2026-12-03T21:17:00+08:00
  */
 export const shortcuts = {
   settingsTitle: ['快捷操作', 'Shortcuts'],
@@ -45,6 +45,7 @@ export const shortcuts = {
   'command.terminal': ['打开终端面板', 'Open terminal panel'],
   'command.browser': ['打开浏览器面板', 'Open browser panel'],
   'command.focus': ['聚焦会话输入框', 'Focus conversation input'],
+  'command.quickActions': ['打开快捷入口', 'Open quick actions'],
   enabled: ['启用快捷操作', 'Enable shortcuts'],
   enabledDescription: [
     '关闭后停止所有自定义快捷键；原有操作按键保持可用。',

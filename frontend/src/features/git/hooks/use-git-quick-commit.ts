@@ -1,9 +1,15 @@
 /**
- * @file 编排快速提交弹窗与非阻塞后台 AI 生成提交流程。
- * @implementation 支持包含未暂存改动切换、留空自动生成提交说明并在关闭弹窗后于工具栏显示进度，支持中途取消与失败保留草稿。
- * @updated 2026-12-02T01:43:00+08:00
+ * @file 编排快速提交弹窗、前置状态校验与非阻塞后台 AI 生成提交流程。
+ * @implementation 通过 Redux panelIntent 单一信号通道在工作树状态就绪后触发快速提交，对无改动、冲突或待恢复多提交计划提供明确双语提示。
+ * @updated 2026-12-03T21:20:00+08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  actions,
+  useOptionalWorkspace,
+  useOptionalWorkspaceStore,
+  type PendingPanelIntent,
+} from '@/app/store';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useDraftGitCommit } from '@/use-query/git/use-draft-git-commit';
 import { useGitCommitSummary } from '@/use-query/git/use-git-commit-summary';
@@ -12,9 +18,67 @@ import { gitCommitMessage } from '@shared/git-workbench';
 
 export type QuickCommitPhase = 'idle' | 'generating' | 'committing';
 
+export type QuickCommitIntentOutcome =
+  | { kind: 'ignore' }
+  | { kind: 'wait' }
+  | { kind: 'open' }
+  | {
+      kind: 'reject';
+      reasonKey:
+        | 'commit.quickWorktreeUnavailable'
+        | 'commit.quickHasConflicts'
+        | 'commit.quickHasPendingPlan'
+        | 'commit.quickNoChanges';
+    }
+  | { kind: 'drop' };
+
+export function evaluateQuickCommitIntent(
+  intent: PendingPanelIntent | undefined,
+  state: {
+    projectId: string;
+    worktreeReady: boolean;
+    statusReady: boolean;
+    statusFailed: boolean;
+    conflictCount: number;
+    hasPendingMultiCommit: boolean;
+    totalCount: number;
+  },
+): QuickCommitIntentOutcome {
+  if (!intent || intent.panelId !== 'atelier.git' || intent.action !== 'ai-commit') {
+    return { kind: 'ignore' };
+  }
+  if (intent.projectId && intent.projectId !== state.projectId) {
+    return { kind: 'ignore' };
+  }
+  if (!state.worktreeReady) {
+    return { kind: 'reject', reasonKey: 'commit.quickWorktreeUnavailable' };
+  }
+  if (state.statusFailed) {
+    return { kind: 'drop' };
+  }
+  if (!state.statusReady) {
+    return { kind: 'wait' };
+  }
+  if (state.conflictCount > 0) {
+    return { kind: 'reject', reasonKey: 'commit.quickHasConflicts' };
+  }
+  if (state.hasPendingMultiCommit) {
+    return { kind: 'reject', reasonKey: 'commit.quickHasPendingPlan' };
+  }
+  if (state.totalCount === 0) {
+    return { kind: 'reject', reasonKey: 'commit.quickNoChanges' };
+  }
+  return { kind: 'open' };
+}
+
 export interface UseGitQuickCommitOptions {
   projectId: string;
   treeId: string;
+  worktreeReady?: boolean;
+  statusReady?: boolean;
+  statusFailed?: boolean;
+  conflictCount?: number;
+  hasPendingMultiCommit?: boolean;
   stagedCount: number;
   totalCount: number;
   onBusy: (busy: boolean) => void;
@@ -25,6 +89,11 @@ export interface UseGitQuickCommitOptions {
 export function useGitQuickCommit({
   projectId,
   treeId,
+  worktreeReady = true,
+  statusReady = true,
+  statusFailed = false,
+  conflictCount = 0,
+  hasPendingMultiCommit = false,
   stagedCount,
   totalCount,
   onBusy,
@@ -32,6 +101,8 @@ export function useGitQuickCommit({
   showToast,
 }: UseGitQuickCommitOptions) {
   const { t, locale } = useUiTranslation('git');
+  const workspaceStore = useOptionalWorkspaceStore();
+  const panelIntent = useOptionalWorkspace((state) => state.workspace.panelIntent);
   const [open, setOpen] = useState(false);
   const [includeUnstaged, setIncludeUnstaged] = useState(true);
   const [message, setMessage] = useState('');
@@ -65,33 +136,38 @@ export function useGitQuickCommit({
   }, [stagedCount]);
 
   useEffect(() => {
-    const consumePending = () => {
-      const win = window as Window & {
-        __atelierPendingPanelAction?: { panelId: string; action: string; expiresAt: number };
-      };
-      const pending = win.__atelierPendingPanelAction;
-      if (
-        pending &&
-        pending.panelId === 'atelier.git' &&
-        pending.action === 'ai-commit' &&
-        pending.expiresAt > Date.now()
-      ) {
-        delete win.__atelierPendingPanelAction;
-        start();
-      }
-    };
-    consumePending();
-    const onPanelAction = (event: Event) => {
-      const detail = (event as CustomEvent<{ panelId?: string; action?: string } | undefined>).detail;
-      if (detail?.panelId === 'atelier.git' && detail?.action === 'ai-commit') {
-        const win = window as Window & { __atelierPendingPanelAction?: unknown };
-        delete win.__atelierPendingPanelAction;
-        start();
-      }
-    };
-    window.addEventListener('atelier:panel-action', onPanelAction);
-    return () => window.removeEventListener('atelier:panel-action', onPanelAction);
-  }, [start]);
+    const decision = evaluateQuickCommitIntent(panelIntent, {
+      projectId,
+      worktreeReady,
+      statusReady,
+      statusFailed,
+      conflictCount,
+      hasPendingMultiCommit,
+      totalCount,
+    });
+    if (decision.kind === 'ignore' || decision.kind === 'wait' || !panelIntent) return;
+    workspaceStore.dispatch(actions.acknowledgePanelIntent(panelIntent.requestId));
+    if (decision.kind === 'reject') {
+      showToast?.(t(decision.reasonKey), 'error');
+      return;
+    }
+    if (decision.kind === 'open') {
+      start();
+    }
+  }, [
+    conflictCount,
+    hasPendingMultiCommit,
+    panelIntent,
+    projectId,
+    showToast,
+    start,
+    statusFailed,
+    statusReady,
+    t,
+    totalCount,
+    worktreeReady,
+    workspaceStore,
+  ]);
 
   const close = useCallback(() => {
     setValidationError(null);

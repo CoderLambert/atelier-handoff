@@ -1,7 +1,7 @@
 /**
  * @file 注册定时任务管理与跨会话触发相关的内置 MCP 工具。
- * @implementation 允许会话内 Agent 列出、创建、更新、删除、按需触发或查询 AI/脚本定时任务；创建或修改脚本正文及高权限写任务时强制走人工审批并传递链路深度防环。
- * @updated 2026-12-02T09:28:00-06:00
+ * @implementation 允许会话内 Agent 列出、创建、更新、删除、按需触发或查询 AI/脚本定时任务；补全参数语义描述以提升模型传参准确度，创建或修改脚本正文及高权限写任务时强制走人工审批并传递链路深度防环。
+ * @updated 2026-12-04T11:02:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '../../../../shared/errors.js';
@@ -36,8 +36,13 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
       'list_scheduled_tasks',
       'List scheduled or on-demand automation tasks (both AI agent tasks and standalone Bash script tasks) in the current project, including their id, executorKind, slug, title, timing, status, and nextRunAt.',
       {
-        status: z.enum(['active', 'paused', 'ended']).optional(),
-        executorKind: scheduleExecutorKindSchema.optional(),
+        status: z
+          .enum(['active', 'paused', 'ended'])
+          .optional()
+          .describe('Filter by task lifecycle status: active, paused, or ended. Omit to return all.'),
+        executorKind: scheduleExecutorKindSchema
+          .optional()
+          .describe('Filter by executor kind: "agent" (AI session task) or "script" (standalone Bash script).'),
       },
       async (args) => {
         verifyCurrent();
@@ -227,7 +232,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
       'delete_scheduled_task',
       'Delete a scheduled automation task in the current project. Existing conversation sessions are preserved.',
       {
-        id: z.string().min(1),
+        id: z.string().min(1).describe('Task ID (UUID) returned by list_scheduled_tasks.'),
       },
       async (args) => {
         const current = schedules.get(args.id);
@@ -243,10 +248,35 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
       'trigger_scheduled_task',
       'Asynchronously trigger an AI or script automation task in the current project by its id or slug. Optional input is appended to this single run (or passed via ATELIER_SCHEDULE_INPUT for script tasks) without mutating the task template. Returns immediately with the task run record.',
       {
-        target: z.string().trim().min(1).max(160),
-        input: z.string().trim().min(1).max(SCHEDULE_TRIGGER_INPUT_MAX_LENGTH).optional(),
-        idempotencyKey: z.string().trim().min(1).max(160).optional(),
-        reason: z.string().trim().min(1).max(500).optional(),
+        target: z
+          .string()
+          .trim()
+          .min(1)
+          .max(160)
+          .describe('Task ID or lowercase slug (e.g. "daily-sync") within the current project.'),
+        input: z
+          .string()
+          .trim()
+          .min(1)
+          .max(SCHEDULE_TRIGGER_INPUT_MAX_LENGTH)
+          .optional()
+          .describe(
+            'Optional one-off runtime input appended to this run (or exposed as ATELIER_SCHEDULE_INPUT to script tasks) without modifying the saved task template.',
+          ),
+        idempotencyKey: z
+          .string()
+          .trim()
+          .min(1)
+          .max(160)
+          .optional()
+          .describe('Optional deduplication key so retries with the same key do not trigger duplicate runs.'),
+        reason: z
+          .string()
+          .trim()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe('Short user-facing explanation shown in the manual approval prompt when triggering script or privileged tasks.'),
       },
       async (args, toolCallId) => {
         const targetTask = schedules.resolve(args.target, projectId);
@@ -308,7 +338,11 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
       'get_scheduled_task_run',
       'Read the status and result metadata (including exitCode, stdout, stderr, and outputChanged for script tasks) of a previously triggered automation task run in the current project.',
       {
-        runRecordId: z.string().trim().min(1),
+        runRecordId: z
+          .string()
+          .trim()
+          .min(1)
+          .describe('Scheduled task run record ID (run.id) returned by trigger_scheduled_task.'),
       },
       async (args) => {
         verifyCurrent();

@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
- * @implementation 组合导航、查询缓存、工作区面板与快捷键宿主，将会话头部、快捷键装配和弹窗抽屉委托给独立子模块。
- * @updated 2026-11-30T15:35:00+08:00
+ * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将会话头部、快捷入口和弹窗抽屉委托给独立子模块。
+ * @updated 2026-12-03T21:25:00+08:00
  */
 import { channelAssistantProjectId } from '@shared/channels';
 import {
@@ -133,19 +133,13 @@ export default function Workspace() {
     sessionId,
     snapshot,
     width,
+    projects: ready.data?.projects,
+    currentProject: project,
+    openView: nav.openView,
     autoPreviewPlans: desktop && ready.data?.capabilities.commands === true &&
       view === 'chat' && tab === 'conversation' && !drawer,
   });
-  const {
-    gitBoard,
-    gitBusy,
-    gitTrigger,
-    openGit,
-    schedulePanel,
-    openSchedule,
-    browserTrigger,
-    openBrowser,
-  } = panel;
+  const { gitBoard, gitBusy, gitTrigger, openGit, schedulePanel, openSchedule, browserTrigger, openBrowser } = panel;
   const browserActive = panel.activePanel === 'browser';
   const terminalActive = panel.activePanel === 'terminal';
 
@@ -388,6 +382,7 @@ export default function Workspace() {
     openDrawer,
     toggleRight: panel.toggleRight,
     collapseRight: panel.collapseRight,
+    toggleQuickActions: panel.toggleQuickActions,
     openSwitcher: () => setSwitcherOpen(true),
     openShortcutSession,
     showGit: () => panel.showGit(project, ready.data?.projects),
@@ -512,13 +507,13 @@ export default function Workspace() {
               connected={connected}
               canGoBack={canGoBack}
               quickActions={<QuickActionLauncher
+                open={panel.quickActionsOpen}
+                onOpenChange={panel.setQuickActionsOpen}
                 context={{ hasSession: Boolean(sessionId), hasSnapshot: Boolean(snapshot), projectAvailable: Boolean(project?.available), gitBusy, terminalLoading: panel.terminalLoading }}
+                sessionId={sessionId}
+                currentProjectId={project?.id}
                 projects={ready.data?.projects ?? []}
-                handlers={{ openView: nav.openView, openPanel: (panelId, targetTab) => {
-                  if (panelId === 'atelier.git') panel.showGit(project, ready.data?.projects, targetTab);
-                  else if (panelId === 'atelier.terminal') panel.openTerminal();
-                  else if (panelId === 'atelier.browser') openBrowser();
-                } }}
+                handlers={{ openView: nav.openView, openPanel: (panelId, opts) => panel.openPanel(panelId, { tab: opts?.tab, fallbackProject: project, projects: ready.data?.projects, forceProject: opts?.preferCurrentProject ? project : undefined }) }}
               />}
               gitAction={{
                 open: Boolean(gitBoard && !panel.rightCollapsed),

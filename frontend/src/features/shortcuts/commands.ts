@@ -1,7 +1,7 @@
 /**
  * @file 定义快捷命令的展示契约。
- * @implementation 用稳定命令标识映射双语标签与图标，业务回调和可用性由工作台适配器注入。
- * @updated 2026-11-26T22:00:00+08:00
+ * @implementation 用稳定命令标识映射双语标签与图标，覆盖全局快捷导航、面板切换及统一快捷入口。
+ * @updated 2026-12-03T21:22:00+08:00
  */
 import {
   ArrowDown,
@@ -15,6 +15,7 @@ import {
   Settings2,
   Terminal,
   TextCursorInput,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
@@ -32,6 +33,7 @@ export function useShortcutCommandLabels() {
   const { t } = useUiTranslation('shortcuts');
   return {
     'shortcuts.navigator': { label: t('navigatorTitle'), icon: Keyboard },
+    'quickActions.open': { label: t('command.quickActions'), icon: Zap },
     'sessions.switch': { label: t('switcherTitle'), icon: MessageSquare },
     'layout.toggleLeft': { label: t('command.toggleLeft'), icon: PanelLeft },
     'layout.toggleRight': { label: t('command.toggleRight'), icon: PanelRight },

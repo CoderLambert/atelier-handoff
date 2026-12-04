@@ -1,7 +1,7 @@
 /**
  * @file 定义定时任务与运行历史的共享 Schema 与类型契约。
- * @implementation 用 Zod 统一前后端、HTTP 接口、MCP 工具与 SQLite 持久层的调度规则、AI/脚本双执行器字段、变更检测、回调联动与状态校验。
- * @updated 2026-12-02T08:15:00-06:00
+ * @implementation 用 Zod 统一前后端、HTTP 接口、MCP 工具与 SQLite 持久层的调度规则、AI/脚本双执行器字段、变更检测、回调联动、状态校验及高危脚本识别。
+ * @updated 2026-12-03T21:17:00+08:00
  */
 import { z } from 'zod';
 import { reasoningEfforts } from './models.js';
@@ -336,3 +336,25 @@ export const telegramScheduleAlertSchema = z
   })
   .strict();
 export type TelegramScheduleAlert = z.infer<typeof telegramScheduleAlertSchema>;
+
+const HIGH_RISK_SCRIPT_PATTERNS: readonly RegExp[] = [
+  /\b(?:shutdown|reboot|poweroff|halt)\b/iu,
+  /\binit\s+[06]\b/u,
+  /\bsystemctl\s+(?:poweroff|reboot|halt|suspend|hibernate)\b/iu,
+  /\brm\s+(?:-[A-Za-z]*[rf][A-Za-z]*|--(?:recursive|force))\b/u,
+  /\bgit\s+(?:reset\s+--hard|clean\s+-[A-Za-z]*f|push\s+(?:--force|-f)\b)/u,
+  /\b(?:mkfs(?:\.[A-Za-z0-9_-]+)?\b|dd\s+if=|(?:killall|pkill\s+-9)\b)/u,
+];
+
+/**
+ * 识别手动一键执行前建议弹出二次确认的高危脚本特征（仅作 UI 防误触，不作为安全沙箱边界）。
+ */
+export function isHighRiskScheduleScript(script: string): boolean {
+  const activeLines = script
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .join('\n');
+  if (!activeLines) return false;
+  return HIGH_RISK_SCRIPT_PATTERNS.some((pattern) => pattern.test(activeLines));
+}

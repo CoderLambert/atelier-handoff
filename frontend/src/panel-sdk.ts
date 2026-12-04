@@ -1,10 +1,11 @@
 /**
  * @file 声明受信功能面板的公共接入合同。
- * @implementation 分离可序列化描述、ID 化实例和静态组件加载；资源由 feature 自行持有，不提供动态代码执行能力。
- * @updated 2026-11-26T01:00:00+08:00
+ * @implementation 分离可序列化描述（含可选子视图清单）、ID 化实例和静态组件加载；资源由 feature 自行持有，不提供动态代码执行能力。
+ * @updated 2026-12-03T21:18:00+08:00
  */
 import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import type { ActionIconName, GitPanelTab, QuickActionGroup } from '@shared/actions';
 import type { resources } from '@shared/i18n';
 
 type UiResources = typeof resources.en;
@@ -15,12 +16,23 @@ export type ProjectPanelTarget = { scope: 'project'; projectId: string };
 export type SessionPanelTarget = { scope: 'session'; projectId: string; sessionId: string };
 export type WorkspacePanelTarget = { scope: 'workspace' };
 export type PanelTarget = ProjectPanelTarget | SessionPanelTarget | WorkspacePanelTarget;
+
+export interface PanelSubViewManifest<Tab extends string = GitPanelTab> {
+  id: Tab;
+  titleKey: PanelTitleKey;
+  icon: ActionIconName;
+  order?: number;
+}
+
 export interface PanelManifest {
   apiVersion: 1;
   id: string;
   titleKey: PanelTitleKey;
   scope: PanelTarget['scope'];
   slot: 'right';
+  quickActionGroup?: QuickActionGroup;
+  quickActionOrder?: number;
+  views?: readonly PanelSubViewManifest[];
 }
 export interface PanelInstance<
   Id extends string = string,

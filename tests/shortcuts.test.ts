@@ -1,7 +1,7 @@
 /**
  * @file 验证快捷键匹配、继承规则和独立设置的持久化。
  * @implementation 使用平台键盘事件、真实 HTTP 和临时 SQLite，验证快捷偏好、请求保护、精确路由匹配及重启和损坏恢复。
- * @updated 2026-11-27T01:26:00+08:00
+ * @updated 2026-12-04T10:49:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -91,7 +91,7 @@ test('inherits omitted bindings, supports explicit unbinding, and disables all e
   assert.equal(getNavigationKey(overrides, 'future.action'), 'X');
   assert.deepEqual(
     resolveShortcutBindings(overrides).map(({ commandId }) => commandId),
-    ['shortcuts.navigator'],
+    ['shortcuts.navigator', 'quickActions.open'],
   );
   const disabled = { ...overrides, enabled: false };
   assert.equal(getShortcutBinding(disabled, 'shortcuts.navigator'), null);

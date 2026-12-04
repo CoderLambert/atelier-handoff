@@ -1,10 +1,12 @@
 /**
  * @file 管理工作区界面与会话交互状态。
- * @implementation 使用 Redux 保存导航、连接状态、草稿、提交状态、临时搜索费用上限、未查看运行结果（含全部标为已读）以及统一的输入焦点请求信号。
- * @updated 2026-12-02T04:18:00-06:00
+ * @implementation 使用 Redux 保存导航、连接状态、草稿、提交状态、临时搜索费用上限、未查看运行结果、输入框聚焦信号以及跨面板动作单一意图通道。
+ * @updated 2026-12-03T21:18:00+08:00
  */
+import { useContext, useSyncExternalStore } from 'react';
 import { configureStore, createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import { useDispatch, useSelector } from 'react-redux';
+import { ReactReduxContext, useDispatch, useSelector } from 'react-redux';
+import type { ActionablePanelId, PanelActionMap, UiActionEventPayload } from '@shared/actions';
 import type { Draft, RunStatus } from '@shared/types';
 
 export type View =
@@ -18,6 +20,26 @@ export interface ComposerFocusRequest {
   caretToEnd?: boolean;
 }
 
+export type PendingPanelIntentPayload = {
+  [P in ActionablePanelId]: {
+    panelId: P;
+    action: PanelActionMap[P];
+    projectId?: string;
+    sessionId?: string;
+  };
+}[ActionablePanelId];
+
+export type PendingPanelIntent = PendingPanelIntentPayload & {
+  requestId: number;
+};
+
+export interface PendingUiActionRequest {
+  requestId: number;
+  sessionId: string;
+  projectId?: string | null;
+  target: UiActionEventPayload['target'];
+}
+
 interface WorkspaceState {
   drawer?: 'navigation' | 'details';
   connected: boolean;
@@ -27,6 +49,10 @@ interface WorkspaceState {
   unseenRunOutcomes: Record<string, UnseenRunOutcome | undefined>;
   composerFocus?: ComposerFocusRequest;
   composerFocusSeq: number;
+  panelIntent?: PendingPanelIntent;
+  panelIntentSeq: number;
+  uiAction?: PendingUiActionRequest;
+  uiActionSeq: number;
 }
 
 const initialState: WorkspaceState = {
@@ -36,6 +62,8 @@ const initialState: WorkspaceState = {
   submitting: {},
   unseenRunOutcomes: {},
   composerFocusSeq: 0,
+  panelIntentSeq: 0,
+  uiActionSeq: 0,
 };
 const workspace = createSlice({
   name: 'workspace',
@@ -95,6 +123,69 @@ const workspace = createSlice({
         state.composerFocus = undefined;
       }
     },
+    requestPanelIntent(state, action: PayloadAction<PendingPanelIntentPayload>) {
+      const requestId = state.panelIntentSeq + 1;
+      state.panelIntentSeq = requestId;
+      state.panelIntent = {
+        ...action.payload,
+        requestId,
+      };
+    },
+    acknowledgePanelIntent(state, action: PayloadAction<number>) {
+      if (state.panelIntent?.requestId === action.payload) {
+        state.panelIntent = undefined;
+      }
+    },
+    clearPanelIntent(
+      state,
+      action: PayloadAction<
+        | {
+            panelId?: ActionablePanelId;
+            keepProjectId?: string;
+            keepSessionId?: string;
+          }
+        | undefined
+      >,
+    ) {
+      if (!state.panelIntent) return;
+      const filter = action.payload;
+      if (!filter) {
+        state.panelIntent = undefined;
+        return;
+      }
+      if (filter.panelId && state.panelIntent.panelId !== filter.panelId) return;
+      if (
+        filter.keepProjectId !== undefined &&
+        state.panelIntent.projectId &&
+        state.panelIntent.projectId === filter.keepProjectId
+      ) {
+        return;
+      }
+      if (
+        filter.keepSessionId !== undefined &&
+        state.panelIntent.sessionId &&
+        state.panelIntent.sessionId === filter.keepSessionId
+      ) {
+        return;
+      }
+      state.panelIntent = undefined;
+    },
+    requestUiAction(
+      state,
+      action: PayloadAction<Omit<PendingUiActionRequest, 'requestId'>>,
+    ) {
+      const requestId = state.uiActionSeq + 1;
+      state.uiActionSeq = requestId;
+      state.uiAction = {
+        ...action.payload,
+        requestId,
+      };
+    },
+    acknowledgeUiAction(state, action: PayloadAction<number>) {
+      if (state.uiAction?.requestId === action.payload) {
+        state.uiAction = undefined;
+      }
+    },
   },
 });
 
@@ -107,3 +198,17 @@ export const store = createWorkspaceStore();
 export type RootState = ReturnType<typeof store.getState>;
 export const useWorkspace = useSelector.withTypes<RootState>();
 export const useAppDispatch = useDispatch.withTypes<typeof store.dispatch>();
+
+export function useOptionalWorkspaceStore() {
+  const context = useContext(ReactReduxContext);
+  return (context?.store as typeof store | undefined) ?? store;
+}
+
+export function useOptionalWorkspace<T>(selector: (state: RootState) => T): T {
+  const activeStore = useOptionalWorkspaceStore();
+  return useSyncExternalStore(
+    activeStore.subscribe,
+    () => selector(activeStore.getState()),
+    () => selector(activeStore.getState()),
+  );
+}

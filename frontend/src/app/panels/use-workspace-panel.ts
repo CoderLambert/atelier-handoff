@@ -1,10 +1,11 @@
 /**
- * @file 编排工作区功能面板的身份、导航和焦点。
- * @implementation 统一管理右栏布局与焦点；有符合条件的新评审时按修订自动预览，不打断 Git 或定时任务。
- * @updated 2026-11-30T15:20:00+08:00
+ * @file 编排工作区功能面板的身份、导航、表驱动打开路由与焦点。
+ * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
+ * @updated 2026-12-03T21:19:00+08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
+import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import { activeStatuses, type Project, type Session } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import type {
@@ -12,7 +13,6 @@ import type {
   PanelViewProps,
   ProjectPanelTarget,
   SessionPanelTarget,
-  WorkspacePanelTarget,
 } from '@/panel-sdk';
 import {
   readGitRepositoryPreference,
@@ -23,17 +23,12 @@ import type { SideChatAnchorIntent } from '@/features/side-chat/types';
 import type { TerminalLaunchIntent } from '@/features/terminal';
 import { activateTerminalRuntime } from '@/features/terminal/terminal-client';
 import { useTerminalCapabilities } from '@/use-query/terminal/use-terminal-capabilities';
-import { actions, useAppDispatch } from '../store';
+import { actions, useAppDispatch, useWorkspace, type View } from '../store';
+import { resolveNextGitBoardRequest, type GitPanelRequest } from './git-board-request';
 import { panelLocation, type RoutePanel } from './panel-location';
 import { terminalWorkspaceTarget } from './terminal-target';
 
-interface GitPanelRequest {
-  instance: PanelInstance<'atelier.git', WorkspacePanelTarget>;
-  selectionId: string;
-  project?: Project;
-  tree?: string;
-  tab?: 'files' | 'history' | 'worktrees';
-}
+export { resolveNextGitBoardRequest, type GitPanelRequest };
 interface SchedulePanelRequest {
   instance: PanelInstance<'atelier.schedule', ProjectPanelTarget>;
   projectId: string;
@@ -50,16 +45,24 @@ export function useWorkspacePanel({
   sessionId,
   snapshot,
   width,
+  projects = [],
+  currentProject,
+  openView,
   autoPreviewPlans = false,
 }: {
   sessionId?: string;
   snapshot?: Snapshot;
   width: number;
+  projects?: readonly Project[];
+  currentProject?: Project;
+  openView?: (view: View) => void;
   autoPreviewPlans?: boolean;
 }) {
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
+  const pendingUiAction = useWorkspace((state) => state.workspace.uiAction);
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
   const route = panelLocation(location.pathname, sessionId, location.state);
   const [gitBoard, setGitBoard] = useState<GitPanelRequest>();
   const [schedulePanel, setSchedulePanel] = useState<SchedulePanelRequest>();
@@ -85,7 +88,8 @@ export function useWorkspacePanel({
   useEffect(() => {
     setTerminalLaunch(undefined);
     setSideChatAnchor((current) => (current?.parentId === sessionId ? current : undefined));
-  }, [sessionId]);
+    dispatch(actions.clearPanelIntent({ keepSessionId: sessionId }));
+  }, [dispatch, sessionId]);
   useEffect(() => {
     if (planRequest && planRequest.instance.target.sessionId !== sessionId) {
       planTrigger.current = null;
@@ -189,40 +193,35 @@ export function useWorkspacePanel({
     planReturnLayout.current = null;
   }
 
-  function openGit(target?: Project, tab?: 'files' | 'history' | 'worktrees') {
+  function openGit(target?: Project, tab?: GitPanelTab) {
     if (busyRef.current) return;
     clearPlan();
     setCollapsedPanel(undefined);
     setSchedulePanel(undefined);
-    if (gitBoard && gitBoard.project === target && !tab) return;
-    if (!gitBoard) setExpandedPanel(undefined);
-    const instanceId = gitBoard?.instance.instanceId ?? crypto.randomUUID();
-    const selectionId = crypto.randomUUID();
-    gitSelection.current = selectionId;
-    setGitBoard({
-      instance: {
-        instanceId,
-        panelId: 'atelier.git',
-        target: { scope: 'workspace' },
-      },
-      selectionId,
-      project: target,
+    const linkedTree =
+      target && snapshot?.project?.id === target.id && snapshot.workspace?.mode === 'linked'
+        ? snapshot.workspace.id
+        : undefined;
+    const { next, reusedSelection } = resolveNextGitBoardRequest(
+      gitBoard,
+      target,
       tab,
-      tree:
-        target && snapshot?.project?.id === target.id && snapshot.workspace?.mode === 'linked'
-          ? snapshot.workspace.id
-          : undefined,
-    });
+      linkedTree,
+    );
+    if (reusedSelection && !tab) return;
+    if (!gitBoard) setExpandedPanel(undefined);
+    gitSelection.current = next.selectionId;
+    setGitBoard(next);
   }
   function showGit(
     fallback?: Project,
     projects: readonly Project[] = [],
-    tab?: 'files' | 'history' | 'worktrees',
-  ) {
-    if (busyRef.current) return;
+    tab?: GitPanelTab,
+  ): Project | undefined {
+    if (busyRef.current) return gitBoard?.project ?? fallback;
     if (gitBoard && !tab) {
       setCollapsedPanel(undefined);
-      return;
+      return gitBoard.project;
     }
     const saved = readGitRepositoryPreference();
     const target =
@@ -230,9 +229,11 @@ export function useWorkspacePanel({
       projects.find((item) => item.id === saved && item.available) ??
       fallback;
     openGit(target, tab);
+    return target;
   }
   function selectGit(selectionId: string, target: Project) {
     if (gitSelection.current !== selectionId || busyRef.current) return;
+    dispatch(actions.clearPanelIntent({ panelId: 'atelier.git', keepProjectId: target.id }));
     openGit(target);
     rememberGitRepository(target.id);
   }
@@ -248,6 +249,7 @@ export function useWorkspacePanel({
     setGitBusy(false);
     setExpandedPanel(undefined);
     setCollapsedPanel(undefined);
+    dispatch(actions.clearPanelIntent({ panelId: 'atelier.git' }));
   }
   function openSchedule(projectId: string, taskId?: string) {
     if (busyRef.current) return;
@@ -379,8 +381,82 @@ export function useWorkspacePanel({
   function dockRight() {
     setExpandedPanel(undefined);
   }
+  function openPanel(
+    panelId: WorkbenchPanelId,
+    options?: {
+      tab?: GitPanelTab;
+      fallbackProject?: Project;
+      projects?: readonly Project[];
+      forceProject?: Project;
+    },
+  ): { projectId?: string } {
+    const handlers: Record<WorkbenchPanelId, () => { projectId?: string }> = {
+      'atelier.git': () => {
+        if (options?.forceProject) {
+          openGit(options.forceProject, options.tab);
+          return { projectId: options.forceProject.id };
+        }
+        const resolved = showGit(options?.fallbackProject, options?.projects ?? [], options?.tab);
+        return { projectId: resolved?.id };
+      },
+      'atelier.terminal': () => {
+        openTerminal();
+        return { projectId: snapshot?.project?.id };
+      },
+      'atelier.browser': () => {
+        openRoute('browser');
+        return { projectId: snapshot?.project?.id };
+      },
+      'atelier.side-chat': () => {
+        openRoute('side-chat');
+        return { projectId: snapshot?.project?.id };
+      },
+      'atelier.schedule': () => {
+        const targetId = options?.forceProject?.id ?? options?.fallbackProject?.id;
+        if (targetId) openSchedule(targetId);
+        return { projectId: targetId };
+      },
+      'atelier.plan': () => ({ projectId: planProjectId }),
+    };
+    return handlers[panelId]();
+  }
+
+  useEffect(() => {
+    if (!pendingUiAction) return;
+    dispatch(actions.acknowledgeUiAction(pendingUiAction.requestId));
+    if (pendingUiAction.sessionId !== sessionId) return;
+    const { target } = pendingUiAction;
+    if (target.kind === 'view') {
+      openView?.(target.view);
+      return;
+    }
+    const forcedProject = pendingUiAction.projectId
+      ? projects.find((item) => item.id === pendingUiAction.projectId)
+      : currentProject;
+    const opened = openPanel(target.panelId, {
+      tab: target.tab,
+      fallbackProject: currentProject,
+      projects,
+      forceProject: forcedProject,
+    });
+    if (target.panelAction && target.panelId === 'atelier.git') {
+      dispatch(
+        actions.requestPanelIntent({
+          panelId: 'atelier.git',
+          action: target.panelAction,
+          projectId: opened.projectId ?? forcedProject?.id ?? currentProject?.id,
+          sessionId,
+        }),
+      );
+    }
+  });
+
   return {
     activePanel,
+    openPanel,
+    quickActionsOpen,
+    setQuickActionsOpen,
+    toggleQuickActions: () => setQuickActionsOpen((prev) => !prev),
     gitBoard,
     gitBusy,
     gitTrigger,

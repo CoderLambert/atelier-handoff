@@ -1,26 +1,34 @@
 /**
- * @file 聚合静态面板派生项与动态定时任务投影，并提供统一动作分发、执行追踪与钉选状态。
- * @implementation 复用 useSchedules 与 useRunScheduleNow 原地触发自动化任务，并监听 SSE 完成事件实时更新运行反馈。
- * @updated 2026-12-03T05:26:00-06:00
+ * @file 聚合静态面板派生项与动态定时任务投影，提供统一动作分发、Redux 意图派发、执行追踪与本地偏好管理。
+ * @implementation 复用 useSchedules 与 useRunScheduleNow 原地触发任务，过滤已结束任务并置顶当前项目任务，通过 Redux panelIntent 派发跨面板子动作。
+ * @updated 2026-12-03T21:24:00+08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Play } from 'lucide-react';
+import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
+import { isHighRiskScheduleScript } from '@shared/schedules';
 import type { Project, RunStatus } from '@shared/types';
 import { uiI18n, useUiTranslation } from '@/i18n';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
-import type { View } from '../store';
+import { actions as workspaceActions, useAppDispatch, type View } from '../store';
 import {
+  compareQuickActions,
   deriveStaticQuickActions,
   evaluateQuickActionWhen,
   readPinnedQuickActionIds,
+  readQuickActionConfirmOverrides,
   writePinnedQuickActionIds,
+  writeQuickActionConfirmOverrides,
   type QuickActionContext,
   type QuickActionItem,
 } from './registry';
 
 export interface QuickActionHandlers {
-  openPanel: (panelId: string, tab?: 'files' | 'history' | 'worktrees') => void;
+  openPanel: (
+    panelId: WorkbenchPanelId,
+    options?: { tab?: GitPanelTab; preferCurrentProject?: boolean },
+  ) => { projectId?: string } | undefined;
   openView: (view: View) => void;
 }
 
@@ -40,9 +48,12 @@ interface ScheduleRunEventDetail {
 
 const SAFETY_TIMEOUT_MS = 120_000;
 
-function formatRunMeta(detail: ScheduleRunEventDetail): string {
+export function formatScheduleRunMeta(
+  detail: ScheduleRunEventDetail,
+  formatExitCode: (code: number) => string,
+): string {
   const parts: string[] = [];
-  if (typeof detail.exitCode === 'number') parts.push(`退出码 ${detail.exitCode}`);
+  if (typeof detail.exitCode === 'number') parts.push(formatExitCode(detail.exitCode));
   if (typeof detail.durationMs === 'number') {
     parts.push(
       detail.durationMs < 1000
@@ -56,16 +67,23 @@ function formatRunMeta(detail: ScheduleRunEventDetail): string {
 
 export function useQuickActions({
   context,
+  sessionId,
+  currentProjectId,
   projects,
   handlers,
 }: {
   context: QuickActionContext;
+  sessionId?: string;
+  currentProjectId?: string;
   projects: readonly Project[];
   handlers: QuickActionHandlers;
-  menuOpen?: boolean;
 }) {
   const { t, locale } = useUiTranslation('workbench');
+  const reduxDispatch = useAppDispatch();
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => readPinnedQuickActionIds());
+  const [confirmOverrides, setConfirmOverrides] = useState<Record<string, boolean>>(() =>
+    readQuickActionConfirmOverrides(),
+  );
   const [runningTaskIds, setRunningTaskIds] = useState<ReadonlySet<string>>(() => new Set());
   const [feedback, setFeedback] = useState<QuickActionFeedback | null>(null);
   const feedbackTimer = useRef<number | null>(null);
@@ -74,36 +92,56 @@ export function useQuickActions({
   const schedulesQuery = useSchedules();
   const runScheduleNow = useRunScheduleNow();
 
-  const projectNames = useMemo(
-    () => new Map(projects.map((item) => [item.id, item.name])),
+  const projectMap = useMemo(
+    () => new Map(projects.map((item) => [item.id, item])),
     [projects],
   );
 
   const staticActions = useMemo(
-    () => deriveStaticQuickActions((key) => String(uiI18n.t(key as never))),
-    [locale],
+    () =>
+      deriveStaticQuickActions((key) => String(uiI18n.t(key as never))).map((item) => {
+        const override = confirmOverrides[item.id];
+        return override === undefined ? item : { ...item, requiresConfirm: override };
+      }),
+    [confirmOverrides, locale],
   );
 
   const dynamicScheduleActions = useMemo<QuickActionItem[]>(() => {
     const tasks = schedulesQuery.data ?? [];
-    return tasks.map((task) => {
-      const projectName = task.projectId ? projectNames.get(task.projectId) : undefined;
-      const kindLabel =
-        task.executorKind === 'script'
-          ? t('quickActions.scriptBadge')
-          : t('quickActions.aiTaskBadge');
-      return {
-        id: `schedule:${task.id}`,
-        group: 'automation',
-        title: task.title,
-        subtitle: projectName ? `${kindLabel} · ${projectName}` : kindLabel,
-        icon: task.executorKind === 'script' ? Play : Bot,
-        when: [],
-        target: { kind: 'schedule-run', taskId: task.id },
-        source: 'schedule',
-      };
-    });
-  }, [projectNames, schedulesQuery.data, t]);
+    return tasks
+      .filter((task) => task.status !== 'ended')
+      .map((task) => {
+        const actionId = `schedule:${task.id}`;
+        const boundProject = task.projectId ? projectMap.get(task.projectId) : undefined;
+        const projectAvailable = task.projectId ? Boolean(boundProject?.available) : true;
+        const kindLabel =
+          task.executorKind === 'script'
+            ? t('quickActions.scriptBadge')
+            : t('quickActions.aiTaskBadge');
+        const disabledReasonKey = !projectAvailable
+          ? 'quickActions.reason.noProject'
+          : task.status === 'paused'
+            ? 'quickActions.reason.taskPaused'
+            : undefined;
+        const defaultConfirm =
+          task.executorKind === 'script' && isHighRiskScheduleScript(task.prompt);
+        const requiresConfirm = confirmOverrides[actionId] ?? defaultConfirm;
+        return {
+          id: actionId,
+          group: 'automation' as const,
+          title: task.title,
+          subtitle: boundProject?.name ? `${kindLabel} · ${boundProject.name}` : kindLabel,
+          icon: task.executorKind === 'script' ? Play : Bot,
+          order: task.projectId && task.projectId === currentProjectId ? 10 : 20,
+          when: [],
+          disabledReasonKey,
+          requiresConfirm,
+          target: { kind: 'schedule-run' as const, taskId: task.id },
+          source: 'schedule' as const,
+        };
+      })
+      .sort(compareQuickActions);
+  }, [confirmOverrides, currentProjectId, projectMap, schedulesQuery.data, t]);
 
   const actions = useMemo(
     () => [...dynamicScheduleActions, ...staticActions],
@@ -111,7 +149,10 @@ export function useQuickActions({
   );
 
   const pinnedActions = useMemo(
-    () => actions.filter((action) => pinnedIds.includes(action.id)),
+    () =>
+      pinnedIds
+        .map((id) => actions.find((action) => action.id === id))
+        .filter((action): action is QuickActionItem => action !== undefined),
     [actions, pinnedIds],
   );
 
@@ -156,7 +197,9 @@ export function useQuickActions({
       });
 
       const title = detail.taskTitle || tracked.title;
-      const meta = formatRunMeta(detail);
+      const meta = formatScheduleRunMeta(detail, (code) =>
+        t('quickActions.exitCode', { code }),
+      );
       if (detail.status === 'completed') {
         showFeedback(
           { kind: 'success', text: t('quickActions.scheduleCompleted', { title, meta }) },
@@ -195,33 +238,39 @@ export function useQuickActions({
     });
   }, []);
 
+  const toggleConfirmOverride = useCallback((id: string, currentValue: boolean) => {
+    setConfirmOverrides((previous) => {
+      const next = { ...previous, [id]: !currentValue };
+      writeQuickActionConfirmOverrides(next);
+      return next;
+    });
+  }, []);
+
   const canRun = useCallback(
-    (action: QuickActionItem) => evaluateQuickActionWhen(action.when, context),
+    (action: QuickActionItem) =>
+      evaluateQuickActionWhen(action.when, context, action.disabledReasonKey),
     [context],
   );
 
-  const dispatch = useCallback(
+  const execute = useCallback(
     async (action: QuickActionItem) => {
-      const check = evaluateQuickActionWhen(action.when, context);
+      const check = evaluateQuickActionWhen(action.when, context, action.disabledReasonKey);
       if (!check.ok) return false;
 
       if (action.target.kind === 'panel') {
         const { panelId, tab, panelAction } = action.target;
-        if (panelAction && typeof window !== 'undefined') {
-          (
-            window as Window & {
-              __atelierPendingPanelAction?: { panelId: string; action: string; expiresAt: number };
-            }
-          ).__atelierPendingPanelAction = {
-            panelId,
-            action: panelAction,
-            expiresAt: Date.now() + 5000,
-          };
-        }
-        handlers.openPanel(panelId, tab);
-        if (panelAction && typeof window !== 'undefined') {
-          window.dispatchEvent(
-            new CustomEvent('atelier:panel-action', { detail: { panelId, action: panelAction } }),
+        const opened = handlers.openPanel(panelId, {
+          tab,
+          preferCurrentProject: Boolean(panelAction),
+        });
+        if (panelAction) {
+          reduxDispatch(
+            workspaceActions.requestPanelIntent({
+              panelId,
+              action: panelAction,
+              projectId: opened?.projectId ?? currentProjectId,
+              sessionId,
+            }),
           );
         }
         return true;
@@ -279,7 +328,17 @@ export function useQuickActions({
 
       return false;
     },
-    [context, handlers, runScheduleNow, runningTaskIds, showFeedback, t],
+    [
+      context,
+      currentProjectId,
+      handlers,
+      reduxDispatch,
+      runScheduleNow,
+      runningTaskIds,
+      sessionId,
+      showFeedback,
+      t,
+    ],
   );
 
   return {
@@ -292,6 +351,7 @@ export function useQuickActions({
     dismissFeedback,
     canRun,
     togglePin,
-    dispatch,
+    toggleConfirmOverride,
+    dispatch: execute,
   };
 }

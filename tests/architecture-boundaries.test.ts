@@ -1,13 +1,15 @@
 /**
- * @file 验证跨层导入、宿主循环和运行时入口边界。
- * @implementation 在临时源码树中覆盖解析规则、允许的依赖方向、循环检查扩展与热点文件行数上限。
- * @updated 2026-11-27T22:35:00+08:00
+ * @file 验证跨层导入、宿主循环、共享动作纯声明约束和运行时入口边界。
+ * @implementation 在临时源码树中覆盖解析规则、允许的依赖方向、循环检查扩展、shared/actions 白名单与热点文件行数上限。
+ * @updated 2026-12-04T11:03:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { z } from 'zod';
+import { checkWorkbenchActions } from '../scripts/check-architecture.mjs';
 import { checkImportBoundaries } from '../scripts/check-import-boundaries.mjs';
 
 async function check(sources: Record<string, string>): Promise<string[]> {
@@ -288,4 +290,110 @@ test('refactored hotspot ratchets reject oversized files', async () => {
   assert.ok(
     errors.some((error) => error.includes('frontend/src/features/extensions/editor.tsx: 81 lines')),
   );
+});
+
+test('shared/actions enforces pure imports, no barrel back-imports, 120-line limit, and bans legacy feature quick-actions', async () => {
+  const lines = (count: number) => 'export {};\n' + '// line\n'.repeat(count - 1);
+  assert.deepEqual(
+    await check({
+      'shared/actions/types.ts': lines(180),
+      'shared/actions/git.ts': `import { z } from 'zod'; import './types.js'; export const ok = z.string();`,
+      'shared/actions/index.ts': `export * from './types.js'; export * from './git.js';`,
+    }),
+    [],
+  );
+
+  const errors = await check({
+    'shared/actions/types.ts': 'export interface T {}',
+    'shared/actions/index.ts': `export * from './types.js';`,
+    'shared/actions/bad-ui.ts': `import { Sparkles } from 'lucide-react'; export const icon = Sparkles;`,
+    'shared/actions/bad-barrel.ts': `import './index.js';`,
+    'shared/actions/too-long.ts': lines(121),
+    'frontend/src/features/git/quick-actions.ts': 'export const quickActions = [];',
+  });
+  assert.ok(
+    errors.some((error) => error.includes('bad-ui.ts') && error.includes('shared/actions modules may only import zod')),
+    errors.join('\n'),
+  );
+  assert.ok(
+    errors.some((error) => error.includes('bad-barrel.ts') && error.includes('without barrel back-imports')),
+    errors.join('\n'),
+  );
+  assert.ok(
+    errors.some((error) => error.includes('shared/actions/too-long.ts: 121 lines exceeds the 120-line boundary')),
+    errors.join('\n'),
+  );
+  assert.ok(
+    errors.some((error) => error.includes('declare workbench actions in shared/actions/*.ts')),
+    errors.join('\n'),
+  );
+});
+
+test('checkWorkbenchActions detects unaggregated domain files, duplicate IDs, and invalid i18n or LLM tool metadata', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-action-check-'));
+  try {
+    await mkdir(join(root, 'shared/actions'), { recursive: true });
+    await writeFile(join(root, 'shared/actions/types.ts'), 'export {};');
+    await writeFile(join(root, 'shared/actions/git.ts'), 'export const gitActions = [];');
+    await writeFile(join(root, 'shared/actions/orphan.ts'), 'export const orphanActions = [];');
+    await writeFile(join(root, 'shared/actions/index.ts'), `import './git.js'; export const allWorkbenchActions = [];`);
+
+    const errors = await checkWorkbenchActions(
+      root,
+      [
+        {
+          id: 'git.aiCommit',
+          group: 'git',
+          titleKey: 'git:missing.key' as never,
+          icon: 'sparkles',
+          exposure: ['ui', 'llm'],
+          llmToolName: 'Invalid-Name',
+          llmDescription: 'short',
+          riskLevel: 'ui',
+          target: { kind: 'panel', panelId: 'atelier.git' },
+        },
+        {
+          id: 'git.aiCommit',
+          group: 'git',
+          titleKey: 'git:commit.ai',
+          icon: 'sparkles',
+          exposure: ['ui'],
+          target: { kind: 'panel', panelId: 'atelier.git' },
+        },
+        {
+          id: 'git.chineseTool',
+          group: 'git',
+          titleKey: 'git:commit.ai',
+          icon: 'sparkles',
+          exposure: ['llm'],
+          llmToolName: 'open_chinese_panel',
+          llmDescription: '当用户希望查看指定工作区面板时调用此工具；仅展开界面，不会执行任何命令。',
+          riskLevel: 'ui',
+          inputShape: {
+            surface: z.enum(['files', 'history']),
+          },
+          target: { kind: 'panel', panelId: 'atelier.git' },
+        },
+      ],
+      { git: { 'commit.ai': ['AI 提交', 'AI commit'] } },
+    );
+    assert.ok(errors.some((item) => item.includes('orphan.ts: domain action module is not aggregated')));
+    assert.ok(errors.some((item) => item.includes('duplicate workbench action id')));
+    assert.ok(errors.some((item) => item.includes('unknown i18n message key "git:missing.key"')));
+    assert.ok(errors.some((item) => item.includes('llmToolName "Invalid-Name"')));
+    assert.ok(errors.some((item) => item.includes('llmDescription')));
+    assert.ok(
+      errors.some(
+        (item) =>
+          item.includes('git.chineseTool') &&
+          item.includes('inputShape field "surface" must provide a non-empty .describe'),
+      ),
+    );
+    assert.equal(
+      errors.some((item) => item.includes('git.chineseTool') && item.includes('llmDescription')),
+      false,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

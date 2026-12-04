@@ -1,29 +1,57 @@
 /**
- * @file 统一快捷入口注册表：自动派生面板入口、支持子视图与约定式模块自发现。
- * @implementation 以 panels/registry.ts 为单一事实源自动生成面板快捷项，并通过 import.meta.glob 收集模块自声明动作，同时提供声明式 when 条件求值与本地钉选持久化。
- * @updated 2026-12-03T05:10:00-06:00
+ * @file 统一快捷入口注册表：单源派生面板与子视图、聚合共享静态动作并提供确定性排序与条件求值。
+ * @implementation 从 panels/registry.ts 的 manifest.views 单源展开面板项，消费 shared/actions 纯元数据并映射图标，提供钉选与二次确认本地偏好读写。
+ * @updated 2026-12-03T21:18:00+08:00
  */
 import {
+  Bot,
+  ClipboardList,
+  Clock,
   FolderGit2,
+  GitBranch,
   GitCompareArrows,
+  Globe,
   History,
+  MessagesSquare,
+  Play,
+  Sparkles,
+  TerminalSquare,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
+import {
+  allWorkbenchActions,
+  type ActionConfirmConfig,
+  type ActionIconName,
+  type QuickActionCondition,
+  type QuickActionGroup,
+  type WorkbenchActionTarget,
+  type WorkbenchPanelId,
+} from '@shared/actions';
+import type { PanelManifest } from '@/panel-sdk';
 import { panels } from '../panels/registry';
 
-export type QuickActionCondition =
-  | 'hasSession'
-  | 'hasSnapshot'
-  | 'projectAvailable'
-  | 'notGitBusy'
-  | 'terminalReady';
+export type { QuickActionCondition, QuickActionGroup, WorkbenchActionTarget as QuickActionTarget };
 
-export type QuickActionGroup = 'automation' | 'git' | 'tools';
+export const ACTION_ICONS = {
+  sparkles: Sparkles,
+  'git-branch': GitBranch,
+  'git-compare-arrows': GitCompareArrows,
+  history: History,
+  'folder-git-2': FolderGit2,
+  'terminal-square': TerminalSquare,
+  globe: Globe,
+  clock: Clock,
+  'clipboard-list': ClipboardList,
+  'messages-square': MessagesSquare,
+  play: Play,
+  bot: Bot,
+  zap: Zap,
+} satisfies Record<ActionIconName, LucideIcon>;
 
-export type QuickActionTarget =
-  | { kind: 'panel'; panelId: string; tab?: 'files' | 'history' | 'worktrees'; panelAction?: string }
-  | { kind: 'schedule-run'; taskId: string }
-  | { kind: 'view'; view: 'chat' | 'schedules' | 'extensions' | 'agents' | 'settings' };
+export function resolveActionIcon(icon: ActionIconName): LucideIcon {
+  return ACTION_ICONS[icon] ?? Zap;
+}
 
 export interface QuickActionContext {
   hasSession: boolean;
@@ -36,48 +64,25 @@ export interface QuickActionContext {
 export interface QuickActionItem {
   id: string;
   group: QuickActionGroup;
-  /** 纯文本标题（动态任务）或翻译键（面板/模块动作） */
   title: string;
   subtitle?: string;
   icon: LucideIcon;
+  order: number;
   when: readonly QuickActionCondition[];
-  target: QuickActionTarget;
+  disabledReasonKey?: string;
+  confirm?: ActionConfirmConfig;
+  requiresConfirm?: boolean;
+  target: WorkbenchActionTarget;
   source: 'panel' | 'schedule' | 'module';
 }
 
-export interface ModuleQuickActionContribution {
-  id: string;
-  group: QuickActionGroup;
-  titleKey: string;
-  icon: LucideIcon;
-  when?: readonly QuickActionCondition[];
-  target: QuickActionTarget;
-}
-
-interface PanelSubViewDescriptor {
-  tab: 'files' | 'history' | 'worktrees';
-  titleKey: string;
-  icon: LucideIcon;
-}
-
-const PANEL_SUB_VIEWS: Record<string, readonly PanelSubViewDescriptor[]> = {
-  'atelier.git': [
-    { tab: 'files', titleKey: 'workbench:quickActions.gitChanges', icon: GitCompareArrows },
-    { tab: 'history', titleKey: 'workbench:quickActions.gitHistory', icon: History },
-    { tab: 'worktrees', titleKey: 'workbench:quickActions.gitWorktrees', icon: FolderGit2 },
-  ],
-};
-
 /** 不适合作为通用顶栏快捷入口的内置上下文面板 */
-const EXCLUDED_PANEL_IDS = new Set(['atelier.plan', 'atelier.side-chat', 'atelier.schedule']);
+const EXCLUDED_PANEL_IDS = new Set<string>(['atelier.plan', 'atelier.side-chat', 'atelier.schedule']);
 
 const PINNED_STORAGE_KEY = 'atelier.quick-actions.pinned.v1';
+const CONFIRM_OVERRIDE_STORAGE_KEY = 'atelier.quick-actions.confirm-overrides.v1';
 
-const discoveredModules = import.meta.glob<{
-  quickActions?: readonly ModuleQuickActionContribution[];
-}>('../../features/**/quick-actions.ts', { eager: true });
-
-function conditionsForPanel(panelId: string, scope: string): QuickActionCondition[] {
+export function conditionsForPanel(panelId: string, scope: string): QuickActionCondition[] {
   if (panelId === 'atelier.terminal') {
     return ['hasSession', 'hasSnapshot', 'notGitBusy', 'terminalReady'];
   }
@@ -89,27 +94,39 @@ function conditionsForPanel(panelId: string, scope: string): QuickActionConditio
   return ['notGitBusy'];
 }
 
+export function compareQuickActions(
+  left: Pick<QuickActionItem, 'order' | 'id'>,
+  right: Pick<QuickActionItem, 'order' | 'id'>,
+): number {
+  if (left.order !== right.order) return left.order - right.order;
+  return left.id.localeCompare(right.id);
+}
+
 export function deriveStaticQuickActions(
   translate: (key: string) => string,
 ): QuickActionItem[] {
   const items: QuickActionItem[] = [];
 
   for (const panel of Object.values(panels)) {
-    const { id, titleKey, scope } = panel.manifest;
+    const manifest: PanelManifest = panel.manifest;
+    const { id, titleKey, scope, quickActionGroup, quickActionOrder, views } = manifest;
     if (EXCLUDED_PANEL_IDS.has(id)) continue;
 
-    const when = conditionsForPanel(id, scope);
-    const subViews = PANEL_SUB_VIEWS[id];
-    if (subViews?.length) {
-      for (const sub of subViews) {
+    const panelId = id as WorkbenchPanelId;
+    const when = conditionsForPanel(panelId, scope);
+    const group: QuickActionGroup = quickActionGroup ?? 'tools';
+
+    if (views?.length) {
+      for (const sub of views) {
         items.push({
-          id: `panel:${id}:${sub.tab}`,
-          group: id === 'atelier.git' ? 'git' : 'tools',
+          id: `panel:${panelId}:${sub.id}`,
+          group,
           title: translate(sub.titleKey),
           subtitle: translate('workbench:quickActions.sourcePanel'),
-          icon: sub.icon,
+          icon: resolveActionIcon(sub.icon),
+          order: sub.order ?? 100,
           when,
-          target: { kind: 'panel', panelId: id, tab: sub.tab },
+          target: { kind: 'panel', panelId, tab: sub.id },
           source: 'panel',
         });
       }
@@ -117,39 +134,46 @@ export function deriveStaticQuickActions(
     }
 
     items.push({
-      id: `panel:${id}`,
-      group: 'tools',
+      id: `panel:${panelId}`,
+      group,
       title: translate(titleKey),
       subtitle: translate('workbench:quickActions.sourcePanel'),
       icon: panel.icon,
+      order: quickActionOrder ?? 100,
       when,
-      target: { kind: 'panel', panelId: id },
+      target: { kind: 'panel', panelId },
       source: 'panel',
     });
   }
 
-  for (const mod of Object.values(discoveredModules)) {
-    for (const contrib of mod.quickActions ?? []) {
-      items.push({
-        id: contrib.id,
-        group: contrib.group,
-        title: translate(contrib.titleKey),
-        subtitle: translate('workbench:quickActions.sourceModule'),
-        icon: contrib.icon,
-        when: contrib.when ?? [],
-        target: contrib.target,
-        source: 'module',
-      });
-    }
+  for (const contrib of allWorkbenchActions) {
+    if (!contrib.exposure.some((item) => item === 'ui')) continue;
+    items.push({
+      id: contrib.id,
+      group: contrib.group,
+      title: translate(contrib.titleKey),
+      subtitle: translate('workbench:quickActions.sourceModule'),
+      icon: resolveActionIcon(contrib.icon),
+      order: contrib.order ?? 50,
+      when: contrib.when ?? [],
+      confirm: contrib.confirm,
+      requiresConfirm: Boolean(contrib.confirm),
+      target: contrib.target,
+      source: 'module',
+    });
   }
 
-  return items;
+  return items.sort(compareQuickActions);
 }
 
 export function evaluateQuickActionWhen(
   conditions: readonly QuickActionCondition[],
   ctx: QuickActionContext,
+  disabledReasonKey?: string,
 ): { ok: boolean; reasonKey?: string } {
+  if (disabledReasonKey) {
+    return { ok: false, reasonKey: disabledReasonKey };
+  }
   for (const cond of conditions) {
     if (cond === 'hasSession' && !ctx.hasSession) {
       return { ok: false, reasonKey: 'quickActions.reason.noSession' };
@@ -186,6 +210,30 @@ export function readPinnedQuickActionIds(): string[] {
 export function writePinnedQuickActionIds(ids: readonly string[]): void {
   try {
     window.localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify([...new Set(ids)]));
+  } catch {
+    // Ignore storage quota or sandbox restrictions.
+  }
+}
+
+export function readQuickActionConfirmOverrides(): Record<string, boolean> {
+  try {
+    const raw = window.localStorage.getItem(CONFIRM_OVERRIDE_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const result: Record<string, boolean> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === 'boolean') result[key] = value;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+export function writeQuickActionConfirmOverrides(overrides: Readonly<Record<string, boolean>>): void {
+  try {
+    window.localStorage.setItem(CONFIRM_OVERRIDE_STORAGE_KEY, JSON.stringify(overrides));
   } catch {
     // Ignore storage quota or sandbox restrictions.
   }

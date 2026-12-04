@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行、SDK 会话续接、工具生命周期与取消。
- * @implementation 协调 SDK 流、澄清、工具与子任务，将 Telegram 回复归属与运行终态一并保存。
- * @updated 2026-12-02T22:50:00-06:00
+ * @implementation 协调 SDK 流、澄清、受控工具（含在线工作台探测）与子任务，将 Telegram 回复归属与运行终态一并保存。
+ * @updated 2026-12-03T21:27:00+08:00
  */
 import { workspaceFreeToolPolicy } from '../shared/run-tool-policy.js';
 import { randomUUID } from 'node:crypto';
@@ -460,16 +460,15 @@ export class AgentRunner implements Runner {
         getTool: (id) => this.store.get('tools', id),
         getExtension: (id) => this.store.get('extensions', id),
         event: (type, payload) => this.store.event(run.id, session.id, type, payload),
-        approve: (operation, scope) =>
-          this.permissions.request(run, workingDirectory, operation, scope),
+        hasActiveUiClient: () => this.store.events.listenerCount('sse.client') > 0,
+        approve: (operation, scope) => this.permissions.request(run, workingDirectory, operation, scope),
         writeProject,
         artifacts: runFiles,
         browserAccess: this.browserAccess,
         mcp,
         mcpSessions: this.mcpSessions,
         skillBindings,
-        readSkillBindings: (id) =>
-          projectId ? readSkillToolBindings(this.store, projectId, id) : [],
+        readSkillBindings: (id) => (projectId ? readSkillToolBindings(this.store, projectId, id) : []),
         weatherEnabled,
         packages,
         storage: this.store.directory,

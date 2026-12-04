@@ -1,11 +1,16 @@
 /**
  * @file 组装工作台全局快捷键命令列表。
- * @implementation 将布局切换、会话导航、右侧工具面板与输入框聚焦等快捷键动作从 Workspace 外壳解耦。
- * @updated 2026-11-27T12:48:00-06:00
+ * @implementation 将布局切换、会话导航、统一快捷入口、右侧工具面板与输入框聚焦等动作与统一 when 求值器对齐。
+ * @updated 2026-12-03T21:22:00+08:00
  */
 import type { Project, Session } from '@shared/types';
 import type { WorkspaceLayout } from '@shared/workspace-layout';
 import { useShortcutCommandLabels, type ShortcutCommand } from '@/features/shortcuts';
+import {
+  conditionsForPanel,
+  evaluateQuickActionWhen,
+  type QuickActionContext,
+} from './quick-actions/registry';
 import { adjacentSessionId } from './session-switcher-model';
 
 export interface WorkspaceShortcutsInput {
@@ -26,6 +31,7 @@ export interface WorkspaceShortcutsInput {
   openDrawer: (next: 'navigation' | 'details') => void;
   toggleRight: () => void;
   collapseRight: (focus?: boolean) => void;
+  toggleQuickActions: () => void;
   openSwitcher: () => void;
   openShortcutSession: (id: string) => void;
   showGit: () => void;
@@ -40,11 +46,24 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
   const previousSession = adjacentSessionId(input.sessions, input.sessionId, -1);
   const nextSession = adjacentSessionId(input.sessions, input.sessionId, 1);
 
+  const actionContext: QuickActionContext = {
+    hasSession: Boolean(input.sessionId),
+    hasSnapshot: input.hasSnapshot,
+    projectAvailable: Boolean(input.project?.available),
+    gitBusy: input.gitBusy,
+    terminalLoading: input.terminalLoading,
+  };
+
   const shortcutActions: {
     id: keyof typeof shortcutLabels;
     available: boolean;
     run: () => void;
   }[] = [
+    {
+      id: 'quickActions.open',
+      available: true,
+      run: input.toggleQuickActions,
+    },
     {
       id: 'layout.toggleLeft',
       available: true,
@@ -77,18 +96,26 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
     },
     {
       id: 'panels.git',
-      available: !input.gitBusy,
+      available: evaluateQuickActionWhen(
+        conditionsForPanel('atelier.git', 'workspace'),
+        actionContext,
+      ).ok,
       run: input.showGit,
     },
     {
       id: 'panels.terminal',
-      available:
-        Boolean(input.sessionId && input.hasSnapshot) && !input.gitBusy && !input.terminalLoading,
+      available: evaluateQuickActionWhen(
+        conditionsForPanel('atelier.terminal', 'session'),
+        actionContext,
+      ).ok,
       run: input.openTerminal,
     },
     {
       id: 'panels.browser',
-      available: Boolean(input.sessionId && input.project?.available) && !input.gitBusy,
+      available: evaluateQuickActionWhen(
+        conditionsForPanel('atelier.browser', 'project'),
+        actionContext,
+      ).ok,
       run: input.openBrowser,
     },
     {
