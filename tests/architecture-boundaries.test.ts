@@ -397,3 +397,14 @@ test('checkWorkbenchActions detects unaggregated domain files, duplicate IDs, an
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('root-file allowlist blocks unauthorized flat files in refactored directories', async () => {
+  const errors = await check({
+    'desktop/host/rpc/core.mts': 'export const ok = 1;',
+    'desktop/host/rogue-ipc.mts': 'export const bad = 1;',
+  });
+  assert.ok(
+    errors.some((error) => error.includes('desktop/host/rogue-ipc.mts') && error.includes('flat root file is forbidden')),
+    errors.join('\n'),
+  );
+});

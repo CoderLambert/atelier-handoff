@@ -47,6 +47,9 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'frontend/src/app/workspace/workspace.tsx': 780,
   'frontend/src/app/browser/desktop-browser.tsx': 430,
   'frontend/src/app/sidebar/sidebar.tsx': 400,
+  'frontend/src/app/browser/downloads.tsx': 520,
+  'desktop/host/git/merge.mts': 360,
+  'desktop/host/git/branch.mts': 220,
   'frontend/src/features/chat/composer.tsx': 610,
   'frontend/src/features/chat/conversation.tsx': 300,
   'frontend/src/features/extensions/editor.tsx': 80,
@@ -54,6 +57,43 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
 };
 
 const CYCLE_SCOPES = ['desktop/host', 'shared', 'server/modules'] as const;
+
+const ROOT_FILE_ALLOWLIST: Readonly<
+  Record<string, { markerDir: string; allowed: ReadonlySet<string> }>
+> = {
+  'desktop/channels': {
+    markerDir: 'desktop/channels/telegram',
+    allowed: new Set([
+      'channel-manager.mts',
+      'channels-ipc.mts',
+      'config-store.mts',
+      'pairing-guard.mts',
+      'remote-rebuild.mts',
+      'runtime-error.mts',
+      'secret-store.mts',
+      'server-client-types.mts',
+      'server-client.mts',
+      'session-router.mts',
+      'types.mts',
+    ]),
+  },
+  'desktop/host': {
+    markerDir: 'desktop/host/rpc',
+    allowed: new Set(['credential-store.mts', 'i18n.mts']),
+  },
+  'frontend/src/app': {
+    markerDir: 'frontend/src/app/workspace',
+    allowed: new Set([
+      'drafts.ts',
+      'events.ts',
+      'navigation-registry.test.ts',
+      'navigation-registry.ts',
+      'projects.tsx',
+      'store.ts',
+      'types.ts',
+    ]),
+  },
+};
 
 function literal(node: t.Node | null | undefined): string | undefined {
   if (t.isStringLiteral(node)) return node.value;
@@ -167,7 +207,20 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
   const graphs = new Map<string, Map<string, Set<string>>>(
     CYCLE_SCOPES.map((scope) => [scope, new Map()]),
   );
+  const activeAllowlists = Object.entries(ROOT_FILE_ALLOWLIST).filter(([, rule]) =>
+    [...files.values()].some((file) => inDirectory(file, rule.markerDir)),
+  );
   for (const [path, file] of files) {
+    for (const [dir, rule] of activeAllowlists) {
+      if (inDirectory(file, dir)) {
+        const rest = file.slice(dir.length + 1);
+        if (!rest.includes('/') && !rule.allowed.has(rest)) {
+          errors.push(
+            `${file}: flat root file is forbidden in ${dir}/; place domain modules in a subdirectory.`,
+          );
+        }
+      }
+    }
     const scope = !isTest(file)
       ? CYCLE_SCOPES.find((candidate) => inDirectory(file, candidate))
       : undefined;
