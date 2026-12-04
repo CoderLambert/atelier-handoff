@@ -8,7 +8,10 @@ import { access, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { release } from 'node:os';
 import { app, dialog, shell, type BrowserWindow } from 'electron';
-import { desktopGitFileLocationSchema, type DesktopGitFile } from '../../../shared/desktop-files.js';
+import {
+  desktopGitFileLocationSchema,
+  type DesktopGitFile,
+} from '../../../shared/desktop-files.js';
 import { desktopPairingHeader } from '../../../shared/desktop-host.js';
 import { desktopT } from '../i18n.mjs';
 

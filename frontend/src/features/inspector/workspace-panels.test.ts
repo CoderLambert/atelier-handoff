@@ -131,7 +131,7 @@ test(
       },
       plugins: [
         {
-          name: 'isolate-session/chat',
+          name: 'isolate-session-chat',
           setup(builder) {
             builder.onLoad({ filter: /\/app\/session\/chat\.tsx$/ }, () => ({
               loader: 'tsx',
@@ -152,8 +152,8 @@ test(
     );
     const styles = css.build(
       [
-        'app/workspace.tsx',
-        'app/workspace-panels.tsx',
+        'app/workspace/workspace.tsx',
+        'app/workspace/panels.tsx',
         'features/inspector/index.tsx',
         'features/inspector/run-trace.tsx',
         'components/ui/button.tsx',

@@ -7,7 +7,10 @@ import type { BrowserWindow } from 'electron';
 import type { DesktopUiNotifications } from '../../../shared/desktop-ui-notifications.js';
 import { uiNotificationsRpcContract } from '../../../shared/desktop-rpc/ui-notifications.js';
 import { bindTrustedRpcProcedures } from '../rpc/registry.mjs';
-import { focusAndAlertWindow, showDesktopSystemNotification } from '../lifecycle/system-notifications.mjs';
+import {
+  focusAndAlertWindow,
+  showDesktopSystemNotification,
+} from '../lifecycle/system-notifications.mjs';
 import type { DesktopUiNotificationsPreferences } from './notifications.mjs';
 
 type Connection = { origin: string };

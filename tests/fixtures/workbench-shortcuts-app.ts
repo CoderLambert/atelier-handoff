@@ -18,7 +18,12 @@ import { bindUiNotifications } from '../../desktop/host/preferences/notification
 import { DesktopUiNotificationsPreferences } from '../../desktop/host/preferences/notifications.mjs';
 import { bindUiTheme } from '../../desktop/host/preferences/theme-ipc.mjs';
 import { DesktopUiThemePreferences } from '../../desktop/host/preferences/theme.mjs';
-import { bindPairing, createWindow, focusWindow, loadWindow } from '../../desktop/host/lifecycle/window.mjs';
+import {
+  bindPairing,
+  createWindow,
+  focusWindow,
+  loadWindow,
+} from '../../desktop/host/lifecycle/window.mjs';
 import { createDesktopShortcuts } from '../../desktop/shortcuts.mjs';
 import {
   desktopBrowserCallSchema,
