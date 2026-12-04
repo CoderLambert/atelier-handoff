@@ -3,6 +3,7 @@
  * @implementation 协调 SDK 流、澄清、受控工具（含在线工作台探测）与子任务，将 Telegram 回复归属与运行终态一并保存。
  * @updated 2026-12-03T21:27:00+08:00
  */
+import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -208,7 +209,10 @@ export class AgentRunner implements Runner {
   ): Promise<void> {
     const signal = live.cancellation.signal;
     const native = run.executor === 'native-v1';
-    if (native && (run.mode !== 'edit' || run.agent || run.retryOf || process.platform !== 'linux'))
+    if (
+      native &&
+      (run.mode !== 'edit' || run.agent || run.retryOf || getPlatformCapabilities().os === 'other')
+    )
       throw new AppError('NATIVE_EXECUTION_UNAVAILABLE', '此运行不支持本机执行。', 409);
     const automaticApproval = run.approvalMode === 'automatic';
     const execCtx = resolveRunExecutionContext({ store: this.store, run, skills, native });

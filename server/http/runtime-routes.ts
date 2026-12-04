@@ -57,6 +57,7 @@ import { createSkillRoutes } from './skills/routes.js';
 import { createTerminalRoutes } from './terminal/routes.js';
 import { createTextEnhancementRoutes } from './text-enhancement-routes.js';
 import { createVoiceRoutes } from './voice-routes.js';
+import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import type { RouteHandler } from './types.js';
 
 export function buildRuntimeRoutes(deps: {
@@ -97,7 +98,7 @@ export function buildRuntimeRoutes(deps: {
   permissions: PermissionService;
 }): RouteHandler[] {
   const { store, files } = deps;
-  const desktopLinux = deps.desktopPaired && process.platform === 'linux';
+  const desktopNative = deps.desktopPaired && getPlatformCapabilities().os !== 'other';
   return [
     createScheduleTriggerRoutes(deps.schedules, deps.scheduleScheduler),
     createTerminalRoutes(deps.terminals, (id) => store.sideChats.get(id)?.promoted === false),
@@ -108,7 +109,7 @@ export function buildRuntimeRoutes(deps: {
       projects: deps.projects,
       gateway: deps.gateway,
       csrfToken: deps.csrfToken,
-      sideChatEnabled: desktopLinux,
+      sideChatEnabled: desktopNative,
     }),
     createEventRoutes(store, deps.streams),
     createSkillRoutes({
@@ -156,8 +157,8 @@ export function buildRuntimeRoutes(deps: {
       isShuttingDown: deps.isShuttingDown,
     }),
     deps.projectRoute,
-    createSessionDeletionRoutes(deps.deletion, desktopLinux),
-    ...(desktopLinux ? [createSideChatRoutes(createSideChats(deps))] : []),
+    createSessionDeletionRoutes(deps.deletion, desktopNative),
+    ...(desktopNative ? [createSideChatRoutes(createSideChats(deps))] : []),
     createSessionRoutes({
       store,
       lifecycle: deps.lifecycle,
@@ -168,9 +169,9 @@ export function buildRuntimeRoutes(deps: {
         store,
         createRun: deps.createRun,
         queue: deps.queue,
-        desktopPlan: desktopLinux,
+        desktopPlan: desktopNative,
       }),
-      commands: desktopLinux
+      commands: desktopNative
         ? createSessionCommandRoutes({ store, createRun: deps.createRun })
         : undefined,
       attachments: createAttachmentRoutes({

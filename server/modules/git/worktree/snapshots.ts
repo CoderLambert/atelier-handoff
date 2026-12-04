@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
+import { openReadOnly } from '#server/infra/platform/fs-safe.js';
 import { lstat, mkdir, open, readlink, symlink } from 'node:fs/promises';
 import { isAbsolute, join, sep } from 'node:path';
 import { z } from 'zod';
@@ -78,7 +79,7 @@ async function localFile(root: string, path: string, createParents: boolean) {
 }
 
 async function readRegular(path: string, limit: number, retainBytes = true) {
-  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  const handle = await openReadOnly(path, { noFollow: true, nonBlock: true });
   try {
     const before = await handle.stat({ bigint: true });
     if (!before.isFile() || before.nlink !== 1n || before.size > BigInt(limit)) throw unsupported();
@@ -352,7 +353,7 @@ export class WorktreeSnapshots {
         const handle = await open(target, 'wx', 0o600);
         try {
           await handle.writeFile(bytes);
-          await handle.chmod(file.mode);
+          if (process.platform !== 'win32') await handle.chmod(file.mode);
         } finally {
           await handle.close();
         }
