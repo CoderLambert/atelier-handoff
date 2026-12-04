@@ -1,8 +1,9 @@
 /**
  * @file 显示已绑定的 Git 项目和添加本地仓库的入口。
  * @implementation 用可访问对话框容纳项目列表、目录表单和错误反馈。
- * @updated 2026-11-29T00:00:00+08:00
+ * @updated 2026-12-04T06:00:00-06:00
  */
+import './git.css';
 import { useId } from 'react';
 import { Check, FolderOpen } from 'lucide-react';
 import { Button } from '@components/ui/button';

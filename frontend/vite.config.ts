@@ -1,7 +1,7 @@
 /**
  * @file 配置工作台前端开发服务器与构建。
  * @implementation 配置 React、Tailwind、模块别名和访问范围，将本机 API 的 HTTP 与 WebSocket 请求代理到运行时。
- * @updated 2026-11-26T04:17:21+08:00
+ * @updated 2026-12-04T06:00:00-06:00
  */
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
@@ -23,18 +23,46 @@ export default defineConfig(({ mode }) => {
       {
         name: 'atelier-bundle-guardrails',
         generateBundle(_options, bundle) {
-          const limits: Record<string, number> = {
+          const chunkLimits: Record<string, number> = {
             index: 480 * 1024,
             workspace: 300 * 1024,
           };
+          const cssLimits: Record<string, number> = {
+            index: 160 * 1024,
+            workspace: 30 * 1024,
+          };
+          const seenChunks = new Set<string>();
           for (const item of Object.values(bundle)) {
-            if (item.type !== 'chunk') continue;
-            const limit = limits[item.name];
-            if (!limit) continue;
-            const size = Buffer.byteLength(item.code, 'utf8');
-            if (size > limit) {
+            if (item.type === 'chunk') {
+              const limit = chunkLimits[item.name];
+              if (!limit) continue;
+              seenChunks.add(item.name);
+              const size = Buffer.byteLength(item.code, 'utf8');
+              if (size > limit) {
+                this.error(
+                  `Chunk "${item.name}" (${(size / 1024).toFixed(1)} kB) exceeds the ${(limit / 1024).toFixed(0)} kB budget. Check for accidental static imports of lazy panels or heavy libraries.`,
+                );
+              }
+            } else if (item.type === 'asset' && item.fileName.endsWith('.css')) {
+              const match = /^(?:assets\/)?([a-z0-9-]+)-[A-Za-z0-9_-]+\.css$/.exec(item.fileName);
+              const base = match?.[1];
+              const limit = base ? cssLimits[base] : undefined;
+              if (!limit) continue;
+              const size =
+                typeof item.source === 'string'
+                  ? Buffer.byteLength(item.source, 'utf8')
+                  : item.source.byteLength;
+              if (size > limit) {
+                this.error(
+                  `Stylesheet "${item.fileName}" (${(size / 1024).toFixed(1)} kB) exceeds the ${(limit / 1024).toFixed(0)} kB budget. Keep feature stylesheets inside lazy chunks.`,
+                );
+              }
+            }
+          }
+          for (const name of Object.keys(chunkLimits)) {
+            if (!seenChunks.has(name)) {
               this.error(
-                `Chunk "${item.name}" (${(size / 1024).toFixed(1)} kB) exceeds the ${(limit / 1024).toFixed(0)} kB budget. Check for accidental static imports of lazy panels or heavy libraries.`,
+                `Expected chunk "${name}" was not emitted in bundle; verify codeSplitting and guardrail targets.`,
               );
             }
           }

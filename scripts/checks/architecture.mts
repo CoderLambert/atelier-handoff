@@ -1,10 +1,10 @@
 /**
  * @file 检查项目架构规则、共享动作注册完整性与源码边界。
  * @implementation 验证规则引用、路径范围与源码扩展名，校验 shared/actions 领域文件聚合、ID/词条/中英文工具描述及 inputShape 参数描述，并执行导入与数据库边界检查。
- * @updated 2026-12-04T14:25:00+08:00
+ * @updated 2026-12-04T05:50:00-06:00
  */
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { access, readdir, readFile } from 'node:fs/promises';
 import { matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseDocument } from 'yaml';
@@ -30,8 +30,8 @@ const rules = {
   database: [
     'server/store.ts',
     'server/modules/sessions/get-session-snapshot.ts',
-    'server/db/schema/sessions.ts',
-    'server/db/migrations/0001.sql',
+    'server/db/schema/channels.ts',
+    'server/db/migrations/0006-session-snapshot-indexes.sql',
   ],
   api: ['server/app.ts', 'shared/types.ts', 'frontend/src/api/client.ts'],
   state: [
@@ -39,7 +39,7 @@ const rules = {
     'frontend/src/app/store.ts',
     'frontend/src/use-query/agents/use-agents.ts',
     'server/store.ts',
-    'server/modules/runs/live-turn-coordinator.ts',
+    'server/modules/runs/run-process-owner.ts',
   ],
   features: [
     'frontend/src/features/extensions/editor.tsx',
@@ -185,6 +185,7 @@ async function main() {
     assert.equal(doc.errors.length, 0, `Invalid YAML in ${path}`);
     const { paths } = scope.parse(doc.toJS());
     for (const example of examples) {
+      await access(resolve(defaultRoot, example));
       assert.ok(
         paths.some((pattern) => matchesGlob(example, pattern)),
         `${path} does not cover ${example}`,

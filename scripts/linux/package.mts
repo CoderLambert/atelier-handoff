@@ -2,7 +2,7 @@
 /**
  * @file 构建 Linux x64 应用发布包。
  * @implementation 构建桌面与运行时，校验钥匙环和其他原生绑定、迁移、依赖许可证与发行工件完整性。
- * @updated 2026-11-29T02:06:38+08:00
+ * @updated 2026-12-04T05:50:00-06:00
  */
 // Linux x64/glibc only: build the production frontend, then run with tsx.
 // Uses installed runtimes and one pinned RTK archive/cache; no dependency installs, root, or git.
@@ -210,6 +210,7 @@ const manifestSchema = z.looseObject({
   os: z.array(z.string()).optional(),
   cpu: z.array(z.string()).optional(),
   libc: z.array(z.string()).optional(),
+  imports: z.record(z.string(), z.string()).optional(),
   claudeCodeVersion: z.string().optional(),
 });
 type Manifest = z.infer<typeof manifestSchema>;
@@ -769,10 +770,9 @@ async function packageRelease(work: string): Promise<string[]> {
     name: `${project.name}-runtime`,
     version: project.version,
     type: 'module',
-    imports: {
-      '#server/*': './server/*',
-      '#shared/*': './shared/*',
-    },
+    imports: Object.fromEntries(
+      Object.entries(project.imports ?? {}).filter(([key]) => !key.startsWith('#desktop/')),
+    ),
     dependencies: Object.fromEntries(
       runtimeRoots.map((name) => [name, requirePackage(releasePackages, name).manifest.version]),
     ),

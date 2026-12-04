@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航、表驱动打开路由与焦点。
  * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
- * @updated 2026-12-03T21:19:00+08:00
+ * @updated 2026-12-04T06:00:00-06:00
  */
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
@@ -19,6 +19,7 @@ import { planPreviewIdentity, type OpenPlanPreview } from '@features/chat';
 import type { SideChatAnchorIntent } from '@features/side-chat';
 import type { TerminalLaunchIntent } from '@features/terminal';
 import { useTerminalCapabilities } from '@/use-query/terminal/use-terminal-capabilities';
+import { notifyTerminalRuntime } from '@/use-query/terminal/runtime-lifecycle';
 import { actions, useAppDispatch, useWorkspace, type View } from '../store';
 import { resolveNextGitBoardRequest, type GitPanelRequest } from './git-board-request';
 import { panelLocation, type RoutePanel } from './panel-location';
@@ -81,9 +82,7 @@ export function useWorkspacePanel({
   const runtimeId = capabilities.data?.runtimeId;
   useEffect(() => {
     if (!runtimeId) return;
-    void import('@features/terminal').then(({ activateTerminalRuntime }) =>
-      activateTerminalRuntime(runtimeId),
-    );
+    notifyTerminalRuntime(runtimeId);
   }, [runtimeId]);
   useEffect(() => {
     setTerminalLaunch(undefined);

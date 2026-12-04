@@ -53,7 +53,7 @@
 
 - **防止懒加载失效（`[INEFFECTIVE_DYNAMIC_IMPORT]`）**：
   - 凡是在 `frontend/src/app/panels/registry.ts` 中通过 `() => import(...)` 懒加载的功能面板（如 `terminal`、`git`、`side-chat`、`schedules`、`browser`），`frontend/src/app/` 与其他常驻模块**严禁静态值导入**该 feature 的重型入口（`import type` 除外）。
-  - 若主外壳只需要在特定时机触发某个面板的运行时函数（如 `activateTerminalRuntime`），使用动态 `void import('@features/terminal').then(...)`。
+  - 若主外壳只需要在特定时机同步轻量运行时状态（如 `runtimeId` 变更通知），应将其抽离到不依赖重型库的轻量契约/总线模块（如 `@/use-query/terminal/runtime-lifecycle`），由懒加载面板在真正挂载时订阅，禁止在首屏 `useEffect` 中无条件 `import()` 重型面板。
   - 若某个 feature 根 `index.tsx` 同时暴露轻量纯函数（如 `repository-preference`）与重型 UI 主体（如 `GitBoard`），必须在根入口内部用 `React.lazy(() => import('./board'))` 隔离重型主体，防止轻量调用把数百 kB 的业务 UI 与解析库（如 `yaml`、`diff`）拖进 `workspace` 主包。
 - **保持主包体积可控**：
   - 第三方稳定框架统一通过 `frontend/vite.config.ts` 的 `rolldownOptions.output.codeSplitting.groups` 分包；业务代码改动后留意 `npm run desktop:build` 输出，确保 `index` 与 `workspace` 均保持在 500 kB 以下且无 `[INEFFECTIVE_DYNAMIC_IMPORT]` 警告。
@@ -89,7 +89,7 @@ npm run check:headers -- --base origin/main
 npm run desktop:build
 
 # 5. 相关后端与前端单元测试（CI 会跑完整 npm test 与 Electron Terminal 冒烟）
-npx tsx --test tests/architecture-boundaries.test.ts tests/database-boundaries.test.ts
+npx tsx --test tests/architecture-boundaries.test.ts tests/database-boundaries.test.ts tests/attachment-document-reader.test.ts tests/session-fork-sdk.test.ts
 npm run test:frontend
 ```
 
