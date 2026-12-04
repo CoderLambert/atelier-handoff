@@ -1,7 +1,7 @@
 /**
  * @file 跨平台执行前端 Node 单元测试。
- * @implementation 注入 TSX_TSCONFIG_PATH 与 CSS 空钩子，兼容 Windows cmd/PowerShell、macOS 与 Linux。
- * @updated 2026-12-04T23:21:00+08:00
+ * @implementation 注入 TSX_TSCONFIG_PATH 与 CSS 空钩子，默认限制并发避免高核机器下 esbuild/Chromium 争抢，兼容 Windows cmd/PowerShell、macOS 与 Linux。
+ * @updated 2026-12-05T00:13:00+08:00
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -45,6 +45,10 @@ if (!hasExplicitTargets && matchedFiles.length === 0) {
   throw new Error('No frontend test files matched.');
 }
 
+const hasExplicitConcurrency = extraArgs.some(
+  (arg) => arg === '--test-concurrency' || arg.startsWith('--test-concurrency='),
+);
+
 const result = spawnSync(
   process.execPath,
   [
@@ -53,6 +57,7 @@ const result = spawnSync(
     '--import',
     './scripts/test-css-hook.mts',
     '--test',
+    ...(hasExplicitConcurrency ? [] : ['--test-concurrency=4']),
     ...extraArgs,
     ...matchedFiles,
   ],
