@@ -13,6 +13,7 @@
 | `desktop/channels/` | 多渠道通用编排层 | 跨渠道通用模块（`channel-manager.mts`、`channels-ipc.mts`、`config-store.mts`、`secret-store.mts`、`pairing-guard.mts`、`session-router.mts`、`remote-rebuild.mts`、`runtime-error.mts`、`server-client.mts`、`server-client-types.mts`、`types.mts`） | 任何单一外部渠道（Telegram / Slack / 飞书等）的适配器、命令、投递、格式化、审批、端点客户端或专属类型 |
 | `desktop/host/` | Electron 主进程宿主能力层 | 跨子域共享基础设施（`i18n.mts`、`credential-store.mts`） | 任何具体业务域的 `ipc.mts`、`service.mts`、窗口/托盘/偏好/系统能力 |
 | `frontend/src/app/` | 应用顶层外壳与全局状态 | 全局 Store、事件、草稿、导航注册与项目壳（`store.ts`、`types.ts`、`events.ts`、`drafts.ts`、`navigation-registry.ts`、`navigation-registry.test.ts`、`projects.tsx`，根下源文件 ≤ 8 个） | 任何具体 UI 区域组件、区域样式表、区域 Hook、状态机或数据模型 |
+| `server/modules/channels/` | 服务端多渠道通用路由层 | 跨渠道通用模块（`deletion-participant.ts`、`mobile-approvals.ts`、`queue-route.ts`、`route-session.ts`、`session-routing.ts`、`voice-transcribe.ts`） | 任何单一外部渠道（Telegram 等）的收发、批处理、回复解析或专属类型 |
 
 ### 2. 新代码接入与建桶触发规则
 

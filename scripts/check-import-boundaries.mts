@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及关键文件行数上限。
- * @updated 2026-12-04T14:20:00+08:00
+ * @updated 2026-12-04T14:45:00+08:00
  */
 import { readdir, readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
@@ -41,6 +41,9 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/agent.ts': 790,
   'server/skill-package-execution.ts': 320,
   'server/modules/terminal/manager.ts': 680,
+  'server/gateway-search.ts': 60,
+  'server/modules/search/hosted.ts': 40,
+  'server/modules/search/router.ts': 500,
   'server/modules/git/development-worktrees.ts': 600,
   'server/modules/git/commit-journal.ts': 560,
   'desktop/browser/controller.mts': 700,
