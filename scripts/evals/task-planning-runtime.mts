@@ -15,9 +15,9 @@ import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { z } from 'zod';
-import { acceptanceReceipt } from '../shared/run/acceptance.js';
-import { gatewayModelSchema, reasoningEfforts } from '../shared/models.js';
-import { snapshot, writeFixture } from './harness-eval.mjs';
+import { acceptanceReceipt } from '../../shared/run/acceptance.js';
+import { gatewayModelSchema, reasoningEfforts } from '../../shared/models.js';
+import { snapshot, writeFixture } from './harness.mjs';
 import {
   gradeDelivery,
   gradePlan,
@@ -25,16 +25,16 @@ import {
   taskIds,
   type Delivery,
   type TaskId,
-} from './task-plan-eval-cases.mjs';
-import { verifyHtml } from './task-plan-eval.mjs';
-import type { createApp } from '../server/app.js';
+} from './task-plan-cases.mjs';
+import { verifyHtml } from './task-plan.mjs';
+import type { createApp } from '../../server/app.js';
 
 const [baselinePath, resultsPath, taskList] = process.argv.slice(2);
 assert.ok(
   baselinePath && resultsPath,
-  'Usage: node --import tsx scripts/task-planning-runtime-eval.mts BASELINE_WORKTREE NEW_OUTPUT_DIR [comma-separated tasks]',
+  'Usage: node --import tsx scripts/evals/task-planning-runtime.mts BASELINE_WORKTREE NEW_OUTPUT_DIR [comma-separated tasks]',
 );
-const candidate = resolve(import.meta.dirname, '..');
+const candidate = resolve(import.meta.dirname, '../..');
 const baseline = resolve(baselinePath);
 assert.notEqual(candidate, baseline);
 const out = resolve(resultsPath);

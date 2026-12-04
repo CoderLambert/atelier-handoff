@@ -12,7 +12,7 @@ import { parse } from '@babel/parser';
 import * as t from '@babel/types';
 import { z } from 'zod';
 
-const root = fileURLToPath(new URL('../frontend/src/', import.meta.url));
+const root = fileURLToPath(new URL('../../frontend/src/', import.meta.url));
 const budget = z.record(z.string(), z.array(z.string()));
 const oldSites: Record<string, string[]> = {};
 const errors: string[] = [];

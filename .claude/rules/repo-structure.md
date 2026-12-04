@@ -6,7 +6,7 @@
 
 ### 1. 已完成目录定位与根目录白名单（已纳入机械门禁）
 
-以下目录的根目录受 `scripts/check-import-boundaries.mts` 中的 `ROOT_FILE_ALLOWLIST` 强制看护，新增未列入白名单的平铺文件将直接触发 `npm run check:architecture` 失败：
+以下目录的根目录受 `scripts/checks/import-boundaries.mts` 中的 `ROOT_FILE_ALLOWLIST` 强制看护，新增未列入白名单的平铺文件将直接触发 `npm run check:architecture` 失败：
 
 | 目录                                | 定位                              | 根目录仅允许存在                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | 严禁放入根目录                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -45,7 +45,7 @@
 
 ### 2. 触发文件拆分的量化红线
 
-- **行数上限**：新写或重构的业务模块目标控制在 **350–400 行以内**；单方法/单组件逻辑过长（如单函数 > 120 行）时优先按子职责拆出独立模块，并视情况将核心入口加入 `scripts/check-import-boundaries.mts` 的 `FILE_LINE_LIMITS`。
+- **行数上限**：新写或重构的业务模块目标控制在 **350–400 行以内**；单方法/单组件逻辑过长（如单函数 > 120 行）时优先按子职责拆出独立模块，并视情况将核心入口加入 `scripts/checks/import-boundaries.mts` 的 `FILE_LINE_LIMITS`。
 - **非业务逻辑剥离红线**：当业务主模块内出现以下任一情况，必须立刻抽离到同目录对应分层文件：
   - 局部 `interface` / `type` / Zod schema 超过 **3 个**（或累计超过 **40 行**）→ 抽至 `types.*` / `*-types.*`。
   - 纯辅助函数（格式化、编解码、过滤排序、错误映射、常量表）超过 **2 个**（或累计超过 **40 行**）→ 抽至 `helpers.*` / `*-codec.*` / `format.*`。
@@ -61,9 +61,9 @@
 
 1. **结构归位与逻辑拆解分提交**：大规模整理目录时，先做 **Phase A（纯 `git mv` + 改路径，零业务改动）** 保留 Git 重命名历史，门禁通过后再做 **Phase B（大文件内部拆解）**。
 2. **排查 `tsc` 无法捕获的硬编码路径**：移动或重命名文件前，必须全局检索以下位置：
-   - 架构与检查配置：`scripts/check-import-boundaries.mts`（`FILE_LINE_LIMITS`、`ROOT_FILE_ALLOWLIST`）、`scripts/check-architecture.mts`、`scripts/i18n-exceptions.json`。
+   - 架构与检查配置：`scripts/checks/import-boundaries.mts`（`FILE_LINE_LIMITS`、`ROOT_FILE_ALLOWLIST`）、`scripts/checks/architecture.mts`、`scripts/checks/i18n-exceptions.json`。
    - 规则与测试配置：`.claude/rules/*.md`（`paths` glob 与正文路径）、`AGENTS.md`、`package.json`（`test:frontend` glob）、`frontend/src/styles.css`。
-   - **字符串内路径与扫描数组**：`scripts/*smoke*.mts`（如 `sidebar-smoke.mts` 虚拟入口）、`tests/` 中的 esbuild 入口字符串（如 `telegram-bundle.test.ts`）、`frontend/src/features/inspector/workspace-panels.test.ts`（虚拟 import、`@import` 与 Tailwind `readFileSync` 扫描数组）。
+   - **字符串内路径与扫描数组**：`scripts/smoke/*.mts`（如 `scripts/smoke/sidebar.mts` 虚拟入口）、`tests/` 中的 esbuild 入口字符串（如 `telegram-bundle.test.ts`）、`frontend/src/features/inspector/workspace-panels.test.ts`（虚拟 import、`@import` 与 Tailwind `readFileSync` 扫描数组）。
 3. **验证防漏 3 步**：
    - 校验文件头时使用 `npm run check:headers -- --base <基线提交>`（无参数默认只检 `git diff --cached`，未暂存会静默跳过）。
    - 文件拆分后顺手用 `tsc --noUnusedLocals --noEmit` 排查并清理拆分残留的未使用导入。

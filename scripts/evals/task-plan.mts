@@ -14,8 +14,8 @@ import { z } from 'zod';
 import {
   buildTaskPlanGuidance,
   taskPlanToolDescription,
-} from '../server/modules/runs/task-plan-guidance.js';
-import { snapshot, writeFixture } from './harness-eval.mjs';
+} from '../../server/modules/runs/task-plan-guidance.js';
+import { snapshot, writeFixture } from './harness.mjs';
 import {
   deliverySchema,
   failedHtml,
@@ -26,7 +26,7 @@ import {
   planSchema,
   taskIds,
   type Checks,
-} from './task-plan-eval-cases.mjs';
+} from './task-plan-cases.mjs';
 
 const exec = promisify(execFile);
 const gateway = 'http://127.0.0.1:11434';
@@ -196,7 +196,7 @@ async function main() {
   });
   if (values.help || (!values.run && !values.list)) {
     console.log(
-      'Usage: node --import tsx scripts/task-plan-eval.mts --run [--model ID] [--tasks LIST] [--seed N] [--repeats N] [--out NEW_DIR] [--chromium PATH]\nUse --list to see the tasks. Inference is opt-in and only uses installed models on local Ollama.',
+      'Usage: node --import tsx scripts/evals/task-plan.mts --run [--model ID] [--tasks LIST] [--seed N] [--repeats N] [--out NEW_DIR] [--chromium PATH]\nUse --list to see the tasks. Inference is opt-in and only uses installed models on local Ollama.',
     );
     return;
   }

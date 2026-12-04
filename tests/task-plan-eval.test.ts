@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { containsHtmlFacts, gradeDelivery, gradePlan } from '../scripts/task-plan-eval-cases.mjs';
+import { containsHtmlFacts, gradeDelivery, gradePlan } from '../scripts/evals/task-plan-cases.mjs';
 
 test('an HTML plan names checks for all required scenarios before delivery', () => {
   const plan = {

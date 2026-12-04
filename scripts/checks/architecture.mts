@@ -9,11 +9,11 @@ import { matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
-import type { WorkbenchActionDefinition } from '../shared/actions/types.js';
-import { checkImportBoundaries } from './check-import-boundaries.mjs';
-import { checkDatabaseBoundaries } from './check-database-boundaries.mjs';
+import type { WorkbenchActionDefinition } from '../../shared/actions/types.js';
+import { checkImportBoundaries } from './import-boundaries.mjs';
+import { checkDatabaseBoundaries } from './database-boundaries.mjs';
 
-const defaultRoot = fileURLToPath(new URL('../', import.meta.url));
+const defaultRoot = fileURLToPath(new URL('../../', import.meta.url));
 const rules = {
   frontend: ['frontend/src/app/workspace/workspace.tsx', 'packages/markdown/src/index.tsx'],
   'component-ui': [

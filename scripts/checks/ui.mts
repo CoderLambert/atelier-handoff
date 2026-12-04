@@ -229,7 +229,7 @@ if (process.argv.includes('--self-test')) {
   assert.equal(checkCss('.meta { font-size: 11.5px; }', 'feature.css')[0]?.rule, 'raw-font-size');
   assert.equal(checkCss('.meta { color: var(--muted); }', 'feature.css')[0]?.rule, 'legacy-token');
 } else {
-  const root = fileURLToPath(new URL('../frontend/src/', import.meta.url));
+  const root = fileURLToPath(new URL('../../frontend/src/', import.meta.url));
   const errors: string[] = [];
   for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || !/\.(tsx?|css)$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name))

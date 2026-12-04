@@ -27,17 +27,17 @@
     "desktop": "node --import tsx scripts/run-desktop.mts",
     "desktop:update-local": "node --import tsx scripts/linux/update-local.mts",
     "desktop:build": "npm run check:desktop && npm run build:desktop && npm run build -- --no-emptyOutDir",
-    "check:architecture": "tsx scripts/check-architecture.mts",
+    "check:architecture": "tsx scripts/checks/architecture.mts",
     "check:desktop": "tsc -p tsconfig.desktop.json",
     "check:tools": "tsc -p tsconfig.tools.json",
     "build:desktop": "tsx scripts/build-desktop.mts",
     "package:linux": "tsx scripts/linux/package.mts",
     "prepackage:linux": "npm run check && npm run build",
     "smoke:linux": "tsx scripts/smoke/linux.mts",
-    "check:query": "tsx scripts/check-query-boundaries.mts",
-    "check:i18n": "tsx scripts/check-i18n.mts",
-    "check:ui": "tsx scripts/check-ui.mts --self-test && tsx scripts/check-ui.mts",
-    "check:headers": "tsx scripts/check-file-headers.mts"
+    "check:query": "tsx scripts/checks/query-boundaries.mts",
+    "check:i18n": "tsx scripts/checks/i18n.mts",
+    "check:ui": "tsx scripts/checks/ui.mts --self-test && tsx scripts/checks/ui.mts",
+    "check:headers": "tsx scripts/checks/file-headers.mts"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.93",

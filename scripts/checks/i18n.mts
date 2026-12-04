@@ -233,8 +233,8 @@ const exceptionSchema = z.array(
 );
 
 async function main() {
-  const { catalogs } = await import('../shared/i18n/index.js');
-  const root = fileURLToPath(new URL('../', import.meta.url));
+  const { catalogs } = await import('../../shared/i18n/index.js');
+  const root = fileURLToPath(new URL('../../', import.meta.url));
   const problems = Object.entries(catalogs).flatMap(([namespace, catalog]) =>
     checkCatalog(catalog).map((error) => `shared/i18n/catalogs/${namespace}.ts: ${error}`),
   );

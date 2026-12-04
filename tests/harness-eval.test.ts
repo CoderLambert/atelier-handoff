@@ -25,11 +25,11 @@ import {
   verifyEdit,
   writeFixture,
   type Observation,
-} from '../scripts/harness-eval.mjs';
+} from '../scripts/evals/harness.mjs';
 
 const exec = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
-const script = join(root, 'scripts/harness-eval.mts');
+const script = join(root, 'scripts/evals/harness.mts');
 const loader = join(root, 'node_modules/tsx/dist/loader.mjs');
 function observation(patch: Partial<Observation> = {}): Observation {
   return {

@@ -125,7 +125,7 @@ export function unexpectedSites(
 export async function checkDatabaseBoundaries(root: string) {
   const baseline = z
     .record(z.string(), z.array(z.string()))
-    .parse(JSON.parse(await readFile(join(root, 'scripts/database-legacy.json'), 'utf8')));
+    .parse(JSON.parse(await readFile(join(root, 'scripts/checks/database-legacy.json'), 'utf8')));
   // New exceptions live separately from the shrinking legacy inventory.
   const exceptions = z
     .array(
@@ -138,7 +138,9 @@ export async function checkDatabaseBoundaries(root: string) {
         test: z.string().regex(/^tests\/[\w/-]+\.test\.ts$/),
       }),
     )
-    .parse(JSON.parse(await readFile(join(root, 'scripts/database-exceptions.json'), 'utf8')));
+    .parse(
+      JSON.parse(await readFile(join(root, 'scripts/checks/database-exceptions.json'), 'utf8')),
+    );
   for (const item of exceptions) {
     await Promise.all([readFile(join(root, item.decision)), readFile(join(root, item.test))]);
     (baseline[item.file] ??= []).push(item.key);

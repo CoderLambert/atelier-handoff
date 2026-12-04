@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
 import { createServer, transformWithOxc } from 'vite';
 
 // This fixture has no runtime: all sessions and query data exist only in its browser context.
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const fixture = `
 import React, { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';

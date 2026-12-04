@@ -27,7 +27,7 @@ export type TaskId = (typeof taskIds)[number];
 const driverSchema = z.enum(drivers);
 const taskSchema = z.enum(taskIds);
 const effortSchema = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
-const source = fileURLToPath(new URL('../', import.meta.url));
+const source = fileURLToPath(new URL('../../', import.meta.url));
 const script = fileURLToPath(import.meta.url);
 const exec = promisify(execFile);
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -97,7 +97,10 @@ export function makeFixture(task: TaskId, seed: string): Fixture {
   };
 }
 
-export async function writeFixture(project: string, fixture: Pick<Fixture, 'files'>): Promise<void> {
+export async function writeFixture(
+  project: string,
+  fixture: Pick<Fixture, 'files'>,
+): Promise<void> {
   await mkdir(project, { recursive: true });
   for (const [name, content] of Object.entries(fixture.files)) {
     await mkdir(dirname(join(project, name)), { recursive: true });
@@ -622,7 +625,7 @@ async function runAtelier(
   project: string,
   result: Observation,
 ): Promise<Observation> {
-  const { createApp } = await import('../server/app.js');
+  const { createApp } = await import('../../server/app.js');
   const pairing = randomBytes(32).toString('hex');
   const app = await createApp({
     root: source,
@@ -1044,7 +1047,7 @@ export function parseOptions(args: string[]) {
 }
 
 const help = `Cross-task harness evaluation (opt-in; no inference by default)
-Usage: node --import tsx scripts/harness-eval.mts [mode] [options]
+Usage: node --import tsx scripts/evals/harness.mts [mode] [options]
   --list                    List the held-out task categories
   --dry-run                 Print the plan; no files, gateway requests or processes
   --offline                 Synthetic adapter + real local graders; zero inference
