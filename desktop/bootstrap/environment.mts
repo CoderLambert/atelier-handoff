@@ -1,15 +1,17 @@
 /**
- * @file 解析桌面端运行根目录、数据目录、Chromium Profile 隔离路径、内嵌工具资源及系统代理。
- * @implementation 负责开发态与打包态路径解析、迁移模式临时 Profile 创建与清理注册，以及 Electron 默认会话代理探测。
- * @updated 2026-12-04T15:10:00+08:00
+ * @file 解析桌面端运行根目录、数据目录、Chromium Profile 隔离路径、三端宿主环境补全及系统代理。
+ * @implementation 负责开发态与打包态路径解析、macOS login-shell PATH 补全、Windows Git Bash 注入与 AppUserModelId 设置。
+ * @updated 2026-12-04T20:05:00+08:00
  */
 import { app, session } from 'electron';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rtkRelease } from '#shared/rtk/builtin-rtk.js';
 import { parseElectronProxyString } from '#shared/providers/proxy-env.js';
+import { hydrateWindowsGitBashEnv } from './windows-git-bash.mjs';
 
 export interface DesktopEnvironment {
   readonly here: string;
@@ -22,12 +24,74 @@ export interface DesktopEnvironment {
   readonly rtkBinary?: string;
 }
 
+const MACOS_ENV_MARKER = '__ATELIER_LOGIN_ENV__';
+const MACOS_ENV_ALLOWLIST = new Set([
+  'PATH',
+  'LANG',
+  'LC_ALL',
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'ALL_PROXY',
+  'NO_PROXY',
+  'http_proxy',
+  'https_proxy',
+  'all_proxy',
+  'no_proxy',
+]);
+
+export function hydrateMacOsLoginShellEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  packaged: boolean = app.isPackaged,
+): void {
+  if (process.platform !== 'darwin') return;
+  const currentPath = env.PATH ?? '';
+  const hasUserBins =
+    currentPath.includes('/opt/homebrew/bin') || currentPath.includes('/usr/local/bin');
+  if (!packaged && hasUserBins) return;
+
+  const shell = env.SHELL && isAbsolute(env.SHELL) ? env.SHELL : '/bin/zsh';
+  try {
+    const result = spawnSync(shell, ['-ilc', `printf "${MACOS_ENV_MARKER}"; env -0`], {
+      encoding: 'utf8',
+      timeout: 3000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    if (result.status === 0 && typeof result.stdout === 'string') {
+      const markerIdx = result.stdout.indexOf(MACOS_ENV_MARKER);
+      if (markerIdx >= 0) {
+        const payload = result.stdout.slice(markerIdx + MACOS_ENV_MARKER.length);
+        for (const entry of payload.split('\0')) {
+          const eq = entry.indexOf('=');
+          if (eq <= 0) continue;
+          const key = entry.slice(0, eq);
+          const value = entry.slice(eq + 1);
+          if (MACOS_ENV_ALLOWLIST.has(key) && value) {
+            env[key] = value;
+          }
+        }
+        return;
+      }
+    }
+  } catch {
+    // Fall back to standard Homebrew/local paths without blocking startup.
+  }
+  const fallback = ['/opt/homebrew/bin', '/usr/local/bin', currentPath].filter(Boolean);
+  env.PATH = [...new Set(fallback.join(':').split(':').filter(Boolean))].join(':');
+}
+
 export function requireAbsolutePath(value: string, name: string): string {
   if (!isAbsolute(value)) throw new Error(`${name} must be an absolute path.`);
   return value;
 }
 
 export function bootstrapDesktopEnvironment(entryMetaUrl: string): DesktopEnvironment {
+  if (process.platform === 'darwin') {
+    hydrateMacOsLoginShellEnv(process.env, app.isPackaged);
+  } else if (process.platform === 'win32') {
+    app.setAppUserModelId('app.atelier.desktop');
+    hydrateWindowsGitBashEnv(process.env);
+  }
+
   const here = dirname(fileURLToPath(entryMetaUrl));
   const developmentLauncher = !app.isPackaged && process.env.ATELIER_DEV_LAUNCH === '1';
   // The development bundle lives in dist/desktop; source execution lives in desktop.
@@ -75,7 +139,7 @@ export function bootstrapDesktopEnvironment(entryMetaUrl: string): DesktopEnviro
 
   const resources = app.isPackaged
     ? process.resourcesPath
-    : join(root, 'dist', 'linux', 'atelier', 'resources');
+    : join(root, 'dist', process.platform, 'atelier', 'resources');
   const shuntCandidate = join(resources, 'shunt', 'shunt');
   const shuntBinary =
     process.platform === 'linux' && !process.env.ATELIER_GATEWAY && existsSync(shuntCandidate)

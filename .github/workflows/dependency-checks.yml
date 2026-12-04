@@ -85,3 +85,67 @@ jobs:
           path: ${{ runner.temp }}/terminal-evidence/
           if-no-files-found: ignore
           retention-days: 7
+
+  cross-platform-checks:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64 checks
+            os: macos-15
+            shell: bash
+          - name: Windows x64 checks
+            os: windows-2022
+            shell: pwsh
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.21.0"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Check types and source boundaries
+        run: npm run check
+
+      - name: Run cross-platform platform and sandbox unit tests
+        run: npx tsx --test tests/platform-primitives.test.ts tests/macos-seatbelt.test.ts tests/desktop-tray.test.ts tests/architecture-boundaries.test.ts
+
+      - name: Verify macOS Seatbelt command sandbox probe
+        if: ${{ runner.os == 'macOS' }}
+        shell: bash
+        run: |
+          node --import tsx --input-type=module -e '
+            import { commandsAvailable, commandSandboxCapabilities } from "./server/infra/tools/commands.ts";
+            const caps = commandSandboxCapabilities();
+            if (caps.backend !== "macos-seatbelt" || !commandsAvailable()) {
+              throw new Error("macOS Seatbelt sandbox probe failed: " + JSON.stringify(caps));
+            }
+          '
+
+      - name: Verify Windows fail-closed command sandbox and named-pipe IPC
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          node --import tsx --input-type=module -e '
+            import { commandsAvailable } from "./server/infra/tools/commands.ts";
+            import { getPlatformCapabilities } from "./server/infra/platform/capabilities.ts";
+            if (commandsAvailable()) throw new Error("Windows command sandbox must stay fail-closed");
+            if (getPlatformCapabilities().ipcTransport !== "named-pipe") throw new Error("Expected named-pipe IPC on Windows");
+          '
+
+      - name: Build frontend and desktop
+        run: |
+          npm run build
+          npm run build:desktop

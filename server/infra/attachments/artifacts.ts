@@ -38,6 +38,8 @@ import {
   type ToolCall,
 } from '#shared/types.js';
 import { Store } from '#server/store.js';
+import { openReadOnly } from '#server/infra/platform/fs-safe.js';
+import { pathsEqual } from '#server/infra/platform/path.js';
 import { fingerprint, mimeFor, resolveProjectPath, safeName, textExtensions } from './files.js';
 import {
   deleteSessionOwnedFiles,
@@ -50,31 +52,45 @@ const MAX_PDF_ARTIFACT = 16 * 1024 * 1024;
 async function readOutputFile(root: string, path: string, limit: number): Promise<Buffer> {
   const target = await resolveProjectPath(root, path);
   const parts = relative(root, target).split(sep);
-  const directoryFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_DIRECTORY;
   let directory;
   let handle;
   try {
-    directory = await open(root, directoryFlags);
-    const rootStat = await directory.stat();
-    const expectedRoot = await lstat(root);
-    if (
-      (await realpath(root)) !== root ||
-      !expectedRoot.isDirectory() ||
-      rootStat.dev !== expectedRoot.dev ||
-      rootStat.ino !== expectedRoot.ino
-    )
-      throw new AppError('PATH_DENIED', '成果输出目录已改变。', 403);
-    // Resolve one component at a time from an open directory. The scratch writer can
-    // replace names concurrently; O_NOFOLLOW alone only protects the final component.
-    for (const part of parts.slice(0, -1)) {
-      const next = await open(`/proc/self/fd/${directory.fd}/${part}`, directoryFlags);
-      await directory.close();
-      directory = next;
+    if (process.platform === 'linux') {
+      const directoryFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_DIRECTORY;
+      directory = await open(root, directoryFlags);
+      const rootStat = await directory.stat();
+      const expectedRoot = await lstat(root);
+      if (
+        !pathsEqual(await realpath(root), root) ||
+        !expectedRoot.isDirectory() ||
+        rootStat.dev !== expectedRoot.dev ||
+        rootStat.ino !== expectedRoot.ino
+      )
+        throw new AppError('PATH_DENIED', '成果输出目录已改变。', 403);
+      // Resolve one component at a time from an open directory. The scratch writer can
+      // replace names concurrently; O_NOFOLLOW alone only protects the final component.
+      for (const part of parts.slice(0, -1)) {
+        const next = await open(`/proc/self/fd/${directory.fd}/${part}`, directoryFlags);
+        await directory.close();
+        directory = next;
+      }
+      handle = await open(
+        `/proc/self/fd/${directory.fd}/${parts.at(-1)!}`,
+        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+      );
+    } else {
+      const expectedRoot = await lstat(root);
+      if (!pathsEqual(await realpath(root), root) || !expectedRoot.isDirectory())
+        throw new AppError('PATH_DENIED', '成果输出目录已改变。', 403);
+      let cursor = root;
+      for (const part of parts.slice(0, -1)) {
+        cursor = join(cursor, part);
+        const segStat = await lstat(cursor);
+        if (segStat.isSymbolicLink() || !segStat.isDirectory())
+          throw new AppError('PATH_DENIED', '成果路径包含链接或非目录。', 403);
+      }
+      handle = await openReadOnly(target, { noFollow: true, nonBlock: true });
     }
-    handle = await open(
-      `/proc/self/fd/${directory.fd}/${parts.at(-1)!}`,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    );
     const before = await handle.stat({ bigint: true });
     if (!before.isFile() || before.nlink !== 1n)
       throw new AppError('PATH_DENIED', '成果必须是没有链接的普通文件。', 403);

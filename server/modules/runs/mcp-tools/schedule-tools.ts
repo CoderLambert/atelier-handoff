@@ -61,7 +61,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
     ),
     custom(
       'create_scheduled_task',
-      'Create a durable scheduled or on-demand (timing.kind="manual") automation task in the current project. Set executorKind="script" to create a zero-AI Bash command/script task (prompt holds the Bash script). Note: script tasks run directly in the host user\'s login Bash environment (scriptEnvPolicy="host_inherit"), NOT inside run_command\'s bubblewrap sandbox, so host utilities (such as systemctl/systemd, git credentials, and local CLIs) are available when the schedule fires—do not assume sandbox run_command restrictions apply to scheduled scripts. Creating a script task or an edit + automatic AI task requires explicit manual user approval.',
+      'Create a durable scheduled or on-demand (timing.kind="manual") automation task in the current project. Set executorKind="script" to create a zero-AI Bash command/script task (prompt holds the Bash script). Note: script tasks run directly in the host user\'s login Bash environment (scriptEnvPolicy="host_inherit"), NOT inside run_command\'s isolated command sandbox, so host utilities (such as git credentials, system tools, and local CLIs) are available when the schedule fires—do not assume sandbox run_command restrictions apply to scheduled scripts. Creating a script task or an edit + automatic AI task requires explicit manual user approval.',
       {
         executorKind: scheduleExecutorKindSchema.default('agent'),
         slug: scheduleSlugSchema.nullable().optional(),

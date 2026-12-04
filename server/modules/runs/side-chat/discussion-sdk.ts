@@ -16,6 +16,7 @@ import {
 import { AppError } from '#shared/errors.js';
 import type { ProviderAuthScheme } from '#shared/types.js';
 import { createHarnessProcess } from '#server/infra/agent/harness-process.js';
+import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import type { AttachmentImages } from '../sdk/turn-coordinator.js';
 import { formatLocalDate } from '../run-environment.js';
 
@@ -48,7 +49,11 @@ export async function* isolatedDiscussion({
 }): AsyncGenerator<SDKMessage> {
   // The CLI's managed tier can load hooks/plugins even with settingSources: []. Do not
   // launch here if machine policy is present or cannot be read. Main Runs are unaffected.
-  if (process.platform !== 'linux' || process.env.DEBUG_CLAUDE_AGENT_SDK || process.env.DEBUG_SDK)
+  if (
+    getPlatformCapabilities().os === 'other' ||
+    process.env.DEBUG_CLAUDE_AGENT_SDK ||
+    process.env.DEBUG_SDK
+  )
     throw unavailable();
   const root = await mkdtemp(join(await realpath(tmpdir()), 'atelier-side-chat-'));
   const owner = createHarnessProcess({ abortController: cancel, gracefulTimeoutMs: 300 });
@@ -62,7 +67,13 @@ export async function* isolatedDiscussion({
     const xdg = join(root, 'xdg');
     await Promise.all([cwd, home, config, temp, xdg].map((dir) => mkdir(dir, { mode: 0o700 })));
     // Managed MCP has its own file, outside resolveSettings' managed-settings cascade.
-    await lstat('/etc/claude-code/managed-mcp.json').then(
+    const managedMcpPath =
+      process.platform === 'darwin'
+        ? '/Library/Application Support/ClaudeCode/managed-mcp.json'
+        : process.platform === 'win32'
+          ? join(process.env.ProgramData ?? 'C:\\ProgramData', 'ClaudeCode', 'managed-mcp.json')
+          : '/etc/claude-code/managed-mcp.json';
+    await lstat(managedMcpPath).then(
       () => {
         throw unavailable();
       },

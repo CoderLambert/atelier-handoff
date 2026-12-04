@@ -1,12 +1,14 @@
 /**
  * @file 配置桌面本机执行所用的 SDK 工具、环境和项目指令。
- * @implementation 在 Claude 原生预设追加工作台指令，引导同轮执行独立只读检查，保留原生工具策略并有界读取项目协作指令。
- * @updated 2026-11-29T23:36:00+08:00
+ * @implementation 在 Claude 原生预设追加工作台指令，跨平台透传宿主环境变量（含 Windows Git Bash 与系统根目录），并安全读取项目协作指令。
+ * @updated 2026-12-04T20:00:00+08:00
  */
-import { closeSync, constants, openSync, readSync, fstatSync } from 'node:fs';
+import { closeSync, fstatSync, readSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
+import { openReadOnlySync } from '#server/infra/platform/fs-safe.js';
+import { resolveBashExecutable } from '#server/infra/platform/shell.js';
 import { clarificationGuidance } from '#server/modules/runs/acceptance/stop.js';
 
 export const nativeReadTools = ['Read', 'Glob', 'Grep', 'WebFetch'];
@@ -41,28 +43,61 @@ export function nativeSdkOptions(
   };
 }
 
-export function hostEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+const HOST_ENV_ALLOWLIST = [
+  'PATH',
+  'Path',
+  'PATHEXT',
+  'USER',
+  'LOGNAME',
+  'LANG',
+  'LC_ALL',
+  'TZ',
+  'TMPDIR',
+  'TEMP',
+  'TMP',
+  'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME',
+  'XDG_CACHE_HOME',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR',
+  'NODE_EXTRA_CA_CERTS',
+  'CLAUDE_CODE_GIT_BASH_PATH',
+  'SystemRoot',
+  'COMSPEC',
+  'USERPROFILE',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'ProgramFiles',
+  'ProgramFiles(x86)',
+] as const;
+
+export function hostEnvironment(
+  source: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): NodeJS.ProcessEnv {
+  let defaultShell: string | undefined;
+  if (platform === 'win32') {
+    defaultShell = source.SHELL || resolveBashExecutable({ platform, env: source }) || undefined;
+  } else {
+    let loginShell: string | null = null;
+    try {
+      loginShell = userInfo().shell;
+    } catch {
+      loginShell = null;
+    }
+    defaultShell = source.SHELL || loginShell || '/bin/sh';
+  }
   const env: NodeJS.ProcessEnv = {
     HOME: homedir(),
-    SHELL: source.SHELL || userInfo().shell || '/bin/sh',
+    ...(defaultShell ? { SHELL: defaultShell } : {}),
   };
   // The SDK has its own configuration directory and gateway credentials.
-  for (const key of [
-    'PATH',
-    'USER',
-    'LOGNAME',
-    'LANG',
-    'LC_ALL',
-    'TZ',
-    'TMPDIR',
-    'XDG_CONFIG_HOME',
-    'XDG_DATA_HOME',
-    'XDG_CACHE_HOME',
-    'SSL_CERT_FILE',
-    'SSL_CERT_DIR',
-    'NODE_EXTRA_CA_CERTS',
-  ]) {
+  for (const key of HOST_ENV_ALLOWLIST) {
     if (source[key]) env[key] = source[key];
+  }
+  if (platform === 'win32' && !env.CLAUDE_CODE_GIT_BASH_PATH) {
+    const detectedBash = resolveBashExecutable({ platform, env: source });
+    if (detectedBash) env.CLAUDE_CODE_GIT_BASH_PATH = detectedBash;
   }
   return env;
 }
@@ -73,7 +108,7 @@ const agentsImport = /^([ \t]*)@(?:\.\/)?AGENTS\.md(?=[ \t]*\r?$)/gmu;
 function readInstructionFile(root: string, name: string, limit: number): Buffer {
   let fd: number | undefined;
   try {
-    fd = openSync(join(root, name), constants.O_RDONLY | constants.O_NONBLOCK);
+    fd = openReadOnlySync(join(root, name), { noFollow: false, nonBlock: true });
     if (fstatSync(fd).isFile()) {
       const buffer = Buffer.alloc(limit + 1);
       const size = readSync(fd, buffer, 0, buffer.length, 0);

@@ -3,7 +3,7 @@
  * @implementation 校验私有握手，传递内置网关及可信 RTK 路径，按连接代次清理子进程并向当前运行时发起开发重启探测。
  * @updated 2026-12-08T12:00:00+00:00
  */
-import { fork, type ChildProcess } from 'node:child_process';
+import { fork, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { clearRtkEnvironment } from '#shared/rtk/builtin-rtk.js';
@@ -48,9 +48,30 @@ interface Launch {
 
 function signal(child: ChildProcess, name: NodeJS.Signals): void {
   if (child.pid === undefined) return;
+  if (process.platform === 'win32') {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    try {
+      const args = ['/PID', String(child.pid), '/T', ...(name === 'SIGKILL' ? ['/F'] : [])];
+      const killer = spawn('taskkill', args, { stdio: 'ignore', windowsHide: true });
+      killer.once('error', () => {
+        try {
+          child.kill();
+        } catch {
+          // Process already exited.
+        }
+      });
+      killer.unref();
+    } catch {
+      try {
+        child.kill();
+      } catch {
+        // Process already exited.
+      }
+    }
+    return;
+  }
   try {
-    if (process.platform !== 'win32') process.kill(-child.pid, name);
-    else if (child.exitCode === null && child.signalCode === null) child.kill(name);
+    process.kill(-child.pid, name);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ESRCH') console.error('运行时进程清理失败。');
   }

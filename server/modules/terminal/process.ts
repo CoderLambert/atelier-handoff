@@ -1,13 +1,15 @@
 /**
  * @file 创建人工终端的本机 PTY 进程。
- * @implementation 选择可执行用户 shell、剔除运行时私有环境，并封装 node-pty 的读写和实际退出事件。
- * @updated 2026-11-27T21:25:00+08:00
+ * @implementation 跨平台探测可用 shell、剔除运行时私有环境、兜底修复 macOS spawn-helper 权限，并封装 node-pty（含 Windows ConPTY）的读写与退出。
+ * @updated 2026-12-04T20:00:00+08:00
  */
-import { accessSync, constants } from 'node:fs';
-import { userInfo } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
+import { chmodSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AppError } from '#shared/errors.js';
+import { killProcessTree } from '#server/infra/platform/process.js';
+import { resolveInteractiveShell } from '#server/infra/platform/shell.js';
 
 export interface TerminalProcessExit {
   exitCode: number;
@@ -35,93 +37,140 @@ export interface TerminalProcessProvider {
   prepare(): Promise<TerminalSpawner>;
 }
 
+const BLOCKED_ENV_KEYS = new Set([
+  'SHUNT_CHATGPT_PLAN_ACCOUNTS_DIR',
+  'NODE_OPTIONS',
+  'NODE_PATH',
+  'NODE_CHANNEL_FD',
+  'NODE_CHANNEL_SERIALIZATION_MODE',
+  'ELECTRON_RUN_AS_NODE',
+  'ELECTRON_ENABLE_LOGGING',
+  'ELECTRON_NO_ATTACH_CONSOLE',
+]);
+
 export function terminalEnvironment(
   source: NodeJS.ProcessEnv,
   runtimeBin?: string,
+  platform: NodeJS.Platform = process.platform,
 ): Record<string, string> {
   const env: Record<string, string> = {};
-  const blocked = new Set([
-    'SHUNT_CHATGPT_PLAN_ACCOUNTS_DIR',
-    'NODE_OPTIONS',
-    'NODE_PATH',
-    'NODE_CHANNEL_FD',
-    'NODE_CHANNEL_SERIALIZATION_MODE',
-    'ELECTRON_RUN_AS_NODE',
-    'ELECTRON_ENABLE_LOGGING',
-    'ELECTRON_NO_ATTACH_CONSOLE',
-  ]);
+  const pathDelimiter = platform === 'win32' ? ';' : ':';
+  const winPathParts: string[] = [];
+
   for (const [key, value] of Object.entries(source)) {
-    if (value !== undefined && !key.startsWith('ATELIER_') && !blocked.has(key)) env[key] = value;
+    if (value === undefined || key.startsWith('ATELIER_') || BLOCKED_ENV_KEYS.has(key)) continue;
+    if (platform === 'win32' && key.toLowerCase() === 'path') {
+      const segments = value.split(pathDelimiter);
+      const trimmed =
+        runtimeBin && segments.length > 0 && segments[0]!.toLowerCase() === runtimeBin.toLowerCase()
+          ? segments.slice(1)
+          : segments;
+      for (const part of trimmed) {
+        if (!part) continue;
+        if (!winPathParts.some((existing) => existing.toLowerCase() === part.toLowerCase())) {
+          winPathParts.push(part);
+        }
+      }
+      continue;
+    }
+    env[key] = value;
   }
-  if (runtimeBin && env.PATH?.split(delimiter)[0] === runtimeBin)
-    env.PATH = env.PATH.split(delimiter).slice(1).join(delimiter);
+
+  if (platform === 'win32') {
+    if (winPathParts.length > 0) env.Path = winPathParts.join(pathDelimiter);
+  } else if (runtimeBin && env.PATH?.split(pathDelimiter)[0] === runtimeBin) {
+    env.PATH = env.PATH.split(pathDelimiter).slice(1).join(pathDelimiter);
+  }
+
   env.TERM = 'xterm-256color';
   env.COLORTERM = 'truecolor';
   env.TERM_PROGRAM = 'atelier';
-  env.LANG ??= 'C.UTF-8';
+  if (platform !== 'win32') {
+    env.LANG ??= 'C.UTF-8';
+  }
   return env;
+}
+
+let macosSpawnHelperChecked = false;
+
+function ensureMacosSpawnHelperExecutable(): void {
+  if (macosSpawnHelperChecked || process.platform !== 'darwin') return;
+  macosSpawnHelperChecked = true;
+  try {
+    const require = createRequire(import.meta.url);
+    const pkgDir = dirname(require.resolve('node-pty/package.json'));
+    const helper = join(pkgDir, 'prebuilds', `darwin-${process.arch}`, 'spawn-helper');
+    const info = statSync(helper);
+    if (info.isFile() && (info.mode & 0o111) === 0) {
+      chmodSync(helper, 0o755);
+    }
+  } catch {
+    // Ignore when prebuild path differs or bundle is read-only.
+  }
 }
 
 export function createTerminalProcessProvider(
   options: { shell?: string; environment?: NodeJS.ProcessEnv } = {},
 ): TerminalProcessProvider {
-  let loginShell: string | null = null;
-  try {
-    loginShell = userInfo().shell;
-  } catch {
-    /* Fall back to system shells. */
-  }
-  const shell = [options.shell ?? loginShell, '/bin/bash', '/bin/sh'].find((candidate) => {
-    if (!candidate || !isAbsolute(candidate)) return false;
-    try {
-      accessSync(candidate, constants.X_OK);
-      return true;
-    } catch {
-      return false;
-    }
+  const resolved = resolveInteractiveShell({
+    preferredShell: options.shell,
+    env: options.environment ?? process.env,
   });
-  if (!shell) throw new AppError('TERMINAL_UNAVAILABLE', '找不到可执行的本机 shell。', 403);
+  if (!resolved) throw new AppError('TERMINAL_UNAVAILABLE', '找不到可执行的本机 shell。', 403);
   const runtimeBin = join(fileURLToPath(new URL('../../../', import.meta.url)), 'bin');
   const env = terminalEnvironment(
     options.environment ?? process.env,
     dirname(process.execPath) === runtimeBin ? runtimeBin : undefined,
   );
+  const spawnArgs = options.shell ? [] : [...resolved.args];
   let prepared: Promise<TerminalSpawner> | undefined;
   return {
-    shellName: basename(shell),
+    shellName: basename(resolved.shell),
     prepare: () =>
-      (prepared ??= import('node-pty').then(({ spawn }) => (input) => {
-        const pty = spawn(shell, [], {
-          cwd: input.cwd,
-          cols: input.cols,
-          rows: input.rows,
-          name: 'xterm-256color',
-          env,
-          encoding: 'utf8',
-          handleFlowControl: false,
-        });
-        const output = pty.onData(input.onData);
-        const exit = pty.onExit((value) =>
-          input.onExit({
-            exitCode: value.exitCode,
-            signal: value.signal && value.signal > 0 ? value.signal : null,
-          }),
-        );
-        return {
-          pid: pty.pid,
-          write: (data) => pty.write(data),
-          resize: (cols, rows) => pty.resize(cols, rows),
-          pause: () => {
-            pty.pause();
-          },
-          resume: () => {
-            pty.resume();
-          },
-          kill: (signal) => pty.kill(signal),
-          dispose: () => {
-            output.dispose();
-            exit.dispose();
-          },
+      (prepared ??= import('node-pty').then(({ spawn }) => {
+        ensureMacosSpawnHelperExecutable();
+        return (input) => {
+          const isWin = process.platform === 'win32';
+          const pty = spawn(resolved.shell, spawnArgs, {
+            cwd: input.cwd,
+            cols: input.cols,
+            rows: input.rows,
+            name: 'xterm-256color',
+            env,
+            encoding: 'utf8',
+            handleFlowControl: false,
+            ...(isWin ? { useConpty: true, conptyInheritCursor: false } : {}),
+          });
+          const output = pty.onData(input.onData);
+          const exit = pty.onExit((value) =>
+            input.onExit({
+              exitCode: value.exitCode,
+              signal: value.signal && value.signal > 0 ? value.signal : null,
+            }),
+          );
+          return {
+            pid: pty.pid,
+            write: (data) => pty.write(data),
+            resize: (cols, rows) => pty.resize(cols, rows),
+            pause: () => {
+              pty.pause();
+            },
+            resume: () => {
+              pty.resume();
+            },
+            kill: (signal) => {
+              if (isWin) {
+                pty.kill();
+                if (signal === 'SIGKILL') killProcessTree(pty.pid, 'SIGKILL');
+              } else {
+                pty.kill(signal);
+              }
+            },
+            dispose: () => {
+              output.dispose();
+              exit.dispose();
+            },
+          };
         };
       })),
   };

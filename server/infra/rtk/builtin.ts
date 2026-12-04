@@ -1,51 +1,42 @@
 /**
- * @file 验证 Linux RTK 资源并为单次原生 SDK 运行装载内置插件。
- * @implementation 校验二进制摘要、启动器内容和执行位，在隔离插件目录按工具调用写入命令计划，仅确认与 SDK 实际输入匹配的轨迹。
- * @updated 2026-11-26T03:01:01+08:00
+ * @file 验证内置 RTK 资源并为单次原生 SDK 运行装载内置插件。
+ * @implementation 按目标平台校验二进制摘要、启动器内容和可执行性，通过跨平台安全文件原语读取并在隔离插件目录写入命令计划。
+ * @updated 2026-12-04T20:15:00+08:00
  */
 import { createHash } from 'node:crypto';
-import { constants } from 'node:fs';
-import {
-  access,
-  copyFile,
-  lstat,
-  mkdir,
-  mkdtemp,
-  open,
-  readFile,
-  writeFile,
-} from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { rtkLauncher, rtkRelease } from '#shared/rtk/builtin-rtk.js';
 import type { RtkTrace } from '#shared/rtk/rtk-trace.js';
+import { isExecutableFile, openReadOnly } from '#server/infra/platform/fs-safe.js';
 
 let verified: { binary: string; identity: string } | undefined;
 
 export function builtinRtkLauncher(binary: string): string {
-  return join(dirname(binary), 'bin', 'rtk');
+  return join(dirname(binary), 'bin', process.platform === 'win32' ? 'rtk.cmd' : 'rtk');
 }
 
 export async function builtinRtkAvailable(binary?: string): Promise<boolean> {
-  if (process.platform !== 'linux' || process.arch !== 'x64' || !binary || !isAbsolute(binary))
+  if (
+    process.platform !== rtkRelease.platform ||
+    process.arch !== rtkRelease.arch ||
+    !binary ||
+    !isAbsolute(binary)
+  )
     return false;
   const launcher = builtinRtkLauncher(binary);
   try {
     const entries = await Promise.all(
       [binary, launcher].map(async (path) => {
         const stat = await lstat(path, { bigint: true });
-        if (!stat.isFile() || (stat.mode & 0o111n) === 0n)
-          throw new Error('RTK resource unavailable');
-        await access(path, constants.X_OK);
+        if (!stat.isFile() || !isExecutableFile(path)) throw new Error('RTK resource unavailable');
         return [stat.dev, stat.ino, stat.size, stat.ctimeNs].join(':');
       }),
     );
     const identity = entries.join('/');
     if (verified?.binary === binary && verified.identity === identity) return true;
     if ((await readFile(launcher, 'utf8')) !== rtkLauncher) return false;
-    const file = await open(
-      binary,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    );
+    const file = await openReadOnly(binary, { noFollow: true, nonBlock: true });
     try {
       const hash = createHash('sha256');
       for await (const chunk of file.createReadStream({ autoClose: false })) hash.update(chunk);

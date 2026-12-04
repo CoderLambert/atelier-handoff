@@ -1,8 +1,19 @@
 /**
- * @file 定义随包 RTK OSS 的固定资源身份和启动器。
- * @implementation 共享发布归档、二进制及许可证摘要。启动器隔离 RTK 状态并保留被包装工具的 XDG 环境，清理继承的 RTK 覆盖变量。
- * @updated 2026-11-26T03:01:01+08:00
+ * @file 定义随包 RTK OSS 的固定资源身份、多平台目标映射与启动器。
+ * @implementation 共享发布归档、二进制及许可证摘要；保持 Linux x64 校验锁定不变，并声明 macOS/Windows 目标布局以供三端打包接入。
+ * @updated 2026-12-04T20:30:00+08:00
  */
+export type RtkPlatformTargetKey = 'linux-x64' | 'darwin-arm64' | 'darwin-x64' | 'win32-x64';
+
+export interface RtkTargetLayout {
+  readonly platform: 'linux' | 'darwin' | 'win32';
+  readonly arch: 'x64' | 'arm64';
+  readonly target: string;
+  readonly resourcePath: string;
+  readonly launcherPath: string;
+  readonly archiveFilename: string;
+}
+
 export const rtkRelease = {
   name: 'rtk-oss',
   version: '1.2.1',
@@ -25,6 +36,49 @@ export const rtkRelease = {
     checksums: 'https://github.com/rtk-ai/rtk/releases/download/v1.2.1/checksums.txt',
   },
 } as const;
+
+export const rtkTargetLayouts: Readonly<Record<RtkPlatformTargetKey, RtkTargetLayout>> = {
+  'linux-x64': {
+    platform: 'linux',
+    arch: 'x64',
+    target: 'x86_64-unknown-linux-musl',
+    resourcePath: 'rtk/rtk',
+    launcherPath: 'rtk/bin/rtk',
+    archiveFilename: 'rtk-oss-x86_64-unknown-linux-musl.tar.gz',
+  },
+  'darwin-arm64': {
+    platform: 'darwin',
+    arch: 'arm64',
+    target: 'aarch64-apple-darwin',
+    resourcePath: 'rtk/rtk',
+    launcherPath: 'rtk/bin/rtk',
+    archiveFilename: 'rtk-oss-aarch64-apple-darwin.tar.gz',
+  },
+  'darwin-x64': {
+    platform: 'darwin',
+    arch: 'x64',
+    target: 'x86_64-apple-darwin',
+    resourcePath: 'rtk/rtk',
+    launcherPath: 'rtk/bin/rtk',
+    archiveFilename: 'rtk-oss-x86_64-apple-darwin.tar.gz',
+  },
+  'win32-x64': {
+    platform: 'win32',
+    arch: 'x64',
+    target: 'x86_64-pc-windows-msvc',
+    resourcePath: 'rtk/rtk.exe',
+    launcherPath: 'rtk/bin/rtk.cmd',
+    archiveFilename: 'rtk-oss-x86_64-pc-windows-msvc.zip',
+  },
+};
+
+export function getRtkTargetLayout(
+  platform: NodeJS.Platform = process.platform,
+  arch: string = process.arch,
+): RtkTargetLayout | undefined {
+  const key = `${platform}-${arch}` as RtkPlatformTargetKey;
+  return rtkTargetLayouts[key];
+}
 
 /** Isolate RTK state without replacing the wrapped tool's XDG paths. */
 export const rtkLauncher = `#!/bin/sh

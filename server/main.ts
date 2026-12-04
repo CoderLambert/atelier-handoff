@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { clearRtkEnvironment } from '../shared/rtk/builtin-rtk.js';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
+import { getPlatformCapabilities } from './infra/platform/capabilities.js';
 import { acquireDataOwner, DataOwnerError } from './data-owner.js';
 import { desktopBrowserEnabled } from './infra/desktop/browser.js';
 import { receiveDesktopHost, sendDesktopHost } from './infra/desktop/host.js';
@@ -75,7 +76,9 @@ try {
     rtkBinary,
     desktopPairing: host?.pairing,
     nativeExecution:
-      Boolean(host) && process.platform === 'linux' && process.env.ATELIER_NATIVE_EXECUTION !== '0',
+      Boolean(host) &&
+      getPlatformCapabilities().os !== 'other' &&
+      process.env.ATELIER_NATIVE_EXECUTION !== '0',
     magpie: process.env.ATELIER_MAGPIE_URL ?? 'http://127.0.0.1:3425',
   });
   running = app;
