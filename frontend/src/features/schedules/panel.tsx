@@ -24,10 +24,10 @@ import { useScheduleRuns } from '@/use-query/schedules/use-schedule-runs';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
 import { useUpdateSchedule } from '@/use-query/schedules/use-update-schedule';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
-import { ScheduleForm } from './schedule-form';
-import { ScheduleHistory } from './schedule-history';
-import { ScheduleTriggerSection } from './schedule-trigger-section';
-import { ScriptScheduleForm } from './script-schedule-form';
+import { ScheduleForm } from './form';
+import { ScheduleHistory } from './history';
+import { ScheduleTriggerSection } from './trigger-section';
+import { ScriptScheduleForm } from './script-form';
 import './schedules.css';
 
 export function ScheduleInspectorPanel({

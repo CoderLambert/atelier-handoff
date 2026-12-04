@@ -16,7 +16,7 @@ import {
   parseScheduledTaskFromTool,
   ScheduledRunBanner,
   ScheduledTaskCard,
-} from '@/features/schedules/schedule-card';
+} from '@/features/schedules/card';
 import {
   ChatApproval,
   MessageFooter,

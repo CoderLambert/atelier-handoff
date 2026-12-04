@@ -13,7 +13,7 @@ import { useRevokeScheduleTriggerToken } from '@/use-query/schedules/use-revoke-
 import {
   buildScheduleTriggerCurl,
   buildScheduleTriggerEndpointLabel,
-} from './schedule-trigger-format';
+} from './trigger-format';
 
 export function ScheduleTriggerSection({ task }: { task: ScheduledTask }) {
   const { t } = useUiTranslation('schedules');

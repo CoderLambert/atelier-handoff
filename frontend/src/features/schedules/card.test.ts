@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ToolCall } from '@shared/types';
-import { formatScheduleSummary, parseScheduledTaskFromTool } from './schedule-card';
+import { formatScheduleSummary, parseScheduledTaskFromTool } from './card';
 
 function sampleTool(overrides: Partial<ToolCall> = {}): ToolCall {
   return {
