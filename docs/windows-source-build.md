@@ -132,6 +132,21 @@ npm run build:desktop
 
 期望均退出码 0，产物在 `dist/client/`（前端包）与 `dist/desktop/main.mjs`、`preload.cjs`。
 
+### 5.5 一键编译、安装到本机并启动（持续使用推荐）
+
+如果希望脱离源码终端、像常规桌面应用一样通过「开始菜单」和桌面快捷方式启动并持续使用：
+
+```powershell
+npm run install:windows
+```
+
+该命令会自动完成：
+1. 编译前端、桌面主进程/预加载、服务端运行包与数据库迁移，并校验 `node.exe`、`better-sqlite3`、`node-pty`（ConPTY）、`@napi-rs/keyring` 与 `claude.exe`；
+2. 停止旧版已安装进程后，安装到 `%LOCALAPPDATA%\Programs\atelier`（免管理员权限，应用数据独立保存在 `%APPDATA%\atelier`）；
+3. 创建「开始菜单」与桌面快捷方式 `atelier.lnk` 并直接启动 `atelier.exe`。
+
+常用可选参数：`--with-check`（安装前先跑 `npm run check`）、`--no-desktop-shortcut`、`--no-launch`、`--install-dir <绝对路径>`；若只需生成独立目录不修改本机安装，可运行 `npm run package:windows`（输出到 `dist/windows/atelier`）。
+
 ## 6. 桌面人工冒烟（CI 不覆盖，真机必做）
 
 先用临时数据根，避免污染日常数据：
