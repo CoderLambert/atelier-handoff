@@ -11,6 +11,7 @@ import { Button } from '@components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { useUiTranslation } from '@/i18n';
 import { useCompactSession } from '@/use-query/sessions/use-compact-session';
+import { commandError } from '../commands/errors';
 
 const categoryEntries = [
   ['system_prompt', 'window.systemPrompt'],
@@ -196,7 +197,7 @@ function ContextCompactAction({
 }) {
   const { t } = useUiTranslation('chat');
   const compact = useCompactSession(sessionId);
-  const [failed, setFailed] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string>();
   return (
     <div className="grid gap-1.5 border-t border-border pt-2.5">
       <div className="flex items-center justify-between gap-2">
@@ -207,21 +208,21 @@ function ContextCompactAction({
           variant="outline"
           disabled={disabled || compact.isPending}
           onClick={async () => {
-            setFailed(false);
+            setErrorMessage(undefined);
             try {
               await compact.mutateAsync({ idempotencyKey: crypto.randomUUID() });
               onDone();
-            } catch {
-              setFailed(true);
+            } catch (cause) {
+              setErrorMessage(commandError(cause, t('window.compactFailed'), t));
             }
           }}
         >
           {compact.isPending ? t('window.compacting') : t('window.compact')}
         </Button>
       </div>
-      {failed ? (
+      {errorMessage ? (
         <p className="m-0 text-xs text-destructive" role="alert">
-          {t('window.compactFailed')}
+          {errorMessage}
         </p>
       ) : null}
     </div>

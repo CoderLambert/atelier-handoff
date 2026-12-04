@@ -253,8 +253,8 @@ export function Composer({
     !planningNow &&
     !planBlockedRun &&
     !planBlockedInput;
-  const canSendCommand =
-    commandInput.command && !planPending && commands?.canSubmit(commandInput.command.argument);
+  const cmd = commandInput.command;
+  const canSendCommand = cmd && !planPending && commands?.canSubmit(cmd.argument, cmd.name);
   const canSend =
     commandInput.transient || commandInput.command
       ? Boolean(canSendCommand)
@@ -397,7 +397,7 @@ export function Composer({
       <div className="composer-box">
         <SessionCommandOverlay
           commands={commands}
-          commandArgument={commandInput.command?.argument}
+          command={commandInput.command}
           pickedPlan={commandInput.pickedPlan}
           transient={commandInput.transient}
           blockedInput={planBlockedInput}

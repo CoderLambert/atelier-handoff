@@ -267,6 +267,23 @@ export const chat = {
     '无法开始规划，目标已保留。',
     'Could not start planning. Your goal was kept.',
   ],
+  'commands.compactFailed': [
+    '无法压缩上下文，请稍后重试。',
+    'Could not compact context. Try again.',
+  ],
+  'commands.compactUnavailable': [
+    '当前没有可压缩的活跃上下文（新会话或上次停止后，下一轮会自动以精简上下文重新开始）。',
+    'No active context to compact (new sessions or stopped runs already start fresh with bounded recovery context on the next turn).',
+  ],
+  'commands.compactPending': ['正在压缩上下文…', 'Compacting context…'],
+  'commands.compactUsage': [
+    '回车压缩当前会话上下文，也可在 /compact 后附加要保留的重点。',
+    'Press Enter to compact session context, or add focus instructions after /compact.',
+  ],
+  'commands.compactTooLong': [
+    '压缩焦点过长，请精简后再试。',
+    'Compaction focus is too long. Shorten it and try again.',
+  ],
   'commands.planHelp': [
     '先调查并生成待审方案，不改动项目文件。',
     'Investigate and draft a plan for review without editing project files.',

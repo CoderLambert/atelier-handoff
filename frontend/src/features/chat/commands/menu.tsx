@@ -1,9 +1,10 @@
 /**
- * @file 显示会话规划命令的状态、提示和临时输入退出入口。
- * @implementation 根据服务端模式显示徽章，分别提示命令请求、草稿限制和错误；仅在临时命令输入时提供退出操作。
- * @updated 2026-11-30T11:01:20+08:00
+ * @file 显示会话规划与上下文压缩命令的状态、提示和临时输入退出入口。
+ * @implementation 根据服务端模式与当前命令（`/plan` / `/compact`）显示对应徽章、提示与错误恢复文案；仅在临时命令输入时提供退出操作。
+ * @updated 2026-12-05T01:40:00+08:00
  */
 import { X } from 'lucide-react';
+import type { SessionCommandName } from '@shared/sessions/session-commands';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { cn } from '@components/ui/utils';
@@ -15,7 +16,7 @@ export type SessionCommandsHandle = ReturnType<typeof useSessionCommands>;
 
 export function SessionCommandOverlay({
   commands,
-  commandArgument,
+  command,
   pickedPlan,
   transient,
   statusId,
@@ -24,7 +25,7 @@ export function SessionCommandOverlay({
   blockedRun,
 }: {
   commands?: SessionCommandsHandle;
-  commandArgument?: string;
+  command?: { name: SessionCommandName; argument: string } | null;
   pickedPlan: boolean;
   transient: boolean;
   statusId: string;
@@ -34,7 +35,9 @@ export function SessionCommandOverlay({
 }) {
   const { t } = useUiTranslation('chat');
   if (!commands) return null;
-  const { planMode, planPending, commandError: error, target } = commands;
+  const { planMode, planPending, compactPending, commandError: error, target } = commands;
+  const commandArgument = command?.argument;
+  const isCompact = command?.name === 'compact';
   if (
     commandArgument === undefined &&
     !pickedPlan &&
@@ -46,25 +49,37 @@ export function SessionCommandOverlay({
     return null;
   const errorText =
     error?.status === 'tooLong'
-      ? t('draft.tooLong')
+      ? t(error.command === 'compact' ? 'commands.compactTooLong' : 'draft.tooLong')
       : error?.status === 'error'
-        ? commandError(error.cause, t('commands.planFailed'), t)
+        ? commandError(
+            error.cause,
+            t(error.command === 'compact' ? 'commands.compactFailed' : 'commands.planFailed'),
+            t,
+          )
         : '';
   const hint =
     errorText ||
-    (planPending
-      ? t('commands.planPending')
-      : commandArgument !== undefined
-        ? t(commands.canSubmit(commandArgument) ? 'commands.planUsage' : 'commands.planBlocked')
-        : pickedPlan
-          ? t('commands.planUsage')
-          : blockedInput
-            ? t('commands.planTextOnly')
-            : blockedRun && target === 'on'
-              ? t('commands.planWaitRun')
-              : target === 'on'
-                ? t('commands.planReadOnlyHelp')
-                : '');
+    (compactPending
+      ? t('commands.compactPending')
+      : planPending
+        ? t('commands.planPending')
+        : command
+          ? t(
+              commands.canSubmit(command.argument, command.name)
+                ? isCompact
+                  ? 'commands.compactUsage'
+                  : 'commands.planUsage'
+                : 'commands.planBlocked',
+            )
+          : pickedPlan
+            ? t('commands.planUsage')
+            : blockedInput
+              ? t('commands.planTextOnly')
+              : blockedRun && target === 'on'
+                ? t('commands.planWaitRun')
+                : target === 'on'
+                  ? t('commands.planReadOnlyHelp')
+                  : '');
   return (
     <div className="composer-command-bar">
       <div

@@ -1,7 +1,7 @@
 /**
  * @file 提交版本化会话规划模式、显式规划目标与上下文压缩命令。
  * @implementation 仅从快照派生模式；请求锁隔离进行中的操作，规划与压缩重试均复用幂等键。
- * @updated 2026-12-05T00:30:00+08:00
+ * @updated 2026-12-05T01:40:00+08:00
  */
 import { useRef, useState } from 'react';
 import { composerTextLimit } from '@shared/sessions/message-quotes';
@@ -17,7 +17,9 @@ import { useSetPlanMode } from '@/use-query/sessions/use-set-plan-mode';
 import { useStartPlan } from '@/use-query/sessions/use-start-plan';
 import { planCommandIntent, targetPlanMode } from '../commands/model';
 
-type CommandBarError = { status: 'tooLong' } | { status: 'error'; cause: unknown };
+type CommandBarError =
+  | { command: SessionCommandName; status: 'tooLong' }
+  | { command: SessionCommandName; status: 'error'; cause: unknown };
 
 export function useSessionCommands({
   sessionId,
@@ -46,7 +48,7 @@ export function useSessionCommands({
       if (startBlocked) return false;
       const focus = argument.trim();
       if (focus.length > compactFocusLimit) {
-        setCommandError({ status: 'tooLong' });
+        setCommandError({ command: 'compact', status: 'tooLong' });
         return false;
       }
       lock.current = true;
@@ -58,7 +60,7 @@ export function useSessionCommands({
         });
         return true;
       } catch (cause) {
-        setCommandError({ status: 'error', cause });
+        setCommandError({ command: 'compact', status: 'error', cause });
         return false;
       } finally {
         lock.current = false;
@@ -67,7 +69,7 @@ export function useSessionCommands({
     const intent = planCommandIntent(argument);
     if (intent.kind === 'mode' ? modeBlocked : startBlocked) return false;
     if (intent.kind === 'start' && intent.text.length > composerTextLimit) {
-      setCommandError({ status: 'tooLong' });
+      setCommandError({ command: 'plan', status: 'tooLong' });
       return false;
     }
     lock.current = true;
@@ -89,7 +91,7 @@ export function useSessionCommands({
       }
       return true;
     } catch (cause) {
-      setCommandError({ status: 'error', cause });
+      setCommandError({ command: 'plan', status: 'error', cause });
       return false;
     } finally {
       lock.current = false;
@@ -102,6 +104,7 @@ export function useSessionCommands({
     commandError,
     startBlocked,
     modeBlocked,
+    compactPending: compact.isPending,
     planPending: start.isPending || update.isPending || compact.isPending,
     canSubmit(argument: string, name: SessionCommandName = 'plan') {
       if (name === 'compact') return !startBlocked;
