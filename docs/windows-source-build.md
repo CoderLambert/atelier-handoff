@@ -15,15 +15,15 @@
 
 ## 2. 前置软件
 
-### 2.1 Node.js 24.21.0（CI 钉版，`engines` 要求 >=24）
+### 2.1 Node.js 24.21.0（CI 钉版，`engines` 要求 >=24，仓库根目录已配 `.node-version`）
 
 推荐用版本管理器安装，避免污染系统环境：
 
 ```powershell
-# 方式一：fnm（推荐）
+# 方式一：fnm（推荐，进入仓库目录后会自动识别 .node-version）
 winget install Schniz.fnm
-fnm install 24.21.0
-fnm use 24.21.0
+fnm install
+fnm use
 node --version   # 期望 v24.21.0
 ```
 
@@ -99,10 +99,16 @@ npm run check
 ### 5.2 跨平台矩阵测试（4 个文件，60 个用例）
 
 ```powershell
-npx tsx --test tests/platform-primitives.test.ts tests/macos-seatbelt.test.ts tests/desktop-tray.test.ts tests/architecture-boundaries.test.ts
+npm run test:cross-platform
 ```
 
-期望：`tests 60 / pass 60 / fail 0`。
+等价于 `npx tsx --test tests/platform-primitives.test.ts tests/macos-seatbelt.test.ts tests/desktop-tray.test.ts tests/architecture-boundaries.test.ts`，期望：`tests 60 / pass 60 / fail 0`。
+
+（可选）前端纯 Node 单元测试也可在 Windows 直接运行：
+
+```powershell
+npm run test:frontend
+```
 
 ### 5.3 Windows 安全红线探针（fail-closed 是正确结果）
 
@@ -158,7 +164,7 @@ Electron 窗口出现后按清单验收：
 
 ## 8. 不要在 Windows 上跑的命令
 
-- **不要跑完整 `npm test`**：后端大量用例依赖 bwrap、`/proc`、Linux 文件语义与 Xvfb，CI 的 Windows 作业刻意只跑第 5.2 节的 4 个文件；
+- **不要跑完整 `npm test`**：后端 `tests/*.test.ts` 大量用例依赖 bwrap、`/proc`、Linux 文件语义与 Xvfb，CI 的 Windows 作业刻意只跑第 5.2 节的 `npm run test:cross-platform`（前端 `npm run test:frontend` 已支持 Windows 直接运行）；
 - 不要跑 `scripts/smoke/*` 与 `npm run smoke:linux`：均为 Linux 桌面/安装态验收脚本；
 - `npm run format:check` 可跑但不属于 Windows CI 矩阵；若报大面积 CRLF 错误，回到第 3 节修复换行符后重试。
 
