@@ -1,7 +1,7 @@
 /**
  * @file Verify explicit static HTML delivery conditions in an isolated Linux Chromium.
- * @implementation Serve immutable bytes once, measure viewport overflow and inspect the printed PDF page boxes.
- * @updated 2026-11-28T19:34:00+08:00
+ * @implementation Serve immutable bytes once, measure viewport overflow, inspect the printed PDF page boxes, and bound browser launch/shutdown against cancellation or sandbox stalls.
+ * @updated 2026-12-05T00:07:00+08:00
  */
 import { execFile } from 'node:child_process';
 import type { CDPSession, Page } from 'playwright-core';
@@ -352,6 +352,52 @@ async function inspectPage(page: Page, request: Request, signal: AbortSignal, re
   }
 }
 
+type LaunchedBrowser = Awaited<ReturnType<typeof launchBrowser>>;
+const browserCloseTimeoutMs = 2_000;
+
+async function closeBrowserBounded(browser: LaunchedBrowser | undefined): Promise<void> {
+  if (!browser) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      browser.close().catch(() => {}),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, browserCloseTimeoutMs);
+        timer.unref();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function launchBrowserWithDeadline(deadline: AbortSignal): Promise<LaunchedBrowser> {
+  deadline.throwIfAborted();
+  const launching = launchBrowser();
+  let aborted = false;
+  let onAbort = () => {};
+  try {
+    return await new Promise<LaunchedBrowser>((resolve, reject) => {
+      onAbort = () => {
+        aborted = true;
+        reject(deadline.reason ?? new Error('Static HTML verification aborted.'));
+      };
+      deadline.addEventListener('abort', onAbort, { once: true });
+      launching.then(
+        (launched) => {
+          if (aborted) void closeBrowserBounded(launched);
+          else resolve(launched);
+        },
+        (error) => {
+          if (!aborted) reject(error);
+        },
+      );
+    });
+  } finally {
+    deadline.removeEventListener('abort', onAbort);
+  }
+}
+
 export async function verifyAcceptanceHtml(
   html: string,
   requested: Request,
@@ -383,14 +429,14 @@ export async function verifyAcceptanceHtml(
   )
     return finish('Document size or requested viewports exceed the static HTML inspection budget.');
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
-  let browser: Awaited<ReturnType<typeof launchBrowser>> | undefined;
+  let browser: LaunchedBrowser | undefined;
   const close = () => {
-    void browser?.close().catch(() => {});
+    void closeBrowserBounded(browser);
   };
   deadline.addEventListener('abort', close, { once: true });
   let phase = 'Isolated Chromium unavailable (requires Chromium, bubblewrap, timeout and prlimit).';
   try {
-    browser = await launchBrowser();
+    browser = await launchBrowserWithDeadline(deadline);
     deadline.throwIfAborted();
     const ctx = await browser.newContext({
       javaScriptEnabled: false,
@@ -465,6 +511,6 @@ export async function verifyAcceptanceHtml(
     return finish(deadline.aborted ? 'Static HTML verification timed out.' : phase);
   } finally {
     deadline.removeEventListener('abort', close);
-    await browser?.close().catch(() => {});
+    await closeBrowserBounded(browser);
   }
 }

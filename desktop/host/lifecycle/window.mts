@@ -7,6 +7,11 @@ import { BrowserWindow, dialog } from 'electron';
 import { desktopHostDeadlines, desktopPairingHeader } from '#shared/desktop/host.js';
 import { desktopT, DesktopHostError, diagnosticText } from '../i18n.mjs';
 import { uiThemeBackgroundColors, type UiTheme } from '#shared/desktop/ui-theme.js';
+import {
+  isTrustedOriginUrl,
+  isWorkbenchPermissionAllowed,
+  isWorkbenchPermissionRequestAllowed,
+} from './window-permissions.mjs';
 
 export function createWindow(
   preload: string,
@@ -49,19 +54,20 @@ export function createWindow(
       (webContents !== null &&
         !webContents.isDestroyed() &&
         webContents.mainFrame.origin === trustedOrigin);
-    return isTrusted && permission === 'media';
+    return isWorkbenchPermissionAllowed(permission, isTrusted);
   });
   wc.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
     const trustedOrigin = getOrigin();
-    const requestOrigin = details.requestingUrl ? new URL(details.requestingUrl).origin : '';
+    if (!trustedOrigin) {
+      callback(false);
+      return;
+    }
     const isTrusted =
-      Boolean(trustedOrigin) &&
-      (requestOrigin === trustedOrigin ||
-        (!webContents.isDestroyed() && webContents.mainFrame.origin === trustedOrigin));
+      isTrustedOriginUrl(details.requestingUrl, trustedOrigin) ||
+      (!webContents.isDestroyed() && webContents.mainFrame.origin === trustedOrigin);
     const mediaTypes =
       'mediaTypes' in details && Array.isArray(details.mediaTypes) ? details.mediaTypes : undefined;
-    const audioOnly = !mediaTypes || mediaTypes.every((type) => type === 'audio');
-    callback(isTrusted && permission === 'media' && audioOnly);
+    callback(isWorkbenchPermissionRequestAllowed(permission, isTrusted, mediaTypes));
   });
   return owner;
 }

@@ -1,7 +1,7 @@
 /**
  * @file 验证真实 Agent SDK 在桌面本机执行策略下使用原生工具。
- * @implementation 使用真实 SDK 和回环模型验证项目规则、同轮读取结果交齐后编辑、原生工具回执和停滞提示。
- * @updated 2026-11-29T23:36:00+08:00
+ * @implementation 使用真实 SDK 和回环模型验证项目规则首次注入与续接去重、同轮读取结果交齐后编辑、原生工具回执和停滞提示。
+ * @updated 2026-12-04T23:46:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -143,12 +143,31 @@ test(
               input: { skill: 'workspace-skills:fixture-check' },
             },
           ]);
-        } else {
+        } else if (stage === 7) {
           assert.ok(
             !text.includes('NATIVE_SKILL_BODY'),
             'project Skill must not load even after an explicit SDK tool attempt',
           );
           sendModelReply(res, model, 'Fixture verified.');
+        } else if (stage === 8) {
+          const latestUser = JSON.stringify(body.messages.at(-1));
+          assert.equal(
+            text.split('NATIVE_PROJECT_INSTRUCTION').length - 1,
+            1,
+            'resumed run must not re-inject duplicate project instructions',
+          );
+          assert.ok(
+            !latestUser.includes('项目协作说明'),
+            'resumed user prompt omits project instructions block',
+          );
+          sendModelReply(res, model, 'Resumed reply.');
+        } else {
+          assert.equal(
+            text.split('NATIVE_PROJECT_INSTRUCTION').length - 1,
+            1,
+            'restarted SDK context re-injects project instructions once',
+          );
+          sendModelReply(res, model, 'Restarted reply.');
         }
       } catch (error) {
         errors.push(String(error));
@@ -268,6 +287,39 @@ test(
           ['Bash', 'succeeded'],
         ],
       );
+      // Resumed run in the same SDK session must not duplicate AGENTS.md / CLAUDE.md
+      const resumedRun: Run = store.put('runs', {
+        ...run,
+        id: randomUUID(),
+        prompt: 'Follow up on the resumed session.',
+        status: 'queued',
+        createdAt: now(),
+        startedAt: null,
+        endedAt: null,
+        reason: null,
+        error: null,
+      });
+      await runner.start(resumedRun, resumedRun.prompt, [], skills);
+      assert.deepEqual(errors, []);
+      assert.equal(store.get('runs', resumedRun.id).status, 'completed');
+      assert.equal(stage, 8);
+      // Restarted SDK context (e.g. after stop clears sdkConfigKey) must re-inject project instructions
+      store.update('sessions', session.id, { sdkConfigKey: undefined });
+      const restartedRun: Run = store.put('runs', {
+        ...run,
+        id: randomUUID(),
+        prompt: 'Continue after context restart.',
+        status: 'queued',
+        createdAt: now(),
+        startedAt: null,
+        endedAt: null,
+        reason: null,
+        error: null,
+      });
+      await runner.start(restartedRun, restartedRun.prompt, [], skills);
+      assert.deepEqual(errors, []);
+      assert.equal(store.get('runs', restartedRun.id).status, 'completed');
+      assert.equal(stage, 9);
     } finally {
       await runner.shutdown();
       store.close();

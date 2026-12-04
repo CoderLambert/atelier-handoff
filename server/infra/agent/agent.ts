@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行、SDK 会话续接、工具生命周期与取消。
  * @implementation 协调 SDK 流、澄清、受控工具（含在线工作台探测）与子任务，将 Telegram 回复归属与运行终态一并保存。
- * @updated 2026-12-03T21:27:00+08:00
+ * @updated 2026-12-04T23:45:00+08:00
  */
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
@@ -634,7 +634,8 @@ export class AgentRunner implements Runner {
           mode: run.mode,
           proposal: Boolean(proposal),
           selectedSkill: !proposal && execCtx.hasSelectedSkill,
-          projectInstructions: native ? projectInstructionContext(workingDirectory) : '',
+          projectInstructions:
+            native && !resumeExisting ? projectInstructionContext(workingDirectory) : '',
           checkpoint,
           historyContext:
             recovery && run.sideChat

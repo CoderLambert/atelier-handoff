@@ -16,6 +16,7 @@ import {
 import { loadCodeHighlighter, Markdown, type HighlightResult } from '@atelier/markdown';
 import { readMarkdownFrontmatter } from '@components/markdown-frontmatter';
 import { useUiTranslation } from '@/i18n';
+import { writeClipboardText } from '@/utils/clipboard';
 import { languageForPath } from '../diff';
 import type { GitReaderScroll } from './reader-helpers';
 import {
@@ -262,7 +263,12 @@ export function MarkdownPreviewViewport({
           </section>
         ) : null}
         {body.trim() ? (
-          <Markdown text={body} locale={locale} className="markdown-body git-reader-markdown" />
+          <Markdown
+            text={body}
+            locale={locale}
+            onCopyText={writeClipboardText}
+            className="markdown-body git-reader-markdown"
+          />
         ) : frontmatter ? (
           <p className="git-reader-empty-body">{t('diff.emptyMarkdownBody')}</p>
         ) : null}

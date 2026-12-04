@@ -1,7 +1,7 @@
 /**
  * @file Exercise the production static HTML verifier with real sandboxed Chromium and PDF output.
  * @implementation Cover mobile overflow, mismatched paper sizes, offline resources, isolation, cancellation and historical fixtures.
- * @updated 2026-11-28T19:34:00+08:00
+ * @updated 2026-12-05T00:07:00+08:00
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -28,6 +28,7 @@ const available =
     timeout: 3000,
   }).status === 0;
 const integration = {
+  timeout: 30_000,
   skip: available
     ? false
     : 'Requires non-root Linux x64 with sandboxed Chromium, prlimit and pdfinfo.',
@@ -184,6 +185,7 @@ const historical = '.local/task-plan-evaluation/verified-126';
 test(
   'matches preserved verified-126 artifacts when present',
   {
+    timeout: 30_000,
     skip: integration.skip || (!existsSync(historical) && 'Local evaluation fixtures are absent.'),
   },
   async () => {

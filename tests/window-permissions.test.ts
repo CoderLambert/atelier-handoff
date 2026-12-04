@@ -1,0 +1,46 @@
+/**
+ * @file 验证工作台窗口权限策略对剪贴板、麦克风与来源隔离的判定逻辑。
+ * @implementation 覆盖 clipboard-sanitized-write、clipboard-read、仅音频 media 放行与非可信来源/视频权限拒绝。
+ * @updated 2026-12-04T23:46:00+08:00
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  isTrustedOriginUrl,
+  isWorkbenchPermissionAllowed,
+  isWorkbenchPermissionRequestAllowed,
+} from '../desktop/host/lifecycle/window-permissions.mjs';
+
+test('isTrustedOriginUrl matches exact origin and rejects malformed or foreign URLs', () => {
+  assert.equal(
+    isTrustedOriginUrl('http://127.0.0.1:4321/session/1', 'http://127.0.0.1:4321'),
+    true,
+  );
+  assert.equal(isTrustedOriginUrl('http://127.0.0.1:9999/', 'http://127.0.0.1:4321'), false);
+  assert.equal(isTrustedOriginUrl('https://example.test/', 'http://127.0.0.1:4321'), false);
+  assert.equal(isTrustedOriginUrl('not-a-url', 'http://127.0.0.1:4321'), false);
+  assert.equal(isTrustedOriginUrl(undefined, 'http://127.0.0.1:4321'), false);
+});
+
+test('window permission check allows clipboard and media only for trusted workbench origin', () => {
+  assert.equal(isWorkbenchPermissionAllowed('clipboard-sanitized-write', true), true);
+  assert.equal(isWorkbenchPermissionAllowed('clipboard-read', true), true);
+  assert.equal(isWorkbenchPermissionAllowed('media', true), true);
+  assert.equal(isWorkbenchPermissionAllowed('geolocation', true), false);
+
+  assert.equal(isWorkbenchPermissionAllowed('clipboard-sanitized-write', false), false);
+  assert.equal(isWorkbenchPermissionAllowed('clipboard-read', false), false);
+  assert.equal(isWorkbenchPermissionAllowed('media', false), false);
+});
+
+test('window permission request enforces audio-only media and allows trusted clipboard access', () => {
+  assert.equal(isWorkbenchPermissionRequestAllowed('clipboard-sanitized-write', true), true);
+  assert.equal(isWorkbenchPermissionRequestAllowed('clipboard-read', true), true);
+  assert.equal(isWorkbenchPermissionRequestAllowed('media', true, ['audio']), true);
+  assert.equal(isWorkbenchPermissionRequestAllowed('media', true, undefined), true);
+
+  assert.equal(isWorkbenchPermissionRequestAllowed('media', true, ['video']), false);
+  assert.equal(isWorkbenchPermissionRequestAllowed('media', true, ['audio', 'video']), false);
+  assert.equal(isWorkbenchPermissionRequestAllowed('clipboard-sanitized-write', false), false);
+  assert.equal(isWorkbenchPermissionRequestAllowed('notifications', true), false);
+});

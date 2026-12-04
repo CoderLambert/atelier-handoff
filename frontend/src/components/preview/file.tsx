@@ -7,6 +7,7 @@ import { useUiTranslation } from '@/i18n';
 import { useMemo, useState } from 'react';
 import { Button } from '@components/ui/button';
 import { Markdown } from '@atelier/markdown';
+import { writeClipboardText } from '@/utils/clipboard';
 import '@atelier/markdown/style.css';
 import { readMarkdownFrontmatter } from '../markdown-frontmatter';
 import {
@@ -78,7 +79,12 @@ function FrontmatterPreview({
             </dl>
           </section>
           {body.trim() ? (
-            <Markdown text={body} locale={locale} className="fv-prose" />
+            <Markdown
+              text={body}
+              locale={locale}
+              onCopyText={writeClipboardText}
+              className="fv-prose"
+            />
           ) : (
             t('preview.noBody')
           )}

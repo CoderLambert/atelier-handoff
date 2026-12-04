@@ -1,7 +1,7 @@
 /**
  * @file 收集单次运行中 SDK 响应流及模型请求的计时。
- * @implementation 按当前 SDK 会话和父工具隔离流，只保留每条流的边界，并通过唯一响应标识合并请求跨度。
- * @updated 2026-11-27T02:58:23+08:00
+ * @implementation 按当前 SDK 会话和父工具隔离流，只保留每条流的边界；优先通过唯一响应标识合并请求跨度，外部网关缺失请求标识时按精确首 token 与边界做严格一对一兜底关联。
+ * @updated 2026-12-04T23:45:00+08:00
  */
 import type { SDKPartialAssistantMessage } from '@anthropic-ai/claude-agent-sdk';
 import {
@@ -32,6 +32,21 @@ function hasContent(event: StreamEvent): boolean {
   if (delta.type === 'thinking_delta') return delta.thinking.length > 0;
   if (delta.type === 'input_json_delta') return delta.partial_json.length > 0;
   return delta.type !== 'signature_delta';
+}
+
+const fallbackBoundaryToleranceMs = 100;
+const fallbackStartSkewMs = 10;
+
+function matchesWithoutRequestId(request: ModelRequestTiming, stream: SdkStreamTiming): boolean {
+  if (request.failed || stream.outcome !== 'complete') return false;
+  if (request.ttftMs === undefined || stream.ttftMs !== request.ttftMs) return false;
+  const expectedFirstEventAt = request.startedAt + request.ttftMs;
+  if (Math.abs(stream.firstEventAt - expectedFirstEventAt) > fallbackBoundaryToleranceMs)
+    return false;
+  if (stream.firstEventAt < request.startedAt - fallbackStartSkewMs) return false;
+  const streamEndedAt = stream.firstEventAt + stream.durationMs;
+  const requestEndedAt = request.startedAt + request.durationMs;
+  return streamEndedAt <= requestEndedAt + fallbackBoundaryToleranceMs;
 }
 
 export class RequestTiming {
@@ -109,6 +124,7 @@ export class RequestTiming {
     for (const stream of this.#closed)
       streamsById.set(stream.responseId, streamsById.has(stream.responseId) ? null : stream);
     const associated = requests.map(({ requestId, timing }) => ({
+      hasRequestId: Boolean(requestId),
       responseId: requestId ? this.#messageIdsByRequest.get(requestId) : undefined,
       timing,
     }));
@@ -122,6 +138,46 @@ export class RequestTiming {
       linked.add(stream);
       return { request: timing, stream: stream.timing };
     });
+    const unlinkedRequests: number[] = [];
+    for (let i = 0; i < associated.length; i++) {
+      const item = associated[i];
+      if (
+        item &&
+        !item.hasRequestId &&
+        !records[i]?.stream &&
+        !item.timing.failed &&
+        item.timing.ttftMs !== undefined
+      )
+        unlinkedRequests.push(i);
+    }
+    const unlinkedStreams = this.#closed.filter(
+      (stream) =>
+        !linked.has(stream) &&
+        stream.timing.outcome === 'complete' &&
+        stream.timing.ttftMs !== undefined,
+    );
+    if (unlinkedRequests.length > 0 && unlinkedStreams.length > 0) {
+      const candidatesByRequest = new Map<number, ClosedStream[]>();
+      const candidateCountByStream = new Map<ClosedStream, number>();
+      for (const reqIndex of unlinkedRequests) {
+        const request = associated[reqIndex]?.timing;
+        if (!request) continue;
+        const matches: ClosedStream[] = [];
+        for (const stream of unlinkedStreams) {
+          if (!matchesWithoutRequestId(request, stream.timing)) continue;
+          matches.push(stream);
+          candidateCountByStream.set(stream, (candidateCountByStream.get(stream) ?? 0) + 1);
+        }
+        if (matches.length > 0) candidatesByRequest.set(reqIndex, matches);
+      }
+      for (const [reqIndex, candidates] of candidatesByRequest) {
+        const stream = candidates.length === 1 ? candidates[0] : undefined;
+        const request = associated[reqIndex]?.timing;
+        if (!stream || !request || candidateCountByStream.get(stream) !== 1) continue;
+        records[reqIndex] = { request, stream: stream.timing };
+        linked.add(stream);
+      }
+    }
     for (const stream of this.#closed)
       if (!linked.has(stream)) records.push({ stream: stream.timing });
     records.sort(
