@@ -20,19 +20,19 @@ import { Button } from '@/components/ui/button';
 import { RunInspectorDialogs } from '@/features/inspector';
 import { useUiTranslation } from '@/i18n';
 import { ChatWebLinkDialog, type ChatLinkOpener } from './chat-web-link-dialog';
-import { formatMessageTime } from './conversation-turn-parts';
+import { formatMessageTime } from './transcript/turn-parts';
 import {
   buildConversationTurns,
   isActive,
   recoverable,
   type TurnActions,
   type TurnState,
-} from './conversation-turns';
-import { LegacyMessageTurn } from './legacy-message-turn';
+} from './transcript/turns';
+import { LegacyMessageTurn } from './transcript/legacy-message-turn';
 import { Markdown } from './markdown';
-import type { MessageDraftAction } from './message-actions';
-import { OrderedRun } from './ordered-run';
-import type { OpenPlanPreview } from './plan-preview-target';
+import type { MessageDraftAction } from './messages/actions';
+import { OrderedRun } from './transcript/ordered-run';
+import type { OpenPlanPreview } from './plan/preview-target';
 import { RunPlanReviews } from './run/plan-reviews';
 import { SelectionQuote, type QuoteSelectionAction } from './selection-quote';
 import { useAutoFollowScroll } from './use-auto-follow-scroll';

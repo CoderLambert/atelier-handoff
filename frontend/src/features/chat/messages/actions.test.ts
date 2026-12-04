@@ -22,8 +22,8 @@ import {
   type ToolCall,
 } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import { MessageActions } from './message-actions';
-import { rewindUnavailableReason } from './message-actions-model';
+import { MessageActions } from './actions';
+import { rewindUnavailableReason } from './actions-model';
 
 const at = '2026-11-21T00:00:00.000Z';
 const userText = '原始用户正文\n第二行';
@@ -255,7 +255,7 @@ test(
   'renderer actions preserve draft scope, focus and idempotent send/queue behavior',
   { skip: !browserPath, timeout: 60000 },
   async () => {
-    const root = fileURLToPath(new URL('../../../', import.meta.url));
+    const root = fileURLToPath(new URL('../../../..', import.meta.url));
     const compiled = await build({
       absWorkingDir: root,
       stdin: {

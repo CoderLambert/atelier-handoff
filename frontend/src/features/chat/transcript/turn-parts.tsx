@@ -11,19 +11,19 @@ import { useUiTranslation } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { ArtifactAction } from '@/features/inspector';
 import { permissionOperation, StatusBadge } from '@/features/inspector/shared';
-import { AttachmentPreview } from './attachment-preview';
+import { AttachmentPreview } from '../attachment-preview';
 import {
   isActive,
   recoverable,
   type RunSlice,
   type TurnActions,
   type TurnState,
-} from './conversation-turns';
-import { hasMessageForkAnchor, MessageActions } from './message-actions';
-import { RunLiveStatus } from './run/live-status';
-import { RunSummary } from './run/progress';
-import { toolLabel } from './run/stage';
-import { TaskPlan } from './task-plan';
+} from './turns';
+import { hasMessageForkAnchor, MessageActions } from '../messages/actions';
+import { RunLiveStatus } from '../run/live-status';
+import { RunSummary } from '../run/progress';
+import { toolLabel } from '../run/stage';
+import { TaskPlan } from '../plan/task-plan';
 
 export function formatMessageTime(value: string, timeFormat: Intl.DateTimeFormat) {
   const parsed = new Date(value);

@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及关键文件行数上限。
- * @updated 2026-12-04T15:46:00+08:00
+ * @updated 2026-12-04T15:55:00+08:00
  */
 import { readdir, readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
@@ -277,35 +277,11 @@ const ROOT_FILE_ALLOWLIST: Readonly<
       'attachment-preview.tsx',
       'automatic-approval.test.ts',
       'chat-web-link-dialog.tsx',
-      'context-picker.tsx',
-      'context-usage-model.ts',
-      'context-usage-popover.tsx',
-      'context-usage.test.ts',
-      'conversation-turn-parts.tsx',
-      'conversation-turns.test.ts',
-      'conversation-turns.ts',
       'conversation.tsx',
       'document-attachments.test.ts',
       'index.tsx',
-      'legacy-message-turn.tsx',
-      'live-plan-reviews.tsx',
       'markdown.tsx',
-      'message-actions-model.ts',
-      'message-actions.test.ts',
-      'message-actions.tsx',
-      'message-queue.test.ts',
-      'message-queue.tsx',
       'mode-selector.tsx',
-      'model-picker-model.test.ts',
-      'model-picker-model.ts',
-      'model-picker.test.ts',
-      'model-picker.tsx',
-      'ordered-run.tsx',
-      'ordered-transcript-model.ts',
-      'ordered-transcript.test.ts',
-      'plan-flow.test.ts',
-      'plan-preview-target.ts',
-      'plan-proposal-review.tsx',
       'selection-quote-model.ts',
       'selection-quote.tsx',
       'session-tree.test.ts',
@@ -313,7 +289,6 @@ const ROOT_FILE_ALLOWLIST: Readonly<
       'sidebar-projects.test.ts',
       'staged-attachments.ts',
       'standalone-session.test.ts',
-      'task-plan.tsx',
       'use-auto-follow-scroll.ts',
       'use-composer-keymap.ts',
       'voice-input-button.tsx',

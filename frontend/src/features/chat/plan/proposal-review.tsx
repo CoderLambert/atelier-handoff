@@ -12,9 +12,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FieldError } from '@/components/ui/field';
 import { useDecidePlan } from '@/use-query/sessions/use-decide-plan';
-import { commandError } from './commands/errors';
-import { Markdown } from './markdown';
-import type { OpenPlanPreview } from './plan-preview-target';
+import { commandError } from '../commands/errors';
+import { Markdown } from '../markdown';
+import type { OpenPlanPreview } from './preview-target';
 
 const labels = {
   review: 'commands.planReview',

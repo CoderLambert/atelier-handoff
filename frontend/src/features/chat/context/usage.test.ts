@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ContextUsage } from '@shared/context-usage';
-import { selectContextUsage } from './context-usage-model';
+import { selectContextUsage } from './usage-model';
 
 const context: ContextUsage = {
   capturedAt: '2026-11-23T00:00:00.000Z',

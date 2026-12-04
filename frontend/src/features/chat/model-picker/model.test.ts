@@ -10,7 +10,7 @@ import {
   deriveModelCapabilityBadges,
   filterAndSortModels,
   type CatalogModelEntry,
-} from './model-picker-model';
+} from './model';
 
 const sampleModels: CatalogModelEntry[] = [
   {

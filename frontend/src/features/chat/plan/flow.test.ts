@@ -123,7 +123,7 @@ test(
   'Plan stays server-authoritative through keyboard entry, failed send, feedback, and pinned history',
   { skip: !browserPath, timeout: 60_000 },
   async () => {
-    const root = fileURLToPath(new URL('../../../', import.meta.url));
+    const root = fileURLToPath(new URL('../../../..', import.meta.url));
     const compiled = await build({
       absWorkingDir: root,
       tsconfig: `${root}/tsconfig.json`,

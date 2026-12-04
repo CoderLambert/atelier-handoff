@@ -24,7 +24,7 @@ import {
   rewindUnavailableReason,
   type CopyFeedback,
   type MessageDraftAction,
-} from './message-actions-model';
+} from './actions-model';
 import { Textarea } from '@/components/ui/textarea';
 
 export {
@@ -32,7 +32,7 @@ export {
   rewindUnavailableReason,
   type CopyFeedback,
   type MessageDraftAction,
-} from './message-actions-model';
+} from './actions-model';
 
 export function MessageActions({
   message,

@@ -21,14 +21,14 @@ import type { SideChatToggleProps } from './side-chat-toggle';
 import { appendInlineQuote, findActiveRun, isDirectoryAvailable } from './composer/policy';
 import { Conversation } from './conversation';
 import { useSessionCommands } from './hooks/use-session-commands';
-import type { OpenPlanPreview } from './plan-preview-target';
-import { MessageQueue } from './message-queue';
+import type { OpenPlanPreview } from './plan/preview-target';
+import { MessageQueue } from './messages/queue';
 import {
   hasMessageForkAnchor,
   ReplaceDraftDialog,
   RewindMessageDialog,
   rewindUnavailableReason,
-} from './message-actions';
+} from './messages/actions';
 import type { ComposerMode } from './run/mode';
 import './chat.css';
 

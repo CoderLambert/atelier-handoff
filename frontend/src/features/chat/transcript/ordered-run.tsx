@@ -22,10 +22,10 @@ import {
   MessageFooter,
   RunEndSummary,
   UserMessageBubble,
-} from './conversation-turn-parts';
-import { areOrderedTurnPropsEqual, isActive, type OrderedTurnProps } from './conversation-turns';
-import { Markdown } from './markdown';
-import { orderedTranscriptRows, type TranscriptRow } from './ordered-transcript-model';
+} from './turn-parts';
+import { areOrderedTurnPropsEqual, isActive, type OrderedTurnProps } from './turns';
+import { Markdown } from '../markdown';
+import { orderedTranscriptRows, type TranscriptRow } from './ordered-model';
 
 function TranscriptThinkingRow({
   text,

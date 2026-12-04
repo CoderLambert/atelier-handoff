@@ -15,7 +15,7 @@ import type {
   RunEvent,
   ToolCall,
 } from '@shared/types';
-import type { MessageDraftAction } from './message-actions';
+import type { MessageDraftAction } from '../messages/actions';
 import type { MouseEvent } from 'react';
 
 export const isActive = (run: Run) => activeStatuses.includes(run.status);

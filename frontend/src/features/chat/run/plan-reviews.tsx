@@ -4,10 +4,10 @@
  * @updated 2026-11-30T03:36:00+08:00
  */
 import type { Run } from '@shared/types';
-import { isActive } from '../conversation-turns';
-import { LivePlanReviews } from '../live-plan-reviews';
-import type { OpenPlanPreview } from '../plan-preview-target';
-import { PlanProposalReview } from '../plan-proposal-review';
+import { isActive } from '../transcript/turns';
+import { LivePlanReviews } from '../plan/live-reviews';
+import type { OpenPlanPreview } from '../plan/preview-target';
+import { PlanProposalReview } from '../plan/proposal-review';
 import { isCurrentProposal } from '../commands/model';
 
 export function RunPlanReviews({

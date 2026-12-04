@@ -17,8 +17,8 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { useUiTranslation } from '@/i18n';
 import { useDecidePlan } from '@/use-query/sessions/use-decide-plan';
-import type { OpenPlanPreview } from './plan-preview-target';
-import { commandError } from './commands/errors';
+import type { OpenPlanPreview } from './preview-target';
+import { commandError } from '../commands/errors';
 
 const stateLabels = {
   review: 'commands.planReview',

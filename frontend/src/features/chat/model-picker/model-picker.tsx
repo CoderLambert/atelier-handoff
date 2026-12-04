@@ -45,7 +45,7 @@ import {
   resolveProviderLabel,
   resolveUpstreamModelId,
   type ModelCapabilityBadge,
-} from './model-picker-model';
+} from './model';
 
 const defaultValue = 'workspace-default';
 

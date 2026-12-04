@@ -17,7 +17,7 @@ import { sendSessionMessage } from '@/use-query/sessions/use-send-session-messag
 import { resumeMessageQueueOptions } from '@/use-query/sessions/use-resume-message-queue';
 import { withdrawQueuedMessageOptions } from '@/use-query/sessions/use-withdraw-queued-message';
 import { insertQueuedMessageOptions } from '@/use-query/sessions/use-insert-queued-message';
-import { MessageQueue } from './message-queue';
+import { MessageQueue } from './queue';
 
 const makeClient = () =>
   new QueryClient({

@@ -18,7 +18,7 @@ import {
   readGitRepositoryPreference,
   rememberGitRepository,
 } from '@/features/git/repository-preference';
-import { planPreviewIdentity, type OpenPlanPreview } from '@/features/chat/plan-preview-target';
+import { planPreviewIdentity, type OpenPlanPreview } from '@/features/chat/plan/preview-target';
 import type { SideChatAnchorIntent } from '@/features/side-chat/types';
 import type { TerminalLaunchIntent } from '@/features/terminal';
 import { activateTerminalRuntime } from '@/features/terminal/terminal-client';

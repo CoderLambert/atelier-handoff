@@ -16,8 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { findInsertableRunId } from './composer/policy';
-import { useSessionMessageQueue } from './hooks/use-session-message-queue';
+import { findInsertableRunId } from '../composer/policy';
+import { useSessionMessageQueue } from '../hooks/use-session-message-queue';
 
 export function MessageQueue({
   sessionId,

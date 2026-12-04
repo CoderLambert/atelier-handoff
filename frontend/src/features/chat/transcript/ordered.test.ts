@@ -13,7 +13,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import type { Run, Message, ToolCall } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import { orderedTranscriptRows } from './ordered-transcript-model';
+import { orderedTranscriptRows } from './ordered-model';
 
 const at = new Date().toISOString();
 const run: Run = {
@@ -229,7 +229,7 @@ test(
   'ordered renderer preserves tool focus, full-message actions and live status in both languages',
   { skip: !browserPath, timeout: 60000 },
   async () => {
-    const root = fileURLToPath(new URL('../../../', import.meta.url));
+    const root = fileURLToPath(new URL('../../../..', import.meta.url));
     const compiled = await build({
       absWorkingDir: root,
       stdin: {

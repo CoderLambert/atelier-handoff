@@ -20,7 +20,7 @@ import {
   areOrderedTurnPropsEqual,
   buildConversationTurns,
   type TurnState,
-} from './conversation-turns';
+} from './turns';
 
 const at = '2026-11-27T00:00:00.000Z';
 const sessionId = 'session';
