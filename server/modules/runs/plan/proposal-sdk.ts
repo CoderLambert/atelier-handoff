@@ -14,8 +14,8 @@ import { lstat, mkdir, mkdtemp, open, realpath, rm, type FileHandle } from 'node
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
-import { channelAssistantProjectId } from '#shared/channels.js';
-import { planProposalSchema } from '#shared/session-commands.js';
+import { channelAssistantProjectId } from '#shared/channels/channels.js';
+import { planProposalSchema } from '#shared/sessions/session-commands.js';
 import { AppError, type Run, type Session } from '#shared/types.js';
 import { inside } from '#server/infra/attachments/files.js';
 import { prepareSdkResume } from '#server/infra/agent/sdk-resume.js';

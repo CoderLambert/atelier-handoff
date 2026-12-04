@@ -6,7 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { modelRequestTimingSchema, requestTimingLimit } from '#shared/request-timing.js';
+import { modelRequestTimingSchema, requestTimingLimit } from '#shared/run/request-timing.js';
 import type { ObservedModelRequest } from './request-timing.js';
 
 const spanSchema = z.object({

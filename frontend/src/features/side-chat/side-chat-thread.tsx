@@ -4,8 +4,8 @@
  * @updated 2026-11-30T00:32+08:00
  */
 import { lazy, Suspense, useCallback, useState } from 'react';
-import { messageQuoteLimit } from '@shared/message-quotes';
-import type { SideChatInfo } from '@shared/side-chat';
+import { messageQuoteLimit } from '@shared/sessions/message-quotes';
+import type { SideChatInfo } from '@shared/sessions/side-chat';
 import type { Session } from '@shared/types';
 import { readDraft, updateDraft } from '@/app/drafts';
 import SessionChat from '@/app/session/chat';

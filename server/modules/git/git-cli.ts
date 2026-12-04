@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import { lstat, realpath } from 'node:fs/promises';
 import { devNull, homedir } from 'node:os';
 import { join, normalize } from 'node:path';
-import { gitOid, type GitStartPoint } from '#shared/git-workbench.js';
+import { gitOid, type GitStartPoint } from '#shared/git/git-workbench.js';
 import { AppError } from '#shared/errors.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 

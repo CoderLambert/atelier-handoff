@@ -10,7 +10,7 @@ import {
   documentPreviewBytes,
   isDocumentAttachmentMime,
   spreadsheetAttachmentMime,
-} from '@shared/document-attachments';
+} from '@shared/sessions/document-attachments';
 import { api, apiBytes } from '@/api/client';
 import { attachmentKeys } from './keys';
 

@@ -3,7 +3,7 @@
  * @implementation 核对工具和子任务归属，保留幂等停止及原有只读续接输入。
  * @updated 2026-11-26T23:20:03+08:00
  */
-import type { BashControl } from '#shared/bash-execution.js';
+import type { BashControl } from '#shared/run/bash-execution.js';
 import { AppError, activeStatuses, type Run } from '#shared/types.js';
 import type { Runner } from '#server/infra/agent/agent.js';
 import type { Store } from '#server/store.js';

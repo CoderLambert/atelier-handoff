@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { formatDate, formatDuration } from '@/utils/format';
-import type { RunRequestTiming } from '@shared/request-timing';
+import type { RunRequestTiming } from '@shared/run/request-timing';
 
 const pageSize = 20;
 

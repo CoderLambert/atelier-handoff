@@ -3,7 +3,7 @@
  * @implementation 供 chat 与 extensions 选择器共享，避免跨特性反向依赖 chat 内部编辑器模块。
  * @updated 2026-12-04T08:58:00Z
  */
-import type { ComposerReference } from '@shared/composer-references';
+import type { ComposerReference } from '@shared/sessions/composer-references';
 
 export interface ComposerEditorSelection {
   start: number;

@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import type { GitRestoreRequest, GitSessionWorkspace } from '@shared/git-workbench';
+import type { GitRestoreRequest, GitSessionWorkspace } from '@shared/git/git-workbench';
 import type { Session } from '@shared/types';
 import { gitKeys } from '../git/keys';
 

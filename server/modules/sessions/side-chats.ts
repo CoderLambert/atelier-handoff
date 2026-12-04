@@ -4,13 +4,13 @@
  * @updated 2026-12-01T01:18:00-06:00
  */
 import { resolveConsumerRunScope, requireConsumerWorkspace } from '#server/modules/runs/index.js';
-import type { DevelopmentCreate } from '#shared/git-workbench.js';
+import type { DevelopmentCreate } from '#shared/git/git-workbench.js';
 import type {
   CreateSideChat,
   SideChatInfo,
   SideChatMode,
   SideChatRecord,
-} from '#shared/side-chat.js';
+} from '#shared/sessions/side-chat.js';
 import { AppError, emptyDraft, now, type Session } from '#shared/types.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
 import { publicSession } from './forks.js';

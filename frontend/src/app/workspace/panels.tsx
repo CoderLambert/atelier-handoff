@@ -20,7 +20,7 @@ import {
   minInspectorWidth,
   minNavigationWidth,
   type WorkspaceLayout,
-} from '@shared/workspace-layout';
+} from '@shared/workspace/workspace-layout';
 
 export const workspaceLayoutEvent = 'atelier-workspace-layout';
 const centerMinimum = 420;

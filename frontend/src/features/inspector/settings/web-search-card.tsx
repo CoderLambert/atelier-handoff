@@ -11,7 +11,7 @@ import {
   type WebSearchProvider,
   type WebSearchSecretProvider,
 } from '@shared/types';
-import { parseWebSearchDomainInput, webSearchDomainListSchema } from '@shared/providers';
+import { parseWebSearchDomainInput, webSearchDomainListSchema } from '@shared/providers/providers';
 import type { HostedSearchProviderEntry } from '@/api/types';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';

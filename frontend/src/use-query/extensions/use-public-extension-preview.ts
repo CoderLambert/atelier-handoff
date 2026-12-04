@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import type { PublicEntry, PublicPreviewInput } from '@shared/public-extensions';
+import type { PublicEntry, PublicPreviewInput } from '@shared/extensions/public-extensions';
 import { endpoint, extensionKeys, type ExtensionScope } from './keys';
 
 export function usePublicExtensionPreview(scope: ExtensionScope, input: PublicPreviewInput) {

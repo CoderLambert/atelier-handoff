@@ -11,7 +11,7 @@ import type {
   GitRestoreRequest,
   GitRetentionReason,
   GitSessionWorkspace,
-} from '#shared/git-workbench.js';
+} from '#shared/git/git-workbench.js';
 import type { Project, Session } from '#shared/types.js';
 import { now } from '#shared/errors.js';
 import { fingerprint } from '#server/infra/attachments/files.js';

@@ -16,8 +16,8 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
-import { rtkLauncher, rtkRelease } from '#shared/builtin-rtk.js';
-import type { RtkTrace } from '#shared/rtk-trace.js';
+import { rtkLauncher, rtkRelease } from '#shared/rtk/builtin-rtk.js';
+import type { RtkTrace } from '#shared/rtk/rtk-trace.js';
 
 let verified: { binary: string; identity: string } | undefined;
 

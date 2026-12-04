@@ -5,25 +5,25 @@
  */
 import { workspaceFreeToolPolicySchema } from '#shared/run/tool-policy.js';
 import { runScopeSchema } from '#shared/run/scope.js';
-import { taskPlanningPolicySchema } from '#shared/task-planning.js';
+import { taskPlanningPolicySchema } from '#shared/run/task-planning.js';
 import { z } from 'zod';
-import { contextUsageSchema } from '#shared/context-usage.js';
-import { runRequestTimingSchema } from '#shared/request-timing.js';
-import { bashExecutionSchema } from '#shared/bash-execution.js';
-import { rtkTraceSchema } from '#shared/rtk-trace.js';
-import { messageQuotesSchema } from '#shared/message-quotes.js';
-import { composerReferencesSchema } from '#shared/composer-references.js';
-import { skillInheritanceSourceSchema } from '#shared/skill-inheritance.js';
+import { contextUsageSchema } from '#shared/run/context-usage.js';
+import { runRequestTimingSchema } from '#shared/run/request-timing.js';
+import { bashExecutionSchema } from '#shared/run/bash-execution.js';
+import { rtkTraceSchema } from '#shared/rtk/rtk-trace.js';
+import { messageQuotesSchema } from '#shared/sessions/message-quotes.js';
+import { composerReferencesSchema } from '#shared/sessions/composer-references.js';
+import { skillInheritanceSourceSchema } from '#shared/extensions/skill-inheritance.js';
 import {
   livePlanSchema,
   planProposalSchema,
   sessionPlanModeSchema,
-} from '#shared/session-commands.js';
+} from '#shared/sessions/session-commands.js';
 import {
   runTranscriptSchema,
   transcriptOrderSchema,
   transcriptPartsSchema,
-} from '#shared/ordered-transcript.js';
+} from '#shared/sessions/ordered-transcript.js';
 import { AppError, agentCapabilities, reasoningEfforts, type Tables } from '#shared/types.js';
 
 const str = z.string();

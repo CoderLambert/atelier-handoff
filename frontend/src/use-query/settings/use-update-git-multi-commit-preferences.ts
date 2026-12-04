@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   gitMultiCommitPreferences,
   type GitMultiCommitPreferences,
-} from '@shared/git-multi-commit';
+} from '@shared/git/git-multi-commit';
 import { api } from '@/api/client';
 import { gitMultiCommitPreferencesKey } from './use-git-multi-commit-preferences';
 

@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
-import type { PublicEntry, PublicImportInput } from '@shared/public-extensions';
+import type { PublicEntry, PublicImportInput } from '@shared/extensions/public-extensions';
 
 const browserPath = [process.env.ATELIER_TEST_CHROMIUM, '/usr/bin/chromium'].find(
   (path) => path && existsSync(path),

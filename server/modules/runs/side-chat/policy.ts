@@ -6,7 +6,7 @@
 import { AppError, type AppConfig, type Run, type Session } from '#shared/types.js';
 import { runScopeKey, type RunScope } from '#shared/run/scope.js';
 import { requireConsumerWorkspace } from '#server/infra/store/consumer-scope.js';
-import type { SideChatRecord } from '#shared/side-chat.js';
+import type { SideChatRecord } from '#shared/sessions/side-chat.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
 import type { Store } from '#server/store.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';

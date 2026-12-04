@@ -3,7 +3,7 @@
  * @implementation 校验来源与分支请求；创建成功后返回公开会话及工作区状态。
  * @updated 2026-11-26T23:24:11+08:00
  */
-import { developmentCreate, developmentPreview } from '#shared/git-workbench.js';
+import { developmentCreate, developmentPreview } from '#shared/git/git-workbench.js';
 import type { Project } from '#shared/types.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import { publicSession } from '#server/modules/sessions/index.js';

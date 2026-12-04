@@ -146,7 +146,7 @@ test(
         const read = async (suffix: string) =>
           (
             await request<{
-              items: import('../shared/skill-inheritance.js').SkillInheritanceItem[];
+              items: import('../shared/extensions/skill-inheritance.js').SkillInheritanceItem[];
             }>(scope + suffix)
           ).items.find(({ source }) => source === 'workspace');
         for (const suffix of ['', '&automatic=1', '&native=1'])

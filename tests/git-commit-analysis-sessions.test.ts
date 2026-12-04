@@ -22,7 +22,7 @@ import {
   multiCommitAnalysis,
   multiCommitDraftRequest,
   type MultiCommitUnit,
-} from '../shared/git-multi-commit.js';
+} from '../shared/git/git-multi-commit.js';
 import { AppError, reasoningEfforts, type AppConfig } from '../shared/types.js';
 
 const scope: CommitAnalysisScope = {

@@ -5,7 +5,7 @@
  */
 import type { query, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { draftTools, exitPlanTool } from '../plan/proposal-sdk.js';
-import type { BashControl } from '#shared/bash-execution.js';
+import type { BashControl } from '#shared/run/bash-execution.js';
 import { AppError, type Run, type ToolCall } from '#shared/types.js';
 import { sampleContextUsage } from '../context-usage.js';
 import type { BashTaskReceipt, NativeBashTasks } from '#server/infra/agent/native-bash.js';

@@ -5,7 +5,11 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { composerTextLimit, messageQuoteLimit, type MessageQuote } from '@shared/message-quotes';
+import {
+  composerTextLimit,
+  messageQuoteLimit,
+  type MessageQuote,
+} from '@shared/sessions/message-quotes';
 import type { Draft, Extension, RunStatus } from '@shared/types';
 import {
   choices,

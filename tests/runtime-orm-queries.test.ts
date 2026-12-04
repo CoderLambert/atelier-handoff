@@ -12,7 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { MessageQueue } from '../server/modules/runs/message-queue.js';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
-import type { Subagent } from '../shared/subagents.js';
+import type { Subagent } from '../shared/run/subagents.js';
 import {
   emptyDraft,
   type Permission,

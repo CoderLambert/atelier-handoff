@@ -9,7 +9,7 @@ import {
   multiCommitRevisionRequest,
   multiCommitSubmit,
   multiCommitValidate,
-} from '#shared/git-multi-commit.js';
+} from '#shared/git/git-multi-commit.js';
 import type { Project } from '#shared/types.js';
 import {
   prepareCommitPlanDraft,

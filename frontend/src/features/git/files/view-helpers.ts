@@ -3,7 +3,7 @@
  * @implementation 剥离文件分层过滤、状态码映射、全量丢弃目标组装与完整文件读取来源推导，保持视图组件聚焦交互编排。
  * @updated 2026-12-04T06:36:00Z
  */
-import type { GitDiffLayer, GitFile, GitFileDiscardRequest } from '@shared/git-workbench';
+import type { GitDiffLayer, GitFile, GitFileDiscardRequest } from '@shared/git/git-workbench';
 
 export const GIT_DIFF_LAYERS = ['staged', 'unstaged', 'untracked', 'conflict'] as const;
 

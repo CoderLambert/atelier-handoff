@@ -6,7 +6,7 @@
 import { AppError } from '#shared/errors.js';
 import { resolveRunScope, runScopeKey } from '#shared/run/scope.js';
 import type { WorkspaceRunScope } from '#server/modules/runs/index.js';
-import type { SideChatSeed } from '#shared/side-chat.js';
+import type { SideChatSeed } from '#shared/sessions/side-chat.js';
 import type { Message, Run, Session, ToolCall } from '#shared/types.js';
 import { checkpointUserExcerpt } from '#server/infra/tools/evidence.js';
 import type { SessionSnapshotRepository } from './session-snapshot-repository.js';

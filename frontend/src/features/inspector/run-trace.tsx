@@ -5,7 +5,7 @@
  */
 import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
-import { skillInheritanceSourceSchema } from '@shared/skill-inheritance';
+import { skillInheritanceSourceSchema } from '@shared/extensions/skill-inheritance';
 import { isValidElement, useMemo, useState } from 'react';
 import { Activity, Download, RefreshCw } from 'lucide-react';
 import { Badge } from '@components/ui/badge';

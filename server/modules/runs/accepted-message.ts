@@ -3,7 +3,7 @@
  * @implementation 计算标题与时间更新。通道消息保留桌面草稿，桌面提交仅清理仍匹配的草稿并保留适用的执行偏好。
  * @updated 2026-11-29T03:00:49+08:00
  */
-import { formatMessageText } from '#shared/message-quotes.js';
+import { formatMessageText } from '#shared/sessions/message-quotes.js';
 import {
   emptyDraft,
   now,

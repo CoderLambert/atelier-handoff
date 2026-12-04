@@ -5,7 +5,7 @@
  */
 import { useEffectEvent, useLayoutEffect } from 'react';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
-import { workspaceSessionId } from '@shared/workspace-location';
+import { workspaceSessionId } from '@shared/workspace/workspace-location';
 import { selectSessionAfterDelete } from '@/app/workspace/state';
 import { observeSessionDeletion } from '../acceptance';
 

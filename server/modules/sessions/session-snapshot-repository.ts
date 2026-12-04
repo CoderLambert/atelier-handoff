@@ -4,7 +4,7 @@
  * @updated 2026-11-30T14:20:00+08:00
  */
 import type { Tables, RunEvent } from '#shared/types.js';
-import type { Subagent } from '#shared/subagents.js';
+import type { Subagent } from '#shared/run/subagents.js';
 
 export interface SessionSnapshotRecords {
   session: Tables['sessions'];

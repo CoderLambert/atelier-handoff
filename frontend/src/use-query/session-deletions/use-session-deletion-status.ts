@@ -1,5 +1,5 @@
 import { queryOptions, useQueries } from '@tanstack/react-query';
-import { sessionDeletionStatusSchema } from '@shared/session-deletion';
+import { sessionDeletionStatusSchema } from '@shared/sessions/session-deletion';
 import { api, ApiError } from '@/api/client';
 import { sessionDeletionKeys } from './keys';
 

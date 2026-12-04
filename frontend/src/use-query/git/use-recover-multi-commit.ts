@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { multiCommitReceipt } from '@shared/git-multi-commit';
+import { multiCommitReceipt } from '@shared/git/git-multi-commit';
 import { gitKeys, gitTreeUrl } from './keys';
 import { pendingMultiCommitKey } from './use-pending-multi-commits';
 

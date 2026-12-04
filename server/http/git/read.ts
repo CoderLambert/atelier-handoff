@@ -5,14 +5,14 @@
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { multiCommitProgressRequest } from '#shared/git-multi-commit.js';
+import { multiCommitProgressRequest } from '#shared/git/git-multi-commit.js';
 import {
   gitCommitFileSource,
   gitDiffLayer,
   gitOid,
   gitPath,
   gitWorkingFileSource,
-} from '#shared/git-workbench.js';
+} from '#shared/git/git-workbench.js';
 import type { Project } from '#shared/types.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import type { CommitAnalysisSessions } from '#server/modules/git/index.js';

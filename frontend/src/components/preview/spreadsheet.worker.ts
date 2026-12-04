@@ -4,7 +4,7 @@
  * @updated 2026-11-20T20:05:12+08:00
  */
 import { read, utils, type CellObject, type WorkSheet } from 'xlsx';
-import { documentPreviewBytes } from '@shared/document-attachments';
+import { documentPreviewBytes } from '@shared/sessions/document-attachments';
 
 export type SpreadsheetSheet = {
   name: string;

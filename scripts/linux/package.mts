@@ -41,7 +41,7 @@ import {
   terminalReleaseSchema,
   terminalRuntimeVersions,
 } from './terminal-resources.mjs';
-import { rtkLauncher, rtkRelease } from '#shared/builtin-rtk.js';
+import { rtkLauncher, rtkRelease } from '#shared/rtk/builtin-rtk.js';
 import { stageRtkRelease, verifyRtkArchive } from './rtk.mjs';
 import {
   keyringPackage,

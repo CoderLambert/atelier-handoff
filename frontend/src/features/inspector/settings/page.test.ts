@@ -60,7 +60,7 @@ test(
           import {createRoot} from 'react-dom/client';
           import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
           import SettingsPage from '@features/inspector/settings/page';
-          import {initialWorkspaceLayout} from '@shared/workspace-layout';
+          import {initialWorkspaceLayout} from '@shared/workspace/workspace-layout';
           import {initializeUiLanguage} from '@/i18n';
           const client = new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
           window.fixture = {exports: 0, exportResult: false, layout: undefined};

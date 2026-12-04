@@ -7,7 +7,7 @@ import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useGitFileDiff } from '@/use-query/git/use-git-file-diff';
-import type { GitDiff, GitDiffLayer, GitFile } from '@shared/git-workbench';
+import type { GitDiff, GitDiffLayer, GitFile } from '@shared/git/git-workbench';
 import { GitDiffLayoutButton, GitPatch } from '../diff';
 import type { GitOpenFile } from '../open-file';
 import { GitFileActions } from './actions';

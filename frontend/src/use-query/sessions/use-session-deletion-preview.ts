@@ -1,5 +1,5 @@
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
-import { sessionDeletionPreviewSchema } from '@shared/session-deletion';
+import { sessionDeletionPreviewSchema } from '@shared/sessions/session-deletion';
 import { api } from '@/api/client';
 import { sessionDeletionKeys } from '@/use-query/session-deletions/keys';
 

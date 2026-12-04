@@ -4,7 +4,7 @@
  * @updated 2026-11-30T02:00:00+08:00
  */
 import { AppError } from '#shared/errors.js';
-import type { TelegramEnvelope, TelegramTransport } from '#shared/telegram-lifecycle.js';
+import type { TelegramEnvelope, TelegramTransport } from '#shared/channels/telegram-lifecycle.js';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import type { Store } from '#server/store.js';
 import type { createChannelSessionRouting } from '../session-routing.js';

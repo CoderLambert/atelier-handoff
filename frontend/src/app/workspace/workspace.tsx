@@ -3,7 +3,7 @@
  * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将会话头部、快捷入口和弹窗抽屉委托给独立子模块。
  * @updated 2026-12-03T21:25:00+08:00
  */
-import { channelAssistantProjectId } from '@shared/channels';
+import { channelAssistantProjectId } from '@shared/channels/channels';
 import {
   lazy,
   Suspense,

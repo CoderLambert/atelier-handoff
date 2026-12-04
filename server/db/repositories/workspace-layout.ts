@@ -6,14 +6,14 @@
 import { eq } from 'drizzle-orm';
 import { sessionDeletionRepository } from './session-deletion.js';
 import { AppError } from '#shared/errors.js';
-import { isWorkspaceLocation, workspaceSessionId } from '#shared/workspace-location.js';
+import { isWorkspaceLocation, workspaceSessionId } from '#shared/workspace/workspace-location.js';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import {
   initialWorkspaceLayout,
   workspaceLayoutSchema,
   type WorkspaceLayout,
-} from '#shared/workspace-layout.js';
+} from '#shared/workspace/workspace-layout.js';
 import { resolveUiTheme, type UiTheme } from '#shared/desktop/ui-theme.js';
 
 const settings = sqliteTable('settings', {

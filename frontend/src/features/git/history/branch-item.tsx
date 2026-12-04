@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from '@components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
-import type { GitBranch } from '@shared/git-workbench';
+import type { GitBranch } from '@shared/git/git-workbench';
 import { highlightMatch } from './highlight-match';
 
 export interface GitBranchItemProps {

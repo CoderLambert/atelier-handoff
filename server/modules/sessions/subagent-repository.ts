@@ -3,7 +3,7 @@
  * @implementation 以运行归属和运行中状态约束开始、终结与重启恢复，由调用方将记录和事件放入同一事务。
  * @updated 2026-11-21T12:00:00+00:00
  */
-import type { Subagent } from '#shared/subagents.js';
+import type { Subagent } from '#shared/run/subagents.js';
 
 export interface SubagentRepository {
   start(value: Subagent): boolean;

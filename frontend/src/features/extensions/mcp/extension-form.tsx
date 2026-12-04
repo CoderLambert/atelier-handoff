@@ -16,7 +16,7 @@ import {
   type AllowedMcpTool,
   type DiscoveredTool,
   type McpTransport,
-} from '@shared/extensions';
+} from '@shared/extensions/extensions';
 import {
   isConflict,
   kinds,

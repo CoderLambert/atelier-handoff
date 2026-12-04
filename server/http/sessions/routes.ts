@@ -4,8 +4,8 @@
  * @updated 2026-11-30T14:30:00+08:00
  */
 import { z } from 'zod';
-import { channelAssistantProjectId } from '#shared/channels.js';
-import { gitRestoreRequest } from '#shared/git-workbench.js';
+import { channelAssistantProjectId } from '#shared/channels/channels.js';
+import { gitRestoreRequest } from '#shared/git/git-workbench.js';
 import { AppError, type Session } from '#shared/types.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import type { createGetSessionSnapshot } from '#server/modules/sessions/index.js';

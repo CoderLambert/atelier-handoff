@@ -3,7 +3,7 @@
  * @implementation 供终端、通道、附件等子域实现统一会话删除钩子。
  * @updated 2026-12-04T09:15:00Z
  */
-import type { SessionDeletionImpact } from '#shared/session-deletion.js';
+import type { SessionDeletionImpact } from '#shared/sessions/session-deletion.js';
 
 export type DeletionImpact = SessionDeletionImpact & { revision?: string };
 

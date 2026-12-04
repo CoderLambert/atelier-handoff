@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isWorkspaceLocation, workspaceSessionId } from '@shared/workspace-location';
+import { isWorkspaceLocation, workspaceSessionId } from '@shared/workspace/workspace-location';
 import { panelLocation } from '@/app/panels/panel-location';
 
 test('terminal restores its session route without accepting terminal subpaths', () => {

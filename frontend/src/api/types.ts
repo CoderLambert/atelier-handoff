@@ -3,8 +3,8 @@
  * @implementation 组合共享领域记录，描述启动信息、含兼容性可选消息队列及子任务的会话快照和内置网关状态。
  * @updated 2026-12-02T23:57:00-06:00
  */
-import type { GitSessionWorkspace } from '@shared/git-workbench';
-import type { Subagent } from '@shared/subagents';
+import type { GitSessionWorkspace } from '@shared/git/git-workbench';
+import type { Subagent } from '@shared/run/subagents';
 import type {
   AppConfig,
   AgentSessionInfo,

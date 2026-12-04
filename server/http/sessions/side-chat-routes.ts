@@ -4,8 +4,8 @@
  * @updated 2026-11-30T00:03:00+08:00
  */
 import { z } from 'zod';
-import { developmentCreate } from '#shared/git-workbench.js';
-import { createSideChatSchema, updateSideChatSchema } from '#shared/side-chat.js';
+import { developmentCreate } from '#shared/git/git-workbench.js';
+import { createSideChatSchema, updateSideChatSchema } from '#shared/sessions/side-chat.js';
 import type { SideChats } from '#server/modules/sessions/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';

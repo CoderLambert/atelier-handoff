@@ -13,7 +13,7 @@ import {
   channelSessionMessageSchema,
   channelSessionResolveSchema,
   channelSessionTargetSchema,
-} from '#shared/channels.js';
+} from '#shared/channels/channels.js';
 import {
   telegramTransportSchema,
   telegramApprovalClaimSchema,
@@ -23,7 +23,7 @@ import {
   telegramIngressSchema,
   telegramDeliveryRequestSchema,
   telegramDeliveryResultSchema,
-} from '#shared/telegram-lifecycle.js';
+} from '#shared/channels/telegram-lifecycle.js';
 import type { createTelegramInbox } from '#server/modules/channels/index.js';
 import type { ScheduleTelegramAlertQueue } from '#server/modules/schedules/index.js';
 import { createTelegramOutbox } from '#server/modules/channels/index.js';

@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from '@components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
-import type { SkillInheritanceItem } from '@shared/skill-inheritance';
+import type { SkillInheritanceItem } from '@shared/extensions/skill-inheritance';
 import type { ExtensionSelection, Run } from '@shared/types';
 import {
   policies,

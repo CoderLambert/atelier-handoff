@@ -19,7 +19,7 @@ import {
   type GatewayModelCatalog,
   type ModelCapabilities,
 } from '#shared/types.js';
-import type { WebSearchTestResult } from '#shared/providers.js';
+import type { WebSearchTestResult } from '#shared/providers/providers.js';
 import { commandsAvailable } from '#server/infra/tools/commands.js';
 import { gatewayModels } from './models.js';
 import {

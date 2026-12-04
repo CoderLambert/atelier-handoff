@@ -16,7 +16,7 @@ import {
   type ChannelSessionMessage,
   type ChannelSessionResolve,
   type ChannelSessionTarget,
-} from '#shared/channels.js';
+} from '#shared/channels/channels.js';
 import { z } from 'zod';
 import { resolveRunScope, runScopeSchema, type RunScope } from '#shared/run/scope.js';
 import { AppError, now, type Session } from '#shared/types.js';

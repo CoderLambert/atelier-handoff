@@ -3,7 +3,7 @@
  * @implementation 使用 DOM 文本偏移计算原文件行号，在高亮节点之间保持原始缩进。
  * @updated 2026-11-25T17:20:00+08:00
  */
-import type { FileQuoteSource } from '@shared/message-quotes';
+import type { FileQuoteSource } from '@shared/sessions/message-quotes';
 
 export type QuoteGitCode = (
   file: FileQuoteSource,

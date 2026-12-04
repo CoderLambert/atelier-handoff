@@ -16,7 +16,7 @@ import {
   type GitHistory,
   type GitHistoryQuery,
   type GitOverview,
-} from '#shared/git-workbench.js';
+} from '#shared/git/git-workbench.js';
 import { AppError } from '#shared/errors.js';
 import { fingerprint, readProjectText } from '#server/infra/attachments/files.js';
 import { gitError, LocalGit } from './git-cli.js';

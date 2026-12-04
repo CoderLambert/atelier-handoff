@@ -4,8 +4,11 @@
  * @updated 2026-11-30T18:22:00+08:00
  */
 import type { QueryClient } from '@tanstack/react-query';
-import { sessionDeletionPreviewSchema, type SessionDeletionStatus } from '@shared/session-deletion';
-import { workspaceSessionId } from '@shared/workspace-location';
+import {
+  sessionDeletionPreviewSchema,
+  type SessionDeletionStatus,
+} from '@shared/sessions/session-deletion';
+import { workspaceSessionId } from '@shared/workspace/workspace-location';
 import type { Bootstrap, Snapshot } from '@/api/types';
 import { channelKeys } from '@/use-query/channels/keys';
 import { gitKeys } from '@/use-query/git/keys';

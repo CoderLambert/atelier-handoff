@@ -12,7 +12,7 @@ import {
   EXTENSION_DESCRIPTION_MAX,
   EXTENSION_NAME_MAX,
   EXTENSION_SOURCE_MAX,
-} from '@shared/extensions';
+} from '@shared/extensions/extensions';
 import {
   extensionDetail,
   isConflict,

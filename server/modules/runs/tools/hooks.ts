@@ -7,7 +7,7 @@ import { taskPlanSteps } from '../plan/guidance.js';
 import { lstat } from 'node:fs/promises';
 import type { HookCallback } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { RtkTrace } from '#shared/rtk-trace.js';
+import type { RtkTrace } from '#shared/rtk/rtk-trace.js';
 import {
   AppError,
   type AgentCapability,

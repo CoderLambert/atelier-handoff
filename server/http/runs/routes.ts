@@ -4,7 +4,7 @@
  * @updated 2026-11-27T20:10:00+08:00
  */
 import { z } from 'zod';
-import { bashControlSchema } from '#shared/bash-execution.js';
+import { bashControlSchema } from '#shared/run/bash-execution.js';
 import { AppError, activeStatuses } from '#shared/types.js';
 import { buildRunDiagnostics } from '#server/diagnostics.js';
 import type { RunControls } from '#server/modules/runs/index.js';

@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { updateSideChatSchema, type SideChatMode } from '@shared/side-chat';
+import { updateSideChatSchema, type SideChatMode } from '@shared/sessions/side-chat';
 import { refreshSideChatList, sideChatReceiptSchema, sideChatUrl } from './keys';
 
 export function useUpdateSideChat(parentId: string) {

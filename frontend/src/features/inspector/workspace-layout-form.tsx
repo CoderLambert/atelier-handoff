@@ -17,7 +17,7 @@ import {
   maxInspectorWidth,
   paneWidthsSchema,
   type WorkspaceLayout,
-} from '@shared/workspace-layout';
+} from '@shared/workspace/workspace-layout';
 import { Input } from '@components/ui/input';
 import {
   hasCustomSidebarPreferences,

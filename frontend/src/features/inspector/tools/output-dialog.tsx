@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from '@components/ui/dialog';
 import type { ToolCall } from '@shared/types';
-import { isReadImageOutput } from '@shared/tool-output-image';
+import { isReadImageOutput } from '@shared/tools/tool-output-image';
 import { Download } from 'lucide-react';
 import { ErrorNotice, Loading, errorMessage } from '../shared';
 import {

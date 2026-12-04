@@ -10,7 +10,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, type Page } from 'playwright-core';
-import type { SkillInheritanceItem, SkillInheritancePatch } from '@shared/skill-inheritance';
+import type {
+  SkillInheritanceItem,
+  SkillInheritancePatch,
+} from '@shared/extensions/skill-inheritance';
 
 const browserPath = [
   process.env.ATELIER_TEST_CHROMIUM,

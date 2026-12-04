@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ContextUsage } from '@shared/context-usage';
+import type { ContextUsage } from '@shared/run/context-usage';
 import { selectContextUsage } from './usage-model';
 
 const context: ContextUsage = {

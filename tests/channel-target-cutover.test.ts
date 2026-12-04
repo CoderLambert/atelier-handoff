@@ -17,7 +17,7 @@ import { createApp } from '../server/app.js';
 import { requireChannelQueueRoute } from '../server/infra/store/channel-queue-route.js';
 import { createChannelSessionRouting } from '../server/modules/channels/session-routing.js';
 import { Store } from '../server/store.js';
-import { channelSessionMappingSchema } from '../shared/channels.js';
+import { channelSessionMappingSchema } from '../shared/channels/channels.js';
 import { emptyDraft } from '../shared/types.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 

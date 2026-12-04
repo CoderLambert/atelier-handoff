@@ -4,9 +4,9 @@
  * @updated 2026-11-30T02:49:00+08:00
  */
 import { z } from 'zod';
-import { extensionVersionSchema } from '#shared/extensions.js';
-import { githubPublicAuthPatch } from '#shared/github-public-auth.js';
-import { publicImportSchema, publicPreviewSchema } from '#shared/public-extensions.js';
+import { extensionVersionSchema } from '#shared/extensions/extensions.js';
+import { githubPublicAuthPatch } from '#shared/extensions/github-public-auth.js';
+import { publicImportSchema, publicPreviewSchema } from '#shared/extensions/public-extensions.js';
 import { AppError, type SkillToolBinding } from '#shared/types.js';
 import {
   createExtensionService,

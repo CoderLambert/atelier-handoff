@@ -12,9 +12,9 @@ import { compile } from '@tailwindcss/node';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import type { Bootstrap, Snapshot } from '@/api/types';
-import type { GitOverview } from '@shared/git-workbench';
+import type { GitOverview } from '@shared/git/git-workbench';
 import { defaultShortcutPreferences } from '@shared/shortcuts';
-import { initialWorkspaceLayout, type WorkspaceLayout } from '@shared/workspace-layout';
+import { initialWorkspaceLayout, type WorkspaceLayout } from '@shared/workspace/workspace-layout';
 
 const browserPath = [
   process.env.ATELIER_TEST_CHROMIUM,

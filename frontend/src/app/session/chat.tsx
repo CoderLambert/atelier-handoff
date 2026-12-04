@@ -5,10 +5,14 @@
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { channelAssistantProjectId } from '@shared/channels';
-import type { SideChatMode } from '@shared/side-chat';
+import { channelAssistantProjectId } from '@shared/channels/channels';
+import type { SideChatMode } from '@shared/sessions/side-chat';
 import type { Draft, ReasoningEffort } from '@shared/types';
-import { composerTextLimit, formatMessageText, type MessageQuote } from '@shared/message-quotes';
+import {
+  composerTextLimit,
+  formatMessageText,
+  type MessageQuote,
+} from '@shared/sessions/message-quotes';
 import { shallowEqual } from 'react-redux';
 import type { Snapshot } from '@/api/types';
 import Chat, { type ChatProps } from '@features/chat';

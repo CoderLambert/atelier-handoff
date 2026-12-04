@@ -6,7 +6,7 @@
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { ApiError, api } from '@/api/client';
-import type { GitOverview } from '@shared/git-workbench';
+import type { GitOverview } from '@shared/git/git-workbench';
 import { gitKeys, gitUrl } from './keys';
 
 function overviewOptions(projectId: string) {

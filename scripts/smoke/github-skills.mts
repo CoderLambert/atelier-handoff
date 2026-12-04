@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright-core';
 import { z } from 'zod';
-import type { GitDevelopmentPreview, GitSessionWorkspace } from '#shared/git-workbench.js';
+import type { GitDevelopmentPreview, GitSessionWorkspace } from '#shared/git/git-workbench.js';
 import type { Extension, Project, Session } from '#shared/types.js';
 import { sendModelReply } from '../../tests/fixtures/subagent-gateway.js';
 

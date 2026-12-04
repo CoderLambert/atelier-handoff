@@ -4,7 +4,7 @@
  * @updated 2026-11-30T00:32+08:00
  */
 import { z } from 'zod';
-import type { SideChatInfo } from '@shared/side-chat';
+import type { SideChatInfo } from '@shared/sessions/side-chat';
 
 const preferenceSchema = z.object({
   openIds: z.array(z.string()),

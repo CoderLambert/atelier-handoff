@@ -6,7 +6,7 @@
 import { getTranslator } from '@/i18n';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { attachmentImageMime, maxImageAttachmentBytes, type Attachment } from '@shared/types';
-import { documentAttachmentMime } from '@shared/document-attachments';
+import { documentAttachmentMime } from '@shared/sessions/document-attachments';
 import { api } from '@/api/client';
 import { attachmentKeys } from './keys';
 

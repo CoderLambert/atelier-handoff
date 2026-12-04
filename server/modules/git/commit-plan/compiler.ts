@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { gitCommitMessage } from '#shared/git-workbench.js';
+import { gitCommitMessage } from '#shared/git/git-workbench.js';
 import { AppError } from '#shared/errors.js';
 import {
   gitCommitPlanSnapshotSchema,

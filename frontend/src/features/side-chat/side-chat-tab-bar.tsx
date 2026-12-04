@@ -5,7 +5,7 @@
  */
 import { useRef, type RefObject } from 'react';
 import { History, Plus, X } from 'lucide-react';
-import type { SideChatInfo } from '@shared/side-chat';
+import type { SideChatInfo } from '@shared/sessions/side-chat';
 import { Button } from '@components/ui/button';
 import {
   DropdownMenu,

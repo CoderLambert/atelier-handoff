@@ -16,7 +16,7 @@ import { createApp } from '../server/app.js';
 import { ProjectExtensions } from '../server/infra/skills/extensions.js';
 import type { RunSkill } from '../server/infra/skills/run-skills.js';
 import { Store } from '../server/store.js';
-import { skillInheritanceViewSchema } from '../shared/skill-inheritance.js';
+import { skillInheritanceViewSchema } from '../shared/extensions/skill-inheritance.js';
 import { type Run } from '../shared/types.js';
 import { seedLegacySkill } from './fixtures/legacy-skill.js';
 

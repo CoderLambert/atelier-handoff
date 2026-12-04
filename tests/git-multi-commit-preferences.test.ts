@@ -13,7 +13,7 @@ import test from 'node:test';
 import { z } from 'zod';
 import { createApp } from '../server/app.js';
 import { Store } from '../server/store.js';
-import { gitMultiCommitPreferences } from '../shared/git-multi-commit.js';
+import { gitMultiCommitPreferences } from '../shared/git/git-multi-commit.js';
 import { emptyDraft, now, reasoningEfforts } from '../shared/types.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));

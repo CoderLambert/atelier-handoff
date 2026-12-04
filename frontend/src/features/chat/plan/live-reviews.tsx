@@ -10,7 +10,7 @@ import {
   type LivePlan,
   type LivePlanDecision,
   type LivePlanRevisionSummary,
-} from '@shared/session-commands';
+} from '@shared/sessions/session-commands';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { Field, FieldError, FieldLabel } from '@components/ui/field';

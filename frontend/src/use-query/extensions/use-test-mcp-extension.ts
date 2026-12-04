@@ -4,7 +4,7 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { useQueryClient } from '@tanstack/react-query';
-import type { DiscoveredTool, Extension } from '@shared/extensions';
+import type { DiscoveredTool, Extension } from '@shared/extensions/extensions';
 import { getTranslator, translateError } from '@/i18n';
 import { extensionKeys } from './keys';
 import { useExtensionMutation } from './use-extension-mutation';

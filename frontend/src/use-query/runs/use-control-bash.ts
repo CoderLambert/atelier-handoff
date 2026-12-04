@@ -10,7 +10,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { z } from 'zod';
-import type { BashControl } from '@shared/bash-execution';
+import type { BashControl } from '@shared/run/bash-execution';
 import type { ToolCall } from '@shared/types';
 import { api } from '@/api/client';
 import { sessionKeys } from '@/use-query/sessions/keys';

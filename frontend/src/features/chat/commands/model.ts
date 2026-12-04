@@ -3,7 +3,11 @@
  * @implementation 区分模式切换、显式规划目标与临时命令输入，定位 `/plan` 的文本范围并校验旧提案归属。
  * @updated 2026-11-30T10:25:47+08:00
  */
-import { parseSessionCommand, type PlanMode, type SessionPlanMode } from '@shared/session-commands';
+import {
+  parseSessionCommand,
+  type PlanMode,
+  type SessionPlanMode,
+} from '@shared/sessions/session-commands';
 import type { Draft, Run } from '@shared/types';
 
 export function planCommandIntent(

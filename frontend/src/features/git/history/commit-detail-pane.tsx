@@ -16,7 +16,7 @@ import {
 } from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
 import { useGitCommitDiff } from '@/use-query/git/use-git-commit-diff';
-import type { GitCommit } from '@shared/git-workbench';
+import type { GitCommit } from '@shared/git/git-workbench';
 import { describeGitPatch, type PatchFile } from '../diff-model';
 import { GitDiffLayoutButton, PatchFileCard } from '../diff';
 import { GitFileActions } from '../files/actions';

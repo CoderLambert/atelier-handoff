@@ -14,7 +14,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import Database from 'better-sqlite3';
 import { _electron, type ElectronApplication } from 'playwright-core';
 import { z } from 'zod';
-import { composerTextLimit } from '#shared/message-quotes.js';
+import { composerTextLimit } from '#shared/sessions/message-quotes.js';
 
 const directory = await mkdtemp(join(tmpdir(), 'atelier-enhancement-smoke-'));
 let app: ElectronApplication | undefined;

@@ -13,7 +13,7 @@ import type {
   SkillInheritanceItem,
   SkillInheritancePatch,
   SkillInheritanceView,
-} from '#shared/skill-inheritance.js';
+} from '#shared/extensions/skill-inheritance.js';
 import {
   extensionSlash,
   inspectMarkdown,

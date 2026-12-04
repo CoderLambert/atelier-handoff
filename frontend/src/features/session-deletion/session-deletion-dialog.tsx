@@ -4,7 +4,7 @@
  * @updated 2026-12-04T09:28:00Z
  */
 import { useRef } from 'react';
-import type { SessionDeletionImpact } from '@shared/session-deletion';
+import type { SessionDeletionImpact } from '@shared/sessions/session-deletion';
 import { Button } from '@components/ui/button';
 import {
   Dialog,

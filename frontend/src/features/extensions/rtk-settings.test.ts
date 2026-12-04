@@ -14,7 +14,7 @@ import {
   rtkSettingsPatchSchema,
   type RtkProjectMode,
   type RtkSettingsView,
-} from '@shared/rtk-settings';
+} from '@shared/rtk/rtk-settings';
 
 const browserPath = [
   process.env.ATELIER_TEST_CHROMIUM,

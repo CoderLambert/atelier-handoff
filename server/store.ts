@@ -13,7 +13,7 @@ import {
   type WorkbenchRepositories,
 } from './db/connection.js';
 import { recoverInterruptedRuntime } from './modules/runs/recovery.js';
-import { subagentSchema, type Subagent } from '../shared/subagents.js';
+import { subagentSchema, type Subagent } from '../shared/run/subagents.js';
 import { EventEmitter } from 'node:events';
 import {
   AppError,

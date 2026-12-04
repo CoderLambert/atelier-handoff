@@ -5,7 +5,7 @@
  */
 import { useRef, useState } from 'react';
 import { Ellipsis, GitBranch, ShieldCheck } from 'lucide-react';
-import type { SideChatInfo } from '@shared/side-chat';
+import type { SideChatInfo } from '@shared/sessions/side-chat';
 import type { Snapshot } from '@/api/types';
 import { Button } from '@components/ui/button';
 import {

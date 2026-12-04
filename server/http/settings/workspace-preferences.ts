@@ -8,10 +8,13 @@ import { uiThemeSchema, type UiTheme } from '#shared/desktop/ui-theme.js';
 import {
   gitMultiCommitPreferences,
   type GitMultiCommitPreferences,
-} from '#shared/git-multi-commit.js';
-import { workspaceLayoutSchema, type WorkspaceLayout } from '#shared/workspace-layout.js';
+} from '#shared/git/git-multi-commit.js';
+import { workspaceLayoutSchema, type WorkspaceLayout } from '#shared/workspace/workspace-layout.js';
 import { AppError } from '#shared/types.js';
-import { workspaceLocationSchema, workspaceSessionId } from '#shared/workspace-location.js';
+import {
+  workspaceLocationSchema,
+  workspaceSessionId,
+} from '#shared/workspace/workspace-location.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

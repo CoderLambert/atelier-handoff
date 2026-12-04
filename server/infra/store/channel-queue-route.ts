@@ -3,7 +3,7 @@
  * @implementation 由运行时在入队、派发和后续工具操作之前基于原始路由复核，绝不自动改投。
  * @updated 2026-11-30T00:00:00+08:00
  */
-import type { ChannelQueueRoute, ChannelSessionMapping } from '#shared/channels.js';
+import type { ChannelQueueRoute, ChannelSessionMapping } from '#shared/channels/channels.js';
 import { AppError } from '#shared/errors.js';
 import type { Store } from '#server/store.js';
 import { currentChannelRouteSession } from './channel-route-session.js';

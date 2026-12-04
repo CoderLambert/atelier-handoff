@@ -4,7 +4,7 @@
  * @updated 2026-12-02T08:15:00-06:00
  */
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import type { ChannelBinding, ChannelId } from '@shared/channels';
+import type { ChannelBinding, ChannelId } from '@shared/channels/channels';
 import { api } from '@/api/client';
 
 export const channelBindingsQuery = (channel?: ChannelId) =>

@@ -6,7 +6,7 @@
 import { createPortal } from 'react-dom';
 import { Cloud, Folder, GitBranch as BranchIcon, GitCommitHorizontal } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
-import type { GitBranch } from '@shared/git-workbench';
+import type { GitBranch } from '@shared/git/git-workbench';
 
 export interface GitBranchHoverCardProps {
   branch: GitBranch;

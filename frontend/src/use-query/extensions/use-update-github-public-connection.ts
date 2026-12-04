@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { githubPublicAuthView } from '@shared/github-public-auth';
+import { githubPublicAuthView } from '@shared/extensions/github-public-auth';
 import { githubConnection } from './keys';
 
 export function useUpdateGithubPublicConnection() {

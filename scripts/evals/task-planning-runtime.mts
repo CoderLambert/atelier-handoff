@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { z } from 'zod';
 import { acceptanceReceipt } from '#shared/run/acceptance.js';
-import { gatewayModelSchema, reasoningEfforts } from '#shared/models.js';
+import { gatewayModelSchema, reasoningEfforts } from '#shared/providers/models.js';
 import { snapshot, writeFixture } from './harness.mjs';
 import {
   gradeDelivery,

@@ -9,7 +9,7 @@ import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { channelAssistantProjectId } from '../shared/channels.js';
+import { channelAssistantProjectId } from '../shared/channels/channels.js';
 import { emptyDraft, now, type Project, type Session } from '../shared/types.js';
 import { createApp } from '../server/app.js';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';

@@ -2,7 +2,7 @@ import { mutationOptions, useMutation } from '@tanstack/react-query';
 import {
   sessionDeletionConfirmSchema,
   sessionDeletionStatusSchema,
-} from '@shared/session-deletion';
+} from '@shared/sessions/session-deletion';
 import { api } from '@/api/client';
 
 export function deleteSessionOptions() {

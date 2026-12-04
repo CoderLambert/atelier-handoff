@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Session, Run, Project } from '../shared/types.js';
-import type { GitDevelopmentPreview, GitSessionWorkspace } from '../shared/git-workbench.js';
+import type { GitDevelopmentPreview, GitSessionWorkspace } from '../shared/git/git-workbench.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

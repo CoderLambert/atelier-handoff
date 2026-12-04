@@ -10,7 +10,7 @@ import {
   type ChannelApprovalPreview,
   type ChannelApprovalPreviewRequest,
   type ChannelBoundChat,
-} from '#shared/channels.js';
+} from '#shared/channels/channels.js';
 import { AppError, type Permission } from '#shared/types.js';
 import type { PermissionService } from '#server/infra/agent/permissions.js';
 import type { Store } from '#server/store.js';

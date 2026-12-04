@@ -4,7 +4,7 @@
  * @updated 2026-11-30T14:25:00+08:00
  */
 import { AppError } from '#shared/errors.js';
-import { channelAssistantProjectId } from '#shared/channels.js';
+import { channelAssistantProjectId } from '#shared/channels/channels.js';
 import type { AgentCapability, Run } from '#shared/types.js';
 import type { Store } from '#server/store.js';
 import { buildTaskPlanGuidance, nativeTaskPlanningTools } from './guidance.js';

@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { _electron, type Page } from 'playwright-core';
 import { z } from 'zod';
 import { acceptanceReceipt } from '#shared/run/acceptance.js';
-import { defaultTaskPlanningPrompt } from '#shared/task-planning.js';
+import { defaultTaskPlanningPrompt } from '#shared/run/task-planning.js';
 import { sendModelReply } from '../../tests/fixtures/subagent-gateway.js';
 
 const scratch = await mkdtemp(join(tmpdir(), 'atelier-task-planning-smoke-'));

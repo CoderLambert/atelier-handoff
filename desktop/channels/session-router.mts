@@ -10,7 +10,7 @@ import {
   type ChannelSessionMapping,
   type ChannelSessionResolve,
   type ChannelSessionTarget,
-} from '#shared/channels.js';
+} from '#shared/channels/channels.js';
 import type { ChannelSessionTranslation } from './runtime-error.mjs';
 import {
   buildHomeMenu,

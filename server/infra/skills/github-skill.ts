@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { z } from 'zod';
-import type { GithubSkillVersion } from '#shared/public-extensions.js';
+import type { GithubSkillVersion } from '#shared/extensions/public-extensions.js';
 import type { PublicEntry, PublicEntryWithPackage } from './types.js';
 import { AppError } from '#shared/types.js';
 import { inspectMarkdown } from './extensions.js';

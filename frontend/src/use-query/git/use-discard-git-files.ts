@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { gitFileIndexReceipt, type GitFileDiscardRequest } from '@shared/git-workbench';
+import { gitFileIndexReceipt, type GitFileDiscardRequest } from '@shared/git/git-workbench';
 import { gitKeys, gitTreeUrl } from './keys';
 
 export function useDiscardGitFiles(projectId: string, treeId: string) {

@@ -16,7 +16,7 @@ import {
 } from '@components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
 import { cn } from '@components/ui/utils';
-import { commitCredentialBlocksLocal } from '@shared/git-multi-commit';
+import { commitCredentialBlocksLocal } from '@shared/git/git-multi-commit';
 import { GitPatch } from '../diff';
 import { GitMultiCommitModelPicker } from './model-picker';
 import { GitMultiCommitConversation } from './conversation';

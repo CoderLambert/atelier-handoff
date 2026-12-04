@@ -5,7 +5,7 @@
  */
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import type { GitHistory, GitHistoryQuery } from '@shared/git-workbench';
+import type { GitHistory, GitHistoryQuery } from '@shared/git/git-workbench';
 import { gitKeys, gitUrl } from './keys';
 
 export function useGitHistory(projectId: string, oid?: string, filters?: GitHistoryQuery) {

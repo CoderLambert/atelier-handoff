@@ -6,7 +6,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
-import { channelAssistantProjectId } from '#shared/channels.js';
+import { channelAssistantProjectId } from '#shared/channels/channels.js';
 import type { WorkspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { AppError } from '#shared/errors.js';
 import { isWorkspaceFreeScope, resolveRunScope, type RunScope } from '#shared/run/scope.js';

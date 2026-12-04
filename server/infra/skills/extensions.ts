@@ -19,10 +19,10 @@ import {
   type ExtensionSelection,
   type SkillPackage,
   type UsedExtension,
-} from '#shared/extensions.js';
+} from '#shared/extensions/extensions.js';
 import { Store } from '#server/store.js';
 import type { PublicEntry } from './types.js';
-import type { PublicImportInput } from '#shared/public-extensions.js';
+import type { PublicImportInput } from '#shared/extensions/public-extensions.js';
 import { fingerprint } from '../attachments/files.js';
 
 type McpExtension = Extract<Extension, { kind: 'mcp' }>;

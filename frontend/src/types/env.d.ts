@@ -14,7 +14,7 @@ import type { DesktopUiNotificationsBridge } from '@shared/desktop/ui-notificati
 import type { DesktopUiThemeBridge } from '@shared/desktop/ui-theme';
 import type { DesktopGitBridge } from '@shared/desktop/git';
 import type { DesktopShortcutsBridge } from '@shared/desktop/shortcuts';
-import type { DesktopChannelsBridge } from '@shared/channels';
+import type { DesktopChannelsBridge } from '@shared/channels/channels';
 import type { DesktopClipboardBridge } from '@shared/desktop/clipboard';
 import type { DesktopRpcBridge } from '@shared/desktop-rpc/types';
 

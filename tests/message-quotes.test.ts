@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatMessageText, messageQuotesSchema } from '../shared/message-quotes.js';
+import { formatMessageText, messageQuotesSchema } from '../shared/sessions/message-quotes.js';
 
 test('code quotes retain the file version and line range alongside ordinary quotes', () => {
   const file = { path: 'src/sample.ts', startLine: 11, endLine: 12, version: 'index' } as const;

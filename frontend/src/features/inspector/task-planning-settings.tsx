@@ -5,14 +5,14 @@
  */
 import { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { gatewayModelSchema } from '@shared/models';
+import { gatewayModelSchema } from '@shared/providers/models';
 import {
   defaultTaskPlanningPrompt,
   taskPlanningModeSchema,
   taskPlanningPromptLimit,
   type TaskPlanningMode,
   type TaskPlanningSettings as Preferences,
-} from '@shared/task-planning';
+} from '@shared/run/task-planning';
 import { Button } from '@components/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@components/ui/field';
 import { Input } from '@components/ui/input';

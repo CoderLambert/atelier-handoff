@@ -4,7 +4,7 @@
  * @updated 2026-11-28T21:12:24+08:00
  */
 import { z } from 'zod';
-import { gatewayModelSchema } from './models.js';
+import { gatewayModelSchema } from '../providers/models.js';
 
 export const taskPlanningModeSchema = z.enum(['auto', 'on-request', 'off']);
 export type TaskPlanningMode = z.infer<typeof taskPlanningModeSchema>;

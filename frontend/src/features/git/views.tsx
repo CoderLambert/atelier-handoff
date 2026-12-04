@@ -21,7 +21,7 @@ import { usePendingMultiCommits } from '@/use-query/git/use-pending-multi-commit
 import { useRecoverMultiCommit } from '@/use-query/git/use-recover-multi-commit';
 import { useUpdateGitFileIndex } from '@/use-query/git/use-update-git-file-index';
 import type { GitRepoStatus } from '@shared/desktop/git';
-import type { GitDiffLayer, GitFileDiscardRequest, GitWorktree } from '@shared/git-workbench';
+import type { GitDiffLayer, GitFileDiscardRequest, GitWorktree } from '@shared/git/git-workbench';
 
 import { GitFileDetailPane, GitQueryFeedback } from './files/detail-pane';
 import { GitDiscardConfirmDialog } from './files/discard-dialog';

@@ -4,7 +4,7 @@
  * @updated 2026-11-29T12:00:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ChannelSessionTarget, DesktopChannelsBridge } from '@shared/channels';
+import type { ChannelSessionTarget, DesktopChannelsBridge } from '@shared/channels/channels';
 import { channelKeys } from './keys';
 
 export function useSetChannelSession(bridge: DesktopChannelsBridge) {

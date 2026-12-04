@@ -8,7 +8,7 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, open, readlink, symlink } from 'node:fs/promises';
 import { isAbsolute, join, sep } from 'node:path';
 import { z } from 'zod';
-import { gitBranchName, gitOid, gitPath } from '#shared/git-workbench.js';
+import { gitBranchName, gitOid, gitPath } from '#shared/git/git-workbench.js';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import { fileIdentity, gitError, gitText, type LocalGit } from '../git-cli.js';
 import { readGitStatus } from '../git-reader.js';

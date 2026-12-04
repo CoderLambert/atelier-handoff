@@ -5,7 +5,7 @@
  */
 import { useId, useRef } from 'react';
 import { PanelRightOpen } from 'lucide-react';
-import type { PlanDecision, PlanProposal } from '@shared/session-commands';
+import type { PlanDecision, PlanProposal } from '@shared/sessions/session-commands';
 import { activeStatuses, type Run } from '@shared/types';
 import { useUiTranslation } from '@/i18n';
 import { Badge } from '@components/ui/badge';

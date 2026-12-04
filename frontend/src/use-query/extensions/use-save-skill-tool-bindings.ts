@@ -4,7 +4,7 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { SkillToolBinding } from '@shared/extensions';
+import type { SkillToolBinding } from '@shared/extensions/extensions';
 import { api } from '@/api/client';
 import { extensionKeys } from './keys';
 import {

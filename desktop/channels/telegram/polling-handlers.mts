@@ -4,12 +4,12 @@
  * @updated 2026-12-03T23:55:00-06:00
  */
 import type { Bot, Context } from 'grammy/web';
-import { channelApprovalTokenSchema } from '#shared/channels.js';
+import { channelApprovalTokenSchema } from '#shared/channels/channels.js';
 import {
   telegramControlSchema,
   telegramEnvelopeSchema,
   type TelegramTransport,
-} from '#shared/telegram-lifecycle.js';
+} from '#shared/channels/telegram-lifecycle.js';
 import { parseSlashCommand } from '../session-router.mjs';
 import type { InboundMessage, OutboundMessageRef, ProjectChoice, TaskChoice } from '../types.mjs';
 import { decodeChoice, decodeTaskChoice, isOrdinaryText } from './callback-codec.mjs';

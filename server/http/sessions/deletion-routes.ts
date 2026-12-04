@@ -4,7 +4,7 @@
  * @updated 2026-12-04T09:15:00Z
  */
 import { z } from 'zod';
-import { sessionDeletionConfirmSchema } from '#shared/session-deletion.js';
+import { sessionDeletionConfirmSchema } from '#shared/sessions/session-deletion.js';
 import type { SessionDeletion } from '#server/modules/sessions/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';

@@ -5,7 +5,7 @@
  */
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import type { SkillInheritanceItem } from '@shared/skill-inheritance';
+import type { SkillInheritanceItem } from '@shared/extensions/skill-inheritance';
 import type { Draft, Extension } from '@shared/types';
 import { uiI18n } from '@/i18n';
 import { capabilityLabels, initialConfig } from '@features/agents/api';

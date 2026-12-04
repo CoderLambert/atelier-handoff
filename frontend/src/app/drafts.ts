@@ -8,7 +8,7 @@ import {
   formatMessageText,
   messageQuotesSchema,
   type FileQuoteSource,
-} from '@shared/message-quotes';
+} from '@shared/sessions/message-quotes';
 import {
   reasoningEfforts,
   retainedSkillSelections,
@@ -19,7 +19,7 @@ import {
   composerReferencesSchema,
   leadingSlashSelection,
   matchComposerReferences,
-} from '@shared/composer-references';
+} from '@shared/sessions/composer-references';
 import { appendInlineQuote } from '@features/chat';
 import { draftSelectionLimit } from '@features/extensions';
 import { parseSearchChargeLimit } from '@features/chat';
@@ -287,7 +287,7 @@ export async function submitDraft(
   readonlyProfile = false,
   defaultModel?: string,
   nativeExecution = false,
-  sideChatMode?: import('@shared/side-chat').SideChatMode,
+  sideChatMode?: import('@shared/sessions/side-chat').SideChatMode,
   plan?: { expectedVersion: string | null; planning: boolean },
   workspaceFree = false,
 ) {

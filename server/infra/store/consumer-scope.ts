@@ -3,7 +3,7 @@
  * @implementation 核对项目引用、侧聊父子归属与工作树绑定，兼容旧数据但不沿旧归属授权。
  * @updated 2026-11-30T18:22:00+08:00
  */
-import { channelAssistantProjectId } from '#shared/channels.js';
+import { channelAssistantProjectId } from '#shared/channels/channels.js';
 import { AppError } from '#shared/errors.js';
 import type { RunScope } from '#shared/run/scope.js';
 import type { Store } from '#server/store.js';

@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Subagent } from '@shared/subagents';
+import type { Subagent } from '@shared/run/subagents';
 import type {
   Artifact,
   Attachment,

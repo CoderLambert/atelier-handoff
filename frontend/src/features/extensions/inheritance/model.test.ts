@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { SkillInheritanceItem } from '@shared/skill-inheritance';
+import type { SkillInheritanceItem } from '@shared/extensions/skill-inheritance';
 import type { Draft } from '@shared/types';
 import { skillInheritanceEndpoint, skillInheritanceKeys } from '@/use-query/skill-inheritance/keys';
 import {

@@ -14,7 +14,7 @@ import {
   channelTestResultSchema,
   channelToggleRequestSchema,
   desktopChannelsIpc,
-} from '../channels.js';
+} from '../channels/channels.js';
 import { defineRpcProcedure } from './types.js';
 
 export const channelsRpcContract = {

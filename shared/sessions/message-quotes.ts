@@ -4,7 +4,7 @@
  * @updated 2026-11-25T17:22:06+08:00
  */
 import { z } from 'zod';
-import { gitOid, gitPath } from './git-workbench.js';
+import { gitOid, gitPath } from '../git/git-workbench.js';
 
 export const composerTextLimit = 32_000;
 export const messageQuoteLimit = 5;

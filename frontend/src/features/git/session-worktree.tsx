@@ -16,7 +16,7 @@ import {
 } from '@components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useRestoreWorktree } from '@/use-query/sessions/use-restore-worktree';
-import type { GitSessionWorkspace } from '@shared/git-workbench';
+import type { GitSessionWorkspace } from '@shared/git/git-workbench';
 import type { Session } from '@shared/types';
 import './git.css';
 import { Input } from '@components/ui/input';

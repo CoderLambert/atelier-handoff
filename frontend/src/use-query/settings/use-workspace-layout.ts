@@ -4,7 +4,7 @@
  * @updated 2026-11-22T00:00:00+08:00
  */
 import { useQuery } from '@tanstack/react-query';
-import type { WorkspaceLayout } from '@shared/workspace-layout';
+import type { WorkspaceLayout } from '@shared/workspace/workspace-layout';
 import { api } from '@/api/client';
 
 export const workspaceLayoutKey = ['settings', 'workspace-layout'] as const;

@@ -12,7 +12,7 @@ import { AppError, type McpTransport } from '#shared/types.js';
 import type {
   GithubSkillVersion,
   PublicEntry as PublicEntryDto,
-} from '#shared/public-extensions.js';
+} from '#shared/extensions/public-extensions.js';
 import { previewGithubSkill } from './github-skill.js';
 import type { PublicEntry } from './types.js';
 import { fingerprint } from '../attachments/files.js';

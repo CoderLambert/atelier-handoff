@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { basename } from 'node:path';
-import { channelAssistantProjectId } from '#shared/channels.js';
+import { channelAssistantProjectId } from '#shared/channels/channels.js';
 import { AppError, now } from '#shared/errors.js';
 import { authorizeRoot, inside } from '#server/infra/attachments/files.js';
 import type { Store } from '#server/store.js';

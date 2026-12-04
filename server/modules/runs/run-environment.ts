@@ -6,8 +6,8 @@
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
-import { isDocumentAttachmentMime } from '#shared/document-attachments.js';
-import { ensureLoopbackNoProxy } from '#shared/proxy-env.js';
+import { isDocumentAttachmentMime } from '#shared/sessions/document-attachments.js';
+import { ensureLoopbackNoProxy } from '#shared/providers/proxy-env.js';
 import { autoCompactWindowForProfile, type Run } from '#shared/types.js';
 import { prepareDocumentView } from '#server/infra/attachments/document-reader.js';
 import {

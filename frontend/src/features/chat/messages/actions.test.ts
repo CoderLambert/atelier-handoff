@@ -13,7 +13,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { composerTextLimit, formatMessageText } from '@shared/message-quotes';
+import { composerTextLimit, formatMessageText } from '@shared/sessions/message-quotes';
 import {
   activeStatuses,
   type Draft,

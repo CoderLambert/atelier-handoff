@@ -5,7 +5,7 @@
  */
 import { createChannelDeletionParticipant } from '../modules/channels/deletion-participant.js';
 import { AppError } from '#shared/errors.js';
-import { workspaceSessionId } from '#shared/workspace-location.js';
+import { workspaceSessionId } from '#shared/workspace/workspace-location.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';
 import type { SessionForks } from '../modules/sessions/forks.js';
 import type { Store } from '../store.js';

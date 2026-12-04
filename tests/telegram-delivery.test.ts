@@ -14,7 +14,7 @@ import {
   type TelegramDeliveryRequest,
   type TelegramDeliveryResult,
   type TelegramTransport,
-} from '../shared/telegram-lifecycle.js';
+} from '../shared/channels/telegram-lifecycle.js';
 
 const identity: TelegramTransport = {
   botId: '42',

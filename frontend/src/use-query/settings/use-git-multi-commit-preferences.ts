@@ -4,7 +4,7 @@
  * @updated 2026-11-25T00:00:00+08:00
  */
 import { useQuery } from '@tanstack/react-query';
-import { gitMultiCommitPreferences } from '@shared/git-multi-commit';
+import { gitMultiCommitPreferences } from '@shared/git/git-multi-commit';
 import { api } from '@/api/client';
 
 export const gitMultiCommitPreferencesKey = ['settings', 'git-multi-commit-preferences'] as const;

@@ -7,7 +7,10 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { QueryClient, QueryObserver, skipToken } from '@tanstack/react-query';
 import type { Attachment } from '@shared/types';
-import { documentAttachmentMime, documentPreviewBytes } from '@shared/document-attachments';
+import {
+  documentAttachmentMime,
+  documentPreviewBytes,
+} from '@shared/sessions/document-attachments';
 import { ApiError, apiBytes, bootstrap } from '@/api/client';
 import { attachmentAccept, uploadAttachment } from '@/use-query/attachments/use-upload-attachment';
 import {

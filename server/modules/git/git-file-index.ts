@@ -5,7 +5,7 @@
  */
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { GitFileIndexRequest } from '#shared/git-workbench.js';
+import type { GitFileIndexRequest } from '#shared/git/git-workbench.js';
 import { gitError, type LocalGit } from './git-cli.js';
 import { diffLayer, readGitStatus } from './git-reader.js';
 

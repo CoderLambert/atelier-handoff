@@ -8,7 +8,7 @@ import { api } from '@/api/client';
 import {
   multiCommitProgressResponse,
   type MultiCommitProgressRequest,
-} from '@shared/git-multi-commit';
+} from '@shared/git/git-multi-commit';
 import { gitKeys, gitTreeUrl } from './keys';
 
 export function useCommitAnalysisProgress(

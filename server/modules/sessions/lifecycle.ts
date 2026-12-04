@@ -4,8 +4,8 @@
  * @updated 2026-12-02T23:32:00-06:00
  */
 import { randomUUID } from 'node:crypto';
-import { channelAssistantProjectId } from '#shared/channels.js';
-import type { GitRestoreRequest } from '#shared/git-workbench.js';
+import { channelAssistantProjectId } from '#shared/channels/channels.js';
+import type { GitRestoreRequest } from '#shared/git/git-workbench.js';
 import { AppError, emptyDraft, now, type Session } from '#shared/types.js';
 import type { AgentProfiles } from '#server/infra/agent/profiles.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';

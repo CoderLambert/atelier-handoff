@@ -4,7 +4,7 @@
  * @updated 2026-11-28T21:12:24+08:00
  */
 import { AppError } from '#shared/errors.js';
-import { taskPlanningPatchSchema } from '#shared/task-planning.js';
+import { taskPlanningPatchSchema } from '#shared/run/task-planning.js';
 import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json } from '../response.js';

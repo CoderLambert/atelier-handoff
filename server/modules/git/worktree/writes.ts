@@ -9,7 +9,7 @@ import type {
   GitCommitRequest,
   GitFileDiscardRequest,
   GitFileIndexRequest,
-} from '#shared/git-workbench.js';
+} from '#shared/git/git-workbench.js';
 import type { Project } from '#shared/types.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';

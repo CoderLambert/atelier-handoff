@@ -5,19 +5,19 @@
  */
 import { desktop } from '#shared/i18n/catalogs/desktop.js';
 import type { UiLocale } from '#shared/i18n/locale.js';
-import type { ChannelApprovalPreviewRequest } from '#shared/channels.js';
+import type { ChannelApprovalPreviewRequest } from '#shared/channels/channels.js';
 import {
   canConfigurePrivateTelegramMode,
   splitTelegramMessage,
   TELEGRAM_STREAM_CHUNK_LENGTH,
-} from '#shared/channels.js';
+} from '#shared/channels/channels.js';
 import { currentChannelRouteSession } from '../route-session.js';
 import type {
   TelegramDeliveryOffer,
   TelegramDeliveryRequest,
   TelegramDeliveryResult,
   TelegramTransport,
-} from '#shared/telegram-lifecycle.js';
+} from '#shared/channels/telegram-lifecycle.js';
 import { activeStatuses, AppError } from '#shared/types.js';
 import type { Store } from '#server/store.js';
 import { readTelegramReply } from './reply.js';

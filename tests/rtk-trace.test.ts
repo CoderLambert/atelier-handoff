@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { decodeRecord, records } from '../server/db/mappers/session-records.js';
 import { Store } from '../server/store.js';
-import { rtkTraceSchema } from '../shared/rtk-trace.js';
+import { rtkTraceSchema } from '../shared/rtk/rtk-trace.js';
 import type { ToolCall } from '../shared/types.js';
 
 const at = '2026-11-26T00:00:00.000Z';

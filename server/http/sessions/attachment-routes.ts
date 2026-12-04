@@ -8,7 +8,7 @@ import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
-import { isDocumentAttachmentMime } from '#shared/document-attachments.js';
+import { isDocumentAttachmentMime } from '#shared/sessions/document-attachments.js';
 import { AppError } from '#shared/errors.js';
 import type { FileRecords } from '#server/infra/attachments/artifacts.js';
 import { prepareDocumentView } from '#server/infra/attachments/document-reader.js';

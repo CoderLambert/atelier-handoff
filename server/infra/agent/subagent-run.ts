@@ -5,7 +5,7 @@
  */
 import type { Query } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { Subagent } from '#shared/subagents.js';
+import type { Subagent } from '#shared/run/subagents.js';
 import { AppError, now, type Run } from '#shared/types.js';
 import { agentTaskFrames } from '#server/modules/runs/sdk/task-frames.js';
 

@@ -6,7 +6,7 @@
 import { execFile } from 'node:child_process';
 import { delimiter, isAbsolute } from 'node:path';
 import { z } from 'zod';
-import { githubLogin } from '#shared/github-public-auth.js';
+import { githubLogin } from '#shared/extensions/github-public-auth.js';
 import { AppError } from '#shared/errors.js';
 
 const ghError = () =>

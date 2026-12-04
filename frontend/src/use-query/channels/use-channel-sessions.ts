@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
-import { channelSessionMappingSchema, type ChannelId } from '@shared/channels';
+import { channelSessionMappingSchema, type ChannelId } from '@shared/channels/channels';
 import { api } from '@/api/client';
 import { channelKeys } from './keys';
 

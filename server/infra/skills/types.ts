@@ -3,8 +3,8 @@
  * @implementation 隔离 LocalSkill、PublicEntry、PublicEntryWithPackage 与 RunSkill 纯类型，打破 skills 子模块间的循环依赖。
  * @updated 2026-12-04T08:55:00Z
  */
-import type { PublicEntry as SharedPublicEntry } from '#shared/public-extensions.js';
-import type { SkillInheritanceItem } from '#shared/skill-inheritance.js';
+import type { PublicEntry as SharedPublicEntry } from '#shared/extensions/public-extensions.js';
+import type { SkillInheritanceItem } from '#shared/extensions/skill-inheritance.js';
 import type { SkillPackage, UsedExtension } from '#shared/types.js';
 
 export type LocalSkill = Pick<

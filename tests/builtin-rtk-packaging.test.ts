@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { z } from 'zod';
 import { build } from 'esbuild';
-import { clearRtkEnvironment, rtkLauncher, rtkRelease } from '../shared/builtin-rtk.js';
+import { clearRtkEnvironment, rtkLauncher, rtkRelease } from '../shared/rtk/builtin-rtk.js';
 import { RuntimeSupervisor } from '../desktop/host/lifecycle/runtime.mjs';
 import {
   prepareRtkRelease,

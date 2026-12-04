@@ -5,7 +5,7 @@
  */
 import { activeStatuses } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import type { Subagent } from '@shared/subagents';
+import type { Subagent } from '@shared/run/subagents';
 import type {
   Artifact,
   Attachment,

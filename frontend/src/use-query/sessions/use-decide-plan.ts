@@ -4,7 +4,7 @@
  * @updated 2026-11-29T16:25:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { PlanDecision } from '@shared/session-commands';
+import type { PlanDecision } from '@shared/sessions/session-commands';
 import type { SendSessionMessageResult } from '@shared/types';
 import { api } from '@/api/client';
 import { sessionKeys } from './keys';

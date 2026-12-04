@@ -5,7 +5,7 @@
  */
 import { and, eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { subagentSchema, type Subagent } from '#shared/subagents.js';
+import { subagentSchema, type Subagent } from '#shared/run/subagents.js';
 import { AppError } from '#shared/errors.js';
 import type { SubagentRepository } from '#server/modules/sessions/subagent-repository.js';
 import { subagents } from '../schema/subagents.js';

@@ -4,7 +4,7 @@
  * @updated 2026-12-02T01:41:00+08:00
  */
 import { z } from 'zod';
-import { uiLocaleSchema } from './i18n/locale.js';
+import { uiLocaleSchema } from '../i18n/locale.js';
 
 export const gitOid = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u);
 export const gitBranchName = z

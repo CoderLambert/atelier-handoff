@@ -4,7 +4,7 @@
  * @updated 2026-11-30T04:01:45+08:00
  */
 import { z } from 'zod';
-import { planDecisionSchema, planModeInputSchema } from '#shared/session-commands.js';
+import { planDecisionSchema, planModeInputSchema } from '#shared/sessions/session-commands.js';
 import { AppError, type Session } from '#shared/types.js';
 import type { StartRun } from '#server/modules/runs/index.js';
 import {

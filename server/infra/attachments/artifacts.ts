@@ -19,7 +19,7 @@ import {
   unlink,
 } from 'node:fs/promises';
 import { join, extname, relative, sep } from 'node:path';
-import { documentAttachmentMime } from '#shared/document-attachments.js';
+import { documentAttachmentMime } from '#shared/sessions/document-attachments.js';
 import { validateDocumentFile } from './document-reader.js';
 import {
   captureSdkBashLog,

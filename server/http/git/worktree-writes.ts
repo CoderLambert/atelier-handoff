@@ -10,7 +10,7 @@ import {
   gitFileDiscardRequest,
   gitFileIndexRequest,
   gitReclaimRequest,
-} from '#shared/git-workbench.js';
+} from '#shared/git/git-workbench.js';
 import type { Project } from '#shared/types.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';

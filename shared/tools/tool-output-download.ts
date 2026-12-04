@@ -3,7 +3,7 @@
  * @implementation 桌面链接与 HTTP 下载响应使用同一组静态文件名。
  * @updated 2026-11-22T22:00:00+08:00
  */
-import type { ToolCall } from './types.js';
+import type { ToolCall } from '../types.js';
 
 export function toolOutputFilename(log?: ToolCall['bashLog']): string {
   if (!log) return 'tool-output.txt';

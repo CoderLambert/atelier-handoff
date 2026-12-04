@@ -7,7 +7,7 @@ import type {
   MultiCommitDraft,
   MultiCommitDraftRequest,
   MultiCommitRevisionRequest,
-} from '#shared/git-multi-commit.js';
+} from '#shared/git/git-multi-commit.js';
 import { AppError, type AppConfig, type Project } from '#shared/types.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';

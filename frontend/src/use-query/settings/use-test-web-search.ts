@@ -4,7 +4,7 @@
  * @updated 2026-12-01T17:04:00-08:00
  */
 import { useMutation } from '@tanstack/react-query';
-import type { WebSearchTestResult } from '@shared/providers';
+import type { WebSearchTestResult } from '@shared/providers/providers';
 import type { WebSearchConfig, WebSearchSecretProvider } from '@shared/types';
 import { api } from '@/api/client';
 import { settingsKeys } from './keys';

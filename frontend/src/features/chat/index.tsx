@@ -6,8 +6,8 @@
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
-import type { SideChatMode } from '@shared/side-chat';
-import { composerTextLimit, messageQuoteLimit } from '@shared/message-quotes';
+import type { SideChatMode } from '@shared/sessions/side-chat';
+import { composerTextLimit, messageQuoteLimit } from '@shared/sessions/message-quotes';
 import type { Draft, Message, ReasoningEffort } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import { actions, useAppDispatch, useWorkspace } from '@/app/store';

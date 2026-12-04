@@ -12,7 +12,7 @@ import {
   useRouter,
 } from '@tanstack/react-router';
 import type { ExtensionSelection } from '@shared/types';
-import { isWorkspaceLocation } from '@shared/workspace-location';
+import { isWorkspaceLocation } from '@shared/workspace/workspace-location';
 import type { Bootstrap } from '@/api/types';
 import { useRememberWorkspaceLocation } from '@/use-query/settings/use-remember-workspace-location';
 import { lastSession, rememberSession, seedSkillDraft } from '../drafts';

@@ -4,7 +4,7 @@
  * @updated 2026-11-30T01:29:00+08:00
  */
 import { useEffect, useEffectEvent, useRef } from 'react';
-import type { SideChatInfo } from '@shared/side-chat';
+import type { SideChatInfo } from '@shared/sessions/side-chat';
 import {
   useCreateSideChat,
   type CreateSideChatInput,

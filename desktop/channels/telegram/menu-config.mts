@@ -3,7 +3,7 @@
  * @implementation 负责移动审批开关、桌面回显同步、模型切换、思考深度与执行模式设置交互。
  * @updated 2026-12-03T23:52:00-06:00
  */
-import type { ChannelExecutionMode } from '#shared/channels.js';
+import type { ChannelExecutionMode } from '#shared/channels/channels.js';
 import type { ReasoningEffort } from '#shared/types.js';
 import type { MenuButton } from '../types.mjs';
 import {

@@ -14,7 +14,7 @@ import { translateError, useUiTranslation } from '@/i18n';
 import { useDraftGitCommit } from '@/use-query/git/use-draft-git-commit';
 import { useGitCommitSummary } from '@/use-query/git/use-git-commit-summary';
 import { useSubmitGitCommit } from '@/use-query/git/use-submit-git-commit';
-import { gitCommitMessage } from '@shared/git-workbench';
+import { gitCommitMessage } from '@shared/git/git-workbench';
 
 export type QuickCommitPhase = 'idle' | 'generating' | 'committing';
 

@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initialWorkspaceLayout, type WorkspaceLayout } from '@shared/workspace-layout';
+import { initialWorkspaceLayout, type WorkspaceLayout } from '@shared/workspace/workspace-layout';
 import { actions, createWorkspaceStore } from '@/app/store';
 import {
   applyLayoutOverride,

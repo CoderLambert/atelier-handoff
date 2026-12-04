@@ -4,7 +4,7 @@
  * @updated 2026-12-03T23:51:00-06:00
  */
 import { z } from 'zod';
-import type { ChannelBoundChat } from '#shared/channels.js';
+import type { ChannelBoundChat } from '#shared/channels/channels.js';
 import { uiLocaleSchema } from '#shared/i18n/locale.js';
 import {
   telegramApprovalOfferSchema,
@@ -15,7 +15,7 @@ import {
   type TelegramDeliveryResult,
   type TelegramEnvelope,
   type TelegramTransport,
-} from '#shared/telegram-lifecycle.js';
+} from '#shared/channels/telegram-lifecycle.js';
 import { telegramScheduleAlertSchema, type TelegramScheduleAlert } from '#shared/schedules.js';
 
 export type ServerJsonRequester = <T>(

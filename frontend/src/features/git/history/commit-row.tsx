@@ -6,7 +6,7 @@
 import { memo } from 'react';
 import { Check } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
-import type { GitCommit } from '@shared/git-workbench';
+import type { GitCommit } from '@shared/git/git-workbench';
 import { highlightMatch } from './highlight-match';
 
 export interface GitCommitRowProps {

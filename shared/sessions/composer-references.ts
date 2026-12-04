@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { composerTextLimit } from './message-quotes.js';
-import type { ExtensionSelection } from './extensions.js';
+import type { ExtensionSelection } from '../extensions/extensions.js';
 
 const offset = z.number().int().min(0).max(composerTextLimit);
 export const composerReferencesSchema = z

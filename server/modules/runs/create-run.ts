@@ -4,7 +4,7 @@
  * @updated 2026-12-02T23:32:00-06:00
  */
 import { randomUUID } from 'node:crypto';
-import { type ChannelQueueRoute } from '#shared/channels.js';
+import { type ChannelQueueRoute } from '#shared/channels/channels.js';
 import {
   isWorkspaceFreeScope,
   resolveRunScope,

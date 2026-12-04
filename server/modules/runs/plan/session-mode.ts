@@ -4,8 +4,12 @@
  * @updated 2026-11-30T14:20:00+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { channelAssistantProjectId } from '#shared/channels.js';
-import type { PlanMode, PlanModeInput, SessionPlanMode } from '#shared/session-commands.js';
+import { channelAssistantProjectId } from '#shared/channels/channels.js';
+import type {
+  PlanMode,
+  PlanModeInput,
+  SessionPlanMode,
+} from '#shared/sessions/session-commands.js';
 import { AppError, now, type Session } from '#shared/types.js';
 import type { StoreContract as Store } from '#server/infra/store/store-types.js';
 

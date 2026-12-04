@@ -4,7 +4,7 @@
  * @updated 2026-11-30T00:32+08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
-import type { SideChatInfo } from '@shared/side-chat';
+import type { SideChatInfo } from '@shared/sessions/side-chat';
 import {
   closeSideChatTab,
   openSideChatTab,

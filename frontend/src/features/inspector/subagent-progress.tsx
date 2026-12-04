@@ -5,7 +5,7 @@
  */
 import { useUiTranslation } from '@/i18n';
 import { useEffect, useState } from 'react';
-import type { Subagent } from '@shared/subagents';
+import type { Subagent } from '@shared/run/subagents';
 import { activeStatuses, type Permission, type Run, type ToolCall } from '@shared/types';
 import { Button } from '@components/ui/button';
 import { Activity, ChevronRight, LoaderCircle, Square } from 'lucide-react';

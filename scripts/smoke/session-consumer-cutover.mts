@@ -9,7 +9,10 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
-import { channelAssistantProjectId, channelSessionMappingSchema } from '#shared/channels.js';
+import {
+  channelAssistantProjectId,
+  channelSessionMappingSchema,
+} from '#shared/channels/channels.js';
 import { emptyDraft, now } from '#shared/types.js';
 import { Store } from '#server/store.js';
 

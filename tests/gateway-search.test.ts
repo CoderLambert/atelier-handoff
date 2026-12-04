@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { parseWebSearchDomainInput } from '../shared/providers.js';
+import { parseWebSearchDomainInput } from '../shared/providers/providers.js';
 import { AppError } from '../shared/errors.js';
 import { webSearchConfigSchema, type AppConfig, type ProviderEndpoint } from '../shared/types.js';
 import {

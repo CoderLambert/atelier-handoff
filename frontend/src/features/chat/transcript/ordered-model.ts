@@ -4,7 +4,7 @@
  * @updated 2026-12-01T19:28:00-08:00
  */
 import type { Message, Run, ToolCall } from '@shared/types';
-import type { TranscriptNotice } from '@shared/ordered-transcript';
+import type { TranscriptNotice } from '@shared/sessions/ordered-transcript';
 
 type VisibleNotice = Exclude<TranscriptNotice, { kind: 'api_retry' }>;
 

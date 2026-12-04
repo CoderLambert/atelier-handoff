@@ -5,7 +5,7 @@ import {
   ensureLoopbackNoProxy,
   mergeNoProxy,
   parseElectronProxyString,
-} from '../shared/proxy-env.js';
+} from '../shared/providers/proxy-env.js';
 
 test('parseElectronProxyString parses Electron PAC proxy strings', () => {
   assert.equal(parseElectronProxyString('DIRECT'), undefined);

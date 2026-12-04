@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
 import { MessageQueue } from '../server/modules/runs/message-queue.js';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
-import type { Subagent } from '../shared/subagents.js';
+import type { Subagent } from '../shared/run/subagents.js';
 import {
   AppError,
   emptyDraft,

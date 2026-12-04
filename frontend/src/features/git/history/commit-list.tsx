@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RotateCcw, Search } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
-import type { GitCommit } from '@shared/git-workbench';
+import type { GitCommit } from '@shared/git/git-workbench';
 import { GitCommitRow } from './commit-row';
 import { GitCommitSkeleton } from './commit-skeleton';
 import { useHoverCard } from './use-hover-card';

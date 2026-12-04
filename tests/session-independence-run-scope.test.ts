@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { channelAssistantProjectId } from '../shared/channels.js';
+import { channelAssistantProjectId } from '../shared/channels/channels.js';
 import { desktopPairingHeader } from '../shared/desktop/host.js';
 import { resolveRunScope, runScopeKey, type RunScope } from '../shared/run/scope.js';
 import { emptyDraft, now, type Project, type Run, type Session } from '../shared/types.js';

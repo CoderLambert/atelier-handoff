@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import type { GitSessionWorkspace } from '@shared/git-workbench';
+import type { GitSessionWorkspace } from '@shared/git/git-workbench';
 import { gitKeys, gitTreeUrl } from './keys';
 
 export function useReclaimWorktree(projectId: string, treeId: string) {

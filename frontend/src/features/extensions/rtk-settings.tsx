@@ -18,7 +18,7 @@ import {
 } from '@components/ui/select';
 import { useRtkSettings } from '@/use-query/rtk-settings/use-rtk-settings';
 import { useUpdateRtkSettings } from '@/use-query/rtk-settings/use-update-rtk-settings';
-import { rtkProjectModeSchema } from '@shared/rtk-settings';
+import { rtkProjectModeSchema } from '@shared/rtk/rtk-settings';
 
 export function RtkHookSettings({ projectId }: { projectId?: string }) {
   const { t } = useUiTranslation('extensions');

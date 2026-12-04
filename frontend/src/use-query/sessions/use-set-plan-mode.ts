@@ -4,7 +4,7 @@
  * @updated 2026-11-30T03:27:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { PlanModeInput, SessionPlanMode } from '@shared/session-commands';
+import type { PlanModeInput, SessionPlanMode } from '@shared/sessions/session-commands';
 import { api } from '@/api/client';
 import { sessionKeys } from './keys';
 

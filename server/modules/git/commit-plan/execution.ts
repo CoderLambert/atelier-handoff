@@ -18,8 +18,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { MAX_MULTI_COMMIT_GROUPS } from '#shared/git-multi-commit.js';
-import { gitOid } from '#shared/git-workbench.js';
+import { MAX_MULTI_COMMIT_GROUPS } from '#shared/git/git-multi-commit.js';
+import { gitOid } from '#shared/git/git-workbench.js';
 import { AppError } from '#shared/errors.js';
 import { fingerprint, resolveProjectPath } from '#server/infra/attachments/files.js';
 import {

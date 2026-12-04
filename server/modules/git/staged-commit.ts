@@ -13,7 +13,7 @@ import {
   type GitCommitRequest,
   type GitCommitSummary,
   type GitStagedFile,
-} from '#shared/git-workbench.js';
+} from '#shared/git/git-workbench.js';
 import { AppError } from '#shared/errors.js';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import { assertIdleGit } from './development-worktrees.js';

@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@components/ui/select';
-import type { SkillInheritanceItem } from '@shared/skill-inheritance';
+import type { SkillInheritanceItem } from '@shared/extensions/skill-inheritance';
 
 export const skillSources = {
   atelier: 'inheritance.sourceAtelier',

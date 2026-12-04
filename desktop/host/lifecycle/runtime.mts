@@ -6,8 +6,8 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { clearRtkEnvironment } from '#shared/builtin-rtk.js';
-import { applyRuntimeProxyEnvironment } from '#shared/proxy-env.js';
+import { clearRtkEnvironment } from '#shared/rtk/builtin-rtk.js';
+import { applyRuntimeProxyEnvironment } from '#shared/providers/proxy-env.js';
 import type { ManagedShuntConnection } from './managed-shunt.mjs';
 import {
   desktopHostDeadlines,

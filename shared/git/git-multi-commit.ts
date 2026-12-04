@@ -5,8 +5,8 @@
  */
 import { z } from 'zod';
 import { gitCommitMessage, gitDiffLayer, gitPath, gitOid } from './git-workbench.js';
-import { uiLocaleSchema } from './i18n/locale.js';
-import { gatewayModelSchema, reasoningEfforts } from './models.js';
+import { uiLocaleSchema } from '../i18n/locale.js';
+import { gatewayModelSchema, reasoningEfforts } from '../providers/models.js';
 
 export const MAX_MULTI_COMMIT_GROUPS = 120;
 

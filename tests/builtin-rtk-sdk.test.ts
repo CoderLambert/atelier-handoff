@@ -32,7 +32,7 @@ import {
   publishBuiltinRtkPlan,
 } from '../server/infra/rtk/builtin.js';
 import { nativeSdkOptions } from '../server/infra/agent/native-harness.js';
-import { rtkLauncher, rtkRelease } from '../shared/builtin-rtk.js';
+import { rtkLauncher, rtkRelease } from '../shared/rtk/builtin-rtk.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 
 const execute = promisify(execFile);

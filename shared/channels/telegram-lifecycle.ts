@@ -5,8 +5,8 @@
  */
 import { z } from 'zod';
 import { channelApprovalPreviewRequestSchema } from './channels.js';
-import { uiLocaleSchema } from './i18n/locale.js';
-import { composerTextLimit } from './message-quotes.js';
+import { uiLocaleSchema } from '../i18n/locale.js';
+import { composerTextLimit } from '../sessions/message-quotes.js';
 
 export const telegramBotId = z.string().regex(/^[1-9]\d{0,15}$/u);
 const telegramChatId = z.string().regex(/^-?[1-9]\d{0,15}$/u);

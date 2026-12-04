@@ -7,7 +7,7 @@ import { useEffect, useEffectEvent } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { uiActionEventPayloadSchema, type UiActionEventPayload } from '@shared/actions';
 import type { RunEvent, RunStatus } from '@shared/types';
-import { channelIdSchema } from '@shared/channels';
+import { channelIdSchema } from '@shared/channels/channels';
 import { channelKeys } from '@/use-query/channels/keys';
 import { sideChatKeys } from '@/use-query/side-chats/keys';
 import { keys } from '@/use-query/workspace/keys';

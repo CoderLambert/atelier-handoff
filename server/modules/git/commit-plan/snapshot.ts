@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { lstat, open } from 'node:fs/promises';
 import { isAbsolute, join, sep } from 'node:path';
 import { z } from 'zod';
-import { gitOid, gitPath } from '#shared/git-workbench.js';
+import { gitOid, gitPath } from '#shared/git/git-workbench.js';
 import { AppError } from '#shared/errors.js';
 import { fingerprint, MAX_TEXT, resolveProjectPath } from '#server/infra/attachments/files.js';
 import { fileIdentity, gitError, gitText, type LocalGit } from '../git-cli.js';

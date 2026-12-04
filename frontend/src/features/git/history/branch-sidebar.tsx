@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from '@components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
-import type { GitBranch, GitOverview, GitWorktree } from '@shared/git-workbench';
+import type { GitBranch, GitOverview, GitWorktree } from '@shared/git/git-workbench';
 import type { GitMergeRequest, GitRepoStatus } from '@shared/desktop/git';
 import { resolveDesktopGitBridge as getDesktopGitBridge } from '@/desktop-rpc/git';
 import { GitContextMenu, type GitContextMenuItem } from '../context-menu';

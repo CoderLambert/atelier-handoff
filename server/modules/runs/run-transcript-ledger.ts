@@ -12,7 +12,7 @@ import {
   finalizeRunTranscript,
   type RunTranscript as TranscriptState,
   type TranscriptNotice,
-} from '#shared/ordered-transcript.js';
+} from '#shared/sessions/ordered-transcript.js';
 import { now, type Message, type Run, type ToolCall } from '#shared/types.js';
 import type { Store } from '#server/store.js';
 import { RunTranscript } from './transcript.js';

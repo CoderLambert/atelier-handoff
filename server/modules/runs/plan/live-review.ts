@@ -10,7 +10,7 @@ import {
   type LivePlanDecision,
   type LivePlanRevisionSummary,
   type PlanRevisionDetail,
-} from '#shared/session-commands.js';
+} from '#shared/sessions/session-commands.js';
 import { AppError, now, type Run, type Session } from '#shared/types.js';
 import type { StoreContract as Store } from '#server/infra/store/store-types.js';
 import { planChanged, requireSessionPlan, storePlanMode } from './session-mode.js';

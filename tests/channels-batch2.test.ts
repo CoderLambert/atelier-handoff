@@ -16,7 +16,7 @@ import type {
   ChannelStatus,
   ChannelTestResult,
   PendingPairing,
-} from '../shared/channels.js';
+} from '../shared/channels/channels.js';
 import { ChannelManager } from '../desktop/channels/channel-manager.mjs';
 import { ChannelConfigStore } from '../desktop/channels/config-store.mjs';
 import {

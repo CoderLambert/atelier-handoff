@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from '@components/ui/select';
 import { translateError, useUiTranslation } from '@/i18n';
-import type { GitSessionWorkspace, DevelopmentCreate } from '@shared/git-workbench';
+import type { GitSessionWorkspace, DevelopmentCreate } from '@shared/git/git-workbench';
 import type { Session } from '@shared/types';
 import type { UseMutationResult } from '@tanstack/react-query';
 import { usePreviewDevelopmentSession } from '@/use-query/git/use-preview-development-session';
@@ -24,7 +24,7 @@ import {
   type DevelopmentPreview,
   type GitBranch,
   type GitCheckoutMode,
-} from '@shared/git-workbench';
+} from '@shared/git/git-workbench';
 import { Input } from '@components/ui/input';
 
 interface DevelopmentFormProps {

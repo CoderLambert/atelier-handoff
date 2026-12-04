@@ -4,7 +4,7 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { AppError } from '#shared/errors.js';
-import { gitOid, type GitWorkingFileSource } from '#shared/git-workbench.js';
+import { gitOid, type GitWorkingFileSource } from '#shared/git/git-workbench.js';
 import {
   MAX_TEXT,
   readProjectText,

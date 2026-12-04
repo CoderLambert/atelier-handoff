@@ -3,8 +3,8 @@
  * @implementation 复用项目可用性及网关状态服务，返回当前事件游标和有限的最近记录。
  * @updated 2026-11-30T14:20:00+08:00
  */
-import { channelAssistantProjectId } from '#shared/channels.js';
-import { workspaceSessionId } from '#shared/workspace-location.js';
+import { channelAssistantProjectId } from '#shared/channels/channels.js';
+import { workspaceSessionId } from '#shared/workspace/workspace-location.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
 import { publicSession } from '#server/modules/sessions/index.js';

@@ -20,7 +20,7 @@ import {
   multiCommitReceipt,
   multiCommitRevisionResponse,
   multiCommitValidate,
-} from '../shared/git-multi-commit.js';
+} from '../shared/git/git-multi-commit.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const git = (cwd: string, ...args: string[]) =>

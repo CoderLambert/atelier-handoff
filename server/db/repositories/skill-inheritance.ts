@@ -10,7 +10,7 @@ import type {
   SkillInheritanceMode,
   SkillInheritanceOverride,
   SkillInheritanceProjectMode,
-} from '#shared/skill-inheritance.js';
+} from '#shared/extensions/skill-inheritance.js';
 
 const settings = sqliteTable('settings', {
   key: text().primaryKey(),

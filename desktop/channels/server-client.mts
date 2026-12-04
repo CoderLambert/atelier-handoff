@@ -19,13 +19,13 @@ import {
   type ChannelSessionMapping,
   type ChannelSessionResolve,
   type ChannelSessionTarget,
-} from '#shared/channels.js';
+} from '#shared/channels/channels.js';
 import {
   type TelegramDeliveryRequest,
   type TelegramDeliveryResult,
   type TelegramEnvelope,
   type TelegramTransport,
-} from '#shared/telegram-lifecycle.js';
+} from '#shared/channels/telegram-lifecycle.js';
 import { desktopPairingHeader } from '#shared/desktop/host.js';
 import {
   scheduledTaskRunSchema,

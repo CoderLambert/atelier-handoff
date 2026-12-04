@@ -11,7 +11,7 @@ import {
   type MultiCommitGroup,
   type MultiCommitProgress,
   type MultiCommitUnit,
-} from '#shared/git-multi-commit.js';
+} from '#shared/git/git-multi-commit.js';
 import type { UiLocale } from '#shared/i18n/locale.js';
 import { AppError, type AppConfig } from '#shared/types.js';
 import {

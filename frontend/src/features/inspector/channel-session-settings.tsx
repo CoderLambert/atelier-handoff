@@ -13,7 +13,7 @@ import {
   type ChannelSessionMapping,
   type ChannelSessionTarget,
   type DesktopChannelsBridge,
-} from '@shared/channels';
+} from '@shared/channels/channels';
 import type { Project, Session } from '@shared/types';
 import { Button } from '@components/ui/button';
 import {

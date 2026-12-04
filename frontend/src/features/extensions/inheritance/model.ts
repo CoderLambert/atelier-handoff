@@ -3,7 +3,7 @@
  * @implementation 根据有效策略、版本和数量限制增删选择，识别运行记录，并合并选择器与会话弹窗的选择。
  * @updated 2026-11-26T00:06:59+08:00
  */
-import type { SkillInheritanceItem } from '@shared/skill-inheritance';
+import type { SkillInheritanceItem } from '@shared/extensions/skill-inheritance';
 import type { Draft, ExtensionSelection, UsedExtension } from '@shared/types';
 
 export const draftSelectionLimit = 12; // Existing extensionSelections request limit.

@@ -25,7 +25,10 @@ import type {
   Session,
   ToolCall,
 } from '#shared/types.js';
-import { initialWorkspaceLayout, workspaceLayoutSchema } from '#shared/workspace-layout.js';
+import {
+  initialWorkspaceLayout,
+  workspaceLayoutSchema,
+} from '#shared/workspace/workspace-layout.js';
 
 // Run from any directory: node --import tsx scripts/smoke/compact-layout.mts
 // This is renderer acceptance with synthetic API/native-bridge data, not a production-main smoke.

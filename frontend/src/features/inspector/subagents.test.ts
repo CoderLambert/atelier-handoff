@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import type { Snapshot } from '@/api/types';
-import type { Subagent } from '@shared/subagents';
+import type { Subagent } from '@shared/run/subagents';
 import type { Permission, Run, ToolCall } from '@shared/types';
 import { groupRunWork, permissionSubagentSource } from './subagent-progress-model';
 import { permissionSchema } from '@/use-query/permissions/use-permission';

@@ -14,7 +14,7 @@ import {
   splitTelegramMessage,
   type ChannelStatus,
   type ChannelTestResult,
-} from '../shared/channels.js';
+} from '../shared/channels/channels.js';
 import { Store } from '../server/store.js';
 import { ChannelSecretStore } from '../desktop/channels/secret-store.mjs';
 import { memoryCredentials, unexpectedLegacyRead } from './channel-credential-fixture.js';

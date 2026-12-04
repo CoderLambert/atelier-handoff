@@ -3,7 +3,7 @@
  * @implementation Browser 与 Terminal 共用同会话返回白名单，兼容旧 Browser 历史记录。
  * @updated 2026-11-26T01:00:00+08:00
  */
-import { isWorkspaceLocation, workspaceSessionId } from '@shared/workspace-location';
+import { isWorkspaceLocation, workspaceSessionId } from '@shared/workspace/workspace-location';
 export type RoutePanel = 'browser' | 'terminal' | 'side-chat';
 export function panelLocation(
   pathname: string,

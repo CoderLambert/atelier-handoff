@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 import { z } from 'zod';
-import { sessionDeletionStatusSchema } from '#shared/session-deletion.js';
+import { sessionDeletionStatusSchema } from '#shared/sessions/session-deletion.js';
 import { Store } from '#server/store.js';
 import { emptyDraft, now } from '#shared/types.js';
 

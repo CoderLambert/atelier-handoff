@@ -4,7 +4,7 @@
  * @updated 2026-11-28T11:10:00+08:00
  */
 import { randomInt, randomUUID } from 'node:crypto';
-import type { ChannelBinding, ChannelId, PendingPairing } from '#shared/channels.js';
+import type { ChannelBinding, ChannelId, PendingPairing } from '#shared/channels/channels.js';
 import type { InboundMessage } from './types.mjs';
 
 export const PAIRING_CODE_TTL_MS = 10 * 60 * 1000;

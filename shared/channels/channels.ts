@@ -4,7 +4,7 @@
  * @updated 2026-12-02T23:32:00-06:00
  */
 import { z } from 'zod';
-import type { Draft } from './types.js';
+import type { Draft } from '../types.js';
 
 export const channelIdSchema = z.enum(['telegram']);
 export type ChannelId = z.infer<typeof channelIdSchema>;
