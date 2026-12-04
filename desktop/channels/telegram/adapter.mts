@@ -11,7 +11,6 @@ import {
   telegramTransportSchema,
   type TelegramTransport,
 } from '../../../shared/telegram-lifecycle.js';
-import type { ChannelServerClient } from '../server-client.mjs';
 import { ChannelRuntimeError } from '../runtime-error.mjs';
 import { parseSlashCommand } from '../session-router.mjs';
 import { runTelegramPolling } from './durable-polling.mjs';
@@ -19,15 +18,12 @@ import { runTelegramDelivery } from './delivery.mjs';
 import {
   Bot,
   GrammyError,
-  HttpError,
   InlineKeyboard,
   InputFile,
   type ApiClientOptions,
   type Context,
 } from 'grammy/web';
 import { formatTelegramHtml, hasRichMarkdown } from './format-html.mjs';
-import type { Message } from 'grammy/types';
-import type { desktop } from '../../../shared/i18n/catalogs/desktop.js';
 import {
   splitTelegramMessage,
   channelApprovalTokenSchema,
@@ -48,141 +44,16 @@ import type {
   TaskChoice,
 } from '../types.mjs';
 
-interface TelegramClientOptions {
-  fetch: typeof fetch;
-  apiRoot?: string;
-  showApprovals?(identity: TelegramTransport, signal: AbortSignal): Promise<void>;
-  lifecycle?: Pick<
-    ChannelServerClient,
-    | 'connectTelegram'
-    | 'admitTelegram'
-    | 'nextTelegramDelivery'
-    | 'claimTelegramDelivery'
-    | 'finishTelegramDelivery'
-    | 'stopTelegram'
-    | 'reserveTelegramControl'
-    | 'finishTelegramControl'
-  > & {
-    transcribeTelegramVoice?(input: {
-      audioBase64: string;
-      mimeType: string;
-      model?: string;
-    }): Promise<{ text: string; model: string }>;
-    getChannelSession?(
-      channel: 'telegram',
-      chatId: string,
-    ): Promise<{ atelierSessionId: string } | null>;
-    uploadSessionAttachment?(
-      sessionId: string,
-      name: string,
-      contentBase64: string,
-    ): Promise<{ id: string; name: string }>;
-  };
-  translate(
-    key: Extract<keyof typeof desktop, `host.channels.telegram${string}`>,
-    values?: { code: string | number },
-    locale?: 'en' | 'zh-CN',
-  ): string;
-}
-
-const commands = {
-  menu: 'host.channels.telegramCommandMenu',
-  status: 'host.channels.telegramCommandStatus',
-  stop: 'host.channels.telegramCommandStop',
-} as const;
-
-// Fail closed on new Telegram message shapes, without changing their standalone admission.
-const ordinaryTextFields = new Set([
-  'message_id',
-  'date',
-  'chat',
-  'from',
-  'text',
-  'entities',
-  'link_preview_options',
-]);
-
-function isOrdinaryText(message: Message, text: string): boolean {
-  const { entities } = message;
-  return (
-    !text.startsWith('/') &&
-    Object.keys(message).every((field) => ordinaryTextFields.has(field)) &&
-    (entities === undefined ||
-      (Array.isArray(entities) &&
-        entities.every(
-          (entity) => typeof entity?.type === 'string' && entity.type !== 'bot_command',
-        )))
-  );
-}
-
-function encodeChoice(choice: ProjectChoice): string {
-  if (choice.kind === 'project') return `at:p:${choice.projectId}`;
-  return choice.kind === 'assistant' ? 'at:a' : `at:l:${choice.offset}`;
-}
-
-function encodeTaskChoice(choice: TaskChoice): string {
-  if (choice.kind === 'list') return `as:l:${choice.offset}`;
-  const prefix = {
-    view: 'v',
-    run: 'r',
-    toggle: 'p',
-    history: 'h',
-    edit: 'e',
-    exportLog: 'f',
-  }[choice.kind];
-  return `as:${prefix}:${choice.taskId}`;
-}
-
-function decodeTaskChoice(data: string): TaskChoice | undefined {
-  const offset = /^as:l:(\d{1,9})$/u.exec(data)?.[1];
-  if (offset) return { kind: 'list', offset: Number(offset) };
-  const match = /^as:([vrphef]):([a-zA-Z0-9_-]{1,56})$/u.exec(data);
-  if (!match) return undefined;
-  const [, code, taskId] = match;
-  if (!taskId) return undefined;
-  if (code === 'v') return { kind: 'view', taskId };
-  if (code === 'r') return { kind: 'run', taskId };
-  if (code === 'p') return { kind: 'toggle', taskId };
-  if (code === 'h') return { kind: 'history', taskId };
-  if (code === 'e') return { kind: 'edit', taskId };
-  if (code === 'f') return { kind: 'exportLog', taskId };
-  return undefined;
-}
-
-function decodeChoice(data: string): ProjectChoice | undefined {
-  if (data === 'at:a') return { kind: 'assistant' };
-  const projectId = /^at:p:([a-zA-Z0-9_-]{1,59})$/u.exec(data)?.[1];
-  if (projectId) return { kind: 'project', projectId };
-  const offset = /^at:l:(\d{1,9})$/u.exec(data)?.[1];
-  if (offset) return { kind: 'page', offset: Number(offset) };
-}
-
-// The grammY Web runtime uses native signals; its published declarations use the Node shim.
-function webSignal(signal: AbortSignal): NonNullable<Parameters<Bot['api']['getUpdates']>[1]> {
-  return signal as unknown as NonNullable<Parameters<Bot['api']['getUpdates']>[1]>;
-}
-
-function formatGrammyError(error: unknown, translate: TelegramClientOptions['translate']): string {
-  if (error instanceof GrammyError) {
-    if (error.error_code === 409) {
-      return translate('host.channels.telegramConflict');
-    }
-    if (error.error_code === 401) {
-      return translate('host.channels.telegramAuthentication', { code: error.error_code });
-    }
-    return translate('host.channels.telegramApi', { code: error.error_code });
-  }
-  if (error instanceof HttpError && error.error instanceof Error) {
-    // Chromium's stable error code is useful. The original message may include the API URL.
-    const code = /net::(ERR_[A-Z0-9_]+)/u.exec(error.error.message)?.[1];
-    if (code?.startsWith('ERR_CERT') || code?.startsWith('ERR_SSL'))
-      return translate('host.channels.telegramCertificate', { code });
-    if (code) return translate('host.channels.telegramNetworkCode', { code });
-  }
-  if (error instanceof Error && /\btimed out\b/iu.test(error.message))
-    return translate('host.channels.telegramTimeout');
-  return translate('host.channels.telegramNetwork');
-}
+import {
+  decodeChoice,
+  decodeTaskChoice,
+  encodeChoice,
+  encodeTaskChoice,
+  formatGrammyError,
+  isOrdinaryText,
+  webSignal,
+} from './callback-codec.mjs';
+import { TELEGRAM_COMMANDS as commands, type TelegramClientOptions } from './types.mjs';
 
 export class TelegramAdapter implements ChannelAdapter {
   readonly id = 'telegram' as const;

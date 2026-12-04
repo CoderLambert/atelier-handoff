@@ -43,69 +43,15 @@ import {
 import type { RunEvent } from '../../shared/types.js';
 import { ChannelRuntimeError } from './runtime-error.mjs';
 
-export interface RuntimeConnectionInfo {
-  origin: string;
-  pairing: string;
-}
+import {
+  bootstrapSummarySchema,
+  messagesListResponseSchema,
+  responseErrorSchema,
+  sendMessageResponseSchema,
+  type RuntimeConnectionInfo,
+} from './server-client-types.mjs';
 
-const bootstrapSummarySchema = z.object({
-  csrfToken: z.string().min(1),
-  projects: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        name: z.string(),
-        available: z.boolean(),
-        path: z.string(),
-      }),
-    )
-    .default([]),
-  sessions: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        projectId: z.string().nullable(),
-        title: z.string(),
-        status: z.string(),
-        updatedAt: z.string(),
-      }),
-    )
-    .default([]),
-  config: z
-    .object({
-      model: z.string().optional(),
-    })
-    .optional(),
-});
-const responseErrorSchema = z.object({
-  error: z.object({ code: z.string().optional(), message: z.string().optional() }),
-});
-
-const sendMessageResponseSchema = z.object({
-  run: z
-    .object({
-      id: z.string().min(1),
-    })
-    .optional(),
-  queuedMessage: z
-    .object({
-      id: z.string().min(1),
-    })
-    .optional(),
-});
-
-const messagesListResponseSchema = z.object({
-  items: z
-    .array(
-      z.object({
-        id: z.string(),
-        runId: z.string(),
-        role: z.enum(['user', 'assistant']),
-        text: z.string(),
-      }),
-    )
-    .default([]),
-});
+export type { RuntimeConnectionInfo };
 
 export class ChannelServerClient {
   private csrfToken: string | undefined;
@@ -217,14 +163,12 @@ export class ChannelServerClient {
   }
 
   async ackTelegramScheduleAlert(identity: TelegramTransport, id: string): Promise<boolean> {
-    return z
-      .object({ acked: z.boolean() })
-      .parse(
-        await this.requestJson('POST', '/api/channels/telegram/ack-schedule-alert', {
-          ...identity,
-          id,
-        }),
-      ).acked;
+    return z.object({ acked: z.boolean() }).parse(
+      await this.requestJson('POST', '/api/channels/telegram/ack-schedule-alert', {
+        ...identity,
+        id,
+      }),
+    ).acked;
   }
 
   async listSchedules(): Promise<ScheduledTask[]> {
@@ -434,7 +378,11 @@ export class ChannelServerClient {
       'GET',
       `/api/sessions/${encodeURIComponent(sessionId)}/messages?limit=${safeLimit}`,
     );
-    if (first.nextOffset !== null && first.nextOffset !== undefined && typeof first.total === 'number') {
+    if (
+      first.nextOffset !== null &&
+      first.nextOffset !== undefined &&
+      typeof first.total === 'number'
+    ) {
       const tailOffset = Math.max(0, first.total - safeLimit);
       const tail = await this.requestJson<PageShape>(
         'GET',
@@ -445,7 +393,10 @@ export class ChannelServerClient {
     return (first.items ?? []).slice(-safeLimit);
   }
 
-  async listAvailableModels(): Promise<{ current: string; models: Array<{ id: string; label: string }> }> {
+  async listAvailableModels(): Promise<{
+    current: string;
+    models: Array<{ id: string; label: string }>;
+  }> {
     const [boot, data] = await Promise.all([
       this.fetchBootstrap(),
       this.requestJson<{
@@ -454,7 +405,10 @@ export class ChannelServerClient {
     ]);
     const current = boot.config?.model ?? '';
     const models = (data.models ?? [])
-      .filter((m): m is { id: string; name?: string; label?: string } => typeof m.id === 'string' && m.id.length > 0)
+      .filter(
+        (m): m is { id: string; name?: string; label?: string } =>
+          typeof m.id === 'string' && m.id.length > 0,
+      )
       .map((m) => ({ id: m.id, label: m.label || m.name || m.id }));
     return { current, models };
   }
@@ -614,16 +568,20 @@ export class ChannelServerClient {
 
   async getAssistantText(sessionId: string, runId: string): Promise<string> {
     const fetchPage = async (offset: number) =>
-      (await this.requestJson<{
+      await this.requestJson<{
         items?: unknown[];
         total?: number;
         nextOffset?: number | null;
       }>(
         'GET',
         `/api/sessions/${encodeURIComponent(sessionId)}/messages?offset=${offset}&limit=200`,
-      ));
+      );
     let data = await fetchPage(0);
-    if (data.nextOffset !== null && data.nextOffset !== undefined && typeof data.total === 'number') {
+    if (
+      data.nextOffset !== null &&
+      data.nextOffset !== undefined &&
+      typeof data.total === 'number'
+    ) {
       data = await fetchPage(Math.max(0, data.total - 200));
     }
     const parsed = messagesListResponseSchema.parse(data);
