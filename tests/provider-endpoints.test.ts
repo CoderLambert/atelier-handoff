@@ -93,7 +93,7 @@ test('resolveModelTarget routes <providerId>:<modelId> and normalizes Chat Compl
     assert.equal(target.upstreamModelId, 'deepseek-flash');
     assert.equal(target.token, 'sk-test-provider-secret');
     assert.equal(target.profile.vendor, 'deepseek');
-    assert.equal(target.profile.contextWindow, 1_000_000);
+    assert.equal(target.profile.contextWindow, undefined);
 
     const paused: ProviderEndpoint = {
       ...provider,

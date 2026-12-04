@@ -1,7 +1,7 @@
 /**
  * @file 解码旧版 SQLite 快照记录。
  * @implementation 校验 JSON 字段和记录主键，保留已有可选字段，读取失败返回脱敏错误。
- * @updated 2026-11-30T14:20:00+08:00
+ * @updated 2026-12-05T01:02:00+08:00
  */
 import { workspaceFreeToolPolicySchema } from '#shared/run/tool-policy.js';
 import { runScopeSchema } from '#shared/run/scope.js';
@@ -24,7 +24,13 @@ import {
   transcriptOrderSchema,
   transcriptPartsSchema,
 } from '#shared/sessions/ordered-transcript.js';
-import { AppError, agentCapabilities, reasoningEfforts, type Tables } from '#shared/types.js';
+import {
+  AppError,
+  agentCapabilities,
+  reasoningEfforts,
+  resolvedContextWindowSchema,
+  type Tables,
+} from '#shared/types.js';
 
 const str = z.string();
 const num = z.number();
@@ -154,6 +160,7 @@ export const records = {
     config,
     usage: usage.nullable(),
     contextUsage: contextUsageSchema.optional().catch(undefined),
+    resolvedContext: resolvedContextWindowSchema.optional().catch(undefined),
     requestTiming: runRequestTimingSchema.optional().catch(undefined),
     approvalMode,
     executor,

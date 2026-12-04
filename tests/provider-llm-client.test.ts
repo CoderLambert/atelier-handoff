@@ -28,25 +28,25 @@ import {
 } from '../server/modules/providers/resolver.js';
 import { RunEnvironment } from '../server/modules/runs/run-environment.js';
 
-test('resolveModelProfile owns multi-vendor capabilities and derives auto-compact windows', () => {
+test('resolveModelProfile owns multi-vendor compatibility traits without hardcoding contextWindow', () => {
   const flash = resolveModelProfile('magpie:deepseek-flash');
   assert.equal(flash.vendor, 'deepseek');
-  assert.equal(flash.contextWindow, 1_000_000);
+  assert.equal(flash.contextWindow, undefined);
   assert.equal(flash.imageInput, true);
   assert.equal(flash.thinkingDefault, 'enabled');
   assert.equal(flash.toolChoiceInThinking, 'auto-only');
   assert.deepEqual(flash.supportedEfforts, ['off', 'low', 'high', 'max']);
-  assert.equal(autoCompactWindowForProfile(flash), 786_432);
+  assert.equal(autoCompactWindowForProfile(flash), 200_000);
 
   const pro = resolveModelProfile('deepseek-v4-pro');
   assert.equal(pro.vendor, 'deepseek');
   assert.equal(pro.imageInput, false);
-  assert.equal(pro.contextWindow, 1_000_000);
-  assert.equal(autoCompactWindowForProfile(pro), 786_432);
+  assert.equal(pro.contextWindow, undefined);
+  assert.equal(autoCompactWindowForProfile(pro), 200_000);
 
   const claudeDefault = resolveModelProfile('claude-sonnet-4-5');
   assert.equal(claudeDefault.vendor, 'anthropic');
-  assert.equal(claudeDefault.contextWindow, 200_000);
+  assert.equal(claudeDefault.contextWindow, undefined);
   assert.equal(autoCompactWindowForProfile(claudeDefault), 200_000);
 
   const claude1m = resolveModelProfile('claude-sonnet-4-5[1m]');
@@ -57,38 +57,30 @@ test('resolveModelProfile owns multi-vendor capabilities and derives auto-compac
   const overridden = resolveModelProfile('deepseek-v4-pro', {
     imageInput: true,
     thinkingDefault: 'disabled',
+    contextWindow: 1_000_000,
   });
   assert.equal(overridden.imageInput, true);
   assert.equal(overridden.thinkingDefault, 'disabled');
   assert.equal(overridden.contextWindow, 1_000_000);
+  assert.equal(autoCompactWindowForProfile(overridden), 786_432);
 
   const unknown = resolveModelProfile('custom-local-llm');
   assert.equal(unknown.vendor, 'unknown');
+  assert.equal(unknown.contextWindow, undefined);
   assert.equal(autoCompactWindowForProfile(unknown), 200_000);
 
   const arkAuto = resolveModelProfile('ark-code-latest');
   assert.equal(arkAuto.vendor, 'volcengine');
   assert.equal(arkAuto.toolCalling, true);
+  assert.equal(arkAuto.contextWindow, undefined);
   assert.equal(autoCompactWindowForProfile(arkAuto), 200_000);
 
   const doubao = resolveModelProfile('doubao-seed-2.1-pro');
   assert.equal(doubao.vendor, 'volcengine');
   assert.equal(doubao.imageInput, true);
   assert.deepEqual(doubao.inputModalities, { image: true, video: true });
-  assert.equal(doubao.contextWindow, 256_000);
+  assert.equal(doubao.contextWindow, undefined);
   assert.equal(doubao.maxOutputTokens, 256_000);
-  assert.equal(autoCompactWindowForProfile(doubao), 192_000);
-
-  const kimiPro = resolveModelProfile('kimi-k3.1-pro');
-  assert.equal(kimiPro.vendor, 'moonshot');
-  assert.equal(kimiPro.contextWindow, 256_000);
-  assert.equal(kimiPro.maxOutputTokens, 1_000_000);
-  assert.equal(autoCompactWindowForProfile(kimiPro), 192_000);
-
-  const flash41 = resolveModelProfile('deepseek-v4.1-flash');
-  assert.equal(flash41.vendor, 'deepseek');
-  assert.equal(flash41.contextWindow, 128_000);
-  assert.equal(autoCompactWindowForProfile(flash41), 128_000);
 
   const flash41Long = resolveModelProfile('deepseek-v4.1-flash[1m]');
   assert.equal(flash41Long.vendor, 'deepseek');
@@ -541,7 +533,7 @@ test('suggestCommitMessage disables thinking for deepseek-flash and drops trunca
   assert.equal(truncated, null);
 });
 
-test('RunEnvironment derives CLAUDE_CODE_AUTO_COMPACT_WINDOW and CLAUDE_CODE_SUBAGENT_MODEL from ModelProfile', async (t) => {
+test('RunEnvironment derives CLAUDE_CODE_AUTO_COMPACT_WINDOW from resolvedContext and suffixes', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'atelier-run-env-profile-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
 
@@ -554,6 +546,11 @@ test('RunEnvironment derives CLAUDE_CODE_AUTO_COMPACT_WINDOW and CLAUDE_CODE_SUB
       timeoutMs: 30_000,
     },
     modelId: 'deepseek-flash',
+    resolvedContext: {
+      contextWindow: 1_048_576,
+      autoCompactWindow: 786_432,
+      source: 'models-dev',
+    },
     signal: AbortSignal.timeout(5000),
     skills: [],
     automaticSkills: [],

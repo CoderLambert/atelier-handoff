@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台核心业务类型并重导出分域契约。
  * @implementation 描述项目、会话、运行、消息及核心记录表结构，同时保留分域后的错误、模型、扩展和智能体兼容导出。
- * @updated 2026-11-30T14:20:00+08:00
+ * @updated 2026-12-05T01:02:00+08:00
  */
 import type { TaskPlanningPolicy } from './run/task-planning.js';
 import type { AgentProfile, AgentRevision, AgentRunInfo, Mode } from './agents.js';
@@ -10,7 +10,7 @@ import type { ContextUsage } from './run/context-usage.js';
 import type { Extension, ExtensionSelection, UsedExtension } from './extensions/extensions.js';
 import type { MessageQuote } from './sessions/message-quotes.js';
 import type { ComposerReference } from './sessions/composer-references.js';
-import type { AppConfig, ReasoningEffort } from './providers/models.js';
+import type { AppConfig, ReasoningEffort, ResolvedContextWindow } from './providers/models.js';
 import type { RunTranscript, TranscriptPart } from './sessions/ordered-transcript.js';
 import type { RunRequestTiming } from './run/request-timing.js';
 import type { RtkTrace } from './rtk/rtk-trace.js';
@@ -143,6 +143,7 @@ export interface Run {
   plan: Step[];
   usage: Usage | null;
   contextUsage?: ContextUsage;
+  resolvedContext?: ResolvedContextWindow;
   requestTiming?: RunRequestTiming;
   config: AppConfig;
   extensions?: UsedExtension[];
@@ -252,8 +253,7 @@ export interface Artifact {
 export const maxImageAttachmentBytes = 5 * 1024 * 1024;
 export type AttachmentImageMime = 'image/png' | 'image/jpeg';
 export function attachmentImageMime(name: string): AttachmentImageMime | undefined {
-  if (/\.png$/i.test(name)) return 'image/png';
-  if (/\.jpe?g$/i.test(name)) return 'image/jpeg';
+  return /\.png$/i.test(name) ? 'image/png' : /\.jpe?g$/i.test(name) ? 'image/jpeg' : undefined;
 }
 
 export interface Attachment {

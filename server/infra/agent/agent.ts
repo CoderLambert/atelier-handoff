@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行、SDK 会话续接、工具生命周期与取消。
  * @implementation 协调 SDK 流、澄清、受控工具（含在线工作台探测）与子任务，将 Telegram 回复归属与运行终态一并保存。
- * @updated 2026-12-04T23:45:00+08:00
+ * @updated 2026-12-05T01:08:00+08:00
  */
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
@@ -513,6 +513,7 @@ export class AgentRunner implements Runner {
       const { env, attachmentGuidance, sdkTemp } = await environment.prepare({
         config: run.config,
         modelId,
+        resolvedContext: run.resolvedContext,
         signal,
         skills: workspaceFree ? [] : skills,
         automaticSkills,
@@ -754,11 +755,10 @@ export class AgentRunner implements Runner {
         !proposal &&
         turn.wasInitialized &&
         (!finalResult || (native && (live.reason || cleanupUncertain || bash?.hasDeferredReceipt)))
-      )
-        this.store.update('sessions', session.id, {
-          sdkCostTotal: undefined,
-          sdkConfigKey: undefined,
-        });
+      ) {
+        const reset = { sdkCostTotal: undefined, sdkConfigKey: undefined };
+        this.store.update('sessions', session.id, reset);
+      }
       const { status, reason, error } = resolveRunOutcome({
         cleanupUncertain,
         cancelReason: live.reason,

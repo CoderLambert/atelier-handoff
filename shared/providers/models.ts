@@ -1,22 +1,33 @@
 /**
  * @file 定义模型目录发现与全局网关配置契约。
- * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托、多 ProviderEndpoint、独立联网搜索配置及应用运行配置类型。
- * @updated 2026-12-02T23:55:00-06:00
+ * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托、多 ProviderEndpoint、上下文窗口溯源、独立联网搜索配置及应用运行配置类型。
+ * @updated 2026-12-05T01:02:00+08:00
  */
 import { z } from 'zod';
-import { reasoningEfforts, resolveModelProfile, type ReasoningEffort } from './model-profiles.js';
+import {
+  contextWindowSources,
+  reasoningEfforts,
+  resolveModelProfile,
+  type ReasoningEffort,
+} from './model-profiles.js';
 import type { ProviderEndpoint, VoiceSttConfig, WebSearchConfig } from './providers.js';
 
 export {
   autoCompactWindowForProfile,
+  contextWindowSources,
+  DEFAULT_AUTO_COMPACT_WINDOW,
   magpieModelPrefix,
+  parseContextWindowSuffix,
   reasoningEfforts,
+  resolveEffectiveContextWindow,
   resolveModelProfile,
   stripModelRoutingPrefix,
+  type ContextWindowSource,
   type InputModalities,
   type ModelProfile,
   type ModelVendor,
   type ReasoningEffort,
+  type ResolvedContextWindow,
   type ThinkingControl,
   type ThinkingDefault,
   type ToolChoiceInThinking,
@@ -49,12 +60,19 @@ export {
   type WebSearchSecretProvider,
 } from './providers.js';
 
+export const resolvedContextWindowSchema = z.object({
+  contextWindow: z.number().int().positive().optional(),
+  autoCompactWindow: z.number().int().positive(),
+  source: z.enum(contextWindowSources),
+});
+
 export const modelCapabilitiesSchema = z.object({
   imageInput: z.boolean().optional(),
   toolCalling: z.boolean().optional(),
   reasoning: z.boolean().optional(),
   streaming: z.boolean().optional(),
   contextWindow: z.number().int().positive().optional(),
+  contextWindowSource: z.enum(contextWindowSources).optional(),
   maxOutputTokens: z.number().int().positive().optional(),
   thinkingDefault: z.enum(['enabled', 'disabled']).optional(),
   thinkingControl: z.enum(['toggleable', 'always-on', 'unsupported']).optional(),
@@ -80,7 +98,9 @@ export function defaultModelCapabilities(modelId: string): ModelCapabilities {
     ...(profile.toolCalling !== undefined ? { toolCalling: profile.toolCalling } : {}),
     ...(profile.reasoning !== undefined ? { reasoning: profile.reasoning } : {}),
     ...(profile.streaming !== undefined ? { streaming: profile.streaming } : {}),
-    ...(profile.contextWindow !== undefined ? { contextWindow: profile.contextWindow } : {}),
+    ...(profile.contextWindow !== undefined
+      ? { contextWindow: profile.contextWindow, contextWindowSource: 'suffix' as const }
+      : {}),
     ...(profile.maxOutputTokens !== undefined ? { maxOutputTokens: profile.maxOutputTokens } : {}),
     ...(profile.thinkingDefault !== undefined ? { thinkingDefault: profile.thinkingDefault } : {}),
     ...(profile.thinkingControl !== undefined ? { thinkingControl: profile.thinkingControl } : {}),

@@ -6,6 +6,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { cacheHitRatio, contextStats, type ContextUsage } from '@shared/run/context-usage';
+import type { ResolvedContextWindow } from '@shared/types';
 import { Button } from '@components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { useUiTranslation } from '@/i18n';
@@ -76,12 +77,20 @@ function UsageDisclosure({ label, children }: { label: string; children: ReactNo
   );
 }
 
+const sourceLabels = {
+  suffix: 'window.source.suffix',
+  config: 'window.source.config',
+  provider: 'window.source.provider',
+  'models-dev': 'window.source.modelsDev',
+  default: 'window.source.default',
+} as const;
+
 export function ContextUsagePopover({
   sample,
   sessionId,
   compactDisabled = false,
 }: {
-  sample: { context: ContextUsage; previous: boolean };
+  sample: { context: ContextUsage; previous: boolean; resolvedContext?: ResolvedContextWindow };
   sessionId?: string;
   compactDisabled?: boolean;
 }) {
@@ -162,6 +171,7 @@ export function ContextUsagePopover({
           stats={stats}
           fillPercent={fillPercent}
           previous={sample.previous}
+          resolvedContext={sample.resolvedContext}
         />
         {sessionId ? (
           <ContextCompactAction
@@ -223,11 +233,13 @@ function ContextUsageDetails({
   stats,
   fillPercent,
   previous,
+  resolvedContext,
 }: {
   context: ContextUsage;
   stats: ReturnType<typeof contextStats>;
   fillPercent: number;
   previous: boolean;
+  resolvedContext?: ResolvedContextWindow;
 }) {
   const { t, locale } = useUiTranslation('chat');
   const numbers = new Intl.NumberFormat(locale);
@@ -318,6 +330,11 @@ function ContextUsageDetails({
         </Metric>
         {stats.reservedTokens > 0 && (
           <Metric label={t('window.reserve')}>{tokens(stats.reservedTokens)}</Metric>
+        )}
+        {resolvedContext && (
+          <Metric label={t('window.windowSource')}>
+            {t(sourceLabels[resolvedContext.source])}
+          </Metric>
         )}
         {hit !== null && <Metric label={t('window.cacheHit')}>{percent.format(hit)}</Metric>}
       </dl>

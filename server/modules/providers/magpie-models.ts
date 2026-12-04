@@ -1,7 +1,7 @@
 /**
  * @file 读取本机 Magpie 的模型目录并解析会话模型选择。
- * @implementation 校验回环地址和目录，使用独立的模型前缀和网关认证。
- * @updated 2026-11-22T13:30:00+08:00
+ * @implementation 校验回环地址和目录，提取图像输入与真实上下文窗口字段，使用独立的模型前缀和网关认证。
+ * @updated 2026-12-05T01:06:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -9,7 +9,9 @@ import {
   magpieModelPrefix,
   reasoningEfforts,
   type GatewayModelCatalog,
+  type ModelCapabilities,
 } from '#shared/types.js';
+import { readLiveContextWindow, readLiveMaxOutputTokens } from './context-window-fields.js';
 export function magpieModel(model: string): string | undefined {
   return model.startsWith(magpieModelPrefix) ? model.slice(magpieModelPrefix.length) : undefined;
 }
@@ -93,14 +95,21 @@ export async function magpieModels(
         if ((model.object && model.object !== 'model') || model.tool_call === false) continue;
         const id = `${magpieModelPrefix}${model.id}`;
         const explicitImageInput = model.image_input ?? model.vision;
+        const contextWindow = readLiveContextWindow(value);
+        const maxOutputTokens = readLiveMaxOutputTokens(value);
+        const capabilities: ModelCapabilities = {
+          ...(explicitImageInput !== undefined ? { imageInput: explicitImageInput } : {}),
+          ...(contextWindow !== undefined
+            ? { contextWindow, contextWindowSource: 'provider' as const }
+            : {}),
+          ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
+        };
         models.set(id, {
           id,
           source: 'magpie',
           displayName: model.display_name,
           provider: model.owned_by,
-          ...(explicitImageInput !== undefined
-            ? { capabilities: { imageInput: explicitImageInput } }
-            : {}),
+          ...(Object.keys(capabilities).length > 0 ? { capabilities } : {}),
           supportedEfforts:
             model.reasoning_levels &&
             reasoningEfforts.filter((level) => model.reasoning_levels?.includes(level)),

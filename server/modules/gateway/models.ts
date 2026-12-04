@@ -1,11 +1,17 @@
 /**
  * @file 汇集 Shunt 路由及适用的 Codex 模型目录。
- * @implementation 校验并读取本机网关路由；存在 chatgpt-plan 路由时合并 Codex 可见模型和路由元数据，失败时保留工作台默认模型。
- * @updated 2026-11-20T17:08:00+08:00
+ * @implementation 校验并读取本机网关路由，提取图像输入与真实上下文窗口字段；存在 chatgpt-plan 路由时合并 Codex 可见模型和路由元数据，失败时保留工作台默认模型。
+ * @updated 2026-12-05T01:06:00+08:00
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { gatewayModelSchema, type AppConfig, type GatewayModelCatalog } from '#shared/types.js';
+import {
+  gatewayModelSchema,
+  type AppConfig,
+  type GatewayModelCatalog,
+  type ModelCapabilities,
+} from '#shared/types.js';
+import { readLiveContextWindow, readLiveMaxOutputTokens } from '#server/modules/providers/index.js';
 import { codexModelCatalog } from './codex-model-catalog.js';
 
 export const gatewayModelId = gatewayModelSchema.shape.id;
@@ -74,7 +80,17 @@ export async function gatewayModels(
         }
         const { model, provider, effort, service_tier, image_input, capabilities } = parsed.data;
         const explicitImageInput = capabilities?.imageInput ?? image_input;
+        const contextWindow = readLiveContextWindow(entry);
+        const maxOutputTokens = readLiveMaxOutputTokens(entry);
         const previous = visibleRoutes.get(model);
+        const mergedCaps: ModelCapabilities = {
+          ...previous?.capabilities,
+          ...(explicitImageInput !== undefined ? { imageInput: explicitImageInput } : {}),
+          ...(contextWindow !== undefined
+            ? { contextWindow, contextWindowSource: 'provider' as const }
+            : {}),
+          ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
+        };
         // Missing fields on duplicate/router entries cannot erase known execution metadata.
         const value = {
           ...previous,
@@ -82,9 +98,7 @@ export async function gatewayModels(
           ...(provider === undefined ? {} : { provider }),
           ...(effort === undefined ? {} : { effort }),
           ...(service_tier === undefined ? {} : { serviceTier: service_tier }),
-          ...(explicitImageInput !== undefined
-            ? { capabilities: { ...previous?.capabilities, imageInput: explicitImageInput } }
-            : {}),
+          ...(Object.keys(mergedCaps).length > 0 ? { capabilities: mergedCaps } : {}),
         };
         visibleRoutes.set(model, value);
         catalog.set(model, value);

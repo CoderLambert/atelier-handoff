@@ -1,7 +1,7 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 复核远程路由和独立助手权限，按队列、重试和请求解析执行器，记录并传递可撤销的通道授权。
- * @updated 2026-12-02T23:32:00-06:00
+ * @implementation 复核远程路由和独立助手权限，解析模型动态上下文窗口与来源，按队列、重试和请求解析执行器，记录并传递可撤销的通道授权。
+ * @updated 2026-12-05T01:08:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { type ChannelQueueRoute } from '#shared/channels/channels.js';
@@ -16,7 +16,10 @@ import {
   AppError,
   defaultModelCapabilities,
   now,
+  parseProviderModelRef,
+  resolveEffectiveContextWindow,
   type ModelCapabilities,
+  type ResolvedContextWindow,
   type Run,
   type Session,
   type SendSessionMessageResult,
@@ -103,6 +106,27 @@ interface CreateRunOptions {
       'gateway' | 'managedGateway' | 'magpieEnabled' | 'model'
     >,
   ) => ModelCapabilities | Promise<ModelCapabilities>;
+  resolveContextWindow?: (
+    modelId: string,
+    config?: Pick<
+      ReturnType<GatewayService['effectiveConfig']>,
+      'gateway' | 'managedGateway' | 'magpieEnabled' | 'model'
+    >,
+  ) => ResolvedContextWindow | Promise<ResolvedContextWindow>;
+}
+
+function fallbackResolveContextWindow(
+  modelId: string,
+  config?: Pick<ReturnType<GatewayService['effectiveConfig']>, 'providers'>,
+): ResolvedContextWindow {
+  const providers = (config?.providers ?? []).filter((entry) => entry.enabled);
+  const ref = parseProviderModelRef(modelId, new Set(providers.map((entry) => entry.id)));
+  const provider = ref ? providers.find((entry) => entry.id === ref.providerId) : undefined;
+  const upstreamModelId = ref?.upstreamModelId ?? modelId;
+  return resolveEffectiveContextWindow({
+    modelId: upstreamModelId,
+    configuredContextWindow: provider?.modelContextWindows?.[upstreamModelId],
+  });
 }
 
 export function createRunStarter({
@@ -128,6 +152,7 @@ export function createRunStarter({
   queueChanged,
   wakeQueue,
   resolveModelCapabilities = defaultModelCapabilities,
+  resolveContextWindow,
 }: CreateRunOptions) {
   const { effectiveConfig, connection, magpie, requireMagpieEnabled } = gateway;
   return async function createRun(
@@ -533,6 +558,11 @@ export function createRunStarter({
       }
     }
     const promptMessageId = randomUUID();
+    const resolvedContext = resolveContextWindow
+      ? await Promise.resolve(resolveContextWindow(model, selectedConfig)).catch(() =>
+          fallbackResolveContextWindow(model, selectedConfig),
+        )
+      : fallbackResolveContextWindow(model, selectedConfig);
     const run: Run = {
       ...(workspacePath !== null && !discussion ? { workspacePath } : {}),
       ...(livePlan && { livePlan: { phase: 'planning', revisions: [] } }),
@@ -564,6 +594,7 @@ export function createRunStarter({
       attachmentIds: [...new Set(request.attachmentIds)],
       plan: [],
       usage: null,
+      resolvedContext,
       config: selectedConfig,
       ...(bundle?.used.length ? { extensions: bundle.used } : {}),
       ...(revision && capabilities ? { agent: agentRunInfo(revision, capabilities) } : {}),

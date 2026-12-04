@@ -157,8 +157,33 @@ function TraceDetail({
             0,
           )
         : null;
+  const contextSourceKeys = {
+    suffix: 'trace.contextSource.suffix',
+    config: 'trace.contextSource.config',
+    provider: 'trace.contextSource.provider',
+    'models-dev': 'trace.contextSource.modelsDev',
+    default: 'trace.contextSource.default',
+  } as const;
+  const formatTokenLimit = (tokens: number) =>
+    `${new Intl.NumberFormat(locale).format(tokens)} tokens`;
+  const resolvedContextFact = run.resolvedContext
+    ? run.resolvedContext.contextWindow &&
+      run.resolvedContext.contextWindow !== run.resolvedContext.autoCompactWindow
+      ? t('trace.contextWindowWithModel', {
+          compact: formatTokenLimit(run.resolvedContext.autoCompactWindow),
+          model: formatTokenLimit(run.resolvedContext.contextWindow),
+          source: t(contextSourceKeys[run.resolvedContext.source]),
+        })
+      : t('trace.contextWindowValue', {
+          compact: formatTokenLimit(run.resolvedContext.autoCompactWindow),
+          source: t(contextSourceKeys[run.resolvedContext.source]),
+        })
+    : null;
   const facts: [string, unknown][] = [
     [t('trace.model'), init?.model ?? run.config.model],
+    ...(resolvedContextFact
+      ? [[t('trace.contextWindow'), resolvedContextFact] as [string, unknown]]
+      : []),
     [t('trace.requestedEffort'), run.config.effort],
     [t('trace.gateway'), gateway],
     [t('trace.agent'), run.agent ? `${run.agent.name} · v${run.agent.version}` : null],

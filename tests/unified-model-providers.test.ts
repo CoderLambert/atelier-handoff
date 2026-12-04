@@ -77,7 +77,7 @@ test('resolveEffectiveModelRoute handles custom providers, disabled state, Magpi
   assert.equal(enabledRoute.target.providerId, 'deepseek');
   assert.equal(enabledRoute.target.upstreamModelId, 'deepseek-flash');
   assert.equal(enabledRoute.target.protocol, 'anthropic-messages');
-  assert.equal(enabledRoute.target.profile.contextWindow, 1_000_000);
+  assert.equal(enabledRoute.target.profile.contextWindow, undefined);
 
   const disabledRoute = resolveEffectiveModelRoute(defaults, { model: 'litellm:gpt-4.1' });
   assert.equal(disabledRoute.ok, false);
@@ -167,6 +167,11 @@ test('RunEnvironment.prepare maps custom provider authScheme and auto-compact wi
         providers: [deepseekProvider],
       }),
       modelId: 'deepseek-flash',
+      resolvedContext: {
+        contextWindow: 1_048_576,
+        autoCompactWindow: 786_432,
+        source: 'models-dev',
+      },
       signal: new AbortController().signal,
       skills: [],
       automaticSkills: [],

@@ -1,7 +1,7 @@
 /**
  * @file 定义多 ProviderEndpoint 与独立联网搜索配置契约、协议枚举及端点安全校验。
  * @implementation 支持 Anthropic Messages、DeepSeek、OpenAI Chat/Responses 与 Google Gemini 协议、多鉴权方式、模型发现模式及独立搜索配置（SearXNG/Tavily/Brave/自动/模型托管，含显式托管搜索提供商选择），确保外网端点强制 HTTPS 且不含内嵌凭据。
- * @updated 2026-12-03T23:10:00+08:00
+ * @updated 2026-12-05T01:02:00+08:00
  */
 import { z } from 'zod';
 
@@ -138,6 +138,12 @@ export const providerEndpointSchema = z.object({
     .optional(),
   discovery: z.enum(providerDiscoveryModes).default('openai-models'),
   models: z.array(z.string().trim().min(1).max(200).regex(/^\S+$/u)).max(200).optional(),
+  modelContextWindows: z
+    .record(
+      z.string().trim().min(1).max(200).regex(/^\S+$/u),
+      z.number().int().min(4_000).max(10_000_000),
+    )
+    .optional(),
 });
 
 export type ProviderEndpoint = z.infer<typeof providerEndpointSchema>;

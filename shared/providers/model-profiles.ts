@@ -1,7 +1,7 @@
 /**
- * @file 维护 Atelier 内置的跨厂商模型能力与协议画像注册表。
- * @implementation 以 Atelier 自身为主真源解析模型族、上下文窗口、思考模式默认值与工具选择约束，支持显式覆写且不依赖特定网关私有字段；为所有模型显式推导受控自动压缩窗口，避免 SDK 对未知或中窗口模型回落到 1M 窗口。
- * @updated 2026-12-05T00:26:00+08:00
+ * @file 维护 Atelier 内置的跨厂商模型协议兼容画像与上下文窗口动态解析策略。
+ * @implementation 仅维护协议兼容属性与显式窗口后缀（`[1m]`/`[200k]`）解析，不在静态规则中硬编码模型上下文窗口；由厂商实时发现、`models.dev` 目录、用户配置覆写与保守兜底按优先级推导单调非降的自动压缩窗口并记录来源。
+ * @updated 2026-12-05T01:02:00+08:00
  */
 
 export const reasoningEfforts = ['off', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -53,7 +53,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])deepseek-v4-flash-vision(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'deepseek',
-      contextWindow: 1_000_000,
       maxOutputTokens: 384_000,
       thinkingDefault: 'enabled',
       thinkingControl: 'toggleable',
@@ -70,7 +69,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])deepseek-(?:flash|v4-flash)(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'deepseek',
-      contextWindow: 1_000_000,
       maxOutputTokens: 384_000,
       thinkingDefault: 'enabled',
       thinkingControl: 'toggleable',
@@ -87,7 +85,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])deepseek-v4-pro(?:$|[-:@.])/iu,
     profile: {
       vendor: 'deepseek',
-      contextWindow: 1_000_000,
       maxOutputTokens: 384_000,
       thinkingDefault: 'enabled',
       thinkingControl: 'toggleable',
@@ -104,7 +101,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])deepseek-(?:reasoner|r1)(?:$|[-:@.])/iu,
     profile: {
       vendor: 'deepseek',
-      contextWindow: 128_000,
       thinkingDefault: 'enabled',
       thinkingControl: 'always-on',
       toolChoiceInThinking: 'auto-only',
@@ -119,7 +115,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])deepseek-(?:chat|v3)(?:$|[-:@.])/iu,
     profile: {
       vendor: 'deepseek',
-      contextWindow: 128_000,
       thinkingDefault: 'disabled',
       thinkingControl: 'toggleable',
       toolChoiceInThinking: 'auto-only',
@@ -134,7 +129,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])claude-(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'anthropic',
-      contextWindow: 200_000,
       thinkingDefault: 'disabled',
       thinkingControl: 'toggleable',
       toolChoiceInThinking: 'auto-only',
@@ -177,7 +171,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       /(?:^|[:/])gemini-3(?:\.\d+)?-(?:pro|flash(?:-lite)?)(?:$|-(?:preview|latest|\d{2,4}))$/iu,
     profile: {
       vendor: 'google',
-      contextWindow: 1_000_000,
       thinkingDefault: 'enabled',
       thinkingControl: 'always-on',
       supportedEfforts: ['low', 'medium', 'high'],
@@ -193,7 +186,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       /(?:^|[:/])gemini-2\.5-(?:pro|flash(?:-lite)?)(?:$|-(?:preview|latest|\d{2,4})(?:-\d{2,4})*)$/iu,
     profile: {
       vendor: 'google',
-      contextWindow: 1_000_000,
       thinkingControl: 'toggleable',
       supportedEfforts: ['off', 'low', 'medium', 'high'],
       imageInput: true,
@@ -207,7 +199,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])gemini-2\.0-(?:pro|flash(?:-lite)?)(?:$|-(?:exp|latest|\d{2,4}))$/iu,
     profile: {
       vendor: 'google',
-      contextWindow: 1_000_000,
       thinkingControl: 'unsupported',
       supportedEfforts: [],
       imageInput: true,
@@ -229,7 +220,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])glm-(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'zhipu',
-      contextWindow: 200_000,
       thinkingDefault: 'disabled',
       thinkingControl: 'toggleable',
       toolChoiceInThinking: 'auto-only',
@@ -240,7 +230,7 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       streaming: true,
     },
   },
-  // 方舟 Agent Plan 文本模型：能力取自套餐概览表，不推测思考档位；1M 上下文由模型 ID 的 [1m] 后缀启用。
+  // 方舟 Agent Plan 文本模型：仅声明厂商归属与基础模态，不硬编码上下文窗口。
   {
     pattern: /(?:^|[:/])ark-code-latest(?:$|[-:@.a-z0-9])/iu,
     profile: { vendor: 'volcengine', toolCalling: true, streaming: true },
@@ -249,7 +239,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])doubao-seed-2\.0-mini(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'volcengine',
-      contextWindow: 256_000,
       maxOutputTokens: 128_000,
       imageInput: true,
       inputModalities: { image: true, video: true, audio: true },
@@ -261,7 +250,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])doubao-(?:seed-2\.1-(?:lite|pro)|seed-evolving)(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'volcengine',
-      contextWindow: 256_000,
       maxOutputTokens: 256_000,
       imageInput: true,
       inputModalities: { image: true, video: true },
@@ -273,7 +261,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])kimi-k3\.1-pro(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'moonshot',
-      contextWindow: 256_000,
       maxOutputTokens: 1_000_000,
       imageInput: true,
       inputModalities: { image: true, video: true },
@@ -285,7 +272,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])kimi-(?:k2\.8-preview|k3)(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'moonshot',
-      contextWindow: 128_000,
       maxOutputTokens: 128_000,
       imageInput: true,
       inputModalities: { image: true, video: true },
@@ -297,7 +283,6 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])deepseek-v4\.1-flash(?:-economy)?(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'deepseek',
-      contextWindow: 128_000,
       maxOutputTokens: 384_000,
       imageInput: true,
       inputModalities: { image: true, video: true },
@@ -312,7 +297,10 @@ export function stripModelRoutingPrefix(modelId: string): string {
   return trimmed.startsWith(magpieModelPrefix) ? trimmed.slice(magpieModelPrefix.length) : trimmed;
 }
 
-function parseContextWindowSuffix(modelId: string): { baseId: string; contextWindow?: number } {
+export function parseContextWindowSuffix(modelId: string): {
+  baseId: string;
+  contextWindow?: number;
+} {
   const match = CONTEXT_SUFFIX_PATTERN.exec(modelId);
   if (!match) return { baseId: modelId };
   const amount = Number(match[1]);
@@ -353,26 +341,103 @@ export function resolveModelProfile(
   return mergeDefined(base, overrides);
 }
 
-/**
- * Default effective context window passed to Claude Agent SDK when a model's
- * real context window is unspecified (e.g. dynamic routers such as ark-code-latest).
- * SDK 0.3.332 otherwise assumes 1,000,000 tokens and disables auto-compaction
- * until ~967K tokens, causing severe TTFT degradation or upstream overflow.
- */
-export const DEFAULT_AUTO_COMPACT_WINDOW = 200_000;
+export const contextWindowSources = [
+  'suffix',
+  'config',
+  'provider',
+  'models-dev',
+  'default',
+] as const;
+export type ContextWindowSource = (typeof contextWindowSources)[number];
+
+export interface ResolvedContextWindow {
+  /** Native/effective model context window when reported by suffix/config/provider/models.dev. */
+  contextWindow?: number;
+  /** Explicit CLAUDE_CODE_AUTO_COMPACT_WINDOW passed to Claude Agent SDK. */
+  autoCompactWindow: number;
+  /** Provenance of the effective context window used for compaction budgeting. */
+  source: ContextWindowSource;
+}
 
 /**
- * Computes an explicit CLAUDE_CODE_AUTO_COMPACT_WINDOW for every model based on
- * its real context capability. The SDK reserves ~33K autocompact buffer inside
- * this window (e.g. 200K -> auto-compacts around 167K; 128K -> around 95K;
- * 256K -> 192K window, auto-compacts around 159K; 1M -> 786,432).
+ * Default effective context window passed to Claude Agent SDK when a model's
+ * real context window is unspecified (e.g. dynamic routers such as ark-code-latest
+ * or offline endpoints without metadata). SDK 0.3.332 otherwise assumes 1,000,000
+ * tokens and disables auto-compaction until ~967K tokens.
+ */
+export const DEFAULT_AUTO_COMPACT_WINDOW = 200_000;
+export const MIN_AUTO_COMPACT_WINDOW = 4_000;
+export const MAX_AUTO_COMPACT_WINDOW = 786_432;
+
+function normalizePositiveWindow(value: number | undefined): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  const floored = Math.floor(value);
+  return floored > 0 ? floored : undefined;
+}
+
+/**
+ * Computes a monotonically non-decreasing CLAUDE_CODE_AUTO_COMPACT_WINDOW from
+ * the model's resolved context window. The SDK reserves ~33K autocompact buffer
+ * inside this window (e.g. 200K -> auto-compacts around 167K; 128K -> around 95K;
+ * 256K -> 200K window; 400K -> 300K window; >= 1M -> 786,432).
  */
 export function autoCompactWindowForProfile(profile: Pick<ModelProfile, 'contextWindow'>): number {
-  const window = profile.contextWindow;
-  if (typeof window !== 'number' || !Number.isFinite(window) || window <= 0) {
+  const window = normalizePositiveWindow(profile.contextWindow);
+  if (window === undefined) {
     return DEFAULT_AUTO_COMPACT_WINDOW;
   }
-  if (window >= 1_000_000) return 786_432;
-  if (window > 200_000) return Math.floor(window * 0.75);
-  return Math.floor(window);
+  if (window >= 1_000_000) return MAX_AUTO_COMPACT_WINDOW;
+  if (window > DEFAULT_AUTO_COMPACT_WINDOW) {
+    return Math.max(
+      DEFAULT_AUTO_COMPACT_WINDOW,
+      Math.min(MAX_AUTO_COMPACT_WINDOW, Math.floor(window * 0.75)),
+    );
+  }
+  return Math.max(MIN_AUTO_COMPACT_WINDOW, window);
+}
+
+/**
+ * Resolves the effective model context window and auto-compact budget using a
+ * strict, non-hardcoded precedence chain:
+ *   1. Explicit model ID suffix (`[1m]`, `[200k]`)
+ *   2. User-configured per-model override (`provider.modelContextWindows`)
+ *   3. Dynamically discovered metadata (provider `/models` or `models.dev`)
+ *   4. Conservative fallback (`DEFAULT_AUTO_COMPACT_WINDOW = 200_000`)
+ */
+export function resolveEffectiveContextWindow(params: {
+  modelId: string;
+  configuredContextWindow?: number;
+  discoveredContextWindow?: number;
+  discoveredSource?: Extract<ContextWindowSource, 'provider' | 'models-dev'>;
+}): ResolvedContextWindow {
+  const suffixWindow = normalizePositiveWindow(
+    parseContextWindowSuffix(stripModelRoutingPrefix(params.modelId)).contextWindow,
+  );
+  if (suffixWindow !== undefined) {
+    return {
+      contextWindow: suffixWindow,
+      autoCompactWindow: autoCompactWindowForProfile({ contextWindow: suffixWindow }),
+      source: 'suffix',
+    };
+  }
+  const configured = normalizePositiveWindow(params.configuredContextWindow);
+  if (configured !== undefined) {
+    return {
+      contextWindow: configured,
+      autoCompactWindow: autoCompactWindowForProfile({ contextWindow: configured }),
+      source: 'config',
+    };
+  }
+  const discovered = normalizePositiveWindow(params.discoveredContextWindow);
+  if (discovered !== undefined) {
+    return {
+      contextWindow: discovered,
+      autoCompactWindow: autoCompactWindowForProfile({ contextWindow: discovered }),
+      source: params.discoveredSource ?? 'provider',
+    };
+  }
+  return {
+    autoCompactWindow: DEFAULT_AUTO_COMPACT_WINDOW,
+    source: 'default',
+  };
 }

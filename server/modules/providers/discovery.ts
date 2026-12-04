@@ -1,7 +1,7 @@
 /**
  * @file 为多 ProviderEndpoint 提供通用模型目录发现（openai-models / google-models / shunt-routes / static）。
- * @implementation 支持 LiteLLM、DeepSeek、OpenAI、Google Gemini 及自定义网关的模型分页发现，并与 Atelier 内置模型画像合并能力元数据。
- * @updated 2026-12-01T03:45:00-06:00
+ * @implementation 支持多协议厂商的实时模型分页发现与全字段上下文窗口解析，未返回窗口时按需用 Provider 覆写或 models.dev 目录水合，绝不凭静态正则硬编码猜测窗口。
+ * @updated 2026-12-05T01:06:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -10,8 +10,11 @@ import {
   reasoningEfforts,
   resolveModelProfile,
   type GatewayModelCatalog,
+  type ModelCapabilities,
   type ProviderEndpoint,
 } from '#shared/types.js';
+import { readLiveContextWindow, readLiveMaxOutputTokens } from './context-window-fields.js';
+import type { ModelsDevCatalog } from './models-dev.js';
 import { resolveDiscoveryEndpoint, resolveProviderToken } from './resolver.js';
 import { buildProviderAuthHeaders } from './transport-types.js';
 
@@ -88,12 +91,53 @@ function buildProviderModel(
   endpoint: ProviderEndpoint,
   upstreamModelId: string,
   extra: Partial<Omit<CatalogModel, 'id' | 'source' | 'providerId'>> = {},
+  modelsDev?: ModelsDevCatalog,
 ): CatalogModel {
   const defaults = defaultModelCapabilities(upstreamModelId);
   const profile = resolveModelProfile(upstreamModelId);
-  const capabilities = {
+  const configuredWindow = endpoint.modelContextWindows?.[upstreamModelId];
+  const hydrated: ModelCapabilities | undefined =
+    extra.capabilities?.contextWindow === undefined &&
+    defaults.contextWindow === undefined &&
+    configuredWindow === undefined
+      ? modelsDev?.lookupSync({
+          modelId: upstreamModelId,
+          providerId: endpoint.id,
+          baseUrl: endpoint.baseUrl,
+          protocol: endpoint.protocol,
+        })
+      : undefined;
+  const capabilities: ModelCapabilities = {
     ...defaults,
+    ...(hydrated
+      ? {
+          ...(defaults.reasoning === undefined && hydrated.reasoning !== undefined
+            ? { reasoning: hydrated.reasoning }
+            : {}),
+          ...(defaults.toolCalling === undefined && hydrated.toolCalling !== undefined
+            ? { toolCalling: hydrated.toolCalling }
+            : {}),
+          ...(defaults.imageInput === undefined && hydrated.imageInput !== undefined
+            ? { imageInput: hydrated.imageInput }
+            : {}),
+          ...(defaults.inputModalities === undefined && hydrated.inputModalities !== undefined
+            ? { inputModalities: hydrated.inputModalities }
+            : {}),
+          ...(defaults.maxOutputTokens === undefined && hydrated.maxOutputTokens !== undefined
+            ? { maxOutputTokens: hydrated.maxOutputTokens }
+            : {}),
+          ...(hydrated.contextWindow !== undefined
+            ? { contextWindow: hydrated.contextWindow, contextWindowSource: 'models-dev' as const }
+            : {}),
+        }
+      : {}),
     ...extra.capabilities,
+    ...(configuredWindow !== undefined && defaults.contextWindow === undefined
+      ? { contextWindow: configuredWindow, contextWindowSource: 'config' as const }
+      : {}),
+    ...(defaults.contextWindow !== undefined
+      ? { contextWindow: defaults.contextWindow, contextWindowSource: 'suffix' as const }
+      : {}),
   };
   const supportedEfforts =
     extra.supportedEfforts ??
@@ -114,6 +158,7 @@ function buildProviderModel(
 export async function discoverSingleProvider(
   endpoint: ProviderEndpoint,
   cancellation?: AbortSignal,
+  modelsDev?: ModelsDevCatalog,
 ): Promise<{ models: CatalogModel[]; discovery: DiscoverySource }> {
   if (!endpoint.enabled) {
     return {
@@ -121,10 +166,13 @@ export async function discoverSingleProvider(
       discovery: { status: 'skipped', reason: 'not-applicable', modelCount: 0 },
     };
   }
+  if (modelsDev) {
+    await modelsDev.warm();
+  }
   if (endpoint.discovery === 'static') {
     const models = (endpoint.models ?? [])
       .filter((id) => id.length + endpoint.id.length + 1 <= 200)
-      .map((id) => buildProviderModel(endpoint, id));
+      .map((id) => buildProviderModel(endpoint, id, {}, modelsDev));
     return {
       models,
       discovery: { status: 'ready', modelCount: models.length },
@@ -166,12 +214,26 @@ export async function discoverSingleProvider(
           continue;
         }
         const imageInput = entry.data.capabilities?.imageInput ?? entry.data.image_input;
-        const model = buildProviderModel(endpoint, entry.data.model, {
-          provider: entry.data.provider ?? endpoint.name,
-          effort: entry.data.effort,
-          serviceTier: entry.data.service_tier,
-          ...(imageInput !== undefined ? { capabilities: { imageInput } } : {}),
-        });
+        const contextWindow = readLiveContextWindow(raw);
+        const maxOutputTokens = readLiveMaxOutputTokens(raw);
+        const routeCaps: ModelCapabilities = {
+          ...(imageInput !== undefined ? { imageInput } : {}),
+          ...(contextWindow !== undefined
+            ? { contextWindow, contextWindowSource: 'provider' as const }
+            : {}),
+          ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
+        };
+        const model = buildProviderModel(
+          endpoint,
+          entry.data.model,
+          {
+            provider: entry.data.provider ?? endpoint.name,
+            effort: entry.data.effort,
+            serviceTier: entry.data.service_tier,
+            ...(Object.keys(routeCaps).length > 0 ? { capabilities: routeCaps } : {}),
+          },
+          modelsDev,
+        );
         models.set(model.id, model);
       }
       return {
@@ -239,17 +301,25 @@ export async function discoverSingleProvider(
             rejectedCount++;
             continue;
           }
-          const googleCaps = {
-            ...(entry.data.inputTokenLimit !== undefined
-              ? { contextWindow: entry.data.inputTokenLimit }
+          const contextWindow = entry.data.inputTokenLimit ?? readLiveContextWindow(raw);
+          const maxOutputTokens = entry.data.outputTokenLimit ?? readLiveMaxOutputTokens(raw);
+          const googleCaps: ModelCapabilities = {
+            ...(contextWindow !== undefined
+              ? { contextWindow, contextWindowSource: 'provider' as const }
               : {}),
+            ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
             ...(entry.data.thinking !== undefined ? { reasoning: entry.data.thinking } : {}),
           };
-          const model = buildProviderModel(endpoint, validId.data, {
-            displayName: entry.data.displayName,
-            provider: endpoint.name,
-            ...(Object.keys(googleCaps).length > 0 ? { capabilities: googleCaps } : {}),
-          });
+          const model = buildProviderModel(
+            endpoint,
+            validId.data,
+            {
+              displayName: entry.data.displayName,
+              provider: endpoint.name,
+              ...(Object.keys(googleCaps).length > 0 ? { capabilities: googleCaps } : {}),
+            },
+            modelsDev,
+          );
           models.set(model.id, model);
         }
         const nextToken = parsed.data.nextPageToken;
@@ -331,27 +401,32 @@ export async function discoverSingleProvider(
           entry.data.vision ??
           entry.data.supports_vision ??
           (modalitySet ? modalitySet.has('image') : undefined);
-        const contextWindow = entry.data.context_window ?? entry.data.context_length;
-        const model = buildProviderModel(endpoint, entry.data.id, {
-          displayName: entry.data.display_name,
-          provider: entry.data.owned_by ?? endpoint.name,
-          ...(imageInput !== undefined ||
-          contextWindow !== undefined ||
-          (inputModalities && Object.keys(inputModalities).length > 0)
-            ? {
-                capabilities: {
-                  ...(imageInput !== undefined ? { imageInput } : {}),
-                  ...(inputModalities && Object.keys(inputModalities).length > 0
-                    ? { inputModalities }
-                    : {}),
-                  ...(contextWindow !== undefined ? { contextWindow } : {}),
-                },
-              }
+        const contextWindow =
+          entry.data.context_window ?? entry.data.context_length ?? readLiveContextWindow(raw);
+        const maxOutputTokens = readLiveMaxOutputTokens(raw);
+        const liveCaps: ModelCapabilities = {
+          ...(imageInput !== undefined ? { imageInput } : {}),
+          ...(inputModalities && Object.keys(inputModalities).length > 0
+            ? { inputModalities }
             : {}),
-          supportedEfforts:
-            entry.data.reasoning_levels &&
-            reasoningEfforts.filter((level) => entry.data.reasoning_levels?.includes(level)),
-        });
+          ...(contextWindow !== undefined
+            ? { contextWindow, contextWindowSource: 'provider' as const }
+            : {}),
+          ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
+        };
+        const model = buildProviderModel(
+          endpoint,
+          entry.data.id,
+          {
+            displayName: entry.data.display_name,
+            provider: entry.data.owned_by ?? endpoint.name,
+            ...(Object.keys(liveCaps).length > 0 ? { capabilities: liveCaps } : {}),
+            supportedEfforts:
+              entry.data.reasoning_levels &&
+              reasoningEfforts.filter((level) => entry.data.reasoning_levels?.includes(level)),
+          },
+          modelsDev,
+        );
         models.set(model.id, model);
       }
       if (!parsed.data.has_more) break;
@@ -386,11 +461,15 @@ export async function discoverSingleProvider(
 export async function discoverProviderModels(
   providers: readonly ProviderEndpoint[],
   cancellation?: AbortSignal,
+  modelsDev?: ModelsDevCatalog,
 ): Promise<{ models: CatalogModel[]; discovery: Record<string, DiscoverySource> }> {
+  if (modelsDev) {
+    await modelsDev.warm();
+  }
   const results = await Promise.all(
     providers.map(async (provider) => ({
       id: provider.id,
-      result: await discoverSingleProvider(provider, cancellation),
+      result: await discoverSingleProvider(provider, cancellation, modelsDev),
     })),
   );
   const models: CatalogModel[] = [];

@@ -1,7 +1,7 @@
 /**
- * @file 管理工作台的有效网关配置、连接探测和模型目录。
- * @implementation 合并持久配置与宿主托管地址，跟踪 Magpie 发现的取消状态，并随运行时释放登录进程。
- * @updated 2026-12-03T23:50:00+08:00
+ * @file 管理工作台的有效网关配置、连接探测、模型目录与动态上下文窗口解析。
+ * @implementation 合并持久配置与宿主托管地址，接入厂商实时发现与 models.dev 目录缓存，跟踪 Magpie 发现取消状态并随运行时释放登录进程。
+ * @updated 2026-12-05T01:08:00+08:00
  */
 import {
   AppError,
@@ -9,9 +9,11 @@ import {
   parseProviderModelRef,
   providerEndpointIdSchema,
   providerEndpointSchema,
+  resolveEffectiveContextWindow,
   voiceSttConfigSchema,
   webSearchConfigSchema,
   type AppConfig,
+  type ResolvedContextWindow,
   type VoiceSttConfig,
   type VoiceSttTestResult,
   type WebSearchConfig,
@@ -28,9 +30,15 @@ import {
   listHostedSearchProviders,
   searchGateway,
 } from './search.js';
-import { magpieModel, magpieModels, magpieOrigin } from '#server/modules/providers/index.js';
+import {
+  createModelsDevCatalog,
+  discoverProviderModels,
+  magpieModel,
+  magpieModels,
+  magpieOrigin,
+  type ModelsDevCatalog,
+} from '#server/modules/providers/index.js';
 import { ManagedGatewayLogin } from './managed-login.js';
-import { discoverProviderModels } from '#server/modules/providers/index.js';
 import {
   VOICE_STT_SECRET_KEY,
   WEB_SEARCH_SECRET_KEYS,
@@ -74,6 +82,7 @@ export function createGatewayService({
   magpie: magpieAddress,
   catalogCacheTtlMs = 30_000,
   providerSecrets,
+  modelsDev = createModelsDevCatalog(),
   onRouteConfigChanged,
 }: {
   settings: GatewaySettings;
@@ -81,6 +90,7 @@ export function createGatewayService({
   magpie?: string;
   catalogCacheTtlMs?: number;
   providerSecrets?: ProviderSecretStore;
+  modelsDev?: ModelsDevCatalog;
   onRouteConfigChanged?: (config: AppConfig, magpie?: string) => void;
 }) {
   const gatewayLogin = new ManagedGatewayLogin();
@@ -375,7 +385,10 @@ export function createGatewayService({
     const [catalog, additional, providerCatalog] = await Promise.all([
       gatewayModels(config, undefined, { refresh }),
       magpie && config.magpieEnabled === true ? magpieModels(magpie, signal) : undefined,
-      configuredProviders.length > 0 ? discoverProviderModels(configuredProviders) : undefined,
+      configuredProviders.length > 0
+        ? discoverProviderModels(configuredProviders, undefined, modelsDev)
+        : undefined,
+      modelsDev.warm(),
     ]);
     const configuredProviderIds = new Set(configuredProviders.map((provider) => provider.id));
     catalog.models = catalog.models.filter(
@@ -383,8 +396,26 @@ export function createGatewayService({
         magpieModel(id) === undefined &&
         parseProviderModelRef(id, configuredProviderIds) === undefined,
     );
+    const hydrateGatewayEntry = (
+      entry: GatewayModelCatalog['models'][number],
+      baseUrl?: string,
+    ): GatewayModelCatalog['models'][number] => {
+      if (entry.capabilities?.contextWindow !== undefined) return entry;
+      const hydrated = modelsDev.lookupSync({ modelId: entry.id, baseUrl });
+      if (!hydrated) return entry;
+      return {
+        ...entry,
+        capabilities: {
+          ...hydrated,
+          ...entry.capabilities,
+          contextWindow: hydrated.contextWindow,
+          contextWindowSource: 'models-dev',
+        },
+      };
+    };
+    catalog.models = catalog.models.map((entry) => hydrateGatewayEntry(entry, config.gateway));
     if (additional && !signal.aborted && settings.config().magpieEnabled === true) {
-      catalog.models.push(...additional.models);
+      catalog.models.push(...additional.models.map((entry) => hydrateGatewayEntry(entry, magpie)));
       catalog.discovery.magpie = additional.discovery;
     }
     if (providerCatalog && configuredProviders.length > 0) {
@@ -429,6 +460,58 @@ export function createGatewayService({
     return catalog;
   }
 
+  async function hydrateCapabilitiesContext(
+    modelId: string,
+    capabilities: ModelCapabilities,
+    config: AppConfig,
+  ): Promise<ModelCapabilities> {
+    const enabledProviders = (config.providers ?? []).filter((entry) => entry.enabled);
+    const providerRef = parseProviderModelRef(
+      modelId,
+      new Set(enabledProviders.map((entry) => entry.id)),
+    );
+    const provider = providerRef
+      ? enabledProviders.find((entry) => entry.id === providerRef.providerId)
+      : undefined;
+    const upstreamModelId = providerRef?.upstreamModelId ?? modelId;
+    const suffixDefaults = defaultModelCapabilities(upstreamModelId);
+    if (suffixDefaults.contextWindow !== undefined) {
+      return {
+        ...capabilities,
+        contextWindow: suffixDefaults.contextWindow,
+        contextWindowSource: 'suffix',
+      };
+    }
+    const configuredWindow = provider?.modelContextWindows?.[upstreamModelId];
+    if (configuredWindow !== undefined) {
+      return {
+        ...capabilities,
+        contextWindow: configuredWindow,
+        contextWindowSource: 'config',
+      };
+    }
+    if (capabilities.contextWindow !== undefined) {
+      return capabilities;
+    }
+    const fromModelsDev = await modelsDev.lookup({
+      modelId: upstreamModelId,
+      providerId: provider?.id,
+      baseUrl: provider?.baseUrl ?? (magpieModel(modelId) !== undefined ? magpie : config.gateway),
+      protocol: provider?.protocol,
+    });
+    if (!fromModelsDev) return capabilities;
+    return {
+      ...fromModelsDev,
+      ...capabilities,
+      ...(fromModelsDev.contextWindow !== undefined
+        ? {
+            contextWindow: fromModelsDev.contextWindow,
+            contextWindowSource: 'models-dev' as const,
+          }
+        : {}),
+    };
+  }
+
   async function resolveModelCapabilities(
     modelId: string,
     targetConfig?: Pick<AppConfig, 'gateway' | 'managedGateway' | 'magpieEnabled' | 'model'>,
@@ -442,7 +525,9 @@ export function createGatewayService({
         : undefined;
     if (cached) {
       const entry = cached.models.find((item) => item.id === modelId);
-      if (entry?.capabilities) return entry.capabilities;
+      if (entry?.capabilities) {
+        return hydrateCapabilitiesContext(modelId, entry.capabilities, config);
+      }
     }
     const enabledProviders = (config.providers ?? []).filter((entry) => entry.enabled);
     const providerRef = parseProviderModelRef(
@@ -454,18 +539,28 @@ export function createGatewayService({
       if (providerRef) {
         const provider = enabledProviders.find((entry) => entry.id === providerRef.providerId);
         if (provider) {
-          const discovered = await discoverProviderModels([provider]);
+          const discovered = await discoverProviderModels([provider], undefined, modelsDev);
           const status = discovered.discovery[provider.id]?.status;
           if (status === 'ready' || status === 'partial') {
             rememberCapabilities(key, discovered.models, false);
             const entry = discovered.models.find((item) => item.id === modelId);
-            if (entry?.capabilities) return entry.capabilities;
-            if (status === 'ready') return defaultModelCapabilities(providerRef.upstreamModelId);
+            if (entry?.capabilities) {
+              return hydrateCapabilitiesContext(modelId, entry.capabilities, config);
+            }
+            if (status === 'ready') {
+              return hydrateCapabilitiesContext(
+                modelId,
+                defaultModelCapabilities(providerRef.upstreamModelId),
+                config,
+              );
+            }
           }
         }
-        return (
+        return hydrateCapabilitiesContext(
+          modelId,
           knownCapabilities.get(key)?.get(modelId) ??
-          defaultModelCapabilities(providerRef.upstreamModelId)
+            defaultModelCapabilities(providerRef.upstreamModelId),
+          config,
         );
       }
       if (isMagpie) {
@@ -476,12 +571,24 @@ export function createGatewayService({
           if (usable) {
             rememberCapabilities(key, additional.models, false);
             const entry = additional.models.find((item) => item.id === modelId);
-            if (entry?.capabilities) return entry.capabilities;
-            if (ready) return defaultModelCapabilities(modelId);
-            return knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId);
+            if (entry?.capabilities) {
+              return hydrateCapabilitiesContext(modelId, entry.capabilities, config);
+            }
+            if (ready) {
+              return hydrateCapabilitiesContext(modelId, defaultModelCapabilities(modelId), config);
+            }
+            return hydrateCapabilitiesContext(
+              modelId,
+              knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId),
+              config,
+            );
           }
         }
-        return knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId);
+        return hydrateCapabilitiesContext(
+          modelId,
+          knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId),
+          config,
+        );
       }
       if (!cached) {
         const fresh = await gatewayModels(config, undefined, { refresh: false });
@@ -491,15 +598,86 @@ export function createGatewayService({
           rememberCapabilities(key, fresh.models, routesReady);
           if (key === cacheKey(base)) catalogCache = { key, at: Date.now(), catalog: fresh };
           const entry = fresh.models.find((item) => item.id === modelId);
-          if (entry?.capabilities) return entry.capabilities;
-          if (routesReady) return defaultModelCapabilities(modelId);
-          return knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId);
+          if (entry?.capabilities) {
+            return hydrateCapabilitiesContext(modelId, entry.capabilities, config);
+          }
+          if (routesReady) {
+            return hydrateCapabilitiesContext(modelId, defaultModelCapabilities(modelId), config);
+          }
+          return hydrateCapabilitiesContext(
+            modelId,
+            knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId),
+            config,
+          );
         }
       }
     } catch {
       /* Fall back to sticky route capabilities or model defaults below. */
     }
-    return knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId);
+    return hydrateCapabilitiesContext(
+      modelId,
+      knownCapabilities.get(key)?.get(modelId) ?? defaultModelCapabilities(modelId),
+      config,
+    );
+  }
+
+  async function resolveContextWindow(
+    modelId: string,
+    targetConfig?: Pick<AppConfig, 'gateway' | 'managedGateway' | 'magpieEnabled' | 'model'>,
+  ): Promise<ResolvedContextWindow> {
+    const base = effectiveConfig();
+    const config: AppConfig = targetConfig ? { ...base, ...targetConfig } : base;
+    const enabledProviders = (config.providers ?? []).filter((entry) => entry.enabled);
+    const providerRef = parseProviderModelRef(
+      modelId,
+      new Set(enabledProviders.map((entry) => entry.id)),
+    );
+    const provider = providerRef
+      ? enabledProviders.find((entry) => entry.id === providerRef.providerId)
+      : undefined;
+    const upstreamModelId = providerRef?.upstreamModelId ?? modelId;
+    const configuredContextWindow = provider?.modelContextWindows?.[upstreamModelId];
+
+    // Explicit model suffix or user per-model config override resolves without network I/O.
+    const immediate = resolveEffectiveContextWindow({
+      modelId: upstreamModelId,
+      configuredContextWindow,
+    });
+    if (immediate.source === 'suffix' || immediate.source === 'config') {
+      return immediate;
+    }
+
+    const key = cacheKey(config);
+    const cached =
+      catalogCache && catalogCache.key === key && Date.now() - catalogCache.at < catalogCacheTtlMs
+        ? catalogCache.catalog.models.find((item) => item.id === modelId)?.capabilities
+        : undefined;
+    let capabilities = cached ?? knownCapabilities.get(key)?.get(modelId);
+
+    // Query live discovery on cache miss only for dynamic ProviderEndpoints; never fire
+    // unsolicited /routes or Codex CLI probes against external/managed gateways during send.
+    if (capabilities?.contextWindow === undefined && provider && provider.discovery !== 'static') {
+      capabilities = await resolveModelCapabilities(modelId, targetConfig);
+    } else if (capabilities?.contextWindow === undefined) {
+      capabilities = await hydrateCapabilitiesContext(
+        modelId,
+        capabilities ?? defaultModelCapabilities(upstreamModelId),
+        config,
+      );
+    }
+
+    const discoveredSource =
+      capabilities.contextWindowSource === 'models-dev' ? 'models-dev' : 'provider';
+    return resolveEffectiveContextWindow({
+      modelId: upstreamModelId,
+      configuredContextWindow,
+      discoveredContextWindow:
+        capabilities.contextWindowSource === 'suffix' ||
+        capabilities.contextWindowSource === 'config'
+          ? undefined
+          : capabilities.contextWindow,
+      discoveredSource,
+    });
   }
 
   async function testVoiceStt(override?: {
@@ -609,6 +787,7 @@ export function createGatewayService({
     testVoiceStt,
     models,
     resolveModelCapabilities,
+    resolveContextWindow,
     login: () => gatewayLogin.login(),
     dispose: () => {
       providerSecrets?.dispose();

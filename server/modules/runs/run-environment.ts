@@ -1,14 +1,18 @@
 /**
  * @file 准备一轮 SDK 的环境、附件视图、临时目录和提示。
- * @implementation 准备 SDK 临时环境、显式自动压缩窗口和受控提示，为独立助手与手动压缩使用直通提示，运行结束后清理临时资源。
- * @updated 2026-12-05T00:28:00+08:00
+ * @implementation 准备 SDK 临时环境、基于动态上下文窗口的显式自动压缩窗口和受控提示，为独立助手与手动压缩使用直通提示，运行结束后清理临时资源。
+ * @updated 2026-12-05T01:08:00+08:00
  */
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
 import { isDocumentAttachmentMime } from '#shared/sessions/document-attachments.js';
 import { ensureLoopbackNoProxy } from '#shared/providers/proxy-env.js';
-import { autoCompactWindowForProfile, type Run } from '#shared/types.js';
+import {
+  autoCompactWindowForProfile,
+  type ResolvedContextWindow,
+  type Run,
+} from '#shared/types.js';
 import { prepareDocumentView } from '#server/infra/attachments/document-reader.js';
 import {
   builtinRtkAvailable,
@@ -40,6 +44,7 @@ interface RunEnvironmentOptions {
 interface RunEnvironmentPreparation {
   config: Run['config'];
   modelId: string;
+  resolvedContext?: ResolvedContextWindow;
   signal: AbortSignal;
   skills: RunSkill[];
   automaticSkills: RunSkill[];
@@ -99,6 +104,7 @@ export class RunEnvironment {
   async prepare({
     config,
     modelId,
+    resolvedContext,
     signal,
     skills,
     automaticSkills,
@@ -156,9 +162,15 @@ export class RunEnvironment {
     } catch {
       event('sdk.notice', { type: 'request_traces_unavailable' });
     }
-    const target = resolveModelTarget(config);
+    const target = resolveModelTarget(config, {
+      profileOverrides:
+        resolvedContext?.contextWindow !== undefined
+          ? { contextWindow: resolvedContext.contextWindow }
+          : undefined,
+    });
     const token = target.token;
-    const compactWindow = autoCompactWindowForProfile(target.profile);
+    const compactWindow =
+      resolvedContext?.autoCompactWindow ?? autoCompactWindowForProfile(target.profile);
     if (target.protocol !== 'anthropic-messages') {
       this.anthropicBridge = await openAnthropicBridge(target, signal, {
         defaultEffort: config.effort,
