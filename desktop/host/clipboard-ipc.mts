@@ -26,10 +26,9 @@ export function createClipboardActions(
     assertTrustedIpc(event);
     const parsed = desktopClipboardWriteSchema.safeParse(input);
     if (!parsed.success) {
-      throw new Error('剪贴板内容无效或超出长度限制。');
+      throw new Error(desktopT('host.clipboard.invalidInput'));
     }
     clipboard.writeText(parsed.data.text);
-    assertTrustedIpc(event);
   });
 
   return {

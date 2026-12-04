@@ -3,7 +3,7 @@
  * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
  * @updated 2026-12-03T21:19:00+08:00
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import { activeStatuses, type Project, type Session } from '@shared/types';
@@ -421,17 +421,16 @@ export function useWorkspacePanel({
     return handlers[panelId]();
   }
 
-  useEffect(() => {
-    if (!pendingUiAction) return;
-    dispatch(actions.acknowledgeUiAction(pendingUiAction.requestId));
-    if (pendingUiAction.sessionId !== sessionId) return;
-    const { target } = pendingUiAction;
+  const handlePendingUiAction = useEffectEvent((pending: NonNullable<typeof pendingUiAction>) => {
+    dispatch(actions.acknowledgeUiAction(pending.requestId));
+    if (pending.sessionId !== sessionId) return;
+    const { target } = pending;
     if (target.kind === 'view') {
       openView?.(target.view);
       return;
     }
-    const forcedProject = pendingUiAction.projectId
-      ? projects.find((item) => item.id === pendingUiAction.projectId)
+    const forcedProject = pending.projectId
+      ? projects.find((item) => item.id === pending.projectId)
       : currentProject;
     const opened = openPanel(target.panelId, {
       tab: target.tab,
@@ -450,6 +449,11 @@ export function useWorkspacePanel({
       );
     }
   });
+
+  useEffect(() => {
+    if (!pendingUiAction) return;
+    handlePendingUiAction(pendingUiAction);
+  }, [pendingUiAction]);
 
   return {
     activePanel,

@@ -124,6 +124,10 @@ export const desktop = {
     '交付物超过另存大小限制。',
     'The deliverable exceeds the size limit for saving a copy.',
   ],
+  'host.clipboard.invalidInput': [
+    '剪贴板内容无效或超出长度限制。',
+    'Clipboard content is invalid or exceeds the maximum length.',
+  ],
   'host.files.saveFailed': ['无法保存选定的文件。', 'The selected file could not be saved.'],
   'host.channels.telegramAuthentication': [
     'Telegram 拒绝了 Bot Token（HTTP {{code}}）。请检查 Token。',

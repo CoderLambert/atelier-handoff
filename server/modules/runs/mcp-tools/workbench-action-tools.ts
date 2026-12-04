@@ -58,17 +58,16 @@ export function registerWorkbenchActionTools(
             host.verifyCurrent();
           }
 
-          if (action.riskLevel === 'ui' && host.hasActiveUiClient && !host.hasActiveUiClient()) {
-            return {
-              executed: false,
-              actionId: action.id,
-              reason: 'No active workbench window is currently online to present this UI surface.',
-            };
-          }
-
           const rawArgs = (args ?? {}) as Record<string, unknown>;
           const target = action.resolveTarget ? action.resolveTarget(rawArgs) : action.target;
           if (target.kind === 'panel' || target.kind === 'view') {
+            if (host.hasActiveUiClient && !host.hasActiveUiClient()) {
+              return {
+                executed: false,
+                actionId: action.id,
+                reason: 'No active workbench window is currently online to present this UI surface.',
+              };
+            }
             const payload = uiActionEventPayloadSchema.parse({
               actionId: action.id,
               projectId: host.projectId,
