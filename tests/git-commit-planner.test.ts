@@ -1,7 +1,7 @@
 /**
  * @file 验证独立 AI 多提交规划的分组、完整覆盖和失败回退。
  * @implementation 使用合成候选与本机回环网关检查两阶段分批、严格 ID/大小校验、协议拒答、取消和共享超时，不读取项目或执行 Git。
- * @updated 2026-11-24T14:36:10+08:00
+ * @updated 2026-12-04T06:08:00-06:00
  */
 import assert from 'node:assert/strict';
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http';
@@ -23,6 +23,7 @@ import { reasoningEfforts, type AppConfig } from '../shared/types.js';
 const requestSchema = z.object({
   model: z.string(),
   output_config: z.strictObject({ effort: z.enum(reasoningEfforts) }).optional(),
+  thinking: z.strictObject({ type: z.string() }).optional(),
   system: z.string(),
   max_tokens: z.number(),
   messages: z.array(z.object({ role: z.literal('user'), content: z.string() })).length(1),
@@ -243,7 +244,13 @@ test('every batch and global pass send only the selected effort for either gatew
           assert.equal(requests.length, before + 3);
           for (const request of requests.slice(before)) {
             assert.equal(request.body.model, model.replace(/^magpie:/u, ''));
-            assert.deepEqual(request.body.output_config, effort ? { effort } : undefined);
+            assert.deepEqual(
+              request.body.output_config,
+              effort && effort !== 'off' ? { effort } : undefined,
+            );
+            if (effort === 'off') {
+              assert.deepEqual(request.body.thinking, { type: 'disabled' });
+            }
           }
           assert.ok(requests.at(-1)?.payload.batches, 'the final request is a global pass');
         }

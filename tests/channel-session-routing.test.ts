@@ -1,7 +1,7 @@
 /**
  * @file 验证 Telegram 配对、独立助手和项目会话关联。
  * @implementation 在隔离运行时验证四种执行模式、项目扩展、私聊和智能体边界、旧库升级及路由撤销。
- * @updated 2026-12-02T23:34:00-06:00
+ * @updated 2026-12-04T06:08:00-06:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -673,14 +673,6 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
       app.store.repos.messageQueue.listBySession(integrationRoute.atelierSessionId).length,
       1,
     );
-    assert.equal(
-      await client.stopTelegram(telegram, {
-        channel: one.channel,
-        chatId: one.chatId,
-        bindingId: one.id,
-      }),
-      false,
-    );
     const firstOffers = await client.nextTelegramDelivery(telegram);
     const ack = firstOffers.find(({ id }) => id === queued.id);
     assert.ok(ack && ack.part === 0);
@@ -706,6 +698,35 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
     }
     assert.ok(runId);
     await finished(runId);
+    const stoppableStarted = gateFor();
+    const stoppableUnblock = gateFor();
+    interceptModel = async () => {
+      stoppableStarted.resolve();
+      await stoppableUnblock.promise;
+    };
+    const stoppableDesktopRun = await client.requestJson<{ run: { id: string } }>(
+      'POST',
+      `/api/sessions/${integrationRoute.atelierSessionId}/messages`,
+      {
+        text: 'Desktop run stopped from Telegram.',
+        idempotencyKey: randomUUID(),
+        mode: 'readonly',
+      },
+    );
+    await stoppableStarted.promise;
+    try {
+      assert.equal(
+        await client.stopTelegram(telegram, {
+          channel: one.channel,
+          chatId: one.chatId,
+          bindingId: one.id,
+        }),
+        true,
+      );
+      await finished(stoppableDesktopRun.run.id, 'stopped');
+    } finally {
+      stoppableUnblock.resolve();
+    }
     const terminalOffers = await client.nextTelegramDelivery(telegram);
     const final = terminalOffers.find((item) => item.id === id);
     assert.equal(final?.text, 'Telegram test reply.');

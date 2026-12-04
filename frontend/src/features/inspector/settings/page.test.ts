@@ -1,7 +1,7 @@
 /**
  * @file 验证独立设置页的模型选择、保存、布局和诊断交互。
  * @implementation 在隔离浏览器与回环配置替身中覆盖 Magpie 开关的独立保存、失败恢复和草稿保留，以及目录切换、布局校验和诊断导出。
- * @updated 2026-12-03T00:18:00-06:00
+ * @updated 2026-12-04T06:08:00-06:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -210,6 +210,7 @@ test(
         { magpieEnabled: true },
         { magpieEnabled: false },
       ]);
+      await page.getByRole('tab', { name: '基础与执行', exact: true }).click();
       assert.equal(await manual.inputValue(), 'custom-manual');
       assert.equal(current.config.model, 'saved-unavailable-model');
       await page.getByRole('button', { name: '工作区布局', exact: true }).click();

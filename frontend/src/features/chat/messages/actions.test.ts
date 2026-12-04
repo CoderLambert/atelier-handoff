@@ -1,7 +1,7 @@
 /**
  * @file 验证消息布局、操作、引用草稿、快捷插入及任务清单。
  * @implementation 使用隔离 Chromium 验证消息操作、Lexical 行内引用与草稿恢复、发送重试及输入布局。
- * @updated 2026-11-30T02:31:45+08:00
+ * @updated 2026-12-04T06:08:00-06:00
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -478,17 +478,11 @@ test(
       const quotes = input.locator('[data-reference-kind="quote"]');
       const quoteLiteral = (text: string) => formatMessageText('', [{ id: 'assistant', text }]);
       const removeQuote = async (index: number) => {
-        await input.focus();
-        await quotes.nth(index).evaluate((token) => {
-          const selection = getSelection();
-          if (!selection || !token.parentNode) throw new Error('Missing inline quote selection');
-          const range = document.createRange();
-          range.setStartAfter(token);
-          range.collapse(true);
-          selection.removeAllRanges();
-          selection.addRange(range);
-        });
-        await page.keyboard.press('Backspace');
+        const card = quotes.nth(index);
+        await card.scrollIntoViewIfNeeded();
+        const box = await card.boundingBox();
+        assert.ok(box, 'Missing inline quote card bounding box');
+        await page.mouse.click(box.x + box.width - 14, box.y + 14);
       };
       const edit = user.getByRole('button', { name: '编辑后发送', exact: true });
       const quote = assistant.getByRole('button', { name: '引用回复', exact: true });

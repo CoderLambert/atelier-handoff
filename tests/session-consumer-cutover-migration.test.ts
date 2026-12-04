@@ -1,7 +1,7 @@
 /**
  * @file 验证 v25 会话使用方迁移。
  * @implementation 用真实 SQLite 副本校验助手转换、路由轮换、精准撤销及中断后的回滚和重开。
- * @updated 2026-11-30T18:22:00+08:00
+ * @updated 2026-12-04T06:08:00-06:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import SQLite from 'better-sqlite3';
 import { z } from 'zod';
+import { LATEST_SCHEMA_VERSION } from '../server/db/connection.js';
 import { Store } from '../server/store.js';
 
 const timestamp = '2026-11-30T00:00:00.000Z';
@@ -363,7 +364,10 @@ test('v25 upgrades only proven assistant history and rotates only confirmed live
     const upgraded = new Store(directory);
     let after: ReturnType<typeof state>;
     try {
-      assert.equal(upgraded.db.prepare('PRAGMA user_version').get()?.user_version, 25);
+      assert.equal(
+        upgraded.db.prepare('PRAGMA user_version').get()?.user_version,
+        LATEST_SCHEMA_VERSION,
+      );
       upgraded.assertForeignKeyIntegrity();
       assert.equal(upgraded.db.prepare('PRAGMA quick_check').get()?.quick_check, 'ok');
       assert.deepEqual(protectedTables(upgraded.db), protectedTablesFrom(before));
@@ -457,7 +461,10 @@ test('v25 upgrades only proven assistant history and rotates only confirmed live
       }
       const reopened = new Store(directory);
       try {
-        assert.equal(reopened.db.prepare('PRAGMA user_version').get()?.user_version, 25);
+        assert.equal(
+          reopened.db.prepare('PRAGMA user_version').get()?.user_version,
+          LATEST_SCHEMA_VERSION,
+        );
         assert.deepEqual(state(reopened.db), after);
       } finally {
         reopened.close();
@@ -512,7 +519,10 @@ test('v25 rolls back DDL, history update, queue withdrawal and received cancella
     }
     const retried = new Store(directory);
     try {
-      assert.equal(retried.db.prepare('PRAGMA user_version').get()?.user_version, 25);
+      assert.equal(
+        retried.db.prepare('PRAGMA user_version').get()?.user_version,
+        LATEST_SCHEMA_VERSION,
+      );
       assert.equal(
         retried.db
           .prepare("SELECT json_type(data, '$.projectId') AS type FROM sessions WHERE id = 's'")
