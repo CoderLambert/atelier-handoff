@@ -3,7 +3,7 @@
  * @implementation 通过 profile 私有 socket 申请正常退出，以只读连接保存和复核一致性快照。
  * @updated 2026-11-29T18:15:00+08:00
  */
-import { chmod, lstat, readFile, readlink, realpath } from 'node:fs/promises';
+import { chmod, readFile, readlink, realpath } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';

@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -15,7 +15,6 @@ import {
   desktopUiNotificationPreferenceSchema,
   desktopUiNotificationResultSchema,
   desktopUiNotificationSetSchema,
-  desktopUiNotificationsSchema,
   desktopWindowFocusResultSchema,
   resolveDesktopUiNotifications,
 } from '../shared/desktop/ui-notifications.js';

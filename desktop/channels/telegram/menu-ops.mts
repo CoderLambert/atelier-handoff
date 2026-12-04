@@ -13,7 +13,7 @@ export async function handleOpsMenuAction(
   store: MenuCommandStore,
   context: MenuActionContext,
 ): Promise<MenuActionResult | null> {
-  const { channel, chatId, bindingId, action } = context;
+  const { channel, chatId, action } = context;
   if (action === 'am:cat:ops') {
     return {
       replyText:

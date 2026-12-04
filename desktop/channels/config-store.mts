@@ -13,11 +13,6 @@ export interface StoredChannelConfig {
   pushScheduleResults: boolean;
 }
 
-const DEFAULT_CHANNEL_CONFIG: StoredChannelConfig = {
-  enabled: false,
-  botUsername: null,
-  pushScheduleResults: false,
-};
 
 interface ConfigFile {
   formatVersion: 1;

@@ -7,10 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { GrammyError, HttpError } from 'grammy/web';
 import { ChannelRuntimeError } from '../desktop/channels/runtime-error.mjs';
-import {
-  runTelegramDelivery,
-  type TelegramDeliveryClient,
-} from '../desktop/channels/telegram/delivery.mjs';
+import { runTelegramDelivery } from '../desktop/channels/telegram/delivery.mjs';
 import {
   telegramDeliveryResultSchema,
   type TelegramDeliveryOffer,

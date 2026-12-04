@@ -21,7 +21,6 @@ import {
 import { planPreviewIdentity, type OpenPlanPreview } from '@features/chat';
 import type { SideChatAnchorIntent } from '@features/side-chat';
 import type { TerminalLaunchIntent } from '@features/terminal';
-import { activateTerminalRuntime } from '@features/terminal';
 import { useTerminalCapabilities } from '@/use-query/terminal/use-terminal-capabilities';
 import { actions, useAppDispatch, useWorkspace, type View } from '../store';
 import { resolveNextGitBoardRequest, type GitPanelRequest } from './git-board-request';
@@ -82,9 +81,13 @@ export function useWorkspacePanel({
   const [collapsedPanel, setCollapsedPanel] = useState<string>();
   const [expandedPanel, setExpandedPanel] = useState<string>();
   const capabilities = useTerminalCapabilities();
+  const runtimeId = capabilities.data?.runtimeId;
   useEffect(() => {
-    if (capabilities.data) activateTerminalRuntime(capabilities.data.runtimeId);
-  }, [capabilities.data?.runtimeId]);
+    if (!runtimeId) return;
+    void import('@features/terminal').then(({ activateTerminalRuntime }) =>
+      activateTerminalRuntime(runtimeId),
+    );
+  }, [runtimeId]);
   useEffect(() => {
     setTerminalLaunch(undefined);
     setSideChatAnchor((current) => (current?.parentId === sessionId ? current : undefined));

@@ -6,7 +6,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
-  defaultModelCapabilities,
   gatewayModelSchema,
   type AppConfig,
   type GatewayModelCatalog,

@@ -4,7 +4,7 @@
  * @updated 2026-12-02T06:16:00-06:00
  */
 import { useCallback, useMemo } from 'react';
-import { AnimatePresence, LayoutGroup } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import { FolderOpen, RotateCcw } from 'lucide-react';
 import type { RunStatus, Session } from '@shared/types';
@@ -157,7 +157,6 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
     [rawGroups, prefs.projectSort, prefs.projectOrder, locale],
   );
   const visibleProjectIds = useMemo(() => groups.map((group) => group.projectId), [groups]);
-  const projectOrderKey = useMemo(() => visibleProjectIds.join('|'), [visibleProjectIds]);
 
   const standalone = useMemo(
     () =>

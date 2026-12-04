@@ -14,7 +14,7 @@ import type {
   PublicEntry as PublicEntryDto,
 } from '#shared/public-extensions.js';
 import { previewGithubSkill } from './github-skill.js';
-import type { PublicEntry, PublicEntryWithPackage } from './types.js';
+import type { PublicEntry } from './types.js';
 import { fingerprint } from '../attachments/files.js';
 import { previewSkillHub } from './skillhub.js';
 

@@ -26,7 +26,6 @@ import {
   CommitJournalError,
   MAX_COMMIT_JOURNAL_INDEX_BYTES,
   backupPath,
-  digest,
   encode,
   failure,
   hashCommitJournalIndex,

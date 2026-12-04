@@ -5,7 +5,7 @@
  */
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Extension, SkillPackage, UsedExtension } from '#shared/types.js';
+import type { Extension, UsedExtension } from '#shared/types.js';
 import { inspectMarkdown, isGlobalSkill } from './extensions.js';
 import { writeSkillPackage } from './package-runtime.js';
 

@@ -16,7 +16,6 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { inspectMarkdown } from './extensions.js';
-import type { SkillInheritanceItem } from '#shared/skill-inheritance.js';
 
 import type { LocalSkill } from './types.js';
 export type { LocalSkill };

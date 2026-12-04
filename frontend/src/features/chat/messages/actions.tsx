@@ -3,12 +3,11 @@
  * @implementation 为每条消息维护剪贴板反馈及手动复制入口，向会话输入区传递引用动作，并在取消编辑或回退后归还焦点。
  * @updated 2026-11-22T14:32:13+08:00
  */
-import { useUiTranslation, getTranslator, translateError } from '@/i18n';
+import { useUiTranslation, translateError } from '@/i18n';
 import { writeClipboardText } from '@/utils/clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, GitFork, MessageSquarePlus, Pencil, Quote, RotateCcw } from 'lucide-react';
-import { activeStatuses, type Message } from '@shared/types';
-import type { Snapshot } from '@/api/types';
+import type { Message } from '@shared/types';
 import { Button } from '@components/ui/button';
 import {
   Dialog,
@@ -21,7 +20,6 @@ import {
 } from '@components/ui/dialog';
 import {
   hasMessageForkAnchor,
-  rewindUnavailableReason,
   type CopyFeedback,
   type MessageDraftAction,
 } from './actions-model';

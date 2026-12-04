@@ -29,7 +29,6 @@ import { recentConversationContext, sessionRecoveryContext } from './session-che
 import { PlanProposalSdk, prepareRunSdkResume } from '#server/modules/runs/plan/proposal-sdk.js';
 import { buildRunSdkToolOptions } from '#server/modules/runs/sdk/tool-options.js';
 import { RequestTiming } from './request-timing.js';
-import { canReadToolOutput } from '../tools/output-context.js';
 import { NativeBashTasks } from './native-bash.js';
 import { SubagentRun } from './subagent-run.js';
 import { McpSessions } from '../skills/extension-mcp.js';

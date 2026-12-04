@@ -15,7 +15,6 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { z } from 'zod';
 import { createBrowserController } from '../../desktop/browser/controller.mjs';
 import { createDesktopShortcuts } from '../../desktop/shortcuts.mjs';
 import {

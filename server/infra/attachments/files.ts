@@ -7,7 +7,6 @@ import { constants } from 'node:fs';
 import {
   lstat,
   realpath,
-  readFile,
   readdir,
   mkdir,
   open,

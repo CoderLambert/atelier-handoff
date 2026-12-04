@@ -5,7 +5,6 @@
  */
 import { z } from 'zod';
 import {
-  magpieModelPrefix,
   reasoningEfforts,
   resolveModelProfile,
   type ReasoningEffort,

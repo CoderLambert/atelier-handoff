@@ -30,7 +30,6 @@ import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
 import {
   AUTO_HOSTED_MODEL_VALUE,
   AUTO_HOSTED_PROVIDER_VALUE,
-  buildHostedSearchModelOptions,
   buildHostedSearchOptions,
   type HostedSearchModelOption,
 } from '../hosted-search-options';

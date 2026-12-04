@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import {
   defaultUiTheme,
   desktopUiThemePreferenceSchema,
-  resolveUiTheme,
   uiThemeSchema,
   type UiTheme,
 } from '#shared/desktop/ui-theme.js';

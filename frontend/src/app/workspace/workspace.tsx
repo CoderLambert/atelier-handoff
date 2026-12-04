@@ -14,7 +14,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Activity, FileDiff, FileText, FolderOpen, MessagesSquare } from 'lucide-react';
+import { FileDiff, FolderOpen } from 'lucide-react';
 import type { Run } from '@shared/types';
 import { Button } from '@components/ui/button';
 import { cn } from '@components/ui/utils';

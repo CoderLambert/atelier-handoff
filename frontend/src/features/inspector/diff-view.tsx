@@ -13,7 +13,6 @@ import {
   parsePermissionPatch,
   splitRows,
   type DiffLine,
-  type Hunk,
   type PermissionDiff,
 } from './diff-model';
 

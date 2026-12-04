@@ -21,15 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../ui/select';
-import type {
-  SpreadsheetErrorCode,
-  SpreadsheetSheet,
-  SpreadsheetWorkerResponse,
-} from './spreadsheet.worker';
 import {
   columnLabel,
-  isRecord,
-  isSheet,
   isWorkerResponse,
   workerErrorKeys,
   type PreviewState,
