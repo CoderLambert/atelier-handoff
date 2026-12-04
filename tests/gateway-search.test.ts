@@ -1358,6 +1358,62 @@ test('Anthropic hosted search tolerates a trailing tool-result error block after
   }
 });
 
+test('model override applies to the implicit Anthropic hosted-search path', async () => {
+  const seenBodies: Array<Record<string, unknown>> = [];
+  const fixture = createServer(async (req, res) => {
+    if (req.method !== 'POST' || req.url !== '/v1/messages') {
+      res.writeHead(404).end();
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    seenBodies.push(JSON.parse(Buffer.concat(chunks).toString()) as Record<string, unknown>);
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+      JSON.stringify({
+        stop_reason: 'end_turn',
+        content: [
+          { type: 'server_tool_use', name: 'web_search' },
+          {
+            type: 'web_search_tool_result',
+            content: [{ url: 'https://example.com/a', title: 'A' }],
+          },
+        ],
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+  const addr = fixture.address();
+  assert.ok(addr && typeof addr === 'object');
+  const config: AppConfig = {
+    gateway: `http://127.0.0.1:${addr.port}`,
+    model: 'agent-plan:ark-code-latest',
+    maxTurns: 1,
+    timeoutMs: 30_000,
+    webSearch: { provider: 'model', model: 'doubao-seed-2.1-lite' },
+  };
+  try {
+    const result = await searchGateway(config, { query: '覆盖模型' }, AbortSignal.timeout(10_000), {
+      disableCache: true,
+    });
+    assert.equal(result.sources[0]?.url, 'https://example.com/a');
+    assert.equal(seenBodies[0]?.model, 'doubao-seed-2.1-lite');
+
+    // Without an override the chat model remains in use.
+    const fallback = await searchGateway(
+      { ...config, webSearch: { provider: 'model' } },
+      { query: '默认模型' },
+      AbortSignal.timeout(10_000),
+      { disableCache: true },
+    );
+    assert.equal(fallback.sources[0]?.url, 'https://example.com/a');
+    assert.equal(seenBodies[1]?.model, 'agent-plan:ark-code-latest');
+  } finally {
+    clearGatewaySearchCaches();
+    fixture.closeAllConnections();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+  }
+});
+
 test('Anthropic SSE hosted search resolves when the tool-result block arrives and skips the summary', async () => {
   const sseEvent = (data: unknown) => `event: message\ndata: ${JSON.stringify(data)}\n\n`;
   let aborted = false;

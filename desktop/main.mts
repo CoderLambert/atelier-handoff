@@ -16,6 +16,7 @@ import type { ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { importWorkspace } from './host/migration.mjs';
 import { createNativeFileActions } from './host/files.mjs';
+import { createClipboardActions } from './host/clipboard-ipc.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, join } from 'node:path';
 import { RuntimeSupervisor } from './host/runtime.mjs';
@@ -68,10 +69,7 @@ import { ChannelServerClient } from './channels/server-client.mjs';
 import { PairingGuard } from './channels/pairing-guard.mjs';
 import { SessionRouter } from './channels/session-router.mjs';
 import { TelegramMobileApprovals } from './channels/mobile-approvals.mjs';
-import {
-  createRemoteRebuildController,
-  isAtelierSourceDir,
-} from './channels/remote-rebuild.mjs';
+import { createRemoteRebuildController, isAtelierSourceDir } from './channels/remote-rebuild.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const developmentLauncher = !app.isPackaged && process.env.ATELIER_DEV_LAUNCH === '1';
@@ -104,6 +102,11 @@ const windowHost = {
   isStopping: () => stopping,
 };
 const nativeFiles = createNativeFileActions(
+  windowHost.getWindow,
+  () => runtimeConnection,
+  windowHost.isStopping,
+);
+const clipboardActions = createClipboardActions(
   windowHost.getWindow,
   () => runtimeConnection,
   windowHost.isStopping,
@@ -588,11 +591,17 @@ if (!app.requestSingleInstanceLock()) {
                   const bindings = await channelServerClient.listBindings('telegram');
                   for (const binding of bindings) {
                     if (binding.mirrorDesktopReplies === false) continue;
-                    const mapping = await channelServerClient.getChannelSession('telegram', binding.chatId);
+                    const mapping = await channelServerClient.getChannelSession(
+                      'telegram',
+                      binding.chatId,
+                    );
                     if (!mapping || mapping.atelierSessionId !== sessionId) continue;
-                    const text = (await channelServerClient.getAssistantText(sessionId, runId)).trim();
+                    const text = (
+                      await channelServerClient.getAssistantText(sessionId, runId)
+                    ).trim();
                     if (!text) continue;
-                    const promptRaw = typeof payload.promptPreview === 'string' ? payload.promptPreview.trim() : '';
+                    const promptRaw =
+                      typeof payload.promptPreview === 'string' ? payload.promptPreview.trim() : '';
                     const promptFirst = promptRaw ? promptRaw.split(/\r?\n/u)[0]?.slice(0, 80) : '';
                     const header = promptFirst
                       ? `🖥️ **桌面会话已完成**\n> ${promptFirst}\n\n`
@@ -694,6 +703,7 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   if (stopping) return;
   stopping = true;
+  clipboardActions.unregister();
   desktopTray?.destroy();
   desktopTray = undefined;
   lifecycle.abort();

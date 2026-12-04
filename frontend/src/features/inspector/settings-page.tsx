@@ -52,6 +52,7 @@ import { BundledAccountCard } from './settings-account-card';
 import { ProvidersSettingsCard } from './settings-providers-card';
 import { VoiceSttSettingsCard } from './settings-voice-stt-card';
 import { WebSearchSettingsCard } from './settings-web-search-card';
+import { buildHostedSearchModelOptions } from './hosted-search-options';
 import {
   normalizeGatewayUrl,
   validateSettingsDraft,
@@ -419,6 +420,11 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
     (!usingBundled && normalizeGatewayUrl(gateway) !== normalizeGatewayUrl(initial.config.gateway));
   const catalog = useGatewayModels(active && !sourceChanged && !formBusy);
   const models = sourceChanged ? [] : (catalog.data?.models ?? []);
+  const hostedSearchModels = buildHostedSearchModelOptions(
+    models,
+    initial.hostedSearchProviders ?? [],
+    initial.config.providers ?? [],
+  );
   const selectedModel = models.find((entry) => entry.id === model);
   const unavailableModel = Boolean(catalog.data && !selectedModel && !sourceChanged);
   const dirty =
@@ -948,6 +954,7 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
               webSearch={initial.config.webSearch}
               webSearchSecrets={initial.webSearchSecrets}
               hostedSearchProviders={initial.hostedSearchProviders}
+              hostedSearchModels={hostedSearchModels}
             />
             <VoiceSttSettingsCard
               voiceStt={initial.config.voiceStt}

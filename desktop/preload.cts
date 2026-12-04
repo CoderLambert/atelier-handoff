@@ -482,3 +482,17 @@ const channelsBridge: DesktopChannelsBridge = {
 };
 
 contextBridge.exposeInMainWorld('atelierChannels', channelsBridge);
+
+import {
+  desktopClipboardChannels,
+  desktopClipboardWriteSchema,
+  type DesktopClipboardBridge,
+} from '../shared/desktop-clipboard.js';
+
+const clipboardBridge: DesktopClipboardBridge = {
+  async writeText(text) {
+    const request = desktopClipboardWriteSchema.parse({ text });
+    await ipcRenderer.invoke(desktopClipboardChannels.writeText, request);
+  },
+};
+contextBridge.exposeInMainWorld('atelierClipboard', clipboardBridge);

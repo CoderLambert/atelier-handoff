@@ -2078,14 +2078,22 @@ export async function searchGateway(
   };
 
   const runModelHostedSearch = (): Promise<GatewaySearchResult> => {
-    const searchTarget = resolveSearchTarget(config);
-    if (!searchTarget) {
+    const resolvedTarget = resolveSearchTarget(config);
+    if (!resolvedTarget) {
       throw new AppError(
         'GATEWAY_SEARCH_UNAVAILABLE',
         '当前模型提供方不支持内置网页搜索，且未配置可用的独立搜索（SearXNG/Tavily/Brave）或托管搜索提供方（Google Gemini / OpenAI / Anthropic）。',
         502,
       );
     }
+    // Gemini/OpenAI paths consume webSearch.model inside their own candidate selection; the
+    // Anthropic path needs the override applied here so a lightweight search model actually takes
+    // effect instead of silently falling back to the chat model.
+    const overrideModel = config.webSearch?.model?.trim();
+    const searchTarget =
+      overrideModel && resolvedTarget.protocol === 'anthropic-messages'
+        ? applyHostedModelOverride(resolvedTarget, overrideModel)
+        : resolvedTarget;
     const modelScope = `model:${searchTarget.protocol}:${searchTarget.baseUrl}:${config.webSearch?.model ?? searchTarget.upstreamModelId}`;
     return runWithCache(
       modelScope,

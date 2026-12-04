@@ -27,17 +27,25 @@ import {
 import { useUiTranslation } from '@/i18n';
 import { useTestWebSearch } from '@/use-query/settings/use-test-web-search';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
-import { AUTO_HOSTED_PROVIDER_VALUE, buildHostedSearchOptions } from './hosted-search-options';
+import {
+  AUTO_HOSTED_MODEL_VALUE,
+  AUTO_HOSTED_PROVIDER_VALUE,
+  buildHostedSearchModelOptions,
+  buildHostedSearchOptions,
+  type HostedSearchModelOption,
+} from './hosted-search-options';
 import { errorMessage } from './shared';
 
 export function WebSearchSettingsCard({
   webSearch,
   webSearchSecrets,
   hostedSearchProviders,
+  hostedSearchModels,
 }: {
   webSearch?: WebSearchConfig;
   webSearchSecrets?: Partial<Record<WebSearchSecretProvider, boolean>>;
   hostedSearchProviders?: HostedSearchProviderEntry[];
+  hostedSearchModels?: HostedSearchModelOption[];
 }) {
   const { t } = useUiTranslation('inspector');
   const id = useId();
@@ -45,7 +53,7 @@ export function WebSearchSettingsCard({
   const testMutation = useTestWebSearch();
   const [provider, setProvider] = useState<WebSearchProvider>(webSearch?.provider ?? 'auto');
   const [searxngUrl, setSearxngUrl] = useState(webSearch?.searxngUrl ?? '');
-  const [searchModel, setSearchModel] = useState(webSearch?.model ?? '');
+  const [searchModel, setSearchModel] = useState(webSearch?.model ?? AUTO_HOSTED_MODEL_VALUE);
   const [hostedProviderId, setHostedProviderId] = useState(
     webSearch?.hostedProviderId ?? AUTO_HOSTED_PROVIDER_VALUE,
   );
@@ -76,6 +84,11 @@ export function WebSearchSettingsCard({
     hostedSearchProviders ?? [],
     t('settings.webSearchHostedProviderAuto'),
   );
+  const modelOptions = hostedSearchModels ?? [];
+  // Keep a saved model selectable even if it later disappears from the catalog.
+  const savedModelMissing =
+    searchModel !== AUTO_HOSTED_MODEL_VALUE &&
+    !modelOptions.some((option) => option.value === searchModel);
 
   function buildValidatedDraft(nextProviderOverride?: WebSearchProvider): {
     webSearch: WebSearchConfig;
@@ -83,7 +96,8 @@ export function WebSearchSettingsCard({
   } | null {
     const activeProvider = nextProviderOverride ?? provider;
     const trimmedUrl = searxngUrl.trim();
-    const trimmedModel = searchModel.trim();
+    const trimmedModel =
+      searchModel.trim() && searchModel !== AUTO_HOSTED_MODEL_VALUE ? searchModel.trim() : '';
     const preferredRaw = parseWebSearchDomainInput(preferredDomainsInput);
     const blockedRaw = parseWebSearchDomainInput(blockedDomainsInput);
 
@@ -448,18 +462,39 @@ export function WebSearchSettingsCard({
                 <label className="text-sm font-medium" htmlFor={`${id}-search-model`}>
                   {t('settings.webSearchModel')}
                 </label>
-                <Input
-                  id={`${id}-search-model`}
-                  className="field"
+                <Select
                   value={searchModel}
-                  onChange={(event) => {
-                    setSearchModel(event.target.value);
+                  onValueChange={(value) => {
+                    setSearchModel(value);
                     setSavedNotice(false);
                   }}
-                  placeholder={t('settings.webSearchModelPlaceholder')}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
+                >
+                  <SelectTrigger
+                    id={`${id}-search-model`}
+                    className="w-full min-w-0"
+                    aria-label={t('settings.webSearchModel')}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" align="start">
+                    <SelectGroup>
+                      <SelectItem value={AUTO_HOSTED_MODEL_VALUE}>
+                        {t('settings.webSearchModelAuto')}
+                      </SelectItem>
+                      {savedModelMissing ? (
+                        <SelectItem value={searchModel}>{searchModel}</SelectItem>
+                      ) : null}
+                      {modelOptions.map((option) => (
+                        <SelectItem
+                          key={`${option.providerId}:${option.value}`}
+                          value={option.value}
+                        >
+                          {option.label} · {option.providerName}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
                 <p className="text-xs text-muted-foreground">{t('settings.webSearchModelHint')}</p>
               </div>
             ) : null}

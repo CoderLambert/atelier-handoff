@@ -686,6 +686,10 @@ export const inspector = {
   'settings.webSearchSave': ['保存搜索设置', 'Save search settings'],
   'settings.webSearchSaved': ['联网搜索配置已保存。', 'Web search settings saved.'],
   'settings.webSearchModel': ['托管搜索模型（可选）', 'Hosted search model (optional)'],
+  'settings.webSearchModelAuto': [
+    '自动（跟随当前模型与默认回退）',
+    'Automatic (follow the current model and default fallback)',
+  ],
   'settings.webSearchModelPlaceholder': [
     '留空自动选择最新可用 Flash，例如 gemini-3.8-flash',
     'Leave blank for auto Flash selection, e.g. gemini-3.8-flash',
