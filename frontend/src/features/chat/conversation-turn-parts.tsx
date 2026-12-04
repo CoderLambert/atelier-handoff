@@ -20,9 +20,9 @@ import {
   type TurnState,
 } from './conversation-turns';
 import { hasMessageForkAnchor, MessageActions } from './message-actions';
-import { RunLiveStatus } from './run-live-status';
-import { RunSummary } from './run-progress';
-import { toolLabel } from './run-stage';
+import { RunLiveStatus } from './run/live-status';
+import { RunSummary } from './run/progress';
+import { toolLabel } from './run/stage';
 import { TaskPlan } from './task-plan';
 
 export function formatMessageTime(value: string, timeFormat: Intl.DateTimeFormat) {

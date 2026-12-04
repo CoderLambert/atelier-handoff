@@ -8,7 +8,7 @@ import { fileQuoteLocation, type MessageQuote } from '@shared/message-quotes';
 import type { Attachment } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
-import { AttachmentPreview } from './attachment-preview';
+import { AttachmentPreview } from '../attachment-preview';
 
 export function ComposerContextChips({
   contextPaths,

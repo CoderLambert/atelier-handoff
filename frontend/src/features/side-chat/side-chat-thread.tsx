@@ -18,7 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { appendInlineQuote } from '@/features/chat/composer-policy';
+import { appendInlineQuote } from '@/features/chat/composer/policy';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useSessionSnapshot } from '@/use-query/sessions/use-session-snapshot';
 import { hasSideChatActivity } from '@/use-query/side-chats/use-side-chat-activity';

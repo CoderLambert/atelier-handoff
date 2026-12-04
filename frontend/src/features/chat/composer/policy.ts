@@ -19,7 +19,7 @@ import {
   type Draft,
   type Run,
 } from '@shared/types';
-import { composerMode } from './run-mode';
+import { composerMode } from '../run/mode';
 
 type NativeScope = {
   agent?: Pick<AgentSessionInfo, 'mode'>;

@@ -9,7 +9,7 @@ import type { Run, RunEvent, ToolCall } from '@shared/types';
 import type { Subagent } from '@shared/subagents';
 import { useUiTranslation } from '@/i18n';
 import { formatDate, formatDuration } from '@/utils/format';
-import { deriveRunStage } from './run-stage';
+import { deriveRunStage } from './stage';
 
 export function RunLiveStatus({
   run,

@@ -12,10 +12,10 @@ import { composerTextLimit, formatMessageText, type MessageQuote } from '@shared
 import { shallowEqual } from 'react-redux';
 import type { Snapshot } from '@/api/types';
 import Chat, { type ChatProps } from '@/features/chat';
-import { hasComposerInstruction, isNativeAvailable } from '@/features/chat/composer-policy';
-import { withComposerMode, type ComposerMode } from '@/features/chat/run-mode';
-import { commandError } from '@/features/chat/session-command-errors';
-import { targetPlanMode } from '@/features/chat/session-command-model';
+import { hasComposerInstruction, isNativeAvailable } from '@/features/chat/composer/policy';
+import { withComposerMode, type ComposerMode } from '@/features/chat/run/mode';
+import { commandError } from '@/features/chat/commands/errors';
+import { targetPlanMode } from '@/features/chat/commands/model';
 import { useRetryRun } from '@/use-query/runs/use-retry-run';
 import { useStopRun } from '@/use-query/runs/use-stop-run';
 import { useForkSession } from '@/use-query/sessions/use-fork-session';

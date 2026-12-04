@@ -33,7 +33,7 @@ import { Markdown } from './markdown';
 import type { MessageDraftAction } from './message-actions';
 import { OrderedRun } from './ordered-run';
 import type { OpenPlanPreview } from './plan-preview-target';
-import { RunPlanReviews } from './run-plan-reviews';
+import { RunPlanReviews } from './run/plan-reviews';
 import { SelectionQuote, type QuoteSelectionAction } from './selection-quote';
 import { useAutoFollowScroll } from './use-auto-follow-scroll';
 

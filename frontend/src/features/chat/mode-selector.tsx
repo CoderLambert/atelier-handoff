@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import type { ComposerMode } from './run-mode';
+import type { ComposerMode } from './run/mode';
 
 const modes = {
   native: { labelKey: 'mode.native', descriptionKey: 'mode.nativeDescription', icon: Monitor },

@@ -8,8 +8,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
-import type { useSessionCommands } from './hooks/use-session-commands';
-import { commandError } from './session-command-errors';
+import type { useSessionCommands } from '../hooks/use-session-commands';
+import { commandError } from './errors';
 
 export type SessionCommandsHandle = ReturnType<typeof useSessionCommands>;
 

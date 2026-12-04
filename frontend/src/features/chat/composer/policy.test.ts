@@ -12,7 +12,7 @@ import {
   chooseExtension,
   selectCompletionKey,
   triggerAt,
-} from '../extensions/picker-model';
+} from '../../extensions/picker-model';
 import {
   appendDraftQuote,
   appendInlineQuote,
@@ -22,8 +22,8 @@ import {
   isDirectoryAvailable,
   isNativeAvailable,
   selectComposerPolicy,
-} from './composer-policy';
-import { dispatchComposerKey, isComposerImeKey, type ComposerKey } from './use-composer-keymap';
+} from './policy';
+import { dispatchComposerKey, isComposerImeKey, type ComposerKey } from '../use-composer-keymap';
 
 const draft: Draft = { text: 'Task', mode: 'edit', contextPaths: [], attachmentIds: [] };
 test('inline quotes use stable plaintext spans without enabling quote-only submission', () => {

@@ -4,7 +4,7 @@
  * @updated 2026-11-29T16:50:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
-import type { ComposerMode } from './run-mode';
+import type { ComposerMode } from '../run/mode';
 
 const modeFooter = {
   native: 'composer.nativeFooter',

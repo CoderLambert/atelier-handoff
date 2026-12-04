@@ -15,10 +15,10 @@ import { permissionKeys } from '@/use-query/permissions/keys';
 import { useRunStopPending } from '@/use-query/runs/use-stop-run';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import type { ChatLinkOpener } from './chat-web-link-dialog';
-import { Composer, type DraftChange } from './composer';
+import { Composer, type DraftChange } from './composer/composer';
 import type { ComposerEditorHandle } from './editor';
 import type { SideChatToggleProps } from './side-chat-toggle';
-import { appendInlineQuote, findActiveRun, isDirectoryAvailable } from './composer-policy';
+import { appendInlineQuote, findActiveRun, isDirectoryAvailable } from './composer/policy';
 import { Conversation } from './conversation';
 import { useSessionCommands } from './hooks/use-session-commands';
 import type { OpenPlanPreview } from './plan-preview-target';
@@ -29,7 +29,7 @@ import {
   RewindMessageDialog,
   rewindUnavailableReason,
 } from './message-actions';
-import type { ComposerMode } from './run-mode';
+import type { ComposerMode } from './run/mode';
 import './chat.css';
 
 export interface ChatProps {

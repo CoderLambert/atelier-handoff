@@ -9,7 +9,7 @@ import type { PlanMode, SessionPlanMode } from '@shared/session-commands';
 import type { Draft } from '@shared/types';
 import { useSetPlanMode } from '@/use-query/sessions/use-set-plan-mode';
 import { useStartPlan } from '@/use-query/sessions/use-start-plan';
-import { planCommandIntent, targetPlanMode } from '../session-command-model';
+import { planCommandIntent, targetPlanMode } from '../commands/model';
 
 type CommandBarError = { status: 'tooLong' } | { status: 'error'; cause: unknown };
 

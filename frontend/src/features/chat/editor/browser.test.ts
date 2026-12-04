@@ -40,7 +40,7 @@ test(
         import React, { useRef, useLayoutEffect, StrictMode } from 'react';
         import { createRoot } from 'react-dom/client';
         import { ComposerEditor } from './frontend/src/features/chat/editor';
-        import { planCommandSpan } from './frontend/src/features/chat/session-command-model';
+        import { planCommandSpan } from './frontend/src/features/chat/commands/model';
         const state = window.composerFixture = { changes: [], renders: 0, submits: 0, composition: false };
         function Fixture() {
           const ref = useRef(null);

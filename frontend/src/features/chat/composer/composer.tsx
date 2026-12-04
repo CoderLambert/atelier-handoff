@@ -3,8 +3,8 @@
  * @implementation 连接 Lexical 编辑器、临时规划命令与扩展补全；左侧入口复用补全面板和原生附件选择，并协调草稿、文本增强与发送锁。
  * @updated 2026-12-01T10:33:00-06:00
  */
-import { ComposerRunStatus } from './composer-run-status';
-import { ComposerStopButton } from './composer-stop-button';
+import { ComposerRunStatus } from './run-status';
+import { ComposerStopButton } from './stop-button';
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowUp, Plus } from 'lucide-react';
@@ -17,34 +17,34 @@ import { cn } from '@/components/ui/utils';
 import { ExtensionPicker, type ExtensionPickerHandle } from '@/features/extensions/picker';
 import type { SessionSkillScope } from '@/use-query/skill-inheritance/keys';
 import { DraftSessionSkills, SessionSkillsControl } from '@/features/extensions/session-skills';
-import { stagedAttachment } from './staged-attachments';
+import { stagedAttachment } from '../staged-attachments';
 import { useSessionSkills } from '@/features/extensions/use-session-skills';
-import { ComposerContextChips, ComposerQuotes } from './composer-context';
-import { composerErrorText, type ComposerError } from './composer-errors';
-import { hasComposerInstruction, selectComposerPolicy } from './composer-policy';
-import { ContextPicker } from './context-picker';
-import { selectContextUsage } from './context-usage-model';
-import { ContextUsagePopover } from './context-usage-popover';
-import { ComposerModeSelector } from './mode-selector';
-import { ModelPicker } from './model-picker';
-import type { ComposerMode } from './run-mode';
-import { TaskPlan } from './task-plan';
-import { useComposerKeymap } from './use-composer-keymap';
-import { useComposerAttachments, type DraftChange } from './hooks/use-composer-attachments';
-import { ComposerEditor, type ComposerEditorHandle } from './editor';
+import { ComposerContextChips, ComposerQuotes } from './context';
+import { composerErrorText, type ComposerError } from './errors';
+import { hasComposerInstruction, selectComposerPolicy } from './policy';
+import { ContextPicker } from '../context-picker';
+import { selectContextUsage } from '../context-usage-model';
+import { ContextUsagePopover } from '../context-usage-popover';
+import { ComposerModeSelector } from '../mode-selector';
+import { ModelPicker } from '../model-picker';
+import type { ComposerMode } from '../run/mode';
+import { TaskPlan } from '../task-plan';
+import { useComposerKeymap } from '../use-composer-keymap';
+import { useComposerAttachments, type DraftChange } from '../hooks/use-composer-attachments';
+import { ComposerEditor, type ComposerEditorHandle } from '../editor';
 import { TextEnhanceAction } from '@/features/text-enhancement/text-enhance-action';
 import { useTextEnhancement } from '@/features/text-enhancement/use-text-enhancement';
-import { useComposerCommandInput } from './hooks/use-composer-command-input';
+import { useComposerCommandInput } from '../hooks/use-composer-command-input';
 import {
   SessionCommandOverlay,
   type SessionCommandsHandle,
-} from './session-command-menu';
-import { ComposerInputHelp, ComposerModeHelp } from './composer-help';
-import { hasNonPlanInput, planCommandSpan } from './session-command-model';
-import { SideChatToggle, type SideChatToggleProps } from './side-chat-toggle';
-import { VoiceInputButton } from './voice-input-button';
+} from '../commands/menu';
+import { ComposerInputHelp, ComposerModeHelp } from './help';
+import { hasNonPlanInput, planCommandSpan } from '../commands/model';
+import { SideChatToggle, type SideChatToggleProps } from '../side-chat-toggle';
+import { VoiceInputButton } from '../voice-input-button';
 
-export type { DraftChange } from './hooks/use-composer-attachments';
+export type { DraftChange } from '../hooks/use-composer-attachments';
 
 export function Composer({
   snapshot,

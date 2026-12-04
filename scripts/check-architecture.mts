@@ -18,7 +18,7 @@ const rules = {
   frontend: ['frontend/src/app/workspace/workspace.tsx', 'packages/markdown/src/index.tsx'],
   'component-ui': [
     'frontend/src/components/ui/dialog.tsx',
-    'frontend/src/features/chat/composer.tsx',
+    'frontend/src/features/chat/composer/composer.tsx',
     'frontend/src/styles.css',
   ],
   desktop: [

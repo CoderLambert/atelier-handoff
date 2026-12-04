@@ -59,7 +59,7 @@ async function fixtureBundle() {
         import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
         import { uiI18n } from '@/i18n';
-        import { Composer } from '@/features/chat/composer';
+        import { Composer } from '@/features/chat/composer/composer';
         import ExtensionsPage from '@/features/extensions';
         const project = {id:'alpha', name:'Fixture project', path:'/mock', available:true};
         const snapshot = {project, session:{id:'session-alpha',projectId:project.id,status:'active'}, messages:[], attachments:[],

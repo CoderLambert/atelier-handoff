@@ -14,7 +14,7 @@ import {
 } from './conversation-turn-parts';
 import { areLegacyTurnPropsEqual, isActive, type LegacyTurnProps } from './conversation-turns';
 import { Markdown } from './markdown';
-import { RunProgress } from './run-progress';
+import { RunProgress } from './run/progress';
 
 export const LegacyMessageTurn = memo(function LegacyMessageTurn(props: LegacyTurnProps) {
   const { t } = useUiTranslation('chat');

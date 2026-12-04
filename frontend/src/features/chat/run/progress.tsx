@@ -12,10 +12,10 @@ import { Button } from '@/components/ui/button';
 import { SubagentProgress, groupRunWork } from '@/features/inspector';
 import { statusLabel } from '@/features/inspector/shared';
 import { formatDate, formatDuration } from '@/utils/format';
-import { isActive } from './conversation-turns';
-import { RunToolActivity } from './run-tool-activity';
-import { deriveRunStage, receivingWindowMs } from './run-stage';
-import { TaskPlan } from './task-plan';
+import { isActive } from '../conversation-turns';
+import { RunToolActivity } from './tool-activity';
+import { deriveRunStage, receivingWindowMs } from './stage';
+import { TaskPlan } from '../task-plan';
 
 function ModelLoadingIndicator({ label }: { label: string }) {
   return (

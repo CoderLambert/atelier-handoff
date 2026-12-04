@@ -4,7 +4,7 @@
  * @updated 2026-11-28T18:00:00+08:00
  */
 import { translateError, type useUiTranslation } from '@/i18n';
-import type { AttachmentActionError } from './hooks/use-composer-attachments';
+import type { AttachmentActionError } from '../hooks/use-composer-attachments';
 
 export type ComposerError =
   | { type: 'attachment'; error: AttachmentActionError }

@@ -150,7 +150,7 @@ test(
         import {useWorkspacePanel} from '@/app/panels/use-workspace-panel';
         import {WorkspaceRightPanel} from '@/app/panels/workspace-right-panel';
         import {api} from '@/api/client';
-        import {commandError} from '@/features/chat/session-command-errors';
+        import {commandError} from '@/features/chat/commands/errors';
         import {useUiTranslation} from '@/i18n';
         import {useSessionSnapshot} from '@/use-query/sessions/use-session-snapshot';
         import {sessionKeys} from '@/use-query/sessions/keys';

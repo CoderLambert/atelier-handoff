@@ -12,7 +12,7 @@ import { cn } from '@/components/ui/utils';
 import type { Project, Run } from '@shared/types';
 import { useRuns } from '@/use-query/runs/use-runs';
 import { useArtifacts } from '@/use-query/artifacts/use-artifacts';
-import { runModeLabel } from '@/features/chat/run-mode';
+import { runModeLabel } from '@/features/chat/run/mode';
 import { ArtifactAction } from './artifacts/action';
 import {
   EmptyState,

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { uiI18n } from '@/i18n';
 import type { RunEvent, ToolCall } from '@shared/types';
-import { deriveRunStage } from './run-stage';
+import { deriveRunStage } from './stage';
 
 const at = '2026-11-27T00:00:00.000Z';
 const now = Date.parse(at) + 500;
