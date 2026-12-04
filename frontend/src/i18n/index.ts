@@ -5,10 +5,7 @@
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  desktopUiLanguageClient,
-  isDesktopUiLanguageAvailable,
-} from '@/desktop-rpc/ui-language';
+import { desktopUiLanguageClient, isDesktopUiLanguageAvailable } from '@/desktop-rpc/ui-language';
 import { createUiI18n, type UiNamespace } from '@shared/i18n';
 import {
   defaultUiLocale,

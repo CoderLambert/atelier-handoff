@@ -65,11 +65,16 @@ export function bindRpcProcedures<
   );
 
   const registeredChannels: string[] = [];
+  const seenChannels = new Set<string>();
 
   for (const method of Object.keys(contract) as RpcMethodName<TContract>[]) {
     const procedure = contract[method];
     const handler = handlers[method];
     if (!procedure || !handler) continue;
+    if (seenChannels.has(procedure.channel)) {
+      throw new Error(`Duplicate desktop RPC channel registration: ${procedure.channel}`);
+    }
+    seenChannels.add(procedure.channel);
 
     ipc.handle(procedure.channel, async (event, rawInput?: unknown) => {
       const { owner, connection } = assertTrustedIpc(event);

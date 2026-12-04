@@ -26,7 +26,10 @@ import { desktopClipboardClient, isDesktopClipboardAvailable } from './clipboard
 import { isDesktopFilesAvailable, resolveDesktopFilesBridge } from './files';
 import { isDesktopGitAvailable, resolveDesktopGitBridge } from './git';
 import { isDesktopChannelsAvailable, resolveDesktopChannelsBridge } from './channels';
-import { desktopBrowserExtensionsClient, isDesktopBrowserExtensionsAvailable } from './browser-extensions';
+import {
+  desktopBrowserExtensionsClient,
+  isDesktopBrowserExtensionsAvailable,
+} from './browser-extensions';
 
 function withWindow(
   value: Partial<Window> | undefined,

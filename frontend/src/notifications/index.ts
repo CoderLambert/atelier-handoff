@@ -121,7 +121,9 @@ export function notifyRunFinished(status?: RunStatus, sessionId?: string): void 
   ) {
     showSystemNotification(
       status === 'completed' ? '✅ 对话任务已完成' : '❌ 对话任务执行失败',
-      status === 'completed' ? 'AI 已完成当前回复，点击返回工作台查看。' : '当前对话任务执行失败，请返回工作台查看详情。',
+      status === 'completed'
+        ? 'AI 已完成当前回复，点击返回工作台查看。'
+        : '当前对话任务执行失败，请返回工作台查看详情。',
     );
   }
 }
@@ -182,7 +184,10 @@ export function notifyScheduledTaskResult(detail: {
     .split(/\r?\n/u)
     .map((line) => line.trim())
     .find(Boolean);
-  const body = [metaParts.join(' · '), firstLine || (succeeded ? '任务已执行完成。' : '请查看运行日志排查错误。')]
+  const body = [
+    metaParts.join(' · '),
+    firstLine || (succeeded ? '任务已执行完成。' : '请查看运行日志排查错误。'),
+  ]
     .filter(Boolean)
     .join('\n');
   if (inMemoryNotifications.systemNotifications) {

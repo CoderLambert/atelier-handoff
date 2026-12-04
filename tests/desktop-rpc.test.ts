@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { z } from 'zod';
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import {
   defaultDesktopUiNotifications,
@@ -16,7 +17,10 @@ import {
   browserExtensionsRpcContract,
   channelsRpcContract,
   clipboardRpcContract,
+  defineRpcProcedure,
+  desktopRpcContract,
   desktopRpcEventNames,
+  desktopRpcEvents,
   desktopRpcMethods,
   filesRpcContract,
   gitRpcContract,
@@ -167,14 +171,20 @@ test('bindRpcProcedures rejects untrusted senders, subframes, wrong origins, and
   await assert.rejects(
     () =>
       Promise.resolve(
-        getHandler(fixture.makeEvent({ senderFrame: { origin: 'http://127.0.0.1:4312' } }), undefined),
+        getHandler(
+          fixture.makeEvent({ senderFrame: { origin: 'http://127.0.0.1:4312' } }),
+          undefined,
+        ),
       ),
     (error: Error) => error.message === desktopT('host.rpc.invalidSource'),
   );
   await assert.rejects(
     () =>
       Promise.resolve(
-        getHandler(fixture.makeEvent({ senderFrame: { origin: 'https://evil.example' } }), undefined),
+        getHandler(
+          fixture.makeEvent({ senderFrame: { origin: 'https://evil.example' } }),
+          undefined,
+        ),
       ),
     (error: Error) => error.message === desktopT('host.rpc.invalidSource'),
   );
@@ -268,7 +278,8 @@ test('bindRpcProcedures validates Zod input/output with bilingual errors and unb
       'uiNotifications.get': () => defaultDesktopUiNotifications,
       'uiNotifications.set': (input) => input,
       // Intentionally return malformed output to verify output schema guard.
-      'uiNotifications.focusWindow': () => ({ focused: 'invalid' }) as unknown as { focused: boolean },
+      'uiNotifications.focusWindow': () =>
+        ({ focused: 'invalid' }) as unknown as { focused: boolean },
       'uiNotifications.showSystemNotification': () => ({ shown: true }),
     },
   });
@@ -310,10 +321,7 @@ test('bindRpcProcedures validates Zod input/output with bilingual errors and unb
   assert.equal(handlers.size, 4);
   unbind();
   assert.equal(handlers.size, 0);
-  assert.deepEqual(
-    [...removed].sort(),
-    Object.values(desktopUiNotificationChannels).sort(),
-  );
+  assert.deepEqual([...removed].sort(), Object.values(desktopUiNotificationChannels).sort());
   unbind();
   assert.equal(removed.length, 4);
 });
@@ -486,7 +494,10 @@ test('createDesktopRpcBridge enforces event whitelist, validates payloads, and u
   assert.ok(bridge.subscribe);
 
   // Unknown & prototype-property events rejected before subscribing.
-  assert.throws(() => bridge.subscribe!('unknown.event', () => undefined), /Unknown desktop RPC event/);
+  assert.throws(
+    () => bridge.subscribe!('unknown.event', () => undefined),
+    /Unknown desktop RPC event/,
+  );
   assert.throws(() => bridge.subscribe!('toString', () => undefined), /Unknown desktop RPC event/);
 
   // Valid subscription filters malformed payloads and forwards valid ones.
@@ -508,4 +519,38 @@ test('createDesktopRpcBridge enforces event whitelist, validates payloads, and u
   unsubscribe();
   assert.equal(unsubCount, 1);
   assert.equal(listeners.size, 0);
+});
+
+test('desktopRpcContract and desktopRpcEvents have globally unique channels and bindRpcProcedures rejects duplicates', () => {
+  const rpcChannels = Object.values(desktopRpcContract).map((p) => p.channel);
+  const eventChannels = Object.values(desktopRpcEvents).map((e) => e.channel);
+  const allChannels = [...rpcChannels, ...eventChannels];
+  assert.equal(new Set(allChannels).size, allChannels.length);
+
+  const { ipc } = createMockIpc();
+  const fixture = createWindowFixture('http://127.0.0.1:4312');
+  const dupContract = {
+    'dup.a': defineRpcProcedure({
+      channel: 'dup:channel',
+      input: z.undefined(),
+      output: z.undefined(),
+    }),
+    'dup.b': defineRpcProcedure({
+      channel: 'dup:channel',
+      input: z.undefined(),
+      output: z.undefined(),
+    }),
+  } as const;
+  assert.throws(
+    () =>
+      bindRpcProcedures({
+        ipc,
+        contract: dupContract,
+        getWindow: () => fixture.owner,
+        getConnection: () => ({ origin: 'http://127.0.0.1:4312', id: 1 }),
+        isStopping: () => false,
+        handlers: { 'dup.a': () => undefined, 'dup.b': () => undefined },
+      }),
+    /Duplicate desktop RPC channel registration/,
+  );
 });

@@ -4,10 +4,7 @@
  * @updated 2026-12-03T22:21:00-06:00
  */
 import { z } from 'zod';
-import {
-  desktopClipboardChannels,
-  desktopClipboardWriteSchema,
-} from '../desktop-clipboard.js';
+import { desktopClipboardChannels, desktopClipboardWriteSchema } from '../desktop-clipboard.js';
 import { defineRpcProcedure } from './types.js';
 
 export const clipboardRpcContract = {

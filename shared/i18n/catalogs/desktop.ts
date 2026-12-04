@@ -132,10 +132,7 @@ export const desktop = {
     '工作台连接已更新，请重试。',
     'The workspace connection has changed. Please try again.',
   ],
-  'host.rpc.invalidInput': [
-    '桌面 RPC 请求参数无效。',
-    'The desktop RPC request input is invalid.',
-  ],
+  'host.rpc.invalidInput': ['桌面 RPC 请求参数无效。', 'The desktop RPC request input is invalid.'],
   'host.rpc.invalidOutput': [
     '桌面 RPC 返回结果无效。',
     'The desktop RPC response payload is invalid.',

@@ -28,10 +28,7 @@ export type RpcOutput<
   TMethod extends RpcMethodName<TContract>,
 > = z.infer<TContract[TMethod]['output']>;
 
-export function defineRpcProcedure<
-  TInput extends z.ZodType,
-  TOutput extends z.ZodType,
->(procedure: {
+export function defineRpcProcedure<TInput extends z.ZodType, TOutput extends z.ZodType>(procedure: {
   readonly channel: string;
   readonly input: TInput;
   readonly output: TOutput;

@@ -22,7 +22,8 @@ import { type SoundTheme } from '@shared/desktop-ui-notifications';
 
 export function NotificationSettings() {
   const { t } = useUiTranslation('inspector');
-  const { notifications, updateNotifications, playTestSound, sendTestSystemNotification } = useUiNotifications();
+  const { notifications, updateNotifications, playTestSound, sendTestSystemNotification } =
+    useUiNotifications();
   const isDesktop = isDesktopUiNotificationsAvailable();
 
   const completionId = useId();

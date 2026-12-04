@@ -3,10 +3,7 @@
  * @implementation 优先 navigator.clipboard；在 Linux/Wayland 等场景被拒或不可用时通过桌面剪贴板适配器回退到宿主剪贴板；均不可用时抛错。
  * @updated 2026-12-03T22:24:00-06:00
  */
-import {
-  desktopClipboardClient,
-  isDesktopClipboardAvailable,
-} from '@/desktop-rpc/clipboard';
+import { desktopClipboardClient, isDesktopClipboardAvailable } from '@/desktop-rpc/clipboard';
 
 export type ClipboardWriteResult = { via: 'navigator' | 'desktop' };
 

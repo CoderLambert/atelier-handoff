@@ -41,8 +41,7 @@ export const desktopRpcMethods = Object.freeze(
 
 export function isDesktopRpcMethod(method: unknown): method is DesktopRpcMethod {
   return (
-    typeof method === 'string' &&
-    Object.prototype.hasOwnProperty.call(desktopRpcContract, method)
+    typeof method === 'string' && Object.prototype.hasOwnProperty.call(desktopRpcContract, method)
   );
 }
 
@@ -77,8 +76,5 @@ export { clipboardRpcContract, type ClipboardRpcContract } from './clipboard.js'
 export { filesRpcContract, type FilesRpcContract } from './files.js';
 export { gitRpcContract, type GitRpcContract } from './git.js';
 export { uiLanguageRpcContract, type UiLanguageRpcContract } from './ui-language.js';
-export {
-  uiNotificationsRpcContract,
-  type UiNotificationsRpcContract,
-} from './ui-notifications.js';
+export { uiNotificationsRpcContract, type UiNotificationsRpcContract } from './ui-notifications.js';
 export { uiThemeRpcContract, type UiThemeRpcContract } from './ui-theme.js';

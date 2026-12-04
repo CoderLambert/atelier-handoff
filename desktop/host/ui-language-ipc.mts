@@ -23,11 +23,7 @@ export function bindUiLanguage(
     isStopping,
     handlers: {
       'uiLanguage.get': () => preferences.get(),
-      'uiLanguage.set': async (locale, ctx) => {
-        const result = await preferences.set(locale, ctx.assertCurrentConnection);
-        ctx.assertCurrentConnection();
-        return result;
-      },
+      'uiLanguage.set': (locale, ctx) => preferences.set(locale, ctx.assertCurrentConnection),
     },
   });
   return unbind;

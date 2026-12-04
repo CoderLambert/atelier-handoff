@@ -149,7 +149,9 @@ export function ShortcutHost({
         !input.altKey &&
         !input.shiftKey &&
         event.target instanceof Element &&
-        event.target.closest('[data-shortcut-surface="switcher"], [data-shortcut-surface="quick-actions"]')
+        event.target.closest(
+          '[data-shortcut-surface="switcher"], [data-shortcut-surface="quick-actions"]',
+        )
       ) {
         // The switcher owns the first key. Keep its held repeats from reaching the new focus.
         keyGuard.consume(input.code);
