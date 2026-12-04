@@ -10,7 +10,7 @@
 @import './features/inspector/tools/detail.css';
 @import './app/workspace/workspace.css';
 @import './features/inspector/overlays.css';
-@import './components/file-preview.css';
+@import './components/preview/file.css';
 @import './components/theme-picker.css';
 @import './app/browser/browser.css';
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);

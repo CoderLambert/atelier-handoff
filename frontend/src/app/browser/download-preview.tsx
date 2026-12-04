@@ -11,7 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
 
-const FilePreview = lazy(() => import('@/components/file-preview'));
+const FilePreview = lazy(() => import('@/components/preview/file'));
 
 export type BrowserDownloadPreviewState =
   | { kind: 'loading' }

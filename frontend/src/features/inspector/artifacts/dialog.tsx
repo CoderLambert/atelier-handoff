@@ -21,7 +21,7 @@ import type { ArtifactFileActionsState } from '@/use-query/artifacts/use-artifac
 import { ArtifactFileActions } from './file-actions';
 import { ErrorNotice, Loading, errorMessage, formatBytes, formatDate } from '../shared';
 
-const FilePreview = lazy(() => import('@/components/file-preview'));
+const FilePreview = lazy(() => import('@/components/preview/file'));
 
 export default function ArtifactDialog({
   artifact,

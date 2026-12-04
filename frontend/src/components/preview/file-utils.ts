@@ -35,7 +35,7 @@ export function previewRegistry() {
       id: 'atelier.spreadsheet',
       name: t('preview.spreadsheetPlugin'),
       match: (file) => file.fileType === 'xlsx' || file.fileType === 'xls',
-      load: () => import('./spreadsheet-preview'),
+      load: () => import('./spreadsheet'),
     },
   ]);
 }

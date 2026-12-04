@@ -12,7 +12,7 @@ import {
   type FileInfo,
 } from '@lamberl-lee/file-preview';
 import { documentPreviewBytes } from '@shared/document-attachments';
-import { Button } from './ui/button';
+import { Button } from '../ui/button';
 import {
   Select,
   SelectContent,
@@ -20,12 +20,12 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from './ui/select';
+} from '../ui/select';
 import type {
   SpreadsheetErrorCode,
   SpreadsheetSheet,
   SpreadsheetWorkerResponse,
-} from './spreadsheet-preview.worker';
+} from './spreadsheet.worker';
 import {
   columnLabel,
   isRecord,
@@ -34,7 +34,7 @@ import {
   workerErrorKeys,
   type PreviewState,
   type SpreadsheetMessageKey,
-} from './spreadsheet-preview-utils';
+} from './spreadsheet-utils';
 
 const MAX_FILE_BYTES = documentPreviewBytes;
 const LOAD_TIMEOUT_MS = 15_000;
@@ -96,7 +96,7 @@ export default function SpreadsheetPreview({
         fail('spreadsheet.tooLarge');
         return;
       }
-      worker = new Worker(new URL('./spreadsheet-preview.worker.ts', import.meta.url), {
+      worker = new Worker(new URL('./spreadsheet.worker.ts', import.meta.url), {
         type: 'module',
         name: 'spreadsheet-preview',
       });

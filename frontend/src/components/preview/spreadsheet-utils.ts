@@ -8,7 +8,7 @@ import type {
   SpreadsheetErrorCode,
   SpreadsheetSheet,
   SpreadsheetWorkerResponse,
-} from './spreadsheet-preview.worker';
+} from './spreadsheet.worker';
 
 export const workerErrorKeys = {
   tooLarge: 'spreadsheet.tooLarge',

@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
-const FilePreview = lazy(() => import('@/components/file-preview'));
+const FilePreview = lazy(() => import('@/components/preview/file'));
 
 export function ContextPicker({
   projectId,
