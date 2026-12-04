@@ -16,6 +16,7 @@ import {
   browserExtensionsRpcContract,
   channelsRpcContract,
   clipboardRpcContract,
+  desktopRpcEventNames,
   desktopRpcMethods,
   filesRpcContract,
   gitRpcContract,
@@ -463,4 +464,48 @@ test('Phase 3 contracts (git 23, channels 8, browserExtensions 1) enforce Zod sc
   unbind();
   assert.equal(handlers.size, 0);
   assert.equal(removed.length, 3);
+});
+
+test('createDesktopRpcBridge enforces event whitelist, validates payloads, and unsubscribes idempotently', () => {
+  assert.equal(desktopRpcEventNames.length, 4);
+
+  const listeners = new Map<string, (payload: unknown) => void>();
+  let unsubCount = 0;
+
+  const bridge = createDesktopRpcBridge(
+    async () => undefined,
+    (channel, listener) => {
+      listeners.set(channel, listener);
+      return () => {
+        unsubCount++;
+        listeners.delete(channel);
+      };
+    },
+  );
+
+  assert.ok(bridge.subscribe);
+
+  // Unknown & prototype-property events rejected before subscribing.
+  assert.throws(() => bridge.subscribe!('unknown.event', () => undefined), /Unknown desktop RPC event/);
+  assert.throws(() => bridge.subscribe!('toString', () => undefined), /Unknown desktop RPC event/);
+
+  // Valid subscription filters malformed payloads and forwards valid ones.
+  const received: unknown[] = [];
+  const unsubscribe = bridge.subscribe('shortcuts.command', (payload) => {
+    received.push(payload);
+  });
+
+  const emit = listeners.get('atelier-shortcuts:command');
+  assert.ok(emit);
+  emit({ invalid: true });
+  assert.equal(received.length, 0);
+
+  emit({ revision: 'rev-1', commandId: 'navigation.back' });
+  assert.deepEqual(received, [{ revision: 'rev-1', commandId: 'navigation.back' }]);
+
+  // Idempotent unsubscribe.
+  unsubscribe();
+  unsubscribe();
+  assert.equal(unsubCount, 1);
+  assert.equal(listeners.size, 0);
 });

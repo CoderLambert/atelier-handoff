@@ -11,6 +11,8 @@ import {
   callDesktopRpc,
   DesktopRpcUnavailableError,
   isDesktopRpcAvailable,
+  isDesktopRpcEventsAvailable,
+  subscribeDesktopRpcEvent,
   tryCallDesktopRpc,
 } from './client';
 import {
@@ -353,6 +355,55 @@ test('Phase 3 frontend adapters (git, channels, browserExtensions) route RPC and
         projectId: '11111111-1111-4111-8111-111111111111',
       });
       assert.equal(ext?.version, '2.1.2');
+    },
+  );
+});
+
+test('Phase 4 typed event subscriptions validate payloads and degrade safely in pure Web mode', async () => {
+  // Pure Web mode returns no-op unsubscribe.
+  await withWindow({}, () => {
+    assert.equal(isDesktopRpcEventsAvailable(), false);
+    const unsub = subscribeDesktopRpcEvent('shortcuts.command', () => {
+      throw new Error('should not fire in Web mode');
+    });
+    unsub();
+  });
+
+  // Desktop mode delivers validated events and filters malformed ones.
+  let handler: ((payload: unknown) => void) | undefined;
+  let unsubCalls = 0;
+  await withWindow(
+    {
+      atelierRpc: {
+        invoke: async () => undefined,
+        subscribe: (_event, listener) => {
+          handler = listener;
+          return () => {
+            unsubCalls++;
+            handler = undefined;
+          };
+        },
+      },
+    },
+    () => {
+      assert.equal(isDesktopRpcEventsAvailable(), true);
+      const received: unknown[] = [];
+      const channels = resolveDesktopChannelsBridge();
+      assert.ok(channels);
+      const unsub = channels.onStatusChanged((status) => received.push(status));
+      assert.ok(handler);
+      handler({ bad: 'payload' });
+      assert.equal(received.length, 0);
+      handler({
+        channel: 'telegram',
+        state: 'connected',
+        botUsername: 'atelier_bot',
+        error: null,
+        updatedAt: '2026-12-03T22:00:00.000Z',
+      });
+      assert.equal(received.length, 1);
+      unsub();
+      assert.equal(unsubCalls, 1);
     },
   );
 });

@@ -1,10 +1,15 @@
 /**
  * @file 封装外部消息通道域的前端传输适配器。
- * @implementation 8 条请求-响应操作优先走 Typed RPC，2 条主进程事件推送委托既有事件订阅通道，纯 Web 模式返回 undefined。
- * @updated 2026-12-03T22:32:00-06:00
+ * @implementation 8 条请求-响应操作优先走 Typed RPC，2 条主进程事件推送优先走类型化事件订阅并兼容旧 window.atelierChannels。
+ * @updated 2026-12-03T22:39:00-06:00
  */
 import type { DesktopChannelsBridge } from '@shared/channels';
-import { callDesktopRpc, isDesktopRpcAvailable } from './client';
+import {
+  callDesktopRpc,
+  isDesktopRpcAvailable,
+  isDesktopRpcEventsAvailable,
+  subscribeDesktopRpcEvent,
+} from './client';
 
 function legacyBridge(): DesktopChannelsBridge | undefined {
   return typeof window !== 'undefined' ? window.atelierChannels : undefined;
@@ -19,9 +24,14 @@ const rpcChannelsBridge: DesktopChannelsBridge = {
   rejectPairing: (input) => callDesktopRpc('channels.rejectPairing', input),
   unbind: (input) => callDesktopRpc('channels.unbind', input),
   setSession: (input) => callDesktopRpc('channels.setSession', input),
-  onStatusChanged: (callback) => legacyBridge()?.onStatusChanged(callback) ?? (() => undefined),
+  onStatusChanged: (callback) =>
+    isDesktopRpcEventsAvailable()
+      ? subscribeDesktopRpcEvent('channels.statusChanged', callback)
+      : (legacyBridge()?.onStatusChanged(callback) ?? (() => undefined)),
   onPairingRequested: (callback) =>
-    legacyBridge()?.onPairingRequested(callback) ?? (() => undefined),
+    isDesktopRpcEventsAvailable()
+      ? subscribeDesktopRpcEvent('channels.pairingRequested', callback)
+      : (legacyBridge()?.onPairingRequested(callback) ?? (() => undefined)),
 };
 
 export function isDesktopChannelsAvailable(): boolean {

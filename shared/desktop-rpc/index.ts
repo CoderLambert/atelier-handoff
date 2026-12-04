@@ -1,7 +1,7 @@
 /**
- * @file 静态聚合所有桌面端 Typed RPC 域契约并导出方法白名单。
- * @implementation 单源汇总已迁移域的声明式契约，向 preload、主进程与前端提供一致的方法名和入参出参类型推导。
- * @updated 2026-12-03T22:29:00-06:00
+ * @file 静态聚合所有桌面端 Typed RPC 域契约与类型化事件并导出白名单。
+ * @implementation 单源汇总已迁移域的声明式契约及 4 条推送事件，向 preload、主进程与前端提供一致的类型推导。
+ * @updated 2026-12-03T22:38:00-06:00
  */
 import type { RpcInput, RpcMethodName, RpcOutput } from './types.js';
 import { browserExtensionsRpcContract } from './browser-extensions.js';
@@ -47,14 +47,27 @@ export function isDesktopRpcMethod(method: unknown): method is DesktopRpcMethod 
 }
 
 export {
+  defineRpcEvent,
   defineRpcProcedure,
   type DesktopRpcBridge,
   type RpcContract,
+  type RpcEvent,
+  type RpcEventContract,
+  type RpcEventName,
+  type RpcEventPayload,
   type RpcInput,
   type RpcMethodName,
   type RpcOutput,
   type RpcProcedure,
 } from './types.js';
+export {
+  desktopRpcEventNames,
+  desktopRpcEvents,
+  isDesktopRpcEvent,
+  type DesktopRpcEventContract,
+  type DesktopRpcEventName,
+  type DesktopRpcEventPayload,
+} from './events.js';
 export {
   browserExtensionsRpcContract,
   type BrowserExtensionsRpcContract,

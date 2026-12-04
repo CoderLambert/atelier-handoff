@@ -1,7 +1,7 @@
 /**
- * @file 定义桌面端声明式 Typed RPC 的核心契约类型与声明原语。
- * @implementation 基于 Zod schema 声明单条 RPC 过程并推导方法名、入参、出参及预加载窄桥接类型，保持纯声明零运行时副作用。
- * @updated 2026-12-03T22:06:00-06:00
+ * @file 定义桌面端声明式 Typed RPC 与类型化事件订阅的核心契约类型及原语。
+ * @implementation 基于 Zod schema 声明请求-响应过程与主进程推送事件，并推导方法名、事件名、入参出参及预加载窄桥接类型。
+ * @updated 2026-12-03T22:38:00-06:00
  */
 import type { z } from 'zod';
 
@@ -39,6 +39,28 @@ export function defineRpcProcedure<
   return Object.freeze({ ...procedure });
 }
 
+export interface RpcEvent<TPayload extends z.ZodType = z.ZodType> {
+  readonly channel: string;
+  readonly payload: TPayload;
+}
+
+export type RpcEventContract = Readonly<Record<string, RpcEvent>>;
+
+export type RpcEventName<TContract extends RpcEventContract> = keyof TContract & string;
+
+export type RpcEventPayload<
+  TContract extends RpcEventContract,
+  TEvent extends RpcEventName<TContract>,
+> = z.infer<TContract[TEvent]['payload']>;
+
+export function defineRpcEvent<TPayload extends z.ZodType>(event: {
+  readonly channel: string;
+  readonly payload: TPayload;
+}): RpcEvent<TPayload> {
+  return Object.freeze({ ...event });
+}
+
 export interface DesktopRpcBridge {
   invoke(method: string, input?: unknown): Promise<unknown>;
+  subscribe?(event: string, listener: (payload: unknown) => void): () => void;
 }
