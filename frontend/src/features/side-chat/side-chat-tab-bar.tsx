@@ -6,14 +6,14 @@
 import { useRef, type RefObject } from 'react';
 import { History, Plus, X } from 'lucide-react';
 import type { SideChatInfo } from '@shared/side-chat';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { TabsList, TabsTrigger } from '@/components/ui/tabs';
+} from '@components/ui/dropdown-menu';
+import { TabsList, TabsTrigger } from '@components/ui/tabs';
 import { useUiTranslation } from '@/i18n';
 import { useSideChatTitle } from './use-side-chat-title';
 

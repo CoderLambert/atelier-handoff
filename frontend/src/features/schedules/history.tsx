@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ScheduledTaskRun, ScheduleExecutorKind } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 
 type RunFilter = 'all' | 'changed' | 'failed';

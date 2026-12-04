@@ -8,7 +8,7 @@ import { AnimatePresence, LayoutGroup } from 'motion/react';
 import * as m from 'motion/react-m';
 import { FolderOpen, RotateCcw } from 'lucide-react';
 import type { RunStatus, Session } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import {
   clearSidebarFilters,
@@ -17,7 +17,7 @@ import {
   sortProjectGroups,
   sortSessionNodes,
   type DropPosition,
-} from '@/features/sidebar/sidebar-preferences';
+} from '@features/sidebar';
 import { useRuns } from '@/use-query/runs/use-runs';
 import {
   buildFlatSessionTree,

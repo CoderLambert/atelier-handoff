@@ -5,7 +5,7 @@
  */
 import { memo } from 'react';
 import { FolderOpen, Settings } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { SidebarNavItem } from '../navigation-registry';
 import type { View } from '../store';

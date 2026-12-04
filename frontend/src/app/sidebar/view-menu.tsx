@@ -17,7 +17,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,7 +28,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
 import {
   clearSidebarFilters,
@@ -48,7 +48,7 @@ import {
   type SidebarPreferences,
   type SidebarProjectSort,
   type SidebarSessionSort,
-} from '@/features/sidebar/sidebar-preferences';
+} from '@features/sidebar';
 
 function OptionCheck({ checked }: { checked: boolean }) {
   return (

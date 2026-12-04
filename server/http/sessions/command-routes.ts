@@ -6,15 +6,15 @@
 import { z } from 'zod';
 import { planDecisionSchema, planModeInputSchema } from '#shared/session-commands.js';
 import { AppError, type Session } from '#shared/types.js';
-import type { StartRun } from '#server/modules/runs/create-run.js';
+import type { StartRun } from '#server/modules/runs/index.js';
 import {
   decideLivePlan,
   livePlanRevision,
   livePlanTitle,
   stalePlan,
-} from '#server/modules/runs/live-plan-review.js';
-import { sessionMessageInput } from '#server/modules/runs/message-input.js';
-import { changeSessionPlanMode, requireSessionPlan } from '#server/modules/runs/session-plan-mode.js';
+} from '#server/modules/runs/index.js';
+import { sessionMessageInput } from '#server/modules/runs/index.js';
+import { changeSessionPlanMode, requireSessionPlan } from '#server/modules/runs/index.js';
 import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json } from '../response.js';

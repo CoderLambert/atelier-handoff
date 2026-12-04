@@ -4,7 +4,7 @@
  * @updated 2026-12-03T23:35:00-06:00
  */
 import type { Project, Run, RunStatus, Session } from '@shared/types';
-import type { DropPosition, SidebarPreferences } from '@/features/sidebar/sidebar-preferences';
+import type { DropPosition, SidebarPreferences } from '@features/sidebar';
 import type { SessionAction } from './session-menu';
 import type { ActiveSessionDrag } from './session-row';
 

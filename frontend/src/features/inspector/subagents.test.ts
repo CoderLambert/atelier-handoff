@@ -257,8 +257,8 @@ test(
         import React from 'react';
         import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-        import { Conversation } from '@/features/chat/conversation';
-        import { RunTrace } from '@/features/inspector/run-trace';
+        import { Conversation } from '@features/chat/conversation';
+        import { RunTrace } from '@features/inspector/run-trace';
         import { useRunEvents, keys } from '@/app/events';
         const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
         const root = createRoot(document.getElementById('app'));

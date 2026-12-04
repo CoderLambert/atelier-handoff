@@ -16,15 +16,15 @@ import {
 } from 'lucide-react';
 import type { Project } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-} from '@/components/ui/dropdown-menu';
-import { SessionDeletionStatusIndicator } from '@/features/session-deletion/session-deletion-status-indicator';
+} from '@components/ui/dropdown-menu';
+import { SessionDeletionStatusIndicator } from '@features/session-deletion';
 import { useUiTranslation } from '@/i18n';
 import { WorkspaceSessionBranch } from './session-header';
 

@@ -5,8 +5,8 @@
  */
 import { useId, useState } from 'react';
 import { useUiTranslation } from '@/i18n';
-import { Badge } from '@/components/ui/badge';
-import { Switch } from '@/components/ui/switch';
+import { Badge } from '@components/ui/badge';
+import { Switch } from '@components/ui/switch';
 import { useSkillInheritance } from '@/use-query/skill-inheritance/use-skill-inheritance';
 import { useUpdateSkillInheritance } from '@/use-query/skill-inheritance/use-update-skill-inheritance';
 import {
@@ -17,7 +17,7 @@ import {
   SkillPolicySelect,
 } from './controls';
 import './inheritance.css';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 
 export function GlobalSkillInheritance() {
   const { t } = useUiTranslation('extensions');

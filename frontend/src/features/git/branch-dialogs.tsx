@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import { AlertTriangle, GitBranch, Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -13,10 +13,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
 import { resolveDesktopGitBridge as getDesktopGitBridge } from '@/desktop-rpc/git';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 
 // Git 分支名称合法性校验规则
 const INVALID_BRANCH_CHARS = /[~^:?*\[\\ ]|@{|\.\.|\/\/|^[/.]|[/.]\z|\.lock$/;

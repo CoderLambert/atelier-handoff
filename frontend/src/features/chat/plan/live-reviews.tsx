@@ -11,10 +11,10 @@ import {
   type LivePlanDecision,
   type LivePlanRevisionSummary,
 } from '@shared/session-commands';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
-import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
+import { Field, FieldError, FieldLabel } from '@components/ui/field';
+import { Textarea } from '@components/ui/textarea';
 import { useUiTranslation } from '@/i18n';
 import { useDecidePlan } from '@/use-query/sessions/use-decide-plan';
 import type { OpenPlanPreview } from './preview-target';

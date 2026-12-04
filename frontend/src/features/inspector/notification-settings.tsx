@@ -5,8 +5,8 @@
  */
 import { useId } from 'react';
 import { BellRing, Volume2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
+import { Button } from '@components/ui/button';
+import { Switch } from '@components/ui/switch';
 import {
   Select,
   SelectContent,
@@ -14,7 +14,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
 import { isDesktopUiNotificationsAvailable } from '@/desktop-rpc/ui-notifications';
 import { useUiNotifications } from '@/notifications';

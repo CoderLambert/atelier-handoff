@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { ChevronDown, Columns2, FileCode2, List } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { loadCodeHighlighter, type HighlightResult } from '@atelier/markdown';
 import { useUiTranslation } from '@/i18n';
 import {

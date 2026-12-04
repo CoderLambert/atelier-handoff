@@ -5,7 +5,7 @@
  */
 import { useUiTranslation } from '@/i18n';
 import { useId, useMemo, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -13,7 +13,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import type { ToolCall } from '@shared/types';
 import { isReadImageOutput } from '@shared/tool-output-image';
 import { Download } from 'lucide-react';

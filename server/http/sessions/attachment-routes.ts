@@ -12,7 +12,7 @@ import { isDocumentAttachmentMime } from '#shared/document-attachments.js';
 import { AppError } from '#shared/errors.js';
 import type { FileRecords } from '#server/infra/attachments/artifacts.js';
 import { prepareDocumentView } from '#server/infra/attachments/document-reader.js';
-import type { SessionAttachments } from '#server/modules/sessions/attachments.js';
+import type { SessionAttachments } from '#server/modules/sessions/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';

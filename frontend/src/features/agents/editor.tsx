@@ -3,12 +3,12 @@
  * @implementation 管理配置草稿、依赖刷新和版本冲突，在保存前重新检查依赖，并处理放弃更改确认。
  * @updated 2026-11-27T22:35:00+08:00
  */
-import { OptionsSelect } from '@/components/options-select';
+import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import type { AgentCard, AgentConfig } from '@shared/types';
 import { Plus, RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { messageOf, useExtensions } from '@features/extensions';
 import { useFetchFreshExtensions } from '@/use-query/extensions/use-extensions';
 import { useAgents, useFetchFreshAgents } from '@/use-query/agents/use-agents';
@@ -23,8 +23,8 @@ import {
 } from './api';
 import { AgentDialog, AgentProblems } from './components';
 import { AgentDependencies } from './dependencies';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@components/ui/input';
+import { Textarea } from '@components/ui/textarea';
 
 export function AgentEditor({
   projectId,

@@ -5,7 +5,7 @@
  */
 import { useId } from 'react';
 import { Check, FolderOpen } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -13,9 +13,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+} from '@components/ui/dialog';
+import { Field, FieldError, FieldLabel } from '@components/ui/field';
+import { Input } from '@components/ui/input';
 import { useUiTranslation } from '@/i18n';
 import type { Project } from '@shared/types';
 import { useGitRepositoryPicker } from './hooks/use-git-repository-picker';

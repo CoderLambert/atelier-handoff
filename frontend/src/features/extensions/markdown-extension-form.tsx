@@ -4,7 +4,7 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Switch } from '@/components/ui/switch';
+import { Switch } from '@components/ui/switch';
 import { useUiTranslation } from '@/i18n';
 import { ApiError } from '@/api/client';
 import {
@@ -24,8 +24,8 @@ import {
 } from './api';
 import { ActionButton, ErrorMessage, FeatureDialog, Field, MarkdownPreview } from './components';
 import { parseExtensionPayload } from './validation';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@components/ui/input';
+import { Textarea } from '@components/ui/textarea';
 
 export function deriveMarkdownExtensionName(filename: string): string {
   const stem = filename.replace(/\.(md|markdown)$/i, '').toLowerCase();

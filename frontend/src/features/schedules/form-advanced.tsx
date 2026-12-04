@@ -12,14 +12,14 @@ import type {
   ScheduleOverlapPolicy,
 } from '@shared/types';
 import { reasoningEfforts } from '@shared/types';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
 
 const DEFAULT_OPTION = '__default__';

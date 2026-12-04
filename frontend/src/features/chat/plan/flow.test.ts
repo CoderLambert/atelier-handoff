@@ -144,13 +144,13 @@ test(
         import {Provider} from 'react-redux';
         import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
         import {createMemoryHistory, createRootRoute, createRouter, RouterProvider} from '@tanstack/react-router';
-        import Chat from '@/features/chat';
+        import Chat from '@features/chat';
         import {store} from '@/app/store';
         import {readDraft, updateDraft, submitDraft} from '@/app/drafts';
         import {useWorkspacePanel} from '@/app/panels/use-workspace-panel';
         import {WorkspaceRightPanel} from '@/app/panels/workspace-right-panel';
         import {api} from '@/api/client';
-        import {commandError} from '@/features/chat/commands/errors';
+        import {commandError} from '@features/chat/commands/errors';
         import {useUiTranslation} from '@/i18n';
         import {useSessionSnapshot} from '@/use-query/sessions/use-session-snapshot';
         import {sessionKeys} from '@/use-query/sessions/keys';

@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, ChevronsDown, ChevronsUp, Copy, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Select,
   SelectContent,
@@ -13,7 +13,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
 import { useGitCommitDiff } from '@/use-query/git/use-git-commit-diff';
 import type { GitCommit } from '@shared/git-workbench';

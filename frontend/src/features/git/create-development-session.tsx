@@ -5,14 +5,14 @@
  */
 import { useId, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { translateError, useUiTranslation } from '@/i18n';
 import type { GitSessionWorkspace, DevelopmentCreate } from '@shared/git-workbench';
 import type { Session } from '@shared/types';
@@ -25,7 +25,7 @@ import {
   type GitBranch,
   type GitCheckoutMode,
 } from '@shared/git-workbench';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 
 interface DevelopmentFormProps {
   projectId: string;

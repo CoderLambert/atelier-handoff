@@ -4,8 +4,8 @@
  * @updated 2026-11-24T03:36:56+08:00
  */
 import { GitBranch, LockKeyhole } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
+import { Button } from '@components/ui/button';
+import { Switch } from '@components/ui/switch';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useGitFiles } from '@/use-query/git/use-git-files';
 import { useMarkRebuildable } from '@/use-query/git/use-mark-rebuildable';

@@ -16,10 +16,10 @@ import {
 } from 'react';
 import { Activity, FileDiff, FileText, FolderOpen, MessagesSquare } from 'lucide-react';
 import type { Run } from '@shared/types';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
-import type { QuoteGitCode } from '@/features/git/code-selection';
-import { ShortcutHost } from '@/features/shortcuts';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
+import type { QuoteGitCode } from '@features/git';
+import { ShortcutHost } from '@features/shortcuts';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useSessionSnapshot } from '@/use-query/sessions/use-session-snapshot';
 import { useUpgradeSessionAgent } from '@/use-query/sessions/use-upgrade-session-agent';
@@ -53,17 +53,19 @@ import { WorkspaceToolbar } from './toolbar';
 
 const NewSessionChat = lazy(() => import('../session/new-chat'));
 const SessionChat = lazy(() => import('../session/chat'));
-const ExtensionsPage = lazy(() => import('@/features/extensions'));
-const AgentsPage = lazy(() => import('@/features/agents'));
-const SchedulesPage = lazy(() => import('@/features/schedules'));
+const ExtensionsPage = lazy(() => import('@features/extensions'));
+const AgentsPage = lazy(() => import('@features/agents'));
+const SchedulesPage = lazy(() => import('@features/schedules'));
 
 const RunTrace = lazy(() =>
-  import('@/features/inspector').then(({ RunTrace }) => ({ default: RunTrace })),
+  import('@features/inspector').then(({ RunTrace }) => ({ default: RunTrace })),
 );
 const Collections = lazy(() =>
-  import('@/features/inspector').then(({ Collections }) => ({ default: Collections })),
+  import('@features/inspector').then(({ Collections }) => ({ default: Collections })),
 );
-const Settings = lazy(() => import('@/features/inspector/settings/page'));
+const Settings = lazy(() =>
+  import('@features/inspector').then(({ SettingsPage }) => ({ default: SettingsPage })),
+);
 
 const sectionNames = {
   runs: 'section.runs',

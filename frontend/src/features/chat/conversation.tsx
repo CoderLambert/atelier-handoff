@@ -16,8 +16,8 @@ import {
 import { ArrowDown, Sparkles } from 'lucide-react';
 import type { Permission, ToolCall } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import { Button } from '@/components/ui/button';
-import { RunInspectorDialogs } from '@/features/inspector';
+import { Button } from '@components/ui/button';
+import { RunInspectorDialogs } from '@features/inspector';
 import { useUiTranslation } from '@/i18n';
 import { ChatWebLinkDialog, type ChatLinkOpener } from './chat-web-link-dialog';
 import { formatMessageTime } from './transcript/turn-parts';

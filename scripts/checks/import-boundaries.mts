@@ -187,6 +187,7 @@ const ROOT_FILE_ALLOWLIST: Readonly<
     markerDir: 'server/modules/channels/telegram',
     allowed: new Set([
       'deletion-participant.ts',
+      'index.ts',
       'mobile-approvals.ts',
       'queue-route.ts',
       'route-session.ts',
@@ -495,6 +496,12 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       if (!isTest(file) && /^\.\/(?:index(?:\.[cm]?[jt]sx?)?)?$/.test(cleanForPathGuard)) {
         errors.push(
           `${location}: intra-module barrel imports (./ or ./index) are forbidden; import the target file directly.`,
+        );
+      }
+      if (isFrontend(file) && /^@\/(?:features|components)\//.test(cleanForPathGuard)) {
+        const preferred = cleanForPathGuard.replace(/^@\//, '@');
+        errors.push(
+          `${location}: use canonical alias "${preferred}" instead of "@/features/*" or "@/components/*".`,
         );
       }
       if (!isTest(file) && inDirectory(file, 'shared/actions')) {

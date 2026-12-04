@@ -10,8 +10,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
-import { cn } from '@/components/ui/utils';
+} from '@components/ui/select';
+import { cn } from '@components/ui/utils';
 
 export type SelectOption<Value extends string = string> = {
   value: Value;

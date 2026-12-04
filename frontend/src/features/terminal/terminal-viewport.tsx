@@ -5,8 +5,8 @@
  */
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { TriangleAlert } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Button } from '@components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { useUiTranslation } from '@/i18n';
 import type { TerminalClientSession } from './terminal-client';
 import { terminalErrorMessage } from './terminal-errors';

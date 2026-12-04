@@ -4,7 +4,7 @@
  * @updated 2026-11-27T22:20:00+08:00
  */
 import { useId, useRef } from 'react';
-import { Switch } from '@/components/ui/switch';
+import { Switch } from '@components/ui/switch';
 import { useUiTranslation } from '@/i18n';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
 import { errorMessage } from '../shared';

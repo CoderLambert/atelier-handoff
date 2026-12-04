@@ -112,9 +112,9 @@ test(
         import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
         import { SessionManagementController } from '@/app/session/management-controller';
-        import { SideChatThreadSettings } from '@/features/side-chat/side-chat-thread-settings';
-        import { SessionDeletionStatusIndicator } from '@/features/session-deletion/session-deletion-status-indicator';
-        import { useSessionDeletionNavigation } from '@/features/session-deletion/hooks/use-session-deletion-navigation';
+        import { SideChatThreadSettings } from '@features/side-chat/side-chat-thread-settings';
+        import { SessionDeletionStatusIndicator } from '@features/session-deletion/session-deletion-status-indicator';
+        import { useSessionDeletionNavigation } from '@features/session-deletion/hooks/use-session-deletion-navigation';
         import { sideChatKeys } from '@/use-query/side-chats/keys';
         import { useListSideChats } from '@/use-query/side-chats/use-list-side-chats';
         import { useBootstrap } from '@/use-query/workspace/use-bootstrap';

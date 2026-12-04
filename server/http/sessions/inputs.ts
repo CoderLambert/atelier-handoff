@@ -8,8 +8,8 @@ import { composerTextLimit, messageQuotesSchema } from '#shared/message-quotes.j
 import { composerReferencesSchema } from '#shared/composer-references.js';
 import { reasoningEfforts } from '#shared/types.js';
 import { extensionSelections } from '#server/infra/skills/extensions.js';
-import { gatewayModelId } from '#server/modules/gateway/models.js';
-import { executorSchema } from '#server/modules/runs/message-input.js';
+import { gatewayModelId } from '#server/modules/gateway/index.js';
+import { executorSchema } from '#server/modules/runs/index.js';
 
 const draftSchema = z
   .object({

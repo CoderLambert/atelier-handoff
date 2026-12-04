@@ -3,7 +3,7 @@
  * @implementation 加载绑定及扩展信息，维护可选择和编辑的绑定草稿，并提交保存。
  * @updated 2026-11-23T04:51:57+08:00
  */
-import { OptionsSelect } from '@/components/options-select';
+import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -19,8 +19,8 @@ import {
   newBinding,
   validateBindings,
 } from './model';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@components/ui/input';
+import { Textarea } from '@components/ui/textarea';
 
 export function SkillToolBindingsDialog({
   projectId,

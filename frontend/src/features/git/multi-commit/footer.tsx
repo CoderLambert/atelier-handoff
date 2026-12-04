@@ -5,7 +5,7 @@
  */
 import type { RefObject } from 'react';
 import { GitCommitHorizontal, LoaderCircle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { GitMultiCommitGroup, GitMultiCommitPreview, InventoryView } from './types';
 

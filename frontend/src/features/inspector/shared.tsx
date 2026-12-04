@@ -6,9 +6,9 @@
 import { useUiTranslation, getTranslator, getUiLocale, translateError } from '@/i18n';
 import type { ReactNode } from 'react';
 import { CircleAlert, FileText, LoaderCircle, type LucideIcon } from 'lucide-react';
-import { Badge, type BadgeProps } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
+import { Badge, type BadgeProps } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
 import type { Permission } from '@shared/types';
 import { formatBytes, formatDate, formatDuration } from '@/utils/format';
 

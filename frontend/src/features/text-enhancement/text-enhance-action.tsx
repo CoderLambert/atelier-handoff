@@ -5,7 +5,7 @@
  */
 import { useRef } from 'react';
 import { Loader2, Sparkles, Undo2, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
 import type { useTextEnhancement } from './use-text-enhancement';
 

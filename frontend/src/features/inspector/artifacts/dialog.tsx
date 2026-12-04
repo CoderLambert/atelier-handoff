@@ -6,22 +6,22 @@
 import { useUiTranslation } from '@/i18n';
 import { Maximize, Minimize, X } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
 import {
   Dialog,
   DialogClose,
   DialogContent,
   DialogDescription,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import type { Artifact } from '@shared/types';
 import { useArtifactContent } from '@/use-query/artifacts/use-artifact-content';
 import type { ArtifactFileActionsState } from '@/use-query/artifacts/use-artifact-file-actions';
 import { ArtifactFileActions } from './file-actions';
 import { ErrorNotice, Loading, errorMessage, formatBytes, formatDate } from '../shared';
 
-const FilePreview = lazy(() => import('@/components/preview/file'));
+const FilePreview = lazy(() => import('@components/preview/file'));
 
 export default function ArtifactDialog({
   artifact,

@@ -5,8 +5,8 @@
  */
 import { z } from 'zod';
 import { AppError, type Session } from '#shared/types.js';
-import type { QueueActions } from '#server/modules/message-queue/actions.js';
-import type { StartRun } from '#server/modules/runs/create-run.js';
+import type { QueueActions } from '#server/modules/message-queue/index.js';
+import type { StartRun } from '#server/modules/runs/index.js';
 import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json, page } from '../response.js';

@@ -34,7 +34,7 @@ test(
         import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
         import { uiI18n } from '@/i18n';
-        import { PublicImport } from '@/features/extensions/public-import';
+        import { PublicImport } from '@features/extensions/public-import';
         uiI18n.changeLanguage('en').then(() => createRoot(document.getElementById('app')).render(
           <QueryClientProvider client={new QueryClient()}>
             <PublicImport scope={{ type: 'global' }} kind="skill" onClose={() => {}} onSaved={() => {}} />

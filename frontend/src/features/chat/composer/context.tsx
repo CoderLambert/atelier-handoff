@@ -6,7 +6,7 @@
 import { File as FileIcon, Paperclip, Quote, X } from 'lucide-react';
 import { fileQuoteLocation, type MessageQuote } from '@shared/message-quotes';
 import type { Attachment } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { AttachmentPreview } from '../attachment-preview';
 

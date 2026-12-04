@@ -5,9 +5,9 @@
  */
 import { useId } from 'react';
 import { useUiTranslation } from '@/i18n';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
+import { Switch } from '@components/ui/switch';
 import {
   Select,
   SelectContent,
@@ -15,7 +15,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useRtkSettings } from '@/use-query/rtk-settings/use-rtk-settings';
 import { useUpdateRtkSettings } from '@/use-query/rtk-settings/use-update-rtk-settings';
 import { rtkProjectModeSchema } from '@shared/rtk-settings';

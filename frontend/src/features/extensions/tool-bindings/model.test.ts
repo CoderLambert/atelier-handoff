@@ -9,7 +9,7 @@ import type { Extension, SkillToolBinding } from '@shared/types';
 import { uiI18n } from '@/i18n';
 import { ApiError } from '@/api/client';
 import { extensionDetail, messageOf } from '../api';
-import { agentIssueMessage } from '@/features/agents/api';
+import { agentIssueMessage } from '@features/agents/api';
 import { mcpBindingIssue, newBinding, validateBindings } from './model';
 
 const mcp: Extract<Extension, { kind: 'mcp' }> = {

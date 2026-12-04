@@ -4,8 +4,8 @@
  * @updated 2026-11-28T18:00:00+08:00
  */
 import { textEnhancementRequest } from '#shared/text-enhancement.js';
-import type { GatewayService } from '../modules/gateway/service.js';
-import { createTextEnhancer } from '../modules/text-enhancement/service.js';
+import type { GatewayService } from '#server/modules/gateway/index.js';
+import { createTextEnhancer } from '#server/modules/text-enhancement/index.js';
 import { body } from './body.js';
 import { withClientDisconnect } from './disconnect.js';
 import { json } from './response.js';

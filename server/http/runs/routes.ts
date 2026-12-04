@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { bashControlSchema } from '#shared/bash-execution.js';
 import { AppError, activeStatuses } from '#shared/types.js';
 import { buildRunDiagnostics } from '#server/diagnostics.js';
-import type { RunControls } from '#server/modules/runs/controls.js';
+import type { RunControls } from '#server/modules/runs/index.js';
 import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json, page } from '../response.js';

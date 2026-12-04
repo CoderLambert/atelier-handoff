@@ -6,20 +6,20 @@
 import { useRef, useState } from 'react';
 import { ArchiveRestore } from 'lucide-react';
 import { ApiError } from '@/api/client';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useRestoreWorktree } from '@/use-query/sessions/use-restore-worktree';
 import type { GitSessionWorkspace } from '@shared/git-workbench';
 import type { Session } from '@shared/types';
 import './git.css';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 
 export function SessionWorktree({
   session,

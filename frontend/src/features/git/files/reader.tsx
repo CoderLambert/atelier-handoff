@@ -6,8 +6,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Code2, Copy, Eye, Link2, Quote, RefreshCw, Search, WrapText } from 'lucide-react';
 import '@atelier/markdown/style.css';
-import '@/components/preview/file.css';
-import { Button } from '@/components/ui/button';
+import '@components/preview/file.css';
+import { Button } from '@components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useGitFileContent } from '@/use-query/git/use-git-file-content';
 import { readGitCodeSelection, type QuoteGitCode } from '../code-selection';

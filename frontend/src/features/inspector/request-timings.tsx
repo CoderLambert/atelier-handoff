@@ -4,7 +4,7 @@
  * @updated 2026-11-27T02:58:23+08:00
  */
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { formatDate, formatDuration } from '@/utils/format';
 import type { RunRequestTiming } from '@shared/request-timing';

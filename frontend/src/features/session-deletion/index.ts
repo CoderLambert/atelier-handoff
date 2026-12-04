@@ -4,3 +4,6 @@
  * @updated 2026-12-04T08:58:00Z
  */
 export { SessionDeletionDialog } from './session-deletion-dialog';
+export * from './acceptance';
+export * from './hooks/use-session-deletion-navigation';
+export * from './session-deletion-status-indicator';

@@ -8,8 +8,8 @@ import { useDeferredValue, useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import type { Extension } from '@shared/types';
 import { Plus, RefreshCw, Store, Trash2 } from 'lucide-react';
-import { CatalogToolbar } from '@/components/catalog-toolbar';
-import { Switch } from '@/components/ui/switch';
+import { CatalogToolbar } from '@components/catalog-toolbar';
+import { Switch } from '@components/ui/switch';
 import {
   ActionButton,
   ErrorMessage,

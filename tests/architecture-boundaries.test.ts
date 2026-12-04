@@ -436,3 +436,10 @@ test('deep relative imports (../..) and intra-module barrel imports (./index) ar
   assert.equal(errors.filter((e) => e.includes('deep relative imports')).length, 2);
   assert.equal(errors.filter((e) => e.includes('intra-module barrel imports')).length, 2);
 });
+
+test('frontend canonical @features/* and @components/* aliases reject @/features/* and @/components/*', async () => {
+  const errors = await check({
+    'frontend/src/app/sample.tsx': `import { Foo } from '@/features/chat'; import { Bar } from '@/components/ui/button';`,
+  });
+  assert.equal(errors.filter((e) => e.includes('use canonical alias')).length, 2);
+});

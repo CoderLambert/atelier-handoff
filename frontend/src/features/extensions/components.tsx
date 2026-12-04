@@ -17,8 +17,8 @@ import {
   Terminal,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
 import type { ExtensionKind } from './api';
 import {
   Dialog,
@@ -26,7 +26,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { messageOf } from './api';
 
 const marketIcons = {

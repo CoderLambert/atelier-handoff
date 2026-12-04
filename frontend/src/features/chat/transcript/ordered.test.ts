@@ -238,7 +238,7 @@ test(
         contents: `
     import React from 'react'; import { createRoot } from 'react-dom/client';
     import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-    import { Conversation } from '@/features/chat/conversation';
+    import { Conversation } from '@features/chat/conversation';
     import { uiI18n } from '@/i18n';
     let snapshot = ${JSON.stringify(snapshot)};
     const root = createRoot(document.getElementById('app')); const client = new QueryClient();

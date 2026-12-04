@@ -6,18 +6,18 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, MessageSquare, Search } from 'lucide-react';
 import type { Project, Session } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
 import { sessionSwitchItems } from '../session/switcher-model';
 import './shortcuts.css';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 
 export function WorkspaceSessionSwitcher({
   open,

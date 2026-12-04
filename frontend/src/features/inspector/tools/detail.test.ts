@@ -494,7 +494,7 @@ test(
         contents: `
       import React from 'react';
       import { createRoot } from 'react-dom/client';
-      import { ToolDetail, ToolDetailBody, toolCallSummary } from '@/features/inspector/tools/detail';
+      import { ToolDetail, ToolDetailBody, toolCallSummary } from '@features/inspector/tools/detail';
       import { uiI18n } from '@/i18n';
       const root = createRoot(document.getElementById('app'));
       window.changeFixtureLanguage = (locale) => uiI18n.changeLanguage(locale);

@@ -4,10 +4,10 @@
  * @updated 2026-11-25T01:11:00+08:00
  */
 import { useId, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { useGitMultiCommitReview } from '../hooks/use-git-multi-commit-review';
-import { Textarea } from '@/components/ui/textarea';
+import { Textarea } from '@components/ui/textarea';
 
 export function GitMultiCommitConversation({
   review,

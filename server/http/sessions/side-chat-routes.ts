@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { developmentCreate } from '#shared/git-workbench.js';
 import { createSideChatSchema, updateSideChatSchema } from '#shared/side-chat.js';
-import type { SideChats } from '#server/modules/sessions/side-chats.js';
+import type { SideChats } from '#server/modules/sessions/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

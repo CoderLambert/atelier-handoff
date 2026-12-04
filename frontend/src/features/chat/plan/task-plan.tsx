@@ -6,7 +6,7 @@
 import { useId, useState } from 'react';
 import { Check, ChevronDown, Circle, CircleDot, ListChecks } from 'lucide-react';
 import type { Step } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 
 const statuses = {

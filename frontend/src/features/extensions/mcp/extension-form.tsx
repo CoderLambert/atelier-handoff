@@ -4,8 +4,8 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { OptionsSelect } from '@/components/options-select';
-import { Switch } from '@/components/ui/switch';
+import { OptionsSelect } from '@components/options-select';
+import { Switch } from '@components/ui/switch';
 import { useUiTranslation } from '@/i18n';
 import {
   EXTENSION_COMMAND_MAX,
@@ -33,8 +33,8 @@ import { extensionDetail } from '../api';
 import { ActionButton, ErrorMessage, FeatureDialog, Field } from '../components';
 import { mcpChatOptions } from './sharing';
 import { parseExtensionPayload, parseJsonStringArray } from '../validation';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@components/ui/input';
+import { Textarea } from '@components/ui/textarea';
 
 export function McpExtensionForm({
   projectId,

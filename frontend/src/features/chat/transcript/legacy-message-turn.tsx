@@ -4,7 +4,7 @@
  * @updated 2026-11-27T19:30:00+08:00
  */
 import { memo } from 'react';
-import { cn } from '@/components/ui/utils';
+import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import {
   ChatApproval,

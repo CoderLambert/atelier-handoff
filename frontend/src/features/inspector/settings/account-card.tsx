@@ -6,7 +6,7 @@
 import { useRef } from 'react';
 import { ExternalLink, ShieldCheck } from 'lucide-react';
 import type { ConfigInfo } from '@/api/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { useGatewayLogin } from '@/use-query/settings/use-gateway-login';
 import { errorMessage } from '../shared';

@@ -6,8 +6,8 @@
 import { ChevronRight } from 'lucide-react';
 import { useId, useRef, type ReactNode } from 'react';
 import { cacheHitRatio, contextStats, type ContextUsage } from '@shared/context-usage';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Button } from '@components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { useUiTranslation } from '@/i18n';
 
 const categoryEntries = [

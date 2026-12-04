@@ -13,7 +13,7 @@ import {
   publicExtension,
   publicPreviewEntries,
   type ExtensionServiceOptions,
-} from '#server/modules/extensions/service.js';
+} from '#server/modules/extensions/index.js';
 import { searchSkillHub } from '#server/infra/skills/skillhub.js';
 import { body } from '../body.js';
 import { json } from '../response.js';

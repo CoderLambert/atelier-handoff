@@ -5,14 +5,14 @@
  */
 import { useRef, useState } from 'react';
 import { ChevronDown, GitCommitHorizontal, LoaderCircle, Sparkles, Trash2, X } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@components/ui/dropdown-menu';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useAbandonMultiCommit } from '@/use-query/git/use-abandon-multi-commit';
 import { useDiscardGitFiles } from '@/use-query/git/use-discard-git-files';

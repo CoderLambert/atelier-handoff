@@ -10,14 +10,14 @@ import type { Session } from '@shared/types';
 import { readDraft, updateDraft } from '@/app/drafts';
 import SessionChat from '@/app/session/chat';
 import { store, useWorkspace } from '@/app/store';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { appendInlineQuote } from '@features/chat';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useSessionSnapshot } from '@/use-query/sessions/use-session-snapshot';
@@ -28,7 +28,7 @@ import { useSideChatTitle } from './use-side-chat-title';
 import type { SideChatPanelProps } from './types';
 
 const RunTrace = lazy(() =>
-  import('@/features/inspector').then(({ RunTrace }) => ({ default: RunTrace })),
+  import('@features/inspector').then(({ RunTrace }) => ({ default: RunTrace })),
 );
 
 export function SideChatThread({

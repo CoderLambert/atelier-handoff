@@ -20,10 +20,10 @@ import {
   type ChannelStateSnapshot,
   type ChannelTestResult,
 } from '@shared/channels';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
+import { Input } from '@components/ui/input';
+import { Switch } from '@components/ui/switch';
 import { resolveDesktopChannelsBridge } from '@/desktop-rpc/channels';
 import { useUiTranslation } from '@/i18n';
 import { useChannelSessions } from '@/use-query/channels/use-channel-sessions';

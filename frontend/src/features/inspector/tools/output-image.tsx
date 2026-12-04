@@ -4,7 +4,7 @@
  * @updated 2026-11-29T04:17:00+08:00
  */
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { toolOutputImageUrl } from '@/use-query/tools/use-tool-output';
 

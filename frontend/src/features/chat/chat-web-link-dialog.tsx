@@ -7,7 +7,7 @@ import { useUiTranslation, translateError } from '@/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Globe } from 'lucide-react';
 import { desktopBrowserUrlSchema } from '@shared/desktop/browser';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -15,7 +15,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 
 export type ChatLinkOpener = (url: string, destination: 'internal' | 'external') => Promise<void>;
 

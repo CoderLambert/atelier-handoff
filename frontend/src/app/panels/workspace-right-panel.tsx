@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from 'react';
 import type { Snapshot } from '@/api/types';
-import type { SideChatPanelProps } from '@/features/side-chat/types';
+import type { SideChatPanelProps } from '@features/side-chat';
 import type { Project, Session } from '@shared/types';
 import type { GitPanelProps } from './git-panel';
 import type { PanelViewProps } from '@/panel-sdk';

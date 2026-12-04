@@ -32,8 +32,8 @@ test(
         import React, { useRef, useState } from 'react';
         import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-        import { TextEnhanceAction } from '@/features/text-enhancement/text-enhance-action';
-        import { useTextEnhancement } from '@/features/text-enhancement/use-text-enhancement';
+        import { TextEnhanceAction } from '@features/text-enhancement/text-enhance-action';
+        import { useTextEnhancement } from '@features/text-enhancement/use-text-enhancement';
 
         function Form() {
           const [target, setTarget] = useState('first-form');

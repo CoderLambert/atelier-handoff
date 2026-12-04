@@ -5,16 +5,16 @@
  */
 import { useRef, useState } from 'react';
 import type { Session } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { SessionDeletionDialog } from '@/features/session-deletion/session-deletion-dialog';
+} from '@components/ui/dialog';
+import { Input } from '@components/ui/input';
+import { SessionDeletionDialog } from '@features/session-deletion';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useUpdateSession } from '@/use-query/sessions/use-update-session';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';

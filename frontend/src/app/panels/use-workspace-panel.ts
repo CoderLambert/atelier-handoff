@@ -17,11 +17,11 @@ import type {
 import {
   readGitRepositoryPreference,
   rememberGitRepository,
-} from '@/features/git/repository-preference';
-import { planPreviewIdentity, type OpenPlanPreview } from '@/features/chat/plan/preview-target';
-import type { SideChatAnchorIntent } from '@/features/side-chat/types';
-import type { TerminalLaunchIntent } from '@/features/terminal';
-import { activateTerminalRuntime } from '@/features/terminal/terminal-client';
+} from '@features/git';
+import { planPreviewIdentity, type OpenPlanPreview } from '@features/chat';
+import type { SideChatAnchorIntent } from '@features/side-chat';
+import type { TerminalLaunchIntent } from '@features/terminal';
+import { activateTerminalRuntime } from '@features/terminal';
 import { useTerminalCapabilities } from '@/use-query/terminal/use-terminal-capabilities';
 import { actions, useAppDispatch, useWorkspace, type View } from '../store';
 import { resolveNextGitBoardRequest, type GitPanelRequest } from './git-board-request';

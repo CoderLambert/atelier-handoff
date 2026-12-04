@@ -6,14 +6,14 @@
 import type { RefObject } from 'react';
 import { MessagesSquare, PanelLeftClose, PanelLeftOpen, Plus, Search } from 'lucide-react';
 import type { Run, RunStatus } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
 import type { SessionSwitchItem } from '../session/switcher-model';
 import { CollapsedSessionMenuItems } from './collapsed-sessions';

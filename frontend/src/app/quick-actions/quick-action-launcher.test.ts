@@ -34,7 +34,7 @@ test(
           import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
           import { QuickActionLauncher } from '@/app/quick-actions/quick-action-launcher';
           import { createWorkspaceStore } from '@/app/store';
-          import { ShortcutHost, useShortcutCommandLabels } from '@/features/shortcuts';
+          import { ShortcutHost, useShortcutCommandLabels } from '@features/shortcuts';
           import { uiI18n } from '@/i18n';
 
           void uiI18n.changeLanguage('en');

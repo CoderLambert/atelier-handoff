@@ -5,7 +5,7 @@
  */
 import type { Ref } from 'react';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 
 export interface SideChatToggleProps {

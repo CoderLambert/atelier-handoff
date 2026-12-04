@@ -5,8 +5,8 @@
  */
 import { developmentCreate, developmentPreview } from '#shared/git-workbench.js';
 import type { Project } from '#shared/types.js';
-import type { DevelopmentWorktrees } from '#server/modules/git/development-worktrees.js';
-import { publicSession } from '#server/modules/sessions/forks.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
+import { publicSession } from '#server/modules/sessions/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';

@@ -67,7 +67,7 @@ test(
         import React, {useState} from 'react';
         import {createRoot} from 'react-dom/client';
         import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-        import {ModelPicker} from '@/features/chat/model-picker/model-picker';
+        import {ModelPicker} from '@features/chat/model-picker/model-picker';
         import {settingsKeys} from '@/use-query/settings/keys';
         const client = new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
         window.fixture = {switchSource() {client.setQueryData(settingsKeys.config, ${JSON.stringify(config('http://127.0.0.1:3002'))});}};

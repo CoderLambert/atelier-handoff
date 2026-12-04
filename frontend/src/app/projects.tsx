@@ -4,18 +4,18 @@
  * @updated 2026-11-20T02:00+08:00
  */
 import { FolderOpen, GitBranch } from 'lucide-react';
-import { useProjectSelection } from '@/features/projects/hooks/use-project-selection';
-import { Button } from '@/components/ui/button';
+import { useProjectSelection } from '@features/projects';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import type { Project } from '@shared/types';
 import { translateError, useUiTranslation } from '@/i18n';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 
 export function ProjectsDialog({
   open,

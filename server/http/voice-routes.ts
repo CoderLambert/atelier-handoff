@@ -4,7 +4,7 @@
  * @updated 2026-12-03T01:15:00-06:00
  */
 import { voiceTranscribeRequestSchema } from '#shared/voice.js';
-import { transcribeAudio } from '../modules/voice/transcribe.js';
+import { transcribeAudio } from '#server/modules/voice/index.js';
 import type { Store } from '../store.js';
 import { body } from './body.js';
 import { withClientDisconnect } from './disconnect.js';

@@ -1,3 +1,8 @@
+/**
+ * @file 提供智能体列表与编辑器复用的基础 UI 子组件。
+ * @implementation 封装字段标签、卡片分组与状态展示元素，供 agents 视图复用。
+ * @updated 2026-12-04T09:28:00Z
+ */
 import { useUiTranslation } from '@/i18n';
 import type { ReactNode } from 'react';
 import {
@@ -6,7 +11,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 
 export function AgentDialog({
   title,

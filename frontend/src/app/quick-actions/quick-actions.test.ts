@@ -12,7 +12,7 @@ import {
   shortcutPreferencesSchema,
 } from '@shared/shortcuts';
 import type { Project, RunEvent } from '@shared/types';
-import { evaluateQuickCommitIntent } from '@/features/git/hooks/use-git-quick-commit';
+import { evaluateQuickCommitIntent } from '@features/git/hooks/use-git-quick-commit';
 import { shouldAcceptLiveUiActionEvent } from '../events';
 import { resolveNextGitBoardRequest } from '../panels/git-board-request';
 import { actions, createWorkspaceStore } from '../store';

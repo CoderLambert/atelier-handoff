@@ -5,9 +5,9 @@
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
-import type { GatewayService } from '#server/modules/gateway/service.js';
-import type { CommitAnalysisSessions } from '#server/modules/git/commit-analysis-sessions.js';
-import type { DevelopmentWorktrees } from '#server/modules/git/development-worktrees.js';
+import type { GatewayService } from '#server/modules/gateway/index.js';
+import type { CommitAnalysisSessions } from '#server/modules/git/index.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import type { Store } from '#server/store.js';
 import type { RouteHandler } from '../types.js';
 import { postCommitPlan } from './commit-plan.js';

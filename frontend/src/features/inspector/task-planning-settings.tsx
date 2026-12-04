@@ -13,17 +13,17 @@ import {
   type TaskPlanningMode,
   type TaskPlanningSettings as Preferences,
 } from '@shared/task-planning';
-import { Button } from '@/components/ui/button';
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { Button } from '@components/ui/button';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@components/ui/field';
+import { Input } from '@components/ui/input';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
+} from '@components/ui/select';
+import { Textarea } from '@components/ui/textarea';
 import { useUiTranslation } from '@/i18n';
 import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
 import { useTaskPlanning } from '@/use-query/settings/use-task-planning';

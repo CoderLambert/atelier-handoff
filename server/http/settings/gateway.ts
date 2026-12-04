@@ -11,7 +11,7 @@ import {
   voiceSttConfigSchema,
   webSearchConfigSchema,
 } from '#shared/types.js';
-import type { GatewayService } from '#server/modules/gateway/service.js';
+import type { GatewayService } from '#server/modules/gateway/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import { GitCommitHorizontal, LoaderCircle, Sparkles } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { ApiError } from '@/api/client';
 import {
   Dialog,
@@ -13,16 +13,16 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
-import { cn } from '@/components/ui/utils';
+import { cn } from '@components/ui/utils';
 import { commitCredentialBlocksLocal } from '@shared/git-multi-commit';
 import { GitPatch } from '../diff';
 import { GitMultiCommitModelPicker } from './model-picker';
 import { GitMultiCommitConversation } from './conversation';
 import { GitMultiCommitEditor } from './editor';
 import type { useGitMultiCommitReview } from '../hooks/use-git-multi-commit-review';
-import { Textarea } from '@/components/ui/textarea';
+import { Textarea } from '@components/ui/textarea';
 
 export function GitMultiCommitDialog({
   review,

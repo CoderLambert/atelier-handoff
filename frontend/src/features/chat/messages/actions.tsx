@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, GitFork, MessageSquarePlus, Pencil, Quote, RotateCcw } from 'lucide-react';
 import { activeStatuses, type Message } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogClose,
@@ -18,14 +18,14 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import {
   hasMessageForkAnchor,
   rewindUnavailableReason,
   type CopyFeedback,
   type MessageDraftAction,
 } from './actions-model';
-import { Textarea } from '@/components/ui/textarea';
+import { Textarea } from '@components/ui/textarea';
 
 export {
   hasMessageForkAnchor,

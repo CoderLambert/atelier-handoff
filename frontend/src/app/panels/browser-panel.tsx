@@ -6,7 +6,7 @@
 import type { ReactNode } from 'react';
 import { Globe } from 'lucide-react';
 import { BrowserPreview } from '../browser/preview';
-import { PanelLayoutButtons } from '@/components/panel-layout-buttons';
+import { PanelLayoutButtons } from '@components/panel-layout-buttons';
 import { useUiTranslation } from '@/i18n';
 import type { PanelInstance, PanelViewProps, ProjectPanelTarget } from '@/panel-sdk';
 import { useBrowserPreview } from '@/use-query/browser/use-browser-preview';

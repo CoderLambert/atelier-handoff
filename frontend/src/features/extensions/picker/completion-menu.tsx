@@ -7,7 +7,7 @@ import { Fragment, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { AgentSessionInfo } from '@shared/types';
 import { ChevronRight, File, Folder } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { formatBytes } from '@/utils/format';
 import { messageOf } from '../api';

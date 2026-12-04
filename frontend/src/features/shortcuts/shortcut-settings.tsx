@@ -16,8 +16,8 @@ import {
   type ShortcutModifier,
   type ShortcutPreferences,
 } from '@shared/shortcuts';
-import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
+import { Button } from '@components/ui/button';
+import { Switch } from '@components/ui/switch';
 import { useUiTranslation } from '@/i18n';
 import { useShortcutPreferences } from '@/use-query/settings/use-shortcut-preferences';
 import { useUpdateShortcutPreferences } from '@/use-query/settings/use-update-shortcut-preferences';
@@ -25,7 +25,7 @@ import { useShortcutCommandLabels } from './commands';
 import { shortcutPlatform } from './shortcut-host';
 import { createShortcutKeyGuard } from './shortcut-interaction';
 import './shortcuts.css';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 
 const modifierCodes = new Set([
   'ControlLeft',

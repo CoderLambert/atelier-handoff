@@ -67,7 +67,11 @@ export function createSchedulesRuntime(options: {
       createRun: deps.createRun,
       sameSessionRunning: options.sameSessionRunning,
       isShuttingDown: options.isShuttingDown,
-      onTelegramNotify: deps.onTelegramNotify ?? ((n) => { telegramAlerts.enqueue(n); }),
+      onTelegramNotify:
+        deps.onTelegramNotify ??
+        ((n) => {
+          telegramAlerts.enqueue(n);
+        }),
     });
     rescheduleTasks = scheduler.reschedule;
     scheduler.start();
@@ -79,3 +83,7 @@ export function createSchedulesRuntime(options: {
   );
   return { service, mcpHost, attach, deletionParticipant, telegramAlerts };
 }
+export * from './script-generator.js';
+export type { ScheduleScheduler } from './scheduler.js';
+export type { ScheduleService } from './service.js';
+export type { ScheduleTelegramAlertQueue } from './telegram-alerts.js';

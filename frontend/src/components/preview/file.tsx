@@ -5,7 +5,7 @@
  */
 import { useUiTranslation, getTranslator } from '@/i18n';
 import { useMemo, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { Markdown } from '@atelier/markdown';
 import '@atelier/markdown/style.css';
 import { readMarkdownFrontmatter } from '../markdown-frontmatter';

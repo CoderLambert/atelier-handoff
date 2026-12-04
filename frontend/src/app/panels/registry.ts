@@ -12,10 +12,10 @@ import {
   TerminalSquare,
 } from 'lucide-react';
 import type { PanelDefinition } from '@/panel-sdk';
-import type { TerminalPanelProps } from '@/features/terminal';
+import type { TerminalPanelProps } from '@features/terminal';
 import type { GitPanelProps } from './git-panel';
 import type { BrowserPanelProps } from './browser-panel';
-import type { SideChatPanelProps } from '@/features/side-chat/types';
+import type { SideChatPanelProps } from '@features/side-chat';
 import type { SchedulePanelProps } from './schedule-panel';
 import type { PlanPanelProps } from './plan-panel';
 
@@ -87,7 +87,7 @@ export const panels = {
       quickActionOrder: 10,
     },
     icon: TerminalSquare,
-    load: () => import('@/features/terminal'),
+    load: () => import('@features/terminal'),
   } satisfies PanelDefinition<TerminalPanelProps>,
   sideChat: {
     manifest: {
@@ -98,7 +98,7 @@ export const panels = {
       slot: 'right',
     },
     icon: MessagesSquare,
-    load: () => import('@/features/side-chat'),
+    load: () => import('@features/side-chat'),
   } satisfies PanelDefinition<SideChatPanelProps>,
   schedule: {
     manifest: {

@@ -3,10 +3,10 @@
  * @implementation 根据扩展列表展示可选项和依赖状态，通过受控配置回调增删选择及调整工具。
  * @updated 2026-11-23T04:51:34+08:00
  */
-import { OptionsSelect } from '@/components/options-select';
+import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
 import type { AgentConfig, Extension } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { mcpReason, selectableTools, skillReason } from './api';
 
 export function AgentDependencies({

@@ -11,14 +11,14 @@ import type {
   ScheduleNotifyPolicy,
   ScheduleOverlapPolicy,
 } from '@shared/types';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
 
 const NONE_OPTION = '__none__';

@@ -59,7 +59,7 @@ test(
         import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
         import { uiI18n } from '@/i18n';
-        import ExtensionsPage from '@/features/extensions';
+        import ExtensionsPage from '@features/extensions';
         const projects = ['alpha', 'beta'].map(id => ({ id, name: id, path: '/fixture/' + id, available: true }));
         function Fixture() {
           const [hasProjects, setHasProjects] = useState(false);

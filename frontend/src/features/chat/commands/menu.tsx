@@ -4,9 +4,9 @@
  * @updated 2026-11-30T11:01:20+08:00
  */
 import { X } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import type { useSessionCommands } from '../hooks/use-session-commands';
 import { commandError } from './errors';

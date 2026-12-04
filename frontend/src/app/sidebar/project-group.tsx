@@ -8,14 +8,14 @@ import type { Transition } from 'motion/react';
 import * as m from 'motion/react-m';
 import { ChevronDown, ChevronRight, FolderOpen, Plus } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import {
   sliceVisibleSessionNodes,
   sortSessionNodes,
   type DropPosition,
   type SidebarSessionSort,
-} from '@/features/sidebar/sidebar-preferences';
+} from '@features/sidebar';
 import type { ProjectSessionGroup } from '../session/tree';
 import { SidebarSessionGroupBody } from './session-group-body';
 import type { SessionAction } from './session-menu';

@@ -1,7 +1,12 @@
+/**
+ * @file 提供后台会话删除与清理进度的状态指示器组件。
+ * @implementation 监听会话删除状态并在清理中或重试失败时向用户展示轻量提示。
+ * @updated 2026-12-04T09:28:00Z
+ */
 import { useRef } from 'react';
 import { Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Button } from '@components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { useSessionDeletionStatuses } from '@/use-query/session-deletions/use-session-deletion-status';
 import { dismissSessionDeletion, useTrackedSessionDeletions } from './operations';
 import { useSessionDeletionText } from './text';

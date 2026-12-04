@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { sessionDeletionConfirmSchema } from '#shared/session-deletion.js';
-import type { SessionDeletion } from '#server/modules/sessions/deletion.js';
+import type { SessionDeletion } from '#server/modules/sessions/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

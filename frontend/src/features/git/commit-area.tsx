@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { GitCommitHorizontal, RotateCcw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -13,10 +13,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
 import { resolveDesktopGitBridge as getDesktopGitBridge } from '@/desktop-rpc/git';
-import { Textarea } from '@/components/ui/textarea';
+import { Textarea } from '@components/ui/textarea';
 
 export interface GitCommitAreaProps {
   cwd?: string;

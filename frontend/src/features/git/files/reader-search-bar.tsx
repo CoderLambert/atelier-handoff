@@ -5,8 +5,8 @@
  */
 import type { RefObject } from 'react';
 import { CaseSensitive, ChevronDown, ChevronUp, Search, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Button } from '@components/ui/button';
+import { Input } from '@components/ui/input';
 import { useUiTranslation } from '@/i18n';
 
 export function GitReaderSearchBar({

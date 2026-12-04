@@ -7,20 +7,20 @@ import { useRef, useState } from 'react';
 import { Ellipsis, GitBranch, ShieldCheck } from 'lucide-react';
 import type { SideChatInfo } from '@shared/side-chat';
 import type { Snapshot } from '@/api/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@components/ui/dropdown-menu';
 import { DevelopmentWorktreeForm } from '@features/git';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useGitOverview } from '@/use-query/git/use-git-overview';

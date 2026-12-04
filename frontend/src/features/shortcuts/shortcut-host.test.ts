@@ -20,8 +20,8 @@ const renderer = String.raw`
   import React, { useState } from 'react';
   import { createRoot } from 'react-dom/client';
   import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-  import { ShortcutHost, ShortcutSettings } from '@/features/shortcuts';
-  import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+  import { ShortcutHost, ShortcutSettings } from '@features/shortcuts';
+  import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@components/ui/dialog';
   import { uiI18n } from '@/i18n';
   const client = new QueryClient();
   void uiI18n.changeLanguage('en');

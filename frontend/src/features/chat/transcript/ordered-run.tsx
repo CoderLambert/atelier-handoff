@@ -6,12 +6,12 @@
 import { memo, useId, useMemo, useState, type ReactNode } from 'react';
 import { ChevronRight, Sparkles } from 'lucide-react';
 import type { Permission, ToolCall } from '@shared/types';
-import { cn } from '@/components/ui/utils';
+import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import { ToolDetail } from '@features/inspector';
 import { toolDisplayStatus, toolOutputView } from '@features/inspector';
-import { SubagentProgress, groupRunWork } from '@/features/inspector';
+import { SubagentProgress, groupRunWork } from '@features/inspector';
 import {
   parseScheduledTaskFromTool,
   ScheduledRunBanner,

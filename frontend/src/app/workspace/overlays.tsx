@@ -6,14 +6,14 @@
 import { lazy, Suspense, type ComponentProps, type MutableRefObject, type ReactNode } from 'react';
 import type { Project, Session } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
 import { ProjectsDialog } from '../projects';
 import {
@@ -25,7 +25,7 @@ import { WorkspaceNotice } from './notice';
 import { WorkspaceSessionSwitcher } from './session-switcher';
 
 const SessionChanges = lazy(() =>
-  import('@/features/inspector').then(({ SessionChanges }) => ({ default: SessionChanges })),
+  import('@features/inspector').then(({ SessionChanges }) => ({ default: SessionChanges })),
 );
 
 export interface WorkspaceOverlaysProps {

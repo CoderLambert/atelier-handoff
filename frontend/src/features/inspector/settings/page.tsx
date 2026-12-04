@@ -19,7 +19,7 @@ import {
   Send,
   Settings2,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Select,
   SelectContent,
@@ -27,7 +27,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { resolveDesktopFilesBridge as desktopFilesBridge } from '@/desktop-rpc/files';
 import { useAppConfig } from '@/use-query/settings/use-app-config';
 import { errorMessage } from '../shared';
@@ -36,7 +36,7 @@ import { TaskPlanningSettings } from '../task-planning-settings';
 import { NotificationSettings } from '../notification-settings';
 import { ChannelSettings } from '../channel-settings';
 import { GatewaySettingsForm } from './gateway-form';
-import { ShortcutSettings } from '@/features/shortcuts';
+import { ShortcutSettings } from '@features/shortcuts';
 import type { SettingsSection } from '@/app/types';
 import './page.css';
 

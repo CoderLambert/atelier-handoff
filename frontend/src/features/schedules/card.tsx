@@ -10,8 +10,8 @@ import {
   type ScheduledTask,
   type ToolCall,
 } from '@shared/types';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 
 const SCHEDULE_TOOL_NAMES = new Set([

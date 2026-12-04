@@ -14,14 +14,14 @@ import {
   shortcutInputFromKeyboardEvent,
   type ShortcutPlatform,
 } from '@shared/shortcuts';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
 import { useShortcutPreferences } from '@/use-query/settings/use-shortcut-preferences';
 import { useShortcutCommandLabels, type ShortcutCommand } from './commands';

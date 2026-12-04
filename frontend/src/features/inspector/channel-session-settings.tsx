@@ -15,7 +15,7 @@ import {
   type DesktopChannelsBridge,
 } from '@shared/channels';
 import type { Project, Session } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -23,7 +23,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import {
   Select,
   SelectContent,
@@ -31,7 +31,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
 import { useChannelProjectSessions } from '@/use-query/channels/use-channel-project-sessions';
 import { useSetChannelSession } from '@/use-query/channels/use-set-channel-session';

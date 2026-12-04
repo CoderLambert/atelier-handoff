@@ -359,3 +359,10 @@ function SessionChat(props: ChatProps) {
 
 export { ModelPicker } from './model-picker/model-picker';
 export * from './composer/policy';
+export * from './commands/errors';
+export * from './commands/model';
+export * from './hooks/use-start-draft-session';
+export * from './markdown';
+export * from './plan/preview-target';
+export * from './run/mode';
+export * from './staged-attachments';

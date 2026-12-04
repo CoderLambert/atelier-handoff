@@ -5,7 +5,7 @@
  */
 import type { Project, Session } from '@shared/types';
 import type { WorkspaceLayout } from '@shared/workspace-layout';
-import { useShortcutCommandLabels, type ShortcutCommand } from '@/features/shortcuts';
+import { useShortcutCommandLabels, type ShortcutCommand } from '@features/shortcuts';
 import {
   conditionsForPanel,
   evaluateQuickActionWhen,

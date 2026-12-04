@@ -4,7 +4,7 @@
  * @updated 2026-12-02T01:44:00+08:00
  */
 import { CornerDownLeft, GitBranch } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -12,8 +12,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
+} from '@components/ui/dialog';
+import { Textarea } from '@components/ui/textarea';
 import { translateError, useUiTranslation } from '@/i18n';
 import type { useGitQuickCommit } from './hooks/use-git-quick-commit';
 

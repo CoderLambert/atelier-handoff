@@ -58,8 +58,8 @@ test(
       import React from 'react';
       import {createRoot} from 'react-dom/client';
       import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-      import {GitMultiCommitDialog} from '@/features/git/multi-commit/dialog';
-      import {useGitMultiCommitReview} from '@/features/git/hooks/use-git-multi-commit-review';
+      import {GitMultiCommitDialog} from '@features/git/multi-commit/dialog';
+      import {useGitMultiCommitReview} from '@features/git/hooks/use-git-multi-commit-review';
       import {uiI18n} from '@/i18n';
       const client = new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
       function App() {

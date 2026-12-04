@@ -11,7 +11,7 @@ import { usePublicExtensionPreview } from '@/use-query/extensions/use-public-ext
 import { useGithubPublicConnection } from '@/use-query/extensions/use-github-public-connection';
 import { useUpdateGithubPublicConnection } from '@/use-query/extensions/use-update-github-public-connection';
 import { useImportPublicExtension } from '@/use-query/extensions/use-import-public-extension';
-import { Badge } from '@/components/ui/badge';
+import { Badge } from '@components/ui/badge';
 import {
   ActionButton,
   BackupActions,
@@ -31,7 +31,7 @@ import {
   type ExtensionScope,
   type StartInstalledSkill,
 } from './api';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 
 export function PublicImport({
   scope,

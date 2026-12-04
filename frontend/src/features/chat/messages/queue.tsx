@@ -7,7 +7,7 @@ import { useUiTranslation } from '@/i18n';
 import { useId, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { Run, SessionMessageQueue } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -15,7 +15,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@components/ui/dialog';
 import { findInsertableRunId } from '../composer/policy';
 import { useSessionMessageQueue } from '../hooks/use-session-message-queue';
 

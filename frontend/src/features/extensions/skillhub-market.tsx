@@ -18,7 +18,7 @@ import {
   type StartInstalledSkill,
 } from './api';
 import { ActionButton, ErrorMessage, MarketCategoryIcon, MarkdownPreview } from './components';
-import { Input } from '@/components/ui/input';
+import { Input } from '@components/ui/input';
 
 const categoryLabels: Record<string, string> = {
   get 'dev-programming'() {

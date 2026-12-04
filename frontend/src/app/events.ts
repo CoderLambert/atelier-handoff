@@ -11,7 +11,7 @@ import { channelIdSchema } from '@shared/channels';
 import { channelKeys } from '@/use-query/channels/keys';
 import { sideChatKeys } from '@/use-query/side-chats/keys';
 import { keys } from '@/use-query/workspace/keys';
-import { acceptSessionDeletionEvent } from '@/features/session-deletion/acceptance';
+import { acceptSessionDeletionEvent } from '@features/session-deletion';
 import { notifyRunFinished, notifyScheduledTaskResult } from '@/notifications';
 import { actions, store } from './store';
 

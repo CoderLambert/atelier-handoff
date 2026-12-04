@@ -15,7 +15,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { Project } from '@shared/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -23,10 +23,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { cn } from '@/components/ui/utils';
+} from '@components/ui/dialog';
+import { Input } from '@components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
+import { cn } from '@components/ui/utils';
 import { uiI18n, useUiTranslation } from '@/i18n';
 import type { QuickActionContext, QuickActionGroup, QuickActionItem } from './registry';
 import { useQuickActions, type QuickActionHandlers } from './use-quick-actions';

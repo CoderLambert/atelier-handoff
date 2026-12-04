@@ -4,8 +4,8 @@
  * @updated 2026-11-26T00:06:59+08:00
  */
 import { useUiTranslation } from '@/i18n';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
 import {
   Select,
   SelectContent,
@@ -13,7 +13,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@components/ui/select';
 import type { SkillInheritanceItem } from '@shared/skill-inheritance';
 
 export const skillSources = {

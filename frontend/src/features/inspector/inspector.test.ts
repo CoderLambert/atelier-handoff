@@ -154,8 +154,8 @@ test(
           import React from 'react';
           import { createRoot } from 'react-dom/client';
           import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-          import { SessionChanges } from '@/features/inspector';
-          import { Conversation } from '@/features/chat/conversation';
+          import { SessionChanges } from '@features/inspector';
+          import { Conversation } from '@features/chat/conversation';
           const root = createRoot(document.getElementById('app'));
           const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { gcTime: 0 } } });
           window.renderFixture = (snapshot, runId, view = 'changes') => root.render(

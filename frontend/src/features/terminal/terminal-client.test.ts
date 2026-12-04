@@ -55,7 +55,7 @@ test(
         loader: 'ts',
         contents: `
       import {Terminal} from '@xterm/xterm';
-      import {getTerminalClient, activateTerminalRuntime, disposeTerminalClients} from '@/features/terminal/terminal-client';
+      import {getTerminalClient, activateTerminalRuntime, disposeTerminalClients} from '@features/terminal/terminal-client';
       const record=${JSON.stringify(record)};
       activateTerminalRuntime(record.runtimeId);
       const client=getTerminalClient(record, {receive(){},refreshRuntime(){}});

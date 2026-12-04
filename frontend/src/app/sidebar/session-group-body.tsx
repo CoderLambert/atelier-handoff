@@ -7,10 +7,10 @@ import { memo, useMemo, type ReactNode } from 'react';
 import { LayoutGroup } from 'motion/react';
 import { RotateCcw } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/components/ui/utils';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
-import type { DropPosition } from '@/features/sidebar/sidebar-preferences';
+import type { DropPosition } from '@features/sidebar';
 import type { SessionNode } from '../session/tree';
 import type { SessionAction } from './session-menu';
 import {
