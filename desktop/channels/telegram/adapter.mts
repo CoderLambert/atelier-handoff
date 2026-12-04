@@ -6,27 +6,16 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
-  telegramControlSchema,
-  telegramEnvelopeSchema,
   telegramTransportSchema,
   type TelegramTransport,
 } from '../../../shared/telegram-lifecycle.js';
 import { ChannelRuntimeError } from '../runtime-error.mjs';
-import { parseSlashCommand } from '../session-router.mjs';
 import { runTelegramPolling } from './durable-polling.mjs';
 import { runTelegramDelivery } from './delivery.mjs';
-import {
-  Bot,
-  GrammyError,
-  InlineKeyboard,
-  InputFile,
-  type ApiClientOptions,
-  type Context,
-} from 'grammy/web';
+import { Bot, GrammyError, InlineKeyboard, InputFile, type ApiClientOptions } from 'grammy/web';
 import { formatTelegramHtml, hasRichMarkdown } from './format-html.mjs';
 import {
   splitTelegramMessage,
-  channelApprovalTokenSchema,
   TELEGRAM_MAX_MESSAGE_LENGTH,
   type ChannelStatus,
   type ChannelTestResult,
@@ -50,9 +39,9 @@ import {
   encodeChoice,
   encodeTaskChoice,
   formatGrammyError,
-  isOrdinaryText,
   webSignal,
 } from './callback-codec.mjs';
+import { registerTelegramHandlers } from './polling-handlers.mjs';
 import { TELEGRAM_COMMANDS as commands, type TelegramClientOptions } from './types.mjs';
 
 export class TelegramAdapter implements ChannelAdapter {
@@ -202,236 +191,20 @@ export class TelegramAdapter implements ChannelAdapter {
     }
     this.identity = identity;
 
-    const dispatch = async (
-      ctx: Context,
-      text: string,
-      projectAction?: ProjectChoice,
-      approvalAction?: InboundMessage['approvalAction'],
-      taskAction?: TaskChoice,
-      menuAction?: string,
-    ) => {
-      const { chat, from, msg } = ctx;
-      if (!chat || !from || !msg || from.is_bot) return;
-      const senderName =
-        [from.first_name, from.last_name].filter(Boolean).join(' ').trim() ||
-        from.username ||
-        String(from.id);
-      const inbound: InboundMessage = {
-        channel: 'telegram',
-        chatId: String(chat.id),
-        messageId: String(msg.message_id),
-        senderId: String(from.id),
-        senderName,
-        senderUsername: from.username ? `@${from.username}` : null,
-        privateChat: chat.type === 'private' && from.id === chat.id,
-        text,
-        projectAction,
-        taskAction,
-        menuAction,
-        approvalAction,
-        receivedAt: new Date(msg.date * 1000).toISOString(),
-      };
-      const command = parseSlashCommand(text);
-      const updateId = ctx.update.update_id;
-      if (
-        lifecycle &&
-        !projectAction &&
-        !approvalAction &&
-        !taskAction &&
-        !menuAction &&
-        !command
-      ) {
-        const envelope = telegramEnvelopeSchema.parse({
-          updateId,
-          chatId: inbound.chatId,
-          senderId: inbound.senderId,
-          sourceMessageId: inbound.messageId,
-          privateChat: inbound.privateChat,
-          text,
-          batchable: inbound.privateChat && isOrdinaryText(msg, text),
-        });
-        const outcome = await lifecycle.admitTelegram(identity, envelope);
-        if (outcome.rejected) {
-          await this.send(
-            inbound.chatId,
-            this.client.translate('host.channels.telegramNotAdmitted'),
-          ).catch(() => {});
-          return;
-        }
-        if (outcome.paired) return;
-        // An ignored replay must not become a normal request if pairing changed meanwhile.
-        inbound.pairingOnly = true;
-      } else if (lifecycle) {
-        const { chatId } = inbound;
-        const hold =
-          command === '/new' ||
-          command === '/stop' ||
-          projectAction?.kind === 'project' ||
-          projectAction?.kind === 'assistant';
-        const reserved = await lifecycle.reserveTelegramControl(
-          identity,
-          updateId,
-          chatId,
-          hold || undefined,
-        );
-        try {
-          if (reserved) await this.emitMessage(inbound);
-        } finally {
-          // A replay can find a reservation whose response was lost, or whose release failed.
-          if (hold) await lifecycle.finishTelegramControl(identity, updateId, chatId);
-        }
-        return;
-      }
-      await this.emitMessage(inbound);
-    };
-
-    for (const command of Object.keys(commands)) {
-      bot.on('message').command(command, (ctx) => dispatch(ctx, `/${command}`));
-    }
-    const downloadTelegramFile = async (fileId: string, maxBytes = 5_000_000): Promise<Buffer> => {
-      const file = await bot.api.getFile(fileId);
-      if (!file.file_path) throw new Error('Telegram file_path is missing.');
-      if (file.file_size && file.file_size > maxBytes) {
-        throw new Error(`文件体积超过 ${Math.round(maxBytes / 1_000_000)}MB 限制。`);
-      }
-      const rootUrl = (this.client.apiRoot ?? 'https://api.telegram.org').replace(/\/+$/u, '');
-      const url = `${rootUrl}/file/bot${trimmed}/${file.file_path}`;
-      const res = await this.client.fetch(url);
-      if (!res.ok) throw new Error(`下载 Telegram 文件失败（HTTP ${res.status}）。`);
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length > maxBytes)
-        throw new Error(`文件体积超过 ${Math.round(maxBytes / 1_000_000)}MB 限制。`);
-      return buf;
-    };
-
-    bot.on('message', async (ctx) => {
-      const { chat, from } = ctx;
-      const isOwnerPrivate = chat.type === 'private' && Boolean(from) && from?.id === chat.id;
-      const msg = ctx.message;
-
-      // Multimodal: Voice / Audio -> Gemini STT
-      const voiceAsset = msg.voice ?? msg.audio;
-      if (voiceAsset && isOwnerPrivate && lifecycle?.transcribeTelegramVoice) {
-        const chatIdStr = String(chat.id);
-        this.startTyping(chatIdStr);
-        try {
-          const audio = await downloadTelegramFile(voiceAsset.file_id, 6_000_000);
-          const { text: transcript } = await lifecycle.transcribeTelegramVoice({
-            audioBase64: audio.toString('base64'),
-            mimeType: voiceAsset.mime_type || 'audio/ogg',
-          });
-          await this.send(chatIdStr, `🎙️ 语音识别：${transcript}`);
-          await dispatch(ctx, transcript);
-        } catch (error) {
-          this.stopTyping(chatIdStr);
-          const reason = error instanceof Error ? error.message : String(error);
-          await this.send(chatIdStr, `⚠️ 语音转写失败：${reason}`).catch(() => {});
-        }
-        return;
-      }
-
-      // Multimodal: Photo / Document -> upload to bound session attachment + dispatch caption
-      if (
-        (msg.photo?.length || msg.document) &&
-        isOwnerPrivate &&
-        lifecycle?.uploadSessionAttachment &&
-        lifecycle?.getChannelSession
-      ) {
-        const chatIdStr = String(chat.id);
-        try {
-          const mapping = await lifecycle.getChannelSession('telegram', chatIdStr);
-          if (!mapping) {
-            await this.send(
-              chatIdStr,
-              '⚠️ 当前未绑定会话，请先通过 /menu 绑定项目或会话后再发送图片/文件。',
-            );
-            return;
-          }
-          const largestPhoto = msg.photo?.at(-1);
-          const fileId = largestPhoto ? largestPhoto.file_id : msg.document!.file_id;
-          const fileName = largestPhoto
-            ? `telegram-photo-${Date.now()}.jpg`
-            : msg.document?.file_name || `telegram-file-${Date.now()}.bin`;
-          const bytes = await downloadTelegramFile(fileId, 5_000_000);
-          const uploaded = await lifecycle.uploadSessionAttachment(
-            mapping.atelierSessionId,
-            fileName,
-            bytes.toString('base64'),
-          );
-          const caption = msg.caption?.trim();
-          const marker = `[telegram-attachment:${uploaded.id}]`;
-          const promptText = caption
-            ? `${caption}\n${marker}`
-            : `请查看并分析我刚上传的附件：${uploaded.name}\n${marker}`;
-          await this.send(chatIdStr, `📎 已上传附件到当前会话：\`${uploaded.name}\``);
-          await dispatch(ctx, promptText);
-        } catch (error) {
-          const reason = error instanceof Error ? error.message : String(error);
-          await this.send(chatIdStr, `⚠️ 附件上传失败：${reason}`).catch(() => {});
-        }
-        return;
-      }
-
-      const text = msg.text?.trim();
-      if (!text) {
-        if (!lifecycle || !chat || from?.is_bot !== false) return;
-        if (chat.type === 'private' && from.id !== chat.id) return;
-        const chatId = telegramControlSchema.shape.chatId.unwrap().safeParse(String(chat.id));
-        if (chatId.success) {
-          await lifecycle.reserveTelegramControl(identity, ctx.update.update_id, chatId.data);
-        }
-        return;
-      }
-      const addressed = /^\/[A-Za-z0-9_]+@([A-Za-z0-9_]+)(?=\s|$)/u.exec(text)?.[1];
-      if (addressed && addressed.toLowerCase() !== me.username?.toLowerCase()) return;
-      await dispatch(ctx, text);
+    registerTelegramHandlers({
+      bot,
+      trimmed,
+      me,
+      identity,
+      lifecycle,
+      client: this.client,
+      emitMessage: (inbound) => this.emitMessage(inbound),
+      send: (chatId, text) => this.send(chatId, text),
+      startTyping: (chatId) => this.startTyping(chatId),
+      stopTyping: (chatId) => this.stopTyping(chatId),
     });
-    bot.callbackQuery(/^am:/u, async (ctx) => {
-      await ctx.answerCallbackQuery().catch(() => undefined);
-      const data = ctx.callbackQuery.data;
-      if (
-        /^am:[a-zA-Z0-9:_-]{1,58}$/u.test(data) &&
-        ctx.chat?.type === 'private' &&
-        ctx.from.id === ctx.chat.id
-      )
-        await dispatch(ctx, '/menu', undefined, undefined, undefined, data);
-    });
-
-    bot.callbackQuery(/^as:/u, async (ctx) => {
-      await ctx.answerCallbackQuery().catch(() => undefined);
-      const choice = decodeTaskChoice(ctx.callbackQuery.data);
-      if (choice && ctx.chat?.type === 'private' && ctx.from.id === ctx.chat.id)
-        await dispatch(ctx, '/tasks', undefined, undefined, choice);
-    });
-
-    bot.callbackQuery(/^at:/u, async (ctx) => {
-      // Acknowledge promptly so Telegram clears its spinner even if the local runtime is busy.
-      await ctx.answerCallbackQuery().catch(() => undefined);
-      const choice = decodeChoice(ctx.callbackQuery.data);
-      if (choice && ctx.chat?.type === 'private' && ctx.from.id === ctx.chat.id)
-        await dispatch(ctx, '/projects', choice);
-    });
-
-    bot.callbackQuery(/^ap:/u, async (ctx) => {
-      await ctx.answerCallbackQuery().catch(() => undefined);
-      if (ctx.chat?.type !== 'private' || ctx.from.id !== ctx.chat.id) return;
-      const [, action, rawToken] = ctx.callbackQuery.data.split(':');
-      const token = channelApprovalTokenSchema.safeParse(rawToken);
-      if (
-        !token.success ||
-        (action !== 'a' && action !== 'd') ||
-        ctx.callbackQuery.data !== `ap:${action}:${token.data}`
-      )
-        return;
-      await dispatch(ctx, '', undefined, {
-        decision: action === 'a' ? 'allow' : 'deny',
-        token: token.data,
-      });
-    });
-
     this.bot = bot;
     this.setStatus('connected', botUsername, null);
-
     void this.syncCommands(trimmed, bot);
     const controller = new AbortController();
     this.pollAbort = controller;

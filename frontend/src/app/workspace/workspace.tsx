@@ -16,7 +16,6 @@ import {
 } from 'react';
 import { Activity, FileDiff, FileText, FolderOpen, MessagesSquare } from 'lucide-react';
 import type { Run } from '@shared/types';
-import type { WorkspaceLayout } from '@shared/workspace-layout';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
 import type { QuoteGitCode } from '@/features/git/git-code-selection';
@@ -24,12 +23,16 @@ import { ShortcutHost } from '@/features/shortcuts';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useSessionSnapshot } from '@/use-query/sessions/use-session-snapshot';
 import { useUpgradeSessionAgent } from '@/use-query/sessions/use-upgrade-session-agent';
-import { useUpdateWorkspaceLayout } from '@/use-query/settings/use-update-workspace-layout';
-import { useWorkspaceLayout } from '@/use-query/settings/use-workspace-layout';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
 import { useWorkspaceEvents } from '@/use-query/workspace/use-workspace-events';
-import { appendFileQuote, defaultNewSessionDraft, lastSession, newSessionDraftId , standaloneDraftKey } from '../drafts';
+import {
+  appendFileQuote,
+  defaultNewSessionDraft,
+  lastSession,
+  newSessionDraftId,
+  standaloneDraftKey,
+} from '../drafts';
 import { PanelHost } from '../panels/panel-host';
 import { WorkspaceRightPanel } from '../panels/workspace-right-panel';
 import { panels } from '../panels/registry';
@@ -37,6 +40,8 @@ import { useWorkspacePanel } from '../panels/use-workspace-panel';
 import { Sidebar } from '../sidebar/sidebar';
 import { actions, useAppDispatch, useWorkspace } from '../store';
 import { useSessionManagement } from '../session/use-management';
+import { WorkspaceSessionTabs } from './session-tabs';
+import { useWorkspaceLayoutSync } from './use-layout-sync';
 import { useWorkspaceNavigation } from './use-navigation';
 import { QuickActionLauncher } from '../quick-actions/quick-action-launcher';
 import { useWorkspaceShortcuts } from './use-shortcuts';
@@ -75,12 +80,6 @@ const sectionNames = {
   settings: 'section.settings',
 } as const;
 
-const tabs = [
-  { id: 'conversation', labelKey: 'tab.conversation', Icon: MessagesSquare },
-  { id: 'trace', labelKey: 'tab.trace', Icon: Activity },
-  { id: 'artifacts', labelKey: 'section.artifacts', Icon: FileText },
-] as const;
-
 const active = new Set(['queued', 'running', 'awaiting_permission', 'stopping']);
 
 export default function Workspace() {
@@ -109,7 +108,9 @@ export default function Workspace() {
   });
   const { pathname, sessionId, routePanel, trace, messageId, view, tab, section, canGoBack } = nav;
   const standaloneDraft = nav.draftProjectId === standaloneDraftKey;
-  const draftProject = standaloneDraft ? undefined : ready.data?.projects.find(({ id }) => id === nav.draftProjectId);
+  const draftProject = standaloneDraft
+    ? undefined
+    : ready.data?.projects.find(({ id }) => id === nav.draftProjectId);
 
   const session = useSessionSnapshot(sessionId);
   const snapshot = session.data;
@@ -136,26 +137,36 @@ export default function Workspace() {
     projects: ready.data?.projects,
     currentProject: project,
     openView: nav.openView,
-    autoPreviewPlans: desktop && ready.data?.capabilities.commands === true &&
-      view === 'chat' && tab === 'conversation' && !drawer,
+    autoPreviewPlans:
+      desktop &&
+      ready.data?.capabilities.commands === true &&
+      view === 'chat' &&
+      tab === 'conversation' &&
+      !drawer,
   });
-  const { gitBoard, gitBusy, gitTrigger, openGit, schedulePanel, openSchedule, browserTrigger, openBrowser } = panel;
+  const {
+    gitBoard,
+    gitBusy,
+    gitTrigger,
+    openGit,
+    schedulePanel,
+    openSchedule,
+    browserTrigger,
+    openBrowser,
+  } = panel;
   const browserActive = panel.activePanel === 'browser';
   const terminalActive = panel.activePanel === 'terminal';
 
-  const layoutQuery = useWorkspaceLayout();
-  const updateLayout = useUpdateWorkspaceLayout();
-  const { mutate: updateLayoutMutate } = updateLayout;
-  const [pendingLayout, setPendingLayout] = useState<PendingLayoutOverride>();
-  const pendingLayoutRef = useRef<PendingLayoutOverride | undefined>(undefined);
-  const layout = resolveWorkspaceLayout(pendingLayout, layoutQuery.data);
+  const { layout, changeLayout, updateLayout } = useWorkspaceLayoutSync(setNotice);
   const showLeft = width >= 768;
 
   const upgradeAgent = useUpgradeSessionAgent();
   const focusGeneration = useRef(0);
   const drawerTrigger = useRef<HTMLElement | null>(null);
   const openBrowserRef = useRef(openBrowser);
-  useLayoutEffect(() => { openBrowserRef.current = openBrowser; });
+  useLayoutEffect(() => {
+    openBrowserRef.current = openBrowser;
+  });
 
   const { mainRef, openSessionAction, sessionManagement } = useSessionManagement(nav);
   useWorkspaceEvents(ready.data?.cursor, view === 'chat' ? sessionId : undefined);
@@ -180,23 +191,6 @@ export default function Workspace() {
       dispatch(actions.setDrawer(next));
     },
     [dispatch],
-  );
-
-  const changeLayout = useCallback(
-    (next: WorkspaceLayout) => {
-      const override = applyLayoutOverride(pendingLayoutRef.current, next);
-      pendingLayoutRef.current = override;
-      setPendingLayout(override);
-      updateLayoutMutate(next, {
-        onSuccess: () => {
-          const released = releaseLayoutOverride(pendingLayoutRef.current, override.requestId);
-          pendingLayoutRef.current = released;
-          setPendingLayout(released);
-        },
-        onError: (error) => setNotice(translateError(error, t('layout.saveFailed'))),
-      });
-    },
-    [t, updateLayoutMutate],
   );
 
   const snapshotProjectId = snapshot?.project?.id;
@@ -359,7 +353,12 @@ export default function Workspace() {
       />
     ) : null;
 
-  const sideChatAvailable = Boolean(snapshot?.project && snapshot.session.id === sessionId && snapshot.project.id !== channelAssistantProjectId && !snapshot.session.creatingFork);
+  const sideChatAvailable = Boolean(
+    snapshot?.project &&
+    snapshot.session.id === sessionId &&
+    snapshot.project.id !== channelAssistantProjectId &&
+    !snapshot.session.creatingFork,
+  );
   const sessionTitle = snapshot?.session.title;
   const shortcutCommands = useWorkspaceShortcuts({
     sessions: ready.data?.sessions ?? [],
@@ -432,7 +431,11 @@ export default function Workspace() {
             terminalActive={terminalActive}
             terminalPanel={terminalPanel}
             browserPanel={browserPanel}
-            sideChat={{ snapshot: sideChatAvailable ? snapshot : undefined, defaultModel: ready.data?.config.model ?? '', onOpenLink: desktop ? handleOpenDesktopLink : undefined }}
+            sideChat={{
+              snapshot: sideChatAvailable ? snapshot : undefined,
+              defaultModel: ready.data?.config.model ?? '',
+              onOpenLink: desktop ? handleOpenDesktopLink : undefined,
+            }}
           />
         }
         center={
@@ -445,60 +448,14 @@ export default function Workspace() {
               onOpenProjects={sideProps.onProjects}
               sessionNavigation={
                 view === 'chat' && sessionId ? (
-                  <div
-                    role="tablist"
-                    className="session-tabs workspace-session-tabs"
-                    aria-label={t('session.content')}
-                  >
-                    {tabs.map(({ id, labelKey, Icon }) => (
-                      <button
-                        key={id}
-                        type="button"
-                        role="tab"
-                        className="session-tab"
-                        id={`${sessionContentId}-${id}`}
-                        aria-controls={`${sessionContentId}-panel`}
-                        aria-selected={tab === id}
-                        aria-label={t(labelKey)}
-                        aria-description={
-                          id === 'trace'
-                            ? t('tab.toolCount', { count: snapshot?.tools.length ?? 0 })
-                            : id === 'artifacts'
-                              ? t('tab.artifactCount', { count: snapshot?.artifacts.length ?? 0 })
-                              : undefined
-                        }
-                        title={t(labelKey)}
-                        tabIndex={tab === id ? 0 : -1}
-                        onClick={() => nav.selectTab(id)}
-                        onKeyDown={(event) => {
-                          const index = tabs.findIndex((item) => item.id === id);
-                          const indexes: Record<string, number> = {
-                            ArrowLeft: (index - 1 + tabs.length) % tabs.length,
-                            ArrowRight: (index + 1) % tabs.length,
-                            Home: 0,
-                            End: tabs.length - 1,
-                          };
-                          const next = tabs[indexes[event.key] ?? -1];
-                          if (!next) return;
-                          event.preventDefault();
-                          document.getElementById(`${sessionContentId}-${next.id}`)?.focus();
-                          nav.selectTab(next.id);
-                        }}
-                      >
-                        <Icon aria-hidden="true" />
-                        {id === 'trace' && snapshot?.tools.length ? (
-                          <span className="tab-count" aria-hidden="true">
-                            {numberFormat.format(snapshot.tools.length)}
-                          </span>
-                        ) : null}
-                        {id === 'artifacts' && snapshot?.artifacts.length ? (
-                          <span className="tab-count" aria-hidden="true">
-                            {numberFormat.format(snapshot.artifacts.length)}
-                          </span>
-                        ) : null}
-                      </button>
-                    ))}
-                  </div>
+                  <WorkspaceSessionTabs
+                    sessionContentId={sessionContentId}
+                    tab={tab}
+                    toolCount={snapshot?.tools.length ?? 0}
+                    artifactCount={snapshot?.artifacts.length ?? 0}
+                    numberFormat={numberFormat}
+                    onSelectTab={nav.selectTab}
+                  />
                 ) : undefined
               }
               title={
@@ -506,15 +463,32 @@ export default function Workspace() {
               }
               connected={connected}
               canGoBack={canGoBack}
-              quickActions={<QuickActionLauncher
-                open={panel.quickActionsOpen}
-                onOpenChange={panel.setQuickActionsOpen}
-                context={{ hasSession: Boolean(sessionId), hasSnapshot: Boolean(snapshot), projectAvailable: Boolean(project?.available), gitBusy, terminalLoading: panel.terminalLoading }}
-                sessionId={sessionId}
-                currentProjectId={project?.id}
-                projects={ready.data?.projects ?? []}
-                handlers={{ openView: nav.openView, openPanel: (panelId, opts) => panel.openPanel(panelId, { tab: opts?.tab, fallbackProject: project, projects: ready.data?.projects, forceProject: opts?.preferCurrentProject ? project : undefined }) }}
-              />}
+              quickActions={
+                <QuickActionLauncher
+                  open={panel.quickActionsOpen}
+                  onOpenChange={panel.setQuickActionsOpen}
+                  context={{
+                    hasSession: Boolean(sessionId),
+                    hasSnapshot: Boolean(snapshot),
+                    projectAvailable: Boolean(project?.available),
+                    gitBusy,
+                    terminalLoading: panel.terminalLoading,
+                  }}
+                  sessionId={sessionId}
+                  currentProjectId={project?.id}
+                  projects={ready.data?.projects ?? []}
+                  handlers={{
+                    openView: nav.openView,
+                    openPanel: (panelId, opts) =>
+                      panel.openPanel(panelId, {
+                        tab: opts?.tab,
+                        fallbackProject: project,
+                        projects: ready.data?.projects,
+                        forceProject: opts?.preferCurrentProject ? project : undefined,
+                      }),
+                  }}
+                />
+              }
               gitAction={{
                 open: Boolean(gitBoard && !panel.rightCollapsed),
                 busy: gitBusy,
@@ -617,7 +591,9 @@ export default function Workspace() {
                           )
                         }
                         onOpenAgents={() => nav.openView('agents')}
-                        onShowWorktree={() => snapshot.project && openGit(snapshot.project, 'worktrees')}
+                        onShowWorktree={() =>
+                          snapshot.project && openGit(snapshot.project, 'worktrees')
+                        }
                         onRefreshWorktree={async () => {
                           await cache.revalidateSession(snapshot.session.id);
                           void cache.invalidateBootstrap();
@@ -660,16 +636,27 @@ export default function Workspace() {
                             focusMessageId={messageId}
                             onSent={cache.revalidateSession}
                             onError={setNotice}
-                            sideChatToggle={sideChatAvailable ? {
-                              pressed: panel.activePanel === 'side-chat' && !panel.rightCollapsed,
-                              triggerRef: panel.sideChatTrigger,
-                              disabled: gitBusy,
-                              onToggle: panel.toggleSideChat,
-                            } : undefined}
-                            onStartSideChat={sideChatAvailable && snapshot.session.status === 'active' && !gitBusy ? panel.openSideChatFromMessage : undefined}
+                            sideChatToggle={
+                              sideChatAvailable
+                                ? {
+                                    pressed:
+                                      panel.activePanel === 'side-chat' && !panel.rightCollapsed,
+                                    triggerRef: panel.sideChatTrigger,
+                                    disabled: gitBusy,
+                                    onToggle: panel.toggleSideChat,
+                                  }
+                                : undefined
+                            }
+                            onStartSideChat={
+                              sideChatAvailable && snapshot.session.status === 'active' && !gitBusy
+                                ? panel.openSideChatFromMessage
+                                : undefined
+                            }
                             onOpenPlan={!gitBusy ? panel.openPlan : undefined}
                             onTrace={nav.openTrace}
-                            onOpenSchedule={(taskId) => snapshot.project && openSchedule(snapshot.project.id, taskId)}
+                            onOpenSchedule={(taskId) =>
+                              snapshot.project && openSchedule(snapshot.project.id, taskId)
+                            }
                             onOpenSession={nav.openSession}
                             getLocationPath={nav.getCurrentPath}
                           />
