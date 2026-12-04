@@ -23,6 +23,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -48,6 +49,10 @@ jobs:
       - name: Check types and source boundaries
         run: npm run check
 
+      - name: Check file maintenance headers
+        if: ${{ github.event_name == 'pull_request' }}
+        run: npm run check:headers -- --base "origin/${GITHUB_BASE_REF}"
+
       - name: Run runtime and browser tests
         run: |
           ATELIER_TEST_CHROMIUM="$(command -v google-chrome)"
@@ -55,7 +60,7 @@ jobs:
           test -x "$ATELIER_TEST_CHROMIUM"
           test -x /usr/bin/python3
           node --import tsx --input-type=module -e '
-            import { commandsAvailable } from "./server/commands.ts";
+            import { commandsAvailable } from "./server/infra/tools/commands.ts";
             if (!commandsAvailable()) throw new Error("bubblewrap command sandbox is unavailable");
           '
           npm test

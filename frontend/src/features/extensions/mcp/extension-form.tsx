@@ -144,7 +144,6 @@ export function McpExtensionForm({
       if (mounted.current) setWorking(false);
     });
     // The initial test is intentionally bound to this editor's saved item.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testOnOpen, initialItem]);
 
   function buildPayload() {
