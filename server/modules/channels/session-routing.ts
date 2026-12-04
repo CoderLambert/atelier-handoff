@@ -1,10 +1,11 @@
 /**
  * @file 管理已配对聊天的独立会话与显式项目会话关联。
  * @implementation 持久化版本化路由及模式，校验配对与私聊授权，切换或解绑时按路由停止旧运行。
- * @updated 2026-11-29T04:09:58+08:00
+ * @updated 2026-12-02T23:32:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import {
+  applyChannelExecutionModeToDraft,
   canConfigurePrivateTelegramMode,
   channelAssistantProjectId,
   channelModeRequiresPrivateChat,
@@ -118,6 +119,7 @@ export function createChannelSessionRouting(
     target: ChannelRouteTarget,
     executionMode: ChannelExecutionMode,
     existing?: Session,
+    syncSessionDraft = false,
   ): Promise<ChannelSessionMapping> {
     const { channel, chatId, bindingId } = input;
     const binding = requireBinding(channel, chatId, bindingId);
@@ -126,6 +128,7 @@ export function createChannelSessionRouting(
     const project =
       target.targetKind === 'project' ? store.get('projects', target.projectId) : null;
     let saved: ChannelSessionMapping | undefined;
+    let draftSyncedSessionId: string | undefined;
     const persist = ({ id }: Session) => {
       requireBinding(channel, chatId, bindingId);
       const latest = current(channel, chatId);
@@ -149,6 +152,17 @@ export function createChannelSessionRouting(
         updatedAt: now(),
         routeRevision: randomUUID(),
       };
+      if (project && syncSessionDraft) {
+        const nextDraft = applyChannelExecutionModeToDraft(session.draft, executionMode);
+        if (
+          nextDraft.mode !== session.draft.mode ||
+          nextDraft.executionPreference !== session.draft.executionPreference ||
+          nextDraft.approvalMode !== session.draft.approvalMode
+        ) {
+          store.update('sessions', session.id, { draft: nextDraft });
+          draftSyncedSessionId = session.id;
+        }
+      }
       saved = store.channels.upsertSession(
         project
           ? {
@@ -181,6 +195,7 @@ export function createChannelSessionRouting(
     if (!saved) throw new Error('Channel session route was not saved.');
     const route: ChannelSessionMapping = saved;
     stopPriorRun(previous);
+    if (draftSyncedSessionId) store.event('session-' + draftSyncedSessionId, draftSyncedSessionId, 'session.updated', {});
     store.event('channel-' + bindingId, '', 'channel.session.changed', { channel });
     return route;
   }
@@ -356,14 +371,15 @@ export function createChannelSessionRouting(
           : undefined;
       const executionMode = input.executionMode ?? retained?.executionMode ?? 'edit';
       if (retained?.executionMode === executionMode) return retained;
-      return change(input, previous, scope, executionMode, existing);
+      return change(input, previous, scope, executionMode, existing, Boolean(input.executionMode));
     },
     stop(input: Pick<ChannelSessionResolve, 'channel' | 'chatId' | 'bindingId'>) {
       requireBinding(input.channel, input.chatId, input.bindingId);
       const route = current(input.channel, input.chatId);
       if (!route || !currentChannelRouteSession(store, route)) return false;
       const run = store.repos.runs.findActiveBySession(route.atelierSessionId);
-      if (!run || run.channelRouteRevision !== route.routeRevision) return false;
+      if (!run || (run.channelRouteRevision && run.channelRouteRevision !== route.routeRevision))
+        return false;
       stopRun(run);
       return true;
     },
@@ -390,10 +406,18 @@ export function createChannelSessionRouting(
           '此模式仅可用于已配对的 Telegram 私聊。',
           403,
         );
+      const attachmentIds: string[] = [];
+      const cleanedText = text
+        .replace(/\[telegram-attachment:([a-f0-9-]{36})\]/giu, (_m, id: string) => {
+          attachmentIds.push(id);
+          return '';
+        })
+        .trim();
       return createRun(
         session.id,
         {
-          text,
+          text: cleanedText || text,
+          ...(attachmentIds.length ? { attachmentIds } : {}),
           idempotencyKey,
           mode: mode === 'readonly' ? 'readonly' : 'edit',
           executionPreference: mode === 'native' ? 'native-v1' : 'project-v1',

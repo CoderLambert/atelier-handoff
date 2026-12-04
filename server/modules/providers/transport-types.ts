@@ -1,7 +1,7 @@
 /**
  * @file 定义单轮 LlmClient 共享传输契约、错误模型与有界 HTTP 读取工具。
- * @implementation 隔离协议无关的请求/响应类型、鉴权头构造与脱敏错误体解析，避免各传输实现间产生循环依赖。
- * @updated 2026-12-01T08:09:47+00:00
+ * @implementation 隔离协议无关的请求/响应类型、鉴权头构造与脱敏错误体解析，避免各传输实现间产生循环依赖；LlmRequest 可选携带流式开关与 chunk 活动回调。
+ * @updated 2026-12-03T23:10:00+08:00
  */
 import { z } from 'zod';
 import type { ReasoningEffort } from '../../../shared/types.js';
@@ -29,6 +29,10 @@ export interface LlmRequest {
   toolChoice?: LlmToolChoice;
   maxResponseBytes?: number;
   maxContentBlocks?: number;
+  // 请求上游启用 SSE 流式传输（仅支持流式的协议生效），传输层仍聚合为完整 LlmResponse。
+  stream?: boolean;
+  // 每收到一个上游响应 chunk 时回调，供调用方实现空闲超时；不得在回调中抛出。
+  onActivity?: () => void;
   signal: AbortSignal;
 }
 
@@ -113,6 +117,7 @@ export function buildProviderAuthHeaders(
 export async function readBoundedResponseBytes(
   response: Response,
   maxBytes: number,
+  onActivity?: () => void,
 ): Promise<{ ok: true; text: string } | { ok: false; reason: 'invalid' | 'too-large' }> {
   const reader = response.body?.getReader();
   if (!reader) return { ok: false, reason: 'invalid' };
@@ -122,6 +127,7 @@ export async function readBoundedResponseBytes(
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      onActivity?.();
       size += value.length;
       if (size > maxBytes) {
         await reader.cancel();

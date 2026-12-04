@@ -1,15 +1,31 @@
 /**
  * @file 提供工作台自动化定时任务的全局管理页面。
- * @implementation 采用 Atelier 原生工作台双栏布局与 Radix Select 筛选，左侧展示任务清单与调度摘要，右侧提供规则编辑与运行记录双页签。
- * @updated 2026-11-27T23:59:00+08:00
+ * @implementation 采用 AI/脚本双 Tab 分类、左侧健康度双行紧凑卡片（含悬停快跑）、右侧四格核心状态摘要条与可折叠运行时间线。
+ * @updated 2026-12-02T09:10:00-06:00
  */
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, Clock, Pause, Play, Plus, Trash2, Zap } from 'lucide-react';
-import type { Project, ScheduledTask, Session } from '@shared/types';
+import {
+  ArrowUpRight,
+  Bot,
+  Clock,
+  MoreHorizontal,
+  Pause,
+  Play,
+  Plus,
+  Terminal,
+  Trash2,
+  Zap,
+} from 'lucide-react';
+import type { Project, ScheduledTask, ScheduleExecutorKind, Session } from '@shared/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select,
   SelectContent,
@@ -17,18 +33,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useUiTranslation } from '@/i18n';
-import { useScheduleRuns } from '@/use-query/schedules/use-schedule-runs';
 import { useCreateSchedule } from '@/use-query/schedules/use-create-schedule';
 import { useDeleteSchedule } from '@/use-query/schedules/use-delete-schedule';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
-import { useUpdateSchedule } from '@/use-query/schedules/use-update-schedule';
+import { useScheduleRuns } from '@/use-query/schedules/use-schedule-runs';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
+import { useUpdateSchedule } from '@/use-query/schedules/use-update-schedule';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import { formatScheduleSummary } from './schedule-card';
 import { ScheduleForm } from './schedule-form';
 import { ScheduleHistory } from './schedule-history';
 import { ScheduleTriggerSection } from './schedule-trigger-section';
+import { ScriptScheduleForm } from './script-schedule-form';
 import './schedules.css';
 
 const ALL_PROJECTS = '__all__';
@@ -37,6 +55,39 @@ function statusBadgeVariant(status: ScheduledTask['status']) {
   if (status === 'active') return 'default' as const;
   if (status === 'paused') return 'secondary' as const;
   return 'outline' as const;
+}
+
+function formatCompactCadence(
+  task: Pick<ScheduledTask, 'timing'>,
+  t: (key: string) => string,
+): string {
+  const { timing } = task;
+  switch (timing.kind) {
+    case 'manual':
+      return t('timing.manual');
+    case 'daily':
+      return `${t('timing.daily')} ${timing.time}`;
+    case 'weekly': {
+      const days = timing.weekdays.map((day) => t(`weekday.${day}`)).join(' / ');
+      return `${t('timing.weekly')} ${days} ${timing.time}`;
+    }
+    case 'interval':
+      return `${t('timing.interval')} ${Math.round(timing.everySeconds / 60)}m`;
+    case 'once':
+      return t('timing.once');
+    case 'cron':
+      return timing.expression;
+  }
+}
+
+function formatRelativeCountdown(iso: string, locale: string): string {
+  const diffSec = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
+  const abs = Math.abs(diffSec);
+  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  if (abs < 60) return rtf.format(diffSec, 'second');
+  if (abs < 3600) return rtf.format(Math.round(diffSec / 60), 'minute');
+  if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), 'hour');
+  return rtf.format(Math.round(diffSec / 86400), 'day');
 }
 
 export default function SchedulesPage({
@@ -52,6 +103,7 @@ export default function SchedulesPage({
 }) {
   const { t, locale } = useUiTranslation('schedules');
   const [filterProjectId, setFilterProjectId] = useState<string>('');
+  const [activeKind, setActiveKind] = useState<ScheduleExecutorKind>('agent');
   const bootstrap = useBootstrap();
   const nativeExecution = bootstrap.data?.capabilities.nativeExecution === true;
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
@@ -59,13 +111,24 @@ export default function SchedulesPage({
   const [tab, setTab] = useState<'rules' | 'history'>('rules');
 
   const schedulesQuery = useSchedules(filterProjectId || undefined);
-  const tasks = schedulesQuery.data ?? [];
+  const allTasks = schedulesQuery.data ?? [];
+
+  const agentTasks = useMemo(
+    () => allTasks.filter((item) => item.executorKind !== 'script'),
+    [allTasks],
+  );
+  const scriptTasks = useMemo(
+    () => allTasks.filter((item) => item.executorKind === 'script'),
+    [allTasks],
+  );
+  const tasks = activeKind === 'script' ? scriptTasks : agentTasks;
 
   const activeTask = useMemo(
     () => (creating ? undefined : (tasks.find((item) => item.id === selectedId) ?? tasks[0])),
     [creating, selectedId, tasks],
   );
   const runsQuery = useScheduleRuns(activeTask?.id);
+  const latestRun = runsQuery.data?.[0];
 
   const createMutation = useCreateSchedule();
   const updateMutation = useUpdateSchedule();
@@ -85,6 +148,22 @@ export default function SchedulesPage({
       minute: '2-digit',
     }).format(new Date(iso));
 
+  const formatNotifySummary = (task: ScheduledTask) => {
+    const policyMap: Record<ScheduledTask['notifyPolicy'], string> = {
+      always: t('notify.always'),
+      on_error: t('notify.onError'),
+      on_attention: t('notify.onAttention'),
+      on_change: t('notify.onChange'),
+      never: t('notify.never'),
+    };
+    const base = policyMap[task.notifyPolicy];
+    const extras = [
+      task.notifyTelegram ? 'Telegram' : null,
+      task.callbackTaskId ? 'AI 回调' : null,
+    ].filter(Boolean);
+    return extras.length > 0 ? `${base} → ${extras.join(' + ')}` : base;
+  };
+
   const mutationError =
     createMutation.error?.message ??
     updateMutation.error?.message ??
@@ -95,6 +174,16 @@ export default function SchedulesPage({
     setCreating(true);
     setTab('rules');
   };
+
+  const handleKindChange = (value: string) => {
+    const nextKind = value as ScheduleExecutorKind;
+    setActiveKind(nextKind);
+    setCreating(false);
+    setSelectedId(undefined);
+    setTab('rules');
+  };
+
+  const newButtonLabel = activeKind === 'script' ? t('newScriptTask') : t('newAgentTask');
 
   return (
     <div className="schedules-page">
@@ -135,10 +224,27 @@ export default function SchedulesPage({
               disabled={projects.length === 0}
             >
               <Plus className="size-4" aria-hidden="true" />
-              <span>{t('newTask')}</span>
+              <span>{newButtonLabel}</span>
             </Button>
           </div>
         </header>
+
+        <div className="schedules-kind-bar">
+          <Tabs value={activeKind} onValueChange={handleKindChange} variant="pill">
+            <TabsList>
+              <TabsTrigger value="agent">
+                <Bot className="size-3.5" aria-hidden="true" />
+                <span>{t('kind.agent')}</span>
+                <span className="schedules-kind-count">{agentTasks.length}</span>
+              </TabsTrigger>
+              <TabsTrigger value="script">
+                <Terminal className="size-3.5" aria-hidden="true" />
+                <span>{t('kind.script')}</span>
+                <span className="schedules-kind-count">{scriptTasks.length}</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
 
         <div className="schedules-layout">
           <aside className="schedules-list-pane" aria-label={t('title')}>
@@ -150,15 +256,17 @@ export default function SchedulesPage({
 
             {tasks.length === 0 && !schedulesQuery.isLoading ? (
               <EmptyState
-                icon={<Clock />}
-                title={t('emptyTitle')}
-                description={t('emptyDescription')}
+                icon={activeKind === 'script' ? <Terminal /> : <Bot />}
+                title={activeKind === 'script' ? t('emptyScriptTitle') : t('emptyTitle')}
+                description={
+                  activeKind === 'script' ? t('emptyScriptDescription') : t('emptyDescription')
+                }
                 className="border-0 bg-transparent px-4 py-10"
                 action={
                   !creating && projects.length > 0 ? (
                     <Button type="button" variant="outline" size="sm" onClick={startCreating}>
                       <Plus className="size-3.5" aria-hidden="true" />
-                      <span>{t('newTask')}</span>
+                      <span>{newButtonLabel}</span>
                     </Button>
                   ) : null
                 }
@@ -167,8 +275,21 @@ export default function SchedulesPage({
               <ul className="schedules-task-list">
                 {tasks.map((task) => {
                   const selected = !creating && activeTask?.id === task.id;
+                  const failing = task.status === 'active' && task.consecutiveFailures > 0;
+                  const dotClass =
+                    task.status !== 'active'
+                      ? 'schedules-health-dot schedules-health-dot-paused'
+                      : failing
+                        ? 'schedules-health-dot schedules-health-dot-fail'
+                        : 'schedules-health-dot schedules-health-dot-ok';
+                  const fullSummary = formatScheduleSummary(task, (key) => t(key as never));
+                  const compactCadence = formatCompactCadence(task, (key) => t(key as never));
+                  const nextRunLabel = task.nextRunAt
+                    ? formatRelativeCountdown(task.nextRunAt, locale)
+                    : t('meta.noNextRun');
+
                   return (
-                    <li key={task.id}>
+                    <li key={task.id} className="schedules-task-item">
                       <button
                         type="button"
                         className={
@@ -182,24 +303,44 @@ export default function SchedulesPage({
                         }}
                       >
                         <div className="schedules-task-row-top">
-                          <span className="schedules-task-name">{task.title}</span>
-                          <Badge variant={statusBadgeVariant(task.status)} className="shrink-0">
-                            {t(`status.${task.status}`)}
+                          <span className="schedules-task-name-wrap">
+                            <span className={dotClass} aria-hidden="true" />
+                            <span className="schedules-task-name">{task.title}</span>
+                          </span>
+                          <Badge
+                            variant={failing ? 'destructive' : statusBadgeVariant(task.status)}
+                            className="shrink-0"
+                          >
+                            {failing ? t('meta.lastFailed') : t(`status.${task.status}`)}
                           </Badge>
                         </div>
-                        <p className="schedules-task-summary">
-                          {formatScheduleSummary(task, (key) => t(key as never))}
-                        </p>
-                        <div className="schedules-task-row-meta">
-                          <span className="schedules-task-project">
-                            {projectNames.get(task.projectId) ?? task.projectId}
+                        <div className="schedules-task-row-meta schedules-task-row-meta-compact">
+                          <span className="schedules-task-project" title={fullSummary}>
+                            {compactCadence} · {projectNames.get(task.projectId) ?? task.projectId}
                           </span>
-                          <span className="schedules-task-next">
-                            {task.nextRunAt
-                              ? t('meta.nextRun', { time: formatDateTime(task.nextRunAt) })
-                              : t('meta.noNextRun')}
+                          <span
+                            className="schedules-task-next"
+                            title={task.nextRunAt ? formatDateTime(task.nextRunAt) : undefined}
+                          >
+                            {nextRunLabel}
                           </span>
                         </div>
+                      </button>
+                      <button
+                        type="button"
+                        className="schedules-quick-run"
+                        title={t('actions.runNow')}
+                        aria-label={`${t('actions.runNow')}: ${task.title}`}
+                        disabled={runNowMutation.isPending}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setCreating(false);
+                          setSelectedId(task.id);
+                          setTab('history');
+                          runNowMutation.mutate(task.id);
+                        }}
+                      >
+                        <Play className="size-3" aria-hidden="true" />
                       </button>
                     </li>
                   );
@@ -213,29 +354,52 @@ export default function SchedulesPage({
               <div className="schedules-detail-body">
                 <div className="schedules-detail-head">
                   <div>
-                    <h2 className="schedules-detail-title">{t('newTask')}</h2>
-                    <p className="schedules-muted">{t('subtitle')}</p>
+                    <h2 className="schedules-detail-title">{newButtonLabel}</h2>
+                    <p className="schedules-muted">
+                      {activeKind === 'script' ? t('emptyScriptDescription') : t('subtitle')}
+                    </p>
                   </div>
                 </div>
-                <ScheduleForm
-                  mode="create"
-                  projects={projects}
-                  sessions={sessions}
-                  defaultProjectId={filterProjectId || projectId || projects[0]?.id}
-                  nativeExecution={nativeExecution}
-                  pending={createMutation.isPending}
-                  error={createMutation.error?.message}
-                  onCancel={() => setCreating(false)}
-                  onCreate={(input) => {
-                    createMutation.mutate(input, {
-                      onSuccess: (created) => {
-                        setCreating(false);
-                        setSelectedId(created.id);
-                        setTab('rules');
-                      },
-                    });
-                  }}
-                />
+                {activeKind === 'script' ? (
+                  <ScriptScheduleForm
+                    mode="create"
+                    projects={projects}
+                    aiTasks={agentTasks}
+                    defaultProjectId={filterProjectId || projectId || projects[0]?.id}
+                    pending={createMutation.isPending}
+                    error={createMutation.error?.message}
+                    onCancel={() => setCreating(false)}
+                    onCreate={(input) => {
+                      createMutation.mutate(input, {
+                        onSuccess: (created) => {
+                          setCreating(false);
+                          setSelectedId(created.id);
+                          setTab('rules');
+                        },
+                      });
+                    }}
+                  />
+                ) : (
+                  <ScheduleForm
+                    mode="create"
+                    projects={projects}
+                    sessions={sessions}
+                    defaultProjectId={filterProjectId || projectId || projects[0]?.id}
+                    nativeExecution={nativeExecution}
+                    pending={createMutation.isPending}
+                    error={createMutation.error?.message}
+                    onCancel={() => setCreating(false)}
+                    onCreate={(input) => {
+                      createMutation.mutate(input, {
+                        onSuccess: (created) => {
+                          setCreating(false);
+                          setSelectedId(created.id);
+                          setTab('rules');
+                        },
+                      });
+                    }}
+                  />
+                )}
               </div>
             ) : activeTask ? (
               <div className="schedules-detail-body">
@@ -243,14 +407,17 @@ export default function SchedulesPage({
                   <div className="schedules-detail-heading">
                     <div className="schedules-detail-title-row">
                       <h2 className="schedules-detail-title">{activeTask.title}</h2>
+                      <Badge variant="outline" className="shrink-0">
+                        {activeTask.executorKind === 'script'
+                          ? t('kind.badgeScript')
+                          : t('kind.badgeAgent')}
+                      </Badge>
                       <Badge variant={statusBadgeVariant(activeTask.status)} className="shrink-0">
                         {t(`status.${activeTask.status}`)}
                       </Badge>
                     </div>
                     <p className="schedules-muted">
-                      {activeTask.nextRunAt
-                        ? t('meta.nextRun', { time: formatDateTime(activeTask.nextRunAt) })
-                        : t('meta.noNextRun')}
+                      {projectNames.get(activeTask.projectId) ?? activeTask.projectId}
                     </p>
                   </div>
 
@@ -261,7 +428,10 @@ export default function SchedulesPage({
                       size="sm"
                       className="shrink-0"
                       disabled={runNowMutation.isPending}
-                      onClick={() => runNowMutation.mutate(activeTask.id)}
+                      onClick={() => {
+                        setTab('history');
+                        runNowMutation.mutate(activeTask.id);
+                      }}
                     >
                       <Zap className="size-3.5" aria-hidden="true" />
                       <span>{t('actions.runNow')}</span>
@@ -301,21 +471,92 @@ export default function SchedulesPage({
                         <span>{t('actions.resume')}</span>
                       </Button>
                     )}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="shrink-0"
-                      disabled={deleteMutation.isPending}
-                      onClick={() => {
-                        deleteMutation.mutate(activeTask.id, {
-                          onSuccess: () => setSelectedId(undefined),
-                        });
-                      }}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="shrink-0 px-2"
+                          aria-label={t('meta.moreActions')}
+                        >
+                          <MoreHorizontal className="size-4" aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          className="text-destructive focus:text-destructive"
+                          disabled={deleteMutation.isPending}
+                          onSelect={() => {
+                            deleteMutation.mutate(activeTask.id, {
+                              onSuccess: () => setSelectedId(undefined),
+                            });
+                          }}
+                        >
+                          <Trash2 className="size-3.5 mr-2" aria-hidden="true" />
+                          <span>{t('actions.delete')}</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </div>
+
+                {/* 4-cell compact meta strip */}
+                <div className="schedules-meta-strip">
+                  <div className="schedules-meta-cell">
+                    <span className="schedules-meta-cell-label">{t('meta.cadenceLabel')}</span>
+                    <span
+                      className="schedules-meta-cell-value"
+                      title={formatScheduleSummary(activeTask, (key) => t(key as never))}
                     >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                      <span>{t('actions.delete')}</span>
-                    </Button>
+                      {formatCompactCadence(activeTask, (key) => t(key as never))} ·{' '}
+                      {activeTask.timeZone}
+                    </span>
+                  </div>
+                  <div className="schedules-meta-cell">
+                    <span className="schedules-meta-cell-label">{t('meta.nextRunLabel')}</span>
+                    <span
+                      className="schedules-meta-cell-value"
+                      title={
+                        activeTask.nextRunAt ? formatDateTime(activeTask.nextRunAt) : undefined
+                      }
+                    >
+                      {activeTask.nextRunAt
+                        ? `${formatRelativeCountdown(activeTask.nextRunAt, locale)} (${formatDateTime(activeTask.nextRunAt)})`
+                        : t('meta.noNextRun')}
+                    </span>
+                  </div>
+                  <div className="schedules-meta-cell">
+                    <span className="schedules-meta-cell-label">{t('meta.lastResultLabel')}</span>
+                    <span
+                      className={
+                        latestRun?.status === 'failed'
+                          ? 'schedules-meta-cell-value schedules-meta-cell-err'
+                          : latestRun?.status === 'completed'
+                            ? 'schedules-meta-cell-value schedules-meta-cell-ok'
+                            : 'schedules-meta-cell-value'
+                      }
+                    >
+                      {!latestRun
+                        ? t('meta.neverRan')
+                        : `${latestRun.status === 'failed' ? '✗' : '✓'} ${
+                            latestRun.exitCode !== null
+                              ? `${t('history.exitCode', { code: latestRun.exitCode })} · `
+                              : ''
+                          }${
+                            latestRun.durationMs !== null
+                              ? latestRun.durationMs < 1000
+                                ? `${latestRun.durationMs}ms`
+                                : `${(latestRun.durationMs / 1000).toFixed(1)}s`
+                              : t(`runStatus.${latestRun.status}`)
+                          }`}
+                    </span>
+                  </div>
+                  <div className="schedules-meta-cell">
+                    <span className="schedules-meta-cell-label">{t('meta.notifyLabel')}</span>
+                    <span className="schedules-meta-cell-value">
+                      {formatNotifySummary(activeTask)}
+                    </span>
                   </div>
                 </div>
 
@@ -332,27 +573,40 @@ export default function SchedulesPage({
 
                 {tab === 'rules' ? (
                   <>
-                    <ScheduleForm
-                      mode="edit"
-                      task={activeTask}
-                      projects={projects}
-                      sessions={sessions}
-                      nativeExecution={nativeExecution}
-                      pending={updateMutation.isPending}
-                      error={mutationError}
-                      onUpdate={(id, patch) => updateMutation.mutate({ id, patch })}
-                    />
+                    {activeTask.executorKind === 'script' ? (
+                      <ScriptScheduleForm
+                        mode="edit"
+                        task={activeTask}
+                        projects={projects}
+                        aiTasks={agentTasks}
+                        pending={updateMutation.isPending}
+                        error={mutationError}
+                        onUpdate={(id, patch) => updateMutation.mutate({ id, patch })}
+                      />
+                    ) : (
+                      <ScheduleForm
+                        mode="edit"
+                        task={activeTask}
+                        projects={projects}
+                        sessions={sessions}
+                        nativeExecution={nativeExecution}
+                        pending={updateMutation.isPending}
+                        error={mutationError}
+                        onUpdate={(id, patch) => updateMutation.mutate({ id, patch })}
+                      />
+                    )}
                     <ScheduleTriggerSection task={activeTask} />
                   </>
                 ) : (
                   <ScheduleHistory
                     runs={runsQuery.data ?? []}
                     loading={runsQuery.isLoading}
+                    executorKind={activeTask.executorKind}
                     onOpenSession={onOpenSession}
                   />
                 )}
 
-                {activeTask.targetSessionId ? (
+                {activeTask.executorKind !== 'script' && activeTask.targetSessionId ? (
                   <div className="schedules-footer-link">
                     <Button
                       type="button"
@@ -369,7 +623,11 @@ export default function SchedulesPage({
             ) : (
               <div className="schedules-empty schedules-detail-empty">
                 <div className="schedules-empty-icon" aria-hidden="true">
-                  <Clock className="size-5" />
+                  {activeKind === 'script' ? (
+                    <Terminal className="size-5" />
+                  ) : (
+                    <Clock className="size-5" />
+                  )}
                 </div>
                 <p className="schedules-empty-copy">{t('meta.selectPrompt')}</p>
               </div>

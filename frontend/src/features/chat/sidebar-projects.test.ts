@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Project, Session } from '@shared/types';
-import {
-  buildProjectSessionGroups,
-  findSessionPath,
-  paginateSessionTree,
-} from '@/app/session-tree';
+import { buildProjectSessionGroups, findSessionPath } from '@/app/session-tree';
 
 function project(id: string, name: string): Project {
   return {
@@ -100,36 +96,4 @@ test('searching a rewind history keeps the newest head and its prior version rea
   const groups = buildProjectSessionGroups([source, head], projects, 'earlier');
   assert.deepEqual(findSessionPath(groups[0]?.nodes ?? [], source.id), [head.id, source.id]);
   assert.equal(groups[0]?.nodes[0]?.children[0]?.priorVersion, true);
-});
-
-test('pagination keeps complete root groups and follows a newly selected descendant', () => {
-  const roots = Array.from({ length: 52 }, (_, i) =>
-    session(`root-${String(i).padStart(2, '0')}`, 'a', '2026-11-10'),
-  );
-  const child = session('last child', 'a', '2026-11-10', 'root-51');
-  const nodes = buildProjectSessionGroups([...roots, child], projects, '')[0]?.nodes ?? [];
-  const selected = paginateSessionTree(nodes, child.id, '');
-  assert.equal(selected.page, 1);
-  assert.deepEqual(findSessionPath(selected.nodes, child.id), ['root-51', child.id]);
-  assert.equal(
-    paginateSessionTree(nodes, child.id, '', { filter: '', selected: 'root-00', page: 0 }).page,
-    1,
-  );
-  assert.equal(
-    paginateSessionTree(nodes, child.id, '', { filter: '', selected: child.id, page: 0 }).page,
-    0,
-  );
-  assert.equal(
-    paginateSessionTree(nodes, child.id, 'changed', { filter: '', selected: child.id, page: 1 })
-      .page,
-    0,
-  );
-  assert.equal(
-    paginateSessionTree(nodes.slice(0, 2), child.id, '', {
-      filter: '',
-      selected: child.id,
-      page: 1,
-    }).page,
-    0,
-  );
 });

@@ -1,7 +1,7 @@
 /**
  * @file 提供外部消息通道绑定与会话路由的 SQLite 仓储实现。
  * @implementation 通过 Drizzle 操作 channel_bindings 与 channel_sessions，支持按通道查询、幂等绑定、解绑和会话映射更新。
- * @updated 2026-11-28T10:30:00+08:00
+ * @updated 2026-12-02T23:32:00-06:00
  */
 import { and, asc, desc, eq, or } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -17,6 +17,7 @@ import { channelBindings, channelSessions } from '../schema/channels.js';
 import { settings } from '../schema/settings.js';
 
 const mobileApprovalKey = (bindingId: string) => `channel-mobile-approval:${bindingId}`;
+const mirrorDesktopKey = (bindingId: string) => `channel-mirror-desktop:${bindingId}`;
 
 function readSessionMapping(row: typeof channelSessions.$inferSelect): ChannelSessionMapping {
   return channelSessionMappingSchema.parse(
@@ -62,6 +63,24 @@ export function channelRepository(orm: BetterSQLite3Database) {
           .onConflictDoUpdate({ target: settings.key, set: { value: revision } })
           .run();
       }
+    },
+
+    mirrorDesktopReplies(bindingId: string): boolean {
+      const value = orm
+        .select({ value: settings.value })
+        .from(settings)
+        .where(eq(settings.key, mirrorDesktopKey(bindingId)))
+        .get()?.value;
+      return value === undefined ? true : value === '1';
+    },
+
+    setMirrorDesktopReplies(bindingId: string, enabled: boolean): void {
+      const key = mirrorDesktopKey(bindingId);
+      orm
+        .insert(settings)
+        .values({ key, value: enabled ? '1' : '0' })
+        .onConflictDoUpdate({ target: settings.key, set: { value: enabled ? '1' : '0' } })
+        .run();
     },
 
     listBindings(channel?: ChannelId): ChannelBinding[] {

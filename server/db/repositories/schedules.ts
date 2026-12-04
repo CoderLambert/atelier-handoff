@@ -1,8 +1,9 @@
 /**
  * @file 提供定时任务及触发历史的 Drizzle SQLite 仓储。
- * @implementation 负责任务增删改查、按 ID 或别名寻址、单任务远程令牌哈希存储、到期扫描、幂等运行记录与 200 条上限裁剪。
- * @updated 2026-11-27T15:05:00+08:00
+ * @implementation 负责任务增删改查、按执行类型筛选、别名寻址、远程令牌哈希存储、到期扫描、输出哈希查询与 200 条上限裁剪。
+ * @updated 2026-12-02T08:15:00-06:00
  */
+import type { z } from 'zod';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, notInArray, or } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { AppError } from '../../../shared/errors.js';
@@ -13,6 +14,7 @@ import {
   scheduleTimingSchema,
   type ScheduledTask,
   type ScheduledTaskRun,
+  type ScheduleExecutorKind,
   type ScheduleStatus,
 } from '../../../shared/schedules.js';
 import { scheduledTaskRuns, scheduledTasks } from '../schema/schedules.js';
@@ -24,6 +26,7 @@ function toTask(row: TaskRow): ScheduledTask {
   return scheduledTaskSchema.parse({
     id: row.id,
     projectId: row.projectId,
+    executorKind: row.executorKind ?? 'agent',
     slug: row.slug ?? null,
     targetMode: row.targetMode,
     targetSessionId: row.targetSessionId,
@@ -32,6 +35,12 @@ function toTask(row: TaskRow): ScheduledTask {
     effort: row.effort ?? null,
     title: row.title,
     prompt: row.prompt,
+    scriptCwd: row.scriptCwd ?? null,
+    scriptEnvPolicy: row.scriptEnvPolicy ?? 'host_inherit',
+    callbackCondition: row.callbackCondition ?? null,
+    callbackTaskId: row.callbackTaskId ?? null,
+    notifyTelegram: Boolean(row.notifyTelegram),
+    notifyTelegramChatId: row.notifyTelegramChatId ?? null,
     timing: scheduleTimingSchema.parse(JSON.parse(row.timingJson) as unknown),
     timeZone: row.timeZone,
     mode: row.mode,
@@ -59,6 +68,7 @@ function toTask(row: TaskRow): ScheduledTask {
 function toTaskMutableColumns(task: ScheduledTask) {
   return {
     projectId: task.projectId,
+    executorKind: task.executorKind,
     slug: task.slug,
     targetMode: task.targetMode,
     targetSessionId: task.targetSessionId,
@@ -67,6 +77,12 @@ function toTaskMutableColumns(task: ScheduledTask) {
     effort: task.effort,
     title: task.title,
     prompt: task.prompt,
+    scriptCwd: task.scriptCwd,
+    scriptEnvPolicy: task.scriptEnvPolicy,
+    callbackCondition: task.callbackCondition,
+    callbackTaskId: task.callbackTaskId,
+    notifyTelegram: task.notifyTelegram ? 1 : 0,
+    notifyTelegramChatId: task.notifyTelegramChatId,
     timingKind: task.timing.kind,
     timingJson: JSON.stringify(task.timing),
     timeZone: task.timeZone,
@@ -103,6 +119,13 @@ function toTaskRun(row: RunRow): ScheduledTaskRun {
     status: row.status,
     skipReason: row.skipReason,
     error: row.error,
+    exitCode: row.exitCode ?? null,
+    durationMs: row.durationMs ?? null,
+    stdout: row.stdout ?? null,
+    stderr: row.stderr ?? null,
+    outputTruncated: Boolean(row.outputTruncated),
+    outputHash: row.outputHash ?? null,
+    outputChanged: row.outputChanged === null || row.outputChanged === undefined ? null : Boolean(row.outputChanged),
     idempotencyKey: row.idempotencyKey ?? null,
     triggerSource: row.triggerSource ?? null,
     chainDepth: row.chainDepth ?? 0,
@@ -112,10 +135,15 @@ function toTaskRun(row: RunRow): ScheduledTaskRun {
 }
 
 export function scheduleRepository(orm: BetterSQLite3Database) {
-  function list(filter?: { projectId?: string; status?: ScheduleStatus }): ScheduledTask[] {
+  function list(filter?: {
+    projectId?: string;
+    status?: ScheduleStatus;
+    executorKind?: ScheduleExecutorKind;
+  }): ScheduledTask[] {
     const conditions = [];
     if (filter?.projectId) conditions.push(eq(scheduledTasks.projectId, filter.projectId));
     if (filter?.status) conditions.push(eq(scheduledTasks.status, filter.status));
+    if (filter?.executorKind) conditions.push(eq(scheduledTasks.executorKind, filter.executorKind));
     const query = orm.select().from(scheduledTasks);
     const rows = (conditions.length > 0 ? query.where(and(...conditions)) : query)
       .orderBy(desc(scheduledTasks.updatedAt))
@@ -236,6 +264,7 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
       .from(scheduledTasks)
       .where(
         and(
+          eq(scheduledTasks.executorKind, 'agent'),
           eq(scheduledTasks.targetSessionId, sessionId),
           inArray(scheduledTasks.targetMode, ['session', 'new_once']),
         ),
@@ -255,6 +284,7 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
       .from(scheduledTasks)
       .where(
         and(
+          eq(scheduledTasks.executorKind, 'agent'),
           eq(scheduledTasks.targetSessionId, sessionId),
           inArray(scheduledTasks.targetMode, ['session', 'new_once']),
         ),
@@ -287,7 +317,8 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
       .get();
   }
 
-  function insert(task: ScheduledTask): ScheduledTask {
+  function insert(rawTask: z.input<typeof scheduledTaskSchema>): ScheduledTask {
+    const task = scheduledTaskSchema.parse(rawTask);
     orm
       .insert(scheduledTasks)
       .values({
@@ -337,7 +368,8 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
       .run();
   }
 
-  function insertRun(record: ScheduledTaskRun): ScheduledTaskRun {
+  function insertRun(rawRecord: z.input<typeof scheduledTaskRunSchema>): ScheduledTaskRun {
+    const record = scheduledTaskRunSchema.parse(rawRecord);
     orm
       .insert(scheduledTaskRuns)
       .values({
@@ -351,6 +383,14 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
         status: record.status,
         skipReason: record.skipReason,
         error: record.error,
+        exitCode: record.exitCode,
+        durationMs: record.durationMs,
+        stdout: record.stdout,
+        stderr: record.stderr,
+        outputTruncated: record.outputTruncated ? 1 : 0,
+        outputHash: record.outputHash,
+        outputChanged:
+          record.outputChanged === null ? null : record.outputChanged ? 1 : 0,
         idempotencyKey: record.idempotencyKey,
         triggerSource: record.triggerSource,
         chainDepth: record.chainDepth,
@@ -409,6 +449,28 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
     return row ? toTaskRun(row) : undefined;
   }
 
+  function findLastSuccessfulOutputHash(
+    taskId: string,
+    excludeRunId?: string,
+  ): string | null {
+    const conditions = [
+      eq(scheduledTaskRuns.taskId, taskId),
+      eq(scheduledTaskRuns.status, 'completed'),
+      isNotNull(scheduledTaskRuns.outputHash),
+    ];
+    if (excludeRunId) {
+      conditions.push(notInArray(scheduledTaskRuns.id, [excludeRunId]));
+    }
+    const row = orm
+      .select({ outputHash: scheduledTaskRuns.outputHash })
+      .from(scheduledTaskRuns)
+      .where(and(...conditions))
+      .orderBy(desc(scheduledTaskRuns.createdAt))
+      .limit(1)
+      .get();
+    return row?.outputHash ?? null;
+  }
+
   function associateRun(
     taskId: string,
     runRecordId: string,
@@ -437,7 +499,19 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
     patch: Partial<
       Pick<
         ScheduledTaskRun,
-        'runId' | 'targetSessionId' | 'status' | 'skipReason' | 'error' | 'finishedAt'
+        | 'runId'
+        | 'targetSessionId'
+        | 'status'
+        | 'skipReason'
+        | 'error'
+        | 'exitCode'
+        | 'durationMs'
+        | 'stdout'
+        | 'stderr'
+        | 'outputTruncated'
+        | 'outputHash'
+        | 'outputChanged'
+        | 'finishedAt'
       >
     >,
   ): ScheduledTaskRun | undefined {
@@ -455,6 +529,13 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
         status: next.status,
         skipReason: next.skipReason,
         error: next.error,
+        exitCode: next.exitCode,
+        durationMs: next.durationMs,
+        stdout: next.stdout,
+        stderr: next.stderr,
+        outputTruncated: next.outputTruncated ? 1 : 0,
+        outputHash: next.outputHash,
+        outputChanged: next.outputChanged === null ? null : next.outputChanged ? 1 : 0,
         finishedAt: next.finishedAt,
       })
       .where(eq(scheduledTaskRuns.id, id))
@@ -504,6 +585,7 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
     findRunByKey,
     findRunByIdempotency,
     findRunByRunId,
+    findLastSuccessfulOutputHash,
     associateRun,
     updateRun,
     listRuns,

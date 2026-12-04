@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台快捷操作的绑定、默认值和匹配契约。
- * @implementation 按平台解析精确修饰键，校验继承后重复项及浏览器、系统和应用保留组合。
- * @updated 2026-11-26T13:45:48Z
+ * @implementation 按平台解析精确修饰键，覆盖快捷导航、会话切换与统一快捷入口默认按键，校验继承后重复项及保留组合。
+ * @updated 2026-12-03T21:17:00+08:00
  */
 import { z } from 'zod';
 
@@ -25,9 +25,11 @@ export interface ShortcutKeyInput {
 const defaultBindings: Record<string, ShortcutBinding> = {
   'shortcuts.navigator': { code: 'Semicolon', modifiers: ['Mod', 'Shift'] },
   'sessions.switch': { code: 'Semicolon', modifiers: ['Mod'] },
+  'quickActions.open': { code: 'KeyK', modifiers: ['Mod', 'Shift'] },
 };
 const defaultNavigation: Record<string, string> = {
   'shortcuts.settings': ',',
+  'quickActions.open': 'Q',
   'sessions.switch': 'S',
   'sessions.previous': 'K',
   'sessions.next': 'J',

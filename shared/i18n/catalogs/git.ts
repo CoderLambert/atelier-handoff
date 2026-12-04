@@ -1,7 +1,7 @@
 /**
  * @file 提供 Git 看板与开发会话的中英文词条。
- * @implementation 统一工作树状态、文件分组、错误和用户确认文案。
- * @updated 2026-11-25T03:30:00+08:00
+ * @implementation 统一工作树状态、文件分组、快速提交前置提示、错误和用户确认文案。
+ * @updated 2026-12-03T21:17:00+08:00
  */
 export const git = {
   title: ['Git', 'Git'],
@@ -621,6 +621,22 @@ export const git = {
     'Could not auto-generate a commit message. Check model settings or enter a message manually.',
   ],
   'commit.quickAiCreated': ['已提交 {{oid}}：{{title}}', 'Committed {{oid}}: {{title}}'],
+  'commit.quickNoChanges': [
+    '当前工作树没有可提交的改动。',
+    'There are no changes to commit in this working tree.',
+  ],
+  'commit.quickHasConflicts': [
+    '存在未解决的合并冲突，请先解决冲突后再提交。',
+    'Resolve merge conflicts before creating a commit.',
+  ],
+  'commit.quickHasPendingPlan': [
+    '当前存在待恢复的多提交计划，请先恢复或放弃该计划。',
+    'Finish or abandon the pending multi-commit plan first.',
+  ],
+  'commit.quickWorktreeUnavailable': [
+    '当前工作树暂不可用，无法创建提交。',
+    'This working tree is currently unavailable for committing.',
+  ],
   'commit.review': ['核对 Git 提交', 'Review Git commit'],
   'commit.description': [
     '核对暂存文件，编辑提交说明，再确认本机提交。',

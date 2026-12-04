@@ -1,7 +1,7 @@
 /**
  * @file 管理会话草稿、运行偏好与消息提交。
  * @implementation 持久化行内引用，提交时携带正文、幂等键和精确扩展版本；规划提交另带模式版本。
- * @updated 2026-11-30T15:10:00+08:00
+ * @updated 2026-12-02T23:32:00-06:00
  */
 import {
   composerTextLimit,
@@ -208,6 +208,36 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => {
     for (const [id, save] of saves) if (save.pendingLocal) flushLocalDraft(id, save);
   });
+}
+
+
+export function syncServerDraftControls(id: string, server: Draft) {
+  if (isNewSessionDraft(id)) return;
+  if (store.getState().workspace.submitting[id]) return;
+  const save = saves.get(id);
+  if (save?.timer || save?.pendingLocal) return;
+  const current = readDraft(id, server);
+  const next = persistedDraft({
+    ...current,
+    model: server.model,
+    effort: server.effort,
+    mode: server.mode,
+    executionPreference: server.executionPreference,
+    approvalMode: server.approvalMode,
+  });
+  if (
+    current.model === next.model &&
+    current.effort === next.effort &&
+    current.mode === next.mode &&
+    current.executionPreference === next.executionPreference &&
+    current.approvalMode === next.approvalMode
+  ) {
+    return;
+  }
+  store.dispatch(actions.setDraft({ id, draft: next }));
+  if (storage.get(key(id))) {
+    storage.set(key(id), JSON.stringify(next));
+  }
 }
 
 export function updateDraft(

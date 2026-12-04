@@ -35,6 +35,7 @@ interface WorkspaceToolbarProps {
   openGit: (project: Project, tab: 'worktrees') => void;
   onOpenProjects?: () => void;
   sessionNavigation?: ReactNode;
+  quickActions?: ReactNode;
   title: string;
   connected: boolean;
   canGoBack: boolean;
@@ -65,6 +66,7 @@ export function WorkspaceToolbar({
   openGit,
   onOpenProjects,
   sessionNavigation,
+  quickActions,
   title,
   connected,
   canGoBack,
@@ -132,6 +134,7 @@ export function WorkspaceToolbar({
             {t(connected ? 'events.connectedTitle' : 'events.connectingTitle')}
           </span>
         </span>
+        {quickActions}
         {gitAction || sessionActions ? (
           <div className="topbar-tool-group" role="group">
             {gitAction ? (

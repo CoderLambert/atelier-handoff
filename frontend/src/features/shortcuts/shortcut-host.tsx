@@ -1,7 +1,7 @@
 /**
  * @file 提供不依赖工作台业务的快捷命令分发与导航浮层。
- * @implementation 精确消费可用命令，在模态和输入法边界暂停；同步受限原生命令注册，并在弹层退出后交接业务焦点。
- * @updated 2026-11-26T22:00:00+08:00
+ * @implementation 精确消费可用命令，在模态和输入法边界暂停并支持统一快捷浮层按键开合切换；同步受限原生命令注册，并在弹层退出后交接业务焦点。
+ * @updated 2026-12-03T21:22:00+08:00
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -35,7 +35,7 @@ export function shortcutPlatform(): ShortcutPlatform {
   return /Mac|iPhone|iPad/.test(navigator.platform) ? 'mac' : 'other';
 }
 
-function scopeBlocked(allowNavigator = false): boolean {
+function scopeBlocked(allowNavigator = false, allowQuickActions = false): boolean {
   if (document.activeElement?.closest('[data-shortcuts-block]')) return true;
   return Array.from(
     document.querySelectorAll(
@@ -44,6 +44,7 @@ function scopeBlocked(allowNavigator = false): boolean {
   ).some(
     (element) =>
       !(allowNavigator && element.closest('[data-shortcut-surface="navigator"]')) &&
+      !(allowQuickActions && element.closest('[data-shortcut-surface="quick-actions"]')) &&
       element.getClientRects().length > 0,
   );
 }
@@ -147,15 +148,17 @@ export function ShortcutHost({
         !input.altKey &&
         !input.shiftKey &&
         event.target instanceof Element &&
-        event.target.closest('[data-shortcut-surface="switcher"]')
+        event.target.closest('[data-shortcut-surface="switcher"], [data-shortcut-surface="quick-actions"]')
       ) {
         // The switcher owns the first key. Keep its held repeats from reaching the new focus.
         keyGuard.consume(input.code);
         return;
       }
-      if (scopeBlocked(state.open)) return;
+      const blockedAll = scopeBlocked(state.open, false);
+      if (blockedAll && scopeBlocked(state.open, true)) return;
       const activePreferences = state.preferences;
       const direct = state.commands.find((command) => {
+        if (blockedAll && command.id !== 'quickActions.open') return false;
         const binding = getShortcutBinding(activePreferences, command.id);
         return command.available && binding && matchShortcut(input, binding, platform);
       });

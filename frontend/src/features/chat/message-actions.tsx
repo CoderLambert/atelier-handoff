@@ -4,6 +4,7 @@
  * @updated 2026-11-22T14:32:13+08:00
  */
 import { useUiTranslation, getTranslator, translateError } from '@/i18n';
+import { writeClipboardText } from '@/utils/clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, GitFork, MessageSquarePlus, Pencil, Quote, RotateCcw } from 'lucide-react';
 import { activeStatuses, type Message } from '@shared/types';
@@ -78,8 +79,7 @@ export function MessageActions({
     copying.current = true;
     setFeedback({ status: 'pending', text });
     try {
-      if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(text);
       if (active.current) setFeedback({ status: 'copied', text });
     } catch {
       if (active.current) setFeedback({ status: 'error', text });

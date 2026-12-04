@@ -1,7 +1,7 @@
 /**
  * @file 提供「纯搜索后端优先 + 模型托管搜索兜底」的两层联网搜索路由、Gemini 防过期动态择优与域名来源校验。
- * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时回退至模型托管搜索；Gemini 托管搜索支持 vertexaisearch 跳转链接安全还原、groundingSupports 摘要提取、动态 Flash 择优与 404 自动降级、关思考提速以及 5 分钟短期去重缓存。
- * @updated 2026-12-02T17:02:00-08:00
+ * @implementation 优先走零额外 LLM 调用的独立搜索后端（SearXNG / Tavily / Brave），未配置时回退至模型托管搜索；火山方舟订阅端点（/api/plan、/api/coding）视为可托管搜索的主端点，不因模型厂商画像或已启用的直连 Gemini/OpenAI Provider 被旁路；Gemini 托管搜索支持 vertexaisearch 跳转链接安全还原、groundingSupports 摘要提取、动态 Flash 择优与 404 自动降级、关思考提速以及 5 分钟短期去重缓存。
+ * @updated 2026-12-04T01:10:00+08:00
  */
 import { APICallError, generateText } from 'ai';
 import { z } from 'zod';
@@ -18,7 +18,11 @@ import {
   redactTokenAndSecrets,
 } from './modules/providers/ai-sdk-transports.js';
 import { discoverSingleProvider } from './modules/providers/discovery.js';
-import { defaultLlmClient, LlmError } from './modules/providers/llm-client.js';
+import {
+  buildAnthropicMessagesBody,
+  defaultLlmClient,
+  LlmError,
+} from './modules/providers/llm-client.js';
 import {
   resolveGatewayToken,
   resolveModelTarget,
@@ -26,10 +30,13 @@ import {
   type ResolvedModelTarget,
 } from './modules/providers/resolver.js';
 import { getStoredWebSearchSecret } from './modules/providers/secret-store.js';
+import { redactSecrets } from './secret-redaction.js';
 import {
+  buildProviderAuthHeaders,
   parseUpstreamErrorBody,
   readBoundedResponseBytes,
 } from './modules/providers/transport-types.js';
+import { resolveMessagesEndpoint } from './modules/providers/resolver.js';
 
 export const gatewayToken = resolveGatewayToken;
 
@@ -111,8 +118,19 @@ export interface GatewaySearchOptions {
   braveApiKey?: string | null;
   resolveRedirect?: (redirectUrl: string, signal: AbortSignal) => Promise<string | undefined>;
   disableCache?: boolean;
+  /** Override the model-hosted search timeout (tests only). */
+  hostedTimeoutMs?: number;
 }
 
+/**
+ * Standalone search APIs (SearXNG/Tavily/Brave) are pure search calls and stay on a tight window.
+ * Model-hosted search bundles a provider-side search plus an LLM summary round-trip; the Ark
+ * subscription endpoint routinely takes 30-40s for a successful call, so it needs a larger window.
+ */
+const STANDALONE_SEARCH_TIMEOUT_MS = 45_000;
+export const HOSTED_SEARCH_TIMEOUT_MS = 90_000;
+
+const ANTHROPIC_VERSION = '2023-06-01';
 const DEFAULT_TAVILY_ENDPOINT = 'https://api.tavily.com/search';
 const DEFAULT_BRAVE_ENDPOINT = 'https://api.search.brave.com/res/v1/web/search';
 const MAX_SEARCH_RESPONSE_BYTES = 512 * 1024;
@@ -221,6 +239,24 @@ const responseContentSchema = z.array(searchBlockSchema);
 const NO_HOSTED_SEARCH_VENDORS = new Set(['deepseek', 'zhipu']);
 const NO_HOSTED_SEARCH_HOSTS = new Set(['api.deepseek.com', 'open.bigmodel.cn']);
 
+// Anthropic-compatible plan endpoints implement server-side web search themselves, so any model
+// routed through them can search even when the model vendor normally lacks hosted search.
+const HOSTED_SEARCH_ENDPOINTS: ReadonlyArray<{ hostname: string; pathname: RegExp }> = [
+  { hostname: 'ark.cn-beijing.volces.com', pathname: /^\/api\/(?:plan|coding)(?:\/|$)/u },
+];
+
+function isHostedAnthropicSearchEndpoint(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    return HOSTED_SEARCH_ENDPOINTS.some(
+      (endpoint) =>
+        endpoint.hostname === url.hostname.toLowerCase() && endpoint.pathname.test(url.pathname),
+    );
+  } catch {
+    return false;
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -310,6 +346,9 @@ export function supportsDirectHostedSearch(target: ResolvedModelTarget): boolean
   if (target.providerKind !== 'provider') {
     return true;
   }
+  if (isHostedAnthropicSearchEndpoint(target.baseUrl)) {
+    return true;
+  }
   if (NO_HOSTED_SEARCH_VENDORS.has(target.profile.vendor)) {
     return false;
   }
@@ -348,7 +387,69 @@ function providerHasUsableAuth(provider: ProviderEndpoint): boolean {
   return resolveProviderToken(provider).length > 0;
 }
 
+export interface HostedSearchProviderEntry {
+  id: string;
+  name: string;
+  protocol: ProviderEndpoint['protocol'];
+}
+
+/**
+ * Lists the enabled providers that can actually serve model-hosted web search with the current
+ * credentials. Capability rules (vendor/host blocklists, plan endpoint allowlist) stay server-side;
+ * the settings UI renders this list instead of duplicating that knowledge.
+ */
+export function listHostedSearchProviders(config: AppConfig): HostedSearchProviderEntry[] {
+  return (config.providers ?? [])
+    .filter(
+      (provider) =>
+        provider.enabled &&
+        providerHasUsableAuth(provider) &&
+        supportsDirectHostedSearch(providerToSearchTarget(provider)),
+    )
+    .map((provider) => ({
+      id: provider.id,
+      name: provider.name,
+      protocol: provider.protocol,
+    }));
+}
+
+function applyHostedModelOverride(
+  target: ResolvedModelTarget,
+  overrideModel: string | undefined,
+): ResolvedModelTarget {
+  const modelId = overrideModel?.trim();
+  if (!modelId) return target;
+  return {
+    ...target,
+    rawModelId: `${target.providerId ?? 'gateway'}:${modelId}`,
+    upstreamModelId: modelId,
+    profile: resolveModelProfile(modelId),
+  };
+}
+
 export function resolveSearchTarget(config: AppConfig): ResolvedModelTarget | undefined {
+  // Explicit user choice wins over every implicit borrowing rule and never silently falls back.
+  const explicitHostedId = config.webSearch?.hostedProviderId?.trim();
+  if (explicitHostedId) {
+    const provider = (config.providers ?? []).find((entry) => entry.id === explicitHostedId);
+    if (!provider || !provider.enabled || !providerHasUsableAuth(provider)) {
+      throw new AppError(
+        'GATEWAY_SEARCH_UNAVAILABLE',
+        `托管搜索提供商「${explicitHostedId}」不可用：请确认该 Provider 已启用且密钥有效。`,
+        502,
+      );
+    }
+    const target = providerToSearchTarget(provider);
+    if (!supportsDirectHostedSearch(target)) {
+      throw new AppError(
+        'GATEWAY_SEARCH_UNAVAILABLE',
+        `模型提供方「${provider.name}」不支持模型托管网页搜索，请改选其他提供商或使用独立搜索后端。`,
+        502,
+      );
+    }
+    return applyHostedModelOverride(target, config.webSearch?.model);
+  }
+
   const primary = resolveModelTarget(config);
   const providers = (config.providers ?? []).filter(
     (provider) => provider.enabled && provider.id !== primary.providerId,
@@ -359,7 +460,8 @@ export function resolveSearchTarget(config: AppConfig): ResolvedModelTarget | un
   const isProxiedNonAnthropic =
     primary.protocol === 'anthropic-messages' &&
     !primary.managedGateway &&
-    primary.profile.vendor !== 'anthropic';
+    primary.profile.vendor !== 'anthropic' &&
+    !isHostedAnthropicSearchEndpoint(primary.baseUrl);
   if (isProxiedNonAnthropic) {
     for (const protocol of ['google-gemini', 'openai-responses'] as const) {
       for (const provider of providers) {
@@ -1466,7 +1568,302 @@ async function searchWithOpenAIResponses(
   };
 }
 
+interface AnthropicSearchBlock {
+  type: string;
+  name?: string;
+  // web_search_tool_result content is either a source array or a terminal error object.
+  content?: unknown;
+  citations?: unknown;
+}
+
+function collectAnthropicSearchSources(
+  blocks: readonly AnthropicSearchBlock[],
+  domain: string | undefined,
+): { sources: Map<string, GatewaySearchSource>; sawToolUse: boolean; sawToolResultError: boolean } {
+  const sources = new Map<string, GatewaySearchSource>();
+  let sawToolUse = false;
+  let sawToolResultError = false;
+  for (const block of blocks) {
+    if (block.type === 'server_tool_use' && block.name === 'web_search') {
+      sawToolUse = true;
+    }
+    if (block.type === 'web_search_tool_result' && !Array.isArray(block.content)) {
+      // Terminating error blocks (e.g. Ark's web_search_tool_result_error/max_uses_exceeded) can
+      // follow a valid result block. Keep the sources already collected instead of failing the run.
+      sawToolResultError = true;
+      continue;
+    }
+    const candidates =
+      block.type === 'text'
+        ? (block.citations ?? [])
+        : block.type === 'web_search_tool_result'
+          ? block.content
+          : [];
+    if (!Array.isArray(candidates)) continue;
+    for (const candidate of candidates) {
+      const source = sourceSchema.safeParse(candidate);
+      if (!source.success) continue;
+      addVerifiedSource(
+        sources,
+        domain,
+        source.data.url,
+        source.data.title,
+        source.data.cited_text,
+      );
+    }
+  }
+  return { sources, sawToolUse, sawToolResultError };
+}
+
+function buildAnthropicSearchResult(
+  target: ResolvedModelTarget,
+  query: string,
+  domain: string | undefined,
+  timeRange: GatewaySearchTimeRange | undefined,
+  searchedAt: string,
+  sources: Map<string, GatewaySearchSource>,
+): GatewaySearchResult {
+  return {
+    query,
+    ...(domain ? { domain } : {}),
+    ...(timeRange ? { timeRange } : {}),
+    searchedAt,
+    sources: rankSearchSources(sources.values(), 12),
+    ...(sources.size ? {} : { message: emptySearchMessage(undefined, domain) }),
+    diagnostics: {
+      backend: 'anthropic-messages',
+      model: target.upstreamModelId,
+      cached: false,
+    },
+  };
+}
+
+const sseBlockStartSchema = z
+  .object({
+    type: z.literal('content_block_start'),
+    index: z.number().int().nonnegative(),
+    content_block: z.object({ type: z.string() }).passthrough(),
+  })
+  .passthrough();
+
+const sseErrorSchema = z
+  .object({
+    type: z.literal('error'),
+    error: z.object({ message: z.string().optional(), type: z.string().optional() }).passthrough(),
+  })
+  .passthrough();
+
+/**
+ * Streaming variant: server-side web_search tool results arrive in content_block_start events long
+ * before the model finishes its summary. We resolve as soon as the tool-result phase ends (the next
+ * thinking/text block starts) and cancel the remaining upstream stream, matching CLI latency.
+ */
+async function searchWithAnthropicStream(
+  target: ResolvedModelTarget,
+  query: string,
+  domain: string | undefined,
+  timeRange: GatewaySearchTimeRange | undefined,
+  topic: GatewaySearchTopic,
+  searchedAt: string,
+  signal: AbortSignal,
+): Promise<GatewaySearchResult> {
+  const endpoint = resolveMessagesEndpoint(target.baseUrl);
+  if (!endpoint) {
+    throw new AppError('GATEWAY_SEARCH_UNAVAILABLE', '模型网关地址无效。', 502);
+  }
+  const upstreamController = new AbortController();
+  const onAbort = () => upstreamController.abort(signal.reason);
+  signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      redirect: 'error',
+      signal: upstreamController.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'anthropic-version': ANTHROPIC_VERSION,
+        ...buildProviderAuthHeaders(target.authScheme, target.token),
+      },
+      body: JSON.stringify(
+        buildAnthropicMessagesBody({
+          target,
+          taskKind: 'utility',
+          maxTokens: 1200,
+          stream: true,
+          messages: [
+            {
+              role: 'user',
+              content: buildHostedSearchPrompt(query, domain, timeRange, topic, searchedAt),
+            },
+          ],
+          tools: [
+            {
+              type: 'web_search_20250305',
+              name: 'web_search',
+              max_uses: 1,
+              ...(domain ? { allowed_domains: [domain] } : {}),
+            },
+          ],
+          signal: upstreamController.signal,
+        }),
+      ),
+    });
+    if (!response.ok) {
+      const errorDetails = await parseUpstreamErrorBody(response);
+      const detail = errorDetails.upstreamMessage ? `：${errorDetails.upstreamMessage}` : '';
+      throw new AppError(
+        'GATEWAY_SEARCH_UNAVAILABLE',
+        `当前模型网关的网页搜索失败（HTTP ${response.status}）${detail}。`,
+        502,
+      );
+    }
+
+    // Some proxies ignore stream:true and answer with a plain JSON message.
+    if (!response.headers.get('content-type')?.includes('text/event-stream') || !response.body) {
+      const data = (await response.json()) as { content?: AnthropicSearchBlock[] };
+      return finalizeAnthropicBlocks(
+        target,
+        query,
+        domain,
+        timeRange,
+        searchedAt,
+        data.content ?? [],
+      );
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const blocks: AnthropicSearchBlock[] = [];
+    let sawToolResultPhase = false;
+
+    const consumeEvent = (rawEvent: string): boolean => {
+      const dataLine = rawEvent.split('\n').find((line) => line.startsWith('data:'));
+      if (!dataLine) return false;
+      let evt: unknown;
+      try {
+        evt = JSON.parse(dataLine.slice(5).trim());
+      } catch {
+        return false;
+      }
+      const errorEvent = sseErrorSchema.safeParse(evt);
+      if (errorEvent.success) {
+        throw new AppError(
+          'GATEWAY_SEARCH_FAILED',
+          `模型网关网页搜索错误：${errorEvent.data.error.message ?? errorEvent.data.error.type ?? 'unknown'}。`,
+          502,
+        );
+      }
+      const blockStart = sseBlockStartSchema.safeParse(evt);
+      if (!blockStart.success) return false;
+      const block = blockStart.data.content_block as AnthropicSearchBlock;
+      blocks.push(block);
+      if (block.type === 'web_search_tool_result') {
+        sawToolResultPhase = true;
+        return false;
+      }
+      // Tool-result phase finished: sources are complete, the remaining stream is only summary.
+      return sawToolResultPhase;
+    };
+
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let separator: number;
+      while ((separator = buffer.indexOf('\n\n')) >= 0) {
+        const rawEvent = buffer.slice(0, separator);
+        buffer = buffer.slice(separator + 2);
+        if (consumeEvent(rawEvent)) {
+          upstreamController.abort();
+          return finalizeAnthropicBlocks(target, query, domain, timeRange, searchedAt, blocks);
+        }
+      }
+    }
+    return finalizeAnthropicBlocks(target, query, domain, timeRange, searchedAt, blocks);
+  } catch (error) {
+    if (signal.aborted) signal.throwIfAborted();
+    if (error instanceof AppError) throw error;
+    if (upstreamController.signal.aborted) {
+      // Our own early-cancel must not surface as an error once sources were collected.
+      throw new AppError('GATEWAY_SEARCH_UNAVAILABLE', '当前模型网关的网页搜索失败。', 502);
+    }
+    throw new AppError(
+      'GATEWAY_SEARCH_UNAVAILABLE',
+      `当前模型网关的网页搜索失败：${error instanceof Error ? redactSecrets(error.message, 'diagnostic') : '网络错误'}。`,
+      502,
+    );
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
+function finalizeAnthropicBlocks(
+  target: ResolvedModelTarget,
+  query: string,
+  domain: string | undefined,
+  timeRange: GatewaySearchTimeRange | undefined,
+  searchedAt: string,
+  blocks: readonly AnthropicSearchBlock[],
+): GatewaySearchResult {
+  const { sources, sawToolUse, sawToolResultError } = collectAnthropicSearchSources(blocks, domain);
+  if (!sawToolUse && sources.size === 0) {
+    // Distinguishes "gateway did not exercise web search over SSE" (worth a non-stream retry)
+    // from genuine upstream failures, which must propagate without a second billable call.
+    throw new AppError(
+      'GATEWAY_SEARCH_STREAM_SHAPE',
+      '流式响应中没有网页搜索调用，回退非流式请求。',
+      502,
+    );
+  }
+  if (sources.size === 0 && sawToolResultError) {
+    throw new AppError('GATEWAY_SEARCH_FAILED', '当前模型网关未能完成网页搜索。', 502);
+  }
+  return buildAnthropicSearchResult(target, query, domain, timeRange, searchedAt, sources);
+}
+
 async function searchWithAnthropic(
+  target: ResolvedModelTarget,
+  query: string,
+  domain: string | undefined,
+  timeRange: GatewaySearchTimeRange | undefined,
+  topic: GatewaySearchTopic,
+  searchedAt: string,
+  signal: AbortSignal,
+): Promise<GatewaySearchResult> {
+  try {
+    return await searchWithAnthropicStream(
+      target,
+      query,
+      domain,
+      timeRange,
+      topic,
+      searchedAt,
+      signal,
+    );
+  } catch (streamError) {
+    // Only the "SSE carried no search call" shape triggers a single non-streaming retry; HTTP and
+    // tool-level failures propagate directly to avoid a second billable upstream request.
+    if (
+      streamError instanceof AppError &&
+      streamError.code === 'GATEWAY_SEARCH_STREAM_SHAPE' &&
+      !signal.aborted
+    ) {
+      return searchWithAnthropicNonStream(
+        target,
+        query,
+        domain,
+        timeRange,
+        topic,
+        searchedAt,
+        signal,
+      );
+    }
+    throw streamError;
+  }
+}
+
+async function searchWithAnthropicNonStream(
   target: ResolvedModelTarget,
   query: string,
   domain: string | undefined,
@@ -1519,43 +1916,14 @@ async function searchWithAnthropic(
     throw new AppError('GATEWAY_SEARCH_UNAVAILABLE', '当前模型网关没有返回网页搜索调用。', 502);
   }
 
-  const sources = new Map<string, GatewaySearchSource>();
-  for (const block of parsed.data) {
-    if (block.type === 'web_search_tool_result' && !Array.isArray(block.content)) {
-      throw new AppError('GATEWAY_SEARCH_FAILED', '当前模型网关未能完成网页搜索。', 502);
-    }
-    const candidates =
-      block.type === 'text'
-        ? (block.citations ?? [])
-        : block.type === 'web_search_tool_result'
-          ? block.content
-          : [];
-    if (!Array.isArray(candidates)) continue;
-    for (const candidate of candidates) {
-      const source = sourceSchema.safeParse(candidate);
-      if (!source.success) continue;
-      addVerifiedSource(
-        sources,
-        domain,
-        source.data.url,
-        source.data.title,
-        source.data.cited_text,
-      );
-    }
+  const { sources, sawToolResultError } = collectAnthropicSearchSources(
+    parsed.data as AnthropicSearchBlock[],
+    domain,
+  );
+  if (sources.size === 0 && sawToolResultError) {
+    throw new AppError('GATEWAY_SEARCH_FAILED', '当前模型网关未能完成网页搜索。', 502);
   }
-  return {
-    query,
-    ...(domain ? { domain } : {}),
-    ...(timeRange ? { timeRange } : {}),
-    searchedAt,
-    sources: rankSearchSources(sources.values(), 12),
-    ...(sources.size ? {} : { message: emptySearchMessage(undefined, domain) }),
-    diagnostics: {
-      backend: 'anthropic-messages',
-      model: target.upstreamModelId,
-      cached: false,
-    },
-  };
+  return buildAnthropicSearchResult(target, query, domain, timeRange, searchedAt, sources);
 }
 
 function mergeSupplementedResults(
@@ -1601,7 +1969,14 @@ export async function searchGateway(
   const effectiveTopic: GatewaySearchTopic =
     topic ?? (timeRange === 'day' || timeRange === 'week' ? 'news' : 'general');
   const searchedAt = currentLocalDateString();
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
+  const requestSignal = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(STANDALONE_SEARCH_TIMEOUT_MS),
+  ]);
+  const hostedSignal = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(options.hostedTimeoutMs ?? HOSTED_SEARCH_TIMEOUT_MS),
+  ]);
   const mode = config.webSearch?.provider ?? 'auto';
   const searxngUrl = config.webSearch?.searxngUrl?.trim() || '';
   const preferredDomains = config.webSearch?.preferredDomains ?? [];
@@ -1616,8 +1991,9 @@ export async function searchGateway(
   const runWithCache = async (
     scope: string,
     execute: (execSignal: AbortSignal) => Promise<GatewaySearchResult>,
+    scopeSignal: AbortSignal = requestSignal,
   ): Promise<GatewaySearchResult> => {
-    requestSignal.throwIfAborted();
+    scopeSignal.throwIfAborted();
     const cacheKey = `${scope}|${domain ?? '*'}|${timeRange ?? '*'}|${effectiveTopic}|${domainPolicyKey}|${normalizedQuery}`;
     if (!options.disableCache) {
       const cached = readCachedSearch(cacheKey);
@@ -1625,7 +2001,7 @@ export async function searchGateway(
     }
     if (options.disableCache) {
       return applyDomainPolicy(
-        await execute(requestSignal),
+        await execute(scopeSignal),
         preferredDomains,
         blockedDomains,
         domain,
@@ -1669,16 +2045,16 @@ export async function searchGateway(
     return await new Promise<GatewaySearchResult>((resolve, reject) => {
       const onAbort = () => {
         release();
-        reject(requestSignal.reason ?? new DOMException('Aborted', 'AbortError'));
+        reject(scopeSignal.reason ?? new DOMException('Aborted', 'AbortError'));
       };
-      if (requestSignal.aborted) {
+      if (scopeSignal.aborted) {
         onAbort();
         return;
       }
-      requestSignal.addEventListener('abort', onAbort, { once: true });
+      scopeSignal.addEventListener('abort', onAbort, { once: true });
       entry.promise.then(
         (result) => {
-          requestSignal.removeEventListener('abort', onAbort);
+          scopeSignal.removeEventListener('abort', onAbort);
           if (!released) {
             released = true;
             entry.waiters -= 1;
@@ -1690,7 +2066,7 @@ export async function searchGateway(
           }
         },
         (error) => {
-          requestSignal.removeEventListener('abort', onAbort);
+          scopeSignal.removeEventListener('abort', onAbort);
           if (!released) {
             released = true;
             entry.waiters -= 1;
@@ -1702,19 +2078,52 @@ export async function searchGateway(
   };
 
   const runModelHostedSearch = (): Promise<GatewaySearchResult> => {
-    const searchTarget = resolveSearchTarget(config);
-    if (!searchTarget) {
+    const resolvedTarget = resolveSearchTarget(config);
+    if (!resolvedTarget) {
       throw new AppError(
         'GATEWAY_SEARCH_UNAVAILABLE',
         '当前模型提供方不支持内置网页搜索，且未配置可用的独立搜索（SearXNG/Tavily/Brave）或托管搜索提供方（Google Gemini / OpenAI / Anthropic）。',
         502,
       );
     }
+    // Gemini/OpenAI paths consume webSearch.model inside their own candidate selection; the
+    // Anthropic path needs the override applied here so a lightweight search model actually takes
+    // effect instead of silently falling back to the chat model.
+    const overrideModel = config.webSearch?.model?.trim();
+    const searchTarget =
+      overrideModel && resolvedTarget.protocol === 'anthropic-messages'
+        ? applyHostedModelOverride(resolvedTarget, overrideModel)
+        : resolvedTarget;
     const modelScope = `model:${searchTarget.protocol}:${searchTarget.baseUrl}:${config.webSearch?.model ?? searchTarget.upstreamModelId}`;
-    return runWithCache(modelScope, (execSignal) => {
-      if (searchTarget.protocol === 'google-gemini') {
-        return searchWithGoogleGemini(
-          config,
+    return runWithCache(
+      modelScope,
+      (execSignal) => {
+        if (searchTarget.protocol === 'google-gemini') {
+          return searchWithGoogleGemini(
+            config,
+            searchTarget,
+            query,
+            domain,
+            timeRange,
+            effectiveTopic,
+            searchedAt,
+            execSignal,
+            options,
+          );
+        }
+        if (searchTarget.protocol === 'openai-responses') {
+          return searchWithOpenAIResponses(
+            config,
+            searchTarget,
+            query,
+            domain,
+            timeRange,
+            effectiveTopic,
+            searchedAt,
+            execSignal,
+          );
+        }
+        return searchWithAnthropic(
           searchTarget,
           query,
           domain,
@@ -1722,30 +2131,18 @@ export async function searchGateway(
           effectiveTopic,
           searchedAt,
           execSignal,
-          options,
+        );
+      },
+      hostedSignal,
+    ).catch((error: unknown) => {
+      if (hostedSignal.aborted && !signal.aborted) {
+        throw new AppError(
+          'GATEWAY_SEARCH_TIMEOUT',
+          `模型托管网页搜索在 ${Math.round((options.hostedTimeoutMs ?? HOSTED_SEARCH_TIMEOUT_MS) / 1000)} 秒内未返回；该路径包含提供商侧搜索与模型总结，耗时通常高于独立搜索后端，可改用 SearXNG/Tavily/Brave 或稍后重试。`,
+          504,
         );
       }
-      if (searchTarget.protocol === 'openai-responses') {
-        return searchWithOpenAIResponses(
-          config,
-          searchTarget,
-          query,
-          domain,
-          timeRange,
-          effectiveTopic,
-          searchedAt,
-          execSignal,
-        );
-      }
-      return searchWithAnthropic(
-        searchTarget,
-        query,
-        domain,
-        timeRange,
-        effectiveTopic,
-        searchedAt,
-        execSignal,
-      );
+      throw error;
     });
   };
 

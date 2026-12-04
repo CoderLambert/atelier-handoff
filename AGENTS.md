@@ -37,7 +37,7 @@
 ## 工作台右侧工具
 
 - Git、终端、浏览器以及后续右侧工具统一由工作区管理收起、全屏和拖拽。标题栏使用终端同款按钮；收起不退出路由、不销毁业务资源，从同一入口或切换右栏快捷键恢复。关闭单个标签是独立操作。
-- 全屏占满工作区而非系统桌面；使用统一停靠阈值、宽度范围及分隔条，不在业务面板内另设一套。接入和验收见[工作台面板接入](docs/panel-development.md)。
+- 全屏占满工作区而非系统桌面；使用统一停靠阈值、宽度范围及分隔条，不在业务面板内另设一套。面板子视图在 `frontend/src/app/panels/registry.ts` 的 `manifest.views` 单源声明；跨端共享动作在 `shared/actions/*.ts` 以纯元数据声明并在 `shared/actions/index.ts` 静态聚合（单文件 ≤ 120 行，禁止导入 UI/图标或运行时模块），跨面板动作意图统一走 Redux `workspace.panelIntent` 单一权威通道。接入和验收见[工作台面板接入](docs/panel-development.md)、[动作开发规范](docs/action-development.md)与[统一动作架构决策](docs/decisions/2026-12-03-unified-workbench-actions.md)。
 
 ## 性能优化
 

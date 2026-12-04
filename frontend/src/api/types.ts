@@ -1,7 +1,7 @@
 /**
  * @file 定义前端工作台 API 的响应类型。
  * @implementation 组合共享领域记录，描述启动信息、含兼容性可选消息队列及子任务的会话快照和内置网关状态。
- * @updated 2026-12-01T04:25:00-06:00
+ * @updated 2026-12-02T23:57:00-06:00
  */
 import type { GitSessionWorkspace } from '@shared/git-workbench';
 import type { Subagent } from '@shared/subagents';
@@ -27,13 +27,28 @@ export interface Page<T> {
   nextOffset: number | null;
 }
 
+export interface HostedSearchProviderEntry {
+  id: string;
+  name: string;
+  protocol: string;
+}
+
 export interface ConfigInfo {
   config: AppConfig;
   capabilities: { commands: boolean; nativeExecution?: boolean };
   connection: { available: boolean; message: string };
   providerSecrets?: Record<string, boolean>;
   webSearchSecrets?: Partial<Record<WebSearchSecretProvider, boolean>>;
+  voiceSttSecret?: boolean;
+  voiceSttProviders?: VoiceSttProviderEntry[];
+  hostedSearchProviders?: HostedSearchProviderEntry[];
   managedGateway?: { configPath: string; accountPresent: boolean; externalGateway: string };
+}
+
+export interface VoiceSttProviderEntry {
+  id: string;
+  name: string;
+  protocol: string;
 }
 
 export interface Bootstrap extends ConfigInfo {

@@ -41,6 +41,24 @@ export function createWindow(
   wc.on('will-redirect', (event, url) => {
     if (new URL(url).origin !== getOrigin()) event.preventDefault();
   });
+  wc.session.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+    const trustedOrigin = getOrigin();
+    if (!trustedOrigin) return false;
+    const isTrusted =
+      requestingOrigin === trustedOrigin ||
+      (webContents !== null && !webContents.isDestroyed() && webContents.mainFrame.origin === trustedOrigin);
+    return isTrusted && permission === 'media';
+  });
+  wc.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const trustedOrigin = getOrigin();
+    const requestOrigin = details.requestingUrl ? new URL(details.requestingUrl).origin : '';
+    const isTrusted =
+      Boolean(trustedOrigin) &&
+      (requestOrigin === trustedOrigin || (!webContents.isDestroyed() && webContents.mainFrame.origin === trustedOrigin));
+    const mediaTypes = 'mediaTypes' in details && Array.isArray(details.mediaTypes) ? details.mediaTypes : undefined;
+    const audioOnly = !mediaTypes || mediaTypes.every((type) => type === 'audio');
+    callback(isTrusted && permission === 'media' && audioOnly);
+  });
   return owner;
 }
 

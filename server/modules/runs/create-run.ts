@@ -1,7 +1,7 @@
 /**
  * @file 接收消息并创建会话运行。
  * @implementation 复核远程路由和独立助手权限，按队列、重试和请求解析执行器，记录并传递可撤销的通道授权。
- * @updated 2026-12-01T03:45:00-06:00
+ * @updated 2026-12-02T23:32:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { type ChannelQueueRoute } from '../../../shared/channels.js';
@@ -345,7 +345,7 @@ export function createRunStarter({
     const priorConfig = retryOf ? store.get('runs', retryOf).config : undefined;
     const model =
       intent?.model ?? priorConfig?.model ?? request.model ?? session.draft.model ?? defaults.model;
-    const effort = priorConfig ? priorConfig.effort : request.effort;
+    const effort = priorConfig ? priorConfig.effort : (request.effort ?? session.draft.effort);
     const resolvedRoute = resolveEffectiveModelRoute(defaults, {
       model,
       effort,

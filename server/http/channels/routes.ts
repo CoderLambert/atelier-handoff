@@ -1,13 +1,14 @@
 /**
  * @file 提供消息通道绑定、会话路由和派发的 HTTP 接口。
  * @implementation 校验请求，绑定操作使用仓储，会话查询、解析、显式关联及消息派发委托运行时路由服务。
- * @updated 2026-11-29T03:00:49+08:00
+ * @updated 2026-12-02T23:42:00-06:00
  */
 import { z } from 'zod';
 import {
   channelBoundChatSchema,
   channelApprovalPreviewRequestSchema,
   channelApprovalDecisionSchema,
+  channelPreferencesSchema,
   channelIdSchema,
   channelSessionMessageSchema,
   channelSessionResolveSchema,
@@ -24,8 +25,10 @@ import {
   telegramDeliveryResultSchema,
 } from '../../../shared/telegram-lifecycle.js';
 import type { createTelegramInbox } from '../../modules/channels/telegram-inbox.js';
+import type { ScheduleTelegramAlertQueue } from '../../modules/schedules/telegram-alerts.js';
 import { createTelegramOutbox } from '../../modules/channels/telegram-outbox.js';
 import { AppError } from '../../../shared/errors.js';
+import { transcribeVoiceWithGemini } from '../../modules/channels/voice-transcribe.js';
 import type { createMobileApprovals } from '../../modules/channels/mobile-approvals.js';
 import type { createChannelSessionRouting } from '../../modules/channels/session-routing.js';
 import type { Store } from '../../store.js';
@@ -46,6 +49,7 @@ export function createChannelRoutes(
   routing: ReturnType<typeof createChannelSessionRouting>,
   mobileApprovals: ReturnType<typeof createMobileApprovals>,
   inbox: ReturnType<typeof createTelegramInbox>,
+  scheduleAlerts?: ScheduleTelegramAlertQueue,
 ): RouteHandler {
   const outbox = createTelegramOutbox(store, inbox.requireTransport);
   return async ({ req, res, url, parts, method }) => {
@@ -60,6 +64,7 @@ export function createChannelRoutes(
           items: store.channels.listBindings(channel).map((binding) => ({
             ...binding,
             mobileApproval: Boolean(store.channels.mobileApprovalRevision(binding.id)),
+            mirrorDesktopReplies: store.channels.mirrorDesktopReplies(binding.id),
           })),
         });
       }
@@ -98,8 +103,21 @@ export function createChannelRoutes(
       }
     }
 
+    if (sub === 'preferences' && parts.length === 3 && method === 'PUT') {
+      const input = channelPreferencesSchema.parse(await body(req));
+      const binding = store.channels.findBinding(input.channel, input.chatId);
+      if (!binding || binding.id !== input.bindingId)
+        throw new AppError('NOT_FOUND', '未找到对应的通道配对绑定。', 404);
+      if (input.mirrorDesktopReplies !== undefined)
+        store.channels.setMirrorDesktopReplies(binding.id, input.mirrorDesktopReplies);
+      return json(res, {
+        ok: true,
+        mirrorDesktopReplies: store.channels.mirrorDesktopReplies(binding.id),
+      });
+    }
+
     if (sub === 'telegram' && parts.length === 4 && method === 'POST') {
-      const input = await body(req);
+      const input = await body(req, channelParam === 'transcribe' ? 10_000_000 : undefined);
       if (channelParam === 'connect') {
         inbox.connect(telegramTransportSchema.parse(input));
         return json(res, { ok: true });
@@ -119,6 +137,17 @@ export function createChannelRoutes(
       }
       if (channelParam === 'approvals')
         return json(res, { items: outbox.listApprovals(telegramTransportSchema.parse(input)) });
+      if (channelParam === 'schedule-alerts') {
+        inbox.requireTransport(telegramTransportSchema.parse(input));
+        return json(res, { items: scheduleAlerts?.list() ?? [] });
+      }
+      if (channelParam === 'ack-schedule-alert') {
+        const { id, ...identity } = telegramTransportSchema
+          .extend({ id: z.string().min(1) })
+          .parse(input);
+        inbox.requireTransport(identity);
+        return json(res, { acked: scheduleAlerts?.ack(id) ?? false });
+      }
       if (channelParam === 'claim-approval') {
         const { sourceId, permissionId, ...identity } = telegramApprovalClaimSchema.parse(input);
         return json(res, { claimed: outbox.claimApproval(identity, sourceId, permissionId) });
@@ -131,6 +160,16 @@ export function createChannelRoutes(
       }
       if (channelParam === 'outbox')
         return json(res, { items: outbox.list(telegramOutboxRequestSchema.parse(input)) });
+      if (channelParam === 'transcribe') {
+        const parsed = z
+          .strictObject({
+            audioBase64: z.string().min(1).max(10_000_000),
+            mimeType: z.string().min(1).max(120).default('audio/ogg'),
+            model: z.string().min(1).max(120).optional(),
+          })
+          .parse(input);
+        return json(res, await transcribeVoiceWithGemini(store, parsed));
+      }
       if (channelParam === 'stop') {
         const { botId, generation, ...target } = telegramTransportSchema
           .merge(channelBoundChatSchema)

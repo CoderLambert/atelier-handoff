@@ -1,7 +1,7 @@
 /**
  * @file 管理桌面应用、内置网关及原生操作入口的生命周期。
  * @implementation 装配可信窗口、运行时、网关与消息通道，将通道凭证和 Telegram 传输交给桌面服务。
- * @updated 2026-11-29T02:06:38+08:00
+ * @updated 2026-12-02T22:45:00-06:00
  */
 import {
   app,
@@ -16,6 +16,7 @@ import type { ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { importWorkspace } from './host/migration.mjs';
 import { createNativeFileActions } from './host/files.mjs';
+import { createClipboardActions } from './host/clipboard-ipc.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, join } from 'node:path';
 import { RuntimeSupervisor } from './host/runtime.mjs';
@@ -61,12 +62,14 @@ import { ChannelSecretStore } from './channels/secret-store.mjs';
 import { createDesktopCredentialStore } from './host/credential-store.mjs';
 import { ChannelConfigStore } from './channels/config-store.mjs';
 import { ChannelManager } from './channels/channel-manager.mjs';
+import { buildAlertActionButtons } from './channels/schedule-commands.mjs';
 import { TelegramAdapter } from './channels/telegram/telegram-adapter.mjs';
 import { bindChannelsIpc } from './channels/channels-ipc.mjs';
 import { ChannelServerClient } from './channels/server-client.mjs';
 import { PairingGuard } from './channels/pairing-guard.mjs';
 import { SessionRouter } from './channels/session-router.mjs';
 import { TelegramMobileApprovals } from './channels/mobile-approvals.mjs';
+import { createRemoteRebuildController, isAtelierSourceDir } from './channels/remote-rebuild.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const developmentLauncher = !app.isPackaged && process.env.ATELIER_DEV_LAUNCH === '1';
@@ -99,6 +102,11 @@ const windowHost = {
   isStopping: () => stopping,
 };
 const nativeFiles = createNativeFileActions(
+  windowHost.getWindow,
+  () => runtimeConnection,
+  windowHost.isStopping,
+);
+const clipboardActions = createClipboardActions(
   windowHost.getWindow,
   () => runtimeConnection,
   windowHost.isStopping,
@@ -347,7 +355,24 @@ const telegramAdapter = new TelegramAdapter({
           () => channelServerClient.claimTelegramApproval(identity, sourceId, request.permissionId),
           signal,
         )
-        .catch(() => {});
+        .catch((error: unknown) => {
+          console.warn('[channels] Failed to deliver mobile approval:', error);
+        });
+    }
+    for (const alert of await channelServerClient
+      .listTelegramScheduleAlerts(identity)
+      .catch(() => [])) {
+      if (signal.aborted) return;
+      try {
+        await telegramAdapter.sendTaskChoices(
+          alert.chatId,
+          alert.text,
+          buildAlertActionButtons(alert.taskId),
+        );
+        await channelServerClient.ackTelegramScheduleAlert(identity, alert.id);
+      } catch {
+        // Retry on next delivery cycle.
+      }
     }
   },
   translate: (key, values, locale) =>
@@ -362,6 +387,42 @@ const telegramAdapter = new TelegramAdapter({
     }),
 });
 
+const remoteRebuild = createRemoteRebuildController({
+  packaged: app.isPackaged,
+  receiptDir: dataDir,
+  resolveSourceDir: async () => {
+    const explicit = process.env.ATELIER_SOURCE_DIR?.trim();
+    if (explicit && (await isAtelierSourceDir(explicit))) return explicit;
+    if (!app.isPackaged && (await isAtelierSourceDir(root))) return root;
+    try {
+      const projects = await channelServerClient.listChannelProjects();
+      for (const project of projects) {
+        if (await isAtelierSourceDir(project.path)) return project.path;
+      }
+    } catch {
+      // Ignore bootstrap lookup errors; caller reports missing source directory.
+    }
+    return undefined;
+  },
+  send: async (chatId, text) => {
+    await telegramAdapter.send(chatId, text);
+  },
+  restart: async () => {
+    if (developmentLauncher && process.send && origin) {
+      const message = developmentRestartAccepted.parse({
+        type: 'atelier-dev:restarting',
+        port: Number(new URL(origin).port),
+      });
+      if (process.connected) {
+        process.send(message, () => app.quit());
+        return;
+      }
+    }
+    app.relaunch();
+    app.quit();
+  },
+});
+
 channelSessionRouter.setRunHooks({
   stopActiveRun: async (channel, chatId) => {
     const binding = (await channelServerClient.listBindings(channel)).find(
@@ -371,6 +432,13 @@ channelSessionRouter.setRunHooks({
       ? telegramAdapter.stopCurrent({ channel, chatId, bindingId: binding.id })
       : false;
   },
+  triggerRebuild: (_channel, chatId) => remoteRebuild.trigger(chatId),
+});
+
+telegramAdapter.onStatusChange((status) => {
+  if (status.state === 'connected') {
+    void remoteRebuild.notifyOnlineIfPending();
+  }
 });
 const channelManager = new ChannelManager(channelSecrets, channelConfigs, {
   pairingGuard: channelPairingGuard,
@@ -497,7 +565,69 @@ if (!app.requestSingleInstanceLock()) {
             () => desktopT('host.files.invalidSource'),
           ),
         );
+        const mirroredDesktopRuns = new Set<string>();
         const unbindSchedulePush = channelServerClient.subscribeEvents((event) => {
+          if (event.type === 'run.finished') {
+            const payload = event.payload ?? {};
+            const status = payload.status;
+            const runId = event.runId;
+            const sessionId = event.sessionId;
+            const fromChannel = Boolean(payload.fromChannel);
+            if (
+              status === 'completed' &&
+              !fromChannel &&
+              runId &&
+              sessionId &&
+              !mirroredDesktopRuns.has(runId) &&
+              telegramAdapter.getStatus().state === 'connected'
+            ) {
+              mirroredDesktopRuns.add(runId);
+              if (mirroredDesktopRuns.size > 500) {
+                const oldest = mirroredDesktopRuns.values().next().value;
+                if (oldest) mirroredDesktopRuns.delete(oldest);
+              }
+              void (async () => {
+                try {
+                  const bindings = await channelServerClient.listBindings('telegram');
+                  for (const binding of bindings) {
+                    if (binding.mirrorDesktopReplies === false) continue;
+                    const mapping = await channelServerClient.getChannelSession(
+                      'telegram',
+                      binding.chatId,
+                    );
+                    if (!mapping || mapping.atelierSessionId !== sessionId) continue;
+                    const text = (
+                      await channelServerClient.getAssistantText(sessionId, runId)
+                    ).trim();
+                    if (!text) continue;
+                    const promptRaw =
+                      typeof payload.promptPreview === 'string' ? payload.promptPreview.trim() : '';
+                    const promptFirst = promptRaw ? promptRaw.split(/\r?\n/u)[0]?.slice(0, 80) : '';
+                    const header = promptFirst
+                      ? `🖥️ **桌面会话已完成**\n> ${promptFirst}\n\n`
+                      : '🖥️ **桌面会话已完成**\n\n';
+                    if (text.length > 3500) {
+                      await telegramAdapter.send(
+                        binding.chatId,
+                        `${header}${text.slice(0, 1200)}…\n\n📄 回复较长，完整内容见下方附件。`,
+                      );
+                      await telegramAdapter.sendDocument(
+                        binding.chatId,
+                        `desktop-reply-${runId.slice(0, 8)}.md`,
+                        text,
+                        '桌面端完整回复',
+                      );
+                    } else {
+                      await telegramAdapter.send(binding.chatId, `${header}${text}`);
+                    }
+                  }
+                } catch (error) {
+                  console.warn('[channels] Failed to mirror desktop reply to Telegram:', error);
+                }
+              })();
+            }
+            return;
+          }
           if (event.type !== 'schedule.run.updated') return;
           const payload = event.payload ?? {};
           const status = payload.status;
@@ -573,6 +703,7 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   if (stopping) return;
   stopping = true;
+  clipboardActions.unregister();
   desktopTray?.destroy();
   desktopTray = undefined;
   lifecycle.abort();

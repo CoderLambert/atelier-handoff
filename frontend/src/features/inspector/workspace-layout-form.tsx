@@ -1,10 +1,10 @@
 /**
  * @file 编辑桌面工作区的主题皮肤与默认面板宽度。
- * @implementation 提供主题预览，校验并保存导航栏和共享右侧工具的默认宽度，同时更新当前尺寸。
- * @updated 2026-11-27T02:41:56+08:00
+ * @implementation 提供主题预览，校验并保存导航栏和共享右侧工具的默认宽度，同时同步侧栏视图与显示条数偏好重置。
+ * @updated 2026-12-02T04:24:00-06:00
  */
 import { useUiTranslation } from '@/i18n';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemePicker } from '@/components/theme-picker';
@@ -19,6 +19,14 @@ import {
   type WorkspaceLayout,
 } from '@shared/workspace-layout';
 import { Input } from '@/components/ui/input';
+import {
+  hasCustomSidebarPreferences,
+  MAX_SIDEBAR_VISIBLE_SESSIONS,
+  MIN_SIDEBAR_VISIBLE_SESSIONS,
+  resetSidebarPreferences,
+  setSidebarVisibleSessionLimit,
+  useSidebarPreferences,
+} from '@/features/sidebar/sidebar-preferences';
 
 export interface WorkspaceLayoutFormProps {
   layout: WorkspaceLayout;
@@ -30,6 +38,24 @@ export interface WorkspaceLayoutFormProps {
 export function WorkspaceLayoutForm({ layout, pending, error, onApply }: WorkspaceLayoutFormProps) {
   const { t } = useUiTranslation('inspector');
   const { theme, setTheme } = useUiTheme();
+  const sidebarPrefs = useSidebarPreferences();
+  const [visibleDraft, setVisibleDraft] = useState(String(sidebarPrefs.defaultVisibleSessions));
+  useEffect(() => {
+    setVisibleDraft(String(sidebarPrefs.defaultVisibleSessions));
+  }, [sidebarPrefs.defaultVisibleSessions]);
+  const parsedVisible = visibleDraft.trim() === '' ? Number.NaN : Number(visibleDraft);
+  const invalidVisible =
+    !Number.isInteger(parsedVisible) ||
+    parsedVisible < MIN_SIDEBAR_VISIBLE_SESSIONS ||
+    parsedVisible > MAX_SIDEBAR_VISIBLE_SESSIONS;
+  const commitVisibleDraft = () => {
+    if (invalidVisible) {
+      setVisibleDraft(String(sidebarPrefs.defaultVisibleSessions));
+      return;
+    }
+    setSidebarVisibleSessionLimit(parsedVisible);
+  };
+  const hasCustomSidebarPrefs = hasCustomSidebarPreferences(sidebarPrefs);
   const id = useId();
   const [left, setLeft] = useState(String(layout.defaults.left));
   const [right, setRight] = useState(String(Math.max(minInspectorWidth, layout.defaults.right)));
@@ -42,6 +68,8 @@ export function WorkspaceLayoutForm({ layout, pending, error, onApply }: Workspa
     !Number.isInteger(Number(right)) ||
     Number(right) < minInspectorWidth ||
     Number(right) > maxInspectorWidth;
+  void theme;
+  void setTheme;
   return (
     <form
       className="settings-form"
@@ -109,6 +137,54 @@ export function WorkspaceLayoutForm({ layout, pending, error, onApply }: Workspa
           />
         </div>
         <p className="settings-help">{t('layout.saveHint')}</p>
+      </fieldset>
+      <fieldset className="settings-form-section">
+        <legend>{t('layout.sidebarSection')}</legend>
+        <p className="settings-section-description">{t('layout.sidebarLocalHint')}</p>
+        <div className="settings-field-row" data-invalid={invalidVisible}>
+          <div className="settings-field-copy">
+            <label htmlFor={`${id}-visible-sessions`}>{t('layout.visibleSessionsLabel')}</label>
+            <p id={`${id}-visible-sessions-help`}>
+              {invalidVisible
+                ? t('layout.visibleSessionsInvalid', {
+                    min: MIN_SIDEBAR_VISIBLE_SESSIONS,
+                    max: MAX_SIDEBAR_VISIBLE_SESSIONS,
+                  })
+                : t('layout.visibleSessionsHint', {
+                    min: MIN_SIDEBAR_VISIBLE_SESSIONS,
+                    max: MAX_SIDEBAR_VISIBLE_SESSIONS,
+                  })}
+            </p>
+          </div>
+          <Input
+            id={`${id}-visible-sessions`}
+            type="number"
+            className="field settings-input"
+            min={MIN_SIDEBAR_VISIBLE_SESSIONS}
+            max={MAX_SIDEBAR_VISIBLE_SESSIONS}
+            step={1}
+            value={visibleDraft}
+            aria-invalid={invalidVisible}
+            aria-describedby={`${id}-visible-sessions-help`}
+            onChange={(event) => setVisibleDraft(event.target.value)}
+            onBlur={commitVisibleDraft}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commitVisibleDraft();
+              }
+            }}
+          />
+        </div>
+        {hasCustomSidebarPrefs ? (
+          <div className="settings-field-row">
+            <div className="settings-field-copy" />
+            <Button type="button" variant="outline" size="sm" onClick={resetSidebarPreferences}>
+              <RotateCcw data-icon="inline-start" aria-hidden="true" />
+              {t('layout.resetSidebarDefaults')}
+            </Button>
+          </div>
+        ) : null}
       </fieldset>
       <div className="settings-save-bar">
         <div className="settings-save-feedback" aria-live="polite">

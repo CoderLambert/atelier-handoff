@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
  * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记迁移。
- * @updated 2026-11-30T13:20:00+08:00
+ * @updated 2026-12-02T09:18:00-06:00
  */
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -54,6 +54,8 @@ import { projectSessionRefsRepository } from './repositories/project-session-ref
 import { applySessionDeletion } from './migrations/apply-session-deletion.js';
 import { sessionDeletionRepository } from './repositories/session-deletion.js';
 import { applySessionConsumerCutover } from './migrations/apply-session-consumer-cutover.js';
+import { applyScheduleScriptExecutor } from './migrations/apply-schedule-script-executor.js';
+import { applyScheduleTelegramChat } from './migrations/apply-schedule-telegram-chat.js';
 
 // The transitional Store only uses scalar bindings and ordinary row-object statements.
 type Scalar = string | number | bigint | Uint8Array | null;
@@ -67,7 +69,7 @@ export interface LegacyDatabase {
   close(): void;
 }
 
-export const LATEST_SCHEMA_VERSION = 25;
+export const LATEST_SCHEMA_VERSION = 27;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -105,6 +107,34 @@ export function openWorkbenchDatabase(path: string) {
     { version: 23, apply: () => applyProjectSessionRefs(native.exec.bind(native)) },
     { version: 24, apply: () => applySessionDeletion(native.exec.bind(native)) },
     { version: 25, apply: () => applySessionConsumerCutover(db) },
+    {
+      version: 26,
+      apply: () => {
+        const execute = native.exec.bind(native);
+        const taskCols = native.pragma('table_info(scheduled_tasks)') as Array<{ name?: string }>;
+        const runCols = native.pragma('table_info(scheduled_task_runs)') as Array<{ name?: string }>;
+        if (
+          taskCols.some((c) => c.name === 'executor_kind') &&
+          runCols.some((c) => c.name === 'exit_code')
+        ) {
+          native.pragma('user_version = 26');
+          return;
+        }
+        applyScheduleScriptExecutor(execute);
+      },
+    },
+    {
+      version: 27,
+      apply: () => {
+        const execute = native.exec.bind(native);
+        const taskCols = native.pragma('table_info(scheduled_tasks)') as Array<{ name?: string }>;
+        if (taskCols.some((c) => c.name === 'notify_telegram_chat_id')) {
+          native.pragma('user_version = 27');
+          return;
+        }
+        applyScheduleTelegramChat(execute);
+      },
+    },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),

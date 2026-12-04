@@ -1,7 +1,7 @@
 /**
  * @file 定义多 ProviderEndpoint 与独立联网搜索配置契约、协议枚举及端点安全校验。
- * @implementation 支持 Anthropic Messages、DeepSeek、OpenAI Chat/Responses 与 Google Gemini 协议、多鉴权方式、模型发现模式及独立搜索配置（SearXNG/Tavily/Brave/自动/模型托管），确保外网端点强制 HTTPS 且不含内嵌凭据。
- * @updated 2026-12-01T19:22:00-08:00
+ * @implementation 支持 Anthropic Messages、DeepSeek、OpenAI Chat/Responses 与 Google Gemini 协议、多鉴权方式、模型发现模式及独立搜索配置（SearXNG/Tavily/Brave/自动/模型托管，含显式托管搜索提供商选择），确保外网端点强制 HTTPS 且不含内嵌凭据。
+ * @updated 2026-12-03T23:10:00+08:00
  */
 import { z } from 'zod';
 
@@ -77,6 +77,14 @@ export function parseWebSearchDomainInput(raw: string): string[] {
     .filter(Boolean);
 }
 
+export const providerEndpointIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .regex(/^[a-z0-9][a-z0-9_-]*$/u)
+  .refine((id) => id !== 'magpie', 'Provider ID "magpie" is reserved.');
+
 export const webSearchConfigSchema = z.object({
   provider: z.enum(webSearchProviders).default('auto'),
   searxngUrl: z
@@ -90,6 +98,7 @@ export const webSearchConfigSchema = z.object({
     )
     .optional(),
   model: z.string().trim().min(1).max(200).regex(/^\S+$/u).optional(),
+  hostedProviderId: providerEndpointIdSchema.optional(),
   preferredDomains: webSearchDomainListSchema.optional(),
   blockedDomains: webSearchDomainListSchema.optional(),
 });
@@ -104,14 +113,6 @@ export interface WebSearchTestResult {
   sourceCount: number;
   message?: string;
 }
-
-export const providerEndpointIdSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(64)
-  .regex(/^[a-z0-9][a-z0-9_-]*$/u)
-  .refine((id) => id !== 'magpie', 'Provider ID "magpie" is reserved.');
 
 export const providerEndpointSchema = z.object({
   id: providerEndpointIdSchema,
@@ -151,4 +152,40 @@ export function parseProviderModelRef(
   const upstreamModelId = modelId.slice(separator + 1);
   if (!upstreamModelId || !providerIds.has(providerId)) return undefined;
   return { providerId, upstreamModelId };
+}
+
+export const voiceSttProtocols = ['auto', 'google-gemini', 'openai-whisper'] as const;
+export type VoiceSttProtocol = (typeof voiceSttProtocols)[number];
+
+export const voiceSttConfigSchema = z.object({
+  protocol: z.enum(voiceSttProtocols).default('auto'),
+  providerId: providerEndpointIdSchema.optional(),
+  baseUrl: z
+    .string()
+    .trim()
+    .url()
+    .max(2048)
+    .refine(
+      isSafeProviderEndpointUrl,
+      'Remote STT endpoints must use HTTPS without embedded credentials or query strings.',
+    )
+    .optional(),
+  model: z.string().trim().min(1).max(200).regex(/^\S+$/u).optional(),
+  language: z
+    .string()
+    .trim()
+    .min(1)
+    .max(32)
+    .regex(/^[a-zA-Z0-9_-]+$/u)
+    .optional(),
+});
+
+export type VoiceSttConfig = z.infer<typeof voiceSttConfigSchema>;
+
+export interface VoiceSttTestResult {
+  ok: boolean;
+  protocol?: string;
+  model?: string;
+  latencyMs: number;
+  message?: string;
 }

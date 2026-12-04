@@ -1,13 +1,14 @@
 /**
  * @file 提供网关配置、模型目录与托管网关登录 HTTP 接口。
  * @implementation 用精确路径处理模型和登录请求，保留 config 前缀的读写契约并校验多 ProviderEndpoint、独立联网搜索配置与独立密钥更新。
- * @updated 2026-12-01T17:02:00-08:00
+ * @updated 2026-12-02T23:55:00-06:00
  */
 import { z } from 'zod';
 import { AppError } from '../../../shared/errors.js';
 import {
   providerEndpointIdSchema,
   providerEndpointSchema,
+  voiceSttConfigSchema,
   webSearchConfigSchema,
 } from '../../../shared/types.js';
 import type { GatewayService } from '../../modules/gateway/service.js';
@@ -22,6 +23,8 @@ const configSchema = z.object({
   providers: z.array(providerEndpointSchema).max(32).optional(),
   providerSecrets: z.record(providerEndpointIdSchema, z.string().max(4096).nullable()).optional(),
   webSearch: webSearchConfigSchema.optional(),
+  voiceStt: voiceSttConfigSchema.optional(),
+  voiceSttSecret: z.string().max(4096).nullable().optional(),
   webSearchSecrets: z
     .object({
       tavily: z.string().max(4096).nullable().optional(),
@@ -46,8 +49,15 @@ const webSearchTestSchema = z
   })
   .optional();
 
+const voiceSttTestSchema = z
+  .object({
+    voiceStt: voiceSttConfigSchema.optional(),
+    voiceSttSecret: z.string().max(4096).nullable().optional(),
+  })
+  .optional();
+
 export interface GatewayRouteOptions {
-  gateway: Pick<GatewayService, 'configInfo' | 'update' | 'testWebSearch' | 'models' | 'login'>;
+  gateway: Pick<GatewayService, 'configInfo' | 'update' | 'testWebSearch' | 'testVoiceStt' | 'models' | 'login'>;
   isShuttingDown(): boolean;
 }
 
@@ -62,6 +72,12 @@ export function createGatewayRoutes({
       if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
       await gateway.login();
       return json(res, await gateway.configInfo());
+    }
+    if (url.pathname === '/api/config/voice-stt-test' && method === 'POST') {
+      if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
+      const raw = await body(req);
+      const payload = voiceSttTestSchema.parse(raw);
+      return json(res, await gateway.testVoiceStt(payload));
     }
     if (url.pathname === '/api/config/web-search-test' && method === 'POST') {
       if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);

@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 文件、提交、差异及操作入口。
- * @implementation 按工作树和变更层展示文件与差异，提供快速提交拆分按钮、非阻塞 AI 提交进度、多提交规划及文件层级操作。
- * @updated 2026-12-02T01:44:00+08:00
+ * @implementation 按工作树和变更层展示文件与差异，向快速提交编排传入工作树与冲突就绪态，提供非阻塞 AI 提交进度与多提交规划。
+ * @updated 2026-12-03T21:20:00+08:00
  */
 import { useRef, useState } from 'react';
 import {
@@ -187,9 +187,15 @@ export function GitFilesView({
     layer,
     files: status.data?.files.filter((file) => layerFiles(file, layer)) ?? [],
   }));
+  const conflictFiles = repoStatus?.conflictFiles ?? [];
   const quickCommit = useGitQuickCommit({
     projectId,
     treeId: tree.id,
+    worktreeReady: available,
+    statusReady: available && Boolean(status.data) && !status.isError && !pending.isPending,
+    statusFailed: Boolean(status.error || pending.isError),
+    conflictCount: conflictFiles.length,
+    hasPendingMultiCommit: Boolean(pending.data?.items.length),
     stagedCount: groups[0]?.files.length ?? 0,
     totalCount: status.data?.files.length ?? 0,
     onBusy,
@@ -281,8 +287,6 @@ export function GitFilesView({
             },
           ],
   );
-
-  const conflictFiles = repoStatus?.conflictFiles ?? [];
 
   return (
     <div className="git-files-view">

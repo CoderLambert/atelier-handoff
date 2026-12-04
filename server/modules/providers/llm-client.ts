@@ -1,7 +1,7 @@
 /**
  * @file 提供面向单轮模型请求的统一 LlmClient 与多协议传输路由。
- * @implementation 聚合 AnthropicMessagesTransport、DeepSeekTransport、OpenAIChatTransport、OpenAIResponsesTransport 与 GoogleGeminiTransport，依据 ResolvedModelTarget.protocol 自动派发并保持协议边界一致。
- * @updated 2026-12-01T19:25:00-08:00
+ * @implementation 聚合 AnthropicMessagesTransport、DeepSeekTransport、OpenAIChatTransport、OpenAIResponsesTransport 与 GoogleGeminiTransport，依据 ResolvedModelTarget.protocol 自动派发并保持协议边界一致；Anthropic 传输支持 opt-in SSE 流式聚合与活动回调。
+ * @updated 2026-12-03T23:10:00+08:00
  */
 import { z } from 'zod';
 import { redactSecrets } from '../../secret-redaction.js';
@@ -10,6 +10,7 @@ import {
   GoogleGeminiTransport,
   OpenAIResponsesTransport,
 } from './ai-sdk-transports.js';
+import { aggregateAnthropicStream } from './anthropic-sse.js';
 import { OpenAIChatTransport } from './openai-chat-transport.js';
 import { resolveMessagesEndpoint, type ProviderProtocol } from './resolver.js';
 import {
@@ -81,6 +82,7 @@ export function buildAnthropicMessagesBody(request: LlmRequest): Record<string, 
         : maxTokens,
     ...(system !== undefined ? { system } : {}),
     messages,
+    ...(request.stream ? { stream: true } : {}),
   };
   if (disableThinking) {
     body.thinking = { type: 'disabled' };
@@ -145,10 +147,19 @@ export class AnthropicMessagesTransport implements LlmTransport {
         ...errorDetails,
       });
     }
-    const rawBody = await readBoundedResponseBytes(
-      response,
-      request.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES,
-    );
+    const responseLimit = request.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
+    if (response.headers.get('content-type')?.includes('text/event-stream')) {
+      if (!response.body) {
+        throw new LlmError('invalid-response', '模型返回了空的事件流。');
+      }
+      return aggregateAnthropicStream(response.body, {
+        maxResponseBytes: responseLimit,
+        maxContentBlocks: request.maxContentBlocks,
+        signal: request.signal,
+        onActivity: request.onActivity,
+      });
+    }
+    const rawBody = await readBoundedResponseBytes(response, responseLimit, request.onActivity);
     if (request.signal.aborted) {
       throw new LlmError('aborted', '模型请求已取消或超时。');
     }

@@ -1,9 +1,9 @@
 /**
- * @file 聚合会话与从消息派生的分支。
- * @implementation 使用来源 ID 组织项目内的会话，保留搜索命中的祖先，按各组最新活动排序。
- * @updated 2026-11-30T15:10:00+08:00
+ * @file 聚合会话与从消息派生的分支，支持置顶会话拆分以及按项目、任务处理状态与平铺模式构建侧栏会话树。
+ * @implementation 使用来源 ID 组织会话层级，支持置顶区去重拆分、多维筛选与会话真实任务状态分桶。
+ * @updated 2026-12-02T05:12:00-06:00
  */
-import type { Project, Session } from '@shared/types';
+import type { Project, RunStatus, Session } from '@shared/types';
 
 export interface SessionNode {
   session: Session;
@@ -12,7 +12,78 @@ export interface SessionNode {
   priorVersion: boolean;
 }
 
-export function buildSessionTree(sessions: readonly Session[], query: string): SessionNode[] {
+export interface SessionFilterCriteria {
+  readonly running?: boolean;
+  readonly unread?: boolean;
+  readonly scheduled?: boolean;
+  readonly archivedOnly?: boolean;
+  readonly activeSessionIds?: ReadonlySet<string>;
+  readonly runStatusBySession?: ReadonlyMap<string, RunStatus>;
+  readonly unseenOutcomes?: Readonly<Record<string, RunStatus | undefined>>;
+  readonly selectedSessionId?: string;
+}
+
+export type SessionStatusBucket = RunStatus | 'idle' | 'archived';
+
+const STATUS_BUCKET_ORDER: readonly SessionStatusBucket[] = [
+  'awaiting_permission',
+  'running',
+  'queued',
+  'stopping',
+  'failed',
+  'interrupted',
+  'stopped',
+  'completed',
+  'idle',
+  'archived',
+];
+
+function hasStructuredFilter(criteria?: SessionFilterCriteria): boolean {
+  if (!criteria) return false;
+  return Boolean(
+    criteria.running || criteria.unread || criteria.scheduled || criteria.archivedOnly,
+  );
+}
+
+function matchesStructuredFilter(session: Session, criteria?: SessionFilterCriteria): boolean {
+  if (!criteria) return true;
+  if (criteria.archivedOnly && session.status !== 'archived') return false;
+  if (criteria.running && !criteria.activeSessionIds?.has(session.id)) return false;
+  if (criteria.unread) {
+    const hasUnseen =
+      criteria.selectedSessionId !== session.id && Boolean(criteria.unseenOutcomes?.[session.id]);
+    if (!hasUnseen) return false;
+  }
+  if (criteria.scheduled && session.origin !== 'schedule') return false;
+  return true;
+}
+
+export function classifySessionStatusBucket(
+  session: Session,
+  {
+    activeSessionIds,
+    runStatusBySession,
+    unseenOutcomes,
+  }: {
+    activeSessionIds?: ReadonlySet<string>;
+    runStatusBySession?: ReadonlyMap<string, RunStatus>;
+    unseenOutcomes?: Readonly<Record<string, RunStatus | undefined>>;
+  },
+): SessionStatusBucket {
+  if (session.status === 'archived') return 'archived';
+  const latestRunStatus = runStatusBySession?.get(session.id);
+  if (latestRunStatus) return latestRunStatus;
+  if (activeSessionIds?.has(session.id)) return 'running';
+  const unseen = unseenOutcomes?.[session.id];
+  if (unseen) return unseen;
+  return 'idle';
+}
+
+export function buildSessionTree(
+  sessions: readonly Session[],
+  query: string,
+  criteria?: SessionFilterCriteria,
+): SessionNode[] {
   const byId = new Map(sessions.map((session) => [session.id, session]));
   function sourceOf(session: Session): Session | undefined {
     const source = session.fork && byId.get(session.fork.sourceSessionId);
@@ -64,6 +135,7 @@ export function buildSessionTree(sessions: readonly Session[], query: string): S
   }
   const visited = new Set<string>();
   const filter = query.trim().toLowerCase();
+  const useStructuredFilter = hasStructuredFilter(criteria);
   const recentFirst = (a: SessionNode, b: SessionNode) =>
     b.latestActivity.localeCompare(a.latestActivity) || a.session.id.localeCompare(b.session.id);
 
@@ -71,7 +143,9 @@ export function buildSessionTree(sessions: readonly Session[], query: string): S
     if (visited.has(session.id)) return undefined;
     visited.add(session.id);
     const children = (childrenById.get(session.id) ?? []).flatMap((child) => visit(child) ?? []);
-    if (filter && !session.title.toLowerCase().includes(filter) && !children.length) return;
+    const textMatch = !filter || session.title.toLowerCase().includes(filter);
+    const criteriaMatch = !useStructuredFilter || matchesStructuredFilter(session, criteria);
+    if (!(textMatch && criteriaMatch) && !children.length) return;
     children.sort(recentFirst);
     const latestChildActivity = children[0]?.latestActivity ?? '';
     return {
@@ -92,6 +166,47 @@ export function buildSessionTree(sessions: readonly Session[], query: string): S
   return tree.sort(recentFirst);
 }
 
+function collectSubtreeIds(node: SessionNode, out: Set<string>): void {
+  out.add(node.session.id);
+  for (const child of node.children) collectSubtreeIds(child, out);
+}
+
+function countTreeSessions(nodes: readonly SessionNode[]): number {
+  let count = 0;
+  for (const node of nodes) {
+    count += 1 + countTreeSessions(node.children);
+  }
+  return count;
+}
+
+/**
+ * Build the ordered pinned session nodes (retaining nested branches) without removing them
+ * from their original project, status, or flat groups.
+ */
+export function buildPinnedSessionNodes(
+  sessions: readonly Session[],
+  projects: readonly Project[],
+  pinnedSessionIds: readonly string[],
+  query: string,
+  criteria?: SessionFilterCriteria,
+): SessionNode[] {
+  if (!pinnedSessionIds.length || !sessions.length) return [];
+  const pinnedRank = new Map(pinnedSessionIds.map((id, index) => [id, index]));
+  const fullTree = buildSessionTree(sessions, '');
+  const claimedIds = new Set<string>();
+  for (const node of fullTree) {
+    if (pinnedRank.has(node.session.id)) {
+      collectSubtreeIds(node, claimedIds);
+    }
+  }
+  if (!claimedIds.size) return [];
+  const pinnedSourceSessions = sessions.filter((session) => claimedIds.has(session.id));
+  const filteredPinnedTree = buildFlatSessionTree(pinnedSourceSessions, projects, query, criteria);
+  return filteredPinnedTree
+    .filter((node) => pinnedRank.has(node.session.id))
+    .sort((a, b) => (pinnedRank.get(a.session.id) ?? 0) - (pinnedRank.get(b.session.id) ?? 0));
+}
+
 export interface ProjectSessionGroup {
   projectId: string;
   project?: Project;
@@ -106,6 +221,7 @@ export function buildProjectSessionGroups(
   sessions: readonly Session[],
   projects: readonly Project[],
   query: string,
+  criteria?: SessionFilterCriteria,
 ): ProjectSessionGroup[] {
   const byProject = new Map<string, Session[]>();
   const projectsById = new Map(projects.map((project) => [project.id, project]));
@@ -117,18 +233,22 @@ export function buildProjectSessionGroups(
     else byProject.set(session.projectId, [session]);
   }
   const filter = query.trim().toLowerCase();
+  const activeFilter = hasStructuredFilter(criteria);
   return [...byProject]
     .flatMap(([projectId, entries]) => {
       const project = projectsById.get(projectId);
-      const matchesProject = project?.name.toLowerCase().includes(filter);
-      const nodes = buildSessionTree(entries, matchesProject ? '' : filter);
-      if (filter && !matchesProject && !nodes.length) return [];
+      const matchesProject =
+        Boolean(filter) && Boolean(project?.name.toLowerCase().includes(filter));
+      const nodes = buildSessionTree(entries, matchesProject ? '' : filter, criteria);
+      if ((filter && !matchesProject && !nodes.length) || (activeFilter && !nodes.length)) {
+        return [];
+      }
       return [
         {
           projectId,
           project,
           nodes,
-          sessionCount: entries.length,
+          sessionCount: activeFilter ? countTreeSessions(nodes) : entries.length,
           archivedCount: entries.filter((session) => session.status === 'archived').length,
           latestActivity: nodes[0]?.latestActivity ?? project?.createdAt ?? '',
         },
@@ -150,44 +270,98 @@ export interface StandaloneSessionGroup {
 export function buildStandaloneSessionGroup(
   sessions: readonly Session[],
   query: string,
+  criteria?: SessionFilterCriteria,
 ): StandaloneSessionGroup {
   const entries = sessions.filter((session) => session.projectId === null);
+  const nodes = buildSessionTree(entries, query, criteria);
+  const activeFilter = hasStructuredFilter(criteria);
   return {
-    nodes: buildSessionTree(entries, query),
-    sessionCount: entries.length,
+    nodes,
+    sessionCount: activeFilter ? countTreeSessions(nodes) : entries.length,
     archivedCount: entries.filter((session) => session.status === 'archived').length,
   };
 }
 
-export interface SessionTreePagination {
-  filter: string;
-  selected?: string;
-  page: number;
+export interface StatusSessionGroup {
+  statusKey: SessionStatusBucket;
+  nodes: SessionNode[];
+  sessionCount: number;
+  latestActivity: string;
 }
 
-/** A root and all its descendants always occupy the same page. */
-export function paginateSessionTree(
-  nodes: SessionNode[],
-  selected: string | undefined,
-  filter: string,
-  pagination?: SessionTreePagination,
-  pageSize = 50,
-) {
-  const selectedPath = findSessionPath(nodes, selected);
-  const rootIndex = nodes.findIndex(({ session }) => session.id === selectedPath[0]);
-  const lastPage = Math.max(0, Math.ceil(nodes.length / pageSize) - 1);
-  const page =
-    pagination?.filter === filter && pagination.selected === selected
-      ? Math.max(0, Math.min(pagination.page, lastPage))
-      : filter
-        ? 0
-        : Math.max(0, Math.floor(rootIndex / pageSize));
-  return {
-    page,
-    lastPage,
-    selectedPath,
-    nodes: nodes.slice(page * pageSize, (page + 1) * pageSize),
-  };
+/** Group all matching sessions by their canonical task processing status (RunStatus / idle / archived). */
+export function buildStatusSessionGroups(
+  sessions: readonly Session[],
+  projects: readonly Project[],
+  query: string,
+  criteria?: SessionFilterCriteria,
+): StatusSessionGroup[] {
+  const filter = query.trim().toLowerCase();
+  const projectNameById = new Map(projects.map((p) => [p.id, p.name.toLowerCase()]));
+  const buckets = new Map<SessionStatusBucket, Session[]>();
+  for (const key of STATUS_BUCKET_ORDER) buckets.set(key, []);
+
+  for (const session of sessions) {
+    const bucket = classifySessionStatusBucket(session, {
+      activeSessionIds: criteria?.activeSessionIds,
+      runStatusBySession: criteria?.runStatusBySession,
+      unseenOutcomes: criteria?.unseenOutcomes,
+    });
+    buckets.get(bucket)?.push(session);
+  }
+
+  return STATUS_BUCKET_ORDER.flatMap((statusKey) => {
+    const entries = buckets.get(statusKey) ?? [];
+    if (!entries.length) return [];
+    // Allow matching either session title or its project name in status view.
+    const matchedEntries = filter
+      ? entries.filter((session) => {
+          if (session.title.toLowerCase().includes(filter)) return true;
+          const projName = session.projectId ? projectNameById.get(session.projectId) : undefined;
+          return Boolean(projName?.includes(filter));
+        })
+      : entries;
+    const nodes = buildSessionTree(matchedEntries, '', criteria);
+    if (!nodes.length) return [];
+    return [
+      {
+        statusKey,
+        nodes,
+        sessionCount: countTreeSessions(nodes),
+        latestActivity: nodes[0]?.latestActivity ?? '',
+      },
+    ];
+  });
+}
+
+/** Build a single flat session tree across all projects and standalone sessions. */
+export function buildFlatSessionTree(
+  sessions: readonly Session[],
+  projects: readonly Project[],
+  query: string,
+  criteria?: SessionFilterCriteria,
+): SessionNode[] {
+  const filter = query.trim().toLowerCase();
+  if (!filter) return buildSessionTree(sessions, '', criteria);
+  const projectNameById = new Map(projects.map((p) => [p.id, p.name.toLowerCase()]));
+  const matchingProjectIds = new Set(
+    [...projectNameById.entries()].filter(([, name]) => name.includes(filter)).map(([id]) => id),
+  );
+  if (!matchingProjectIds.size) return buildSessionTree(sessions, query, criteria);
+  const matchedByProject = sessions.filter(
+    (session) => session.projectId !== null && matchingProjectIds.has(session.projectId),
+  );
+  const otherSessions = sessions.filter(
+    (session) => session.projectId === null || !matchingProjectIds.has(session.projectId),
+  );
+  const combined = [
+    ...buildSessionTree(matchedByProject, '', criteria),
+    ...buildSessionTree(otherSessions, query, criteria),
+  ];
+  return combined.sort(
+    (a, b) =>
+      b.latestActivity.localeCompare(a.latestActivity) || a.session.id.localeCompare(b.session.id),
+  );
 }
 
 export function findSessionPath(nodes: SessionNode[], id: string | undefined): string[] {

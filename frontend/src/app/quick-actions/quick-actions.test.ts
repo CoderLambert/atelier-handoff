@@ -1,0 +1,267 @@
+/**
+ * @file 验证工作台快捷入口派生排序、Git 同仓无损切 Tab、Redux 面板意图竞态与防回放 UI 事件过滤。
+ * @implementation 覆盖 manifest.views 单源展开、确定性排序、状态未就绪等待、跨项目意图隔离、双语格式化与快捷键绑定合法性。
+ * @updated 2026-12-03T21:30:00+08:00
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  defaultShortcutPreferences,
+  getNavigationKey,
+  getShortcutBinding,
+  shortcutPreferencesSchema,
+} from '@shared/shortcuts';
+import type { Project, RunEvent } from '@shared/types';
+import { evaluateQuickCommitIntent } from '@/features/git/hooks/use-git-quick-commit';
+import { shouldAcceptLiveUiActionEvent } from '../events';
+import { resolveNextGitBoardRequest } from '../panels/git-board-request';
+import { actions, createWorkspaceStore } from '../store';
+import { deriveStaticQuickActions, evaluateQuickActionWhen } from './registry';
+import { formatScheduleRunMeta } from './use-quick-actions';
+
+const sampleProject = (id: string, name = id): Project => ({
+  id,
+  name,
+  path: `/tmp/${id}`,
+  branch: 'main',
+  available: true,
+  createdAt: '2026-12-03T00:00:00Z',
+});
+
+test('deriveStaticQuickActions derives Git sub-views from panel manifest, excludes LLM-only actions, and sorts deterministically', () => {
+  const items = deriveStaticQuickActions((key) => key);
+  const ids = items.map((item) => item.id);
+
+  assert.equal(ids.includes('workbench.openPanel'), false, 'LLM-only actions must not appear in UI');
+  assert.deepEqual(
+    items.filter((item) => item.group === 'git').map((item) => item.id),
+    [
+      'git.aiCommit',
+      'panel:atelier.git:files',
+      'panel:atelier.git:history',
+      'panel:atelier.git:worktrees',
+    ],
+  );
+  assert.deepEqual(
+    items.filter((item) => item.group === 'tools').map((item) => item.id),
+    ['panel:atelier.terminal', 'panel:atelier.browser'],
+  );
+});
+
+test('resolveNextGitBoardRequest preserves selectionId and instanceId when switching tabs on the same repository', () => {
+  let seq = 0;
+  const nextId = () => `id-${++seq}`;
+  const repoA = sampleProject('repo-a');
+  const repoB = sampleProject('repo-b');
+
+  const first = resolveNextGitBoardRequest(undefined, repoA, 'files', undefined, nextId);
+  assert.equal(first.reusedSelection, false);
+  assert.equal(first.next.instance.instanceId, 'id-1');
+  assert.equal(first.next.selectionId, 'id-2');
+  assert.equal(first.next.tab, 'files');
+  assert.equal(first.next.tabRequestSeq, 1);
+
+  const switchHistory = resolveNextGitBoardRequest(
+    first.next,
+    repoA,
+    'history',
+    undefined,
+    nextId,
+  );
+  assert.equal(switchHistory.reusedSelection, true);
+  assert.equal(switchHistory.next.instance.instanceId, 'id-1');
+  assert.equal(switchHistory.next.selectionId, 'id-2');
+  assert.equal(switchHistory.next.tab, 'history');
+  assert.equal(switchHistory.next.tabRequestSeq, 2);
+
+  const switchRepo = resolveNextGitBoardRequest(
+    switchHistory.next,
+    repoB,
+    'worktrees',
+    'wt-1',
+    nextId,
+  );
+  assert.equal(switchRepo.reusedSelection, false);
+  assert.equal(switchRepo.next.instance.instanceId, 'id-1');
+  assert.equal(switchRepo.next.selectionId, 'id-3');
+  assert.equal(switchRepo.next.tree, 'wt-1');
+});
+
+test('Redux panelIntent and evaluateQuickCommitIntent wait for status readiness and isolate across projects', () => {
+  const store = createWorkspaceStore();
+  store.dispatch(
+    actions.requestPanelIntent({
+      panelId: 'atelier.git',
+      action: 'ai-commit',
+      projectId: 'repo-a',
+      sessionId: 'sess-1',
+    }),
+  );
+
+  const intent = store.getState().workspace.panelIntent;
+  assert.ok(intent);
+
+  // Lazy-loading state: status not ready yet with totalCount=0 must wait, NOT falsely report "no changes"
+  assert.deepEqual(
+    evaluateQuickCommitIntent(intent, {
+      projectId: 'repo-a',
+      worktreeReady: true,
+      statusReady: false,
+      statusFailed: false,
+      conflictCount: 0,
+      hasPendingMultiCommit: false,
+      totalCount: 0,
+    }),
+    { kind: 'wait' },
+  );
+
+  // Wrong project mounted: ignore without consuming or opening in wrong repo
+  assert.deepEqual(
+    evaluateQuickCommitIntent(intent, {
+      projectId: 'repo-b',
+      worktreeReady: true,
+      statusReady: true,
+      statusFailed: false,
+      conflictCount: 0,
+      hasPendingMultiCommit: false,
+      totalCount: 3,
+    }),
+    { kind: 'ignore' },
+  );
+
+  // Ready with conflicts -> reject with conflict message
+  assert.deepEqual(
+    evaluateQuickCommitIntent(intent, {
+      projectId: 'repo-a',
+      worktreeReady: true,
+      statusReady: true,
+      statusFailed: false,
+      conflictCount: 2,
+      hasPendingMultiCommit: false,
+      totalCount: 3,
+    }),
+    { kind: 'reject', reasonKey: 'commit.quickHasConflicts' },
+  );
+
+  // Ready with zero changes -> reject with no-changes message
+  assert.deepEqual(
+    evaluateQuickCommitIntent(intent, {
+      projectId: 'repo-a',
+      worktreeReady: true,
+      statusReady: true,
+      statusFailed: false,
+      conflictCount: 0,
+      hasPendingMultiCommit: false,
+      totalCount: 0,
+    }),
+    { kind: 'reject', reasonKey: 'commit.quickNoChanges' },
+  );
+
+  // Ready with changes -> open dialog
+  assert.deepEqual(
+    evaluateQuickCommitIntent(intent, {
+      projectId: 'repo-a',
+      worktreeReady: true,
+      statusReady: true,
+      statusFailed: false,
+      conflictCount: 0,
+      hasPendingMultiCommit: false,
+      totalCount: 2,
+    }),
+    { kind: 'open' },
+  );
+
+  // Switching to another session clears session-bound intent
+  store.dispatch(actions.clearPanelIntent({ keepSessionId: 'sess-2' }));
+  assert.equal(store.getState().workspace.panelIntent, undefined);
+});
+
+test('shouldAcceptLiveUiActionEvent blocks historical replays, stale reconnect events, and background sessions', () => {
+  const nowMs = Date.parse('2026-12-03T13:00:10.000Z');
+  const makeEvent = (overrides: Partial<RunEvent> = {}): RunEvent => ({
+    id: 25,
+    runId: 'run-1',
+    sessionId: 'sess-active',
+    seq: 1,
+    type: 'ui.action',
+    at: '2026-12-03T13:00:08.000Z',
+    payload: {
+      actionId: 'workbench.openPanel',
+      projectId: 'repo-a',
+      target: { kind: 'panel', panelId: 'atelier.git', tab: 'history' },
+    },
+    ...overrides,
+  });
+
+  // Valid live event on active session
+  const accepted = shouldAcceptLiveUiActionEvent(makeEvent(), {
+    minLiveEventId: 20,
+    viewedSessionId: 'sess-active',
+    nowMs,
+  });
+  assert.equal(accepted?.actionId, 'workbench.openPanel');
+
+  // Replay cursor <= minLiveEventId rejected
+  assert.equal(
+    shouldAcceptLiveUiActionEvent(makeEvent({ id: 20 }), {
+      minLiveEventId: 20,
+      viewedSessionId: 'sess-active',
+      nowMs,
+    }),
+    null,
+  );
+
+  // Background session rejected
+  assert.equal(
+    shouldAcceptLiveUiActionEvent(makeEvent({ sessionId: 'sess-other' }), {
+      minLiveEventId: 20,
+      viewedSessionId: 'sess-active',
+      nowMs,
+    }),
+    null,
+  );
+
+  // Stale backlog event on SSE reconnect rejected
+  assert.equal(
+    shouldAcceptLiveUiActionEvent(makeEvent({ at: '2026-12-03T12:55:00.000Z' }), {
+      minLiveEventId: 20,
+      viewedSessionId: 'sess-active',
+      nowMs,
+    }),
+    null,
+  );
+});
+
+test('formatScheduleRunMeta localizes exit code and quickActions.open shortcut preferences validate cleanly', () => {
+  assert.equal(
+    formatScheduleRunMeta({ exitCode: 0, durationMs: 420 }, (code) => `exit ${code}`),
+    ' · exit 0 · 420ms',
+  );
+  assert.equal(
+    formatScheduleRunMeta({ exitCode: 1, durationMs: 1500 }, (code) => `退出码 ${code}`),
+    ' · 退出码 1 · 1.5s',
+  );
+
+  const parsed = shortcutPreferencesSchema.safeParse(defaultShortcutPreferences);
+  assert.equal(parsed.success, true);
+  assert.deepEqual(getShortcutBinding(defaultShortcutPreferences, 'quickActions.open'), {
+    code: 'KeyK',
+    modifiers: ['Mod', 'Shift'],
+  });
+  assert.equal(getNavigationKey(defaultShortcutPreferences, 'quickActions.open'), 'Q');
+
+  assert.deepEqual(
+    evaluateQuickActionWhen(
+      [],
+      {
+        hasSession: true,
+        hasSnapshot: true,
+        projectAvailable: true,
+        gitBusy: false,
+        terminalLoading: false,
+      },
+      'quickActions.reason.taskPaused',
+    ),
+    { ok: false, reasonKey: 'quickActions.reason.taskPaused' },
+  );
+});

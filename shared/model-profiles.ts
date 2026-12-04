@@ -1,7 +1,7 @@
 /**
  * @file 维护 Atelier 内置的跨厂商模型能力与协议画像注册表。
- * @implementation 以 Atelier 自身为主真源解析模型族、上下文窗口、思考模式默认值与工具选择约束，支持显式覆写且不依赖特定网关私有字段。
- * @updated 2026-12-01T08:09:47+00:00
+ * @implementation 以 Atelier 自身为主真源解析模型族、上下文窗口、思考模式默认值与工具选择约束，支持显式覆写且不依赖特定网关私有字段；火山方舟 Agent Plan 原生模型族按套餐公开能力保守标注。
+ * @updated 2026-12-03T22:15:00+08:00
  */
 
 export const reasoningEfforts = ['off', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -9,7 +9,8 @@ export type ReasoningEffort = (typeof reasoningEfforts)[number];
 
 export const magpieModelPrefix = 'magpie:';
 
-export type ModelVendor = 'anthropic' | 'deepseek' | 'zhipu' | 'openai' | 'google' | 'unknown';
+export type ModelVendor =
+  'anthropic' | 'deepseek' | 'zhipu' | 'openai' | 'google' | 'volcengine' | 'moonshot' | 'unknown';
 export type ThinkingDefault = 'enabled' | 'disabled';
 export type ThinkingControl = 'toggleable' | 'always-on' | 'unsupported';
 export type ToolChoiceInThinking = 'auto-only' | 'full';
@@ -235,6 +236,66 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
       supportedEfforts: ['off', 'low', 'high'],
       imageInput: true,
       reasoning: true,
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  // 方舟 Agent Plan 文本模型：能力取自套餐概览表，不推测思考档位；1M 上下文由模型 ID 的 [1m] 后缀启用。
+  {
+    pattern: /(?:^|[:/])ark-code-latest(?:$|[-:@.a-z0-9])/iu,
+    profile: { vendor: 'volcengine', toolCalling: true, streaming: true },
+  },
+  {
+    pattern: /(?:^|[:/])doubao-seed-2\.0-mini(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'volcengine',
+      maxOutputTokens: 128_000,
+      imageInput: true,
+      inputModalities: { image: true, video: true, audio: true },
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])doubao-(?:seed-2\.1-(?:lite|pro)|seed-evolving)(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'volcengine',
+      maxOutputTokens: 256_000,
+      imageInput: true,
+      inputModalities: { image: true, video: true },
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])kimi-k3\.1-pro(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'moonshot',
+      maxOutputTokens: 1_000_000,
+      imageInput: true,
+      inputModalities: { image: true, video: true },
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])kimi-(?:k2\.8-preview|k3)(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'moonshot',
+      maxOutputTokens: 128_000,
+      imageInput: true,
+      inputModalities: { image: true, video: true },
+      toolCalling: true,
+      streaming: true,
+    },
+  },
+  {
+    pattern: /(?:^|[:/])deepseek-v4\.1-flash(?:-economy)?(?:$|[-:@.a-z0-9])/iu,
+    profile: {
+      vendor: 'deepseek',
+      maxOutputTokens: 384_000,
+      imageInput: true,
+      inputModalities: { image: true, video: true },
       toolCalling: true,
       streaming: true,
     },

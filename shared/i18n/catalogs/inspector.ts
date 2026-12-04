@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-12-01T18:10:00-08:00
+ * @updated 2026-12-03T23:10:00+08:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -354,6 +354,17 @@ export const inspector = {
     '在任务执行结束后，自动唤醒并聚焦当前工作台。',
     'Automatically bring the workbench to the foreground when tasks complete.',
   ],
+  'settings.notificationsSystem': ['系统桌面通知', 'System desktop notifications'],
+  'settings.notificationsSystemDescription': [
+    '定时脚本完成/失败，或窗口在后台时对话任务结束，弹出操作系统原生通知。',
+    'Show native OS notifications when scheduled scripts finish or background runs complete.',
+  ],
+  'settings.notificationsTestSystem': ['测试系统通知', 'Test notification'],
+  'settings.notificationsTestSystemTitle': ['Atelier 系统通知测试', 'Atelier Notification Test'],
+  'settings.notificationsTestSystemBody': [
+    '如果你看到这条弹窗，说明系统桌面通知已正常工作。',
+    'If you see this popup, native desktop notifications are working.',
+  ],
   'settings.notificationsFocusOnCompletion': ['完成时聚焦窗口', 'Focus Window on Completion'],
   'settings.notificationsFocusOnCompletionDescription': [
     '在后台或非激活状态下完成任务时，自动将应用窗口前置并聚焦会话。',
@@ -540,6 +551,11 @@ export const inspector = {
     'The saved key will be removed on save; an env var under Advanced will be used as fallback if set.',
   ],
   'settings.providerPresetsLabel': ['快捷预设：', 'Presets:'],
+  'settings.providerPresetArkPlan': ['火山方舟 Agent Plan', 'Volcengine Agent Plan'],
+  'settings.providerPresetArkPlanHint': [
+    'Agent Plan 专用接入：使用订阅控制台发放的专属 API Key，Anthropic 协议地址为 /api/plan；请勿改用 /api/v3（不抵扣订阅额度）。模型列表可在开通管理页核对。',
+    'Agent Plan only: use the subscription-specific API key with the /api/plan Anthropic endpoint. Do not use /api/v3, which bypasses subscription quota. Verify model names in the plan console.',
+  ],
   'settings.providerPresetZhipu': ['智谱 GLM', 'Zhipu GLM'],
   'settings.providerPresetOpenRouter': ['OpenRouter', 'OpenRouter'],
   'settings.gatewayCollapseShow': ['展开配置', 'Expand'],
@@ -556,6 +572,89 @@ export const inspector = {
     'Advanced (ID, protocol, auth, env var, discovery)',
   ],
   'settings.providerEnableToggle': ['启用 {{name}}', 'Enable {{name}}'],
+  'settings.gatewayTabGeneral': ['基础与执行', 'General & execution'],
+  'settings.gatewayTabProviders': ['提供商与账号', 'Providers & accounts'],
+  'settings.gatewayTabCapabilities': ['扩展能力（搜索与语音）', 'Capabilities (Search & Voice)'],
+  'settings.gatewaySummaryModel': ['模型：{{model}}', 'Model: {{model}}'],
+  'settings.gatewaySummaryProviders': ['提供商：{{count}} 个已启用', 'Providers: {{count}} active'],
+  'settings.gatewaySummarySearch': ['搜索：{{mode}}', 'Search: {{mode}}'],
+  'settings.gatewaySummaryVoice': ['语音：{{mode}}', 'Voice: {{mode}}'],
+  'settings.voiceSttTitle': ['语音识别（STT）', 'Speech-to-Text (STT)'],
+  'settings.voiceSttHint': [
+    '全局通用的语音转文字服务（供 Telegram 语音消息及后续语音入口复用），支持 Gemini 与 OpenAI 兼容 Whisper 协议。',
+    'Shared speech-to-text service for Telegram voice notes and future voice inputs, supporting Gemini and OpenAI-compatible Whisper APIs.',
+  ],
+  'settings.voiceSttProtocolLabel': ['语音识别协议', 'STT protocol'],
+  'settings.voiceSttProtocolAuto': [
+    '自动（优先复用已配置提供商）',
+    'Auto (reuse configured provider)',
+  ],
+  'settings.voiceSttProtocolGemini': ['Google Gemini（多模态转写）', 'Google Gemini (multimodal)'],
+  'settings.voiceSttProtocolOpenAi': [
+    'OpenAI 兼容（Whisper / Groq / 本地）',
+    'OpenAI-compatible (Whisper / Groq / local)',
+  ],
+  'settings.voiceSttTest': ['测试连接', 'Test connection'],
+  'settings.voiceSttTesting': ['测试中…', 'Testing…'],
+  'settings.voiceSttShowDetails': ['展开配置', 'Configure'],
+  'settings.voiceSttHideDetails': ['收起配置', 'Hide details'],
+  'settings.voiceSttTestOk': [
+    '连接正常：{{backend}}（{{ms}} ms）',
+    'Connected: {{backend}} ({{ms}} ms)',
+  ],
+  'settings.voiceSttTestFailed': [
+    '测试失败（{{backend}}）：{{message}}',
+    'Test failed ({{backend}}): {{message}}',
+  ],
+  'settings.voiceSttTestUnknownError': ['未知错误', 'Unknown error'],
+  'settings.voiceSttLinkedProvider': ['复用已有模型提供商（可选）', 'Reuse existing provider (optional)'],
+  'settings.voiceSttLinkedProviderNone': ['不绑定（使用下方自定义配置或自动匹配）', 'None (use custom settings or auto-match)'],
+  'settings.voiceSttLinkedProviderHint': [
+    '仅列出实现了语音转写协议的已启用提供商（Google Gemini 或 OpenAI 兼容 Whisper）；Anthropic、DeepSeek 等聊天协议不支持语音识别，不会出现在这里。',
+    'Only enabled providers implementing a transcription protocol (Google Gemini or OpenAI-compatible Whisper) are listed; chat-only protocols such as Anthropic or DeepSeek do not support STT and never appear here.',
+  ],
+  'settings.voiceSttLinkedProviderStale': [
+    '已绑定的提供商「{{provider}}」已停用或不支持语音识别，请重新选择或改为「不绑定」。',
+    'The linked provider "{{provider}}" is disabled or does not support speech recognition. Pick another provider or choose the unlinked option.',
+  ],
+  'settings.voiceSttModel': ['语音模型（可选）', 'Speech model (optional)'],
+  'settings.voiceSttModelPlaceholderGemini': [
+    '留空默认 gemini-2.5-flash',
+    'Leave blank for gemini-2.5-flash',
+  ],
+  'settings.voiceSttModelPlaceholderOpenAi': [
+    '留空默认 gpt-4o-mini-transcribe，例如 whisper-large-v3-turbo',
+    'Leave blank for gpt-4o-mini-transcribe, e.g. whisper-large-v3-turbo',
+  ],
+  'settings.voiceSttBaseUrl': ['自定义接口地址（可选）', 'Custom base URL (optional)'],
+  'settings.voiceSttBaseUrlPlaceholderOpenAi': [
+    'https://api.openai.com/v1',
+    'https://api.openai.com/v1',
+  ],
+  'settings.voiceSttBaseUrlPlaceholderGemini': [
+    'https://generativelanguage.googleapis.com/v1beta',
+    'https://generativelanguage.googleapis.com/v1beta',
+  ],
+  'settings.voiceSttBaseUrlHint': [
+    '本机回环支持 http/https（如本地 faster-whisper），远端须使用 https。',
+    'Loopback supports http/https (e.g. local faster-whisper); remote endpoints require https.',
+  ],
+  'settings.voiceSttApiKey': ['独立 API Key（可选）', 'Dedicated API key (optional)'],
+  'settings.voiceSttApiKeyPlaceholder': [
+    '留空则复用已选提供商或环境变量密钥',
+    'Leave blank to reuse linked provider or environment key',
+  ],
+  'settings.voiceSttLanguage': ['识别语言提示（可选）', 'Language hint (optional)'],
+  'settings.voiceSttLanguagePlaceholder': ['留空自动检测，例如 zh 或 en', 'Leave blank for auto-detect, e.g. zh or en'],
+  'settings.voiceSttInvalidConfig': [
+    '语音识别配置无效：远端地址须为 HTTPS，模型名与语言代码不可含空格。',
+    'Invalid STT config: remote URLs must use HTTPS, and model/language cannot contain spaces.',
+  ],
+  'settings.voiceSttSecretStored': ['已保存密钥', 'Key saved'],
+  'settings.voiceSttSecretKeep': ['保留已存密钥', 'Keep saved key'],
+  'settings.voiceSttSecretClear': ['清除密钥', 'Clear key'],
+  'settings.voiceSttSave': ['保存语音设置', 'Save STT settings'],
+  'settings.voiceSttSaved': ['语音识别配置已保存。', 'STT settings saved.'],
   'settings.webSearchTitle': ['联网搜索', 'Web search'],
   'settings.webSearchHint': [
     '优先使用纯搜索后端（零额外模型往返），未配置时自动回退至模型托管搜索。',
@@ -587,6 +686,10 @@ export const inspector = {
   'settings.webSearchSave': ['保存搜索设置', 'Save search settings'],
   'settings.webSearchSaved': ['联网搜索配置已保存。', 'Web search settings saved.'],
   'settings.webSearchModel': ['托管搜索模型（可选）', 'Hosted search model (optional)'],
+  'settings.webSearchModelAuto': [
+    '自动（跟随当前模型与默认回退）',
+    'Automatic (follow the current model and default fallback)',
+  ],
   'settings.webSearchModelPlaceholder': [
     '留空自动选择最新可用 Flash，例如 gemini-3.8-flash',
     'Leave blank for auto Flash selection, e.g. gemini-3.8-flash',
@@ -594,6 +697,15 @@ export const inspector = {
   'settings.webSearchModelHint': [
     '留空时自动优选同代或最新可用轻量模型，遇 404 自动回退，避免模型下线失效。',
     'Leave blank to auto-pick the latest available lightweight model with automatic 404 fallback.',
+  ],
+  'settings.webSearchHostedProvider': ['托管搜索提供商', 'Hosted search provider'],
+  'settings.webSearchHostedProviderAuto': [
+    '自动（跟随当前模型与默认回退）',
+    'Automatic (follow the current model and default fallback)',
+  ],
+  'settings.webSearchHostedProviderHint': [
+    '固定由哪个已接入的提供商承接模型托管搜索。「仅模型托管」模式下始终生效；自动模式下仅在独立搜索后端失败或无结果时生效。',
+    'Pins which connected provider serves model-hosted search. Always effective in model-only mode; in auto mode it applies only when standalone backends fail or return nothing.',
   ],
   'settings.webSearchPreferredDomains': ['优先域名（可选）', 'Preferred domains (optional)'],
   'settings.webSearchPreferredDomainsPlaceholder': [
@@ -868,6 +980,21 @@ export const inspector = {
     '保存后立即应用。拖动面板边界可调整宽度，收起右侧工具仍会保留最近使用的尺寸。',
     'Changes apply when saved. Drag panel borders to resize; hiding the right tool preserves its last size.',
   ],
+  'layout.sidebarSection': ['侧栏会话列表', 'Sidebar sessions'],
+  'layout.visibleSessionsLabel': ['每组默认显示条数', 'Default visible sessions per group'],
+  'layout.visibleSessionsHint': [
+    '每个项目默认展示最近会话条数（{{min}}–{{max}}），超出部分自动折叠。',
+    'Recent sessions shown per group ({{min}}–{{max}}); older sessions collapse automatically.',
+  ],
+  'layout.sidebarLocalHint': [
+    '仅保存在本机浏览器，修改后立即生效，不影响上方工作区宽度设置。',
+    'Stored locally on this device and applied immediately, separate from workspace widths above.',
+  ],
+  'layout.visibleSessionsInvalid': [
+    '请输入 {{min}} 到 {{max}} 之间的整数。',
+    'Enter a whole number between {{min}} and {{max}}.',
+  ],
+  'layout.resetSidebarDefaults': ['恢复侧栏默认', 'Reset sidebar defaults'],
   'layout.invalidWidth': [
     '请输入有效范围内的整数宽度。',
     'Enter an integer width within the allowed range.',

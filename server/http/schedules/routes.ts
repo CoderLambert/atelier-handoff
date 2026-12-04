@@ -1,10 +1,16 @@
 /**
  * @file 提供定时任务的 REST HTTP 路由。
- * @implementation 支持全局/按项目列表、创建、查看、乐观锁更新、删除、带参数立即触发、单任务远程令牌签发/吊销及历史记录读取。
- * @updated 2026-11-27T15:10:00+08:00
+ * @implementation 支持按执行类型与项目筛选列表、创建、查看、乐观锁更新、删除、立即触发、AI 脚本草稿生成、远程令牌管理及历史记录读取。
+ * @updated 2026-12-02T07:20:00-06:00
  */
 import { AppError } from '../../../shared/errors.js';
-import { scheduleStatusSchema } from '../../../shared/schedules.js';
+import {
+  generateScriptDraftInputSchema,
+  scheduleExecutorKindSchema,
+  scheduleStatusSchema,
+  type GenerateScriptDraftInput,
+  type ScriptDraft,
+} from '../../../shared/schedules.js';
 import type { ScheduleScheduler } from '../../modules/schedules/scheduler.js';
 import type { ScheduleService } from '../../modules/schedules/service.js';
 import { body } from '../body.js';
@@ -25,6 +31,12 @@ export function createScheduleRoutes(
     | 'revokeTriggerToken'
   >,
   scheduler: Pick<ScheduleScheduler, 'trigger'>,
+  options?: {
+    generateScriptDraft?: (
+      input: GenerateScriptDraftInput,
+      signal: AbortSignal,
+    ) => Promise<ScriptDraft>;
+  },
 ): RouteHandler {
   return async ({ req, res, url, parts, method }) => {
     const [api, resource, id, action] = parts;
@@ -34,12 +46,25 @@ export function createScheduleRoutes(
       const projectId = url.searchParams.get('projectId') || undefined;
       const rawStatus = url.searchParams.get('status');
       const status = rawStatus ? scheduleStatusSchema.parse(rawStatus) : undefined;
-      return json(res, { items: service.list({ projectId, status }) });
+      const rawKind = url.searchParams.get('executorKind');
+      const executorKind = rawKind ? scheduleExecutorKindSchema.parse(rawKind) : undefined;
+      return json(res, { items: service.list({ projectId, status, executorKind }) });
     }
 
     if (parts.length === 2 && method === 'POST') {
       const task = service.create(await body(req), { createdBy: 'user' });
       return json(res, { task }, 201);
+    }
+
+    if (parts.length === 3 && id === 'script-draft' && method === 'POST') {
+      if (!options?.generateScriptDraft) {
+        throw new AppError('SCRIPT_DRAFT_UNAVAILABLE', '当前环境未启用 AI 脚本草稿生成。', 503);
+      }
+      const input = generateScriptDraftInputSchema.parse(await body(req));
+      const controller = new AbortController();
+      req.once('close', () => controller.abort());
+      const draft = await options.generateScriptDraft(input, controller.signal);
+      return json(res, { draft });
     }
 
     if (parts.length === 3 && id && method === 'GET') {

@@ -1,7 +1,7 @@
 /**
  * @file 管理授权项目内的文件访问、检索与文本修改。
  * @implementation 限制路径及敏感文件访问，检查文件类型、大小和编码，提供目录浏览、搜索、文本差异与安全写入能力。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2026-12-02T09:18:00-06:00
  */
 import { constants } from 'node:fs';
 import {
@@ -43,8 +43,22 @@ export const isSensitiveCredentialName = (part: string) =>
   credentialNames.has(part) ||
   /^\.env(?:\.|$)/i.test(part) ||
   /^(id_rsa|id_ed25519)$|\.(pem|key|p12)$/i.test(part);
+export const allowedClaudeSubdirs = new Set(['agents', 'commands', 'rules', 'skills']);
 const sensitive = (part: string) => blockedNames.has(part) || isSensitiveCredentialName(part);
-export const sensitiveProjectPath = (path: string) => path.split(/[\\/]/u).some(sensitive);
+export function isSensitiveProjectParts(
+  parts: readonly string[],
+  options: { directory?: boolean } = {},
+): boolean {
+  if (parts.length === 0) return false;
+  if (parts[0] === '.claude') {
+    if (parts.length === 1) return !options.directory;
+    if (!allowedClaudeSubdirs.has(parts[1]!)) return true;
+    return parts.slice(1).some(sensitive);
+  }
+  return parts.some(sensitive);
+}
+export const sensitiveProjectPath = (path: string) =>
+  isSensitiveProjectParts(path.split(/[\\/]/u).filter(Boolean));
 export function inside(root: string, target: string): boolean {
   const part = relative(root, target);
   return part === '' || (!part.startsWith(`..${sep}`) && part !== '..' && !isAbsolute(part));
@@ -75,7 +89,7 @@ export async function resolveProjectPath(
   if (!inside(root, target) || (!part && !options.directory))
     throw new AppError('PATH_DENIED', '路径超出授权项目。', 403);
   const parts = part.split(sep).filter(Boolean);
-  if (parts.some(sensitive))
+  if (isSensitiveProjectParts(parts, { directory: options.directory }))
     throw new AppError('PATH_DENIED', '凭据、内部数据或依赖目录不向 Agent 开放。', 403);
   try {
     if ((await realpath(root)) !== root || !(await lstat(root)).isDirectory()) throw new Error();
@@ -148,12 +162,13 @@ export async function readProjectText(
 export async function listProjectFiles(root: string, input = '') {
   const target = await resolveProjectPath(root, input, { directory: true });
   const entries = await readdir(target, { withFileTypes: true });
+  const baseParts = relative(root, target).split(sep).filter(Boolean);
   const items = [];
   for (const entry of entries.sort(
     (a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name),
   )) {
     if (
-      sensitive(entry.name) ||
+      isSensitiveProjectParts([...baseParts, entry.name], { directory: entry.isDirectory() }) ||
       entry.isSymbolicLink() ||
       (!entry.isDirectory() && !entry.isFile())
     )
@@ -217,15 +232,15 @@ export async function findProjectFiles(root: string, query = '', limit = 50) {
   );
 
   for (const entry of sortedStart) {
+    const rel = startDir ? `${startDir}/${entry.name}` : entry.name;
     if (
-      sensitive(entry.name) ||
+      isSensitiveProjectParts(rel.split('/').filter(Boolean), { directory: entry.isDirectory() }) ||
       entry.isSymbolicLink() ||
       (!entry.isDirectory() && !entry.isFile())
     )
       continue;
 
     examined++;
-    const rel = startDir ? `${startDir}/${entry.name}` : entry.name;
     const lowerName = entry.name.toLowerCase();
     const isMatch = !filter || lowerName.includes(filter);
 
@@ -274,15 +289,15 @@ export async function findProjectFiles(root: string, query = '', limit = 50) {
     }
 
     for (const entry of entries) {
+      const rel = `${dir}/${entry.name}`;
       if (
-        sensitive(entry.name) ||
+        isSensitiveProjectParts(rel.split('/').filter(Boolean), { directory: entry.isDirectory() }) ||
         entry.isSymbolicLink() ||
         (!entry.isDirectory() && !entry.isFile())
       )
         continue;
 
       examined++;
-      const rel = `${dir}/${entry.name}`;
       const lowerName = entry.name.toLowerCase();
       const lowerRel = rel.toLowerCase();
       const isMatch = !filter || lowerName.includes(filter) || lowerRel.includes(filter);
@@ -320,8 +335,12 @@ export async function findProjectFiles(root: string, query = '', limit = 50) {
   };
 
   for (const entry of sortedStart) {
-    if (entry.isDirectory() && !sensitive(entry.name) && !entry.isSymbolicLink()) {
-      const rel = startDir ? `${startDir}/${entry.name}` : entry.name;
+    const rel = startDir ? `${startDir}/${entry.name}` : entry.name;
+    if (
+      entry.isDirectory() &&
+      !isSensitiveProjectParts(rel.split('/').filter(Boolean), { directory: true }) &&
+      !entry.isSymbolicLink()
+    ) {
       await walk(rel, 1);
       if (directDirs.length + directFiles.length + nestedMatches.length >= limit) break;
     }

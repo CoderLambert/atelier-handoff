@@ -1,7 +1,7 @@
 /**
- * @file 定义工作区、会话导航和页面状态的双语词条。
- * @implementation 词条通过稳定语义键与动态参数映射到工作区视图。
- * @updated 2026-11-22T22:58:24+08:00
+ * @file 定义工作区、会话导航、统一快捷入口与高危确认的双语词条。
+ * @implementation 词条通过稳定语义键与动态参数映射到工作区视图、快捷入口浮层及运行状态反馈。
+ * @updated 2026-12-03T21:17:00+08:00
  */
 export const workbench = {
   'section.runs': ['执行记录', 'Runs'],
@@ -91,4 +91,48 @@ export const workbench = {
     'Deleting removes this session’s history and workbench records.',
   ],
   cancel: ['取消', 'Cancel'],
+  'quickActions.trigger': ['快捷入口', 'Quick actions'],
+  'quickActions.triggerHint': ['打开统一快捷入口 (Ctrl/Cmd + Shift + K)', 'Open quick actions (Ctrl/Cmd + Shift + K)'],
+  'quickActions.pinnedGroup': ['已钉选快捷入口', 'Pinned quick actions'],
+  'quickActions.searchPlaceholder': ['搜索终端、Git、浏览器或定时脚本…', 'Search terminal, Git, browser, or schedules…'],
+  'quickActions.loading': ['正在加载快捷入口…', 'Loading quick actions…'],
+  'quickActions.empty': ['未找到匹配的快捷入口', 'No matching quick actions'],
+  'quickActions.group.automation': ['自动化任务（动态投影）', 'Scheduled tasks'],
+  'quickActions.group.git': ['Git（子视图派生）', 'Git'],
+  'quickActions.group.tools': ['工作台面板（自动派生）', 'Workbench panels'],
+  'quickActions.gitChanges': ['Git 操作', 'Git changes'],
+  'quickActions.gitHistory': ['Git 记录', 'Git history'],
+  'quickActions.gitWorktrees': ['Git 工作树', 'Git worktrees'],
+  'quickActions.sourcePanel': ['面板自动派生', 'Auto-derived panel'],
+  'quickActions.sourceModule': ['模块自注册', 'Module action'],
+  'quickActions.scriptBadge': ['脚本', 'Script'],
+  'quickActions.aiTaskBadge': ['AI 任务', 'AI task'],
+  'quickActions.pin': ['钉选到顶栏', 'Pin to toolbar'],
+  'quickActions.unpin': ['取消顶栏钉选', 'Unpin from toolbar'],
+  'quickActions.footerHint': ['↑↓ 选择 · Enter 执行 · 图钉常驻顶栏', '↑↓ select · Enter run · Pin to toolbar'],
+  'quickActions.manageSchedules': ['管理全部任务', 'Manage schedules'],
+  'quickActions.exitCode': ['退出码 {{code}}', 'exit {{code}}'],
+  'quickActions.confirmTitle': ['确认立即执行任务', 'Confirm immediate execution'],
+  'quickActions.confirmScheduleBody': [
+    '即将立即运行脚本任务「{{title}}」。该脚本包含可能影响系统或仓库状态的命令，是否确认执行？',
+    'Run script task “{{title}}” now? This script contains commands that may affect your system or repository.',
+  ],
+  'quickActions.confirmGenericBody': [
+    '即将执行「{{title}}」，是否确认继续？',
+    'Continue running “{{title}}”?',
+  ],
+  'quickActions.confirmRun': ['确认执行', 'Run now'],
+  'quickActions.requireConfirm': ['开启执行前确认', 'Require confirmation before running'],
+  'quickActions.disableConfirm': ['已开启执行前确认（点击关闭）', 'Confirmation enabled (click to skip)'],
+  'quickActions.scheduleRunning': ['正在执行：{{title}}…', 'Running: {{title}}…'],
+  'quickActions.scheduleCompleted': ['已完成：{{title}}{{meta}}', 'Completed: {{title}}{{meta}}'],
+  'quickActions.scheduleFailedDetail': ['执行失败：{{title}}{{meta}}', 'Failed: {{title}}{{meta}}'],
+  'quickActions.dismissFeedback': ['关闭提示', 'Dismiss notification'],
+  'quickActions.scheduleTriggered': ['已触发：{{title}}', 'Triggered: {{title}}'],
+  'quickActions.scheduleFailed': ['触发自动化任务失败，请重试。', 'Could not trigger scheduled task.'],
+  'quickActions.reason.noSession': ['请先打开一个会话', 'Open a session first'],
+  'quickActions.reason.noProject': ['当前无可用项目', 'No available project'],
+  'quickActions.reason.gitBusy': ['Git 操作进行中', 'Git operation in progress'],
+  'quickActions.reason.terminalLoading': ['终端正在加载中', 'Terminal is loading'],
+  'quickActions.reason.taskPaused': ['该任务已暂停', 'Task is paused'],
 } as const;

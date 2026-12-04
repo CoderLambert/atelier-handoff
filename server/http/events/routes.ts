@@ -1,7 +1,7 @@
 /**
  * @file 为工作台提供可重连的运行事件流。
- * @implementation 先验证或重置游标，再按事件 ID 回放和订阅，断连后释放监听与心跳。
- * @updated 2026-11-26T23:20:03+08:00
+ * @implementation 先验证或重置游标，再按事件 ID 回放和订阅，维护在线 SSE 客户端计数，断连后释放监听与心跳。
+ * @updated 2026-12-03T21:27:00+08:00
  */
 import type { ServerResponse } from 'node:http';
 import type { RunEvent } from '../../../shared/types.js';
@@ -33,6 +33,8 @@ export function createEventRoutes(
       cursor = event.id;
       res.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`);
     };
+    const markClientOnline = () => {};
+    store.events.on('sse.client', markClientOnline);
     store.events.on('event', send);
     while (true) {
       const events = store.since(cursor);
@@ -42,6 +44,7 @@ export function createEventRoutes(
     const heartbeat = setInterval(() => res.write(': heartbeat\n\n'), 15000);
     res.once('close', () => {
       clearInterval(heartbeat);
+      store.events.off('sse.client', markClientOnline);
       store.events.off('event', send);
       streams.delete(res);
     });

@@ -1,13 +1,13 @@
 /**
- * @file 渲染侧栏展开态原位会话搜索框与关闭按钮。
- * @implementation 隔离搜索输入与 IME 安全 Esc 关闭逻辑，支持聚焦传入的输入引用。
- * @updated 2026-11-27T22:25:00+08:00
+ * @file 渲染侧栏展开态原位会话搜索框与单按钮清空/关闭操作。
+ * @implementation 屏蔽浏览器原生搜索清除图标，使用框内统一清空/关闭按钮（有内容先清空并保持聚焦，空内容关闭）与 IME 安全 Esc 关闭逻辑。
+ * @updated 2026-12-02T03:55:00-06:00
  */
-import { memo, type RefObject } from 'react';
+import { memo, useId, type RefObject } from 'react';
 import { Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useUiTranslation } from '@/i18n';
 import { Input } from '@/components/ui/input';
+import { useUiTranslation } from '@/i18n';
 
 export const SidebarSearchBar = memo(function SidebarSearchBar({
   inputRef,
@@ -21,37 +21,50 @@ export const SidebarSearchBar = memo(function SidebarSearchBar({
   onClose: () => void;
 }) {
   const { t } = useUiTranslation('navigation');
+  const inputId = useId();
+  const hasValue = value.length > 0;
+  const actionLabel = hasValue ? t('sidebar.clearSearch') : t('sidebar.closeSearch');
+
   return (
-    <>
-      <label className="sidebar-search">
-        <span className="sr-only">{t('sidebar.search')}</span>
-        <Search aria-hidden="true" />
-        <Input
-          ref={inputRef}
-          className="field w-full"
-          type="search"
-          placeholder={t('sidebar.searchPlaceholder')}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              event.stopPropagation();
-              onClose();
-            }
-          }}
-        />
+    <div className="sidebar-search">
+      <label htmlFor={inputId} className="sr-only">
+        {t('sidebar.search')}
       </label>
+      <Search className="sidebar-search-icon" aria-hidden="true" />
+      <Input
+        id={inputId}
+        ref={inputRef}
+        className="sidebar-search-input w-full"
+        type="search"
+        placeholder={t('sidebar.searchPlaceholder')}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+          }
+        }}
+      />
       <Button
+        type="button"
         variant="ghost"
         size="icon-sm"
-        className="sidebar-icon"
-        aria-label={t('sidebar.closeSearch')}
-        title={t('sidebar.closeSearch')}
-        onClick={onClose}
+        className="sidebar-search-action"
+        aria-label={actionLabel}
+        title={actionLabel}
+        onClick={() => {
+          if (hasValue) {
+            onChange('');
+            inputRef.current?.focus();
+            return;
+          }
+          onClose();
+        }}
       >
         <X aria-hidden="true" />
       </Button>
-    </>
+    </div>
   );
 });

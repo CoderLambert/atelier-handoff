@@ -1,15 +1,27 @@
 /**
- * @file 验证侧栏中的会话分支归组与搜索。
- * @implementation 用固定会话关系检查嵌套、最近活动排序和来源缺失时的回退。
- * @updated 2026-11-21T19:45:00+08:00
+ * @file 验证侧栏中的会话分支归组、搜索、多维筛选及按任务处理状态/平铺视图构建。
+ * @implementation 用固定会话关系检查嵌套、最近活动排序、运行/未读/定时任务/归档过滤、任务状态分桶与平铺聚合。
+ * @updated 2026-12-02T05:12:00-06:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Session } from '@shared/types';
-import { buildSessionTree, findSessionPath } from '@/app/session-tree';
+import type { Project, RunStatus, Session } from '@shared/types';
+import {
+  buildFlatSessionTree,
+  buildSessionTree,
+  buildStatusSessionGroups,
+  findSessionPath,
+  buildPinnedSessionNodes,
+} from '@/app/session-tree';
 
-function session(id: string, day: number, parent?: string, projectId = 'project'): Session {
-  const date = `2026-11-${day}T00:00:00.000Z`;
+function session(
+  id: string,
+  day: number,
+  parent?: string,
+  projectId: string | null = 'project',
+  overrides: Partial<Session> = {},
+): Session {
+  const date = `2026-11-${String(day).padStart(2, '0')}T00:00:00.000Z`;
   return {
     id,
     title: id,
@@ -22,6 +34,7 @@ function session(id: string, day: number, parent?: string, projectId = 'project'
     createdAt: date,
     updatedAt: date,
     draft: { text: '', mode: 'readonly', contextPaths: [], attachmentIds: [] },
+    ...overrides,
   };
 }
 
@@ -34,6 +47,17 @@ function rewind(id: string, day: number, source: string): Session {
       sourceTitle: source,
       kind: 'rewind',
     },
+  };
+}
+
+function project(id: string, name: string): Project {
+  return {
+    id,
+    name,
+    path: `/tmp/${id}`,
+    branch: 'main',
+    available: true,
+    createdAt: '2026-11-01T00:00:00.000Z',
   };
 }
 
@@ -106,4 +130,131 @@ test('a rewind takes the original tree position and keeps older versions and alt
   const head = tree[0]?.children.find(({ session }) => session.id === 'A restarted twice');
   assert.equal(head?.priorVersion, false);
   assert.equal(head?.children[0]?.priorVersion, true);
+});
+
+test('structured filters narrow by running, unread, scheduled origin, and archivedOnly while retaining ancestry', () => {
+  const mixed = [
+    session('Root', 10, undefined, 'p1'),
+    session('Scheduled Child', 15, 'Root', 'p1', { origin: 'schedule' }),
+    session('Running', 20, undefined, 'p1'),
+    session('Unread', 19, undefined, 'p1'),
+    session('Archived', 18, undefined, 'p1', { status: 'archived' }),
+  ];
+
+  const scheduledTree = buildSessionTree(mixed, '', { scheduled: true });
+  assert.deepEqual(findSessionPath(scheduledTree, 'Scheduled Child'), ['Root', 'Scheduled Child']);
+  assert.equal(scheduledTree.length, 1);
+
+  const runningTree = buildSessionTree(mixed, '', {
+    running: true,
+    activeSessionIds: new Set(['Running']),
+  });
+  assert.deepEqual(
+    runningTree.map((n) => n.session.id),
+    ['Running'],
+  );
+
+  const unreadTree = buildSessionTree(mixed, '', {
+    unread: true,
+    unseenOutcomes: { Unread: 'completed', Running: 'completed' },
+    selectedSessionId: 'Running',
+  });
+  assert.deepEqual(
+    unreadTree.map((n) => n.session.id),
+    ['Unread'],
+  );
+
+  const archivedTree = buildSessionTree(mixed, '', { archivedOnly: true });
+  assert.deepEqual(
+    archivedTree.map((n) => n.session.id),
+    ['Archived'],
+  );
+});
+
+test('buildStatusSessionGroups buckets sessions by canonical RunStatus, idle, and archived', () => {
+  const projects = [project('p1', 'Alpha'), project('p2', 'Beta')];
+  const mixed = [
+    session('s-approval', 25, undefined, 'p1'),
+    session('s-run', 24, undefined, 'p1'),
+    session('s-fail', 23, undefined, 'p2'),
+    session('s-done', 22, undefined, 'p2'),
+    session('s-idle', 21, undefined, null),
+    session('s-arch', 20, undefined, 'p1', { status: 'archived' }),
+  ];
+  const runStatusBySession = new Map<string, RunStatus>([
+    ['s-approval', 'awaiting_permission'],
+    ['s-run', 'running'],
+    ['s-fail', 'failed'],
+    ['s-done', 'completed'],
+    ['s-arch', 'completed'],
+  ]);
+  const groups = buildStatusSessionGroups(mixed, projects, '', {
+    activeSessionIds: new Set(['s-approval', 's-run']),
+    runStatusBySession,
+  });
+  assert.deepEqual(
+    groups.map((g) => [g.statusKey, g.nodes.map((n) => n.session.id)]),
+    [
+      ['awaiting_permission', ['s-approval']],
+      ['running', ['s-run']],
+      ['failed', ['s-fail']],
+      ['completed', ['s-done']],
+      ['idle', ['s-idle']],
+      ['archived', ['s-arch']],
+    ],
+  );
+
+  // Project name search works in status view
+  const betaOnly = buildStatusSessionGroups(mixed, projects, 'beta', {
+    activeSessionIds: new Set(['s-approval', 's-run']),
+    runStatusBySession,
+  });
+  assert.deepEqual(
+    betaOnly.map((g) => g.statusKey),
+    ['failed', 'completed'],
+  );
+});
+
+test('buildFlatSessionTree merges projects and standalone sessions and matches project names', () => {
+  const projects = [project('p1', 'Atelier'), project('p2', 'Other')];
+  const mixed = [
+    session('s1', 22, undefined, 'p1'),
+    session('s2', 21, undefined, null),
+    session('s3', 20, undefined, 'p2'),
+  ];
+  const all = buildFlatSessionTree(mixed, projects, '');
+  assert.deepEqual(
+    all.map((n) => n.session.id),
+    ['s1', 's2', 's3'],
+  );
+  const byProjectName = buildFlatSessionTree(mixed, projects, 'atelier');
+  assert.deepEqual(
+    byProjectName.map((n) => n.session.id),
+    ['s1'],
+  );
+});
+
+test('buildPinnedSessionNodes extracts pinned roots in custom order while keeping branches and respecting filters', () => {
+  const projects = [project('p1', 'Alpha'), project('p2', 'Beta')];
+  const mixed = [
+    session('p1-a', 20, undefined, 'p1'),
+    session('p1-a-branch', 21, 'p1-a', 'p1'),
+    session('p2-b', 22, undefined, 'p2'),
+    session('p2-c', 23, undefined, 'p2'),
+  ];
+
+  assert.equal(buildPinnedSessionNodes(mixed, projects, [], '').length, 0);
+
+  const pinned = buildPinnedSessionNodes(mixed, projects, ['p2-b', 'p1-a'], '');
+  assert.deepEqual(
+    pinned.map((n) => n.session.id),
+    ['p2-b', 'p1-a'],
+  );
+  assert.deepEqual(
+    pinned[1]?.children.map((c) => c.session.id),
+    ['p1-a-branch'],
+  );
+
+  // Filtered out pinned sessions yield an empty pinned section
+  assert.equal(buildPinnedSessionNodes(mixed, projects, ['p2-b'], 'nonexistent').length, 0);
 });

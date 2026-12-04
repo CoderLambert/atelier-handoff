@@ -1,10 +1,10 @@
 /**
  * @file 显示可放入受控表单的增强、取消和撤销控件。
- * @implementation 复用标准按钮，提供双语可访问名称与错误提示；工具栏支持紧凑图标模式。
- * @updated 2026-11-29T18:30:00+08:00
+ * @implementation 使用语义化的 Sparkles 图标，在增强中展示旋转加载与状态胶囊，完成后提供清晰的一键撤销入口。
+ * @updated 2026-12-03T01:22:00-06:00
  */
 import { useRef } from 'react';
-import { Undo2, WandSparkles, X } from 'lucide-react';
+import { Loader2, Sparkles, Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
 import type { useTextEnhancement } from './use-text-enhancement';
@@ -23,39 +23,66 @@ export function TextEnhanceAction({
 
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <Button
-        ref={primary}
-        type="button"
-        variant="ghost"
-        size={compact ? 'icon-xs' : 'sm'}
-        className={compact ? 'composer-action-btn' : undefined}
-        aria-label={compact ? primaryLabel : undefined}
-        title={primaryLabel}
-        disabled={!action.pending && !action.canEnhance}
-        onClick={action.pending ? action.cancel : () => void action.enhance()}
-      >
-        {action.pending ? (
-          <X data-icon={compact ? undefined : 'inline-start'} aria-hidden="true" />
-        ) : (
-          <WandSparkles data-icon={compact ? undefined : 'inline-start'} aria-hidden="true" />
-        )}
-        {compact ? null : primaryLabel}
-      </Button>
-      {action.canUndo ? (
+      {compact && action.pending ? (
+        <div className="composer-enhance-pending">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          <span>{t('enhancement.pendingShort')}</span>
+          <Button
+            ref={primary}
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="composer-enhance-cancel"
+            aria-label={primaryLabel}
+            title={primaryLabel}
+            onClick={action.cancel}
+          >
+            <X className="size-3" aria-hidden="true" />
+          </Button>
+        </div>
+      ) : (
         <Button
+          ref={primary}
           type="button"
           variant="ghost"
           size={compact ? 'icon-xs' : 'sm'}
           className={compact ? 'composer-action-btn' : undefined}
-          aria-label={compact ? undoLabel : undefined}
+          aria-label={compact ? primaryLabel : undefined}
+          title={primaryLabel}
+          disabled={!action.pending && !action.canEnhance}
+          onClick={action.pending ? action.cancel : () => void action.enhance()}
+        >
+          {action.pending ? (
+            <Loader2
+              className="animate-spin"
+              data-icon={compact ? undefined : 'inline-start'}
+              aria-hidden="true"
+            />
+          ) : (
+            <Sparkles data-icon={compact ? undefined : 'inline-start'} aria-hidden="true" />
+          )}
+          {compact ? null : primaryLabel}
+        </Button>
+      )}
+      {action.canUndo ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={compact ? 'composer-enhance-undo-pill' : undefined}
+          aria-label={undoLabel}
           title={undoLabel}
           onClick={() => {
             primary.current?.focus();
             action.undo();
           }}
         >
-          <Undo2 data-icon={compact ? undefined : 'inline-start'} aria-hidden="true" />
-          {compact ? null : undoLabel}
+          <Undo2
+            className={compact ? 'size-3' : undefined}
+            data-icon={compact ? undefined : 'inline-start'}
+            aria-hidden="true"
+          />
+          {compact ? t('enhancement.undoShort') : undoLabel}
         </Button>
       ) : null}
       <span role="status" className="sr-only">

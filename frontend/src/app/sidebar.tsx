@@ -1,49 +1,41 @@
 /**
  * @file 展示工作台导航、项目与会话侧栏。
- * @implementation 记忆化格式化器、运行状态映射与交互回调，组合 SidebarSearchBar 与 SidebarProjectGroup 分层渲染项目及会话树。
- * @updated 2026-11-30T15:35:00+08:00
+ * @implementation 采用 agy 风格极简分区骨架：48px 顶部工具栏、主新建按钮、双组导航、列表顶栏（级联视图控制与快速添加项目）、独立置顶区、多模式会话列表与极简底栏。
+ * @updated 2026-12-02T05:06:00-06:00
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import {
-  Bot,
-  ChevronDown,
-  Clock,
-  FolderOpen,
-  MessagesSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Plus,
-  Puzzle,
-  Search,
-  Settings,
-} from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { type Project, type RunStatus, type Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-} from '@/components/ui/dropdown-menu';
 import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
+import {
+  moveSidebarPinnedSession,
+  moveSidebarSession,
+  pinSidebarSession,
+  resetSidebarGroupOrder,
+  unpinSidebarSession,
+  updateSidebarPinnedOrder,
+  updateSidebarProjectOrder,
+  updateSidebarSessionOrder,
+  useSidebarPreferences,
+  type DropPosition,
+} from '@/features/sidebar/sidebar-preferences';
 import { useActiveRuns } from '@/use-query/runs/use-active-runs';
+import { getEnabledSidebarNavItems } from './navigation-registry';
 import { sessionSwitchItems } from './session-switcher-model';
-import { buildProjectSessionGroups, buildStandaloneSessionGroup, type SessionTreePagination } from './session-tree';
-import { SidebarStandaloneGroup, standaloneGroupId } from './sidebar-standalone-group';
-import { CollapsedSessionMenuItems } from './sidebar-collapsed-sessions';
+import { SidebarFooter, SidebarNavSection } from './sidebar-nav-section';
+import { SidebarSessionList } from './sidebar-session-list';
 import type { SessionAction } from './sidebar-session-menu';
-import { SidebarProjectGroup } from './sidebar-project-group';
-import { SidebarSearchBar } from './sidebar-search-bar';
-import { useWorkspace, type View } from './store';
+import type { ActiveSessionDrag } from './sidebar-session-row';
+import { SidebarToolbar } from './sidebar-toolbar';
+import { SidebarListHeader } from './sidebar-view-menu';
+import { actions, useAppDispatch, useWorkspace, type View } from './store';
 import './sidebar.css';
 
-const links = [
-  { id: 'extensions', labelKey: 'links.extensions', Icon: Puzzle },
-  { id: 'agents', labelKey: 'links.agents', Icon: Bot },
-  { id: 'schedules', labelKey: 'links.schedules', Icon: Clock },
-] as const;
+const workspaceNavItems = getEnabledSidebarNavItems('workspace');
+const manageNavItems = getEnabledSidebarNavItems('manage');
+const collapsedWorkspaceNavItems = workspaceNavItems.filter((item) => item.id !== 'chat');
 
 export function Sidebar({
   project,
@@ -85,6 +77,8 @@ export function Sidebar({
   onToggleCollapsed?: () => void;
 }) {
   const { t, locale } = useUiTranslation('navigation');
+  const dispatch = useAppDispatch();
+  const prefs = useSidebarPreferences();
   const numberFormat = useMemo(() => new Intl.NumberFormat(locale), [locale]);
   const runStatus = useMemo<Partial<Record<RunStatus | 'idle', string>>>(
     () => ({
@@ -96,6 +90,7 @@ export function Sidebar({
       completed: t('status.completed'),
       failed: t('status.failed'),
       interrupted: t('status.interrupted'),
+      stopped: t('status.stopped'),
     }),
     [t],
   );
@@ -116,10 +111,13 @@ export function Sidebar({
     setSearchOpen(false);
     requestAnimationFrame(() => searchTrigger.current?.focus());
   }, []);
-  const [pagination, setPagination] = useState(() => new Map<string, SessionTreePagination>());
+  const [expandedLists, setExpandedLists] = useState(() => new Set<string>());
   const [closedBranches, setClosedBranches] = useState(() => new Map<string, string | undefined>());
   const [closedProjects, setClosedProjects] = useState(() => new Map<string, string | undefined>());
   const [menuBoundary, setMenuBoundary] = useState<HTMLElement | null>(null);
+  const [activeProjectDragId, setActiveProjectDragId] = useState<string | null>(null);
+  const [activeSessionDrag, setActiveSessionDrag] = useState<ActiveSessionDrag | null>(null);
+  const [dragClearSeq, setDragClearSeq] = useState(0);
   const treeId = useId();
   const filter = search.trim();
   const knownProjects = useMemo(() => {
@@ -128,11 +126,15 @@ export function Sidebar({
     return [...map.values()];
   }, [projects, project]);
 
-  const groups = useMemo(() => buildProjectSessionGroups(sessions ?? [], knownProjects, filter), [sessions, knownProjects, filter]);
-  const standalone = useMemo(() => buildStandaloneSessionGroup(sessions ?? [], filter), [sessions, filter]);
-
   const selected = view === 'chat' ? current : undefined;
   const unseenOutcomes = useWorkspace((state) => state.workspace.unseenRunOutcomes);
+  const hasUnseenOutcomes = useMemo(
+    () =>
+      Object.entries(unseenOutcomes).some(
+        ([sessionId, outcome]) => Boolean(outcome) && sessionId !== selected,
+      ),
+    [unseenOutcomes, selected],
+  );
   const activity = useActiveRuns();
   const bySession = useMemo(
     () =>
@@ -141,6 +143,7 @@ export function Sidebar({
       ),
     [activity],
   );
+  const activeSessionIds = useMemo(() => new Set(bySession.keys()), [bySession]);
   const now = useMemo(() => new Date(), [sessions, activity]);
 
   const recentSessions = useMemo(
@@ -153,14 +156,15 @@ export function Sidebar({
     [collapsed, sessions, knownProjects],
   );
 
-  const collapsedSessionProps = {
-    recentSessions,
-    selected,
-    bySession,
-    unseenOutcomes,
-    runStatus,
-    onSession,
-  };
+  const handleMarkAllRead = useCallback(() => {
+    dispatch(actions.acknowledgeAllRunOutcomes());
+  }, [dispatch]);
+
+  const handleDragEndAll = useCallback(() => {
+    setActiveProjectDragId(null);
+    setActiveSessionDrag(null);
+    setDragClearSeq((seq) => seq + 1);
+  }, []);
 
   const handleToggleBranch = useCallback(
     (sessionId: string, expanded: boolean) => {
@@ -186,14 +190,82 @@ export function Sidebar({
     [selected],
   );
 
-  const handlePageChange = useCallback(
-    (projectId: string, nextPage: number) => {
-      setPagination((previous) =>
-        new Map(previous).set(projectId, { filter, selected, page: nextPage }),
-      );
+  const handleToggleListExpanded = useCallback((groupId: string) => {
+    setExpandedLists((previous) => {
+      const next = new Set(previous);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
+  }, []);
+
+  const handleReorderProject = useCallback(
+    (
+      visibleProjectIds: readonly string[],
+      draggedId: string,
+      targetId: string,
+      position: DropPosition,
+    ) => {
+      updateSidebarProjectOrder(visibleProjectIds, draggedId, targetId, position);
     },
-    [filter, selected],
+    [],
   );
+
+  const handleReorderPinned = useCallback(
+    (
+      visiblePinnedIds: readonly string[],
+      draggedId: string,
+      targetId: string,
+      position: DropPosition,
+    ) => {
+      updateSidebarPinnedOrder(visiblePinnedIds, draggedId, targetId, position);
+    },
+    [],
+  );
+
+  const handleMovePinned = useCallback(
+    (visiblePinnedIds: readonly string[], sessionId: string, direction: 'up' | 'down') => {
+      moveSidebarPinnedSession(visiblePinnedIds, sessionId, direction);
+    },
+    [],
+  );
+
+  const handleReorderSession = useCallback(
+    (
+      groupId: string,
+      visibleRootIds: readonly string[],
+      draggedId: string,
+      targetId: string,
+      position: DropPosition,
+    ) => {
+      updateSidebarSessionOrder(groupId, visibleRootIds, draggedId, targetId, position);
+    },
+    [],
+  );
+
+  const handlePinSession = useCallback((_groupId: string, sessionId: string) => {
+    pinSidebarSession(sessionId);
+  }, []);
+
+  const handleUnpinSession = useCallback((_groupId: string, sessionId: string) => {
+    unpinSidebarSession(sessionId);
+  }, []);
+
+  const handleMoveSession = useCallback(
+    (
+      groupId: string,
+      visibleRootIds: readonly string[],
+      sessionId: string,
+      direction: 'up' | 'down',
+    ) => {
+      moveSidebarSession(groupId, visibleRootIds, sessionId, direction);
+    },
+    [],
+  );
+
+  const handleResetGroupOrder = useCallback((groupId: string) => {
+    resetSidebarGroupOrder(groupId);
+  }, []);
 
   return (
     <nav
@@ -202,190 +274,113 @@ export function Sidebar({
       aria-label={t('sidebar.navigation')}
       data-collapsed={collapsed}
     >
-      <div className="sidebar-toolbar">
-        {searchOpen && !collapsed ? (
-          <SidebarSearchBar
-            inputRef={searchInput}
-            value={search}
-            onChange={setSearch}
-            onClose={closeSearch}
-          />
-        ) : (
-          <>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size={collapsed ? 'icon-sm' : 'sm'}
-                  className="sidebar-home"
-                  aria-label={t('sidebar.sessionsAndProjects')}
-                  title={t('sidebar.sessionsAndProjects')}
-                >
-                  {collapsed ? <MessagesSquare aria-hidden="true" /> : t('sidebar.sessions')}
-                  {!collapsed ? <ChevronDown data-icon="inline-end" aria-hidden="true" /> : null}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                className={cn('sidebar-session-menu', collapsed && 'sidebar-session-menu-wide')}
-                side={collapsed ? 'right' : 'bottom'}
-                align="start"
-                sideOffset={collapsed ? 10 : 6}
-                collisionPadding={12}
-              >
-                <DropdownMenuGroup>
-                  <DropdownMenuItem
-                    className="sidebar-session-menu-item"
-                    onSelect={() => onView('chat')}
-                  >
-                    <MessagesSquare aria-hidden="true" />
-                    {t('links.chat')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="sidebar-session-menu-item" onSelect={onProjects}>
-                    <FolderOpen aria-hidden="true" />
-                    {t('sidebar.workspaceSettings')}
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-                {collapsed ? (
-                  <CollapsedSessionMenuItems
-                    {...collapsedSessionProps}
-                    onOpenSwitcher={onOpenSwitcher}
-                  />
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <div className="sidebar-toolbar-actions">
-              <Button
-                ref={searchTrigger}
-                variant="ghost"
-                size="icon-sm"
-                className="sidebar-icon"
-                aria-label={t('sidebar.search')}
-                title={t('sidebar.search')}
-                disabled={collapsed && !onOpenSwitcher && !onToggleCollapsed}
-                onClick={() => {
-                  if (collapsed && onOpenSwitcher) {
-                    onOpenSwitcher();
-                    return;
-                  }
-                  if (collapsed) onToggleCollapsed?.();
-                  setSearchOpen(true);
-                }}
-              >
-                <Search aria-hidden="true" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="sidebar-icon"
-                onClick={onNew}
-                aria-label={t('sidebar.newSession')}
-                title={t('sidebar.newSession')}
-              >
-                <Plus aria-hidden="true" />
-              </Button>
-              {onToggleCollapsed ? (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="sidebar-icon"
-                  onClick={onToggleCollapsed}
-                  aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-                  title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-                >
-                  {collapsed ? (
-                    <PanelLeftOpen aria-hidden="true" />
-                  ) : (
-                    <PanelLeftClose aria-hidden="true" />
-                  )}
-                </Button>
-              ) : null}
-            </div>
-          </>
-        )}
-      </div>
+      <SidebarToolbar
+        collapsed={collapsed}
+        view={view}
+        searchOpen={searchOpen}
+        search={search}
+        searchInput={searchInput}
+        searchTrigger={searchTrigger}
+        recentSessions={recentSessions}
+        selected={selected}
+        bySession={bySession}
+        unseenOutcomes={unseenOutcomes}
+        runStatus={runStatus}
+        onSearchChange={setSearch}
+        onOpenSearch={() => setSearchOpen(true)}
+        onCloseSearch={closeSearch}
+        onView={onView}
+        onSession={onSession}
+        onNew={onNew}
+        onOpenSwitcher={onOpenSwitcher}
+        onToggleCollapsed={onToggleCollapsed}
+      />
+
       {!collapsed ? (
-        <div className="history-wrap min-h-0 flex-1 overflow-auto">
-          {sessionsFailed ? (
-            <Button variant="ghost" onClick={onRetrySessions}>
-              {t('sidebar.sessionsFailed')}
-            </Button>
-          ) : null}
-          {!sessions && !sessionsFailed ? (
-            <p className="search-empty" role="status">
-              {t('sidebar.sessionsLoading')}
-            </p>
-          ) : null}
-          {onNewStandalone ? <SidebarStandaloneGroup {...standalone} selected={selected} filter={filter} treeId={treeId} sessionsLoaded={Boolean(sessions)} pagination={pagination.get(standaloneGroupId)} closedSelection={closedProjects.get(standaloneGroupId)} hasClosedEntry={closedProjects.has(standaloneGroupId)} numberFormat={numberFormat} bySession={bySession} unseenOutcomes={unseenOutcomes} closedBranches={closedBranches} runStatus={runStatus} menuBoundary={menuBoundary} now={now} onSession={onSession} onSessionAction={onSessionAction} onNewStandalone={onNewStandalone} onToggleGroup={handleToggleProject} onToggleBranch={handleToggleBranch} onPageChange={handlePageChange} /> : null}
-          {sessions && !groups.length && !standalone.nodes.length ? (
-            <div className="sidebar-empty">
-              <p className="search-empty">
-                {filter ? t('sidebar.noMatches') : t('sidebar.noProjectsOrSessions')}
-              </p>
-              {!filter ? (
-                <Button variant="outline" size="sm" onClick={onProjects}>
-                  <FolderOpen data-icon="inline-start" aria-hidden="true" />
-                  {t('sidebar.bindProject')}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-          {groups.map((group) => (
-            <SidebarProjectGroup
-              key={group.projectId}
-              group={group}
-              selected={selected}
-              filter={filter}
-              treeId={treeId}
-              activeProjectId={project?.id}
-              sessionsLoaded={Boolean(sessions)}
-              pagination={pagination.get(group.projectId)}
-              closedSelection={closedProjects.get(group.projectId)}
-              hasClosedEntry={closedProjects.has(group.projectId)}
-              numberFormat={numberFormat}
-              bySession={bySession}
-              unseenOutcomes={unseenOutcomes}
-              closedBranches={closedBranches}
-              runStatus={runStatus}
-              menuBoundary={menuBoundary}
-              now={now}
-              onSession={onSession}
-              onSessionAction={onSessionAction}
-              onNew={onNew}
-              onNewProject={onNewProject}
-              onToggleProject={handleToggleProject}
-              onToggleBranch={handleToggleBranch}
-              onPageChange={handlePageChange}
-            />
-          ))}
+        <div className="sidebar-primary-actions">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="sidebar-new-session"
+            onClick={onNew}
+            aria-label={t('sidebar.newSession')}
+          >
+            <Plus aria-hidden="true" />
+            <span>{t('sidebar.newSession')}</span>
+          </Button>
         </div>
       ) : null}
-      <div className="sidebar-bottom" aria-label={t('sidebar.mainNavigation')}>
-        {links.map(({ id, labelKey, Icon }) => (
-          <Button
-            key={id}
-            variant="ghost"
-            size="icon-sm"
-            className="sidebar-icon"
-            aria-label={t(labelKey)}
-            aria-current={view === id ? 'page' : undefined}
-            title={t(labelKey)}
-            onClick={() => onView(id)}
-          >
-            <Icon aria-hidden="true" />
-          </Button>
-        ))}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="sidebar-icon sidebar-settings"
-          onClick={onSettings}
-          aria-label={t('sidebar.settings')}
-          aria-current={view === 'settings' ? 'page' : undefined}
-          title={t('sidebar.settings')}
-        >
-          <Settings aria-hidden="true" />
-        </Button>
-      </div>
+
+      <SidebarNavSection
+        workspaceItems={collapsed ? collapsedWorkspaceNavItems : workspaceNavItems}
+        manageItems={manageNavItems}
+        view={view}
+        collapsed={collapsed}
+        onView={onView}
+      />
+
+      {!collapsed ? (
+        <>
+          <SidebarListHeader
+            prefs={prefs}
+            hasUnseenOutcomes={hasUnseenOutcomes}
+            onMarkAllRead={handleMarkAllRead}
+            onAddProject={onProjects}
+          />
+          <SidebarSessionList
+            prefs={prefs}
+            project={project}
+            knownProjects={knownProjects}
+            sessions={sessions}
+            sessionsFailed={sessionsFailed}
+            selected={selected}
+            filter={filter}
+            treeId={treeId}
+            numberFormat={numberFormat}
+            bySession={bySession}
+            activeSessionIds={activeSessionIds}
+            unseenOutcomes={unseenOutcomes}
+            expandedLists={expandedLists}
+            closedBranches={closedBranches}
+            closedProjects={closedProjects}
+            runStatus={runStatus}
+            menuBoundary={menuBoundary}
+            now={now}
+            activeProjectDragId={activeProjectDragId}
+            activeSessionDrag={activeSessionDrag}
+            dragClearSeq={dragClearSeq}
+            onRetrySessions={onRetrySessions}
+            onProjects={onProjects}
+            onNew={onNew}
+            onNewProject={onNewProject}
+            onNewStandalone={onNewStandalone}
+            onSession={onSession}
+            onSessionAction={onSessionAction}
+            onToggleBranch={handleToggleBranch}
+            onToggleProject={handleToggleProject}
+            onToggleListExpanded={handleToggleListExpanded}
+            onProjectDragStart={setActiveProjectDragId}
+            onSessionDragStart={setActiveSessionDrag}
+            onDragEndAll={handleDragEndAll}
+            onReorderProject={handleReorderProject}
+            onReorderPinned={handleReorderPinned}
+            onMovePinned={handleMovePinned}
+            onReorderSession={handleReorderSession}
+            onPinSession={handlePinSession}
+            onUnpinSession={handleUnpinSession}
+            onMoveSession={handleMoveSession}
+            onResetGroupOrder={handleResetGroupOrder}
+          />
+        </>
+      ) : null}
+
+      <SidebarFooter
+        view={view}
+        collapsed={collapsed}
+        onProjects={onProjects}
+        onSettings={onSettings}
+      />
     </nav>
   );
 }

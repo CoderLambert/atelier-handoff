@@ -1,9 +1,9 @@
 /**
  * @file 组织所选仓库的文件变动、历史、工作树和文件标签。
- * @implementation 管理工作树、视图、文件标签和滚动位置，协调同步反馈，并接入忙碌保护。
- * @updated 2026-11-27T21:55:00+08:00
+ * @implementation 管理工作树、视图、文件标签和滚动位置，支持同仓按序号无损切换子视图，协调同步反馈并接入忙碌保护。
+ * @updated 2026-12-03T21:19:00+08:00
  */
-import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -62,6 +62,7 @@ export function GitBoard({
   projectId,
   initialTree,
   initialTab,
+  tabRequestSeq,
   busy,
   onBusy,
   onCreated,
@@ -71,6 +72,7 @@ export function GitBoard({
   projectId: string;
   initialTree?: string;
   initialTab?: GitTab;
+  tabRequestSeq?: number;
   busy: boolean;
   onBusy: (busy: boolean) => void;
   onCreated: (id: string) => void;
@@ -80,6 +82,12 @@ export function GitBoard({
   const { t, locale } = useUiTranslation('git');
   const { overview, refresh } = useGitOverview(projectId);
   const [tab, setTab] = useState<GitTab>(initialTab ?? 'files');
+  useEffect(() => {
+    if (initialTab) {
+      setTab(initialTab);
+      setFileTabs((current) => (current.active ? { ...current, active: undefined } : current));
+    }
+  }, [initialTab, tabRequestSeq]);
   const [selectedTree, selectTree] = useState(initialTree ?? projectId);
   const [creating, setCreating] = useState(false);
   const [fileTabs, setFileTabs] = useState<{ items: OpenFileTab[]; active?: string }>({

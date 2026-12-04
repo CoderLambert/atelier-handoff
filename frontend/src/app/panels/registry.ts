@@ -1,9 +1,16 @@
 /**
  * @file 注册随应用编译的受信功能面板。
- * @implementation 静态定义分离面板元数据和组件加载，不执行注册副作用或加载外部代码。
- * @updated 2026-11-30T04:01:45+08:00
+ * @implementation 静态定义分离面板元数据（含单源子视图清单）和组件加载，不执行注册副作用或加载外部代码。
+ * @updated 2026-12-03T21:18:00+08:00
  */
-import { ClipboardList, Clock, GitBranch, Globe, MessagesSquare, TerminalSquare } from 'lucide-react';
+import {
+  ClipboardList,
+  Clock,
+  GitBranch,
+  Globe,
+  MessagesSquare,
+  TerminalSquare,
+} from 'lucide-react';
 import type { PanelDefinition } from '@/panel-sdk';
 import type { TerminalPanelProps } from '@/features/terminal';
 import type { GitPanelProps } from './git-panel';
@@ -31,6 +38,8 @@ export const panels = {
       titleKey: 'workbench:browser.title',
       scope: 'project',
       slot: 'right',
+      quickActionGroup: 'tools',
+      quickActionOrder: 20,
     },
     icon: Globe,
     load: () => import('./browser-panel'),
@@ -42,6 +51,27 @@ export const panels = {
       titleKey: 'git:title',
       scope: 'workspace',
       slot: 'right',
+      quickActionGroup: 'git',
+      views: [
+        {
+          id: 'files',
+          titleKey: 'workbench:quickActions.gitChanges',
+          icon: 'git-compare-arrows',
+          order: 20,
+        },
+        {
+          id: 'history',
+          titleKey: 'workbench:quickActions.gitHistory',
+          icon: 'history',
+          order: 30,
+        },
+        {
+          id: 'worktrees',
+          titleKey: 'workbench:quickActions.gitWorktrees',
+          icon: 'folder-git-2',
+          order: 40,
+        },
+      ],
     },
     icon: GitBranch,
     load: () => import('./git-panel'),
@@ -53,6 +83,8 @@ export const panels = {
       titleKey: 'terminal:title',
       scope: 'session',
       slot: 'right',
+      quickActionGroup: 'tools',
+      quickActionOrder: 10,
     },
     icon: TerminalSquare,
     load: () => import('@/features/terminal'),

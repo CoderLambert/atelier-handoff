@@ -1,7 +1,7 @@
 /**
  * @file 验证运行 MCP 工具装配、调用边界和审批语义。
  * @implementation 使用实际 SDK 工具定义、内存运行状态和派发替身，检查票据、参数上限、授权漂移及调用事件。
- * @updated 2026-11-27T17:26:33+08:00
+ * @updated 2026-12-04T10:49:00+08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -224,6 +224,8 @@ test('registration preserves ordering, descriptors and ticket rejection, and ski
       'delete_file',
       'weather_lookup',
       'external_0_1',
+      'open_git_ai_commit',
+      'open_workbench_panel',
     ],
   );
   const external = tools.mcpTools.find(({ name }) => name === 'external_0_1');

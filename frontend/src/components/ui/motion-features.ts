@@ -1,6 +1,6 @@
 /**
- * @file 提供工作台的基础动画能力。
- * @implementation 由 LazyMotion 异步加载，只使用基础 DOM 动画与退出反馈能力。
- * @updated 2026-11-23T04:49:37+08:00
+ * @file 提供工作台的基础与布局动画能力。
+ * @implementation 由 LazyMotion 异步加载 domMax，支持列表重排 FLIP 位置过渡（layout="position"）及进入/退出反馈。
+ * @updated 2026-12-02T06:12:00-06:00
  */
-export { domAnimation } from 'motion/react';
+export { domMax } from 'motion/react';

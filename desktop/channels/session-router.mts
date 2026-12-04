@@ -1,7 +1,7 @@
 /**
  * @file 解析外部通道聊天的会话路由并处理基础指令。
  * @implementation 委托运行时解析或切换会话，按当前范围处理 /new、/stop、/status，并携带路由映射转发普通消息。
- * @updated 2026-11-29T03:00:49+08:00
+ * @updated 2026-12-02T23:02:00-06:00
  */
 import { basename } from 'node:path';
 import {
@@ -12,9 +12,11 @@ import {
   type ChannelSessionTarget,
 } from '../../shared/channels.js';
 import type { ChannelSessionTranslation } from './runtime-error.mjs';
-import type { InboundMessage, ProjectButton, ProjectChoice } from './types.mjs';
+import { buildHomeMenu, handleMenuAction, type MenuCommandStore } from './menu-commands.mjs';
+import { handleScheduleTaskAction, type ScheduleCommandStore } from './schedule-commands.mjs';
+import type { InboundMessage, MenuButton, ProjectButton, ProjectChoice, TaskButton } from './types.mjs';
 
-export interface SessionRouterStore {
+export interface SessionRouterStore extends ScheduleCommandStore, MenuCommandStore {
   listChannelProjects?(): Promise<{ id: string; name: string }[]>;
   getChannelActivity?(
     channel: ChannelId,
@@ -29,14 +31,23 @@ export interface SessionRouterStore {
 export interface SessionRunHooks {
   stopActiveRun?(channel: ChannelId, chatId: string): Promise<boolean>;
   isRunActive?(channel: ChannelId, chatId: string): boolean;
+  triggerRebuild?(channel: ChannelId, chatId: string): Promise<string>;
 }
 
-const localCommands = ['/projects', '/status', '/new', '/stop'] as const;
+const localCommands = ['/menu', '/projects', '/sessions', '/tasks', '/status', '/new', '/stop', '/rebuild', '/git'] as const;
 type LocalCommand = (typeof localCommands)[number];
 const projectPageSize = 8;
 
 export type SessionRouteResult =
-  | { kind: 'command'; command: LocalCommand; replyText: string; buttons?: ProjectButton[] }
+  | {
+      kind: 'command';
+      command: LocalCommand;
+      replyText: string;
+      buttons?: ProjectButton[];
+      taskButtons?: TaskButton[][];
+      menuButtons?: MenuButton[][];
+      document?: { filename: string; content: string; caption?: string };
+    }
   | { kind: 'forward'; mapping: ChannelSessionMapping; text: string };
 
 export function parseSlashCommand(text: string): LocalCommand | null {
@@ -151,6 +162,111 @@ export class SessionRouter {
     const command = parseSlashCommand(message.text);
     const t = this.translate;
 
+    if (command === '/menu' || message.menuAction) {
+      if (!message.privateChat || message.chatId !== message.senderId) {
+        return {
+          kind: 'command',
+          command: '/menu',
+          replyText: t('host.channels.sessionRebuildPrivateOnly'),
+        };
+      }
+      if (!message.menuAction) {
+        const home = buildHomeMenu();
+        return {
+          kind: 'command',
+          command: '/menu',
+          replyText: home.replyText,
+          menuButtons: home.menuButtons,
+        };
+      }
+      const res = await handleMenuAction(this.store, {
+        channel,
+        chatId,
+        bindingId,
+        action: message.menuAction,
+        onNewSession: async () => {
+          const fresh = await this.store.resolveChannelSession({
+            channel,
+            chatId,
+            bindingId,
+            fresh: true,
+          });
+          return t('host.channels.sessionNew', { id: fresh.atelierSessionId.slice(0, 8) });
+        },
+        onTriggerRebuild: this.hooks.triggerRebuild
+          ? () => this.hooks.triggerRebuild!(channel, chatId)
+          : undefined,
+      });
+      return {
+        kind: 'command',
+        command: '/menu',
+        replyText: res.replyText,
+        menuButtons: res.menuButtons,
+        document: res.document,
+      };
+    }
+
+    if (command === '/sessions' || command === '/git') {
+      if (!message.privateChat || message.chatId !== message.senderId) {
+        return {
+          kind: 'command',
+          command,
+          replyText: t('host.channels.sessionRebuildPrivateOnly'),
+        };
+      }
+      const res = await handleMenuAction(this.store, {
+        channel,
+        chatId,
+        bindingId,
+        action: command === '/sessions' ? 'am:sess:0' : 'am:git:st',
+      });
+      return {
+        kind: 'command',
+        command,
+        replyText: res.replyText,
+        menuButtons: res.menuButtons,
+        document: res.document,
+      };
+    }
+
+    if (command === '/tasks' || message.taskAction) {
+      if (!message.privateChat) {
+        return {
+          kind: 'command',
+          command: '/tasks',
+          replyText: t('host.channels.sessionProjectsPrivate'),
+        };
+      }
+      const reply = await handleScheduleTaskAction(
+        this.store,
+        message.taskAction ?? { kind: 'list', offset: 0 },
+        async (targetProjectId) => {
+          if (!this.store.listChannelProjects) return null;
+          const [projects, current] = await Promise.all([
+            this.store.listChannelProjects(),
+            this.store.getChannelSession(channel, chatId),
+          ]);
+          const proj = projects.find((item) => item.id === targetProjectId);
+          if (!proj) return null;
+          if (current?.projectId !== targetProjectId) {
+            await this.set({
+              channel,
+              chatId,
+              bindingId,
+              expectedRevision: current?.routeRevision ?? null,
+              target: { kind: 'project', projectId: targetProjectId },
+            });
+          }
+          return proj.name;
+        },
+      );
+      return {
+        kind: 'command',
+        command: '/tasks',
+        ...reply,
+      };
+    }
+
     if (command === '/projects' || message.projectAction) {
       return {
         kind: 'command',
@@ -187,6 +303,24 @@ export class SessionRouter {
         kind: 'command',
         command: '/stop',
         replyText: t(stopped ? 'host.channels.sessionStopping' : 'host.channels.sessionIdle'),
+      };
+    }
+
+    if (command === '/rebuild') {
+      if (!message.privateChat || message.chatId !== message.senderId) {
+        return {
+          kind: 'command',
+          command: '/rebuild',
+          replyText: t('host.channels.sessionRebuildPrivateOnly'),
+        };
+      }
+      const replyText = this.hooks.triggerRebuild
+        ? await this.hooks.triggerRebuild(channel, chatId)
+        : t('host.channels.sessionRebuildUnavailable');
+      return {
+        kind: 'command',
+        command: '/rebuild',
+        replyText,
       };
     }
 

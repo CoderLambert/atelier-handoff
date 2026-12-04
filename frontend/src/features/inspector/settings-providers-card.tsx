@@ -1,7 +1,7 @@
 /**
  * @file 提供统一的扩展模型提供方设置卡片（合并 Magpie 与自定义 Provider 接入点，弹窗配置与一键预设）。
- * @implementation 将 Magpie 收敛为标准列表行，通过共享 Dialog、厂商预设与可折叠高级选项管理多 ProviderEndpoint，全部操作即时保存。
- * @updated 2026-12-01T03:55:00-06:00
+ * @implementation 将 Magpie 收敛为标准列表行，通过共享 Dialog、预设草稿模块与可折叠高级选项管理多 ProviderEndpoint，全部操作即时保存。
+ * @updated 2026-12-03T22:15:00+08:00
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -36,166 +36,14 @@ import { Switch } from '@/components/ui/switch';
 import { useUiTranslation } from '@/i18n';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
 import { errorMessage } from './shared';
+import {
+  draftFromPreset,
+  draftFromProvider,
+  slugifyProviderId,
+  type ProviderDraft,
+} from './provider-presets';
 
 type DiscoveryMap = NonNullable<GatewayModelCatalog['discovery']['providers']>;
-
-interface ProviderDraft {
-  id: string;
-  idTouched: boolean;
-  name: string;
-  enabled: boolean;
-  protocol: ProviderProtocol;
-  baseUrl: string;
-  authScheme: ProviderAuthScheme;
-  apiKey: string;
-  clearApiKey: boolean;
-  apiKeyEnv: string;
-  discovery: ProviderDiscoveryMode;
-  modelsText: string;
-}
-
-type PresetKey =
-  'gemini' | 'openai' | 'deepseek' | 'zhipu' | 'openrouter' | 'litellm' | 'anthropic';
-
-function slugifyProviderId(name: string): string {
-  const slug = name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/gu, '-')
-    .replace(/^-+|-+$/gu, '')
-    .slice(0, 48);
-  return slug === 'magpie' ? 'magpie-custom' : slug;
-}
-
-function draftFromPreset(preset: PresetKey): ProviderDraft {
-  if (preset === 'gemini') {
-    return {
-      id: 'gemini',
-      idTouched: false,
-      name: 'Google Gemini',
-      enabled: true,
-      protocol: 'google-gemini',
-      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-      authScheme: 'x-api-key',
-      apiKey: '',
-      clearApiKey: false,
-      apiKeyEnv: 'GEMINI_API_KEY',
-      discovery: 'google-models',
-      modelsText: '',
-    };
-  }
-  if (preset === 'deepseek') {
-    return {
-      id: 'deepseek',
-      idTouched: false,
-      name: 'DeepSeek',
-      enabled: true,
-      protocol: 'deepseek',
-      baseUrl: 'https://api.deepseek.com',
-      authScheme: 'bearer',
-      apiKey: '',
-      clearApiKey: false,
-      apiKeyEnv: 'DEEPSEEK_API_KEY',
-      discovery: 'static',
-      modelsText: 'deepseek-flash, deepseek-v4-pro',
-    };
-  }
-  if (preset === 'zhipu') {
-    return {
-      id: 'zhipu',
-      idTouched: false,
-      name: '智谱 GLM',
-      enabled: true,
-      protocol: 'anthropic-messages',
-      baseUrl: 'https://open.bigmodel.cn/api/anthropic',
-      authScheme: 'x-api-key',
-      apiKey: '',
-      clearApiKey: false,
-      apiKeyEnv: 'ZHIPU_API_KEY',
-      discovery: 'static',
-      modelsText: 'glm-5.4, glm-5.3',
-    };
-  }
-  if (preset === 'openrouter') {
-    return {
-      id: 'openrouter',
-      idTouched: false,
-      name: 'OpenRouter',
-      enabled: true,
-      protocol: 'anthropic-messages',
-      baseUrl: 'https://openrouter.ai/api',
-      authScheme: 'bearer',
-      apiKey: '',
-      clearApiKey: false,
-      apiKeyEnv: 'OPENROUTER_API_KEY',
-      discovery: 'openai-models',
-      modelsText: '',
-    };
-  }
-  if (preset === 'litellm') {
-    return {
-      id: 'litellm',
-      idTouched: false,
-      name: 'LiteLLM',
-      enabled: true,
-      protocol: 'anthropic-messages',
-      baseUrl: 'http://127.0.0.1:4000',
-      authScheme: 'bearer',
-      apiKey: '',
-      clearApiKey: false,
-      apiKeyEnv: 'LITELLM_API_KEY',
-      discovery: 'openai-models',
-      modelsText: '',
-    };
-  }
-  if (preset === 'anthropic') {
-    return {
-      id: 'anthropic-custom',
-      idTouched: false,
-      name: 'Anthropic',
-      enabled: true,
-      protocol: 'anthropic-messages',
-      baseUrl: 'https://api.anthropic.com',
-      authScheme: 'x-api-key',
-      apiKey: '',
-      clearApiKey: false,
-      apiKeyEnv: 'ANTHROPIC_API_KEY',
-      discovery: 'openai-models',
-      modelsText: '',
-    };
-  }
-  return {
-    id: 'openai',
-    idTouched: false,
-    name: 'OpenAI',
-    enabled: true,
-    protocol: 'openai-responses',
-    baseUrl: 'https://api.openai.com/v1',
-    authScheme: 'bearer',
-    apiKey: '',
-    clearApiKey: false,
-    apiKeyEnv: 'OPENAI_API_KEY',
-    discovery: 'openai-models',
-    modelsText: '',
-  };
-}
-
-function draftFromProvider(provider: ProviderEndpoint): ProviderDraft {
-  return {
-    id: provider.id,
-    idTouched: true,
-    name: provider.name,
-    enabled: provider.enabled,
-    protocol: provider.protocol,
-    baseUrl: provider.baseUrl,
-    authScheme: provider.authScheme,
-    apiKey: '',
-    clearApiKey: false,
-    apiKeyEnv: provider.apiKeyEnv ?? '',
-    discovery: provider.discovery,
-    modelsText: (provider.models ?? []).join(', '),
-  };
-}
 
 function parseStaticModels(text: string): string[] | undefined {
   const items = text
@@ -486,35 +334,43 @@ export function ProvidersSettingsCard({
           </DialogHeader>
 
           {editingId === '__new__' ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-muted-foreground">
-                {t('settings.providerPresetsLabel')}
-              </span>
-              {(
-                [
-                  ['gemini', t('settings.providerPresetGemini')],
-                  ['openai', t('settings.providerPresetOpenAI')],
-                  ['deepseek', 'DeepSeek'],
-                  ['zhipu', t('settings.providerPresetZhipu')],
-                  ['openrouter', t('settings.providerPresetOpenRouter')],
-                  ['litellm', 'LiteLLM'],
-                  ['anthropic', t('settings.providerPresetAnthropic')],
-                ] as const
-              ).map(([presetKey, label]) => (
-                <Button
-                  key={presetKey}
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setValidationError('');
-                    setDraft(draftFromPreset(presetKey));
-                  }}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
+            <>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">
+                  {t('settings.providerPresetsLabel')}
+                </span>
+                {(
+                  [
+                    ['ark-plan', t('settings.providerPresetArkPlan')],
+                    ['gemini', t('settings.providerPresetGemini')],
+                    ['openai', t('settings.providerPresetOpenAI')],
+                    ['deepseek', 'DeepSeek'],
+                    ['zhipu', t('settings.providerPresetZhipu')],
+                    ['openrouter', t('settings.providerPresetOpenRouter')],
+                    ['litellm', 'LiteLLM'],
+                    ['anthropic', t('settings.providerPresetAnthropic')],
+                  ] as const
+                ).map(([presetKey, label]) => (
+                  <Button
+                    key={presetKey}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setValidationError('');
+                      setDraft(draftFromPreset(presetKey));
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+              {draft.preset === 'ark-plan' ? (
+                <p className="text-xs text-muted-foreground">
+                  {t('settings.providerPresetArkPlanHint')}
+                </p>
+              ) : null}
+            </>
           ) : null}
 
           <form

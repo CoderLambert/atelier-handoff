@@ -1,7 +1,7 @@
 /**
  * @file 基于 grammY Long Polling 实现 Telegram Bot 通道适配器。
  * @implementation 用 grammY 轮询与发送；将普通私聊文本和控制边界交由运行时持久确认。
- * @updated 2026-11-30T03:23:36+08:00
+ * @updated 2026-12-02T23:42:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -21,9 +21,11 @@ import {
   GrammyError,
   HttpError,
   InlineKeyboard,
+  InputFile,
   type ApiClientOptions,
   type Context,
 } from 'grammy/web';
+import { formatTelegramHtml, hasRichMarkdown } from './format-html.mjs';
 import type { Message } from 'grammy/types';
 import type { desktop } from '../../../shared/i18n/catalogs/desktop.js';
 import {
@@ -39,8 +41,11 @@ import type {
   InboundMessage,
   InboundMessageHandler,
   OutboundMessageRef,
+  MenuButton,
   ProjectButton,
   ProjectChoice,
+  TaskButton,
+  TaskChoice,
 } from '../types.mjs';
 
 interface TelegramClientOptions {
@@ -57,7 +62,19 @@ interface TelegramClientOptions {
     | 'stopTelegram'
     | 'reserveTelegramControl'
     | 'finishTelegramControl'
-  >;
+  > & {
+    transcribeTelegramVoice?(input: {
+      audioBase64: string;
+      mimeType: string;
+      model?: string;
+    }): Promise<{ text: string; model: string }>;
+    getChannelSession?(channel: 'telegram', chatId: string): Promise<{ atelierSessionId: string } | null>;
+    uploadSessionAttachment?(
+      sessionId: string,
+      name: string,
+      contentBase64: string,
+    ): Promise<{ id: string; name: string }>;
+  };
   translate(
     key: Extract<keyof typeof desktop, `host.channels.telegram${string}`>,
     values?: { code: string | number },
@@ -66,9 +83,8 @@ interface TelegramClientOptions {
 }
 
 const commands = {
-  projects: 'host.channels.telegramCommandProjects',
+  menu: 'host.channels.telegramCommandMenu',
   status: 'host.channels.telegramCommandStatus',
-  new: 'host.channels.telegramCommandNew',
   stop: 'host.channels.telegramCommandStop',
 } as const;
 
@@ -99,6 +115,35 @@ function isOrdinaryText(message: Message, text: string): boolean {
 function encodeChoice(choice: ProjectChoice): string {
   if (choice.kind === 'project') return `at:p:${choice.projectId}`;
   return choice.kind === 'assistant' ? 'at:a' : `at:l:${choice.offset}`;
+}
+
+function encodeTaskChoice(choice: TaskChoice): string {
+  if (choice.kind === 'list') return `as:l:${choice.offset}`;
+  const prefix = {
+    view: 'v',
+    run: 'r',
+    toggle: 'p',
+    history: 'h',
+    edit: 'e',
+    exportLog: 'f',
+  }[choice.kind];
+  return `as:${prefix}:${choice.taskId}`;
+}
+
+function decodeTaskChoice(data: string): TaskChoice | undefined {
+  const offset = /^as:l:(\d{1,9})$/u.exec(data)?.[1];
+  if (offset) return { kind: 'list', offset: Number(offset) };
+  const match = /^as:([vrphef]):([a-zA-Z0-9_-]{1,56})$/u.exec(data);
+  if (!match) return undefined;
+  const [, code, taskId] = match;
+  if (!taskId) return undefined;
+  if (code === 'v') return { kind: 'view', taskId };
+  if (code === 'r') return { kind: 'run', taskId };
+  if (code === 'p') return { kind: 'toggle', taskId };
+  if (code === 'h') return { kind: 'history', taskId };
+  if (code === 'e') return { kind: 'edit', taskId };
+  if (code === 'f') return { kind: 'exportLog', taskId };
+  return undefined;
 }
 
 function decodeChoice(data: string): ProjectChoice | undefined {
@@ -141,6 +186,7 @@ export class TelegramAdapter implements ChannelAdapter {
   private bot: Bot | undefined;
   private pollingPromise: Promise<void> | undefined;
   private pollAbort?: AbortController;
+  private readonly typingTimers = new Map<string, { timer: ReturnType<typeof setInterval>; expiresAt: number }>();
   private deliveryPromise?: Promise<void>;
   private identity?: TelegramTransport;
   private transition: Promise<void> = Promise.resolve();
@@ -284,6 +330,8 @@ export class TelegramAdapter implements ChannelAdapter {
       text: string,
       projectAction?: ProjectChoice,
       approvalAction?: InboundMessage['approvalAction'],
+      taskAction?: TaskChoice,
+      menuAction?: string,
     ) => {
       const { chat, from, msg } = ctx;
       if (!chat || !from || !msg || from.is_bot) return;
@@ -301,12 +349,14 @@ export class TelegramAdapter implements ChannelAdapter {
         privateChat: chat.type === 'private' && from.id === chat.id,
         text,
         projectAction,
+        taskAction,
+        menuAction,
         approvalAction,
         receivedAt: new Date(msg.date * 1000).toISOString(),
       };
       const command = parseSlashCommand(text);
       const updateId = ctx.update.update_id;
-      if (lifecycle && !projectAction && !approvalAction && !command) {
+      if (lifecycle && !projectAction && !approvalAction && !taskAction && !menuAction && !command) {
         const envelope = telegramEnvelopeSchema.parse({
           updateId,
           chatId: inbound.chatId,
@@ -354,10 +404,83 @@ export class TelegramAdapter implements ChannelAdapter {
     for (const command of Object.keys(commands)) {
       bot.on('message').command(command, (ctx) => dispatch(ctx, `/${command}`));
     }
+    const downloadTelegramFile = async (fileId: string, maxBytes = 5_000_000): Promise<Buffer> => {
+      const file = await bot.api.getFile(fileId);
+      if (!file.file_path) throw new Error('Telegram file_path is missing.');
+      if (file.file_size && file.file_size > maxBytes) {
+        throw new Error(`文件体积超过 ${Math.round(maxBytes / 1_000_000)}MB 限制。`);
+      }
+      const rootUrl = (this.client.apiRoot ?? 'https://api.telegram.org').replace(/\/+$/u, '');
+      const url = `${rootUrl}/file/bot${trimmed}/${file.file_path}`;
+      const res = await this.client.fetch(url);
+      if (!res.ok) throw new Error(`下载 Telegram 文件失败（HTTP ${res.status}）。`);
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > maxBytes) throw new Error(`文件体积超过 ${Math.round(maxBytes / 1_000_000)}MB 限制。`);
+      return buf;
+    };
+
     bot.on('message', async (ctx) => {
-      const text = ctx.message.text?.trim();
+      const { chat, from } = ctx;
+      const isOwnerPrivate = chat.type === 'private' && Boolean(from) && from?.id === chat.id;
+      const msg = ctx.message;
+
+      // Multimodal: Voice / Audio -> Gemini STT
+      const voiceAsset = msg.voice ?? msg.audio;
+      if (voiceAsset && isOwnerPrivate && lifecycle?.transcribeTelegramVoice) {
+        const chatIdStr = String(chat.id);
+        this.startTyping(chatIdStr);
+        try {
+          const audio = await downloadTelegramFile(voiceAsset.file_id, 6_000_000);
+          const { text: transcript } = await lifecycle.transcribeTelegramVoice({
+            audioBase64: audio.toString('base64'),
+            mimeType: voiceAsset.mime_type || 'audio/ogg',
+          });
+          await this.send(chatIdStr, `🎙️ 语音识别：${transcript}`);
+          await dispatch(ctx, transcript);
+        } catch (error) {
+          this.stopTyping(chatIdStr);
+          const reason = error instanceof Error ? error.message : String(error);
+          await this.send(chatIdStr, `⚠️ 语音转写失败：${reason}`).catch(() => {});
+        }
+        return;
+      }
+
+      // Multimodal: Photo / Document -> upload to bound session attachment + dispatch caption
+      if ((msg.photo?.length || msg.document) && isOwnerPrivate && lifecycle?.uploadSessionAttachment && lifecycle?.getChannelSession) {
+        const chatIdStr = String(chat.id);
+        try {
+          const mapping = await lifecycle.getChannelSession('telegram', chatIdStr);
+          if (!mapping) {
+            await this.send(chatIdStr, '⚠️ 当前未绑定会话，请先通过 /menu 绑定项目或会话后再发送图片/文件。');
+            return;
+          }
+          const largestPhoto = msg.photo?.at(-1);
+          const fileId = largestPhoto ? largestPhoto.file_id : msg.document!.file_id;
+          const fileName = largestPhoto
+            ? `telegram-photo-${Date.now()}.jpg`
+            : msg.document?.file_name || `telegram-file-${Date.now()}.bin`;
+          const bytes = await downloadTelegramFile(fileId, 5_000_000);
+          const uploaded = await lifecycle.uploadSessionAttachment(
+            mapping.atelierSessionId,
+            fileName,
+            bytes.toString('base64'),
+          );
+          const caption = msg.caption?.trim();
+          const marker = `[telegram-attachment:${uploaded.id}]`;
+          const promptText = caption
+            ? `${caption}\n${marker}`
+            : `请查看并分析我刚上传的附件：${uploaded.name}\n${marker}`;
+          await this.send(chatIdStr, `📎 已上传附件到当前会话：\`${uploaded.name}\``);
+          await dispatch(ctx, promptText);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          await this.send(chatIdStr, `⚠️ 附件上传失败：${reason}`).catch(() => {});
+        }
+        return;
+      }
+
+      const text = msg.text?.trim();
       if (!text) {
-        const { chat, from } = ctx;
         if (!lifecycle || !chat || from?.is_bot !== false) return;
         if (chat.type === 'private' && from.id !== chat.id) return;
         const chatId = telegramControlSchema.shape.chatId.unwrap().safeParse(String(chat.id));
@@ -370,6 +493,24 @@ export class TelegramAdapter implements ChannelAdapter {
       if (addressed && addressed.toLowerCase() !== me.username?.toLowerCase()) return;
       await dispatch(ctx, text);
     });
+    bot.callbackQuery(/^am:/u, async (ctx) => {
+      await ctx.answerCallbackQuery().catch(() => undefined);
+      const data = ctx.callbackQuery.data;
+      if (
+        /^am:[a-zA-Z0-9:_-]{1,58}$/u.test(data) &&
+        ctx.chat?.type === 'private' &&
+        ctx.from.id === ctx.chat.id
+      )
+        await dispatch(ctx, '/menu', undefined, undefined, undefined, data);
+    });
+
+    bot.callbackQuery(/^as:/u, async (ctx) => {
+      await ctx.answerCallbackQuery().catch(() => undefined);
+      const choice = decodeTaskChoice(ctx.callbackQuery.data);
+      if (choice && ctx.chat?.type === 'private' && ctx.from.id === ctx.chat.id)
+        await dispatch(ctx, '/tasks', undefined, undefined, choice);
+    });
+
     bot.callbackQuery(/^at:/u, async (ctx) => {
       // Acknowledge promptly so Telegram clears its spinner even if the local runtime is busy.
       await ctx.answerCallbackQuery().catch(() => undefined);
@@ -410,18 +551,22 @@ export class TelegramAdapter implements ChannelAdapter {
         client: lifecycle,
         showApprovals: this.client.showApprovals,
         send: async (offer) => {
-          const sent = await sendingBot.api.sendMessage(
+          if (offer.part === 0) this.startTyping(offer.chatId);
+          else this.stopTyping(offer.chatId);
+          const extra = offer.sourceMessageId
+            ? {
+                reply_parameters: {
+                  message_id: Number(offer.sourceMessageId),
+                  allow_sending_without_reply: true,
+                },
+              }
+            : {};
+          const sent = await this.sendFormatted(
+            sendingBot.api,
             offer.chatId,
             offer.text,
-            offer.sourceMessageId
-              ? {
-                  reply_parameters: {
-                    message_id: Number(offer.sourceMessageId),
-                    allow_sending_without_reply: true,
-                  },
-                }
-              : {},
-            webSignal(signal),
+            extra,
+            signal,
           );
           return String(sent.message_id);
         },
@@ -523,7 +668,99 @@ export class TelegramAdapter implements ChannelAdapter {
     return this.serialize(() => this.stopPolling());
   }
 
+  private clearAllTyping(): void {
+    for (const entry of this.typingTimers.values()) clearInterval(entry.timer);
+    this.typingTimers.clear();
+  }
+
+  startTyping(chatId: string): void {
+    const active = this.bot;
+    if (!active) return;
+    const expiresAt = Date.now() + 5 * 60_000;
+    const existing = this.typingTimers.get(chatId);
+    if (existing) {
+      existing.expiresAt = expiresAt;
+      return;
+    }
+    const pulse = () => {
+      const current = this.typingTimers.get(chatId);
+      if (!current || !this.bot || Date.now() > current.expiresAt) {
+        this.stopTyping(chatId);
+        return;
+      }
+      void this.bot.api.sendChatAction(chatId, 'typing').catch(() => {});
+    };
+    const timer = setInterval(pulse, 4_500);
+    timer.unref?.();
+    this.typingTimers.set(chatId, { timer, expiresAt });
+    pulse();
+  }
+
+  stopTyping(chatId: string): void {
+    const entry = this.typingTimers.get(chatId);
+    if (!entry) return;
+    clearInterval(entry.timer);
+    this.typingTimers.delete(chatId);
+  }
+
+  private isRichFallbackError(error: unknown): boolean {
+    return (
+      error instanceof GrammyError &&
+      (error.error_code === 400 || error.error_code === 404 || error.error_code === 501)
+    );
+  }
+
+  private async sendHtmlWithFallback(
+    api: Bot['api'],
+    chatId: string,
+    text: string,
+    extra: Record<string, unknown> = {},
+    signal?: AbortSignal,
+  ) {
+    try {
+      return await api.sendMessage(
+        chatId,
+        formatTelegramHtml(text),
+        { ...extra, parse_mode: 'HTML' } as Parameters<Bot['api']['sendMessage']>[2],
+        signal ? webSignal(signal) : undefined,
+      );
+    } catch (error) {
+      if (error instanceof GrammyError && error.error_code === 400) {
+        return await api.sendMessage(
+          chatId,
+          text,
+          extra as Parameters<Bot['api']['sendMessage']>[2],
+          signal ? webSignal(signal) : undefined,
+        );
+      }
+      throw error;
+    }
+  }
+
+  private async sendFormatted(
+    api: Bot['api'],
+    chatId: string,
+    text: string,
+    extra: Record<string, unknown> = {},
+    signal?: AbortSignal,
+  ) {
+    if (hasRichMarkdown(text) && Buffer.byteLength(text, 'utf8') <= 30_000) {
+      try {
+        return await api.sendRichMessage(
+          chatId,
+          { markdown: text },
+          extra as Parameters<Bot['api']['sendRichMessage']>[2],
+          signal ? webSignal(signal) : undefined,
+        );
+      } catch (error) {
+        if (!this.isRichFallbackError(error)) throw error;
+      }
+    }
+    return await this.sendHtmlWithFallback(api, chatId, text, extra, signal);
+  }
+
   private async stopPolling(): Promise<void> {
+    this.clearAllTyping();
     const polling = this.pollingPromise;
     const delivery = this.deliveryPromise;
     this.bot = undefined;
@@ -539,13 +776,69 @@ export class TelegramAdapter implements ChannelAdapter {
   async send(chatId: string, text: string): Promise<OutboundMessageRef> {
     const active = this.bot;
     if (!active) throw new Error('Telegram Bot 尚未连接。');
+    if (hasRichMarkdown(text) && Buffer.byteLength(text, 'utf8') <= 30_000) {
+      try {
+        const sent = await active.api.sendRichMessage(chatId, { markdown: text });
+        return { messageId: String(sent.message_id) };
+      } catch (error) {
+        if (!this.isRichFallbackError(error)) throw error;
+      }
+    }
     const chunks = splitTelegramMessage(text, TELEGRAM_MAX_MESSAGE_LENGTH);
     let lastMessageId = '';
     for (const chunk of chunks) {
-      const sent = await active.api.sendMessage(chatId, chunk);
+      const sent = await this.sendHtmlWithFallback(active.api, chatId, chunk);
       lastMessageId = String(sent.message_id);
     }
     return { messageId: lastMessageId };
+  }
+
+  async sendDocument(
+    chatId: string,
+    filename: string,
+    content: string | Uint8Array,
+    caption?: string,
+  ): Promise<OutboundMessageRef> {
+    const active = this.bot;
+    if (!active) throw new Error('Telegram Bot 尚未连接。');
+    const bytes = typeof content === 'string' ? Buffer.from(content, 'utf8') : Buffer.from(content);
+    const sent = await active.api.sendDocument(
+      chatId,
+      new InputFile(bytes, filename),
+      caption ? { caption: caption.slice(0, 1000) } : undefined,
+    );
+    return { messageId: String(sent.message_id) };
+  }
+
+  async sendTaskChoices(chatId: string, text: string, rows: TaskButton[][]): Promise<void> {
+    const active = this.bot;
+    if (!active) throw new Error(this.client.translate('host.channels.telegramNetwork'));
+    const keyboard = new InlineKeyboard(
+      rows
+        .map((row) =>
+          row.flatMap(({ label, action }) => {
+            const data = encodeTaskChoice(action);
+            return decodeTaskChoice(data) ? [InlineKeyboard.text(label, data)] : [];
+          }),
+        )
+        .filter((row) => row.length > 0),
+    );
+    await this.sendFormatted(active.api, chatId, text, { reply_markup: keyboard });
+  }
+
+  async sendMenuChoices(chatId: string, text: string, rows: MenuButton[][]): Promise<void> {
+    const active = this.bot;
+    if (!active) throw new Error(this.client.translate('host.channels.telegramNetwork'));
+    const keyboard = InlineKeyboard.from(
+      rows
+        .map((row) =>
+          row
+            .filter(({ data }) => /^(?:am|at|as):[a-zA-Z0-9:_-]{1,58}$/u.test(data))
+            .map(({ label, data }) => InlineKeyboard.text(label, data)),
+        )
+        .filter((row) => row.length > 0),
+    );
+    await this.sendFormatted(active.api, chatId, text, { reply_markup: keyboard });
   }
 
   async sendProjectChoices(chatId: string, text: string, choices: ProjectButton[]): Promise<void> {
@@ -571,6 +864,7 @@ export class TelegramAdapter implements ChannelAdapter {
     const keyboard = new InlineKeyboard()
       .text(labels.allow, `ap:a:${token}`)
       .text(labels.deny, `ap:d:${token}`);
+    this.stopTyping(chatId);
     await active.api.sendMessage(chatId, text, { reply_markup: keyboard, protect_content: true });
   }
 

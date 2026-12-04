@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面宿主、恢复、迁入与原生文件操作的双语词条。
  * @implementation 以稳定语义键和整句插值提供中文及英文，诊断原文由宿主作为数据保留。
- * @updated 2026-11-22T16:00:00+08:00
+ * @updated 2026-12-02T22:20:00-06:00
  */
 export const desktop = {
   'host.failure.portInUse': [
@@ -124,6 +124,10 @@ export const desktop = {
     '交付物超过另存大小限制。',
     'The deliverable exceeds the size limit for saving a copy.',
   ],
+  'host.clipboard.invalidInput': [
+    '剪贴板内容无效或超出长度限制。',
+    'Clipboard content is invalid or exceeds the maximum length.',
+  ],
   'host.files.saveFailed': ['无法保存选定的文件。', 'The selected file could not be saved.'],
   'host.channels.telegramAuthentication': [
     'Telegram 拒绝了 Bot Token（HTTP {{code}}）。请检查 Token。',
@@ -146,6 +150,14 @@ export const desktop = {
     'Could not reach the Telegram Bot API ({{code}}). Check your network or proxy.',
   ],
   'host.channels.telegramQueued': ['已接收，等待执行。', 'Received; queued for execution.'],
+  'host.channels.telegramQueuedBehindApproval': [
+    '已接收并排队：当前会话有待审批操作，处理后将自动继续（发送 /status 查看，/stop 可中止当前任务）。',
+    'Queued: the current session is waiting for approval and will continue once resolved (send /status to inspect or /stop to cancel the active run).',
+  ],
+  'host.channels.telegramQueuedBehindRun': [
+    '已接收并排队：当前会话正在处理上一条任务，完成后将自动继续（发送 /stop 可中止当前任务）。',
+    'Queued: the current session is busy with an active task and will continue automatically once it finishes (send /stop to cancel the active run).',
+  ],
   'host.channels.batchQueued': [
     '已将 {{count}} 条消息合并为一轮，等待执行。',
     'Combined {{count}} messages into one turn; queued for execution.',
@@ -170,6 +182,10 @@ export const desktop = {
     '等待 Telegram Bot API 响应超时。请检查网络或代理。',
     'The Telegram Bot API took too long to respond. Check your network or proxy.',
   ],
+  'host.channels.telegramCommandMenu': [
+    '打开主控面板（会话/模型/权限/定时任务/运维）',
+    'Open unified control panel (sessions/models/tasks/ops)',
+  ],
   'host.channels.telegramCommandProjects': ['查看并切换本地项目', 'View and switch local projects'],
   'host.channels.telegramCommandStatus': [
     '查看运行、排队和待审批任务',
@@ -177,6 +193,19 @@ export const desktop = {
   ],
   'host.channels.telegramCommandNew': ['开启新会话', 'Start a new conversation'],
   'host.channels.telegramCommandStop': ['中止本聊天的当前任务', 'Stop this chat’s current task'],
+  'host.channels.telegramCommandTasks': ['查看并管理定时任务', 'View and manage scheduled tasks'],
+  'host.channels.telegramCommandRebuild': [
+    '远程拉取代码、编译并重启应用',
+    'Pull, rebuild, and restart desktop app',
+  ],
+  'host.channels.sessionRebuildPrivateOnly': [
+    '仅支持在已配对的本人私聊中执行远程编译重启。',
+    'Remote rebuild and restart is only available in a paired private chat.',
+  ],
+  'host.channels.sessionRebuildUnavailable': [
+    '当前运行模式未启用远程编译重启。',
+    'Remote rebuild and restart is not available in this runtime.',
+  ],
   'host.channels.sessionPaired': [
     '✅ 配对已批准。可以发送消息，或使用 /projects、/status、/new、/stop。',
     '✅ Pairing approved. Send a message or use /projects, /status, /new, or /stop.',
@@ -227,8 +256,8 @@ export const desktop = {
     'Approval requested · {{project}}\nRun in the project sandbox\n{{command}}',
   ],
   'host.channels.sessionApprovalDesktop': [
-    '有一项操作等待审批，请在 Atelier 桌面的项目会话中查看并处理。',
-    'An operation is waiting for approval. Review it in the project conversation on your desktop.',
+    '⚠️ 当前任务正在等待审批，但此对话尚未开启「手机审批」。请回到桌面端处理，或在 /menu → 模型与权限 中开启手机审批。',
+    '⚠️ The active task is waiting for approval, but mobile approval is off for this chat. Approve on desktop or enable mobile approval in /menu.',
   ],
   'host.channels.sessionApprovalAllow': ['允许本次', 'Allow once'],
   'host.channels.sessionApprovalDeny': ['拒绝', 'Deny'],

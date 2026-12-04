@@ -1,10 +1,24 @@
 /**
  * @file 定义定时任务与运行历史的共享 Schema 与类型契约。
- * @implementation 用 Zod 统一前后端、HTTP 接口、MCP 工具与 SQLite 持久层的调度规则、统一触发参数、执行策略与状态校验。
- * @updated 2026-11-27T15:00:00+08:00
+ * @implementation 用 Zod 统一前后端、HTTP 接口、MCP 工具与 SQLite 持久层的调度规则、AI/脚本双执行器字段、变更检测、回调联动、状态校验及高危脚本识别。
+ * @updated 2026-12-03T21:17:00+08:00
  */
 import { z } from 'zod';
 import { reasoningEfforts } from './models.js';
+
+export const scheduleExecutorKindSchema = z.enum(['agent', 'script']);
+export type ScheduleExecutorKind = z.infer<typeof scheduleExecutorKindSchema>;
+
+export const scheduleScriptEnvPolicySchema = z.enum(['host_inherit']);
+export type ScheduleScriptEnvPolicy = z.infer<typeof scheduleScriptEnvPolicySchema>;
+
+export const scheduleCallbackConditionSchema = z.enum([
+  'on_error',
+  'on_change',
+  'on_attention',
+  'always',
+]);
+export type ScheduleCallbackCondition = z.infer<typeof scheduleCallbackConditionSchema>;
 
 export const scheduleTargetModeSchema = z.enum(['session', 'new_once', 'new']);
 
@@ -20,7 +34,13 @@ export type ScheduleMisfirePolicy = z.infer<typeof scheduleMisfirePolicySchema>;
 export const scheduleOverlapPolicySchema = z.enum(['skip', 'queue']);
 export type ScheduleOverlapPolicy = z.infer<typeof scheduleOverlapPolicySchema>;
 
-export const scheduleNotifyPolicySchema = z.enum(['always', 'on_error', 'on_attention', 'never']);
+export const scheduleNotifyPolicySchema = z.enum([
+  'always',
+  'on_error',
+  'on_attention',
+  'on_change',
+  'never',
+]);
 export type ScheduleNotifyPolicy = z.infer<typeof scheduleNotifyPolicySchema>;
 
 export const scheduleStatusSchema = z.enum(['active', 'paused', 'ended']);
@@ -32,6 +52,7 @@ export const scheduleRunTriggerKindSchema = z.enum([
   'misfire',
   'agent',
   'webhook',
+  'script',
 ]);
 export type ScheduleRunTriggerKind = z.infer<typeof scheduleRunTriggerKindSchema>;
 
@@ -122,10 +143,17 @@ export const runScheduleMetaSchema = z
   .strict();
 export type RunScheduleMeta = z.infer<typeof runScheduleMetaSchema>;
 
+export const SCHEDULE_SCRIPT_DEFAULT_TIMEOUT_MS = 60_000;
+export const SCHEDULE_SCRIPT_MIN_TIMEOUT_MS = 5_000;
+export const SCHEDULE_SCRIPT_MAX_TIMEOUT_MS = 1_800_000;
+export const SCHEDULE_SCRIPT_MAX_OUTPUT_BYTES = 64 * 1024;
+export const SCHEDULE_SCRIPT_CONCURRENCY_CAP = 4;
+
 export const scheduledTaskSchema = z
   .object({
     id: z.string().min(1),
     projectId: z.string().min(1),
+    executorKind: scheduleExecutorKindSchema.default('agent'),
     slug: scheduleSlugSchema.nullable(),
     targetMode: scheduleTargetModeSchema,
     targetSessionId: z.string().min(1).nullable(),
@@ -134,13 +162,19 @@ export const scheduledTaskSchema = z
     effort: scheduleEffortSchema.nullable(),
     title: z.string().min(1).max(160),
     prompt: z.string().min(1).max(32_000),
+    scriptCwd: z.string().max(500).nullable().default(null),
+    scriptEnvPolicy: scheduleScriptEnvPolicySchema.default('host_inherit'),
+    callbackCondition: scheduleCallbackConditionSchema.nullable().default(null),
+    callbackTaskId: z.string().min(1).max(160).nullable().default(null),
+    notifyTelegram: z.boolean().default(false),
+    notifyTelegramChatId: z.string().trim().min(1).max(120).nullable().default(null),
     timing: scheduleTimingSchema,
     timeZone: z.string().min(1).max(100),
     mode: z.enum(['readonly', 'edit']),
     executionPreference: scheduleExecutionPreferenceSchema,
     approvalMode: z.literal('automatic').nullable(),
     maxSearchChargeFen: z.number().int().min(0).max(100_000),
-    timeoutMs: z.number().int().min(10_000).max(3_600_000).nullable(),
+    timeoutMs: z.number().int().min(5_000).max(3_600_000).nullable(),
     misfirePolicy: scheduleMisfirePolicySchema,
     overlapPolicy: scheduleOverlapPolicySchema,
     notifyPolicy: scheduleNotifyPolicySchema,
@@ -171,6 +205,13 @@ export const scheduledTaskRunSchema = z
     status: scheduleRunStatusSchema,
     skipReason: z.string().nullable(),
     error: z.string().nullable(),
+    exitCode: z.number().int().nullable().default(null),
+    durationMs: z.number().int().min(0).nullable().default(null),
+    stdout: z.string().nullable().default(null),
+    stderr: z.string().nullable().default(null),
+    outputTruncated: z.boolean().default(false),
+    outputHash: z.string().max(128).nullable().default(null),
+    outputChanged: z.boolean().nullable().default(null),
     idempotencyKey: z.string().min(1).max(200).nullable(),
     triggerSource: z.string().min(1).max(200).nullable(),
     chainDepth: z.number().int().min(0),
@@ -183,9 +224,16 @@ export type ScheduledTaskRun = z.infer<typeof scheduledTaskRunSchema>;
 export const createScheduledTaskInputSchema = z
   .object({
     projectId: z.string().min(1),
+    executorKind: scheduleExecutorKindSchema.default('agent'),
     slug: scheduleSlugSchema.nullable().optional(),
     title: z.string().trim().min(1).max(160),
     prompt: z.string().trim().min(1).max(32_000),
+    scriptCwd: z.string().trim().max(500).nullable().optional(),
+    scriptEnvPolicy: scheduleScriptEnvPolicySchema.default('host_inherit'),
+    callbackCondition: scheduleCallbackConditionSchema.nullable().optional(),
+    callbackTaskId: z.string().trim().min(1).max(160).nullable().optional(),
+    notifyTelegram: z.boolean().default(false),
+    notifyTelegramChatId: z.string().trim().min(1).max(120).nullable().default(null),
     timing: scheduleTimingSchema,
     timeZone: z.string().trim().min(1).max(100).optional(),
     targetMode: scheduleTargetModeSchema.default('new_once'),
@@ -197,13 +245,13 @@ export const createScheduledTaskInputSchema = z
     executionPreference: scheduleExecutionPreferenceSchema.default('project-v1'),
     approvalMode: z.literal('automatic').nullable().optional(),
     maxSearchChargeFen: z.number().int().min(0).max(100_000).default(0),
-    timeoutMs: z.number().int().min(10_000).max(3_600_000).nullable().optional(),
+    timeoutMs: z.number().int().min(5_000).max(3_600_000).nullable().optional(),
     misfirePolicy: scheduleMisfirePolicySchema.default('run_once'),
     overlapPolicy: scheduleOverlapPolicySchema.default('skip'),
     notifyPolicy: scheduleNotifyPolicySchema.default('on_error'),
   })
   .strict();
-export type CreateScheduledTaskInput = z.infer<typeof createScheduledTaskInputSchema>;
+export type CreateScheduledTaskInput = z.input<typeof createScheduledTaskInputSchema>;
 
 export const updateScheduledTaskInputSchema = z
   .object({
@@ -211,6 +259,12 @@ export const updateScheduledTaskInputSchema = z
     slug: scheduleSlugSchema.nullable().optional(),
     title: z.string().trim().min(1).max(160).optional(),
     prompt: z.string().trim().min(1).max(32_000).optional(),
+    scriptCwd: z.string().trim().max(500).nullable().optional(),
+    scriptEnvPolicy: scheduleScriptEnvPolicySchema.optional(),
+    callbackCondition: scheduleCallbackConditionSchema.nullable().optional(),
+    callbackTaskId: z.string().trim().min(1).max(160).nullable().optional(),
+    notifyTelegram: z.boolean().optional(),
+    notifyTelegramChatId: z.string().trim().min(1).max(120).nullable().optional(),
     timing: scheduleTimingSchema.optional(),
     timeZone: z.string().trim().min(1).max(100).optional(),
     targetMode: scheduleTargetModeSchema.optional(),
@@ -222,7 +276,7 @@ export const updateScheduledTaskInputSchema = z
     executionPreference: scheduleExecutionPreferenceSchema.optional(),
     approvalMode: z.literal('automatic').nullable().optional(),
     maxSearchChargeFen: z.number().int().min(0).max(100_000).optional(),
-    timeoutMs: z.number().int().min(10_000).max(3_600_000).nullable().optional(),
+    timeoutMs: z.number().int().min(5_000).max(3_600_000).nullable().optional(),
     misfirePolicy: scheduleMisfirePolicySchema.optional(),
     overlapPolicy: scheduleOverlapPolicySchema.optional(),
     notifyPolicy: scheduleNotifyPolicySchema.optional(),
@@ -230,6 +284,27 @@ export const updateScheduledTaskInputSchema = z
   })
   .strict();
 export type UpdateScheduledTaskInput = z.infer<typeof updateScheduledTaskInputSchema>;
+
+export const generateScriptDraftInputSchema = z
+  .object({
+    projectId: z.string().min(1),
+    goal: z.string().trim().min(2).max(4_000),
+    existingScript: z.string().max(32_000).optional(),
+    model: scheduleModelSchema.nullable().optional(),
+  })
+  .strict();
+export type GenerateScriptDraftInput = z.infer<typeof generateScriptDraftInputSchema>;
+
+export const scriptDraftSchema = z
+  .object({
+    title: z.string().trim().min(1).max(160),
+    script: z.string().trim().min(1).max(32_000),
+    suggestedTiming: scheduleTimingSchema.optional(),
+    explanation: z.string().trim().max(1_000).optional(),
+    requiredTools: z.array(z.string().trim().min(1).max(60)).max(12).optional(),
+  })
+  .strict();
+export type ScriptDraft = z.infer<typeof scriptDraftSchema>;
 
 export const SCHEDULE_TRIGGER_INPUT_MAX_LENGTH = 8_000;
 export const SCHEDULE_MAX_CHAIN_DEPTH = 3;
@@ -247,3 +322,39 @@ export type TriggerScheduledTaskBody = z.infer<typeof triggerScheduledTaskBodySc
 export const SCHEDULE_CONSECUTIVE_FAILURE_LIMIT = 5;
 export const SCHEDULE_HISTORY_LIMIT = 200;
 export const SCHEDULE_MIN_NEW_SESSION_INTERVAL_SECONDS = 300;
+
+export const telegramScheduleAlertSchema = z
+  .object({
+    id: z.string().min(1),
+    chatId: z.string().min(1),
+    taskId: z.string().min(1),
+    taskTitle: z.string().min(1),
+    executorKind: scheduleExecutorKindSchema,
+    status: scheduleRunStatusSchema,
+    text: z.string().min(1),
+    createdAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+export type TelegramScheduleAlert = z.infer<typeof telegramScheduleAlertSchema>;
+
+const HIGH_RISK_SCRIPT_PATTERNS: readonly RegExp[] = [
+  /\b(?:shutdown|reboot|poweroff|halt)\b/iu,
+  /\binit\s+[06]\b/u,
+  /\bsystemctl\s+(?:poweroff|reboot|halt|suspend|hibernate)\b/iu,
+  /\brm\s+(?:-[A-Za-z]*[rf][A-Za-z]*|--(?:recursive|force))\b/u,
+  /\bgit\s+(?:reset\s+--hard|clean\s+-[A-Za-z]*f|push\s+(?:--force|-f)\b)/u,
+  /\b(?:mkfs(?:\.[A-Za-z0-9_-]+)?\b|dd\s+if=|(?:killall|pkill\s+-9)\b)/u,
+];
+
+/**
+ * 识别手动一键执行前建议弹出二次确认的高危脚本特征（仅作 UI 防误触，不作为安全沙箱边界）。
+ */
+export function isHighRiskScheduleScript(script: string): boolean {
+  const activeLines = script
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .join('\n');
+  if (!activeLines) return false;
+  return HIGH_RISK_SCRIPT_PATTERNS.some((pattern) => pattern.test(activeLines));
+}

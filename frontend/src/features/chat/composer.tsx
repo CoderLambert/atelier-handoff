@@ -42,6 +42,7 @@ import {
 import { ComposerInputHelp, ComposerModeHelp } from './composer-help';
 import { hasNonPlanInput, planCommandSpan } from './session-command-model';
 import { SideChatToggle, type SideChatToggleProps } from './side-chat-toggle';
+import { VoiceInputButton } from './voice-input-button';
 
 export type { DraftChange } from './hooks/use-composer-attachments';
 
@@ -116,6 +117,7 @@ export function Composer({
   const sendLock = useRef(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [error, setError] = useState<ComposerError>();
+  const [voiceError, setVoiceError] = useState('');
   const errorText = composerErrorText(error, t);
   const sessionId = snapshot.session.id;
   const agent = snapshot.agent;
@@ -539,6 +541,11 @@ export function Composer({
               />
             </div>
             {run && <ComposerStopButton run={run} stopping={stopping} hasQueuedMessages={hasQueuedMessages} onStop={onStop} />}
+            <VoiceInputButton disabled={editorDisabled || submitting} onError={setVoiceError} onTranscript={(transcript) => {
+              setVoiceError(''); enhancement.cancel(); leaveTemporaryCommand();
+              onDraftChange((prev) => ({ ...prev, text: prev.text && !/\s$/.test(prev.text) ? `${prev.text} ${transcript}` : `${prev.text}${transcript}` }));
+              input?.focus();
+            }} />
             <Button
               type="submit"
               size="icon"
@@ -561,6 +568,7 @@ export function Composer({
         {draftActionError ||
           (hasUnsupportedImageAttachment ? t('composer.imageInputUnsupported') : '') ||
           (quoteTooLong ? t('composer.quoteTooLong') : '') ||
+          voiceError ||
           errorText ||
           (archived
             ? t('composer.archivedError')

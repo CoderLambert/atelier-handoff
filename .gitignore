@@ -14,3 +14,4 @@ playwright-report/
 test-results/
 
 /frontend/public/vendor/pdfjs/pdf.worker.min.mjs
+.claude/settings.local.json

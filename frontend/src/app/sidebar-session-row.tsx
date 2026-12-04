@@ -1,20 +1,59 @@
 /**
  * @file 记忆化渲染侧栏单条会话及分支树节点。
- * @implementation 按需递归渲染展开的子分支行，复用共享运行状态词条、格式化基准时间和菜单边界容器。
- * @updated 2026-11-27T22:25:00+08:00
+ * @implementation 支持 agy 风格单行紧凑与双行项目副标题两种模式、定时任务专属微标、相对时间开关与父级托管拖拽排序。
+ * @updated 2026-12-02T06:16:00-06:00
  */
-import { memo } from 'react';
-import { Archive, ChevronDown, ChevronRight, GitBranch, History } from 'lucide-react';
+import { memo, useEffect, useState, type DragEvent } from 'react';
+import type { Transition } from 'motion/react';
+import * as m from 'motion/react-m';
+import {
+  Archive,
+  CalendarClock,
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  GitBranch,
+  History,
+  MessageSquare,
+  Pin,
+} from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
+import type { DropPosition } from '@/features/sidebar/sidebar-preferences';
 import { formatSessionTime } from '@/utils/format';
 import type { SessionNode } from './session-tree';
 import { SidebarSessionMenu, type SessionAction } from './sidebar-session-menu';
 
+const SESSION_DRAG_MIME = 'application/x-atelier-session';
+const ROW_LAYOUT_TRANSITION: Transition = {
+  layout: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
+};
+
+export interface ActiveSessionDrag {
+  readonly groupId: string;
+  readonly sessionId: string;
+}
+
+export interface SessionProjectSubtitle {
+  readonly label: string;
+  readonly standalone: boolean;
+}
+
 export interface SidebarSessionRowProps {
   readonly node: SessionNode;
+  readonly groupId?: string;
+  readonly pinned?: boolean;
+  readonly showPinBadge?: boolean;
+  readonly overflowSelected?: boolean;
+  readonly showRelativeTime?: boolean;
+  readonly resolveProjectSubtitle?: (session: Session) => SessionProjectSubtitle | undefined;
+  readonly canMoveUp?: boolean;
+  readonly canMoveDown?: boolean;
+  readonly activeSessionDrag?: ActiveSessionDrag | null;
+  readonly dragClearSeq?: number;
+  readonly layoutDependency?: string;
   readonly selected: string | undefined;
   readonly selectedPath: readonly string[];
   readonly filter: string;
@@ -29,10 +68,27 @@ export interface SidebarSessionRowProps {
   readonly onSession: (id: string) => void;
   readonly onSessionAction?: (type: SessionAction, session: Session) => void;
   readonly onToggleBranch: (sessionId: string, expanded: boolean) => void;
+  readonly onSessionDragStart?: (drag: ActiveSessionDrag) => void;
+  readonly onDragEndAll?: () => void;
+  readonly onReorderSession?: (draggedId: string, targetId: string, position: DropPosition) => void;
+  readonly onPinSession?: (sessionId: string) => void;
+  readonly onUnpinSession?: (sessionId: string) => void;
+  readonly onMoveSession?: (sessionId: string, direction: 'up' | 'down') => void;
 }
 
 export const SidebarSessionRow = memo(function SidebarSessionRow({
   node: { session, children, priorVersion },
+  groupId,
+  pinned = false,
+  showPinBadge = false,
+  overflowSelected = false,
+  showRelativeTime = true,
+  resolveProjectSubtitle,
+  canMoveUp = false,
+  canMoveDown = false,
+  activeSessionDrag = null,
+  dragClearSeq = 0,
+  layoutDependency,
   selected,
   selectedPath,
   filter,
@@ -47,20 +103,37 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   onSession,
   onSessionAction,
   onToggleBranch,
+  onSessionDragStart,
+  onDragEndAll,
+  onReorderSession,
+  onPinSession,
+  onUnpinSession,
+  onMoveSession,
 }: SidebarSessionRowProps) {
   const { t, locale } = useUiTranslation('navigation');
+  const [dragging, setDragging] = useState(false);
+  const [dropPosition, setDropPosition] = useState<DropPosition | null>(null);
+
+  useEffect(() => {
+    setDragging(false);
+    setDropPosition(null);
+  }, [dragClearSeq]);
+
   const active = bySession.get(session.id);
   const archived = session.status === 'archived';
+  const scheduled = session.origin === 'schedule';
   const unseen = selected === session.id ? undefined : unseenOutcomes[session.id];
   const status = active?.status ?? unseen ?? 'idle';
   const statusLabel = runStatus[status] ?? t('status.idle');
   const updatedAt = new Date(session.updatedAt);
+  const subtitle = resolveProjectSubtitle?.(session);
   const branchLabel = priorVersion
     ? t('session.priorVersion')
     : session.fork && !session.fork.kind
       ? t('session.branch')
       : undefined;
   const BranchIcon = priorVersion ? History : GitBranch;
+  const SubtitleIcon = subtitle?.standalone ? MessageSquare : Folder;
   const dot =
     archived || status === 'idle' ? null : (
       <span className="sidebar-session-status" title={statusLabel} aria-hidden="true" />
@@ -70,17 +143,81 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
     selectedPath.includes(session.id) && closedBranches.get(session.id) !== selected;
   const expanded =
     hasChildren && (Boolean(filter) || revealSelected || !closedBranches.has(session.id));
-  const groupId = `${treeId}-branches-${session.id}`;
+  const branchGroupId = `${treeId}-branches-${session.id}`;
   const Chevron = expanded ? ChevronDown : ChevronRight;
+  const canDrag = depth === 0 && !filter && Boolean(groupId && onReorderSession);
+
+  const handleDragStart = (event: DragEvent<HTMLDivElement>) => {
+    if (!canDrag || !groupId) return;
+    const payload: ActiveSessionDrag = { groupId, sessionId: session.id };
+    onSessionDragStart?.(payload);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData(SESSION_DRAG_MIME, JSON.stringify(payload));
+    event.dataTransfer.setData('text/plain', session.title);
+    setDragging(true);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!canDrag || !groupId || !activeSessionDrag) return;
+    if (activeSessionDrag.groupId !== groupId || activeSessionDrag.sessionId === session.id) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    const rect = event.currentTarget.getBoundingClientRect();
+    const pos: DropPosition = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+    if (pos !== dropPosition) setDropPosition(pos);
+  };
+
+  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    const related = event.relatedTarget;
+    if (!(related instanceof Node) || !event.currentTarget.contains(related)) {
+      setDropPosition(null);
+    }
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (!canDrag || !groupId || !onReorderSession || !activeSessionDrag) return;
+    setDropPosition(null);
+    if (activeSessionDrag.groupId !== groupId || activeSessionDrag.sessionId === session.id) return;
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    const pos: DropPosition = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+    const draggedId = activeSessionDrag.sessionId;
+    onDragEndAll?.();
+    onReorderSession(draggedId, session.id, pos);
+  };
+
+  const handleDragEnd = () => {
+    onDragEndAll?.();
+    setDragging(false);
+    setDropPosition(null);
+  };
+
+  const showMeta = Boolean(branchLabel || archived || showRelativeTime);
 
   return (
-    <li data-session-node={session.id}>
+    <m.li
+      layout={dragging ? false : 'position'}
+      layoutDependency={layoutDependency}
+      transition={ROW_LAYOUT_TRANSITION}
+      data-session-node={session.id}
+      data-overflow-selected={overflowSelected || undefined}
+    >
       <div
         className="history-node-row sidebar-session-row"
         data-selected={selected === session.id || undefined}
         data-status={archived ? undefined : status}
         data-has-children={hasChildren || undefined}
         data-has-status={Boolean(dot) || undefined}
+        data-multiline={Boolean(subtitle) || undefined}
+        data-scheduled={scheduled || undefined}
+        data-dragging={dragging || undefined}
+        data-drop-position={dropPosition ?? undefined}
+        draggable={canDrag}
+        onDragStart={canDrag ? handleDragStart : undefined}
+        onDragOver={canDrag ? handleDragOver : undefined}
+        onDragLeave={canDrag ? handleDragLeave : undefined}
+        onDrop={canDrag ? handleDrop : undefined}
+        onDragEnd={canDrag ? handleDragEnd : undefined}
       >
         {hasChildren ? (
           <Button
@@ -88,7 +225,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
             variant="ghost"
             className="history-disclosure"
             aria-expanded={expanded}
-            aria-controls={groupId}
+            aria-controls={branchGroupId}
             aria-label={t(expanded ? 'session.collapseBranches' : 'session.expandBranches', {
               title: session.title,
             })}
@@ -109,27 +246,51 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
           onClick={() => onSession(session.id)}
         >
           {hasChildren ? null : dot}
-          <span className="history-title truncate" title={session.title}>
-            {session.title}
-          </span>
-          <span className="history-meta">
-            {branchLabel ? (
-              <span className="history-meta-icon" title={branchLabel}>
-                <BranchIcon aria-hidden="true" />
-                <span className="sr-only">{branchLabel}</span>
+          <span className="history-item-main">
+            <span className="history-title-wrap">
+              {pinned && showPinBadge ? (
+                <span className="sidebar-session-pin" title={t('sidebar.pinnedSession')}>
+                  <Pin aria-hidden="true" />
+                  <span className="sr-only">{t('sidebar.pinnedSession')}</span>
+                </span>
+              ) : null}
+              {scheduled ? (
+                <span className="sidebar-session-schedule-badge" title={t('session.scheduled')}>
+                  <CalendarClock aria-hidden="true" />
+                  <span className="sr-only">{t('session.scheduled')}</span>
+                </span>
+              ) : null}
+              <span className="history-title truncate" title={session.title}>
+                {session.title}
+              </span>
+            </span>
+            {subtitle ? (
+              <span className="sidebar-session-subtitle" title={subtitle.label}>
+                <SubtitleIcon aria-hidden="true" />
+                <span className="truncate">{subtitle.label}</span>
               </span>
             ) : null}
-            {archived ? (
-              <span className="history-meta-icon" title={t('session.archived')}>
-                <Archive aria-hidden="true" />
-                <span className="sr-only">{t('session.archived')}</span>
-              </span>
-            ) : (
-              <time dateTime={session.updatedAt} title={updatedAt.toLocaleString(locale)}>
-                {formatSessionTime(updatedAt, now, locale)}
-              </time>
-            )}
           </span>
+          {showMeta ? (
+            <span className="history-meta">
+              {branchLabel ? (
+                <span className="history-meta-icon" title={branchLabel}>
+                  <BranchIcon aria-hidden="true" />
+                  <span className="sr-only">{branchLabel}</span>
+                </span>
+              ) : null}
+              {archived ? (
+                <span className="history-meta-icon" title={t('session.archived')}>
+                  <Archive aria-hidden="true" />
+                  <span className="sr-only">{t('session.archived')}</span>
+                </span>
+              ) : showRelativeTime ? (
+                <time dateTime={session.updatedAt} title={updatedAt.toLocaleString(locale)}>
+                  {formatSessionTime(updatedAt, now, locale)}
+                </time>
+              ) : null}
+            </span>
+          ) : null}
           {archived ? null : <span className="sr-only">{statusLabel}</span>}
         </button>
         {onSessionAction ? (
@@ -137,12 +298,19 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
             session={session}
             onAction={onSessionAction}
             boundary={menuBoundary}
+            pinned={pinned}
+            canReorder={canDrag}
+            canMoveUp={canMoveUp}
+            canMoveDown={canMoveDown}
+            onPin={onPinSession ? () => onPinSession(session.id) : undefined}
+            onUnpin={onUnpinSession ? () => onUnpinSession(session.id) : undefined}
+            onMove={onMoveSession ? (direction) => onMoveSession(session.id, direction) : undefined}
           />
         ) : null}
       </div>
       {hasChildren ? (
         <ul
-          id={groupId}
+          id={branchGroupId}
           className="history-tree history-branches"
           data-indent={depth < 3 || undefined}
           hidden={!expanded}
@@ -152,6 +320,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
                 <SidebarSessionRow
                   key={child.session.id}
                   node={child}
+                  showRelativeTime={showRelativeTime}
+                  resolveProjectSubtitle={resolveProjectSubtitle}
                   selected={selected}
                   selectedPath={selectedPath}
                   filter={filter}
@@ -171,6 +341,6 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
             : null}
         </ul>
       ) : null}
-    </li>
+    </m.li>
   );
 });

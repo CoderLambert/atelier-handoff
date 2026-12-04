@@ -1,10 +1,10 @@
-import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
-import type { SessionDeletion } from '../modules/sessions/deletion.js';
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
  * @implementation 聚合核心领域路由并保持匹配顺序，避免顶层 app.ts 超过热点行数上限。
- * @updated 2026-11-27T15:10:00+08:00
+ * @updated 2026-12-02T07:35:00-06:00
  */
+import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
+import type { SessionDeletion } from '../modules/sessions/deletion.js';
 import type { ServerResponse } from 'node:http';
 import type { AgentProfiles } from '../agent-profiles.js';
 import type { FileRecords } from '../artifacts.js';
@@ -41,6 +41,9 @@ import { createToolOutputRoutes } from './files/tool-output-routes.js';
 import { createGitRoutes } from './git/routes.js';
 import { createPermissionRoutes } from './permissions/routes.js';
 import { createRunRoutes } from './runs/routes.js';
+import { AppError } from '../../shared/errors.js';
+import { resolveEffectiveModelRoute } from '../modules/providers/resolver.js';
+import { generateScheduleScriptDraft } from '../modules/schedules/script-generator.js';
 import { createScheduleRoutes } from './schedules/routes.js';
 import { createScheduleTriggerRoutes } from './schedules/trigger-routes.js';
 import { createAttachmentRoutes } from './sessions/attachment-routes.js';
@@ -53,6 +56,7 @@ import { createSettingsRoutes } from './settings/routes.js';
 import { createSkillRoutes } from './skills/routes.js';
 import { createTerminalRoutes } from './terminal/routes.js';
 import { createTextEnhancementRoutes } from './text-enhancement-routes.js';
+import { createVoiceRoutes } from './voice-routes.js';
 import type { RouteHandler } from './types.js';
 
 export function buildRuntimeRoutes(deps: {
@@ -98,6 +102,7 @@ export function buildRuntimeRoutes(deps: {
     createScheduleTriggerRoutes(deps.schedules, deps.scheduleScheduler),
     createTerminalRoutes(deps.terminals, (id) => store.sideChats.get(id)?.promoted === false),
     createTextEnhancementRoutes(deps.gateway),
+    createVoiceRoutes(store),
     createBootstrapRoutes({
       store,
       projects: deps.projects,
@@ -174,7 +179,21 @@ export function buildRuntimeRoutes(deps: {
         attachments: deps.attachments,
       }),
     }),
-    createScheduleRoutes(deps.schedules, deps.scheduleScheduler),
+    createScheduleRoutes(deps.schedules, deps.scheduleScheduler, {
+      generateScriptDraft: async (input, signal) => {
+        const project = store.get('projects', input.projectId);
+        const defaults = deps.gateway.effectiveConfig();
+        const resolved = resolveEffectiveModelRoute(
+          input.model ? { ...defaults, model: input.model } : defaults,
+          { magpieOrigin: deps.gateway.magpie },
+        );
+        if (!resolved.ok) {
+          throw new AppError('MODEL_UNAVAILABLE', '当前工作台未配置可用模型，无法生成脚本草稿。', 400);
+        }
+        const locale = 'zh-CN' as const;
+        return generateScheduleScriptDraft(resolved.config, locale, project, input, signal);
+      },
+    }),
     ...(deps.channelRoute ? [deps.channelRoute] : []),
     createRunRoutes(store, deps.runControls),
     createToolOutputRoutes(store, files),

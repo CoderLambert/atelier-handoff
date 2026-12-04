@@ -1,13 +1,15 @@
 /**
- * @file 驱动定时任务到期触发、统一触发漏斗、防环护栏、并发公平与运行结果回写。
- * @implementation 维护单定时器加 60 秒漂移自检，所有触发入口统一收口到 trigger()，共用幂等去重、重叠保护、链路防环与槽位预留。
- * @updated 2026-11-27T15:05:00+08:00
+ * @file 驱动定时任务到期触发、统一触发漏斗、脚本子进程执行、变更检测、回调联动与运行结果回写。
+ * @implementation 维护单定时器加 60 秒漂移自检，所有触发入口统一收口到 trigger()，按 executorKind 分流至 Agent Runtime 或本地 ScriptRunner，独立管理脚本并发池并支持 on_change 哈希检测与 Telegram/AI 链式回调。
+ * @updated 2026-12-02T09:05:00-06:00
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError } from '../../../shared/errors.js';
 import {
   SCHEDULE_CONSECUTIVE_FAILURE_LIMIT,
   SCHEDULE_MAX_CHAIN_DEPTH,
+  SCHEDULE_SCRIPT_CONCURRENCY_CAP,
+  type ScheduleCallbackCondition,
   type ScheduledTask,
   type ScheduledTaskRun,
   type ScheduleNotifyPolicy,
@@ -18,6 +20,7 @@ import type { Store } from '../../store.js';
 import type { ConsumerScopeStore } from '../runs/consumer-scope.js';
 import type { StartRun } from '../runs/create-run.js';
 import { nextScheduleRevision } from './revision.js';
+import { computeScriptOutputHash, runScheduledScript } from './script-runner.js';
 import { isUnavailableScheduleTarget, requireScheduleTarget } from './target.js';
 import { computeNextRunAt } from './timing.js';
 
@@ -31,6 +34,7 @@ export function shouldNotifyScheduledRun(
   policy: ScheduleNotifyPolicy,
   succeeded: boolean,
   assistantText?: string,
+  outputChanged?: boolean | null,
 ): boolean {
   switch (policy) {
     case 'never':
@@ -41,6 +45,27 @@ export function shouldNotifyScheduledRun(
       return !succeeded;
     case 'on_attention':
       return !succeeded || /(?:^|\n)ATTENTION:/m.test(assistantText ?? '');
+    case 'on_change':
+      return !succeeded || outputChanged === true;
+  }
+}
+
+export function shouldTriggerScriptCallback(
+  condition: ScheduleCallbackCondition | null,
+  succeeded: boolean,
+  combinedOutput: string,
+  outputChanged: boolean | null,
+): boolean {
+  if (!condition) return false;
+  switch (condition) {
+    case 'always':
+      return true;
+    case 'on_error':
+      return !succeeded;
+    case 'on_change':
+      return !succeeded || outputChanged === true;
+    case 'on_attention':
+      return !succeeded || /(?:^|\n)ATTENTION:/m.test(combinedOutput);
   }
 }
 
@@ -58,8 +83,50 @@ function composeEffectivePrompt(basePrompt: string, input?: string): string {
   return `${basePrompt}\n\n---\n本次触发补充上下文：\n${trimmed}`;
 }
 
+function buildScriptCallbackInput(
+  task: ScheduledTask,
+  result: {
+    succeeded: boolean;
+    exitCode: number | null;
+    durationMs: number;
+    outputChanged: boolean | null;
+    stdout: string;
+    stderr: string;
+    error: string | null;
+  },
+): string {
+  const lines = [
+    `上游脚本任务「${task.title}」执行${result.succeeded ? '完成' : '失败'}。`,
+    `退出码：${result.exitCode ?? 'unknown'}，耗时：${result.durationMs}ms${
+      result.outputChanged !== null
+        ? `，输出变化：${result.outputChanged ? '是' : '否'}`
+        : ''
+    }`,
+  ];
+  if (result.error) lines.push(`错误信息：${result.error}`);
+  if (result.stderr.trim()) {
+    lines.push('', 'stderr:', result.stderr.trim().slice(0, 2500));
+  }
+  if (result.stdout.trim()) {
+    lines.push('', 'stdout:', result.stdout.trim().slice(0, 3500));
+  }
+  return lines.join('\n').slice(0, 7500);
+}
+
+function emptyScriptRunFields() {
+  return {
+    exitCode: null,
+    durationMs: null,
+    stdout: null,
+    stderr: null,
+    outputTruncated: false,
+    outputHash: null,
+    outputChanged: null,
+  };
+}
+
 export interface TriggerScheduleOptions {
-  triggerKind: 'manual' | 'agent' | 'webhook';
+  triggerKind: 'manual' | 'agent' | 'webhook' | 'script';
   projectId?: string;
   input?: string;
   idempotencyKey?: string;
@@ -74,6 +141,12 @@ export interface TriggerScheduleResult {
   deduplicated: boolean;
 }
 
+export interface ScheduleTelegramNotification {
+  task: ScheduledTask;
+  run: ScheduledTaskRun;
+  summary: string;
+}
+
 export interface ScheduleSchedulerOptions {
   store: ConsumerScopeStore & Pick<Store, 'list' | 'transaction' | 'event' | 'events'>;
   createSession(input: {
@@ -85,6 +158,7 @@ export interface ScheduleSchedulerOptions {
   createRun: StartRun;
   sameSessionRunning(sessionId: string): boolean;
   isShuttingDown(): boolean;
+  onTelegramNotify?: (notification: ScheduleTelegramNotification) => Promise<void> | void;
   clock?: () => Date;
   maxTimerMs?: number;
 }
@@ -95,6 +169,7 @@ export function createScheduleScheduler({
   createRun,
   sameSessionRunning,
   isShuttingDown,
+  onTelegramNotify,
   clock = () => new Date(),
   maxTimerMs = DRIFT_FALLBACK_MS,
 }: ScheduleSchedulerOptions) {
@@ -102,6 +177,9 @@ export function createScheduleScheduler({
   let runningTick: Promise<void> | undefined;
   let tickAgain = false;
   let started = false;
+  const activeScriptTasks = new Set<string>();
+  const pendingScriptRuns = new Set<Promise<void>>();
+  let scriptStopController = new AbortController();
 
   function eventSessionId(task: Pick<ScheduledTask, 'targetSessionId' | 'projectId'>) {
     return task.targetSessionId && !store.repos.sessionDeletion.contains(task.targetSessionId)
@@ -220,8 +298,6 @@ export function createScheduleScheduler({
         };
       }
     }
-    // A dedicated session is created only when unbound or durably deleted. Losing
-    // a project reference (or getting a generic NOT_FOUND) is not proof of deletion.
     store.get('projects', task.projectId);
     const stamp = new Intl.DateTimeFormat('sv-SE', {
       timeZone: task.timeZone,
@@ -243,7 +319,7 @@ export function createScheduleScheduler({
     return { sessionId: session.id, updatedTask };
   }
 
-  async function dispatchTask(
+  async function dispatchScriptTask(
     task: ScheduledTask,
     triggerKind: ScheduleRunTriggerKind,
     scheduledFor: string,
@@ -258,11 +334,243 @@ export function createScheduleScheduler({
   ): Promise<ScheduledTaskRun> {
     const nowDate = clock();
     const nowIso = nowDate.toISOString();
-    const effectivePrompt = composeEffectivePrompt(task.prompt, meta?.input);
     const chainDepth = meta?.chainDepth ?? 0;
     const triggerSource = meta?.triggerSource ?? triggerKind;
     const externalKey = meta?.idempotencyKey ?? null;
 
+    if (
+      activeScriptTasks.has(task.id) &&
+      task.overlapPolicy === 'skip' &&
+      triggerKind !== 'manual'
+    ) {
+      const record: ScheduledTaskRun = {
+        id: randomUUID(),
+        taskId: task.id,
+        triggerKind,
+        scheduledFor,
+        targetSessionId: null,
+        runId: null,
+        promptSnapshot: task.prompt,
+        status: 'skipped',
+        skipReason: 'script_busy',
+        error: null,
+        ...emptyScriptRunFields(),
+        idempotencyKey: externalKey,
+        triggerSource,
+        chainDepth,
+        createdAt: nowIso,
+        finishedAt: nowIso,
+      };
+      store.transaction(() => {
+        assertCurrent(task);
+        store.repos.schedules.insertRun(record);
+        if (consumeSchedule) {
+          store.repos.schedules.update(advanceTaskAfterOccurrence(task, nowDate, false));
+        }
+      });
+      emitTaskEvent(task, 'schedule.run.updated');
+      return record;
+    }
+
+    const project = store.get('projects', task.projectId);
+    const runRecordId = randomUUID();
+    const initialRecord: ScheduledTaskRun = {
+      id: runRecordId,
+      taskId: task.id,
+      triggerKind,
+      scheduledFor,
+      targetSessionId: null,
+      runId: null,
+      promptSnapshot: task.prompt,
+      status: 'dispatched',
+      skipReason: null,
+      error: null,
+      ...emptyScriptRunFields(),
+      idempotencyKey: externalKey,
+      triggerSource,
+      chainDepth,
+      createdAt: nowIso,
+      finishedAt: null,
+    };
+
+    const nextTaskState = consumeSchedule
+      ? advanceTaskAfterOccurrence(task, nowDate, true)
+      : {
+          ...task,
+          lastRunAt: nowIso,
+          updatedAt: nextScheduleRevision(task.updatedAt, nowDate),
+        };
+
+    store.transaction(() => {
+      assertCurrent(task);
+      store.repos.schedules.insertRun(initialRecord);
+      store.repos.schedules.update(nextTaskState);
+    });
+
+    emitTaskEvent(nextTaskState, 'schedule.run.updated');
+    emitTaskEvent(nextTaskState, 'schedule.updated');
+
+    activeScriptTasks.add(task.id);
+    const nextVisited = Array.from(new Set([...(meta?.visitedTaskIds ?? []), task.id]));
+
+    let runPromise!: Promise<void>;
+    runPromise = (async () => {
+      try {
+        const result = await runScheduledScript({
+          script: task.prompt,
+          projectRoot: project.path,
+          scriptCwd: task.scriptCwd,
+          envPolicy: task.scriptEnvPolicy,
+          timeoutMs: task.timeoutMs,
+          input: meta?.input,
+          signal: scriptStopController.signal,
+        });
+        const succeeded = result.exitCode === 0 && !result.timedOut && !result.error;
+        const outputHash = succeeded ? computeScriptOutputHash(result.stdout) : null;
+        const prevHash = succeeded
+          ? store.repos.schedules.findLastSuccessfulOutputHash(task.id, runRecordId)
+          : null;
+        const outputChanged = succeeded ? prevHash === null || prevHash !== outputHash : null;
+        const finishedAt = clock();
+
+        const updatedRecord =
+          store.repos.schedules.updateRun(runRecordId, {
+            status: succeeded ? 'completed' : 'failed',
+            error: succeeded ? null : (result.error ?? '脚本执行失败。'),
+            exitCode: result.exitCode,
+            durationMs: result.durationMs,
+            stdout: result.stdout,
+            stderr: result.stderr,
+            outputTruncated: result.outputTruncated,
+            outputHash,
+            outputChanged,
+            finishedAt: finishedAt.toISOString(),
+          }) ?? initialRecord;
+
+        const latestTask = store.repos.schedules.find(task.id);
+        if (latestTask) {
+          const failures = succeeded ? 0 : latestTask.consecutiveFailures + 1;
+          const autoPaused = !succeeded && failures >= SCHEDULE_CONSECUTIVE_FAILURE_LIMIT;
+          store.repos.schedules.update({
+            ...latestTask,
+            consecutiveFailures: failures,
+            status: autoPaused ? 'paused' : latestTask.status,
+            pauseReason: autoPaused ? 'consecutive_failures' : latestTask.pauseReason,
+            updatedAt: nextScheduleRevision(latestTask.updatedAt, finishedAt),
+          });
+
+          const combinedOutput = [result.stdout.trim(), result.stderr.trim()]
+            .filter(Boolean)
+            .join('\n');
+          const notify = shouldNotifyScheduledRun(
+            latestTask.notifyPolicy,
+            succeeded,
+            combinedOutput,
+            outputChanged,
+          );
+          const callbackMatched = shouldTriggerScriptCallback(
+            latestTask.callbackCondition,
+            succeeded,
+            combinedOutput,
+            outputChanged,
+          );
+          const summary = (result.error ?? combinedOutput).slice(0, 3500);
+
+          emitTaskEvent(latestTask, 'schedule.updated');
+          store.event(`schedule-${latestTask.id}`, eventSessionId(latestTask), 'schedule.run.updated', {
+            taskId: latestTask.id,
+            taskTitle: latestTask.title,
+            projectId: latestTask.projectId,
+            executorKind: 'script',
+            runRecordId: updatedRecord.id,
+            status: succeeded ? 'completed' : 'failed',
+            exitCode: result.exitCode,
+            durationMs: result.durationMs,
+            outputChanged,
+            notify,
+            notifyPolicy: latestTask.notifyPolicy,
+            notifyTelegram: latestTask.notifyTelegram && (notify || callbackMatched),
+            summary,
+            error: succeeded ? null : (result.error ?? null),
+          });
+
+          if (latestTask.notifyTelegram && (notify || callbackMatched) && onTelegramNotify) {
+            try {
+              await onTelegramNotify({
+                task: latestTask,
+                run: updatedRecord,
+                summary: buildScriptCallbackInput(latestTask, {
+                  succeeded,
+                  exitCode: result.exitCode,
+                  durationMs: result.durationMs,
+                  outputChanged,
+                  stdout: result.stdout,
+                  stderr: result.stderr,
+                  error: result.error,
+                }),
+              });
+            } catch (telegramErr) {
+              console.error('定时脚本 Telegram 通知发送失败：', telegramErr);
+            }
+          }
+
+          if (latestTask.callbackTaskId && callbackMatched && !isShuttingDown()) {
+            try {
+              await trigger(latestTask.callbackTaskId, {
+                triggerKind: 'script',
+                projectId: latestTask.projectId,
+                input: buildScriptCallbackInput(latestTask, {
+                  succeeded,
+                  exitCode: result.exitCode,
+                  durationMs: result.durationMs,
+                  outputChanged,
+                  stdout: result.stdout,
+                  stderr: result.stderr,
+                  error: result.error,
+                }),
+                triggerSource: `task:${latestTask.id}`,
+                chainDepth: chainDepth + 1,
+                visitedTaskIds: nextVisited,
+                allowPaused: false,
+              });
+            } catch (callbackErr) {
+              console.error('定时脚本链式回调触发失败：', callbackErr);
+            }
+          }
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : '脚本执行异常中止。';
+        const finishedAt = clock();
+        store.repos.schedules.updateRun(runRecordId, {
+          status: 'failed',
+          error: message,
+          finishedAt: finishedAt.toISOString(),
+        });
+        emitTaskEvent(nextTaskState, 'schedule.run.updated');
+      } finally {
+        activeScriptTasks.delete(task.id);
+        pendingScriptRuns.delete(runPromise);
+        if (started && !isShuttingDown()) void tick();
+      }
+    })();
+
+    pendingScriptRuns.add(runPromise);
+    return initialRecord;
+  }
+
+  async function dispatchTask(
+    task: ScheduledTask,
+    triggerKind: ScheduleRunTriggerKind,
+    scheduledFor: string,
+    consumeSchedule: boolean,
+    meta?: {
+      input?: string;
+      idempotencyKey?: string;
+      triggerSource?: string;
+      chainDepth?: number;
+      visitedTaskIds?: readonly string[];
+    },
+  ): Promise<ScheduledTaskRun> {
     if (triggerKind === 'scheduled' || triggerKind === 'misfire') {
       const existing = store.repos.schedules.findRunByIdempotency(
         task.id,
@@ -271,6 +579,17 @@ export function createScheduleScheduler({
       );
       if (existing) return existing;
     }
+
+    if (task.executorKind === 'script') {
+      return dispatchScriptTask(task, triggerKind, scheduledFor, consumeSchedule, meta);
+    }
+
+    const nowDate = clock();
+    const nowIso = nowDate.toISOString();
+    const effectivePrompt = composeEffectivePrompt(task.prompt, meta?.input);
+    const chainDepth = meta?.chainDepth ?? 0;
+    const triggerSource = meta?.triggerSource ?? triggerKind;
+    const externalKey = meta?.idempotencyKey ?? null;
 
     const resolved = await resolveTargetSession(task, nowDate);
     if ('skipReason' in resolved) {
@@ -285,6 +604,7 @@ export function createScheduleScheduler({
         status: 'skipped',
         skipReason: resolved.skipReason,
         error: null,
+        ...emptyScriptRunFields(),
         idempotencyKey: externalKey,
         triggerSource,
         chainDepth,
@@ -329,6 +649,7 @@ export function createScheduleScheduler({
         status: 'skipped',
         skipReason: 'session_busy',
         error: null,
+        ...emptyScriptRunFields(),
         idempotencyKey: externalKey,
         triggerSource,
         chainDepth,
@@ -370,6 +691,7 @@ export function createScheduleScheduler({
       status: 'dispatched',
       skipReason: null,
       error: null,
+      ...emptyScriptRunFields(),
       idempotencyKey: externalKey,
       triggerSource,
       chainDepth,
@@ -428,10 +750,7 @@ export function createScheduleScheduler({
           if (!(error instanceof AppError) || error.code !== 'NOT_FOUND') throw error;
         }
       }
-      // The queue may have already associated its run by the time admission returns.
-      // Never overwrite that association with null on a queued response.
       let updatedRecord = store.repos.schedules.findRunById(runRecordId) ?? initialRecord;
-      // Standalone scheduler adapters may persist the Run without associating it.
       if (
         persistedRunId &&
         updatedRecord.runId === null &&
@@ -482,7 +801,6 @@ export function createScheduleScheduler({
     const due = store.repos.schedules.listDue(nowIso);
     for (const task of due) {
       if (isShuttingDown()) break;
-      // Earlier entries may have awaited run admission while this task changed.
       if (!task.nextRunAt || !stillCurrent(task)) continue;
       const dueMs = new Date(task.nextRunAt).getTime();
       const isMisfire = nowDate.getTime() - dueMs > MISFIRE_THRESHOLD_MS;
@@ -499,6 +817,7 @@ export function createScheduleScheduler({
           status: 'skipped',
           skipReason: 'misfired',
           error: null,
+          ...emptyScriptRunFields(),
           idempotencyKey: null,
           triggerSource: 'misfire',
           chainDepth: 0,
@@ -515,16 +834,18 @@ export function createScheduleScheduler({
         continue;
       }
 
-      // Reserve 1 global execution slot for interactive user sessions.
-      if (store.repos.runs.listActive().length >= SCHEDULE_CONCURRENCY_CAP) {
-        break;
+      if (task.executorKind === 'script') {
+        if (activeScriptTasks.size >= SCHEDULE_SCRIPT_CONCURRENCY_CAP) {
+          continue;
+        }
+      } else if (store.repos.runs.listActive().length >= SCHEDULE_CONCURRENCY_CAP) {
+        continue;
       }
 
       try {
         await dispatchTask(task, isMisfire ? 'misfire' : 'scheduled', task.nextRunAt, true);
       } catch (error) {
         if (!(error instanceof AppError) || error.code !== 'SCHEDULE_CONFLICT') throw error;
-        // The current occurrence, if any, will be considered on the next tick.
       }
     }
   }
@@ -589,9 +910,14 @@ export function createScheduleScheduler({
     }
 
     const nowIso = clock().toISOString();
+    const concurrencyReached =
+      task.executorKind === 'script'
+        ? activeScriptTasks.size >= SCHEDULE_SCRIPT_CONCURRENCY_CAP
+        : store.repos.runs.listActive().length >= SCHEDULE_CONCURRENCY_CAP;
+
     if (
       options.triggerKind !== 'manual' &&
-      store.repos.runs.listActive().length >= SCHEDULE_CONCURRENCY_CAP &&
+      concurrencyReached &&
       task.overlapPolicy === 'skip'
     ) {
       const skipped: ScheduledTaskRun = {
@@ -601,10 +927,14 @@ export function createScheduleScheduler({
         scheduledFor: nowIso,
         targetSessionId: task.targetSessionId,
         runId: null,
-        promptSnapshot: composeEffectivePrompt(task.prompt, options.input),
+        promptSnapshot:
+          task.executorKind === 'script'
+            ? task.prompt
+            : composeEffectivePrompt(task.prompt, options.input),
         status: 'skipped',
         skipReason: 'concurrency_cap',
         error: null,
+        ...emptyScriptRunFields(),
         idempotencyKey: idempotencyKey ?? null,
         triggerSource: options.triggerSource ?? options.triggerKind,
         chainDepth,
@@ -660,9 +990,24 @@ export function createScheduleScheduler({
     }
     const succeeded = runStatus === 'completed';
     const finishedAt = clock();
+    const assistantText = store
+      .list('messages')
+      .filter((msg) => msg.runId === runId && msg.role === 'assistant')
+      .map((msg) => msg.text)
+      .join('\n');
+    const durationMs = Math.max(0, finishedAt.getTime() - new Date(record.createdAt).getTime());
+    const maxBytes = 64 * 1024;
+    const assistantBuf = Buffer.from(assistantText, 'utf8');
+    const outputTruncated = assistantBuf.length > maxBytes;
+    const stdout = assistantText
+      ? (outputTruncated ? assistantBuf.subarray(0, maxBytes).toString('utf8') : assistantText)
+      : null;
     const updated = store.repos.schedules.updateRun(record.id, {
       status: succeeded ? 'completed' : 'failed',
       error: succeeded ? null : (runError ?? `运行以状态 ${runStatus ?? 'unknown'} 结束。`),
+      durationMs,
+      stdout,
+      outputTruncated,
       finishedAt: finishedAt.toISOString(),
     });
     const task = store.repos.schedules.find(record.taskId);
@@ -678,11 +1023,6 @@ export function createScheduleScheduler({
           updatedAt: nextScheduleRevision(task.updatedAt, finishedAt),
         });
       }
-      const assistantText = store
-        .list('messages')
-        .filter((msg) => msg.runId === runId && msg.role === 'assistant')
-        .map((msg) => msg.text)
-        .join('\n');
       const notify = shouldNotifyScheduledRun(task.notifyPolicy, succeeded, assistantText);
       emitTaskEvent(task, 'schedule.updated');
       store.event(`schedule-${task.id}`, eventSessionId(task), 'schedule.run.updated', {
@@ -692,6 +1032,7 @@ export function createScheduleScheduler({
         runId,
         status: succeeded ? 'completed' : 'failed',
         notify,
+        notifyPolicy: task.notifyPolicy,
         summary: assistantText.slice(0, 3500),
         error: succeeded ? null : (runError ?? null),
       });
@@ -711,21 +1052,30 @@ export function createScheduleScheduler({
   function start(): void {
     if (started) return;
     started = true;
+    scriptStopController = new AbortController();
     store.events.on('event', onRunEvent);
     void tick();
+  }
+
+  async function drainScripts(): Promise<void> {
+    if (pendingScriptRuns.size === 0) return;
+    await Promise.allSettled([...pendingScriptRuns]);
   }
 
   async function stop(): Promise<void> {
     started = false;
     clearTimer();
+    scriptStopController.abort();
     store.events.off('event', onRunEvent);
     await runningTick;
+    await drainScripts();
   }
 
   return {
     start,
     stop,
     tick,
+    drainScripts,
     reschedule: armTimer,
     wakeFromSuspend: () => {
       if (started && !isShuttingDown()) void tick();

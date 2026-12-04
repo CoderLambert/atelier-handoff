@@ -208,7 +208,9 @@ export function ModelPicker({
 
   const triggerDisplayLabel = modelUnavailable
     ? t('model.magpieDisabled')
-    : currentProviderLabel && !modelName.toLowerCase().includes(currentProviderLabel.toLowerCase())
+    : !compact &&
+        currentProviderLabel &&
+        !modelName.toLowerCase().includes(currentProviderLabel.toLowerCase())
       ? `${modelName} · ${currentProviderLabel}`
       : modelName;
 
@@ -292,14 +294,18 @@ export function ModelPicker({
               modelUnavailable
                 ? magpieNotice
                 : t('model.triggerTitle', {
-                    model: currentModel,
+                    model:
+                      currentProviderLabel &&
+                      !currentModel.toLowerCase().includes(currentProviderLabel.toLowerCase())
+                        ? `${currentModel} (${currentProviderLabel})`
+                        : currentModel,
                     defaultNote: model === undefined ? t('model.defaultNote') : '',
                   })
             }
             disabled={disabled}
             className={cn(
-              'min-w-0 gap-1.5 border border-border/60 bg-background/50 px-2.5 text-xs font-medium hover:bg-accent/70 data-[state=open]:bg-accent',
-              compact ? 'composer-model-trigger max-w-64' : 'max-w-60',
+              'min-w-0 border border-border/60 bg-background/50 text-xs font-medium hover:bg-accent/70 data-[state=open]:bg-accent',
+              compact ? 'composer-model-trigger max-w-40 gap-1 px-2' : 'max-w-56 gap-1.5 px-2.5',
             )}
           >
             {compact ? null : (
