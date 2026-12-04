@@ -14,7 +14,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { createApp } from '../server/app.js';
-import { desktopPairingHeader } from '../shared/desktop-host.js';
+import { desktopPairingHeader } from '../shared/desktop/host.js';
 import { skillInheritanceViewSchema } from '../shared/skill-inheritance.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 

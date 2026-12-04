@@ -14,7 +14,7 @@ import {
   gitRepoStatusSchema,
   gitResetModeSchema,
   gitStashItemSchema,
-} from '../desktop-git.js';
+} from '../desktop/git.js';
 import { defineRpcProcedure } from './types.js';
 
 const gitCwdSchema = z.strictObject({

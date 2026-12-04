@@ -1,7 +1,12 @@
+/**
+ * @file 验证 SkillHub 搜索、Markdown 归一化与安装预览测试。
+ * @implementation 覆盖命名空间保留、版本锁定与元数据解析边界用例。
+ * @updated 2026-12-04T15:25:00+08:00
+ */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { inspectMarkdown } from '../server/extensions.js';
-import { normalizeSkillHubMarkdown, previewSkillHub, searchSkillHub } from '../server/skillhub.js';
+import { inspectMarkdown } from '../server/infra/skills/extensions.js';
+import { normalizeSkillHubMarkdown, previewSkillHub, searchSkillHub } from '../server/infra/skills/skillhub.js';
 
 const coordinates = '@example/react';
 

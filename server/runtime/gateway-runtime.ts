@@ -3,7 +3,7 @@
  * @implementation 挂载独立 Provider 密钥存储并只停止受已失效路线保护的侧聊；普通会话继续使用原有网关行为。
  * @updated 2026-12-01T01:40:00-06:00
  */
-import type { Runner } from '../agent.js';
+import type { Runner } from '../infra/agent/agent.js';
 import { createGatewayService } from '../modules/gateway/service.js';
 import { ProviderSecretStore } from '../modules/providers/secret-store.js';
 import { stopSideChatsOnRouteChange } from '../modules/runs/side-chat-policy.js';

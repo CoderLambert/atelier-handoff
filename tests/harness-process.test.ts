@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { query, type Options, type SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
-import { createHarnessProcess, type HarnessProcess } from '../server/harness-process.js';
+import { createHarnessProcess, type HarnessProcess } from '../server/infra/agent/harness-process.js';
 
 const linuxOnly = { skip: process.platform !== 'linux', timeout: 12_000 };
 const shortTimeouts = {

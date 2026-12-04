@@ -3,13 +3,13 @@
  * @implementation 核对现行项目引用、精确工作树绑定和检出身份后返回目录，不回退到其他工作区。
  * @updated 2026-11-30T18:22:00+08:00
  */
-import type { RunScope } from '../../../shared/run-scope.js';
+import type { RunScope } from '../../../shared/run/scope.js';
 import { AppError } from '../../../shared/errors.js';
-import { resolveProjectPath } from '../../files.js';
+import { resolveProjectPath } from '../../infra/attachments/files.js';
 import type { Store } from '../../store.js';
 import { requireConsumerWorkspace } from '../runs/consumer-scope.js';
 import { gitError } from './git-cli.js';
-import { checkWorktreeCheckout, pathExists, worktreePath } from './worktree-guards.js';
+import { checkWorktreeCheckout, pathExists, worktreePath } from './worktree/guards.js';
 
 export interface TerminalWorkspaceReservation {
   readonly projectId: string;

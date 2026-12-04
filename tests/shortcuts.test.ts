@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { z } from 'zod';
 import { createApp } from '../server/app.js';
-import { desktopPairingHeader } from '../shared/desktop-host.js';
-import { desktopShortcutRegistrationSchema } from '../shared/desktop-shortcuts.js';
+import { desktopPairingHeader } from '../shared/desktop/host.js';
+import { desktopShortcutRegistrationSchema } from '../shared/desktop/shortcuts.js';
 import {
   formatShortcutBinding,
   getNavigationKey,

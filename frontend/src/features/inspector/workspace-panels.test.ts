@@ -103,7 +103,7 @@ test(
       import {Provider} from 'react-redux';
       import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
       import {RouterProvider} from '@tanstack/react-router';
-      import {workspaceRouter} from '@/app/workspace-router';
+      import {workspaceRouter} from '@/app/workspace/router';
       import {store} from '@/app/store';
       window.fixtureRouter = workspaceRouter;
       window.nativeLayouts = [];
@@ -133,7 +133,7 @@ test(
         {
           name: 'isolate-session-chat',
           setup(builder) {
-            builder.onLoad({ filter: /\/app\/session-chat\.tsx$/ }, () => ({
+            builder.onLoad({ filter: /\/app\/session\/chat\.tsx$/ }, () => ({
               loader: 'tsx',
               contents: `import React from 'react'; export default function SessionChat(){return <div aria-label="模拟会话">合成聊天内容</div>;}`,
             }));
@@ -144,7 +144,7 @@ test(
     const bundle = compiled.outputFiles[0]?.text;
     assert.ok(bundle);
     const css = await compile(
-      `@import "./app/sidebar.css";\n${readFileSync(`${root}/src/styles.css`, 'utf8')}`,
+      `@import "./app/sidebar/sidebar.css";\n${readFileSync(`${root}/src/styles.css`, 'utf8')}`,
       {
         base: `${root}/src`,
         onDependency() {},
@@ -152,8 +152,8 @@ test(
     );
     const styles = css.build(
       [
-        'app/workspace.tsx',
-        'app/workspace-panels.tsx',
+        'app/workspace/workspace.tsx',
+        'app/workspace/panels.tsx',
         'features/inspector/index.tsx',
         'features/inspector/run-trace.tsx',
         'components/ui/button.tsx',

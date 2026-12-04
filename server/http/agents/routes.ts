@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { AppError } from '../../../shared/errors.js';
-import type { AgentProfiles } from '../../agent-profiles.js';
+import type { AgentProfiles } from '../../infra/agent/profiles.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

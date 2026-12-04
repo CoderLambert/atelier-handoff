@@ -14,7 +14,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
-import { desktopPairingHeader } from '../shared/desktop-host.js';
+import { desktopPairingHeader } from '../shared/desktop/host.js';
 import type {
   Message,
   Permission,

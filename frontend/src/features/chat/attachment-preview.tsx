@@ -24,7 +24,7 @@ import {
 import { useAttachmentDocumentPreview } from '@/use-query/attachments/use-attachment-document-preview';
 import type { Attachment } from '@shared/types';
 
-const FilePreview = lazy(() => import('@/components/file-preview'));
+const FilePreview = lazy(() => import('@/components/preview/file'));
 
 class PreviewBoundary extends Component<
   { children: ReactNode; fallback: ReactNode },

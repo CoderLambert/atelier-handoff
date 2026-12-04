@@ -14,12 +14,12 @@ import {
   gitWorkingFileSource,
 } from '../../../shared/git-workbench.js';
 import type { Project } from '../../../shared/types.js';
-import { resolveProjectPath } from '../../files.js';
+import { resolveProjectPath } from '../../infra/attachments/files.js';
 import type { CommitAnalysisSessions } from '../../modules/git/commit-analysis-sessions.js';
 import {
   listPendingCommitPlans,
   type CommitPlanStore,
-} from '../../modules/git/commit-plan-operations.js';
+} from '../../modules/git/commit-plan/operations.js';
 import type { DevelopmentWorktrees } from '../../modules/git/development-worktrees.js';
 import { gitError, LocalGit } from '../../modules/git/git-cli.js';
 import { readGitFileContent } from '../../modules/git/git-file-content.js';

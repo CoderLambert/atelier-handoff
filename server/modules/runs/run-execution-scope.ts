@@ -7,15 +7,15 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { channelAssistantProjectId } from '../../../shared/channels.js';
-import type { WorkspaceFreeToolPolicy } from '../../../shared/run-tool-policy.js';
+import type { WorkspaceFreeToolPolicy } from '../../../shared/run/tool-policy.js';
 import { AppError } from '../../../shared/errors.js';
-import { isWorkspaceFreeScope, resolveRunScope, type RunScope } from '../../../shared/run-scope.js';
+import { isWorkspaceFreeScope, resolveRunScope, type RunScope } from '../../../shared/run/scope.js';
 import type { Project, Run } from '../../../shared/types.js';
-import type { RunSkill } from '../../run-skills.js';
-import { sdkSkillName } from '../../run-skills.js';
-import { hasSkillToolBindingConfig, readSkillToolBindings } from '../../skill-tool-bindings.js';
+import type { RunSkill } from '../../infra/skills/run-skills.js';
+import { sdkSkillName } from '../../infra/skills/run-skills.js';
+import { hasSkillToolBindingConfig, readSkillToolBindings } from '../../infra/skills/tool-bindings.js';
 import type { Store } from '../../store.js';
-import { isCurrentProjectSkill } from '../../extensions.js';
+import { isCurrentProjectSkill } from '../../infra/skills/extensions.js';
 import { buildControlledSystemPrompt, formatLocalDate } from './run-environment.js';
 
 export interface RunExecutionContext {

@@ -9,8 +9,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { z } from 'zod';
-import { checkWorkbenchActions } from '../scripts/check-architecture.mjs';
-import { checkImportBoundaries } from '../scripts/check-import-boundaries.mjs';
+import { checkWorkbenchActions } from '../scripts/checks/architecture.mjs';
+import { checkImportBoundaries } from '../scripts/checks/import-boundaries.mjs';
 
 async function check(sources: Record<string, string>): Promise<string[]> {
   const root = await mkdtemp(join(tmpdir(), 'atelier-architecture-'));
@@ -89,9 +89,9 @@ test('P2 composition, shared contracts and one-way host dependencies are allowed
       'desktop/main.mts': `import './host/runtime.mjs'; import './host/window.mjs';`,
       'desktop/host/window.mts': `import type { Runtime } from './runtime.mjs';`,
       'desktop/host/runtime.mts': `import type { Host } from '../../shared/desktop-host.js';`,
-      'desktop/preload.cts': `import type { Host } from '../shared/desktop-host.js';`,
-      'frontend/src/use-host.ts': `import type { Host } from '@shared/desktop-host';`,
-      'server/main.ts': `import type { Host } from '../shared/desktop-host.js';`,
+      'desktop/preload.cts': `import type { Host } from '../shared/desktop/host.js';`,
+      'frontend/src/use-host.ts': `import type { Host } from '@shared/desktop/host';`,
+      'server/main.ts': `import type { Host } from '../shared/desktop/host.js';`,
       'frontend/src/model.test.ts': `import test from 'node:test'; import assert from 'node:assert/strict';`,
     }),
     [],
@@ -312,15 +312,22 @@ test('shared/actions enforces pure imports, no barrel back-imports, 120-line lim
     'frontend/src/features/git/quick-actions.ts': 'export const quickActions = [];',
   });
   assert.ok(
-    errors.some((error) => error.includes('bad-ui.ts') && error.includes('shared/actions modules may only import zod')),
+    errors.some(
+      (error) =>
+        error.includes('bad-ui.ts') && error.includes('shared/actions modules may only import zod'),
+    ),
     errors.join('\n'),
   );
   assert.ok(
-    errors.some((error) => error.includes('bad-barrel.ts') && error.includes('without barrel back-imports')),
+    errors.some(
+      (error) => error.includes('bad-barrel.ts') && error.includes('without barrel back-imports'),
+    ),
     errors.join('\n'),
   );
   assert.ok(
-    errors.some((error) => error.includes('shared/actions/too-long.ts: 121 lines exceeds the 120-line boundary')),
+    errors.some((error) =>
+      error.includes('shared/actions/too-long.ts: 121 lines exceeds the 120-line boundary'),
+    ),
     errors.join('\n'),
   );
   assert.ok(
@@ -336,7 +343,10 @@ test('checkWorkbenchActions detects unaggregated domain files, duplicate IDs, an
     await writeFile(join(root, 'shared/actions/types.ts'), 'export {};');
     await writeFile(join(root, 'shared/actions/git.ts'), 'export const gitActions = [];');
     await writeFile(join(root, 'shared/actions/orphan.ts'), 'export const orphanActions = [];');
-    await writeFile(join(root, 'shared/actions/index.ts'), `import './git.js'; export const allWorkbenchActions = [];`);
+    await writeFile(
+      join(root, 'shared/actions/index.ts'),
+      `import './git.js'; export const allWorkbenchActions = [];`,
+    );
 
     const errors = await checkWorkbenchActions(
       root,
@@ -367,7 +377,8 @@ test('checkWorkbenchActions detects unaggregated domain files, duplicate IDs, an
           icon: 'sparkles',
           exposure: ['llm'],
           llmToolName: 'open_chinese_panel',
-          llmDescription: '当用户希望查看指定工作区面板时调用此工具；仅展开界面，不会执行任何命令。',
+          llmDescription:
+            '当用户希望查看指定工作区面板时调用此工具；仅展开界面，不会执行任何命令。',
           riskLevel: 'ui',
           inputShape: {
             surface: z.enum(['files', 'history']),
@@ -377,7 +388,9 @@ test('checkWorkbenchActions detects unaggregated domain files, duplicate IDs, an
       ],
       { git: { 'commit.ai': ['AI 提交', 'AI commit'] } },
     );
-    assert.ok(errors.some((item) => item.includes('orphan.ts: domain action module is not aggregated')));
+    assert.ok(
+      errors.some((item) => item.includes('orphan.ts: domain action module is not aggregated')),
+    );
     assert.ok(errors.some((item) => item.includes('duplicate workbench action id')));
     assert.ok(errors.some((item) => item.includes('unknown i18n message key "git:missing.key"')));
     assert.ok(errors.some((item) => item.includes('llmToolName "Invalid-Name"')));
@@ -396,4 +409,19 @@ test('checkWorkbenchActions detects unaggregated domain files, duplicate IDs, an
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('root-file allowlist blocks unauthorized flat files in refactored directories', async () => {
+  const errors = await check({
+    'desktop/host/rpc/core.mts': 'export const ok = 1;',
+    'desktop/host/rogue-ipc.mts': 'export const bad = 1;',
+  });
+  assert.ok(
+    errors.some(
+      (error) =>
+        error.includes('desktop/host/rogue-ipc.mts') &&
+        error.includes('flat root file is forbidden'),
+    ),
+    errors.join('\n'),
+  );
 });

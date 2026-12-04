@@ -6,7 +6,7 @@
 import type { Extension } from '@shared/types';
 import type { ExtensionKind, ExtensionScope } from './api';
 import { MarkdownExtensionForm } from './markdown-extension-form';
-import { McpExtensionForm } from './mcp-extension-form';
+import { McpExtensionForm } from './mcp/extension-form';
 
 export function ExtensionEditor({
   scope,

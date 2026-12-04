@@ -4,13 +4,13 @@
  * @updated 2026-11-28T19:47:32+08:00
  */
 import { AppError } from '../../../shared/errors.js';
-import type { AcceptanceCheck } from '../../../shared/run-acceptance.js';
+import type { AcceptanceCheck } from '../../../shared/run/acceptance.js';
 import type { Run } from '../../../shared/types.js';
-import type { FileRecords } from '../../artifacts.js';
+import type { FileRecords } from '../../infra/attachments/artifacts.js';
 import type { Store } from '../../store.js';
 import { readAcceptanceCriteria } from './acceptance-criteria.js';
 
-export type { AcceptanceCheck } from '../../../shared/run-acceptance.js';
+export type { AcceptanceCheck } from '../../../shared/run/acceptance.js';
 
 export function assertAcceptancePublication(text: string, name: string) {
   const criteria = readAcceptanceCriteria(text);

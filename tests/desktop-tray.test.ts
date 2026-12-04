@@ -12,16 +12,16 @@ import {
   defaultDesktopUiNotifications,
   desktopUiNotificationPreferenceSchema,
   resolveDesktopUiNotifications,
-} from '../shared/desktop-ui-notifications.js';
+} from '../shared/desktop/ui-notifications.js';
 import {
   TRAY_ICON_PNG_BASE64,
   shouldHideWindowOnClose,
   shouldKeepAliveWhenWindowsClosed,
-} from '../desktop/host/tray-policy.mjs';
+} from '../desktop/host/lifecycle/tray-policy.mjs';
 import {
   DesktopUiNotificationsPreferences,
   desktopUiNotificationsFilename,
-} from '../desktop/host/ui-notifications.mjs';
+} from '../desktop/host/preferences/notifications.mjs';
 
 test('tray close policy only hides window when tray is available, enabled, and not quitting', () => {
   assert.equal(

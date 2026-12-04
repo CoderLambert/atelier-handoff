@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
-import { gitMergeRequestSchema } from '../shared/desktop-git.js';
+import { gitMergeRequestSchema } from '../shared/desktop/git.js';
 import {
   getGitCommitStats,
   getGitRepoStatus,
@@ -33,7 +33,7 @@ import {
   gitStashList,
   gitStashPop,
   gitStashPush,
-} from '../desktop/host/git-service.mjs';
+} from '../desktop/host/git/service.mjs';
 
 function createTestRepo(): { dir: string; cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), 'atelier-git-test-'));

@@ -17,8 +17,8 @@ import { z } from 'zod';
 import { channelAssistantProjectId } from '../../../shared/channels.js';
 import { planProposalSchema } from '../../../shared/session-commands.js';
 import { AppError, type Run, type Session } from '../../../shared/types.js';
-import { inside } from '../../files.js';
-import { prepareSdkResume } from '../../sdk-resume.js';
+import { inside } from '../../infra/attachments/files.js';
+import { prepareSdkResume } from '../../infra/agent/sdk-resume.js';
 import type { Store } from '../../store.js';
 import type { ParseMcpInput } from './mcp-tools/types.js';
 

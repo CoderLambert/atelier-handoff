@@ -20,7 +20,7 @@ import { desktopT } from '../desktop/host/i18n.mjs';
 import type { ProjectChoice } from '../desktop/channels/types.mjs';
 import { ChannelServerClient } from '../desktop/channels/server-client.mjs';
 import { createApp } from '../server/app.js';
-import { commandsAvailable } from '../server/commands.js';
+import { commandsAvailable } from '../server/modules/runs/commands.js';
 import { Store } from '../server/store.js';
 import { emptyDraft } from '../shared/types.js';
 import { sendModelReply, type FixtureTool } from './fixtures/subagent-gateway.js';

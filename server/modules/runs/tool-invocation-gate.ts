@@ -4,7 +4,7 @@
  * @updated 2026-11-29T00:37:27+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { fingerprint } from '../../files.js';
+import { fingerprint } from '../../infra/attachments/files.js';
 
 export interface ToolTicketEntry {
   id: string;

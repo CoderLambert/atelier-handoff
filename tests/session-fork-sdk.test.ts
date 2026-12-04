@@ -14,7 +14,7 @@ import test from 'node:test';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { build } from 'esbuild';
 import { z } from 'zod';
-import { forkSessionTranscript } from '../server/session-fork-sdk.js';
+import { forkSessionTranscript } from '../server/modules/sessions/fork-sdk.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 
 const recordSchema = z
@@ -340,12 +340,12 @@ test('compiled runtime uses its .js fork worker with local Node and packaged SDK
     await build({
       absWorkingDir: repository,
       entryPoints: [
-        'server/session-fork-sdk.ts',
-        'server/session-fork-sdk-worker.ts',
-        'server/session-fork-sdk-protocol.ts',
-        'server/session-fork-legacy.ts',
+        'server/modules/sessions/fork-sdk.ts',
+        'server/modules/sessions/fork-sdk-worker.ts',
+        'server/modules/sessions/fork-sdk-protocol.ts',
+        'server/modules/sessions/fork-legacy.ts',
       ],
-      outdir: join(runtime, 'server'),
+      outdir: join(runtime, 'server/modules/sessions'),
       bundle: false,
       platform: 'node',
       format: 'esm',
@@ -354,7 +354,7 @@ test('compiled runtime uses its .js fork worker with local Node and packaged SDK
     await writeFile(join(runtime, 'package.json'), '{"type":"module"}');
     await symlink(join(repository, 'node_modules'), join(runtime, 'node_modules'), 'dir');
     const module: unknown = await import(
-      pathToFileURL(join(runtime, 'server/session-fork-sdk.js')).href
+      pathToFileURL(join(runtime, 'server/modules/sessions/fork-sdk.js')).href
     );
     const compiled = z
       .object({

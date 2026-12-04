@@ -70,7 +70,7 @@ jobs:
           ATELIER_TERMINAL_EVIDENCE: ${{ runner.temp }}/terminal-evidence
         run: |
           node node_modules/electron/install.js
-          xvfb-run -a node --import tsx scripts/smoke-terminal.mts
+          xvfb-run -a node --import tsx scripts/smoke/terminal.mts
 
       - name: Preserve Terminal screenshots and receipts
         if: ${{ always() && !cancelled() }}

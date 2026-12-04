@@ -5,11 +5,11 @@
  */
 import type { PublicImportInput, PublicPreviewInput } from '../../../shared/public-extensions.js';
 import { AppError, type Extension, type Project } from '../../../shared/types.js';
-import { testMcp, type McpSessions } from '../../extension-mcp.js';
-import { inspectMarkdown, type ProjectExtensions } from '../../extensions.js';
-import { resolveProjectPath } from '../../files.js';
-import { authenticatedGithubFetch, currentGithubLogin } from '../../github-public-auth.js';
-import { previewPublic, type PublicEntry } from '../../public-extensions.js';
+import { testMcp, type McpSessions } from '../../infra/skills/extension-mcp.js';
+import { inspectMarkdown, type ProjectExtensions } from '../../infra/skills/extensions.js';
+import { resolveProjectPath } from '../../infra/attachments/files.js';
+import { authenticatedGithubFetch, currentGithubLogin } from '../../infra/skills/github-public-auth.js';
+import { previewPublic, type PublicEntry } from '../../infra/skills/public-extensions.js';
 
 export interface ExtensionServiceOptions {
   extensions: Pick<

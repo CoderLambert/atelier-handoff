@@ -22,8 +22,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
-import { FileRecords } from '../server/artifacts.js';
-import { fingerprint } from '../server/files.js';
+import { FileRecords } from '../server/infra/attachments/artifacts.js';
+import { fingerprint } from '../server/infra/attachments/files.js';
 import { migrateWorkspace } from '../server/data-migration.js';
 import { acquireDataOwner } from '../server/data-owner.js';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
@@ -33,7 +33,7 @@ import {
   hashCommitJournalRequest,
   type CommitJournalPrepare,
 } from '../server/modules/git/commit-journal.js';
-import { commitPlanCoordinator } from '../server/modules/git/commit-plan-coordinator.js';
+import { commitPlanCoordinator } from '../server/modules/git/commit-plan/coordinator.js';
 import { dropChannelSchema, dropV11Schema } from './fixtures/downgrade-v11.js';
 import { emptyDraft, now, type Run } from '../shared/types.js';
 

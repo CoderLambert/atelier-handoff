@@ -8,7 +8,7 @@ import {
   desktopUiLanguageGetSchema,
   desktopUiLanguageResultSchema,
   desktopUiLanguageSetSchema,
-} from '../desktop-ui-language.js';
+} from '../desktop/ui-language.js';
 import { defineRpcProcedure } from './types.js';
 
 export const uiLanguageRpcContract = {

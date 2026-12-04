@@ -8,7 +8,7 @@ import {
   desktopUiThemeGetSchema,
   desktopUiThemeResultSchema,
   desktopUiThemeSetSchema,
-} from '../desktop-ui-theme.js';
+} from '../desktop/ui-theme.js';
 import { defineRpcProcedure } from './types.js';
 
 export const uiThemeRpcContract = {

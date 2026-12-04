@@ -17,8 +17,8 @@ import type {
 } from '../../../shared/git-workbench.js';
 import { emptyDraft, type Project, type Run, type Session } from '../../../shared/types.js';
 import { AppError, now } from '../../../shared/errors.js';
-import { fingerprint } from '../../files.js';
-import type { RunScope } from '../../../shared/run-scope.js';
+import { fingerprint } from '../../infra/attachments/files.js';
+import type { RunScope } from '../../../shared/run/scope.js';
 import type { Store } from '../../store.js';
 import { fileIdentity, gitError, LocalGit } from './git-cli.js';
 import { readGitOverview, readGitStatus } from './git-reader.js';
@@ -29,9 +29,9 @@ import {
 } from './session-workspace.js';
 export type { TerminalWorkspaceReservation } from './session-workspace.js';
 import { sideChatForWorktree } from './side-chat-worktree.js';
-import { WorktreeSnapshots } from './worktree-snapshots.js';
-import { directoriesOverlap, WorktreeLeaseManager } from './worktree-lease-manager.js';
-import type { WorktreeOperation, WorktreeRecord } from './worktree-repository.js';
+import { WorktreeSnapshots } from './worktree/snapshots.js';
+import { directoriesOverlap, WorktreeLeaseManager } from './worktree/lease-manager.js';
+import type { WorktreeOperation, WorktreeRecord } from './worktree/repository.js';
 import {
   assertIdleGit,
   checkWorktreeCheckout,
@@ -41,13 +41,13 @@ import {
   retentionReason,
   scratchPath,
   worktreePath,
-} from './worktree-guards.js';
+} from './worktree/guards.js';
 import {
   reclaimWorktree,
   recoverWorktrees,
   restoreWorktree,
   type WorktreeLifecycleContext,
-} from './worktree-lifecycle.js';
+} from './worktree/lifecycle.js';
 
 export { assertIdleGit, directoriesOverlap, pathExists };
 

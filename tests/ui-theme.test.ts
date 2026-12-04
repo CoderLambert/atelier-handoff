@@ -19,12 +19,12 @@ import {
   resolveUiTheme,
   uiThemeBackgroundColors,
   uiThemeSchema,
-} from '../shared/desktop-ui-theme.js';
+} from '../shared/desktop/ui-theme.js';
 import {
   desktopUiThemeFilename,
   DesktopUiThemePreferences,
   loadDesktopUiTheme,
-} from '../desktop/host/ui-theme.mjs';
+} from '../desktop/host/preferences/theme.mjs';
 
 async function withProfile(run: (directory: string) => Promise<void>): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), 'atelier-ui-theme-'));

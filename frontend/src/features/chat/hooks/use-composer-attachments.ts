@@ -9,7 +9,7 @@ import { useIsMutating } from '@tanstack/react-query';
 import { attachmentImageMime, modelSupportsImageInput, type Attachment, type Draft } from '@shared/types';
 import { attachmentKeys } from '@/use-query/attachments/keys';
 import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
-import { hasUnsupportedImageAttachments } from '../composer-policy';
+import { hasUnsupportedImageAttachments } from '../composer/policy';
 import {
   attachmentAccept,
   attachmentNonImageAccept,

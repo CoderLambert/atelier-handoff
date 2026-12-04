@@ -18,11 +18,11 @@ import type {
   BetaToolResultBlockParam,
   MessageCreateParamsStreaming,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs';
-import { AgentRunner } from '../server/agent.js';
-import { FileRecords } from '../server/artifacts.js';
-import { ProjectExtensions } from '../server/extensions.js';
-import { PermissionService } from '../server/permissions.js';
-import { selectRunSkills } from '../server/run-skills.js';
+import { AgentRunner } from '../server/infra/agent/agent.js';
+import { FileRecords } from '../server/infra/attachments/artifacts.js';
+import { ProjectExtensions } from '../server/infra/skills/extensions.js';
+import { PermissionService } from '../server/infra/agent/permissions.js';
+import { selectRunSkills } from '../server/infra/skills/run-skills.js';
 import { Store } from '../server/store.js';
 import { emptyDraft, now, type Run } from '../shared/types.js';
 

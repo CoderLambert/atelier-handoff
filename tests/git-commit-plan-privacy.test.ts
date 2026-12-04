@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canSendCommitDiff } from '../server/modules/git/commit-plan-privacy.js';
+import { canSendCommitDiff } from '../server/modules/git/commit-plan/privacy.js';
 
 const assignmentLine = (field: string, value: string, operator = ' = ') =>
   `${field}${operator}${value}`;

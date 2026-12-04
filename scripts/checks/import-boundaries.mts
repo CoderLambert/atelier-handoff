@@ -1,0 +1,538 @@
+/**
+ * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
+ * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及关键文件行数上限。
+ * @updated 2026-12-04T15:55:00+08:00
+ */
+import { readdir, readFile } from 'node:fs/promises';
+import { isBuiltin } from 'node:module';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse } from '@babel/parser';
+import * as t from '@babel/types';
+import { z } from 'zod';
+
+const sourceDirs = [
+  'desktop',
+  'server',
+  'shared',
+  'frontend/src',
+  'scripts',
+  'packages/markdown/src',
+  'packages/markdown/scripts',
+];
+const configSchema = z.object({
+  compilerOptions: z.object({
+    paths: z.record(z.string(), z.array(z.string())).default({}),
+  }),
+});
+const inDirectory = (file: string, directory: string) => file.startsWith(`${directory}/`);
+const isFrontend = (file: string) =>
+  inDirectory(file, 'frontend/src') || inDirectory(file, 'packages/markdown/src');
+const isHost = (file: string) => inDirectory(file, 'desktop/host');
+const isTest = (file: string) => /\.(?:test|spec)\.[cm]?tsx?$/.test(file);
+const runtimeModule = (specifier: string) =>
+  specifier.startsWith('node:') ||
+  isBuiltin(specifier) ||
+  /^(?:electron|@electron\/remote)(?:\/|$)/.test(specifier);
+
+const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
+  'server/app.ts': 300,
+  'shared/types.ts': 300,
+  'server/infra/agent/agent.ts': 790,
+  'server/infra/skills/package-execution.ts': 320,
+  'server/modules/terminal/manager.ts': 680,
+  'server/modules/gateway/search.ts': 60,
+  'server/modules/search/hosted.ts': 40,
+  'server/modules/search/router.ts': 500,
+  'server/modules/git/development-worktrees.ts': 600,
+  'server/modules/git/commit-journal.ts': 560,
+  'desktop/browser/controller.mts': 700,
+  'frontend/src/app/workspace/workspace.tsx': 780,
+  'frontend/src/app/browser/desktop-browser.tsx': 430,
+  'frontend/src/app/sidebar/sidebar.tsx': 400,
+  'frontend/src/app/browser/downloads.tsx': 520,
+  'desktop/host/git/merge.mts': 360,
+  'desktop/host/git/branch.mts': 220,
+  'desktop/channels/telegram/adapter.mts': 580,
+  'desktop/channels/telegram/menu-commands.mts': 230,
+  'frontend/src/features/chat/composer/composer.tsx': 610,
+  'frontend/src/features/chat/conversation.tsx': 300,
+  'frontend/src/features/extensions/editor.tsx': 80,
+  'frontend/src/features/extensions/picker/picker.tsx': 580,
+  'frontend/src/features/schedules/form.tsx': 420,
+  'frontend/src/features/schedules/script-form.tsx': 400,
+  'frontend/src/features/git/multi-commit/editor.tsx': 410,
+  'frontend/src/features/git/views.tsx': 440,
+  'frontend/src/features/git/files/reader.tsx': 400,
+  'frontend/src/features/inspector/settings/page.tsx': 390,
+  'frontend/src/features/inspector/settings/gateway-form.tsx': 360,
+  'frontend/src/features/inspector/settings/providers-card.tsx': 300,
+  'frontend/src/features/sidebar/sidebar-preferences.ts': 40,
+  'frontend/src/features/sidebar/storage.ts': 300,
+  'frontend/src/features/sidebar/sort.ts': 240,
+  'frontend/src/features/sidebar/reorder.ts': 240,
+  'server/modules/schedules/scheduler.ts': 410,
+  'server/modules/providers/anthropic-bridge.ts': 260,
+  'desktop/main.mts': 340,
+};
+
+const CYCLE_SCOPES = ['desktop/host', 'shared', 'server/modules'] as const;
+
+const ROOT_FILE_ALLOWLIST: Readonly<
+  Record<string, { markerDir: string; allowed: ReadonlySet<string> }>
+> = {
+  'desktop/channels': {
+    markerDir: 'desktop/channels/telegram',
+    allowed: new Set([
+      'channel-manager.mts',
+      'channels-ipc.mts',
+      'config-store.mts',
+      'pairing-guard.mts',
+      'remote-rebuild.mts',
+      'runtime-error.mts',
+      'secret-store.mts',
+      'server-client-types.mts',
+      'server-client.mts',
+      'session-router.mts',
+      'types.mts',
+    ]),
+  },
+  'desktop/host': {
+    markerDir: 'desktop/host/rpc',
+    allowed: new Set(['credential-store.mts', 'i18n.mts']),
+  },
+  'frontend/src/app': {
+    markerDir: 'frontend/src/app/workspace',
+    allowed: new Set([
+      'drafts.ts',
+      'events.ts',
+      'navigation-registry.test.ts',
+      'navigation-registry.ts',
+      'projects.tsx',
+      'store.ts',
+      'types.ts',
+    ]),
+  },
+  shared: {
+    markerDir: 'shared/desktop',
+    allowed: new Set([
+      'agents.ts',
+      'bash-execution.ts',
+      'builtin-rtk.ts',
+      'channels.ts',
+      'composer-references.ts',
+      'context-usage.ts',
+      'document-attachments.ts',
+      'errors.ts',
+      'extensions.ts',
+      'git-multi-commit.ts',
+      'git-workbench.ts',
+      'github-public-auth.ts',
+      'message-quotes.ts',
+      'model-profiles.ts',
+      'models.ts',
+      'ordered-transcript.ts',
+      'providers.ts',
+      'proxy-env.ts',
+      'public-extensions.ts',
+      'request-timing.ts',
+      'rtk-settings.ts',
+      'rtk-trace.ts',
+      'schedules.ts',
+      'session-commands.ts',
+      'session-deletion.ts',
+      'shortcuts.ts',
+      'side-chat.ts',
+      'skill-inheritance.ts',
+      'subagents.ts',
+      'task-planning.ts',
+      'telegram-lifecycle.ts',
+      'terminal.ts',
+      'text-enhancement.ts',
+      'tool-output-download.ts',
+      'tool-output-image.ts',
+      'types.ts',
+      'voice.ts',
+      'workspace-layout.ts',
+      'workspace-location.ts',
+    ]),
+  },
+  server: {
+    markerDir: 'server/infra',
+    allowed: new Set([
+      'app.ts',
+      'client-assets.ts',
+      'data-migration.ts',
+      'data-owner.ts',
+      'diagnostics.ts',
+      'main.ts',
+      'migrate-data.ts',
+      'store.ts',
+    ]),
+  },
+  'server/modules/channels': {
+    markerDir: 'server/modules/channels/telegram',
+    allowed: new Set([
+      'deletion-participant.ts',
+      'mobile-approvals.ts',
+      'queue-route.ts',
+      'route-session.ts',
+      'session-routing.ts',
+      'voice-transcribe.ts',
+    ]),
+  },
+  'frontend/src/features/inspector': {
+    markerDir: 'frontend/src/features/inspector/settings',
+    allowed: new Set([
+      'browser-approval.test.ts',
+      'channel-session-settings.tsx',
+      'channel-settings.tsx',
+      'collections.tsx',
+      'desktop-browser-status.test.ts',
+      'diff-model.ts',
+      'diff-view.test.ts',
+      'diff-view.tsx',
+      'hosted-search-options.test.ts',
+      'hosted-search-options.ts',
+      'index.tsx',
+      'inspector-simplification.test.ts',
+      'inspector.test.ts',
+      'markdown-frontmatter.test.ts',
+      'notification-settings.tsx',
+      'permission-dialog.tsx',
+      'provider-presets.test.ts',
+      'provider-presets.ts',
+      'request-timings.tsx',
+      'run-inspector-dialogs.tsx',
+      'run-trace-facts.ts',
+      'run-trace.tsx',
+      'shared.tsx',
+      'shell-highlight.ts',
+      'subagent-progress-model.ts',
+      'subagent-progress.tsx',
+      'subagents.test.ts',
+      'task-planning-settings.tsx',
+      'voice-stt-options.test.ts',
+      'voice-stt-options.ts',
+      'workspace-layout-form.tsx',
+      'workspace-panels.test.ts',
+      'workspace-state.test.ts',
+    ]),
+  },
+  'frontend/src/features/git': {
+    markerDir: 'frontend/src/features/git/multi-commit',
+    allowed: new Set([
+      'board.tsx',
+      'branch-dialogs.tsx',
+      'code-selection.ts',
+      'commit-area.tsx',
+      'commit-dialog.tsx',
+      'commit-dialogs.tsx',
+      'context-menu.tsx',
+      'coords.ts',
+      'create-development-session.tsx',
+      'diff-model.ts',
+      'diff.test.ts',
+      'diff.tsx',
+      'index.tsx',
+      'open-file.ts',
+      'quick-commit-dialog.tsx',
+      'quick-commit.test.ts',
+      'repository-dialog.tsx',
+      'repository-preference.ts',
+      'session-worktree.tsx',
+      'stash-panel.tsx',
+      'state-banner.tsx',
+      'sync-button.tsx',
+      'views.tsx',
+      'worktrees.tsx',
+    ]),
+  },
+  'frontend/src/features/extensions': {
+    markerDir: 'frontend/src/features/extensions/picker',
+    allowed: new Set([
+      'api.ts',
+      'catalog-controls.test.ts',
+      'catalog.tsx',
+      'components.tsx',
+      'editor.tsx',
+      'extension-detail.test.ts',
+      'global-skill-browser.test.ts',
+      'index.tsx',
+      'legacy-skill-copy.tsx',
+      'markdown-extension-form.tsx',
+      'market.tsx',
+      'public-import-browser.test.ts',
+      'public-import.tsx',
+      'rtk-settings.test.ts',
+      'rtk-settings.tsx',
+      'scoped-extension-mutation.test.ts',
+      'session-skills.tsx',
+      'skillhub-market.tsx',
+      'use-session-skills.ts',
+      'validation.ts',
+    ]),
+  },
+  'frontend/src/features/chat': {
+    markerDir: 'frontend/src/features/chat/composer',
+    allowed: new Set([
+      'attachment-preview.tsx',
+      'automatic-approval.test.ts',
+      'chat-web-link-dialog.tsx',
+      'conversation.tsx',
+      'document-attachments.test.ts',
+      'index.tsx',
+      'markdown.tsx',
+      'mode-selector.tsx',
+      'selection-quote-model.ts',
+      'selection-quote.tsx',
+      'session-tree.test.ts',
+      'side-chat-toggle.tsx',
+      'sidebar-projects.test.ts',
+      'staged-attachments.ts',
+      'standalone-session.test.ts',
+      'use-auto-follow-scroll.ts',
+      'use-composer-keymap.ts',
+      'voice-input-button.tsx',
+      'voice-recorder.ts',
+    ]),
+  },
+};
+
+function literal(node: t.Node | null | undefined): string | undefined {
+  if (t.isStringLiteral(node)) return node.value;
+  if (t.isTemplateLiteral(node) && node.expressions.length === 0)
+    return node.quasis[0]?.value.cooked ?? undefined;
+  return undefined;
+}
+
+function imports(source: string, filename: string): { specifier: string; line: number }[] {
+  const tree = parse(source, {
+    sourceFilename: filename,
+    sourceType: 'unambiguous',
+    createImportExpressions: true,
+    plugins: filename.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
+  });
+  const references: { specifier: string; line: number }[] = [];
+  t.traverseFast(tree, (node) => {
+    let argument: t.Node | null | undefined;
+    if (
+      t.isImportDeclaration(node) ||
+      t.isExportAllDeclaration(node) ||
+      t.isExportNamedDeclaration(node)
+    )
+      argument = node.source;
+    else if (t.isImportExpression(node)) argument = node.source;
+    else if (t.isTSImportType(node)) argument = node.argument;
+    else if (t.isTSExternalModuleReference(node)) argument = node.expression;
+    else if (
+      t.isCallExpression(node) &&
+      (t.isIdentifier(node.callee, { name: 'require' }) ||
+        (t.isMemberExpression(node.callee) &&
+          t.isIdentifier(node.callee.object, { name: 'require' }) &&
+          t.isIdentifier(node.callee.property, { name: 'resolve' })))
+    )
+      argument = node.arguments[0];
+    const specifier = literal(argument);
+    if (specifier !== undefined) references.push({ specifier, line: node.loc?.start.line ?? 1 });
+  });
+  return references;
+}
+
+/** Local architectural enforcement only: does not inspect installed packages or execute imports. */
+export async function checkImportBoundaries(root: string): Promise<string[]> {
+  const files = new Map<string, string>();
+  for (const directory of sourceDirs) {
+    const entries = await readdir(resolve(root, directory), {
+      withFileTypes: true,
+      recursive: true,
+    });
+    for (const entry of entries) {
+      if (!entry.isFile() || !/\.[cm]?tsx?$/.test(entry.name)) continue;
+      const path = resolve(entry.parentPath, entry.name);
+      files.set(path, relative(root, path).split('\\').join('/'));
+    }
+  }
+  // Match the aliases used by the renderer's tsconfig and Vite; do not invent aliases for other layers.
+  const configPath = resolve(root, 'frontend/tsconfig.json');
+  const config = configSchema.parse(JSON.parse(await readFile(configPath, 'utf8')));
+  const aliases = Object.entries(config.compilerOptions.paths).sort(
+    ([left], [right]) =>
+      Number(left.includes('*')) - Number(right.includes('*')) ||
+      right.indexOf('*') - left.indexOf('*') ||
+      right.length - left.length,
+  );
+  function modulePath(specifier: string, importer: string): string | undefined {
+    const name = specifier.replace(/[?#].*$/, '');
+    let bases: string[] = [];
+    if (name.startsWith('.')) bases = [resolve(dirname(importer), name)];
+    else if (name.startsWith('file:')) bases = [fileURLToPath(name)];
+    else if (isAbsolute(name)) bases = [resolve(root, `.${name}`), name];
+    else if (isFrontend(files.get(importer) ?? '')) {
+      for (const [pattern, targets] of aliases) {
+        const star = pattern.indexOf('*');
+        const prefix = star < 0 ? pattern : pattern.slice(0, star);
+        const suffix = star < 0 ? '' : pattern.slice(star + 1);
+        if (star < 0 ? name !== pattern : !name.startsWith(prefix) || !name.endsWith(suffix))
+          continue;
+        const match = star < 0 ? '' : name.slice(prefix.length, name.length - suffix.length);
+        bases = targets.map((target) => resolve(dirname(configPath), target.replace('*', match)));
+        break;
+      }
+    }
+    for (const base of bases) {
+      const candidates = /\.mjs$/.test(base)
+        ? [base.replace(/\.mjs$/, '.mts'), base.replace(/\.mjs$/, '.d.mts')]
+        : /\.cjs$/.test(base)
+          ? [base.replace(/\.cjs$/, '.cts'), base.replace(/\.cjs$/, '.d.cts')]
+          : /\.jsx?$/.test(base)
+            ? ['.ts', '.tsx', '.d.ts'].map((extension) => base.replace(/\.jsx?$/, extension))
+            : [
+                base,
+                ...['.ts', '.tsx', '.mts', '.cts'].flatMap((ext) => [
+                  base + ext,
+                  `${base}/index${ext}`,
+                ]),
+              ];
+      for (const candidate of candidates) {
+        const file = files.get(candidate);
+        if (file) return file;
+      }
+    }
+    // Still catch an obvious forbidden edge if its target has not been authored yet.
+    for (const base of bases) {
+      const file = relative(root, base).split('\\').join('/');
+      if (/^(?:desktop|server|shared|frontend|packages\/markdown)\//.test(file)) return file;
+    }
+    return undefined;
+  }
+
+  const errors: string[] = [];
+  const graphs = new Map<string, Map<string, Set<string>>>(
+    CYCLE_SCOPES.map((scope) => [scope, new Map()]),
+  );
+  const activeAllowlists = Object.entries(ROOT_FILE_ALLOWLIST).filter(([, rule]) =>
+    [...files.values()].some((file) => inDirectory(file, rule.markerDir)),
+  );
+  for (const [path, file] of files) {
+    for (const [dir, rule] of activeAllowlists) {
+      if (inDirectory(file, dir)) {
+        const rest = file.slice(dir.length + 1);
+        if (!rest.includes('/') && !rule.allowed.has(rest)) {
+          errors.push(
+            `${file}: flat root file is forbidden in ${dir}/; place domain modules in a subdirectory.`,
+          );
+        }
+      }
+    }
+    const scope = !isTest(file)
+      ? CYCLE_SCOPES.find((candidate) => inDirectory(file, candidate))
+      : undefined;
+    if (scope) graphs.get(scope)?.set(file, new Set());
+    const source = await readFile(path, 'utf8');
+    if (!isTest(file) && /^frontend\/src\/features\/.*\/quick-actions\.[cm]?tsx?$/.test(file)) {
+      errors.push(
+        `${file}: declare workbench actions in shared/actions/*.ts instead of feature quick-actions files.`,
+      );
+    }
+    const actionLimit =
+      !isTest(file) && inDirectory(file, 'shared/actions') && file !== 'shared/actions/types.ts'
+        ? 120
+        : undefined;
+    const limit =
+      FILE_LINE_LIMITS[file] ?? actionLimit ?? (inDirectory(file, 'server/http') ? 350 : undefined);
+    if (limit !== undefined) {
+      const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
+      if (lines > limit) errors.push(`${file}: ${lines} lines exceeds the ${limit}-line boundary.`);
+    }
+    for (const { specifier, line } of imports(source, file)) {
+      const target = modulePath(specifier, path);
+      const location = `${file}:${line}: ${JSON.stringify(specifier)}`;
+      if (!isTest(file) && inDirectory(file, 'shared/actions')) {
+        const cleanSpecifier = specifier.replace(/[?#].*$/, '');
+        const validSharedRelative =
+          cleanSpecifier.startsWith('.') &&
+          Boolean(target && inDirectory(target, 'shared')) &&
+          !(file !== 'shared/actions/index.ts' && target === 'shared/actions/index.ts');
+        if (cleanSpecifier !== 'zod' && !validSharedRelative) {
+          errors.push(
+            `${location}: shared/actions modules may only import zod or relative shared contracts without barrel back-imports.`,
+          );
+        }
+      }
+      const domain = inDirectory(file, 'server/modules');
+      if (target && domain && inDirectory(target, 'server/http'))
+        errors.push(`${location}: server domain modules cannot import HTTP adapters.`);
+      if (
+        target &&
+        (domain || inDirectory(file, 'server/http')) &&
+        (/^server\/(?:app|main)\.[cm]?[jt]s$/.test(target) || inDirectory(target, 'server/runtime'))
+      )
+        errors.push(`${location}: HTTP and domain modules cannot import runtime composition.`);
+      if (
+        (isFrontend(file) || inDirectory(file, 'shared')) &&
+        !isTest(file) &&
+        runtimeModule(specifier.replace(/[?#].*$/, ''))
+      )
+        errors.push(`${location}: frontend/shared cannot import Node or Electron runtime modules.`);
+      if (
+        isFrontend(file) &&
+        target &&
+        (inDirectory(target, 'desktop') || inDirectory(target, 'server'))
+      )
+        errors.push(
+          `${location}: frontend cannot import desktop/server implementations; use shared contracts.`,
+        );
+      if (
+        inDirectory(file, 'shared') &&
+        target &&
+        (isFrontend(target) || inDirectory(target, 'desktop') || inDirectory(target, 'server'))
+      )
+        errors.push(`${location}: shared cannot import application implementations.`);
+      if (
+        inDirectory(file, 'desktop') &&
+        target &&
+        (inDirectory(target, 'server') || isFrontend(target))
+      )
+        errors.push(
+          `${location}: desktop cannot import runtime/frontend implementations; use shared contracts.`,
+        );
+      if (
+        target &&
+        isHost(target) &&
+        !isHost(file) &&
+        file !== 'desktop/main.mts' &&
+        !inDirectory(file, 'desktop/bootstrap')
+      )
+        errors.push(
+          `${location}: private desktop/host modules are only exposed to desktop/main.mts and desktop/bootstrap/.`,
+        );
+      if (scope && target && !isTest(target) && inDirectory(target, scope)) {
+        graphs.get(scope)?.get(file)?.add(target);
+      }
+    }
+  }
+
+  for (const [scope, graph] of graphs) {
+    const visited = new Set<string>();
+    const active = new Set<string>();
+    const stack: string[] = [];
+    const visit = (file: string): void => {
+      if (active.has(file)) {
+        errors.push(
+          `${scope} dependency cycle: ${[...stack.slice(stack.indexOf(file)), file].join(' -> ')}`,
+        );
+        return;
+      }
+      if (visited.has(file)) return;
+      active.add(file);
+      stack.push(file);
+      for (const target of graph.get(file) ?? []) visit(target);
+      stack.pop();
+      active.delete(file);
+      visited.add(file);
+    };
+    for (const file of graph.keys()) visit(file);
+  }
+  return errors;
+}

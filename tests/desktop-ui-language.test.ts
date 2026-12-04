@@ -12,13 +12,13 @@ import {
   desktopUiLanguageFilename,
   DesktopUiLanguagePreferences,
   loadDesktopUiLanguage,
-} from '../desktop/host/ui-language.mjs';
+} from '../desktop/host/preferences/language.mjs';
 import {
   desktopUiLanguageGetSchema,
   desktopUiLanguagePreferenceSchema,
   desktopUiLanguageResultSchema,
   desktopUiLanguageSetSchema,
-} from '../shared/desktop-ui-language.js';
+} from '../shared/desktop/ui-language.js';
 import type { UiLocale } from '../shared/i18n/locale.js';
 import {
   asDesktopHostError,

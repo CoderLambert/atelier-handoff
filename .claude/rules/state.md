@@ -6,8 +6,8 @@ paths:
   - "frontend/src/features/chat/**/*"
   - "server/store.ts"
   - "server/app.ts"
-  - "server/permissions.ts"
-  - "server/agent.ts"
+  - "server/infra/agent/permissions.ts"
+  - "server/infra/agent/agent.ts"
   - "server/modules/**/*"
   - "shared/**/*.ts"
 ---

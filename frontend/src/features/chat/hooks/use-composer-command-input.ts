@@ -4,7 +4,7 @@
  * @updated 2026-11-30T03:27:00+08:00
  */
 import { useState } from 'react';
-import { isTransientCommandText, parsePlanCommand } from '../session-command-model';
+import { isTransientCommandText, parsePlanCommand } from '../commands/model';
 
 export function useComposerCommandInput(
   getDraftText: () => string,

@@ -10,7 +10,7 @@ import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import {
   defaultDesktopUiNotifications,
   desktopUiNotificationChannels,
-} from '../shared/desktop-ui-notifications.js';
+} from '../shared/desktop/ui-notifications.js';
 import { createDesktopRpcBridge } from '../shared/desktop-rpc/bridge.js';
 import { uiNotificationsRpcContract } from '../shared/desktop-rpc/ui-notifications.js';
 import {
@@ -27,8 +27,8 @@ import {
   uiLanguageRpcContract,
   uiThemeRpcContract,
 } from '../shared/desktop-rpc/index.js';
-import { desktopFilesChannels } from '../shared/desktop-files.js';
-import { bindRpcProcedures, type TrustedRpcIpcAdapter } from '../desktop/host/rpc-core.mjs';
+import { desktopFilesChannels } from '../shared/desktop/files.js';
+import { bindRpcProcedures, type TrustedRpcIpcAdapter } from '../desktop/host/rpc/core.mjs';
 import { desktopI18n, desktopT } from '../desktop/host/i18n.mjs';
 
 type Connection = { origin: string; id: number };

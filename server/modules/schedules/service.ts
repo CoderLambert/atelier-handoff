@@ -18,7 +18,7 @@ import {
   type ScheduledTaskRun,
   type ScheduleStatus,
 } from '../../../shared/schedules.js';
-import type { AgentProfiles } from '../../agent-profiles.js';
+import type { AgentProfiles } from '../../infra/agent/profiles.js';
 import type { Store } from '../../store.js';
 import type { ConsumerScopeStore } from '../runs/consumer-scope.js';
 import { nextScheduleRevision } from './revision.js';

@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Update } from 'grammy/types';
 import { ChannelServerClient } from '../desktop/channels/server-client.mjs';
 import { runTelegramPolling } from '../desktop/channels/telegram/durable-polling.mjs';
-import { TelegramAdapter } from '../desktop/channels/telegram/telegram-adapter.mjs';
+import { TelegramAdapter } from '../desktop/channels/telegram/adapter.mjs';
 import {
   telegramControlFinishSchema,
   telegramControlSchema,

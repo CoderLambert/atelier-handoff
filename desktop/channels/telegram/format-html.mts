@@ -243,9 +243,11 @@ function renderBlocks(tokens: Token[]): string {
       case 'fence':
       case 'code_block': {
         const rawCode = token.content.endsWith('\n') ? token.content.slice(0, -1) : token.content;
-        const lang = token.type === 'fence' ? token.info.trim().split(/\s+/)[0] ?? '' : '';
+        const lang = token.type === 'fence' ? (token.info.trim().split(/\s+/)[0] ?? '') : '';
         const safeLang = /^[a-zA-Z0-9_+#.-]+$/.test(lang) ? lang : '';
-        const openTag = safeLang ? `<pre><code class="language-${escapeAttr(safeLang)}">` : '<pre><code>';
+        const openTag = safeLang
+          ? `<pre><code class="language-${escapeAttr(safeLang)}">`
+          : '<pre><code>';
         emit(`${openTag}${escapeHtml(rawCode)}</code></pre>\n\n`);
         break;
       }
@@ -268,7 +270,10 @@ function renderBlocks(tokens: Token[]): string {
     }
   }
 
-  return parts.join('').replace(/\n{3,}/g, '\n\n').trim();
+  return parts
+    .join('')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 export function formatTelegramHtml(markdown: string): string {

@@ -14,8 +14,8 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { createApp } from '../server/app.js';
-import { desktopPairingHeader } from '../shared/desktop-host.js';
-import { acceptanceReceipt } from '../shared/run-acceptance.js';
+import { desktopPairingHeader } from '../shared/desktop/host.js';
+import { acceptanceReceipt } from '../shared/run/acceptance.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 
 const planName = 'mcp__atelier__update_plan';

@@ -11,9 +11,9 @@ import { Activity, Download, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useRunTrace } from '@/use-query/runs/use-run-trace';
-import { runModeLabel } from '@/features/chat/run-mode';
+import { runModeLabel } from '@/features/chat/run/mode';
 import { SubagentProgress, groupRunWork } from './subagent-progress';
-import { ToolDetail, ToolDetailBody, toolCallSummary } from './tool-detail';
+import { ToolDetail, ToolDetailBody, toolCallSummary } from './tools/detail';
 import { RunInspectorDialogs } from './run-inspector-dialogs';
 import { RequestTimings } from './request-timings';
 import {

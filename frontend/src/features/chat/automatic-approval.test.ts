@@ -25,7 +25,7 @@ import {
   type SessionMessageBody,
 } from '@/use-query/sessions/use-send-session-message';
 import { permissionSchema } from '@/use-query/permissions/use-permission';
-import { composerMode, withComposerMode, parseSearchChargeLimit, runModeLabel } from './run-mode';
+import { composerMode, withComposerMode, parseSearchChargeLimit, runModeLabel } from './run/mode';
 
 function result(sessionId: string): { run: Run } {
   return {
@@ -496,7 +496,7 @@ test(
       import React, {useState} from 'react';
       import {createRoot} from 'react-dom/client';
       import {ComposerModeSelector} from '@/features/chat/mode-selector';
-      import {composerMode,withComposerMode} from '@/features/chat/run-mode';
+      import {composerMode,withComposerMode} from '@/features/chat/run/mode';
       function App() {
         const [draft,setDraft]=useState({text:'',contextPaths:[],attachmentIds:[],mode:'edit',executionPreference:'native-v1'});
         const [available,setAvailable]=useState(true);

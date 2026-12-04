@@ -5,7 +5,7 @@
  */
 import { useMutation } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import { desktopFilesBridge } from '@/desktop-files';
+import { resolveDesktopFilesBridge as desktopFilesBridge } from '@/desktop-rpc/files';
 import { projectKeys } from './keys';
 
 export function usePickProjectDirectory() {

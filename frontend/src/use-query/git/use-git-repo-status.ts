@@ -4,8 +4,8 @@
  * @updated 2026-11-26T21:32:56+08:00
  */
 import { useQuery } from '@tanstack/react-query';
-import { desktopGitBridge } from '@/desktop-git';
-import type { GitRepoStatus } from '@shared/desktop-git';
+import { resolveDesktopGitBridge as desktopGitBridge } from '@/desktop-rpc/git';
+import type { GitRepoStatus } from '@shared/desktop/git';
 import { gitKeys } from './keys';
 
 export function useGitRepoStatus(projectId: string, cwd?: string) {

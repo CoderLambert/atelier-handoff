@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import { AppError, emptyDraft, now } from '../shared/types.js';
 import { createSessionDeletion } from '../server/modules/sessions/deletion.js';
 import type { SessionDeletionParticipant } from '../server/modules/sessions/deletion-types.js';
-import { FileRecords } from '../server/artifacts.js';
+import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
 
 const isError = (code: string) => (error: unknown) =>

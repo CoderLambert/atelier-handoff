@@ -8,7 +8,7 @@ import { realpath } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { channelAssistantProjectId } from '../../../shared/channels.js';
 import { AppError, now } from '../../../shared/errors.js';
-import { authorizeRoot, inside } from '../../files.js';
+import { authorizeRoot, inside } from '../../infra/attachments/files.js';
 import type { Store } from '../../store.js';
 import { LocalGit } from '../git/git-cli.js';
 import { branchFor } from './branch.js';

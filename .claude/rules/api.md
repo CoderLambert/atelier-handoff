@@ -19,7 +19,7 @@ paths:
 
 - 页面或组件只调用具名领域 hook，读取数据和 pending/error 状态，绑定语义化动作，负责展示与局部交互。组件内不得 `fetch`、调用 `api()`、组装 API 路径、声明 `queryFn` / `mutationFn`，也不得以 `useEffect` 实现请求。不要用 `useApi(url, method)` 或 `useResource<T>(path)` 把接口定义重新推给组件。
 - 多 API 编排、保存草稿/重试、取消、联动选择、跨会话切换等逻辑放到 `features/<领域>/hooks/use-<用例>.ts`；由用例 hook 组合上面的 API hooks。纯转换或校验写成可独立测试的函数。单个输入焦点、展开开关等简单视图状态由组件持有。
-- `scripts/query-legacy.json` 已清零，不得新增豁免条目；所有前端服务端读写均通过 `use-query/<领域>/` 完成，由 `npm run check:query` 门禁强制检查。评审时给出操作文件、所有消费者和实际失效范围。
+- `scripts/checks/query-legacy.json` 已清零，不得新增豁免条目；所有前端服务端读写均通过 `use-query/<领域>/` 完成，由 `npm run check:query` 门禁强制检查。评审时给出操作文件、所有消费者和实际失效范围。
 
 ## 服务端与验证
 

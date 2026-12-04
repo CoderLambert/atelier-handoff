@@ -14,13 +14,13 @@ import type { Project } from '../../../shared/types.js';
 import {
   prepareCommitPlanDraft,
   type CommitPlanDraftDependencies,
-} from '../../modules/git/commit-plan-draft.js';
+} from '../../modules/git/commit-plan/draft.js';
 import {
   executeWorktreeCommitPlan,
   previewWorktreeCommitPlan,
   resolveWorktreeCommitPlan,
   type CommitPlanStore,
-} from '../../modules/git/commit-plan-operations.js';
+} from '../../modules/git/commit-plan/operations.js';
 import type { DevelopmentWorktrees } from '../../modules/git/development-worktrees.js';
 import { body } from '../body.js';
 import { json } from '../response.js';

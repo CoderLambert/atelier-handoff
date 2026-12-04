@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyCommitRevision } from '../server/modules/git/commit-plan-revision.js';
+import { applyCommitRevision } from '../server/modules/git/commit-plan/revision.js';
 
 const first = '11111111-1111-4111-8111-111111111111';
 const second = '22222222-2222-4222-8222-222222222222';

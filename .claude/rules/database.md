@@ -35,4 +35,4 @@ paths:
 4. 新迁移需同时覆盖空库和受支持旧库。在副本上检查行数、关系、旧顺序、索引与中断恢复。生产启动只执行发行包内固定且已评审的迁移。升级先做一致性备份，保留恢复路径。运行时依赖与迁移资源进入许可证和打包清单，开发工具留在构建环境。
 5. 新仓储或状态转换使用临时 SQLite 验证成功、冲突、重复和回滚。只对查询热点检查 `EXPLAIN QUERY PLAN`。生产日志记录操作名、耗时和错误码，省略绑定值、消息、令牌和附件内容。
 
-运行 `npm run check:architecture` 检查新增数据库依赖和 SQL 字面量。历史清单按路径、语句指纹及次数冻结。迁走旧语句时删减对应条目。逐项检查报告出的新增位置。`scripts/database-legacy.json` 只减不增。新增的必要特例在 `scripts/database-exceptions.json` 单独登记 `file`、`key`、`decision`、`test`，关联决策记录和真实 SQLite 用例。评审同时核对例外内容和两项依据。静态检查覆盖生产源码中的常见直接调用，脚本、迁移内容以及动态构造仍需代码评审。
+运行 `npm run check:architecture` 检查新增数据库依赖和 SQL 字面量。历史清单按路径、语句指纹及次数冻结。迁走旧语句时删减对应条目。逐项检查报告出的新增位置。`scripts/checks/database-legacy.json` 只减不增。新增的必要特例在 `scripts/checks/database-exceptions.json` 单独登记 `file`、`key`、`decision`、`test`，关联决策记录和真实 SQLite 用例。评审同时核对例外内容和两项依据。静态检查覆盖生产源码中的常见直接调用，脚本、迁移内容以及动态构造仍需代码评审。

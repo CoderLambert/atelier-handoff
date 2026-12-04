@@ -4,7 +4,7 @@
  * @updated 2026-11-26T22:26:22+08:00
  */
 import { z } from 'zod';
-import { uiThemeSchema, type UiTheme } from '../../../shared/desktop-ui-theme.js';
+import { uiThemeSchema, type UiTheme } from '../../../shared/desktop/ui-theme.js';
 import {
   gitMultiCommitPreferences,
   type GitMultiCommitPreferences,

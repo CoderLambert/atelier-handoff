@@ -5,9 +5,9 @@
  */
 import { isDocumentAttachmentMime } from '../../../shared/document-attachments.js';
 import { AppError } from '../../../shared/errors.js';
-import type { AttachmentImages } from '../../agent.js';
-import type { FileRecords } from '../../artifacts.js';
-import { readProjectText } from '../../files.js';
+import type { AttachmentImages } from '../../infra/agent/agent.js';
+import type { FileRecords } from '../../infra/attachments/artifacts.js';
+import { readProjectText } from '../../infra/attachments/files.js';
 
 export async function loadMessageContext({
   files,

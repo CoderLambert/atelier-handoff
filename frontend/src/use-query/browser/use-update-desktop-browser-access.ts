@@ -8,7 +8,7 @@ import {
   desktopBrowserAccessStateSchema,
   desktopBrowserAccessUpdateSchema,
   type DesktopBrowserAccessUpdate,
-} from '@shared/desktop-browser';
+} from '@shared/desktop/browser';
 import { api } from '@/api/client';
 import { browserKeys } from './keys';
 

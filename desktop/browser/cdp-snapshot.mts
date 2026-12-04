@@ -4,7 +4,7 @@
  * @updated 2026-11-27T23:30:00+08:00
  */
 import { z } from 'zod';
-import type { DesktopBrowserSnapshotFind } from '../../shared/desktop-browser.js';
+import type { DesktopBrowserSnapshotFind } from '../../shared/desktop/browser.js';
 
 export interface BrowserRefTarget {
   readonly id: number;

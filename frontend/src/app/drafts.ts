@@ -20,9 +20,9 @@ import {
   leadingSlashSelection,
   matchComposerReferences,
 } from '@shared/composer-references';
-import { appendInlineQuote } from '@/features/chat/composer-policy';
-import { draftSelectionLimit } from '@/features/extensions/inheritance-model';
-import { parseSearchChargeLimit } from '@/features/chat/run-mode';
+import { appendInlineQuote } from '@/features/chat/composer/policy';
+import { draftSelectionLimit } from '@/features/extensions/inheritance/model';
+import { parseSearchChargeLimit } from '@/features/chat/run/mode';
 import { getTranslator } from '@/i18n';
 import type {
   SendSessionMessage,

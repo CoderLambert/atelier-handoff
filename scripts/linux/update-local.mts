@@ -9,15 +9,15 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
-import { candidateFor, exec, sourceSelection } from './local-update-build.mjs';
-import { loadLocalUpdateConfig, localUpdateOptions } from './local-update-config.mjs';
+import { candidateFor, exec, sourceSelection } from './local-update/build.mjs';
+import { loadLocalUpdateConfig, localUpdateOptions } from './local-update/config.mjs';
 import {
   statIfPresent,
   digest,
   privateDirectory,
   readJson,
   writeState,
-} from './local-update-files.mjs';
+} from './local-update/files.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const { values } = parseArgs({
@@ -138,7 +138,7 @@ async function main() {
     const job = await mkdtemp(join(metadata, 'apply-'));
     const worker = join(job, 'apply.mjs');
     await build({
-      entryPoints: [join(root, 'scripts/linux/local-update-apply.mts')],
+      entryPoints: [join(root, 'scripts/linux/local-update/apply.mts')],
       outfile: worker,
       bundle: true,
       platform: 'node',

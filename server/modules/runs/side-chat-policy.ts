@@ -4,7 +4,7 @@
  * @updated 2026-12-01T01:18:00-06:00
  */
 import { AppError, type AppConfig, type Run, type Session } from '../../../shared/types.js';
-import { runScopeKey, type RunScope } from '../../../shared/run-scope.js';
+import { runScopeKey, type RunScope } from '../../../shared/run/scope.js';
 import { requireConsumerWorkspace } from './consumer-scope.js';
 import type { SideChatRecord } from '../../../shared/side-chat.js';
 import { resolveEffectiveModelRoute } from '../providers/resolver.js';

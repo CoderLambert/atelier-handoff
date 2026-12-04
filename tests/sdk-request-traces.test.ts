@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openSdkRequestTraces } from '../server/sdk-request-traces.js';
+import { openSdkRequestTraces } from '../server/infra/agent/sdk-request-traces.js';
 
 test('SDK trace receiver authenticates bounded loopback requests and projects timing only', async () => {
   const receiver = await openSdkRequestTraces();

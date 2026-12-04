@@ -13,9 +13,9 @@ import { access, lstat, mkdir, readFile, readdir, readlink, rm, writeFile } from
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Browser, Page } from 'playwright-core';
-import type { DesktopBrowserBridge } from '../../shared/desktop-browser.js';
+import type { DesktopBrowserBridge } from '../../shared/desktop/browser.js';
 import type { Store } from '../../server/store.js';
-import type { FileRecords } from '../../server/artifacts.js';
+import type { FileRecords } from '../../server/infra/attachments/artifacts.js';
 type Chromium = typeof import('playwright-core').chromium;
 import {
   prepareWaylandRuntimeLink,
@@ -1799,7 +1799,7 @@ async function seedPdf(directory: string, runId: string): Promise<string> {
   );
   const filesModule = record(
     (await import(
-      pathToFileURL('/opt/atelier/resources/runtime/server/artifacts.js').href
+      pathToFileURL('/opt/atelier/resources/runtime/server/infra/attachments/artifacts.js').href
     )) as unknown,
   );
   assert.equal(typeof storeModule.Store, 'function');

@@ -6,7 +6,7 @@
 import type {
   DesktopBrowserExtensionRequest,
   DesktopBrowserExtensionState,
-} from '@shared/desktop-browser-extension';
+} from '@shared/desktop/browser-extension';
 import { callDesktopRpc, isDesktopRpcAvailable } from './client';
 
 function legacyBridge() {

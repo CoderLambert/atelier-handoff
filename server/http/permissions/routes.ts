@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { AppError } from '../../../shared/errors.js';
-import type { PermissionService } from '../../permissions.js';
+import type { PermissionService } from '../../infra/agent/permissions.js';
 import type { Store } from '../../store.js';
 import { body } from '../body.js';
 import { json } from '../response.js';

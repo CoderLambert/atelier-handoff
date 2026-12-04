@@ -4,7 +4,7 @@
  * @updated 2026-11-27T13:48:00+08:00
  */
 import type { ComponentProps } from 'react';
-import { ScheduleInspectorPanel } from '@/features/schedules/schedule-panel';
+import { ScheduleInspectorPanel } from '@/features/schedules/panel';
 import type { PanelInstance, PanelViewProps, ProjectPanelTarget } from '@/panel-sdk';
 
 export interface SchedulePanelProps extends PanelViewProps<

@@ -1,3 +1,8 @@
+/**
+ * @file 验证会话删除预览、二次确认、清理追踪与多窗口 SSE 同步流程。
+ * @implementation 覆盖删除状态缓存失效及浏览器端双窗口交互回归测试。
+ * @updated 2026-12-03T23:32:00-06:00
+ */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
@@ -106,7 +111,7 @@ test(
         import React, { useRef, useState } from 'react';
         import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-        import { SessionManagementController } from '@/app/session-management-controller';
+        import { SessionManagementController } from '@/app/session/management-controller';
         import { SideChatThreadSettings } from '@/features/side-chat/side-chat-thread-settings';
         import { SessionDeletionStatusIndicator } from '@/features/session-deletion/session-deletion-status-indicator';
         import { useSessionDeletionNavigation } from '@/features/session-deletion/hooks/use-session-deletion-navigation';

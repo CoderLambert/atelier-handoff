@@ -22,8 +22,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { FileRecords } from '../server/artifacts.js';
-import { fingerprint } from '../server/files.js';
+import { FileRecords } from '../server/infra/attachments/artifacts.js';
+import { fingerprint } from '../server/infra/attachments/files.js';
 import {
   assertAcceptancePublication,
   checkRunAcceptance,

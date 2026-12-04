@@ -11,8 +11,8 @@ import {
   recentConversationContext,
   sessionCheckpointByteLimit,
   sessionRecoveryContext,
-} from '../server/session-checkpoint.js';
-import { canReadToolOutput } from '../server/tool-output-context.js';
+} from '../server/modules/sessions/checkpoint.js';
+import { canReadToolOutput } from '../server/infra/tools/output-context.js';
 
 const stamp = '2026-11-22T00:00:00.000Z';
 function task(id: string, prompt: string, patch: Partial<Run> = {}): Run {

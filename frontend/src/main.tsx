@@ -10,7 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LazyMotion, MotionConfig } from 'motion/react';
 import { store } from './app/store';
 import { RouterProvider } from '@tanstack/react-router';
-import { workspaceRouter } from './app/workspace-router';
+import { workspaceRouter } from './app/workspace/router';
 import { initializeUiLanguage } from './i18n';
 import { initializeUiTheme, initializeUiThemeSync } from './theme';
 import { initializeUiNotifications, initializeUiNotificationsSync } from './notifications';

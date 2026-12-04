@@ -4,7 +4,7 @@
  * @updated 2026-11-30T04:01:45+08:00
  */
 import { activeStatuses, now, type Run } from '../../../shared/types.js';
-import type { Runner } from '../../agent.js';
+import type { Runner } from '../../infra/agent/agent.js';
 import type { Store } from '../../store.js';
 import { endLivePlan } from './live-plan-review.js';
 

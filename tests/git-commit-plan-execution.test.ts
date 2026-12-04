@@ -11,16 +11,16 @@ import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { CommitJournal } from '../server/modules/git/commit-journal.js';
-import { compileCommitPlan } from '../server/modules/git/commit-plan-compiler.js';
+import { compileCommitPlan } from '../server/modules/git/commit-plan/compiler.js';
 import {
   executeCommitPlan,
   type CommitPlanExecutionCheckpoint,
   type CommitPlanExecutionCoordinator,
-} from '../server/modules/git/commit-plan-execution.js';
+} from '../server/modules/git/commit-plan/execution.js';
 import {
   readCommitPlanSnapshot,
   type GitCommitPlanSnapshot,
-} from '../server/modules/git/commit-plan-snapshot.js';
+} from '../server/modules/git/commit-plan/snapshot.js';
 import { LocalGit } from '../server/modules/git/git-cli.js';
 
 // This helper is exclusively called with fixture paths created by mkdtemp below.
@@ -428,7 +428,7 @@ test('real process SIGKILL between reference and index publication leaves durabl
     const script = `
     import {LocalGit} from ${JSON.stringify(imports('git-cli'))};
     import {CommitJournal} from ${JSON.stringify(imports('commit-journal'))};
-    import {executeCommitPlan} from ${JSON.stringify(imports('commit-plan-execution'))};
+    import {executeCommitPlan} from ${JSON.stringify(imports('commit-plan/execution'))};
     const [repo,data,operationId,snapshot,compilation] = process.argv.slice(1);
     const journal = new CommitJournal(data);
     const coordinator = {read:id=>journal.read(id),unfinished:()=>journal.pending(),prepare:i=>journal.prepare(i),transition:i=>journal.transition(i)};

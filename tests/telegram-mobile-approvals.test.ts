@@ -14,7 +14,7 @@ import {
   mobileApprovalCommand,
   mobileApprovalSummary,
 } from '../server/modules/channels/mobile-approvals.js';
-import { createTelegramOutbox } from '../server/modules/channels/telegram-outbox.js';
+import { createTelegramOutbox } from '../server/modules/channels/telegram/outbox.js';
 import { Store } from '../server/store.js';
 
 test('phone approval displays only complete supported literal commands', () => {

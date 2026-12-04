@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkCatalog, scanI18nSource } from '../scripts/check-i18n.mjs';
+import { checkCatalog, scanI18nSource } from '../scripts/checks/i18n.mjs';
 import { createUiI18n } from '../shared/i18n/index.js';
 import { resolveUiLocale } from '../shared/i18n/locale.js';
 

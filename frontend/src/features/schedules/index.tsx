@@ -42,11 +42,11 @@ import { useScheduleRuns } from '@/use-query/schedules/use-schedule-runs';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
 import { useUpdateSchedule } from '@/use-query/schedules/use-update-schedule';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
-import { formatScheduleSummary } from './schedule-card';
-import { ScheduleForm } from './schedule-form';
-import { ScheduleHistory } from './schedule-history';
-import { ScheduleTriggerSection } from './schedule-trigger-section';
-import { ScriptScheduleForm } from './script-schedule-form';
+import { formatScheduleSummary } from './card';
+import { ScheduleForm } from './form';
+import { ScheduleHistory } from './history';
+import { ScheduleTriggerSection } from './trigger-section';
+import { ScriptScheduleForm } from './script-form';
 import './schedules.css';
 
 const ALL_PROJECTS = '__all__';

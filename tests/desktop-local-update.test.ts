@@ -10,11 +10,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
-import { bindLocalUpdate } from '../desktop/host/local-update.mjs';
-import { localUpdateSocketName } from '../shared/desktop-local-update.js';
-import { loadLocalUpdateConfig, localUpdateOptions } from '../scripts/linux/local-update-config.mjs';
-import { digest, statIfPresent, switchRelease, verifyCandidate, writeState } from '../scripts/linux/local-update-files.mjs';
-import { backupDatabase, checkPreserved, controlDesktop } from '../scripts/linux/local-update-runtime.mjs';
+import { bindLocalUpdate } from '../desktop/host/lifecycle/local-update.mjs';
+import { localUpdateSocketName } from '../shared/desktop/local-update.js';
+import { loadLocalUpdateConfig, localUpdateOptions } from '../scripts/linux/local-update/config.mjs';
+import { digest, statIfPresent, switchRelease, verifyCandidate, writeState } from '../scripts/linux/local-update/files.mjs';
+import { backupDatabase, checkPreserved, controlDesktop } from '../scripts/linux/local-update/runtime.mjs';
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'at-update-'));

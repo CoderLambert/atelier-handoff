@@ -6,15 +6,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ToolCall } from '../shared/types.js';
-import { NativeBashTasks } from '../server/native-bash.js';
+import { NativeBashTasks } from '../server/infra/agent/native-bash.js';
 import { SdkTaskCoordinator } from '../server/modules/runs/sdk-task-coordinator.js';
 import { ProjectWrites, ToolInvocationGate } from '../server/modules/runs/tool-invocation-gate.js';
-import { SubagentRun } from '../server/subagent-run.js';
+import { SubagentRun } from '../server/infra/agent/subagent-run.js';
 import {
   checkpointReference,
   checkpointToolRecord,
   checkpointUserExcerpt,
-} from '../server/tool-evidence.js';
+} from '../server/infra/tools/evidence.js';
 
 const run = { id: 'run-1', sessionId: 'session-1' };
 const sdkSessionId = 'sdk-session-1';

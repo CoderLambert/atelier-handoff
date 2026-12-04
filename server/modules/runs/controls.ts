@@ -5,7 +5,7 @@
  */
 import type { BashControl } from '../../../shared/bash-execution.js';
 import { AppError, activeStatuses, type Run } from '../../../shared/types.js';
-import type { Runner } from '../../agent.js';
+import type { Runner } from '../../infra/agent/agent.js';
 import type { Store } from '../../store.js';
 import type { StartRun } from './create-run.js';
 

@@ -9,8 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { rtkLauncher } from '../shared/builtin-rtk.js';
-import { builtinRtkAvailable } from '../server/builtin-rtk.js';
-import { planBuiltinRtkCommand } from '../server/rtk-rewrite.js';
+import { builtinRtkAvailable } from '../server/infra/rtk/builtin.js';
+import { planBuiltinRtkCommand } from '../server/infra/rtk/rewrite.js';
 
 test(
   'the shipped RTK supplies command families and preserves shell/data boundaries',

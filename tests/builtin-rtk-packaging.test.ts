@@ -25,7 +25,7 @@ import test from 'node:test';
 import { z } from 'zod';
 import { build } from 'esbuild';
 import { clearRtkEnvironment, rtkLauncher, rtkRelease } from '../shared/builtin-rtk.js';
-import { RuntimeSupervisor } from '../desktop/host/runtime.mjs';
+import { RuntimeSupervisor } from '../desktop/host/lifecycle/runtime.mjs';
 import {
   prepareRtkRelease,
   rtkArchiveCachePath,

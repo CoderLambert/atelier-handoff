@@ -9,13 +9,13 @@ import { clearRtkEnvironment } from '../shared/builtin-rtk.js';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { acquireDataOwner, DataOwnerError } from './data-owner.js';
-import { desktopBrowserEnabled } from './desktop-browser.js';
-import { receiveDesktopHost, sendDesktopHost } from './desktop-host.js';
+import { desktopBrowserEnabled } from './infra/desktop/browser.js';
+import { receiveDesktopHost, sendDesktopHost } from './infra/desktop/host.js';
 import {
   developmentRestartProbe,
   developmentRestartResult,
-} from '../shared/desktop-development-restart.js';
-import { desktopHostDeadlines, desktopHostSystemResumeSchema } from '../shared/desktop-host.js';
+} from '../shared/desktop/development-restart.js';
+import { desktopHostDeadlines, desktopHostSystemResumeSchema } from '../shared/desktop/host.js';
 
 // Startup argv is supplied by the private desktop supervisor. Environment files
 // and inherited shell variables cannot select RTK resources or its writable state.

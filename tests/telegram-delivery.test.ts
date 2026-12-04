@@ -10,7 +10,7 @@ import { ChannelRuntimeError } from '../desktop/channels/runtime-error.mjs';
 import {
   runTelegramDelivery,
   type TelegramDeliveryClient,
-} from '../desktop/channels/telegram-delivery.mjs';
+} from '../desktop/channels/telegram/delivery.mjs';
 import {
   telegramDeliveryResultSchema,
   type TelegramDeliveryOffer,

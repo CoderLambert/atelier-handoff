@@ -8,17 +8,22 @@ import { mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { createBrowserController } from '../../desktop/browser/controller.mjs';
-import { createNativeFileActions } from '../../desktop/host/files.mjs';
-import { bindDesktopGit } from '../../desktop/host/git-ipc.mjs';
+import { createNativeFileActions } from '../../desktop/host/files/ipc.mjs';
+import { bindDesktopGit } from '../../desktop/host/git/ipc.mjs';
 import { desktopI18n } from '../../desktop/host/i18n.mjs';
-import { RuntimeSupervisor } from '../../desktop/host/runtime.mjs';
-import { bindUiLanguage } from '../../desktop/host/ui-language-ipc.mjs';
-import { DesktopUiLanguagePreferences } from '../../desktop/host/ui-language.mjs';
-import { bindUiNotifications } from '../../desktop/host/ui-notifications-ipc.mjs';
-import { DesktopUiNotificationsPreferences } from '../../desktop/host/ui-notifications.mjs';
-import { bindUiTheme } from '../../desktop/host/ui-theme-ipc.mjs';
-import { DesktopUiThemePreferences } from '../../desktop/host/ui-theme.mjs';
-import { bindPairing, createWindow, focusWindow, loadWindow } from '../../desktop/host/window.mjs';
+import { RuntimeSupervisor } from '../../desktop/host/lifecycle/runtime.mjs';
+import { bindUiLanguage } from '../../desktop/host/preferences/language-ipc.mjs';
+import { DesktopUiLanguagePreferences } from '../../desktop/host/preferences/language.mjs';
+import { bindUiNotifications } from '../../desktop/host/preferences/notifications-ipc.mjs';
+import { DesktopUiNotificationsPreferences } from '../../desktop/host/preferences/notifications.mjs';
+import { bindUiTheme } from '../../desktop/host/preferences/theme-ipc.mjs';
+import { DesktopUiThemePreferences } from '../../desktop/host/preferences/theme.mjs';
+import {
+  bindPairing,
+  createWindow,
+  focusWindow,
+  loadWindow,
+} from '../../desktop/host/lifecycle/window.mjs';
 import { createDesktopShortcuts } from '../../desktop/shortcuts.mjs';
 import {
   desktopBrowserCallSchema,
@@ -26,7 +31,7 @@ import {
   desktopBrowserErrorCodeSchema,
   desktopBrowserProtocolVersion,
   desktopBrowserResultSchema,
-} from '../../shared/desktop-browser.js';
+} from '../../shared/desktop/browser.js';
 import { AppError } from '../../shared/types.js';
 
 const root = process.cwd();

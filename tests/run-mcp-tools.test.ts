@@ -6,10 +6,10 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import test from 'node:test';
-import type { EnabledMcp } from '../server/extensions.js';
+import type { EnabledMcp } from '../server/infra/skills/extensions.js';
 import { invokeCheckedMcp } from '../server/modules/runs/mcp-tools/checked-mcp.js';
 import { buildRunMcpTools, type RunMcpToolHost } from '../server/modules/runs/mcp-tools/index.js';
-import type { RequestedOperation } from '../server/permissions.js';
+import type { RequestedOperation } from '../server/infra/agent/permissions.js';
 import { AppError, type Extension, type Run, type SkillToolBinding } from '../shared/types.js';
 
 const args = { value: '广州' };

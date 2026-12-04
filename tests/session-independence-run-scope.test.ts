@@ -11,14 +11,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { channelAssistantProjectId } from '../shared/channels.js';
-import { desktopPairingHeader } from '../shared/desktop-host.js';
-import { resolveRunScope, runScopeKey, type RunScope } from '../shared/run-scope.js';
+import { desktopPairingHeader } from '../shared/desktop/host.js';
+import { resolveRunScope, runScopeKey, type RunScope } from '../shared/run/scope.js';
 import { emptyDraft, now, type Project, type Run, type Session } from '../shared/types.js';
 import { createApp } from '../server/app.js';
 import { buildRunMcpTools } from '../server/modules/runs/mcp-tools/index.js';
 import { buildRunSdkToolOptions } from '../server/modules/runs/sdk-tool-options.js';
-import { prepareSdkResume } from '../server/sdk-resume.js';
-import { recentConversationContext, sessionRecoveryContext } from '../server/session-checkpoint.js';
+import { prepareSdkResume } from '../server/infra/agent/sdk-resume.js';
+import { recentConversationContext, sessionRecoveryContext } from '../server/modules/sessions/checkpoint.js';
 import { Store } from '../server/store.js';
 
 function makeRun(

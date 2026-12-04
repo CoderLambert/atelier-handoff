@@ -4,10 +4,10 @@
  * @updated 2026-11-26T23:20:03+08:00
  */
 import type { Session } from '../../../shared/types.js';
-import type { AgentProfiles } from '../../agent-profiles.js';
-import type { ProjectExtensions } from '../../extensions.js';
-import { fingerprint } from '../../files.js';
-import type { SkillInheritance } from '../../skill-inheritance.js';
+import type { AgentProfiles } from '../../infra/agent/profiles.js';
+import type { ProjectExtensions } from '../../infra/skills/extensions.js';
+import { fingerprint } from '../../infra/attachments/files.js';
+import type { SkillInheritance } from '../../infra/skills/inheritance.js';
 
 export function createSkillScope({
   agents,

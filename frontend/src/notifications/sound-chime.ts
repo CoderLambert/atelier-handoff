@@ -3,7 +3,7 @@
  * @implementation 提供 Codex 纯净微音、双音和弦钟声、温润木琴、灵动水泡和极简短鸣等音效，零外部资源依赖。
  * @updated 2026-11-23T16:35:00+08:00
  */
-import type { SoundTheme } from '@shared/desktop-ui-notifications';
+import type { SoundTheme } from '@shared/desktop/ui-notifications';
 
 class SoundChimePlayer {
   private ctx: AudioContext | null = null;

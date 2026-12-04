@@ -8,7 +8,7 @@ import type { Draft, ExtensionSelection } from '@shared/types';
 import type { SessionSkillScope } from '@/use-query/skill-inheritance/keys';
 import { useSkillInheritance } from '@/use-query/skill-inheritance/use-skill-inheritance';
 import { useUpdateSkillInheritance } from '@/use-query/skill-inheritance/use-update-skill-inheritance';
-import { addDraftSkill, removeDraftSkill } from './inheritance-model';
+import { addDraftSkill, removeDraftSkill } from './inheritance/model';
 
 export function useSessionSkills({
   scope,

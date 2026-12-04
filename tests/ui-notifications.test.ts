@@ -18,12 +18,12 @@ import {
   desktopUiNotificationsSchema,
   desktopWindowFocusResultSchema,
   resolveDesktopUiNotifications,
-} from '../shared/desktop-ui-notifications.js';
+} from '../shared/desktop/ui-notifications.js';
 import {
   desktopUiNotificationsFilename,
   DesktopUiNotificationsPreferences,
   loadDesktopUiNotifications,
-} from '../desktop/host/ui-notifications.mjs';
+} from '../desktop/host/preferences/notifications.mjs';
 
 async function withProfile(run: (directory: string) => Promise<void>): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), 'atelier-ui-notifications-'));

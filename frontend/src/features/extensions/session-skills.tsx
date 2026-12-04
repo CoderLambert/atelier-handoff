@@ -23,14 +23,14 @@ import {
   SkillAvailabilityFeedback,
   SkillPolicySelect,
   skillSources,
-} from './inheritance-controls';
+} from './inheritance/controls';
 import {
   canRestrictSkill,
   isCurrentSkillSelection,
   recordedOnRun,
-} from './inheritance-model';
+} from './inheritance/model';
 import type { useSessionSkills } from './use-session-skills';
-import './inheritance.css';
+import './inheritance/inheritance.css';
 
 type SessionSkills = ReturnType<typeof useSessionSkills>;
 

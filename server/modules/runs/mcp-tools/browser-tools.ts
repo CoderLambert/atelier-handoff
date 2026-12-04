@@ -7,8 +7,8 @@ import type { z } from 'zod';
 import {
   desktopBrowserArgs,
   type DesktopBrowserToolName,
-} from '../../../../shared/desktop-browser.js';
-import { callDesktopBrowser } from '../../../desktop-browser.js';
+} from '../../../../shared/desktop/browser.js';
+import { callDesktopBrowser } from '../../../infra/desktop/browser.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
 export function registerBrowserTools(

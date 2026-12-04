@@ -13,11 +13,11 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ChannelServerClient } from '../desktop/channels/server-client.mjs';
 import { createApp } from '../server/app.js';
-import { createTelegramInbox } from '../server/modules/channels/telegram-inbox.js';
+import { createTelegramInbox } from '../server/modules/channels/telegram/inbox.js';
 import { createChannelSessionRouting } from '../server/modules/channels/session-routing.js';
 import { emptyDraft } from '../shared/types.js';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
-import { extendTelegramBatch } from '../server/modules/channels/telegram-text-batch.js';
+import { extendTelegramBatch } from '../server/modules/channels/telegram/text-batch.js';
 import { composerTextLimit } from '../shared/message-quotes.js';
 
 const scope = { senderId: '100', bindingId: 'binding', routeRevision: 'revision' };

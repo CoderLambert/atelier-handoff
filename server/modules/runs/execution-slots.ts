@@ -4,7 +4,7 @@
  * @updated 2026-11-30T14:25:00+08:00
  */
 import { z } from 'zod';
-import { resolveRunScope, type RunScope } from '../../../shared/run-scope.js';
+import { resolveRunScope, type RunScope } from '../../../shared/run/scope.js';
 import { resolveConsumerRunScope } from './consumer-scope.js';
 import { queuedIntent } from './message-input.js';
 import { AppError, type Session } from '../../../shared/types.js';

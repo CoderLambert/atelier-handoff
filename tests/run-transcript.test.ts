@@ -10,7 +10,7 @@ import type {
   SDKAssistantMessage,
   SDKPartialAssistantMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import { RunTranscript } from '../server/run-transcript.js';
+import { RunTranscript } from '../server/modules/runs/transcript.js';
 
 const sdkSessionId = randomUUID();
 const userA = randomUUID();

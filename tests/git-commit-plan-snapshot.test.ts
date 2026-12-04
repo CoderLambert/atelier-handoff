@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { applyPatch } from 'diff';
 import { AppError } from '../shared/types.js';
-import { MAX_TEXT } from '../server/files.js';
+import { MAX_TEXT } from '../server/infra/attachments/files.js';
 import { LocalGit } from '../server/modules/git/git-cli.js';
 import {
   gitCommitPlanSnapshotSchema,
@@ -32,7 +32,7 @@ import {
   type GitCommitPlanFileState,
   type GitCommitPlanSnapshot,
   type GitCommitPlanUnit,
-} from '../server/modules/git/commit-plan-snapshot.js';
+} from '../server/modules/git/commit-plan/snapshot.js';
 
 // Every writing command is rooted in this fixture's mkdtemp, never in the source repository.
 const git = (repo: string, ...args: string[]) =>

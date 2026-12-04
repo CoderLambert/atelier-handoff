@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { databaseSites, unexpectedSites } from '../scripts/check-database-boundaries.mjs';
+import { databaseSites, unexpectedSites } from '../scripts/checks/database-boundaries.mjs';
 
 const service = 'server/modules/sessions/get-session.ts';
 const repo = 'server/db/repositories/sessions.ts';

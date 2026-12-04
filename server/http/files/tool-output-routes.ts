@@ -6,7 +6,7 @@
 import { toolOutputFilename } from '../../../shared/tool-output-download.js';
 import { isReadImageOutput } from '../../../shared/tool-output-image.js';
 import { AppError } from '../../../shared/errors.js';
-import type { FileRecords } from '../../artifacts.js';
+import type { FileRecords } from '../../infra/attachments/artifacts.js';
 import type { Store } from '../../store.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

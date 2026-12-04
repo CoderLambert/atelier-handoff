@@ -4,7 +4,7 @@
  * @updated 2026-11-20T11:57:56+08:00
  */
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
-import { desktopBrowserAccessStateSchema } from '@shared/desktop-browser';
+import { desktopBrowserAccessStateSchema } from '@shared/desktop/browser';
 import { api } from '@/api/client';
 import { browserKeys } from './keys';
 

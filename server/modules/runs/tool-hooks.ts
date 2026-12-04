@@ -15,21 +15,21 @@ import {
   type Step,
   type ToolCall,
 } from '../../../shared/types.js';
-import type { FileRecords } from '../../artifacts.js';
-import { builtinRtkAvailable, publishBuiltinRtkPlan } from '../../builtin-rtk.js';
-import { readProjectText } from '../../files.js';
-import type { BashTaskReceipt, NativeBashTasks } from '../../native-bash.js';
-import { nativeWorkTools } from '../../native-harness.js';
-import { planBuiltinRtkCommand } from '../../rtk-rewrite.js';
-import type { RunSkill } from '../../run-skills.js';
+import type { FileRecords } from '../../infra/attachments/artifacts.js';
+import { builtinRtkAvailable, publishBuiltinRtkPlan } from '../../infra/rtk/builtin.js';
+import { readProjectText } from '../../infra/attachments/files.js';
+import type { BashTaskReceipt, NativeBashTasks } from '../../infra/agent/native-bash.js';
+import { nativeWorkTools } from '../../infra/agent/native-harness.js';
+import { planBuiltinRtkCommand } from '../../infra/rtk/rewrite.js';
+import type { RunSkill } from '../../infra/skills/run-skills.js';
 import type { Store } from '../../store.js';
-import type { SubagentRun } from '../../subagent-run.js';
+import type { SubagentRun } from '../../infra/agent/subagent-run.js';
 import {
   bashLogNotice,
   inlineOutputLimit,
   nativeOutputReplacement,
   outputPointer,
-} from '../../tool-output-context.js';
+} from '../../infra/tools/output-context.js';
 import type { LiveTurnCoordinator } from './live-turn-coordinator.js';
 import type { PlanProposalSdk } from './plan-proposal-sdk.js';
 import type { ParseMcpInput } from './mcp-tools/types.js';

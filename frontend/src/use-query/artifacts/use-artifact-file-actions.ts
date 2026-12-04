@@ -13,7 +13,7 @@ import {
 } from '@tanstack/react-query';
 import { AppError, type Artifact } from '@shared/types';
 import { translateError, useUiTranslation } from '@/i18n';
-import { desktopFilesBridge } from '@/desktop-files';
+import { resolveDesktopFilesBridge as desktopFilesBridge } from '@/desktop-rpc/files';
 import { artifactKeys } from './keys';
 
 type FileAction = 'save' | 'reveal';

@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createCodexModelCatalog } from '../server/codex-model-catalog.js';
+import { createCodexModelCatalog } from '../server/modules/gateway/codex-model-catalog.js';
 
 function appServer(handler: string) {
   return spawn(process.execPath, [

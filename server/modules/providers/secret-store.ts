@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { AppError } from '../../../shared/errors.js';
 import { providerEndpointIdSchema, type WebSearchSecretProvider } from '../../../shared/types.js';
-import { registerSecretSource } from '../../secret-redaction.js';
+import { registerSecretSource } from '../../infra/tools/secret-redaction.js';
 
 const secretsFileSchema = z.object({
   formatVersion: z.literal(1),

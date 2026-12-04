@@ -8,11 +8,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { buildHomeMenu, handleMenuAction, type MenuCommandStore } from '../desktop/channels/menu-commands.mjs';
+import {
+  buildHomeMenu,
+  handleMenuAction,
+  type MenuCommandStore,
+} from '../desktop/channels/telegram/menu-commands.mjs';
 import { SessionRouter } from '../desktop/channels/session-router.mjs';
 import { createRemoteRebuildController } from '../desktop/channels/remote-rebuild.mjs';
 import { formatTelegramHtml, hasRichMarkdown } from '../desktop/channels/telegram/format-html.mjs';
-import { TelegramAdapter } from '../desktop/channels/telegram/telegram-adapter.mjs';
+import { TelegramAdapter } from '../desktop/channels/telegram/adapter.mjs';
 import { ChannelServerClient } from '../desktop/channels/server-client.mjs';
 import { transcribeVoiceWithGemini } from '../server/modules/channels/voice-transcribe.js';
 import { testVoiceSttConnection, transcribeAudio } from '../server/modules/voice/transcribe.js';
@@ -46,7 +50,11 @@ test('formatTelegramHtml safely converts Markdown, tables, and rules via markdow
   assert.ok(html.includes('<code>const x = a &lt; b;</code>'));
   assert.ok(html.includes('──────────'));
   assert.ok(html.includes('<blockquote>引用内容</blockquote>'));
-  assert.ok(html.includes('<pre><code class="language-ts">const ok = 1 &lt; 2 &amp;&amp; 3 &gt; 1;</code></pre>'));
+  assert.ok(
+    html.includes(
+      '<pre><code class="language-ts">const ok = 1 &lt; 2 &amp;&amp; 3 &gt; 1;</code></pre>',
+    ),
+  );
   assert.ok(html.includes('• <b>操作系统</b>：Linux omarchy'));
   assert.ok(html.includes('• <b>内存</b>：62 GiB'));
   assert.ok(html.includes('• <b>API</b>'));
@@ -68,7 +76,13 @@ test('TelegramAdapter prefers sendRichMessage for rich Markdown and falls back t
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
     calls.push({ method, body });
     if (method === 'getMe') {
-      return new Response(JSON.stringify({ ok: true, result: { id: 1, is_bot: true, first_name: 'Bot', username: 'atelier_bot' } }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          result: { id: 1, is_bot: true, first_name: 'Bot', username: 'atelier_bot' },
+        }),
+        { status: 200 },
+      );
     }
     if (method === 'deleteWebhook' || method === 'setMyCommands') {
       return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
@@ -78,12 +92,23 @@ test('TelegramAdapter prefers sendRichMessage for rich Markdown and falls back t
     }
     if (method === 'sendRichMessage') {
       if (failRich) {
-        return new Response(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: rich_message invalid' }), { status: 400 });
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error_code: 400,
+            description: 'Bad Request: rich_message invalid',
+          }),
+          { status: 400 },
+        );
       }
-      return new Response(JSON.stringify({ ok: true, result: { message_id: 101 } }), { status: 200 });
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 101 } }), {
+        status: 200,
+      });
     }
     if (method === 'sendMessage') {
-      return new Response(JSON.stringify({ ok: true, result: { message_id: 102 } }), { status: 200 });
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 102 } }), {
+        status: 200,
+      });
     }
     return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
   }) as typeof fetch;
@@ -180,8 +205,18 @@ test('unified /menu panel switches sessions, updates model/effort/sync, and expo
       }
     },
     listProjectSessions: async () => [
-      { id: 'sess-11111111', projectId: 'proj-1', title: '当前会话', updatedAt: '2026-12-02T10:00:00Z' },
-      { id: 'sess-22222222', projectId: 'proj-1', title: '历史调试会话', updatedAt: '2026-12-02T09:00:00Z' },
+      {
+        id: 'sess-11111111',
+        projectId: 'proj-1',
+        title: '当前会话',
+        updatedAt: '2026-12-02T10:00:00Z',
+      },
+      {
+        id: 'sess-22222222',
+        projectId: 'proj-1',
+        title: '历史调试会话',
+        updatedAt: '2026-12-02T09:00:00Z',
+      },
     ],
     listAvailableModels: async () => ({
       current: currentModel,
@@ -190,7 +225,8 @@ test('unified /menu panel switches sessions, updates model/effort/sync, and expo
         { id: 'google:gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
       ],
     }),
-    getGitDiff: async (_pid, layer) => (layer === 'unstaged' ? 'diff --git a/a.ts b/a.ts\n+hello\n' : ''),
+    getGitDiff: async (_pid, layer) =>
+      layer === 'unstaged' ? 'diff --git a/a.ts b/a.ts\n+hello\n' : '',
   };
 
   const home = buildHomeMenu();
@@ -280,8 +316,10 @@ test('remote rebuild persists and consumes post-restart online receipt once', as
       },
       restart: async () => {},
       runCommand: async (_cmd, args) => {
-        if (args[0] === 'rev-parse' && args[1] === '--abbrev-ref') return { code: 0, output: 'main\n' };
-        if (args[0] === 'rev-parse' && args[1] === '--short') return { code: 0, output: 'def5678\n' };
+        if (args[0] === 'rev-parse' && args[1] === '--abbrev-ref')
+          return { code: 0, output: 'main\n' };
+        if (args[0] === 'rev-parse' && args[1] === '--short')
+          return { code: 0, output: 'def5678\n' };
         return { code: 0, output: '' };
       },
     });
@@ -351,7 +389,9 @@ test('transcribeAudio supports OpenAI-compatible Whisper protocol and connectivi
   let capturedAuth = '';
   const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
     capturedUrl = String(url);
-    capturedAuth = String((init?.headers as Record<string, string> | undefined)?.Authorization ?? '');
+    capturedAuth = String(
+      (init?.headers as Record<string, string> | undefined)?.Authorization ?? '',
+    );
     if (capturedUrl.endsWith('/models')) {
       return new Response(JSON.stringify({ data: [] }), { status: 200 });
     }

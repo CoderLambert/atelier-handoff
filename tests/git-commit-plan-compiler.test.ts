@@ -11,13 +11,13 @@ import {
   compileCommitPlan,
   type GitCommitPlanCompilation,
   type GitCommitPlanCompiledFile,
-} from '../server/modules/git/commit-plan-compiler.js';
+} from '../server/modules/git/commit-plan/compiler.js';
 import type {
   GitCommitPlanFile,
   GitCommitPlanFileState,
   GitCommitPlanSnapshot,
   GitCommitPlanUnit,
-} from '../server/modules/git/commit-plan-snapshot.js';
+} from '../server/modules/git/commit-plan/snapshot.js';
 
 const digest = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 const missing: GitCommitPlanFileState = { kind: 'missing' };

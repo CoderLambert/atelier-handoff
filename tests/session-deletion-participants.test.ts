@@ -13,7 +13,7 @@ import { AppError, emptyDraft, type Session } from '../shared/types.js';
 import { createChannelDeletionParticipant } from '../server/modules/channels/deletion-participant.js';
 import { requireChannelQueueRoute } from '../server/modules/channels/queue-route.js';
 import { createChannelSessionRouting } from '../server/modules/channels/session-routing.js';
-import { createTelegramOutbox } from '../server/modules/channels/telegram-outbox.js';
+import { createTelegramOutbox } from '../server/modules/channels/telegram/outbox.js';
 import { createScheduleDeletionParticipant } from '../server/modules/schedules/deletion-participant.js';
 import { createScheduleScheduler } from '../server/modules/schedules/scheduler.js';
 import { createScheduleService } from '../server/modules/schedules/service.js';

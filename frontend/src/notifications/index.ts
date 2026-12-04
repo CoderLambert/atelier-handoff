@@ -10,7 +10,7 @@ import {
   resolveDesktopUiNotifications,
   type DesktopUiNotifications,
   type SoundTheme,
-} from '@shared/desktop-ui-notifications';
+} from '@shared/desktop/ui-notifications';
 import {
   canShowDesktopSystemNotification,
   desktopUiNotificationsClient,

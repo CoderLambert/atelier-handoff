@@ -11,14 +11,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { z } from 'zod';
-import { AgentRunner } from '../server/agent.js';
-import { SkillInheritance, applySkillScope } from '../server/skill-inheritance.js';
+import { AgentRunner } from '../server/infra/agent/agent.js';
+import { SkillInheritance, applySkillScope } from '../server/infra/skills/inheritance.js';
 import { Store } from '../server/store.js';
-import { PermissionService } from '../server/permissions.js';
-import { FileRecords } from '../server/artifacts.js';
+import { PermissionService } from '../server/infra/agent/permissions.js';
+import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { emptyDraft, now, type Run } from '../shared/types.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
-import { hostEnvironment, projectInstructionContext } from '../server/native-harness.js';
+import { hostEnvironment, projectInstructionContext } from '../server/infra/agent/native-harness.js';
 
 test('native tool environment takes the host PATH while pairing and service credentials stay with the runtime', () => {
   const env = hostEnvironment({

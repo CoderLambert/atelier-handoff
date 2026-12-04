@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Activity, ChevronRight, LoaderCircle, Square } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { StatusBadge, formatDate, formatDuration, permissionOperation } from './shared';
-import { ToolDetail } from './tool-detail';
+import { ToolDetail } from './tools/detail';
 import { useStopSubagent } from '@/use-query/runs/use-stop-subagent';
 import { errorMessage, ErrorNotice } from './shared';
 import {

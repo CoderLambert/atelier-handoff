@@ -14,8 +14,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { createApp } from '../server/app.js';
-import { fingerprint } from '../server/files.js';
-import { prepareSdkResume } from '../server/sdk-resume.js';
+import { fingerprint } from '../server/infra/attachments/files.js';
+import { prepareSdkResume } from '../server/infra/agent/sdk-resume.js';
 import { reasoningEfforts } from '../shared/types.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 

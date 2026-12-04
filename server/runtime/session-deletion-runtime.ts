@@ -6,8 +6,8 @@
 import { createChannelDeletionParticipant } from '../modules/channels/deletion-participant.js';
 import { AppError } from '../../shared/errors.js';
 import { workspaceSessionId } from '../../shared/workspace-location.js';
-import type { FileRecords } from '../artifacts.js';
-import type { SessionForks } from '../session-forks.js';
+import type { FileRecords } from '../infra/attachments/artifacts.js';
+import type { SessionForks } from '../modules/sessions/forks.js';
 import type { Store } from '../store.js';
 import type { TerminalManager } from '../modules/terminal/manager.js';
 import { createSessionDeletion } from '../modules/sessions/deletion.js';

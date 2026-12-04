@@ -10,7 +10,7 @@ import {
   resolveUiTheme,
   uiThemeSchema,
   type UiTheme,
-} from '@shared/desktop-ui-theme';
+} from '@shared/desktop/ui-theme';
 import { desktopUiThemeClient, isDesktopUiThemeAvailable } from '@/desktop-rpc/ui-theme';
 
 export { allUiThemes, defaultUiTheme, resolveUiTheme, uiThemeSchema, type UiTheme };

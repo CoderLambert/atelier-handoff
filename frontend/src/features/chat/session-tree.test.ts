@@ -12,7 +12,7 @@ import {
   buildStatusSessionGroups,
   findSessionPath,
   buildPinnedSessionNodes,
-} from '@/app/session-tree';
+} from '@/app/session/tree';
 
 function session(
   id: string,
