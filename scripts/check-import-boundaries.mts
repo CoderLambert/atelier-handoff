@@ -58,6 +58,7 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'frontend/src/features/chat/composer/composer.tsx': 610,
   'frontend/src/features/chat/conversation.tsx': 300,
   'frontend/src/features/extensions/editor.tsx': 80,
+  'frontend/src/features/extensions/picker/picker.tsx': 580,
   'frontend/src/features/git/multi-commit/editor.tsx': 410,
   'frontend/src/features/git/views.tsx': 440,
   'frontend/src/features/git/files/reader.tsx': 400,
