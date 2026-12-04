@@ -44,6 +44,12 @@ import {
 import { rtkLauncher, rtkRelease } from '#shared/rtk/builtin-rtk.js';
 import { stageRtkRelease, verifyRtkArchive } from './rtk.mjs';
 import {
+  manifestSchema,
+  packageName,
+  RUNTIME_MIGRATIONS,
+  type Manifest,
+} from './release-manifest.mjs';
+import {
   keyringPackage,
   keyringNativeTargets,
   keyringNativeLicense,
@@ -63,28 +69,6 @@ const ORM_LICENSE = {
 };
 const SQLITE_DRIVER_VERSION = '13.2.0';
 const SQLITE_NATIVE_BINDING = 'prebuilds/linux-x64.node';
-const RUNTIME_MIGRATIONS = [
-  'server/db/migrations/0006-session-snapshot-indexes.sql',
-  'server/db/migrations/0007-subagents.sql',
-  'server/db/migrations/0008-git-worktrees.sql',
-  'server/db/migrations/0009-git-commit-operations.sql',
-  'server/db/migrations/0010-git-commit-operation-lifecycle.sql',
-  'server/db/migrations/0011-runtime-hotpath-indexes.sql',
-  'server/db/migrations/0012-scheduled-tasks.sql',
-  'server/db/migrations/0013-schedule-triggers.sql',
-  'server/db/migrations/0014-schedule-execution-preference.sql',
-  'server/db/migrations/0015-schedule-model-effort.sql',
-  'server/db/migrations/0016-channels.sql',
-  'server/db/migrations/0017-channel-session-routing.sql',
-  'server/db/migrations/0018-channel-execution-mode.sql',
-  'server/db/migrations/0019-side-chats.sql',
-  'server/db/migrations/0020-telegram-lifecycle.sql',
-  'server/db/migrations/0021-telegram-text-batches.sql',
-  'server/db/migrations/0022-live-plan-reviews.sql',
-  'server/db/migrations/0023-project-session-refs.sql',
-  'server/db/migrations/0024-session-deletion.sql',
-  'server/db/migrations/0025-session-consumer-cutover.sql',
-];
 // LICENSE from the official Node 24.21.0 distribution, never host /usr/share.
 const NODE_LICENSE_SHA256 = '5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace';
 // Audited Cargo install: shunt-gateway 0.64.0, x86_64-unknown-linux-gnu.
@@ -130,17 +114,24 @@ const environment: NodeJS.ProcessEnv = {
 };
 
 const runtimeRoots = [
+  '@ai-sdk/deepseek',
+  '@ai-sdk/google',
+  '@ai-sdk/openai',
   '@anthropic-ai/claude-agent-sdk',
   '@anthropic-ai/sdk',
   '@modelcontextprotocol/sdk',
   keyringPackage,
   keyringNativeTargets['linux-x64'].name,
+  'ai',
   'better-sqlite3',
   'chokidar',
   'croner',
   'diff',
   'drizzle-orm',
+  'grammy',
+  'i18next',
   'mammoth',
+  'markdown-it',
   'pdfjs-dist',
   'playwright-core',
   'xlsx',
@@ -190,30 +181,6 @@ const electronFiles = [
   'version',
 ];
 
-// Validate every field used from npm metadata and subprocess JSON. Unknown fields
-// stay unknown; they never stand in for validation of a release decision.
-const packageName = z.string().regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/);
-const dependencyMap = z.record(packageName, z.string().min(1));
-const manifestSchema = z.looseObject({
-  name: packageName,
-  version: z.string().min(1),
-  license: z
-    .union([z.string(), z.object({ type: z.string(), url: z.string().optional() })])
-    .optional(),
-  dependencies: dependencyMap.optional(),
-  devDependencies: dependencyMap.optional(),
-  optionalDependencies: dependencyMap.optional(),
-  peerDependencies: dependencyMap.optional(),
-  peerDependenciesMeta: z
-    .record(packageName, z.looseObject({ optional: z.boolean().optional() }))
-    .optional(),
-  os: z.array(z.string()).optional(),
-  cpu: z.array(z.string()).optional(),
-  libc: z.array(z.string()).optional(),
-  imports: z.record(z.string(), z.string()).optional(),
-  claudeCodeVersion: z.string().optional(),
-});
-type Manifest = z.infer<typeof manifestSchema>;
 const lockEntrySchema = z.looseObject({
   version: z.string().optional(),
   link: z.boolean().optional(),

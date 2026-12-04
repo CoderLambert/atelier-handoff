@@ -1,0 +1,197 @@
+# Windows 源码编译与验收指南（方式 A）
+
+日期：2026-12-04。适用分支：`chore/path-aliases-and-dep-guard`（HEAD `1f9cf27` 及以后）。
+
+本文指导在一台真实 Windows x64 机器上，从源码完成依赖安装、编译、无头门禁与桌面人工冒烟，覆盖 GitHub Actions `windows-2022` 矩阵作业的同等内容，并补上 CI 不覆盖的 GUI/终端验证。候选 ZIP 免安装方式不在本文范围。
+
+## 1. 系统要求
+
+| 项 | 要求 |
+| --- | --- |
+| 操作系统 | Windows 10 22H2 或 Windows 11（x64）。ConPTY 终端需要 Win10 1809+ |
+| 磁盘 | 约 3 GB（依赖 + Electron 二进制 + 构建产物），NTFS 本地盘，不要放在网络盘或 WSL 的 `/mnt/c` 映射目录里编译 |
+| 网络 | 可访问 npm registry、`cdn.sheetjs.com`（xlsx 依赖）、GitHub Releases（Electron 二进制下载）；企业代理需先配置 `npm config set proxy/https-proxy` 与 `HTTPS_PROXY` |
+| 权限 | 普通用户即可，不需要管理员（安装系统软件时按安装器要求提权） |
+
+## 2. 前置软件
+
+### 2.1 Node.js 24.21.0（CI 钉版，`engines` 要求 >=24）
+
+推荐用版本管理器安装，避免污染系统环境：
+
+```powershell
+# 方式一：fnm（推荐）
+winget install Schniz.fnm
+fnm install 24.21.0
+fnm use 24.21.0
+node --version   # 期望 v24.21.0
+```
+
+也可从 https://nodejs.org/dist/v24.21.0/ 下载 `node-v24.21.0-x64.msi` 安装。
+
+### 2.2 Git for Windows
+
+默认选项安装即可（安装器第一屏保持 “Git from the command line and also from 3rd-party software”）。应用只接受 `Git\bin\bash.exe` 或 `Git\usr\bin\bash.exe`，**显式拒绝 `git-bash.exe` 包装器**；标准路径会被自动探测，也可手动设置环境变量 `CLAUDE_CODE_GIT_BASH_PATH`。
+
+```powershell
+git --version
+Test-Path 'C:\Program Files\Git\bin\bash.exe'   # 期望 True
+```
+
+### 2.3 C++ 构建工具（仅预编译缺失时才需要）
+
+三个原生依赖默认走预编译二进制，正常情况下**不需要**编译器：
+
+- `better-sqlite3@13.2.0`：自带 `win32-x64.node` prebuild；
+- `node-pty@1.1.0`：发布包含 `prebuilds/win32-x64/pty.node`，安装时 `prebuild.js` 命中即跳过编译；
+- `@napi-rs/keyring`：通过可选依赖 `@napi-rs/keyring-win32-x64-msvc` 自动安装 MSVC 二进制。
+
+只有 `npm ci` 日志出现 `node-gyp rebuild` 且失败时，再安装 Visual Studio 2022 Build Tools（勾选 “使用 C++ 的桌面开发”）与 Python 3.12，然后重试。
+
+## 3. 克隆与换行符（必做）
+
+仓库没有 `.gitattributes` 兜底，而 Windows 版 Git 默认 `core.autocrlf=true`，会把 LF 转成 CRLF，导致 Prettier `format:check` 大面积误报。三选一：
+
+```powershell
+# ① 克隆当次生效，不改任何配置（最克制，推荐）
+git -c core.autocrlf=false clone -b chore/path-aliases-and-dep-guard https://github.com/CoderLambert/atelier-handoff.git
+
+# ② 已克隆后，仅对本仓库关闭
+cd atelier-handoff
+git config core.autocrlf false
+
+# ③ 全局关闭（影响这台机器所有仓库）
+git config --global core.autocrlf false
+```
+
+验证：
+
+```powershell
+git config --get core.autocrlf          # 输出空或 False
+git ls-files --eol | Select-Object -First 5   # 索引(i/)与工作树(w/)均应为 lf
+```
+
+已经用默认配置克隆过的补救（无需重新下载）：
+
+```powershell
+git config core.autocrlf false
+git rm --cached -r . --quiet
+git reset --hard HEAD
+```
+
+## 4. 安装依赖
+
+```powershell
+cd atelier-handoff
+npm ci --no-audit --no-fund
+```
+
+预期与检查点：
+
+- 末尾退出码为 0；`node_modules/better-sqlite3/prebuilds/win32-x64.node`、`node_modules/node-pty/prebuilds/win32-x64/pty.node` 存在；
+- `node_modules/@napi-rs/keyring-win32-x64-msvc/` 被自动装入；
+- Electron 安装步骤会下载 `electron-v45.4.1-win32-x64.zip`，代理环境下若失败，设置 `ELECTRON_GET_USE_PROXY=true` 后重试。
+
+## 5. 无头门禁（与 `windows-2022` CI 作业逐条一致）
+
+以下命令全部在 PowerShell 中、仓库根目录执行。
+
+### 5.1 全量静态检查
+
+```powershell
+npm run check
+```
+
+包含架构边界、依赖巡航、Query 遗留、i18n、UI 语义与 4 份 tsconfig 编译。期望退出码 0。
+
+说明：输出中的 `missing-tsc-transpiler` 是 dependency-cruiser 对 `typescript@7.0` 的已知非致命告警，扫描仍会完成并报告 `no dependency violations`，不影响退出码。
+
+### 5.2 跨平台矩阵测试（4 个文件，60 个用例）
+
+```powershell
+npx tsx --test tests/platform-primitives.test.ts tests/macos-seatbelt.test.ts tests/desktop-tray.test.ts tests/architecture-boundaries.test.ts
+```
+
+期望：`tests 60 / pass 60 / fail 0`。
+
+### 5.3 Windows 安全红线探针（fail-closed 是正确结果）
+
+```powershell
+node --import tsx --input-type=module -e '
+  import { commandsAvailable } from "./server/infra/tools/commands.ts";
+  import { getPlatformCapabilities } from "./server/infra/platform/capabilities.ts";
+  if (commandsAvailable()) throw new Error("Windows command sandbox must stay fail-closed");
+  if (getPlatformCapabilities().ipcTransport !== "named-pipe") throw new Error("Expected named-pipe IPC on Windows");
+'
+```
+
+无输出且退出码 0 即通过：它证明 Windows 上受控命令沙盒保持硬关闭、IPC 走 Named Pipe。
+
+### 5.4 双端构建
+
+```powershell
+npm run build
+npm run build:desktop
+```
+
+期望均退出码 0，产物在 `dist/client/`（前端包）与 `dist/desktop/main.mjs`、`preload.cjs`。
+
+## 6. 桌面人工冒烟（CI 不覆盖，真机必做）
+
+先用临时数据根，避免污染日常数据：
+
+```powershell
+npm run build
+npm run build:desktop
+$env:ATELIER_DATA_DIR = "$env:TEMP\atelier-win-acceptance"
+npm run desktop
+```
+
+Electron 窗口出现后按清单验收：
+
+1. 首启弹出「绑定项目目录」，绑定一个新建的空目录（如 `$env:TEMP\atelier-demo-project`），对话框正常关闭；
+2. 新建会话，打开右侧终端：node-pty 经 ConPTY 启动，Shell 探测优先级为显式指定 → `pwsh.exe`（PowerShell 7）→ `powershell.exe` → `%COMSPEC%\cmd.exe`；执行 `$PSVersionTable` 或 `ver`、`dir` 有输出，中文无乱码；关闭终端标签后 shell 进程退出；
+3. 设置页可打开，切换中/英文界面，核对可见文案与无障碍名称（两种语言各看一遍主要面板）；
+4. 凭证写入走 Windows Credential Manager（`@napi-rs/keyring`），保存账号设置后重启应用仍可读取；单条凭证超 2560 字节（UTF-16LE）会被拒绝，这是预期校验；
+5. 触发一次 Agent 的 Bash 类工具调用，预期收到 409 `COMMANDS_UNAVAILABLE`（“当前平台未启用可用的受控命令沙盒隔离，首版不会退回无限制 shell。”）——这是安全红线，不是缺陷；
+6. 关闭窗口后检查 `$env:TEMP\atelier-win-acceptance` 下 SQLite 文件正常生成、无残留 electron 进程（任务管理器核对）。
+
+## 7. Windows 上刻意不支持的范围（看到报错不用提缺陷）
+
+| 功能 | 行为 | 源码位置 |
+| --- | --- | --- |
+| 受控命令执行（Bash 工具） | 409 fail-closed，不退回无限制 shell | `server/infra/platform/command-sandbox/windows-unavailable.ts` |
+| CommitJournal 安全日志 | `UNSUPPORTED_PLATFORM` | `server/modules/git/commit-journal.ts` |
+| bash 日志捕获 | 非 Linux fail-closed | `server/infra/tools/bash-log-capture.ts` |
+| Python 类 Skill 包执行 | 硬拦截非 Linux | `server/infra/skills/package-execution.ts` |
+| 原生目录选择器 | 仅 Linux | `server/infra/attachments/project-picker.ts` |
+
+## 8. 不要在 Windows 上跑的命令
+
+- **不要跑完整 `npm test`**：后端大量用例依赖 bwrap、`/proc`、Linux 文件语义与 Xvfb，CI 的 Windows 作业刻意只跑第 5.2 节的 4 个文件；
+- 不要跑 `scripts/smoke/*` 与 `npm run smoke:linux`：均为 Linux 桌面/安装态验收脚本；
+- `npm run format:check` 可跑但不属于 Windows CI 矩阵；若报大面积 CRLF 错误，回到第 3 节修复换行符后重试。
+
+## 9. 故障排查
+
+| 现象 | 处理 |
+| --- | --- |
+| `format:check` 全仓报错 | `core.autocrlf` 未关，按第 3 节补救后 `git reset --hard HEAD` |
+| `npm ci` 卡在 node-gyp / 找不到 MSBuild | 预编译未命中，安装 VS 2022 Build Tools（C++ 桌面负载）+ Python 3.12 后重试；确认未设置 `npm_config_build_from_source` |
+| 启动终端报 `pty.node` 加载失败 | 检查 `node_modules/node-pty/prebuilds/win32-x64/pty.node` 是否存在、架构是否 x64；删除 `node_modules` 重新 `npm ci` |
+| better-sqlite3 报 `EBUSY`/`EPERM` | Windows 文件锁，常见于杀毒软件实时扫描或上次进程未退出；关闭占用句柄、把项目目录加入杀软排除项后重试 |
+| Electron 下载失败 | 配置代理（含 `ELECTRON_GET_USE_PROXY=true`），或手动从 GitHub Releases 放入 npm 缓存 |
+| 桌面窗口起不来 | 确认先执行过 `npm run build` 与 `npm run build:desktop`；查看数据根目录下日志与终端输出 |
+| `TERMINAL_UNAVAILABLE 找不到可执行的本机 shell` | 系统缺少 pwsh/powershell/COMSPEC 任一可用项；检查 `%COMSPEC%` 与 PowerShell 安装 |
+| Git Bash 探测为空 | 确认 `C:\Program Files\Git\bin\bash.exe` 存在；或显式设置 `CLAUDE_CODE_GIT_BASH_PATH` 指向 `bash.exe`（不能是 `git-bash.exe`） |
+
+## 10. 回传证据的要求
+
+每一步保留完整终端输出（不要只截最后一行），失败时附上：
+
+1. `node --version`、`npm --version`、`git --version` 与 `git config --get core.autocrlf`；
+2. 失败命令的完整输出；
+3. `npm ci` 失败时附上 `npm ls better-sqlite3 node-pty @napi-rs/keyring` 输出；
+4. 桌面冒烟失败时附数据根目录下的日志文件；凭证库含密钥，回传前不要导出 Credential Manager 内容。
+
+参照本指南第 5 节全绿、第 6 节清单通过，即完成 Windows x64 首轮真机验收；剩余发行级事项（签名、安装器、命令沙盒 WSL2 后端）在后续阶段推进。

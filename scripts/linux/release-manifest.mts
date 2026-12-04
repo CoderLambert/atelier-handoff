@@ -1,0 +1,69 @@
+/**
+ * @file 定义发行打包阶段对 npm package.json 清单的运行时校验与发行元数据。
+ * @implementation 收口清单字段、依赖映射、Node imports 条件目标（字符串或可嵌套的条件对象，如 vfile 6.x 的 #minproc/#minurl）与运行时迁移清单，供 Linux 打包与平台候选包复用；未知字段保留但不参与发行决策。
+ * @updated 2026-12-04T22:22:45+08:00
+ */
+import { z } from 'zod';
+
+export const packageName = z.string().regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/);
+
+const dependencyMap = z.record(packageName, z.string().min(1));
+
+// Node package.json "imports" targets are either a bare relative path string
+// or a conditional object such as { node, default }; conditions may nest, so
+// the target type and schema are recursive.
+export type ImportsTarget = string | { [condition: string]: ImportsTarget };
+
+export const importsTarget: z.ZodType<ImportsTarget> = z.lazy(() =>
+  z.union([z.string(), z.record(z.string(), importsTarget)]),
+);
+
+export const manifestSchema = z.looseObject({
+  name: packageName,
+  version: z.string().min(1),
+  license: z
+    .union([z.string(), z.object({ type: z.string(), url: z.string().optional() })])
+    .optional(),
+  dependencies: dependencyMap.optional(),
+  devDependencies: dependencyMap.optional(),
+  optionalDependencies: dependencyMap.optional(),
+  peerDependencies: dependencyMap.optional(),
+  peerDependenciesMeta: z
+    .record(packageName, z.looseObject({ optional: z.boolean().optional() }))
+    .optional(),
+  os: z.array(z.string()).optional(),
+  cpu: z.array(z.string()).optional(),
+  libc: z.array(z.string()).optional(),
+  imports: z.record(z.string(), importsTarget).optional(),
+  claudeCodeVersion: z.string().optional(),
+});
+
+export type Manifest = z.infer<typeof manifestSchema>;
+
+// SQL migrations staged into every release. The repository has no migrations
+// below 0006; tests assert this list stays an exact match of the migrations
+// directory so a new migration cannot be left out of the package silently.
+export const RUNTIME_MIGRATIONS = [
+  'server/db/migrations/0006-session-snapshot-indexes.sql',
+  'server/db/migrations/0007-subagents.sql',
+  'server/db/migrations/0008-git-worktrees.sql',
+  'server/db/migrations/0009-git-commit-operations.sql',
+  'server/db/migrations/0010-git-commit-operation-lifecycle.sql',
+  'server/db/migrations/0011-runtime-hotpath-indexes.sql',
+  'server/db/migrations/0012-scheduled-tasks.sql',
+  'server/db/migrations/0013-schedule-triggers.sql',
+  'server/db/migrations/0014-schedule-execution-preference.sql',
+  'server/db/migrations/0015-schedule-model-effort.sql',
+  'server/db/migrations/0016-channels.sql',
+  'server/db/migrations/0017-channel-session-routing.sql',
+  'server/db/migrations/0018-channel-execution-mode.sql',
+  'server/db/migrations/0019-side-chats.sql',
+  'server/db/migrations/0020-telegram-lifecycle.sql',
+  'server/db/migrations/0021-telegram-text-batches.sql',
+  'server/db/migrations/0022-live-plan-reviews.sql',
+  'server/db/migrations/0023-project-session-refs.sql',
+  'server/db/migrations/0024-session-deletion.sql',
+  'server/db/migrations/0025-session-consumer-cutover.sql',
+  'server/db/migrations/0026-schedule-script-executor.sql',
+  'server/db/migrations/0027-schedule-telegram-chat.sql',
+] as const;
