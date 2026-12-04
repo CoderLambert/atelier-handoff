@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { dialog } from 'electron';
 import { z } from 'zod';
-import { desktopT, diagnosticText, formatDesktopNumber } from './i18n.mjs';
+import { desktopT, diagnosticText, formatDesktopNumber } from '../i18n.mjs';
 
 const run = promisify(execFile);
 const report = z.object({

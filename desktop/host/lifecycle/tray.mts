@@ -4,7 +4,7 @@
  * @updated 2026-11-27T23:50:00+08:00
  */
 import { Menu, Tray, nativeImage } from 'electron';
-import { desktopT } from './i18n.mjs';
+import { desktopT } from '../i18n.mjs';
 import {
   TRAY_ICON_PNG_BASE64,
   shouldHideWindowOnClose,

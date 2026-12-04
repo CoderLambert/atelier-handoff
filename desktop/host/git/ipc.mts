@@ -4,7 +4,7 @@
  * @updated 2026-12-03T22:31:00-06:00
  */
 import type { BrowserWindow } from 'electron';
-import { gitRpcContract } from '../../shared/desktop-rpc/git.js';
+import { gitRpcContract } from '../../../shared/desktop-rpc/git.js';
 import {
   getGitCommitStats,
   getGitRepoStatus,
@@ -29,8 +29,8 @@ import {
   gitStashList,
   gitStashPop,
   gitStashPush,
-} from './git-service.mjs';
-import { bindTrustedRpcProcedures } from './rpc.mjs';
+} from './service.mjs';
+import { bindTrustedRpcProcedures } from '../rpc/registry.mjs';
 
 type Connection = { origin: string };
 

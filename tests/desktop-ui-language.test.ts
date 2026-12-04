@@ -12,7 +12,7 @@ import {
   desktopUiLanguageFilename,
   DesktopUiLanguagePreferences,
   loadDesktopUiLanguage,
-} from '../desktop/host/ui-language.mjs';
+} from '../desktop/host/preferences/language.mjs';
 import {
   desktopUiLanguageGetSchema,
   desktopUiLanguagePreferenceSchema,

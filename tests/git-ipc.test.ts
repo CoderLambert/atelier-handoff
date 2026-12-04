@@ -33,7 +33,7 @@ import {
   gitStashList,
   gitStashPop,
   gitStashPush,
-} from '../desktop/host/git-service.mjs';
+} from '../desktop/host/git/service.mjs';
 
 function createTestRepo(): { dir: string; cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), 'atelier-git-test-'));

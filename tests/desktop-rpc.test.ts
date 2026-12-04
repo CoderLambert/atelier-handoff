@@ -28,7 +28,7 @@ import {
   uiThemeRpcContract,
 } from '../shared/desktop-rpc/index.js';
 import { desktopFilesChannels } from '../shared/desktop-files.js';
-import { bindRpcProcedures, type TrustedRpcIpcAdapter } from '../desktop/host/rpc-core.mjs';
+import { bindRpcProcedures, type TrustedRpcIpcAdapter } from '../desktop/host/rpc/core.mjs';
 import { desktopI18n, desktopT } from '../desktop/host/i18n.mjs';
 
 type Connection = { origin: string; id: number };

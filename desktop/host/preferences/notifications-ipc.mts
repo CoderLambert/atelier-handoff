@@ -4,11 +4,11 @@
  * @updated 2026-12-03T22:08:00-06:00
  */
 import type { BrowserWindow } from 'electron';
-import type { DesktopUiNotifications } from '../../shared/desktop-ui-notifications.js';
-import { uiNotificationsRpcContract } from '../../shared/desktop-rpc/ui-notifications.js';
-import { bindTrustedRpcProcedures } from './rpc.mjs';
-import { focusAndAlertWindow, showDesktopSystemNotification } from './system-notifications.mjs';
-import type { DesktopUiNotificationsPreferences } from './ui-notifications.mjs';
+import type { DesktopUiNotifications } from '../../../shared/desktop-ui-notifications.js';
+import { uiNotificationsRpcContract } from '../../../shared/desktop-rpc/ui-notifications.js';
+import { bindTrustedRpcProcedures } from '../rpc/registry.mjs';
+import { focusAndAlertWindow, showDesktopSystemNotification } from '../lifecycle/system-notifications.mjs';
+import type { DesktopUiNotificationsPreferences } from './notifications.mjs';
 
 type Connection = { origin: string };
 

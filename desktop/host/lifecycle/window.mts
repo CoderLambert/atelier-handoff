@@ -4,9 +4,9 @@
  * @updated 2026-12-08T12:00:00+00:00
  */
 import { BrowserWindow, dialog } from 'electron';
-import { desktopHostDeadlines, desktopPairingHeader } from '../../shared/desktop-host.js';
-import { desktopT, DesktopHostError, diagnosticText } from './i18n.mjs';
-import { uiThemeBackgroundColors, type UiTheme } from '../../shared/desktop-ui-theme.js';
+import { desktopHostDeadlines, desktopPairingHeader } from '../../../shared/desktop-host.js';
+import { desktopT, DesktopHostError, diagnosticText } from '../i18n.mjs';
+import { uiThemeBackgroundColors, type UiTheme } from '../../../shared/desktop-ui-theme.js';
 
 export function createWindow(
   preload: string,

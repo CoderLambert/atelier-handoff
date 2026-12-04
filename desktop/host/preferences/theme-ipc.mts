@@ -4,10 +4,10 @@
  * @updated 2026-12-03T22:22:00-06:00
  */
 import type { BrowserWindow } from 'electron';
-import { uiThemeBackgroundColors } from '../../shared/desktop-ui-theme.js';
-import { uiThemeRpcContract } from '../../shared/desktop-rpc/ui-theme.js';
-import { bindTrustedRpcProcedures } from './rpc.mjs';
-import type { DesktopUiThemePreferences } from './ui-theme.mjs';
+import { uiThemeBackgroundColors } from '../../../shared/desktop-ui-theme.js';
+import { uiThemeRpcContract } from '../../../shared/desktop-rpc/ui-theme.js';
+import { bindTrustedRpcProcedures } from '../rpc/registry.mjs';
+import type { DesktopUiThemePreferences } from './theme.mjs';
 
 type Connection = { origin: string };
 

@@ -6,8 +6,8 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { clearRtkEnvironment } from '../../shared/builtin-rtk.js';
-import { applyRuntimeProxyEnvironment } from '../../shared/proxy-env.js';
+import { clearRtkEnvironment } from '../../../shared/builtin-rtk.js';
+import { applyRuntimeProxyEnvironment } from '../../../shared/proxy-env.js';
 import type { ManagedShuntConnection } from './managed-shunt.mjs';
 import {
   desktopHostDeadlines,
@@ -16,13 +16,13 @@ import {
   type DesktopHostFailure,
   type DesktopHostHello,
   type DesktopHostSystemResume,
-} from '../../shared/desktop-host.js';
+} from '../../../shared/desktop-host.js';
 
 import {
   developmentRestartProbe,
   developmentRestartResult,
-} from '../../shared/desktop-development-restart.js';
-import { DesktopHostError, type DesktopFailureKey } from './i18n.mjs';
+} from '../../../shared/desktop-development-restart.js';
+import { DesktopHostError, type DesktopFailureKey } from '../i18n.mjs';
 
 const failureKey = {
   PORT_IN_USE: 'host.failure.portInUse',

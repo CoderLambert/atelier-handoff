@@ -38,7 +38,7 @@ test('native directory picker rejects a trusted renderer when the host is stoppi
       handlers: Map<string, (event: unknown) => Promise<unknown>>;
       openCalls: unknown[];
     } = await import(electron);
-    const { createNativeFileActions } = await import('../desktop/host/files.mjs');
+    const { createNativeFileActions } = await import('../desktop/host/files/ipc.mjs');
     const connection = { origin: 'http://127.0.0.1:3000', pairing: 'fixture' };
     const mainFrame = { origin: connection.origin };
     const webContents = { mainFrame, isDestroyed: () => false };

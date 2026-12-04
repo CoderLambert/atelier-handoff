@@ -19,7 +19,7 @@ import type {
   GitResetMode,
   GitStashItem,
   RepoState,
-} from '../../shared/desktop-git.js';
+} from '../../../shared/desktop-git.js';
 
 export interface GitExecResult {
   success: boolean;

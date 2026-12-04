@@ -1,6 +1,6 @@
 [
   {
-    "file": "desktop/host/window.mts",
+    "file": "desktop/host/lifecycle/window.mts",
     "fingerprint": "5a1fcfd756d7c67befa8",
     "reason": "应用品牌在原生窗口标题中保持固定拼写"
   },

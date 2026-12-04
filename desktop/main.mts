@@ -14,22 +14,22 @@ import {
 } from 'electron';
 import type { ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { importWorkspace } from './host/migration.mjs';
-import { createNativeFileActions } from './host/files.mjs';
-import { createClipboardActions } from './host/clipboard-ipc.mjs';
+import { importWorkspace } from './host/lifecycle/migration.mjs';
+import { createNativeFileActions } from './host/files/ipc.mjs';
+import { createClipboardActions } from './host/clipboard/ipc.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, join } from 'node:path';
-import { RuntimeSupervisor } from './host/runtime.mjs';
+import { RuntimeSupervisor } from './host/lifecycle/runtime.mjs';
 import { rtkRelease } from '../shared/builtin-rtk.js';
 import { parseElectronProxyString } from '../shared/proxy-env.js';
-import { ManagedShunt, type ManagedShuntConnection } from './host/managed-shunt.mjs';
+import { ManagedShunt, type ManagedShuntConnection } from './host/lifecycle/managed-shunt.mjs';
 import {
   bindPairing,
   createWindow,
   focusWindow,
   loadWindow,
   retryRuntime,
-} from './host/window.mjs';
+} from './host/lifecycle/window.mjs';
 import { homedir } from 'node:os';
 import { createBrowserController } from './browser/controller.mjs';
 import { createBrowserExtensions } from './browser/extensions.mjs';
@@ -43,22 +43,22 @@ import {
   type DesktopBrowserResult,
 } from '../shared/desktop-browser.js';
 import { AppError } from '../shared/errors.js';
-import { DesktopUiLanguagePreferences } from './host/ui-language.mjs';
-import { bindUiLanguage } from './host/ui-language-ipc.mjs';
-import { DesktopUiThemePreferences } from './host/ui-theme.mjs';
-import { bindUiTheme } from './host/ui-theme-ipc.mjs';
-import { DesktopUiNotificationsPreferences } from './host/ui-notifications.mjs';
-import { bindUiNotifications } from './host/ui-notifications-ipc.mjs';
-import { bindDesktopGit } from './host/git-ipc.mjs';
-import { createTrustedSenderPredicate } from './host/trusted-ipc.mjs';
-import { createTrustedRpcBinder } from './host/rpc.mjs';
+import { DesktopUiLanguagePreferences } from './host/preferences/language.mjs';
+import { bindUiLanguage } from './host/preferences/language-ipc.mjs';
+import { DesktopUiThemePreferences } from './host/preferences/theme.mjs';
+import { bindUiTheme } from './host/preferences/theme-ipc.mjs';
+import { DesktopUiNotificationsPreferences } from './host/preferences/notifications.mjs';
+import { bindUiNotifications } from './host/preferences/notifications-ipc.mjs';
+import { bindDesktopGit } from './host/git/ipc.mjs';
+import { createTrustedSenderPredicate } from './host/rpc/trusted-guard.mjs';
+import { createTrustedRpcBinder } from './host/rpc/registry.mjs';
 import { asDesktopHostError, DesktopHostError, desktopI18n, desktopT } from './host/i18n.mjs';
 import {
   developmentRestartAccepted,
   developmentRestartRequest,
 } from '../shared/desktop-development-restart.js';
-import { DesktopTrayController } from './host/tray.mjs';
-import { bindLocalUpdate } from './host/local-update.mjs';
+import { DesktopTrayController } from './host/lifecycle/tray.mjs';
+import { bindLocalUpdate } from './host/lifecycle/local-update.mjs';
 import { ChannelSecretStore } from './channels/secret-store.mjs';
 import { createDesktopCredentialStore } from './host/credential-store.mjs';
 import { ChannelConfigStore } from './channels/config-store.mjs';

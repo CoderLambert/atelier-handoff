@@ -6,8 +6,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { desktopUiLanguagePreferenceSchema } from '../../shared/desktop-ui-language.js';
-import { defaultUiLocale, uiLocaleSchema, type UiLocale } from '../../shared/i18n/locale.js';
+import { desktopUiLanguagePreferenceSchema } from '../../../shared/desktop-ui-language.js';
+import { defaultUiLocale, uiLocaleSchema, type UiLocale } from '../../../shared/i18n/locale.js';
 
 export const desktopUiLanguageFilename = 'ui-language.json';
 const readTimeoutMs = 1_500;

@@ -4,14 +4,14 @@
  * @updated 2026-12-03T22:31:00-06:00
  */
 import { ipcMain, type BrowserWindow } from 'electron';
-import type { RpcContract } from '../../shared/desktop-rpc/types.js';
+import type { RpcContract } from '../../../shared/desktop-rpc/types.js';
 import type {
   TrustedRpcBinder,
   TrustedRpcContext,
   TrustedRpcErrorMessages,
   TrustedRpcHandlers,
-} from '../rpc-types.mjs';
-import { bindRpcProcedures, type BindRpcProceduresOptions } from './rpc-core.mjs';
+} from '../../rpc-types.mjs';
+import { bindRpcProcedures, type BindRpcProceduresOptions } from './core.mjs';
 
 export type { TrustedRpcBinder, TrustedRpcContext, TrustedRpcErrorMessages, TrustedRpcHandlers };
 
