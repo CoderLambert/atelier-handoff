@@ -1,3 +1,8 @@
+/**
+ * @file 在运行时关闭阶段统一释放活跃终端进程与租约。
+ * @implementation 协调 TerminalManager 在服务停机时优雅退出并清理子进程。
+ * @updated 2026-12-04T09:15:00Z
+ */
 /** Close terminal processes before releasing the runtime's data lock. */
 import { AppError } from '#shared/errors.js';
 import type { TerminalManager } from '../modules/terminal/manager.js';

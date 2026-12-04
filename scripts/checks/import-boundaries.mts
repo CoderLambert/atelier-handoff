@@ -35,6 +35,19 @@ const runtimeModule = (specifier: string) =>
   isBuiltin(specifier) ||
   /^(?:electron|@electron\/remote)(?:\/|$)/.test(specifier);
 
+/** Soft line-count warning threshold for general source files (prompts responsibility review). */
+export const SOFT_LINE_LIMIT = 400;
+
+/** Explicit exemptions for pure declarative files (catalogs, schemas, migrations, protocol maps). */
+export const DECLARATIVE_LINE_LIMIT_EXEMPTIONS: readonly RegExp[] = [
+  /^shared\/i18n\/catalogs\//,
+  /^server\/db\/migrations\//,
+  /^server\/db\/schema\.ts$/,
+  /^shared\/desktop-rpc\//,
+  /^shared\/actions\//,
+  /^shared\/types\.ts$/,
+];
+
 const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/app.ts': 300,
   'shared/types.ts': 300,
@@ -412,6 +425,7 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
   }
 
   const errors: string[] = [];
+  const softWarnings: string[] = [];
   const graphs = new Map<string, Map<string, Set<string>>>(
     CYCLE_SCOPES.map((scope) => [scope, new Map()]),
   );
@@ -443,17 +457,34 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       !isTest(file) && inDirectory(file, 'shared/actions') && file !== 'shared/actions/types.ts'
         ? 120
         : undefined;
+    const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
+    const isDeclarative = DECLARATIVE_LINE_LIMIT_EXEMPTIONS.some((pattern) => pattern.test(file));
     const limit =
       FILE_LINE_LIMITS[file] ?? actionLimit ?? (inDirectory(file, 'server/http') ? 350 : undefined);
-    if (limit !== undefined) {
-      const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
-      if (lines > limit) errors.push(`${file}: ${lines} lines exceeds the ${limit}-line boundary.`);
+    if (limit !== undefined && lines > limit) {
+      errors.push(`${file}: ${lines} lines exceeds the ${limit}-line boundary.`);
+    } else if (
+      !isTest(file) &&
+      !isDeclarative &&
+      !inDirectory(file, 'scripts') &&
+      lines > SOFT_LINE_LIMIT
+    ) {
+      softWarnings.push(
+        `${file}: ${lines} lines (soft threshold ${SOFT_LINE_LIMIT}; consider splitting by responsibility)`,
+      );
     }
     for (const { specifier, line } of imports(source, file)) {
       const target = modulePath(specifier, path);
       const location = `${file}:${line}: ${JSON.stringify(specifier)}`;
       const cleanForPathGuard = specifier.replace(/[?#].*$/, '');
-      if (!isTest(file) && cleanForPathGuard.startsWith('../../') && !(inDirectory(file, 'scripts/smoke') && cleanForPathGuard.startsWith('../../tests/fixtures/'))) {
+      if (
+        !isTest(file) &&
+        cleanForPathGuard.startsWith('../../') &&
+        !(
+          inDirectory(file, 'scripts/smoke') &&
+          cleanForPathGuard.startsWith('../../tests/fixtures/')
+        )
+      ) {
         const hint = isFrontend(file)
           ? '@/*, @features/*, @components/*, or @shared/*'
           : '#server/*, #shared/*, or #desktop/*';
@@ -551,6 +582,11 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       visited.add(file);
     };
     for (const file of graph.keys()) visit(file);
+  }
+  if (softWarnings.length > 0 && root === fileURLToPath(new URL('../../', import.meta.url))) {
+    console.warn(
+      `[line-limit soft warnings: ${softWarnings.length} files > ${SOFT_LINE_LIMIT} lines]`,
+    );
   }
   return errors;
 }

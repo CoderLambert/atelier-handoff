@@ -49,7 +49,7 @@ async function check(sources: Record<string, string>): Promise<string[]> {
 test('runtime routes can call domain use cases, but neither can import composition', async () => {
   const allowed = {
     'server/app.ts': `import './http/git/routes.js'; import './modules/git/service.js';`,
-    'server/http/git/routes.ts': `import '../../modules/git/service.js';`,
+    'server/http/git/routes.ts': `import '#server/modules/git/service.js';`,
     'server/modules/git/service.ts': 'export const useCase = 1;',
   };
   assert.deepEqual(await check(allowed), []);
@@ -88,7 +88,7 @@ test('P2 composition, shared contracts and one-way host dependencies are allowed
     await check({
       'desktop/main.mts': `import './host/runtime.mjs'; import './host/window.mjs';`,
       'desktop/host/window.mts': `import type { Runtime } from './runtime.mjs';`,
-      'desktop/host/runtime.mts': `import type { Host } from '../../shared/desktop-host.js';`,
+      'desktop/host/runtime.mts': `import type { Host } from '#shared/desktop-host.js';`,
       'desktop/preload.cts': `import type { Host } from '../shared/desktop/host.js';`,
       'frontend/src/use-host.ts': `import type { Host } from '@shared/desktop/host';`,
       'server/main.ts': `import type { Host } from '../shared/desktop/host.js';`,
@@ -424,4 +424,15 @@ test('root-file allowlist blocks unauthorized flat files in refactored directori
     ),
     errors.join('\n'),
   );
+});
+
+test('deep relative imports (../..) and intra-module barrel imports (./index) are rejected', async () => {
+  const errors = await check({
+    'server/modules/a/deep.ts': `import '../../store.js';`,
+    'server/modules/a/self.ts': `import './index.js';`,
+    'frontend/src/features/a/sub/deep.tsx': `import '../../b/view';`,
+    'shared/desktop-rpc/bad.ts': `import './index';`,
+  });
+  assert.equal(errors.filter((e) => e.includes('deep relative imports')).length, 2);
+  assert.equal(errors.filter((e) => e.includes('intra-module barrel imports')).length, 2);
 });

@@ -68,3 +68,10 @@
    - 校验文件头时使用 `npm run check:headers -- --base <基线提交>`（无参数默认只检 `git diff --cached`，未暂存会静默跳过）。
    - 文件拆分后顺手用 `tsc --noUnusedLocals --noEmit` 排查并清理拆分残留的未使用导入。
    - 仅对本次实际改动的文件运行 `npx prettier --check`，避免整文件重排未改动的旧热点文件导致意外触碰 `FILE_LINE_LIMITS`。
+
+## Import & Boundary Rules
+
+- **路径别名**：前端使用 `@shared/*`（`shared/*`）、`@features/*`（`frontend/src/features/*`）、`@components/*`（`frontend/src/components/*`）、`@/*`（`frontend/src/*`）；Node / Electron 侧使用 `#server/*`、`#shared/*`、`#desktop/*`（定义于 `package.json` `imports`）。
+- **禁止深层相对路径与同目录桶反引**：严禁 `../../` 及以上向上相对路径（同目录/子目录用 `./`，同模块单层父级允许 `../`）；严禁模块内导入 `./` 或 `./index`。
+- **模块封装与纯度**：跨 `frontend/src/features/<name>/` 与跨 `server/modules/<name>/` 引用必须且只能经过对方根 `index.ts(x)`；`shared/` 严禁反向依赖前端、`server/` 或 `desktop/`；全仓禁止任何循环依赖（由 `npm run check:deps` 强制拦截）。
+- **双线行数护栏**：非声明式业务文件超过 400 行触发软告警，达到 `FILE_LINE_LIMITS` 硬上限报错；触发时必须按职责（`types` / `storage` / `pure helpers` / `viewports`）拆分，严禁按行号机械切分。
