@@ -15,10 +15,10 @@ import type { ExtensionSelection } from '@shared/types';
 import { isWorkspaceLocation } from '@shared/workspace-location';
 import type { Bootstrap } from '@/api/types';
 import { useRememberWorkspaceLocation } from '@/use-query/settings/use-remember-workspace-location';
-import { lastSession, rememberSession, seedSkillDraft } from './drafts';
-import { panelLocation } from './panels/panel-location';
-import { actions, useAppDispatch, type Tab, type View } from './store';
-import type { SettingsSection } from './types';
+import { lastSession, rememberSession, seedSkillDraft } from '../drafts';
+import { panelLocation } from '../panels/panel-location';
+import { actions, useAppDispatch, type Tab, type View } from '../store';
+import type { SettingsSection } from '../types';
 import {
   collectionPaths,
   currentView,
@@ -26,7 +26,7 @@ import {
   sessionTab,
   settingsPaths,
   settingsSection,
-} from './workspace-state';
+} from './state';
 
 export function useWorkspaceNavigation({
   ready,

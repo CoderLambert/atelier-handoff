@@ -16,7 +16,7 @@ import {
   type DropPosition,
   type SidebarSessionSort,
 } from '@/features/sidebar/sidebar-preferences';
-import type { ProjectSessionGroup } from '../session-tree';
+import type { ProjectSessionGroup } from '../session/tree';
 import { SidebarSessionGroupBody } from './session-group-body';
 import type { SessionAction } from './session-menu';
 import type { ActiveSessionDrag } from './session-row';

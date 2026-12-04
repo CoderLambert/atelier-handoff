@@ -15,8 +15,8 @@ import {
   finishNewSessionDraft,
   newSessionDraftId,
   standaloneDraftKey,
-} from './drafts';
-import SessionChat from './session-chat';
+} from '../drafts';
+import SessionChat from './chat';
 
 export default function NewSessionChat({
   project,

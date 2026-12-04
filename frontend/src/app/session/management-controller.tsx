@@ -18,7 +18,7 @@ import { SessionDeletionDialog } from '@/features/session-deletion/session-delet
 import { translateError, useUiTranslation } from '@/i18n';
 import { useUpdateSession } from '@/use-query/sessions/use-update-session';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
-import type { SessionAction } from './types';
+import type { SessionAction } from '../types';
 
 const sessionActions = {
   rename: 'session.rename',

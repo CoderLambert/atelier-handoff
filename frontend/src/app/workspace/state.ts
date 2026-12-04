@@ -6,9 +6,9 @@
 import type { Project, Session } from '@shared/types';
 import { initialWorkspaceLayout, type WorkspaceLayout } from '@shared/workspace-layout';
 import { isWorkspaceLocation, workspaceSessionId } from '@shared/workspace-location';
-import { sessionSwitchItems } from './session-switcher-model';
-import type { Tab, View } from './store';
-import type { SettingsSection } from './types';
+import { sessionSwitchItems } from '../session/switcher-model';
+import type { Tab, View } from '../store';
+import type { SettingsSection } from '../types';
 
 export const collectionPaths = {
   runs: '/runs',

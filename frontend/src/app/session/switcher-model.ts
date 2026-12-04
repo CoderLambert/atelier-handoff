@@ -3,7 +3,7 @@
  * @implementation 以最近更新和 ID 稳定排序，搜索标题与项目，归档可检索但不参与连续切换。
  * @updated 2026-11-30T14:55:00+08:00
  */
-import type { Project, Session } from '../../../shared/types.js';
+import type { Project, Session } from '../../../../shared/types.js';
 
 export interface SessionSwitchItem {
   session: Session;

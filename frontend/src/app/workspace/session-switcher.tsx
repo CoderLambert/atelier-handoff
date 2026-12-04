@@ -15,8 +15,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
-import { sessionSwitchItems } from './session-switcher-model';
-import './workspace-shortcuts.css';
+import { sessionSwitchItems } from '../session/switcher-model';
+import './shortcuts.css';
 import { Input } from '@/components/ui/input';
 
 export function WorkspaceSessionSwitcher({

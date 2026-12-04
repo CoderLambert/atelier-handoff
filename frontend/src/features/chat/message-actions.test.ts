@@ -266,7 +266,7 @@ test(
       import { createRoot } from 'react-dom/client';
       import { Provider } from 'react-redux';
       import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-      import SessionChat from '@/app/session-chat';
+      import SessionChat from '@/app/session/chat';
       import { actions, store } from '@/app/store';
       import { readDraft, updateDraft } from '@/app/drafts';
       import { sessionKeys } from '@/use-query/sessions/keys';

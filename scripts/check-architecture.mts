@@ -15,7 +15,7 @@ import { checkDatabaseBoundaries } from './check-database-boundaries.mjs';
 
 const defaultRoot = fileURLToPath(new URL('../', import.meta.url));
 const rules = {
-  frontend: ['frontend/src/app/workspace.tsx', 'packages/markdown/src/index.tsx'],
+  frontend: ['frontend/src/app/workspace/workspace.tsx', 'packages/markdown/src/index.tsx'],
   'component-ui': [
     'frontend/src/components/ui/dialog.tsx',
     'frontend/src/features/chat/composer.tsx',

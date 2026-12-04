@@ -44,7 +44,7 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/modules/git/development-worktrees.ts': 600,
   'server/modules/git/commit-journal.ts': 560,
   'desktop/browser/controller.mts': 700,
-  'frontend/src/app/workspace.tsx': 780,
+  'frontend/src/app/workspace/workspace.tsx': 780,
   'frontend/src/app/browser/desktop-browser.tsx': 430,
   'frontend/src/app/sidebar/sidebar.tsx': 400,
   'frontend/src/features/chat/composer.tsx': 610,

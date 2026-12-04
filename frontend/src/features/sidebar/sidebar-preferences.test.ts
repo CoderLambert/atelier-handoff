@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Project, Session } from '@shared/types';
-import type { ProjectSessionGroup, SessionNode } from '@/app/session-tree';
+import type { ProjectSessionGroup, SessionNode } from '@/app/session/tree';
 import { actions, createWorkspaceStore } from '@/app/store';
 import {
   applyProjectOrder,

@@ -23,7 +23,7 @@ import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import type { DropPosition } from '@/features/sidebar/sidebar-preferences';
 import { formatSessionTime } from '@/utils/format';
-import type { SessionNode } from '../session-tree';
+import type { SessionNode } from '../session/tree';
 import { SidebarSessionMenu, type SessionAction } from './session-menu';
 
 const SESSION_DRAG_MIME = 'application/x-atelier-session';

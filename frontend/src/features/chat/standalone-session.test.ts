@@ -9,8 +9,8 @@ import test from 'node:test';
 import { channelAssistantProjectId } from '@shared/channels';
 import { isWorkspaceLocation } from '@shared/workspace-location';
 import { emptyDraft, now, type Project, type Session } from '@shared/types';
-import { sessionSwitchItems } from '@/app/session-switcher-model';
-import { buildProjectSessionGroups, buildStandaloneSessionGroup } from '@/app/session-tree';
+import { sessionSwitchItems } from '@/app/session/switcher-model';
+import { buildProjectSessionGroups, buildStandaloneSessionGroup } from '@/app/session/tree';
 import { isDirectoryAvailable, isNativeAvailable } from './composer-policy';
 
 function makeSession(

@@ -9,7 +9,7 @@ import type { Project, Session } from '../shared/types.js';
 import {
   adjacentSessionId,
   sessionSwitchItems,
-} from '../frontend/src/app/session-switcher-model.js';
+} from '../frontend/src/app/session/switcher-model.js';
 
 const project: Project = {
   id: 'project',

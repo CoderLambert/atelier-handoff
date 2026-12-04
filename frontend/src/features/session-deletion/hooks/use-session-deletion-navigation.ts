@@ -1,7 +1,12 @@
+/**
+ * @file 处理会话删除后的工作台路由回退导航 Hook。
+ * @implementation 删除当前会话后基于工作台状态选择同项目替代会话或安全回退路径。
+ * @updated 2026-12-03T23:32:00-06:00
+ */
 import { useEffectEvent, useLayoutEffect } from 'react';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
 import { workspaceSessionId } from '@shared/workspace-location';
-import { selectSessionAfterDelete } from '@/app/workspace-state';
+import { selectSessionAfterDelete } from '@/app/workspace/state';
 import { observeSessionDeletion } from '../acceptance';
 
 export function useSessionDeletionNavigation({

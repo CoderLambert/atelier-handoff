@@ -29,31 +29,31 @@ import { useWorkspaceLayout } from '@/use-query/settings/use-workspace-layout';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
 import { useWorkspaceEvents } from '@/use-query/workspace/use-workspace-events';
-import { appendFileQuote, defaultNewSessionDraft, lastSession, newSessionDraftId , standaloneDraftKey } from './drafts';
-import { PanelHost } from './panels/panel-host';
-import { WorkspaceRightPanel } from './panels/workspace-right-panel';
-import { panels } from './panels/registry';
-import { useWorkspacePanel } from './panels/use-workspace-panel';
-import { Sidebar } from './sidebar/sidebar';
-import { actions, useAppDispatch, useWorkspace } from './store';
-import { useSessionManagement } from './use-session-management';
-import { useWorkspaceNavigation } from './use-workspace-navigation';
-import { QuickActionLauncher } from './quick-actions/quick-action-launcher';
-import { useWorkspaceShortcuts } from './use-workspace-shortcuts';
-import { WorkspaceOverlays } from './workspace-overlays';
-import { WorkspacePanels, useWorkspaceViewport } from './workspace-panels';
-import { WorkspaceSessionHeader } from './workspace-session-header';
+import { appendFileQuote, defaultNewSessionDraft, lastSession, newSessionDraftId , standaloneDraftKey } from '../drafts';
+import { PanelHost } from '../panels/panel-host';
+import { WorkspaceRightPanel } from '../panels/workspace-right-panel';
+import { panels } from '../panels/registry';
+import { useWorkspacePanel } from '../panels/use-workspace-panel';
+import { Sidebar } from '../sidebar/sidebar';
+import { actions, useAppDispatch, useWorkspace } from '../store';
+import { useSessionManagement } from '../session/use-management';
+import { useWorkspaceNavigation } from './use-navigation';
+import { QuickActionLauncher } from '../quick-actions/quick-action-launcher';
+import { useWorkspaceShortcuts } from './use-shortcuts';
+import { WorkspaceOverlays } from './overlays';
+import { WorkspacePanels, useWorkspaceViewport } from './panels';
+import { WorkspaceSessionHeader } from './session-header';
 import {
   applyLayoutOverride,
   composerSession,
   releaseLayoutOverride,
   resolveWorkspaceLayout,
   type PendingLayoutOverride,
-} from './workspace-state';
-import { WorkspaceToolbar } from './workspace-toolbar';
+} from './state';
+import { WorkspaceToolbar } from './toolbar';
 
-const NewSessionChat = lazy(() => import('./new-session-chat'));
-const SessionChat = lazy(() => import('./session-chat'));
+const NewSessionChat = lazy(() => import('../session/new-chat'));
+const SessionChat = lazy(() => import('../session/chat'));
 const ExtensionsPage = lazy(() => import('@/features/extensions'));
 const AgentsPage = lazy(() => import('@/features/agents'));
 const SchedulesPage = lazy(() => import('@/features/schedules'));

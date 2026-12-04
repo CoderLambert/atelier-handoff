@@ -1,7 +1,12 @@
+/**
+ * @file 验证侧边栏项目分组、会话树排序与搜索祖先保留逻辑。
+ * @implementation 覆盖项目内会话树隔离、归档筛选与回退历史保留的单元测试用例。
+ * @updated 2026-12-03T23:32:00-06:00
+ */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Project, Session } from '@shared/types';
-import { buildProjectSessionGroups, findSessionPath } from '@/app/session-tree';
+import { buildProjectSessionGroups, findSessionPath } from '@/app/session/tree';
 
 function project(id: string, name: string): Project {
   return {

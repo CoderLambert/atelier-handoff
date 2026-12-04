@@ -4,8 +4,8 @@
  * @updated 2026-12-02T06:12:00-06:00
  */
 import { useSyncExternalStore } from 'react';
-import type { ProjectSessionGroup, SessionNode } from '@/app/session-tree';
-import { findSessionPath } from '@/app/session-tree';
+import type { ProjectSessionGroup, SessionNode } from '@/app/session/tree';
+import { findSessionPath } from '@/app/session/tree';
 
 export const DEFAULT_SIDEBAR_VISIBLE_SESSIONS = 6;
 export const MIN_SIDEBAR_VISIBLE_SESSIONS = 1;

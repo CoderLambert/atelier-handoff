@@ -15,14 +15,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
-import { ProjectsDialog } from './projects';
+import { ProjectsDialog } from '../projects';
 import {
   SessionManagementController,
   type SessionActionRequest,
-} from './session-management-controller';
-import { Sidebar } from './sidebar/sidebar';
-import { WorkspaceNotice } from './workspace-notice';
-import { WorkspaceSessionSwitcher } from './workspace-session-switcher';
+} from '../session/management-controller';
+import { Sidebar } from '../sidebar/sidebar';
+import { WorkspaceNotice } from './notice';
+import { WorkspaceSessionSwitcher } from './session-switcher';
 
 const SessionChanges = lazy(() =>
   import('@/features/inspector').then(({ SessionChanges }) => ({ default: SessionChanges })),

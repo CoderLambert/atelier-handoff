@@ -8,7 +8,7 @@
 @import './styles/atelier.css';
 @import './components/ui/overlay.css';
 @import './features/inspector/tool-detail.css';
-@import './app/workspace.css';
+@import './app/workspace/workspace.css';
 @import './features/inspector/overlays.css';
 @import './components/file-preview.css';
 @import './components/theme-picker.css';

@@ -26,7 +26,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { SessionDeletionStatusIndicator } from '@/features/session-deletion/session-deletion-status-indicator';
 import { useUiTranslation } from '@/i18n';
-import { WorkspaceSessionBranch } from './workspace-session-header';
+import { WorkspaceSessionBranch } from './session-header';
 
 interface WorkspaceToolbarProps {
   projectName?: string;

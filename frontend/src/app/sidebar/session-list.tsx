@@ -27,7 +27,7 @@ import {
   buildStatusSessionGroups,
   buildPinnedSessionNodes,
   type SessionFilterCriteria,
-} from '../session-tree';
+} from '../session/tree';
 import { pinnedGroupId, SidebarPinnedGroup } from './pinned-group';
 import { SidebarProjectGroup } from './project-group';
 import { SidebarSessionGroupBody } from './session-group-body';

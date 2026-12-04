@@ -103,7 +103,7 @@ test(
       import {Provider} from 'react-redux';
       import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
       import {RouterProvider} from '@tanstack/react-router';
-      import {workspaceRouter} from '@/app/workspace-router';
+      import {workspaceRouter} from '@/app/workspace/router';
       import {store} from '@/app/store';
       window.fixtureRouter = workspaceRouter;
       window.nativeLayouts = [];
@@ -131,9 +131,9 @@ test(
       },
       plugins: [
         {
-          name: 'isolate-session-chat',
+          name: 'isolate-session/chat',
           setup(builder) {
-            builder.onLoad({ filter: /\/app\/session-chat\.tsx$/ }, () => ({
+            builder.onLoad({ filter: /\/app\/session\/chat\.tsx$/ }, () => ({
               loader: 'tsx',
               contents: `import React from 'react'; export default function SessionChat(){return <div aria-label="模拟会话">合成聊天内容</div>;}`,
             }));

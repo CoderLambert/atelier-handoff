@@ -23,7 +23,7 @@ import {
 } from '@/features/sidebar/sidebar-preferences';
 import { useActiveRuns } from '@/use-query/runs/use-active-runs';
 import { getEnabledSidebarNavItems } from '../navigation-registry';
-import { sessionSwitchItems } from '../session-switcher-model';
+import { sessionSwitchItems } from '../session/switcher-model';
 import { SidebarFooter, SidebarNavSection } from './nav-section';
 import { SidebarSessionList } from './session-list';
 import type { SessionAction } from './session-menu';

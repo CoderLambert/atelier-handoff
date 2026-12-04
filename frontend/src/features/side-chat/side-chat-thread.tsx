@@ -8,7 +8,7 @@ import { messageQuoteLimit } from '@shared/message-quotes';
 import type { SideChatInfo } from '@shared/side-chat';
 import type { Session } from '@shared/types';
 import { readDraft, updateDraft } from '@/app/drafts';
-import SessionChat from '@/app/session-chat';
+import SessionChat from '@/app/session/chat';
 import { store, useWorkspace } from '@/app/store';
 import { Button } from '@/components/ui/button';
 import {

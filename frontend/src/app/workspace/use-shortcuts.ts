@@ -10,8 +10,8 @@ import {
   conditionsForPanel,
   evaluateQuickActionWhen,
   type QuickActionContext,
-} from './quick-actions/registry';
-import { adjacentSessionId } from './session-switcher-model';
+} from '../quick-actions/registry';
+import { adjacentSessionId } from '../session/switcher-model';
 
 export interface WorkspaceShortcutsInput {
   sessions: readonly Session[];

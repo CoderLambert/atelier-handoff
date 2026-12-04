@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import type { DropPosition } from '@/features/sidebar/sidebar-preferences';
-import type { SessionNode } from '../session-tree';
+import type { SessionNode } from '../session/tree';
 import type { SessionAction } from './session-menu';
 import {
   SidebarSessionRow,

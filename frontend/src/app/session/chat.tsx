@@ -24,8 +24,8 @@ import {
   useSendSessionMessage,
   type SendSessionMessage,
 } from '@/use-query/sessions/use-send-session-message';
-import { readDraft, submitDraft, syncServerDraftControls, updateDraft } from './drafts';
-import { actions, store, useWorkspace } from './store';
+import { readDraft, submitDraft, syncServerDraftControls, updateDraft } from '../drafts';
+import { actions, store, useWorkspace } from '../store';
 
 const ignoreTrace = () => {};
 const quoteLengths = new WeakMap<readonly MessageQuote[], number>();

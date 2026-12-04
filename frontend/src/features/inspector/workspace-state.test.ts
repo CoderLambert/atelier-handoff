@@ -16,7 +16,7 @@ import {
   selectSessionAfterDelete,
   sessionTab,
   settingsSection,
-} from '@/app/workspace-state';
+} from '@/app/workspace/state';
 
 const sessionAId = '11111111-1111-4111-8111-111111111111';
 const sessionBId = '22222222-2222-4222-8222-222222222222';
