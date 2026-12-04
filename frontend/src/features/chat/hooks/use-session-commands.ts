@@ -1,12 +1,18 @@
 /**
- * @file 提交版本化会话规划模式和显式规划目标。
- * @implementation 仅从快照派生模式；请求锁隔离进行中的操作，规划目标重试复用幂等键。
- * @updated 2026-11-30T03:27:00+08:00
+ * @file 提交版本化会话规划模式、显式规划目标与上下文压缩命令。
+ * @implementation 仅从快照派生模式；请求锁隔离进行中的操作，规划与压缩重试均复用幂等键。
+ * @updated 2026-12-05T00:30:00+08:00
  */
 import { useRef, useState } from 'react';
 import { composerTextLimit } from '@shared/sessions/message-quotes';
-import type { PlanMode, SessionPlanMode } from '@shared/sessions/session-commands';
+import {
+  compactFocusLimit,
+  type PlanMode,
+  type SessionCommandName,
+  type SessionPlanMode,
+} from '@shared/sessions/session-commands';
 import type { Draft } from '@shared/types';
+import { useCompactSession } from '@/use-query/sessions/use-compact-session';
 import { useSetPlanMode } from '@/use-query/sessions/use-set-plan-mode';
 import { useStartPlan } from '@/use-query/sessions/use-start-plan';
 import { planCommandIntent, targetPlanMode } from '../commands/model';
@@ -30,11 +36,34 @@ export function useSessionCommands({
   const lock = useRef(false);
   const planAttempt = useRef<{ fingerprint: string; key: string } | undefined>(undefined);
   const start = useStartPlan(sessionId);
+  const compact = useCompactSession(sessionId);
   const update = useSetPlanMode(sessionId);
   const target = targetPlanMode(planMode);
 
-  async function submit(argument: string) {
+  async function submit(argument: string, name: SessionCommandName = 'plan') {
     if (lock.current) return false;
+    if (name === 'compact') {
+      if (startBlocked) return false;
+      const focus = argument.trim();
+      if (focus.length > compactFocusLimit) {
+        setCommandError({ status: 'tooLong' });
+        return false;
+      }
+      lock.current = true;
+      setCommandError(undefined);
+      try {
+        await compact.mutateAsync({
+          ...(focus ? { focus } : {}),
+          idempotencyKey: crypto.randomUUID(),
+        });
+        return true;
+      } catch (cause) {
+        setCommandError({ status: 'error', cause });
+        return false;
+      } finally {
+        lock.current = false;
+      }
+    }
     const intent = planCommandIntent(argument);
     if (intent.kind === 'mode' ? modeBlocked : startBlocked) return false;
     if (intent.kind === 'start' && intent.text.length > composerTextLimit) {
@@ -73,8 +102,9 @@ export function useSessionCommands({
     commandError,
     startBlocked,
     modeBlocked,
-    planPending: start.isPending || update.isPending,
-    canSubmit(argument: string) {
+    planPending: start.isPending || update.isPending || compact.isPending,
+    canSubmit(argument: string, name: SessionCommandName = 'plan') {
+      if (name === 'compact') return !startBlocked;
       return !(planCommandIntent(argument).kind === 'mode' ? modeBlocked : startBlocked);
     },
     setMode(mode: PlanMode) {

@@ -310,7 +310,7 @@ export function Composer({
     if (commandInput.transient || command || text !== getDraft().text) {
       if (command && commands && !planPending && !sendLock.current && !submitting) {
         enhancement.cancel();
-        if (await commands.submit(command.argument)) commandInput.clear();
+        if (await commands.submit(command.argument, command.name)) commandInput.clear();
       }
       return;
     }
@@ -613,7 +613,13 @@ export function Composer({
                   onModeChange={onModeChange}
                 />
               )}
-              {contextSample ? <ContextUsagePopover sample={contextSample} /> : null}
+              {contextSample && (
+                <ContextUsagePopover
+                  sample={contextSample}
+                  sessionId={snapshot.session.id}
+                  compactDisabled={archived || submitting || Boolean(run) || hasQueuedMessages}
+                />
+              )}
               <ModelPicker
                 compact
                 model={draft.model}

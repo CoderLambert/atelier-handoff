@@ -1,7 +1,7 @@
 /**
  * @file 注册定时任务管理与跨会话触发相关的内置 MCP 工具。
- * @implementation 允许会话内 Agent 列出、创建、更新、删除、按需触发或查询 AI/脚本定时任务；补全参数语义描述以提升模型传参准确度，创建或修改脚本正文及高权限写任务时强制走人工审批并传递链路深度防环。
- * @updated 2026-12-04T11:02:00+08:00
+ * @implementation 本机模式下仅在项目已有定时任务、本轮为定时运行或提示包含调度意图时按需挂载，避免普通代码会话承担 ~12 KB 工具 schema 开销；创建或修改脚本正文及高权限写任务时强制走人工审批并传递链路深度防环。
+ * @updated 2026-12-05T00:34:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -26,7 +26,19 @@ function previewScript(script: string): string {
   return singleLine.length > 240 ? `${singleLine.slice(0, 240)}…` : singleLine;
 }
 
+const SCHEDULE_INTENT_PATTERN =
+  /定时|计划任务|提醒|每天|每周|每隔|周期|cron|schedule|timer|remind|trigger|automate|recurring|periodic/iu;
+
+function shouldRegisterScheduleTools(host: RunMcpToolHost): boolean {
+  const { schedules, run, projectId, native } = host;
+  if (!schedules || !projectId) return false;
+  if (!native || run.scheduleMeta) return true;
+  if (SCHEDULE_INTENT_PATTERN.test(run.prompt)) return true;
+  return schedules.list({ projectId }).length > 0;
+}
+
 export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRegistration) {
+  if (!shouldRegisterScheduleTools(host)) return;
   const { schedules, run, projectId, approve, toolSignal, verifyCurrent, automaticApproval } = host;
   if (!schedules || !projectId) return;
   const { custom, mcpTools } = registration;

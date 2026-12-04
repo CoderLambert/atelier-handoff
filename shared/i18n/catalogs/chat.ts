@@ -528,6 +528,13 @@ export const chat = {
     '窗口与分类为 SDK 估算。缓存命中率按输入 token 计算。',
     'The SDK estimates window usage and categories. Cache hit rate is based on input tokens.',
   ],
+  'window.compact': ['压缩上下文', 'Compact context'],
+  'window.compacting': ['正在压缩…', 'Compacting…'],
+  'window.compactHint': [
+    '把较早对话总结为紧凑上下文，降低后续请求首 token 延迟。',
+    'Summarize earlier turns into a tighter context to reduce latency on upcoming turns.',
+  ],
+  'window.compactFailed': ['压缩上下文失败，请稍后重试。', 'Could not compact context. Try again.'],
   'conversation.approvalHistory': ['查看审批记录', 'View approval history'],
   'conversation.approvalRequired': ['需要你的审批', 'Your approval is required'],
   'conversation.assistant': ['助手', 'Assistant'],

@@ -1,7 +1,7 @@
 /**
  * @file 装配运行的 Atelier MCP 工具并统一处理 SDK 工具回执。
- * @implementation 从注册 schema 派生票据解析器，在取消作用域内核验执行；接入受控工作台动作工具并独立装配获批规划的受控工具。
- * @updated 2026-12-03T21:27:00+08:00
+ * @implementation 从注册 schema 派生票据解析器，在取消作用域内核验执行；压缩轮次免挂 MCP 工具，接入受控工作台动作工具并独立装配获批规划的受控工具。
+ * @updated 2026-12-05T00:34:00+08:00
  */
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -130,6 +130,9 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
     reason: z.string().min(1).max(1000),
     mcpTools,
   };
+  if (host.run.purpose === 'compact') {
+    return { mcpTools, mcpServers: {}, bindingGuidance: [], mcpInputs };
+  }
   if (isWorkspaceFreeScope(runScope)) {
     if (workspaceFreeToolPolicy(host.run) === 'cross_project_readonly')
       registerWorkspaceFreeTools(host, registration);

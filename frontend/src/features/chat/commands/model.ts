@@ -1,11 +1,12 @@
 /**
  * @file 定义桌面会话输入的命令判定与方案评审条件。
- * @implementation 区分模式切换、显式规划目标与临时命令输入，定位 `/plan` 的文本范围并校验旧提案归属。
- * @updated 2026-11-30T10:25:47+08:00
+ * @implementation 区分模式切换、显式规划目标、上下文压缩与临时命令输入，定位 `/plan` 与 `/compact` 的文本范围并校验旧提案归属。
+ * @updated 2026-12-05T00:30:00+08:00
  */
 import {
   parseSessionCommand,
   type PlanMode,
+  type SessionCommandName,
   type SessionPlanMode,
 } from '@shared/sessions/session-commands';
 import type { Draft, Run } from '@shared/types';
@@ -36,8 +37,14 @@ export function parsePlanCommand(text: string): { name: 'plan'; argument: string
   return parsed?.name === 'plan' ? { name: 'plan', argument: parsed.argument } : null;
 }
 
+export function parseComposerCommand(
+  text: string,
+): { name: SessionCommandName; argument: string } | null {
+  return parseSessionCommand(text);
+}
+
 export function planCommandSpan(text: string) {
-  const command = parsePlanCommand(text);
+  const command = parseComposerCommand(text);
   if (!command) return null;
   const start = text.length - text.trimStart().length;
   return { start, end: start + 1 + command.name.length };
@@ -45,7 +52,10 @@ export function planCommandSpan(text: string) {
 
 export function isTransientCommandText(text: string) {
   const start = text.trimStart();
-  return Boolean(parsePlanCommand(start)) || (start.startsWith('/') && '/plan'.startsWith(start));
+  return (
+    Boolean(parseComposerCommand(start)) ||
+    (start.startsWith('/') && ('/plan'.startsWith(start) || '/compact'.startsWith(start)))
+  );
 }
 
 export function isCurrentProposal(run: Run, latestRunId?: string, agentRevisionId?: string) {

@@ -1,7 +1,7 @@
 /**
  * @file 消费 Claude SDK 运行消息流并推进回合、任务与用量状态。
- * @implementation 处理初始化、任务通知、增量流、助手回复、工具结果与终态汇总，将状态变化同步到存储和事件流。
- * @updated 2026-11-27T12:52:00-06:00
+ * @implementation 处理初始化、压缩边界、任务通知、增量流、助手回复、工具结果与终态汇总，在中断前按唯一消息累计部分用量，将状态变化同步到存储和事件流。
+ * @updated 2026-12-05T00:29:00+08:00
  */
 import type { query, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { draftTools, exitPlanTool } from '../plan/proposal-sdk.js';
@@ -100,6 +100,37 @@ export async function consumeSdkStream(
   let lastHeartbeat = 0;
   let failure: string | null = null;
   let handedOff = false;
+  let receivedResult = false;
+  let compactedMeta:
+    | { trigger?: string; pre_tokens?: number; post_tokens?: number; duration_ms?: number }
+    | undefined;
+  const assistantUsages = new Map<
+    string,
+    { input: number; output: number; cacheRead: number; cacheCreation: number }
+  >();
+  let mainStreamMessageId: string | undefined;
+  const recordMessageUsage = (
+    id: string | undefined,
+    raw:
+      | {
+          input_tokens?: unknown;
+          output_tokens?: unknown;
+          cache_read_input_tokens?: unknown;
+          cache_creation_input_tokens?: unknown;
+        }
+      | undefined,
+  ) => {
+    if (!id || !raw) return;
+    const prev = assistantUsages.get(id);
+    const count = (value: unknown) =>
+      typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+    assistantUsages.set(id, {
+      input: Math.max(prev?.input ?? 0, count(raw.input_tokens)),
+      output: Math.max(prev?.output ?? 0, count(raw.output_tokens)),
+      cacheRead: Math.max(prev?.cacheRead ?? 0, count(raw.cache_read_input_tokens)),
+      cacheCreation: Math.max(prev?.cacheCreation ?? 0, count(raw.cache_creation_input_tokens)),
+    });
+  };
   const isPrivatePlanTool = (tool: string) =>
     Boolean(planHandoff && (tool === exitPlanTool || draftTools.includes(tool)));
   let contextSessionId: string | undefined;
@@ -189,7 +220,15 @@ export async function consumeSdkStream(
         )
           continue;
         ledger.acceptStream(message, assistantId, appToolId);
-        if (event.type === 'message_start') turn.onModelStarted();
+        if (event.type === 'message_start') {
+          mainStreamMessageId = event.message.id;
+          recordMessageUsage(mainStreamMessageId, event.message.usage);
+          turn.onModelStarted();
+        } else if (event.type === 'message_delta') {
+          recordMessageUsage(mainStreamMessageId, event.usage);
+        } else if (event.type === 'message_stop') {
+          mainStreamMessageId = undefined;
+        }
         if (
           firstText &&
           event.type === 'content_block_delta' &&
@@ -235,6 +274,15 @@ export async function consumeSdkStream(
           type: message.type,
           subtype: message.subtype,
         });
+      } else if (message.type === 'system' && message.subtype === 'compact_boundary') {
+        const meta = message.compact_metadata;
+        compactedMeta = meta;
+        store.event(run.id, sessionId, 'sdk.compacted', {
+          trigger: meta.trigger,
+          preTokens: meta.pre_tokens,
+          postTokens: 'post_tokens' in meta ? (meta.post_tokens ?? null) : null,
+          durationMs: 'duration_ms' in meta ? (meta.duration_ms ?? null) : null,
+        });
       } else if (message.type === 'system' && message.subtype === 'api_retry') {
         store.event(run.id, sessionId, 'sdk.api_retry', {
           ...(live.reason && { afterStopRequested: true }),
@@ -247,6 +295,8 @@ export async function consumeSdkStream(
         });
       } else if (message.type === 'assistant') {
         requestTiming.linkAssistant(message.request_id, message.message.id);
+        if (!message.parent_tool_use_id && !message.agent_id)
+          recordMessageUsage(message.message.id, message.message.usage);
         if (message.parent_tool_use_id || message.agent_id) continue;
         if (!message.error)
           turn.acknowledgeInsertion(message.session_id, sdkInputIds(message), 'reply');
@@ -321,14 +371,28 @@ export async function consumeSdkStream(
               );
           }
       } else if (message.type === 'result') {
+        receivedResult = true;
         handedOff = planHandoff?.(message) === true;
         const continuingInsertion = turn.onFinalResult(message);
         for (const denied of message.permission_denials) {
           const id = appToolId(denied.tool_use_id);
           if (ledger.toolPosition(id)?.name) ledger.recordBlockedTool(id, denied.tool_name);
         }
-        if (!continuingInsertion && message.subtype === 'success')
-          ledger.fallback(assistantId, message.result);
+        if (!continuingInsertion && message.subtype === 'success') {
+          if (run.purpose === 'compact' && !message.result.trim()) {
+            const pre = compactedMeta?.pre_tokens;
+            const post = compactedMeta?.post_tokens;
+            const summary =
+              typeof pre === 'number' && typeof post === 'number'
+                ? `上下文已压缩（${pre.toLocaleString('en-US')} → ${post.toLocaleString('en-US')} tokens）。`
+                : typeof pre === 'number'
+                  ? `上下文已压缩（压缩前 ${pre.toLocaleString('en-US')} tokens）。`
+                  : '上下文已压缩。';
+            ledger.fallback(assistantId, summary);
+          } else {
+            ledger.fallback(assistantId, message.result);
+          }
+        }
         const { usage, cumulativeCost } = readRunUsage(message, observedModel, previousCost);
         previousCost = cumulativeCost ?? previousCost;
         if (!planHandoff)
@@ -372,6 +436,35 @@ export async function consumeSdkStream(
       }
     }
   } finally {
+    if (!receivedResult && assistantUsages.size > 0) {
+      let inputTokens = 0;
+      let outputTokens = 0;
+      let cacheReadTokens = 0;
+      let cacheCreationTokens = 0;
+      for (const item of assistantUsages.values()) {
+        inputTokens += item.input;
+        outputTokens += item.output;
+        cacheReadTokens += item.cacheRead;
+        cacheCreationTokens += item.cacheCreation;
+      }
+      store.update('runs', run.id, {
+        usage: {
+          model: observedModel,
+          inputTokens,
+          outputTokens,
+          cacheReadTokens,
+          cacheCreationTokens,
+          sdkEstimateUsd: null,
+          costEstimateUsd: null,
+          pricingBasis: 'unknown',
+          complete: false,
+        },
+      });
+      store.event(run.id, sessionId, 'sdk.partial_summary', {
+        turns: assistantUsages.size,
+      });
+      store.event(run.id, sessionId, 'usage.updated', {});
+    }
     const noticeSummary = noticeGuard.summarize();
     if (noticeSummary) store.event(run.id, sessionId, 'sdk.notice', noticeSummary);
   }

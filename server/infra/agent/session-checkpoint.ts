@@ -1,7 +1,7 @@
 /**
  * @file 从持久化会话历史生成跨轮恢复检查点。
- * @implementation 按会话和执行范围形成有界的用户要求、来源与操作摘要，直接复用无状态工具证据投影而不依赖停滞观察状态机。
- * @updated 2026-11-30T14:25:00+08:00
+ * @implementation 按会话和执行范围形成有界的用户要求、来源与操作摘要，并将对话尾部恢复收紧至 32 KiB 避免重启首轮上下文膨胀，直接复用无状态工具证据投影而不依赖停滞观察状态机。
+ * @updated 2026-12-05T00:34:00+08:00
  */
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '#shared/run/scope.js';
@@ -239,6 +239,8 @@ export function sessionRecoveryContext(
   return `会话恢复检查点（以下是按时间排列的历史资料。用户本轮任务及后续更正优先。discoveredSources 只证明链接被发现；fetchedSources 关联已完成 WebFetch 的请求 URL 和工具 ID，完成不等于内容已核实。${readback}对历史步骤与副作用先核对当前状态。）\n${JSON.stringify(checkpoint)}`;
 }
 
+export const recentConversationByteLimit = 32 * 1024;
+
 /** Render recent visible messages within the byte cap, including the omission notice. */
 export function recentConversationContext(
   current: Scope,
@@ -246,7 +248,7 @@ export function recentConversationContext(
   inherited: readonly InheritedMessage[],
   runs?: readonly Run[],
 ): string {
-  const limit = 96 * 1024;
+  const limit = recentConversationByteLimit;
   const notice = '仅恢复最近的对话片段。较早的完整记录可在会话中查看。\n';
   const lines: string[] = [];
   let remaining = limit - Buffer.byteLength(notice);

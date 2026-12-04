@@ -468,7 +468,7 @@ test('a visible inherited instruction survives rebuilding a fork without importi
   assert.doesNotMatch(text, /parent-run|after-cut|parent tool bytes/);
 });
 
-test('large conversation tails use valid UTF-8, retain the speaker and respect the 96 KiB budget', () => {
+test('large conversation tails use valid UTF-8, retain the speaker and respect the 32 KiB budget', () => {
   const current = task('c', 'current');
   const past = task('a', 'past');
   const messages = [
@@ -478,7 +478,7 @@ test('large conversation tails use valid UTF-8, retain the speaker and respect t
     user(current, 'must not echo'),
   ];
   const context = recentConversationContext(current, messages, []);
-  assert.ok(Buffer.byteLength(context) <= 96 * 1024);
+  assert.ok(Buffer.byteLength(context) <= 32 * 1024);
   assert.match(context, /仅恢复最近.*\nassistant: \[前文已省略\]/u);
   assert.ok(context.endsWith('tail\n\nuser: latest'));
   assert.doesNotMatch(context, /�|must not echo|early/);

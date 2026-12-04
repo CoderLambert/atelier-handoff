@@ -1,13 +1,20 @@
 /**
  * @file 定义会话命令及其运行时请求边界。
- * @implementation 定义命令解析、版本化模式、实时修订与评审决定的校验契约，并兼容旧版提案。
- * @updated 2026-11-30T04:01:45+08:00
+ * @implementation 定义 `/plan` 与 `/compact` 命令解析、版本化模式、压缩输入、实时修订与评审决定的校验契约，并兼容旧版提案。
+ * @updated 2026-12-05T00:26:00+08:00
  */
 import { z } from 'zod';
 
-export const sessionCommandNames = ['plan'] as const;
+export const sessionCommandNames = ['plan', 'compact'] as const;
 export const sessionCommandName = z.enum(sessionCommandNames);
 export type SessionCommandName = z.infer<typeof sessionCommandName>;
+
+export const compactFocusLimit = 2_000;
+export const compactSessionInputSchema = z.strictObject({
+  focus: z.string().trim().max(compactFocusLimit).optional(),
+  idempotencyKey: z.string().trim().min(1).max(128).optional(),
+});
+export type CompactSessionInput = z.infer<typeof compactSessionInputSchema>;
 
 export function parseSessionCommand(
   text: string,

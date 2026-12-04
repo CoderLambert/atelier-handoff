@@ -1,7 +1,7 @@
 /**
  * @file 提供运行轨迹事件合并、单趟摘要扫描与自动审批统计纯函数。
- * @implementation 通过单趟扫描收集全部轨迹关键事件并建立自动批准工具 ID 集合，避免渲染阶段多趟遍历与重复查找。
- * @updated 2026-11-27T22:25:00+08:00
+ * @implementation 通过单趟扫描收集全部轨迹关键事件（含中断轮次的部分摘要）并建立自动批准工具 ID 集合，避免渲染阶段多趟遍历与重复查找。
+ * @updated 2026-12-05T00:32:00+08:00
  */
 import type { Permission, RunEvent } from '@shared/types';
 
@@ -10,6 +10,7 @@ export type TraceEventPayload = Record<string, unknown>;
 export interface RunTraceEventSummary {
   readonly stopSequence: number | undefined;
   readonly result: TraceEventPayload | undefined;
+  readonly partialSummary: TraceEventPayload | undefined;
   readonly init: TraceEventPayload | undefined;
   readonly firstText: TraceEventPayload | undefined;
   readonly exit: TraceEventPayload | undefined;
@@ -44,6 +45,7 @@ export function mergeRunTraceEvents(
 export function scanRunTraceEvents(events: readonly RunEvent[]): RunTraceEventSummary {
   let stopSequence: number | undefined;
   let result: TraceEventPayload | undefined;
+  let partialSummary: TraceEventPayload | undefined;
   let init: TraceEventPayload | undefined;
   let firstText: TraceEventPayload | undefined;
   let exit: TraceEventPayload | undefined;
@@ -60,6 +62,9 @@ export function scanRunTraceEvents(events: readonly RunEvent[]): RunTraceEventSu
         break;
       case 'sdk.result':
         result = event.payload;
+        break;
+      case 'sdk.partial_summary':
+        partialSummary = event.payload;
         break;
       case 'sdk.initialized':
         init = event.payload;
@@ -87,6 +92,7 @@ export function scanRunTraceEvents(events: readonly RunEvent[]): RunTraceEventSu
   return {
     stopSequence,
     result,
+    partialSummary,
     init,
     firstText,
     exit,

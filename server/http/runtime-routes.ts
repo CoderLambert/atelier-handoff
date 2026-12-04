@@ -171,9 +171,11 @@ export function buildRuntimeRoutes(deps: {
         queue: deps.queue,
         desktopPlan: desktopNative,
       }),
-      commands: desktopNative
-        ? createSessionCommandRoutes({ store, createRun: deps.createRun })
-        : undefined,
+      commands: createSessionCommandRoutes({
+        store,
+        createRun: deps.createRun,
+        desktopPlan: desktopNative,
+      }),
       attachments: createAttachmentRoutes({
         directory: store.directory,
         files,

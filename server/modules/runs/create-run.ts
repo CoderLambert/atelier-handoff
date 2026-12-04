@@ -150,7 +150,10 @@ export function createRunStarter({
       targetProjectId?: string | null;
       scheduleDispatch?: ScheduleDispatch;
       validateChannelAdmission?: () => void;
-      command?: { kind: 'plan' | 'implement-plan'; accept?(workspacePath: string): void };
+      command?: {
+        kind: 'plan' | 'implement-plan' | 'compact';
+        accept?(workspacePath: string): void;
+      };
     } = {},
   ): Promise<SendSessionMessageResult> {
     if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
@@ -172,8 +175,14 @@ export function createRunStarter({
       (scheduleDispatch && input.scheduleMeta?.taskId !== scheduleDispatch.taskId)
     )
       throw new AppError('SCHEDULE_META_RESERVED', '普通消息不能指定计划任务信息。', 400);
-    if (Boolean(input.purpose) !== (command?.kind === 'plan'))
-      throw new AppError('SESSION_COMMAND_REQUIRED', '请通过会话命令启动规划。', 400);
+    const expectedPurpose =
+      command?.kind === 'plan'
+        ? 'plan-proposal'
+        : command?.kind === 'compact'
+          ? 'compact'
+          : undefined;
+    if (input.purpose !== expectedPurpose)
+      throw new AppError('SESSION_COMMAND_REQUIRED', '请通过会话命令启动规划或压缩。', 400);
     const session = store.get('sessions', sessionId);
     const sideChat = store.sideChats.get(sessionId);
     const discussion = sideChat?.mode === 'discussion' && !sideChat.promoted;

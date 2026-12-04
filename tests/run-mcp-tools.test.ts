@@ -432,3 +432,42 @@ test('read-only builtin MCP tools advertise readOnlyHint for concurrent executio
     );
   }
 });
+
+test('native mode trims duplicate web_fetch and gates schedule tools on demand, while compact mounts no MCP tools', () => {
+  const { host } = fixture(service('read'), 'edit', false);
+  host.native = true;
+  host.run.prompt = 'Check git status and summarize the diff.';
+  let existingSchedules = 0;
+  host.schedules = {
+    list: () => (existingSchedules ? ([{ id: 't1' }] as never) : []),
+    get: unexpected as never,
+    resolve: unexpected as never,
+    create: unexpected as never,
+    update: unexpected as never,
+    remove: unexpected as never,
+    trigger: unexpected as never,
+    getRun: unexpected as never,
+  };
+
+  const codingTools = buildRunMcpTools(host, unexpected).mcpTools.map(({ name }) => name);
+  assert.ok(codingTools.includes('web_search'));
+  assert.ok(!codingTools.includes('web_fetch'), 'native mode reuses native WebFetch');
+  assert.ok(
+    !codingTools.includes('create_scheduled_task'),
+    'native coding runs without schedules or schedule intent omit schedule tools',
+  );
+
+  host.run.prompt = '帮我创建一个每天 9 点运行单测的定时任务';
+  const intentTools = buildRunMcpTools(host, unexpected).mcpTools.map(({ name }) => name);
+  assert.ok(intentTools.includes('create_scheduled_task'));
+
+  host.run.prompt = 'Check git status.';
+  existingSchedules = 1;
+  const projectScheduleTools = buildRunMcpTools(host, unexpected).mcpTools.map(({ name }) => name);
+  assert.ok(projectScheduleTools.includes('list_scheduled_tasks'));
+
+  host.run.purpose = 'compact';
+  const compactResult = buildRunMcpTools(host, unexpected);
+  assert.deepEqual(compactResult.mcpTools, []);
+  assert.deepEqual(compactResult.mcpServers, {});
+});

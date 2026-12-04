@@ -6,7 +6,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -18,8 +20,9 @@ import {
   planRevisionDetailSchema,
   sessionPlanModeSchema,
 } from '../shared/sessions/session-commands.js';
-import { emptyDraft, now } from '../shared/types.js';
+import { emptyDraft, now, type Run } from '../shared/types.js';
 import { createApp } from '../server/app.js';
+import { sendModelReply } from './fixtures/subagent-gateway.js';
 import {
   activateLivePlan,
   awaitLivePlanReview,
@@ -36,6 +39,10 @@ const modeReceipt = z.object({ planMode: sessionPlanModeSchema.nullable() });
 test('recognizes only exact known top-level commands', () => {
   assert.equal(parseSessionCommand(' /btw what came back? '), null);
   assert.deepEqual(parseSessionCommand('/plan'), { name: 'plan', argument: '' });
+  assert.deepEqual(parseSessionCommand('/compact keep key facts'), {
+    name: 'compact',
+    argument: 'keep key facts',
+  });
   for (const text of ['/plan.md', '/btw-unrelated', 'please /btw', '> /btw', '```\n/plan'])
     assert.equal(parseSessionCommand(text), null);
 });
@@ -533,5 +540,194 @@ test(
     t.mock.timers.reset();
     assert.equal(store.get('runs', third.id).livePlan?.revisions.at(-1)?.state, 'expired');
     assert.equal(store.get('sessions', session.id).planMode?.mode, 'on');
+  },
+);
+
+test(
+  'real SDK enforces explicit 200K compact window on ark-code-latest, executes /compact, and preserves partial usage on stop',
+  { skip: process.platform !== 'linux', timeout: 45_000 },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'atelier-compact-sdk-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const directory = join(root, 'project');
+    await mkdir(directory);
+    let requestCount = 0;
+    let holdSecondTurnResolve: (() => void) | undefined;
+    const holdSecondTurnStarted = new Promise<void>((resolve) => {
+      holdSecondTurnResolve = resolve;
+    });
+    const gateway = createServer(async (req, res) => {
+      if (req.method !== 'POST' || !req.url?.startsWith('/v1/messages')) {
+        res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+        return;
+      }
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+        model?: string;
+        messages?: unknown[];
+      };
+      const model = body.model ?? 'ark-code-latest';
+      requestCount++;
+      if (requestCount === 1) {
+        sendModelReply(res, model, 'Initial answer.');
+        return;
+      }
+      const all = JSON.stringify(body.messages ?? []);
+      if (all.includes('STOP_ME_AFTER_TOOL')) {
+        sendModelReply(res, model, [
+          { name: 'Bash', id: 'toolu_wait', input: { command: 'sleep 20' } },
+        ]);
+        holdSecondTurnResolve?.();
+        return;
+      }
+      sendModelReply(res, model, 'Compacted summary of earlier turns.');
+    });
+    gateway.listen(0, '127.0.0.1');
+    await once(gateway, 'listening');
+    const gwAddress = gateway.address();
+    assert.ok(gwAddress && typeof gwAddress !== 'string');
+    const previousToken = process.env.ATELIER_GATEWAY_TOKEN;
+    process.env.ATELIER_GATEWAY_TOKEN = 'synthetic-compact-token';
+    t.after(() => {
+      gateway.closeAllConnections();
+      gateway.close();
+      if (previousToken === undefined) delete process.env.ATELIER_GATEWAY_TOKEN;
+      else process.env.ATELIER_GATEWAY_TOKEN = previousToken;
+    });
+
+    const desktopPairing = randomUUID();
+    const app = await createApp({
+      root: process.cwd(),
+      data: join(root, 'data'),
+      nativeExecution: true,
+      desktopPairing,
+    });
+    app.store.setConfig({
+      ...app.store.config(),
+      gateway: `http://127.0.0.1:${gwAddress.port}`,
+      model: 'ark-code-latest',
+      managedGateway: false,
+    });
+    t.after(() => app.close());
+    app.server.listen(0, '127.0.0.1');
+    await once(app.server, 'listening');
+    const addr = app.server.address();
+    assert.ok(addr && typeof addr !== 'string');
+    const base = `http://127.0.0.1:${addr.port}`;
+    const desktop = { [desktopPairingHeader]: desktopPairing };
+    const csrfRes = await fetch(base + '/api/bootstrap', { headers: desktop });
+    const { csrfToken } = z.object({ csrfToken: z.string() }).parse(await csrfRes.json());
+    const headers = {
+      ...desktop,
+      'content-type': 'application/json',
+      'X-Atelier-Token': csrfToken,
+    };
+
+    const project = app.store.put('projects', {
+      id: randomUUID(),
+      name: 'CompactFixture',
+      path: directory,
+      branch: '',
+      available: true,
+      createdAt: now(),
+    });
+    const session = app.store.put('sessions', {
+      id: randomUUID(),
+      projectId: project.id,
+      title: 'CompactFixture',
+      status: 'active',
+      sdkSessionId: null,
+      draft: emptyDraft(),
+      createdAt: now(),
+      updatedAt: now(),
+    });
+    app.store.projectSessionRefs.attach(project.id, session.id, session.createdAt);
+
+    // 1. Fresh session without SDK context rejects /compact with 409
+    const earlyCompact = await fetch(`${base}/api/sessions/${session.id}/commands/compact`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({}),
+    });
+    assert.equal(earlyCompact.status, 409);
+
+    // 2. First normal native-v1 run on ark-code-latest gets explicit 200K window (not 1M)
+    const firstRes = await fetch(`${base}/api/sessions/${session.id}/messages`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        text: 'Hello fixture',
+        mode: 'edit',
+        executionPreference: 'native-v1',
+        model: 'ark-code-latest',
+        idempotencyKey: randomUUID(),
+      }),
+    });
+    const firstBody = await firstRes.text();
+    assert.equal(firstRes.status, 202, firstBody);
+    const { run: firstRun } = runReceipt.parse(JSON.parse(firstBody));
+    const waitRun = async (runId: string) => {
+      for (let i = 0; i < 120; i++) {
+        const res = await fetch(`${base}/api/runs/${runId}`, { headers: desktop });
+        const detail = (await res.json()) as {
+          run?: Run;
+          events?: { type: string; payload: Record<string, unknown> }[];
+        };
+        if (detail.run?.endedAt) return { run: detail.run, events: detail.events ?? [] };
+        await delay(100);
+      }
+      throw new Error(
+        `Timed out waiting for run ${runId}: ${JSON.stringify(app.store.get('runs', runId))}`,
+      );
+    };
+    const firstDetail = await waitRun(firstRun.id);
+    assert.equal(firstDetail.run.status, 'completed');
+    assert.equal(firstDetail.run.contextUsage?.windowTokens, 200_000);
+
+    // 3. /compact executes natively on the resumed SDK session and records sdk.compacted
+    const compactRes = await fetch(`${base}/api/sessions/${session.id}/commands/compact`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ focus: 'keep key facts' }),
+    });
+    assert.equal(compactRes.status, 202);
+    const { run: compactRun } = runReceipt.parse(await compactRes.json());
+    const compactDetail = await waitRun(compactRun.id);
+    assert.equal(compactDetail.run.status, 'completed');
+    assert.ok(
+      compactDetail.events.some((event) => event.type === 'sdk.compacted'),
+      'manual /compact emits sdk.compacted event',
+    );
+    assert.equal(compactDetail.run.contextUsage?.windowTokens, 200_000);
+
+    // 4. Stopping a run mid-flight after 1 assistant turn preserves partial usage & turn count
+    const stopRes = await fetch(`${base}/api/sessions/${session.id}/messages`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        text: 'STOP_ME_AFTER_TOOL',
+        mode: 'edit',
+        executionPreference: 'native-v1',
+        model: 'ark-code-latest',
+        idempotencyKey: randomUUID(),
+      }),
+    });
+    assert.equal(stopRes.status, 202);
+    const { run: stopRun } = runReceipt.parse(await stopRes.json());
+    await holdSecondTurnStarted;
+    await delay(200);
+    await fetch(`${base}/api/runs/${stopRun.id}/stop`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({}),
+    });
+    const stopDetail = await waitRun(stopRun.id);
+    assert.equal(stopDetail.run.status, 'stopped');
+    assert.ok(stopDetail.run.usage, 'stopped run retains partial token usage');
+    assert.equal(stopDetail.run.usage?.complete, false);
+    assert.ok((stopDetail.run.usage?.outputTokens ?? 0) > 0);
+    const partial = stopDetail.events.find((event) => event.type === 'sdk.partial_summary');
+    assert.equal(partial?.payload.turns, 1);
   },
 );

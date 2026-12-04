@@ -1,14 +1,15 @@
 /**
- * @file 展示当前会话的上下文窗口和最近请求缓存。
- * @implementation 按 SDK 分类呈现估算窗口，并将缓存命中率与累计用量区分。
- * @updated 2026-11-23T03:40:00+08:00
+ * @file 展示当前会话的上下文窗口、最近请求缓存与手动压缩入口。
+ * @implementation 按 SDK 分类呈现估算窗口，将缓存命中率与累计用量区分，并允许在空闲会话中一键触发 `/compact`。
+ * @updated 2026-12-05T00:32:00+08:00
  */
 import { ChevronRight } from 'lucide-react';
-import { useId, useRef, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { cacheHitRatio, contextStats, type ContextUsage } from '@shared/run/context-usage';
 import { Button } from '@components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { useUiTranslation } from '@/i18n';
+import { useCompactSession } from '@/use-query/sessions/use-compact-session';
 
 const categoryEntries = [
   ['system_prompt', 'window.systemPrompt'],
@@ -77,10 +78,15 @@ function UsageDisclosure({ label, children }: { label: string; children: ReactNo
 
 export function ContextUsagePopover({
   sample,
+  sessionId,
+  compactDisabled = false,
 }: {
   sample: { context: ContextUsage; previous: boolean };
+  sessionId?: string;
+  compactDisabled?: boolean;
 }) {
   const { t, locale } = useUiTranslation('chat');
+  const [open, setOpen] = useState(false);
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const stats = contextStats(sample.context);
@@ -94,7 +100,7 @@ export function ContextUsagePopover({
   const usedLabel = t('window.triggerUsed', { percent });
   const description = sample.previous ? `${usedLabel} · ${t('window.staleTitle')}` : usedLabel;
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -157,8 +163,58 @@ export function ContextUsagePopover({
           fillPercent={fillPercent}
           previous={sample.previous}
         />
+        {sessionId ? (
+          <ContextCompactAction
+            sessionId={sessionId}
+            disabled={compactDisabled}
+            onDone={() => setOpen(false)}
+          />
+        ) : null}
       </PopoverContent>
     </Popover>
+  );
+}
+
+function ContextCompactAction({
+  sessionId,
+  disabled,
+  onDone,
+}: {
+  sessionId: string;
+  disabled: boolean;
+  onDone: () => void;
+}) {
+  const { t } = useUiTranslation('chat');
+  const compact = useCompactSession(sessionId);
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="grid gap-1.5 border-t border-border pt-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="m-0 text-xs text-muted-foreground">{t('window.compactHint')}</p>
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          disabled={disabled || compact.isPending}
+          onClick={async () => {
+            setFailed(false);
+            try {
+              await compact.mutateAsync({ idempotencyKey: crypto.randomUUID() });
+              onDone();
+            } catch {
+              setFailed(true);
+            }
+          }}
+        >
+          {compact.isPending ? t('window.compacting') : t('window.compact')}
+        </Button>
+      </div>
+      {failed ? (
+        <p className="m-0 text-xs text-destructive" role="alert">
+          {t('window.compactFailed')}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

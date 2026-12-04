@@ -47,7 +47,7 @@ test('resolveModelProfile owns multi-vendor capabilities and derives auto-compac
   const claudeDefault = resolveModelProfile('claude-sonnet-4-5');
   assert.equal(claudeDefault.vendor, 'anthropic');
   assert.equal(claudeDefault.contextWindow, 200_000);
-  assert.equal(autoCompactWindowForProfile(claudeDefault), undefined);
+  assert.equal(autoCompactWindowForProfile(claudeDefault), 200_000);
 
   const claude1m = resolveModelProfile('claude-sonnet-4-5[1m]');
   assert.equal(claude1m.vendor, 'anthropic');
@@ -64,26 +64,31 @@ test('resolveModelProfile owns multi-vendor capabilities and derives auto-compac
 
   const unknown = resolveModelProfile('custom-local-llm');
   assert.equal(unknown.vendor, 'unknown');
-  assert.equal(autoCompactWindowForProfile(unknown), undefined);
+  assert.equal(autoCompactWindowForProfile(unknown), 200_000);
 
   const arkAuto = resolveModelProfile('ark-code-latest');
   assert.equal(arkAuto.vendor, 'volcengine');
   assert.equal(arkAuto.toolCalling, true);
+  assert.equal(autoCompactWindowForProfile(arkAuto), 200_000);
 
   const doubao = resolveModelProfile('doubao-seed-2.1-pro');
   assert.equal(doubao.vendor, 'volcengine');
   assert.equal(doubao.imageInput, true);
   assert.deepEqual(doubao.inputModalities, { image: true, video: true });
+  assert.equal(doubao.contextWindow, 256_000);
   assert.equal(doubao.maxOutputTokens, 256_000);
+  assert.equal(autoCompactWindowForProfile(doubao), 192_000);
 
   const kimiPro = resolveModelProfile('kimi-k3.1-pro');
   assert.equal(kimiPro.vendor, 'moonshot');
+  assert.equal(kimiPro.contextWindow, 256_000);
   assert.equal(kimiPro.maxOutputTokens, 1_000_000);
+  assert.equal(autoCompactWindowForProfile(kimiPro), 192_000);
 
   const flash41 = resolveModelProfile('deepseek-v4.1-flash');
   assert.equal(flash41.vendor, 'deepseek');
-  assert.equal(flash41.contextWindow, undefined);
-  assert.equal(autoCompactWindowForProfile(flash41), undefined);
+  assert.equal(flash41.contextWindow, 128_000);
+  assert.equal(autoCompactWindowForProfile(flash41), 128_000);
 
   const flash41Long = resolveModelProfile('deepseek-v4.1-flash[1m]');
   assert.equal(flash41Long.vendor, 'deepseek');
@@ -572,5 +577,5 @@ test('RunEnvironment derives CLAUDE_CODE_AUTO_COMPACT_WINDOW and CLAUDE_CODE_SUB
   });
   t.after(() => envDefault.dispose(async () => undefined));
   assert.equal(preparedDefault.env.CLAUDE_CODE_SUBAGENT_MODEL, 'claude-sonnet-4-5');
-  assert.equal(preparedDefault.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, undefined);
+  assert.equal(preparedDefault.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '200000');
 });

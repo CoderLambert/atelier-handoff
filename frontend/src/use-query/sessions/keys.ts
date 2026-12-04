@@ -8,6 +8,7 @@ export const sessionKeys = {
   sendMessage: ['sessions', 'send-message'] as const,
   updateDraft: ['sessions', 'update-draft'] as const,
   startPlan: (id: string) => ['sessions', id, 'commands', 'plan'] as const,
+  compact: (id: string) => ['sessions', id, 'commands', 'compact'] as const,
   decidePlan: (id: string) => ['sessions', id, 'commands', 'plan', 'decide'] as const,
   planMode: (id: string) => ['sessions', id, 'commands', 'plan', 'mode'] as const,
   planRevision: (id: string, runId: string, revision: string) =>

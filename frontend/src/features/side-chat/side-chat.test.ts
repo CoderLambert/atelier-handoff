@@ -8,7 +8,11 @@ import { test } from 'node:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { SideChatInfo } from '@shared/sessions/side-chat';
 import { listSideChatsOptions } from '@/use-query/side-chats/use-list-side-chats';
-import { isTransientCommandText, parsePlanCommand } from '../chat/commands/model';
+import {
+  isTransientCommandText,
+  parseComposerCommand,
+  parsePlanCommand,
+} from '../chat/commands/model';
 import {
   closeSideChatTab,
   openSideChatTab,
@@ -73,12 +77,17 @@ test('side chat list is parsed and scoped to the originating session', async (t)
   assert.equal(client.getQueryData(listSideChatsOptions(secondId).queryKey), undefined);
 });
 
-test('/plan remains transient while /btw is no longer a frontend command', () => {
+test('/plan and /compact remain transient while /btw is no longer a frontend command', () => {
   assert.deepEqual(parsePlanCommand('/plan compare alternatives'), {
     name: 'plan',
     argument: 'compare alternatives',
   });
+  assert.deepEqual(parseComposerCommand('/compact keep key facts'), {
+    name: 'compact',
+    argument: 'keep key facts',
+  });
   assert.equal(isTransientCommandText('/pla'), true);
+  assert.equal(isTransientCommandText('/comp'), true);
   assert.equal(parsePlanCommand('/btw unrelated'), null);
   assert.equal(isTransientCommandText('/btw unrelated'), false);
 });

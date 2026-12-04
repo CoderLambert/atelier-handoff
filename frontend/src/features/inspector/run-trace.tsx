@@ -137,8 +137,26 @@ function TraceDetail({
     /* Historic configuration may be invalid. */
   }
 
-  const { stopSequence, result, init, firstText, exit, retryCount, invokedPayloads, discovered } =
-    eventSummary;
+  const {
+    stopSequence,
+    result,
+    partialSummary,
+    init,
+    firstText,
+    exit,
+    retryCount,
+    invokedPayloads,
+    discovered,
+  } = eventSummary;
+  const observedApiDurationMs =
+    typeof result?.apiDurationMs === 'number'
+      ? result.apiDurationMs
+      : run.requestTiming?.records.some(({ request }) => request)
+        ? run.requestTiming.records.reduce(
+            (sum, { request }) => sum + (request?.durationMs ?? 0),
+            0,
+          )
+        : null;
   const facts: [string, unknown][] = [
     [t('trace.model'), init?.model ?? run.config.model],
     [t('trace.requestedEffort'), run.config.effort],
@@ -169,11 +187,8 @@ function TraceDetail({
       t('trace.firstText'),
       formatDuration(typeof firstText?.elapsedMs === 'number' ? firstText.elapsedMs : null),
     ],
-    [
-      t('trace.apiDuration'),
-      formatDuration(typeof result?.apiDurationMs === 'number' ? result.apiDurationMs : null),
-    ],
-    [t('trace.turns'), result?.turns],
+    [t('trace.apiDuration'), formatDuration(observedApiDurationMs)],
+    [t('trace.turns'), result?.turns ?? partialSummary?.turns],
     [t('trace.httpStatus'), result?.httpStatus],
     [t('trace.stopReason'), result?.terminalReason || result?.stopReason || run.reason],
     [t('trace.processExit'), exit ? exit.signal || exit.code : null],

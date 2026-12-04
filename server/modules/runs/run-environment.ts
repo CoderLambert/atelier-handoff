@@ -1,7 +1,7 @@
 /**
  * @file 准备一轮 SDK 的环境、附件视图、临时目录和提示。
- * @implementation 准备 SDK 临时环境和受控提示，为独立助手使用纯文本提示，运行结束后清理临时资源。
- * @updated 2026-12-01T07:50:00-06:00
+ * @implementation 准备 SDK 临时环境、显式自动压缩窗口和受控提示，为独立助手与手动压缩使用直通提示，运行结束后清理临时资源。
+ * @updated 2026-12-05T00:28:00+08:00
  */
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -185,9 +185,7 @@ export class RunEnvironment {
       ANTHROPIC_DEFAULT_HAIKU_MODEL: modelId,
       ANTHROPIC_SMALL_FAST_MODEL: modelId,
       CLAUDE_CODE_SUBAGENT_MODEL: modelId,
-      ...(compactWindow !== undefined
-        ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow) }
-        : {}),
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow),
       CLAUDE_CONFIG_DIR: sdkDirectory,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
       CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
@@ -277,6 +275,7 @@ interface InitialPromptOptions {
   native: boolean;
   mode: Run['mode'];
   proposal?: boolean;
+  purpose?: Run['purpose'];
   selectedSkill: boolean;
   projectInstructions: string;
   checkpoint: string;
@@ -330,6 +329,7 @@ export function buildInitialPrompt({
   native,
   mode,
   proposal,
+  purpose,
   selectedSkill,
   projectInstructions,
   checkpoint,
@@ -341,7 +341,9 @@ export function buildInitialPrompt({
   attachmentGuidance,
   inputText,
 }: InitialPromptOptions): string {
-  const modeInstruction = proposal
+  if (purpose === 'compact') return inputText.trim();
+  const isProposal = proposal ?? purpose === 'plan-proposal';
+  const modeInstruction = isProposal
     ? '规划评审；只调查，私有计划草稿不属于项目。'
     : native
       ? '本机信任。按当前登录用户权限直接使用原生工具。'
@@ -349,7 +351,7 @@ export function buildInitialPrompt({
         ? '只读；不允许写入项目或执行命令。当本轮提供 publish_artifact 时，可用正文发布可下载文件。按用户要求的文件名发布，以成功回执确认交付。'
         : '受控修改；可通过本轮提供的 atelier 写入/编辑/删除/命令工具请求单次审批。';
   const skillDelivery =
-    mode === 'readonly' && selectedSkill
+    mode === 'readonly' && selectedSkill && !isProposal
       ? '本轮按所选技能交付用户要求的结果。设计、分析与文档任务先在对话中给出可独立使用的完整版本，再按需发布交付物。只做完成该结果所需的文件检查。对于可逆的设计选择，可说明假设并直接交付初稿。\n\n'
       : '';
   const packageGuidance = packageNames.length

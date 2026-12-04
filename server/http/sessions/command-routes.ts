@@ -1,10 +1,15 @@
 /**
- * @file 暴露桌面会话命令及方案评审动作。
- * @implementation 提供版本化模式切换、修订读取及评审决定，同轮评审与旧版提案使用各自的事务。
- * @updated 2026-11-30T04:01:45+08:00
+ * @file 暴露桌面会话命令、上下文压缩及方案评审动作。
+ * @implementation 提供 `/compact` 上下文压缩、版本化规划模式切换、修订读取及评审决定，同轮评审与旧版提案使用各自的事务。
+ * @updated 2026-12-05T00:28:00+08:00
  */
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { planDecisionSchema, planModeInputSchema } from '#shared/sessions/session-commands.js';
+import {
+  compactSessionInputSchema,
+  planDecisionSchema,
+  planModeInputSchema,
+} from '#shared/sessions/session-commands.js';
 import { AppError, type Session } from '#shared/types.js';
 import type { StartRun } from '#server/modules/runs/index.js';
 import {
@@ -33,12 +38,43 @@ const planStart = sessionMessageInput
 export function createSessionCommandRoutes({
   store,
   createRun,
+  desktopPlan = true,
 }: {
   store: Store;
   createRun: StartRun;
+  desktopPlan?: boolean;
 }) {
   return async ({ req, res, parts, method }: RouteRequest, session: Session): Promise<boolean> => {
-    if (parts[4] !== 'plan') return false;
+    if (parts[4] === 'compact' && parts.length === 5 && method === 'POST') {
+      res.setHeader('Cache-Control', 'no-store');
+      const input = compactSessionInputSchema.parse(await body(req));
+      if (!session.sdkSessionId || !session.sdkConfigKey)
+        throw new AppError('COMPACT_UNAVAILABLE', '当前会话尚未建立可压缩的上下文。', 409);
+      const snapshot = store.sessionSnapshots.read(session.id);
+      const lastRun = snapshot.runs.findLast((item) => item.status === 'completed');
+      const text = input.focus ? `/compact ${input.focus}` : '/compact';
+      return json(
+        res,
+        await createRun(
+          session.id,
+          {
+            text,
+            purpose: 'compact',
+            mode: lastRun?.mode ?? session.sdkMode ?? 'edit',
+            executionPreference:
+              lastRun?.executor ?? session.draft.executionPreference ?? 'project-v1',
+            model: lastRun?.config.model ?? session.draft.model,
+            effort: lastRun?.config.effort ?? session.draft.effort,
+            idempotencyKey: input.idempotencyKey ?? randomUUID(),
+          },
+          null,
+          undefined,
+          { command: { kind: 'compact' }, desktopPlan },
+        ),
+        202,
+      );
+    }
+    if (!desktopPlan || parts[4] !== 'plan') return false;
     res.setHeader('Cache-Control', 'no-store');
     if (method === 'GET' && parts.length === 8 && parts[6] === 'revisions') {
       requireSessionPlan(store, session, false);

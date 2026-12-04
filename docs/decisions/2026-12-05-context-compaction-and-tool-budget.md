@@ -1,0 +1,48 @@
+# 模型上下文真实能力压缩与原生 MCP 工具预算收敛
+
+## 问题与范围
+
+在长会话 `239892c6-3d7f-4d68-b707-c903438b9905`（模型 `agent-plan:ark-code-latest`，直连网关 `https://ark.cn-beijing.volces.com/api/plan`，执行器 `native-v1`）的诊断取证中，SQLite 运行记录与 SDK JSONL 暴露出四类叠加问题：
+
+1. **自动压缩在未知/中窗口模型上彻底失效**：[atelier.sqlite](../../.data/atelier.sqlite) 中 `86fb8f8f` 的 `contextUsage` 实报 `model: "ark-code-latest"`、`usedTokens: 148,615`，而 `windowTokens: 1,000,000`（`free_space: 818,385`）。同期显式标 1M 的 `gemini-3.8-flash` 因下发了 `CLAUDE_CODE_AUTO_COMPACT_WINDOW=786432` 反而只有 `windowTokens: 786,432`。原因在于 `autoCompactWindowForProfile()` 仍基于旧版 SDK“缺省 200K”的假设，对 `contextWindow <= 200_000` 或 `undefined` 返回 `undefined`，导致锁定 SDK `0.3.332` 将未知模型按 1M 窗口处理、直至 ~967K 才触发压缩。最终会话 `d13ffa1b` 累计 176 轮、0 次压缩，膨胀至 `215,215` tokens，撞上方舟 >190K–200K 的 TTFT 延迟悬崖（30–150 秒/次）。
+2. **每轮固定 MCP 工具 schema 负担过高**：同份快照中 `mcp_tools` 占 `8,881 tokens`（27 个工具合计 `26,147` 字符），其中 6 个定时任务工具就占 `12,029` 字符（46%），另有 `mcp__atelier__web_fetch` 与 `native-v1` 原生 `WebFetch` 重复。
+3. **手动停止后重建上下文体积过大且丢失已发生轮次/token 统计**：`recentConversationContext` 上限为 96 KiB，停止 `bb25f637` 后下一轮 `adc91cd7` 首条消息注入 85,774 字符（~58K tokens）；且因未收到终态 `SDKResultMessage`，执行轨迹中的 `SDK 轮次` 与 `输入/输出 tokens` 均显示 `—`。
+4. **缺少主动 `/compact` 入口**：前端会话命令和上下文弹窗均无压缩上下文操作，`stream-consumer` 亦未结构化记录 `system:compact_boundary`。
+
+范围覆盖 `shared/providers/model-profiles.ts`、`shared/sessions/session-commands.ts`、`server/modules/runs/`、`server/http/sessions/command-routes.ts`、`server/infra/agent/session-checkpoint.ts`、`frontend/src/use-query/sessions/`、`frontend/src/features/chat/` 与 `frontend/src/features/inspector/`。不改动 SQLite 表结构，不引入新第三方依赖。
+
+## 查阅来源与隔离实验
+
+- **锁定 SDK 源码与接口**（`@anthropic-ai/claude-agent-sdk@0.3.332`：`sdk.d.ts`、`sdk.mjs`、`core.mjs`）：
+  - 核对 `createSdkMcpServer({ alwaysLoad })`、`_meta['anthropic/alwaysLoad']`、`CLAUDE_CODE_AUTO_COMPACT_WINDOW` 及 `SDKCompactBoundaryMessage` 定义。
+- **隔离真实 SDK 回环实验（2026-12-05，本机锁定 `0.3.332`）**：
+  1. 传入 `CLAUDE_CODE_AUTO_COMPACT_WINDOW=160000` 时，`getContextUsage({ detail: 'summary' })` 实报 `rawMaxTokens: 160000`、`autocompact_buffer: 33000`（有效自动压缩触发点 = `W - 33,000`）。
+  2. 在 `resume: sdkSessionId` 上以字面 prompt 发送 `/compact keep key facts`，SDK 原生执行手动压缩，依次发出 `system:compact_boundary`（含 `trigger: "manual"`、`pre_tokens`、`post_tokens`、`duration_ms`）与 `result:success`，随后 `getContextUsage` 反映压缩后计数。
+  3. 在 `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` 条件下，即便设置 `alwaysLoad: false` 并在 `tools` 中包含 `ToolSearch`，SDK 仍将全部 20+ MCP 工具完整写入请求 `tools` 数组（`deferredNames: []`）。因此针对外部/非 Anthropic 网关，无法依赖 `defer_loading`，必须在 `buildRunMcpTools` 注册侧收敛。
+- **对照实现参考**：
+  - Claude Code CLI 的 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` 与 `/compact [focus]` 手动压缩语义（与本仓锁定 SDK `0.3.332` 直接对齐）。
+  - `openai/codex` 对会话历史恢复采用有界窗口与摘要优先策略，避免将整段超长历史原样灌回新上下文。
+
+## 候选对比
+
+| 议题 | 候选方案 | 取舍结论 |
+|---|---|---|
+| 自动压缩窗口 | ① 仅对 `> 200K` 设环境变量（现状） vs ② 由模型画像按真实能力对**所有模型**显式下发 `CLAUDE_CODE_AUTO_COMPACT_WINDOW`（未知模型取保守 200K，对应 167K 触发压缩） | 选 ②。现状已被 SDK `0.3.332` 默认 1M 窗口打破；显式下发既防止 128K/200K/未知模型失控，又保留 `[1m]` 后缀升级到 `786,432` 的能力。 |
+| MCP 工具瘦身 | ① 依赖 `alwaysLoad: false` + `ToolSearch` vs ② 在 `buildRunMcpTools` 去除 `native-v1` 重复的 `web_fetch`，并对 6 个定时任务工具在 `native-v1` 下按需挂载（项目已有定时任务 / 本轮为定时任务 / 用户输入含定时意图时挂载） | 选 ②。隔离实验证明 `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` 下 `ToolSearch` 不生效；按需挂载立省 `12,029` 字符（~46% MCP 体积），同时保留全部既有测试与显式定时任务创建能力。 |
+| 主动 `/compact` | ① 仅后端接口 vs ② 新增 `POST /api/sessions/:id/compact` + `useCompactSession` + 输入框 `/compact [焦点]` 与上下文弹窗「压缩上下文」按钮 | 选 ②。与既有 `/plan` 命令架构与 TanStack Query 边界一致，用户在上下文告警时可一键或命令行触发。 |
+| 重启恢复与中断统计 | ① 保留 96 KiB / 停止丢弃用量 vs ② `recentConversationContext` 收紧至 32 KiB，并在 `stream-consumer` 按唯一 `assistant` 消息累计增量 `usage` 与轮次 | 选 ②。配合 24 KiB 结构化检查点，32 KiB 足以覆盖最近关键轮次，重启首轮体积降 ~65%；停止后执行轨迹不再显示空白 `—`。 |
+
+## 结论与理由
+
+1. **模型真实能力驱动自动压缩**：补全方舟/月之暗面/DeepSeek 已知模型的 `contextWindow`，调整 `autoCompactWindowForProfile()` 始终返回明确窗口：`window >= 1_000_000` 返回 `786_432`；`200_000 < window < 1_000_000` 返回 `Math.floor(window * 0.75)`；`window <= 200_000` 返回 `window`；未声明窗口的未知/动态路由模型（如 `ark-code-latest`）返回保守默认 `200_000`（触发点 167K，位于方舟 ~190K 延迟悬崖之前）。
+2. **原生 `/compact` 全链路贯通**：通过 `POST /api/sessions/:id/compact` 在空闲且可续接的会话上派发字面 `/compact` 运行，消费 `compact_boundary` 事件并写入结构化 `sdk.compacted` 轨迹与可读回执；前端经 `useCompactSession` 同时支持输入框 `/compact` 与上下文弹窗一键触发，补齐中英文 i18n。
+3. **原生模式 MCP 工具预算收敛**：`native-v1` 不重复注册 `mcp__atelier__web_fetch`，且仅在存在定时任务上下文或显式调度意图时注册 6 个定时任务工具；受控模式 (`!native`) 保持原样以维持完全兼容。
+4. **恢复体积与中断统计**：`recentConversationContext` 上限调整为 32 KiB；`stream-consumer` 在未收到终态 `result` 时将已观测的唯一 `assistant` 帧汇总为 `complete: false` 的增量 `usage` 并写入 `sdk.partial_summary` 事件供执行轨迹展示。
+
+## 验证与回退条件
+
+- **验证**：
+  - 单元测试覆盖：`tests/provider-llm-client.test.ts`、`tests/unified-model-providers.test.ts`、`tests/session-checkpoint.test.ts`、`tests/run-mcp-tools.test.ts`、`tests/sdk-request-traces.test.ts` 与前端命令/上下文测试。
+  - 真实锁定 SDK `0.3.332` 回环测试：验证 `ark-code-latest` 实际 `windowTokens === 200_000`、`/compact` 发出 `sdk.compacted` 并刷新 `contextUsage`、手动停止保留部分 `usage` 与轮次、`native-v1` 纯代码对话不挂载定时任务工具与重复 `web_fetch`。
+  - 全量门禁：`npm run check`、`npm run check:headers`、`npm run build`、`npm test`。
+- **回退**：无数据库迁移，全部改动局限在模型画像计算、运行装配、会话命令路由与前端展示层，可直接按提交回退，不影响既有 SQLite 数据或历史会话读取。

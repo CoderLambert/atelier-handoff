@@ -632,7 +632,7 @@ export class AgentRunner implements Runner {
         buildInitialPrompt({
           native,
           mode: run.mode,
-          proposal: Boolean(proposal),
+          purpose: run.purpose,
           selectedSkill: !proposal && execCtx.hasSelectedSkill,
           projectInstructions:
             native && !resumeExisting ? projectInstructionContext(workingDirectory) : '',
@@ -688,7 +688,7 @@ export class AgentRunner implements Runner {
       turn.onClosing();
       const result = turn.result;
       if (
-        !proposal &&
+        !run.purpose &&
         !failure &&
         !signal.aborted &&
         result?.subtype === 'success' &&

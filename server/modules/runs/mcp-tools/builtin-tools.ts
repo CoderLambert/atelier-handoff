@@ -1,7 +1,7 @@
 /**
  * @file 注册澄清、计划、项目文件、交付物、工具输出和检索工具。
- * @implementation 按模式及能力装配工具，将主任务的澄清交给宿主记录，并委托审批、工作区写入、输出分页和命令登记。
- * @updated 2026-12-01T07:50:00-06:00
+ * @implementation 按模式及能力装配工具，本机模式复用原生 WebFetch 不重复挂载 mcp__atelier__web_fetch，将主任务的澄清交给宿主记录并委托审批、工作区写入、输出分页和命令登记。
+ * @updated 2026-12-05T00:34:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -180,7 +180,7 @@ export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolReg
       READ_ONLY_LOCAL_ANNOTATIONS,
     ),
   );
-  if (allowed('search'))
+  if (allowed('search')) {
     mcpTools.push(
       custom(
         'web_search',
@@ -189,14 +189,18 @@ export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolReg
         async (args) => searchGateway(run.config, args, toolSignal()),
         READ_ONLY_OPEN_WORLD_ANNOTATIONS,
       ),
-      custom(
-        'web_fetch',
-        'Fetch and extract readable text from a public http/https web page URL (such as a URL returned by web_search) to verify full details like API docs, changelogs, pricing, or release notes. Blocks local and private network addresses.',
-        webFetchArgs,
-        async (args) => fetchPublicWebPage(args, toolSignal()),
-        READ_ONLY_OPEN_WORLD_ANNOTATIONS,
-      ),
     );
+    if (!native)
+      mcpTools.push(
+        custom(
+          'web_fetch',
+          'Fetch and extract readable text from a public http/https web page URL (such as a URL returned by web_search) to verify full details like API docs, changelogs, pricing, or release notes. Blocks local and private network addresses.',
+          webFetchArgs,
+          async (args) => fetchPublicWebPage(args, toolSignal()),
+          READ_ONLY_OPEN_WORLD_ANNOTATIONS,
+        ),
+      );
+  }
   if (!native && run.mode === 'edit' && allowed('write'))
     mcpTools.push(
       custom(

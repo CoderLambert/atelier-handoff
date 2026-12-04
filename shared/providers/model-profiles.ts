@@ -1,7 +1,7 @@
 /**
  * @file 维护 Atelier 内置的跨厂商模型能力与协议画像注册表。
- * @implementation 以 Atelier 自身为主真源解析模型族、上下文窗口、思考模式默认值与工具选择约束，支持显式覆写且不依赖特定网关私有字段；火山方舟 Agent Plan 原生模型族按套餐公开能力保守标注。
- * @updated 2026-12-03T22:15:00+08:00
+ * @implementation 以 Atelier 自身为主真源解析模型族、上下文窗口、思考模式默认值与工具选择约束，支持显式覆写且不依赖特定网关私有字段；为所有模型显式推导受控自动压缩窗口，避免 SDK 对未知或中窗口模型回落到 1M 窗口。
+ * @updated 2026-12-05T00:26:00+08:00
  */
 
 export const reasoningEfforts = ['off', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -249,6 +249,7 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])doubao-seed-2\.0-mini(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'volcengine',
+      contextWindow: 256_000,
       maxOutputTokens: 128_000,
       imageInput: true,
       inputModalities: { image: true, video: true, audio: true },
@@ -260,6 +261,7 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])doubao-(?:seed-2\.1-(?:lite|pro)|seed-evolving)(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'volcengine',
+      contextWindow: 256_000,
       maxOutputTokens: 256_000,
       imageInput: true,
       inputModalities: { image: true, video: true },
@@ -271,6 +273,7 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])kimi-k3\.1-pro(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'moonshot',
+      contextWindow: 256_000,
       maxOutputTokens: 1_000_000,
       imageInput: true,
       inputModalities: { image: true, video: true },
@@ -282,6 +285,7 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])kimi-(?:k2\.8-preview|k3)(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'moonshot',
+      contextWindow: 128_000,
       maxOutputTokens: 128_000,
       imageInput: true,
       inputModalities: { image: true, video: true },
@@ -293,6 +297,7 @@ const MODEL_PROFILE_RULES: readonly ModelProfileRule[] = [
     pattern: /(?:^|[:/])deepseek-v4\.1-flash(?:-economy)?(?:$|[-:@.a-z0-9])/iu,
     profile: {
       vendor: 'deepseek',
+      contextWindow: 128_000,
       maxOutputTokens: 384_000,
       imageInput: true,
       inputModalities: { image: true, video: true },
@@ -349,16 +354,25 @@ export function resolveModelProfile(
 }
 
 /**
- * Computes an automatic compaction threshold for large-window models (> 200K) so
- * Claude Agent SDK does not underestimate 1M-context models to its 200K fallback.
+ * Default effective context window passed to Claude Agent SDK when a model's
+ * real context window is unspecified (e.g. dynamic routers such as ark-code-latest).
+ * SDK 0.3.332 otherwise assumes 1,000,000 tokens and disables auto-compaction
+ * until ~967K tokens, causing severe TTFT degradation or upstream overflow.
  */
-export function autoCompactWindowForProfile(
-  profile: Pick<ModelProfile, 'contextWindow'>,
-): number | undefined {
+export const DEFAULT_AUTO_COMPACT_WINDOW = 200_000;
+
+/**
+ * Computes an explicit CLAUDE_CODE_AUTO_COMPACT_WINDOW for every model based on
+ * its real context capability. The SDK reserves ~33K autocompact buffer inside
+ * this window (e.g. 200K -> auto-compacts around 167K; 128K -> around 95K;
+ * 256K -> 192K window, auto-compacts around 159K; 1M -> 786,432).
+ */
+export function autoCompactWindowForProfile(profile: Pick<ModelProfile, 'contextWindow'>): number {
   const window = profile.contextWindow;
-  if (typeof window !== 'number' || !Number.isFinite(window) || window <= 200_000) {
-    return undefined;
+  if (typeof window !== 'number' || !Number.isFinite(window) || window <= 0) {
+    return DEFAULT_AUTO_COMPACT_WINDOW;
   }
   if (window >= 1_000_000) return 786_432;
-  return Math.floor(window * 0.75);
+  if (window > 200_000) return Math.floor(window * 0.75);
+  return Math.floor(window);
 }
