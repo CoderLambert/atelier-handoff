@@ -452,6 +452,20 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
     for (const { specifier, line } of imports(source, file)) {
       const target = modulePath(specifier, path);
       const location = `${file}:${line}: ${JSON.stringify(specifier)}`;
+      const cleanForPathGuard = specifier.replace(/[?#].*$/, '');
+      if (!isTest(file) && cleanForPathGuard.startsWith('../../')) {
+        const hint = isFrontend(file)
+          ? '@/*, @features/*, @components/*, or @shared/*'
+          : '#server/*, #shared/*, or #desktop/*';
+        errors.push(
+          `${location}: deep relative imports (../..*) are forbidden; use ${hint} instead.`,
+        );
+      }
+      if (!isTest(file) && /^\.\/(?:index(?:\.[cm]?[jt]sx?)?)?$/.test(cleanForPathGuard)) {
+        errors.push(
+          `${location}: intra-module barrel imports (./ or ./index) are forbidden; import the target file directly.`,
+        );
+      }
       if (!isTest(file) && inDirectory(file, 'shared/actions')) {
         const cleanSpecifier = specifier.replace(/[?#].*$/, '');
         const validSharedRelative =

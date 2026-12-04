@@ -5,7 +5,8 @@
   "type": "module",
   "imports": {
     "#server/*": "./server/*",
-    "#shared/*": "./shared/*"
+    "#shared/*": "./shared/*",
+    "#desktop/*": "./desktop/*"
   },
   "engines": {
     "node": ">=24"
@@ -15,7 +16,7 @@
     "dev": "vite --config frontend/vite.config.ts",
     "format": "prettier --write \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" .prettierrc.json \"frontend/**/*.{tsx,ts,css,html,json}\"",
     "format:check": "prettier --check \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" .prettierrc.json \"frontend/**/*.{tsx,ts,css,html,json}\"",
-    "check": "npm run check:architecture && npm run check:query && npm run check:i18n && npm run check:ui && tsc --noEmit && tsc -p frontend/tsconfig.json && npm run check:desktop && npm run check:tools",
+    "check": "npm run check:architecture && npm run check:deps && npm run check:query && npm run check:i18n && npm run check:ui && tsc --noEmit && tsc -p frontend/tsconfig.json && npm run check:desktop && npm run check:tools",
     "test": "node --import tsx --test tests/*.test.ts && npm run test:frontend",
     "test:live": "node --import tsx scripts/verify-live.ts",
     "dev:server": "node --env-file-if-exists=.env --import tsx --watch server/main.ts",
@@ -41,7 +42,8 @@
     "check:query": "tsx scripts/checks/query-boundaries.mts",
     "check:i18n": "tsx scripts/checks/i18n.mts",
     "check:ui": "tsx scripts/checks/ui.mts --self-test && tsx scripts/checks/ui.mts",
-    "check:headers": "tsx scripts/checks/file-headers.mts"
+    "check:headers": "tsx scripts/checks/file-headers.mts",
+    "check:deps": "depcruise server shared desktop --config .dependency-cruiser.cjs && depcruise frontend/src --config .dependency-cruiser.cjs --ts-config frontend/tsconfig.json"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.93",
@@ -99,6 +101,7 @@
   "devDependencies": {
     "@babel/parser": "7.29.14",
     "@babel/types": "7.29.14",
+    "@swc/core": "^1.16.22",
     "@tailwindcss/node": "4.3.5",
     "@tailwindcss/oxide": "4.3.5",
     "@tailwindcss/vite": "4.3.5",
