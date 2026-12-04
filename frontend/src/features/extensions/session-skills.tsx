@@ -24,11 +24,7 @@ import {
   SkillPolicySelect,
   skillSources,
 } from './inheritance/controls';
-import {
-  canRestrictSkill,
-  isCurrentSkillSelection,
-  recordedOnRun,
-} from './inheritance/model';
+import { canRestrictSkill, isCurrentSkillSelection, recordedOnRun } from './inheritance/model';
 import type { useSessionSkills } from './use-session-skills';
 import './inheritance/inheritance.css';
 
@@ -56,7 +52,9 @@ function SkillDescription({ description }: { description: string }) {
 
   return (
     <div className="session-skills-description">
-      <p ref={paragraph} id={id} data-expanded={expanded}>{description}</p>
+      <p ref={paragraph} id={id} data-expanded={expanded}>
+        {description}
+      </p>
       {overflowing || expanded ? (
         <Button
           type="button"
@@ -122,8 +120,14 @@ function SessionSkillRow({
       </div>
       <div className="session-skills-actions">
         {selection ? (
-          <Button type="button" variant="outline" size="xs" disabled={disabled}
-            aria-label={t('inheritance.removeFromDraftLabel', names)} onClick={onRemove}>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={disabled}
+            aria-label={t('inheritance.removeFromDraftLabel', names)}
+            onClick={onRemove}
+          >
             {t('inheritance.removeFromDraft')}
           </Button>
         ) : null}
@@ -210,15 +214,23 @@ export function SessionSkillsControl({
         }}
       >
         <DialogHeader className="session-skills-header">
-          <DialogTitle ref={title} tabIndex={-1}>{t('inheritance.sessionTitle')}</DialogTitle>
+          <DialogTitle ref={title} tabIndex={-1}>
+            {t('inheritance.sessionTitle')}
+          </DialogTitle>
           <DialogDescription>{t('inheritance.sessionDescription')}</DialogDescription>
           {query.isSuccess ? (
             <div className="session-skills-summary">
-              <Badge variant="secondary">{t('inheritance.sessionAvailableTotal', { total: availableCount })}</Badge>
-              <Badge variant="outline">{t('inheritance.sessionDraftTotal', { total: draftCount })}</Badge>
+              <Badge variant="secondary">
+                {t('inheritance.sessionAvailableTotal', { total: availableCount })}
+              </Badge>
+              <Badge variant="outline">
+                {t('inheritance.sessionDraftTotal', { total: draftCount })}
+              </Badge>
             </div>
           ) : null}
-          {activeRun ? <p className="text-xs text-muted-foreground">{t('inheritance.activeRun')}</p> : null}
+          {activeRun ? (
+            <p className="text-xs text-muted-foreground">{t('inheritance.activeRun')}</p>
+          ) : null}
         </DialogHeader>
         <div className="session-skills-scroll">
           <SkillAvailabilityFeedback
@@ -242,9 +254,14 @@ export function SessionSkillsControl({
                         <p className="session-skills-stale">{t('inheritance.draftStale')}</p>
                       </div>
                       <div className="session-skills-actions">
-                        <Button type="button" variant="outline" size="xs" disabled={disabled}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          disabled={disabled}
                           aria-label={t('inheritance.removeMissing', { id })}
-                          onClick={() => changeDraft(skills.remove, id)}>
+                          onClick={() => changeDraft(skills.remove, id)}
+                        >
                           {t('inheritance.removeFromDraft')}
                         </Button>
                       </div>
@@ -252,8 +269,16 @@ export function SessionSkillsControl({
                   ))}
                 </SkillGroup>
               ) : null}
-              {available.length ? <SkillGroup title={t('inheritance.sessionAvailableGroup')}>{available.map(row)}</SkillGroup> : null}
-              {unavailable.length ? <SkillGroup title={t('inheritance.sessionUnavailableGroup')}>{unavailable.map(row)}</SkillGroup> : null}
+              {available.length ? (
+                <SkillGroup title={t('inheritance.sessionAvailableGroup')}>
+                  {available.map(row)}
+                </SkillGroup>
+              ) : null}
+              {unavailable.length ? (
+                <SkillGroup title={t('inheritance.sessionUnavailableGroup')}>
+                  {unavailable.map(row)}
+                </SkillGroup>
+              ) : null}
               {!skills.byId.size && !draftCount ? (
                 <p className="text-sm text-muted-foreground">{t('inheritance.sessionEmpty')}</p>
               ) : null}

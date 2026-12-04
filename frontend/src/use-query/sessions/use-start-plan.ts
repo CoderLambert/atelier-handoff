@@ -20,10 +20,13 @@ export function useStartPlan(sessionId: string) {
   return useMutation({
     mutationKey: sessionKeys.startPlan(sessionId),
     mutationFn: (body: StartPlanBody) =>
-      api<SendSessionMessageResult>(`/api/sessions/${encodeURIComponent(sessionId)}/commands/plan`, {
-        method: 'POST',
-        body,
-      }),
+      api<SendSessionMessageResult>(
+        `/api/sessions/${encodeURIComponent(sessionId)}/commands/plan`,
+        {
+          method: 'POST',
+          body,
+        },
+      ),
     retry: false,
     onSettled: () => {
       void client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId), exact: true });

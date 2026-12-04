@@ -10,10 +10,7 @@ import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { useIssueScheduleTriggerToken } from '@/use-query/schedules/use-issue-schedule-trigger-token';
 import { useRevokeScheduleTriggerToken } from '@/use-query/schedules/use-revoke-schedule-trigger-token';
-import {
-  buildScheduleTriggerCurl,
-  buildScheduleTriggerEndpointLabel,
-} from './trigger-format';
+import { buildScheduleTriggerCurl, buildScheduleTriggerEndpointLabel } from './trigger-format';
 
 export function ScheduleTriggerSection({ task }: { task: ScheduledTask }) {
   const { t } = useUiTranslation('schedules');

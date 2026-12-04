@@ -3,12 +3,7 @@
  * @implementation 在同一读取事务内装配有序记录、智能体升级资格与活动运行对应的队列动作。
  * @updated 2026-11-30T14:20:00+08:00
  */
-import type {
-  AgentCard,
-  AgentSessionInfo,
-  Run,
-  SessionMessageQueue,
-} from '#shared/types.js';
+import type { AgentCard, AgentSessionInfo, Run, SessionMessageQueue } from '#shared/types.js';
 import type { SessionSnapshotRepository } from './session-snapshot-repository.js';
 
 interface SnapshotDependencies {

@@ -4,10 +4,7 @@
  * @updated 2026-12-03T23:10:00+08:00
  */
 import { AppError } from '#shared/errors.js';
-import {
-  textEnhancementResult,
-  type TextEnhancementRequest,
-} from '#shared/text-enhancement.js';
+import { textEnhancementResult, type TextEnhancementRequest } from '#shared/text-enhancement.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import { createIdleAbort } from '#server/modules/providers/index.js';
 import { defaultLlmClient, LlmError } from '#server/modules/providers/index.js';

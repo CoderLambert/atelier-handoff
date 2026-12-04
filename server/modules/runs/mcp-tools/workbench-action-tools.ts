@@ -27,10 +27,7 @@ function isLlmAction(
   return action.llmToolName !== undefined && action.exposure.some((item) => item === 'llm');
 }
 
-export function registerWorkbenchActionTools(
-  host: RunMcpToolHost,
-  registration: ToolRegistration,
-) {
+export function registerWorkbenchActionTools(host: RunMcpToolHost, registration: ToolRegistration) {
   if (!shouldExposeWorkbenchUiTools(host)) return;
   const { custom, mcpTools } = registration;
 
@@ -65,7 +62,8 @@ export function registerWorkbenchActionTools(
               return {
                 executed: false,
                 actionId: action.id,
-                reason: 'No active workbench window is currently online to present this UI surface.',
+                reason:
+                  'No active workbench window is currently online to present this UI surface.',
               };
             }
             const payload = uiActionEventPayloadSchema.parse({

@@ -17,12 +17,7 @@ import {
   ScheduledRunBanner,
   ScheduledTaskCard,
 } from '@features/schedules';
-import {
-  ChatApproval,
-  MessageFooter,
-  RunEndSummary,
-  UserMessageBubble,
-} from './turn-parts';
+import { ChatApproval, MessageFooter, RunEndSummary, UserMessageBubble } from './turn-parts';
 import { areOrderedTurnPropsEqual, isActive, type OrderedTurnProps } from './turns';
 import { Markdown } from '../markdown';
 import { orderedTranscriptRows, type TranscriptRow } from './ordered-model';

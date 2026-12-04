@@ -195,7 +195,8 @@ export function createChannelSessionRouting(
     if (!saved) throw new Error('Channel session route was not saved.');
     const route: ChannelSessionMapping = saved;
     stopPriorRun(previous);
-    if (draftSyncedSessionId) store.event('session-' + draftSyncedSessionId, draftSyncedSessionId, 'session.updated', {});
+    if (draftSyncedSessionId)
+      store.event('session-' + draftSyncedSessionId, draftSyncedSessionId, 'session.updated', {});
     store.event('channel-' + bindingId, '', 'channel.session.changed', { channel });
     return route;
   }

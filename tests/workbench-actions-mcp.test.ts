@@ -115,7 +115,10 @@ test('workbench UI tools are hidden in workspace-free, proposal, Telegram channe
   assert.equal(shouldExposeWorkbenchUiTools({ run: baseRun(), projectId: 'proj-1' }), true);
   assert.equal(shouldExposeWorkbenchUiTools({ run: baseRun(), projectId: null }), false);
   assert.equal(
-    shouldExposeWorkbenchUiTools({ run: baseRun({ purpose: 'plan-proposal' }), projectId: 'proj-1' }),
+    shouldExposeWorkbenchUiTools({
+      run: baseRun({ purpose: 'plan-proposal' }),
+      projectId: 'proj-1',
+    }),
     false,
   );
   assert.equal(
@@ -212,7 +215,10 @@ test('all LLM-exposed workbench actions declare non-empty parameter descriptions
     for (const field of Object.keys(action.inputShape)) {
       const description = jsonSchema.properties?.[field]?.description;
       assert.equal(typeof description, 'string', `${action.id}.${field} missing description`);
-      assert.ok(String(description).trim().length >= 4, `${action.id}.${field} description too short`);
+      assert.ok(
+        String(description).trim().length >= 4,
+        `${action.id}.${field} description too short`,
+      );
     }
   }
 });
@@ -251,16 +257,13 @@ test('createEventRoutes tracks active sse.client listeners across connect and di
     assert.equal(events.listenerCount('sse.client'), 0);
 
     await new Promise<void>((resolve, reject) => {
-      const req = httpRequest(
-        `http://127.0.0.1:${address.port}/api/events?after=5`,
-        (res) => {
-          res.once('data', () => {
-            assert.equal(events.listenerCount('sse.client'), 1);
-            req.destroy();
-          });
-          res.once('close', () => resolve());
-        },
-      );
+      const req = httpRequest(`http://127.0.0.1:${address.port}/api/events?after=5`, (res) => {
+        res.once('data', () => {
+          assert.equal(events.listenerCount('sse.client'), 1);
+          req.destroy();
+        });
+        res.once('close', () => resolve());
+      });
       req.once('error', (error) => {
         if ((error as NodeJS.ErrnoException).code === 'ECONNRESET') resolve();
         else reject(error);

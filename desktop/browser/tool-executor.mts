@@ -4,10 +4,7 @@
  * @updated 2026-11-27T23:40:00+08:00
  */
 import type { BrowserWindow, WebContents, WebContentsView } from 'electron';
-import {
-  isDesktopBrowserReadOnlyTool,
-  type DesktopBrowserCall,
-} from '#shared/desktop/browser.js';
+import { isDesktopBrowserReadOnlyTool, type DesktopBrowserCall } from '#shared/desktop/browser.js';
 import {
   executeCdpClick,
   executeCdpFillForm,

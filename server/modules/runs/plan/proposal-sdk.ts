@@ -233,7 +233,11 @@ export class PlanProposalSdk {
     ) => boolean;
     verifyDispatch: () => Promise<void>;
     onSaved: () => void;
-    review?: (draft: z.infer<typeof nativeExit>, toolUseId: string, signal: AbortSignal) => ReturnType<CanUseTool>;
+    review?: (
+      draft: z.infer<typeof nativeExit>,
+      toolUseId: string,
+      signal: AbortSignal,
+    ) => ReturnType<CanUseTool>;
   }): CanUseTool {
     return async (tool, input, options) => {
       const { agentID, signal, toolUseID, mcpServer } = options;
@@ -300,7 +304,8 @@ export class PlanProposalSdk {
       this.savedExit &&
       result.session_id === sdkSessionId &&
       result.subtype === 'error_during_execution' &&
-      (result.terminal_reason === 'aborted_tools' || result.terminal_reason === 'aborted_streaming') &&
+      (result.terminal_reason === 'aborted_tools' ||
+        result.terminal_reason === 'aborted_streaming') &&
       result.permission_denials.some(
         ({ tool_name, tool_use_id }) =>
           tool_name === exitPlanTool && tool_use_id === this.savedExit,

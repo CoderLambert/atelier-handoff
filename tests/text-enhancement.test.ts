@@ -27,7 +27,11 @@ const sseText = (res: ServerResponse, text: string) => {
     type: 'message_start',
     message: { usage: { input_tokens: 12, output_tokens: 1, cache_read_input_tokens: 3 } },
   });
-  writeSse(res, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+  writeSse(res, {
+    type: 'content_block_start',
+    index: 0,
+    content_block: { type: 'text', text: '' },
+  });
   writeSse(res, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
   writeSse(res, { type: 'content_block_stop', index: 0 });
   writeSse(res, {
@@ -41,7 +45,10 @@ const sseText = (res: ServerResponse, text: string) => {
 
 const sseMixedBlocks = (res: ServerResponse) => {
   res.writeHead(200, { 'content-type': 'text/event-stream' });
-  writeSse(res, { type: 'message_start', message: { usage: { input_tokens: 12, output_tokens: 1 } } });
+  writeSse(res, {
+    type: 'message_start',
+    message: { usage: { input_tokens: 12, output_tokens: 1 } },
+  });
   writeSse(res, {
     type: 'content_block_start',
     index: 0,
@@ -64,7 +71,11 @@ const sseMixedBlocks = (res: ServerResponse) => {
     delta: { type: 'redacted_thinking_delta', data: 'opaque' },
   });
   writeSse(res, { type: 'content_block_stop', index: 1 });
-  writeSse(res, { type: 'content_block_start', index: 2, content_block: { type: 'text', text: '' } });
+  writeSse(res, {
+    type: 'content_block_start',
+    index: 2,
+    content_block: { type: 'text', text: '' },
+  });
   writeSse(res, {
     type: 'content_block_delta',
     index: 2,
@@ -294,7 +305,9 @@ test('enhancement streams the draft to the default model and enforces idle rathe
   reply = result('先只读检查 ./x.ts，执行 `git status` 后汇报。');
   const fallback = await request();
   assert.equal(fallback.status, 200);
-  assert.deepEqual(await fallback.json(), { text: '先只读检查 ./x.ts，执行 `git status` 后汇报。' });
+  assert.deepEqual(await fallback.json(), {
+    text: '先只读检查 ./x.ts，执行 `git status` 后汇报。',
+  });
   forceJson = false;
 
   // 客户端断开仍然立即取消上游请求，且不记为超时。

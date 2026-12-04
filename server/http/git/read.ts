@@ -16,10 +16,7 @@ import {
 import type { Project } from '#shared/types.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import type { CommitAnalysisSessions } from '#server/modules/git/index.js';
-import {
-  listPendingCommitPlans,
-  type CommitPlanStore,
-} from '#server/modules/git/index.js';
+import { listPendingCommitPlans, type CommitPlanStore } from '#server/modules/git/index.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import { gitError, LocalGit } from '#server/modules/git/index.js';
 import { readGitFileContent } from '#server/modules/git/index.js';

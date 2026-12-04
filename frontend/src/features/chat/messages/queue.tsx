@@ -111,7 +111,9 @@ export function MessageQueue({
                     <p className="chat-message-queue-error">
                       {item.extensionStale
                         ? t('queue.extensionStale')
-                        : item.scopeChanged ? t('queue.scopeChanged') : item.error}
+                        : item.scopeChanged
+                          ? t('queue.scopeChanged')
+                          : item.error}
                     </p>
                   ) : null}
                 </div>

@@ -12,11 +12,7 @@ import {
   type MultiCommitRevisionRequest,
   type MultiCommitUnit,
 } from '#shared/git-multi-commit.js';
-import {
-  gitCommitBody,
-  gitCommitMessage,
-  gitCommitTitle,
-} from '#shared/git-workbench.js';
+import { gitCommitBody, gitCommitMessage, gitCommitTitle } from '#shared/git-workbench.js';
 import { AppError, type AppConfig } from '#shared/types.js';
 import { buildAnthropicMessagesBody } from '#server/modules/providers/index.js';
 import { resolveModelTarget } from '#server/modules/providers/index.js';

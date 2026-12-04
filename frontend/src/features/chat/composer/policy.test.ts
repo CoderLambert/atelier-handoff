@@ -34,11 +34,16 @@ test('inline quotes use stable plaintext spans without enabling quote-only submi
   if (first.status !== 'added') return;
   const quoted = { ...empty, ...first.patch };
   assert.equal(quoted.text, '> one\n> two\n\n');
-  assert.deepEqual(quoted.composerReferences, [{ kind: 'quote', start: 0, end: 11, text: '> one\n> two', id: 'assistant' }]);
+  assert.deepEqual(quoted.composerReferences, [
+    { kind: 'quote', start: 0, end: 11, text: '> one\n> two', id: 'assistant' },
+  ]);
   assert.equal(hasComposerInstruction(quoted), false);
   assert.equal(hasComposerInstruction({ ...quoted, text: `${quoted.text}Summarize` }), true);
   assert.deepEqual(appendInlineQuote(quoted, quote), { status: 'duplicate' });
-  assert.deepEqual(appendInlineQuote({ ...draft, text: 'x'.repeat(composerTextLimit - 1) }, quote), { status: 'tooLong' });
+  assert.deepEqual(
+    appendInlineQuote({ ...draft, text: 'x'.repeat(composerTextLimit - 1) }, quote),
+    { status: 'tooLong' },
+  );
 });
 
 const session = { id: 'session', status: 'active' } as const;

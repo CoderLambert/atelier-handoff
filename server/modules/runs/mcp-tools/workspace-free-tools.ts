@@ -20,7 +20,9 @@ export function registerWorkspaceFreeTools(host: RunMcpToolHost, registration: T
         status: z
           .enum(['active', 'paused', 'ended'])
           .optional()
-          .describe('Filter tasks by status: active, paused, or ended. Omit to list tasks across all statuses.'),
+          .describe(
+            'Filter tasks by status: active, paused, or ended. Omit to list tasks across all statuses.',
+          ),
       },
       async (args) => {
         verifyCurrent();

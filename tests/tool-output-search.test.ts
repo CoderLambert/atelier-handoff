@@ -5,7 +5,10 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { searchToolOutput, type ToolOutputSearchResult } from '../server/infra/tools/output-search.js';
+import {
+  searchToolOutput,
+  type ToolOutputSearchResult,
+} from '../server/infra/tools/output-search.js';
 
 function assertOriginalCoordinates(
   text: string,

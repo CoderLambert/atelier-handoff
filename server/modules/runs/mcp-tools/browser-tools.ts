@@ -4,10 +4,7 @@
  * @updated 2026-11-30T14:35:00+08:00
  */
 import type { z } from 'zod';
-import {
-  desktopBrowserArgs,
-  type DesktopBrowserToolName,
-} from '#shared/desktop/browser.js';
+import { desktopBrowserArgs, type DesktopBrowserToolName } from '#shared/desktop/browser.js';
 import { callDesktopBrowser } from '#server/infra/desktop/browser.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 

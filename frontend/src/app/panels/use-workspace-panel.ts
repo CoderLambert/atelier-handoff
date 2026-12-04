@@ -14,10 +14,7 @@ import type {
   ProjectPanelTarget,
   SessionPanelTarget,
 } from '@/panel-sdk';
-import {
-  readGitRepositoryPreference,
-  rememberGitRepository,
-} from '@features/git';
+import { readGitRepositoryPreference, rememberGitRepository } from '@features/git';
 import { planPreviewIdentity, type OpenPlanPreview } from '@features/chat';
 import type { SideChatAnchorIntent } from '@features/side-chat';
 import type { TerminalLaunchIntent } from '@features/terminal';
@@ -205,12 +202,7 @@ export function useWorkspacePanel({
       target && snapshot?.project?.id === target.id && snapshot.workspace?.mode === 'linked'
         ? snapshot.workspace.id
         : undefined;
-    const { next, reusedSelection } = resolveNextGitBoardRequest(
-      gitBoard,
-      target,
-      tab,
-      linkedTree,
-    );
+    const { next, reusedSelection } = resolveNextGitBoardRequest(gitBoard, target, tab, linkedTree);
     if (reusedSelection && !tab) return;
     if (!gitBoard) setExpandedPanel(undefined);
     gitSelection.current = next.selectionId;
@@ -228,9 +220,7 @@ export function useWorkspacePanel({
     }
     const saved = readGitRepositoryPreference();
     const target =
-      gitBoard?.project ??
-      projects.find((item) => item.id === saved && item.available) ??
-      fallback;
+      gitBoard?.project ?? projects.find((item) => item.id === saved && item.available) ?? fallback;
     openGit(target, tab);
     return target;
   }

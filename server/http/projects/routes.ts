@@ -7,7 +7,11 @@ import { z } from 'zod';
 import { desktopBrowserAccessUpdateSchema } from '#shared/desktop/browser.js';
 import { AppError } from '#shared/errors.js';
 import type { DesktopBrowserAccess } from '#server/infra/desktop/browser-access.js';
-import { findProjectFiles, listProjectFiles, readProjectText } from '#server/infra/attachments/files.js';
+import {
+  findProjectFiles,
+  listProjectFiles,
+  readProjectText,
+} from '#server/infra/attachments/files.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
 import type { pickProjectDirectory } from '#server/infra/attachments/project-picker.js';

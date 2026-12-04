@@ -4,11 +4,7 @@
  * @updated 2026-12-02T23:55:00-06:00
  */
 import { z } from 'zod';
-import {
-  reasoningEfforts,
-  resolveModelProfile,
-  type ReasoningEffort,
-} from './model-profiles.js';
+import { reasoningEfforts, resolveModelProfile, type ReasoningEffort } from './model-profiles.js';
 import type { ProviderEndpoint, VoiceSttConfig, WebSearchConfig } from './providers.js';
 
 export {

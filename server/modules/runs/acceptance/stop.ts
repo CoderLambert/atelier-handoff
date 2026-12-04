@@ -8,11 +8,7 @@ import { AppError } from '#shared/errors.js';
 import type { Run } from '#shared/types.js';
 import type { FileRecords } from '#server/infra/attachments/artifacts.js';
 import type { Store } from '#server/store.js';
-import {
-  assertAcceptancePublication,
-  checkRunAcceptance,
-  type AcceptanceCheck,
-} from './check.js';
+import { assertAcceptancePublication, checkRunAcceptance, type AcceptanceCheck } from './check.js';
 import { readAcceptanceCriteria } from './criteria.js';
 
 export const clarificationGuidance =

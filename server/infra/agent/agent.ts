@@ -460,14 +460,16 @@ export class AgentRunner implements Runner {
         getExtension: (id) => this.store.get('extensions', id),
         event: (type, payload) => this.store.event(run.id, session.id, type, payload),
         hasActiveUiClient: () => this.store.events.listenerCount('sse.client') > 0,
-        approve: (operation, scope) => this.permissions.request(run, workingDirectory, operation, scope),
+        approve: (operation, scope) =>
+          this.permissions.request(run, workingDirectory, operation, scope),
         writeProject,
         artifacts: runFiles,
         browserAccess: this.browserAccess,
         mcp,
         mcpSessions: this.mcpSessions,
         skillBindings,
-        readSkillBindings: (id) => (projectId ? readSkillToolBindings(this.store, projectId, id) : []),
+        readSkillBindings: (id) =>
+          projectId ? readSkillToolBindings(this.store, projectId, id) : [],
         weatherEnabled,
         packages,
         storage: this.store.directory,
@@ -781,7 +783,12 @@ export class AgentRunner implements Runner {
           onBashTool: (item) => finishTool(item.id, 'unknown', ''),
         });
         this.store.update('sessions', session.id, { updatedAt: now() });
-        this.store.event(run.id, session.id, 'run.finished', { status, reason, fromChannel: Boolean(run.channelRouteRevision), promptPreview: run.prompt.split('\n')[0]?.trim().slice(0, 80) ?? '' });
+        this.store.event(run.id, session.id, 'run.finished', {
+          status,
+          reason,
+          fromChannel: Boolean(run.channelRouteRevision),
+          promptPreview: run.prompt.split('\n')[0]?.trim().slice(0, 80) ?? '',
+        });
       });
     }
   }

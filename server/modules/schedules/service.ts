@@ -219,9 +219,9 @@ export function createScheduleService({
     const timeZone = validateTimeZone(input.timeZone ?? resolveSystemTimeZone());
 
     const isScript = executorKind === 'script';
-    const scriptCwd = isScript ? (input.scriptCwd?.trim() || null) : null;
+    const scriptCwd = isScript ? input.scriptCwd?.trim() || null : null;
     const scriptEnvPolicy = input.scriptEnvPolicy;
-    const callbackTaskId = isScript ? (input.callbackTaskId?.trim() || null) : null;
+    const callbackTaskId = isScript ? input.callbackTaskId?.trim() || null : null;
     const callbackCondition =
       isScript && (callbackTaskId || input.notifyTelegram)
         ? (input.callbackCondition ?? 'on_error')
@@ -361,18 +361,18 @@ export function createScheduleService({
         patch.notifyTelegram !== undefined ? patch.notifyTelegram : current.notifyTelegram;
       const nextNotifyTelegramChatId =
         patch.notifyTelegramChatId !== undefined
-          ? (patch.notifyTelegramChatId?.trim() || null)
+          ? patch.notifyTelegramChatId?.trim() || null
           : current.notifyTelegramChatId;
       let nextTimeoutMs = patch.timeoutMs !== undefined ? patch.timeoutMs : current.timeoutMs;
 
       if (isScript) {
         const project = store.get('projects', current.projectId);
         nextScriptCwd =
-          patch.scriptCwd !== undefined ? (patch.scriptCwd?.trim() || null) : current.scriptCwd;
+          patch.scriptCwd !== undefined ? patch.scriptCwd?.trim() || null : current.scriptCwd;
         nextScriptEnvPolicy = patch.scriptEnvPolicy ?? current.scriptEnvPolicy;
         nextCallbackTaskId =
           patch.callbackTaskId !== undefined
-            ? (patch.callbackTaskId?.trim() || null)
+            ? patch.callbackTaskId?.trim() || null
             : current.callbackTaskId;
         nextCallbackCondition =
           patch.callbackCondition !== undefined

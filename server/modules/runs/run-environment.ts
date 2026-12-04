@@ -15,7 +15,10 @@ import {
   builtinRtkLauncher,
   mountBuiltinRtkPlugin,
 } from '#server/infra/rtk/builtin.js';
-import { openAnthropicBridge, type AnthropicBridgeHandle } from '#server/modules/providers/index.js';
+import {
+  openAnthropicBridge,
+  type AnthropicBridgeHandle,
+} from '#server/modules/providers/index.js';
 import { resolveModelTarget } from '#server/modules/providers/index.js';
 import { openManagedShuntRequestIds } from '#server/modules/gateway/index.js';
 import { hostEnvironment } from '#server/infra/agent/native-harness.js';

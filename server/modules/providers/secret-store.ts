@@ -93,7 +93,12 @@ export class ProviderSecretStore {
     }
     for (const [id, value] of Object.entries(data.secrets)) {
       const trimmed = value.trim();
-      if (trimmed && (providerEndpointIdSchema.safeParse(id).success || isWebSearchSecretKey(id) || isVoiceSttSecretKey(id))) {
+      if (
+        trimmed &&
+        (providerEndpointIdSchema.safeParse(id).success ||
+          isWebSearchSecretKey(id) ||
+          isVoiceSttSecretKey(id))
+      ) {
         this.cache.set(id, trimmed);
       }
     }

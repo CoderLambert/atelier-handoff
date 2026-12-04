@@ -415,7 +415,9 @@ test('HTTP snapshots retain v5 contents, rowid order, attachment visibility, que
         projectId: randomUUID(),
       });
       const orphanSnapshot = await get(orphan.id);
-      assert.ok(orphanSnapshot && typeof orphanSnapshot === 'object' && 'project' in orphanSnapshot);
+      assert.ok(
+        orphanSnapshot && typeof orphanSnapshot === 'object' && 'project' in orphanSnapshot,
+      );
       assert.equal(orphanSnapshot.project, null);
     } finally {
       await app.close();

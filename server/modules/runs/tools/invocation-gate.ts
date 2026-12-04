@@ -16,12 +16,10 @@ export interface ToolTicketEntry {
 
 function callHash(args: Record<string, unknown>): string {
   return fingerprint(
-    JSON.stringify(
-      args,
-      (_key, value) =>
-        value && typeof value === 'object' && !Array.isArray(value)
-          ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
-          : value,
+    JSON.stringify(args, (_key, value) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+        : value,
     ),
   );
 }

@@ -19,6 +19,7 @@ export function useDecidePlan(sessionId: string) {
         { method: 'POST', body: decision },
       ),
     retry: false,
-    onSettled: () => client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId), exact: true }),
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId), exact: true }),
   });
 }

@@ -4,10 +4,7 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { z } from 'zod';
-import {
-  terminalCreateRequestSchema,
-  terminalRuntimeRequestSchema,
-} from '#shared/terminal.js';
+import { terminalCreateRequestSchema, terminalRuntimeRequestSchema } from '#shared/terminal.js';
 import { AppError } from '#shared/errors.js';
 import type { TerminalManager } from '#server/modules/terminal/index.js';
 import { body } from '../body.js';

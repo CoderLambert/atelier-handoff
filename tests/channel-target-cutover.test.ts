@@ -109,15 +109,13 @@ test('durable Telegram assistant is projectless and isolated from desktop tools 
       if (run.status === 'failed') assert.fail(run.error ?? run.reason ?? 'Run failed');
       return run.status === 'completed' ? run : undefined;
     });
-  const { run } = z
-    .object({ run: z.object({ id: z.string() }) })
-    .parse(
-      await client.requestJson('POST', `/api/sessions/${mapping.atelierSessionId}/messages`, {
-        text: desktopHistory,
-        mode: 'readonly',
-        idempotencyKey: randomUUID(),
-      }),
-    );
+  const { run } = z.object({ run: z.object({ id: z.string() }) }).parse(
+    await client.requestJson('POST', `/api/sessions/${mapping.atelierSessionId}/messages`, {
+      text: desktopHistory,
+      mode: 'readonly',
+      idempotencyKey: randomUUID(),
+    }),
+  );
   assert.equal((await finish(run.id)).workspaceFreeToolPolicy, 'cross_project_readonly');
   assert.ok(
     requests.some(({ tools }) =>

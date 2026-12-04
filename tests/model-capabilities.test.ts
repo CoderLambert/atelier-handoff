@@ -95,7 +95,10 @@ function buildStarter(options: {
       gitWorktrees: { forSession: () => undefined },
       sideChats: { get: () => undefined },
       runReceipts: { find: () => undefined },
-      repos: { runs: { findActiveBySession: () => undefined }, projectSessionRefs: { listProjectIdsBySession: () => [projectId] } },
+      repos: {
+        runs: { findActiveBySession: () => undefined },
+        projectSessionRefs: { listProjectIdsBySession: () => [projectId] },
+      },
     } as never,
     worktrees: {
       resolveSession: async () => '/tmp/project',

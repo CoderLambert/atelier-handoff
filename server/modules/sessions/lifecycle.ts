@@ -228,11 +228,11 @@ export function createSessionLifecycle({
     if (update.status === 'archived') onSessionArchived?.(id);
     const draftControlsChanged = Boolean(
       update.draft &&
-        (update.draft.model !== prior.draft.model ||
-          update.draft.effort !== prior.draft.effort ||
-          update.draft.mode !== prior.draft.mode ||
-          update.draft.executionPreference !== prior.draft.executionPreference ||
-          update.draft.approvalMode !== prior.draft.approvalMode),
+      (update.draft.model !== prior.draft.model ||
+        update.draft.effort !== prior.draft.effort ||
+        update.draft.mode !== prior.draft.mode ||
+        update.draft.executionPreference !== prior.draft.executionPreference ||
+        update.draft.approvalMode !== prior.draft.approvalMode),
     );
     if (!update.draft || draftControlsChanged)
       store.event('session-' + id, id, 'session.updated', {});

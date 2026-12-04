@@ -46,7 +46,9 @@ export function createWindow(
     if (!trustedOrigin) return false;
     const isTrusted =
       requestingOrigin === trustedOrigin ||
-      (webContents !== null && !webContents.isDestroyed() && webContents.mainFrame.origin === trustedOrigin);
+      (webContents !== null &&
+        !webContents.isDestroyed() &&
+        webContents.mainFrame.origin === trustedOrigin);
     return isTrusted && permission === 'media';
   });
   wc.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
@@ -54,8 +56,10 @@ export function createWindow(
     const requestOrigin = details.requestingUrl ? new URL(details.requestingUrl).origin : '';
     const isTrusted =
       Boolean(trustedOrigin) &&
-      (requestOrigin === trustedOrigin || (!webContents.isDestroyed() && webContents.mainFrame.origin === trustedOrigin));
-    const mediaTypes = 'mediaTypes' in details && Array.isArray(details.mediaTypes) ? details.mediaTypes : undefined;
+      (requestOrigin === trustedOrigin ||
+        (!webContents.isDestroyed() && webContents.mainFrame.origin === trustedOrigin));
+    const mediaTypes =
+      'mediaTypes' in details && Array.isArray(details.mediaTypes) ? details.mediaTypes : undefined;
     const audioOnly = !mediaTypes || mediaTypes.every((type) => type === 'audio');
     callback(isTrusted && permission === 'media' && audioOnly);
   });

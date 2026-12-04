@@ -4,10 +4,7 @@
  * @updated 2026-12-03T01:15:00-06:00
  */
 import { useMutation } from '@tanstack/react-query';
-import {
-  voiceTranscribeResultSchema,
-  type VoiceTranscribeRequest,
-} from '@shared/voice';
+import { voiceTranscribeResultSchema, type VoiceTranscribeRequest } from '@shared/voice';
 import { api } from '@/api/client';
 
 export function useTranscribeVoice() {

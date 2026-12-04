@@ -92,10 +92,7 @@ export function useQuickActions({
   const schedulesQuery = useSchedules();
   const runScheduleNow = useRunScheduleNow();
 
-  const projectMap = useMemo(
-    () => new Map(projects.map((item) => [item.id, item])),
-    [projects],
-  );
+  const projectMap = useMemo(() => new Map(projects.map((item) => [item.id, item])), [projects]);
 
   const staticActions = useMemo(
     () =>
@@ -197,9 +194,7 @@ export function useQuickActions({
       });
 
       const title = detail.taskTitle || tracked.title;
-      const meta = formatScheduleRunMeta(detail, (code) =>
-        t('quickActions.exitCode', { code }),
-      );
+      const meta = formatScheduleRunMeta(detail, (code) => t('quickActions.exitCode', { code }));
       if (detail.status === 'completed') {
         showFeedback(
           { kind: 'success', text: t('quickActions.scheduleCompleted', { title, meta }) },

@@ -15,7 +15,9 @@ test('createIdleAbort fires the idle timer when no activity arrives', async () =
     totalTimeoutMs: 5_000,
     parentSignal: parent.signal,
   });
-  await new Promise<void>((resolve) => idle.signal.addEventListener('abort', () => resolve(), { once: true }));
+  await new Promise<void>((resolve) =>
+    idle.signal.addEventListener('abort', () => resolve(), { once: true }),
+  );
   assert.equal(idle.firedReason, 'idle');
   assert.equal(idle.signal.reason, 'idle');
   idle.close();
@@ -34,7 +36,9 @@ test('createIdleAbort resets the idle deadline on every activity and survives lo
   }
   assert.equal(idle.signal.aborted, false);
   assert.equal(idle.firedReason, null);
-  await new Promise<void>((resolve) => idle.signal.addEventListener('abort', () => resolve(), { once: true }));
+  await new Promise<void>((resolve) =>
+    idle.signal.addEventListener('abort', () => resolve(), { once: true }),
+  );
   assert.equal(idle.firedReason, 'idle');
   idle.close();
 });
@@ -47,7 +51,9 @@ test('createIdleAbort applies the total backstop even while activity keeps arriv
     parentSignal: parent.signal,
   });
   const heartbeat = setInterval(() => idle.noteActivity(), 10);
-  await new Promise<void>((resolve) => idle.signal.addEventListener('abort', () => resolve(), { once: true }));
+  await new Promise<void>((resolve) =>
+    idle.signal.addEventListener('abort', () => resolve(), { once: true }),
+  );
   clearInterval(heartbeat);
   assert.equal(idle.firedReason, 'total');
   assert.equal(idle.signal.reason, 'total');

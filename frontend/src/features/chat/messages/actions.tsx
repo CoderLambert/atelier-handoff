@@ -18,11 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@components/ui/dialog';
-import {
-  hasMessageForkAnchor,
-  type CopyFeedback,
-  type MessageDraftAction,
-} from './actions-model';
+import { hasMessageForkAnchor, type CopyFeedback, type MessageDraftAction } from './actions-model';
 import { Textarea } from '@components/ui/textarea';
 
 export {

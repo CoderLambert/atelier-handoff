@@ -78,7 +78,12 @@ export async function sourceSelection(root: string, ref: string | undefined, inc
     ).split('\0');
     const fullPath = join(root, path);
     const info = await statIfPresent(fullPath);
-    if (!names.includes(path) || !info?.isFile() || info.size > 16_000_000 || (await realpath(fullPath)) !== fullPath)
+    if (
+      !names.includes(path) ||
+      !info?.isFile() ||
+      info.size > 16_000_000 ||
+      (await realpath(fullPath)) !== fullPath
+    )
       throw new Error(`Select an exact, non-ignored regular source file: ${path}`);
     overlays.push({ path, content: await readFile(fullPath), mode: info.mode & 0o777 });
   }

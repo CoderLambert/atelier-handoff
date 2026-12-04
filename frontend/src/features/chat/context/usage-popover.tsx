@@ -45,7 +45,13 @@ function Metric({ label, children, tone }: { label: string; children: ReactNode;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 py-0.5">
       <dt className="truncate text-muted-foreground" title={label}>
-        {tone && <span data-context-tone={tone} className="me-1.5 inline-block size-2 rounded-full" aria-hidden="true" />}
+        {tone && (
+          <span
+            data-context-tone={tone}
+            className="me-1.5 inline-block size-2 rounded-full"
+            aria-hidden="true"
+          />
+        )}
         {label}
       </dt>
       <dd className="text-right font-medium tabular-nums">{children}</dd>
@@ -69,15 +75,21 @@ function UsageDisclosure({ label, children }: { label: string; children: ReactNo
   );
 }
 
-export function ContextUsagePopover({ sample }: {
+export function ContextUsagePopover({
+  sample,
+}: {
   sample: { context: ContextUsage; previous: boolean };
 }) {
   const { t, locale } = useUiTranslation('chat');
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const stats = contextStats(sample.context);
-  const level = stats.remainingRatio < 0.15 ? 'danger' : stats.remainingRatio < 0.3 ? 'warning' : 'normal';
-  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(stats.usedRatio);
+  const level =
+    stats.remainingRatio < 0.15 ? 'danger' : stats.remainingRatio < 0.3 ? 'warning' : 'normal';
+  const percent = new Intl.NumberFormat(locale, {
+    style: 'percent',
+    maximumFractionDigits: 0,
+  }).format(stats.usedRatio);
   const fillPercent = Math.min(100, stats.usedRatio * 100);
   const usedLabel = t('window.triggerUsed', { percent });
   const description = sample.previous ? `${usedLabel} · ${t('window.staleTitle')}` : usedLabel;
@@ -95,12 +107,29 @@ export function ContextUsagePopover({ sample }: {
           aria-description={description}
           title={description}
         >
-          <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={1.75} aria-hidden="true">
+          <svg
+            viewBox="0 0 16 16"
+            className="size-3.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          >
             <circle cx={8} cy={8} r={6} opacity={0.24} />
-            {fillPercent > 0 && <circle cx={8} cy={8} r={6} pathLength={100}
-              transform="rotate(-90 8 8)" strokeDasharray={`${fillPercent} 100`} />}
+            {fillPercent > 0 && (
+              <circle
+                cx={8}
+                cy={8}
+                r={6}
+                pathLength={100}
+                transform="rotate(-90 8 8)"
+                strokeDasharray={`${fillPercent} 100`}
+              />
+            )}
           </svg>
-          <span className="tabular-nums" aria-hidden="true">{percent}</span>
+          <span className="tabular-nums" aria-hidden="true">
+            {percent}
+          </span>
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -122,7 +151,12 @@ export function ContextUsagePopover({ sample }: {
         >
           {t('window.title')}
         </h2>
-        <ContextUsageDetails context={sample.context} stats={stats} fillPercent={fillPercent} previous={sample.previous} />
+        <ContextUsageDetails
+          context={sample.context}
+          stats={stats}
+          fillPercent={fillPercent}
+          previous={sample.previous}
+        />
       </PopoverContent>
     </Popover>
   );
@@ -155,8 +189,11 @@ function ContextUsageDetails({
     categories.map((row, index) => {
       const label = row.id && categoryLabels.get(row.id);
       return (
-        <Metric key={`${row.id ?? row.name}:${index}`} label={label ? t(label) : row.name}
-          tone={showTone ? categoryTone(row.id) : undefined}>
+        <Metric
+          key={`${row.id ?? row.name}:${index}`}
+          label={label ? t(label) : row.name}
+          tone={showTone ? categoryTone(row.id) : undefined}
+        >
           {tokens(row.tokens)}
         </Metric>
       );
@@ -184,10 +221,16 @@ function ContextUsageDetails({
         <h3 className="m-0 text-sm font-semibold">{t('window.composition')}</h3>
         <div className="my-1 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
           {fillPercent > 0 && (
-            <div className="flex h-full overflow-hidden rounded-full bg-muted-foreground" style={{ width: `${fillPercent}%` }}>
+            <div
+              className="flex h-full overflow-hidden rounded-full bg-muted-foreground"
+              style={{ width: `${fillPercent}%` }}
+            >
               {used.map((row, index) => (
-                <span key={`${row.id ?? row.name}:${index}`} data-context-tone={categoryTone(row.id)}
-                  style={{ flex: `${row.tokens} 1 0px` }} />
+                <span
+                  key={`${row.id ?? row.name}:${index}`}
+                  data-context-tone={categoryTone(row.id)}
+                  style={{ flex: `${row.tokens} 1 0px` }}
+                />
               ))}
             </div>
           )}
@@ -220,9 +263,7 @@ function ContextUsageDetails({
         {stats.reservedTokens > 0 && (
           <Metric label={t('window.reserve')}>{tokens(stats.reservedTokens)}</Metric>
         )}
-        {hit !== null && (
-          <Metric label={t('window.cacheHit')}>{percent.format(hit)}</Metric>
-        )}
+        {hit !== null && <Metric label={t('window.cacheHit')}>{percent.format(hit)}</Metric>}
       </dl>
       {usage && (
         <section className="border-t border-border">

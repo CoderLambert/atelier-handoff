@@ -988,7 +988,8 @@
   gap: 0.5em;
   font-size: var(--text-sm);
 }
-.ext-slash-title > :is(strong, code), .ext-slash-description {
+.ext-slash-title > :is(strong, code),
+.ext-slash-description {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -996,7 +997,9 @@
 .ext-slash-title > strong {
   font-weight: 550;
 }
-.ext-slash-title > code, .ext-slash-description, .ext-slash-source {
+.ext-slash-title > code,
+.ext-slash-description,
+.ext-slash-source {
   color: var(--ui-muted-foreground);
   font-size: var(--text-xs);
 }

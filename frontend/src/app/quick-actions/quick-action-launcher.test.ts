@@ -230,7 +230,9 @@ test(
       if (url.pathname === '/api/schedules/task-danger/run' && req.method === 'POST') {
         runTriggers += 1;
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ run: { id: 'srun-1', taskId: 'task-danger', status: 'dispatched' } }));
+        res.end(
+          JSON.stringify({ run: { id: 'srun-1', taskId: 'task-danger', status: 'dispatched' } }),
+        );
         return;
       }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -282,7 +284,14 @@ test(
         );
       });
       assert.equal(
-        await page.evaluate(() => (window as unknown as { fixture: { store: { getState: () => { workspace: { panelIntent?: unknown } } } } }).fixture.store.getState().workspace.panelIntent ?? null),
+        await page.evaluate(
+          () =>
+            (
+              window as unknown as {
+                fixture: { store: { getState: () => { workspace: { panelIntent?: unknown } } } };
+              }
+            ).fixture.store.getState().workspace.panelIntent ?? null,
+        ),
         null,
       );
 
@@ -345,7 +354,9 @@ test(
 
       // 4. Switch to zh-CN and verify Chinese confirmation & toast
       await page.evaluate(() =>
-        (window as unknown as { fixture: { setLocale: (l: string) => Promise<void> } }).fixture.setLocale('zh-CN'),
+        (
+          window as unknown as { fixture: { setLocale: (l: string) => Promise<void> } }
+        ).fixture.setLocale('zh-CN'),
       );
       await page.getByRole('button', { name: '关闭提示' }).click();
       await page.getByRole('button', { name: '快捷入口' }).click();

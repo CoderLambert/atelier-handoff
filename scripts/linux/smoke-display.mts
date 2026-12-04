@@ -103,8 +103,7 @@ async function resolveWayland(
 ): Promise<{ waylandDisplay: string; socketPath: string; runtimeDir: string }> {
   const parsed = validateWaylandDisplayName(env.WAYLAND_DISPLAY);
   const uid = deps.getuid();
-  const runtimeDir =
-    env.XDG_RUNTIME_DIR?.trim() || (uid !== undefined ? `/run/user/${uid}` : '');
+  const runtimeDir = env.XDG_RUNTIME_DIR?.trim() || (uid !== undefined ? `/run/user/${uid}` : '');
   let candidate: string;
   if (parsed.isAbsolutePath) {
     candidate = parsed.rawPath;
@@ -151,7 +150,8 @@ export async function resolveLinuxSmokeDisplay(options: {
     lstat: options.deps?.lstat ?? lstat,
     realpath: options.deps?.realpath ?? realpath,
     getuid:
-      options.deps?.getuid ?? (() => (typeof process.getuid === 'function' ? process.getuid() : undefined)),
+      options.deps?.getuid ??
+      (() => (typeof process.getuid === 'function' ? process.getuid() : undefined)),
   };
 
   if (requested === 'xvfb') {
@@ -181,7 +181,8 @@ export async function resolveLinuxSmokeDisplay(options: {
     const wayland = await resolveWayland(env, deps);
     return { requested, mode: 'wayland', ...wayland };
   } catch (waylandError) {
-    const waylandDetail = waylandError instanceof Error ? waylandError.message : String(waylandError);
+    const waylandDetail =
+      waylandError instanceof Error ? waylandError.message : String(waylandError);
     throw new Error(
       `No usable Linux display backend found (display=auto). ` +
         `Xvfb check failed: ${xvfbError.message} ` +

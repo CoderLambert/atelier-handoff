@@ -6,12 +6,7 @@
 import { memo } from 'react';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
-import {
-  ChatApproval,
-  MessageFooter,
-  RunEndExtras,
-  UserMessageBubble,
-} from './turn-parts';
+import { ChatApproval, MessageFooter, RunEndExtras, UserMessageBubble } from './turn-parts';
 import { areLegacyTurnPropsEqual, isActive, type LegacyTurnProps } from './turns';
 import { Markdown } from '../markdown';
 import { RunProgress } from '../run/progress';

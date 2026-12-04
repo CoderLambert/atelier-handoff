@@ -5,10 +5,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
-import type {
-  SessionDeletionPreview,
-  SessionDeletionStatus,
-} from '#shared/session-deletion.js';
+import type { SessionDeletionPreview, SessionDeletionStatus } from '#shared/session-deletion.js';
 import type { Store } from '#server/store.js';
 import type {
   DeletionImpact,

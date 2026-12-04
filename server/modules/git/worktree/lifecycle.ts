@@ -3,7 +3,10 @@
  * @implementation 复用幂等骨架、快照校验与临时目录清理，安全推进工作树回收、快照恢复和中断恢复。
  * @updated 2026-11-30T14:30:00+08:00
  */
-import { requireConsumerWorkspace, type WorkspaceRunScope } from '#server/infra/store/consumer-scope.js';
+import {
+  requireConsumerWorkspace,
+  type WorkspaceRunScope,
+} from '#server/infra/store/consumer-scope.js';
 import type {
   GitRestoreRequest,
   GitRetentionReason,

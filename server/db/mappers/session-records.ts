@@ -24,12 +24,7 @@ import {
   transcriptOrderSchema,
   transcriptPartsSchema,
 } from '#shared/ordered-transcript.js';
-import {
-  AppError,
-  agentCapabilities,
-  reasoningEfforts,
-  type Tables,
-} from '#shared/types.js';
+import { AppError, agentCapabilities, reasoningEfforts, type Tables } from '#shared/types.js';
 
 const str = z.string();
 const num = z.number();

@@ -49,10 +49,7 @@ export async function isAtelierSourceDir(dir: string): Promise<boolean> {
   try {
     const raw = await readFile(join(dir, 'package.json'), 'utf8');
     const pkg = JSON.parse(raw) as { name?: string; scripts?: Record<string, string> };
-    return (
-      pkg.name === 'atelier-workbench' &&
-      typeof pkg.scripts?.['desktop:build'] === 'string'
-    );
+    return pkg.name === 'atelier-workbench' && typeof pkg.scripts?.['desktop:build'] === 'string';
   } catch {
     return false;
   }
@@ -87,7 +84,10 @@ export const defaultCommandRunner: CommandRunner = (command, args, { cwd, timeou
     child.once('close', (code) => {
       clearTimeout(timer);
       if (timedOut) {
-        resolve({ code: 124, output: `${output}\nCommand timed out after ${Math.round(timeoutMs / 1000)}s`.trim() });
+        resolve({
+          code: 124,
+          output: `${output}\nCommand timed out after ${Math.round(timeoutMs / 1000)}s`.trim(),
+        });
         return;
       }
       resolve({ code: code ?? 1, output });
@@ -127,7 +127,8 @@ export function createRemoteRebuildController(options: RemoteRebuildOptions) {
         typeof parsed.createdAt === 'number' &&
         Date.now() - parsed.createdAt < 15 * 60_000
       ) {
-        const ref = typeof parsed.refLabel === 'string' && parsed.refLabel ? `（${parsed.refLabel}）` : '';
+        const ref =
+          typeof parsed.refLabel === 'string' && parsed.refLabel ? `（${parsed.refLabel}）` : '';
         await options.send(parsed.chatId, `✅ 桌面应用已重启上线${ref}，可以继续远程调试。`);
       }
     } catch {

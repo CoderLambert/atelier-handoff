@@ -39,7 +39,10 @@ import {
 } from '#shared/types.js';
 import { Store } from '#server/store.js';
 import { fingerprint, mimeFor, resolveProjectPath, safeName, textExtensions } from './files.js';
-import { deleteSessionOwnedFiles, isSessionFileUuid } from '#server/modules/sessions/owned-files.js';
+import {
+  deleteSessionOwnedFiles,
+  isSessionFileUuid,
+} from '#server/modules/sessions/owned-files.js';
 
 const MAX_TEXT_ARTIFACT = 1024 * 1024;
 const MAX_PDF_ARTIFACT = 16 * 1024 * 1024;

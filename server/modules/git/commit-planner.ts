@@ -4,12 +4,7 @@
  * @updated 2026-11-30T08:48:00-06:00
  */
 import { z } from 'zod';
-import {
-  gitCommitBody,
-  gitCommitMessage,
-  gitDiffLayer,
-  gitPath,
-} from '#shared/git-workbench.js';
+import { gitCommitBody, gitCommitMessage, gitDiffLayer, gitPath } from '#shared/git-workbench.js';
 import { uiLocaleSchema, type UiLocale } from '#shared/i18n/locale.js';
 import {
   gatewayModelSchema,

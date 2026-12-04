@@ -79,8 +79,14 @@ export const schedules = {
     '输入在项目目录执行的 Bash 命令或多行脚本，例如：\ngh issue list --state open --limit 10',
     'Enter a Bash command or multi-line script to run in the project directory, e.g.:\ngh issue list --state open --limit 10',
   ],
-  'fields.scriptCwd': ['工作目录（可选，相对项目根）', 'Working directory (optional, relative to project)'],
-  'fields.scriptCwdPlaceholder': ['留空默认使用项目根目录，如 scripts', 'Leave blank for project root, e.g. scripts'],
+  'fields.scriptCwd': [
+    '工作目录（可选，相对项目根）',
+    'Working directory (optional, relative to project)',
+  ],
+  'fields.scriptCwdPlaceholder': [
+    '留空默认使用项目根目录，如 scripts',
+    'Leave blank for project root, e.g. scripts',
+  ],
   'fields.scriptTimeout': ['执行超时（秒）', 'Timeout (seconds)'],
   'fields.scriptEnvPolicy': ['运行环境策略', 'Environment policy'],
   'envPolicy.hostInherit': ['继承本机登录用户 Shell 环境', 'Inherit host user shell environment'],

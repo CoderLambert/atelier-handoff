@@ -5,10 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import {
-  telegramTransportSchema,
-  type TelegramTransport,
-} from '#shared/telegram-lifecycle.js';
+import { telegramTransportSchema, type TelegramTransport } from '#shared/telegram-lifecycle.js';
 import { ChannelRuntimeError } from '../runtime-error.mjs';
 import { runTelegramPolling } from './durable-polling.mjs';
 import { runTelegramDelivery } from './delivery.mjs';

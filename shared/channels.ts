@@ -112,10 +112,7 @@ export function draftToChannelExecutionMode(
   return 'edit';
 }
 
-export function applyChannelExecutionModeToDraft(
-  draft: Draft,
-  mode: ChannelExecutionMode,
-): Draft {
+export function applyChannelExecutionModeToDraft(draft: Draft, mode: ChannelExecutionMode): Draft {
   if (mode === 'readonly') {
     return {
       ...draft,
@@ -147,7 +144,6 @@ export function applyChannelExecutionModeToDraft(
     approvalMode: undefined,
   };
 }
-
 
 const channelSessionMappingBase = z.strictObject({
   channel: channelIdSchema,

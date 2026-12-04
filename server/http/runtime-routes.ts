@@ -188,7 +188,11 @@ export function buildRuntimeRoutes(deps: {
           { magpieOrigin: deps.gateway.magpie },
         );
         if (!resolved.ok) {
-          throw new AppError('MODEL_UNAVAILABLE', '当前工作台未配置可用模型，无法生成脚本草稿。', 400);
+          throw new AppError(
+            'MODEL_UNAVAILABLE',
+            '当前工作台未配置可用模型，无法生成脚本草稿。',
+            400,
+          );
         }
         const locale = 'zh-CN' as const;
         return generateScheduleScriptDraft(resolved.config, locale, project, input, signal);

@@ -9,12 +9,13 @@ import { gitRestoreRequest } from '#shared/git-workbench.js';
 import { AppError, type Session } from '#shared/types.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import type { createGetSessionSnapshot } from '#server/modules/sessions/index.js';
-import {
-  resolveConsumerRunScope,
-  type WorkspaceRunScope,
-} from '#server/modules/runs/index.js';
+import { resolveConsumerRunScope, type WorkspaceRunScope } from '#server/modules/runs/index.js';
 import type { SessionLifecycle } from '#server/modules/sessions/index.js';
-import { publicSession, sessionForkRequest, type SessionForks } from '#server/modules/sessions/index.js';
+import {
+  publicSession,
+  sessionForkRequest,
+  type SessionForks,
+} from '#server/modules/sessions/index.js';
 import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json, page } from '../response.js';

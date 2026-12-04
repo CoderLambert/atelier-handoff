@@ -8,7 +8,10 @@ import { AppError, type Extension, type Project } from '#shared/types.js';
 import { testMcp, type McpSessions } from '#server/infra/skills/extension-mcp.js';
 import { inspectMarkdown, type ProjectExtensions } from '#server/infra/skills/extensions.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
-import { authenticatedGithubFetch, currentGithubLogin } from '#server/infra/skills/github-public-auth.js';
+import {
+  authenticatedGithubFetch,
+  currentGithubLogin,
+} from '#server/infra/skills/github-public-auth.js';
 import { previewPublic, type PublicEntry } from '#server/infra/skills/public-extensions.js';
 
 export interface ExtensionServiceOptions {

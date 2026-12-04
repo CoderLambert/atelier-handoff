@@ -6,7 +6,12 @@
 import { useUiTranslation, translateError } from '@/i18n';
 import { useRef, useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
-import { attachmentImageMime, modelSupportsImageInput, type Attachment, type Draft } from '@shared/types';
+import {
+  attachmentImageMime,
+  modelSupportsImageInput,
+  type Attachment,
+  type Draft,
+} from '@shared/types';
 import { attachmentKeys } from '@/use-query/attachments/keys';
 import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
 import { hasUnsupportedImageAttachments } from '../composer/policy';
@@ -163,7 +168,11 @@ export function useComposerAttachments({
     pendingOperations,
     busy,
     canUpload,
-    fileAccept: imageOnly ? 'image/png,image/jpeg,.png,.jpg,.jpeg' : imageInputAllowed ? attachmentAccept : attachmentNonImageAccept,
+    fileAccept: imageOnly
+      ? 'image/png,image/jpeg,.png,.jpg,.jpeg'
+      : imageInputAllowed
+        ? attachmentAccept
+        : attachmentNonImageAccept,
     imageInputAllowed,
     hasUnsupportedImageAttachment,
     dragging,

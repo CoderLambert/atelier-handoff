@@ -32,7 +32,11 @@ test('deriveStaticQuickActions derives Git sub-views from panel manifest, exclud
   const items = deriveStaticQuickActions((key) => key);
   const ids = items.map((item) => item.id);
 
-  assert.equal(ids.includes('workbench.openPanel'), false, 'LLM-only actions must not appear in UI');
+  assert.equal(
+    ids.includes('workbench.openPanel'),
+    false,
+    'LLM-only actions must not appear in UI',
+  );
   assert.deepEqual(
     items.filter((item) => item.group === 'git').map((item) => item.id),
     [
@@ -61,13 +65,7 @@ test('resolveNextGitBoardRequest preserves selectionId and instanceId when switc
   assert.equal(first.next.tab, 'files');
   assert.equal(first.next.tabRequestSeq, 1);
 
-  const switchHistory = resolveNextGitBoardRequest(
-    first.next,
-    repoA,
-    'history',
-    undefined,
-    nextId,
-  );
+  const switchHistory = resolveNextGitBoardRequest(first.next, repoA, 'history', undefined, nextId);
   assert.equal(switchHistory.reusedSelection, true);
   assert.equal(switchHistory.next.instance.instanceId, 'id-1');
   assert.equal(switchHistory.next.selectionId, 'id-2');

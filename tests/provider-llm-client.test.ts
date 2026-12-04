@@ -296,14 +296,22 @@ test('AnthropicMessagesTransport aggregates SSE streams, reports activity, and f
       return;
     }
     writeSse(res, { type: 'ping' });
-    writeSse(res, { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } });
+    writeSse(res, {
+      type: 'content_block_start',
+      index: 0,
+      content_block: { type: 'thinking', thinking: '' },
+    });
     writeSse(res, {
       type: 'content_block_delta',
       index: 0,
       delta: { type: 'thinking_delta', thinking: 'chain of thought' },
     });
     writeSse(res, { type: 'content_block_stop', index: 0 });
-    writeSse(res, { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } });
+    writeSse(res, {
+      type: 'content_block_start',
+      index: 1,
+      content_block: { type: 'text', text: '' },
+    });
     writeSse(res, {
       type: 'content_block_delta',
       index: 1,

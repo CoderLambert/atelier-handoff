@@ -210,7 +210,6 @@ if (typeof window !== 'undefined') {
   });
 }
 
-
 export function syncServerDraftControls(id: string, server: Draft) {
   if (isNewSessionDraft(id)) return;
   if (store.getState().workspace.submitting[id]) return;

@@ -72,8 +72,7 @@ export function browserSnapshot(value: unknown): {
 }
 
 export type DriverDisplayConfig =
-  | { mode: 'xvfb'; xvfb: string }
-  | { mode: 'wayland'; socketPath: string; waylandDisplay: string };
+  { mode: 'xvfb'; xvfb: string } | { mode: 'wayland'; socketPath: string; waylandDisplay: string };
 
 export interface DriverConfig {
   app: string;

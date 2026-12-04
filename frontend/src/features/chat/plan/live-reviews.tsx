@@ -163,7 +163,15 @@ function RevisionCard({
   const id = useId();
   const { revision, state, title } = item;
   const status = (
-    <Badge variant={state === 'approved' ? 'success' : state === 'review' || state === 'approving' ? 'info' : 'secondary'}>
+    <Badge
+      variant={
+        state === 'approved'
+          ? 'success'
+          : state === 'review' || state === 'approving'
+            ? 'info'
+            : 'secondary'
+      }
+    >
       {t(stateLabels[state])}
     </Badge>
   );
@@ -185,7 +193,9 @@ function RevisionCard({
         <span className="shrink-0 text-muted-foreground">
           {t('commands.revisionNumber', { number })}
         </span>
-        <span className="min-w-0 flex-1 truncate" title={title}>{title}</span>
+        <span className="min-w-0 flex-1 truncate" title={title}>
+          {title}
+        </span>
         {status}
         {preview}
       </div>

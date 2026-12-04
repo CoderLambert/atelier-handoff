@@ -3,13 +3,28 @@
  * @implementation 批次放行前验证精确原生退出回执、工作区身份和 SDK MCP 就绪，再提交持久化阶段。
  * @updated 2026-11-30T03:30:00+08:00
  */
-import type { CanUseTool, HookCallback, Query, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
+import type {
+  CanUseTool,
+  HookCallback,
+  Query,
+  SDKResultMessage,
+} from '@anthropic-ai/claude-agent-sdk';
 import { lstatSync, realpathSync } from 'node:fs';
 import { z } from 'zod';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Store } from '#server/store.js';
-import { activateLivePlan, awaitLivePlanReview, endLivePlan, livePlanTitle } from './live-review.js';
-import { buildPlanEditTools, buildRunMcpTools, planEditServerName, type RunMcpToolHost } from '../mcp-tools/index.js';
+import {
+  activateLivePlan,
+  awaitLivePlanReview,
+  endLivePlan,
+  livePlanTitle,
+} from './live-review.js';
+import {
+  buildPlanEditTools,
+  buildRunMcpTools,
+  planEditServerName,
+  type RunMcpToolHost,
+} from '../mcp-tools/index.js';
 import { exitPlanTool, PlanProposalSdk } from './proposal-sdk.js';
 
 interface CurrentQuery {
@@ -94,7 +109,10 @@ function createLiveSdkReview(
     verifyEditing();
   };
   const tools = buildPlanEditTools({
-    ...host, allowed: live.capability, verifyDispatch: verifyEditDispatch, verifyCurrent: verifyEditing,
+    ...host,
+    allowed: live.capability,
+    verifyDispatch: verifyEditDispatch,
+    verifyCurrent: verifyEditing,
   });
   const review = async (
     draft: Pick<AcceptedExit, 'plan' | 'planFilePath'>,
@@ -106,11 +124,22 @@ function createLiveSdkReview(
     const reviewSignal = AbortSignal.any([signal, callbackSignal, sdkLifetime.signal]);
     reviewOpen = true;
     try {
-      const outcome = await awaitLivePlanReview(store, run, {
-        sdkSessionId, toolUseId, text: draft.plan, title,
-      }, reviewSignal);
+      const outcome = await awaitLivePlanReview(
+        store,
+        run,
+        {
+          sdkSessionId,
+          toolUseId,
+          text: draft.plan,
+          title,
+        },
+        reviewSignal,
+      );
       if (!reviewSignal.aborted && outcome.action === 'revise')
-        return { behavior: 'deny', message: `请修订方案并在本轮重新提交。${outcome.feedback ? ` 用户反馈：${outcome.feedback}` : ''}` };
+        return {
+          behavior: 'deny',
+          message: `请修订方案并在本轮重新提交。${outcome.feedback ? ` 用户反馈：${outcome.feedback}` : ''}`,
+        };
       if (outcome.action !== 'approve' || reviewSignal.aborted) {
         stoppedExit = toolUseId;
         return { behavior: 'deny', message: '方案评审已结束，未批准实施。', interrupt: true };
@@ -120,7 +149,10 @@ function createLiveSdkReview(
       verifyWorkspace();
       pending = { ...draft, toolUseId, revision: outcome.revision };
       // Build from the validated fields: ignore model-proposed allowedPrompts/permissions.
-      return { behavior: 'allow', updatedInput: { plan: draft.plan, planFilePath: draft.planFilePath } };
+      return {
+        behavior: 'allow',
+        updatedInput: { plan: draft.plan, planFilePath: draft.planFilePath },
+      };
     } catch {
       stoppedExit = toolUseId;
       if (!signal.aborted) failure = '规划运行已变化，未进入实施。';
@@ -133,31 +165,50 @@ function createLiveSdkReview(
     if (event.hook_event_name !== 'PostToolBatch' || !pending || activating) return {};
     const approved = pending;
     activating = true;
-    const boundary = AbortSignal.any([signal, hook.signal, sdkLifetime.signal, AbortSignal.timeout(3000)]);
+    const boundary = AbortSignal.any([
+      signal,
+      hook.signal,
+      sdkLifetime.signal,
+      AbortSignal.timeout(3000),
+    ]);
     try {
       const matches = event.tool_calls.filter((call) => call.tool_use_id === approved.toolUseId);
       const receipt = matches[0];
       const input = exitInput.safeParse(receipt?.tool_input);
       // This is the locked native tool's success result, not an SDK control request acknowledgement.
-      if (event.session_id !== sdkSessionId || event.agent_id || event.permission_mode !== 'default' ||
-          matches.length !== 1 || receipt?.tool_name !== exitPlanTool || !input.success ||
-          input.data.plan !== approved.plan || input.data.planFilePath !== approved.planFilePath ||
-          typeof receipt.tool_response !== 'string' ||
-          !receipt.tool_response.startsWith('User has approved your plan.') ||
-          !receipt.tool_response.endsWith(`## Approved Plan:\n${approved.plan}`))
+      if (
+        event.session_id !== sdkSessionId ||
+        event.agent_id ||
+        event.permission_mode !== 'default' ||
+        matches.length !== 1 ||
+        receipt?.tool_name !== exitPlanTool ||
+        !input.success ||
+        input.data.plan !== approved.plan ||
+        input.data.planFilePath !== approved.planFilePath ||
+        typeof receipt.tool_response !== 'string' ||
+        !receipt.tool_response.startsWith('User has approved your plan.') ||
+        !receipt.tool_response.endsWith(`## Approved Plan:\n${approved.plan}`)
+      )
         throw new Error('SDK 未确认这次退出规划。');
       const connection = live.getConnection();
       if (!connection || !rootIdentity) throw new Error('原规划运行已不可用。');
       if (tools.names.length) {
-        const change = await bounded(connection.setMcpServers({ ...base.mcpServers, ...tools.servers }), boundary);
+        const change = await bounded(
+          connection.setMcpServers({ ...base.mcpServers, ...tools.servers }),
+          boundary,
+        );
         if (!change.added.includes(planEditServerName) || Object.keys(change.errors).length)
           throw new Error('SDK 无法注册受控实施工具。');
         for (;;) {
           const statuses = await bounded(connection.mcpServerStatus(), boundary);
           const server = statuses.find(({ name }) => name === planEditServerName);
-          if (server?.status === 'connected' && server.source === 'sdk' &&
-              server.tools?.length === tools.names.length &&
-              tools.names.every((name) => server.tools?.some((tool) => tool.name === name))) break;
+          if (
+            server?.status === 'connected' &&
+            server.source === 'sdk' &&
+            server.tools?.length === tools.names.length &&
+            tools.names.every((name) => server.tools?.some((tool) => tool.name === name))
+          )
+            break;
           if (server && server.status !== 'pending' && server.status !== 'connected')
             throw new Error('SDK 实施工具不可用。');
           await delay(25, undefined, { signal: boundary });
@@ -169,28 +220,48 @@ function createLiveSdkReview(
       boundary.throwIfAborted();
       host.verifyCurrent();
       verifyWorkspace();
-      activateLivePlan(store, run, { revision: approved.revision, toolUseId: approved.toolUseId, sdkSessionId, workspace });
+      activateLivePlan(store, run, {
+        revision: approved.revision,
+        toolUseId: approved.toolUseId,
+        sdkSessionId,
+        workspace,
+      });
       for (const [name, parse] of tools.mcpInputs) base.mcpInputs.set(name, parse);
       pending = undefined;
       editing = true;
-      return { hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext:
-        '用户已批准当前方案。使用工作台受控工具继续当前任务；每项实际操作仍须单独审批。禁止调用原生 Write/Edit/ExitPlanMode 或用其他工具绕开审批。',
-      } };
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PostToolBatch',
+          additionalContext:
+            '用户已批准当前方案。使用工作台受控工具继续当前任务；每项实际操作仍须单独审批。禁止调用原生 Write/Edit/ExitPlanMode 或用其他工具绕开审批。',
+        },
+      };
     } catch {
       if (!signal.aborted) failure = '未能安全进入方案实施。请重新发起规划。';
       cancellation.abort();
-      return { continue: false, stopReason: 'Plan activation failed; no implementation authority was granted.' };
+      return {
+        continue: false,
+        stopReason: 'Plan activation failed; no implementation authority was granted.',
+      };
     }
   };
-  const intentionalStop = (result: SDKResultMessage) => Boolean(
-    stoppedExit && result.session_id === sdkSessionId && result.subtype === 'error_during_execution' &&
-    (result.terminal_reason === 'aborted_tools' || result.terminal_reason === 'aborted_streaming') &&
-    result.permission_denials.some(({ tool_name, tool_use_id }) => tool_name === exitPlanTool && tool_use_id === stoppedExit),
-  );
+  const intentionalStop = (result: SDKResultMessage) =>
+    Boolean(
+      stoppedExit &&
+      result.session_id === sdkSessionId &&
+      result.subtype === 'error_during_execution' &&
+      (result.terminal_reason === 'aborted_tools' ||
+        result.terminal_reason === 'aborted_streaming') &&
+      result.permission_denials.some(
+        ({ tool_name, tool_use_id }) => tool_name === exitPlanTool && tool_use_id === stoppedExit,
+      ),
+    );
   return {
     review,
     postBatch: [{ hooks: [postBatch], timeout: 5, onFailure: 'block' as const }],
-    bindWorkspace() { rootIdentity = workspaceIdentity(workspace); },
+    bindWorkspace() {
+      rootIdentity = workspaceIdentity(workspace);
+    },
     sdkCancellation,
     closeSdkHooks() {
       sdkLifetime.abort();
@@ -198,7 +269,9 @@ function createLiveSdkReview(
       clearTimeout(stopWatchdog);
     },
     intentionalStop,
-    get failure() { return failure ?? (pending ? 'SDK 未完成已批准的规划批次。' : null); },
+    get failure() {
+      return failure ?? (pending ? 'SDK 未完成已批准的规划批次。' : null);
+    },
     end: () => endLivePlan(store, run),
   };
 }

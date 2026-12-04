@@ -51,7 +51,11 @@ export function DevelopmentWorktreeForm({
   create,
   linkedOnly = false,
 }: DevelopmentFormProps & {
-  create: UseMutationResult<{ session: Session; workspace: GitSessionWorkspace }, Error, DevelopmentCreate>;
+  create: UseMutationResult<
+    { session: Session; workspace: GitSessionWorkspace },
+    Error,
+    DevelopmentCreate
+  >;
   linkedOnly?: boolean;
 }) {
   const startPointId = useId();
@@ -181,30 +185,32 @@ export function DevelopmentWorktreeForm({
               />
             </label>
           )}
-          {!linkedOnly && <fieldset className="git-checkout-choices" disabled={busy}>
-            <legend>{t('create.mode')}</legend>
-            <label>
-              <input
-                type="radio"
-                name="git-checkout-mode"
-                checked={mode === 'linked'}
-                onChange={() => setMode('linked')}
-              />
-              <span>{t('create.linked')}</span>
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="git-checkout-mode"
-                checked={mode === 'in_place'}
-                onChange={() => setMode('in_place')}
-              />
-              <span>{t('create.inPlace')}</span>
-            </label>
-            <p className="git-hint">
-              {t(mode === 'linked' ? 'create.linkedDetail' : 'create.inPlaceDetail')}
-            </p>
-          </fieldset>}
+          {!linkedOnly && (
+            <fieldset className="git-checkout-choices" disabled={busy}>
+              <legend>{t('create.mode')}</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="git-checkout-mode"
+                  checked={mode === 'linked'}
+                  onChange={() => setMode('linked')}
+                />
+                <span>{t('create.linked')}</span>
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="git-checkout-mode"
+                  checked={mode === 'in_place'}
+                  onChange={() => setMode('in_place')}
+                />
+                <span>{t('create.inPlace')}</span>
+              </label>
+              <p className="git-hint">
+                {t(mode === 'linked' ? 'create.linkedDetail' : 'create.inPlaceDetail')}
+              </p>
+            </fieldset>
+          )}
         </>
       )}
       {error || validation ? (

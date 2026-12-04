@@ -50,8 +50,10 @@ export function useSessionCommands({
         const { model, effort } = getDraft();
         const body = { text: intent.text, model, effort };
         const fingerprint = JSON.stringify(body);
-        const key = planAttempt.current?.fingerprint === fingerprint
-          ? planAttempt.current.key : crypto.randomUUID();
+        const key =
+          planAttempt.current?.fingerprint === fingerprint
+            ? planAttempt.current.key
+            : crypto.randomUUID();
         planAttempt.current = { fingerprint, key };
         await start.mutateAsync({ ...body, idempotencyKey: key });
         planAttempt.current = undefined;

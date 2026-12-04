@@ -5,7 +5,12 @@
  */
 import { z } from 'zod';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
-import { LlmError, type LlmContentBlock, type LlmResponse, type LlmUsage } from './transport-types.js';
+import {
+  LlmError,
+  type LlmContentBlock,
+  type LlmResponse,
+  type LlmUsage,
+} from './transport-types.js';
 
 const usageSchema = z
   .object({
@@ -49,10 +54,11 @@ const blockDeltaSchema = z
 const messageDeltaSchema = z
   .object({
     type: z.literal('message_delta'),
-    delta: z
-      .object({ stop_reason: z.string().nullable().optional() })
-      .passthrough(),
-    usage: z.object({ output_tokens: z.number().int().nonnegative().optional() }).passthrough().optional(),
+    delta: z.object({ stop_reason: z.string().nullable().optional() }).passthrough(),
+    usage: z
+      .object({ output_tokens: z.number().int().nonnegative().optional() })
+      .passthrough()
+      .optional(),
   })
   .passthrough();
 
@@ -163,10 +169,10 @@ export async function aggregateAnthropicStream(
         return;
       case 'error': {
         const event = streamErrorSchema.parse(parsed);
-        const message = redactSecrets(event.error.message ?? '模型流返回错误。', 'diagnostic').slice(
-          0,
-          600,
-        );
+        const message = redactSecrets(
+          event.error.message ?? '模型流返回错误。',
+          'diagnostic',
+        ).slice(0, 600);
         throw new LlmError('http', `模型请求失败：${message}`, {
           upstreamType: event.error.type,
           upstreamMessage: message,
@@ -187,7 +193,9 @@ export async function aggregateAnthropicStream(
         if (signal.aborted) throw new LlmError('aborted', '模型请求已取消或超时。');
         throw new LlmError(
           'network',
-          error instanceof Error ? redactSecrets(error.message, 'diagnostic') : '模型网络请求失败。',
+          error instanceof Error
+            ? redactSecrets(error.message, 'diagnostic')
+            : '模型网络请求失败。',
         );
       }
       if (read.done) break;

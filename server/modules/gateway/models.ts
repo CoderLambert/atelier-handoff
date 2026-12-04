@@ -5,11 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import {
-  gatewayModelSchema,
-  type AppConfig,
-  type GatewayModelCatalog,
-} from '#shared/types.js';
+import { gatewayModelSchema, type AppConfig, type GatewayModelCatalog } from '#shared/types.js';
 import { codexModelCatalog } from './codex-model-catalog.js';
 
 export const gatewayModelId = gatewayModelSchema.shape.id;

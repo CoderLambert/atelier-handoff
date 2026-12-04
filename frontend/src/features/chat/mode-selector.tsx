@@ -101,17 +101,20 @@ export function ComposerModeSelector({
                     key={value}
                     value={value}
                     textValue={t(option.labelKey)}
-                    disabled={(readonlyProfile && value !== 'readonly') || (editUnavailable && value === 'edit')}
+                    disabled={
+                      (readonlyProfile && value !== 'readonly') ||
+                      (editUnavailable && value === 'edit')
+                    }
                   >
                     <OptionIcon data-icon="inline-start" aria-hidden="true" />
                     <span className="flex flex-col gap-0.5">
                       <span>{t(option.labelKey)}</span>
                       <span className="text-xs text-muted-foreground">
                         {editUnavailable && value === 'edit'
-                           ? t('sideChat.worktreeRequired')
-                           : readonlyProfile && value !== 'readonly'
-                          ? t('mode.agentReadonly')
-                          : t(option.descriptionKey)}
+                          ? t('sideChat.worktreeRequired')
+                          : readonlyProfile && value !== 'readonly'
+                            ? t('mode.agentReadonly')
+                            : t(option.descriptionKey)}
                       </span>
                     </span>
                   </SelectItem>

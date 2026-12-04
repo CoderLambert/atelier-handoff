@@ -4,16 +4,7 @@
  * @updated 2026-12-02T09:18:00-06:00
  */
 import { constants } from 'node:fs';
-import {
-  lstat,
-  realpath,
-  readdir,
-  mkdir,
-  open,
-  rename,
-  unlink,
-  link,
-} from 'node:fs/promises';
+import { lstat, realpath, readdir, mkdir, open, rename, unlink, link } from 'node:fs/promises';
 import { createTwoFilesPatch } from 'diff';
 import { createHash, randomUUID } from 'node:crypto';
 import { resolve, relative, isAbsolute, sep, dirname, basename, join, extname } from 'node:path';
@@ -290,7 +281,9 @@ export async function findProjectFiles(root: string, query = '', limit = 50) {
     for (const entry of entries) {
       const rel = `${dir}/${entry.name}`;
       if (
-        isSensitiveProjectParts(rel.split('/').filter(Boolean), { directory: entry.isDirectory() }) ||
+        isSensitiveProjectParts(rel.split('/').filter(Boolean), {
+          directory: entry.isDirectory(),
+        }) ||
         entry.isSymbolicLink() ||
         (!entry.isDirectory() && !entry.isFile())
       )

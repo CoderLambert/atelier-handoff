@@ -5,7 +5,10 @@
  */
 import { AppError } from '#shared/types.js';
 import { redactTokenAndSecrets } from '#server/modules/providers/index.js';
-import { parseUpstreamErrorBody, readBoundedResponseBytes } from '#server/modules/providers/index.js';
+import {
+  parseUpstreamErrorBody,
+  readBoundedResponseBytes,
+} from '#server/modules/providers/index.js';
 import {
   GOOGLE_GROUNDING_REDIRECT_HOST,
   GOOGLE_GROUNDING_REDIRECT_PREFIX,

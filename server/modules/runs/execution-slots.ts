@@ -88,7 +88,9 @@ export function createExecutionSlots({
       if (queued)
         for (const row of store.repos.messageQueue.listBySession(session.id)) {
           try {
-            const intent = queuedIntent.safeParse(queuedEnvelope.parse(JSON.parse(row.data)).intent);
+            const intent = queuedIntent.safeParse(
+              queuedEnvelope.parse(JSON.parse(row.data)).intent,
+            );
             if (intent.success && intent.data.runScope) scopes.push(intent.data.runScope);
           } catch {
             /* Invalid queue data cannot select a workspace. */

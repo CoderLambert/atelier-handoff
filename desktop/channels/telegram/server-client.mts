@@ -16,10 +16,7 @@ import {
   type TelegramEnvelope,
   type TelegramTransport,
 } from '#shared/telegram-lifecycle.js';
-import {
-  telegramScheduleAlertSchema,
-  type TelegramScheduleAlert,
-} from '#shared/schedules.js';
+import { telegramScheduleAlertSchema, type TelegramScheduleAlert } from '#shared/schedules.js';
 
 export type ServerJsonRequester = <T>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',

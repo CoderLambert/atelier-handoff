@@ -607,8 +607,14 @@ export const inspector = {
     'Test failed ({{backend}}): {{message}}',
   ],
   'settings.voiceSttTestUnknownError': ['未知错误', 'Unknown error'],
-  'settings.voiceSttLinkedProvider': ['复用已有模型提供商（可选）', 'Reuse existing provider (optional)'],
-  'settings.voiceSttLinkedProviderNone': ['不绑定（使用下方自定义配置或自动匹配）', 'None (use custom settings or auto-match)'],
+  'settings.voiceSttLinkedProvider': [
+    '复用已有模型提供商（可选）',
+    'Reuse existing provider (optional)',
+  ],
+  'settings.voiceSttLinkedProviderNone': [
+    '不绑定（使用下方自定义配置或自动匹配）',
+    'None (use custom settings or auto-match)',
+  ],
   'settings.voiceSttLinkedProviderHint': [
     '仅列出实现了语音转写协议的已启用提供商（Google Gemini 或 OpenAI 兼容 Whisper）；Anthropic、DeepSeek 等聊天协议不支持语音识别，不会出现在这里。',
     'Only enabled providers implementing a transcription protocol (Google Gemini or OpenAI-compatible Whisper) are listed; chat-only protocols such as Anthropic or DeepSeek do not support STT and never appear here.',
@@ -645,7 +651,10 @@ export const inspector = {
     'Leave blank to reuse linked provider or environment key',
   ],
   'settings.voiceSttLanguage': ['识别语言提示（可选）', 'Language hint (optional)'],
-  'settings.voiceSttLanguagePlaceholder': ['留空自动检测，例如 zh 或 en', 'Leave blank for auto-detect, e.g. zh or en'],
+  'settings.voiceSttLanguagePlaceholder': [
+    '留空自动检测，例如 zh 或 en',
+    'Leave blank for auto-detect, e.g. zh or en',
+  ],
   'settings.voiceSttInvalidConfig': [
     '语音识别配置无效：远端地址须为 HTTPS，模型名与语言代码不可含空格。',
     'Invalid STT config: remote URLs must use HTTPS, and model/language cannot contain spaces.',

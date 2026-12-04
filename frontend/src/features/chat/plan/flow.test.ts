@@ -248,7 +248,8 @@ test(
         }
         if (path.endsWith(`/revisions/${second}`)) {
           const summary = run.livePlan?.revisions[1];
-          if (!delaySecondPreview) return reply(route, { ...summary, text: '# Current revision Markdown' });
+          if (!delaySecondPreview)
+            return reply(route, { ...summary, text: '# Current revision Markdown' });
           await late.promise;
           await reply(route, { ...summary, text: 'Late first-session plan' }).catch(
             () => undefined,
@@ -308,10 +309,14 @@ test(
       assert.equal(requests.length, 0);
       await editor.press('Escape');
       assert.equal(await editor.textContent(), draft.text);
-      const highlights = () => editor.evaluate((root) => Array.from(
-        CSS.highlights.get('atelier-composer-command')?.values() ?? [],
-        (range) => range instanceof Range && root.contains(range.commonAncestorContainer) ? range.toString() : '',
-      ).filter(Boolean));
+      const highlights = () =>
+        editor.evaluate((root) =>
+          Array.from(CSS.highlights.get('atelier-composer-command')?.values() ?? [], (range) =>
+            range instanceof Range && root.contains(range.commonAncestorContainer)
+              ? range.toString()
+              : '',
+          ).filter(Boolean),
+        );
       await editor.fill('/pl');
       await page.getByRole('option', { name: /规划方案/ }).click();
       assert.equal(await editor.textContent(), '/plan ');
@@ -352,10 +357,18 @@ test(
       };
       one = {
         ...one,
-        runs: [historical, {
-          ...run,
-          livePlan: { phase: 'planning', revisions: [{ revision: first, title: 'Initial steps', state: 'review', createdAt: at }] },
-        }],
+        runs: [
+          historical,
+          {
+            ...run,
+            livePlan: {
+              phase: 'planning',
+              revisions: [
+                { revision: first, title: 'Initial steps', state: 'review', createdAt: at },
+              ],
+            },
+          },
+        ],
         messages: [
           {
             id: 'old-user',
@@ -394,11 +407,18 @@ test(
       await page.getByText('待评审', { exact: true }).waitFor();
       const toolbar = page.locator('.composer-box .composer-toolbar-right');
       await toolbar.getByRole('button', { name: '上下文详情', exact: true }).waitFor();
-      assert.equal(await toolbar.evaluate((node) => {
-        const context = node.querySelector('.context-usage-trigger');
-        const model = node.querySelector('[aria-label="模型与推理深度"]');
-        return Boolean(context && model && (context.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING));
-      }), true);
+      assert.equal(
+        await toolbar.evaluate((node) => {
+          const context = node.querySelector('.context-usage-trigger');
+          const model = node.querySelector('[aria-label="模型与推理深度"]');
+          return Boolean(
+            context &&
+            model &&
+            context.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING,
+          );
+        }),
+        true,
+      );
       await page.getByRole('textbox', { name: '反馈（可选）' }).fill('One risk to address');
       await page.getByRole('button', { name: '继续规划', exact: true }).click();
       await page.getByRole('alert').filter({ hasText: '当前' }).last().waitFor();
@@ -434,12 +454,17 @@ test(
       };
       one = { ...one, runs: [historical, implementation] };
       await page.evaluate('window.fixture.refresh()');
-      const approvedHistory = page.locator('[data-plan-history]').filter({ hasText: 'Safer steps' });
+      const approvedHistory = page
+        .locator('[data-plan-history]')
+        .filter({ hasText: 'Safer steps' });
       await approvedHistory.getByText('Approved', { exact: true }).waitFor();
       await page.getByRole('heading', { name: 'Current revision Markdown' }).waitFor();
       await review.waitFor({ state: 'detached' });
       assert.equal(await page.getByRole('textbox', { name: 'Feedback (optional)' }).count(), 0);
-      assert.equal(await toolbar.getByRole('button', { name: 'Context details', exact: true }).count(), 1);
+      assert.equal(
+        await toolbar.getByRole('button', { name: 'Context details', exact: true }).count(),
+        1,
+      );
 
       const old = page.getByRole('button', { name: 'Preview revision 1: Initial steps' });
       await old.focus();

@@ -4,16 +4,7 @@
  * @updated 2026-12-03T21:24:00+08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertCircle,
-  CheckCircle2,
-  Loader2,
-  Pin,
-  Search,
-  ShieldAlert,
-  X,
-  Zap,
-} from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Pin, Search, ShieldAlert, X, Zap } from 'lucide-react';
 import type { Project } from '@shared/types';
 import { Button } from '@components/ui/button';
 import {
@@ -217,7 +208,10 @@ export function QuickActionLauncher({
                 onClick={() => void triggerAction(action, false)}
               >
                 {isRunning ? (
-                  <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" aria-hidden="true" />
+                  <Loader2
+                    className="size-3.5 shrink-0 animate-spin text-primary"
+                    aria-hidden="true"
+                  />
                 ) : (
                   <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 )}
@@ -308,7 +302,10 @@ export function QuickActionLauncher({
                         >
                           <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-foreground">
                             {isRunning ? (
-                              <Loader2 className="size-3.5 animate-spin text-primary" aria-hidden="true" />
+                              <Loader2
+                                className="size-3.5 animate-spin text-primary"
+                                aria-hidden="true"
+                              />
                             ) : (
                               <Icon className="size-3.5" aria-hidden="true" />
                             )}

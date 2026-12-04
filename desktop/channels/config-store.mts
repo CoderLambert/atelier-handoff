@@ -13,7 +13,6 @@ export interface StoredChannelConfig {
   pushScheduleResults: boolean;
 }
 
-
 interface ConfigFile {
   formatVersion: 1;
   channels: Partial<Record<ChannelId, StoredChannelConfig>>;

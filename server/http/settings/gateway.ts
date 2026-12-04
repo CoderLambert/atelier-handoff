@@ -57,7 +57,10 @@ const voiceSttTestSchema = z
   .optional();
 
 export interface GatewayRouteOptions {
-  gateway: Pick<GatewayService, 'configInfo' | 'update' | 'testWebSearch' | 'testVoiceStt' | 'models' | 'login'>;
+  gateway: Pick<
+    GatewayService,
+    'configInfo' | 'update' | 'testWebSearch' | 'testVoiceStt' | 'models' | 'login'
+  >;
   isShuttingDown(): boolean;
 }
 

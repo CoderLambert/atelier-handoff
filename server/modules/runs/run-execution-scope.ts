@@ -13,7 +13,10 @@ import { isWorkspaceFreeScope, resolveRunScope, type RunScope } from '#shared/ru
 import type { Project, Run } from '#shared/types.js';
 import type { RunSkill } from '#server/infra/skills/run-skills.js';
 import { sdkSkillName } from '#server/infra/skills/run-skills.js';
-import { hasSkillToolBindingConfig, readSkillToolBindings } from '#server/infra/skills/tool-bindings.js';
+import {
+  hasSkillToolBindingConfig,
+  readSkillToolBindings,
+} from '#server/infra/skills/tool-bindings.js';
 import type { Store } from '#server/store.js';
 import { isCurrentProjectSkill } from '#server/infra/skills/extensions.js';
 import { buildControlledSystemPrompt, formatLocalDate } from './run-environment.js';

@@ -4,11 +4,7 @@
  * @updated 2026-11-27T22:10:00+08:00
  */
 import { AppError } from '#shared/errors.js';
-import {
-  terminalLimits,
-  type TerminalRecord,
-  type TerminalServerFrame,
-} from '#shared/terminal.js';
+import { terminalLimits, type TerminalRecord, type TerminalServerFrame } from '#shared/terminal.js';
 import type { TerminalScreen } from './screen.js';
 
 export interface TerminalConnection {

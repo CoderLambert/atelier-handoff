@@ -6,9 +6,9 @@
 import { parseSessionCommand, type PlanMode, type SessionPlanMode } from '@shared/session-commands';
 import type { Draft, Run } from '@shared/types';
 
-export function planCommandIntent(argument: string):
-  | { kind: 'mode'; mode: PlanMode }
-  | { kind: 'start'; text: string } {
+export function planCommandIntent(
+  argument: string,
+): { kind: 'mode'; mode: PlanMode } | { kind: 'start'; text: string } {
   const text = argument.trim();
   if (!text || text.toLowerCase() === 'off') return { kind: 'mode', mode: text ? 'off' : 'on' };
   return { kind: 'start', text };
@@ -19,7 +19,12 @@ export function targetPlanMode(state?: SessionPlanMode): PlanMode {
 }
 
 export function hasNonPlanInput(draft: Draft) {
-  return Boolean(draft.attachmentIds.length || draft.contextPaths.length || draft.extensionSelections?.length || draft.composerReferences?.some(({ kind }) => kind === 'command' || kind === 'skill'));
+  return Boolean(
+    draft.attachmentIds.length ||
+    draft.contextPaths.length ||
+    draft.extensionSelections?.length ||
+    draft.composerReferences?.some(({ kind }) => kind === 'command' || kind === 'skill'),
+  );
 }
 
 export function parsePlanCommand(text: string): { name: 'plan'; argument: string } | null {
@@ -36,10 +41,7 @@ export function planCommandSpan(text: string) {
 
 export function isTransientCommandText(text: string) {
   const start = text.trimStart();
-  return (
-    Boolean(parsePlanCommand(start)) ||
-    (start.startsWith('/') && '/plan'.startsWith(start))
-  );
+  return Boolean(parsePlanCommand(start)) || (start.startsWith('/') && '/plan'.startsWith(start));
 }
 
 export function isCurrentProposal(run: Run, latestRunId?: string, agentRevisionId?: string) {

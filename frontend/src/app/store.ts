@@ -170,10 +170,7 @@ const workspace = createSlice({
       }
       state.panelIntent = undefined;
     },
-    requestUiAction(
-      state,
-      action: PayloadAction<Omit<PendingUiActionRequest, 'requestId'>>,
-    ) {
+    requestUiAction(state, action: PayloadAction<Omit<PendingUiActionRequest, 'requestId'>>) {
       const requestId = state.uiActionSeq + 1;
       state.uiActionSeq = requestId;
       state.uiAction = {
