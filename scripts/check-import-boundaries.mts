@@ -385,9 +385,15 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
         errors.push(
           `${location}: desktop cannot import runtime/frontend implementations; use shared contracts.`,
         );
-      if (target && isHost(target) && !isHost(file) && file !== 'desktop/main.mts')
+      if (
+        target &&
+        isHost(target) &&
+        !isHost(file) &&
+        file !== 'desktop/main.mts' &&
+        !inDirectory(file, 'desktop/bootstrap')
+      )
         errors.push(
-          `${location}: private desktop/host modules are only exposed to desktop/main.mts.`,
+          `${location}: private desktop/host modules are only exposed to desktop/main.mts and desktop/bootstrap/.`,
         );
       if (scope && target && !isTest(target) && inDirectory(target, scope)) {
         graphs.get(scope)?.get(file)?.add(target);
