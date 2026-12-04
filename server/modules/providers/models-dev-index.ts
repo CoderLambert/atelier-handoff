@@ -1,11 +1,12 @@
 /**
  * @file 提供 models.dev 目录投影、索引反序列化与按端点/模型 ID 的纯查询逻辑。
- * @implementation 从 models.dev 原始负载裁剪出精简上下文与能力索引，按端点主机/路径及提供方 ID 排序匹配；本地代理端点采用精确 ID 的保守最小值策略。
- * @updated 2026-12-05T01:14:00+08:00
+ * @implementation 从 models.dev 原始负载裁剪出精简上下文与能力索引，直接消费 shared/providers/catalog 的单一真源主机/别名规则；本地代理端点采用精确 ID 的保守最小值策略。
+ * @updated 2026-12-05T01:30:00+08:00
  */
 import {
   isLoopbackHostname,
   parseContextWindowSuffix,
+  resolveCatalogModelsDevIds,
   stripModelRoutingPrefix,
   type InputModalities,
   type ModelCapabilities,
@@ -42,43 +43,6 @@ export interface ModelsDevLookupQuery {
   protocol?: ProviderProtocol;
 }
 
-const HOST_TO_PROVIDER_CANDIDATES: readonly {
-  hostPattern: RegExp;
-  planPathPattern?: RegExp;
-  planProviders?: readonly string[];
-  providers: readonly string[];
-}[] = [
-  {
-    hostPattern: /(?:^|\.)volces\.com$/iu,
-    planPathPattern: /\/(?:plan|coding)(?:\/|$)/iu,
-    planProviders: ['volcengine-coding-plan', 'volcengine'],
-    providers: ['volcengine', 'volcengine-coding-plan'],
-  },
-  {
-    hostPattern: /(?:^|\.)bigmodel\.cn$/iu,
-    planPathPattern: /\/(?:coding|anthropic)(?:\/|$)/iu,
-    planProviders: ['zhipuai-coding-plan', 'zhipuai'],
-    providers: ['zhipuai', 'zhipuai-coding-plan'],
-  },
-  { hostPattern: /(?:^|\.)anthropic\.com$/iu, providers: ['anthropic'] },
-  { hostPattern: /(?:^|\.)openai\.com$/iu, providers: ['openai'] },
-  { hostPattern: /(?:^|\.)googleapis\.com$/iu, providers: ['google'] },
-  { hostPattern: /(?:^|\.)deepseek\.com$/iu, providers: ['deepseek'] },
-  { hostPattern: /(?:^|\.)openrouter\.ai$/iu, providers: ['openrouter'] },
-  {
-    hostPattern: /(?:^|\.)moonshot\.cn$/iu,
-    planPathPattern: /\/(?:coding|plan)(?:\/|$)/iu,
-    planProviders: ['kimi-code-plan-cn', 'moonshotai-cn', 'moonshotai'],
-    providers: ['moonshotai-cn', 'moonshotai'],
-  },
-  {
-    hostPattern: /(?:^|\.)moonshot\.ai$/iu,
-    planPathPattern: /\/(?:coding|plan)(?:\/|$)/iu,
-    planProviders: ['kimi-code-plan-global', 'moonshotai', 'moonshotai-cn'],
-    providers: ['moonshotai', 'moonshotai-cn'],
-  },
-];
-
 const CANONICAL_PROXY_PROVIDERS = [
   'anthropic',
   'openai',
@@ -86,13 +50,16 @@ const CANONICAL_PROXY_PROVIDERS = [
   'deepseek',
   'volcengine-coding-plan',
   'volcengine',
+  'alibaba-cn',
+  'alibaba',
+  'alibaba-coding-plan-cn',
   'zhipuai-coding-plan',
   'zhipuai',
   'moonshotai',
   'moonshotai-cn',
+  'ollama-cloud',
   'xai',
   'mistral',
-  'alibaba',
   'openrouter',
 ] as const;
 
@@ -282,17 +249,16 @@ function rankProvidersForQuery(
     }
   }
 
+  const catalogMatches = resolveCatalogModelsDevIds({
+    providerId: query.providerId,
+    host: parsedUrl && !isLoopback ? parsedUrl.hostname : undefined,
+    pathname: parsedUrl && !isLoopback ? parsedUrl.pathname : undefined,
+  });
+  for (const id of catalogMatches) push(id);
+
   if (parsedUrl && !isLoopback) {
     const host = parsedUrl.hostname.toLowerCase();
     const path = parsedUrl.pathname.toLowerCase();
-    for (const rule of HOST_TO_PROVIDER_CANDIDATES) {
-      if (!rule.hostPattern.test(host)) continue;
-      const list =
-        rule.planPathPattern && rule.planProviders && rule.planPathPattern.test(path)
-          ? rule.planProviders
-          : rule.providers;
-      for (const id of list) push(id);
-    }
     const urlMatched: { id: string; score: number }[] = [];
     for (const [id, entry] of Object.entries(index.providers)) {
       if (!entry.api) continue;
@@ -312,19 +278,7 @@ function rankProvidersForQuery(
   }
 
   if (query.providerId) {
-    const normalizedId = query.providerId.trim().toLowerCase();
-    push(normalizedId);
-    if (normalizedId === 'ark-plan' || normalizedId === 'agent-plan') {
-      push('volcengine-coding-plan');
-      push('volcengine');
-    } else if (normalizedId === 'zhipu') {
-      push('zhipuai-coding-plan');
-      push('zhipuai');
-    } else if (normalizedId === 'gemini' || normalizedId === 'google-gemini') {
-      push('google');
-    } else if (normalizedId === 'anthropic-custom') {
-      push('anthropic');
-    }
+    push(query.providerId.trim().toLowerCase());
   }
 
   if (candidates.length === 0 && query.protocol) {

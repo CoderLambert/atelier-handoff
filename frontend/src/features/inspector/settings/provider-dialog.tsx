@@ -1,7 +1,7 @@
 /**
  * @file 提供自定义模型提供方的新增与编辑弹窗表单。
  * @implementation 封装预设快捷填充、基础接入配置、密钥管理以及可折叠的高级协议与发现选项。
- * @updated 2026-12-04T06:28:00Z
+ * @updated 2026-12-05T01:34:00+08:00
  */
 import type { FormEvent } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -26,7 +26,14 @@ import {
   SelectValue,
 } from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
-import { draftFromPreset, slugifyProviderId, type ProviderDraft } from '../provider-presets';
+import {
+  draftFromPreset,
+  PROVIDER_CATALOG,
+  slugifyProviderId,
+  type PresetCategory,
+  type PresetKey,
+  type ProviderDraft,
+} from '../provider-presets';
 
 export interface ProviderEditorDialogProps {
   id: string;
@@ -42,6 +49,39 @@ export interface ProviderEditorDialogProps {
   onClose: () => void;
   onSubmit: (event: FormEvent) => void;
 }
+
+const PRESET_CATEGORIES: readonly {
+  id: PresetCategory;
+  labelKey:
+    | 'settings.providerPresetGroupChina'
+    | 'settings.providerPresetGroupLocal'
+    | 'settings.providerPresetGroupGlobal';
+}[] = [
+  { id: 'china', labelKey: 'settings.providerPresetGroupChina' },
+  { id: 'local', labelKey: 'settings.providerPresetGroupLocal' },
+  { id: 'global', labelKey: 'settings.providerPresetGroupGlobal' },
+];
+
+const PRESET_LABEL_KEYS = {
+  'ark-plan': 'settings.providerPresetArkPlan',
+  volcengine: 'settings.providerPresetVolcengine',
+  dashscope: 'settings.providerPresetDashScope',
+  zhipu: 'settings.providerPresetZhipu',
+  deepseek: 'settings.providerPresetDeepSeek',
+  ollama: 'settings.providerPresetOllama',
+  litellm: 'settings.providerPresetLiteLLM',
+  gemini: 'settings.providerPresetGemini',
+  openai: 'settings.providerPresetOpenAI',
+  openrouter: 'settings.providerPresetOpenRouter',
+  anthropic: 'settings.providerPresetAnthropic',
+} as const satisfies Record<PresetKey, string>;
+
+const PRESET_HINT_KEYS = {
+  'ark-plan': 'settings.providerPresetArkPlanHint',
+  volcengine: 'settings.providerPresetVolcengineHint',
+  dashscope: 'settings.providerPresetDashScopeHint',
+  ollama: 'settings.providerPresetOllamaHint',
+} as const;
 
 export function ProviderEditorDialog({
   id,
@@ -74,43 +114,40 @@ export function ProviderEditorDialog({
         </DialogHeader>
 
         {editingId === '__new__' ? (
-          <>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-muted-foreground">
-                {t('settings.providerPresetsLabel')}
-              </span>
-              {(
-                [
-                  ['ark-plan', t('settings.providerPresetArkPlan')],
-                  ['gemini', t('settings.providerPresetGemini')],
-                  ['openai', t('settings.providerPresetOpenAI')],
-                  ['deepseek', 'DeepSeek'],
-                  ['zhipu', t('settings.providerPresetZhipu')],
-                  ['openrouter', t('settings.providerPresetOpenRouter')],
-                  ['litellm', 'LiteLLM'],
-                  ['anthropic', t('settings.providerPresetAnthropic')],
-                ] as const
-              ).map(([presetKey, label]) => (
-                <Button
-                  key={presetKey}
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    onClearValidationError();
-                    onDraftChange(draftFromPreset(presetKey));
-                  }}
-                >
-                  {label}
-                </Button>
-              ))}
+          <div className="flex flex-col gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t('settings.providerPresetsLabel')}
+            </span>
+            <div className="flex flex-col gap-2">
+              {PRESET_CATEGORIES.map(({ id: category, labelKey }) => {
+                const items = PROVIDER_CATALOG.filter((entry) => entry.category === category);
+                return (
+                  <div key={category} className="flex flex-wrap items-center gap-1.5">
+                    <span className="min-w-20 text-xs text-muted-foreground">{t(labelKey)}</span>
+                    {items.map((entry) => (
+                      <Button
+                        key={entry.presetKey}
+                        type="button"
+                        size="sm"
+                        variant={draft.preset === entry.presetKey ? 'secondary' : 'outline'}
+                        onClick={() => {
+                          onClearValidationError();
+                          onDraftChange(draftFromPreset(entry.presetKey));
+                        }}
+                      >
+                        {t(PRESET_LABEL_KEYS[entry.presetKey])}
+                      </Button>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
-            {draft.preset === 'ark-plan' ? (
+            {draft.preset && draft.preset in PRESET_HINT_KEYS ? (
               <p className="text-xs text-muted-foreground">
-                {t('settings.providerPresetArkPlanHint')}
+                {t(PRESET_HINT_KEYS[draft.preset as keyof typeof PRESET_HINT_KEYS])}
               </p>
             ) : null}
-          </>
+          </div>
         ) : null}
 
         <form className="flex flex-col gap-3" onSubmit={onSubmit} noValidate>

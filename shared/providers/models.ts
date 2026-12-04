@@ -35,6 +35,22 @@ export {
 } from './model-profiles.js';
 
 export {
+  ARK_PLAN_BASE_URL,
+  ARK_PLAN_MODELS,
+  DASHSCOPE_BASE_URL,
+  findProviderCatalogEntryById,
+  getProviderCatalogEntry,
+  OLLAMA_BASE_URL,
+  PROVIDER_CATALOG,
+  resolveCatalogModelsDevIds,
+  VOLCENGINE_BASE_URL,
+  type ProviderCatalogCategory,
+  type ProviderCatalogEntry,
+  type ProviderHostRule,
+  type ProviderPresetKey,
+} from './catalog/index.js';
+
+export {
   isLoopbackHostname,
   isSafeProviderEndpointUrl,
   parseProviderModelRef,

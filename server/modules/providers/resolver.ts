@@ -1,7 +1,7 @@
 /**
  * @file 统一解析模型调用目标、端点地址、认证令牌与能力画像。
  * @implementation 支持多 ProviderEndpoint（含 LiteLLM、Google Gemini、OpenAI、DeepSeek 等直连厂商）、Magpie 与 Shunt 统一路由解析与可用性校验，消除全仓散落的网关前缀分流。
- * @updated 2026-12-01T03:45:00-06:00
+ * @updated 2026-12-05T01:30:00+08:00
  */
 import {
   gatewayModelSchema,
@@ -106,11 +106,13 @@ export function resolveMessagesEndpoint(baseUrl: string): URL | undefined {
 export function resolveChatCompletionsEndpoint(baseUrl: string): URL | undefined {
   const endpoint = parseCleanBaseUrl(baseUrl);
   if (!endpoint) return undefined;
-  const trimmed = endpoint.pathname.replace(/\/$/u, '');
+  const trimmed = endpoint.pathname.replace(/\/+$/u, '');
   if (trimmed.endsWith('/chat/completions')) {
     endpoint.pathname = trimmed;
+  } else if (/\/v\d+(?:alpha|beta)?$/iu.test(trimmed)) {
+    endpoint.pathname = `${trimmed}/chat/completions`;
   } else {
-    endpoint.pathname = `${trimmed.replace(/\/v1$/u, '')}/v1/chat/completions`;
+    endpoint.pathname = `${trimmed}/v1/chat/completions`;
   }
   return endpoint;
 }
@@ -121,7 +123,7 @@ export function resolveDiscoveryEndpoint(
 ): URL | undefined {
   const endpoint = parseCleanBaseUrl(baseUrl, true);
   if (!endpoint) return undefined;
-  const trimmed = endpoint.pathname.replace(/\/$/u, '');
+  const trimmed = endpoint.pathname.replace(/\/+$/u, '');
   if (mode === 'shunt-routes') {
     endpoint.pathname = `${trimmed}/routes`;
   } else if (mode === 'google-models') {
@@ -130,8 +132,10 @@ export function resolveDiscoveryEndpoint(
     } else {
       endpoint.pathname = `${trimmed}/v1beta/models`;
     }
+  } else if (/\/v\d+(?:alpha|beta)?$/iu.test(trimmed)) {
+    endpoint.pathname = `${trimmed}/models`;
   } else {
-    endpoint.pathname = `${trimmed.replace(/\/v1$/u, '')}/v1/models`;
+    endpoint.pathname = `${trimmed}/v1/models`;
   }
   return endpoint;
 }

@@ -11,6 +11,7 @@ export * from './idle-abort.js';
 export * from './llm-client.js';
 export * from './magpie-models.js';
 export * from './models-dev.js';
+export * from './ollama-context.js';
 export * from './resolver.js';
 export * from './secret-store.js';
 export * from './transport-types.js';

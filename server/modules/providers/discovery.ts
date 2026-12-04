@@ -15,6 +15,7 @@ import {
 } from '#shared/types.js';
 import { readLiveContextWindow, readLiveMaxOutputTokens } from './context-window-fields.js';
 import type { ModelsDevCatalog } from './models-dev.js';
+import { fetchOllamaContextWindows, isLikelyOllamaEndpoint } from './ollama-context.js';
 import { resolveDiscoveryEndpoint, resolveProviderToken } from './resolver.js';
 import { buildProviderAuthHeaders } from './transport-types.js';
 
@@ -351,9 +352,11 @@ export async function discoverSingleProvider(
     };
   }
 
-  // Standard OpenAI / LiteLLM / DeepSeek /v1/models discovery
+  // Standard OpenAI / LiteLLM / DeepSeek / Ollama /v1/models discovery
   const models = new Map<string, CatalogModel>();
   const cursors = new Set<string>();
+  const missingContextIds: string[] = [];
+  const ownedByValues: (string | undefined)[] = [];
   let rejectedCount = 0;
   let reason: DiscoverySource['reason'];
   let after: string | undefined;
@@ -383,6 +386,7 @@ export async function discoverSingleProvider(
         ) {
           continue;
         }
+        ownedByValues.push(entry.data.owned_by);
         const rawModalities =
           entry.data.architecture?.input_modalities ?? entry.data.modalities?.input;
         const modalitySet = rawModalities
@@ -427,6 +431,13 @@ export async function discoverSingleProvider(
           },
           modelsDev,
         );
+        if (
+          contextWindow === undefined &&
+          model.capabilities?.contextWindowSource !== 'suffix' &&
+          model.capabilities?.contextWindowSource !== 'config'
+        ) {
+          missingContextIds.push(entry.data.id);
+        }
         models.set(model.id, model);
       }
       if (!parsed.data.has_more) break;
@@ -437,6 +448,27 @@ export async function discoverSingleProvider(
       }
       cursors.add(cursor);
       after = cursor;
+    }
+    if (missingContextIds.length > 0 && isLikelyOllamaEndpoint(endpoint, ownedByValues)) {
+      const ollamaWindows = await fetchOllamaContextWindows(
+        endpoint,
+        missingContextIds,
+        headers,
+        cancellation,
+      );
+      for (const [upstreamId, ollamaContextWindow] of ollamaWindows) {
+        const key = `${endpoint.id}:${upstreamId}`;
+        const existing = models.get(key);
+        if (!existing) continue;
+        models.set(key, {
+          ...existing,
+          capabilities: {
+            ...existing.capabilities,
+            contextWindow: ollamaContextWindow,
+            contextWindowSource: 'provider',
+          },
+        });
+      }
     }
   } catch (error) {
     reason = signal.aborted ? 'timeout' : error instanceof SyntaxError ? 'protocol' : 'http';
