@@ -139,7 +139,7 @@ export function bootstrapDesktopEnvironment(entryMetaUrl: string): DesktopEnviro
 
   const resources = app.isPackaged
     ? process.resourcesPath
-    : join(root, 'dist', 'linux', 'atelier', 'resources');
+    : join(root, 'dist', process.platform, 'atelier', 'resources');
   const shuntCandidate = join(resources, 'shunt', 'shunt');
   const shuntBinary =
     process.platform === 'linux' && !process.env.ATELIER_GATEWAY && existsSync(shuntCandidate)
