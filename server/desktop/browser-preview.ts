@@ -1,3 +1,8 @@
+/**
+ * @file 提供本地浏览器页面截图与标题抓取预览能力。
+ * @implementation 通过临时目录启动无头浏览器捕获目标 URL 帧图与标题，并在结束后清理临时文件。
+ * @updated 2026-12-04T15:25:00+08:00
+ */
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

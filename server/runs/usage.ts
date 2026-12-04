@@ -1,3 +1,8 @@
+/**
+ * @file 归一化并累计模型运行的 Token 与费用统计。
+ * @implementation 解析 SDK/模型返回的 input/output/cache usage 字段并输出共享 Usage 结构。
+ * @updated 2026-12-04T15:25:00+08:00
+ */
 import type { Usage } from '../../shared/types.js';
 
 interface ResultUsage {

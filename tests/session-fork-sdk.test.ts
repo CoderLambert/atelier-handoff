@@ -345,7 +345,7 @@ test('compiled runtime uses its .js fork worker with local Node and packaged SDK
         'server/sessions/fork-sdk-protocol.ts',
         'server/sessions/fork-legacy.ts',
       ],
-      outdir: join(runtime, 'server'),
+      outdir: join(runtime, 'server/sessions'),
       bundle: false,
       platform: 'node',
       format: 'esm',

@@ -1,3 +1,8 @@
+/**
+ * @file 验证 Skill 归档包脚本执行隔离、依赖运行与边界安全测试。
+ * @implementation 覆盖 Python 脚本在受限临时环境中的执行路径、超时与越界防护行为。
+ * @updated 2026-12-04T15:25:00+08:00
+ */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';

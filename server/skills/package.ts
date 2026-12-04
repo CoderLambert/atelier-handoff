@@ -1,3 +1,8 @@
+/**
+ * @file 解析并校验 Skill ZIP 归档包结构、大小与安全约束。
+ * @implementation 使用 yauzl 检查归档条目数量、解压预算、路径安全与内容哈希，构造标准 SkillPackage 元数据。
+ * @updated 2026-12-04T15:25:00+08:00
+ */
 import { createHash } from 'node:crypto';
 import { crc32 } from 'node:zlib';
 import { fromBuffer } from 'yauzl';
