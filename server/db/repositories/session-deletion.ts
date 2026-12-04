@@ -3,7 +3,7 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import type {
   SessionDeletionMember,
   SessionDeletionOperation,
-} from '../../modules/sessions/deletion-types.js';
+} from '#server/modules/sessions/deletion-types.js';
 import {
   sessionDeletionMembers as members,
   sessionDeletions as operations,

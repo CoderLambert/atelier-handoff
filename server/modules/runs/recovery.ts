@@ -3,9 +3,9 @@
  * @implementation 单个事务内中断子任务、恢复待处理消息投递、提升保存的转录顺序、取消未结束工具与审批并终结活动运行，查询均走状态索引。
  * @updated 2026-11-27T20:10:00+08:00
  */
-import { finalizeRunTranscript } from '../../../shared/ordered-transcript.js';
-import { now, type ToolCall } from '../../../shared/types.js';
-import type { Store } from '../../store.js';
+import { finalizeRunTranscript } from '#shared/ordered-transcript.js';
+import { now, type ToolCall } from '#shared/types.js';
+import type { StoreContract as Store } from '#server/infra/store/store-types.js';
 import { endLivePlan } from './live-plan-review.js';
 
 type RecoveryStore = Pick<Store, 'get' | 'transaction' | 'update' | 'event' | 'repos'>;

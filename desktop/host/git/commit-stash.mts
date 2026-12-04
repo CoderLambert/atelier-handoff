@@ -3,7 +3,7 @@
  * @implementation 封装 reset/revert/cherry-pick/commit/amend 以及 stash 列表与读写命令。
  * @updated 2026-12-03T23:39:00-06:00
  */
-import type { GitOpResult, GitResetMode, GitStashItem } from '../../../shared/desktop/git.js';
+import type { GitOpResult, GitResetMode, GitStashItem } from '#shared/desktop/git.js';
 import { execGit } from './exec.mjs';
 
 export async function gitReset(

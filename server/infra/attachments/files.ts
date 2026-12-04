@@ -19,7 +19,7 @@ import { createTwoFilesPatch } from 'diff';
 import { createHash, randomUUID } from 'node:crypto';
 import { resolve, relative, isAbsolute, sep, dirname, basename, join, extname } from 'node:path';
 import { homedir } from 'node:os';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 
 export const fingerprint = (value: Buffer | string) =>
   createHash('sha256').update(value).digest('hex');

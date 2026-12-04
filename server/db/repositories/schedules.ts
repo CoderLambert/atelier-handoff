@@ -6,7 +6,7 @@
 import type { z } from 'zod';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, notInArray, or } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   SCHEDULE_HISTORY_LIMIT,
   scheduledTaskRunSchema,
@@ -16,7 +16,7 @@ import {
   type ScheduledTaskRun,
   type ScheduleExecutorKind,
   type ScheduleStatus,
-} from '../../../shared/schedules.js';
+} from '#shared/schedules.js';
 import { scheduledTaskRuns, scheduledTasks } from '../schema/schedules.js';
 
 type TaskRow = typeof scheduledTasks.$inferSelect;

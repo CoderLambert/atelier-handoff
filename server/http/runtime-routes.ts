@@ -41,7 +41,7 @@ import { createToolOutputRoutes } from './files/tool-output-routes.js';
 import { createGitRoutes } from './git/routes.js';
 import { createPermissionRoutes } from './permissions/routes.js';
 import { createRunRoutes } from './runs/routes.js';
-import { AppError } from '../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import { resolveEffectiveModelRoute } from '../modules/providers/resolver.js';
 import { generateScheduleScriptDraft } from '../modules/schedules/script-generator.js';
 import { createScheduleRoutes } from './schedules/routes.js';

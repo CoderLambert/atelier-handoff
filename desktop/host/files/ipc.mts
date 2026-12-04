@@ -4,7 +4,7 @@
  * @updated 2026-12-03T22:22:00-06:00
  */
 import type { BrowserWindow } from 'electron';
-import { filesRpcContract } from '../../../shared/desktop-rpc/files.js';
+import { filesRpcContract } from '#shared/desktop-rpc/files.js';
 import { createNativeFileActionsService, type NativeFileRuntimeConnection } from './service.mjs';
 import { desktopT } from '../i18n.mjs';
 import { bindTrustedRpcProcedures } from '../rpc/registry.mjs';

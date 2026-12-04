@@ -356,3 +356,6 @@ function SessionChat(props: ChatProps) {
     </>
   );
 }
+
+export { ModelPicker } from './model-picker/model-picker';
+export * from './composer/policy';

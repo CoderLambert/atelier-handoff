@@ -6,7 +6,7 @@
 import { lstat, open, rename, unlink, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { AppError } from '../../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   hashCommitJournalIndex,
   isLegalJournalAdvance,

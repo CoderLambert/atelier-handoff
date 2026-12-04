@@ -7,7 +7,7 @@ import {
   allWorkbenchActions,
   uiActionEventPayloadSchema,
   type LlmExposedWorkbenchAction,
-} from '../../../../shared/actions/index.js';
+} from '#shared/actions/index.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
 export function shouldExposeWorkbenchUiTools(

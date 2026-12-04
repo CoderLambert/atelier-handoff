@@ -6,7 +6,7 @@
 import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import type { z } from 'zod';
-import type { RunScope } from '../../../../shared/run/scope.js';
+import type { RunScope } from '#shared/run/scope.js';
 import type {
   AgentCapability,
   Extension,
@@ -14,20 +14,59 @@ import type {
   SkillToolBinding,
   Step,
   ToolCall,
-} from '../../../../shared/types.js';
-import type { FileRecords } from '../../../infra/attachments/artifacts.js';
-import type { DesktopBrowserAccess } from '../../../infra/desktop/browser-access.js';
-import type { EnabledMcp } from '../../../infra/skills/extensions.js';
-import type { McpSessions } from '../../../infra/skills/extension-mcp.js';
-import type { RequestedOperation } from '../../../infra/agent/permissions.js';
-import type { RunSkill } from '../../../infra/skills/run-skills.js';
-import type { executeSkillPackage } from '../../../infra/skills/package-runtime.js';
+} from '#shared/types.js';
+import type { FileRecords } from '#server/infra/attachments/artifacts.js';
+import type { DesktopBrowserAccess } from '#server/infra/desktop/browser-access.js';
+import type { EnabledMcp } from '#server/infra/skills/extensions.js';
+import type { McpSessions } from '#server/infra/skills/extension-mcp.js';
+import type { RequestedOperation } from '#server/infra/agent/permissions.js';
+import type { RunSkill } from '#server/infra/skills/run-skills.js';
+import type { executeSkillPackage } from '#server/infra/skills/package-runtime.js';
 import type {
-  ScheduleScheduler,
-  TriggerScheduleOptions,
-  TriggerScheduleResult,
-} from '../../schedules/scheduler.js';
-import type { ScheduleService } from '../../schedules/service.js';
+  CreateScheduledTaskInput,
+  ScheduleCreatedBy,
+  ScheduledTask,
+  ScheduledTaskRun,
+  UpdateScheduledTaskInput,
+} from '#shared/schedules.js';
+
+export interface ScheduleToolTriggerOptions {
+  triggerKind: 'manual' | 'agent' | 'webhook' | 'script';
+  projectId?: string;
+  input?: string;
+  idempotencyKey?: string;
+  triggerSource?: string;
+  allowPaused?: boolean;
+  chainDepth?: number;
+  visitedTaskIds?: readonly string[];
+}
+
+export interface ScheduleToolTriggerResult {
+  run: ScheduledTaskRun;
+  deduplicated: boolean;
+}
+
+export interface ScheduleToolService {
+  list(options?: {
+    projectId?: string;
+    status?: ScheduledTask['status'];
+    executorKind?: ScheduledTask['executorKind'];
+    includeDeleted?: boolean;
+  }): ScheduledTask[];
+  get(id: string): ScheduledTask;
+  resolve(idOrSlug: string, projectId?: string): ScheduledTask;
+  getRun(runId: string): ScheduledTaskRun;
+  create(
+    input: CreateScheduledTaskInput,
+    actor?: { createdBy: ScheduleCreatedBy; createdSessionId?: string | null },
+  ): ScheduledTask;
+  update(id: string, patch: UpdateScheduledTaskInput): ScheduledTask;
+  remove(id: string): void;
+  trigger(
+    idOrSlug: string,
+    options: ScheduleToolTriggerOptions,
+  ): Promise<ScheduleToolTriggerResult>;
+}
 
 export type McpTools = NonNullable<Parameters<typeof createSdkMcpServer>[0]['tools']>;
 export type ParseMcpInput = (input: Record<string, unknown>) => Record<string, unknown>;
@@ -91,15 +130,7 @@ export interface RunMcpToolHost {
   executePackage(
     options: Omit<Parameters<typeof executeSkillPackage>[0], 'storage' | 'run' | 'files'>,
   ): Promise<unknown>;
-  schedules?: Pick<
-    ScheduleService,
-    'list' | 'get' | 'resolve' | 'getRun' | 'create' | 'update' | 'remove'
-  > & {
-    trigger: (
-      idOrSlug: string,
-      options: TriggerScheduleOptions,
-    ) => Promise<TriggerScheduleResult> | ReturnType<ScheduleScheduler['trigger']>;
-  };
+  schedules?: ScheduleToolService;
 }
 
 export interface ToolRegistration {

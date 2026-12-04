@@ -453,7 +453,7 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       const target = modulePath(specifier, path);
       const location = `${file}:${line}: ${JSON.stringify(specifier)}`;
       const cleanForPathGuard = specifier.replace(/[?#].*$/, '');
-      if (!isTest(file) && cleanForPathGuard.startsWith('../../')) {
+      if (!isTest(file) && cleanForPathGuard.startsWith('../../') && !(inDirectory(file, 'scripts/smoke') && cleanForPathGuard.startsWith('../../tests/fixtures/'))) {
         const hint = isFrontend(file)
           ? '@/*, @features/*, @components/*, or @shared/*'
           : '#server/*, #shared/*, or #desktop/*';

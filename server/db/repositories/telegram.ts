@@ -23,7 +23,7 @@ import {
 } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { alias } from 'drizzle-orm/sqlite-core';
-import { runStatuses, activeStatuses } from '../../../shared/types.js';
+import { runStatuses, activeStatuses } from '#shared/types.js';
 import { pendingMessages } from '../schema/message-queue.js';
 import { runs } from '../schema/session-snapshot.js';
 import { telegramUpdates as table, type TelegramRow } from '../schema/telegram.js';

@@ -4,7 +4,7 @@
  * @updated 2026-12-01T19:22:00-08:00
  */
 import type { LanguageModel } from 'ai';
-import type { ReasoningEffort } from '../../../../shared/types.js';
+import type { ReasoningEffort } from '#shared/types.js';
 import type { ResolvedModelTarget } from '../resolver.js';
 import type { LlmRequest } from '../transport-types.js';
 import { createOpenAiProvider } from './openai-common.js';

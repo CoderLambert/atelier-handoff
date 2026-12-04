@@ -3,15 +3,15 @@
  * @implementation 通过统一模型目标解析器与 LlmClient 发送流式改写请求，以事件间空闲超时替代硬总超时并严格校验完整文本。
  * @updated 2026-12-03T23:10:00+08:00
  */
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   textEnhancementResult,
   type TextEnhancementRequest,
-} from '../../../shared/text-enhancement.js';
-import type { GatewayService } from '../gateway/service.js';
-import { createIdleAbort } from '../providers/idle-abort.js';
-import { defaultLlmClient, LlmError } from '../providers/llm-client.js';
-import { resolveEffectiveModelRoute } from '../providers/resolver.js';
+} from '#shared/text-enhancement.js';
+import type { GatewayService } from '#server/modules/gateway/index.js';
+import { createIdleAbort } from '#server/modules/providers/index.js';
+import { defaultLlmClient, LlmError } from '#server/modules/providers/index.js';
+import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
 
 // 测试接缝：单测可压缩到毫秒级，避免真实等待。空闲阈值依据 Ark 实测健康流最大事件间隔 243ms 设定，余量约 120 倍。
 export const enhancementLimits = {

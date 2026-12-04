@@ -26,7 +26,7 @@ import {
   resetSidebarPreferences,
   setSidebarVisibleSessionLimit,
   useSidebarPreferences,
-} from '@/features/sidebar/sidebar-preferences';
+} from '@features/sidebar';
 
 export interface WorkspaceLayoutFormProps {
   layout: WorkspaceLayout;

@@ -3,7 +3,7 @@
  * @implementation 在共享连接执行固定 foreign_key_check 运维语句，发现孤儿即拒绝，不读取业务载荷或修复数据。
  * @updated 2026-11-24T15:51:30+08:00
  */
-import type { LegacyDatabase } from '../connection.js';
+import type { LegacyDatabase } from '../types.js';
 
 export class DatabaseForeignKeyIntegrityError extends Error {
   readonly code = 'DATABASE_FOREIGN_KEY_VIOLATION';

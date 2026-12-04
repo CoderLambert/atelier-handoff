@@ -4,7 +4,7 @@
  * @updated 2026-11-30T14:55:00+08:00
  */
 import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk';
-import { nativeWorkTools } from '../../infra/agent/native-harness.js';
+import { nativeWorkTools } from '#server/infra/agent/native-harness.js';
 import { draftTools, exitPlanTool, proposalPrompt } from './plan-proposal-sdk.js';
 
 interface SdkTools {

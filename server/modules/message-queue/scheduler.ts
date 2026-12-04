@@ -3,12 +3,12 @@
  * @implementation 合并唤醒，在活动运行允许时插入，否则通过执行槽创建下一轮。启动失败时阻塞消息并保留授权变化错误码，关停时等待在途 drain。
  * @updated 2026-11-27T20:10:00+08:00
  */
-import { AppError, type RunEvent } from '../../../shared/types.js';
-import type { Runner } from '../../infra/agent/agent.js';
-import { queueExtensionResend, queueScopeChanged, type MessageQueue } from '../runs/message-queue.js';
-import type { Store } from '../../store.js';
-import { queuedIntent } from '../runs/message-input.js';
-import type { StartRun } from '../runs/create-run.js';
+import { AppError, type RunEvent } from '#shared/types.js';
+import type { Runner } from '#server/infra/agent/agent.js';
+import { queueExtensionResend, queueScopeChanged, type MessageQueue } from '#server/modules/runs/index.js';
+import type { Store } from '#server/store.js';
+import { queuedIntent } from '#server/modules/runs/index.js';
+import type { StartRun } from '#server/modules/runs/index.js';
 import type { LiveInsertion } from './live-insertion.js';
 
 export function createQueueScheduler({

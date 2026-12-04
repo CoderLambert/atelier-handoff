@@ -3,13 +3,13 @@
  * @implementation 统一多处关闭与运行状态判断口径，维护 PTY 暂停集合与有序异步队列。
  * @updated 2026-11-27T22:10:00+08:00
  */
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   terminalLimits,
   type TerminalCloseResponse,
   type TerminalRecord,
-} from '../../../shared/terminal.js';
-import type { TerminalWorkspaceReservation } from '../git/development-worktrees.js';
+} from '#shared/terminal.js';
+import type { TerminalWorkspaceReservation } from '#server/modules/git/index.js';
 import type { TerminalAttachmentSession } from './attachment-session.js';
 import type { TerminalProcess, TerminalSpawner } from './process.js';
 import type { TerminalScreen } from './screen.js';

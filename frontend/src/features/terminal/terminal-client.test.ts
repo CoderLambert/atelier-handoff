@@ -15,7 +15,7 @@ import {
   terminalClientFrameSchema,
   type TerminalClientFrame,
   type TerminalRecord,
-} from '../../../../shared/terminal';
+} from '@shared/terminal';
 
 const browserPath = [
   process.env.ATELIER_TEST_CHROMIUM,

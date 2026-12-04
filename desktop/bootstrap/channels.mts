@@ -4,7 +4,7 @@
  * @updated 2026-12-04T15:10:00+08:00
  */
 import { app, net, safeStorage } from 'electron';
-import { developmentRestartAccepted } from '../../shared/desktop/development-restart.js';
+import { developmentRestartAccepted } from '#shared/desktop/development-restart.js';
 import { ChannelManager } from '../channels/channel-manager.mjs';
 import { ChannelConfigStore } from '../channels/config-store.mjs';
 import { PairingGuard } from '../channels/pairing-guard.mjs';

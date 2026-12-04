@@ -5,12 +5,12 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import { AppError, now, type Run } from '../../../shared/types.js';
-import { openAnthropicBridge, type AnthropicBridgeHandle } from '../providers/anthropic-bridge.js';
-import { resolveModelTarget } from '../providers/resolver.js';
-import { redactSecrets } from '../../infra/tools/secret-redaction.js';
-import { recentConversationContext } from '../sessions/checkpoint.js';
-import type { Store } from '../../store.js';
+import { AppError, now, type Run } from '#shared/types.js';
+import { openAnthropicBridge, type AnthropicBridgeHandle } from '#server/modules/providers/index.js';
+import { resolveModelTarget } from '#server/modules/providers/index.js';
+import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
+import { recentConversationContext } from '#server/infra/agent/session-checkpoint.js';
+import type { Store } from '#server/store.js';
 import { readRunUsage } from './usage.js';
 import type { AttachmentImages } from './live-turn-coordinator.js';
 import { resolveRunOutcome, type RunCancelReason } from './run-outcome.js';

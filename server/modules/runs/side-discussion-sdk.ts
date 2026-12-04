@@ -13,9 +13,9 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import { AppError } from '../../../shared/errors.js';
-import type { ProviderAuthScheme } from '../../../shared/types.js';
-import { createHarnessProcess } from '../../infra/agent/harness-process.js';
+import { AppError } from '#shared/errors.js';
+import type { ProviderAuthScheme } from '#shared/types.js';
+import { createHarnessProcess } from '#server/infra/agent/harness-process.js';
 import type { AttachmentImages } from './live-turn-coordinator.js';
 import { formatLocalDate } from './run-environment.js';
 

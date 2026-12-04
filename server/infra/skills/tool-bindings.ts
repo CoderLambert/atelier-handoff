@@ -7,9 +7,9 @@ import { Resolver } from 'node:dns/promises';
 import { request } from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import { z } from 'zod';
-import { AppError, type SkillToolBinding } from '../../../shared/types.js';
+import { AppError, type SkillToolBinding } from '#shared/types.js';
 import { isGlobalSkill } from './extensions.js';
-import type { Store } from '../../store.js';
+import type { Store } from '#server/store.js';
 
 const identifier = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
 const binding = z.discriminatedUnion('kind', [

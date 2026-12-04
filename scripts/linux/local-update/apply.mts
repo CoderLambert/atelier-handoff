@@ -8,7 +8,7 @@ import { lstat, readlink, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
-import { acquireDataOwner } from '../../../server/data-owner.js';
+import { acquireDataOwner } from '#server/data-owner.js';
 import {
   statIfPresent,
   candidateSchema,

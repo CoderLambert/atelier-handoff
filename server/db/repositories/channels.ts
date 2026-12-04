@@ -12,7 +12,7 @@ import {
   type ChannelBinding,
   type ChannelId,
   type ChannelSessionMapping,
-} from '../../../shared/channels.js';
+} from '#shared/channels.js';
 import { channelBindings, channelSessions } from '../schema/channels.js';
 import { settings } from '../schema/settings.js';
 

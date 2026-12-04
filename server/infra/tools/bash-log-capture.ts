@@ -8,7 +8,7 @@ import { constants, type BigIntStats } from 'node:fs';
 import { lstat, mkdir, open, realpath, rename, unlink, type FileHandle } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { z } from 'zod';
-import type { ToolCall } from '../../../shared/types.js';
+import type { ToolCall } from '#shared/types.js';
 
 export const MAX_BASH_LOG_BYTES = 8 * 1024 * 1024;
 type BashLog = NonNullable<ToolCall['bashLog']>;

@@ -12,7 +12,7 @@ import {
   chooseExtension,
   selectCompletionKey,
   triggerAt,
-} from '../../extensions/picker/model';
+} from '@features/extensions/picker/model';
 import {
   appendDraftQuote,
   appendInlineQuote,

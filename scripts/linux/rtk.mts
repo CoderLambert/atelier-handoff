@@ -19,7 +19,7 @@ import {
 } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { rtkLauncher, rtkRelease } from '../../shared/builtin-rtk.js';
+import { rtkLauncher, rtkRelease } from '#shared/builtin-rtk.js';
 
 const archiveName = 'rtk-oss-x86_64-unknown-linux-musl.tar.gz';
 

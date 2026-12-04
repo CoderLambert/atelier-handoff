@@ -3,9 +3,9 @@
  * @implementation 持久化后启动执行器；启动失败时终结实时方案、记录运行失败并唤醒队列。
  * @updated 2026-11-30T04:01:45+08:00
  */
-import { activeStatuses, now, type Run } from '../../../shared/types.js';
-import type { Runner } from '../../infra/agent/agent.js';
-import type { Store } from '../../store.js';
+import { activeStatuses, now, type Run } from '#shared/types.js';
+import type { Runner } from '#server/infra/agent/agent.js';
+import type { Store } from '#server/store.js';
 import { endLivePlan } from './live-plan-review.js';
 
 export function startAcceptedRun(

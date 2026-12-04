@@ -3,7 +3,7 @@
  * @implementation 保持既有导入路径兼容，将类型与配置、纯辅助函数、托管目标解析及两级路由编排委托给 server/modules/search/ 子模块。
  * @updated 2026-12-04T14:35:00+08:00
  */
-export { resolveGatewayToken as gatewayToken } from '../providers/resolver.js';
+export { resolveGatewayToken as gatewayToken } from '#server/modules/providers/index.js';
 export {
   buildGeminiSearchThinkingConfig,
   isGoogleGroundingRedirectUrl,
@@ -11,13 +11,13 @@ export {
   pickLatestGeminiFlashModel,
   rankSearchSources,
   supportsMinimalOrOffThinking,
-} from '../search/helpers.js';
+} from '#server/modules/search/index.js';
 export {
   listHostedSearchProviders,
   resolveSearchTarget,
   supportsDirectHostedSearch,
-} from '../search/hosted.js';
-export { clearGatewaySearchCaches, searchGateway } from '../search/router.js';
+} from '#server/modules/search/index.js';
+export { clearGatewaySearchCaches, searchGateway } from '#server/modules/search/index.js';
 export {
   gatewaySearchArgs,
   gatewaySearchTimeRangeSchema,
@@ -31,4 +31,4 @@ export {
   type GatewaySearchTopic,
   type HostedSearchProviderEntry,
   type RankSearchSourcesOptions,
-} from '../search/types.js';
+} from '#server/modules/search/index.js';

@@ -5,7 +5,7 @@
  */
 import { and, eq, isNull } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import type { LivePlanDecision } from '../../../shared/session-commands.js';
+import type { LivePlanDecision } from '#shared/session-commands.js';
 import { livePlanReviews } from '../schema/live-plan-reviews.js';
 
 export function livePlanReviewRepository(db: BetterSQLite3Database) {

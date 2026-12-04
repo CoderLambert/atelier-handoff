@@ -5,7 +5,7 @@
  */
 import { lstat, realpath, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { GitFileDiscardRequest } from '../../../shared/git-workbench.js';
+import type { GitFileDiscardRequest } from '#shared/git-workbench.js';
 import { gitError, type LocalGit } from './git-cli.js';
 import { diffLayer, readGitStatus } from './git-reader.js';
 

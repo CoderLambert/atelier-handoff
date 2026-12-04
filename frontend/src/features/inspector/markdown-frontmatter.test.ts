@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readMarkdownFrontmatter } from '../../components/markdown-frontmatter';
+import { readMarkdownFrontmatter } from '@components/markdown-frontmatter';
 
 test('Markdown preview separates and formats the opening YAML fields', () => {
   const body = '\r\n# Weather\r\n\r\n---\r\nDetails\r\n';

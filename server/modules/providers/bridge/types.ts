@@ -11,7 +11,7 @@ import type {
   ToolChoice,
   ToolSet,
 } from 'ai';
-import type { ReasoningEffort } from '../../../../shared/types.js';
+import type { ReasoningEffort } from '#shared/types.js';
 import type { ProviderOptionsMap } from '../adapters/types.js';
 import type { ResolvedModelTarget } from '../resolver.js';
 

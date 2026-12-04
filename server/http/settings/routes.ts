@@ -3,9 +3,9 @@
  * @implementation 分发独立快捷偏好、工作区偏好与网关请求，RTK 设置在校验范围后探测内置资源并读写策略。
  * @updated 2026-11-27T01:26:00+08:00
  */
-import { rtkSettingsPatchSchema, rtkSettingsScopeSchema } from '../../../shared/rtk-settings.js';
-import { builtinRtkAvailable } from '../../infra/rtk/builtin.js';
-import type { RtkSettings } from '../../infra/rtk/settings.js';
+import { rtkSettingsPatchSchema, rtkSettingsScopeSchema } from '#shared/rtk-settings.js';
+import { builtinRtkAvailable } from '#server/infra/rtk/builtin.js';
+import type { RtkSettings } from '#server/infra/rtk/settings.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

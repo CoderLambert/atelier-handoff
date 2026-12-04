@@ -4,7 +4,7 @@
  * @updated 2026-11-27T23:45:00+08:00
  */
 import { readFileSync } from 'node:fs';
-import type { LegacyDatabase } from '../connection.js';
+import type { LegacyDatabase } from '../types.js';
 
 export function applyScheduleModelEffort(db: Pick<LegacyDatabase, 'prepare' | 'exec'>): void {
   const columns = new Set(

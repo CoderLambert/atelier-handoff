@@ -14,7 +14,7 @@ import { _electron, type ElectronApplication, type Locator, type Page } from 'pl
 import { z } from 'zod';
 import { sendModelReply } from '../../tests/fixtures/subagent-gateway.js';
 import { until } from '../p1-smoke/contracts.mjs';
-import { workspaceLayoutSchema } from '../../shared/workspace-layout.js';
+import { workspaceLayoutSchema } from '#shared/workspace-layout.js';
 
 const artifact = process.argv[2];
 assert.ok(artifact, 'Usage: node --import tsx scripts/smoke/git-workbench.mts <Arch package>');

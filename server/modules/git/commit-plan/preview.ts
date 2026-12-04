@@ -9,9 +9,9 @@ import {
   multiCommitPreview,
   type MultiCommitCredential,
   type MultiCommitValidate,
-} from '../../../../shared/git-multi-commit.js';
-import { AppError } from '../../../../shared/errors.js';
-import { fingerprint } from '../../../infra/attachments/files.js';
+} from '#shared/git-multi-commit.js';
+import { AppError } from '#shared/errors.js';
+import { fingerprint } from '#server/infra/attachments/files.js';
 import { compileCommitPlan, type GitCommitPlanCompiledState } from './compiler.js';
 import type { GitCommitPlanFileState, GitCommitPlanSnapshot } from './snapshot.js';
 import { credentialInHunks, credentialInWholeChange, credentialLines } from './privacy.js';

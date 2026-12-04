@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { sessionDeletionConfirmSchema } from '../../../shared/session-deletion.js';
-import type { SessionDeletion } from '../../modules/sessions/deletion.js';
+import { sessionDeletionConfirmSchema } from '#shared/session-deletion.js';
+import type { SessionDeletion } from '#server/modules/sessions/deletion.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

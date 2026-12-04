@@ -3,7 +3,7 @@
  * @implementation 校验正文与用途，将客户端断开信号传给默认模型请求。
  * @updated 2026-11-28T18:00:00+08:00
  */
-import { textEnhancementRequest } from '../../shared/text-enhancement.js';
+import { textEnhancementRequest } from '#shared/text-enhancement.js';
 import type { GatewayService } from '../modules/gateway/service.js';
 import { createTextEnhancer } from '../modules/text-enhancement/service.js';
 import { body } from './body.js';

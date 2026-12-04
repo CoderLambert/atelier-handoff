@@ -3,9 +3,9 @@
  * @implementation 原生弹窗打开时读取当前语言，将故障语义键与原始诊断分开保存。
  * @updated 2026-11-22T16:00:00+08:00
  */
-import { createUiI18n } from '../../shared/i18n/index.js';
-import { defaultUiLocale } from '../../shared/i18n/locale.js';
-import type { desktop } from '../../shared/i18n/catalogs/desktop.js';
+import { createUiI18n } from '#shared/i18n/index.js';
+import { defaultUiLocale } from '#shared/i18n/locale.js';
+import type { desktop } from '#shared/i18n/catalogs/desktop.js';
 
 export const desktopI18n = createUiI18n(defaultUiLocale);
 export const desktopT = desktopI18n.getFixedT(null, 'desktop');

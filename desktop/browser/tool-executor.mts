@@ -7,7 +7,7 @@ import type { BrowserWindow, WebContents, WebContentsView } from 'electron';
 import {
   isDesktopBrowserReadOnlyTool,
   type DesktopBrowserCall,
-} from '../../shared/desktop/browser.js';
+} from '#shared/desktop/browser.js';
 import {
   executeCdpClick,
   executeCdpFillForm,

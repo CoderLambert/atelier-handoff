@@ -3,7 +3,7 @@
  * @implementation 按运行时接收时间、授权归属和输入上限判断；不持有计时器或数据库。
  * @updated 2026-11-30T14:00:00+08:00
  */
-import { composerTextLimit } from '../../../../shared/message-quotes.js';
+import { composerTextLimit } from '#shared/message-quotes.js';
 
 export const telegramBatchIdleMs = 300;
 export const telegramBatchMaxWaitMs = 1500;

@@ -18,9 +18,9 @@ import {
   type WebSearchSecretProvider,
   type GatewayModelCatalog,
   type ModelCapabilities,
-} from '../../../shared/types.js';
-import type { WebSearchTestResult } from '../../../shared/providers.js';
-import { commandsAvailable } from '../runs/commands.js';
+} from '#shared/types.js';
+import type { WebSearchTestResult } from '#shared/providers.js';
+import { commandsAvailable } from '#server/infra/tools/commands.js';
 import { gatewayModels } from './models.js';
 import {
   clearGatewaySearchCaches,
@@ -30,18 +30,18 @@ import {
 } from './search.js';
 import { magpieModel, magpieModels, magpieOrigin } from './magpie-models.js';
 import { ManagedGatewayLogin } from './managed-login.js';
-import { discoverProviderModels } from '../providers/discovery.js';
+import { discoverProviderModels } from '#server/modules/providers/index.js';
 import {
   VOICE_STT_SECRET_KEY,
   WEB_SEARCH_SECRET_KEYS,
   type ProviderSecretStore,
-} from '../providers/secret-store.js';
+} from '#server/modules/providers/index.js';
 import {
   isVoiceSttCompatibleProvider,
   listVoiceSttProviders,
   sttProtocolForProvider,
   testVoiceSttConnection,
-} from '../voice/transcribe.js';
+} from '#server/modules/voice/index.js';
 
 interface GatewaySettings {
   config(): AppConfig;

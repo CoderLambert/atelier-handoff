@@ -4,7 +4,7 @@
  * @updated 2026-12-04T11:02:00+08:00
  */
 import { z } from 'zod';
-import { AppError } from '../../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   SCHEDULE_TRIGGER_INPUT_MAX_LENGTH,
   scheduleCallbackConditionSchema,
@@ -18,7 +18,7 @@ import {
   scheduleSlugSchema,
   scheduleTargetModeSchema,
   scheduleTimingSchema,
-} from '../../../../shared/schedules.js';
+} from '#shared/schedules.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
 function previewScript(script: string): string {

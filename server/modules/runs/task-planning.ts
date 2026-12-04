@@ -3,10 +3,10 @@
  * @implementation 在当前运行有效时原子替换清单并记录事件，两种工具共用此入口。
  * @updated 2026-11-30T14:25:00+08:00
  */
-import { AppError } from '../../../shared/errors.js';
-import { channelAssistantProjectId } from '../../../shared/channels.js';
-import type { AgentCapability, Run } from '../../../shared/types.js';
-import type { Store } from '../../store.js';
+import { AppError } from '#shared/errors.js';
+import { channelAssistantProjectId } from '#shared/channels.js';
+import type { AgentCapability, Run } from '#shared/types.js';
+import type { Store } from '#server/store.js';
 import { buildTaskPlanGuidance, nativeTaskPlanningTools } from './task-plan-guidance.js';
 
 export function createRunPlanning(

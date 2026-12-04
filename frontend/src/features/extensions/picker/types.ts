@@ -5,7 +5,7 @@
  */
 import type { ComponentType, KeyboardEvent as ReactKeyboardEvent, Ref, RefObject } from 'react';
 import type { AgentSessionInfo, Draft, Extension } from '@shared/types';
-import type { ComposerEditorHandle } from '@/features/chat/editor';
+import type { ComposerEditorHandle } from '@/types/composer-editor';
 import type { SessionSkillScope } from '@/use-query/skill-inheritance/keys';
 import type { CompletionTrigger } from './model';
 

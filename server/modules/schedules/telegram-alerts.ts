@@ -4,8 +4,8 @@
  * @updated 2026-12-02T08:15:00-06:00
  */
 import { randomUUID } from 'node:crypto';
-import type { TelegramScheduleAlert } from '../../../shared/schedules.js';
-import type { Store } from '../../store.js';
+import type { TelegramScheduleAlert } from '#shared/schedules.js';
+import type { Store } from '#server/store.js';
 import type { ScheduleTelegramNotification } from './scheduler.js';
 
 const MAX_PENDING_ALERTS = 100;

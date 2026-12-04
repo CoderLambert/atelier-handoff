@@ -3,11 +3,11 @@
  * @implementation 将智能体版本、安装项合成为继承上下文，并计算自动 Skill 的范围指纹。
  * @updated 2026-11-26T23:20:03+08:00
  */
-import type { Session } from '../../../shared/types.js';
-import type { AgentProfiles } from '../../infra/agent/profiles.js';
-import type { ProjectExtensions } from '../../infra/skills/extensions.js';
-import { fingerprint } from '../../infra/attachments/files.js';
-import type { SkillInheritance } from '../../infra/skills/inheritance.js';
+import type { Session } from '#shared/types.js';
+import type { AgentProfiles } from '#server/infra/agent/profiles.js';
+import type { ProjectExtensions } from '#server/infra/skills/extensions.js';
+import { fingerprint } from '#server/infra/attachments/files.js';
+import type { SkillInheritance } from '#server/infra/skills/inheritance.js';
 
 export function createSkillScope({
   agents,

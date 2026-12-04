@@ -6,8 +6,9 @@
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { z } from 'zod';
-import type { GithubSkillVersion, PublicEntry } from '../../../shared/public-extensions.js';
-import { AppError, type SkillPackage } from '../../../shared/types.js';
+import type { GithubSkillVersion } from '#shared/public-extensions.js';
+import type { PublicEntry, PublicEntryWithPackage } from './types.js';
+import { AppError, type SkillPackage } from '#shared/types.js';
 import { inspectMarkdown } from './extensions.js';
 import { fingerprint } from '../attachments/files.js';
 import { skillPackageLimits as limits } from './package.js';
@@ -469,4 +470,4 @@ export async function previewGithubSkill(
   }
 }
 
-export type PublicEntryWithPackage = PublicEntry & { package?: SkillPackage };
+export type { PublicEntryWithPackage } from './types.js';

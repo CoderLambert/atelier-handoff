@@ -9,7 +9,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import type { AgentCard, AgentConfig } from '@shared/types';
 import { Plus, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { messageOf, useExtensions } from '@/features/extensions/api';
+import { messageOf, useExtensions } from '@features/extensions';
 import { useFetchFreshExtensions } from '@/use-query/extensions/use-extensions';
 import { useAgents, useFetchFreshAgents } from '@/use-query/agents/use-agents';
 import {

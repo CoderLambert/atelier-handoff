@@ -10,9 +10,9 @@ import {
   type LivePlanDecision,
   type LivePlanRevisionSummary,
   type PlanRevisionDetail,
-} from '../../../shared/session-commands.js';
-import { AppError, now, type Run, type Session } from '../../../shared/types.js';
-import type { Store } from '../../store.js';
+} from '#shared/session-commands.js';
+import { AppError, now, type Run, type Session } from '#shared/types.js';
+import type { StoreContract as Store } from '#server/infra/store/store-types.js';
 import { planChanged, requireSessionPlan, storePlanMode } from './session-plan-mode.js';
 
 type LivePlanStateStore = Pick<Store, 'get' | 'update' | 'event' | 'transaction'>;

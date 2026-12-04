@@ -4,10 +4,10 @@
  * @updated 2026-11-30T14:20:00+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { channelAssistantProjectId } from '../../../shared/channels.js';
-import type { PlanMode, PlanModeInput, SessionPlanMode } from '../../../shared/session-commands.js';
-import { AppError, now, type Session } from '../../../shared/types.js';
-import type { Store } from '../../store.js';
+import { channelAssistantProjectId } from '#shared/channels.js';
+import type { PlanMode, PlanModeInput, SessionPlanMode } from '#shared/session-commands.js';
+import { AppError, now, type Session } from '#shared/types.js';
+import type { StoreContract as Store } from '#server/infra/store/store-types.js';
 
 type ModeStore = Pick<Store, 'get' | 'update' | 'event' | 'transaction' | 'repos' | 'sideChats'>;
 type ModeScope = Pick<Store, 'sideChats'>;

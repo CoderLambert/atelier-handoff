@@ -175,3 +175,8 @@ export default function ExtensionsPage({ projects, projectId, onStartSkill }: Ex
     </section>
   );
 }
+
+export * from './api';
+export { ExtensionPicker, type ExtensionPickerHandle } from './picker/picker';
+export { DraftSessionSkills, SessionSkillsControl } from './session-skills';
+export { useSessionSkills } from './use-session-skills';

@@ -4,11 +4,11 @@
  * @updated 2026-11-27T20:10:00+08:00
  */
 import { z } from 'zod';
-import { bashControlSchema } from '../../../shared/bash-execution.js';
-import { AppError, activeStatuses } from '../../../shared/types.js';
-import { buildRunDiagnostics } from '../../diagnostics.js';
-import type { RunControls } from '../../modules/runs/controls.js';
-import type { Store } from '../../store.js';
+import { bashControlSchema } from '#shared/bash-execution.js';
+import { AppError, activeStatuses } from '#shared/types.js';
+import { buildRunDiagnostics } from '#server/diagnostics.js';
+import type { RunControls } from '#server/modules/runs/controls.js';
+import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json, page } from '../response.js';
 import type { RouteHandler } from '../types.js';

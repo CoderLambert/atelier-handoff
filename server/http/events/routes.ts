@@ -4,8 +4,8 @@
  * @updated 2026-12-03T21:27:00+08:00
  */
 import type { ServerResponse } from 'node:http';
-import type { RunEvent } from '../../../shared/types.js';
-import type { Store } from '../../store.js';
+import type { RunEvent } from '#shared/types.js';
+import type { Store } from '#server/store.js';
 import type { RouteHandler } from '../types.js';
 
 export function createEventRoutes(

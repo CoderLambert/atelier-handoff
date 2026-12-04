@@ -5,7 +5,7 @@
  */
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ChannelId } from '../../shared/channels.js';
+import type { ChannelId } from '#shared/channels.js';
 
 export interface StoredChannelConfig {
   enabled: boolean;

@@ -8,15 +8,15 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { app, BrowserWindow, type Event, type WebContents } from 'electron';
-import { createBrowserController } from '../../desktop/browser/controller.mjs';
+import { createBrowserController } from '#desktop/browser/controller.mjs';
 import {
   desktopBrowserChannels,
   desktopBrowserProtocolVersion,
   desktopBrowserStateSchema,
   type DesktopBrowserCall,
   type DesktopBrowserState,
-} from '../../shared/desktop/browser.js';
-import { AppError } from '../../shared/errors.js';
+} from '#shared/desktop/browser.js';
+import { AppError } from '#shared/errors.js';
 
 function deferred<T>() {
   let resolve = (_value: T): void => {

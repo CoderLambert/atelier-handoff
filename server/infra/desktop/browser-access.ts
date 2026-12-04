@@ -4,12 +4,12 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import type {
   DesktopBrowserAccessState,
   DesktopBrowserAccessUpdate,
-} from '../../../shared/desktop/browser.js';
-import type { Store } from '../../store.js';
+} from '#shared/desktop/browser.js';
+import type { Store } from '#server/store.js';
 
 const DEFAULT_ENABLED_REVISION = '00000000-0000-4000-8000-000000000001';
 

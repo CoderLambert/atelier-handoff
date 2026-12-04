@@ -10,7 +10,7 @@ import type { Subagent } from '@shared/subagents';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { SubagentProgress, groupRunWork } from '@/features/inspector';
-import { statusLabel } from '@/features/inspector/shared';
+import { statusLabel } from '@features/inspector';
 import { formatDate, formatDuration } from '@/utils/format';
 import { isActive } from '../transcript/turns';
 import { RunToolActivity } from './tool-activity';

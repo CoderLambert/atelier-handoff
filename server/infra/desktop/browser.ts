@@ -4,7 +4,7 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   desktopBrowserCallSchema,
   desktopBrowserCancelSchema,
@@ -15,7 +15,7 @@ import {
   desktopBrowserTimeoutMs,
   isDesktopBrowserInputTool,
   type DesktopBrowserResult,
-} from '../../../shared/desktop/browser.js';
+} from '#shared/desktop/browser.js';
 
 interface PendingCall {
   resolve(result: DesktopBrowserResult): void;

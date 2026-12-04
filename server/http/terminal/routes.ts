@@ -7,9 +7,9 @@ import { z } from 'zod';
 import {
   terminalCreateRequestSchema,
   terminalRuntimeRequestSchema,
-} from '../../../shared/terminal.js';
-import { AppError } from '../../../shared/errors.js';
-import type { TerminalManager } from '../../modules/terminal/manager.js';
+} from '#shared/terminal.js';
+import { AppError } from '#shared/errors.js';
+import type { TerminalManager } from '#server/modules/terminal/manager.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

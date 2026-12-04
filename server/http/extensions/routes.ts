@@ -4,17 +4,17 @@
  * @updated 2026-11-30T02:49:00+08:00
  */
 import { z } from 'zod';
-import { extensionVersionSchema } from '../../../shared/extensions.js';
-import { githubPublicAuthPatch } from '../../../shared/github-public-auth.js';
-import { publicImportSchema, publicPreviewSchema } from '../../../shared/public-extensions.js';
-import { AppError, type SkillToolBinding } from '../../../shared/types.js';
+import { extensionVersionSchema } from '#shared/extensions.js';
+import { githubPublicAuthPatch } from '#shared/github-public-auth.js';
+import { publicImportSchema, publicPreviewSchema } from '#shared/public-extensions.js';
+import { AppError, type SkillToolBinding } from '#shared/types.js';
 import {
   createExtensionService,
   publicExtension,
   publicPreviewEntries,
   type ExtensionServiceOptions,
-} from '../../modules/extensions/service.js';
-import { searchSkillHub } from '../../infra/skills/skillhub.js';
+} from '#server/modules/extensions/service.js';
+import { searchSkillHub } from '#server/infra/skills/skillhub.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler, RouteRequest } from '../types.js';

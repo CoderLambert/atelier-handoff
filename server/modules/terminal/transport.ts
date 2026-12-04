@@ -6,8 +6,8 @@
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
-import { terminalLimits, terminalProtocol, terminalStreamPath } from '../../../shared/terminal.js';
-import { AppError } from '../../../shared/errors.js';
+import { terminalLimits, terminalProtocol, terminalStreamPath } from '#shared/terminal.js';
+import { AppError } from '#shared/errors.js';
 import type { TerminalAttachment, TerminalConnection, TerminalManager } from './manager.js';
 
 export function registerTerminalTransport(

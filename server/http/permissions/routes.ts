@@ -4,9 +4,9 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { z } from 'zod';
-import { AppError } from '../../../shared/errors.js';
-import type { PermissionService } from '../../infra/agent/permissions.js';
-import type { Store } from '../../store.js';
+import { AppError } from '#shared/errors.js';
+import type { PermissionService } from '#server/infra/agent/permissions.js';
+import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

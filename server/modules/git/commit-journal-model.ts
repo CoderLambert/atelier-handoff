@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { MAX_MULTI_COMMIT_GROUPS } from '../../../shared/git-multi-commit.js';
+import { MAX_MULTI_COMMIT_GROUPS } from '#shared/git-multi-commit.js';
 
 export const MAX_COMMIT_JOURNAL_INDEX_BYTES = 16 * 1024 * 1024;
 export const maxRecordBytes = 2 * Math.ceil(MAX_COMMIT_JOURNAL_INDEX_BYTES / 3) * 4 + 64 * 1024;

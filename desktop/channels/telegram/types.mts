@@ -3,8 +3,8 @@
  * @implementation 集中维护 TelegramClientOptions、Bot 命令注册映射与普通私聊文本字段白名单，避免与适配器主逻辑混写。
  * @updated 2026-12-03T23:26:00-06:00
  */
-import type { TelegramTransport } from '../../../shared/telegram-lifecycle.js';
-import type { desktop } from '../../../shared/i18n/catalogs/desktop.js';
+import type { TelegramTransport } from '#shared/telegram-lifecycle.js';
+import type { desktop } from '#shared/i18n/catalogs/desktop.js';
 import type { ChannelServerClient } from '../server-client.mjs';
 
 export interface TelegramClientOptions {

@@ -11,7 +11,7 @@ import {
   type Permission,
   type Run,
   type ToolCall,
-} from '../../../shared/types.js';
+} from '#shared/types.js';
 import { decodeRecord, records } from '../mappers/session-records.js';
 import {
   artifacts,

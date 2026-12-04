@@ -4,7 +4,7 @@
  * @updated 2026-12-04T11:02:00+08:00
  */
 import { z } from 'zod';
-import { channelAssistantProjectId } from '../../../../shared/channels.js';
+import { channelAssistantProjectId } from '#shared/channels.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
 export function registerWorkspaceFreeTools(host: RunMcpToolHost, registration: ToolRegistration) {

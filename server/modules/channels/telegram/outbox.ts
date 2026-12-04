@@ -3,23 +3,23 @@
  * @implementation 先复核来源与路由，再以分片条件领取；未知发送结果不自动重放。
  * @updated 2026-12-02T22:18:00-06:00
  */
-import { desktop } from '../../../../shared/i18n/catalogs/desktop.js';
-import type { UiLocale } from '../../../../shared/i18n/locale.js';
-import type { ChannelApprovalPreviewRequest } from '../../../../shared/channels.js';
+import { desktop } from '#shared/i18n/catalogs/desktop.js';
+import type { UiLocale } from '#shared/i18n/locale.js';
+import type { ChannelApprovalPreviewRequest } from '#shared/channels.js';
 import {
   canConfigurePrivateTelegramMode,
   splitTelegramMessage,
   TELEGRAM_STREAM_CHUNK_LENGTH,
-} from '../../../../shared/channels.js';
+} from '#shared/channels.js';
 import { currentChannelRouteSession } from '../route-session.js';
 import type {
   TelegramDeliveryOffer,
   TelegramDeliveryRequest,
   TelegramDeliveryResult,
   TelegramTransport,
-} from '../../../../shared/telegram-lifecycle.js';
-import { activeStatuses, AppError } from '../../../../shared/types.js';
-import type { Store } from '../../../store.js';
+} from '#shared/telegram-lifecycle.js';
+import { activeStatuses, AppError } from '#shared/types.js';
+import type { Store } from '#server/store.js';
 import { readTelegramReply } from './reply.js';
 import { requireChannelQueueRoute } from '../queue-route.js';
 

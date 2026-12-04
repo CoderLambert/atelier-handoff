@@ -7,7 +7,7 @@ import type { CanUseTool, HookCallback, Query, SDKResultMessage } from '@anthrop
 import { lstatSync, realpathSync } from 'node:fs';
 import { z } from 'zod';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { Store } from '../../store.js';
+import type { Store } from '#server/store.js';
 import { activateLivePlan, awaitLivePlanReview, endLivePlan, livePlanTitle } from './live-plan-review.js';
 import { buildPlanEditTools, buildRunMcpTools, planEditServerName, type RunMcpToolHost } from './mcp-tools/index.js';
 import { exitPlanTool, PlanProposalSdk } from './plan-proposal-sdk.js';

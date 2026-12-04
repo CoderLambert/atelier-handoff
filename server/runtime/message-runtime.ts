@@ -3,7 +3,7 @@
  * @implementation 注入统一唤醒和事件通知，连接启动、实时插入、调度与队列读模型而不接触 HTTP。
  * @updated 2026-11-27T20:20:00+08:00
  */
-import type { Run } from '../../shared/types.js';
+import type { Run } from '#shared/types.js';
 import type { Runner } from '../infra/agent/agent.js';
 import type { AgentProfiles } from '../infra/agent/profiles.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';

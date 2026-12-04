@@ -6,7 +6,7 @@
 import { eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { githubLogin } from '../../../shared/github-public-auth.js';
+import { githubLogin } from '#shared/github-public-auth.js';
 
 const settings = sqliteTable('settings', { key: text().primaryKey(), value: text().notNull() });
 const key = 'github-public-import-login';

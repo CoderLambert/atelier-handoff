@@ -8,7 +8,7 @@ import type {
   AgentSessionInfo,
   Run,
   SessionMessageQueue,
-} from '../../../shared/types.js';
+} from '#shared/types.js';
 import type { SessionSnapshotRepository } from './session-snapshot-repository.js';
 
 interface SnapshotDependencies {

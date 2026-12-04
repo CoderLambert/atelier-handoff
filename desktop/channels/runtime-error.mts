@@ -3,7 +3,7 @@
  * @implementation 保留 HTTP 错误码，分别呈现路由变更、配对失效、资源限制和关联会话繁忙。
  * @updated 2026-11-29T02:52:00+08:00
  */
-import type { desktop } from '../../shared/i18n/catalogs/desktop.js';
+import type { desktop } from '#shared/i18n/catalogs/desktop.js';
 
 type ChannelSessionMessageKey = Extract<keyof typeof desktop, `host.channels.session${string}`>;
 export type ChannelSessionTranslation = (

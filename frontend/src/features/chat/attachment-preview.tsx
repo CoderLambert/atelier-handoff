@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
-import { ErrorNotice, Loading, formatBytes } from '@/features/inspector/shared';
+import { ErrorNotice, Loading, formatBytes } from '@features/inspector';
 import {
   attachmentContentUrl,
   attachmentDownloadUrl,

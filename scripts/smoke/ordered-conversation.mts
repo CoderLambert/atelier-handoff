@@ -10,7 +10,7 @@ import { createServer, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, type ElectronApplication } from 'playwright-core';
-import { Store } from '../../server/store.js';
+import { Store } from '#server/store.js';
 
 type Block = { text: string } | { id: string; command: string };
 function reply(response: ServerResponse, model: string, blocks: Block[]) {

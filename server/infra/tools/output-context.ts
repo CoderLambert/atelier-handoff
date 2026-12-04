@@ -3,7 +3,7 @@
  * @implementation 摘录支持的日志和搜索回执，保留 SDK 的原生文件读取范围，按会话、执行者和已发放的指针判定原文读取权限。
  * @updated 2026-11-22T20:41:54+08:00
  */
-import type { ToolCall } from '../../../shared/types.js';
+import type { ToolCall } from '#shared/types.js';
 
 export const inlineOutputLimit = 6000;
 export const readOutputName = 'mcp__atelier__read_tool_output';

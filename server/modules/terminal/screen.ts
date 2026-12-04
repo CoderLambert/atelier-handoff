@@ -5,7 +5,7 @@
  */
 import headless from '@xterm/headless';
 import { SerializeAddon } from '@xterm/addon-serialize';
-import { terminalLimits } from '../../../shared/terminal.js';
+import { terminalLimits } from '#shared/terminal.js';
 
 export class TerminalScreen {
   private readonly terminal: InstanceType<typeof headless.Terminal>;

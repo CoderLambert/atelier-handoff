@@ -3,14 +3,14 @@
  * @implementation 在发布前核对用户限定的交付范围，从最新原件、指纹与最终回复验证文件、指定原文和 HTML 条件。
  * @updated 2026-11-28T19:47:32+08:00
  */
-import { AppError } from '../../../shared/errors.js';
-import type { AcceptanceCheck } from '../../../shared/run/acceptance.js';
-import type { Run } from '../../../shared/types.js';
-import type { FileRecords } from '../../infra/attachments/artifacts.js';
-import type { Store } from '../../store.js';
+import { AppError } from '#shared/errors.js';
+import type { AcceptanceCheck } from '#shared/run/acceptance.js';
+import type { Run } from '#shared/types.js';
+import type { FileRecords } from '#server/infra/attachments/artifacts.js';
+import type { Store } from '#server/store.js';
 import { readAcceptanceCriteria } from './acceptance-criteria.js';
 
-export type { AcceptanceCheck } from '../../../shared/run/acceptance.js';
+export type { AcceptanceCheck } from '#shared/run/acceptance.js';
 
 export function assertAcceptancePublication(text: string, name: string) {
   const criteria = readAcceptanceCriteria(text);

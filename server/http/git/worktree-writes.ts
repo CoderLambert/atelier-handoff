@@ -10,16 +10,16 @@ import {
   gitFileDiscardRequest,
   gitFileIndexRequest,
   gitReclaimRequest,
-} from '../../../shared/git-workbench.js';
-import type { Project } from '../../../shared/types.js';
-import type { GatewayService } from '../../modules/gateway/service.js';
-import type { DevelopmentWorktrees } from '../../modules/git/development-worktrees.js';
+} from '#shared/git-workbench.js';
+import type { Project } from '#shared/types.js';
+import type { GatewayService } from '#server/modules/gateway/service.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/development-worktrees.js';
 import {
   commitWorktreeIndex,
   discardWorktreeFiles,
   draftWorktreeCommit,
   updateWorktreeIndex,
-} from '../../modules/git/worktree/writes.js';
+} from '#server/modules/git/worktree/writes.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';

@@ -4,9 +4,9 @@
  * @updated 2026-12-04T14:45:00+08:00
  */
 import { APICallError, generateText } from 'ai';
-import { AppError, type AppConfig } from '../../../shared/types.js';
-import { createOpenAiProvider, redactTokenAndSecrets } from '../providers/ai-sdk-transports.js';
-import type { ResolvedModelTarget } from '../providers/resolver.js';
+import { AppError, type AppConfig } from '#shared/types.js';
+import { createOpenAiProvider, redactTokenAndSecrets } from '#server/modules/providers/index.js';
+import type { ResolvedModelTarget } from '#server/modules/providers/index.js';
 import {
   addVerifiedSource,
   buildHostedSearchPrompt,

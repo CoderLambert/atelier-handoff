@@ -5,10 +5,10 @@
  */
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import { z } from 'zod';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import { fingerprint } from '../attachments/files.js';
 import { inspectMarkdown } from './extensions.js';
-import type { PublicEntry } from './public-extensions.js';
+import type { PublicEntry } from './types.js';
 import { readSkillPackage, skillPackageLimits } from './package.js';
 
 const origin = 'https://api.skillhub.cn';

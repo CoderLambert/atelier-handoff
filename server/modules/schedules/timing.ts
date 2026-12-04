@@ -4,12 +4,12 @@
  * @updated 2026-11-27T15:05:00+08:00
  */
 import { Cron } from 'croner';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   SCHEDULE_MIN_NEW_SESSION_INTERVAL_SECONDS,
   type ScheduleTargetMode,
   type ScheduleTiming,
-} from '../../../shared/schedules.js';
+} from '#shared/schedules.js';
 
 export function resolveSystemTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';

@@ -9,8 +9,8 @@ import type {
   ChannelId,
   ChannelSessionMapping,
   ChannelSessionTarget,
-} from '../../../shared/channels.js';
-import type { Draft, ReasoningEffort } from '../../../shared/types.js';
+} from '#shared/channels.js';
+import type { Draft, ReasoningEffort } from '#shared/types.js';
 import type { MenuButton } from '../types.mjs';
 
 export interface MenuCommandStore {

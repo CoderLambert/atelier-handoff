@@ -3,22 +3,22 @@
  * @implementation 解析扩展与浏览器授权并生成可复核的授权指纹，独立助手不继承扩展或浏览器授权。
  * @updated 2026-11-30T14:25:00+08:00
  */
-import type { WorkspaceFreeToolPolicy } from '../../../shared/run/tool-policy.js';
-import { isWorkspaceFreeScope, runScopeKey, type RunScope } from '../../../shared/run/scope.js';
-import { AppError, type Session } from '../../../shared/types.js';
-import type { AgentProfiles } from '../../infra/agent/profiles.js';
-import { agentCapabilitiesFor, resolveAgentExtensions } from '../../infra/agent/scope.js';
-import type { DesktopBrowserAccess } from '../../infra/desktop/browser-access.js';
-import { extensionSlash, type ProjectExtensions } from '../../infra/skills/extensions.js';
-import { fingerprint } from '../../infra/attachments/files.js';
-import type { RunSkill } from '../../infra/skills/run-skills.js';
+import type { WorkspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
+import { isWorkspaceFreeScope, runScopeKey, type RunScope } from '#shared/run/scope.js';
+import { AppError, type Session } from '#shared/types.js';
+import type { AgentProfiles } from '#server/infra/agent/profiles.js';
+import { agentCapabilitiesFor, resolveAgentExtensions } from '#server/infra/agent/scope.js';
+import type { DesktopBrowserAccess } from '#server/infra/desktop/browser-access.js';
+import { extensionSlash, type ProjectExtensions } from '#server/infra/skills/extensions.js';
+import { fingerprint } from '#server/infra/attachments/files.js';
+import type { RunSkill } from '#server/infra/skills/run-skills.js';
 import {
   applySkillScope,
   resolveSkillSelections,
   type SkillInheritance,
-} from '../../infra/skills/inheritance.js';
-import type { WorktreeRecord } from '../git/worktree/repository.js';
-import type { SkillScope } from '../skills/scope.js';
+} from '#server/infra/skills/inheritance.js';
+import type { WorktreeRecord } from '#server/modules/git/index.js';
+import type { SkillScope } from '#server/modules/skills/index.js';
 import type { Executor, SessionMessageInput } from './message-input.js';
 
 export function prepareRunScope({

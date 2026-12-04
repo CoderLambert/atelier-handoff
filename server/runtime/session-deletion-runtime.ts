@@ -4,8 +4,8 @@
  * @updated 2026-11-30T18:22:00+08:00
  */
 import { createChannelDeletionParticipant } from '../modules/channels/deletion-participant.js';
-import { AppError } from '../../shared/errors.js';
-import { workspaceSessionId } from '../../shared/workspace-location.js';
+import { AppError } from '#shared/errors.js';
+import { workspaceSessionId } from '#shared/workspace-location.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';
 import type { SessionForks } from '../modules/sessions/forks.js';
 import type { Store } from '../store.js';

@@ -7,7 +7,7 @@ import { asc, eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
-import { AppError, runStatuses, type Table, type Tables } from '../../../shared/types.js';
+import { AppError, runStatuses, type Table, type Tables } from '#shared/types.js';
 import { decodeRecord } from '../mappers/session-records.js';
 
 const documentTable = (name: string) =>

@@ -9,8 +9,8 @@ import {
   type TaskPlanningMode,
   type TaskPlanningPolicy,
   type TaskPlanningSettings,
-} from '../../../shared/task-planning.js';
-import type { Run } from '../../../shared/types.js';
+} from '#shared/task-planning.js';
+import type { Run } from '#shared/types.js';
 
 export const taskPlanSteps = z
   .array(

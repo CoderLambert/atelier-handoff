@@ -4,14 +4,14 @@
  * @updated 2026-12-02T23:55:00-06:00
  */
 import { z } from 'zod';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   providerEndpointIdSchema,
   providerEndpointSchema,
   voiceSttConfigSchema,
   webSearchConfigSchema,
-} from '../../../shared/types.js';
-import type { GatewayService } from '../../modules/gateway/service.js';
+} from '#shared/types.js';
+import type { GatewayService } from '#server/modules/gateway/service.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

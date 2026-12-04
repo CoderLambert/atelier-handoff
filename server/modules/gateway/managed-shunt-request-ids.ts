@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { Agent, createServer, request, type IncomingHttpHeaders } from 'node:http';
 import { pipeline } from 'node:stream';
-import type { AppConfig } from '../../../shared/types.js';
+import type { AppConfig } from '#shared/types.js';
 
 const hopHeaders = [
   'connection',

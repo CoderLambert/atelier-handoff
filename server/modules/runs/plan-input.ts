@@ -3,8 +3,8 @@
  * @implementation 只改变这次新接受的桌面输入，不影响原请求回执、旧队列或后台入口。
  * @updated 2026-11-30T03:26:00+08:00
  */
-import { AppError, type Session } from '../../../shared/types.js';
-import type { Store } from '../../store.js';
+import { AppError, type Session } from '#shared/types.js';
+import type { Store } from '#server/store.js';
 import type { SessionMessageInput } from './message-input.js';
 import {
   planVersionConflict,

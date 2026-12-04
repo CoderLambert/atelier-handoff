@@ -6,8 +6,8 @@
 import { lstat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { runScopeKey } from '../../../shared/run/scope.js';
-import { requireConsumerWorkspace, type WorkspaceRunScope } from '../runs/consumer-scope.js';
+import { runScopeKey } from '#shared/run/scope.js';
+import { requireConsumerWorkspace, type WorkspaceRunScope } from '#server/modules/runs/index.js';
 import {
   AppError,
   activeStatuses,
@@ -16,11 +16,11 @@ import {
   type Project,
   type Run,
   type Session,
-} from '../../../shared/types.js';
-import { resolveProjectPath } from '../../infra/attachments/files.js';
+} from '#shared/types.js';
+import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import { matchLegacyForkAnchors } from './fork-legacy.js';
 import { forkSessionTranscript, readLegacyForkTurns } from './fork-sdk.js';
-import type { Store } from '../../store.js';
+import type { Store } from '#server/store.js';
 import type { SessionSnapshotRecords } from './session-snapshot-repository.js';
 
 export const sessionForkRequest = z.strictObject({

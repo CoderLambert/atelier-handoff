@@ -4,8 +4,8 @@
  * @updated 2026-12-04T14:35:00+08:00
  */
 import { z } from 'zod';
-import { AppError } from '../../../shared/types.js';
-import { getStoredWebSearchSecret } from '../providers/secret-store.js';
+import { AppError } from '#shared/types.js';
+import { getStoredWebSearchSecret } from '#server/modules/providers/index.js';
 import {
   addVerifiedSource,
   emptySearchMessage,

@@ -4,14 +4,14 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { z } from 'zod';
-import { desktopBrowserAccessUpdateSchema } from '../../../shared/desktop/browser.js';
-import { AppError } from '../../../shared/errors.js';
-import type { DesktopBrowserAccess } from '../../infra/desktop/browser-access.js';
-import { findProjectFiles, listProjectFiles, readProjectText } from '../../infra/attachments/files.js';
-import type { DevelopmentWorktrees } from '../../modules/git/development-worktrees.js';
-import type { ProjectService } from '../../modules/projects/service.js';
-import type { pickProjectDirectory } from '../../infra/attachments/project-picker.js';
-import type { Store } from '../../store.js';
+import { desktopBrowserAccessUpdateSchema } from '#shared/desktop/browser.js';
+import { AppError } from '#shared/errors.js';
+import type { DesktopBrowserAccess } from '#server/infra/desktop/browser-access.js';
+import { findProjectFiles, listProjectFiles, readProjectText } from '#server/infra/attachments/files.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/development-worktrees.js';
+import type { ProjectService } from '#server/modules/projects/service.js';
+import type { pickProjectDirectory } from '#server/infra/attachments/project-picker.js';
+import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { withClientDisconnect } from '../disconnect.js';
 import { json, page } from '../response.js';

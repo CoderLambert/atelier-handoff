@@ -14,11 +14,11 @@ import type { SideChatMode } from '@shared/side-chat';
 import type { Snapshot } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
-import { ExtensionPicker, type ExtensionPickerHandle } from '@/features/extensions/picker/picker';
+import { ExtensionPicker, type ExtensionPickerHandle } from '@features/extensions';
 import type { SessionSkillScope } from '@/use-query/skill-inheritance/keys';
-import { DraftSessionSkills, SessionSkillsControl } from '@/features/extensions/session-skills';
+import { DraftSessionSkills, SessionSkillsControl } from '@features/extensions';
 import { stagedAttachment } from '../staged-attachments';
-import { useSessionSkills } from '@/features/extensions/use-session-skills';
+import { useSessionSkills } from '@features/extensions';
 import { ComposerContextChips, ComposerQuotes } from './context';
 import { composerErrorText, type ComposerError } from './errors';
 import { hasComposerInstruction, selectComposerPolicy } from './policy';
@@ -32,8 +32,8 @@ import { TaskPlan } from '../plan/task-plan';
 import { useComposerKeymap } from '../use-composer-keymap';
 import { useComposerAttachments, type DraftChange } from '../hooks/use-composer-attachments';
 import { ComposerEditor, type ComposerEditorHandle } from '../editor';
-import { TextEnhanceAction } from '@/features/text-enhancement/text-enhance-action';
-import { useTextEnhancement } from '@/features/text-enhancement/use-text-enhancement';
+import { TextEnhanceAction } from '@features/text-enhancement';
+import { useTextEnhancement } from '@features/text-enhancement';
 import { useComposerCommandInput } from '../hooks/use-composer-command-input';
 import {
   SessionCommandOverlay,

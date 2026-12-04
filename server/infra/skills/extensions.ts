@@ -7,8 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
-import { AppError } from '../../../shared/errors.js';
-import type { Mode } from '../../../shared/agents.js';
+import { AppError } from '#shared/errors.js';
+import type { Mode } from '#shared/agents.js';
 import {
   EXTENSION_DESCRIPTION_MAX,
   extensionDiagnosticMessages,
@@ -19,10 +19,10 @@ import {
   type ExtensionSelection,
   type SkillPackage,
   type UsedExtension,
-} from '../../../shared/extensions.js';
-import { Store } from '../../store.js';
-import type { PublicEntry } from './public-extensions.js';
-import type { PublicImportInput } from '../../../shared/public-extensions.js';
+} from '#shared/extensions.js';
+import { Store } from '#server/store.js';
+import type { PublicEntry } from './types.js';
+import type { PublicImportInput } from '#shared/public-extensions.js';
 import { fingerprint } from '../attachments/files.js';
 
 type McpExtension = Extract<Extension, { kind: 'mcp' }>;

@@ -8,10 +8,10 @@ import {
   multiCommitValidate,
   type MultiCommitSubmit,
   type MultiCommitValidate,
-} from '../../../../shared/git-multi-commit.js';
-import type { Project } from '../../../../shared/types.js';
-import { fingerprint } from '../../../infra/attachments/files.js';
-import type { Store } from '../../../store.js';
+} from '#shared/git-multi-commit.js';
+import type { Project } from '#shared/types.js';
+import { fingerprint } from '#server/infra/attachments/files.js';
+import type { Store } from '#server/store.js';
 import { CommitJournal } from '../commit-journal.js';
 import {
   hashCommitRepositoryIdentity,

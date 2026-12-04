@@ -4,8 +4,8 @@
  * @updated 2026-11-27T20:10:00+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { AppError, activeStatuses, now, type Permission, type Run } from '../../../shared/types.js';
-import { Store } from '../../store.js';
+import { AppError, activeStatuses, now, type Permission, type Run } from '#shared/types.js';
+import { Store } from '#server/store.js';
 import { fingerprint, readProjectText, textDiff } from '../attachments/files.js';
 
 export interface RequestedOperation {

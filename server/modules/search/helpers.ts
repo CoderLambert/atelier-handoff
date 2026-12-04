@@ -3,9 +3,9 @@
  * @implementation 剥离与状态/缓存无关的 URL 校验、域名白黑名单策略、Gemini Flash 模型择优规则、托管搜索提示词构造与受限体积 JSON 拉取。
  * @updated 2026-12-04T14:35:00+08:00
  */
-import { AppError } from '../../../shared/types.js';
-import { redactTokenAndSecrets } from '../providers/ai-sdk-transports.js';
-import { parseUpstreamErrorBody, readBoundedResponseBytes } from '../providers/transport-types.js';
+import { AppError } from '#shared/types.js';
+import { redactTokenAndSecrets } from '#server/modules/providers/index.js';
+import { parseUpstreamErrorBody, readBoundedResponseBytes } from '#server/modules/providers/index.js';
 import {
   GOOGLE_GROUNDING_REDIRECT_HOST,
   GOOGLE_GROUNDING_REDIRECT_PREFIX,

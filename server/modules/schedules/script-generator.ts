@@ -3,16 +3,16 @@
  * @implementation 复用统一模型目标解析器与 LlmClient，按项目上下文和用户目标生成结构化 Bash 脚本草稿与建议调度频率，不自动保存或执行。
  * @updated 2026-12-02T08:50:00-06:00
  */
-import { AppError } from '../../../shared/errors.js';
-import type { UiLocale } from '../../../shared/i18n/locale.js';
+import { AppError } from '#shared/errors.js';
+import type { UiLocale } from '#shared/i18n/locale.js';
 import {
   scriptDraftSchema,
   type GenerateScriptDraftInput,
   type ScriptDraft,
-} from '../../../shared/schedules.js';
-import type { AppConfig, Project } from '../../../shared/types.js';
-import { defaultLlmClient } from '../providers/llm-client.js';
-import { resolveModelTarget } from '../providers/resolver.js';
+} from '#shared/schedules.js';
+import type { AppConfig, Project } from '#shared/types.js';
+import { defaultLlmClient } from '#server/modules/providers/index.js';
+import { resolveModelTarget } from '#server/modules/providers/index.js';
 
 function extractJsonObject(raw: string): unknown {
   const trimmed = raw.trim();

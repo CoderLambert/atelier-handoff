@@ -5,9 +5,9 @@
  */
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { AppError, type Run, type SkillPackage } from '../../../shared/types.js';
+import { AppError, type Run, type SkillPackage } from '#shared/types.js';
 import type { FileRecords } from '../attachments/artifacts.js';
-import type { RunSkill } from './run-skills.js';
+import type { RunSkill } from './types.js';
 import { createSearchSkillBrokerSpec, rewriteSearchCheckoutOutput } from './search-broker.js';
 import { runPackagePython } from './package-execution.js';
 

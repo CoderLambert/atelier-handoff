@@ -4,7 +4,7 @@
  * @updated 2026-12-02T08:15:00-06:00
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   SCHEDULE_SCRIPT_DEFAULT_TIMEOUT_MS,
   SCHEDULE_SCRIPT_MAX_TIMEOUT_MS,
@@ -17,10 +17,10 @@ import {
   type ScheduledTask,
   type ScheduledTaskRun,
   type ScheduleStatus,
-} from '../../../shared/schedules.js';
-import type { AgentProfiles } from '../../infra/agent/profiles.js';
-import type { Store } from '../../store.js';
-import type { ConsumerScopeStore } from '../runs/consumer-scope.js';
+} from '#shared/schedules.js';
+import type { AgentProfiles } from '#server/infra/agent/profiles.js';
+import type { Store } from '#server/store.js';
+import type { ConsumerScopeStore } from '#server/modules/runs/index.js';
 import { nextScheduleRevision } from './revision.js';
 import { resolveScriptCwd } from './script-runner.js';
 import { requireScheduleTarget } from './target.js';

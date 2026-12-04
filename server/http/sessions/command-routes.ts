@@ -4,18 +4,18 @@
  * @updated 2026-11-30T04:01:45+08:00
  */
 import { z } from 'zod';
-import { planDecisionSchema, planModeInputSchema } from '../../../shared/session-commands.js';
-import { AppError, type Session } from '../../../shared/types.js';
-import type { StartRun } from '../../modules/runs/create-run.js';
+import { planDecisionSchema, planModeInputSchema } from '#shared/session-commands.js';
+import { AppError, type Session } from '#shared/types.js';
+import type { StartRun } from '#server/modules/runs/create-run.js';
 import {
   decideLivePlan,
   livePlanRevision,
   livePlanTitle,
   stalePlan,
-} from '../../modules/runs/live-plan-review.js';
-import { sessionMessageInput } from '../../modules/runs/message-input.js';
-import { changeSessionPlanMode, requireSessionPlan } from '../../modules/runs/session-plan-mode.js';
-import type { Store } from '../../store.js';
+} from '#server/modules/runs/live-plan-review.js';
+import { sessionMessageInput } from '#server/modules/runs/message-input.js';
+import { changeSessionPlanMode, requireSessionPlan } from '#server/modules/runs/session-plan-mode.js';
+import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';

@@ -7,7 +7,7 @@ import { closeSync, constants, openSync, readSync, fstatSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
-import { clarificationGuidance } from '../../modules/runs/acceptance-stop.js';
+import { clarificationGuidance } from '#server/modules/runs/acceptance-stop.js';
 
 export const nativeReadTools = ['Read', 'Glob', 'Grep', 'WebFetch'];
 export const nativeWorkTools = [

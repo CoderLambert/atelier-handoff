@@ -1,5 +1,5 @@
 /** Close terminal processes before releasing the runtime's data lock. */
-import { AppError } from '../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import type { TerminalManager } from '../modules/terminal/manager.js';
 
 export async function shutdownTerminal(terminal: Pick<TerminalManager, 'shutdown'>) {

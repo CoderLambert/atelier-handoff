@@ -5,7 +5,7 @@
  */
 import { createDeepSeek, type DeepSeekProvider } from '@ai-sdk/deepseek';
 import type { JSONValue, LanguageModel, LanguageModelUsage, ProviderMetadata } from 'ai';
-import type { ReasoningEffort } from '../../../../shared/types.js';
+import type { ReasoningEffort } from '#shared/types.js';
 import type { ResolvedModelTarget } from '../resolver.js';
 import { LlmError, type LlmRequest } from '../transport-types.js';
 import type {

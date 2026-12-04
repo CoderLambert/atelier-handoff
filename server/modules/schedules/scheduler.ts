@@ -4,15 +4,15 @@
  * @updated 2026-12-04T15:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   SCHEDULE_MAX_CHAIN_DEPTH,
   SCHEDULE_SCRIPT_CONCURRENCY_CAP,
   type ScheduledTask,
   type ScheduledTaskRun,
   type ScheduleRunTriggerKind,
-} from '../../../shared/schedules.js';
-import type { RunEvent } from '../../../shared/types.js';
+} from '#shared/schedules.js';
+import type { RunEvent } from '#shared/types.js';
 import { createAgentTaskDispatcher } from './agent-dispatcher.js';
 import {
   advanceTaskAfterOccurrence,

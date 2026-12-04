@@ -3,14 +3,14 @@
  * @implementation 模型线路由运行时固定，讨论不能启用项目工具，修改只允许在独占的 linked 工作树中进行。
  * @updated 2026-12-01T01:18:00-06:00
  */
-import { AppError, type AppConfig, type Run, type Session } from '../../../shared/types.js';
-import { runScopeKey, type RunScope } from '../../../shared/run/scope.js';
+import { AppError, type AppConfig, type Run, type Session } from '#shared/types.js';
+import { runScopeKey, type RunScope } from '#shared/run/scope.js';
 import { requireConsumerWorkspace } from './consumer-scope.js';
-import type { SideChatRecord } from '../../../shared/side-chat.js';
-import { resolveEffectiveModelRoute } from '../providers/resolver.js';
-import type { Store } from '../../store.js';
-import type { GatewayService } from '../gateway/service.js';
-import { sideChatRouteKey } from '../sessions/side-chat-route.js';
+import type { SideChatRecord } from '#shared/side-chat.js';
+import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
+import type { Store } from '#server/store.js';
+import type { GatewayService } from '#server/modules/gateway/index.js';
+import { sideChatRouteKey } from '#server/infra/agent/side-chat-route.js';
 import type { SessionMessageInput } from './message-input.js';
 
 type SideStore = Pick<Store, 'get' | 'sideChats' | 'gitWorktrees' | 'repos'>;

@@ -3,7 +3,7 @@
  * @implementation 承接主控首页与会话/项目分类，将模型权限与研发运维动作分别委托至 menu-config 与 menu-ops。
  * @updated 2026-12-03T23:52:00-06:00
  */
-import type { ChannelSessionTarget } from '../../../shared/channels.js';
+import type { ChannelSessionTarget } from '#shared/channels.js';
 import type { MenuButton } from '../types.mjs';
 import { handleConfigMenuAction } from './menu-config.mjs';
 import { handleOpsMenuAction } from './menu-ops.mjs';

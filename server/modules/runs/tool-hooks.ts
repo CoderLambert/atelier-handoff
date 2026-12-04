@@ -7,29 +7,29 @@ import { taskPlanSteps } from './task-plan-guidance.js';
 import { lstat } from 'node:fs/promises';
 import type { HookCallback } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { RtkTrace } from '../../../shared/rtk-trace.js';
+import type { RtkTrace } from '#shared/rtk-trace.js';
 import {
   AppError,
   type AgentCapability,
   type Run,
   type Step,
   type ToolCall,
-} from '../../../shared/types.js';
-import type { FileRecords } from '../../infra/attachments/artifacts.js';
-import { builtinRtkAvailable, publishBuiltinRtkPlan } from '../../infra/rtk/builtin.js';
-import { readProjectText } from '../../infra/attachments/files.js';
-import type { BashTaskReceipt, NativeBashTasks } from '../../infra/agent/native-bash.js';
-import { nativeWorkTools } from '../../infra/agent/native-harness.js';
-import { planBuiltinRtkCommand } from '../../infra/rtk/rewrite.js';
-import type { RunSkill } from '../../infra/skills/run-skills.js';
-import type { Store } from '../../store.js';
-import type { SubagentRun } from '../../infra/agent/subagent-run.js';
+} from '#shared/types.js';
+import type { FileRecords } from '#server/infra/attachments/artifacts.js';
+import { builtinRtkAvailable, publishBuiltinRtkPlan } from '#server/infra/rtk/builtin.js';
+import { readProjectText } from '#server/infra/attachments/files.js';
+import type { BashTaskReceipt, NativeBashTasks } from '#server/infra/agent/native-bash.js';
+import { nativeWorkTools } from '#server/infra/agent/native-harness.js';
+import { planBuiltinRtkCommand } from '#server/infra/rtk/rewrite.js';
+import type { RunSkill } from '#server/infra/skills/run-skills.js';
+import type { Store } from '#server/store.js';
+import type { SubagentRun } from '#server/infra/agent/subagent-run.js';
 import {
   bashLogNotice,
   inlineOutputLimit,
   nativeOutputReplacement,
   outputPointer,
-} from '../../infra/tools/output-context.js';
+} from '#server/infra/tools/output-context.js';
 import type { LiveTurnCoordinator } from './live-turn-coordinator.js';
 import type { PlanProposalSdk } from './plan-proposal-sdk.js';
 import type { ParseMcpInput } from './mcp-tools/types.js';

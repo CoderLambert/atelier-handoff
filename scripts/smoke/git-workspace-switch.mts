@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, type ElectronApplication } from 'playwright-core';
-import type { DesktopUiLanguageBridge } from '../../shared/desktop/ui-language.js';
+import type { DesktopUiLanguageBridge } from '#shared/desktop/ui-language.js';
 import { openPersistedSessionFixture } from '../p1-smoke/persisted-session.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'atelier-git-workspace-'));

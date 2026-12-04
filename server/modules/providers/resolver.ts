@@ -13,8 +13,8 @@ import {
   type ProviderAuthScheme,
   type ProviderEndpoint,
   type ProviderProtocol,
-} from '../../../shared/types.js';
-import { magpieModel } from '../gateway/magpie-models.js';
+} from '#shared/types.js';
+import { magpieModel } from './magpie-models.js';
 import { getStoredProviderSecret } from './secret-store.js';
 
 export type { ProviderAuthScheme, ProviderProtocol };

@@ -5,22 +5,13 @@
  */
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Extension, SkillPackage, UsedExtension } from '../../../shared/types.js';
+import type { Extension, SkillPackage, UsedExtension } from '#shared/types.js';
 import { inspectMarkdown, isGlobalSkill } from './extensions.js';
-import type { LocalSkill } from './local-catalog.js';
 import { writeSkillPackage } from './package-runtime.js';
 
 const pluginName = 'atelier-skills';
-export type RunSkill = UsedExtension & {
-  kind: 'skill';
-  description: string;
-  text: string;
-  package?: SkillPackage;
-  manual?: boolean;
-  nativePackage?: boolean;
-  global?: true;
-  local?: LocalSkill;
-};
+import type { RunSkill } from './types.js';
+export type { RunSkill };
 
 export function selectRunSkills(installed: Extension[], selected: UsedExtension[]): RunSkill[] {
   const explicit = new Set(selected.map((item) => item.id));

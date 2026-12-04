@@ -5,7 +5,7 @@
  */
 import { eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import type { AppConfig } from '../../../shared/types.js';
+import type { AppConfig } from '#shared/types.js';
 import { settings } from '../schema/settings.js';
 
 const configKey = 'config';

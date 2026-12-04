@@ -4,14 +4,14 @@
  * @updated 2026-11-26T22:26:22+08:00
  */
 import { z } from 'zod';
-import { uiThemeSchema, type UiTheme } from '../../../shared/desktop/ui-theme.js';
+import { uiThemeSchema, type UiTheme } from '#shared/desktop/ui-theme.js';
 import {
   gitMultiCommitPreferences,
   type GitMultiCommitPreferences,
-} from '../../../shared/git-multi-commit.js';
-import { workspaceLayoutSchema, type WorkspaceLayout } from '../../../shared/workspace-layout.js';
-import { AppError } from '../../../shared/types.js';
-import { workspaceLocationSchema, workspaceSessionId } from '../../../shared/workspace-location.js';
+} from '#shared/git-multi-commit.js';
+import { workspaceLayoutSchema, type WorkspaceLayout } from '#shared/workspace-layout.js';
+import { AppError } from '#shared/types.js';
+import { workspaceLocationSchema, workspaceSessionId } from '#shared/workspace-location.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

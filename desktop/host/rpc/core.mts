@@ -4,12 +4,12 @@
  * @updated 2026-12-03T22:31:00-06:00
  */
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
-import type { RpcContract, RpcInput, RpcMethodName } from '../../../shared/desktop-rpc/types.js';
+import type { RpcContract, RpcInput, RpcMethodName } from '#shared/desktop-rpc/types.js';
 import type {
   TrustedRpcContext,
   TrustedRpcErrorMessages,
   TrustedRpcHandlers,
-} from '../../rpc-types.mjs';
+} from '#desktop/rpc-types.mjs';
 import { desktopT } from '../i18n.mjs';
 import { createTrustedIpcGuard } from './trusted-guard.mjs';
 

@@ -4,14 +4,14 @@
  * @updated 2026-12-02T23:32:00-06:00
  */
 import { randomUUID } from 'node:crypto';
-import { type ChannelQueueRoute } from '../../../shared/channels.js';
+import { type ChannelQueueRoute } from '#shared/channels.js';
 import {
   isWorkspaceFreeScope,
   resolveRunScope,
   runScopeKey,
   type RunScope,
-} from '../../../shared/run/scope.js';
-import { requireChannelQueueRoute } from '../channels/queue-route.js';
+} from '#shared/run/scope.js';
+import { requireChannelQueueRoute } from '#server/infra/store/channel-queue-route.js';
 import {
   AppError,
   activeStatuses,
@@ -21,27 +21,27 @@ import {
   type Run,
   type Session,
   type SendSessionMessageResult,
-} from '../../../shared/types.js';
-import type { Runner } from '../../infra/agent/agent.js';
-import type { AgentProfiles } from '../../infra/agent/profiles.js';
-import { agentRunInfo } from '../../infra/agent/scope.js';
-import type { FileRecords } from '../../infra/attachments/artifacts.js';
-import type { DesktopBrowserAccess } from '../../infra/desktop/browser-access.js';
-import type { ProjectExtensions } from '../../infra/skills/extensions.js';
-import { fingerprint } from '../../infra/attachments/files.js';
-import { resolveEffectiveModelRoute } from '../providers/resolver.js';
+} from '#shared/types.js';
+import type { Runner } from '#server/infra/agent/agent.js';
+import type { AgentProfiles } from '#server/infra/agent/profiles.js';
+import { agentRunInfo } from '#server/infra/agent/scope.js';
+import type { FileRecords } from '#server/infra/attachments/artifacts.js';
+import type { DesktopBrowserAccess } from '#server/infra/desktop/browser-access.js';
+import type { ProjectExtensions } from '#server/infra/skills/extensions.js';
+import { fingerprint } from '#server/infra/attachments/files.js';
+import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
 import {
   hasQueueScopeError,
   queueScopeChanged,
   type MessageQueue,
   type PendingSessionMessage,
 } from './message-queue.js';
-import type { SkillInheritance } from '../../infra/skills/inheritance.js';
-import type { Store } from '../../store.js';
-import type { GatewayService } from '../gateway/service.js';
-import type { DevelopmentWorktrees } from '../git/development-worktrees.js';
-import { gitError } from '../git/git-cli.js';
-import type { SkillScope } from '../skills/scope.js';
+import type { SkillInheritance } from '#server/infra/skills/inheritance.js';
+import type { Store } from '#server/store.js';
+import type { GatewayService } from '#server/modules/gateway/index.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
+import { gitError } from '#server/modules/git/index.js';
+import type { SkillScope } from '#server/modules/skills/index.js';
 import { acceptedMessageChanges } from './accepted-message.js';
 import { assertNativeExecution } from './execution-policy.js';
 import { emptyMessageContext, loadMessageContext } from './load-message-context.js';

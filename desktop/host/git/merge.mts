@@ -8,7 +8,7 @@ import type {
   GitMergeResult,
   GitOpResult,
   GitRepoStatus,
-} from '../../../shared/desktop/git.js';
+} from '#shared/desktop/git.js';
 import { execGit, findBranchWorktree, formatMergeTreeConflicts } from './exec.mjs';
 import { getGitRepoStatus } from './status.mjs';
 import { GIT_OID_RE } from './types.mjs';

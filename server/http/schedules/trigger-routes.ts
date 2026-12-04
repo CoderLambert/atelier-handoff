@@ -4,14 +4,14 @@
  * @updated 2026-11-27T15:10:00+08:00
  */
 import type { IncomingMessage } from 'node:http';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import {
   SCHEDULE_REMOTE_RATE_LIMIT_PER_MINUTE,
   triggerScheduledTaskBodySchema,
   type TriggerScheduledTaskBody,
-} from '../../../shared/schedules.js';
-import type { ScheduleScheduler } from '../../modules/schedules/scheduler.js';
-import type { ScheduleService } from '../../modules/schedules/service.js';
+} from '#shared/schedules.js';
+import type { ScheduleScheduler } from '#server/modules/schedules/scheduler.js';
+import type { ScheduleService } from '#server/modules/schedules/service.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

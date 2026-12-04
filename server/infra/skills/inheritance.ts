@@ -8,12 +8,12 @@ import {
   type Extension,
   type ExtensionSelection,
   type UsedExtension,
-} from '../../../shared/types.js';
+} from '#shared/types.js';
 import type {
   SkillInheritanceItem,
   SkillInheritancePatch,
   SkillInheritanceView,
-} from '../../../shared/skill-inheritance.js';
+} from '#shared/skill-inheritance.js';
 import {
   extensionSlash,
   inspectMarkdown,
@@ -22,7 +22,7 @@ import {
 } from './extensions.js';
 import { discoverHostSkills, type LocalSkill } from './local-catalog.js';
 import { selectRunSkills, type RunSkill } from './run-skills.js';
-import type { Store } from '../../store.js';
+import type { Store } from '#server/store.js';
 
 export type SkillContext = {
   projectId?: string;

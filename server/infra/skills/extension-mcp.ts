@@ -8,7 +8,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
-import { AppError, type DiscoveredTool } from '../../../shared/types.js';
+import { AppError, type DiscoveredTool } from '#shared/types.js';
 import type { EnabledMcp } from './extensions.js';
 import { launchPreviewBrowser, readBrowserFrame } from '../desktop/browser-preview.js';
 

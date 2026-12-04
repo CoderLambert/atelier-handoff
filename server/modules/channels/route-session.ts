@@ -3,9 +3,9 @@
  * @implementation 沿用现有路由字段保存占位，投递和切换仍需校验会话可用性。
  * @updated 2026-11-30T00:00:00+08:00
  */
-import { channelAssistantProjectId } from '../../../shared/channels.js';
-import { AppError, type Session } from '../../../shared/types.js';
-import type { Store } from '../../store.js';
+import { channelAssistantProjectId } from '#shared/channels.js';
+import { AppError, type Session } from '#shared/types.js';
+import type { Store } from '#server/store.js';
 
 export type ChannelRouteTarget =
   { targetKind: 'assistant'; projectId: null } | { targetKind: 'project'; projectId: string };

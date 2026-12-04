@@ -21,11 +21,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { DevelopmentWorktreeForm } from '@/features/git/create-development-session';
+import { DevelopmentWorktreeForm } from '@features/git';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useGitOverview } from '@/use-query/git/use-git-overview';
 import { useCreateSideChatWorktree } from '@/use-query/side-chats/use-create-side-chat-worktree';
-import { SessionDeletionDialog } from '@/features/session-deletion/session-deletion-dialog';
+import { SessionDeletionDialog } from '@features/session-deletion';
 import { useSideChatTitle } from './use-side-chat-title';
 import { usePromoteSideChat } from '@/use-query/side-chats/use-promote-side-chat';
 import { useUpdateSideChat } from '@/use-query/side-chats/use-update-side-chat';

@@ -4,10 +4,10 @@
  * @updated 2026-11-29T00:37:27+08:00
  */
 import type { HookCallback } from '@anthropic-ai/claude-agent-sdk';
-import { AppError } from '../../../shared/errors.js';
-import type { Run } from '../../../shared/types.js';
-import type { FileRecords } from '../../infra/attachments/artifacts.js';
-import type { Store } from '../../store.js';
+import { AppError } from '#shared/errors.js';
+import type { Run } from '#shared/types.js';
+import type { FileRecords } from '#server/infra/attachments/artifacts.js';
+import type { Store } from '#server/store.js';
 import {
   assertAcceptancePublication,
   checkRunAcceptance,

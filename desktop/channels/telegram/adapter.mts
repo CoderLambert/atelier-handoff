@@ -8,7 +8,7 @@ import { z } from 'zod';
 import {
   telegramTransportSchema,
   type TelegramTransport,
-} from '../../../shared/telegram-lifecycle.js';
+} from '#shared/telegram-lifecycle.js';
 import { ChannelRuntimeError } from '../runtime-error.mjs';
 import { runTelegramPolling } from './durable-polling.mjs';
 import { runTelegramDelivery } from './delivery.mjs';
@@ -19,7 +19,7 @@ import {
   TELEGRAM_MAX_MESSAGE_LENGTH,
   type ChannelStatus,
   type ChannelTestResult,
-} from '../../../shared/channels.js';
+} from '#shared/channels.js';
 import type {
   ChannelAdapter,
   ChannelStatusListener,

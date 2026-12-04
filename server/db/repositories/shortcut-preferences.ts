@@ -9,7 +9,7 @@ import {
   defaultShortcutPreferences,
   shortcutPreferencesSchema,
   type ShortcutPreferences,
-} from '../../../shared/shortcuts.js';
+} from '#shared/shortcuts.js';
 import { settings } from '../schema/settings.js';
 
 const preferencesKey = 'shortcut-preferences-v1';

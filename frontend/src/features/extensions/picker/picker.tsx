@@ -15,7 +15,7 @@ import {
 } from 'react';
 import type { Draft } from '@shared/types';
 import { ClipboardList, Folder, Paperclip, Settings2 } from 'lucide-react';
-import type { ComposerEditorHandle } from '@/features/chat/editor';
+import type { ComposerEditorHandle } from '@/types/composer-editor';
 import { useUiTranslation } from '@/i18n';
 import { useSearchProjectFiles } from '@/use-query/projects/use-search-project-files';
 import {

@@ -8,8 +8,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rtkRelease } from '../../shared/builtin-rtk.js';
-import { parseElectronProxyString } from '../../shared/proxy-env.js';
+import { rtkRelease } from '#shared/builtin-rtk.js';
+import { parseElectronProxyString } from '#shared/proxy-env.js';
 
 export interface DesktopEnvironment {
   readonly here: string;

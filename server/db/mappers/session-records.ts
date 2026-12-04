@@ -3,33 +3,33 @@
  * @implementation 校验 JSON 字段和记录主键，保留已有可选字段，读取失败返回脱敏错误。
  * @updated 2026-11-30T14:20:00+08:00
  */
-import { workspaceFreeToolPolicySchema } from '../../../shared/run/tool-policy.js';
-import { runScopeSchema } from '../../../shared/run/scope.js';
-import { taskPlanningPolicySchema } from '../../../shared/task-planning.js';
+import { workspaceFreeToolPolicySchema } from '#shared/run/tool-policy.js';
+import { runScopeSchema } from '#shared/run/scope.js';
+import { taskPlanningPolicySchema } from '#shared/task-planning.js';
 import { z } from 'zod';
-import { contextUsageSchema } from '../../../shared/context-usage.js';
-import { runRequestTimingSchema } from '../../../shared/request-timing.js';
-import { bashExecutionSchema } from '../../../shared/bash-execution.js';
-import { rtkTraceSchema } from '../../../shared/rtk-trace.js';
-import { messageQuotesSchema } from '../../../shared/message-quotes.js';
-import { composerReferencesSchema } from '../../../shared/composer-references.js';
-import { skillInheritanceSourceSchema } from '../../../shared/skill-inheritance.js';
+import { contextUsageSchema } from '#shared/context-usage.js';
+import { runRequestTimingSchema } from '#shared/request-timing.js';
+import { bashExecutionSchema } from '#shared/bash-execution.js';
+import { rtkTraceSchema } from '#shared/rtk-trace.js';
+import { messageQuotesSchema } from '#shared/message-quotes.js';
+import { composerReferencesSchema } from '#shared/composer-references.js';
+import { skillInheritanceSourceSchema } from '#shared/skill-inheritance.js';
 import {
   livePlanSchema,
   planProposalSchema,
   sessionPlanModeSchema,
-} from '../../../shared/session-commands.js';
+} from '#shared/session-commands.js';
 import {
   runTranscriptSchema,
   transcriptOrderSchema,
   transcriptPartsSchema,
-} from '../../../shared/ordered-transcript.js';
+} from '#shared/ordered-transcript.js';
 import {
   AppError,
   agentCapabilities,
   reasoningEfforts,
   type Tables,
-} from '../../../shared/types.js';
+} from '#shared/types.js';
 
 const str = z.string();
 const num = z.number();

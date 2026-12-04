@@ -14,7 +14,7 @@ import {
   terminalListResponseSchema,
   terminalStreamPath,
   type TerminalRecord,
-} from '../../shared/terminal.js';
+} from '#shared/terminal.js';
 import { until, type ProcessSample } from './contracts.mjs';
 
 export interface TerminalProcessIdentity {

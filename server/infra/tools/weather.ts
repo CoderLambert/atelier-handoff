@@ -4,7 +4,7 @@
  * @updated 2026-11-27T21:30:00+08:00
  */
 import { z } from 'zod';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 
 export const weatherLocation = z
   .string()

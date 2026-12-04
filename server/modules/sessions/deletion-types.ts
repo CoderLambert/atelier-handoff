@@ -1,4 +1,4 @@
-import type { SessionDeletionImpact } from '../../../shared/session-deletion.js';
+import type { SessionDeletionImpact } from '#shared/session-deletion.js';
 
 export type DeletionImpact = SessionDeletionImpact & { revision?: string };
 

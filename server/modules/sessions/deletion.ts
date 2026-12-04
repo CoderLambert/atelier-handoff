@@ -4,12 +4,12 @@
  * @updated 2026-11-30T18:22:00+08:00
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { AppError } from '../../../shared/errors.js';
+import { AppError } from '#shared/errors.js';
 import type {
   SessionDeletionPreview,
   SessionDeletionStatus,
-} from '../../../shared/session-deletion.js';
-import type { Store } from '../../store.js';
+} from '#shared/session-deletion.js';
+import type { Store } from '#server/store.js';
 import type {
   DeletionImpact,
   SessionDeletionMember,
