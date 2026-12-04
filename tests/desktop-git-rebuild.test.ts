@@ -65,8 +65,8 @@ test(
       await mkdir(join(checkout, 'shared'));
       await mkdir(join(checkout, 'dist/desktop'), { recursive: true });
       await cp(
-        new URL('../shared/desktop-development-restart.ts', import.meta.url),
-        join(checkout, 'shared/desktop-development-restart.ts'),
+        new URL('../shared/desktop/development-restart.ts', import.meta.url),
+        join(checkout, 'shared/desktop/development-restart.ts'),
       );
       await symlink(
         fileURLToPath(new URL('../node_modules/zod', import.meta.url)),

@@ -595,7 +595,7 @@
   }
 }
 
-/* Unified global scrollbar system (single source of truth; guarded by scripts/check-ui.mts). */
+/* Unified global scrollbar system (single source of truth; guarded by scripts/checks/ui.mts). */
 @layer base {
   :root {
     --ui-scrollbar-size: 8px;

@@ -207,7 +207,7 @@ for (const phase of ['before-files', 'partial-files', 'after-files']) {
         }
         const program = `
         import { Store } from './server/store.ts';
-        import { FileRecords } from './server/artifacts.ts';
+        import { FileRecords } from './server/infra/attachments/artifacts.ts';
         import { createSessionDeletion } from './server/modules/sessions/deletion.ts';
         import { rm } from 'node:fs/promises';
         import { join } from 'node:path';
