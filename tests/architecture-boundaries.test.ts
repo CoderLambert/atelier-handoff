@@ -443,3 +443,16 @@ test('frontend canonical @features/* and @components/* aliases reject @/features
   });
   assert.equal(errors.filter((e) => e.includes('use canonical alias')).length, 2);
 });
+
+test('production code rejects any type escapes and @ts-ignore directives', async () => {
+  const errors = await check({
+    'server/bad-any.ts': 'export const value = (1 as any);',
+    'frontend/src/bad-ignore.ts': '// @ts-ignore\nexport const x = 1;',
+    'tests/allowed.test.ts': 'export const ok = (1 as any);',
+  });
+  assert.ok(errors.some((e) => e.includes('server/bad-any.ts') && e.includes('as any')));
+  assert.ok(
+    errors.some((e) => e.includes('frontend/src/bad-ignore.ts') && e.includes('@ts-ignore')),
+  );
+  assert.ok(!errors.some((e) => e.includes('tests/allowed.test.ts')));
+});

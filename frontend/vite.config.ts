@@ -17,7 +17,30 @@ export default defineConfig(({ mode }) => {
   return {
     root: directory,
     envDir: workspace,
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: 'atelier-bundle-guardrails',
+        generateBundle(_options, bundle) {
+          const limits: Record<string, number> = {
+            index: 480 * 1024,
+            workspace: 300 * 1024,
+          };
+          for (const item of Object.values(bundle)) {
+            if (item.type !== 'chunk') continue;
+            const limit = limits[item.name];
+            if (!limit) continue;
+            const size = Buffer.byteLength(item.code, 'utf8');
+            if (size > limit) {
+              this.error(
+                `Chunk "${item.name}" (${(size / 1024).toFixed(1)} kB) exceeds the ${(limit / 1024).toFixed(0)} kB budget. Check for accidental static imports of lazy panels or heavy libraries.`,
+              );
+            }
+          }
+        },
+      },
+    ],
     resolve: { tsconfigPaths: true },
     server: {
       host: '127.0.0.1',
@@ -51,6 +74,12 @@ export default defineConfig(({ mode }) => {
       outDir: '../dist/client',
       emptyOutDir: true,
       rolldownOptions: {
+        onwarn(warning, defaultHandler) {
+          if (warning.code === 'INEFFECTIVE_DYNAMIC_IMPORT') {
+            throw new Error(`Build failed: ${warning.message}`);
+          }
+          defaultHandler(warning);
+        },
         output: {
           codeSplitting: {
             groups: [

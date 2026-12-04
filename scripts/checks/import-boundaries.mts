@@ -443,6 +443,20 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       : undefined;
     if (scope) graphs.get(scope)?.set(file, new Set());
     const source = await readFile(path, 'utf8');
+    if (
+      !isTest(file) &&
+      (inDirectory(file, 'server') ||
+        inDirectory(file, 'shared') ||
+        inDirectory(file, 'desktop') ||
+        isFrontend(file))
+    ) {
+      const escapeMatch = source.match(/\bas\s+any\b|:\s*any\b|@ts-ignore\b|@ts-expect-error\b/);
+      if (escapeMatch) {
+        errors.push(
+          `${file}: type-safety escape "${escapeMatch[0]}" is forbidden in production source code.`,
+        );
+      }
+    }
     if (!isTest(file) && /^frontend\/src\/features\/.*\/quick-actions\.[cm]?tsx?$/.test(file)) {
       errors.push(
         `${file}: declare workbench actions in shared/actions/*.ts instead of feature quick-actions files.`,
