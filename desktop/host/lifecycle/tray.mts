@@ -1,7 +1,7 @@
 /**
  * @file 管理系统托盘图标、右键菜单与关闭最小化行为。
- * @implementation 使用内嵌 PNG 创建原生托盘，按语言与偏好动态刷新菜单，并在托盘不可用时安全降级。
- * @updated 2026-11-27T23:50:00+08:00
+ * @implementation 使用内嵌 PNG 创建原生托盘，在 macOS 启用 Template Image 并避免菜单点击冲突，在托盘不可用时安全降级。
+ * @updated 2026-12-04T20:05:00+08:00
  */
 import { Menu, Tray, nativeImage } from 'electron';
 import { desktopT } from '../i18n.mjs';
@@ -20,7 +20,12 @@ export interface DesktopTrayOptions {
 
 function createTrayIcon() {
   const image = nativeImage.createFromBuffer(Buffer.from(TRAY_ICON_PNG_BASE64, 'base64'));
-  return process.platform === 'darwin' ? image.resize({ width: 18, height: 18 }) : image;
+  if (process.platform === 'darwin') {
+    const resized = image.resize({ width: 18, height: 18 });
+    resized.setTemplateImage(true);
+    return resized;
+  }
+  return image;
 }
 
 export class DesktopTrayController {
@@ -29,8 +34,10 @@ export class DesktopTrayController {
   constructor(private readonly options: DesktopTrayOptions) {
     try {
       const tray = new Tray(createTrayIcon());
-      tray.on('click', () => this.options.onShowWindow());
-      tray.on('double-click', () => this.options.onShowWindow());
+      if (process.platform !== 'darwin') {
+        tray.on('click', () => this.options.onShowWindow());
+        tray.on('double-click', () => this.options.onShowWindow());
+      }
       this.tray = tray;
       this.refreshMenu();
     } catch (error) {

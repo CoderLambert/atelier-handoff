@@ -1,18 +1,21 @@
 /**
  * @file 提供无 AI 介入的本地 Bash 脚本执行器与环境隔离扩展接口。
- * @implementation 支持项目内相对目录校验、独立进程组超时强杀、64KB 输出截断与规范化输出哈希计算；预留 ScriptExecutionProfile 以便后续扩展受限沙箱与权限控制。
- * @updated 2026-12-02T07:20:00-06:00
+ * @implementation 支持跨平台 Bash 探测（含 Windows Git Bash）、项目内相对目录校验、跨平台进程树超时强杀、64KB 输出截断与规范化输出哈希计算。
+ * @updated 2026-12-04T20:05:00+08:00
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import {
   SCHEDULE_SCRIPT_DEFAULT_TIMEOUT_MS,
   SCHEDULE_SCRIPT_MAX_OUTPUT_BYTES,
   type ScheduleScriptEnvPolicy,
 } from '#shared/schedules.js';
+import { isPathInside } from '#server/infra/platform/path.js';
+import { killProcessTree, spawnDetachedOption } from '#server/infra/platform/process.js';
+import { resolveBashExecutable } from '#server/infra/platform/shell.js';
 
 export interface ScriptExecutionProfile {
   policy: ScheduleScriptEnvPolicy;
@@ -26,8 +29,16 @@ export interface ScriptExecutionProfile {
 export function resolveScriptExecutionProfile(
   policy: ScheduleScriptEnvPolicy = 'host_inherit',
 ): ScriptExecutionProfile {
-  const shell = existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
-  const shellArgs = shell.endsWith('bash') ? ['-lc'] : ['-c'];
+  const shell = resolveBashExecutable();
+  if (!shell) {
+    throw new AppError(
+      'SCRIPT_SHELL_UNAVAILABLE',
+      '当前系统未找到可用的 Bash 可执行文件（Windows 请安装 Git for Windows 并确保 bash.exe 可用）。',
+      409,
+    );
+  }
+  const lower = shell.toLowerCase();
+  const shellArgs = lower.endsWith('bash') || lower.endsWith('bash.exe') ? ['-lc'] : ['-c'];
   return {
     policy,
     shell,
@@ -49,8 +60,7 @@ export function resolveScriptCwd(projectRoot: string, relativeCwd: string | null
     throw new AppError('INVALID_INPUT', '脚本工作目录必须为相对项目根目录的路径。', 400);
   }
   const target = resolve(root, trimmed);
-  const rel = relative(root, target);
-  if (rel.startsWith('..') || isAbsolute(rel)) {
+  if (!isPathInside(root, target)) {
     throw new AppError('INVALID_INPUT', '脚本工作目录不能越界超出项目根目录。', 400);
   }
   return target;
@@ -100,23 +110,6 @@ function appendBounded(
   return { bytes: limit, truncated: true };
 }
 
-function terminateProcessTree(pid: number | undefined, signal: NodeJS.Signals): void {
-  if (!pid) return;
-  try {
-    if (process.platform !== 'win32') {
-      process.kill(-pid, signal);
-    } else {
-      process.kill(pid, signal);
-    }
-  } catch {
-    try {
-      process.kill(pid, signal);
-    } catch {
-      // Process already exited.
-    }
-  }
-}
-
 export async function runScheduledScript(options: ScriptRunInput): Promise<ScriptRunResult> {
   const startedAt = Date.now();
   const maxOutputBytes = options.maxOutputBytes ?? SCHEDULE_SCRIPT_MAX_OUTPUT_BYTES;
@@ -146,7 +139,7 @@ export async function runScheduledScript(options: ScriptRunInput): Promise<Scrip
     const child = spawn(profile.shell, [...profile.shellArgs, options.script], {
       cwd,
       env,
-      detached: process.platform !== 'win32',
+      ...spawnDetachedOption(),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
@@ -160,9 +153,9 @@ export async function runScheduledScript(options: ScriptRunInput): Promise<Scrip
     let killTimer: ReturnType<typeof setTimeout> | undefined;
 
     const killTree = () => {
-      terminateProcessTree(child.pid, 'SIGTERM');
+      killProcessTree(child.pid, 'SIGTERM');
       killTimer = setTimeout(() => {
-        terminateProcessTree(child.pid, 'SIGKILL');
+        killProcessTree(child.pid, 'SIGKILL');
       }, 3_000);
       killTimer.unref?.();
     };

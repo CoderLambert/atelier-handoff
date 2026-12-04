@@ -1,0 +1,185 @@
+/**
+ * @file 提供跨平台安全文件打开、权限收敛、可执行检测与 Windows 句柄锁重试原语。
+ * @implementation 屏蔽 Windows 缺失的 POSIX open flags 与 chmod 位语义，并提供 EBUSY/EPERM 重试与防符号链接读取。
+ * @updated 2026-12-04T19:40:00+08:00
+ */
+import { accessSync, chmodSync, constants, openSync, statSync } from 'node:fs';
+import { chmod, lstat, open, rename, rm, type FileHandle } from 'node:fs/promises';
+import { extname } from 'node:path';
+
+const DEFAULT_RETRY_DELAYS_MS = [30, 80, 200, 500] as const;
+const WINDOWS_RETRYABLE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
+const WINDOWS_EXECUTABLE_EXTS = new Set(['.exe', '.cmd', '.bat', '.com', '.ps1']);
+
+export interface OpenReadOnlyOptions {
+  readonly noFollow?: boolean;
+  readonly nonBlock?: boolean;
+  readonly platform?: NodeJS.Platform;
+}
+
+export function readOnlyOpenFlags(options?: OpenReadOnlyOptions): number {
+  const platform = options?.platform ?? process.platform;
+  const noFollow = options?.noFollow ?? true;
+  const nonBlock = options?.nonBlock ?? true;
+  let flags = constants.O_RDONLY;
+  if (noFollow && typeof constants.O_NOFOLLOW === 'number') {
+    flags |= constants.O_NOFOLLOW;
+  }
+  if (platform !== 'win32' && nonBlock && typeof constants.O_NONBLOCK === 'number') {
+    flags |= constants.O_NONBLOCK;
+  }
+  return flags;
+}
+
+export async function openReadOnly(
+  filePath: string,
+  options?: OpenReadOnlyOptions,
+): Promise<FileHandle> {
+  const platform = options?.platform ?? process.platform;
+  if (platform === 'win32' && (options?.noFollow ?? true)) {
+    const info = await lstat(filePath);
+    if (info.isSymbolicLink()) {
+      const error: NodeJS.ErrnoException = new Error(
+        `Refusing to follow symbolic link: ${filePath}`,
+      );
+      error.code = 'ELOOP';
+      throw error;
+    }
+  }
+  return open(filePath, readOnlyOpenFlags(options));
+}
+
+export function openReadOnlySync(filePath: string, options?: OpenReadOnlyOptions): number {
+  return openSync(filePath, readOnlyOpenFlags(options));
+}
+
+export async function ensurePrivateMode(
+  targetPath: string,
+  mode = 0o600,
+  platform: NodeJS.Platform = process.platform,
+): Promise<void> {
+  if (platform === 'win32') return;
+  await chmod(targetPath, mode);
+}
+
+export function ensurePrivateModeSync(
+  targetPath: string,
+  mode = 0o600,
+  platform: NodeJS.Platform = process.platform,
+): void {
+  if (platform === 'win32') return;
+  chmodSync(targetPath, mode);
+}
+
+export function isExecutableFile(
+  filePath: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  try {
+    const stat = statSync(filePath);
+    if (!stat.isFile()) return false;
+    if (platform === 'win32') {
+      const ext = extname(filePath).toLowerCase();
+      return ext.length === 0 || WINDOWS_EXECUTABLE_EXTS.has(ext);
+    }
+    accessSync(filePath, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isWindowsLockError(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return typeof code === 'string' && WINDOWS_RETRYABLE_CODES.has(code);
+}
+
+export async function renameWithRetry(
+  source: string,
+  target: string,
+  options?: { platform?: NodeJS.Platform; delaysMs?: readonly number[] },
+): Promise<void> {
+  const platform = options?.platform ?? process.platform;
+  if (platform !== 'win32') {
+    await rename(source, target);
+    return;
+  }
+  const delays = options?.delaysMs ?? DEFAULT_RETRY_DELAYS_MS;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rename(source, target);
+      return;
+    } catch (error) {
+      if (!isWindowsLockError(error) || attempt >= delays.length) throw error;
+      await delay(delays[attempt]!);
+    }
+  }
+}
+
+export async function rmWithRetry(
+  target: string,
+  options?: {
+    recursive?: boolean;
+    force?: boolean;
+    platform?: NodeJS.Platform;
+    delaysMs?: readonly number[];
+  },
+): Promise<void> {
+  const platform = options?.platform ?? process.platform;
+  const rmOptions = { recursive: options?.recursive ?? false, force: options?.force ?? false };
+  if (platform !== 'win32') {
+    await rm(target, rmOptions);
+    return;
+  }
+  const delays = options?.delaysMs ?? DEFAULT_RETRY_DELAYS_MS;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rm(target, rmOptions);
+      return;
+    } catch (error) {
+      if (!isWindowsLockError(error) || attempt >= delays.length) throw error;
+      await delay(delays[attempt]!);
+    }
+  }
+}
+
+export async function readRegularFileNoFollow(
+  filePath: string,
+  options?: { maxBytes?: number; platform?: NodeJS.Platform },
+): Promise<Buffer> {
+  const handle = await openReadOnly(filePath, {
+    noFollow: true,
+    nonBlock: true,
+    platform: options?.platform,
+  });
+  try {
+    const stat = await handle.stat({ bigint: true });
+    if (!stat.isFile()) {
+      const error: NodeJS.ErrnoException = new Error(`Not a regular file: ${filePath}`);
+      error.code = 'EINVAL';
+      throw error;
+    }
+    if (options?.maxBytes !== undefined && stat.size > BigInt(options.maxBytes)) {
+      const error: NodeJS.ErrnoException = new Error(
+        `File exceeds maxBytes (${options.maxBytes}): ${filePath}`,
+      );
+      error.code = 'EFBIG';
+      throw error;
+    }
+    const content = await handle.readFile();
+    if (options?.maxBytes !== undefined && content.byteLength > options.maxBytes) {
+      const error: NodeJS.ErrnoException = new Error(
+        `File exceeds maxBytes (${options.maxBytes}): ${filePath}`,
+      );
+      error.code = 'EFBIG';
+      throw error;
+    }
+    return content;
+  } finally {
+    await handle.close();
+  }
+}
