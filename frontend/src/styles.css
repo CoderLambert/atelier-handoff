@@ -12,7 +12,7 @@
 @import './features/inspector/overlays.css';
 @import './components/file-preview.css';
 @import './components/theme-picker.css';
-@import './app/browser.css';
+@import './app/browser/browser.css';
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @source './';
 

@@ -18,8 +18,8 @@ import { translateError, useUiTranslation } from '@/i18n';
 import { useDesktopBrowserAccess } from '@/use-query/browser/use-desktop-browser-access';
 import { useUpdateDesktopBrowserAccess } from '@/use-query/browser/use-update-desktop-browser-access';
 import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, Settings, X } from 'lucide-react';
-import { BrowserDownloads } from './browser-downloads';
-import { BrowserVimiumSettings } from './browser-vimium-settings';
+import { BrowserDownloads } from './downloads';
+import { BrowserVimiumSettings } from './vimium-settings';
 import { deriveDesktopBrowserStatus } from './desktop-browser-status';
 import { useNativeBrowserSlot } from './use-native-browser-slot';
 import {

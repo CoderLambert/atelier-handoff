@@ -34,7 +34,7 @@ import { PanelHost } from './panels/panel-host';
 import { WorkspaceRightPanel } from './panels/workspace-right-panel';
 import { panels } from './panels/registry';
 import { useWorkspacePanel } from './panels/use-workspace-panel';
-import { Sidebar } from './sidebar';
+import { Sidebar } from './sidebar/sidebar';
 import { actions, useAppDispatch, useWorkspace } from './store';
 import { useSessionManagement } from './use-session-management';
 import { useWorkspaceNavigation } from './use-workspace-navigation';

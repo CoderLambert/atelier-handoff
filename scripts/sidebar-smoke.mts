@@ -16,7 +16,7 @@ import React, { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Sidebar } from '@/app/sidebar';
+import { Sidebar } from '@/app/sidebar/sidebar';
 import { useRunEvents } from '@/app/events';
 import { actions, store } from '@/app/store';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';

@@ -22,15 +22,15 @@ import {
   type DropPosition,
 } from '@/features/sidebar/sidebar-preferences';
 import { useActiveRuns } from '@/use-query/runs/use-active-runs';
-import { getEnabledSidebarNavItems } from './navigation-registry';
-import { sessionSwitchItems } from './session-switcher-model';
-import { SidebarFooter, SidebarNavSection } from './sidebar-nav-section';
-import { SidebarSessionList } from './sidebar-session-list';
-import type { SessionAction } from './sidebar-session-menu';
-import type { ActiveSessionDrag } from './sidebar-session-row';
-import { SidebarToolbar } from './sidebar-toolbar';
-import { SidebarListHeader } from './sidebar-view-menu';
-import { actions, useAppDispatch, useWorkspace, type View } from './store';
+import { getEnabledSidebarNavItems } from '../navigation-registry';
+import { sessionSwitchItems } from '../session-switcher-model';
+import { SidebarFooter, SidebarNavSection } from './nav-section';
+import { SidebarSessionList } from './session-list';
+import type { SessionAction } from './session-menu';
+import type { ActiveSessionDrag } from './session-row';
+import { SidebarToolbar } from './toolbar';
+import { SidebarListHeader } from './view-menu';
+import { actions, useAppDispatch, useWorkspace, type View } from '../store';
 import './sidebar.css';
 
 const workspaceNavItems = getEnabledSidebarNavItems('workspace');

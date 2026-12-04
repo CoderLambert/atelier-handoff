@@ -144,7 +144,7 @@ test(
     const bundle = compiled.outputFiles[0]?.text;
     assert.ok(bundle);
     const css = await compile(
-      `@import "./app/sidebar.css";\n${readFileSync(`${root}/src/styles.css`, 'utf8')}`,
+      `@import "./app/sidebar/sidebar.css";\n${readFileSync(`${root}/src/styles.css`, 'utf8')}`,
       {
         base: `${root}/src`,
         onDependency() {},

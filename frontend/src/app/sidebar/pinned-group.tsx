@@ -10,10 +10,10 @@ import { ChevronDown, ChevronRight, Pin } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
 import { useUiTranslation } from '@/i18n';
 import type { DropPosition } from '@/features/sidebar/sidebar-preferences';
-import { findSessionPath, type SessionNode } from './session-tree';
-import { SidebarSessionGroupBody } from './sidebar-session-group-body';
-import type { SessionAction } from './sidebar-session-menu';
-import type { ActiveSessionDrag, SessionProjectSubtitle } from './sidebar-session-row';
+import { findSessionPath, type SessionNode } from '../session-tree';
+import { SidebarSessionGroupBody } from './session-group-body';
+import type { SessionAction } from './session-menu';
+import type { ActiveSessionDrag, SessionProjectSubtitle } from './session-row';
 
 export const pinnedGroupId = 'pinned';
 const PINNED_TRANSITION: Transition = {

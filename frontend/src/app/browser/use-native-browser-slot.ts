@@ -4,7 +4,7 @@
  * @updated 2026-11-27T22:00:00+08:00
  */
 import { useEffect, type RefObject } from 'react';
-import { workspaceLayoutEvent } from './workspace-panels';
+import { workspaceLayoutEvent } from '../workspace-panels';
 import type { DesktopBrowserLayout } from '@shared/desktop-browser';
 
 export type BrowserBounds = DesktopBrowserLayout['bounds'];

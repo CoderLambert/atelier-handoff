@@ -27,14 +27,14 @@ import {
   buildStatusSessionGroups,
   buildPinnedSessionNodes,
   type SessionFilterCriteria,
-} from './session-tree';
-import { pinnedGroupId, SidebarPinnedGroup } from './sidebar-pinned-group';
-import { SidebarProjectGroup } from './sidebar-project-group';
-import { SidebarSessionGroupBody } from './sidebar-session-group-body';
-import type { SessionAction } from './sidebar-session-menu';
-import type { ActiveSessionDrag, SessionProjectSubtitle } from './sidebar-session-row';
-import { SidebarStandaloneGroup, standaloneGroupId } from './sidebar-standalone-group';
-import { SidebarStatusGroup, statusGroupId } from './sidebar-status-group';
+} from '../session-tree';
+import { pinnedGroupId, SidebarPinnedGroup } from './pinned-group';
+import { SidebarProjectGroup } from './project-group';
+import { SidebarSessionGroupBody } from './session-group-body';
+import type { SessionAction } from './session-menu';
+import type { ActiveSessionDrag, SessionProjectSubtitle } from './session-row';
+import { SidebarStandaloneGroup, standaloneGroupId } from './standalone-group';
+import { SidebarStatusGroup, statusGroupId } from './status-group';
 
 const flatGroupId = 'all';
 

@@ -5,7 +5,7 @@ paths:
   - "server/desktop*"
   - "server/main.ts"
   - "server/extension-mcp.ts"
-  - "frontend/src/app/desktop*"
+  - "frontend/src/app/browser/**/*"
   - "scripts/linux/**/*"
   - "scripts/p1-smoke/**/*"
   - "scripts/*desktop*"

@@ -19,9 +19,9 @@ import {
 import type { Session } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
-import type { SessionAction } from './types';
+import type { SessionAction } from '../types';
 
-export type { SessionAction } from './types';
+export type { SessionAction } from '../types';
 
 type MenuPendingAction = SessionAction | 'pin' | 'unpin' | 'move-up' | 'move-down';
 

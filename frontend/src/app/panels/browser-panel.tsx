@@ -5,12 +5,12 @@
  */
 import type { ReactNode } from 'react';
 import { Globe } from 'lucide-react';
-import { BrowserPreview } from '../browser-preview';
+import { BrowserPreview } from '../browser/preview';
 import { PanelLayoutButtons } from '@/components/panel-layout-buttons';
 import { useUiTranslation } from '@/i18n';
 import type { PanelInstance, PanelViewProps, ProjectPanelTarget } from '@/panel-sdk';
 import { useBrowserPreview } from '@/use-query/browser/use-browser-preview';
-import { DesktopBrowser, useDesktopBrowser } from '../desktop-browser';
+import { DesktopBrowser, useDesktopBrowser } from '../browser/desktop-browser';
 
 export interface BrowserPanelProps extends PanelViewProps<
   PanelInstance<'atelier.browser', ProjectPanelTarget>

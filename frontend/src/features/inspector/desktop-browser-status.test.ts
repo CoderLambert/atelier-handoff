@@ -8,8 +8,8 @@ import test from 'node:test';
 import {
   deriveDesktopBrowserStatus,
   type DeriveDesktopBrowserStatusInput,
-} from '@/app/desktop-browser-status';
-import { boundsEqual } from '@/app/use-native-browser-slot';
+} from '@/app/browser/desktop-browser-status';
+import { boundsEqual } from '@/app/browser/use-native-browser-slot';
 import type { DesktopBrowserState } from '@shared/desktop-browser';
 
 function sampleState(overrides: Partial<DesktopBrowserState> = {}): DesktopBrowserState {

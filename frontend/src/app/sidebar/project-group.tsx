@@ -16,10 +16,10 @@ import {
   type DropPosition,
   type SidebarSessionSort,
 } from '@/features/sidebar/sidebar-preferences';
-import type { ProjectSessionGroup } from './session-tree';
-import { SidebarSessionGroupBody } from './sidebar-session-group-body';
-import type { SessionAction } from './sidebar-session-menu';
-import type { ActiveSessionDrag } from './sidebar-session-row';
+import type { ProjectSessionGroup } from '../session-tree';
+import { SidebarSessionGroupBody } from './session-group-body';
+import type { SessionAction } from './session-menu';
+import type { ActiveSessionDrag } from './session-row';
 
 const PROJECT_DRAG_MIME = 'application/x-atelier-project';
 const GROUP_LAYOUT_TRANSITION: Transition = {

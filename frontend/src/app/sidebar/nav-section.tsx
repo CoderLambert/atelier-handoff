@@ -7,8 +7,8 @@ import { memo } from 'react';
 import { FolderOpen, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
-import type { SidebarNavItem } from './navigation-registry';
-import type { View } from './store';
+import type { SidebarNavItem } from '../navigation-registry';
+import type { View } from '../store';
 
 function renderNavButtons(
   items: readonly SidebarNavItem[],

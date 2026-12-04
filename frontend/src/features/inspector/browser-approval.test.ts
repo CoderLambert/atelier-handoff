@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { DesktopBrowserState, DesktopBrowserAccessState } from '@shared/desktop-browser';
 import type { Permission } from '@shared/types';
-import { DesktopBrowser } from '@/app/desktop-browser';
+import { DesktopBrowser } from '@/app/browser/desktop-browser';
 import { browserKeys } from '@/use-query/browser/keys';
 import { desktopBrowserAccessQuery } from '@/use-query/browser/use-desktop-browser-access';
 import { updateDesktopBrowserAccess } from '@/use-query/browser/use-update-desktop-browser-access';

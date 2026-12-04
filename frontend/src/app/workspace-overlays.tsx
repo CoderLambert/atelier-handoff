@@ -20,7 +20,7 @@ import {
   SessionManagementController,
   type SessionActionRequest,
 } from './session-management-controller';
-import { Sidebar } from './sidebar';
+import { Sidebar } from './sidebar/sidebar';
 import { WorkspaceNotice } from './workspace-notice';
 import { WorkspaceSessionSwitcher } from './workspace-session-switcher';
 

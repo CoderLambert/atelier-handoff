@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
-import type { SessionSwitchItem } from './session-switcher-model';
+import type { SessionSwitchItem } from '../session-switcher-model';
 
 const maxMenuSessions = 8;
 

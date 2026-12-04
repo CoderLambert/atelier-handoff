@@ -1,12 +1,24 @@
 /**
- * @file 记忆化渲染侧栏无项目独立会话分组及新建入口。
- * @implementation 复用 SidebarSessionGroupBody 处理排序、渐进折叠与相对时间透传，仅展示 projectId 为 null 的独立会话。
+ * @file 记忆化渲染侧栏按任务处理状态分组的会话区块。
+ * @implementation 复用 SidebarSessionGroupBody 按待审批、执行中、排队中、正在停止、执行异常、已中断、已完成、空闲与已归档分组展示，支持双行项目副标题与渐进折叠。
  * @updated 2026-12-02T06:16:00-06:00
  */
 import { memo, useMemo } from 'react';
-import { ChevronDown, ChevronRight, MessageSquareDashed, Plus } from 'lucide-react';
+import {
+  Activity,
+  AlertCircle,
+  Archive,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  MessageSquare,
+  OctagonX,
+  PauseCircle,
+  ShieldAlert,
+  StopCircle,
+} from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
-import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import {
   sliceVisibleSessionNodes,
@@ -14,27 +26,40 @@ import {
   type DropPosition,
   type SidebarSessionSort,
 } from '@/features/sidebar/sidebar-preferences';
-import type { SessionNode } from './session-tree';
-import { SidebarSessionGroupBody } from './sidebar-session-group-body';
-import type { SessionAction } from './sidebar-session-menu';
-import type { ActiveSessionDrag } from './sidebar-session-row';
+import type { SessionStatusBucket, StatusSessionGroup } from '../session-tree';
+import { SidebarSessionGroupBody } from './session-group-body';
+import type { SessionAction } from './session-menu';
+import type { ActiveSessionDrag, SessionProjectSubtitle } from './session-row';
 
-export const standaloneGroupId = 'standalone';
-export interface SidebarStandaloneGroupProps {
-  readonly nodes: SessionNode[];
-  readonly sessionCount: number;
-  readonly archivedCount: number;
+const STATUS_ICONS: Record<SessionStatusBucket, typeof Activity> = {
+  awaiting_permission: ShieldAlert,
+  running: Activity,
+  queued: Clock,
+  stopping: OctagonX,
+  failed: AlertCircle,
+  interrupted: PauseCircle,
+  stopped: StopCircle,
+  completed: CheckCircle2,
+  idle: MessageSquare,
+  archived: Archive,
+};
+
+export function statusGroupId(statusKey: SessionStatusBucket): string {
+  return `status:${statusKey}`;
+}
+
+export interface SidebarStatusGroupProps {
+  readonly group: StatusSessionGroup;
   readonly selected: string | undefined;
   readonly filter: string;
-  readonly hasActiveFilters: boolean;
   readonly treeId: string;
-  readonly sessionsLoaded: boolean;
   readonly visibleLimit: number;
   readonly showAllSessions: boolean;
   readonly sessionSort: SidebarSessionSort;
   readonly autoPinActive: boolean;
   readonly showRelativeTime: boolean;
   readonly pinnedIds: ReadonlySet<string>;
+  readonly resolveProjectSubtitle?: (session: Session) => SessionProjectSubtitle | undefined;
   readonly listExpanded: boolean;
   readonly manualOrder: readonly string[] | undefined;
   readonly activeSessionIds: ReadonlySet<string>;
@@ -51,7 +76,6 @@ export interface SidebarStandaloneGroupProps {
   readonly now: Date;
   readonly onSession: (id: string) => void;
   readonly onSessionAction?: (type: SessionAction, session: Session) => void;
-  readonly onNewStandalone: () => void;
   readonly onToggleGroup: (groupId: string, expanded: boolean) => void;
   readonly onToggleBranch: (sessionId: string, expanded: boolean) => void;
   readonly onToggleListExpanded: (groupId: string) => void;
@@ -75,20 +99,18 @@ export interface SidebarStandaloneGroupProps {
   readonly onResetGroupOrder: (groupId: string) => void;
 }
 
-export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
-  nodes,
-  sessionCount,
+export const SidebarStatusGroup = memo(function SidebarStatusGroup({
+  group,
   selected,
   filter,
-  hasActiveFilters,
   treeId,
-  sessionsLoaded,
   visibleLimit,
   showAllSessions,
   sessionSort,
   autoPinActive,
   showRelativeTime,
   pinnedIds,
+  resolveProjectSubtitle,
   listExpanded,
   manualOrder,
   activeSessionIds,
@@ -105,7 +127,6 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
   now,
   onSession,
   onSessionAction,
-  onNewStandalone,
   onToggleGroup,
   onToggleBranch,
   onToggleListExpanded,
@@ -116,11 +137,12 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
   onUnpinSession,
   onMoveSession,
   onResetGroupOrder,
-}: SidebarStandaloneGroupProps) {
+}: SidebarStatusGroupProps) {
   const { t, locale } = useUiTranslation('navigation');
+  const groupId = statusGroupId(group.statusKey);
   const orderedNodes = useMemo(
     () =>
-      sortSessionNodes(nodes, {
+      sortSessionNodes(group.nodes, {
         sortBy: sessionSort,
         manualOrder,
         autoPinActive,
@@ -128,7 +150,7 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
         selected,
         locale,
       }),
-    [nodes, sessionSort, manualOrder, autoPinActive, activeSessionIds, selected, locale],
+    [group.nodes, sessionSort, manualOrder, autoPinActive, activeSessionIds, selected, locale],
   );
   const manualSet = useMemo(
     () => (sessionSort === 'manual' ? new Set(manualOrder ?? []) : new Set<string>()),
@@ -160,21 +182,18 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
   const visibleRootIds = useMemo(() => orderedNodes.map((node) => node.session.id), [orderedNodes]);
   const revealSelected = selectedPath.length > 0 && closedSelection !== selected;
   const expanded = Boolean(filter) || revealSelected || !hasClosedEntry;
-  const title = t('sidebar.standaloneSessions');
-  const groupDomId = `${treeId}-standalone`;
+  const title =
+    group.statusKey === 'archived'
+      ? t('session.archived')
+      : (runStatus[group.statusKey] ?? t('status.idle'));
+  const groupDomId = `${treeId}-status-${group.statusKey}`;
   const Chevron = expanded ? ChevronDown : ChevronRight;
-
-  if ((filter || hasActiveFilters) && !nodes.length) return null;
-
-  const beforeList =
-    !nodes.length && sessionsLoaded ? (
-      <p className="sidebar-project-empty">{t('sidebar.noStandaloneSessions')}</p>
-    ) : null;
+  const StatusIcon = STATUS_ICONS[group.statusKey];
 
   return (
     <section
       className="sidebar-project"
-      data-standalone-group="true"
+      data-status-group={group.statusKey}
       data-active-project={selectedPath.length > 0 || undefined}
       aria-label={title}
     >
@@ -185,30 +204,17 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
           aria-expanded={expanded}
           aria-controls={groupDomId}
           title={title}
-          onClick={() => onToggleGroup(standaloneGroupId, expanded)}
+          onClick={() => onToggleGroup(groupId, expanded)}
           disabled={Boolean(filter)}
         >
           <Chevron aria-hidden="true" />
-          <MessageSquareDashed aria-hidden="true" />
+          <StatusIcon className="sidebar-status-icon" aria-hidden="true" />
           <span className="truncate">{title}</span>
-          {sessionCount > 0 ? (
-            <span className="sidebar-project-count">{numberFormat.format(sessionCount)}</span>
-          ) : null}
+          <span className="sidebar-project-count">{numberFormat.format(group.sessionCount)}</span>
         </button>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          className="sidebar-project-new"
-          aria-label={t('sidebar.newStandaloneSession')}
-          title={t('sidebar.newStandaloneSession')}
-          onClick={onNewStandalone}
-        >
-          <Plus aria-hidden="true" />
-        </Button>
       </div>
       <SidebarSessionGroupBody
-        groupId={standaloneGroupId}
+        groupId={groupId}
         groupDomId={groupDomId}
         title={title}
         expanded={expanded}
@@ -222,6 +228,7 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
         manualSet={manualSet}
         hasManualOrder={sessionSort === 'manual' && Boolean(manualOrder?.length)}
         showRelativeTime={showRelativeTime}
+        resolveProjectSubtitle={resolveProjectSubtitle}
         activeSessionDrag={activeSessionDrag}
         dragClearSeq={dragClearSeq}
         selected={selected}
@@ -234,7 +241,6 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
         runStatus={runStatus}
         menuBoundary={menuBoundary}
         now={now}
-        beforeList={beforeList}
         onSession={onSession}
         onSessionAction={onSessionAction}
         onToggleBranch={onToggleBranch}

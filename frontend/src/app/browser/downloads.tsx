@@ -28,10 +28,7 @@ import {
 import { cn } from '@/components/ui/utils';
 import { getTranslator, translateError, useUiTranslation } from '@/i18n';
 import { formatBytes } from '@/utils/format';
-import {
-  BrowserDownloadPreview,
-  type BrowserDownloadPreviewState,
-} from './browser-download-preview';
+import { BrowserDownloadPreview, type BrowserDownloadPreviewState } from './download-preview';
 
 type DownloadAction = Extract<
   DesktopBrowserAction,

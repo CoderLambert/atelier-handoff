@@ -15,10 +15,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
-import type { SessionSwitchItem } from './session-switcher-model';
-import { CollapsedSessionMenuItems } from './sidebar-collapsed-sessions';
-import { SidebarSearchBar } from './sidebar-search-bar';
-import type { View } from './store';
+import type { SessionSwitchItem } from '../session-switcher-model';
+import { CollapsedSessionMenuItems } from './collapsed-sessions';
+import { SidebarSearchBar } from './search-bar';
+import type { View } from '../store';
 
 export function SidebarToolbar({
   collapsed,
