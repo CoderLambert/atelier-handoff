@@ -1,0 +1,96 @@
+# Agent 工程开发与防回归规范（Engineering Standards & Guardrails）
+
+> 本文档沉淀自 `chore/path-aliases-and-dep-guard` 全仓治理（13 个提交，涵盖路径别名、依赖门禁、目录收口、前端分包、样式拆分与 CI 加固），用于指导后续所有 Agent 会话在开发、重构与提交流程中**一次做对**，避免同类架构与构建问题反复出现。
+
+---
+
+## 一、本轮重构全景摘要
+
+| 领域 | 改造前问题 | 已落地治理与量化结果 |
+| :--- | :--- | :--- |
+| **路径别名确定化** | 全仓存在 873 处 `../../` 深层相对路径，前端混用 `@/features/*`、`@/components/*` | 前端统一 `@shared/*`、`@features/*`、`@components/*`、`@/*`（Vite 原生 `resolve.tsconfigPaths: true`）；Node/Electron 统一 `#server/*`、`#shared/*`、`#desktop/*`（`package.json` `imports` 并同步至 Linux 发行运行时） |
+| **循环依赖与模块封装** | 全仓存在 42 条循环依赖路径，133 处跨模块直钻内部文件，113 处 `app`/`http` 外壳绕过根出口 | 引入 `.dependency-cruiser.cjs`（`npm run check:deps`）+ AST 边界守卫，**42 条环全部清零**；前端跨 feature、后端跨 module、以及 `frontend/src/app` / `server/http` 全部收敛到模块根 `index.ts(x)` |
+| **目录收口与去过渡层** | `server/modules/runs/` 根下 45 个文件、`shared/` 根下 39 个文件；残留 6 个过渡 re-export shim | 清理全部 6 个过渡 shim；`server/modules/runs/` 拆出 5 个子域（根降至 21 文件）；`shared/` 拆出 9 个子域（根从 39 降至 **8 文件**）；全部纳入 `ROOT_FILE_ALLOWLIST` 机械门禁 |
+| **前端分包与懒加载** | `workspace` 因静态导入 `@features/terminal` 与 `@features/git` 膨胀至 `898 kB` 并触发 `[INEFFECTIVE_DYNAMIC_IMPORT]`；`index` 入口达 `901 kB`；`desktop:build` 残留历史 hash 产物 | 终端改为动态 `import()`，`GitBoard` 改为 `React.lazy`，Vite 配置 5 组 Rolldown vendor 分包，移除 `--no-emptyOutDir`：**`index` 降至 `413.75 kB`（-54%）**，**`workspace` 降至 `241.13 kB`（-73%）**，零懒加载失效警告 |
+| **样式表模块化** | `git.css`（2,106 行）、`schedules.css`（1,205 行）单文件过长难维护 | 拆分为 `styles/*.css` 子表并按原级联顺序 `@import`，编译后 CSS hash **100% 一致** |
+| **类型严格度、测试与 CI** | 60+ 处未使用变量/导入、124 文件 Prettier 漂移、6 个前端 Node 测试遇 `.css` 崩溃、CI 导入已删文件 `server/commands.ts`、PR 未验文件头 | 全仓 4 份 tsconfig 开启 **`noUnusedLocals: true`**；新增 `scripts/test-css-hook.mts` 修复前端 Node 单测；修复 CI 断链并在 PR CI 接入 `check:headers` |
+
+---
+
+## 二、Agent 开发硬性规范（防回归守则）
+
+### 1. 路径别名与模块导入规则
+
+- **必须使用规范别名**，严禁手写两层及以上相对路径（`../../`）：
+  - **前端（`frontend/src/**`）**：`@shared/*`、`@features/*`、`@components/*`、`@/*`。禁止再写 `@/features/*` 或 `@/components/*`。
+  - **后端 / 桌面 / 脚本（`server/**`、`desktop/**`、`shared/**`）**：`#server/*`、`#shared/*`、`#desktop/*`（ESM 需带 `.js` / `.mjs` 后缀）。
+  - 同目录或子目录使用 `./`，同模块单层父目录允许 `../`。
+- **严禁模块内自引桶文件**：同一目录或子目录内禁止 `import ... from './'` 或 `'./index'`，必须直连具体实现文件，防止隐式循环依赖。
+- **跨模块必须走根出口**：
+  - 跨 `frontend/src/features/<name>/`、跨 `server/modules/<name>/`，以及 `frontend/src/app/` → `features/`、`server/http/` → `server/modules/`，**只能导入对方根 `index.ts(x)`**，严禁直钻内部文件。
+  - 若需新增对外能力，在目标模块根 `index.ts(x)` 中补充最小必要导出，不要绕过边界或加规则豁免。
+- **`shared/` 保持绝对纯净**：禁止反向依赖 `frontend/`、`server/`、`desktop/` 或任何 Node 运行时内建模块（`node:*`）。
+- **修改 `package.json` `imports` 时**：必须同步核对 `scripts/linux/package.mts` 中生成的发行版 `runtime/package.json` 映射。
+
+### 2. 零循环依赖与解环原则
+
+- 全仓由 `npm run check:deps`（`.dependency-cruiser.cjs`）和 `scripts/checks/import-boundaries.mts` 双重强制执行 **0 循环依赖**。
+- 遇到循环依赖时，只允许通过结构重构解环，**严禁**放宽规则、添加 ignore 注释或拆成无意义的动态 `import()` 绕过：
+  1. 抽离共享类型到独立 `types.ts`；
+  2. 将跨端纯契约下沉到 `shared/<domain>/`；
+  3. 消除同模块内部对 `./index` 的反向引用。
+
+### 3. 目录组织与禁止平铺膨胀
+
+- 遵循 `scripts/checks/import-boundaries.mts` 中的 `ROOT_FILE_ALLOWLIST` 与 `.claude/rules/repo-structure.md`：
+  - **建桶阈值**：某业务域出现 ≥ 2 个不同逻辑类型文件（如 `service` + `ipc`，或组件 + hook/helper），或出现 ≥ 3 个同前缀文件时，**直接新建子目录**，不要先平铺在根目录“以后再拆”。
+  - **禁止长期留存过渡 re-export shim**：移动文件时应一次性用 `git mv` 迁移并更新全部调用方（含 `tests/`、`scripts/` 与 `.github/workflows/`），不要留下空壳转发文件。
+- **双线行数护栏**：
+  - 软告警线：**400 行**（触发时审视职责边界，按 `types` / `storage` / `pure helpers` / `viewports` 拆分，禁止按行号机械切分）。
+  - 硬上限线：`FILE_LINE_LIMITS`（超过直接阻断 `npm run check`）；纯声明型文件（协议映射、大 Schema、迁移脚本）才允许进入 `DECLARATIVE_LINE_LIMIT_EXEMPTIONS`。
+
+### 4. 前端代码分割、懒加载与 CSS 治理
+
+- **防止懒加载失效（`[INEFFECTIVE_DYNAMIC_IMPORT]`）**：
+  - 凡是在 `frontend/src/app/panels/registry.ts` 中通过 `() => import(...)` 懒加载的功能面板（如 `terminal`、`git`、`side-chat`、`schedules`、`browser`），`frontend/src/app/` 与其他常驻模块**严禁静态值导入**该 feature 的重型入口（`import type` 除外）。
+  - 若主外壳只需要在特定时机触发某个面板的运行时函数（如 `activateTerminalRuntime`），使用动态 `void import('@features/terminal').then(...)`。
+  - 若某个 feature 根 `index.tsx` 同时暴露轻量纯函数（如 `repository-preference`）与重型 UI 主体（如 `GitBoard`），必须在根入口内部用 `React.lazy(() => import('./board'))` 隔离重型主体，防止轻量调用把数百 kB 的业务 UI 与解析库（如 `yaml`、`diff`）拖进 `workspace` 主包。
+- **保持主包体积可控**：
+  - 第三方稳定框架统一通过 `frontend/vite.config.ts` 的 `rolldownOptions.output.codeSplitting.groups` 分包；业务代码改动后留意 `npm run desktop:build` 输出，确保 `index` 与 `workspace` 均保持在 500 kB 以下且无 `[INEFFECTIVE_DYNAMIC_IMPORT]` 警告。
+- **超大 CSS 拆分与测试兼容**：
+  - 新增样式优先按功能子域放在 `styles/*.css` 并由功能入口 CSS 按级联顺序 `@import`（保留原有 `@layer components` 包裹）。
+  - **拆分已有 CSS 前必须先 `grep` 全仓 `readFileSync`**：若 Playwright 测试直接 `readFileSync` 读取该 CSS 注入 `<style>`（目前 `chat.css` 与 `extensions.css` 存在此类测试），须同步改为打包注入或保持单文件，避免破坏测试样式。
+  - 前端纯 Node 单测统一走 `npm run test:frontend`（已挂载 `--import ./scripts/test-css-hook.mts` 拦截 `.css` 导入）。
+
+### 5. 类型严格度、格式、文件头与 CI 同步
+
+- **`noUnusedLocals: true` 已全仓启用**：所有新增/修改代码不得遗留未使用的导入、变量或类型声明。
+- **生产代码保持零 `any` 逃逸**：延续当前全仓生产代码 0 个 `as any` / `: any` / `@ts-ignore` / `@ts-expect-error` 的纪律，不引入无意义的 `eslint-disable` 注释（仓库无 ESLint）。
+- **文件维护头必填**：所有新增或修改的源码文件（含 `.ts`/`.tsx`/`.mts`/`.css`）须带规范的 `@file` / `@implementation` / `@updated` JSDoc 文件头；PR CI 会自动运行 `npm run check:headers`。
+- **移动/删除文件时必查 CI 与脚本**：任何文件搬迁或删改，必须额外 `grep` 检查 `.github/workflows/`、`package.json`、`scripts/` 中的字面量路径引用（避免类似 `./server/commands.ts` 断链直到 CI 才暴露）。
+
+---
+
+## 三、Agent 提交前强制自检清单（Pre-Push Checklist）
+
+每次提交推送前，必须按顺序在本地跑通以下检查，全部通过后再 `git push`：
+
+```bash
+# 1. 格式对齐与检查（CI 第一道门禁）
+npm run format && npm run format:check
+
+# 2. 全量架构、依赖图、查询边界、i18n、UI 语义与 4 份 tsconfig（含 noUnusedLocals）
+npm run check
+
+# 3. 文件维护头检查（对比目标基线分支）
+npm run check:headers -- --base origin/main
+
+# 4. 桌面主进程 + 预加载 + 前端生产构建（核对无 [INEFFECTIVE_DYNAMIC_IMPORT] 且分包体积正常）
+npm run desktop:build
+
+# 5. 相关后端与前端单元测试（CI 会跑完整 npm test 与 Electron Terminal 冒烟）
+npx tsx --test tests/architecture-boundaries.test.ts tests/database-boundaries.test.ts
+npm run test:frontend
+```
+
+> 若本地沙盒无法启动浏览器执行 Playwright 用例，须在汇报中明确列出已通过的纯 Node 用例与待本地/CI 复核的浏览器冒烟项，不得略过说明。
