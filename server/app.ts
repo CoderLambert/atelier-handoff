@@ -43,11 +43,12 @@ import type { CreateAppOptions } from './runtime/types.js';
 import { SessionForks } from './modules/sessions/forks.js';
 import { SkillInheritance } from './infra/skills/inheritance.js';
 import { Store } from './store.js';
+import { getPlatformCapabilities } from './infra/platform/capabilities.js';
 import { shutdownTerminal } from './runtime/shutdown-terminal.js';
 export async function createApp(options: CreateAppOptions) {
   const desktopPaired = Boolean(options.desktopPairing);
-  const nativeExecution =
-    !!options.nativeExecution && desktopPaired && process.platform === 'linux';
+  const platformCaps = getPlatformCapabilities();
+  const nativeExecution = !!options.nativeExecution && desktopPaired && platformCaps.os !== 'other';
   let shuttingDown = false;
   const isShuttingDown = () => shuttingDown;
   const store = new Store(options.data);
@@ -118,10 +119,10 @@ export async function createApp(options: CreateAppOptions) {
   const terminals = new TerminalManager({
     store,
     worktrees,
-    supported: nativeExecution && process.arch === 'x64',
+    supported: nativeExecution && platformCaps.supportsTerminal,
     unavailableReason: !desktopPaired
       ? 'desktop-required'
-      : process.platform !== 'linux' || process.arch !== 'x64'
+      : !platformCaps.supportsTerminal
         ? 'platform-unsupported'
         : 'native-execution-disabled',
     isSessionDeleting: operations.isDeleting,
@@ -173,7 +174,7 @@ export async function createApp(options: CreateAppOptions) {
     runner,
     nativeExecution,
     createRun,
-    desktopPlan: desktopPaired && process.platform === 'linux',
+    desktopPlan: desktopPaired && platformCaps.os !== 'other',
   });
   const projects = createProjectService(store);
   const projectRoutes = createProjectRoutes({

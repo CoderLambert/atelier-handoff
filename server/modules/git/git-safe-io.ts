@@ -5,12 +5,14 @@
  */
 import { constants, type BigIntStats } from 'node:fs';
 import { lstat, open, type FileHandle } from 'node:fs/promises';
+import { readOnlyOpenFlags } from '#server/infra/platform/fs-safe.js';
 import { fileIdentity, LocalGit } from './git-cli.js';
 
-export const OPEN_REGULAR_READ_FLAGS =
-  constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+export const OPEN_REGULAR_READ_FLAGS = readOnlyOpenFlags({ noFollow: true, nonBlock: true });
 export const OPEN_DIRECTORY_FLAGS =
-  constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
+  constants.O_RDONLY |
+  (typeof constants.O_DIRECTORY === 'number' ? constants.O_DIRECTORY : 0) |
+  (typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0);
 
 export const errnoIs = (error: unknown, code: string) =>
   error instanceof Error && 'code' in error && error.code === code;

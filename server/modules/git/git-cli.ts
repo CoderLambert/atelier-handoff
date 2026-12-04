@@ -10,6 +10,7 @@ import { join, normalize } from 'node:path';
 import { gitOid, type GitStartPoint } from '#shared/git/git-workbench.js';
 import { AppError } from '#shared/errors.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
+import { pathsEqual } from '#server/infra/platform/path.js';
 
 const config = [
   'core.hooksPath=' + devNull,
@@ -109,7 +110,7 @@ export function gitText(bytes: Buffer) {
 
 export async function fileIdentity(path: string) {
   const stat = await lstat(path, { bigint: true });
-  if (!stat.isDirectory() || (await realpath(path)) !== path)
+  if (!stat.isDirectory() || !pathsEqual(await realpath(path), path))
     throw gitError('WORKTREE_CHANGED', 'Git 目录已移动或不可用。');
   return stat.dev + ':' + stat.ino;
 }
@@ -159,7 +160,8 @@ export class LocalGit {
         '',
       );
     const top = normalize(await probe('--show-toplevel'));
-    if (root !== top) throw gitError('NOT_REPOSITORY', '此项目目录不是 Git 检出根目录。', 404);
+    if (!pathsEqual(root, top))
+      throw gitError('NOT_REPOSITORY', '此项目目录不是 Git 检出根目录。', 404);
     const common = await realpath(await probe('--path-format=absolute', '--git-common-dir'));
     const admin = await realpath(await probe('--absolute-git-dir'));
     const repositoryId = common + '\0' + (await fileIdentity(common));

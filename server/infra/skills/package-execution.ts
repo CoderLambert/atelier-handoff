@@ -9,6 +9,7 @@ import { access, mkdtemp, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { AppError } from '#shared/errors.js';
+import { killProcessTree, spawnDetachedOption } from '#server/infra/platform/process.js';
 import {
   createSearchSkillBrokerSpec,
   type PackagePythonBrokerHandle,
@@ -233,7 +234,7 @@ export async function runPackagePython(options: {
         cwd: '/',
         env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
         stdio: ['ignore', 'pipe', 'pipe'],
-        detached: true,
+        ...spawnDetachedOption(),
       });
       const chunks: Buffer[] = [];
       let size = 0;
@@ -250,14 +251,8 @@ export async function runPackagePython(options: {
       child.stdout.on('data', append);
       child.stderr.on('data', append);
       const kill = () => {
-        if (!child.pid) return;
-        try {
-          // Killing bubblewrap's namespace init also terminates descendants that
-          // changed process groups or sessions inside the PID namespace.
-          process.kill(-child.pid, 'SIGKILL');
-        } catch {
-          child.kill('SIGKILL');
-        }
+        // Killing bubblewrap's namespace init terminates descendants inside the PID namespace.
+        killProcessTree(child.pid, 'SIGKILL');
       };
       lifetime.signal.addEventListener('abort', kill, { once: true });
       if (lifetime.signal.aborted) kill();

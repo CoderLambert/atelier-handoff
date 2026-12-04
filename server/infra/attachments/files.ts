@@ -3,13 +3,15 @@
  * @implementation 限制路径及敏感文件访问，检查文件类型、大小和编码，提供目录浏览、搜索、文本差异与安全写入能力。
  * @updated 2026-12-02T09:18:00-06:00
  */
-import { constants } from 'node:fs';
-import { lstat, realpath, readdir, mkdir, open, rename, unlink, link } from 'node:fs/promises';
+import { lstat, realpath, readdir, mkdir, open, unlink } from 'node:fs/promises';
 import { createTwoFilesPatch } from 'diff';
 import { createHash, randomUUID } from 'node:crypto';
 import { resolve, relative, isAbsolute, sep, dirname, basename, join, extname } from 'node:path';
 import { homedir } from 'node:os';
 import { AppError } from '#shared/errors.js';
+import { openReadOnly, renameWithRetry } from '#server/infra/platform/fs-safe.js';
+import { atomicPublishNewFile } from '#server/infra/platform/link.js';
+import { isPathInside, pathsEqual } from '#server/infra/platform/path.js';
 
 export const fingerprint = (value: Buffer | string) =>
   createHash('sha256').update(value).digest('hex');
@@ -50,8 +52,7 @@ export function isSensitiveProjectParts(
 export const sensitiveProjectPath = (path: string) =>
   isSensitiveProjectParts(path.split(/[\\/]/u).filter(Boolean));
 export function inside(root: string, target: string): boolean {
-  const part = relative(root, target);
-  return part === '' || (!part.startsWith(`..${sep}`) && part !== '..' && !isAbsolute(part));
+  return isPathInside(root, target);
 }
 export async function authorizeRoot(input: string): Promise<string> {
   if (!isAbsolute(input) || input.includes('\0'))
@@ -82,7 +83,8 @@ export async function resolveProjectPath(
   if (isSensitiveProjectParts(parts, { directory: options.directory }))
     throw new AppError('PATH_DENIED', '凭据、内部数据或依赖目录不向 Agent 开放。', 403);
   try {
-    if ((await realpath(root)) !== root || !(await lstat(root)).isDirectory()) throw new Error();
+    if (!pathsEqual(await realpath(root), root) || !(await lstat(root)).isDirectory())
+      throw new Error();
   } catch {
     throw new AppError('PROJECT_UNAVAILABLE', '授权项目已移动或不可用。', 409);
   }
@@ -114,7 +116,7 @@ export async function readProjectText(
   limit = MAX_TEXT,
 ): Promise<string> {
   const target = await resolveProjectPath(root, input);
-  const handle = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW);
+  const handle = await openReadOnly(target, { noFollow: true, nonBlock: false });
   try {
     const stat = await handle.stat();
     if (stat.size > limit)
@@ -431,7 +433,8 @@ export async function applyText(
   const temporary = join(dirname(target), `.atelier-${randomUUID()}.tmp`);
   const handle = await open(temporary, 'wx', 0o600);
   try {
-    if (current !== null) await handle.chmod((await lstat(target)).mode & 0o777);
+    if (current !== null && process.platform !== 'win32')
+      await handle.chmod((await lstat(target)).mode & 0o777);
     await handle.writeFile(after, 'utf8');
     await handle.sync();
     await handle.close();
@@ -448,13 +451,13 @@ export async function applyText(
     beforeApply?.();
     if (before === null) {
       try {
-        await link(temporary, target);
+        await atomicPublishNewFile(temporary, target);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'EEXIST')
           throw new AppError('OPERATION_CHANGED', '目标已存在，请重新审批。', 409);
         throw error;
       }
-    } else await rename(temporary, target);
+    } else await renameWithRetry(temporary, target);
     return fingerprint(after);
   } finally {
     await handle.close().catch(() => {});

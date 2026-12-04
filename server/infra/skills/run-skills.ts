@@ -1,11 +1,12 @@
 /**
  * @file 准备运行所需的 Skill 及 SDK 临时插件。
- * @implementation 筛选已安装 Skill，并分别为安装项和本机目录项创建临时插件；失败时清理已创建目录。
- * @updated 2026-11-26T00:06:59+08:00
+ * @implementation 筛选已安装 Skill，并分别为安装项和本机目录项创建临时插件；通过跨平台 linkOrCopy 挂载文件并在失败时清理目录。
+ * @updated 2026-12-04T20:15:00+08:00
  */
-import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Extension, UsedExtension } from '#shared/types.js';
+import { linkOrCopy } from '#server/infra/platform/link.js';
 import { inspectMarkdown, isGlobalSkill } from './extensions.js';
 import { writeSkillPackage } from './package-runtime.js';
 
@@ -79,10 +80,10 @@ export async function mountLocalRunSkills(
           !(entry.isFile() || entry.isDirectory() || entry.isSymbolicLink())
         )
           continue;
-        await symlink(
+        await linkOrCopy(
           join(skill.directory, entry.name),
           join(destination, entry.name),
-          entry.isDirectory() ? 'dir' : undefined,
+          entry.isDirectory() ? 'dir' : 'file',
         );
       }
     }

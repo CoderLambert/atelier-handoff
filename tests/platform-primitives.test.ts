@@ -220,3 +220,16 @@ test('detectWindowsGitBash and hostEnvironment enforce Claude Code Git Bash rule
   assert.equal(winTermEnv.LANG, undefined);
   assert.equal(winTermEnv.ATELIER_TOKEN, undefined);
 });
+
+test('assertCredentialWithinPlatformLimit enforces Windows 2560-byte UTF-16LE cap', async () => {
+  const { WINDOWS_CREDENTIAL_MAX_BYTES, assertCredentialWithinPlatformLimit } =
+    await import('../desktop/host/credential-store.mjs');
+  assert.equal(WINDOWS_CREDENTIAL_MAX_BYTES, 2560);
+  assert.doesNotThrow(() => assertCredentialWithinPlatformLimit('a'.repeat(1280), 'win32'));
+  assert.throws(
+    () => assertCredentialWithinPlatformLimit('a'.repeat(1281), 'win32'),
+    /2560-byte limit/,
+  );
+  assert.doesNotThrow(() => assertCredentialWithinPlatformLimit('a'.repeat(4000), 'linux'));
+  assert.doesNotThrow(() => assertCredentialWithinPlatformLimit('a'.repeat(4000), 'darwin'));
+});
