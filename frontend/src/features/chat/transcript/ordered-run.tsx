@@ -1,7 +1,7 @@
 /**
  * @file 按运行时到达顺序展示思考过程、正文、工具和可见通知。
  * @implementation 从单轮切片投影思考块、正文、工具和通知，复用对话页脚与摘要，并比较实体引用以隔离历史渲染。
- * @updated 2026-12-01T19:28:00-08:00
+ * @updated 2026-12-05T01:54:00+08:00
  */
 import { memo, useId, useMemo, useState, type ReactNode } from 'react';
 import { ChevronRight, Sparkles } from 'lucide-react';
@@ -17,6 +17,7 @@ import {
   ScheduledRunBanner,
   ScheduledTaskCard,
 } from '@features/schedules';
+import { CompactRunRow } from './compact-run';
 import { ChatApproval, MessageFooter, RunEndSummary, UserMessageBubble } from './turn-parts';
 import { areOrderedTurnPropsEqual, isActive, type OrderedTurnProps } from './turns';
 import { Markdown } from '../markdown';
@@ -226,6 +227,9 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
         .filter((task): task is NonNullable<typeof task> => task !== undefined),
     [tools],
   );
+  if (run.purpose === 'compact') {
+    return <CompactRunRow slice={slice} actions={actions} />;
+  }
   return (
     <section className="ordered-run" data-run-id={run.id}>
       {run.scheduleMeta ? (

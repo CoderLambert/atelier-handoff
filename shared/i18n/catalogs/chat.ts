@@ -289,6 +289,21 @@ export const chat = {
     '压缩焦点过长，请精简后再试。',
     'Compaction focus is too long. Shorten it and try again.',
   ],
+  'compactRun.running': ['正在压缩上下文…', 'Compacting context…'],
+  'compactRun.done': ['上下文已压缩', 'Context compacted'],
+  'compactRun.doneRange': [
+    '上下文已压缩 · {{before}} → {{after}} tokens',
+    'Context compacted · {{before}} → {{after}} tokens',
+  ],
+  'compactRun.doneCurrent': [
+    '上下文已压缩 · 当前 {{current}} tokens',
+    'Context compacted · now {{current}} tokens',
+  ],
+  'compactRun.stopped': ['上下文压缩已停止', 'Context compaction stopped'],
+  'compactRun.failed': ['上下文压缩失败', 'Context compaction failed'],
+  'compactRun.focus': ['焦点：{{focus}}', 'Focus: {{focus}}'],
+  'compactRun.toggleSummary': ['展开或收起压缩摘要', 'Toggle compaction summary'],
+  'compactRun.viewTrace': ['查看执行轨迹', 'View execution trace'],
   'commands.planHelp': [
     '先调查并生成待审方案，不改动项目文件。',
     'Investigate and draft a plan for review without editing project files.',

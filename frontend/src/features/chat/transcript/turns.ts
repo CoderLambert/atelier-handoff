@@ -1,7 +1,7 @@
 /**
  * @file 对话快照的按运行归并与历史轮次比较。
  * @implementation 用线性索引保留消息顺序、占位和页脚归属，以实体引用比较渲染切片。
- * @updated 2026-11-27T19:30:00+08:00
+ * @updated 2026-12-05T01:54:00+08:00
  */
 import { activeStatuses } from '@shared/types';
 import type { Snapshot } from '@/api/types';
@@ -153,7 +153,7 @@ export function buildConversationTurns(
       };
       slices.set(runId, slice);
     }
-    if (run?.transcript?.version === 1) {
+    if (run && (run.transcript?.version === 1 || run.purpose === 'compact')) {
       seenOrdered.add(runId);
       turns.push({
         kind: 'ordered',
