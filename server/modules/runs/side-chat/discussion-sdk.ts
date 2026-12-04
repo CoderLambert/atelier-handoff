@@ -16,8 +16,8 @@ import {
 import { AppError } from '#shared/errors.js';
 import type { ProviderAuthScheme } from '#shared/types.js';
 import { createHarnessProcess } from '#server/infra/agent/harness-process.js';
-import type { AttachmentImages } from './live-turn-coordinator.js';
-import { formatLocalDate } from './run-environment.js';
+import type { AttachmentImages } from '../sdk/turn-coordinator.js';
+import { formatLocalDate } from '../run-environment.js';
 
 const unavailable = () => new AppError('SIDE_CHAT_UNAVAILABLE', '无法启动隔离的讨论。', 503);
 const buildSystemPrompt = () =>

@@ -9,7 +9,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { verifyAcceptanceHtml } from '../server/modules/runs/html-acceptance.js';
+import { verifyAcceptanceHtml } from '../server/modules/runs/acceptance/html.js';
 
 const required = [
   '/usr/lib/chromium/chromium',

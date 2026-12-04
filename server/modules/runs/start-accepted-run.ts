@@ -6,7 +6,7 @@
 import { activeStatuses, now, type Run } from '#shared/types.js';
 import type { Runner } from '#server/infra/agent/agent.js';
 import type { Store } from '#server/store.js';
-import { endLivePlan } from './live-plan-review.js';
+import { endLivePlan } from './plan/live-review.js';
 
 export function startAcceptedRun(
   store: Pick<Store, 'get' | 'update' | 'event' | 'transaction'>,

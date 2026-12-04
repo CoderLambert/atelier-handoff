@@ -5,13 +5,13 @@
  */
 import { AppError, type Session } from '#shared/types.js';
 import type { Store } from '#server/store.js';
-import type { SessionMessageInput } from './message-input.js';
+import type { SessionMessageInput } from '../message-input.js';
 import {
   planVersionConflict,
   requireSessionPlan,
   storePlanMode,
   supportsSessionPlan,
-} from './session-plan-mode.js';
+} from './session-mode.js';
 
 export function preparePlanInput(
   store: Pick<Store, 'update' | 'event' | 'sideChats'>,

@@ -11,12 +11,12 @@ import { resolveModelTarget } from '#server/modules/providers/index.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import { recentConversationContext } from '#server/infra/agent/session-checkpoint.js';
 import type { Store } from '#server/store.js';
-import { readRunUsage } from './usage.js';
-import type { AttachmentImages } from './live-turn-coordinator.js';
-import { resolveRunOutcome, type RunCancelReason } from './run-outcome.js';
-import { createStoredTranscriptLedger } from './run-transcript-ledger.js';
-import { withSideChatSeed } from './side-chat-policy.js';
-import { DiscussionCleanupError, isolatedDiscussion } from './side-discussion-sdk.js';
+import { readRunUsage } from '../usage.js';
+import type { AttachmentImages } from '../sdk/turn-coordinator.js';
+import { resolveRunOutcome, type RunCancelReason } from '../run-outcome.js';
+import { createStoredTranscriptLedger } from '../run-transcript-ledger.js';
+import { withSideChatSeed } from './policy.js';
+import { DiscussionCleanupError, isolatedDiscussion } from './discussion-sdk.js';
 
 const inert = new Set(['text', 'thinking', 'redacted_thinking']);
 const maxAnswerBytes = 32 * 1024;

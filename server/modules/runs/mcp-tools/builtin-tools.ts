@@ -19,7 +19,7 @@ import { fetchPublicWebPage, webFetchArgs } from '#server/infra/tools/web-fetch.
 import { canReadToolOutput } from '#server/infra/tools/output-context.js';
 import { searchToolOutput } from '#server/infra/tools/output-search.js';
 import { lookupWeather, weatherLocation } from '#server/infra/tools/weather.js';
-import { describeTaskPlanTool, taskPlanSteps } from '../task-plan-guidance.js';
+import { describeTaskPlanTool, taskPlanSteps } from '../plan/guidance.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
 const READ_ONLY_LOCAL_ANNOTATIONS = {

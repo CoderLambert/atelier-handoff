@@ -48,11 +48,11 @@ import { emptyMessageContext, loadMessageContext } from './load-message-context.
 import { resolveConsumerRunScope } from '#server/infra/store/consumer-scope.js';
 import { requireScheduleDispatch, associateScheduleRun } from './schedule-dispatch.js';
 import { queuedIntent, sessionMessageInput, type ScheduleDispatch } from './message-input.js';
-import { preparePlanInput } from './plan-input.js';
-import { planChanged } from './session-plan-mode.js';
+import { preparePlanInput } from './plan/input.js';
+import { planChanged } from './plan/session-mode.js';
 import { prepareRunScope } from './prepare-run-scope.js';
-import { resolveTaskPlanning } from './task-plan-guidance.js';
-import { assertSideChatInput, prepareSideChatPolicy } from './side-chat-policy.js';
+import { resolveTaskPlanning } from './plan/guidance.js';
+import { assertSideChatInput, prepareSideChatPolicy } from './side-chat/policy.js';
 import { startAcceptedRun } from './start-accepted-run.js';
 
 type InsertionMode = 'live' | 'priority';

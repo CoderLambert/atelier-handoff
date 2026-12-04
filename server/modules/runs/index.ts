@@ -10,5 +10,5 @@ export * from './create-run.js';
 export * from './execution-policy.js';
 export * from './message-input.js';
 export * from './message-queue.js';
-export * from './live-plan-review.js';
-export * from './session-plan-mode.js';
+export * from './plan/live-review.js';
+export * from './plan/session-mode.js';

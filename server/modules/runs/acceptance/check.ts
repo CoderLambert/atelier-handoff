@@ -8,7 +8,7 @@ import type { AcceptanceCheck } from '#shared/run/acceptance.js';
 import type { Run } from '#shared/types.js';
 import type { FileRecords } from '#server/infra/attachments/artifacts.js';
 import type { Store } from '#server/store.js';
-import { readAcceptanceCriteria } from './acceptance-criteria.js';
+import { readAcceptanceCriteria } from './criteria.js';
 
 export type { AcceptanceCheck } from '#shared/run/acceptance.js';
 
@@ -129,7 +129,7 @@ export async function checkRunAcceptance({
     }
     if (bytes.length && criteria.html?.name === name) {
       try {
-        const { verifyAcceptanceHtml } = await import('./html-acceptance.js');
+        const { verifyAcceptanceHtml } = await import('./html.js');
         const observations = await verifyAcceptanceHtml(
           new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
           criteria.html,

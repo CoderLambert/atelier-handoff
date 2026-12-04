@@ -6,7 +6,7 @@
 import type { Runner } from '../infra/agent/agent.js';
 import { createGatewayService } from '../modules/gateway/service.js';
 import { ProviderSecretStore } from '../modules/providers/secret-store.js';
-import { stopSideChatsOnRouteChange } from '../modules/runs/side-chat-policy.js';
+import { stopSideChatsOnRouteChange } from '../modules/runs/side-chat/policy.js';
 import type { Store } from '../store.js';
 
 export function createRuntimeGateway(

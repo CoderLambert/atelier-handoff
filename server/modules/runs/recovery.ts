@@ -6,7 +6,7 @@
 import { finalizeRunTranscript } from '#shared/ordered-transcript.js';
 import { now, type ToolCall } from '#shared/types.js';
 import type { StoreContract as Store } from '#server/infra/store/store-types.js';
-import { endLivePlan } from './live-plan-review.js';
+import { endLivePlan } from './plan/live-review.js';
 
 type RecoveryStore = Pick<Store, 'get' | 'transaction' | 'update' | 'event' | 'repos'>;
 type ToolFinalizationStore = Pick<Store, 'update' | 'event' | 'repos'>;

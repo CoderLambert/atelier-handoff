@@ -5,7 +5,7 @@
  */
 import { query, type Options, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ReasoningEffort } from '#shared/types.js';
-import { consumeSdkStream, type SdkStreamConsumerDeps } from './sdk-stream-consumer.js';
+import { consumeSdkStream, type SdkStreamConsumerDeps } from './stream-consumer.js';
 
 export type AgentRuntimeConnection = ReturnType<typeof query>;
 

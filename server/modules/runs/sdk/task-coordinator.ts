@@ -15,7 +15,7 @@ export {
   sdkTaskIdentifierSchema,
   sdkTaskRestartReasonSchema,
   sdkTaskTerminalStatusSchema,
-} from './sdk-task-frames.js';
+} from './task-frames.js';
 
 export interface RunningToolEntry {
   useId?: string;

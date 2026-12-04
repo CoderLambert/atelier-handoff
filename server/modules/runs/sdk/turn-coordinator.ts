@@ -17,7 +17,7 @@ import {
   type RunningToolEntry,
   type SdkTaskCoordinationView,
   type TaskBackgroundControl,
-} from './sdk-task-coordinator.js';
+} from './task-coordinator.js';
 
 export type AttachmentImages = {
   type: 'image';

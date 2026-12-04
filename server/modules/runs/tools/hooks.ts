@@ -3,7 +3,7 @@
  * @implementation 校验工具权限，签发关联 SDK 提示的工具票据，并处理计划写入、RTK 改写和工具结果。
  * @updated 2026-11-29T00:37:27+08:00
  */
-import { taskPlanSteps } from './task-plan-guidance.js';
+import { taskPlanSteps } from '../plan/guidance.js';
 import { lstat } from 'node:fs/promises';
 import type { HookCallback } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -30,12 +30,12 @@ import {
   nativeOutputReplacement,
   outputPointer,
 } from '#server/infra/tools/output-context.js';
-import type { LiveTurnCoordinator } from './live-turn-coordinator.js';
-import type { PlanProposalSdk } from './plan-proposal-sdk.js';
-import type { ParseMcpInput } from './mcp-tools/types.js';
-import type { RunEnvironment } from './run-environment.js';
-import type { RunTranscriptLedger } from './run-transcript-ledger.js';
-import type { ToolInvocationGate } from './tool-invocation-gate.js';
+import type { LiveTurnCoordinator } from '../sdk/turn-coordinator.js';
+import type { PlanProposalSdk } from '../plan/proposal-sdk.js';
+import type { ParseMcpInput } from '../mcp-tools/types.js';
+import type { RunEnvironment } from '../run-environment.js';
+import type { RunTranscriptLedger } from '../run-transcript-ledger.js';
+import type { ToolInvocationGate } from './invocation-gate.js';
 
 export interface RunToolHooksDeps {
   run: Run;

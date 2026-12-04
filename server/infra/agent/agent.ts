@@ -26,8 +26,8 @@ import {
 import { HarnessProgress, type ProgressSignal } from './harness-progress.js';
 import { redactSecrets } from '../tools/secret-redaction.js';
 import { recentConversationContext, sessionRecoveryContext } from './session-checkpoint.js';
-import { PlanProposalSdk, prepareRunSdkResume } from '#server/modules/runs/plan-proposal-sdk.js';
-import { buildRunSdkToolOptions } from '#server/modules/runs/sdk-tool-options.js';
+import { PlanProposalSdk, prepareRunSdkResume } from '#server/modules/runs/plan/proposal-sdk.js';
+import { buildRunSdkToolOptions } from '#server/modules/runs/sdk/tool-options.js';
 import { RequestTiming } from './request-timing.js';
 import { canReadToolOutput } from '../tools/output-context.js';
 import { NativeBashTasks } from './native-bash.js';
@@ -41,34 +41,34 @@ import {
   LiveTurnCoordinator,
   type AttachmentImages,
   type LiveInput,
-} from '#server/modules/runs/live-turn-coordinator.js';
+} from '#server/modules/runs/sdk/turn-coordinator.js';
 import { finalizeUnfinishedRunTools } from '#server/modules/runs/recovery.js';
 import { createStoredTranscriptLedger } from '#server/modules/runs/run-transcript-ledger.js';
 import { buildInitialPrompt, RunEnvironment } from '#server/modules/runs/run-environment.js';
-import { executeSideDiscussion } from '#server/modules/runs/side-discussion.js';
-import { verifiedSideChatInput, withSideChatSeed } from '#server/modules/runs/side-chat-policy.js';
-import { createRunPlanning } from '#server/modules/runs/task-planning.js';
+import { executeSideDiscussion } from '#server/modules/runs/side-chat/discussion.js';
+import { verifiedSideChatInput, withSideChatSeed } from '#server/modules/runs/side-chat/policy.js';
+import { createRunPlanning } from '#server/modules/runs/plan/planning.js';
 import { createRunProcessOwner } from '#server/modules/runs/run-process-owner.js';
 import {
   resolveRunExecutionContext,
   systemPromptForRun,
 } from '#server/modules/runs/run-execution-scope.js';
 import { resolveRunOutcome, type RunCancelReason } from '#server/modules/runs/run-outcome.js';
-import { RunAcceptanceStop } from '#server/modules/runs/acceptance-stop.js';
+import { RunAcceptanceStop } from '#server/modules/runs/acceptance/stop.js';
 import {
   defaultAgentRuntimeAdapter,
   type AgentRuntimeAdapter,
   type AgentRuntimeConnection,
-} from '#server/modules/runs/agent-runtime-adapter.js';
-import { SdkTaskCoordinator } from '#server/modules/runs/sdk-task-coordinator.js';
-import { createToolCallRecorder } from '#server/modules/runs/tool-call-recorder.js';
-import { createRunToolHooks } from '#server/modules/runs/tool-hooks.js';
-import { ProjectWrites, ToolInvocationGate } from '#server/modules/runs/tool-invocation-gate.js';
+} from '#server/modules/runs/sdk/runtime-adapter.js';
+import { SdkTaskCoordinator } from '#server/modules/runs/sdk/task-coordinator.js';
+import { createToolCallRecorder } from '#server/modules/runs/tools/call-recorder.js';
+import { createRunToolHooks } from '#server/modules/runs/tools/hooks.js';
+import { ProjectWrites, ToolInvocationGate } from '#server/modules/runs/tools/invocation-gate.js';
 import { type RunMcpToolHost } from '#server/modules/runs/mcp-tools/index.js';
-import { assembleRunTools } from '#server/modules/runs/live-plan-sdk.js';
+import { assembleRunTools } from '#server/modules/runs/plan/live-sdk.js';
 import { readSkillToolBindings } from '../skills/tool-bindings.js';
 
-export type { AttachmentImages, LiveInput } from '#server/modules/runs/live-turn-coordinator.js';
+export type { AttachmentImages, LiveInput } from '#server/modules/runs/sdk/turn-coordinator.js';
 
 interface LiveRun {
   cancellation: AbortController;

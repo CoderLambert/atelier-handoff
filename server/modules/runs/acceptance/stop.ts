@@ -12,8 +12,8 @@ import {
   assertAcceptancePublication,
   checkRunAcceptance,
   type AcceptanceCheck,
-} from './acceptance-check.js';
-import { readAcceptanceCriteria } from './acceptance-criteria.js';
+} from './check.js';
+import { readAcceptanceCriteria } from './criteria.js';
 
 export const clarificationGuidance =
   '关键事实缺失、证据冲突或重要取舍未定且会改变交付时，先用现有材料核对。仍无法确定且 request_clarification 可用时，立刻调用它。把当前的关键问题和它为何影响交付写在工具参数里，由工具直接在聊天中显示。随后结束本次答复。收到用户回答后再继续依赖该答案的部分。已有明确依据时直接继续。';

@@ -5,7 +5,7 @@
  */
 import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk';
 import { nativeWorkTools } from '#server/infra/agent/native-harness.js';
-import { draftTools, exitPlanTool, proposalPrompt } from './plan-proposal-sdk.js';
+import { draftTools, exitPlanTool, proposalPrompt } from '../plan/proposal-sdk.js';
 
 interface SdkTools {
   native: boolean;

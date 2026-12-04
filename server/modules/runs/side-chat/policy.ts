@@ -11,7 +11,7 @@ import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
 import type { Store } from '#server/store.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import { sideChatRouteKey } from '#server/infra/agent/side-chat-route.js';
-import type { SessionMessageInput } from './message-input.js';
+import type { SessionMessageInput } from '../message-input.js';
 
 type SideStore = Pick<Store, 'get' | 'sideChats' | 'gitWorktrees' | 'repos'>;
 type SideGateway = Pick<GatewayService, 'effectiveConfig' | 'magpie'>;

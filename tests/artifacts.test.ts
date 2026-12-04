@@ -27,7 +27,7 @@ import { fingerprint } from '../server/infra/attachments/files.js';
 import {
   assertAcceptancePublication,
   checkRunAcceptance,
-} from '../server/modules/runs/acceptance-check.js';
+} from '../server/modules/runs/acceptance/check.js';
 import { Store } from '../server/store.js';
 import { emptyDraft, now, type Run } from '../shared/types.js';
 

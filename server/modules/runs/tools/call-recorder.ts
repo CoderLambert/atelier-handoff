@@ -11,9 +11,9 @@ import type { RequestTiming } from '#server/infra/agent/request-timing.js';
 import type { RunSkill } from '#server/infra/skills/run-skills.js';
 import type { Store } from '#server/store.js';
 import type { SubagentRun } from '#server/infra/agent/subagent-run.js';
-import type { LiveTurnCoordinator } from './live-turn-coordinator.js';
-import type { RunTranscriptLedger } from './run-transcript-ledger.js';
-import type { SdkTaskCoordinator } from './sdk-task-coordinator.js';
+import type { LiveTurnCoordinator } from '../sdk/turn-coordinator.js';
+import type { RunTranscriptLedger } from '../run-transcript-ledger.js';
+import type { SdkTaskCoordinator } from '../sdk/task-coordinator.js';
 
 export interface ToolCallRecorderDeps {
   run: Run;

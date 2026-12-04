@@ -20,7 +20,7 @@ import { AppError, type Run, type Session } from '#shared/types.js';
 import { inside } from '#server/infra/attachments/files.js';
 import { prepareSdkResume } from '#server/infra/agent/sdk-resume.js';
 import type { Store } from '#server/store.js';
-import type { ParseMcpInput } from './mcp-tools/types.js';
+import type { ParseMcpInput } from '../mcp-tools/types.js';
 
 export const exitPlanTool = 'ExitPlanMode';
 export const draftTools = ['Write', 'Edit'];

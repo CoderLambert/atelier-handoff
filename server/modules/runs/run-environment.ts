@@ -26,7 +26,7 @@ import {
   type RunSkill,
 } from '#server/infra/skills/run-skills.js';
 import { openSdkRequestTraces } from '#server/infra/agent/sdk-request-traces.js';
-import { clarificationGuidance } from './acceptance-stop.js';
+import { clarificationGuidance } from './acceptance/stop.js';
 
 interface RunEnvironmentOptions {
   native: boolean;

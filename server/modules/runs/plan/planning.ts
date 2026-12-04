@@ -7,7 +7,7 @@ import { AppError } from '#shared/errors.js';
 import { channelAssistantProjectId } from '#shared/channels.js';
 import type { AgentCapability, Run } from '#shared/types.js';
 import type { Store } from '#server/store.js';
-import { buildTaskPlanGuidance, nativeTaskPlanningTools } from './task-plan-guidance.js';
+import { buildTaskPlanGuidance, nativeTaskPlanningTools } from './guidance.js';
 
 export function createRunPlanning(
   store: Pick<Store, 'transaction' | 'update' | 'event'>,
