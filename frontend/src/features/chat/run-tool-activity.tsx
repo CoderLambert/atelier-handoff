@@ -8,8 +8,8 @@ import { useId, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { ToolCall } from '@shared/types';
 import { Button } from '@/components/ui/button';
-import { ToolDetail } from '@/features/inspector/tool-detail';
-import { toolDisplayStatus, toolOutputView } from '@/features/inspector/tool-detail-format';
+import { ToolDetail } from '@/features/inspector/tools/detail';
+import { toolDisplayStatus, toolOutputView } from '@/features/inspector/tools/detail-format';
 
 const recentCallCount = 4;
 const earlierCallPageSize = 12;

@@ -11,7 +11,7 @@ import {
   scanRunTraceEvents,
   summarizeAutomaticApprovals,
 } from './run-trace-facts';
-import { normalizeGatewayUrl, validateSettingsDraft } from './settings-validation';
+import { normalizeGatewayUrl, validateSettingsDraft } from './settings/validation';
 
 function samplePermission(
   id: string,

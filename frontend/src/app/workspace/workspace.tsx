@@ -18,7 +18,7 @@ import { Activity, FileDiff, FileText, FolderOpen, MessagesSquare } from 'lucide
 import type { Run } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/utils';
-import type { QuoteGitCode } from '@/features/git/git-code-selection';
+import type { QuoteGitCode } from '@/features/git/code-selection';
 import { ShortcutHost } from '@/features/shortcuts';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useSessionSnapshot } from '@/use-query/sessions/use-session-snapshot';
@@ -63,7 +63,7 @@ const RunTrace = lazy(() =>
 const Collections = lazy(() =>
   import('@/features/inspector').then(({ Collections }) => ({ default: Collections })),
 );
-const Settings = lazy(() => import('@/features/inspector/settings-page'));
+const Settings = lazy(() => import('@/features/inspector/settings/page'));
 
 const sectionNames = {
   runs: 'section.runs',

@@ -55,12 +55,12 @@
     "reason": "UTF 编码的 BOM 标记名称"
   },
   {
-    "file": "frontend/src/features/inspector/settings-page.tsx",
+    "file": "frontend/src/features/inspector/settings/gateway-form-sections.tsx",
     "fingerprint": "9a5dc986f8669a3f0615",
     "reason": "网关 URL 格式的本机占位符"
   },
   {
-    "file": "frontend/src/features/inspector/settings-magpie-card.tsx",
+    "file": "frontend/src/features/inspector/settings/magpie-card.tsx",
     "fingerprint": "16a48c1fa89444de2c1e",
     "reason": "内置服务品牌在设置中固定拼写"
   }

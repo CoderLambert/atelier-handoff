@@ -9,8 +9,8 @@ import type { Permission, ToolCall } from '@shared/types';
 import { cn } from '@/components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@/components/ui/button';
-import { ToolDetail } from '@/features/inspector/tool-detail';
-import { toolDisplayStatus, toolOutputView } from '@/features/inspector/tool-detail-format';
+import { ToolDetail } from '@/features/inspector/tools/detail';
+import { toolDisplayStatus, toolOutputView } from '@/features/inspector/tools/detail-format';
 import { SubagentProgress, groupRunWork } from '@/features/inspector';
 import {
   parseScheduledTaskFromTool,

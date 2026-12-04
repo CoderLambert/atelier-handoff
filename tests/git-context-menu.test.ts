@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
-import { computeContextMenuCoords } from '../frontend/src/features/git/git-coords.js';
+import { computeContextMenuCoords } from '../frontend/src/features/git/coords.js';
 
 describe('Git 右键菜单边界计算', () => {
   const windowWidth = 1200;
