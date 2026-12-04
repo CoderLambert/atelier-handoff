@@ -12,6 +12,13 @@ import {
 } from '../shared/desktop-ui-notifications.js';
 import { createDesktopRpcBridge } from '../shared/desktop-rpc/bridge.js';
 import { uiNotificationsRpcContract } from '../shared/desktop-rpc/ui-notifications.js';
+import {
+  clipboardRpcContract,
+  filesRpcContract,
+  uiLanguageRpcContract,
+  uiThemeRpcContract,
+} from '../shared/desktop-rpc/index.js';
+import { desktopFilesChannels } from '../shared/desktop-files.js';
 import { bindRpcProcedures, type TrustedRpcIpcAdapter } from '../desktop/host/rpc-core.mjs';
 import { desktopI18n, desktopT } from '../desktop/host/i18n.mjs';
 
@@ -304,4 +311,79 @@ test('bindRpcProcedures validates Zod input/output with bilingual errors and unb
   );
   unbind();
   assert.equal(removed.length, 4);
+});
+
+test('Phase 2 contracts (uiLanguage, uiTheme, clipboard, files) validate payloads and unbind cleanly', async () => {
+  const { ipc, handlers, removed } = createMockIpc();
+  const fixture = createWindowFixture('http://127.0.0.1:4312');
+  const connection: Connection = { origin: 'http://127.0.0.1:4312', id: 1 };
+
+  const phase2Contract = {
+    ...uiLanguageRpcContract,
+    ...uiThemeRpcContract,
+    ...clipboardRpcContract,
+    ...filesRpcContract,
+  } as const;
+
+  let writtenClipboard = '';
+  const { unbind } = bindRpcProcedures({
+    ipc,
+    contract: phase2Contract,
+    getWindow: () => fixture.owner,
+    getConnection: () => connection,
+    isStopping: () => false,
+    handlers: {
+      'uiLanguage.get': () => 'zh-CN' as const,
+      'uiLanguage.set': (locale) => locale,
+      'uiTheme.get': () => 'obsidian' as const,
+      'uiTheme.set': (theme) => theme,
+      'clipboard.writeText': (input) => {
+        writtenClipboard = input.text;
+        return undefined;
+      },
+      'files.pickDirectory': () => '/tmp/demo',
+      'files.saveArtifact': () => true,
+      'files.revealArtifact': () => false,
+      'files.revealGitFile': () => true,
+      'files.exportDiagnostics': () => true,
+    },
+  });
+
+  const bridge = createDesktopRpcBridge(async (channel, input) => {
+    const handler = handlers.get(channel);
+    assert.ok(handler, `Missing handler for ${channel}`);
+    return handler(fixture.makeEvent(), input);
+  });
+
+  assert.equal(await bridge.invoke('uiLanguage.get'), 'zh-CN');
+  assert.equal(await bridge.invoke('uiLanguage.set', 'en'), 'en');
+  assert.equal(await bridge.invoke('uiTheme.get'), 'obsidian');
+  assert.equal(await bridge.invoke('uiTheme.set', 'midnight'), 'midnight');
+  assert.equal(await bridge.invoke('clipboard.writeText', { text: 'hello rpc' }), undefined);
+  assert.equal(writtenClipboard, 'hello rpc');
+  assert.equal(await bridge.invoke('files.pickDirectory'), '/tmp/demo');
+  assert.equal(
+    await bridge.invoke('files.saveArtifact', {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'report.md',
+    }),
+    true,
+  );
+  assert.equal(await bridge.invoke('files.exportDiagnostics'), true);
+
+  // Reject path traversal filename in files.saveArtifact via Zod.
+  await assert.rejects(() =>
+    bridge.invoke('files.saveArtifact', {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: '../escape.md',
+    }),
+  );
+
+  // Symmetric unbind clears all 10 Phase 2 channels including all 5 files channels.
+  assert.equal(handlers.size, 10);
+  unbind();
+  assert.equal(handlers.size, 0);
+  for (const ch of Object.values(desktopFilesChannels)) {
+    assert.ok(removed.includes(ch), `Expected ${ch} to be unbound`);
+  }
 });

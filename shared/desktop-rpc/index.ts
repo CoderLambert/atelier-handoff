@@ -1,13 +1,21 @@
 /**
  * @file 静态聚合所有桌面端 Typed RPC 域契约并导出方法白名单。
  * @implementation 单源汇总已迁移域的声明式契约，向 preload、主进程与前端提供一致的方法名和入参出参类型推导。
- * @updated 2026-12-03T22:06:00-06:00
+ * @updated 2026-12-03T22:21:00-06:00
  */
 import type { RpcInput, RpcMethodName, RpcOutput } from './types.js';
+import { clipboardRpcContract } from './clipboard.js';
+import { filesRpcContract } from './files.js';
+import { uiLanguageRpcContract } from './ui-language.js';
 import { uiNotificationsRpcContract } from './ui-notifications.js';
+import { uiThemeRpcContract } from './ui-theme.js';
 
 export const desktopRpcContract = {
   ...uiNotificationsRpcContract,
+  ...uiLanguageRpcContract,
+  ...uiThemeRpcContract,
+  ...clipboardRpcContract,
+  ...filesRpcContract,
 } as const;
 
 export type DesktopRpcContract = typeof desktopRpcContract;
@@ -41,7 +49,11 @@ export {
   type RpcOutput,
   type RpcProcedure,
 } from './types.js';
+export { clipboardRpcContract, type ClipboardRpcContract } from './clipboard.js';
+export { filesRpcContract, type FilesRpcContract } from './files.js';
+export { uiLanguageRpcContract, type UiLanguageRpcContract } from './ui-language.js';
 export {
   uiNotificationsRpcContract,
   type UiNotificationsRpcContract,
 } from './ui-notifications.js';
+export { uiThemeRpcContract, type UiThemeRpcContract } from './ui-theme.js';

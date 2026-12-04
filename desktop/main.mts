@@ -704,6 +704,7 @@ app.on('before-quit', (event) => {
   if (stopping) return;
   stopping = true;
   clipboardActions.unregister();
+  nativeFiles.unbind();
   desktopTray?.destroy();
   desktopTray = undefined;
   lifecycle.abort();

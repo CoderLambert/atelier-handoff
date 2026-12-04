@@ -18,6 +18,10 @@ import {
   desktopUiNotificationsClient,
   isDesktopUiNotificationsAvailable,
 } from './ui-notifications';
+import { desktopUiLanguageClient, isDesktopUiLanguageAvailable } from './ui-language';
+import { desktopUiThemeClient, isDesktopUiThemeAvailable } from './ui-theme';
+import { desktopClipboardClient, isDesktopClipboardAvailable } from './clipboard';
+import { isDesktopFilesAvailable, resolveDesktopFilesBridge } from './files';
 
 function withWindow(
   value: Partial<Window> | undefined,
@@ -165,6 +169,82 @@ test('ui-notifications adapter prefers atelierRpc and falls back to legacy ateli
       const prefs = await desktopUiNotificationsClient.get();
       assert.equal(prefs?.volume, 33);
       assert.equal(legacyCalls, 1);
+    },
+  );
+});
+
+test('Phase 2 frontend adapters prefer atelierRpc, fall back to legacy bridges, and degrade in Web mode', async () => {
+  // Pure Web mode
+  await withWindow({}, async () => {
+    assert.equal(isDesktopUiLanguageAvailable(), false);
+    assert.equal(isDesktopUiThemeAvailable(), false);
+    assert.equal(isDesktopClipboardAvailable(), false);
+    assert.equal(isDesktopFilesAvailable(), false);
+    assert.equal(await desktopUiLanguageClient.get(), undefined);
+    assert.equal(await desktopUiThemeClient.get(), undefined);
+    assert.equal(await desktopClipboardClient.writeText('x'), false);
+    assert.equal(resolveDesktopFilesBridge(), undefined);
+  });
+
+  // Typed RPC mode
+  let clipboardText = '';
+  await withWindow(
+    {
+      atelierRpc: {
+        async invoke(method, input) {
+          if (method === 'uiLanguage.get') return 'en';
+          if (method === 'uiLanguage.set') return input;
+          if (method === 'uiTheme.get') return 'midnight';
+          if (method === 'uiTheme.set') return input;
+          if (method === 'clipboard.writeText') {
+            clipboardText = (input as { text: string }).text;
+            return undefined;
+          }
+          if (method === 'files.pickDirectory') return '/workspace/demo';
+          if (method === 'files.exportDiagnostics') return true;
+          throw new Error(`Unexpected method ${method}`);
+        },
+      },
+    },
+    async () => {
+      assert.equal(await desktopUiLanguageClient.get(), 'en');
+      assert.equal(await desktopUiLanguageClient.set('zh-CN'), 'zh-CN');
+      assert.equal(await desktopUiThemeClient.get(), 'midnight');
+      assert.equal(await desktopUiThemeClient.set('nordic'), 'nordic');
+      assert.equal(await desktopClipboardClient.writeText('copied'), true);
+      assert.equal(clipboardText, 'copied');
+      const files = resolveDesktopFilesBridge();
+      assert.ok(files);
+      assert.equal(await files.pickDirectory(), '/workspace/demo');
+      assert.equal(await files.exportDiagnostics(), true);
+    },
+  );
+
+  // Legacy-only fallback
+  let legacyClipboard = '';
+  await withWindow(
+    {
+      atelierUiLanguage: { get: async () => 'zh-CN', set: async (v) => v },
+      atelierUiTheme: { get: async () => 'parchment', set: async (v) => v },
+      atelierClipboard: {
+        writeText: async (text) => {
+          legacyClipboard = text;
+        },
+      },
+      atelierDesktopFiles: {
+        pickDirectory: async () => '/legacy',
+        saveArtifact: async () => true,
+        revealArtifact: async () => true,
+        revealGitFile: async () => true,
+        exportDiagnostics: async () => true,
+      },
+    },
+    async () => {
+      assert.equal(await desktopUiLanguageClient.get(), 'zh-CN');
+      assert.equal(await desktopUiThemeClient.get(), 'parchment');
+      assert.equal(await desktopClipboardClient.writeText('legacy-copy'), true);
+      assert.equal(legacyClipboard, 'legacy-copy');
+      assert.equal(await resolveDesktopFilesBridge()?.pickDirectory(), '/legacy');
     },
   );
 });

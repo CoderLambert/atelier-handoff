@@ -1,0 +1,151 @@
+/**
+ * @file 提供工作台原生文件对话框、交付物原子另存、本机定位与诊断导出服务。
+ * @implementation 下沉文件对话框、运行时下载、临时文件原子重命名与诊断快照写入逻辑，与 IPC 传输绑定解耦。
+ * @updated 2026-12-03T22:22:00-06:00
+ */
+import { randomUUID } from 'node:crypto';
+import { access, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join } from 'node:path';
+import { release } from 'node:os';
+import { app, dialog, shell, type BrowserWindow } from 'electron';
+import {
+  desktopGitFileLocationSchema,
+  type DesktopGitFile,
+} from '../../shared/desktop-files.js';
+import { desktopPairingHeader } from '../../shared/desktop-host.js';
+import { desktopT } from './i18n.mjs';
+
+export type NativeFileRuntimeConnection = { origin: string; pairing: string };
+
+export function createNativeFileActionsService() {
+  const copies = new Map<string, string>();
+
+  async function pickDirectory(
+    owner: BrowserWindow,
+    assertCurrentConnection: () => void,
+  ): Promise<string | null> {
+    const result = await dialog.showOpenDialog(owner, {
+      title: desktopT('host.files.chooseDirectory'),
+      buttonLabel: desktopT('host.files.chooseButton'),
+      properties: ['openDirectory'],
+    });
+    assertCurrentConnection();
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  }
+
+  async function saveArtifact(
+    owner: BrowserWindow,
+    runtime: NativeFileRuntimeConnection,
+    input: { id: string; name: string },
+    assertCurrentConnection: () => void,
+  ): Promise<boolean> {
+    const result = await dialog.showSaveDialog(owner, {
+      title: desktopT('host.files.saveArtifact'),
+      buttonLabel: desktopT('host.files.saveButton'),
+      defaultPath: input.name,
+      properties: ['showOverwriteConfirmation', 'createDirectory'],
+    });
+    if (result.canceled || !result.filePath) return false;
+    assertCurrentConnection();
+    const response = await fetch(new URL(`/api/artifacts/${input.id}/download`, runtime.origin), {
+      headers: { [desktopPairingHeader]: runtime.pairing },
+      signal: AbortSignal.timeout(10_000),
+      redirect: 'error',
+    });
+    if (!response.ok)
+      throw new Error(desktopT('host.files.readFailed'), { cause: `HTTP ${response.status}` });
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > 20 * 1024 * 1024) throw new Error(desktopT('host.files.tooLarge'));
+    const targetPath = result.filePath;
+    const staged = join(dirname(targetPath), `.atelier-save-${randomUUID()}`);
+    try {
+      await writeFile(staged, bytes, { flag: 'wx', mode: 0o600 });
+      assertCurrentConnection();
+      await rename(staged, targetPath);
+      copies.set(input.id, targetPath);
+      return true;
+    } catch (error) {
+      await rm(staged, { force: true }).catch(() => {});
+      if (error instanceof Error && 'code' in error)
+        throw new Error(desktopT('host.files.saveFailed'), { cause: error });
+      throw error;
+    }
+  }
+
+  async function revealArtifact(
+    id: string,
+    assertCurrentConnection: () => void,
+  ): Promise<boolean> {
+    const savedPath = copies.get(id);
+    if (!savedPath) return false;
+    try {
+      await access(savedPath);
+    } catch {
+      copies.delete(id);
+      return false;
+    }
+    assertCurrentConnection();
+    shell.showItemInFolder(savedPath);
+    return true;
+  }
+
+  async function revealGitFile(
+    runtime: NativeFileRuntimeConnection,
+    input: DesktopGitFile,
+    assertCurrentConnection: () => void,
+  ): Promise<boolean> {
+    const url = new URL(
+      `/api/projects/${input.projectId}/git/worktrees/${input.worktreeId}/file-location`,
+      runtime.origin,
+    );
+    url.searchParams.set('path', input.path);
+    const response = await fetch(url, {
+      headers: { [desktopPairingHeader]: runtime.pairing },
+      signal: AbortSignal.timeout(10_000),
+      redirect: 'error',
+    });
+    if (!response.ok) return false;
+    assertCurrentConnection();
+    const value: unknown = await response.json();
+    const { location } = desktopGitFileLocationSchema.parse(value);
+    if (!isAbsolute(location)) return false;
+    assertCurrentConnection();
+    shell.showItemInFolder(location);
+    return true;
+  }
+
+  async function exportDiagnostics(
+    owner: BrowserWindow,
+    assertCurrentConnection: () => void,
+  ): Promise<boolean> {
+    const result = await dialog.showSaveDialog(owner, {
+      title: desktopT('host.files.exportDiagnostics'),
+      buttonLabel: desktopT('host.files.exportButton'),
+      defaultPath: 'atelier-diagnostics.json',
+      properties: ['showOverwriteConfirmation', 'createDirectory'],
+    });
+    if (result.canceled || !result.filePath) return false;
+    assertCurrentConnection();
+    const info = {
+      formatVersion: 1,
+      applicationVersion: app.getVersion(),
+      electronVersion: process.versions.electron,
+      chromiumVersion: process.versions.chrome,
+      system: { platform: process.platform, architecture: process.arch, version: release() },
+      packaged: app.isPackaged,
+      runtime: 'connected',
+      timestamp: new Date().toISOString(),
+    };
+    await writeFile(result.filePath, JSON.stringify(info, null, 2) + '\n', { mode: 0o600 });
+    return true;
+  }
+
+  return {
+    pickDirectory,
+    saveArtifact,
+    revealArtifact,
+    revealGitFile,
+    exportDiagnostics,
+    reset: () => copies.clear(),
+  };
+}

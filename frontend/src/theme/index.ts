@@ -9,9 +9,12 @@ import {
   defaultUiTheme,
   resolveUiTheme,
   uiThemeSchema,
-  type DesktopUiThemeBridge,
   type UiTheme,
 } from '@shared/desktop-ui-theme';
+import {
+  desktopUiThemeClient,
+  isDesktopUiThemeAvailable,
+} from '@/desktop-rpc/ui-theme';
 
 export { allUiThemes, defaultUiTheme, resolveUiTheme, uiThemeSchema, type UiTheme };
 
@@ -19,11 +22,6 @@ export const uiThemeStorageKey = 'atelier.ui-theme.v1';
 
 let currentTheme: UiTheme = defaultUiTheme;
 const listeners = new Set<() => void>();
-
-function desktopBridge(): DesktopUiThemeBridge | undefined {
-  if (typeof window === 'undefined') return undefined;
-  return (window as Window & { atelierUiTheme?: DesktopUiThemeBridge }).atelierUiTheme;
-}
 
 async function withDeadline<T>(result: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -86,9 +84,8 @@ export function initializeUiThemeSync(): UiTheme {
 export async function initializeUiTheme(): Promise<UiTheme> {
   initializeUiThemeSync();
   try {
-    const desktop = desktopBridge();
-    if (desktop) {
-      const saved = resolveUiTheme(await withDeadline(desktop.get()));
+    if (isDesktopUiThemeAvailable()) {
+      const saved = resolveUiTheme(await withDeadline(desktopUiThemeClient.get()));
       if (saved && saved !== currentTheme) {
         currentTheme = saved;
         try {
@@ -119,9 +116,8 @@ export function setUiTheme(theme: UiTheme): void {
   // 异步持久化到桌面 profile
   void (async () => {
     try {
-      const desktop = desktopBridge();
-      if (desktop) {
-        await desktop.set(currentTheme);
+      if (isDesktopUiThemeAvailable()) {
+        await desktopUiThemeClient.set(currentTheme);
       }
     } catch {
       // 忽略持久化失败
