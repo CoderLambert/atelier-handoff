@@ -1,7 +1,7 @@
 /**
- * @file 判断当前运行能否续接已保存的 SDK 对话。
- * @implementation 以宿主确认的托管网关身份计算兼容键，并用消息锚点验证旧键及分叉来源。
- * @updated 2026-11-30T14:25:00+08:00
+ * @file 判断当前运行能否续接已保存的 SDK 对话及定位可恢复的已完成分支锚点。
+ * @implementation 以宿主确认的托管网关身份计算兼容键，用消息锚点验证旧键与分叉来源，并为中断后的原生 `/compact` 检索最近兼容已完成锚点。
+ * @updated 2026-12-05T02:18:00+08:00
  */
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { resolveRunScope, runScopeKey } from '#shared/run/scope.js';
@@ -116,6 +116,42 @@ function hasLegacyAnchor(
   }
 }
 
+function findCompatibleForkAnchor(
+  run: Run,
+  recovery: Recovery,
+  configKey: string,
+  managed: boolean,
+) {
+  for (let index = recovery.messages.length - 1; index >= 0; index -= 1) {
+    const message = recovery.messages[index];
+    const anchor = message?.forkAnchor;
+    if (!anchor) continue;
+    const anchorRun = recovery.runs.find(({ id }) => id === message.runId);
+    if (!anchorRun || anchorRun.status !== 'completed' || anchorRun.mode !== run.mode) continue;
+    if (
+      anchor.configKey &&
+      (anchor.configKey === configKey ||
+        legacyRunMatches(anchorRun, run, anchor.configKey, managed))
+    )
+      return anchor;
+  }
+  return undefined;
+}
+
+export function findLatestCompletedForkAnchor(snapshot: {
+  messages: readonly Message[];
+  runs: readonly Run[];
+}) {
+  for (let index = snapshot.messages.length - 1; index >= 0; index -= 1) {
+    const message = snapshot.messages[index];
+    const anchor = message?.forkAnchor;
+    if (!anchor) continue;
+    const anchorRun = snapshot.runs.find(({ id }) => id === message.runId);
+    if (anchorRun?.status === 'completed') return { anchor, run: anchorRun };
+  }
+  return undefined;
+}
+
 export function prepareSdkResume(store: ResumeStore, session: Session, run: Run) {
   const managed =
     managedLoopback(run) && run.config.gateway === process.env.ATELIER_MANAGED_GATEWAY;
@@ -127,6 +163,10 @@ export function prepareSdkResume(store: ResumeStore, session: Session, run: Run)
     const recovery = store.sessionSnapshots.readRecovery(session.id);
     if (canResume && hasLegacyAnchor(store, session, run, recovery, managed))
       return { configKey, resumeExisting: true };
-    return { configKey, resumeExisting: false, recovery };
+    const compactAnchor =
+      run.purpose === 'compact'
+        ? findCompatibleForkAnchor(run, recovery, configKey, managed)
+        : undefined;
+    return { configKey, resumeExisting: false, recovery, compactAnchor };
   });
 }

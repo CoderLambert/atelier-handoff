@@ -10,6 +10,7 @@ export * from '#server/infra/agent/side-chat-route.js';
 export * from './attachments.js';
 export * from './deletion.js';
 export * from './forks.js';
+export { forkSessionTranscriptInDirectory } from './fork-sdk.js';
 export * from './get-session-snapshot.js';
 export * from './side-chats.js';
 export * from './operations.js';

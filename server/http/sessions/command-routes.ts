@@ -1,7 +1,7 @@
 /**
  * @file 暴露桌面会话命令、上下文压缩及方案评审动作。
- * @implementation 提供 `/compact` 上下文压缩（支持活跃 SDK 原生压缩及中断/换模型后的历史摘要压缩）、版本化规划模式切换、修订读取及评审决定。
- * @updated 2026-12-05T01:46:00+08:00
+ * @implementation 提供 `/compact` 原生上下文压缩（直接续接活跃 SDK 或基于已完成锚点原生分支恢复）、版本化规划模式切换、修订读取及评审决定。
+ * @updated 2026-12-05T02:12:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -20,6 +20,7 @@ import {
 } from '#server/modules/runs/index.js';
 import { sessionMessageInput } from '#server/modules/runs/index.js';
 import { changeSessionPlanMode, requireSessionPlan } from '#server/modules/runs/index.js';
+import { findLatestCompletedForkAnchor } from '#server/infra/agent/sdk-resume.js';
 import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
@@ -49,14 +50,14 @@ export function createSessionCommandRoutes({
       res.setHeader('Cache-Control', 'no-store');
       const input = compactSessionInputSchema.parse(await body(req));
       const snapshot = store.sessionSnapshots.read(session.id);
-      const hasHistory =
-        Boolean(session.sdkSessionId && session.sdkConfigKey) ||
-        snapshot.messages.length > 0 ||
-        (session.inheritedMessages?.length ?? 0) > 0;
-      if (!hasHistory)
-        throw new AppError('COMPACT_UNAVAILABLE', '当前会话还没有可压缩的对话历史。', 409);
+      const directResumable = Boolean(session.sdkSessionId && session.sdkConfigKey);
+      const recoverable = directResumable ? undefined : findLatestCompletedForkAnchor(snapshot);
+      if (!directResumable && !recoverable)
+        throw new AppError('COMPACT_UNAVAILABLE', '当前会话还没有可压缩的原生上下文。', 409);
       const lastRun =
-        snapshot.runs.findLast((item) => item.status === 'completed') ?? snapshot.runs.at(-1);
+        recoverable?.run ??
+        snapshot.runs.findLast((item) => item.status === 'completed') ??
+        snapshot.runs.at(-1);
       const text = input.focus ? `/compact ${input.focus}` : '/compact';
       return json(
         res,

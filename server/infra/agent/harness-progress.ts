@@ -39,6 +39,23 @@ export {
   type ProgressSource,
 };
 
+export function createRunHarnessProgress(
+  run: RunIdentity,
+  native: boolean,
+): { progress: HarnessProgress; mode: ProgressMode } {
+  const configured = process.env.ATELIER_HARNESS_PROGRESS;
+  const mode: ProgressMode =
+    configured === 'pause-branch' || configured === 'feedback' || configured === 'observe'
+      ? configured
+      : native
+        ? 'feedback'
+        : 'observe';
+  return {
+    progress: new HarnessProgress(run, { mode, minRepeatCount: 3, minElapsedMs: 60_000 }),
+    mode,
+  };
+}
+
 export interface HarnessProgressOptions {
   mode?: ProgressMode;
   minRepeatCount?: number;

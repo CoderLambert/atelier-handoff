@@ -272,8 +272,8 @@ export const chat = {
     'Could not compact context. Try again.',
   ],
   'commands.compactUnavailable': [
-    '当前会话还没有可压缩的对话历史。',
-    'This session has no conversation history to compact yet.',
+    '当前会话还没有可压缩的原生上下文。',
+    'This session has no resumable native context to compact yet.',
   ],
   'commands.compactShort': ['压缩上下文', 'Compact'],
   'commands.compactShortHelp': [

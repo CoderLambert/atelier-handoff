@@ -20,6 +20,15 @@ export const sessionForkRequestSchema = z.object({
 });
 export type SessionForkRequest = z.infer<typeof sessionForkRequestSchema>;
 
+export const sameDirectoryForkRequestSchema = z.object({
+  projectPath: directory,
+  directory,
+  sourceSessionId: z.uuid(),
+  upToMessageId: z.uuid(),
+  title: z.string().trim().min(1),
+});
+export type SameDirectoryForkRequest = z.infer<typeof sameDirectoryForkRequestSchema>;
+
 export const sessionForkJobSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('fork'),

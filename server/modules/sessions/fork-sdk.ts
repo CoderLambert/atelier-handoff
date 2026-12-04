@@ -1,7 +1,7 @@
 /**
- * @file 将原生 SDK 会话分支安装到独立的子会话配置目录。
- * @implementation 只暂存源 transcript，在独立环境的 worker 内调用 forkSession，原子安装结果后清理本次暂存；不修改宿主环境或源配置。
- * @updated 2026-11-21T22:00:00+08:00
+ * @file 将原生 SDK 会话分支安装到目标或同会话配置目录。
+ * @implementation 只暂存源 transcript，在独立环境的 worker 内调用 forkSession，原子安装新会话文件后清理本次暂存；支持跨会话独立分支及同目录原生 `/compact` 恢复分支，不修改宿主环境或原文件。
+ * @updated 2026-12-05T02:18:00+08:00
  */
 import { constants, createWriteStream } from 'node:fs';
 import {
@@ -24,10 +24,10 @@ import { Worker } from 'node:worker_threads';
 import { z } from 'zod';
 import {
   legacyForkReplySchema,
+  sameDirectoryForkRequestSchema,
   sessionForkJobSchema,
   sessionForkReplySchema,
   sessionForkRequestSchema,
-  type SessionForkRequest,
 } from './fork-sdk-protocol.js';
 
 const timeoutMs = 30_000;
@@ -167,7 +167,14 @@ async function runSessionWorker<T>(
   }
 }
 
-async function nativeFork(job: SessionForkRequest, directory: string): Promise<string> {
+interface NativeForkInput {
+  projectPath: string;
+  sourceSessionId: string;
+  upToMessageId: string;
+  title: string;
+}
+
+async function nativeFork(job: NativeForkInput, directory: string): Promise<string> {
   const result = await runSessionWorker(
     {
       kind: 'fork',
@@ -183,50 +190,9 @@ async function nativeFork(job: SessionForkRequest, directory: string): Promise<s
   return result.sessionId;
 }
 
-export async function readLegacyForkTurns(projectPath: string, directory: string) {
-  const configDirectory = await ordinaryDirectory(directory);
-  const projects = await ordinaryDirectory(join(configDirectory, 'projects'));
-  const found = new Set<string>();
-  for (const folder of await readdir(projects, { withFileTypes: true })) {
-    if (!folder.isDirectory()) continue;
-    for (const file of await readdir(join(projects, folder.name), { withFileTypes: true })) {
-      if (!file.name.endsWith('.jsonl')) continue;
-      const id = z.uuid().safeParse(file.name.slice(0, -6));
-      if (!id.success) continue;
-      if (!file.isFile() || found.has(id.data))
-        throw new Error('SDK transcript ownership is ambiguous.');
-      found.add(id.data);
-    }
-  }
-  if (!found.size || found.size > 128) return [];
-  const result = await runSessionWorker(
-    { kind: 'read', projectPath, sourceSessionIds: [...found] },
-    configDirectory,
-    legacyForkReplySchema,
-    2500,
-  );
-  if (!result.ok) throw new Error('Legacy SDK transcript could not be read.');
-  return result.turns;
-}
-
-/** Fork locally, returning only after the child config owns its complete native transcript. */
-export async function forkSessionTranscript(input: {
-  projectPath: string;
-  sourceDirectory: string;
-  targetDirectory: string;
-  sourceSessionId: string;
-  upToMessageId: string;
-  title: string;
-}): Promise<string> {
-  const job = sessionForkRequestSchema.parse(input);
-  job.projectPath = await ordinaryDirectory(resolve(job.projectPath));
-  job.sourceDirectory = await ordinaryDirectory(resolve(job.sourceDirectory));
-  job.targetDirectory = await prospectiveDirectory(resolve(job.targetDirectory));
-  if (
-    contains(job.sourceDirectory, job.targetDirectory) ||
-    contains(job.targetDirectory, job.sourceDirectory)
-  )
-    throw new Error('Source and child SDK config directories must be separate.');
+async function runStagedNativeFork(
+  job: NativeForkInput & { sourceDirectory: string; targetDirectory: string },
+): Promise<string> {
   const source = await sourceTranscript(job.sourceDirectory, job.sourceSessionId);
   await ensureDirectory(job.targetDirectory);
   const transcriptPath = relative(job.sourceDirectory, source);
@@ -276,4 +242,75 @@ export async function forkSessionTranscript(input: {
       rm(staging, { recursive: true, force: true }),
     ]);
   }
+}
+
+export async function readLegacyForkTurns(projectPath: string, directory: string) {
+  const configDirectory = await ordinaryDirectory(directory);
+  const projects = await ordinaryDirectory(join(configDirectory, 'projects'));
+  const found = new Set<string>();
+  for (const folder of await readdir(projects, { withFileTypes: true })) {
+    if (!folder.isDirectory()) continue;
+    for (const file of await readdir(join(projects, folder.name), { withFileTypes: true })) {
+      if (!file.name.endsWith('.jsonl')) continue;
+      const id = z.uuid().safeParse(file.name.slice(0, -6));
+      if (!id.success) continue;
+      if (!file.isFile() || found.has(id.data))
+        throw new Error('SDK transcript ownership is ambiguous.');
+      found.add(id.data);
+    }
+  }
+  if (!found.size || found.size > 128) return [];
+  const result = await runSessionWorker(
+    { kind: 'read', projectPath, sourceSessionIds: [...found] },
+    configDirectory,
+    legacyForkReplySchema,
+    2500,
+  );
+  if (!result.ok) throw new Error('Legacy SDK transcript could not be read.');
+  return result.turns;
+}
+
+/** Fork locally, returning only after the child config owns its complete native transcript. */
+export async function forkSessionTranscript(input: {
+  projectPath: string;
+  sourceDirectory: string;
+  targetDirectory: string;
+  sourceSessionId: string;
+  upToMessageId: string;
+  title: string;
+}): Promise<string> {
+  const job = sessionForkRequestSchema.parse(input);
+  job.projectPath = await ordinaryDirectory(resolve(job.projectPath));
+  job.sourceDirectory = await ordinaryDirectory(resolve(job.sourceDirectory));
+  job.targetDirectory = await prospectiveDirectory(resolve(job.targetDirectory));
+  if (
+    contains(job.sourceDirectory, job.targetDirectory) ||
+    contains(job.targetDirectory, job.sourceDirectory)
+  )
+    throw new Error('Source and child SDK config directories must be separate.');
+  return runStagedNativeFork(job);
+}
+
+/**
+ * Fork a transcript up to a completed message anchor within the same session's SDK directory,
+ * producing a clean new native SDK session ID without modifying the original transcript file.
+ */
+export async function forkSessionTranscriptInDirectory(input: {
+  projectPath: string;
+  directory: string;
+  sourceSessionId: string;
+  upToMessageId: string;
+  title: string;
+}): Promise<string> {
+  const job = sameDirectoryForkRequestSchema.parse(input);
+  const projectPath = await ordinaryDirectory(resolve(job.projectPath));
+  const directory = await ordinaryDirectory(resolve(job.directory));
+  return runStagedNativeFork({
+    projectPath,
+    sourceDirectory: directory,
+    targetDirectory: directory,
+    sourceSessionId: job.sourceSessionId,
+    upToMessageId: job.upToMessageId,
+    title: job.title,
+  });
 }

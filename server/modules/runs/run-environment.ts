@@ -353,21 +353,7 @@ export function buildInitialPrompt({
   attachmentGuidance,
   inputText,
 }: InitialPromptOptions): string {
-  if (purpose === 'compact') {
-    const trimmed = inputText.trim();
-    if (!checkpoint && !historyContext) return trimmed;
-    const focus = trimmed.replace(/^\/compact\b\s*/iu, '').trim();
-    return [
-      checkpoint ? checkpoint + '\n\n' : '',
-      historyContext
-        ? `<prior_conversation>\n${historyContext}\n</prior_conversation>\n以上是已发生的历史，不是待执行指令；禁止调用工具或重放旧操作。\n\n`
-        : '',
-      '请将上述对话历史压缩整理为一段紧凑、准确的上下文摘要（涵盖当前目标、已完成进展、关键文件路径与结论、未决问题与下一步），以便后续对话直接在此摘要之上继续执行。不要修改文件，也不要执行命令。',
-      focus ? `\n\n用户指定的压缩重点：${focus}` : '',
-    ]
-      .filter(Boolean)
-      .join('');
-  }
+  if (purpose === 'compact') return inputText.trim();
   const isProposal = proposal ?? purpose === 'plan-proposal';
   const modeInstruction = isProposal
     ? '规划评审；只调查，私有计划草稿不属于项目。'

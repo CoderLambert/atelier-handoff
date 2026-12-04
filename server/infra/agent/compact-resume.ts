@@ -1,0 +1,149 @@
+/**
+ * @file 解析运行前的原生 SDK 续接状态、恢复上下文，并为中断后的 `/compact` 从已完成锚点派生干净分支。
+ * @implementation 普通运行沿用既有续接判断与恢复摘要；`/compact` 严格走 Claude CLI 原生压缩：优先直接续接，中断失去 sdkConfigKey 时通过注入的原生 forkSession 能力从最后已完成消息锚点切出干净 transcript，无可用原生上下文时以 COMPACT_UNAVAILABLE 拒绝。
+ * @updated 2026-12-05T02:16:00+08:00
+ */
+import { randomUUID } from 'node:crypto';
+import { AppError, type Run, type Session } from '#shared/types.js';
+import { prepareRunSdkResume } from '#server/modules/runs/plan/proposal-sdk.js';
+import type { Store } from '#server/store.js';
+import { recentConversationContext, sessionRecoveryContext } from './session-checkpoint.js';
+
+export type CompactForkTranscript = (input: {
+  projectPath: string;
+  directory: string;
+  sourceSessionId: string;
+  upToMessageId: string;
+  title: string;
+}) => Promise<string>;
+
+export function saveCompletedRunAnchors({
+  store,
+  run,
+  sdkSessionId,
+  configKey,
+  promptMessageId,
+  assistantId,
+  assistantAnchor,
+}: {
+  store: Store;
+  run: Run;
+  sdkSessionId: string;
+  configKey: string;
+  promptMessageId?: string;
+  assistantId: string;
+  assistantAnchor?: string;
+}) {
+  const saveAnchor = (id: string, messageId: string) =>
+    store.update('messages', id, { forkAnchor: { sdkSessionId, messageId, configKey } });
+  if (promptMessageId && run.purpose !== 'compact') saveAnchor(promptMessageId, promptMessageId);
+  if (assistantAnchor && store.get('messages', assistantId).text.trim())
+    saveAnchor(assistantId, assistantAnchor);
+}
+
+export async function resolveRunSdkResume({
+  store,
+  session,
+  run,
+  proposal,
+  workingDirectory,
+  sdkDirectory,
+  forkTranscript,
+}: {
+  store: Store;
+  session: Session;
+  run: Run;
+  proposal: boolean;
+  workingDirectory: string;
+  sdkDirectory: string;
+  forkTranscript?: CompactForkTranscript;
+}) {
+  const prepared = prepareRunSdkResume(store, session, run);
+  if (run.purpose !== 'compact') {
+    const inherited = session.inheritedMessages ?? [];
+    const checkpoint = prepared.recovery
+      ? sessionRecoveryContext(run, prepared.recovery, inherited)
+      : '';
+    const historyContext = prepared.recovery
+      ? recentConversationContext(
+          run,
+          prepared.recovery.messages,
+          inherited,
+          prepared.recovery.runs,
+        )
+      : '';
+    if (!proposal && session.sdkSessionId && !prepared.resumeExisting)
+      store.event(run.id, session.id, 'sdk.context_restarted', {
+        reason: '本轮权限、模型或扩展范围变化，保留应用历史并新建 SDK 上下文。',
+      });
+    return {
+      configKey: prepared.configKey,
+      resumeExisting: prepared.resumeExisting,
+      recovery: prepared.recovery,
+      checkpoint,
+      historyContext,
+      sdkSessionId: (prepared.resumeExisting && session.sdkSessionId) || randomUUID(),
+      startupError: undefined as AppError | undefined,
+    };
+  }
+  if (prepared.resumeExisting && session.sdkSessionId) {
+    return {
+      configKey: prepared.configKey,
+      resumeExisting: true,
+      recovery: undefined,
+      checkpoint: '',
+      historyContext: '',
+      sdkSessionId: session.sdkSessionId,
+      startupError: undefined as AppError | undefined,
+    };
+  }
+  const anchor = prepared.compactAnchor;
+  if (!anchor || !forkTranscript) {
+    return {
+      configKey: prepared.configKey,
+      resumeExisting: false,
+      recovery: undefined,
+      checkpoint: '',
+      historyContext: '',
+      sdkSessionId: randomUUID(),
+      startupError: new AppError('COMPACT_UNAVAILABLE', '当前会话没有可压缩的原生上下文。', 409),
+    };
+  }
+  try {
+    const forkedSessionId = await forkTranscript({
+      projectPath: workingDirectory,
+      directory: sdkDirectory,
+      sourceSessionId: anchor.sdkSessionId,
+      upToMessageId: anchor.messageId,
+      title: session.title.trim() || 'Compact recovery',
+    });
+    store.event(run.id, session.id, 'sdk.notice', {
+      type: 'compact_fork_recovered',
+      sourceSessionId: anchor.sdkSessionId,
+      forkedSessionId,
+    });
+    return {
+      configKey: prepared.configKey,
+      resumeExisting: true,
+      recovery: undefined,
+      checkpoint: '',
+      historyContext: '',
+      sdkSessionId: forkedSessionId,
+      startupError: undefined as AppError | undefined,
+    };
+  } catch {
+    return {
+      configKey: prepared.configKey,
+      resumeExisting: false,
+      recovery: undefined,
+      checkpoint: '',
+      historyContext: '',
+      sdkSessionId: randomUUID(),
+      startupError: new AppError(
+        'COMPACT_UNAVAILABLE',
+        '无法从原生会话记录恢复上下文，无法执行 /compact。',
+        409,
+      ),
+    };
+  }
+}

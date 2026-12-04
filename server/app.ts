@@ -18,17 +18,18 @@ import { createRequestHandler } from './http/request-handler.js';
 import { buildRuntimeRoutes } from './http/runtime-routes.js';
 import { createRuntimeHttpServer } from './http/server.js';
 import { validateTerminalUpgrade } from './http/terminal/upgrade.js';
-import { MessageQueue } from './modules/runs/message-queue.js';
-import { CommitAnalysisSessions } from './modules/git/commit-analysis-sessions.js';
-import { DevelopmentWorktrees } from './modules/git/development-worktrees.js';
-import { createProjectService } from './modules/projects/service.js';
-import { createRunControls } from './modules/runs/controls.js';
+import { MessageQueue, createRunControls } from './modules/runs/index.js';
 import { createExecutionSlots } from './modules/runs/execution-slots.js';
-import { createSessionAttachments } from './modules/sessions/attachments.js';
-import { createGetSessionSnapshot } from './modules/sessions/get-session-snapshot.js';
-import { createSessionLifecycle } from './modules/sessions/lifecycle.js';
-import { createSchedulesRuntime } from './modules/schedules/index.js';
-import { createSessionOperations } from './modules/sessions/operations.js';
+import { CommitAnalysisSessions, DevelopmentWorktrees } from './modules/git/index.js';
+import { createProjectService } from './modules/projects/service.js';
+import {
+  SessionForks,
+  createGetSessionSnapshot,
+  createSessionAttachments,
+  createSessionLifecycle,
+  createSessionOperations,
+  forkSessionTranscriptInDirectory,
+} from './modules/sessions/index.js';
 import { createSkillScope } from './modules/skills/scope.js';
 import { TerminalManager } from './modules/terminal/manager.js';
 import { registerTerminalTransport } from './modules/terminal/transport.js';
@@ -40,7 +41,7 @@ import { createSessionDeletionRuntime } from './runtime/session-deletion-runtime
 import { createMessageRuntime } from './runtime/message-runtime.js';
 import { createTelegramRuntime } from './runtime/telegram-runtime.js';
 import type { CreateAppOptions } from './runtime/types.js';
-import { SessionForks } from './modules/sessions/forks.js';
+import { createSchedulesRuntime } from './modules/schedules/index.js';
 import { SkillInheritance } from './infra/skills/inheritance.js';
 import { Store } from './store.js';
 import { getPlatformCapabilities } from './infra/platform/capabilities.js';
@@ -106,13 +107,13 @@ export async function createApp(options: CreateAppOptions) {
       mcpSessions,
       browserAccess,
       verifyWorkspace,
-      (id) => {
-        if (hasPending(id)) wakeQueue();
-      },
+      (id) => (hasPending(id) ? wakeQueue() : undefined),
       options.rtkBinary
         ? { binary: options.rtkBinary, enabled: (id) => rtkSettings.enabled(id) }
         : undefined,
       schedulesRuntime.mcpHost,
+      undefined,
+      forkSessionTranscriptInDirectory,
     );
   const csrfToken = randomBytes(32).toString('hex');
   const gateway = createRuntimeGateway(store, runner, nativeExecution, options.magpie);

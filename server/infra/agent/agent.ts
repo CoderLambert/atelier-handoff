@@ -24,10 +24,14 @@ import {
   nativeWorkTools,
   projectInstructionContext,
 } from './native-harness.js';
-import { HarnessProgress, type ProgressSignal } from './harness-progress.js';
+import { createRunHarnessProgress, type ProgressSignal } from './harness-progress.js';
 import { redactSecrets } from '../tools/secret-redaction.js';
-import { recentConversationContext, sessionRecoveryContext } from './session-checkpoint.js';
-import { PlanProposalSdk, prepareRunSdkResume } from '#server/modules/runs/plan/proposal-sdk.js';
+import { PlanProposalSdk } from '#server/modules/runs/plan/proposal-sdk.js';
+import {
+  resolveRunSdkResume,
+  saveCompletedRunAnchors,
+  type CompactForkTranscript,
+} from './compact-resume.js';
 import { buildRunSdkToolOptions } from '#server/modules/runs/sdk/tool-options.js';
 import { RequestTiming } from './request-timing.js';
 import { NativeBashTasks } from './native-bash.js';
@@ -114,6 +118,7 @@ export class AgentRunner implements Runner {
     private readonly rtk?: { binary: string; enabled(projectId: string): boolean },
     private readonly schedules?: RunMcpToolHost['schedules'],
     private readonly runtimeAdapter: AgentRuntimeAdapter = defaultAgentRuntimeAdapter,
+    private readonly forkTranscript?: CompactForkTranscript,
   ) {}
   start(
     run: Run,
@@ -260,35 +265,25 @@ export class AgentRunner implements Runner {
       if (rtk) this.store.update('tools', id, { rtk });
     };
     const modelId = resolveModelTarget(run.config).upstreamModelId;
-    const { configKey, resumeExisting, recovery } = prepareRunSdkResume(this.store, session, run);
+    const resume = await resolveRunSdkResume({
+      store: this.store,
+      session,
+      run,
+      proposal: Boolean(proposal),
+      workingDirectory,
+      sdkDirectory,
+      forkTranscript: this.forkTranscript,
+    });
+    const { configKey, resumeExisting, checkpoint, historyContext, sdkSessionId } = resume;
+    const recovery = resume.recovery;
     const requestTiming = new RequestTiming();
-    const inherited = session.inheritedMessages ?? [];
-    const checkpoint = recovery ? sessionRecoveryContext(run, recovery, inherited) : '';
-    const historyContext = recovery
-      ? recentConversationContext(run, recovery.messages, inherited, recovery.runs)
-      : '';
-    if (!proposal && session.sdkSessionId && !resumeExisting)
-      this.store.event(run.id, session.id, 'sdk.context_restarted', {
-        reason: '本轮权限、模型或扩展范围变化，保留应用历史并新建 SDK 上下文。',
-      });
     let connection: AgentRuntimeConnection | undefined;
     const processOwner = createRunProcessOwner({
       native,
       abortController: live.cancellation,
       event: (type, payload) => this.store.event(run.id, session.id, type, payload),
     });
-    const progressMode = process.env.ATELIER_HARNESS_PROGRESS;
-    const mode =
-      progressMode === 'pause-branch' || progressMode === 'feedback' || progressMode === 'observe'
-        ? progressMode
-        : native
-          ? 'feedback'
-          : 'observe';
-    const progress = new HarnessProgress(run, {
-      mode,
-      minRepeatCount: 3,
-      minElapsedMs: 60_000,
-    });
+    const { progress, mode } = createRunHarnessProgress(run, native);
     const notices = new Map<string, ProgressSignal>();
     const reconcile = new Set<string>();
     const feedbackFor = (id: string): string | undefined => {
@@ -318,7 +313,6 @@ export class AgentRunner implements Runner {
     const toolWork = new Map<Promise<unknown>, string | undefined>();
     const delegate =
       !workspaceFree && !assistant && !proposal && process.env.ATELIER_DISABLE_SUBAGENTS !== '1';
-    const sdkSessionId = (resumeExisting && session.sdkSessionId) || randomUUID();
     const acceptance = new RunAcceptanceStop(
       run,
       this.store,
@@ -506,6 +500,7 @@ export class AgentRunner implements Runner {
       ...localTools(['write_file', 'edit_file', 'delete_file', 'run_command']),
     ];
     try {
+      if (resume.startupError) throw resume.startupError;
       signal.throwIfAborted();
       if (run.workspacePath) await this.verifyWorkspace?.(run);
       await resolveProjectPath(workingDirectory, '', { directory: true });
@@ -755,24 +750,27 @@ export class AgentRunner implements Runner {
         !proposal &&
         turn.wasInitialized &&
         (!finalResult || (native && (live.reason || cleanupUncertain || bash?.hasDeferredReceipt)))
-      ) {
-        const reset = { sdkCostTotal: undefined, sdkConfigKey: undefined };
-        this.store.update('sessions', session.id, reset);
-      }
+      )
+        this.store.update('sessions', session.id, {
+          sdkCostTotal: undefined,
+          sdkConfigKey: undefined,
+        });
       const { status, reason, error } = resolveRunOutcome({
         cleanupUncertain,
         cancelReason: live.reason,
         hasFinalResult: Boolean(finalResult),
         failure,
       });
-      if (!proposal && status === 'completed' && finalResult?.subtype === 'success') {
-        const sdkSessionId = finalResult.session_id;
-        const saveAnchor = (id: string, messageId: string) =>
-          this.store.update('messages', id, { forkAnchor: { sdkSessionId, messageId, configKey } });
-        if (promptMessageId) saveAnchor(promptMessageId, promptMessageId);
-        if (assistantAnchor && this.store.get('messages', assistantId).text.trim())
-          saveAnchor(assistantId, assistantAnchor);
-      }
+      if (!proposal && status === 'completed' && finalResult?.subtype === 'success')
+        saveCompletedRunAnchors({
+          store: this.store,
+          run,
+          sdkSessionId: finalResult.session_id,
+          configKey,
+          promptMessageId,
+          assistantId,
+          assistantAnchor,
+        });
       this.store.transaction(() => {
         this.store.update('runs', run.id, {
           ...ledger.finalizeRun(finalResult),

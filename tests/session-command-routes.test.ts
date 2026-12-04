@@ -552,10 +552,16 @@ test(
     const directory = join(root, 'project');
     await mkdir(directory);
     let requestCount = 0;
-    let holdSecondTurnResolve: (() => void) | undefined;
-    const holdSecondTurnStarted = new Promise<void>((resolve) => {
-      holdSecondTurnResolve = resolve;
+    const sentPayloads: string[] = [];
+    let holdToolResolve: (() => void) | undefined;
+    let holdToolStarted = new Promise<void>((resolve) => {
+      holdToolResolve = resolve;
     });
+    const resetHoldTool = () => {
+      holdToolStarted = new Promise<void>((resolve) => {
+        holdToolResolve = resolve;
+      });
+    };
     const gateway = createServer(async (req, res) => {
       if (req.method !== 'POST' || !req.url?.startsWith('/v1/messages')) {
         res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
@@ -569,16 +575,17 @@ test(
       };
       const model = body.model ?? 'ark-code-latest';
       requestCount++;
+      const all = JSON.stringify(body.messages ?? []);
+      sentPayloads.push(all);
       if (requestCount === 1) {
         sendModelReply(res, model, 'Initial answer.');
         return;
       }
-      const all = JSON.stringify(body.messages ?? []);
-      if (all.includes('STOP_ME_AFTER_TOOL') && !all.includes('<prior_conversation>')) {
+      if (all.includes('STOP_ME_AFTER_TOOL')) {
         sendModelReply(res, model, [
-          { name: 'Bash', id: 'toolu_wait', input: { command: 'sleep 20' } },
+          { name: 'Bash', id: `toolu_wait_${requestCount}`, input: { command: 'sleep 20' } },
         ]);
-        holdSecondTurnResolve?.();
+        holdToolResolve?.();
         return;
       }
       sendModelReply(res, model, 'Compacted summary of earlier turns.');
@@ -702,6 +709,7 @@ test(
     assert.equal(compactDetail.run.contextUsage?.windowTokens, 200_000);
 
     // 4. Stopping a run mid-flight after 1 assistant turn preserves partial usage & turn count
+    const preStopSdkSessionId = app.store.get('sessions', session.id).sdkSessionId;
     const stopRes = await fetch(`${base}/api/sessions/${session.id}/messages`, {
       method: 'POST',
       headers,
@@ -715,7 +723,7 @@ test(
     });
     assert.equal(stopRes.status, 202);
     const { run: stopRun } = runReceipt.parse(await stopRes.json());
-    await holdSecondTurnStarted;
+    await holdToolStarted;
     await delay(200);
     await fetch(`${base}/api/runs/${stopRun.id}/stop`, {
       method: 'POST',
@@ -730,7 +738,7 @@ test(
     const partial = stopDetail.events.find((event) => event.type === 'sdk.partial_summary');
     assert.equal(partial?.payload.turns, 1);
 
-    // 5. /compact still works immediately after a stopped/interrupted run (sdkConfigKey cleared)
+    // 5. /compact after a stopped run recovers via native SDK forkSession and runs native /compact
     assert.equal(app.store.get('sessions', session.id).sdkConfigKey, undefined);
     const postStopCompactRes = await fetch(`${base}/api/sessions/${session.id}/commands/compact`, {
       method: 'POST',
@@ -742,8 +750,70 @@ test(
     const postStopCompactDetail = await waitRun(postStopCompactRun.id);
     assert.equal(postStopCompactDetail.run.status, 'completed');
     assert.ok(
-      app.store.get('sessions', session.id).sdkConfigKey,
-      'compacting an interrupted session re-establishes a fresh resumable SDK context',
+      postStopCompactDetail.events.some(
+        (event) => event.type === 'sdk.notice' && event.payload.type === 'compact_fork_recovered',
+      ),
+      'interrupted session /compact forks cleanly from last completed native anchor',
     );
+    assert.ok(
+      postStopCompactDetail.events.some((event) => event.type === 'sdk.compacted'),
+      'post-stop /compact executes native SDK compaction and emits sdk.compacted',
+    );
+    assert.ok(
+      !sentPayloads.some((payload) => payload.includes('<prior_conversation>')),
+      'native /compact never injects improvised <prior_conversation> prompt',
+    );
+    const recoveredSession = app.store.get('sessions', session.id);
+    assert.ok(recoveredSession.sdkConfigKey);
+    assert.notEqual(recoveredSession.sdkSessionId, preStopSdkSessionId);
+
+    // 6. Session whose very first turn was interrupted (no completed anchor) rejects /compact with 409
+    const unfinishedSession = app.store.put('sessions', {
+      id: randomUUID(),
+      projectId: project.id,
+      title: 'UnfinishedFirstTurn',
+      status: 'active',
+      sdkSessionId: null,
+      draft: emptyDraft(),
+      createdAt: now(),
+      updatedAt: now(),
+    });
+    app.store.projectSessionRefs.attach(
+      project.id,
+      unfinishedSession.id,
+      unfinishedSession.createdAt,
+    );
+    resetHoldTool();
+    const firstInterruptRes = await fetch(`${base}/api/sessions/${unfinishedSession.id}/messages`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        text: 'STOP_ME_AFTER_TOOL',
+        mode: 'edit',
+        executionPreference: 'native-v1',
+        model: 'ark-code-latest',
+        idempotencyKey: randomUUID(),
+      }),
+    });
+    assert.equal(firstInterruptRes.status, 202);
+    const { run: firstInterruptRun } = runReceipt.parse(await firstInterruptRes.json());
+    await holdToolStarted;
+    await delay(200);
+    await fetch(`${base}/api/runs/${firstInterruptRun.id}/stop`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({}),
+    });
+    const firstInterruptDetail = await waitRun(firstInterruptRun.id);
+    assert.equal(firstInterruptDetail.run.status, 'stopped');
+    const unavailableCompact = await fetch(
+      `${base}/api/sessions/${unfinishedSession.id}/commands/compact`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({}),
+      },
+    );
+    assert.equal(unavailableCompact.status, 409);
   },
 );
