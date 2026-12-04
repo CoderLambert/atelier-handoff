@@ -52,7 +52,10 @@ test('v21 upgrades a v19 database without rewriting existing records and reopens
   const upgraded = new Store(root);
   let id: string;
   try {
-    assert.equal(upgraded.db.prepare('PRAGMA user_version').get()?.user_version, LATEST_SCHEMA_VERSION);
+    assert.equal(
+      upgraded.db.prepare('PRAGMA user_version').get()?.user_version,
+      LATEST_SCHEMA_VERSION,
+    );
     assert.deepEqual(upgraded.get('projects', project.id), project);
     assert.deepEqual(upgraded.repos.telegram.listTracked('111', 10), []);
     id = upgraded.repos.telegram.admit(input(1)).id;

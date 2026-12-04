@@ -17,7 +17,7 @@ import {
   shouldNotifyScheduledRun,
   shouldTriggerScriptCallback,
 } from '../server/modules/schedules/scheduler.js';
-import { handleScheduleTaskAction } from '../desktop/channels/schedule-commands.mjs';
+import { handleScheduleTaskAction } from '../desktop/channels/telegram/schedule-commands.mjs';
 import { createSchedulesRuntime } from '../server/modules/schedules/index.js';
 import { createScheduleTelegramAlertQueue } from '../server/modules/schedules/telegram-alerts.js';
 import { Store } from '../server/store.js';
@@ -85,7 +85,10 @@ test('on_change notification and script callback predicates behave deterministic
   assert.equal(shouldTriggerScriptCallback('on_error', false, 'err', null), true);
   assert.equal(shouldTriggerScriptCallback('on_change', true, 'same', false), false);
   assert.equal(shouldTriggerScriptCallback('on_change', true, 'new', true), true);
-  assert.equal(shouldTriggerScriptCallback('on_attention', true, 'ATTENTION: new issue', false), true);
+  assert.equal(
+    shouldTriggerScriptCallback('on_attention', true, 'ATTENTION: new issue', false),
+    true,
+  );
   assert.equal(shouldTriggerScriptCallback('always', true, 'ok', false), true);
 });
 
@@ -109,7 +112,11 @@ test('scheduler runs script tasks without creating sessions, tracks outputChange
     });
     const runtime = createSchedulesRuntime({
       store,
-      agents: { requireReady: () => { throw new Error('unused'); } },
+      agents: {
+        requireReady: () => {
+          throw new Error('unused');
+        },
+      },
       nativeExecution: true,
       sameSessionRunning: () => false,
       isShuttingDown: () => false,
@@ -242,7 +249,11 @@ test('Telegram alert queue routes to task-specified notifyTelegramChatId and sup
     const alertQueue = createScheduleTelegramAlertQueue(store);
     const runtime = createSchedulesRuntime({
       store,
-      agents: { requireReady: () => { throw new Error('unused'); } },
+      agents: {
+        requireReady: () => {
+          throw new Error('unused');
+        },
+      },
       nativeExecution: true,
       sameSessionRunning: () => false,
       isShuttingDown: () => false,
@@ -259,7 +270,9 @@ test('Telegram alert queue routes to task-specified notifyTelegramChatId and sup
     });
 
     const scheduler = runtime.attach({
-      createSession: async () => { throw new Error('unused'); },
+      createSession: async () => {
+        throw new Error('unused');
+      },
       createRun: async () => ({ run: null, queued: null }) as never,
       onTelegramNotify: (n) => {
         alertQueue.enqueue(n);
@@ -285,15 +298,27 @@ test('Telegram alert queue routes to task-specified notifyTelegramChatId and sup
         runtime.service.update(id, patch),
     };
 
-    const listMenu = await handleScheduleTaskAction(commandStore, { kind: 'list', offset: 0 }, async () => null);
+    const listMenu = await handleScheduleTaskAction(
+      commandStore,
+      { kind: 'list', offset: 0 },
+      async () => null,
+    );
     assert.ok(listMenu.replyText.includes('定时任务菜单'));
     assert.equal(listMenu.taskButtons?.length, 1);
 
-    const detail = await handleScheduleTaskAction(commandStore, { kind: 'view', taskId: task.id }, async () => null);
+    const detail = await handleScheduleTaskAction(
+      commandStore,
+      { kind: 'view', taskId: task.id },
+      async () => null,
+    );
     assert.ok(detail.replyText.includes('open: #42'));
     assert.ok(detail.replyText.includes('退出码：0'));
 
-    const toggled = await handleScheduleTaskAction(commandStore, { kind: 'toggle', taskId: task.id }, async () => null);
+    const toggled = await handleScheduleTaskAction(
+      commandStore,
+      { kind: 'toggle', taskId: task.id },
+      async () => null,
+    );
     assert.ok(toggled.replyText.includes('已暂停'));
     assert.equal(runtime.service.get(task.id).status, 'paused');
 

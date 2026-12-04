@@ -12,9 +12,22 @@ import {
   type ChannelSessionTarget,
 } from '../../shared/channels.js';
 import type { ChannelSessionTranslation } from './runtime-error.mjs';
-import { buildHomeMenu, handleMenuAction, type MenuCommandStore } from './menu-commands.mjs';
-import { handleScheduleTaskAction, type ScheduleCommandStore } from './schedule-commands.mjs';
-import type { InboundMessage, MenuButton, ProjectButton, ProjectChoice, TaskButton } from './types.mjs';
+import {
+  buildHomeMenu,
+  handleMenuAction,
+  type MenuCommandStore,
+} from './telegram/menu-commands.mjs';
+import {
+  handleScheduleTaskAction,
+  type ScheduleCommandStore,
+} from './telegram/schedule-commands.mjs';
+import type {
+  InboundMessage,
+  MenuButton,
+  ProjectButton,
+  ProjectChoice,
+  TaskButton,
+} from './types.mjs';
 
 export interface SessionRouterStore extends ScheduleCommandStore, MenuCommandStore {
   listChannelProjects?(): Promise<{ id: string; name: string }[]>;
@@ -34,7 +47,17 @@ export interface SessionRunHooks {
   triggerRebuild?(channel: ChannelId, chatId: string): Promise<string>;
 }
 
-const localCommands = ['/menu', '/projects', '/sessions', '/tasks', '/status', '/new', '/stop', '/rebuild', '/git'] as const;
+const localCommands = [
+  '/menu',
+  '/projects',
+  '/sessions',
+  '/tasks',
+  '/status',
+  '/new',
+  '/stop',
+  '/rebuild',
+  '/git',
+] as const;
 type LocalCommand = (typeof localCommands)[number];
 const projectPageSize = 8;
 

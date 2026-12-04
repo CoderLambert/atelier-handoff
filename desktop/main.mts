@@ -63,13 +63,13 @@ import { ChannelSecretStore } from './channels/secret-store.mjs';
 import { createDesktopCredentialStore } from './host/credential-store.mjs';
 import { ChannelConfigStore } from './channels/config-store.mjs';
 import { ChannelManager } from './channels/channel-manager.mjs';
-import { buildAlertActionButtons } from './channels/schedule-commands.mjs';
-import { TelegramAdapter } from './channels/telegram/telegram-adapter.mjs';
+import { buildAlertActionButtons } from './channels/telegram/schedule-commands.mjs';
+import { TelegramAdapter } from './channels/telegram/adapter.mjs';
 import { bindChannelsIpc } from './channels/channels-ipc.mjs';
 import { ChannelServerClient } from './channels/server-client.mjs';
 import { PairingGuard } from './channels/pairing-guard.mjs';
 import { SessionRouter } from './channels/session-router.mjs';
-import { TelegramMobileApprovals } from './channels/mobile-approvals.mjs';
+import { TelegramMobileApprovals } from './channels/telegram/mobile-approvals.mjs';
 import { createRemoteRebuildController, isAtelierSourceDir } from './channels/remote-rebuild.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));

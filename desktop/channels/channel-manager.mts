@@ -15,7 +15,7 @@ import {
   type ChannelTestResult,
 } from '../../shared/channels.js';
 import type { ChannelConfigStore } from './config-store.mjs';
-import type { TelegramMobileApprovals } from './mobile-approvals.mjs';
+import type { TelegramMobileApprovals } from './telegram/mobile-approvals.mjs';
 import type { PairingGuard, PairingRequestedListener } from './pairing-guard.mjs';
 import type { ChannelSecretStore } from './secret-store.mjs';
 import { describeChannelError, type ChannelSessionTranslation } from './runtime-error.mjs';

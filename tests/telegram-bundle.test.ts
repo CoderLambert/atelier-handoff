@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { TelegramAdapter } from '../desktop/channels/telegram/telegram-adapter.mjs';
+import { TelegramAdapter } from '../desktop/channels/telegram/adapter.mjs';
 
 test('bundled Telegram adapter probes, polls, sends and stops with standard Fetch', async () => {
   const temporary = await mkdtemp(join(tmpdir(), 'atelier-telegram-bundle-'));
@@ -81,7 +81,7 @@ test('bundled Telegram adapter probes, polls, sends and stops with standard Fetc
       stdin: {
         resolveDir: root,
         contents: [
-          'import { TelegramAdapter } from "./desktop/channels/telegram/telegram-adapter.mts";',
+          'import { TelegramAdapter } from "./desktop/channels/telegram/adapter.mts";',
           'export async function fetchBot(apiRoot) {',
           '  const bot = new TelegramAdapter({ apiRoot, fetch, translate: key => key });',
           '  const tested = await bot.testConnection("0:fixture");',

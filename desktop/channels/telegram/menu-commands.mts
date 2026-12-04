@@ -9,9 +9,9 @@ import type {
   ChannelId,
   ChannelSessionMapping,
   ChannelSessionTarget,
-} from '../../shared/channels.js';
-import type { Draft, ReasoningEffort } from '../../shared/types.js';
-import type { MenuButton } from './types.mjs';
+} from '../../../shared/channels.js';
+import type { Draft, ReasoningEffort } from '../../../shared/types.js';
+import type { MenuButton } from '../types.mjs';
 
 export interface MenuCommandStore {
   getChannelSession(channel: ChannelId, chatId: string): Promise<ChannelSessionMapping | null>;
@@ -36,8 +36,16 @@ export interface MenuCommandStore {
     sessionId: string,
     limit?: number,
   ): Promise<Array<{ role: string; text: string; createdAt?: string }>>;
-  listAvailableModels?(): Promise<{ current: string; models: Array<{ id: string; label: string }> }>;
-  getSessionDraft?(sessionId: string): Promise<Pick<Draft, 'model' | 'effort' | 'mode' | 'executionPreference' | 'approvalMode'> | null>;
+  listAvailableModels?(): Promise<{
+    current: string;
+    models: Array<{ id: string; label: string }>;
+  }>;
+  getSessionDraft?(
+    sessionId: string,
+  ): Promise<Pick<
+    Draft,
+    'model' | 'effort' | 'mode' | 'executionPreference' | 'approvalMode'
+  > | null>;
   updateSessionConfig?(
     sessionId: string,
     patch: { model?: string; effort?: ReasoningEffort | null },
@@ -119,7 +127,12 @@ export async function handleMenuAction(
   // 1. 会话与项目
   if (action === 'am:cat:session') {
     const mapping = await store.getChannelSession(channel, chatId);
-    const scope = mapping?.targetKind === 'project' ? `项目会话 (${mapping.atelierSessionId.slice(0, 8)})` : mapping ? `独立会话 (${mapping.atelierSessionId.slice(0, 8)})` : '未绑定会话';
+    const scope =
+      mapping?.targetKind === 'project'
+        ? `项目会话 (${mapping.atelierSessionId.slice(0, 8)})`
+        : mapping
+          ? `独立会话 (${mapping.atelierSessionId.slice(0, 8)})`
+          : '未绑定会话';
     return {
       replyText: `**💬 会话与项目**\n当前绑定：\`${scope}\``,
       menuButtons: [
@@ -140,7 +153,12 @@ export async function handleMenuAction(
     const text = context.onNewSession ? await context.onNewSession() : '无法新建会话。';
     return {
       replyText: text,
-      menuButtons: [[{ label: '⬅️ 会话与项目', data: 'am:cat:session' }, { label: '🏠 主菜单', data: 'am:home' }]],
+      menuButtons: [
+        [
+          { label: '⬅️ 会话与项目', data: 'am:cat:session' },
+          { label: '🏠 主菜单', data: 'am:home' },
+        ],
+      ],
     };
   }
 
@@ -152,20 +170,31 @@ export async function handleMenuAction(
     if (sessions.length === 0) {
       return {
         replyText: '当前范围内暂无可切换的活跃会话。',
-        menuButtons: [[{ label: '✨ 新建会话', data: 'am:new' }, { label: '⬅️ 返回', data: 'am:cat:session' }]],
+        menuButtons: [
+          [
+            { label: '✨ 新建会话', data: 'am:new' },
+            { label: '⬅️ 返回', data: 'am:cat:session' },
+          ],
+        ],
       };
     }
     const page = sessions.slice(offset, offset + PAGE_SIZE);
     const rows: MenuButton[][] = page.map((s) => {
       const currentMark = mapping?.atelierSessionId === s.id ? '● ' : '';
-      return [{ label: `${currentMark}${clip(s.title || s.id.slice(0, 8), 32)}`, data: `am:sel:${s.id}` }];
+      return [
+        { label: `${currentMark}${clip(s.title || s.id.slice(0, 8), 32)}`, data: `am:sel:${s.id}` },
+      ];
     });
     const nav: MenuButton[] = [];
-    if (offset > 0) nav.push({ label: '⬅️ 上一页', data: `am:sess:${Math.max(0, offset - PAGE_SIZE)}` });
+    if (offset > 0)
+      nav.push({ label: '⬅️ 上一页', data: `am:sess:${Math.max(0, offset - PAGE_SIZE)}` });
     if (offset + PAGE_SIZE < sessions.length)
       nav.push({ label: '下一页 ➡️', data: `am:sess:${offset + PAGE_SIZE}` });
     if (nav.length) rows.push(nav);
-    rows.push([{ label: '⬅️ 返回', data: 'am:cat:session' }, { label: '🏠 主菜单', data: 'am:home' }]);
+    rows.push([
+      { label: '⬅️ 返回', data: 'am:cat:session' },
+      { label: '🏠 主菜单', data: 'am:home' },
+    ]);
     return {
       replyText: `**📜 历史会话列表**（共 ${sessions.length} 个，点击切换）：`,
       menuButtons: rows,
@@ -197,7 +226,10 @@ export async function handleMenuAction(
       replyText: `✅ 已切换到会话 \`${updated.atelierSessionId.slice(0, 8)}\`，现在发消息将直接续聊该会话。`,
       menuButtons: [
         [{ label: '💬 查看最近上下文', data: 'am:ctx' }],
-        [{ label: '⬅️ 历史会话', data: 'am:sess:0' }, { label: '🏠 主菜单', data: 'am:home' }],
+        [
+          { label: '⬅️ 历史会话', data: 'am:sess:0' },
+          { label: '🏠 主菜单', data: 'am:home' },
+        ],
       ],
     };
   }
@@ -215,7 +247,12 @@ export async function handleMenuAction(
     if (recent.length === 0) {
       return {
         replyText: `会话 \`${mapping.atelierSessionId.slice(0, 8)}\` 暂无历史消息。`,
-        menuButtons: [[{ label: '⬅️ 返回', data: 'am:cat:session' }, { label: '🏠 主菜单', data: 'am:home' }]],
+        menuButtons: [
+          [
+            { label: '⬅️ 返回', data: 'am:cat:session' },
+            { label: '🏠 主菜单', data: 'am:home' },
+          ],
+        ],
       };
     }
     const lines = recent.map((m) => {
@@ -223,13 +260,28 @@ export async function handleMenuAction(
       return `${role}：${clip(m.text, 180)}`;
     });
     return {
-      replyText: [`**💬 最近上下文**（\`${mapping.atelierSessionId.slice(0, 8)}\`）`, '', ...lines].join('\n'),
-      menuButtons: [[{ label: '⬅️ 会话与项目', data: 'am:cat:session' }, { label: '🏠 主菜单', data: 'am:home' }]],
+      replyText: [
+        `**💬 最近上下文**（\`${mapping.atelierSessionId.slice(0, 8)}\`）`,
+        '',
+        ...lines,
+      ].join('\n'),
+      menuButtons: [
+        [
+          { label: '⬅️ 会话与项目', data: 'am:cat:session' },
+          { label: '🏠 主菜单', data: 'am:home' },
+        ],
+      ],
     };
   }
 
   // 2. 模型与权限
-  if (action === 'am:cat:config' || action.startsWith('am:ap:') || action.startsWith('am:sync:') || action.startsWith('am:eset:') || action.startsWith('am:xset:')) {
+  if (
+    action === 'am:cat:config' ||
+    action.startsWith('am:ap:') ||
+    action.startsWith('am:sync:') ||
+    action.startsWith('am:eset:') ||
+    action.startsWith('am:xset:')
+  ) {
     if (action.startsWith('am:ap:')) {
       const enabled = action === 'am:ap:1';
       await store.setMobileApproval?.({ channel, chatId, bindingId, enabled });
@@ -239,7 +291,12 @@ export async function handleMenuAction(
     } else if (action.startsWith('am:eset:')) {
       const raw = action.slice('am:eset:'.length);
       const effort: ReasoningEffort | null =
-        raw === 'off' || raw === 'low' || raw === 'medium' || raw === 'high' || raw === 'xhigh' || raw === 'max'
+        raw === 'off' ||
+        raw === 'low' ||
+        raw === 'medium' ||
+        raw === 'high' ||
+        raw === 'xhigh' ||
+        raw === 'max'
           ? raw
           : null;
       const mapping = await store.getChannelSession(channel, chatId);
@@ -276,7 +333,8 @@ export async function handleMenuAction(
     const mirrorSync = binding?.mirrorDesktopReplies !== false;
     const activeModel = sessionDraft?.model || modelInfo.current || '默认';
     const effort = sessionDraft?.effort ?? 'default';
-    const modeLabel = mapping?.targetKind === 'project' ? MODE_LABELS[mapping.executionMode] : '独立对话';
+    const modeLabel =
+      mapping?.targetKind === 'project' ? MODE_LABELS[mapping.executionMode] : '独立对话';
 
     return {
       replyText: [
@@ -294,10 +352,16 @@ export async function handleMenuAction(
         ],
         [
           { label: '🔐 执行模式', data: 'am:mode' },
-          { label: mobileApproval ? '📱 手机审批：开' : '📱 手机审批：关', data: mobileApproval ? 'am:ap:0' : 'am:ap:1' },
+          {
+            label: mobileApproval ? '📱 手机审批：开' : '📱 手机审批：关',
+            data: mobileApproval ? 'am:ap:0' : 'am:ap:1',
+          },
         ],
         [
-          { label: mirrorSync ? '🔄 桌面同步：开' : '🔄 桌面同步：关', data: mirrorSync ? 'am:sync:0' : 'am:sync:1' },
+          {
+            label: mirrorSync ? '🔄 桌面同步：开' : '🔄 桌面同步：关',
+            data: mirrorSync ? 'am:sync:0' : 'am:sync:1',
+          },
           { label: '⬅️ 返回主菜单', data: 'am:home' },
         ],
       ],
@@ -326,11 +390,15 @@ export async function handleMenuAction(
       return [{ label: `${mark}${clip(m.label, 34)}`, data: `am:mset:${globalIdx}` }];
     });
     const nav: MenuButton[] = [];
-    if (offset > 0) nav.push({ label: '⬅️ 上一页', data: `am:mdl:${Math.max(0, offset - PAGE_SIZE)}` });
+    if (offset > 0)
+      nav.push({ label: '⬅️ 上一页', data: `am:mdl:${Math.max(0, offset - PAGE_SIZE)}` });
     if (offset + PAGE_SIZE < models.length)
       nav.push({ label: '下一页 ➡️', data: `am:mdl:${offset + PAGE_SIZE}` });
     if (nav.length) rows.push(nav);
-    rows.push([{ label: '⬅️ 返回', data: 'am:cat:config' }, { label: '🏠 主菜单', data: 'am:home' }]);
+    rows.push([
+      { label: '⬅️ 返回', data: 'am:cat:config' },
+      { label: '🏠 主菜单', data: 'am:home' },
+    ]);
     return {
       replyText: `**🤖 选择模型**（当前：\`${current || '默认'}\`，共 ${models.length} 个）：`,
       menuButtons: rows,
@@ -357,7 +425,12 @@ export async function handleMenuAction(
     await store.updateSessionConfig?.(mapping.atelierSessionId, { model: picked.id });
     return {
       replyText: `✅ 已将当前会话模型切换为 \`${picked.id}\`（桌面端同步生效）。`,
-      menuButtons: [[{ label: '⬅️ 模型与权限', data: 'am:cat:config' }, { label: '🏠 主菜单', data: 'am:home' }]],
+      menuButtons: [
+        [
+          { label: '⬅️ 模型与权限', data: 'am:cat:config' },
+          { label: '🏠 主菜单', data: 'am:home' },
+        ],
+      ],
     };
   }
 
@@ -385,8 +458,14 @@ export async function handleMenuAction(
     const mapping = await store.getChannelSession(channel, chatId);
     if (mapping?.targetKind !== 'project') {
       return {
-        replyText: '当前为独立对话模式，请先通过「会话与项目 → 切换项目」绑定具体项目后再调整执行模式。',
-        menuButtons: [[{ label: '📂 切换项目', data: 'at:l:0' }, { label: '⬅️ 返回', data: 'am:cat:config' }]],
+        replyText:
+          '当前为独立对话模式，请先通过「会话与项目 → 切换项目」绑定具体项目后再调整执行模式。',
+        menuButtons: [
+          [
+            { label: '📂 切换项目', data: 'at:l:0' },
+            { label: '⬅️ 返回', data: 'am:cat:config' },
+          ],
+        ],
       };
     }
     return {
@@ -408,7 +487,8 @@ export async function handleMenuAction(
   // 3. 研发与运维
   if (action === 'am:cat:ops') {
     return {
-      replyText: '**🛠️ 研发与运维**\n可查看当前绑定项目的 Git 改动、导出完整 Diff、快捷 AI 提交，或远程编译重启桌面端：',
+      replyText:
+        '**🛠️ 研发与运维**\n可查看当前绑定项目的 Git 改动、导出完整 Diff、快捷 AI 提交，或远程编译重启桌面端：',
       menuButtons: [
         [
           { label: '📊 Git 状态', data: 'am:git:st' },
@@ -429,7 +509,12 @@ export async function handleMenuAction(
       : '当前运行模式未启用远程编译重启。';
     return {
       replyText: text,
-      menuButtons: [[{ label: '⬅️ 研发与运维', data: 'am:cat:ops' }, { label: '🏠 主菜单', data: 'am:home' }]],
+      menuButtons: [
+        [
+          { label: '⬅️ 研发与运维', data: 'am:cat:ops' },
+          { label: '🏠 主菜单', data: 'am:home' },
+        ],
+      ],
     };
   }
 
@@ -438,7 +523,12 @@ export async function handleMenuAction(
     if (mapping?.targetKind !== 'project' || !mapping.projectId) {
       return {
         replyText: '当前未绑定具体项目，请先在「会话与项目」中选择一个 Git 项目。',
-        menuButtons: [[{ label: '📂 切换项目', data: 'at:l:0' }, { label: '🏠 主菜单', data: 'am:home' }]],
+        menuButtons: [
+          [
+            { label: '📂 切换项目', data: 'at:l:0' },
+            { label: '🏠 主菜单', data: 'am:home' },
+          ],
+        ],
       };
     }
     const projectId = mapping.projectId;
@@ -466,7 +556,10 @@ export async function handleMenuAction(
             { label: '📄 导出 Diff', data: 'am:git:diff' },
             { label: '✨ 快捷 AI 提交', data: 'am:git:ci' },
           ],
-          [{ label: '⬅️ 研发与运维', data: 'am:cat:ops' }, { label: '🏠 主菜单', data: 'am:home' }],
+          [
+            { label: '⬅️ 研发与运维', data: 'am:cat:ops' },
+            { label: '🏠 主菜单', data: 'am:home' },
+          ],
         ],
       };
     }
@@ -492,7 +585,12 @@ export async function handleMenuAction(
           content: combined,
           caption: '工作区最新 Git Diff',
         },
-        menuButtons: [[{ label: '⬅️ 研发与运维', data: 'am:cat:ops' }, { label: '🏠 主菜单', data: 'am:home' }]],
+        menuButtons: [
+          [
+            { label: '⬅️ 研发与运维', data: 'am:cat:ops' },
+            { label: '🏠 主菜单', data: 'am:home' },
+          ],
+        ],
       };
     }
     if (action === 'am:git:ci') {
@@ -501,7 +599,12 @@ export async function handleMenuAction(
       const subject = result?.commit?.subject ?? result?.message ?? '已完成提交。';
       return {
         replyText: `✅ 快捷 AI 提交完成：${oid}${subject}`,
-        menuButtons: [[{ label: '📊 查看 Git 状态', data: 'am:git:st' }, { label: '🏠 主菜单', data: 'am:home' }]],
+        menuButtons: [
+          [
+            { label: '📊 查看 Git 状态', data: 'am:git:st' },
+            { label: '🏠 主菜单', data: 'am:home' },
+          ],
+        ],
       };
     }
   }

@@ -3,9 +3,9 @@
  * @implementation 转发脱敏卡片并将按钮裁决提交给运行时，身份和请求版本由原有路由与审批服务校验。
  * @updated 2026-11-29T04:48:00+08:00
  */
-import { ChannelRuntimeError, type ChannelSessionTranslation } from './runtime-error.mjs';
-import type { ChannelServerClient } from './server-client.mjs';
-import type { ChannelAdapter, InboundMessage } from './types.mjs';
+import { ChannelRuntimeError, type ChannelSessionTranslation } from '../runtime-error.mjs';
+import type { ChannelServerClient } from '../server-client.mjs';
+import type { ChannelAdapter, InboundMessage } from '../types.mjs';
 
 export class TelegramMobileApprovals {
   constructor(

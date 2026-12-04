@@ -3,8 +3,8 @@
  * @implementation 支持分页浏览全部 AI/脚本定时任务、查看最新输出/退出码、立即执行、暂停/恢复、查看历史以及一键切换到目标项目通过 Bot 对话修改任务。
  * @updated 2026-12-02T22:45:00-06:00
  */
-import type { ScheduledTask, ScheduledTaskRun } from '../../shared/schedules.js';
-import type { TaskButton, TaskChoice } from './types.mjs';
+import type { ScheduledTask, ScheduledTaskRun } from '../../../shared/schedules.js';
+import type { TaskButton, TaskChoice } from '../types.mjs';
 
 export interface ScheduleCommandStore {
   listSchedules?(): Promise<ScheduledTask[]>;
@@ -40,7 +40,9 @@ function formatRunBrief(run: ScheduledTaskRun | undefined): string {
     dispatched: '⏳ 执行中',
     skipped: '⏭ 已跳过',
   };
-  const parts = [`状态：${statusMap[run.status]}（${run.createdAt.slice(0, 19).replace('T', ' ')}）`];
+  const parts = [
+    `状态：${statusMap[run.status]}（${run.createdAt.slice(0, 19).replace('T', ' ')}）`,
+  ];
   if (run.exitCode !== null) parts.push(`退出码：${run.exitCode}`);
   if (run.durationMs !== null) {
     parts.push(
@@ -113,7 +115,10 @@ export async function handleScheduleTaskAction(
     const page = tasks.slice(offset, offset + TASK_PAGE_SIZE);
     const rows: TaskButton[][] = page.map((task) => [
       {
-        label: `${statusIcon(task.status)} ${kindTag(task.executorKind)} ${task.title}`.slice(0, 60),
+        label: `${statusIcon(task.status)} ${kindTag(task.executorKind)} ${task.title}`.slice(
+          0,
+          60,
+        ),
         action: { kind: 'view', taskId: task.id },
       },
     ]);
@@ -201,7 +206,13 @@ export async function handleScheduleTaskAction(
       `📜 「${task.title}」最近 ${runs.length} 次运行记录：`,
       ...runs.map((run, idx) => {
         const icon =
-          run.status === 'completed' ? '✅' : run.status === 'failed' ? '❌' : run.status === 'skipped' ? '⏭' : '⏳';
+          run.status === 'completed'
+            ? '✅'
+            : run.status === 'failed'
+              ? '❌'
+              : run.status === 'skipped'
+                ? '⏭'
+                : '⏳';
         const code = run.exitCode !== null ? ` · exit ${run.exitCode}` : '';
         const diff =
           run.outputChanged !== null ? (run.outputChanged ? ' · 有变化' : ' · 无变化') : '';

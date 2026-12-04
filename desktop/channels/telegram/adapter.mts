@@ -15,7 +15,7 @@ import type { ChannelServerClient } from '../server-client.mjs';
 import { ChannelRuntimeError } from '../runtime-error.mjs';
 import { parseSlashCommand } from '../session-router.mjs';
 import { runTelegramPolling } from './durable-polling.mjs';
-import { runTelegramDelivery } from '../telegram-delivery.mjs';
+import { runTelegramDelivery } from './delivery.mjs';
 import {
   Bot,
   GrammyError,
@@ -68,7 +68,10 @@ interface TelegramClientOptions {
       mimeType: string;
       model?: string;
     }): Promise<{ text: string; model: string }>;
-    getChannelSession?(channel: 'telegram', chatId: string): Promise<{ atelierSessionId: string } | null>;
+    getChannelSession?(
+      channel: 'telegram',
+      chatId: string,
+    ): Promise<{ atelierSessionId: string } | null>;
     uploadSessionAttachment?(
       sessionId: string,
       name: string,
@@ -186,7 +189,10 @@ export class TelegramAdapter implements ChannelAdapter {
   private bot: Bot | undefined;
   private pollingPromise: Promise<void> | undefined;
   private pollAbort?: AbortController;
-  private readonly typingTimers = new Map<string, { timer: ReturnType<typeof setInterval>; expiresAt: number }>();
+  private readonly typingTimers = new Map<
+    string,
+    { timer: ReturnType<typeof setInterval>; expiresAt: number }
+  >();
   private deliveryPromise?: Promise<void>;
   private identity?: TelegramTransport;
   private transition: Promise<void> = Promise.resolve();
@@ -356,7 +362,14 @@ export class TelegramAdapter implements ChannelAdapter {
       };
       const command = parseSlashCommand(text);
       const updateId = ctx.update.update_id;
-      if (lifecycle && !projectAction && !approvalAction && !taskAction && !menuAction && !command) {
+      if (
+        lifecycle &&
+        !projectAction &&
+        !approvalAction &&
+        !taskAction &&
+        !menuAction &&
+        !command
+      ) {
         const envelope = telegramEnvelopeSchema.parse({
           updateId,
           chatId: inbound.chatId,
@@ -415,7 +428,8 @@ export class TelegramAdapter implements ChannelAdapter {
       const res = await this.client.fetch(url);
       if (!res.ok) throw new Error(`下载 Telegram 文件失败（HTTP ${res.status}）。`);
       const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length > maxBytes) throw new Error(`文件体积超过 ${Math.round(maxBytes / 1_000_000)}MB 限制。`);
+      if (buf.length > maxBytes)
+        throw new Error(`文件体积超过 ${Math.round(maxBytes / 1_000_000)}MB 限制。`);
       return buf;
     };
 
@@ -446,12 +460,20 @@ export class TelegramAdapter implements ChannelAdapter {
       }
 
       // Multimodal: Photo / Document -> upload to bound session attachment + dispatch caption
-      if ((msg.photo?.length || msg.document) && isOwnerPrivate && lifecycle?.uploadSessionAttachment && lifecycle?.getChannelSession) {
+      if (
+        (msg.photo?.length || msg.document) &&
+        isOwnerPrivate &&
+        lifecycle?.uploadSessionAttachment &&
+        lifecycle?.getChannelSession
+      ) {
         const chatIdStr = String(chat.id);
         try {
           const mapping = await lifecycle.getChannelSession('telegram', chatIdStr);
           if (!mapping) {
-            await this.send(chatIdStr, '⚠️ 当前未绑定会话，请先通过 /menu 绑定项目或会话后再发送图片/文件。');
+            await this.send(
+              chatIdStr,
+              '⚠️ 当前未绑定会话，请先通过 /menu 绑定项目或会话后再发送图片/文件。',
+            );
             return;
           }
           const largestPhoto = msg.photo?.at(-1);
