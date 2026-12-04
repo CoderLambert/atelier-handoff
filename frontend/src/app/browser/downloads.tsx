@@ -8,13 +8,10 @@ import { ArrowLeft, Check, CircleAlert, Download, File, FolderOpen } from 'lucid
 import {
   browserDownloadPreviewMaxBytes,
   browserDownloadPreviewMime,
-  type DesktopBrowserAction,
   type DesktopBrowserBridge,
   type DesktopBrowserDownload,
   type DesktopBrowserState,
 } from '@shared/desktop-browser';
-import type { browser } from '@shared/i18n/catalogs/browser';
-import type { UiLocale } from '@shared/i18n/locale';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -26,48 +23,19 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { cn } from '@/components/ui/utils';
-import { getTranslator, translateError, useUiTranslation } from '@/i18n';
-import { formatBytes } from '@/utils/format';
+import { translateError, useUiTranslation } from '@/i18n';
 import { BrowserDownloadPreview, type BrowserDownloadPreviewState } from './download-preview';
 
-type DownloadAction = Extract<
-  DesktopBrowserAction,
-  'reveal-download' | 'cancel-download' | 'open-download-directory' | 'open-download'
->;
-type DownloadNotice =
-  | { kind: 'finished'; downloads: DesktopBrowserDownload[] }
-  | { kind: 'command'; action: Exclude<DownloadAction, 'cancel-download'> };
-const statusKeys = {
-  progressing: 'downloads.status.progressing',
-  completed: 'downloads.status.completed',
-  cancelled: 'downloads.status.cancelled',
-  interrupted: 'downloads.status.interrupted',
-} as const satisfies Record<DesktopBrowserDownload['status'], keyof typeof browser>;
-const commandNoticeKeys = {
-  'reveal-download': 'downloads.revealed',
-  'open-download': 'downloads.openRequested',
-  'open-download-directory': 'downloads.directoryOpened',
-} as const satisfies Record<Exclude<DownloadAction, 'cancel-download'>, keyof typeof browser>;
-
-function downloadBytes(bytes: number, locale: UiLocale) {
-  return formatBytes(bytes, locale, true);
-}
-
-function downloadName(download: DesktopBrowserDownload) {
-  return download.path.split(/[\\/]/).at(-1) || download.filename;
-}
-
-function downloadProgress(download: DesktopBrowserDownload, locale: UiLocale) {
-  const t = getTranslator('browser');
-  const received = downloadBytes(download.receivedBytes, locale);
-  if (download.totalBytes <= 0) return t('downloads.progressUnknown', { received });
-  const percent = Math.min(100, Math.floor((download.receivedBytes / download.totalBytes) * 100));
-  return t('downloads.progress', {
-    percent: (percent / 100).toLocaleString(locale, { style: 'percent', maximumFractionDigits: 0 }),
-    received,
-    total: downloadBytes(download.totalBytes, locale),
-  });
-}
+import {
+  commandNoticeKeys,
+  downloadBytes,
+  downloadName,
+  downloadProgress,
+  focusPreviewBack,
+  statusKeys,
+  type DownloadAction,
+  type DownloadNotice,
+} from './downloads-helpers';
 
 function DownloadPath({ path }: { path: string }) {
   const { t } = useUiTranslation('browser');
@@ -83,10 +51,6 @@ function DownloadPath({ path }: { path: string }) {
       </p>
     </details>
   );
-}
-
-function focusPreviewBack(button: HTMLButtonElement | null) {
-  button?.focus();
 }
 
 export function BrowserDownloads({

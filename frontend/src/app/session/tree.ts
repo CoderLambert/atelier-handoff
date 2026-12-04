@@ -5,38 +5,14 @@
  */
 import type { Project, RunStatus, Session } from '@shared/types';
 
-export interface SessionNode {
-  session: Session;
-  children: SessionNode[];
-  latestActivity: string;
-  priorVersion: boolean;
-}
+import {
+  STATUS_BUCKET_ORDER,
+  type SessionFilterCriteria,
+  type SessionNode,
+  type SessionStatusBucket,
+} from './types';
 
-export interface SessionFilterCriteria {
-  readonly running?: boolean;
-  readonly unread?: boolean;
-  readonly scheduled?: boolean;
-  readonly archivedOnly?: boolean;
-  readonly activeSessionIds?: ReadonlySet<string>;
-  readonly runStatusBySession?: ReadonlyMap<string, RunStatus>;
-  readonly unseenOutcomes?: Readonly<Record<string, RunStatus | undefined>>;
-  readonly selectedSessionId?: string;
-}
-
-export type SessionStatusBucket = RunStatus | 'idle' | 'archived';
-
-const STATUS_BUCKET_ORDER: readonly SessionStatusBucket[] = [
-  'awaiting_permission',
-  'running',
-  'queued',
-  'stopping',
-  'failed',
-  'interrupted',
-  'stopped',
-  'completed',
-  'idle',
-  'archived',
-];
+export type { SessionFilterCriteria, SessionNode, SessionStatusBucket };
 
 function hasStructuredFilter(criteria?: SessionFilterCriteria): boolean {
   if (!criteria) return false;
