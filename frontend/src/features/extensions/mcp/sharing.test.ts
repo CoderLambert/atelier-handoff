@@ -15,9 +15,9 @@ import {
   invalidateExtensionPickers,
   pickerCatalogItems,
   type McpExtension,
-} from './api';
-import { mcpChatOptions } from './mcp-sharing';
-import { choices, chooseExtension, selectionReason, triggerAt } from './picker-model';
+} from '../api';
+import { mcpChatOptions } from './sharing';
+import { choices, chooseExtension, selectionReason, triggerAt } from '../picker/model';
 
 const shared = {
   id: 'shared-docs',

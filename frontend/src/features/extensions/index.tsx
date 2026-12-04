@@ -16,7 +16,7 @@ import { useUiTranslation } from '@/i18n';
 import { globalSkillScope, kinds, type StartInstalledSkill, type StartSkill } from './api';
 import { ExtensionCatalog } from './catalog';
 import { ExtensionKindIcon } from './components';
-import { GlobalSkillInheritance } from './inheritance-settings';
+import { GlobalSkillInheritance } from './inheritance/settings';
 import { LegacySkillCopy } from './legacy-skill-copy';
 import { RtkHookSettings } from './rtk-settings';
 import './extensions.css';

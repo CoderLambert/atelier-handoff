@@ -28,11 +28,11 @@ import {
   useTestMcpExtension,
   type McpExtension,
   type TestResult,
-} from './api';
-import { extensionDetail } from './api';
-import { ActionButton, ErrorMessage, FeatureDialog, Field } from './components';
-import { mcpChatOptions } from './mcp-sharing';
-import { parseExtensionPayload, parseJsonStringArray } from './validation';
+} from '../api';
+import { extensionDetail } from '../api';
+import { ActionButton, ErrorMessage, FeatureDialog, Field } from '../components';
+import { mcpChatOptions } from './sharing';
+import { parseExtensionPayload, parseJsonStringArray } from '../validation';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 

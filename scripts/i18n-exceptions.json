@@ -25,7 +25,7 @@
     "reason": "历史消息中缺少客户端名称时显示应用品牌"
   },
   {
-    "file": "frontend/src/features/extensions/mcp-extension-form.tsx",
+    "file": "frontend/src/features/extensions/mcp/extension-form.tsx",
     "fingerprint": "9e9d9d4bdf068e5c2369",
     "reason": "URL 协议格式的技术占位符"
   },
@@ -40,12 +40,12 @@
     "reason": "扩展版本号的技术标识前缀"
   },
   {
-    "file": "frontend/src/features/extensions/tool-bindings.tsx",
+    "file": "frontend/src/features/extensions/tool-bindings/tool-bindings.tsx",
     "fingerprint": "0c62407ad61d1c0ae717",
     "reason": "工具配置中的机器标识示例"
   },
   {
-    "file": "frontend/src/features/extensions/tool-bindings.tsx",
+    "file": "frontend/src/features/extensions/tool-bindings/tool-bindings.tsx",
     "fingerprint": "21759a15e8585ed4aeaa",
     "reason": "工具配置中的 URL 模板示例"
   },

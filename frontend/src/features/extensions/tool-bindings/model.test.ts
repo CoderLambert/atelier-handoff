@@ -1,11 +1,16 @@
+/**
+ * @file 验证 Skill 工具绑定模型校验与 MCP 授权状态边界测试。
+ * @implementation 覆盖绑定唯一性、类型切换清理、HTTPS 模板校验与 MCP 连接权限判定用例。
+ * @updated 2026-12-04T15:46:00+08:00
+ */
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { Extension, SkillToolBinding } from '@shared/types';
 import { uiI18n } from '@/i18n';
 import { ApiError } from '@/api/client';
-import { extensionDetail, messageOf } from './api';
+import { extensionDetail, messageOf } from '../api';
 import { agentIssueMessage } from '@/features/agents/api';
-import { mcpBindingIssue, newBinding, validateBindings } from './tool-bindings-model';
+import { mcpBindingIssue, newBinding, validateBindings } from './model';
 
 const mcp: Extract<Extension, { kind: 'mcp' }> = {
   id: 'docs',

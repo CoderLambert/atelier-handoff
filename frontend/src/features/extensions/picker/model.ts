@@ -6,7 +6,7 @@
 import { getTranslator } from '@/i18n';
 import type { SkillInheritanceItem } from '@shared/skill-inheritance';
 import type { Draft, Extension, ExtensionSelection, Mode } from '@shared/types';
-import { canSelectSkill } from './inheritance-model';
+import { canSelectSkill } from '../inheritance/model';
 
 export function selectCompletionKey(
   event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey'>,

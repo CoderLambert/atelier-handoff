@@ -23,7 +23,7 @@ test(
     timeout: 30_000,
   },
   async () => {
-    const root = fileURLToPath(new URL('../../../', import.meta.url));
+    const root = fileURLToPath(new URL('../../../..', import.meta.url));
     const result = await build({
       absWorkingDir: root,
       stdin: {
@@ -33,7 +33,7 @@ test(
         import React, { useRef, useState } from 'react';
         import { createRoot } from 'react-dom/client';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-        import { ExtensionPicker } from '@/features/extensions/picker';
+        import { ExtensionPicker } from '@/features/extensions/picker/picker';
         import { extensionPickerKeys } from '@/features/extensions/api';
         import { ComposerEditor } from '@/features/chat/editor';
         import { useComposerKeymap } from '@/features/chat/use-composer-keymap';

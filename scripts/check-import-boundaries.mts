@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及关键文件行数上限。
- * @updated 2026-12-04T15:38:00+08:00
+ * @updated 2026-12-04T15:46:00+08:00
  */
 import { readdir, readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
@@ -243,6 +243,31 @@ const ROOT_FILE_ALLOWLIST: Readonly<
       'sync-button.tsx',
       'views.tsx',
       'worktrees.tsx',
+    ]),
+  },
+  'frontend/src/features/extensions': {
+    markerDir: 'frontend/src/features/extensions/picker',
+    allowed: new Set([
+      'api.ts',
+      'catalog-controls.test.ts',
+      'catalog.tsx',
+      'components.tsx',
+      'editor.tsx',
+      'extension-detail.test.ts',
+      'global-skill-browser.test.ts',
+      'index.tsx',
+      'legacy-skill-copy.tsx',
+      'markdown-extension-form.tsx',
+      'market.tsx',
+      'public-import-browser.test.ts',
+      'public-import.tsx',
+      'rtk-settings.test.ts',
+      'rtk-settings.tsx',
+      'scoped-extension-mutation.test.ts',
+      'session-skills.tsx',
+      'skillhub-market.tsx',
+      'use-session-skills.ts',
+      'validation.ts',
     ]),
   },
   'frontend/src/features/chat': {

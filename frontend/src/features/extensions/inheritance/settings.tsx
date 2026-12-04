@@ -15,7 +15,7 @@ import {
   SkillAvailabilityFeedback,
   SkillIdentity,
   SkillPolicySelect,
-} from './inheritance-controls';
+} from './controls';
 import './inheritance.css';
 import { Input } from '@/components/ui/input';
 

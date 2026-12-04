@@ -24,15 +24,15 @@ import { Check, ChevronRight, ClipboardList, File, Folder, Paperclip, Settings2,
 import type { ComposerEditorHandle } from '@/features/chat/editor';
 import { formatBytes } from '@/utils/format';
 import { Button } from '@/components/ui/button';
-import { ExtensionKindIcon } from './components';
-import { messageOf, useExtensionPickerCatalog } from './api';
+import { ExtensionKindIcon } from '../components';
+import { messageOf, useExtensionPickerCatalog } from '../api';
 import { useSearchProjectFiles } from '@/use-query/projects/use-search-project-files';
 import type { SessionSkillScope } from '@/use-query/skill-inheritance/keys';
 import {
   useReadCachedSkillInheritance,
   useSkillInheritance,
 } from '@/use-query/skill-inheritance/use-skill-inheritance';
-import { skillSources } from './inheritance-controls';
+import { skillSources } from '../inheritance/controls';
 import {
   allowedTools,
   choices,
@@ -44,8 +44,8 @@ import {
   selectCompletionKey,
   selectionReason,
   triggerAt,
-} from './picker-model';
-import './extensions.css';
+} from './model';
+import '../extensions.css';
 
 export interface ExtensionPickerHandle {
   handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): boolean;

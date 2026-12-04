@@ -8,9 +8,9 @@ import { useUiTranslation } from '@/i18n';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { SkillToolBinding } from '@shared/types';
-import { ActionButton, ErrorMessage, FeatureDialog, Field } from './components';
-import { messageOf, useExtensions, useSaveSkillToolBindings, useSkillToolBindings } from './api';
-import { allowedTools } from './picker-model';
+import { ActionButton, ErrorMessage, FeatureDialog, Field } from '../components';
+import { messageOf, useExtensions, useSaveSkillToolBindings, useSkillToolBindings } from '../api';
+import { allowedTools } from '../picker/model';
 import {
   bindingKinds,
   builtinTools,
@@ -18,7 +18,7 @@ import {
   mcpBindingIssue,
   newBinding,
   validateBindings,
-} from './tool-bindings-model';
+} from './model';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 

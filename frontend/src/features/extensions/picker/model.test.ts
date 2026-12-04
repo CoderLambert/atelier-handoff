@@ -19,7 +19,7 @@ import {
   inCode,
   selectionReason,
   triggerAt,
-} from './picker-model';
+} from './model';
 
 const base = {
   id: 'skill',
@@ -76,7 +76,7 @@ test('only standalone slash/hash tokens activate completion', () => {
     assert.ok(atEnd(text), text);
   for (const text of [
     'https://example.com/rev',
-    './src/rev',
+    '../src/rev',
     '/tmp/file',
     '[/rev](url)',
     '`/rev',

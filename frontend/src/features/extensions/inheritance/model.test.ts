@@ -15,7 +15,7 @@ import {
   isCurrentSkillSelection,
   recordedOnRun,
   removeDraftSkill,
-} from './inheritance-model';
+} from './model';
 
 const host: SkillInheritanceItem = {
   id: '90000000-0000-4000-8000-000000000001',

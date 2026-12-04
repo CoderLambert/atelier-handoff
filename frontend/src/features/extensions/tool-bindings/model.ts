@@ -1,6 +1,11 @@
+/**
+ * @file 提供 Skill 工具绑定草稿的构造、校验与 MCP 绑定状态判定纯函数。
+ * @implementation 校验绑定名称、HTTPS URL 模板与参数描述，并检测 MCP 连接、发现与项目授权状态。
+ * @updated 2026-12-04T15:46:00+08:00
+ */
 import { getTranslator } from '@/i18n';
 import type { Extension, SkillToolBinding } from '@shared/types';
-import { allowedTools } from './picker-model';
+import { allowedTools } from '../picker/model';
 
 export const bindingKinds: Record<SkillToolBinding['kind'], string> = {
   get builtin() {

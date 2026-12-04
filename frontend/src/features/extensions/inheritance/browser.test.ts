@@ -48,7 +48,7 @@ const installed: SkillInheritanceItem = {
 };
 
 async function fixtureBundle() {
-  const root = fileURLToPath(new URL('../../../', import.meta.url));
+  const root = fileURLToPath(new URL('../../../..', import.meta.url));
   const compiled = await build({
     absWorkingDir: root,
     stdin: {
@@ -117,7 +117,7 @@ test(
   { skip: !browserPath, timeout: 45_000 },
   async () => {
     const bundle = await fixtureBundle();
-    const css = ['../../components/ui/overlay.css', './inheritance.css']
+    const css = ['../../../components/ui/overlay.css', './inheritance.css']
       .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
       .join('\n');
     let enabled = false;
