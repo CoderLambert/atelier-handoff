@@ -35,13 +35,13 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { useUiTranslation } from '@/i18n';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
-import { errorMessage } from './shared';
+import { errorMessage } from '../shared';
 import {
   draftFromPreset,
   draftFromProvider,
   slugifyProviderId,
   type ProviderDraft,
-} from './provider-presets';
+} from '../provider-presets';
 
 type DiscoveryMap = NonNullable<GatewayModelCatalog['discovery']['providers']>;
 

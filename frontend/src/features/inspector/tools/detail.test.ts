@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core';
 import type { ToolCall } from '@shared/types';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ToolDetail, ToolDetailBody, toolCallSummary as rendererSummary } from './tool-detail';
+import { ToolDetail, ToolDetailBody, toolCallSummary as rendererSummary } from './detail';
 import {
   splitCommandForDisplay,
   toolCallSummary,
@@ -23,7 +23,7 @@ import {
   toolOutputMessage,
   toolOutputPresentation,
   toolOutputView,
-} from './tool-detail-format';
+} from './detail-format';
 
 function tool(patch: Partial<ToolCall> & { command?: string } = {}): ToolCall {
   return {
@@ -485,7 +485,7 @@ test(
   'tool renderer keeps command and status discoverable, supports keyboard disclosure, live receipts, safe text and full-output actions in local fixtures',
   { skip: !browserPath, timeout: 45000 },
   async () => {
-    const root = fileURLToPath(new URL('../../../', import.meta.url));
+    const root = fileURLToPath(new URL('../../../../', import.meta.url));
     const compiled = await build({
       absWorkingDir: root,
       stdin: {
@@ -494,7 +494,7 @@ test(
         contents: `
       import React from 'react';
       import { createRoot } from 'react-dom/client';
-      import { ToolDetail, ToolDetailBody, toolCallSummary } from '@/features/inspector/tool-detail';
+      import { ToolDetail, ToolDetailBody, toolCallSummary } from '@/features/inspector/tools/detail';
       import { uiI18n } from '@/i18n';
       const root = createRoot(document.getElementById('app'));
       window.changeFixtureLanguage = (locale) => uiI18n.changeLanguage(locale);

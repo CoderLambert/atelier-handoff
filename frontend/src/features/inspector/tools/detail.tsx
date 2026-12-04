@@ -9,9 +9,9 @@ import { Button } from '@/components/ui/button';
 import type { ToolCall } from '@shared/types';
 import { ChevronRight, PanelBottom, Square } from 'lucide-react';
 import { useControlBash } from '@/use-query/runs/use-control-bash';
-import { StatusBadge, errorMessage, formatDate, formatDuration } from './shared';
-import { tokenizeShell } from './shell-highlight';
-import { ToolOutputImage } from './tool-output-image';
+import { StatusBadge, errorMessage, formatDate, formatDuration } from '../shared';
+import { tokenizeShell } from '../shell-highlight';
+import { ToolOutputImage } from './output-image';
 import {
   formatWebSearchBadge,
   splitCommandForDisplay,
@@ -20,9 +20,9 @@ import {
   toolOutputMessage,
   toolOutputPresentation,
   toolOutputView,
-} from './tool-detail-format';
+} from './detail-format';
 
-export { toolCallSummary } from './tool-detail-format';
+export { toolCallSummary } from './detail-format';
 
 export interface ToolDetailProps {
   tool: ToolCall;

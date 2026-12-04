@@ -17,15 +17,15 @@ import {
 import type { ToolCall } from '@shared/types';
 import { isReadImageOutput } from '@shared/tool-output-image';
 import { Download } from 'lucide-react';
-import { ErrorNotice, Loading, errorMessage } from './shared';
+import { ErrorNotice, Loading, errorMessage } from '../shared';
 import {
   useToolOutput,
   toolOutputDownloadUrl,
   outputPageSize,
 } from '@/use-query/tools/use-tool-output';
-import { toolOutputPresentation } from './tool-detail-format';
-import { formatToolOutputJson } from './tool-output-format';
-import { ToolOutputImage } from './tool-output-image';
+import { toolOutputPresentation } from './detail-format';
+import { formatToolOutputJson } from './output-format';
+import { ToolOutputImage } from './output-image';
 
 export default function ToolOutputDialog({
   tool,

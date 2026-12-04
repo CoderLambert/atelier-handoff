@@ -21,12 +21,12 @@ import {
 import { useUiTranslation } from '@/i18n';
 import { useTestVoiceStt } from '@/use-query/settings/use-test-voice-stt';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
-import { errorMessage } from './shared';
+import { errorMessage } from '../shared';
 import {
   CUSTOM_STT_PROVIDER_VALUE,
   filterVoiceSttProviders,
   isStaleVoiceSttProvider,
-} from './voice-stt-options';
+} from '../voice-stt-options';
 
 const CUSTOM_PROVIDER_VALUE = CUSTOM_STT_PROVIDER_VALUE;
 

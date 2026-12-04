@@ -7,7 +7,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import type { Permission, ToolCall } from '@shared/types';
 import { permissionSubagentSource } from './subagent-progress-model';
 
-const ToolOutputDialog = lazy(() => import('./tool-output-dialog'));
+const ToolOutputDialog = lazy(() => import('./tools/output-dialog'));
 const PermissionDialog = lazy(() => import('./permission-dialog'));
 
 export function RunInspectorDialogs({

@@ -33,8 +33,8 @@ import {
   buildHostedSearchModelOptions,
   buildHostedSearchOptions,
   type HostedSearchModelOption,
-} from './hosted-search-options';
-import { errorMessage } from './shared';
+} from '../hosted-search-options';
+import { errorMessage } from '../shared';
 
 export function WebSearchSettingsCard({
   webSearch,

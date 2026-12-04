@@ -63,7 +63,7 @@ const RunTrace = lazy(() =>
 const Collections = lazy(() =>
   import('@/features/inspector').then(({ Collections }) => ({ default: Collections })),
 );
-const Settings = lazy(() => import('@/features/inspector/settings-page'));
+const Settings = lazy(() => import('@/features/inspector/settings/page'));
 
 const sectionNames = {
   runs: 'section.runs',

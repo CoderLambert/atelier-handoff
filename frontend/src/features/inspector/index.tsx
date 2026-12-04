@@ -12,12 +12,12 @@ import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Loading, StatusBadge, isOperationPermission, permissionOperation } from './shared';
 
-export { ArtifactAction } from './artifact-action';
+export { ArtifactAction } from './artifacts/action';
 export { Collections } from './collections';
 export { RunInspectorDialogs };
 export { RunTrace } from './run-trace';
 export { SubagentProgress, groupRunWork, permissionSubagentSource } from './subagent-progress';
-export type { ArtifactActionProps } from './artifact-action';
+export type { ArtifactActionProps } from './artifacts/action';
 export type { CollectionsProps } from './collections';
 export type { RunTraceProps } from './run-trace';
 

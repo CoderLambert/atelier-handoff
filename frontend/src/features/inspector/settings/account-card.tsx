@@ -9,7 +9,7 @@ import type { ConfigInfo } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { useGatewayLogin } from '@/use-query/settings/use-gateway-login';
-import { errorMessage } from './shared';
+import { errorMessage } from '../shared';
 
 export function BundledAccountCard({
   bundled,

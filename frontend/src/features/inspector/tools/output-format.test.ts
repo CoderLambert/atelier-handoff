@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ToolCall } from '@shared/types';
-import { formatWebSearchBadge, toolOutputView } from './tool-detail-format';
-import { formatToolOutputJson } from './tool-output-format';
+import { formatWebSearchBadge, toolOutputView } from './detail-format';
+import { formatToolOutputJson } from './output-format';
 
 const readOutput = 'mcp__atelier__read_tool_output';
 

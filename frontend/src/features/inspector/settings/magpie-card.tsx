@@ -7,7 +7,7 @@ import { useId, useRef } from 'react';
 import { Switch } from '@/components/ui/switch';
 import { useUiTranslation } from '@/i18n';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
-import { errorMessage } from './shared';
+import { errorMessage } from '../shared';
 
 export function MagpieToggleCard({
   magpieEnabled,

@@ -10,10 +10,10 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/components/ui/utils';
 import type { Artifact } from '@shared/types';
 import { useArtifactFileActions } from '@/use-query/artifacts/use-artifact-file-actions';
-import { ArtifactFileActions } from './artifact-file-actions';
-import { Loading, formatBytes } from './shared';
+import { ArtifactFileActions } from './file-actions';
+import { Loading, formatBytes } from '../shared';
 
-const ArtifactDialog = lazy(() => import('./artifact-dialog'));
+const ArtifactDialog = lazy(() => import('./dialog'));
 export type ArtifactActionProps = {
   artifact: Artifact;
   showDownload?: boolean;

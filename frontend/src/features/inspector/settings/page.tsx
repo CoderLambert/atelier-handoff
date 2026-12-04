@@ -43,24 +43,24 @@ import { resolveDesktopFilesBridge as desktopFilesBridge } from '@/desktop-rpc/f
 import { useAppConfig } from '@/use-query/settings/use-app-config';
 import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
-import { errorMessage } from './shared';
-import { WorkspaceLayoutForm, type WorkspaceLayoutFormProps } from './workspace-layout-form';
-import { TaskPlanningSettings } from './task-planning-settings';
-import { NotificationSettings } from './notification-settings';
-import { ChannelSettings } from './channel-settings';
-import { BundledAccountCard } from './settings-account-card';
-import { ProvidersSettingsCard } from './settings-providers-card';
-import { VoiceSttSettingsCard } from './settings-voice-stt-card';
-import { WebSearchSettingsCard } from './settings-web-search-card';
-import { buildHostedSearchModelOptions } from './hosted-search-options';
+import { errorMessage } from '../shared';
+import { WorkspaceLayoutForm, type WorkspaceLayoutFormProps } from '../workspace-layout-form';
+import { TaskPlanningSettings } from '../task-planning-settings';
+import { NotificationSettings } from '../notification-settings';
+import { ChannelSettings } from '../channel-settings';
+import { BundledAccountCard } from './account-card';
+import { ProvidersSettingsCard } from './providers-card';
+import { VoiceSttSettingsCard } from './voice-stt-card';
+import { WebSearchSettingsCard } from './web-search-card';
+import { buildHostedSearchModelOptions } from '../hosted-search-options';
 import {
   normalizeGatewayUrl,
   validateSettingsDraft,
   type SettingsValidationError,
-} from './settings-validation';
+} from './validation';
 import { ShortcutSettings } from '@/features/shortcuts';
 import type { SettingsSection } from '@/app/types';
-import './settings-page.css';
+import './page.css';
 import { Input } from '@/components/ui/input';
 
 export type { SettingsSection } from '@/app/types';
@@ -484,13 +484,19 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
     }
   }
 
-  const enabledProviderCount = (initial.config.providers ?? []).filter((p) => p.enabled !== false).length;
+  const enabledProviderCount = (initial.config.providers ?? []).filter(
+    (p) => p.enabled !== false,
+  ).length;
   const searchModeSummary = initial.config.webSearch?.provider ?? 'auto';
   const voiceModeSummary = initial.config.voiceStt?.protocol ?? 'auto';
 
   return (
     <div className="settings-form">
-      <div className="settings-gateway-overview" role="region" aria-label={t('settings.gatewayConnection')}>
+      <div
+        className="settings-gateway-overview"
+        role="region"
+        aria-label={t('settings.gatewayConnection')}
+      >
         <button
           type="button"
           className="settings-gateway-pill"
@@ -540,396 +546,412 @@ function SettingsForm({ initial, active }: { initial: ConfigInfo; active: boolea
 
         <TabsContent value="general" className="settings-gateway-tab-panel">
           <form className="settings-form" onSubmit={(event) => void submit(event)} noValidate>
-        <fieldset className="settings-form-section" disabled={formBusy}>
-          <legend>{t('settings.defaultModel')}</legend>
-          {magpieModelDisabled ? (
-            <p className="settings-source-notice" role="status">
-              {t('settings.magpieDisabledModel')}
-            </p>
-          ) : null}
-          <p className="settings-section-description">{t('settings.defaultModelHint')}</p>
-          <div className="settings-field-row" data-invalid={validation?.field === 'model'}>
-            <div className="settings-field-copy">
-              <label htmlFor={`${id}-model`}>
-                {manualEntry ? t('settings.modelName') : t('settings.defaultModel')}
-              </label>
-              <p id={`${id}-model-help`}>
-                {manualEntry ? t('settings.modelManualHint') : t('settings.modelSelectHint')}
-              </p>
-            </div>
-            <div className="settings-field-control">
-              {manualEntry ? (
-                <Input
-                  id={`${id}-model`}
-                  className="field settings-input"
-                  required
-                  maxLength={200}
-                  disabled={formBusy}
-                  value={model}
-                  onChange={(event) => {
-                    change();
-                    setModel(event.target.value);
-                  }}
-                  autoComplete="off"
-                  spellCheck={false}
-                  aria-invalid={validation?.field === 'model'}
-                  aria-describedby={`${id}-model-help${validation?.field === 'model' ? ` ${id}-validation` : ''}`}
-                  placeholder={t('settings.modelPlaceholder')}
-                />
-              ) : (
-                <Select
-                  value={`model:${model}`}
-                  open={modelOpen && !sourceChanged && !formBusy}
-                  onOpenChange={setModelOpen}
-                  disabled={formBusy || sourceChanged}
-                  onValueChange={(value) => {
-                    const entry = models.find((item) => `model:${item.id}` === value);
-                    if (entry) {
-                      change();
-                      setModel(entry.id);
-                    }
-                  }}
-                >
-                  <SelectTrigger
-                    id={`${id}-model`}
-                    className="w-full min-w-0 [&_[data-slot=select-value]]:min-w-0"
-                    aria-invalid={validation?.field === 'model'}
-                    aria-describedby={`${id}-model-help${validation?.field === 'model' ? ` ${id}-validation` : ''}`}
-                    title={model}
-                  >
-                    <SelectValue>
-                      <span className="truncate">{selectedModel?.displayName || model}</span>
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent position="popper" align="end" className="settings-model-options">
-                    <SelectGroup>
-                      <SelectLabel>{t('settings.gatewayModels')}</SelectLabel>
-                      {!selectedModel && model ? (
-                        <SelectItem
-                          value={`model:${model}`}
-                          textValue={model}
-                          title={model}
-                          disabled={magpieModelDisabled}
-                        >
-                          <span className="truncate">
-                            {model}
-                            {magpieModelDisabled
-                              ? t('settings.disabledSuffix')
-                              : t('settings.currentSettingSuffix')}
-                          </span>
-                        </SelectItem>
-                      ) : null}
-                    </SelectGroup>
-                    {[
-                      'Shunt',
-                      'Magpie',
-                      ...[
-                        ...new Set(
-                          models
-                            .filter((entry) => entry.source === 'provider')
-                            .map((entry) => entry.providerId || entry.provider || 'Provider'),
-                        ),
-                      ],
-                    ].map((gateway) => {
-                      const entries = models.filter((entry) => {
-                        if (entry.source === 'provider') {
-                          return (entry.providerId || entry.provider || 'Provider') === gateway;
-                        }
-                        return (entry.source === 'magpie' ? 'Magpie' : 'Shunt') === gateway;
-                      });
-                      if (!entries.length) return null;
-                      return (
-                        <SelectGroup key={gateway}>
-                          <SelectLabel>{gateway}</SelectLabel>
-                          {entries.map((entry) => (
-                            <SelectItem
-                              key={entry.id}
-                              value={`model:${entry.id}`}
-                              textValue={[entry.displayName, entry.id].filter(Boolean).join(' ')}
-                              title={entry.id}
-                            >
-                              <span className="truncate">{entry.displayName || entry.id}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-              )}
-              <div className="settings-model-actions">
-                <Button
-                  type="button"
-                  variant="link"
-                  size="sm"
-                  disabled={formBusy}
-                  onClick={() => setManualEntry(!manualEntry)}
-                >
-                  {manualEntry ? t('settings.selectModel') : t('settings.enterModel')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={formBusy || sourceChanged || catalog.isFetching}
-                  onClick={() => void catalog.refresh()}
-                >
-                  <RefreshCw data-icon="inline-start" aria-hidden="true" />
-                  {t('settings.refreshModels')}
-                </Button>
-              </div>
-            </div>
-          </div>
-          {!sourceChanged ? (
-            <div className="settings-catalog-status" aria-live="polite">
-              {catalog.isFetching ? <p>{t('settings.loadingModels')}</p> : null}
-              {catalog.isError ? (
-                <p className="settings-error" role="alert">
-                  {t('settings.modelsFailed', { error: errorMessage(catalog.error) })}
+            <fieldset className="settings-form-section" disabled={formBusy}>
+              <legend>{t('settings.defaultModel')}</legend>
+              {magpieModelDisabled ? (
+                <p className="settings-source-notice" role="status">
+                  {t('settings.magpieDisabledModel')}
                 </p>
-              ) : catalog.data && !models.length ? (
-                <p>{t('settings.emptyModels')}</p>
               ) : null}
-              {unavailableModel ? <p>{t('settings.modelNotListed')}</p> : null}
-              {catalog.data &&
-              [catalog.data.discovery.routes.status, catalog.data.discovery.codex.status].some(
-                (status) => ['partial', 'unavailable', 'stale'].includes(status),
-              ) ? (
-                <p>{t('settings.partialModels')}</p>
-              ) : null}
-            </div>
-          ) : null}
-        </fieldset>
-
-        <fieldset className="settings-form-section" disabled={formBusy}>
-          <legend>{t('settings.gatewayConnection')}</legend>
-          {hasEnabledProviders ? (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="m-0 text-xs text-muted-foreground">
-                {t('settings.gatewayCollapsedSummary')}
-              </p>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setGatewayExpanded((open) => !open)}
-              >
-                {gatewayExpanded || sourceChanged || validation?.field === 'gateway' ? (
-                  <ChevronDown data-icon="inline-start" aria-hidden="true" />
-                ) : (
-                  <ChevronRight data-icon="inline-start" aria-hidden="true" />
-                )}
-                {gatewayExpanded || sourceChanged || validation?.field === 'gateway'
-                  ? t('settings.gatewayCollapseHide')
-                  : t('settings.gatewayCollapseShow')}
-              </Button>
-            </div>
-          ) : null}
-          {!hasEnabledProviders ||
-          gatewayExpanded ||
-          sourceChanged ||
-          validation?.field === 'gateway' ? (
-            <>
-              <div
-                className="settings-connection"
-                role="status"
-                data-connected={connection.available}
-              >
-                {connection.available ? (
-                  <CircleCheck aria-hidden="true" />
-                ) : (
-                  <CircleHelp aria-hidden="true" />
-                )}
-                <div>
-                  <strong>
-                    {connection.available
-                      ? t('settings.gatewayAvailable')
-                      : t('settings.gatewayDisconnected')}
-                  </strong>
-                  <p>
-                    {t(
-                      connection.available
-                        ? 'settings.gatewayReachableHint'
-                        : 'settings.gatewayUnreachableHint',
-                    )}
+              <p className="settings-section-description">{t('settings.defaultModelHint')}</p>
+              <div className="settings-field-row" data-invalid={validation?.field === 'model'}>
+                <div className="settings-field-copy">
+                  <label htmlFor={`${id}-model`}>
+                    {manualEntry ? t('settings.modelName') : t('settings.defaultModel')}
+                  </label>
+                  <p id={`${id}-model-help`}>
+                    {manualEntry ? t('settings.modelManualHint') : t('settings.modelSelectHint')}
                   </p>
                 </div>
+                <div className="settings-field-control">
+                  {manualEntry ? (
+                    <Input
+                      id={`${id}-model`}
+                      className="field settings-input"
+                      required
+                      maxLength={200}
+                      disabled={formBusy}
+                      value={model}
+                      onChange={(event) => {
+                        change();
+                        setModel(event.target.value);
+                      }}
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-invalid={validation?.field === 'model'}
+                      aria-describedby={`${id}-model-help${validation?.field === 'model' ? ` ${id}-validation` : ''}`}
+                      placeholder={t('settings.modelPlaceholder')}
+                    />
+                  ) : (
+                    <Select
+                      value={`model:${model}`}
+                      open={modelOpen && !sourceChanged && !formBusy}
+                      onOpenChange={setModelOpen}
+                      disabled={formBusy || sourceChanged}
+                      onValueChange={(value) => {
+                        const entry = models.find((item) => `model:${item.id}` === value);
+                        if (entry) {
+                          change();
+                          setModel(entry.id);
+                        }
+                      }}
+                    >
+                      <SelectTrigger
+                        id={`${id}-model`}
+                        className="w-full min-w-0 [&_[data-slot=select-value]]:min-w-0"
+                        aria-invalid={validation?.field === 'model'}
+                        aria-describedby={`${id}-model-help${validation?.field === 'model' ? ` ${id}-validation` : ''}`}
+                        title={model}
+                      >
+                        <SelectValue>
+                          <span className="truncate">{selectedModel?.displayName || model}</span>
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent
+                        position="popper"
+                        align="end"
+                        className="settings-model-options"
+                      >
+                        <SelectGroup>
+                          <SelectLabel>{t('settings.gatewayModels')}</SelectLabel>
+                          {!selectedModel && model ? (
+                            <SelectItem
+                              value={`model:${model}`}
+                              textValue={model}
+                              title={model}
+                              disabled={magpieModelDisabled}
+                            >
+                              <span className="truncate">
+                                {model}
+                                {magpieModelDisabled
+                                  ? t('settings.disabledSuffix')
+                                  : t('settings.currentSettingSuffix')}
+                              </span>
+                            </SelectItem>
+                          ) : null}
+                        </SelectGroup>
+                        {[
+                          'Shunt',
+                          'Magpie',
+                          ...[
+                            ...new Set(
+                              models
+                                .filter((entry) => entry.source === 'provider')
+                                .map((entry) => entry.providerId || entry.provider || 'Provider'),
+                            ),
+                          ],
+                        ].map((gateway) => {
+                          const entries = models.filter((entry) => {
+                            if (entry.source === 'provider') {
+                              return (entry.providerId || entry.provider || 'Provider') === gateway;
+                            }
+                            return (entry.source === 'magpie' ? 'Magpie' : 'Shunt') === gateway;
+                          });
+                          if (!entries.length) return null;
+                          return (
+                            <SelectGroup key={gateway}>
+                              <SelectLabel>{gateway}</SelectLabel>
+                              {entries.map((entry) => (
+                                <SelectItem
+                                  key={entry.id}
+                                  value={`model:${entry.id}`}
+                                  textValue={[entry.displayName, entry.id]
+                                    .filter(Boolean)
+                                    .join(' ')}
+                                  title={entry.id}
+                                >
+                                  <span className="truncate">{entry.displayName || entry.id}</span>
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  <div className="settings-model-actions">
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      disabled={formBusy}
+                      onClick={() => setManualEntry(!manualEntry)}
+                    >
+                      {manualEntry ? t('settings.selectModel') : t('settings.enterModel')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={formBusy || sourceChanged || catalog.isFetching}
+                      onClick={() => void catalog.refresh()}
+                    >
+                      <RefreshCw data-icon="inline-start" aria-hidden="true" />
+                      {t('settings.refreshModels')}
+                    </Button>
+                  </div>
+                </div>
               </div>
-              {bundled ? (
-                <div className="settings-field-row">
-                  <div className="settings-field-copy">
-                    <label htmlFor={`${id}-gateway-source`}>{t('settings.gatewaySource')}</label>
-                    <p>{t('settings.gatewaySourceHint')}</p>
-                  </div>
-                  <Select
-                    value={managedGateway ? 'bundled' : 'external'}
-                    disabled={formBusy}
-                    onValueChange={(value) => {
-                      change();
-                      setModelOpen(false);
-                      setManagedGateway(value === 'bundled');
-                    }}
+              {!sourceChanged ? (
+                <div className="settings-catalog-status" aria-live="polite">
+                  {catalog.isFetching ? <p>{t('settings.loadingModels')}</p> : null}
+                  {catalog.isError ? (
+                    <p className="settings-error" role="alert">
+                      {t('settings.modelsFailed', { error: errorMessage(catalog.error) })}
+                    </p>
+                  ) : catalog.data && !models.length ? (
+                    <p>{t('settings.emptyModels')}</p>
+                  ) : null}
+                  {unavailableModel ? <p>{t('settings.modelNotListed')}</p> : null}
+                  {catalog.data &&
+                  [catalog.data.discovery.routes.status, catalog.data.discovery.codex.status].some(
+                    (status) => ['partial', 'unavailable', 'stale'].includes(status),
+                  ) ? (
+                    <p>{t('settings.partialModels')}</p>
+                  ) : null}
+                </div>
+              ) : null}
+            </fieldset>
+
+            <fieldset className="settings-form-section" disabled={formBusy}>
+              <legend>{t('settings.gatewayConnection')}</legend>
+              {hasEnabledProviders ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="m-0 text-xs text-muted-foreground">
+                    {t('settings.gatewayCollapsedSummary')}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setGatewayExpanded((open) => !open)}
                   >
-                    <SelectTrigger id={`${id}-gateway-source`} className="w-full min-w-0">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent position="popper" align="end">
-                      <SelectGroup>
-                        <SelectItem value="bundled">{t('settings.bundledShunt')}</SelectItem>
-                        <SelectItem value="external">{t('settings.externalGateway')}</SelectItem>
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
+                    {gatewayExpanded || sourceChanged || validation?.field === 'gateway' ? (
+                      <ChevronDown data-icon="inline-start" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight data-icon="inline-start" aria-hidden="true" />
+                    )}
+                    {gatewayExpanded || sourceChanged || validation?.field === 'gateway'
+                      ? t('settings.gatewayCollapseHide')
+                      : t('settings.gatewayCollapseShow')}
+                  </Button>
                 </div>
               ) : null}
-              {!usingBundled ? (
-                <div className="settings-field-row" data-invalid={validation?.field === 'gateway'}>
-                  <div className="settings-field-copy">
-                    <label htmlFor={`${id}-gateway`}>{t('settings.gatewayAddress')}</label>
-                    <p id={`${id}-gateway-help`}>{t('settings.gatewayAddressHint')}</p>
+              {!hasEnabledProviders ||
+              gatewayExpanded ||
+              sourceChanged ||
+              validation?.field === 'gateway' ? (
+                <>
+                  <div
+                    className="settings-connection"
+                    role="status"
+                    data-connected={connection.available}
+                  >
+                    {connection.available ? (
+                      <CircleCheck aria-hidden="true" />
+                    ) : (
+                      <CircleHelp aria-hidden="true" />
+                    )}
+                    <div>
+                      <strong>
+                        {connection.available
+                          ? t('settings.gatewayAvailable')
+                          : t('settings.gatewayDisconnected')}
+                      </strong>
+                      <p>
+                        {t(
+                          connection.available
+                            ? 'settings.gatewayReachableHint'
+                            : 'settings.gatewayUnreachableHint',
+                        )}
+                      </p>
+                    </div>
                   </div>
-                  <Input
-                    id={`${id}-gateway`}
-                    className="field settings-input"
-                    autoComplete="url"
-                    type="url"
-                    required
-                    disabled={formBusy}
-                    value={gateway}
-                    aria-invalid={validation?.field === 'gateway'}
-                    aria-describedby={`${id}-gateway-help${validation?.field === 'gateway' ? ` ${id}-validation` : ''}`}
-                    onChange={(event) => {
-                      change();
-                      setModelOpen(false);
-                      setGateway(event.target.value);
-                    }}
-                    placeholder="http://127.0.0.1:3001"
-                  />
+                  {bundled ? (
+                    <div className="settings-field-row">
+                      <div className="settings-field-copy">
+                        <label htmlFor={`${id}-gateway-source`}>
+                          {t('settings.gatewaySource')}
+                        </label>
+                        <p>{t('settings.gatewaySourceHint')}</p>
+                      </div>
+                      <Select
+                        value={managedGateway ? 'bundled' : 'external'}
+                        disabled={formBusy}
+                        onValueChange={(value) => {
+                          change();
+                          setModelOpen(false);
+                          setManagedGateway(value === 'bundled');
+                        }}
+                      >
+                        <SelectTrigger id={`${id}-gateway-source`} className="w-full min-w-0">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent position="popper" align="end">
+                          <SelectGroup>
+                            <SelectItem value="bundled">{t('settings.bundledShunt')}</SelectItem>
+                            <SelectItem value="external">
+                              {t('settings.externalGateway')}
+                            </SelectItem>
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : null}
+                  {!usingBundled ? (
+                    <div
+                      className="settings-field-row"
+                      data-invalid={validation?.field === 'gateway'}
+                    >
+                      <div className="settings-field-copy">
+                        <label htmlFor={`${id}-gateway`}>{t('settings.gatewayAddress')}</label>
+                        <p id={`${id}-gateway-help`}>{t('settings.gatewayAddressHint')}</p>
+                      </div>
+                      <Input
+                        id={`${id}-gateway`}
+                        className="field settings-input"
+                        autoComplete="url"
+                        type="url"
+                        required
+                        disabled={formBusy}
+                        value={gateway}
+                        aria-invalid={validation?.field === 'gateway'}
+                        aria-describedby={`${id}-gateway-help${validation?.field === 'gateway' ? ` ${id}-validation` : ''}`}
+                        onChange={(event) => {
+                          change();
+                          setModelOpen(false);
+                          setGateway(event.target.value);
+                        }}
+                        placeholder="http://127.0.0.1:3001"
+                      />
+                    </div>
+                  ) : null}
+                  {sourceChanged ? (
+                    <p className="settings-source-notice" role="status">
+                      {t('settings.gatewayUnsaved')}
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
+            </fieldset>
+
+            <fieldset className="settings-form-section" disabled={formBusy}>
+              <legend>{t('settings.execution')}</legend>
+              <div className="settings-execution-toggle">
+                <div className="settings-field-copy">
+                  <label htmlFor={`${id}-limit`}>{t('settings.limitExecution')}</label>
+                  <p id={`${id}-limit-help`}>{t('settings.continuousExecution')}</p>
+                </div>
+                <Switch
+                  id={`${id}-limit`}
+                  checked={limitExecution}
+                  disabled={formBusy}
+                  aria-describedby={`${id}-limit-help`}
+                  onCheckedChange={(checked) => {
+                    change();
+                    setLimitExecution(checked);
+                  }}
+                />
+              </div>
+              {limitExecution ? (
+                <div className="settings-number-fields">
+                  <label
+                    className="settings-number-field"
+                    data-invalid={validation?.field === 'turns'}
+                  >
+                    {t('settings.maxTurns')}
+                    <Input
+                      type="number"
+                      required
+                      min={1}
+                      max={100}
+                      step={1}
+                      className="field settings-input"
+                      disabled={formBusy}
+                      value={maxTurns}
+                      aria-invalid={validation?.field === 'turns'}
+                      aria-describedby={
+                        validation?.field === 'turns' ? `${id}-validation` : `${id}-turns-help`
+                      }
+                      onChange={(event) => {
+                        change();
+                        setMaxTurns(event.target.value);
+                      }}
+                    />
+                    <span id={`${id}-turns-help`}>{t('settings.turnsRange')}</span>
+                  </label>
+                  <label
+                    className="settings-number-field"
+                    data-invalid={validation?.field === 'timeout'}
+                  >
+                    {t('settings.timeout')}
+                    <Input
+                      type="number"
+                      required
+                      min={10000}
+                      max={1800000}
+                      step={1}
+                      className="field settings-input"
+                      disabled={formBusy}
+                      value={timeoutMs}
+                      aria-invalid={validation?.field === 'timeout'}
+                      aria-describedby={
+                        validation?.field === 'timeout' ? `${id}-validation` : `${id}-timeout-help`
+                      }
+                      onChange={(event) => {
+                        change();
+                        setTimeoutMs(event.target.value);
+                      }}
+                    />
+                    <span id={`${id}-timeout-help`}>{t('settings.timeoutRange')}</span>
+                  </label>
                 </div>
               ) : null}
-              {sourceChanged ? (
-                <p className="settings-source-notice" role="status">
-                  {t('settings.gatewayUnsaved')}
-                </p>
-              ) : null}
-            </>
-          ) : null}
-        </fieldset>
+              <p className="settings-help">
+                {t('settings.commands', {
+                  status: initial.capabilities.commands
+                    ? t('settings.commandsAvailable')
+                    : t('settings.commandsUnavailable'),
+                })}
+              </p>
+            </fieldset>
 
-        <fieldset className="settings-form-section" disabled={formBusy}>
-          <legend>{t('settings.execution')}</legend>
-          <div className="settings-execution-toggle">
-            <div className="settings-field-copy">
-              <label htmlFor={`${id}-limit`}>{t('settings.limitExecution')}</label>
-              <p id={`${id}-limit-help`}>{t('settings.continuousExecution')}</p>
+            <div className="settings-save-bar">
+              <div className="settings-save-feedback" aria-live="polite">
+                {validation ? (
+                  <p id={`${id}-validation`} className="settings-error" role="alert">
+                    {t(validation.messageKey)}
+                  </p>
+                ) : null}
+                {mutation.error ? (
+                  <p className="settings-error" role="alert">
+                    {errorMessage(mutation.error)}
+                  </p>
+                ) : null}
+                {saved ? (
+                  <p className="settings-saved" role="status">
+                    <Check aria-hidden="true" />
+                    {t(
+                      saved.connection.available
+                        ? 'settings.savedConnected'
+                        : 'settings.savedDisconnected',
+                    )}
+                  </p>
+                ) : !validation && !mutation.error ? (
+                  <p>{dirty ? t('settings.unsaved') : t('settings.saveHint')}</p>
+                ) : null}
+              </div>
+              <Button type="submit" disabled={formBusy}>
+                {mutation.isPending ? (
+                  <LoaderCircle
+                    className="settings-loading-icon"
+                    data-icon="inline-start"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                {mutation.isPending ? t('settings.savingAndChecking') : t('settings.save')}
+              </Button>
             </div>
-            <Switch
-              id={`${id}-limit`}
-              checked={limitExecution}
-              disabled={formBusy}
-              aria-describedby={`${id}-limit-help`}
-              onCheckedChange={(checked) => {
-                change();
-                setLimitExecution(checked);
-              }}
-            />
-          </div>
-          {limitExecution ? (
-            <div className="settings-number-fields">
-              <label className="settings-number-field" data-invalid={validation?.field === 'turns'}>
-                {t('settings.maxTurns')}
-                <Input
-                  type="number"
-                  required
-                  min={1}
-                  max={100}
-                  step={1}
-                  className="field settings-input"
-                  disabled={formBusy}
-                  value={maxTurns}
-                  aria-invalid={validation?.field === 'turns'}
-                  aria-describedby={
-                    validation?.field === 'turns' ? `${id}-validation` : `${id}-turns-help`
-                  }
-                  onChange={(event) => {
-                    change();
-                    setMaxTurns(event.target.value);
-                  }}
-                />
-                <span id={`${id}-turns-help`}>{t('settings.turnsRange')}</span>
-              </label>
-              <label
-                className="settings-number-field"
-                data-invalid={validation?.field === 'timeout'}
-              >
-                {t('settings.timeout')}
-                <Input
-                  type="number"
-                  required
-                  min={10000}
-                  max={1800000}
-                  step={1}
-                  className="field settings-input"
-                  disabled={formBusy}
-                  value={timeoutMs}
-                  aria-invalid={validation?.field === 'timeout'}
-                  aria-describedby={
-                    validation?.field === 'timeout' ? `${id}-validation` : `${id}-timeout-help`
-                  }
-                  onChange={(event) => {
-                    change();
-                    setTimeoutMs(event.target.value);
-                  }}
-                />
-                <span id={`${id}-timeout-help`}>{t('settings.timeoutRange')}</span>
-              </label>
-            </div>
-          ) : null}
-          <p className="settings-help">
-            {t('settings.commands', {
-              status: initial.capabilities.commands
-                ? t('settings.commandsAvailable')
-                : t('settings.commandsUnavailable'),
-            })}
-          </p>
-        </fieldset>
-
-        <div className="settings-save-bar">
-          <div className="settings-save-feedback" aria-live="polite">
-            {validation ? (
-              <p id={`${id}-validation`} className="settings-error" role="alert">
-                {t(validation.messageKey)}
-              </p>
-            ) : null}
-            {mutation.error ? (
-              <p className="settings-error" role="alert">
-                {errorMessage(mutation.error)}
-              </p>
-            ) : null}
-            {saved ? (
-              <p className="settings-saved" role="status">
-                <Check aria-hidden="true" />
-                {t(
-                  saved.connection.available
-                    ? 'settings.savedConnected'
-                    : 'settings.savedDisconnected',
-                )}
-              </p>
-            ) : !validation && !mutation.error ? (
-              <p>{dirty ? t('settings.unsaved') : t('settings.saveHint')}</p>
-            ) : null}
-          </div>
-          <Button type="submit" disabled={formBusy}>
-            {mutation.isPending ? (
-              <LoaderCircle
-                className="settings-loading-icon"
-                data-icon="inline-start"
-                aria-hidden="true"
-              />
-            ) : null}
-            {mutation.isPending ? t('settings.savingAndChecking') : t('settings.save')}
-          </Button>
-        </div>
           </form>
         </TabsContent>
 
