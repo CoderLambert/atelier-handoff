@@ -5,7 +5,6 @@
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
 import type { GitExecResult } from './types.mjs';
 
 export function execGit(

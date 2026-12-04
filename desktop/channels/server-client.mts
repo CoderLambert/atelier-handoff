@@ -26,7 +26,6 @@ import {
   type TelegramEnvelope,
   type TelegramTransport,
 } from '../../shared/telegram-lifecycle.js';
-import { uiLocaleSchema } from '../../shared/i18n/locale.js';
 import { desktopPairingHeader } from '../../shared/desktop-host.js';
 import {
   scheduledTaskRunSchema,

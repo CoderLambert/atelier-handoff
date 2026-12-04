@@ -4,7 +4,6 @@
  * @updated 2026-12-03T23:52:00-06:00
  */
 import {
-  clip,
   type MenuActionContext,
   type MenuActionResult,
   type MenuCommandStore,

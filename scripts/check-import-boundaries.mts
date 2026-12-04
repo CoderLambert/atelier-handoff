@@ -50,6 +50,8 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'frontend/src/app/browser/downloads.tsx': 520,
   'desktop/host/git/merge.mts': 360,
   'desktop/host/git/branch.mts': 220,
+  'desktop/channels/telegram/adapter.mts': 580,
+  'desktop/channels/telegram/menu-commands.mts': 230,
   'frontend/src/features/chat/composer.tsx': 610,
   'frontend/src/features/chat/conversation.tsx': 300,
   'frontend/src/features/extensions/editor.tsx': 80,

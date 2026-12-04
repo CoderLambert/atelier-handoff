@@ -28,9 +28,7 @@ import type {
   OutboundMessageRef,
   MenuButton,
   ProjectButton,
-  ProjectChoice,
   TaskButton,
-  TaskChoice,
 } from '../types.mjs';
 
 import {

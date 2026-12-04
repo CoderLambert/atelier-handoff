@@ -3,7 +3,6 @@
  * @implementation 将 grammY 命令、私聊文本、媒体消息与四类按钮回调路由从 TelegramAdapter 轮询主循环中剥离。
  * @updated 2026-12-03T23:55:00-06:00
  */
-import { randomUUID } from 'node:crypto';
 import type { Bot, Context } from 'grammy/web';
 import { channelApprovalTokenSchema } from '../../../shared/channels.js';
 import {
