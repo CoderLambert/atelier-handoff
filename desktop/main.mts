@@ -1,7 +1,7 @@
 /**
  * @file 管理桌面应用、内置网关及原生操作入口的生命周期。
- * @implementation 仅保留应用启动、窗口挂载、异常恢复、单实例锁与优雅退出主流程，委托 desktop/bootstrap/ 完成环境、IPC 与通道装配。
- * @updated 2026-12-04T15:10:00+08:00
+ * @implementation 保留应用启动、窗口挂载、异常恢复、单实例锁与优雅退出主流程，兼容 macOS 原生菜单、Dock activate 窗口重建与关闭保活。
+ * @updated 2026-12-04T20:05:00+08:00
  */
 import { app, type BrowserWindow, type Event as ElectronEvent } from 'electron';
 import { join } from 'node:path';
@@ -18,6 +18,7 @@ import { createBrowserExtensions } from './browser/extensions.mjs';
 import { createClipboardActions } from './host/clipboard/ipc.mjs';
 import { createNativeFileActions } from './host/files/ipc.mjs';
 import { asDesktopHostError, DesktopHostError, desktopI18n } from './host/i18n.mjs';
+import { installPlatformApplicationMenu } from './host/lifecycle/app-menu.mjs';
 import { ManagedShunt, type ManagedShuntConnection } from './host/lifecycle/managed-shunt.mjs';
 import { importWorkspace } from './host/lifecycle/migration.mjs';
 import { RuntimeSupervisor } from './host/lifecycle/runtime.mjs';
@@ -128,6 +129,30 @@ function clearRuntimeWindow(): void {
   if (window && !window.isDestroyed()) window.hide();
 }
 
+async function attachAndLoadMainWindow(connection: DesktopRuntimeConnection): Promise<void> {
+  const owner =
+    window && !window.isDestroyed()
+      ? window
+      : createWindow(
+          join(env.here, 'preload.cjs'),
+          () => origin,
+          uiTheme.get(),
+          env.developmentLauncher,
+        );
+  window = owner;
+  owner.removeListener('close', handleWindowClose);
+  owner.on('close', handleWindowClose);
+  owner.webContents.removeListener('render-process-gone', rendererGone);
+  owner.webContents.on('render-process-gone', rendererGone);
+  unbindPairing?.();
+  unbindPairing = bindPairing(owner, connection.origin, connection.pairing);
+  unbindShortcutWindow?.();
+  unbindShortcutWindow = desktopShortcuts.attachWindow(owner);
+  await loadWindow(owner, connection.origin);
+  if (!supervisor.connected || stopping) throw new DesktopHostError('host.failure.disconnected');
+  focusWindow(owner);
+}
+
 async function start(): Promise<void> {
   if (stopping) return;
   let gateway: ManagedShuntConnection | undefined;
@@ -143,25 +168,7 @@ async function start(): Promise<void> {
   if (stopping) return;
   runtimeConnection = connection;
   origin = connection.origin;
-  const owner =
-    window && !window.isDestroyed()
-      ? window
-      : createWindow(
-          join(env.here, 'preload.cjs'),
-          () => origin,
-          uiTheme.get(),
-          env.developmentLauncher,
-        );
-  window = owner;
-  owner.removeListener('close', handleWindowClose);
-  owner.on('close', handleWindowClose);
-  owner.webContents.removeListener('render-process-gone', rendererGone);
-  owner.webContents.on('render-process-gone', rendererGone);
-  unbindPairing = bindPairing(owner, origin, connection.pairing);
-  unbindShortcutWindow = desktopShortcuts.attachWindow(owner);
-  await loadWindow(owner, origin);
-  if (!supervisor.connected || stopping) throw new DesktopHostError('host.failure.disconnected');
-  focusWindow(owner);
+  await attachAndLoadMainWindow(connection);
   void channels.channelManager.restoreEnabledChannels().catch(() => {
     console.error('[channels] Could not restore enabled channels.');
   });
@@ -221,11 +228,19 @@ if (!app.requestSingleInstanceLock()) {
     if (origin && window && !window.isDestroyed()) focusWindow(window);
   });
   app.on('activate', () => {
-    if (origin && window && !window.isDestroyed()) focusWindow(window);
+    if (stopping || !origin || !runtimeConnection) return;
+    if (window && !window.isDestroyed()) {
+      focusWindow(window);
+      return;
+    }
+    void attachAndLoadMainWindow(runtimeConnection).catch((error: unknown) => {
+      void recover(asDesktopHostError(error));
+    });
   });
   void app
     .whenReady()
     .then(async () => {
+      installPlatformApplicationMenu('Atelier');
       await Promise.all([
         uiLanguage.load(),
         uiTheme.load(),
@@ -280,6 +295,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 app.on('window-all-closed', () => {
+  if (process.platform === 'darwin' && !stopping && !quitting) return;
   if (desktopTray?.shouldKeepAliveOnAllClosed(stopping, quitting)) return;
   app.quit();
 });

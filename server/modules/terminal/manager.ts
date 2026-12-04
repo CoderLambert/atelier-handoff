@@ -619,9 +619,10 @@ export class TerminalManager {
           }
         }
       };
-      signal('SIGHUP');
-      timers.push(setTimeout(() => signal('SIGTERM'), 2000));
-      timers.push(setTimeout(() => signal('SIGKILL'), 3000));
+      const isWin = process.platform === 'win32';
+      signal(isWin ? 'SIGTERM' : 'SIGHUP');
+      if (!isWin) timers.push(setTimeout(() => signal('SIGTERM'), 2000));
+      timers.push(setTimeout(() => signal('SIGKILL'), isWin ? 1500 : 3000));
       try {
         const completed = await Promise.race([
           entry.exitDone.then(() => true),

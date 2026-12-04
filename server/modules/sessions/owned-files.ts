@@ -9,12 +9,15 @@ import {
   open,
   readdir,
   readFile,
+  realpath,
   rmdir,
   stat,
   unlink,
   type FileHandle,
 } from 'node:fs/promises';
-import { isAbsolute, normalize } from 'node:path';
+import { isAbsolute, join, normalize } from 'node:path';
+import { rmWithRetry } from '#server/infra/platform/fs-safe.js';
+import { pathsEqual } from '#server/infra/platform/path.js';
 import { z } from 'zod';
 import { fingerprint } from '#server/infra/attachments/files.js';
 
@@ -168,15 +171,19 @@ export async function deleteSessionOwnedFiles(
     dataRoot.includes('\0')
   )
     throw new Error('Invalid session cleanup data root');
-  // Like Bash capture, this requires Linux descriptor-relative I/O. Do not fall back to
-  // checking an absolute path and then recursively following it on another platform.
-  if (process.platform !== 'linux' || !process.geteuid)
-    throw new Error('Safe session file cleanup requires Linux');
-  const owner = BigInt(process.geteuid());
   const tools = toolIds.flatMap((id) => {
     const key = fingerprint(id);
     return [key, `${key}.log`];
   });
+  if (process.platform !== 'linux' || !process.geteuid) {
+    await deleteSessionOwnedFilesPortable(dataRoot, sessionId, {
+      tools,
+      attachmentIds,
+      artifactIds,
+    });
+    return;
+  }
+  const owner = BigInt(process.geteuid());
   const parts = ['/', ...dataRoot.replace(/\/$/, '').slice(1).split('/')];
   async function walk(index: number, parent?: Directory): Promise<void> {
     const name = parts[index];
@@ -207,4 +214,66 @@ export async function deleteSessionOwnedFiles(
     );
   }
   await walk(0);
+}
+
+async function deleteSdkDirectoryPortable(dirPath: string): Promise<void> {
+  const info = await lookup(() => lstat(dirPath, { bigint: true }));
+  if (!info) return;
+  if (info.isSymbolicLink() || !info.isDirectory()) {
+    throw new Error('Session file cleanup SDK directory is not a trusted directory');
+  }
+  for (const entry of await readdir(dirPath, { withFileTypes: true })) {
+    const child = join(dirPath, entry.name);
+    const childInfo = await lookup(() => lstat(child, { bigint: true }));
+    if (!childInfo) continue;
+    if (childInfo.isDirectory() && !childInfo.isSymbolicLink()) {
+      await deleteSdkDirectoryPortable(child);
+    } else {
+      await lookup(() => unlink(child));
+    }
+  }
+  await lookup(() => rmWithRetry(dirPath, { recursive: false, force: true }));
+}
+
+async function deleteSessionOwnedFilesPortable(
+  dataRoot: string,
+  sessionId: string,
+  ids: {
+    tools: readonly string[];
+    attachmentIds: readonly string[];
+    artifactIds: readonly string[];
+  },
+): Promise<void> {
+  const rootInfo = await lstat(dataRoot, { bigint: true });
+  if (
+    rootInfo.isSymbolicLink() ||
+    !rootInfo.isDirectory() ||
+    !pathsEqual(await realpath(dataRoot), dataRoot)
+  ) {
+    throw new Error('Session file cleanup data root is not a trusted directory');
+  }
+  for (const [kind, names] of [
+    ['tool-output', ids.tools],
+    ['attachments', ids.attachmentIds],
+    ['artifacts', ids.artifactIds],
+  ] as const) {
+    if (!names.length) continue;
+    const dir = join(dataRoot, kind);
+    const dirInfo = await lookup(() => lstat(dir, { bigint: true }));
+    if (!dirInfo) continue;
+    if (dirInfo.isSymbolicLink() || !dirInfo.isDirectory()) {
+      throw new Error('Session file cleanup directory is not trusted');
+    }
+    for (const name of names) {
+      await lookup(() => rmWithRetry(join(dir, name), { recursive: false, force: true }));
+    }
+  }
+  const sdkRoot = join(dataRoot, 'sdk');
+  const sdkInfo = await lookup(() => lstat(sdkRoot, { bigint: true }));
+  if (sdkInfo) {
+    if (sdkInfo.isSymbolicLink() || !sdkInfo.isDirectory()) {
+      throw new Error('Session file cleanup SDK root is not trusted');
+    }
+    await deleteSdkDirectoryPortable(join(sdkRoot, sessionId));
+  }
 }

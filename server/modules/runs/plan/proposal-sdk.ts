@@ -3,6 +3,9 @@
  * @implementation 核对同轮原生退出与私有草稿；新评审交由运行时回调，旧路径保存提案后中断退出。
  * @updated 2026-11-30T04:01:45+08:00
  */
+import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
+import { openReadOnly } from '#server/infra/platform/fs-safe.js';
+import { pathsEqual } from '#server/infra/platform/path.js';
 import type {
   CanUseTool,
   PreToolUseHookInput,
@@ -49,6 +52,7 @@ export function prepareRunSdkResume(store: Store, session: Session, run: Run) {
 export class PlanProposalSdk {
   private configDirectory?: string;
   private planDirectory?: FileHandle;
+  private planDirectoryPath?: string;
   private readonly exitCalls = new Set<string>();
   private savedExit?: string;
   private acknowledged = false;
@@ -60,7 +64,7 @@ export class PlanProposalSdk {
   static forRun(run: Run, store: Store, workspace: string) {
     if (run.purpose !== 'plan-proposal') return undefined;
     if (
-      process.platform !== 'linux' ||
+      getPlatformCapabilities().os === 'other' ||
       run.executor === 'native-v1' ||
       run.mode !== 'readonly' ||
       run.projectId === channelAssistantProjectId ||
@@ -97,10 +101,13 @@ export class PlanProposalSdk {
     this.configDirectory = await mkdtemp(join(root, 'atelier-plan-'));
     const plans = join(this.configDirectory, 'plans');
     await mkdir(plans, { mode: 0o700 });
-    this.planDirectory = await open(
-      plans,
-      constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-    );
+    this.planDirectoryPath = plans;
+    if (process.platform === 'linux') {
+      this.planDirectory = await open(
+        plans,
+        constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+      );
+    }
     return this.configDirectory;
   }
 
@@ -118,7 +125,7 @@ export class PlanProposalSdk {
   private fileName(path: unknown) {
     if (!this.configDirectory || typeof path !== 'string') return undefined;
     const file = basename(path);
-    return draftName.test(file) && path === join(this.configDirectory, 'plans', file)
+    return draftName.test(file) && pathsEqual(path, join(this.configDirectory, 'plans', file))
       ? file
       : undefined;
   }
@@ -126,13 +133,16 @@ export class PlanProposalSdk {
   async readDraft(path: string): Promise<string | undefined> {
     const file = this.fileName(path);
     const directory = this.planDirectory;
-    if (!directory || !file) return undefined;
-    // Keep the actual directory pinned while reading. A name swapped to a link, FIFO,
-    // or another directory cannot redirect the open or block waiting for a writer.
-    const handle = await open(
-      `/proc/self/fd/${directory.fd}/${file}`,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    );
+    const plansDir = this.planDirectoryPath;
+    if (!file || !plansDir || (process.platform === 'linux' && !directory)) return undefined;
+    // Keep the actual directory pinned while reading on Linux; on macOS/Windows verify realpath + openReadOnly.
+    const handle =
+      process.platform === 'linux' && directory
+        ? await open(
+            `/proc/self/fd/${directory.fd}/${file}`,
+            constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+          )
+        : await openReadOnly(path, { noFollow: true, nonBlock: true });
     try {
       const before = await handle.stat({ bigint: true });
       if (!before.isFile() || before.nlink !== 1n || before.size > BigInt(draftByteLimit)) return;
@@ -150,13 +160,10 @@ export class PlanProposalSdk {
         after.mtimeNs !== before.mtimeNs ||
         after.ctimeNs !== before.ctimeNs ||
         after.nlink !== 1n ||
-        (await realpath(path)) !== path
+        !pathsEqual(await realpath(path), path)
       )
         return;
-      const named = await open(
-        path,
-        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-      );
+      const named = await openReadOnly(path, { noFollow: true, nonBlock: true });
       try {
         const actual = await named.stat({ bigint: true });
         if (
@@ -191,24 +198,26 @@ export class PlanProposalSdk {
       return true;
     }
     const file = this.fileName(input.file_path);
-    if (!file || !this.configDirectory || !this.planDirectory)
+    if (!file || !this.configDirectory || !this.planDirectoryPath)
+      throw new Error('规划只能写 SDK 的私有草稿。');
+    if (process.platform === 'linux' && !this.planDirectory)
       throw new Error('规划只能写 SDK 的私有草稿。');
     const plans = join(this.configDirectory, 'plans');
-    const expected = await this.planDirectory.stat();
     const current = await lstat(plans);
-    if (
-      !current.isDirectory() ||
-      current.ino !== expected.ino ||
-      current.dev !== expected.dev ||
-      (await realpath(plans)) !== plans
-    )
+    if (!current.isDirectory() || !pathsEqual(await realpath(plans), plans))
       throw new Error('规划草稿目录已变化。');
-    const existing = await lstat(`/proc/self/fd/${this.planDirectory.fd}/${file}`).catch(
-      (error: unknown) => {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
-          throw new Error('规划草稿不可访问。');
-      },
-    );
+    if (this.planDirectory) {
+      const expected = await this.planDirectory.stat();
+      if (current.ino !== expected.ino || current.dev !== expected.dev)
+        throw new Error('规划草稿目录已变化。');
+    }
+    const existingPath =
+      process.platform === 'linux' && this.planDirectory
+        ? `/proc/self/fd/${this.planDirectory.fd}/${file}`
+        : join(plans, file);
+    const existing = await lstat(existingPath).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('规划草稿不可访问。');
+    });
     if (existing && (!existing.isFile() || existing.nlink !== 1 || existing.size > draftByteLimit))
       throw new Error('规划草稿不是有界的普通文件。');
     const text = event.tool_name === 'Write' ? input.content : input.new_string;

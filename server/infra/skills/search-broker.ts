@@ -4,7 +4,12 @@
  * @updated 2026-11-27T22:10:00+08:00
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { join } from 'node:path';
+import {
+  cleanupIpcEndpoint,
+  createIpcEndpoint,
+  prepareIpcEndpoint,
+  secureIpcEndpoint,
+} from '#server/infra/platform/ipc.js';
 import { AppError } from '#shared/errors.js';
 
 export const SEARCH_ORIGIN = 'https://skill.zhaopintong.com';
@@ -150,7 +155,9 @@ export async function startSearchSkillBroker(
   signal: AbortSignal,
   execute: boolean,
 ): Promise<PackagePythonBrokerHandle> {
-  const socketPath = join(directory, 'http.sock');
+  const endpoint = createIpcEndpoint(directory, 'http.sock');
+  await prepareIpcEndpoint(endpoint);
+  const socketPath = endpoint.path;
   const upstream = fetch;
   let requests = 0;
   let active = 0;
@@ -323,8 +330,7 @@ export async function startSearchSkillBroker(
     return closed;
   };
   try {
-    const { chmod } = await import('node:fs/promises');
-    await chmod(socketPath, 0o600);
+    await secureIpcEndpoint(endpoint);
     signal.throwIfAborted();
   } catch (error) {
     await close();
@@ -337,6 +343,7 @@ export async function startSearchSkillBroker(
     async close() {
       signal.removeEventListener('abort', abort);
       await close();
+      await cleanupIpcEndpoint(endpoint);
     },
   };
 }

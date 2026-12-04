@@ -5,6 +5,7 @@
  */
 import { createChannelDeletionParticipant } from '../modules/channels/deletion-participant.js';
 import { AppError } from '#shared/errors.js';
+import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import { workspaceSessionId } from '#shared/workspace/workspace-location.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';
 import type { SessionForks } from '../modules/sessions/forks.js';
@@ -106,7 +107,7 @@ export function createSessionDeletionRuntime({
     participants: [local, ...participants, createChannelDeletionParticipant(store)],
     children: store.sideChats.listChildSessionIds,
     validateRoot(id, parentId) {
-      if (process.platform !== 'linux' || !process.geteuid)
+      if (getPlatformCapabilities().os === 'other')
         throw new AppError('SESSION_DELETE_UNAVAILABLE', '当前平台尚不支持安全清理会话。', 409);
       const session = store.get('sessions', id);
       if (session.creatingFork)
