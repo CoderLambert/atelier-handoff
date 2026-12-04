@@ -1,7 +1,7 @@
 /**
  * @file 提供 Git 分支和提交历史共用的原位折叠搜索控件。
  * @implementation 查询值由调用方控制；展开聚焦输入，关闭清空查询并归还焦点。
- * @updated 2026-11-29
+ * @updated 2026-12-04T06:33:00Z
  */
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';

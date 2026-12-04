@@ -10,9 +10,9 @@ import { Button } from '@/components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { PanelLayoutActions } from '@/panel-sdk';
 import type { Project } from '@shared/types';
-import { GitBoard } from './git-board';
-import type { QuoteGitCode } from './git-code-selection';
-import { GitRepositoryDialog } from './git-repository-dialog';
+import { GitBoard } from './board';
+import type { QuoteGitCode } from './code-selection';
+import { GitRepositoryDialog } from './repository-dialog';
 import './git.css';
 
 export default function GitWorkspace({

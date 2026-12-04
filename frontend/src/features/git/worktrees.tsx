@@ -11,7 +11,7 @@ import { useGitFiles } from '@/use-query/git/use-git-files';
 import { useMarkRebuildable } from '@/use-query/git/use-mark-rebuildable';
 import { useReclaimWorktree } from '@/use-query/git/use-reclaim-worktree';
 import type { GitWorktree } from '@shared/git-workbench';
-import { GitQueryFeedback } from './git-views';
+import { GitQueryFeedback } from './views';
 
 export function GitWorktreesView({
   projectId,

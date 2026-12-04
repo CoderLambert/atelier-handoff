@@ -6,17 +6,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
-import { GitMultiCommitFooter, GitMultiCommitPreviewPane } from './git-multi-commit-footer';
-import { GitMultiCommitGroupList } from './git-multi-commit-group-list';
-import { GitMultiCommitInventory } from './git-multi-commit-inventory';
+import { GitMultiCommitFooter, GitMultiCommitPreviewPane } from './footer';
+import { GitMultiCommitGroupList } from './group-list';
+import { GitMultiCommitInventory } from './inventory';
 import type {
   GitMultiCommitGroup,
   GitMultiCommitLayer,
   GitMultiCommitPreview,
   GitMultiCommitUnit,
   InventoryView,
-} from './git-multi-commit-types';
-import './git-multi-commit-editor.css';
+} from './types';
+import './editor.css';
 
 export type { GitMultiCommitGroup, GitMultiCommitLayer, GitMultiCommitPreview, GitMultiCommitUnit };
 

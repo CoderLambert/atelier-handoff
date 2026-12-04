@@ -9,16 +9,16 @@ import { useUiTranslation } from '@/i18n';
 import { useGitHistory } from '@/use-query/git/use-git-history';
 import type { GitBranch, GitCommit, GitOverview, GitWorktree } from '@shared/git-workbench';
 import type { GitRepoStatus } from '@shared/desktop-git';
-import { GitContextMenu, type GitContextMenuItem } from '../git-context-menu';
-import { GitCreateBranchModal } from '../git-branch-dialogs';
-import { GitCherryPickModal, GitResetModal, GitRevertModal } from '../git-commit-dialogs';
-import { GitBranchSidebar } from './git-branch-sidebar';
-import { GitCommitList } from './git-commit-list';
-import { GitCommitToolbar } from './git-commit-toolbar';
-import { GitCommitDetailPane } from './git-commit-detail-pane';
-import { useGitCommitFilters } from './use-git-commit-filters';
-import type { GitOpenFile } from '../git-open-file';
-import { GitQueryFeedback } from '../git-views';
+import { GitContextMenu, type GitContextMenuItem } from '../context-menu';
+import { GitCreateBranchModal } from '../branch-dialogs';
+import { GitCherryPickModal, GitResetModal, GitRevertModal } from '../commit-dialogs';
+import { GitBranchSidebar } from './branch-sidebar';
+import { GitCommitList } from './commit-list';
+import { GitCommitToolbar } from './commit-toolbar';
+import { GitCommitDetailPane } from './commit-detail-pane';
+import { useGitCommitFilters } from './use-commit-filters';
+import type { GitOpenFile } from '../open-file';
+import { GitQueryFeedback } from '../views';
 
 export interface GitHistoryViewProps {
   projectId: string;

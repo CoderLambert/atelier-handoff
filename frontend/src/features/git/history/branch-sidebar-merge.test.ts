@@ -20,7 +20,7 @@ test(
   'GitBranchSidebar merges current branch into clicked local branch in zh-CN and en',
   { skip: !browserPath, timeout: 30_000 },
   async () => {
-    const root = fileURLToPath(new URL('../../../', import.meta.url));
+    const root = fileURLToPath(new URL('../../../../', import.meta.url));
     const compiled = await build({
       absWorkingDir: root,
       stdin: {
@@ -29,7 +29,7 @@ test(
         contents: `
           import React, { useState } from 'react';
           import { createRoot } from 'react-dom/client';
-          import { GitBranchSidebar } from '@/features/git/git-history/git-branch-sidebar';
+          import { GitBranchSidebar } from '@/features/git/history/branch-sidebar';
           import { uiI18n } from '@/i18n';
 
           const requests = [];

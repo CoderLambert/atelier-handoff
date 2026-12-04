@@ -34,8 +34,8 @@ import { readMarkdownFrontmatter } from '@/components/markdown-frontmatter';
 import { Button } from '@/components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useGitFileContent } from '@/use-query/git/use-git-file-content';
-import { languageForPath } from './git-diff';
-import { GitRevealFileButton } from './git-file-actions';
+import { languageForPath } from '../diff';
+import { GitRevealFileButton } from './actions';
 import {
   clearDomMatches,
   findLineMatches,
@@ -44,9 +44,9 @@ import {
   setActiveDomMatch,
   splitLineTokensWithMatches,
   type LineMatch,
-} from './git-file-search';
-import type { GitOpenFile } from './git-open-file';
-import { readGitCodeSelection, type QuoteGitCode } from './git-code-selection';
+} from './search';
+import type { GitOpenFile } from '../open-file';
+import { readGitCodeSelection, type QuoteGitCode } from '../code-selection';
 import { Input } from '@/components/ui/input';
 
 export type GitReaderScroll = { left: number; top: number };

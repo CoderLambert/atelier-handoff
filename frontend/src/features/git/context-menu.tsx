@@ -5,7 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { computeContextMenuCoords } from './git-coords';
+import { computeContextMenuCoords } from './coords';
 
 export { computeContextMenuCoords };
 

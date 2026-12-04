@@ -26,7 +26,7 @@ import {
   type GitMultiCommitGroup,
   type GitMultiCommitUnit,
   type InventoryView,
-} from './git-multi-commit-types';
+} from './types';
 
 const categoryCopy = {
   protected: { titleKey: 'multi.category.protected', reasonKey: 'multi.category.protectedReason' },

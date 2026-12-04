@@ -14,7 +14,7 @@ import {
   type GitDiffHunk,
   type GitDiffLine,
   type PatchFile,
-} from './git-diff-model';
+} from './diff-model';
 
 const aliases: Readonly<Record<string, string>> = {
   cjs: 'javascript',

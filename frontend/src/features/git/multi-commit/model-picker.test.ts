@@ -48,7 +48,7 @@ test(
   'multi-commit models require explicit analysis, keep edits, and isolate canceled responses',
   { skip: !browserPath, timeout: 30_000 },
   async () => {
-    const root = fileURLToPath(new URL('../../../', import.meta.url));
+    const root = fileURLToPath(new URL('../../../../', import.meta.url));
     const compiled = await build({
       absWorkingDir: root,
       stdin: {
@@ -58,7 +58,7 @@ test(
       import React from 'react';
       import {createRoot} from 'react-dom/client';
       import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-      import {GitMultiCommitDialog} from '@/features/git/git-multi-commit-dialog';
+      import {GitMultiCommitDialog} from '@/features/git/multi-commit/dialog';
       import {useGitMultiCommitReview} from '@/features/git/hooks/use-git-multi-commit-review';
       import {uiI18n} from '@/i18n';
       const client = new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});

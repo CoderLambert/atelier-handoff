@@ -18,18 +18,18 @@ import { useUiTranslation } from '@/i18n';
 import type { GitBranch, GitOverview, GitWorktree } from '@shared/git-workbench';
 import type { GitMergeRequest, GitRepoStatus } from '@shared/desktop-git';
 import { resolveDesktopGitBridge as getDesktopGitBridge } from '@/desktop-rpc/git';
-import { GitContextMenu, type GitContextMenuItem } from '../git-context-menu';
+import { GitContextMenu, type GitContextMenuItem } from '../context-menu';
 import {
   GitCheckoutDirtyModal,
   GitDeleteBranchModal,
   GitRenameBranchModal,
-} from '../git-branch-dialogs';
-import { GitBranchGroup } from './git-branch-group';
-import { GitBranchItem } from './git-branch-item';
-import { GitHeadCard } from './git-head-card';
+} from '../branch-dialogs';
+import { GitBranchGroup } from './branch-group';
+import { GitBranchItem } from './branch-item';
+import { GitHeadCard } from './head-card';
 import { useHoverCard } from './use-hover-card';
-import { GitBranchHoverCard } from './git-branch-hover-card';
-import { GitCollapsibleSearch } from './git-collapsible-search';
+import { GitBranchHoverCard } from './branch-hover-card';
+import { GitCollapsibleSearch } from './collapsible-search';
 
 interface HoveredBranchData {
   branch: GitBranch;

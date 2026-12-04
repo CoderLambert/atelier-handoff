@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
-import { GitFileLabel } from './git-file-label';
+import { GitFileLabel } from './files/label';
 import type { useGitCommitReview } from './hooks/use-git-commit-review';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';

@@ -7,10 +7,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { RotateCcw, Search } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
 import type { GitCommit } from '@shared/git-workbench';
-import { GitCommitRow } from './git-commit-row';
-import { GitCommitSkeleton } from './git-commit-skeleton';
+import { GitCommitRow } from './commit-row';
+import { GitCommitSkeleton } from './commit-skeleton';
 import { useHoverCard } from './use-hover-card';
-import { GitCommitHoverCard } from './git-commit-hover-card';
+import { GitCommitHoverCard } from './commit-hover-card';
 
 export interface GitCommitListProps {
   commits: GitCommit[];

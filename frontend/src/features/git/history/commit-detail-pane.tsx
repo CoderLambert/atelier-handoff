@@ -17,10 +17,10 @@ import {
 import { useUiTranslation } from '@/i18n';
 import { useGitCommitDiff } from '@/use-query/git/use-git-commit-diff';
 import type { GitCommit } from '@shared/git-workbench';
-import { describeGitPatch, type PatchFile } from '../git-diff-model';
-import { GitDiffLayoutButton, PatchFileCard } from '../git-diff';
-import { GitFileActions } from '../git-file-actions';
-import type { GitOpenFile } from '../git-open-file';
+import { describeGitPatch, type PatchFile } from '../diff-model';
+import { GitDiffLayoutButton, PatchFileCard } from '../diff';
+import { GitFileActions } from '../files/actions';
+import type { GitOpenFile } from '../open-file';
 
 export interface GitCommitDetailPaneProps {
   projectId: string;

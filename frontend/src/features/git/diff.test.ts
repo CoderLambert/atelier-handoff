@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describeGitPatch, splitDiffRows } from './git-diff-model';
+import { describeGitPatch, splitDiffRows } from './diff-model';
 
 const patch = [
   'diff --git "a/\\344\\270\\255\\346\\226\\207.ts" "b/\\344\\270\\255\\346\\226\\207.ts"',

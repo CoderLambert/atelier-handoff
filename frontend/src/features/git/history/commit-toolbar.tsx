@@ -6,7 +6,7 @@
 import { OptionsSelect } from '@/components/options-select';
 import { memo } from 'react';
 import { useUiTranslation } from '@/i18n';
-import { GitCollapsibleSearch } from './git-collapsible-search';
+import { GitCollapsibleSearch } from './collapsible-search';
 
 export interface GitCommitToolbarProps {
   currentBranchName: string;

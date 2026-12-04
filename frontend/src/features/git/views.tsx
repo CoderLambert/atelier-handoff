@@ -46,19 +46,19 @@ import type {
 } from '@shared/git-workbench';
 import type { GitRepoStatus } from '@shared/desktop-git';
 
-import { GitDiffLayoutButton, GitPatch } from './git-diff';
-import { GitFileActions } from './git-file-actions';
-import type { GitOpenFile } from './git-open-file';
-import { GitFileLabel } from './git-file-label';
-import { GitMultiCommitDialog } from './git-multi-commit-dialog';
-import { GitQuickCommitDialog } from './git-quick-commit-dialog';
+import { GitDiffLayoutButton, GitPatch } from './diff';
+import { GitFileActions } from './files/actions';
+import type { GitOpenFile } from './open-file';
+import { GitFileLabel } from './files/label';
+import { GitMultiCommitDialog } from './multi-commit/dialog';
+import { GitQuickCommitDialog } from './quick-commit-dialog';
 import { useGitMultiCommitReview } from './hooks/use-git-multi-commit-review';
 import { useGitQuickCommit } from './hooks/use-git-quick-commit';
 import { usePendingMultiCommits } from '@/use-query/git/use-pending-multi-commits';
 import { useRecoverMultiCommit } from '@/use-query/git/use-recover-multi-commit';
 import { useAbandonMultiCommit } from '@/use-query/git/use-abandon-multi-commit';
-import { GitCommitArea } from './git-commit-area';
-import { GitStashPanel } from './git-stash-panel';
+import { GitCommitArea } from './commit-area';
+import { GitStashPanel } from './stash-panel';
 
 export function GitQueryFeedback({ error, retry }: { error?: unknown; retry: () => void }) {
   const { t } = useUiTranslation('git');

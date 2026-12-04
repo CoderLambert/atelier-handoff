@@ -55,7 +55,7 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'frontend/src/features/chat/composer.tsx': 610,
   'frontend/src/features/chat/conversation.tsx': 300,
   'frontend/src/features/extensions/editor.tsx': 80,
-  'frontend/src/features/git/git-multi-commit-editor.tsx': 410,
+  'frontend/src/features/git/multi-commit/editor.tsx': 410,
 };
 
 const CYCLE_SCOPES = ['desktop/host', 'shared', 'server/modules'] as const;

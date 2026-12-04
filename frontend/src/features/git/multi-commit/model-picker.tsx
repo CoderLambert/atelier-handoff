@@ -6,7 +6,7 @@
 import type { ReasoningEffort } from '@shared/types';
 import { useUiTranslation } from '@/i18n';
 import { ModelPicker } from '@/features/chat/model-picker';
-import './git-multi-commit-model-picker.css';
+import './model-picker.css';
 
 export function GitMultiCommitModelPicker({
   model,

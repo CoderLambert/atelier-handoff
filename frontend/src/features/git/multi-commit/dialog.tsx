@@ -17,11 +17,11 @@ import {
 import { translateError, useUiTranslation } from '@/i18n';
 import { cn } from '@/components/ui/utils';
 import { commitCredentialBlocksLocal } from '@shared/git-multi-commit';
-import { GitPatch } from './git-diff';
-import { GitMultiCommitModelPicker } from './git-multi-commit-model-picker';
-import { GitMultiCommitConversation } from './git-multi-commit-conversation';
-import { GitMultiCommitEditor } from './git-multi-commit-editor';
-import type { useGitMultiCommitReview } from './hooks/use-git-multi-commit-review';
+import { GitPatch } from '../diff';
+import { GitMultiCommitModelPicker } from './model-picker';
+import { GitMultiCommitConversation } from './conversation';
+import { GitMultiCommitEditor } from './editor';
+import type { useGitMultiCommitReview } from '../hooks/use-git-multi-commit-review';
 import { Textarea } from '@/components/ui/textarea';
 
 export function GitMultiCommitDialog({
