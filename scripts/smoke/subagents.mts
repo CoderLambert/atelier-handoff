@@ -10,7 +10,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { _electron as electron, type ElectronApplication } from 'playwright-core';
-import { sendModelReply } from '../tests/fixtures/subagent-gateway.js';
+import { sendModelReply } from '../../tests/fixtures/subagent-gateway.js';
 
 const model = 'atelier-subagent-desktop-fixture';
 const main =

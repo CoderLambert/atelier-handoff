@@ -13,9 +13,9 @@ import {
   localUpdateReply,
   localUpdateSocketName,
   type LocalUpdateReply,
-} from '../../shared/desktop-local-update.js';
-import { localUpdateRequest } from '../../shared/desktop-local-update.js';
-import { statIfPresent } from './local-update-files.mjs';
+} from '../../../shared/desktop-local-update.js';
+import { localUpdateRequest } from '../../../shared/desktop-local-update.js';
+import { statIfPresent } from './files.mjs';
 import type { z } from 'zod';
 
 type Request = z.infer<typeof localUpdateRequest>;

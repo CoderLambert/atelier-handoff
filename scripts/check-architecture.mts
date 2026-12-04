@@ -25,7 +25,7 @@ const rules = {
     'desktop/main.mts',
     'desktop/preload.cts',
     'scripts/linux/package.mts',
-    'scripts/smoke-linux.mts',
+    'scripts/smoke/linux.mts',
   ],
   database: [
     'server/store.ts',

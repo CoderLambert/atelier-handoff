@@ -12,12 +12,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, type ElectronApplication, type Locator, type Page } from 'playwright-core';
 import { z } from 'zod';
-import { sendModelReply } from '../tests/fixtures/subagent-gateway.js';
-import { until } from './p1-smoke/contracts.mjs';
-import { workspaceLayoutSchema } from '../shared/workspace-layout.js';
+import { sendModelReply } from '../../tests/fixtures/subagent-gateway.js';
+import { until } from '../p1-smoke/contracts.mjs';
+import { workspaceLayoutSchema } from '../../shared/workspace-layout.js';
 
 const artifact = process.argv[2];
-assert.ok(artifact, 'Usage: node --import tsx scripts/smoke-git-workbench.mts <Arch package>');
+assert.ok(artifact, 'Usage: node --import tsx scripts/smoke/git-workbench.mts <Arch package>');
 const directory = await mkdtemp(join(tmpdir(), 'atelier-git-installed-'));
 const repo = join(directory, 'fixture repository');
 const install = join(directory, 'install');

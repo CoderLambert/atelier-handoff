@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { _electron as electron, type ElectronApplication } from 'playwright-core';
-import { subagentInsertionFixture } from '../tests/fixtures/subagent-insertion.js';
+import { subagentInsertionFixture } from '../../tests/fixtures/subagent-insertion.js';
 
 const installed = process.argv[2];
 const evidence = process.env.ATELIER_SUBAGENT_SCREENSHOTS;

@@ -9,7 +9,8 @@ paths:
   - "scripts/linux/**/*"
   - "scripts/p1-smoke/**/*"
   - "scripts/*desktop*"
-  - "scripts/smoke-linux*"
+  - "scripts/smoke/linux*"
+  - "scripts/smoke/*desktop*"
   - "tsconfig.desktop.json"
   - "tsconfig.tools.json"
 ---

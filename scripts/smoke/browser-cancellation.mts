@@ -19,10 +19,10 @@ import {
   smokeElectronDisplayEnv,
   splitOptionValue,
   type SmokeDisplayRequest,
-} from './linux/smoke-display.mjs';
+} from '../linux/smoke-display.mjs';
 
 // Run from the checkout; no installed app, SDK, gateway, or real user data is used:
-// node --import tsx scripts/smoke-browser-cancellation.mts [--display auto|xvfb|wayland] [--xvfb /path/to/Xvfb]
+// node --import tsx scripts/smoke/browser-cancellation.mts [--display auto|xvfb|wayland] [--xvfb /path/to/Xvfb]
 // This exercises explicit cancellation, the real 30s input deadline, and a slow HTTP navigation.
 const args = process.argv.slice(2);
 let requestedDisplay: SmokeDisplayRequest = 'auto';
@@ -51,12 +51,12 @@ for (let index = 0; index < args.length; index++) {
     xvfbOption = value;
   } else {
     throw new Error(
-      `Usage: node --import tsx scripts/smoke-browser-cancellation.mts [--display auto|xvfb|wayland] [--xvfb /path/to/Xvfb] (unexpected: ${arg})`,
+      `Usage: node --import tsx scripts/smoke/browser-cancellation.mts [--display auto|xvfb|wayland] [--xvfb /path/to/Xvfb] (unexpected: ${arg})`,
     );
   }
 }
 assert.equal(process.platform, 'linux', 'This standalone smoke requires Linux.');
-const source = fileURLToPath(new URL('../', import.meta.url));
+const source = fileURLToPath(new URL('../../', import.meta.url));
 const electronPath = join(source, 'node_modules/electron/dist/electron');
 const [displayBackend] = await Promise.all([
   resolveLinuxSmokeDisplay({ requested: requestedDisplay, xvfbPath: xvfbOption }),

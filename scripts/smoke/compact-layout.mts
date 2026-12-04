@@ -24,12 +24,12 @@ import type {
   Run,
   Session,
   ToolCall,
-} from '../shared/types.js';
-import { initialWorkspaceLayout, workspaceLayoutSchema } from '../shared/workspace-layout.js';
+} from '../../shared/types.js';
+import { initialWorkspaceLayout, workspaceLayoutSchema } from '../../shared/workspace-layout.js';
 
-// Run from any directory: node --import tsx scripts/smoke-compact-layout.mts
+// Run from any directory: node --import tsx scripts/smoke/compact-layout.mts
 // This is renderer acceptance with synthetic API/native-bridge data, not a production-main smoke.
-const root = fileURLToPath(new URL('..', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const evidenceRoot = join(root, '.local/compact-layout');
 await mkdir(evidenceRoot, { recursive: true });
 const evidence = await mkdtemp(join(evidenceRoot, 'run-'));

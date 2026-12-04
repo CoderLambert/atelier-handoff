@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright-core';
 import { z } from 'zod';
-import { sendModelReply } from '../tests/fixtures/subagent-gateway.js';
+import { sendModelReply } from '../../tests/fixtures/subagent-gateway.js';
 
 const directory = await mkdtemp(join(tmpdir(), 'atelier-native-smoke-'));
 const project = join(directory, 'project');

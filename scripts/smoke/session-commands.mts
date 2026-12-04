@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, type Page } from 'playwright-core';
 import { z } from 'zod';
-import { sendModelReply } from '../tests/fixtures/subagent-gateway.js';
+import { sendModelReply } from '../../tests/fixtures/subagent-gateway.js';
 
 const root = await mkdtemp(join(tmpdir(), 'atelier-session-command-smoke-'));
 const project = join(root, 'project');

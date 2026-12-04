@@ -5,7 +5,7 @@
  */
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
-import { readJson, statIfPresent } from './local-update-files.mjs';
+import { readJson, statIfPresent } from './files.mjs';
 
 const absolutePath = z.string().refine(isAbsolute, 'Expected an absolute path');
 const schema = z.strictObject({

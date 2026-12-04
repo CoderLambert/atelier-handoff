@@ -13,14 +13,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 import { z } from 'zod';
-import { runRequestTimingSchema, type RunRequestTiming } from '../shared/request-timing.js';
-import { sendModelReply } from '../tests/fixtures/subagent-gateway.js';
-import { until } from './p1-smoke/contracts.mjs';
+import { runRequestTimingSchema, type RunRequestTiming } from '../../shared/request-timing.js';
+import { sendModelReply } from '../../tests/fixtures/subagent-gateway.js';
+import { until } from '../p1-smoke/contracts.mjs';
 
 // Reuse completed builds; this script never runs a build or changes live application data.
 // Optional argument: an installed Electron executable. Development runs snapshot dist/client,
 // dist/desktop, server and shared so later workspace edits cannot alter the running candidate.
-const source = fileURLToPath(new URL('../', import.meta.url));
+const source = fileURLToPath(new URL('../../', import.meta.url));
 const installed = process.argv[2] ? resolve(process.argv[2]) : undefined;
 // Opt in to the actual pinned resource binary; never synthesize trusted host environment.
 const managed = process.env.ATELIER_TIMING_MANAGED_SHUNT === '1';

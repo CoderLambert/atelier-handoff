@@ -9,8 +9,8 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
-import { sendModelReply } from '../tests/fixtures/subagent-gateway.js';
-import { until } from './p1-smoke/contracts.mjs';
+import { sendModelReply } from '../../tests/fixtures/subagent-gateway.js';
+import { until } from '../p1-smoke/contracts.mjs';
 
 const directory = await mkdtemp(join(tmpdir(), 'atelier-context-usage-'));
 const project = join(directory, 'project');

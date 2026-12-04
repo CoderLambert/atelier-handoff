@@ -13,9 +13,9 @@ import { promisify } from 'node:util';
 import { _electron, type ElectronApplication } from 'playwright-core';
 import { build } from 'esbuild';
 import { z } from 'zod';
-import { terminalListResponseSchema } from '../shared/terminal.js';
-import { shortcutPreferencesSchema } from '../shared/shortcuts.js';
-import { openPersistedSessionFixture } from './p1-smoke/persisted-session.mjs';
+import { terminalListResponseSchema } from '../../shared/terminal.js';
+import { shortcutPreferencesSchema } from '../../shared/shortcuts.js';
+import { openPersistedSessionFixture } from '../p1-smoke/persisted-session.mjs';
 
 const directory = await mkdtemp(join(tmpdir(), 'atelier-shortcuts-smoke-'));
 const project = join(directory, 'project');

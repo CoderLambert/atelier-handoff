@@ -26,19 +26,19 @@ import { arch, cpus, release, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { rtkLauncher, rtkRelease } from '../shared/builtin-rtk.js';
+import { rtkLauncher, rtkRelease } from '../../shared/builtin-rtk.js';
 import {
   assertPtyNativeFiles,
   ptyPackagePath,
   terminalReleaseSchema,
   terminalRuntimeVersions,
-} from './linux/terminal-resources.mjs';
+} from '../linux/terminal-resources.mjs';
 import {
   parseDisplayRequest,
   resolveLinuxSmokeDisplay,
   splitOptionValue,
   type SmokeDisplayRequest,
-} from './linux/smoke-display.mjs';
+} from '../linux/smoke-display.mjs';
 import {
   array,
   errorText,
@@ -47,10 +47,10 @@ import {
   redact,
   string,
   type DriverConfig,
-} from './p1-smoke/contracts.mjs';
+} from '../p1-smoke/contracts.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const help = `Usage: tsx scripts/smoke-linux.mts --app /installed/atelier [options]
+const help = `Usage: tsx scripts/smoke/linux.mts --app /installed/atelier [options]
 A positional installed executable is also accepted. Installs/extracts nothing.
   --playwright PATH            Existing playwright-core module directory (controller only)
   --display auto|xvfb|wayland  Display backend (default: auto; prefers Xvfb, falls back to Wayland)
@@ -234,7 +234,7 @@ async function verifyResources(
   );
   assert.ok(
     ![...seen].some(
-      (name) => /(?:^|\/)scripts\/p1-smoke\//.test(name) || /smoke-linux\.(?:mts|mjs)$/.test(name),
+      (name) => /(?:^|\/)scripts\/p1-smoke\//.test(name) || /(?:^|\/)scripts\/smoke\/linux\.(?:mts|mjs)$/.test(name),
     ),
     'Acceptance driver must not be distributed',
   );
@@ -582,7 +582,7 @@ async function main(): Promise<void> {
       launcher: entry ? '/opt/smoke-launcher' : null,
       display: driverDisplay,
       playwright: '/test-driver/index.mjs',
-      sourceProbe: resolve(here, '..', 'server/main.ts'),
+      sourceProbe: resolve(here, '../..', 'server/main.ts'),
       startupMs: opts.startupMs,
       shutdownMs: opts.shutdownMs,
       rssMiB: opts.rssMiB,
@@ -591,7 +591,7 @@ async function main(): Promise<void> {
     const resource = join(scratch, 'test-resource');
     await mkdir(resource);
     await build({
-      entryPoints: [join(here, 'p1-smoke/driver.mts')],
+      entryPoints: [join(here, '..', 'p1-smoke/driver.mts')],
       outfile: join(resource, 'driver.mjs'),
       bundle: true,
       platform: 'node',
@@ -733,7 +733,7 @@ async function main(): Promise<void> {
       [scratch, '<scratch>'],
       [install, '<installed>'],
       [process.env.HOME, '<home>'],
-      [resolve(here, '..'), '<source>'],
+      [resolve(here, '../..'), '<source>'],
     ] as const;
     await writeFile(join(scratch, 'controller.log'), redact(output, substitutions), {
       mode: 0o600,

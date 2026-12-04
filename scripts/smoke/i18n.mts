@@ -8,12 +8,12 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { _electron, type ElectronApplication } from 'playwright-core';
-import { desktopUiLanguagePreferenceSchema } from '../shared/desktop-ui-language.js';
-import { until } from './p1-smoke/contracts.mjs';
+import { desktopUiLanguagePreferenceSchema } from '../../shared/desktop-ui-language.js';
+import { until } from '../p1-smoke/contracts.mjs';
 
 const args = process.argv.slice(2);
 const binary = args[0];
-assert.ok(binary, 'Usage: tsx scripts/smoke-i18n.mts <Electron executable> [development entry]');
+assert.ok(binary, 'Usage: tsx scripts/smoke/i18n.mts <Electron executable> [development entry]');
 const executablePath = resolve(binary);
 const entry = args[1];
 const directory = await mkdtemp(

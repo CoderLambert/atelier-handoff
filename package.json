@@ -33,7 +33,7 @@
     "build:desktop": "tsx scripts/build-desktop.mts",
     "package:linux": "tsx scripts/linux/package.mts",
     "prepackage:linux": "npm run check && npm run build",
-    "smoke:linux": "tsx scripts/smoke-linux.mts",
+    "smoke:linux": "tsx scripts/smoke/linux.mts",
     "check:query": "tsx scripts/check-query-boundaries.mts",
     "check:i18n": "tsx scripts/check-i18n.mts",
     "check:ui": "tsx scripts/check-ui.mts --self-test && tsx scripts/check-ui.mts",

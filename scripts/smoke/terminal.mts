@@ -10,14 +10,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 import { z } from 'zod';
-import { terminalListResponseSchema } from '../shared/terminal.js';
+import { terminalListResponseSchema } from '../../shared/terminal.js';
 import {
   allowTerminalShell,
   runTerminalSmoke,
   type TerminalProcessIdentity,
-} from './p1-smoke/terminal.mjs';
-import { until, type ProcessSample } from './p1-smoke/contracts.mjs';
-import { openPersistedSessionFixture } from './p1-smoke/persisted-session.mjs';
+} from '../p1-smoke/terminal.mjs';
+import { until, type ProcessSample } from '../p1-smoke/contracts.mjs';
+import { openPersistedSessionFixture } from '../p1-smoke/persisted-session.mjs';
 
 const directory = await mkdtemp(join(tmpdir(), 'atelier-terminal-desktop-'));
 const project = join(directory, 'project');

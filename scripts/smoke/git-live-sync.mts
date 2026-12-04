@@ -10,7 +10,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, type ElectronApplication } from 'playwright-core';
-import { sendModelReply } from '../tests/fixtures/subagent-gateway.js';
+import { sendModelReply } from '../../tests/fixtures/subagent-gateway.js';
 
 const model = 'fixture-live-git';
 const reply = 'The fixture has committed.';

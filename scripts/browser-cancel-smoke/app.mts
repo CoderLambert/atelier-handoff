@@ -56,7 +56,7 @@ function injectedCommand(contents: WebContents, name: string) {
 }
 
 const root = process.argv[2];
-assert.ok(root, 'Launch through scripts/smoke-browser-cancellation.mts.');
+assert.ok(root, 'Launch through scripts/smoke/browser-cancellation.mts.');
 app.setPath('userData', join(root, 'profile'));
 app.setPath('sessionData', join(root, 'profile'));
 app.setPath('downloads', join(root, 'downloads'));

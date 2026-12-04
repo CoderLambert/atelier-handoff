@@ -23,7 +23,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { _electron } from 'playwright-core';
 import { z } from 'zod';
-import { rtkArchiveCachePath } from './rtk.mjs';
+import { rtkArchiveCachePath } from '../rtk.mjs';
 import {
   statIfPresent,
   candidateSchema,
@@ -32,8 +32,8 @@ import {
   verifyCandidate,
   writeState,
   type Candidate,
-} from './local-update-files.mjs';
-import { controlDesktop, dataIdle, identify, schemaVersion } from './local-update-runtime.mjs';
+} from './files.mjs';
+import { controlDesktop, dataIdle, identify, schemaVersion } from './runtime.mjs';
 
 export const exec = promisify(execFile);
 const inputPath = /^(?:[^/]+\/)*[^/]+$/u;
