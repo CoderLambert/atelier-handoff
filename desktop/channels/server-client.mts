@@ -21,10 +21,6 @@ import {
   type ChannelSessionTarget,
 } from '../../shared/channels.js';
 import {
-  telegramApprovalOfferSchema,
-  telegramControlFinishSchema,
-  telegramControlSchema,
-  telegramDeliveryOfferSchema,
   type TelegramDeliveryRequest,
   type TelegramDeliveryResult,
   type TelegramEnvelope,
@@ -35,13 +31,13 @@ import { desktopPairingHeader } from '../../shared/desktop-host.js';
 import {
   scheduledTaskRunSchema,
   scheduledTaskSchema,
-  telegramScheduleAlertSchema,
   type ScheduledTask,
   type ScheduledTaskRun,
   type TelegramScheduleAlert,
 } from '../../shared/schedules.js';
 import type { RunEvent } from '../../shared/types.js';
 import { ChannelRuntimeError } from './runtime-error.mjs';
+import { TelegramServerClient } from './telegram/server-client.mjs';
 
 import {
   bootstrapSummarySchema,
@@ -56,6 +52,10 @@ export type { RuntimeConnectionInfo };
 export class ChannelServerClient {
   private csrfToken: string | undefined;
   private cachedOrigin: string | undefined;
+  private readonly telegram = new TelegramServerClient(
+    (method, path, payload, retry) => this.requestJson(method, path, payload, retry),
+    () => this.getLocale(),
+  );
 
   constructor(
     private readonly getConnection: () => RuntimeConnectionInfo | undefined,
@@ -122,55 +122,29 @@ export class ChannelServerClient {
     return (await res.json()) as T;
   }
 
-  async connectTelegram(identity: TelegramTransport): Promise<void> {
-    await this.requestJson('POST', '/api/channels/telegram/connect', identity);
+  connectTelegram(identity: TelegramTransport): Promise<void> {
+    return this.telegram.connectTelegram(identity);
   }
-
-  async admitTelegram(identity: TelegramTransport, envelope: TelegramEnvelope) {
-    return z
-      .object({ paired: z.boolean(), rejected: z.boolean().optional() })
-      .parse(
-        await this.requestJson('POST', '/api/channels/telegram/ingress', { ...identity, envelope }),
-      );
+  admitTelegram(identity: TelegramTransport, envelope: TelegramEnvelope) {
+    return this.telegram.admitTelegram(identity, envelope);
   }
-
-  async reserveTelegramControl(
+  reserveTelegramControl(
     identity: TelegramTransport,
     updateId: number,
     chatId?: string,
     hold?: boolean,
-  ): Promise<boolean> {
-    const input = telegramControlSchema.parse({ ...identity, updateId, chatId, hold });
-    return z
-      .object({ reserved: z.boolean() })
-      .parse(await this.requestJson('POST', '/api/channels/telegram/control', input)).reserved;
+  ) {
+    return this.telegram.reserveTelegramControl(identity, updateId, chatId, hold);
   }
-
-  async finishTelegramControl(
-    identity: TelegramTransport,
-    updateId: number,
-    chatId: string,
-  ): Promise<void> {
-    const input = telegramControlFinishSchema.parse({ ...identity, updateId, chatId });
-    await this.requestJson('POST', '/api/channels/telegram/finish-control', input);
+  finishTelegramControl(identity: TelegramTransport, updateId: number, chatId: string) {
+    return this.telegram.finishTelegramControl(identity, updateId, chatId);
   }
-
-  async listTelegramScheduleAlerts(identity: TelegramTransport): Promise<TelegramScheduleAlert[]> {
-    return z
-      .object({ items: z.array(telegramScheduleAlertSchema) })
-      .parse(await this.requestJson('POST', '/api/channels/telegram/schedule-alerts', identity))
-      .items;
+  listTelegramScheduleAlerts(identity: TelegramTransport): Promise<TelegramScheduleAlert[]> {
+    return this.telegram.listTelegramScheduleAlerts(identity);
   }
-
-  async ackTelegramScheduleAlert(identity: TelegramTransport, id: string): Promise<boolean> {
-    return z.object({ acked: z.boolean() }).parse(
-      await this.requestJson('POST', '/api/channels/telegram/ack-schedule-alert', {
-        ...identity,
-        id,
-      }),
-    ).acked;
+  ackTelegramScheduleAlert(identity: TelegramTransport, id: string): Promise<boolean> {
+    return this.telegram.ackTelegramScheduleAlert(identity, id);
   }
-
   async listSchedules(): Promise<ScheduledTask[]> {
     return z
       .object({ items: z.array(scheduledTaskSchema) })
@@ -207,49 +181,24 @@ export class ChannelServerClient {
       .task;
   }
 
-  async listTelegramApprovals(identity: TelegramTransport) {
-    return z
-      .object({ items: z.array(telegramApprovalOfferSchema) })
-      .parse(await this.requestJson('POST', '/api/channels/telegram/approvals', identity)).items;
+  listTelegramApprovals(identity: TelegramTransport) {
+    return this.telegram.listTelegramApprovals(identity);
   }
-
-  async claimTelegramApproval(identity: TelegramTransport, sourceId: string, permissionId: string) {
-    return z.object({ claimed: z.boolean() }).parse(
-      await this.requestJson('POST', '/api/channels/telegram/claim-approval', {
-        ...identity,
-        sourceId,
-        permissionId,
-      }),
-    ).claimed;
+  claimTelegramApproval(identity: TelegramTransport, sourceId: string, permissionId: string) {
+    return this.telegram.claimTelegramApproval(identity, sourceId, permissionId);
   }
-
-  async nextTelegramDelivery(identity: TelegramTransport) {
-    return z.object({ items: z.array(telegramDeliveryOfferSchema) }).parse(
-      await this.requestJson('POST', '/api/channels/telegram/outbox', {
-        ...identity,
-        locale: uiLocaleSchema.catch('zh-CN').parse(this.getLocale()),
-      }),
-    ).items;
+  nextTelegramDelivery(identity: TelegramTransport) {
+    return this.telegram.nextTelegramDelivery(identity);
   }
-
-  async claimTelegramDelivery(input: TelegramDeliveryRequest) {
-    return z
-      .object({ claimed: z.boolean() })
-      .parse(await this.requestJson('POST', '/api/channels/telegram/claim', input)).claimed;
+  claimTelegramDelivery(input: TelegramDeliveryRequest) {
+    return this.telegram.claimTelegramDelivery(input);
   }
-
-  async finishTelegramDelivery(input: TelegramDeliveryResult): Promise<void> {
-    await this.requestJson('POST', '/api/channels/telegram/finish', input);
+  finishTelegramDelivery(input: TelegramDeliveryResult): Promise<void> {
+    return this.telegram.finishTelegramDelivery(input);
   }
-
-  async stopTelegram(identity: TelegramTransport, target: ChannelBoundChat) {
-    return z
-      .object({ stopped: z.boolean() })
-      .parse(
-        await this.requestJson('POST', '/api/channels/telegram/stop', { ...identity, ...target }),
-      ).stopped;
+  stopTelegram(identity: TelegramTransport, target: ChannelBoundChat) {
+    return this.telegram.stopTelegram(identity, target);
   }
-
   async listBindings(channel?: ChannelId): Promise<ChannelBinding[]> {
     const query = channel ? `?channel=${encodeURIComponent(channel)}` : '';
     const data = await this.requestJson<{ items: unknown[] }>(
@@ -290,18 +239,9 @@ export class ChannelServerClient {
     await this.requestJson<unknown>('PUT', '/api/channels/approvals/settings', input);
   }
 
-  async transcribeTelegramVoice(input: {
-    audioBase64: string;
-    mimeType: string;
-    model?: string;
-  }): Promise<{ text: string; model: string }> {
-    return await this.requestJson<{ text: string; model: string }>(
-      'POST',
-      '/api/channels/telegram/transcribe',
-      input,
-    );
+  transcribeTelegramVoice(input: { audioBase64: string; mimeType: string; model?: string }) {
+    return this.telegram.transcribeTelegramVoice(input);
   }
-
   async uploadSessionAttachment(
     sessionId: string,
     name: string,
