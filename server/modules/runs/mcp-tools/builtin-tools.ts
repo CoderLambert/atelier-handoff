@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { AppError } from '../../../../shared/errors.js';
-import { commandsAvailable, runCommand } from '../../../commands.js';
+import { commandsAvailable, runCommand } from '../../../runs/commands.js';
 import {
   applyText,
   listProjectFiles,
@@ -13,12 +13,12 @@ import {
   resolveProjectPath,
   searchProject,
   MAX_TEXT,
-} from '../../../files.js';
-import { gatewaySearchArgs, searchGateway } from '../../../gateway-search.js';
-import { fetchPublicWebPage, webFetchArgs } from '../../../web-fetch.js';
-import { canReadToolOutput } from '../../../tool-output-context.js';
-import { searchToolOutput } from '../../../tool-output-search.js';
-import { lookupWeather, weatherLocation } from '../../../weather.js';
+} from '../../../attachments/files.js';
+import { gatewaySearchArgs, searchGateway } from '../../../gateway/search.js';
+import { fetchPublicWebPage, webFetchArgs } from '../../../tools/web-fetch.js';
+import { canReadToolOutput } from '../../../tools/output-context.js';
+import { searchToolOutput } from '../../../tools/output-search.js';
+import { lookupWeather, weatherLocation } from '../../../tools/weather.js';
 import { describeTaskPlanTool, taskPlanSteps } from '../task-plan-guidance.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 

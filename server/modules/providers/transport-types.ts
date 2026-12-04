@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import type { ReasoningEffort } from '../../../shared/types.js';
-import { redactSecrets } from '../../secret-redaction.js';
+import { redactSecrets } from '../../tools/secret-redaction.js';
 import type { ProviderAuthScheme, ProviderProtocol, ResolvedModelTarget } from './resolver.js';
 
 export type LlmTaskKind = 'utility' | 'reasoning';

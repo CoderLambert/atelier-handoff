@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { redactSecrets } from '../server/secret-redaction.js';
+import { redactSecrets } from '../server/tools/secret-redaction.js';
 
 test('both redaction modes scrub configured tokens and common credential formats', () => {
   const env = {

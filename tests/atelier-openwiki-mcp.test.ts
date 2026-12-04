@@ -10,8 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { callMcp, McpSessions, testMcp } from '../server/extension-mcp.js';
-import type { EnabledMcp } from '../server/extensions.js';
+import { callMcp, McpSessions, testMcp } from '../server/skills/extension-mcp.js';
+import type { EnabledMcp } from '../server/skills/extensions.js';
 
 const launcher = fileURLToPath(new URL('../scripts/atelier-openwiki-mcp.mts', import.meta.url));
 const upstream = fileURLToPath(

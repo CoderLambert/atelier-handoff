@@ -20,11 +20,11 @@ import {
   type Run,
   type Session,
 } from '../shared/types.js';
-import { AgentProfiles } from '../server/agent-profiles.js';
+import { AgentProfiles } from '../server/agent/profiles.js';
 import { createApp } from '../server/app.js';
-import { ProjectExtensions } from '../server/extensions.js';
+import { ProjectExtensions } from '../server/skills/extensions.js';
 import { buildRunMcpTools } from '../server/modules/runs/mcp-tools/index.js';
-import type { RequestedOperation } from '../server/permissions.js';
+import type { RequestedOperation } from '../server/agent/permissions.js';
 import { desktopHostSystemResumeSchema, desktopHostVersion } from '../shared/desktop-host.js';
 import {
   createScheduleScheduler,

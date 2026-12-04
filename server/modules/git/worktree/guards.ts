@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import type { GitRetentionReason } from '../../../../shared/git-workbench.js';
 import type { Project } from '../../../../shared/types.js';
 import { AppError } from '../../../../shared/errors.js';
-import { inside } from '../../../files.js';
+import { inside } from '../../../attachments/files.js';
 import { fileIdentity, gitError, LocalGit } from '../git-cli.js';
 import { listGitWorktrees } from '../git-reader.js';
 import type { WorktreeRecord } from './repository.js';

@@ -14,12 +14,12 @@ import type {
   SDKAssistantMessage,
   SDKPartialAssistantMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import { AgentRunner } from '../server/agent.js';
-import { FileRecords } from '../server/artifacts.js';
+import { AgentRunner } from '../server/agent/agent.js';
+import { FileRecords } from '../server/attachments/artifacts.js';
 import { readTelegramReply } from '../server/modules/channels/telegram/reply.js';
 import { recoverInterruptedRuntime } from '../server/modules/runs/recovery.js';
 import { createStoredTranscriptLedger } from '../server/modules/runs/run-transcript-ledger.js';
-import { PermissionService } from '../server/permissions.js';
+import { PermissionService } from '../server/agent/permissions.js';
 import { Store } from '../server/store.js';
 import { emptyDraft, now, type RunStatus } from '../shared/types.js';
 import { sendModelReply, type FixtureTool } from './fixtures/subagent-gateway.js';

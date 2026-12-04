@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { createApp } from '../server/app.js';
-import { builtinRtkAvailable } from '../server/builtin-rtk.js';
+import { builtinRtkAvailable } from '../server/rtk/builtin.js';
 import { rtkLauncher, rtkRelease } from '../shared/builtin-rtk.js';
 import { desktopPairingHeader } from '../shared/desktop-host.js';
 import { rtkSettingsViewSchema, type RtkSettingsPatch } from '../shared/rtk-settings.js';

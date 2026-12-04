@@ -6,7 +6,7 @@
 import type { HookCallback } from '@anthropic-ai/claude-agent-sdk';
 import { AppError } from '../../../shared/errors.js';
 import type { Run } from '../../../shared/types.js';
-import type { FileRecords } from '../../artifacts.js';
+import type { FileRecords } from '../../attachments/artifacts.js';
 import type { Store } from '../../store.js';
 import {
   assertAcceptancePublication,

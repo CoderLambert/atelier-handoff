@@ -21,7 +21,7 @@ import { z } from 'zod';
 import { MAX_MULTI_COMMIT_GROUPS } from '../../../../shared/git-multi-commit.js';
 import { gitOid } from '../../../../shared/git-workbench.js';
 import { AppError } from '../../../../shared/errors.js';
-import { fingerprint, resolveProjectPath } from '../../../files.js';
+import { fingerprint, resolveProjectPath } from '../../../attachments/files.js';
 import {
   hashCommitJournalIndex,
   hashCommitJournalRequest,

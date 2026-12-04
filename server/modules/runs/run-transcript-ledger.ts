@@ -15,7 +15,7 @@ import {
 } from '../../../shared/ordered-transcript.js';
 import { now, type Message, type Run, type ToolCall } from '../../../shared/types.js';
 import type { Store } from '../../store.js';
-import { RunTranscript } from '../../run-transcript.js';
+import { RunTranscript } from '../../runs/transcript.js';
 
 type ToolOrders = Pick<ToolCall, 'transcriptOrder' | 'transcriptHookOrder'>;
 type NoticePosition = Pick<TranscriptNotice, 'order' | 'at'>;

@@ -4,8 +4,8 @@
  * @updated 2026-11-30T14:35:00+08:00
  */
 import { AppError } from '../../../../shared/errors.js';
-import type { callMcp } from '../../../extension-mcp.js';
-import type { EnabledMcp } from '../../../extensions.js';
+import type { callMcp } from '../../../skills/extension-mcp.js';
+import type { EnabledMcp } from '../../../skills/extensions.js';
 import type { RunMcpToolHost } from './types.js';
 
 export interface CheckedMcpHost extends Pick<

@@ -13,7 +13,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
-import { SubagentRun } from '../server/subagent-run.js';
+import { SubagentRun } from '../server/agent/subagent-run.js';
 import { desktopPairingHeader } from '../shared/desktop-host.js';
 import type { Subagent } from '../shared/subagents.js';
 import type {

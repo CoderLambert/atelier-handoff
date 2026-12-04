@@ -9,8 +9,8 @@ import { clearRtkEnvironment } from '../shared/builtin-rtk.js';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { acquireDataOwner, DataOwnerError } from './data-owner.js';
-import { desktopBrowserEnabled } from './desktop-browser.js';
-import { receiveDesktopHost, sendDesktopHost } from './desktop-host.js';
+import { desktopBrowserEnabled } from './desktop/browser.js';
+import { receiveDesktopHost, sendDesktopHost } from './desktop/host.js';
 import {
   developmentRestartProbe,
   developmentRestartResult,

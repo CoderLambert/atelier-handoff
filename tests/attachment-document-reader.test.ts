@@ -29,7 +29,7 @@ import {
   documentParserLimits,
   prepareDocumentView,
   validateDocumentFile,
-} from '../server/attachment-document-reader.js';
+} from '../server/attachments/document-reader.js';
 
 const mime = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -412,9 +412,9 @@ test('compiled .js worker works from a package closure with no tsx or optional c
   await build({
     absWorkingDir: project,
     entryPoints: [
-      'server/attachment-document-reader.ts',
-      'server/attachment-document-worker.ts',
-      'server/attachment-document-protocol.ts',
+      'server/attachments/document-reader.ts',
+      'server/attachments/document-worker.ts',
+      'server/attachments/document-protocol.ts',
       'shared/errors.ts',
     ],
     outdir: runtime,
@@ -469,7 +469,7 @@ test('compiled .js worker works from a package closure with no tsx or optional c
   await writeFile(pdfPath, pdf(['installed pdf marker']));
   const script = `import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { prepareDocumentView } from './server/attachment-document-reader.js';
+import { prepareDocumentView } from './server/attachments/document-reader.js';
 for (const input of ${JSON.stringify([
     { path: input.path, directory: input.directory, mime: mime.docx, marker: 'First paragraph' },
     { path: xlsxPath, directory: input.directory, mime: mime.xlsx, marker: 'late-row-245' },
@@ -506,8 +506,8 @@ test('worker supervisor handles invalid messages, crashes, time and heap exhaust
   await build({
     absWorkingDir: project,
     entryPoints: [
-      'server/attachment-document-reader.ts',
-      'server/attachment-document-protocol.ts',
+      'server/attachments/document-reader.ts',
+      'server/attachments/document-protocol.ts',
       'shared/errors.ts',
     ],
     outdir: runtime,
@@ -534,7 +534,7 @@ test('worker supervisor handles invalid messages, crashes, time and heap exhaust
   await writeFile(join(runtime, 'package.json'), '{"type":"module"}');
   await symlink(join(project, 'node_modules'), join(runtime, 'node_modules'), 'junction');
   const imported: unknown = await import(
-    pathToFileURL(join(runtime, 'server/attachment-document-reader.js')).href
+    pathToFileURL(join(runtime, 'server/attachments/document-reader.js')).href
   );
   assert.ok(
     imported &&
@@ -544,7 +544,7 @@ test('worker supervisor handles invalid messages, crashes, time and heap exhaust
   );
   // The compiled file is produced from the same typed public entry above.
   const prepare = imported.prepareDocumentView as typeof prepareDocumentView;
-  const worker = join(runtime, 'server/attachment-document-worker.js');
+  const worker = join(runtime, 'server/attachments/document-worker.js');
   for (const scenario of [
     {
       name: 'invalid reply',

@@ -3,7 +3,7 @@
  * @implementation 保持只读的文件所有权与预览响应头；可内嵌 HTML 只在内容安全策略的沙箱中运行。
  * @updated 2026-11-26T23:20:03+08:00
  */
-import type { FileRecords } from '../../artifacts.js';
+import type { FileRecords } from '../../attachments/artifacts.js';
 import type { Store } from '../../store.js';
 import { json, page } from '../response.js';
 import type { RouteHandler } from '../types.js';

@@ -10,10 +10,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { crc32, deflateRawSync } from 'node:zlib';
-import { inspectMarkdown, ProjectExtensions } from '../server/extensions.js';
-import { fingerprint } from '../server/files.js';
-import { previewPublic } from '../server/public-extensions.js';
-import { readSkillPackage, skillPackageLimits } from '../server/skill-package.js';
+import { inspectMarkdown, ProjectExtensions } from '../server/skills/extensions.js';
+import { fingerprint } from '../server/attachments/files.js';
+import { previewPublic } from '../server/skills/public-extensions.js';
+import { readSkillPackage, skillPackageLimits } from '../server/skills/package.js';
 import { Store } from '../server/store.js';
 
 interface ZipEntry {

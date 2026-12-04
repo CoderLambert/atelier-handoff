@@ -5,7 +5,7 @@
  */
 import type { RunScope } from '../../../shared/run-scope.js';
 import { AppError } from '../../../shared/errors.js';
-import { resolveProjectPath } from '../../files.js';
+import { resolveProjectPath } from '../../attachments/files.js';
 import type { Store } from '../../store.js';
 import { requireConsumerWorkspace } from '../runs/consumer-scope.js';
 import { gitError } from './git-cli.js';

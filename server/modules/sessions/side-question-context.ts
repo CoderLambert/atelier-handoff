@@ -8,7 +8,7 @@ import { resolveRunScope, runScopeKey } from '../../../shared/run-scope.js';
 import type { WorkspaceRunScope } from '../runs/consumer-scope.js';
 import type { SideChatSeed } from '../../../shared/side-chat.js';
 import type { Message, Run, Session, ToolCall } from '../../../shared/types.js';
-import { checkpointUserExcerpt } from '../../tool-evidence.js';
+import { checkpointUserExcerpt } from '../../tools/evidence.js';
 import type { SessionSnapshotRepository } from './session-snapshot-repository.js';
 
 type Rows = ReturnType<SessionSnapshotRepository['readRecovery']>;

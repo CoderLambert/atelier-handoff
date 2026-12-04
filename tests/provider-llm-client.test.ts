@@ -15,7 +15,7 @@ import {
   resolveModelProfile,
   type AppConfig,
 } from '../shared/types.js';
-import { clearGatewaySearchCaches, searchGateway } from '../server/gateway-search.js';
+import { clearGatewaySearchCaches, searchGateway } from '../server/gateway/search.js';
 import { suggestCommitMessage } from '../server/modules/git/commit-suggestion.js';
 import {
   buildAnthropicMessagesBody,

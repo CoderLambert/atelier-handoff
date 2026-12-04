@@ -13,14 +13,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
 import { Store } from '../server/store.js';
-import { AgentRunner } from '../server/agent.js';
-import { readRunUsage } from '../server/usage.js';
-import { FileRecords } from '../server/artifacts.js';
+import { AgentRunner } from '../server/agent/agent.js';
+import { readRunUsage } from '../server/runs/usage.js';
+import { FileRecords } from '../server/attachments/artifacts.js';
 import { emptyDraft } from '../shared/types.js';
-import { PermissionService } from '../server/permissions.js';
-import { applyText, readProjectText, textDiff } from '../server/files.js';
+import { PermissionService } from '../server/agent/permissions.js';
+import { applyText, readProjectText, textDiff } from '../server/attachments/files.js';
 import { applyPatch } from 'diff';
-import { commandsAvailable, runCommand } from '../server/commands.js';
+import { commandsAvailable, runCommand } from '../server/runs/commands.js';
 import {
   now,
   type Run,
@@ -28,8 +28,8 @@ import {
   type SendSessionMessageResult,
   type SessionMessageQueue,
 } from '../shared/types.js';
-import type { LiveInput } from '../server/agent.js';
-import { MessageQueue } from '../server/message-queue.js';
+import type { LiveInput } from '../server/agent/agent.js';
+import { MessageQueue } from '../server/runs/message-queue.js';
 import { desktopPairingHeader } from '../shared/desktop-host.js';
 import { setTimeout as delay } from 'node:timers/promises';
 

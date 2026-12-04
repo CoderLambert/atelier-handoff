@@ -13,7 +13,7 @@ import type {
 } from '../../../shared/side-chat.js';
 import { AppError, emptyDraft, now, type Session } from '../../../shared/types.js';
 import { resolveEffectiveModelRoute } from '../providers/resolver.js';
-import { publicSession } from '../../session-forks.js';
+import { publicSession } from '../../sessions/forks.js';
 import type { Store } from '../../store.js';
 import type { GatewayService } from '../gateway/service.js';
 import type { DevelopmentWorktrees } from '../git/development-worktrees.js';

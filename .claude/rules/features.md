@@ -3,10 +3,12 @@ paths:
   - "frontend/src/features/**/*"
   - "packages/**/*"
   - "server/modules/**/*"
-  - "server/agent*.ts"
-  - "server/extension*.ts"
-  - "server/*skill*.ts"
-  - "server/{files,artifacts,commands,permissions}.ts"
+  - "server/agent/**/*"
+  - "server/attachments/**/*"
+  - "server/runs/**/*"
+  - "server/sessions/**/*"
+  - "server/skills/**/*"
+  - "server/tools/**/*"
 ---
 
 # 功能模块

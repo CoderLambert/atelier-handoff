@@ -20,8 +20,8 @@ import {
 import { z } from 'zod';
 import { resolveRunScope, runScopeSchema, type RunScope } from '../../../shared/run-scope.js';
 import { AppError, now, type Session } from '../../../shared/types.js';
-import type { AgentProfiles } from '../../agent-profiles.js';
-import { resolveProjectPath } from '../../files.js';
+import type { AgentProfiles } from '../../agent/profiles.js';
+import { resolveProjectPath } from '../../attachments/files.js';
 import type { Store } from '../../store.js';
 import type { RunControls } from '../runs/controls.js';
 import type { StartRun } from '../runs/create-run.js';

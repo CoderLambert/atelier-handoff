@@ -7,7 +7,7 @@ import { channelAssistantProjectId } from '../../../shared/channels.js';
 import { workspaceSessionId } from '../../../shared/workspace-location.js';
 import type { GatewayService } from '../../modules/gateway/service.js';
 import type { ProjectService } from '../../modules/projects/service.js';
-import { publicSession } from '../../session-forks.js';
+import { publicSession } from '../../sessions/forks.js';
 import type { Store } from '../../store.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

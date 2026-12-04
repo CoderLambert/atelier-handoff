@@ -10,8 +10,8 @@ import { runScopeSchema } from '../../../shared/run-scope.js';
 import { composerTextLimit } from '../../../shared/message-quotes.js';
 import { runScheduleMetaSchema } from '../../../shared/schedules.js';
 import { reasoningEfforts } from '../../../shared/types.js';
-import { extensionSelections } from '../../extensions.js';
-import { gatewayModelId } from '../../gateway-models.js';
+import { extensionSelections } from '../../skills/extensions.js';
+import { gatewayModelId } from '../../gateway/models.js';
 
 export const executorSchema = z.enum(['native-v1', 'project-v1']);
 export const sessionMessageInput = z.object({

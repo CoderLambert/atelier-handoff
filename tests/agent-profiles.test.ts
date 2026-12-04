@@ -12,8 +12,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
-import { callMcp } from '../server/extension-mcp.js';
-import type { Runner } from '../server/agent.js';
+import { callMcp } from '../server/skills/extension-mcp.js';
+import type { Runner } from '../server/agent/agent.js';
 import { now, type AgentConfig } from '../shared/types.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));

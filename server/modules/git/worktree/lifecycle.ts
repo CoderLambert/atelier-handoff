@@ -11,7 +11,7 @@ import type {
 } from '../../../../shared/git-workbench.js';
 import type { Project, Session } from '../../../../shared/types.js';
 import { now } from '../../../../shared/errors.js';
-import { fingerprint } from '../../../files.js';
+import { fingerprint } from '../../../attachments/files.js';
 import type { Store } from '../../../store.js';
 import { fileIdentity, gitError, LocalGit } from '../git-cli.js';
 import { captureCheckout, type WorktreeSnapshots } from './snapshots.js';

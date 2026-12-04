@@ -6,11 +6,11 @@
 import { z } from 'zod';
 import { desktopBrowserAccessUpdateSchema } from '../../../shared/desktop-browser.js';
 import { AppError } from '../../../shared/errors.js';
-import type { DesktopBrowserAccess } from '../../desktop-browser-access.js';
-import { findProjectFiles, listProjectFiles, readProjectText } from '../../files.js';
+import type { DesktopBrowserAccess } from '../../desktop/browser-access.js';
+import { findProjectFiles, listProjectFiles, readProjectText } from '../../attachments/files.js';
 import type { DevelopmentWorktrees } from '../../modules/git/development-worktrees.js';
 import type { ProjectService } from '../../modules/projects/service.js';
-import type { pickProjectDirectory } from '../../project-picker.js';
+import type { pickProjectDirectory } from '../../attachments/project-picker.js';
 import type { Store } from '../../store.js';
 import { body } from '../body.js';
 import { withClientDisconnect } from '../disconnect.js';

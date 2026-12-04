@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { openManagedShuntRequestIds } from '../server/managed-shunt-request-ids.js';
+import { openManagedShuntRequestIds } from '../server/gateway/managed-shunt-request-ids.js';
 import type { AppConfig } from '../shared/types.js';
 
 test(

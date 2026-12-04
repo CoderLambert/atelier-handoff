@@ -4,7 +4,7 @@
  * @updated 2026-11-30T02:49:00+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { inspectMarkdown } from '../../server/extensions.js';
+import { inspectMarkdown } from '../../server/skills/extensions.js';
 import type { Store } from '../../server/store.js';
 
 /** Seed the persisted row an existing database already contains, not a new project install. */

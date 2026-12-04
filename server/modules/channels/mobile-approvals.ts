@@ -12,7 +12,7 @@ import {
   type ChannelBoundChat,
 } from '../../../shared/channels.js';
 import { AppError, type Permission } from '../../../shared/types.js';
-import type { PermissionService } from '../../permissions.js';
+import type { PermissionService } from '../../agent/permissions.js';
 import type { Store } from '../../store.js';
 import { currentChannelRouteSession } from './route-session.js';
 

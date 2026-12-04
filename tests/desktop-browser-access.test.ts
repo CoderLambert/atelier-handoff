@@ -9,9 +9,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { DesktopBrowserAccess } from '../server/desktop-browser-access.js';
-import { ProjectExtensions } from '../server/extensions.js';
-import { PermissionService } from '../server/permissions.js';
+import { DesktopBrowserAccess } from '../server/desktop/browser-access.js';
+import { ProjectExtensions } from '../server/skills/extensions.js';
+import { PermissionService } from '../server/agent/permissions.js';
 import { Store } from '../server/store.js';
 import { now, type Run } from '../shared/types.js';
 

@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import type { ReasoningEffort, ModelVendor } from '../../../shared/types.js';
-import { redactSecrets } from '../../secret-redaction.js';
+import { redactSecrets } from '../../tools/secret-redaction.js';
 import { resolveChatCompletionsEndpoint, type ProviderProtocol } from './resolver.js';
 import {
   buildProviderAuthHeaders,

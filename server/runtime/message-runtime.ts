@@ -4,12 +4,12 @@
  * @updated 2026-11-27T20:20:00+08:00
  */
 import type { Run } from '../../shared/types.js';
-import type { Runner } from '../agent.js';
-import type { AgentProfiles } from '../agent-profiles.js';
-import type { FileRecords } from '../artifacts.js';
-import type { DesktopBrowserAccess } from '../desktop-browser-access.js';
-import type { ProjectExtensions } from '../extensions.js';
-import type { MessageQueue } from '../message-queue.js';
+import type { Runner } from '../agent/agent.js';
+import type { AgentProfiles } from '../agent/profiles.js';
+import type { FileRecords } from '../attachments/artifacts.js';
+import type { DesktopBrowserAccess } from '../desktop/browser-access.js';
+import type { ProjectExtensions } from '../skills/extensions.js';
+import type { MessageQueue } from '../runs/message-queue.js';
 import type { GatewayService } from '../modules/gateway/service.js';
 import type { DevelopmentWorktrees } from '../modules/git/development-worktrees.js';
 import { createQueueActions } from '../modules/message-queue/actions.js';
@@ -18,7 +18,7 @@ import { createQueueScheduler } from '../modules/message-queue/scheduler.js';
 import { createRunStarter } from '../modules/runs/create-run.js';
 import type { createExecutionSlots } from '../modules/runs/execution-slots.js';
 import type { SkillScope } from '../modules/skills/scope.js';
-import type { SkillInheritance } from '../skill-inheritance.js';
+import type { SkillInheritance } from '../skills/inheritance.js';
 import type { Store } from '../store.js';
 
 export function createMessageRuntime({

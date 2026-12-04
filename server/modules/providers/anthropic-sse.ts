@@ -4,7 +4,7 @@
  * @updated 2026-12-03T23:10:00+08:00
  */
 import { z } from 'zod';
-import { redactSecrets } from '../../secret-redaction.js';
+import { redactSecrets } from '../../tools/secret-redaction.js';
 import { LlmError, type LlmContentBlock, type LlmResponse, type LlmUsage } from './transport-types.js';
 
 const usageSchema = z

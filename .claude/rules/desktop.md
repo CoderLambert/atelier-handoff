@@ -2,9 +2,9 @@
 paths:
   - "desktop/**/*"
   - "shared/desktop*"
-  - "server/desktop*"
+  - "server/desktop/**/*"
   - "server/main.ts"
-  - "server/extension-mcp.ts"
+  - "server/skills/extension-mcp.ts"
   - "frontend/src/app/browser/**/*"
   - "scripts/linux/**/*"
   - "scripts/p1-smoke/**/*"

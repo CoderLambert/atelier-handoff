@@ -6,17 +6,17 @@
 import type { WorkspaceFreeToolPolicy } from '../../../shared/run-tool-policy.js';
 import { isWorkspaceFreeScope, runScopeKey, type RunScope } from '../../../shared/run-scope.js';
 import { AppError, type Session } from '../../../shared/types.js';
-import type { AgentProfiles } from '../../agent-profiles.js';
-import { agentCapabilitiesFor, resolveAgentExtensions } from '../../agent-scope.js';
-import type { DesktopBrowserAccess } from '../../desktop-browser-access.js';
-import { extensionSlash, type ProjectExtensions } from '../../extensions.js';
-import { fingerprint } from '../../files.js';
-import type { RunSkill } from '../../run-skills.js';
+import type { AgentProfiles } from '../../agent/profiles.js';
+import { agentCapabilitiesFor, resolveAgentExtensions } from '../../agent/scope.js';
+import type { DesktopBrowserAccess } from '../../desktop/browser-access.js';
+import { extensionSlash, type ProjectExtensions } from '../../skills/extensions.js';
+import { fingerprint } from '../../attachments/files.js';
+import type { RunSkill } from '../../runs/skills.js';
 import {
   applySkillScope,
   resolveSkillSelections,
   type SkillInheritance,
-} from '../../skill-inheritance.js';
+} from '../../skills/inheritance.js';
 import type { WorktreeRecord } from '../git/worktree/repository.js';
 import type { SkillScope } from '../skills/scope.js';
 import type { Executor, SessionMessageInput } from './message-input.js';

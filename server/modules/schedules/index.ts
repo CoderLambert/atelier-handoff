@@ -5,7 +5,7 @@
  */
 import { AppError } from '../../../shared/errors.js';
 import type { Session } from '../../../shared/types.js';
-import type { AgentProfiles } from '../../agent-profiles.js';
+import type { AgentProfiles } from '../../agent/profiles.js';
 import type { Store } from '../../store.js';
 import type { ConsumerScopeStore } from '../runs/consumer-scope.js';
 import type { StartRun } from '../runs/create-run.js';

@@ -15,13 +15,13 @@ import type {
   Step,
   ToolCall,
 } from '../../../../shared/types.js';
-import type { FileRecords } from '../../../artifacts.js';
-import type { DesktopBrowserAccess } from '../../../desktop-browser-access.js';
-import type { EnabledMcp } from '../../../extensions.js';
-import type { McpSessions } from '../../../extension-mcp.js';
-import type { RequestedOperation } from '../../../permissions.js';
-import type { RunSkill } from '../../../run-skills.js';
-import type { executeSkillPackage } from '../../../skill-package-runtime.js';
+import type { FileRecords } from '../../../attachments/artifacts.js';
+import type { DesktopBrowserAccess } from '../../../desktop/browser-access.js';
+import type { EnabledMcp } from '../../../skills/extensions.js';
+import type { McpSessions } from '../../../skills/extension-mcp.js';
+import type { RequestedOperation } from '../../../agent/permissions.js';
+import type { RunSkill } from '../../../runs/skills.js';
+import type { executeSkillPackage } from '../../../skills/package-runtime.js';
 import type {
   ScheduleScheduler,
   TriggerScheduleOptions,

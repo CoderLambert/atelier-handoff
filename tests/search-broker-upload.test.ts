@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
-import { startSearchSkillBroker } from '../server/search-skill-broker.js';
+import { startSearchSkillBroker } from '../server/skills/search-broker.js';
 
 for (const chunked of [false, true]) {
   test(`broker drains a segmented oversized upload before returning 413: chunked=${chunked}`, async (t) => {

@@ -8,7 +8,7 @@ import { AppError } from '../../../shared/types.js';
 import { buildAnthropicMessagesBody, defaultLlmClient, LlmError } from '../providers/llm-client.js';
 import { resolveMessagesEndpoint, type ResolvedModelTarget } from '../providers/resolver.js';
 import { buildProviderAuthHeaders, parseUpstreamErrorBody } from '../providers/transport-types.js';
-import { redactSecrets } from '../../secret-redaction.js';
+import { redactSecrets } from '../../tools/secret-redaction.js';
 import {
   addVerifiedSource,
   buildHostedSearchPrompt,

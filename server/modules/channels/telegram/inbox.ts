@@ -5,7 +5,7 @@
  */
 import { AppError } from '../../../../shared/errors.js';
 import type { TelegramEnvelope, TelegramTransport } from '../../../../shared/telegram-lifecycle.js';
-import { fingerprint } from '../../../files.js';
+import { fingerprint } from '../../../attachments/files.js';
 import type { Store } from '../../../store.js';
 import type { createChannelSessionRouting } from '../session-routing.js';
 import { createTelegramBatchDispatch } from './batch-dispatch.js';

@@ -43,7 +43,7 @@ const rules = {
   ],
   features: [
     'frontend/src/features/extensions/editor.tsx',
-    'server/artifacts.ts',
+    'server/attachments/artifacts.ts',
     'server/modules/git/worktree/lease-manager.ts',
     'packages/markdown/src/index.tsx',
   ],

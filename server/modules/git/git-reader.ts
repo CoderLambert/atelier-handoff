@@ -18,7 +18,7 @@ import {
   type GitOverview,
 } from '../../../shared/git-workbench.js';
 import { AppError } from '../../../shared/errors.js';
-import { fingerprint, readProjectText } from '../../files.js';
+import { fingerprint, readProjectText } from '../../attachments/files.js';
 import { gitError, LocalGit } from './git-cli.js';
 
 export interface ListedWorktree {

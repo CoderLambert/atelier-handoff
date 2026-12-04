@@ -13,7 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createApp } from '../server/app.js';
-import { SessionForks } from '../server/session-forks.js';
+import { SessionForks } from '../server/sessions/forks.js';
 import type { Draft, InheritedMessage, Message, Run, Session } from '../shared/types.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 

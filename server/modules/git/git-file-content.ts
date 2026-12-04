@@ -5,7 +5,7 @@
  */
 import { AppError } from '../../../shared/errors.js';
 import { gitOid, type GitWorkingFileSource } from '../../../shared/git-workbench.js';
-import { MAX_TEXT, readProjectText, sensitiveProjectPath } from '../../files.js';
+import { MAX_TEXT, readProjectText, sensitiveProjectPath } from '../../attachments/files.js';
 import { gitError, type LocalGit } from './git-cli.js';
 
 export async function readGitFileContent(

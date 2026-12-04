@@ -13,7 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
-import { MessageQueue } from '../server/message-queue.js';
+import { MessageQueue } from '../server/runs/message-queue.js';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
 import type { Subagent } from '../shared/subagents.js';
 import {

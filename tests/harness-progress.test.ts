@@ -9,7 +9,7 @@ import {
   HarnessProgress,
   type ProgressHints,
   type ProgressObservation,
-} from '../server/harness-progress.js';
+} from '../server/agent/harness-progress.js';
 import type { Run, ToolCall } from '../shared/types.js';
 
 const run = {

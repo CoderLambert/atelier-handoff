@@ -95,9 +95,9 @@ try {
         'dist/desktop/main.mjs',
         'dist/desktop/preload.cjs',
         'dist/client/index.html',
-        'server/request-timing.ts',
-        'server/sdk-request-traces.ts',
-        'server/sdk-resume.ts',
+        'server/agent/request-timing.ts',
+        'server/agent/sdk-request-traces.ts',
+        'server/agent/sdk-resume.ts',
       ].map(async (path) => ({
         path,
         sha256: createHash('sha256')
