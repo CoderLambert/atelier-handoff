@@ -141,11 +141,17 @@ try {
   await page.keyboard.press('Escape');
   await picker.waitFor({ state: 'hidden' });
   await page.evaluate(async () => {
-    const { atelierUiLanguage } = window as Window & {
+    const win = window as Window & {
+      atelierRpc?: { invoke(method: string, input?: unknown): Promise<unknown> };
       atelierUiLanguage?: DesktopUiLanguageBridge;
     };
-    if (!atelierUiLanguage) throw new Error('Missing desktop locale bridge');
-    await atelierUiLanguage.set('en');
+    if (win.atelierRpc) {
+      await win.atelierRpc.invoke('uiLanguage.set', 'en');
+    } else if (win.atelierUiLanguage) {
+      await win.atelierUiLanguage.set('en');
+    } else {
+      throw new Error('Missing desktop locale bridge');
+    }
   });
   await size(1440, 900);
   await page.reload();

@@ -127,3 +127,11 @@ frontend/src/notifications/index.ts & notification-settings.tsx
 
 - **回退策略**：Phase 1 完整保留 `window.atelierUiNotifications` 且复用既有 IPC 通道名称；若出现任何兼容异常，仅需回切 `ui-notifications-ipc.mts` 与 `frontend/src/desktop-rpc/ui-notifications.ts` 并移除 `window.atelierRpc` 暴露，即可零数据风险回退。
 - **重新评估条件**：若未来出现高频双向流式通信、大量跨窗口多订阅推送或跨进程共享 RPC 协议需求，可重新评估引入专用传输层或事件总线框架。
+
+## 6. 实施记录（2026-12-03）
+
+- **Phase 1（`7308b95`）**：落地 `shared/desktop-rpc/`、`desktop/host/{trusted-ipc-guard,rpc-core,rpc,system-notifications}.mts`、`window.atelierRpc` 与 `frontend/src/desktop-rpc/`，完成 `ui-notifications`（4 条）试点迁移。
+- **Phase 2（`42fbb10`）**：迁移 `ui-language`、`ui-theme`、`clipboard`、`files`（10 条），下沉 `file-actions-service.mts` 并补齐 `files.mts` 对称 `unbind()`。
+- **Phase 3（`96bb6e8`）**：迁移 `git`（23 条，移除手写 `parseCwd`/`as` 断言）、`channels`（8 条请求-响应）与 `browser-extensions`（1 条），通过 `desktop/rpc-types.mts` 保持 `desktop/host` 私有边界。
+- **Phase 4（`4c881a3`）**：新增 `shared/desktop-rpc/events.ts` 与受控 `bridge.subscribe`，覆盖全部 4 条主进程推送事件（`browser.state`、`shortcuts.command`、`channels.statusChanged`、`channels.pairingRequested`）。
+- **Phase 5（本次提交）**：移除 `desktop/preload.cts` 中 8 个已迁移域的冗余 `exposeInMainWorld` 样板（文件由 512 行精简至 98 行），清理 `desktop/host/trusted-ipc.mts` 中已无调用方的 `bindTrustedPreferenceIpc`，并升级相关 smoke 脚本优先走 `window.atelierRpc`；前端适配器继续保留对既有测试 mock 的只读兼容回退。
