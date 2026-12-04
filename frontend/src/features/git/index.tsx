@@ -3,16 +3,18 @@
  * @implementation 保留仓库切换和布局控件，仅将仓库相关内容按选择重挂载，并透传同仓无损子视图切换序号。
  * @updated 2026-12-03T21:19:00+08:00
  */
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, GitBranch } from 'lucide-react';
 import { PanelLayoutButtons } from '@components/panel-layout-buttons';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { PanelLayoutActions } from '@/panel-sdk';
 import type { Project } from '@shared/types';
-import { GitBoard } from './board';
+const GitBoard = lazy(() => import('./board').then((m) => ({ default: m.GitBoard })));
 import type { QuoteGitCode } from './code-selection';
-import { GitRepositoryDialog } from './repository-dialog';
+const GitRepositoryDialog = lazy(() =>
+  import('./repository-dialog').then((m) => ({ default: m.GitRepositoryDialog })),
+);
 import './git.css';
 
 export default function GitWorkspace({
@@ -116,18 +118,20 @@ export default function GitWorkspace({
         </p>
       </header>
       {project ? (
-        <GitBoard
-          key={selectionId}
-          projectId={project.id}
-          initialTree={initialTree}
-          initialTab={initialTab}
-          tabRequestSeq={tabRequestSeq}
-          busy={busy}
-          onBusy={onBusy}
-          onCreated={onCreated}
-          onQuoteCode={onQuoteCode}
-          chooseRepository={() => setChoosing(true)}
-        />
+        <Suspense fallback={null}>
+          <GitBoard
+            key={selectionId}
+            projectId={project.id}
+            initialTree={initialTree}
+            initialTab={initialTab}
+            tabRequestSeq={tabRequestSeq}
+            busy={busy}
+            onBusy={onBusy}
+            onCreated={onCreated}
+            onQuoteCode={onQuoteCode}
+            chooseRepository={() => setChoosing(true)}
+          />
+        </Suspense>
       ) : (
         <div className="git-feedback">
           <p>{t('workspace.empty')}</p>
@@ -136,14 +140,18 @@ export default function GitWorkspace({
           </Button>
         </div>
       )}
-      <GitRepositoryDialog
-        open={choosing}
-        onOpenChange={setChoosing}
-        projects={projects}
-        activeId={project?.id}
-        onSelect={onSelect}
-        restoreFocus={() => selector.current?.focus({ preventScroll: true })}
-      />
+      {choosing ? (
+        <Suspense fallback={null}>
+          <GitRepositoryDialog
+            open={choosing}
+            onOpenChange={setChoosing}
+            projects={projects}
+            activeId={project?.id}
+            onSelect={onSelect}
+            restoreFocus={() => selector.current?.focus({ preventScroll: true })}
+          />
+        </Suspense>
+      ) : null}
     </section>
   );
 }

@@ -47,6 +47,37 @@ export default defineConfig(({ mode }) => {
         '/api': { target: `http://127.0.0.1:${backendPort}`, changeOrigin: false, ws: true },
       },
     },
-    build: { outDir: '../dist/client', emptyOutDir: true },
+    build: {
+      outDir: '../dist/client',
+      emptyOutDir: true,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-react',
+                test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              },
+              {
+                name: 'vendor-tanstack',
+                test: /node_modules[\\/]@tanstack[\\/]/,
+              },
+              {
+                name: 'vendor-zod',
+                test: /node_modules[\\/]zod[\\/]/,
+              },
+              {
+                name: 'vendor-i18n',
+                test: /node_modules[\\/](i18next|react-i18next)[\\/]/,
+              },
+              {
+                name: 'vendor-state',
+                test: /node_modules[\\/](@reduxjs|redux|react-redux|immer|reselect)[\\/]/,
+              },
+            ],
+          },
+        },
+      },
+    },
   };
 });
