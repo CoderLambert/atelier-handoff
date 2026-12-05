@@ -1,7 +1,7 @@
 /**
  * @file 验证 Telegram 配对、独立助手和项目会话关联。
  * @implementation 在隔离运行时验证四种执行模式、项目扩展、私聊和智能体边界、旧库升级及路由撤销。
- * @updated 2026-12-04T06:08:00-06:00
+ * @updated 2026-12-05T23:05:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -34,7 +34,6 @@ async function originOf(server: Server) {
 
 test('Telegram defaults to isolated chat, and only the current explicit route can send', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'atelier-channel-routing-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
   const workspace = join(root, 'project');
   await mkdir(workspace);
   execFileSync('git', ['init', '--quiet'], { cwd: workspace });
@@ -80,6 +79,9 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
     nativeExecution: process.platform === 'linux',
   });
   t.after(() => app.close());
+  // Registered after app.close() so SQLite handles are released before unlinking files;
+  // maxRetries absorbs the brief EBUSY window Windows keeps after close.
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   app.store.setConfig({
     ...app.store.config(),
     gateway: gatewayOrigin,
@@ -822,7 +824,7 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
 
 test('v16 channel routes remain stored and upgrade without gaining a verified route revision', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'atelier-channel-migration-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const first = new Store(directory);
   first.channels.upsertBinding({
     id: randomUUID(),
@@ -871,7 +873,7 @@ test('v16 channel routes remain stored and upgrade without gaining a verified ro
 
 test('v17 route upgrade keeps controlled projects and readonly agent scopes', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'atelier-channel-mode-migration-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const old = new Store(directory);
   const now = new Date().toISOString();
   for (const [id, withAgent] of [

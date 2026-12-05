@@ -108,8 +108,11 @@ export function toAnthropicUsage(
   return {
     input_tokens: inputTokens,
     output_tokens: outputTokens,
-    ...(cacheRead > 0 ? { cache_read_input_tokens: cacheRead } : {}),
-    ...(cacheCreation > 0 ? { cache_creation_input_tokens: cacheCreation } : {}),
+    // Always emit the cache counters, including zeros: Anthropic wire responses for
+    // cache-enabled requests carry explicit zeros, and consumers treat absent fields
+    // as unreported, which would hide the cache hit ratio on warm requests.
+    cache_read_input_tokens: cacheRead,
+    cache_creation_input_tokens: cacheCreation,
   };
 }
 

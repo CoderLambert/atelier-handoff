@@ -1,7 +1,7 @@
 /**
  * @file 验证提示词增强 HTTP 路由及其模型和持久化边界。
  * @implementation 用真实运行时、临时数据库和可控回环网关覆盖 SSE 聚合、空闲超时、JSON 回退、限时和断开。
- * @updated 2026-12-03T23:10:00+08:00
+ * @updated 2026-12-05T23:05:00+08:00
  */
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
@@ -98,7 +98,6 @@ const sseMixedBlocks = (res: ServerResponse) => {
 
 test('enhancement streams the draft to the default model and enforces idle rather than total time', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'atelier-text-enhancement-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
   const calls: unknown[] = [];
   let reply: unknown;
   let forceJson = false;
@@ -191,6 +190,11 @@ test('enhancement streams the draft to the default model and enforces idle rathe
   assert.ok(gatewayAddress && typeof gatewayAddress === 'object');
   const app = await createApp({ root: directory, data: directory });
   t.after(() => app.close());
+  // Registered after app.close() so the SQLite files are unlocked first; maxRetries absorbs
+  // the brief EBUSY window on Windows after the last database handle is released.
+  t.after(() =>
+    rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }),
+  );
   app.store.setConfig({
     ...app.store.config(),
     gateway: `http://127.0.0.1:${gatewayAddress.port}/v1`,

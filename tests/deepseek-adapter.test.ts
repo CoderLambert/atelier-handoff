@@ -170,6 +170,10 @@ test('Anthropic bridge streams DeepSeek reasoning-delta and promptCacheHitTokens
     assert.match(sseText, /"type":"thinking_delta","thinking":"再确认适配层。"/);
     assert.match(sseText, /"type":"text_delta","text":"已完成分析。"/);
     assert.match(sseText, /"cache_read_input_tokens":64/);
+    // Warm reads have no cache writes; the zero counter must still be emitted so hosts
+    // can distinguish "zero writes" from "usage not reported" when computing hit ratio.
+    assert.match(sseText, /"cache_creation_input_tokens":0/);
+    assert.match(sseText, /"input_tokens":56/);
   } finally {
     await bridge.close();
   }

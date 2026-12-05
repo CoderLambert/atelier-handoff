@@ -1,7 +1,7 @@
 /**
  * @file 将原生 SDK 会话分支安装到目标或同会话配置目录。
  * @implementation 只暂存源 transcript，在独立环境的 worker 内调用 forkSession，原子安装新会话文件后清理本次暂存；支持跨会话独立分支及同目录原生 `/compact` 恢复分支，不修改宿主环境或原文件。
- * @updated 2026-12-05T02:18:00+08:00
+ * @updated 2026-12-05T23:05:00+08:00
  */
 import { constants, createWriteStream } from 'node:fs';
 import {
@@ -109,19 +109,26 @@ await tsImport(${JSON.stringify(source.href)}, ${JSON.stringify(import.meta.url)
   return new URL(`data:text/javascript,${encodeURIComponent(bootstrap)}`);
 }
 
+export function sessionWorkerEnvironment(directory: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    CLAUDE_CONFIG_DIR: directory,
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
+  };
+  // TEMP/TMP are required on Windows: without them os.tmpdir() resolves to a literal
+  // "undefined/temp" relative path, so tsx and the SDK write into the working directory.
+  for (const key of ['PATH', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR', 'TEMP', 'TMP'])
+    if (process.env[key]) env[key] = process.env[key];
+  return env;
+}
+
 async function runSessionWorker<T>(
   job: z.infer<typeof sessionForkJobSchema>,
   directory: string,
   reply: z.ZodType<T>,
   budget = timeoutMs,
 ): Promise<T> {
-  const env: NodeJS.ProcessEnv = {
-    CLAUDE_CONFIG_DIR: directory,
-    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-    CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
-  };
-  for (const key of ['PATH', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR'])
-    if (process.env[key]) env[key] = process.env[key];
+  const env = sessionWorkerEnvironment(directory);
   const worker = new Worker(await workerEntry(), {
     env,
     execArgv: [],

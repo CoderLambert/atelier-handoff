@@ -1,20 +1,21 @@
 /**
  * @file 验证原生 SDK transcript 分支的隔离、安装和独立续接。
  * @implementation 使用临时数据、真实锁定 SDK 和回环模型夹具，覆盖消息截断、UUID 重映射、源目录移除及编译后的 helper。
- * @updated 2026-12-04T05:50:00-06:00
+ * @updated 2026-12-05T23:05:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
+import { Worker } from 'node:worker_threads';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { build } from 'esbuild';
 import { z } from 'zod';
-import { forkSessionTranscript } from '../server/modules/sessions/fork-sdk.js';
+import { forkSessionTranscript, sessionWorkerEnvironment } from '../server/modules/sessions/fork-sdk.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 
 const recordSchema = z
@@ -382,4 +383,28 @@ test('compiled runtime uses its .js fork worker with local Node and packaged SDK
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('session worker environment keeps TEMP/TMP so os.tmpdir never resolves to undefined/temp', async () => {
+  const env = sessionWorkerEnvironment(join(tmpdir(), 'atelier-fork-worker-env'));
+  if (process.platform === 'win32') {
+    assert.equal(env.TEMP, process.env.TEMP);
+    assert.equal(env.TMP, process.env.TMP);
+  }
+  const observed = await new Promise<string>((resolve, reject) => {
+    const worker = new Worker(
+      "require('node:worker_threads').parentPort.postMessage(require('node:os').tmpdir())",
+      { env, eval: true },
+    );
+    worker.once('message', (value: string) => {
+      void worker.terminate().then(() => resolve(value));
+    });
+    worker.once('error', reject);
+  });
+  assert.ok(isAbsolute(observed), `worker tmpdir must be absolute, got: ${observed}`);
+  assert.doesNotMatch(
+    observed,
+    /undefined/i,
+    `worker tmpdir must not fall back to "undefined/temp", got: ${observed}`,
+  );
 });

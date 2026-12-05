@@ -337,7 +337,14 @@ function ContextUsageDetails({
             {t(sourceLabels[resolvedContext.source])}
           </Metric>
         )}
-        {hit !== null && <Metric label={t('window.cacheHit')}>{percent.format(hit)}</Metric>}
+        {hit !== null && (
+          <>
+            <Metric label={t('window.cacheHit')}>{percent.format(hit)}</Metric>
+            <p className="m-0 -mt-0.5 text-right text-xs text-muted-foreground">
+              {t('window.latestRequest')}
+            </p>
+          </>
+        )}
       </dl>
       {usage && (
         <section className="border-t border-border">

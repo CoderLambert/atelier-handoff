@@ -1,7 +1,7 @@
 /**
  * @file 启动不读取工作目录或用户配置的无工具讨论 SDK。
  * @implementation 隔离 CLI 进程及环境，只在验证握手后发送单轮输入，校验流并等待进程组退出。
- * @updated 2026-12-01T07:05:00-06:00
+ * @updated 2026-12-05T23:05:00+08:00
  */
 import { lstat, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -95,6 +95,9 @@ export async function* isolatedDiscussion({
       CLAUDE_CONFIG_DIR: config,
       CLAUDE_CODE_TMPDIR: temp,
       TMPDIR: temp,
+      // Windows resolves temp files through TEMP/TMP rather than TMPDIR; point them at the
+      // same isolated directory so child processes do not fall back to "undefined/temp".
+      ...(process.platform === 'win32' ? { TEMP: temp, TMP: temp } : {}),
       XDG_CONFIG_HOME: xdg,
       XDG_CACHE_HOME: xdg,
       XDG_DATA_HOME: xdg,
