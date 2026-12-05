@@ -147,6 +147,20 @@ npm run install:windows
 
 常用可选参数：`--with-check`（安装前先跑 `npm run check`）、`--no-desktop-shortcut`、`--no-launch`、`--install-dir <绝对路径>`；若只需生成独立目录不修改本机安装，可运行 `npm run package:windows`（输出到 `dist/windows/atelier`）。
 
+### 5.6 桌面「快捷入口」一键编译独立产物
+
+桌面端「快捷入口」（`Ctrl/Cmd+Shift+K`）的「自动化任务」分组已注册按需脚本任务「编译 Windows 独立产物」（slug `build-windows-standalone`，绑定本项目）。点击后执行：
+
+```bash
+node --import tsx scripts/windows/build-standalone.mts
+```
+
+- 脚本先校验 Windows x64、Electron、`better-sqlite3` 与 `node-pty` 的 Windows 预编译产物；缺失时明确提示先执行 `npm ci`（脚本本身不安装依赖）；
+- 然后调用 `npm run package:windows`，把前端、桌面与服务端运行包组装到 `dist/windows/atelier`，不安装到本机；
+- 任务为按需手动触发（`timing.kind = manual`），不会定期自动运行；退出码、耗时与 stdout/stderr 可在「自动化任务」页面查看，也可在快捷入口将该项钉选到顶栏。
+
+同一命令也可在源码终端直接运行；脚本源码在 `scripts/windows/build-standalone.mts`。
+
 ## 6. 桌面人工冒烟（CI 不覆盖，真机必做）
 
 先用临时数据根，避免污染日常数据：
@@ -195,6 +209,8 @@ Electron 窗口出现后按清单验收：
 | 桌面窗口起不来 | 确认先执行过 `npm run build` 与 `npm run build:desktop`；查看数据根目录下日志与终端输出 |
 | `TERMINAL_UNAVAILABLE 找不到可执行的本机 shell` | 系统缺少 pwsh/powershell/COMSPEC 任一可用项；检查 `%COMSPEC%` 与 PowerShell 安装 |
 | Git Bash 探测为空 | 确认 `C:\Program Files\Git\bin\bash.exe` 存在；或显式设置 `CLAUDE_CODE_GIT_BASH_PATH` 指向 `bash.exe`（不能是 `git-bash.exe`） |
+| Git 工作区报「操作失败。请检查系统 Git 和工作树后重试。」，手动复现 `git` 报 `fatal: unable to access '\\.\nul': Invalid argument` | 旧版本把 `os.devNull`（Windows 上为 `\\.\nul`）传给 `GIT_CONFIG_GLOBAL`/`core.hooksPath`/`core.attributesFile`，Git for Windows 无法访问；已统一改用 `gitNullDevice`（Windows 为 `NUL`）。安装包含该修复的版本即可 |
+| 文件变动已加载，但提示「无法确认是否有待恢复的提交操作。」 | 多提交安全日志（CommitJournal）仅支持 Linux，旧版本在 Windows 仍无条件构造，读取待恢复列表时抛 `UNSUPPORTED_PLATFORM`；已改为非 Linux 直接返回空列表，并在提交/恢复入口返回明确的 `PLAN_PLATFORM` 提示。多提交计划发布在 Windows 仍属刻意不支持范围（见第 7 节） |
 
 ## 10. 回传证据的要求
 
