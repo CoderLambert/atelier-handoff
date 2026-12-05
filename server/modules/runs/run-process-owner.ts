@@ -1,7 +1,7 @@
 /**
  * @file 管理每轮 Claude Agent SDK 子进程的启动、退出和收尾。
  * @implementation 原生模式委托 Harness 跟踪进程归属，受控模式维护单进程退出屏障、取消升级和退出轨迹。
- * @updated 2026-11-27T18:09:00+08:00
+ * @updated 2026-12-05T15:10:00+08:00
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
@@ -77,6 +77,8 @@ export function createRunProcessOwner({
         env: options.env,
         signal: options.signal,
         stdio: ['pipe', 'pipe', 'pipe'],
+        // Windows: the console-subsystem SDK CLI must not allocate a visible console window.
+        windowsHide: true,
       });
       child = subprocess;
       if (signal.aborted) boundSdkCancellation();

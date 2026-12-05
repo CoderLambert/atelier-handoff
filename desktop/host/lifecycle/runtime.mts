@@ -1,7 +1,7 @@
 /**
  * @file 监督独立的 Node 工作台运行时。
  * @implementation 校验私有握手，传递内置网关及可信 RTK 路径，按连接代次清理子进程并向当前运行时发起开发重启探测。
- * @updated 2026-12-08T12:00:00+00:00
+ * @updated 2026-12-05T15:20:00+08:00
  */
 import { fork, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -176,6 +176,8 @@ export class RuntimeSupervisor {
         env,
         detached: process.platform !== 'win32',
         stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+        // Windows: the console-subsystem runtime must not allocate a visible console window.
+        windowsHide: true,
       },
     );
     const exited = new Promise<void>((resolve) => {
