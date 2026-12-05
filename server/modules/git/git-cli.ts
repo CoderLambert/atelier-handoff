@@ -1,23 +1,23 @@
 /**
  * @file 调用系统 Git 并识别已授权的仓库和检出目录。
  * @implementation 使用参数数组与受限环境。提交时按需读取本机 Git 身份和签名偏好，限制外部程序和访网。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2026-12-05T15:55:00+08:00
  */
 import { execFile } from 'node:child_process';
 import { lstat, realpath } from 'node:fs/promises';
-import { devNull, homedir } from 'node:os';
+import { homedir } from 'node:os';
 import { join, normalize } from 'node:path';
 import { gitOid, type GitStartPoint } from '#shared/git/git-workbench.js';
 import { AppError } from '#shared/errors.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
-import { pathsEqual } from '#server/infra/platform/path.js';
+import { gitNullDevice, pathsEqual } from '#server/infra/platform/path.js';
 
 const config = [
   // 受限环境屏蔽了系统/全局 Git 配置，拷贝自其他机器的仓库会因属主 SID 不匹配报 dubious ownership，在此显式信任。
   'safe.directory=*',
-  'core.hooksPath=' + devNull,
+  'core.hooksPath=' + gitNullDevice,
   'core.fsmonitor=false',
-  'core.attributesFile=' + devNull,
+  'core.attributesFile=' + gitNullDevice,
   'protocol.allow=never',
   'submodule.recurse=false',
   'maintenance.auto=false',
@@ -31,7 +31,7 @@ const env: NodeJS.ProcessEnv = {
   LANG: 'C',
   LC_ALL: 'C',
   GIT_CONFIG_NOSYSTEM: '1',
-  GIT_CONFIG_GLOBAL: devNull,
+  GIT_CONFIG_GLOBAL: gitNullDevice,
   GIT_ATTR_NOSYSTEM: '1',
   GIT_NO_LAZY_FETCH: '1',
   GIT_TERMINAL_PROMPT: '0',

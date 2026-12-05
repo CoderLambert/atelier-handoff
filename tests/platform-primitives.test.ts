@@ -1,7 +1,7 @@
 /**
  * @file 验证 server/infra/platform 三端底层原语在 Linux、macOS、Windows 语义下的正确性。
  * @implementation 使用 node:test 覆盖能力探测、路径规范化与大小写比对、进程树参数、IPC 端点、安全文件与 Shell 探测。
- * @updated 2026-12-04T19:50:00+08:00
+ * @updated 2026-12-05T16:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -12,6 +12,7 @@ import {
   buildWindowsTaskkillArgs,
   createIpcEndpoint,
   getPlatformCapabilities,
+  gitNullDevice,
   isPathInside,
   isValidGitBashPath,
   normalizePath,
@@ -63,6 +64,10 @@ test('path primitives handle Windows drive casing, UNC prefixes, and case-insens
   assert.equal(pathsEqual('/home/dev/Repo', '/home/dev/repo', 'linux'), false);
   assert.equal(isPathInside('/home/dev/repo', '/home/dev/repo/a/b.ts', 'linux'), true);
   assert.equal(isPathInside('/home/dev/repo', '/home/dev/repo-other/a.ts', 'linux'), false);
+});
+
+test('git null device uses NUL on Windows because Git rejects \\\\.\\nul', () => {
+  assert.equal(gitNullDevice, process.platform === 'win32' ? 'NUL' : '/dev/null');
 });
 
 test('process primitives build platform-correct spawn options and Windows taskkill args', () => {

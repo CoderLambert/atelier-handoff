@@ -1,7 +1,7 @@
 /**
  * @file 提供跨平台路径规范化、大小写安全比对与包含关系判断原语。
  * @implementation 统一处理 Windows 盘符大小写、反斜杠与 UNC 前缀，以及 macOS APFS 大小写不敏感与 `/private/tmp` 真实路径映射。
- * @updated 2026-12-04T19:40:00+08:00
+ * @updated 2026-12-05T15:55:00+08:00
  */
 import { realpathSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
@@ -104,3 +104,9 @@ export function toPosixRelative(
   }
   return posix.relative(normalizedParent, normalizedChild);
 }
+
+/**
+ * Git 可访问的空设备路径。Windows 上 os.devNull 是 `\\.\nul`，Git 无法将其作为
+ * 配置文件或钩子路径访问（fatal: unable to access '\\.\nul'），必须用设备名 `NUL`。
+ */
+export const gitNullDevice = process.platform === 'win32' ? 'NUL' : '/dev/null';

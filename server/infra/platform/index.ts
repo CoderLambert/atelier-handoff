@@ -1,7 +1,7 @@
 /**
  * @file 聚合导出 server/infra/platform 跨平台底层原语。
  * @implementation 供上层基础设施与业务模块统一引用 OS 能力、路径、进程树、IPC、文件安全、链接及 Shell 原语。
- * @updated 2026-12-04T19:40:00+08:00
+ * @updated 2026-12-05T15:55:00+08:00
  */
 export {
   currentPlatformOs,
@@ -41,6 +41,7 @@ export { atomicPublishNewFile, linkOrCopy, type LinkFallbackResult } from './lin
 export {
   canonicalPath,
   canonicalPathAsync,
+  gitNullDevice,
   isPathInside,
   normalizePath,
   pathsEqual,

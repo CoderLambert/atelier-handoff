@@ -1,7 +1,7 @@
 /**
  * @file 预览、确认和恢复工作树上的多提交操作。
  * @implementation 将工作树锁、冻结快照、SQLite 回执和文件日志绑定到同一检出身份；查询待处理操作时不修复证据。
- * @updated 2026-11-26T23:24:11+08:00
+ * @updated 2026-12-05T16:30:00+08:00
  */
 import { realpath } from 'node:fs/promises';
 import {
@@ -66,6 +66,8 @@ export async function executeWorktreeCommitPlan(
   });
   if (fingerprint(JSON.stringify(plan)) !== input.digest)
     throw gitError('PLAN_STALE', '提交计划已变化，请重新核对。');
+  if (process.platform !== 'linux')
+    throw gitError('PLAN_PLATFORM', '当前平台尚未验证多提交索引安全发布。');
   return worktrees.writeCheckout(project, id, async (git) => {
     const rootIdentity = await fileIdentity(git.root);
     const adminIdentity = await fileIdentity(git.admin);
@@ -112,6 +114,8 @@ export function resolveWorktreeCommitPlan(
   operationId: string,
   action: 'recover' | 'abandon',
 ) {
+  if (process.platform !== 'linux')
+    throw gitError('PLAN_PLATFORM', '当前平台尚未验证多提交索引安全发布。');
   return worktrees.writeCheckout(project, id, async (git) => {
     const rootIdentity = await fileIdentity(git.root);
     const adminIdentity = await fileIdentity(git.admin);
@@ -154,6 +158,9 @@ export async function listPendingCommitPlans(
   projectId: string,
   git: LocalGit,
 ) {
+  // 多提交安全日志仅在 Linux 可用：非 Linux 平台无法 prepare，也就不可能存在待恢复操作。
+  // 直接返回空，避免构造 CommitJournal 抛出 UNSUPPORTED_PLATFORM 使整个 Git 面板报错。
+  if (process.platform !== 'linux') return [];
   const rootIdentity = await fileIdentity(git.root);
   const adminIdentity = await fileIdentity(git.admin);
   const scope = operationScope(projectId, git, rootIdentity, adminIdentity);

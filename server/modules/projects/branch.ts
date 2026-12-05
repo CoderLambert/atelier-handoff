@@ -1,12 +1,13 @@
 /**
  * @file 读取已绑定项目的 Git 分支标识。
  * @implementation 普通仓库读取 HEAD；链接工作树在受限环境调用 Git；缺失或无效时返回空分支。
- * @updated 2026-11-26T23:20:03+08:00
+ * @updated 2026-12-05T15:55:00+08:00
  */
 import { execFile } from 'node:child_process';
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { gitNullDevice } from '#server/infra/platform/path.js';
 
 const exec = promisify(execFile);
 export async function branchFor(root: string): Promise<string> {
@@ -19,7 +20,11 @@ export async function branchFor(root: string): Promise<string> {
       (await readFile(git, 'utf8')).startsWith('gitdir: ')
     ) {
       const options = {
-        env: { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
+        env: {
+          PATH: process.env.PATH,
+          GIT_CONFIG_NOSYSTEM: '1',
+          GIT_CONFIG_GLOBAL: gitNullDevice,
+        },
         timeout: 1500,
         maxBuffer: 4096,
       };
