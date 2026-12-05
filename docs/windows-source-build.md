@@ -6,12 +6,12 @@
 
 ## 1. 系统要求
 
-| 项 | 要求 |
-| --- | --- |
-| 操作系统 | Windows 10 22H2 或 Windows 11（x64）。ConPTY 终端需要 Win10 1809+ |
-| 磁盘 | 约 3 GB（依赖 + Electron 二进制 + 构建产物），NTFS 本地盘，不要放在网络盘或 WSL 的 `/mnt/c` 映射目录里编译 |
-| 网络 | 可访问 npm registry、`cdn.sheetjs.com`（xlsx 依赖）、GitHub Releases（Electron 二进制下载）；企业代理需先配置 `npm config set proxy/https-proxy` 与 `HTTPS_PROXY` |
-| 权限 | 普通用户即可，不需要管理员（安装系统软件时按安装器要求提权） |
+| 项       | 要求                                                                                                                                                              |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 操作系统 | Windows 10 22H2 或 Windows 11（x64）。ConPTY 终端需要 Win10 1809+                                                                                                 |
+| 磁盘     | 约 3 GB（依赖 + Electron 二进制 + 构建产物），NTFS 本地盘，不要放在网络盘或 WSL 的 `/mnt/c` 映射目录里编译                                                        |
+| 网络     | 可访问 npm registry、`cdn.sheetjs.com`（xlsx 依赖）、GitHub Releases（Electron 二进制下载）；企业代理需先配置 `npm config set proxy/https-proxy` 与 `HTTPS_PROXY` |
+| 权限     | 普通用户即可，不需要管理员（安装系统软件时按安装器要求提权）                                                                                                      |
 
 ## 2. 前置软件
 
@@ -141,6 +141,7 @@ npm run install:windows
 ```
 
 该命令会自动完成：
+
 1. 编译前端、桌面主进程/预加载、服务端运行包与数据库迁移，并校验 `node.exe`、`better-sqlite3`、`node-pty`（ConPTY）、`@napi-rs/keyring` 与 `claude.exe`；
 2. 停止旧版已安装进程后，安装到 `%LOCALAPPDATA%\Programs\atelier`（免管理员权限，应用数据独立保存在 `%APPDATA%\atelier`）；
 3. 创建「开始菜单」与桌面快捷方式 `atelier.lnk` 并直接启动 `atelier.exe`。
@@ -160,6 +161,22 @@ node --import tsx scripts/windows/build-standalone.mts
 - 任务为按需手动触发（`timing.kind = manual`），不会定期自动运行；退出码、耗时与 stdout/stderr 可在「自动化任务」页面查看，也可在快捷入口将该项钉选到顶栏。
 
 同一命令也可在源码终端直接运行；脚本源码在 `scripts/windows/build-standalone.mts`。
+
+### 5.7 生成可分发的免安装 ZIP
+
+独立产物验证后，可一条命令生成发给他人的压缩包（含使用说明与校验值）：
+
+```powershell
+npm run archive:windows           # 复用已编译的 dist/windows/atelier
+npm run archive:windows -- --build # 先重新编译再归档
+```
+
+输出在 `dist/windows/`：
+
+- `atelier-<版本>-win-x64.zip`：顶层为 `atelier/` 目录与 `README.txt`（ASCII 文件名，内容为中文说明，避免不同区域设置解压乱码）；
+- `atelier-<版本>-win-x64.zip.sha256`：`sha256sum -c` 格式的校验文件。
+
+脚本优先使用 7-Zip（`C:\Program Files\7-Zip\7z.exe`，也可用环境变量 `SEVENZIP` 指定），未安装时回退 Windows 10 1803 自带的 `C:\Windows\System32\tar.exe`（bsdtar）。归档前后会校验 `atelier.exe` 与 `resources/release.json` 是否齐备。自定义文件名可用 `--name <基础名>`。
 
 ## 6. 桌面人工冒烟（CI 不覆盖，真机必做）
 
@@ -183,13 +200,13 @@ Electron 窗口出现后按清单验收：
 
 ## 7. Windows 上刻意不支持的范围（看到报错不用提缺陷）
 
-| 功能 | 行为 | 源码位置 |
-| --- | --- | --- |
+| 功能                      | 行为                                | 源码位置                                                       |
+| ------------------------- | ----------------------------------- | -------------------------------------------------------------- |
 | 受控命令执行（Bash 工具） | 409 fail-closed，不退回无限制 shell | `server/infra/platform/command-sandbox/windows-unavailable.ts` |
-| CommitJournal 安全日志 | `UNSUPPORTED_PLATFORM` | `server/modules/git/commit-journal.ts` |
-| bash 日志捕获 | 非 Linux fail-closed | `server/infra/tools/bash-log-capture.ts` |
-| Python 类 Skill 包执行 | 硬拦截非 Linux | `server/infra/skills/package-execution.ts` |
-| 原生目录选择器 | 仅 Linux | `server/infra/attachments/project-picker.ts` |
+| CommitJournal 安全日志    | `UNSUPPORTED_PLATFORM`              | `server/modules/git/commit-journal.ts`                         |
+| bash 日志捕获             | 非 Linux fail-closed                | `server/infra/tools/bash-log-capture.ts`                       |
+| Python 类 Skill 包执行    | 硬拦截非 Linux                      | `server/infra/skills/package-execution.ts`                     |
+| 原生目录选择器            | 仅 Linux                            | `server/infra/attachments/project-picker.ts`                   |
 
 ## 8. 不要在 Windows 上跑的命令
 
@@ -199,18 +216,18 @@ Electron 窗口出现后按清单验收：
 
 ## 9. 故障排查
 
-| 现象 | 处理 |
-| --- | --- |
-| `format:check` 全仓报错 | 旧工作树残留 CRLF（或检出时尚未带 `.gitattributes`），执行 `git checkout -- .` 刷新工作树换行符后重试 |
-| `npm ci` 卡在 node-gyp / 找不到 MSBuild | 预编译未命中，安装 VS 2022 Build Tools（C++ 桌面负载）+ Python 3.12 后重试；确认未设置 `npm_config_build_from_source` |
-| 启动终端报 `pty.node` 加载失败 | 检查 `node_modules/node-pty/prebuilds/win32-x64/pty.node` 是否存在、架构是否 x64；删除 `node_modules` 重新 `npm ci` |
-| better-sqlite3 报 `EBUSY`/`EPERM` | Windows 文件锁，常见于杀毒软件实时扫描或上次进程未退出；关闭占用句柄、把项目目录加入杀软排除项后重试 |
-| Electron 下载失败 | 配置代理（含 `ELECTRON_GET_USE_PROXY=true`），或手动从 GitHub Releases 放入 npm 缓存 |
-| 桌面窗口起不来 | 确认先执行过 `npm run build` 与 `npm run build:desktop`；查看数据根目录下日志与终端输出 |
-| `TERMINAL_UNAVAILABLE 找不到可执行的本机 shell` | 系统缺少 pwsh/powershell/COMSPEC 任一可用项；检查 `%COMSPEC%` 与 PowerShell 安装 |
-| Git Bash 探测为空 | 确认 `C:\Program Files\Git\bin\bash.exe` 存在；或显式设置 `CLAUDE_CODE_GIT_BASH_PATH` 指向 `bash.exe`（不能是 `git-bash.exe`） |
-| Git 工作区报「操作失败。请检查系统 Git 和工作树后重试。」，手动复现 `git` 报 `fatal: unable to access '\\.\nul': Invalid argument` | 旧版本把 `os.devNull`（Windows 上为 `\\.\nul`）传给 `GIT_CONFIG_GLOBAL`/`core.hooksPath`/`core.attributesFile`，Git for Windows 无法访问；已统一改用 `gitNullDevice`（Windows 为 `NUL`）。安装包含该修复的版本即可 |
-| 文件变动已加载，但提示「无法确认是否有待恢复的提交操作。」 | 多提交安全日志（CommitJournal）仅支持 Linux，旧版本在 Windows 仍无条件构造，读取待恢复列表时抛 `UNSUPPORTED_PLATFORM`；已改为非 Linux 直接返回空列表，并在提交/恢复入口返回明确的 `PLAN_PLATFORM` 提示。多提交计划发布在 Windows 仍属刻意不支持范围（见第 7 节） |
+| 现象                                                                                                                               | 处理                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format:check` 全仓报错                                                                                                            | 旧工作树残留 CRLF（或检出时尚未带 `.gitattributes`），执行 `git checkout -- .` 刷新工作树换行符后重试                                                                                                                                                            |
+| `npm ci` 卡在 node-gyp / 找不到 MSBuild                                                                                            | 预编译未命中，安装 VS 2022 Build Tools（C++ 桌面负载）+ Python 3.12 后重试；确认未设置 `npm_config_build_from_source`                                                                                                                                            |
+| 启动终端报 `pty.node` 加载失败                                                                                                     | 检查 `node_modules/node-pty/prebuilds/win32-x64/pty.node` 是否存在、架构是否 x64；删除 `node_modules` 重新 `npm ci`                                                                                                                                              |
+| better-sqlite3 报 `EBUSY`/`EPERM`                                                                                                  | Windows 文件锁，常见于杀毒软件实时扫描或上次进程未退出；关闭占用句柄、把项目目录加入杀软排除项后重试                                                                                                                                                             |
+| Electron 下载失败                                                                                                                  | 配置代理（含 `ELECTRON_GET_USE_PROXY=true`），或手动从 GitHub Releases 放入 npm 缓存                                                                                                                                                                             |
+| 桌面窗口起不来                                                                                                                     | 确认先执行过 `npm run build` 与 `npm run build:desktop`；查看数据根目录下日志与终端输出                                                                                                                                                                          |
+| `TERMINAL_UNAVAILABLE 找不到可执行的本机 shell`                                                                                    | 系统缺少 pwsh/powershell/COMSPEC 任一可用项；检查 `%COMSPEC%` 与 PowerShell 安装                                                                                                                                                                                 |
+| Git Bash 探测为空                                                                                                                  | 确认 `C:\Program Files\Git\bin\bash.exe` 存在；或显式设置 `CLAUDE_CODE_GIT_BASH_PATH` 指向 `bash.exe`（不能是 `git-bash.exe`）                                                                                                                                   |
+| Git 工作区报「操作失败。请检查系统 Git 和工作树后重试。」，手动复现 `git` 报 `fatal: unable to access '\\.\nul': Invalid argument` | 旧版本把 `os.devNull`（Windows 上为 `\\.\nul`）传给 `GIT_CONFIG_GLOBAL`/`core.hooksPath`/`core.attributesFile`，Git for Windows 无法访问；已统一改用 `gitNullDevice`（Windows 为 `NUL`）。安装包含该修复的版本即可                                               |
+| 文件变动已加载，但提示「无法确认是否有待恢复的提交操作。」                                                                         | 多提交安全日志（CommitJournal）仅支持 Linux，旧版本在 Windows 仍无条件构造，读取待恢复列表时抛 `UNSUPPORTED_PLATFORM`；已改为非 Linux 直接返回空列表，并在提交/恢复入口返回明确的 `PLAN_PLATFORM` 提示。多提交计划发布在 Windows 仍属刻意不支持范围（见第 7 节） |
 
 ## 10. 回传证据的要求
 

@@ -40,6 +40,7 @@
     "package:linux": "tsx scripts/linux/package.mts",
     "prepackage:linux": "npm run check && npm run build",
     "package:windows": "tsx scripts/windows/install.mts --package-only",
+    "archive:windows": "tsx scripts/windows/archive.mts",
     "install:windows": "tsx scripts/windows/install.mts",
     "smoke:linux": "tsx scripts/smoke/linux.mts",
     "check:query": "tsx scripts/checks/query-boundaries.mts",
