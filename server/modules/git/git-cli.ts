@@ -13,6 +13,8 @@ import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import { pathsEqual } from '#server/infra/platform/path.js';
 
 const config = [
+  // 受限环境屏蔽了系统/全局 Git 配置，拷贝自其他机器的仓库会因属主 SID 不匹配报 dubious ownership，在此显式信任。
+  'safe.directory=*',
   'core.hooksPath=' + devNull,
   'core.fsmonitor=false',
   'core.attributesFile=' + devNull,
