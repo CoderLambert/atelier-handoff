@@ -66,7 +66,7 @@ Atelier 此前同时维护着两条平行的任务执行链路：`native-v1`（�
 
 ### 3. 并发与进程生命周期规则
 
-- **同目录并发规则（`server/modules/runs/execution-slots.ts`）**：统一按 `isWriteExecutionMode(mode, executor)` 判定——同目录多个 `readonly` 会话允许并发；任意写模式（`approval` / `auto_edits` / `trusted`）在同目录互斥（`RUN_ACTIVE` 409），多任务并行改代码统一使用 Git Worktree 隔离。
+- **同目录并发规则（`server/modules/runs/execution-slots.ts`）**：对齐官方 Claude Code CLI 策略——**允许同项目目录下多个独立会话并行运行**（不因另一会话在执行而阻塞当前会话），仅保留单会话内并发互斥（`run.sessionId === sessionId`）、嵌套父子重叠目录保护、未转正侧聊保护及全局并发上限（`active.length >= 3`）；写操作冲突通过 `Edit` 精确匹配与 `PermissionService` 文件基线复核防护，需要独立分支隔离时可按需开启 Git Worktree。
 - **进程树清理（`server/infra/agent/agent.ts` + `server/modules/runs/run-process-owner.ts`）**：通过 `trackProcessTree = native || (!workspaceFree && !proposal && run.mode === 'edit' && allowed('command'))`，为具备 `Bash` 能力的受控运行同样启用 `createHarnessProcess` 进程组/子进程树清理，防止用户停止或超时遗留孤儿 `Bash` 子进程。
 - **子代理工具边界与独立中止（`server/modules/runs/sdk/tool-options.ts` + `controlled-approval.ts`）**：`atelier-explore` 仅开放只读工具（`Read`/`Glob`/`Grep` + 只读 MCP），禁止 `Write`/`Edit`/`Bash`；受控 `edit` 模式下的 `atelier-worker` 开放原生 `Write`/`Edit`/`Bash`/`TaskStop` + `mcp__atelier__delete_file`，其审批单携带对应 `subagentId`，并串联 `options.signal`、`runSignal` 与 `branchSignal` 支持单分支精准中止。
 - **跨平台宿主 `Bash` 语义与 `commands.ts` 保留边界**：所有项目运行统一使用白名单 `hostEnvironment(process.env)` + `CLAUDE_CONFIG_DIR: sdkDirectory`（维持 `settingSources: []`），解除 Windows/macOS 原生 `Bash` 启动阻塞；受控 `approval`/`auto_edits` 下的 `Bash` 语义明确为“宿主 Shell + 人工审批卡 + 进程树回收”。原 `server/infra/tools/commands.ts`（`bwrap` 隔离沙盒）不再供 `mcp__atelier__run_command` 使用，**仅保留服务于 `server/modules/runs/mcp-tools/extension-tools.ts` 的 `run_skill_script`（Skill 包脚本执行）**，后续勿误作死代码删除。
