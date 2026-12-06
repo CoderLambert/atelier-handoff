@@ -175,18 +175,21 @@ test(
       if (lane === 'BLOCKED_FIXTURE' && attempt === 1)
         return reply(response, model, [
           { text: 'TRANSCRIPT_BEFORE_BLOCK' },
-          { id: 'toolu_blocked', command: "printf 'MUST_NOT_RUN'" },
+          {
+            id: 'toolu_blocked',
+            name: 'WebFetch',
+            input: { url: 'https://example.com', prompt: 'Blocked native fetch' },
+          },
         ]);
       if (lane === 'APPROVAL_FIXTURE' && attempt === 1)
         return reply(response, model, [
           { text: 'TRANSCRIPT_BEFORE_APPROVAL' },
           {
             id: 'toolu_approval',
-            name: 'mcp__atelier__write_file',
+            name: 'Write',
             input: {
-              path: 'approval.txt',
+              file_path: 'approval.txt',
               content: 'synthetic',
-              reason: 'Transcript approval test',
             },
           },
         ]);
@@ -499,7 +502,7 @@ test(
         blocked?.kind === 'tool_blocked' && blocked.toolCallId.endsWith('toolu_blocked'),
         JSON.stringify(prohibitedDetail),
       );
-      assert.equal(blocked.toolName, 'Bash');
+      assert.equal(blocked.toolName, 'WebFetch');
 
       const preparingRun = await start('PREPARING_FIXTURE');
       const preparing = await wait(async () => {

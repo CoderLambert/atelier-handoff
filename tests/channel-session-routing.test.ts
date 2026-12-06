@@ -217,7 +217,7 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
   assert.equal(projectRun.mode, 'edit');
   assert.equal(projectRun.executor, 'project-v1');
   assert.deepEqual(app.store.get('sessions', session.id).draft, desktopDraft);
-  assert.ok(observed.at(-1)?.includes('mcp__atelier__write_file'));
+  assert.ok(observed.at(-1)?.includes('Write'));
   assert.equal(presentedMcpTools(), 2);
   const mode = (executionMode: 'edit' | 'readonly' | 'native' | 'automatic', revision: string) =>
     client.setChannelSession({
@@ -236,7 +236,7 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
     (await client.startSessionMessage(readonlyRoute, '/telegram-fixture-skill Read this.')).runId,
   );
   assert.equal(readonlyRun.mode, 'readonly');
-  assert.ok(!observed.at(-1)?.includes('mcp__atelier__write_file'));
+  assert.ok(!observed.at(-1)?.includes('Write'));
   assert.equal(presentedMcpTools(), 1);
   assert.ok(readonlyRun.extensions?.some(({ id }) => id === skill.id));
   const group = await bind('-2001');
@@ -281,9 +281,12 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
     }
 
     requestedTool = {
-      name: 'mcp__atelier__run_command',
+      name: 'Bash',
       id: 'toolu_telegram_mobile_approval',
-      input: { command: 'touch approved-from-telegram.txt', reason: 'Private fixture explanation' },
+      input: {
+        command: 'touch approved-from-telegram.txt',
+        description: 'Private fixture explanation',
+      },
     };
     await client.admitTelegram(telegram, {
       updateId: 901,
@@ -356,9 +359,9 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
     assert.equal(app.store.get('permissions', pending.id).decisionSource, 'telegram');
 
     requestedTool = {
-      name: 'mcp__atelier__run_command',
+      name: 'Bash',
       id: 'toolu_telegram_desktop_only',
-      input: { command: 'touch refused.txt && true', reason: 'Desktop only' },
+      input: { command: 'touch refused.txt && true', description: 'Desktop only' },
     };
     const unsupported = await client.startSessionMessage(
       controlled,
@@ -381,9 +384,9 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
     for (const outcome of ['deny', 'expired', 'desktop', 'stopped'] as const) {
       const file = `phone-${outcome}.txt`;
       requestedTool = {
-        name: 'mcp__atelier__run_command',
+        name: 'Bash',
         id: `toolu_telegram_phone_${outcome}`,
-        input: { command: `touch ${file}`, reason: 'Test approval lifecycle' },
+        input: { command: `touch ${file}`, description: 'Test approval lifecycle' },
       };
       const run = await client.startSessionMessage(controlled, 'Check approval lifecycle.', true);
       const permission = await waitPermission(run.runId);
@@ -424,9 +427,9 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
     /仅可用于已配对的 Telegram 私聊/,
   );
   requestedTool = {
-    name: 'mcp__atelier__write_file',
+    name: 'Write',
     id: 'toolu_telegram_write',
-    input: { path: 'automatic.txt', content: 'approved', reason: 'Write test fixture' },
+    input: { file_path: join(workspace, 'automatic.txt'), content: 'approved' },
   };
   const automaticRun = await finished(
     (await client.startSessionMessage(automatic, 'Write one file.', true)).runId,

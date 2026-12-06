@@ -1,6 +1,6 @@
 /**
  * @file Phase 0 探针：验证 SDK 0.3.332 在移除裸 allowedTools 后的 PreToolUse → canUseTool → 执行 → PostToolUse 行为边界。
- * @implementation 复用回环 /v1/messages 夹具、真实 Store/PermissionService 与内置 RTK 插件，零生产改动验证时序、ID 一致性、异步审批挂起、基线漂移拦截、并发取消与中断清理。
+ * @implementation 复用回环 /v1/messages 夹具、真实 Store/PermissionService 与审批挂起取消路径，零生产改动验证时序、ID 一致性、异步审批挂起、基线漂移拦截、并发取消与中断清理。
  * @updated 2026-12-06T02:25:00-06:00
  */
 import assert from 'node:assert/strict';

@@ -128,9 +128,22 @@ function expandGlobSegmentCandidates(segment: string): string[] {
   ];
 }
 
+function hasNestedBraces(expr: string): boolean {
+  let depth = 0;
+  for (const ch of expr) {
+    if (ch === '{') {
+      if (++depth > 1) return true;
+    } else if (ch === '}') {
+      if (--depth < 0) return true;
+    }
+  }
+  return depth !== 0;
+}
+
 function assertSafeGlobExpression(expr: string): void {
   if (
     expr.includes('\0') ||
+    hasNestedBraces(expr) ||
     expr.startsWith('/') ||
     expr.startsWith('\\') ||
     expr.startsWith('~') ||
