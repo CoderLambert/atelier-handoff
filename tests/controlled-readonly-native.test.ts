@@ -77,6 +77,12 @@ test('validateControlledSearchArgs enforces workspace boundaries, symlinks, hard
       path: 'src',
       glob: '*.ts',
     });
+    // Single-level brace alternation stays valid (expanded for sensitive-name checks).
+    await validateControlledSearchArgs(project, 'Glob', { pattern: 'src/*.{ts,md}' });
+    await validateControlledSearchArgs(project, 'Grep', {
+      pattern: 'ok',
+      glob: 'src/*.{ts,md}',
+    });
 
     // Glob path must be a directory (not a file)
     await assert.rejects(
@@ -113,6 +119,12 @@ test('validateControlledSearchArgs enforces workspace boundaries, symlinks, hard
       ['Glob', { pattern: '**/.env.{local,prod}' }],
       ['Glob', { pattern: '{.git,src}/**' }],
       ['Grep', { pattern: 'SECRET', glob: '{.env,src}/*' }],
+      // Nested or unbalanced brace groups are rejected before any downstream glob expansion.
+      ['Glob', { pattern: '{{.en}v,x}' }],
+      ['Glob', { pattern: '{src,{a,b}}/**' }],
+      ['Glob', { pattern: 'a}{' }],
+      ['Glob', { pattern: '{src,docs' }],
+      ['Grep', { pattern: 'SECRET', glob: '{{a,b},c}/*' }],
     ];
 
     for (const [toolName, args] of deniedCases) {
