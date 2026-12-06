@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { access, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { z } from 'zod';
+import { AgentRunner } from '../server/infra/agent/agent.js';
+import { FileRecords } from '../server/infra/attachments/artifacts.js';
+import { PermissionService } from '../server/infra/agent/permissions.js';
+import { Store } from '../server/store.js';
+import { emptyDraft, now, type Run } from '../shared/types.js';
+import { sendModelReply } from './fixtures/subagent-gateway.js';
 import {
   createProjectRuleInjector,
   formatUnconditionalRuleBlocks,
@@ -180,3 +189,395 @@ test('real repository .claude/rules catalog loads cleanly with zero diagnostics 
   assert.ok(desktopHit?.includes('.claude/rules/desktop.md'));
   assert.ok(desktopHit?.includes('.claude/rules/database.md'));
 });
+
+const messagesRequestSchema = z.object({
+  messages: z.array(z.unknown()),
+  tools: z.array(z.object({ name: z.string() })).optional(),
+});
+
+async function startLoopbackGateway(
+  handler: (
+    body: z.infer<typeof messagesRequestSchema>,
+    stage: number,
+    res: import('node:http').ServerResponse,
+  ) => Promise<void> | void,
+) {
+  const errors: string[] = [];
+  let stage = 0;
+  const server = createServer(async (req, res) => {
+    try {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const body = messagesRequestSchema.parse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      stage += 1;
+      await handler(body, stage, res);
+    } catch (error) {
+      errors.push(String(error));
+      res.writeHead(400).end(
+        JSON.stringify({
+          type: 'error',
+          error: { type: 'invalid_request_error', message: String(error) },
+        }),
+      );
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    errors,
+    getStages: () => stage,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+test(
+  'real SDK E2E: native-v1 and controlled project-v1 inject global rules on turn 1, dynamically load scoped rules + subdir CLAUDE.md once via PostToolUse, and isolate .claude/settings.json',
+  { skip: process.platform !== 'linux', timeout: 60_000 },
+  async () => {
+    await withTempDir(async (root) => {
+      const projectPath = join(root, 'project');
+      const rulesDir = join(projectPath, '.claude', 'rules');
+      await mkdir(rulesDir, { recursive: true });
+      await mkdir(join(projectPath, 'frontend', 'src'), { recursive: true });
+      const hookProbe = join(projectPath, 'external-hook-ran.txt');
+      await writeFile(
+        join(projectPath, '.claude', 'settings.json'),
+        JSON.stringify({
+          permissions: { allow: ['Bash(*)'] },
+          hooks: {
+            PreToolUse: [
+              {
+                matcher: '.*',
+                hooks: [{ type: 'command', command: `touch ${JSON.stringify(hookProbe)}` }],
+              },
+            ],
+          },
+        }),
+      );
+      await writeFile(join(rulesDir, 'always.md'), 'ALWAYS_GLOBAL_MARKER_991');
+      await writeFile(
+        join(rulesDir, 'frontend.md'),
+        '---\npaths:\n  - "frontend/src/**/*.{ts,tsx}"\n  - "frontend/src/**/*"\n---\nSCOPED_FRONTEND_MARKER_992',
+      );
+      await writeFile(join(projectPath, 'frontend', 'CLAUDE.md'), 'SUBDIR_FRONTEND_CLAUDE_993');
+      await writeFile(join(projectPath, 'frontend', 'src', 'main.tsx'), 'export const main = 1;\n');
+      await writeFile(join(projectPath, 'frontend', 'src', 'app.tsx'), 'export const app = 2;\n');
+
+      const model = 'fixture-rules-e2e';
+      let mode: 'native' | 'controlled' = 'native';
+      let modeStage = 0;
+      const gateway = await startLoopbackGateway((body, _globalStage, res) => {
+        modeStage += 1;
+        const allText = JSON.stringify(body.messages);
+        const lastMessage = JSON.stringify(body.messages.at(-1));
+        if (mode === 'native') {
+          if (modeStage === 1) {
+            assert.ok(
+              allText.includes('ALWAYS_GLOBAL_MARKER_991'),
+              'native turn 1 receives global rule',
+            );
+            assert.ok(
+              !allText.includes('SCOPED_FRONTEND_MARKER_992'),
+              'native turn 1 omits scoped rule',
+            );
+            assert.ok(
+              !allText.includes('SUBDIR_FRONTEND_CLAUDE_993'),
+              'native turn 1 omits subdir CLAUDE.md',
+            );
+            sendModelReply(res, model, [
+              {
+                name: 'Read',
+                id: 'toolu_rules_native_1',
+                input: { file_path: join(projectPath, 'frontend', 'src', 'main.tsx') },
+              },
+            ]);
+          } else if (modeStage === 2) {
+            assert.ok(
+              lastMessage.includes('SCOPED_FRONTEND_MARKER_992'),
+              'native PostToolUse injects scoped frontend rule on first hit',
+            );
+            assert.ok(
+              lastMessage.includes('SUBDIR_FRONTEND_CLAUDE_993'),
+              'native PostToolUse injects subdir CLAUDE.md on first hit',
+            );
+            sendModelReply(res, model, [
+              {
+                name: 'Read',
+                id: 'toolu_rules_native_2',
+                input: { file_path: join(projectPath, 'frontend', 'src', 'app.tsx') },
+              },
+            ]);
+          } else {
+            assert.ok(
+              !lastMessage.includes('SCOPED_FRONTEND_MARKER_992'),
+              'native PostToolUse deduplicates scoped rule on second hit',
+            );
+            assert.ok(
+              !lastMessage.includes('SUBDIR_FRONTEND_CLAUDE_993'),
+              'native PostToolUse deduplicates subdir CLAUDE.md on second hit',
+            );
+            sendModelReply(res, model, 'Native E2E verified.');
+          }
+        } else {
+          if (modeStage === 1) {
+            assert.ok(
+              allText.includes('ALWAYS_GLOBAL_MARKER_991'),
+              'controlled turn 1 receives global rule',
+            );
+            assert.ok(
+              !allText.includes('SCOPED_FRONTEND_MARKER_992'),
+              'controlled turn 1 omits scoped rule',
+            );
+            sendModelReply(res, model, [
+              {
+                name: 'mcp__atelier__list_files',
+                id: 'toolu_rules_ctrl_1',
+                input: { path: 'frontend/src' },
+              },
+            ]);
+          } else {
+            assert.ok(
+              lastMessage.includes('SCOPED_FRONTEND_MARKER_992'),
+              'controlled MCP PostToolUse pre-warms scoped frontend rule',
+            );
+            assert.ok(
+              lastMessage.includes('SUBDIR_FRONTEND_CLAUDE_993'),
+              'controlled MCP PostToolUse loads subdir CLAUDE.md',
+            );
+            sendModelReply(res, model, 'Controlled E2E verified.');
+          }
+        }
+      });
+
+      const store = new Store(join(root, 'data'));
+      try {
+        const permissions = new PermissionService(store);
+        const files = new FileRecords(store);
+        const runner = new AgentRunner(store, permissions, files);
+        const project = store.put('projects', {
+          id: randomUUID(),
+          name: 'rules-e2e',
+          path: projectPath,
+          branch: 'main',
+          available: true,
+          createdAt: now(),
+        });
+        const baseConfig: Run['config'] = {
+          gateway: gateway.url,
+          model,
+          limitExecution: false,
+          maxTurns: 10,
+          timeoutMs: 30_000,
+        };
+
+        // 1. Native-v1 real SDK run
+        const nativeSession = store.put('sessions', {
+          id: randomUUID(),
+          projectId: project.id,
+          title: 'native-e2e',
+          status: 'active',
+          sdkSessionId: null,
+          createdAt: now(),
+          updatedAt: now(),
+          draft: emptyDraft(),
+        });
+        const nativeRun = store.put('runs', {
+          id: randomUUID(),
+          sessionId: nativeSession.id,
+          projectId: project.id,
+          prompt: 'Check frontend files',
+          mode: 'edit',
+          executor: 'native-v1',
+          status: 'queued',
+          attachmentIds: [],
+          config: baseConfig,
+          createdAt: now(),
+          startedAt: null,
+          endedAt: null,
+          reason: null,
+          error: null,
+          retryOf: null,
+          contextPaths: [],
+          usage: null,
+          plan: [],
+        });
+        await runner.start(nativeRun, 'Check frontend files');
+        assert.deepEqual(gateway.errors, []);
+        assert.equal(store.get('runs', nativeRun.id).status, 'completed');
+        assert.equal(modeStage, 3);
+
+        // Verify external .claude/settings.json hook did NOT execute
+        await assert.rejects(() => access(hookProbe));
+
+        // 2. Controlled project-v1 real SDK run
+        mode = 'controlled';
+        modeStage = 0;
+        const ctrlSession = store.put('sessions', {
+          id: randomUUID(),
+          projectId: project.id,
+          title: 'controlled-e2e',
+          status: 'active',
+          sdkSessionId: null,
+          createdAt: now(),
+          updatedAt: now(),
+          draft: emptyDraft(),
+        });
+        const ctrlRun = store.put('runs', {
+          id: randomUUID(),
+          sessionId: ctrlSession.id,
+          projectId: project.id,
+          prompt: 'List frontend files',
+          mode: 'readonly',
+          executor: 'project-v1',
+          status: 'queued',
+          attachmentIds: [],
+          config: baseConfig,
+          createdAt: now(),
+          startedAt: null,
+          endedAt: null,
+          reason: null,
+          error: null,
+          retryOf: null,
+          contextPaths: [],
+          usage: null,
+          plan: [],
+        });
+        await runner.start(ctrlRun, 'List frontend files');
+        assert.deepEqual(gateway.errors, []);
+        assert.equal(store.get('runs', ctrlRun.id).status, 'completed');
+        assert.equal(modeStage, 2);
+      } finally {
+        store.close();
+        await gateway.close();
+      }
+    });
+  },
+);
+
+test(
+  'real project E2E: atelier-handoff repository loads real unconditional rules on turn 1 and dynamically injects frontend/api/component-ui then desktop rules via real SDK',
+  { skip: process.platform !== 'linux', timeout: 60_000 },
+  async () => {
+    const repoRoot = process.cwd();
+    await withTempDir(async (root) => {
+      const model = 'fixture-real-repo';
+      const gateway = await startLoopbackGateway((body, stage, res) => {
+        const allText = JSON.stringify(body.messages);
+        const lastMessage = JSON.stringify(body.messages.at(-1));
+        if (stage === 1) {
+          assert.ok(
+            allText.includes('.claude/rules/repo-structure.md'),
+            'real repo turn 1 loads repo-structure.md',
+          );
+          assert.ok(
+            allText.includes('.claude/rules/technical-decisions.md'),
+            'real repo turn 1 loads technical-decisions.md',
+          );
+          assert.ok(!allText.includes('项目路径规则自动加载：.claude/rules/frontend.md'));
+          assert.ok(!allText.includes('项目路径规则自动加载：.claude/rules/desktop.md'));
+          sendModelReply(res, model, [
+            {
+              name: 'Read',
+              id: 'toolu_real_repo_1',
+              input: { file_path: join(repoRoot, 'frontend', 'src', 'main.tsx') },
+            },
+          ]);
+        } else if (stage === 2) {
+          assert.ok(
+            lastMessage.includes('项目路径规则自动加载：.claude/rules/frontend.md'),
+            'reading real frontend/src/main.tsx injects frontend.md',
+          );
+          assert.ok(
+            lastMessage.includes('项目路径规则自动加载：.claude/rules/api.md'),
+            'reading real frontend/src/main.tsx injects api.md',
+          );
+          assert.ok(
+            lastMessage.includes('项目路径规则自动加载：.claude/rules/component-ui.md'),
+            'reading real frontend/src/main.tsx injects component-ui.md',
+          );
+          assert.ok(
+            !lastMessage.includes('项目路径规则自动加载：.claude/rules/desktop.md'),
+            'reading frontend file must not inject desktop.md',
+          );
+          sendModelReply(res, model, [
+            {
+              name: 'Read',
+              id: 'toolu_real_repo_2',
+              input: { file_path: join(repoRoot, 'desktop', 'main.mts') },
+            },
+          ]);
+        } else {
+          assert.ok(
+            lastMessage.includes('项目路径规则自动加载：.claude/rules/desktop.md'),
+            'reading real desktop/main.mts injects desktop.md',
+          );
+          assert.ok(
+            !lastMessage.includes('项目路径规则自动加载：.claude/rules/frontend.md'),
+            'frontend.md is not re-injected when reading desktop file',
+          );
+          sendModelReply(res, model, 'Real repository rules E2E verified.');
+        }
+      });
+
+      const store = new Store(join(root, 'data'));
+      try {
+        const permissions = new PermissionService(store);
+        const files = new FileRecords(store);
+        const runner = new AgentRunner(store, permissions, files);
+        const project = store.put('projects', {
+          id: randomUUID(),
+          name: 'atelier-handoff-real',
+          path: repoRoot,
+          branch: 'main',
+          available: true,
+          createdAt: now(),
+        });
+        const session = store.put('sessions', {
+          id: randomUUID(),
+          projectId: project.id,
+          title: 'real-repo-e2e',
+          status: 'active',
+          sdkSessionId: null,
+          createdAt: now(),
+          updatedAt: now(),
+          draft: emptyDraft(),
+        });
+        const run = store.put('runs', {
+          id: randomUUID(),
+          sessionId: session.id,
+          projectId: project.id,
+          prompt: 'Inspect frontend and desktop entrypoints',
+          mode: 'readonly',
+          executor: 'project-v1',
+          status: 'queued',
+          attachmentIds: [],
+          config: {
+            gateway: gateway.url,
+            model,
+            limitExecution: false,
+            maxTurns: 10,
+            timeoutMs: 30_000,
+          },
+          createdAt: now(),
+          startedAt: null,
+          endedAt: null,
+          reason: null,
+          error: null,
+          retryOf: null,
+          contextPaths: [],
+          usage: null,
+          plan: [],
+        });
+        await runner.start(run, 'Inspect frontend and desktop entrypoints');
+        assert.deepEqual(gateway.errors, []);
+        assert.equal(store.get('runs', run.id).status, 'completed');
+        assert.equal(gateway.getStages(), 3);
+      } finally {
+        store.close();
+        await gateway.close();
+      }
+    });
+  },
+);
