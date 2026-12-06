@@ -116,7 +116,14 @@ export function resolveRunExecutionContext({
   const assistant = false;
   const workingDirectory = run.workspacePath ?? project.path;
   const automaticSkills = skills.filter(
-    (skill) => !skill.manual && !skill.global && (!skill.local || native),
+    (skill) =>
+      !skill.manual &&
+      !skill.global &&
+      (!skill.local || skill.local.source === 'workspace' || native),
+  );
+  const manualLocalSkills = skills.filter(
+    (skill) =>
+      Boolean(skill.manual && skill.local) && (skill.local!.source === 'workspace' || native),
   );
   const selectedSkills = (run.extensions ?? []).filter(({ kind }) => kind === 'skill');
   const installedSelections = selectedSkills.filter((skill) =>
@@ -145,7 +152,9 @@ export function resolveRunExecutionContext({
     skillBindings,
     weatherEnabled,
     hasSelectedSkill: selectedSkills.length > 0,
-    candidates: new Map(automaticSkills.map((skill) => [sdkSkillName(skill), skill])),
+    candidates: new Map(
+      [...automaticSkills, ...manualLocalSkills].map((skill) => [sdkSkillName(skill), skill]),
+    ),
     packages: new Map(
       skills.filter((skill) => !skill.local && skill.package).map((skill) => [skill.name, skill]),
     ),

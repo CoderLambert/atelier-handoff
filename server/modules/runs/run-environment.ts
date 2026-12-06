@@ -118,7 +118,7 @@ export class RunEnvironment {
         nativeManualPackages,
       );
     signal.throwIfAborted();
-    this.localSkillPlugins = await mountLocalRunSkills(sdkDirectory, automaticSkills, native);
+    this.localSkillPlugins = await mountLocalRunSkills(sdkDirectory, skills, native);
     const env: NodeJS.ProcessEnv = hostEnvironment(process.env);
     for (const key of [
       'PATH',

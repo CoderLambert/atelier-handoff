@@ -11,7 +11,7 @@ export type LocalSkill = Pick<
   SkillInheritanceItem,
   'id' | 'name' | 'description' | 'version' | 'manual' | 'auto'
 > & {
-  source: 'host';
+  source: 'host' | 'workspace';
   directory: string;
   slug: string;
   document: string;

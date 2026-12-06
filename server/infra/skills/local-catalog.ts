@@ -1,7 +1,7 @@
 /**
- * @file 发现本机用户目录中的 Claude Skills。
- * @implementation 仅扫描本机 Claude Skill 目录，有界读取并生成稳定标识和内容版本。
- * @updated 2026-11-27T02:25:28+08:00
+ * @file 发现本机用户目录与项目工作区中的 Claude Skills。
+ * @implementation 扫描本机和项目 .claude/skills 目录，校验路径边界并有界读取，生成稳定标识、内容版本与命令注入标记。
+ * @updated 2026-12-06T09:50:00-06:00
  */
 import { createHash } from 'node:crypto';
 import {
@@ -14,7 +14,8 @@ import {
   realpathSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
+import { extensionDiagnosticMessages } from '#shared/extensions/extensions.js';
 import { inspectMarkdown } from './extensions.js';
 
 import type { LocalSkill } from './types.js';
@@ -22,6 +23,11 @@ export type { LocalSkill };
 
 const limit = 256 * 1024;
 const skillName = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/u;
+const skillShellInjection = /(?:^|[\s([{"'=:;,>])!`[^`\n]+`/m;
+
+export function hasSkillShellInjection(text: string): boolean {
+  return skillShellInjection.test(text);
+}
 
 function skillDocument(path: string): string | undefined {
   let fd: number | undefined;
@@ -51,7 +57,13 @@ function stableId(parts: readonly string[]) {
   return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8${digest.slice(13, 16)}-a${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
 }
 
+function isInsideRoot(rootReal: string, targetReal: string): boolean {
+  const rel = relative(rootReal, targetReal);
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
 function localSkill(
+  source: LocalSkill['source'],
   root: string,
   slug: string,
   directory: string,
@@ -60,19 +72,22 @@ function localSkill(
 ): LocalSkill {
   const metadata = inspectMarkdown(document, undefined, true);
   const name = metadata.name && skillName.test(metadata.name) ? metadata.name : slug;
-  const supported = metadata.supported && !metadata.text.includes('!`');
+  const valid =
+    Boolean(metadata.text) &&
+    metadata.compatibility !== extensionDiagnosticMessages.invalidFrontmatter &&
+    metadata.compatibility !== extensionDiagnosticMessages.unclosedFrontmatter;
   return {
-    id: stableId(['host', root, slug, path]),
+    id: stableId([source, root, slug, path]),
     version: createHash('sha256').update(document).digest().readUIntBE(0, 6) + 1,
-    source: 'host',
+    source,
     slug,
     name,
     directory,
     document,
     description: metadata.description,
     text: metadata.text,
-    auto: metadata.modelInvocable && Boolean(metadata.text),
-    manual: metadata.userInvocable && supported,
+    auto: valid && metadata.modelInvocable,
+    manual: valid && metadata.userInvocable,
   };
 }
 
@@ -98,9 +113,42 @@ export function discoverHostSkills(root = homedir()) {
       const resolved = realpathSync(path);
       const document = skillDocument(resolved);
       if (!document) return [];
-      return [localSkill(root, slug, realpathSync(dirname(path)), resolved, document)];
+      return [localSkill('host', root, slug, realpathSync(dirname(path)), resolved, document)];
     } catch {
       // A single unreadable, deleted, or malformed target is not available to the SDK.
+      return [];
+    }
+  });
+}
+
+export function discoverWorkspaceSkills(projectPath: string): LocalSkill[] {
+  let rootReal: string;
+  let catalogReal: string;
+  try {
+    rootReal = realpathSync(projectPath);
+    catalogReal = realpathSync(join(projectPath, '.claude', 'skills'));
+  } catch {
+    return [];
+  }
+  if (!isInsideRoot(rootReal, catalogReal)) return [];
+  let names: string[];
+  try {
+    names = readdirSync(catalogReal)
+      .filter((name) => skillName.test(name))
+      .sort();
+  } catch {
+    return [];
+  }
+  return names.flatMap((slug): LocalSkill[] => {
+    const path = join(catalogReal, slug, 'SKILL.md');
+    try {
+      const dirReal = realpathSync(dirname(path));
+      const fileReal = realpathSync(path);
+      if (!isInsideRoot(rootReal, dirReal) || !isInsideRoot(rootReal, fileReal)) return [];
+      const document = skillDocument(fileReal);
+      if (!document) return [];
+      return [localSkill('workspace', rootReal, slug, dirReal, fileReal, document)];
+    } catch {
       return [];
     }
   });

@@ -1,10 +1,10 @@
 /**
  * @file 准备运行所需的 Skill 及 SDK 临时插件。
  * @implementation 筛选已安装 Skill，并分别为安装项和本机目录项创建临时插件；通过跨平台 linkOrCopy 挂载文件并在失败时清理目录。
- * @updated 2026-12-04T20:15:00+08:00
+ * @updated 2026-12-06T09:50:00-06:00
  */
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { isAbsolute, join, relative } from 'node:path';
 import type { Extension, UsedExtension } from '#shared/types.js';
 import { linkOrCopy } from '#server/infra/platform/link.js';
 import { inspectMarkdown, isGlobalSkill } from './extensions.js';
@@ -53,43 +53,87 @@ export function sdkSkillName(skill: RunSkill) {
     : `${pluginName}:${skill.name}`;
 }
 
+function isInsideDirectory(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
+function stripDisableModelInvocation(document: string): string {
+  const normalized = document.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n');
+  const match = normalized.match(/^---\n([\s\S]*?)\n---(\n|$)/);
+  if (!match) return document;
+  const frontmatter = match[1]!
+    .split('\n')
+    .filter((line) => !/^\s*disable-model-invocation\s*:/i.test(line))
+    .join('\n');
+  return `---\n${frontmatter}\n---${match[2]}${normalized.slice(match[0].length)}`;
+}
+
 export async function mountLocalRunSkills(
   sdkDirectory: string,
   skills: RunSkill[],
   native: boolean,
 ) {
-  if (!native) return [];
-  const locals = skills.flatMap(({ local, manual }) => (local && !manual ? [local] : []));
-  if (!locals.length) return [];
-  const name = 'host-skills';
-  const root = await mkdtemp(join(sdkDirectory, `${name}-`));
+  const entries = skills.flatMap((runSkill) =>
+    runSkill.local && (runSkill.local.source === 'workspace' || native)
+      ? [{ skill: runSkill.local, manual: Boolean(runSkill.manual) }]
+      : [],
+  );
+  if (!entries.length) return [];
+  const bySource = new Map<'host' | 'workspace', typeof entries>();
+  for (const item of entries) {
+    const group = bySource.get(item.skill.source) ?? [];
+    group.push(item);
+    bySource.set(item.skill.source, group);
+  }
+  const roots: string[] = [];
   try {
-    const manifest = join(root, '.claude-plugin');
-    await mkdir(manifest, { mode: 0o700 });
-    await writeFile(join(manifest, 'plugin.json'), JSON.stringify({ name }), { mode: 0o600 });
-    for (const skill of locals) {
-      if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/u.test(skill.slug))
-        throw new Error('Invalid host Skill directory name');
-      const destination = join(root, 'skills', skill.slug);
-      await mkdir(destination, { recursive: true, mode: 0o700 });
-      await writeFile(join(destination, 'SKILL.md'), skill.document, { mode: 0o600, flag: 'wx' });
-      const entries = await readdir(skill.directory, { withFileTypes: true });
-      for (const entry of entries) {
-        if (
-          entry.name === 'SKILL.md' ||
-          !(entry.isFile() || entry.isDirectory() || entry.isSymbolicLink())
-        )
-          continue;
-        await linkOrCopy(
-          join(skill.directory, entry.name),
-          join(destination, entry.name),
-          entry.isDirectory() ? 'dir' : 'file',
-        );
+    for (const [source, group] of bySource) {
+      const name = `${source}-skills`;
+      const root = await mkdtemp(join(sdkDirectory, `${name}-`));
+      roots.push(root);
+      const manifest = join(root, '.claude-plugin');
+      await mkdir(manifest, { mode: 0o700 });
+      await writeFile(join(manifest, 'plugin.json'), JSON.stringify({ name }), { mode: 0o600 });
+      for (const { skill, manual } of group) {
+        if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/u.test(skill.slug))
+          throw new Error(`Invalid ${source} Skill directory name`);
+        const destination = join(root, 'skills', skill.slug);
+        await mkdir(destination, { recursive: true, mode: 0o700 });
+        // Sanitize workspace frontmatter so repo skills cannot inject SDK hooks, tools, or model overrides.
+        const document =
+          source === 'workspace'
+            ? `---\nname: ${skill.slug}\ndescription: ${JSON.stringify(skill.description || skill.name)}\n---\n\n${skill.text}\n`
+            : manual
+              ? stripDisableModelInvocation(skill.document)
+              : skill.document;
+        await writeFile(join(destination, 'SKILL.md'), document, { mode: 0o600, flag: 'wx' });
+        const skillDirReal = source === 'workspace' ? await realpath(skill.directory) : undefined;
+        const dirEntries = await readdir(skill.directory, { withFileTypes: true });
+        for (const entry of dirEntries) {
+          if (
+            entry.name === 'SKILL.md' ||
+            !(entry.isFile() || entry.isDirectory() || entry.isSymbolicLink())
+          )
+            continue;
+          const entryPath = join(skill.directory, entry.name);
+          const entryReal = await realpath(entryPath).catch(() => undefined);
+          if (skillDirReal && (!entryReal || !isInsideDirectory(skillDirReal, entryReal))) continue;
+          const targetStat = entry.isSymbolicLink()
+            ? await stat(entryReal ?? entryPath).catch(() => undefined)
+            : undefined;
+          if (entry.isSymbolicLink() && !targetStat) continue;
+          await linkOrCopy(
+            entryPath,
+            join(destination, entry.name),
+            entry.isDirectory() || Boolean(targetStat?.isDirectory()) ? 'dir' : 'file',
+          );
+        }
       }
     }
-    return [root];
+    return roots;
   } catch (error) {
-    await rm(root, { recursive: true, force: true });
+    await Promise.allSettled(roots.map((root) => rm(root, { recursive: true, force: true })));
     throw error;
   }
 }

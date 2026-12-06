@@ -20,12 +20,18 @@ import {
   isGlobalSkill,
   type ExtensionBundle,
 } from './extensions.js';
-import { discoverHostSkills, type LocalSkill } from './local-catalog.js';
+import {
+  discoverHostSkills,
+  discoverWorkspaceSkills,
+  hasSkillShellInjection,
+  type LocalSkill,
+} from './local-catalog.js';
 import { selectRunSkills, type RunSkill } from './run-skills.js';
 import type { Store } from '#server/store.js';
 
 export type SkillContext = {
   projectId?: string;
+  projectPath?: string;
   sessionId?: string;
   native: boolean;
   installed?: Extension[];
@@ -39,16 +45,17 @@ export class SkillInheritance {
   ) {}
 
   snapshot(context: SkillContext, forRun = false) {
-    const { projectId, sessionId, native, installed = [], boundAuto } = context;
+    const { projectId, projectPath, sessionId, native, installed = [], boundAuto } = context;
     const enabled = this.policy.readGlobal();
     const projectMode = projectId ? this.policy.projectMode(projectId) : 'follow';
     const globalModes = this.policy.hostModes();
     const overrides = sessionId ? this.policy.sessionModes(sessionId) : undefined;
+    const workspace = !boundAuto && projectPath ? discoverWorkspaceSkills(projectPath) : [];
     const host =
       !boundAuto && (!forRun || (native && enabled && projectMode === 'follow'))
         ? discoverHostSkills(this.home)
         : [];
-    const local = new Map(host.map((skill) => [skill.id, skill]));
+    const local = new Map([...workspace, ...host].map((skill) => [skill.id, skill]));
     const items: SkillInheritanceItem[] = [];
     for (const skill of installed) {
       if (skill.kind !== 'skill') continue;
@@ -82,7 +89,26 @@ export class SkillInheritance {
         ...effective(mode, overrides?.get(skill.id), mode === 'off' ? 'disabled' : undefined),
       });
     }
-    for (const { id, source, name, description, version, auto, manual } of local.values()) {
+    for (const { id, source, name, description, version, auto, manual } of workspace) {
+      const mode: SkillInheritanceItem['mode'] = auto ? 'auto' : manual ? 'manual' : 'off';
+      const unavailable = mode === 'off' ? 'disabled' : undefined;
+      items.push({
+        id,
+        name,
+        description,
+        version,
+        source,
+        mode,
+        auto,
+        manual,
+        ...effective(
+          mode,
+          overrides?.get(id) === 'manual' && !manual ? 'off' : overrides?.get(id),
+          unavailable,
+        ),
+      });
+    }
+    for (const { id, source, name, description, version, auto, manual } of host) {
       const mode = globalModes.get(id) ?? 'off';
       const unavailable = !enabled
         ? 'global-off'
@@ -218,12 +244,26 @@ export function applySkillScope(
     } satisfies RunSkill);
   }
   const localInstructions = local.map((skill) => {
-    const label = `Skill ${skill.source}-skills:${skill.slug}`;
     const slash = extensionSlash(requestText);
     const args =
       slash && (slashSelectionId ? skill.id === slashSelectionId : slash.name === skill.name)
         ? slash.args
         : requestText;
+    if (hasSkillShellInjection(skill.text)) {
+      skills.push({
+        ...localReference(skill),
+        kind: 'skill',
+        description: skill.description,
+        text: skill.text,
+        manual: true,
+        local: skill,
+      } satisfies RunSkill);
+      const sdkName = `${skill.source}-skills:${skill.slug}`;
+      return args
+        ? `请先调用 Skill 工具执行 ${sdkName}（args: ${JSON.stringify(args)}），再结合其输出完成任务。`
+        : `请先调用 Skill 工具执行 ${sdkName}，再结合其输出完成任务。`;
+    }
+    const label = `Skill ${skill.source}-skills:${skill.slug}`;
     const body = skill.text.replaceAll('${CLAUDE_SKILL_DIR}', () => skill.directory);
     const text = body.replace(/\$ARGUMENTS|\$0|\$1|\$2|\$3/gu, (match) => {
       if (match === '$ARGUMENTS') return args;

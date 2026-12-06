@@ -8,13 +8,20 @@ import type { AgentProfiles } from '#server/infra/agent/profiles.js';
 import type { ProjectExtensions } from '#server/infra/skills/extensions.js';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import type { SkillInheritance } from '#server/infra/skills/inheritance.js';
+import type { Store } from '#server/store.js';
 
 export function createSkillScope({
+  store,
+  worktrees,
   agents,
   extensions,
   inheritance,
   nativeExecution,
 }: {
+  store?: Pick<Store, 'get'>;
+  worktrees?: {
+    directory(session: Session, scope: { kind: 'workspace'; projectId: string }): string;
+  };
   agents: Pick<AgentProfiles, 'requireReady'>;
   extensions: Pick<ProjectExtensions, 'installedSkills'>;
   inheritance: Pick<SkillInheritance, 'snapshot'>;
@@ -26,8 +33,18 @@ export function createSkillScope({
       : undefined;
     const all = extensions.installedSkills(projectId);
     const bound = revision && new Map(revision.config.skills.map((skill) => [skill.id, skill]));
+    let projectPath: string | undefined;
+    try {
+      projectPath =
+        session && worktrees
+          ? worktrees.directory(session, { kind: 'workspace', projectId })
+          : store?.get('projects', projectId).path;
+    } catch {
+      projectPath = undefined;
+    }
     return {
       projectId,
+      ...(projectPath ? { projectPath } : {}),
       sessionId: session?.id,
       native: native && nativeExecution && !session?.agentRevisionId,
       installed: bound ? all.filter((item) => bound.get(item.id)?.version === item.version) : all,

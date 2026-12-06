@@ -88,7 +88,14 @@ export async function createApp(options: CreateAppOptions) {
   extensions.assignLegacyProviders();
   const agents = new AgentProfiles(store, extensions);
   const inheritance = new SkillInheritance(store.skillInheritance);
-  const skills = createSkillScope({ agents, extensions, inheritance, nativeExecution });
+  const skills = createSkillScope({
+    store,
+    worktrees,
+    agents,
+    extensions,
+    inheritance,
+    nativeExecution,
+  });
   const schedulesRuntime = createSchedulesRuntime({
     store,
     agents,
