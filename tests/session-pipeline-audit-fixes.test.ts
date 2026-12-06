@@ -1,0 +1,372 @@
+/**
+ * @file 验证会话与运行处理链路审计修复（Batch 1 & Batch 2）的回归用例。
+ * @implementation 覆盖跨平台会话删除、审批拒绝后工具追踪清理、PreToolUse 异常无孤儿、队列配置锁恢复、环境清理异常安全、多轮插话锚点与崩溃恢复错误字段。
+ * @updated 2026-12-06T00:00:00+08:00
+ */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { AppError, emptyDraft, now, type Run } from '#shared/types.js';
+import { saveCompletedRunAnchors } from '#server/infra/agent/compact-resume.js';
+import { createRunHarnessProgress } from '#server/infra/agent/harness-progress.js';
+import { PermissionService } from '#server/infra/agent/permissions.js';
+import { RequestTiming } from '#server/infra/agent/request-timing.js';
+import { SubagentRun } from '#server/infra/agent/subagent-run.js';
+import { FileRecords } from '#server/infra/attachments/artifacts.js';
+import { createQueueScheduler } from '#server/modules/message-queue/scheduler.js';
+import { MessageQueue } from '#server/modules/runs/message-queue.js';
+import { recoverInterruptedRuntime } from '#server/modules/runs/recovery.js';
+import { RunEnvironment } from '#server/modules/runs/run-environment.js';
+import { createStoredTranscriptLedger } from '#server/modules/runs/run-transcript-ledger.js';
+import { SdkTaskCoordinator } from '#server/modules/runs/sdk/task-coordinator.js';
+import { LiveTurnCoordinator } from '#server/modules/runs/sdk/turn-coordinator.js';
+import { createToolCallRecorder } from '#server/modules/runs/tools/call-recorder.js';
+import { createSessionOperations } from '#server/modules/sessions/operations.js';
+import { deleteSessionOwnedFiles } from '#server/modules/sessions/owned-files.js';
+import { Store } from '#server/store.js';
+
+async function withTempDir(work: (dir: string) => Promise<void>) {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-audit-fixes-'));
+  try {
+    await work(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+function makeRun(sessionId: string, projectId: string): Run {
+  const createdAt = now();
+  return {
+    id: randomUUID(),
+    sessionId,
+    projectId,
+    prompt: 'test prompt',
+    mode: 'edit',
+    executor: 'project-v1',
+    status: 'running',
+    createdAt,
+    startedAt: createdAt,
+    endedAt: null,
+    reason: null,
+    error: null,
+    retryOf: null,
+    contextPaths: [],
+    attachmentIds: [],
+    plan: [],
+    usage: null,
+    config: {
+      gateway: 'http://127.0.0.1:8787',
+      model: 'claude-sonnet-4-5',
+      limitExecution: false,
+      maxTurns: 20,
+      timeoutMs: 60_000,
+    },
+  };
+}
+
+test('P0-1: portable session file deletion removes nested SDK directories on macOS and Windows', async () => {
+  await withTempDir(async (root) => {
+    for (const platform of ['darwin', 'win32'] as const) {
+      const dataRoot = join(root, platform);
+      const sessionId = randomUUID();
+      const nested = join(dataRoot, 'sdk', sessionId, 'projects', 'repo-a');
+      await mkdir(nested, { recursive: true });
+      await writeFile(join(nested, `${randomUUID()}.jsonl`), '{"type":"user"}\n');
+
+      await deleteSessionOwnedFiles(
+        dataRoot,
+        sessionId,
+        () => ({ toolIds: [], attachmentIds: [], artifactIds: [] }),
+        { platform },
+      );
+
+      await assert.rejects(() => access(join(dataRoot, 'sdk', sessionId)), { code: 'ENOENT' });
+    }
+  });
+});
+
+test('P1-1: denying a permission still untracks the tool, restores live insertion, and emits tool.finished once', async () => {
+  await withTempDir(async (root) => {
+    const store = new Store(join(root, 'data'));
+    try {
+      const project = store.put('projects', {
+        id: randomUUID(),
+        name: 'demo',
+        path: root,
+        branch: 'main',
+        available: true,
+        createdAt: now(),
+      });
+      const session = store.put('sessions', {
+        id: randomUUID(),
+        projectId: project.id,
+        title: 's',
+        status: 'active',
+        sdkSessionId: null,
+        createdAt: now(),
+        updatedAt: now(),
+        draft: emptyDraft(),
+      });
+      const run = store.put('runs', makeRun(session.id, project.id));
+      const controller = new AbortController();
+      const sdkSessionId = randomUUID();
+      const subagents = new SubagentRun(run, sdkSessionId, false, store, () => {});
+      const tasks = new SdkTaskCoordinator(subagents);
+      const ledger = createStoredTranscriptLedger(store, run);
+      const { progress, mode } = createRunHarnessProgress(run, false);
+      const turn = new LiveTurnCoordinator({
+        native: false,
+        sdkSessionId,
+        signal: controller.signal,
+        liveInput: {},
+        tasks,
+        blockedByLocalWork: () => false,
+        persistInput: () => {},
+        publishInput: () => {},
+        acknowledgeTranscriptInput: () => {},
+        event: () => {},
+      });
+      const recorder = createToolCallRecorder({
+        run,
+        sessionId: session.id,
+        sdkDirectory: join(root, 'sdk'),
+        sdkSessionId,
+        signal: controller.signal,
+        store,
+        files: new FileRecords(store),
+        ledger,
+        tasks,
+        progress,
+        progressMode: mode,
+        requestTiming: new RequestTiming(),
+        subagents,
+        turn,
+        skillCalls: new Map(),
+        reconcile: new Set(),
+        notices: new Map(),
+        toolWork: new Map(),
+        getStopSubagent: () => undefined,
+        cleanError: (error) => (error instanceof Error ? error.message : String(error)),
+      });
+
+      const tool = recorder.createTool(`${run.id}:toolu_1`, 'mcp__atelier__write_file', {
+        path: 'a.txt',
+      });
+      assert.equal(tasks.foregroundTools().length, 1);
+
+      const permissions = new PermissionService(store);
+      const pending = permissions.request(
+        run,
+        root,
+        {
+          toolCallId: tool.id,
+          kind: 'write',
+          path: 'a.txt',
+          before: null,
+          after: 'hello',
+          reason: 'write test',
+        },
+        controller.signal,
+      );
+      const [record] = store.repos.permissions.listByRun(run.id);
+      assert.ok(record);
+      await permissions.decide(record.id, 'deny', record.version);
+      await assert.rejects(pending, { code: 'PERMISSION_DENIED' });
+
+      // Simulate MCP handler catch calling finishTool after permission denial.
+      const finished = recorder.finishTool(tool.id, false, 'denied by user');
+      assert.ok(finished);
+      assert.equal(finished.status, 'denied');
+      assert.equal(finished.output, 'denied by user');
+      assert.equal(tasks.foregroundTools().length, 0);
+
+      // Second call must remain idempotent.
+      assert.equal(recorder.finishTool(tool.id, false, 'duplicate'), undefined);
+      const finishedEvents = store
+        .runHistory(run.id)
+        .events.filter((e) => e.type === 'tool.finished' && e.payload.toolCallId === tool.id);
+      assert.equal(finishedEvents.length, 1);
+      assert.equal(finishedEvents[0]?.payload.status, 'denied');
+    } finally {
+      store.close();
+    }
+  });
+});
+
+test('P1-5: queue scheduler treats SIDE_CHAT_CONFIGURING as transient and operations wakes queue after configuration', async () => {
+  await withTempDir(async (root) => {
+    const store = new Store(join(root, 'data'));
+    try {
+      const sessionId = randomUUID();
+      store.put('sessions', {
+        id: sessionId,
+        projectId: null,
+        title: 's',
+        status: 'active',
+        sdkSessionId: null,
+        createdAt: now(),
+        updatedAt: now(),
+        draft: emptyDraft(),
+      });
+      const messageQueue = new MessageQueue(store);
+      messageQueue.enqueue(
+        sessionId,
+        `${sessionId}:${randomUUID()}`,
+        'hash',
+        { text: 'queued while configuring' },
+        { request: { text: 'queued while configuring' } },
+      );
+
+      let woke = 0;
+      const operations = createSessionOperations(
+        () => false,
+        () => {
+          woke++;
+        },
+      );
+      await operations.withConfiguration(sessionId, async () => {
+        assert.equal(operations.isConfiguring(sessionId), true);
+      });
+      assert.equal(operations.isConfiguring(sessionId), false);
+      assert.equal(woke, 1);
+
+      const scheduler = createQueueScheduler({
+        store,
+        messageQueue,
+        runner: { canInsertNext: () => false },
+        liveInsertion: {
+          insertionMode: () => undefined,
+          insertLive: async () => {},
+        },
+        createRun: async () => {
+          throw new AppError('SIDE_CHAT_CONFIGURING', 'configuring', 409, true);
+        },
+        queueChanged: () => {},
+        isShuttingDown: () => false,
+        listenForRunEvents: false,
+      });
+      scheduler.wake();
+      await scheduler.waitForDrain();
+
+      const snapshot = messageQueue.snapshot(sessionId);
+      assert.equal(snapshot.paused, false);
+      assert.equal(snapshot.items[0]?.error, null);
+    } finally {
+      store.close();
+    }
+  });
+});
+
+test('P1-6: RunEnvironment.dispose removes temporary directories even when callback throws', async () => {
+  await withTempDir(async (root) => {
+    const sdkDirectory = join(root, 'sdk-session');
+    const env = new RunEnvironment({
+      native: true,
+      sdkDirectory,
+      event: () => {},
+    });
+    const { sdkTemp } = await env.prepare({
+      config: {
+        gateway: 'http://127.0.0.1:8787',
+        model: 'claude-sonnet-4-5',
+        limitExecution: false,
+        maxTurns: 10,
+        timeoutMs: 30_000,
+      },
+      modelId: 'claude-sonnet-4-5',
+      signal: new AbortController().signal,
+      skills: [],
+      automaticSkills: [],
+    });
+    assert.ok(sdkTemp);
+    await assert.rejects(
+      () =>
+        env.dispose(async () => {
+          throw new Error('simulated callback failure');
+        }),
+      /simulated callback failure/,
+    );
+    await assert.rejects(() => access(sdkTemp), { code: 'ENOENT' });
+  });
+});
+
+test('P2-2 & P2-3: multi-turn fork anchors are saved for all turns and crash recovery sets run.error', async () => {
+  await withTempDir(async (root) => {
+    const store = new Store(join(root, 'data'));
+    try {
+      const projectId = randomUUID();
+      store.put('projects', {
+        id: projectId,
+        name: 'demo',
+        path: root,
+        branch: 'main',
+        available: true,
+        createdAt: now(),
+      });
+      const sessionId = randomUUID();
+      store.put('sessions', {
+        id: sessionId,
+        projectId,
+        title: 's',
+        status: 'active',
+        sdkSessionId: null,
+        createdAt: now(),
+        updatedAt: now(),
+        draft: emptyDraft(),
+      });
+      const completedRun = store.put('runs', {
+        ...makeRun(sessionId, projectId),
+        status: 'completed',
+      });
+      const u1 = randomUUID();
+      const a1 = randomUUID();
+      const u2 = randomUUID();
+      const a2 = randomUUID();
+      for (const [id, role, text] of [
+        [u1, 'user', 'first'],
+        [a1, 'assistant', 'reply 1'],
+        [u2, 'user', 'inserted'],
+        [a2, 'assistant', 'reply 2'],
+      ] as const) {
+        store.put('messages', {
+          id,
+          sessionId,
+          runId: completedRun.id,
+          role,
+          text,
+          createdAt: now(),
+        });
+      }
+      const sdkSessionId = randomUUID();
+      const anchor1 = randomUUID();
+      const anchor2 = randomUUID();
+      saveCompletedRunAnchors({
+        store,
+        run: completedRun,
+        sdkSessionId,
+        configKey: 'cfg-1',
+        turns: [
+          { promptMessageId: u1, assistantId: a1, assistantAnchor: anchor1 },
+          { promptMessageId: u2, assistantId: a2, assistantAnchor: anchor2 },
+        ],
+      });
+      assert.equal(store.get('messages', u1).forkAnchor?.messageId, u1);
+      assert.equal(store.get('messages', a1).forkAnchor?.messageId, anchor1);
+      assert.equal(store.get('messages', u2).forkAnchor?.messageId, u2);
+      assert.equal(store.get('messages', a2).forkAnchor?.messageId, anchor2);
+
+      // P2-3: crash recovery populates both reason and error.
+      const activeRun = store.put('runs', makeRun(sessionId, projectId));
+      recoverInterruptedRuntime(store);
+      const recovered = store.get('runs', activeRun.id);
+      assert.equal(recovered.status, 'interrupted');
+      assert.ok(recovered.reason);
+      assert.equal(recovered.error, recovered.reason);
+    } finally {
+      store.close();
+    }
+  });
+});

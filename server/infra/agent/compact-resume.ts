@@ -17,6 +17,12 @@ export type CompactForkTranscript = (input: {
   title: string;
 }) => Promise<string>;
 
+export interface CompletedTurnAnchor {
+  promptMessageId?: string;
+  assistantId: string;
+  assistantAnchor?: string;
+}
+
 export function saveCompletedRunAnchors({
   store,
   run,
@@ -25,20 +31,26 @@ export function saveCompletedRunAnchors({
   promptMessageId,
   assistantId,
   assistantAnchor,
+  turns,
 }: {
   store: Store;
   run: Run;
   sdkSessionId: string;
   configKey: string;
   promptMessageId?: string;
-  assistantId: string;
+  assistantId?: string;
   assistantAnchor?: string;
+  turns?: ReadonlyArray<CompletedTurnAnchor>;
 }) {
   const saveAnchor = (id: string, messageId: string) =>
     store.update('messages', id, { forkAnchor: { sdkSessionId, messageId, configKey } });
-  if (promptMessageId && run.purpose !== 'compact') saveAnchor(promptMessageId, promptMessageId);
-  if (assistantAnchor && store.get('messages', assistantId).text.trim())
-    saveAnchor(assistantId, assistantAnchor);
+  const entries = turns ?? (assistantId ? [{ promptMessageId, assistantId, assistantAnchor }] : []);
+  for (const entry of entries) {
+    if (entry.promptMessageId && run.purpose !== 'compact')
+      saveAnchor(entry.promptMessageId, entry.promptMessageId);
+    if (entry.assistantAnchor && store.get('messages', entry.assistantId).text.trim())
+      saveAnchor(entry.assistantId, entry.assistantAnchor);
+  }
 }
 
 export async function resolveRunSdkResume({

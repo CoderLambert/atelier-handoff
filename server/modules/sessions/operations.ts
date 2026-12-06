@@ -5,7 +5,10 @@
  */
 import { AppError } from '#shared/errors.js';
 
-export function createSessionOperations(isDeleting: (id: string) => boolean) {
+export function createSessionOperations(
+  isDeleting: (id: string) => boolean,
+  onConfigurationFinished?: () => void,
+) {
   const uploading = new Set<string>();
   const configuring = new Set<string>();
   function assertAvailable(id: string) {
@@ -25,6 +28,7 @@ export function createSessionOperations(isDeleting: (id: string) => boolean) {
         return await work();
       } finally {
         configuring.delete(id);
+        onConfigurationFinished?.();
       }
     },
     async withUpload<T>(id: string, work: () => Promise<T>): Promise<T> {

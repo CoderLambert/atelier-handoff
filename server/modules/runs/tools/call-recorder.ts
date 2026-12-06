@@ -66,6 +66,7 @@ export function createToolCallRecorder(deps: ToolCallRecorderDeps) {
 
   const pagedOutputIds = new Set<string>();
   const capturing = new Set<string>();
+  const finishedTools = new Set<string>();
 
   const appToolId = (id: string, agentId?: string) =>
     agentId ? `${run.id}:${agentId}:${id}` : `${run.id}:${id}`;
@@ -135,8 +136,15 @@ export function createToolCallRecorder(deps: ToolCallRecorderDeps) {
         : ok
           ? 'succeeded'
           : 'failed';
-    if (prior.status !== 'running' && prior.status !== 'awaiting_permission' && prior.endedAt)
+    if (
+      finishedTools.has(id) ||
+      (prior.status !== 'running' &&
+        prior.status !== 'awaiting_permission' &&
+        !tasks.runningTools.has(id) &&
+        prior.endedAt)
+    )
       return;
+    finishedTools.add(id);
     bash?.complete(id);
     tasks.untrackTool(id);
     if (!prior.subagentId) turn.onToolBoundary();

@@ -217,14 +217,6 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         throw new Error('工具未开放。');
       const parseMcpInput = mcpInputs.get(event.tool_name);
       const ticketArgs = parseMcpInput?.(args);
-      createTool(
-        id,
-        event.tool_name,
-        event.tool_name === 'Skill' ? { skill: args.skill } : args,
-        actor?.id,
-        event.tool_use_id,
-        event.agent_id,
-      );
       const mountedRtk = environment.rtk;
       let rtkCandidate: Record<string, unknown> | undefined;
       if (
@@ -258,6 +250,14 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
           }
         }
       }
+      createTool(
+        id,
+        event.tool_name,
+        event.tool_name === 'Skill' ? { skill: args.skill } : args,
+        actor?.id,
+        event.tool_use_id,
+        event.agent_id,
+      );
       const updatedInput = ticketArgs
         ? {
             // Forward the original input so the SDK applies the schema only once.
@@ -275,7 +275,8 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     } catch (error) {
       if (event.hook_event_name === 'PreToolUse' && !signal.aborted) {
         const id = appToolId(event.tool_use_id, event.agent_id);
-        if (!event.agent_id) ledger.recordBlockedTool(id, event.tool_name);
+        if (ledger.hasSeenTool(id)) finishTool(id, false, cleanError(error));
+        else if (!event.agent_id) ledger.recordBlockedTool(id, event.tool_name);
         store.event(run.id, sessionId, 'tool.blocked', {
           tool: event.tool_name,
           toolCallId: id,

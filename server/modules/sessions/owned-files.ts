@@ -16,7 +16,7 @@ import {
   type FileHandle,
 } from 'node:fs/promises';
 import { isAbsolute, join, normalize } from 'node:path';
-import { rmWithRetry } from '#server/infra/platform/fs-safe.js';
+import { rmdirWithRetry, rmWithRetry } from '#server/infra/platform/fs-safe.js';
 import { pathsEqual } from '#server/infra/platform/path.js';
 import { z } from 'zod';
 import { fingerprint } from '#server/infra/attachments/files.js';
@@ -155,6 +155,7 @@ export async function deleteSessionOwnedFiles(
   dataRoot: string,
   sessionId: string,
   filesForSession: (id: string) => SessionFileIds,
+  options?: { platform?: NodeJS.Platform },
 ): Promise<void> {
   if (!isSessionFileUuid(sessionId)) throw new Error('Invalid session cleanup ID');
   const { toolIds, attachmentIds, artifactIds } = filesForSession(sessionId);
@@ -175,12 +176,18 @@ export async function deleteSessionOwnedFiles(
     const key = fingerprint(id);
     return [key, `${key}.log`];
   });
-  if (process.platform !== 'linux' || !process.geteuid) {
-    await deleteSessionOwnedFilesPortable(dataRoot, sessionId, {
-      tools,
-      attachmentIds,
-      artifactIds,
-    });
+  const platform = options?.platform ?? process.platform;
+  if (platform !== 'linux' || !process.geteuid) {
+    await deleteSessionOwnedFilesPortable(
+      dataRoot,
+      sessionId,
+      {
+        tools,
+        attachmentIds,
+        artifactIds,
+      },
+      platform,
+    );
     return;
   }
   const owner = BigInt(process.geteuid());
@@ -216,7 +223,10 @@ export async function deleteSessionOwnedFiles(
   await walk(0);
 }
 
-async function deleteSdkDirectoryPortable(dirPath: string): Promise<void> {
+async function deleteSdkDirectoryPortable(
+  dirPath: string,
+  platform: NodeJS.Platform,
+): Promise<void> {
   const info = await lookup(() => lstat(dirPath, { bigint: true }));
   if (!info) return;
   if (info.isSymbolicLink() || !info.isDirectory()) {
@@ -227,12 +237,12 @@ async function deleteSdkDirectoryPortable(dirPath: string): Promise<void> {
     const childInfo = await lookup(() => lstat(child, { bigint: true }));
     if (!childInfo) continue;
     if (childInfo.isDirectory() && !childInfo.isSymbolicLink()) {
-      await deleteSdkDirectoryPortable(child);
+      await deleteSdkDirectoryPortable(child, platform);
     } else {
       await lookup(() => unlink(child));
     }
   }
-  await lookup(() => rmWithRetry(dirPath, { recursive: false, force: true }));
+  await lookup(() => rmdirWithRetry(dirPath, { platform }));
 }
 
 async function deleteSessionOwnedFilesPortable(
@@ -243,6 +253,7 @@ async function deleteSessionOwnedFilesPortable(
     attachmentIds: readonly string[];
     artifactIds: readonly string[];
   },
+  platform: NodeJS.Platform,
 ): Promise<void> {
   const rootInfo = await lstat(dataRoot, { bigint: true });
   if (
@@ -265,7 +276,7 @@ async function deleteSessionOwnedFilesPortable(
       throw new Error('Session file cleanup directory is not trusted');
     }
     for (const name of names) {
-      await lookup(() => rmWithRetry(join(dir, name), { recursive: false, force: true }));
+      await lookup(() => rmWithRetry(join(dir, name), { recursive: false, force: true, platform }));
     }
   }
   const sdkRoot = join(dataRoot, 'sdk');
@@ -274,6 +285,6 @@ async function deleteSessionOwnedFilesPortable(
     if (sdkInfo.isSymbolicLink() || !sdkInfo.isDirectory()) {
       throw new Error('Session file cleanup SDK root is not trusted');
     }
-    await deleteSdkDirectoryPortable(join(sdkRoot, sessionId));
+    await deleteSdkDirectoryPortable(join(sdkRoot, sessionId), platform);
   }
 }

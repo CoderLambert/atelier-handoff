@@ -31,6 +31,7 @@ import {
   resolveRunSdkResume,
   saveCompletedRunAnchors,
   type CompactForkTranscript,
+  type CompletedTurnAnchor,
 } from './compact-resume.js';
 import { buildRunSdkToolOptions } from '#server/modules/runs/sdk/tool-options.js';
 import { RequestTiming } from './request-timing.js';
@@ -361,7 +362,7 @@ export class AgentRunner implements Runner {
     const presentQuestion = (question: string) =>
       ledger.recordQuestion(createAssistant(), question);
     let assistantId = ledger.initialize(promptMessageId, createAssistant);
-    let assistantAnchor: string | undefined;
+    const completedTurns: CompletedTurnAnchor[] = [{ promptMessageId, assistantId }];
     const turn = new LiveTurnCoordinator({
       native,
       sdkSessionId,
@@ -387,7 +388,7 @@ export class AgentRunner implements Runner {
           });
           return createAssistant();
         });
-        assistantAnchor = undefined;
+        completedTurns.push({ promptMessageId: message.id, assistantId });
         acceptance.replaceInput(message.text, message.id);
       },
       publishInput: (messageId) =>
@@ -396,7 +397,6 @@ export class AgentRunner implements Runner {
       event: (type, payload) => this.store.event(run.id, run.sessionId, type, payload),
     });
     live.hasLiveInputSlot = () => turn.hasLiveInputSlot();
-    ledger.startFlushing();
     const {
       appToolId,
       createTool,
@@ -571,6 +571,7 @@ export class AgentRunner implements Runner {
         cleanError: (error, maxChars) => this.clean(error, maxChars),
       });
       verifyCurrent();
+      ledger.startFlushing();
       this.store.update('runs', run.id, { status: 'running', startedAt: now() });
       this.store.event(run.id, run.sessionId, 'run.status_changed', { status: 'running' });
       connection = this.runtimeAdapter.start({
@@ -676,9 +677,7 @@ export class AgentRunner implements Runner {
         finishTool,
         finishBashTask: finishBashTaskForRun,
         getAssistantId: () => assistantId,
-        setAssistantAnchor: (anchor) => {
-          assistantAnchor = anchor;
-        },
+        setAssistantAnchor: (anchor) => void (completedTurns.at(-1)!.assistantAnchor = anchor),
         cleanError: (error, maxChars) => this.clean(error, maxChars),
       }));
       turn.onClosing();
@@ -731,21 +730,25 @@ export class AgentRunner implements Runner {
       ledger.dispose();
       turn.dispose();
       connection?.close();
-      const { cleanupUncertain, failure: processFailure } = await processOwner.cleanup();
+      const { cleanupUncertain, failure: processFailure } = await processOwner
+        .cleanup()
+        .catch((err) => ({ cleanupUncertain: true, failure: this.clean(err) }));
       if (processFailure !== undefined) failure = processFailure;
-      const timing = await environment.dispose(async (spans) => {
-        const timing = requestTiming.finish(streamEnded, spans?.requests, spans?.omitted);
-        await Promise.allSettled([...commands, ...toolWork.keys()]);
-        toolGate.clear();
-        subagents.close(
-          live.reason === 'user' ? 'stopped' : 'interrupted',
-          failure ?? '父运行结束，子任务已清理。',
-        );
-        return timing;
-      });
+      const timing = await environment
+        .dispose(async (spans) => {
+          const result = requestTiming.finish(streamEnded, spans?.requests, spans?.omitted);
+          await Promise.allSettled([...commands, ...toolWork.keys()]);
+          toolGate.clear();
+          subagents.close(
+            live.reason === 'user' ? 'stopped' : 'interrupted',
+            failure ?? '父运行结束，子任务已清理。',
+          );
+          return result;
+        })
+        .catch(() => ({ records: [], omitted: 0 }));
       failure = livePlan?.failure ?? failure;
       livePlan?.end();
-      await proposal?.dispose();
+      await proposal?.dispose().catch(() => undefined);
       if (
         !proposal &&
         turn.wasInitialized &&
@@ -767,9 +770,7 @@ export class AgentRunner implements Runner {
           run,
           sdkSessionId: finalResult.session_id,
           configKey,
-          promptMessageId,
-          assistantId,
-          assistantAnchor,
+          turns: completedTurns,
         });
       this.store.transaction(() => {
         this.store.update('runs', run.id, {

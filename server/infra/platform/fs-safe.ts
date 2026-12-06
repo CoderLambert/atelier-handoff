@@ -4,7 +4,7 @@
  * @updated 2026-12-04T19:40:00+08:00
  */
 import { accessSync, chmodSync, constants, openSync, statSync } from 'node:fs';
-import { chmod, lstat, open, rename, rm, type FileHandle } from 'node:fs/promises';
+import { chmod, lstat, open, rename, rm, rmdir, type FileHandle } from 'node:fs/promises';
 import { extname } from 'node:path';
 
 const DEFAULT_RETRY_DELAYS_MS = [30, 80, 200, 500] as const;
@@ -139,6 +139,30 @@ export async function rmWithRetry(
   for (let attempt = 0; ; attempt++) {
     try {
       await rm(target, rmOptions);
+      return;
+    } catch (error) {
+      if (!isWindowsLockError(error) || attempt >= delays.length) throw error;
+      await delay(delays[attempt]!);
+    }
+  }
+}
+
+export async function rmdirWithRetry(
+  target: string,
+  options?: {
+    platform?: NodeJS.Platform;
+    delaysMs?: readonly number[];
+  },
+): Promise<void> {
+  const platform = options?.platform ?? process.platform;
+  if (platform !== 'win32') {
+    await rmdir(target);
+    return;
+  }
+  const delays = options?.delaysMs ?? DEFAULT_RETRY_DELAYS_MS;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rmdir(target);
       return;
     } catch (error) {
       if (!isWindowsLockError(error) || attempt >= delays.length) throw error;

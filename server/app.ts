@@ -57,9 +57,9 @@ export async function createApp(options: CreateAppOptions) {
   const messageQueue = new MessageQueue(store);
   const mcpSessions = new McpSessions();
   const commitAnalyses = new CommitAnalysisSessions();
-  const operations = createSessionOperations(store.repos.sessionDeletion.contains);
   let scheduler: { wake(): void } | undefined;
   const wakeQueue = () => scheduler?.wake();
+  const operations = createSessionOperations(store.repos.sessionDeletion.contains, wakeQueue);
   const hasPending = messageQueue.hasPending.bind(messageQueue);
   const execution = createExecutionSlots({
     store,

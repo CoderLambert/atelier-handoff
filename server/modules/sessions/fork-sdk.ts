@@ -234,7 +234,7 @@ async function runStagedNativeFork(
     const temporaryPath = join(destinationDirectory, `.${sessionId}.${randomUUID()}.tmp`);
     await copyFile(nativeTranscript, temporaryPath, constants.COPYFILE_EXCL);
     temporary = temporaryPath;
-    const installed = await open(temporary, 'r');
+    const installed = await open(temporary, 'r+');
     try {
       await installed.sync();
     } finally {

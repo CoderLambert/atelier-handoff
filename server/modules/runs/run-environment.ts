@@ -260,11 +260,6 @@ export class RunEnvironment {
       spans: Awaited<ReturnType<RequestTraces['close']>> | undefined,
     ) => Promise<T>,
   ): Promise<T> {
-    await this.anthropicBridge?.close();
-    await this.requestIds?.close();
-    const spans = await this.requestTraces?.close();
-    // In-flight tools can still read Bash logs and attachment views.
-    const result = await beforeRemovingDirectories(spans);
     const remove = async (
       directory: string,
       type: 'attachment_cleanup_failed' | 'bash_log_cleanup_failed' | 'skill_cleanup_failed',
@@ -275,15 +270,21 @@ export class RunEnvironment {
         this.options.event('sdk.notice', { type });
       }
     };
-    if (this.documentDirectory) await remove(this.documentDirectory, 'attachment_cleanup_failed');
-    if (this.sdkTemp) await remove(this.sdkTemp, 'bash_log_cleanup_failed');
-    for (const directory of [
-      ...(this.pluginDirectory ? [this.pluginDirectory] : []),
-      ...this.localSkillPlugins,
-      ...(this.manualPackageDirectory ? [this.manualPackageDirectory] : []),
-    ])
-      await remove(directory, 'skill_cleanup_failed');
-    return result;
+    try {
+      await Promise.allSettled([this.anthropicBridge?.close(), this.requestIds?.close()]);
+      const spans = await this.requestTraces?.close().catch(() => undefined);
+      // In-flight tools can still read Bash logs and attachment views.
+      return await beforeRemovingDirectories(spans);
+    } finally {
+      if (this.documentDirectory) await remove(this.documentDirectory, 'attachment_cleanup_failed');
+      if (this.sdkTemp) await remove(this.sdkTemp, 'bash_log_cleanup_failed');
+      for (const directory of [
+        ...(this.pluginDirectory ? [this.pluginDirectory] : []),
+        ...this.localSkillPlugins,
+        ...(this.manualPackageDirectory ? [this.manualPackageDirectory] : []),
+      ])
+        await remove(directory, 'skill_cleanup_failed');
+    }
   }
 }
 

@@ -69,6 +69,7 @@ export function createQueueScheduler({
                   'SERVER_BUSY',
                   'QUEUE_CHANGED',
                   'GIT_DIRECTORY_BUSY',
+                  'SIDE_CHAT_CONFIGURING',
                   'LIVE_INPUT_BUSY',
                   'LIVE_INPUT_UNAVAILABLE',
                 ].includes(error.code)

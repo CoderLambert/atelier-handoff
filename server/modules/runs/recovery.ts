@@ -83,6 +83,7 @@ export function recoverInterruptedRuntime(store: RecoveryStore): void {
         status: 'interrupted',
         endedAt: now(),
         reason: interruptedReason,
+        error: interruptedReason,
       });
       store.update('sessions', run.sessionId, { sdkConfigKey: undefined });
       for (const permission of repos.permissions.listPendingByRun(run.id))
