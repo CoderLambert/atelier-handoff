@@ -4,7 +4,7 @@
  * @updated 2026-11-30T02:06:00+08:00
  */
 import { useCallback, useState } from 'react';
-import { Copy, FolderPlus, Monitor, Puzzle, Webhook } from 'lucide-react';
+import { Copy, FolderPlus, Monitor, Puzzle } from 'lucide-react';
 import type { Project } from '@shared/types';
 import { CatalogProjectSelect } from '@components/catalog-toolbar';
 import { Badge } from '@components/ui/badge';
@@ -18,10 +18,9 @@ import { ExtensionCatalog } from './catalog';
 import { ExtensionKindIcon } from './components';
 import { GlobalSkillInheritance } from './inheritance/settings';
 import { LegacySkillCopy } from './legacy-skill-copy';
-import { RtkHookSettings } from './rtk-settings';
 import './extensions.css';
 
-const tabs = ['skill', 'command', 'mcp', 'hook'] as const;
+const tabs = ['skill', 'command', 'mcp'] as const;
 type SkillView = 'library' | 'host' | 'copy';
 
 export interface ExtensionsPageProps {
@@ -89,14 +88,10 @@ export default function ExtensionsPage({ projects, projectId, onStartSkill }: Ex
         >
           {tabs.map((value) => (
             <TabsTrigger key={value} value={value}>
-              {value === 'hook' ? (
-                <Webhook data-icon="inline-start" aria-hidden="true" />
-              ) : (
-                <span className="ext-tab-mark" aria-hidden="true">
-                  <ExtensionKindIcon kind={value} />
-                </span>
-              )}
-              {value === 'hook' ? t('hooks.tab') : kinds[value]}
+              <span className="ext-tab-mark" aria-hidden="true">
+                <ExtensionKindIcon kind={value} />
+              </span>
+              {kinds[value]}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -168,9 +163,6 @@ export default function ExtensionsPage({ projects, projectId, onStartSkill }: Ex
             )}
           </TabsContent>
         ))}
-        <TabsContent value="hook" className="pt-4">
-          <RtkHookSettings projectId={project?.id} />
-        </TabsContent>
       </Tabs>
     </section>
   );

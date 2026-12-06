@@ -1,7 +1,7 @@
 #!/usr/bin/env -S tsx
 /**
  * @file 组织已安装 Linux 应用的冒烟验收。
- * @implementation 在隔离环境运行安装态验收驱动，支持 Xvfb 优先与单 socket Wayland 回退，核对 SQLite 原生绑定与迁移、PTY 和 RTK 资源。
+ * @implementation 在隔离环境运行安装态验收驱动，支持 Xvfb 优先与单 socket Wayland 回退，核对 SQLite 原生绑定与迁移与 PTY 资源。
  * @updated 2026-11-30T22:15:00+08:00
  */
 // Controller only. esbuild emits the driver into a private test-resource directory;
@@ -26,7 +26,6 @@ import { arch, cpus, release, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { rtkLauncher, rtkRelease } from '#shared/rtk/builtin-rtk.js';
 import {
   assertPtyNativeFiles,
   ptyPackagePath,
@@ -276,42 +275,6 @@ async function verifyResources(
   const release = record(
     JSON.parse(await readFile(join(install, 'resources/release.json'), 'utf8')) as unknown,
   );
-  const rtk = record(release.rtk);
-  const rtkBinary = `resources/${rtkRelease.resourcePath}`;
-  const rtkLauncherPath = `resources/${rtkRelease.launcherPath}`;
-  const rtkLicense = 'resources/licenses/rtk/LICENSE';
-  const rtkPlugin = 'resources/runtime/server/rtk-plugin/register.js';
-  assert.equal(rtk.version, rtkRelease.version);
-  assert.equal(rtk.license, rtkRelease.license);
-  assert.equal(rtk.archiveSha256, rtkRelease.archiveSha256);
-  assert.equal(rtk.path, rtkBinary);
-  assert.equal(rtk.sha256, rtkRelease.binarySha256);
-  for (const [name, digest, mode] of [
-    [rtkBinary, rtkRelease.binarySha256, '755'],
-    [rtkLauncherPath, createHash('sha256').update(rtkLauncher).digest('hex'), '755'],
-    [rtkLicense, rtkRelease.licenseSha256, '644'],
-  ]) {
-    assert.ok(name && digest && mode);
-    const resource = entries.find((item) => item.path === name);
-    assert.ok(resource, `RTK resource must be distributed: ${name}`);
-    assert.equal(resource.sha256, digest, `Pinned RTK resource: ${name}`);
-    assert.equal(resource.mode, mode, `RTK resource mode: ${name}`);
-  }
-  assert.ok(seen.has(rtkPlugin), 'Static RTK plugin payload must be distributed');
-  assert.deepEqual(record(rtk.launcher), {
-    path: rtkLauncherPath,
-    sha256: createHash('sha256').update(rtkLauncher).digest('hex'),
-    mode: '755',
-  });
-  assert.deepEqual(array(rtk.texts), [
-    { path: rtkLicense, sha256: rtkRelease.licenseSha256, source: rtkRelease.source.archive },
-  ]);
-  const licenses = record(
-    JSON.parse(
-      await readFile(join(install, 'resources/licenses/inventory.json'), 'utf8'),
-    ) as unknown,
-  );
-  assert.deepEqual(licenses.rtk, rtk, 'RTK license and release inventories must agree');
   const sqlite = record(release.sqlite);
   const binding = record(sqlite.nativeBinding);
   assert.equal(binding.path, nativeBinding);
@@ -377,7 +340,6 @@ async function verifyResources(
     testDriverDistributed: false,
     sqlite: { ...sqlite, manifestsVerified: true, exclusiveNativePrebuild: true },
     terminal: { ...terminal, manifestsVerified: true, exclusiveNativeBinding: true },
-    rtk: { ...rtk, manifestsVerified: true, pinnedResourcesVerified: true, plugin: rtkPlugin },
   };
 }
 

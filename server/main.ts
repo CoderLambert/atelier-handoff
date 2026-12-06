@@ -1,11 +1,10 @@
 /**
  * @file 启动和关闭工作台服务。
- * @implementation 配对桌面宿主并独占数据目录，传递 RTK 启动参数，响应开发重启探测，统一释放运行时资源。
+ * @implementation 配对桌面宿主并独占数据目录，响应开发重启探测，统一释放运行时资源。
  * @updated 2026-12-08T12:00:00+00:00
  */
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { clearRtkEnvironment } from '../shared/rtk/builtin-rtk.js';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { getPlatformCapabilities } from './infra/platform/capabilities.js';
@@ -18,14 +17,12 @@ import {
 } from '../shared/desktop/development-restart.js';
 import { desktopHostDeadlines, desktopHostSystemResumeSchema } from '../shared/desktop/host.js';
 
-// Startup argv is supplied by the private desktop supervisor. Environment files
-// and inherited shell variables cannot select RTK resources or its writable state.
-const { values: startup } = parseArgs({
-  options: { 'rtk-binary': { type: 'string' } },
+// Startup argv is supplied by the private desktop supervisor.
+parseArgs({
+  options: {},
   strict: true,
   allowPositionals: false,
 });
-clearRtkEnvironment(process.env);
 const root = fileURLToPath(new URL('../', import.meta.url));
 const data = process.env.ATELIER_DATA_DIR || join(root, '.data');
 const desktopIpc = desktopBrowserEnabled();
@@ -64,16 +61,12 @@ function exit(): void {
 }
 
 try {
-  const rtkBinary = startup['rtk-binary'];
-  if (rtkBinary !== undefined && (!host || !isAbsolute(rtkBinary)))
-    throw new Error('RTK resource requires an absolute path from the private desktop host.');
   if (!/^(0|[1-9]\d{0,4})$/.test(portSetting) || port > 65535 || (port === 0 && !host))
     throw new Error('ATELIER_PORT must be a valid port; 0 requires desktop IPC.');
   release = acquireDataOwner(data);
   const app = await createApp({
     root,
     data,
-    rtkBinary,
     desktopPairing: host?.pairing,
     nativeExecution:
       Boolean(host) &&

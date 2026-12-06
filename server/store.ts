@@ -74,9 +74,6 @@ export class Store {
   get githubPublicAuth() {
     return this.repos.githubPublicAuth;
   }
-  get rtkSettings() {
-    return this.repos.rtkSettings;
-  }
   get schedules() {
     return this.repos.schedules;
   }

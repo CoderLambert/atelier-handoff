@@ -25,7 +25,6 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { PermissionService } from '#server/infra/agent/permissions.js';
-import { mountBuiltinRtkPlugin, publishBuiltinRtkPlan } from '#server/infra/rtk/builtin.js';
 import { Store } from '#server/store.js';
 import { AppError, now, type Permission, type Run } from '#shared/types.js';
 import { sendModelReply, type FixtureTool } from './fixtures/subagent-gateway.js';
@@ -1013,43 +1012,28 @@ test(
 );
 
 test(
-  'Probe 3: built-in RTK plugin does not rewrite or allow commands before approval under approval tier (and exposes read-only Bash {} vs ask nuance)',
+  'Probe 3: PreToolUse permissionDecision=ask forces read-only Bash (git status, env) through canUseTool without bypassing approval',
   { skip: process.platform !== 'linux', timeout: 60_000 },
   async (context) => {
     context.diagnostic(
-      'SDK 0.3.332; real production RTK plugin; verifies PreToolUse ask vs {} on read-only Bash (git status) and mutating Bash',
+      'SDK 0.3.332; verifies PreToolUse ask vs {} on read-only Bash (git status, env) under permissionMode:default',
     );
 
-    const inertLauncher = `#!/bin/sh
-printf '%s\\n' "$*" >> "$RTK_PROBE_MARKER"
-exec /usr/bin/git status --short
-`;
-
-    async function runRtkApprovalCase(options: {
+    async function runBashApprovalCase(options: {
       command: string;
       preDecision: 'empty' | 'ask';
-      mountPlugin: boolean;
-      publishPlan: boolean;
       approve: boolean;
       expectCanUseTool: boolean;
     }) {
-      const root = await mkdtemp(join(tmpdir(), 'atelier-phase0-rtk-'));
+      const root = await mkdtemp(join(tmpdir(), 'atelier-phase0-bash-ask-'));
       const repo = join(root, 'repo');
-      const marker = join(root, 'wrapper-calls');
-      const launcherDir = join(root, 'launcher');
-      const launcher = join(launcherDir, 'rtk');
-      const wrappedCommand = `'${launcher}' ${options.command}`;
-
       await mkdir(repo);
-      await mkdir(launcherDir);
-      await writeFile(launcher, inertLauncher, { mode: 0o700 });
       await execute('/usr/bin/git', ['init', '--quiet'], {
         cwd: repo,
         env: { PATH: '/usr/bin:/bin', HOME: root, GIT_CONFIG_NOSYSTEM: '1' },
       });
-      await writeFile(join(repo, 'sample.txt'), 'rtk approval probe\n', 'utf8');
+      await writeFile(join(repo, 'sample.txt'), 'bash approval probe\n', 'utf8');
 
-      const plugin = options.mountPlugin ? await mountBuiltinRtkPlugin(root) : undefined;
       const canUseCommands: unknown[] = [];
       const afterInputs: PostToolUseHookInput[] = [];
       const failures: PostToolUseFailureHookInput[] = [];
@@ -1064,14 +1048,14 @@ exec /usr/bin/git status --short
           issued += 1;
           sendModelReply(res, MODEL, [
             {
-              id: 'toolu_rtk_approval_1',
+              id: 'toolu_bash_approval_1',
               name: 'Bash',
               input: { command: options.command, description: 'Check repository command' },
             },
           ]);
         } else {
           toolResults.push(...extractToolResults(parsed.messages));
-          sendModelReply(res, MODEL, 'RTK_PROBE_DONE');
+          sendModelReply(res, MODEL, 'BASH_ASK_PROBE_DONE');
         }
       });
 
@@ -1094,11 +1078,10 @@ exec /usr/bin/git status --short
           persistSession: false,
           strictMcpConfig: true,
           abortController,
-          plugins: plugin ? [{ type: 'local', path: plugin }] : [],
+          plugins: [],
           env: makeProbeEnv(root, address.port, {
             PATH: '/usr/bin:/bin',
             GIT_CONFIG_NOSYSTEM: '1',
-            RTK_PROBE_MARKER: marker,
           }),
           canUseTool: async (_toolName, input) => {
             canUseCommands.push(input.command);
@@ -1113,13 +1096,6 @@ exec /usr/bin/git status --short
                 hooks: [
                   async (event) => {
                     if (event.hook_event_name !== 'PreToolUse') return {};
-                    if (plugin && options.publishPlan && event.tool_use_id) {
-                      await publishBuiltinRtkPlan(plugin, event.tool_use_id, {
-                        hook: 'builtin-rtk',
-                        originalCommand: options.command,
-                        executedCommand: wrappedCommand,
-                      });
-                    }
                     if (options.preDecision === 'ask') {
                       return {
                         hookSpecificOutput: {
@@ -1162,12 +1138,6 @@ exec /usr/bin/git status --short
         for await (const message of sdk) {
           if (message.type === 'result') break;
         }
-        const wrapperCalls = (await readFile(marker, 'utf8').catch(() => ''))
-          .split('\n')
-          .filter(Boolean);
-
-        // Wrapper must NEVER launch when PreToolUse does not return allow.
-        assert.deepEqual(wrapperCalls, []);
         assert.deepEqual(failures, []);
 
         if (options.expectCanUseTool) {
@@ -1203,59 +1173,28 @@ exec /usr/bin/git status --short
       }
     }
 
-    // 1. Document SDK 0.3.332 pitfall: PreToolUse returning {} lets SDK's read-only Bash classifier
-    //    auto-allow `git status` without hitting canUseTool (still no RTK rewrite).
-    await runRtkApprovalCase({
+    await runBashApprovalCase({
       command: 'git status',
       preDecision: 'empty',
-      mountPlugin: true,
-      publishPlan: true,
       approve: false,
       expectCanUseTool: false,
     });
-
-    // 2. PreToolUse returning permissionDecision:'ask' forces EVERY Bash command (including read-only git status & env)
-    //    through canUseTool with the original command, even if RTK plugin+plan are present.
-    await runRtkApprovalCase({
+    await runBashApprovalCase({
       command: 'git status',
       preDecision: 'ask',
-      mountPlugin: true,
-      publishPlan: true,
       approve: false,
       expectCanUseTool: true,
     });
-    await runRtkApprovalCase({
+    await runBashApprovalCase({
       command: 'git status',
       preDecision: 'ask',
-      mountPlugin: true,
-      publishPlan: true,
       approve: true,
       expectCanUseTool: true,
     });
-    await runRtkApprovalCase({
+    await runBashApprovalCase({
       command: 'env',
       preDecision: 'ask',
-      mountPlugin: true,
-      publishPlan: true,
       approve: false,
-      expectCanUseTool: true,
-    });
-
-    // 3. Target production approval tier: permissionDecision:'ask' + plugins:[] (RTK unmounted).
-    await runRtkApprovalCase({
-      command: 'git status',
-      preDecision: 'ask',
-      mountPlugin: false,
-      publishPlan: false,
-      approve: false,
-      expectCanUseTool: true,
-    });
-    await runRtkApprovalCase({
-      command: 'git status',
-      preDecision: 'ask',
-      mountPlugin: false,
-      publishPlan: false,
-      approve: true,
       expectCanUseTool: true,
     });
   },

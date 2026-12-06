@@ -8,8 +8,6 @@ import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
-import { confirmedRtkTrace } from '../rtk/builtin.js';
-import type { RtkTrace } from '#shared/rtk/rtk-trace.js';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
 import { AppError, now, type Run } from '#shared/types.js';
@@ -115,7 +113,6 @@ export class AgentRunner implements Runner {
     private readonly browserAccess?: DesktopBrowserAccess,
     private readonly verifyWorkspace?: (run: Run) => Promise<void>,
     private readonly onInputCheckpoint?: (sessionId: string) => void,
-    private readonly rtk?: { binary: string; enabled(projectId: string): boolean },
     private readonly schedules?: RunMcpToolHost['schedules'],
     private readonly runtimeAdapter: AgentRuntimeAdapter = defaultAgentRuntimeAdapter,
     private readonly forkTranscript?: CompactForkTranscript,
@@ -258,12 +255,6 @@ export class AgentRunner implements Runner {
       event: (type, payload) => this.store.event(run.id, session.id, type, payload),
     });
     const { documentPaths } = environment;
-    const rtkPlans = new Map<string, RtkTrace>();
-    const recordRtkReceipt = (id: string, input: unknown) => {
-      const rtk = confirmedRtkTrace(rtkPlans.get(id), input);
-      rtkPlans.delete(id);
-      if (rtk) this.store.update('tools', id, { rtk });
-    };
     const modelId = resolveModelTarget(run.config).upstreamModelId;
     const resume = await resolveRunSdkResume({
       store: this.store,
@@ -515,10 +506,6 @@ export class AgentRunner implements Runner {
                 clean: (error) => this.clean(error),
               }
             : undefined,
-        rtk:
-          !workspaceFree && this.rtk
-            ? { binary: this.rtk.binary, home: join(this.store.directory, 'rtk') }
-            : undefined,
       });
       const finishBashTaskForRun = (task: Parameters<typeof finishBashTask>[0]) =>
         finishBashTask(task, sdkTemp);
@@ -531,19 +518,13 @@ export class AgentRunner implements Runner {
         delegate,
         sdkSessionId,
         signal,
-        toolSignal,
         store: this.store,
         files: this.files,
-        environment,
         documentPaths,
         candidates,
         skillCalls,
-        rtkPlans,
-        recordRtkReceipt,
-        rtk: this.rtk,
         verifyWorkspace: this.verifyWorkspace,
         verifyCurrent,
-        verifyDispatch,
         allowed,
         subagents,
         bash,

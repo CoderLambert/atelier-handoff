@@ -1,12 +1,11 @@
 /**
  * @file 监督独立的 Node 工作台运行时。
- * @implementation 校验私有握手，传递内置网关及可信 RTK 路径，按连接代次清理子进程并向当前运行时发起开发重启探测。
+ * @implementation 校验私有握手，传递内置网关，按连接代次清理子进程并向当前运行时发起开发重启探测。
  * @updated 2026-12-05T15:20:00+08:00
  */
 import { fork, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { delimiter, isAbsolute, join } from 'node:path';
-import { clearRtkEnvironment } from '#shared/rtk/builtin-rtk.js';
+import { delimiter, join } from 'node:path';
 import { applyRuntimeProxyEnvironment } from '#shared/providers/proxy-env.js';
 import type { ManagedShuntConnection } from './managed-shunt.mjs';
 import {
@@ -35,7 +34,6 @@ interface LaunchOptions {
   packaged: boolean;
   root: string;
   dataDir: string;
-  rtkBinary?: string;
 }
 interface Launch {
   child: ChildProcess;
@@ -137,9 +135,7 @@ export class RuntimeSupervisor {
     systemProxyUrl?: string,
   ): Promise<{ origin: string; pairing: string }> {
     if (this.current) throw new DesktopHostError('host.failure.notStopped');
-    const { root, packaged, dataDir, rtkBinary } = this.options;
-    if (rtkBinary !== undefined && !isAbsolute(rtkBinary))
-      throw new DesktopHostError('host.failure.startupFailed');
+    const { root, packaged, dataDir } = this.options;
     const nodeBin = join(root, 'bin');
     const env: NodeJS.ProcessEnv = {
       ...process.env,
@@ -157,29 +153,24 @@ export class RuntimeSupervisor {
           }
         : {}),
     };
-    clearRtkEnvironment(env);
     applyRuntimeProxyEnvironment(env, systemProxyUrl);
     if (packaged) {
       env.PATH = [nodeBin, process.env.PATH].filter(Boolean).join(delimiter);
       delete env.NODE_PATH;
       delete env.NODE_OPTIONS;
     }
-    const child = fork(
-      join(root, packaged ? 'server/main.js' : 'server/main.ts'),
-      rtkBinary ? ['--rtk-binary', rtkBinary] : [],
-      {
-        cwd: root,
-        execPath: packaged
-          ? join(nodeBin, process.platform === 'win32' ? 'node.exe' : 'node')
-          : process.env.npm_node_execpath || 'node',
-        execArgv: packaged ? [] : ['--env-file-if-exists=.env', '--import', 'tsx'],
-        env,
-        detached: process.platform !== 'win32',
-        stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
-        // Windows: the console-subsystem runtime must not allocate a visible console window.
-        windowsHide: true,
-      },
-    );
+    const child = fork(join(root, packaged ? 'server/main.js' : 'server/main.ts'), [], {
+      cwd: root,
+      execPath: packaged
+        ? join(nodeBin, process.platform === 'win32' ? 'node.exe' : 'node')
+        : process.env.npm_node_execpath || 'node',
+      execArgv: packaged ? [] : ['--env-file-if-exists=.env', '--import', 'tsx'],
+      env,
+      detached: process.platform !== 'win32',
+      stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+      // Windows: the console-subsystem runtime must not allocate a visible console window.
+      windowsHide: true,
+    });
     const exited = new Promise<void>((resolve) => {
       child.once('exit', () => resolve());
       child.once('close', () => resolve());

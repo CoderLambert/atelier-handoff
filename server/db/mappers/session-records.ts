@@ -10,7 +10,6 @@ import { z } from 'zod';
 import { contextUsageSchema } from '#shared/run/context-usage.js';
 import { runRequestTimingSchema } from '#shared/run/request-timing.js';
 import { bashExecutionSchema } from '#shared/run/bash-execution.js';
-import { rtkTraceSchema } from '#shared/rtk/rtk-trace.js';
 import { messageQuotesSchema } from '#shared/sessions/message-quotes.js';
 import { composerReferencesSchema } from '#shared/sessions/composer-references.js';
 import { skillInheritanceSourceSchema } from '#shared/extensions/skill-inheritance.js';
@@ -201,7 +200,6 @@ export const records = {
     name: str,
     inputSummary: str,
     command: str.optional(),
-    rtk: rtkTraceSchema.optional(),
     status: z.enum(['running', 'awaiting_permission', 'succeeded', 'failed', 'denied', 'canceled']),
     output: str,
     startedAt: str,

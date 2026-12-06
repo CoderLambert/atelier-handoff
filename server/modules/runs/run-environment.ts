@@ -5,7 +5,7 @@
  */
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { delimiter, dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { isDocumentAttachmentMime } from '#shared/sessions/document-attachments.js';
 import { ensureLoopbackNoProxy } from '#shared/providers/proxy-env.js';
 import {
@@ -14,11 +14,6 @@ import {
   type Run,
 } from '#shared/types.js';
 import { prepareDocumentView } from '#server/infra/attachments/document-reader.js';
-import {
-  builtinRtkAvailable,
-  builtinRtkLauncher,
-  mountBuiltinRtkPlugin,
-} from '#server/infra/rtk/builtin.js';
 import {
   openAnthropicBridge,
   type AnthropicBridgeHandle,
@@ -55,7 +50,6 @@ interface RunEnvironmentPreparation {
     file: (id: string) => { attachment: { name: string; mime: string }; path: string };
     clean: (error: unknown) => string;
   };
-  rtk?: { binary: string; home: string };
 }
 
 type RequestTraces = Awaited<ReturnType<typeof openSdkRequestTraces>>;
@@ -68,7 +62,6 @@ export class RunEnvironment {
   private pluginDirectory: string | undefined;
   private localSkillPlugins: string[] = [];
   private manualPackageDirectory: string | undefined;
-  private mountedRtk: { path: string; launcher: string } | undefined;
   private requestTraces: RequestTraces | undefined;
   private requestIds: Awaited<ReturnType<typeof openManagedShuntRequestIds>>;
   private anthropicBridge: AnthropicBridgeHandle | undefined;
@@ -79,16 +72,10 @@ export class RunEnvironment {
     return this.views;
   }
 
-  get rtk(): Readonly<{ path: string; launcher: string }> | undefined {
-    return this.mountedRtk;
-  }
-
   get plugins() {
-    return [
-      ...(this.rtk ? [this.rtk.path] : []),
-      ...(this.pluginDirectory ? [this.pluginDirectory] : []),
-      ...this.localSkillPlugins,
-    ].map((path) => ({ type: 'local' as const, path }));
+    return [...(this.pluginDirectory ? [this.pluginDirectory] : []), ...this.localSkillPlugins].map(
+      (path) => ({ type: 'local' as const, path }),
+    );
   }
 
   nativePackagePaths(skills: RunSkill[]): NativePackagePath[] {
@@ -111,7 +98,6 @@ export class RunEnvironment {
     automaticSkills,
     privateDirectory,
     attachments,
-    rtk,
   }: RunEnvironmentPreparation) {
     const { native, event } = this.options;
     const sdkDirectory = privateDirectory ?? this.options.sdkDirectory;
@@ -150,18 +136,6 @@ export class RunEnvironment {
       'NODE_EXTRA_CA_CERTS',
     ])
       if (process.env[key]) env[key] = process.env[key];
-    if (native && sdkTemp && rtk && (await builtinRtkAvailable(rtk.binary))) {
-      const launcher = builtinRtkLauncher(rtk.binary);
-      try {
-        await mkdir(rtk.home, { recursive: true, mode: 0o700 });
-        const path = await mountBuiltinRtkPlugin(sdkTemp);
-        this.mountedRtk = { path, launcher };
-        env.ATELIER_RTK_HOME = rtk.home;
-        env.PATH = [dirname(launcher), env.PATH].filter(Boolean).join(delimiter);
-      } catch {
-        event('sdk.notice', { type: 'builtin_rtk_unavailable' });
-      }
-    }
     try {
       this.requestTraces = await openSdkRequestTraces();
     } catch {

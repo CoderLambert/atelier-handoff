@@ -20,7 +20,6 @@ import { skillInheritanceRepository } from './repositories/skill-inheritance.js'
 import { skillToolBindingsRepository } from './repositories/skill-tool-bindings.js';
 import { githubPublicAuthRepository } from './repositories/github-public-auth.js';
 import { taskPlanningRepository } from './repositories/task-planning.js';
-import { rtkSettingsRepository } from './repositories/rtk-settings.js';
 
 import { applyGitWorktrees } from './migrations/apply-git-worktrees.js';
 import { gitWorktreeRepository } from './repositories/git-worktrees.js';
@@ -144,7 +143,6 @@ export function openWorkbenchDatabase(path: string) {
     skillInheritance: skillInheritanceRepository(orm),
     skillToolBindings: skillToolBindingsRepository(orm),
     taskPlanning: taskPlanningRepository(orm),
-    rtkSettings: rtkSettingsRepository(orm),
     githubPublicAuth: githubPublicAuthRepository(orm),
     gitWorktrees: gitWorktreeRepository(orm),
     gitCommitOperations: gitCommitOperationRepository(orm),

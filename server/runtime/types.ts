@@ -17,7 +17,6 @@ export interface CreateAppOptions {
   desktopPairing?: string;
   nativeExecution?: boolean;
   magpie?: string;
-  rtkBinary?: string;
   pickDirectory?: typeof pickProjectDirectory;
   publicSourceFetch?: typeof fetch;
 }

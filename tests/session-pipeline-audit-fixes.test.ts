@@ -478,7 +478,7 @@ test('P2-4: controlled MCP timeout budget exceeds approval TTL plus command runt
   });
 });
 
-test('P1-2: PreToolUse failure during RTK dispatch leaves no orphan running tool or tracked task', async () => {
+test('P1-2: PreToolUse failure during tool dispatch leaves no orphan running tool or tracked task', async () => {
   await withTempDir(async (root) => {
     const store = new Store(join(root, 'data'));
     try {
@@ -552,22 +552,13 @@ test('P1-2: PreToolUse failure during RTK dispatch leaves no orphan running tool
         delegate: false,
         sdkSessionId,
         signal: controller.signal,
-        toolSignal: () => controller.signal,
         store,
         files: new FileRecords(store),
-        environment: new RunEnvironment({
-          native: true,
-          sdkDirectory: join(root, 'sdk'),
-          event: () => {},
-        }),
         documentPaths: new Map(),
         candidates: new Map(),
         skillCalls: new Map(),
-        rtkPlans: new Map(),
-        recordRtkReceipt: () => {},
         verifyCurrent: () => {},
         updatePlan: () => {},
-        verifyDispatch: async () => {},
         allowed: () => true,
         subagents,
         turn,

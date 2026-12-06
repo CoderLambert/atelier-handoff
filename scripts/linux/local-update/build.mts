@@ -12,7 +12,6 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { _electron } from 'playwright-core';
 import { z } from 'zod';
-import { rtkArchiveCachePath } from '../rtk.mjs';
 import {
   statIfPresent,
   candidateSchema,
@@ -216,14 +215,10 @@ export async function candidateFor(
       verbatimSymlinks: true,
       mode: constants.COPYFILE_FICLONE,
     });
-    const cache = rtkArchiveCachePath(root);
-    const env = {
-      ...process.env,
-      ...((await statIfPresent(cache)) && !process.env.ATELIER_BUILD_RTK_ARCHIVE
-        ? { ATELIER_BUILD_RTK_ARCHIVE: cache }
-        : {}),
-    };
-    await run('npm', ['run', 'package:linux', '--', '--stage-only'], { cwd: stage, env });
+    await run('npm', ['run', 'package:linux', '--', '--stage-only'], {
+      cwd: stage,
+      env: process.env,
+    });
     const output = join(stage, 'dist/local-linux/atelier');
     const inventory = await verifyCandidate(output);
     const schemaVersion = z

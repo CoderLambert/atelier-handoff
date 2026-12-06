@@ -861,9 +861,6 @@ export const inspector = {
   'tool.sdkPreviewWithSpace': [' SDK 回执预览', ' SDK receipt preview'],
   'tool.parameters': ['参数', 'Parameters'],
   'tool.command': ['命令', 'Command'],
-  'tool.builtinRtk': ['RTK · 内置 Hook', 'RTK · Built-in hook'],
-  'tool.originalCommand': ['原始命令', 'Original command'],
-  'tool.executedCommand': ['实际执行命令', 'Executed command'],
   'tool.commandNotRecorded': [
     '命令未单独记录，请查看下方参数原文。',
     'The command was not recorded separately. See the raw parameters below.',

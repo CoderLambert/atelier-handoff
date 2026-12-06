@@ -1,13 +1,12 @@
 /**
  * @file 构造 Claude SDK 工具调用和回执钩子。
- * @implementation 校验工具权限，签发关联 SDK 提示的工具票据，并处理计划写入、RTK 改写和工具结果。
+ * @implementation 校验工具权限，签发关联 SDK 提示的工具票据，并处理计划写入和工具结果。
  * @updated 2026-11-29T00:37:27+08:00
  */
 import { taskPlanSteps } from '../plan/guidance.js';
 import { lstat } from 'node:fs/promises';
 import type { HookCallback } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { RtkTrace } from '#shared/rtk/rtk-trace.js';
 import {
   AppError,
   type AgentCapability,
@@ -16,7 +15,6 @@ import {
   type ToolCall,
 } from '#shared/types.js';
 import type { FileRecords } from '#server/infra/attachments/artifacts.js';
-import { builtinRtkAvailable, publishBuiltinRtkPlan } from '#server/infra/rtk/builtin.js';
 import { readProjectText, validateControlledSearchArgs } from '#server/infra/attachments/files.js';
 import type { BashTaskReceipt, NativeBashTasks } from '#server/infra/agent/native-bash.js';
 import { nativeWorkTools } from '#server/infra/agent/native-harness.js';
@@ -24,7 +22,6 @@ import {
   createProjectRuleInjector,
   type ProjectRuleInjector,
 } from '#server/infra/agent/project-rules.js';
-import { planBuiltinRtkCommand } from '#server/infra/rtk/rewrite.js';
 import type { RunSkill } from '#server/infra/skills/run-skills.js';
 import type { Store } from '#server/store.js';
 import type { SubagentRun } from '#server/infra/agent/subagent-run.js';
@@ -37,7 +34,6 @@ import {
 import type { LiveTurnCoordinator } from '../sdk/turn-coordinator.js';
 import type { PlanProposalSdk } from '../plan/proposal-sdk.js';
 import type { ParseMcpInput } from '../mcp-tools/types.js';
-import type { RunEnvironment } from '../run-environment.js';
 import type { RunTranscriptLedger } from '../run-transcript-ledger.js';
 import type { ToolInvocationGate } from './invocation-gate.js';
 
@@ -50,20 +46,14 @@ export interface RunToolHooksDeps {
   delegate: boolean;
   sdkSessionId: string;
   signal: AbortSignal;
-  toolSignal: () => AbortSignal;
   store: Store;
   files: FileRecords;
-  environment: RunEnvironment;
   documentPaths: ReadonlyMap<string, string>;
   candidates: Map<string, RunSkill>;
   skillCalls: Map<string, RunSkill>;
-  rtkPlans: Map<string, RtkTrace>;
-  recordRtkReceipt: (id: string, input: unknown) => void;
-  rtk?: { binary: string; enabled(projectId: string): boolean };
   verifyWorkspace?: (run: Run) => Promise<void>;
   verifyCurrent: () => void;
   updatePlan(plan: Step[]): void;
-  verifyDispatch: () => Promise<void>;
   allowed: (capability: AgentCapability) => boolean;
   subagents: SubagentRun;
   bash?: NativeBashTasks;
@@ -114,20 +104,14 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     delegate,
     sdkSessionId,
     signal,
-    toolSignal,
     store,
     files,
-    environment,
     documentPaths,
     candidates,
     skillCalls,
-    rtkPlans,
-    recordRtkReceipt,
-    rtk,
     verifyWorkspace,
     verifyCurrent,
     updatePlan,
-    verifyDispatch,
     allowed,
     subagents,
     bash,
@@ -241,39 +225,6 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         throw new Error('工具未开放。');
       const parseMcpInput = mcpInputs.get(event.tool_name);
       const ticketArgs = parseMcpInput?.(args);
-      const mountedRtk = environment.rtk;
-      let rtkCandidate: Record<string, unknown> | undefined;
-      if (
-        event.tool_name === 'Bash' &&
-        !event.agent_id &&
-        event.session_id === sdkSessionId &&
-        mountedRtk &&
-        rtk?.enabled(projectId) &&
-        typeof args.command === 'string' &&
-        typeof event.tool_use_id === 'string' &&
-        (await builtinRtkAvailable(rtk.binary))
-      ) {
-        const executedCommand = await planBuiltinRtkCommand(args.command, {
-          launcher: mountedRtk.launcher,
-          scratch: mountedRtk.path,
-          signal: toolSignal(),
-        });
-        await verifyDispatch();
-        if (executedCommand && rtk.enabled(projectId)) {
-          const plan: RtkTrace = {
-            hook: 'builtin-rtk',
-            originalCommand: args.command,
-            executedCommand,
-          };
-          const published = await publishBuiltinRtkPlan(mountedRtk.path, event.tool_use_id, plan);
-          verifyCurrent();
-          if (published && rtk.enabled(projectId)) {
-            rtkPlans.set(id, plan);
-            // Leave the original input intact for the CLI plugin's rule check.
-            rtkCandidate = args;
-          }
-        }
-      }
       createTool(
         id,
         event.tool_name,
@@ -294,7 +245,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
               event.session_id === sdkSessionId ? event.prompt_id : undefined,
             ),
           }
-        : rtkCandidate;
+        : undefined;
       return decision('allow', '受控工具，审批由工作台执行器按本轮设置处理。', updatedInput);
     } catch (error) {
       if (event.hook_event_name === 'PreToolUse' && !signal.aborted) {
@@ -340,7 +291,6 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       const response = event.tool_response;
       const raw = JSON.stringify(response) ?? '';
       if (event.tool_name === 'Bash' && bash && event.session_id === sdkSessionId) {
-        recordRtkReceipt(id, event.tool_input);
         if (!event.agent_id) turn.onToolBoundary();
         const handoff = bash.handedOff(id, response);
         if (handoff) {
@@ -391,12 +341,6 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     if (event.hook_event_name === 'PostToolUseFailure') {
       const id = appToolId(event.tool_use_id, event.agent_id);
       const error = cleanError(event.error, Infinity);
-      if (
-        event.tool_name === 'Bash' &&
-        event.session_id === sdkSessionId &&
-        /^Exit code [1-9]\d*\b/u.test(error)
-      )
-        recordRtkReceipt(id, event.tool_input);
       if (event.tool_name === 'Bash' && bash?.deferFailureDuringStop(id, error)) return {};
       if (event.tool_name === 'Agent') {
         subagents.finish(

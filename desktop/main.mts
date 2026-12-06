@@ -82,7 +82,7 @@ const browser = createBrowserController({
 const lifecycle = new AbortController();
 const managedShunt = env.shuntBinary ? new ManagedShunt(env.shuntBinary, env.dataDir) : undefined;
 const supervisor = new RuntimeSupervisor(
-  { packaged: app.isPackaged, root: env.root, dataDir: env.dataDir, rtkBinary: env.rtkBinary },
+  { packaged: app.isPackaged, root: env.root, dataDir: env.dataDir },
   (child, value) => {
     void handleRuntimeBrowserCall({
       child,

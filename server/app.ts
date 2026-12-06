@@ -35,7 +35,6 @@ import { TerminalManager } from './modules/terminal/manager.js';
 import { registerTerminalTransport } from './modules/terminal/transport.js';
 import { PermissionService } from './infra/agent/permissions.js';
 import { pickProjectDirectory } from './infra/attachments/project-picker.js';
-import { RtkSettings } from './infra/rtk/settings.js';
 import { createRuntimeGateway } from './runtime/gateway-runtime.js';
 import { createSessionDeletionRuntime } from './runtime/session-deletion-runtime.js';
 import { createMessageRuntime } from './runtime/message-runtime.js';
@@ -97,7 +96,6 @@ export async function createApp(options: CreateAppOptions) {
     sameSessionRunning: execution.sameSessionRunning,
     isShuttingDown,
   });
-  const rtkSettings = new RtkSettings(store);
   const runner =
     options.runnerFactory?.(store, permissions, files) ??
     new AgentRunner(
@@ -108,9 +106,6 @@ export async function createApp(options: CreateAppOptions) {
       browserAccess,
       verifyWorkspace,
       (id) => (hasPending(id) ? wakeQueue() : undefined),
-      options.rtkBinary
-        ? { binary: options.rtkBinary, enabled: (id) => rtkSettings.enabled(id) }
-        : undefined,
       schedulesRuntime.mcpHost,
       undefined,
       forkSessionTranscriptForRun,
@@ -223,8 +218,6 @@ export async function createApp(options: CreateAppOptions) {
         channelRoute: channels?.route,
         wakeQueue,
         isShuttingDown,
-        rtkSettings,
-        rtkBinary: options.rtkBinary,
         agents,
         extensions,
         mcpSessions,

@@ -30,58 +30,6 @@ export const extensions = {
   'common.skills': ['Skills', 'Skills'],
   'common.commands': ['Commands', 'Commands'],
   'common.mcp': ['MCP', 'MCP'],
-  'hooks.tab': ['Hooks', 'Hooks'],
-  'hooks.rtkTitle': ['RTK · Bash 输出压缩', 'RTK · Bash output compression'],
-  'hooks.builtin': ['内置', 'Built in'],
-  'hooks.unavailable': ['当前不可用', 'Currently unavailable'],
-  'hooks.description': [
-    '本机信任模式下，内置 RTK 可压缩文件与搜索、Git、构建、测试、包管理等支持的 Bash 命令输出。复合命令可逐段压缩。机器可读输出、管道和重定向保留原样，SDK 或组织策略也可能让某次调用保留原命令。',
-    'In Native trust mode, built-in RTK compresses output from supported Bash commands for files, search, Git, builds, tests, package management, and more. Command chains can be compressed one segment at a time. Machine-readable output, pipes, and redirects run as written. SDK or organization policies may also keep the original command.',
-  ],
-  'hooks.settingsLabel': ['RTK 设置', 'RTK settings'],
-  'hooks.projectLabel': ['本项目的 RTK', 'RTK for this project'],
-  'hooks.follow': ['跟随全局', 'Follow global'],
-  'hooks.on': ['启用', 'Enable'],
-  'hooks.off': ['停用', 'Disable'],
-  'hooks.sourceProject': ['设置来源：本项目覆盖', 'Setting source: project override'],
-  'hooks.sourceGlobalOn': [
-    '设置来源：全局默认（启用）',
-    'Setting source: global default (enabled)',
-  ],
-  'hooks.sourceGlobalOff': [
-    '设置来源：全局默认（停用）',
-    'Setting source: global default (disabled)',
-  ],
-  'hooks.globalLabel': ['全局默认启用 RTK', 'Enable RTK by default globally'],
-  'hooks.globalHelp': [
-    '适用于跟随全局的所有项目。项目的显式设置优先。',
-    'Applies to all projects following the global default. Explicit project settings take priority.',
-  ],
-  'hooks.applyHelp': [
-    '保存后对下一条尚未派发的 Bash 生效；已开始的命令继续运行。',
-    'Saved changes apply to the next Bash command that has not been dispatched. Commands already started continue running.',
-  ],
-  'hooks.bypassHelp': [
-    'git log 默认最多显示 10 条提交，git log --oneline -20 最多显示 20 条。需要完整输出时，可停用本项目的 RTK，或使用 rtk bypass git log。',
-    'RTK shows up to 10 commits for git log and up to 20 for git log --oneline -20. For full output, disable RTK for this project or use rtk bypass git log.',
-  ],
-  'hooks.nativeUnavailable': [
-    '本机信任在当前运行环境不可用，RTK 不会自动包装命令。设置仍可保存。',
-    'Native trust is unavailable in this runtime, so RTK will not automatically wrap commands. You can still save preferences.',
-  ],
-  'hooks.resourceUnavailable': [
-    '当前运行环境缺少可用的内置 RTK。命令按原样执行，设置仍可保存。',
-    'A usable built-in RTK is missing from this runtime. Commands run unchanged, and you can still save preferences.',
-  ],
-  'hooks.loading': ['正在读取 Hooks 设置…', 'Loading Hooks settings…'],
-  'hooks.loadFailed': [
-    '无法读取 Hooks 设置，请重新加载。',
-    'Could not load Hooks settings. Reload to try again.',
-  ],
-  'hooks.saveFailed': [
-    'RTK 设置保存失败，仍保留先前的设置。请重试。',
-    'Could not save RTK settings. Previous settings are kept. Try again.',
-  ],
   'common.http': ['HTTP', 'HTTP'],
   'common.name': ['名称', 'Name'],
   'common.description': ['描述', 'Description'],

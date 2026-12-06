@@ -26,7 +26,6 @@ import type { SessionLifecycle } from '#server/modules/sessions/index.js';
 import type { SkillScope } from '#server/modules/skills/index.js';
 import type { TerminalManager } from '#server/modules/terminal/index.js';
 import type { PermissionService } from '../infra/agent/permissions.js';
-import type { RtkSettings } from '../infra/rtk/settings.js';
 import type { SessionForks } from '#server/modules/sessions/index.js';
 import type { SkillInheritance } from '../infra/skills/inheritance.js';
 import { readSkillToolBindings, saveSkillToolBindings } from '../infra/skills/tool-bindings.js';
@@ -75,8 +74,6 @@ export function buildRuntimeRoutes(deps: {
   channelRoute?: RouteHandler;
   wakeQueue(): void;
   isShuttingDown(): boolean;
-  rtkSettings: RtkSettings;
-  rtkBinary?: string;
   agents: AgentProfiles;
   extensions: ProjectExtensions;
   mcpSessions: McpSessions;
@@ -127,12 +124,6 @@ export function buildRuntimeRoutes(deps: {
       isHiddenSideChat: (id) => store.sideChats.isHidden(id),
       gitMultiCommitPreferences: store.gitMultiCommitPreferences,
       shortcutPreferences: store.shortcutPreferences,
-      rtkSettings: deps.rtkSettings,
-      rtkBinary: deps.rtkBinary,
-      nativeExecution: deps.nativeExecution,
-      requireProject: (id) => {
-        store.get('projects', id);
-      },
     }),
     createAgentRoutes(deps.agents),
     createExtensionRoutes({

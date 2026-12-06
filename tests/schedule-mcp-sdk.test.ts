@@ -77,7 +77,6 @@ test(
       undefined,
       undefined,
       undefined,
-      undefined,
       {
         ...schedules,
         trigger: () => {

@@ -9,7 +9,6 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rtkRelease } from '#shared/rtk/builtin-rtk.js';
 import { parseElectronProxyString } from '#shared/providers/proxy-env.js';
 import { hydrateWindowsGitBashEnv } from './windows-git-bash.mjs';
 
@@ -21,7 +20,6 @@ export interface DesktopEnvironment {
   readonly migrationMode: boolean;
   readonly developmentLauncher: boolean;
   readonly shuntBinary?: string;
-  readonly rtkBinary?: string;
 }
 
 const MACOS_ENV_MARKER = '__ATELIER_LOGIN_ENV__';
@@ -145,12 +143,6 @@ export function bootstrapDesktopEnvironment(entryMetaUrl: string): DesktopEnviro
     process.platform === 'linux' && !process.env.ATELIER_GATEWAY && existsSync(shuntCandidate)
       ? shuntCandidate
       : undefined;
-  // Only the application resource layout selects RTK. Runtime verifies the pinned
-  // executable and launcher before enabling the capability; no host PATH fallback.
-  const rtkBinary =
-    process.platform === rtkRelease.platform && process.arch === rtkRelease.arch
-      ? join(resources, rtkRelease.resourcePath)
-      : undefined;
 
   return {
     here,
@@ -160,7 +152,6 @@ export function bootstrapDesktopEnvironment(entryMetaUrl: string): DesktopEnviro
     migrationMode,
     developmentLauncher,
     shuntBinary,
-    rtkBinary,
   };
 }
 

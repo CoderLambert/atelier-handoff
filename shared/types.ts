@@ -13,7 +13,6 @@ import type { ComposerReference } from './sessions/composer-references.js';
 import type { AppConfig, ReasoningEffort, ResolvedContextWindow } from './providers/models.js';
 import type { RunTranscript, TranscriptPart } from './sessions/ordered-transcript.js';
 import type { RunRequestTiming } from './run/request-timing.js';
-import type { RtkTrace } from './rtk/rtk-trace.js';
 import type { RunScope } from './run/scope.js';
 import type { WorkspaceFreeToolPolicy } from './run/tool-policy.js';
 import type { RunScheduleMeta } from './schedules.js';
@@ -197,8 +196,6 @@ export interface ToolCall {
   inputSummary: string;
   /** Original command when the general input preview would truncate it. */
   command?: string;
-  /** Added only after a matching receipt confirms the rewritten command executed. */
-  rtk?: RtkTrace;
   status: 'running' | 'awaiting_permission' | 'succeeded' | 'failed' | 'denied' | 'canceled';
   output: string;
   outputLength?: number;

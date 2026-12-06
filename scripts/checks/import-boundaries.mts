@@ -272,8 +272,6 @@ const ROOT_FILE_ALLOWLIST: Readonly<
       'market.tsx',
       'public-import-browser.test.ts',
       'public-import.tsx',
-      'rtk-settings.test.ts',
-      'rtk-settings.tsx',
       'scoped-extension-mutation.test.ts',
       'session-skills.tsx',
       'skillhub-market.tsx',
