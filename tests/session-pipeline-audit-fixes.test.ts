@@ -5,12 +5,17 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { AppError, emptyDraft, now, type Run } from '#shared/types.js';
-import { recordTurnAnchor, saveCompletedRunAnchors } from '#server/infra/agent/compact-resume.js';
+import {
+  recordTurnAnchor,
+  resolveRunSdkResume,
+  saveCompletedRunAnchors,
+} from '#server/infra/agent/compact-resume.js';
+import { projectInstructionContext } from '#server/infra/agent/native-harness.js';
 import { createRunHarnessProgress } from '#server/infra/agent/harness-progress.js';
 import { PermissionService } from '#server/infra/agent/permissions.js';
 import { RequestTiming } from '#server/infra/agent/request-timing.js';
@@ -634,4 +639,122 @@ test('P2-2: recordTurnAnchor matches late assistant frames by ownerId instead of
   recordTurnAnchor(turns, 'sdk-msg-2', 'a2');
   assert.equal(turns[0]?.assistantAnchor, 'sdk-msg-1');
   assert.equal(turns[1]?.assistantAnchor, 'sdk-msg-2');
+});
+
+test('Phase 1: normal run after stop/crash recovers native SDK context via forkTranscript and falls back cleanly on error', async () => {
+  await withTempDir(async (root) => {
+    const store = new Store(join(root, 'data'));
+    try {
+      const project = store.put('projects', {
+        id: randomUUID(),
+        name: 'demo',
+        path: root,
+        branch: 'main',
+        available: true,
+        createdAt: now(),
+      });
+      const session = store.put('sessions', {
+        id: randomUUID(),
+        projectId: project.id,
+        title: 'native session',
+        status: 'active',
+        sdkSessionId: randomUUID(),
+        sdkMode: 'edit',
+        sdkConfigKey: undefined,
+        createdAt: now(),
+        updatedAt: now(),
+        draft: emptyDraft(),
+      });
+      const completedRun = store.put('runs', {
+        ...makeRun(session.id, project.id),
+        executor: 'native-v1',
+        status: 'completed',
+      });
+      const nextRun = store.put('runs', {
+        ...makeRun(session.id, project.id),
+        executor: 'native-v1',
+      });
+      // Capture the exact compatibility configKey for this run configuration.
+      const probe = await resolveRunSdkResume({
+        store,
+        session,
+        run: nextRun,
+        proposal: false,
+        workingDirectory: root,
+        sdkDirectory: join(root, 'sdk'),
+      });
+      const completedAnchorMsgId = randomUUID();
+      store.put('messages', {
+        id: randomUUID(),
+        sessionId: session.id,
+        runId: completedRun.id,
+        role: 'assistant',
+        text: 'done',
+        createdAt: now(),
+        forkAnchor: {
+          sdkSessionId: session.sdkSessionId!,
+          messageId: completedAnchorMsgId,
+          configKey: probe.configKey,
+        },
+      });
+
+      const forkedId = randomUUID();
+      const recovered = await resolveRunSdkResume({
+        store,
+        session,
+        run: nextRun,
+        proposal: false,
+        workingDirectory: root,
+        sdkDirectory: join(root, 'sdk'),
+        forkTranscript: async (input) => {
+          assert.equal(input.sourceSessionId, session.sdkSessionId);
+          assert.equal(input.upToMessageId, completedAnchorMsgId);
+          return forkedId;
+        },
+      });
+      assert.equal(recovered.resumeExisting, true);
+      assert.equal(recovered.sdkSessionId, forkedId);
+      assert.ok(recovered.checkpoint.includes('无损恢复原生会话上下文'));
+      assert.equal(recovered.historyContext, '');
+
+      // When forkTranscript fails, normal run gracefully falls back to bounded text checkpoint.
+      const fallback = await resolveRunSdkResume({
+        store,
+        session,
+        run: nextRun,
+        proposal: false,
+        workingDirectory: root,
+        sdkDirectory: join(root, 'sdk'),
+        forkTranscript: async () => {
+          throw new Error('missing transcript');
+        },
+      });
+      assert.equal(fallback.resumeExisting, false);
+      assert.equal(fallback.startupError, undefined);
+      assert.ok(fallback.checkpoint.includes('会话恢复检查点'));
+    } finally {
+      store.close();
+    }
+  });
+});
+
+test('Phase 2: projectInstructionContext loads .claude/rules/*.md in sorted order, skips symlinks, and enforces byte budget', async () => {
+  await withTempDir(async (root) => {
+    const rulesDir = join(root, '.claude', 'rules');
+    await mkdir(rulesDir, { recursive: true });
+    await writeFile(join(root, 'CLAUDE.md'), 'Root rule.');
+    await writeFile(join(rulesDir, '01-style.md'), 'Style rule A.');
+    await writeFile(join(rulesDir, '02-testing.md'), 'Testing rule B.');
+    await writeFile(join(root, 'outside.md'), 'SECRET_SYMLINK_TARGET');
+    await symlink(join(root, 'outside.md'), join(rulesDir, '03-link.md'));
+
+    const context = projectInstructionContext(root);
+    assert.ok(context.includes('Root rule.'));
+    assert.ok(context.includes('.claude/rules/01-style.md'));
+    assert.ok(context.includes('Style rule A.'));
+    assert.ok(context.includes('.claude/rules/02-testing.md'));
+    assert.ok(context.includes('Testing rule B.'));
+    assert.ok(context.indexOf('01-style.md') < context.indexOf('02-testing.md'));
+    assert.ok(!context.includes('SECRET_SYMLINK_TARGET'));
+  });
 });

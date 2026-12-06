@@ -163,10 +163,16 @@ export function prepareSdkResume(store: ResumeStore, session: Session, run: Run)
     const recovery = store.sessionSnapshots.readRecovery(session.id);
     if (canResume && hasLegacyAnchor(store, session, run, recovery, managed))
       return { configKey, resumeExisting: true };
-    const compactAnchor =
-      run.purpose === 'compact'
+    const recoveryForkAnchor =
+      !session.sdkConfigKey || run.purpose === 'compact'
         ? findCompatibleForkAnchor(run, recovery, configKey, managed)
         : undefined;
-    return { configKey, resumeExisting: false, recovery, compactAnchor };
+    return {
+      configKey,
+      resumeExisting: false,
+      recovery,
+      compactAnchor: run.purpose === 'compact' ? recoveryForkAnchor : undefined,
+      recoveryForkAnchor,
+    };
   });
 }

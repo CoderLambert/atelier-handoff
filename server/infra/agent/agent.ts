@@ -276,8 +276,8 @@ export class AgentRunner implements Runner {
       sdkDirectory,
       forkTranscript: this.forkTranscript,
     });
-    const { configKey, resumeExisting, checkpoint, historyContext, sdkSessionId } = resume;
-    const recovery = resume.recovery;
+    const { configKey, resumeExisting, checkpoint, historyContext, sdkSessionId, recovery } =
+      resume;
     const requestTiming = new RequestTiming();
     let connection: AgentRuntimeConnection | undefined;
     const processOwner = createRunProcessOwner({
@@ -626,14 +626,14 @@ export class AgentRunner implements Runner {
       });
       if (run.config.limitExecution)
         timer = setTimeout(() => this.cancel(run.id, 'timeout'), run.config.timeoutMs);
+      const loadRules = !resumeExisting && !workspaceFree && !proposal && !run.sideChat;
       turn.enqueueInitialPrompt(
         buildInitialPrompt({
           native,
           mode: run.mode,
           purpose: run.purpose,
           selectedSkill: !proposal && execCtx.hasSelectedSkill,
-          projectInstructions:
-            native && !resumeExisting ? projectInstructionContext(workingDirectory) : '',
+          projectInstructions: loadRules ? projectInstructionContext(workingDirectory) : '',
           checkpoint,
           historyContext:
             recovery && run.sideChat

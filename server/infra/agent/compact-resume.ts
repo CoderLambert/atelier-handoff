@@ -81,6 +81,39 @@ export async function resolveRunSdkResume({
 }) {
   const prepared = prepareRunSdkResume(store, session, run);
   if (run.purpose !== 'compact') {
+    const recoveryAnchor =
+      !proposal && !run.sideChat && !run.purpose && !prepared.resumeExisting
+        ? prepared.recoveryForkAnchor
+        : undefined;
+    if (recoveryAnchor && forkTranscript) {
+      try {
+        const forkedSessionId = await forkTranscript({
+          projectPath: workingDirectory,
+          directory: sdkDirectory,
+          sourceSessionId: recoveryAnchor.sdkSessionId,
+          upToMessageId: recoveryAnchor.messageId,
+          title: session.title.trim() || 'Session recovery',
+        });
+        store.event(run.id, session.id, 'sdk.notice', {
+          type: 'resume_fork_recovered',
+          sourceSessionId: recoveryAnchor.sdkSessionId,
+          forkedSessionId,
+        });
+        const interruptedNotice =
+          '上一轮运行曾被停止或中断，本次已从最近已完成轮次无损恢复原生会话上下文。若中断前曾发生文件修改，请先核对当前工作区状态再继续。';
+        return {
+          configKey: prepared.configKey,
+          resumeExisting: true,
+          recovery: undefined,
+          checkpoint: interruptedNotice,
+          historyContext: '',
+          sdkSessionId: forkedSessionId,
+          startupError: undefined as AppError | undefined,
+        };
+      } catch {
+        // Fall back to bounded text checkpoint when the native transcript cannot be forked.
+      }
+    }
     const inherited = session.inheritedMessages ?? [];
     const checkpoint = prepared.recovery
       ? sessionRecoveryContext(run, prepared.recovery, inherited)

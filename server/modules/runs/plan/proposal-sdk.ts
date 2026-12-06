@@ -46,6 +46,7 @@ export function prepareRunSdkResume(store: Store, session: Session, run: Run) {
         resumeExisting: false,
         recovery: store.readTransaction(() => store.sessionSnapshots.readRecovery(session.id)),
         compactAnchor: undefined,
+        recoveryForkAnchor: undefined,
       }
     : prepareSdkResume(store, session, run);
 }
