@@ -82,12 +82,14 @@ export class PermissionService {
       expiresAt: new Date(Date.now() + this.ttlMs).toISOString(),
       reason: operation.reason,
     };
-    if (
+    const autoAllowed =
       !operation.requireManual &&
-      current.approvalMode === 'automatic' &&
       current.mode === 'edit' &&
-      !current.retryOf
-    ) {
+      !current.retryOf &&
+      (current.approvalMode === 'automatic' ||
+        (current.approvalMode === 'auto_edits' &&
+          (operation.kind === 'write' || operation.kind === 'edit')));
+    if (autoAllowed) {
       const staleReason = permission.path ? await fileBaselineIssue(permission, root) : undefined;
       signal.throwIfAborted();
       const latest = this.store.get('runs', run.id);
@@ -98,7 +100,11 @@ export class PermissionService {
           ...permission,
           decisionSource: 'automatic',
           status: staleReason ? 'denied' : 'allowed',
-          resolutionReason: staleReason ?? '本轮已开启全工具自动化。',
+          resolutionReason:
+            staleReason ??
+            (current.approvalMode === 'auto_edits'
+              ? '本轮已开启自动改代码（命令与删除仍需审批）。'
+              : '本轮已开启全工具自动化。'),
         });
         this.store.update('tools', operation.toolCallId, { permissionId: saved.id });
         return saved;

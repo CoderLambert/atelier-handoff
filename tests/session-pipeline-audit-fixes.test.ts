@@ -424,11 +424,14 @@ test('P1-4/P2: execution slots block concurrent native-v1 runs on the same direc
         usingForkSource: () => false,
       });
 
-      const projectRun = store.put('runs', makeRun(s1.id, project.id));
-      // Two project-v1 sessions in the same directory remain allowed.
-      assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, root, 'project-v1'));
-      // A native-v1 run conflicts with an active run in the same directory.
-      assert.throws(() => slots.assertExecutionSlot(s2.id, root, 'native-v1'), {
+      const projectRun = store.put('runs', { ...makeRun(s1.id, project.id), mode: 'readonly' });
+      // Two readonly sessions in the same directory remain allowed.
+      assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, root, 'project-v1', 'readonly'));
+      // A write or native-v1 run conflicts with an active run in the same directory.
+      assert.throws(() => slots.assertExecutionSlot(s2.id, root, 'project-v1', 'edit'), {
+        code: 'RUN_ACTIVE',
+      });
+      assert.throws(() => slots.assertExecutionSlot(s2.id, root, 'native-v1', 'edit'), {
         code: 'RUN_ACTIVE',
       });
 

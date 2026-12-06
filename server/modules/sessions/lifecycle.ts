@@ -181,7 +181,7 @@ export function createSessionLifecycle({
       if (
         update.draft.mode !== 'readonly' ||
         update.draft.executionPreference === 'native-v1' ||
-        update.draft.approvalMode === 'automatic' ||
+        Boolean(update.draft.approvalMode) ||
         update.draft.contextPaths.length > 0 ||
         update.draft.attachmentIds.length > 0 ||
         (update.draft.extensionSelections?.length ?? 0) > 0

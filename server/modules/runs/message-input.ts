@@ -9,7 +9,7 @@ import { workspaceFreeToolPolicySchema } from '#shared/run/tool-policy.js';
 import { runScopeSchema } from '#shared/run/scope.js';
 import { composerTextLimit } from '#shared/sessions/message-quotes.js';
 import { runScheduleMetaSchema } from '#shared/schedules.js';
-import { reasoningEfforts } from '#shared/types.js';
+import { approvalModeSchema, permissionTierSchema, reasoningEfforts } from '#shared/types.js';
 import { extensionSelections } from '#server/infra/skills/extensions.js';
 import { gatewayModelId } from '#server/modules/gateway/index.js';
 
@@ -20,7 +20,8 @@ export const sessionMessageInput = z.object({
   mode: z.enum(['readonly', 'edit']).default('readonly'),
   model: gatewayModelId.optional(),
   effort: z.enum(reasoningEfforts).optional(),
-  approvalMode: z.literal('automatic').optional(),
+  approvalMode: approvalModeSchema.optional(),
+  permissionTier: permissionTierSchema.optional(),
   executionPreference: executorSchema.optional(),
   maxSearchChargeFen: z.int().min(0).max(100_000).optional(),
   contextPaths: z.array(z.string().max(1000)).max(30).default([]),

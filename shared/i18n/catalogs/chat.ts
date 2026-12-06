@@ -363,6 +363,14 @@ export const chat = {
     '自动批准可用工具操作。运行模式随当前会话保存。',
     'Automatically approves available tool actions. The run mode is saved for this session.',
   ],
+  'composer.autoEditsFooter': [
+    '自动改代码 · 命令逐次审批 · 随会话保存',
+    'Auto-approve edits · approve commands · saved for this session',
+  ],
+  'composer.autoEditsHelp': [
+    '文件写入和编辑自动放行，Bash 命令与删除仍需逐次审批。运行模式随当前会话保存。',
+    'File writes and edits are auto-approved; Bash commands and deletes still require approval. Saved for this session.',
+  ],
   'composer.awaitingPermission': ['等待审批', 'Awaiting approval'],
   'composer.cannotAdd': ['当前无法添加附件', 'Cannot add attachments right now'],
   'composer.checkAgent': [
@@ -730,6 +738,11 @@ export const chat = {
   'message.rewind': ['回退对话到此处', 'Rewind conversation to here'],
   'message.textToCopy': ['待复制的消息正文', 'Message text to copy'],
   'mode.agentReadonly': ['当前智能体仅支持只读', 'This agent only supports read only mode'],
+  'mode.autoEdits': ['自动改代码', 'Auto-approve edits'],
+  'mode.autoEditsDescription': [
+    '写入与编辑自动放行，Bash 与删除逐次审批',
+    'Auto-allow file edits; approve Bash & deletes',
+  ],
   'mode.automatic': ['全工具自动化', 'Full tool automation'],
   'mode.automaticDescription': [
     '自动批准可用工具操作',

@@ -14,6 +14,8 @@ import type { AppConfig, ReasoningEffort, ResolvedContextWindow } from './provid
 import type { RunTranscript, TranscriptPart } from './sessions/ordered-transcript.js';
 import type { RunRequestTiming } from './run/request-timing.js';
 import type { RunScope } from './run/scope.js';
+import type { ApprovalMode } from './run/permission-tier.js';
+export * from './run/permission-tier.js';
 import type { WorkspaceFreeToolPolicy } from './run/tool-policy.js';
 import type { RunScheduleMeta } from './schedules.js';
 import type { LivePlan, PlanProposal, SessionPlanMode } from './sessions/session-commands.js';
@@ -54,7 +56,7 @@ export interface Draft {
   contextPaths: string[];
   attachmentIds: string[];
   mode: Mode;
-  approvalMode?: 'automatic';
+  approvalMode?: ApprovalMode;
   executionPreference?: 'native-v1' | 'project-v1';
   model?: string;
   effort?: ReasoningEffort;
@@ -119,7 +121,7 @@ export interface Run {
   transcript?: RunTranscript;
   workspacePath?: string;
   executor?: 'native-v1' | 'project-v1';
-  approvalMode?: 'automatic';
+  approvalMode?: ApprovalMode;
   maxSearchChargeFen?: number;
   browserRevision?: string;
   inputScope?: string;

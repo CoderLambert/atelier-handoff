@@ -6,13 +6,14 @@
 import { getTranslator } from '@/i18n';
 import type { Draft } from '@shared/types';
 
-export type ComposerMode = 'readonly' | 'edit' | 'automatic' | 'native';
+export type ComposerMode = 'readonly' | 'edit' | 'auto_edits' | 'automatic' | 'native';
 export function composerMode(
   draft: Draft,
   readonlyProfile = false,
   nativeExecution = false,
 ): ComposerMode {
   if (readonlyProfile) return 'readonly';
+  if (draft.mode === 'edit' && draft.approvalMode === 'auto_edits') return 'auto_edits';
   if (draft.mode === 'edit' && draft.approvalMode === 'automatic') return 'automatic';
   if (draft.mode === 'edit' && draft.executionPreference === 'native-v1' && nativeExecution)
     return 'native';
@@ -21,8 +22,9 @@ export function composerMode(
 export function withComposerMode(draft: Draft, mode: ComposerMode): Draft {
   return {
     ...draft,
-    mode: mode === 'automatic' || mode === 'native' ? 'edit' : mode,
-    approvalMode: mode === 'automatic' ? 'automatic' : undefined,
+    mode: mode === 'readonly' ? 'readonly' : 'edit',
+    approvalMode:
+      mode === 'auto_edits' ? 'auto_edits' : mode === 'automatic' ? 'automatic' : undefined,
     executionPreference: mode === 'native' ? 'native-v1' : 'project-v1',
   };
 }

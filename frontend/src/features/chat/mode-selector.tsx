@@ -4,7 +4,7 @@
  * @updated 2026-11-24T01:00:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
-import { BookOpen, Monitor, Shield, Sparkles } from 'lucide-react';
+import { BookOpen, FilePenLine, Monitor, Shield, Sparkles } from 'lucide-react';
 import {
   Select,
   SelectContent,
@@ -27,6 +27,11 @@ const modes = {
     labelKey: 'mode.controlled',
     descriptionKey: 'mode.controlledDescription',
     icon: Shield,
+  },
+  auto_edits: {
+    labelKey: 'mode.autoEdits',
+    descriptionKey: 'mode.autoEditsDescription',
+    icon: FilePenLine,
   },
   automatic: {
     labelKey: 'mode.automatic',
@@ -69,6 +74,7 @@ export function ComposerModeSelector({
           if (
             value === 'readonly' ||
             (value === 'edit' && !editUnavailable) ||
+            (value === 'auto_edits' && !controlledOnly && !editUnavailable) ||
             (value === 'automatic' && !controlledOnly) ||
             (value === 'native' && nativeExecution && !readonlyProfile)
           )
@@ -90,9 +96,13 @@ export function ComposerModeSelector({
         <SelectContent position="popper" align="end" sideOffset={4}>
           <SelectGroup>
             <SelectLabel>{t('mode.saved')}</SelectLabel>
-            {(['native', 'readonly', 'edit', 'automatic'] as const)
+            {(['native', 'readonly', 'edit', 'auto_edits', 'automatic'] as const)
               .filter((value) => value !== 'native' || (nativeExecution && !readonlyProfile))
-              .filter((value) => !controlledOnly || (value !== 'native' && value !== 'automatic'))
+              .filter(
+                (value) =>
+                  !controlledOnly ||
+                  (value !== 'native' && value !== 'automatic' && value !== 'auto_edits'),
+              )
               .map((value) => {
                 const option = modes[value];
                 const OptionIcon = option.icon;
@@ -103,7 +113,7 @@ export function ComposerModeSelector({
                     textValue={t(option.labelKey)}
                     disabled={
                       (readonlyProfile && value !== 'readonly') ||
-                      (editUnavailable && value === 'edit')
+                      (editUnavailable && value !== 'readonly')
                     }
                   >
                     <OptionIcon data-icon="inline-start" aria-hidden="true" />

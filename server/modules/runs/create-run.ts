@@ -17,6 +17,7 @@ import {
   defaultModelCapabilities,
   now,
   parseProviderModelRef,
+  permissionTierToExecutionFields,
   resolveEffectiveContextWindow,
   type ModelCapabilities,
   type ResolvedContextWindow,
@@ -95,7 +96,12 @@ interface CreateRunOptions {
   isSessionDeleting(id: string): boolean;
   isSessionConfiguring?(id: string): boolean;
   sameSessionRunning(id: string): boolean;
-  assertExecutionSlot(sessionId: string, path: string | null, executor?: Run['executor']): void;
+  assertExecutionSlot(
+    sessionId: string,
+    path: string | null,
+    executor?: Run['executor'],
+    mode?: Run['mode'],
+  ): void;
   insertionAction(item: PendingSessionMessage, run: Run): InsertionMode | undefined;
   queueChanged(sessionId: string): void;
   wakeQueue(): void;
@@ -194,7 +200,10 @@ export function createRunStarter({
     const validateChannelRoute = channelRoute
       ? () => requireChannelQueueRoute(store, channelRoute, sessionId)
       : undefined;
-    const input = intent?.request ?? sessionMessageInput.parse(raw);
+    const rawInput = intent?.request ?? sessionMessageInput.parse(raw);
+    const input = rawInput.permissionTier
+      ? { ...rawInput, ...permissionTierToExecutionFields(rawInput.permissionTier) }
+      : rawInput;
     if (
       Boolean(input.scheduleMeta) !== Boolean(scheduleDispatch) ||
       (scheduleDispatch && input.scheduleMeta?.taskId !== scheduleDispatch.taskId)
@@ -253,7 +262,7 @@ export function createRunStarter({
       workspaceFree &&
       (input.mode !== 'readonly' ||
         input.executionPreference === 'native-v1' ||
-        input.approvalMode === 'automatic' ||
+        Boolean(input.approvalMode) ||
         input.contextPaths.length ||
         input.attachmentIds.length ||
         input.extensionSelections.length ||
@@ -325,7 +334,7 @@ export function createRunStarter({
         : (request.executionPreference ?? 'project-v1');
     if (executor === 'native-v1')
       assertNativeExecution(nativeExecution, session, request.mode, request.approvalMode);
-    if (request.approvalMode === 'automatic' && (request.mode !== 'edit' || retryOf))
+    if (request.approvalMode && (request.mode !== 'edit' || retryOf))
       throw new AppError('AUTOMATION_MODE_INVALID', '全工具自动化需要本轮受控修改权限。', 400);
     if (request.maxSearchChargeFen !== undefined && request.approvalMode !== 'automatic')
       throw new AppError('AUTOMATION_BUDGET_INVALID', '费用上限适用于本轮全工具自动化。', 400);
@@ -611,7 +620,7 @@ export function createRunStarter({
       try {
         if (workspacePath !== null && !discussion && canDeferLease)
           worktrees.assertUnlocked(workspacePath);
-        assertExecutionSlot(sessionId, workspacePath, executor);
+        assertExecutionSlot(sessionId, workspacePath, executor, request.mode);
       } catch (error) {
         if (
           side &&

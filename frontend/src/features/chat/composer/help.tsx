@@ -8,6 +8,7 @@ import type { ComposerMode } from '../run/mode';
 
 const modeFooter = {
   native: 'composer.nativeFooter',
+  auto_edits: 'composer.autoEditsFooter',
   automatic: 'composer.automaticFooter',
   edit: 'composer.controlledFooter',
   readonly: 'composer.readonlyFooter',
@@ -15,6 +16,7 @@ const modeFooter = {
 
 const modeHelp = {
   native: 'composer.nativeHelp',
+  auto_edits: 'composer.autoEditsHelp',
   automatic: 'composer.automaticHelp',
   edit: 'composer.controlledHelp',
   readonly: 'composer.readonlyHelp',

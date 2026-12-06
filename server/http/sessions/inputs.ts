@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { composerTextLimit, messageQuotesSchema } from '#shared/sessions/message-quotes.js';
 import { composerReferencesSchema } from '#shared/sessions/composer-references.js';
-import { reasoningEfforts } from '#shared/types.js';
+import { approvalModeSchema, reasoningEfforts } from '#shared/types.js';
 import { extensionSelections } from '#server/infra/skills/extensions.js';
 import { gatewayModelId } from '#server/modules/gateway/index.js';
 import { executorSchema } from '#server/modules/runs/index.js';
@@ -19,7 +19,7 @@ const draftSchema = z
     mode: z.enum(['readonly', 'edit']),
     model: gatewayModelId.optional(),
     effort: z.enum(reasoningEfforts).optional(),
-    approvalMode: z.literal('automatic').optional(),
+    approvalMode: approvalModeSchema.optional(),
     executionPreference: executorSchema.optional(),
     contextPaths: z.array(z.string().max(1000)).max(30),
     attachmentIds: z.array(z.string().uuid()).max(20),

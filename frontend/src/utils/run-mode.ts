@@ -9,6 +9,7 @@ import type { Run } from '@shared/types';
 export function runModeLabel(run: Run): string {
   const t = getTranslator('chat');
   if (run.executor === 'native-v1') return t('mode.native');
+  if (run.approvalMode === 'auto_edits') return t('mode.autoEdits');
   if (run.approvalMode === 'automatic') return t('mode.automatic');
   return run.mode === 'edit' ? t('mode.controlledRun') : t('mode.readonly');
 }

@@ -611,7 +611,7 @@ export class AgentRunner implements Runner {
           : systemPromptForRun({
               workspaceFree,
               workspaceFreeToolPolicy: workspaceFreeToolPolicy(run),
-              automaticApproval,
+              approvalMode: run.approvalMode,
               delegate,
               planGuidance,
               assistant,

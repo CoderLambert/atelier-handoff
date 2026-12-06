@@ -11,7 +11,7 @@ import { sessionKeys } from './keys';
 export type SessionMessageBody = Omit<Draft, 'messageQuotes' | 'composerReferences'> & {
   idempotencyKey: string;
   slashSelectionId?: string;
-  approvalMode?: 'automatic';
+  approvalMode?: Draft['approvalMode'];
   maxSearchChargeFen?: number;
 };
 export interface SendSessionMessageInput {

@@ -95,7 +95,7 @@ test('Phase 2 unit guards: controlled preset, no bare allowedTools, and input/pr
 
   const prompt = systemPromptForRun({
     workspaceFree: false,
-    automaticApproval: false,
+    approvalMode: undefined,
     delegate: false,
     planGuidance: '',
     assistant: false,

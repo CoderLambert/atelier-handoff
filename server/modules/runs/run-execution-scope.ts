@@ -43,16 +43,19 @@ export interface RunExecutionContext {
 export function systemPromptForRun(opts: {
   workspaceFree: boolean;
   workspaceFreeToolPolicy?: WorkspaceFreeToolPolicy;
-  automaticApproval: boolean;
+  approvalMode?: Run['approvalMode'];
   delegate: boolean;
   planGuidance: string;
   assistant: boolean;
 }): NonNullable<Options['systemPrompt']> {
   if (opts.workspaceFree) return workspaceFreeSystemPrompt(opts.workspaceFreeToolPolicy);
   if (opts.assistant) return buildAssistantSystemPrompt();
-  const approvalInstruction = opts.automaticApproval
-    ? '本轮已启用全工具自动化，应用会自动裁决本轮已授权工具的审批；跨项目 MCP 调用仍需逐次人工审批。按工具返回结果继续任务。'
-    : '本轮按工具操作需要逐次审批。';
+  const approvalInstruction =
+    opts.approvalMode === 'automatic'
+      ? '本轮已启用全工具自动化，应用会自动裁决本轮已授权工具的审批；跨项目 MCP 调用仍需逐次人工审批。按工具返回结果继续任务。'
+      : opts.approvalMode === 'auto_edits'
+        ? '本轮已启用自动改代码模式：文件写入与编辑自动放行，但 Bash 命令、删除文件及外部高危操作仍需逐次人工审批。'
+        : '本轮按工具操作需要逐次审批。';
   return controlledPresetSystemPrompt({
     today: formatLocalDate(),
     approvalInstruction,

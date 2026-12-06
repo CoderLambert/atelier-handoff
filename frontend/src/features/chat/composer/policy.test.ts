@@ -322,3 +322,38 @@ test('modified Enter can insert or keep the textarea default without choosing a 
     );
   }
 });
+
+test('auto_edits mode round-trips through composerMode/withComposerMode and respects readonlyProfile', async () => {
+  const { composerMode, withComposerMode, runModeLabel } = await import('../run/mode');
+  const { emptyDraft } = await import('@shared/types');
+  const next = withComposerMode(emptyDraft(), 'auto_edits');
+  assert.equal(next.mode, 'edit');
+  assert.equal(next.approvalMode, 'auto_edits');
+  assert.equal(next.executionPreference, 'project-v1');
+  assert.equal(composerMode(next, false, true), 'auto_edits');
+  assert.equal(composerMode(next, true, true), 'readonly');
+  assert.equal(
+    runModeLabel({
+      id: 'r1',
+      projectId: 'p1',
+      sessionId: 's1',
+      prompt: 'hi',
+      mode: 'edit',
+      executor: 'project-v1',
+      approvalMode: 'auto_edits',
+      status: 'completed',
+      createdAt: '2026-12-06T00:00:00Z',
+      startedAt: null,
+      endedAt: null,
+      reason: null,
+      error: null,
+      retryOf: null,
+      contextPaths: [],
+      attachmentIds: [],
+      plan: [],
+      usage: null,
+      config: { gateway: 'http://127.0.0.1:1', model: 'm', maxTurns: 10, timeoutMs: 30_000 },
+    }),
+    '自动改代码',
+  );
+});

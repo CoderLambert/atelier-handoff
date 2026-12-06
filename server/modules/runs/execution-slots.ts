@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { resolveRunScope, type RunScope } from '#shared/run/scope.js';
 import { resolveConsumerRunScope } from '#server/infra/store/consumer-scope.js';
 import { queuedIntent } from './message-input.js';
-import { AppError, type Run, type Session } from '#shared/types.js';
+import { AppError, isWriteExecutionMode, type Run, type Session } from '#shared/types.js';
 import type { Store } from '#server/store.js';
 import { directoriesOverlap } from '#server/modules/git/index.js';
 
@@ -37,7 +37,12 @@ export function createExecutionSlots({
       : null;
   };
 
-  function assertExecutionSlot(sessionId: string, path: string | null, executor?: Run['executor']) {
+  function assertExecutionSlot(
+    sessionId: string,
+    path: string | null,
+    executor?: Run['executor'],
+    mode?: Run['mode'],
+  ) {
     const side = store.sideChats.get(sessionId);
     const discussion = side?.mode === 'discussion' && !side.promoted;
     if (path !== null && !discussion) assertUnlocked(path);
@@ -51,7 +56,9 @@ export function createExecutionSlots({
           !discussion &&
           run.sideChat?.mode !== 'discussion' &&
           ((path !== other && directoriesOverlap(path, other)) ||
-            (path === other && (executor === 'native-v1' || run.executor === 'native-v1')) ||
+            (path === other &&
+              (isWriteExecutionMode(mode, executor) ||
+                isWriteExecutionMode(run.mode, run.executor))) ||
             (path === other && run.sideChat?.mode === 'project' && run.mode === 'edit') ||
             (path === other &&
               side?.mode === 'project' &&

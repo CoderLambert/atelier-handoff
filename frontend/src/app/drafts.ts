@@ -166,9 +166,7 @@ function persistedDraft(draft: Draft): Draft {
     (draft.executionPreference === 'native-v1' && draft.mode === 'edit' && !draft.approvalMode)
       ? { executionPreference: draft.executionPreference }
       : {}),
-    ...(draft.mode === 'edit' && draft.approvalMode === 'automatic'
-      ? { approvalMode: draft.approvalMode }
-      : {}),
+    ...(draft.mode === 'edit' && draft.approvalMode ? { approvalMode: draft.approvalMode } : {}),
   };
 }
 export function readDraft(id: string, server?: Draft): Draft {
@@ -348,7 +346,7 @@ export async function submitDraft(
         model: draft.model ?? defaultModel,
         approvalMode: plan?.planning ? undefined : approvalMode,
         executionPreference,
-        ...(approvalMode && !plan?.planning
+        ...(approvalMode === 'automatic' && !plan?.planning
           ? { maxSearchChargeFen: parseSearchChargeLimit(searchChargeLimit ?? '0') }
           : {}),
       };
