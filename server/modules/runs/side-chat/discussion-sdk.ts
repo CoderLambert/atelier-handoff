@@ -207,8 +207,17 @@ export async function* isolatedDiscussion({
           message.agents?.length ||
           message.cwd !== cwd ||
           message.permissionMode !== 'dontAsk'
-        )
+        ) {
+          console.warn('side-chat isolation handshake mismatch', {
+            tools: message.tools.length,
+            mcpServers: message.mcp_servers.length,
+            plugins: message.plugins.length,
+            skills: message.skills.length,
+            agents: message.agents?.length ?? 0,
+            permissionMode: message.permissionMode,
+          });
           throw unavailable();
+        }
         isolated = true;
       }
       if (isolated) yield message;

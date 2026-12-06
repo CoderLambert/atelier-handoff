@@ -95,7 +95,7 @@ interface CreateRunOptions {
   isSessionDeleting(id: string): boolean;
   isSessionConfiguring?(id: string): boolean;
   sameSessionRunning(id: string): boolean;
-  assertExecutionSlot(sessionId: string, path: string | null): void;
+  assertExecutionSlot(sessionId: string, path: string | null, executor?: Run['executor']): void;
   insertionAction(item: PendingSessionMessage, run: Run): InsertionMode | undefined;
   queueChanged(sessionId: string): void;
   wakeQueue(): void;
@@ -611,7 +611,7 @@ export function createRunStarter({
       try {
         if (workspacePath !== null && !discussion && canDeferLease)
           worktrees.assertUnlocked(workspacePath);
-        assertExecutionSlot(sessionId, workspacePath);
+        assertExecutionSlot(sessionId, workspacePath, executor);
       } catch (error) {
         if (
           side &&

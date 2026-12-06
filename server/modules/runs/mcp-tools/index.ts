@@ -15,6 +15,7 @@ import { registerExtensionTools, registerSkillBindings } from './extension-tools
 import { registerScheduleTools } from './schedule-tools.js';
 import { registerWorkbenchActionTools } from './workbench-action-tools.js';
 import { registerWorkspaceFreeTools } from './workspace-free-tools.js';
+import { CONTROLLED_MCP_TOOL_TIMEOUT_MS } from '../execution-policy.js';
 import type {
   CustomToolRegistrar,
   McpTools,
@@ -29,7 +30,14 @@ export const planEditServerName = 'atelier_edit';
 
 function runMcpServers(tools: McpTools, name = 'atelier'): NonNullable<Options['mcpServers']> {
   return tools.length
-    ? { [name]: createSdkMcpServer({ name, tools, alwaysLoad: true, timeout: 180000 }) }
+    ? {
+        [name]: createSdkMcpServer({
+          name,
+          tools,
+          alwaysLoad: true,
+          timeout: CONTROLLED_MCP_TOOL_TIMEOUT_MS,
+        }),
+      }
     : {};
 }
 

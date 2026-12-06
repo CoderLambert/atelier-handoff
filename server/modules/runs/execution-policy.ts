@@ -5,6 +5,12 @@
  */
 import { AppError, type Run, type Session } from '#shared/types.js';
 
+/** Controlled manual approval TTL (120s) + max sandbox command runtime (60s) + IPC grace (15s). */
+export const CONTROLLED_APPROVAL_TTL_MS = 120_000;
+export const CONTROLLED_COMMAND_TIMEOUT_MS = 60_000;
+export const CONTROLLED_MCP_TOOL_TIMEOUT_MS =
+  CONTROLLED_APPROVAL_TTL_MS + CONTROLLED_COMMAND_TIMEOUT_MS + 15_000;
+
 export function assertNativeExecution(
   available: boolean,
   session: Session,

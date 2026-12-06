@@ -34,6 +34,7 @@ import {
 } from '#server/infra/skills/run-skills.js';
 import { openSdkRequestTraces } from '#server/infra/agent/sdk-request-traces.js';
 import { clarificationGuidance } from './acceptance/stop.js';
+import { CONTROLLED_MCP_TOOL_TIMEOUT_MS } from './execution-policy.js';
 
 interface RunEnvironmentOptions {
   native: boolean;
@@ -214,7 +215,7 @@ export class RunEnvironment {
       ...(config.effort && config.effort !== 'off'
         ? { CLAUDE_CODE_ALWAYS_ENABLE_EFFORT: '1' }
         : {}),
-      MCP_TOOL_TIMEOUT: '180000',
+      MCP_TOOL_TIMEOUT: String(CONTROLLED_MCP_TOOL_TIMEOUT_MS),
     });
     ensureLoopbackNoProxy(env);
     return { env, attachmentGuidance, sdkTemp };

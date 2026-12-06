@@ -17,6 +17,12 @@ import { RequestTiming } from '#server/infra/agent/request-timing.js';
 import { SubagentRun } from '#server/infra/agent/subagent-run.js';
 import { FileRecords } from '#server/infra/attachments/artifacts.js';
 import { createQueueScheduler } from '#server/modules/message-queue/scheduler.js';
+import {
+  CONTROLLED_APPROVAL_TTL_MS,
+  CONTROLLED_COMMAND_TIMEOUT_MS,
+  CONTROLLED_MCP_TOOL_TIMEOUT_MS,
+} from '#server/modules/runs/execution-policy.js';
+import { createExecutionSlots } from '#server/modules/runs/execution-slots.js';
 import { MessageQueue } from '#server/modules/runs/message-queue.js';
 import { recoverInterruptedRuntime } from '#server/modules/runs/recovery.js';
 import { RunEnvironment } from '#server/modules/runs/run-environment.js';
@@ -367,6 +373,100 @@ test('P2-2 & P2-3: multi-turn fork anchors are saved for all turns and crash rec
       assert.equal(recovered.error, recovered.reason);
     } finally {
       store.close();
+    }
+  });
+});
+
+test('P1-4/P2: execution slots block concurrent native-v1 runs on the same directory while keeping project-v1 concurrency', async () => {
+  await withTempDir(async (root) => {
+    const store = new Store(join(root, 'data'));
+    try {
+      const project = store.put('projects', {
+        id: randomUUID(),
+        name: 'demo',
+        path: root,
+        branch: 'main',
+        available: true,
+        createdAt: now(),
+      });
+      const s1 = store.put('sessions', {
+        id: randomUUID(),
+        projectId: project.id,
+        title: 's1',
+        status: 'active',
+        sdkSessionId: null,
+        createdAt: now(),
+        updatedAt: now(),
+        draft: emptyDraft(),
+      });
+      const s2 = store.put('sessions', {
+        id: randomUUID(),
+        projectId: project.id,
+        title: 's2',
+        status: 'active',
+        sdkSessionId: null,
+        createdAt: now(),
+        updatedAt: now(),
+        draft: emptyDraft(),
+      });
+      const slots = createExecutionSlots({
+        store,
+        directory: () => root,
+        assertUnlocked: () => {},
+        hasPending: () => false,
+        usingForkSource: () => false,
+      });
+
+      const projectRun = store.put('runs', makeRun(s1.id, project.id));
+      // Two project-v1 sessions in the same directory remain allowed.
+      assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, root, 'project-v1'));
+      // A native-v1 run conflicts with an active run in the same directory.
+      assert.throws(() => slots.assertExecutionSlot(s2.id, root, 'native-v1'), {
+        code: 'RUN_ACTIVE',
+      });
+
+      store.update('runs', projectRun.id, { status: 'completed', endedAt: now() });
+      store.put('runs', { ...makeRun(s1.id, project.id), executor: 'native-v1' });
+      // An active native-v1 run blocks another session on the same directory.
+      assert.throws(() => slots.assertExecutionSlot(s2.id, root, 'native-v1'), {
+        code: 'RUN_ACTIVE',
+      });
+      assert.throws(() => slots.assertExecutionSlot(s2.id, root, 'project-v1'), {
+        code: 'RUN_ACTIVE',
+      });
+    } finally {
+      store.close();
+    }
+  });
+});
+
+test('P2-4: controlled MCP timeout budget exceeds approval TTL plus command runtime with grace margin', async () => {
+  assert.ok(
+    CONTROLLED_MCP_TOOL_TIMEOUT_MS > CONTROLLED_APPROVAL_TTL_MS + CONTROLLED_COMMAND_TIMEOUT_MS,
+  );
+  await withTempDir(async (root) => {
+    const env = new RunEnvironment({
+      native: false,
+      sdkDirectory: join(root, 'sdk'),
+      event: () => {},
+    });
+    const prepared = await env.prepare({
+      config: {
+        gateway: 'http://127.0.0.1:8787',
+        model: 'claude-sonnet-4-5',
+        limitExecution: false,
+        maxTurns: 10,
+        timeoutMs: 30_000,
+      },
+      modelId: 'claude-sonnet-4-5',
+      signal: new AbortController().signal,
+      skills: [],
+      automaticSkills: [],
+    });
+    try {
+      assert.equal(prepared.env.MCP_TOOL_TIMEOUT, String(CONTROLLED_MCP_TOOL_TIMEOUT_MS));
+    } finally {
+      await env.dispose(async () => undefined);
     }
   });
 });
