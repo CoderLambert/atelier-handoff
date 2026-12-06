@@ -34,17 +34,21 @@ export function createSkillScope({
     const all = extensions.installedSkills(projectId);
     const bound = revision && new Map(revision.config.skills.map((skill) => [skill.id, skill]));
     let projectPath: string | undefined;
+    let fallbackProjectPath: string | undefined;
     try {
+      const mainPath = store?.get('projects', projectId).path;
       projectPath =
         session && worktrees
           ? worktrees.directory(session, { kind: 'workspace', projectId })
-          : store?.get('projects', projectId).path;
+          : mainPath;
+      if (mainPath && projectPath && mainPath !== projectPath) fallbackProjectPath = mainPath;
     } catch {
       projectPath = undefined;
     }
     return {
       projectId,
       ...(projectPath ? { projectPath } : {}),
+      ...(fallbackProjectPath ? { fallbackProjectPath } : {}),
       sessionId: session?.id,
       native: native && nativeExecution && !session?.agentRevisionId,
       installed: bound ? all.filter((item) => bound.get(item.id)?.version === item.version) : all,

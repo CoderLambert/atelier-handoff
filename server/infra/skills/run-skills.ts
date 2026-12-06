@@ -100,14 +100,22 @@ export async function mountLocalRunSkills(
           throw new Error(`Invalid ${source} Skill directory name`);
         const destination = join(root, 'skills', skill.slug);
         await mkdir(destination, { recursive: true, mode: 0o700 });
-        // Sanitize workspace frontmatter so repo skills cannot inject SDK hooks, tools, or model overrides.
+        // Sanitize workspace frontmatter: keep safe trigger/hint metadata while stripping hooks, tools, or model overrides.
+        const workspaceFrontmatter = [
+          `name: ${skill.slug}`,
+          `description: ${JSON.stringify(skill.description || skill.name)}`,
+          ...(skill.whenToUse ? [`when_to_use: ${JSON.stringify(skill.whenToUse)}`] : []),
+          ...(skill.argumentHint ? [`argument-hint: ${JSON.stringify(skill.argumentHint)}`] : []),
+          ...(!skill.singleFile && skill.paths ? [`paths: ${JSON.stringify(skill.paths)}`] : []),
+        ].join('\n');
         const document =
           source === 'workspace'
-            ? `---\nname: ${skill.slug}\ndescription: ${JSON.stringify(skill.description || skill.name)}\n---\n\n${skill.text}\n`
+            ? `---\n${workspaceFrontmatter}\n---\n\n${skill.text}\n`
             : manual
               ? stripDisableModelInvocation(skill.document)
               : skill.document;
         await writeFile(join(destination, 'SKILL.md'), document, { mode: 0o600, flag: 'wx' });
+        if (skill.singleFile) continue;
         const skillDirReal = source === 'workspace' ? await realpath(skill.directory) : undefined;
         const dirEntries = await readdir(skill.directory, { withFileTypes: true });
         for (const entry of dirEntries) {

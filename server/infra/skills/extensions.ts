@@ -121,6 +121,24 @@ export function inspectMarkdown(
       typeof metadata.description === 'string'
         ? metadata.description.slice(0, EXTENSION_DESCRIPTION_MAX)
         : '',
+    whenToUse:
+      typeof metadata.when_to_use === 'string' && metadata.when_to_use.trim()
+        ? metadata.when_to_use.trim().slice(0, EXTENSION_DESCRIPTION_MAX)
+        : undefined,
+    argumentHint:
+      typeof metadata['argument-hint'] === 'string' && metadata['argument-hint'].trim()
+        ? metadata['argument-hint'].trim().slice(0, 120)
+        : undefined,
+    paths:
+      typeof metadata.paths === 'string' && metadata.paths.trim()
+        ? metadata.paths.trim()
+        : Array.isArray(metadata.paths) &&
+            metadata.paths.every((entry): entry is string => typeof entry === 'string')
+          ? (() => {
+              const cleaned = metadata.paths.map((entry) => entry.trim()).filter(Boolean);
+              return cleaned.length ? cleaned : undefined;
+            })()
+          : undefined,
   };
 }
 

@@ -19,6 +19,7 @@ import {
   SkillInheritance,
 } from '../server/infra/skills/inheritance.js';
 import {
+  discoverHostSkills,
   discoverWorkspaceSkills,
   hasSkillShellInjection,
 } from '../server/infra/skills/local-catalog.js';
@@ -510,3 +511,108 @@ test(
     }
   },
 );
+
+test('workspace/host .claude/commands compatibility, worktree fallback, safe frontmatter, and $ARGUMENTS[N] substitution', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-ws-compat-'));
+  const mainRepo = join(dir, 'main-repo');
+  const worktree = join(dir, 'worktree');
+  const homeDir = join(dir, 'home');
+  const sdkDir = join(dir, 'sdk');
+  const outside = join(dir, 'outside');
+  await mkdir(join(mainRepo, '.claude', 'skills', 'deploy'), { recursive: true });
+  await mkdir(join(mainRepo, '.claude', 'commands'), { recursive: true });
+  await mkdir(worktree, { recursive: true });
+  await mkdir(join(homeDir, '.claude', 'commands'), { recursive: true });
+  await mkdir(sdkDir, { recursive: true });
+  await mkdir(outside, { recursive: true });
+
+  await writeFile(
+    join(mainRepo, '.claude', 'skills', 'deploy', 'SKILL.md'),
+    `---\nname: deploy\ndescription: Deploy skill\nwhen_to_use: When shipping to production\nargument-hint: "[env] [tag]"\npaths:\n  - "deploy/**"\nallowed-tools: Bash\n---\nDeploy to $0 ($ARGUMENTS[1]) extra=$4 all=$ARGUMENTS\n`,
+  );
+  // Same-name command must lose to skill
+  await writeFile(
+    join(mainRepo, '.claude', 'commands', 'deploy.md'),
+    `---\ndescription: Shadowed command\n---\nShould not win\n`,
+  );
+  // Standalone command must load, ignore frontmatter name/paths, and not leak sibling files when mounted
+  await writeFile(
+    join(mainRepo, '.claude', 'commands', 'release.md'),
+    `---\nname: ignored-name\ndescription: Release checklist\nargument-hint: "[version]"\npaths: "src/**"\n---\nRun release for $ARGUMENTS\n`,
+  );
+  await writeFile(join(outside, 'evil.md'), '---\ndescription: Evil\n---\nevil');
+  await symlink(join(outside, 'evil.md'), join(mainRepo, '.claude', 'commands', 'evil.md'));
+  await writeFile(
+    join(homeDir, '.claude', 'commands', 'host-cmd.md'),
+    `---\ndescription: Host command\n---\nHost command body\n`,
+  );
+
+  const store = new Store(join(dir, 'data'));
+  try {
+    // Worktree without .claude/skills falls back to mainRepo
+    const found = discoverWorkspaceSkills(worktree, mainRepo);
+    const bySlug = new Map(found.map((s) => [s.slug, s]));
+    assert.equal(bySlug.get('deploy')?.description, 'Deploy skill');
+    assert.equal(bySlug.get('deploy')?.whenToUse, 'When shipping to production');
+    assert.equal(bySlug.get('deploy')?.argumentHint, '[env] [tag]');
+    assert.deepEqual(bySlug.get('deploy')?.paths, ['deploy/**']);
+    assert.equal(bySlug.get('release')?.name, 'release');
+    assert.equal(bySlug.get('release')?.paths, undefined);
+    assert.equal(bySlug.get('release')?.argumentHint, '[version]');
+    assert.equal(bySlug.get('release')?.singleFile, true);
+    assert.equal(bySlug.has('evil'), false);
+
+    // Host .claude/commands discovery
+    const hostSkills = discoverHostSkills(homeDir);
+    assert.ok(hostSkills.some((s) => s.slug === 'host-cmd' && s.singleFile));
+
+    // Mounting preserves safe frontmatter (when_to_use, argument-hint, paths), strips allowed-tools, and skips sibling files for singleFile commands
+    const roots = await mountLocalRunSkills(
+      sdkDir,
+      found.map((skill) => ({
+        id: skill.id,
+        kind: 'skill' as const,
+        name: skill.name,
+        version: skill.version,
+        source: 'workspace' as const,
+        description: skill.description,
+        text: skill.text,
+        local: skill,
+      })),
+      false,
+    );
+    const mountedDeploy = await readFile(join(roots[0]!, 'skills', 'deploy', 'SKILL.md'), 'utf8');
+    assert.ok(mountedDeploy.includes('when_to_use: "When shipping to production"'));
+    assert.ok(mountedDeploy.includes('argument-hint: "[env] [tag]"'));
+    assert.ok(mountedDeploy.includes('paths: ["deploy/**"]'));
+    assert.ok(!mountedDeploy.includes('allowed-tools'));
+    await assert.rejects(stat(join(roots[0]!, 'skills', 'release', 'deploy.md')), {
+      code: 'ENOENT',
+    });
+
+    // Inheritance exposes argumentHint and substitutes $ARGUMENTS[N] + $4
+    const inheritance = new SkillInheritance(store.skillInheritance, homeDir);
+    const snapshot = inheritance.snapshot(
+      { projectPath: worktree, fallbackProjectPath: mainRepo, native: false },
+      true,
+    );
+    const deployItem = snapshot.view.items.find((item) => item.name === 'deploy');
+    assert.equal(deployItem?.argumentHint, '[env] [tag]');
+    const { local } = resolveSkillSelections(snapshot, [
+      { id: deployItem!.id, version: deployItem!.version },
+    ]);
+    const scoped = applySkillScope(
+      snapshot,
+      { prompt: '/deploy prod v1.2 a b fifth', used: [], mcp: [] },
+      [],
+      local,
+      '/deploy prod v1.2 a b fifth',
+      undefined,
+      deployItem!.id,
+    );
+    assert.ok(scoped.prompt.includes('Deploy to prod (v1.2) extra=fifth all=prod v1.2 a b fifth'));
+  } finally {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

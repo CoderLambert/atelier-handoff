@@ -32,6 +32,7 @@ import type { Store } from '#server/store.js';
 export type SkillContext = {
   projectId?: string;
   projectPath?: string;
+  fallbackProjectPath?: string;
   sessionId?: string;
   native: boolean;
   installed?: Extension[];
@@ -45,12 +46,21 @@ export class SkillInheritance {
   ) {}
 
   snapshot(context: SkillContext, forRun = false) {
-    const { projectId, projectPath, sessionId, native, installed = [], boundAuto } = context;
+    const {
+      projectId,
+      projectPath,
+      fallbackProjectPath,
+      sessionId,
+      native,
+      installed = [],
+      boundAuto,
+    } = context;
     const enabled = this.policy.readGlobal();
     const projectMode = projectId ? this.policy.projectMode(projectId) : 'follow';
     const globalModes = this.policy.hostModes();
     const overrides = sessionId ? this.policy.sessionModes(sessionId) : undefined;
-    const workspace = !boundAuto && projectPath ? discoverWorkspaceSkills(projectPath) : [];
+    const workspace =
+      !boundAuto && projectPath ? discoverWorkspaceSkills(projectPath, fallbackProjectPath) : [];
     const host =
       !boundAuto && (!forRun || (native && enabled && projectMode === 'follow'))
         ? discoverHostSkills(this.home)
@@ -80,6 +90,7 @@ export class SkillInheritance {
         id: skill.id,
         name: skill.name,
         description: skill.description || meta.description,
+        ...(meta.argumentHint ? { argumentHint: meta.argumentHint } : {}),
         version: skill.version,
         source: 'atelier',
         library: isGlobalSkill(skill) ? 'global' : 'legacy',
@@ -89,13 +100,23 @@ export class SkillInheritance {
         ...effective(mode, overrides?.get(skill.id), mode === 'off' ? 'disabled' : undefined),
       });
     }
-    for (const { id, source, name, description, version, auto, manual } of workspace) {
+    for (const {
+      id,
+      source,
+      name,
+      description,
+      argumentHint,
+      version,
+      auto,
+      manual,
+    } of workspace) {
       const mode: SkillInheritanceItem['mode'] = auto ? 'auto' : manual ? 'manual' : 'off';
       const unavailable = mode === 'off' ? 'disabled' : undefined;
       items.push({
         id,
         name,
         description,
+        ...(argumentHint ? { argumentHint } : {}),
         version,
         source,
         mode,
@@ -108,7 +129,7 @@ export class SkillInheritance {
         ),
       });
     }
-    for (const { id, source, name, description, version, auto, manual } of host) {
+    for (const { id, source, name, description, argumentHint, version, auto, manual } of host) {
       const mode = globalModes.get(id) ?? 'off';
       const unavailable = !enabled
         ? 'global-off'
@@ -123,6 +144,7 @@ export class SkillInheritance {
         id,
         name,
         description,
+        ...(argumentHint ? { argumentHint } : {}),
         version,
         source,
         mode,
@@ -265,10 +287,14 @@ export function applySkillScope(
     }
     const label = `Skill ${skill.source}-skills:${skill.slug}`;
     const body = skill.text.replaceAll('${CLAUDE_SKILL_DIR}', () => skill.directory);
-    const text = body.replace(/\$ARGUMENTS|\$0|\$1|\$2|\$3/gu, (match) => {
-      if (match === '$ARGUMENTS') return args;
-      return args.split(/\s+/u)[Number(match.slice(1))] ?? '';
-    });
+    const tokens = args ? args.split(/\s+/u) : [];
+    const text = body.replace(
+      /\$ARGUMENTS\[(\d+)\]|\$ARGUMENTS|\$(\d+)/gu,
+      (match, bracketIndex: string | undefined, positionalIndex: string | undefined) => {
+        if (match === '$ARGUMENTS') return args;
+        return tokens[Number(bracketIndex ?? positionalIndex)] ?? '';
+      },
+    );
     return `${label}（附属文件目录：${skill.directory}）：\n${text}`;
   });
   const used = [...bundle.used, ...local.map(localReference)];

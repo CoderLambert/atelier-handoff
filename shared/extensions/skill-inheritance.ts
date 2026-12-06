@@ -14,6 +14,7 @@ export const skillInheritanceItemSchema = z.object({
   id,
   name: z.string(),
   description: z.string(),
+  argumentHint: z.string().optional(),
   version: z.number().int().positive(),
   source: skillInheritanceSourceSchema,
   library: z.enum(['global', 'legacy']).optional(),

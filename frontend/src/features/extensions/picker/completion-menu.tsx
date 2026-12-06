@@ -254,7 +254,12 @@ export function PickerCompletionMenu({
                     <>
                       <span className="ext-slash-title">
                         <strong>{row.item.name}</strong>
-                        <code>{row.label}</code>
+                        <code>
+                          {row.label}
+                          {'argumentHint' in row.item && row.item.argumentHint
+                            ? ` ${row.item.argumentHint}`
+                            : ''}
+                        </code>
                       </span>
                       {row.skillSource && 'effective' in row.item && (
                         <small className="ext-slash-source">

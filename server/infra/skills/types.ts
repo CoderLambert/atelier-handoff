@@ -16,6 +16,10 @@ export type LocalSkill = Pick<
   slug: string;
   document: string;
   text: string;
+  whenToUse?: string;
+  argumentHint?: string;
+  paths?: string | string[];
+  singleFile?: boolean;
 };
 
 export type PublicEntryWithPackage = SharedPublicEntry & { package?: SkillPackage };

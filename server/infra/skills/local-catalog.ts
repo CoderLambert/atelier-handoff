@@ -1,7 +1,7 @@
 /**
- * @file 发现本机用户目录与项目工作区中的 Claude Skills。
- * @implementation 扫描本机和项目 .claude/skills 目录，校验路径边界并有界读取，生成稳定标识、内容版本与命令注入标记。
- * @updated 2026-12-06T09:50:00-06:00
+ * @file 发现本机用户目录与项目工作区中的 Claude Skills 与旧版 Commands。
+ * @implementation 扫描本机和项目 .claude/skills 与 .claude/commands（支持 worktree 回退主仓、同名 Skill 优先），校验路径边界并有界读取。
+ * @updated 2026-12-06T10:05:00-06:00
  */
 import { createHash } from 'node:crypto';
 import {
@@ -69,9 +69,11 @@ function localSkill(
   directory: string,
   path: string,
   document: string,
+  singleFile = false,
 ): LocalSkill {
   const metadata = inspectMarkdown(document, undefined, true);
-  const name = metadata.name && skillName.test(metadata.name) ? metadata.name : slug;
+  // Official Claude Code spec: .claude/commands/*.md ignores frontmatter `name` and `paths`.
+  const name = !singleFile && metadata.name && skillName.test(metadata.name) ? metadata.name : slug;
   const valid =
     Boolean(metadata.text) &&
     metadata.compatibility !== extensionDiagnosticMessages.invalidFrontmatter &&
@@ -86,28 +88,54 @@ function localSkill(
     document,
     description: metadata.description,
     text: metadata.text,
+    ...(metadata.whenToUse ? { whenToUse: metadata.whenToUse } : {}),
+    ...(metadata.argumentHint ? { argumentHint: metadata.argumentHint } : {}),
+    ...(!singleFile && metadata.paths ? { paths: metadata.paths } : {}),
+    ...(singleFile ? { singleFile: true } : {}),
     auto: valid && metadata.modelInvocable,
     manual: valid && metadata.userInvocable,
   };
 }
 
-export function discoverHostSkills(root = homedir()) {
-  const catalog = join(root, '.claude', 'skills');
-  let names: string[];
+function readDirectoryEntries(path: string, allowMissing = true): string[] {
   try {
-    names = readdirSync(catalog)
-      .filter((name) => skillName.test(name))
-      .sort();
+    return readdirSync(path).sort();
   } catch (error) {
     if (
-      error instanceof Error &&
-      'code' in error &&
-      ['ENOENT', 'ENOTDIR'].includes(String(error.code))
+      allowMissing ||
+      (error instanceof Error &&
+        'code' in error &&
+        ['ENOENT', 'ENOTDIR'].includes(String(error.code)))
     )
       return [];
     throw error;
   }
-  return names.flatMap((slug): LocalSkill[] => {
+}
+
+function discoverHostCommands(root: string, seenSlugs: ReadonlySet<string>): LocalSkill[] {
+  const commandsDir = join(root, '.claude', 'commands');
+  return readDirectoryEntries(commandsDir, true).flatMap((entry): LocalSkill[] => {
+    if (!entry.endsWith('.md')) return [];
+    const slug = entry.slice(0, -3);
+    if (!skillName.test(slug) || seenSlugs.has(slug)) return [];
+    const path = join(commandsDir, entry);
+    try {
+      const resolved = realpathSync(path);
+      const document = skillDocument(resolved);
+      if (!document) return [];
+      return [
+        localSkill('host', root, slug, realpathSync(dirname(path)), resolved, document, true),
+      ];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export function discoverHostSkills(root = homedir()) {
+  const catalog = join(root, '.claude', 'skills');
+  const names = readDirectoryEntries(catalog, false).filter((name) => skillName.test(name));
+  const skills = names.flatMap((slug): LocalSkill[] => {
     const path = join(catalog, slug, 'SKILL.md');
     try {
       const resolved = realpathSync(path);
@@ -119,37 +147,79 @@ export function discoverHostSkills(root = homedir()) {
       return [];
     }
   });
+  const seenSlugs = new Set(skills.map(({ slug }) => slug));
+  return [...skills, ...discoverHostCommands(root, seenSlugs)];
 }
 
-export function discoverWorkspaceSkills(projectPath: string): LocalSkill[] {
-  let rootReal: string;
-  let catalogReal: string;
-  try {
-    rootReal = realpathSync(projectPath);
-    catalogReal = realpathSync(join(projectPath, '.claude', 'skills'));
-  } catch {
-    return [];
-  }
-  if (!isInsideRoot(rootReal, catalogReal)) return [];
-  let names: string[];
-  try {
-    names = readdirSync(catalogReal)
-      .filter((name) => skillName.test(name))
-      .sort();
-  } catch {
-    return [];
-  }
-  return names.flatMap((slug): LocalSkill[] => {
-    const path = join(catalogReal, slug, 'SKILL.md');
+function resolveWorkspaceCatalog(
+  projectPath: string,
+  subpath: readonly [string, string],
+  fallbackProjectPath?: string,
+): { rootReal: string; catalogReal: string } | undefined {
+  for (const candidate of fallbackProjectPath && fallbackProjectPath !== projectPath
+    ? [projectPath, fallbackProjectPath]
+    : [projectPath]) {
     try {
-      const dirReal = realpathSync(dirname(path));
-      const fileReal = realpathSync(path);
-      if (!isInsideRoot(rootReal, dirReal) || !isInsideRoot(rootReal, fileReal)) return [];
-      const document = skillDocument(fileReal);
-      if (!document) return [];
-      return [localSkill('workspace', rootReal, slug, dirReal, fileReal, document)];
+      const rootReal = realpathSync(candidate);
+      const catalogReal = realpathSync(join(candidate, ...subpath));
+      if (isInsideRoot(rootReal, catalogReal)) return { rootReal, catalogReal };
     } catch {
-      return [];
+      // Missing or unreadable directory; fall through to fallback checkout if any.
     }
-  });
+  }
+  return undefined;
+}
+
+export function discoverWorkspaceSkills(
+  projectPath: string,
+  fallbackProjectPath?: string,
+): LocalSkill[] {
+  const skills: LocalSkill[] = [];
+  const skillsLocation = resolveWorkspaceCatalog(
+    projectPath,
+    ['.claude', 'skills'],
+    fallbackProjectPath,
+  );
+  if (skillsLocation) {
+    const { rootReal, catalogReal } = skillsLocation;
+    const names = readDirectoryEntries(catalogReal, true).filter((name) => skillName.test(name));
+    for (const slug of names) {
+      const path = join(catalogReal, slug, 'SKILL.md');
+      try {
+        const dirReal = realpathSync(dirname(path));
+        const fileReal = realpathSync(path);
+        if (!isInsideRoot(rootReal, dirReal) || !isInsideRoot(rootReal, fileReal)) continue;
+        const document = skillDocument(fileReal);
+        if (!document) continue;
+        skills.push(localSkill('workspace', rootReal, slug, dirReal, fileReal, document));
+      } catch {
+        // Skip unreadable or broken skill targets.
+      }
+    }
+  }
+  const seenSlugs = new Set(skills.map(({ slug }) => slug));
+  const commandsLocation = resolveWorkspaceCatalog(
+    projectPath,
+    ['.claude', 'commands'],
+    fallbackProjectPath,
+  );
+  if (commandsLocation) {
+    const { rootReal, catalogReal } = commandsLocation;
+    for (const entry of readDirectoryEntries(catalogReal, true)) {
+      if (!entry.endsWith('.md')) continue;
+      const slug = entry.slice(0, -3);
+      if (!skillName.test(slug) || seenSlugs.has(slug)) continue;
+      const path = join(catalogReal, entry);
+      try {
+        const fileReal = realpathSync(path);
+        if (!isInsideRoot(rootReal, fileReal)) continue;
+        const document = skillDocument(fileReal);
+        if (!document) continue;
+        skills.push(localSkill('workspace', rootReal, slug, catalogReal, fileReal, document, true));
+      } catch {
+        // Skip unreadable or broken command targets.
+      }
+    }
+  }
+  return skills;
 }
