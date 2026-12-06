@@ -5,13 +5,7 @@
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
-import { commandsAvailable, runCommand } from '#server/infra/tools/commands.js';
-import {
-  applyText,
-  readProjectText,
-  resolveProjectPath,
-  MAX_TEXT,
-} from '#server/infra/attachments/files.js';
+import { applyText, readProjectText } from '#server/infra/attachments/files.js';
 import { gatewaySearchArgs, searchGateway } from '#server/modules/gateway/index.js';
 import { fetchPublicWebPage, webFetchArgs } from '#server/infra/tools/web-fetch.js';
 import { canReadToolOutput } from '#server/infra/tools/output-context.js';
@@ -184,69 +178,6 @@ export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolReg
   if (!native && run.mode === 'edit' && allowed('write'))
     mcpTools.push(
       custom(
-        'write_file',
-        'Create or replace a UTF-8 project file. The user must approve the exact before/after contents before execution. Do not retry a denied operation.',
-        { path, content: z.string().max(MAX_TEXT), reason },
-        async (args, id) => {
-          await resolveProjectPath(workingDirectory, args.path, { create: true });
-          let before: string | null = null;
-          try {
-            before = await readProjectText(workingDirectory, args.path);
-          } catch (error) {
-            if (!(error instanceof AppError) || error.code !== 'FILE_UNAVAILABLE') throw error;
-          }
-          await approve(
-            {
-              toolCallId: id,
-              kind: 'write',
-              path: args.path,
-              before,
-              after: args.content,
-              reason: args.reason,
-            },
-            toolSignal(),
-          );
-          const hash = await writeProject(() =>
-            applyText(
-              workingDirectory,
-              args.path,
-              before,
-              args.content,
-              toolSignal(),
-              verifyCurrent,
-            ),
-          );
-          return { path: args.path, fingerprint: hash, applied: true };
-        },
-      ),
-      custom(
-        'edit_file',
-        'Replace an exact unique string in an existing project file. Read the file first. The run approval policy applies to the precise diff and baseline; changed files require a new operation.',
-        {
-          path,
-          oldText: z.string().min(1).max(MAX_TEXT),
-          newText: z.string().max(MAX_TEXT),
-          reason,
-        },
-        async (args, id) => {
-          const before = await readProjectText(workingDirectory, args.path);
-          if (before.split(args.oldText).length !== 2)
-            throw new AppError('AMBIGUOUS_EDIT', '待替换文本必须精确且只出现一次。');
-          const after = before.replace(args.oldText, () => args.newText);
-          await approve(
-            { toolCallId: id, kind: 'edit', path: args.path, before, after, reason: args.reason },
-            toolSignal(),
-          );
-          return {
-            path: args.path,
-            fingerprint: await writeProject(() =>
-              applyText(workingDirectory, args.path, before, after, toolSignal(), verifyCurrent),
-            ),
-            applied: true,
-          };
-        },
-      ),
-      custom(
         'delete_file',
         'Delete one existing regular file under the run approval policy. The decision covers the original file contents; directories cannot be deleted.',
         { path, reason },
@@ -273,19 +204,8 @@ export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolReg
 }
 
 export function registerWeatherAndCommand(host: RunMcpToolHost, registration: ToolRegistration) {
-  const { custom, mcpTools, reason } = registration;
-  const {
-    weatherEnabled,
-    native,
-    run,
-    allowed,
-    approve,
-    workingDirectory,
-    toolSignal,
-    verifyCurrent,
-    writeProject,
-    commands,
-  } = host;
+  const { custom, mcpTools } = registration;
+  const { weatherEnabled, toolSignal } = host;
   if (weatherEnabled)
     mcpTools.push(
       custom(
@@ -294,37 +214,6 @@ export function registerWeatherAndCommand(host: RunMcpToolHost, registration: To
         { location: weatherLocation },
         async (args) => lookupWeather(args.location, toolSignal()),
         READ_ONLY_OPEN_WORLD_ANNOTATIONS,
-      ),
-    );
-  if (!native && run.mode === 'edit' && allowed('command') && commandsAvailable())
-    mcpTools.push(
-      custom(
-        'run_command',
-        'Run one approved shell command in an isolated Linux workspace. No network, host home, or background execution. Node is on PATH. The project is mounted at /workspace. Timeout 60 seconds.',
-        { command: z.string().min(1).max(4000), reason },
-        async (args, id) => {
-          await approve(
-            {
-              toolCallId: id,
-              kind: 'command',
-              command: args.command,
-              reason: `${args.reason}（隔离目录 /workspace，无网络，最长 60 秒）`,
-            },
-            toolSignal(),
-          );
-          const work = writeProject(() =>
-            runCommand(workingDirectory, args.command, toolSignal(), verifyCurrent),
-          );
-          commands.add(work);
-          try {
-            const result = await work;
-            if (result.code !== 0)
-              throw new AppError('COMMAND_FAILED', `命令退出 ${result.code}\n${result.output}`);
-            return result;
-          } finally {
-            commands.delete(work);
-          }
-        },
       ),
     );
 }

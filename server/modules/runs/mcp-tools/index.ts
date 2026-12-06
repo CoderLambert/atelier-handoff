@@ -196,7 +196,7 @@ export function buildPlanEditTools(host: RunMcpToolHost) {
   };
   registerBuiltinTools(guarded, registration);
   registerWeatherAndCommand(guarded, registration);
-  const operations = new Set(['write_file', 'edit_file', 'delete_file', 'run_command']);
+  const operations = new Set(['delete_file']);
   const tools = registration.mcpTools.filter(({ name }) => operations.has(name));
   keepMcpInputs(mcpInputs, tools, planEditServerName);
   return {

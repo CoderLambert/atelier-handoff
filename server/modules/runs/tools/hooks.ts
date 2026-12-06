@@ -35,6 +35,7 @@ import type { LiveTurnCoordinator } from '../sdk/turn-coordinator.js';
 import type { PlanProposalSdk } from '../plan/proposal-sdk.js';
 import type { ParseMcpInput } from '../mcp-tools/types.js';
 import type { RunTranscriptLedger } from '../run-transcript-ledger.js';
+import { validateControlledWriteInput } from '../sdk/controlled-approval.js';
 import type { ToolInvocationGate } from './invocation-gate.js';
 
 export interface RunToolHooksDeps {
@@ -62,6 +63,7 @@ export interface RunToolHooksDeps {
   toolGate: ToolInvocationGate;
   mcpInputs: ReadonlyMap<string, ParseMcpInput>;
   proposal?: PlanProposalSdk;
+  isLivePlanEditing?: () => boolean;
   exploreTools: string[];
   workerTools: string[];
   pagedOutputIds: Set<string>;
@@ -120,6 +122,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     toolGate,
     mcpInputs,
     proposal,
+    isLivePlanEditing,
     exploreTools,
     workerTools,
     pagedOutputIds,
@@ -141,7 +144,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
 
   const preTool: HookCallback = async (event) => {
     const decision = (
-      permissionDecision: 'allow' | 'deny',
+      permissionDecision: 'allow' | 'deny' | 'ask',
       permissionDecisionReason: string,
       updatedInput?: Record<string, unknown>,
     ) => ({
@@ -161,7 +164,12 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         .record(z.string(), z.unknown())
         .parse(event.tool_input);
       // Defer native plan-only tools, without recording their private draft inputs/outputs.
-      if (proposal && (await proposal.deferNative(event, args, sdkSessionId))) return {};
+      if (
+        proposal &&
+        !isLivePlanEditing?.() &&
+        (await proposal.deferNative(event, args, sdkSessionId))
+      )
+        return {};
       const id = appToolId(event.tool_use_id, event.agent_id);
       const actor = event.agent_id ? subagents.actor(event.agent_id) : undefined;
       if (actor) subagents.ensureBranchSignal(actor.id).throwIfAborted();
@@ -215,6 +223,21 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         const skill = typeof args.skill === 'string' ? candidates.get(args.skill) : undefined;
         if (event.agent_id || !skill) throw new Error('该 Skill 不在本轮自动调用名单中。');
         skillCalls.set(id, skill);
+      } else if (event.tool_name === 'Write' || event.tool_name === 'Edit') {
+        if (!native) {
+          const currentRun = store.get('runs', run.id);
+          if (currentRun.mode !== 'edit' || !allowed('write')) throw new Error('工具未开放。');
+          await validateControlledWriteInput(workingDirectory, event.tool_name, args);
+          signal.throwIfAborted();
+        }
+      } else if (event.tool_name === 'Bash') {
+        if (!native) {
+          const currentRun = store.get('runs', run.id);
+          if (currentRun.mode !== 'edit' || !allowed('command')) throw new Error('工具未开放。');
+          if (typeof args.command !== 'string' || !args.command.trim())
+            throw new AppError('INVALID_INPUT', 'Bash 缺少有效的 command 参数。');
+          signal.throwIfAborted();
+        }
       } else if (event.tool_name === 'TaskStop') {
         if (!bash?.authorizesStop(args, actor?.id))
           throw new AppError('BASH_CONTROL_UNAVAILABLE', '任务不属于本轮可停止的 Bash 命令。', 409);
@@ -246,6 +269,12 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
             ),
           }
         : undefined;
+      if (
+        !native &&
+        (event.tool_name === 'Write' || event.tool_name === 'Edit' || event.tool_name === 'Bash')
+      ) {
+        return decision('ask', '受控原生操作，由 canUseTool 按本轮审批策略裁决。');
+      }
       return decision('allow', '受控工具，审批由工作台执行器按本轮设置处理。', updatedInput);
     } catch (error) {
       if (event.hook_event_name === 'PreToolUse' && !signal.aborted) {

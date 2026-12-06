@@ -199,7 +199,7 @@ const promptDefaults = {
 test('initial prompt preserves the controlled edit and readonly mode instructions', () => {
   assert.equal(
     buildInitialPrompt(promptDefaults),
-    '本轮运行模式：受控修改；可通过本轮提供的 atelier 写入/编辑/删除/命令工具请求单次审批。\n\n用户本轮任务：\n请总结',
+    '本轮运行模式：受控修改；Write/Edit/Bash 与 delete_file 操作会按本轮审批策略请求确认。\n\n用户本轮任务：\n请总结',
   );
   assert.equal(
     buildInitialPrompt({ ...promptDefaults, mode: 'readonly', selectedSkill: true }),

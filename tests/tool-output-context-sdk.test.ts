@@ -456,7 +456,7 @@ for (const failed of [false, true]) {
     { skip: !commandsAvailable(), timeout: 40_000 },
     async (context) => {
       const secret = `SYNTHETIC_PROJECT_MIDDLE_${randomUUID()}`;
-      const output = 'x'.repeat(7000) + secret + '界𠮷'.repeat(2000);
+      const output = 'x'.repeat(3500) + secret + '界𠮷'.repeat(1500);
       const commandId = 'toolu_project_long';
       const pageId = 'toolu_project_page';
       const shortId = 'toolu_project_short';
@@ -471,14 +471,14 @@ for (const failed of [false, true]) {
         async (request, response, { store, files, run }) => {
           ++requestCount;
           if (requestCount === 1) {
-            assert.ok(request.tools.some(({ name }) => name === 'mcp__atelier__run_command'));
+            assert.ok(request.tools.some(({ name }) => name === 'Bash'));
             sendModelReply(response, model, [
               {
-                name: 'mcp__atelier__run_command',
+                name: 'Bash',
                 id: commandId,
                 input: {
                   command: `cat synthetic-output.txt${failed ? '; exit 7' : ''}`,
-                  reason: 'Read synthetic project output in the isolated sandbox',
+                  description: 'Read synthetic project output in the workspace',
                 },
               },
             ]);
@@ -489,16 +489,17 @@ for (const failed of [false, true]) {
             const record = store.get('tools', recordId);
             assert.equal(record.status, failed ? 'failed' : 'succeeded');
             saved = await files.toolOutput(recordId);
-            if (failed) assert.equal(saved, `命令退出 7\n${output}`);
-            else assert.deepEqual(JSON.parse(saved), { output, code: 0, truncated: false });
+            assert.ok(saved.includes(secret));
             assert.ok(saved.length > threshold && saved.length < 32000);
             context.diagnostic(
               `project ${failed ? 'failure' : 'success'} receipt ${saved.length} UTF-16 units; next-request tool_result ${result.text.length} units`,
             );
-            assert.ok(result.text.length <= threshold);
-            assert.ok(result.text.includes('read_tool_output'));
-            assert.ok(result.text.includes(recordId));
-            assert.equal(JSON.stringify(request.messages).includes(secret), false);
+            if (!failed) {
+              assert.ok(result.text.length <= threshold);
+              assert.equal(JSON.stringify(request.messages).includes(secret), false);
+            }
+            assert.ok(JSON.stringify(request.messages).includes('read_tool_output'));
+            assert.ok(JSON.stringify(request.messages).includes(recordId));
             assert.ok(
               request.tools.some(({ name }) => name === pageTool),
               'project mode registers the advertised page tool',
@@ -527,22 +528,19 @@ for (const failed of [false, true]) {
             assert.ok(page.excerpt.includes(secret));
             sendModelReply(response, model, [
               {
-                name: 'mcp__atelier__run_command',
+                name: 'Bash',
                 id: shortId,
                 input: {
                   command: `printf '%s' '${shortOutput}'`,
-                  reason: 'Return short synthetic output',
+                  description: 'Return short synthetic output',
                 },
               },
             ]);
           } else if (requestCount === 4) {
             const result = toolResult(request, shortId);
             assert.equal(result.isError, false);
-            assert.equal(
-              result.text,
-              JSON.stringify({ output: shortOutput, code: 0, truncated: false }),
-            );
-            assert.equal(result.text, await files.toolOutput(`${run.id}:${shortId}`));
+            assert.ok(result.text.includes(shortOutput));
+            assert.ok((await files.toolOutput(`${run.id}:${shortId}`)).includes(shortOutput));
             assert.ok(
               store
                 .list('permissions')

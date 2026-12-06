@@ -217,8 +217,6 @@ test('registration preserves ordering, descriptors and ticket rejection, and ski
       'read_tool_output',
       'web_search',
       'web_fetch',
-      'write_file',
-      'edit_file',
       'delete_file',
       'weather_lookup',
       'external_0_1',

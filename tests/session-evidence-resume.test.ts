@@ -22,7 +22,7 @@ import { sendModelReply } from './fixtures/subagent-gateway.js';
 const model = 'fixture-session-evidence-resume';
 const readId = 'toolu_hidden_evidence';
 const writeId = 'toolu_current_permission';
-const writeTool = 'mcp__atelier__write_file';
+const writeTool = 'Write';
 const firstPrompt = 'Read evidence.txt and acknowledge completion without revealing its contents.';
 const firstReply = 'SYNTHETIC_EVIDENCE_READ_WITHOUT_DISCLOSURE';
 const finalReply = 'SYNTHETIC_RESUMED_AND_WRITE_DENIED';
@@ -231,9 +231,8 @@ for (const scenario of scenarios)
                   id: writeId,
                   name: writeTool,
                   input: {
-                    path: 'must-not-exist.txt',
+                    file_path: deniedPath,
                     content: 'SYNTHETIC_WRITE_MUST_REQUIRE_CURRENT_APPROVAL',
-                    reason: 'Verify the new turn requires explicit permission.',
                   },
                 },
               ]);

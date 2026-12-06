@@ -233,7 +233,7 @@ function createLiveSdkReview(
         hookSpecificOutput: {
           hookEventName: 'PostToolBatch',
           additionalContext:
-            '用户已批准当前方案。使用工作台受控工具继续当前任务；每项实际操作仍须单独审批。禁止调用原生 Write/Edit/ExitPlanMode 或用其他工具绕开审批。',
+            '用户已批准当前方案。可使用 Write/Edit 或工作台受控工具继续当前任务；每项实际操作仍须单独审批。禁止再次调用 ExitPlanMode 或用其他工具绕开审批。',
         },
       };
     } catch {
@@ -269,6 +269,11 @@ function createLiveSdkReview(
       clearTimeout(stopWatchdog);
     },
     intentionalStop,
+    get isEditing() {
+      return editing;
+    },
+    verifyEditing,
+
     get failure() {
       return failure ?? (pending ? 'SDK 未完成已批准的规划批次。' : null);
     },

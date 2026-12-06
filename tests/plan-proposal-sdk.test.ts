@@ -383,7 +383,7 @@ async function waitFor<T>(read: () => T | undefined): Promise<T> {
   }
 }
 
-const controlledWrite = 'mcp__atelier_edit__write_file';
+const controlledDelete = 'mcp__atelier_edit__delete_file';
 const editInput = { path: 'sample.txt', content: 'CONTROLLED_CHANGE', reason: 'Fixture write' };
 
 test(
@@ -395,9 +395,12 @@ test(
       ({ round, project, draft, receipts, tools, wire, send, sendWithDelayedClose }) => {
         modelRound = round;
         assert.equal(wire.split('Plan fixture work without implementing it.').length, 2);
-        assert.equal(tools.includes(controlledWrite), round >= 5);
+        assert.equal(tools.includes(controlledDelete), round >= 5);
         if (round === 1)
-          return send(call('Write', 'initial_draft', { file_path: draft, content: originalPlan }));
+          return send(
+            call('Read', 'read_sample', { file_path: join(project, 'sample.txt') }),
+            call('Write', 'initial_draft', { file_path: draft, content: originalPlan }),
+          );
         if (round === 2) return send(call('ExitPlanMode', 'first_review'));
         if (round === 3) {
           assert.equal(receipts.get('toolu_first_review')?.is_error, true);
@@ -411,7 +414,7 @@ test(
               file_path: join(project, 'sample.txt'),
               content: 'FORBIDDEN',
             }),
-            call(controlledWrite, 'parallel_controlled', editInput),
+            call(controlledDelete, 'parallel_controlled', { path: 'sample.txt', reason: 'Nope' }),
           );
         if (round === 5) {
           const receipt = receipts.get('toolu_accepted_review');
@@ -421,10 +424,9 @@ test(
           assert.equal(receipts.get('toolu_parallel_controlled')?.is_error, true);
           assert.match(wire, /每项实际操作仍须单独审批/u);
           return send(
-            call(controlledWrite, 'independent_write', editInput),
-            call('Write', 'late_native_write', {
+            call('Write', 'independent_write', {
               file_path: join(project, 'sample.txt'),
-              content: 'FORBIDDEN',
+              content: editInput.content,
             }),
             call('Bash', 'late_native_command', { command: 'printf FORBIDDEN' }),
           );
@@ -432,8 +434,6 @@ test(
         assert.equal(round, 6);
         const write = receipts.get('toolu_independent_write');
         assert.ok(write && !write.is_error);
-        assert.match(JSON.stringify(write.content), /applied/u);
-        assert.equal(receipts.get('toolu_late_native_write')?.is_error, true);
         assert.equal(receipts.get('toolu_late_native_command')?.is_error, true);
         send('The fixture change is complete.');
       },

@@ -19,7 +19,8 @@ import {
 } from '#server/infra/skills/tool-bindings.js';
 import type { Store } from '#server/store.js';
 import { isCurrentProjectSkill } from '#server/infra/skills/extensions.js';
-import { buildControlledSystemPrompt, formatLocalDate } from './run-environment.js';
+import { controlledPresetSystemPrompt } from '#server/infra/agent/native-harness.js';
+import { buildAssistantSystemPrompt, formatLocalDate } from './run-environment.js';
 
 export interface RunExecutionContext {
   runScope: RunScope;
@@ -48,15 +49,16 @@ export function systemPromptForRun(opts: {
   assistant: boolean;
 }): NonNullable<Options['systemPrompt']> {
   if (opts.workspaceFree) return workspaceFreeSystemPrompt(opts.workspaceFreeToolPolicy);
+  if (opts.assistant) return buildAssistantSystemPrompt();
   const approvalInstruction = opts.automaticApproval
     ? '本轮已启用全工具自动化，应用会自动裁决本轮已授权工具的审批；跨项目 MCP 调用仍需逐次人工审批。按工具返回结果继续任务。'
     : '本轮按工具操作需要逐次审批。';
-  return buildControlledSystemPrompt(
+  return controlledPresetSystemPrompt({
+    today: formatLocalDate(),
     approvalInstruction,
-    opts.delegate,
-    opts.planGuidance,
-    opts.assistant,
-  );
+    delegate: opts.delegate,
+    planGuidance: opts.planGuidance,
+  });
 }
 
 export function workspaceFreeSystemPrompt(

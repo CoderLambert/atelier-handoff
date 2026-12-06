@@ -56,6 +56,44 @@ export function createRunHarnessProgress(
   };
 }
 
+export function createToolFeedbackCollector(deps: {
+  progress: HarnessProgress;
+  notices: Map<string, ProgressSignal>;
+  reconcile: Set<string>;
+  onFeedback: (payload: {
+    kind: 'feedback';
+    summary: string;
+    signalId: string;
+    actorId: string;
+    toolCallId: string;
+    repeatCount: number;
+    elapsedMs: number;
+  }) => void;
+}): (id: string) => string | undefined {
+  const { progress, notices, reconcile, onFeedback } = deps;
+  return (id) => {
+    const notice = notices.get(id);
+    const needsRecheck = reconcile.delete(id);
+    notices.delete(id);
+    const messages: string[] = [];
+    if (needsRecheck)
+      messages.push('此操作的副作用待核对。请先读取目标的实际状态或已有回执，再决定下一步。');
+    if (notice && progress.takeFeedback(notice)) {
+      onFeedback({
+        kind: 'feedback',
+        summary: `停滞提示已加入工具回执。${notice.message}`,
+        signalId: notice.id,
+        actorId: notice.actorId,
+        toolCallId: id,
+        repeatCount: notice.repeatCount,
+        elapsedMs: notice.elapsedMs,
+      });
+      messages.push(notice.message);
+    }
+    return messages.length ? messages.join('\n') : undefined;
+  };
+}
+
 export interface HarnessProgressOptions {
   mode?: ProgressMode;
   minRepeatCount?: number;

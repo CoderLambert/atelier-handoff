@@ -273,6 +273,7 @@ export class PlanProposalSdk {
     verifyDispatch,
     onSaved,
     review,
+    onLiveEdit,
   }: {
     mcpInputs: ReadonlyMap<string, ParseMcpInput>;
     matches: (
@@ -288,19 +289,36 @@ export class PlanProposalSdk {
       toolUseId: string,
       signal: AbortSignal,
     ) => ReturnType<CanUseTool>;
+    onLiveEdit?: { isEditing: () => boolean; verifyEditing: () => void; canUseTool: CanUseTool };
   }): CanUseTool {
     return async (tool, input, options) => {
       const { agentID, signal, toolUseID, mcpServer } = options;
       const denied = { behavior: 'deny' as const, message: '此工具未获规划权限。' };
       if (agentID || this.savedExit || signal.aborted) return denied;
       const parse = mcpInputs.get(tool);
-      if (parse && mcpServer?.source === 'sdk' && mcpServer.name === 'atelier') {
+      if (
+        parse &&
+        mcpServer?.source === 'sdk' &&
+        (mcpServer.name === 'atelier' ||
+          (onLiveEdit?.isEditing() && mcpServer.name === 'atelier_edit'))
+      ) {
         // In plan mode a PreToolUse allow alone cannot authorize ticketed MCP.
         try {
           const { atelierTicket, ...args } = input;
+          if (mcpServer.name === 'atelier_edit') onLiveEdit?.verifyEditing();
           await verifyDispatch();
           if (!signal.aborted && matches(atelierTicket, tool, parse(args), toolUseID))
             return { behavior: 'allow' };
+        } catch {
+          return denied;
+        }
+      }
+      if (onLiveEdit?.isEditing() && (tool === 'Write' || tool === 'Edit' || tool === 'Bash')) {
+        try {
+          onLiveEdit.verifyEditing();
+          const result = await onLiveEdit.canUseTool(tool, input, options);
+          if (result?.behavior === 'allow') onLiveEdit.verifyEditing();
+          return result;
         } catch {
           return denied;
         }

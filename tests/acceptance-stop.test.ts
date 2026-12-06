@@ -249,9 +249,9 @@ test('automatically approved edits are blocked while the question is unanswered'
       ],
       [
         {
-          name: 'mcp__atelier__write_file',
+          name: 'Write',
           id: 'toolu_unconfirmed_write',
-          input: { path: 'guessed.txt', content: 'B', reason: 'Write the selected status' },
+          input: { file_path: 'guessed.txt', content: 'B' },
         },
       ],
       '等待确认。',

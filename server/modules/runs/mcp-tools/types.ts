@@ -97,7 +97,7 @@ export interface RunMcpToolHost {
   branchSignal(subagentId: string): AbortSignal | undefined;
   toolContext: Pick<AsyncLocalStorage<AbortSignal>, 'run'>;
   toolWork: Pick<Map<Promise<unknown>, string | undefined>, 'set' | 'delete'>;
-  commands: Pick<Set<Promise<unknown>>, 'add' | 'delete'>;
+  commands?: Pick<Set<Promise<unknown>>, 'add' | 'delete'>;
   sendInsertion(): void;
   claimTool(
     ticket: unknown,

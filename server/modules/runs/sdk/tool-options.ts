@@ -12,6 +12,8 @@ interface SdkTools {
   read: boolean;
   glob?: boolean;
   search?: boolean;
+  write?: boolean;
+  command?: boolean;
   workspaceFree?: boolean;
   delegate: boolean;
   exploreTools: string[];
@@ -20,6 +22,7 @@ interface SdkTools {
   plugins: Options['plugins'];
   mcpServers: Options['mcpServers'];
   planning: { enabledNativeTools: string[]; disabledNativeTools: string[] };
+  canUseTool?: CanUseTool;
   proposalPermission?: CanUseTool;
 }
 
@@ -28,6 +31,8 @@ export function buildRunSdkToolOptions({
   read,
   glob = read,
   search = read,
+  write = false,
+  command = false,
   workspaceFree = false,
   delegate,
   exploreTools,
@@ -36,6 +41,7 @@ export function buildRunSdkToolOptions({
   plugins,
   mcpServers,
   planning,
+  canUseTool,
   proposalPermission,
 }: SdkTools): Options {
   const base: Options = {
@@ -100,7 +106,13 @@ export function buildRunSdkToolOptions({
     tools: [
       ...(native
         ? nativeWorkTools
-        : [...(read ? ['Read'] : []), ...(glob ? ['Glob'] : []), ...(search ? ['Grep'] : [])]),
+        : [
+            ...(read ? ['Read'] : []),
+            ...(glob ? ['Glob'] : []),
+            ...(search ? ['Grep'] : []),
+            ...(write ? ['Write', 'Edit'] : []),
+            ...(command ? ['Bash', 'TaskStop'] : []),
+          ]),
       ...planning.enabledNativeTools,
       ...(native || skills.length ? ['Skill'] : []),
       ...(delegate ? ['Agent'] : []),
@@ -133,17 +145,26 @@ export function buildRunSdkToolOptions({
       : {}),
     skills,
     disallowedTools: [
-      ...(native ? [] : ['Bash', 'TaskStop', 'Write', 'Edit', 'NotebookEdit', 'WebFetch']),
+      ...(native
+        ? []
+        : [
+            ...(write ? [] : ['Write', 'Edit']),
+            ...(command ? [] : ['Bash', 'TaskStop']),
+            'NotebookEdit',
+            'WebFetch',
+          ]),
       ...(delegate ? [] : ['Agent', 'Task']),
       ...planning.disabledNativeTools,
       'WebSearch',
     ],
     plugins,
     permissionMode: 'default',
-    canUseTool: async (_toolName, input) =>
-      native
-        ? { behavior: 'allow', updatedInput: input }
-        : { behavior: 'deny', message: '请使用工作台提供的受控工具。' },
+    canUseTool:
+      canUseTool ??
+      (async (_toolName, input) =>
+        native
+          ? { behavior: 'allow', updatedInput: input }
+          : { behavior: 'deny', message: '请使用工作台提供的受控工具。' }),
     persistSession: true,
   };
 }
@@ -152,12 +173,16 @@ export function buildSubagentToolLists({
   native,
   canRead,
   canSearch,
+  canWrite = false,
+  canCommand = false,
   hasAttachments,
   mcpInputs,
 }: {
   native: boolean;
   canRead: boolean;
   canSearch: boolean;
+  canWrite?: boolean;
+  canCommand?: boolean;
   hasAttachments: boolean;
   mcpInputs: ReadonlyMap<string, unknown>;
 }) {
@@ -172,8 +197,10 @@ export function buildSubagentToolLists({
   ];
   const workerTools = [
     ...exploreTools,
-    ...(native ? nativeWorkTools.filter((name) => !exploreTools.includes(name)) : []),
-    ...local(['write_file', 'edit_file', 'delete_file', 'run_command']),
+    ...(native
+      ? nativeWorkTools.filter((name) => !exploreTools.includes(name))
+      : [...(canWrite ? ['Write', 'Edit'] : []), ...(canCommand ? ['Bash', 'TaskStop'] : [])]),
+    ...local(['delete_file']),
   ];
   return { exploreTools, workerTools };
 }

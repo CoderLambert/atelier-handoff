@@ -49,30 +49,31 @@ for (const scenario of ['approve', 'stop-all', 'stop-one'] as const) {
             ? children.find((value) => text.includes(value))
             : undefined;
           if (child) {
+            assert.ok(request.tools.some(({ name }: { name: string }) => name === 'Edit'));
             assert.ok(
-              request.tools.some(
-                ({ name }: { name: string }) => name === 'mcp__atelier__edit_file',
-              ),
-            );
-            assert.ok(
-              !request.tools.some(({ name }: { name: string }) =>
-                ['Agent', 'Task', 'Bash', 'Write'].includes(name),
-              ),
+              !request.tools.some(({ name }: { name: string }) => ['Agent', 'Task'].includes(name)),
             );
             if (text.includes(`toolu_${child}`)) {
               sendModelReply(res, model, `REPORT_${child}`);
-            } else {
+            } else if (text.includes(`toolu_read_${child}`)) {
               childRequests.push(child);
               sendModelReply(res, model, [
                 {
-                  name: 'mcp__atelier__edit_file',
+                  name: 'Edit',
                   id: `toolu_${child}`,
                   input: {
-                    path: 'sample.txt',
-                    oldText: 'old',
-                    newText: 'new',
-                    reason: 'Fixture edit',
+                    file_path: sample,
+                    old_string: 'old',
+                    new_string: 'new',
                   },
+                },
+              ]);
+            } else {
+              sendModelReply(res, model, [
+                {
+                  name: 'Read',
+                  id: `toolu_read_${child}`,
+                  input: { file_path: sample },
                 },
               ]);
             }

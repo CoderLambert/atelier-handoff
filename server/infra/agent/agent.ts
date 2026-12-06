@@ -17,7 +17,11 @@ import { FileRecords } from '../attachments/artifacts.js';
 import { resolveProjectPath } from '../attachments/files.js';
 import { resolveModelTarget } from '#server/modules/providers/resolver.js';
 import { nativeSdkOptions, projectInstructionContext } from './native-harness.js';
-import { createRunHarnessProgress, type ProgressSignal } from './harness-progress.js';
+import {
+  createRunHarnessProgress,
+  createToolFeedbackCollector,
+  type ProgressSignal,
+} from './harness-progress.js';
 import { redactSecrets } from '../tools/secret-redaction.js';
 import { PlanProposalSdk } from '#server/modules/runs/plan/proposal-sdk.js';
 import {
@@ -27,6 +31,7 @@ import {
   type CompactForkTranscript,
   type CompletedTurnAnchor,
 } from './compact-resume.js';
+import { createControlledCanUseTool } from '#server/modules/runs/sdk/controlled-approval.js';
 import {
   buildRunSdkToolOptions,
   buildSubagentToolLists,
@@ -236,8 +241,10 @@ export class AgentRunner implements Runner {
     };
     const planning = createRunPlanning(this.store, run, verifyCurrent);
     const { planGuidance, updatePlan } = planning;
+    let isLivePlanEditing = () => false;
     const allowed = (capability: Parameters<typeof planning.allowed>[0]) =>
       (!proposal ||
+        isLivePlanEditing() ||
         capability === 'read' ||
         capability === 'search' ||
         capability === 'attachments') &&
@@ -269,38 +276,24 @@ export class AgentRunner implements Runner {
       resume;
     const requestTiming = new RequestTiming();
     let connection: AgentRuntimeConnection | undefined;
+    const trackProcessTree =
+      native || (!workspaceFree && !proposal && run.mode === 'edit' && allowed('command'));
     const processOwner = createRunProcessOwner({
-      native,
+      native: trackProcessTree,
       abortController: live.cancellation,
       event: (type, payload) => this.store.event(run.id, session.id, type, payload),
     });
     const { progress, mode } = createRunHarnessProgress(run, native);
     const notices = new Map<string, ProgressSignal>();
     const reconcile = new Set<string>();
-    const feedbackFor = (id: string): string | undefined => {
-      const notice = notices.get(id);
-      const needsRecheck = reconcile.delete(id);
-      notices.delete(id);
-      const messages: string[] = [];
-      if (needsRecheck)
-        messages.push('此操作的副作用待核对。请先读取目标的实际状态或已有回执，再决定下一步。');
-      if (notice && progress.takeFeedback(notice)) {
-        this.store.event(run.id, session.id, 'harness.progress', {
-          kind: 'feedback',
-          summary: `停滞提示已加入工具回执。${notice.message}`,
-          signalId: notice.id,
-          actorId: notice.actorId,
-          toolCallId: id,
-          repeatCount: notice.repeatCount,
-          elapsedMs: notice.elapsedMs,
-        });
-        messages.push(notice.message);
-      }
-      return messages.length ? messages.join('\n') : undefined;
-    };
+    const feedbackFor = createToolFeedbackCollector({
+      progress,
+      notices,
+      reconcile,
+      onFeedback: (payload) => this.store.event(run.id, session.id, 'harness.progress', payload),
+    });
     let failure: string | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const commands = new Set<Promise<unknown>>();
     const toolWork = new Map<Promise<unknown>, string | undefined>();
     const delegate =
       !workspaceFree && !assistant && !proposal && process.env.ATELIER_DISABLE_SUBAGENTS !== '1';
@@ -330,14 +323,15 @@ export class AgentRunner implements Runner {
     const toolGate = new ToolInvocationGate((id) => subagents.isActive(id));
     const writeProject = <T>(effect: () => Promise<T>) =>
       this.writes.run(verifyDispatch, effect, workingDirectory);
-    const bash = native
-      ? new NativeBashTasks(sdkSessionId, (id, execution) => {
-          const record = this.store.get('tools', id);
-          if (record.endedAt) return;
-          this.store.update('tools', id, { bashExecution: execution });
-          this.store.event(run.id, session.id, 'tool.bash_updated', { toolCallId: id });
-        })
-      : undefined;
+    const bash =
+      !workspaceFree && !proposal
+        ? new NativeBashTasks(sdkSessionId, (id, execution) => {
+            const record = this.store.get('tools', id);
+            if (record.endedAt) return;
+            this.store.update('tools', id, { bashExecution: execution });
+            this.store.event(run.id, session.id, 'tool.bash_updated', { toolCallId: id });
+          })
+        : undefined;
     const tasks = new SdkTaskCoordinator(subagents, bash);
     const createAssistant = () =>
       this.store.put('messages', {
@@ -362,7 +356,6 @@ export class AgentRunner implements Runner {
       blockedByLocalWork: () =>
         (!native && subagents.active) ||
         [...toolWork.values()].some((subagentId) => !native || !subagentId) ||
-        commands.size > 0 ||
         this.store.get('runs', run.id).status === 'awaiting_permission',
       onInputCheckpoint: () => this.onInputCheckpoint?.(session.id),
       persistInput: (message) => {
@@ -435,7 +428,6 @@ export class AgentRunner implements Runner {
         branchSignal: (id) => subagents.branchSignal(id),
         toolContext,
         toolWork,
-        commands,
         sendInsertion: () => turn.sendInsertion(),
         claimTool: (ticket, name, args) => toolGate.claim(ticket, name, args),
         finishTool,
@@ -475,12 +467,15 @@ export class AgentRunner implements Runner {
           capability: planning.allowed,
         },
     );
+    if (livePlan) isLivePlanEditing = () => livePlan.isEditing;
     if (bindingGuidance.length)
       this.store.event(run.id, session.id, 'skill.tools_resolved', { entries: bindingGuidance });
     const { exploreTools, workerTools } = buildSubagentToolLists({
       native,
       canRead: allowed('read'),
       canSearch: allowed('search'),
+      canWrite: run.mode === 'edit' && allowed('write'),
+      canCommand: run.mode === 'edit' && allowed('command'),
       hasAttachments: documentPaths.size > 0,
       mcpInputs,
     });
@@ -533,6 +528,7 @@ export class AgentRunner implements Runner {
         toolGate,
         mcpInputs,
         proposal,
+        isLivePlanEditing,
         exploreTools,
         workerTools,
         pagedOutputIds,
@@ -549,6 +545,25 @@ export class AgentRunner implements Runner {
       ledger.startFlushing();
       this.store.update('runs', run.id, { status: 'running', startedAt: now() });
       this.store.event(run.id, run.sessionId, 'run.status_changed', { status: 'running' });
+      const controlledCanUseTool =
+        !native && !workspaceFree
+          ? createControlledCanUseTool({
+              run,
+              workingDirectory,
+              runSignal: signal,
+              permissions: this.permissions,
+              appToolId,
+              branchSignal: (aid) => {
+                const a = subagents.actor(aid);
+                return a ? subagents.branchSignal(a.id) : undefined;
+              },
+              finishTool,
+              cleanError: (e) => this.clean(e),
+              allowed,
+              isEditMode: () => this.store.get('runs', run.id).mode === 'edit',
+              verifyDispatch,
+            })
+          : undefined;
       connection = this.runtimeAdapter.start({
         prompt: run.sideChat ? verifiedSideChatInput(turn.input, verifyCurrent) : turn.input,
         cwd: workingDirectory,
@@ -559,6 +574,8 @@ export class AgentRunner implements Runner {
           read: !workspaceFree && (allowed('read') || documentPaths.size > 0),
           glob: !workspaceFree && allowed('read'),
           search: !workspaceFree && allowed('search'),
+          write: !workspaceFree && run.mode === 'edit' && allowed('write'),
+          command: !workspaceFree && run.mode === 'edit' && allowed('command'),
           workspaceFree,
           delegate,
           exploreTools,
@@ -567,6 +584,7 @@ export class AgentRunner implements Runner {
           plugins: environment.plugins,
           mcpServers,
           planning,
+          canUseTool: controlledCanUseTool,
           proposalPermission: proposal?.canUseTool({
             mcpInputs,
             matches: (ticket, name, args, useId) =>
@@ -574,6 +592,14 @@ export class AgentRunner implements Runner {
             verifyDispatch,
             onSaved: () => turn.onClosing(),
             review: livePlan?.review,
+            onLiveEdit:
+              livePlan && controlledCanUseTool
+                ? {
+                    isEditing: () => livePlan.isEditing,
+                    verifyEditing: livePlan.verifyEditing,
+                    canUseTool: controlledCanUseTool,
+                  }
+                : undefined,
           }),
         }),
         ...(run.config.limitExecution ? { maxTurns: run.config.maxTurns } : {}),
@@ -692,13 +718,7 @@ export class AgentRunner implements Runner {
       turn.onClosing();
       acceptance.close();
       const finalResult = turn.result;
-      if (
-        !finalResult ||
-        commands.size ||
-        toolWork.size ||
-        subagents.active ||
-        bash?.hasDeferredReceipt
-      )
+      if (!finalResult || toolWork.size || subagents.active || bash?.hasDeferredReceipt)
         live.cancellation.abort();
       // Release the queue claim before canceling approvals and flushing the last transcript changes.
       turn.releaseUnconfirmedInput();
@@ -713,7 +733,7 @@ export class AgentRunner implements Runner {
       if (processFailure !== undefined) failure = processFailure;
       const timing = await environment
         .dispose(async (spans) => {
-          await Promise.allSettled([...commands, ...toolWork.keys()]);
+          await Promise.allSettled([...toolWork.keys()]);
           return requestTiming.finish(streamEnded, spans?.requests, spans?.omitted);
         })
         .catch(() => ({ records: [], omitted: 0 }));
@@ -728,7 +748,9 @@ export class AgentRunner implements Runner {
       if (
         !proposal &&
         turn.wasInitialized &&
-        (!finalResult || (native && (live.reason || cleanupUncertain || bash?.hasDeferredReceipt)))
+        (!finalResult ||
+          (trackProcessTree && (live.reason || cleanupUncertain)) ||
+          bash?.hasDeferredReceipt)
       )
         this.store.update('sessions', session.id, {
           sdkCostTotal: undefined,
