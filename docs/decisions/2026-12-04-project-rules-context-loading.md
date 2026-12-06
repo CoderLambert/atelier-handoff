@@ -1,6 +1,6 @@
 # 项目 `.claude/rules/` 上下文加载与执行面隔离对齐方案
 
-> 状态：待实施（设计方案已按独立架构评审修订，建议在新特性分支实现）  
+> 状态：已实施（2026-12-06，落地于 `server/infra/agent/project-rules.ts`、`native-harness.ts`、`hooks.ts` 与 `agent.ts`）  
 > 日期：2026-12-04  
 > 关联决策：[本机 Skill 继承](2026-11-25-skill-inheritance.md)、[内置 RTK Hook](2026-11-26-builtin-rtk-hook.md)、[提案运行与旁问隔离](2026-11-29-agent-plan-and-side-questions.md)
 
@@ -13,6 +13,7 @@
 Atelier 仓库内按 Claude Code 规范维护了一整套 `.claude/rules/*.md`（如全仓常驻的 `repo-structure.md`、`technical-decisions.md`，以及带 `paths:` frontmatter 的 `frontend.md`、`api.md`、`database.md` 等），且 `CLAUDE.md` 与 `AGENTS.md` 均假定这些规则会在会话中自动生效。
 
 但实际排查服务端 SDK 启动链路后发现：
+
 - `server/modules/runs/sdk/tool-options.ts`（第 39 行）显式传入 **`settingSources: []`**，禁用了 Claude Agent SDK 原生的文件系统配置扫描；
 - `server/infra/agent/native-harness.ts` 中的 `projectInstructionContext(root)` **只手动读取并注入了根目录的 `AGENTS.md` 与 `CLAUDE.md`**，未扫描或加载 `.claude/rules/*.md`；且 `server/infra/agent/agent.ts` 仅在 `native` 模式下调用 `projectInstructionContext(workingDirectory)`，受控模式当前注入为空。
 
@@ -21,14 +22,17 @@ Atelier 仓库内按 Claude Code 规范维护了一整套 `.claude/rules/*.md`�
 ### 2. 为什么不能简单把 `settingSources` 改为 `['project']` 或 `['project', 'user']`？
 
 根源在于 Claude Agent SDK 的 `settingSources` 是一个**粗粒度总开关**，把两类性质截然不同的平面捆绑在了一起（[Use Claude Code features in the SDK](https://code.claude.com/docs/en/agent-sdk/claude-code-features)）：
+
 1. **执行面（Execution Plane）**：`.claude/settings.json` 中的 `hooks`（可执行任意 Shell 命令）、`permissions`（`allow`/`deny` 规则）、`env` 覆盖项，以及隐式发现的 `.claude/skills/` 与 MCP 配置。
 2. **上下文面（Context Plane）**：纯文本指令 `CLAUDE.md` 与 `.claude/rules/**/*.md`（全局规则 + `paths:` 条件规则）。
 
 行业内基于 Claude Agent SDK 的应用因此分化为两类架构：
+
 - **薄壳集成型**（如 [VS Code Copilot Claude 会话（microsoft/vscode#324714）](https://github.com/microsoft/vscode/issues/324714)）：应用本身不做 Skill/Hook/权限托管，直接开启 `settingSources: ['user', 'project', 'local']`。
 - **独立工作台型**（如 [OmO Desktop（code-yeongyu/oh-my-openagent#11189）](https://github.com/code-yeongyu/oh-my-openagent/issues/11189)、[HoneyHive 隔离实践](https://www.honeyhive.ai/learn/claude-agent-sdk-framework)）：应用自建扩展继承、权限审批、内置 Hook、记忆或支持多模型后端，**必须默认 `settingSources: []`**。
 
 Atelier 明确属于**独立工作台型**。如果为读取 `.claude/rules/` 而放开 `settingSources: ['project']` / `['project', 'user']`，会直接触发以下已验证风险：
+
 1. **Skill 托管边界被绕过**：本仓库实测 ADR（`2026-11-25-skill-inheritance.md`）已证明，SDK 的 `skills` 名单**仅约束主会话模型调用，不约束斜杠命令与子代理**；且 Atelier 需挂载自身托管的 `plugins`，无法通过 `skills: []` 一刀切屏蔽，社区亦实测隐式 Skills/MCP 会带来 30K+ token 噪音（[anthropics/claude-code#30304](https://github.com/anthropics/claude-code/issues/30304)）。
 2. **`canUseTool` 无法接管前置 `settings.json` 权限**：`canUseTool` 处于六步权限评估的**最后一步**，项目或宿主机 `settings.json` 里的 `allow`/`deny` 会先于 `canUseTool` 短路生效。
 3. **外部 Hooks 与环境变量污染**：SDK 无独立禁用文件系统 Hooks 的开关；第三方仓库或本机 `~/.claude/settings.json` 中的 Hooks 会与内置 RTK `PreToolUse` 冲突（`2026-11-26-builtin-rtk-hook.md`），且 `~/.claude/settings.json` 中的 `env` 会覆盖 `query()` 传入的 `options.env`（[anthropics/claude-agent-sdk-typescript#215](https://github.com/anthropics/claude-agent-sdk-typescript/issues/215)），可能顶掉 Atelier 的 `ANTHROPIC_BASE_URL` 多模型桥接配置；部分版本下 `settingSources: ['project']` 仍会泄露用户级 `~/.claude/CLAUDE.md`（[anthropics/claude-code#45602](https://github.com/anthropics/claude-code/issues/45602)）。
@@ -38,6 +42,7 @@ Atelier 明确属于**独立工作台型**。如果为读取 `.claude/rules/` �
 ## 二、核心架构决策：执行面与上下文面解耦
 
 **决策结论**：
+
 1. **执行面保持严格隔离**：`buildRunSdkToolOptions` 继续锁定 `settingSources: []`、`strictMcpConfig: true` 与独立 `CLAUDE_CONFIG_DIR`（并维持 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`），**不妥协已有 3 份安全/托管 ADR**。
 2. **上下文面完整对齐 Claude Code 规则协议**：在 Atelier 自己的上下文加载层补齐 `.claude/rules/**/*.md` 的完整支持——既包含启动时的**全局常驻规则**（同时覆盖本机模式与受控模式），也包含文件发现/读写时的 **`paths:` 按需动态注入**，让开发者在 Atelier 桌面端获得与原生 Claude Code 一致的上下文管理体验，同时天然兼容多模型后端、Worktree 检出目录与子代理隔离。
 
@@ -123,6 +128,7 @@ Atelier 明确属于**独立工作台型**。如果为读取 `.claude/rules/` �
 ### 5. 与现有机械门禁的互补（已落地 + 持续守卫）
 
 规则上下文负责**让 Agent 在写代码前就知道约束**，机械门禁负责**在提交与构建时兜底拦错**。配套机械门禁包括：
+
 1. **前端构建守卫**（`frontend/vite.config.ts`）：将 `INEFFECTIVE_DYNAMIC_IMPORT` 升级为构建失败，为 `index`（≤ 480 kB）与 `workspace`（≤ 300 kB）JS 主包以及首屏 CSS 设硬上限并断言目标 chunk 存在；
 2. **AST 零 `any` 与全仓环/边界守卫**（`scripts/checks/import-boundaries.mts`）：基于 Babel AST 拦截生产代码中的 `any`、`@ts-ignore`、`@ts-expect-error`、`@ts-nocheck`（不误杀英文文案），并覆盖 `#desktop/*`、跨模块根出口封装与全仓 `export type` 循环依赖；
 3. **文件行数护栏**：保留 400 行软告警与 `FILE_LINE_LIMITS` 硬上限，防止单文件失控膨胀。
@@ -132,6 +138,7 @@ Atelier 明确属于**独立工作台型**。如果为读取 `.claude/rules/` �
 ## 四、验收计划与回退路径
 
 ### 1. 自动化验证
+
 1. **纯单元测试（`tests/project-rules.test.ts`）**：
    - 无 `.claude/rules/` 目录时安全返回空目录；
    - 正确区分无 frontmatter / 空 `paths`（全局常驻）与带 `paths: string | string[]`（路径条件）；
@@ -148,5 +155,6 @@ Atelier 明确属于**独立工作台型**。如果为读取 `.claude/rules/` �
 3. **全仓门禁**：`npm run format:check`、`npm run check`、`npm run check:headers`、`npm run desktop:build` 与既有 `tests/session-independence-run-scope.test.ts` 全绿。
 
 ### 2. 回退路径
+
 - 本方案**不涉及数据库迁移、不新增 Electron IPC、不改动外部存储格式、不修改 `settingSources: []`**；
 - 如出现异常，可直接关闭 `project-rules` 注入开关或回退提交，系统无缝恢复为仅加载 `AGENTS.md` 与 `CLAUDE.md`，无数据兼容风险。

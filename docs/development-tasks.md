@@ -207,26 +207,37 @@
 - 工作：重命名、归档、删除；运行中处理与确认；保留归档 / 删除影响说明；搜索与排序同步。
 - 完成条件：删除不会误删项目源码；不能让活动 Run 成为无法管理的孤儿；重命名不丢关联历史。
 
+## 后续演进待办
+
+### T21 · 评估并适配官方内置 Tasks 依赖图（P2）
+
+- [ ] 待办（2026-12-06 记录）
+- 对应：F08。
+- 依赖：T18。
+- 背景与取舍：当前在 `server/infra/agent/agent.ts` 中显式设置 `CLAUDE_CODE_ENABLE_TASKS=0`，将 SDK 内置规划工具切回单工具整表替换的 `TodoWrite`，与工作台 `mcp__atelier__update_plan` 共用 `Run.plan`（`Array<{ content, status }>`，上限 30 项）及三档按需策略（`auto` / `on-request` / `off`），见 [工作台按需显示任务清单](decisions/2026-11-28-task-planning-settings.md)。该方案在常规单代理任务中能保持前后端强一致并减少状态回合开销，但在超大型多子代理并行编排场景下缺少官方 Tasks（`TaskCreate` / `TaskUpdate` / `TaskList` / `TaskGet`）的 DAG 前置依赖（`blockedBy` / `blocks`）与跨子代理任务认领能力。
+- 工作：评估在大规模多子代理任务下按需启用 `CLAUDE_CODE_ENABLE_TASKS=1` 的可行性；设计增量任务图事件到 `Run.plan`（或扩展任务图结构）的双向同步与持久化方案；确保仍受工作台三档策略、按模型覆盖与智能体 `plan` 权限门控约束，且不破坏历史扁平清单回放。
+- 完成条件：明确单代理扁平清单与多子代理任务图的适用边界；若落地接入，需保证刷新/重启恢复一致、无状态漂移、不显著增加简单任务的无效回合与 token 消耗。
+
 ## 任务与功能覆盖索引
 
-| 功能 | 对应任务 |
-| --- | --- |
-| F01 项目绑定 | T01、T03、T15 |
-| F02 会话创建 | T02、T04 |
-| F03 列表搜索 | T04、T16 |
+| 功能         | 对应任务           |
+| ------------ | ------------------ |
+| F01 项目绑定 | T01、T03、T15      |
+| F02 会话创建 | T02、T04           |
+| F03 列表搜索 | T04、T16           |
 | F04 连续对话 | T04、T05、T06、T15 |
-| F05 上下文 | T03、T12 |
-| F06 附件 | T12 |
-| F07 执行过程 | T05、T06、T16 |
-| F08 执行计划 | T18 |
-| F09 审批 | T08、T10、T15 |
-| F10 差异 | T09、T10 |
-| F11 停止重试 | T07 |
-| F12 成果 | T13 |
-| F13 执行记录 | T06、T14 |
-| F14 恢复 | T11 |
-| F15 用量 | T19 |
-| F16 会话整理 | T20 |
+| F05 上下文   | T03、T12           |
+| F06 附件     | T12                |
+| F07 执行过程 | T05、T06、T16      |
+| F08 执行计划 | T18、T21           |
+| F09 审批     | T08、T10、T15      |
+| F10 差异     | T09、T10           |
+| F11 停止重试 | T07                |
+| F12 成果     | T13                |
+| F13 执行记录 | T06、T14           |
+| F14 恢复     | T11                |
+| F15 用量     | T19                |
+| F16 会话整理 | T20                |
 
 ## 原任务补验记录
 
@@ -246,27 +257,27 @@
 
 负责人：主会话负责服务端、SDK、最终联调和 Git；一个显式使用 gpt-6.1-terra 的子代理负责前端实现。没有 PR、推送或外部部署。
 
-| 任务 | 实现位置 | 验证与提交 |
-| --- | --- | --- |
-| T02 | shared/types.ts、server/store.ts、package.json | SQLite/HTTP 集成检查；95261bc |
-| T03 | server/files.ts、server/app.ts | 实际项目绑定、路径/链接/私有目录检查；95261bc |
-| T04 | server/app.ts、app.js | 独立草稿、请求幂等、分页、浏览器切换；95261bc / c8873d8 / d1f8574 |
-| T05 | server/agent.ts | 真实只读、SDK 事件、明确工具集；95261bc / c8873d8 |
-| T06 | server/store.ts、server/app.ts、app.js | SSE 补齐、文本/工具关联、完整输出分页下载；95261bc / d1f8574 |
-| T07 | server/agent.ts、server/commands.ts | 真实 pending/命令/浏览器停止，退出确认和只读重试；95261bc / d1f8574 |
-| T08 | server/permissions.ts | 真实审批、拒绝、取消；重复/过期/版本竞争检查；95261bc |
-| T09 | server/files.ts、server/permissions.ts | 真实编辑/创建/删除，基线变化拒绝；95261bc |
-| T10 | app.js、styles.css | 浏览器查看实际差异并允许；历史差异、失效关闭与焦点；c8873d8 / d1f8574 |
-| T11 | server/store.ts、server/agent.ts、app.js | SQL 重开、真实 resume、服务重启页面重连；95261bc / d1f8574 |
-| T12 | server/artifacts.ts、server/app.ts、app.js | 真实上传及模型使用附件，文件浏览选择、归属检查；95261bc / c8873d8 |
-| T13 | server/artifacts.ts、app.js | 真实成果、预览/下载字节一致、不可变快照；95261bc / c8873d8 |
-| T14 | server/app.ts、app.js | 独立 Run 历史、分页筛选及来源定位；95261bc / c8873d8 |
-| T15 | server/main.ts、server/app.ts、app.js | 空工作空间、真实绑定、网关不可达提前拒绝；95261bc / d1f8574 |
-| T16 | index.html、styles.css、app.js | 多尺寸、等效缩放/矮屏、IME、焦点与键盘记录；c8873d8 / d1f8574 |
-| T17 | tests/app.test.ts、scripts/verify-live.ts、docs/evidence/ | 5 组本地集成、6 组真实主流程、1 次最终实测、浏览器记录；d1f8574 |
-| T18 | server/agent.ts、app.js | 真实 update_plan 调用产生结构化步骤，独立于 Run 终态；c8873d8 |
-| T19 | server/agent.ts、app.js | 真实 token/cache 字段、续接估算去重、未知费用降级；c8873d8 / d1f8574 |
-| T20 | server/app.ts、app.js | 重命名、归档/恢复、阻止活动删除、删除不动项目文件；95261bc / c8873d8 |
+| 任务 | 实现位置                                                  | 验证与提交                                                            |
+| ---- | --------------------------------------------------------- | --------------------------------------------------------------------- |
+| T02  | shared/types.ts、server/store.ts、package.json            | SQLite/HTTP 集成检查；95261bc                                         |
+| T03  | server/files.ts、server/app.ts                            | 实际项目绑定、路径/链接/私有目录检查；95261bc                         |
+| T04  | server/app.ts、app.js                                     | 独立草稿、请求幂等、分页、浏览器切换；95261bc / c8873d8 / d1f8574     |
+| T05  | server/agent.ts                                           | 真实只读、SDK 事件、明确工具集；95261bc / c8873d8                     |
+| T06  | server/store.ts、server/app.ts、app.js                    | SSE 补齐、文本/工具关联、完整输出分页下载；95261bc / d1f8574          |
+| T07  | server/agent.ts、server/commands.ts                       | 真实 pending/命令/浏览器停止，退出确认和只读重试；95261bc / d1f8574   |
+| T08  | server/permissions.ts                                     | 真实审批、拒绝、取消；重复/过期/版本竞争检查；95261bc                 |
+| T09  | server/files.ts、server/permissions.ts                    | 真实编辑/创建/删除，基线变化拒绝；95261bc                             |
+| T10  | app.js、styles.css                                        | 浏览器查看实际差异并允许；历史差异、失效关闭与焦点；c8873d8 / d1f8574 |
+| T11  | server/store.ts、server/agent.ts、app.js                  | SQL 重开、真实 resume、服务重启页面重连；95261bc / d1f8574            |
+| T12  | server/artifacts.ts、server/app.ts、app.js                | 真实上传及模型使用附件，文件浏览选择、归属检查；95261bc / c8873d8     |
+| T13  | server/artifacts.ts、app.js                               | 真实成果、预览/下载字节一致、不可变快照；95261bc / c8873d8            |
+| T14  | server/app.ts、app.js                                     | 独立 Run 历史、分页筛选及来源定位；95261bc / c8873d8                  |
+| T15  | server/main.ts、server/app.ts、app.js                     | 空工作空间、真实绑定、网关不可达提前拒绝；95261bc / d1f8574           |
+| T16  | index.html、styles.css、app.js                            | 多尺寸、等效缩放/矮屏、IME、焦点与键盘记录；c8873d8 / d1f8574         |
+| T17  | tests/app.test.ts、scripts/verify-live.ts、docs/evidence/ | 5 组本地集成、6 组真实主流程、1 次最终实测、浏览器记录；d1f8574       |
+| T18  | server/agent.ts、app.js                                   | 真实 update_plan 调用产生结构化步骤，独立于 Run 终态；c8873d8         |
+| T19  | server/agent.ts、app.js                                   | 真实 token/cache 字段、续接估算去重、未知费用降级；c8873d8 / d1f8574  |
+| T20  | server/app.ts、app.js                                     | 重命名、归档/恢复、阻止活动删除、删除不动项目文件；95261bc / c8873d8  |
 
 全部命令、真实证据链接、A01—A14 覆盖和限制集中在 [本机首版完成记录](local-release.md)。上述提交是功能所在的主要提交，收尾文档与证据另作一次本地提交。
 

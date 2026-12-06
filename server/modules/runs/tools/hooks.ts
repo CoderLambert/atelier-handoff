@@ -20,6 +20,10 @@ import { builtinRtkAvailable, publishBuiltinRtkPlan } from '#server/infra/rtk/bu
 import { readProjectText } from '#server/infra/attachments/files.js';
 import type { BashTaskReceipt, NativeBashTasks } from '#server/infra/agent/native-bash.js';
 import { nativeWorkTools } from '#server/infra/agent/native-harness.js';
+import {
+  createProjectRuleInjector,
+  type ProjectRuleInjector,
+} from '#server/infra/agent/project-rules.js';
 import { planBuiltinRtkCommand } from '#server/infra/rtk/rewrite.js';
 import type { RunSkill } from '#server/infra/skills/run-skills.js';
 import type { Store } from '#server/store.js';
@@ -71,6 +75,7 @@ export interface RunToolHooksDeps {
   exploreTools: string[];
   workerTools: string[];
   pagedOutputIds: Set<string>;
+  projectRules?: ProjectRuleInjector;
   appToolId: (id: string, agentId?: string) => string;
   createTool: (
     id: string,
@@ -134,6 +139,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     exploreTools,
     workerTools,
     pagedOutputIds,
+    projectRules: explicitProjectRules,
     appToolId,
     createTool,
     finishTool,
@@ -142,6 +148,12 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     feedbackFor,
     cleanError,
   } = deps;
+
+  const projectRules =
+    explicitProjectRules ??
+    (projectId && !proposal && !run.sideChat
+      ? createProjectRuleInjector(workingDirectory)
+      : undefined);
 
   const preTool: HookCallback = async (event) => {
     const decision = (
@@ -345,7 +357,14 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       if (replacement || logNote) pagedOutputIds.add(id);
     }
     turn.sendInsertion();
-    const context = [feedbackFor(id), replacement?.context, logNote].filter(Boolean).join('\n');
+    const scopedRules = projectRules?.matchToolInput(
+      event.tool_name,
+      event.tool_input,
+      event.agent_id,
+    );
+    const context = [feedbackFor(id), replacement?.context, logNote, scopedRules]
+      .filter(Boolean)
+      .join('\n');
     if (!replacement && !context) return {};
     return {
       hookSpecificOutput: {
@@ -402,9 +421,22 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     return {};
   };
 
+  const subagentStart: HookCallback = async (event) => {
+    if (event.hook_event_name !== 'SubagentStart') return {};
+    const context = projectRules?.subagentStartupContext();
+    if (!context) return {};
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'SubagentStart' as const,
+        additionalContext: context,
+      },
+    };
+  };
+
   return {
     PreToolUse: [{ hooks: [preTool], onFailure: 'block' as const, timeout: 30 }],
     PostToolUse: [{ hooks: [postTool] }],
     PostToolUseFailure: [{ hooks: [postToolFailure] }],
+    ...(projectRules ? { SubagentStart: [{ hooks: [subagentStart] }] } : {}),
   };
 }

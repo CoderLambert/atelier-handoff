@@ -3,13 +3,20 @@
  * @implementation 在 Claude 原生预设追加工作台指令，跨平台透传宿主环境变量（含 Windows Git Bash 与系统根目录），并安全读取项目协作指令。
  * @updated 2026-12-04T20:00:00+08:00
  */
-import { closeSync, fstatSync, lstatSync, readdirSync, readSync } from 'node:fs';
+import { closeSync, fstatSync, readSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { openReadOnlySync } from '#server/infra/platform/fs-safe.js';
 import { resolveBashExecutable } from '#server/infra/platform/shell.js';
 import { clarificationGuidance } from '#server/modules/runs/acceptance/stop.js';
+import {
+  createProjectRuleInjector,
+  formatUnconditionalRuleBlocks,
+  loadProjectRuleCatalog,
+} from './project-rules.js';
+
+export { createProjectRuleInjector };
 
 export const nativeReadTools = ['Read', 'Glob', 'Grep', 'WebFetch'];
 export const nativeWorkTools = [
@@ -103,8 +110,6 @@ export function hostEnvironment(
 }
 
 const instructionFileLimit = 8 * 1024;
-const rulesBudgetLimit = 16 * 1024;
-const maxRuleFiles = 16;
 const agentsImport = /^([ \t]*)@(?:\.\/)?AGENTS\.md(?=[ \t]*\r?$)/gmu;
 
 function readInstructionFile(root: string, name: string, limit: number, noFollow = false): Buffer {
@@ -122,44 +127,6 @@ function readInstructionFile(root: string, name: string, limit: number, noFollow
     if (fd !== undefined) closeSync(fd);
   }
   return Buffer.alloc(0);
-}
-
-function readProjectRuleBlocks(root: string): string[] {
-  const rulesDir = join(root, '.claude', 'rules');
-  try {
-    const info = lstatSync(rulesDir);
-    if (!info.isDirectory() || info.isSymbolicLink()) return [];
-  } catch {
-    return [];
-  }
-  let entries: string[];
-  try {
-    entries = readdirSync(rulesDir)
-      .filter((name) => name.endsWith('.md'))
-      .sort()
-      .slice(0, maxRuleFiles);
-  } catch {
-    return [];
-  }
-  const blocks: string[] = [];
-  let remaining = rulesBudgetLimit;
-  for (const name of entries) {
-    if (remaining <= 0) break;
-    const fullPath = join(rulesDir, name);
-    try {
-      const stat = lstatSync(fullPath);
-      if (!stat.isFile() || stat.isSymbolicLink()) continue;
-    } catch {
-      continue;
-    }
-    const raw = readInstructionFile(rulesDir, name, remaining, true);
-    const slice = raw.subarray(0, remaining);
-    const text = slice.toString('utf8').trim();
-    if (!text) continue;
-    blocks.push(instructionBlock(`.claude/rules/${name}`, text, raw.length > remaining));
-    remaining -= slice.length;
-  }
-  return blocks;
 }
 
 function instructionBlock(name: string, text: string, excerpt: boolean): string {
@@ -192,7 +159,7 @@ export function projectInstructionContext(root: string): string {
       removeDuplicate ? withoutAgentsImports : claudeText,
       claude.length > instructionFileLimit,
     ),
-    ...readProjectRuleBlocks(root),
+    ...formatUnconditionalRuleBlocks(loadProjectRuleCatalog(root)),
   ].filter(Boolean);
   return blocks.length ? `项目协作说明（用户本轮指令优先）\n${blocks.join('\n\n')}\n\n` : '';
 }
