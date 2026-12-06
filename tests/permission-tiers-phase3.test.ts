@@ -144,27 +144,27 @@ test('Phase 3 execution-slots allows parallel sessions in the same directory (Cl
     });
 
     // Parallel sessions on the same directory are allowed across readonly / edit / auto_edits / trusted
-    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootA, 'project-v1', 'readonly'));
-    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootA, 'project-v1', 'edit'));
-    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootA, 'native-v1', 'edit'));
+    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootA));
+    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootA));
+    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootA));
     // Same session still cannot run concurrently
     assert.throws(
-      () => slots.assertExecutionSlot(s1.id, rootA, 'project-v1', 'readonly'),
+      () => slots.assertExecutionSlot(s1.id, rootA),
       (err: unknown) => err instanceof AppError && err.code === 'RUN_ACTIVE',
     );
     // Nested overlapping directory still blocks
     assert.throws(
-      () => slots.assertExecutionSlot(s2.id, join(rootA, 'nested'), 'project-v1', 'edit'),
+      () => slots.assertExecutionSlot(s2.id, join(rootA, 'nested')),
       (err: unknown) => err instanceof AppError && err.code === 'RUN_ACTIVE',
     );
     // Separate directory (e.g. git worktree) is allowed
-    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootB, 'project-v1', 'edit'));
+    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootB));
 
     // Even when r1 is in active write mode (auto_edits / trusted), another session on rootA can run in parallel
     store.update('runs', r1.id, { mode: 'edit', approvalMode: 'auto_edits' });
-    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootA, 'project-v1', 'readonly'));
-    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootA, 'project-v1', 'edit'));
-    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootA, 'native-v1', 'edit'));
+    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootA));
+    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootA));
+    assert.doesNotThrow(() => slots.assertExecutionSlot(s2.id, rootA));
   } finally {
     store.close();
     await rm(dir, { recursive: true, force: true });

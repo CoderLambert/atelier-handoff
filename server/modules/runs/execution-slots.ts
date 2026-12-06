@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { resolveRunScope, type RunScope } from '#shared/run/scope.js';
 import { resolveConsumerRunScope } from '#server/infra/store/consumer-scope.js';
 import { queuedIntent } from './message-input.js';
-import { AppError, type Run, type Session } from '#shared/types.js';
+import { AppError, type Session } from '#shared/types.js';
 import type { Store } from '#server/store.js';
 import { directoriesOverlap } from '#server/modules/git/index.js';
 
@@ -37,12 +37,7 @@ export function createExecutionSlots({
       : null;
   };
 
-  function assertExecutionSlot(
-    sessionId: string,
-    path: string | null,
-    _executor?: Run['executor'],
-    _mode?: Run['mode'],
-  ) {
+  function assertExecutionSlot(sessionId: string, path: string | null) {
     const side = store.sideChats.get(sessionId);
     const discussion = side?.mode === 'discussion' && !side.promoted;
     if (path !== null && !discussion) assertUnlocked(path);
