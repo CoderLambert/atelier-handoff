@@ -31,6 +31,8 @@ export interface ResolvedModelTarget {
   readonly token: string;
   readonly managedGateway: boolean;
   readonly profile: ModelProfile;
+  readonly fastModel?: string;
+  readonly subagentModel?: string;
 }
 
 export interface ResolveModelTargetOptions {
@@ -167,6 +169,8 @@ export function resolveModelTarget(
         token: resolveProviderToken(provider),
         managedGateway: false,
         profile: resolveModelProfile(ref.upstreamModelId, options.profileOverrides),
+        ...(provider.fastModel ? { fastModel: provider.fastModel } : {}),
+        ...(provider.subagentModel ? { subagentModel: provider.subagentModel } : {}),
       };
     }
   }

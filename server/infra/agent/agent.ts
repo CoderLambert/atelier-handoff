@@ -271,7 +271,7 @@ export class AgentRunner implements Runner {
       store: this.store,
       session,
       run,
-      proposal: Boolean(proposal),
+      proposal,
       workingDirectory,
       sdkDirectory,
       forkTranscript: this.forkTranscript,
@@ -513,7 +513,7 @@ export class AgentRunner implements Runner {
         signal,
         skills: workspaceFree ? [] : skills,
         automaticSkills,
-        privateDirectory: await proposal?.prepare(),
+        privateDirectory: resume.privateDirectory,
         attachments:
           !workspaceFree && allowed('attachments')
             ? {

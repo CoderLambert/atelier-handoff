@@ -144,6 +144,8 @@ export const providerEndpointSchema = z.object({
       z.number().int().min(4_000).max(10_000_000),
     )
     .optional(),
+  fastModel: z.string().trim().min(1).max(200).regex(/^\S+$/u).optional(),
+  subagentModel: z.string().trim().min(1).max(200).regex(/^\S+$/u).optional(),
 });
 
 export type ProviderEndpoint = z.infer<typeof providerEndpointSchema>;

@@ -161,6 +161,9 @@ export function createSessionCommandRoutes({
       {
         text: `Implement the user-approved plan below. Follow the normal tool permissions and verify the current work before making changes.\n\n${proposal.text}`,
         mode: 'edit',
+        ...(session.draft.executionPreference === 'native-v1' && !session.agentRevisionId
+          ? { executionPreference: 'native-v1' as const }
+          : {}),
         model: run.config.model,
         effort: run.config.effort,
         idempotencyKey: proposal.revision,

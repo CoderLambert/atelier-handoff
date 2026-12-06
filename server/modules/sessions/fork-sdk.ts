@@ -321,3 +321,25 @@ export async function forkSessionTranscriptInDirectory(input: {
     title: job.title,
   });
 }
+
+/** Dispatch a run-scoped transcript fork either cross-directory (plan -> session) or in-directory. */
+export async function forkSessionTranscriptForRun(input: {
+  projectPath: string;
+  directory: string;
+  targetDirectory?: string;
+  sourceSessionId: string;
+  upToMessageId: string;
+  title: string;
+}): Promise<string> {
+  if (input.targetDirectory && input.targetDirectory !== input.directory) {
+    return forkSessionTranscript({
+      projectPath: input.projectPath,
+      sourceDirectory: input.directory,
+      targetDirectory: input.targetDirectory,
+      sourceSessionId: input.sourceSessionId,
+      upToMessageId: input.upToMessageId,
+      title: input.title,
+    });
+  }
+  return forkSessionTranscriptInDirectory(input);
+}

@@ -28,7 +28,7 @@ import {
   createSessionAttachments,
   createSessionLifecycle,
   createSessionOperations,
-  forkSessionTranscriptInDirectory,
+  forkSessionTranscriptForRun,
 } from './modules/sessions/index.js';
 import { createSkillScope } from './modules/skills/scope.js';
 import { TerminalManager } from './modules/terminal/manager.js';
@@ -113,7 +113,7 @@ export async function createApp(options: CreateAppOptions) {
         : undefined,
       schedulesRuntime.mcpHost,
       undefined,
-      forkSessionTranscriptInDirectory,
+      forkSessionTranscriptForRun,
     );
   const csrfToken = randomBytes(32).toString('hex');
   const gateway = createRuntimeGateway(store, runner, nativeExecution, options.magpie);

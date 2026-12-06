@@ -758,3 +758,156 @@ test('Phase 2: projectInstructionContext loads .claude/rules/*.md in sorted orde
     assert.ok(!context.includes('SECRET_SYMLINK_TARGET'));
   });
 });
+
+test('Phase 3B: provider fastModel and subagentModel map to SDK fast/subagent env vars', async () => {
+  await withTempDir(async (root) => {
+    const env = new RunEnvironment({
+      native: true,
+      sdkDirectory: join(root, 'sdk'),
+      event: () => {},
+    });
+    const prepared = await env.prepare({
+      config: {
+        gateway: 'https://api.example.com',
+        model: 'custom-p:claude-opus-4-5',
+        limitExecution: false,
+        maxTurns: 10,
+        timeoutMs: 30_000,
+        providers: [
+          {
+            id: 'custom-p',
+            name: 'Custom Provider',
+            enabled: true,
+            protocol: 'anthropic-messages',
+            baseUrl: 'https://api.example.com',
+            authScheme: 'bearer',
+            discovery: 'static',
+            models: ['claude-opus-4-5', 'claude-haiku-4-5', 'claude-sonnet-4-5'],
+            fastModel: 'claude-haiku-4-5',
+            subagentModel: 'claude-sonnet-4-5',
+          },
+        ],
+      },
+      modelId: 'claude-opus-4-5',
+      signal: new AbortController().signal,
+      skills: [],
+      automaticSkills: [],
+    });
+    try {
+      assert.equal(prepared.env.ANTHROPIC_MODEL, 'claude-opus-4-5');
+      assert.equal(prepared.env.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'claude-haiku-4-5');
+      assert.equal(prepared.env.ANTHROPIC_SMALL_FAST_MODEL, 'claude-haiku-4-5');
+      assert.equal(prepared.env.CLAUDE_CODE_SUBAGENT_MODEL, 'claude-sonnet-4-5');
+    } finally {
+      await env.dispose(async () => undefined);
+    }
+  });
+});
+
+test('Phase 3A: /plan proposal forks native session transcript into private directory and falls back cleanly', async () => {
+  await withTempDir(async (root) => {
+    const store = new Store(join(root, 'data'));
+    try {
+      const project = store.put('projects', {
+        id: randomUUID(),
+        name: 'demo',
+        path: root,
+        branch: 'main',
+        available: true,
+        createdAt: now(),
+      });
+      const sourceSdkId = randomUUID();
+      const session = store.put('sessions', {
+        id: randomUUID(),
+        projectId: project.id,
+        title: 'Plan continuity test',
+        status: 'active',
+        sdkSessionId: sourceSdkId,
+        sdkConfigKey: 'cfg-v1',
+        createdAt: now(),
+        updatedAt: now(),
+        draft: emptyDraft(),
+      });
+      const priorRun = store.put('runs', {
+        ...makeRun(session.id, project.id),
+        status: 'completed',
+        endedAt: now(),
+      });
+      const anchorMessageId = randomUUID();
+      store.put('messages', {
+        id: randomUUID(),
+        sessionId: session.id,
+        runId: priorRun.id,
+        role: 'assistant',
+        text: 'Analyzed the codebase.',
+        createdAt: now(),
+        forkAnchor: {
+          sdkSessionId: sourceSdkId,
+          messageId: anchorMessageId,
+          configKey: 'cfg-v1',
+        },
+      });
+      const planRun = store.put('runs', {
+        ...makeRun(session.id, project.id),
+        purpose: 'plan-proposal',
+        prompt: 'Plan the refactor',
+      });
+      const privateDir = join(root, 'private-plan-sdk');
+      const forkedPlanSessionId = randomUUID();
+      let receivedAnchorId = '';
+      const resolved = await resolveRunSdkResume({
+        store,
+        session,
+        run: planRun,
+        proposal: {
+          prepare: async () => privateDir,
+          forkContext: async (sourceDir, anchor, title, forkFn) => {
+            assert.equal(sourceDir, join(root, 'sdk'));
+            receivedAnchorId = anchor.messageId;
+            return forkFn({
+              projectPath: root,
+              directory: sourceDir,
+              targetDirectory: privateDir,
+              sourceSessionId: anchor.sdkSessionId,
+              upToMessageId: anchor.messageId,
+              title,
+            });
+          },
+          dispose: async () => {},
+        },
+        workingDirectory: root,
+        sdkDirectory: join(root, 'sdk'),
+        forkTranscript: async (input) => {
+          assert.equal(input.targetDirectory, privateDir);
+          assert.equal(input.sourceSessionId, sourceSdkId);
+          return forkedPlanSessionId;
+        },
+      });
+      assert.equal(receivedAnchorId, anchorMessageId);
+      assert.equal(resolved.resumeExisting, true);
+      assert.equal(resolved.sdkSessionId, forkedPlanSessionId);
+      assert.equal(resolved.privateDirectory, privateDir);
+      assert.equal(resolved.checkpoint, '');
+
+      // Fallback when forkContext returns undefined (e.g. missing source transcript)
+      const fallback = await resolveRunSdkResume({
+        store,
+        session,
+        run: planRun,
+        proposal: {
+          prepare: async () => privateDir,
+          forkContext: async () => undefined,
+          dispose: async () => {},
+        },
+        workingDirectory: root,
+        sdkDirectory: join(root, 'sdk'),
+        forkTranscript: async () => forkedPlanSessionId,
+      });
+      assert.equal(fallback.resumeExisting, false);
+      assert.equal(fallback.privateDirectory, privateDir);
+      assert.ok(fallback.checkpoint.includes('会话恢复检查点'));
+    } finally {
+      store.close();
+    }
+  });
+});

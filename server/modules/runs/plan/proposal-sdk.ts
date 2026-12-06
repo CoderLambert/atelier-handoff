@@ -18,10 +18,11 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
+import { resolveRunScope, runScopeKey } from '#shared/run/scope.js';
 import { planProposalSchema } from '#shared/sessions/session-commands.js';
 import { AppError, type Run, type Session } from '#shared/types.js';
 import { inside } from '#server/infra/attachments/files.js';
-import { prepareSdkResume } from '#server/infra/agent/sdk-resume.js';
+import { findLatestCompletedForkAnchor, prepareSdkResume } from '#server/infra/agent/sdk-resume.js';
 import type { Store } from '#server/store.js';
 import type { ParseMcpInput } from '../mcp-tools/types.js';
 
@@ -40,15 +41,25 @@ export const proposalPrompt = {
 } as const;
 
 export function prepareRunSdkResume(store: Store, session: Session, run: Run) {
-  return run.purpose === 'plan-proposal'
-    ? {
-        configKey: '',
-        resumeExisting: false,
-        recovery: store.readTransaction(() => store.sessionSnapshots.readRecovery(session.id)),
-        compactAnchor: undefined,
-        recoveryForkAnchor: undefined,
-      }
-    : prepareSdkResume(store, session, run);
+  if (run.purpose !== 'plan-proposal')
+    return { ...prepareSdkResume(store, session, run), planContextAnchor: undefined };
+  const recovery = store.readTransaction(() => store.sessionSnapshots.readRecovery(session.id));
+  const targetScope = runScopeKey(resolveRunScope(run));
+  const latest = findLatestCompletedForkAnchor({
+    messages: recovery.messages,
+    runs: recovery.runs.filter(
+      (item) =>
+        item.projectId === run.projectId && runScopeKey(resolveRunScope(item)) === targetScope,
+    ),
+  });
+  return {
+    configKey: '',
+    resumeExisting: false,
+    recovery,
+    compactAnchor: undefined,
+    recoveryForkAnchor: undefined,
+    planContextAnchor: latest?.anchor,
+  };
 }
 
 export class PlanProposalSdk {
@@ -111,6 +122,34 @@ export class PlanProposalSdk {
       );
     }
     return this.configDirectory;
+  }
+
+  async forkContext(
+    sourceDirectory: string,
+    anchor: { sdkSessionId: string; messageId: string },
+    title: string,
+    forkFn: (input: {
+      projectPath: string;
+      directory: string;
+      targetDirectory?: string;
+      sourceSessionId: string;
+      upToMessageId: string;
+      title: string;
+    }) => Promise<string>,
+  ): Promise<string | undefined> {
+    if (!this.configDirectory) return undefined;
+    try {
+      return await forkFn({
+        projectPath: this.workspace,
+        directory: sourceDirectory,
+        targetDirectory: this.configDirectory,
+        sourceSessionId: anchor.sdkSessionId,
+        upToMessageId: anchor.messageId,
+        title,
+      });
+    } catch {
+      return undefined;
+    }
   }
 
   async dispose() {
