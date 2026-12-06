@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { AppError, emptyDraft, now, type Run } from '#shared/types.js';
-import { saveCompletedRunAnchors } from '#server/infra/agent/compact-resume.js';
+import { recordTurnAnchor, saveCompletedRunAnchors } from '#server/infra/agent/compact-resume.js';
 import { createRunHarnessProgress } from '#server/infra/agent/harness-progress.js';
 import { PermissionService } from '#server/infra/agent/permissions.js';
 import { RequestTiming } from '#server/infra/agent/request-timing.js';
@@ -30,6 +30,8 @@ import { createStoredTranscriptLedger } from '#server/modules/runs/run-transcrip
 import { SdkTaskCoordinator } from '#server/modules/runs/sdk/task-coordinator.js';
 import { LiveTurnCoordinator } from '#server/modules/runs/sdk/turn-coordinator.js';
 import { createToolCallRecorder } from '#server/modules/runs/tools/call-recorder.js';
+import { createRunToolHooks } from '#server/modules/runs/tools/hooks.js';
+import { ToolInvocationGate } from '#server/modules/runs/tools/invocation-gate.js';
 import { createSessionOperations } from '#server/modules/sessions/operations.js';
 import { deleteSessionOwnedFiles } from '#server/modules/sessions/owned-files.js';
 import { Store } from '#server/store.js';
@@ -469,4 +471,167 @@ test('P2-4: controlled MCP timeout budget exceeds approval TTL plus command runt
       await env.dispose(async () => undefined);
     }
   });
+});
+
+test('P1-2: PreToolUse failure during RTK dispatch leaves no orphan running tool or tracked task', async () => {
+  await withTempDir(async (root) => {
+    const store = new Store(join(root, 'data'));
+    try {
+      const project = store.put('projects', {
+        id: randomUUID(),
+        name: 'demo',
+        path: root,
+        branch: 'main',
+        available: true,
+        createdAt: now(),
+      });
+      const session = store.put('sessions', {
+        id: randomUUID(),
+        projectId: project.id,
+        title: 's',
+        status: 'active',
+        sdkSessionId: null,
+        createdAt: now(),
+        updatedAt: now(),
+        draft: emptyDraft(),
+      });
+      const run = store.put('runs', { ...makeRun(session.id, project.id), executor: 'native-v1' });
+      const controller = new AbortController();
+      const sdkSessionId = randomUUID();
+      const subagents = new SubagentRun(run, sdkSessionId, true, store, () => {});
+      const tasks = new SdkTaskCoordinator(subagents);
+      const ledger = createStoredTranscriptLedger(store, run);
+      const { progress, mode } = createRunHarnessProgress(run, true);
+      const turn = new LiveTurnCoordinator({
+        native: true,
+        sdkSessionId,
+        signal: controller.signal,
+        liveInput: {},
+        tasks,
+        blockedByLocalWork: () => false,
+        persistInput: () => {},
+        publishInput: () => {},
+        acknowledgeTranscriptInput: () => {},
+        event: () => {},
+      });
+      const recorder = createToolCallRecorder({
+        run,
+        sessionId: session.id,
+        sdkDirectory: join(root, 'sdk'),
+        sdkSessionId,
+        signal: controller.signal,
+        store,
+        files: new FileRecords(store),
+        ledger,
+        tasks,
+        progress,
+        progressMode: mode,
+        requestTiming: new RequestTiming(),
+        subagents,
+        turn,
+        skillCalls: new Map(),
+        reconcile: new Set(),
+        notices: new Map(),
+        toolWork: new Map(),
+        getStopSubagent: () => undefined,
+        cleanError: (error) => (error instanceof Error ? error.message : String(error)),
+      });
+      const toolGate = new ToolInvocationGate();
+      // Force toolGate.issue to throw after createTool to exercise catch cleanup as well.
+      const hooks = createRunToolHooks({
+        run,
+        projectId: project.id,
+        sessionId: session.id,
+        workingDirectory: root,
+        native: true,
+        delegate: false,
+        sdkSessionId,
+        signal: controller.signal,
+        toolSignal: () => controller.signal,
+        store,
+        files: new FileRecords(store),
+        environment: new RunEnvironment({
+          native: true,
+          sdkDirectory: join(root, 'sdk'),
+          event: () => {},
+        }),
+        documentPaths: new Map(),
+        candidates: new Map(),
+        skillCalls: new Map(),
+        rtkPlans: new Map(),
+        recordRtkReceipt: () => {},
+        verifyCurrent: () => {},
+        updatePlan: () => {},
+        verifyDispatch: async () => {},
+        allowed: () => true,
+        subagents,
+        turn,
+        ledger,
+        toolGate: Object.assign(toolGate, {
+          issue() {
+            throw new Error('simulated ticket issue failure');
+          },
+        }),
+        mcpInputs: new Map([['mcp__atelier__list_files', (a) => a]]),
+        exploreTools: [],
+        workerTools: [],
+        pagedOutputIds: recorder.pagedOutputIds,
+        appToolId: recorder.appToolId,
+        createTool: recorder.createTool,
+        finishTool: recorder.finishTool,
+        finishWithBashLog: recorder.finishWithBashLog,
+        finishBashTask: recorder.finishBashTask,
+        feedbackFor: () => undefined,
+        cleanError: (error) => (error instanceof Error ? error.message : String(error)),
+      });
+
+      const preHook = hooks.PreToolUse[0]!.hooks[0]!;
+      const result = await preHook(
+        {
+          hook_event_name: 'PreToolUse',
+          session_id: sdkSessionId,
+          transcript_path: '',
+          cwd: root,
+          tool_name: 'mcp__atelier__list_files',
+          tool_input: {},
+          tool_use_id: 'toolu_pre_err',
+        },
+        'toolu_pre_err',
+        { signal: controller.signal },
+      );
+      assert.equal(
+        'hookSpecificOutput' in result &&
+          result.hookSpecificOutput &&
+          'permissionDecision' in result.hookSpecificOutput
+          ? result.hookSpecificOutput.permissionDecision
+          : undefined,
+        'deny',
+      );
+      assert.equal(tasks.foregroundTools().length, 0);
+      const saved = store.get('tools', `${run.id}:toolu_pre_err`);
+      assert.equal(saved.status, 'failed');
+      assert.ok(saved.endedAt);
+    } finally {
+      store.close();
+    }
+  });
+});
+
+test('P2-2: recordTurnAnchor matches late assistant frames by ownerId instead of overwriting the latest turn', () => {
+  const turns = [
+    {
+      promptMessageId: 'u1',
+      assistantId: 'a1' as string,
+      assistantAnchor: undefined as string | undefined,
+    },
+    {
+      promptMessageId: 'u2',
+      assistantId: 'a2' as string,
+      assistantAnchor: undefined as string | undefined,
+    },
+  ];
+  recordTurnAnchor(turns, 'sdk-msg-1', 'a1');
+  recordTurnAnchor(turns, 'sdk-msg-2', 'a2');
+  assert.equal(turns[0]?.assistantAnchor, 'sdk-msg-1');
+  assert.equal(turns[1]?.assistantAnchor, 'sdk-msg-2');
 });

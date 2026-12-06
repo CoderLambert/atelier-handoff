@@ -28,6 +28,7 @@ import { createRunHarnessProgress, type ProgressSignal } from './harness-progres
 import { redactSecrets } from '../tools/secret-redaction.js';
 import { PlanProposalSdk } from '#server/modules/runs/plan/proposal-sdk.js';
 import {
+  recordTurnAnchor,
   resolveRunSdkResume,
   saveCompletedRunAnchors,
   type CompactForkTranscript,
@@ -677,7 +678,7 @@ export class AgentRunner implements Runner {
         finishTool,
         finishBashTask: finishBashTaskForRun,
         getAssistantId: () => assistantId,
-        setAssistantAnchor: (anchor) => void (completedTurns.at(-1)!.assistantAnchor = anchor),
+        setAssistantAnchor: (anchor, owner) => recordTurnAnchor(completedTurns, anchor, owner),
         cleanError: (error, maxChars) => this.clean(error, maxChars),
       }));
       turn.onClosing();
@@ -736,16 +737,15 @@ export class AgentRunner implements Runner {
       if (processFailure !== undefined) failure = processFailure;
       const timing = await environment
         .dispose(async (spans) => {
-          const result = requestTiming.finish(streamEnded, spans?.requests, spans?.omitted);
           await Promise.allSettled([...commands, ...toolWork.keys()]);
-          toolGate.clear();
-          subagents.close(
-            live.reason === 'user' ? 'stopped' : 'interrupted',
-            failure ?? '父运行结束，子任务已清理。',
-          );
-          return result;
+          return requestTiming.finish(streamEnded, spans?.requests, spans?.omitted);
         })
         .catch(() => ({ records: [], omitted: 0 }));
+      toolGate.clear();
+      subagents.close(
+        live.reason === 'user' ? 'stopped' : 'interrupted',
+        failure ?? '父运行结束，子任务已清理。',
+      );
       failure = livePlan?.failure ?? failure;
       livePlan?.end();
       await proposal?.dispose().catch(() => undefined);

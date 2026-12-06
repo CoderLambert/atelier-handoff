@@ -59,7 +59,7 @@ export interface SdkStreamConsumerDeps {
   ) => ToolCall | undefined;
   finishBashTask: (task: BashTaskReceipt) => Promise<void>;
   getAssistantId: () => string;
-  setAssistantAnchor: (anchor: string | undefined) => void;
+  setAssistantAnchor: (anchor: string | undefined, ownerId?: string) => void;
   cleanError: (error: unknown, maxChars?: number) => string;
   noticeGuard?: SdkNoticeGuard;
 }
@@ -312,12 +312,12 @@ export async function consumeSdkStream(
             }
           : message;
         const owner = ledger.acceptAssistant(visible, assistantId, appToolId);
-        if (owner === assistantId)
-          setAssistantAnchor(
-            !message.error && !message.message.content.some((block) => block.type === 'tool_use')
-              ? message.uuid
-              : undefined,
-          );
+        setAssistantAnchor(
+          !message.error && !message.message.content.some((block) => block.type === 'tool_use')
+            ? message.uuid
+            : undefined,
+          owner,
+        );
         const { error } = message;
         if (error) {
           ledger.recordNotice(message.uuid, (position) => ({

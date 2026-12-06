@@ -23,6 +23,15 @@ export interface CompletedTurnAnchor {
   assistantAnchor?: string;
 }
 
+export function recordTurnAnchor(
+  turns: CompletedTurnAnchor[],
+  anchor: string | undefined,
+  ownerId?: string,
+) {
+  const target = ownerId ? turns.find((entry) => entry.assistantId === ownerId) : turns.at(-1);
+  if (target) target.assistantAnchor = anchor;
+}
+
 export function saveCompletedRunAnchors({
   store,
   run,

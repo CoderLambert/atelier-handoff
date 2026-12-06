@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { AppError, activeStatuses, now, type Permission, type Run } from '#shared/types.js';
+import { CONTROLLED_APPROVAL_TTL_MS } from '#server/modules/runs/execution-policy.js';
 import { Store } from '#server/store.js';
 import { fingerprint, readProjectText, textDiff } from '../attachments/files.js';
 
@@ -43,7 +44,7 @@ export class PermissionService {
   >();
   constructor(
     private readonly store: Store,
-    private readonly ttlMs = 120000,
+    private readonly ttlMs = CONTROLLED_APPROVAL_TTL_MS,
     private readonly verifyWorkspace?: (run: Run) => Promise<void>,
   ) {}
   async request(

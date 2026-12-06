@@ -239,7 +239,7 @@ async function deleteSdkDirectoryPortable(
     if (childInfo.isDirectory() && !childInfo.isSymbolicLink()) {
       await deleteSdkDirectoryPortable(child, platform);
     } else {
-      await lookup(() => unlink(child));
+      await lookup(() => rmWithRetry(child, { recursive: false, force: true, platform }));
     }
   }
   await lookup(() => rmdirWithRetry(dirPath, { platform }));
