@@ -8,10 +8,8 @@ import { AppError } from '#shared/errors.js';
 import { commandsAvailable, runCommand } from '#server/infra/tools/commands.js';
 import {
   applyText,
-  listProjectFiles,
   readProjectText,
   resolveProjectPath,
-  searchProject,
   MAX_TEXT,
 } from '#server/infra/attachments/files.js';
 import { gatewaySearchArgs, searchGateway } from '#server/modules/gateway/index.js';
@@ -75,20 +73,6 @@ export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolReg
         },
       ),
       custom(
-        'list_files',
-        'List a project directory. Excludes private settings, secrets, links, and dependencies. Paths are project-relative.',
-        { path: z.string().default('') },
-        async (args) => listProjectFiles(workingDirectory, args.path),
-        READ_ONLY_LOCAL_ANNOTATIONS,
-      ),
-      custom(
-        'search_files',
-        'Search project UTF-8 text for a literal substring. Returns matching relative paths, line numbers, and snippets; output limits are explicit.',
-        { query: z.string().min(1).max(200) },
-        async (args) => searchProject(workingDirectory, args.query, toolSignal()),
-        READ_ONLY_LOCAL_ANNOTATIONS,
-      ),
-      custom(
         'publish_artifact',
         'Create an immutable downloadable document as an explicit deliverable. Provide its full content OR an existing project path, not both. This does not modify project files.',
         {
@@ -120,10 +104,6 @@ export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolReg
           return !run.scheduleMeta;
         case 'update_plan':
           return allowed('plan');
-        case 'list_files':
-          return !native && allowed('read');
-        case 'search_files':
-          return !native && allowed('search');
         case 'publish_artifact':
           return allowed('artifact');
         default:

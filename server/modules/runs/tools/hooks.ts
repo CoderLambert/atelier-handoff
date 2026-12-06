@@ -17,7 +17,7 @@ import {
 } from '#shared/types.js';
 import type { FileRecords } from '#server/infra/attachments/artifacts.js';
 import { builtinRtkAvailable, publishBuiltinRtkPlan } from '#server/infra/rtk/builtin.js';
-import { readProjectText } from '#server/infra/attachments/files.js';
+import { readProjectText, validateControlledSearchArgs } from '#server/infra/attachments/files.js';
 import type { BashTaskReceipt, NativeBashTasks } from '#server/infra/agent/native-bash.js';
 import { nativeWorkTools } from '#server/infra/agent/native-harness.js';
 import {
@@ -212,6 +212,18 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
           await readProjectText(workingDirectory, args.file_path);
         }
         signal.throwIfAborted();
+      } else if (event.tool_name === 'Glob') {
+        if (!native) {
+          if (!allowed('read')) throw new Error('工具未开放。');
+          await validateControlledSearchArgs(workingDirectory, 'Glob', args);
+          signal.throwIfAborted();
+        }
+      } else if (event.tool_name === 'Grep') {
+        if (!native) {
+          if (!allowed('search')) throw new Error('工具未开放。');
+          await validateControlledSearchArgs(workingDirectory, 'Grep', args);
+          signal.throwIfAborted();
+        }
       } else if (event.tool_name === 'TodoWrite') {
         if (!allowed('plan')) throw new Error('工具未开放。');
         taskPlanSteps.parse(args.todos);

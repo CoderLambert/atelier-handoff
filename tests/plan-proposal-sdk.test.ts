@@ -88,8 +88,8 @@ async function withPlanFixture(
             'Write',
             'Edit',
             'ExitPlanMode',
-            'mcp__atelier__list_files',
-            'mcp__atelier__search_files',
+            'Glob',
+            'Grep',
             'mcp__atelier__request_clarification',
           ]),
         );
@@ -242,8 +242,8 @@ test(
             }),
             call('Bash', 'shell', { command: 'printf SHOULD_NOT_RUN' }),
             call('Read', 'read', { file_path: sample }),
-            call('mcp__atelier__list_files', 'list'),
-            call('mcp__atelier__search_files', 'search', { query: 'PLANNING_CONTROLLED_READ' }),
+            call('Glob', 'list', { pattern: '*.txt' }),
+            call('Grep', 'search', { pattern: 'PLANNING_CONTROLLED_READ' }),
           );
         if (round === 2) {
           for (const id of ['project_write', 'sibling_draft', 'publish', 'shell'])

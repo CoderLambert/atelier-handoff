@@ -14,7 +14,7 @@ import { isGlobalSkill, isSharedMcp } from '#server/infra/skills/extensions.js';
 import { readProjectText, resolveProjectPath } from '#server/infra/attachments/files.js';
 import type { RunSkill } from '#server/infra/skills/run-skills.js';
 import { readSkillResource, supportsSearch } from '#server/infra/skills/package-runtime.js';
-import { executeHttpBinding } from '#server/infra/skills/tool-bindings.js';
+import { executeHttpBinding, resolveBuiltinSkillTool } from '#server/infra/skills/tool-bindings.js';
 import { invokeCheckedMcp, type CheckedMcpHost } from './checked-mcp.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
@@ -57,8 +57,15 @@ export function registerSkillBindings(host: ExtensionToolHost, registration: Too
     const unavailable = () =>
       bindingGuidance.push(`${skill.name} / ${binding.name}：当前模式或项目授权下不可用。`);
     if (binding.kind === 'builtin') {
-      if (mcpTools.some(({ name }) => name === binding.tool))
-        bindingGuidance.push(`${skill.name} / ${binding.name}：使用已授权的 ${binding.tool}。`);
+      const resolved = resolveBuiltinSkillTool(binding.tool);
+      const available =
+        resolved === 'Glob'
+          ? allowed('read')
+          : resolved === 'Grep'
+            ? allowed('search')
+            : mcpTools.some(({ name }) => name === resolved);
+      if (available)
+        bindingGuidance.push(`${skill.name} / ${binding.name}：使用已授权的 ${resolved}。`);
       else unavailable();
       continue;
     }

@@ -125,7 +125,8 @@ function canonical(
       .slice(0, 128)
       .filter(
         (key) =>
-          !search || !/^(?:q|query|search_query|searchQuery|search_terms|searchTerms)$/.test(key),
+          !search ||
+          !/^(?:q|query|search_query|searchQuery|search_terms|searchTerms|durationMs)$/.test(key),
       )
       .map((key) => `${JSON.stringify(key)}:${canonical(record[key], search, budget, depth + 1)}`)
       .join(',')}}`;

@@ -4,12 +4,14 @@
  * @updated 2026-11-30T14:55:00+08:00
  */
 import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk';
-import { nativeWorkTools } from '#server/infra/agent/native-harness.js';
+import { nativeReadTools, nativeWorkTools } from '#server/infra/agent/native-harness.js';
 import { draftTools, exitPlanTool, proposalPrompt } from '../plan/proposal-sdk.js';
 
 interface SdkTools {
   native: boolean;
   read: boolean;
+  glob?: boolean;
+  search?: boolean;
   workspaceFree?: boolean;
   delegate: boolean;
   exploreTools: string[];
@@ -24,6 +26,8 @@ interface SdkTools {
 export function buildRunSdkToolOptions({
   native,
   read,
+  glob = read,
+  search = read,
   workspaceFree = false,
   delegate,
   exploreTools,
@@ -76,7 +80,13 @@ export function buildRunSdkToolOptions({
   if (proposalPermission)
     return {
       ...base,
-      tools: [...(read ? ['Read'] : []), ...draftTools, exitPlanTool],
+      tools: [
+        ...(read ? ['Read'] : []),
+        ...(glob ? ['Glob'] : []),
+        ...(search ? ['Grep'] : []),
+        ...draftTools,
+        exitPlanTool,
+      ],
       skills: [],
       plugins: [],
       permissionMode: 'plan',
@@ -88,7 +98,9 @@ export function buildRunSdkToolOptions({
   return {
     ...base,
     tools: [
-      ...(native ? nativeWorkTools : read ? ['Read'] : []),
+      ...(native
+        ? nativeWorkTools
+        : [...(read ? ['Read'] : []), ...(glob ? ['Glob'] : []), ...(search ? ['Grep'] : [])]),
       ...planning.enabledNativeTools,
       ...(native || skills.length ? ['Skill'] : []),
       ...(delegate ? ['Agent'] : []),
@@ -134,4 +146,34 @@ export function buildRunSdkToolOptions({
         : { behavior: 'deny', message: '请使用工作台提供的受控工具。' },
     persistSession: true,
   };
+}
+
+export function buildSubagentToolLists({
+  native,
+  canRead,
+  canSearch,
+  hasAttachments,
+  mcpInputs,
+}: {
+  native: boolean;
+  canRead: boolean;
+  canSearch: boolean;
+  hasAttachments: boolean;
+  mcpInputs: ReadonlyMap<string, unknown>;
+}) {
+  const local = (names: string[]) =>
+    names.map((name) => `mcp__atelier__${name}`).filter((name) => mcpInputs.has(name));
+  const exploreTools = [
+    ...(native
+      ? nativeReadTools.filter((name) => name !== 'Read')
+      : [...(canRead ? ['Glob'] : []), ...(canSearch ? ['Grep'] : [])]),
+    ...(canRead || hasAttachments ? ['Read'] : []),
+    ...local(['web_search', 'web_fetch', 'read_tool_output']),
+  ];
+  const workerTools = [
+    ...exploreTools,
+    ...(native ? nativeWorkTools.filter((name) => !exploreTools.includes(name)) : []),
+    ...local(['write_file', 'edit_file', 'delete_file', 'run_command']),
+  ];
+  return { exploreTools, workerTools };
 }

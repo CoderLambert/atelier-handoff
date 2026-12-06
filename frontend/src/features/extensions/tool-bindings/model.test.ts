@@ -45,8 +45,12 @@ const http: Extract<SkillToolBinding, { kind: 'http' }> = {
 test('binding names are unique bounded lowercase identifiers and lists can be cleared', () => {
   assert.deepEqual(validateBindings([], []), []);
   assert.deepEqual(validateBindings([newBinding('builtin', ' list_files ')], []), [
-    { name: 'list_files', kind: 'builtin', tool: 'list_files' },
+    { name: 'list_files', kind: 'builtin', tool: 'Glob' },
   ]);
+  assert.deepEqual(
+    validateBindings([{ name: 'legacy_list', kind: 'builtin', tool: 'list_files' }], []),
+    [{ name: 'legacy_list', kind: 'builtin', tool: 'list_files' }],
+  );
   for (const name of ['', '_files', 'ListFiles', 'a-b', '1files', 'a'.repeat(33)])
     assert.throws(() => validateBindings([newBinding('builtin', name)], []), /名称/);
   assert.throws(

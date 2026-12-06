@@ -22,23 +22,30 @@ export const bindingKinds: Record<SkillToolBinding['kind'], string> = {
   },
 };
 export const builtinTools = {
+  get Glob() {
+    return getTranslator('extensions')('bindings.listFiles');
+  },
+  get Grep() {
+    return getTranslator('extensions')('bindings.searchFiles');
+  },
+  get publish_artifact() {
+    return getTranslator('extensions')('bindings.publishArtifact');
+  },
   get list_files() {
     return getTranslator('extensions')('bindings.listFiles');
   },
   get search_files() {
     return getTranslator('extensions')('bindings.searchFiles');
   },
-  get publish_artifact() {
-    return getTranslator('extensions')('bindings.publishArtifact');
-  },
 } as const;
+export const selectableBuiltinTools = ['Glob', 'Grep', 'publish_artifact'] as const;
 export const bindingIdentifier = /^[a-z][a-z0-9_]{0,31}$/;
 export const maxBindings = 10;
 
 export function newBinding(kind: SkillToolBinding['kind'], name = ''): SkillToolBinding {
   switch (kind) {
     case 'builtin':
-      return { name, kind, tool: 'list_files' };
+      return { name, kind, tool: 'Glob' };
     case 'mcp':
       return { name, kind, extensionId: '', tool: '' };
     case 'http':

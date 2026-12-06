@@ -213,8 +213,6 @@ test('registration preserves ordering, descriptors and ticket rejection, and ski
     [
       'request_clarification',
       'update_plan',
-      'list_files',
-      'search_files',
       'publish_artifact',
       'read_tool_output',
       'web_search',
@@ -410,14 +408,7 @@ test('read-only builtin MCP tools advertise readOnlyHint for concurrent executio
   host.weatherEnabled = true;
   const { mcpTools } = buildRunMcpTools(host, unexpected);
   const byName = new Map(mcpTools.map((entry) => [entry.name, entry]));
-  for (const name of [
-    'web_search',
-    'web_fetch',
-    'read_tool_output',
-    'list_files',
-    'search_files',
-    'weather_lookup',
-  ]) {
+  for (const name of ['web_search', 'web_fetch', 'read_tool_output', 'weather_lookup']) {
     const entry = byName.get(name);
     assert.ok(entry, `expected tool ${name} to be registered`);
     assert.equal(entry.annotations?.readOnlyHint, true, `expected ${name} to set readOnlyHint`);

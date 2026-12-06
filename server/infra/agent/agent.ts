@@ -18,12 +18,7 @@ import { PermissionService } from './permissions.js';
 import { FileRecords } from '../attachments/artifacts.js';
 import { resolveProjectPath } from '../attachments/files.js';
 import { resolveModelTarget } from '#server/modules/providers/resolver.js';
-import {
-  nativeReadTools,
-  nativeSdkOptions,
-  nativeWorkTools,
-  projectInstructionContext,
-} from './native-harness.js';
+import { nativeSdkOptions, projectInstructionContext } from './native-harness.js';
 import { createRunHarnessProgress, type ProgressSignal } from './harness-progress.js';
 import { redactSecrets } from '../tools/secret-redaction.js';
 import { PlanProposalSdk } from '#server/modules/runs/plan/proposal-sdk.js';
@@ -34,7 +29,10 @@ import {
   type CompactForkTranscript,
   type CompletedTurnAnchor,
 } from './compact-resume.js';
-import { buildRunSdkToolOptions } from '#server/modules/runs/sdk/tool-options.js';
+import {
+  buildRunSdkToolOptions,
+  buildSubagentToolLists,
+} from '#server/modules/runs/sdk/tool-options.js';
 import { RequestTiming } from './request-timing.js';
 import { NativeBashTasks } from './native-bash.js';
 import { SubagentRun } from './subagent-run.js';
@@ -488,18 +486,13 @@ export class AgentRunner implements Runner {
     );
     if (bindingGuidance.length)
       this.store.event(run.id, session.id, 'skill.tools_resolved', { entries: bindingGuidance });
-    const localTools = (names: string[]) =>
-      names.map((name) => `mcp__atelier__${name}`).filter((name) => mcpInputs.has(name));
-    const exploreTools = [
-      ...(native ? nativeReadTools.filter((name) => name !== 'Read') : []),
-      ...(allowed('read') || documentPaths.size ? ['Read'] : []),
-      ...localTools(['list_files', 'search_files', 'web_search', 'web_fetch', 'read_tool_output']),
-    ];
-    const workerTools = [
-      ...exploreTools,
-      ...(native ? nativeWorkTools.filter((name) => !exploreTools.includes(name)) : []),
-      ...localTools(['write_file', 'edit_file', 'delete_file', 'run_command']),
-    ];
+    const { exploreTools, workerTools } = buildSubagentToolLists({
+      native,
+      canRead: allowed('read'),
+      canSearch: allowed('search'),
+      hasAttachments: documentPaths.size > 0,
+      mcpInputs,
+    });
     try {
       if (resume.startupError) throw resume.startupError;
       signal.throwIfAborted();
@@ -583,6 +576,8 @@ export class AgentRunner implements Runner {
         toolOptions: buildRunSdkToolOptions({
           native,
           read: !workspaceFree && (allowed('read') || documentPaths.size > 0),
+          glob: !workspaceFree && allowed('read'),
+          search: !workspaceFree && allowed('search'),
           workspaceFree,
           delegate,
           exploreTools,

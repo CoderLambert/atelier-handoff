@@ -89,7 +89,11 @@ export type Extension = ExtensionBase &
   );
 
 export type SkillToolBinding =
-  | { name: string; kind: 'builtin'; tool: 'list_files' | 'search_files' | 'publish_artifact' }
+  | {
+      name: string;
+      kind: 'builtin';
+      tool: 'Glob' | 'Grep' | 'publish_artifact' | 'list_files' | 'search_files';
+    }
   | { name: string; kind: 'mcp'; extensionId: string; tool: string }
   | { name: string; kind: 'http'; url: string; parameter: string; description: string }
   | { name: string; kind: 'command'; preset: 'pdftotext' };

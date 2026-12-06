@@ -14,6 +14,7 @@ import { allowedTools } from '../picker/model';
 import {
   bindingKinds,
   builtinTools,
+  selectableBuiltinTools,
   maxBindings,
   mcpBindingIssue,
   newBinding,
@@ -242,8 +243,11 @@ export function SkillToolBindingsDialog({
                               aria-label={t('bindings.builtin')}
                               className="w-full"
                               value={binding.tool}
-                              options={(
-                                Object.keys(builtinTools) as (keyof typeof builtinTools)[]
+                              options={((selectableBuiltinTools as readonly string[]).includes(
+                                binding.tool,
+                              )
+                                ? [...selectableBuiltinTools]
+                                : [binding.tool, ...selectableBuiltinTools]
                               ).map((value) => ({
                                 value,
                                 label: `${builtinTools[value]} · ${value}`,

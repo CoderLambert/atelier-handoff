@@ -31,7 +31,7 @@ const requestSchema = z.object({
 const resultSchema = z.object({ type: z.literal('tool_result'), tool_use_id: z.string() });
 const textSchema = z.object({ type: z.literal('text'), text: z.string() });
 const feedbackText = '请根据已有证据提出新的可验证假设';
-const hookContextPrefix = 'PostToolUse:mcp__atelier__list_files hook additional context: ';
+const hookContextPrefix = 'PostToolUse:Glob hook additional context: ';
 
 function resultIds(request: z.infer<typeof requestSchema>): Set<string> {
   return new Set(
@@ -89,7 +89,7 @@ test(
     });
     const sendRead = (res: ServerResponse, child: Child, round: number) =>
       sendModelReply(res, model, [
-        { name: 'mcp__atelier__list_files', id: toolId(child, round), input: { path: '' } },
+        { name: 'Glob', id: toolId(child, round), input: { pattern: '*.txt' } },
       ]);
     const gateway = createServer(async (req, res) => {
       try {
@@ -136,7 +136,7 @@ test(
           }
           return;
         }
-        assert.ok(request.tools.some(({ name }) => name === 'mcp__atelier__list_files'));
+        assert.ok(request.tools.some(({ name }) => name === 'Glob'));
         assert.ok(!request.tools.some(({ name }) => ['Agent', 'Task', 'Bash'].includes(name)));
         const results = resultIds(request);
         const round = [1, 2, 3].filter((index) => results.has(toolId(child, index))).length;

@@ -47,7 +47,7 @@ const cases: FixtureTool[] = [
     input: { ...common, title: 'Unknown fixture', timing: interval, unknownField: true },
   },
   { id: 'toolu_list', name: listTool, input: {} },
-  { id: 'toolu_list_files', name: 'mcp__atelier__list_files', input: {} },
+  { id: 'toolu_list_files', name: 'Glob', input: { pattern: '*' } },
 ];
 const messagesSchema = z.object({ messages: z.array(z.object({ content: z.unknown() })) });
 const receiptSchema = z.object({

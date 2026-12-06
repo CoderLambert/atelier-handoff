@@ -16,7 +16,7 @@ const binding = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('builtin'),
     name: identifier,
-    tool: z.enum(['list_files', 'search_files', 'publish_artifact']),
+    tool: z.enum(['Glob', 'Grep', 'publish_artifact', 'list_files', 'search_files']),
   }),
   z.object({
     kind: z.literal('mcp'),
@@ -34,6 +34,14 @@ const binding = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('command'), name: identifier, preset: z.literal('pdftotext') }),
 ]);
 const config = z.object({ bindings: z.array(binding).max(10) });
+export function resolveBuiltinSkillTool(
+  tool: Extract<SkillToolBinding, { kind: 'builtin' }>['tool'],
+): 'Glob' | 'Grep' | 'publish_artifact' {
+  if (tool === 'list_files') return 'Glob';
+  if (tool === 'search_files') return 'Grep';
+  return tool;
+}
+
 const blocked = new BlockList();
 for (const [address, prefix] of [
   ['0.0.0.0', 8],

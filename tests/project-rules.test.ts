@@ -332,9 +332,9 @@ test(
             );
             sendModelReply(res, model, [
               {
-                name: 'mcp__atelier__list_files',
+                name: 'Glob',
                 id: 'toolu_rules_ctrl_1',
-                input: { path: 'frontend/src' },
+                input: { pattern: '*.tsx', path: 'frontend/src' },
               },
             ]);
           } else {

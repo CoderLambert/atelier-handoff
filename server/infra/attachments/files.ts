@@ -71,16 +71,16 @@ export async function authorizeRoot(input: string): Promise<string> {
 export async function resolveProjectPath(
   root: string,
   input: string,
-  options: { directory?: boolean; create?: boolean } = {},
+  options: { directory?: boolean; create?: boolean; anyType?: boolean } = {},
 ): Promise<string> {
   if (input.includes('\0') || input.startsWith('~') || input.split(/[\\/]/).includes('..'))
     throw new AppError('PATH_DENIED', '路径包含不允许的跳转。', 403);
   const target = resolve(root, input || '.');
   const part = relative(root, target);
-  if (!inside(root, target) || (!part && !options.directory))
+  if (!inside(root, target) || (!part && !options.directory && !options.anyType))
     throw new AppError('PATH_DENIED', '路径超出授权项目。', 403);
   const parts = part.split(sep).filter(Boolean);
-  if (isSensitiveProjectParts(parts, { directory: options.directory }))
+  if (isSensitiveProjectParts(parts, { directory: options.directory || options.anyType }))
     throw new AppError('PATH_DENIED', '凭据、内部数据或依赖目录不向 Agent 开放。', 403);
   try {
     if (!pathsEqual(await realpath(root), root) || !(await lstat(root)).isDirectory())
@@ -105,10 +105,85 @@ export async function resolveProjectPath(
       throw new AppError('PATH_DENIED', '首版不访问多硬链接文件。', 403);
     if (!stat.isFile() && !stat.isDirectory())
       throw new AppError('PATH_DENIED', '不支持特殊文件。', 403);
-    if (index === parts.length - 1 && (options.directory ? !stat.isDirectory() : !stat.isFile()))
+    if (
+      index === parts.length - 1 &&
+      !options.anyType &&
+      (options.directory ? !stat.isDirectory() : !stat.isFile())
+    )
       throw new AppError('INVALID_INPUT', options.directory ? '请选择目录。' : '请选择普通文件。');
   }
   return target;
+}
+
+function expandGlobSegmentCandidates(segment: string): string[] {
+  const unbracketed = segment.replace(/\[([^\]]+)\]/gu, '$1').replace(/[*?]/gu, '');
+  const braceMatch = /\{([^{}]+)\}/u.exec(unbracketed);
+  if (!braceMatch) return [segment, unbracketed];
+  const prefix = unbracketed.slice(0, braceMatch.index);
+  const suffix = unbracketed.slice(braceMatch.index + braceMatch[0].length);
+  return [
+    segment,
+    unbracketed,
+    ...braceMatch[1]!.split(',').map((item) => `${prefix}${item.trim()}${suffix}`),
+  ];
+}
+
+function assertSafeGlobExpression(expr: string): void {
+  if (
+    expr.includes('\0') ||
+    expr.startsWith('/') ||
+    expr.startsWith('\\') ||
+    expr.startsWith('~') ||
+    /^[a-zA-Z]:/u.test(expr)
+  )
+    throw new AppError('PATH_DENIED', '匹配模式包含不允许的路径跳转或绝对路径。', 403);
+  const segments = expr.split(/[\\/]/u).filter(Boolean);
+  if (segments.includes('..'))
+    throw new AppError('PATH_DENIED', '匹配模式包含不允许的路径跳转或绝对路径。', 403);
+  const stripped = segments.map((segment) => segment.replace(/[*?]/gu, ''));
+  if (
+    isSensitiveProjectParts(segments, { directory: false }) ||
+    isSensitiveProjectParts(stripped, { directory: false })
+  )
+    throw new AppError('PATH_DENIED', '凭据、内部数据或依赖目录不向 Agent 开放。', 403);
+  for (const [index, segment] of segments.entries()) {
+    for (const candidate of expandGlobSegmentCandidates(segment)) {
+      const probe = [...stripped];
+      probe[index] = candidate;
+      if (isSensitiveProjectParts(probe, { directory: false }))
+        throw new AppError('PATH_DENIED', '凭据、内部数据或依赖目录不向 Agent 开放。', 403);
+    }
+  }
+}
+
+export async function validateControlledSearchArgs(
+  root: string,
+  toolName: 'Glob' | 'Grep',
+  args: Record<string, unknown>,
+): Promise<void> {
+  if (typeof args.pattern !== 'string' || !args.pattern.trim())
+    throw new AppError('INVALID_INPUT', '缺少有效的匹配模式。');
+  if (toolName === 'Glob') assertSafeGlobExpression(args.pattern);
+  if (toolName === 'Grep' && args.glob !== undefined) {
+    if (typeof args.glob !== 'string')
+      throw new AppError('INVALID_INPUT', 'glob 参数必须为字符串。');
+    if (args.glob.trim()) assertSafeGlobExpression(args.glob);
+  }
+  if (args.path !== undefined) {
+    if (typeof args.path !== 'string')
+      throw new AppError('INVALID_INPUT', 'path 参数必须为字符串。');
+    const resolved = await resolveProjectPath(
+      root,
+      args.path,
+      toolName === 'Glob' ? { directory: true } : { anyType: true },
+    );
+    const parts = relative(root, resolved).split(sep).filter(Boolean);
+    // Recursive Glob/Grep on bare `.claude` would descend into `.claude/settings.json`.
+    if (parts.length === 1 && parts[0] === '.claude')
+      throw new AppError('PATH_DENIED', '凭据、内部数据或依赖目录不向 Agent 开放。', 403);
+  } else {
+    await resolveProjectPath(root, '', { directory: true });
+  }
 }
 export async function readProjectText(
   root: string,
