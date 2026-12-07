@@ -5,6 +5,7 @@
  */
 import { mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
+import { parseDocument } from 'yaml';
 import type { Extension, UsedExtension } from '#shared/types.js';
 import { linkOrCopy } from '#server/infra/platform/link.js';
 import { inspectMarkdown, isGlobalSkill } from './extensions.js';
@@ -58,15 +59,25 @@ function isInsideDirectory(root: string, target: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 }
 
-function stripDisableModelInvocation(document: string): string {
+function stripFrontmatterKeys(document: string, keys: readonly string[]): string {
   const normalized = document.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n');
   const match = normalized.match(/^---\n([\s\S]*?)\n---(\n|$)/);
   if (!match) return document;
-  const frontmatter = match[1]!
-    .split('\n')
-    .filter((line) => !/^\s*disable-model-invocation\s*:/i.test(line))
-    .join('\n');
-  return `---\n${frontmatter}\n---${match[2]}${normalized.slice(match[0].length)}`;
+  try {
+    const parsed = parseDocument(match[1]!);
+    if (parsed.errors.length) return document;
+    let changed = false;
+    for (const key of keys) {
+      if (parsed.delete(key)) changed = true;
+    }
+    if (!changed) return document;
+    const body = normalized.slice(match[0].length);
+    const rendered = parsed.toString().trim();
+    if (!rendered || rendered === '{}' || rendered === 'null') return body.replace(/^\n+/, '');
+    return `---\n${rendered}\n---${match[2]}${body}`;
+  } catch {
+    return document;
+  }
 }
 
 export async function mountLocalRunSkills(
@@ -108,11 +119,15 @@ export async function mountLocalRunSkills(
           ...(skill.argumentHint ? [`argument-hint: ${JSON.stringify(skill.argumentHint)}`] : []),
           ...(!skill.singleFile && skill.paths ? [`paths: ${JSON.stringify(skill.paths)}`] : []),
         ].join('\n');
+        const hostStripKeys = [
+          ...(skill.singleFile ? ['name', 'paths'] : []),
+          ...(manual ? ['disable-model-invocation'] : []),
+        ];
         const document =
           source === 'workspace'
             ? `---\n${workspaceFrontmatter}\n---\n\n${skill.text}\n`
-            : manual
-              ? stripDisableModelInvocation(skill.document)
+            : hostStripKeys.length
+              ? stripFrontmatterKeys(skill.document, hostStripKeys)
               : skill.document;
         await writeFile(join(destination, 'SKILL.md'), document, { mode: 0o600, flag: 'wx' });
         if (skill.singleFile) continue;

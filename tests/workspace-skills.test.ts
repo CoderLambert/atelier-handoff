@@ -544,7 +544,11 @@ test('workspace/host .claude/commands compatibility, worktree fallback, safe fro
   await symlink(join(outside, 'evil.md'), join(mainRepo, '.claude', 'commands', 'evil.md'));
   await writeFile(
     join(homeDir, '.claude', 'commands', 'host-cmd.md'),
-    `---\ndescription: Host command\n---\nHost command body\n`,
+    `---\nname: wrong-host-name\ndescription: Host command\npaths:\n  - "src/**"\n---\nHost command body\n`,
+  );
+  await writeFile(
+    join(homeDir, '.claude', 'commands', 'only-dmi.md'),
+    `---\ndisable-model-invocation: true\n---\nOnly DMI body\n`,
   );
 
   const store = new Store(join(dir, 'data'));
@@ -562,9 +566,50 @@ test('workspace/host .claude/commands compatibility, worktree fallback, safe fro
     assert.equal(bySlug.get('release')?.singleFile, true);
     assert.equal(bySlug.has('evil'), false);
 
-    // Host .claude/commands discovery
+    // Host .claude/commands discovery & mounting strips name/paths (and empty frontmatter when only disable-model-invocation was present)
     const hostSkills = discoverHostSkills(homeDir);
-    assert.ok(hostSkills.some((s) => s.slug === 'host-cmd' && s.singleFile));
+    const hostCmd = hostSkills.find((s) => s.slug === 'host-cmd');
+    const onlyDmi = hostSkills.find((s) => s.slug === 'only-dmi');
+    assert.ok(hostCmd?.singleFile && onlyDmi?.singleFile);
+    const hostRoots = await mountLocalRunSkills(
+      sdkDir,
+      [
+        {
+          id: hostCmd.id,
+          kind: 'skill',
+          name: hostCmd.name,
+          version: hostCmd.version,
+          source: 'host',
+          description: hostCmd.description,
+          text: hostCmd.text,
+          local: hostCmd,
+        },
+        {
+          id: onlyDmi.id,
+          kind: 'skill',
+          name: onlyDmi.name,
+          version: onlyDmi.version,
+          source: 'host',
+          description: onlyDmi.description,
+          text: onlyDmi.text,
+          manual: true,
+          local: onlyDmi,
+        },
+      ],
+      true,
+    );
+    const mountedHostCmd = await readFile(
+      join(hostRoots[0]!, 'skills', 'host-cmd', 'SKILL.md'),
+      'utf8',
+    );
+    assert.ok(!mountedHostCmd.includes('wrong-host-name'));
+    assert.ok(!mountedHostCmd.includes('paths:'));
+    assert.ok(mountedHostCmd.includes('Host command body'));
+    const mountedOnlyDmi = await readFile(
+      join(hostRoots[0]!, 'skills', 'only-dmi', 'SKILL.md'),
+      'utf8',
+    );
+    assert.equal(mountedOnlyDmi.trim(), 'Only DMI body');
 
     // Mounting preserves safe frontmatter (when_to_use, argument-hint, paths), strips allowed-tools, and skips sibling files for singleFile commands
     const roots = await mountLocalRunSkills(
@@ -611,6 +656,25 @@ test('workspace/host .claude/commands compatibility, worktree fallback, safe fro
       deployItem!.id,
     );
     assert.ok(scoped.prompt.includes('Deploy to prod (v1.2) extra=fifth all=prod v1.2 a b fifth'));
+    assert.ok(scoped.prompt.includes('附属文件目录：'));
+
+    // Single-file command manual injection must NOT claim .claude/commands is its companion directory
+    const releaseItem = snapshot.view.items.find((item) => item.name === 'release');
+    assert.ok(releaseItem);
+    const { local: releaseLocal } = resolveSkillSelections(snapshot, [
+      { id: releaseItem.id, version: releaseItem.version },
+    ]);
+    const releaseScoped = applySkillScope(
+      snapshot,
+      { prompt: '/release v2.0', used: [], mcp: [] },
+      [],
+      releaseLocal,
+      '/release v2.0',
+      undefined,
+      releaseItem.id,
+    );
+    assert.ok(releaseScoped.prompt.includes('Run release for v2.0'));
+    assert.ok(!releaseScoped.prompt.includes('附属文件目录：'));
   } finally {
     store.close();
     await rm(dir, { recursive: true, force: true });

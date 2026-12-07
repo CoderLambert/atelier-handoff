@@ -295,7 +295,9 @@ export function applySkillScope(
         return tokens[Number(bracketIndex ?? positionalIndex)] ?? '';
       },
     );
-    return `${label}（附属文件目录：${skill.directory}）：\n${text}`;
+    return skill.singleFile
+      ? `${label}：\n${text}`
+      : `${label}（附属文件目录：${skill.directory}）：\n${text}`;
   });
   const used = [...bundle.used, ...local.map(localReference)];
   return { skills, used, prompt: [...localInstructions, bundle.prompt].join('\n\n') };
