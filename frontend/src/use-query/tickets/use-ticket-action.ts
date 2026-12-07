@@ -34,7 +34,7 @@ export function useTicketAction() {
     }) =>
       api<TicketDetailResponse>(ticketActionEndpoint(id, action), {
         method: 'POST',
-        ...(payload ? { body: JSON.stringify(payload) } : {}),
+        ...(payload ? { body: payload } : {}),
       }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ticketKeys.all });

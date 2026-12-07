@@ -16,7 +16,7 @@ export function useCreateTicket() {
     mutationFn: (input: CreateTicketInput) =>
       api<TicketDetailResponse>(ticketListEndpoint(), {
         method: 'POST',
-        body: JSON.stringify(input),
+        body: input,
       }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ticketKeys.all });

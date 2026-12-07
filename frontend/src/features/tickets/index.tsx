@@ -24,6 +24,7 @@ import { useTicketAction, type TicketActionName } from '@/use-query/tickets/use-
 import { useTickets } from '@/use-query/tickets/use-tickets';
 import { CreateTicketDialog } from './create-ticket-dialog';
 import { TicketCard } from './ticket-card';
+import { TicketDrawer } from './ticket-drawer';
 import './tickets.css';
 
 export interface TicketsWorkspaceProps {
@@ -110,7 +111,11 @@ export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceP
         return;
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (createOpen || canceledOpen) return;
+      if (event.key === 'Escape' && selectedTicketId) {
+        setSelectedTicketId(null);
+        return;
+      }
+      if (createOpen || canceledOpen || selectedTicketId) return;
       if (event.key.toLowerCase() === 'n' && projects.length > 0) {
         event.preventDefault();
         setCreateOpen(true);
@@ -121,12 +126,22 @@ export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceP
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active, canceledOpen, createOpen, projects.length]);
+  }, [active, canceledOpen, createOpen, projects.length, selectedTicketId]);
 
-  const runAction = async (id: string, action: TicketActionName) => {
+  const selectedTicket = useMemo(
+    () => allTickets.find((ticket) => ticket.id === selectedTicketId) ?? null,
+    [allTickets, selectedTicketId],
+  );
+
+  const runAction = async (id: string, action: TicketActionName, feedback?: string) => {
     setNotice(null);
     try {
-      await ticketAction.mutateAsync({ id, action });
+      await ticketAction.mutateAsync({
+        id,
+        action,
+        ...(feedback ? { payload: { feedback } } : {}),
+      });
+      if (action === 'cancel') setSelectedTicketId(null);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : t('board.loadFailed'));
     }
@@ -293,6 +308,14 @@ export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceP
           </div>
         </div>
       )}
+
+      <TicketDrawer
+        ticket={selectedTicket}
+        projectName={selectedTicket ? (projectNames.get(selectedTicket.projectId) ?? '') : ''}
+        busy={ticketAction.isPending}
+        onClose={() => setSelectedTicketId(null)}
+        onAction={runAction}
+      />
 
       <CreateTicketDialog
         open={createOpen}

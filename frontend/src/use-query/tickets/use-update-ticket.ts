@@ -16,7 +16,7 @@ export function useUpdateTicket() {
     mutationFn: ({ id, input }: { id: string; input: UpdateTicketInput }) =>
       api<TicketDetailResponse>(ticketDetailEndpoint(id), {
         method: 'PATCH',
-        body: JSON.stringify(input),
+        body: input,
       }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ticketKeys.all });

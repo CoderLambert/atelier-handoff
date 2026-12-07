@@ -90,5 +90,19 @@ export const tickets = {
     'Will create and switch to this branch in the main project directory',
   ],
   'stage.skipped': ['跳过', 'Skipped'],
+  'drawer.emptyStage': [
+    '当前阶段尚未产生原子会话记录',
+    'No atomic session records in this stage yet',
+  ],
+  'drawer.composerPlaceholder': [
+    '向当前阶段原子会话发送补充指令（Cmd/Ctrl + Enter 发送）…',
+    'Send follow-up instructions to this stage session (Cmd/Ctrl + Enter)…',
+  ],
+  'drawer.send': ['发送', 'Send'],
+  'drawer.approvalTitle': ['待审批工具调用', 'Pending Tool Approval'],
+  'drawer.allow': ['允许执行', 'Allow'],
+  'drawer.deny': ['拒绝', 'Deny'],
+  'drawer.copyBranch': ['点击复制分支名', 'Copy branch name'],
+  'drawer.cancelFix': ['取消', 'Cancel'],
   'drawer.copied': ['已复制', 'Copied'],
 } as const;
