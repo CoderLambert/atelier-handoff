@@ -1,7 +1,7 @@
 /**
  * @file 提供自定义模型提供方的新增与编辑弹窗表单。
  * @implementation 封装预设快捷填充、基础接入配置、密钥管理以及可折叠的高级协议与发现选项。
- * @updated 2026-12-05T01:34:00+08:00
+ * @updated 2026-12-06T21:10:00-06:00
  */
 import type { FormEvent } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -103,7 +103,7 @@ export function ProviderEditorDialog({
 
   return (
     <Dialog open={editingId !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="w-[min(720px,calc(100%-32px))] max-w-none">
         <DialogHeader>
           <DialogTitle>
             {editingId === '__new__'
@@ -114,7 +114,7 @@ export function ProviderEditorDialog({
         </DialogHeader>
 
         {editingId === '__new__' ? (
-          <div className="flex flex-col gap-2">
+          <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-border/80 bg-muted/35 p-3.5">
             <span className="text-xs font-medium text-muted-foreground">
               {t('settings.providerPresetsLabel')}
             </span>
@@ -122,72 +122,85 @@ export function ProviderEditorDialog({
               {PRESET_CATEGORIES.map(({ id: category, labelKey }) => {
                 const items = PROVIDER_CATALOG.filter((entry) => entry.category === category);
                 return (
-                  <div key={category} className="flex flex-wrap items-center gap-1.5">
-                    <span className="min-w-20 text-xs text-muted-foreground">{t(labelKey)}</span>
-                    {items.map((entry) => (
-                      <Button
-                        key={entry.presetKey}
-                        type="button"
-                        size="sm"
-                        variant={draft.preset === entry.presetKey ? 'secondary' : 'outline'}
-                        onClick={() => {
-                          onClearValidationError();
-                          onDraftChange(draftFromPreset(entry.presetKey));
-                        }}
-                      >
-                        {t(PRESET_LABEL_KEYS[entry.presetKey])}
-                      </Button>
-                    ))}
+                  <div
+                    key={category}
+                    className="grid grid-cols-1 gap-1.5 sm:grid-cols-[108px_1fr] sm:items-start"
+                  >
+                    <span className="text-xs text-muted-foreground sm:pt-1.5">{t(labelKey)}</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {items.map((entry) => {
+                        const active = draft.preset === entry.presetKey;
+                        return (
+                          <Button
+                            key={entry.presetKey}
+                            type="button"
+                            size="sm"
+                            variant={active ? 'secondary' : 'outline'}
+                            className={active ? 'border border-primary/40 font-medium' : undefined}
+                            onClick={() => {
+                              onClearValidationError();
+                              onDraftChange(draftFromPreset(entry.presetKey));
+                            }}
+                          >
+                            {t(PRESET_LABEL_KEYS[entry.presetKey])}
+                          </Button>
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })}
             </div>
             {draft.preset && draft.preset in PRESET_HINT_KEYS ? (
-              <p className="text-xs text-muted-foreground">
+              <p className="m-0 border-t border-border/60 pt-2 text-xs leading-relaxed text-muted-foreground">
                 {t(PRESET_HINT_KEYS[draft.preset as keyof typeof PRESET_HINT_KEYS])}
               </p>
             ) : null}
           </div>
         ) : null}
 
-        <form className="flex flex-col gap-3" onSubmit={onSubmit} noValidate>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium" htmlFor={`${id}-provider-name`}>
-              {t('settings.providerName')}
-            </label>
-            <Input
-              id={`${id}-provider-name`}
-              className="field"
-              value={draft.name}
-              onChange={(event) => {
-                const name = event.target.value;
-                onDraftChange({
-                  ...draft,
-                  name,
-                  ...(editingId === '__new__' && !draft.idTouched
-                    ? { id: slugifyProviderId(name) }
-                    : {}),
-                });
-              }}
-              placeholder={t('settings.providerNamePlaceholder')}
-            />
-          </div>
+        <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-start">
+            <div className="flex flex-col gap-1.5 sm:col-span-5">
+              <label className="text-sm font-medium" htmlFor={`${id}-provider-name`}>
+                {t('settings.providerName')}
+              </label>
+              <Input
+                id={`${id}-provider-name`}
+                className="field"
+                value={draft.name}
+                onChange={(event) => {
+                  const name = event.target.value;
+                  onDraftChange({
+                    ...draft,
+                    name,
+                    ...(editingId === '__new__' && !draft.idTouched
+                      ? { id: slugifyProviderId(name) }
+                      : {}),
+                  });
+                }}
+                placeholder={t('settings.providerNamePlaceholder')}
+              />
+            </div>
 
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium" htmlFor={`${id}-provider-url`}>
-              {t('settings.providerBaseUrl')}
-            </label>
-            <Input
-              id={`${id}-provider-url`}
-              className="field"
-              type="url"
-              value={draft.baseUrl}
-              onChange={(event) => onDraftChange({ ...draft, baseUrl: event.target.value })}
-              placeholder={t('settings.providerBaseUrlPlaceholder')}
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <p className="text-xs text-muted-foreground">{t('settings.providerBaseUrlHint')}</p>
+            <div className="flex flex-col gap-1.5 sm:col-span-7">
+              <label className="text-sm font-medium" htmlFor={`${id}-provider-url`}>
+                {t('settings.providerBaseUrl')}
+              </label>
+              <Input
+                id={`${id}-provider-url`}
+                className="field"
+                type="url"
+                value={draft.baseUrl}
+                onChange={(event) => onDraftChange({ ...draft, baseUrl: event.target.value })}
+                placeholder={t('settings.providerBaseUrlPlaceholder')}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <p className="m-0 text-xs leading-relaxed text-muted-foreground">
+                {t('settings.providerBaseUrlHint')}
+              </p>
+            </div>
           </div>
 
           {draft.authScheme !== 'none' ? (
@@ -238,7 +251,7 @@ export function ProviderEditorDialog({
                 autoComplete="new-password"
                 spellCheck={false}
               />
-              <p className="text-xs text-muted-foreground">
+              <p className="m-0 text-xs leading-relaxed text-muted-foreground">
                 {draft.clearApiKey
                   ? t('settings.providerApiKeyClearingHint')
                   : t('settings.providerApiKeyHint')}
@@ -260,16 +273,18 @@ export function ProviderEditorDialog({
                 autoComplete="off"
                 spellCheck={false}
               />
-              <p className="text-xs text-muted-foreground">{t('settings.providerModelsHint')}</p>
+              <p className="m-0 text-xs leading-relaxed text-muted-foreground">
+                {t('settings.providerModelsHint')}
+              </p>
             </div>
           ) : null}
 
-          <div className="border-t border-border pt-2">
+          <div className="border-t border-border pt-2.5">
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className="px-0"
+              className="-ml-2 h-8 px-2 text-muted-foreground hover:text-foreground"
               onClick={onToggleAdvanced}
             >
               {advancedOpen ? (
@@ -281,27 +296,63 @@ export function ProviderEditorDialog({
             </Button>
 
             {advancedOpen ? (
-              <div className="mt-2 flex flex-col gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-sm font-medium" htmlFor={`${id}-provider-id`}>
-                    {t('settings.providerId')}
-                  </label>
-                  <Input
-                    id={`${id}-provider-id`}
-                    className="field"
-                    disabled={editingId !== '__new__' || isSaving}
-                    value={draft.id}
-                    onChange={(event) =>
-                      onDraftChange({ ...draft, id: event.target.value, idTouched: true })
-                    }
-                    placeholder={t('settings.providerIdPlaceholder')}
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                  <p className="text-xs text-muted-foreground">{t('settings.providerIdHint')}</p>
+              <div className="mt-2.5 flex flex-col gap-3.5 rounded-lg border border-border/70 bg-muted/20 p-3.5">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:items-start">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-sm font-medium" htmlFor={`${id}-provider-id`}>
+                      {t('settings.providerId')}
+                    </label>
+                    <Input
+                      id={`${id}-provider-id`}
+                      className="field"
+                      disabled={editingId !== '__new__' || isSaving}
+                      value={draft.id}
+                      onChange={(event) =>
+                        onDraftChange({ ...draft, id: event.target.value, idTouched: true })
+                      }
+                      placeholder={t('settings.providerIdPlaceholder')}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <p className="m-0 text-xs leading-relaxed text-muted-foreground">
+                      {t('settings.providerIdHint')}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-sm font-medium" htmlFor={`${id}-provider-discovery`}>
+                      {t('settings.providerDiscovery')}
+                    </label>
+                    <Select
+                      value={draft.discovery}
+                      onValueChange={(value) =>
+                        onDraftChange({ ...draft, discovery: value as ProviderDiscoveryMode })
+                      }
+                    >
+                      <SelectTrigger id={`${id}-provider-discovery`} className="w-full min-w-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent position="popper" align="end">
+                        <SelectGroup>
+                          <SelectItem value="openai-models">
+                            {t('settings.providerDiscoveryOpenAI')}
+                          </SelectItem>
+                          <SelectItem value="google-models">
+                            {t('settings.providerDiscoveryGoogle')}
+                          </SelectItem>
+                          <SelectItem value="shunt-routes">
+                            {t('settings.providerDiscoveryShunt')}
+                          </SelectItem>
+                          <SelectItem value="static">
+                            {t('settings.providerDiscoveryStatic')}
+                          </SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <div className="flex flex-col gap-1.5">
                     <label className="text-sm font-medium" htmlFor={`${id}-provider-protocol`}>
                       {t('settings.providerProtocol')}
@@ -379,43 +430,11 @@ export function ProviderEditorDialog({
                       autoComplete="off"
                       spellCheck={false}
                     />
-                    <p className="text-xs text-muted-foreground">
+                    <p className="m-0 text-xs leading-relaxed text-muted-foreground">
                       {t('settings.providerApiKeyEnvHint')}
                     </p>
                   </div>
                 ) : null}
-
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-sm font-medium" htmlFor={`${id}-provider-discovery`}>
-                    {t('settings.providerDiscovery')}
-                  </label>
-                  <Select
-                    value={draft.discovery}
-                    onValueChange={(value) =>
-                      onDraftChange({ ...draft, discovery: value as ProviderDiscoveryMode })
-                    }
-                  >
-                    <SelectTrigger id={`${id}-provider-discovery`} className="w-full min-w-0">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent position="popper" align="end">
-                      <SelectGroup>
-                        <SelectItem value="openai-models">
-                          {t('settings.providerDiscoveryOpenAI')}
-                        </SelectItem>
-                        <SelectItem value="google-models">
-                          {t('settings.providerDiscoveryGoogle')}
-                        </SelectItem>
-                        <SelectItem value="shunt-routes">
-                          {t('settings.providerDiscoveryShunt')}
-                        </SelectItem>
-                        <SelectItem value="static">
-                          {t('settings.providerDiscoveryStatic')}
-                        </SelectItem>
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
               </div>
             ) : null}
           </div>
@@ -426,7 +445,7 @@ export function ProviderEditorDialog({
             </p>
           ) : null}
 
-          <DialogFooter>
+          <DialogFooter className="mt-1 border-t border-border pt-4">
             <Button type="button" size="sm" variant="ghost" onClick={onClose}>
               {t('settings.providersCancel')}
             </Button>
