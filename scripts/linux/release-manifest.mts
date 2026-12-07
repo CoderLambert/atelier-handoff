@@ -66,4 +66,6 @@ export const RUNTIME_MIGRATIONS = [
   'server/db/migrations/0025-session-consumer-cutover.sql',
   'server/db/migrations/0026-schedule-script-executor.sql',
   'server/db/migrations/0027-schedule-telegram-chat.sql',
+  'server/db/migrations/0028-git-worktree-directory-name.sql',
+  'server/db/migrations/0029-project-tickets.sql',
 ] as const;
