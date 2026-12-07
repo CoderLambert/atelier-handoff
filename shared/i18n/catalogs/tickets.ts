@@ -1,7 +1,7 @@
 /**
  * @file 定义项目工单看板与工作区切换栏的双语界面文案。
  * @implementation 覆盖最左侧切换栏、五列看板、新建工单弹窗与详情抽屉动作的中英文词条。
- * @updated 2026-12-07T07:21:00-06:00
+ * @updated 2026-12-07T07:32:00-06:00
  */
 export const tickets = {
   'rail.ariaLabel': ['工作区切换', 'Workspace switcher'],
@@ -34,6 +34,7 @@ export const tickets = {
   'card.inPlace': ['主目录分支', 'In-place Branch'],
   'card.worktreeCleaned': ['Worktree 已回收', 'Worktree Reclaimed'],
   'card.dragHint': ['拖拽流转', 'Drag to move'],
+  'card.fixCount': ['修复 ×{{count}}', 'Fix ×{{count}}'],
   'action.start': ['启动', 'Start'],
   'action.confirmPlan': ['确认方案', 'Confirm Plan'],
   'action.skipPlan': ['跳过 Plan 直接编码', 'Skip Plan'],
@@ -73,5 +74,21 @@ export const tickets = {
     'Describe requested fixes to launch a fresh Fix session on this worktree…',
   ],
   'drawer.fixSubmit': ['追加 Fix 阶段', 'Add Fix Stage'],
+  'board.runningCount': ['运行中 {{count}}', '{{count}} running'],
+  'board.canceledTitle': ['已取消工单', 'Canceled Tickets'],
+  'board.canceledEmpty': ['暂无已取消工单', 'No canceled tickets'],
+  'board.permissionDragBlocked': [
+    '该工单存在待审批工具调用，不能拖拽跳过审批，请打开详情处理。',
+    'This ticket has a pending tool approval and cannot be dragged past review.',
+  ],
+  'create.worktreePreview': [
+    '将创建可读托管目录：worktrees/{{preview}}',
+    'Managed readable worktree: worktrees/{{preview}}',
+  ],
+  'create.inPlacePreview': [
+    '将在项目主目录直接切出该专属分支（不建独立 Worktree）',
+    'Will create and switch to this branch in the main project directory',
+  ],
+  'stage.skipped': ['跳过', 'Skipped'],
   'drawer.copied': ['已复制', 'Copied'],
 } as const;

@@ -393,6 +393,7 @@ export default function Workspace() {
   return (
     <WorkspaceAreaShell
       pathname={pathname}
+      lastSessionId={ready.data?.workspaceLastSession}
       projects={ready.data?.projects ?? []}
       needsAttentionCount={ready.data?.ticketsNeedsAttentionCount ?? 0}
       loading={loading}

@@ -70,12 +70,14 @@ export function ActivityRail({ active, needsAttentionCount, onSelect }: Activity
 
 export function WorkspaceAreaShell({
   pathname,
+  lastSessionId,
   projects,
   needsAttentionCount,
   loading,
   children,
 }: {
   pathname: string;
+  lastSessionId?: string | null;
   projects: readonly Project[];
   needsAttentionCount: number;
   loading: ReactNode;
@@ -83,16 +85,21 @@ export function WorkspaceAreaShell({
 }) {
   const router = useRouter();
   const isTicketsMode = pathname === '/tickets';
-  const lastSessionsPathRef = useRef<string>('/sessions');
+  const lastSessionsPathRef = useRef<string>(
+    lastSessionId ? `/sessions/${lastSessionId}` : '/sessions',
+  );
   const [ticketsMounted, setTicketsMounted] = useState(isTicketsMode);
 
   useEffect(() => {
     if (isTicketsMode) {
       setTicketsMounted(true);
+      if (lastSessionsPathRef.current === '/sessions' && lastSessionId) {
+        lastSessionsPathRef.current = `/sessions/${lastSessionId}`;
+      }
     } else if (pathname && pathname !== '/') {
       lastSessionsPathRef.current = pathname;
     }
-  }, [isTicketsMode, pathname]);
+  }, [isTicketsMode, lastSessionId, pathname]);
 
   const handleSelectArea = (area: WorkspaceArea) => {
     if (area === 'tickets') {

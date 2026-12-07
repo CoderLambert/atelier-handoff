@@ -1,38 +1,355 @@
 /**
- * @file 提供项目工单看板顶层视图入口。
- * @implementation 承接项目列表与加载状态，后续在 T3.2–T3.4 装配五列看板、新建弹窗与内嵌会话详情抽屉。
- * @updated 2026-12-07T07:23:00-06:00
+ * @file 实现项目工单 5 列看板、筛选、拖拽流转、快捷键与弹窗编排。
+ * @implementation 支持按项目/关键词/待介入筛选、卡片跨列拖拽（拦截待审批防绕过）、单行快捷动作与新建/已取消弹窗。
+ * @updated 2026-12-07T07:34:00-06:00
  */
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { Plus } from 'lucide-react';
+import type { TicketDetail, TicketStatus } from '@shared/tickets/types';
 import type { Project } from '@shared/types';
+import { Button } from '@components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@components/ui/dialog';
+import { Input } from '@components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@components/ui/select';
+import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
+import { useCreateTicket } from '@/use-query/tickets/use-create-ticket';
+import { useTicketAction, type TicketActionName } from '@/use-query/tickets/use-ticket-action';
 import { useTickets } from '@/use-query/tickets/use-tickets';
+import { CreateTicketDialog } from './create-ticket-dialog';
+import { TicketCard } from './ticket-card';
+import './tickets.css';
 
 export interface TicketsWorkspaceProps {
   projects: readonly Project[];
   active: boolean;
 }
 
+const BOARD_COLUMNS: ReadonlyArray<{
+  status: Exclude<TicketStatus, 'canceled'>;
+  labelKey:
+    | 'status.backlog'
+    | 'status.inProgress'
+    | 'status.needsAttention'
+    | 'status.inReview'
+    | 'status.done';
+  dotClass: string;
+}> = [
+  { status: 'backlog', labelKey: 'status.backlog', dotClass: '' },
+  { status: 'in_progress', labelKey: 'status.inProgress', dotClass: 'is-progress' },
+  { status: 'needs_attention', labelKey: 'status.needsAttention', dotClass: 'is-attention' },
+  { status: 'in_review', labelKey: 'status.inReview', dotClass: '' },
+  { status: 'done', labelKey: 'status.done', dotClass: 'is-done' },
+];
+
 export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceProps) {
   const { t } = useUiTranslation('tickets');
-  const query = useTickets(undefined, active);
+  const [projectFilter, setProjectFilter] = useState<string>('all');
+  const [search, setSearch] = useState('');
+  const [onlyAttention, setOnlyAttention] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [canceledOpen, setCanceledOpen] = useState(false);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverCol, setDragOverCol] = useState<TicketStatus | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const query = useTickets(projectFilter === 'all' ? undefined : projectFilter, active);
+  const createTicket = useCreateTicket();
+  const ticketAction = useTicketAction();
+
+  const allTickets = useMemo(() => query.data?.tickets ?? [], [query.data?.tickets]);
+  const projectNames = useMemo(
+    () => new Map(projects.map((project) => [project.id, project.name])),
+    [projects],
+  );
+
+  const canceledTickets = useMemo(
+    () => allTickets.filter((ticket) => ticket.status === 'canceled'),
+    [allTickets],
+  );
+  const attentionCount = useMemo(
+    () => allTickets.filter((ticket) => ticket.status === 'needs_attention').length,
+    [allTickets],
+  );
+  const runningCount = useMemo(
+    () => allTickets.filter((ticket) => ticket.status === 'in_progress').length,
+    [allTickets],
+  );
+  const nextSeq = useMemo(
+    () => Math.max(0, ...allTickets.map((ticket) => ticket.seq)) + 1,
+    [allTickets],
+  );
+
+  const filteredTickets = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    return allTickets.filter((ticket) => {
+      if (ticket.status === 'canceled') return false;
+      if (onlyAttention && ticket.status !== 'needs_attention') return false;
+      if (!keyword) return true;
+      const proj = projectNames.get(ticket.projectId) ?? '';
+      return `${ticket.code} ${ticket.title} ${ticket.branch} ${proj}`
+        .toLowerCase()
+        .includes(keyword);
+    });
+  }, [allTickets, onlyAttention, projectNames, search]);
+
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName ?? '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (createOpen || canceledOpen) return;
+      if (event.key.toLowerCase() === 'n' && projects.length > 0) {
+        event.preventDefault();
+        setCreateOpen(true);
+      } else if (event.key === '/') {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [active, canceledOpen, createOpen, projects.length]);
+
+  const runAction = async (id: string, action: TicketActionName) => {
+    setNotice(null);
+    try {
+      await ticketAction.mutateAsync({ id, action });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : t('board.loadFailed'));
+    }
+  };
+
+  const handleDragStart = (ticketId: string, event: DragEvent<HTMLDivElement>) => {
+    setDraggingId(ticketId);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', ticketId);
+  };
+
+  const handleDropOnColumn = async (
+    targetStatus: TicketStatus,
+    event: DragEvent<HTMLDivElement>,
+  ) => {
+    event.preventDefault();
+    setDragOverCol(null);
+    const id = draggingId || event.dataTransfer.getData('text/plain');
+    setDraggingId(null);
+    const ticket: TicketDetail | undefined = allTickets.find((item) => item.id === id);
+    if (!ticket || ticket.status === targetStatus) return;
+
+    if (ticket.status === 'needs_attention' && ticket.attentionKind === 'permission') {
+      setNotice(t('board.permissionDragBlocked'));
+      setSelectedTicketId(ticket.id);
+      return;
+    }
+    if (ticket.status === 'backlog' && targetStatus === 'in_progress') {
+      await runAction(ticket.id, 'start');
+      return;
+    }
+    if (
+      ticket.status === 'needs_attention' &&
+      ticket.attentionKind === 'gate' &&
+      targetStatus === 'in_progress'
+    ) {
+      await runAction(ticket.id, 'confirm-plan');
+      return;
+    }
+    if (ticket.status === 'in_review' && targetStatus === 'done') {
+      await runAction(ticket.id, 'accept');
+    }
+  };
 
   return (
-    <section
-      className="flex h-full flex-col bg-[var(--ui-background)]"
-      aria-label={t('board.title')}
-    >
-      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-card)] px-4">
-        <h1 className="text-[15px] font-semibold text-[var(--ui-foreground)]">
-          {t('board.title')}
-        </h1>
-        <span className="text-xs text-[var(--ui-muted-foreground)]">
-          {projects.length === 0 ? t('board.emptyProjects') : `${query.data?.tickets.length ?? 0}`}
-        </span>
+    <section className="tickets-workspace" aria-label={t('board.title')}>
+      <header className="tickets-topbar">
+        <div className="tickets-topbar-group">
+          <h1 className="tickets-topbar-title">{t('board.title')}</h1>
+          <Select value={projectFilter} onValueChange={setProjectFilter}>
+            <SelectTrigger size="sm" aria-label={t('board.allProjects')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t('board.allProjects')}</SelectItem>
+              {projects.map((project) => (
+                <SelectItem key={project.id} value={project.id}>
+                  {project.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input
+            ref={searchInputRef}
+            className="tickets-search"
+            type="search"
+            value={search}
+            placeholder={t('board.searchPlaceholder')}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          {attentionCount > 0 ? (
+            <button
+              type="button"
+              className={cn('tickets-attention-toggle', onlyAttention && 'is-active')}
+              onClick={() => setOnlyAttention((prev) => !prev)}
+            >
+              {t('board.onlyAttention', { count: attentionCount })}
+            </button>
+          ) : null}
+        </div>
+
+        <div className="tickets-topbar-group">
+          <span className={cn('tickets-pill-chip', runningCount > 0 && 'is-live')}>
+            {t('board.runningCount', { count: runningCount })}
+          </span>
+          <Button type="button" variant="secondary" size="sm" onClick={() => setCanceledOpen(true)}>
+            {t('board.canceled', { count: canceledTickets.length })}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={projects.length === 0}
+            onClick={() => setCreateOpen(true)}
+          >
+            <Plus size={15} aria-hidden="true" />
+            {t('board.newTicket')}
+          </Button>
+        </div>
       </header>
-      <div className="flex-1 overflow-auto p-5 text-sm text-[var(--ui-muted-foreground)]">
-        {query.isPending ? t('board.loading') : null}
-        {query.isError ? t('board.loadFailed') : null}
-      </div>
+
+      {notice ? (
+        <div className="tickets-notice-bar" role="alert">
+          <span>{notice}</span>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setNotice(null)}>
+            {t('drawer.close')}
+          </Button>
+        </div>
+      ) : null}
+
+      {projects.length === 0 ? (
+        <div className="p-6 text-sm text-[var(--ui-muted-foreground)]">
+          {t('board.emptyProjects')}
+        </div>
+      ) : (
+        <div className="tickets-board-scroll">
+          <div className="tickets-columns">
+            {BOARD_COLUMNS.map((col) => {
+              const items = filteredTickets.filter((ticket) => ticket.status === col.status);
+              const label = t(col.labelKey);
+              return (
+                <div
+                  key={col.status}
+                  className={cn('tickets-column', dragOverCol === col.status && 'is-drag-over')}
+                  onDragOver={(event) => {
+                    if (!draggingId) return;
+                    event.preventDefault();
+                    if (dragOverCol !== col.status) setDragOverCol(col.status);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverCol === col.status) setDragOverCol(null);
+                  }}
+                  onDrop={(event) => void handleDropOnColumn(col.status, event)}
+                >
+                  <div className="tickets-column-header">
+                    <div className="tickets-column-title">
+                      <span className={cn('tickets-column-dot', col.dotClass)} />
+                      <span>{label}</span>
+                    </div>
+                    <span className="tickets-column-count">{items.length}</span>
+                  </div>
+                  <div className="tickets-column-cards">
+                    {items.length ? (
+                      items.map((ticket) => (
+                        <TicketCard
+                          key={ticket.id}
+                          ticket={ticket}
+                          projectName={projectNames.get(ticket.projectId) ?? ''}
+                          selected={selectedTicketId === ticket.id}
+                          busy={ticketAction.isPending}
+                          onSelect={setSelectedTicketId}
+                          onQuickAction={(id, action) => void runAction(id, action)}
+                          onDragStart={handleDragStart}
+                        />
+                      ))
+                    ) : (
+                      <div className="tickets-column-empty">
+                        {t('board.emptyColumn', { label })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <CreateTicketDialog
+        open={createOpen}
+        projects={projects}
+        defaultProjectId={projectFilter === 'all' ? projects[0]?.id : projectFilter}
+        nextSeq={nextSeq}
+        submitting={createTicket.isPending}
+        onOpenChange={setCreateOpen}
+        onSubmit={async (input) => {
+          setNotice(null);
+          try {
+            const result = await createTicket.mutateAsync(input);
+            setCreateOpen(false);
+            setSelectedTicketId(result.ticket.id);
+          } catch (error) {
+            setNotice(error instanceof Error ? error.message : t('board.loadFailed'));
+          }
+        }}
+      />
+
+      <Dialog open={canceledOpen} onOpenChange={setCanceledOpen}>
+        <DialogContent className="max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>{t('board.canceledTitle')}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            {canceledTickets.length === 0 ? (
+              <div className="tickets-column-empty">{t('board.canceledEmpty')}</div>
+            ) : (
+              canceledTickets.map((ticket) => (
+                <div
+                  key={ticket.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-[var(--ui-border)] p-3"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold">
+                      {`${ticket.code} · ${ticket.title}`}
+                    </div>
+                    <div className="truncate text-xs text-[var(--ui-muted-foreground)]">
+                      {`${projectNames.get(ticket.projectId) ?? ''} · ${ticket.branch}`}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={ticketAction.isPending}
+                    onClick={() => void runAction(ticket.id, 'restore')}
+                  >
+                    {t('action.restore')}
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
