@@ -105,9 +105,11 @@ export interface Runner {
   controlBash?(runId: string, toolId: string, action: BashControl['action']): Promise<void>;
   stopSubagent?(runId: string, subagentId: string): Promise<void>;
   stop(id: string, reason?: RunCancelReason): void;
+  tickets?: RunMcpToolHost['tickets'];
   shutdown(): Promise<void>;
 }
 export class AgentRunner implements Runner {
+  tickets?: RunMcpToolHost['tickets'];
   private readonly active = new Map<string, LiveRun>();
   private readonly writes = new ProjectWrites();
   constructor(
@@ -456,6 +458,7 @@ export class AgentRunner implements Runner {
         executePackage: (options) =>
           executeSkillPackage({ ...options, run, storage: this.store.directory, files: runFiles }),
         schedules: this.schedules,
+        tickets: this.tickets,
       },
       proposal &&
         run.livePlan && {

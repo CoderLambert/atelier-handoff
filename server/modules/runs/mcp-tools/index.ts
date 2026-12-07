@@ -13,6 +13,7 @@ import { registerBrowserTools } from './browser-tools.js';
 import { registerBuiltinTools, registerWeatherAndCommand } from './builtin-tools.js';
 import { registerExtensionTools, registerSkillBindings } from './extension-tools.js';
 import { registerScheduleTools } from './schedule-tools.js';
+import { registerTicketTools } from './ticket-tools.js';
 import { registerWorkbenchActionTools } from './workbench-action-tools.js';
 import { registerWorkspaceFreeTools } from './workspace-free-tools.js';
 import { CONTROLLED_MCP_TOOL_TIMEOUT_MS } from '../execution-policy.js';
@@ -165,6 +166,7 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   registerWeatherAndCommand(host, registration);
   registerExtensionTools(mcpExecution, registration);
   registerScheduleTools(host, registration);
+  registerTicketTools(host, registration);
   registerWorkbenchActionTools(host, registration);
   return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance, mcpInputs };
 }

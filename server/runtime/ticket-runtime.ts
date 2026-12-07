@@ -9,6 +9,7 @@ import type { RunEvent } from '#shared/types.js';
 import { registerSessionScopeProvider } from '#server/infra/store/scope-providers.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import type { RunControls } from '#server/modules/runs/index.js';
+import type { TicketToolService } from '#server/modules/runs/mcp-tools/types.js';
 import {
   createTicketDeletionParticipant,
   createTicketService,
@@ -23,6 +24,7 @@ export function createTicketRuntime({
   worktrees,
   createRun,
   runControls,
+  runner,
 }: {
   store: Store;
   worktrees: Pick<DevelopmentWorktrees, 'reclaim' | 'createTicketWorkspace'>;
@@ -34,6 +36,7 @@ export function createTicketRuntime({
     options?: { targetProjectId?: string | null },
   ) => Promise<unknown>;
   runControls: Pick<RunControls, 'stop'>;
+  runner?: { tickets?: TicketToolService };
 }) {
   const unregisterProvider = registerSessionScopeProvider(ticketScopeProvider);
 
@@ -118,11 +121,23 @@ export function createTicketRuntime({
 
   store.events.on('event', onStoreEvent);
 
+  const mcpHost: TicketToolService = {
+    isTicketSession: (sessionId) => Boolean(store.tickets.findSessionRef(sessionId)),
+    list: ({ projectId, includeCanceled }) => {
+      const items = service.list({ projectId });
+      return includeCanceled ? items : items.filter((item) => item.status !== 'canceled');
+    },
+    create: (input) => service.create(input),
+  };
+  if (runner) runner.tickets = mcpHost;
+
   return {
     service,
+    mcpHost,
     route: createTicketRoutes(service),
     deletionParticipant: createTicketDeletionParticipant(store),
     close() {
+      if (runner && runner.tickets === mcpHost) runner.tickets = undefined;
       store.events.off('event', onStoreEvent);
       unregisterProvider();
     },

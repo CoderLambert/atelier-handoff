@@ -22,6 +22,7 @@ import type { McpSessions } from '#server/infra/skills/extension-mcp.js';
 import type { RequestedOperation } from '#server/infra/agent/permissions.js';
 import type { RunSkill } from '#server/infra/skills/run-skills.js';
 import type { executeSkillPackage } from '#server/infra/skills/package-runtime.js';
+import type { CreateTicketInput, Ticket, TicketDetail } from '#shared/tickets/types.js';
 import type {
   CreateScheduledTaskInput,
   ScheduleCreatedBy,
@@ -66,6 +67,12 @@ export interface ScheduleToolService {
     idOrSlug: string,
     options: ScheduleToolTriggerOptions,
   ): Promise<ScheduleToolTriggerResult>;
+}
+
+export interface TicketToolService {
+  isTicketSession(sessionId: string): boolean;
+  list(options: { projectId: string; includeCanceled?: boolean }): Ticket[];
+  create(input: CreateTicketInput): Promise<TicketDetail>;
 }
 
 export type McpTools = NonNullable<Parameters<typeof createSdkMcpServer>[0]['tools']>;
@@ -131,6 +138,7 @@ export interface RunMcpToolHost {
     options: Omit<Parameters<typeof executeSkillPackage>[0], 'storage' | 'run' | 'files'>,
   ): Promise<unknown>;
   schedules?: ScheduleToolService;
+  tickets?: TicketToolService;
 }
 
 export interface ToolRegistration {

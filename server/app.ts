@@ -196,14 +196,14 @@ export async function createApp(options: CreateAppOptions) {
     permissions,
     scheduleAlerts: schedulesRuntime.telegramAlerts,
   });
-  const ticketsRuntime = createTicketRuntime({ store, worktrees, createRun, runControls });
+  const ticketsRuntime = createTicketRuntime({ store, worktrees, createRun, runControls, runner });
   const deletion = createSessionDeletionRuntime({
     store,
     operations,
     files,
     terminals,
     forks,
-    participants: [schedulesRuntime.deletionParticipant],
+    participants: [schedulesRuntime.deletionParticipant, ticketsRuntime.deletionParticipant],
   });
   deletion.start();
   const streams = new Set<Parameters<ReturnType<typeof createRequestHandler>>[1]>();
