@@ -1,7 +1,7 @@
 /**
  * @file 实现项目工单核心领域服务与状态机编排。
  * @implementation 协调建单、分支与按需 Worktree 准备、Plan 确认/跳过、阶段原子会话创建与派发、打回 Fix、验收及取消恢复。
- * @updated 2026-12-07T06:59:00-06:00
+ * @updated 2026-12-07T07:05:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError, now } from '#shared/errors.js';
@@ -38,12 +38,13 @@ export interface DispatchStageRunInput {
 }
 
 export interface TicketServiceDependencies {
-  store: Pick<Store, 'get' | 'put' | 'transaction' | 'tickets' | 'gitWorktrees'>;
+  store: Pick<Store, 'get' | 'put' | 'update' | 'transaction' | 'tickets' | 'gitWorktrees'>;
   provisionWorkspace?: (
     project: Project,
     ticket: Ticket,
   ) => Promise<ProvisionTicketWorkspaceResult>;
   dispatchStageRun?: (input: DispatchStageRunInput) => Promise<void>;
+  stopSessionRun?: (sessionId: string) => Promise<void>;
   reclaimWorkspace?: (project: Project, ticket: Ticket) => Promise<void>;
   onTicketChanged?: (ticket: TicketDetail) => void;
 }
@@ -57,6 +58,7 @@ export function createTicketService({
   store,
   provisionWorkspace,
   dispatchStageRun,
+  stopSessionRun,
   reclaimWorkspace,
   onTicketChanged,
 }: TicketServiceDependencies) {
@@ -133,14 +135,39 @@ export function createTicketService({
     });
     const updated = emitChanged(ticket.id);
     if (dispatchStageRun) {
-      await dispatchStageRun({
-        ticket: stripDetail(updated),
-        stage: updated.stages.find((s) => s.id === stage.id) ?? stage,
-        sessionId: session.id,
-        projectId: ticket.projectId,
-        prompt: buildStagePrompt(stripDetail(updated), stage, options),
-        permissionTier: stage.permissionTier,
-      });
+      try {
+        await dispatchStageRun({
+          ticket: stripDetail(updated),
+          stage: updated.stages.find((s) => s.id === stage.id) ?? stage,
+          sessionId: session.id,
+          projectId: ticket.projectId,
+          prompt: buildStagePrompt(stripDetail(updated), stage, options),
+          permissionTier: stage.permissionTier,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : '派发阶段运行失败。';
+        store.transaction(() => {
+          const latest = requireDetail(ticket.id);
+          const curStage = latest.stages.find((s) => s.id === stage.id);
+          const at = now();
+          if (curStage) {
+            store.tickets.saveStage({
+              ...curStage,
+              status: 'failed',
+              summary: message,
+              updatedAt: at,
+            });
+          }
+          store.tickets.saveTicket({
+            ...stripDetail(latest),
+            status: 'needs_attention',
+            attentionKind: 'error',
+            updatedAt: at,
+          });
+        });
+        emitChanged(ticket.id);
+        throw error;
+      }
     }
     return emitChanged(ticket.id);
   }
@@ -301,6 +328,13 @@ export function createTicketService({
     if (mode === 'skip' && impl.status !== 'pending')
       throw new AppError('TICKET_INVALID_STATE', '编码阶段已启动，无需再跳过 Plan。', 409);
 
+    if (
+      mode === 'skip' &&
+      plan.sessionId &&
+      (plan.status === 'running' || plan.status === 'queued')
+    ) {
+      await stopSessionRun?.(plan.sessionId);
+    }
     const at = now();
     store.transaction(() => {
       store.tickets.saveStage({
@@ -362,6 +396,9 @@ export function createTicketService({
           store.tickets.saveStage({ ...stage, status: 'completed', updatedAt: at });
         }
       }
+      for (const ref of detail.sessionRefs) {
+        store.update('sessions', ref.sessionId, { status: 'archived', updatedAt: at });
+      }
       store.tickets.saveTicket({
         ...stripDetail(detail),
         status: 'done',
@@ -393,10 +430,26 @@ export function createTicketService({
     return emitChanged(id);
   }
 
-  function cancel(id: string): TicketDetail {
+  async function cancel(id: string): Promise<TicketDetail> {
+    const current = requireDetail(id);
+    if (stopSessionRun) {
+      for (const stage of current.stages) {
+        if (
+          stage.sessionId &&
+          (stage.status === 'running' ||
+            stage.status === 'queued' ||
+            stage.status === 'awaiting_permission')
+        ) {
+          await stopSessionRun(stage.sessionId);
+        }
+      }
+    }
     store.transaction(() => {
       const detail = requireDetail(id);
       const at = now();
+      for (const ref of detail.sessionRefs) {
+        store.update('sessions', ref.sessionId, { status: 'archived', updatedAt: at });
+      }
       store.tickets.saveTicket({
         ...stripDetail(detail),
         status: 'canceled',
@@ -414,10 +467,16 @@ export function createTicketService({
       if (detail.status !== 'canceled')
         throw new AppError('TICKET_INVALID_STATE', '只有已取消的工单可以恢复到待办。', 409);
       const at = now();
+      for (const stage of detail.stages) {
+        if (stage.status === 'running' || stage.status === 'failed' || stage.status === 'queued') {
+          store.tickets.saveStage({ ...stage, status: 'pending', updatedAt: at });
+        }
+      }
       store.tickets.saveTicket({
         ...stripDetail(detail),
         status: 'backlog',
         attentionKind: null,
+        worktreeCleaned: detail.worktreeId ? detail.worktreeCleaned : false,
         archivedAt: null,
         updatedAt: at,
       });

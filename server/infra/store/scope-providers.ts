@@ -1,7 +1,7 @@
 /**
  * @file 提供会话工作区授权与列表可见性的可插拔消费方注册机制。
  * @implementation 将项目引用与侧聊收口为默认 Provider，允许工单等新消费方独立声明工作区授权与默认隐藏会话，避免侵入核心运行与路由逻辑。
- * @updated 2026-12-07T06:12:00-06:00
+ * @updated 2026-12-07T07:05:00-06:00
  */
 import type { Store } from '#server/store.js';
 
@@ -51,16 +51,28 @@ const defaultScopeProviders: readonly SessionScopeProvider[] = [
 ];
 
 const registeredScopeProviders: SessionScopeProvider[] = [...defaultScopeProviders];
+const providerRefCounts = new Map<string, number>();
 
 export function registerSessionScopeProvider(provider: SessionScopeProvider): () => void {
+  const count = providerRefCounts.get(provider.name) ?? 0;
+  providerRefCounts.set(provider.name, count + 1);
   const existingIndex = registeredScopeProviders.findIndex((item) => item.name === provider.name);
   if (existingIndex >= 0) {
     registeredScopeProviders[existingIndex] = provider;
   } else {
     registeredScopeProviders.push(provider);
   }
+  let released = false;
   return () => {
-    const idx = registeredScopeProviders.indexOf(provider);
+    if (released) return;
+    released = true;
+    const next = (providerRefCounts.get(provider.name) ?? 1) - 1;
+    if (next > 0) {
+      providerRefCounts.set(provider.name, next);
+      return;
+    }
+    providerRefCounts.delete(provider.name);
+    const idx = registeredScopeProviders.findIndex((item) => item.name === provider.name);
     if (idx >= 0) registeredScopeProviders.splice(idx, 1);
   };
 }

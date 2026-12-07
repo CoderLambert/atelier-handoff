@@ -1,7 +1,7 @@
 /**
  * @file 将底层原子会话的 Run 状态同步到工单与阶段状态机。
  * @implementation 映射运行中、待审批、失败中断与阶段完成事件，自动驱动工单在执行中、待介入与待验收间流转。
- * @updated 2026-12-07T06:58:00-06:00
+ * @updated 2026-12-07T07:05:00-06:00
  */
 import { now } from '#shared/errors.js';
 import type { TicketDetail, TicketStageStatus, TicketStatus } from '#shared/tickets/types.js';
@@ -28,6 +28,7 @@ export function syncTicketFromRun(
 
     const stage = detail.stages.find((item) => item.id === ref.stageId);
     if (!stage) return detail;
+    if (stage.status === 'skipped' || stage.status === 'completed') return detail;
 
     const at = now();
     let nextStageStatus: TicketStageStatus = stage.status;

@@ -207,11 +207,68 @@ test('skipPlan works both at creation (autoStart) and mid-flight during Plan, pl
     assert.equal(skipped.stages[1]?.status, 'running');
 
     // Cancel & Restore
-    const canceled = service.cancel(complex.id);
+    const canceled = await service.cancel(complex.id);
     assert.equal(canceled.status, 'canceled');
     const restored = service.restore(complex.id);
     assert.equal(restored.status, 'backlog');
   } finally {
+    cleanup();
+  }
+});
+
+test('hardening: dispatch failure moves ticket to needs_attention, late Plan events are ignored after skip, and ref-counted providers stay isolated', async () => {
+  const { store, projectId, cleanup } = createTempStore();
+  const stopped: string[] = [];
+  const u1 = registerSessionScopeProvider(ticketScopeProvider);
+  const u2 = registerSessionScopeProvider(ticketScopeProvider);
+  try {
+    // Releasing first handle must NOT drop provider while second handle is active
+    u1();
+    let shouldFailDispatch = false;
+    const service = createTicketService({
+      store,
+      stopSessionRun: async (sessionId) => {
+        stopped.push(sessionId);
+      },
+      dispatchStageRun: async () => {
+        if (shouldFailDispatch) throw new Error('GATEWAY_OFFLINE');
+      },
+    });
+
+    const ticket = await service.create({ title: '容错验证', projectId, autoStart: true });
+    const planSessionId = ticket.stages[0]?.sessionId;
+    assert.ok(planSessionId);
+    // Provider still active after u1()
+    assert.equal(listHiddenSessionIds(store).has(planSessionId), true);
+
+    // Mid-flight skipPlan stops running Plan session
+    await service.skipPlan(ticket.id);
+    assert.deepEqual(stopped, [planSessionId]);
+
+    // Late Plan completion event must NOT revert Implement back to needs_attention (gate)
+    const afterLate = syncTicketFromRun(store, {
+      sessionId: planSessionId,
+      status: 'completed',
+      summary: '迟到的 Plan 结果',
+    });
+    assert.equal(afterLate?.status, 'in_progress');
+    assert.equal(afterLate?.stages[0]?.status, 'skipped');
+
+    // Accept archives all bound sessions so DevelopmentWorktrees.reclaim() can succeed
+    service.accept(ticket.id);
+    assert.equal(store.get('sessions', planSessionId).status, 'archived');
+
+    // Dispatch failure transitions ticket cleanly to needs_attention (error) instead of zombie in_progress
+    shouldFailDispatch = true;
+    const failing = await service.create({ title: '派发失败回滚测试', projectId });
+    await assert.rejects(() => service.start(failing.id), /GATEWAY_OFFLINE/);
+    const afterFail = service.get(failing.id);
+    assert.equal(afterFail.status, 'needs_attention');
+    assert.equal(afterFail.attentionKind, 'error');
+    assert.equal(afterFail.stages[0]?.status, 'failed');
+    assert.equal(afterFail.stages[0]?.summary, 'GATEWAY_OFFLINE');
+  } finally {
+    u2();
     cleanup();
   }
 });
