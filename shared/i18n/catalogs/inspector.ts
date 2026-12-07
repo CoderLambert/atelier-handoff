@@ -321,6 +321,32 @@ export const inspector = {
     '连接本机网关，选择新会话使用的默认模型。',
     'Connect to a local gateway and choose the default model for new sessions.',
   ],
+  'settings.worktreeRootTitle': ['独立工作树存储目录', 'Managed Worktree Directory'],
+  'settings.worktreeRootDescription': [
+    '用于存放工单与会话创建的独立 Git Worktree。必须位于所有已授权项目目录之外，以避免嵌套目录冲突。',
+    'Directory where isolated Git worktrees for tickets and sessions are created. Must be outside all authorized project checkouts.',
+  ],
+  'settings.worktreeRootInputLabel': [
+    '自定义目录（留空使用默认）',
+    'Custom directory (leave empty for default)',
+  ],
+  'settings.worktreeRootPlaceholder': [
+    '输入绝对路径或点击浏览选择目录',
+    'Enter an absolute path or browse for a folder',
+  ],
+  'settings.worktreeRootBrowse': ['浏览…', 'Browse…'],
+  'settings.worktreeRootEffective': ['当前生效路径：{{path}}', 'Active path: {{path}}'],
+  'settings.worktreeRootLocked': [
+    '当前有 {{count}} 个未回收的独立工作树或进行中的操作，请先完成/清理后再修改存储目录。',
+    '{{count}} active linked worktree(s) or pending operation(s) must be reclaimed or finished before changing this directory.',
+  ],
+  'settings.worktreeRootSave': ['保存目录', 'Save directory'],
+  'settings.worktreeRootReset': ['恢复默认', 'Reset to default'],
+  'settings.worktreeRootSaved': ['工作树存储目录已更新。', 'Managed worktree directory updated.'],
+  'settings.worktreeRootResetDone': [
+    '已恢复默认工作树存储目录。',
+    'Restored default managed worktree directory.',
+  ],
   'settings.layoutDescription': [
     '调整导航栏和右侧工具的默认宽度。会话与执行轨迹默认使用完整中栏。',
     'Adjust default navigation and right tool widths. Sessions and execution traces use the full center panel by default.',

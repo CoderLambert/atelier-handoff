@@ -24,6 +24,7 @@ const locationKey = 'workspace-location-v1';
 const lastSessionKey = 'workspace-last-session-v1';
 const layoutKey = 'workspace-layout-v1';
 const themeKey = 'workspace-theme-v1';
+const worktreeRootKey = 'git-worktree-root-v1';
 
 export function workspaceLayoutRepository(db: BetterSQLite3Database) {
   function readValue(key: string) {
@@ -94,6 +95,18 @@ export function workspaceLayoutRepository(db: BetterSQLite3Database) {
       const resolved = resolveUiTheme(theme);
       saveValue(themeKey, resolved);
       return resolved;
+    },
+    readWorktreeRoot(): string | null {
+      const value = readValue(worktreeRootKey)?.trim();
+      return value ? value : null;
+    },
+    saveWorktreeRoot(path: string | null): string | null {
+      if (path === null) {
+        db.delete(settings).where(eq(settings.key, worktreeRootKey)).run();
+        return null;
+      }
+      saveValue(worktreeRootKey, path);
+      return path;
     },
   };
 }

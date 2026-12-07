@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { uiThemeSchema, type UiTheme } from '#shared/desktop/ui-theme.js';
+import type { WorktreeRootSettings } from '#shared/git/worktree-root.js';
 import {
   gitMultiCommitPreferences,
   type GitMultiCommitPreferences,
@@ -34,12 +35,17 @@ export interface WorkspacePreferenceOptions {
     read(): GitMultiCommitPreferences;
     save(preferences: GitMultiCommitPreferences): GitMultiCommitPreferences;
   };
+  worktreeRoot?: {
+    read(): WorktreeRootSettings;
+    save(raw: unknown): Promise<WorktreeRootSettings>;
+  };
 }
 
 export function createWorkspacePreferenceRoutes({
   workspaceLayout,
   isHiddenSideChat,
   gitMultiCommitPreferences: preferences,
+  worktreeRoot,
 }: WorkspacePreferenceOptions): RouteHandler {
   return async ({ req, res, url, method }) => {
     switch (url.pathname) {
@@ -66,6 +72,12 @@ export function createWorkspacePreferenceRoutes({
         if (method !== 'PATCH') return false;
         const { theme } = uiThemePatch.parse(await body(req));
         return json(res, { theme: workspaceLayout.saveTheme(theme) });
+      }
+      case '/api/settings/worktree-root': {
+        if (!worktreeRoot) return false;
+        if (method === 'GET') return json(res, worktreeRoot.read());
+        if (method !== 'PATCH') return false;
+        return json(res, await worktreeRoot.save(await body(req)));
       }
       default:
         return false;

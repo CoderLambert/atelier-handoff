@@ -16,6 +16,7 @@ export const tickets = {
   'board.newTicket': ['新建工单', 'New Ticket'],
   'board.emptyColumn': ['暂无「{{label}}」工单', 'No {{label}} tickets'],
   'board.loading': ['正在加载项目工单…', 'Loading project tickets…'],
+  'board.openWorktreeSettings': ['去设置修改目录', 'Change directory in Settings'],
   'board.loadFailed': ['加载工单失败', 'Failed to load tickets'],
   'board.emptyProjects': [
     '请先在「项目会话」中绑定一个本地项目后再创建工单。',

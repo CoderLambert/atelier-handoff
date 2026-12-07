@@ -51,6 +51,7 @@ import {
   restoreWorktree,
   type WorktreeLifecycleContext,
 } from './worktree/lifecycle.js';
+import { resolveManagedWorktreeRoot } from './worktree/managed-root.js';
 
 export { assertIdleGit, directoriesOverlap, pathExists };
 
@@ -61,23 +62,23 @@ interface WorktreeDependencies {
 }
 
 export class DevelopmentWorktrees {
-  readonly managed: string;
+  private readonly defaultManaged: string;
   private readonly snapshots: WorktreeSnapshots;
   private readonly leaseManager = new WorktreeLeaseManager();
-
   constructor(
     private readonly store: Store,
     directory: string,
     private readonly dependencies: WorktreeDependencies,
   ) {
-    this.managed = join(directory, 'worktrees');
+    this.defaultManaged = join(directory, 'worktrees');
     this.snapshots = new WorktreeSnapshots(directory);
   }
-
+  get managed() {
+    return resolveManagedWorktreeRoot(this.store, this.defaultManaged);
+  }
   private get records() {
     return this.store.gitWorktrees;
   }
-
   private path(project: Project, row: WorktreeRecord) {
     return worktreePath(this.managed, project, row);
   }

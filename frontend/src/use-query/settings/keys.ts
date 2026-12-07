@@ -12,4 +12,5 @@ export const settingsKeys = {
   gatewayLogin: ['config', 'gateway-login'] as const,
   taskPlanning: ['settings', 'task-planning'] as const,
   shortcuts: ['settings', 'shortcuts'] as const,
+  worktreeRoot: ['settings', 'worktree-root'] as const,
 };

@@ -32,6 +32,7 @@ import { resolveDesktopFilesBridge as desktopFilesBridge } from '@/desktop-rpc/f
 import { useAppConfig } from '@/use-query/settings/use-app-config';
 import { errorMessage } from '../shared';
 import { WorkspaceLayoutForm, type WorkspaceLayoutFormProps } from '../workspace-layout-form';
+import { WorktreeRootCard } from './worktree-root-card';
 import { TaskPlanningSettings } from '../task-planning-settings';
 import { NotificationSettings } from '../notification-settings';
 import { ChannelSettings } from '../channel-settings';
@@ -196,6 +197,7 @@ export default function SettingsPage({
                 <p>{t('settings.layoutDescription')}</p>
               </div>
               <WorkspaceLayoutForm {...layout} />
+              <WorktreeRootCard />
             </section>
           ) : null}
           {visited.includes('shortcuts') ? (

@@ -51,6 +51,7 @@ import { createSessionMessageRoutes } from './sessions/message-routes.js';
 import { createSessionRoutes } from './sessions/routes.js';
 import { createSideChatRoutes } from './sessions/side-chat-routes.js';
 import { createTaskPlanningRoutes } from './settings/task-planning.js';
+import { readWorktreeRootSettings, updateWorktreeRootSettings } from '#server/modules/git/index.js';
 import { createSettingsRoutes } from './settings/routes.js';
 import { createSkillRoutes } from './skills/routes.js';
 import { createTerminalRoutes } from './terminal/routes.js';
@@ -125,6 +126,10 @@ export function buildRuntimeRoutes(deps: {
       isHiddenSideChat: (id) => store.sideChats.isHidden(id),
       gitMultiCommitPreferences: store.gitMultiCommitPreferences,
       shortcutPreferences: store.shortcutPreferences,
+      worktreeRoot: {
+        read: () => readWorktreeRootSettings(store),
+        save: (raw) => updateWorktreeRootSettings(store, raw),
+      },
     }),
     createAgentRoutes(deps.agents),
     createExtensionRoutes({

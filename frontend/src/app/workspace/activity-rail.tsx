@@ -152,7 +152,11 @@ export function WorkspaceAreaShell({
             inert={!isTicketsMode ? true : undefined}
           >
             <Suspense fallback={loading}>
-              <TicketsWorkspace projects={projects} active={isTicketsMode} />
+              <TicketsWorkspace
+                projects={projects}
+                active={isTicketsMode}
+                onOpenWorktreeSettings={() => void router.navigate({ to: '/settings/layout' })}
+              />
             </Suspense>
           </div>
         ) : null}

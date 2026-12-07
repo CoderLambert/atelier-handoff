@@ -30,6 +30,7 @@ import './tickets.css';
 export interface TicketsWorkspaceProps {
   projects: readonly Project[];
   active: boolean;
+  onOpenWorktreeSettings?: () => void;
 }
 
 const BOARD_COLUMNS: ReadonlyArray<{
@@ -49,7 +50,11 @@ const BOARD_COLUMNS: ReadonlyArray<{
   { status: 'done', labelKey: 'status.done', dotClass: 'is-done' },
 ];
 
-export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceProps) {
+export default function TicketsWorkspace({
+  projects,
+  active,
+  onOpenWorktreeSettings,
+}: TicketsWorkspaceProps) {
   const { t } = useUiTranslation('tickets');
   const [projectFilter, setProjectFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
@@ -60,7 +65,7 @@ export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceP
   const [openFixOnSelect, setOpenFixOnSelect] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<TicketStatus | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; isOverlap?: boolean } | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const query = useTickets(projectFilter === 'all' ? undefined : projectFilter, active);
@@ -144,7 +149,14 @@ export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceP
       });
       if (action === 'cancel') setSelectedTicketId(null);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : t('board.loadFailed'));
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+      const text = error instanceof Error ? error.message : t('board.loadFailed');
+      const isOverlap =
+        code === 'DIRECTORY_OVERLAP' || code === 'GIT_DIRECTORY_OVERLAP' || text.includes('重叠');
+      setNotice({ text, isOverlap });
     }
   };
 
@@ -166,7 +178,7 @@ export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceP
     if (!ticket || ticket.status === targetStatus) return;
 
     if (ticket.status === 'needs_attention' && ticket.attentionKind === 'permission') {
-      setNotice(t('board.permissionDragBlocked'));
+      setNotice({ text: t('board.permissionDragBlocked') });
       setSelectedTicketId(ticket.id);
       return;
     }
@@ -250,10 +262,17 @@ export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceP
 
       {notice ? (
         <div className="tickets-notice-bar" role="alert">
-          <span>{notice}</span>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setNotice(null)}>
-            {t('drawer.close')}
-          </Button>
+          <span>{notice.text}</span>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {notice.isOverlap && onOpenWorktreeSettings ? (
+              <Button type="button" variant="outline" size="sm" onClick={onOpenWorktreeSettings}>
+                {t('board.openWorktreeSettings')}
+              </Button>
+            ) : null}
+            <Button type="button" variant="ghost" size="sm" onClick={() => setNotice(null)}>
+              {t('drawer.close')}
+            </Button>
+          </div>
         </div>
       ) : null}
 
@@ -344,7 +363,7 @@ export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceP
             setCreateOpen(false);
             setSelectedTicketId(result.ticket.id);
           } catch (error) {
-            setNotice(error instanceof Error ? error.message : t('board.loadFailed'));
+            setNotice({ text: error instanceof Error ? error.message : t('board.loadFailed') });
           }
         }}
       />
