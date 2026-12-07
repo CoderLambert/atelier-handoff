@@ -43,6 +43,10 @@
 - **内嵌交互式终端**：Linux x64 桌面可在会话实际目录（含独立 Worktree）打开多个交互式 Shell，隐藏面板不中断进程，支持同一运行时内恢复连接。
 - **内置浏览器与人工接管**：按项目授权 Agent 进行网页导航、读取、截图与交互（受控模式下点击与输入需审批）；遇到登录或验证码时可随时人工接管，完成后交还控制权；下载文件支持自动命名与内置预览。
 
+![Git 工作流演示：查看差异、快捷入口调起 AI 提交、浏览分支历史](docs/assets/workbench-git-flow.gif)
+
+<p align="center"><sub>动图演示：在右侧 Git 工作区查看文件差异，经快捷入口调起 AI 提交，并浏览分支与提交历史</sub></p>
+
 ### 3. 权限模型与安全边界
 
 每个项目会话可在输入框随时切换权限档位：
@@ -73,7 +77,9 @@
 - **Telegram 远程通道**：支持私聊配对、会话路由切换、手机端工具审批卡片、语音消息转写及定时任务告警推送。
 - **效率体验**：支持中英双语界面、`Ctrl+Shift+K` 快捷指令面板、`Ctrl+;` 会话切换与 `Ctrl+Shift+;` 快捷导航（支持在设置中自定义全部快捷键）。
 
-![快捷入口与自动化任务](docs/assets/workbench-quick-actions.jpg)
+![快捷指令面板演示：Ctrl+Shift+K 搜索终端、Git、浏览器或定时脚本](docs/assets/workbench-quick-actions.gif)
+
+<p align="center"><sub>动图演示：<code>Ctrl+Shift+K</code> 唤起快捷指令面板，模糊搜索终端、Git、浏览器或定时脚本</sub></p>
 
 ## 快速开始
 

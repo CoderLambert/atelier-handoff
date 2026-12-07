@@ -43,6 +43,10 @@
 - **Embedded Interactive Terminal**: Open multiple interactive shells in the session's active directory (including worktrees) on Linux x64 desktop; hiding the panel keeps shells alive within the same runtime.
 - **Built-in Browser & Human Takeover**: Grant per-project browser access for navigation, reading, screenshots, and interaction (clicks/typing require approval in controlled mode), take over manually at any time, and preview downloads in-app.
 
+![Demo: review diffs, launch AI commit from Quick Actions, and browse branches & history](docs/assets/workbench-git-flow.gif)
+
+<p align="center"><sub>Demo: review file diffs in the Git panel, launch AI commit from Quick Actions, and browse branches and history</sub></p>
+
 ### 3. Permission Tiers & Boundaries
 
 Switch permission tiers directly from the session composer:
@@ -73,7 +77,9 @@ Switch permission tiers directly from the session composer:
 - **Telegram Channel**: Private-chat pairing, session routing, mobile tool-approval cards, voice message transcription, and scheduled task alerts.
 - **Productivity**: Bilingual UI (Chinese / English), `Ctrl+Shift+K` Quick Action Launcher, `Ctrl+;` session switcher, and `Ctrl+Shift+;` chord navigation (all customizable in Settings).
 
-![Quick Actions and Automated Tasks](docs/assets/workbench-quick-actions.jpg)
+![Quick Action Launcher demo: fuzzy-search terminal, Git, browser, and scheduled tasks](docs/assets/workbench-quick-actions.gif)
+
+<p align="center"><sub>Demo: press <code>Ctrl+Shift+K</code> to fuzzy-search terminal, Git, browser, and scheduled tasks from the Quick Action Launcher</sub></p>
 
 ## Quick Start
 
