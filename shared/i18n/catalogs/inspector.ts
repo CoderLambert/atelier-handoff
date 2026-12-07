@@ -461,6 +461,13 @@ export const inspector = {
     '网关来源尚未保存。保存后会读取新网关的模型列表；当前可保留默认模型或手动输入名称。',
     'The gateway source is not saved. Save to load its models; you can keep the default model or enter a name manually.',
   ],
+  'settings.providerShuntName': ['Shunt', 'Shunt'],
+  'settings.providerPrimaryGatewayBadge': ['主网关', 'Primary gateway'],
+  'settings.shuntEnable': ['在模型列表中显示 Shunt 模型', 'Show Shunt models in model list'],
+  'settings.shuntHint': [
+    '关闭后不再把 Shunt 路由模型显示在模型列表中，仅保留下方已启用的扩展提供方。此开关即时单独保存。',
+    'Hide Shunt routes from the model list so only enabled providers below appear. Saved immediately.',
+  ],
   'settings.magpieEnable': ['允许接入 Magpie', 'Enable Magpie'],
   'settings.magpieHint': [
     '开启后可使用本机运行的 Magpie。此开关即时单独保存。',

@@ -19,12 +19,14 @@ import { providerProtocolLabelKey, validateProviderDraft } from './provider-draf
 type DiscoveryMap = NonNullable<GatewayModelCatalog['discovery']['providers']>;
 
 export function ProvidersSettingsCard({
+  shuntEnabled,
   magpieEnabled,
   magpieUnavailable,
   providers,
   providerSecrets,
   discovery,
 }: {
+  shuntEnabled: boolean;
   magpieEnabled: boolean;
   magpieUnavailable: boolean;
   providers: readonly ProviderEndpoint[];
@@ -33,24 +35,24 @@ export function ProvidersSettingsCard({
 }) {
   const { t } = useUiTranslation('inspector');
   const id = useId();
-  const magpieMutation = useUpdateAppConfig();
+  const flagMutation = useUpdateAppConfig();
   const providerMutation = useUpdateAppConfig();
-  const magpieLock = useRef(false);
+  const flagLock = useRef(false);
   const providerLock = useRef(false);
   const [editingId, setEditingId] = useState<string | '__new__' | null>(null);
   const [draft, setDraft] = useState<ProviderDraft>(() => draftFromPreset('deepseek'));
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [validationError, setValidationError] = useState('');
 
-  async function toggleMagpie(enabled: boolean) {
-    if (magpieLock.current) return;
-    magpieLock.current = true;
+  async function toggleFlag(key: 'shuntEnabled' | 'magpieEnabled', enabled: boolean) {
+    if (flagLock.current) return;
+    flagLock.current = true;
     try {
-      await magpieMutation.mutateAsync({ magpieEnabled: enabled });
+      await flagMutation.mutateAsync({ [key]: enabled });
     } catch {
       // Keep the switch on its last saved value and show the mutation error.
     } finally {
-      magpieLock.current = false;
+      flagLock.current = false;
     }
   }
 
@@ -127,7 +129,7 @@ export function ProvidersSettingsCard({
     if (ok) setEditingId(null);
   }
 
-  const busy = providerMutation.isPending || magpieMutation.isPending;
+  const busy = providerMutation.isPending || flagMutation.isPending;
 
   return (
     <fieldset className="settings-form-section" disabled={busy}>
@@ -141,6 +143,27 @@ export function ProvidersSettingsCard({
       </div>
 
       <div className="mt-3 flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/60 px-3 py-2.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong className="text-sm">{t('settings.providerShuntName')}</strong>
+              <Badge variant="outline">{t('settings.providerPrimaryGatewayBadge')}</Badge>
+            </div>
+            <p id={`${id}-shunt-help`} className="mt-0.5 text-xs text-muted-foreground">
+              {t('settings.shuntHint')}
+            </p>
+          </div>
+          <Switch
+            id={`${id}-shunt`}
+            className="settings-switch"
+            checked={shuntEnabled}
+            disabled={flagMutation.isPending}
+            aria-label={t('settings.shuntEnable')}
+            aria-describedby={`${id}-shunt-help`}
+            onCheckedChange={(checked) => void toggleFlag('shuntEnabled', checked)}
+          />
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/60 px-3 py-2.5">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -158,10 +181,10 @@ export function ProvidersSettingsCard({
             id={`${id}-magpie`}
             className="settings-switch"
             checked={magpieEnabled}
-            disabled={magpieMutation.isPending}
+            disabled={flagMutation.isPending}
             aria-label={t('settings.magpieEnable')}
             aria-describedby={`${id}-magpie-help`}
-            onCheckedChange={(checked) => void toggleMagpie(checked)}
+            onCheckedChange={(checked) => void toggleFlag('magpieEnabled', checked)}
           />
         </div>
 
@@ -232,17 +255,17 @@ export function ProvidersSettingsCard({
         })}
       </div>
 
-      {magpieMutation.error ? (
+      {flagMutation.error ? (
         <p className="settings-error" role="alert">
-          {errorMessage(magpieMutation.error)}
+          {errorMessage(flagMutation.error)}
         </p>
       ) : providerMutation.error ? (
         <p className="settings-error" role="alert">
           {errorMessage(providerMutation.error)}
         </p>
-      ) : magpieMutation.isPending ? (
+      ) : flagMutation.isPending ? (
         <p className="settings-help" role="status">
-          {t('settings.magpieSaving')}
+          {t('settings.providersSaving')}
         </p>
       ) : providerMutation.isPending ? (
         <p className="settings-help" role="status">

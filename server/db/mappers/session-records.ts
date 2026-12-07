@@ -51,6 +51,7 @@ const config = obj({
   timeoutMs: num,
   managedGateway: z.boolean().optional(),
   managedGatewayRouteId: str.optional(),
+  shuntEnabled: z.boolean().optional(),
   magpieEnabled: z.boolean().optional(),
   limitExecution: z.boolean().optional(),
   effort,

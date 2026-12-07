@@ -26,6 +26,7 @@ export function useGatewayModels(enabled = false) {
     ...settingsKeys.models,
     config.data?.config.gateway,
     config.data?.config.managedGateway,
+    config.data?.config.shuntEnabled,
     config.data?.config.magpieEnabled,
     config.data?.config.model,
     config.dataUpdatedAt,

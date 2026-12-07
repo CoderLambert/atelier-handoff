@@ -196,6 +196,7 @@ export interface AppConfig {
   gateway: string;
   managedGateway?: boolean;
   managedGatewayRouteId?: string;
+  shuntEnabled?: boolean;
   magpieEnabled?: boolean;
   providers?: ProviderEndpoint[];
   webSearch?: WebSearchConfig;

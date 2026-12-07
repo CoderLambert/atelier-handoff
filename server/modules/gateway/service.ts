@@ -61,6 +61,7 @@ export type GatewayConfigPatch = Partial<
     AppConfig,
     | 'gateway'
     | 'managedGateway'
+    | 'shuntEnabled'
     | 'magpieEnabled'
     | 'providers'
     | 'webSearch'
@@ -105,6 +106,7 @@ export function createGatewayService({
       config.gateway,
       Boolean(config.managedGateway),
       config.managedGatewayRouteId ?? '',
+      config.shuntEnabled !== false,
       config.magpieEnabled === true,
       config.providers ?? [],
     ]);
@@ -382,8 +384,20 @@ export function createGatewayService({
     const config = effectiveConfig();
     const signal = magpieDiscovery.signal;
     const configuredProviders = config.providers ?? [];
+    const skipped = {
+      status: 'skipped' as const,
+      reason: 'not-applicable' as const,
+      modelCount: 0,
+    };
     const [catalog, additional, providerCatalog] = await Promise.all([
-      gatewayModels(config, undefined, { refresh }),
+      config.shuntEnabled !== false
+        ? gatewayModels(config, undefined, { refresh })
+        : ({
+            defaultModel: config.model,
+            routesAvailable: false,
+            models: [],
+            discovery: { routes: skipped, codex: skipped },
+          } as GatewayModelCatalog),
       magpie && config.magpieEnabled === true ? magpieModels(magpie, signal) : undefined,
       configuredProviders.length > 0
         ? discoverProviderModels(configuredProviders, undefined, modelsDev)

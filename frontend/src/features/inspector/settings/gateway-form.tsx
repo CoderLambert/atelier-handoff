@@ -51,6 +51,7 @@ export function GatewaySettingsForm({ initial, active }: { initial: ConfigInfo; 
   const mutation = useUpdateAppConfig();
   const bundled = initial.managedGateway;
   const usingBundled = Boolean(bundled && managedGateway);
+  const shuntEnabled = initial.config.shuntEnabled !== false;
   const magpieEnabled = initial.config.magpieEnabled === true;
   const magpieModelDisabled = !magpieEnabled && model.startsWith(magpieModelPrefix);
   const formBusy = mutation.isPending;
@@ -295,6 +296,7 @@ export function GatewaySettingsForm({ initial, active }: { initial: ConfigInfo; 
         <TabsContent value="providers" className="settings-gateway-tab-panel">
           <div className="settings-form">
             <ProvidersSettingsCard
+              shuntEnabled={shuntEnabled}
               magpieEnabled={magpieEnabled}
               magpieUnavailable={Boolean(
                 magpieEnabled && catalog.data?.discovery.magpie?.status === 'unavailable',

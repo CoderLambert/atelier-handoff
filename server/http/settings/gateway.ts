@@ -19,6 +19,7 @@ import type { RouteHandler } from '../types.js';
 const configSchema = z.object({
   gateway: z.string().url().optional(),
   managedGateway: z.boolean().optional(),
+  shuntEnabled: z.boolean().optional(),
   magpieEnabled: z.boolean().optional(),
   providers: z.array(providerEndpointSchema).max(32).optional(),
   providerSecrets: z.record(providerEndpointIdSchema, z.string().max(4096).nullable()).optional(),

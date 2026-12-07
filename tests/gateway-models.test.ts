@@ -211,6 +211,18 @@ test('configured routes, session model overrides, and readonly retry keep their 
         },
       ],
     });
+    await api('/api/config', 'PATCH', { shuntEnabled: false });
+    assert.deepEqual(await api('/api/models'), {
+      defaultModel: 'fixture-default',
+      routesAvailable: false,
+      discovery: {
+        routes: { status: 'skipped', reason: 'not-applicable', modelCount: 0 },
+        codex: { status: 'skipped', reason: 'not-applicable', modelCount: 0 },
+      },
+      models: [],
+    });
+    await api('/api/config', 'PATCH', { shuntEnabled: true });
+    assert.equal((await api('/api/models')).models.length, 3);
     provider = 'chatgpt-plan';
     const merged = await gatewayModels(app.store.config(), async () => ({
       models: [
