@@ -86,6 +86,9 @@ export class Store {
   get projectSessionRefs() {
     return this.repos.projectSessionRefs;
   }
+  get tickets() {
+    return this.repos.tickets;
+  }
   readonly events = new EventEmitter();
   private pendingEvents: RunEvent[] | undefined;
   constructor(readonly directory: string) {

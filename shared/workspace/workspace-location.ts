@@ -1,7 +1,7 @@
 /**
  * @file 定义可恢复的工作区位置及会话身份解析。
  * @implementation 通过固定页面和会话路由白名单校验位置，允许终端面板路由并拒绝额外子路径，导出共享 schema。
- * @updated 2026-11-26T04:17:21+08:00
+ * @updated 2026-12-07T06:55:00-06:00
  */
 import { z } from 'zod';
 
@@ -9,6 +9,7 @@ const sessionRoute =
   /^\/sessions\/([^/]+)(?:\/(trace|artifacts|messages|browser|terminal|side-chat)(?:\/([^/]+))?)?$/u;
 const pages = [
   '/sessions',
+  '/tickets',
   '/runs',
   '/artifacts',
   '/extensions',

@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
  * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记迁移。
- * @updated 2026-12-07T06:12:00-06:00
+ * @updated 2026-12-07T06:55:00-06:00
  */
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -56,11 +56,13 @@ import { applySessionConsumerCutover } from './migrations/apply-session-consumer
 import { applyScheduleScriptExecutor } from './migrations/apply-schedule-script-executor.js';
 import { applyScheduleTelegramChat } from './migrations/apply-schedule-telegram-chat.js';
 import { applyGitWorktreeDirectoryName } from './migrations/apply-git-worktree-directory-name.js';
+import { applyProjectTickets } from './migrations/apply-project-tickets.js';
+import { ticketsRepository } from './repositories/tickets.js';
 
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 28;
+export const LATEST_SCHEMA_VERSION = 29;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -140,6 +142,12 @@ export function openWorkbenchDatabase(path: string) {
         applyGitWorktreeDirectoryName(execute);
       },
     },
+    {
+      version: 29,
+      apply: () => {
+        applyProjectTickets(native.exec.bind(native));
+      },
+    },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),
@@ -166,6 +174,7 @@ export function openWorkbenchDatabase(path: string) {
     livePlanReviews: livePlanReviewRepository(orm),
     projectSessionRefs: projectSessionRefsRepository(orm),
     sessionDeletion: sessionDeletionRepository(orm),
+    tickets: ticketsRepository(orm),
   };
   return {
     db,

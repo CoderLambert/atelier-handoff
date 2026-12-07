@@ -64,7 +64,7 @@ test('v28 migration persists directoryName, preserves legacy UUID fallback, and 
     try {
       const version = store.db.prepare('PRAGMA user_version').get() as { user_version?: number };
       assert.equal(version.user_version, LATEST_SCHEMA_VERSION);
-      assert.equal(LATEST_SCHEMA_VERSION, 28);
+      assert.ok(LATEST_SCHEMA_VERSION >= 28);
 
       const projectId = randomUUID();
       const project = makeProject(projectId);
@@ -135,7 +135,7 @@ test('v28 migration persists directoryName, preserves legacy UUID fallback, and 
     const reopened = new Store(dir);
     try {
       const version = reopened.db.prepare('PRAGMA user_version').get() as { user_version?: number };
-      assert.equal(version.user_version, 28);
+      assert.equal(version.user_version, LATEST_SCHEMA_VERSION);
     } finally {
       reopened.close();
     }
