@@ -1,7 +1,7 @@
 /**
  * @file 渲染工作台最左侧的窄图标切换栏（Activity Rail）与双视图静默保活容器。
  * @implementation 提供「项目会话」与「项目工单」同级互斥切换，在切换时通过 inert 静默保活后台视图并展示待介入角标。
- * @updated 2026-12-07T07:25:00-06:00
+ * @updated 2026-12-07T08:02:00-06:00
  */
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KanbanSquare, MessageSquare } from 'lucide-react';
@@ -111,6 +111,26 @@ export function WorkspaceAreaShell({
         to: (lastSessionsPathRef.current || '/sessions') as '/sessions',
       });
   };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName ?? '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      if (event.key === '1' && isTicketsMode) {
+        event.preventDefault();
+        void router.navigate({ to: (lastSessionsPathRef.current || '/sessions') as '/sessions' });
+      } else if (event.key === '2' && !isTicketsMode) {
+        event.preventDefault();
+        void router.navigate({ to: '/tickets' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isTicketsMode, router]);
 
   return (
     <div className="workspace-root-grid">

@@ -1,7 +1,7 @@
 /**
  * @file 实现项目工单 5 列看板、筛选、拖拽流转、快捷键与弹窗编排。
  * @implementation 支持按项目/关键词/待介入筛选、卡片跨列拖拽（拦截待审批防绕过）、单行快捷动作与新建/已取消弹窗。
- * @updated 2026-12-07T07:34:00-06:00
+ * @updated 2026-12-07T08:02:00-06:00
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Plus } from 'lucide-react';
@@ -57,6 +57,7 @@ export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceP
   const [createOpen, setCreateOpen] = useState(false);
   const [canceledOpen, setCanceledOpen] = useState(false);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [openFixOnSelect, setOpenFixOnSelect] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<TicketStatus | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -183,6 +184,11 @@ export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceP
     }
     if (ticket.status === 'in_review' && targetStatus === 'done') {
       await runAction(ticket.id, 'accept');
+      return;
+    }
+    if (ticket.status === 'in_review' && targetStatus === 'in_progress') {
+      setOpenFixOnSelect(true);
+      setSelectedTicketId(ticket.id);
     }
   };
 
@@ -291,7 +297,10 @@ export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceP
                           projectName={projectNames.get(ticket.projectId) ?? ''}
                           selected={selectedTicketId === ticket.id}
                           busy={ticketAction.isPending}
-                          onSelect={setSelectedTicketId}
+                          onSelect={(id) => {
+                            setOpenFixOnSelect(false);
+                            setSelectedTicketId(id);
+                          }}
                           onQuickAction={(id, action) => void runAction(id, action)}
                           onDragStart={handleDragStart}
                         />
@@ -313,7 +322,11 @@ export default function TicketsWorkspace({ projects, active }: TicketsWorkspaceP
         ticket={selectedTicket}
         projectName={selectedTicket ? (projectNames.get(selectedTicket.projectId) ?? '') : ''}
         busy={ticketAction.isPending}
-        onClose={() => setSelectedTicketId(null)}
+        initialFixOpen={openFixOnSelect}
+        onClose={() => {
+          setOpenFixOnSelect(false);
+          setSelectedTicketId(null);
+        }}
         onAction={runAction}
       />
 

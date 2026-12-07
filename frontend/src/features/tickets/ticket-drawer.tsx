@@ -1,7 +1,7 @@
 /**
  * @file 渲染项目工单右侧详情抽屉与内嵌原子会话流。
  * @implementation 支持阶段标签切换、分支一键复制、实时消息与工具轨迹展示、内联权限审批、打回追加 Fix 与单工单草稿保活。
- * @updated 2026-12-07T07:40:00-06:00
+ * @updated 2026-12-07T08:02:00-06:00
  */
 import { useEffect, useState } from 'react';
 import { Copy, X } from 'lucide-react';
@@ -17,19 +17,29 @@ import { useDecidePermission } from '@/use-query/permissions/use-decide-permissi
 import { useSendSessionMessage } from '@/use-query/sessions/use-send-session-message';
 import { useSessionSnapshot } from '@/use-query/sessions/use-session-snapshot';
 import type { TicketActionName } from '@/use-query/tickets/use-ticket-action';
+import { TicketDiffView } from './ticket-diff-view';
 
 export interface TicketDrawerProps {
   ticket: TicketDetail | null;
   projectName: string;
   busy: boolean;
+  initialFixOpen?: boolean;
   onClose: () => void;
   onAction: (id: string, action: TicketActionName, feedback?: string) => Promise<void>;
 }
 
-export function TicketDrawer({ ticket, projectName, busy, onClose, onAction }: TicketDrawerProps) {
+export function TicketDrawer({
+  ticket,
+  projectName,
+  busy,
+  initialFixOpen = false,
+  onClose,
+  onAction,
+}: TicketDrawerProps) {
   const { t } = useUiTranslation('tickets');
   const [stageIdx, setStageIdx] = useState(0);
-  const [fixOpen, setFixOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'session' | 'diff'>('session');
+  const [fixOpen, setFixOpen] = useState(initialFixOpen);
   const [fixFeedback, setFixFeedback] = useState('');
   const [copied, setCopied] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -39,7 +49,8 @@ export function TicketDrawer({ ticket, projectName, busy, onClose, onAction }: T
 
   useEffect(() => {
     if (!ticket) return;
-    setFixOpen(false);
+    setDrawerTab('session');
+    setFixOpen(initialFixOpen);
     setFixFeedback('');
     const activeIdx = ticket.stages.findIndex(
       (s) =>
@@ -49,7 +60,7 @@ export function TicketDrawer({ ticket, projectName, busy, onClose, onAction }: T
         s.status === 'failed',
     );
     setStageIdx(activeIdx >= 0 ? activeIdx : Math.max(0, ticket.stages.length - 1));
-  }, [ticket?.id]);
+  }, [initialFixOpen, ticket?.id]);
 
   const activeStage = ticket ? (ticket.stages[stageIdx] ?? ticket.stages[0]) : undefined;
   const sessionQuery = useSessionSnapshot(activeStage?.sessionId ?? undefined);
@@ -245,92 +256,147 @@ export function TicketDrawer({ ticket, projectName, busy, onClose, onAction }: T
         </header>
 
         <div className="ticket-drawer-stages">
-          {ticket.stages.map((stage, idx) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {ticket.stages.map((stage, idx) => (
+              <button
+                key={stage.id}
+                type="button"
+                className={cn('ticket-stage-tab', idx === stageIdx && 'is-active')}
+                onClick={() => {
+                  setStageIdx(idx);
+                  setDrawerTab('session');
+                }}
+              >
+                <span>{stage.label}</span>
+                {stage.status === 'skipped' ? <span>{t('stage.skipped')}</span> : null}
+              </button>
+            ))}
+          </div>
+          <div className="ticket-drawer-mode-switch">
             <button
-              key={stage.id}
               type="button"
-              className={cn('ticket-stage-tab', idx === stageIdx && 'is-active')}
-              onClick={() => setStageIdx(idx)}
+              className={cn('ticket-stage-tab', drawerTab === 'session' && 'is-active')}
+              onClick={() => setDrawerTab('session')}
             >
-              <span>{stage.label}</span>
-              {stage.status === 'skipped' ? <span>{t('stage.skipped')}</span> : null}
+              {t('drawer.tabSession')}
             </button>
-          ))}
+            <button
+              type="button"
+              className={cn('ticket-stage-tab', drawerTab === 'diff' && 'is-active')}
+              onClick={() => setDrawerTab('diff')}
+            >
+              {t('drawer.tabDiff')}
+            </button>
+          </div>
         </div>
 
         <div className="ticket-drawer-body">
-          {ticket.description ? (
-            <div className="ticket-drawer-card">
-              <div className="mb-1 text-xs font-semibold text-[var(--ui-muted-foreground)]">
-                {t('drawer.description')}
-              </div>
-              <div className="whitespace-pre-wrap">{ticket.description}</div>
-            </div>
-          ) : null}
-
-          {!activeStage?.sessionId ? (
-            <div className="tickets-column-empty">{t('drawer.emptyStage')}</div>
+          {drawerTab === 'diff' ? (
+            <TicketDiffView
+              projectId={ticket.projectId}
+              treeId={ticket.worktreeId ?? ticket.projectId}
+            />
           ) : (
             <>
-              {(snapshot?.messages ?? []).map((msg) => (
-                <div
-                  key={msg.id}
-                  className={cn(
-                    'ticket-drawer-msg',
-                    msg.role === 'user' ? 'is-user' : 'is-assistant',
-                  )}
-                >
-                  {msg.text}
-                </div>
-              ))}
-              {pendingPermissions.map((perm) => (
-                <div key={perm.id} className="ticket-drawer-approval">
-                  <div className="text-xs font-semibold text-[var(--ui-warning)]">
-                    {`${t('drawer.approvalTitle')} · ${perm.kind}`}
+              {ticket.description ? (
+                <div className="ticket-drawer-card">
+                  <div className="mb-1 text-xs font-semibold text-[var(--ui-muted-foreground)]">
+                    {t('drawer.description')}
                   </div>
-                  <div className="text-sm">{perm.reason || perm.command || perm.path}</div>
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={decidePermission.isPending}
-                      onClick={() =>
-                        void decidePermission.mutateAsync({
-                          id: perm.id,
-                          version: perm.version,
-                          sessionId: perm.sessionId,
-                          runId: perm.runId,
-                          decision: 'deny',
-                        })
-                      }
-                    >
-                      {t('drawer.deny')}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={decidePermission.isPending}
-                      onClick={() =>
-                        void decidePermission.mutateAsync({
-                          id: perm.id,
-                          version: perm.version,
-                          sessionId: perm.sessionId,
-                          runId: perm.runId,
-                          decision: 'allow',
-                        })
-                      }
-                    >
-                      {t('drawer.allow')}
-                    </Button>
-                  </div>
+                  <div className="whitespace-pre-wrap">{ticket.description}</div>
                 </div>
-              ))}
+              ) : null}
+
+              {!activeStage?.sessionId ? (
+                <div className="tickets-column-empty">{t('drawer.emptyStage')}</div>
+              ) : (
+                <>
+                  {(snapshot?.tools.length ?? 0) > 0 ? (
+                    <div className="ticket-tools-box">
+                      <div className="mb-1.5 text-xs font-semibold text-[var(--ui-muted-foreground)]">
+                        {t('drawer.toolsHeading', { count: snapshot?.tools.length ?? 0 })}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(snapshot?.tools ?? []).slice(-12).map((tool) => (
+                          <span
+                            key={tool.id}
+                            className={cn(
+                              'ticket-tag is-mono',
+                              tool.status === 'failed' || tool.status === 'denied'
+                                ? 'is-warning'
+                                : tool.status === 'succeeded'
+                                  ? 'is-worktree'
+                                  : '',
+                            )}
+                            title={tool.inputSummary}
+                          >
+                            {`${tool.name} · ${tool.status}`}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {(snapshot?.messages ?? []).map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={cn(
+                        'ticket-drawer-msg',
+                        msg.role === 'user' ? 'is-user' : 'is-assistant',
+                      )}
+                    >
+                      {msg.text}
+                    </div>
+                  ))}
+                  {pendingPermissions.map((perm) => (
+                    <div key={perm.id} className="ticket-drawer-approval">
+                      <div className="text-xs font-semibold text-[var(--ui-warning)]">
+                        {`${t('drawer.approvalTitle')} · ${perm.kind}`}
+                      </div>
+                      <div className="text-sm">{perm.reason || perm.command || perm.path}</div>
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={decidePermission.isPending}
+                          onClick={() =>
+                            void decidePermission.mutateAsync({
+                              id: perm.id,
+                              version: perm.version,
+                              sessionId: perm.sessionId,
+                              runId: perm.runId,
+                              decision: 'deny',
+                            })
+                          }
+                        >
+                          {t('drawer.deny')}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={decidePermission.isPending}
+                          onClick={() =>
+                            void decidePermission.mutateAsync({
+                              id: perm.id,
+                              version: perm.version,
+                              sessionId: perm.sessionId,
+                              runId: perm.runId,
+                              decision: 'allow',
+                            })
+                          }
+                        >
+                          {t('drawer.allow')}
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </>
+              )}
             </>
           )}
         </div>
 
-        {activeStage?.sessionId ? (
+        {drawerTab === 'session' && activeStage?.sessionId ? (
           <div className="ticket-drawer-composer">
             <Textarea
               rows={2}

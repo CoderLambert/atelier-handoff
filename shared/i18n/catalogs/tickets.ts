@@ -1,7 +1,7 @@
 /**
  * @file 定义项目工单看板与工作区切换栏的双语界面文案。
  * @implementation 覆盖最左侧切换栏、五列看板、新建工单弹窗与详情抽屉动作的中英文词条。
- * @updated 2026-12-07T07:32:00-06:00
+ * @updated 2026-12-07T08:02:00-06:00
  */
 export const tickets = {
   'rail.ariaLabel': ['工作区切换', 'Workspace switcher'],
@@ -69,6 +69,12 @@ export const tickets = {
   'drawer.close': ['关闭', 'Close'],
   'drawer.description': ['工单需求描述', 'Ticket Description'],
   'drawer.tabSession': ['原子会话流', 'Atomic Session'],
+  'drawer.tabDiff': ['代码变更 (Diff)', 'Changes (Diff)'],
+  'drawer.toolsHeading': ['工具调用轨迹 ({{count}})', 'Tool Traces ({{count}})'],
+  'drawer.diffLoading': ['正在读取工作区变更…', 'Loading workspace diff…'],
+  'drawer.diffFailed': ['无法读取当前工作区变更', 'Unable to read workspace diff'],
+  'drawer.diffEmpty': ['当前工作区暂无未提交变更', 'No uncommitted changes in workspace'],
+  'drawer.diffBinary': ['二进制文件暂不支持文本差异预览', 'Binary file diff preview unavailable'],
   'drawer.fixPlaceholder': [
     '填写修改意见，将在同一 Worktree 上追加新的 Fix 原子会话…',
     'Describe requested fixes to launch a fresh Fix session on this worktree…',
