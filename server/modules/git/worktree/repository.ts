@@ -1,7 +1,7 @@
 /**
  * @file 定义开发会话的持久化记录及仓储接口。
  * @implementation 从共享输入推导列值校验，并以具体操作隔离 SQL 实现。
- * @updated 2026-11-24T03:36:56+08:00
+ * @updated 2026-12-07T06:12:00-06:00
  */
 import { z } from 'zod';
 import {
@@ -18,6 +18,11 @@ export const worktreeRecord = z.strictObject({
   repositoryId: z.string().min(1),
   mode: gitCheckoutMode,
   branch: gitBranchName,
+  directoryName: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,79}$/u)
+    .nullable()
+    .optional(),
   directoryIdentity: z.string().nullable(),
   adminIdentity: z.string().nullable(),
   snapshotId: z.uuid().nullable(),

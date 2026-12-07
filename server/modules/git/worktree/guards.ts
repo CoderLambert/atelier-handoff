@@ -39,9 +39,81 @@ export async function assertIdleGit(git: LocalGit, ownIndexLock = false): Promis
     throw gitError('IN_PROGRESS', '此检出有进行中的 Git 操作。');
 }
 
+const safeWorktreeDirectory = /^[a-z0-9][a-z0-9-]{0,79}$/u;
+
+export function formatReadableWorktreeDirectoryName(
+  id: string,
+  label?: string | null,
+): string | null {
+  if (!label) return null;
+  const slug = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-+|-+$/gu, '')
+    .slice(0, 48)
+    .replace(/-+$/gu, '');
+  if (!slug) return null;
+  const suffix = id
+    .toLowerCase()
+    .replace(/[^a-z0-9]/gu, '')
+    .slice(0, 8);
+  const candidate = suffix ? `${slug}-${suffix}` : slug;
+  return safeWorktreeDirectory.test(candidate) ? candidate : null;
+}
+
+export function linkedWorktreePath(
+  managed: string,
+  id: string,
+  directoryName?: string | null,
+): string {
+  const leaf = directoryName && safeWorktreeDirectory.test(directoryName) ? directoryName : id;
+  return join(managed, leaf);
+}
+
+export function previewWorktreePath(
+  managed: string,
+  project: Project,
+  input: { mode: 'linked' | 'in_place'; requestId: string; directoryLabel?: string },
+): string {
+  if (input.mode !== 'linked') return project.path;
+  return linkedWorktreePath(
+    managed,
+    input.requestId,
+    formatReadableWorktreeDirectoryName(input.requestId, input.directoryLabel),
+  );
+}
+
+export function buildWorktreeRecord(
+  projectId: string,
+  repositoryId: string,
+  input: {
+    requestId: string;
+    mode: WorktreeRecord['mode'];
+    branch: string;
+    directoryLabel?: string;
+  },
+): WorktreeRecord {
+  return {
+    id: input.requestId,
+    projectId,
+    repositoryId,
+    mode: input.mode,
+    branch: input.branch,
+    directoryName: formatReadableWorktreeDirectoryName(input.requestId, input.directoryLabel),
+    directoryIdentity: null,
+    adminIdentity: null,
+    snapshotId: null,
+    snapshotDigest: null,
+    retained: null,
+    rebuildable: [],
+  };
+}
+
 export function worktreePath(managed: string, project: Project, row: WorktreeRecord): string {
   if (row.projectId !== project.id) throw gitError('WORKTREE_CHANGED', '工作树不属于所选项目。');
-  return row.mode === 'linked' ? join(managed, row.id) : project.path;
+  return row.mode === 'linked'
+    ? linkedWorktreePath(managed, row.id, row.directoryName)
+    : project.path;
 }
 
 export function scratchPath(

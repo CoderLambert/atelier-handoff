@@ -1,12 +1,12 @@
 /**
  * @file 提供会话工作区授权与列表可见性的可插拔消费方注册机制。
  * @implementation 将项目引用与侧聊收口为默认 Provider，允许工单等新消费方独立声明工作区授权与默认隐藏会话，避免侵入核心运行与路由逻辑。
- * @updated 2026-12-07T06:05:00-06:00
+ * @updated 2026-12-07T06:12:00-06:00
  */
 import type { Store } from '#server/store.js';
 
 export type ConsumerScopeStore = Pick<Store, 'get' | 'repos' | 'sideChats' | 'gitWorktrees'>;
-export type SessionVisibilityStore = Pick<Store, 'sideChats'>;
+export type SessionVisibilityStore = Pick<Store, 'sideChats' | 'repos'>;
 
 export interface SessionScopeProvider {
   readonly name: string;

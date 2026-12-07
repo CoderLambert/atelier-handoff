@@ -53,6 +53,7 @@ export const developmentPreview = z.strictObject({
   sourceWorktreeId: z.uuid().optional(),
   branch: gitBranchName,
   base: gitStartPoint,
+  directoryLabel: z.string().max(80).optional(),
 });
 export const developmentCreate = developmentPreview.extend({ expectedOid: gitOid });
 export const gitReclaimRequest = z.strictObject({ requestId: z.uuid() });

@@ -1,7 +1,7 @@
 /**
  * @file 绑定开发会话与实际 Git 工作目录。
  * @implementation 协调工作树创建、切换、查询与写租约预留，将路径守卫和回收/恢复流程委托给独立子模块。
- * @updated 2026-11-30T14:30:00+08:00
+ * @updated 2026-12-07T06:12:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -35,6 +35,8 @@ import type { WorktreeOperation, WorktreeRecord } from './worktree/repository.js
 import {
   assertIdleGit,
   checkWorktreeCheckout,
+  buildWorktreeRecord,
+  previewWorktreePath,
   needsRestoreBranch,
   openWorktreeRepository,
   pathExists,
@@ -315,7 +317,7 @@ export class DevelopmentWorktrees {
     if (source.repositoryId !== git.repositoryId)
       throw gitError('WORKTREE_CHANGED', '来源工作树不属于当前仓库。');
     const oid = await source.startPoint(input.base);
-    const path = input.mode === 'linked' ? join(this.managed, input.requestId) : project.path;
+    const path = previewWorktreePath(this.managed, project, input);
     if (input.mode === 'linked') {
       await this.checkManaged(path);
       if (await pathExists(path)) throw gitError('DESTINATION_EXISTS', '目标工作树目录已存在。');
@@ -330,7 +332,7 @@ export class DevelopmentWorktrees {
   }
 
   async preview(project: Project, input: DevelopmentPreview) {
-    const path = input.mode === 'linked' ? join(this.managed, input.requestId) : project.path;
+    const path = previewWorktreePath(this.managed, project, input);
     this.assertUnlocked(path);
     return this.previewFor(project, await LocalGit.open(project.path), input);
   }
@@ -434,26 +436,14 @@ export class DevelopmentWorktrees {
         if (sideChatId) sideChatForWorktree(this.store, project, sideChatId, input.mode);
         return {
           git: await LocalGit.open(project.path),
-          path: input.mode === 'linked' ? join(this.managed, input.requestId) : project.path,
+          path: previewWorktreePath(this.managed, project, input),
         };
       },
       execute: async ({ git }) => {
         const preview = await this.previewFor(project, git, input);
         if (preview.oid !== input.expectedOid)
           throw gitError('BASE_CHANGED', '基线已变化，请重新预览后创建。');
-        const row: WorktreeRecord = {
-          id: input.requestId,
-          projectId: project.id,
-          repositoryId: git.repositoryId,
-          mode: input.mode,
-          branch: input.branch,
-          directoryIdentity: null,
-          adminIdentity: null,
-          snapshotId: null,
-          snapshotDigest: null,
-          retained: null,
-          rebuildable: [],
-        };
+        const row = buildWorktreeRecord(project.id, git.repositoryId, input);
         const operation: WorktreeOperation = {
           id: row.id,
           worktreeId: row.id,

@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
  * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记迁移。
- * @updated 2026-12-02T09:18:00-06:00
+ * @updated 2026-12-07T06:12:00-06:00
  */
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -55,11 +55,12 @@ import { sessionDeletionRepository } from './repositories/session-deletion.js';
 import { applySessionConsumerCutover } from './migrations/apply-session-consumer-cutover.js';
 import { applyScheduleScriptExecutor } from './migrations/apply-schedule-script-executor.js';
 import { applyScheduleTelegramChat } from './migrations/apply-schedule-telegram-chat.js';
+import { applyGitWorktreeDirectoryName } from './migrations/apply-git-worktree-directory-name.js';
 
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 27;
+export const LATEST_SCHEMA_VERSION = 28;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -125,6 +126,18 @@ export function openWorkbenchDatabase(path: string) {
           return;
         }
         applyScheduleTelegramChat(execute);
+      },
+    },
+    {
+      version: 28,
+      apply: () => {
+        const execute = native.exec.bind(native);
+        const cols = native.pragma('table_info(git_worktrees)') as Array<{ name?: string }>;
+        if (cols.some((c) => c.name === 'directory_name')) {
+          native.pragma('user_version = 28');
+          return;
+        }
+        applyGitWorktreeDirectoryName(execute);
       },
     },
   ];
