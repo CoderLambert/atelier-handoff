@@ -35,6 +35,7 @@ export interface HostedSearchProviderEntry {
 
 export interface ConfigInfo {
   config: AppConfig;
+  ticketsNeedsAttentionCount?: number;
   capabilities: { commands: boolean; nativeExecution?: boolean };
   connection: { available: boolean; message: string };
   providerSecrets?: Record<string, boolean>;

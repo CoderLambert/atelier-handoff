@@ -1,7 +1,7 @@
 /**
  * @file 初始化离线界面翻译。
  * @implementation 从双语目录构建 i18next 类型化资源，由各进程独立消费。
- * @updated 2026-11-22T15:00:00+08:00
+ * @updated 2026-12-07T07:24:00-06:00
  */
 import i18next from 'i18next';
 import { browser } from './catalogs/browser.js';
@@ -16,6 +16,7 @@ import { workbench } from './catalogs/workbench.js';
 import { terminal } from './catalogs/terminal.js';
 import { schedules } from './catalogs/schedules.js';
 import { shortcuts } from './catalogs/shortcuts.js';
+import { tickets } from './catalogs/tickets.js';
 import { uiLocales, type UiLocale } from './locale.js';
 
 export const catalogs = {
@@ -31,6 +32,7 @@ export const catalogs = {
   terminal,
   shortcuts,
   schedules,
+  tickets,
 };
 export type UiNamespace = keyof typeof catalogs;
 

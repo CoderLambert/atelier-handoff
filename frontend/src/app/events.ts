@@ -10,6 +10,7 @@ import type { RunEvent, RunStatus } from '@shared/types';
 import { channelIdSchema } from '@shared/channels/channels';
 import { channelKeys } from '@/use-query/channels/keys';
 import { sideChatKeys } from '@/use-query/side-chats/keys';
+import { ticketKeys } from '@/use-query/tickets/keys';
 import { keys } from '@/use-query/workspace/keys';
 import { acceptSessionDeletionEvent } from '@features/session-deletion';
 import { notifyRunFinished, notifyScheduledTaskResult } from '@/notifications';
@@ -207,6 +208,10 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       }
       if (event.type === 'session.deleted' && typeof event.payload?.sessionId === 'string') {
         store.dispatch(actions.acknowledgeRunOutcome(event.payload.sessionId));
+      }
+      if (event.type === 'ticket.updated') {
+        schedule(ticketKeys.all);
+        schedule(keys.bootstrap);
       }
       if (event.type === 'channel.session.changed') {
         const channel = channelIdSchema.safeParse(event.payload?.channel);

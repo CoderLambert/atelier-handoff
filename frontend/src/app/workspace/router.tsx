@@ -1,7 +1,7 @@
 /**
  * @file 定义工作区导航、路由加载和缺省页面。
  * @implementation 装配哈希路由，并用界面语言展示加载及未找到状态。
- * @updated 2026-11-22T22:58:24+08:00
+ * @updated 2026-12-07T07:24:00-06:00
  */
 import { lazy, Suspense } from 'react';
 import {
@@ -43,6 +43,7 @@ function page<const Path extends string>(path: Path) {
 const routeTree = root.addChildren([
   page('/'),
   page('/sessions'),
+  page('/tickets'),
   page('/drafts/$draftProjectId'),
   page('/sessions/$sessionId'),
   page('/sessions/$sessionId/trace'),
