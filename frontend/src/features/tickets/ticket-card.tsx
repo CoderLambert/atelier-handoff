@@ -58,15 +58,19 @@ export function TicketCard({
   const quickAction: { label: string; action?: TicketActionName; openOnly?: boolean } | null =
     ticket.status === 'backlog'
       ? { label: t('action.start'), action: 'start' }
-      : ticket.status === 'needs_attention' && ticket.attentionKind === 'gate'
-        ? { label: t('action.confirmPlan'), action: 'confirm-plan' }
-        : ticket.status === 'needs_attention' && ticket.attentionKind === 'permission'
-          ? { label: t('action.reviewApproval'), openOnly: true }
-          : ticket.status === 'in_review'
-            ? { label: t('action.accept'), action: 'accept' }
-            : ticket.status === 'done' && ticket.useWorktree && !ticket.worktreeCleaned
-              ? { label: t('action.cleanupWorktree'), action: 'cleanup-worktree' }
-              : null;
+      : ticket.status === 'in_progress'
+        ? { label: t('action.inspectExecution'), openOnly: true }
+        : ticket.status === 'needs_attention' && ticket.attentionKind === 'gate'
+          ? { label: t('action.confirmPlan'), action: 'confirm-plan' }
+          : ticket.status === 'needs_attention' && ticket.attentionKind === 'permission'
+            ? { label: t('action.reviewApproval'), openOnly: true }
+            : ticket.status === 'needs_attention' && ticket.attentionKind === 'error'
+              ? { label: t('action.retry'), action: 'start' }
+              : ticket.status === 'in_review'
+                ? { label: t('action.accept'), action: 'accept' }
+                : ticket.status === 'done' && ticket.useWorktree && !ticket.worktreeCleaned
+                  ? { label: t('action.cleanupWorktree'), action: 'cleanup-worktree' }
+                  : null;
 
   return (
     <div

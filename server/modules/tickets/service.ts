@@ -275,8 +275,10 @@ export function createTicketService({
   async function start(id: string, raw?: unknown): Promise<TicketDetail> {
     const input = raw ? startTicketInputSchema.parse(raw) : {};
     const detail = requireDetail(id);
-    if (detail.status !== 'backlog')
-      throw new AppError('TICKET_INVALID_STATE', '只有待办状态的工单可以启动。', 409);
+    const isRetryAfterError =
+      detail.status === 'needs_attention' && detail.attentionKind === 'error';
+    if (detail.status !== 'backlog' && !isRetryAfterError)
+      throw new AppError('TICKET_INVALID_STATE', '只有待办或运行中断的工单可以启动。', 409);
 
     const project = store.get('projects', detail.projectId);
     const skipPlan = input.skipPlan ?? detail.skipPlan;
@@ -310,7 +312,10 @@ export function createTicketService({
     });
 
     const refreshed = requireDetail(id);
-    const firstStage = refreshed.stages.find((s) => s.kind === (skipPlan ? 'implement' : 'plan'));
+    const firstStage = isRetryAfterError
+      ? (refreshed.stages.find((s) => s.status === 'failed') ??
+        refreshed.stages.find((s) => s.status === 'pending'))
+      : refreshed.stages.find((s) => s.kind === (skipPlan ? 'implement' : 'plan'));
     if (!firstStage) throw new AppError('TICKET_INVALID_STATE', '缺少可执行阶段。', 500);
     return launchStage(stripDetail(refreshed), firstStage);
   }

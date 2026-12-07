@@ -4,7 +4,7 @@
  * @updated 2026-12-07T08:02:00-06:00
  */
 import { useEffect, useState } from 'react';
-import { Copy, X } from 'lucide-react';
+import { Copy, Play, X } from 'lucide-react';
 import { permissionTierToExecutionFields } from '@shared/run/permission-tier';
 import type { TicketDetail } from '@shared/tickets/types';
 import { emptyDraft } from '@shared/types';
@@ -87,7 +87,7 @@ export function TicketDrawer({
       body: {
         ...emptyDraft(),
         text,
-        idempotencyKey: `ticket-followup-${crypto.randomUUID()}`,
+        idempotencyKey: crypto.randomUUID(),
         mode: fields.mode,
         executionPreference: fields.executionPreference,
         ...(fields.approvalMode ? { approvalMode: fields.approvalMode } : {}),
@@ -169,6 +169,17 @@ export function TicketDrawer({
                     {t('action.skipPlan')}
                   </Button>
                 </>
+              ) : null}
+              {ticket.status === 'needs_attention' && ticket.attentionKind === 'error' ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void onAction(ticket.id, 'start')}
+                >
+                  <Play size={14} aria-hidden="true" />
+                  {t('action.retry')}
+                </Button>
               ) : null}
               {ticket.status === 'in_progress' &&
               ticket.stages[0]?.kind === 'plan' &&
@@ -307,6 +318,16 @@ export function TicketDrawer({
                 </div>
               ) : null}
 
+              {activeStage?.status === 'running' ? (
+                <div className="ticket-drawer-card" role="status">
+                  {t('drawer.stageRunning')}
+                </div>
+              ) : null}
+              {activeStage?.status === 'failed' && activeStage.summary ? (
+                <div className="tickets-notice-bar" role="alert">
+                  <span>{t('drawer.stageFailed', { reason: activeStage.summary })}</span>
+                </div>
+              ) : null}
               {!activeStage?.sessionId ? (
                 <div className="tickets-column-empty">{t('drawer.emptyStage')}</div>
               ) : (

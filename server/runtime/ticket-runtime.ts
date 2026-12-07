@@ -68,7 +68,7 @@ export function createTicketRuntime({
       await createRun(
         sessionId,
         {
-          idempotencyKey: `ticket-stage-${randomUUID()}`,
+          idempotencyKey: randomUUID(),
           text: prompt,
           mode: fields.mode,
           executionPreference: fields.executionPreference,

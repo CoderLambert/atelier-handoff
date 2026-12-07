@@ -147,7 +147,16 @@ export default function TicketsWorkspace({
         action,
         ...(feedback ? { payload: { feedback } } : {}),
       });
-      if (action === 'cancel') setSelectedTicketId(null);
+      if (action === 'cancel') {
+        setSelectedTicketId(null);
+      } else if (
+        action === 'start' ||
+        action === 'confirm-plan' ||
+        action === 'skip-plan' ||
+        action === 'fix'
+      ) {
+        setSelectedTicketId(id);
+      }
     } catch (error) {
       const code =
         typeof error === 'object' && error !== null && 'code' in error

@@ -36,6 +36,13 @@ export const tickets = {
   'card.worktreeCleaned': ['Worktree 已回收', 'Worktree Reclaimed'],
   'card.dragHint': ['拖拽流转', 'Drag to move'],
   'card.fixCount': ['修复 ×{{count}}', 'Fix ×{{count}}'],
+  'action.inspectExecution': ['查看执行', 'Inspect run'],
+  'action.retry': ['重试', 'Retry'],
+  'drawer.stageRunning': [
+    '正在执行中，实时同步会话输出与工具轨迹…',
+    'Running live — syncing session output and tool traces…',
+  ],
+  'drawer.stageFailed': ['本阶段执行中断：{{reason}}', 'Stage interrupted: {{reason}}'],
   'action.start': ['启动', 'Start'],
   'action.confirmPlan': ['确认方案', 'Confirm Plan'],
   'action.skipPlan': ['跳过 Plan 直接编码', 'Skip Plan'],
