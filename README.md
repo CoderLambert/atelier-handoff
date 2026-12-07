@@ -1,253 +1,188 @@
-# atelier. · 本机 AI 工作台
+<div align="center">
 
-atelier 是一个面向个人项目的桌面 AI 工作台。在同一个窗口中绑定本地项目，与 AI 协作处理文件、命令和网页，并查看执行过程、审批记录与生成的成果。
+# atelier.
 
-- **对话与执行**：流式对话、工具调用明细、子任务进度、停止与会话恢复。
-- **项目与文件**：浏览项目文件、引用上下文、上传文本附件，以及预览和导出成果。
-- **浏览器协作**：使用内置网页面板，按项目授权 Agent 操作，并可随时人工接管。
-- **人工终端**：Linux x64 桌面可在会话目录打开交互式 shell，支持多个终端、面板隐藏和同一运行时内的连接恢复。
-- **权限与扩展**：按会话选择运行模式，管理项目智能体、Skills 和 MCP 工具。
-- **本地数据**：项目、会话与运行记录保存在本机，桌面版支持数据迁入和备份。
+**面向本地项目的可控 AI 桌面工作台**
 
-应用使用 Electron、React、TypeScript 和 SQLite，Agent 执行基于 Claude Agent SDK。当前优先支持 Linux x64；Windows 和 macOS 仍处于候选构建阶段，尚未完成平台验收。模型连接需要可用的本机网关及相应账号配置。
+[简体中文](README.md) · [English](README.en.md)
 
-静态设计参考见 [prototype/](prototype/index.html)，产品范围与进度见[桌面路线图](openspec/roadmaps/build-atelier-desktop/roadmap.md)。
+![Version](https://img.shields.io/badge/version-0.2.0-111827)
+![Node](https://img.shields.io/badge/node-%3E%3D24-339933)
+![Electron](https://img.shields.io/badge/Electron-45-47848F)
+![Claude Agent SDK](https://img.shields.io/badge/Claude_Agent_SDK-0.3.332-D97757)
+![Platform](https://img.shields.io/badge/Linux_x64-Verified-2563EB)
+![Platform](https://img.shields.io/badge/Windows_%2F_macOS-Candidate-6B7280)
 
-## 桌面版
+</div>
 
-Linux x64 本地样包在 `dist/linux/`。Arch/Omarchy 可在仓库根目录运行 `sudo pacman -U ./dist/linux/atelier-0.2.0-1-x86_64.pkg.tar.zst`，然后从应用菜单打开 atelier。便携版可用 `tar -xf dist/linux/atelier-0.2.0-linux-x64.tar.zst -C <空目录>` 解包，从该目录运行 `./atelier/atelier`。包内含 Electron、Node 24.21.0、SQLite、SDK CLI、Shunt 0.64.0 和静态资源。当前本地候选面向 Arch/Omarchy，Shunt 需要 glibc 2.39 或更新版本。
+**atelier.** 把 Claude Agent SDK 的代码执行与工具调用能力，封装为一个**本地优先、过程透明、权限可控**的桌面工作台。你可以在同一个窗口里绑定本地项目、与 AI 协作处理代码、命令、Git 提交与网页任务，并随时查看执行明细、审批差异与交付物快照。
 
-发行版的数据默认写入 `$XDG_DATA_HOME/atelier`（默认 `~/.local/share/atelier`），浏览器 profile 位于该目录下的 `desktop-profile`。可通过绝对路径 `ATELIER_DATA_DIR` 选择其他数据根。同一数据根使用单写者锁。
+![atelier 工作台与 Git 面板](docs/assets/workbench-git.jpg)
 
-迁入旧版数据时先退出旧工作台，启动 `atelier --import-data` 并选择包含 `atelier.sqlite` 的目录。若默认位置已经有工作区，使用 `ATELIER_DATA_DIR=/新工作区的绝对路径 atelier --import-data`。目标目录在迁入时创建。向导显示回退副本位置，项目、会话、附件和交付物记录随数据库迁入。网页使用新 profile，打开网站后可重新登录。
+## 为什么使用 atelier.
 
-构建机安装包依赖 `makepkg`、`pacman`、`bsdtar`、`tar`、`zstd` 以及固定版本 Node 和 Shunt 的可执行文件。在项目根执行 `ATELIER_BUILD_NODE=/绝对路径/node-v24.21.0/bin/node ATELIER_BUILD_SHUNT=/绝对路径/shunt npm run package:linux`。`dist/linux/SHA256SUMS` 提供资源清单与工件校验，`release.json` 记录运行时版本。安装态验收入口为 `npm run smoke:linux -- --help`。
+- **四档权限，可控与效率兼得**：从只读分析、逐次人工审批、自动改代码（命令仍需审批）到本机信任，按会话灵活切换，所有文件写入与命令执行都有清晰差异与基线校验。
+- **真正贴合开发工作流**：内置 Git 差异与 AI 提交规划、独立 Git Worktree 开发会话、多标签内嵌终端、内置浏览器（支持人工登录接管），不用在多个工具间来回切换。
+- **多模型直连与灵活扩展**：内置 Anthropic 协议桥接，支持接入多家主流模型与本地 Ollama；原生兼容项目与本机 `.claude/skills`、`.claude/commands` 与 MCP 工具。
+- **本地优先，数据完全归你**：会话、运行轨迹、审批记录与交付物全部存储在本地 SQLite 与私有数据目录，支持迁移与备份，不强制依赖云端账号。
 
-开发版从项目根运行 `npm run desktop`。命令运行期间，`git pull` 或切分支更新当前提交后会自动重建。重建成功后会等活动任务和终端结束，自动重启并加载新版本。也可以用 `npm run desktop:build` 手动构建。先读[项目协作规则](AGENTS.md)。[桌面路线图](openspec/roadmaps/build-atelier-desktop/roadmap.md)和[发行选型记录](docs/decisions/2026-11-20-linux-release.md)说明当前阶段的交付范围。
+## 核心功能
 
-## 启动
+### 1. 对话与 Agent 执行
 
-本轮验证环境：Node **24.21.0**、npm 11.19.0、Claude Agent SDK **0.3.332** / CLI **2.1.332**、Shunt **0.64.0**。Node 最低要求 24，推荐使用已验证版本。
+- **流式对话与透明执行**：实时展示助手输出、工具调用明细、子代理（Subagent）并行进度、Token 用量与完整执行轨迹。
+- **同目录多会话并行**：与 Claude Code CLI 对齐，允许在同一项目目录下并行运行多个会话（全局并发上限 3），同时保留单会话互斥、父子目录重叠与侧聊保护。
+- **长对话掌控力**：支持消息分支（Fork）、会话回退（Rewind）、侧聊（Side Chat）、运行中消息排队与插话、`/plan` 只读规划模式与 `/compact` 上下文压缩，以及无项目独立会话。
+- **多类型附件与交付物**：支持代码/文本、PDF、DOCX、XLS/XLSX、图片与音视频附件上传及预览；Agent 显式发布的成果保存为不可变快照，可追溯到来源运行。
+- **输入辅助**：支持语音输入转写（多协议 STT）与文本一键润色增强。
+
+### 2. 开发工作台集成
+
+- **Git 看板与 AI 提交**：在右侧面板浏览变更差异、分支、历史和工作树；支持 **一键快速 AI 提交** 或 **AI 多提交分组规划**（可用自然语言连续调整分组与提交说明，确认后仅在本地创建提交）。
+- **独立开发工作树（Worktree）**：从任意分支或提交拉起隔离工作树会话，归档前自动核对快照，重新打开时可一键恢复暂存区与文件。
+- **内嵌交互式终端**：Linux x64 桌面可在会话实际目录（含独立 Worktree）打开多个交互式 Shell，隐藏面板不中断进程，支持同一运行时内恢复连接。
+- **内置浏览器与人工接管**：按项目授权 Agent 进行网页导航、读取、截图与交互（受控模式下点击与输入需审批）；遇到登录或验证码时可随时人工接管，完成后交还控制权；下载文件支持自动命名与内置预览。
+
+### 3. 权限模型与安全边界
+
+每个项目会话可在输入框随时切换权限档位：
+
+| 权限档位 | 文件读取 / 搜索 | 文件写入 / 编辑 | Shell 命令 | Skill `` !`cmd` `` 注入 | 适用场景 |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **只读（`readonly`）** | 自动（项目内） | 禁止 | 禁止 | 禁用 | 代码阅读、架构分析、方案规划 |
+| **逐次审批（`approval`）** | 自动（项目内） | 逐次审批 | 逐次审批 | 禁用 | 谨慎修改代码与受控排错 |
+| **自动改代码（`auto_edits`）** | 自动（项目内） | 自动放行（项目内） | 逐次审批 | 禁用 | 高频编码迭代，同时守住命令执行边界 |
+| **本机信任（`trusted`）** | 当前用户权限 | 当前用户权限 | 当前用户权限 | 原生执行 | 深度本机开发与完全对齐 Claude CLI |
+
+> 详情与安全边界见 [统一执行与审批决策](docs/decisions/2026-12-06-unified-native-execution-and-approval.md)。受控模式依赖路径校验、审批前后基线复核与隔离执行，但并非整机 OS 沙箱；手动停止任务不会回滚已落盘的文件修改。
+
+### 4. 模型、联网搜索与扩展生态
+
+- **统一多模型提供商**：支持内置 Anthropic 桥接与外部网关（含 Shunt），预置火山方舟（含 Agent Plan）、DashScope、DeepSeek、智谱、OpenAI、Google、Ollama 等配置，并可按会话切换模型与推理深度。
+- **多后端托管联网搜索**：支持配置并显式选择搜索提供商，提供流式检索与可核对来源。
+- **Skills 与 Commands**：
+  - 自动发现项目 `.claude/skills/`、`.claude/commands/`（Worktree 无目录时自动回退主仓）及本机 `~/.claude/skills/`（需显式开启且仅本机信任模式生效）。
+  - 支持在 `/` 快捷菜单调用并展示 `argument-hint`，通过 `/session-skills` 按会话覆写启用方式；支持应用级全局 Skill 库、GitHub 完整技能包与 SkillHub 导入。
+- **MCP 与版本化智能体**：支持 Streamable HTTP 与 stdio MCP（含跨项目手动共享与逐工具授权），在输入框通过 `#` 选用；支持创建带版本控制的「项目智能体」，绑定固定说明、能力、Skills 与 MCP 工具。
+
+![模型与网关设置](docs/assets/workbench-settings.jpg)
+
+### 5. 自动化与远程协作
+
+- **定时与自动化任务**：支持 **AI Agent 任务** 与 **本地 Bash 脚本任务** 双执行器，提供周期/Cron/手动触发、输出哈希变更检测、任务级联回调与连续失败熔断。
+- **Telegram 远程通道**：支持私聊配对、会话路由切换、手机端工具审批卡片、语音消息转写及定时任务告警推送。
+- **效率体验**：支持中英双语界面、`Ctrl+Shift+K` 快捷指令面板、`Ctrl+;` 会话切换与 `Ctrl+Shift+;` 快捷导航（支持在设置中自定义全部快捷键）。
+
+![快捷入口与自动化任务](docs/assets/workbench-quick-actions.jpg)
+
+## 快速开始
+
+### 环境要求
+
+- **Node.js**：`>= 24`（已验证版本 `24.21.0`）
+- **平台支持**：Linux x64 为主力验证平台；Windows 与 macOS 提供候选构建与安装脚本，尚未完成全量平台验收。
+
+### 方式一：安装桌面版（Linux x64）
+
+若已获取 `dist/linux/` 本地构建包：
+
+- **Arch / Omarchy**：
+  ```sh
+  sudo pacman -U ./dist/linux/atelier-0.2.0-1-x86_64.pkg.tar.zst
+  ```
+- **便携压缩包**：
+  ```sh
+  tar -xf dist/linux/atelier-0.2.0-linux-x64.tar.zst -C <空目录>
+  ./atelier/atelier
+  ```
+
+桌面版默认数据目录为 `$XDG_DATA_HOME/atelier`（通常为 `~/.local/share/atelier`），可通过绝对路径环境变量 `ATELIER_DATA_DIR` 指定其他位置。从旧工作台迁入数据可使用 `atelier --import-data`。详见 [Linux 发行选型记录](docs/decisions/2026-11-20-linux-release.md)。
+
+### 方式二：从源码运行
 
 ```sh
 git clone https://github.com/CoderLambert/atelier-handoff.git
 cd atelier-handoff
-# 使用 Node 24；推荐 24.21.0
 npm ci
-npm start
 ```
 
-`npm start` 会先用 Vite 构建前端，再启动本地工作台。打开 **http://127.0.0.1:4317**。
+- **启动 Electron 桌面开发版**（支持 `git pull` / 切分支后自动重建并等待活动任务结束后重启）：
+  ```sh
+  npm run desktop
+  ```
+- **仅启动本地 Web 工作台**（访问 `http://127.0.0.1:4317`）：
+  ```sh
+  npm start
+  ```
+- **前后端热更新开发**（双终端分别运行，访问 `http://127.0.0.1:5173`）：
+  ```sh
+  npm run dev:server
+  npm run dev
+  ```
 
-开发时在两个终端分别运行 `npm run dev:server` 和 `npm run dev`，打开 **http://127.0.0.1:5173** 使用前端热更新。Vite 将 `/api` 代理到 `ATELIER_PORT`，默认为 `4317`。服务重启会中断未完成的运行，并保留历史。
+首次进入后：
+1. 在 **工作台设置 → 模型与网关** 配置任一模型提供商（或登录内置 Shunt / 填写外部网关）。
+2. 点击 **选择文件夹…** 绑定本地项目，即可开始对话。
 
-Linux 安装版默认随窗口启动内置 Shunt。首次授权可在「模型与网关设置」点击「登录 ChatGPT」，通过系统浏览器完成。已有 Shunt 账号目录会被复用；新安装使用工作台数据目录下的 `shunt/accounts`。`shunt/shunt.toml` 和账号目录选择会在重开及更新后保留。也可在设置中切换到外部网关。开发桌面会复用 `dist/linux/atelier/resources/shunt/shunt`。该构建产物缺失时，默认连接 `http://127.0.0.1:3001`。显式设置 `ATELIER_GATEWAY` 时，桌面启动使用外部网关配置。
+## 配置与数据目录
 
-首次进入页面，点击「选择文件夹…」打开系统目录选择框，选好后点击「绑定项目」。系统选择框需要服务从安装了 Zenity 的 Linux 桌面会话启动。也可手动输入绝对路径。配对的 Linux 桌面新建普通会话默认「本机信任」，以当前登录用户权限使用 Shell、文件和网络。输入框的运行模式可切换到只读、受控修改或全工具自动化。既有会话沿用其保存的选择。
+根目录 `.env` 会自动加载（不会提交至 Git），参考 [.env.example](.env.example)：
 
-## 已可使用的功能
+| 环境变量 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `ATELIER_PORT` | `4317` | 本地 HTTP 服务端口（仅监听 `127.0.0.1`） |
+| `ATELIER_DATA_DIR` | 项目内 `.data/`（桌面版为 `~/.local/share/atelier`） | SQLite、附件、交付物与浏览器 Profile 根目录（单写者锁） |
+| `ATELIER_GATEWAY` | `http://127.0.0.1:3001` | 默认外部网关地址（网页设置优先于环境变量） |
+| `ATELIER_NATIVE_EXECUTION` | `1`（配对 Linux 桌面） | 设为 `0` 可关闭本机信任执行与人工终端 |
+| `ATELIER_DISABLE_SUBAGENTS` | 未设置 | 设为 `1` 可禁用新的子代理委派 |
 
-- **项目与会话**：项目绑定、文件浏览、会话搜索、独立草稿、重命名、归档/恢复和删除。
-- **真实执行**：流式文本、工具详情、按轮保存的 Run、背景运行状态、停止与只读恢复分析。
-- **受控文件操作**：真实差异和操作原因，单次允许/拒绝，基线变化拒绝、审批过期、停止后迟到批准无效。同一项目的运行串行，避免应用内并发覆盖。
-- **命令执行**：本机信任使用 SDK 原生 Bash。项目受控模式通过 Linux bubblewrap 执行命令，逐次审批、禁网，单次最长 60 秒。
-- **上下文与附件**：项目内文本预览和选择，真实 UTF-8 文本上传，按会话隔离，发送时冻结引用。
-- **成果**：Agent 明确发布的真实文档保存为不可变快照，可预览、下载并跳回来源运行；不扫描整个项目冒充成果。
-- **恢复与记录**：SQLite 保存消息、运行、审批和事件；SSE 断线补齐；重启后保留历史并区分 interrupted。会话可以续接，旧的在途操作不会自动批准。
-- **计划与用量**：仅显示 Agent 实际调用结构化计划工具产生的步骤；显示真实可得 token 数据。费用未知时明确显示未知，SDK 估算不冒充账单。
-- **长内容**：会话/全局列表分页，工具输出保留预览并支持完整内容分页及下载；不靠等待时间生成进度。
+## 常用快捷键
 
-## Git 看板与开发会话
+| 快捷键（macOS 换 `Command`） | 功能 |
+| :--- | :--- |
+| `Ctrl+Shift+K` | 打开快捷指令面板 |
+| `Ctrl+;` | 搜索并快速切换会话 |
+| `Ctrl+Shift+;` | 打开快捷导航（`H`/`L` 开关左右栏，`G`/`T`/`B` 切 Git/终端/浏览器，`I` 聚焦输入） |
 
-安装系统 Git 后，可从项目选择器或会话顶部打开 **Git**，在右侧查看文件变动、本机分支、提交历史和工作树。拖动左侧分隔条调整面板宽度，点右上角的全屏按钮展开，按 Esc 可返回侧栏。差异预览显示语法高亮、增删行和原、新行号。文件列表按暂存状态分组，并显示文件类型和所属目录。
+所有快捷键均可在 **工作台设置 → 快捷操作** 自定义或停用。
 
-点击 **AI 提交**，工作台先读取所选工作树中可处理的已暂存、未暂存和未跟踪变更。可以选择模型、填写可选的补充要求，再开始 AI 规划。未选择模型时使用工作台默认模型，不会修改聊天或工作台的默认设置。
+## 开发者与贡献指南
 
-分组完成后，在 **告诉 AI 怎么改** 里继续补充，例如「把剩下的 OpenWiki 变更合成一组，并改写第一条标题」。每次发送用所选模型修改当前草稿，可查看修改记录并撤销最近一次修改。审查摘要后可确认创建本地提交，也可展开详情手动调整分组、顺序和说明，核对逐组差异。普通文本可按独立变更块分组。受保护文件、冲突及无法安全处理的项目会明确显示，须排除或先在本机处理。模型不可用时可手动分组。工作树或暂存区在核对后发生变化时须重新核对，中断操作可在 Git 面板查看恢复或安全放弃入口。此流程跳过 Git hooks，要求签名时请使用本机 Git。提交在本地创建，由用户决定是否推送。
+贡献代码前请先阅读 [项目协作规则（AGENTS.md）](AGENTS.md)。
 
-使用 **新建开发会话** 预览分支、基线和目录。默认从当前工作树的本机 HEAD 创建独立工作树，原目录的未提交文件留在原处。也可选择本机分支、提交或在干净的项目原目录切新分支。独立工作树使用受控修改模式，可在输入区显式选择本机信任。
-
-归档最后一个会话时，Atelier 先核对快照再回收目录。忽略的文件会保留目录，可在 **工作树** 中逐项将可再生缓存标记为可重建后重试。重新打开归档会话时，选择 **恢复工作树**，恢复暂存区和文件后继续发送。原分支已移动或被占用时，需确认一个新分支。关闭窗口会保留工作树。
-
-受管工作树在应用数据根下。若数据根在已绑定的项目目录内，独立工作树创建会提示路径重叠。技术取舍、数据迁入和回退见 [Git 工作树决策](docs/decisions/2026-11-24-git-development-sessions.md)。
-
-## 内嵌终端与面板开发
-
-在已配对的 Linux x64 桌面会话顶部点击 **终端**，首次打开会在会话实际目录启动一个本机 shell；独立开发会话使用对应工作树。可新建、切换和关闭终端。隐藏面板不结束 shell，重新打开或刷新页面后可连接到同一运行时的终端；应用退出后终端结束，重开应用需重新创建。
-
-人工终端以当前登录用户权限运行，与 Agent 的运行模式和 Bash 操作分别管理。运行中的终端会保留工作目录，归档或删除会话前先关闭终端；Git 暂存、提交等操作仍可使用。每会话最多保留 4 个终端，每个应用运行时最多 8 个，包括已经退出但仍保留屏幕的实例。`ATELIER_NATIVE_EXECUTION=0` 会同时关闭人工终端能力。浏览器访问和 Windows/macOS 候选会显示不可用原因。
-
-Browser、Git、Terminal 共用静态面板合同、注册表和加载错误边界。新增面板的目录、类型、资源生命周期及 Agent 接入模板见 [面板开发说明](docs/panel-development.md)。当前支持随应用构建的受信扩展；动态插件安装与隔离执行仍需后续实现。
-
-## 快捷操作
-
-`Ctrl+;` 打开会话切换，输入标题或项目名后按方向键和 Enter 选择。`Ctrl+Shift+;` 打开快捷导航，再按下表中的键；macOS 将 Ctrl 换成 Command。单字母仅在导航浮层打开时生效。
-
-| 导航键 | 操作 |
-| --- | --- |
-| H / L | 展开或收起左栏 / 右栏 |
-| S | 搜索并切换会话 |
-| K / J | 上一 / 下一活动会话，按最近更新排序 |
-| G / T / B | 打开 Git / 终端 / 浏览器面板 |
-| I | 返回会话并聚焦输入框 |
-| , | 打开快捷操作设置 |
-
-在 **工作台设置 → 快捷操作** 可给任意操作单独录制直接组合键、修改导航键、停用或恢复默认，保存后生效。右栏快捷收起保留面板状态和终端；再次打开已显示的终端不会新建进程。输入法组合期间、快捷键录制和普通模态操作中暂停通用分发。已避开现有操作和常见保留组合，系统或浏览器扩展自定义的占用需按实际环境调整。
-
-新增命令通过稳定 ID、标签、可用性和动作回调接入快捷宿主，偏好与匹配器不导入工作台业务。模块边界与原生网页支持见[快捷操作决策](docs/decisions/2026-11-26-workbench-shortcuts.md)。
-
-## 查看执行明细
-
-运行时在助手消息的「执行明细」中查看命令，展开一行可阅读参数、状态和已返回的输出。已完成的会话可展开历史明细。原生 Bash 回执提供的 stdout 和 stderr 分开展示，受控命令展示合并输出。长输出通过「查看完整输出」分页读取或下载。
-
-工作台默认把导航栏以外的空间留给会话。打开右上角「浏览器」才显示网页面板；「变更记录」可按需查看会话审批和差异。「执行轨迹」展示所选运行的事件、工具回执及用量。
-
-## 会话子代理
-
-直接在聊天中交代任务。主助手可自动把独立工作分给子代理，传入完成工作所需的上下文，并在收到结果后汇总答复。同批前台委派沿用 Claude CLI 与锁定 SDK 的原生调度，工作台不另设子代理数量上限。试试「分别检查导入和导出模块，修复发现的问题并汇总变更」。需要审阅每次修改时选择「受控修改」。
-
-在该轮消息的「子任务」处逐项展开，查看运行状态、耗时、工具与结果。审批弹窗标出发起操作的子任务。完成后可在原消息或「执行轨迹」中查看同一份记录。点击「停止」结束当前轮及其在途子任务，未处理的审批随之失效。
-
-子代理继承本轮模型和项目授权。探索任务可读项目与搜索指定站点，执行任务还可使用本轮授权的文件修改与隔离命令工具。站点搜索通过本轮模型网关执行，返回可核对的同域名来源。共享浏览器、其他外部服务和交付物由主助手操作。运行时可用 `ATELIER_DISABLE_SUBAGENTS=1` 关闭新的委派。
-
-## 本机执行与恢复
-
-本机信任允许访问当前系统账户可以读写的文件。桌面运行时继续管理模型连接、内置浏览器授权、成果和停止操作。原生工具用于命令、读写、文件搜索和打开已知网址。本机及当前项目的 `.claude/skills` 可以按需调用，工作台已有的项目技能通过原有插件加载。新运行记录 `native-v1` 或 `project-v1`，历史队列沿用提交时的权限。设置 `ATELIER_NATIVE_EXECUTION=0` 后重开桌面可关闭本机执行。
-
-执行器共享本轮的进展记录。重建上下文时，工作台从此前各轮提取用户要求与更正、来源链接、工具回执及待核对的副作用。每类资料独立保留早期记录和最近记录，超出摘要预算时注明省略情况。原工具输出可按证据 ID 分段读取。任务的重复查询、持续错误和等待通过「执行轨迹」查看。本机信任默认用 `feedback` 将停滞提示交给模型。设置 `ATELIER_HARNESS_PROGRESS=observe` 可切换为记录观察结果，`pause-branch` 允许在反馈后持续确定失败时停止对应子任务。手动停止和关窗按运行回收可追踪的命令和子进程。
-
-运行 `node --import tsx scripts/smoke-native-harness.mts` 可在独立 Electron profile、临时项目及回环模型下验证本机文件修改、命令停止和重启后核对结果。
-
-Bash 调控、同目录并行与子代理插话的操作和验收依据见[会话并行与插话](docs/claude-code-comparison.md#会话并行与插话)。
-
-## 项目智能体
-
-打开侧栏「智能体」，选择项目并使用「资料整理助手」模板，或自己填写任务说明和开场任务。按需选择内置能力、项目 Skill 和具体 MCP 工具。新建智能体默认只读，创建时也可选择「受控修改」。从卡片的「开始会话」进入绑定版本的会话。会话以只读开始，允许受控修改的智能体可在输入框切换模式。
-
-编辑保存会创建新版本，已有会话保留原配置。依赖升级、停用或撤销授权后，在智能体编辑器中检查依赖并保存新版本。受控修改模式中的文件操作、命令和需审批的 MCP 工具沿用逐次审批。
-
-## 扩展与对话调用
-
-在侧栏打开「扩展」并选择项目。Skills 和 Commands 分别管理 `SKILL.md` 与 Markdown 指令模板。导入时可预览内容。保存并启用后，在对话输入框输入 `/` 选择，或直接发送 `/summarize src/` 这类已经登记的指令。模板中的 `$ARGUMENTS` 会替换为用户输入的参数。
-
-在「扩展 → Skills → 从公开来源导入」粘贴公开 GitHub 仓库、目录或 `SKILL.md` 链接。选择条目后可查看固定提交的正文、文件清单和可执行文件。项目会保存完整技能包，普通会话和独立工作树均可使用。安装后点「到对话中使用」，或在已有会话的输入框输入 `/`。新安装的 GitHub Skill 默认手动选用，可以在项目卡片开启自动调用。 导入窗口可连接已登录的本机 GitHub CLI 账号，使用认证后的 API 额度。
-
-只读模式可读取包内文本。受控修改模式沿用 Python 沙箱和审批，本机信任模式可以用原生工具运行包内 Shell 等脚本。卡片上的「检查更新」会比较完整包，附属文件变化也会出现在预览中。旧的 GitHub 正文导入可从原卡片升级。
-
-Commands 标签继续支持 GitHub Markdown 导入。MCP 标签可以搜索官方 MCP Registry，或从 GitHub 导入 `.mcp.json`、`mcp.json` 和 `server.json`。
-
-在扩展页打开「Skill 市场」可浏览 SkillHub 的推荐和分类，搜索并预览后导入当前项目。
-
-已启用且允许自动调用的 Skill 会按项目提供给 Agent SDK。模型根据名称和描述决定是否使用，调用时读取本地固定版本的正文。可在 Skill 卡片上改为仅手动调用，或使用 `/` 明确选择。执行轨迹会分别显示候选情况和实际调用版本。Skill 沿用本轮项目权限。
-
-桌面工作台右侧「浏览器设置」可开启「允许 Agent 使用内置浏览器」。项目授权一次后，桌面对话可使用网页导航、读取和截图。让 Agent 点击网页时保持右侧浏览器面板打开。受控修改模式下，点击与输入按操作审批。人工接管优先，交还时 Agent 接续所选的标签。
-
-点击桌面会话中的网页链接，可以在右侧内置浏览器的新标签打开，也可以交给系统默认浏览器。内置标签打开后由你操作，可通过「交还控制」交给 Agent。
-
-人工浏览时下载的文件保存到系统「下载」目录，同名文件会加序号。网站使用编号文件名时，如果能匹配到唯一的链接标题，工作台用该标题和原文件后缀保存。浏览器工具栏的下载按钮可查看进度和文件保存路径。完成后可用 FileVista 预览 Excel、PDF、图片、文本，或使用系统应用打开和在文件夹中定位。
-
-输入区的「运行模式」随当前会话保存。选择「全工具自动化」后，该会话发送的任务会自动审批已获授权的文件、沙箱命令、Skill、MCP 和浏览器操作，审批决定可从执行轨迹查看。绑定智能体按其授权执行。从输入区发送时，「全网搜索 Skill」的单次付费上限为 0 分。
-
-点击发送键旁的模型名称可直接选择模型。目录包含 Shunt 路由；检测到 ChatGPT Plan 路由时，也会读取本机 Codex 的可见模型。支持跟随工作台默认值或手动输入完整模型 ID。旁边的「深度」选择器用于设置推理档位。两项选择随会话保存并用于后续发送，切换模型时恢复默认深度。Shunt 路由固定深度时，界面会显示该档位。
-
-MCP 页支持 Streamable HTTP 和 stdio。导入 MCP 配置后可核对地址、启动参数及凭据环境变量，再测试连接、选择允许的工具并启用。输入 `#` 选取本轮要用的工具。需审批的工具可在「受控修改」模式中使用。
-
-SkillHub 支持预览并安装完整技能包。安装后点「到对话中使用」，或在输入框用 `/` 选中。读取包内文档可在只读模式使用。执行包内 Python 需要 Linux bubblewrap、受控修改模式和逐次审批。已审核的「全网搜索」v1.0.3 通过固定服务连接完成报价、确认并提交搜索、取回原请求结果，PDF、Markdown 和 CSV 会保存在交付物中。
-
-## 本机配置与数据
-
-可参考 [.env.example](.env.example)。根目录 `.env` 自动加载但不会进入 Git；不要把真实凭据提交到仓库。首次默认配置来自环境变量，之后网页保存的模型/网关设置优先。
-
-| 配置 | 默认值 |
-| --- | --- |
-| ATELIER_PORT | 4317，仅监听 127.0.0.1 |
-| ATELIER_GATEWAY | http://127.0.0.1:3001 |
-| ATELIER_MODEL | gpt-6.1-sol |
-| ATELIER_GATEWAY_TOKEN | local-placeholder，仅供当前本机 Shunt |
-| ATELIER_DATA_DIR | 本项目 .data/ |
-
-`.data/` 包含 SQLite、SDK 会话、附件、成果快照和完整工具输出，已从 Git 排除。停服后可备份整个目录。会话删除会删除其应用历史与关联文件，但不会删除项目源文件。不能同时用两个服务进程打开同一个数据目录。
-
-会话详情使用 Drizzle 按会话索引读取数据。SQLite v6 从已有 JSON 记录派生会话归属列，保留原来的消息顺序。备份和回退步骤见 [ORM 架构决策](docs/decisions/2026-11-21-orm-architecture.md)。
-
-## 当前边界
-
-- 首版只面向本机单人使用，不提供团队账号、远程部署或后台无人值守任务。
-- 附件只支持列明的 UTF-8 文本类型，单个最多 1 MiB；单轮附加上下文与附件合计最多 128 KiB。二进制、链接、凭据目录及过大文件有明确拒绝提示。
-- 项目受控文件操作采用目录校验、单项目执行锁、审批基线复核与临时文件替换。它不是整机 OS 沙箱，也不保证与任意外部编辑器之间的文件竞争绝对原子。
-- 同权限与相同模型配置下使用 SDK resume。切换权限范围/模型时，新建 SDK 上下文并带入应用保存的历史，避免沿用旧工具范围；本机执行恢复时会带入有界的近期对话与证据指针，历史过长时标明节选。
-- 停止不回滚已经发生的修改。重试入口会新建一个只读分析 Run，避免直接重放写入。
-- 任务默认持续运行到完成或手动停止。可在「模型与网关设置」开启任务执行上限并设置总轮数与总时长。计费搜索继续使用其单次费用上限。
-- 当前会话使用完整消息快照刷新；超长会话的虚拟列表、性能调优和更细致的工程质量建设留到后续。
-- Anthropic 不提供经网关运行非 Claude 模型的官方支持。本项目的兼容结论限定于记录的实际组合；ChatGPT 套餐的真实费用无法从 SDK 估算可靠推出。
-
-## 代码格式化
+### 常用开发与验证命令
 
 ```sh
-npm run format        # 一键整理项目源码
-npm run format:check  # 检查格式
+npm run format:check        # 检查 Prettier 代码格式（npm run format 一键整理）
+npm run check:headers       # 检查文件头维护注释
+npm run check               # 架构边界、依赖巡检、Query/i18n/UI 检查与全量 TypeScript 类型检查
+npm run desktop:build       # 构建桌面主进程、preload 与前端静态资源
+npm test                    # 运行后端与前端单元测试
+npm run test:cross-platform # 运行跨平台基础原语测试
 ```
 
-格式化范围包括 React 前端、服务端、共享类型、脚本、测试和项目 JSON 配置。
+### 打包与验收
 
-## 检查与证据
+- **Linux x64 打包与冒烟验收**：`npm run package:linux` / `npm run smoke:linux -- --help`（依赖 `makepkg`、`zstd` 与固定版本 Node/Shunt，详见 [Linux 发行记录](docs/decisions/2026-11-20-linux-release.md)）
+- **Windows 源码构建与打包**：`npm run package:windows` / `npm run install:windows`（详见 [Windows 构建指南](docs/windows-source-build.md)）
+- **真实模型端到端验收**：需先启动独立验收服务，再运行 `npm run test:live -- --authorized`（会消耗真实模型额度）
 
-```sh
-npm run check
-npm run build
-npm test
-```
-
-本地检查使用真实 SQLite、HTTP、临时文件系统和隔离子进程；测试中的 SDK 边界替身与真实模型验收分开记录。
-
-以下命令会调用真实模型，需先确认使用额度，并对**独立验收服务**运行：
-
-```sh
-ATELIER_PORT=4318 ATELIER_DATA_DIR="$PWD/.local/acceptance-data" npm start
-# 另一个终端：6 个真实应用场景；只操作自动建立的临时测试项目
-npm run test:live -- --authorized
-# 最终工具关联/结构化计划/成果的单轮复核
-npm run test:live -- --authorized --final-tools
-```
-
-当前实施与验收见 [本机首版完成记录](docs/local-release.md)，逐项状态见 [开发任务清单](docs/development-tasks.md)。仓库内容和验收记录不代表已完成对外发行。
-
-## 同步 OpenWiki
-
-可直接在 atelier 的项目会话里更新中文 Wiki，不需要启动 Claude Code。项目提供 [OpenWiki stdio 适配器](scripts/atelier-openwiki-mcp.mts)：它复用上游连接；若连接重建，在转发后续操作前会先恢复当前工作树里同一个运行，不会自动重试已发出的页面操作。
-
-1. 在已安装仓库依赖（`npm ci`）且可运行 Git 的本机，确认 `command -v node`（Node 24+）和 `command -v openwiki` 的绝对路径。已安装的 OpenWiki 可直接复用；仓库 CI 使用 `openwiki@0.9.0`。
-2. 在 **项目扩展 → 当前项目 → MCP** 编辑原有 `openwiki`（没有就新增），连接方式选 **本地进程 · stdio**。**可执行命令**填 Node 的绝对路径，**参数**填下面的 JSON，替换成真实绝对路径。保持 **「在项目普通会话中自动提供工具」关闭**；可打开 **「跨会话保留进程」**，减少重新初始化上游连接的开销。
-
-   ```json
-   ["/绝对路径/atelier-handoff/scripts/atelier-openwiki-mcp.mts", "/绝对路径/openwiki"]
-   ```
-
-3. 点 **保存并测试**，只允许发现的六个生命周期工具：`openwiki_begin`、`openwiki_submit_plan`、`openwiki_next_page`、`openwiki_inspect_page_claims`、`openwiki_submit_page`、`openwiki_finish`，权限均选 **每次审批**，再保存。更换命令后需要重新检测和授权。
-4. 在 **受控修改** 会话里从候选列表选中 `#openwiki`，发送「验证 OpenWiki 续跑，不提交计划」。顺序批准 `openwiki_begin` 和后续检查。传给 `begin` 的 `root` 应是**当前会话实际工作树**的 Git 根目录；后续用返回的 `runId`。若 OpenWiki 能识别该运行并提示需要先提交计划，续跑检查就通过了；连接测试成功不等于续跑通过。确认后再发送「同步中文 OpenWiki」。
-
-如果其他 Git 项目也要用，在已配置的那条本地 MCP 上打开 **「所有项目可手动选用」** 并保存，不用复制命令和参数。到目标项目的普通会话选 **受控修改**，从 `#` 候选列表选择同一个扩展。配置仍在原项目管理；其他项目不会自动加载工具，每次调用仍需确认，Wiki 写入目标会话实际使用的 Git 工作树。目标项目已有同名本地扩展时，优先使用本地项。
-
-原生 Claude Code 的 `.mcp.json` 和 `/wiki-sync` 仍可独立使用，不影响桌面登记。[Wiki 入口](openwiki/quickstart.md) · [适配与回退](docs/decisions/2026-11-27-atelier-openwiki-mcp.md)
-
-## 目录
+### 项目目录概览
 
 ```text
-frontend/src/app/                React 工作台、Redux 界面与草稿状态
-frontend/src/api/                共用 API 客户端和响应类型
-frontend/src/features/           对话、审批、轨迹、交付物、设置和扩展
-frontend/src/components/ui/      shadcn/ui 组件与 Tailwind 样式接入
-dist/client/                     Vite 前端构建产物
-server/                          HTTP、SQLite、SDK、权限与文件服务
-shared/types.ts                  共享实体与状态
-scripts/verify-live.ts            真实 SDK 应用验收
-tests/app.test.ts                 本地集成与边界检查
-prototype/                       原始静态交互原型
-experiments/t01-agent-sdk/        T01 独立能力验证及证据
-docs/evidence/                  本轮可复核的验收记录
-docs/implementation-contract.md 当前实际 API 契约
-docs/development-guide.html     初始设计需求与交接说明
-docs/development-tasks.md       T01—T20 状态
+desktop/                  Electron 主进程、preload、Typed RPC、内置浏览器与通道托管
+frontend/src/             React 19 + Redux + TanStack Query/Router 工作台前端
+server/                   HTTP 路由、SQLite/Drizzle 持久化、Claude Agent SDK 编排、权限与各领域模块
+shared/                   前后端与桌面端共享的 Zod 契约与类型定义
+packages/markdown/        独立 Markdown 渲染工作区包
+scripts/                  架构/UI/i18n 检查、构建、打包与冒烟验收脚本
+tests/                    服务端与真实 SDK 集成测试
+docs/                     架构决策记录、对比分析与开发指南
 ```
 
-初始技术验证报告保留在 [T01 SDK 验证记录](docs/t01-sdk-validation.md)。原始参考图 [docs/assets/design-reference.png](docs/assets/design-reference.png) 仅用于设计对照，其作者与许可未随素材提供。旧交接 ZIP 是初始快照，本轮未自动重打包。
+## 延伸文档
+
+- [桌面路线图](openspec/roadmaps/build-atelier-desktop/roadmap.md) · [本机首版完成记录](docs/local-release.md)
+- [统一执行与四档权限决策](docs/decisions/2026-12-06-unified-native-execution-and-approval.md) · [与 Claude Code 行为对比](docs/claude-code-comparison.md)
+- [Git 工作树与开发会话](docs/decisions/2026-11-24-git-development-sessions.md) · [面板扩展开发说明](docs/panel-development.md)
+- [OpenWiki 中文文档入口](openwiki/quickstart.md) · [OpenWiki MCP 同步适配说明](docs/decisions/2026-11-27-atelier-openwiki-mcp.md)
