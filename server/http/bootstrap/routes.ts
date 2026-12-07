@@ -1,12 +1,13 @@
 /**
  * @file 提供桌面工作台的初始快照和令牌。
  * @implementation 复用项目可用性及网关状态服务，返回当前事件游标和有限的最近记录。
- * @updated 2026-11-30T14:20:00+08:00
+ * @updated 2026-12-07T06:06:00-06:00
  */
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
 import { workspaceSessionId } from '#shared/workspace/workspace-location.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
+import { listHiddenSessionIds } from '#server/infra/store/scope-providers.js';
 import { publicSession } from '#server/modules/sessions/index.js';
 import type { Store } from '#server/store.js';
 import { json } from '../response.js';
@@ -29,7 +30,7 @@ export function createBootstrapRoutes({
     if (url.pathname !== '/api/bootstrap' || method !== 'GET') return false;
     const projectList = await projects.list();
     const info = await gateway.configInfo();
-    const hidden = new Set(store.sideChats.listHiddenSessionIds());
+    const hidden = listHiddenSessionIds(store);
     const referenced = new Set(store.projectSessionRefs.listAllSessionIds());
     const location = store.workspaceLayout.readLocation();
     const locationSession = location && workspaceSessionId(location);

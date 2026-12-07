@@ -1,13 +1,16 @@
 /**
  * @file 解析会话的工作树和终端目标。
  * @implementation 核对现行项目引用、精确工作树绑定和检出身份后返回目录，不回退到其他工作区。
- * @updated 2026-11-30T18:22:00+08:00
+ * @updated 2026-12-07T06:06:00-06:00
  */
 import type { RunScope } from '#shared/run/scope.js';
 import { AppError } from '#shared/errors.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import type { Store } from '#server/store.js';
-import { requireConsumerWorkspace } from '#server/infra/store/consumer-scope.js';
+import {
+  requireConsumerWorkspace,
+  resolveAuthorizedMemberships,
+} from '#server/infra/store/consumer-scope.js';
 import { gitError } from './git-cli.js';
 import { checkWorktreeCheckout, pathExists, worktreePath } from './worktree/guards.js';
 
@@ -27,11 +30,7 @@ export function sessionWorkspaceTarget(
   sessionId: string,
   expected?: RunScope,
 ) {
-  if (
-    !expected &&
-    !store.sideChats.isHidden(sessionId) &&
-    store.projectSessionRefs.listProjectIdsBySession(sessionId).length > 1
-  )
+  if (!expected && resolveAuthorizedMemberships(store, sessionId).length > 1)
     throw new AppError('RUN_SCOPE_MISMATCH', '会话不再关联所选工作区，请重新选择。', 409);
   if (expected?.kind === 'workspace_free')
     throw gitError('WORKTREE_MISSING', '无项目会话没有工作目录。', 404);

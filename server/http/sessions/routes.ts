@@ -1,7 +1,7 @@
 /**
  * @file 注册会话读取、生命周期、消息与附件路由。
  * @implementation 先处理列表和分支创建，再验证会话就绪后将子路径交给各自适配器。
- * @updated 2026-11-30T14:30:00+08:00
+ * @updated 2026-12-07T06:06:00-06:00
  */
 import { z } from 'zod';
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
@@ -9,7 +9,11 @@ import { gitRestoreRequest } from '#shared/git/git-workbench.js';
 import { AppError, type Session } from '#shared/types.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import type { createGetSessionSnapshot } from '#server/modules/sessions/index.js';
-import { resolveConsumerRunScope, type WorkspaceRunScope } from '#server/modules/runs/index.js';
+import {
+  listHiddenSessionIds,
+  resolveConsumerRunScope,
+  type WorkspaceRunScope,
+} from '#server/modules/runs/index.js';
 import type { SessionLifecycle } from '#server/modules/sessions/index.js';
 import {
   publicSession,
@@ -48,7 +52,7 @@ export function createSessionRoutes({
     const { req, res, url, parts, method } = request;
     if (parts[0] !== 'api' || parts[1] !== 'sessions') return false;
     if (parts.length === 2 && method === 'GET') {
-      const hidden = new Set(store.sideChats.listHiddenSessionIds());
+      const hidden = listHiddenSessionIds(store);
       const query = (url.searchParams.get('query') || '').toLowerCase();
       const projectId = url.searchParams.get('projectId');
       const projectRefs =

@@ -1,11 +1,14 @@
 /**
  * @file 判定活动运行和目录占用。
  * @implementation 按会话、重叠目录和全局运行数检查执行槽，为工作树保留原运行、审批、队列与分支保护。
- * @updated 2026-11-30T14:25:00+08:00
+ * @updated 2026-12-07T06:06:00-06:00
  */
 import { z } from 'zod';
 import { resolveRunScope, type RunScope } from '#shared/run/scope.js';
-import { resolveConsumerRunScope } from '#server/infra/store/consumer-scope.js';
+import {
+  resolveAuthorizedMemberships,
+  resolveConsumerRunScope,
+} from '#server/infra/store/consumer-scope.js';
 import { queuedIntent } from './message-input.js';
 import { AppError, type Session } from '#shared/types.js';
 import type { Store } from '#server/store.js';
@@ -96,17 +99,9 @@ export function createExecutionSlots({
             /* Invalid queue data cannot select a workspace. */
           }
         }
-      for (const projectId of store.repos.projectSessionRefs.listProjectIdsBySession(session.id)) {
+      for (const projectId of resolveAuthorizedMemberships(store, session.id)) {
         try {
           scopes.push(resolveConsumerRunScope(store, session.id, projectId));
-        } catch (error) {
-          if (!(error instanceof AppError)) throw error;
-        }
-      }
-      const side = store.sideChats.get(session.id);
-      if (side && !side.promoted) {
-        try {
-          scopes.push(resolveConsumerRunScope(store, session.id, side.projectId));
         } catch (error) {
           if (!(error instanceof AppError)) throw error;
         }
