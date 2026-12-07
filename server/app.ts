@@ -37,6 +37,8 @@ import { PermissionService } from './infra/agent/permissions.js';
 import { pickProjectDirectory } from './infra/attachments/project-picker.js';
 import { createRuntimeGateway } from './runtime/gateway-runtime.js';
 import { createSessionDeletionRuntime } from './runtime/session-deletion-runtime.js';
+import { createAppLifecycle } from './runtime/app-shutdown.js';
+import { createTicketRuntime } from './runtime/ticket-runtime.js';
 import { createMessageRuntime } from './runtime/message-runtime.js';
 import { createTelegramRuntime } from './runtime/telegram-runtime.js';
 import type { CreateAppOptions } from './runtime/types.js';
@@ -194,6 +196,7 @@ export async function createApp(options: CreateAppOptions) {
     permissions,
     scheduleAlerts: schedulesRuntime.telegramAlerts,
   });
+  const ticketsRuntime = createTicketRuntime({ store, worktrees, createRun, runControls });
   const deletion = createSessionDeletionRuntime({
     store,
     operations,
@@ -223,6 +226,7 @@ export async function createApp(options: CreateAppOptions) {
         nativeExecution,
         desktopPaired,
         channelRoute: channels?.route,
+        ticketRoute: ticketsRuntime.route,
         wakeQueue,
         isShuttingDown,
         agents,
@@ -251,41 +255,34 @@ export async function createApp(options: CreateAppOptions) {
   const terminalTransport = registerTerminalTransport(server, terminals, {
     validateUpgrade: (req) => validateTerminalUpgrade(server, req, isShuttingDown),
   });
-  let closing: Promise<void> | undefined;
-  const close = () =>
-    (closing ??= (async () => {
-      shuttingDown = true;
-      const networkClosed = stopListening();
+  const { close, prepareDevelopmentRestart } = createAppLifecycle({
+    store,
+    hasWrites,
+    hasActiveTerminals: () => terminals.hasActiveProcesses(),
+    stopListening,
+    drainConnections,
+    onBeforeClose: () => {
       projectRoutes.cancelPicker();
       commitAnalyses.close();
-      try {
-        queueScheduler.detachRunnerEvents();
-        const results = await Promise.allSettled([
-          channels?.close(),
-          deletion.close(),
-          runner.shutdown(),
-          gateway.dispose(),
-          queueScheduler.waitForDrain(),
-          scheduleScheduler.stop(),
-          shutdownTerminal(terminals),
-          terminalTransport.dispose(),
-        ]);
-        const failure = results.find((result) => result.status === 'rejected');
-        if (failure?.status === 'rejected') throw failure.reason;
-      } finally {
-        await drainConnections();
-        await networkClosed;
-        await mcpSessions.shutdown();
-        store.close();
-      }
-    })());
-  function prepareDevelopmentRestart(): boolean {
-    if (shuttingDown || hasWrites() || terminals.hasActiveProcesses()) return false;
-    if (store.repos.runs.listActive().length || store.repos.messageQueue.listHeads().length)
-      return false;
-    shuttingDown = true;
-    return true;
-  }
+      queueScheduler.detachRunnerEvents();
+      ticketsRuntime.close();
+    },
+    shutdownTasks: () => [
+      channels?.close(),
+      deletion.close(),
+      runner.shutdown(),
+      gateway.dispose(),
+      queueScheduler.waitForDrain(),
+      scheduleScheduler.stop(),
+      shutdownTerminal(terminals),
+      terminalTransport.dispose(),
+    ],
+    shutdownMcp: () => mcpSessions.shutdown(),
+    setShuttingDown: () => {
+      shuttingDown = true;
+    },
+    isShuttingDown,
+  });
   return {
     server,
     store,

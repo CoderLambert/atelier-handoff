@@ -72,6 +72,7 @@ export function buildRuntimeRoutes(deps: {
   nativeExecution: boolean;
   desktopPaired: boolean;
   channelRoute?: RouteHandler;
+  ticketRoute?: RouteHandler;
   wakeQueue(): void;
   isShuttingDown(): boolean;
   agents: AgentProfiles;
@@ -193,6 +194,7 @@ export function buildRuntimeRoutes(deps: {
       },
     }),
     ...(deps.channelRoute ? [deps.channelRoute] : []),
+    ...(deps.ticketRoute ? [deps.ticketRoute] : []),
     createRunRoutes(store, deps.runControls),
     createToolOutputRoutes(store, files),
     createPermissionRoutes(store, deps.permissions),

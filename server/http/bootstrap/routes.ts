@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面工作台的初始快照和令牌。
  * @implementation 复用项目可用性及网关状态服务，返回当前事件游标和有限的最近记录。
- * @updated 2026-12-07T06:12:00-06:00
+ * @updated 2026-12-07T07:09:00-06:00
  */
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
 import { workspaceSessionId } from '#shared/workspace/workspace-location.js';
@@ -67,6 +67,7 @@ export function createBootstrapRoutes({
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 100),
       ...info,
+      ticketsNeedsAttentionCount: store.repos.tickets.countNeedsAttention(),
       capabilities: { ...info.capabilities, sideChat: sideChatEnabled },
     });
   };

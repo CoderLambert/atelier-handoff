@@ -4,6 +4,7 @@
  * @updated 2026-11-30T18:22:00+08:00
  */
 import { createChannelDeletionParticipant } from '../modules/channels/deletion-participant.js';
+import { createTicketDeletionParticipant } from '../modules/tickets/index.js';
 import { AppError } from '#shared/errors.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import { workspaceSessionId } from '#shared/workspace/workspace-location.js';
@@ -104,7 +105,12 @@ export function createSessionDeletionRuntime({
   };
   return createSessionDeletion({
     store,
-    participants: [local, ...participants, createChannelDeletionParticipant(store)],
+    participants: [
+      local,
+      ...participants,
+      createChannelDeletionParticipant(store),
+      createTicketDeletionParticipant(store),
+    ],
     children: store.sideChats.listChildSessionIds,
     validateRoot(id, parentId) {
       if (getPlatformCapabilities().os === 'other')

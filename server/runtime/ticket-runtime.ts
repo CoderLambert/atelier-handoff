@@ -1,0 +1,122 @@
+/**
+ * @file 装配项目工单运行时、ScopeProvider 注册与事件流同步。
+ * @implementation 将工单领域服务接入主应用的 Run 调度、Worktree 回收、会话删除保护与 SSE 事件广播，保持 app.ts 精简。
+ * @updated 2026-12-07T07:08:00-06:00
+ */
+import { randomUUID } from 'node:crypto';
+import { permissionTierToExecutionFields } from '#shared/run/permission-tier.js';
+import type { RunEvent } from '#shared/types.js';
+import { registerSessionScopeProvider } from '#server/infra/store/scope-providers.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
+import type { RunControls } from '#server/modules/runs/index.js';
+import {
+  createTicketDeletionParticipant,
+  createTicketService,
+  syncTicketFromRun,
+  ticketScopeProvider,
+} from '#server/modules/tickets/index.js';
+import { createTicketRoutes } from '#server/http/tickets/routes.js';
+import type { Store } from '#server/store.js';
+
+export function createTicketRuntime({
+  store,
+  worktrees,
+  createRun,
+  runControls,
+}: {
+  store: Store;
+  worktrees: Pick<DevelopmentWorktrees, 'reclaim'>;
+  createRun: (
+    sessionId: string,
+    raw: unknown,
+    retryOf?: string | null,
+    pending?: undefined,
+    options?: { targetProjectId?: string | null },
+  ) => Promise<unknown>;
+  runControls: Pick<RunControls, 'stop'>;
+}) {
+  const unregisterProvider = registerSessionScopeProvider(ticketScopeProvider);
+
+  const emitTicketUpdated = (ticketId: string, status: string, attentionKind: string | null) => {
+    try {
+      store.event(`ticket-${ticketId}`, '', 'ticket.updated', {
+        ticketId,
+        status,
+        attentionKind,
+        needsAttentionCount: store.tickets.countNeedsAttention(),
+      });
+    } catch {
+      /* Ignore event broadcast during shutdown. */
+    }
+  };
+
+  const service = createTicketService({
+    store,
+    dispatchStageRun: async ({ sessionId, projectId, prompt, permissionTier }) => {
+      const fields = permissionTierToExecutionFields(permissionTier);
+      await createRun(
+        sessionId,
+        {
+          idempotencyKey: `ticket-stage-${randomUUID()}`,
+          text: prompt,
+          mode: fields.mode,
+          executionPreference: fields.executionPreference,
+          ...(fields.approvalMode ? { approvalMode: fields.approvalMode } : {}),
+        },
+        null,
+        undefined,
+        { targetProjectId: projectId },
+      );
+    },
+    stopSessionRun: async (sessionId) => {
+      const active = store.repos.runs.listActive().find((run) => run.sessionId === sessionId);
+      if (active) {
+        await runControls.stop(active);
+      }
+    },
+    reclaimWorkspace: async (project, ticket) => {
+      if (!ticket.worktreeId) return;
+      await worktrees.reclaim(project, ticket.worktreeId, randomUUID());
+    },
+    onTicketChanged: (ticket) => {
+      emitTicketUpdated(ticket.id, ticket.status, ticket.attentionKind);
+    },
+  });
+
+  const onStoreEvent = (event: RunEvent) => {
+    if (!event.sessionId || !event.runId) return;
+    if (
+      event.type !== 'run.status' &&
+      event.type !== 'run.finished' &&
+      event.type !== 'permission.requested' &&
+      event.type !== 'permission.resolved'
+    ) {
+      return;
+    }
+    if (!store.tickets.findSessionRef(event.sessionId)) return;
+    try {
+      const run = store.get('runs', event.runId);
+      const updated = syncTicketFromRun(store, {
+        sessionId: event.sessionId,
+        status: run.status,
+      });
+      if (updated) {
+        emitTicketUpdated(updated.id, updated.status, updated.attentionKind);
+      }
+    } catch {
+      /* Ignore transient lookup races. */
+    }
+  };
+
+  store.events.on('event', onStoreEvent);
+
+  return {
+    service,
+    route: createTicketRoutes(service),
+    deletionParticipant: createTicketDeletionParticipant(store),
+    close() {
+      store.events.off('event', onStoreEvent);
+      unregisterProvider();
+    },
+  };
+}
