@@ -45,6 +45,7 @@ import {
   worktreePath,
 } from './worktree/guards.js';
 import {
+  createDetachedTicketWorkspace,
   reclaimWorktree,
   recoverWorktrees,
   restoreWorktree,
@@ -329,6 +330,13 @@ export class DevelopmentWorktrees {
         throw gitError('DIRECTORY_DIRTY', '原目录必须没有暂存、未暂存或未跟踪的文件。');
     }
     return { path, oid, branch: input.branch };
+  }
+
+  createTicketWorkspace(
+    project: Project,
+    input: Parameters<typeof createDetachedTicketWorkspace>[2],
+  ) {
+    return createDetachedTicketWorkspace(this.lifecycleContext(), project, input);
   }
 
   async preview(project: Project, input: DevelopmentPreview) {

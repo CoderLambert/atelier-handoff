@@ -1,7 +1,7 @@
 /**
  * @file 装配项目工单运行时、ScopeProvider 注册与事件流同步。
  * @implementation 将工单领域服务接入主应用的 Run 调度、Worktree 回收、会话删除保护与 SSE 事件广播，保持 app.ts 精简。
- * @updated 2026-12-07T07:08:00-06:00
+ * @updated 2026-12-07T07:15:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { permissionTierToExecutionFields } from '#shared/run/permission-tier.js';
@@ -25,7 +25,7 @@ export function createTicketRuntime({
   runControls,
 }: {
   store: Store;
-  worktrees: Pick<DevelopmentWorktrees, 'reclaim'>;
+  worktrees: Pick<DevelopmentWorktrees, 'reclaim' | 'createTicketWorkspace'>;
   createRun: (
     sessionId: string,
     raw: unknown,
@@ -52,6 +52,14 @@ export function createTicketRuntime({
 
   const service = createTicketService({
     store,
+    provisionWorkspace: (project, ticket) =>
+      worktrees.createTicketWorkspace(project, {
+        requestId: randomUUID(),
+        mode: ticket.useWorktree ? 'linked' : 'in_place',
+        branch: ticket.branch,
+        baseBranch: ticket.baseBranch,
+        directoryLabel: `${project.name}-${ticket.code}`,
+      }),
     dispatchStageRun: async ({ sessionId, projectId, prompt, permissionTier }) => {
       const fields = permissionTierToExecutionFields(permissionTier);
       await createRun(
@@ -86,7 +94,7 @@ export function createTicketRuntime({
   const onStoreEvent = (event: RunEvent) => {
     if (!event.sessionId || !event.runId) return;
     if (
-      event.type !== 'run.status' &&
+      event.type !== 'run.status_changed' &&
       event.type !== 'run.finished' &&
       event.type !== 'permission.requested' &&
       event.type !== 'permission.resolved'

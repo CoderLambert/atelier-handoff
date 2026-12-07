@@ -5,7 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -166,6 +167,80 @@ test('tickets HTTP API supports CRUD, lifecycle transitions, bootstrap attention
     assert.equal(restoreRes.status, 200);
     const restored = (await restoreRes.json()) as { ticket: { status: string } };
     assert.equal(restored.ticket.status, 'backlog');
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('real Git repo: POST /api/tickets/:id/start creates ticket branch and readable linked worktree without polluting project_session_refs', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atelier-tickets-git-'));
+  const repoDir = join(dir, 'repo');
+  mkdirSync(repoDir, { recursive: true });
+  execFileSync('git', ['init', '-b', 'main'], { cwd: repoDir });
+  execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repoDir });
+  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoDir });
+  writeFileSync(join(repoDir, 'README.md'), '# sample\n');
+  execFileSync('git', ['add', '.'], { cwd: repoDir });
+  execFileSync('git', ['commit', '-m', 'init'], { cwd: repoDir });
+
+  const app = await createApp({ data: dir, root: dir });
+  try {
+    const baseUrl = await listen(app);
+    const boot = (await (await fetch(`${baseUrl}/api/bootstrap`)).json()) as { csrfToken: string };
+    const headers = { 'content-type': 'application/json', 'x-atelier-token': boot.csrfToken };
+
+    const projectId = randomUUID();
+    app.store.put('projects', {
+      id: projectId,
+      name: 'atelier-handoff',
+      path: repoDir,
+      branch: 'main',
+      available: true,
+      createdAt: '2026-12-07T00:00:00Z',
+    });
+
+    const createRes = await fetch(`${baseUrl}/api/tickets`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        title: '真实 Git Worktree 创建验证',
+        projectId,
+        baseBranch: 'main',
+        useWorktree: true,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const { ticket } = (await createRes.json()) as { ticket: { id: string; code: string } };
+
+    // Start ticket -> provisions readable linked worktree & branch, then fails dispatch gracefully (no gateway configured)
+    const startRes = await fetch(`${baseUrl}/api/tickets/${ticket.id}/start`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({}),
+    });
+    // Even if run dispatch errors due to missing gateway in test env, worktree is already created and recorded
+    assert.ok(startRes.status === 200 || startRes.status === 400 || startRes.status === 503);
+
+    const detailRes = await fetch(`${baseUrl}/api/tickets/${ticket.id}`);
+    const { ticket: detail } = (await detailRes.json()) as {
+      ticket: {
+        worktreeId: string | null;
+        branch: string;
+        stages: Array<{ sessionId: string | null }>;
+      };
+    };
+    assert.ok(detail.worktreeId);
+    assert.equal(detail.branch, 'ticket/t-001');
+    const wtRecord = app.store.gitWorktrees.byId(detail.worktreeId);
+    assert.ok(wtRecord?.directoryName?.startsWith('atelier-handoff-t-001-'));
+    const wtDir = join(dir, 'worktrees', wtRecord!.directoryName!);
+    assert.equal(existsSync(join(wtDir, 'README.md')), true);
+    assert.ok(readdirSync(join(dir, 'worktrees')).includes(wtRecord!.directoryName!));
+
+    const planSessionId = detail.stages[0]?.sessionId;
+    assert.ok(planSessionId);
+    assert.deepEqual(app.store.projectSessionRefs.listProjectIdsBySession(planSessionId), []);
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

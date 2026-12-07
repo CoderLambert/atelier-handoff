@@ -1,7 +1,7 @@
 /**
  * @file 编排开发工作树的回收、恢复与启动对账流程。
  * @implementation 复用幂等骨架、快照校验与临时目录清理，安全推进工作树回收、快照恢复和中断恢复。
- * @updated 2026-11-30T14:30:00+08:00
+ * @updated 2026-12-07T07:15:00-06:00
  */
 import {
   requireConsumerWorkspace,
@@ -17,16 +17,19 @@ import { now } from '#shared/errors.js';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import type { Store } from '#server/store.js';
 import { fileIdentity, gitError, LocalGit } from '../git-cli.js';
+import { readGitStatus } from '../git-reader.js';
 import { captureCheckout, type WorktreeSnapshots } from './snapshots.js';
 import type { WorktreeLeaseManager } from './lease-manager.js';
 import type { WorktreeOperation, WorktreeRecord } from './repository.js';
 import {
   assertIdleGit,
+  buildWorktreeRecord,
   checkWorktreeCheckout,
   discardScratchWorktree,
   needsRestoreBranch,
   openWorktreeRepository,
   pathExists,
+  previewWorktreePath,
   retentionReason,
   returnParkedWorktree,
   scratchPath,
@@ -418,4 +421,48 @@ export async function recoverWorktrees(ctx: WorktreeLifecycleContext): Promise<v
       ctx.fail(row, operation, error, parked ? 'relocated' : 'interrupted');
     }
   }
+}
+
+export async function createDetachedTicketWorkspace(
+  ctx: WorktreeLifecycleContext,
+  project: Project,
+  input: {
+    requestId: string;
+    mode: 'linked' | 'in_place';
+    branch: string;
+    baseBranch: string;
+    directoryLabel?: string;
+  },
+): Promise<{ worktreeId: string | null }> {
+  const path = previewWorktreePath(ctx.managed, project, input);
+  ctx.leaseManager.assertUnlocked(path);
+  const git = await LocalGit.open(project.path);
+  await git.checkNewBranch(input.branch);
+  const oid = await git.startPoint({ kind: 'branch', name: input.baseBranch });
+
+  if (input.mode === 'linked') {
+    await ctx.checkManaged(path);
+    if (await pathExists(path)) throw gitError('DESTINATION_EXISTS', '目标工作树目录已存在。');
+    const row = buildWorktreeRecord(project.id, git.repositoryId, input);
+    ctx.store.gitWorktrees.saveWorktree(row);
+    await git.run(['worktree', 'add', '-b', input.branch, '--', path, oid]);
+    const checked = await checkWorktreeCheckout(row, path);
+    ctx.store.gitWorktrees.saveWorktree({
+      ...row,
+      retained: null,
+      directoryIdentity: checked.identity,
+      adminIdentity: checked.admin,
+    });
+    return { worktreeId: row.id };
+  }
+
+  if (ctx.dependencies.inUse(path))
+    throw gitError('DIRECTORY_BUSY', '原目录有活动运行、审批或待处理消息。');
+  await assertIdleGit(git);
+  const status = await readGitStatus(git, undefined, false);
+  if (status.files.length)
+    throw gitError('DIRECTORY_DIRTY', '原目录必须没有暂存、未暂存或未跟踪的文件。');
+  await ctx.dependencies.closeDirectory(path);
+  await git.run(['switch', '--no-guess', '--no-overwrite-ignore', '-c', input.branch, oid]);
+  return { worktreeId: null };
 }
