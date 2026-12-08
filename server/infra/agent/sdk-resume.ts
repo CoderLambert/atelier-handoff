@@ -116,6 +116,24 @@ function hasLegacyAnchor(
   }
 }
 
+function isModeCompatible(previousMode: Run['mode'] | undefined, currentMode: Run['mode']) {
+  return previousMode === currentMode || (previousMode === 'readonly' && currentMode === 'edit');
+}
+
+function isPermissionUpgradeKey(
+  previousKey: string | undefined,
+  run: Run,
+  managed: boolean,
+): boolean {
+  if (!previousKey) return false;
+  // Upgrading from controlled project-v1 to native-v1 strictly expands trust within the same scope.
+  if (run.executor === 'native-v1' && !run.agent) {
+    const controlledKey = compatibilityKey({ ...run, executor: 'project-v1' }, managed);
+    if (previousKey === controlledKey) return true;
+  }
+  return false;
+}
+
 function findCompatibleForkAnchor(
   run: Run,
   recovery: Recovery,
@@ -127,10 +145,16 @@ function findCompatibleForkAnchor(
     const anchor = message?.forkAnchor;
     if (!anchor) continue;
     const anchorRun = recovery.runs.find(({ id }) => id === message.runId);
-    if (!anchorRun || anchorRun.status !== 'completed' || anchorRun.mode !== run.mode) continue;
+    if (
+      !anchorRun ||
+      anchorRun.status !== 'completed' ||
+      !isModeCompatible(anchorRun.mode, run.mode)
+    )
+      continue;
     if (
       anchor.configKey &&
       (anchor.configKey === configKey ||
+        isPermissionUpgradeKey(anchor.configKey, run, managed) ||
         legacyRunMatches(anchorRun, run, anchor.configKey, managed))
     )
       return anchor;
@@ -152,26 +176,15 @@ export function findLatestCompletedForkAnchor(snapshot: {
   return undefined;
 }
 
-function isPermissionUpgrade(session: Session, run: Run, managed: boolean): boolean {
-  if (!session.sdkConfigKey) return false;
-  // Upgrading from controlled project-v1 to native-v1 strictly expands trust within the same scope.
-  if (run.executor === 'native-v1' && !run.agent) {
-    const controlledKey = compatibilityKey({ ...run, executor: 'project-v1' }, managed);
-    if (session.sdkConfigKey === controlledKey) return true;
-  }
-  return false;
-}
-
 export function prepareSdkResume(store: ResumeStore, session: Session, run: Run) {
   const managed =
     managedLoopback(run) && run.config.gateway === process.env.ATELIER_MANAGED_GATEWAY;
   const configKey = compatibilityKey(run, managed);
-  const modeCompatible =
-    session.sdkMode === run.mode || (session.sdkMode === 'readonly' && run.mode === 'edit');
-  const canResume = Boolean(session.sdkSessionId) && modeCompatible;
+  const canResume = Boolean(session.sdkSessionId) && isModeCompatible(session.sdkMode, run.mode);
   if (
     canResume &&
-    (session.sdkConfigKey === configKey || isPermissionUpgrade(session, run, managed))
+    (session.sdkConfigKey === configKey ||
+      isPermissionUpgradeKey(session.sdkConfigKey, run, managed))
   )
     return { configKey, resumeExisting: true };
 
