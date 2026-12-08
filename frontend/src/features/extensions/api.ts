@@ -43,6 +43,13 @@ export {
   type TestResult,
 } from '@/use-query/extensions/use-test-mcp-extension';
 export { useSkillHubSearch, type SkillHubItem } from '@/use-query/extensions/use-skillhub-search';
+export { useDiscoverExternalMcps } from '@/use-query/extensions/use-discover-external-mcps';
+export { useParseExternalMcp } from '@/use-query/extensions/use-parse-external-mcp';
+export type {
+  McpAdapterCandidate,
+  McpAdapterSource,
+  McpDiscoverSourceResult,
+} from '@shared/extensions/mcp-adapters';
 
 export type ExtensionKind = Extension['kind'];
 export type McpExtension = Extract<Extension, { kind: 'mcp' }>;

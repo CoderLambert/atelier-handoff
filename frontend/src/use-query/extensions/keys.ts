@@ -35,6 +35,7 @@ export const extensionKeys = {
     [...all(scope), 'skillhub-search', query] as const,
   toolBindings: (projectId: string, skillId: string) =>
     ['extensions', projectId, 'tool-bindings', skillId] as const,
+  mcpDiscover: (projectId: string) => ['extensions', projectId, 'mcp-discover'] as const,
 };
 
 export const extensionPickerKeys = {

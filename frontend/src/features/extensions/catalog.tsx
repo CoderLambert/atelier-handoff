@@ -7,7 +7,7 @@ import { useUiTranslation } from '@/i18n';
 import { useDeferredValue, useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import type { Extension } from '@shared/types';
-import { Plus, RefreshCw, Store, Trash2 } from 'lucide-react';
+import { Import, Plus, RefreshCw, Store, Trash2 } from 'lucide-react';
 import { CatalogToolbar } from '@components/catalog-toolbar';
 import { Switch } from '@components/ui/switch';
 import {
@@ -33,6 +33,7 @@ import {
 import { ExtensionEditor } from './editor';
 import { SkillMarket } from './market';
 import { PublicImport } from './public-import';
+import { McpImportDialog } from './mcp/import-dialog';
 
 type Modal =
   | {
@@ -44,6 +45,7 @@ type Modal =
     }
   | { type: 'market' }
   | { type: 'public'; kind: ExtensionKind; item?: Extension }
+  | { type: 'mcp-import' }
   | { type: 'delete'; item: Extension };
 
 export function ExtensionCatalog({
@@ -137,6 +139,12 @@ export function ExtensionCatalog({
         <ActionButton disabled={pending} onClick={() => setModal({ type: 'public', kind })}>
           {t('extensions.publicImport')}
         </ActionButton>
+        {kind === 'mcp' && scope.type === 'project' ? (
+          <ActionButton disabled={pending} onClick={() => setModal({ type: 'mcp-import' })}>
+            <Import data-icon="inline-start" aria-hidden="true" />
+            {t('mcpImport.openButton')}
+          </ActionButton>
+        ) : null}
         {kind !== 'mcp' ? (
           <ActionButton
             disabled={pending}
@@ -386,6 +394,8 @@ export function ExtensionCatalog({
           onClose={close}
           onSaved={setNotice}
         />
+      ) : modal?.type === 'mcp-import' && scope.type === 'project' ? (
+        <McpImportDialog projectId={scope.projectId} onClose={close} onImported={setNotice} />
       ) : modal?.type === 'delete' ? (
         <DeleteExtension scope={scope} item={modal.item} onClose={close} onSaved={setNotice} />
       ) : null}
