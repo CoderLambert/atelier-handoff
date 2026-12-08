@@ -96,6 +96,13 @@ export function createTicketService({
         ...(fields.approvalMode ? { approvalMode: fields.approvalMode } : {}),
       },
     };
+    if (stage.sessionId && stage.sessionId !== session.id) {
+      try {
+        store.update('sessions', stage.sessionId, { status: 'archived', updatedAt: at });
+      } catch {
+        /* Ignore if previous stage session was already cleaned up. */
+      }
+    }
     store.put('sessions', session);
     if (ticket.worktreeId) {
       store.gitWorktrees.bind(session.id, ticket.worktreeId);
@@ -390,14 +397,34 @@ export function createTicketService({
     return launchStage(stripDetail(detail), fixStage);
   }
 
-  function accept(id: string): TicketDetail {
+  async function accept(id: string): Promise<TicketDetail> {
+    const current = requireDetail(id);
+    if (current.status === 'canceled')
+      throw new AppError('TICKET_INVALID_STATE', '已取消的工单不能直接验收完成。', 409);
+    if (stopSessionRun) {
+      for (const stage of current.stages) {
+        if (
+          stage.sessionId &&
+          (stage.status === 'running' ||
+            stage.status === 'queued' ||
+            stage.status === 'awaiting_permission')
+        ) {
+          await stopSessionRun(stage.sessionId);
+        }
+      }
+    }
     store.transaction(() => {
       const detail = requireDetail(id);
       if (detail.status === 'canceled')
         throw new AppError('TICKET_INVALID_STATE', '已取消的工单不能直接验收完成。', 409);
       const at = now();
       for (const stage of detail.stages) {
-        if (stage.status === 'running' || stage.status === 'awaiting_gate') {
+        if (
+          stage.status === 'running' ||
+          stage.status === 'queued' ||
+          stage.status === 'awaiting_gate' ||
+          stage.status === 'awaiting_permission'
+        ) {
           store.tickets.saveStage({ ...stage, status: 'completed', updatedAt: at });
         }
       }

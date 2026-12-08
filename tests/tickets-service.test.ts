@@ -157,7 +157,7 @@ test('ticket lifecycle: Plan -> Gate -> Implement -> Permission -> Review -> Fix
     assert.match(dispatched[2]?.prompt ?? '', /请补充空列表边界测试/);
 
     // 7. Accept -> done -> deletion no longer blocked -> cleanupWorktree
-    const done = service.accept(created.id);
+    const done = await service.accept(created.id);
     assert.equal(done.status, 'done');
     assert.equal(deletion.inspect(planSessionId)[0]?.kind, 'detach');
 
@@ -255,7 +255,7 @@ test('hardening: dispatch failure moves ticket to needs_attention, late Plan eve
     assert.equal(afterLate?.stages[0]?.status, 'skipped');
 
     // Accept archives all bound sessions so DevelopmentWorktrees.reclaim() can succeed
-    service.accept(ticket.id);
+    await service.accept(ticket.id);
     assert.equal(store.get('sessions', planSessionId).status, 'archived');
 
     // Dispatch failure transitions ticket cleanly to needs_attention (error) instead of zombie in_progress
@@ -270,5 +270,48 @@ test('hardening: dispatch failure moves ticket to needs_attention, late Plan eve
   } finally {
     u2();
     cleanup();
+  }
+});
+
+test('accept stops active running stage session and marks queued/awaiting_permission stages completed', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atelier-ticket-accept-stop-'));
+  const store = new Store(dir);
+  try {
+    const projectId = randomUUID();
+    store.put('projects', {
+      id: projectId,
+      name: 'Demo',
+      path: dir,
+      branch: 'main',
+      available: true,
+      createdAt: '2026-12-07T00:00:00Z',
+    });
+
+    const stoppedSessions: string[] = [];
+    const service = createTicketService({
+      store,
+      dispatchStageRun: async () => {},
+      stopSessionRun: async (sessionId) => {
+        stoppedSessions.push(sessionId);
+      },
+    });
+
+    const ticket = await service.create({
+      projectId,
+      title: 'Running ticket accepted early',
+      skipPlan: true,
+      autoStart: true,
+    });
+    const implStage = ticket.stages.find((s) => s.kind === 'implement');
+    assert.ok(implStage?.sessionId);
+
+    const accepted = await service.accept(ticket.id);
+    assert.equal(accepted.status, 'done');
+    assert.deepEqual(stoppedSessions, [implStage.sessionId]);
+    assert.equal(accepted.stages.find((s) => s.id === implStage.id)?.status, 'completed');
+    assert.equal(store.get('sessions', implStage.sessionId).status, 'archived');
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });

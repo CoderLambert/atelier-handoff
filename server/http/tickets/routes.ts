@@ -61,7 +61,7 @@ export function createTicketRoutes(tickets: TicketService): RouteHandler {
         return json(res, { ticket, needsAttentionCount: tickets.attentionCount() });
       }
       if (action === 'accept') {
-        const ticket = tickets.accept(id);
+        const ticket = await tickets.accept(id);
         return json(res, { ticket, needsAttentionCount: tickets.attentionCount() });
       }
       if (action === 'cleanup-worktree') {

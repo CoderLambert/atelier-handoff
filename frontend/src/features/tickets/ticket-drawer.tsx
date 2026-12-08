@@ -47,20 +47,29 @@ export function TicketDrawer({
   const decidePermission = useDecidePermission();
   const sendMessage = useSendSessionMessage();
 
+  const activeStageIndex = ticket
+    ? ticket.stages.findIndex(
+        (s) =>
+          s.status === 'running' ||
+          s.status === 'queued' ||
+          s.status === 'awaiting_gate' ||
+          s.status === 'awaiting_permission' ||
+          s.status === 'failed',
+      )
+    : -1;
+  const activeStageId = activeStageIndex >= 0 ? ticket?.stages[activeStageIndex]?.id : undefined;
+
   useEffect(() => {
     if (!ticket) return;
     setDrawerTab('session');
     setFixOpen(initialFixOpen);
     setFixFeedback('');
-    const activeIdx = ticket.stages.findIndex(
-      (s) =>
-        s.status === 'running' ||
-        s.status === 'awaiting_gate' ||
-        s.status === 'awaiting_permission' ||
-        s.status === 'failed',
-    );
-    setStageIdx(activeIdx >= 0 ? activeIdx : Math.max(0, ticket.stages.length - 1));
   }, [initialFixOpen, ticket?.id]);
+
+  useEffect(() => {
+    if (!ticket) return;
+    setStageIdx(activeStageIndex >= 0 ? activeStageIndex : Math.max(0, ticket.stages.length - 1));
+  }, [ticket?.id, activeStageId, activeStageIndex, ticket?.stages.length]);
 
   const activeStage = ticket ? (ticket.stages[stageIdx] ?? ticket.stages[0]) : undefined;
   const sessionQuery = useSessionSnapshot(activeStage?.sessionId ?? undefined);
@@ -303,10 +312,14 @@ export function TicketDrawer({
 
         <div className="ticket-drawer-body">
           {drawerTab === 'diff' ? (
-            <TicketDiffView
-              projectId={ticket.projectId}
-              treeId={ticket.worktreeId ?? ticket.projectId}
-            />
+            ticket.useWorktree && (!ticket.worktreeId || ticket.worktreeCleaned) ? (
+              <div className="tickets-column-empty">{t('drawer.diffNoWorktree')}</div>
+            ) : (
+              <TicketDiffView
+                projectId={ticket.projectId}
+                treeId={ticket.worktreeId ?? ticket.projectId}
+              />
+            )
           ) : (
             <>
               {ticket.description ? (

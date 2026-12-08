@@ -81,6 +81,10 @@ export const tickets = {
   'drawer.toolsHeading': ['工具调用轨迹 ({{count}})', 'Tool Traces ({{count}})'],
   'drawer.diffLoading': ['正在读取工作区变更…', 'Loading workspace diff…'],
   'drawer.diffFailed': ['无法读取当前工作区变更', 'Unable to read workspace diff'],
+  'drawer.diffNoWorktree': [
+    '尚未分配或已清理独立工作区，暂无代码变更可查看。',
+    'No active isolated worktree assigned yet (or already cleaned up).',
+  ],
   'drawer.diffEmpty': ['当前工作区暂无未提交变更', 'No uncommitted changes in workspace'],
   'drawer.diffBinary': ['二进制文件暂不支持文本差异预览', 'Binary file diff preview unavailable'],
   'drawer.fixPlaceholder': [
