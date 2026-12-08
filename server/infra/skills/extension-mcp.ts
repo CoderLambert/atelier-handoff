@@ -41,13 +41,22 @@ function createConnection(server: EnabledMcp, cwd: string) {
     secrets.push(value);
     return value;
   };
+  const recordInlineSecret = (key: string, value: string) => {
+    const trimmed = value.trim();
+    if (
+      trimmed.length >= 6 &&
+      /(?:auth|token|secret|pass|pwd|key|cookie|credential|bearer|private)/iu.test(key)
+    ) {
+      secrets.push(trimmed);
+    }
+  };
   const buildRemoteHeaders = (
     remote: Extract<EnabledMcp['transport'], { type: 'http' | 'sse' }>,
   ) => {
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(remote.headers ?? {})) {
       headers[k] = v;
-      if (v) secrets.push(v);
+      recordInlineSecret(k, v);
     }
     if (remote.tokenEnv) {
       headers.Authorization = `Bearer ${readEnv(remote.tokenEnv)}`;
@@ -58,7 +67,7 @@ function createConnection(server: EnabledMcp, cwd: string) {
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(stdio.env ?? {})) {
       env[k] = v;
-      if (v) secrets.push(v);
+      recordInlineSecret(k, v);
     }
     for (const key of stdio.envNames) {
       env[key] = readEnv(key);

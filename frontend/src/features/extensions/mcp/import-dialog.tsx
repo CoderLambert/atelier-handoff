@@ -107,6 +107,9 @@ export function McpImportDialog({
       const items = await parseMutation.mutateAsync({ text: rawText, source: 'paste' });
       setParsedItems(items);
       setHasParsed(true);
+      setImportedMap((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith('paste:'))),
+      );
     } catch (cause) {
       setError(messageOf(cause, 'project'));
     }
@@ -151,9 +154,16 @@ export function McpImportDialog({
   }
 
   async function handleImportBatch(items: McpAdapterCandidate[]) {
+    const seen = new Set<string>();
     const eligible = items
       .map((item, idx) => ({ item, key: candidateKey(item, idx) }))
-      .filter(({ item, key }) => item.valid && !isAlreadyAdded(item.name) && !importedMap[key]);
+      .filter(({ item, key }) => {
+        if (!item.valid || isAlreadyAdded(item.name) || importedMap[key] || seen.has(item.name)) {
+          return false;
+        }
+        seen.add(item.name);
+        return true;
+      });
     if (eligible.length === 0 || busy) return;
     setError('');
     setBatchImporting(true);
@@ -165,12 +175,12 @@ export function McpImportDialog({
         setImportedMap((prev) => ({ ...prev, [key]: saved ?? true }));
         count += 1;
       }
-      if (count > 0) {
-        onImported(t('mcpImport.batchImportedNotice', { count }));
-      }
     } catch (cause) {
       setError(messageOf(cause, 'project'));
     } finally {
+      if (count > 0) {
+        onImported(t('mcpImport.batchImportedNotice', { count }));
+      }
       setImportingKey(undefined);
       setBatchImporting(false);
     }
