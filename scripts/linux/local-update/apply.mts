@@ -1,10 +1,11 @@
 /**
  * @file 在独立进程中切换已验收的用户级桌面发行目录。
  * @implementation 等宿主预约退出和释放数据锁，再备份、切换、启动并核对；失败时只做安全回退。
- * @updated 2026-11-29T18:25:00+08:00
+ * 交接后立即把串行锁 owner 改写为 worker，结束时统一释放。
+ * @updated 2026-12-08T16:09:00+08:00
  */
 import { execFile } from 'node:child_process';
-import { lstat, readlink, realpath, rm } from 'node:fs/promises';
+import { lstat, readlink, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
@@ -13,10 +14,12 @@ import {
   statIfPresent,
   candidateSchema,
   digest,
+  privateDirectory,
   readJson,
   switchRelease,
   writeState,
 } from './files.mjs';
+import { releaseUpdateLock, writeLockOwner } from './lock.mjs';
 import {
   backupDatabase,
   checkPreserved,
@@ -57,7 +60,11 @@ async function main(job: string) {
   const database = join(data, 'atelier.sqlite');
   const backup = join(job, 'before.sqlite');
   const stateFile = join(install, '.updates/status.json');
+  const lock = join(install, '.updates/lock');
   const started = Date.now();
+  // 交接后锁由 worker 持有：立刻改写 owner，避免编排进程退出后被误判为遗留锁。
+  await privateDirectory(lock);
+  await writeLockOwner(lock, { role: 'apply', pid: process.pid, started });
   let switched = false;
   let oldStopped = false;
   let phase = '';
@@ -212,7 +219,7 @@ async function main(job: string) {
     }
     await state(outcome, detail);
   } finally {
-    await rm(join(install, '.updates/lock'), { recursive: true, force: true });
+    await releaseUpdateLock(lock);
   }
   if (failed) process.exitCode = 1;
 }

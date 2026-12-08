@@ -1,9 +1,10 @@
 /**
  * @file 编排 Linux 用户级菜单版更新。
  * @implementation 选定源码快照，复用已验证候选，并交给独立用户服务完成安全切换。
- * @updated 2026-11-29T18:30:00+08:00
+ * 获取串行锁时写入 owner 并自动回收无存活进程的遗留锁，终止信号在交接前释放锁。
+ * @updated 2026-12-08T16:09:00+08:00
  */
-import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, readlink, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,11 @@ import {
   readJson,
   writeState,
 } from './local-update/files.mjs';
+import {
+  acquireUpdateLock,
+  releaseUpdateLock,
+  writeLockOwner,
+} from './local-update/lock.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const { values } = parseArgs({
@@ -116,15 +122,26 @@ async function main() {
     process.env.ATELIER_BUILD_NODE = buildNode;
   await privateDirectory(metadata);
   const lock = join(metadata, 'lock');
-  try {
-    await mkdir(lock, { mode: 0o700 });
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'EEXIST')
-      throw new Error('Another local update is active. Inspect --status before retrying.');
-    throw error;
-  }
-  let handedOff = false;
   const begun = Date.now();
+  const { reclaimed } = await acquireUpdateLock(lock, 'prepare', begun);
+  if (reclaimed)
+    console.warn(
+      `Reclaimed a stale update lock (previous role ${reclaimed.owner?.role ?? 'unknown'}, age ${Math.round(reclaimed.ageMs / 1000)} s).`,
+    );
+  await writeLockOwner(lock, { role: 'prepare', pid: process.pid, started: begun });
+  let handedOff = false;
+  const terminateSignals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+  const onTerminate = (signal: (typeof terminateSignals)[number]) => {
+    if (handedOff) {
+      process.off(signal, onTerminate);
+      process.kill(process.pid, signal);
+      return;
+    }
+    void releaseUpdateLock(lock).finally(() => {
+      process.exit(128 + (signal === 'SIGINT' ? 2 : 15));
+    });
+  };
+  for (const signal of terminateSignals) process.once(signal, onTerminate);
   try {
     if (current === `releases/local-${source.id}`) {
       await writeState(status, {
@@ -187,7 +204,8 @@ async function main() {
     await writeState(status, { status: 'failed', detail, elapsedMs: Date.now() - begun });
     throw error;
   } finally {
-    if (!handedOff) await rm(lock, { recursive: true, force: true });
+    for (const signal of terminateSignals) process.off(signal, onTerminate);
+    if (!handedOff) await releaseUpdateLock(lock);
   }
 }
 await main().catch((error: unknown) => {
