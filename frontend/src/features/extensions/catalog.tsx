@@ -395,7 +395,17 @@ export function ExtensionCatalog({
           onSaved={setNotice}
         />
       ) : modal?.type === 'mcp-import' && scope.type === 'project' ? (
-        <McpImportDialog projectId={scope.projectId} onClose={close} onImported={setNotice} />
+        <McpImportDialog
+          projectId={scope.projectId}
+          existingNames={
+            new Set(items.filter((entry) => entry.kind === 'mcp').map((entry) => entry.name))
+          }
+          onClose={close}
+          onImported={setNotice}
+          onOpenAndTest={(imported) =>
+            setModal({ type: 'editor', kind: 'mcp', item: imported, testOnOpen: true })
+          }
+        />
       ) : modal?.type === 'delete' ? (
         <DeleteExtension scope={scope} item={modal.item} onClose={close} onSaved={setNotice} />
       ) : null}
