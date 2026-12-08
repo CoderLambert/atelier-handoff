@@ -150,3 +150,42 @@ test('discoverExternalClientMcps scans workspace .mcp.json and mcporter.json rea
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('normalizeExternalMcpText handles single-quoted JSON5 strings, TOML commas/apostrophe comments, and malformed JSON', () => {
+  const json5Snippet = `{
+    "mcpServers": {
+      "quoted": {
+        "command": 'node',
+        "description": 'demo "quoted" server',
+        "args": ['/opt/a.js'],
+      }
+    }
+  }`;
+  const q = normalizeExternalMcpText(json5Snippet, { resolveCommand: mockResolve });
+  assert.equal(q.length, 1);
+  assert.equal(q[0]!.description, 'demo "quoted" server');
+  assert.equal(q[0]!.valid, true);
+
+  const tomlEdge = `
+[mcp_servers.edge] # user's server comment
+command = "node"
+args = ["/opt/a.js"]
+env = { SCOPES = "read,write", TOKEN = "abc" }
+`;
+  const te = normalizeExternalMcpText(tomlEdge, { source: 'codex', resolveCommand: mockResolve });
+  assert.equal(te.length, 1);
+  assert.equal(te[0]!.transport.type, 'stdio');
+  if (te[0]!.transport.type === 'stdio') {
+    assert.equal(te[0]!.transport.env?.SCOPES, 'read,write');
+    assert.equal(te[0]!.transport.env?.TOKEN, 'abc');
+  }
+
+  assert.throws(
+    () => normalizeExternalMcpText('{ invalid json'),
+    (err: unknown) =>
+      err instanceof Error &&
+      'code' in err &&
+      (err as { code?: string; status?: number }).code === 'INVALID_INPUT' &&
+      (err as { status?: number }).status === 400,
+  );
+});

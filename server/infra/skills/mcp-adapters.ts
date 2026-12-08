@@ -1,12 +1,13 @@
 /**
  * @file 提供外部 MCP 生态配置的边缘单向适配转换与只读发现能力。
  * @implementation 将 JSON/JSONC/JSON5/Codex TOML 归一化为 Atelier 标准 McpTransport，自动解析 PATH 可执行路径并支持扫描主流客户端配置。
- * @updated 2026-12-08T03:55:00-06:00
+ * @updated 2026-12-08T04:25:00-06:00
  */
 import { accessSync, constants } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { AppError } from '#shared/errors.js';
 import {
   EXTENSION_DESCRIPTION_MAX,
   EXTENSION_NAME_MAX,
@@ -33,13 +34,19 @@ function stripJsonCommentsAndTrailingCommas(raw: string): string {
     const next = raw[i + 1];
 
     if (inString) {
-      out += ch;
       if (escaped) {
+        out += ch;
         escaped = false;
       } else if (ch === '\\') {
+        out += ch;
         escaped = true;
       } else if (ch === quote) {
+        out += '"';
         inString = false;
+      } else if (quote === "'" && ch === '"') {
+        out += '\\"';
+      } else {
+        out += ch;
       }
       i += 1;
       continue;
@@ -73,6 +80,49 @@ function stripJsonCommentsAndTrailingCommas(raw: string): string {
   return out.replace(/,\s*([}\]])/g, '$1');
 }
 
+function stripTomlComment(line: string): string {
+  let quote: string | null = null;
+  let escaped = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!;
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === '\\' && quote === '"') escaped = true;
+      else if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '#') {
+      return line.slice(0, i).trim();
+    }
+  }
+  return line.trim();
+}
+
+function splitTopLevel(inner: string, sep: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let quote: string | null = null;
+  let escaped = false;
+  for (const ch of inner) {
+    if (quote) {
+      current += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\' && quote === '"') escaped = true;
+      else if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      current += ch;
+    } else if (ch === sep) {
+      if (current.trim()) parts.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
 function unquoteTomlString(raw: string): string {
   const trimmed = raw.trim();
   if (
@@ -87,41 +137,14 @@ function unquoteTomlString(raw: string): string {
 function parseTomlStringArray(raw: string): string[] {
   const inner = raw.trim().replace(/^\[/, '').replace(/\]$/, '').trim();
   if (!inner) return [];
-  const items: string[] = [];
-  let current = '';
-  let quote: string | null = null;
-  let escaped = false;
-
-  for (const ch of inner) {
-    if (quote) {
-      if (escaped) {
-        current += ch;
-        escaped = false;
-      } else if (ch === '\\' && quote === '"') {
-        escaped = true;
-      } else if (ch === quote) {
-        quote = null;
-      } else {
-        current += ch;
-      }
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (ch === ',') {
-      if (current.trim()) items.push(current.trim());
-      current = '';
-    } else {
-      current += ch;
-    }
-  }
-  if (current.trim()) items.push(current.trim());
-  return items;
+  return splitTopLevel(inner, ',').map(unquoteTomlString);
 }
 
 function parseTomlInlineTable(raw: string): Record<string, string> {
   const inner = raw.trim().replace(/^\{/, '').replace(/\}$/, '').trim();
   const result: Record<string, string> = {};
   if (!inner) return result;
-  for (const pair of inner.split(',')) {
+  for (const pair of splitTopLevel(inner, ',')) {
     const eq = pair.indexOf('=');
     if (eq <= 0) continue;
     const key = unquoteTomlString(pair.slice(0, eq));
@@ -137,7 +160,7 @@ function parseCodexMcpToml(raw: string): Record<string, Record<string, unknown>>
   let subSection: 'env' | 'headers' | null = null;
 
   for (const rawLine of raw.split(/\r?\n/)) {
-    const line = rawLine.replace(/#[^"']*$/, '').trim();
+    const line = stripTomlComment(rawLine);
     if (!line) continue;
 
     const headerMatch = /^\[mcp_servers\.([^.\]]+)(?:\.(env|headers))?\]$/.exec(line);
@@ -188,8 +211,13 @@ function parseRawServerMap(rawText: string): Record<string, unknown> {
   if (!trimmed) return {};
 
   if (trimmed.startsWith('{')) {
-    const cleaned = stripJsonCommentsAndTrailingCommas(trimmed);
-    const parsed: unknown = JSON.parse(cleaned);
+    let parsed: unknown;
+    try {
+      const cleaned = stripJsonCommentsAndTrailingCommas(trimmed);
+      parsed = JSON.parse(cleaned);
+    } catch {
+      throw new AppError('INVALID_INPUT', '配置格式无法解析，请检查 JSON / JSONC 语法。', 400);
+    }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const root = parsed as Record<string, unknown>;
     if (root.mcpServers && typeof root.mcpServers === 'object' && !Array.isArray(root.mcpServers)) {
@@ -354,6 +382,10 @@ export function normalizeExternalMcpText(
       enabled,
       transport,
     });
+
+    if (!checked.ok && warnings.length === 0) {
+      warnings.push(`配置未通过校验（${checked.code}），请检查字段格式或条目上限。`);
+    }
 
     candidates.push({
       rawName,
