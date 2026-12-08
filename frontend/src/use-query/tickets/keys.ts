@@ -23,6 +23,7 @@ export function ticketActionEndpoint(
     | 'start'
     | 'confirm-plan'
     | 'skip-plan'
+    | 'review'
     | 'fix'
     | 'accept'
     | 'cleanup-worktree'

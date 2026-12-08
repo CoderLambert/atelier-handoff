@@ -46,6 +46,7 @@ export interface TicketServiceDependencies {
   dispatchStageRun?: (input: DispatchStageRunInput) => Promise<void>;
   stopSessionRun?: (sessionId: string) => Promise<void>;
   reclaimWorkspace?: (project: Project, ticket: Ticket) => Promise<void>;
+  readStageSummary?: (sessionId: string) => string | null;
   onTicketChanged?: (ticket: TicketDetail) => void;
 }
 
@@ -60,6 +61,7 @@ export function createTicketService({
   dispatchStageRun,
   stopSessionRun,
   reclaimWorkspace,
+  readStageSummary,
   onTicketChanged,
 }: TicketServiceDependencies) {
   function requireDetail(id: string): TicketDetail {
@@ -181,7 +183,8 @@ export function createTicketService({
 
   async function create(raw: unknown): Promise<TicketDetail> {
     const input = createTicketInputSchema.parse(raw);
-    store.get('projects', input.projectId);
+    const project = store.get('projects', input.projectId);
+    const resolvedBaseBranch = input.baseBranch ?? (project.branch?.trim() || 'main');
     const ticketId = store.transaction(() => {
       const seq = store.tickets.nextSeq();
       const at = now();
@@ -193,7 +196,7 @@ export function createTicketService({
         title: input.title,
         description: input.description,
         projectId: input.projectId,
-        baseBranch: input.baseBranch,
+        baseBranch: resolvedBaseBranch,
         branch: input.branch ?? defaultTicketBranch(seq),
         useWorktree: input.useWorktree,
         worktreeId: null,
@@ -362,10 +365,31 @@ export function createTicketService({
       });
     });
 
+    const livePlanSummary =
+      mode === 'confirm'
+        ? ((plan.sessionId ? readStageSummary?.(plan.sessionId) : null) ?? plan.summary)
+        : null;
+    if (mode === 'confirm' && livePlanSummary && livePlanSummary !== plan.summary) {
+      store.tickets.saveStage({
+        ...plan,
+        status: 'completed',
+        summary: livePlanSummary,
+        updatedAt: now(),
+      });
+    }
     const refreshed = requireDetail(id);
     return launchStage(stripDetail(refreshed), impl, {
-      planSummary: mode === 'confirm' ? plan.summary : null,
+      planSummary: livePlanSummary,
     });
+  }
+
+  async function runReview(id: string): Promise<TicketDetail> {
+    const detail = requireDetail(id);
+    if (detail.status !== 'in_review')
+      throw new AppError('TICKET_INVALID_STATE', '只有待验收状态的工单可以触发 AI 自检。', 409);
+    const review = detail.stages.find((s) => s.kind === 'review');
+    if (!review) throw new AppError('TICKET_INVALID_STATE', '工单缺少 Review 阶段。', 500);
+    return launchStage(stripDetail(detail), review);
   }
 
   async function requestFix(id: string, raw: unknown): Promise<TicketDetail> {
@@ -426,6 +450,13 @@ export function createTicketService({
           stage.status === 'awaiting_permission'
         ) {
           store.tickets.saveStage({ ...stage, status: 'completed', updatedAt: at });
+        } else if (stage.kind === 'review' && stage.status === 'pending') {
+          store.tickets.saveStage({
+            ...stage,
+            status: 'skipped',
+            summary: '人工直接验收完成。',
+            updatedAt: at,
+          });
         }
       }
       for (const ref of detail.sessionRefs) {
@@ -525,6 +556,7 @@ export function createTicketService({
     start,
     confirmPlan: (id: string) => advanceFromPlan(id, 'confirm'),
     skipPlan: (id: string) => advanceFromPlan(id, 'skip'),
+    runReview,
     requestFix,
     accept,
     cleanupWorktree,

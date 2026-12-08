@@ -53,6 +53,23 @@ export function createTicketRuntime({
     }
   };
 
+  const readLatestAssistantSummary = (sessionId: string): string | null => {
+    try {
+      const snap = store.sessionSnapshots.read(sessionId);
+      const lastAssistant = [...snap.messages]
+        .reverse()
+        .find((msg) => msg.role === 'assistant' && msg.text.trim().length > 0);
+      if (!lastAssistant) return null;
+      const text = lastAssistant.text.trim();
+      return text.length > 6000
+        ? `${text.slice(0, 6000)}
+…（内容已截断）`
+        : text;
+    } catch {
+      return null;
+    }
+  };
+
   const service = createTicketService({
     store,
     provisionWorkspace: (project, ticket) =>
@@ -89,6 +106,7 @@ export function createTicketRuntime({
       if (!ticket.worktreeId) return;
       await worktrees.reclaim(project, ticket.worktreeId, randomUUID());
     },
+    readStageSummary: readLatestAssistantSummary,
     onTicketChanged: (ticket) => {
       emitTicketUpdated(ticket.id, ticket.status, ticket.attentionKind);
     },
@@ -107,9 +125,12 @@ export function createTicketRuntime({
     if (!store.tickets.findSessionRef(event.sessionId)) return;
     try {
       const run = store.get('runs', event.runId);
+      const summary =
+        run.status === 'completed' ? readLatestAssistantSummary(event.sessionId) : undefined;
       const updated = syncTicketFromRun(store, {
         sessionId: event.sessionId,
         status: run.status,
+        ...(summary !== undefined ? { summary } : {}),
       });
       if (updated) {
         emitTicketUpdated(updated.id, updated.status, updated.attentionKind);

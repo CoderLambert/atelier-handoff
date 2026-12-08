@@ -56,6 +56,10 @@ export function createTicketRoutes(tickets: TicketService): RouteHandler {
         const ticket = await tickets.skipPlan(id);
         return json(res, { ticket, needsAttentionCount: tickets.attentionCount() });
       }
+      if (action === 'review') {
+        const ticket = await tickets.runReview(id);
+        return json(res, { ticket, needsAttentionCount: tickets.attentionCount() });
+      }
       if (action === 'fix') {
         const ticket = await tickets.requestFix(id, await body(req));
         return json(res, { ticket, needsAttentionCount: tickets.attentionCount() });

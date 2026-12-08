@@ -14,6 +14,7 @@ export type TicketActionName =
   | 'start'
   | 'confirm-plan'
   | 'skip-plan'
+  | 'review'
   | 'fix'
   | 'accept'
   | 'cleanup-worktree'

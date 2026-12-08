@@ -72,7 +72,9 @@ export function registerTicketTools(host: RunMcpToolHost, registration: ToolRegi
           .min(1)
           .max(120)
           .optional()
-          .describe('Git base branch to branch from (default "main").'),
+          .describe(
+            'Optional Git base branch to branch from; omit to use the current project branch.',
+          ),
         branch: z
           .string()
           .trim()
@@ -99,7 +101,7 @@ export function registerTicketTools(host: RunMcpToolHost, registration: ToolRegi
           projectId,
           title: args.title,
           description: args.description ?? '',
-          baseBranch: args.baseBranch ?? 'main',
+          ...(args.baseBranch ? { baseBranch: args.baseBranch } : {}),
           ...(args.branch ? { branch: args.branch } : {}),
           useWorktree: args.useWorktree ?? true,
           skipPlan: args.skipPlan ?? false,

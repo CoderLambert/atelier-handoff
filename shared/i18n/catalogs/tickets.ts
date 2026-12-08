@@ -48,6 +48,8 @@ export const tickets = {
   'action.skipPlan': ['跳过 Plan 直接编码', 'Skip Plan'],
   'action.reviewApproval': ['去审批', 'Review'],
   'action.accept': ['验收合入', 'Accept'],
+  'action.review': ['AI 自检', 'AI Review'],
+  'action.openGit': ['去 Git 提交/合并', 'Commit / Merge in Git'],
   'action.fix': ['打回修复', 'Request Fix'],
   'action.cleanupWorktree': ['回收 Worktree', 'Reclaim Worktree'],
   'action.cancel': ['取消工单', 'Cancel'],

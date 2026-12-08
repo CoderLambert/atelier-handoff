@@ -32,6 +32,7 @@ export interface TicketsWorkspaceProps {
   projects: readonly Project[];
   active: boolean;
   onOpenWorktreeSettings?: () => void;
+  onOpenGitWorktrees?: (projectId: string) => void;
   renderSessionChat?: (snapshot: Snapshot, onError: (message: string) => void) => ReactNode;
 }
 
@@ -56,6 +57,7 @@ export default function TicketsWorkspace({
   projects,
   active,
   onOpenWorktreeSettings,
+  onOpenGitWorktrees,
   renderSessionChat,
 }: TicketsWorkspaceProps) {
   const { t } = useUiTranslation('tickets');
@@ -156,6 +158,7 @@ export default function TicketsWorkspace({
         action === 'start' ||
         action === 'confirm-plan' ||
         action === 'skip-plan' ||
+        action === 'review' ||
         action === 'fix'
       ) {
         setSelectedTicketId(id);
@@ -359,6 +362,7 @@ export default function TicketsWorkspace({
           setSelectedTicketId(null);
         }}
         onAction={runAction}
+        onOpenGitWorktrees={onOpenGitWorktrees}
         renderSessionChat={renderSessionChat}
       />
 

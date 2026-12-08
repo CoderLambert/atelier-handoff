@@ -315,3 +315,66 @@ test('accept stops active running stage session and marks queued/awaiting_permis
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('create inherits project branch, confirmPlan injects Plan summary into Implement, and runReview executes Review stage', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atelier-ticket-gaps-'));
+  const store = new Store(dir);
+  try {
+    const projectId = randomUUID();
+    store.put('projects', {
+      id: projectId,
+      name: 'Demo',
+      path: dir,
+      branch: 'feat/custom-base',
+      available: true,
+      createdAt: '2026-12-08T00:00:00Z',
+    });
+
+    const prompts: Array<{ kind: string; prompt: string }> = [];
+    const service = createTicketService({
+      store,
+      dispatchStageRun: async ({ stage, prompt }) => {
+        prompts.push({ kind: stage.kind, prompt });
+      },
+      readStageSummary: () => '1. 新增 foo.ts\n2. 补充单测并运行 check',
+    });
+
+    const created = await service.create({
+      projectId,
+      title: 'Gap verification ticket',
+    });
+    assert.equal(created.baseBranch, 'feat/custom-base');
+
+    const started = await service.start(created.id);
+    const planSessionId = started.stages[0]?.sessionId;
+    assert.ok(planSessionId);
+
+    syncTicketFromRun(store, { sessionId: planSessionId, status: 'completed' });
+    const afterConfirm = await service.confirmPlan(created.id);
+    assert.equal(afterConfirm.stages[0]?.summary, '1. 新增 foo.ts\n2. 补充单测并运行 check');
+    assert.match(prompts[1]?.prompt ?? '', /已确认的方案摘要：/);
+    assert.match(prompts[1]?.prompt ?? '', /新增 foo\.ts/);
+
+    const implSessionId = afterConfirm.stages[1]?.sessionId;
+    assert.ok(implSessionId);
+    syncTicketFromRun(store, { sessionId: implSessionId, status: 'completed' });
+
+    const reviewing = await service.runReview(created.id);
+    assert.equal(reviewing.status, 'in_progress');
+    const reviewStage = reviewing.stages.find((s) => s.kind === 'review');
+    assert.equal(reviewStage?.status, 'running');
+    assert.ok(reviewStage?.sessionId);
+    assert.match(prompts[2]?.prompt ?? '', /Review 只读自检阶段/);
+
+    const reviewed = syncTicketFromRun(store, {
+      sessionId: reviewStage.sessionId,
+      status: 'completed',
+      summary: 'Diff 完整，单测通过。',
+    });
+    assert.equal(reviewed?.status, 'in_review');
+    assert.equal(reviewed?.stages.find((s) => s.kind === 'review')?.status, 'completed');
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

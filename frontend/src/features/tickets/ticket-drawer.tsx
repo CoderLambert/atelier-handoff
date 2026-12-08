@@ -4,7 +4,7 @@
  * @updated 2026-12-08T02:30:00-06:00
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { Copy, Play, X } from 'lucide-react';
+import { Copy, GitMerge, Play, X } from 'lucide-react';
 import type { TicketDetail } from '@shared/tickets/types';
 import { cn } from '@components/ui/utils';
 import { Button } from '@components/ui/button';
@@ -22,6 +22,7 @@ export interface TicketDrawerProps {
   initialFixOpen?: boolean;
   onClose: () => void;
   onAction: (id: string, action: TicketActionName, feedback?: string) => Promise<void>;
+  onOpenGitWorktrees?: (projectId: string) => void;
   renderSessionChat?: (snapshot: Snapshot, onError: (message: string) => void) => ReactNode;
 }
 
@@ -32,6 +33,7 @@ export function TicketDrawer({
   initialFixOpen = false,
   onClose,
   onAction,
+  onOpenGitWorktrees,
   renderSessionChat,
 }: TicketDrawerProps) {
   const { t } = useUiTranslation('tickets');
@@ -199,22 +201,55 @@ export function TicketDrawer({
                     variant="secondary"
                     size="sm"
                     disabled={busy}
+                    onClick={() => void onAction(ticket.id, 'review')}
+                  >
+                    {t('action.review')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy}
                     onClick={() => setFixOpen((prev) => !prev)}
                   >
                     {t('action.fix')}
                   </Button>
+                  {onOpenGitWorktrees ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onOpenGitWorktrees(ticket.projectId)}
+                    >
+                      <GitMerge size={14} aria-hidden="true" />
+                      {t('action.openGit')}
+                    </Button>
+                  ) : null}
                 </>
               ) : null}
               {ticket.status === 'done' && ticket.useWorktree && !ticket.worktreeCleaned ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => void onAction(ticket.id, 'cleanup-worktree')}
-                >
-                  {t('action.cleanupWorktree')}
-                </Button>
+                <>
+                  {onOpenGitWorktrees ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onOpenGitWorktrees(ticket.projectId)}
+                    >
+                      <GitMerge size={14} aria-hidden="true" />
+                      {t('action.openGit')}
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void onAction(ticket.id, 'cleanup-worktree')}
+                  >
+                    {t('action.cleanupWorktree')}
+                  </Button>
+                </>
               ) : null}
             </div>
             {ticket.status !== 'done' && ticket.status !== 'canceled' ? (

@@ -400,6 +400,10 @@ export default function Workspace() {
       nativeExecution={nativeExecution}
       onSentSession={cache.revalidateSession}
       onOpenLink={desktop ? handleOpenDesktopLink : undefined}
+      onOpenGitWorktrees={(projectId) => {
+        const target = (ready.data?.projects ?? []).find((item) => item.id === projectId);
+        if (target) openGit(target, 'worktrees');
+      }}
       loading={loading}
     >
       <div className={cn('app react-workspace', desktop && 'desktop-workspace')}>

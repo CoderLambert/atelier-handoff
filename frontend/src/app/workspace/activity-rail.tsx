@@ -80,6 +80,7 @@ export function WorkspaceAreaShell({
   nativeExecution,
   onSentSession,
   onOpenLink,
+  onOpenGitWorktrees,
   loading,
   children,
 }: {
@@ -91,6 +92,7 @@ export function WorkspaceAreaShell({
   nativeExecution: boolean;
   onSentSession: (id: string) => Promise<void>;
   onOpenLink?: (url: string, destination: 'internal' | 'external') => Promise<void>;
+  onOpenGitWorktrees?: (projectId: string) => void;
   loading: ReactNode;
   children: ReactNode;
 }) {
@@ -167,6 +169,16 @@ export function WorkspaceAreaShell({
                 projects={projects}
                 active={isTicketsMode}
                 onOpenWorktreeSettings={() => void router.navigate({ to: '/settings/layout' })}
+                onOpenGitWorktrees={
+                  onOpenGitWorktrees
+                    ? (projectId) => {
+                        void router.navigate({
+                          to: (lastSessionsPathRef.current || '/sessions') as '/sessions',
+                        });
+                        onOpenGitWorktrees(projectId);
+                      }
+                    : undefined
+                }
                 renderSessionChat={(snapshot: Snapshot, onError: (message: string) => void) => (
                   <Suspense fallback={loading}>
                     <SessionChat

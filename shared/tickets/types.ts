@@ -98,7 +98,7 @@ export const createTicketInputSchema = z.strictObject({
   title: z.string().trim().min(1).max(200),
   description: z.string().max(10000).default(''),
   projectId: z.uuid(),
-  baseBranch: gitBranchName.default('main'),
+  baseBranch: gitBranchName.optional(),
   branch: gitBranchName.optional(),
   skipPlan: z.boolean().default(false),
   useWorktree: z.boolean().default(true),
