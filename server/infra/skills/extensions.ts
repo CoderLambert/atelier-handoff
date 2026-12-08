@@ -375,7 +375,12 @@ export class ProjectExtensions {
         ...provider,
         ...(input.shareAcrossProjects !== undefined ? { shareAcrossProjects } : {}),
         autoUseInChat: shareAcrossProjects ? false : input.autoUseInChat,
-        source: input.transport.type === 'stdio' ? '本机进程' : 'HTTP',
+        source:
+          input.transport.type === 'stdio'
+            ? '本机进程'
+            : input.transport.type === 'sse'
+              ? 'SSE'
+              : 'HTTP',
         tools,
         allowedTools,
         status: sameTransport ? previous.status : undefined,

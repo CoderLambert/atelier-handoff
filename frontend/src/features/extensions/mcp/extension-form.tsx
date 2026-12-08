@@ -75,10 +75,14 @@ export function McpExtensionForm({
     initialItem?.transport.type ?? 'http',
   );
   const [url, setUrl] = useState(
-    initialItem?.transport.type === 'http' ? initialItem.transport.url : '',
+    initialItem?.transport.type === 'http' || initialItem?.transport.type === 'sse'
+      ? initialItem.transport.url
+      : '',
   );
   const [tokenEnv, setTokenEnv] = useState(
-    initialItem?.transport.type === 'http' ? (initialItem.transport.tokenEnv ?? '') : '',
+    initialItem?.transport.type === 'http' || initialItem?.transport.type === 'sse'
+      ? (initialItem.transport.tokenEnv ?? '')
+      : '',
   );
   const [command, setCommand] = useState(
     initialItem?.transport.type === 'stdio' ? initialItem.transport.command : '',
@@ -147,17 +151,25 @@ export function McpExtensionForm({
   }, [testOnOpen, initialItem]);
 
   function buildPayload() {
+    const existingHeaders =
+      initialItem?.transport.type === 'http' || initialItem?.transport.type === 'sse'
+        ? initialItem.transport.headers
+        : undefined;
+    const existingEnv =
+      initialItem?.transport.type === 'stdio' ? initialItem.transport.env : undefined;
     const transport: McpTransport =
-      transportType === 'http'
+      transportType === 'http' || transportType === 'sse'
         ? {
-            type: 'http',
+            type: transportType,
             url: url.trim(),
             ...(tokenEnv.trim() ? { tokenEnv: tokenEnv.trim() } : {}),
+            ...(existingHeaders ? { headers: existingHeaders } : {}),
           }
         : {
             type: 'stdio',
             command: command.trim(),
             args: parseJsonStringArray(args),
+            ...(existingEnv ? { env: existingEnv } : {}),
             envNames: [...new Set(envNames.split(/\s+/).filter(Boolean))],
             ...(keepAlive ? { keepAlive: true } : {}),
           };
@@ -311,6 +323,7 @@ export function McpExtensionForm({
               value={transportType}
               options={[
                 { value: 'http', label: t('common.http') },
+                { value: 'sse', label: t('common.sse') },
                 { value: 'stdio', label: t('extensionEditor.stdio') },
               ]}
               onValueChange={(type) => {
@@ -338,7 +351,7 @@ export function McpExtensionForm({
               </span>
             </label>
           ) : null}
-          {transportType === 'http' ? (
+          {transportType !== 'stdio' ? (
             <>
               <Field label={t('extensionEditor.serviceUrl')}>
                 <Input

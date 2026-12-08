@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { extensionVersionSchema } from '#shared/extensions/extensions.js';
+import { mcpParseTextInputSchema } from '#shared/extensions/mcp-adapters.js';
 import { githubPublicAuthPatch } from '#shared/extensions/github-public-auth.js';
 import { publicImportSchema, publicPreviewSchema } from '#shared/extensions/public-extensions.js';
 import { AppError, type SkillToolBinding } from '#shared/types.js';
@@ -149,6 +150,14 @@ export function createExtensionRoutes(options: ExtensionRoutesOptions): RouteHan
         getProject(projectId);
         const query = skillHubQuery.parse(url.searchParams.get('q') ?? '');
         return json(res, { items: await searchSkillHub(query) });
+      }
+      if (parts.length === 5 && id === 'mcp-discover' && method === 'GET') {
+        return json(res, { sources: await service.discoverExternalMcps(projectId) });
+      }
+      if (parts.length === 5 && id === 'mcp-parse' && method === 'POST') {
+        getProject(projectId);
+        const input = mcpParseTextInputSchema.parse(await body(req));
+        return json(res, { items: service.parseExternalMcp(input.text, input.source) });
       }
       if (
         parts.length === 5 &&

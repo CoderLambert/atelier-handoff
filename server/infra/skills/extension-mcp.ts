@@ -5,6 +5,7 @@
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -40,11 +41,35 @@ function createConnection(server: EnabledMcp, cwd: string) {
     secrets.push(value);
     return value;
   };
+  const buildRemoteHeaders = (
+    remote: Extract<EnabledMcp['transport'], { type: 'http' | 'sse' }>,
+  ) => {
+    const headers: Record<string, string> = {};
+    for (const [k, v] of Object.entries(remote.headers ?? {})) {
+      headers[k] = v;
+      if (v) secrets.push(v);
+    }
+    if (remote.tokenEnv) {
+      headers.Authorization = `Bearer ${readEnv(remote.tokenEnv)}`;
+    }
+    return headers;
+  };
+  const buildStdioEnv = (stdio: Extract<EnabledMcp['transport'], { type: 'stdio' }>) => {
+    const env: Record<string, string> = {};
+    for (const [k, v] of Object.entries(stdio.env ?? {})) {
+      env[k] = v;
+      if (v) secrets.push(v);
+    }
+    for (const key of stdio.envNames) {
+      env[key] = readEnv(key);
+    }
+    return env;
+  };
   const transport =
     config.type === 'http'
       ? new StreamableHTTPClientTransport(new URL(config.url), {
           requestInit: {
-            headers: config.tokenEnv ? { Authorization: `Bearer ${readEnv(config.tokenEnv)}` } : {},
+            headers: buildRemoteHeaders(config),
           },
           fetch: (input, init) => fetch(input, { ...init, redirect: 'error' }),
           reconnectionOptions: {
@@ -54,14 +79,21 @@ function createConnection(server: EnabledMcp, cwd: string) {
             maxRetries: 0,
           },
         })
-      : new StdioClientTransport({
-          command: config.command,
-          args: config.args,
-          env: Object.fromEntries(config.envNames.map((key) => [key, readEnv(key)])),
-          cwd,
-          stderr: 'ignore',
-          maxBufferSize: 1024 * 1024,
-        });
+      : config.type === 'sse'
+        ? new SSEClientTransport(new URL(config.url), {
+            requestInit: {
+              headers: buildRemoteHeaders(config),
+            },
+            fetch: (input, init) => fetch(input, { ...init, redirect: 'error' }),
+          })
+        : new StdioClientTransport({
+            command: config.command,
+            args: config.args,
+            env: buildStdioEnv(config),
+            cwd,
+            stderr: 'ignore',
+            maxBufferSize: 1024 * 1024,
+          });
   let closing: Promise<void> | undefined;
   const close = () => (closing ??= client.close().catch(() => {}));
   return { client, transport, secrets, close };

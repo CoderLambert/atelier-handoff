@@ -31,6 +31,7 @@ export const extensions = {
   'common.commands': ['Commands', 'Commands'],
   'common.mcp': ['MCP', 'MCP'],
   'common.http': ['HTTP', 'HTTP'],
+  'common.sse': ['SSE', 'SSE'],
   'common.name': ['名称', 'Name'],
   'common.description': ['描述', 'Description'],
   'common.source': ['来源', 'Source'],

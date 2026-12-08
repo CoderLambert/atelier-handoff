@@ -9,6 +9,11 @@ import type {
 } from '#shared/extensions/public-extensions.js';
 import { AppError, type Extension, type Project } from '#shared/types.js';
 import { testMcp, type McpSessions } from '#server/infra/skills/extension-mcp.js';
+import {
+  discoverExternalClientMcps,
+  normalizeExternalMcpText,
+} from '#server/infra/skills/mcp-adapters.js';
+import type { McpAdapterSource } from '#shared/extensions/mcp-adapters.js';
 import { inspectMarkdown, type ProjectExtensions } from '#server/infra/skills/extensions.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import {
@@ -207,6 +212,15 @@ export function createExtensionService({
     };
   }
 
+  function parseExternalMcp(text: string, source?: McpAdapterSource) {
+    return normalizeExternalMcpText(text, { source });
+  }
+
+  async function discoverExternalMcps(projectId: string) {
+    const { path } = getProject(projectId);
+    return discoverExternalClientMcps(path);
+  }
+
   return {
     setGithubConnection,
     listPublicExtensions,
@@ -218,5 +232,7 @@ export function createExtensionService({
     updateExtension,
     removeExtension,
     prepareMcpTest,
+    parseExternalMcp,
+    discoverExternalMcps,
   };
 }

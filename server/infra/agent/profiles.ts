@@ -101,7 +101,7 @@ const dependenciesSchema = z
           version,
           name: z.string(),
           description: z.string(),
-          transportType: z.enum(['http', 'stdio']),
+          transportType: z.enum(['http', 'sse', 'stdio']),
           transportDigest: z.string().regex(/^[a-f0-9]{64}$/),
           tools: z.array(
             z

@@ -30,8 +30,16 @@ export interface AllowedMcpTool {
 }
 
 export type McpTransport =
-  | { type: 'http'; url: string; tokenEnv?: string }
-  | { type: 'stdio'; command: string; args: string[]; envNames: string[]; keepAlive?: boolean };
+  | { type: 'http'; url: string; tokenEnv?: string; headers?: Record<string, string> }
+  | { type: 'sse'; url: string; tokenEnv?: string; headers?: Record<string, string> }
+  | {
+      type: 'stdio';
+      command: string;
+      args: string[];
+      envNames: string[];
+      env?: Record<string, string>;
+      keepAlive?: boolean;
+    };
 
 export interface ExtensionOrigin {
   location: string;
@@ -177,11 +185,35 @@ const sharedInputFields = {
   enabled: z.boolean().default(false),
 };
 
+const mcpKeyValueMapSchema = z
+  .record(z.string().min(1).max(EXTENSION_ENV_NAME_MAX), z.string().max(EXTENSION_ARG_LENGTH_MAX))
+  .refine((entries) => Object.keys(entries).length <= EXTENSION_ENV_NAMES_MAX, {
+    message: '环境变量或请求头条目数量超过上限。',
+  });
+
 export const mcpHttpTransportSchema = z
   .object({
     type: z.literal('http'),
     url: z.string().url().max(EXTENSION_URL_MAX),
     tokenEnv: extensionEnvNameSchema.optional(),
+    headers: mcpKeyValueMapSchema.optional(),
+  })
+  .superRefine(({ url }, ctx) => {
+    if (checkMcpHttpUrl(url) !== 'ok') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['url'],
+        message: '请输入 HTTPS 或本机 HTTP 地址，凭据使用环境变量。',
+      });
+    }
+  });
+
+export const mcpSseTransportSchema = z
+  .object({
+    type: z.literal('sse'),
+    url: z.string().url().max(EXTENSION_URL_MAX),
+    tokenEnv: extensionEnvNameSchema.optional(),
+    headers: mcpKeyValueMapSchema.optional(),
   })
   .superRefine(({ url }, ctx) => {
     if (checkMcpHttpUrl(url) !== 'ok') {
@@ -201,10 +233,15 @@ export const mcpStdioTransportSchema = z.object({
     .refine(isAbsoluteExecutablePath, '请输入可执行文件的绝对路径。'),
   args: z.array(z.string().max(EXTENSION_ARG_LENGTH_MAX)).max(EXTENSION_ARGS_MAX),
   envNames: z.array(extensionEnvNameSchema).max(EXTENSION_ENV_NAMES_MAX),
+  env: mcpKeyValueMapSchema.optional(),
   keepAlive: z.boolean().optional(),
 });
 
-export const mcpTransportSchema = z.union([mcpHttpTransportSchema, mcpStdioTransportSchema]);
+export const mcpTransportSchema = z.union([
+  mcpHttpTransportSchema,
+  mcpSseTransportSchema,
+  mcpStdioTransportSchema,
+]);
 
 export const markdownExtensionInputSchema = z.object({
   ...sharedInputFields,
