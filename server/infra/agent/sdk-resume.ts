@@ -1,7 +1,7 @@
 /**
  * @file 判断当前运行能否续接已保存的 SDK 对话及定位可恢复的已完成分支锚点。
  * @implementation 以宿主确认的托管网关身份计算兼容键，用消息锚点验证旧键与分叉来源，并为中断后的原生 `/compact` 检索最近兼容已完成锚点。
- * @updated 2026-12-05T02:18:00+08:00
+ * @updated 2026-12-08T13:48:00+08:00
  */
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { resolveRunScope, runScopeKey } from '#shared/run/scope.js';
@@ -152,12 +152,28 @@ export function findLatestCompletedForkAnchor(snapshot: {
   return undefined;
 }
 
+function isPermissionUpgrade(session: Session, run: Run, managed: boolean): boolean {
+  if (!session.sdkConfigKey) return false;
+  // Upgrading from controlled project-v1 to native-v1 strictly expands trust within the same scope.
+  if (run.executor === 'native-v1' && !run.agent) {
+    const controlledKey = compatibilityKey({ ...run, executor: 'project-v1' }, managed);
+    if (session.sdkConfigKey === controlledKey) return true;
+  }
+  return false;
+}
+
 export function prepareSdkResume(store: ResumeStore, session: Session, run: Run) {
   const managed =
     managedLoopback(run) && run.config.gateway === process.env.ATELIER_MANAGED_GATEWAY;
   const configKey = compatibilityKey(run, managed);
-  const canResume = Boolean(session.sdkSessionId) && session.sdkMode === run.mode;
-  if (canResume && session.sdkConfigKey === configKey) return { configKey, resumeExisting: true };
+  const modeCompatible =
+    session.sdkMode === run.mode || (session.sdkMode === 'readonly' && run.mode === 'edit');
+  const canResume = Boolean(session.sdkSessionId) && modeCompatible;
+  if (
+    canResume &&
+    (session.sdkConfigKey === configKey || isPermissionUpgrade(session, run, managed))
+  )
+    return { configKey, resumeExisting: true };
 
   return store.readTransaction(() => {
     const recovery = store.sessionSnapshots.readRecovery(session.id);
