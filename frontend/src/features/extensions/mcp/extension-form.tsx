@@ -32,6 +32,12 @@ import {
 import { extensionDetail } from '../api';
 import { ActionButton, ErrorMessage, FeatureDialog, Field } from '../components';
 import { mcpChatOptions } from './sharing';
+import {
+  McpKeyValueEditor,
+  keyValueRowsToRecord,
+  recordToKeyValueRows,
+  type KeyValueRow,
+} from './key-value-editor';
 import { parseExtensionPayload, parseJsonStringArray } from '../validation';
 import { Input } from '@components/ui/input';
 import { Textarea } from '@components/ui/textarea';
@@ -98,6 +104,18 @@ export function McpExtensionForm({
   const [envNames, setEnvNames] = useState(
     initialItem?.transport.type === 'stdio' ? initialItem.transport.envNames.join('\n') : '',
   );
+  const [inlineHeaders, setInlineHeaders] = useState<KeyValueRow[]>(() =>
+    recordToKeyValueRows(
+      initialItem?.transport.type === 'http' || initialItem?.transport.type === 'sse'
+        ? initialItem.transport.headers
+        : undefined,
+    ),
+  );
+  const [inlineEnv, setInlineEnv] = useState<KeyValueRow[]>(() =>
+    recordToKeyValueRows(
+      initialItem?.transport.type === 'stdio' ? initialItem.transport.env : undefined,
+    ),
+  );
   const [tools, setTools] = useState<DiscoveredTool[]>(initialItem?.tools ?? []);
   const [allowedTools, setAllowedTools] = useState<AllowedMcpTool[]>(
     initialItem?.allowedTools ?? [],
@@ -151,25 +169,21 @@ export function McpExtensionForm({
   }, [testOnOpen, initialItem]);
 
   function buildPayload() {
-    const existingHeaders =
-      initialItem?.transport.type === 'http' || initialItem?.transport.type === 'sse'
-        ? initialItem.transport.headers
-        : undefined;
-    const existingEnv =
-      initialItem?.transport.type === 'stdio' ? initialItem.transport.env : undefined;
+    const resolvedHeaders = keyValueRowsToRecord(inlineHeaders);
+    const resolvedEnv = keyValueRowsToRecord(inlineEnv);
     const transport: McpTransport =
       transportType === 'http' || transportType === 'sse'
         ? {
             type: transportType,
             url: url.trim(),
             ...(tokenEnv.trim() ? { tokenEnv: tokenEnv.trim() } : {}),
-            ...(existingHeaders ? { headers: existingHeaders } : {}),
+            ...(resolvedHeaders ? { headers: resolvedHeaders } : {}),
           }
         : {
             type: 'stdio',
             command: command.trim(),
             args: parseJsonStringArray(args),
-            ...(existingEnv ? { env: existingEnv } : {}),
+            ...(resolvedEnv ? { env: resolvedEnv } : {}),
             envNames: [...new Set(envNames.split(/\s+/).filter(Boolean))],
             ...(keepAlive ? { keepAlive: true } : {}),
           };
@@ -373,6 +387,18 @@ export function McpExtensionForm({
                   onChange={(event) => setTokenEnv(event.target.value)}
                 />
               </Field>
+              <Field
+                label={t('extensionEditor.inlineHeaders')}
+                help={t('extensionEditor.inlineHeadersHelp')}
+              >
+                <McpKeyValueEditor
+                  rows={inlineHeaders}
+                  disabled={busy}
+                  keyPlaceholder={t('extensionEditor.kvKeyPlaceholder')}
+                  valuePlaceholder={t('extensionEditor.kvValuePlaceholder')}
+                  onChange={setInlineHeaders}
+                />
+              </Field>
             </>
           ) : (
             <>
@@ -414,6 +440,18 @@ export function McpExtensionForm({
                   spellCheck={false}
                   value={envNames}
                   onChange={(event) => setEnvNames(event.target.value)}
+                />
+              </Field>
+              <Field
+                label={t('extensionEditor.inlineEnv')}
+                help={t('extensionEditor.inlineEnvHelp')}
+              >
+                <McpKeyValueEditor
+                  rows={inlineEnv}
+                  disabled={busy}
+                  keyPlaceholder={t('extensionEditor.kvKeyPlaceholder')}
+                  valuePlaceholder={t('extensionEditor.kvValuePlaceholder')}
+                  onChange={setInlineEnv}
                 />
               </Field>
             </>

@@ -484,6 +484,22 @@ export const extensions = {
   'extensions.market': ['Skill 市场', 'Skill market'],
   'extensions.publicImport': ['从公开来源导入', 'Import from a public source'],
   'extensions.importMarkdown': ['导入 Markdown', 'Import Markdown'],
+  'extensionEditor.inlineHeaders': ['自定义请求头（可选）', 'Custom headers (optional)'],
+  'extensionEditor.inlineHeadersHelp': [
+    '直接随请求发送的 HTTP/SSE 头（如 X-API-Key），运行时会自动参与敏感值脱敏。',
+    'HTTP/SSE headers sent with requests (e.g. X-API-Key); values are redacted from tool output.',
+  ],
+  'extensionEditor.inlineEnv': ['内联环境变量（可选）', 'Inline environment variables (optional)'],
+  'extensionEditor.inlineEnvHelp': [
+    '直接注入 MCP 子进程的键值对（如 MAIL_USER、MAIL_AUTH_CODE），无需预先导出到系统环境。',
+    'Key-value pairs passed directly to the MCP subprocess without exporting them in your shell.',
+  ],
+  'extensionEditor.kvKeyPlaceholder': ['键名', 'Key'],
+  'extensionEditor.kvValuePlaceholder': ['值', 'Value'],
+  'extensionEditor.kvAddRow': ['添加一项', 'Add entry'],
+  'extensionEditor.kvShowValue': ['显示值', 'Show value'],
+  'extensionEditor.kvHideValue': ['隐藏值', 'Hide value'],
+  'extensionEditor.kvRemoveRow': ['删除该项', 'Remove entry'],
   'mcpImport.openButton': ['生态导入', 'Import Config'],
   'mcpImport.title': ['导入外部 MCP 配置', 'Import External MCP'],
   'mcpImport.subtitle': [
