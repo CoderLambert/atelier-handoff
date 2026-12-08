@@ -218,7 +218,7 @@ export function McpImportDialog({
             ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {done && savedEntry !== true && onOpenAndTest ? (
+            {savedEntry && savedEntry !== true && onOpenAndTest ? (
               <ActionButton
                 variant="default"
                 disabled={busy}
