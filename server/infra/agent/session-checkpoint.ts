@@ -1,7 +1,7 @@
 /**
  * @file 从持久化会话历史生成跨轮恢复检查点。
  * @implementation 按会话和执行范围形成有界的用户要求、来源与操作摘要，并将对话尾部恢复收紧至 32 KiB 避免重启首轮上下文膨胀，直接复用无状态工具证据投影而不依赖停滞观察状态机。
- * @updated 2026-12-05T00:34:00+08:00
+ * @updated 2026-12-08T13:48:00+08:00
  */
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '#shared/run/scope.js';
@@ -32,7 +32,12 @@ type Scope = Pick<
 type Receipt = Pick<ProgressEvidence, 'runId' | 'toolCallId' | 'tool' | 'outcome'>;
 
 /** Rows are in persistent insertion order, also when timestamps tie. */
-function previousRuns(current: Scope, runs: readonly Run[]): Run[] {
+function previousRuns(
+  current: Scope,
+  runs: readonly Run[],
+  options: { isolateNativeExecutor?: boolean } = {},
+): Run[] {
+  const { isolateNativeExecutor = true } = options;
   const currentScope = resolveRunScope(current);
   const currentScopeKey = runScopeKey(currentScope);
   const prior: Run[] = [];
@@ -54,8 +59,9 @@ function previousRuns(current: Scope, runs: readonly Run[]): Run[] {
       continue;
     if (
       current.executor !== 'native-v1' &&
-      ((run.executor ?? 'project-v1') !== (current.executor ?? 'project-v1') ||
-        run.agent?.revisionId !== current.agent?.revisionId)
+      (run.agent?.revisionId !== current.agent?.revisionId ||
+        (isolateNativeExecutor &&
+          (run.executor ?? 'project-v1') !== (current.executor ?? 'project-v1')))
     )
       continue;
     prior.push(run);
@@ -272,7 +278,7 @@ export function recentConversationContext(
     return false;
   };
   const compatibleRunIds = runs
-    ? new Set(previousRuns(current, runs).map(({ id }) => id))
+    ? new Set(previousRuns(current, runs, { isolateNativeExecutor: false }).map(({ id }) => id))
     : undefined;
   const effectiveInherited = isWorkspaceFreeScope(resolveRunScope(current)) ? [] : inherited;
   for (let i = messages.length - 1; i >= 0; i--) {

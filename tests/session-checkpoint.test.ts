@@ -1,12 +1,13 @@
 /**
  * @file 验证 SDK 重建时跨轮次恢复约束、来源和待核对操作。
  * @implementation 验证历史指令与证据归属、分支隔离、早期与近期记录的保留，以及近期对话的 UTF-8 字节预算。
- * @updated 2026-11-22T18:16:38+08:00
+ * @updated 2026-12-08T13:50:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import type { Message, Run, ToolCall } from '../shared/types.js';
+import type { Message, Run, Session, ToolCall } from '../shared/types.js';
+import { prepareSdkResume } from '../server/infra/agent/sdk-resume.js';
 import {
   recentConversationContext,
   sessionCheckpointByteLimit,
@@ -496,4 +497,91 @@ test('early receipts within a single noisy run retain a durable lookup handle', 
   assert.equal(cp.effectsToVerify.items[0]?.toolCallId, 'action-0');
   assert.equal(cp.effectsToVerify.items.at(-1)?.toolCallId, 'action-69');
   assert.ok(cp.effectsToVerify.omitted > 0);
+});
+
+test('switching from native-v1 to project-v1 preserves visible conversation while isolating native tool receipts', () => {
+  const nativeRun = task('native-1', 'Compare compaction algorithms.', { executor: 'native-v1' });
+  const controlledRun = task('proj-2', '重新获取下 已经放开权限了', { executor: 'project-v1' });
+  const messages: Message[] = [
+    user(nativeRun, nativeRun.prompt, 'm-user-1'),
+    {
+      ...user(nativeRun, '可以继续深入 compaction 算法并整理对比记录。', 'm-assistant-1'),
+      role: 'assistant',
+    },
+    user(controlledRun, controlledRun.prompt, 'm-user-2'),
+  ];
+  const tools = [tool(nativeRun, 'Bash', 'host-only output', 't-native-1')];
+  const checkpoint = sessionRecoveryContext(controlledRun, {
+    runs: [nativeRun, controlledRun],
+    messages,
+    tools,
+  });
+  assert.equal(checkpoint, '');
+  const history = recentConversationContext(
+    controlledRun,
+    messages,
+    [],
+    [nativeRun, controlledRun],
+  );
+  assert.match(history, /Compare compaction algorithms\./);
+  assert.match(history, /可以继续深入 compaction 算法/);
+  assert.doesNotMatch(history, /host-only output|重新获取下/);
+});
+
+test('prepareSdkResume preserves native SDK context on permission upgrades and isolates downgrades', () => {
+  const stubStore = {
+    get() {
+      throw new Error('unexpected store.get');
+    },
+    readTransaction<T>(fn: () => T) {
+      return fn();
+    },
+    sessionSnapshots: {
+      read() {
+        throw new Error('unexpected sessionSnapshots.read');
+      },
+      readRecovery() {
+        return { runs: [], messages: [], tools: [] };
+      },
+    },
+  };
+  const baseSession: Session = {
+    id: 's',
+    projectId: 'p',
+    title: 'Resume Test',
+    status: 'active',
+    sdkSessionId: 'sdk-1',
+    sdkMode: 'readonly',
+    createdAt: stamp,
+    updatedAt: stamp,
+    draft: { text: '', contextPaths: [], attachmentIds: [], mode: 'readonly' },
+  };
+  const readonlyRun = task('r1', 'Inspect repo', { executor: 'project-v1', mode: 'readonly' });
+  const initial = prepareSdkResume(stubStore, baseSession, readonlyRun);
+  const savedReadonly: Session = {
+    ...baseSession,
+    sdkMode: 'readonly',
+    sdkConfigKey: initial.configKey,
+  };
+
+  // readonly (project-v1) -> edit (project-v1) resumes directly
+  const editRun = task('r2', 'Retry with edit', { executor: 'project-v1', mode: 'edit' });
+  assert.equal(prepareSdkResume(stubStore, savedReadonly, editRun).resumeExisting, true);
+
+  // readonly (project-v1) -> native-v1 resumes directly
+  const nativeRun = task('r3', 'Retry with native', { executor: 'native-v1', mode: 'edit' });
+  assert.equal(prepareSdkResume(stubStore, savedReadonly, nativeRun).resumeExisting, true);
+
+  // edit (project-v1) -> native-v1 resumes directly
+  const savedEdit: Session = { ...savedReadonly, sdkMode: 'edit' };
+  const nativeUpgrade = prepareSdkResume(stubStore, savedEdit, nativeRun);
+  assert.equal(nativeUpgrade.resumeExisting, true);
+
+  // native-v1 -> project-v1 still refuses native SDK resume to isolate host transcript
+  const savedNative: Session = {
+    ...baseSession,
+    sdkMode: 'edit',
+    sdkConfigKey: nativeUpgrade.configKey,
+  };
+  assert.equal(prepareSdkResume(stubStore, savedNative, editRun).resumeExisting, false);
 });
