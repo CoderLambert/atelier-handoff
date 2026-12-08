@@ -396,6 +396,10 @@ export default function Workspace() {
       lastSessionId={ready.data?.workspaceLastSession}
       projects={ready.data?.projects ?? []}
       needsAttentionCount={ready.data?.ticketsNeedsAttentionCount ?? 0}
+      defaultModel={ready.data?.config.model ?? ''}
+      nativeExecution={nativeExecution}
+      onSentSession={cache.revalidateSession}
+      onOpenLink={desktop ? handleOpenDesktopLink : undefined}
       loading={loading}
     >
       <div className={cn('app react-workspace', desktop && 'desktop-workspace')}>

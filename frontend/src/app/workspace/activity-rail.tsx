@@ -11,7 +11,10 @@ import { useUiTranslation } from '@/i18n';
 import { useRouter } from '@tanstack/react-router';
 import './activity-rail.css';
 
+import type { Snapshot } from '@/api/types';
+
 const TicketsWorkspace = lazy(() => import('@features/tickets'));
+const SessionChat = lazy(() => import('../session/chat'));
 
 export type WorkspaceArea = 'sessions' | 'tickets';
 
@@ -73,6 +76,10 @@ export function WorkspaceAreaShell({
   lastSessionId,
   projects,
   needsAttentionCount,
+  defaultModel,
+  nativeExecution,
+  onSentSession,
+  onOpenLink,
   loading,
   children,
 }: {
@@ -80,6 +87,10 @@ export function WorkspaceAreaShell({
   lastSessionId?: string | null;
   projects: readonly Project[];
   needsAttentionCount: number;
+  defaultModel: string;
+  nativeExecution: boolean;
+  onSentSession: (id: string) => Promise<void>;
+  onOpenLink?: (url: string, destination: 'internal' | 'external') => Promise<void>;
   loading: ReactNode;
   children: ReactNode;
 }) {
@@ -156,6 +167,20 @@ export function WorkspaceAreaShell({
                 projects={projects}
                 active={isTicketsMode}
                 onOpenWorktreeSettings={() => void router.navigate({ to: '/settings/layout' })}
+                renderSessionChat={(snapshot: Snapshot, onError: (message: string) => void) => (
+                  <Suspense fallback={loading}>
+                    <SessionChat
+                      key={snapshot.session.id}
+                      snapshot={snapshot}
+                      defaultModel={defaultModel}
+                      nativeExecution={nativeExecution}
+                      planCapability={false}
+                      onOpenLink={onOpenLink}
+                      onSent={onSentSession}
+                      onError={onError}
+                    />
+                  </Suspense>
+                )}
               />
             </Suspense>
           </div>

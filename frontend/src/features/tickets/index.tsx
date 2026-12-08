@@ -3,9 +3,10 @@
  * @implementation 支持按项目/关键词/待介入筛选、卡片跨列拖拽（拦截待审批防绕过）、单行快捷动作与新建/已取消弹窗。
  * @updated 2026-12-07T08:02:00-06:00
  */
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import type { TicketDetail, TicketStatus } from '@shared/tickets/types';
+import type { Snapshot } from '@/api/types';
 import type { Project } from '@shared/types';
 import { Button } from '@components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@components/ui/dialog';
@@ -31,6 +32,7 @@ export interface TicketsWorkspaceProps {
   projects: readonly Project[];
   active: boolean;
   onOpenWorktreeSettings?: () => void;
+  renderSessionChat?: (snapshot: Snapshot, onError: (message: string) => void) => ReactNode;
 }
 
 const BOARD_COLUMNS: ReadonlyArray<{
@@ -54,6 +56,7 @@ export default function TicketsWorkspace({
   projects,
   active,
   onOpenWorktreeSettings,
+  renderSessionChat,
 }: TicketsWorkspaceProps) {
   const { t } = useUiTranslation('tickets');
   const [projectFilter, setProjectFilter] = useState<string>('all');
@@ -356,6 +359,7 @@ export default function TicketsWorkspace({
           setSelectedTicketId(null);
         }}
         onAction={runAction}
+        renderSessionChat={renderSessionChat}
       />
 
       <CreateTicketDialog
