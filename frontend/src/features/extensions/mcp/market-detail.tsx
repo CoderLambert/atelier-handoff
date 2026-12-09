@@ -1,9 +1,9 @@
 /**
  * @file 提供 MCP 市场条目的实时详情预览与导入面板。
- * @implementation 通过公开预览接口实时解析官方 Registry 或 GitHub MCP 配置，展示传输方式与所需环境变量并支持导入与一键测试。
- * @updated 2026-12-09T01:25:00-06:00
+ * @implementation 通过公开预览接口实时解析官方 Registry 或 GitHub MCP 配置，展示传输方式、鉴权提示与所需环境变量，支持重试、导入与一键测试。
+ * @updated 2026-12-09T01:31:00-06:00
  */
-import { ArrowLeft, Check, Plug, Wrench } from 'lucide-react';
+import { ArrowLeft, Check, Plug, RefreshCw, Wrench } from 'lucide-react';
 import { useState, type RefObject } from 'react';
 import type { Extension } from '@shared/types';
 import type { McpCuratedItem } from '@shared/extensions/mcp-catalog';
@@ -51,7 +51,7 @@ export function McpMarketDetail({
 }) {
   const { t, locale } = useUiTranslation('extensions');
   const [error, setError] = useState('');
-  const [importedItem, setImportedItem] = useState<Extension>();
+  const [importedItems, setImportedItems] = useState<Record<string, Extension>>({});
   const install = useImportPublicExtension(scope);
   const extensions = useScopedExtensions(scope);
   const previewSource = selection.kind === 'curated' ? selection.item.source : selection.source;
@@ -70,7 +70,7 @@ export function McpMarketDetail({
 
   function findInstalled(entry: PublicEntry | undefined) {
     if (!entry) return undefined;
-    if (importedItem && importedItem.origin?.key === entry.key) return importedItem;
+    if (importedItems[entry.key]) return importedItems[entry.key];
     return extensions.data?.find(
       (item) =>
         item.kind === 'mcp' &&
@@ -89,7 +89,7 @@ export function McpMarketDetail({
         key: entry.key,
         revision: entry.revision,
       });
-      setImportedItem(result.item);
+      setImportedItems((current) => ({ ...current, [entry.key]: result.item }));
       onSaved(t('mcpMarket.importedNotice', { name: result.item.name }));
     } catch (cause) {
       setError(messageOf(cause, scope.type));
@@ -107,6 +107,7 @@ export function McpMarketDetail({
       : selection.entry.description || t('common.noSummary');
   const primaryInstalled = findInstalled(primaryEntry);
   const multiEntries = resolvedEntries.length > 1;
+  const showOauthHint = selection.kind === 'curated' && selection.item.authHint === 'oauth';
 
   return (
     <section id={detailId} className="skillhub-detail" aria-label={t('mcpMarket.previewLabel')}>
@@ -132,8 +133,22 @@ export function McpMarketDetail({
       </div>
       <div ref={detailScroll} className="skillhub-detail-scroll">
         <p className="skillhub-detail-description">{description}</p>
+        {showOauthHint ? <p className="mcp-market-oauth-note">{t('mcpMarket.oauthHint')}</p> : null}
         {preview.isFetching ? <p role="status">{t('mcpMarket.loading')}</p> : null}
-        <ErrorMessage error={preview.error && messageOf(preview.error, scope.type)} />
+        {preview.error ? (
+          <div className="mcp-market-retry-row">
+            <ErrorMessage error={messageOf(preview.error, scope.type)} />
+            <ActionButton
+              size="sm"
+              disabled={preview.isFetching}
+              onClick={() => void preview.refetch()}
+            >
+              <RefreshCw data-icon="inline-start" aria-hidden="true" />
+              {t('mcpMarket.retry')}
+            </ActionButton>
+          </div>
+        ) : null}
+        {multiEntries && error ? <ErrorMessage error={error} /> : null}
         {!preview.isFetching && !preview.isError && resolvedEntries.length === 0 ? (
           <p className="ext-compatibility">{t('mcpMarket.notFoundInRegistry')}</p>
         ) : null}

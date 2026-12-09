@@ -1,7 +1,7 @@
 /**
  * @file 提供全屏 MCP 市场：分类推荐、官方 Registry 检索与 GitHub 配置导入。
  * @implementation 复用 SkillHub 市场全屏布局，默认展示 6 类实测兼容的精选推荐，搜索时融合本地精选、官方 Registry 与 GitHub 链接解析。
- * @updated 2026-12-09T01:25:00-06:00
+ * @updated 2026-12-09T01:31:00-06:00
  */
 import {
   BookOpen,
@@ -141,6 +141,15 @@ export function McpMarket({
     else setQuery(next);
   }
 
+  function handleCategorySelect(value: McpMarketCategory | '') {
+    setCategory(value);
+    if (query) {
+      setQuery('');
+      setInput('');
+    }
+    if (resultScroll.current) resultScroll.current.scrollTop = 0;
+  }
+
   function handleBack() {
     restoring.current = true;
     setSelected(undefined);
@@ -184,13 +193,10 @@ export function McpMarket({
             {(['', ...MCP_MARKET_CATEGORIES] as const).map((value) => (
               <ActionButton
                 key={value || 'all'}
-                variant={value === category ? 'secondary' : 'ghost'}
+                variant={value === category && !query ? 'secondary' : 'ghost'}
                 size="sm"
-                aria-pressed={value === category}
-                onClick={() => {
-                  setCategory(value);
-                  if (resultScroll.current) resultScroll.current.scrollTop = 0;
-                }}
+                aria-pressed={value === category && !query}
+                onClick={() => handleCategorySelect(value)}
               >
                 {value ? t(mcpCategoryLabelKeys[value]) : t('market.allCategories')}
               </ActionButton>
@@ -347,7 +353,7 @@ export function McpMarket({
                                 <span>
                                   {transportMode
                                     ? t(
-                                        transportMode === 'http'
+                                        transportMode === 'http' || transportMode === 'sse'
                                           ? 'mcpMarket.transportHttp'
                                           : 'mcpMarket.transportStdio',
                                       )
@@ -367,6 +373,7 @@ export function McpMarket({
 
             {selected ? (
               <McpMarketDetail
+                key={selectedKey}
                 scope={scope}
                 selection={selected}
                 detailId={detailId}
@@ -374,14 +381,7 @@ export function McpMarket({
                 detailScroll={detailScroll}
                 onBack={handleBack}
                 onSaved={handleSaved}
-                onOpenAndTest={
-                  onOpenAndTest
-                    ? (item) => {
-                        onClose();
-                        onOpenAndTest(item);
-                      }
-                    : undefined
-                }
+                onOpenAndTest={onOpenAndTest}
               />
             ) : null}
           </div>

@@ -1044,6 +1044,11 @@ export const extensions = {
   ],
   'mcpMarket.configureAndTest': ['去配置并测试', 'Configure & test'],
   'mcpMarket.viewDetails': ['查看详情', 'View details'],
+  'mcpMarket.retry': ['重试', 'Retry'],
+  'mcpMarket.oauthHint': [
+    '当前工作台暂不支持浏览器 OAuth 登录；导入后请点击「去配置并测试」，按服务商文档补充 Personal Access Token 或 API Key（Bearer Token / 自定义请求头）。',
+    'Browser OAuth is not supported yet; after importing, open Configure & test to add a Personal Access Token or API key as a Bearer token or custom header.',
+  ],
   'mcpMarket.category.docsSearch': ['文档与检索', 'Docs & Search'],
   'mcpMarket.category.devEngineering': ['开发与工程', 'Dev & Engineering'],
   'mcpMarket.category.browserAutomation': ['浏览器与自动化', 'Browser & Automation'],
