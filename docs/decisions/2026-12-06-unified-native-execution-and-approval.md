@@ -157,3 +157,32 @@ Atelier 此前同时维护着两条平行的任务执行链路：`native-v1`（�
 - **静态与构建门禁**：`prettier --check`、`npm run check:headers`、`npm run check`（`check:architecture` / `check:deps` / `check:query` / `check:i18n` / `check:ui` / 全部 `tsc`）、`npm run desktop:build` 全部通过；`server/infra/agent/agent.ts` **797 行**（`<= 800`），`server/app.ts` **293 行**（`<= 300`）。
 - **后端回归与修复验证**：独立审核指出的 2 个 Phase 2 遗漏迁移测试（`tests/channel-session-routing.test.ts` 3/3 与 `tests/conversation-transcript-sdk.test.ts` 1/1）以及 `tests/native-bash-control-sdk.test.ts`（2/2）、`tests/controlled-readonly-native.test.ts`（5/5）在干净 `HOME` 环境下已 **11/11 全部通过**（0 回归）。
 - **前端测试（`npm run test:frontend`）**：非浏览器单元测试全部通过（Playwright 用例仅受沙箱内 `127.0.0.1` 策略限制）。
+
+---
+
+## 七、2026-12-09 补充决策：宿主会话环境变量白名单与排查纪律对齐
+
+### 1. 背景与问题
+
+在桌面本机排查案例（OpenBot AppImage 卸载残留排查）中，同一模型在 Claude CLI 中完整命中全部残留，而在 atelier SDK 会话中漏报了 `app-openbot@autostart.service`。根因是 `server/infra/agent/native-harness.ts` 的 `HOST_ENV_ALLOWLIST` 仅透传了 `XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME`，剥离了 `XDG_RUNTIME_DIR`、`DBUS_SESSION_BUS_ADDRESS` 等会话寻址变量，导致 `systemctl --user` 在 SDK `Bash` 中直接报 `$DBUS_SESSION_BUS_ADDRESS and $XDG_RUNTIME_DIR not defined`；叠加模型使用 `2>/dev/null` 吞掉 stderr，将“命令失败”误判为“服务不存在”。
+
+### 2. 白名单增补清单与边界
+
+在 `server/infra/agent/native-harness.ts` 的 `HOST_ENV_ALLOWLIST` 中新增以下非静态凭据变量，并删除 `server/modules/runs/run-environment.ts` 中与 `hostEnvironment()` 重复的 10 个环境变量二次拷贝，收口为单一权威来源：
+
+- **XDG / 语言区域补齐**：`XDG_STATE_HOME`、`LC_MESSAGES`（与 `project-picker.ts` 及 Linux CLI 行为对齐）。
+- **会话寻址组**：`XDG_RUNTIME_DIR`、`DBUS_SESSION_BUS_ADDRESS`、`DISPLAY`、`WAYLAND_DISPLAY`、`XAUTHORITY`、`XDG_SESSION_TYPE`、`XDG_CURRENT_DESKTOP`、`DESKTOP_SESSION`。
+- **继续明确排除**：
+  - `SSH_AUTH_SOCK`（属高危凭据代理 socket，不默认透传给 Agent 子进程）；
+  - 云厂商密钥、模型 API Key、工作台内部密钥（`AWS_SECRET_ACCESS_KEY`、`OPENAI_API_KEY`、`ATELIER_*` 等），坚持白名单制而非全量透传 `process.env`。
+
+### 3. 信任依据与隔离边界
+
+- **与 Claude CLI 对齐**：原生 `Bash` 本就运行在当前登录用户的宿主环境，受工作台统一审批策略（`approval` / `auto_edits` 下的 `canUseTool` 审批卡、`trusted` 下的显式本机信任）约束；放行会话寻址变量使 `systemctl --user`、`busctl`、`journalctl`、`gsettings`、`xdg-open` 等桌面 CLI 具备与 Claude CLI 一致的可用性。
+- **不削弱加固沙箱**：`server/infra/platform/command-sandbox/linux-bwrap.ts` 仅服务于 `server/infra/tools/commands.ts`（`run_skill_script`），维持 `--unshare-all --clearenv`，不绑定 `/run/user` 或 D-Bus，与 SDK 原生 `Bash` 保持独立信任边界。
+- **提示词排查纪律**：在 `nativeInstructions` 与 `controlledPresetSystemPrompt` 中共用 `discoveryDiscipline`，区分单一事实确认与穷举/清点/卸载类任务，要求存在性检查避免默认用 `2>/dev/null` 等方式吞掉报错，并将非零退出/报错明确判读为“未查明”而非“不存在”。
+- **同源范围说明**：右侧内置人工终端走 `server/modules/terminal/process.ts` 的 `terminalEnvironment()`（黑名单模式，默认保留会话变量），本次不改动；若后续发现终端内 `systemctl --user` 等行为出现偏差，按本节同一口径对齐。
+
+### 4. 回退条件
+
+本决策为白名单纯增量与提示词微调，单次提交可直接 `git revert`。若后续在特定隔离场景中不希望 Agent 子进程接触 X11/Wayland 显示服务，可收窄白名单仅保留 `XDG_RUNTIME_DIR`、`DBUS_SESSION_BUS_ADDRESS`、`XDG_STATE_HOME` 与 `LC_MESSAGES`，并在回归测试中同步更新断言。

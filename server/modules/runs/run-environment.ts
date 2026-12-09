@@ -1,7 +1,7 @@
 /**
  * @file 准备一轮 SDK 的环境、附件视图、临时目录和提示。
  * @implementation 准备 SDK 临时环境、基于动态上下文窗口的显式自动压缩窗口和受控提示，为独立助手与手动压缩使用直通提示，运行结束后清理临时资源。
- * @updated 2026-12-05T23:05:00+08:00
+ * @updated 2026-12-09T11:20:00+08:00
  */
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -120,21 +120,6 @@ export class RunEnvironment {
     signal.throwIfAborted();
     this.localSkillPlugins = await mountLocalRunSkills(sdkDirectory, skills, native);
     const env: NodeJS.ProcessEnv = hostEnvironment(process.env);
-    for (const key of [
-      'PATH',
-      'LANG',
-      'LC_ALL',
-      'TZ',
-      'TMPDIR',
-      // Windows processes locate temp storage via TEMP/TMP; without them os.tmpdir()
-      // falls back to a literal "undefined/temp" relative path inside the working dir.
-      'TEMP',
-      'TMP',
-      'SSL_CERT_FILE',
-      'SSL_CERT_DIR',
-      'NODE_EXTRA_CA_CERTS',
-    ])
-      if (process.env[key]) env[key] = process.env[key];
     try {
       this.requestTraces = await openSdkRequestTraces();
     } catch {

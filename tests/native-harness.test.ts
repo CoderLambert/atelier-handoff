@@ -1,7 +1,7 @@
 /**
  * @file 验证真实 Agent SDK 在桌面本机执行策略下使用原生工具。
  * @implementation 使用真实 SDK 和回环模型验证项目规则首次注入与续接去重、同轮读取结果交齐后编辑、原生工具回执和停滞提示。
- * @updated 2026-12-04T23:46:00+08:00
+ * @updated 2026-12-09T11:20:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -19,7 +19,9 @@ import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { emptyDraft, now, type Run } from '../shared/types.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 import {
+  controlledPresetSystemPrompt,
   hostEnvironment,
+  nativeSdkOptions,
   projectInstructionContext,
 } from '../server/infra/agent/native-harness.js';
 
@@ -34,6 +36,86 @@ test('native tool environment takes the host PATH while pairing and service cred
   assert.equal(env.SHELL, '/bin/zsh');
   assert.equal(env.ATELIER_HOST_SECRET, undefined);
   assert.equal(env.ATELIER_MAGPIE_TOKEN, undefined);
+});
+
+test('hostEnvironment preserves session-addressing, XDG state, and locale variables when present', () => {
+  const env = hostEnvironment(
+    {
+      LC_MESSAGES: 'zh_CN.UTF-8',
+      XDG_STATE_HOME: '/home/dev/.local/state',
+      XDG_RUNTIME_DIR: '/run/user/1000',
+      DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus',
+      DISPLAY: ':0',
+      WAYLAND_DISPLAY: 'wayland-0',
+      XAUTHORITY: '/run/user/1000/.mutter-Xwaylandauth.TEST',
+      XDG_SESSION_TYPE: 'wayland',
+      XDG_CURRENT_DESKTOP: 'GNOME',
+      DESKTOP_SESSION: 'gnome',
+    },
+    'linux',
+  );
+  assert.equal(env.LC_MESSAGES, 'zh_CN.UTF-8');
+  assert.equal(env.XDG_STATE_HOME, '/home/dev/.local/state');
+  assert.equal(env.XDG_RUNTIME_DIR, '/run/user/1000');
+  assert.equal(env.DBUS_SESSION_BUS_ADDRESS, 'unix:path=/run/user/1000/bus');
+  assert.equal(env.DISPLAY, ':0');
+  assert.equal(env.WAYLAND_DISPLAY, 'wayland-0');
+  assert.equal(env.XAUTHORITY, '/run/user/1000/.mutter-Xwaylandauth.TEST');
+  assert.equal(env.XDG_SESSION_TYPE, 'wayland');
+  assert.equal(env.XDG_CURRENT_DESKTOP, 'GNOME');
+  assert.equal(env.DESKTOP_SESSION, 'gnome');
+});
+
+test('hostEnvironment omits session-addressing variables in headless environments', () => {
+  const env = hostEnvironment({ PATH: '/usr/bin' }, 'linux');
+  assert.equal(env.XDG_RUNTIME_DIR, undefined);
+  assert.equal(env.DBUS_SESSION_BUS_ADDRESS, undefined);
+  assert.equal(env.DISPLAY, undefined);
+  assert.equal(env.WAYLAND_DISPLAY, undefined);
+  assert.equal(env.XAUTHORITY, undefined);
+  assert.equal(env.XDG_SESSION_TYPE, undefined);
+  assert.equal(env.XDG_CURRENT_DESKTOP, undefined);
+  assert.equal(env.DESKTOP_SESSION, undefined);
+  assert.equal(env.XDG_STATE_HOME, undefined);
+  assert.equal(env.LC_MESSAGES, undefined);
+});
+
+test('hostEnvironment strips cloud credentials, API keys, and SSH agent sockets', () => {
+  const env = hostEnvironment(
+    {
+      PATH: '/usr/bin',
+      XDG_RUNTIME_DIR: '/run/user/1000',
+      AWS_SECRET_ACCESS_KEY: 'aws-secret',
+      OPENAI_API_KEY: 'sk-test',
+      SSH_AUTH_SOCK: '/run/user/1000/ssh-agent.socket',
+      ATELIER_HOST_SECRET: 'host-secret',
+      ATELIER_MAGPIE_TOKEN: 'magpie-token',
+    },
+    'linux',
+  );
+  assert.equal(env.XDG_RUNTIME_DIR, '/run/user/1000');
+  assert.equal(env.AWS_SECRET_ACCESS_KEY, undefined);
+  assert.equal(env.OPENAI_API_KEY, undefined);
+  assert.equal(env.SSH_AUTH_SOCK, undefined);
+  assert.equal(env.ATELIER_HOST_SECRET, undefined);
+  assert.equal(env.ATELIER_MAGPIE_TOKEN, undefined);
+});
+
+test('native and controlled system prompts enforce exhaustive discovery and error-not-absence discipline', () => {
+  const nativePrompt = nativeSdkOptions().systemPrompt;
+  const controlledPrompt = controlledPresetSystemPrompt({
+    today: '2026-12-09',
+    approvalInstruction: '',
+    delegate: false,
+    planGuidance: '',
+  });
+  for (const prompt of [nativePrompt, controlledPrompt]) {
+    assert.ok(prompt && typeof prompt === 'object' && 'append' in prompt);
+    const append = prompt.append ?? '';
+    assert.ok(append.includes('穷举类任务'), 'prompt distinguishes exhaustive discovery tasks');
+    assert.ok(append.includes('2>/dev/null'), 'prompt warns against swallowing discovery errors');
+    assert.ok(append.includes('未查明'), 'prompt distinguishes command failure from absence');
+  }
 });
 
 test('project instructions preserve the import when the complete AGENTS file exceeds the inline budget', async () => {
