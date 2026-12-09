@@ -1,11 +1,48 @@
 /**
- * @file 管理对话滚动跟随和新消息提示。
- * @implementation 观察实际视口和消息高度，标记过的展开交互会暂停自动跟随；用户发送新消息或显式触发回底时会重新锁定到底部。
- * @updated 2026-12-09T11:55:00+08:00
+ * @file 管理对话滚动跟随、离底回底提示与新消息状态。
+ * @implementation 结合滚动方向与距底距离避免流式内容撑高时误脱钩；支持离底常驻回底按钮、标记展开暂停跟随以及发送消息后强制回底。
+ * @updated 2026-12-09T12:05:00+08:00
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Message } from '@shared/types';
 import type { Snapshot } from '@/api/types';
+
+export interface ScrollMetrics {
+  readonly scrollTop: number;
+  readonly scrollHeight: number;
+  readonly clientHeight: number;
+}
+
+export const NEAR_BOTTOM_THRESHOLD = 100;
+export const AWAY_FROM_BOTTOM_THRESHOLD = 200;
+
+export function distanceFromBottom({
+  scrollTop,
+  scrollHeight,
+  clientHeight,
+}: ScrollMetrics): number {
+  return Math.max(0, scrollHeight - scrollTop - clientHeight);
+}
+
+export function resolveFollowStateOnScroll(
+  wasNearBottom: boolean,
+  previousScrollTop: number,
+  metrics: ScrollMetrics,
+): { nearBottom: boolean; awayFromBottom: boolean } {
+  const distance = distanceFromBottom(metrics);
+  if (distance < NEAR_BOTTOM_THRESHOLD) {
+    return { nearBottom: true, awayFromBottom: false };
+  }
+  // Stay locked when content grows downward faster than follow() runs without user scrolling up.
+  const scrolledUp = metrics.scrollTop < previousScrollTop - 1;
+  if (wasNearBottom && !scrolledUp) {
+    return { nearBottom: true, awayFromBottom: false };
+  }
+  return {
+    nearBottom: false,
+    awayFromBottom: distance >= AWAY_FROM_BOTTOM_THRESHOLD,
+  };
+}
 
 export function latestUserMessageId(messages: readonly Message[]): string | undefined {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -37,29 +74,45 @@ export function useAutoFollowScroll({
   const viewport = useRef<HTMLDivElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
+  const lastScrollTop = useRef(0);
   const lastScrollRequest = useRef(scrollToBottomRequest);
   const lastUserMessage = useRef({
     count: messages.length,
     lastUserId: latestUserMessageId(messages),
   });
   const [unseen, setUnseen] = useState(false);
+  const [awayFromBottom, setAwayFromBottom] = useState(false);
 
   const follow = useCallback(() => {
     const element = viewport.current;
-    if (element) element.scrollTop = element.scrollHeight;
+    if (!element) return;
+    element.scrollTop = element.scrollHeight;
+    lastScrollTop.current = element.scrollTop;
   }, []);
 
   const scrollToBottom = useCallback(() => {
     nearBottom.current = true;
     follow();
     setUnseen(false);
+    setAwayFromBottom(false);
   }, [follow]);
+
+  const pauseFollow = useCallback(() => {
+    nearBottom.current = false;
+    const element = viewport.current;
+    if (!element) return;
+    lastScrollTop.current = element.scrollTop;
+    setAwayFromBottom(distanceFromBottom(element) >= AWAY_FROM_BOTTOM_THRESHOLD);
+  }, []);
 
   const handleScroll = useCallback(() => {
     const element = viewport.current;
     if (!element) return;
-    nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 100;
-    if (nearBottom.current) setUnseen(false);
+    const next = resolveFollowStateOnScroll(nearBottom.current, lastScrollTop.current, element);
+    lastScrollTop.current = element.scrollTop;
+    nearBottom.current = next.nearBottom;
+    setAwayFromBottom(next.awayFromBottom);
+    if (next.nearBottom) setUnseen(false);
   }, []);
 
   const handleClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
@@ -82,11 +135,17 @@ export function useAutoFollowScroll({
     if (requested || appendedUser) {
       nearBottom.current = true;
       setUnseen(false);
+      setAwayFromBottom(false);
       follow();
       return;
     }
-    if (nearBottom.current) follow();
-    else setUnseen(true);
+    if (nearBottom.current) {
+      follow();
+      setAwayFromBottom(false);
+    } else {
+      setUnseen(true);
+      setAwayFromBottom(distanceFromBottom(viewport.current) >= AWAY_FROM_BOTTOM_THRESHOLD);
+    }
   }, [messages, runs, tools, subagents, artifacts, permissions, scrollToBottomRequest, follow]);
 
   useEffect(() => {
@@ -94,12 +153,26 @@ export function useAutoFollowScroll({
     const content = thread.current;
     if (!element || !content || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      if (nearBottom.current) follow();
+      if (nearBottom.current) {
+        follow();
+        setAwayFromBottom(false);
+      } else {
+        setAwayFromBottom(distanceFromBottom(element) >= AWAY_FROM_BOTTOM_THRESHOLD);
+      }
     });
     observer.observe(content);
     observer.observe(element);
     return () => observer.disconnect();
   }, [follow]);
 
-  return { viewport, thread, unseen, scrollToBottom, handleScroll, handleClickCapture };
+  return {
+    viewport,
+    thread,
+    unseen,
+    awayFromBottom,
+    scrollToBottom,
+    pauseFollow,
+    handleScroll,
+    handleClickCapture,
+  };
 }

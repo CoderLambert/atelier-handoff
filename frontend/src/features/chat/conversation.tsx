@@ -1,7 +1,7 @@
 /**
  * @file 组合会话对话、历史轮次和审批与输出弹窗。
  * @implementation 分派记忆化轮次并管理滚动与消息操作，在所属运行尾部接入方案评审和预览。
- * @updated 2026-12-09T11:55:00+08:00
+ * @updated 2026-12-09T12:05:00+08:00
  */
 import {
   Fragment,
@@ -13,10 +13,9 @@ import {
   useState,
   type MouseEvent,
 } from 'react';
-import { ArrowDown, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import type { Permission, ToolCall } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import { Button } from '@components/ui/button';
 import { RunInspectorDialogs } from '@features/inspector';
 import { useUiTranslation } from '@/i18n';
 import { ChatWebLinkDialog, type ChatLinkOpener } from './chat-web-link-dialog';
@@ -32,6 +31,7 @@ import { LegacyMessageTurn } from './transcript/legacy-message-turn';
 import { Markdown } from './markdown';
 import type { MessageDraftAction } from './messages/actions';
 import { OrderedRun } from './transcript/ordered-run';
+import { ScrollToBottomButton, TurnNavigator } from './transcript/turn-navigator';
 import type { OpenPlanPreview } from './plan/preview-target';
 import { RunPlanReviews } from './run/plan-reviews';
 import { SelectionQuote, type QuoteSelectionAction } from './selection-quote';
@@ -128,8 +128,10 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
     }),
     [locale],
   );
-  const { viewport, thread, unseen, scrollToBottom, handleScroll, handleClickCapture } =
-    useAutoFollowScroll({ ...snapshot, scrollToBottomRequest: props.scrollToBottomRequest });
+  const scroll = useAutoFollowScroll({
+    ...snapshot,
+    scrollToBottomRequest: props.scrollToBottomRequest,
+  });
   const [permissionId, setPermissionId] = useState<string>();
   const [outputToolId, setOutputToolId] = useState<string>();
   const [webLink, setWebLink] = useState<{ url: string; trigger: HTMLAnchorElement }>();
@@ -186,16 +188,23 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
 
   return (
     <div
-      ref={viewport}
+      ref={scroll.viewport}
       id={props.sideChat ? `side-conversation-${session.id}` : 'conversation-content'}
       className="conversation-content chat-conversation"
       role="region"
       aria-label={t('conversation.label')}
       tabIndex={0}
-      onClickCapture={handleClickCapture}
-      onScroll={handleScroll}
+      onClickCapture={scroll.handleClickCapture}
+      onScroll={scroll.handleScroll}
     >
-      <div ref={thread} className="message-thread" data-session-id={session.id}>
+      <TurnNavigator
+        messages={messages}
+        viewport={scroll.viewport}
+        timeFormat={messageTime.short}
+        sideChat={props.sideChat}
+        onBeforeJump={scroll.pauseFollow}
+      />
+      <div ref={scroll.thread} className="message-thread" data-session-id={session.id}>
         {inheritedMessages?.length ? (
           <section className="inherited-messages" aria-label={t('conversation.inheritedLabel')}>
             <header>
@@ -269,25 +278,17 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
       </div>
       {onQuoteSelection && !submitting && !archived && !webLink && !outputTool && !permission ? (
         <SelectionQuote
-          viewport={viewport}
+          viewport={scroll.viewport}
           onQuote={onQuoteSelection}
           quoteToParent={props.sideChat}
         />
       ) : null}
-      {unseen ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="new-messages"
-          onClick={scrollToBottom}
-        >
-          <ArrowDown data-icon="inline-start" aria-hidden="true" />
-          {permissions.some((item) => item.status === 'pending')
-            ? t('conversation.pendingApproval')
-            : t('conversation.newMessages')}
-        </Button>
-      ) : null}
+      <ScrollToBottomButton
+        unseen={scroll.unseen}
+        awayFromBottom={scroll.awayFromBottom}
+        permissions={permissions}
+        onClick={scroll.scrollToBottom}
+      />
       {webLink && onOpenLink ? (
         <ChatWebLinkDialog
           key={webLink.url}
