@@ -1,7 +1,7 @@
 /**
  * @file 展示应用级 Skill 和项目命令、MCP 的可编辑扩展目录。
  * @implementation 按显式范围查询和修改条目，复用预览、导入和编辑弹窗。
- * @updated 2026-11-30T02:06:00+08:00
+ * @updated 2026-12-09T01:28:00-06:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useDeferredValue, useState } from 'react';
@@ -34,6 +34,7 @@ import { ExtensionEditor } from './editor';
 import { SkillMarket } from './market';
 import { PublicImport } from './public-import';
 import { McpImportDialog } from './mcp/import-dialog';
+import { McpMarket } from './mcp/market';
 
 type Modal =
   | {
@@ -44,6 +45,7 @@ type Modal =
       testOnOpen?: boolean;
     }
   | { type: 'market' }
+  | { type: 'mcp-market' }
   | { type: 'public'; kind: ExtensionKind; item?: Extension }
   | { type: 'mcp-import' }
   | { type: 'delete'; item: Extension };
@@ -136,9 +138,20 @@ export function ExtensionCatalog({
             {t('extensions.market')}
           </ActionButton>
         ) : null}
-        <ActionButton disabled={pending} onClick={() => setModal({ type: 'public', kind })}>
-          {t('extensions.publicImport')}
-        </ActionButton>
+        {kind === 'mcp' ? (
+          <ActionButton
+            variant="default"
+            disabled={pending}
+            onClick={() => setModal({ type: 'mcp-market' })}
+          >
+            <Store data-icon="inline-start" aria-hidden="true" />
+            {t('extensions.mcpMarket')}
+          </ActionButton>
+        ) : (
+          <ActionButton disabled={pending} onClick={() => setModal({ type: 'public', kind })}>
+            {t('extensions.publicImport')}
+          </ActionButton>
+        )}
         {kind === 'mcp' && scope.type === 'project' ? (
           <ActionButton disabled={pending} onClick={() => setModal({ type: 'mcp-import' })}>
             <Import data-icon="inline-start" aria-hidden="true" />
@@ -383,6 +396,16 @@ export function ExtensionCatalog({
           onClose={close}
           onSaved={setNotice}
           onStartSkill={onStartSkill}
+        />
+      ) : modal?.type === 'mcp-market' ? (
+        <McpMarket
+          scope={scope}
+          projectName={projectName}
+          onClose={close}
+          onSaved={setNotice}
+          onOpenAndTest={(imported) =>
+            setModal({ type: 'editor', kind: 'mcp', item: imported, testOnOpen: true })
+          }
         />
       ) : modal?.type === 'public' ? (
         <PublicImport
