@@ -1911,3 +1911,24 @@
   flex-wrap: wrap;
   margin-bottom: 12px;
 }
+
+.ext-kv-editor {
+  display: grid;
+  gap: 8px;
+}
+
+.ext-kv-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 2fr) minmax(160px, 3fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .ext-kv-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .ext-kv-row > :first-child {
+    grid-column: 1 / -1;
+  }
+}

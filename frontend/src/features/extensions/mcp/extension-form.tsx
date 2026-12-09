@@ -1,7 +1,7 @@
 /**
  * @file 提供 MCP 扩展的独立编辑与连接测试表单。
  * @implementation 复用共享校验契约和 use-query 测试/缓存操作，管理 HTTP 与 stdio 传输参数、跨项目共享开关及工具授权列表。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2026-12-09T01:49:00-06:00
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { OptionsSelect } from '@components/options-select';
@@ -34,6 +34,7 @@ import { ActionButton, ErrorMessage, FeatureDialog, Field } from '../components'
 import { mcpChatOptions } from './sharing';
 import {
   McpKeyValueEditor,
+  initialStdioEnvRows,
   keyValueRowsToRecord,
   recordToKeyValueRows,
   type KeyValueRow,
@@ -112,9 +113,9 @@ export function McpExtensionForm({
     ),
   );
   const [inlineEnv, setInlineEnv] = useState<KeyValueRow[]>(() =>
-    recordToKeyValueRows(
-      initialItem?.transport.type === 'stdio' ? initialItem.transport.env : undefined,
-    ),
+    initialItem?.transport.type === 'stdio'
+      ? initialStdioEnvRows(initialItem.transport.env, initialItem.transport.envNames)
+      : [],
   );
   const [tools, setTools] = useState<DiscoveredTool[]>(initialItem?.tools ?? []);
   const [allowedTools, setAllowedTools] = useState<AllowedMcpTool[]>(
@@ -169,8 +170,11 @@ export function McpExtensionForm({
   }, [testOnOpen, initialItem]);
 
   function buildPayload() {
+    const parsedEnvNames = [...new Set(envNames.split(/\s+/).filter(Boolean))];
     const resolvedHeaders = keyValueRowsToRecord(inlineHeaders);
-    const resolvedEnv = keyValueRowsToRecord(inlineEnv);
+    const resolvedEnv = keyValueRowsToRecord(inlineEnv, {
+      fallbackEnvNames: new Set(parsedEnvNames),
+    });
     const transport: McpTransport =
       transportType === 'http' || transportType === 'sse'
         ? {
@@ -184,7 +188,7 @@ export function McpExtensionForm({
             command: command.trim(),
             args: parseJsonStringArray(args),
             ...(resolvedEnv ? { env: resolvedEnv } : {}),
-            envNames: [...new Set(envNames.split(/\s+/).filter(Boolean))],
+            envNames: parsedEnvNames,
             ...(keepAlive ? { keepAlive: true } : {}),
           };
     return parseExtensionPayload({

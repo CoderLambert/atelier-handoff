@@ -1,7 +1,7 @@
 /**
  * @file 管理 MCP 连接、工具发现和调用。
  * @implementation 以服务和工作目录隔离连接，让本地进程在该目录启动，并在调用前复核授权。
- * @updated 2026-11-24T03:39:03+08:00
+ * @updated 2026-12-09T01:49:00-06:00
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -31,6 +31,43 @@ function configurationError(error: unknown): AppError {
   );
 }
 
+export function resolveRemoteHeaders(
+  remote: Extract<EnabledMcp['transport'], { type: 'http' | 'sse' }>,
+  readEnv: (key: string) => string,
+  secrets: string[] = [],
+) {
+  const headers: Record<string, string> = {};
+  let hasAuthorization = false;
+  for (const [k, v] of Object.entries(remote.headers ?? {})) {
+    headers[k] = v;
+    if (v) {
+      secrets.push(v);
+      if (k.toLowerCase() === 'authorization') hasAuthorization = true;
+    }
+  }
+  if (remote.tokenEnv && !hasAuthorization) {
+    headers.Authorization = `Bearer ${readEnv(remote.tokenEnv)}`;
+  }
+  return headers;
+}
+
+export function resolveStdioEnv(
+  stdio: Extract<EnabledMcp['transport'], { type: 'stdio' }>,
+  readEnv: (key: string) => string,
+  secrets: string[] = [],
+) {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(stdio.env ?? {})) {
+    env[k] = v;
+    if (v) secrets.push(v);
+  }
+  for (const key of stdio.envNames) {
+    if (env[key]) continue;
+    env[key] = readEnv(key);
+  }
+  return env;
+}
+
 function createConnection(server: EnabledMcp, cwd: string) {
   const config = server.transport;
   const client = new Client({ name: 'atelier', version: '0.2.0' });
@@ -41,30 +78,10 @@ function createConnection(server: EnabledMcp, cwd: string) {
     secrets.push(value);
     return value;
   };
-  const buildRemoteHeaders = (
-    remote: Extract<EnabledMcp['transport'], { type: 'http' | 'sse' }>,
-  ) => {
-    const headers: Record<string, string> = {};
-    for (const [k, v] of Object.entries(remote.headers ?? {})) {
-      headers[k] = v;
-      if (v) secrets.push(v);
-    }
-    if (remote.tokenEnv) {
-      headers.Authorization = `Bearer ${readEnv(remote.tokenEnv)}`;
-    }
-    return headers;
-  };
-  const buildStdioEnv = (stdio: Extract<EnabledMcp['transport'], { type: 'stdio' }>) => {
-    const env: Record<string, string> = {};
-    for (const [k, v] of Object.entries(stdio.env ?? {})) {
-      env[k] = v;
-      if (v) secrets.push(v);
-    }
-    for (const key of stdio.envNames) {
-      env[key] = readEnv(key);
-    }
-    return env;
-  };
+  const buildRemoteHeaders = (remote: Extract<EnabledMcp['transport'], { type: 'http' | 'sse' }>) =>
+    resolveRemoteHeaders(remote, readEnv, secrets);
+  const buildStdioEnv = (stdio: Extract<EnabledMcp['transport'], { type: 'stdio' }>) =>
+    resolveStdioEnv(stdio, readEnv, secrets);
   const transport =
     config.type === 'http'
       ? new StreamableHTTPClientTransport(new URL(config.url), {

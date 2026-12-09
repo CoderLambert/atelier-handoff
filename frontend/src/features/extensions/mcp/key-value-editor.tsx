@@ -1,7 +1,7 @@
 /**
  * @file 提供 MCP 扩展内联环境变量与自定义请求头的键值对可视化编辑器。
- * @implementation 支持逐行增删、值显隐切换及上限控制，并输出归一化 Record 供表单提交。
- * @updated 2026-12-08T04:32:00-06:00
+ * @implementation 支持逐行增删、值显隐切换、从声明的 envNames 预填键名及上限控制，并输出归一化 Record 供表单提交。
+ * @updated 2026-12-09T01:49:00-06:00
  */
 import { useState } from 'react';
 import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
@@ -35,11 +35,30 @@ export function recordToKeyValueRows(record?: Record<string, string>): KeyValueR
   }));
 }
 
-export function keyValueRowsToRecord(rows: KeyValueRow[]): Record<string, string> | undefined {
+export function initialStdioEnvRows(
+  env?: Record<string, string>,
+  envNames?: readonly string[],
+): KeyValueRow[] {
+  const rows = recordToKeyValueRows(env);
+  const existing = new Set(rows.map((row) => row.key));
+  for (const name of envNames ?? []) {
+    const trimmed = name.trim();
+    if (!trimmed || existing.has(trimmed)) continue;
+    existing.add(trimmed);
+    rows.push({ id: nextRowId(), key: trimmed, value: '' });
+  }
+  return rows;
+}
+
+export function keyValueRowsToRecord(
+  rows: KeyValueRow[],
+  options?: { fallbackEnvNames?: ReadonlySet<string> },
+): Record<string, string> | undefined {
   const result: Record<string, string> = {};
   for (const row of rows) {
     const key = row.key.trim();
     if (!key) continue;
+    if (!row.value && options?.fallbackEnvNames?.has(key)) continue;
     result[key] = row.value;
   }
   return Object.keys(result).length > 0 ? result : undefined;
@@ -75,13 +94,13 @@ export function McpKeyValueEditor({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="ext-kv-editor">
       {rows.map((row) => {
         const isShown = revealed[row.id] === true;
         return (
-          <div key={row.id} className="flex items-center gap-2">
+          <div key={row.id} className="ext-kv-row">
             <Input
-              className="w-2/5 font-mono text-xs"
+              className="font-mono text-xs"
               maxLength={EXTENSION_ENV_NAME_MAX}
               spellCheck={false}
               autoComplete="off"
@@ -92,7 +111,7 @@ export function McpKeyValueEditor({
               onChange={(event) => updateRow(row.id, { key: event.target.value })}
             />
             <Input
-              className="flex-1 font-mono text-xs"
+              className="font-mono text-xs"
               type={isShown ? 'text' : 'password'}
               maxLength={EXTENSION_ARG_LENGTH_MAX}
               spellCheck={false}

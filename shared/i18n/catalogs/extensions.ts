@@ -491,8 +491,8 @@ export const extensions = {
   ],
   'extensionEditor.inlineEnv': ['内联环境变量（可选）', 'Inline environment variables (optional)'],
   'extensionEditor.inlineEnvHelp': [
-    '直接注入 MCP 子进程的键值对（如 MAIL_USER、MAIL_AUTH_CODE），无需预先导出到系统环境。',
-    'Key-value pairs passed directly to the MCP subprocess without exporting them in your shell.',
+    '直接填入 MCP 子进程的环境变量值（优先于本机环境）；留空则回退读取上方声明的本机环境变量。',
+    'Inline values take precedence over host environment variables; leave blank to fall back to the host environment.',
   ],
   'extensionEditor.kvKeyPlaceholder': ['键名', 'Key'],
   'extensionEditor.kvValuePlaceholder': ['值', 'Value'],
