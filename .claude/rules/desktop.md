@@ -8,10 +8,10 @@ paths:
   - "server/infra/skills/extension-mcp.ts"
   - "frontend/src/app/browser/**/*"
   - "scripts/linux/**/*"
+  - "scripts/windows/**/*"
   - "scripts/p1-smoke/**/*"
+  - "scripts/smoke/**/*"
   - "scripts/*desktop*"
-  - "scripts/smoke/linux*"
-  - "scripts/smoke/*desktop*"
   - "tsconfig.desktop.json"
   - "tsconfig.tools.json"
 ---

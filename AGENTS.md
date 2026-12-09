@@ -54,7 +54,7 @@
 
 ## 文件维护
 
-每个完整功能通过验收后，对职责或关键实现发生变化的文件集中整理并更新维护头（`@file`、`@implementation`、`@updated`），再运行独立检查 `npm run check:headers`（复核范围可用 `npm run check:headers -- --base <变更前提交>`）。若当前 Agent 环境支持只读后台子代理，可派发单批只读整理任务生成建议，由主会话核对版本后统一写入；不支持后台子代理时，由主会话在验收收尾时直接核对并更新，不绑定特定模型或外部 CLI。具体触发、去重、冲突与失败处理见[文件维护规则](.claude/rules/file-maintenance.md)。
+每个完整功能通过验收后，对职责或关键实现发生变化的文件集中整理并更新维护头（`@file`、`@implementation`、`@updated`），再运行独立检查 `npm run check:headers`（无参数默认只检查已暂存的 `git diff --cached`，未暂存或复核完整范围时需传 `npm run check:headers -- --base <变更前提交>`）。若当前 Agent 环境支持只读后台子代理，可派发单批只读整理任务生成建议，由主会话核对版本后统一写入；不支持后台子代理时，由主会话在验收收尾时直接核对并更新，不绑定特定模型或外部 CLI。具体触发、去重、冲突与失败处理见[文件维护规则](.claude/rules/file-maintenance.md)。
 
 ## 归属、权限和交接
 

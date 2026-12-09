@@ -5,7 +5,7 @@ description: 在 atelier 设计、实现或评审 Electron 桌面功能时使用
 
 # atelier Electron 开发
 
-读取仓库根 `CLAUDE.md`、当前路线图阶段和 `package.json` 中锁定的 Electron 版本。用本地 `node_modules/electron/electron.d.ts` 核实依赖的 API，再打开相关官方页。用户要确认方案时，先交付架构取舍、数据影响与可测试结果。
+读取仓库根 `AGENTS.md`、当前路线图阶段和 `package.json` 中锁定的 Electron 版本。用本地 `node_modules/electron/electron.d.ts` 核实依赖的 API，再打开相关官方页。用户要确认方案时，先交付架构取舍、数据影响与可测试结果。
 
 修改桌面、preload、打包或验收脚本时，执行源码采用 `.ts`、`.mts` 或 `.cts`。构建生成最终 Electron 使用的 JS。桌面和工具链分别运行 `npm run check:desktop` 和 `npm run check:tools`，跨进程契约从同一份运行时 schema 推导。
 
