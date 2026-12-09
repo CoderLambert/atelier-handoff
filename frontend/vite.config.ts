@@ -1,8 +1,11 @@
 /**
  * @file 配置工作台前端开发服务器与构建。
- * @implementation 配置 React、Tailwind、模块别名和访问范围，将本机 API 的 HTTP 与 WebSocket 请求代理到运行时。
- * @updated 2026-12-04T06:00:00-06:00
+ * @implementation 配置 React、Tailwind、模块别名和访问范围，编译期注入版本/分支/提交元数据，并将本机 API 的 HTTP 与 WebSocket 请求代理到运行时。
+ * @updated 2026-12-09T11:30:00+08:00
  */
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -11,12 +14,51 @@ import tailwindcss from '@tailwindcss/vite';
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const workspace = fileURLToPath(new URL('..', import.meta.url));
 
+function readGitText(cwd: string, args: string[], fallback: string): string {
+  try {
+    const out = execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return out || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function resolveBuildInfo(cwd: string) {
+  let version = '0.0.0';
+  try {
+    const pkg = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as {
+      version?: unknown;
+    };
+    if (typeof pkg.version === 'string' && pkg.version.trim()) version = pkg.version.trim();
+  } catch {
+    /* Fallback to default version. */
+  }
+  const branch = readGitText(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'], 'unknown');
+  const commit = readGitText(cwd, ['rev-parse', '--short', 'HEAD'], 'unknown');
+  const dirty = readGitText(cwd, ['status', '--porcelain'], '').length > 0;
+  return {
+    version,
+    branch,
+    commit,
+    dirty,
+    builtAt: new Date().toISOString(),
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, workspace, 'ATELIER_');
   const backendPort = Number(process.env.ATELIER_PORT ?? env.ATELIER_PORT ?? '4317');
+  const buildInfo = resolveBuildInfo(workspace);
   return {
     root: directory,
     envDir: workspace,
+    define: {
+      __ATELIER_BUILD_INFO__: JSON.stringify(buildInfo),
+    },
     plugins: [
       react(),
       tailwindcss(),

@@ -133,6 +133,57 @@
   font-size: var(--text-xs);
   line-height: 1.8;
 }
+.settings-page-build-info {
+  margin: 14px 4px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-card) 72%, transparent);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.settings-page-build-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.settings-page-build-title {
+  font-weight: 600;
+  color: var(--ui-foreground);
+  opacity: 0.78;
+}
+.settings-page-build-copy {
+  color: var(--ui-muted-foreground);
+}
+.settings-page-build-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+.settings-page-build-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.settings-page-build-row dt {
+  flex: 0 0 auto;
+  color: var(--ui-muted-foreground);
+}
+.settings-page-build-row dd {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  color: var(--ui-foreground);
+  opacity: 0.85;
+}
 .settings-page-content {
   min-width: 0;
   padding-bottom: 32px;

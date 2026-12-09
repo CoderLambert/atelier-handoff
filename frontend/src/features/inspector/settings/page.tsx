@@ -1,7 +1,7 @@
 /**
  * @file 提供模型、任务规划、布局、快捷操作、通知和诊断设置页面。
- * @implementation 组织设置分区导航、界面语言切换、诊断包导出与配置加载壳层，并挂载各领域设置面板。
- * @updated 2026-12-04T06:28:00Z
+ * @implementation 组织设置分区导航、界面语言切换、构建版本信息展示、诊断包导出与配置加载壳层，并挂载各领域设置面板。
+ * @updated 2026-12-09T11:30:00+08:00
  */
 import { useUiTranslation, getTranslator, useUiLanguage } from '@/i18n';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -33,6 +33,7 @@ import { useAppConfig } from '@/use-query/settings/use-app-config';
 import { errorMessage } from '../shared';
 import { WorkspaceLayoutForm, type WorkspaceLayoutFormProps } from '../workspace-layout-form';
 import { WorktreeRootCard } from './worktree-root-card';
+import { BuildInfoCard } from './build-info-card';
 import { TaskPlanningSettings } from '../task-planning-settings';
 import { NotificationSettings } from '../notification-settings';
 import { ChannelSettings } from '../channel-settings';
@@ -167,6 +168,7 @@ export default function SettingsPage({
             </Button>
           ))}
           <p className="settings-page-nav-note">{t('settings.localSettings')}</p>
+          <BuildInfoCard />
         </nav>
         <div className="settings-page-content">
           {visited.includes('models') ? (
