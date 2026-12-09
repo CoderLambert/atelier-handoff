@@ -1,7 +1,7 @@
 /**
  * @file 组合会话对话、历史轮次和审批与输出弹窗。
  * @implementation 分派记忆化轮次并管理滚动与消息操作，在所属运行尾部接入方案评审和预览。
- * @updated 2026-11-30T04:01:45+08:00
+ * @updated 2026-12-09T11:55:00+08:00
  */
 import {
   Fragment,
@@ -58,6 +58,7 @@ interface ConversationProps {
   desktopCommands?: boolean;
   planBlocked?: boolean;
   onOpenPlan?: OpenPlanPreview;
+  scrollToBottomRequest?: number;
 }
 
 function useTurnActions(
@@ -128,7 +129,7 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
     [locale],
   );
   const { viewport, thread, unseen, scrollToBottom, handleScroll, handleClickCapture } =
-    useAutoFollowScroll(snapshot);
+    useAutoFollowScroll({ ...snapshot, scrollToBottomRequest: props.scrollToBottomRequest });
   const [permissionId, setPermissionId] = useState<string>();
   const [outputToolId, setOutputToolId] = useState<string>();
   const [webLink, setWebLink] = useState<{ url: string; trigger: HTMLAnchorElement }>();

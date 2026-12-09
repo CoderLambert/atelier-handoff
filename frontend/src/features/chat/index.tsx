@@ -1,7 +1,7 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
  * @implementation 从会话快照协调活动运行、队列与规划操作；使用统一输入焦点信号衔接历史交互。
- * @updated 2026-11-30T15:20:00+08:00
+ * @updated 2026-12-09T11:55:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -121,6 +121,7 @@ function SessionChat(props: ChatProps) {
       ? t('rewind.historyChanged')
       : undefined;
   const [editing, setEditing] = useState(false);
+  const [scrollToBottomRequest, setScrollToBottomRequest] = useState(0);
   const [actionError, setActionError] = useState<
     'draft.tooLong' | 'draft.quoteLimit' | 'draft.quoteTooLong' | 'draft.selectionTooLong'
   >();
@@ -260,6 +261,14 @@ function SessionChat(props: ChatProps) {
     await props.onRewindMessage(rewind.message.id, rewind.expectedHeadId);
   }
 
+  const handleSend = useCallback(
+    (insertIntoRunId?: string) => {
+      setScrollToBottomRequest((count) => count + 1);
+      return props.onSend(insertIntoRunId);
+    },
+    [props.onSend],
+  );
+
   return (
     <>
       <Conversation
@@ -284,6 +293,7 @@ function SessionChat(props: ChatProps) {
         submitting={submitting}
         desktopCommands={commandsEnabled}
         planBlocked={planBlocked}
+        scrollToBottomRequest={scrollToBottomRequest}
       />
       {snapshot.messageQueue ? (
         <MessageQueue
@@ -325,7 +335,7 @@ function SessionChat(props: ChatProps) {
         getDraft={getDraft}
         subscribeDraft={props.subscribeDraft}
         onDraftChange={props.onDraftChange}
-        onSend={props.onSend}
+        onSend={handleSend}
         onStop={props.onStop}
         stopPendingRunId={stopPendingRunId}
         submitting={submitting}
