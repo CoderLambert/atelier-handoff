@@ -321,6 +321,7 @@ export const inspector = {
   'settings.buildVersion': ['版本', 'Version'],
   'settings.buildBranch': ['分支', 'Branch'],
   'settings.buildCommit': ['提交', 'Commit'],
+  'settings.buildCommitTime': ['提交时间', 'Committed at'],
   'settings.buildTime': ['编译时间', 'Built at'],
   'settings.buildDirtyBadge': ['含未提交改动', 'dirty'],
   'settings.buildCopy': ['复制构建信息', 'Copy build info'],

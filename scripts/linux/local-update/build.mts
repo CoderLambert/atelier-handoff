@@ -1,7 +1,7 @@
 /**
  * @file 组装本机菜单更新候选并在隔离环境启动。
  * @implementation 冻结明确的 Git 源码，复用同版发行组装；不生成发行压缩档。
- * @updated 2026-12-09T11:40:00+08:00
+ * @updated 2026-12-09T11:45:00+08:00
  */
 import { spawn, execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -44,6 +44,7 @@ export async function sourceSelection(root: string, ref: string | undefined, inc
   const shortCommit = (
     await git('rev-parse', '--short', '--verify', '--end-of-options', commit)
   ).trim();
+  const committedAt = (await git('show', '-s', '--format=%cI', commit)).trim();
   let branch = 'HEAD';
   try {
     const resolvedBranch = (
@@ -99,7 +100,7 @@ export async function sourceSelection(root: string, ref: string | undefined, inc
         createHash('sha256').update(item.content).digest('hex'),
       ]),
     );
-  return { commit, shortCommit, branch, overlays, id: hash.digest('hex') };
+  return { commit, shortCommit, committedAt, branch, overlays, id: hash.digest('hex') };
 }
 
 type Source = Awaited<ReturnType<typeof sourceSelection>>;
@@ -234,6 +235,7 @@ export async function candidateFor(
         ...process.env,
         ATELIER_BUILD_BRANCH: source.branch,
         ATELIER_BUILD_COMMIT: source.shortCommit,
+        ATELIER_BUILD_COMMITTED_AT: source.committedAt,
         ATELIER_BUILD_DIRTY: source.overlays.length > 0 ? '1' : '0',
       },
     });

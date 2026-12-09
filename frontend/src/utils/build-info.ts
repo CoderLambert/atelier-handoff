@@ -1,13 +1,14 @@
 /**
  * @file 读取与格式化前端编译期注入的版本、分支与提交信息。
  * @implementation 读取 Vite define 注入的 __ATELIER_BUILD_INFO__，在未注入的测试或打包环境下提供安全回退，并输出展示与复制文案。
- * @updated 2026-12-09T11:30:00+08:00
+ * @updated 2026-12-09T11:45:00+08:00
  */
 
 export interface BuildInfo {
   readonly version: string;
   readonly branch: string;
   readonly commit: string;
+  readonly committedAt: string;
   readonly dirty: boolean;
   readonly builtAt: string;
 }
@@ -18,6 +19,7 @@ const FALLBACK_BUILD_INFO: BuildInfo = {
   version: 'dev',
   branch: 'unknown',
   commit: 'unknown',
+  committedAt: '',
   dirty: false,
   builtAt: '',
 };
@@ -46,9 +48,14 @@ export function formatBuildVersion(version: string): string {
   return version.startsWith('v') ? version : `v${version}`;
 }
 
-export function formatBuildCopyText(info: BuildInfo, formattedTime = ''): string {
+export function formatBuildCopyText(
+  info: BuildInfo,
+  formattedTime = '',
+  formattedCommitTime = '',
+): string {
   const versionTag = formatBuildVersion(info.version);
   const commitTag = `${info.commit}${info.dirty ? '*' : ''}`;
-  const core = `${versionTag} (${info.branch} @ ${commitTag})`;
+  const commitPart = formattedCommitTime ? `${commitTag}, ${formattedCommitTime}` : commitTag;
+  const core = `${versionTag} (${info.branch} @ ${commitPart})`;
   return formattedTime ? `${core} · ${formattedTime}` : core;
 }
