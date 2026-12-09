@@ -1,7 +1,7 @@
 /**
  * @file 配置工作台前端开发服务器与构建。
  * @implementation 配置 React、Tailwind、模块别名和访问范围，编译期注入版本/分支/提交元数据，并将本机 API 的 HTTP 与 WebSocket 请求代理到运行时。
- * @updated 2026-12-09T11:30:00+08:00
+ * @updated 2026-12-09T11:40:00+08:00
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -37,9 +37,17 @@ function resolveBuildInfo(cwd: string) {
   } catch {
     /* Fallback to default version. */
   }
-  const branch = readGitText(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'], 'unknown');
-  const commit = readGitText(cwd, ['rev-parse', '--short', 'HEAD'], 'unknown');
-  const dirty = readGitText(cwd, ['status', '--porcelain'], '').length > 0;
+  const envBranch = process.env.ATELIER_BUILD_BRANCH?.trim();
+  const envCommit = process.env.ATELIER_BUILD_COMMIT?.trim();
+  const envDirty = process.env.ATELIER_BUILD_DIRTY?.trim().toLowerCase();
+  const branch = envBranch || readGitText(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'], 'unknown');
+  const commit = envCommit || readGitText(cwd, ['rev-parse', '--short', 'HEAD'], 'unknown');
+  const dirty =
+    envDirty === '1' || envDirty === 'true'
+      ? true
+      : envDirty === '0' || envDirty === 'false'
+        ? false
+        : readGitText(cwd, ['status', '--porcelain'], '').length > 0;
   return {
     version,
     branch,

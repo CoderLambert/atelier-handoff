@@ -1,7 +1,7 @@
 /**
  * @file 组装本机菜单更新候选并在隔离环境启动。
  * @implementation 冻结明确的 Git 源码，复用同版发行组装；不生成发行压缩档。
- * @updated 2026-11-29T18:20:00+08:00
+ * @updated 2026-12-09T11:40:00+08:00
  */
 import { spawn, execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -41,6 +41,19 @@ export async function sourceSelection(root: string, ref: string | undefined, inc
   const commit = (
     await git('rev-parse', '--verify', '--end-of-options', `${ref ?? 'HEAD'}^{commit}`)
   ).trim();
+  const shortCommit = (
+    await git('rev-parse', '--short', '--verify', '--end-of-options', commit)
+  ).trim();
+  let branch = 'HEAD';
+  try {
+    const resolvedBranch = (
+      await git('rev-parse', '--abbrev-ref', '--verify', '--end-of-options', ref ?? 'HEAD')
+    ).trim();
+    if (resolvedBranch) branch = resolvedBranch;
+    else if (ref?.trim()) branch = ref.trim();
+  } catch {
+    if (ref?.trim()) branch = ref.trim();
+  }
   const overlays: { path: string; content: Buffer; mode: number }[] = [];
   for (const path of [...new Set(include)].sort()) {
     if (
@@ -86,7 +99,7 @@ export async function sourceSelection(root: string, ref: string | undefined, inc
         createHash('sha256').update(item.content).digest('hex'),
       ]),
     );
-  return { commit, overlays, id: hash.digest('hex') };
+  return { commit, shortCommit, branch, overlays, id: hash.digest('hex') };
 }
 
 type Source = Awaited<ReturnType<typeof sourceSelection>>;
@@ -217,7 +230,12 @@ export async function candidateFor(
     });
     await run('npm', ['run', 'package:linux', '--', '--stage-only'], {
       cwd: stage,
-      env: process.env,
+      env: {
+        ...process.env,
+        ATELIER_BUILD_BRANCH: source.branch,
+        ATELIER_BUILD_COMMIT: source.shortCommit,
+        ATELIER_BUILD_DIRTY: source.overlays.length > 0 ? '1' : '0',
+      },
     });
     const output = join(stage, 'dist/local-linux/atelier');
     const inventory = await verifyCandidate(output);
