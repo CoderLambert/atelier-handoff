@@ -16,6 +16,33 @@ export const MAX_UI_SPEC_BYTES = 28 * 1024;
 export const MAX_UI_ELEMENTS = 80;
 export const MAX_UI_TREE_DEPTH = 12;
 const DANGEROUS_ELEMENT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const ELEMENT_META_KEYS = new Set([
+  'type',
+  'props',
+  'children',
+  'slots',
+  'visible',
+  'on',
+  'repeat',
+]);
+
+function normalizeElement(rawElement: Record<string, unknown>): Record<string, unknown> {
+  const children = rawElement.children === undefined ? [] : rawElement.children;
+  if (rawElement.props !== undefined) {
+    return rawElement.children === undefined ? { ...rawElement, children } : rawElement;
+  }
+  const normalized: Record<string, unknown> = { children };
+  const hoistedProps: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(rawElement)) {
+    if (ELEMENT_META_KEYS.has(key)) {
+      normalized[key] = value;
+    } else if (!DANGEROUS_ELEMENT_KEYS.has(key)) {
+      hoistedProps[key] = value;
+    }
+  }
+  normalized.props = hoistedProps;
+  return normalized;
+}
 
 export interface UiSpecValidationIssue {
   path: string;
@@ -276,8 +303,7 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
   const normalizedElements: Record<string, Record<string, unknown>> = {};
   for (const [id, rawElement] of elementEntries) {
     if (isPlainRecord(rawElement)) {
-      normalizedElements[id] =
-        rawElement.children === undefined ? { ...rawElement, children: [] } : rawElement;
+      normalizedElements[id] = normalizeElement(rawElement);
     }
   }
   const normalizedSpec = { ...rawSpec, elements: normalizedElements };

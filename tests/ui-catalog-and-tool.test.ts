@@ -346,3 +346,40 @@ test('renderUiToolDescription includes component prop/action schema hints and na
       : '';
   assert.match(append, /render_ui/u);
 });
+
+test('validateUiSpec normalizes omitted or flattened element props while still enforcing catalog schema', () => {
+  const flattened = validateUiSpec({
+    root: 'root',
+    state: { activeTab: 'overview' },
+    elements: {
+      root: { type: 'Card', title: '数据库对比', children: ['tabs', 'divider'] },
+      tabs: {
+        type: 'Tabs',
+        tabs: [
+          { id: 'overview', label: '概览' },
+          { id: 'perf', label: '性能' },
+        ],
+        value: { $bindState: '/activeTab' },
+        children: ['panelOverview'],
+      },
+      panelOverview: {
+        type: 'Stack',
+        visible: { $state: '/activeTab', eq: 'overview' },
+        children: ['m1'],
+      },
+      m1: { type: 'Metric', label: '推荐方案', value: 'SQLite', tone: 'success' },
+      divider: { type: 'Divider' },
+    },
+  });
+  assert.equal(flattened.ok, true);
+  assert.equal(flattened.elementCount, 5);
+
+  // Strict schema validation still rejects invalid prop values after hoisting.
+  const invalidHoisted = validateUiSpec({
+    root: 'bad',
+    elements: {
+      bad: { type: 'Grid', columns: 99 },
+    },
+  });
+  assert.equal(invalidHoisted.ok, false);
+});

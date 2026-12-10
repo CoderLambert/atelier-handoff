@@ -1,34 +1,39 @@
 /**
  * @file 生成供模型理解 Atelier UI Catalog 的工具说明与系统提示词片段。
- * @implementation 复用 catalog.prompt() 自动同步组件与动作白名单，并在工具说明中内置精确的 Props 与动作参数速查契约以提升首轮生成准确率。
- * @updated 2026-12-10T02:45:00-08:00
+ * @implementation 复用 catalog.prompt() 自动同步组件与动作白名单，并在工具说明中内置精确的元素包装结构示例、Props 与动作参数契约。
+ * @updated 2026-12-10T04:01:00-08:00
  */
 import { atelierUiCatalog, RENDER_UI_SHORT_NAME } from './catalog.js';
 
+const SPEC_STRUCTURE_EXAMPLE = [
+  'Element shape (REQUIRED): every entry in spec.elements MUST wrap component attributes inside "props": { ... }:',
+  'Example: { "root": "card", "state": { "tab": "overview" }, "elements": { "card": { "type": "Card", "props": { "title": "Summary" }, "children": ["m1"] }, "m1": { "type": "Metric", "props": { "label": "Score", "value": "98%" }, "children": [] } } }',
+].join('\n');
+
 const COMPONENT_SCHEMA_SUMMARY = [
-  'Layout (use children: string[]):',
-  '- Card: { title?, description?, badge?, badgeVariant?, padded? }',
-  '- Stack: { direction?: "vertical"|"horizontal", gap?: "xs"|"sm"|"md"|"lg", align?: "start"|"center"|"end"|"stretch", justify?: "start"|"center"|"end"|"between", wrap?: boolean }',
-  '- Grid: { columns?: 1|2|3|4, gap?: "xs"|"sm"|"md"|"lg" }',
-  '- Tabs: { tabs: [{ id, label, badge? }], value?: { "$bindState": "/tab" }, defaultValue? } (pair panels with visible: { "$state": "/tab", "eq": "tabId" })',
-  'Display:',
-  '- Heading: { text, level?: "h2"|"h3"|"h4" }',
-  '- Text: { content, tone?: "default"|"muted"|"success"|"warning"|"danger", size?: "xs"|"sm"|"base" }',
-  '- Markdown: { content }',
-  '- Badge: { text, variant?: "default"|"secondary"|"outline"|"success"|"warning"|"danger" }',
-  '- Metric: { label, value: string|number, delta?, tone?, hint? }',
-  '- Alert: { title?, message, tone?: "info"|"success"|"warning"|"danger" }',
-  '- Table: { columns: [{ key, label, align?: "left"|"center"|"right", badge?: boolean }], rows: [{ [key]: string|number|boolean|null }], emptyText?, compact? }',
-  '- CodeBlock: { code, language?, title?, copyable? }',
-  '- KeyValueList: { items: [{ label, value: string|number|boolean, tone? }], layout?: "stacked"|"inline" }',
-  '- Divider: { label? }',
-  'Interactive & Forms:',
-  '- Button: { label, variant?: "primary"|"secondary"|"outline"|"ghost"|"danger", size?: "sm"|"md", disabled? } with on: { press: { action, params } }',
-  '- Input: { label?, value?: { "$bindState": "/field" }, placeholder?, helperText?, inputType?: "text"|"number"|"email"|"url"|"time", required?, disabled? }',
-  '- Textarea: { label?, value?: { "$bindState": "/notes" }, placeholder?, helperText?, rows?: 2..10, disabled? }',
-  '- Select: { label?, value?: { "$bindState": "/choice" }, placeholder?, helperText?, options: [{ value, label }], disabled? }',
-  '- Switch: { label, description?, checked?: { "$bindState": "/flag" }, disabled? }',
-  '- CheckboxGroup: { label?, value?: { "$bindState": "/items" }, options: [{ value, label, description? }], disabled? }',
+  'Layout (set children: string[]; props inside "props"): ',
+  '- Card: props { title?, description?, badge?, badgeVariant?, padded? }',
+  '- Stack: props { direction?: "vertical"|"horizontal", gap?: "xs"|"sm"|"md"|"lg", align?: "start"|"center"|"end"|"stretch", justify?: "start"|"center"|"end"|"between", wrap?: boolean }',
+  '- Grid: props { columns?: 1|2|3|4, gap?: "xs"|"sm"|"md"|"lg" }',
+  '- Tabs: props { tabs: [{ id, label, badge? }], value?: { "$bindState": "/tab" }, defaultValue? } (pair panels with visible: { "$state": "/tab", "eq": "tabId" })',
+  'Display (props inside "props"):',
+  '- Heading: props { text, level?: "h2"|"h3"|"h4" }',
+  '- Text: props { content, tone?: "default"|"muted"|"success"|"warning"|"danger", size?: "xs"|"sm"|"base" }',
+  '- Markdown: props { content }',
+  '- Badge: props { text, variant?: "default"|"secondary"|"outline"|"success"|"warning"|"danger" }',
+  '- Metric: props { label, value: string|number, delta?, tone?, hint? }',
+  '- Alert: props { title?, message, tone?: "info"|"success"|"warning"|"danger" }',
+  '- Table: props { columns: [{ key, label, align?: "left"|"center"|"right", badge?: boolean }], rows: [{ [key]: string|number|boolean|null }], emptyText?, compact? }',
+  '- CodeBlock: props { code, language?, title?, copyable? }',
+  '- KeyValueList: props { items: [{ label, value: string|number|boolean, tone? }], layout?: "stacked"|"inline" }',
+  '- Divider: props { label? }',
+  'Interactive & Forms (props inside "props"):',
+  '- Button: props { label, variant?: "primary"|"secondary"|"outline"|"ghost"|"danger", size?: "sm"|"md", disabled? }, on: { press: { action, params } }',
+  '- Input: props { label?, value?: { "$bindState": "/field" }, placeholder?, helperText?, inputType?: "text"|"number"|"email"|"url"|"time", required?, disabled? }',
+  '- Textarea: props { label?, value?: { "$bindState": "/notes" }, placeholder?, helperText?, rows?: 2..10, disabled? }',
+  '- Select: props { label?, value?: { "$bindState": "/choice" }, placeholder?, helperText?, options: [{ value, label }], disabled? }',
+  '- Switch: props { label, description?, checked?: { "$bindState": "/flag" }, disabled? }',
+  '- CheckboxGroup: props { label?, value?: { "$bindState": "/items" }, options: [{ value, label, description? }], disabled? }',
   'Actions:',
   '- send_reply: { message: string, includeState?: boolean }',
   '- copy_text: { text: string, label?: string }',
@@ -43,6 +48,7 @@ export function renderUiToolDescription(): string {
     'Use this when a structured view clearly beats plain Markdown: side-by-side comparisons, KPI/status dashboards, audit reports, or interactive forms/checklists that send structured choices back to chat.',
     'Do NOT use this for simple conversational answers, prose explanations, or plain code snippets (use regular Markdown instead).',
     'Limits: <= 28KB UTF-8, <= 80 elements, max depth 12, acyclic tree. Initialize bound form/tab defaults in spec.state.',
+    SPEC_STRUCTURE_EXAMPLE,
     COMPONENT_SCHEMA_SUMMARY,
   ].join('\n');
 }
