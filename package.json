@@ -24,6 +24,7 @@
     "build": "vite build --config frontend/vite.config.ts",
     "prestart": "npm run build",
     "test:frontend": "node --import tsx scripts/run-frontend-tests.mts",
+    "test:genui": "node --import tsx --test tests/ui-catalog-and-tool.test.ts && node --import tsx scripts/run-frontend-tests.mts frontend/src/features/chat/genui/genui.test.ts frontend/src/features/chat/genui/render-matrix.test.ts",
     "build:markdown": "npm run build --workspace @atelier/markdown",
     "pack:markdown": "mkdir -p .local/packages && npm pack --workspace @atelier/markdown --pack-destination .local/packages",
     "predev": "npm run build:markdown && npm run prepare:preview",

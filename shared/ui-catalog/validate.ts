@@ -56,13 +56,8 @@ function normalizeElement(rawElement: Record<string, unknown>): Record<string, u
     slots = Object.keys(restSlots).length > 0 ? restSlots : undefined;
   }
 
-  if (rawElement.props !== undefined) {
-    let props = rawElement.props;
-    if (isPlainRecord(props) && fallbackChildren && 'children' in props) {
-      const { children: _ignored, ...restProps } = props;
-      props = restProps;
-    }
-    const next: Record<string, unknown> = { ...rawElement, props, children };
+  if (rawElement.props !== undefined && !isPlainRecord(rawElement.props)) {
+    const next: Record<string, unknown> = { ...rawElement, children };
     if (slots === undefined) delete next.slots;
     else next.slots = slots;
     return next;
@@ -73,13 +68,19 @@ function normalizeElement(rawElement: Record<string, unknown>): Record<string, u
   for (const [key, value] of Object.entries(rawElement)) {
     if (key === 'slots') {
       if (slots !== undefined) normalized.slots = slots;
+    } else if (key === 'props') {
+      continue;
     } else if (ELEMENT_META_KEYS.has(key)) {
       normalized[key] = value;
     } else if (!DANGEROUS_ELEMENT_KEYS.has(key)) {
       hoistedProps[key] = value;
     }
   }
-  normalized.props = hoistedProps;
+  const existingProps = isPlainRecord(rawElement.props) ? { ...rawElement.props } : {};
+  if (fallbackChildren && 'children' in existingProps) {
+    delete existingProps.children;
+  }
+  normalized.props = { ...hoistedProps, ...existingProps };
   return normalized;
 }
 
