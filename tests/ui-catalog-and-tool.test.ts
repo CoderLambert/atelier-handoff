@@ -1,7 +1,7 @@
 /**
  * @file 验证共享 UI Catalog 校验、mcp__atelier__render_ui 输出摘要压缩与无项目会话权限边界。
  * @implementation 覆盖白名单组件/动作、环路与体积上限、安全 URL/路径守卫、模型回执瘦身及 workspaceFree 放行。
- * @updated 2026-12-10T08:25:00-08:00
+ * @updated 2026-12-10T08:28:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -827,6 +827,9 @@ test('parsePartialJson repairs truncated strings, unicode escapes, dangling keys
   assert.deepEqual(parsePartialJson('{"items":["a","b",'), { items: ['a', 'b'] });
   assert.deepEqual(parsePartialJson('{"ok":tru'), {});
   assert.deepEqual(parsePartialJson('{"ok":true,"count":12.'), { ok: true });
+  assert.deepEqual(parsePartialJson('{"ok":true,"delta":-12.'), { ok: true });
+  assert.deepEqual(parsePartialJson('{"ok":true,"delta":-12.3e+'), { ok: true });
+  assert.deepEqual(parsePartialJson('{"ok":true,"delta":-12.3}'), { ok: true, delta: -12.3 });
   assert.equal(parsePartialJson(''), undefined);
   assert.equal(parsePartialJson('not-json'), undefined);
 });

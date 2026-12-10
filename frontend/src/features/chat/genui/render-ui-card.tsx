@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息流中原位渲染 mcp__atelier__render_ui 交互式 UI 卡片。
  * @implementation 封装 JSONUIProvider、ref 代理避免 ActionProvider 陈旧闭包、ErrorBoundary 异常隔离、生成中骨架态、校验失败降级及可折叠 JSON Spec 检视器。
- * @updated 2026-12-10T08:24:00-08:00
+ * @updated 2026-12-10T08:28:00-08:00
  */
 import {
   Component,
@@ -265,6 +265,17 @@ export function RenderUiCard({
     () => (isLoading ? parseStreamingRenderUiInput(tool.inputSummary) : undefined),
     [isLoading, tool.inputSummary],
   );
+  const streamingStateKey = streamingPreview?.spec?.state
+    ? JSON.stringify(streamingPreview.spec.state)
+    : '';
+  const streamingStateStore = useMemo(() => {
+    const initial: StateModel = streamingPreview?.spec?.state
+      ? { ...streamingPreview.spec.state }
+      : {};
+    return createStateStore(initial);
+    // Recreate preview store when streaming tool id or streamed state snapshot changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool.id, streamingStateKey]);
   const streamingBridgeValue = useMemo(
     () => ({
       onLinkClick,
@@ -299,7 +310,7 @@ export function RenderUiCard({
               </span>
             </span>
           </div>
-          <div className="genui-surface genui-surface-streaming">
+          <div className="genui-surface genui-surface-streaming" inert>
             <UiCardErrorBoundary
               key={`streaming:${tool.id}`}
               fallbackTitle={t('genui.errorTitle')}
@@ -308,7 +319,7 @@ export function RenderUiCard({
               <UiCardBridgeContext.Provider value={streamingBridgeValue}>
                 <JSONUIProvider
                   registry={atelierUiRegistry}
-                  initialState={streamingPreview.spec.state}
+                  store={streamingStateStore}
                   handlers={noopHandlers}
                 >
                   <Renderer

@@ -1,7 +1,7 @@
 /**
  * @file 容错解析流式传输中的 render_ui 工具参数，生成可渐进渲染的部分 UI Spec。
  * @implementation 零依赖补全未闭合的 JSON 片段，按 Catalog 单组件 Zod Schema 过滤尚未传输完整的叶子节点，裁剪悬空 children 引用并做环路/深度防护。
- * @updated 2026-12-10T08:20:00-08:00
+ * @updated 2026-12-10T08:28:00-08:00
  */
 import { ALLOWED_UI_COMPONENTS, atelierUiCatalog, type AtelierUiSpec } from './catalog.js';
 import {
@@ -83,7 +83,8 @@ function closeTruncatedJson(raw: string): string | undefined {
     const container = stack.at(-1);
 
     // Strip incomplete literal (e.g. `tr`, `fals`, `nul`) or dangling number (`-`, `12.`, `1e+`).
-    const incompleteLiteral = /([,:[\s])(t|tr|tru|f|fa|fal|fals|n|nu|nul|-|\d+\.|\d+[eE][+-]?)$/u;
+    const incompleteLiteral =
+      /([,:[\s])(t|tr|tru|f|fa|fal|fals|n|nu|nul|-|-?\d+\.(?:\d*[eE][+-]?)?|-?\d+[eE][+-]?)$/u;
     if (incompleteLiteral.test(text)) {
       text = text.replace(incompleteLiteral, '$1').trimEnd();
     }
@@ -243,6 +244,15 @@ export function parseStreamingRenderUiInput(
     // Do not hide root during streaming.
     if (id === root) {
       delete normalized.visible;
+    }
+    // Drop incomplete repeat definitions while streaming so the runtime never throws.
+    if (
+      normalized.repeat !== undefined &&
+      (!isPlainRecord(normalized.repeat) ||
+        typeof normalized.repeat.statePath !== 'string' ||
+        !normalized.repeat.statePath.trim())
+    ) {
+      delete normalized.repeat;
     }
 
     const schema = componentSchemas[type]?.props;

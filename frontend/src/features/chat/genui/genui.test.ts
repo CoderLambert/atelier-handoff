@@ -1,7 +1,7 @@
 /**
  * @file 验证前端生成式 UI 的消息流原位混排、白名单动作执行与卡片安全降级渲染。
  * @implementation 覆盖 orderedTranscriptRows 防折叠、actions 校验与状态序列化、以及 RenderUiCard 的运行态/成功态/降级态 SSR 渲染。
- * @updated 2026-12-10T08:25:00-08:00
+ * @updated 2026-12-10T08:28:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -335,6 +335,7 @@ test('RenderUiCard renders progressive streaming preview during running and orde
   );
   assert.ok(streamingHtml.includes('data-genui-streaming="true"'));
   assert.ok(streamingHtml.includes('genui-surface-streaming'));
+  assert.ok(streamingHtml.includes('inert=""'));
   assert.ok(streamingHtml.includes('流式实时数据'));
   assert.ok(streamingHtml.includes('1.2k/s'));
   assert.equal(
