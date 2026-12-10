@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  COMPONENT_SUPPORTED_EVENTS,
   MAX_UI_ELEMENTS,
   parseRenderUiTitleFromInput,
   parseRenderUiToolOutput,
@@ -572,4 +573,124 @@ test('validateUiSpec handles explicit undefined element meta, cleans duplicate p
   });
   assert.equal('on' in (btnNested.props as Record<string, unknown>), false);
   assert.deepEqual(res.actions.sort(), ['copy_text', 'send_reply']);
+});
+
+test('validateUiSpec enforces per-component supported events and normalizes common LLM event aliases', () => {
+  assert.deepEqual(COMPONENT_SUPPORTED_EVENTS.Button, ['press']);
+  assert.deepEqual(COMPONENT_SUPPORTED_EVENTS.Tabs, ['change']);
+  assert.deepEqual(COMPONENT_SUPPORTED_EVENTS.Input, ['change']);
+  assert.deepEqual(COMPONENT_SUPPORTED_EVENTS.Textarea, ['change']);
+  assert.deepEqual(COMPONENT_SUPPORTED_EVENTS.Select, ['change']);
+  assert.deepEqual(COMPONENT_SUPPORTED_EVENTS.Switch, ['change']);
+  assert.deepEqual(COMPONENT_SUPPORTED_EVENTS.CheckboxGroup, ['change']);
+  assert.deepEqual(COMPONENT_SUPPORTED_EVENTS.Card, []);
+  assert.deepEqual(COMPONENT_SUPPORTED_EVENTS.Text, []);
+
+  // Common LLM aliases normalize cleanly to each component's canonical event.
+  const aliased = validateUiSpec({
+    root: 'root',
+    state: { tab: 'a', name: '', choice: 'x', flag: false },
+    elements: {
+      root: { type: 'Stack', props: {}, children: ['tabs', 'inp', 'sel', 'sw', 'btn'] },
+      tabs: {
+        type: 'Tabs',
+        props: { tabs: [{ id: 'a', label: 'A' }], value: { $bindState: '/tab' } },
+        on: { tabChange: { action: 'setState', params: { statePath: '/t', value: true } } },
+      },
+      inp: {
+        type: 'Input',
+        props: { label: '名称', value: { $bindState: '/name' } },
+        on: { input: { action: 'setState', params: { statePath: '/i', value: true } } },
+      },
+      sel: {
+        type: 'Select',
+        props: {
+          label: '选项',
+          value: { $bindState: '/choice' },
+          options: [{ value: 'x', label: 'X' }],
+        },
+        on: { select: { action: 'setState', params: { statePath: '/s', value: true } } },
+      },
+      sw: {
+        type: 'Switch',
+        props: { label: '开关', checked: { $bindState: '/flag' } },
+        on: { toggle: { action: 'setState', params: { statePath: '/w', value: true } } },
+      },
+      btn: {
+        type: 'Button',
+        props: { label: '提交' },
+        on: { submit: { action: 'send_reply', params: { message: 'ok' } } },
+      },
+    },
+  });
+  assert.equal(aliased.ok, true);
+  if (aliased.ok) {
+    for (const id of ['tabs', 'inp', 'sel', 'sw']) {
+      const el = aliased.spec.elements[id] as Record<string, unknown>;
+      assert.ok(
+        el.on && 'change' in (el.on as Record<string, unknown>),
+        `${id} should normalize to on.change`,
+      );
+    }
+    const btn = aliased.spec.elements.btn as Record<string, unknown>;
+    assert.ok(
+      btn.on && 'press' in (btn.on as Record<string, unknown>),
+      'btn should normalize to on.press',
+    );
+  }
+
+  // Unsupported event on interactive component is rejected.
+  const badBtnEvent = validateUiSpec({
+    root: 'btn',
+    elements: {
+      btn: {
+        type: 'Button',
+        props: { label: 'Hover' },
+        on: { hover: { action: 'copy_text', params: { text: 'x' } } },
+      },
+    },
+  });
+  assert.equal(badBtnEvent.ok, false);
+  if (!badBtnEvent.ok) {
+    assert.ok(
+      badBtnEvent.issues.some(
+        (i) => i.path === 'elements.btn.on.hover' && i.message.includes('press'),
+      ),
+    );
+  }
+
+  // Attaching on to a non-interactive display/layout component is rejected.
+  const nonInteractiveOn = validateUiSpec({
+    root: 'card',
+    elements: {
+      card: {
+        type: 'Card',
+        props: { title: '不可点击卡片' },
+        on: { click: { action: 'send_reply', params: { message: 'hi' } } },
+      },
+    },
+  });
+  assert.equal(nonInteractiveOn.ok, false);
+  if (!nonInteractiveOn.ok) {
+    assert.ok(nonInteractiveOn.issues.some((i) => i.path === 'elements.card.on.click'));
+  }
+
+  // Declaring both canonical event and its alias on the same element is rejected.
+  const duplicateAlias = validateUiSpec({
+    root: 'btn',
+    elements: {
+      btn: {
+        type: 'Button',
+        props: { label: '冲突' },
+        on: {
+          press: { action: 'copy_text', params: { text: 'a' } },
+          click: { action: 'copy_text', params: { text: 'b' } },
+        },
+      },
+    },
+  });
+  assert.equal(duplicateAlias.ok, false);
+  if (!duplicateAlias.ok) {
+    assert.ok(duplicateAlias.issues.some((i) => i.path === 'elements.btn.on.click'));
+  }
 });

@@ -1,7 +1,7 @@
 /**
  * @file 校验并解析 Atelier 生成式 UI 的 Spec 与工具输出。
  * @implementation 组合体积上限、节点数上限、有向无环图检测、Catalog Schema 校验、动作白名单与 URL/路径安全核验，同时提供前端工具输出解析函数。
- * @updated 2026-12-10T02:15:00-08:00
+ * @updated 2026-12-10T06:50:00-08:00
  */
 import type { Spec } from '@json-render/core';
 import { z } from 'zod';
@@ -9,6 +9,7 @@ import {
   ALLOWED_UI_ACTIONS,
   ALLOWED_UI_COMPONENTS,
   atelierUiCatalog,
+  COMPONENT_SUPPORTED_EVENTS,
   type AtelierUiSpec,
 } from './catalog.js';
 
@@ -28,6 +29,21 @@ const ELEMENT_META_KEYS = new Set([
 // Element-level meta fields that models sometimes mistakenly nest inside props.
 // json-render only honors them at element level, so they must be hoisted during normalization.
 const HOISTABLE_PROPS_META_KEYS = ['on', 'visible', 'repeat'] as const;
+const EVENT_ALIASES_BY_CANONICAL: Readonly<Record<string, readonly string[]>> = {
+  press: ['click', 'submit'],
+  change: ['input', 'select', 'toggle', 'checkedChange', 'valueChange', 'tabChange'],
+};
+
+function resolveComponentEventName(componentType: string, rawEvent: string): string {
+  const supported = COMPONENT_SUPPORTED_EVENTS[componentType] ?? [];
+  if (supported.includes(rawEvent)) return rawEvent;
+  for (const canonical of supported) {
+    if (EVENT_ALIASES_BY_CANONICAL[canonical]?.includes(rawEvent)) {
+      return canonical;
+    }
+  }
+  return rawEvent;
+}
 
 function extractDefaultSlotChildren(rawElement: Record<string, unknown>): string[] | undefined {
   if (isPlainRecord(rawElement.slots) && rawElement.slots.default !== undefined) {
@@ -94,15 +110,17 @@ function normalizeElement(rawElement: Record<string, unknown>): Record<string, u
       delete existingProps[metaKey];
     }
   }
-  // Normalize Button on.click alias to on.press so LLM React-style event names stay clickable.
-  if (
-    normalized.type === 'Button' &&
-    isPlainRecord(normalized.on) &&
-    normalized.on.press === undefined &&
-    normalized.on.click !== undefined
-  ) {
-    const { click, ...restOn } = normalized.on;
-    normalized.on = { ...restOn, press: click };
+  // Normalize common LLM event aliases (e.g. click/submit -> press, input/toggle/select -> change)
+  // against each component's declared supported events in catalog.ts.
+  if (typeof normalized.type === 'string' && isPlainRecord(normalized.on)) {
+    const nextOn: Record<string, unknown> = {};
+    for (const [rawEvent, binding] of Object.entries(normalized.on)) {
+      const canonical = resolveComponentEventName(normalized.type, rawEvent);
+      if (nextOn[canonical] === undefined) {
+        nextOn[canonical] = binding;
+      }
+    }
+    normalized.on = nextOn;
   }
   normalized.props = { ...hoistedProps, ...existingProps };
   return normalized;
@@ -316,6 +334,36 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
       });
     }
     const effectiveOn = rawElement.on ?? nestedOn;
+    if (typeof type === 'string' && ALLOWED_UI_COMPONENTS.has(type) && isPlainRecord(effectiveOn)) {
+      const supportedEvents = COMPONENT_SUPPORTED_EVENTS[type] ?? [];
+      const seenCanonicalEvents = new Map<string, string>();
+      for (const rawEvent of Object.keys(effectiveOn)) {
+        const canonical = resolveComponentEventName(type, rawEvent);
+        if (supportedEvents.length === 0) {
+          issues.push({
+            path: `elements.${id}.on.${rawEvent}`,
+            message: `组件 "${type}" 不支持交互事件（不能声明 on.${rawEvent}）。`,
+          });
+          continue;
+        }
+        if (!supportedEvents.includes(canonical)) {
+          issues.push({
+            path: `elements.${id}.on.${rawEvent}`,
+            message: `组件 "${type}" 不支持事件 "${rawEvent}"，仅支持：${supportedEvents.join(', ')}。`,
+          });
+          continue;
+        }
+        const previousRaw = seenCanonicalEvents.get(canonical);
+        if (previousRaw !== undefined) {
+          issues.push({
+            path: `elements.${id}.on.${rawEvent}`,
+            message: `事件 "${rawEvent}" 与 "${previousRaw}" 均映射到 "${canonical}"，请仅保留规范事件名 "${canonical}"。`,
+          });
+        } else {
+          seenCanonicalEvents.set(canonical, rawEvent);
+        }
+      }
+    }
     for (const binding of collectActionBindings(effectiveOn)) {
       if (!binding.action || !ALLOWED_UI_ACTIONS.has(binding.action)) {
         issues.push({

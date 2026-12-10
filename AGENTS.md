@@ -19,17 +19,18 @@
 2. **明确本轮范围与验收**：动工前说明用户可执行操作、涉及进程与验收方式；仅提交已验证且属于本任务的改动。
 3. **按改动范围读取领域规则**（支持 `paths` 的 Agent 会按路径自动加载，其他 Agent 与子代理按表手动读取；跨层改动同时遵循所有命中规则）：
 
-| 改动范围 | 先读 |
-|---|---|
-| React 页面、组件、样式、前端库 | [前端](.claude/rules/frontend.md) |
-| 控件、表单、弹窗、业务组件、响应式和无障碍交互 | [组件 UI](.claude/rules/component-ui.md) + [shadcn Skill](.claude/skills/shadcn/SKILL.md)（[固定来源](https://github.com/shadcn-ui/ui/tree/f50887ae68d0fdcbfbe86b57be08af94a4c88a68/skills/shadcn)） |
-| Electron main、preload、原生网页、IPC、发行与安装态 | [桌面端](.claude/rules/desktop.md) + [Electron Skill](.claude/skills/atelier-electron/SKILL.md) |
-| API、SDK、运行时、序列化契约、前端 API 客户端 | [API](.claude/rules/api.md) |
-| SQLite、ORM、查询、事务、迁移及数据边界 | [数据库规则](.claude/rules/database.md) + [ORM 决策](docs/decisions/2026-11-21-orm-architecture.md) |
-| 应用状态、会话、草稿、查询、SSE、取消与恢复 | [状态管理](.claude/rules/state.md) |
-| 用户功能、工具与权限、前端 feature、可复用包 | [功能模块](.claude/rules/features.md) |
-| 新增文件、目录组织、大文件拆分与结构重构 | [目录结构与文件拆分](.claude/rules/repo-structure.md)（全仓常驻） |
-| 路径别名、依赖门禁、前端分包、样式拆分与提交自检 | [Agent 工程开发与防回归规范](docs/agent-engineering-standards.md) |
+| 改动范围                                                              | 先读                                                                                                                                                                                                 |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| React 页面、组件、样式、前端库                                        | [前端](.claude/rules/frontend.md)                                                                                                                                                                    |
+| 控件、表单、弹窗、业务组件、响应式和无障碍交互                        | [组件 UI](.claude/rules/component-ui.md) + [shadcn Skill](.claude/skills/shadcn/SKILL.md)（[固定来源](https://github.com/shadcn-ui/ui/tree/f50887ae68d0fdcbfbe86b57be08af94a4c88a68/skills/shadcn)） |
+| 生成式 UI（`render_ui`、UI Catalog、校验归一化、组件注册、Storybook） | [生成式 UI](.claude/rules/genui.md)                                                                                                                                                                  |
+| Electron main、preload、原生网页、IPC、发行与安装态                   | [桌面端](.claude/rules/desktop.md) + [Electron Skill](.claude/skills/atelier-electron/SKILL.md)                                                                                                      |
+| API、SDK、运行时、序列化契约、前端 API 客户端                         | [API](.claude/rules/api.md)                                                                                                                                                                          |
+| SQLite、ORM、查询、事务、迁移及数据边界                               | [数据库规则](.claude/rules/database.md) + [ORM 决策](docs/decisions/2026-11-21-orm-architecture.md)                                                                                                  |
+| 应用状态、会话、草稿、查询、SSE、取消与恢复                           | [状态管理](.claude/rules/state.md)                                                                                                                                                                   |
+| 用户功能、工具与权限、前端 feature、可复用包                          | [功能模块](.claude/rules/features.md)                                                                                                                                                                |
+| 新增文件、目录组织、大文件拆分与结构重构                              | [目录结构与文件拆分](.claude/rules/repo-structure.md)（全仓常驻）                                                                                                                                    |
+| 路径别名、依赖门禁、前端分包、样式拆分与提交自检                      | [Agent 工程开发与防回归规范](docs/agent-engineering-standards.md)                                                                                                                                    |
 
 ## 语言、架构与质量门槛
 

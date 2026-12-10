@@ -1,7 +1,7 @@
 /**
  * @file 基于 happy-dom + React 19 createRoot 的 genui 全交互组件真实 DOM 事件测试。
  * @implementation 覆盖 Button（含 props.on / on.click 归一化与 4 类动作）、Tabs、Input、Textarea、Select、Switch、CheckboxGroup 的真实点击/输入事件、状态绑定与 on.change 触发链路。
- * @updated 2026-12-10T06:30:00-08:00
+ * @updated 2026-12-10T06:50:00-08:00
  */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -9,7 +9,12 @@ import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { Window } from 'happy-dom';
 import type { ToolCall } from '@shared/types';
-import { RENDER_UI_TOOL_NAME, renderUiToolOutputSchema, validateUiSpec } from '@shared/ui-catalog';
+import {
+  COMPONENT_SUPPORTED_EVENTS,
+  RENDER_UI_TOOL_NAME,
+  renderUiToolOutputSchema,
+  validateUiSpec,
+} from '@shared/ui-catalog';
 import type { RenderUiCardProps } from './render-ui-card';
 
 const at = '2026-12-10T14:30:00.000Z';
@@ -476,6 +481,108 @@ test('Button respects disabled prop transition from true to false via stableHand
       getBtn()?.click();
     });
     assert.deepEqual(replies, ['confirmed']);
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test('interactive test suite covers 100% of event-emitting catalog components and aliased events fire in DOM', async () => {
+  const coveredInteractiveComponents = new Set([
+    'Button',
+    'Tabs',
+    'Input',
+    'Textarea',
+    'Select',
+    'Switch',
+    'CheckboxGroup',
+  ]);
+  const declaredInteractive = Object.entries(COMPONENT_SUPPORTED_EVENTS)
+    .filter(([, events]) => events.length > 0)
+    .map(([name]) => name);
+  for (const name of declaredInteractive) {
+    assert.ok(
+      coveredInteractiveComponents.has(name),
+      `新增交互组件 "${name}" 必须在 interactions.test.ts 中补充真实 DOM 事件测试`,
+    );
+  }
+
+  const replies: string[] = [];
+  const tool = buildValidatedTool(
+    {
+      root: 'root',
+      state: { query: '', enabled: false, inputFired: false, switchFired: false },
+      elements: {
+        root: { type: 'Stack', props: { gap: 'sm' }, children: ['inp', 'sw', 'btn'] },
+        inp: {
+          type: 'Input',
+          props: { label: '关键词', value: { $bindState: '/query' } },
+          on: { input: { action: 'setState', params: { statePath: '/inputFired', value: true } } },
+        },
+        sw: {
+          type: 'Switch',
+          props: { label: '启用缓存', checked: { $bindState: '/enabled' } },
+          on: {
+            toggle: { action: 'setState', params: { statePath: '/switchFired', value: true } },
+          },
+        },
+        btn: {
+          type: 'Button',
+          props: { label: '提交别名表单', variant: 'primary' },
+          on: {
+            submit: { action: 'send_reply', params: { message: 'alias-ok', includeState: true } },
+          },
+        },
+      },
+    },
+    '别名事件测试',
+    'tool-alias-events',
+  );
+
+  const mounted = mountCard({
+    tool,
+    canOpenFile: false,
+    onOutput: () => undefined,
+    onSendUiReply: (text) => {
+      replies.push(text);
+      return true;
+    },
+  });
+
+  try {
+    const inputEl = mounted.container.querySelector(
+      'input[type="text"]',
+    ) as HTMLInputElement | null;
+    assert.ok(inputEl, 'Input should mount');
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        domWindow.HTMLInputElement.prototype,
+        'value',
+      )?.set;
+      setter?.call(inputEl, 'sqlite');
+      inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const switchEl = mounted.container.querySelector('[role="switch"]') as HTMLElement | null;
+    assert.ok(switchEl, 'Switch should mount');
+    await act(async () => {
+      switchEl.click();
+    });
+
+    const submitBtn = Array.from(mounted.container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === '提交别名表单',
+    );
+    assert.ok(submitBtn, 'Submit button should mount');
+    await act(async () => {
+      submitBtn.click();
+    });
+
+    assert.equal(replies.length, 1);
+    const payload = replies[0] ?? '';
+    assert.ok(payload.includes('alias-ok'));
+    assert.ok(payload.includes('"query": "sqlite"'));
+    assert.ok(payload.includes('"enabled": true'));
+    assert.ok(payload.includes('"inputFired": true'));
+    assert.ok(payload.includes('"switchFired": true'));
   } finally {
     await mounted.unmount();
   }

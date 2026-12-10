@@ -1,7 +1,7 @@
 /**
  * @file 定义 Atelier 会话生成式 UI 的统一 Catalog 契约与动作白名单。
  * @implementation 基于 @json-render/core 与 @json-render/react/schema 声明 20 个受控组件及 4 个白名单动作，供服务端校验与前端渲染共用。
- * @updated 2026-12-10T02:15:00-08:00
+ * @updated 2026-12-10T06:50:00-08:00
  */
 import { defineCatalog } from '@json-render/core';
 import { schema } from '@json-render/react/schema';
@@ -66,6 +66,7 @@ export const atelierUiCatalog = defineCatalog(schema, {
         defaultValue: z.string().optional(),
       }),
       slots: ['default'],
+      events: ['change'],
       description:
         'Interactive tab strip. Bind value with { "$bindState": "/activeTab" } so child panels can conditionally show using visible: { "$state": "/activeTab", "eq": "tabId" }.',
     },
@@ -296,6 +297,13 @@ export type AtelierUiCatalog = typeof atelierUiCatalog;
 export type AtelierUiSpec = typeof atelierUiCatalog._specType;
 
 export const ALLOWED_UI_COMPONENTS = new Set<string>(atelierUiCatalog.componentNames);
+export const COMPONENT_SUPPORTED_EVENTS: Readonly<Record<string, readonly string[]>> =
+  Object.fromEntries(
+    Object.entries(atelierUiCatalog.data.components).map(([name, def]) => [
+      name,
+      'events' in def && Array.isArray(def.events) ? [...def.events] : [],
+    ]),
+  );
 export const ALLOWED_UI_ACTIONS = new Set<string>([
   ...atelierUiCatalog.actionNames,
   'setState',

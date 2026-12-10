@@ -1,12 +1,13 @@
 /**
  * @file 统一导出 Atelier 生成式 UI Catalog 契约、校验器与提示词辅助函数。
  * @implementation 保持 shared/ 层纯净，供服务端运行期工具与前端消息渲染共同引用。
- * @updated 2026-12-10T02:15:00-08:00
+ * @updated 2026-12-10T06:50:00-08:00
  */
 export {
   ALLOWED_UI_ACTIONS,
   ALLOWED_UI_COMPONENTS,
   atelierUiCatalog,
+  COMPONENT_SUPPORTED_EVENTS,
   RENDER_UI_SHORT_NAME,
   RENDER_UI_TOOL_NAME,
   type AtelierUiCatalog,
