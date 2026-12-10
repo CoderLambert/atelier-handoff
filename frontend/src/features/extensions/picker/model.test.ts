@@ -1,7 +1,7 @@
 /**
  * @file 验证扩展选择器模型的状态过滤与分组逻辑。
  * @implementation 覆盖扩展搜索、分类筛选与排序行为的单元测试。
- * @updated 2026-11-27T12:20:00-06:00
+ * @updated 2026-12-10T08:42:00-08:00
  */
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
@@ -71,10 +71,21 @@ const draft: Draft = {
 };
 const atEnd = (text: string) => triggerAt(text, text.length, text.length);
 
-test('only standalone slash/hash tokens activate completion', () => {
-  for (const text of ['/', '/rev', 'please /rev', '#docs/read', '#文档.服务/工具', '说明 /代码'])
+test('only leading slash and standalone hash/at tokens activate completion', () => {
+  for (const text of [
+    '/',
+    '/rev',
+    '  /rev',
+    '/代码',
+    '#docs/read',
+    'please #docs',
+    '#文档.服务/工具',
+  ])
     assert.ok(atEnd(text), text);
   for (const text of [
+    'asd /',
+    'please /rev',
+    '说明 /代码',
     'https://example.com/rev',
     '../src/rev',
     '/tmp/file',
@@ -93,11 +104,20 @@ test('only standalone slash/hash tokens activate completion', () => {
 });
 
 test('fenced and inline code remain literal and closing fences restore completion', () => {
-  for (const text of ['```ts\n/rev', '~~~\n/rev', '``\n/rev', '    /rev', '\t/rev', '`code /rev'])
+  for (const text of [
+    '```ts\n#docs',
+    '~~~\n#docs',
+    '``\n#docs',
+    '    #docs',
+    '\t#docs',
+    '`code #docs',
+  ])
     assert.equal(atEnd(text), null, text);
-  assert.ok(atEnd('```ts\n`text\n```\n/rev'));
-  assert.ok(atEnd('~~~\n`\n~~~\n/rev'));
-  assert.ok(atEnd('`code` /rev'));
+  assert.ok(atEnd('```ts\n`text\n```\n#docs'));
+  assert.ok(atEnd('~~~\n`\n~~~\n#docs'));
+  assert.ok(atEnd('`code` #docs'));
+  assert.equal(atEnd('```ts\n`text\n```\n/rev'), null);
+  assert.equal(atEnd('`code` /rev'), null);
   assert.equal(inCode('````\n```\n'), true);
   assert.equal(inCode('````\n````\n'), false);
 });
@@ -122,19 +142,20 @@ test('slash options use authorized preview items while keeping commands at the s
     { ...installed, id: 'auto-only', effective: 'auto', manual: false },
   ]);
   const items = [skill, command, ...preview];
-  const text = 'please /rev';
+  const text = '/rev';
   const token = atEnd(text)!;
   const rows = choices(items, token, text, 'readonly');
   assert.deepEqual(
     rows.map((row) => [row.item.id, row.skillSource]),
     [
+      ['command', undefined],
       ['skill', 'atelier'],
       ['workspace', 'workspace'],
     ],
   );
-  assert.equal(choices(items, atEnd('/rev')!, '/rev', 'readonly').length, 3);
+  assert.equal(atEnd('please /rev'), null);
   assert.deepEqual(choices([skill], token, text, 'readonly'), []);
-  const row = rows[0];
+  const row = rows.find((item) => item.item.id === skill.id);
   assert.ok(row);
   const selected = chooseExtension(
     {
@@ -148,7 +169,7 @@ test('slash options use authorized preview items while keeping commands at the s
     token,
     row,
   );
-  assert.equal(selected.draft.text, 'please ');
+  assert.equal(selected.draft.text, '');
   assert.deepEqual(selected.draft.extensionSelections, [
     { id: skill.id, version: 2 },
     { id: 'workspace', version: 1 },
@@ -195,15 +216,15 @@ test('command choice inserts its name and leaves draft selections and arguments 
 });
 
 test('skill selection removes the whole token and preserves context, attachments and mode', () => {
-  const input = { ...draft, text: 'please /review now' };
-  const token = triggerAt(input.text, 10, 10)!;
+  const input = { ...draft, text: '/review now' };
+  const token = triggerAt(input.text, 4, 4)!;
   const result = chooseExtension(input, token, {
     item: skill,
     label: '/review',
     description: '',
     kind: 'Skills',
   });
-  assert.equal(result.draft.text, 'please  now');
+  assert.equal(result.draft.text, ' now');
   assert.deepEqual(result.draft.extensionSelections, [{ id: skill.id, version: skill.version }]);
   assert.deepEqual(result.draft.contextPaths, ['src']);
   assert.deepEqual(result.draft.attachmentIds, ['file']);

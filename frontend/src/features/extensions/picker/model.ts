@@ -1,7 +1,7 @@
 /**
  * @file 定义扩展和文件补全的候选、键盘动作与草稿替换。
- * @implementation 从光标令牌和有效权限模式选择候选，保留草稿独立保存的运行偏好。
- * @updated 2026-11-27T18:34:46+08:00
+ * @implementation 仅在输入起始位置触发斜杠补全，行中保留 #/@ 补全；从光标令牌和有效权限模式选择候选并保留草稿运行偏好。
+ * @updated 2026-12-10T08:42:00-08:00
  */
 import { getTranslator } from '@/i18n';
 import type { SkillInheritanceItem } from '@shared/extensions/skill-inheritance';
@@ -86,6 +86,7 @@ export function triggerAt(
   if (!/^(?:\/[\p{L}\p{N}_:-]*|#[\p{L}\p{N}_:.-]*(?:\/[\p{L}\p{N}_:.-]*)?|@[^\s@]*)$/u.test(word))
     return null;
   if (!before || inCode(value.slice(0, start))) return null;
+  if (word[0] === '/' && value.slice(0, start).trim()) return null;
   return {
     start,
     end,
