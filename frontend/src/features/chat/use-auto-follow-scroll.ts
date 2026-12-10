@@ -1,7 +1,7 @@
 /**
  * @file 管理对话滚动跟随、离底回底提示与新消息状态。
  * @implementation 结合滚动方向与距底距离避免流式内容撑高时误脱钩；支持离底常驻回底按钮、标记展开暂停跟随以及发送消息后强制回底。
- * @updated 2026-12-09T12:05:00+08:00
+ * @updated 2026-12-10T08:48:00-08:00
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Message } from '@shared/types';
@@ -30,11 +30,14 @@ export function resolveFollowStateOnScroll(
   metrics: ScrollMetrics,
 ): { nearBottom: boolean; awayFromBottom: boolean } {
   const distance = distanceFromBottom(metrics);
+  const scrolledUp = metrics.scrollTop < previousScrollTop - 1;
   if (distance < NEAR_BOTTOM_THRESHOLD) {
+    if (!wasNearBottom && scrolledUp) {
+      return { nearBottom: false, awayFromBottom: false };
+    }
     return { nearBottom: true, awayFromBottom: false };
   }
   // Stay locked when content grows downward faster than follow() runs without user scrolling up.
-  const scrolledUp = metrics.scrollTop < previousScrollTop - 1;
   if (wasNearBottom && !scrolledUp) {
     return { nearBottom: true, awayFromBottom: false };
   }

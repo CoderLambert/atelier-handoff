@@ -1,7 +1,7 @@
 /**
  * @file 提供长会话用户提问目录浮层与上一条/下一条快捷跳转控制。
  * @implementation 仅在会话包含两条及以上用户提问时渲染，支持点击目录或 Alt+↑/↓ 平滑定位到对应用户消息并短暂高亮。
- * @updated 2026-12-09T12:05:00+08:00
+ * @updated 2026-12-10T08:48:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ArrowDown, ChevronDown, ChevronUp, ListTree } from 'lucide-react';
@@ -44,13 +44,15 @@ function findUserMessageElement(container: HTMLElement, messageId: string): HTML
 function findVisibleTurnIndex(container: HTMLElement, ids: readonly string[]): number {
   const viewportRect = container.getBoundingClientRect();
   const threshold = viewportRect.top + Math.min(140, viewportRect.height * 0.25);
+  const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight <= 2;
   let active = 0;
   for (let index = 0; index < ids.length; index += 1) {
     const id = ids[index];
     if (!id) continue;
     const node = findUserMessageElement(container, id);
     if (!node) continue;
-    if (node.getBoundingClientRect().top <= threshold) {
+    const top = node.getBoundingClientRect().top;
+    if (top <= threshold || (atBottom && top < viewportRect.bottom)) {
       active = index;
     } else {
       break;
@@ -69,6 +71,8 @@ export function TurnNavigator({
   const { t } = useUiTranslation('chat');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closingForJump = useRef(false);
   const highlightTimer = useRef<number | undefined>(undefined);
   const highlightedNode = useRef<HTMLElement | null>(null);
 
@@ -97,6 +101,7 @@ export function TurnNavigator({
         20;
       container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
       setActiveIndex(index);
+      closingForJump.current = true;
       setOpen(false);
 
       if (highlightedNode.current) {
@@ -197,6 +202,7 @@ export function TurnNavigator({
         >
           <PopoverTrigger asChild>
             <Button
+              ref={triggerRef}
               type="button"
               variant="ghost"
               size="xs"
@@ -208,7 +214,19 @@ export function TurnNavigator({
               <span className="chat-turn-nav-count">{counterText}</span>
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" sideOffset={6} className="chat-turn-nav-popover">
+          <PopoverContent
+            align="end"
+            sideOffset={6}
+            className="chat-turn-nav-popover"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (closingForJump.current) {
+                closingForJump.current = false;
+              } else {
+                triggerRef.current?.focus({ preventScroll: true });
+              }
+            }}
+          >
             <div className="chat-turn-nav-header">
               <span>{t('conversation.promptOutline')}</span>
               <span className="chat-turn-nav-shortcut">{t('conversation.turnNavShortcut')}</span>

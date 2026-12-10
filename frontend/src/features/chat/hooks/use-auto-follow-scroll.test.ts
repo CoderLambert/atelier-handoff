@@ -1,7 +1,7 @@
 /**
  * @file 验证对话自动滚动 Hook 与会话提问目录模型的边界逻辑。
  * @implementation 覆盖流式内容撑高不脱钩、向上滚动离底提示、新增用户消息回底及提问目录提取与上下跳转索引。
- * @updated 2026-12-09T12:05:00+08:00
+ * @updated 2026-12-10T08:48:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -101,6 +101,16 @@ test('resolveFollowStateOnScroll keeps streaming locked on downward growth and d
       clientHeight: 800,
     }),
     { nearBottom: false, awayFromBottom: true },
+  );
+
+  // Upward programmatic jump leaving bottom stays unlocked while still within 100px of bottom
+  assert.deepEqual(
+    resolveFollowStateOnScroll(false, 1200, {
+      scrollTop: 1180,
+      scrollHeight: 2000,
+      clientHeight: 800,
+    }),
+    { nearBottom: false, awayFromBottom: false },
   );
 
   // User scrolls back within 100px of bottom -> re-locks follow and hides button
