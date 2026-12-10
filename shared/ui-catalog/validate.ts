@@ -25,6 +25,9 @@ const ELEMENT_META_KEYS = new Set([
   'on',
   'repeat',
 ]);
+// Element-level meta fields that models sometimes mistakenly nest inside props.
+// json-render only honors them at element level, so they must be hoisted during normalization.
+const HOISTABLE_PROPS_META_KEYS = ['on', 'visible', 'repeat'] as const;
 
 function extractDefaultSlotChildren(rawElement: Record<string, unknown>): string[] | undefined {
   if (isPlainRecord(rawElement.slots) && rawElement.slots.default !== undefined) {
@@ -79,6 +82,15 @@ function normalizeElement(rawElement: Record<string, unknown>): Record<string, u
   const existingProps = isPlainRecord(rawElement.props) ? { ...rawElement.props } : {};
   if (fallbackChildren && 'children' in existingProps) {
     delete existingProps.children;
+  }
+  // Hoist element-level meta fields accidentally nested inside props so the
+  // json-render runtime (which only reads element.on / element.visible / element.repeat)
+  // actually receives them.
+  for (const metaKey of HOISTABLE_PROPS_META_KEYS) {
+    if (!(metaKey in normalized) && Object.hasOwn(existingProps, metaKey)) {
+      normalized[metaKey] = existingProps[metaKey];
+      delete existingProps[metaKey];
+    }
   }
   normalized.props = { ...hoistedProps, ...existingProps };
   return normalized;
@@ -283,7 +295,16 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
     }
     childGraph.set(id, childIds);
 
-    for (const binding of collectActionBindings(rawElement.on)) {
+    const nestedProps = isPlainRecord(rawElement.props) ? rawElement.props : undefined;
+    const nestedOn = nestedProps?.on;
+    if (rawElement.on !== undefined && nestedOn !== undefined) {
+      issues.push({
+        path: `elements.${id}.on`,
+        message: 'on 事件绑定必须声明在元素级，不能同时在元素级和 props 内重复声明。',
+      });
+    }
+    const effectiveOn = rawElement.on ?? nestedOn;
+    for (const binding of collectActionBindings(effectiveOn)) {
       if (!binding.action || !ALLOWED_UI_ACTIONS.has(binding.action)) {
         issues.push({
           path: `elements.${id}.on.${binding.event}`,
@@ -346,7 +367,11 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
     };
     dfs(root, 1);
     const rootElement = elements[root];
-    if (isPlainRecord(rootElement) && rootElement.visible !== undefined) {
+    const rootVisible = isPlainRecord(rootElement)
+      ? (rootElement.visible ??
+        (isPlainRecord(rootElement.props) ? rootElement.props.visible : undefined))
+      : undefined;
+    if (rootVisible !== undefined) {
       issues.push({
         path: `elements.${root}.visible`,
         message: '根节点不应设置 visible 条件（可能导致整张卡片空白）。',

@@ -384,6 +384,110 @@ test('validateUiSpec normalizes omitted or flattened element props while still e
   assert.equal(invalidHoisted.ok, false);
 });
 
+test('validateUiSpec hoists on/visible meta fields nested inside props so buttons stay clickable', () => {
+  const nestedBindings = validateUiSpec({
+    root: 'root',
+    state: { picks: ['ai-eng'] },
+    elements: {
+      root: { type: 'Stack', props: { direction: 'vertical', gap: 'md' }, children: ['btn'] },
+      btn: {
+        type: 'Button',
+        props: {
+          label: '下载勾选项',
+          on: {
+            press: {
+              action: 'send_reply',
+              params: { message: '我选好了，请下载勾选项', includeState: true },
+            },
+          },
+        },
+      },
+    },
+  });
+  assert.equal(nestedBindings.ok, true);
+  if (nestedBindings.ok) {
+    assert.deepEqual(nestedBindings.actions, ['send_reply']);
+    const btn = nestedBindings.spec.elements.btn as unknown as {
+      on?: unknown;
+      props: Record<string, unknown>;
+    };
+    assert.deepEqual(btn.on, {
+      press: {
+        action: 'send_reply',
+        params: { message: '我选好了，请下载勾选项', includeState: true },
+      },
+    });
+    assert.deepEqual(btn.props, { label: '下载勾选项' });
+  }
+
+  // A disallowed action hidden inside props.on must still be rejected.
+  const nestedIllegal = validateUiSpec({
+    root: 'root',
+    elements: {
+      root: { type: 'Stack', children: ['btn'] },
+      btn: {
+        type: 'Button',
+        props: { label: 'x', on: { press: { action: 'run_shell', params: {} } } },
+      },
+    },
+  });
+  assert.equal(nestedIllegal.ok, false);
+
+  // Declaring on at both element level and inside props is ambiguous and rejected.
+  const duplicateOn = validateUiSpec({
+    root: 'root',
+    elements: {
+      root: { type: 'Stack', children: ['btn'] },
+      btn: {
+        type: 'Button',
+        on: { press: { action: 'copy_text', params: { text: 'a' } } },
+        props: {
+          label: 'x',
+          on: { press: { action: 'send_reply', params: { message: 'b' } } },
+        },
+      },
+    },
+  });
+  assert.equal(duplicateOn.ok, false);
+  if (!duplicateOn.ok) {
+    assert.ok(duplicateOn.issues.some((issue) => issue.path === 'elements.btn.on'));
+  }
+
+  // Historical tool outputs containing props.on are repaired on parse as well.
+  const historical = parseRenderUiToolOutput(
+    JSON.stringify({
+      ok: true,
+      version: 1,
+      title: '历史卡片',
+      elementCount: 2,
+      actions: [],
+      spec: {
+        root: 'root',
+        elements: {
+          root: { type: 'Stack', children: ['btn'] },
+          btn: {
+            type: 'Button',
+            props: {
+              label: '下载',
+              on: { press: { action: 'send_reply', params: { message: 'go' } } },
+            },
+          },
+        },
+      },
+    }),
+  );
+  assert.equal(historical.ok, true);
+  if (historical.ok) {
+    assert.deepEqual(historical.data.actions, ['send_reply']);
+    const btn = historical.data.spec.elements.btn as unknown as {
+      on?: unknown;
+      props: Record<string, unknown>;
+    };
+    assert.deepEqual(btn.on, { press: { action: 'send_reply', params: { message: 'go' } } });
+    assert.deepEqual(btn.props, { label: '下载' });
+  }
+});
+
 test('validateUiSpec hoists slots.default and props.children into children and rejects disconnected root', () => {
   const fromSlot = validateUiSpec({
     root: 'root',
