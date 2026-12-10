@@ -1,0 +1,310 @@
+/**
+ * @file 验证共享 UI Catalog 校验、mcp__atelier__render_ui 输出摘要压缩与无项目会话权限边界。
+ * @implementation 覆盖白名单组件/动作、环路与体积上限、安全 URL/路径守卫、模型回执瘦身及 workspaceFree 放行。
+ * @updated 2026-12-10T02:28:00-08:00
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  MAX_UI_ELEMENTS,
+  parseRenderUiTitleFromInput,
+  parseRenderUiToolOutput,
+  RENDER_UI_TOOL_NAME,
+  validateUiSpec,
+} from '#shared/ui-catalog/index.js';
+import { customOutputSummary } from '#server/infra/tools/output-context.js';
+import { buildRunSdkToolOptions } from '#server/modules/runs/sdk/tool-options.js';
+
+const validDashboardSpec = {
+  root: 'card-root',
+  state: {
+    activeTab: 'overview',
+    scheduleTime: '09:00',
+    notifyOnFail: true,
+    targets: ['typecheck', 'unit'],
+  },
+  elements: {
+    'card-root': {
+      type: 'Card',
+      props: {
+        title: 'MCP 方案对比',
+        description: '基于当前工作台实测兼容性',
+        badge: '推荐 Context7',
+        badgeVariant: 'success',
+      },
+      children: ['kpi-grid', 'tabs-main', 'form-row', 'action-row'],
+    },
+    'kpi-grid': {
+      type: 'Grid',
+      props: { columns: 2, gap: 'sm' },
+      children: ['m1', 'm2'],
+    },
+    m1: {
+      type: 'Metric',
+      props: { label: '首选推荐', value: 'Context7', delta: '直连', tone: 'success' },
+    },
+    m2: {
+      type: 'Metric',
+      props: { label: '接入耗时', value: '< 1 分钟', hint: '支持内联环境变量' },
+    },
+    'tabs-main': {
+      type: 'Tabs',
+      props: {
+        value: { $bindState: '/activeTab' },
+        tabs: [
+          { id: 'overview', label: '核心对比' },
+          { id: 'setup', label: '接入指引' },
+        ],
+      },
+      children: ['cmp-table', 'setup-alert'],
+    },
+    'cmp-table': {
+      type: 'Table',
+      visible: { $state: '/activeTab', eq: 'overview' },
+      props: {
+        columns: [
+          { key: 'name', label: '服务' },
+          { key: 'transport', label: '传输', badge: true },
+        ],
+        rows: [
+          { name: 'Context7', transport: 'stdio' },
+          { name: 'Exa', transport: 'http' },
+        ],
+      },
+    },
+    'setup-alert': {
+      type: 'Alert',
+      visible: { $state: '/activeTab', eq: 'setup' },
+      props: {
+        tone: 'info',
+        title: '内联密钥',
+        message: '可在配置表单直接填入 CONTEXT7_API_KEY。',
+      },
+    },
+    'form-row': {
+      type: 'Stack',
+      props: { direction: 'vertical', gap: 'sm' },
+      children: ['time-input', 'notify-switch', 'checks'],
+    },
+    'time-input': {
+      type: 'Input',
+      props: { label: '巡检时间', value: { $bindState: '/scheduleTime' }, inputType: 'time' },
+    },
+    'notify-switch': {
+      type: 'Switch',
+      props: { label: '失败提醒', checked: { $bindState: '/notifyOnFail' } },
+    },
+    checks: {
+      type: 'CheckboxGroup',
+      props: {
+        label: '检查项',
+        value: { $bindState: '/targets' },
+        options: [
+          { value: 'typecheck', label: 'TypeScript 检查' },
+          { value: 'unit', label: '单元测试' },
+        ],
+      },
+    },
+    'action-row': {
+      type: 'Stack',
+      props: { direction: 'horizontal', gap: 'sm', wrap: true },
+      children: ['btn-send', 'btn-copy', 'btn-url', 'btn-file'],
+    },
+    'btn-send': {
+      type: 'Button',
+      props: { label: '确认配置', variant: 'primary' },
+      on: {
+        press: {
+          action: 'send_reply',
+          params: { message: '请按上述配置创建巡检任务', includeState: true },
+        },
+      },
+    },
+    'btn-copy': {
+      type: 'Button',
+      props: { label: '复制命令', variant: 'outline' },
+      on: {
+        press: {
+          action: 'copy_text',
+          params: { text: 'npx -y @upstash/context7-mcp', label: '安装命令' },
+        },
+      },
+    },
+    'btn-url': {
+      type: 'Button',
+      props: { label: '官方文档', variant: 'ghost' },
+      on: {
+        press: {
+          action: 'open_url',
+          params: { url: 'https://json-render.dev/docs' },
+        },
+      },
+    },
+    'btn-file': {
+      type: 'Button',
+      props: { label: '查看配置', variant: 'ghost' },
+      on: {
+        press: {
+          action: 'open_file',
+          params: { path: 'shared/ui-catalog/catalog.ts' },
+        },
+      },
+    },
+  },
+};
+
+test('validateUiSpec accepts rich valid spec with state bindings and whitelisted actions', () => {
+  const result = validateUiSpec(validDashboardSpec);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.elementCount, 16);
+  assert.deepEqual(
+    result.actions.sort(),
+    ['copy_text', 'open_file', 'open_url', 'send_reply'].sort(),
+  );
+});
+
+test('validateUiSpec rejects unknown component types and non-whitelisted actions', () => {
+  const badComp = validateUiSpec({
+    root: 'x',
+    elements: {
+      x: { type: 'RawHtmlScript', props: { html: '<b>bad</b>' } },
+    },
+  });
+  assert.equal(badComp.ok, false);
+
+  const badAction = validateUiSpec({
+    root: 'b',
+    elements: {
+      b: {
+        type: 'Button',
+        props: { label: 'Run' },
+        on: { press: { action: 'exec_shell', params: { cmd: 'rm -rf /' } } },
+      },
+    },
+  });
+  assert.equal(badAction.ok, false);
+});
+
+test('validateUiSpec blocks unsafe URL protocols, path traversal, cycles, and oversized specs', () => {
+  const badUrl = validateUiSpec({
+    root: 'b',
+    elements: {
+      b: {
+        type: 'Button',
+        props: { label: 'Bad Link' },
+        on: { press: { action: 'open_url', params: { url: 'javascript:void(0)' } } },
+      },
+    },
+  });
+  assert.equal(badUrl.ok, false);
+
+  const badPath = validateUiSpec({
+    root: 'b',
+    elements: {
+      b: {
+        type: 'Button',
+        props: { label: 'Bad Path' },
+        on: { press: { action: 'open_file', params: { path: '../../.env' } } },
+      },
+    },
+  });
+  assert.equal(badPath.ok, false);
+
+  const cycle = validateUiSpec({
+    root: 'a',
+    elements: {
+      a: { type: 'Stack', props: {}, children: ['b'] },
+      b: { type: 'Stack', props: {}, children: ['a'] },
+    },
+  });
+  assert.equal(cycle.ok, false);
+
+  const tooManyElements: Record<string, unknown> = {
+    root: { type: 'Stack', props: {}, children: [] as string[] },
+  };
+  for (let i = 0; i < MAX_UI_ELEMENTS + 2; i++) {
+    tooManyElements[`t${i}`] = { type: 'Text', props: { content: 'x' } };
+  }
+  const overLimit = validateUiSpec({ root: 'root', elements: tooManyElements });
+  assert.equal(overLimit.ok, false);
+});
+
+test('parseRenderUiToolOutput and parseRenderUiTitleFromInput parse valid payloads cleanly', () => {
+  const envelope = JSON.stringify({
+    ok: true,
+    version: 1,
+    title: '巡检报告',
+    elementCount: 16,
+    actions: ['send_reply'],
+    spec: validDashboardSpec,
+  });
+  const parsed = parseRenderUiToolOutput(envelope);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.data.title, '巡检报告');
+    assert.equal(parsed.data.elementCount, 16);
+  }
+  assert.equal(
+    parseRenderUiTitleFromInput('{"title":"正在构建对比卡","spec":{"root":"a"'),
+    '正在构建对比卡',
+  );
+});
+
+test('customOutputSummary compacts render_ui receipt for model context while DB retains full spec', () => {
+  const result = {
+    ok: true,
+    version: 1,
+    title: 'MCP 方案对比',
+    summary: '3 项方案对比与推荐',
+    elementCount: 16,
+    actions: ['send_reply', 'copy_text'],
+    spec: validDashboardSpec,
+  };
+  const raw = JSON.stringify(result);
+  const summary = customOutputSummary(RENDER_UI_TOOL_NAME, 'tool-1', result, raw);
+  assert.ok(summary);
+  assert.ok(summary.length < raw.length);
+  const parsed = JSON.parse(summary);
+  assert.equal(parsed.rendered, true);
+  assert.equal(parsed.title, 'MCP 方案对比');
+  assert.equal(parsed.elementCount, 16);
+  assert.deepEqual(parsed.actions, ['send_reply', 'copy_text']);
+});
+
+test('workspaceFree canUseTool allows render_ui and cross-project schedule list while denying other tools', async () => {
+  const options = buildRunSdkToolOptions({
+    native: false,
+    read: false,
+    workspaceFree: true,
+    delegate: false,
+    exploreTools: [],
+    workerTools: [],
+    skills: [],
+    plugins: [],
+    mcpServers: {},
+    planning: { enabledNativeTools: [], disabledNativeTools: [] },
+  });
+  assert.ok(options.canUseTool);
+  const allowUi = await options.canUseTool(
+    RENDER_UI_TOOL_NAME,
+    { title: 'Test' },
+    {
+      signal: new AbortController().signal,
+      toolUseID: 'u1',
+      requestId: 'req-1',
+    },
+  );
+  assert.equal(allowUi?.behavior, 'allow');
+
+  const denyWrite = await options.canUseTool(
+    'Write',
+    { file_path: 'a.txt' },
+    {
+      signal: new AbortController().signal,
+      toolUseID: 'u2',
+      requestId: 'req-2',
+    },
+  );
+  assert.equal(denyWrite?.behavior, 'deny');
+});

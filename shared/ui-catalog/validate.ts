@@ -1,0 +1,351 @@
+/**
+ * @file 校验并解析 Atelier 生成式 UI 的 Spec 与工具输出。
+ * @implementation 组合体积上限、节点数上限、有向无环图检测、Catalog Schema 校验、动作白名单与 URL/路径安全核验，同时提供前端工具输出解析函数。
+ * @updated 2026-12-10T02:15:00-08:00
+ */
+import type { Spec } from '@json-render/core';
+import { z } from 'zod';
+import {
+  ALLOWED_UI_ACTIONS,
+  ALLOWED_UI_COMPONENTS,
+  atelierUiCatalog,
+  type AtelierUiSpec,
+} from './catalog.js';
+
+export const MAX_UI_SPEC_BYTES = 28 * 1024;
+export const MAX_UI_ELEMENTS = 80;
+export const MAX_UI_TREE_DEPTH = 12;
+
+export interface UiSpecValidationIssue {
+  path: string;
+  message: string;
+}
+
+export type UiSpecValidationResult =
+  | {
+      ok: true;
+      spec: AtelierUiSpec;
+      elementCount: number;
+      actions: string[];
+      byteLength: number;
+    }
+  | {
+      ok: false;
+      issues: UiSpecValidationIssue[];
+    };
+
+export const renderUiToolOutputSchema = z.object({
+  ok: z.literal(true),
+  version: z.literal(1),
+  title: z.string().max(160).optional(),
+  summary: z.string().max(300).optional(),
+  elementCount: z.number().int().min(1).max(MAX_UI_ELEMENTS),
+  actions: z.array(z.string()).max(20),
+  spec: z.unknown(),
+});
+
+export interface ParsedRenderUiOutput {
+  title?: string;
+  summary?: string;
+  spec: AtelierUiSpec;
+  elementCount: number;
+  actions: string[];
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function isSafeHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function isSafeProjectRelativePath(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 500) return false;
+  if (trimmed.startsWith('/') || trimmed.startsWith('\\') || /^[a-zA-Z]:/u.test(trimmed)) {
+    return false;
+  }
+  if (trimmed.includes('\0')) return false;
+  const segments = trimmed.split(/[\\/]+/u);
+  return segments.every((segment) => segment !== '..');
+}
+
+function collectActionBindings(
+  onField: unknown,
+): Array<{ event: string; action?: string; params?: unknown }> {
+  if (!isPlainRecord(onField)) return [];
+  const bindings: Array<{ event: string; action?: string; params?: unknown }> = [];
+  for (const [event, rawBinding] of Object.entries(onField)) {
+    const list = Array.isArray(rawBinding) ? rawBinding : [rawBinding];
+    for (const item of list) {
+      if (isPlainRecord(item)) {
+        bindings.push({
+          event,
+          action: typeof item.action === 'string' ? item.action : undefined,
+          params: item.params,
+        });
+      }
+    }
+  }
+  return bindings;
+}
+
+export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
+  if (!isPlainRecord(rawSpec)) {
+    return { ok: false, issues: [{ path: '$', message: 'spec 必须是 JSON 对象。' }] };
+  }
+
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(rawSpec);
+  } catch {
+    return { ok: false, issues: [{ path: '$', message: 'spec 无法序列化为 JSON。' }] };
+  }
+
+  const byteLength = new TextEncoder().encode(serialized).byteLength;
+  if (byteLength > MAX_UI_SPEC_BYTES) {
+    return {
+      ok: false,
+      issues: [
+        {
+          path: '$',
+          message: `spec 体积超出限制（${byteLength} 字节 > ${MAX_UI_SPEC_BYTES} 字节），请精简数据行数或文案。`,
+        },
+      ],
+    };
+  }
+
+  const root = rawSpec.root;
+  const elements = rawSpec.elements;
+  const issues: UiSpecValidationIssue[] = [];
+
+  if (typeof root !== 'string' || !root.trim()) {
+    issues.push({ path: 'root', message: 'root 必须是非空元素 ID。' });
+  }
+  if (!isPlainRecord(elements)) {
+    issues.push({ path: 'elements', message: 'elements 必须是元素 ID 到元素对象的映射表。' });
+    return { ok: false, issues };
+  }
+
+  const elementEntries = Object.entries(elements);
+  if (elementEntries.length === 0) {
+    issues.push({ path: 'elements', message: 'elements 至少需要包含 1 个元素。' });
+  } else if (elementEntries.length > MAX_UI_ELEMENTS) {
+    issues.push({
+      path: 'elements',
+      message: `元素数量超出限制（${elementEntries.length} > ${MAX_UI_ELEMENTS}）。`,
+    });
+  }
+
+  if (typeof root === 'string' && root && !(root in elements)) {
+    issues.push({ path: 'root', message: `根节点 "${root}" 不存在于 elements 中。` });
+  }
+
+  const usedActions = new Set<string>();
+  const childGraph = new Map<string, string[]>();
+
+  for (const [id, rawElement] of elementEntries) {
+    if (!isPlainRecord(rawElement)) {
+      issues.push({ path: `elements.${id}`, message: '元素定义必须是对象。' });
+      continue;
+    }
+    const type = rawElement.type;
+    if (typeof type !== 'string' || !ALLOWED_UI_COMPONENTS.has(type)) {
+      issues.push({
+        path: `elements.${id}.type`,
+        message: `不支持的组件类型 "${String(type)}"，仅允许 Catalog 白名单组件。`,
+      });
+    }
+
+    const childIds: string[] = [];
+    if (rawElement.children !== undefined) {
+      if (!Array.isArray(rawElement.children)) {
+        issues.push({
+          path: `elements.${id}.children`,
+          message: 'children 必须是字符串 ID 数组。',
+        });
+      } else {
+        for (const childId of rawElement.children) {
+          if (typeof childId !== 'string' || !(childId in elements)) {
+            issues.push({
+              path: `elements.${id}.children`,
+              message: `引用了不存在的子元素 "${String(childId)}"。`,
+            });
+          } else {
+            childIds.push(childId);
+          }
+        }
+      }
+    }
+    if (isPlainRecord(rawElement.slots)) {
+      for (const [slotName, slotValue] of Object.entries(rawElement.slots)) {
+        const slotList = Array.isArray(slotValue) ? slotValue : [slotValue];
+        for (const childId of slotList) {
+          if (typeof childId !== 'string' || !(childId in elements)) {
+            issues.push({
+              path: `elements.${id}.slots.${slotName}`,
+              message: `插槽引用了不存在的子元素 "${String(childId)}"。`,
+            });
+          } else {
+            childIds.push(childId);
+          }
+        }
+      }
+    }
+    childGraph.set(id, childIds);
+
+    for (const binding of collectActionBindings(rawElement.on)) {
+      if (!binding.action || !ALLOWED_UI_ACTIONS.has(binding.action)) {
+        issues.push({
+          path: `elements.${id}.on.${binding.event}`,
+          message: `不支持的动作 "${String(binding.action)}"，仅允许白名单动作。`,
+        });
+        continue;
+      }
+      usedActions.add(binding.action);
+      if (
+        binding.action === 'open_url' &&
+        isPlainRecord(binding.params) &&
+        typeof binding.params.url === 'string' &&
+        !isSafeHttpUrl(binding.params.url)
+      ) {
+        issues.push({
+          path: `elements.${id}.on.${binding.event}.params.url`,
+          message: 'open_url 仅允许 http 或 https 链接。',
+        });
+      }
+      if (
+        binding.action === 'open_file' &&
+        isPlainRecord(binding.params) &&
+        typeof binding.params.path === 'string' &&
+        !isSafeProjectRelativePath(binding.params.path)
+      ) {
+        issues.push({
+          path: `elements.${id}.on.${binding.event}.params.path`,
+          message: 'open_file 仅允许项目内安全的相对路径（禁止绝对路径或 .. 越级）。',
+        });
+      }
+    }
+  }
+
+  // DFS cycle and max-depth validation from root.
+  if (typeof root === 'string' && root in elements) {
+    const visiting = new Set<string>();
+    const visited = new Set<string>();
+    const dfs = (nodeId: string, depth: number) => {
+      if (depth > MAX_UI_TREE_DEPTH) {
+        issues.push({
+          path: `elements.${nodeId}`,
+          message: `UI 树嵌套深度超出限制（最大 ${MAX_UI_TREE_DEPTH} 层）。`,
+        });
+        return;
+      }
+      if (visiting.has(nodeId)) {
+        issues.push({
+          path: `elements.${nodeId}`,
+          message: `检测到循环引用（节点 "${nodeId}"）。`,
+        });
+        return;
+      }
+      if (visited.has(nodeId)) return;
+      visiting.add(nodeId);
+      for (const next of childGraph.get(nodeId) ?? []) {
+        dfs(next, depth + 1);
+      }
+      visiting.delete(nodeId);
+      visited.add(nodeId);
+    };
+    dfs(root, 1);
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, issues };
+  }
+
+  const normalizedElements: Record<string, Record<string, unknown>> = {};
+  for (const [id, rawElement] of elementEntries) {
+    if (isPlainRecord(rawElement)) {
+      normalizedElements[id] =
+        rawElement.children === undefined ? { ...rawElement, children: [] } : rawElement;
+    }
+  }
+  const normalizedSpec = { ...rawSpec, elements: normalizedElements };
+  const catalogResult = atelierUiCatalog.validate(normalizedSpec);
+  if (!catalogResult.success || !catalogResult.data) {
+    const zodIssues = catalogResult.error?.issues?.map((issue) => ({
+      path: issue.path.join('.') || '$',
+      message: issue.message,
+    })) ?? [{ path: '$', message: 'spec 未通过 Catalog Schema 校验。' }];
+    return { ok: false, issues: zodIssues };
+  }
+
+  return {
+    ok: true,
+    spec: catalogResult.data,
+    elementCount: elementEntries.length,
+    actions: [...usedActions],
+    byteLength,
+  };
+}
+
+export function parseRenderUiToolOutput(
+  output: string,
+): { ok: true; data: ParsedRenderUiOutput } | { ok: false; error: string } {
+  if (!output.trim()) {
+    return { ok: false, error: '工具输出为空。' };
+  }
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(output);
+  } catch {
+    return { ok: false, error: '工具输出不是有效的 JSON。' };
+  }
+
+  const envelope = renderUiToolOutputSchema.safeParse(parsedJson);
+  if (!envelope.success) {
+    return { ok: false, error: 'UI 渲染结果格式不匹配。' };
+  }
+
+  const validated = validateUiSpec(envelope.data.spec);
+  if (!validated.ok) {
+    return {
+      ok: false,
+      error: validated.issues.map((item) => `${item.path}: ${item.message}`).join('；'),
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      title: envelope.data.title,
+      summary: envelope.data.summary,
+      spec: validated.spec,
+      elementCount: validated.elementCount,
+      actions: validated.actions,
+    },
+  };
+}
+
+export function parseRenderUiTitleFromInput(inputSummary: string): string | undefined {
+  if (!inputSummary.trim()) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(inputSummary);
+    if (isPlainRecord(parsed) && typeof parsed.title === 'string' && parsed.title.trim()) {
+      return parsed.title.trim();
+    }
+  } catch {
+    const match = /"title"\s*:\s*"([^"\\]{1,120})"/u.exec(inputSummary);
+    if (match?.[1]?.trim()) return match[1].trim();
+  }
+  return undefined;
+}
+
+export function asRenderableSpec(spec: AtelierUiSpec): Spec {
+  return spec as unknown as Spec;
+}

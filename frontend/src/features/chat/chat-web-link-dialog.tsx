@@ -26,7 +26,7 @@ export function ChatWebLinkDialog({
   onClose,
 }: {
   url: string;
-  trigger: HTMLAnchorElement;
+  trigger?: HTMLElement;
   onOpenLink: ChatLinkOpener;
   onClose: () => void;
 }) {
@@ -80,7 +80,7 @@ export function ChatWebLinkDialog({
         className="flex flex-col gap-4"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (trigger.isConnected) trigger.focus({ preventScroll: true });
+          if (trigger?.isConnected) trigger.focus({ preventScroll: true });
         }}
       >
         <DialogHeader>

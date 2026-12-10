@@ -14,6 +14,7 @@ import { registerBuiltinTools, registerWeatherAndCommand } from './builtin-tools
 import { registerExtensionTools, registerSkillBindings } from './extension-tools.js';
 import { registerScheduleTools } from './schedule-tools.js';
 import { registerTicketTools } from './ticket-tools.js';
+import { registerUiTools } from './ui-tools.js';
 import { registerWorkbenchActionTools } from './workbench-action-tools.js';
 import { registerWorkspaceFreeTools } from './workspace-free-tools.js';
 import { CONTROLLED_MCP_TOOL_TIMEOUT_MS } from '../execution-policy.js';
@@ -143,8 +144,10 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
     return { mcpTools, mcpServers: {}, bindingGuidance: [], mcpInputs };
   }
   if (isWorkspaceFreeScope(runScope)) {
-    if (workspaceFreeToolPolicy(host.run) === 'cross_project_readonly')
+    if (workspaceFreeToolPolicy(host.run) === 'cross_project_readonly') {
       registerWorkspaceFreeTools(host, registration);
+      registerUiTools(host, registration);
+    }
     keepMcpInputs(mcpInputs, mcpTools, 'atelier');
     return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance: [], mcpInputs };
   }
@@ -167,6 +170,7 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   registerExtensionTools(mcpExecution, registration);
   registerScheduleTools(host, registration);
   registerTicketTools(host, registration);
+  registerUiTools(host, registration);
   registerWorkbenchActionTools(host, registration);
   return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance, mcpInputs };
 }

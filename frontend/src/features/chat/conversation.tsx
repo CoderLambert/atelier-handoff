@@ -3,16 +3,7 @@
  * @implementation 分派记忆化轮次并管理滚动与消息操作，在所属运行尾部接入方案评审和预览。
  * @updated 2026-12-09T12:05:00+08:00
  */
-import {
-  Fragment,
-  memo,
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent,
-} from 'react';
+import { Fragment, memo, useCallback, useMemo, useState, type MouseEvent } from 'react';
 import { Sparkles } from 'lucide-react';
 import type { Permission, ToolCall } from '@shared/types';
 import type { Snapshot } from '@/api/types';
@@ -20,17 +11,12 @@ import { RunInspectorDialogs } from '@features/inspector';
 import { useUiTranslation } from '@/i18n';
 import { ChatWebLinkDialog, type ChatLinkOpener } from './chat-web-link-dialog';
 import { formatMessageTime } from './transcript/turn-parts';
-import {
-  buildConversationTurns,
-  isActive,
-  recoverable,
-  type TurnActions,
-  type TurnState,
-} from './transcript/turns';
+import { buildConversationTurns, isActive, recoverable, type TurnState } from './transcript/turns';
 import { LegacyMessageTurn } from './transcript/legacy-message-turn';
 import { Markdown } from './markdown';
 import type { MessageDraftAction } from './messages/actions';
 import { OrderedRun } from './transcript/ordered-run';
+import { useTurnActions } from './transcript/use-turn-actions';
 import { ScrollToBottomButton, TurnNavigator } from './transcript/turn-navigator';
 import type { OpenPlanPreview } from './plan/preview-target';
 import { RunPlanReviews } from './run/plan-reviews';
@@ -45,6 +31,9 @@ interface ConversationProps {
   onTrace: (id: string) => void;
   onOpenSchedule?: (taskId: string) => void;
   onOpenLink?: ChatLinkOpener;
+  onSendUiReply?: (text: string) => boolean | void;
+  onOpenUiFile?: (path: string) => boolean | void;
+  canOpenUiFile?: boolean;
   onEditMessage?: MessageDraftAction;
   onQuoteMessage?: MessageDraftAction;
   onQuoteSelection?: QuoteSelectionAction;
@@ -59,54 +48,6 @@ interface ConversationProps {
   planBlocked?: boolean;
   onOpenPlan?: OpenPlanPreview;
   scrollToBottomRequest?: number;
-}
-
-function useTurnActions(
-  props: ConversationProps,
-  onPermission: TurnActions['onPermission'],
-  onOutput: TurnActions['onOutput'],
-  chooseWebLink: NonNullable<TurnActions['onLinkClick']>,
-): TurnActions {
-  // Parent handlers can close over the latest snapshot, especially the rewind head check.
-  // Read the committed handlers at click time while exposing their availability as props.
-  const current = useRef(props);
-  useLayoutEffect(() => {
-    current.current = props;
-  }, [props]);
-  const canEdit = Boolean(props.onEditMessage);
-  const canQuote = Boolean(props.onQuoteMessage);
-  const canFork = Boolean(props.onForkMessage);
-  const canStartSideChat = Boolean(props.onStartSideChat);
-  const canRewind = Boolean(props.onRewindMessage);
-  const canOpenLink = Boolean(props.onOpenLink);
-  return useMemo<TurnActions>(
-    () => ({
-      onRetry: (id) => current.current.onRetry(id),
-      onTrace: (id) => current.current.onTrace(id),
-      onOpenSchedule: (taskId) => current.current.onOpenSchedule?.(taskId),
-      onEditMessage: canEdit ? (...args) => current.current.onEditMessage?.(...args) : undefined,
-      onQuoteMessage: canQuote ? (...args) => current.current.onQuoteMessage?.(...args) : undefined,
-      onStartSideChat: canStartSideChat ? (id) => current.current.onStartSideChat?.(id) : undefined,
-      onForkMessage: canFork ? (id) => current.current.onForkMessage?.(id) : undefined,
-      onRewindMessage: canRewind
-        ? (...args) => current.current.onRewindMessage?.(...args)
-        : undefined,
-      onLinkClick: canOpenLink ? chooseWebLink : undefined,
-      onPermission,
-      onOutput,
-    }),
-    [
-      canEdit,
-      canQuote,
-      canFork,
-      canStartSideChat,
-      canRewind,
-      canOpenLink,
-      chooseWebLink,
-      onPermission,
-      onOutput,
-    ],
-  );
 }
 
 export const Conversation = memo(function Conversation(props: ConversationProps) {
@@ -134,13 +75,16 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
   });
   const [permissionId, setPermissionId] = useState<string>();
   const [outputToolId, setOutputToolId] = useState<string>();
-  const [webLink, setWebLink] = useState<{ url: string; trigger: HTMLAnchorElement }>();
+  const [webLink, setWebLink] = useState<{ url: string; trigger?: HTMLAnchorElement }>();
   const onPermission = useCallback((permission: Permission) => setPermissionId(permission.id), []);
   const onOutput = useCallback((tool: ToolCall) => setOutputToolId(tool.id), []);
   const chooseWebLink = useCallback((url: string, event: MouseEvent<HTMLAnchorElement>) => {
     setWebLink({ url, trigger: event.currentTarget });
   }, []);
-  const actions = useTurnActions(props, onPermission, onOutput, chooseWebLink);
+  const openUiUrl = useCallback((url: string) => {
+    setWebLink({ url });
+  }, []);
+  const actions = useTurnActions(props, onPermission, onOutput, chooseWebLink, openUiUrl);
   const {
     session,
     inheritedMessages,
@@ -182,6 +126,7 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
     archived,
     forkingMessageId,
     rewindDisabledReason,
+    canOpenUiFile: props.canOpenUiFile ?? true,
     actions,
     messageTime,
   };

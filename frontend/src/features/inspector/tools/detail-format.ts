@@ -171,7 +171,18 @@ export function toolInputView(tool: ToolCall): ToolInputView {
   const target =
     command ??
     (input
-      ? ['file_path', 'path', 'url', 'query', 'pattern', 'skill', 'name', 'description', 'reason']
+      ? [
+          'title',
+          'file_path',
+          'path',
+          'url',
+          'query',
+          'pattern',
+          'skill',
+          'name',
+          'description',
+          'reason',
+        ]
           .map((key) => nonempty(input[key]))
           .find(Boolean)
       : undefined) ??

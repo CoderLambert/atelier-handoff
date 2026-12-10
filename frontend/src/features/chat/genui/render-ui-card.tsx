@@ -1,0 +1,319 @@
+/**
+ * @file 在会话消息流中原位渲染 mcp__atelier__render_ui 交互式 UI 卡片。
+ * @implementation 封装 JSONUIProvider、状态快照同步、ErrorBoundary 异常隔离、生成中骨架态、校验失败降级及可折叠 JSON Spec 检视器。
+ * @updated 2026-12-10T02:22:00-08:00
+ */
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ErrorInfo,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import { AlertCircle, Check, Code2, Copy, Loader2, Sparkles } from 'lucide-react';
+import { createStateStore, JSONUIProvider, Renderer, type StateModel } from '@json-render/react';
+import type { ToolCall } from '@shared/types';
+import {
+  asRenderableSpec,
+  parseRenderUiTitleFromInput,
+  parseRenderUiToolOutput,
+} from '@shared/ui-catalog';
+import { Button } from '@components/ui/button';
+import { cn } from '@components/ui/utils';
+import { useUiTranslation } from '@/i18n';
+import { writeClipboardText } from '@/utils/clipboard';
+import { createUiActionHandlers, type UiActionNotice } from './actions';
+import { atelierUiRegistry, UiCardBridgeContext } from './registry';
+
+interface UiCardErrorBoundaryProps {
+  fallbackTitle: string;
+  fallbackMessage: string;
+  children: ReactNode;
+}
+
+interface UiCardErrorBoundaryState {
+  hasError: boolean;
+}
+
+class UiCardErrorBoundary extends Component<UiCardErrorBoundaryProps, UiCardErrorBoundaryState> {
+  override state: UiCardErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): UiCardErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  override componentDidCatch(_error: Error, _info: ErrorInfo) {
+    // Error is safely isolated to this card; transcript remains usable.
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div className="genui-alert genui-alert-danger" role="alert">
+          <AlertCircle className="genui-alert-icon" aria-hidden="true" />
+          <div className="genui-alert-body">
+            <div className="genui-alert-title">{this.props.fallbackTitle}</div>
+            <p className="genui-alert-message">{this.props.fallbackMessage}</p>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export interface RenderUiCardProps {
+  tool: ToolCall;
+  disabled?: boolean;
+  canOpenFile?: boolean;
+  onOutput: (tool: ToolCall) => void;
+  onLinkClick?: (url: string, event: MouseEvent<HTMLAnchorElement>) => void;
+  onSendUiReply?: (text: string) => boolean | void;
+  onOpenUiFile?: (path: string) => boolean | void;
+  onOpenUiUrl?: (url: string) => void;
+}
+
+export function RenderUiCard({
+  tool,
+  disabled = false,
+  canOpenFile = true,
+  onOutput,
+  onLinkClick,
+  onSendUiReply,
+  onOpenUiFile,
+  onOpenUiUrl,
+}: RenderUiCardProps) {
+  const { t } = useUiTranslation('chat');
+  const [showSpec, setShowSpec] = useState(false);
+  const [copiedSpec, setCopiedSpec] = useState(false);
+  const [notice, setNotice] = useState<UiActionNotice | null>(null);
+  const noticeTimer = useRef<number | null>(null);
+
+  const pushNotice = useCallback((next: UiActionNotice) => {
+    setNotice(next);
+    if (noticeTimer.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(noticeTimer.current);
+    }
+    if (typeof window !== 'undefined') {
+      noticeTimer.current = window.setTimeout(() => {
+        setNotice(null);
+        noticeTimer.current = null;
+      }, 2800);
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (noticeTimer.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(noticeTimer.current);
+      }
+    },
+    [],
+  );
+
+  const parsed = useMemo(
+    () => (tool.status === 'succeeded' ? parseRenderUiToolOutput(tool.output) : null),
+    [tool.output, tool.status],
+  );
+
+  const initialStateKey = parsed?.ok ? JSON.stringify(parsed.data.spec.state ?? {}) : '';
+  const stateStore = useMemo(() => {
+    const initial: StateModel =
+      parsed?.ok && parsed.data.spec.state ? { ...parsed.data.spec.state } : {};
+    return createStateStore(initial);
+    // Recreate store only when the tool id or spec initial state changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool.id, initialStateKey]);
+
+  const handlers = useMemo(
+    () =>
+      createUiActionHandlers({
+        disabled,
+        canOpenFile,
+        getState: () => stateStore.getSnapshot(),
+        onSendReply: onSendUiReply,
+        onOpenUrl: onOpenUiUrl,
+        onOpenFile: onOpenUiFile,
+        onCopyText: async (text) => {
+          try {
+            await writeClipboardText(text);
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        onNotify: pushNotice,
+        labels: {
+          replySent: t('genui.notice.replySent'),
+          replyUnavailable: t('genui.notice.replyUnavailable'),
+          copied: t('genui.notice.copied'),
+          copyFailed: t('genui.notice.copyFailed'),
+          invalidUrl: t('genui.notice.invalidUrl'),
+          urlOpened: t('genui.notice.urlOpened'),
+          filePathCopied: t('genui.notice.filePathCopied'),
+          fileUnavailable: t('genui.notice.fileUnavailable'),
+          invalidFilePath: t('genui.notice.invalidFilePath'),
+        },
+      }),
+    [canOpenFile, disabled, onOpenUiFile, onOpenUiUrl, onSendUiReply, pushNotice, stateStore, t],
+  );
+
+  const bridgeValue = useMemo(() => ({ onLinkClick, disabled }), [disabled, onLinkClick]);
+
+  if (tool.status === 'running' || tool.status === 'awaiting_permission') {
+    const pendingTitle = parseRenderUiTitleFromInput(tool.inputSummary);
+    return (
+      <section
+        className="genui-frame is-loading"
+        data-transcript-kind="ui"
+        data-transcript-order={tool.transcriptOrder}
+        data-run-id={tool.runId}
+        data-tool-id={tool.id}
+        aria-busy="true"
+      >
+        <div className="genui-chrome">
+          <span className="genui-chrome-badge">
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            <span>
+              {pendingTitle ? `${t('genui.rendering')} · ${pendingTitle}` : t('genui.rendering')}
+            </span>
+          </span>
+        </div>
+        <div className="genui-skeleton" aria-hidden="true">
+          <div className="genui-skeleton-line w-1/3" />
+          <div className="genui-skeleton-grid">
+            <div className="genui-skeleton-box" />
+            <div className="genui-skeleton-box" />
+            <div className="genui-skeleton-box" />
+          </div>
+          <div className="genui-skeleton-line w-full" />
+        </div>
+      </section>
+    );
+  }
+
+  if (tool.status !== 'succeeded' || !parsed || !parsed.ok) {
+    const errorMessage =
+      tool.status !== 'succeeded'
+        ? tool.output.trim() || t('genui.failedFallback')
+        : parsed && !parsed.ok
+          ? parsed.error
+          : t('genui.failedFallback');
+    return (
+      <section
+        className="genui-frame is-error"
+        data-transcript-kind="ui"
+        data-transcript-order={tool.transcriptOrder}
+        data-run-id={tool.runId}
+        data-tool-id={tool.id}
+      >
+        <div className="genui-alert genui-alert-danger" role="alert">
+          <AlertCircle className="genui-alert-icon" aria-hidden="true" />
+          <div className="genui-alert-body">
+            <div className="genui-alert-title">{t('genui.errorTitle')}</div>
+            <p className="genui-alert-message">{errorMessage}</p>
+          </div>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onOutput(tool)}>
+            {t('genui.viewOutput')}
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
+  const { data } = parsed;
+  const formattedSpec = showSpec ? JSON.stringify(data.spec, null, 2) : '';
+
+  return (
+    <section
+      className="genui-frame"
+      data-transcript-kind="ui"
+      data-transcript-order={tool.transcriptOrder}
+      data-run-id={tool.runId}
+      data-tool-id={tool.id}
+      aria-label={data.title ?? t('genui.cardLabel')}
+    >
+      <div className="genui-chrome">
+        <span className="genui-chrome-badge">
+          <Sparkles className="size-3.5" aria-hidden="true" />
+          <span>{data.title ?? t('genui.cardLabel')}</span>
+          <span className="genui-chrome-meta">
+            · {t('genui.elementCount', { count: data.elementCount })}
+          </span>
+        </span>
+        <div className="genui-chrome-actions">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            data-preserve-scroll
+            aria-expanded={showSpec}
+            onClick={() => setShowSpec((prev) => !prev)}
+          >
+            <Code2 className="size-3.5" aria-hidden="true" />
+            <span>{showSpec ? t('genui.hideSpec') : t('genui.inspectSpec')}</span>
+          </Button>
+        </div>
+      </div>
+
+      <UiCardErrorBoundary
+        fallbackTitle={t('genui.errorTitle')}
+        fallbackMessage={t('genui.renderCrash')}
+      >
+        <UiCardBridgeContext.Provider value={bridgeValue}>
+          <JSONUIProvider registry={atelierUiRegistry} store={stateStore} handlers={handlers}>
+            <div className="genui-surface">
+              <Renderer spec={asRenderableSpec(data.spec)} registry={atelierUiRegistry} />
+            </div>
+          </JSONUIProvider>
+        </UiCardBridgeContext.Provider>
+      </UiCardErrorBoundary>
+
+      {notice ? (
+        <div
+          className={cn('genui-toast', `genui-toast-${notice.tone}`)}
+          role="status"
+          aria-live="polite"
+        >
+          {notice.message}
+        </div>
+      ) : null}
+
+      {showSpec ? (
+        <div className="genui-spec-drawer">
+          <div className="genui-spec-drawer-head">
+            <span>{t('genui.specTitle')}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                void writeClipboardText(formattedSpec).then(
+                  () => {
+                    setCopiedSpec(true);
+                    window.setTimeout(() => setCopiedSpec(false), 1600);
+                  },
+                  () => undefined,
+                );
+              }}
+            >
+              {copiedSpec ? (
+                <Check className="size-3.5" aria-hidden="true" />
+              ) : (
+                <Copy className="size-3.5" aria-hidden="true" />
+              )}
+              <span>{copiedSpec ? t('genui.copiedSpec') : t('genui.copySpec')}</span>
+            </Button>
+          </div>
+          <pre className="genui-spec-pre">
+            <code>{formattedSpec}</code>
+          </pre>
+        </div>
+      ) : null}
+    </section>
+  );
+}

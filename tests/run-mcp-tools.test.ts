@@ -220,6 +220,7 @@ test('registration preserves ordering, descriptors and ticket rejection, and ski
       'delete_file',
       'weather_lookup',
       'external_0_1',
+      'render_ui',
       'open_git_ai_commit',
       'open_workbench_panel',
     ],

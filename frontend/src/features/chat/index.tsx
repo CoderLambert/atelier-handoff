@@ -59,6 +59,7 @@ export interface ChatProps {
   onRewindMessage?: (messageId: string, expectedHeadId: string) => Promise<void>;
   forkingMessageId?: string;
   onOpenLink?: ChatLinkOpener;
+  onOpenFile?: (path: string) => void;
   submitting: boolean;
 }
 
@@ -170,6 +171,32 @@ function SessionChat(props: ChatProps) {
     getDraft,
   });
 
+  const sendUiReply = useCallback(
+    (text: string) => {
+      if (draftDisabled) return false;
+      if (text.length > composerTextLimit) {
+        setActionError('draft.tooLong');
+        return false;
+      }
+      onDraftChange((previous) => ({ ...previous, text, composerReferences: undefined }));
+      setActionError(undefined);
+      window.setTimeout(() => {
+        void props.onSend();
+      }, 0);
+      return true;
+    },
+    [draftDisabled, onDraftChange, props],
+  );
+
+  const openUiFile = useCallback(
+    (path: string) => {
+      if (!props.onOpenFile) return false;
+      props.onOpenFile(path);
+      return true;
+    },
+    [props],
+  );
+
   const replaceText = useCallback(
     (text: string) => {
       if (draftDisabled) return false;
@@ -280,6 +307,9 @@ function SessionChat(props: ChatProps) {
         onTrace={onTrace}
         onOpenSchedule={onOpenSchedule}
         onOpenLink={onOpenLink}
+        onSendUiReply={sendUiReply}
+        onOpenUiFile={props.onOpenFile ? openUiFile : undefined}
+        canOpenUiFile={directoryAvailable}
         onEditMessage={editMessage}
         onQuoteMessage={quoteReply}
         onQuoteSelection={props.sideChatMode ? props.onQuoteToParent : quoteSelection}

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { openReadOnlySync } from '#server/infra/platform/fs-safe.js';
 import { resolveBashExecutable } from '#server/infra/platform/shell.js';
+import { renderUiSystemGuidance } from '#shared/ui-catalog/index.js';
 import { clarificationGuidance } from '#server/modules/runs/acceptance/stop.js';
 import {
   createProjectRuleInjector,
@@ -68,7 +69,13 @@ export function controlledPresetSystemPrompt(opts: {
     type: 'preset',
     preset: 'claude_code',
     snapshot: false,
-    append: [controlledAppend, toolRoundTripGuidance, clarificationGuidance, opts.planGuidance]
+    append: [
+      controlledAppend,
+      toolRoundTripGuidance,
+      clarificationGuidance,
+      renderUiSystemGuidance(),
+      opts.planGuidance,
+    ]
       .filter(Boolean)
       .join('\n\n'),
   };

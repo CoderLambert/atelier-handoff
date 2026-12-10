@@ -4,6 +4,7 @@
  * @updated 2026-11-22T20:41:54+08:00
  */
 import type { ToolCall } from '#shared/types.js';
+import { RENDER_UI_TOOL_NAME } from '#shared/ui-catalog/index.js';
 
 export const inlineOutputLimit = 6000;
 export const readOutputName = 'mcp__atelier__read_tool_output';
@@ -86,6 +87,18 @@ export function canReadToolOutput(
 }
 
 export function customOutputSummary(name: string, id: string, result: unknown, raw: string) {
+  if (name === RENDER_UI_TOOL_NAME) {
+    const receipt = record(result);
+    if (receipt && receipt.ok === true) {
+      return JSON.stringify({
+        rendered: true,
+        title: typeof receipt.title === 'string' ? receipt.title : undefined,
+        summary: typeof receipt.summary === 'string' ? receipt.summary : undefined,
+        elementCount: typeof receipt.elementCount === 'number' ? receipt.elementCount : undefined,
+        actions: Array.isArray(receipt.actions) ? receipt.actions : [],
+      });
+    }
+  }
   if (raw.length <= inlineOutputLimit || name === readOutputName) return;
   const receipt = record(result);
   if (name === 'mcp__atelier__run_command' && receipt && typeof receipt.output === 'string') {

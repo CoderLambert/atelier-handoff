@@ -20,6 +20,7 @@ import {
 import { CompactRunRow } from './compact-run';
 import { ChatApproval, MessageFooter, RunEndSummary, UserMessageBubble } from './turn-parts';
 import { areOrderedTurnPropsEqual, isActive, type OrderedTurnProps } from './turns';
+import { RenderUiCard } from '../genui';
 import { Markdown } from '../markdown';
 import { orderedTranscriptRows, type TranscriptRow } from './ordered-model';
 
@@ -237,7 +238,18 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
       ) : null}
       {rows.map((row) => (
         <div key={row.key}>
-          {row.kind === 'tool' ? (
+          {row.kind === 'ui' ? (
+            <RenderUiCard
+              tool={row.tool}
+              disabled={props.archived || props.submitting}
+              canOpenFile={props.canOpenUiFile ?? true}
+              onOutput={onOutput}
+              onLinkClick={onLinkClick}
+              onSendUiReply={actions.onSendUiReply}
+              onOpenUiFile={actions.onOpenUiFile}
+              onOpenUiUrl={actions.onOpenUiUrl}
+            />
+          ) : row.kind === 'tool' ? (
             <TranscriptTools
               tools={row.tools}
               permissions={work.permissions}

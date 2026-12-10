@@ -4,6 +4,7 @@
  * @updated 2026-11-30T14:55:00+08:00
  */
 import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk';
+import { RENDER_UI_TOOL_NAME } from '#shared/ui-catalog/index.js';
 import { nativeReadTools, nativeWorkTools } from '#server/infra/agent/native-harness.js';
 import { draftTools, exitPlanTool, proposalPrompt } from '../plan/proposal-sdk.js';
 
@@ -75,7 +76,8 @@ export function buildRunSdkToolOptions({
       ],
       permissionMode: 'default',
       canUseTool: async (toolName, input) =>
-        toolName === 'mcp__atelier__list_cross_project_scheduled_tasks'
+        toolName === 'mcp__atelier__list_cross_project_scheduled_tasks' ||
+        toolName === RENDER_UI_TOOL_NAME
           ? { behavior: 'allow', updatedInput: input }
           : {
               behavior: 'deny',

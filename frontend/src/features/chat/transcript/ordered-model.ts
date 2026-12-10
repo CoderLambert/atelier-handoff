@@ -4,6 +4,7 @@
  * @updated 2026-12-01T19:28:00-08:00
  */
 import type { Message, Run, ToolCall } from '@shared/types';
+import { RENDER_UI_TOOL_NAME } from '@shared/ui-catalog';
 import type { TranscriptNotice } from '@shared/sessions/ordered-transcript';
 
 type VisibleNotice = Exclude<TranscriptNotice, { kind: 'api_retry' }>;
@@ -27,7 +28,12 @@ export type TranscriptRow =
       at: string;
     }
   | { kind: 'tool'; key: string; order: number; tools: ToolCall[] }
+  | { kind: 'ui'; key: string; order: number; tool: ToolCall }
   | { kind: 'notice'; key: string; order: number; notice: VisibleNotice };
+
+export function isRenderUiTool(tool: Pick<ToolCall, 'name'>): boolean {
+  return tool.name === RENDER_UI_TOOL_NAME;
+}
 
 export function isReadOnlyTranscriptTool(tool: ToolCall): boolean {
   return ['Read', 'Grep', 'Glob', 'read_file', 'list_files', 'search_files'].includes(
@@ -89,12 +95,21 @@ export function orderedTranscriptRows(
   }
   for (const tool of tools) {
     if (tool.runId === run.id && !tool.subagentId && tool.transcriptOrder !== undefined) {
-      rows.push({
-        kind: 'tool',
-        key: `tool:${tool.id}`,
-        order: tool.transcriptOrder,
-        tools: [tool],
-      });
+      if (isRenderUiTool(tool)) {
+        rows.push({
+          kind: 'ui',
+          key: `ui:${tool.id}`,
+          order: tool.transcriptOrder,
+          tool,
+        });
+      } else {
+        rows.push({
+          kind: 'tool',
+          key: `tool:${tool.id}`,
+          order: tool.transcriptOrder,
+          tools: [tool],
+        });
+      }
     }
   }
   for (const notice of run.transcript?.notices ?? []) {

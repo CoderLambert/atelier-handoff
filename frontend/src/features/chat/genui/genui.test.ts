@@ -1,0 +1,189 @@
+/**
+ * @file 验证前端生成式 UI 的消息流原位混排、白名单动作执行与卡片安全降级渲染。
+ * @implementation 覆盖 orderedTranscriptRows 防折叠、actions 校验与状态序列化、以及 RenderUiCard 的运行态/成功态/降级态 SSR 渲染。
+ * @updated 2026-12-10T02:28:00-08:00
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { Message, Run, ToolCall } from '@shared/types';
+import { RENDER_UI_TOOL_NAME } from '@shared/ui-catalog';
+import { orderedTranscriptRows } from '../transcript/ordered-model';
+import { createUiActionHandlers, formatReplyWithState } from './actions';
+import { RenderUiCard } from './render-ui-card';
+
+const at = '2026-12-10T10:00:00.000Z';
+
+const baseRun: Run = {
+  id: 'run-1',
+  sessionId: 'session-1',
+  projectId: 'project-1',
+  prompt: '对比方案',
+  status: 'completed',
+  mode: 'readonly',
+  createdAt: at,
+  startedAt: at,
+  endedAt: at,
+  reason: null,
+  error: null,
+  retryOf: null,
+  contextPaths: [],
+  attachmentIds: [],
+  plan: [],
+  usage: null,
+  config: { gateway: 'http://fixture.test', model: 'fixture', maxTurns: 1, timeoutMs: 1000 },
+};
+
+function makeTool(overrides: Partial<ToolCall>): ToolCall {
+  return {
+    id: 'tool-ui-1',
+    runId: 'run-1',
+    sessionId: 'session-1',
+    name: RENDER_UI_TOOL_NAME,
+    transcriptOrder: 2,
+    inputSummary: '{"title":"巡检简报"}',
+    status: 'succeeded',
+    output: '',
+    startedAt: at,
+    endedAt: at,
+    ...overrides,
+  };
+}
+
+test('orderedTranscriptRows keeps render_ui inline at transcriptOrder and never merges with read-only tools', () => {
+  const assistantMessage: Message = {
+    id: 'msg-1',
+    sessionId: 'session-1',
+    runId: 'run-1',
+    role: 'assistant',
+    text: '先看下面的对比卡片：随后可以一键确认。',
+    createdAt: at,
+    transcriptParts: [
+      { id: 'p1', kind: 'text', order: 1, start: 0, end: 10, at },
+      { id: 'p2', kind: 'text', order: 4, start: 10, end: 19, at },
+    ],
+  };
+  const tools: ToolCall[] = [
+    makeTool({ id: 't-read', name: 'Read', transcriptOrder: 2 }),
+    makeTool({ id: 't-ui', name: RENDER_UI_TOOL_NAME, transcriptOrder: 3 }),
+  ];
+
+  const rows = orderedTranscriptRows(baseRun, [assistantMessage], tools);
+  assert.deepEqual(
+    rows.map((row) => row.kind),
+    ['text', 'tool', 'ui', 'text'],
+  );
+  assert.equal(rows[2]?.kind, 'ui');
+  if (rows[2]?.kind === 'ui') {
+    assert.equal(rows[2].tool.id, 't-ui');
+  }
+});
+
+test('createUiActionHandlers enforces whitelists, serializes form state, and respects disabled/standalone guards', async () => {
+  const sent: string[] = [];
+  const copied: string[] = [];
+  const openedUrls: string[] = [];
+  const notices: Array<{ tone: string; message: string }> = [];
+
+  const labels = {
+    replySent: 'sent',
+    replyUnavailable: 'reply-unavailable',
+    copied: 'copied',
+    copyFailed: 'copy-failed',
+    invalidUrl: 'invalid-url',
+    urlOpened: 'url-opened',
+    filePathCopied: 'path-copied',
+    fileUnavailable: 'file-unavailable',
+    invalidFilePath: 'invalid-path',
+  };
+
+  const handlers = createUiActionHandlers({
+    disabled: false,
+    canOpenFile: true,
+    getState: () => ({ branch: 'main', checks: ['typecheck'] }),
+    onSendReply: (text) => {
+      sent.push(text);
+      return true;
+    },
+    onOpenUrl: (url) => openedUrls.push(url),
+    onCopyText: async (text) => {
+      copied.push(text);
+      return true;
+    },
+    onNotify: (notice) => notices.push(notice),
+    labels,
+  });
+
+  await handlers.send_reply?.({ message: '请按配置执行', includeState: true });
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0]?.includes('请按配置执行'));
+  assert.ok(sent[0]?.includes('"branch": "main"'));
+
+  await handlers.open_url?.({ url: 'javascript:void(0)' });
+  assert.equal(openedUrls.length, 0);
+  assert.equal(notices.at(-1)?.tone, 'danger');
+
+  await handlers.open_url?.({ url: 'https://json-render.dev' });
+  assert.deepEqual(openedUrls, ['https://json-render.dev']);
+
+  await handlers.open_file?.({ path: '../secret.txt' });
+  assert.equal(notices.at(-1)?.tone, 'danger');
+
+  await handlers.open_file?.({ path: 'shared/ui-catalog/catalog.ts' });
+  assert.deepEqual(copied, ['shared/ui-catalog/catalog.ts']);
+
+  assert.equal(formatReplyWithState('hello', {}, true), 'hello');
+});
+
+test('RenderUiCard renders loading skeleton, valid json-render tree, and graceful error fallback', () => {
+  const loadingHtml = renderToStaticMarkup(
+    createElement(RenderUiCard, {
+      tool: makeTool({ status: 'running', output: '', inputSummary: '{"title":"每日构建巡检"}' }),
+      onOutput: () => undefined,
+    }),
+  );
+  assert.ok(loadingHtml.includes('genui-frame is-loading'));
+  assert.ok(loadingHtml.includes('每日构建巡检'));
+
+  const validOutput = JSON.stringify({
+    ok: true,
+    version: 1,
+    title: '构建状态',
+    elementCount: 3,
+    actions: [],
+    spec: {
+      root: 'c',
+      elements: {
+        c: { type: 'Card', props: { title: '今日构建概览' }, children: ['m', 't'] },
+        m: { type: 'Metric', props: { label: '通过率', value: '98.4%', tone: 'success' } },
+        t: {
+          type: 'Table',
+          props: {
+            columns: [{ key: 'step', label: '步骤' }],
+            rows: [{ step: 'typecheck' }],
+          },
+        },
+      },
+    },
+  });
+
+  const renderedHtml = renderToStaticMarkup(
+    createElement(RenderUiCard, {
+      tool: makeTool({ status: 'succeeded', output: validOutput }),
+      onOutput: () => undefined,
+    }),
+  );
+  assert.ok(renderedHtml.includes('今日构建概览'));
+  assert.ok(renderedHtml.includes('98.4%'));
+  assert.ok(renderedHtml.includes('typecheck'));
+  assert.ok(renderedHtml.includes('data-transcript-kind="ui"'));
+
+  const corruptedHtml = renderToStaticMarkup(
+    createElement(RenderUiCard, {
+      tool: makeTool({ status: 'succeeded', output: '{not-json' }),
+      onOutput: () => undefined,
+    }),
+  );
+  assert.ok(corruptedHtml.includes('genui-frame is-error'));
+});

@@ -25,6 +25,7 @@ const toolLabels: Readonly<
     | 'tool.clarification'
     | 'tool.plan'
     | 'tool.publish'
+    | 'tool.renderUi'
     | 'tool.navigate'
     | 'tool.navigateHistory'
     | 'tool.snapshot'
@@ -52,6 +53,7 @@ const toolLabels: Readonly<
   request_clarification: 'tool.clarification',
   update_plan: 'tool.plan',
   publish_artifact: 'tool.publish',
+  render_ui: 'tool.renderUi',
   browser_navigate: 'tool.navigate',
   browser_navigate_history: 'tool.navigateHistory',
   browser_snapshot: 'tool.snapshot',

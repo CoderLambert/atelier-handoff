@@ -9,6 +9,7 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
 import type { WorkspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { AppError } from '#shared/errors.js';
+import { renderUiSystemGuidance } from '#shared/ui-catalog/index.js';
 import { isWorkspaceFreeScope, resolveRunScope, type RunScope } from '#shared/run/scope.js';
 import type { Project, Run } from '#shared/types.js';
 import type { RunSkill } from '#server/infra/skills/run-skills.js';
@@ -74,7 +75,7 @@ export function workspaceFreeSystemPrompt(
       `当前本地日期：${formatLocalDate()}。你是 Atelier 的无项目独立助手（workspace_free 模式）。使用用户的语言，先给结论，简洁说明实际结果。当前会话未挂载任何项目工作区，不具备项目文件读写、终端、浏览器、扩展、Skill 或本机执行权限。` +
       (policy === 'text_only'
         ? '本轮只处理文本，不提供工具或跨项目数据。'
-        : '如需了解跨项目定时任务状态，可调用只读工具 list_cross_project_scheduled_tasks。') +
+        : `如需了解跨项目定时任务状态，可调用只读工具 list_cross_project_scheduled_tasks。${renderUiSystemGuidance()}`) +
       '不得宣称执行了任何暂停、触发或文件修改操作。',
   };
 }

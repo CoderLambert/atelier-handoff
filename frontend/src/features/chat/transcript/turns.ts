@@ -188,6 +188,9 @@ export interface TurnActions {
   onForkMessage?: (messageId: string) => void;
   onStartSideChat?: (messageId: string) => void;
   onRewindMessage?: MessageDraftAction;
+  onSendUiReply?: (text: string) => boolean | void;
+  onOpenUiFile?: (path: string) => boolean | void;
+  onOpenUiUrl?: (url: string) => void;
 }
 
 export interface TurnState {
@@ -200,6 +203,7 @@ export interface TurnState {
   isComposerPlanOwner: boolean;
   stopPending: boolean;
   retryDisabled: boolean;
+  canOpenUiFile?: boolean;
   actions: TurnActions;
   messageTime: { full: Intl.DateTimeFormat; short: Intl.DateTimeFormat };
 }
@@ -224,7 +228,10 @@ function areTurnActionsEqual(a: TurnActions, b: TurnActions) {
       a.onQuoteMessage === b.onQuoteMessage &&
       a.onForkMessage === b.onForkMessage &&
       a.onStartSideChat === b.onStartSideChat &&
-      a.onRewindMessage === b.onRewindMessage)
+      a.onRewindMessage === b.onRewindMessage &&
+      a.onSendUiReply === b.onSendUiReply &&
+      a.onOpenUiFile === b.onOpenUiFile &&
+      a.onOpenUiUrl === b.onOpenUiUrl)
   );
 }
 
@@ -239,6 +246,7 @@ function areTurnPropsEqual(a: TurnState, b: TurnState) {
     a.isComposerPlanOwner === b.isComposerPlanOwner &&
     a.stopPending === b.stopPending &&
     a.retryDisabled === b.retryDisabled &&
+    a.canOpenUiFile === b.canOpenUiFile &&
     areTurnActionsEqual(a.actions, b.actions) &&
     a.messageTime === b.messageTime
   );
