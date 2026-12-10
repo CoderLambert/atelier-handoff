@@ -1237,6 +1237,7 @@ export const chat = {
   ],
   'genui.notice.invalidFilePath': ['已拦截不安全的文件路径', 'Blocked unsafe file path'],
   'genui.fieldRequired': ['此项为必填', 'This field is required'],
+  'genui.listSeparator': ['、', ', '],
   'genui.notice.requiredMissing': [
     '请先填写必填项：{{fields}}',
     'Please complete required fields: {{fields}}',

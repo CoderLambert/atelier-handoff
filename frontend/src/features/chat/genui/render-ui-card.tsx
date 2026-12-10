@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息流中原位渲染 mcp__atelier__render_ui 交互式 UI 卡片。
  * @implementation 封装 JSONUIProvider、ref 代理避免 ActionProvider 陈旧闭包、ErrorBoundary 异常隔离、生成中骨架态、校验失败降级及可折叠 JSON Spec 检视器。
- * @updated 2026-12-10T07:18:00-08:00
+ * @updated 2026-12-10T07:48:00-08:00
  */
 import {
   Component,
@@ -103,6 +103,11 @@ export function RenderUiCard({
   const replyLockedUntilRef = useRef(0);
   const fieldValidatorsRef = useRef(new Map<string, () => UiFieldValidationEntry>());
 
+  useEffect(() => {
+    replyLockedUntilRef.current = 0;
+    setShowValidationErrors(false);
+  }, [tool.id]);
+
   const registerFieldValidator = useCallback(
     (fieldId: string, validator: () => UiFieldValidationEntry) => {
       fieldValidatorsRef.current.set(fieldId, validator);
@@ -203,7 +208,9 @@ export function RenderUiCard({
           replyDuplicate: t('genui.notice.replyDuplicate'),
           formatRequiredMissing: (fields) =>
             fields.length > 0
-              ? t('genui.notice.requiredMissing', { fields: fields.join('、') })
+              ? t('genui.notice.requiredMissing', {
+                  fields: fields.join(t('genui.listSeparator')),
+                })
               : t('genui.notice.requiredMissingGeneric'),
           copied: t('genui.notice.copied'),
           copyFailed: t('genui.notice.copyFailed'),

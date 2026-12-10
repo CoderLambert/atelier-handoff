@@ -1,7 +1,7 @@
 /**
  * @file 基于 happy-dom + React 19 createRoot 的 genui 全交互组件真实 DOM 事件测试。
  * @implementation 覆盖 Button（含 props.on / on.click 归一化与 4 类动作）、Tabs、Input、Textarea、Select、Switch、CheckboxGroup 的真实点击/输入事件、状态绑定与 on.change 触发链路。
- * @updated 2026-12-10T07:18:00-08:00
+ * @updated 2026-12-10T07:48:00-08:00
  */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -610,7 +610,15 @@ test('RenderUiCard validates required fields inline, filters pure UI state, and 
         panel: {
           type: 'Stack',
           props: { gap: 'sm' },
-          children: ['inp', 'chk', 'submitBtn'],
+          children: ['inp', 'disabledInp', 'chk', 'submitBtn'],
+        },
+        disabledInp: {
+          type: 'Input',
+          props: {
+            label: '只读禁用项',
+            required: true,
+            disabled: true,
+          },
         },
         inp: {
           type: 'Input',

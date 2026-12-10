@@ -1,7 +1,7 @@
 /**
  * @file 将 Atelier UI Catalog 的 20 个受控组件映射到工作台原生 React UI 组件。
  * @implementation 使用 defineRegistry 与 useBoundProp 绑定表单/页签双向状态，复用 @components/ui/* 与 chat/markdown 保持视觉和无障碍一致。
- * @updated 2026-12-10T07:18:00-08:00
+ * @updated 2026-12-10T07:48:00-08:00
  */
 import {
   createContext,
@@ -48,19 +48,21 @@ export const UiCardBridgeContext = createContext<UiCardBridgeContextValue>({});
 function useRequiredFieldValidation(
   fieldId: string,
   required: boolean | undefined,
+  disabled: boolean | undefined,
   label: string | undefined,
   isValid: boolean,
 ): boolean {
   const { showValidationErrors, registerFieldValidator } = useContext(UiCardBridgeContext);
+  const activeRequired = Boolean(required && !disabled);
   const latestRef = useRef<UiFieldValidationEntry>({ label: label ?? '', valid: isValid });
   latestRef.current = { label: label ?? '', valid: isValid };
 
   useEffect(() => {
-    if (!required || !registerFieldValidator) return undefined;
+    if (!activeRequired || !registerFieldValidator) return undefined;
     return registerFieldValidator(fieldId, () => latestRef.current);
-  }, [fieldId, registerFieldValidator, required]);
+  }, [activeRequired, fieldId, registerFieldValidator]);
 
-  return Boolean(showValidationErrors && required && !isValid);
+  return Boolean(showValidationErrors && activeRequired && !isValid);
 }
 
 function mapBadgeVariant(
@@ -463,6 +465,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
       const showError = useRequiredFieldValidation(
         id,
         props.required,
+        props.disabled,
         props.label,
         value.trim().length > 0,
       );
@@ -508,6 +511,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
       const showError = useRequiredFieldValidation(
         id,
         props.required,
+        props.disabled,
         props.label,
         value.trim().length > 0,
       );
@@ -553,6 +557,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
       const showError = useRequiredFieldValidation(
         id,
         props.required,
+        props.disabled,
         props.label,
         value.trim().length > 0,
       );
@@ -635,6 +640,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
       const showError = useRequiredFieldValidation(
         id,
         props.required,
+        props.disabled,
         props.label,
         selected.length > 0,
       );
