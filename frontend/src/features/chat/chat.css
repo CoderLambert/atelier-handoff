@@ -3033,6 +3033,11 @@
   color: var(--ui-muted-foreground);
 }
 
+.genui-field-error {
+  font-size: 0.75rem;
+  color: var(--ui-destructive);
+}
+
 .genui-select {
   height: 2.25rem;
   width: 100%;

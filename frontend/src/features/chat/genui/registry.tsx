@@ -1,7 +1,7 @@
 /**
  * @file 将 Atelier UI Catalog 的 20 个受控组件映射到工作台原生 React UI 组件。
  * @implementation 使用 defineRegistry 与 useBoundProp 绑定表单/页签双向状态，复用 @components/ui/* 与 chat/markdown 保持视觉和无障碍一致。
- * @updated 2026-12-10T02:22:00-08:00
+ * @updated 2026-12-10T07:18:00-08:00
  */
 import {
   createContext,
@@ -32,11 +32,36 @@ import { useUiTranslation } from '@/i18n';
 import { writeClipboardText } from '@/utils/clipboard';
 import { Markdown } from '../markdown';
 
+export interface UiFieldValidationEntry {
+  label: string;
+  valid: boolean;
+}
+
 export interface UiCardBridgeContextValue {
   onLinkClick?: (url: string, event: MouseEvent<HTMLAnchorElement>) => void;
+  showValidationErrors?: boolean;
+  registerFieldValidator?: (id: string, validator: () => UiFieldValidationEntry) => () => void;
 }
 
 export const UiCardBridgeContext = createContext<UiCardBridgeContextValue>({});
+
+function useRequiredFieldValidation(
+  fieldId: string,
+  required: boolean | undefined,
+  label: string | undefined,
+  isValid: boolean,
+): boolean {
+  const { showValidationErrors, registerFieldValidator } = useContext(UiCardBridgeContext);
+  const latestRef = useRef<UiFieldValidationEntry>({ label: label ?? '', valid: isValid });
+  latestRef.current = { label: label ?? '', valid: isValid };
+
+  useEffect(() => {
+    if (!required || !registerFieldValidator) return undefined;
+    return registerFieldValidator(fieldId, () => latestRef.current);
+  }, [fieldId, registerFieldValidator, required]);
+
+  return Boolean(showValidationErrors && required && !isValid);
+}
 
 function mapBadgeVariant(
   variant?: 'default' | 'secondary' | 'outline' | 'success' | 'warning' | 'danger',
@@ -430,10 +455,17 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
     ),
 
     Input: ({ props, bindings, emit }) => {
+      const { t } = useUiTranslation('chat');
       const id = useId();
       const [boundValue, setBoundValue] = useBoundProp<string>(props.value, bindings?.value);
       const [localValue, setLocalValue] = useState(props.value ?? '');
       const value = bindings?.value ? (boundValue ?? '') : localValue;
+      const showError = useRequiredFieldValidation(
+        id,
+        props.required,
+        props.label,
+        value.trim().length > 0,
+      );
       return (
         <div className="genui-field">
           {props.label ? (
@@ -449,6 +481,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
             placeholder={props.placeholder}
             required={props.required}
             disabled={props.disabled}
+            aria-invalid={showError || undefined}
             onChange={(event) => {
               const next = event.target.value;
               if (bindings?.value) setBoundValue(next);
@@ -456,21 +489,34 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
               emit('change');
             }}
           />
+          {showError ? (
+            <span className="genui-field-error" role="alert">
+              {t('genui.fieldRequired')}
+            </span>
+          ) : null}
           {props.helperText ? <span className="genui-field-hint">{props.helperText}</span> : null}
         </div>
       );
     },
 
     Textarea: ({ props, bindings, emit }) => {
+      const { t } = useUiTranslation('chat');
       const id = useId();
       const [boundValue, setBoundValue] = useBoundProp<string>(props.value, bindings?.value);
       const [localValue, setLocalValue] = useState(props.value ?? '');
       const value = bindings?.value ? (boundValue ?? '') : localValue;
+      const showError = useRequiredFieldValidation(
+        id,
+        props.required,
+        props.label,
+        value.trim().length > 0,
+      );
       return (
         <div className="genui-field">
           {props.label ? (
             <label htmlFor={id} className="genui-field-label">
               {props.label}
+              {props.required ? <span className="text-destructive ml-0.5">*</span> : null}
             </label>
           ) : null}
           <Textarea
@@ -478,7 +524,9 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
             rows={props.rows ?? 3}
             value={value}
             placeholder={props.placeholder}
+            required={props.required}
             disabled={props.disabled}
+            aria-invalid={showError || undefined}
             onChange={(event) => {
               const next = event.target.value;
               if (bindings?.value) setBoundValue(next);
@@ -486,21 +534,34 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
               emit('change');
             }}
           />
+          {showError ? (
+            <span className="genui-field-error" role="alert">
+              {t('genui.fieldRequired')}
+            </span>
+          ) : null}
           {props.helperText ? <span className="genui-field-hint">{props.helperText}</span> : null}
         </div>
       );
     },
 
     Select: ({ props, bindings, emit }) => {
+      const { t } = useUiTranslation('chat');
       const id = useId();
       const [boundValue, setBoundValue] = useBoundProp<string>(props.value, bindings?.value);
       const [localValue, setLocalValue] = useState(props.value ?? props.options[0]?.value ?? '');
       const value = bindings?.value ? (boundValue ?? '') : localValue;
+      const showError = useRequiredFieldValidation(
+        id,
+        props.required,
+        props.label,
+        value.trim().length > 0,
+      );
       return (
         <div className="genui-field">
           {props.label ? (
             <label htmlFor={id} className="genui-field-label">
               {props.label}
+              {props.required ? <span className="text-destructive ml-0.5">*</span> : null}
             </label>
           ) : null}
           <UiSelect
@@ -512,7 +573,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
               emit('change');
             }}
           >
-            <SelectTrigger id={id} className="w-full">
+            <SelectTrigger id={id} className="w-full" aria-invalid={showError || undefined}>
               <SelectValue placeholder={props.placeholder} />
             </SelectTrigger>
             <SelectContent position="popper" sideOffset={4}>
@@ -523,6 +584,11 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
               ))}
             </SelectContent>
           </UiSelect>
+          {showError ? (
+            <span className="genui-field-error" role="alert">
+              {t('genui.fieldRequired')}
+            </span>
+          ) : null}
           {props.helperText ? <span className="genui-field-hint">{props.helperText}</span> : null}
         </div>
       );
@@ -561,9 +627,17 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
     },
 
     CheckboxGroup: ({ props, bindings, emit }) => {
+      const { t } = useUiTranslation('chat');
+      const id = useId();
       const [boundValue, setBoundValue] = useBoundProp<string[]>(props.value, bindings?.value);
       const [localValue, setLocalValue] = useState<string[]>(props.value ?? []);
       const selected = bindings?.value ? (Array.isArray(boundValue) ? boundValue : []) : localValue;
+      const showError = useRequiredFieldValidation(
+        id,
+        props.required,
+        props.label,
+        selected.length > 0,
+      );
 
       const toggle = (optionValue: string) => {
         const exists = selected.includes(optionValue);
@@ -576,8 +650,17 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
       };
 
       return (
-        <fieldset className="genui-field" disabled={props.disabled}>
-          {props.label ? <legend className="genui-field-label">{props.label}</legend> : null}
+        <fieldset
+          className="genui-field"
+          disabled={props.disabled}
+          aria-invalid={showError || undefined}
+        >
+          {props.label ? (
+            <legend className="genui-field-label">
+              {props.label}
+              {props.required ? <span className="text-destructive ml-0.5">*</span> : null}
+            </legend>
+          ) : null}
           <div className="genui-checkbox-group">
             {props.options.map((option) => {
               const checked = selected.includes(option.value);
@@ -602,6 +685,11 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
               );
             })}
           </div>
+          {showError ? (
+            <span className="genui-field-error" role="alert">
+              {t('genui.fieldRequired')}
+            </span>
+          ) : null}
         </fieldset>
       );
     },

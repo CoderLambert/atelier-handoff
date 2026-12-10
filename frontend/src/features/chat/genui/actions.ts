@@ -1,20 +1,34 @@
 /**
  * @file 实现 Atelier 生成式 UI 卡片的白名单动作执行器。
- * @implementation 对 send_reply、copy_text、open_url、open_file 做运行期协议与路径安全校验，并将反馈与会话交互安全桥接到工作台。
- * @updated 2026-12-10T02:22:00-08:00
+ * @implementation 对 send_reply、copy_text、open_url、open_file 做运行期协议与路径安全校验，支持表单必填校验、纯 UI 状态过滤与提交防连点保护。
+ * @updated 2026-12-10T07:18:00-08:00
  */
 import type { ActionHandler, StateModel } from '@json-render/core';
-import { isSafeHttpUrl, isSafeProjectRelativePath } from '@shared/ui-catalog';
+import { isSafeHttpUrl, isSafeProjectRelativePath, type AtelierUiSpec } from '@shared/ui-catalog';
+
+export const DEFAULT_REPLY_COOLDOWN_MS = 1200;
+
+const FORM_COMPONENT_TYPES = new Set(['Input', 'Textarea', 'Select', 'Switch', 'CheckboxGroup']);
 
 export interface UiActionNotice {
   tone: 'info' | 'success' | 'warning' | 'danger';
   message: string;
 }
 
+export interface UiFormValidationResult {
+  valid: boolean;
+  missingLabels: string[];
+}
+
 export interface UiCardActionContext {
   disabled: boolean;
   canOpenFile: boolean;
   getState: () => StateModel;
+  uiOnlyStateKeys?: ReadonlySet<string>;
+  validateForm?: () => UiFormValidationResult;
+  replyCooldownMs?: number;
+  isReplyLocked?: () => boolean;
+  onReplyDispatched?: () => void;
   onSendReply?: (text: string) => boolean | void;
   onOpenUrl?: (url: string) => void;
   onOpenFile?: (path: string) => boolean | void;
@@ -23,6 +37,8 @@ export interface UiCardActionContext {
   labels: {
     replySent: string;
     replyUnavailable: string;
+    replyDuplicate?: string;
+    formatRequiredMissing?: (fields: string[]) => string;
     copied: string;
     copyFailed: string;
     invalidUrl: string;
@@ -39,21 +55,110 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
+function extractBoundRootKey(propValue: unknown): string | undefined {
+  const rec = asRecord(propValue);
+  if (typeof rec.$bindState !== 'string') return undefined;
+  const trimmed = rec.$bindState.replace(/^\/+/u, '');
+  const rootKey = trimmed.split('/')[0]?.trim();
+  return rootKey || undefined;
+}
+
+export function extractUiOnlyStateKeys(spec: AtelierUiSpec): ReadonlySet<string> {
+  const tabBoundKeys = new Set<string>();
+  const formBoundKeys = new Set<string>();
+
+  for (const rawElement of Object.values(spec.elements ?? {})) {
+    const el = asRecord(rawElement);
+    const type = typeof el.type === 'string' ? el.type : '';
+    const props = asRecord(el.props);
+    if (type === 'Tabs') {
+      const key = extractBoundRootKey(props.value);
+      if (key) tabBoundKeys.add(key);
+    } else if (FORM_COMPONENT_TYPES.has(type)) {
+      const valueKey = extractBoundRootKey(props.value);
+      if (valueKey) formBoundKeys.add(valueKey);
+      const checkedKey = extractBoundRootKey(props.checked);
+      if (checkedKey) formBoundKeys.add(checkedKey);
+    }
+  }
+
+  return new Set([...tabBoundKeys].filter((key) => !formBoundKeys.has(key)));
+}
+
+function resolveStatePointer(state: StateModel, rawPath: string): unknown {
+  const normalized = rawPath.replace(/^\/+/u, '').trim();
+  if (!normalized) return undefined;
+  const segments = normalized.split('/').filter(Boolean);
+  let cursor: unknown = state;
+  for (const segment of segments) {
+    if (typeof cursor !== 'object' || cursor === null || Array.isArray(cursor)) {
+      return undefined;
+    }
+    cursor = (cursor as Record<string, unknown>)[segment];
+  }
+  return cursor;
+}
+
+export interface FormatReplyStateOptions {
+  excludeKeys?: ReadonlySet<string>;
+  includePaths?: readonly string[];
+}
+
 export function formatReplyWithState(
   message: string,
   state: StateModel,
   includeState?: boolean,
+  options?: FormatReplyStateOptions,
 ): string {
   const trimmed = message.trim();
   if (!includeState) return trimmed;
-  const entries = Object.entries(state).filter(([, value]) => value !== undefined);
-  if (entries.length === 0) return trimmed;
-  const payload = JSON.stringify(Object.fromEntries(entries), null, 2);
+
+  const filtered: Record<string, unknown> = {};
+  if (options?.includePaths && options.includePaths.length > 0) {
+    for (const rawPath of options.includePaths) {
+      const normalized = rawPath.replace(/^\/+/u, '').trim();
+      if (!normalized) continue;
+      const value = resolveStatePointer(state, normalized);
+      if (value !== undefined) {
+        filtered[normalized] = value;
+      }
+    }
+  } else {
+    for (const [key, value] of Object.entries(state)) {
+      if (value === undefined) continue;
+      if (key.startsWith('_') || key.startsWith('$')) continue;
+      if (options?.excludeKeys?.has(key)) continue;
+      filtered[key] = value;
+    }
+  }
+
+  if (Object.keys(filtered).length === 0) return trimmed;
+  const payload = JSON.stringify(filtered, null, 2);
   return `${trimmed}\n\n\`\`\`json\n${payload}\n\`\`\``;
 }
 
 export function createUiActionHandlers(ctx: UiCardActionContext): Record<string, ActionHandler> {
+  let localLockedUntil = 0;
+  const cooldownMs = ctx.replyCooldownMs ?? DEFAULT_REPLY_COOLDOWN_MS;
+
+  const runFormValidation = (): boolean => {
+    if (!ctx.validateForm) return true;
+    const result = ctx.validateForm();
+    if (result.valid) return true;
+    const message = ctx.labels.formatRequiredMissing
+      ? ctx.labels.formatRequiredMissing(result.missingLabels)
+      : result.missingLabels.length > 0
+        ? `请先填写必填项：${result.missingLabels.join('、')}`
+        : '请先填写表单中的必填项';
+    ctx.onNotify({ tone: 'warning', message });
+    return false;
+  };
+
   return {
+    validateForm: async () => {
+      runFormValidation();
+    },
+
     send_reply: async (rawParams) => {
       const params = asRecord(rawParams);
       const message = typeof params.message === 'string' ? params.message.trim() : '';
@@ -62,12 +167,35 @@ export function createUiActionHandlers(ctx: UiCardActionContext): Record<string,
         ctx.onNotify({ tone: 'warning', message: ctx.labels.replyUnavailable });
         return;
       }
+      const locked = ctx.isReplyLocked ? ctx.isReplyLocked() : Date.now() < localLockedUntil;
+      if (locked) {
+        ctx.onNotify({
+          tone: 'info',
+          message: ctx.labels.replyDuplicate ?? ctx.labels.replySent,
+        });
+        return;
+      }
       const includeState = params.includeState === true;
-      const finalText = formatReplyWithState(message, ctx.getState(), includeState);
+      if (includeState && !runFormValidation()) {
+        return;
+      }
+      const includePaths = Array.isArray(params.statePaths)
+        ? params.statePaths.filter(
+            (item): item is string => typeof item === 'string' && Boolean(item.trim()),
+          )
+        : undefined;
+      const finalText = formatReplyWithState(message, ctx.getState(), includeState, {
+        excludeKeys: ctx.uiOnlyStateKeys,
+        includePaths,
+      });
       const accepted = ctx.onSendReply(finalText);
       if (accepted === false) {
         ctx.onNotify({ tone: 'warning', message: ctx.labels.replyUnavailable });
       } else {
+        if (cooldownMs > 0) {
+          localLockedUntil = Date.now() + cooldownMs;
+        }
+        ctx.onReplyDispatched?.();
         ctx.onNotify({ tone: 'success', message: ctx.labels.replySent });
       }
     },

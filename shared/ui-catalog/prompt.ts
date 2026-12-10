@@ -1,7 +1,7 @@
 /**
  * @file 生成供模型理解 Atelier UI Catalog 的工具说明与系统提示词片段。
  * @implementation 复用 catalog.prompt() 自动同步组件与动作白名单，并在工具说明中内置精确的元素包装结构示例、Props 与动作参数契约。
- * @updated 2026-12-10T04:01:00-08:00
+ * @updated 2026-12-10T07:16:00-08:00
  */
 import { atelierUiCatalog, RENDER_UI_SHORT_NAME } from './catalog.js';
 
@@ -30,12 +30,12 @@ const COMPONENT_SCHEMA_SUMMARY = [
   'Interactive & Forms (props inside "props"):',
   '- Button: props { label, variant?: "primary"|"secondary"|"outline"|"ghost"|"danger", size?: "sm"|"md", disabled? }, on: { press: { action, params } }',
   '- Input: props { label?, value?: { "$bindState": "/field" }, placeholder?, helperText?, inputType?: "text"|"number"|"email"|"url"|"time", required?, disabled? }',
-  '- Textarea: props { label?, value?: { "$bindState": "/notes" }, placeholder?, helperText?, rows?: 2..10, disabled? }',
-  '- Select: props { label?, value?: { "$bindState": "/choice" }, placeholder?, helperText?, options: [{ value, label }], disabled? }',
+  '- Textarea: props { label?, value?: { "$bindState": "/notes" }, placeholder?, helperText?, rows?: 2..10, required?, disabled? }',
+  '- Select: props { label?, value?: { "$bindState": "/choice" }, placeholder?, helperText?, options: [{ value, label }], required?, disabled? }',
   '- Switch: props { label, description?, checked?: { "$bindState": "/flag" }, disabled? }',
-  '- CheckboxGroup: props { label?, value?: { "$bindState": "/items" }, options: [{ value, label, description? }], disabled? }',
+  '- CheckboxGroup: props { label?, value?: { "$bindState": "/items" }, options: [{ value, label, description? }], required?, disabled? }',
   'Actions:',
-  '- send_reply: { message: string, includeState?: boolean }',
+  '- send_reply: { message: string, includeState?: boolean, statePaths?: string[] } (pure UI tab state and _-prefixed keys are auto-excluded unless listed in statePaths)',
   '- copy_text: { text: string, label?: string }',
   '- open_url: { url: "https://..." } (http/https only)',
   '- open_file: { path: "relative/project/file.ts" } (project sessions only)',

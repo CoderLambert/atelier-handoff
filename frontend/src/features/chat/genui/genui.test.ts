@@ -1,16 +1,16 @@
 /**
  * @file 验证前端生成式 UI 的消息流原位混排、白名单动作执行与卡片安全降级渲染。
  * @implementation 覆盖 orderedTranscriptRows 防折叠、actions 校验与状态序列化、以及 RenderUiCard 的运行态/成功态/降级态 SSR 渲染。
- * @updated 2026-12-10T02:28:00-08:00
+ * @updated 2026-12-10T07:18:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Message, Run, ToolCall } from '@shared/types';
-import { RENDER_UI_TOOL_NAME } from '@shared/ui-catalog';
+import { RENDER_UI_TOOL_NAME, validateUiSpec } from '@shared/ui-catalog';
 import { orderedTranscriptRows } from '../transcript/ordered-model';
-import { createUiActionHandlers, formatReplyWithState } from './actions';
+import { createUiActionHandlers, extractUiOnlyStateKeys, formatReplyWithState } from './actions';
 import { RenderUiCard } from './render-ui-card';
 
 const at = '2026-12-10T10:00:00.000Z';
@@ -227,4 +227,95 @@ test('ref-delegated action wrapper reflects disabled transition from true to fal
   await stableSendReply({ message: 'second' });
   assert.deepEqual(sent, ['second']);
   assert.equal(notices.at(-1), 'sent');
+});
+
+test('extractUiOnlyStateKeys and formatReplyWithState filter pure UI state and honor explicit statePaths', () => {
+  const checked = validateUiSpec({
+    root: 'root',
+    state: { activeTab: 'overview', _internal: true, project: 'atelier', nested: { env: 'prod' } },
+    elements: {
+      root: { type: 'Stack', props: {}, children: ['tabs', 'inp'] },
+      tabs: {
+        type: 'Tabs',
+        props: { tabs: [{ id: 'overview', label: '概览' }], value: { $bindState: '/activeTab' } },
+      },
+      inp: {
+        type: 'Input',
+        props: { label: '项目', value: { $bindState: '/project' } },
+      },
+    },
+  });
+  assert.equal(checked.ok, true);
+  if (!checked.ok) return;
+
+  const uiOnly = extractUiOnlyStateKeys(checked.spec);
+  assert.equal(uiOnly.has('activeTab'), true);
+  assert.equal(uiOnly.has('project'), false);
+
+  const autoFiltered = formatReplyWithState(
+    '已确认',
+    { activeTab: 'overview', _internal: true, $tmp: 1, project: 'atelier' },
+    true,
+    { excludeKeys: uiOnly },
+  );
+  assert.ok(autoFiltered.includes('"project": "atelier"'));
+  assert.equal(autoFiltered.includes('activeTab'), false);
+  assert.equal(autoFiltered.includes('_internal'), false);
+  assert.equal(autoFiltered.includes('$tmp'), false);
+
+  const explicitPaths = formatReplyWithState(
+    '仅回传指定字段',
+    { activeTab: 'overview', project: 'atelier', nested: { env: 'prod' } },
+    true,
+    { excludeKeys: uiOnly, includePaths: ['/project', '/nested/env'] },
+  );
+  assert.ok(explicitPaths.includes('"project": "atelier"'));
+  assert.ok(explicitPaths.includes('"nested/env": "prod"'));
+  assert.equal(explicitPaths.includes('activeTab'), false);
+});
+
+test('createUiActionHandlers enforces form validation on includeState and prevents rapid duplicate clicks', async () => {
+  const sent: string[] = [];
+  const notices: Array<{ tone: string; message: string }> = [];
+  let formValid = false;
+
+  const handlers = createUiActionHandlers({
+    disabled: false,
+    canOpenFile: false,
+    getState: () => ({ name: formValid ? 'atelier' : '' }),
+    validateForm: () => ({ valid: formValid, missingLabels: formValid ? [] : ['项目名称'] }),
+    replyCooldownMs: 5000,
+    onSendReply: (text) => {
+      sent.push(text);
+      return true;
+    },
+    onCopyText: () => true,
+    onNotify: (n) => notices.push(n),
+    labels: {
+      replySent: 'sent',
+      replyUnavailable: 'unavailable',
+      replyDuplicate: 'duplicate-blocked',
+      formatRequiredMissing: (fields) => `missing:${fields.join(',')}`,
+      copied: 'copied',
+      copyFailed: 'copy-failed',
+      invalidUrl: 'invalid-url',
+      urlOpened: 'opened',
+      filePathCopied: 'file-copied',
+      fileUnavailable: 'file-unavailable',
+      invalidFilePath: 'invalid-file',
+    },
+  });
+
+  // 1. Form submission blocked when required field is missing
+  await handlers.send_reply?.({ message: '提交表单', includeState: true });
+  assert.equal(sent.length, 0);
+  assert.equal(notices.at(-1)?.tone, 'warning');
+  assert.equal(notices.at(-1)?.message, 'missing:项目名称');
+
+  // 2. After filling required field, first submit succeeds and immediate second click is blocked
+  formValid = true;
+  await handlers.send_reply?.({ message: '提交表单', includeState: true });
+  await handlers.send_reply?.({ message: '提交表单', includeState: true });
+  assert.equal(sent.length, 1);
+  assert.equal(notices.at(-1)?.message, 'duplicate-blocked');
 });

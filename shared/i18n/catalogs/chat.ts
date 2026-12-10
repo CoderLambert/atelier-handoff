@@ -1236,4 +1236,14 @@ export const chat = {
     'Project files are unavailable in standalone sessions',
   ],
   'genui.notice.invalidFilePath': ['已拦截不安全的文件路径', 'Blocked unsafe file path'],
+  'genui.fieldRequired': ['此项为必填', 'This field is required'],
+  'genui.notice.requiredMissing': [
+    '请先填写必填项：{{fields}}',
+    'Please complete required fields: {{fields}}',
+  ],
+  'genui.notice.requiredMissingGeneric': [
+    '请先填写表单中的必填项',
+    'Please complete all required fields',
+  ],
+  'genui.notice.replyDuplicate': ['已提交，请勿重复点击', 'Already submitted'],
 } as const;

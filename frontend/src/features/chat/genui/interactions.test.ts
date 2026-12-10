@@ -1,7 +1,7 @@
 /**
  * @file 基于 happy-dom + React 19 createRoot 的 genui 全交互组件真实 DOM 事件测试。
  * @implementation 覆盖 Button（含 props.on / on.click 归一化与 4 类动作）、Tabs、Input、Textarea、Select、Switch、CheckboxGroup 的真实点击/输入事件、状态绑定与 on.change 触发链路。
- * @updated 2026-12-10T06:50:00-08:00
+ * @updated 2026-12-10T07:18:00-08:00
  */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -583,6 +583,136 @@ test('interactive test suite covers 100% of event-emitting catalog components an
     assert.ok(payload.includes('"enabled": true'));
     assert.ok(payload.includes('"inputFired": true'));
     assert.ok(payload.includes('"switchFired": true'));
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test('RenderUiCard validates required fields inline, filters pure UI state, and guards rapid duplicate send_reply clicks', async () => {
+  const replies: string[] = [];
+  const tool = buildValidatedTool(
+    {
+      root: 'card',
+      state: { activeTab: 'cfg', _ephemeral: true, projectName: '', modules: [] },
+      elements: {
+        card: {
+          type: 'Card',
+          props: { title: '发布表单校验' },
+          children: ['tabs', 'panel'],
+        },
+        tabs: {
+          type: 'Tabs',
+          props: {
+            tabs: [{ id: 'cfg', label: '配置' }],
+            value: { $bindState: '/activeTab' },
+          },
+        },
+        panel: {
+          type: 'Stack',
+          props: { gap: 'sm' },
+          children: ['inp', 'chk', 'submitBtn'],
+        },
+        inp: {
+          type: 'Input',
+          props: {
+            label: '项目名称',
+            required: true,
+            value: { $bindState: '/projectName' },
+          },
+        },
+        chk: {
+          type: 'CheckboxGroup',
+          props: {
+            label: '目标环境',
+            required: true,
+            value: { $bindState: '/modules' },
+            options: [{ value: 'prod', label: '生产环境' }],
+          },
+        },
+        submitBtn: {
+          type: 'Button',
+          props: { label: '立即发布', variant: 'primary' },
+          on: {
+            press: {
+              action: 'send_reply',
+              params: { message: '确认发布', includeState: true },
+            },
+          },
+        },
+      },
+    },
+    '表单校验与防连点测试',
+    'tool-form-validation-guard',
+  );
+
+  const mounted = mountCard({
+    tool,
+    canOpenFile: false,
+    onOutput: () => undefined,
+    onSendUiReply: (text) => {
+      replies.push(text);
+      return true;
+    },
+  });
+
+  try {
+    const getSubmitBtn = () =>
+      Array.from(mounted.container.querySelectorAll('button')).find(
+        (btn) => btn.textContent?.trim() === '立即发布',
+      );
+
+    // 1. Clicking submit while required fields are empty blocks send_reply and renders inline errors
+    await act(async () => {
+      getSubmitBtn()?.click();
+    });
+    assert.equal(replies.length, 0, 'Empty required fields must block form submission');
+    assert.equal(
+      mounted.container.querySelectorAll('.genui-field-error').length,
+      2,
+      'Both required Input and CheckboxGroup should display inline validation error',
+    );
+    const inputEl = mounted.container.querySelector(
+      'input[type="text"]',
+    ) as HTMLInputElement | null;
+    assert.equal(inputEl?.getAttribute('aria-invalid'), 'true');
+
+    // 2. Fill both required fields -> inline errors clear
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        domWindow.HTMLInputElement.prototype,
+        'value',
+      )?.set;
+      setter?.call(inputEl, 'atelier-desktop');
+      inputEl?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const checkboxEl = mounted.container.querySelector(
+      'input[type="checkbox"]',
+    ) as HTMLInputElement | null;
+    await act(async () => {
+      checkboxEl?.click();
+    });
+    assert.equal(
+      mounted.container.querySelectorAll('.genui-field-error').length,
+      0,
+      'Inline errors should disappear once required fields are filled',
+    );
+
+    // 3. Rapid double-click on submit button only dispatches once and excludes Tabs/internal UI state
+    await act(async () => {
+      getSubmitBtn()?.click();
+      getSubmitBtn()?.click();
+    });
+    assert.equal(replies.length, 1, 'Rapid duplicate click must be blocked by cooldown guard');
+    const payload = replies[0] ?? '';
+    assert.ok(payload.includes('确认发布'));
+    assert.ok(payload.includes('"projectName": "atelier-desktop"'));
+    assert.ok(payload.includes('"prod"'));
+    assert.equal(payload.includes('activeTab'), false, 'Pure UI tab state should be filtered out');
+    assert.equal(
+      payload.includes('_ephemeral'),
+      false,
+      'Underscore internal keys should be filtered out',
+    );
   } finally {
     await mounted.unmount();
   }

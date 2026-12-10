@@ -1,7 +1,7 @@
 /**
  * @file 定义 Atelier 会话生成式 UI 的统一 Catalog 契约与动作白名单。
  * @implementation 基于 @json-render/core 与 @json-render/react/schema 声明 20 个受控组件及 4 个白名单动作，供服务端校验与前端渲染共用。
- * @updated 2026-12-10T06:50:00-08:00
+ * @updated 2026-12-10T07:16:00-08:00
  */
 import { defineCatalog } from '@json-render/core';
 import { schema } from '@json-render/react/schema';
@@ -205,6 +205,7 @@ export const atelierUiCatalog = defineCatalog(schema, {
         placeholder: z.string().max(200).optional(),
         helperText: z.string().max(240).optional(),
         rows: z.number().int().min(2).max(10).optional(),
+        required: z.boolean().optional(),
         disabled: z.boolean().optional(),
       }),
       events: ['change'],
@@ -225,6 +226,7 @@ export const atelierUiCatalog = defineCatalog(schema, {
           )
           .min(1)
           .max(30),
+        required: z.boolean().optional(),
         disabled: z.boolean().optional(),
       }),
       events: ['change'],
@@ -254,6 +256,7 @@ export const atelierUiCatalog = defineCatalog(schema, {
           )
           .min(1)
           .max(20),
+        required: z.boolean().optional(),
         disabled: z.boolean().optional(),
       }),
       events: ['change'],
@@ -266,6 +269,7 @@ export const atelierUiCatalog = defineCatalog(schema, {
       params: z.object({
         message: z.string().min(1).max(4000),
         includeState: z.boolean().optional(),
+        statePaths: z.array(z.string().min(1).max(120)).max(30).optional(),
       }),
       description:
         'Send a structured follow-up message back to the current Atelier conversation. Set includeState: true to append current form state as JSON.',

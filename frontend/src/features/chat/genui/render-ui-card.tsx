@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息流中原位渲染 mcp__atelier__render_ui 交互式 UI 卡片。
  * @implementation 封装 JSONUIProvider、ref 代理避免 ActionProvider 陈旧闭包、ErrorBoundary 异常隔离、生成中骨架态、校验失败降级及可折叠 JSON Spec 检视器。
- * @updated 2026-12-10T02:45:00-08:00
+ * @updated 2026-12-10T07:18:00-08:00
  */
 import {
   Component,
@@ -27,8 +27,13 @@ import { Button } from '@components/ui/button';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { writeClipboardText } from '@/utils/clipboard';
-import { createUiActionHandlers, type UiActionNotice } from './actions';
-import { atelierUiRegistry, UiCardBridgeContext } from './registry';
+import {
+  createUiActionHandlers,
+  DEFAULT_REPLY_COOLDOWN_MS,
+  extractUiOnlyStateKeys,
+  type UiActionNotice,
+} from './actions';
+import { atelierUiRegistry, UiCardBridgeContext, type UiFieldValidationEntry } from './registry';
 
 interface UiCardErrorBoundaryProps {
   fallbackTitle: string;
@@ -91,9 +96,36 @@ export function RenderUiCard({
   const { t } = useUiTranslation('chat');
   const [showSpec, setShowSpec] = useState(false);
   const [copiedSpec, setCopiedSpec] = useState(false);
+  const [showValidationErrors, setShowValidationErrors] = useState(false);
   const [notice, setNotice] = useState<UiActionNotice | null>(null);
   const noticeTimer = useRef<number | null>(null);
   const copySpecTimer = useRef<number | null>(null);
+  const replyLockedUntilRef = useRef(0);
+  const fieldValidatorsRef = useRef(new Map<string, () => UiFieldValidationEntry>());
+
+  const registerFieldValidator = useCallback(
+    (fieldId: string, validator: () => UiFieldValidationEntry) => {
+      fieldValidatorsRef.current.set(fieldId, validator);
+      return () => {
+        fieldValidatorsRef.current.delete(fieldId);
+      };
+    },
+    [],
+  );
+
+  const validateForm = useCallback(() => {
+    const missingLabels: string[] = [];
+    let valid = true;
+    for (const check of fieldValidatorsRef.current.values()) {
+      const res = check();
+      if (!res.valid) {
+        valid = false;
+        if (res.label.trim()) missingLabels.push(res.label.trim());
+      }
+    }
+    setShowValidationErrors(!valid);
+    return { valid, missingLabels };
+  }, []);
 
   const pushNotice = useCallback((next: UiActionNotice) => {
     setNotice(next);
@@ -134,12 +166,25 @@ export function RenderUiCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool.id, initialStateKey]);
 
+  const uiOnlyStateKeys = useMemo(
+    () => (parsed?.ok ? extractUiOnlyStateKeys(parsed.data.spec) : undefined),
+    [parsed],
+  );
+
   const latestHandlers = useMemo(
     () =>
       createUiActionHandlers({
         disabled,
         canOpenFile,
         getState: () => stateStore.getSnapshot(),
+        uiOnlyStateKeys,
+        validateForm,
+        replyCooldownMs: DEFAULT_REPLY_COOLDOWN_MS,
+        isReplyLocked: () => Date.now() < replyLockedUntilRef.current,
+        onReplyDispatched: () => {
+          replyLockedUntilRef.current = Date.now() + DEFAULT_REPLY_COOLDOWN_MS;
+          setShowValidationErrors(false);
+        },
         onSendReply: onSendUiReply,
         onOpenUrl: onOpenUiUrl,
         onOpenFile: onOpenUiFile,
@@ -155,6 +200,11 @@ export function RenderUiCard({
         labels: {
           replySent: t('genui.notice.replySent'),
           replyUnavailable: t('genui.notice.replyUnavailable'),
+          replyDuplicate: t('genui.notice.replyDuplicate'),
+          formatRequiredMissing: (fields) =>
+            fields.length > 0
+              ? t('genui.notice.requiredMissing', { fields: fields.join('、') })
+              : t('genui.notice.requiredMissingGeneric'),
           copied: t('genui.notice.copied'),
           copyFailed: t('genui.notice.copyFailed'),
           invalidUrl: t('genui.notice.invalidUrl'),
@@ -164,7 +214,18 @@ export function RenderUiCard({
           invalidFilePath: t('genui.notice.invalidFilePath'),
         },
       }),
-    [canOpenFile, disabled, onOpenUiFile, onOpenUiUrl, onSendUiReply, pushNotice, stateStore, t],
+    [
+      canOpenFile,
+      disabled,
+      onOpenUiFile,
+      onOpenUiUrl,
+      onSendUiReply,
+      pushNotice,
+      stateStore,
+      t,
+      uiOnlyStateKeys,
+      validateForm,
+    ],
   );
 
   // @json-render/react ActionProvider snapshots `handlers` into useState on mount.
@@ -173,6 +234,7 @@ export function RenderUiCard({
   latestHandlersRef.current = latestHandlers;
   const stableHandlers = useMemo<Record<string, ActionHandler>>(
     () => ({
+      validateForm: (params) => latestHandlersRef.current.validateForm?.(params),
       send_reply: (params) => latestHandlersRef.current.send_reply?.(params),
       copy_text: (params) => latestHandlersRef.current.copy_text?.(params),
       open_url: (params) => latestHandlersRef.current.open_url?.(params),
@@ -181,7 +243,14 @@ export function RenderUiCard({
     [],
   );
 
-  const bridgeValue = useMemo(() => ({ onLinkClick }), [onLinkClick]);
+  const bridgeValue = useMemo(
+    () => ({
+      onLinkClick,
+      showValidationErrors,
+      registerFieldValidator,
+    }),
+    [onLinkClick, registerFieldValidator, showValidationErrors],
+  );
 
   if (tool.status === 'running' || tool.status === 'awaiting_permission') {
     const pendingTitle = parseRenderUiTitleFromInput(tool.inputSummary);
