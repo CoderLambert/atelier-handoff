@@ -1205,6 +1205,8 @@ export const chat = {
   'genui.copyCode': ['复制', 'Copy'],
   'genui.copiedCode': ['已复制', 'Copied'],
   'genui.emptyTable': ['暂无数据', 'No data'],
+  'genui.emptyChart': ['暂无图表数据', 'No chart data'],
+  'genui.chartAriaLabel': ['数据图表', 'Data chart'],
   'genui.defaultCodeTitle': ['代码', 'Code'],
   'genui.copySpec': ['复制 JSON', 'Copy JSON'],
   'genui.copiedSpec': ['已复制', 'Copied'],

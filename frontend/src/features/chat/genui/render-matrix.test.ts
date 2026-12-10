@@ -83,7 +83,7 @@ function renderSpecEndToEnd(
   return { html, elementCount: validated.elementCount, surfaceHtml };
 }
 
-test('full 20-component catalog matrix renders every registered component cleanly without blank surface', () => {
+test('full 24-component catalog matrix renders every registered component cleanly without blank surface', () => {
   const allComponentsSpec = {
     root: 'root',
     state: {
@@ -93,14 +93,16 @@ test('full 20-component catalog matrix renders every registered component cleanl
       env: 'staging',
       autoDeploy: true,
       checks: ['typecheck', 'unit'],
+      strategy: 'canary',
+      openFaq: 'faq-1',
     },
     elements: {
       root: {
         type: 'Card',
         props: {
           title: '全量组件渲染矩阵',
-          description: '覆盖 Atelier UI Catalog 全部 20 个受控组件',
-          badge: '20/20',
+          description: '覆盖 Atelier UI Catalog 全部 24 个受控组件',
+          badge: '24/24',
           badgeVariant: 'success',
         },
         children: ['mainStack'],
@@ -118,6 +120,10 @@ test('full 20-component catalog matrix renders every registered component cleanl
           'mainTabs',
           'kvSummary',
           'snippet',
+          'progressBar',
+          'barChart',
+          'lineChart',
+          'faqAccordion',
           'sep',
           'formGrid',
           'actionBar',
@@ -207,11 +213,67 @@ test('full 20-component catalog matrix renders every registered component cleanl
           code: 'npm run test:genui',
         },
       },
+      progressBar: {
+        type: 'Progress',
+        props: {
+          label: '测试覆盖率',
+          value: 92,
+          max: 100,
+          tone: 'success',
+        },
+      },
+      barChart: {
+        type: 'Chart',
+        props: {
+          type: 'bar',
+          title: '基准延迟对比',
+          unit: 'ms',
+          data: [
+            { label: 'SQLite', value: 4, tone: 'success' },
+            { label: 'Postgres', value: 18 },
+          ],
+        },
+      },
+      lineChart: {
+        type: 'Chart',
+        props: {
+          type: 'line',
+          title: '构建耗时趋势',
+          unit: 's',
+          data: [
+            { label: 'W1', value: 40 },
+            { label: 'W2', value: 28, tone: 'success' },
+          ],
+        },
+      },
+      faqAccordion: {
+        type: 'Accordion',
+        props: {
+          type: 'single',
+          value: { $bindState: '/openFaq' },
+          items: [
+            {
+              id: 'faq-1',
+              title: '为何使用纯 SVG？',
+              content: '轻量零依赖且主题自适应。',
+              badge: '推荐',
+            },
+            { id: 'faq-2', title: '是否支持多选展开？', content: '设置 type 为 multiple 即可。' },
+          ],
+        },
+      },
       sep: { type: 'Divider', props: { label: '交互配置区' } },
       formGrid: {
         type: 'Grid',
         props: { columns: 2, gap: 'sm' },
-        children: ['inputName', 'selectEnv', 'textareaNotes', 'switchDeploy', 'checkSuite'],
+        children: [
+          'inputName',
+          'selectEnv',
+          'textareaNotes',
+          'switchDeploy',
+          'checkSuite',
+          'radioStrategy',
+        ],
       },
       inputName: {
         type: 'Input',
@@ -257,6 +319,18 @@ test('full 20-component catalog matrix renders every registered component cleanl
           options: [
             { value: 'typecheck', label: '类型检查' },
             { value: 'unit', label: '单元测试', description: '含渲染矩阵' },
+          ],
+        },
+      },
+      radioStrategy: {
+        type: 'RadioGroup',
+        props: {
+          label: '发布策略',
+          value: { $bindState: '/strategy' },
+          orientation: 'horizontal',
+          options: [
+            { value: 'canary', label: '灰度发布', description: '10% 流量' },
+            { value: 'full', label: '全量发布' },
           ],
         },
       },
@@ -313,6 +387,13 @@ test('full 20-component catalog matrix renders every registered component cleanl
   assert.ok(html.includes('自动部署'));
   assert.ok(html.includes('类型检查'));
   assert.ok(html.includes('回传配置'));
+  assert.ok(html.includes('role="progressbar"'));
+  assert.ok(html.includes('测试覆盖率'));
+  assert.ok(html.includes('基准延迟对比'));
+  assert.ok(html.includes('<polyline'));
+  assert.ok(html.includes('为何使用纯 SVG？'));
+  assert.ok(html.includes('role="radiogroup"'));
+  assert.ok(html.includes('灰度发布'));
 });
 
 test('multi-tab database comparison scenario switches visible panels accurately by activeTab state', () => {

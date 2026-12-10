@@ -1,7 +1,7 @@
 /**
  * @file 生成供模型理解 Atelier UI Catalog 的工具说明与系统提示词片段。
  * @implementation 复用 catalog.prompt() 自动同步组件与动作白名单，并在工具说明中内置精确的元素包装结构示例、Props 与动作参数契约。
- * @updated 2026-12-10T07:16:00-08:00
+ * @updated 2026-12-10T08:05:00-08:00
  */
 import { atelierUiCatalog, RENDER_UI_SHORT_NAME } from './catalog.js';
 
@@ -27,6 +27,9 @@ const COMPONENT_SCHEMA_SUMMARY = [
   '- CodeBlock: props { code, language?, title?, copyable? }',
   '- KeyValueList: props { items: [{ label, value: string|number|boolean, tone? }], layout?: "stacked"|"inline" }',
   '- Divider: props { label? }',
+  '- Progress: props { value: number, max?: number, label?, valueText?, tone?: "default"|"success"|"warning"|"danger", showValue?: boolean }',
+  '- Accordion: props { items: [{ id, title, content, badge? }], type?: "single"|"multiple", defaultOpen?: string[], value?: { "$bindState": "/openItem" } }',
+  '- Chart: props { type: "bar"|"line", title?, description?, data: [{ label, value: number, tone? }], unit?, height?: 120..360, showValues?: boolean, emptyText? }',
   'Interactive & Forms (props inside "props"):',
   '- Button: props { label, variant?: "primary"|"secondary"|"outline"|"ghost"|"danger", size?: "sm"|"md", disabled? }, on: { press: { action, params } }',
   '- Input: props { label?, value?: { "$bindState": "/field" }, placeholder?, helperText?, inputType?: "text"|"number"|"email"|"url"|"time", required?, disabled? }',
@@ -34,6 +37,7 @@ const COMPONENT_SCHEMA_SUMMARY = [
   '- Select: props { label?, value?: { "$bindState": "/choice" }, placeholder?, helperText?, options: [{ value, label }], required?, disabled? }',
   '- Switch: props { label, description?, checked?: { "$bindState": "/flag" }, disabled? }',
   '- CheckboxGroup: props { label?, value?: { "$bindState": "/items" }, options: [{ value, label, description? }], required?, disabled? }',
+  '- RadioGroup: props { label?, value?: { "$bindState": "/choice" }, options: [{ value, label, description? }], orientation?: "vertical"|"horizontal", required?, disabled? } (prefer over Select for 2-5 visible options)',
   'Actions:',
   '- send_reply: { message: string, includeState?: boolean, statePaths?: string[] } (pure UI tab state and _-prefixed keys are auto-excluded unless listed in statePaths)',
   '- copy_text: { text: string, label?: string }',

@@ -599,6 +599,137 @@ export const CheckboxGroupComponent: Story = {
   },
 };
 
+export const ProgressComponent: Story = {
+  args: {
+    title: 'Progress',
+    spec: {
+      root: 'root',
+      elements: {
+        root: {
+          type: 'Stack',
+          props: { gap: 'sm' },
+          children: ['p1', 'p2', 'p3'],
+        },
+        p1: { type: 'Progress', props: { label: '单元测试通过率', value: 100, tone: 'success' } },
+        p2: {
+          type: 'Progress',
+          props: { label: '迁移进度', value: 3, max: 5, valueText: '3 / 5', tone: 'default' },
+        },
+        p3: { type: 'Progress', props: { label: '内存占用告警', value: 86, tone: 'warning' } },
+      },
+    },
+  },
+};
+
+export const AccordionComponent: Story = {
+  args: {
+    title: 'Accordion',
+    spec: {
+      root: 'root',
+      elements: {
+        root: {
+          type: 'Accordion',
+          props: {
+            type: 'single',
+            defaultOpen: ['a1'],
+            items: [
+              {
+                id: 'a1',
+                title: '为什么推荐 20–30 个正交组件？',
+                content:
+                  '既覆盖高频卡片、表单与轻量图表场景，又能避免 tool schema 膨胀和模型选型稀释。',
+                badge: '架构建议',
+              },
+              {
+                id: 'a2',
+                title: '新增组件如何保证不回归？',
+                content:
+                  '遵循 .claude/rules/genui.md 的 6 步清单：Catalog、Registry、Prompt、i18n、全量矩阵/DOM 交互单测与 Storybook。',
+              },
+            ],
+          },
+        },
+      },
+    },
+  },
+};
+
+export const ChartBarComponent: Story = {
+  args: {
+    title: 'Chart (Bar)',
+    spec: {
+      root: 'root',
+      elements: {
+        root: {
+          type: 'Chart',
+          props: {
+            type: 'bar',
+            title: '本地数据库查询延迟对比（P95）',
+            description: '数值越低越好',
+            unit: 'ms',
+            data: [
+              { label: 'SQLite', value: 4, tone: 'success' },
+              { label: 'DuckDB', value: 9, tone: 'default' },
+              { label: 'PostgreSQL', value: 18, tone: 'warning' },
+              { label: 'MySQL', value: 24, tone: 'danger' },
+            ],
+          },
+        },
+      },
+    },
+  },
+};
+
+export const ChartLineComponent: Story = {
+  args: {
+    title: 'Chart (Line)',
+    spec: {
+      root: 'root',
+      elements: {
+        root: {
+          type: 'Chart',
+          props: {
+            type: 'line',
+            title: '每周 CI 构建耗时趋势',
+            unit: 's',
+            data: [
+              { label: 'W1', value: 68 },
+              { label: 'W2', value: 54 },
+              { label: 'W3', value: 46 },
+              { label: 'W4', value: 39, tone: 'success' },
+            ],
+          },
+        },
+      },
+    },
+  },
+};
+
+export const RadioGroupComponent: Story = {
+  args: {
+    title: 'RadioGroup',
+    spec: {
+      root: 'root',
+      state: { strategy: 'canary' },
+      elements: {
+        root: {
+          type: 'RadioGroup',
+          props: {
+            label: '选择发布策略',
+            value: { $bindState: '/strategy' },
+            required: true,
+            options: [
+              { value: 'canary', label: '灰度发布', description: '先放 10% 流量观察 15 分钟' },
+              { value: 'bluegreen', label: '蓝绿切换', description: '保留旧实例随时秒级回滚' },
+              { value: 'full', label: '全量直发', description: '仅限低风险文档或样式更新' },
+            ],
+          },
+        },
+      },
+    },
+  },
+};
+
 // --- Composite & Interactive E2E Scenarios ---
 
 export const InteractiveFormAndEvents: Story = {

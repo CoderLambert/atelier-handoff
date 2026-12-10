@@ -3210,3 +3210,202 @@
     animation: none;
   }
 }
+
+.genui-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.genui-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.genui-progress-label {
+  font-weight: 500;
+  color: var(--ui-foreground);
+}
+
+.genui-progress-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.genui-progress-track {
+  width: 100%;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-muted) 85%, transparent);
+  overflow: hidden;
+}
+
+.genui-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ui-primary);
+  transition: width 0.2s ease;
+}
+
+.genui-progress-fill.is-success {
+  background: var(--ui-success);
+}
+
+.genui-progress-fill.is-warning {
+  background: var(--ui-warning);
+}
+
+.genui-progress-fill.is-danger {
+  background: var(--ui-destructive);
+}
+
+.genui-accordion {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--ui-card);
+}
+
+.genui-accordion-item + .genui-accordion-item {
+  border-top: 1px solid var(--ui-border);
+}
+
+.genui-accordion-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--ui-foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.genui-accordion-trigger:hover {
+  background: color-mix(in srgb, var(--ui-muted) 45%, transparent);
+}
+
+.genui-accordion-title {
+  min-width: 0;
+}
+
+.genui-accordion-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.genui-accordion-chevron {
+  color: var(--ui-muted-foreground);
+  transition: transform 0.15s ease;
+}
+
+.genui-accordion-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.genui-accordion-body {
+  padding: 0 0.8rem 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--ui-muted-foreground);
+  white-space: pre-wrap;
+}
+
+.genui-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--ui-card);
+}
+
+.genui-chart-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.genui-chart-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ui-foreground);
+}
+
+.genui-chart-desc {
+  font-size: 0.75rem;
+  color: var(--ui-muted-foreground);
+}
+
+.genui-chart-svg {
+  width: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.genui-chart-grid {
+  stroke: color-mix(in srgb, var(--ui-border) 75%, transparent);
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+}
+
+.genui-chart-bar {
+  opacity: 0.9;
+  transition: opacity 0.15s ease;
+}
+
+.genui-chart-bar:hover {
+  opacity: 1;
+}
+
+.genui-chart-area {
+  opacity: 0.12;
+}
+
+.genui-chart-dot {
+  stroke: var(--ui-card);
+  stroke-width: 1.5;
+}
+
+.genui-chart-val {
+  fill: var(--ui-foreground);
+  font-size: 0.625rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.genui-chart-axis {
+  fill: var(--ui-muted-foreground);
+  font-size: 0.625rem;
+}
+
+.genui-chart-empty {
+  padding: 1.25rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--ui-muted-foreground);
+}
+
+.genui-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.genui-radio-group.is-horizontal {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+}

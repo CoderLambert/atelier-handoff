@@ -694,3 +694,121 @@ test('validateUiSpec enforces per-component supported events and normalizes comm
     assert.ok(duplicateAlias.issues.some((i) => i.path === 'elements.btn.on.click'));
   }
 });
+
+test('validateUiSpec supports Progress, Accordion, Chart, and RadioGroup with strict schemas and event rules', () => {
+  const valid = validateUiSpec({
+    root: 'root',
+    state: { strategy: 'canary', openFaq: 'q1' },
+    elements: {
+      root: {
+        type: 'Stack',
+        props: { gap: 'md' },
+        children: ['prog', 'acc', 'barChart', 'lineChart', 'radio'],
+      },
+      prog: {
+        type: 'Progress',
+        props: { label: '覆盖率', value: 84, max: 100, tone: 'success' },
+      },
+      acc: {
+        type: 'Accordion',
+        props: {
+          items: [
+            {
+              id: 'q1',
+              title: '为何选择纯 SVG？',
+              content: '零额外依赖，体积小且自适应主题。',
+              badge: '架构',
+            },
+            { id: 'q2', title: '最大支持多少数据点？', content: '最多 24 个数据点。' },
+          ],
+          type: 'single',
+          value: { $bindState: '/openFaq' },
+        },
+        on: {
+          toggle: { action: 'setState', params: { statePath: '/toggled', value: true } },
+        },
+      },
+      barChart: {
+        type: 'Chart',
+        props: {
+          type: 'bar',
+          title: '各引擎 P95 延迟',
+          unit: 'ms',
+          data: [
+            { label: 'SQLite', value: 4, tone: 'success' },
+            { label: 'PostgreSQL', value: 18 },
+            { label: 'MySQL', value: 22, tone: 'warning' },
+          ],
+        },
+      },
+      lineChart: {
+        type: 'Chart',
+        props: {
+          type: 'line',
+          title: '周构建耗时趋势',
+          unit: 's',
+          data: [
+            { label: 'W1', value: 42 },
+            { label: 'W2', value: 35 },
+            { label: 'W3', value: 28, tone: 'success' },
+          ],
+        },
+      },
+      radio: {
+        type: 'RadioGroup',
+        props: {
+          label: '发布策略',
+          value: { $bindState: '/strategy' },
+          required: true,
+          orientation: 'horizontal',
+          options: [
+            { value: 'canary', label: '灰度发布', description: '先放 10% 流量' },
+            { value: 'full', label: '全量发布' },
+          ],
+        },
+        on: {
+          select: { action: 'setState', params: { statePath: '/radioChanged', value: true } },
+        },
+      },
+    },
+  });
+  assert.equal(valid.ok, true);
+  if (valid.ok) {
+    assert.equal(valid.elementCount, 6);
+    const accEl = valid.spec.elements.acc as unknown as { on?: Record<string, unknown> };
+    const radioEl = valid.spec.elements.radio as unknown as { on?: Record<string, unknown> };
+    assert.ok(
+      accEl.on && 'change' in accEl.on,
+      'Accordion toggle alias should normalize to change',
+    );
+    assert.ok(
+      radioEl.on && 'change' in radioEl.on,
+      'RadioGroup select alias should normalize to change',
+    );
+  }
+
+  // Non-interactive display components must reject `on` bindings
+  const chartWithEvent = validateUiSpec({
+    root: 'c',
+    elements: {
+      c: {
+        type: 'Chart',
+        props: { type: 'bar', data: [{ label: 'A', value: 10 }] },
+        on: { press: { action: 'copy_text', params: { text: 'x' } } },
+      },
+    },
+  });
+  assert.equal(chartWithEvent.ok, false);
+
+  const progressWithEvent = validateUiSpec({
+    root: 'p',
+    elements: {
+      p: {
+        type: 'Progress',
+        props: { value: 50 },
+        on: { change: { action: 'setState', params: { statePath: '/x', value: 1 } } },
+      },
+    },
+  });
+  assert.equal(progressWithEvent.ok, false);
+});

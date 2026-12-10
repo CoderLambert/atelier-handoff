@@ -1,7 +1,7 @@
 /**
  * @file 定义 Atelier 会话生成式 UI 的统一 Catalog 契约与动作白名单。
- * @implementation 基于 @json-render/core 与 @json-render/react/schema 声明 20 个受控组件及 4 个白名单动作，供服务端校验与前端渲染共用。
- * @updated 2026-12-10T07:16:00-08:00
+ * @implementation 基于 @json-render/core 与 @json-render/react/schema 声明 24 个受控组件及 4 个白名单动作，供服务端校验与前端渲染共用。
+ * @updated 2026-12-10T08:05:00-08:00
  */
 import { defineCatalog } from '@json-render/core';
 import { schema } from '@json-render/react/schema';
@@ -71,7 +71,7 @@ export const atelierUiCatalog = defineCatalog(schema, {
         'Interactive tab strip. Bind value with { "$bindState": "/activeTab" } so child panels can conditionally show using visible: { "$state": "/activeTab", "eq": "tabId" }.',
     },
 
-    // --- Display & Data (10) ---
+    // --- Display & Data (13) ---
     Heading: {
       props: z.object({
         text: z.string().min(1).max(200),
@@ -172,8 +172,62 @@ export const atelierUiCatalog = defineCatalog(schema, {
       }),
       description: 'Subtle visual separator between sections.',
     },
+    Progress: {
+      props: z.object({
+        value: z.number().min(0).max(1_000_000),
+        max: z.number().positive().max(1_000_000).optional(),
+        label: z.string().max(120).optional(),
+        valueText: z.string().max(40).optional(),
+        tone: z.enum(['default', 'success', 'warning', 'danger']).optional(),
+        showValue: z.boolean().optional(),
+      }),
+      description: 'Progress or score bar showing completion ratio against a maximum value.',
+    },
+    Accordion: {
+      props: z.object({
+        items: z
+          .array(
+            z.object({
+              id: z.string().min(1).max(64),
+              title: z.string().min(1).max(160),
+              content: z.string().max(4000),
+              badge: z.string().max(40).optional(),
+            }),
+          )
+          .min(1)
+          .max(15),
+        type: z.enum(['single', 'multiple']).optional(),
+        defaultOpen: z.array(z.string().min(1).max(64)).max(15).optional(),
+        value: z.string().optional(),
+      }),
+      events: ['change'],
+      description:
+        'Collapsible disclosure list for FAQs, audit details, or long expandable notes. Optional value binds active item id in single mode.',
+    },
+    Chart: {
+      props: z.object({
+        type: z.enum(['bar', 'line']),
+        title: z.string().max(160).optional(),
+        description: z.string().max(300).optional(),
+        data: z
+          .array(
+            z.object({
+              label: z.string().min(1).max(60),
+              value: z.number().finite(),
+              tone: z.enum(['default', 'success', 'warning', 'danger']).optional(),
+            }),
+          )
+          .max(24),
+        unit: z.string().max(24).optional(),
+        height: z.number().int().min(120).max(360).optional(),
+        showValues: z.boolean().optional(),
+        emptyText: z.string().max(160).optional(),
+      }),
+      description:
+        'Lightweight SVG bar or line chart for numeric comparisons and trends (up to 24 data points).',
+    },
 
-    // --- Interactive & Forms (6) ---
+    // --- Interactive & Forms (7) ---
     Button: {
       props: z.object({
         label: z.string().min(1).max(80),
@@ -262,6 +316,28 @@ export const atelierUiCatalog = defineCatalog(schema, {
       events: ['change'],
       description:
         'Multi-select checkbox list. Bind value (string[]) with { "$bindState": "/items" }.',
+    },
+    RadioGroup: {
+      props: z.object({
+        label: z.string().max(100).optional(),
+        value: z.string().optional(),
+        options: z
+          .array(
+            z.object({
+              value: z.string().min(1).max(120),
+              label: z.string().min(1).max(120),
+              description: z.string().max(200).optional(),
+            }),
+          )
+          .min(1)
+          .max(12),
+        orientation: z.enum(['vertical', 'horizontal']).optional(),
+        required: z.boolean().optional(),
+        disabled: z.boolean().optional(),
+      }),
+      events: ['change'],
+      description:
+        'Single-select radio list for 2-5 visible choices (prefer Select when >5 options). Bind value with { "$bindState": "/choice" }.',
     },
   },
   actions: {

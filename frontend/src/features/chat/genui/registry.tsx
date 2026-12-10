@@ -1,7 +1,7 @@
 /**
- * @file 将 Atelier UI Catalog 的 20 个受控组件映射到工作台原生 React UI 组件。
+ * @file 将 Atelier UI Catalog 的 24 个受控组件映射到工作台原生 React UI 组件。
  * @implementation 使用 defineRegistry 与 useBoundProp 绑定表单/页签双向状态，复用 @components/ui/* 与 chat/markdown 保持视觉和无障碍一致。
- * @updated 2026-12-10T07:48:00-08:00
+ * @updated 2026-12-10T08:08:00-08:00
  */
 import {
   createContext,
@@ -12,7 +12,15 @@ import {
   useState,
   type MouseEvent,
 } from 'react';
-import { AlertCircle, AlertTriangle, Check, CheckCircle2, Copy, Info } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Copy,
+  Info,
+} from 'lucide-react';
 import { defineRegistry, useBoundProp } from '@json-render/react';
 import { atelierUiCatalog } from '@shared/ui-catalog';
 import { Badge, type BadgeProps } from '@components/ui/badge';
@@ -70,6 +78,23 @@ function mapBadgeVariant(
 ): BadgeProps['variant'] {
   if (variant === 'danger') return 'destructive';
   return variant ?? 'secondary';
+}
+
+const CHART_TONE_COLOR: Record<'default' | 'success' | 'warning' | 'danger', string> = {
+  default: 'var(--ui-primary)',
+  success: 'var(--ui-success)',
+  warning: 'var(--ui-warning)',
+  danger: 'var(--ui-destructive)',
+};
+
+function formatChartValue(value: number, unit?: string): string {
+  const num = Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)));
+  if (!unit) return num;
+  return unit === '%' ? `${num}%` : `${num} ${unit}`;
+}
+
+function truncateAxisLabel(label: string, maxLen = 10): string {
+  return label.length > maxLen ? `${label.slice(0, maxLen - 1)}…` : label;
 }
 
 function mapButtonVariant(
@@ -444,6 +469,284 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
       </div>
     ),
 
+    Progress: ({ props }) => {
+      const max = props.max ?? 100;
+      const clamped = Math.min(max, Math.max(0, props.value));
+      const pct = max > 0 ? (clamped / max) * 100 : 0;
+      const showValue = props.showValue !== false;
+      const readout = props.valueText ?? `${Math.round(pct)}%`;
+      const tone = props.tone ?? 'default';
+      return (
+        <div className="genui-progress">
+          {props.label || showValue ? (
+            <div className="genui-progress-head">
+              {props.label ? <span className="genui-progress-label">{props.label}</span> : <span />}
+              {showValue ? (
+                <span className={cn('genui-progress-value', TONE_TEXT[tone])}>{readout}</span>
+              ) : null}
+            </div>
+          ) : null}
+          <div
+            className="genui-progress-track"
+            role="progressbar"
+            aria-label={props.label}
+            aria-valuemin={0}
+            aria-valuemax={max}
+            aria-valuenow={clamped}
+          >
+            <div className={cn('genui-progress-fill', `is-${tone}`)} style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+      );
+    },
+
+    Accordion: ({ props, bindings, emit }) => {
+      const mode = props.type ?? 'single';
+      const [boundValue, setBoundValue] = useBoundProp<string>(props.value, bindings?.value);
+      const [localOpen, setLocalOpen] = useState<string[]>(() => {
+        if (props.value) return [props.value];
+        if (props.defaultOpen && props.defaultOpen.length > 0) {
+          return mode === 'single' ? [props.defaultOpen[0]!] : [...props.defaultOpen];
+        }
+        return [];
+      });
+
+      const isControlledSingle = Boolean(bindings?.value && mode === 'single');
+      const openIds = isControlledSingle ? (boundValue ? [boundValue] : []) : localOpen;
+
+      const toggleItem = (itemId: string) => {
+        const isOpen = openIds.includes(itemId);
+        if (mode === 'single') {
+          const nextId = isOpen ? '' : itemId;
+          if (isControlledSingle) {
+            setBoundValue(nextId);
+          } else {
+            setLocalOpen(nextId ? [nextId] : []);
+          }
+        } else {
+          setLocalOpen((prev) =>
+            prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId],
+          );
+        }
+        emit('change');
+      };
+
+      return (
+        <div className="genui-accordion">
+          {props.items.map((item) => {
+            const expanded = openIds.includes(item.id);
+            return (
+              <div key={item.id} className={cn('genui-accordion-item', expanded && 'is-open')}>
+                <button
+                  type="button"
+                  className="genui-accordion-trigger"
+                  aria-expanded={expanded}
+                  onClick={() => toggleItem(item.id)}
+                >
+                  <span className="genui-accordion-title">{item.title}</span>
+                  <span className="genui-accordion-meta">
+                    {item.badge ? <Badge variant="secondary">{item.badge}</Badge> : null}
+                    <ChevronDown
+                      className={cn('genui-accordion-chevron size-4', expanded && 'is-open')}
+                      aria-hidden="true"
+                    />
+                  </span>
+                </button>
+                {expanded ? <div className="genui-accordion-body">{item.content}</div> : null}
+              </div>
+            );
+          })}
+        </div>
+      );
+    },
+
+    Chart: ({ props }) => {
+      const { t } = useUiTranslation('chat');
+      const height = props.height ?? 180;
+      const showValues = props.showValues !== false;
+      const width = 480;
+      const padTop = 24;
+      const padBottom = 28;
+      const padX = 16;
+      const plotW = width - padX * 2;
+      const plotH = Math.max(60, height - padTop - padBottom);
+      const data = props.data;
+
+      return (
+        <div className="genui-chart">
+          {props.title || props.description ? (
+            <div className="genui-chart-head">
+              {props.title ? <div className="genui-chart-title">{props.title}</div> : null}
+              {props.description ? (
+                <div className="genui-chart-desc">{props.description}</div>
+              ) : null}
+            </div>
+          ) : null}
+          {data.length === 0 ? (
+            <div className="genui-chart-empty">{props.emptyText ?? t('genui.emptyChart')}</div>
+          ) : (
+            <svg
+              className="genui-chart-svg"
+              viewBox={`0 0 ${width} ${height}`}
+              height={height}
+              role="img"
+              aria-label={props.title ?? t('genui.chartAriaLabel')}
+            >
+              {/* Subtle horizontal guide lines */}
+              {[0, 0.5, 1].map((ratio) => {
+                const y = padTop + plotH * ratio;
+                return (
+                  <line
+                    key={ratio}
+                    x1={padX}
+                    x2={width - padX}
+                    y1={y}
+                    y2={y}
+                    className="genui-chart-grid"
+                  />
+                );
+              })}
+              {props.type === 'bar'
+                ? (() => {
+                    const values = data.map((d) => d.value);
+                    const minVal = Math.min(0, ...values);
+                    const rawMax = Math.max(0, ...values);
+                    const maxVal = rawMax === minVal ? minVal + 1 : rawMax;
+                    const range = maxVal - minVal;
+                    const zeroY = padTop + ((maxVal - 0) / range) * plotH;
+                    const slotW = plotW / data.length;
+                    const barW = Math.min(44, Math.max(12, slotW * 0.58));
+
+                    return data.map((point, idx) => {
+                      const cx = padX + slotW * idx + slotW / 2;
+                      const valY = padTop + ((maxVal - point.value) / range) * plotH;
+                      const barY = Math.min(valY, zeroY);
+                      const barH = Math.max(2, Math.abs(zeroY - valY));
+                      const fill = CHART_TONE_COLOR[point.tone ?? 'default'];
+                      const formatted = formatChartValue(point.value, props.unit);
+                      return (
+                        <g key={`${point.label}:${idx}`}>
+                          <title>{`${point.label}: ${formatted}`}</title>
+                          <rect
+                            x={cx - barW / 2}
+                            y={barY}
+                            width={barW}
+                            height={barH}
+                            rx={4}
+                            fill={fill}
+                            className="genui-chart-bar"
+                          />
+                          {showValues ? (
+                            <text
+                              x={cx}
+                              y={Math.max(12, barY - 5)}
+                              textAnchor="middle"
+                              className="genui-chart-val"
+                            >
+                              {formatted}
+                            </text>
+                          ) : null}
+                          <text
+                            x={cx}
+                            y={height - 8}
+                            textAnchor="middle"
+                            className="genui-chart-axis"
+                          >
+                            {truncateAxisLabel(point.label)}
+                          </text>
+                        </g>
+                      );
+                    });
+                  })()
+                : (() => {
+                    const values = data.map((d) => d.value);
+                    const rawMin = Math.min(...values);
+                    const rawMax = Math.max(...values);
+                    const minVal =
+                      rawMax === rawMin
+                        ? rawMin - 1
+                        : rawMin > 0 && rawMin / rawMax < 0.35
+                          ? 0
+                          : rawMin;
+                    const maxVal = rawMax === rawMin ? rawMax + 1 : rawMax;
+                    const range = maxVal - minVal;
+                    const coords = data.map((point, idx) => {
+                      const x =
+                        data.length === 1
+                          ? padX + plotW / 2
+                          : padX + (plotW / (data.length - 1)) * idx;
+                      const y = padTop + ((maxVal - point.value) / range) * plotH;
+                      return { x, y, point };
+                    });
+                    const linePoints = coords.map((c) => `${c.x},${c.y}`).join(' ');
+                    const areaPoints =
+                      coords.length > 1
+                        ? `${coords[0]!.x},${padTop + plotH} ${linePoints} ${coords[coords.length - 1]!.x},${padTop + plotH}`
+                        : '';
+                    const strokeColor = CHART_TONE_COLOR[data[data.length - 1]?.tone ?? 'default'];
+
+                    return (
+                      <g>
+                        {areaPoints ? (
+                          <polygon
+                            points={areaPoints}
+                            fill={strokeColor}
+                            className="genui-chart-area"
+                          />
+                        ) : null}
+                        {coords.length > 1 ? (
+                          <polyline
+                            points={linePoints}
+                            fill="none"
+                            stroke={strokeColor}
+                            strokeWidth={2.25}
+                            strokeLinejoin="round"
+                            strokeLinecap="round"
+                          />
+                        ) : null}
+                        {coords.map(({ x, y, point }, idx) => {
+                          const fill = CHART_TONE_COLOR[point.tone ?? 'default'];
+                          const formatted = formatChartValue(point.value, props.unit);
+                          return (
+                            <g key={`${point.label}:${idx}`}>
+                              <title>{`${point.label}: ${formatted}`}</title>
+                              <circle
+                                cx={x}
+                                cy={y}
+                                r={3.75}
+                                fill={fill}
+                                className="genui-chart-dot"
+                              />
+                              {showValues ? (
+                                <text
+                                  x={x}
+                                  y={Math.max(12, y - 8)}
+                                  textAnchor="middle"
+                                  className="genui-chart-val"
+                                >
+                                  {formatted}
+                                </text>
+                              ) : null}
+                              <text
+                                x={x}
+                                y={height - 8}
+                                textAnchor="middle"
+                                className="genui-chart-axis"
+                              >
+                                {truncateAxisLabel(point.label)}
+                              </text>
+                            </g>
+                          );
+                        })}
+                      </g>
+                    );
+                  })()}
+            </svg>
+          )}
+        </div>
+      );
+    },
+
     Button: ({ props, emit }) => (
       <Button
         type="button"
@@ -680,6 +983,79 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
                     checked={checked}
                     disabled={props.disabled}
                     onChange={() => toggle(option.value)}
+                  />
+                  <span className="genui-checkbox-copy">
+                    <span className="genui-checkbox-label">{option.label}</span>
+                    {option.description ? (
+                      <span className="genui-field-hint">{option.description}</span>
+                    ) : null}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          {showError ? (
+            <span className="genui-field-error" role="alert">
+              {t('genui.fieldRequired')}
+            </span>
+          ) : null}
+        </fieldset>
+      );
+    },
+
+    RadioGroup: ({ props, bindings, emit }) => {
+      const { t } = useUiTranslation('chat');
+      const id = useId();
+      const [boundValue, setBoundValue] = useBoundProp<string>(props.value, bindings?.value);
+      const [localValue, setLocalValue] = useState<string>(props.value ?? '');
+      const selected = bindings?.value ? (boundValue ?? '') : localValue;
+      const showError = useRequiredFieldValidation(
+        id,
+        props.required,
+        props.disabled,
+        props.label,
+        selected.trim().length > 0,
+      );
+
+      const selectOption = (optionValue: string) => {
+        if (bindings?.value) setBoundValue(optionValue);
+        else setLocalValue(optionValue);
+        emit('change');
+      };
+
+      return (
+        <fieldset
+          className="genui-field"
+          disabled={props.disabled}
+          aria-invalid={showError || undefined}
+        >
+          {props.label ? (
+            <legend className="genui-field-label">
+              {props.label}
+              {props.required ? <span className="text-destructive ml-0.5">*</span> : null}
+            </legend>
+          ) : null}
+          <div
+            className={cn(
+              'genui-radio-group',
+              props.orientation === 'horizontal' && 'is-horizontal',
+            )}
+            role="radiogroup"
+          >
+            {props.options.map((option) => {
+              const checked = selected === option.value;
+              return (
+                <label
+                  key={option.value}
+                  className={cn('genui-checkbox-item', checked && 'is-checked')}
+                >
+                  <input
+                    type="radio"
+                    name={id}
+                    value={option.value}
+                    checked={checked}
+                    disabled={props.disabled}
+                    onChange={() => selectOption(option.value)}
                   />
                   <span className="genui-checkbox-copy">
                     <span className="genui-checkbox-label">{option.label}</span>

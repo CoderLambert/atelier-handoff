@@ -495,6 +495,8 @@ test('interactive test suite covers 100% of event-emitting catalog components an
     'Select',
     'Switch',
     'CheckboxGroup',
+    'RadioGroup',
+    'Accordion',
   ]);
   const declaredInteractive = Object.entries(COMPONENT_SUPPORTED_EVENTS)
     .filter(([, events]) => events.length > 0)
@@ -721,6 +723,125 @@ test('RenderUiCard validates required fields inline, filters pure UI state, and 
       false,
       'Underscore internal keys should be filtered out',
     );
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test('RadioGroup validates required selection and Accordion toggles sections while filtering UI-only state', async () => {
+  const replies: string[] = [];
+  const tool = buildValidatedTool(
+    {
+      root: 'card',
+      state: { strategy: '', openSection: 's1', accordionEvents: 0, radioEvents: 0 },
+      elements: {
+        card: {
+          type: 'Card',
+          props: { title: '单选与折叠交互验证' },
+          children: ['stack'],
+        },
+        stack: {
+          type: 'Stack',
+          props: { gap: 'sm' },
+          children: ['acc', 'radio', 'btn'],
+        },
+        acc: {
+          type: 'Accordion',
+          props: {
+            type: 'single',
+            value: { $bindState: '/openSection' },
+            items: [
+              { id: 's1', title: '阶段一说明', content: '这是阶段一的详细说明文本。' },
+              { id: 's2', title: '阶段二说明', content: '这是阶段二的详细说明文本。' },
+            ],
+          },
+          on: {
+            change: { action: 'setState', params: { statePath: '/accordionEvents', value: 1 } },
+          },
+        },
+        radio: {
+          type: 'RadioGroup',
+          props: {
+            label: '发布策略',
+            required: true,
+            value: { $bindState: '/strategy' },
+            options: [
+              { value: 'canary', label: '灰度发布' },
+              { value: 'full', label: '全量发布' },
+            ],
+          },
+          on: {
+            change: { action: 'setState', params: { statePath: '/radioEvents', value: 1 } },
+          },
+        },
+        btn: {
+          type: 'Button',
+          props: { label: '提交策略', variant: 'primary' },
+          on: {
+            press: { action: 'send_reply', params: { message: '已确认策略', includeState: true } },
+          },
+        },
+      },
+    },
+    '单选与折叠测试',
+    'tool-radio-accordion',
+  );
+
+  const mounted = mountCard({
+    tool,
+    canOpenFile: false,
+    onOutput: () => undefined,
+    onSendUiReply: (text) => {
+      replies.push(text);
+      return true;
+    },
+  });
+
+  try {
+    // 1. Accordion starts with s1 open; clicking s2 switches open panel and fires change
+    assert.ok(mounted.container.textContent?.includes('这是阶段一的详细说明文本。'));
+    const s2Trigger = Array.from(mounted.container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('阶段二说明'),
+    );
+    assert.ok(s2Trigger, 'Accordion second trigger should mount');
+    await act(async () => {
+      s2Trigger.click();
+    });
+    assert.ok(mounted.container.textContent?.includes('这是阶段二的详细说明文本。'));
+    assert.ok(!mounted.container.textContent?.includes('这是阶段一的详细说明文本。'));
+
+    // 2. Submitting before choosing a required RadioGroup option is blocked
+    const submitBtn = Array.from(mounted.container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '提交策略',
+    );
+    assert.ok(submitBtn, 'Submit button should mount');
+    await act(async () => {
+      submitBtn.click();
+    });
+    assert.equal(replies.length, 0, 'Empty required RadioGroup must block send_reply');
+    assert.ok(
+      mounted.container.querySelector('[role="alert"]'),
+      'Inline required error should show',
+    );
+
+    // 3. Selecting a radio option fires change and allows submission; Accordion-only openSection is excluded
+    const canaryRadio = mounted.container.querySelector(
+      'input[type="radio"][value="canary"]',
+    ) as HTMLInputElement | null;
+    assert.ok(canaryRadio, 'Canary radio input should mount');
+    await act(async () => {
+      canaryRadio.click();
+    });
+    await act(async () => {
+      submitBtn.click();
+    });
+
+    assert.equal(replies.length, 1);
+    const payload = replies[0] ?? '';
+    assert.ok(payload.includes('"strategy": "canary"'));
+    assert.ok(payload.includes('"accordionEvents": 1'));
+    assert.ok(payload.includes('"radioEvents": 1'));
+    assert.ok(!payload.includes('openSection'), 'Accordion-only UI state should be filtered out');
   } finally {
     await mounted.unmount();
   }

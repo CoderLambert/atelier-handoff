@@ -1,14 +1,22 @@
 /**
  * @file 实现 Atelier 生成式 UI 卡片的白名单动作执行器。
  * @implementation 对 send_reply、copy_text、open_url、open_file 做运行期协议与路径安全校验，支持表单必填校验、纯 UI 状态过滤与提交防连点保护。
- * @updated 2026-12-10T07:18:00-08:00
+ * @updated 2026-12-10T08:05:00-08:00
  */
 import type { ActionHandler, StateModel } from '@json-render/core';
 import { isSafeHttpUrl, isSafeProjectRelativePath, type AtelierUiSpec } from '@shared/ui-catalog';
 
 export const DEFAULT_REPLY_COOLDOWN_MS = 1200;
 
-const FORM_COMPONENT_TYPES = new Set(['Input', 'Textarea', 'Select', 'Switch', 'CheckboxGroup']);
+const FORM_COMPONENT_TYPES = new Set([
+  'Input',
+  'Textarea',
+  'Select',
+  'Switch',
+  'CheckboxGroup',
+  'RadioGroup',
+]);
+const UI_ONLY_COMPONENT_TYPES = new Set(['Tabs', 'Accordion']);
 
 export interface UiActionNotice {
   tone: 'info' | 'success' | 'warning' | 'danger';
@@ -71,7 +79,7 @@ export function extractUiOnlyStateKeys(spec: AtelierUiSpec): ReadonlySet<string>
     const el = asRecord(rawElement);
     const type = typeof el.type === 'string' ? el.type : '';
     const props = asRecord(el.props);
-    if (type === 'Tabs') {
+    if (UI_ONLY_COMPONENT_TYPES.has(type)) {
       const key = extractBoundRootKey(props.value);
       if (key) tabBoundKeys.add(key);
     } else if (FORM_COMPONENT_TYPES.has(type)) {
