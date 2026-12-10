@@ -470,6 +470,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
     ),
 
     Progress: ({ props }) => {
+      const { t } = useUiTranslation('chat');
       const max = props.max ?? 100;
       const clamped = Math.min(max, Math.max(0, props.value));
       const pct = max > 0 ? (clamped / max) * 100 : 0;
@@ -489,10 +490,11 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
           <div
             className="genui-progress-track"
             role="progressbar"
-            aria-label={props.label}
+            aria-label={props.label ?? t('genui.progressAriaLabel')}
             aria-valuemin={0}
             aria-valuemax={max}
             aria-valuenow={clamped}
+            aria-valuetext={props.valueText}
           >
             <div className={cn('genui-progress-fill', `is-${tone}`)} style={{ width: `${pct}%` }} />
           </div>
@@ -501,6 +503,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
     },
 
     Accordion: ({ props, bindings, emit }) => {
+      const baseId = useId();
       const mode = props.type ?? 'single';
       const [boundValue, setBoundValue] = useBoundProp<string>(props.value, bindings?.value);
       const [localOpen, setLocalOpen] = useState<string[]>(() => {
@@ -512,7 +515,14 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
       });
 
       const isControlledSingle = Boolean(bindings?.value && mode === 'single');
-      const openIds = isControlledSingle ? (boundValue ? [boundValue] : []) : localOpen;
+      const fallbackSingle = props.defaultOpen?.[0] ? [props.defaultOpen[0]] : [];
+      const openIds = isControlledSingle
+        ? boundValue === undefined
+          ? fallbackSingle
+          : boundValue
+            ? [boundValue]
+            : []
+        : localOpen;
 
       const toggleItem = (itemId: string) => {
         const isOpen = openIds.includes(itemId);
@@ -533,14 +543,18 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
 
       return (
         <div className="genui-accordion">
-          {props.items.map((item) => {
+          {props.items.map((item, idx) => {
             const expanded = openIds.includes(item.id);
+            const triggerId = `${baseId}-trigger-${idx}`;
+            const panelId = `${baseId}-panel-${idx}`;
             return (
               <div key={item.id} className={cn('genui-accordion-item', expanded && 'is-open')}>
                 <button
+                  id={triggerId}
                   type="button"
                   className="genui-accordion-trigger"
                   aria-expanded={expanded}
+                  aria-controls={panelId}
                   onClick={() => toggleItem(item.id)}
                 >
                   <span className="genui-accordion-title">{item.title}</span>
@@ -552,7 +566,16 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
                     />
                   </span>
                 </button>
-                {expanded ? <div className="genui-accordion-body">{item.content}</div> : null}
+                {expanded ? (
+                  <div
+                    id={panelId}
+                    role="region"
+                    aria-labelledby={triggerId}
+                    className="genui-accordion-body"
+                  >
+                    {item.content}
+                  </div>
+                ) : null}
               </div>
             );
           })}
@@ -567,10 +590,13 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
       const width = 480;
       const padTop = 24;
       const padBottom = 28;
-      const padX = 16;
+      const padX = 28;
       const plotW = width - padX * 2;
       const plotH = Math.max(60, height - padTop - padBottom);
       const data = props.data;
+      const axisLabelStep = data.length > 10 ? Math.ceil(data.length / 8) : 1;
+      const shouldShowAxisLabel = (idx: number) =>
+        idx === 0 || idx === data.length - 1 || idx % axisLabelStep === 0;
 
       return (
         <div className="genui-chart">
@@ -646,14 +672,16 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
                               {formatted}
                             </text>
                           ) : null}
-                          <text
-                            x={cx}
-                            y={height - 8}
-                            textAnchor="middle"
-                            className="genui-chart-axis"
-                          >
-                            {truncateAxisLabel(point.label)}
-                          </text>
+                          {shouldShowAxisLabel(idx) ? (
+                            <text
+                              x={cx}
+                              y={height - 8}
+                              textAnchor="middle"
+                              className="genui-chart-axis"
+                            >
+                              {truncateAxisLabel(point.label)}
+                            </text>
+                          ) : null}
                         </g>
                       );
                     });
@@ -727,14 +755,16 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
                                   {formatted}
                                 </text>
                               ) : null}
-                              <text
-                                x={x}
-                                y={height - 8}
-                                textAnchor="middle"
-                                className="genui-chart-axis"
-                              >
-                                {truncateAxisLabel(point.label)}
-                              </text>
+                              {shouldShowAxisLabel(idx) ? (
+                                <text
+                                  x={x}
+                                  y={height - 8}
+                                  textAnchor="middle"
+                                  className="genui-chart-axis"
+                                >
+                                  {truncateAxisLabel(point.label)}
+                                </text>
+                              ) : null}
                             </g>
                           );
                         })}

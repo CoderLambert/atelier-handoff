@@ -3097,6 +3097,11 @@
   background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-card));
 }
 
+.genui-checkbox-item:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .genui-checkbox-item input {
   margin-top: 0.15rem;
   accent-color: var(--ui-primary);

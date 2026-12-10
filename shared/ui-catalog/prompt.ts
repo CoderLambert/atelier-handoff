@@ -39,7 +39,7 @@ const COMPONENT_SCHEMA_SUMMARY = [
   '- CheckboxGroup: props { label?, value?: { "$bindState": "/items" }, options: [{ value, label, description? }], required?, disabled? }',
   '- RadioGroup: props { label?, value?: { "$bindState": "/choice" }, options: [{ value, label, description? }], orientation?: "vertical"|"horizontal", required?, disabled? } (prefer over Select for 2-5 visible options)',
   'Actions:',
-  '- send_reply: { message: string, includeState?: boolean, statePaths?: string[] } (pure UI tab state and _-prefixed keys are auto-excluded unless listed in statePaths)',
+  '- send_reply: { message: string, includeState?: boolean, statePaths?: string[] } (pure UI Tabs/Accordion state and _-prefixed keys are auto-excluded unless listed in statePaths)',
   '- copy_text: { text: string, label?: string }',
   '- open_url: { url: "https://..." } (http/https only)',
   '- open_file: { path: "relative/project/file.ts" } (project sessions only)',
