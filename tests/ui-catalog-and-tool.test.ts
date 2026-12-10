@@ -383,3 +383,38 @@ test('validateUiSpec normalizes omitted or flattened element props while still e
   });
   assert.equal(invalidHoisted.ok, false);
 });
+
+test('validateUiSpec hoists slots.default and props.children into children and rejects disconnected root', () => {
+  const fromSlot = validateUiSpec({
+    root: 'root',
+    elements: {
+      root: { type: 'Card', props: { title: 'Slot Card' }, slots: { default: ['t1'] } },
+      t1: { type: 'Text', props: { content: 'hello' } },
+    },
+  });
+  assert.equal(fromSlot.ok, true);
+  if (fromSlot.ok) {
+    assert.deepEqual(fromSlot.spec.elements.root?.children, ['t1']);
+  }
+
+  const fromPropsChildren = validateUiSpec({
+    root: 'root',
+    elements: {
+      root: { type: 'Card', props: { title: 'Props Children', children: ['t1'] } },
+      t1: { type: 'Text', props: { content: 'hello' } },
+    },
+  });
+  assert.equal(fromPropsChildren.ok, true);
+  if (fromPropsChildren.ok) {
+    assert.deepEqual(fromPropsChildren.spec.elements.root?.children, ['t1']);
+  }
+
+  const disconnected = validateUiSpec({
+    root: 'root',
+    elements: {
+      root: { type: 'Card', props: {} },
+      t1: { type: 'Text', props: { content: 'orphan' } },
+    },
+  });
+  assert.equal(disconnected.ok, false);
+});

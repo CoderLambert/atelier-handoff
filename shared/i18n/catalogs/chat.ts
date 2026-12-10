@@ -1198,7 +1198,7 @@ export const chat = {
   ],
   'genui.cardLabel': ['交互视图', 'Interactive view'],
   'genui.rendering': ['正在生成交互视图…', 'Rendering interactive view…'],
-  'genui.elementCount': ['{count} 个组件', '{count} elements'],
+  'genui.elementCount': ['{{count}} 个组件', '{{count}} elements'],
   'genui.inspectSpec': ['查看 Spec', 'Inspect spec'],
   'genui.hideSpec': ['收起 Spec', 'Hide spec'],
   'genui.specTitle': ['JSON Spec', 'JSON Spec'],

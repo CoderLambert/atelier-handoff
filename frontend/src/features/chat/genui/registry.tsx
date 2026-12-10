@@ -134,27 +134,35 @@ const noopAsyncAction = async () => undefined;
 
 export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, {
   components: {
-    Card: ({ props, children }) => (
-      <section className={cn('genui-card', props.padded === false && 'genui-card-flush')}>
-        {props.title || props.description || props.badge ? (
-          <header className="genui-card-header">
-            <div className="genui-card-heading">
-              {props.title ? <h3 className="genui-card-title">{props.title}</h3> : null}
-              {props.description ? (
-                <p className="genui-card-description">{props.description}</p>
+    Card: ({ props, children, slots }) => {
+      const content = (Array.isArray(children) ? children.length > 0 : Boolean(children))
+        ? children
+        : slots?.default;
+      return (
+        <section className={cn('genui-card', props.padded === false && 'genui-card-flush')}>
+          {props.title || props.description || props.badge ? (
+            <header className="genui-card-header">
+              <div className="genui-card-heading">
+                {props.title ? <h3 className="genui-card-title">{props.title}</h3> : null}
+                {props.description ? (
+                  <p className="genui-card-description">{props.description}</p>
+                ) : null}
+              </div>
+              {props.badge ? (
+                <Badge variant={mapBadgeVariant(props.badgeVariant)}>{props.badge}</Badge>
               ) : null}
-            </div>
-            {props.badge ? (
-              <Badge variant={mapBadgeVariant(props.badgeVariant)}>{props.badge}</Badge>
-            ) : null}
-          </header>
-        ) : null}
-        {children ? <div className="genui-card-body">{children}</div> : null}
-      </section>
-    ),
+            </header>
+          ) : null}
+          {content ? <div className="genui-card-body">{content}</div> : null}
+        </section>
+      );
+    },
 
-    Stack: ({ props, children }) => {
+    Stack: ({ props, children, slots }) => {
       const horizontal = props.direction === 'horizontal';
+      const content = (Array.isArray(children) ? children.length > 0 : Boolean(children))
+        ? children
+        : slots?.default;
       const alignMap = {
         start: 'items-start',
         center: 'items-center',
@@ -178,24 +186,29 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
             props.wrap ? 'flex-wrap' : undefined,
           )}
         >
-          {children}
+          {content}
         </div>
       );
     },
 
-    Grid: ({ props, children }) => (
-      <div
-        className={cn(
-          'grid min-w-0',
-          GRID_COLUMNS[props.columns ?? 2],
-          GAP_CLASSES[props.gap ?? 'sm'],
-        )}
-      >
-        {children}
-      </div>
-    ),
+    Grid: ({ props, children, slots }) => {
+      const content = (Array.isArray(children) ? children.length > 0 : Boolean(children))
+        ? children
+        : slots?.default;
+      return (
+        <div
+          className={cn(
+            'grid min-w-0',
+            GRID_COLUMNS[props.columns ?? 2],
+            GAP_CLASSES[props.gap ?? 'sm'],
+          )}
+        >
+          {content}
+        </div>
+      );
+    },
 
-    Tabs: ({ props, children, bindings, emit }) => {
+    Tabs: ({ props, children, slots, bindings, emit }) => {
       const [boundValue, setBoundValue] = useBoundProp<string>(props.value, bindings?.value);
       const fallbackTab = props.defaultValue ?? props.tabs[0]?.id ?? '';
       const [localValue, setLocalValue] = useState(props.value ?? fallbackTab);
@@ -232,7 +245,11 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
               );
             })}
           </div>
-          {children ? <div className="genui-tabs-panel">{children}</div> : null}
+          {(Array.isArray(children) ? children.length > 0 : Boolean(children)) ? (
+            <div className="genui-tabs-panel">{children}</div>
+          ) : slots?.default ? (
+            <div className="genui-tabs-panel">{slots.default}</div>
+          ) : null}
         </div>
       );
     },

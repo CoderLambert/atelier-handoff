@@ -26,15 +26,54 @@ const ELEMENT_META_KEYS = new Set([
   'repeat',
 ]);
 
-function normalizeElement(rawElement: Record<string, unknown>): Record<string, unknown> {
-  const children = rawElement.children === undefined ? [] : rawElement.children;
-  if (rawElement.props !== undefined) {
-    return rawElement.children === undefined ? { ...rawElement, children } : rawElement;
+function extractDefaultSlotChildren(rawElement: Record<string, unknown>): string[] | undefined {
+  if (isPlainRecord(rawElement.slots) && rawElement.slots.default !== undefined) {
+    const rawSlot = rawElement.slots.default;
+    const list = Array.isArray(rawSlot) ? rawSlot : [rawSlot];
+    if (list.every((item) => typeof item === 'string')) return list;
   }
+  if (isPlainRecord(rawElement.props) && Array.isArray(rawElement.props.children)) {
+    if (rawElement.props.children.every((item) => typeof item === 'string')) {
+      return rawElement.props.children;
+    }
+  }
+  return undefined;
+}
+
+function normalizeElement(rawElement: Record<string, unknown>): Record<string, unknown> {
+  const hasTopChildren = Array.isArray(rawElement.children) && rawElement.children.length > 0;
+  const fallbackChildren = !hasTopChildren ? extractDefaultSlotChildren(rawElement) : undefined;
+  const children =
+    rawElement.children !== undefined && hasTopChildren
+      ? rawElement.children
+      : (fallbackChildren ?? (rawElement.children === undefined ? [] : rawElement.children));
+
+  let slots = rawElement.slots;
+  if (isPlainRecord(slots) && 'default' in slots) {
+    const restSlots = Object.fromEntries(
+      Object.entries(slots).filter(([slotName]) => slotName !== 'default'),
+    );
+    slots = Object.keys(restSlots).length > 0 ? restSlots : undefined;
+  }
+
+  if (rawElement.props !== undefined) {
+    let props = rawElement.props;
+    if (isPlainRecord(props) && fallbackChildren && 'children' in props) {
+      const { children: _ignored, ...restProps } = props;
+      props = restProps;
+    }
+    const next: Record<string, unknown> = { ...rawElement, props, children };
+    if (slots === undefined) delete next.slots;
+    else next.slots = slots;
+    return next;
+  }
+
   const normalized: Record<string, unknown> = { children };
   const hoistedProps: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(rawElement)) {
-    if (ELEMENT_META_KEYS.has(key)) {
+    if (key === 'slots') {
+      if (slots !== undefined) normalized.slots = slots;
+    } else if (ELEMENT_META_KEYS.has(key)) {
       normalized[key] = value;
     } else if (!DANGEROUS_ELEMENT_KEYS.has(key)) {
       hoistedProps[key] = value;
@@ -230,6 +269,17 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
         }
       }
     }
+    if (
+      childIds.length === 0 &&
+      isPlainRecord(rawElement.props) &&
+      Array.isArray(rawElement.props.children)
+    ) {
+      for (const childId of rawElement.props.children) {
+        if (typeof childId === 'string' && Object.hasOwn(elements, childId)) {
+          childIds.push(childId);
+        }
+      }
+    }
     childGraph.set(id, childIds);
 
     for (const binding of collectActionBindings(rawElement.on)) {
@@ -294,6 +344,19 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
       visited.add(nodeId);
     };
     dfs(root, 1);
+    const rootElement = elements[root];
+    if (isPlainRecord(rootElement) && rootElement.visible !== undefined) {
+      issues.push({
+        path: `elements.${root}.visible`,
+        message: '根节点不应设置 visible 条件（可能导致整张卡片空白）。',
+      });
+    }
+    if (elementEntries.length > 1 && visited.size <= 1) {
+      issues.push({
+        path: `elements.${root}.children`,
+        message: '根节点未通过 children 挂载任何子元素，会导致渲染结果为空白。',
+      });
+    }
   }
 
   if (issues.length > 0) {

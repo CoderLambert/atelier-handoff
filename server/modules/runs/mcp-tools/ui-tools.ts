@@ -26,7 +26,6 @@ const uiElementInputSchema = z
     children: z.array(z.string()).optional().describe('Child element IDs for container elements.'),
     visible: z.unknown().optional().describe('Optional conditional visibility expression.'),
     on: z.record(z.string(), z.unknown()).optional().describe('Optional event action bindings.'),
-    slots: z.record(z.string(), z.unknown()).optional().describe('Optional named slot bindings.'),
   })
   .passthrough();
 
