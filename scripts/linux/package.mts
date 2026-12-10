@@ -2,7 +2,7 @@
 /**
  * @file 构建 Linux x64 应用发布包。
  * @implementation 构建桌面与运行时，校验钥匙环和其他原生绑定、迁移、依赖许可证与发行工件完整性。
- * @updated 2026-12-04T05:50:00-06:00
+ * @updated 2026-12-10T18:50:00+08:00
  */
 // Linux x64/glibc only: build the production frontend, then run with tsx.
 // Uses installed runtimes; no dependency installs, root, or git.
@@ -117,6 +117,10 @@ const runtimeRoots = [
   '@ai-sdk/openai',
   '@anthropic-ai/claude-agent-sdk',
   '@anthropic-ai/sdk',
+  // The runtime validates generative-UI catalogs through the react-free
+  // @json-render/react/schema subpath; closure() skips its React peer.
+  '@json-render/core',
+  '@json-render/react',
   '@modelcontextprotocol/sdk',
   keyringPackage,
   keyringNativeTargets['linux-x64'].name,
@@ -458,6 +462,9 @@ async function closure(seeds: string[], lock: Lock, strict = true): Promise<Rele
       ),
     ]);
     if (value.name === '@anthropic-ai/claude-agent-sdk') names.add(nativeCli);
+    // The server runtime imports only the react-free /schema subpath, so staging
+    // React itself would only widen the runtime boundary; the renderer bundles it via Vite.
+    if (value.name === '@json-render/react') names.delete('react');
     for (const name of [...names].sort()) await visit(await dependency(name, path));
   }
   for (const name of seeds) await visit(await dependency(name, root));
