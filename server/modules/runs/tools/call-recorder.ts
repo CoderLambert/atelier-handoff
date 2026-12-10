@@ -1,9 +1,10 @@
 /**
  * @file 记录智能体工具调用生命周期、输出截断与 Bash 日志捕获。
  * @implementation 统一创建与结束工具记录，更新进度/停滞信号、请求计时与 Skill 调用事件，并安全落盘大输出和 Bash 日志。
- * @updated 2026-11-27T12:52:00-06:00
+ * @updated 2026-12-10T08:22:00-08:00
  */
 import { now, type Run, type ToolCall } from '#shared/types.js';
+import { MAX_STREAMING_UI_INPUT_CHARS, RENDER_UI_TOOL_NAME } from '#shared/ui-catalog/index.js';
 import type { FileRecords } from '#server/infra/attachments/artifacts.js';
 import type { HarnessProgress, ProgressSignal } from '#server/infra/agent/harness-progress.js';
 import type { BashTaskReceipt, NativeBashTasks } from '#server/infra/agent/native-bash.js';
@@ -99,7 +100,10 @@ export function createToolCallRecorder(deps: ToolCallRecorderDeps) {
       name,
       ...(subagentId ? { subagentId } : {}),
       ...orders,
-      inputSummary: input.slice(0, 4000),
+      inputSummary: input.slice(
+        0,
+        name === RENDER_UI_TOOL_NAME ? MAX_STREAMING_UI_INPUT_CHARS : 4000,
+      ),
       ...(command === undefined ? {} : { command }),
       ...(name === 'Bash' &&
         useId &&

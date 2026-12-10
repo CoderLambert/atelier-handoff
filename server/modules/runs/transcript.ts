@@ -1,7 +1,7 @@
 /**
  * @file 记录一次运行的公开正文、思考过程与工具调用顺序。
  * @implementation 按 SDK 输入标识关联响应归属，合并流式和完整回执中的 text 与 thinking 片段，生成可随正文持久化的有序片段且保持公开正文纯净。
- * @updated 2026-12-01T19:28:00-08:00
+ * @updated 2026-12-10T08:22:00-08:00
  */
 import type {
   SDKAssistantMessage,
@@ -9,6 +9,7 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk';
 import type { TranscriptPart } from '#shared/sessions/ordered-transcript.js';
 import { now, type Message } from '#shared/types.js';
+import { MAX_STREAMING_UI_INPUT_CHARS, RENDER_UI_TOOL_NAME } from '#shared/ui-catalog/index.js';
 
 type ContentBlockKind = 'text' | 'thinking';
 
@@ -22,6 +23,7 @@ type Response = {
   explicitOwner: boolean;
   blocks: ContentBlock[];
   streamedBlocks: Map<number, ContentBlock>;
+  streamedTools: Map<number, { id: string; name: string }>;
 };
 type Reply = { blocks: ContentBlock[]; dirty: boolean };
 type InputOwner = { id: string; order: number };
@@ -35,6 +37,8 @@ export class RunTranscript {
   private readonly owners = new Map<string, InputOwner>();
   private readonly responses = new Map<string, Response>();
   private readonly confirmed = new Map<string, string>();
+  private readonly toolInputPreviews = new Map<string, string>();
+  private readonly dirtyToolPreviews = new Set<string>();
   private sdkOwner?: InputOwner;
   private stream?: Response;
 
@@ -78,7 +82,11 @@ export class RunTranscript {
       return;
     }
     if (event.type === 'content_block_start' && event.content_block.type === 'tool_use') {
-      this.observeTool(toolId(event.content_block.id), event.content_block.name);
+      const id = toolId(event.content_block.id);
+      this.observeTool(id, event.content_block.name);
+      if (this.stream && event.content_block.name === RENDER_UI_TOOL_NAME) {
+        this.stream.streamedTools.set(event.index, { id, name: event.content_block.name });
+      }
       return;
     }
     const response = this.stream;
@@ -99,6 +107,16 @@ export class RunTranscript {
       if (!block.confirmed && event.delta.thinking) {
         block.text += event.delta.thinking;
         this.reply(response.owner).dirty = true;
+      }
+    } else if (event.type === 'content_block_delta' && event.delta.type === 'input_json_delta') {
+      const streamedTool = response.streamedTools.get(event.index);
+      if (streamedTool && event.delta.partial_json) {
+        const current = this.toolInputPreviews.get(streamedTool.id) ?? '';
+        if (current.length < MAX_STREAMING_UI_INPUT_CHARS) {
+          const next = (current + event.delta.partial_json).slice(0, MAX_STREAMING_UI_INPUT_CHARS);
+          this.toolInputPreviews.set(streamedTool.id, next);
+          this.dirtyToolPreviews.add(streamedTool.id);
+        }
       }
     }
   }
@@ -158,6 +176,19 @@ export class RunTranscript {
       this.addBlock(owner, 'text', text);
   }
 
+  takeToolInputPreviews(): Array<{ id: string; inputPreview: string }> {
+    if (!this.dirtyToolPreviews.size) return [];
+    const updates: Array<{ id: string; inputPreview: string }> = [];
+    for (const id of this.dirtyToolPreviews) {
+      const inputPreview = this.toolInputPreviews.get(id);
+      if (inputPreview !== undefined) {
+        updates.push({ id, inputPreview });
+      }
+    }
+    this.dirtyToolPreviews.clear();
+    return updates;
+  }
+
   takeChanges(): Array<{ id: string } & Pick<Message, 'text' | 'transcriptParts'>> {
     const changes: Array<{ id: string; text: string; transcriptParts: TranscriptPart[] }> = [];
     for (const [id, reply] of this.replies) {
@@ -212,6 +243,7 @@ export class RunTranscript {
         explicitOwner: !!input,
         blocks: [],
         streamedBlocks: new Map(),
+        streamedTools: new Map(),
       };
       this.responses.set(id, response);
     } else {

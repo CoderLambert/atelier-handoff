@@ -2694,6 +2694,34 @@
   padding: 0.875rem 1rem;
 }
 
+.genui-surface-streaming {
+  pointer-events: none;
+  opacity: 0.96;
+}
+
+.genui-streaming-tail {
+  height: 0.1875rem;
+  background: color-mix(in srgb, var(--ui-muted) 65%, transparent);
+  overflow: hidden;
+}
+
+.genui-streaming-bar {
+  height: 100%;
+  width: 38%;
+  background: color-mix(in srgb, var(--ui-primary) 55%, transparent);
+  border-radius: 9999px;
+  animation: genui-streaming-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes genui-streaming-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
 .genui-card {
   display: flex;
   flex-direction: column;

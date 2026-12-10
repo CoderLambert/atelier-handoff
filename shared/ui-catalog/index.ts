@@ -1,7 +1,7 @@
 /**
  * @file 统一导出 Atelier 生成式 UI Catalog 契约、校验器与提示词辅助函数。
  * @implementation 保持 shared/ 层纯净，供服务端运行期工具与前端消息渲染共同引用。
- * @updated 2026-12-10T06:50:00-08:00
+ * @updated 2026-12-10T08:20:00-08:00
  */
 export {
   ALLOWED_UI_ACTIONS,
@@ -33,3 +33,9 @@ export {
   renderUiSystemGuidance,
   renderUiToolDescription,
 } from './prompt.js';
+export {
+  MAX_STREAMING_UI_INPUT_CHARS,
+  parsePartialJson,
+  parseStreamingRenderUiInput,
+  type StreamingRenderUiPreview,
+} from './streaming.js';

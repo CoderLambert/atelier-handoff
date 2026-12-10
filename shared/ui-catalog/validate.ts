@@ -1,7 +1,7 @@
 /**
  * @file 校验并解析 Atelier 生成式 UI 的 Spec 与工具输出。
  * @implementation 组合体积上限、节点数上限、有向无环图检测、Catalog Schema 校验、动作白名单与 URL/路径安全核验，同时提供前端工具输出解析函数。
- * @updated 2026-12-10T06:50:00-08:00
+ * @updated 2026-12-10T08:20:00-08:00
  */
 import type { Spec } from '@json-render/core';
 import { z } from 'zod';
@@ -59,7 +59,7 @@ function extractDefaultSlotChildren(rawElement: Record<string, unknown>): string
   return undefined;
 }
 
-function normalizeElement(rawElement: Record<string, unknown>): Record<string, unknown> {
+export function normalizeUiElement(rawElement: Record<string, unknown>): Record<string, unknown> {
   const hasTopChildren = Array.isArray(rawElement.children) && rawElement.children.length > 0;
   const fallbackChildren = !hasTopChildren ? extractDefaultSlotChildren(rawElement) : undefined;
   const children =
@@ -452,7 +452,7 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
   const normalizedElements: Record<string, Record<string, unknown>> = {};
   for (const [id, rawElement] of elementEntries) {
     if (isPlainRecord(rawElement)) {
-      normalizedElements[id] = normalizeElement(rawElement);
+      normalizedElements[id] = normalizeUiElement(rawElement);
     }
   }
   const normalizedSpec = { ...rawSpec, elements: normalizedElements };

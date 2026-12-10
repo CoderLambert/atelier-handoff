@@ -1,7 +1,7 @@
 /**
  * @file 验证前端生成式 UI 的消息流原位混排、白名单动作执行与卡片安全降级渲染。
  * @implementation 覆盖 orderedTranscriptRows 防折叠、actions 校验与状态序列化、以及 RenderUiCard 的运行态/成功态/降级态 SSR 渲染。
- * @updated 2026-12-10T07:18:00-08:00
+ * @updated 2026-12-10T08:25:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -318,4 +318,52 @@ test('createUiActionHandlers enforces form validation on includeState and preven
   await handlers.send_reply?.({ message: '提交表单', includeState: true });
   assert.equal(sent.length, 1);
   assert.equal(notices.at(-1)?.message, 'duplicate-blocked');
+});
+
+test('RenderUiCard renders progressive streaming preview during running and orderedTranscriptRows keeps stable ui key', () => {
+  const partialInput =
+    '{"title":"流式指标卡","spec":{"root":"c","elements":{' +
+    '"c":{"type":"Card","props":{"title":"流式实时数据"},"children":["m1","m2"]},' +
+    '"m1":{"type":"Metric","props":{"label":"吞吐","value":"1.2k/s","tone":"success"}},' +
+    '"m2":{"type":"Metric","props":{"label":"错误率"';
+
+  const streamingHtml = renderToStaticMarkup(
+    createElement(RenderUiCard, {
+      tool: makeTool({ status: 'running', output: '', inputSummary: partialInput }),
+      onOutput: () => undefined,
+    }),
+  );
+  assert.ok(streamingHtml.includes('data-genui-streaming="true"'));
+  assert.ok(streamingHtml.includes('genui-surface-streaming'));
+  assert.ok(streamingHtml.includes('流式实时数据'));
+  assert.ok(streamingHtml.includes('1.2k/s'));
+  assert.equal(
+    streamingHtml.includes('错误率'),
+    false,
+    'Incomplete leaf element should be skipped',
+  );
+
+  // orderedTranscriptRows assigns the same `ui:<toolCallId>` key to preparing render_ui notice
+  const preparingRun: Run = {
+    ...baseRun,
+    id: 'r-stream',
+    status: 'running',
+    transcript: {
+      version: 1,
+      notices: [
+        {
+          kind: 'tool_preparing',
+          order: 2,
+          at: '2026-12-10T00:00:01Z',
+          toolCallId: 'r-stream:ui_1',
+          toolName: RENDER_UI_TOOL_NAME,
+          inputPreview: partialInput,
+        },
+      ],
+    },
+  };
+  const rows = orderedTranscriptRows(preparingRun, [], []);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.kind, 'notice');
+  assert.equal(rows[0]?.key, 'ui:r-stream:ui_1');
 });

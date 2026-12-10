@@ -1,7 +1,7 @@
 /**
  * @file 定义新运行的会话顺序与错误提示契约。
  * @implementation 正文片段引用同一消息内的 UTF-16 区间，思考片段以独立 kind/thinking 字段保序持久化且不污染公开正文，工具和通知按首次观察位置关联。
- * @updated 2026-12-01T19:28:00-08:00
+ * @updated 2026-12-10T08:22:00-08:00
  */
 import { z } from 'zod';
 
@@ -35,7 +35,11 @@ const transcriptNoticeSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ ...positioned, kind: z.literal('api_error'), code: z.string() }),
   toolBlockedNoticeSchema,
-  z.object({ ...toolNotice, kind: z.literal('tool_preparing') }),
+  z.object({
+    ...toolNotice,
+    kind: z.literal('tool_preparing'),
+    inputPreview: z.string().optional(),
+  }),
   z.object({ ...toolNotice, kind: z.literal('tool_interrupted') }),
 ]);
 
@@ -55,7 +59,15 @@ export function finalizeRunTranscript(transcript: RunTranscript): RunTranscript 
     version: 1,
     notices: [
       ...transcript.notices.map((notice): TranscriptNotice =>
-        notice.kind === 'tool_preparing' ? { ...notice, kind: 'tool_interrupted' } : notice,
+        notice.kind === 'tool_preparing'
+          ? {
+              kind: 'tool_interrupted',
+              order: notice.order,
+              at: notice.at,
+              toolCallId: notice.toolCallId,
+              toolName: notice.toolName,
+            }
+          : notice,
       ),
       ...(transcript.pendingDenials ?? []),
     ],

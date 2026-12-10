@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息流中原位渲染 mcp__atelier__render_ui 交互式 UI 卡片。
  * @implementation 封装 JSONUIProvider、ref 代理避免 ActionProvider 陈旧闭包、ErrorBoundary 异常隔离、生成中骨架态、校验失败降级及可折叠 JSON Spec 检视器。
- * @updated 2026-12-10T07:48:00-08:00
+ * @updated 2026-12-10T08:24:00-08:00
  */
 import {
   Component,
@@ -22,6 +22,7 @@ import {
   asRenderableSpec,
   parseRenderUiTitleFromInput,
   parseRenderUiToolOutput,
+  parseStreamingRenderUiInput,
 } from '@shared/ui-catalog';
 import { Button } from '@components/ui/button';
 import { cn } from '@components/ui/utils';
@@ -259,8 +260,73 @@ export function RenderUiCard({
     [onLinkClick, registerFieldValidator, showValidationErrors],
   );
 
-  if (tool.status === 'running' || tool.status === 'awaiting_permission') {
-    const pendingTitle = parseRenderUiTitleFromInput(tool.inputSummary);
+  const isLoading = tool.status === 'running' || tool.status === 'awaiting_permission';
+  const streamingPreview = useMemo(
+    () => (isLoading ? parseStreamingRenderUiInput(tool.inputSummary) : undefined),
+    [isLoading, tool.inputSummary],
+  );
+  const streamingBridgeValue = useMemo(
+    () => ({
+      onLinkClick,
+      showValidationErrors: false,
+      registerFieldValidator: () => () => {},
+    }),
+    [onLinkClick],
+  );
+  const noopHandlers = useMemo<Record<string, ActionHandler>>(() => ({}), []);
+
+  if (isLoading) {
+    const pendingTitle = streamingPreview?.title ?? parseRenderUiTitleFromInput(tool.inputSummary);
+    if (streamingPreview?.spec) {
+      return (
+        <section
+          className="genui-frame is-loading is-streaming"
+          data-transcript-kind="ui"
+          data-transcript-order={tool.transcriptOrder}
+          data-run-id={tool.runId}
+          data-tool-id={tool.id}
+          data-genui-streaming="true"
+          aria-busy="true"
+        >
+          <div className="genui-chrome">
+            <span className="genui-chrome-badge">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              <span>
+                {pendingTitle ? `${t('genui.rendering')} · ${pendingTitle}` : t('genui.rendering')}
+              </span>
+              <span className="genui-chrome-meta">
+                · {t('genui.elementCount', { count: streamingPreview.elementCount })}
+              </span>
+            </span>
+          </div>
+          <div className="genui-surface genui-surface-streaming">
+            <UiCardErrorBoundary
+              key={`streaming:${tool.id}`}
+              fallbackTitle={t('genui.errorTitle')}
+              fallbackMessage={t('genui.renderCrash')}
+            >
+              <UiCardBridgeContext.Provider value={streamingBridgeValue}>
+                <JSONUIProvider
+                  registry={atelierUiRegistry}
+                  initialState={streamingPreview.spec.state}
+                  handlers={noopHandlers}
+                >
+                  <Renderer
+                    spec={asRenderableSpec(streamingPreview.spec)}
+                    registry={atelierUiRegistry}
+                    loading={true}
+                  />
+                </JSONUIProvider>
+              </UiCardBridgeContext.Provider>
+            </UiCardErrorBoundary>
+          </div>
+          <div className="genui-streaming-tail" aria-hidden="true">
+            <div className="genui-streaming-bar" />
+          </div>
+        </section>
+      );
+    }
+
     return (
       <section
         className="genui-frame is-loading"
@@ -356,7 +422,7 @@ export function RenderUiCard({
       </div>
 
       <UiCardErrorBoundary
-        key={tool.id}
+        key={`final:${tool.id}`}
         fallbackTitle={t('genui.errorTitle')}
         fallbackMessage={t('genui.renderCrash')}
       >

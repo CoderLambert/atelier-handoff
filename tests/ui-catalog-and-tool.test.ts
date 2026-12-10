@@ -1,7 +1,7 @@
 /**
  * @file 验证共享 UI Catalog 校验、mcp__atelier__render_ui 输出摘要压缩与无项目会话权限边界。
  * @implementation 覆盖白名单组件/动作、环路与体积上限、安全 URL/路径守卫、模型回执瘦身及 workspaceFree 放行。
- * @updated 2026-12-10T02:28:00-08:00
+ * @updated 2026-12-10T08:25:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -12,6 +12,8 @@ import {
   parseRenderUiToolOutput,
   RENDER_UI_TOOL_NAME,
   renderUiToolDescription,
+  parsePartialJson,
+  parseStreamingRenderUiInput,
   validateUiSpec,
 } from '#shared/ui-catalog/index.js';
 import { customOutputSummary } from '#server/infra/tools/output-context.js';
@@ -811,4 +813,57 @@ test('validateUiSpec supports Progress, Accordion, Chart, and RadioGroup with st
     },
   });
   assert.equal(progressWithEvent.ok, false);
+});
+
+test('parsePartialJson repairs truncated strings, unicode escapes, dangling keys/colons, and incomplete literals', () => {
+  assert.deepEqual(parsePartialJson('{"a":1,"b":"ok"}'), { a: 1, b: 'ok' });
+  assert.deepEqual(parsePartialJson('{"title":"部署进度","text":"正在检查第 2'), {
+    title: '部署进度',
+    text: '正在检查第 2',
+  });
+  assert.deepEqual(parsePartialJson('{"text":"hello \\u00'), { text: 'hello ' });
+  assert.deepEqual(parsePartialJson('{"title":"A","spec":'), { title: 'A' });
+  assert.deepEqual(parsePartialJson('{"title":"A","spec"'), { title: 'A' });
+  assert.deepEqual(parsePartialJson('{"items":["a","b",'), { items: ['a', 'b'] });
+  assert.deepEqual(parsePartialJson('{"ok":tru'), {});
+  assert.deepEqual(parsePartialJson('{"ok":true,"count":12.'), { ok: true });
+  assert.equal(parsePartialJson(''), undefined);
+  assert.equal(parsePartialJson('not-json'), undefined);
+});
+
+test('parseStreamingRenderUiInput extracts renderable partial specs progressively and skips incomplete leaves', () => {
+  // 1) Only title has arrived -> no spec yet, falls back to skeleton with title
+  const early = parseStreamingRenderUiInput(
+    '{"title":"发布监控","spec":{"root":"root","elements":{',
+  );
+  assert.equal(early?.title, '发布监控');
+  assert.equal(early?.spec, undefined);
+  assert.equal(early?.elementCount, 0);
+
+  // 2) Pure layout root with 0 valid children -> keep skeleton
+  const emptyRoot = parseStreamingRenderUiInput(
+    '{"title":"发布监控","spec":{"root":"root","elements":{"root":{"type":"Stack","children":["m1","m2"]}}}}',
+  );
+  assert.equal(emptyRoot?.title, '发布监控');
+  assert.equal(emptyRoot?.spec, undefined);
+
+  // 3) Root + one complete Metric + one incomplete Metric (missing value) + one unstreamed child id
+  const partialJson =
+    '{"title":"发布监控","spec":{"root":"root","elements":{' +
+    '"root":{"type":"Card","props":{"title":"实时指标"},"children":["m1","m2","m3"]},' +
+    '"m1":{"type":"Metric","props":{"label":"成功率","value":"99.8%","tone":"success"},"on":{"press":{"action":"copy_text","params":{"text":"x"}}}},' +
+    '"m2":{"type":"Metric","props":{"label":"延迟"';
+  const preview = parseStreamingRenderUiInput(partialJson);
+  assert.ok(preview?.spec, 'Expected progressive spec once valid child is available');
+  assert.equal(preview.title, '发布监控');
+  assert.equal(preview.elementCount, 2);
+  assert.deepEqual(preview.spec.elements.root?.children, ['m1']);
+  assert.equal(
+    'm2' in preview.spec.elements,
+    false,
+    'Incomplete Metric missing required value must be skipped',
+  );
+  assert.equal('m3' in preview.spec.elements, false);
+  const m1 = preview.spec.elements.m1 as Record<string, unknown>;
+  assert.equal(m1.on, undefined, 'Streaming preview must strip action bindings');
 });

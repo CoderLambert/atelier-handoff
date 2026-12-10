@@ -1,7 +1,7 @@
 /**
  * @file 验证运行转录的顺位、刷盘和收尾。
  * @implementation 用内存宿主记录事务和事件，使用类型化 SDK 帧及假定时器覆盖两种工具到达顺序。
- * @updated 2026-11-27T18:02:17+08:00
+ * @updated 2026-12-10T08:25:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -19,6 +19,7 @@ import {
   type TranscriptNotice,
 } from '../shared/sessions/ordered-transcript.js';
 import type { Message, ToolCall } from '../shared/types.js';
+import { RENDER_UI_TOOL_NAME } from '../shared/ui-catalog/index.js';
 
 const initialTime = '2026-11-27T10:00:00.000Z';
 const laterTime = '2026-11-27T10:00:01.000Z';
@@ -419,4 +420,64 @@ test('dispose flushes before cleanup, and finalization promotes lost hook positi
     'save transcript',
     'commit',
   ]);
+});
+
+test('streams input_json_delta into tool_preparing.inputPreview only for render_ui and strips it on finalize', () => {
+  const f = fixture();
+  f.stream({ type: 'message_start', message: modelMessage('msg_stream_ui') });
+
+  // 1. Start a render_ui tool block and a regular Read tool block
+  f.stream({
+    type: 'content_block_start',
+    index: 0,
+    content_block: { type: 'tool_use', id: 'ui_1', name: RENDER_UI_TOOL_NAME, input: {} },
+  });
+  f.stream({
+    type: 'content_block_start',
+    index: 1,
+    content_block: { type: 'tool_use', id: 'read_1', name: 'Read', input: {} },
+  });
+
+  // 2. Stream partial JSON deltas to both
+  f.stream({
+    type: 'content_block_delta',
+    index: 0,
+    delta: { type: 'input_json_delta', partial_json: '{"title":"进度卡片",' },
+  });
+  f.stream({
+    type: 'content_block_delta',
+    index: 0,
+    delta: { type: 'input_json_delta', partial_json: '"spec":{"root":"c"}}' },
+  });
+  f.stream({
+    type: 'content_block_delta',
+    index: 1,
+    delta: { type: 'input_json_delta', partial_json: '{"file_path":"README.md"}' },
+  });
+
+  f.ledger.flush();
+
+  const notices = f.transcript()?.notices ?? [];
+  const uiNotice = notices.find((n) => 'toolCallId' in n && n.toolCallId === appToolId('ui_1'));
+  const readNotice = notices.find((n) => 'toolCallId' in n && n.toolCallId === appToolId('read_1'));
+  assert.equal(uiNotice?.kind, 'tool_preparing');
+  if (uiNotice?.kind === 'tool_preparing') {
+    assert.equal(uiNotice.inputPreview, '{"title":"进度卡片","spec":{"root":"c"}}');
+  }
+  assert.equal(readNotice?.kind, 'tool_preparing');
+  if (readNotice?.kind === 'tool_preparing') {
+    assert.equal(
+      readNotice.inputPreview,
+      undefined,
+      'Non-render_ui tools must not store inputPreview',
+    );
+  }
+
+  // 3. Finalizing interrupted run converts tool_preparing -> tool_interrupted without inputPreview
+  const finalized = f.ledger.finalize();
+  const interruptedUi = finalized.notices.find(
+    (n) => 'toolCallId' in n && n.toolCallId === appToolId('ui_1'),
+  );
+  assert.equal(interruptedUi?.kind, 'tool_interrupted');
+  assert.equal('inputPreview' in (interruptedUi ?? {}), false);
 });

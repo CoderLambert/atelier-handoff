@@ -1,7 +1,7 @@
 /**
  * @file 管理单轮运行的转录顺位、工具公告与通知。
  * @implementation 批量保存 SDK 转录与澄清、协调工具顺位，并在终态保存首条 Telegram 输入独占的公开正文。
- * @updated 2026-12-01T19:28:00-08:00
+ * @updated 2026-12-10T08:22:00-08:00
  */
 import type {
   SDKAssistantMessage,
@@ -178,12 +178,23 @@ export class RunTranscriptLedger {
 
   flush(): void {
     const changes = this.transcript.takeChanges();
-    if (!changes.length) return;
+    const toolPreviews = this.transcript.takeToolInputPreviews();
+    if (!changes.length && !toolPreviews.length) return;
     this.host.transaction(() => {
       for (const { id, text, transcriptParts } of changes) {
         this.host.updateMessage(id, { text, transcriptParts });
         this.host.emitMessageDelta(id);
       }
+      let transcriptDirty = false;
+      for (const { id, inputPreview } of toolPreviews) {
+        const index = this.toolNoticeIndex(id);
+        const existing = index !== -1 ? this.transcriptNotices[index] : undefined;
+        if (existing?.kind === 'tool_preparing' && existing.inputPreview !== inputPreview) {
+          this.transcriptNotices[index] = { ...existing, inputPreview };
+          transcriptDirty = true;
+        }
+      }
+      if (transcriptDirty) this.saveTranscript();
     });
   }
 

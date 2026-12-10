@@ -1,7 +1,7 @@
 /**
  * @file 基于 happy-dom + React 19 createRoot 的 genui 全交互组件真实 DOM 事件测试。
  * @implementation 覆盖 Button（含 props.on / on.click 归一化与 4 类动作）、Tabs、Input、Textarea、Select、Switch、CheckboxGroup 的真实点击/输入事件、状态绑定与 on.change 触发链路。
- * @updated 2026-12-10T07:48:00-08:00
+ * @updated 2026-12-10T08:25:00-08:00
  */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -842,6 +842,85 @@ test('RadioGroup validates required selection and Accordion toggles sections whi
     assert.ok(payload.includes('"accordionEvents": 1'));
     assert.ok(payload.includes('"radioEvents": 1'));
     assert.ok(!payload.includes('openSection'), 'Accordion-only UI state should be filtered out');
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test('RenderUiCard transitions seamlessly from streaming preview to interactive succeeded card', async () => {
+  const replies: string[] = [];
+  const fullSpec = {
+    root: 'c',
+    elements: {
+      c: { type: 'Card', props: { title: '渐进加载卡片' }, children: ['m1', 'btn'] },
+      m1: { type: 'Metric', props: { label: '状态', value: '就绪', tone: 'success' } },
+      btn: {
+        type: 'Button',
+        props: { label: '确认执行', variant: 'primary' },
+        on: { press: { action: 'send_reply', params: { message: '已确认执行' } } },
+      },
+    },
+  };
+
+  const partialInput = JSON.stringify({ title: '渐进卡片', spec: fullSpec }).slice(0, -18);
+  const streamingTool: ToolCall = {
+    id: 'tool-stream-transition',
+    runId: 'run-stream',
+    sessionId: 'sess-stream',
+    name: RENDER_UI_TOOL_NAME,
+    transcriptOrder: 2,
+    inputSummary: partialInput,
+    status: 'running',
+    output: '',
+    startedAt: '2026-12-10T00:00:00Z',
+    endedAt: null,
+  };
+
+  const mounted = mountCard({
+    tool: streamingTool,
+    canOpenFile: false,
+    onOutput: () => undefined,
+    onSendUiReply: (text) => {
+      replies.push(text);
+      return true;
+    },
+  });
+
+  try {
+    // 1. Streaming preview renders Card + Metric, marks streaming, and does not dispatch actions
+    assert.ok(mounted.container.querySelector('[data-genui-streaming="true"]'));
+    assert.ok(mounted.container.textContent?.includes('渐进加载卡片'));
+    assert.ok(mounted.container.textContent?.includes('就绪'));
+    const previewBtn = Array.from(mounted.container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '确认执行',
+    );
+    if (previewBtn) {
+      await act(async () => {
+        previewBtn.click();
+      });
+    }
+    assert.equal(replies.length, 0, 'Actions must not fire during streaming preview');
+
+    // 2. Transition to succeeded -> streaming flag disappears and button fires send_reply
+    const finalTool = buildValidatedTool(fullSpec, '渐进卡片', 'tool-stream-transition');
+    await mounted.rerender({
+      tool: finalTool,
+      canOpenFile: false,
+      onOutput: () => undefined,
+      onSendUiReply: (text) => {
+        replies.push(text);
+        return true;
+      },
+    });
+    assert.equal(mounted.container.querySelector('[data-genui-streaming="true"]'), null);
+    const finalBtn = Array.from(mounted.container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '确认执行',
+    );
+    assert.ok(finalBtn, 'Final interactive button should be mounted');
+    await act(async () => {
+      finalBtn.click();
+    });
+    assert.deepEqual(replies, ['已确认执行']);
   } finally {
     await mounted.unmount();
   }

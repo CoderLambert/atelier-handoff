@@ -1,11 +1,12 @@
 /**
  * @file 按运行时到达顺序展示思考过程、正文、工具和可见通知。
  * @implementation 从单轮切片投影思考块、正文、工具和通知，复用对话页脚与摘要，并比较实体引用以隔离历史渲染。
- * @updated 2026-12-05T01:54:00+08:00
+ * @updated 2026-12-10T08:24:00-08:00
  */
 import { memo, useId, useMemo, useState, type ReactNode } from 'react';
 import { ChevronRight, Sparkles } from 'lucide-react';
 import type { Permission, ToolCall } from '@shared/types';
+import { RENDER_UI_TOOL_NAME } from '@shared/ui-catalog';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@components/ui/button';
@@ -259,7 +260,28 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
               {(tool) => childProgress(work.subagents.filter((group) => group.id === tool.id))}
             </TranscriptTools>
           ) : row.kind === 'notice' ? (
-            <TranscriptNoticeRow notice={row.notice} />
+            row.notice.kind === 'tool_preparing' && row.notice.toolName === RENDER_UI_TOOL_NAME ? (
+              <RenderUiCard
+                tool={{
+                  id: row.notice.toolCallId,
+                  runId: run.id,
+                  sessionId,
+                  name: row.notice.toolName,
+                  transcriptOrder: row.notice.order,
+                  inputSummary: row.notice.inputPreview ?? '',
+                  status: 'running',
+                  output: '',
+                  startedAt: row.notice.at,
+                  endedAt: null,
+                }}
+                disabled={true}
+                canOpenFile={false}
+                onOutput={onOutput}
+                onLinkClick={onLinkClick}
+              />
+            ) : (
+              <TranscriptNoticeRow notice={row.notice} />
+            )
           ) : row.kind === 'thinking' ? (
             <TranscriptThinkingRow
               text={row.text}
