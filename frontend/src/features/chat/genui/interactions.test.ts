@@ -1,0 +1,482 @@
+/**
+ * @file 基于 happy-dom + React 19 createRoot 的 genui 全交互组件真实 DOM 事件测试。
+ * @implementation 覆盖 Button（含 props.on / on.click 归一化与 4 类动作）、Tabs、Input、Textarea、Select、Switch、CheckboxGroup 的真实点击/输入事件、状态绑定与 on.change 触发链路。
+ * @updated 2026-12-10T06:30:00-08:00
+ */
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { act, createElement } from 'react';
+import type { Root } from 'react-dom/client';
+import { Window } from 'happy-dom';
+import type { ToolCall } from '@shared/types';
+import { RENDER_UI_TOOL_NAME, renderUiToolOutputSchema, validateUiSpec } from '@shared/ui-catalog';
+import type { RenderUiCardProps } from './render-ui-card';
+
+const at = '2026-12-10T14:30:00.000Z';
+
+let domWindow: Window;
+let createRootFn: typeof import('react-dom/client').createRoot;
+let RenderUiCardComp: typeof import('./render-ui-card').RenderUiCard;
+
+before(async () => {
+  (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+  domWindow = new Window({ url: 'http://localhost/' });
+  const bindings: Record<string, unknown> = {
+    window: domWindow,
+    document: domWindow.document,
+    navigator: domWindow.navigator,
+    HTMLElement: domWindow.HTMLElement,
+    Element: domWindow.Element,
+    Node: domWindow.Node,
+    Event: domWindow.Event,
+    CustomEvent: domWindow.CustomEvent,
+    FocusEvent: domWindow.FocusEvent,
+    InputEvent: domWindow.InputEvent,
+    MouseEvent: domWindow.MouseEvent,
+    PointerEvent: domWindow.PointerEvent,
+    KeyboardEvent: domWindow.KeyboardEvent,
+    HTMLInputElement: domWindow.HTMLInputElement,
+    HTMLTextAreaElement: domWindow.HTMLTextAreaElement,
+    HTMLButtonElement: domWindow.HTMLButtonElement,
+    HTMLFormElement: domWindow.HTMLFormElement,
+    HTMLSelectElement: domWindow.HTMLSelectElement,
+    HTMLOptionElement: domWindow.HTMLOptionElement,
+    SVGElement: domWindow.SVGElement,
+    DocumentFragment: domWindow.DocumentFragment,
+    DOMRect: domWindow.DOMRect,
+    MutationObserver: domWindow.MutationObserver,
+    ResizeObserver: class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+    getComputedStyle: domWindow.getComputedStyle.bind(domWindow),
+    requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(() => cb(Date.now()), 0),
+    cancelAnimationFrame: (id: number) => clearTimeout(id),
+  };
+  for (const [key, value] of Object.entries(bindings)) {
+    Object.defineProperty(globalThis, key, {
+      value,
+      configurable: true,
+      writable: true,
+    });
+  }
+  // Radix UI pointer capture polyfills for happy-dom
+  if (!domWindow.HTMLElement.prototype.hasPointerCapture) {
+    domWindow.HTMLElement.prototype.hasPointerCapture = () => false;
+  }
+  if (!domWindow.HTMLElement.prototype.setPointerCapture) {
+    domWindow.HTMLElement.prototype.setPointerCapture = () => undefined;
+  }
+  if (!domWindow.HTMLElement.prototype.releasePointerCapture) {
+    domWindow.HTMLElement.prototype.releasePointerCapture = () => undefined;
+  }
+  if (!domWindow.HTMLElement.prototype.scrollIntoView) {
+    domWindow.HTMLElement.prototype.scrollIntoView = () => undefined;
+  }
+  ({ createRoot: createRootFn } = await import('react-dom/client'));
+  ({ RenderUiCard: RenderUiCardComp } = await import('./render-ui-card'));
+});
+
+after(() => {
+  domWindow?.close();
+});
+
+function buildValidatedTool(
+  rawSpec: unknown,
+  title = '交互测试卡片',
+  id = 'tool-interact',
+): ToolCall {
+  const validated = validateUiSpec(rawSpec);
+  if (!validated.ok) {
+    assert.fail(
+      `Spec failed validateUiSpec: ${validated.issues.map((i) => `${i.path}: ${i.message}`).join('; ')}`,
+    );
+  }
+  const envelope = renderUiToolOutputSchema.parse({
+    ok: true,
+    version: 1,
+    title,
+    spec: validated.spec,
+    elementCount: validated.elementCount,
+    actions: validated.actions,
+  });
+  return {
+    id,
+    runId: 'run-interact',
+    sessionId: 'session-interact',
+    name: RENDER_UI_TOOL_NAME,
+    transcriptOrder: 1,
+    inputSummary: JSON.stringify({ title }),
+    status: 'succeeded',
+    output: JSON.stringify(envelope),
+    startedAt: at,
+    endedAt: at,
+  };
+}
+
+function mountCard(props: RenderUiCardProps): {
+  container: HTMLElement;
+  root: Root;
+  rerender: (nextProps: RenderUiCardProps) => Promise<void>;
+  unmount: () => Promise<void>;
+} {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRootFn(container);
+  act(() => {
+    root.render(createElement(RenderUiCardComp, props));
+  });
+  return {
+    container,
+    root,
+    rerender: async (nextProps) => {
+      await act(async () => {
+        root.render(createElement(RenderUiCardComp, nextProps));
+      });
+    },
+    unmount: async () => {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    },
+  };
+}
+
+function setNativeValue(element: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+  const proto =
+    element.tagName === 'TEXTAREA'
+      ? domWindow.HTMLTextAreaElement.prototype
+      : domWindow.HTMLInputElement.prototype;
+  const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+  descriptor?.set?.call(element, value);
+  element.dispatchEvent(new domWindow.Event('input', { bubbles: true }) as unknown as Event);
+  element.dispatchEvent(new domWindow.Event('change', { bubbles: true }) as unknown as Event);
+}
+
+test('all interactive components (Tabs, Input, Textarea, Select, Switch, CheckboxGroup, Button) handle real DOM events and state bindings', async () => {
+  const replies: string[] = [];
+  const openedUrls: string[] = [];
+  const openedFiles: string[] = [];
+
+  const tool = buildValidatedTool(
+    {
+      root: 'root',
+      state: {
+        activeTab: 'form',
+        targetDir: '~/Downloads',
+        notes: '初始备注',
+        format: 'epub',
+        notify: false,
+        picks: ['book-1'],
+      },
+      elements: {
+        root: {
+          type: 'Card',
+          props: { title: '书单下载交互卡' },
+          children: ['tabs'],
+        },
+        tabs: {
+          type: 'Tabs',
+          props: {
+            tabs: [
+              { id: 'form', label: '配置页' },
+              { id: 'actions', label: '动作页' },
+            ],
+            value: { $bindState: '/activeTab' },
+            defaultValue: 'form',
+          },
+          on: {
+            change: {
+              action: 'setState',
+              params: { statePath: '/tabsChanged', value: true },
+            },
+          },
+          children: ['formPanel', 'actionsPanel'],
+        },
+        formPanel: {
+          type: 'Stack',
+          props: { gap: 'sm' },
+          visible: { $state: '/activeTab', eq: 'form' },
+          children: [
+            'dirInput',
+            'notesArea',
+            'formatSelect',
+            'notifySwitch',
+            'picksGroup',
+            'submitBtn',
+          ],
+        },
+        dirInput: {
+          type: 'Input',
+          props: { label: '保存目录', value: { $bindState: '/targetDir' } },
+          on: {
+            change: { action: 'setState', params: { statePath: '/inputChanged', value: true } },
+          },
+        },
+        notesArea: {
+          type: 'Textarea',
+          props: { label: '下载备注', value: { $bindState: '/notes' } },
+          on: {
+            change: { action: 'setState', params: { statePath: '/textareaChanged', value: true } },
+          },
+        },
+        formatSelect: {
+          type: 'Select',
+          props: {
+            label: '首选格式',
+            value: { $bindState: '/format' },
+            options: [
+              { value: 'epub', label: 'EPUB' },
+              { value: 'pdf', label: 'PDF' },
+            ],
+          },
+          on: {
+            change: { action: 'setState', params: { statePath: '/selectChanged', value: true } },
+          },
+        },
+        notifySwitch: {
+          type: 'Switch',
+          props: { label: '完成后通知', checked: { $bindState: '/notify' } },
+          on: {
+            change: { action: 'setState', params: { statePath: '/switchChanged', value: true } },
+          },
+        },
+        picksGroup: {
+          type: 'CheckboxGroup',
+          props: {
+            label: '勾选书籍',
+            value: { $bindState: '/picks' },
+            options: [
+              { value: 'book-1', label: 'AI Engineering' },
+              { value: 'book-2', label: 'AI Agents in Action' },
+            ],
+          },
+          on: {
+            change: { action: 'setState', params: { statePath: '/checkboxChanged', value: true } },
+          },
+        },
+        submitBtn: {
+          type: 'Button',
+          // 刻意采用模型常见错位写法 props.on.click，验证归一化 + 真实点击触发 send_reply
+          props: {
+            label: '下载勾选书籍',
+            variant: 'primary',
+            on: {
+              click: {
+                action: 'send_reply',
+                params: { message: '下载勾选的书籍到目录', includeState: true },
+              },
+            },
+          },
+        },
+        actionsPanel: {
+          type: 'Stack',
+          props: { direction: 'horizontal', gap: 'sm' },
+          visible: { $state: '/activeTab', eq: 'actions' },
+          children: ['urlBtn', 'fileBtn', 'copyBtn'],
+        },
+        urlBtn: {
+          type: 'Button',
+          props: { label: '打开官网' },
+          on: { press: { action: 'open_url', params: { url: 'https://json-render.dev' } } },
+        },
+        fileBtn: {
+          type: 'Button',
+          props: { label: '打开文件' },
+          on: {
+            press: {
+              action: 'open_file',
+              params: { path: 'shared/ui-catalog/validate.ts' },
+            },
+          },
+        },
+        copyBtn: {
+          type: 'Button',
+          props: { label: '复制摘要' },
+          on: { press: { action: 'copy_text', params: { text: 'genui-ok' } } },
+        },
+      },
+    },
+    '书单下载',
+  );
+
+  const mounted = mountCard({
+    tool,
+    disabled: false,
+    canOpenFile: true,
+    onOutput: () => undefined,
+    onSendUiReply: (text) => {
+      replies.push(text);
+      return true;
+    },
+    onOpenUiUrl: (url) => openedUrls.push(url),
+    onOpenUiFile: (path) => {
+      openedFiles.push(path);
+      return true;
+    },
+  });
+
+  try {
+    const { container } = mounted;
+
+    // 1. Input 输入事件
+    const inputEl = container.querySelector('input[type="text"]') as HTMLInputElement | null;
+    assert.ok(inputEl, 'Input element should render');
+    await act(async () => {
+      setNativeValue(inputEl, '~/Downloads/agent-books');
+    });
+
+    // 2. Textarea 输入事件
+    const textareaEl = container.querySelector('textarea') as HTMLTextAreaElement | null;
+    assert.ok(textareaEl, 'Textarea element should render');
+    await act(async () => {
+      setNativeValue(textareaEl, '优先 EPUB');
+    });
+
+    // 3. Select 下拉展开并选择 PDF
+    const selectTrigger = container.querySelector(
+      'button[role="combobox"]',
+    ) as HTMLButtonElement | null;
+    assert.ok(selectTrigger, 'Select combobox trigger should render');
+    await act(async () => {
+      selectTrigger.focus();
+      selectTrigger.dispatchEvent(
+        new domWindow.KeyboardEvent('keydown', { bubbles: true, key: ' ' }) as unknown as Event,
+      );
+    });
+    const pdfOption = Array.from(document.querySelectorAll('[role="option"]')).find(
+      (el) => el.textContent?.trim() === 'PDF',
+    ) as HTMLElement | undefined;
+    assert.ok(pdfOption, 'Radix Select PDF option should appear in portal');
+    await act(async () => {
+      pdfOption.dispatchEvent(
+        new domWindow.PointerEvent('pointerup', { bubbles: true }) as unknown as Event,
+      );
+      pdfOption.click();
+    });
+
+    // 4. Switch 切换事件
+    const switchEl = container.querySelector('input[role="switch"]') as HTMLInputElement | null;
+    assert.ok(switchEl, 'Switch input should render');
+    assert.equal(switchEl.checked, false);
+    await act(async () => {
+      switchEl.click();
+    });
+    assert.equal(switchEl.checked, true);
+
+    // 5. CheckboxGroup 勾选第二项
+    const checkboxes = Array.from(
+      container.querySelectorAll('input[type="checkbox"]:not([role="switch"])'),
+    ) as HTMLInputElement[];
+    assert.equal(checkboxes.length, 2);
+    assert.equal(checkboxes[0]?.checked, true);
+    assert.equal(checkboxes[1]?.checked, false);
+    await act(async () => {
+      checkboxes[1]?.click();
+    });
+    assert.equal(checkboxes[1]?.checked, true);
+
+    // 6. Button 点击触发 send_reply 并携带全部更新后状态与 on.change 标记
+    const submitBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === '下载勾选书籍',
+    );
+    assert.ok(submitBtn, 'Submit button should render');
+    await act(async () => {
+      submitBtn.click();
+    });
+    assert.equal(replies.length, 1, 'Button click should fire send_reply once');
+    const payload = replies[0] ?? '';
+    assert.ok(payload.includes('下载勾选的书籍到目录'));
+    assert.ok(payload.includes('~/Downloads/agent-books'));
+    assert.ok(payload.includes('优先 EPUB'));
+    assert.ok(payload.includes('"format": "pdf"'));
+    assert.ok(payload.includes('"notify": true'));
+    assert.ok(payload.includes('"book-1"') && payload.includes('"book-2"'));
+    assert.ok(payload.includes('"inputChanged": true'));
+    assert.ok(payload.includes('"textareaChanged": true'));
+    assert.ok(payload.includes('"selectChanged": true'));
+    assert.ok(payload.includes('"switchChanged": true'));
+    assert.ok(payload.includes('"checkboxChanged": true'));
+
+    // 7. Tabs 点击切换到「动作页」，验证 visible 面板切换 + open_url / open_file / copy_text
+    const actionsTab = Array.from(container.querySelectorAll('button[role="tab"]')).find(
+      (btn) => btn.textContent?.trim() === '动作页',
+    ) as HTMLButtonElement | undefined;
+    assert.ok(actionsTab, 'Second tab should render');
+    await act(async () => {
+      actionsTab.click();
+    });
+    assert.equal(actionsTab.getAttribute('aria-selected'), 'true');
+
+    const urlBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === '打开官网',
+    );
+    const fileBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === '打开文件',
+    );
+    const copyBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === '复制摘要',
+    );
+    assert.ok(urlBtn && fileBtn && copyBtn, 'Actions panel buttons should appear after tab switch');
+
+    await act(async () => {
+      urlBtn.click();
+      fileBtn.click();
+      copyBtn.click();
+    });
+    assert.deepEqual(openedUrls, ['https://json-render.dev']);
+    assert.deepEqual(openedFiles, ['shared/ui-catalog/validate.ts']);
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test('Button respects disabled prop transition from true to false via stableHandlers ref delegation', async () => {
+  const replies: string[] = [];
+  const tool = buildValidatedTool(
+    {
+      root: 'btn',
+      elements: {
+        btn: {
+          type: 'Button',
+          props: { label: '确认执行', variant: 'primary' },
+          on: { press: { action: 'send_reply', params: { message: 'confirmed' } } },
+        },
+      },
+    },
+    '状态切换测试',
+    'tool-disabled-transition',
+  );
+
+  const baseProps = {
+    tool,
+    canOpenFile: true,
+    onOutput: () => undefined,
+    onSendUiReply: (text: string) => {
+      replies.push(text);
+      return true;
+    },
+  };
+
+  const mounted = mountCard({ ...baseProps, disabled: true });
+  try {
+    const getBtn = () =>
+      Array.from(mounted.container.querySelectorAll('button')).find(
+        (btn) => btn.textContent?.trim() === '确认执行',
+      );
+    await act(async () => {
+      getBtn()?.click();
+    });
+    assert.equal(replies.length, 0, 'Disabled card must not dispatch send_reply');
+
+    await mounted.rerender({ ...baseProps, disabled: false });
+    await act(async () => {
+      getBtn()?.click();
+    });
+    assert.deepEqual(replies, ['confirmed']);
+  } finally {
+    await mounted.unmount();
+  }
+});

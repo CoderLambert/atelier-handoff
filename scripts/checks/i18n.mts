@@ -249,7 +249,7 @@ async function main() {
       if (
         !entry.isFile() ||
         !/\.(?:tsx?|mts|cts)$/u.test(entry.name) ||
-        /\.(?:test|spec)\./u.test(entry.name)
+        /\.(?:test|spec|stories)\./u.test(entry.name)
       )
         continue;
       const path = join(entry.parentPath, entry.name);

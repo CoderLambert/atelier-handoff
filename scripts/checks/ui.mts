@@ -232,7 +232,11 @@ if (process.argv.includes('--self-test')) {
   const root = fileURLToPath(new URL('../../frontend/src/', import.meta.url));
   const errors: string[] = [];
   for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || !/\.(tsx?|css)$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name))
+    if (
+      !entry.isFile() ||
+      !/\.(tsx?|css)$/.test(entry.name) ||
+      /\.(?:test|stories)\.tsx?$/.test(entry.name)
+    )
       continue;
     const path = join(entry.parentPath, entry.name);
     const file = relative(root, path).replaceAll('\\', '/');

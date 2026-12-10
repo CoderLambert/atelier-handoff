@@ -87,10 +87,22 @@ function normalizeElement(rawElement: Record<string, unknown>): Record<string, u
   // json-render runtime (which only reads element.on / element.visible / element.repeat)
   // actually receives them.
   for (const metaKey of HOISTABLE_PROPS_META_KEYS) {
-    if (!(metaKey in normalized) && Object.hasOwn(existingProps, metaKey)) {
-      normalized[metaKey] = existingProps[metaKey];
+    if (Object.hasOwn(existingProps, metaKey)) {
+      if (normalized[metaKey] === undefined && existingProps[metaKey] !== undefined) {
+        normalized[metaKey] = existingProps[metaKey];
+      }
       delete existingProps[metaKey];
     }
+  }
+  // Normalize Button on.click alias to on.press so LLM React-style event names stay clickable.
+  if (
+    normalized.type === 'Button' &&
+    isPlainRecord(normalized.on) &&
+    normalized.on.press === undefined &&
+    normalized.on.click !== undefined
+  ) {
+    const { click, ...restOn } = normalized.on;
+    normalized.on = { ...restOn, press: click };
   }
   normalized.props = { ...hoistedProps, ...existingProps };
   return normalized;

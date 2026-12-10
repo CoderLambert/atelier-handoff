@@ -522,3 +522,54 @@ test('validateUiSpec hoists slots.default and props.children into children and r
   });
   assert.equal(disconnected.ok, false);
 });
+
+test('validateUiSpec handles explicit undefined element meta, cleans duplicate props.visible, and normalizes Button on.click to on.press', () => {
+  const res = validateUiSpec({
+    root: 'root',
+    state: { show: true },
+    elements: {
+      root: {
+        type: 'Card',
+        props: { title: '边界校验' },
+        children: ['panel', 'btnTop', 'btnNested'],
+      },
+      panel: {
+        type: 'Text',
+        visible: { $state: '/show', eq: true },
+        props: { content: '可见文本', visible: { $state: '/show', eq: false } },
+      },
+      btnTop: {
+        type: 'Button',
+        props: { label: '顶层 click 别名' },
+        on: { click: { action: 'send_reply', params: { message: 'top-click' } } },
+      },
+      btnNested: {
+        type: 'Button',
+        on: undefined,
+        props: {
+          label: '嵌套 click 别名',
+          on: { click: { action: 'copy_text', params: { text: 'nested-click' } } },
+        },
+      },
+    },
+  });
+
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+
+  const panel = res.spec.elements.panel as Record<string, unknown>;
+  assert.deepEqual(panel.visible, { $state: '/show', eq: true });
+  assert.equal('visible' in (panel.props as Record<string, unknown>), false);
+
+  const btnTop = res.spec.elements.btnTop as Record<string, unknown>;
+  assert.deepEqual(btnTop.on, {
+    press: { action: 'send_reply', params: { message: 'top-click' } },
+  });
+
+  const btnNested = res.spec.elements.btnNested as Record<string, unknown>;
+  assert.deepEqual(btnNested.on, {
+    press: { action: 'copy_text', params: { text: 'nested-click' } },
+  });
+  assert.equal('on' in (btnNested.props as Record<string, unknown>), false);
+  assert.deepEqual(res.actions.sort(), ['copy_text', 'send_reply']);
+});
