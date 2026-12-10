@@ -3,7 +3,15 @@
  * @implementation 使用 defineRegistry 与 useBoundProp 绑定表单/页签双向状态，复用 @components/ui/* 与 chat/markdown 保持视觉和无障碍一致。
  * @updated 2026-12-10T02:22:00-08:00
  */
-import { createContext, useContext, useId, useState, type MouseEvent } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
 import { AlertCircle, AlertTriangle, Check, CheckCircle2, Copy, Info } from 'lucide-react';
 import { defineRegistry, useBoundProp } from '@json-render/react';
 import { atelierUiCatalog } from '@shared/ui-catalog';
@@ -26,7 +34,6 @@ import { Markdown } from '../markdown';
 
 export interface UiCardBridgeContextValue {
   onLinkClick?: (url: string, event: MouseEvent<HTMLAnchorElement>) => void;
-  disabled?: boolean;
 }
 
 export const UiCardBridgeContext = createContext<UiCardBridgeContextValue>({});
@@ -80,6 +87,15 @@ const TONE_TEXT = {
 function CopyCodeButton({ code }: { code: string }) {
   const { t } = useUiTranslation('chat');
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(timerRef.current);
+      }
+    },
+    [],
+  );
   return (
     <Button
       type="button"
@@ -90,7 +106,15 @@ function CopyCodeButton({ code }: { code: string }) {
         void writeClipboardText(code).then(
           () => {
             setCopied(true);
-            window.setTimeout(() => setCopied(false), 1600);
+            if (timerRef.current !== null && typeof window !== 'undefined') {
+              window.clearTimeout(timerRef.current);
+            }
+            if (typeof window !== 'undefined') {
+              timerRef.current = window.setTimeout(() => {
+                setCopied(false);
+                timerRef.current = null;
+              }, 1600);
+            }
           },
           () => undefined,
         );
@@ -173,10 +197,14 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
 
     Tabs: ({ props, children, bindings, emit }) => {
       const [boundValue, setBoundValue] = useBoundProp<string>(props.value, bindings?.value);
-      const [localValue, setLocalValue] = useState(
-        props.value ?? props.defaultValue ?? props.tabs[0]?.id ?? '',
-      );
-      const active = bindings?.value ? (boundValue ?? props.tabs[0]?.id ?? '') : localValue;
+      const fallbackTab = props.defaultValue ?? props.tabs[0]?.id ?? '';
+      const [localValue, setLocalValue] = useState(props.value ?? fallbackTab);
+      useEffect(() => {
+        if (bindings?.value && boundValue === undefined && fallbackTab) {
+          setBoundValue(fallbackTab);
+        }
+      }, [bindings?.value, boundValue, fallbackTab, setBoundValue]);
+      const active = bindings?.value ? (boundValue ?? fallbackTab) : localValue;
       const selectTab = (id: string) => {
         if (bindings?.value) setBoundValue(id);
         else setLocalValue(id);
@@ -372,20 +400,17 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
       </div>
     ),
 
-    Button: ({ props, emit }) => {
-      const { disabled: bridgeDisabled } = useContext(UiCardBridgeContext);
-      return (
-        <Button
-          type="button"
-          variant={mapButtonVariant(props.variant)}
-          size={props.size === 'md' ? 'default' : 'sm'}
-          disabled={Boolean(props.disabled || bridgeDisabled)}
-          onClick={() => emit('press')}
-        >
-          {props.label}
-        </Button>
-      );
-    },
+    Button: ({ props, emit }) => (
+      <Button
+        type="button"
+        variant={mapButtonVariant(props.variant)}
+        size={props.size === 'md' ? 'default' : 'sm'}
+        disabled={Boolean(props.disabled)}
+        onClick={() => emit('press')}
+      >
+        {props.label}
+      </Button>
+    ),
 
     Input: ({ props, bindings, emit }) => {
       const id = useId();
@@ -462,7 +487,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
             </label>
           ) : null}
           <UiSelect
-            value={value}
+            value={value || undefined}
             disabled={props.disabled}
             onValueChange={(next) => {
               if (bindings?.value) setBoundValue(next);

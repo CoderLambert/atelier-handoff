@@ -15,6 +15,7 @@ import {
 export const MAX_UI_SPEC_BYTES = 28 * 1024;
 export const MAX_UI_ELEMENTS = 80;
 export const MAX_UI_TREE_DEPTH = 12;
+const DANGEROUS_ELEMENT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export interface UiSpecValidationIssue {
   path: string;
@@ -143,7 +144,7 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
     });
   }
 
-  if (typeof root === 'string' && root && !(root in elements)) {
+  if (typeof root === 'string' && root && !Object.hasOwn(elements, root)) {
     issues.push({ path: 'root', message: `根节点 "${root}" 不存在于 elements 中。` });
   }
 
@@ -151,6 +152,10 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
   const childGraph = new Map<string, string[]>();
 
   for (const [id, rawElement] of elementEntries) {
+    if (DANGEROUS_ELEMENT_KEYS.has(id)) {
+      issues.push({ path: `elements.${id}`, message: `禁止使用危险属性名 "${id}" 作为元素 ID。` });
+      continue;
+    }
     if (!isPlainRecord(rawElement)) {
       issues.push({ path: `elements.${id}`, message: '元素定义必须是对象。' });
       continue;
@@ -172,7 +177,7 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
         });
       } else {
         for (const childId of rawElement.children) {
-          if (typeof childId !== 'string' || !(childId in elements)) {
+          if (typeof childId !== 'string' || !Object.hasOwn(elements, childId)) {
             issues.push({
               path: `elements.${id}.children`,
               message: `引用了不存在的子元素 "${String(childId)}"。`,
@@ -187,7 +192,7 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
       for (const [slotName, slotValue] of Object.entries(rawElement.slots)) {
         const slotList = Array.isArray(slotValue) ? slotValue : [slotValue];
         for (const childId of slotList) {
-          if (typeof childId !== 'string' || !(childId in elements)) {
+          if (typeof childId !== 'string' || !Object.hasOwn(elements, childId)) {
             issues.push({
               path: `elements.${id}.slots.${slotName}`,
               message: `插槽引用了不存在的子元素 "${String(childId)}"。`,
@@ -235,7 +240,7 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
   }
 
   // DFS cycle and max-depth validation from root.
-  if (typeof root === 'string' && root in elements) {
+  if (typeof root === 'string' && Object.hasOwn(elements, root)) {
     const visiting = new Set<string>();
     const visited = new Set<string>();
     const dfs = (nodeId: string, depth: number) => {

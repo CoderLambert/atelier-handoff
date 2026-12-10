@@ -10,9 +10,11 @@ import {
   parseRenderUiTitleFromInput,
   parseRenderUiToolOutput,
   RENDER_UI_TOOL_NAME,
+  renderUiToolDescription,
   validateUiSpec,
 } from '#shared/ui-catalog/index.js';
 import { customOutputSummary } from '#server/infra/tools/output-context.js';
+import { nativeSdkOptions } from '#server/infra/agent/native-harness.js';
 import { buildRunSdkToolOptions } from '#server/modules/runs/sdk/tool-options.js';
 
 const validDashboardSpec = {
@@ -307,4 +309,40 @@ test('workspaceFree canUseTool allows render_ui and cross-project schedule list 
     },
   );
   assert.equal(denyWrite?.behavior, 'deny');
+});
+
+test('validateUiSpec rejects prototype keys as element IDs or child references', () => {
+  const res = validateUiSpec({
+    root: 'constructor',
+    elements: {
+      card: { type: 'Card', props: { title: 'x' }, children: ['toString'] },
+    },
+  });
+  assert.equal(res.ok, false);
+  assert.ok(res.issues.some((issue) => issue.path === 'root'));
+  assert.ok(res.issues.some((issue) => issue.path.includes('children')));
+
+  const dangerousId = validateUiSpec({
+    root: 'card',
+    elements: {
+      card: { type: 'Card', props: {}, children: [] },
+      constructor: { type: 'Text', props: { content: 'bad' }, children: [] },
+    },
+  });
+  assert.equal(dangerousId.ok, false);
+  assert.ok(dangerousId.issues.some((issue) => issue.path === 'elements.constructor'));
+});
+
+test('renderUiToolDescription includes component prop/action schema hints and nativeSdkOptions includes UI guidance', () => {
+  const desc = renderUiToolDescription();
+  assert.match(desc, /Table:.*columns.*rows/u);
+  assert.match(desc, /Switch:.*checked.*\$bindState/u);
+  assert.match(desc, /send_reply:.*includeState/u);
+
+  const nativeOpts = nativeSdkOptions();
+  const append =
+    typeof nativeOpts.systemPrompt === 'object' && 'append' in nativeOpts.systemPrompt
+      ? (nativeOpts.systemPrompt.append ?? '')
+      : '';
+  assert.match(append, /render_ui/u);
 });

@@ -171,6 +171,7 @@ function SessionChat(props: ChatProps) {
     getDraft,
   });
 
+  const { onSend, onOpenFile } = props;
   const sendUiReply = useCallback(
     (text: string) => {
       if (draftDisabled) return false;
@@ -178,23 +179,26 @@ function SessionChat(props: ChatProps) {
         setActionError('draft.tooLong');
         return false;
       }
-      onDraftChange((previous) => ({ ...previous, text, composerReferences: undefined }));
+      onDraftChange((previous) => ({
+        ...previous,
+        text,
+        messageQuotes: undefined,
+        composerReferences: undefined,
+      }));
       setActionError(undefined);
-      window.setTimeout(() => {
-        void props.onSend();
-      }, 0);
+      void onSend();
       return true;
     },
-    [draftDisabled, onDraftChange, props],
+    [draftDisabled, onDraftChange, onSend],
   );
 
   const openUiFile = useCallback(
     (path: string) => {
-      if (!props.onOpenFile) return false;
-      props.onOpenFile(path);
+      if (!onOpenFile) return false;
+      onOpenFile(path);
       return true;
     },
-    [props],
+    [onOpenFile],
   );
 
   const replaceText = useCallback(

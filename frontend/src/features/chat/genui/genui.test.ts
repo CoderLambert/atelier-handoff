@@ -187,3 +187,44 @@ test('RenderUiCard renders loading skeleton, valid json-render tree, and gracefu
   );
   assert.ok(corruptedHtml.includes('genui-frame is-error'));
 });
+
+test('ref-delegated action wrapper reflects disabled transition from true to false', async () => {
+  const sent: string[] = [];
+  const notices: string[] = [];
+  let disabled = true;
+  const makeHandlers = () =>
+    createUiActionHandlers({
+      disabled,
+      canOpenFile: true,
+      getState: () => ({}),
+      onSendReply: (text) => {
+        sent.push(text);
+        return true;
+      },
+      onCopyText: () => true,
+      onNotify: (notice) => notices.push(notice.message),
+      labels: {
+        replySent: 'sent',
+        replyUnavailable: 'unavailable',
+        copied: 'copied',
+        copyFailed: 'copy-failed',
+        invalidUrl: 'invalid-url',
+        urlOpened: 'opened',
+        filePathCopied: 'file-copied',
+        fileUnavailable: 'file-unavailable',
+        invalidFilePath: 'invalid-file',
+      },
+    });
+  const ref = { current: makeHandlers() };
+  const stableSendReply = (params: Record<string, unknown>) => ref.current.send_reply?.(params);
+
+  await stableSendReply({ message: 'first' });
+  assert.equal(sent.length, 0);
+  assert.equal(notices.at(-1), 'unavailable');
+
+  disabled = false;
+  ref.current = makeHandlers();
+  await stableSendReply({ message: 'second' });
+  assert.deepEqual(sent, ['second']);
+  assert.equal(notices.at(-1), 'sent');
+});

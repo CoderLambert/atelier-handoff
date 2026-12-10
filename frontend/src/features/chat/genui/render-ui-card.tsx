@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息流中原位渲染 mcp__atelier__render_ui 交互式 UI 卡片。
- * @implementation 封装 JSONUIProvider、状态快照同步、ErrorBoundary 异常隔离、生成中骨架态、校验失败降级及可折叠 JSON Spec 检视器。
- * @updated 2026-12-10T02:22:00-08:00
+ * @implementation 封装 JSONUIProvider、ref 代理避免 ActionProvider 陈旧闭包、ErrorBoundary 异常隔离、生成中骨架态、校验失败降级及可折叠 JSON Spec 检视器。
+ * @updated 2026-12-10T02:45:00-08:00
  */
 import {
   Component,
@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from 'react';
 import { AlertCircle, Check, Code2, Copy, Loader2, Sparkles } from 'lucide-react';
+import type { ActionHandler } from '@json-render/core';
 import { createStateStore, JSONUIProvider, Renderer, type StateModel } from '@json-render/react';
 import type { ToolCall } from '@shared/types';
 import {
@@ -92,6 +93,7 @@ export function RenderUiCard({
   const [copiedSpec, setCopiedSpec] = useState(false);
   const [notice, setNotice] = useState<UiActionNotice | null>(null);
   const noticeTimer = useRef<number | null>(null);
+  const copySpecTimer = useRef<number | null>(null);
 
   const pushNotice = useCallback((next: UiActionNotice) => {
     setNotice(next);
@@ -111,6 +113,9 @@ export function RenderUiCard({
       if (noticeTimer.current !== null && typeof window !== 'undefined') {
         window.clearTimeout(noticeTimer.current);
       }
+      if (copySpecTimer.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(copySpecTimer.current);
+      }
     },
     [],
   );
@@ -129,7 +134,7 @@ export function RenderUiCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool.id, initialStateKey]);
 
-  const handlers = useMemo(
+  const latestHandlers = useMemo(
     () =>
       createUiActionHandlers({
         disabled,
@@ -162,7 +167,21 @@ export function RenderUiCard({
     [canOpenFile, disabled, onOpenUiFile, onOpenUiUrl, onSendUiReply, pushNotice, stateStore, t],
   );
 
-  const bridgeValue = useMemo(() => ({ onLinkClick, disabled }), [disabled, onLinkClick]);
+  // @json-render/react ActionProvider snapshots `handlers` into useState on mount.
+  // Delegate through a ref so disabled/locale/callback updates always take effect.
+  const latestHandlersRef = useRef(latestHandlers);
+  latestHandlersRef.current = latestHandlers;
+  const stableHandlers = useMemo<Record<string, ActionHandler>>(
+    () => ({
+      send_reply: (params) => latestHandlersRef.current.send_reply?.(params),
+      copy_text: (params) => latestHandlersRef.current.copy_text?.(params),
+      open_url: (params) => latestHandlersRef.current.open_url?.(params),
+      open_file: (params) => latestHandlersRef.current.open_file?.(params),
+    }),
+    [],
+  );
+
+  const bridgeValue = useMemo(() => ({ onLinkClick }), [onLinkClick]);
 
   if (tool.status === 'running' || tool.status === 'awaiting_permission') {
     const pendingTitle = parseRenderUiTitleFromInput(tool.inputSummary);
@@ -261,11 +280,12 @@ export function RenderUiCard({
       </div>
 
       <UiCardErrorBoundary
+        key={tool.id}
         fallbackTitle={t('genui.errorTitle')}
         fallbackMessage={t('genui.renderCrash')}
       >
         <UiCardBridgeContext.Provider value={bridgeValue}>
-          <JSONUIProvider registry={atelierUiRegistry} store={stateStore} handlers={handlers}>
+          <JSONUIProvider registry={atelierUiRegistry} store={stateStore} handlers={stableHandlers}>
             <div className="genui-surface">
               <Renderer spec={asRenderableSpec(data.spec)} registry={atelierUiRegistry} />
             </div>
@@ -295,7 +315,15 @@ export function RenderUiCard({
                 void writeClipboardText(formattedSpec).then(
                   () => {
                     setCopiedSpec(true);
-                    window.setTimeout(() => setCopiedSpec(false), 1600);
+                    if (copySpecTimer.current !== null && typeof window !== 'undefined') {
+                      window.clearTimeout(copySpecTimer.current);
+                    }
+                    if (typeof window !== 'undefined') {
+                      copySpecTimer.current = window.setTimeout(() => {
+                        setCopiedSpec(false);
+                        copySpecTimer.current = null;
+                      }, 1600);
+                    }
                   },
                   () => undefined,
                 );

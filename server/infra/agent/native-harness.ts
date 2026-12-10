@@ -45,7 +45,13 @@ export function nativeSdkOptions(
       type: 'preset',
       preset: 'claude_code',
       snapshot: false,
-      append: [nativeInstructions, toolRoundTripGuidance, clarificationGuidance, planGuidance]
+      append: [
+        nativeInstructions,
+        toolRoundTripGuidance,
+        clarificationGuidance,
+        renderUiSystemGuidance(),
+        planGuidance,
+      ]
         .filter(Boolean)
         .join('\n\n'),
     },
