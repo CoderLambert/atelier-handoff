@@ -51,6 +51,8 @@ export function AdvisorPickerTrigger({
   const [issuesOpen, setIssuesOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listboxRef = useRef<HTMLDivElement>(null);
+  const previewScrollRef = useRef<HTMLDivElement>(null);
+  const navSourceRef = useRef<'keyboard' | 'pointer'>('pointer');
 
   const items = useMemo(
     () => filterAdvisorItems(catalog?.items ?? [], query, domain),
@@ -74,12 +76,18 @@ export function AdvisorPickerTrigger({
   }, [open, initialQuery]);
 
   useEffect(() => {
-    if (!open || clampedIndex < 0) return;
+    if (!open || clampedIndex < 0 || navSourceRef.current !== 'keyboard') return;
     const activeEl = listboxRef.current?.querySelector<HTMLElement>(
       `[data-advisor-index="${clampedIndex}"]`,
     );
     activeEl?.scrollIntoView({ block: 'nearest' });
   }, [open, clampedIndex]);
+
+  useEffect(() => {
+    if (previewScrollRef.current) {
+      previewScrollRef.current.scrollTop = 0;
+    }
+  }, [previewItem?.id]);
 
   function commitSelection(target: AdvisorCatalogItem) {
     onSelect(target);
@@ -94,9 +102,11 @@ export function AdvisorPickerTrigger({
     if (items.length === 0) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
+      navSourceRef.current = 'keyboard';
       setActiveIndex((prev) => (prev + 1) % items.length);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
+      navSourceRef.current = 'keyboard';
       setActiveIndex((prev) => (prev - 1 + items.length) % items.length);
     } else if (event.key === 'Enter' && previewItem) {
       event.preventDefault();
@@ -131,7 +141,7 @@ export function AdvisorPickerTrigger({
         align="start"
         side="top"
         sideOffset={10}
-        className="flex w-[min(680px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-popover p-0 shadow-(--ui-shadow-overlay)"
+        className="flex h-[min(480px,var(--radix-popover-content-available-height))] w-[min(680px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-popover p-0 shadow-(--ui-shadow-overlay)"
       >
         {workspaceFree ? (
           <div className="border-b border-border-subtle bg-sidebar px-4 py-1.5 text-xs text-muted-foreground">
@@ -139,7 +149,7 @@ export function AdvisorPickerTrigger({
           </div>
         ) : null}
 
-        <div className="flex items-center gap-2.5 border-b border-border-subtle px-4 py-2.5">
+        <div className="flex shrink-0 items-center gap-2.5 border-b border-border-subtle px-4 py-2.5">
           <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <Input
             ref={searchInputRef}
@@ -155,7 +165,7 @@ export function AdvisorPickerTrigger({
           </kbd>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-border-subtle px-3.5 py-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border-subtle px-3.5 py-2">
           <button
             type="button"
             onClick={() => setDomain('all')}
@@ -184,18 +194,18 @@ export function AdvisorPickerTrigger({
         </div>
 
         {isPending ? (
-          <div className="flex h-[320px] items-center justify-center text-xs text-muted-foreground">
+          <div className="flex min-h-0 flex-1 items-center justify-center text-xs text-muted-foreground">
             {t('advisors.loading')}
           </div>
         ) : isError ? (
-          <div className="flex h-[320px] flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
             <div>{t('advisors.loadFailed')}</div>
             <Button type="button" variant="outline" size="sm" onClick={onRetry}>
               {t('advisors.retry')}
             </Button>
           </div>
         ) : items.length === 0 ? (
-          <div className="flex h-[320px] flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
             <div>{t('advisors.empty')}</div>
             {query || domain !== 'all' ? (
               <Button
@@ -212,8 +222,12 @@ export function AdvisorPickerTrigger({
             ) : null}
           </div>
         ) : (
-          <div className="grid h-[360px] min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)]">
-            <div ref={listboxRef} className="min-h-0 overflow-y-auto p-2" role="listbox">
+          <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden md:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)]">
+            <div
+              ref={listboxRef}
+              className="min-h-0 overflow-y-auto overscroll-contain p-2"
+              role="listbox"
+            >
               <div className="space-y-1">
                 {items.map((item, index) => {
                   const isSelected = item.id === selectedId;
@@ -226,7 +240,10 @@ export function AdvisorPickerTrigger({
                       role="option"
                       data-advisor-index={index}
                       aria-selected={isSelected}
-                      onMouseEnter={() => setActiveIndex(index)}
+                      onMouseEnter={() => {
+                        navSourceRef.current = 'pointer';
+                        setActiveIndex(index);
+                      }}
                       onClick={() => commitSelection(item)}
                       className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition-colors ${
                         isActive ? 'bg-selected' : 'hover:bg-accent/70'
@@ -284,8 +301,11 @@ export function AdvisorPickerTrigger({
             </div>
 
             {previewItem ? (
-              <div className="hidden min-h-0 flex-col border-l border-border-subtle bg-sidebar/40 md:flex">
-                <div className="flex-1 overflow-y-auto px-4 py-3.5">
+              <div className="hidden min-h-0 flex-col overflow-hidden border-l border-border-subtle bg-sidebar/40 md:flex">
+                <div
+                  ref={previewScrollRef}
+                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5"
+                >
                   <div className="mb-3">
                     <div className="text-sm font-semibold text-foreground">{previewItem.name}</div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
