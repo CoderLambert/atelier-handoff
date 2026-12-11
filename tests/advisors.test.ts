@@ -10,11 +10,13 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   compileAdvisorOverlay,
+  convertExternalAgentMarkdown,
   estimateAdvisorTokens,
   parseAdvisorMarkdown,
 } from '../shared/advisors/index.js';
 import { clearAdvisorLoaderCache, createAdvisorService } from '../server/modules/advisors/index.js';
 import { prepareRunScope } from '../server/modules/runs/prepare-run-scope.js';
+import { createAdvisorRoutes } from '../server/http/advisors/routes.js';
 import { sessionUpdateInput } from '../server/http/sessions/inputs.js';
 import { AppError, type Session } from '../shared/types.js';
 
@@ -342,4 +344,81 @@ test('prepareRunScope passes converged readonly mode to extensions.resolve and d
     },
   });
   assert.equal(parsedUpdate.draft?.advisorId, 'code-reviewer');
+});
+
+test('createAdvisorRoutes serves workspaceFree and project catalogs and ignores unrelated routes', async () => {
+  const service = createAdvisorService({ userDir: join(tmpdir(), 'atelier-no-user-advisors') });
+  const handler = createAdvisorRoutes(
+    {
+      get: () => ({ path: tmpdir() }) as never,
+    },
+    service,
+  );
+
+  const capture = () => {
+    let status = 0;
+    let body = '';
+    const res = {
+      writeHead(code: number) {
+        status = code;
+      },
+      end(chunk?: string) {
+        body = chunk ?? '';
+      },
+    } as never;
+    return { res, status: () => status, json: () => JSON.parse(body) };
+  };
+
+  const unrelated = capture();
+  assert.equal(
+    await handler({
+      req: {} as never,
+      res: unrelated.res,
+      url: new URL('http://localhost/api/projects'),
+      parts: ['api', 'projects'],
+      method: 'GET',
+    }),
+    false,
+  );
+
+  const wf = capture();
+  assert.equal(
+    await handler({
+      req: {} as never,
+      res: wf.res,
+      url: new URL('http://localhost/api/advisors?workspaceFree=1'),
+      parts: ['api', 'advisors'],
+      method: 'GET',
+    }),
+    true,
+  );
+  assert.equal(wf.status(), 200);
+  const wfPayload = wf.json();
+  assert.ok(wfPayload.items.length >= 7);
+  assert.ok(wfPayload.items.every((item: { mode: string }) => item.mode === 'advisory'));
+});
+
+test('convertExternalAgentMarkdown produces a valid compact Atelier advisor file', () => {
+  const external = `# Senior Security Reviewer
+
+You are a pragmatic application security specialist who audits pull requests for authentication flaws and injection bugs.
+
+- Always cite exact file and line numbers
+- Prioritize Critical and High findings first
+- Never fabricate unverified exploit paths
+- Verify authorization checks on every state-changing endpoint
+- Check SQL/shell/template injection boundaries
+- Verify secrets are never logged or leaked
+- Confirm CSRF protection on mutating routes
+`;
+  const converted = convertExternalAgentMarkdown(external, {
+    sourceName: 'senior-security-reviewer.md',
+    domain: 'security',
+  });
+  const parsed = parseAdvisorMarkdown(converted);
+  assert.equal(parsed.frontmatter.id, 'senior-security-reviewer');
+  assert.equal(parsed.frontmatter.domain, 'security');
+  assert.equal(parsed.frontmatter.mode, 'advisory');
+  assert.equal(parsed.sections.criticalRules.length, 6);
+  assert.equal(parsed.sections.checklist.length, 1);
 });

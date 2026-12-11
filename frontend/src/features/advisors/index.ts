@@ -13,6 +13,7 @@ export {
   advisorTrustKey,
   filterAdvisorItems,
   isAdvisorNativeConflict,
+  parseAdvisorSlashCommand,
   readTrustedAdvisorKeys,
   requiresProjectAdvisorTrust,
   saveTrustedAdvisorKey,

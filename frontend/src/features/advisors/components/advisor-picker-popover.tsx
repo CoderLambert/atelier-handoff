@@ -1,9 +1,9 @@
 /**
  * @file 底部工具栏「顾问」触发按钮与快速选择器 Popover。
- * @implementation 支持按关键词与领域过滤、键盘上下选择与回车确认、异常文件折叠提示与无项目模式只读提示。
- * @updated 2026-12-11T05:00:00-08:00
+ * @implementation 支持受控开关、初始搜索词（如 /advisor 唤起）、关键词与领域过滤、键盘上下选择与回车确认、异常文件折叠提示。
+ * @updated 2026-12-11T05:07:00-08:00
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Eye, Search, UserCheck, Wrench } from 'lucide-react';
 import type { AdvisorCatalogItem, AdvisorCatalogResponse } from '@shared/advisors';
 import { Badge } from '@components/ui/badge';
@@ -22,6 +22,9 @@ export function AdvisorPickerTrigger({
   disabled,
   disabledReason,
   workspaceFree,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
+  initialQuery,
   onSelect,
 }: {
   catalog: AdvisorCatalogResponse | undefined;
@@ -32,14 +35,20 @@ export function AdvisorPickerTrigger({
   disabled: boolean;
   disabledReason?: string;
   workspaceFree: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  initialQuery?: string;
   onSelect: (advisor: AdvisorCatalogItem) => void;
 }) {
   const { t, locale } = useUiTranslation('chat');
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = controlledOnOpenChange ?? setUncontrolledOpen;
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState('all');
   const [activeIndex, setActiveIndex] = useState(0);
   const [issuesOpen, setIssuesOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const items = useMemo(
     () => filterAdvisorItems(catalog?.items ?? [], query, domain),
@@ -51,6 +60,13 @@ export function AdvisorPickerTrigger({
   useEffect(() => {
     setActiveIndex(0);
   }, [query, domain, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (initialQuery !== undefined) setQuery(initialQuery);
+    const frame = requestAnimationFrame(() => searchInputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [open, initialQuery]);
 
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Escape') {
@@ -100,6 +116,7 @@ export function AdvisorPickerTrigger({
         <div className="flex items-center gap-2 border-b border-border-subtle px-3 py-2">
           <Search aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
           <Input
+            ref={searchInputRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={handleSearchKeyDown}

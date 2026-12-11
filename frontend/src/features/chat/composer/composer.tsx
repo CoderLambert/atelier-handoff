@@ -171,6 +171,8 @@ export function Composer({
     advisorId: draft.advisorId,
     onAdvisorChange: (advisorId) => onDraftChange((previous) => ({ ...previous, advisorId })),
     onSwitchControlled: () => onModeChange('edit'),
+    onClearText: () =>
+      onDraftChange((previous) => ({ ...previous, text: '', composerReferences: undefined })),
   });
   const skillScope: SessionSkillScope = newSession
     ? { type: 'draft', projectId, mode: skillMode }
@@ -318,6 +320,7 @@ export function Composer({
   }, [temporaryText, controlledText, controlledReferences, getDraft, input, subscribeDraft]);
   async function submit(insertIntoRunId?: string) {
     const text = input?.getSnapshot().text ?? commandInput.text;
+    if (advisorSlot.handleSlashSubmit(text)) return;
     const command = commandInput.resolve(text);
     if (commandInput.transient || command || text !== getDraft().text) {
       if (command && commands && !planPending && !sendLock.current && !submitting) {

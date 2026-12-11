@@ -10,6 +10,7 @@ import {
   advisorTrustKey,
   filterAdvisorItems,
   isAdvisorNativeConflict,
+  parseAdvisorSlashCommand,
   readTrustedAdvisorKeys,
   requiresProjectAdvisorTrust,
   saveTrustedAdvisorKey,
@@ -89,4 +90,13 @@ test('requiresProjectAdvisorTrust gates project execution advisors by hash and r
   assert.equal(requiresProjectAdvisorTrust(projectExec, 'p1', updated), false);
   assert.equal(requiresProjectAdvisorTrust({ ...projectExec, hash: 'h2' }, 'p1', updated), true);
   assert.equal(requiresProjectAdvisorTrust(projectExec, 'p2', updated), true);
+});
+
+test('parseAdvisorSlashCommand matches leading /advisor with optional search query only', () => {
+  assert.deepEqual(parseAdvisorSlashCommand('/advisor'), { query: '' });
+  assert.deepEqual(parseAdvisorSlashCommand('  /advisor   安全审计  '), { query: '安全审计' });
+  assert.deepEqual(parseAdvisorSlashCommand('/ADVISOR review'), { query: 'review' });
+  assert.equal(parseAdvisorSlashCommand('hello /advisor'), null);
+  assert.equal(parseAdvisorSlashCommand('/advisor\nsecond line'), null);
+  assert.equal(parseAdvisorSlashCommand('/plan'), null);
 });

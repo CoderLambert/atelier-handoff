@@ -71,3 +71,9 @@ export function filterAdvisorItems(
     return haystack.includes(normalized);
   });
 }
+
+export function parseAdvisorSlashCommand(text: string): { query: string } | null {
+  const match = text.trim().match(/^\/advisor(?:[ \t]+([^\n]*))?$/i);
+  if (!match) return null;
+  return { query: (match[1] ?? '').trim() };
+}
