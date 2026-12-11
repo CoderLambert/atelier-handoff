@@ -52,7 +52,8 @@ export function bindDesktopGit(
       'git.push': ({ cwd, setUpstream, forceWithLease, remote, branch }) =>
         gitPush(cwd, { setUpstream, forceWithLease, remote, branch }),
       'git.createBranch': ({ cwd, name, startPoint }) => gitCreateBranch(cwd, name, startPoint),
-      'git.checkoutBranch': ({ cwd, name, autoStash }) => gitCheckoutBranch(cwd, name, autoStash),
+      'git.checkoutBranch': ({ cwd, name, autoStash, startPoint }) =>
+        gitCheckoutBranch(cwd, name, autoStash, startPoint),
       'git.renameBranch': ({ cwd, oldName, newName }) => gitRenameBranch(cwd, oldName, newName),
       'git.deleteBranch': ({ cwd, name, force }) => gitDeleteBranch(cwd, name, force),
       'git.deleteRemoteBranch': (request) => gitDeleteRemoteBranch(request),

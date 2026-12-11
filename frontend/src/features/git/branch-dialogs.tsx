@@ -405,6 +405,7 @@ export interface GitCheckoutDirtyModalProps {
   onOpenChange: (open: boolean) => void;
   cwd?: string;
   targetBranch: string;
+  startPoint?: string;
   onSuccess: () => void;
   showToast: (msg: string, type?: 'success' | 'error', stderr?: string) => void;
 }
@@ -414,6 +415,7 @@ export function GitCheckoutDirtyModal({
   onOpenChange,
   cwd,
   targetBranch,
+  startPoint,
   onSuccess,
   showToast,
 }: GitCheckoutDirtyModalProps) {
@@ -426,7 +428,7 @@ export function GitCheckoutDirtyModal({
 
     setLoading(true);
     try {
-      const res = await bridge.checkoutBranch(cwd, targetBranch, autoStash);
+      const res = await bridge.checkoutBranch(cwd, targetBranch, autoStash, startPoint);
       if (!res.success) {
         showToast('切换分支失败', 'error', res.stderr);
         return;

@@ -1,7 +1,7 @@
 /**
  * @file 呈现单个 Git 本地或远端分支行及其关联工作树胶囊。
  * @implementation 支持双击切换、右键菜单、选中态指示条、HEAD 标记与悬停卡片。
- * @updated 2026-11-25T12:28:00+08:00
+ * @updated 2026-12-11T08:43:00-08:00
  */
 import { memo } from 'react';
 import { Cloud, Ellipsis, Folder, GitBranch as BranchIcon } from 'lucide-react';
@@ -25,6 +25,7 @@ export interface GitBranchItemProps {
   searchQuery: string;
   onSelect: (branch: GitBranch) => void;
   onDoubleClick?: (branch: GitBranch) => void;
+  onCheckout?: (branch: GitBranch) => void;
   onDelete?: (branch: GitBranch) => void;
   onContextMenu?: (branch: GitBranch, e: React.MouseEvent) => void;
   onMouseEnter?: (branch: GitBranch, el: HTMLElement, worktreePath?: string) => void;
@@ -39,6 +40,7 @@ export const GitBranchItem = memo(function GitBranchItem({
   searchQuery,
   onSelect,
   onDoubleClick,
+  onCheckout,
   onContextMenu,
   onDelete,
   onMouseEnter,
@@ -97,7 +99,7 @@ export const GitBranchItem = memo(function GitBranchItem({
           </span>
         )}
       </button>
-      {onDelete && (
+      {(onCheckout || onDelete) && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -112,9 +114,16 @@ export const GitBranchItem = memo(function GitBranchItem({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuGroup>
-              <DropdownMenuItem className="text-destructive" onSelect={() => onDelete(branch)}>
-                {t(isRemote ? 'branch.contextDeleteRemote' : 'branch.contextDelete')}
-              </DropdownMenuItem>
+              {onCheckout && (
+                <DropdownMenuItem onSelect={() => onCheckout(branch)}>
+                  {t(isRemote ? 'branch.contextCheckoutRemote' : 'branch.contextSwitch')}
+                </DropdownMenuItem>
+              )}
+              {onDelete && (
+                <DropdownMenuItem className="text-destructive" onSelect={() => onDelete(branch)}>
+                  {t(isRemote ? 'branch.contextDeleteRemote' : 'branch.contextDelete')}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>

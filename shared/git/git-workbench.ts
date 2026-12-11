@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 看板、开发会话和暂存提交的共享契约。
  * @implementation 校验本机引用、工作树、文件层级与内容来源、索引操作、丢弃请求、快速提交汇总和提交回执。
- * @updated 2026-12-02T01:41:00+08:00
+ * @updated 2026-12-11T08:43:00-08:00
  */
 import { z } from 'zod';
 import { uiLocaleSchema } from '../i18n/locale.js';
@@ -98,6 +98,7 @@ export interface GitBranch {
   name: string;
   kind: 'local' | 'remote';
   oid: string;
+  committedAt?: string;
   worktreeId?: string;
 }
 export interface GitOverview {

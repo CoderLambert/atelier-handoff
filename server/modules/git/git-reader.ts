@@ -1,7 +1,7 @@
 /**
  * @file 读取 Git 工作树、分支、文件变化和提交历史。
  * @implementation 解析 Git 的 NUL 分隔协议，并在工作树实际状态中定位单个差异。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2026-12-11T08:43:00-08:00
  */
 import { createTwoFilesPatch } from 'diff';
 import { normalize } from 'node:path';
@@ -63,7 +63,8 @@ export async function readGitOverview(
     git.text(
       [
         'for-each-ref',
-        '--format=%(refname)%00%(objectname)%00%(symref)',
+        '--sort=-committerdate',
+        '--format=%(refname)%00%(objectname)%00%(symref)%00%(committerdate:iso-strict)',
         'refs/heads',
         'refs/remotes',
       ],
@@ -84,13 +85,20 @@ export async function readGitOverview(
   );
   const branches: GitBranch[] = [];
   for (const line of refs.split('\n')) {
-    const [ref, sha, symbolic] = line.split('\0');
+    const [ref, sha, symbolic, committedAtRaw] = line.split('\0');
     const oid = gitOid.safeParse(sha).data;
     if (!ref || !oid || symbolic) continue;
     const kind = ref.startsWith('refs/heads/') ? 'local' : 'remote';
     const name = ref.slice(kind === 'local' ? 11 : 13);
     const worktreeId = kind === 'local' ? occupied.get(name) : undefined;
-    branches.push({ name, oid, kind, ...(worktreeId ? { worktreeId } : {}) });
+    const committedAt = committedAtRaw?.trim() || undefined;
+    branches.push({
+      name,
+      oid,
+      kind,
+      ...(committedAt ? { committedAt } : {}),
+      ...(worktreeId ? { worktreeId } : {}),
+    });
   }
   return { worktrees, branches };
 }

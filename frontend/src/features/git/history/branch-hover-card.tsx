@@ -1,7 +1,7 @@
 /**
  * @file 展示分支列表项的右侧弹出悬停信息卡片。
  * @implementation 经由 Portal 挂载以防容器裁切，展示完整分支名、远端同步状态、工作树绝对路径与最新提交摘要。
- * @updated 2026-11-25T03:25:00+08:00
+ * @updated 2026-12-11T08:43:00-08:00
  */
 import { createPortal } from 'react-dom';
 import { Cloud, Folder, GitBranch as BranchIcon, GitCommitHorizontal } from 'lucide-react';
@@ -99,8 +99,18 @@ export function GitBranchHoverCard({
           <GitCommitHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{t('card.latestCommit')}:</span>
         </span>
-        <span className="git-card-value font-mono text-[11px] text-muted-foreground">
-          {branch.oid.slice(0, 10)}
+        <span className="git-card-value flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+          <span>{branch.oid.slice(0, 10)}</span>
+          {branch.committedAt ? (
+            <span className="font-sans">
+              {new Date(branch.committedAt).toLocaleString(undefined, {
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </span>
+          ) : null}
         </span>
       </div>
     </div>,

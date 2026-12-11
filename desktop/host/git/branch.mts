@@ -1,7 +1,7 @@
 /**
  * @file 提供主进程 Git 分支生命周期与远端同步服务。
  * @implementation 涵盖 fetch/pull/push 及本地与远端分支的创建、切换、重命名与安全删除。
- * @updated 2026-12-03T23:39:00-06:00
+ * @updated 2026-12-11T08:43:00-08:00
  */
 import type {
   GitDeleteRemoteBranchRequest,
@@ -62,11 +62,24 @@ export async function gitCreateBranch(
   return { success: res.success, stdout: res.stdout, stderr: res.stderr };
 }
 
+async function resolveCheckoutArgs(
+  cwd: string,
+  name: string,
+  startPoint?: string,
+): Promise<string[]> {
+  if (!startPoint) return ['checkout', name];
+  const existsRes = await execGit(cwd, ['show-ref', '--verify', '--quiet', `refs/heads/${name}`]);
+  if (existsRes.success) return ['checkout', name];
+  return ['checkout', '-b', name, '--track', startPoint];
+}
+
 export async function gitCheckoutBranch(
   cwd: string,
   name: string,
   autoStash?: boolean,
+  startPoint?: string,
 ): Promise<GitOpResult> {
+  const checkoutArgs = await resolveCheckoutArgs(cwd, name, startPoint);
   if (autoStash) {
     const statusRes = await execGit(cwd, ['status', '--porcelain']);
     if (statusRes.success && statusRes.stdout.trim().length > 0) {
@@ -80,7 +93,7 @@ export async function gitCheckoutBranch(
       if (!stashRes.success) {
         return { success: false, stdout: stashRes.stdout, stderr: stashRes.stderr };
       }
-      const checkoutRes = await execGit(cwd, ['checkout', name]);
+      const checkoutRes = await execGit(cwd, checkoutArgs);
       if (!checkoutRes.success) {
         await execGit(cwd, ['stash', 'pop']);
         return { success: false, stdout: checkoutRes.stdout, stderr: checkoutRes.stderr };
@@ -93,7 +106,7 @@ export async function gitCheckoutBranch(
       };
     }
   }
-  const res = await execGit(cwd, ['checkout', name]);
+  const res = await execGit(cwd, checkoutArgs);
   return { success: res.success, stdout: res.stdout, stderr: res.stderr };
 }
 

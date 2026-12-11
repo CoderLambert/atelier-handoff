@@ -170,7 +170,12 @@ export interface DesktopGitBridge {
   pull(cwd: string, options?: GitPullOptions): Promise<GitOpResult>;
   push(cwd: string, options?: GitPushOptions): Promise<GitOpResult>;
   createBranch(cwd: string, name: string, startPoint?: string): Promise<GitOpResult>;
-  checkoutBranch(cwd: string, name: string, autoStash?: boolean): Promise<GitOpResult>;
+  checkoutBranch(
+    cwd: string,
+    name: string,
+    autoStash?: boolean,
+    startPoint?: string,
+  ): Promise<GitOpResult>;
   renameBranch(cwd: string, oldName: string, newName: string): Promise<GitOpResult>;
   deleteBranch(cwd: string, name: string, force?: boolean): Promise<GitOpResult>;
   deleteRemoteBranch(request: GitDeleteRemoteBranchRequest): Promise<GitOpResult>;

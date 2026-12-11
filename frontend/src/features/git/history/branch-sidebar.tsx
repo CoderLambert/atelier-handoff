@@ -1,10 +1,10 @@
 /**
  * @file 展示 Git 工作树 HEAD 卡片与可筛选的分组分支侧栏。
- * @implementation 按本地和远端分组分支，支持双向分支合并确认与结果提示，保持当前工作树状态清晰。
- * @updated 2026-12-02T01:26:00+08:00
+ * @implementation 按本地和远端分组分支，支持按最近提交时间/名称排序、远端分支检出到本地及双向合并确认。
+ * @updated 2026-12-11T08:43:00-08:00
  */
 import { useCallback, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { ArrowDownAZ, Clock, Plus } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import {
   Dialog,
@@ -30,6 +30,13 @@ import { GitHeadCard } from './head-card';
 import { useHoverCard } from './use-hover-card';
 import { GitBranchHoverCard } from './branch-hover-card';
 import { GitCollapsibleSearch } from './collapsible-search';
+import {
+  readBranchSortMode,
+  resolveRemoteCheckoutTarget,
+  sortBranches,
+  writeBranchSortMode,
+  type BranchSortMode,
+} from './branch-sort';
 
 interface HoveredBranchData {
   branch: GitBranch;
@@ -63,6 +70,7 @@ export function GitBranchSidebar({
 }: GitBranchSidebarProps) {
   const { t } = useUiTranslation('git');
   const [branchQuery, setBranchQuery] = useState('');
+  const [sortMode, setSortMode] = useState<BranchSortMode>(readBranchSortMode);
   const [collapsedGroups, setCollapsedGroups] = useState<{ local: boolean; remote: boolean }>({
     local: false,
     remote: false,
@@ -76,7 +84,10 @@ export function GitBranchSidebar({
   } | null>(null);
   const [renameBranch, setRenameBranch] = useState<string | null>(null);
   const [deleteBranch, setDeleteBranch] = useState<GitBranch | null>(null);
-  const [dirtyCheckoutBranch, setDirtyCheckoutBranch] = useState<string | null>(null);
+  const [dirtyCheckoutTarget, setDirtyCheckoutTarget] = useState<{
+    name: string;
+    startPoint?: string;
+  } | null>(null);
   const [mergeRequest, setMergeRequest] = useState<GitMergeRequest | null>(null);
   const [merging, setMerging] = useState(false);
 
@@ -84,19 +95,33 @@ export function GitBranchSidebar({
 
   const localBranches = useMemo(
     () =>
-      overview.branches.filter(
-        (item) => item.kind === 'local' && (!bq || item.name.toLowerCase().includes(bq)),
+      sortBranches(
+        overview.branches.filter(
+          (item) => item.kind === 'local' && (!bq || item.name.toLowerCase().includes(bq)),
+        ),
+        sortMode,
       ),
-    [overview.branches, bq],
+    [overview.branches, bq, sortMode],
   );
 
   const remoteBranches = useMemo(
     () =>
-      overview.branches.filter(
-        (item) => item.kind === 'remote' && (!bq || item.name.toLowerCase().includes(bq)),
+      sortBranches(
+        overview.branches.filter(
+          (item) => item.kind === 'remote' && (!bq || item.name.toLowerCase().includes(bq)),
+        ),
+        sortMode,
       ),
-    [overview.branches, bq],
+    [overview.branches, bq, sortMode],
   );
+
+  const toggleSortMode = useCallback(() => {
+    setSortMode((prev) => {
+      const next: BranchSortMode = prev === 'time' ? 'name' : 'time';
+      writeBranchSortMode(next);
+      return next;
+    });
+  }, []);
 
   const isLocalCollapsed = bq ? false : collapsedGroups.local;
   const isRemoteCollapsed = bq ? false : collapsedGroups.remote;
@@ -128,26 +153,31 @@ export function GitBranchSidebar({
     [handleMouseEnter],
   );
 
-  // 双击分支检出切换
-  const handleDoubleClickBranch = useCallback(
+  // 检出本地或远端分支（远端分支自动推导本地名并建立跟踪）
+  const handleCheckoutBranch = useCallback(
     (branch: GitBranch) => {
-      if (branch.kind !== 'local') return;
-      if (branch.name === tree.branch) return;
+      const isRemote = branch.kind === 'remote';
+      const targetName = isRemote ? resolveRemoteCheckoutTarget(branch.name) : branch.name;
+      const startPoint = isRemote ? branch.name : undefined;
+      if (targetName === tree.branch) return;
 
       const bridge = getDesktopGitBridge();
       if (!bridge || !tree.path) return;
 
       if (repoStatus?.isDirty) {
-        setDirtyCheckoutBranch(branch.name);
+        setDirtyCheckoutTarget({ name: targetName, startPoint });
       } else {
         void (async () => {
           try {
-            const res = await bridge.checkoutBranch(tree.path, branch.name, false);
+            const res = await bridge.checkoutBranch(tree.path, targetName, false, startPoint);
             if (!res.success) {
-              showToast?.('切换分支失败', 'error', res.stderr);
+              showToast?.(isRemote ? '检出分支失败' : '切换分支失败', 'error', res.stderr);
               return;
             }
-            showToast?.(`已切换到分支 ${branch.name}`, 'success');
+            showToast?.(
+              isRemote ? `已检出分支 ${targetName}` : `已切换到分支 ${targetName}`,
+              'success',
+            );
             onRefreshAll?.();
           } catch (err) {
             showToast?.('切换分支异常', 'error', err instanceof Error ? err.message : String(err));
@@ -190,7 +220,7 @@ export function GitBranchSidebar({
           {
             label: t('branch.contextSwitch'),
             disabled: isHead,
-            onClick: () => handleDoubleClickBranch(branch),
+            onClick: () => handleCheckoutBranch(branch),
           },
           {
             label: t('branch.contextMerge'),
@@ -216,21 +246,10 @@ export function GitBranchSidebar({
         ];
         setContextMenu({ x: e.clientX, y: e.clientY, items });
       } else {
-        const localTargetName = branch.name.replace(/^[^\/]+\//, '');
         const items: GitContextMenuItem[] = [
           {
             label: t('branch.contextCheckoutRemote'),
-            onClick: () => {
-              void (async () => {
-                const res = await bridge.checkoutBranch(tree.path, localTargetName, false);
-                if (!res.success) {
-                  showToast?.('检出分支失败', 'error', res.stderr);
-                  return;
-                }
-                showToast?.(`已检出分支 ${localTargetName}`, 'success');
-                onRefreshAll?.();
-              })();
-            },
+            onClick: () => handleCheckoutBranch(branch),
           },
           {
             label: t('branch.contextMerge'),
@@ -246,7 +265,7 @@ export function GitBranchSidebar({
         setContextMenu({ x: e.clientX, y: e.clientY, items });
       }
     },
-    [tree.branch, tree.path, worktreeMap, t, handleDoubleClickBranch, showToast, onRefreshAll],
+    [tree.branch, tree.path, worktreeMap, t, handleCheckoutBranch],
   );
 
   const mergeTargetName = mergeRequest?.targetBranch ?? t('worktree.detached');
@@ -302,13 +321,31 @@ export function GitBranchSidebar({
 
   return (
     <div className="git-branch-sidebar">
-      {/* 1. 吸顶分支筛选 */}
-      <div className="git-branch-search-box">
-        <GitCollapsibleSearch
-          label={t('branch.searchPlaceholder')}
-          value={branchQuery}
-          onValueChange={setBranchQuery}
-        />
+      {/* 1. 吸顶分支筛选与排序切换 */}
+      <div className="git-branch-search-box flex items-center gap-1.5">
+        <div className="min-w-0 flex-1">
+          <GitCollapsibleSearch
+            label={t('branch.searchPlaceholder')}
+            value={branchQuery}
+            onValueChange={setBranchQuery}
+          />
+        </div>
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="h-7 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+          onClick={toggleSortMode}
+          aria-label={t(sortMode === 'time' ? 'branch.sortByTime' : 'branch.sortByName')}
+          title={t(sortMode === 'time' ? 'branch.sortByTime' : 'branch.sortByName')}
+        >
+          {sortMode === 'time' ? (
+            <Clock className="size-3.5" aria-hidden="true" />
+          ) : (
+            <ArrowDownAZ className="size-3.5" aria-hidden="true" />
+          )}
+          <span>{t(sortMode === 'time' ? 'branch.sortTimeLabel' : 'branch.sortNameLabel')}</span>
+        </Button>
       </div>
 
       {/* 2. HEAD 状态卡片 */}
@@ -364,7 +401,12 @@ export function GitBranchSidebar({
                     }
                     searchQuery={branchQuery}
                     onSelect={onSelectBranch}
-                    onDoubleClick={handleDoubleClickBranch}
+                    onDoubleClick={handleCheckoutBranch}
+                    onCheckout={
+                      tree.path && getDesktopGitBridge() && item.name !== tree.branch
+                        ? handleCheckoutBranch
+                        : undefined
+                    }
                     onDelete={
                       tree.path &&
                       getDesktopGitBridge() &&
@@ -399,7 +441,10 @@ export function GitBranchSidebar({
                       isHead={false}
                       searchQuery={branchQuery}
                       onSelect={onSelectBranch}
-                      onDoubleClick={handleDoubleClickBranch}
+                      onDoubleClick={handleCheckoutBranch}
+                      onCheckout={
+                        tree.path && getDesktopGitBridge() ? handleCheckoutBranch : undefined
+                      }
                       onDelete={tree.path && getDesktopGitBridge() ? setDeleteBranch : undefined}
                       onContextMenu={handleContextMenuBranch}
                       onMouseEnter={onBranchEnter}
@@ -458,12 +503,13 @@ export function GitBranchSidebar({
       )}
 
       {/* 脏工作区检出确认对话框 */}
-      {dirtyCheckoutBranch && (
+      {dirtyCheckoutTarget && (
         <GitCheckoutDirtyModal
           open
-          onOpenChange={(o) => !o && setDirtyCheckoutBranch(null)}
+          onOpenChange={(o) => !o && setDirtyCheckoutTarget(null)}
           cwd={tree.path}
-          targetBranch={dirtyCheckoutBranch}
+          targetBranch={dirtyCheckoutTarget.name}
+          startPoint={dirtyCheckoutTarget.startPoint}
           onSuccess={() => onRefreshAll?.()}
           showToast={showToast ?? (() => {})}
         />
