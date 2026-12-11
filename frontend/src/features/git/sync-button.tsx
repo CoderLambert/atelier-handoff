@@ -1,7 +1,7 @@
 /**
  * @file 提供顶部工具栏的智能远端同步组合按钮与操作菜单。
  * @implementation 动态计算上游及 ahead/behind 状态，处理脏工作区自动暂存拦截与强制推送二次确认。
- * @updated 2026-11-25T03:30:00+08:00
+ * @updated 2026-12-11T06:55:00-08:00
  */
 import { useState } from 'react';
 import {
@@ -33,6 +33,16 @@ import { useUiTranslation } from '@/i18n';
 import { usePanelActionHandlers } from '@/app/quick-actions/panel-action-runtime';
 import { resolveDesktopGitBridge as desktopGitBridge } from '@/desktop-rpc/git';
 import type { GitRepoStatus } from '@shared/desktop/git';
+
+export function isGitSyncActionReady(options: {
+  hasBridge: boolean;
+  cwd?: string;
+  status: GitRepoStatus | null;
+  isSyncing: boolean;
+}): boolean {
+  if (!options.hasBridge) return true;
+  return Boolean(options.cwd) && options.status !== null && !options.isSyncing;
+}
 
 export interface GitSyncButtonProps {
   projectId?: string;
@@ -161,36 +171,25 @@ export function GitSyncButton({
     }
   };
 
-  const triggerPull = () => {
-    if (!bridge || !cwd) {
-      showToast(t('action.desktopBridgeUnavailable'), 'error');
-      return;
-    }
-    if (isDirty) {
-      setAutoStashAction('pull');
-      return;
-    }
-    void runOperation('pull');
-  };
-
-  const triggerPush = () => {
-    if (!bridge || !cwd) {
-      showToast(t('action.desktopBridgeUnavailable'), 'error');
-      return;
-    }
-    if (!upstream) {
-      void runOperation('publish');
-      return;
-    }
-    void runOperation('push');
+  const ensureBridge = () => {
+    if (bridge && cwd) return true;
+    showToast(t('action.desktopBridgeUnavailable'), 'error');
+    return false;
   };
 
   const { run: runPanelAction } = usePanelActionHandlers('atelier.git', {
     projectId,
-    ready: Boolean(cwd) && !isSyncing,
+    ready: isGitSyncActionReady({ hasBridge: Boolean(bridge), cwd, status, isSyncing }),
     handlers: {
-      pull: triggerPull,
-      push: triggerPush,
+      pull: () => {
+        if (!ensureBridge()) return;
+        if (isDirty) setAutoStashAction('pull');
+        else void runOperation('pull');
+      },
+      push: () => {
+        if (!ensureBridge()) return;
+        void runOperation(upstream ? 'push' : 'publish');
+      },
     },
   });
 

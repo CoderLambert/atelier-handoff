@@ -13,11 +13,16 @@ import {
 } from '@shared/shortcuts';
 import type { Project, RunEvent } from '@shared/types';
 import { evaluateQuickCommitIntent } from '@features/git/hooks/use-git-quick-commit';
+import { isGitSyncActionReady } from '@features/git/sync-button';
 import { shouldAcceptLiveUiActionEvent } from '../events';
 import { resolveNextGitBoardRequest } from '../panels/git-board-request';
 import { actions, createWorkspaceStore } from '../store';
 import { matchPanelActionIntent } from './panel-action-runtime';
-import { deriveStaticQuickActions, evaluateQuickActionWhen } from './registry';
+import {
+  deriveStaticQuickActions,
+  evaluateQuickActionWhen,
+  filterQuickActionGroups,
+} from './registry';
 import { formatScheduleRunMeta } from './use-quick-actions';
 
 const sampleProject = (id: string, name = id): Project => ({
@@ -324,4 +329,82 @@ test('matchPanelActionIntent enforces panel, project, handler registration, and 
     }),
     { kind: 'run', action: 'pull', requestId: intent.requestId },
   );
+});
+
+test('isGitSyncActionReady waits for repoStatus when bridge exists and runs immediately without bridge', () => {
+  assert.equal(
+    isGitSyncActionReady({ hasBridge: false, cwd: undefined, status: null, isSyncing: false }),
+    true,
+  );
+  assert.equal(
+    isGitSyncActionReady({ hasBridge: true, cwd: '/tmp/repo', status: null, isSyncing: false }),
+    false,
+  );
+  assert.equal(
+    isGitSyncActionReady({
+      hasBridge: true,
+      cwd: '/tmp/repo',
+      status: {
+        currentBranch: 'main',
+        upstream: 'origin/main',
+        ahead: 0,
+        behind: 2,
+        isDirty: false,
+        repoState: 'NORMAL',
+        conflictFiles: [],
+      },
+      isSyncing: true,
+    }),
+    false,
+  );
+  assert.equal(
+    isGitSyncActionReady({
+      hasBridge: true,
+      cwd: '/tmp/repo',
+      status: {
+        currentBranch: 'main',
+        upstream: 'origin/main',
+        ahead: 0,
+        behind: 2,
+        isDirty: false,
+        repoState: 'NORMAL',
+        conflictFiles: [],
+      },
+      isSyncing: false,
+    }),
+    true,
+  );
+});
+
+test('filterQuickActionGroups filters by activeTab and searches across all groups including paused tasks', () => {
+  const staticItems = deriveStaticQuickActions((key) => key);
+  const pausedTask = {
+    ...staticItems[0]!,
+    id: 'schedule:paused-1',
+    group: 'automation' as const,
+    title: 'Nightly sync',
+    subtitle: 'atelier-handoff',
+    badge: 'Script',
+    isPaused: true,
+    source: 'schedule' as const,
+    target: { kind: 'schedule-run' as const, taskId: 'paused-1' },
+  };
+  const allItems = [...staticItems, pausedTask];
+
+  const gitOnly = filterQuickActionGroups(allItems, { query: '', activeTab: 'git' });
+  assert.deepEqual(
+    gitOnly.map((section) => section.group),
+    ['git'],
+  );
+
+  // Searching while on tools tab still finds matching paused automation task
+  const crossSearch = filterQuickActionGroups(allItems, {
+    query: 'nightly',
+    activeTab: 'tools',
+  });
+  assert.deepEqual(
+    crossSearch.map((section) => section.group),
+    ['automation'],
+  );
+  assert.equal(crossSearch[0]?.items[0]?.id, 'schedule:paused-1');
 });

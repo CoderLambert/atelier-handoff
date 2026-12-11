@@ -182,15 +182,28 @@ export function GitBoard({
     void refresh();
   }, [refresh]);
 
+  const isNotRepository =
+    overview.error instanceof ApiError && overview.error.code === 'GIT_NOT_REPOSITORY';
+  const notifyNotRepository = useCallback(() => {
+    showToast(t('workspace.notRepository'), 'error');
+  }, [showToast, t]);
+
   const { run: runBoardAction } = usePanelActionHandlers('atelier.git', {
     projectId,
     ready: !busy,
-    handlers: {
-      refresh: handleRefreshAll,
-    },
+    handlers: isNotRepository
+      ? {
+          refresh: handleRefreshAll,
+          pull: notifyNotRepository,
+          push: notifyNotRepository,
+          'ai-commit': notifyNotRepository,
+        }
+      : {
+          refresh: handleRefreshAll,
+        },
   });
 
-  if (overview.error instanceof ApiError && overview.error.code === 'GIT_NOT_REPOSITORY') {
+  if (isNotRepository) {
     return (
       <div className="git-feedback" role="alert">
         <p>{t('workspace.notRepository')}</p>

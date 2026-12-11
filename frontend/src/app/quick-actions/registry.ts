@@ -267,3 +267,34 @@ export function writeQuickActionConfirmOverrides(
     // Ignore storage quota or sandbox restrictions.
   }
 }
+
+export type QuickActionTab = 'all' | QuickActionGroup;
+export const QUICK_ACTION_GROUP_ORDER: readonly QuickActionGroup[] = ['git', 'tools', 'automation'];
+export const QUICK_ACTION_TAB_ORDER: readonly QuickActionTab[] = [
+  'all',
+  'git',
+  'tools',
+  'automation',
+];
+
+export function filterQuickActionGroups(
+  actions: readonly QuickActionItem[],
+  options: { query: string; activeTab: QuickActionTab },
+): Array<{ group: QuickActionGroup; items: QuickActionItem[] }> {
+  const normalized = options.query.trim().toLowerCase();
+  const matched = actions.filter((item) => {
+    if (!normalized) {
+      return options.activeTab === 'all' || item.group === options.activeTab;
+    }
+    return (
+      item.title.toLowerCase().includes(normalized) ||
+      (item.shortTitle?.toLowerCase().includes(normalized) ?? false) ||
+      (item.subtitle?.toLowerCase().includes(normalized) ?? false) ||
+      (item.badge?.toLowerCase().includes(normalized) ?? false)
+    );
+  });
+  return QUICK_ACTION_GROUP_ORDER.map((group) => ({
+    group,
+    items: matched.filter((item) => item.group === group),
+  })).filter((section) => section.items.length > 0);
+}

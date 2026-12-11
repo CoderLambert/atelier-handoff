@@ -19,14 +19,17 @@ import { Input } from '@components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { cn } from '@components/ui/utils';
 import { uiI18n, useUiTranslation } from '@/i18n';
-import type { QuickActionContext, QuickActionGroup, QuickActionItem } from './registry';
+import {
+  filterQuickActionGroups,
+  QUICK_ACTION_TAB_ORDER,
+  type QuickActionContext,
+  type QuickActionItem,
+  type QuickActionTab,
+} from './registry';
 import { QuickActionPinnedStrip, QuickActionSection } from './quick-action-sections';
 import { useQuickActions, type QuickActionHandlers } from './use-quick-actions';
 
-type QuickActionTab = 'all' | QuickActionGroup;
-
-const GROUP_ORDER: readonly QuickActionGroup[] = ['git', 'tools', 'automation'];
-const TAB_ORDER: readonly QuickActionTab[] = ['all', 'git', 'tools', 'automation'];
+const TAB_ORDER = QUICK_ACTION_TAB_ORDER;
 
 const TAB_LABEL_KEYS: Record<QuickActionTab, string> = {
   all: 'quickActions.tab.all',
@@ -99,24 +102,10 @@ export function QuickActionLauncher({
 
   const isSearching = query.trim().length > 0;
 
-  const filteredGroups = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    const matched = actions.filter((item) => {
-      if (!normalized) {
-        return activeTab === 'all' || item.group === activeTab;
-      }
-      return (
-        item.title.toLowerCase().includes(normalized) ||
-        (item.shortTitle?.toLowerCase().includes(normalized) ?? false) ||
-        (item.subtitle?.toLowerCase().includes(normalized) ?? false) ||
-        (item.badge?.toLowerCase().includes(normalized) ?? false)
-      );
-    });
-    return GROUP_ORDER.map((group) => ({
-      group,
-      items: matched.filter((item) => item.group === group),
-    })).filter((section) => section.items.length > 0);
-  }, [actions, activeTab, query]);
+  const filteredGroups = useMemo(
+    () => filterQuickActionGroups(actions, { query, activeTab }),
+    [actions, activeTab, query],
+  );
 
   const navigableItems = useMemo(
     () =>
@@ -443,12 +432,12 @@ export function QuickActionLauncher({
           ) : (
             <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
           )}
-          <span className="min-w-0 flex-1 truncate">{feedback.text}</span>
+          <span className="min-w-0 flex-1 break-words">{feedback.text}</span>
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            className="size-5 shrink-0"
+            className="size-5 shrink-0 text-muted-foreground hover:text-foreground"
             aria-label={t('quickActions.dismissFeedback')}
             onClick={dismissFeedback}
           >
