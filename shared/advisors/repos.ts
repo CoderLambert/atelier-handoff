@@ -4,7 +4,7 @@
  * @updated 2026-12-11T05:58:00-08:00
  */
 import { z } from 'zod';
-import type { AdvisorCatalogItem, AdvisorMode } from './schema.js';
+import type { AdvisorCatalogItem, AdvisorCatalogResponse, AdvisorMode } from './schema.js';
 
 export interface KnownGithubAdvisorRepo {
   id: string;
@@ -184,4 +184,20 @@ export function matchKnownGithubRepoPaths(
   }
 
   return items;
+}
+
+export function mergeImportedAdvisorIntoCatalog(
+  previous: AdvisorCatalogResponse | undefined,
+  imported: AdvisorCatalogItem,
+  workspaceFree: boolean,
+): AdvisorCatalogResponse | undefined {
+  if (!previous) return previous;
+  if (workspaceFree && (imported.source === 'project' || imported.mode !== 'advisory')) {
+    return previous;
+  }
+  const withoutOld = previous.items.filter((item) => item.id !== imported.id);
+  const items = [...withoutOld, imported].sort(
+    (a, b) => a.domain.localeCompare(b.domain) || a.name.localeCompare(b.name, 'zh-CN'),
+  );
+  return { ...previous, items };
 }

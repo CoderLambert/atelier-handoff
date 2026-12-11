@@ -1,10 +1,15 @@
 /**
  * @file 保存导入的专家顾问 Markdown 到个人或项目目录。
- * @implementation 调用 POST /api/advisors/import，成功后自动失效 advisorKeys.all 缓存刷新目录。
- * @updated 2026-12-11T06:04:00-08:00
+ * @implementation 调用 POST /api/advisors/import，成功后同步写入 catalog 缓存并触发失效刷新，避免自动挂载瞬间被旧缓存清空。
+ * @updated 2026-12-11T06:08:00-08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { AdvisorImportInput, AdvisorImportResponse } from '@shared/advisors';
+import {
+  mergeImportedAdvisorIntoCatalog,
+  type AdvisorCatalogResponse,
+  type AdvisorImportInput,
+  type AdvisorImportResponse,
+} from '@shared/advisors';
 import { api } from '@/api/client';
 import { advisorKeys } from './keys';
 
@@ -16,7 +21,16 @@ export function useImportAdvisor() {
         method: 'POST',
         body: input,
       }),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      for (const [queryKey, cached] of queryClient.getQueriesData<AdvisorCatalogResponse>({
+        queryKey: ['advisors', 'catalog'],
+      })) {
+        const isWorkspaceFree = Array.isArray(queryKey) && queryKey[2] === 'workspace-free';
+        const next = mergeImportedAdvisorIntoCatalog(cached, result.item, isWorkspaceFree);
+        if (next && next !== cached) {
+          queryClient.setQueryData(queryKey, next);
+        }
+      }
       void queryClient.invalidateQueries({ queryKey: advisorKeys.all });
     },
   });

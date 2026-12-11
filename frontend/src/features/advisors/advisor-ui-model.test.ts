@@ -5,7 +5,10 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { AdvisorCatalogItem } from '@shared/advisors';
+import {
+  mergeImportedAdvisorIntoCatalog,
+  type AdvisorCatalogItem,
+} from '../../../../shared/advisors/index.js';
 import {
   advisorTrustKey,
   filterAdvisorItems,
@@ -114,4 +117,21 @@ test('parseAdvisorChecklistItem strips leading bullets and extracts bracketed ca
   assert.deepEqual(parseAdvisorChecklistItem('• 普通检查项无标签'), {
     text: '普通检查项无标签',
   });
+});
+
+test('mergeImportedAdvisorIntoCatalog updates catalog cache synchronously and respects workspaceFree', () => {
+  const existing = {
+    items: [makeItem()],
+    domains: [],
+    issues: [],
+  };
+  const importedAdvisory = makeItem({ id: 'new-advisory', source: 'user', mode: 'advisory' });
+  const updated = mergeImportedAdvisorIntoCatalog(existing, importedAdvisory, false);
+  assert.equal(updated?.items.length, 2);
+  assert.ok(updated?.items.some((i) => i.id === 'new-advisory'));
+
+  const importedExec = makeItem({ id: 'new-exec', source: 'user', mode: 'execution' });
+  const wfUnchanged = mergeImportedAdvisorIntoCatalog(existing, importedExec, true);
+  assert.equal(wfUnchanged?.items.length, 1);
+  assert.ok(!wfUnchanged?.items.some((i) => i.id === 'new-exec'));
 });

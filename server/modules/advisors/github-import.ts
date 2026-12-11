@@ -50,9 +50,10 @@ export function resolveAllowedGithubRawUrl(rawInput: string): string {
   if (parsed.protocol !== 'https:') {
     throw new AppError('INVALID_INPUT', '仅支持 HTTPS GitHub 链接。', 400);
   }
+  const cleanUrl = `${parsed.origin}${parsed.pathname}`;
   if (parsed.hostname === 'github.com') {
-    const normalized = normalizeGithubRawUrl(trimmed);
-    if (normalized === trimmed) {
+    const normalized = normalizeGithubRawUrl(cleanUrl);
+    if (normalized === cleanUrl) {
       throw new AppError(
         'INVALID_INPUT',
         '请提供具体的文件链接（例如 https://github.com/owner/repo/blob/main/file.md）。',
@@ -66,7 +67,7 @@ export function resolveAllowedGithubRawUrl(rawInput: string): string {
     if (segments.length < 4) {
       throw new AppError('INVALID_INPUT', 'raw.githubusercontent.com 链接路径不完整。', 400);
     }
-    return trimmed;
+    return cleanUrl;
   }
   throw new AppError(
     'INVALID_INPUT',

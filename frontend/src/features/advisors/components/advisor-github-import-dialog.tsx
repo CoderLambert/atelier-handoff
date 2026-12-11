@@ -3,7 +3,7 @@
  * @implementation 支持仓库过滤与关键词检索、单文件链接拉取转换、结构化预览与源码微调、个人/项目目录保存及冲突覆盖确认。
  * @updated 2026-12-11T06:04:00-08:00
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, FileCode2, FolderGit2, Globe, Loader2, Search } from 'lucide-react';
 import {
   KNOWN_ADVISOR_REPOS,
@@ -55,6 +55,8 @@ export function AdvisorGithubImportDialog({
   const [target, setTarget] = useState<'user' | 'project'>('user');
   const [overwriteConfirm, setOverwriteConfirm] = useState(false);
   const [errorText, setErrorText] = useState('');
+  const previewSeqRef = useRef(0);
+  const canSaveToProject = !workspaceFree && Boolean(projectId);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(searchInput), 220);
@@ -62,11 +64,14 @@ export function AdvisorGithubImportDialog({
   }, [searchInput]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      previewSeqRef.current += 1;
+      return;
+    }
     setErrorText('');
     setOverwriteConfirm(false);
-    if (workspaceFree) setTarget('user');
-  }, [open, workspaceFree]);
+    if (!canSaveToProject) setTarget('user');
+  }, [open, canSaveToProject]);
 
   const searchQuery = useGithubAdvisorSearch(
     { repoId, query: debouncedQuery },
@@ -76,17 +81,20 @@ export function AdvisorGithubImportDialog({
   const importMutation = useImportAdvisor();
 
   function triggerPreview(url: string, domain?: string) {
+    const seq = ++previewSeqRef.current;
     setErrorText('');
     setOverwriteConfirm(false);
     previewMutation.mutate(
       { url, domain },
       {
         onSuccess: (data) => {
+          if (seq !== previewSeqRef.current) return;
           setPreview(data);
           setDraftMarkdown(data.markdown);
           setPreviewTab('structured');
         },
         onError: (err) => {
+          if (seq !== previewSeqRef.current) return;
           setErrorText(err instanceof Error ? err.message : String(err));
         },
       },
@@ -111,7 +119,9 @@ export function AdvisorGithubImportDialog({
       {
         onSuccess: (res) => {
           setOverwriteConfirm(false);
-          onImported(res.item);
+          if (!(workspaceFree && res.item.mode !== 'advisory')) {
+            onImported(res.item);
+          }
           onOpenChange(false);
         },
         onError: (err) => {
@@ -126,8 +136,6 @@ export function AdvisorGithubImportDialog({
       },
     );
   }
-
-  const canSaveToProject = !workspaceFree && Boolean(projectId);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -255,6 +263,7 @@ export function AdvisorGithubImportDialog({
                           <button
                             key={item.rawUrl}
                             type="button"
+                            aria-pressed={isActive}
                             onClick={() => handleSelectRemote(item)}
                             className={`flex w-full flex-col gap-0.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
                               isActive ? 'bg-selected' : 'hover:bg-accent/70'
@@ -290,6 +299,12 @@ export function AdvisorGithubImportDialog({
                   <Input
                     value={customUrl}
                     onChange={(e) => setCustomUrl(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && customUrl.trim() && !previewMutation.isPending) {
+                        e.preventDefault();
+                        triggerPreview(customUrl);
+                      }
+                    }}
                     placeholder={t('advisors.importUrlPlaceholder')}
                     className="font-mono text-xs"
                   />
@@ -435,7 +450,11 @@ export function AdvisorGithubImportDialog({
             <span className="text-muted-foreground">{t('advisors.importTargetLabel')}</span>
             <button
               type="button"
-              onClick={() => setTarget('user')}
+              onClick={() => {
+                setTarget('user');
+                setOverwriteConfirm(false);
+                setErrorText('');
+              }}
               className={`rounded-md border px-2 py-1 text-[11px] transition-colors ${
                 target === 'user' || !canSaveToProject
                   ? 'border-primary bg-selected font-medium text-foreground'
@@ -447,7 +466,11 @@ export function AdvisorGithubImportDialog({
             <button
               type="button"
               disabled={!canSaveToProject}
-              onClick={() => setTarget('project')}
+              onClick={() => {
+                setTarget('project');
+                setOverwriteConfirm(false);
+                setErrorText('');
+              }}
               className={`rounded-md border px-2 py-1 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                 target === 'project' && canSaveToProject
                   ? 'border-primary bg-selected font-medium text-foreground'

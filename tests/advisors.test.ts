@@ -645,3 +645,133 @@ Verify API endpoints for status codes, schema conformance, and auth enforcement.
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('createAdvisorRoutes serves GitHub search, preview, and import endpoints and strips URL query/hash', async () => {
+  const { clearGithubRepoCache, resolveAllowedGithubRawUrl } =
+    await import('../server/modules/advisors/github-import.js');
+  clearGithubRepoCache();
+  clearAdvisorLoaderCache();
+
+  assert.equal(
+    resolveAllowedGithubRawUrl(
+      'https://github.com/msitarzewski/agency-agents/blob/main/testing/testing-api-tester.md?plain=1#L12',
+    ),
+    'https://raw.githubusercontent.com/msitarzewski/agency-agents/main/testing/testing-api-tester.md',
+  );
+
+  const root = mkdtempSync(join(tmpdir(), 'atelier-advisor-routes-'));
+  try {
+    const userDir = join(root, 'user');
+    const projectDir = join(root, 'project');
+    mkdirSync(userDir, { recursive: true });
+    mkdirSync(projectDir, { recursive: true });
+
+    const stubFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.startsWith('https://api.github.com/repos/')) {
+        return new Response(
+          JSON.stringify({
+            tree: [{ path: 'testing/testing-api-tester.md', type: 'blob' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(
+        `---
+name: API Tester
+description: Validates API contracts.
+---
+
+## Mission
+
+Validate REST endpoints.
+
+## Critical Rules
+
+- Assert status codes and schemas
+`,
+        { status: 200 },
+      );
+    };
+
+    const service = createAdvisorService({ userDir, fetch: stubFetch });
+    const handler = createAdvisorRoutes({ get: () => ({ path: projectDir }) as never }, service);
+
+    const makeReq = (jsonBody?: unknown) => {
+      const payload = jsonBody === undefined ? '' : JSON.stringify(jsonBody);
+      return {
+        headers: jsonBody === undefined ? {} : { 'content-type': 'application/json' },
+        async *[Symbol.asyncIterator]() {
+          if (payload) yield Buffer.from(payload);
+        },
+      } as never;
+    };
+    const makeRes = () => {
+      let status = 0;
+      let raw = '';
+      return {
+        res: {
+          once() {},
+          off() {},
+          writeHead(code: number) {
+            status = code;
+          },
+          end(chunk?: string) {
+            raw = chunk ?? '';
+          },
+        } as never,
+        status: () => status,
+        json: () => JSON.parse(raw),
+      };
+    };
+
+    const searchCap = makeRes();
+    assert.equal(
+      await handler({
+        req: makeReq(),
+        res: searchCap.res,
+        url: new URL('http://localhost/api/advisors/github/search?repo=agency-agents&q=api'),
+        parts: ['api', 'advisors', 'github', 'search'],
+        method: 'GET',
+      }),
+      true,
+    );
+    assert.equal(searchCap.status(), 200);
+    assert.equal(searchCap.json().items.length, 1);
+
+    const previewCap = makeRes();
+    assert.equal(
+      await handler({
+        req: makeReq({
+          url: 'https://github.com/msitarzewski/agency-agents/blob/main/testing/testing-api-tester.md',
+          domain: 'testing',
+        }),
+        res: previewCap.res,
+        url: new URL('http://localhost/api/advisors/github/preview'),
+        parts: ['api', 'advisors', 'github', 'preview'],
+        method: 'POST',
+      }),
+      true,
+    );
+    assert.equal(previewCap.status(), 200);
+    const previewMarkdown = previewCap.json().markdown as string;
+
+    const importCap = makeRes();
+    assert.equal(
+      await handler({
+        req: makeReq({ markdown: previewMarkdown, target: 'project', projectId: 'p1' }),
+        res: importCap.res,
+        url: new URL('http://localhost/api/advisors/import'),
+        parts: ['api', 'advisors', 'import'],
+        method: 'POST',
+      }),
+      true,
+    );
+    assert.equal(importCap.status(), 201);
+    assert.equal(importCap.json().item.source, 'project');
+  } finally {
+    clearGithubRepoCache();
+    clearAdvisorLoaderCache();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
