@@ -1,17 +1,19 @@
 /**
  * @file 验证专家顾问解析、三层目录覆盖、缓存友好注入、权限收敛与隔离边界。
- * @implementation 覆盖 Markdown Frontmatter 解析、project>user>builtin 覆盖、workspace_free 限制、agentRevisionId 互斥与 prepareRunScope 集成。
- * @updated 2026-12-11T04:45:00-08:00
+ * @implementation 覆盖 Markdown Frontmatter 解析、project>user>builtin 覆盖、workspace_free 限制、agentRevisionId 互斥、内置目录质量门禁与外部转换器。
+ * @updated 2026-12-11T05:40:00-08:00
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import {
+  ADVISOR_TOKEN_WARN_THRESHOLD,
   compileAdvisorOverlay,
   convertExternalAgentMarkdown,
   estimateAdvisorTokens,
+  normalizeGithubRawUrl,
   parseAdvisorMarkdown,
 } from '../shared/advisors/index.js';
 import { clearAdvisorLoaderCache, createAdvisorService } from '../server/modules/advisors/index.js';
@@ -166,7 +168,7 @@ summary: 仅限当前仓库执行修复。
 
     const service = createAdvisorService({ userDir });
     const projectCatalog = service.catalog({ workspaceFree: false, projectPath: projectRoot });
-    assert.ok(projectCatalog.items.length >= 11);
+    assert.ok(projectCatalog.items.length >= 19);
     const overridden = projectCatalog.items.find((item) => item.id === 'code-reviewer');
     assert.equal(overridden?.source, 'project');
     assert.equal(overridden?.name, '项目版代码审查顾问');
@@ -394,7 +396,7 @@ test('createAdvisorRoutes serves workspaceFree and project catalogs and ignores 
   );
   assert.equal(wf.status(), 200);
   const wfPayload = wf.json();
-  assert.ok(wfPayload.items.length >= 7);
+  assert.ok(wfPayload.items.length >= 15);
   assert.ok(wfPayload.items.every((item: { mode: string }) => item.mode === 'advisory'));
 });
 
@@ -421,4 +423,90 @@ You are a pragmatic application security specialist who audits pull requests for
   assert.equal(parsed.frontmatter.mode, 'advisory');
   assert.equal(parsed.sections.criticalRules.length, 6);
   assert.equal(parsed.sections.checklist.length, 1);
+});
+
+test('convertExternalAgentMarkdown extracts agency-agents sections, strips fenced code blocks, and normalizes GitHub URLs', () => {
+  const agencySample = `---
+name: API Platform Engineer
+description: Contract-first API architect for public APIs.
+color: blue
+---
+
+# 🚀 API Platform Engineer
+
+## 🎯 Your Core Mission
+
+Design contract-first APIs that stay backward compatible for a decade.
+
+\`\`\`yaml
+# Fake heading inside code fence
+- Fake bullet inside code fence
+\`\`\`
+
+## 🚨 Critical Rules You Must Follow
+
+1. **A published API is a contract.** Never silently remove fields.
+2. **Be consistent.** Keep ISO 8601 dates and uniform error shapes across endpoints.
+
+## 🔄 Your Workflow Process
+
+- Model resources before writing controller code
+- Run automated spec-diff compatibility checks in CI
+`;
+  const converted = convertExternalAgentMarkdown(agencySample, {
+    sourceName: 'https://github.com/msitarzewski/agency-agents/blob/main/engineering/api.md',
+    domain: 'engineering',
+    triggers: ['API', 'OpenAPI'],
+  });
+  const parsed = parseAdvisorMarkdown(converted);
+  assert.equal(parsed.frontmatter.id, 'api');
+  assert.equal(parsed.frontmatter.name, 'API Platform Engineer');
+  assert.equal(parsed.frontmatter.mode, 'advisory');
+  assert.deepEqual(parsed.frontmatter.triggers, ['API', 'OpenAPI']);
+  assert.match(parsed.sections.mission, /contract-first APIs/);
+  assert.equal(parsed.sections.criticalRules.length, 2);
+  assert.equal(parsed.sections.checklist.length, 2);
+  assert.ok(!converted.includes('Fake bullet inside code fence'));
+
+  assert.equal(
+    normalizeGithubRawUrl(
+      'https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-sre.md',
+    ),
+    'https://raw.githubusercontent.com/msitarzewski/agency-agents/main/engineering/engineering-sre.md',
+  );
+});
+
+test('built-in advisor catalog meets quality, token budget, and source manifest invariants', () => {
+  clearAdvisorLoaderCache();
+  const service = createAdvisorService({ userDir: join(tmpdir(), 'atelier-no-user-advisors') });
+  const catalog = service.catalog({ workspaceFree: false, projectPath: null });
+  const manifest = JSON.parse(readFileSync(resolve('scripts/advisor-sources.json'), 'utf8')) as {
+    advisors: Array<{ id: string; domain: string; mode: string }>;
+  };
+
+  assert.equal(catalog.issues.length, 0);
+  assert.equal(catalog.items.length, 18);
+  assert.equal(manifest.advisors.length, 18);
+
+  const manifestById = new Map(manifest.advisors.map((entry) => [entry.id, entry]));
+  for (const item of catalog.items) {
+    assert.ok(
+      item.estimatedTokens <= ADVISOR_TOKEN_WARN_THRESHOLD,
+      `${item.id} exceeded token budget: ${item.estimatedTokens}`,
+    );
+    assert.ok(item.sections.criticalRules.length >= 6, `${item.id} should have >= 6 rules`);
+    assert.ok(item.sections.checklist.length >= 6, `${item.id} should have >= 6 checklist items`);
+    assert.ok(item.triggers.length >= 5, `${item.id} should have >= 5 triggers`);
+    for (const checkItem of item.sections.checklist) {
+      assert.match(
+        checkItem,
+        /^\[[^\]]+\]\s+/,
+        `${item.id} checklist item missing [tag]: ${checkItem}`,
+      );
+    }
+    const manifestEntry = manifestById.get(item.id);
+    assert.ok(manifestEntry, `${item.id} missing from scripts/advisor-sources.json`);
+    assert.equal(manifestEntry.domain, item.domain);
+    assert.equal(manifestEntry.mode, item.mode);
+  }
 });

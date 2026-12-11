@@ -1,0 +1,318 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-11",
+  "attribution": [
+    {
+      "repo": "msitarzewski/agency-agents",
+      "url": "https://github.com/msitarzewski/agency-agents",
+      "license": "MIT"
+    },
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "license": "MIT"
+    }
+  ],
+  "advisors": [
+    {
+      "id": "architecture-advisor",
+      "domain": "engineering",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/architecture-advisor.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "engineering/engineering-software-architect.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-software-architect.md"
+        }
+      ],
+      "notes": "提炼领域建模、依赖方向保护、可逆性权衡与 ADR 决策框架。"
+    },
+    {
+      "id": "code-reviewer",
+      "domain": "engineering",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/code-reviewer.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "engineering/engineering-code-reviewer.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-code-reviewer.md"
+        }
+      ],
+      "notes": "提炼 Blocker/Suggestion/Nit 分级审查、一次性完整反馈与正确性/并发/契约检查。"
+    },
+    {
+      "id": "db-perf-advisor",
+      "domain": "engineering",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/db-perf-advisor.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "engineering/engineering-database-optimizer.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-database-optimizer.md"
+        }
+      ],
+      "notes": "提炼 EXPLAIN ANALYZE 驱动、外键索引、锁超时与安全可逆迁移红线。"
+    },
+    {
+      "id": "minimal-change-engineer",
+      "domain": "engineering",
+      "mode": "execution",
+      "builtinPath": "server/modules/advisors/builtins/minimal-change-engineer.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "engineering/engineering-minimal-change-engineer.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-minimal-change-engineer.md"
+        }
+      ],
+      "notes": "提炼最小 Diff、拒绝顺手重构与提前抽象、逐行自检与 Follow-up 显式分离。"
+    },
+    {
+      "id": "tech-writer",
+      "domain": "engineering",
+      "mode": "execution",
+      "builtinPath": "server/modules/advisors/builtins/tech-writer.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "engineering/engineering-technical-writer.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-technical-writer.md"
+        }
+      ],
+      "notes": "提炼 Divio 文档四象限、可执行示例校验、5 秒首屏可读与版本化迁移说明。"
+    },
+    {
+      "id": "debugging-commander",
+      "domain": "engineering",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/debugging-commander.md",
+      "upstream": [
+        {
+          "repo": "obra/superpowers",
+          "path": "skills/systematic-debugging/SKILL.md",
+          "license": "MIT",
+          "url": "https://github.com/obra/superpowers/blob/main/skills/systematic-debugging/SKILL.md"
+        },
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "engineering/engineering-incident-response-commander.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-incident-response-commander.md"
+        }
+      ],
+      "notes": "提炼四阶段根因定位铁律、边界埋点取证、3 次失败升级架构审查与时间盒假设验证。"
+    },
+    {
+      "id": "api-design-advisor",
+      "domain": "engineering",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/api-design-advisor.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "engineering/engineering-api-platform-engineer.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-api-platform-engineer.md"
+        }
+      ],
+      "notes": "提炼契约优先设计、破坏性变更拦截、幂等分页错误语义一致性与平滑废弃窗口。"
+    },
+    {
+      "id": "frontend-engineer-advisor",
+      "domain": "engineering",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/frontend-engineer-advisor.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "engineering/engineering-frontend-developer.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-frontend-developer.md"
+        }
+      ],
+      "notes": "提炼渲染性能、Core Web Vitals、状态边界与可维护组件工程规范。"
+    },
+    {
+      "id": "sre-reliability-advisor",
+      "domain": "engineering",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/sre-reliability-advisor.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "engineering/engineering-sre.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-sre.md"
+        },
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "engineering/engineering-incident-response-commander.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-incident-response-commander.md"
+        }
+      ],
+      "notes": "提炼 SLO/错误预算、可观测性三支柱与四大黄金信号、渐进式发布与无责复盘。"
+    },
+    {
+      "id": "ai-prompt-architect",
+      "domain": "engineering",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/ai-prompt-architect.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "engineering/engineering-prompt-engineer.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-prompt-engineer.md"
+        }
+      ],
+      "notes": "提炼量化约束、输出契约优先、Prompt 版本化与回归评测集设计。"
+    },
+    {
+      "id": "security-auditor",
+      "domain": "security",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/security-auditor.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "security/security-architect.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-architect.md"
+        },
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "security/security-appsec-engineer.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/security/security-appsec-engineer.md"
+        }
+      ],
+      "notes": "提炼 STRIDE 威胁建模、信任边界默认拒绝、密钥/加密红线与 OWASP/API 越权审计。"
+    },
+    {
+      "id": "ui-finish-reviewer",
+      "domain": "design",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/ui-finish-reviewer.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "design/design-ui-finish-gate-reviewer.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/design/design-ui-finish-gate-reviewer.md"
+        }
+      ],
+      "notes": "提炼证据优先的界面终审、反模板化装饰、产品专属度保护与全状态验收门禁。"
+    },
+    {
+      "id": "ux-architect-advisor",
+      "domain": "design",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/ux-architect-advisor.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "design/design-ux-architect.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/design/design-ux-architect.md"
+        }
+      ],
+      "notes": "提炼信息架构、设计 Token/布局系统底座、交互流摩擦消除与研发可落地规格。"
+    },
+    {
+      "id": "accessibility-auditor",
+      "domain": "design",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/accessibility-auditor.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "testing/testing-accessibility-auditor.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/testing/testing-accessibility-auditor.md"
+        }
+      ],
+      "notes": "提炼 WCAG 2.2 AA 准则、语义化 HTML 优先于 ARIA、纯键盘流与自定义控件审计。"
+    },
+    {
+      "id": "product-spec-advisor",
+      "domain": "product",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/product-spec-advisor.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "product/product-manager.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/product/product-manager.md"
+        }
+      ],
+      "notes": "提炼问题先行而非方案先行、清晰 Non-Goals 边界、假设验证与可量化成功指标。"
+    },
+    {
+      "id": "data-analysis-advisor",
+      "domain": "analytics",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/data-analysis-advisor.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "engineering/engineering-data-engineer.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/engineering/engineering-data-engineer.md"
+        }
+      ],
+      "notes": "提炼指标口径一致性、幂等数据管道与 Schema 契约、空值/异常值处理及可验证结论。"
+    },
+    {
+      "id": "test-architect",
+      "domain": "testing",
+      "mode": "execution",
+      "builtinPath": "server/modules/advisors/builtins/test-architect.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "testing/testing-test-automation-engineer.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/testing/testing-test-automation-engineer.md"
+        },
+        {
+          "repo": "obra/superpowers",
+          "path": "skills/test-driven-development/SKILL.md",
+          "license": "MIT",
+          "url": "https://github.com/obra/superpowers/blob/main/skills/test-driven-development/SKILL.md"
+        }
+      ],
+      "notes": "提炼测试金字塔分层、红绿重构 TDD 纪律、零硬等待确定性断言与隔离测试数据。"
+    },
+    {
+      "id": "reality-checker",
+      "domain": "testing",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/reality-checker.md",
+      "upstream": [
+        {
+          "repo": "msitarzewski/agency-agents",
+          "path": "testing/testing-reality-checker.md",
+          "license": "MIT",
+          "url": "https://github.com/msitarzewski/agency-agents/blob/main/testing/testing-reality-checker.md"
+        },
+        {
+          "repo": "obra/superpowers",
+          "path": "skills/verification-before-completion/SKILL.md",
+          "license": "MIT",
+          "url": "https://github.com/obra/superpowers/blob/main/skills/verification-before-completion/SKILL.md"
+        }
+      ],
+      "notes": "提炼先证据后结论的交付终审、默认 NEEDS WORK 怀疑立场与禁止口头推测通过。"
+    }
+  ]
+}
