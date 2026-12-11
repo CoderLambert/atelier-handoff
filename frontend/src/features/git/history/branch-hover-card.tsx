@@ -101,7 +101,7 @@ export function GitBranchHoverCard({
         </span>
         <span className="git-card-value flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
           <span>{branch.oid.slice(0, 10)}</span>
-          {branch.committedAt ? (
+          {branch.committedAt && !Number.isNaN(Date.parse(branch.committedAt)) ? (
             <span className="font-sans">
               {new Date(branch.committedAt).toLocaleString(undefined, {
                 month: '2-digit',

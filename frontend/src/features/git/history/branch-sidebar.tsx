@@ -246,9 +246,11 @@ export function GitBranchSidebar({
         ];
         setContextMenu({ x: e.clientX, y: e.clientY, items });
       } else {
+        const isSameAsHead = resolveRemoteCheckoutTarget(branch.name) === tree.branch;
         const items: GitContextMenuItem[] = [
           {
             label: t('branch.contextCheckoutRemote'),
+            disabled: isSameAsHead,
             onClick: () => handleCheckoutBranch(branch),
           },
           {
@@ -443,7 +445,11 @@ export function GitBranchSidebar({
                       onSelect={onSelectBranch}
                       onDoubleClick={handleCheckoutBranch}
                       onCheckout={
-                        tree.path && getDesktopGitBridge() ? handleCheckoutBranch : undefined
+                        tree.path &&
+                        getDesktopGitBridge() &&
+                        resolveRemoteCheckoutTarget(item.name) !== tree.branch
+                          ? handleCheckoutBranch
+                          : undefined
                       }
                       onDelete={tree.path && getDesktopGitBridge() ? setDeleteBranch : undefined}
                       onContextMenu={handleContextMenuBranch}
