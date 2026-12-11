@@ -1,7 +1,7 @@
 /**
  * @file 发现和下载公开 GitHub Skill。
  * @implementation 解析跟踪来源，按固定提交构建目录清单，并验证每个文件的 Git blob 哈希。
- * @updated 2026-11-26T12:00:00+08:00
+ * @updated 2026-12-11T07:25:00-08:00
  */
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
@@ -197,7 +197,7 @@ async function parallel<T, U>(values: T[], worker: (value: T) => Promise<U>): Pr
   const results: U[] = [];
   let cursor = 0;
   await Promise.all(
-    Array.from({ length: Math.min(values.length, 6) }, async () => {
+    Array.from({ length: Math.min(values.length, 10) }, async () => {
       for (;;) {
         const index = cursor++;
         if (index >= values.length) return;
@@ -423,7 +423,7 @@ export async function previewGithubSkill(
       ];
     }
     if (parsed.file) throw missing();
-    if (matching.length > 100) throw truncated();
+    if (matching.length > 250) throw truncated();
     const discovered = await parallel<TreeEntry, PublicEntryWithPackage>(matching, async (item) => {
       const filename = directory ? `${directory}/${item.path}` : item.path;
       const version = { ref, commit, path: directoryOf(filename) };

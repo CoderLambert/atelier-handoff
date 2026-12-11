@@ -1,7 +1,7 @@
 /**
  * @file 提供公开 GitHub 仓库目录树缓存检索与单文件安全拉取底层能力。
  * @implementation 严格限制 github.com/raw.githubusercontent.com HTTPS 域名防 SSRF，10 分钟内存缓存 Git Trees，带超时与字节上限保护。
- * @updated 2026-12-11T07:15:00-08:00
+ * @updated 2026-12-11T07:25:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 
@@ -135,12 +135,12 @@ export async function fetchGithubRawMarkdown(
       throw new AppError(
         'UPSTREAM_ERROR',
         `拉取 GitHub 文件失败 (HTTP ${response.status})，请检查链接是否公开可访问。`,
-        502,
+        response.status === 404 ? 404 : 502,
       );
     }
     const contentLength = Number(response.headers.get('content-length') ?? 0);
     if (contentLength > MAX_PREVIEW_BYTES) {
-      throw new AppError('INVALID_INPUT', '远程文件体积超过 512KB 上限，无法预览。', 400);
+      throw new AppError('UPLOAD_TOO_LARGE', '远程文件体积超过 512KB 上限，无法预览。', 413);
     }
     rawText = await response.text();
   } catch (err) {
@@ -159,7 +159,7 @@ export async function fetchGithubRawMarkdown(
   }
 
   if (Buffer.byteLength(rawText, 'utf8') > MAX_PREVIEW_BYTES) {
-    throw new AppError('INVALID_INPUT', '远程文件体积超过 512KB 上限，无法预览。', 400);
+    throw new AppError('UPLOAD_TOO_LARGE', '远程文件体积超过 512KB 上限，无法预览。', 413);
   }
   return rawText;
 }

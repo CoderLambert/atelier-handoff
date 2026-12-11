@@ -1,7 +1,7 @@
 /**
  * @file 提供公开来源扩展的查询、预览、导入和更新界面。
  * @implementation 查询 GitHub 候选及固定提交详情，翻译安装兼容性提示并管理安装、更新及对话选用。
- * @updated 2026-12-11T07:18:00-08:00
+ * @updated 2026-12-11T07:25:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useState, type FormEvent } from 'react';
@@ -37,6 +37,10 @@ const RECOMMENDED_GITHUB_SKILL_REPOS = [
   {
     repo: 'obra/superpowers',
     url: 'https://github.com/obra/superpowers',
+  },
+  {
+    repo: 'anthropics/skills',
+    url: 'https://github.com/anthropics/skills',
   },
   {
     repo: 'wshobson/agents',

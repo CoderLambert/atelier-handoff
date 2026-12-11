@@ -1,7 +1,7 @@
 /**
  * @file 提供智能体页面的 GitHub 已知仓库检索、链接预览与预填编辑器对话框。
  * @implementation 支持从 awesome-subagents / wshobson/agents 检索或粘贴公开链接，防并发竞态，解析后一键预填至智能体编辑器。
- * @updated 2026-12-11T07:18:00-08:00
+ * @updated 2026-12-11T07:25:00-08:00
  */
 import { useDeferredValue, useRef, useState } from 'react';
 import { Download, ExternalLink, Link2, Loader2, Search } from 'lucide-react';
@@ -51,13 +51,14 @@ export function AgentGithubImportDialog({
   const repos = searchQuery.data?.repos ?? KNOWN_AGENT_REPOS;
   const items = searchQuery.data?.items ?? [];
   const totalMatched = searchQuery.data?.totalMatched ?? 0;
+  const warnings = searchQuery.data?.warnings ?? [];
 
   const runPreview = async (url: string, item?: GithubAgentSearchItem) => {
     const trimmed = url.trim();
     if (!trimmed) return;
     const seq = ++previewSeqRef.current;
     setError('');
-    if (item) setSelectedItem(item);
+    setSelectedItem(item ?? null);
     try {
       const result = await previewMutation.mutateAsync({ url: trimmed });
       if (seq !== previewSeqRef.current) return;
@@ -172,6 +173,14 @@ export function AgentGithubImportDialog({
                     ? t('agents.importGithubLoading')
                     : t('agents.importGithubMatched', { count: totalMatched })}
                 </div>
+                {warnings.length > 0 ? (
+                  <div
+                    role="status"
+                    className="rounded-md border border-border bg-muted/60 px-2.5 py-1.5 text-[11px] text-foreground"
+                  >
+                    {warnings.join('；')}
+                  </div>
+                ) : null}
                 <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
                   {searchQuery.isError ? (
                     <p className="text-xs text-destructive" role="alert">
@@ -273,17 +282,15 @@ export function AgentGithubImportDialog({
                     <span>
                       {t('agents.importGithubTokens', { count: preview.estimatedTokens })}
                     </span>
-                    {selectedItem ? (
-                      <a
-                        href={selectedItem.blobUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={t('agents.importGithubOpenSource')}
-                        className="text-muted-foreground hover:text-foreground"
-                      >
-                        <ExternalLink className="size-3.5" aria-hidden="true" />
-                      </a>
-                    ) : null}
+                    <a
+                      href={selectedItem?.blobUrl ?? preview.rawUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={t('agents.importGithubOpenSource')}
+                      className="text-muted-foreground hover:text-foreground"
+                    >
+                      <ExternalLink className="size-3.5" aria-hidden="true" />
+                    </a>
                   </div>
                 </div>
                 <pre className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/35 p-2.5 font-mono text-[11px] leading-relaxed text-foreground/90">

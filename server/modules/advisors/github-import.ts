@@ -1,7 +1,7 @@
 /**
  * @file 提供已知 GitHub 开源顾问仓库检索、单文件链接预览转换与本地落盘导入能力。
- * @implementation 10 分钟内存缓存 Git Trees 索引；预览严格限制 github.com/raw.githubusercontent.com 防 SSRF；落盘校验 ID 防止路径穿越。
- * @updated 2026-12-11T06:00:00-08:00
+ * @implementation 复用 platform/github-markdown 的目录树缓存与安全拉取能力，防 SSRF 与路径穿越。
+ * @updated 2026-12-11T07:25:00-08:00
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -10,7 +10,6 @@ import {
   convertExternalAgentMarkdown,
   KNOWN_ADVISOR_REPOS,
   matchKnownGithubRepoPaths,
-  normalizeGithubRawUrl,
   parseAdvisorMarkdown,
   type AdvisorImportResponse,
   type GithubAdvisorPreviewInput,
@@ -20,60 +19,21 @@ import {
   type KnownGithubAdvisorRepo,
 } from '#shared/advisors/index.js';
 import { AppError } from '#shared/errors.js';
+import {
+  clearGithubTreeCache,
+  fetchGithubRawMarkdown,
+  fetchGithubRepoTreePaths,
+  resolveAllowedGithubRawUrl,
+} from '#server/infra/platform/github-markdown.js';
 import { clearAdvisorLoaderCache } from './loader.js';
 import { loadAdvisorCatalog, type AdvisorDirectoryOptions } from './registry.js';
 
-const TREE_CACHE_TTL_MS = 10 * 60_000;
-const FETCH_TIMEOUT_MS = 12_000;
-const MAX_PREVIEW_BYTES = 512 * 1024;
 const MAX_SEARCH_RESULTS = 80;
 
-interface RepoCacheEntry {
-  expiresAt: number;
-  items: GithubAdvisorSearchItem[];
-}
-
-const repoTreeCache = new Map<string, RepoCacheEntry>();
+export { resolveAllowedGithubRawUrl };
 
 export function clearGithubRepoCache() {
-  repoTreeCache.clear();
-}
-
-export function resolveAllowedGithubRawUrl(rawInput: string): string {
-  const trimmed = rawInput.trim();
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    throw new AppError('INVALID_INPUT', '请输入有效的 GitHub HTTPS 链接。', 400);
-  }
-  if (parsed.protocol !== 'https:') {
-    throw new AppError('INVALID_INPUT', '仅支持 HTTPS GitHub 链接。', 400);
-  }
-  const cleanUrl = `${parsed.origin}${parsed.pathname}`;
-  if (parsed.hostname === 'github.com') {
-    const normalized = normalizeGithubRawUrl(cleanUrl);
-    if (normalized === cleanUrl) {
-      throw new AppError(
-        'INVALID_INPUT',
-        '请提供具体的文件链接（例如 https://github.com/owner/repo/blob/main/file.md）。',
-        400,
-      );
-    }
-    return normalized;
-  }
-  if (parsed.hostname === 'raw.githubusercontent.com') {
-    const segments = parsed.pathname.split('/').filter(Boolean);
-    if (segments.length < 4) {
-      throw new AppError('INVALID_INPUT', 'raw.githubusercontent.com 链接路径不完整。', 400);
-    }
-    return cleanUrl;
-  }
-  throw new AppError(
-    'INVALID_INPUT',
-    '仅支持 github.com 或 raw.githubusercontent.com 的公开文件链接。',
-    400,
-  );
+  clearGithubTreeCache();
 }
 
 async function fetchRepoItems(
@@ -81,48 +41,8 @@ async function fetchRepoItems(
   fetchFn: typeof fetch,
   signal?: AbortSignal,
 ): Promise<GithubAdvisorSearchItem[]> {
-  const cached = repoTreeCache.get(repo.id);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.items;
-  }
-
-  const treeUrl = `https://api.github.com/repos/${repo.owner}/${repo.repo}/git/trees/${repo.branch}?recursive=1`;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  const onAbort = () => controller.abort();
-  signal?.addEventListener('abort', onAbort, { once: true });
-
-  try {
-    const response = await fetchFn(treeUrl, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'Atelier-Advisor-Importer/1.0',
-      },
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      const rateRemaining = response.headers.get('x-ratelimit-remaining');
-      if (response.status === 403 && rateRemaining === '0') {
-        throw new Error(`仓库 ${repo.label} 触发 GitHub 匿名 API 限流`);
-      }
-      throw new Error(`仓库 ${repo.label} 索引拉取失败 (HTTP ${response.status})`);
-    }
-    const payload = (await response.json()) as {
-      tree?: Array<{ path?: string; type?: string }>;
-    };
-    const paths = (payload.tree ?? [])
-      .filter((entry) => entry.type === 'blob' && typeof entry.path === 'string')
-      .map((entry) => entry.path as string);
-    const items = matchKnownGithubRepoPaths(repo, paths);
-    repoTreeCache.set(repo.id, {
-      expiresAt: Date.now() + TREE_CACHE_TTL_MS,
-      items,
-    });
-    return items;
-  } finally {
-    clearTimeout(timeout);
-    signal?.removeEventListener('abort', onAbort);
-  }
+  const paths = await fetchGithubRepoTreePaths(repo, fetchFn, signal);
+  return matchKnownGithubRepoPaths(repo, paths);
 }
 
 export async function searchGithubAdvisors(
@@ -189,38 +109,7 @@ export async function previewGithubAdvisor(
   signal?: AbortSignal,
 ): Promise<GithubAdvisorPreviewResponse> {
   const rawUrl = resolveAllowedGithubRawUrl(input.url);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  const onAbort = () => controller.abort();
-  signal?.addEventListener('abort', onAbort, { once: true });
-
-  let rawText = '';
-  try {
-    const response = await fetchFn(rawUrl, {
-      headers: {
-        'User-Agent': 'Atelier-Advisor-Importer/1.0',
-      },
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      throw new AppError(
-        'GITHUB_FETCH_FAILED',
-        `拉取文件失败 (HTTP ${response.status})，请确认仓库为公开且路径存在。`,
-        response.status === 404 ? 404 : 502,
-      );
-    }
-    rawText = await response.text();
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    throw new AppError('GITHUB_FETCH_FAILED', '拉取 GitHub 文件超时或网络不可达。', 502);
-  } finally {
-    clearTimeout(timeout);
-    signal?.removeEventListener('abort', onAbort);
-  }
-
-  if (Buffer.byteLength(rawText, 'utf8') > MAX_PREVIEW_BYTES) {
-    throw new AppError('UPLOAD_TOO_LARGE', '远程文件超过 512 KB 限制，不适合作为顾问注入。', 413);
-  }
+  const rawText = await fetchGithubRawMarkdown(rawUrl, fetchFn, signal);
 
   const markdown = convertExternalAgentMarkdown(rawText, {
     sourceName: rawUrl,

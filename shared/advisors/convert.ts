@@ -1,7 +1,7 @@
 /**
  * @file 外部 Agent Markdown 瘦身转换器，将社区角色文件标准化为 Atelier 专家顾问格式。
  * @implementation 纯函数实现（零 Node 依赖），按标题语义提取 Mission / Critical Rules / Checklist，剔除代码块噪音并默认收敛为 advisory 安全模式。
- * @updated 2026-12-11T05:39:00-08:00
+ * @updated 2026-12-11T07:25:00-08:00
  */
 import { parseAdvisorMarkdown } from './parse.js';
 import type { AdvisorMode } from './schema.js';
@@ -27,6 +27,13 @@ const MISSION_HEADING_PATTERNS = [
   'core mission',
   'role',
   'objective',
+  '核心使命',
+  '使命',
+  '核心职责',
+  '职责',
+  '角色定位',
+  '目标',
+  '概述',
 ];
 
 const RULES_HEADING_PATTERNS = [
@@ -39,6 +46,17 @@ const RULES_HEADING_PATTERNS = [
   'standards',
   'non-negotiable',
   'guardrails',
+  '关键规则',
+  '核心规则',
+  '规则',
+  '核心原则',
+  '原则',
+  '工程纪律',
+  '纪律',
+  '红线',
+  '约束',
+  '守则',
+  '不可妥协',
 ];
 
 const CHECKLIST_HEADING_PATTERNS = [
@@ -51,6 +69,16 @@ const CHECKLIST_HEADING_PATTERNS = [
   'common failures',
   'deliverables',
   'audit',
+  '检查清单',
+  '清单',
+  '工作流程',
+  '流程',
+  '技术交付物',
+  '交付物',
+  '成功指标',
+  '验收',
+  '自检',
+  '审计',
 ];
 
 function toKebabId(raw: string): string {

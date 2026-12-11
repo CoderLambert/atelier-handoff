@@ -12,6 +12,7 @@ import {
   ADVISOR_TOKEN_WARN_THRESHOLD,
   compileAdvisorOverlay,
   convertExternalAgentMarkdown,
+  inferAdvisorDomainFromPath,
   estimateAdvisorTokens,
   normalizeGithubRawUrl,
   parseAdvisorMarkdown,
@@ -774,4 +775,46 @@ Validate REST endpoints.
     clearAdvisorLoaderCache();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('convertExternalAgentMarkdown extracts Chinese headings and inferAdvisorDomainFromPath preserves non-engineering domains', () => {
+  const zhMarkdown = `---
+name: AI 工程师
+description: 精通机器学习模型开发与部署的 AI 工程专家。
+---
+
+# AI 工程师
+
+## 你的身份与记忆
+
+- 角色：机器学习工程师与 AI 系统架构师
+- 个性：务实、数据驱动
+
+## 核心使命
+
+负责将模型从实验阶段可靠地工程化落地到生产环境，保障延迟与吞吐指标。
+
+## 关键规则
+
+- 没有 baseline 的实验不启动训练
+- 未通过离线评估和回归集验证的模型禁止上线
+
+## 工作流程
+
+- 明确问题定义与数据分布审计
+- 构建可复现的训练与灰度发布流水线
+`;
+  const converted = convertExternalAgentMarkdown(zhMarkdown, {
+    sourceName: 'engineering/engineering-ai-engineer.md',
+    domain: inferAdvisorDomainFromPath('finance/finance-risk-analyst.md'),
+  });
+  const parsed = parseAdvisorMarkdown(converted);
+  assert.equal(parsed.frontmatter.domain, 'finance');
+  assert.match(parsed.sections.mission, /工程化落地/);
+  assert.ok(parsed.sections.criticalRules.some((r) => r.includes('baseline')));
+  assert.ok(!parsed.sections.criticalRules.some((r) => r.includes('角色：')));
+  assert.ok(parsed.sections.checklist.some((c) => c.includes('数据分布审计')));
+  assert.equal(inferAdvisorDomainFromPath('legal/legal-counsel.md'), 'legal');
+  assert.equal(inferAdvisorDomainFromPath('hr/hr-partner.md'), 'hr');
+  assert.equal(inferAdvisorDomainFromPath('marketing/growth-hacker.md'), 'marketing');
 });

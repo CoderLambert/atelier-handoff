@@ -1,7 +1,7 @@
 /**
  * @file 定义已知可导入 GitHub 开源顾问/Skill 仓库目录及远程检索、预览、导入契约。
  * @implementation 零 Node 依赖纯模块，供前后端共用仓库元数据、域名推断与 Zod 请求/响应校验。
- * @updated 2026-12-11T07:15:00-08:00
+ * @updated 2026-12-11T07:25:00-08:00
  */
 import { z } from 'zod';
 import type { AdvisorCatalogItem, AdvisorCatalogResponse, AdvisorMode } from './schema.js';
@@ -111,8 +111,35 @@ export interface AdvisorImportResponse {
   savedPath: string;
 }
 
+const KNOWN_ADVISOR_DOMAINS = new Set([
+  'academic',
+  'design',
+  'engineering',
+  'finance',
+  'game-development',
+  'gis',
+  'healthcare',
+  'hr',
+  'legal',
+  'marketing',
+  'paid-media',
+  'product',
+  'project-management',
+  'research',
+  'sales',
+  'security',
+  'spatial-computing',
+  'specialized',
+  'strategy',
+  'supply-chain',
+  'support',
+  'testing',
+]);
+
 export function inferAdvisorDomainFromPath(path: string): string {
   const lower = path.toLowerCase();
+  const topDir = lower.split('/')[0] ?? '';
+  if (KNOWN_ADVISOR_DOMAINS.has(topDir)) return topDir;
   if (/(security|appsec|threat|auth|secrets|audit)/.test(lower)) return 'security';
   if (/(design|ui-|ux-|accessibility|a11y|frontend-design)/.test(lower)) return 'design';
   if (/(product|sprint|feedback|pm\b)/.test(lower)) return 'product';
