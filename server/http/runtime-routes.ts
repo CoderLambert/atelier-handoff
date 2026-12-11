@@ -23,6 +23,7 @@ import type { ScheduleService } from '#server/modules/schedules/index.js';
 import type { SessionAttachments } from '#server/modules/sessions/index.js';
 import type { createGetSessionSnapshot } from '#server/modules/sessions/index.js';
 import type { SessionLifecycle } from '#server/modules/sessions/index.js';
+import type { AdvisorService } from '#server/modules/advisors/index.js';
 import type { SkillScope } from '#server/modules/skills/index.js';
 import type { TerminalManager } from '#server/modules/terminal/index.js';
 import type { PermissionService } from '../infra/agent/permissions.js';
@@ -31,6 +32,7 @@ import type { SkillInheritance } from '../infra/skills/inheritance.js';
 import { readSkillToolBindings, saveSkillToolBindings } from '../infra/skills/tool-bindings.js';
 import type { Store } from '../store.js';
 import type { QueueActions } from '#server/modules/message-queue/index.js';
+import { createAdvisorRoutes } from './advisors/routes.js';
 import { createAgentRoutes } from './agents/routes.js';
 import { createBootstrapRoutes } from './bootstrap/routes.js';
 import { createEventRoutes } from './events/routes.js';
@@ -69,6 +71,7 @@ export function buildRuntimeRoutes(deps: {
   streams: Set<ServerResponse>;
   terminals: TerminalManager;
   skills: SkillScope;
+  advisors: AdvisorService;
   inheritance: SkillInheritance;
   nativeExecution: boolean;
   desktopPaired: boolean;
@@ -131,6 +134,7 @@ export function buildRuntimeRoutes(deps: {
         save: (raw) => updateWorktreeRootSettings(store, raw),
       },
     }),
+    createAdvisorRoutes(store, deps.advisors),
     createAgentRoutes(deps.agents),
     createExtensionRoutes({
       extensions: deps.extensions,

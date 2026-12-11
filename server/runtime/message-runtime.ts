@@ -17,6 +17,7 @@ import { createLiveInsertion } from '../modules/message-queue/live-insertion.js'
 import { createQueueScheduler } from '../modules/message-queue/scheduler.js';
 import { createRunStarter } from '../modules/runs/create-run.js';
 import type { createExecutionSlots } from '../modules/runs/execution-slots.js';
+import type { AdvisorService } from '../modules/advisors/index.js';
 import type { SkillScope } from '../modules/skills/scope.js';
 import type { SkillInheritance } from '../infra/skills/inheritance.js';
 import type { Store } from '../store.js';
@@ -29,6 +30,7 @@ export function createMessageRuntime({
   extensions,
   inheritance,
   skills,
+  advisors,
   browserAccess,
   runner,
   gateway,
@@ -62,6 +64,7 @@ export function createMessageRuntime({
   extensions: ProjectExtensions;
   inheritance: Pick<SkillInheritance, 'snapshot'>;
   skills: SkillScope;
+  advisors: AdvisorService;
   browserAccess: Pick<DesktopBrowserAccess, 'read'>;
   runner: Runner;
   gateway: Pick<
@@ -106,6 +109,7 @@ export function createMessageRuntime({
     extensions,
     inheritance,
     skills,
+    advisors,
     browserAccess,
     runner,
     gateway,

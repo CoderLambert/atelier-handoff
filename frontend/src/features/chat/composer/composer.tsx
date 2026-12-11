@@ -3,7 +3,9 @@
  * @implementation 连接 Lexical 编辑器、临时规划命令与扩展补全；左侧入口复用补全面板和原生附件选择，并协调草稿、文本增强与发送锁。
  * @updated 2026-12-01T10:33:00-06:00
  */
-import { ComposerRunStatus } from './run-status';
+import { useComposerAdvisorSlot } from './advisor-controls';
+import { ComposerFooter } from './footer';
+import { ComposerModeHelp } from './help';
 import { ComposerStopButton } from './stop-button';
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
@@ -36,7 +38,6 @@ import { TextEnhanceAction } from '@features/text-enhancement';
 import { useTextEnhancement } from '@features/text-enhancement';
 import { useComposerCommandInput } from '../hooks/use-composer-command-input';
 import { SessionCommandOverlay, type SessionCommandsHandle } from '../commands/menu';
-import { ComposerInputHelp, ComposerModeHelp } from './help';
 import { hasNonPlanInput, planCommandSpan } from '../commands/model';
 import { SideChatToggle, type SideChatToggleProps } from '../side-chat-toggle';
 import { VoiceInputButton } from '../voice-input-button';
@@ -160,6 +161,17 @@ export function Composer({
   const skillsDisabled = workspaceFree || discussion || archived || submitting;
   const skillMode = mode === 'native' || mode === 'automatic' ? mode : 'controlled';
   const projectId = snapshot.project?.id ?? '';
+  const advisorSlot = useComposerAdvisorSlot({
+    projectId,
+    workspaceFree,
+    archived,
+    submitting,
+    boundAgent: Boolean(snapshot.session.agentRevisionId),
+    mode,
+    advisorId: draft.advisorId,
+    onAdvisorChange: (advisorId) => onDraftChange((previous) => ({ ...previous, advisorId })),
+    onSwitchControlled: () => onModeChange('edit'),
+  });
   const skillScope: SessionSkillScope = newSession
     ? { type: 'draft', projectId, mode: skillMode }
     : { type: 'session', projectId, sessionId, mode: skillMode };
@@ -317,6 +329,7 @@ export function Composer({
     const latest = getDraft();
     if (
       !canSendMessage ||
+      advisorSlot.nativeConflict ||
       !hasComposerInstruction(latest) ||
       (planningNext && hasNonPlanInput(latest)) ||
       pendingOperations.current ||
@@ -394,7 +407,9 @@ export function Composer({
           }
         />
       ) : null}
+      {advisorSlot.banner}
       <div className="composer-box">
+        {advisorSlot.chip}
         <SessionCommandOverlay
           commands={commands}
           command={commandInput.command}
@@ -591,6 +606,7 @@ export function Composer({
               <TextEnhanceAction action={enhancement} compact />
             ) : null}
             {sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
+            {advisorSlot.trigger}
           </div>
           <div className="composer-toolbar-right">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -652,7 +668,7 @@ export function Composer({
               type="submit"
               size="icon"
               className="composer-send-button shrink-0"
-              disabled={!canSend}
+              disabled={!canSend || advisorSlot.nativeConflict}
               aria-label={sendLabel}
               title={sendLabel + (insertRunId ? t('composer.insertShortcut') : '')}
             >
@@ -661,45 +677,28 @@ export function Composer({
           </div>
         </div>
       </div>
-      <div className="composer-status-dock">
-        <ComposerRunStatus
-          dragging={dragging}
-          dropAllowed={dropAllowed}
-          submitting={submitting}
-          busy={busy}
-          stopping={stopping}
-          status={run?.status}
-        />
-      </div>
-      <ComposerInputHelp
-        id={scopedId('input-help')}
+      <ComposerFooter
+        scopedId={scopedId}
+        dragging={dragging}
+        dropAllowed={dropAllowed}
+        submitting={submitting}
+        busy={busy}
+        stopping={stopping}
+        runStatus={run?.status}
         discussion={discussion}
         mode={mode}
         queueing={queueing}
         insertRunId={insertRunId}
-      />
-      <p id={scopedId('chat-composer-error')} className="chat-composer-error" role="alert">
-        {draftActionError ||
-          (hasUnsupportedImageAttachment ? t('composer.imageInputUnsupported') : '') ||
-          (quoteTooLong ? t('composer.quoteTooLong') : '') ||
-          voiceError ||
-          errorText ||
-          (archived
-            ? t('composer.archivedError')
-            : !snapshot.workspace && !directoryAvailable
-              ? t('composer.projectUnavailable')
-              : '')}
-      </p>
-      <input
-        ref={fileInput}
-        type="file"
-        multiple
-        accept={fileAccept}
-        hidden
-        onChange={(event) => {
-          queueUpload(event.target.files);
-          event.target.value = '';
-        }}
+        draftActionError={draftActionError}
+        hasUnsupportedImageAttachment={hasUnsupportedImageAttachment}
+        quoteTooLong={quoteTooLong}
+        voiceError={voiceError}
+        errorText={errorText}
+        archived={archived}
+        projectUnavailable={!snapshot.workspace && !directoryAvailable}
+        fileInput={fileInput}
+        fileAccept={fileAccept}
+        onFilesSelected={queueUpload}
       />
       {contextOpen && canPickContext && snapshot.project ? (
         <ContextPicker

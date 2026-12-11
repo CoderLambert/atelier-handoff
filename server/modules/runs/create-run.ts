@@ -44,6 +44,7 @@ import type { Store } from '#server/store.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import { gitError } from '#server/modules/git/index.js';
+import type { AdvisorService } from '#server/modules/advisors/index.js';
 import type { SkillScope } from '#server/modules/skills/index.js';
 import { acceptedMessageChanges } from './accepted-message.js';
 import { assertNativeExecution } from './execution-policy.js';
@@ -80,6 +81,7 @@ interface CreateRunOptions {
   extensions: Pick<ProjectExtensions, 'get' | 'resolve'>;
   inheritance: Pick<SkillInheritance, 'snapshot'>;
   skills: SkillScope;
+  advisors?: Pick<AdvisorService, 'resolveForRun'>;
   browserAccess: Pick<DesktopBrowserAccess, 'read'>;
   runner: Pick<Runner, 'start'>;
   gateway: Pick<
@@ -138,6 +140,7 @@ export function createRunStarter({
   extensions,
   inheritance,
   skills,
+  advisors,
   browserAccess,
   runner,
   gateway,
@@ -310,7 +313,8 @@ export function createRunStarter({
       desktopPlan &&
         (command?.kind === 'plan' || (!command && !pending && !retryOf && !channelRoute)),
     );
-    const { request, livePlan } = planInput;
+    let { request } = planInput;
+    const { livePlan } = planInput;
     const validateReview = () => {
       const latest = pending && messageQueue.pending(sessionId, pending.id);
       if (!latest || latest.delivery || !hasQueueScopeError(latest.error))
@@ -360,24 +364,37 @@ export function createRunStarter({
             leaseBusy = true;
             return worktrees.directory(session, runScope);
           });
-    const { revision, capabilities, bundle, resolvedInput, initialScope, recheckScope } =
-      prepareRunScope({
-        agents,
-        extensions,
-        inheritance,
-        skills,
-        browserAccess,
-        runScope,
-        workspaceFreeToolPolicy,
-        session,
-        request,
-        discussion,
-        executor,
-        retryOf,
-        workspacePath,
-        binding,
-        allowedSkillIds: !reviewScope && intent?.skillIds ? new Set(intent.skillIds) : undefined,
-      });
+    const {
+      revision,
+      capabilities,
+      bundle,
+      effectiveMode,
+      resolvedInput,
+      initialScope,
+      recheckScope,
+    } = prepareRunScope({
+      agents,
+      extensions,
+      inheritance,
+      skills,
+      advisors,
+      browserAccess,
+      runScope,
+      workspaceFreeToolPolicy,
+      session,
+      request,
+      discussion,
+      executor,
+      retryOf,
+      workspacePath,
+      binding,
+      allowedSkillIds: !reviewScope && intent?.skillIds ? new Set(intent.skillIds) : undefined,
+    });
+    if (effectiveMode !== request.mode) {
+      if (executor === 'native-v1')
+        assertNativeExecution(nativeExecution, session, effectiveMode, request.approvalMode);
+      request = { ...request, mode: effectiveMode };
+    }
     const defaults = effectiveConfig();
     const priorConfig = retryOf ? store.get('runs', retryOf).config : undefined;
     const model =

@@ -331,6 +331,7 @@ export async function submitDraft(
         contextPaths: [],
         attachmentIds: [],
         executionPreference: 'project-v1',
+        ...(draft.advisorId ? { advisorId: draft.advisorId } : {}),
       }
     : {
         ...input,
@@ -377,6 +378,7 @@ export async function submitDraft(
         executionPreference,
         model: draft.model,
         effort: draft.effort,
+        ...(draft.advisorId ? { advisorId: draft.advisorId } : {}),
         extensionSelections:
           sideChatMode === 'discussion'
             ? draft.extensionSelections

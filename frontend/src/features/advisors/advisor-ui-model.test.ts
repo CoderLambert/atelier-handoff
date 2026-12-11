@@ -1,0 +1,92 @@
+/**
+ * @file 验证专家顾问前端纯逻辑模型（过滤、本机模式冲突判定与项目级执行专家哈希信任记录）。
+ * @implementation 使用内存 Storage stub 验证信任键按 projectId + advisorId + hash 隔离及变更重新触发。
+ * @updated 2026-12-11T04:45:00-08:00
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { AdvisorCatalogItem } from '@shared/advisors';
+import {
+  advisorTrustKey,
+  filterAdvisorItems,
+  isAdvisorNativeConflict,
+  readTrustedAdvisorKeys,
+  requiresProjectAdvisorTrust,
+  saveTrustedAdvisorKey,
+} from './advisor-ui-model';
+
+function makeItem(overrides: Partial<AdvisorCatalogItem> = {}): AdvisorCatalogItem {
+  return {
+    id: 'code-reviewer',
+    name: '代码审查顾问',
+    domain: 'engineering',
+    mode: 'advisory',
+    summary: '聚焦正确性与边界条件',
+    triggers: ['代码审查', 'PR Review'],
+    source: 'builtin',
+    hash: 'aaa111bbb222',
+    estimatedTokens: 320,
+    sections: {
+      mission: '审查代码',
+      criticalRules: ['指出具体位置'],
+      checklist: ['检查边界条件'],
+    },
+    ...overrides,
+  };
+}
+
+test('filterAdvisorItems filters by domain and keyword across name, summary, and triggers', () => {
+  const items = [
+    makeItem(),
+    makeItem({
+      id: 'security-auditor',
+      name: '安全审计顾问',
+      domain: 'security',
+      summary: '鉴权与注入核查',
+      triggers: ['漏洞排查'],
+    }),
+  ];
+  assert.equal(filterAdvisorItems(items, '', 'all').length, 2);
+  assert.equal(filterAdvisorItems(items, '', 'security').length, 1);
+  assert.equal(filterAdvisorItems(items, 'pr review', 'all')[0]?.id, 'code-reviewer');
+  assert.equal(filterAdvisorItems(items, '漏洞', 'all')[0]?.id, 'security-auditor');
+});
+
+test('isAdvisorNativeConflict flags only advisory experts in native mode', () => {
+  assert.equal(isAdvisorNativeConflict(makeItem({ mode: 'advisory' }), 'native'), true);
+  assert.equal(isAdvisorNativeConflict(makeItem({ mode: 'advisory' }), 'edit'), false);
+  assert.equal(isAdvisorNativeConflict(makeItem({ mode: 'execution' }), 'native'), false);
+  assert.equal(isAdvisorNativeConflict(undefined, 'native'), false);
+});
+
+test('requiresProjectAdvisorTrust gates project execution advisors by hash and re-prompts on hash change', () => {
+  const mem = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      mem.set(k, v);
+    },
+  };
+
+  const builtinExec = makeItem({ source: 'builtin', mode: 'execution' });
+  const projectAdvisory = makeItem({ source: 'project', mode: 'advisory' });
+  const projectExec = makeItem({
+    id: 'repo-fixer',
+    source: 'project',
+    mode: 'execution',
+    hash: 'h1',
+  });
+
+  const initial = readTrustedAdvisorKeys(storage);
+  assert.equal(requiresProjectAdvisorTrust(builtinExec, 'p1', initial), false);
+  assert.equal(requiresProjectAdvisorTrust(projectAdvisory, 'p1', initial), false);
+  assert.equal(requiresProjectAdvisorTrust(projectExec, 'p1', initial), true);
+
+  const updated = saveTrustedAdvisorKey(
+    advisorTrustKey('p1', projectExec.id, projectExec.hash),
+    storage,
+  );
+  assert.equal(requiresProjectAdvisorTrust(projectExec, 'p1', updated), false);
+  assert.equal(requiresProjectAdvisorTrust({ ...projectExec, hash: 'h2' }, 'p1', updated), true);
+  assert.equal(requiresProjectAdvisorTrust(projectExec, 'p2', updated), true);
+});

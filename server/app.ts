@@ -30,6 +30,7 @@ import {
   createSessionOperations,
   forkSessionTranscriptForRun,
 } from './modules/sessions/index.js';
+import { createAdvisorService } from './modules/advisors/index.js';
 import { createSkillScope } from './modules/skills/scope.js';
 import { TerminalManager } from './modules/terminal/manager.js';
 import { registerTerminalTransport } from './modules/terminal/transport.js';
@@ -90,6 +91,7 @@ export async function createApp(options: CreateAppOptions) {
   extensions.assignLegacyProviders();
   const agents = new AgentProfiles(store, extensions);
   const inheritance = new SkillInheritance(store.skillInheritance);
+  const advisors = createAdvisorService();
   const skills = createSkillScope({
     store,
     worktrees,
@@ -140,6 +142,7 @@ export async function createApp(options: CreateAppOptions) {
     extensions,
     inheritance,
     skills,
+    advisors,
     browserAccess,
     runner,
     gateway,
@@ -222,6 +225,7 @@ export async function createApp(options: CreateAppOptions) {
         streams,
         terminals,
         skills,
+        advisors,
         inheritance,
         nativeExecution,
         desktopPaired,
@@ -278,9 +282,7 @@ export async function createApp(options: CreateAppOptions) {
       terminalTransport.dispose(),
     ],
     shutdownMcp: () => mcpSessions.shutdown(),
-    setShuttingDown: () => {
-      shuttingDown = true;
-    },
+    setShuttingDown: () => void (shuttingDown = true),
     isShuttingDown,
   });
   return {

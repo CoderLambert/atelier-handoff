@@ -28,6 +28,7 @@ export const sessionMessageInput = z.object({
   attachmentIds: z.array(z.string().uuid()).max(20).default([]),
   extensionSelections: extensionSelections.default([]),
   slashSelectionId: z.uuid().optional(),
+  advisorId: z.string().min(1).max(100).optional(),
   idempotencyKey: z.string().uuid(),
   expectedPlanModeVersion: z.uuid().nullable().optional(),
   scheduleMeta: runScheduleMetaSchema.optional(),

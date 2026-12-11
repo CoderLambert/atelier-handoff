@@ -18,6 +18,7 @@ import {
   type SkillInheritance,
 } from '#server/infra/skills/inheritance.js';
 import type { WorktreeRecord } from '#server/modules/git/index.js';
+import type { AdvisorService, ResolvedRunAdvisor } from '#server/modules/advisors/index.js';
 import type { SkillScope } from '#server/modules/skills/index.js';
 import type { Executor, SessionMessageInput } from './message-input.js';
 
@@ -26,6 +27,7 @@ export function prepareRunScope({
   extensions,
   inheritance,
   skills,
+  advisors,
   browserAccess,
   runScope,
   workspaceFreeToolPolicy,
@@ -42,6 +44,7 @@ export function prepareRunScope({
   extensions: Pick<ProjectExtensions, 'get' | 'resolve'>;
   inheritance: Pick<SkillInheritance, 'snapshot'>;
   skills: SkillScope;
+  advisors?: Pick<AdvisorService, 'resolveForRun'>;
   browserAccess: Pick<DesktopBrowserAccess, 'read'>;
   runScope: RunScope;
   workspaceFreeToolPolicy?: WorkspaceFreeToolPolicy;
@@ -55,23 +58,46 @@ export function prepareRunScope({
   allowedSkillIds?: ReadonlySet<string>;
 }) {
   const scopeKey = runScopeKey(runScope);
+  const resolveAdvisor = (): ResolvedRunAdvisor | undefined => {
+    if (!request.advisorId || !advisors) return undefined;
+    return advisors.resolveForRun({
+      advisorId: request.advisorId,
+      workspaceFree: isWorkspaceFreeScope(runScope),
+      projectPath: workspacePath,
+      agentRevisionId: session.agentRevisionId,
+      requestedMode: request.mode,
+    });
+  };
   if (isWorkspaceFreeScope(runScope)) {
     if (request.slashSelectionId || request.extensionSelections.length)
       throw new AppError('EXTENSION_SLASH_MISMATCH', '无项目运行不支持扩展或斜杠技能。', 403);
-    const scope = fingerprint(
-      JSON.stringify({
-        runScope: scopeKey,
-        ...(workspaceFreeToolPolicy === 'text_only' ? { workspaceFreeToolPolicy } : {}),
-      }),
-    );
-    const resolved = () => ({ skills: [] as RunSkill[], browserRevision: undefined, scope });
+    const resolvedAdvisor = resolveAdvisor();
+    const resolveWorkspaceFreeScope = (currentAdvisor: ResolvedRunAdvisor | undefined) => {
+      const scope = fingerprint(
+        JSON.stringify({
+          runScope: scopeKey,
+          ...(workspaceFreeToolPolicy === 'text_only' ? { workspaceFreeToolPolicy } : {}),
+          ...(currentAdvisor
+            ? { advisor: [currentAdvisor.advisor.id, currentAdvisor.advisor.hash] }
+            : {}),
+        }),
+      );
+      return { skills: [] as RunSkill[], browserRevision: undefined, scope };
+    };
+    const advisorPrefix = resolvedAdvisor
+      ? `${resolvedAdvisor.promptOverlay}
+
+`
+      : '';
     return {
       revision: undefined,
       capabilities: undefined,
       bundle: null,
-      resolvedInput: request.text,
-      initialScope: resolved,
-      recheckScope: resolved,
+      effectiveMode: resolvedAdvisor?.effectiveMode ?? request.mode,
+      resolvedAdvisor,
+      resolvedInput: advisorPrefix + request.text,
+      initialScope: () => resolveWorkspaceFreeScope(resolvedAdvisor),
+      recheckScope: () => resolveWorkspaceFreeScope(resolveAdvisor()),
     };
   }
   const projectId = runScope.projectId;
@@ -131,12 +157,18 @@ export function prepareRunScope({
     );
     return { ...bundle, ...scoped, skillScope: skills.automatic(context, snapshot) };
   };
+  const resolvedAdvisor = resolveAdvisor();
+  const effectiveMode = resolvedAdvisor?.effectiveMode ?? request.mode;
   const bundle = resolveExtensions();
   const profilePrompt = revision
     ? `智能体 ${revision.config.name} 的任务说明（受本轮工具与权限约束）：\n${revision.config.instructions}\n\n`
     : '';
-  const resolvedInput = profilePrompt + (bundle?.prompt ?? request.text);
-  const resolveScope = (currentBundle: ReturnType<typeof resolveExtensions>) => {
+  const advisorPrefix = resolvedAdvisor ? `${resolvedAdvisor.promptOverlay}\n\n` : '';
+  const resolvedInput = profilePrompt + advisorPrefix + (bundle?.prompt ?? request.text);
+  const resolveScope = (
+    currentBundle: ReturnType<typeof resolveExtensions>,
+    currentAdvisor: ResolvedRunAdvisor | undefined,
+  ) => {
     const skills: RunSkill[] = currentBundle?.skills ?? [];
     const policy =
       !discussion && !retryOf && (!capabilities || capabilities.includes('browser'))
@@ -153,6 +185,9 @@ export function prepareRunScope({
         skills,
         browserRevision,
         ...(executor === 'native-v1' ? { executor } : {}),
+        ...(currentAdvisor
+          ? { advisor: [currentAdvisor.advisor.id, currentAdvisor.advisor.hash] }
+          : {}),
         ...(binding ? { worktree: [binding.id, binding.branch, workspacePath] } : {}),
       }),
     );
@@ -162,8 +197,10 @@ export function prepareRunScope({
     revision,
     capabilities,
     bundle,
+    effectiveMode,
+    resolvedAdvisor,
     resolvedInput,
-    initialScope: () => resolveScope(bundle),
-    recheckScope: () => resolveScope(resolveExtensions()),
+    initialScope: () => resolveScope(bundle, resolvedAdvisor),
+    recheckScope: () => resolveScope(resolveExtensions(), resolveAdvisor()),
   };
 }

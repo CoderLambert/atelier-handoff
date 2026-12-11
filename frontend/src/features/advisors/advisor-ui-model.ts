@@ -1,0 +1,73 @@
+/**
+ * @file 专家顾问前端纯逻辑模型（筛选、模式冲突判定与项目级执行专家哈希信任记录）。
+ * @implementation 零组件依赖，便于单元测试直接验证过滤、安全门禁与本地持久化逻辑。
+ * @updated 2026-12-11T04:43:00-08:00
+ */
+import type { AdvisorCatalogItem } from '@shared/advisors';
+
+const TRUST_STORAGE_KEY = 'atelier:trusted-project-advisors:v1';
+
+export function advisorTrustKey(projectId: string, advisorId: string, hash: string): string {
+  return `${projectId}:${advisorId}:${hash}`;
+}
+
+export function readTrustedAdvisorKeys(storage?: Pick<Storage, 'getItem'>): Set<string> {
+  const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
+  if (!store) return new Set();
+  try {
+    const raw = store.getItem(TRUST_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((entry): entry is string => typeof entry === 'string'));
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveTrustedAdvisorKey(
+  key: string,
+  storage?: Pick<Storage, 'getItem' | 'setItem'>,
+): Set<string> {
+  const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
+  const current = readTrustedAdvisorKeys(store);
+  current.add(key);
+  try {
+    store?.setItem(TRUST_STORAGE_KEY, JSON.stringify(Array.from(current)));
+  } catch {
+    // Ignore storage quota / private mode failures.
+  }
+  return current;
+}
+
+export function requiresProjectAdvisorTrust(
+  advisor: AdvisorCatalogItem,
+  projectId: string,
+  trustedKeys: ReadonlySet<string>,
+): boolean {
+  if (advisor.source !== 'project' || advisor.mode !== 'execution') return false;
+  return !trustedKeys.has(advisorTrustKey(projectId, advisor.id, advisor.hash));
+}
+
+export function isAdvisorNativeConflict(
+  advisor: Pick<AdvisorCatalogItem, 'mode'> | undefined,
+  composerMode: string,
+): boolean {
+  return Boolean(advisor && advisor.mode === 'advisory' && composerMode === 'native');
+}
+
+export function filterAdvisorItems(
+  items: readonly AdvisorCatalogItem[],
+  query: string,
+  domain: string,
+): AdvisorCatalogItem[] {
+  const normalized = query.trim().toLowerCase();
+  return items.filter((item) => {
+    if (domain !== 'all' && item.domain !== domain) return false;
+    if (!normalized) return true;
+    const haystack = [item.id, item.name, item.domain, item.summary, ...item.triggers]
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(normalized);
+  });
+}

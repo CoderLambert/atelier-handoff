@@ -61,6 +61,7 @@ export interface Draft {
   model?: string;
   effort?: ReasoningEffort;
   extensionSelections?: ExtensionSelection[];
+  advisorId?: string;
 }
 
 export interface SessionForkOrigin {
