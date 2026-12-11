@@ -1,7 +1,7 @@
 /**
  * @file 定义已知可导入 GitHub 开源顾问/Skill 仓库目录及远程检索、预览、导入契约。
  * @implementation 零 Node 依赖纯模块，供前后端共用仓库元数据、域名推断与 Zod 请求/响应校验。
- * @updated 2026-12-11T05:58:00-08:00
+ * @updated 2026-12-11T07:15:00-08:00
  */
 import { z } from 'zod';
 import type { AdvisorCatalogItem, AdvisorCatalogResponse, AdvisorMode } from './schema.js';
@@ -22,54 +22,32 @@ export interface KnownGithubAdvisorRepo {
 
 export const KNOWN_ADVISOR_REPOS: readonly KnownGithubAdvisorRepo[] = [
   {
+    id: 'agency-agents-zh',
+    label: 'agency-agents-zh (中文)',
+    owner: 'jnMetaCode',
+    repo: 'agency-agents-zh',
+    branch: 'main',
+    license: 'MIT',
+    description: '270+ 中文专业角色库（工程、设计、安全、产品、金融等 20+ 领域）',
+    url: 'https://github.com/jnMetaCode/agency-agents-zh',
+    includePatterns: [
+      '^(academic|design|engineering|finance|game-development|gis|healthcare|hr|legal|marketing|paid-media|product|project-management|research|sales|security|spatial-computing|specialized|strategy|supply-chain|support|testing)/.+\\.md$',
+    ],
+    excludeFileNames: ['README.md', 'CONTRIBUTING.md', 'SECURITY.md'],
+  },
+  {
     id: 'agency-agents',
-    label: 'agency-agents',
+    label: 'agency-agents (EN)',
     owner: 'msitarzewski',
     repo: 'agency-agents',
     branch: 'main',
     license: 'MIT',
-    description: '工程、设计、安全、测试与产品全领域专业角色库',
+    description: '英文原版全领域专业角色库（工程、设计、安全、测试与产品）',
     url: 'https://github.com/msitarzewski/agency-agents',
     includePatterns: [
       '^(engineering|design|security|product|testing|academic|marketing|sales|support|strategy|specialized|game-development|spatial-computing)/.+\\.md$',
     ],
     excludeFileNames: ['README.md', 'CONTRIBUTING.md', 'SECURITY.md'],
-  },
-  {
-    id: 'superpowers',
-    label: 'superpowers',
-    owner: 'obra',
-    repo: 'superpowers',
-    branch: 'main',
-    license: 'MIT',
-    description: '系统化调试、TDD 与完成前验证等工程方法论 Skill',
-    url: 'https://github.com/obra/superpowers',
-    includePatterns: ['^skills/[^/]+/SKILL\\.md$'],
-    excludeFileNames: ['README.md'],
-  },
-  {
-    id: 'awesome-subagents',
-    label: 'awesome-subagents',
-    owner: 'VoltAgent',
-    repo: 'awesome-claude-code-subagents',
-    branch: 'main',
-    license: 'MIT',
-    description: '100+ 细分技术栈与专项工程子智能体合集',
-    url: 'https://github.com/VoltAgent/awesome-claude-code-subagents',
-    includePatterns: ['^categories/[^/]+/.+\\.md$'],
-    excludeFileNames: ['README.md'],
-  },
-  {
-    id: 'wshobson-agents',
-    label: 'wshobson/agents',
-    owner: 'wshobson',
-    repo: 'agents',
-    branch: 'main',
-    license: 'MIT',
-    description: '插件化多领域专家 Agent 与专业工作流提示词',
-    url: 'https://github.com/wshobson/agents',
-    includePatterns: ['^plugins/[^/]+/(agents|skills)/.+\\.md$'],
-    excludeFileNames: ['README.md', 'CHANGELOG.md'],
   },
 ];
 
@@ -151,7 +129,10 @@ export function formatGithubFileTitle(path: string): string {
       ? (segments[segments.length - 1] ?? fileName)
       : fileName.replace(/\.md$/i, '');
   return base
-    .replace(/^(engineering|design|security|testing|product|academic|marketing)-/i, '')
+    .replace(
+      /^(engineering|design|security|testing|product|academic|marketing|finance|hr|legal|sales|support|strategy|specialized|research|healthcare|gis|paid-media|project-management|supply-chain|game-development|spatial-computing)-/i,
+      '',
+    )
     .split(/[-_]+/)
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))

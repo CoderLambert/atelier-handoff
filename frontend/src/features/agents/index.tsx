@@ -1,14 +1,14 @@
 /**
  * @file 提供按项目管理智能体的目录页面。
  * @implementation 查询并筛选智能体，协调创建、编辑、复制、归档和开启会话等操作。
- * @updated 2026-11-27T22:35:00+08:00
+ * @updated 2026-12-11T07:18:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useDeferredValue, useRef, useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
-import { Archive, Bot, Copy, MessageSquarePlus, Plus, RefreshCw } from 'lucide-react';
+import { Archive, Bot, Copy, Download, MessageSquarePlus, Plus, RefreshCw } from 'lucide-react';
 import { CatalogProjectSelect, CatalogToolbar } from '@components/catalog-toolbar';
-import type { AgentCard, Project } from '@shared/types';
+import type { AgentCard, AgentConfig, Project } from '@shared/types';
 import { Button } from '@components/ui/button';
 import { PageHeader } from '@components/ui/page-header';
 import { messageOf, useExtensions } from '@features/extensions';
@@ -23,6 +23,7 @@ import {
 } from './api';
 import { AgentDialog, AgentProblems } from './components';
 import { AgentEditor } from './editor';
+import { AgentGithubImportDialog } from './github-import-dialog';
 import './agents.css';
 
 export interface AgentsPageProps {
@@ -31,7 +32,9 @@ export interface AgentsPageProps {
   onOpenSession: (id: string) => void;
 }
 type Modal =
-  { type: 'editor'; item?: AgentCard; template?: boolean } | { type: 'archive'; item: AgentCard };
+  | { type: 'editor'; item?: AgentCard; template?: boolean; draft?: Partial<AgentConfig> }
+  | { type: 'github-import' }
+  | { type: 'archive'; item: AgentCard };
 
 export default function AgentsPage({ projects, projectId, onOpenSession }: AgentsPageProps) {
   const { t } = useUiTranslation('extensions');
@@ -162,6 +165,14 @@ function ProjectAgents({
         >
           <RefreshCw data-icon="inline-start" aria-hidden="true" />
           {t('common.refresh')}
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={!canManage || pending}
+          onClick={() => setModal({ type: 'github-import' })}
+        >
+          <Download data-icon="inline-start" aria-hidden="true" />
+          {t('agents.importGithub')}
         </Button>
         <Button disabled={!canManage || pending} onClick={() => setModal({ type: 'editor' })}>
           <Plus data-icon="inline-start" aria-hidden="true" />
@@ -372,13 +383,22 @@ function ProjectAgents({
       </section>
       {modal?.type === 'editor' ? (
         <AgentEditor
-          key={modal.item?.id ?? (modal.template ? 'template' : 'new')}
+          key={
+            modal.item?.id ??
+            (modal.draft ? `draft:${modal.draft.name ?? ''}` : modal.template ? 'template' : 'new')
+          }
           projectId={projectId}
           projectName={project?.name || projectId}
           initialItem={modal.item}
+          initialDraft={modal.draft}
           template={modal.template}
           onClose={close}
           onSaved={setNotice}
+        />
+      ) : modal?.type === 'github-import' ? (
+        <AgentGithubImportDialog
+          onClose={close}
+          onSelectDraft={(draft) => setModal({ type: 'editor', draft })}
         />
       ) : modal?.type === 'archive' ? (
         <ArchiveAgent projectId={projectId} item={modal.item} onClose={close} onSaved={setNotice} />

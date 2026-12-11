@@ -1,7 +1,7 @@
 /**
  * @file 提供公开来源扩展的查询、预览、导入和更新界面。
  * @implementation 查询 GitHub 候选及固定提交详情，翻译安装兼容性提示并管理安装、更新及对话选用。
- * @updated 2026-11-27T17:05:30+08:00
+ * @updated 2026-12-11T07:18:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useState, type FormEvent } from 'react';
@@ -32,6 +32,17 @@ import {
   type StartInstalledSkill,
 } from './api';
 import { Input } from '@components/ui/input';
+
+const RECOMMENDED_GITHUB_SKILL_REPOS = [
+  {
+    repo: 'obra/superpowers',
+    url: 'https://github.com/obra/superpowers',
+  },
+  {
+    repo: 'wshobson/agents',
+    url: 'https://github.com/wshobson/agents',
+  },
+] as const;
 
 export function PublicImport({
   scope,
@@ -296,6 +307,27 @@ export function PublicImport({
                 <SourceLink url="https://cli.github.com/manual/gh_auth_login">
                   {t('publicImport.githubLoginHelp')}
                 </SourceLink>
+              </div>
+            ) : null}
+            {!updating ? (
+              <div className="flex basis-full flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-xs text-muted-foreground">
+                  {t('publicImport.recommendedSkillRepos')}
+                </span>
+                {RECOMMENDED_GITHUB_SKILL_REPOS.map((repo) => (
+                  <ActionButton
+                    key={repo.url}
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      setSource(repo.url);
+                      void load(repo.url);
+                    }}
+                  >
+                    {repo.repo}
+                  </ActionButton>
+                ))}
               </div>
             ) : null}
           </div>

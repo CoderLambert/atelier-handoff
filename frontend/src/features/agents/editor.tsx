@@ -1,7 +1,7 @@
 /**
  * @file 提供智能体配置编辑对话框。
  * @implementation 管理配置草稿、依赖刷新和版本冲突，在保存前重新检查依赖，并处理放弃更改确认。
- * @updated 2026-11-27T22:35:00+08:00
+ * @updated 2026-12-11T07:18:00-08:00
  */
 import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
@@ -30,6 +30,7 @@ export function AgentEditor({
   projectId,
   projectName,
   initialItem,
+  initialDraft,
   template = false,
   onClose,
   onSaved,
@@ -37,6 +38,7 @@ export function AgentEditor({
   projectId: string;
   projectName: string;
   initialItem?: AgentCard;
+  initialDraft?: Partial<AgentConfig>;
   template?: boolean;
   onClose: () => void;
   onSaved: (message: string) => void;
@@ -52,9 +54,10 @@ export function AgentEditor({
   const [baseline, setBaseline] = useState(() =>
     JSON.stringify(initialItem?.config ?? initialConfig(template)),
   );
-  const [config, setConfig] = useState<AgentConfig>(() =>
-    structuredClone(initialItem?.config ?? initialConfig(template)),
-  );
+  const [config, setConfig] = useState<AgentConfig>(() => {
+    const base = structuredClone(initialItem?.config ?? initialConfig(template));
+    return initialItem || !initialDraft ? base : { ...base, ...structuredClone(initialDraft) };
+  });
   const [working, setWorking] = useState(false);
   const lock = useRef(false);
   const [error, setError] = useState('');
