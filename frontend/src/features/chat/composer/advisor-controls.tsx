@@ -7,6 +7,7 @@ import { useState } from 'react';
 import {
   ActiveAdvisorChip,
   AdvisorConflictBanner,
+  AdvisorGithubImportDialog,
   AdvisorPickerTrigger,
   AdvisorTrustDialog,
   parseAdvisorSlashCommand,
@@ -39,6 +40,7 @@ export function useComposerAdvisorSlot({
 }) {
   const { t } = useUiTranslation('chat');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [initialQuery, setInitialQuery] = useState<string | undefined>(undefined);
   const disabled = archived || submitting || boundAgent;
   const advisor = useComposerAdvisor({
@@ -93,6 +95,14 @@ export function useComposerAdvisorSlot({
           }}
           initialQuery={initialQuery}
           onSelect={advisor.select}
+          onOpenImport={() => setImportOpen(true)}
+        />
+        <AdvisorGithubImportDialog
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          projectId={workspaceFree ? undefined : projectId}
+          workspaceFree={workspaceFree}
+          onImported={advisor.select}
         />
         <AdvisorTrustDialog
           advisor={advisor.pendingTrust}

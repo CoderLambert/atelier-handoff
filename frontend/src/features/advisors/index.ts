@@ -5,6 +5,7 @@
  */
 export { ActiveAdvisorChip } from './components/active-advisor-chip';
 export { AdvisorConflictBanner } from './components/advisor-conflict-banner';
+export { AdvisorGithubImportDialog } from './components/advisor-github-import-dialog';
 export { AdvisorPickerTrigger } from './components/advisor-picker-popover';
 export { AdvisorSnapshotPill } from './components/advisor-snapshot-pill';
 export { AdvisorTrustDialog } from './components/advisor-trust-dialog';

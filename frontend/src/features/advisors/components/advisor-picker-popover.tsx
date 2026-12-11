@@ -4,7 +4,7 @@
  * @updated 2026-12-11T05:18:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, Eye, Search, UserCheck, Wrench } from 'lucide-react';
+import { AlertTriangle, Check, Download, Eye, Search, UserCheck, Wrench } from 'lucide-react';
 import type { AdvisorCatalogItem, AdvisorCatalogResponse } from '@shared/advisors';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -27,6 +27,7 @@ export function AdvisorPickerTrigger({
   onOpenChange: controlledOnOpenChange,
   initialQuery,
   onSelect,
+  onOpenImport,
 }: {
   catalog: AdvisorCatalogResponse | undefined;
   isPending: boolean;
@@ -40,6 +41,7 @@ export function AdvisorPickerTrigger({
   onOpenChange?: (open: boolean) => void;
   initialQuery?: string;
   onSelect: (advisor: AdvisorCatalogItem) => void;
+  onOpenImport?: () => void;
 }) {
   const { t, locale } = useUiTranslation('chat');
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
@@ -160,6 +162,19 @@ export function AdvisorPickerTrigger({
             aria-label={t('advisors.searchPlaceholder')}
             className="h-7 border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
           />
+          {onOpenImport ? (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onOpenImport();
+              }}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-sidebar px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-accent"
+            >
+              <Download aria-hidden="true" className="size-3" />
+              <span>{t('advisors.importButton')}</span>
+            </button>
+          ) : null}
           <kbd className="hidden shrink-0 rounded-md border border-border-subtle bg-sidebar px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-block">
             {t('advisors.escHint')}
           </kbd>

@@ -510,3 +510,138 @@ test('built-in advisor catalog meets quality, token budget, and source manifest 
     assert.equal(manifestEntry.mode, item.mode);
   }
 });
+
+test('matchKnownGithubRepoPaths filters non-advisor docs and infers domains', async () => {
+  const { KNOWN_ADVISOR_REPOS, matchKnownGithubRepoPaths } =
+    await import('../shared/advisors/index.js');
+  const agency = KNOWN_ADVISOR_REPOS.find((r) => r.id === 'agency-agents');
+  assert.ok(agency);
+  const matched = matchKnownGithubRepoPaths(agency, [
+    'README.md',
+    'CONTRIBUTING.md',
+    'engineering/engineering-api-platform-engineer.md',
+    'security/security-appsec-engineer.md',
+    'design/design-ux-architect.md',
+    '.github/PULL_REQUEST_TEMPLATE.md',
+  ]);
+  assert.equal(matched.length, 3);
+  assert.equal(matched[0]?.suggestedDomain, 'engineering');
+  assert.equal(matched[1]?.suggestedDomain, 'security');
+  assert.equal(matched[2]?.suggestedDomain, 'design');
+});
+
+test('GitHub advisor search, preview, SSRF guard, and user/project import work end-to-end', async () => {
+  const { clearGithubRepoCache, resolveAllowedGithubRawUrl } =
+    await import('../server/modules/advisors/github-import.js');
+  clearGithubRepoCache();
+  clearAdvisorLoaderCache();
+
+  assert.throws(() => resolveAllowedGithubRawUrl('http://127.0.0.1/secret.md'));
+  assert.throws(() => resolveAllowedGithubRawUrl('https://evil.example.com/a.md'));
+  assert.equal(
+    resolveAllowedGithubRawUrl(
+      'https://github.com/msitarzewski/agency-agents/blob/main/testing/testing-api-tester.md',
+    ),
+    'https://raw.githubusercontent.com/msitarzewski/agency-agents/main/testing/testing-api-tester.md',
+  );
+
+  const root = mkdtempSync(join(tmpdir(), 'atelier-github-import-'));
+  try {
+    const userDir = join(root, 'user');
+    const projectDir = join(root, 'project');
+    mkdirSync(userDir, { recursive: true });
+    mkdirSync(projectDir, { recursive: true });
+
+    const stubFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.startsWith('https://api.github.com/repos/')) {
+        return new Response(
+          JSON.stringify({
+            tree: [
+              { path: 'README.md', type: 'blob' },
+              { path: 'testing/testing-api-tester.md', type: 'blob' },
+              { path: 'skills/systematic-debugging/SKILL.md', type: 'blob' },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('testing-api-tester.md')) {
+        return new Response(
+          `---
+name: API Tester
+description: Validates REST and GraphQL contracts.
+---
+
+# API Tester
+
+## Core Mission
+
+Verify API endpoints for status codes, schema conformance, and auth enforcement.
+
+## Critical Rules
+
+- Assert both happy path and error payloads
+- Verify authentication boundaries on every endpoint
+`,
+          { status: 200 },
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const service = createAdvisorService({ userDir, fetch: stubFetch });
+    const searchRes = await service.searchGithub({ repoId: 'agency-agents', query: 'api' });
+    assert.equal(searchRes.items.length, 1);
+    assert.equal(searchRes.items[0]?.path, 'testing/testing-api-tester.md');
+
+    const previewRes = await service.previewGithub({
+      url: searchRes.items[0]!.blobUrl,
+      domain: 'testing',
+    });
+    assert.equal(previewRes.frontmatter.id, 'testing-api-tester');
+    assert.equal(previewRes.frontmatter.domain, 'testing');
+    assert.equal(previewRes.frontmatter.mode, 'advisory');
+
+    const imported = service.importMarkdown({
+      markdown: previewRes.markdown,
+      target: 'user',
+      projectPath: null,
+    });
+    assert.equal(imported.item.id, 'testing-api-tester');
+    assert.equal(imported.item.source, 'user');
+
+    // Duplicate import without overwrite fails with 409 ADVISOR_EXISTS
+    assert.throws(
+      () =>
+        service.importMarkdown({
+          markdown: previewRes.markdown,
+          target: 'user',
+          projectPath: null,
+        }),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'ADVISOR_EXISTS' && err.status === 409,
+    );
+
+    // Overwrite succeeds
+    const overwritten = service.importMarkdown({
+      markdown: previewRes.markdown,
+      target: 'user',
+      projectPath: null,
+      overwrite: true,
+    });
+    assert.equal(overwritten.item.id, 'testing-api-tester');
+
+    // Project import saves under <projectPath>/.atelier/advisors
+    const projectSaved = service.importMarkdown({
+      markdown: previewRes.markdown,
+      target: 'project',
+      projectPath: projectDir,
+    });
+    assert.equal(projectSaved.item.source, 'project');
+  } finally {
+    clearGithubRepoCache();
+    clearAdvisorLoaderCache();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
