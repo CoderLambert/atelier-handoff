@@ -8,7 +8,7 @@
 
 ### 1.1 解决的问题
 
-通用对话助手在面对高专业度场景（如系统架构权衡、PR 安全与性能审查、慢查询定位、最小改动修 Bug）时，往往存在三类痛点：
+通用对话助手在面对高专业度场景（如系统架构权衡、PR 安全与性能审查、慢查询定位、产品方案评审、数据分析、最小改动修 Bug）时，往往存在三类痛点：
 
 1. **视角发散、标准不稳**：缺少明确的领域红线（Critical Rules）和分级检查清单（Checklist），容易遗漏关键风险或泛泛而谈。
 2. **咨询与执行边界模糊**：用户只想做「只读评估/方案权衡」时，模型可能直接改文件；用户需要「按规范落地任务」时，模型又可能只输出空泛建议。
@@ -17,10 +17,10 @@
 ### 1.2 核心定位与设计原则
 
 - **服务两类核心场景**：
-  - **专业领域问答与评审（`advisory`）**：只读分析、方案权衡、代码/架构/安全/性能审查、专业知识答疑。
-  - **结构化任务处理（`execution` / `hybrid`）**：在明确工具权限和红线约束下，按 Checklist 推进实施并输出可验证交付物。
+  - **专业领域问答与评审（`advisory`）**：只读分析、方案权衡、代码/架构/安全/性能/产品/数据审查与专业知识答疑（同时支持项目内会话与 `workspace_free` 无项目助手）。
+  - **结构化任务处理（`execution`）**：在明确工具权限和红线约束下，按 Checklist 推进实施并输出可验证交付物。
 - **四条架构原则**：
-  1. **克制与高信号**：内置只保留高频精选专家（首批 8 个），单个专家提示词控制在 **400–800 Tokens**，聚焦职责、红线、检查清单与输出契约，拒绝冗长角色扮演修辞。
+  1. **克制与高信号**：内置只保留高频精选专家（首批 10 个，覆盖工程与通用专业领域），单个专家提示词控制在 **400–800 Tokens**，聚焦职责、红线、检查清单与输出契约，拒绝冗长角色扮演修辞。
   2. **权限收敛优先**：专家能力只能**收紧或显式声明**所需范围，绝不可突破会话原有安全边界。
   3. **数据驱动、零侵入扩展**：新增专家、领域、场景组合包（Pack）、外部导入源或 UI 输出模板，均通过声明式配置或注册表接入，无需修改核心运行链路。
   4. **严格模块边界**：完全对齐仓库 `.dependency-cruiser.cjs` 依赖规则，保持 `shared/` 纯净，跨模块调用只走根 `index.ts`。
@@ -31,13 +31,13 @@
 
 为防止功能重叠和职责混乱，明确以下 5 个核心概念的边界：
 
-| 概念               | 所在位置                                        | 关注维度                                     | 生命周期与作用范围                        | 职责边界                                                                                 |
-| ------------------ | ----------------------------------------------- | -------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------- |
-| **Rules**          | `.claude/rules/*.md`                            | 仓库级硬约束（What must hold）               | 项目内常驻生效                            | 规定项目规范、依赖边界、编码红线；无角色视角、不可按轮次切换                             |
-| **Skills**         | `server/modules/skills/`                        | 可复用工作法（How to do）                    | 按需加载                                  | 封装具体操作步骤、脚本与领域流程；可被普通会话或任意专家复用                             |
-| **AgentProfile**   | `shared/agents.ts`                              | 持久化智能体配置（Long-lived persona）       | 项目级版本化实体，绑定长期会话            | 面向固定配置的专属智能体（含版本快照、MCP 绑定、启动词等）                               |
-| **Expert Advisor** | `shared/advisors/` & `server/modules/advisors/` | **轻量专家契约（Who + Checklist + Policy）** | **会话内随时挂载/卸载，或按任务单次派发** | 面向专业问答与任务处理的领域视角、红线、分级清单、权限策略与输出契约                     |
-| **Subagent**       | `shared/run/subagents.ts`                       | 运行时隔离执行体（Execution isolation）      | 单次 Run 内的子任务                       | 负责隔离上下文并执行具体探索（`explore`）或实施（`worker`）；多专家会诊时由 Advisor 驱动 |
+| 概念               | 所在位置                                        | 关注维度                                     | 生命周期与作用范围                       | 职责边界                                                                                 |
+| ------------------ | ----------------------------------------------- | -------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| **Rules**          | `.claude/rules/*.md`                            | 仓库级硬约束（What must hold）               | 项目内常驻生效                           | 规定项目规范、依赖边界、编码红线；无角色视角、不可按轮次切换                             |
+| **Skills**         | `server/modules/skills/`                        | 可复用工作法（How to do）                    | 按需加载                                 | 封装具体操作步骤、脚本与领域流程；可被普通会话或任意专家复用                             |
+| **AgentProfile**   | `shared/agents.ts` / `features/agents/`         | 持久化智能体配置（Long-lived persona）       | 项目级版本化实体，**整段会话持久化绑定** | 面向固定配置的专属智能体（含版本快照、MCP 绑定、启动词等）                               |
+| **Expert Advisor** | `shared/advisors/` & `server/modules/advisors/` | **轻量专家契约（Who + Checklist + Policy）** | **按轮次/随时挂载卸载，不绑定整段会话**  | 面向专业问答与任务处理的领域视角、红线、分级清单、权限策略与输出契约                     |
+| **Subagent**       | `shared/run/subagents.ts`                       | 运行时隔离执行体（Execution isolation）      | 单次 Run 内的子任务                      | 负责隔离上下文并执行具体探索（`explore`）或实施（`worker`）；多专家会诊时由 Advisor 驱动 |
 
 ### 协作关系总览
 
@@ -65,33 +65,48 @@ flowchart LR
 
 ## 3. 产品功能设计（PRD）
 
-### 3.1 三种运行模式
+### 3.1 运行模式（Phase 1 聚焦二元模式）
 
-| 模式                        | `mode` 映射                            | 默认能力边界                                       | 典型场景                                                           |
-| --------------------------- | -------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------ |
-| **`advisory`（专业咨询）**  | `readonly`                             | `read`, `search`, `context`, `attachments`         | 架构评审、技术选型、代码审查、安全审计、慢查询诊断、领域问答       |
-| **`execution`（任务处理）** | `edit`                                 | 按需声明 `write`, `command`, `plan`, `artifact` 等 | 最小改动修 Bug、补齐测试、SQL/性能优化实施、前端 UI 精修、文档编写 |
-| **`hybrid`（先诊后治）**    | 首阶段 `readonly`，用户确认后切 `edit` | 诊断期只读，实施期放开声明的编辑能力               | 复杂故障排查并修复、重构方案评审后落地                             |
+| 模式                        | `mode` 映射                                                | 默认能力边界                                       | 典型场景                                                                    | 阶段    |
+| --------------------------- | ---------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------- | ------- |
+| **`advisory`（专业咨询）**  | `readonly`                                                 | `read`, `search`, `context`, `attachments`         | 架构评审、技术选型、代码审查、安全审计、慢查询诊断、产品/数据分析与领域问答 | Phase 1 |
+| **`execution`（任务处理）** | `edit`                                                     | 按需声明 `write`, `command`, `plan`, `artifact` 等 | 最小改动修 Bug、补齐测试、SQL/性能优化实施、前端 UI 精修、文档编写          | Phase 1 |
+| **`hybrid`（先诊后治）**    | 两阶段显式编排（诊断 `readonly` → 用户确认 → 执行 `edit`） | 首阶段只读，经显式确认后切换为执行阶段 Run         | 复杂故障排查并修复、重构方案评审后落地                                      | Phase 2 |
 
-### 3.2 交互与触发方式
+> **为什么不在 Phase 1 直接做隐式 `hybrid`**：单一静态 `effectiveMode` 无法表达「诊断期 → 确认 → 执行期」的状态流转。Phase 1 保持 `advisory` 与 `execution` 严格二元边界（用户可在 Active Chip 上手动切换或解除），Phase 2 再通过显式两阶段编排或确认动作承载 `hybrid`。
 
-1. **显式点将（MVP 核心路径）**
-   - 在会话输入框支持通过 `/` 命令或 `@` 选择单个专家（如 `@架构顾问`、`@代码审查`）或场景顾问组（如 `@上线前评审团`）。
-   - 挂载后在输入区上方以 **Active Advisor Chip** 展示当前专家名称、模式标签（只读/执行）和一键卸载按钮；卸载后后续对话恢复普通模式，不残留旧视角。
-2. **多专家并行会诊（Advisor Pack）**
-   - 针对复杂问题或 PR 评审，用户可挂载预设 Pack（2–3 个互补只读专家）。
-   - 主会话并行派发独立 Subagent，各专家只基于自己的 Checklist 输出结构化意见，主会话负责去重、冲突标注与最终汇总。
-3. **轻量意图推荐（不强制接管）**
-   - 当检测到强领域信号（如用户贴入长段 SQL、Diff 或架构设计稿）且当前未挂载专家时，仅在界面提供非侵入式建议按钮，由用户决定是否启用。
-4. **与 `render_ui` 的松耦合联动**
-   - 专家可在契约中声明可选的 `outputContract.uiTemplate`（例如 `review-checklist`、`option-comparison`、`risk-summary`）。
-   - 主会话支持 `render_ui` 时按对应结构渲染交互卡片；在子 Agent 或不支持 UI 的通道中自动降级为标准 Markdown 表格/列表。
+### 3.2 会话模式兼容矩阵
 
-### 3.3 三层来源与优先级
+明确专家顾问与 Atelier 现有三种会话形态及本机信任执行的边界，避免运行时冲突：
 
-专家定义支持三层来源，按从高到低优先级覆盖（同 `id` 时高优先级覆盖低优先级）：
+| 会话形态                                        | 允许的专家来源                           | 允许的专家模式                        | 能力收敛规则与冲突策略                                                                                                                                    |
+| ----------------------------------------------- | ---------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **普通项目会话（Workspace）**                   | `builtin` / `user` / `project`           | `advisory` / `execution`              | `sessionCapabilities ∩ advisorCapabilities`；若选 `advisory`（只读），不可同时开启 Linux 本机信任执行（`assertNativeExecution` 拦截并给出明确提示）       |
+| **无项目独立助手（`workspace_free`）**          | `builtin` / `user`（**禁止 `project`**） | **仅 `advisory`**（禁止 `execution`） | 不走项目扩展/斜杠技能链路，避免触发 `EXTENSION_SLASH_MISMATCH`；仅注入 System Prompt 片段，能力收敛为 `workspaceFreeToolPolicy` 允许的安全只读/纯文本范围 |
+| **绑定智能体会话（`session.agentRevisionId`）** | —                                        | **Phase 1 互斥禁用**                  | 绑定智能体须保留其独立工具与权限范围（与 `execution-policy.ts` 保持一致），UI 层置灰并提示「当前会话已绑定专属智能体」                                    |
 
-1. **`project`（项目级）**：`<repo>/.atelier/advisors/*.md`（与代码库同版本演进，承载团队专属专家）。
+### 3.3 交互入口与每轮快照机制
+
+1. **无冲突入口设计（不抢占现有 `@` 文件引用）**
+   - 现有 Composer 中 `/` 已用于行首斜杠命令与 Skill（`use-composer-command-input.ts`），`@` 用于文件/上下文引用。
+   - 专家顾问采用 **Composer 工具栏独立「顾问」选择按钮 + 行首 `/advisor` 快捷命令**，不与通用 `@` 文件补全冲突。
+   - 在 UI 文案上明确区分现有 `features/agents/`：**智能体**（整段会话持久化绑定）vs **专家顾问**（按轮次随时挂载/卸载）。
+2. **Active Advisor Chip 与「每轮快照」**
+   - 挂载后在输入区上方显示 **Active Advisor Chip**（展示专家名称、只读/执行标签与一键卸载按钮）。
+   - **关键约束**：前端 Chip 只代表「**下一轮发送时的默认选择**」；每次提交消息时，将 `advisorSelection?: { kind: 'advisor' | 'pack'; id: string }` 写入 `SessionMessageInput`，并在服务端把解析后的 `advisorIds` 与 `contentHash` **固化到该 `Run` 的持久化快照**中。
+   - 这样即使第 1 条消息仍在排队（`message-queue.ts`）时用户卸载了 Chip 再发第 2 条，或者后续点击重试（`retryOf`）与回放历史记录，每轮 Run 的专家上下文与权限都完全可复现、不串台。
+3. **多专家并行会诊（Advisor Pack，Phase 2）**
+   - 用户可选择预设 Pack（2–3 个互补只读专家）。主会话并行派发独立 Subagent，各专家只基于自身 Checklist 输出结构化意见，主会话负责去重、冲突标注与最终汇总。
+4. **轻量意图推荐（不强制接管）**
+   - 当检测到强领域信号（如贴入长段 SQL、Diff 或方案草稿）且当前未挂载专家时，仅展示非侵入式建议按钮，由用户决定是否启用。
+5. **与 `render_ui` 的松耦合联动**
+   - 专家可在契约中弱引用可选的 `outputContract.uiTemplate`（如 `review-checklist`、`option-comparison`、`risk-summary`）。主会话支持 `render_ui` 时按模板结构渲染交互卡片；子 Agent 或不支持 UI 的通道自动降级为标准 Markdown。
+
+### 3.4 三层来源与优先级
+
+专家定义支持三层来源，同 `id` 时按从高到低优先级覆盖（`workspace_free` 会话忽略 `project` 层）：
+
+1. **`project`（项目级）**：`<repo>/.atelier/advisors/*.md`（随代码库版本演进，承载团队专属专家）。
 2. **`user`（用户全局级）**：用户配置目录下的自定义与导入专家（跨项目复用）。
 3. **`builtin`（内置精选）**：随 Atelier 发布的高频核心专家与默认 Pack。
 
@@ -154,18 +169,20 @@ tags:
 
 ### 4.2 核心 TypeScript / Zod 契约（`shared/advisors/`）
 
-`shared/advisors/` 必须保持纯逻辑（遵循 `shared-must-be-pure`），核心契约如下：
+`shared/advisors/` 保持纯逻辑（遵循 `shared-must-be-pure`），核心契约如下：
 
-- **`AdvisorDefinition`**：单个专家的完整静态定义（含 `schemaVersion`、`id`、`name`、`domain`、`mode`、`summary`、`triggers`、`capabilities`、`recommendedSkills`、`outputContract`、`sections`（`mission` / `criticalRules` / `checklist` / `extra`）、`tags`、`extensions?: Record<string, unknown>`）。
-  - 预留 `schemaVersion` 便于未来无痛升级；预留 `extensions` 命名空间供插件或未来特性挂载元数据，避免频繁破坏主 Schema。
+- **`AdvisorDefinition`**：单个专家的完整静态定义（`schemaVersion`、`id`、`name`、`domain`、`mode`、`summary`、`triggers`、`capabilities`、`recommendedSkills`、`outputContract`、`sections`（`mission` / `criticalRules` / `checklist` / `extra`）、`tags`、`extensions?: Record<string, unknown>`）。
+  - 预留 `schemaVersion` 便于无痛演进；预留 `extensions` 命名空间承载插件或导入溯源元数据。
 - **`AdvisorPackDefinition`**：场景组合包定义：
   - `id`、`name`、`domain`、`summary`
   - `strategy`: `'parallel-review' | 'sequential-handoff'`
   - `advisors`: `string[]`（仅存 `advisorId` 引用，上限建议 4 个）
   - `synthesisContract`: 主会话汇总规则（去重、冲突高亮、输出格式）
 - **`AdvisorCatalogEntry`**：带来源元信息的运行时索引项（`source: 'builtin' | 'project' | 'user' | 'imported'`、`sourcePath`、`contentHash`、`overrideOf?`、`issues: string[]`）。
+- **`AdvisorSelection`**：随 `SessionMessageInput` 提交并持久化到 `Run` 的每轮选择快照（`kind: 'advisor' | 'pack'`、`id`、`resolvedHashes?: Record<string, string>`）。
 - **`AdvisorRunOverlay`**：编译后的运行时注入契约（供 `server/modules/runs/` 消费）：
   - `advisorIds: string[]`
+  - `fingerprintKey: string`（基于 `advisorIds + contentHash`，供 `prepare-run-scope.ts` 纳入授权指纹）
   - `effectiveMode: Mode`
   - `capabilityWhitelist: AgentCapability[]`
   - `systemPromptFragment: string`（受 Token 预算限制）
@@ -188,45 +205,55 @@ flowchart TD
 
   subgraph Server["server/（服务端模块层）"]
     ModAdv["server/modules/advisors/<br/>index.ts（唯一对外出口）<br/>registry · loader · ledger · resolver · importers/"]
-    ModRuns["server/modules/runs/<br/>prepare-run-scope · execution-policy"]
-    Http["server/http/advisors.ts<br/>(REST/RPC 适配层)"]
+    PrepScope["server/modules/runs/prepare-run-scope.ts<br/>(解析 Overlay · 权限收敛 · 指纹计算)"]
+    ExecScope["server/modules/runs/run-execution-scope.ts<br/>(systemPromptForRun 注入片段)"]
+    ExecPolicy["server/modules/runs/execution-policy.ts<br/>(本机信任执行只读冲突拦截)"]
+    Http["server/http/advisors/<br/>(REST/RPC 适配层)"]
     Http --> ModAdv
-    ModRuns --> ModAdv
+    PrepScope --> ModAdv
+    PrepScope --> ExecScope
+    PrepScope --> ExecPolicy
     ModAdv --> SA
   end
 
   subgraph Frontend["frontend/（前端特性层）"]
     FeatAdv["frontend/src/features/advisors/<br/>index.ts（唯一对外出口）<br/>AdvisorPicker · ActiveAdvisorChip · AdvisorDrawer"]
-    FeatChat["frontend/src/features/chat/<br/>(仅通过 index.ts 接入 Chip 与选择事件)"]
+    FeatChat["frontend/src/features/chat/<br/>(仅通过 index.ts 接入 Chip 与每轮快照)"]
     FeatChat --> FeatAdv
     FeatAdv --> SA
   end
 ```
 
-### 各层职责边界清单
+### 各层职责边界与精确集成点
 
 1. **`shared/advisors/`（纯契约与纯计算）**
    - 负责：Zod Schema 校验、Frontmatter/正文解析（纯字符串输入）、Prompt 片段编译与 Token 估算、权限交集计算纯函数（`resolveEffectiveCapabilities`）。
    - 禁止：访问文件系统、环境变量、数据库或任何 `server/` / `frontend/` 模块。
 2. **`server/modules/advisors/`（目录发现、治理与解析）**
    - 内部文件划分：
-     - `index.ts`：**唯一对外导出入口**（供 `server/http/` 与 `server/modules/runs/` 调用）。
+     - `index.ts`：**唯一对外导出入口**（供 `server/http/advisors/` 与 `server/modules/runs/` 调用）。
      - `builtins/`：内置专家 Markdown 资产与默认 `domains.json` / `packs.json`。
      - `loader.ts`：扫描 `builtin` / `project` / `user` 目录，调用 `shared/advisors` 校验；**单文件解析失败仅记入 `issues[]`，绝不阻塞其余专家加载**。
-     - `registry.ts`：合并三层来源、处理覆盖优先级、提供按 `id` / `domain` / `mode` 查询。
+     - `registry.ts`：合并三层来源、处理覆盖优先级、提供按 `id` / `domain` / `mode` / `runScope` 过滤查询。
      - `ledger.ts`：本地哈希账本（借鉴 `agency-agents-app`），记录内置模板写入哈希，检测用户本地漂移（drift），升级前自动备份或提示 Diff。
-     - `resolver.ts`：将单专家或 Pack 编译为 `AdvisorRunOverlay`。
+     - `resolver.ts`：结合 `RunScope`（普通项目 vs `workspace_free`）与 `session.agentRevisionId` 校验合法性，将选中的 `AdvisorSelection` 编译为 `AdvisorRunOverlay`。
      - `importers/`：外部格式导入适配器目录（详见第 6 节）。
    - 禁止：直接操作会话消息队列、直接启动 SDK 进程或直接拼装前端 UI 组件。
-3. **`server/modules/runs/`（运行时集成点）**
-   - 仅在 `prepare-run-scope.ts` 与 `execution-policy.ts` 中调用 `advisors.resolveOverlay(...)`。
-   - **安全收敛公式**：
-     - `effectiveCapabilities = sessionCapabilities ∩ overlay.capabilityWhitelist`
-     - `effectiveMode = (sessionMode === 'readonly' || overlay.effectiveMode === 'readonly') ? 'readonly' : 'edit'`
-   - 保证专家系统对主运行链路**零侵入**：未挂载任何专家时，`resolveOverlay` 返回 `null`，运行路径与现状完全一致。
+3. **`server/modules/runs/`（三处精确运行时集成点）**
+   - **`prepare-run-scope.ts`**：
+     - 校验 `session.agentRevisionId` 互斥规则与 `workspace_free` 准入规则（放行 `builtin`/`user` 只读专家，拒绝 `project` 与 `execution`）。
+     - 调用 `advisors.resolveOverlay(...)` 并执行权限收敛：
+       - `effectiveCapabilities = sessionCapabilities ∩ overlay.capabilityWhitelist`
+       - `effectiveMode = (sessionMode === 'readonly' || overlay.effectiveMode === 'readonly') ? 'readonly' : 'edit'`
+     - 将 `overlay.fingerprintKey` 写入 `fingerprint(...)`，确保排队期间专家内容被修改时 `recheckScope` 能准确感知。
+   - **`run-execution-scope.ts`**：
+     - 在 `systemPromptForRun` 与 `workspaceFreeSystemPrompt` 中按统一位置注入 `overlay.systemPromptFragment`。
+   - **`execution-policy.ts`**：
+     - `assertNativeExecution` 在检测到 `effectiveMode !== 'edit'` 时继续拦截本机信任执行，并针对「已挂载只读专家顾问」给出清晰提示文案。
+   - 未挂载任何专家时，`resolveOverlay` 返回 `null`，主运行链路与现状完全一致（零侵入）。
 4. **`frontend/src/features/advisors/`（前端交互独立域）**
-   - 内部封装顾问列表缓存、选择器、详情预览抽屉、Active Chip、导入向导。
-   - `frontend/src/features/chat/` 仅通过 `features/advisors/index.ts` 消费 `ActiveAdvisorChip` 与选中回调，不直接访问内部 store 或子组件。
+   - 内部封装顾问列表缓存、工具栏选择器、`/advisor` 补全源、详情预览抽屉、Active Chip、导入向导。
+   - `frontend/src/features/chat/` 仅通过 `features/advisors/index.ts` 消费 `ActiveAdvisorChip`、工具栏入口与 `advisorSelection` 快照，不直接访问内部 store 或子组件。
 
 ---
 
@@ -236,7 +263,7 @@ flowchart TD
 
 | 扩展点                   | 扩展方式                                                                                         | 需改动核心代码？    | 约束与防错机制                                                                                                                           |
 | ------------------------ | ------------------------------------------------------------------------------------------------ | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. 新增单个专家**      | 在 `builtins/`、`.atelier/advisors/` 或用户目录新增 `.md` 文件                                   | **不需要**          | 自动扫描 + Zod 校验 + Token 预算告警（超 1000 Tokens 提示精简）                                                                          |
+| **1. 新增单个专家**      | 在 `builtins/`、`.atelier/advisors/` 或用户目录新增 `.md` 文件                                   | **不需要**          | 自动扫描 + Zod 校验 + Token 预算告警（超 1,000 Tokens 提示精简）                                                                         |
 | **2. 新增领域 / 场景包** | 在 `domains.json` / `packs.json`（或项目级 `.atelier/advisors/packs.json`）声明条目              | **不需要**          | 启动/加载时校验 Pack 内所有 `advisorId` 存在性，缺失项标红不崩溃                                                                         |
 | **3. 新增权限策略预设**  | 在 `shared/advisors/policy.ts` 的 `TOOL_POLICY_PRESETS` 映射表追加命名策略                       | 仅追加声明          | 统一基于 `AgentCapability` 枚举，运行时强制与会话权限求交集                                                                              |
 | **4. 新增外部导入源**    | 在 `server/modules/advisors/importers/` 新增实现 `AdvisorImporter` 接口的文件并注册              | **不改加载器与 UI** | 统一接口：`{ id, label, detect(input), parse(raw), normalize(parsed) }`；可依次扩展 `agency-agents`、`.claude/agents/*.md`、Cursor Rules |
@@ -265,34 +292,37 @@ flowchart TD
 
 ## 8. 分期实施路线与首批精选清单
 
-### 8.1 首批内置专家清单（8 个高频高质）
+### 8.1 首批内置专家清单（10 个高频高质，验证跨领域分组）
 
-| ID                        | 名称             | 领域          | 默认模式    | 核心价值                                                 |
-| ------------------------- | ---------------- | ------------- | ----------- | -------------------------------------------------------- |
-| `architecture-advisor`    | 架构顾问         | `engineering` | `advisory`  | 系统边界、数据模型、技术选型与演进权衡                   |
-| `code-reviewer`           | 代码审查顾问     | `engineering` | `advisory`  | 分级缺陷拦截（Blocker/Suggestion/Nit），聚焦正确性与安全 |
-| `security-auditor`        | 安全审计顾问     | `security`    | `advisory`  | 鉴权、注入、密钥/隐私泄露与权限边界核查                  |
-| `db-perf-advisor`         | 性能与数据库顾问 | `engineering` | `advisory`  | 索引设计、慢查询、锁竞争、N+1 与迁移风险评估             |
-| `ui-finish-reviewer`      | 前端 UI 终审顾问 | `design`      | `advisory`  | 交互一致性、可访问性、状态边界与反模板化审查             |
-| `minimal-change-engineer` | 最小改动修复专家 | `engineering` | `execution` | 严格限定 diff 范围修 Bug，禁止顺手重构引发回归           |
-| `test-architect`          | 测试补齐专家     | `testing`     | `execution` | 关键路径单测/回归测试设计、边界用例与可测性改造          |
-| `tech-writer`             | 技术文档专家     | `engineering` | `execution` | 设计文档、API 说明、迁移指南与变更摘要起草               |
+| ID                        | 名称             | 领域          | 默认模式    | 核心价值                                                     |
+| ------------------------- | ---------------- | ------------- | ----------- | ------------------------------------------------------------ |
+| `architecture-advisor`    | 架构顾问         | `engineering` | `advisory`  | 系统边界、数据模型、技术选型与演进权衡                       |
+| `code-reviewer`           | 代码审查顾问     | `engineering` | `advisory`  | 分级缺陷拦截（Blocker/Suggestion/Nit），聚焦正确性与安全     |
+| `security-auditor`        | 安全审计顾问     | `security`    | `advisory`  | 鉴权、注入、密钥/隐私泄露与权限边界核查                      |
+| `db-perf-advisor`         | 性能与数据库顾问 | `engineering` | `advisory`  | 索引设计、慢查询、锁竞争、N+1 与迁移风险评估                 |
+| `ui-finish-reviewer`      | 前端 UI 终审顾问 | `design`      | `advisory`  | 交互一致性、可访问性、状态边界与反模板化审查                 |
+| `product-spec-advisor`    | 产品方案顾问     | `product`     | `advisory`  | 需求拆解、边界场景、PRD 漏洞与用户路径评审（适合无项目问答） |
+| `data-analysis-advisor`   | 数据分析顾问     | `analytics`   | `advisory`  | 指标口径校验、实验归因、SQL/图表结论审视（适合无项目问答）   |
+| `minimal-change-engineer` | 最小改动修复专家 | `engineering` | `execution` | 严格限定 diff 范围修 Bug，禁止顺手重构引发回归               |
+| `test-architect`          | 测试补齐专家     | `testing`     | `execution` | 关键路径单测/回归测试设计、边界用例与可测性改造              |
+| `tech-writer`             | 技术文档专家     | `engineering` | `execution` | 设计文档、API 说明、迁移指南与变更摘要起草                   |
 
-**首批内置场景包（Advisor Packs）**：
+**首批内置场景包（Advisor Packs，Phase 2 启用）**：
 
 - `pre-merge-review`（上线前评审团）：`code-reviewer` + `security-auditor` + `db-perf-advisor`（`parallel-review`）
-- `feature-kickoff`（需求方案评审组）：`architecture-advisor` + `ui-finish-reviewer`（`parallel-review`）
+- `feature-kickoff`（需求方案评审组）：`product-spec-advisor` + `architecture-advisor` + `ui-finish-reviewer`（`parallel-review`）
 
 ### 8.2 分期交付计划
 
 - **Phase 1：底座与单专家闭环（MVP）**
   - 完成 `shared/advisors/` Schema、校验器、Prompt 编译器与权限交集函数。
-  - 完成 `server/modules/advisors/`（`loader` / `registry` / `resolver` + 8 个内置专家）。
-  - 接入 `server/modules/runs/` 单专家 `AdvisorRunOverlay` 注入与权限收敛。
-  - 完成 `frontend/src/features/advisors/` 选择器与输入区 `ActiveAdvisorChip`。
-  - **验收标准**：通过 `dependency-cruiser` 边界检查、Schema 与权限收敛单测、单专家只读模式下确认无法触发写入类工具。
-- **Phase 2：多专家并行会诊与 `render_ui` 联动**
+  - 完成 `server/modules/advisors/`（`loader` / `registry` / `resolver` + 10 个内置专家 + `domains.json`）。
+  - 接入 `prepare-run-scope.ts`（权限收敛 + 指纹 + `workspace_free` / `agentRevisionId` 边界）、`run-execution-scope.ts`（Prompt 注入）与 `SessionMessageInput`/`Run` 每轮快照。
+  - 完成 `frontend/src/features/advisors/` 工具栏选择器、`/advisor` 命令源与输入区 `ActiveAdvisorChip`。
+  - **验收标准**：通过 `dependency-cruiser` 边界检查、Schema/权限收敛/指纹失效单测、`workspace_free` 只读专家可用、绑定智能体会话互斥、单专家只读模式下无法触发写入类工具。
+- **Phase 2：多专家并行会诊、`hybrid` 两阶段编排与 `render_ui` 联动**
   - 支持 `AdvisorPack` 解析为并行只读 Subagent 派发计划，主会话汇总去重。
+  - 引入显式两阶段 `hybrid` 流转（诊断 Run → 用户确认 → 执行 Run）。
   - 为 `review-checklist`、`option-comparison` 等高频输出契约对接 `render_ui` 模板，并验证无 UI 通道的 Markdown 优雅降级。
 - **Phase 3：治理面板与外部生态导入**
   - 上线专家管理抽屉（查看、新建、覆盖编辑、按领域筛选）。
