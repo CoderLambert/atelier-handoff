@@ -1,0 +1,34 @@
+/**
+ * @file 渲染消息流中的单轮专家顾问只读快照胶囊。
+ * @implementation 展示该轮实际生效的专家名称、只读或执行模式及内容短哈希，便于回溯与重试核对。
+ * @updated 2026-12-11T05:00:00-08:00
+ */
+import { Eye, UserCheck, Wrench } from 'lucide-react';
+import type { RunAdvisorSnapshot } from '@shared/advisors';
+import { useUiTranslation } from '@/i18n';
+
+export function AdvisorSnapshotPill({ advisor }: { advisor: RunAdvisorSnapshot }) {
+  const { t } = useUiTranslation('chat');
+  const isAdvisory = advisor.mode === 'advisory';
+  const modeLabel = isAdvisory ? t('advisors.modeAdvisory') : t('advisors.modeExecution');
+  const shortHash = advisor.hash.slice(0, 7);
+
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2 py-0.5 text-xs text-foreground"
+      title={`${advisor.name} (${advisor.id}) · ${modeLabel} #${advisor.hash}`}
+    >
+      <UserCheck aria-hidden="true" className="size-3 shrink-0 text-primary" />
+      <span className="font-medium">{advisor.name}</span>
+      <span className="inline-flex items-center gap-0.5 text-muted-foreground">
+        {isAdvisory ? (
+          <Eye aria-hidden="true" className="size-3" />
+        ) : (
+          <Wrench aria-hidden="true" className="size-3" />
+        )}
+        <span>{modeLabel}</span>
+      </span>
+      <span className="font-mono text-muted-foreground">#{shortHash}</span>
+    </span>
+  );
+}

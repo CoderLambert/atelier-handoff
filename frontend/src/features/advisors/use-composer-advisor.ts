@@ -1,9 +1,9 @@
 /**
  * @file 封装输入框专家顾问的状态、目录查询、模式冲突校验与首次信任流。
- * @implementation 复用 useAdvisorCatalog 与本地哈希信任记录，向 Composer 提供统一的状态与回调，控制主输入框复杂度。
- * @updated 2026-12-11T04:43:00-08:00
+ * @implementation 复用 useAdvisorCatalog 与本地哈希信任记录，目录加载后自动清理已失效的 advisorId，避免提交 404。
+ * @updated 2026-12-11T05:00:00-08:00
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AdvisorCatalogItem } from '@shared/advisors';
 import { useAdvisorCatalog } from '@/use-query/advisors/use-advisor-catalog';
 import {
@@ -40,6 +40,14 @@ export function useComposerAdvisor({
       ? catalogQuery.data?.items.find((item) => item.id === advisorId)
       : undefined;
   const nativeConflict = isAdvisorNativeConflict(selected, mode);
+
+  // Auto-clear stale advisorId when catalog is loaded and the saved advisor no longer exists in scope.
+  useEffect(() => {
+    if (!advisorId || boundAgent || !catalogQuery.data) return;
+    if (!catalogQuery.data.items.some((item) => item.id === advisorId)) {
+      onAdvisorChange(undefined);
+    }
+  }, [advisorId, boundAgent, catalogQuery.data, onAdvisorChange]);
 
   function select(advisor: AdvisorCatalogItem) {
     if (requiresProjectAdvisorTrust(advisor, projectId, trustedKeys)) {

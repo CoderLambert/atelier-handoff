@@ -52,6 +52,7 @@ export function acceptedMessageChanges(
                 : {}),
             ...(latest.draft.model ? { model: latest.draft.model } : {}),
             ...(latest.draft.effort ? { effort: latest.draft.effort } : {}),
+            ...(latest.draft.advisorId ? { advisorId: latest.draft.advisorId } : {}),
             extensionSelections:
               retryOf || preservePreferences
                 ? latest.draft.extensionSelections

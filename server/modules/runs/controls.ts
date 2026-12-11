@@ -79,6 +79,7 @@ export function createRunControls({
           mode: 'readonly',
           contextPaths: [],
           attachmentIds: [],
+          ...(run.advisor ? { advisorId: run.advisor.id } : {}),
           idempotencyKey,
         },
         run.id,

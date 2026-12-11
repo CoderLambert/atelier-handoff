@@ -24,6 +24,7 @@ const draftSchema = z
     contextPaths: z.array(z.string().max(1000)).max(30),
     attachmentIds: z.array(z.string().uuid()).max(20),
     extensionSelections: extensionSelections.optional(),
+    advisorId: z.string().min(1).max(100).optional(),
   })
   .refine((draft) => !draft.approvalMode || draft.mode === 'edit', '自动化草稿须允许修改。');
 

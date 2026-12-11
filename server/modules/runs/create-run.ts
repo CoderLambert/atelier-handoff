@@ -369,6 +369,7 @@ export function createRunStarter({
       capabilities,
       bundle,
       effectiveMode,
+      resolvedAdvisor,
       resolvedInput,
       initialScope,
       recheckScope,
@@ -393,7 +394,13 @@ export function createRunStarter({
     if (effectiveMode !== request.mode) {
       if (executor === 'native-v1')
         assertNativeExecution(nativeExecution, session, effectiveMode, request.approvalMode);
-      request = { ...request, mode: effectiveMode };
+      request = {
+        ...request,
+        mode: effectiveMode,
+        ...(effectiveMode === 'readonly'
+          ? { approvalMode: undefined, maxSearchChargeFen: undefined }
+          : {}),
+      };
     }
     const defaults = effectiveConfig();
     const priorConfig = retryOf ? store.get('runs', retryOf).config : undefined;
@@ -618,6 +625,16 @@ export function createRunStarter({
       resolvedContext,
       config: selectedConfig,
       ...(bundle?.used.length ? { extensions: bundle.used } : {}),
+      ...(resolvedAdvisor
+        ? {
+            advisor: {
+              id: resolvedAdvisor.advisor.id,
+              name: resolvedAdvisor.advisor.name,
+              mode: resolvedAdvisor.advisor.mode,
+              hash: resolvedAdvisor.advisor.hash,
+            },
+          }
+        : {}),
       ...(revision && capabilities ? { agent: agentRunInfo(revision, capabilities) } : {}),
       ...(request.scheduleMeta ? { scheduleMeta: request.scheduleMeta } : {}),
     };

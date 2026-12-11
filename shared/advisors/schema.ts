@@ -79,4 +79,11 @@ export interface AdvisorCatalogResponse {
   issues: AdvisorLoadIssue[];
 }
 
+export interface RunAdvisorSnapshot {
+  id: string;
+  name: string;
+  mode: AdvisorMode;
+  hash: string;
+}
+
 export const ADVISOR_TOKEN_WARN_THRESHOLD = 1200;

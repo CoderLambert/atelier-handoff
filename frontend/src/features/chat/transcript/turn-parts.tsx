@@ -9,6 +9,7 @@ import type { Message, Permission, Run, ToolCall } from '@shared/types';
 import { acceptanceReceipt } from '@shared/run/acceptance';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@components/ui/button';
+import { AdvisorSnapshotPill } from '@features/advisors';
 import { ArtifactAction } from '@features/inspector';
 import { permissionOperation, StatusBadge } from '@features/inspector';
 import { AttachmentPreview } from '../attachment-preview';
@@ -239,8 +240,13 @@ function MessageContext({ run, attachments }: { run: Run; attachments: RunSlice[
       }),
     })),
   ];
-  return references.length || run.attachmentIds.length ? (
+  return references.length || run.attachmentIds.length || run.advisor ? (
     <ul className="message-context" aria-label={t('conversation.context')}>
+      {run.advisor ? (
+        <li key={`advisor:${run.advisor.id}:${run.advisor.hash}`}>
+          <AdvisorSnapshotPill advisor={run.advisor} />
+        </li>
+      ) : null}
       {run.attachmentIds.map((id, index) => {
         const item = attachments[index];
         return item && !item.removed ? (

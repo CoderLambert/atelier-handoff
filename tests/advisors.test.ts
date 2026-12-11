@@ -15,6 +15,7 @@ import {
 } from '../shared/advisors/index.js';
 import { clearAdvisorLoaderCache, createAdvisorService } from '../server/modules/advisors/index.js';
 import { prepareRunScope } from '../server/modules/runs/prepare-run-scope.js';
+import { sessionUpdateInput } from '../server/http/sessions/inputs.js';
 import { AppError, type Session } from '../shared/types.js';
 
 function makeSession(overrides: Partial<Session> = {}): Session {
@@ -199,7 +200,7 @@ test('prepareRunScope enforces advisory readonly convergence, workspace_free bou
       resolve: () => ({ prompt: '请审查这段代码', used: [], mcp: [], skills: [] }),
     },
     inheritance: {
-      snapshot: () => ({ entries: [] }) as never,
+      snapshot: () => ({ view: { items: [] }, local: new Map() }) as never,
     },
     skills: {
       context: () => ({ installed: [] }) as never,
@@ -282,4 +283,63 @@ test('prepareRunScope enforces advisory readonly convergence, workspace_free bou
     requestedMode: 'edit',
   });
   assert.equal(converged.effectiveMode, 'readonly');
+});
+
+test('prepareRunScope passes converged readonly mode to extensions.resolve and draftSchema preserves advisorId', () => {
+  const service = createAdvisorService({ userDir: join(tmpdir(), 'atelier-no-user-advisors') });
+  let seenExtensionMode: string | undefined;
+  const result = prepareRunScope({
+    agents: {
+      requireReady: () => {
+        throw new Error('unexpected requireReady');
+      },
+    },
+    extensions: {
+      get: () => {
+        throw new Error('unexpected get');
+      },
+      resolve: (_projectId, mode) => {
+        seenExtensionMode = mode;
+        return { prompt: '请帮我审查这个 PR', used: [], mcp: [], skills: [] };
+      },
+    },
+    inheritance: {
+      snapshot: () => ({ view: { items: [] }, local: new Map() }) as never,
+    },
+    skills: {
+      context: () => ({ installed: [] }) as never,
+      automatic: () => 'auto-scope',
+    } as never,
+    advisors: service,
+    browserAccess: { read: () => ({ available: false, enabled: false }) as never },
+    runScope: { kind: 'workspace', projectId: 'project-1' },
+    session: makeSession(),
+    request: {
+      text: '请帮我审查这个 PR',
+      mode: 'edit',
+      contextPaths: [],
+      attachmentIds: [],
+      extensionSelections: [],
+      advisorId: 'code-reviewer',
+      idempotencyKey: '00000000-0000-4000-8000-000000000003',
+    },
+    executor: 'project-v1',
+    retryOf: null,
+    workspacePath: null,
+    binding: undefined,
+  });
+  assert.equal(result.effectiveMode, 'readonly');
+  assert.equal(seenExtensionMode, 'readonly');
+  assert.equal(result.resolvedAdvisor?.advisor.id, 'code-reviewer');
+
+  const parsedUpdate = sessionUpdateInput.parse({
+    draft: {
+      text: 'hello',
+      mode: 'readonly',
+      contextPaths: [],
+      attachmentIds: [],
+      advisorId: 'code-reviewer',
+    },
+  });
+  assert.equal(parsedUpdate.draft?.advisorId, 'code-reviewer');
 });

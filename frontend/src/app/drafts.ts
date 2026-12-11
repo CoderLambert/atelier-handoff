@@ -161,6 +161,9 @@ function persistedDraft(draft: Draft): Draft {
     extensionSelections: draft.extensionSelections,
     mode: draft.mode === 'edit' ? 'edit' : 'readonly',
     ...(typeof draft.model === 'string' && draft.model ? { model: draft.model } : {}),
+    ...(typeof draft.advisorId === 'string' && draft.advisorId
+      ? { advisorId: draft.advisorId }
+      : {}),
     ...(draft.effort && reasoningEfforts.includes(draft.effort) ? { effort: draft.effort } : {}),
     ...(draft.executionPreference === 'project-v1' ||
     (draft.executionPreference === 'native-v1' && draft.mode === 'edit' && !draft.approvalMode)
@@ -184,6 +187,7 @@ export function readDraft(id: string, server?: Draft): Draft {
           executionPreference: local.executionPreference,
           model: local.model,
           effort: local.effort,
+          advisorId: local.advisorId,
           messageQuotes: local.messageQuotes,
           composerReferences: local.composerReferences,
         }

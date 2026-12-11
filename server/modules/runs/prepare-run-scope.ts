@@ -84,11 +84,7 @@ export function prepareRunScope({
       );
       return { skills: [] as RunSkill[], browserRevision: undefined, scope };
     };
-    const advisorPrefix = resolvedAdvisor
-      ? `${resolvedAdvisor.promptOverlay}
-
-`
-      : '';
+    const advisorPrefix = resolvedAdvisor ? `${resolvedAdvisor.promptOverlay}\n\n` : '';
     return {
       revision: undefined,
       capabilities: undefined,
@@ -115,8 +111,10 @@ export function prepareRunScope({
       (request.attachmentIds.length && !capabilities.includes('attachments')))
   )
     throw new AppError('AGENT_CAPABILITY_DENIED', '此智能体未启用所选上下文或附件能力。', 403);
+  const resolvedAdvisor = resolveAdvisor();
+  const effectiveMode = resolvedAdvisor?.effectiveMode ?? request.mode;
   const skillInputs = () => skills.context(projectId, session, executor === 'native-v1');
-  const resolveExtensions = () => {
+  const resolveExtensions = (mode: SessionMessageInput['mode'] = effectiveMode) => {
     if (discussion || request.purpose || retryOf) {
       if (request.slashSelectionId)
         throw new AppError('EXTENSION_SLASH_MISMATCH', '此运行不支持斜杠扩展。');
@@ -136,12 +134,12 @@ export function prepareRunScope({
       ? resolveAgentExtensions(
           extensions,
           revision,
-          request.mode,
+          mode,
           request.text,
           selections.project,
           slashSelectionId,
         )
-      : extensions.resolve(projectId, request.mode, request.text, selections.project, undefined, {
+      : extensions.resolve(projectId, mode, request.text, selections.project, undefined, {
           globalSkills: context.installed,
           hostSlashIds,
           slashSelectionId,
@@ -157,9 +155,7 @@ export function prepareRunScope({
     );
     return { ...bundle, ...scoped, skillScope: skills.automatic(context, snapshot) };
   };
-  const resolvedAdvisor = resolveAdvisor();
-  const effectiveMode = resolvedAdvisor?.effectiveMode ?? request.mode;
-  const bundle = resolveExtensions();
+  const bundle = resolveExtensions(effectiveMode);
   const profilePrompt = revision
     ? `智能体 ${revision.config.name} 的任务说明（受本轮工具与权限约束）：\n${revision.config.instructions}\n\n`
     : '';
@@ -201,6 +197,12 @@ export function prepareRunScope({
     resolvedAdvisor,
     resolvedInput,
     initialScope: () => resolveScope(bundle, resolvedAdvisor),
-    recheckScope: () => resolveScope(resolveExtensions(), resolveAdvisor()),
+    recheckScope: () => {
+      const nextAdvisor = resolveAdvisor();
+      return resolveScope(
+        resolveExtensions(nextAdvisor?.effectiveMode ?? request.mode),
+        nextAdvisor,
+      );
+    },
   };
 }

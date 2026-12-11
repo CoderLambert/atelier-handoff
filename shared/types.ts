@@ -17,6 +17,7 @@ import type { RunScope } from './run/scope.js';
 import type { ApprovalMode } from './run/permission-tier.js';
 export * from './run/permission-tier.js';
 import type { WorkspaceFreeToolPolicy } from './run/tool-policy.js';
+import type { RunAdvisorSnapshot } from './advisors/index.js';
 import type { RunScheduleMeta } from './schedules.js';
 import type { LivePlan, PlanProposal, SessionPlanMode } from './sessions/session-commands.js';
 
@@ -150,6 +151,7 @@ export interface Run {
   config: AppConfig;
   extensions?: UsedExtension[];
   agent?: AgentRunInfo;
+  advisor?: RunAdvisorSnapshot;
   scheduleMeta?: RunScheduleMeta;
 }
 
@@ -249,13 +251,11 @@ export interface Artifact {
   availability: 'available' | 'unavailable';
   createdAt: string;
 }
-
 export const maxImageAttachmentBytes = 5 * 1024 * 1024;
 export type AttachmentImageMime = 'image/png' | 'image/jpeg';
 export function attachmentImageMime(name: string): AttachmentImageMime | undefined {
   return /\.png$/i.test(name) ? 'image/png' : /\.jpe?g$/i.test(name) ? 'image/jpeg' : undefined;
 }
-
 export interface Attachment {
   id: string;
   sessionId: string;
@@ -266,7 +266,6 @@ export interface Attachment {
   createdAt: string;
   removed?: boolean;
 }
-
 export interface RunEvent {
   id: number;
   runId: string;
@@ -276,7 +275,6 @@ export interface RunEvent {
   at: string;
   payload: Record<string, unknown>;
 }
-
 export interface Tables {
   projects: Project;
   sessions: Session;

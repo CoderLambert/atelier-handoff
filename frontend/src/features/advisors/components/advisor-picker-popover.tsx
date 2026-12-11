@@ -1,9 +1,9 @@
 /**
  * @file 底部工具栏「顾问」触发按钮与快速选择器 Popover。
- * @implementation 支持按关键词与领域过滤、异常文件折叠提示与无项目模式只读提示。
- * @updated 2026-12-11T04:44:00-08:00
+ * @implementation 支持按关键词与领域过滤、键盘上下选择与回车确认、异常文件折叠提示与无项目模式只读提示。
+ * @updated 2026-12-11T05:00:00-08:00
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, Eye, Search, UserCheck, Wrench } from 'lucide-react';
 import type { AdvisorCatalogItem, AdvisorCatalogResponse } from '@shared/advisors';
 import { Badge } from '@components/ui/badge';
@@ -38,6 +38,7 @@ export function AdvisorPickerTrigger({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState('all');
+  const [activeIndex, setActiveIndex] = useState(0);
   const [issuesOpen, setIssuesOpen] = useState(false);
 
   const items = useMemo(
@@ -45,6 +46,33 @@ export function AdvisorPickerTrigger({
     [catalog?.items, query, domain],
   );
   const isEnglish = locale === 'en';
+  const clampedIndex = items.length > 0 ? Math.min(activeIndex, items.length - 1) : -1;
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query, domain, open]);
+
+  function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape') {
+      setOpen(false);
+      return;
+    }
+    if (items.length === 0) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % items.length);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActiveIndex((prev) => (prev - 1 + items.length) % items.length);
+    } else if (event.key === 'Enter' && clampedIndex >= 0) {
+      event.preventDefault();
+      const target = items[clampedIndex];
+      if (target) {
+        onSelect(target);
+        setOpen(false);
+      }
+    }
+  }
 
   return (
     <Popover open={open && !disabled} onOpenChange={(next) => !disabled && setOpen(next)}>
@@ -74,6 +102,7 @@ export function AdvisorPickerTrigger({
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={handleSearchKeyDown}
             placeholder={t('advisors.searchPlaceholder')}
             aria-label={t('advisors.searchPlaceholder')}
             className="h-7 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0"
@@ -108,7 +137,7 @@ export function AdvisorPickerTrigger({
           ))}
         </div>
 
-        <div className="max-h-72 overflow-y-auto p-1.5">
+        <div className="max-h-72 overflow-y-auto p-1.5" role="listbox">
           {isPending ? (
             <div className="py-6 text-center text-xs text-muted-foreground">
               {t('advisors.loading')}
@@ -139,19 +168,23 @@ export function AdvisorPickerTrigger({
             </div>
           ) : (
             <div className="space-y-0.5">
-              {items.map((item) => {
+              {items.map((item, index) => {
                 const isSelected = item.id === selectedId;
+                const isActive = index === clampedIndex;
                 const isAdvisory = item.mode === 'advisory';
                 return (
                   <button
                     key={item.id}
                     type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onMouseEnter={() => setActiveIndex(index)}
                     onClick={() => {
                       onSelect(item);
                       setOpen(false);
                     }}
                     className={`flex w-full items-start justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors ${
-                      isSelected ? 'bg-selected' : 'hover:bg-accent'
+                      isSelected ? 'bg-selected' : isActive ? 'bg-accent' : 'hover:bg-accent'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
