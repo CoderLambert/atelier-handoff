@@ -12,6 +12,7 @@ paths:
 - 弹层验证初始焦点、Esc、焦点恢复和原生视图遮挡。长文本、代码与表格在自己的容器滚动。尺寸、滚动或输入改动用真实中、大尺寸桌面窗口操作验证。
 - 局部高频状态（如原生浏览器 Tab/URL、表单编辑态、局部弹窗与搜索筛选）就近留在消费它的面板或子控制器内，不挂回 `Workspace` 等顶层外壳；跨面板动作意图（如打开面板并唤起特定子动作）统一通过 Redux `workspace.panelIntent` 单一权威通道派发并在目标数据就绪后显式确认，禁止使用 `window` 全局字段或裸 `CustomEvent`；传给 `memo` 子树（如 `Conversation`、`Sidebar` 行项）的回调与派生对象保持引用稳定，避免级联重渲染。
 - 工作台快捷动作声明统一放入 `shared/actions/*.ts`（使用 `ActionIconName` 与类型化 `UiMessageKey`，严禁在 `frontend/src/features/**/quick-actions.ts` 分散声明或引入业务组件），暴露给 LLM 的动作须按[动作开发规范](../../docs/action-development.md)补全 `llmDescription`（中英文皆可）与参数 `.describe()`；面板子视图统一由 `panels/registry.ts` 的 `manifest.views` 单源派生；全局快捷键须经 `shared/shortcuts.ts` 与 `ShortcutHost` 托管，不在业务组件内私自挂载 `window` 级快捷键监听。
+- 右侧工作区面板（Git、终端、浏览器及后续面板）中面向用户的高频工具栏按钮须采用 **Command-First**：先在 `shared/actions/<domain>.ts` 与 `PanelActionMap` 注册动作，再通过 `usePanelActionHandlers`（`frontend/src/app/quick-actions/panel-action-runtime.ts`）绑定执行器并由按钮 `onClick` 调用 `run('<action>')`，禁止绕过动作注册直接内联实现。`ready` 必须等待必要数据就绪（如 `status !== null`）；若父面板因错误或空态早返回导致子组件未挂载（如非 Git 仓库），父面板须为相关 `panelAction` 注册兜底处理器显式消费意图并给出提示，防止 `panelIntent` 滞留 Redux。
 - 长对话、运行轨迹与大型列表的统计或派生视图采用单遍投影并做好记忆化，避免渲染期间重复多轮扫描；业务文案由消费组件直接读取 i18n 词条，不通过巨型 `messages` 对象逐层透传。
 - 以交互行为测试重要路径。共享组件提取应至少有明确的消费者和稳定输入。
 - 视觉角色及控件状态以[前端设计规范](../../frontend/DESIGN.md)为准。共享控件持有视觉变体，功能样式持有页面布局。使用 `npm run check:ui` 检查硬编码颜色、遗留控件类、无名称图标按钮和全量 Motion 入口。

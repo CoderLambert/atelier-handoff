@@ -44,7 +44,7 @@
 ## 工作台右侧工具与动作
 
 - Git、终端、浏览器及后续右侧工具统一由工作区管理收起、全屏（占满工作区而非系统桌面）与拖拽，收起不销毁业务资源；关闭单个标签为独立操作。
-- 面板子视图在 `frontend/src/app/panels/registry.ts` 的 `manifest.views` 单源声明；跨端共享动作在 `shared/actions/*.ts` 纯元数据声明并在 `shared/actions/index.ts` 静态聚合（单文件 ≤ 120 行，不导入 UI/图标或运行时）；跨面板动作意图统一走 Redux `workspace.panelIntent`。详见[工作台面板接入](docs/panel-development.md)、[动作开发规范](docs/action-development.md)与[统一动作架构决策](docs/decisions/2026-12-03-unified-workbench-actions.md)。
+- 面板子视图在 `frontend/src/app/panels/registry.ts` 的 `manifest.views` 单源声明；跨端共享动作在 `shared/actions/*.ts` 纯元数据声明并在 `shared/actions/index.ts` 静态聚合（单文件 ≤ 120 行，不导入 UI/图标或运行时）；跨面板动作意图统一走 Redux `workspace.panelIntent`。右侧面板工具栏高频按钮采用 Command-First：先在 `shared/actions/*.ts` 与 `PanelActionMap` 注册，再经 `usePanelActionHandlers` 绑定执行器并由按钮调用 `run(...)`，确保快捷入口自动同步且行为唯一。详见[工作台面板接入](docs/panel-development.md)、[动作开发规范](docs/action-development.md)与[统一动作架构决策](docs/decisions/2026-12-03-unified-workbench-actions.md)。
 
 ## 性能优化
 
