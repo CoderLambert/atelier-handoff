@@ -328,3 +328,102 @@ flowchart TD
   - 上线专家管理抽屉（查看、新建、覆盖编辑、按领域筛选）。
   - 实现 `ledger.ts` 哈希账本与内置模板升级 Drift 检测。
   - 落地 `importers/` 插件机制，首批提供 `agency-agents` 与 `.claude/agents/*.md` 导入及自动瘦身。
+
+---
+
+## 9. 前端 UI 与交互设计规范
+
+本节遵循仓库 `.claude/rules/component-ui.md` 规范：以中、大屏 PC 桌面工作台（`1280×800`、`1440×900`、`1920×1080`）为基准，沿用 `shadcn`（`new-york` + CSS variables）、Radix 弹窗/浮层与 Lucide 具名图标，避免卡片套卡片，保证键盘可达与对比度 ≥ 4.5:1。
+
+### 9.1 核心交互全景与视觉区分
+
+- **与「智能体（`features/agents/`）」的视觉边界**：
+  - **智能体**：位于会话创建/侧栏级别，整段会话顶部展示绑定身份，强调「专属长期助手」。
+  - **专家顾问**：位于 **Composer 输入区**，随选随用、随手可卸，强调「本轮附加的专业透镜/审查标准」。
+- **五大核心触点**：
+  1. **Composer 挂载入口 + Active Advisor Chip**（高频主路径，Phase 1）
+  2. **顾问快速选择器 Popover**（不打断输入流，Phase 1）
+  3. **消息流中的每轮专家快照标签**（可回溯、可重试，Phase 1；多专家会诊态，Phase 2）
+  4. **项目级执行专家首次信任确认 Dialog**（安全门禁，Phase 1）
+  5. **专家管理与导入双栏面板**（左列表 + 右详情/编辑，Phase 3）
+
+### 9.2 界面 1：Composer 入口与 Active Advisor Chip
+
+挂载在现有 `frontend/src/features/chat/composer/composer.tsx` 的既定槽位中，不破坏现有附件条与模式选择器布局：
+
+- **触发入口（双入口，零冲突）**：
+  - **工具栏入口**：在 `.composer-toolbar-left`（紧邻 `.composer-command-launcher`）新增「顾问」图标文字按钮（Lucide `UserCheck` / `Sparkles`，`type="button"`）。
+  - **键盘快捷入口**：行首输入 `/advisor` 时唤起同一选择器浮层，不抢占通用 `@` 文件/上下文补全。
+- **Active Advisor Chip（位于 `.composer-box` 顶部，与附件条分离成单行紧凑条）**：
+  - 展示内容：`[领域图标] 专家名称 · [只读咨询 / 任务执行 徽标]` + `查看清单`（点击展开轻量预览）+ 独立 `×` 卸载按钮（`type="button"` + `aria-label="移除专家顾问"`）。
+  - 状态视觉：模式徽标必须同时使用**图标 + 文字 + 语义色**（如只读用 `Eye` + 中性/蓝灰徽标，执行用 `Wrench` + 强调徽标），不纯靠颜色区分。
+  - **语义提示**：鼠标悬停或次级说明清楚传达「仅对接下来发送的轮次生效，移除不影响已发出或排队中的消息」。
+- **禁用与冲突反馈**：
+  - **绑定智能体会话（`session.agentRevisionId`）**：工具栏「顾问」按钮置灰禁用，Tooltip 提示「当前会话已绑定专属智能体，无法叠加专家顾问」。
+  - **`workspace_free` 无项目助手**：按钮可用，但选择器自动过滤仅展示 `builtin` / `user` 的 `advisory` 只读专家，顶部以单行弱提示说明「无项目助手仅支持只读咨询专家」。
+  - **本机信任执行冲突**：已挂载只读专家时若切换到本机信任执行（或反之），在模式选择器旁显示内联冲突提示，并提供一键「切回受控模式」或「卸载只读专家」。
+
+### 9.3 界面 2：顾问快速选择器（Advisor Picker Popover）
+
+使用 Radix `Popover` 锚定在 Composer 工具栏上方（宽 `440px`，最大高 `420px`），保持轻快不切页：
+
+1. **顶部搜索栏**：自动聚焦，支持按名称、领域、`triggers` 关键词实时过滤；支持 `↑` / `↓` 切换、`Enter` 选中、`Esc` 关闭并将焦点归还 `.composer-editor`。
+2. **领域筛选条**：横向单行过滤标签（`全部`、`工程`、`安全`、`设计`、`产品`、`数据`、`测试`，Phase 2 增加 `场景包`），由 `domains.json` 数据驱动生成。
+3. **专家列表区（滚动容器，扁平列表项，不做卡片套卡片）**：
+   - 每行结构：左侧 Lucide 图标 → 主标题（专家名 + `只读`/`执行` 徽标 + 非内置来源标签 `项目`/`个人`）→ 副标题单行 `summary`（超长截断）→ 右侧悬停显示的 `Info` 图标（点击展开内联或侧边预览完整红线、Checklist 与声明的能力集）。
+   - **异常文件可见**：若某个本地 `.atelier/advisors/*.md` 校验失败（`issues.length > 0`），列表尾部折叠展示「异常项」与具体报错，不可选中，但可直接点击定位排查。
+4. **远端/异步四态**：明确提供加载骨架、无匹配空态（附「清除筛选」按钮）、加载失败态（附「重试」按钮）与正常列表态。
+5. **底部操作条**：左侧显示当前选中状态，右侧提供「管理与导入专家 →」入口（Phase 3 启用）。
+
+### 9.4 界面 3：消息流中的专家快照与多专家会诊
+
+- **单轮快照标签（Phase 1）**：
+  - 凡是携带 `AdvisorSelection` 提交的轮次，在用户消息元信息栏或 Run 标题行显示紧凑只读胶囊（例如 `代码审查顾问 · 只读`）。
+  - 点击胶囊弹出轻量只读 Popover，展示该轮实际生效的专家 ID、来源、内容哈希短码、生效 `mode` 与能力交集摘要，便于排查与审计。
+  - 点击该轮的「重试（`retryOf`）」时，自动沿用该轮快照，无需重新手动挂载。
+- **多专家会诊视图（Phase 2）**：
+  - 派发 `AdvisorPack` 时，直接复用现有 Subagent 进度区按专家名展示并行状态（`安全审计顾问 · 检查中` / `性能与数据库顾问 · 已完成`）。
+  - 主会话汇总结果时，若命中 `outputContract.uiTemplate` 且当前通道支持 `render_ui`，以结构化评审卡/对比表呈现；否则直接渲染标准 Markdown。
+
+### 9.5 界面 4：项目级执行专家首次信任确认（Security Gate）
+
+当用户首次选中来自外部项目 `.atelier/advisors/*.md` 且声明了 `execution` 模式或 `write`/`command` 能力的专家时，弹出标准 `Dialog`（含 `DialogContent`、`DialogTitle`、`DialogDescription`）：
+
+- **展示信息**：专家名称、仓库内相对路径、内容哈希、声明的能力白名单（高亮 `write` / `command`）以及完整 `Critical Rules` 预览（可滚动）。
+- **操作区**：次操作「取消」、主操作「信任并挂载」（确认后按 `projectId + advisorId + contentHash` 记录信任；若仓库内文件后续被修改导致哈希变化，下次使用时重新触发确认）。
+
+### 9.6 界面 5：专家管理与外部导入面板（Phase 3）
+
+遵循 `component-ui.md`「多条记录采用列表选择再编辑、草稿随记录保留」原则，使用宽屏友好的双栏 `Dialog`（桌面端 `min-w-[880px]` / `max-w-[1080px]`，高度 `80vh`）：
+
+- **左栏（约 `280px`）**：搜索框 + 来源筛选（全部 / 内置 / 项目 / 个人）+ 专家列表 + 底部「新建专家」「导入外部角色」按钮。
+- **右栏（自适应滚动区）**：
+  - **内置专家视图**：只读展示完整契约、Token 估算值与引用情况，顶部主操作为「复制为项目/个人自定义」。
+  - **自定义专家编辑器**：上半区结构化表单（名称、领域、模式、能力勾选、`triggers`、`uiTemplate`，每个字段带可见 label 与错误关联），下半区 Markdown 正文编辑（Mission / Critical Rules / Checklist），右侧/底部实时展示 Zod 校验结果与 **Token 预算条**（≤ 800 正常、800–1,000 提示精简、> 1,500 告警）。切换列表项时保留未保存草稿并显示未保存标记。
+  - **外部导入向导**：支持粘贴 `agency-agents` 等 Markdown 文本或选择本地文件 → 自动运行 `AdvisorImporter.normalize()` 瘦身并默认降权为 `advisory` → 展示「原始内容 vs 瘦身后契约」摘要对比 → 用户确认后保存至用户或项目目录。
+  - **内置升级 Drift 提示**：当 `ledger.ts` 检测到内置模板更新且用户修改过本地副本时，右栏顶部给出非阻塞横幅，支持查看 Diff 并选择「保留本地」或「备份后更新」。
+
+### 9.7 前端模块目录与导出边界（`frontend/src/features/advisors/`）
+
+严格遵循 `no-cross-feature-internals` 与 `no-app-to-feature-internals`：
+
+```text
+frontend/src/features/advisors/
+├── index.ts                      # 唯一对外出口（供 chat / app 引用）
+├── components/
+│   ├── advisor-picker-popover.tsx
+│   ├── active-advisor-chip.tsx
+│   ├── advisor-snapshot-badge.tsx
+│   ├── advisor-trust-dialog.tsx
+│   └── advisor-manager-dialog.tsx  # Phase 3
+├── hooks/
+│   ├── use-advisor-catalog.ts      # 调用 use-query/advisors/
+│   └── use-advisor-selection.ts    # 管理当前草稿选择与冲突推导
+└── advisor-ui-model.ts             # 纯展示派生与筛选逻辑（可单测）
+```
+
+**`index.ts` 对外最小导出集合**：
+
+- 组件：`AdvisorPickerTrigger`、`ActiveAdvisorChip`、`AdvisorSnapshotBadge`、`AdvisorTrustDialog`
+- Hook / 类型：`useAdvisorSelection`、`type AdvisorSelection`
+- 约束：`features/chat/` 不得直接 import `features/advisors/components/*` 或内部 hook，所有网络请求统一由 `use-query/advisors/` 管理。
