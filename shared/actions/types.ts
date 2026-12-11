@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台统一动作契约、面板意图类型与 SSE 界面动作载荷校验。
- * @implementation 提供零 UI/Node 依赖的纯元数据定义与 defineAction 条件类型工厂，对暴露给 LLM 的动作编译期强制要求工具描述（中英文皆可）、工具名与风险等级。
- * @updated 2026-12-04T11:02:00+08:00
+ * @implementation 提供零 UI/Node 依赖的纯元数据定义与 defineAction 条件类型工厂，支持 surfaces 展示面声明与动作描述词条，对暴露给 LLM 的动作编译期强制要求工具描述、工具名与风险等级。
+ * @updated 2026-12-11T06:38:00-08:00
  */
 import { z } from 'zod';
 import type { resources } from '../i18n/index.js';
@@ -14,6 +14,9 @@ export type UiMessageKey = {
 
 export const actionIconNames = [
   'sparkles',
+  'arrow-down',
+  'arrow-up',
+  'refresh-cw',
   'git-branch',
   'git-compare-arrows',
   'history',
@@ -28,6 +31,9 @@ export const actionIconNames = [
   'zap',
 ] as const;
 export type ActionIconName = (typeof actionIconNames)[number];
+
+export const actionSurfaces = ['toolbar', 'quick-actions'] as const;
+export type ActionSurface = (typeof actionSurfaces)[number];
 
 export const quickActionGroups = ['automation', 'git', 'tools'] as const;
 export type QuickActionGroup = (typeof quickActionGroups)[number];
@@ -54,8 +60,11 @@ export const workbenchPanelIds = [
 ] as const;
 export type WorkbenchPanelId = (typeof workbenchPanelIds)[number];
 
+export const gitPanelActions = ['ai-commit', 'pull', 'push', 'refresh'] as const;
+export type GitPanelActionId = (typeof gitPanelActions)[number];
+
 export interface PanelActionMap {
-  'atelier.git': 'ai-commit';
+  'atelier.git': GitPanelActionId;
 }
 export type ActionablePanelId = keyof PanelActionMap;
 export type PanelActionId<P extends WorkbenchPanelId = ActionablePanelId> =
@@ -95,9 +104,11 @@ interface BaseActionFields<E extends readonly ActionExposure[]> {
   id: string;
   group: QuickActionGroup;
   titleKey: UiMessageKey;
+  descriptionKey?: UiMessageKey;
   icon: ActionIconName;
   order?: number;
   when?: readonly QuickActionCondition[];
+  surfaces?: readonly ActionSurface[];
   confirm?: ActionConfirmConfig;
   target: WorkbenchActionTarget;
   exposure: E;
@@ -166,7 +177,7 @@ export const uiActionTargetSchema = z.discriminatedUnion('kind', [
       kind: z.literal('panel'),
       panelId: z.enum(workbenchPanelIds),
       tab: z.enum(gitPanelTabs).optional(),
-      panelAction: z.enum(['ai-commit']).optional(),
+      panelAction: z.enum(gitPanelActions).optional(),
     })
     .strict(),
   z

@@ -30,17 +30,25 @@ import {
   DropdownMenuTrigger,
 } from '@components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
+import { usePanelActionHandlers } from '@/app/quick-actions/panel-action-runtime';
 import { resolveDesktopGitBridge as desktopGitBridge } from '@/desktop-rpc/git';
 import type { GitRepoStatus } from '@shared/desktop/git';
 
 export interface GitSyncButtonProps {
+  projectId?: string;
   cwd?: string;
   status: GitRepoStatus | null;
   onRefreshAll: () => void;
   showToast: (message: string, type?: 'success' | 'error', stderr?: string) => void;
 }
 
-export function GitSyncButton({ cwd, status, onRefreshAll, showToast }: GitSyncButtonProps) {
+export function GitSyncButton({
+  projectId,
+  cwd,
+  status,
+  onRefreshAll,
+  showToast,
+}: GitSyncButtonProps) {
   const { t } = useUiTranslation('git');
   const [isSyncing, setIsSyncing] = useState(false);
   const [showForcePushDialog, setShowForcePushDialog] = useState(false);
@@ -153,23 +161,55 @@ export function GitSyncButton({ cwd, status, onRefreshAll, showToast }: GitSyncB
     }
   };
 
-  const handlePrimaryClick = () => {
+  const triggerPull = () => {
+    if (!bridge || !cwd) {
+      showToast(t('action.desktopBridgeUnavailable'), 'error');
+      return;
+    }
+    if (isDirty) {
+      setAutoStashAction('pull');
+      return;
+    }
+    void runOperation('pull');
+  };
+
+  const triggerPush = () => {
+    if (!bridge || !cwd) {
+      showToast(t('action.desktopBridgeUnavailable'), 'error');
+      return;
+    }
     if (!upstream) {
       void runOperation('publish');
       return;
     }
+    void runOperation('push');
+  };
+
+  const { run: runPanelAction } = usePanelActionHandlers('atelier.git', {
+    projectId,
+    ready: Boolean(cwd) && !isSyncing,
+    handlers: {
+      pull: triggerPull,
+      push: triggerPush,
+    },
+  });
+
+  const handlePrimaryClick = () => {
+    if (!upstream) {
+      runPanelAction('push');
+      return;
+    }
     if (behind > 0 || ahead > 0) {
-      const isPullOrSync = (ahead > 0 && behind > 0) || behind > 0;
-      if (isPullOrSync && isDirty) {
-        setAutoStashAction(ahead > 0 && behind > 0 ? 'sync' : 'pull');
-        return;
-      }
       if (ahead > 0 && behind > 0) {
+        if (isDirty) {
+          setAutoStashAction('sync');
+          return;
+        }
         void runOperation('sync');
       } else if (behind > 0) {
-        void runOperation('pull');
+        runPanelAction('pull');
       } else {
-        void runOperation('push');
+        runPanelAction('push');
       }
       return;
     }
@@ -254,12 +294,7 @@ export function GitSyncButton({ cwd, status, onRefreshAll, showToast }: GitSyncB
               <RefreshCw className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
               <span>{t('sync.fetchAll')}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                if (isDirty) setAutoStashAction('pull');
-                else void runOperation('pull');
-              }}
-            >
+            <DropdownMenuItem onClick={() => runPanelAction('pull')}>
               <ArrowDown className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
               <span>{t('sync.pullOnly')}</span>
             </DropdownMenuItem>
@@ -272,7 +307,7 @@ export function GitSyncButton({ cwd, status, onRefreshAll, showToast }: GitSyncB
               <ArrowDown className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
               <span>{t('sync.pullRebase')}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void runOperation('push')}>
+            <DropdownMenuItem onClick={() => runPanelAction('push')}>
               <ArrowUp className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
               <span>{t('sync.pushOnly')}</span>
             </DropdownMenuItem>

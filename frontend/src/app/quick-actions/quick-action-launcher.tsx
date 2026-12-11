@@ -1,10 +1,10 @@
 /**
- * @file 渲染工作台顶栏的统一快捷入口浮层、钉选按钮、高危二次确认弹窗与居中执行反馈。
- * @implementation 接入 ShortcutHost 托管开合，支持上下方向键与 IME 安全回车执行，通过 role="dialog" 确认框与居中浮窗规避右侧原生网页视图遮挡。
- * @updated 2026-12-03T21:24:00+08:00
+ * @file 渲染工作台顶栏的统一快捷入口浮层、分组 Tab、钉选按钮、高危二次确认弹窗与居中执行反馈。
+ * @implementation 接入 ShortcutHost 托管开合，支持上下方向键、Tab 切组与 IME 安全回车执行，通过分组卡片布局与已暂停任务折叠提升高频动作直达效率。
+ * @updated 2026-12-11T06:45:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, Pin, Search, ShieldAlert, X, Zap } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Search, X, Zap } from 'lucide-react';
 import type { Project } from '@shared/types';
 import { Button } from '@components/ui/button';
 import {
@@ -20,14 +20,19 @@ import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover'
 import { cn } from '@components/ui/utils';
 import { uiI18n, useUiTranslation } from '@/i18n';
 import type { QuickActionContext, QuickActionGroup, QuickActionItem } from './registry';
+import { QuickActionPinnedStrip, QuickActionSection } from './quick-action-sections';
 import { useQuickActions, type QuickActionHandlers } from './use-quick-actions';
 
-const GROUP_ORDER: readonly QuickActionGroup[] = ['automation', 'git', 'tools'];
+type QuickActionTab = 'all' | QuickActionGroup;
 
-const GROUP_TITLE_KEYS: Record<QuickActionGroup, string> = {
-  automation: 'quickActions.group.automation',
-  git: 'quickActions.group.git',
-  tools: 'quickActions.group.tools',
+const GROUP_ORDER: readonly QuickActionGroup[] = ['git', 'tools', 'automation'];
+const TAB_ORDER: readonly QuickActionTab[] = ['all', 'git', 'tools', 'automation'];
+
+const TAB_LABEL_KEYS: Record<QuickActionTab, string> = {
+  all: 'quickActions.tab.all',
+  git: 'quickActions.tab.git',
+  tools: 'quickActions.tab.tools',
+  automation: 'quickActions.tab.automation',
 };
 
 export function QuickActionLauncher({
@@ -53,6 +58,8 @@ export function QuickActionLauncher({
   const setOpen = controlledOnOpenChange ?? setUncontrolledOpen;
 
   const [query, setQuery] = useState('');
+  const [activeTab, setActiveTab] = useState<QuickActionTab>('all');
+  const [showPausedTasks, setShowPausedTasks] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [confirmingAction, setConfirmingAction] = useState<QuickActionItem | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -81,6 +88,8 @@ export function QuickActionLauncher({
   useEffect(() => {
     if (!open) {
       setQuery('');
+      setActiveTab('all');
+      setShowPausedTasks(false);
       setActiveId(null);
       return;
     }
@@ -88,31 +97,43 @@ export function QuickActionLauncher({
     return () => window.clearTimeout(timer);
   }, [open]);
 
+  const isSearching = query.trim().length > 0;
+
   const filteredGroups = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    const matched = actions.filter(
-      (item) =>
-        !normalized ||
+    const matched = actions.filter((item) => {
+      if (!normalized) {
+        return activeTab === 'all' || item.group === activeTab;
+      }
+      return (
         item.title.toLowerCase().includes(normalized) ||
-        (item.subtitle?.toLowerCase().includes(normalized) ?? false),
-    );
+        (item.shortTitle?.toLowerCase().includes(normalized) ?? false) ||
+        (item.subtitle?.toLowerCase().includes(normalized) ?? false) ||
+        (item.badge?.toLowerCase().includes(normalized) ?? false)
+      );
+    });
     return GROUP_ORDER.map((group) => ({
       group,
       items: matched.filter((item) => item.group === group),
     })).filter((section) => section.items.length > 0);
-  }, [actions, query]);
+  }, [actions, activeTab, query]);
 
   const navigableItems = useMemo(
     () =>
       filteredGroups
-        .flatMap((section) => section.items)
+        .flatMap((section) => {
+          if (section.group === 'automation' && !isSearching && !showPausedTasks) {
+            return section.items.filter((item) => !item.isPaused);
+          }
+          return section.items;
+        })
         .filter((item) => {
           const check = canRun(item);
           const running =
             item.target.kind === 'schedule-run' && runningTaskIds.has(item.target.taskId);
           return check.ok && !running;
         }),
-    [canRun, filteredGroups, runningTaskIds],
+    [canRun, filteredGroups, isSearching, runningTaskIds, showPausedTasks],
   );
 
   const resolvedActiveId = useMemo(() => {
@@ -138,6 +159,15 @@ export function QuickActionLauncher({
 
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Tab' && !isSearching) {
+      event.preventDefault();
+      const idx = TAB_ORDER.indexOf(activeTab);
+      const delta = event.shiftKey ? -1 : 1;
+      const nextTab = TAB_ORDER[(idx + delta + TAB_ORDER.length) % TAB_ORDER.length] ?? 'all';
+      setActiveTab(nextTab);
+      setActiveId(null);
+      return;
+    }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (navigableItems.length === 0) return;
       event.preventDefault();
@@ -176,6 +206,9 @@ export function QuickActionLauncher({
     ? String(uiI18n.t(confirmingAction.confirm.confirmLabelKey as never))
     : t('quickActions.confirmRun');
 
+  const isMac =
+    typeof navigator !== 'undefined' && /mac|iphone|ipad/iu.test(navigator.platform ?? '');
+
   return (
     <div className="flex items-center gap-1">
       {pinnedActions.length > 0 ? (
@@ -196,7 +229,7 @@ export function QuickActionLauncher({
                 variant="ghost"
                 size="sm"
                 className={cn(
-                  'h-7 max-w-36 gap-1.5 rounded-md border border-border/70 bg-card/80 px-2 text-xs font-medium hover:bg-accent',
+                  'h-7 max-w-40 gap-1.5 rounded-md border border-border/70 bg-card/80 px-2 text-xs font-medium hover:bg-accent',
                   isRunning && 'border-primary/50 bg-primary/10 text-primary',
                 )}
                 disabled={!check.ok || isRunning}
@@ -215,7 +248,12 @@ export function QuickActionLauncher({
                 ) : (
                   <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 )}
-                <span className="truncate">{action.title}</span>
+                <span className="truncate">{action.shortTitle ?? action.title}</span>
+                {action.badge ? (
+                  <span className="rounded bg-primary/12 px-1 py-0.5 text-[10px] font-semibold leading-none text-primary">
+                    {action.badge}
+                  </span>
+                ) : null}
               </Button>
             );
           })}
@@ -244,142 +282,97 @@ export function QuickActionLauncher({
           side="bottom"
           align="end"
           sideOffset={6}
-          className="w-80 overflow-hidden rounded-xl border border-border bg-popover p-0 shadow-lg sm:w-96"
+          className="w-[min(468px,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-border bg-popover p-0 shadow-xl"
         >
-          <div className="flex items-center gap-2 border-b border-border/70 bg-muted/20 px-3 py-2">
-            <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <Input
-              ref={searchInputRef}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={handleSearchKeyDown}
-              placeholder={t('quickActions.searchPlaceholder')}
-              aria-label={t('quickActions.searchPlaceholder')}
-              className="h-7 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0"
-            />
+          <div className="flex flex-col gap-2 border-b border-border/70 bg-muted/20 px-3 py-2.5">
+            <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-background/90 px-2.5">
+              <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <Input
+                ref={searchInputRef}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                placeholder={t('quickActions.searchPlaceholder')}
+                aria-label={t('quickActions.searchPlaceholder')}
+                className="h-8 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0"
+              />
+              <kbd className="hidden shrink-0 rounded border border-border/80 bg-muted/70 px-1.5 py-0.5 font-sans text-[10px] font-medium text-muted-foreground sm:inline-block">
+                {t(isMac ? 'quickActions.shortcutMac' : 'quickActions.shortcutOther')}
+              </kbd>
+            </div>
+            <div
+              role="tablist"
+              aria-label={t('quickActions.trigger')}
+              className="grid grid-cols-4 gap-1 rounded-lg bg-muted/60 p-0.5"
+            >
+              {TAB_ORDER.map((tab) => {
+                const selected = !isSearching && activeTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => {
+                      setQuery('');
+                      setActiveTab(tab);
+                      setActiveId(null);
+                      searchInputRef.current?.focus();
+                    }}
+                    className={cn(
+                      'rounded-md px-2 py-1 text-xs font-medium transition-colors',
+                      selected
+                        ? 'bg-primary/15 text-primary shadow-2xs'
+                        : 'text-muted-foreground hover:bg-background/60 hover:text-foreground',
+                    )}
+                  >
+                    {t(TAB_LABEL_KEYS[tab] as never)}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex max-h-80 flex-col gap-2 overflow-y-auto p-2">
+          <div className="flex max-h-[min(64vh,460px)] flex-col gap-3.5 overflow-y-auto p-3">
+            {!isSearching && activeTab === 'all' ? (
+              <QuickActionPinnedStrip
+                pinnedActions={pinnedActions}
+                runningTaskIds={runningTaskIds}
+                canRun={canRun}
+                onTrigger={(action) => void triggerAction(action, true)}
+                t={(key) => t(key as never)}
+              />
+            ) : null}
+
             {filteredGroups.length === 0 ? (
-              <p className="py-6 text-center text-xs text-muted-foreground">
+              <p className="py-8 text-center text-xs text-muted-foreground">
                 {schedulesLoading ? t('quickActions.loading') : t('quickActions.empty')}
               </p>
             ) : (
               filteredGroups.map(({ group, items }) => (
-                <div key={group} className="flex flex-col gap-0.5">
-                  <div className="px-2 py-1 text-xs font-medium text-muted-foreground">
-                    {t(GROUP_TITLE_KEYS[group] as never)}
-                  </div>
-                  {items.map((action) => {
-                    const check = canRun(action);
-                    const isPinned = pinnedIds.includes(action.id);
-                    const isRunning =
-                      action.target.kind === 'schedule-run' &&
-                      runningTaskIds.has(action.target.taskId);
-                    const isHighlighted = resolvedActiveId === action.id;
-                    const Icon = action.icon;
-                    return (
-                      <div
-                        key={action.id}
-                        className={cn(
-                          'flex items-center gap-0.5 rounded-lg pr-1 transition-colors hover:bg-accent/70',
-                          isHighlighted && 'bg-accent',
-                          !check.ok && 'opacity-55',
-                        )}
-                      >
-                        <button
-                          ref={(element) => {
-                            if (element) itemRefs.current.set(action.id, element);
-                            else itemRefs.current.delete(action.id);
-                          }}
-                          type="button"
-                          disabled={!check.ok || isRunning}
-                          onMouseEnter={() => {
-                            if (check.ok && !isRunning) setActiveId(action.id);
-                          }}
-                          onClick={() => void triggerAction(action, true)}
-                          className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-left disabled:cursor-not-allowed"
-                        >
-                          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-foreground">
-                            {isRunning ? (
-                              <Loader2
-                                className="size-3.5 animate-spin text-primary"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <Icon className="size-3.5" aria-hidden="true" />
-                            )}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-xs font-medium text-foreground">
-                              {action.title}
-                            </span>
-                            <span className="block truncate text-xs text-muted-foreground">
-                              {check.ok
-                                ? action.subtitle
-                                : check.reasonKey
-                                  ? t(check.reasonKey as never)
-                                  : ''}
-                            </span>
-                          </span>
-                        </button>
-                        {action.source === 'schedule' ? (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            className={cn(
-                              'size-6 shrink-0',
-                              action.requiresConfirm
-                                ? 'bg-destructive/15 text-destructive'
-                                : 'text-muted-foreground',
-                            )}
-                            aria-label={t(
-                              action.requiresConfirm
-                                ? 'quickActions.disableConfirm'
-                                : 'quickActions.requireConfirm',
-                            )}
-                            title={t(
-                              action.requiresConfirm
-                                ? 'quickActions.disableConfirm'
-                                : 'quickActions.requireConfirm',
-                            )}
-                            aria-pressed={Boolean(action.requiresConfirm)}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              toggleConfirmOverride(action.id, Boolean(action.requiresConfirm));
-                            }}
-                          >
-                            <ShieldAlert className="size-3" aria-hidden="true" />
-                          </Button>
-                        ) : null}
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          className={cn(
-                            'size-6 shrink-0',
-                            isPinned ? 'bg-primary/15 text-primary' : 'text-muted-foreground',
-                          )}
-                          aria-label={t(isPinned ? 'quickActions.unpin' : 'quickActions.pin')}
-                          title={t(isPinned ? 'quickActions.unpin' : 'quickActions.pin')}
-                          aria-pressed={isPinned}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            togglePin(action.id);
-                          }}
-                        >
-                          <Pin className="size-3" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    );
-                  })}
-                </div>
+                <QuickActionSection
+                  key={group}
+                  group={group}
+                  items={items}
+                  pinnedIds={pinnedIds}
+                  runningTaskIds={runningTaskIds}
+                  resolvedActiveId={resolvedActiveId}
+                  showPausedTasks={showPausedTasks}
+                  isSearching={isSearching}
+                  itemRefs={itemRefs}
+                  canRun={canRun}
+                  onHighlight={setActiveId}
+                  onTrigger={(action) => void triggerAction(action, true)}
+                  onTogglePin={togglePin}
+                  onToggleConfirm={toggleConfirmOverride}
+                  onTogglePaused={() => setShowPausedTasks((prev) => !prev)}
+                  t={(key, params) => String(t(key as never, params as never))}
+                />
               ))
             )}
           </div>
 
-          <div className="flex items-center justify-between border-t border-border/70 bg-muted/20 px-3 py-1.5 text-xs text-muted-foreground">
+          <div className="flex items-center justify-between border-t border-border/70 bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground">
             <span>{t('quickActions.footerHint')}</span>
             <button
               type="button"
@@ -450,12 +443,12 @@ export function QuickActionLauncher({
           ) : (
             <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
           )}
-          <span className="min-w-0 flex-1 break-words">{feedback.text}</span>
+          <span className="min-w-0 flex-1 truncate">{feedback.text}</span>
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            className="size-5 shrink-0 text-muted-foreground hover:text-foreground"
+            className="size-5 shrink-0"
             aria-label={t('quickActions.dismissFeedback')}
             onClick={dismissFeedback}
           >

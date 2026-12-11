@@ -1227,6 +1227,17 @@ export const git = {
     '上一次 Git 操作未完成，请核对后重试。',
     'The previous Git operation did not finish. Review the worktree and try again.',
   ],
+  'action.pull': ['拉取', 'Pull'],
+  'action.pullDesc': ['拉取远端最新提交', 'Pull latest remote commits'],
+  'action.aiCommitDesc': ['智能分析并提交代码变更', 'Draft and create an AI commit'],
+  'action.push': ['推送', 'Push'],
+  'action.pushDesc': ['推送本地提交到远端', 'Push local commits to remote'],
+  'action.refresh': ['刷新状态', 'Refresh status'],
+  'action.refreshDesc': ['同步 Git 状态与分支', 'Refresh Git status and branches'],
+  'action.desktopBridgeUnavailable': [
+    '当前环境暂不支持桌面端 Git 同步操作',
+    'Desktop Git sync is unavailable in this environment',
+  ],
   'errors.failed': [
     '操作失败。请检查系统 Git 和工作树后重试。',
     'The operation failed. Check Git and the worktree, then try again.',

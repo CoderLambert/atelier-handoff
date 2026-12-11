@@ -118,6 +118,7 @@ export async function checkWorkbenchActions(
 
     for (const key of [
       action.titleKey,
+      action.descriptionKey,
       action.confirm?.titleKey,
       action.confirm?.descriptionKey,
       action.confirm?.confirmLabelKey,

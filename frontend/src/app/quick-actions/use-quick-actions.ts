@@ -9,6 +9,7 @@ import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import { isHighRiskScheduleScript } from '@shared/schedules';
 import type { Project, RunStatus } from '@shared/types';
 import { uiI18n, useUiTranslation } from '@/i18n';
+import { useGitRepoStatus } from '@/use-query/git/use-git-repo-status';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
 import { actions as workspaceActions, useAppDispatch, type View } from '../store';
@@ -93,14 +94,30 @@ export function useQuickActions({
   const runScheduleNow = useRunScheduleNow();
 
   const projectMap = useMemo(() => new Map(projects.map((item) => [item.id, item])), [projects]);
+  const activeProject = currentProjectId ? projectMap.get(currentProjectId) : undefined;
+  const repoStatus = useGitRepoStatus(
+    currentProjectId ?? '',
+    activeProject?.available ? activeProject.path : undefined,
+  );
+  const gitBehind = repoStatus?.behind ?? 0;
+  const gitAhead = repoStatus?.ahead ?? 0;
 
   const staticActions = useMemo(
     () =>
       deriveStaticQuickActions((key) => String(uiI18n.t(key as never))).map((item) => {
         const override = confirmOverrides[item.id];
-        return override === undefined ? item : { ...item, requiresConfirm: override };
+        const badge =
+          item.id === 'git.pull' && gitBehind > 0
+            ? `↓${gitBehind}`
+            : item.id === 'git.push' && gitAhead > 0
+              ? `↑${gitAhead}`
+              : item.badge;
+        const requiresConfirm = override === undefined ? item.requiresConfirm : override;
+        return badge !== item.badge || requiresConfirm !== item.requiresConfirm
+          ? { ...item, badge, requiresConfirm }
+          : item;
       }),
-    [confirmOverrides, locale],
+    [confirmOverrides, gitAhead, gitBehind, locale],
   );
 
   const dynamicScheduleActions = useMemo<QuickActionItem[]>(() => {
@@ -127,7 +144,9 @@ export function useQuickActions({
           id: actionId,
           group: 'automation' as const,
           title: task.title,
-          subtitle: boundProject?.name ? `${kindLabel} · ${boundProject.name}` : kindLabel,
+          subtitle: boundProject?.name,
+          badge: kindLabel,
+          isPaused: task.status === 'paused',
           icon: task.executorKind === 'script' ? Play : Bot,
           order: task.projectId && task.projectId === currentProjectId ? 10 : 20,
           when: [],

@@ -1,9 +1,11 @@
 /**
  * @file 统一快捷入口注册表：单源派生面板与子视图、聚合共享静态动作并提供确定性排序与条件求值。
- * @implementation 从 panels/registry.ts 的 manifest.views 单源展开面板项，消费 shared/actions 纯元数据并映射图标，提供钉选与二次确认本地偏好读写。
- * @updated 2026-12-03T21:18:00+08:00
+ * @implementation 从 panels/registry.ts 的 manifest.views 单源展开面板项，消费 shared/actions 纯元数据并映射图标、展示面与用户描述，提供钉选与二次确认本地偏好读写。
+ * @updated 2026-12-11T06:42:00-08:00
  */
 import {
+  ArrowDown,
+  ArrowUp,
   Bot,
   ClipboardList,
   Clock,
@@ -14,6 +16,7 @@ import {
   History,
   MessagesSquare,
   Play,
+  RefreshCw,
   Sparkles,
   TerminalSquare,
   Zap,
@@ -35,6 +38,9 @@ export type { QuickActionCondition, QuickActionGroup, WorkbenchActionTarget as Q
 
 export const ACTION_ICONS = {
   sparkles: Sparkles,
+  'arrow-down': ArrowDown,
+  'arrow-up': ArrowUp,
+  'refresh-cw': RefreshCw,
   'git-branch': GitBranch,
   'git-compare-arrows': GitCompareArrows,
   history: History,
@@ -65,13 +71,17 @@ export interface QuickActionItem {
   id: string;
   group: QuickActionGroup;
   title: string;
+  shortTitle?: string;
   subtitle?: string;
+  badge?: string;
   icon: LucideIcon;
   order: number;
   when: readonly QuickActionCondition[];
   disabledReasonKey?: string;
   confirm?: ActionConfirmConfig;
   requiresConfirm?: boolean;
+  isPaused?: boolean;
+  isSubView?: boolean;
   target: WorkbenchActionTarget;
   source: 'panel' | 'schedule' | 'module';
 }
@@ -82,6 +92,17 @@ const EXCLUDED_PANEL_IDS = new Set<string>([
   'atelier.side-chat',
   'atelier.schedule',
 ]);
+
+const PANEL_DESCRIPTION_KEYS: Partial<Record<WorkbenchPanelId, string>> = {
+  'atelier.terminal': 'workbench:quickActions.panelDesc.terminal',
+  'atelier.browser': 'workbench:quickActions.panelDesc.browser',
+};
+
+const GIT_SUBVIEW_SHORT_TITLE_KEYS: Record<string, string> = {
+  files: 'workbench:quickActions.gitView.files',
+  history: 'workbench:quickActions.gitView.history',
+  worktrees: 'workbench:quickActions.gitView.worktrees',
+};
 
 const PINNED_STORAGE_KEY = 'atelier.quick-actions.pinned.v1';
 const CONFIRM_OVERRIDE_STORAGE_KEY = 'atelier.quick-actions.confirm-overrides.v1';
@@ -120,14 +141,16 @@ export function deriveStaticQuickActions(translate: (key: string) => string): Qu
 
     if (views?.length) {
       for (const sub of views) {
+        const shortKey = GIT_SUBVIEW_SHORT_TITLE_KEYS[sub.id];
         items.push({
           id: `panel:${panelId}:${sub.id}`,
           group,
           title: translate(sub.titleKey),
-          subtitle: translate('workbench:quickActions.sourcePanel'),
+          shortTitle: shortKey ? translate(shortKey) : undefined,
           icon: resolveActionIcon(sub.icon),
-          order: sub.order ?? 100,
+          order: 100 + (sub.order ?? 0),
           when,
+          isSubView: true,
           target: { kind: 'panel', panelId, tab: sub.id },
           source: 'panel',
         });
@@ -135,11 +158,12 @@ export function deriveStaticQuickActions(translate: (key: string) => string): Qu
       continue;
     }
 
+    const descKey = PANEL_DESCRIPTION_KEYS[panelId];
     items.push({
       id: `panel:${panelId}`,
       group,
       title: translate(titleKey),
-      subtitle: translate('workbench:quickActions.sourcePanel'),
+      subtitle: descKey ? translate(descKey) : undefined,
       icon: panel.icon,
       order: quickActionOrder ?? 100,
       when,
@@ -150,11 +174,12 @@ export function deriveStaticQuickActions(translate: (key: string) => string): Qu
 
   for (const contrib of allWorkbenchActions) {
     if (!contrib.exposure.some((item) => item === 'ui')) continue;
+    if (contrib.surfaces && !contrib.surfaces.includes('quick-actions')) continue;
     items.push({
       id: contrib.id,
       group: contrib.group,
       title: translate(contrib.titleKey),
-      subtitle: translate('workbench:quickActions.sourceModule'),
+      subtitle: contrib.descriptionKey ? translate(contrib.descriptionKey) : undefined,
       icon: resolveActionIcon(contrib.icon),
       order: contrib.order ?? 50,
       when: contrib.when ?? [],

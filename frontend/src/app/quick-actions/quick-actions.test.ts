@@ -16,6 +16,7 @@ import { evaluateQuickCommitIntent } from '@features/git/hooks/use-git-quick-com
 import { shouldAcceptLiveUiActionEvent } from '../events';
 import { resolveNextGitBoardRequest } from '../panels/git-board-request';
 import { actions, createWorkspaceStore } from '../store';
+import { matchPanelActionIntent } from './panel-action-runtime';
 import { deriveStaticQuickActions, evaluateQuickActionWhen } from './registry';
 import { formatScheduleRunMeta } from './use-quick-actions';
 
@@ -40,11 +41,18 @@ test('deriveStaticQuickActions derives Git sub-views from panel manifest, exclud
   assert.deepEqual(
     items.filter((item) => item.group === 'git').map((item) => item.id),
     [
+      'git.pull',
       'git.aiCommit',
+      'git.push',
+      'git.refresh',
       'panel:atelier.git:files',
       'panel:atelier.git:history',
       'panel:atelier.git:worktrees',
     ],
+  );
+  assert.deepEqual(
+    items.filter((item) => item.isSubView).map((item) => item.id),
+    ['panel:atelier.git:files', 'panel:atelier.git:history', 'panel:atelier.git:worktrees'],
   );
   assert.deepEqual(
     items.filter((item) => item.group === 'tools').map((item) => item.id),
@@ -261,5 +269,59 @@ test('formatScheduleRunMeta localizes exit code and quickActions.open shortcut p
       'quickActions.reason.taskPaused',
     ),
     { ok: false, reasonKey: 'quickActions.reason.taskPaused' },
+  );
+});
+
+test('matchPanelActionIntent enforces panel, project, handler registration, and readiness', () => {
+  const store = createWorkspaceStore();
+  store.dispatch(
+    actions.requestPanelIntent({
+      panelId: 'atelier.git',
+      action: 'pull',
+      projectId: 'repo-a',
+      sessionId: 'sess-1',
+    }),
+  );
+  const intent = store.getState().workspace.panelIntent;
+  assert.ok(intent);
+
+  assert.deepEqual(
+    matchPanelActionIntent(intent, {
+      panelId: 'atelier.git',
+      projectId: 'repo-a',
+      ready: true,
+      registeredActions: ['refresh'],
+    }),
+    { kind: 'ignore' },
+  );
+
+  assert.deepEqual(
+    matchPanelActionIntent(intent, {
+      panelId: 'atelier.git',
+      projectId: 'repo-b',
+      ready: true,
+      registeredActions: ['pull', 'push'],
+    }),
+    { kind: 'ignore' },
+  );
+
+  assert.deepEqual(
+    matchPanelActionIntent(intent, {
+      panelId: 'atelier.git',
+      projectId: 'repo-a',
+      ready: false,
+      registeredActions: ['pull', 'push'],
+    }),
+    { kind: 'wait' },
+  );
+
+  assert.deepEqual(
+    matchPanelActionIntent(intent, {
+      panelId: 'atelier.git',
+      projectId: 'repo-a',
+      ready: true,
+      registeredActions: ['pull', 'push'],
+    }),
+    { kind: 'run', action: 'pull', requestId: intent.requestId },
   );
 });

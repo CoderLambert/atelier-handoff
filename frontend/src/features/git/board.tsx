@@ -38,6 +38,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@components/ui/select';
+import { usePanelActionHandlers } from '@/app/quick-actions/panel-action-runtime';
 import { useUiTranslation } from '@/i18n';
 import { useGitOverview } from '@/use-query/git/use-git-overview';
 import { useGitRepoStatus } from '@/use-query/git/use-git-repo-status';
@@ -180,6 +181,14 @@ export function GitBoard({
   const handleRefreshAll = useCallback(() => {
     void refresh();
   }, [refresh]);
+
+  const { run: runBoardAction } = usePanelActionHandlers('atelier.git', {
+    projectId,
+    ready: !busy,
+    handlers: {
+      refresh: handleRefreshAll,
+    },
+  });
 
   if (overview.error instanceof ApiError && overview.error.code === 'GIT_NOT_REPOSITORY') {
     return (
@@ -370,6 +379,7 @@ export function GitBoard({
               </Select>
             ) : null}
             <GitSyncButton
+              projectId={projectId}
               cwd={tree?.path}
               status={repoStatus}
               onRefreshAll={handleRefreshAll}
@@ -382,7 +392,7 @@ export function GitBoard({
               disabled={busy || overview.isFetching}
               aria-label={t('board.refresh')}
               title={t('board.refresh')}
-              onClick={handleRefreshAll}
+              onClick={() => runBoardAction('refresh')}
             >
               <RefreshCw aria-hidden="true" />
             </Button>
