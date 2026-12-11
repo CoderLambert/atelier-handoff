@@ -10,6 +10,7 @@ import {
   advisorTrustKey,
   filterAdvisorItems,
   isAdvisorNativeConflict,
+  parseAdvisorChecklistItem,
   parseAdvisorSlashCommand,
   readTrustedAdvisorKeys,
   requiresProjectAdvisorTrust,
@@ -99,4 +100,18 @@ test('parseAdvisorSlashCommand matches leading /advisor with optional search que
   assert.equal(parseAdvisorSlashCommand('hello /advisor'), null);
   assert.equal(parseAdvisorSlashCommand('/advisor\nsecond line'), null);
   assert.equal(parseAdvisorSlashCommand('/plan'), null);
+});
+
+test('parseAdvisorChecklistItem strips leading bullets and extracts bracketed category tags', () => {
+  assert.deepEqual(parseAdvisorChecklistItem('• [信息层级] 主操作是否唯一突出'), {
+    tag: '信息层级',
+    text: '主操作是否唯一突出',
+  });
+  assert.deepEqual(parseAdvisorChecklistItem('- 【状态完备】边界字数是否优雅处理'), {
+    tag: '状态完备',
+    text: '边界字数是否优雅处理',
+  });
+  assert.deepEqual(parseAdvisorChecklistItem('• 普通检查项无标签'), {
+    text: '普通检查项无标签',
+  });
 });

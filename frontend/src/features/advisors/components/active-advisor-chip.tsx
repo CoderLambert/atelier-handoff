@@ -1,34 +1,39 @@
 /**
- * @file 渲染输入区顶部的已挂载专家顾问 Chip 与清单快捷预览。
- * @implementation 展示当前专家名称、只读或执行状态徽标及独立移除按钮，不影响已发出或排队中的消息。
- * @updated 2026-12-11T04:44:00-08:00
+ * @file 渲染输入区顶部的内嵌圆角专家顾问挂载条与宽版结构化清单弹窗。
+ * @implementation 展示当前专家名称、模式徽标、快捷清单预览、切换入口及移除按钮，不影响已发出或排队中的消息。
+ * @updated 2026-12-11T05:18:00-08:00
  */
-import { Eye, UserCheck, Wrench, X } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeftRight, ChevronDown, Eye, UserCheck, Wrench, X } from 'lucide-react';
 import type { AdvisorCatalogItem } from '@shared/advisors';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { useUiTranslation } from '@/i18n';
+import { AdvisorDetailSections } from './advisor-detail-content';
 
 export function ActiveAdvisorChip({
   advisor,
   onRemove,
+  onSwitch,
 }: {
   advisor: AdvisorCatalogItem;
   onRemove: () => void;
+  onSwitch?: () => void;
 }) {
   const { t } = useUiTranslation('chat');
+  const [checklistOpen, setChecklistOpen] = useState(false);
   const isAdvisory = advisor.mode === 'advisory';
 
   return (
-    <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-sidebar px-3 py-1.5">
+    <div className="mx-2.5 mt-2 flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-sidebar/80 px-3 py-1.5">
       <div className="flex min-w-0 items-center gap-2">
-        <div className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-xs font-medium text-foreground">
+        <div className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
           <UserCheck aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
-          <span className="truncate">{advisor.name}</span>
+          <span className="truncate font-semibold">{advisor.name}</span>
           <Badge
             variant={isAdvisory ? 'secondary' : 'default'}
-            className="gap-1 px-1.5 py-0 text-xs"
+            className="h-5 gap-1 rounded-md px-1.5 py-0 text-[11px] font-normal"
           >
             {isAdvisory ? (
               <Eye aria-hidden="true" className="size-3" />
@@ -38,7 +43,7 @@ export function ActiveAdvisorChip({
             <span>{isAdvisory ? t('advisors.modeAdvisory') : t('advisors.modeExecution')}</span>
           </Badge>
           {advisor.source !== 'builtin' ? (
-            <Badge variant="outline" className="px-1.5 py-0 text-xs">
+            <Badge variant="outline" className="h-5 rounded-md px-1.5 py-0 text-[11px]">
               {advisor.source === 'project'
                 ? t('advisors.sourceProject')
                 : t('advisors.sourceUser')}
@@ -46,57 +51,83 @@ export function ActiveAdvisorChip({
           ) : null}
         </div>
 
-        <Popover>
+        <Popover open={checklistOpen} onOpenChange={setChecklistOpen}>
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="shrink-0 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-              {t('advisors.viewChecklist')}
+              <span>{t('advisors.viewChecklist')}</span>
+              <ChevronDown aria-hidden="true" className="size-3" />
             </button>
           </PopoverTrigger>
-          <PopoverContent align="start" side="top" className="w-80 space-y-2.5 p-3.5 text-xs">
-            <div>
-              <div className="font-semibold text-foreground">{advisor.name}</div>
-              <div className="mt-0.5 text-muted-foreground">{advisor.summary}</div>
-            </div>
-            <div className="border-t border-border-subtle pt-2">
-              <div className="mb-1 font-medium text-foreground">{t('advisors.criticalRules')}</div>
-              <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
-                {advisor.sections.criticalRules.map((rule) => (
-                  <li key={rule}>{rule}</li>
-                ))}
-              </ul>
-            </div>
-            {advisor.sections.checklist.length ? (
-              <div className="border-t border-border-subtle pt-2">
-                <div className="mb-1 font-medium text-foreground">{t('advisors.checklist')}</div>
-                <ul className="space-y-1 text-muted-foreground">
-                  {advisor.sections.checklist.map((item) => (
-                    <li key={item}>• {item}</li>
-                  ))}
-                </ul>
+          <PopoverContent
+            align="start"
+            side="top"
+            sideOffset={10}
+            className="w-[min(520px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-popover p-0 shadow-(--ui-shadow-overlay)"
+          >
+            <div className="border-b border-border-subtle px-5 py-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-foreground">{advisor.name}</span>
+                    <Badge
+                      variant={isAdvisory ? 'secondary' : 'default'}
+                      className="rounded-md px-2 py-0.5 text-[11px] font-normal"
+                    >
+                      {isAdvisory
+                        ? t('advisors.modeAdvisoryDetail')
+                        : t('advisors.modeExecutionDetail')}
+                    </Badge>
+                    <span className="rounded-md bg-sidebar px-2 py-0.5 text-[11px] text-muted-foreground">
+                      {t('advisors.tokenEstimate', { count: advisor.estimatedTokens })}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                    {advisor.summary}
+                  </p>
+                </div>
+                {onSwitch ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setChecklistOpen(false);
+                      onSwitch();
+                    }}
+                    className="h-7 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs"
+                  >
+                    <ArrowLeftRight aria-hidden="true" className="size-3" />
+                    <span>{t('advisors.switchAdvisor')}</span>
+                  </Button>
+                ) : null}
               </div>
-            ) : null}
+            </div>
+            <div className="max-h-[360px] overflow-y-auto px-5 py-4">
+              <AdvisorDetailSections advisor={advisor} showMission={false} />
+            </div>
           </PopoverContent>
         </Popover>
-
-        <span className="hidden truncate text-xs text-muted-foreground sm:inline">
-          {t('advisors.nextTurnHint')}
-        </span>
       </div>
 
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label={t('advisors.remove')}
-        title={t('advisors.remove')}
-        onClick={onRemove}
-        className="size-6 shrink-0"
-      >
-        <X aria-hidden="true" className="size-3.5" />
-      </Button>
+      <div className="flex shrink-0 items-center gap-2">
+        <span className="hidden text-xs text-muted-foreground sm:inline">
+          {t('advisors.nextTurnHint')}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('advisors.remove')}
+          title={t('advisors.remove')}
+          onClick={onRemove}
+          className="size-6 shrink-0 rounded-full"
+        >
+          <X aria-hidden="true" className="size-3.5" />
+        </Button>
+      </div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 /**
- * @file 专家顾问前端纯逻辑模型（筛选、模式冲突判定与项目级执行专家哈希信任记录）。
+ * @file 专家顾问前端纯逻辑模型（筛选、斜杠解析、清单项解析与项目级执行专家哈希信任记录）。
  * @implementation 零组件依赖，便于单元测试直接验证过滤、安全门禁与本地持久化逻辑。
- * @updated 2026-12-11T04:43:00-08:00
+ * @updated 2026-12-11T05:17:00-08:00
  */
 import type { AdvisorCatalogItem } from '@shared/advisors';
 
@@ -76,4 +76,15 @@ export function parseAdvisorSlashCommand(text: string): { query: string } | null
   const match = text.trim().match(/^\/advisor(?:[ \t]+([^\n]*))?$/i);
   if (!match) return null;
   return { query: (match[1] ?? '').trim() };
+}
+
+export function parseAdvisorChecklistItem(raw: string): { tag?: string; text: string } {
+  const cleaned = raw.trim().replace(/^(?:[•·\-*]\s*)+/, '');
+  const tagMatch = cleaned.match(/^(?:\[([^\]]+)\]|【([^】]+)】)\s*(.+)$/);
+  if (tagMatch) {
+    const tag = (tagMatch[1] ?? tagMatch[2] ?? '').trim();
+    const text = (tagMatch[3] ?? '').trim();
+    if (tag && text) return { tag, text };
+  }
+  return { text: cleaned };
 }

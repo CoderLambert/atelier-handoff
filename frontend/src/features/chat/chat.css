@@ -1222,7 +1222,7 @@
 }
 
 .chat-composer .composer-command-launcher,
-.chat-composer .composer-toolbar-left > button {
+.chat-composer .composer-toolbar-left > button:not(.composer-advisor-trigger) {
   width: 30px;
   min-width: 30px;
   height: 30px;
@@ -1238,6 +1238,32 @@
     background-color var(--motion-feedback) ease,
     color var(--motion-feedback) ease,
     border-color var(--motion-feedback) ease;
+}
+
+.chat-composer .composer-toolbar-left > button.composer-advisor-trigger {
+  width: auto;
+  min-width: auto;
+  height: 30px;
+  min-height: 30px;
+  margin-inline-start: 2px;
+  padding-inline: 9px;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  box-shadow: none;
+  transition:
+    background-color var(--motion-feedback) ease,
+    color var(--motion-feedback) ease,
+    border-color var(--motion-feedback) ease;
+}
+
+.chat-composer .composer-toolbar-left > button.composer-advisor-trigger[data-active='true'] {
+  background: var(--ui-selected);
+  color: var(--ui-foreground);
 }
 
 .chat-composer .composer-command-launcher:hover:not(:disabled),

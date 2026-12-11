@@ -69,7 +69,11 @@ export function useComposerAdvisorSlot({
       <AdvisorConflictBanner onSwitchControlled={onSwitchControlled} onRemove={advisor.remove} />
     ) : null,
     chip: advisor.selected ? (
-      <ActiveAdvisorChip advisor={advisor.selected} onRemove={advisor.remove} />
+      <ActiveAdvisorChip
+        advisor={advisor.selected}
+        onRemove={advisor.remove}
+        onSwitch={() => setPickerOpen(true)}
+      />
     ) : null,
     trigger: (
       <>

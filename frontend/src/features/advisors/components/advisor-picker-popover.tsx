@@ -1,7 +1,7 @@
 /**
- * @file 底部工具栏「顾问」触发按钮与快速选择器 Popover。
- * @implementation 支持受控开关、初始搜索词（如 /advisor 唤起）、关键词与领域过滤、键盘上下选择与回车确认、异常文件折叠提示。
- * @updated 2026-12-11T05:07:00-08:00
+ * @file 底部工具栏「顾问」触发按钮与宽版主从双栏选择器 Popover。
+ * @implementation 支持受控开关、/advisor 唤起、搜索与领域筛选、键盘导航、右侧实时详情预览与异常文件折叠提示。
+ * @updated 2026-12-11T05:18:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Eye, Search, UserCheck, Wrench } from 'lucide-react';
@@ -12,6 +12,7 @@ import { Input } from '@components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { useUiTranslation } from '@/i18n';
 import { filterAdvisorItems } from '../advisor-ui-model';
+import { AdvisorDetailSections, AdvisorDomainIcon } from './advisor-detail-content';
 
 export function AdvisorPickerTrigger({
   catalog,
@@ -56,10 +57,13 @@ export function AdvisorPickerTrigger({
   );
   const isEnglish = locale === 'en';
   const clampedIndex = items.length > 0 ? Math.min(activeIndex, items.length - 1) : -1;
+  const previewItem = clampedIndex >= 0 ? items[clampedIndex] : undefined;
 
   useEffect(() => {
-    setActiveIndex(0);
-  }, [query, domain, open]);
+    if (!open) return;
+    const selectedIdx = selectedId ? items.findIndex((item) => item.id === selectedId) : -1;
+    setActiveIndex(selectedIdx >= 0 ? selectedIdx : 0);
+  }, [query, domain, open, selectedId, items]);
 
   useEffect(() => {
     if (!open) return;
@@ -67,6 +71,11 @@ export function AdvisorPickerTrigger({
     const frame = requestAnimationFrame(() => searchInputRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [open, initialQuery]);
+
+  function commitSelection(target: AdvisorCatalogItem) {
+    onSelect(target);
+    setOpen(false);
+  }
 
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Escape') {
@@ -80,41 +89,49 @@ export function AdvisorPickerTrigger({
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       setActiveIndex((prev) => (prev - 1 + items.length) % items.length);
-    } else if (event.key === 'Enter' && clampedIndex >= 0) {
+    } else if (event.key === 'Enter' && previewItem) {
       event.preventDefault();
-      const target = items[clampedIndex];
-      if (target) {
-        onSelect(target);
-        setOpen(false);
-      }
+      commitSelection(previewItem);
     }
   }
+
+  const triggerTooltip = open
+    ? undefined
+    : disabled && disabledReason
+      ? disabledReason
+      : t('advisors.triggerTooltip');
 
   return (
     <Popover open={open && !disabled} onOpenChange={(next) => !disabled && setOpen(next)}>
       <PopoverTrigger asChild>
         <Button
           type="button"
-          variant={selectedId ? 'secondary' : 'ghost'}
+          variant="ghost"
           size="sm"
           disabled={disabled}
-          title={disabled && disabledReason ? disabledReason : t('advisors.triggerTooltip')}
+          title={triggerTooltip}
           aria-label={t('advisors.triggerLabel')}
-          className="h-8 gap-1.5 px-2.5 text-xs font-medium"
+          data-active={selectedId || open ? 'true' : undefined}
+          className="composer-advisor-trigger"
         >
-          <UserCheck aria-hidden="true" className="size-3.5" />
+          <UserCheck aria-hidden="true" className="size-3.5 shrink-0" />
           <span>{t('advisors.triggerLabel')}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-[420px] max-w-[calc(100vw-2rem)] p-0">
+      <PopoverContent
+        align="start"
+        side="top"
+        sideOffset={10}
+        className="w-[min(680px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-popover p-0 shadow-(--ui-shadow-overlay)"
+      >
         {workspaceFree ? (
-          <div className="border-b border-border-subtle bg-sidebar px-3 py-1.5 text-xs text-muted-foreground">
+          <div className="border-b border-border-subtle bg-sidebar px-4 py-1.5 text-xs text-muted-foreground">
             {t('advisors.workspaceFreeHint')}
           </div>
         ) : null}
 
-        <div className="flex items-center gap-2 border-b border-border-subtle px-3 py-2">
-          <Search aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+        <div className="flex items-center gap-2.5 border-b border-border-subtle px-4 py-2.5">
+          <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <Input
             ref={searchInputRef}
             value={query}
@@ -122,18 +139,21 @@ export function AdvisorPickerTrigger({
             onKeyDown={handleSearchKeyDown}
             placeholder={t('advisors.searchPlaceholder')}
             aria-label={t('advisors.searchPlaceholder')}
-            className="h-7 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0"
+            className="h-7 border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
           />
+          <kbd className="hidden shrink-0 rounded-md border border-border-subtle bg-sidebar px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-block">
+            {t('advisors.escHint')}
+          </kbd>
         </div>
 
-        <div className="flex items-center gap-1 overflow-x-auto border-b border-border-subtle px-2.5 py-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border-subtle px-3.5 py-2">
           <button
             type="button"
             onClick={() => setDomain('all')}
-            className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors ${
+            className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
               domain === 'all'
                 ? 'bg-selected text-foreground'
-                : 'text-muted-foreground hover:bg-accent'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             }`}
           >
             {t('advisors.domainAll')}
@@ -143,10 +163,10 @@ export function AdvisorPickerTrigger({
               key={entry.id}
               type="button"
               onClick={() => setDomain(entry.id)}
-              className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors ${
+              className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 domain === entry.id
                   ? 'bg-selected text-foreground'
-                  : 'text-muted-foreground hover:bg-accent'
+                  : 'text-muted-foreground hover:bg-accent hover:text-foreground'
               }`}
             >
               {isEnglish ? entry.labelEn : entry.label}
@@ -154,96 +174,146 @@ export function AdvisorPickerTrigger({
           ))}
         </div>
 
-        <div className="max-h-72 overflow-y-auto p-1.5" role="listbox">
-          {isPending ? (
-            <div className="py-6 text-center text-xs text-muted-foreground">
-              {t('advisors.loading')}
-            </div>
-          ) : isError ? (
-            <div className="space-y-2 py-6 text-center text-xs text-muted-foreground">
-              <div>{t('advisors.loadFailed')}</div>
-              <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-                {t('advisors.retry')}
+        {isPending ? (
+          <div className="flex h-[320px] items-center justify-center text-xs text-muted-foreground">
+            {t('advisors.loading')}
+          </div>
+        ) : isError ? (
+          <div className="flex h-[320px] flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+            <div>{t('advisors.loadFailed')}</div>
+            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+              {t('advisors.retry')}
+            </Button>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="flex h-[320px] flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+            <div>{t('advisors.empty')}</div>
+            {query || domain !== 'all' ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setQuery('');
+                  setDomain('all');
+                }}
+              >
+                {t('advisors.clearFilter')}
               </Button>
-            </div>
-          ) : items.length === 0 ? (
-            <div className="space-y-2 py-6 text-center text-xs text-muted-foreground">
-              <div>{t('advisors.empty')}</div>
-              {query || domain !== 'all' ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setQuery('');
-                    setDomain('all');
-                  }}
-                >
-                  {t('advisors.clearFilter')}
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <div className="space-y-0.5">
-              {items.map((item, index) => {
-                const isSelected = item.id === selectedId;
-                const isActive = index === clampedIndex;
-                const isAdvisory = item.mode === 'advisory';
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    onMouseEnter={() => setActiveIndex(index)}
-                    onClick={() => {
-                      onSelect(item);
-                      setOpen(false);
-                    }}
-                    className={`flex w-full items-start justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors ${
-                      isSelected ? 'bg-selected' : isActive ? 'bg-accent' : 'hover:bg-accent'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-medium text-foreground">{item.name}</span>
-                        <Badge
-                          variant={isAdvisory ? 'secondary' : 'default'}
-                          className="gap-1 px-1.5 py-0 text-xs"
-                        >
-                          {isAdvisory ? (
-                            <Eye aria-hidden="true" className="size-3" />
-                          ) : (
-                            <Wrench aria-hidden="true" className="size-3" />
-                          )}
-                          <span>
-                            {isAdvisory ? t('advisors.modeAdvisory') : t('advisors.modeExecution')}
+            ) : null}
+          </div>
+        ) : (
+          <div className="grid max-h-[380px] min-h-[320px] grid-cols-1 md:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)]">
+            <div className="overflow-y-auto p-2" role="listbox">
+              <div className="space-y-1">
+                {items.map((item, index) => {
+                  const isSelected = item.id === selectedId;
+                  const isActive = index === clampedIndex;
+                  const isAdvisory = item.mode === 'advisory';
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onClick={() => commitSelection(item)}
+                      className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition-colors ${
+                        isActive ? 'bg-selected' : 'hover:bg-accent/70'
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-border-subtle ${
+                          isActive ? 'bg-card text-foreground' : 'bg-sidebar text-muted-foreground'
+                        }`}
+                      >
+                        <AdvisorDomainIcon domain={item.domain} className="size-3.5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-sm font-medium text-foreground">
+                            {item.name}
                           </span>
-                        </Badge>
-                        {item.source !== 'builtin' ? (
-                          <Badge variant="outline" className="px-1.5 py-0 text-xs">
-                            {item.source === 'project'
-                              ? t('advisors.sourceProject')
-                              : t('advisors.sourceUser')}
+                          <Badge
+                            variant={isAdvisory ? 'secondary' : 'default'}
+                            className="h-4.5 gap-1 rounded-md px-1.5 py-0 text-[11px] font-normal"
+                          >
+                            {isAdvisory ? (
+                              <Eye aria-hidden="true" className="size-2.5" />
+                            ) : (
+                              <Wrench aria-hidden="true" className="size-2.5" />
+                            )}
+                            <span>
+                              {isAdvisory
+                                ? t('advisors.modeAdvisory')
+                                : t('advisors.modeExecution')}
+                            </span>
                           </Badge>
-                        ) : null}
+                          {item.source !== 'builtin' ? (
+                            <Badge
+                              variant="outline"
+                              className="h-4.5 rounded-md px-1.5 py-0 text-[11px]"
+                            >
+                              {item.source === 'project'
+                                ? t('advisors.sourceProject')
+                                : t('advisors.sourceUser')}
+                            </Badge>
+                          ) : null}
+                        </div>
+                        <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                          {item.summary}
+                        </div>
                       </div>
-                      <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {item.summary}
-                      </div>
-                    </div>
-                    {isSelected ? (
-                      <Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary" />
-                    ) : null}
-                  </button>
-                );
-              })}
+                      {isSelected ? (
+                        <Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary" />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          )}
-        </div>
+
+            {previewItem ? (
+              <div className="hidden flex-col border-l border-border-subtle bg-sidebar/40 md:flex">
+                <div className="flex-1 overflow-y-auto px-4 py-3.5">
+                  <div className="mb-3">
+                    <div className="text-sm font-semibold text-foreground">{previewItem.name}</div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant={previewItem.mode === 'advisory' ? 'secondary' : 'default'}
+                        className="rounded-md px-2 py-0.5 text-[11px] font-normal"
+                      >
+                        {previewItem.mode === 'advisory'
+                          ? t('advisors.modeAdvisoryDetail')
+                          : t('advisors.modeExecutionDetail')}
+                      </Badge>
+                      <span className="rounded-md bg-sidebar px-2 py-0.5 text-[11px] text-muted-foreground">
+                        {t('advisors.tokenEstimate', { count: previewItem.estimatedTokens })}
+                      </span>
+                    </div>
+                  </div>
+                  <AdvisorDetailSections advisor={previewItem} compact />
+                </div>
+                <div className="flex items-center justify-end border-t border-border-subtle px-4 py-2.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={previewItem.id === selectedId ? 'secondary' : 'default'}
+                    onClick={() => commitSelection(previewItem)}
+                    className="h-7.5 rounded-lg px-3 text-xs"
+                  >
+                    {previewItem.id === selectedId
+                      ? t('advisors.attachedAction')
+                      : t('advisors.attachAction')}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
 
         {catalog?.issues.length ? (
-          <div className="border-t border-border-subtle bg-sidebar px-3 py-2 text-xs">
+          <div className="border-t border-border-subtle bg-sidebar px-4 py-2 text-xs">
             <button
               type="button"
               onClick={() => setIssuesOpen((prev) => !prev)}
