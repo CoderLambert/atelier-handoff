@@ -26,7 +26,7 @@ export function ActiveAdvisorChip({
   const isAdvisory = advisor.mode === 'advisory';
 
   return (
-    <div className="mx-2.5 mt-2 flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-sidebar/80 px-3 py-1.5">
+    <div className="-mt-1 mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-sidebar/80 px-3 py-1.5">
       <div className="flex min-w-0 items-center gap-2">
         <div className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
           <UserCheck aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
@@ -95,7 +95,7 @@ export function ActiveAdvisorChip({
                     size="sm"
                     onClick={() => {
                       setChecklistOpen(false);
-                      onSwitch();
+                      requestAnimationFrame(() => onSwitch());
                     }}
                     className="h-7 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs"
                   >

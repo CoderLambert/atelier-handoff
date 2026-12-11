@@ -50,6 +50,7 @@ export function AdvisorPickerTrigger({
   const [activeIndex, setActiveIndex] = useState(0);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const listboxRef = useRef<HTMLDivElement>(null);
 
   const items = useMemo(
     () => filterAdvisorItems(catalog?.items ?? [], query, domain),
@@ -71,6 +72,14 @@ export function AdvisorPickerTrigger({
     const frame = requestAnimationFrame(() => searchInputRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [open, initialQuery]);
+
+  useEffect(() => {
+    if (!open || clampedIndex < 0) return;
+    const activeEl = listboxRef.current?.querySelector<HTMLElement>(
+      `[data-advisor-index="${clampedIndex}"]`,
+    );
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [open, clampedIndex]);
 
   function commitSelection(target: AdvisorCatalogItem) {
     onSelect(target);
@@ -122,7 +131,7 @@ export function AdvisorPickerTrigger({
         align="start"
         side="top"
         sideOffset={10}
-        className="w-[min(680px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-popover p-0 shadow-(--ui-shadow-overlay)"
+        className="flex w-[min(680px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-popover p-0 shadow-(--ui-shadow-overlay)"
       >
         {workspaceFree ? (
           <div className="border-b border-border-subtle bg-sidebar px-4 py-1.5 text-xs text-muted-foreground">
@@ -203,8 +212,8 @@ export function AdvisorPickerTrigger({
             ) : null}
           </div>
         ) : (
-          <div className="grid max-h-[380px] min-h-[320px] grid-cols-1 md:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)]">
-            <div className="overflow-y-auto p-2" role="listbox">
+          <div className="grid h-[360px] min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)]">
+            <div ref={listboxRef} className="min-h-0 overflow-y-auto p-2" role="listbox">
               <div className="space-y-1">
                 {items.map((item, index) => {
                   const isSelected = item.id === selectedId;
@@ -215,6 +224,7 @@ export function AdvisorPickerTrigger({
                       key={item.id}
                       type="button"
                       role="option"
+                      data-advisor-index={index}
                       aria-selected={isSelected}
                       onMouseEnter={() => setActiveIndex(index)}
                       onClick={() => commitSelection(item)}
@@ -274,7 +284,7 @@ export function AdvisorPickerTrigger({
             </div>
 
             {previewItem ? (
-              <div className="hidden flex-col border-l border-border-subtle bg-sidebar/40 md:flex">
+              <div className="hidden min-h-0 flex-col border-l border-border-subtle bg-sidebar/40 md:flex">
                 <div className="flex-1 overflow-y-auto px-4 py-3.5">
                   <div className="mb-3">
                     <div className="text-sm font-semibold text-foreground">{previewItem.name}</div>
