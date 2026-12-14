@@ -1,7 +1,7 @@
 /**
  * @file 检查生产源码中的类型逃逸与未校验请求调用预算。
- * @implementation 解析 server、shared、desktop 与 frontend/src，统计非空断言、双重断言和 apiLegacy 调用，禁止 as never 并对照遗留预算拦截新增债务。
- * @updated 2026-12-14T00:00:00+08:00
+ * @implementation 解析 server、shared、desktop 与 frontend/src，统计非空断言、双重断言和 apiLegacy 调用，禁止 as never 并要求遗留预算随清理同步收紧。
+ * @updated 2026-12-14T18:45:00+08:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -108,11 +108,13 @@ function inventory(escapes: Record<string, SourceEscapes>): Budget {
 
 export function checkBudget(escapes: Record<string, SourceEscapes>, budget: Budget): string[] {
   const errors: string[] = [];
+  const kinds = Object.keys(budget) as Kind[];
+
   for (const [file, counts] of Object.entries(escapes)) {
     if (counts.asNever > 0) {
       errors.push(`${file}: "as never" is forbidden; narrow the value with a guard instead.`);
     }
-    for (const kind of Object.keys(budget) as Kind[]) {
+    for (const kind of kinds) {
       const actual = counts[kind];
       const allowed = budget[kind][file] ?? 0;
       if (actual > allowed) {
@@ -122,6 +124,18 @@ export function checkBudget(escapes: Record<string, SourceEscapes>, budget: Budg
       }
     }
   }
+
+  for (const kind of kinds) {
+    for (const [file, allowed] of Object.entries(budget[kind])) {
+      const actual = escapes[file]?.[kind] ?? 0;
+      if (actual < allowed) {
+        errors.push(
+          `${file}: ${kind} shrank from ${allowed} to ${actual}; tighten scripts/checks/type-safety-legacy.json (run with --inventory).`,
+        );
+      }
+    }
+  }
+
   return errors;
 }
 

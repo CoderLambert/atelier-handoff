@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台翻译、语言切换和错误展示。
  * @implementation 使用受控桌面接口或同源存储读取和保存界面语言，React 监听实际生效的语言。
- * @updated 2026-12-14T00:00:00+08:00
+ * @updated 2026-12-14T18:45:00+08:00
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -85,6 +85,11 @@ function isUiNamespace(value: string): value is UiNamespace {
 /**
  * Translate a key that only exists at runtime after validating it against the
  * single shared catalog, so callers never need `t(key as never)`.
+ *
+ * Limitations: supports flat catalog keys and `{{var}}` interpolation only (no
+ * i18next pluralization or `$t(...)` nesting). Because this reads `uiI18n`
+ * imperatively, React components calling it must still subscribe via
+ * `useUiTranslation(...)` (or depend on `locale`) to re-render on language change.
  */
 export function translateDynamic(
   namespace: UiNamespace,
