@@ -211,7 +211,7 @@
 
 ### T21 · 评估并适配官方内置 Tasks 依赖图（P2）
 
-- [ ] 待办（2026-12-06 记录）
+- [x] 已完成（2026-12-14，`576cc670`）：默认单代理继续保持 `CLAUDE_CODE_ENABLE_TASKS=0`（`TodoWrite` + `update_plan`）零额外开销；支持通过任务规划高级设置按需启用多子代理 Tasks DAG（`TaskCreate`/`TaskUpdate`/`TaskList`/`TaskGet`），并通过 `RunTaskGraph` 增量同步 `blockedBy`/`owner` 至 `Run.plan`。
 - 对应：F08。
 - 依赖：T18。
 - 背景与取舍：当前在 `server/infra/agent/agent.ts` 中显式设置 `CLAUDE_CODE_ENABLE_TASKS=0`，将 SDK 内置规划工具切回单工具整表替换的 `TodoWrite`，与工作台 `mcp__atelier__update_plan` 共用 `Run.plan`（`Array<{ content, status }>`，上限 30 项）及三档按需策略（`auto` / `on-request` / `off`），见 [工作台按需显示任务清单](decisions/2026-11-28-task-planning-settings.md)。该方案在常规单代理任务中能保持前后端强一致并减少状态回合开销，但在超大型多子代理并行编排场景下缺少官方 Tasks（`TaskCreate` / `TaskUpdate` / `TaskList` / `TaskGet`）的 DAG 前置依赖（`blockedBy` / `blocks`）与跨子代理任务认领能力。
