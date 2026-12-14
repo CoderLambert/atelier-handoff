@@ -1,7 +1,7 @@
 /**
  * @file 为服务端候选变更单元生成可编辑的有序提交分组。
- * @implementation 将限长候选与补充要求分批交给配置网关，校验单元 ID，并在每批通过验证后记录恢复点。
- * @updated 2026-11-30T08:48:00-06:00
+ * @implementation 将限长候选与补充要求分批通过流式 SSE 与空闲超时交给配置网关，校验单元 ID，并在每批通过验证后记录恢复点。
+ * @updated 2026-12-14T15:20:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -19,6 +19,7 @@ import {
 } from '#shared/types.js';
 import {
   buildAnthropicMessagesBody,
+  createIdleAbort,
   defaultLlmClient,
   LlmError,
   type LlmRequest,
@@ -44,6 +45,7 @@ export const commitPlanLimits = Object.freeze({
   maxResponseBytes: 192 * 1024,
   timeoutMs: 30_000,
   maxTimeoutMs: 120_000,
+  totalTimeoutMs: 300_000,
 });
 
 const unitId = z
@@ -128,8 +130,10 @@ export interface CommitPlanCheckpoint {
   finalPlan?: CommitPlan;
 }
 export interface CommitPlanOptions {
-  /** Independent deadline for each batch and the final merge, including response reading. */
+  /** Independent idle timeout for each batch and the final merge, reset on each streamed chunk. */
   timeoutMs?: number;
+  /** Optional hard total-duration cap per batch/merge request. */
+  totalTimeoutMs?: number;
   instruction?: string;
   checkpoint?: CommitPlanCheckpoint;
   onStart?: (coverage: CommitPlanCoverage) => void;
@@ -141,6 +145,7 @@ type PlanResponse =
 const unitsSchema = z.array(commitPlanUnitSchema).max(commitPlanLimits.maxUnits);
 const optionsSchema = z.strictObject({
   timeoutMs: z.number().int().positive().max(commitPlanLimits.maxTimeoutMs).optional(),
+  totalTimeoutMs: z.number().int().positive().max(commitPlanLimits.totalTimeoutMs).optional(),
 });
 const gatewaySchema = z.object({
   gateway: z.string().min(1).max(4096),
@@ -350,7 +355,10 @@ export async function suggestCommitPlan(
   const input = unitsSchema.safeParse(units);
   if (!input.success)
     return manual(exceedsSchemaLimit(input.error) ? 'input-too-large' : 'invalid-input');
-  const settings = optionsSchema.safeParse({ timeoutMs: options.timeoutMs });
+  const settings = optionsSchema.safeParse({
+    timeoutMs: options.timeoutMs,
+    totalTimeoutMs: options.totalTimeoutMs,
+  });
   if (!settings.success || !uiLocaleSchema.safeParse(locale).success)
     return manual('invalid-input');
   const knownIds = new Set(input.data.map((unit) => unit.id));
@@ -429,18 +437,31 @@ export async function suggestCommitPlan(
     spec: CommitPlanRequestSpec,
     ids: ReadonlySet<string>,
   ): Promise<PlanResponse> => {
-    const timeout = AbortSignal.timeout(settings.data.timeoutMs ?? commitPlanLimits.timeoutMs);
-    const cancellation = AbortSignal.any([signal, timeout]);
+    const idleTimeoutMs = settings.data.timeoutMs ?? commitPlanLimits.timeoutMs;
+    const totalTimeoutMs =
+      settings.data.totalTimeoutMs ?? Math.max(commitPlanLimits.totalTimeoutMs, idleTimeoutMs);
+    const idle = createIdleAbort({
+      idleTimeoutMs,
+      totalTimeoutMs,
+      parentSignal: signal,
+    });
     try {
-      cancellation.throwIfAborted();
-      const result = await requestCommitModelJson({ ...spec, signal: cancellation });
-      cancellation.throwIfAborted();
+      idle.signal.throwIfAborted();
+      const result = await requestCommitModelJson({
+        ...spec,
+        stream: true,
+        onActivity: () => idle.noteActivity(),
+        signal: idle.signal,
+      });
+      idle.signal.throwIfAborted();
       return result.status === 'json' ? validatePlan(result.value, ids) : result;
     } catch {
       return {
         status: 'manual',
-        reason: signal.aborted ? 'cancelled' : timeout.aborted ? 'timeout' : 'network',
+        reason: signal.aborted ? 'cancelled' : idle.firedReason !== null ? 'timeout' : 'network',
       };
+    } finally {
+      idle.close();
     }
   };
   for (const batch of batches.slice(plans.length)) {
