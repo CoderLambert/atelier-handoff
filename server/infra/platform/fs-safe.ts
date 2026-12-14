@@ -6,6 +6,7 @@
 import { accessSync, chmodSync, constants, openSync, statSync } from 'node:fs';
 import { chmod, lstat, open, rename, rm, rmdir, type FileHandle } from 'node:fs/promises';
 import { extname } from 'node:path';
+import { isErrnoException } from '#shared/errors.js';
 
 const DEFAULT_RETRY_DELAYS_MS = [30, 80, 200, 500] as const;
 const WINDOWS_RETRYABLE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
@@ -94,7 +95,7 @@ function delay(ms: number): Promise<void> {
 }
 
 function isWindowsLockError(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  const code = isErrnoException(error) ? error.code : undefined;
   return typeof code === 'string' && WINDOWS_RETRYABLE_CODES.has(code);
 }
 

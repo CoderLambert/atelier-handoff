@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { Extension } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { invalidateSkillCatalogs, skillInheritanceKeys } from '@/use-query/skill-inheritance/keys';
 import { endpoint, extensionKeys, type ExtensionScope } from './keys';
 import { invalidateExtensionPickers } from './picker-cache';
@@ -54,7 +54,7 @@ export function extensionMutationOptions<T = ItemResponse>(
     mutationKey: extensionKeys.mutations(scope),
     scope: extensionMutationScope(scope),
     mutationFn: (operation: ExtensionOperation) =>
-      api<T>(endpoint(scope, operation.suffix), {
+      apiLegacy<T>(endpoint(scope, operation.suffix), {
         method: operation.method,
         body: operation.body,
       }),

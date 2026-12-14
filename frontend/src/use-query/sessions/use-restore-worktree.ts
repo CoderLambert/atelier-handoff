@@ -4,7 +4,7 @@
  * @updated 2026-11-30T15:10:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import type { GitRestoreRequest, GitSessionWorkspace } from '@shared/git/git-workbench';
 import type { Session } from '@shared/types';
 import { gitKeys } from '../git/keys';
@@ -13,7 +13,7 @@ export function useRestoreWorktree(sessionId: string, projectId: string | null) 
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: GitRestoreRequest) =>
-      api<{ session: Session; workspace: GitSessionWorkspace }>(
+      apiLegacy<{ session: Session; workspace: GitSessionWorkspace }>(
         '/api/sessions/' + encodeURIComponent(sessionId) + '/worktree/restore',
         { method: 'POST', body: { ...body, ...(projectId ? { projectId } : {}) } },
       ),

@@ -4,14 +4,15 @@
  * @updated 2026-12-07T07:26:00-06:00
  */
 import { queryOptions, useQuery } from '@tanstack/react-query';
+import { ticketDetailResponseSchema } from '@shared/tickets/types';
 import { api } from '@/api/client';
 import { ticketDetailEndpoint, ticketKeys } from './keys';
-import type { TicketDetailResponse } from './use-tickets';
 
 export const ticketDetailQuery = (id: string) =>
   queryOptions({
     queryKey: ticketKeys.detail(id),
-    queryFn: ({ signal }) => api<TicketDetailResponse>(ticketDetailEndpoint(id), { signal }),
+    queryFn: ({ signal }) =>
+      api(ticketDetailEndpoint(id), { signal, schema: ticketDetailResponseSchema }),
   });
 
 export function useTicketDetail(id?: string) {

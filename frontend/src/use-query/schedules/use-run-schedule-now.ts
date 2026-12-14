@@ -4,7 +4,7 @@
  * @updated 2026-11-27T13:34:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ScheduledTaskRun } from '@shared/types';
+import { scheduledTaskRunResponseSchema } from '@shared/schedules';
 import { api } from '@/api/client';
 import { scheduleKeys, scheduleRunNowEndpoint } from './keys';
 
@@ -12,8 +12,9 @@ export function useRunScheduleNow() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const result = await api<{ run: ScheduledTaskRun }>(scheduleRunNowEndpoint(id), {
+      const result = await api(scheduleRunNowEndpoint(id), {
         method: 'POST',
+        schema: scheduledTaskRunResponseSchema,
       });
       return result.run;
     },

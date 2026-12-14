@@ -4,7 +4,7 @@
  * @updated 2026-11-30T00:32+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import {
   developmentCreate,
   type DevelopmentCreate,
@@ -19,7 +19,7 @@ export function useCreateSideChatWorktree(parentId: string, childId: string, pro
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: DevelopmentCreate) =>
-      api<{ session: Session; workspace: GitSessionWorkspace }>(
+      apiLegacy<{ session: Session; workspace: GitSessionWorkspace }>(
         `${sideChatUrl(parentId, childId)}/worktree`,
         {
           method: 'POST',

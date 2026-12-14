@@ -4,7 +4,7 @@
  * @updated 2026-11-30T02:49:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import type { PublicImportInput } from '@shared/extensions/public-extensions';
 import type { Extension } from '@shared/types';
 import { extensionMutationScope, invalidateScopedSkillCatalogs } from './use-extension-mutation';
@@ -17,7 +17,7 @@ export function useImportPublicExtension(scope: ExtensionScope) {
     mutationKey: extensionKeys.mutations(scope),
     scope: extensionMutationScope(scope),
     mutationFn: (body: PublicImportInput) =>
-      api<{ item: Extension; changed: boolean }>(endpoint(scope, 'public-import'), {
+      apiLegacy<{ item: Extension; changed: boolean }>(endpoint(scope, 'public-import'), {
         method: 'POST',
         body,
       }),

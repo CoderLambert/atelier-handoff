@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { taskPlanningSettingsSchema } from '@shared/run/task-planning';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { settingsKeys } from './keys';
 
 export function useTaskPlanning() {
@@ -13,7 +13,7 @@ export function useTaskPlanning() {
     queryKey: settingsKeys.taskPlanning,
     queryFn: async ({ signal }) =>
       taskPlanningSettingsSchema.parse(
-        await api<unknown>('/api/settings/task-planning', { signal }),
+        await apiLegacy<unknown>('/api/settings/task-planning', { signal }),
       ),
     retry: false,
     refetchOnWindowFocus: false,

@@ -5,7 +5,7 @@
  */
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 import { desktopBrowserAccessStateSchema } from '@shared/desktop/browser';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { browserKeys } from './keys';
 
 export const desktopBrowserAccessQuery = (projectId: string | undefined) =>
@@ -19,9 +19,12 @@ export const desktopBrowserAccessQuery = (projectId: string | undefined) =>
       ? skipToken
       : async ({ signal }) =>
           desktopBrowserAccessStateSchema.parse(
-            await api<unknown>(`/api/projects/${encodeURIComponent(projectId)}/desktop-browser`, {
-              signal,
-            }),
+            await apiLegacy<unknown>(
+              `/api/projects/${encodeURIComponent(projectId)}/desktop-browser`,
+              {
+                signal,
+              },
+            ),
           ),
   });
 

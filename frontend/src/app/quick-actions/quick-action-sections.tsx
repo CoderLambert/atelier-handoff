@@ -26,7 +26,7 @@ export interface QuickActionSectionProps {
   onTogglePin: (id: string) => void;
   onToggleConfirm: (id: string, currentValue: boolean) => void;
   onTogglePaused: () => void;
-  t: (key: string, params?: Record<string, unknown>) => string;
+  t: (key: string, params?: Record<string, string | number>) => string;
 }
 
 const GROUP_META: Record<QuickActionGroup, { titleKey: string; Icon: typeof GitBranch }> = {

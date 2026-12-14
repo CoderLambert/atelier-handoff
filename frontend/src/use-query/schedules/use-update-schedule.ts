@@ -4,7 +4,7 @@
  * @updated 2026-11-27T13:34:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ScheduledTask, UpdateScheduledTaskInput } from '@shared/types';
+import { scheduledTaskResponseSchema, type UpdateScheduledTaskInput } from '@shared/schedules';
 import { api } from '@/api/client';
 import { scheduleDetailEndpoint, scheduleKeys } from './keys';
 
@@ -12,9 +12,10 @@ export function useUpdateSchedule() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, patch }: { id: string; patch: UpdateScheduledTaskInput }) => {
-      const result = await api<{ task: ScheduledTask }>(scheduleDetailEndpoint(id), {
+      const result = await api(scheduleDetailEndpoint(id), {
         method: 'PATCH',
         body: patch,
+        schema: scheduledTaskResponseSchema,
       });
       return result.task;
     },

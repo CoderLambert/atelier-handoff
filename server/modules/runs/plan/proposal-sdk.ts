@@ -25,6 +25,7 @@ import { inside } from '#server/infra/attachments/files.js';
 import { findLatestCompletedForkAnchor, prepareSdkResume } from '#server/infra/agent/sdk-resume.js';
 import type { Store } from '#server/store.js';
 import type { ParseMcpInput } from '../mcp-tools/types.js';
+import { isErrnoException } from '#shared/errors.js';
 
 export const exitPlanTool = 'ExitPlanMode';
 export const draftTools = ['Write', 'Edit'];
@@ -257,7 +258,8 @@ export class PlanProposalSdk {
         ? `/proc/self/fd/${this.planDirectory.fd}/${file}`
         : join(plans, file);
     const existing = await lstat(existingPath).catch((error: unknown) => {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('规划草稿不可访问。');
+      if ((isErrnoException(error) ? error.code : undefined) !== 'ENOENT')
+        throw new Error('规划草稿不可访问。');
     });
     if (existing && (!existing.isFile() || existing.nlink !== 1 || existing.size > draftByteLimit))
       throw new Error('规划草稿不是有界的普通文件。');

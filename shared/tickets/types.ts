@@ -4,7 +4,7 @@
  * @updated 2026-12-07T06:53:00-06:00
  */
 import { z } from 'zod';
-import { type PermissionTier } from '../run/permission-tier.js';
+import { permissionTierSchema } from '../run/permission-tier.js';
 import { gitBranchName } from '../git/git-workbench.js';
 
 export const ticketStatuses = [
@@ -43,56 +43,72 @@ export const ticketSessionRoles = ['primary', 'retry'] as const;
 export const ticketSessionRoleSchema = z.enum(ticketSessionRoles);
 export type TicketSessionRole = z.infer<typeof ticketSessionRoleSchema>;
 
-export interface TicketSessionRef {
-  ticketId: string;
-  stageId: string;
-  sessionId: string;
-  projectId: string;
-  worktreeId: string | null;
-  role: TicketSessionRole;
-  createdAt: string;
-}
+export const ticketSessionRefSchema = z.object({
+  ticketId: z.string(),
+  stageId: z.string(),
+  sessionId: z.string(),
+  projectId: z.string(),
+  worktreeId: z.string().nullable(),
+  role: ticketSessionRoleSchema,
+  createdAt: z.string(),
+});
+export type TicketSessionRef = z.infer<typeof ticketSessionRefSchema>;
 
-export interface TicketStage {
-  id: string;
-  ticketId: string;
-  seq: number;
-  kind: TicketStageKind;
-  label: string;
-  status: TicketStageStatus;
-  permissionTier: PermissionTier;
-  summary: string | null;
-  feedback: string | null;
-  sessionId: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
+export const ticketStageSchema = z.object({
+  id: z.string(),
+  ticketId: z.string(),
+  seq: z.number(),
+  kind: ticketStageKindSchema,
+  label: z.string(),
+  status: ticketStageStatusSchema,
+  permissionTier: permissionTierSchema,
+  summary: z.string().nullable(),
+  feedback: z.string().nullable(),
+  sessionId: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type TicketStage = z.infer<typeof ticketStageSchema>;
 
-export interface Ticket {
-  id: string;
-  seq: number;
-  code: string;
-  title: string;
-  description: string;
-  projectId: string;
-  baseBranch: string;
-  branch: string;
-  useWorktree: boolean;
-  worktreeId: string | null;
-  worktreeCleaned: boolean;
-  status: TicketStatus;
-  attentionKind: TicketAttentionKind | null;
-  skipPlan: boolean;
-  sortOrder: number;
-  createdAt: string;
-  updatedAt: string;
-  archivedAt: string | null;
-}
+export const ticketSchema = z.object({
+  id: z.string(),
+  seq: z.number(),
+  code: z.string(),
+  title: z.string(),
+  description: z.string(),
+  projectId: z.string(),
+  baseBranch: z.string(),
+  branch: z.string(),
+  useWorktree: z.boolean(),
+  worktreeId: z.string().nullable(),
+  worktreeCleaned: z.boolean(),
+  status: ticketStatusSchema,
+  attentionKind: ticketAttentionKindSchema.nullable(),
+  skipPlan: z.boolean(),
+  sortOrder: z.number(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  archivedAt: z.string().nullable(),
+});
+export type Ticket = z.infer<typeof ticketSchema>;
 
-export interface TicketDetail extends Ticket {
-  stages: TicketStage[];
-  sessionRefs: TicketSessionRef[];
-}
+export const ticketDetailSchema = ticketSchema.extend({
+  stages: z.array(ticketStageSchema),
+  sessionRefs: z.array(ticketSessionRefSchema),
+});
+export type TicketDetail = z.infer<typeof ticketDetailSchema>;
+
+export const ticketListResponseSchema = z.object({
+  tickets: z.array(ticketDetailSchema),
+  needsAttentionCount: z.number(),
+});
+export type TicketListResponse = z.infer<typeof ticketListResponseSchema>;
+
+export const ticketDetailResponseSchema = z.object({
+  ticket: ticketDetailSchema,
+  needsAttentionCount: z.number(),
+});
+export type TicketDetailResponse = z.infer<typeof ticketDetailResponseSchema>;
 
 export const createTicketInputSchema = z.strictObject({
   title: z.string().trim().min(1).max(200),

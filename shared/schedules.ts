@@ -221,6 +221,28 @@ export const scheduledTaskRunSchema = z
   .strict();
 export type ScheduledTaskRun = z.infer<typeof scheduledTaskRunSchema>;
 
+export const scheduledTaskResponseSchema = z.object({ task: scheduledTaskSchema });
+export type ScheduledTaskResponse = z.infer<typeof scheduledTaskResponseSchema>;
+
+export const scheduledTaskListResponseSchema = z.object({ items: z.array(scheduledTaskSchema) });
+export type ScheduledTaskListResponse = z.infer<typeof scheduledTaskListResponseSchema>;
+
+export const scheduledTaskRunResponseSchema = z.object({ run: scheduledTaskRunSchema });
+export type ScheduledTaskRunResponse = z.infer<typeof scheduledTaskRunResponseSchema>;
+
+export const scheduledTaskRunListResponseSchema = z.object({
+  items: z.array(scheduledTaskRunSchema),
+});
+export type ScheduledTaskRunListResponse = z.infer<typeof scheduledTaskRunListResponseSchema>;
+
+export const scheduleTriggerTokenResponseSchema = z.object({
+  task: scheduledTaskSchema,
+  token: z.string(),
+});
+export type ScheduleTriggerTokenResponse = z.infer<typeof scheduleTriggerTokenResponseSchema>;
+
+export const scheduleDeleteResponseSchema = z.object({ deleted: z.literal(true) });
+
 export const createScheduledTaskInputSchema = z
   .object({
     projectId: z.string().min(1),
@@ -305,6 +327,9 @@ export const scriptDraftSchema = z
   })
   .strict();
 export type ScriptDraft = z.infer<typeof scriptDraftSchema>;
+
+export const scriptDraftResponseSchema = z.object({ draft: scriptDraftSchema });
+export type ScriptDraftResponse = z.infer<typeof scriptDraftResponseSchema>;
 
 export const SCHEDULE_TRIGGER_INPUT_MAX_LENGTH = 8_000;
 export const SCHEDULE_MAX_CHAIN_DEPTH = 3;

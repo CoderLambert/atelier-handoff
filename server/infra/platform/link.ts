@@ -5,13 +5,14 @@
  */
 import { constants } from 'node:fs';
 import { copyFile, cp, link, symlink } from 'node:fs/promises';
+import { isErrnoException } from '#shared/errors.js';
 
 export type LinkFallbackResult = 'symlink' | 'junction' | 'copy';
 
 const FALLBACK_ERROR_CODES = new Set(['EPERM', 'EXDEV', 'ENOTSUP', 'EACCES']);
 
 function isFallbackError(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  const code = isErrnoException(error) ? error.code : undefined;
   return typeof code === 'string' && FALLBACK_ERROR_CODES.has(code);
 }
 

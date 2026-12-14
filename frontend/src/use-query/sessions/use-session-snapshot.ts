@@ -4,7 +4,7 @@
  * @updated 2026-11-24T03:36:56+08:00
  */
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import type { Snapshot } from '@/api/types';
 import { activeStatuses } from '@shared/types';
 import { sessionKeys } from './keys';
@@ -14,7 +14,7 @@ export function sessionSnapshotOptions(sessionId?: string) {
     queryKey: sessionKeys.snapshot(sessionId),
     enabled: Boolean(sessionId),
     queryFn: ({ signal }) =>
-      api<Snapshot>('/api/sessions/' + encodeURIComponent(sessionId ?? ''), {
+      apiLegacy<Snapshot>('/api/sessions/' + encodeURIComponent(sessionId ?? ''), {
         signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
       }),
     refetchInterval: ({ state }) =>

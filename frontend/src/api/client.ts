@@ -1,8 +1,9 @@
 /**
  * @file 提供前端 JSON、原始文件上传和二进制读取传输。
- * @implementation 统一错误解码与取消，修改请求复用 CSRF 引导及令牌续期，文档原件保留 File/Blob 请求体。
- * @updated 2026-11-21T00:00:00+08:00
+ * @implementation 统一错误解码与取消，修改请求复用 CSRF 引导及令牌续期；JSON 响应可携带 Zod Schema 在边界一次解析。
+ * @updated 2026-12-14T00:00:00+08:00
  */
+import type { ZodType } from 'zod';
 import type { Bootstrap } from './types';
 
 export class ApiError extends Error {
@@ -20,6 +21,8 @@ type RequestOptions = {
   method?: string;
   signal?: AbortSignal;
 } & ({ body?: unknown; rawBody?: never } | { body?: never; rawBody: Blob });
+
+type SchemaRequestOptions<Result> = RequestOptions & { schema: ZodType<Result> };
 
 let token: string | undefined;
 let bootstrapRequest: Promise<Bootstrap> | undefined;
@@ -95,17 +98,37 @@ export function bootstrap(signal?: AbortSignal): Promise<Bootstrap> {
   return bootstrapRequest;
 }
 
-export async function api<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
-  if (!options.method || ['GET', 'HEAD'].includes(options.method))
-    return requestJson<T>(path, options);
+export function api<Result>(path: string, options: SchemaRequestOptions<Result>): Promise<Result>;
+export function api(path: string, options?: RequestOptions): Promise<unknown>;
+export async function api<Result>(
+  path: string,
+  options: RequestOptions & { schema?: ZodType<Result> } = {},
+): Promise<Result | unknown> {
+  const read = (csrf?: string) => requestJson(path, options, csrf).then((result) => parse(result));
+  const parse = (result: unknown): Result | unknown =>
+    options.schema ? options.schema.parse(result) : result;
+
+  if (!options.method || ['GET', 'HEAD'].includes(options.method)) return read();
   const current = token ?? (await bootstrap()).csrfToken;
   options.signal?.throwIfAborted();
   try {
-    return await requestJson<T>(path, options, current);
+    return await read(current);
   } catch (error) {
     if (!(error instanceof ApiError) || error.code !== 'TOKEN_REQUIRED') throw error;
     const nextToken = token && token !== current ? token : (await bootstrap()).csrfToken;
     options.signal?.throwIfAborted();
-    return requestJson<T>(path, options, nextToken);
+    return read(nextToken);
   }
+}
+
+/**
+ * Legacy typed read without response validation. Keep new calls on `api(path,
+ * { schema })`; every remaining call site is tracked in the response-boundary
+ * legacy allowlist until its aggregate contract has a schema.
+ */
+export async function apiLegacy<T = unknown>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  return (await api(path, options)) as T;
 }

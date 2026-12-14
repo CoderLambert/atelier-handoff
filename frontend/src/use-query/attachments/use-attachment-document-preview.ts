@@ -6,7 +6,7 @@
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import type { Attachment } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { attachmentKeys } from './keys';
 import { attachmentPreviewKind } from './use-attachment-content';
 
@@ -23,7 +23,7 @@ export function attachmentDocumentPreviewOptions(attachment: Attachment, open: b
     queryFn: readable
       ? async ({ signal }) =>
           documentPreview.parse(
-            await api<unknown>(
+            await apiLegacy<unknown>(
               `/api/sessions/${encodeURIComponent(attachment.sessionId)}/attachments/${encodeURIComponent(attachment.id)}/document-preview`,
               { signal },
             ),

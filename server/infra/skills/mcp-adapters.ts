@@ -206,6 +206,10 @@ function parseCodexMcpToml(raw: string): Record<string, Record<string, unknown>>
   return servers;
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function parseRawServerMap(rawText: string): Record<string, unknown> {
   const trimmed = rawText.replace(/^\uFEFF/, '').trim();
   if (!trimmed) return {};
@@ -218,20 +222,11 @@ function parseRawServerMap(rawText: string): Record<string, unknown> {
     } catch {
       throw new AppError('INVALID_INPUT', '配置格式无法解析，请检查 JSON / JSONC 语法。', 400);
     }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const root = parsed as Record<string, unknown>;
-    if (root.mcpServers && typeof root.mcpServers === 'object' && !Array.isArray(root.mcpServers)) {
-      return root.mcpServers as Record<string, unknown>;
-    }
-    if (root.mcp && typeof root.mcp === 'object' && !Array.isArray(root.mcp)) {
-      const mcpBlock = root.mcp as Record<string, unknown>;
-      if (
-        mcpBlock.servers &&
-        typeof mcpBlock.servers === 'object' &&
-        !Array.isArray(mcpBlock.servers)
-      ) {
-        return mcpBlock.servers as Record<string, unknown>;
-      }
+    if (!isPlainRecord(parsed)) return {};
+    const root = parsed;
+    if (isPlainRecord(root.mcpServers)) return root.mcpServers;
+    if (isPlainRecord(root.mcp)) {
+      if (isPlainRecord(root.mcp.servers)) return root.mcp.servers;
     }
     const values = Object.values(root);
     if (

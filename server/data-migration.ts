@@ -24,7 +24,7 @@ import { backup, DatabaseSync } from 'node:sqlite';
 import { acquireDataOwner } from './data-owner.js';
 import { LATEST_SCHEMA_VERSION, Store } from './store.js';
 import { fingerprint } from './infra/attachments/files.js';
-import { AppError } from '../shared/errors.js';
+import { AppError, isErrnoException } from '../shared/errors.js';
 import { WorktreeSnapshots } from './modules/git/worktree/snapshots.js';
 import { readCapturedBashLog } from './infra/tools/bash-log-capture.js';
 import { CommitJournal, type CommitJournalRecord } from './modules/git/commit-journal.js';
@@ -49,7 +49,7 @@ async function exists(path: string): Promise<boolean> {
     await lstat(path);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    if ((isErrnoException(error) ? error.code : undefined) === 'ENOENT') return false;
     throw error;
   }
 }

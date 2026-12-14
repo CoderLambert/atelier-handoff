@@ -10,7 +10,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
-import { AppError, now, type Run } from '#shared/types.js';
+import { AppError, isErrnoException, now, type Run } from '#shared/types.js';
 import { Store } from '#server/store.js';
 import { PermissionService } from './permissions.js';
 import { FileRecords } from '../attachments/artifacts.js';
@@ -707,7 +707,7 @@ export class AgentRunner implements Runner {
           }));
         this.store.event(run.id, session.id, 'sdk.error', {
           stage: connection ? 'stream' : 'startup',
-          code: (error as NodeJS.ErrnoException)?.code ?? null,
+          code: isErrnoException(error) ? (error.code ?? null) : null,
         });
       }
     } finally {

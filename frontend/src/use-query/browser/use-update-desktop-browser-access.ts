@@ -9,7 +9,7 @@ import {
   desktopBrowserAccessUpdateSchema,
   type DesktopBrowserAccessUpdate,
 } from '@shared/desktop/browser';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { browserKeys } from './keys';
 
 export type UpdateDesktopBrowserAccess = DesktopBrowserAccessUpdate & { projectId: string };
@@ -20,7 +20,7 @@ export async function updateDesktopBrowserAccess({
   revision,
 }: UpdateDesktopBrowserAccess) {
   return desktopBrowserAccessStateSchema.parse(
-    await api<unknown>(`/api/projects/${encodeURIComponent(projectId)}/desktop-browser`, {
+    await apiLegacy<unknown>(`/api/projects/${encodeURIComponent(projectId)}/desktop-browser`, {
       method: 'PATCH',
       body: desktopBrowserAccessUpdateSchema.parse({ enabled, revision }),
     }),

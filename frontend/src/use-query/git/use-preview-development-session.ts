@@ -5,12 +5,16 @@
  */
 import { useMutation } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import type { DevelopmentPreview, GitDevelopmentPreview } from '@shared/git/git-workbench';
+import { gitDevelopmentPreviewSchema, type DevelopmentPreview } from '@shared/git/git-workbench';
 import { gitUrl } from './keys';
 
 export function usePreviewDevelopmentSession(projectId: string) {
   return useMutation({
     mutationFn: (body: DevelopmentPreview) =>
-      api<GitDevelopmentPreview>(gitUrl(projectId) + '/preview', { method: 'POST', body }),
+      api(gitUrl(projectId) + '/preview', {
+        method: 'POST',
+        body,
+        schema: gitDevelopmentPreviewSchema,
+      }),
   });
 }

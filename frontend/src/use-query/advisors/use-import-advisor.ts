@@ -10,14 +10,14 @@ import {
   type AdvisorImportInput,
   type AdvisorImportResponse,
 } from '@shared/advisors';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { advisorKeys } from './keys';
 
 export function useImportAdvisor() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: AdvisorImportInput) =>
-      api<AdvisorImportResponse>('/api/advisors/import', {
+      apiLegacy<AdvisorImportResponse>('/api/advisors/import', {
         method: 'POST',
         body: input,
       }),

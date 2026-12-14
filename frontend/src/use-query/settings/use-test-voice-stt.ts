@@ -4,7 +4,7 @@
  * @updated 2026-12-02T23:56:00-06:00
  */
 import { useMutation } from '@tanstack/react-query';
-import type { VoiceSttConfig, VoiceSttTestResult } from '@shared/types';
+import { voiceSttTestResultSchema, type VoiceSttConfig } from '@shared/types';
 import { api } from '@/api/client';
 import { settingsKeys } from './keys';
 
@@ -18,6 +18,10 @@ export function useTestVoiceStt() {
     mutationKey: settingsKeys.testVoiceStt,
     retry: false,
     mutationFn: (payload: VoiceSttTestPayload) =>
-      api<VoiceSttTestResult>('/api/config/voice-stt-test', { method: 'POST', body: payload }),
+      api('/api/config/voice-stt-test', {
+        method: 'POST',
+        body: payload,
+        schema: voiceSttTestResultSchema,
+      }),
   });
 }

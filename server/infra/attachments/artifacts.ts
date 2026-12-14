@@ -45,6 +45,7 @@ import {
   deleteSessionOwnedFiles,
   isSessionFileUuid,
 } from '#server/modules/sessions/owned-files.js';
+import { isErrnoException } from '#shared/errors.js';
 
 const MAX_TEXT_ARTIFACT = 1024 * 1024;
 const MAX_PDF_ARTIFACT = 16 * 1024 * 1024;
@@ -117,7 +118,7 @@ async function readOutputFile(root: string, path: string, limit: number): Promis
     return buffer.subarray(0, size);
   } catch (error) {
     if (error instanceof AppError) throw error;
-    if (['ELOOP', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? ''))
+    if (['ELOOP', 'ENOTDIR'].includes((isErrnoException(error) ? error.code : undefined) ?? ''))
       throw new AppError('PATH_DENIED', '成果路径包含链接或非目录。', 403);
     throw new AppError('FILE_UNAVAILABLE', '成果文件不存在或不可访问。', 404);
   } finally {
@@ -266,7 +267,7 @@ export class FileRecords {
       });
       return attachment;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code === 'ENOSPC')
+      if ((isErrnoException(error) ? error.code : undefined) === 'ENOSPC')
         throw new AppError('ATTACHMENT_DISK_FULL', '磁盘空间不足，无法保存附件。', 507);
       throw error;
     } finally {

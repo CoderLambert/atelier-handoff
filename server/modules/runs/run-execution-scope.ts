@@ -124,7 +124,9 @@ export function resolveRunExecutionContext({
   );
   const manualLocalSkills = skills.filter(
     (skill) =>
-      Boolean(skill.manual && skill.local) && (skill.local!.source === 'workspace' || native),
+      skill.manual === true &&
+      skill.local !== undefined &&
+      (skill.local.source === 'workspace' || native),
   );
   const selectedSkills = (run.extensions ?? []).filter(({ kind }) => kind === 'skill');
   const installedSelections = selectedSkills.filter((skill) =>

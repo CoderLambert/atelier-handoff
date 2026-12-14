@@ -4,7 +4,7 @@
  * @updated 2026-11-30T02:49:00+08:00
  */
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import type { PublicEntry, PublicPreviewInput } from '@shared/extensions/public-extensions';
 import { endpoint, extensionKeys, type ExtensionScope } from './keys';
 
@@ -12,7 +12,7 @@ export function usePublicExtensionPreview(scope: ExtensionScope, input: PublicPr
   return useQuery({
     queryKey: extensionKeys.publicPreview(scope, input),
     queryFn: async ({ signal }) => {
-      const result = await api<{ items: PublicEntry[] }>(endpoint(scope, 'public-preview'), {
+      const result = await apiLegacy<{ items: PublicEntry[] }>(endpoint(scope, 'public-preview'), {
         method: 'POST',
         body: input,
         signal,

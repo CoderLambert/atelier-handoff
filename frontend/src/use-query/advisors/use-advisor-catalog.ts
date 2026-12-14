@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import type { AdvisorCatalogResponse } from '@shared/advisors';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { advisorKeys, type AdvisorCatalogQueryScope } from './keys';
 
 export function fetchAdvisorCatalog(scope: AdvisorCatalogQueryScope) {
@@ -14,7 +14,7 @@ export function fetchAdvisorCatalog(scope: AdvisorCatalogQueryScope) {
     : scope.projectId
       ? `projectId=${encodeURIComponent(scope.projectId)}`
       : '';
-  return api<AdvisorCatalogResponse>(`/api/advisors${query ? `?${query}` : ''}`);
+  return apiLegacy<AdvisorCatalogResponse>(`/api/advisors${query ? `?${query}` : ''}`);
 }
 
 export function useAdvisorCatalog(scope: AdvisorCatalogQueryScope, enabled = true) {

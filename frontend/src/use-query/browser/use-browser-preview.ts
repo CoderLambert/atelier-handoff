@@ -4,7 +4,7 @@
  * @updated 2026-11-20T02:00+08:00
  */
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 
 export interface BrowserFrame {
   title: string;
@@ -21,7 +21,7 @@ export function useBrowserPreview(projectId: string | undefined, showImage: bool
     queryFn: !projectId
       ? skipToken
       : ({ signal }) =>
-          api<{ frame: BrowserFrame | null }>(
+          apiLegacy<{ frame: BrowserFrame | null }>(
             `/api/projects/${encodeURIComponent(projectId)}/browser-preview${showImage ? '?frame=1' : ''}`,
             { method: 'POST', signal },
           ),

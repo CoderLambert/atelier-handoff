@@ -5,7 +5,10 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import type { UpdateWorktreeRootInput, WorktreeRootSettings } from '@shared/git/worktree-root';
+import {
+  worktreeRootSettingsSchema,
+  type UpdateWorktreeRootInput,
+} from '@shared/git/worktree-root';
 import { settingsKeys } from './keys';
 
 export function useUpdateWorktreeRoot() {
@@ -13,9 +16,10 @@ export function useUpdateWorktreeRoot() {
   return useMutation({
     mutationKey: [...settingsKeys.worktreeRoot, 'update'] as const,
     mutationFn: (input: UpdateWorktreeRootInput) =>
-      api<WorktreeRootSettings>('/api/settings/worktree-root', {
+      api('/api/settings/worktree-root', {
         method: 'PATCH',
         body: input,
+        schema: worktreeRootSettingsSchema,
       }),
     onSuccess: (next) => {
       queryClient.setQueryData(settingsKeys.worktreeRoot, next);

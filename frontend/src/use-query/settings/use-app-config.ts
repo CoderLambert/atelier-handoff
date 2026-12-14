@@ -4,14 +4,14 @@
  * @updated 2026-11-20T15:07:56+08:00
  */
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import type { ConfigInfo } from '@/api/types';
 import { settingsKeys } from './keys';
 
 export function useAppConfig() {
   return useQuery({
     queryKey: settingsKeys.config,
-    queryFn: ({ signal }) => api<ConfigInfo>('/api/config', { signal }),
+    queryFn: ({ signal }) => apiLegacy<ConfigInfo>('/api/config', { signal }),
     refetchOnWindowFocus: false,
     retry: false,
     gcTime: 0,

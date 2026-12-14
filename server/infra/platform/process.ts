@@ -4,6 +4,7 @@
  * @updated 2026-12-04T19:40:00+08:00
  */
 import { spawn } from 'node:child_process';
+import { isErrnoException } from '#shared/errors.js';
 
 export type ProcessSignal = 'SIGHUP' | 'SIGTERM' | 'SIGKILL';
 
@@ -27,7 +28,7 @@ export function isProcessAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    const code = isErrnoException(error) ? error.code : undefined;
     return code === 'EPERM';
   }
 }

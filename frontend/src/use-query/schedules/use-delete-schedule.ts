@@ -4,6 +4,7 @@
  * @updated 2026-11-27T13:34:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { scheduleDeleteResponseSchema } from '@shared/schedules';
 import { api } from '@/api/client';
 import { scheduleDetailEndpoint, scheduleKeys } from './keys';
 
@@ -11,7 +12,10 @@ export function useDeleteSchedule() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      await api<{ deleted: true }>(scheduleDetailEndpoint(id), { method: 'DELETE' });
+      await api(scheduleDetailEndpoint(id), {
+        method: 'DELETE',
+        schema: scheduleDeleteResponseSchema,
+      });
       return id;
     },
     onSuccess: () => {

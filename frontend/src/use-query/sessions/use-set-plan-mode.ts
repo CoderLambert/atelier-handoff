@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { PlanModeInput, SessionPlanMode } from '@shared/sessions/session-commands';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { sessionKeys } from './keys';
 
 export function useSetPlanMode(sessionId: string) {
@@ -13,7 +13,7 @@ export function useSetPlanMode(sessionId: string) {
   return useMutation({
     mutationKey: sessionKeys.planMode(sessionId),
     mutationFn: (body: PlanModeInput) =>
-      api<{ planMode: SessionPlanMode | null }>(
+      apiLegacy<{ planMode: SessionPlanMode | null }>(
         `/api/sessions/${encodeURIComponent(sessionId)}/commands/plan/mode`,
         {
           method: 'POST',

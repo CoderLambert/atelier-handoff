@@ -1,12 +1,12 @@
 /**
  * @file 装配工作台翻译、语言切换和错误展示。
  * @implementation 使用受控桌面接口或同源存储读取和保存界面语言，React 监听实际生效的语言。
- * @updated 2026-11-22T15:00:00+08:00
+ * @updated 2026-12-14T00:00:00+08:00
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { desktopUiLanguageClient, isDesktopUiLanguageAvailable } from '@/desktop-rpc/ui-language';
-import { createUiI18n, type UiNamespace } from '@shared/i18n';
+import { catalogs, createUiI18n, type UiNamespace } from '@shared/i18n';
 import {
   defaultUiLocale,
   resolveUiLocale,
@@ -65,6 +65,57 @@ export function useUiTranslation<Namespace extends UiNamespace>(namespace: Names
 
 export function getTranslator<Namespace extends UiNamespace>(namespace: Namespace) {
   return uiI18n.getFixedT(null, namespace);
+}
+
+type CatalogKey<Namespace extends UiNamespace> = Namespace extends UiNamespace
+  ? Extract<keyof (typeof catalogs)[Namespace], string>
+  : never;
+
+function isCatalogKey<Namespace extends UiNamespace>(
+  namespace: Namespace,
+  key: string,
+): key is CatalogKey<Namespace> {
+  return Object.hasOwn(catalogs[namespace], key);
+}
+
+function isUiNamespace(value: string): value is UiNamespace {
+  return Object.hasOwn(catalogs, value);
+}
+
+/**
+ * Translate a key that only exists at runtime after validating it against the
+ * single shared catalog, so callers never need `t(key as never)`.
+ */
+export function translateDynamic(
+  namespace: UiNamespace,
+  key: string,
+  params?: Record<string, string | number>,
+): string {
+  if (!isCatalogKey(namespace, key)) return key;
+  // i18next's typed `t()` cannot accept a union of runtime-resolved keys, so
+  // read the validated catalog entry and run it through the same interpolator.
+  const locale = getUiLocale();
+  const raw: unknown =
+    uiI18n.getResource(locale, namespace, key) ??
+    uiI18n.getResource(defaultUiLocale, namespace, key);
+  if (typeof raw !== 'string') return key;
+  if (!params) return raw;
+  return uiI18n.services.interpolator.interpolate(
+    raw,
+    params,
+    locale,
+    uiI18n.options.interpolation ?? {},
+  );
+}
+
+/** Translate a namespaced message key such as `git:action.pull`. */
+export function translateUiMessage(key: string, params?: Record<string, string | number>): string {
+  const separator = key.indexOf(':');
+  if (separator < 0) return translateDynamic('common', key, params);
+  const namespace = key.slice(0, separator);
+  const messageKey = key.slice(separator + 1);
+  if (!isUiNamespace(namespace) || messageKey.length === 0) return key;
+  return translateDynamic(namespace, messageKey, params);
 }
 
 export function useUiLanguage() {

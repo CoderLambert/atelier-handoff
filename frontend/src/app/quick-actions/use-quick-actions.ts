@@ -8,7 +8,7 @@ import { Bot, Play } from 'lucide-react';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import { isHighRiskScheduleScript } from '@shared/schedules';
 import type { Project, RunStatus } from '@shared/types';
-import { uiI18n, useUiTranslation } from '@/i18n';
+import { translateUiMessage, useUiTranslation } from '@/i18n';
 import { useGitRepoStatus } from '@/use-query/git/use-git-repo-status';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
@@ -105,7 +105,7 @@ export function useQuickActions({
 
   const staticActions = useMemo(
     () =>
-      deriveStaticQuickActions((key) => String(uiI18n.t(key as never))).map((item) => {
+      deriveStaticQuickActions((key) => translateUiMessage(key)).map((item) => {
         const override = confirmOverrides[item.id];
         const badge =
           item.id === 'git.pull' && gitBehind > 0

@@ -5,12 +5,12 @@
  */
 import { useMutation } from '@tanstack/react-query';
 import type { GithubAdvisorPreviewInput, GithubAdvisorPreviewResponse } from '@shared/advisors';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 
 export function usePreviewGithubAdvisor() {
   return useMutation({
     mutationFn: (input: GithubAdvisorPreviewInput) =>
-      api<GithubAdvisorPreviewResponse>('/api/advisors/github/preview', {
+      apiLegacy<GithubAdvisorPreviewResponse>('/api/advisors/github/preview', {
         method: 'POST',
         body: input,
       }),

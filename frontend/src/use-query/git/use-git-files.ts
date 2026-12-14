@@ -5,14 +5,18 @@
  */
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import type { GitFileStatus } from '@shared/git/git-workbench';
+import { gitFileStatusSchema } from '@shared/git/git-workbench';
 import { gitKeys, gitTreeUrl } from './keys';
 
 export function useGitFiles(projectId: string, treeId?: string) {
   return useQuery({
     queryKey: gitKeys.files(projectId, treeId),
     queryFn: treeId
-      ? ({ signal }) => api<GitFileStatus>(gitTreeUrl(projectId, treeId) + '/status', { signal })
+      ? ({ signal }) =>
+          api(gitTreeUrl(projectId, treeId) + '/status', {
+            signal,
+            schema: gitFileStatusSchema,
+          })
       : skipToken,
     retry: false,
   });

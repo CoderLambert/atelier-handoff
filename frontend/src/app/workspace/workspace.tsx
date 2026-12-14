@@ -697,8 +697,8 @@ export default function Workspace() {
                           ) : null}
                           {draftProject || standaloneDraft ? (
                             <NewSessionChat
-                              key={standaloneDraft ? standaloneDraftKey : draftProject!.id}
-                              project={standaloneDraft ? null : draftProject!}
+                              key={standaloneDraft ? standaloneDraftKey : draftProject?.id}
+                              project={standaloneDraft ? null : (draftProject ?? null)}
                               defaultModel={ready.data?.config.model ?? ''}
                               nativeExecution={nativeExecution}
                               onSent={nav.replaceDraft}

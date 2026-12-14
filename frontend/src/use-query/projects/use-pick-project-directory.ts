@@ -4,7 +4,7 @@
  * @updated 2026-11-20T03:34:05+08:00
  */
 import { useMutation } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { resolveDesktopFilesBridge as desktopFilesBridge } from '@/desktop-rpc/files';
 import { projectKeys } from './keys';
 
@@ -20,7 +20,7 @@ export function usePickProjectDirectory() {
         signal.throwIfAborted();
         return { path };
       }
-      return api<{ path: string | null }>('/api/projects/pick-directory', {
+      return apiLegacy<{ path: string | null }>('/api/projects/pick-directory', {
         method: 'POST',
         body: {},
         signal,

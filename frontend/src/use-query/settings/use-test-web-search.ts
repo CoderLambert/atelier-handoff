@@ -4,7 +4,7 @@
  * @updated 2026-12-01T17:04:00-08:00
  */
 import { useMutation } from '@tanstack/react-query';
-import type { WebSearchTestResult } from '@shared/providers/providers';
+import { webSearchTestResultSchema } from '@shared/providers/providers';
 import type { WebSearchConfig, WebSearchSecretProvider } from '@shared/types';
 import { api } from '@/api/client';
 import { settingsKeys } from './keys';
@@ -19,6 +19,10 @@ export function useTestWebSearch() {
     mutationKey: settingsKeys.testWebSearch,
     retry: false,
     mutationFn: (payload: WebSearchTestPayload) =>
-      api<WebSearchTestResult>('/api/config/web-search-test', { method: 'POST', body: payload }),
+      api('/api/config/web-search-test', {
+        method: 'POST',
+        body: payload,
+        schema: webSearchTestResultSchema,
+      }),
   });
 }

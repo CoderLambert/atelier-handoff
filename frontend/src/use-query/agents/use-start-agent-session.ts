@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { AgentCard, Session } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { keys } from '@/use-query/workspace/keys';
 import { agentKeys } from './keys';
 
@@ -14,7 +14,7 @@ export function useStartAgentSession(projectId: string) {
   return useMutation({
     mutationKey: agentKeys.mutations(projectId),
     mutationFn: (item: AgentCard) =>
-      api<{ session: Session }>('/api/sessions', {
+      apiLegacy<{ session: Session }>('/api/sessions', {
         method: 'POST',
         body: { projectId, agentRevisionId: item.revisionId },
       }),

@@ -6,6 +6,7 @@
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
 import { projectKeys } from './keys';
+import { projectFileTextSchema } from './types';
 
 export function useProjectFile(projectId: string, path: string | null, sessionId?: string) {
   return useQuery({
@@ -14,9 +15,9 @@ export function useProjectFile(projectId: string, path: string | null, sessionId
       path === null
         ? skipToken
         : ({ signal }) =>
-            api<{ path: string; text: string }>(
+            api(
               `/api/projects/${encodeURIComponent(projectId)}/file?${new URLSearchParams({ path, ...(sessionId ? { sessionId } : {}) })}`,
-              { signal },
+              { signal, schema: projectFileTextSchema },
             ),
   });
 }

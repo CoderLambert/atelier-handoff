@@ -4,22 +4,25 @@
  * @updated 2026-11-20T11:00:00+08:00
  */
 import { useQuery } from '@tanstack/react-query';
-import type { Artifact } from '@shared/types';
+import { z } from 'zod';
+import { artifactSchema } from '@shared/types';
 import { api } from '@/api/client';
 import { artifactKeys } from './keys';
 
-type ArtifactContent = {
-  artifact: Artifact;
-  text: string;
-  previewable: boolean;
-  previewKind: 'html' | 'text';
-};
-
+const artifactContentSchema = z.object({
+  artifact: artifactSchema,
+  text: z.string(),
+  previewable: z.boolean(),
+  previewKind: z.enum(['html', 'text']),
+});
 export function useArtifactContent(id: string) {
   return useQuery({
     queryKey: artifactKeys.content(id),
     queryFn: ({ signal }) =>
-      api<ArtifactContent>(`/api/artifacts/${encodeURIComponent(id)}/content`, { signal }),
+      api(`/api/artifacts/${encodeURIComponent(id)}/content`, {
+        signal,
+        schema: artifactContentSchema,
+      }),
     retry: false,
   });
 }

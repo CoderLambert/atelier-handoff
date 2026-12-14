@@ -6,11 +6,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
 import { projectKeys } from './keys';
-
-export interface ProjectFileList {
-  path: string;
-  items: { name: string; path: string; isDirectory: boolean; size: number }[];
-}
+import { projectFileListSchema } from './types';
 
 export function useSearchProjectFiles(
   projectId: string | undefined,
@@ -21,9 +17,9 @@ export function useSearchProjectFiles(
   return useQuery({
     queryKey: projectKeys.searchFiles(projectId ?? '', query, sessionId),
     queryFn: ({ signal }) =>
-      api<ProjectFileList>(
+      api(
         `/api/projects/${encodeURIComponent(projectId ?? '')}/files?${new URLSearchParams({ query, ...(sessionId ? { sessionId } : {}) })}`,
-        { signal },
+        { signal, schema: projectFileListSchema },
       ),
     enabled: Boolean(projectId) && enabled,
     staleTime: 5000,

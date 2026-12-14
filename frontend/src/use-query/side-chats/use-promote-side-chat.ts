@@ -4,7 +4,7 @@
  * @updated 2026-11-30T00:32+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { keys } from '@/use-query/workspace/keys';
 import type { Session } from '@shared/types';
 import { refreshSideChatList, sideChatUrl } from './keys';
@@ -13,7 +13,9 @@ export function usePromoteSideChat(parentId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (childId: string) =>
-      api<{ session: Session }>(`${sideChatUrl(parentId, childId)}/promote`, { method: 'POST' }),
+      apiLegacy<{ session: Session }>(`${sideChatUrl(parentId, childId)}/promote`, {
+        method: 'POST',
+      }),
     onSuccess: async ({ session }) => {
       refreshSideChatList(client, parentId, (threads) =>
         threads.filter((item) => item.sessionId !== session.id),

@@ -34,7 +34,8 @@ import {
   SelectValue,
 } from '@components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@components/ui/tabs';
-import { useUiTranslation } from '@/i18n';
+import { assertNever } from '@shared/errors';
+import { translateDynamic, useUiTranslation } from '@/i18n';
 import { useCreateSchedule } from '@/use-query/schedules/use-create-schedule';
 import { useDeleteSchedule } from '@/use-query/schedules/use-delete-schedule';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
@@ -77,6 +78,8 @@ function formatCompactCadence(
       return t('timing.once');
     case 'cron':
       return timing.expression;
+    default:
+      return assertNever(timing);
   }
 }
 
@@ -282,8 +285,12 @@ export default function SchedulesPage({
                       : failing
                         ? 'schedules-health-dot schedules-health-dot-fail'
                         : 'schedules-health-dot schedules-health-dot-ok';
-                  const fullSummary = formatScheduleSummary(task, (key) => t(key as never));
-                  const compactCadence = formatCompactCadence(task, (key) => t(key as never));
+                  const fullSummary = formatScheduleSummary(task, (key) =>
+                    translateDynamic('schedules', key),
+                  );
+                  const compactCadence = formatCompactCadence(task, (key) =>
+                    translateDynamic('schedules', key),
+                  );
                   const nextRunLabel = task.nextRunAt
                     ? formatRelativeCountdown(task.nextRunAt, locale)
                     : t('meta.noNextRun');
@@ -507,10 +514,14 @@ export default function SchedulesPage({
                     <span className="schedules-meta-cell-label">{t('meta.cadenceLabel')}</span>
                     <span
                       className="schedules-meta-cell-value"
-                      title={formatScheduleSummary(activeTask, (key) => t(key as never))}
+                      title={formatScheduleSummary(activeTask, (key) =>
+                        translateDynamic('schedules', key),
+                      )}
                     >
-                      {formatCompactCadence(activeTask, (key) => t(key as never))} ·{' '}
-                      {activeTask.timeZone}
+                      {formatCompactCadence(activeTask, (key) =>
+                        translateDynamic('schedules', key),
+                      )}{' '}
+                      · {activeTask.timeZone}
                     </span>
                   </div>
                   <div className="schedules-meta-cell">
@@ -612,7 +623,9 @@ export default function SchedulesPage({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => onOpenSession(activeTask.targetSessionId!)}
+                      onClick={() => {
+                        if (activeTask.targetSessionId) onOpenSession(activeTask.targetSessionId);
+                      }}
                     >
                       <span>{t('actions.openSession')}</span>
                       <ArrowUpRight className="size-3.5" aria-hidden="true" />

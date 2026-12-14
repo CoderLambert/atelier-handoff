@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import { reasoningEfforts, type GatewayModelCatalog } from '#shared/types.js';
+import { isErrnoException } from '#shared/errors.js';
 
 type Models = GatewayModelCatalog['models'];
 type Discovery = GatewayModelCatalog['discovery']['codex'];
@@ -56,7 +57,7 @@ async function localIdentity(): Promise<string | undefined> {
       const value = await stat(path, { bigint: true });
       return [path, value.dev, value.ino, value.size, value.mtimeNs, value.ctimeNs].join(':');
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return `${path}:absent`;
+      if ((isErrnoException(error) ? error.code : undefined) === 'ENOENT') return `${path}:absent`;
       throw error;
     }
   }

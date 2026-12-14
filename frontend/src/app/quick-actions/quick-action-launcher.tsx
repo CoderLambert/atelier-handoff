@@ -18,7 +18,7 @@ import {
 import { Input } from '@components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { cn } from '@components/ui/utils';
-import { uiI18n, useUiTranslation } from '@/i18n';
+import { translateDynamic, translateUiMessage, useUiTranslation } from '@/i18n';
 import {
   filterQuickActionGroups,
   QUICK_ACTION_TAB_ORDER,
@@ -182,17 +182,17 @@ export function QuickActionLauncher({
   }
 
   const confirmTitle = confirmingAction?.confirm?.titleKey
-    ? String(uiI18n.t(confirmingAction.confirm.titleKey as never))
+    ? translateUiMessage(confirmingAction.confirm.titleKey)
     : t('quickActions.confirmTitle');
   const confirmDescription = confirmingAction
     ? confirmingAction.confirm?.descriptionKey
-      ? String(uiI18n.t(confirmingAction.confirm.descriptionKey as never))
+      ? translateUiMessage(confirmingAction.confirm.descriptionKey)
       : confirmingAction.source === 'schedule'
         ? t('quickActions.confirmScheduleBody', { title: confirmingAction.title })
         : t('quickActions.confirmGenericBody', { title: confirmingAction.title })
     : '';
   const confirmButtonLabel = confirmingAction?.confirm?.confirmLabelKey
-    ? String(uiI18n.t(confirmingAction.confirm.confirmLabelKey as never))
+    ? translateUiMessage(confirmingAction.confirm.confirmLabelKey)
     : t('quickActions.confirmRun');
 
   const isMac =
@@ -225,7 +225,7 @@ export function QuickActionLauncher({
                 title={
                   check.ok
                     ? action.title
-                    : `${action.title} · ${check.reasonKey ? t(check.reasonKey as never) : ''}`
+                    : `${action.title} · ${check.reasonKey ? translateDynamic('workbench', check.reasonKey) : ''}`
                 }
                 onClick={() => void triggerAction(action, false)}
               >
@@ -315,7 +315,7 @@ export function QuickActionLauncher({
                         : 'text-muted-foreground hover:bg-background/60 hover:text-foreground',
                     )}
                   >
-                    {t(TAB_LABEL_KEYS[tab] as never)}
+                    {translateDynamic('workbench', TAB_LABEL_KEYS[tab])}
                   </button>
                 );
               })}
@@ -329,7 +329,7 @@ export function QuickActionLauncher({
                 runningTaskIds={runningTaskIds}
                 canRun={canRun}
                 onTrigger={(action) => void triggerAction(action, true)}
-                t={(key) => t(key as never)}
+                t={(key) => translateDynamic('workbench', key)}
               />
             ) : null}
 
@@ -355,7 +355,7 @@ export function QuickActionLauncher({
                   onTogglePin={togglePin}
                   onToggleConfirm={toggleConfirmOverride}
                   onTogglePaused={() => setShowPausedTasks((prev) => !prev)}
-                  t={(key, params) => String(t(key as never, params as never))}
+                  t={(key, params) => translateDynamic('workbench', key, params)}
                 />
               ))
             )}

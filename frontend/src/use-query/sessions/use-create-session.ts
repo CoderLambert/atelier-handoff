@@ -5,12 +5,12 @@
  */
 import { useMutation } from '@tanstack/react-query';
 import type { Session } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 
 export function useCreateSession() {
   return useMutation({
     mutationFn: (body: { projectId?: string | null; draftId?: string }) =>
-      api<{ session: Session }>('/api/sessions', { method: 'POST', body }),
+      apiLegacy<{ session: Session }>('/api/sessions', { method: 'POST', body }),
     retry: false,
   });
 }

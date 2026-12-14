@@ -301,7 +301,9 @@ export function ScheduleHistory({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            onClick={() => onOpenSession(entry.targetSessionId!)}
+                            onClick={() => {
+                              if (entry.targetSessionId) onOpenSession(entry.targetSessionId);
+                            }}
                           >
                             {t('actions.open')}
                             <ArrowUpRight className="size-3.5" aria-hidden="true" />

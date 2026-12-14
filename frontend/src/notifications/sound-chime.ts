@@ -1,18 +1,22 @@
 /**
  * @file 使用 Web Audio API 合成多种风格的运行完成提示音与状态音效。
  * @implementation 提供 Codex 纯净微音、双音和弦钟声、温润木琴、灵动水泡和极简短鸣等音效，零外部资源依赖。
- * @updated 2026-11-23T16:35:00+08:00
+ * @updated 2026-12-14T00:00:00+08:00
  */
 import type { SoundTheme } from '@shared/desktop/ui-notifications';
+
+declare global {
+  interface Window {
+    webkitAudioContext?: typeof AudioContext;
+  }
+}
 
 class SoundChimePlayer {
   private ctx: AudioContext | null = null;
 
   private getContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
-    const AudioContextClass =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return null;
 
     if (!this.ctx || this.ctx.state === 'closed') {

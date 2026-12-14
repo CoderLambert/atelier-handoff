@@ -4,7 +4,7 @@
  * @updated 2026-11-30T02:49:00+08:00
  */
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { endpoint, extensionKeys, type ExtensionScope } from './keys';
 
 export interface SkillHubItem {
@@ -21,7 +21,7 @@ export function useSkillHubSearch(scope: ExtensionScope, query: string) {
   return useQuery({
     queryKey: extensionKeys.skillHubSearch(scope, query),
     queryFn: ({ signal }) =>
-      api<{ items: SkillHubItem[] }>(
+      apiLegacy<{ items: SkillHubItem[] }>(
         `${endpoint(scope, 'skillhub-search')}?q=${encodeURIComponent(query)}`,
         { signal },
       ),

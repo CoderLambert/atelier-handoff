@@ -6,7 +6,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { PlanDecision } from '@shared/sessions/session-commands';
 import type { SendSessionMessageResult } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { sessionKeys } from './keys';
 
 export function useDecidePlan(sessionId: string) {
@@ -14,7 +14,7 @@ export function useDecidePlan(sessionId: string) {
   return useMutation({
     mutationKey: sessionKeys.decidePlan(sessionId),
     mutationFn: ({ runId, decision }: { runId: string; decision: PlanDecision }) =>
-      api<SendSessionMessageResult | { ok: true }>(
+      apiLegacy<SendSessionMessageResult | { ok: true }>(
         `/api/sessions/${encodeURIComponent(sessionId)}/commands/plan/${encodeURIComponent(runId)}`,
         { method: 'POST', body: decision },
       ),

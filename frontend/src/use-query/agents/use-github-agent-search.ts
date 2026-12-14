@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import type { GithubAgentSearchResponse } from '@shared/agents/github-import';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 
 export function useGithubAgentSearch(params: { repoId: string; query: string }, enabled: boolean) {
   return useQuery({
@@ -15,9 +15,12 @@ export function useGithubAgentSearch(params: { repoId: string; query: string }, 
       if (params.repoId && params.repoId !== 'all') search.set('repo', params.repoId);
       if (params.query.trim()) search.set('q', params.query.trim());
       const qs = search.toString();
-      return api<GithubAgentSearchResponse>(`/api/agents/github/search${qs ? `?${qs}` : ''}`, {
-        signal,
-      });
+      return apiLegacy<GithubAgentSearchResponse>(
+        `/api/agents/github/search${qs ? `?${qs}` : ''}`,
+        {
+          signal,
+        },
+      );
     },
     enabled,
     staleTime: 5 * 60_000,

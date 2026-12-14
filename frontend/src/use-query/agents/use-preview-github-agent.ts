@@ -8,12 +8,12 @@ import type {
   GithubAgentPreviewInput,
   GithubAgentPreviewResponse,
 } from '@shared/agents/github-import';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 
 export function usePreviewGithubAgent() {
   return useMutation({
     mutationFn: (input: GithubAgentPreviewInput) =>
-      api<GithubAgentPreviewResponse>('/api/agents/github/preview', {
+      apiLegacy<GithubAgentPreviewResponse>('/api/agents/github/preview', {
         method: 'POST',
         body: input,
       }),

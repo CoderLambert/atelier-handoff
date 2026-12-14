@@ -11,6 +11,7 @@ import {
   resolveDesktopUiNotifications,
   type DesktopUiNotifications,
 } from '#shared/desktop/ui-notifications.js';
+import { isErrnoException } from '#shared/errors.js';
 
 export const desktopUiNotificationsFilename = 'ui-notifications.json';
 
@@ -21,7 +22,7 @@ export async function loadDesktopUiNotifications(profile: string): Promise<Deskt
     const result = desktopUiNotificationPreferenceSchema.safeParse(parsed);
     if (result.success) return result.data.notifications;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if ((isErrnoException(error) ? error.code : undefined) !== 'ENOENT') {
       console.warn('Failed to read desktop UI notification preferences; using default.', error);
     }
   }

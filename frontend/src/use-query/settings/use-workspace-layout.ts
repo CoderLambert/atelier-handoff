@@ -4,14 +4,15 @@
  * @updated 2026-11-22T00:00:00+08:00
  */
 import { useQuery } from '@tanstack/react-query';
-import type { WorkspaceLayout } from '@shared/workspace/workspace-layout';
+import { workspaceLayoutSchema } from '@shared/workspace/workspace-layout';
 import { api } from '@/api/client';
 
 export const workspaceLayoutKey = ['settings', 'workspace-layout'] as const;
 export function useWorkspaceLayout() {
   return useQuery({
     queryKey: workspaceLayoutKey,
-    queryFn: ({ signal }) => api<WorkspaceLayout>('/api/settings/workspace-layout', { signal }),
+    queryFn: ({ signal }) =>
+      api('/api/settings/workspace-layout', { signal, schema: workspaceLayoutSchema }),
     staleTime: Infinity,
   });
 }

@@ -4,14 +4,15 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { useQuery } from '@tanstack/react-query';
-import type { SkillToolBinding } from '@shared/extensions/extensions';
+import {
+  toolBindingsResponseSchema,
+  type ToolBindingsResponse,
+} from '@shared/extensions/extensions';
 import { api } from '@/api/client';
 import { getTranslator } from '@/i18n';
 import { endpoint, extensionKeys } from './keys';
 
-export interface ToolBindingsResponse {
-  bindings: SkillToolBinding[];
-}
+export type { ToolBindingsResponse };
 
 export function bindingsOf(result: ToolBindingsResponse) {
   const t = getTranslator('extensions');
@@ -27,7 +28,10 @@ export function useSkillToolBindings(projectId: string, skillId: string) {
     queryKey: extensionKeys.toolBindings(projectId, skillId),
     queryFn: async ({ signal }) =>
       bindingsOf(
-        await api<ToolBindingsResponse>(toolBindingsEndpoint(projectId, skillId), { signal }),
+        await api(toolBindingsEndpoint(projectId, skillId), {
+          signal,
+          schema: toolBindingsResponseSchema,
+        }),
       ),
     enabled: Boolean(projectId && skillId),
   });

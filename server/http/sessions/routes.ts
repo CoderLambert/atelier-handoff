@@ -76,7 +76,7 @@ export function createSessionRoutes({
                   ? projectRefs
                     ? projectRefs.has(s.id)
                     : s.projectId === projectId
-                  : referenced!.has(s.id) ||
+                  : referenced?.has(s.id) === true ||
                     s.projectId === null ||
                     s.projectId === channelAssistantProjectId) &&
                 (url.searchParams.get('includeArchived') === 'true' || s.status === 'active'),

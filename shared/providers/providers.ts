@@ -105,14 +105,15 @@ export const webSearchConfigSchema = z.object({
 
 export type WebSearchConfig = z.infer<typeof webSearchConfigSchema>;
 
-export interface WebSearchTestResult {
-  ok: boolean;
-  backend?: string;
-  model?: string;
-  latencyMs: number;
-  sourceCount: number;
-  message?: string;
-}
+export const webSearchTestResultSchema = z.object({
+  ok: z.boolean(),
+  backend: z.string().optional(),
+  model: z.string().optional(),
+  latencyMs: z.number(),
+  sourceCount: z.number(),
+  message: z.string().optional(),
+});
+export type WebSearchTestResult = z.infer<typeof webSearchTestResultSchema>;
 
 export const providerEndpointSchema = z.object({
   id: providerEndpointIdSchema,
@@ -190,10 +191,11 @@ export const voiceSttConfigSchema = z.object({
 
 export type VoiceSttConfig = z.infer<typeof voiceSttConfigSchema>;
 
-export interface VoiceSttTestResult {
-  ok: boolean;
-  protocol?: string;
-  model?: string;
-  latencyMs: number;
-  message?: string;
-}
+export const voiceSttTestResultSchema = z.object({
+  ok: z.boolean(),
+  protocol: z.string().optional(),
+  model: z.string().optional(),
+  latencyMs: z.number(),
+  message: z.string().optional(),
+});
+export type VoiceSttTestResult = z.infer<typeof voiceSttTestResultSchema>;

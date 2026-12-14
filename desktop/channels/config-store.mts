@@ -6,6 +6,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ChannelId } from '#shared/channels/channels.js';
+import { isErrnoException } from '#shared/errors.js';
 
 export interface StoredChannelConfig {
   enabled: boolean;
@@ -44,7 +45,7 @@ export class ChannelConfigStore {
         this.cache = { ...parsed.channels };
       }
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if ((isErrnoException(error) ? error.code : undefined) !== 'ENOENT') {
         console.warn('[channels] Failed to read channel config; using defaults.', error);
       }
     }

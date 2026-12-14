@@ -5,13 +5,17 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import type { WorktreeRootSettings } from '@shared/git/worktree-root';
+import { worktreeRootSettingsSchema } from '@shared/git/worktree-root';
 import { settingsKeys } from './keys';
 
 export function useWorktreeRoot() {
   return useQuery({
     queryKey: settingsKeys.worktreeRoot,
-    queryFn: ({ signal }) => api<WorktreeRootSettings>('/api/settings/worktree-root', { signal }),
+    queryFn: ({ signal }) =>
+      api('/api/settings/worktree-root', {
+        signal,
+        schema: worktreeRootSettingsSchema,
+      }),
     staleTime: 10_000,
   });
 }

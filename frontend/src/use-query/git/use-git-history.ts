@@ -5,7 +5,7 @@
  */
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
-import type { GitHistory, GitHistoryQuery } from '@shared/git/git-workbench';
+import { gitHistorySchema, type GitHistoryQuery } from '@shared/git/git-workbench';
 import { gitKeys, gitUrl } from './keys';
 
 export function useGitHistory(projectId: string, oid?: string, filters?: GitHistoryQuery) {
@@ -22,7 +22,10 @@ export function useGitHistory(projectId: string, oid?: string, filters?: GitHist
       if (query) params.set('query', query);
       if (author && author !== 'all') params.set('author', author);
       if (since && since !== 'all') params.set('since', since);
-      return api<GitHistory>(gitUrl(projectId) + '/history?' + params.toString(), { signal });
+      return api(gitUrl(projectId) + '/history?' + params.toString(), {
+        signal,
+        schema: gitHistorySchema,
+      });
     },
     getNextPageParam: (page) => page.nextOffset ?? undefined,
     retry: false,

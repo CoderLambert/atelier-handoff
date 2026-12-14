@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ReasoningEffort, SendSessionMessageResult } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { sessionKeys } from './keys';
 
 export type StartPlanBody = {
@@ -20,7 +20,7 @@ export function useStartPlan(sessionId: string) {
   return useMutation({
     mutationKey: sessionKeys.startPlan(sessionId),
     mutationFn: (body: StartPlanBody) =>
-      api<SendSessionMessageResult>(
+      apiLegacy<SendSessionMessageResult>(
         `/api/sessions/${encodeURIComponent(sessionId)}/commands/plan`,
         {
           method: 'POST',

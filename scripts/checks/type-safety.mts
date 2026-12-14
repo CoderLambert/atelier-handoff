@@ -1,0 +1,140 @@
+/**
+ * @file 检查生产源码中的类型逃逸与未校验请求调用预算。
+ * @implementation 解析 server、shared、desktop 与 frontend/src，统计非空断言、双重断言和 apiLegacy 调用，禁止 as never 并对照遗留预算拦截新增债务。
+ * @updated 2026-12-14T00:00:00+08:00
+ */
+import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse } from '@babel/parser';
+import * as t from '@babel/types';
+import { z } from 'zod';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const sourceRoots = ['server', 'shared', 'desktop', 'frontend/src'];
+const budgetUrl = new URL('./type-safety-legacy.json', import.meta.url);
+
+const budgetSchema = z.object({
+  nonNullAssertions: z.record(z.string(), z.number().int().nonnegative()),
+  doubleAssertions: z.record(z.string(), z.number().int().nonnegative()),
+  apiLegacy: z.record(z.string(), z.number().int().nonnegative()),
+});
+
+type Budget = z.infer<typeof budgetSchema>;
+type Kind = keyof Budget;
+
+export interface SourceEscapes {
+  nonNullAssertions: number;
+  doubleAssertions: number;
+  apiLegacy: number;
+  asNever: number;
+}
+
+export function inspectSource(source: string, filename: string): SourceEscapes {
+  const tree = parse(source, {
+    sourceFilename: filename,
+    sourceType: 'unambiguous',
+    plugins: filename.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
+  });
+  const escapes: SourceEscapes = {
+    nonNullAssertions: 0,
+    doubleAssertions: 0,
+    apiLegacy: 0,
+    asNever: 0,
+  };
+  t.traverseFast(tree, (node) => {
+    if (t.isTSNonNullExpression(node)) escapes.nonNullAssertions += 1;
+    if (t.isTSAsExpression(node)) {
+      if (t.isTSNeverKeyword(node.typeAnnotation)) escapes.asNever += 1;
+      if (
+        t.isTSAsExpression(node.expression) &&
+        t.isTSUnknownKeyword(node.expression.typeAnnotation)
+      ) {
+        escapes.doubleAssertions += 1;
+      }
+    }
+    if (t.isCallExpression(node) && t.isIdentifier(node.callee, { name: 'apiLegacy' })) {
+      escapes.apiLegacy += 1;
+    }
+  });
+  return escapes;
+}
+
+function isCheckedSource(file: string): boolean {
+  if (/\.(?:test|spec)\.[cm]?[tj]sx?$/.test(file)) return false;
+  if (file.endsWith('.d.ts')) return false;
+  return /\.(?:ts|tsx|mts|cts)$/.test(file);
+}
+
+async function sources(): Promise<Array<{ file: string; path: string }>> {
+  const result: Array<{ file: string; path: string }> = [];
+  for (const dir of sourceRoots) {
+    for (const entry of await readdir(join(root, dir), { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const path = join(entry.parentPath, entry.name);
+      const file = relative(root, path).split('\\').join('/');
+      if (isCheckedSource(file)) result.push({ file, path });
+    }
+  }
+  return result.sort((a, b) => a.file.localeCompare(b.file));
+}
+
+export async function collectEscapes(): Promise<Record<string, SourceEscapes>> {
+  const result: Record<string, SourceEscapes> = {};
+  for (const { file, path } of await sources()) {
+    const escapes = inspectSource(await readFile(path, 'utf8'), file);
+    if (
+      escapes.nonNullAssertions ||
+      escapes.doubleAssertions ||
+      escapes.apiLegacy ||
+      escapes.asNever
+    ) {
+      result[file] = escapes;
+    }
+  }
+  return result;
+}
+
+function inventory(escapes: Record<string, SourceEscapes>): Budget {
+  const result: Budget = { nonNullAssertions: {}, doubleAssertions: {}, apiLegacy: {} };
+  for (const [file, counts] of Object.entries(escapes)) {
+    if (counts.nonNullAssertions) result.nonNullAssertions[file] = counts.nonNullAssertions;
+    if (counts.doubleAssertions) result.doubleAssertions[file] = counts.doubleAssertions;
+    if (counts.apiLegacy) result.apiLegacy[file] = counts.apiLegacy;
+  }
+  return result;
+}
+
+export function checkBudget(escapes: Record<string, SourceEscapes>, budget: Budget): string[] {
+  const errors: string[] = [];
+  for (const [file, counts] of Object.entries(escapes)) {
+    if (counts.asNever > 0) {
+      errors.push(`${file}: "as never" is forbidden; narrow the value with a guard instead.`);
+    }
+    for (const kind of Object.keys(budget) as Kind[]) {
+      const actual = counts[kind];
+      const allowed = budget[kind][file] ?? 0;
+      if (actual > allowed) {
+        errors.push(
+          `${file}: ${kind} grew from ${allowed} to ${actual}; add a validated model instead of new debt.`,
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const escapes = await collectEscapes();
+  if (process.argv.includes('--inventory')) {
+    console.log(JSON.stringify(inventory(escapes), null, 2));
+  } else {
+    const budget = budgetSchema.parse(JSON.parse(await readFile(budgetUrl, 'utf8')));
+    const errors = checkBudget(escapes, budget);
+    assert.equal(errors.length, 0, errors.join('\n'));
+    console.log(
+      `Type safety checked; ${Object.keys(budget.apiLegacy).length} files still use apiLegacy.`,
+    );
+  }
+}

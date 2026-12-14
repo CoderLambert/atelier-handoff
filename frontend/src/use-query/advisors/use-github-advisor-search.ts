@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import type { GithubAdvisorSearchResponse } from '@shared/advisors';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 
 export function useGithubAdvisorSearch(
   params: { repoId: string; query: string },
@@ -18,9 +18,12 @@ export function useGithubAdvisorSearch(
       if (params.repoId && params.repoId !== 'all') search.set('repo', params.repoId);
       if (params.query.trim()) search.set('q', params.query.trim());
       const qs = search.toString();
-      return api<GithubAdvisorSearchResponse>(`/api/advisors/github/search${qs ? `?${qs}` : ''}`, {
-        signal,
-      });
+      return apiLegacy<GithubAdvisorSearchResponse>(
+        `/api/advisors/github/search${qs ? `?${qs}` : ''}`,
+        {
+          signal,
+        },
+      );
     },
     enabled,
     staleTime: 5 * 60_000,

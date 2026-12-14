@@ -5,7 +5,7 @@
  */
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AgentCard } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { agentEndpoint, agentKeys } from './keys';
 
 export const agentsQuery = (projectId: string) =>
@@ -13,7 +13,7 @@ export const agentsQuery = (projectId: string) =>
     queryKey: agentKeys.list(projectId),
     enabled: Boolean(projectId),
     queryFn: async ({ signal }) => {
-      const result = await api<{ items: AgentCard[] }>(agentEndpoint(projectId), { signal });
+      const result = await apiLegacy<{ items: AgentCard[] }>(agentEndpoint(projectId), { signal });
       if (!Array.isArray(result?.items)) throw new Error('智能体列表响应缺少 items，请重新加载。');
       return result.items;
     },

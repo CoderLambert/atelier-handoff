@@ -271,6 +271,7 @@ export function useWorkspacePanel({
     dispatch(actions.clearPanelIntent({ panelId: 'atelier.schedule' }));
   }
   function buildScheduleView(
+    schedule: NonNullable<typeof schedulePanel>,
     layoutActions: Pick<
       PanelViewProps,
       'expanded' | 'expandable' | 'onRequestHide' | 'onRequestExpand'
@@ -280,12 +281,12 @@ export function useWorkspacePanel({
     onOpenSession: (id: string) => void,
   ) {
     return {
-      instance: schedulePanel!.instance,
+      instance: schedule.instance,
       visible: true,
       ...layoutActions,
       panel: {
-        projectId: schedulePanel!.projectId,
-        initialTaskId: schedulePanel!.taskId,
+        projectId: schedule.projectId,
+        initialTaskId: schedule.taskId,
         projects,
         sessions,
         onOpenSession,

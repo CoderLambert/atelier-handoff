@@ -19,6 +19,11 @@ export interface RequestedOperation {
   reason: string;
   requireManual?: boolean;
 }
+function requireText(value: string | undefined, field: string): string {
+  if (value === undefined)
+    throw new AppError('INVALID_INPUT', `操作缺少 ${field}，无法生成审批差异。`, 400);
+  return value;
+}
 async function fileBaselineIssue(
   permission: Permission,
   root: string,
@@ -73,8 +78,8 @@ export class PermissionService {
       after,
       diff:
         operation.kind === 'command' || operation.kind === 'mcp' || operation.kind === 'browser'
-          ? operation.command!
-          : textDiff(operation.path!, before, after),
+          ? requireText(operation.command, 'command')
+          : textDiff(requireText(operation.path, 'path'), before, after),
       baseFingerprint: before === null ? null : fingerprint(before),
       version: randomUUID(),
       status: 'pending',

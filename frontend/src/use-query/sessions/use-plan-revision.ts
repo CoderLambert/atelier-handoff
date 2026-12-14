@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { planRevisionDetailSchema } from '@shared/sessions/session-commands';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { sessionKeys } from './keys';
 
 export function usePlanRevision(
@@ -20,7 +20,7 @@ export function usePlanRevision(
     retry: false,
     queryFn: async ({ signal }) => {
       const detail = planRevisionDetailSchema.parse(
-        await api<unknown>(
+        await apiLegacy<unknown>(
           `/api/sessions/${encodeURIComponent(sessionId)}/commands/plan/${encodeURIComponent(runId)}/revisions/${encodeURIComponent(revision)}`,
           { signal },
         ),

@@ -4,14 +4,10 @@
  * @updated 2026-11-27T21:25:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { SkillToolBinding } from '@shared/extensions/extensions';
+import { toolBindingsResponseSchema, type SkillToolBinding } from '@shared/extensions/extensions';
 import { api } from '@/api/client';
 import { extensionKeys } from './keys';
-import {
-  bindingsOf,
-  toolBindingsEndpoint,
-  type ToolBindingsResponse,
-} from './use-skill-tool-bindings';
+import { bindingsOf, toolBindingsEndpoint } from './use-skill-tool-bindings';
 
 export function useSaveSkillToolBindings(projectId: string, skillId: string) {
   const client = useQueryClient();
@@ -21,9 +17,10 @@ export function useSaveSkillToolBindings(projectId: string, skillId: string) {
     scope: { id: `extensions:${projectId}` },
     mutationFn: async (bindings: SkillToolBinding[]) =>
       bindingsOf(
-        await api<ToolBindingsResponse>(toolBindingsEndpoint(projectId, skillId), {
+        await api(toolBindingsEndpoint(projectId, skillId), {
           method: 'PUT',
           body: { bindings },
+          schema: toolBindingsResponseSchema,
         }),
       ),
     onMutate: async () => {

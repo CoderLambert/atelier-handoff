@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Draft, SendSessionMessageResult } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { sessionKeys } from './keys';
 
 export type SessionMessageBody = Omit<Draft, 'messageQuotes' | 'composerReferences'> & {
@@ -23,7 +23,7 @@ export type SendSessionMessage = (
 ) => Promise<SendSessionMessageResult>;
 
 export const sendSessionMessage: SendSessionMessage = ({ sessionId, body }) =>
-  api<SendSessionMessageResult>(`/api/sessions/${encodeURIComponent(sessionId)}/messages`, {
+  apiLegacy<SendSessionMessageResult>(`/api/sessions/${encodeURIComponent(sessionId)}/messages`, {
     method: 'POST',
     body,
   });

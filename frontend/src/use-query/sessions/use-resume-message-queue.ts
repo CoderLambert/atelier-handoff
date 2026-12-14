@@ -10,7 +10,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { z } from 'zod';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { sessionKeys } from './keys';
 
 export interface ResumeMessageQueueInput {
@@ -22,10 +22,13 @@ export type ResumeMessageQueueResult = z.infer<typeof resultSchema>;
 
 export async function resumeMessageQueue({ sessionId, reviewItemId }: ResumeMessageQueueInput) {
   return resultSchema.parse(
-    await api<unknown>(`/api/sessions/${encodeURIComponent(sessionId)}/message-queue/resume`, {
-      method: 'POST',
-      body: { reviewItemId },
-    }),
+    await apiLegacy<unknown>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/message-queue/resume`,
+      {
+        method: 'POST',
+        body: { reviewItemId },
+      },
+    ),
   );
 }
 

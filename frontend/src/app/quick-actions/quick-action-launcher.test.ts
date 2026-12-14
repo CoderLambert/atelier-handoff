@@ -231,7 +231,25 @@ test(
         runTriggers += 1;
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
-          JSON.stringify({ run: { id: 'srun-1', taskId: 'task-danger', status: 'dispatched' } }),
+          JSON.stringify({
+            run: {
+              id: 'srun-1',
+              taskId: 'task-danger',
+              triggerKind: 'manual',
+              scheduledFor: '2026-12-14T00:00:00.000Z',
+              targetSessionId: null,
+              runId: null,
+              promptSnapshot: 'sudo shutdown -h +30',
+              status: 'dispatched',
+              skipReason: null,
+              error: null,
+              idempotencyKey: null,
+              triggerSource: null,
+              chainDepth: 0,
+              createdAt: '2026-12-14T00:00:00.000Z',
+              finishedAt: null,
+            },
+          }),
         );
         return;
       }

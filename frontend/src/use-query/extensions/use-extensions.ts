@@ -5,7 +5,7 @@
  */
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Extension } from '@shared/extensions/extensions';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { endpoint, extensionKeys, extensionPickerKeys, type ExtensionScope } from './keys';
 import { invalidateExtensionPickers, pickerCatalogItems } from './picker-cache';
 
@@ -17,7 +17,7 @@ const scopedExtensionsQuery = (scope: ExtensionScope, picker = false) => {
     queryKey: projectPicker ? extensionPickerKeys.list(scope.projectId) : extensionKeys.list(scope),
     queryFn: async ({ signal }) => {
       const path = endpoint(scope);
-      const result = await api<{ items: Extension[] }>(
+      const result = await apiLegacy<{ items: Extension[] }>(
         projectPicker ? `${path}?scope=picker` : path,
         {
           signal,

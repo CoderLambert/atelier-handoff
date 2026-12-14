@@ -4,7 +4,7 @@
  * @updated 2026-12-13T23:55:00-08:00
  */
 import { z } from 'zod';
-import type { AtelierUiSpec } from './catalog.js';
+import { atelierUiCatalog, type AtelierUiSpec } from './catalog.js';
 
 export const UI_TEMPLATE_IDS = ['option_comparison', 'risk_checklist', 'git_diff_review'] as const;
 
@@ -96,6 +96,20 @@ function isSafeRelativeFilePath(raw: string): boolean {
   }
   if (trimmed.includes('\0')) return false;
   return trimmed.split(/[\\/]+/u).every((segment) => segment !== '..');
+}
+
+function compileSpec(raw: {
+  root: string;
+  elements: Record<string, Record<string, unknown>>;
+  state?: Record<string, unknown>;
+}): AtelierUiSpec {
+  const elements = Object.fromEntries(
+    Object.entries(raw.elements).map(([id, element]) => [
+      id,
+      element.children === undefined ? { ...element, children: [] } : element,
+    ]),
+  );
+  return atelierUiCatalog.zodSchema().parse({ ...raw, elements });
 }
 
 function compileOptionComparison(data: OptionComparisonData, title?: string): AtelierUiSpec {
@@ -194,14 +208,14 @@ function compileOptionComparison(data: OptionComparisonData, title?: string): At
     children,
   };
 
-  return {
+  return compileSpec({
     root: 'rootCard',
     elements,
     state: {
       selectedOption: recommended?.id ?? '',
       ...(data.allowNote ? { note: '' } : {}),
     },
-  } as unknown as AtelierUiSpec;
+  });
 }
 
 function compileRiskChecklist(data: RiskChecklistData, title?: string): AtelierUiSpec {
@@ -300,14 +314,14 @@ function compileRiskChecklist(data: RiskChecklistData, title?: string): AtelierU
     children,
   };
 
-  return {
+  return compileSpec({
     root: 'rootCard',
     elements,
     state: {
       checkedItems: defaultChecked,
       ...(data.allowComment ? { comment: '' } : {}),
     },
-  } as unknown as AtelierUiSpec;
+  });
 }
 
 function compileGitDiffReview(data: GitDiffReviewData, title?: string): AtelierUiSpec {
@@ -429,7 +443,7 @@ function compileGitDiffReview(data: GitDiffReviewData, title?: string): AtelierU
     children,
   };
 
-  return { root: 'rootCard', elements } as unknown as AtelierUiSpec;
+  return compileSpec({ root: 'rootCard', elements });
 }
 
 export function compileUiTemplate(

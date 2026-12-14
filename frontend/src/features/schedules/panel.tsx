@@ -362,7 +362,9 @@ export function ScheduleInspectorPanel({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => onOpenSession(activeTask.targetSessionId!)}
+                  onClick={() => {
+                    if (activeTask.targetSessionId) onOpenSession(activeTask.targetSessionId);
+                  }}
                 >
                   <span>{t('actions.openSession')}</span>
                   <ArrowUpRight className="size-3.5" aria-hidden="true" />

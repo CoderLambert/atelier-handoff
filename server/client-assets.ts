@@ -7,6 +7,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative } from 'node:path';
 import type { ServerResponse } from 'node:http';
 import { AppError } from '../shared/errors.js';
+import { isErrnoException } from '#shared/errors.js';
 
 const sharedHeaders = {
   'Content-Security-Policy':
@@ -52,7 +53,7 @@ export async function serveClient(
     if (isAbsolute(path) || path !== expected) throw new AppError('NOT_FOUND', '页面不存在。', 404);
     data = await readFile(file);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    if ((isErrnoException(error) ? error.code : undefined) !== 'ENOENT') throw error;
     if (index)
       throw new AppError('CLIENT_NOT_BUILT', '前端构建尚未生成，请运行 npm run build。', 503);
     throw new AppError('NOT_FOUND', '页面不存在。', 404);

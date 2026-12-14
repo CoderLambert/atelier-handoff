@@ -4,7 +4,7 @@
  * @updated 2026-11-24T03:36:56+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import type { DevelopmentCreate, GitSessionWorkspace } from '@shared/git/git-workbench';
 import type { Session } from '@shared/types';
 import { gitKeys, gitUrl } from './keys';
@@ -13,10 +13,13 @@ export function useCreateDevelopmentSession(projectId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: DevelopmentCreate) =>
-      api<{ session: Session; workspace: GitSessionWorkspace }>(gitUrl(projectId) + '/sessions', {
-        method: 'POST',
-        body,
-      }),
+      apiLegacy<{ session: Session; workspace: GitSessionWorkspace }>(
+        gitUrl(projectId) + '/sessions',
+        {
+          method: 'POST',
+          body,
+        },
+      ),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: gitKeys.project(projectId) });
     },

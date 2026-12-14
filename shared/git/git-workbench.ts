@@ -82,77 +82,106 @@ export const gitRetentionReason = z.enum([
   'relocated',
 ]);
 export type GitRetentionReason = z.infer<typeof gitRetentionReason>;
-export interface GitWorktree {
-  id: string;
-  path: string;
-  branch: string | null;
-  head: string | null;
-  scope: 'project' | 'managed' | 'external';
-  state: 'ready' | 'busy' | 'missing' | 'snapshotted' | 'changed';
-  locked: boolean;
-  retained?: GitRetentionReason;
-  canReclaim?: boolean;
-  retainedPath?: string;
-}
-export interface GitBranch {
-  name: string;
-  kind: 'local' | 'remote';
-  oid: string;
-  committedAt?: string;
-  worktreeId?: string;
-}
-export interface GitOverview {
-  worktrees: GitWorktree[];
-  branches: GitBranch[];
-}
-export interface GitFile {
-  path: string;
-  previousPath?: string;
-  index: string;
-  worktree: string;
-  kind: 'tracked' | 'untracked' | 'conflict';
-}
-export interface GitFileStatus {
-  files: GitFile[];
-  ignored: string[];
-  rebuildable: string[];
-}
-export interface GitDiff {
-  text: string;
-  binary: boolean;
-}
-export interface GitCommit {
-  oid: string;
-  author: string;
-  date: string;
-  subject: string;
-}
+export const gitWorktreeStateSchema = z.enum([
+  'ready',
+  'busy',
+  'missing',
+  'snapshotted',
+  'changed',
+]);
+export type GitWorktreeState = z.infer<typeof gitWorktreeStateSchema>;
+
+export const gitWorktreeSchema = z.object({
+  id: z.string(),
+  path: z.string(),
+  branch: z.string().nullable(),
+  head: z.string().nullable(),
+  scope: z.enum(['project', 'managed', 'external']),
+  state: gitWorktreeStateSchema,
+  locked: z.boolean(),
+  retained: gitRetentionReason.optional(),
+  canReclaim: z.boolean().optional(),
+  retainedPath: z.string().optional(),
+});
+export type GitWorktree = z.infer<typeof gitWorktreeSchema>;
+
+export const gitBranchSchema = z.object({
+  name: z.string(),
+  kind: z.enum(['local', 'remote']),
+  oid: z.string(),
+  committedAt: z.string().optional(),
+  worktreeId: z.string().optional(),
+});
+export type GitBranch = z.infer<typeof gitBranchSchema>;
+
+export const gitOverviewSchema = z.object({
+  worktrees: z.array(gitWorktreeSchema),
+  branches: z.array(gitBranchSchema),
+});
+export type GitOverview = z.infer<typeof gitOverviewSchema>;
+
+export const gitFileSchema = z.object({
+  path: z.string(),
+  previousPath: z.string().optional(),
+  index: z.string(),
+  worktree: z.string(),
+  kind: z.enum(['tracked', 'untracked', 'conflict']),
+});
+export type GitFile = z.infer<typeof gitFileSchema>;
+
+export const gitFileStatusSchema = z.object({
+  files: z.array(gitFileSchema),
+  ignored: z.array(z.string()),
+  rebuildable: z.array(z.string()),
+});
+export type GitFileStatus = z.infer<typeof gitFileStatusSchema>;
+
+export const gitDiffSchema = z.object({
+  text: z.string(),
+  binary: z.boolean(),
+});
+export type GitDiff = z.infer<typeof gitDiffSchema>;
+
+export const gitCommitSchema = z.object({
+  oid: z.string(),
+  author: z.string(),
+  date: z.string(),
+  subject: z.string(),
+});
+export type GitCommit = z.infer<typeof gitCommitSchema>;
+
 export interface GitHistoryQuery {
   query?: string;
   author?: string;
   since?: string;
 }
-export interface GitHistory {
-  items: GitCommit[];
-  nextOffset: number | null;
-  authors?: string[];
-  totalCount?: number;
-}
-export interface GitSessionWorkspace {
-  id: string;
-  path: string;
-  branch: string;
-  mode: GitCheckoutMode;
-  state: GitWorktree['state'];
-  retained?: GitRetentionReason;
-  needsBranch?: boolean;
-  retainedPath?: string;
-}
-export interface GitDevelopmentPreview {
-  path: string;
-  oid: string;
-  branch: string;
-}
+
+export const gitHistorySchema = z.object({
+  items: z.array(gitCommitSchema),
+  nextOffset: z.number().nullable(),
+  authors: z.array(z.string()).optional(),
+  totalCount: z.number().optional(),
+});
+export type GitHistory = z.infer<typeof gitHistorySchema>;
+
+export const gitSessionWorkspaceSchema = z.object({
+  id: z.string(),
+  path: z.string(),
+  branch: z.string(),
+  mode: gitCheckoutMode,
+  state: gitWorktreeStateSchema,
+  retained: gitRetentionReason.optional(),
+  needsBranch: z.boolean().optional(),
+  retainedPath: z.string().optional(),
+});
+export type GitSessionWorkspace = z.infer<typeof gitSessionWorkspaceSchema>;
+
+export const gitDevelopmentPreviewSchema = z.object({
+  path: z.string(),
+  oid: z.string(),
+  branch: z.string(),
+});
+export type GitDevelopmentPreview = z.infer<typeof gitDevelopmentPreviewSchema>;
 
 export const gitCommitDraftRequest = z.strictObject({
   locale: uiLocaleSchema,

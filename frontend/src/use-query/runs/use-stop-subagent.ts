@@ -11,7 +11,7 @@ import {
 } from '@tanstack/react-query';
 import { z } from 'zod';
 import type { Run } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import { runKeys } from './keys';
 
@@ -20,7 +20,7 @@ export function stopSubagentOptions(run: Pick<Run, 'id' | 'sessionId'>, client: 
     mutationKey: runKeys.stopSubagent(run.id),
     mutationFn: async (subagentId: string) =>
       z.object({ ok: z.literal(true) }).parse(
-        await api<unknown>(
+        await apiLegacy<unknown>(
           `/api/runs/${encodeURIComponent(run.id)}/subagents/${encodeURIComponent(subagentId)}/stop`,
           {
             method: 'POST',

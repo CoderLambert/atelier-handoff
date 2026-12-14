@@ -153,8 +153,9 @@ export function ScriptScheduleForm({
           if (!script.trim()) {
             setScript(draft.script);
             if (!title.trim()) setTitle(draft.title);
-            if (draft.suggestedTiming) {
-              setTimingState((prev) => applyScheduleTimingToState(prev, draft.suggestedTiming!));
+            const suggestedTiming = draft.suggestedTiming;
+            if (suggestedTiming) {
+              setTimingState((prev) => applyScheduleTimingToState(prev, suggestedTiming));
             }
           }
         },
@@ -166,8 +167,9 @@ export function ScriptScheduleForm({
     if (!generatedDraft) return;
     if (!title.trim()) setTitle(generatedDraft.title);
     setScript(generatedDraft.script);
-    if (generatedDraft.suggestedTiming) {
-      setTimingState((prev) => applyScheduleTimingToState(prev, generatedDraft.suggestedTiming!));
+    const suggestedTiming = generatedDraft.suggestedTiming;
+    if (suggestedTiming) {
+      setTimingState((prev) => applyScheduleTimingToState(prev, suggestedTiming));
     }
     setDraftOpen(false);
   }

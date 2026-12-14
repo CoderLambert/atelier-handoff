@@ -4,6 +4,7 @@
  * @updated 2026-12-06T05:20:00-06:00
  */
 import { z } from 'zod';
+import { assertNever } from '../errors.js';
 
 export const permissionTiers = ['readonly', 'approval', 'auto_edits', 'trusted'] as const;
 export type PermissionTier = (typeof permissionTiers)[number];
@@ -46,6 +47,8 @@ export function permissionTierToExecutionFields(tier: PermissionTier): Execution
       return { mode: 'edit', executionPreference: 'project-v1', approvalMode: 'auto_edits' };
     case 'trusted':
       return { mode: 'edit', executionPreference: 'native-v1', approvalMode: undefined };
+    default:
+      return assertNever(tier);
   }
 }
 

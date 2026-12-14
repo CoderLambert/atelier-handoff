@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { AgentCard } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { extensionKeys } from '@/use-query/extensions/keys';
 import type { AgentOperation } from '@features/agents/agent-model';
 import { agentEndpoint, agentKeys } from './keys';
@@ -26,7 +26,7 @@ export function useAgentMutation(projectId: string) {
           : operation.action === 'save'
             ? { baseRevisionId: operation.baseRevisionId, config: operation.config }
             : { baseRevisionId: operation.baseRevisionId };
-      const result = await api<{ agent: AgentCard }>(agentEndpoint(projectId, suffix), {
+      const result = await apiLegacy<{ agent: AgentCard }>(agentEndpoint(projectId, suffix), {
         method: operation.action === 'save' ? 'PATCH' : 'POST',
         body,
       });

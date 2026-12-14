@@ -8,7 +8,7 @@ import { createTwoFilesPatch } from 'diff';
 import { createHash, randomUUID } from 'node:crypto';
 import { resolve, relative, isAbsolute, sep, dirname, basename, join, extname } from 'node:path';
 import { homedir } from 'node:os';
-import { AppError } from '#shared/errors.js';
+import { AppError, isErrnoException } from '#shared/errors.js';
 import { openReadOnly, renameWithRetry } from '#server/infra/platform/fs-safe.js';
 import { atomicPublishNewFile } from '#server/infra/platform/link.js';
 import { isPathInside, pathsEqual } from '#server/infra/platform/path.js';
@@ -95,7 +95,8 @@ export async function resolveProjectPath(
     try {
       stat = await lstat(current);
     } catch (error) {
-      if (options.create && (error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      if (options.create && (isErrnoException(error) ? error.code : undefined) === 'ENOENT')
+        continue;
       throw new AppError('FILE_UNAVAILABLE', '文件不存在或不可访问。', 404);
     }
     if (stat.isSymbolicLink()) throw new AppError('PATH_DENIED', '首版不访问符号链接。', 403);
@@ -541,7 +542,7 @@ export async function applyText(
       try {
         await atomicPublishNewFile(temporary, target);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+        if ((isErrnoException(error) ? error.code : undefined) === 'EEXIST')
           throw new AppError('OPERATION_CHANGED', '目标已存在，请重新审批。', 409);
         throw error;
       }

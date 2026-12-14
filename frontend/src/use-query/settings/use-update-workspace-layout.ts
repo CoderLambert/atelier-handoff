@@ -4,7 +4,7 @@
  * @updated 2026-11-22T00:00:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { WorkspaceLayout } from '@shared/workspace/workspace-layout';
+import { workspaceLayoutSchema, type WorkspaceLayout } from '@shared/workspace/workspace-layout';
 import { api } from '@/api/client';
 import { workspaceLayoutKey } from './use-workspace-layout';
 
@@ -14,7 +14,11 @@ export function useUpdateWorkspaceLayout() {
     mutationKey: [...workspaceLayoutKey, 'update'],
     scope: { id: 'workspace-layout' },
     mutationFn: (layout: WorkspaceLayout) =>
-      api<WorkspaceLayout>('/api/settings/workspace-layout', { method: 'PATCH', body: layout }),
+      api('/api/settings/workspace-layout', {
+        method: 'PATCH',
+        body: layout,
+        schema: workspaceLayoutSchema,
+      }),
     onSuccess: (layout) => client.setQueryData(workspaceLayoutKey, layout),
   });
 }

@@ -72,7 +72,13 @@ export function WorkspaceRightPanel({
     return (
       <PanelHost
         definition={panels.schedule}
-        view={panel.buildScheduleView(panelActions, projects, sessions, onOpenSession)}
+        view={panel.buildScheduleView(
+          panel.schedulePanel,
+          panelActions,
+          projects,
+          sessions,
+          onOpenSession,
+        )}
       />
     );
   }

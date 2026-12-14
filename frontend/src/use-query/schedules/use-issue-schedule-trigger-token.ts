@@ -4,7 +4,7 @@
  * @updated 2026-11-27T15:25:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ScheduledTask } from '@shared/types';
+import { scheduleTriggerTokenResponseSchema } from '@shared/schedules';
 import { api } from '@/api/client';
 import { scheduleKeys, scheduleTriggerTokenEndpoint } from './keys';
 
@@ -12,8 +12,9 @@ export function useIssueScheduleTriggerToken() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) =>
-      api<{ task: ScheduledTask; token: string }>(scheduleTriggerTokenEndpoint(id), {
+      api(scheduleTriggerTokenEndpoint(id), {
         method: 'POST',
+        schema: scheduleTriggerTokenResponseSchema,
       }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: scheduleKeys.all });

@@ -10,6 +10,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
+import { isErrnoException } from '#shared/errors.js';
 
 const initialConfig = `[server]
 bind = "127.0.0.1:0"
@@ -33,7 +34,7 @@ async function createOnce(path: string, contents: string): Promise<void> {
   try {
     await writeFile(path, contents, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    if ((isErrnoException(error) ? error.code : undefined) !== 'EEXIST') throw error;
   }
 }
 
@@ -75,7 +76,7 @@ export class ManagedShunt {
     try {
       accountDirectory = (await readFile(profilePath, 'utf8')).trim();
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if ((isErrnoException(error) ? error.code : undefined) !== 'ENOENT') throw error;
       const entries = await readdir(defaultDirectory, { withFileTypes: true }).catch(() => []);
       accountDirectory =
         explicit?.trim() ||

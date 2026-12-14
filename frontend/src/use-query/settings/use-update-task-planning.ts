@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { taskPlanningSettingsSchema, type TaskPlanningPatch } from '@shared/run/task-planning';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { settingsKeys } from './keys';
 
 export function useUpdateTaskPlanning() {
@@ -15,7 +15,7 @@ export function useUpdateTaskPlanning() {
     retry: false,
     mutationFn: async (patch: TaskPlanningPatch) =>
       taskPlanningSettingsSchema.parse(
-        await api<unknown>('/api/settings/task-planning', { method: 'PATCH', body: patch }),
+        await apiLegacy<unknown>('/api/settings/task-planning', { method: 'PATCH', body: patch }),
       ),
     onSuccess: async (saved) => {
       await client.cancelQueries({ queryKey: settingsKeys.taskPlanning, exact: true });

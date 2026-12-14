@@ -5,7 +5,7 @@
  */
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import type { ChannelBinding, ChannelId } from '@shared/channels/channels';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 
 export const channelBindingsQuery = (channel?: ChannelId) =>
   queryOptions({
@@ -14,7 +14,7 @@ export const channelBindingsQuery = (channel?: ChannelId) =>
       const url = channel
         ? `/api/channels/bindings?channel=${encodeURIComponent(channel)}`
         : '/api/channels/bindings';
-      const result = await api<{ items: ChannelBinding[] }>(url, { signal });
+      const result = await apiLegacy<{ items: ChannelBinding[] }>(url, { signal });
       return result.items;
     },
   });

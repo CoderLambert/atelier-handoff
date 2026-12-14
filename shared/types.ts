@@ -1,8 +1,9 @@
 /**
  * @file 定义工作台核心业务类型并重导出分域契约。
- * @implementation 描述项目、会话、运行、消息及核心记录表结构，同时保留分域后的错误、模型、扩展和智能体兼容导出。
- * @updated 2026-12-05T01:02:00+08:00
+ * @implementation 描述项目、会话、运行、消息及核心记录表结构，并为交付物与运行事件提供可复用的响应 Schema。
+ * @updated 2026-12-14T00:00:00+08:00
  */
+import { z } from 'zod';
 import type { TaskPlanningPolicy } from './run/task-planning.js';
 import type { AgentProfile, AgentRevision, AgentRunInfo, Mode } from './agents.js';
 import type { BashExecution } from './run/bash-execution.js';
@@ -239,18 +240,19 @@ export interface Permission {
   decisionSource?: 'automatic' | 'telegram';
 }
 
-export interface Artifact {
-  id: string;
-  runId: string;
-  sessionId: string;
-  projectId: string;
-  name: string;
-  mime: string;
-  size: number;
-  fingerprint: string;
-  availability: 'available' | 'unavailable';
-  createdAt: string;
-}
+export const artifactSchema = z.object({
+  id: z.string(),
+  runId: z.string(),
+  sessionId: z.string(),
+  projectId: z.string(),
+  name: z.string(),
+  mime: z.string(),
+  size: z.number(),
+  fingerprint: z.string(),
+  availability: z.enum(['available', 'unavailable']),
+  createdAt: z.string(),
+});
+export type Artifact = z.infer<typeof artifactSchema>;
 export const maxImageAttachmentBytes = 5 * 1024 * 1024;
 export type AttachmentImageMime = 'image/png' | 'image/jpeg';
 export function attachmentImageMime(name: string): AttachmentImageMime | undefined {
@@ -266,15 +268,16 @@ export interface Attachment {
   createdAt: string;
   removed?: boolean;
 }
-export interface RunEvent {
-  id: number;
-  runId: string;
-  sessionId: string;
-  seq: number;
-  type: string;
-  at: string;
-  payload: Record<string, unknown>;
-}
+export const runEventSchema = z.object({
+  id: z.number(),
+  runId: z.string(),
+  sessionId: z.string(),
+  seq: z.number(),
+  type: z.string(),
+  at: z.string(),
+  payload: z.record(z.string(), z.unknown()),
+});
+export type RunEvent = z.infer<typeof runEventSchema>;
 export interface Tables {
   projects: Project;
   sessions: Session;
@@ -289,7 +292,6 @@ export interface Tables {
   agentRevisions: AgentRevision;
 }
 export type Table = keyof Tables;
-
 export const emptyDraft = (): Draft => ({
   text: '',
   contextPaths: [],

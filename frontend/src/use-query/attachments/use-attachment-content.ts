@@ -11,7 +11,7 @@ import {
   isDocumentAttachmentMime,
   spreadsheetAttachmentMime,
 } from '@shared/sessions/document-attachments';
-import { api, apiBytes } from '@/api/client';
+import { apiBytes, apiLegacy } from '@/api/client';
 import { attachmentKeys } from './keys';
 
 export type AttachmentPreviewKind = 'image' | 'text' | 'binary' | 'document-text' | 'download';
@@ -47,7 +47,7 @@ export function attachmentContentOptions(attachment: Attachment, open: boolean) 
       ? async ({ signal }): Promise<AttachmentContent> => {
           const path = attachmentContentUrl(attachment);
           if (kind === 'binary') return { kind, bytes: await apiBytes(path, { signal }) };
-          const result = textContent.parse(await api<unknown>(path, { signal }));
+          const result = textContent.parse(await apiLegacy<unknown>(path, { signal }));
           return { kind: 'text', text: result.text };
         }
       : skipToken,

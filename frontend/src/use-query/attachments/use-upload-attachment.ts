@@ -7,7 +7,7 @@ import { getTranslator } from '@/i18n';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { attachmentImageMime, maxImageAttachmentBytes, type Attachment } from '@shared/types';
 import { documentAttachmentMime } from '@shared/sessions/document-attachments';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { attachmentKeys } from './keys';
 
 export class AttachmentValidationError extends Error {
@@ -65,7 +65,7 @@ export async function uploadAttachment(
   imageInputAllowed = true,
 ): Promise<Attachment> {
   const document = documentAttachmentMime(file.name);
-  const result = await api<{ attachment: Attachment }>(
+  const result = await apiLegacy<{ attachment: Attachment }>(
     `/api/sessions/${encodeURIComponent(sessionId)}/attachments${document ? `?name=${encodeURIComponent(file.name)}` : ''}`,
     document
       ? { method: 'POST', rawBody: file }

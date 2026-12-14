@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Session } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 
 export interface ForkSessionInput {
   sessionId: string;
@@ -20,7 +20,7 @@ export function useForkSession() {
   return useMutation({
     mutationKey: ['sessions', 'fork'],
     mutationFn: ({ sessionId, ...body }: ForkSessionInput) =>
-      api<{ session: Session }>(`/api/sessions/${encodeURIComponent(sessionId)}/fork`, {
+      apiLegacy<{ session: Session }>(`/api/sessions/${encodeURIComponent(sessionId)}/fork`, {
         method: 'POST',
         body,
       }),

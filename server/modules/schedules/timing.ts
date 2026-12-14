@@ -4,7 +4,7 @@
  * @updated 2026-11-27T15:05:00+08:00
  */
 import { Cron } from 'croner';
-import { AppError } from '#shared/errors.js';
+import { AppError, assertNever } from '#shared/errors.js';
 import {
   SCHEDULE_MIN_NEW_SESSION_INTERVAL_SECONDS,
   type ScheduleTargetMode,
@@ -122,6 +122,8 @@ export function normalizeTiming(
       }
       return { kind: 'cron', expression: normalized };
     }
+    default:
+      return assertNever(timing);
   }
 }
 
@@ -181,6 +183,8 @@ export function computeNextRunAt(
       const next = job.nextRun(after);
       return next ? next.toISOString() : null;
     }
+    default:
+      return assertNever(timing);
   }
 }
 
@@ -204,5 +208,7 @@ export function timingEquals(a: ScheduleTiming, b: ScheduleTiming): boolean {
       );
     case 'cron':
       return b.kind === 'cron' && a.expression === b.expression;
+    default:
+      return assertNever(a);
   }
 }

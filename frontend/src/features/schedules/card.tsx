@@ -12,7 +12,8 @@ import {
 } from '@shared/types';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
-import { useUiTranslation } from '@/i18n';
+import { assertNever } from '@shared/errors';
+import { translateDynamic, useUiTranslation } from '@/i18n';
 
 const SCHEDULE_TOOL_NAMES = new Set([
   'mcp__atelier__create_scheduled_task',
@@ -53,6 +54,8 @@ export function formatScheduleSummary(
       return `${t('timing.once')} ${timing.runAt} (${timeZone})`;
     case 'cron':
       return `${timing.expression} (${timeZone})`;
+    default:
+      return assertNever(timing);
   }
 }
 
@@ -64,7 +67,7 @@ export function ScheduledTaskCard({
   onOpen?: (taskId: string) => void;
 }) {
   const { t } = useUiTranslation('schedules');
-  const summary = formatScheduleSummary(task, (key) => t(key as never));
+  const summary = formatScheduleSummary(task, (key) => translateDynamic('schedules', key));
   return (
     <div className="schedule-chat-card" data-schedule-task-id={task.id}>
       <span className="schedule-chat-card-icon" aria-hidden="true">

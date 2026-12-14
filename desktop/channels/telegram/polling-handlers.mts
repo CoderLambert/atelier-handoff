@@ -178,7 +178,8 @@ export function registerTelegramHandlers({
           return;
         }
         const largestPhoto = msg.photo?.at(-1);
-        const fileId = largestPhoto ? largestPhoto.file_id : msg.document!.file_id;
+        const fileId = largestPhoto?.file_id ?? msg.document?.file_id;
+        if (!fileId) return;
         const fileName = largestPhoto
           ? `telegram-photo-${Date.now()}.jpg`
           : msg.document?.file_name || `telegram-file-${Date.now()}.bin`;

@@ -4,7 +4,7 @@
  * @updated 2026-11-27T13:26:00+08:00
  */
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import type { ScheduledTaskRun } from '@shared/types';
+import { scheduledTaskRunListResponseSchema } from '@shared/schedules';
 import { api } from '@/api/client';
 import { scheduleKeys, scheduleRunsEndpoint } from './keys';
 
@@ -14,8 +14,9 @@ export const scheduleRunsQuery = (taskId?: string, limit = 50) =>
     enabled: Boolean(taskId),
     queryFn: async ({ signal }) => {
       if (!taskId) return [];
-      const result = await api<{ items: ScheduledTaskRun[] }>(scheduleRunsEndpoint(taskId, limit), {
+      const result = await api(scheduleRunsEndpoint(taskId, limit), {
         signal,
+        schema: scheduledTaskRunListResponseSchema,
       });
       return result.items;
     },

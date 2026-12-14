@@ -174,11 +174,12 @@ export function createScheduleScheduler({
       const isMisfire = nowDate.getTime() - dueMs > MISFIRE_THRESHOLD_MS;
 
       if (isMisfire && task.misfirePolicy === 'skip') {
+        const nextRunAt = task.nextRunAt;
         const record: ScheduledTaskRun = {
           id: randomUUID(),
           taskId: task.id,
           triggerKind: 'misfire',
-          scheduledFor: task.nextRunAt,
+          scheduledFor: nextRunAt,
           targetSessionId: task.targetSessionId,
           runId: null,
           promptSnapshot: task.prompt,
@@ -193,7 +194,7 @@ export function createScheduleScheduler({
           finishedAt: nowIso,
         };
         store.transaction(() => {
-          if (!store.repos.schedules.findRunByIdempotency(task.id, 'misfire', task.nextRunAt!)) {
+          if (!store.repos.schedules.findRunByIdempotency(task.id, 'misfire', nextRunAt)) {
             store.repos.schedules.insertRun(record);
           }
           store.repos.schedules.update(advanceTaskAfterOccurrence(task, nowDate, false));

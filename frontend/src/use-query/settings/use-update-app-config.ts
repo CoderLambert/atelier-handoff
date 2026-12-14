@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { AppConfig, WebSearchSecretProvider } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import type { ConfigInfo } from '@/api/types';
 import { settingsKeys } from './keys';
 
@@ -20,7 +20,7 @@ export function useUpdateAppConfig() {
         webSearchSecrets?: Partial<Record<WebSearchSecretProvider, string | null>>;
         voiceSttSecret?: string | null;
       },
-    ) => api<ConfigInfo>('/api/config', { method: 'PATCH', body: config }),
+    ) => apiLegacy<ConfigInfo>('/api/config', { method: 'PATCH', body: config }),
     onSuccess: async (data) => {
       await client.cancelQueries({ queryKey: settingsKeys.config, exact: true });
       client.setQueryData(settingsKeys.config, data);

@@ -5,7 +5,7 @@
  */
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { activeStatuses, type Run } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import type { Snapshot } from '@/api/types';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import { runKeys } from './keys';
@@ -35,7 +35,7 @@ export function useStopRun() {
   return useMutation({
     mutationKey: stopMutationKey,
     mutationFn: (run: StopTarget) =>
-      api<{ run: Run }>(`/api/runs/${encodeURIComponent(run.id)}/stop`, {
+      apiLegacy<{ run: Run }>(`/api/runs/${encodeURIComponent(run.id)}/stop`, {
         method: 'POST',
         body: {},
       }),

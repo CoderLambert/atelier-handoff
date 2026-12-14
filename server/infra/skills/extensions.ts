@@ -486,6 +486,7 @@ export class ProjectExtensions {
         'PUBLIC_SOURCE_UNSUPPORTED',
         entry.issue || '请先选择并预览要导入的条目。',
       );
+    const revision = entry.revision;
     return this.store.transaction(() => {
       const previous = update ? this.getScoped(projectId, update.id) : undefined;
       if (
@@ -574,7 +575,7 @@ export class ProjectExtensions {
           origin: {
             location: entry.location,
             key: entry.key,
-            revision: entry.revision!,
+            revision,
             sha256: entry.sha256,
             upstreamVersion: entry.upstreamVersion,
             ...(entry.github

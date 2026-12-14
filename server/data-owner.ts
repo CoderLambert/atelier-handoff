@@ -6,6 +6,7 @@
 import { chmodSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { isErrnoException } from '#shared/errors.js';
 
 export class DataOwnerError extends Error {
   constructor(
@@ -27,7 +28,7 @@ export function acquireDataOwner(data: string): () => void {
         throw new DataOwnerError('DATA_PATH', '工作台锁文件必须是当前用户所有的普通文件。');
       return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if ((isErrnoException(error) ? error.code : undefined) !== 'ENOENT') throw error;
       return false;
     }
   };
@@ -58,14 +59,14 @@ export function acquireDataOwner(data: string): () => void {
         process.kill(pid, 0);
         throw new DataOwnerError('DATA_LOCKED', '此工作台数据正由另一个运行时使用。');
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+        if ((isErrnoException(error) ? error.code : undefined) !== 'ESRCH') throw error;
       }
       unlinkSync(legacy);
     }
     try {
       writeFileSync(legacy, String(process.pid), { flag: 'wx', mode: 0o600 });
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+      if ((isErrnoException(error) ? error.code : undefined) === 'EEXIST')
         throw new DataOwnerError('DATA_LOCKED', '此工作台数据正由另一个运行时使用。');
       throw error;
     }

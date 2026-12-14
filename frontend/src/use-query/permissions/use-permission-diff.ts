@@ -4,7 +4,7 @@
  * @updated 2026-11-20T11:51:19+08:00
  */
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { permissionKeys, type PermissionIdentity } from './keys';
 import { permissionSchema } from './use-permission';
 
@@ -25,7 +25,9 @@ export const permissionDiffQuery = (identity: PermissionIdentity) =>
     gcTime: 0,
     queryFn: async ({ signal }) =>
       permissionDiffSchema.parse(
-        await api<unknown>(`/api/permissions/${encodeURIComponent(identity.id)}/diff`, { signal }),
+        await apiLegacy<unknown>(`/api/permissions/${encodeURIComponent(identity.id)}/diff`, {
+          signal,
+        }),
       ),
   });
 

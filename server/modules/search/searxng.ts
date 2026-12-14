@@ -75,10 +75,11 @@ async function withSearxngConcurrencySlot<T>(
     searxngConcurrencyState.set(originKey, state);
   }
   if (state.active >= MAX_SEARXNG_CONCURRENCY) {
+    const waitingState = state;
     await new Promise<void>((resolve, reject) => {
       const onAbort = () => {
-        const idx = state!.waiters.indexOf(wake);
-        if (idx >= 0) state!.waiters.splice(idx, 1);
+        const idx = waitingState.waiters.indexOf(wake);
+        if (idx >= 0) waitingState.waiters.splice(idx, 1);
         reject(signal.reason instanceof Error ? signal.reason : new Error('Aborted'));
       };
       const wake = () => {
@@ -86,7 +87,7 @@ async function withSearxngConcurrencySlot<T>(
         resolve();
       };
       signal.addEventListener('abort', onAbort, { once: true });
-      state!.waiters.push(wake);
+      waitingState.waiters.push(wake);
     });
     signal.throwIfAborted();
   }

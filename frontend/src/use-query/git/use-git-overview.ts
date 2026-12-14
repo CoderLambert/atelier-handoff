@@ -6,13 +6,13 @@
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { ApiError, api } from '@/api/client';
-import type { GitOverview } from '@shared/git/git-workbench';
+import { gitOverviewSchema, type GitOverview } from '@shared/git/git-workbench';
 import { gitKeys, gitUrl } from './keys';
 
 function overviewOptions(projectId: string) {
   return queryOptions({
     queryKey: gitKeys.overview(projectId),
-    queryFn: ({ signal }) => api<GitOverview>(gitUrl(projectId), { signal }),
+    queryFn: ({ signal }) => api(gitUrl(projectId), { signal, schema: gitOverviewSchema }),
     retry: false,
   });
 }

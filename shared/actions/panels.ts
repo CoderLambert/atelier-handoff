@@ -4,6 +4,7 @@
  * @updated 2026-12-04T11:02:00+08:00
  */
 import { z } from 'zod';
+import { assertNever } from '../errors.js';
 import { defineAction, type WorkbenchActionTarget } from './types.js';
 
 const panelSurfaceSchema = z
@@ -26,6 +27,8 @@ function mapSurfaceToTarget(surface: z.infer<typeof panelSurfaceSchema>): Workbe
       return { kind: 'panel', panelId: 'atelier.browser' };
     case 'schedules':
       return { kind: 'panel', panelId: 'atelier.schedule' };
+    default:
+      return assertNever(surface);
   }
 }
 

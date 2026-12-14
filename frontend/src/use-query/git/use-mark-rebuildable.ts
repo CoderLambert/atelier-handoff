@@ -4,16 +4,20 @@
  * @updated 2026-11-24T03:36:56+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
 import { api } from '@/api/client';
 import { gitKeys, gitTreeUrl } from './keys';
+
+const rebuildableResponseSchema = z.object({ rebuildable: z.array(z.string()) });
 
 export function useMarkRebuildable(projectId: string, treeId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: { path: string; rebuildable: boolean }) =>
-      api<{ rebuildable: string[] }>(gitTreeUrl(projectId, treeId) + '/cache', {
+      api(gitTreeUrl(projectId, treeId) + '/cache', {
         method: 'POST',
         body,
+        schema: rebuildableResponseSchema,
       }),
     onSuccess: (saved) => {
       client.setQueryData(

@@ -12,7 +12,7 @@ import {
 import { z } from 'zod';
 import type { BashControl } from '@shared/run/bash-execution';
 import type { ToolCall } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import { runKeys } from './keys';
 
@@ -26,7 +26,7 @@ function controlBashOptions(
       z
         .object({ ok: z.literal(true) })
         .parse(
-          await api<unknown>(
+          await apiLegacy<unknown>(
             `/api/runs/${encodeURIComponent(tool.runId)}/tools/${encodeURIComponent(tool.id)}/bash`,
             { method: 'POST', body },
           ),

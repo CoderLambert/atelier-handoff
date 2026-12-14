@@ -14,6 +14,7 @@ import {
   browserDownloadPreviewMime,
   type DesktopBrowserDownload,
 } from '#shared/desktop/browser.js';
+import { isErrnoException } from '#shared/errors.js';
 
 interface Transfer {
   projectId: string;
@@ -80,13 +81,13 @@ export function createBrowserDownloads(
     while (true) {
       try {
         await link(staging, transfer.entry.path).catch(async (error: unknown) => {
-          const code = (error as NodeJS.ErrnoException).code;
+          const code = isErrnoException(error) ? error.code : undefined;
           if (!['EPERM', 'ENOTSUP', 'EXDEV'].includes(code ?? '')) throw error;
           await copyFile(staging, transfer.entry.path, constants.COPYFILE_EXCL);
         });
         return;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        if ((isErrnoException(error) ? error.code : undefined) !== 'EEXIST') throw error;
         reservedPaths.delete(transfer.entry.path);
         transfer.entry.path = availablePath(transfer.entry.filename);
         reservedPaths.add(transfer.entry.path);

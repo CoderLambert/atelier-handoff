@@ -4,17 +4,20 @@
  * @updated 2026-12-08T04:05:00-06:00
  */
 import { useMutation } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import type { McpAdapterCandidate, McpParseTextInput } from '@shared/extensions/mcp-adapters';
 import { endpoint } from './keys';
 
 export function useParseExternalMcp(projectId: string) {
   return useMutation({
     mutationFn: async (input: McpParseTextInput) => {
-      const result = await api<{ items: McpAdapterCandidate[] }>(endpoint(projectId, 'mcp-parse'), {
-        method: 'POST',
-        body: input,
-      });
+      const result = await apiLegacy<{ items: McpAdapterCandidate[] }>(
+        endpoint(projectId, 'mcp-parse'),
+        {
+          method: 'POST',
+          body: input,
+        },
+      );
       return Array.isArray(result?.items) ? result.items : [];
     },
   });

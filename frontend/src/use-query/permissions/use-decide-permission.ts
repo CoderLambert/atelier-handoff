@@ -6,7 +6,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import type { Permission } from '@shared/types';
-import { api, ApiError } from '@/api/client';
+import { ApiError, apiLegacy } from '@/api/client';
 import { permissionKeys } from './keys';
 import { permissionSchema } from './use-permission';
 
@@ -21,7 +21,7 @@ export function useDecidePermission() {
     retry: false,
     mutationFn: async ({ id, version, decision }: PermissionDecision) => {
       const result = z.object({ permission: permissionSchema }).parse(
-        await api<unknown>(`/api/permissions/${encodeURIComponent(id)}/decision`, {
+        await apiLegacy<unknown>(`/api/permissions/${encodeURIComponent(id)}/decision`, {
           method: 'POST',
           body: { decision, version },
         }),

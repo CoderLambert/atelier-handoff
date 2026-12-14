@@ -96,15 +96,28 @@ export type Extension = ExtensionBase &
       }
   );
 
-export type SkillToolBinding =
-  | {
-      name: string;
-      kind: 'builtin';
-      tool: 'Glob' | 'Grep' | 'publish_artifact' | 'list_files' | 'search_files';
-    }
-  | { name: string; kind: 'mcp'; extensionId: string; tool: string }
-  | { name: string; kind: 'http'; url: string; parameter: string; description: string }
-  | { name: string; kind: 'command'; preset: 'pdftotext' };
+export const skillToolBindingSchema = z.discriminatedUnion('kind', [
+  z.object({
+    name: z.string(),
+    kind: z.literal('builtin'),
+    tool: z.enum(['Glob', 'Grep', 'publish_artifact', 'list_files', 'search_files']),
+  }),
+  z.object({ name: z.string(), kind: z.literal('mcp'), extensionId: z.string(), tool: z.string() }),
+  z.object({
+    name: z.string(),
+    kind: z.literal('http'),
+    url: z.string(),
+    parameter: z.string(),
+    description: z.string(),
+  }),
+  z.object({ name: z.string(), kind: z.literal('command'), preset: z.literal('pdftotext') }),
+]);
+export type SkillToolBinding = z.infer<typeof skillToolBindingSchema>;
+
+export const toolBindingsResponseSchema = z.object({
+  bindings: z.array(skillToolBindingSchema),
+});
+export type ToolBindingsResponse = z.infer<typeof toolBindingsResponseSchema>;
 
 export interface UsedExtension {
   id: string;

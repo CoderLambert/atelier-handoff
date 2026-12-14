@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Project } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { projectKeys } from './keys';
 
 export function useBindProject() {
@@ -20,7 +20,7 @@ export function useBindProject() {
       path: string;
       requireGit?: boolean;
       signal?: AbortSignal;
-    }) => api<{ project: Project }>('/api/projects', { method: 'POST', body: input, signal }),
+    }) => apiLegacy<{ project: Project }>('/api/projects', { method: 'POST', body: input, signal }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['bootstrap'] });
     },

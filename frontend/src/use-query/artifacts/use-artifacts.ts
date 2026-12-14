@@ -4,10 +4,16 @@
  * @updated 2026-11-20T14:44:21+08:00
  */
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
-import type { Artifact } from '@shared/types';
+import { z } from 'zod';
+import { artifactSchema } from '@shared/types';
 import { api } from '@/api/client';
-import type { Page } from '@/api/types';
 import { artifactKeys, type ArtifactListFilters } from './keys';
+
+const artifactPageSchema = z.object({
+  items: z.array(artifactSchema),
+  total: z.number(),
+  nextOffset: z.number().nullable(),
+});
 
 export const artifactsQuery = (filters: ArtifactListFilters | undefined) =>
   queryOptions({
@@ -21,7 +27,7 @@ export const artifactsQuery = (filters: ArtifactListFilters | undefined) =>
           });
           if (filters.projectId) query.set('projectId', filters.projectId);
           if (filters.sessionId) query.set('sessionId', filters.sessionId);
-          return api<Page<Artifact>>(`/api/artifacts?${query}`, { signal });
+          return api(`/api/artifacts?${query}`, { signal, schema: artifactPageSchema });
         },
     retry: false,
     staleTime: 0,

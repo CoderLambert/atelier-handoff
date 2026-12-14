@@ -4,19 +4,25 @@
  * @updated 2026-11-20T14:44:21+08:00
  */
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import type { RunEvent } from '@shared/types';
+import { z } from 'zod';
+import { runEventSchema } from '@shared/types';
 import { api } from '@/api/client';
 import { runKeys } from './keys';
 
-export interface RunTraceResponse {
-  events: RunEvent[];
-  eventCount: number;
-}
+export const runTraceResponseSchema = z.object({
+  events: z.array(runEventSchema),
+  eventCount: z.number(),
+});
+export type RunTraceResponse = z.infer<typeof runTraceResponseSchema>;
+
 export const runTraceQuery = (runId: string) =>
   queryOptions({
     queryKey: runKeys.trace(runId),
     queryFn: ({ signal }) =>
-      api<RunTraceResponse>(`/api/runs/${encodeURIComponent(runId)}/trace`, { signal }),
+      api(`/api/runs/${encodeURIComponent(runId)}/trace`, {
+        signal,
+        schema: runTraceResponseSchema,
+      }),
     retry: false,
     staleTime: 0,
   });

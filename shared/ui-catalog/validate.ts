@@ -438,12 +438,15 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
           if (!parsed.success) {
             issues.push({
               path: `${basePath}.params`,
-              message: 'create_ticket_draft 需要合法的 title（1-160字）与 description（1-2000字）。',
+              message:
+                'create_ticket_draft 需要合法的 title（1-160字）与 description（1-2000字）。',
             });
           }
         }
         if (
-          (binding.action === 'setState' || binding.action === 'pushState' || binding.action === 'removeState') &&
+          (binding.action === 'setState' ||
+            binding.action === 'pushState' ||
+            binding.action === 'removeState') &&
           (!isPlainRecord(binding.params) ||
             typeof binding.params.statePath !== 'string' ||
             !isSafeStatePointer(binding.params.statePath))
@@ -630,5 +633,5 @@ export function parseRenderUiTitleFromInput(inputSummary: string): string | unde
 }
 
 export function asRenderableSpec(spec: AtelierUiSpec): Spec {
-  return spec as unknown as Spec;
+  return spec;
 }

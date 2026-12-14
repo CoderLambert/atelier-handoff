@@ -4,7 +4,7 @@
  * @updated 2026-12-08T04:05:00-06:00
  */
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import type { McpDiscoverSourceResult } from '@shared/extensions/mcp-adapters';
 import { endpoint, extensionKeys } from './keys';
 
@@ -12,7 +12,7 @@ export function useDiscoverExternalMcps(projectId: string, enabled = true) {
   return useQuery({
     queryKey: extensionKeys.mcpDiscover(projectId),
     queryFn: async ({ signal }) => {
-      const result = await api<{ sources: McpDiscoverSourceResult[] }>(
+      const result = await apiLegacy<{ sources: McpDiscoverSourceResult[] }>(
         endpoint(projectId, 'mcp-discover'),
         { signal },
       );

@@ -219,6 +219,8 @@ export async function previewSkillHub(
   const match = coordinate.exec(source.slice('skillhub:'.length));
   if (!match) throw new AppError('PUBLIC_SOURCE_INVALID', '请输入有效的 SkillHub 技能坐标。');
   const [, namespace, slug, version] = match;
+  if (!namespace || !slug)
+    throw new AppError('PUBLIC_SOURCE_INVALID', '请输入有效的 SkillHub 技能坐标。');
   const name = `@${namespace}/${slug}`;
   const signal = AbortSignal.timeout(15_000);
   const resolved = resolvedSkill.safeParse(
@@ -233,9 +235,11 @@ export async function previewSkillHub(
     throw new AppError('SKILLHUB_INVALID_RESPONSE', 'SkillHub 包来源未通过校验。', 502);
   const selectedVersion = version ?? resolved.data.latestVersion.version;
   try {
-    const archive = await downloadPackage(namespace!, slug!, selectedVersion, request, signal);
+    const archive = await downloadPackage(namespace, slug, selectedVersion, request, signal);
     const skillPackage = await readSkillPackage(archive);
-    const manifest = skillPackage.files.find((file) => file.path === 'SKILL.md')!;
+    const manifest = skillPackage.files.find((file) => file.path === 'SKILL.md');
+    if (!manifest)
+      throw new AppError('SKILLHUB_INVALID_RESPONSE', 'SkillHub 包缺少 SKILL.md。', 502);
     const body = normalizeSkillHubMarkdown(
       new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(manifest.data, 'base64')),
     );

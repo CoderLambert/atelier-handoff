@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Run } from '@shared/types';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import { runKeys } from './keys';
 
@@ -17,7 +17,7 @@ export function useRetryRun() {
       idempotencyKey,
       ...run
     }: Pick<Run, 'id' | 'sessionId'> & { idempotencyKey: string }) =>
-      api<{ run: Run }>(`/api/runs/${encodeURIComponent(run.id)}/retry`, {
+      apiLegacy<{ run: Run }>(`/api/runs/${encodeURIComponent(run.id)}/retry`, {
         method: 'POST',
         body: { idempotencyKey },
       }),

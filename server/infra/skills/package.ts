@@ -46,7 +46,11 @@ export async function readSkillPackage(archive: Buffer): Promise<SkillPackage> {
       fromBuffer(
         archive,
         { lazyEntries: true, strictFileNames: true, validateEntrySizes: true },
-        (error, zip) => (error ? reject(error) : resolve(zip!)),
+        (error, zip) => {
+          if (error) return reject(error);
+          if (!zip) return reject(new Error('压缩包为空。'));
+          resolve(zip);
+        },
       ),
     );
     try {

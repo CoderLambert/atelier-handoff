@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@components/ui/select';
-import { useUiTranslation } from '@/i18n';
+import { translateDynamic, useUiTranslation } from '@/i18n';
 import { WEEKDAYS, toggleWeekdayValue, type TimingFieldsState } from './timing-helpers';
 
 export interface TimingSectionProps {
@@ -156,7 +156,7 @@ export function ScheduleTimingSection({
                       }))
                     }
                   >
-                    {t(`weekday.${day}` as never)}
+                    {translateDynamic('schedules', `weekday.${day}`)}
                   </button>
                 );
               })}

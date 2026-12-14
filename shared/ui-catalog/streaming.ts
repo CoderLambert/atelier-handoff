@@ -218,8 +218,8 @@ export function parseStreamingRenderUiInput(
     isPlainRecord(parsed.data)
   ) {
     const compiled = compileUiTemplate(parsed.template, parsed.data, title);
-    if (compiled.ok) {
-      rawSpec = compiled.spec as unknown as Record<string, unknown>;
+    if (compiled.ok && isPlainRecord(compiled.spec)) {
+      rawSpec = compiled.spec;
     }
   }
   if (!isPlainRecord(rawSpec) && Array.isArray(parsed.patches) && resolveBaseSpec) {

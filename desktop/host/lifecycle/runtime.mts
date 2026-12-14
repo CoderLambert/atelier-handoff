@@ -22,6 +22,7 @@ import {
   developmentRestartResult,
 } from '#shared/desktop/development-restart.js';
 import { DesktopHostError, type DesktopFailureKey } from '../i18n.mjs';
+import { isErrnoException } from '#shared/errors.js';
 
 const failureKey = {
   PORT_IN_USE: 'host.failure.portInUse',
@@ -71,7 +72,8 @@ function signal(child: ChildProcess, name: NodeJS.Signals): void {
   try {
     process.kill(-child.pid, name);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') console.error('运行时进程清理失败。');
+    if ((isErrnoException(error) ? error.code : undefined) !== 'ESRCH')
+      console.error('运行时进程清理失败。');
   }
 }
 

@@ -3,6 +3,7 @@
  * @implementation 统一封装时区默认值、本地时间格式化、星期切换以及 ScheduleTiming 构造，供 AI 与脚本表单复用。
  * @updated 2026-12-04T08:00:00Z
  */
+import { assertNever } from '@shared/errors';
 import type { ScheduledTask, ScheduleTiming } from '@shared/types';
 
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -100,6 +101,8 @@ export function buildScheduleTiming(state: TimingFieldsState): ScheduleTiming {
       };
     case 'cron':
       return { kind: 'cron', expression: state.cronExpression.trim() };
+    default:
+      return assertNever(state.timingKind);
   }
 }
 

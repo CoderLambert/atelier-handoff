@@ -4,7 +4,7 @@
  * @updated 2026-11-27T13:34:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { CreateScheduledTaskInput, ScheduledTask } from '@shared/types';
+import { scheduledTaskResponseSchema, type CreateScheduledTaskInput } from '@shared/schedules';
 import { api } from '@/api/client';
 import { scheduleKeys, scheduleListEndpoint } from './keys';
 
@@ -12,9 +12,10 @@ export function useCreateSchedule() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (input: CreateScheduledTaskInput) => {
-      const result = await api<{ task: ScheduledTask }>(scheduleListEndpoint(), {
+      const result = await api(scheduleListEndpoint(), {
         method: 'POST',
         body: input,
+        schema: scheduledTaskResponseSchema,
       });
       return result.task;
     },

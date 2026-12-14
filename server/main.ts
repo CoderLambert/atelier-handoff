@@ -16,6 +16,7 @@ import {
   developmentRestartResult,
 } from '../shared/desktop/development-restart.js';
 import { desktopHostDeadlines, desktopHostSystemResumeSchema } from '../shared/desktop/host.js';
+import { isErrnoException } from '#shared/errors.js';
 
 // Startup argv is supplied by the private desktop supervisor.
 parseArgs({
@@ -128,7 +129,7 @@ try {
     const code =
       error instanceof DataOwnerError
         ? error.code
-        : (error as NodeJS.ErrnoException).code === 'EADDRINUSE'
+        : (isErrnoException(error) ? error.code : undefined) === 'EADDRINUSE'
           ? 'PORT_IN_USE'
           : 'STARTUP_FAILED';
     await sendDesktopHost({

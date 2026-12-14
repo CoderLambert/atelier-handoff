@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
-import { api } from '@/api/client';
+import { apiLegacy } from '@/api/client';
 
 const page = z.object({
   text: z.string(),
@@ -23,7 +23,7 @@ export function useToolOutput(id: string, offset: number, enabled = true) {
     enabled,
     queryFn: async ({ signal }) =>
       page.parse(
-        await api<unknown>(
+        await apiLegacy<unknown>(
           `${outputPath(id)}?view=display&offset=${offset}&limit=${outputPageSize}`,
           {
             signal,
