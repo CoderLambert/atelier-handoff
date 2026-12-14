@@ -598,52 +598,100 @@
 /* Unified global scrollbar system (single source of truth; guarded by scripts/checks/ui.mts). */
 @layer base {
   :root {
-    --ui-scrollbar-size: 8px;
-    --ui-scrollbar-thumb: color-mix(in srgb, var(--ui-muted-foreground) 26%, transparent);
-    --ui-scrollbar-thumb-hover: color-mix(in srgb, var(--ui-muted-foreground) 46%, transparent);
-    --ui-scrollbar-thumb-active: color-mix(in srgb, var(--ui-muted-foreground) 62%, transparent);
+    --ui-scrollbar-size: 4px;
+    --ui-scrollbar-size-hover: 6px;
+    --ui-scrollbar-thumb: color-mix(in srgb, var(--ui-muted-foreground) 34%, transparent);
+    --ui-scrollbar-thumb-hover: color-mix(in srgb, var(--ui-muted-foreground) 54%, transparent);
+    --ui-scrollbar-thumb-active: color-mix(in srgb, var(--ui-muted-foreground) 70%, transparent);
   }
 
   @supports selector(::-webkit-scrollbar) {
     *::-webkit-scrollbar {
-      width: var(--ui-scrollbar-size);
-      height: var(--ui-scrollbar-size);
-    }
-
-    *::-webkit-scrollbar-track {
-      background: transparent;
-    }
-
-    *::-webkit-scrollbar-button {
-      display: none;
       width: 0;
       height: 0;
-    }
-
-    *::-webkit-scrollbar-corner {
-      background: transparent;
-    }
-
-    *::-webkit-scrollbar-thumb {
-      background-color: var(--ui-scrollbar-thumb);
-      border-radius: 999px;
-      border: 2px solid transparent;
-      background-clip: content-box;
-    }
-
-    *::-webkit-scrollbar-thumb:hover {
-      background-color: var(--ui-scrollbar-thumb-hover);
-    }
-
-    *::-webkit-scrollbar-thumb:active {
-      background-color: var(--ui-scrollbar-thumb-active);
+      display: none;
     }
   }
 
   @supports not selector(::-webkit-scrollbar) {
     * {
-      scrollbar-width: thin;
-      scrollbar-color: var(--ui-scrollbar-thumb) transparent;
+      scrollbar-width: none;
+    }
+  }
+
+  .atelier-scrollbar-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  .atelier-scrollbar-thumb {
+    position: fixed;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    touch-action: none;
+    user-select: none;
+    will-change: transform, opacity;
+    transition: opacity 260ms ease;
+  }
+
+  .atelier-scrollbar-thumb[data-visible='true'] {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity 120ms ease;
+  }
+
+  .atelier-scrollbar-thumb::after {
+    content: '';
+    display: block;
+    border-radius: 999px;
+    background-color: var(--ui-scrollbar-thumb);
+    transition:
+      background-color 140ms ease,
+      width 140ms ease,
+      height 140ms ease;
+  }
+
+  .atelier-scrollbar-thumb-y::after {
+    width: var(--ui-scrollbar-size);
+    height: 100%;
+  }
+
+  .atelier-scrollbar-thumb-x::after {
+    width: 100%;
+    height: var(--ui-scrollbar-size);
+  }
+
+  .atelier-scrollbar-thumb-y:hover::after,
+  .atelier-scrollbar-thumb-y[data-dragging='true']::after {
+    width: var(--ui-scrollbar-size-hover);
+  }
+
+  .atelier-scrollbar-thumb-x:hover::after,
+  .atelier-scrollbar-thumb-x[data-dragging='true']::after {
+    height: var(--ui-scrollbar-size-hover);
+  }
+
+  .atelier-scrollbar-thumb:hover::after {
+    background-color: var(--ui-scrollbar-thumb-hover);
+  }
+
+  .atelier-scrollbar-thumb[data-dragging='true']::after {
+    background-color: var(--ui-scrollbar-thumb-active);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .atelier-scrollbar-thumb,
+    .atelier-scrollbar-thumb[data-visible='true'],
+    .atelier-scrollbar-thumb::after {
+      transition: none;
     }
   }
 }

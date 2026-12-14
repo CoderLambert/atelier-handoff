@@ -14,10 +14,12 @@ import { workspaceRouter } from './app/workspace/router';
 import { initializeUiLanguage } from './i18n';
 import { initializeUiTheme, initializeUiThemeSync } from './theme';
 import { initializeUiNotifications, initializeUiNotificationsSync } from './notifications';
+import { initializeOverlayScrollbar } from './utils/overlay-scrollbar';
 import './styles.css';
 
 initializeUiThemeSync();
 initializeUiNotificationsSync();
+initializeOverlayScrollbar();
 
 const client = new QueryClient({
   defaultOptions: {
