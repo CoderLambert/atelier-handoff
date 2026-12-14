@@ -1,13 +1,17 @@
 import { useMutation } from '@tanstack/react-query';
-import { apiLegacy } from '@/api/client';
+import { z } from 'zod';
+import { api } from '@/api/client';
+
+const workspaceLocationResponseSchema = z.object({ path: z.string() });
 
 export function useRememberWorkspaceLocation() {
   return useMutation({
     scope: { id: 'workspace-location' },
     mutationFn: (path: string) =>
-      apiLegacy<{ path: string }>('/api/settings/workspace-location', {
+      api('/api/settings/workspace-location', {
         method: 'PATCH',
         body: { path },
+        schema: workspaceLocationResponseSchema,
       }),
   }).mutate;
 }

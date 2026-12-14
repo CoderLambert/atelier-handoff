@@ -1,7 +1,7 @@
 /**
  * @file 修改项目内置桌面浏览器工具授权。
  * @implementation 提交启用状态与已核对的授权版本，只更新发起项目的缓存，失败后重新核对权威状态。
- * @updated 2026-11-20T11:57:56+08:00
+ * @updated 2026-12-14T05:25:00-08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -9,22 +9,21 @@ import {
   desktopBrowserAccessUpdateSchema,
   type DesktopBrowserAccessUpdate,
 } from '@shared/desktop/browser';
-import { apiLegacy } from '@/api/client';
+import { api } from '@/api/client';
 import { browserKeys } from './keys';
 
 export type UpdateDesktopBrowserAccess = DesktopBrowserAccessUpdate & { projectId: string };
 
-export async function updateDesktopBrowserAccess({
+export function updateDesktopBrowserAccess({
   projectId,
   enabled,
   revision,
 }: UpdateDesktopBrowserAccess) {
-  return desktopBrowserAccessStateSchema.parse(
-    await apiLegacy<unknown>(`/api/projects/${encodeURIComponent(projectId)}/desktop-browser`, {
-      method: 'PATCH',
-      body: desktopBrowserAccessUpdateSchema.parse({ enabled, revision }),
-    }),
-  );
+  return api(`/api/projects/${encodeURIComponent(projectId)}/desktop-browser`, {
+    method: 'PATCH',
+    body: desktopBrowserAccessUpdateSchema.parse({ enabled, revision }),
+    schema: desktopBrowserAccessStateSchema,
+  });
 }
 
 export function useUpdateDesktopBrowserAccess() {

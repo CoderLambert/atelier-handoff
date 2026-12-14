@@ -1,7 +1,7 @@
 /**
  * @file 提供指定原生 Bash 命令的后台和停止操作。
  * @implementation 绑定运行及工具身份，成功或冲突后刷新原会话和执行轨迹。
- * @updated 2026-11-25T22:05:06+08:00
+ * @updated 2026-12-14T05:25:00-08:00
  */
 import {
   mutationOptions,
@@ -12,9 +12,11 @@ import {
 import { z } from 'zod';
 import type { BashControl } from '@shared/run/bash-execution';
 import type { ToolCall } from '@shared/types';
-import { apiLegacy } from '@/api/client';
+import { api } from '@/api/client';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import { runKeys } from './keys';
+
+const controlBashResponseSchema = z.object({ ok: z.literal(true) });
 
 function controlBashOptions(
   tool: Pick<ToolCall, 'id' | 'runId' | 'sessionId'>,
@@ -22,15 +24,11 @@ function controlBashOptions(
 ) {
   return mutationOptions({
     mutationKey: [...runKeys.bash(tool.runId), tool.id],
-    mutationFn: async (body: BashControl) =>
-      z
-        .object({ ok: z.literal(true) })
-        .parse(
-          await apiLegacy<unknown>(
-            `/api/runs/${encodeURIComponent(tool.runId)}/tools/${encodeURIComponent(tool.id)}/bash`,
-            { method: 'POST', body },
-          ),
-        ),
+    mutationFn: (body: BashControl) =>
+      api(
+        `/api/runs/${encodeURIComponent(tool.runId)}/tools/${encodeURIComponent(tool.id)}/bash`,
+        { method: 'POST', body, schema: controlBashResponseSchema },
+      ),
     retry: false,
     onSettled: async () => {
       await Promise.all([

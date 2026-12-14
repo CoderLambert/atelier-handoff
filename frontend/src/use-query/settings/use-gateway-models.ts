@@ -5,13 +5,13 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { gatewayModelCatalogSchema, type GatewayModelCatalog } from '@shared/types';
-import { ApiError, apiLegacy } from '@/api/client';
+import { ApiError, api } from '@/api/client';
 import { settingsKeys } from './keys';
 import { useAppConfig } from './use-app-config';
 
 async function requestCatalog(signal: AbortSignal, refresh = false): Promise<GatewayModelCatalog> {
   const result = gatewayModelCatalogSchema.safeParse(
-    await apiLegacy<unknown>(refresh ? '/api/models?refresh=1' : '/api/models', { signal }),
+    await api(refresh ? '/api/models?refresh=1' : '/api/models', { signal }),
   );
   if (!result.success) throw new ApiError('INVALID_MODEL_CATALOG', 502, 'INVALID_MODEL_CATALOG');
   return result.data;
