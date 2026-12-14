@@ -439,6 +439,7 @@ export class AgentRunner implements Runner {
         requestClarification: (question, sdkPromptId) =>
           acceptance.requestClarification(question, sdkPromptId, presentQuestion),
         getTool: (id) => this.store.get('tools', id),
+        listSessionUiTools: () => this.store.list('tools').filter((t) => t.sessionId === session.id),
         getExtension: (id) => this.store.get('extensions', id),
         event: (type, payload) => this.store.event(run.id, session.id, type, payload),
         hasActiveUiClient: () => this.store.events.listenerCount('sse.client') > 0,
@@ -450,8 +451,7 @@ export class AgentRunner implements Runner {
         mcp,
         mcpSessions: this.mcpSessions,
         skillBindings,
-        readSkillBindings: (id) =>
-          projectId ? readSkillToolBindings(this.store, projectId, id) : [],
+        readSkillBindings: (id) => (projectId ? readSkillToolBindings(this.store, projectId, id) : []),
         weatherEnabled,
         packages,
         storage: this.store.directory,

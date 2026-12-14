@@ -1,9 +1,10 @@
 /**
  * @file 容错解析流式传输中的 render_ui 工具参数，生成可渐进渲染的部分 UI Spec。
  * @implementation 零依赖补全未闭合的 JSON 片段，按 Catalog 单组件 Zod Schema 过滤尚未传输完整的叶子节点，裁剪悬空 children 引用并做环路/深度防护。
- * @updated 2026-12-10T08:28:00-08:00
+ * @updated 2026-12-14T00:17:00-08:00
  */
 import { ALLOWED_UI_COMPONENTS, atelierUiCatalog, type AtelierUiSpec } from './catalog.js';
+import { applyPartialUiSpecPatches } from './patch.js';
 import { compileUiTemplate } from './templates.js';
 import {
   MAX_UI_ELEMENTS,
@@ -185,6 +186,7 @@ function hasRenderableRootContent(
 
 export function parseStreamingRenderUiInput(
   rawInput: string,
+  resolveBaseSpec?: (targetToolId?: string) => AtelierUiSpec | undefined,
 ): StreamingRenderUiPreview | undefined {
   if (!rawInput || !rawInput.trim()) return undefined;
   const bounded =
@@ -220,6 +222,19 @@ export function parseStreamingRenderUiInput(
       rawSpec = compiled.spec as unknown as Record<string, unknown>;
     }
   }
+  if (!isPlainRecord(rawSpec) && Array.isArray(parsed.patches) && resolveBaseSpec) {
+    const targetId =
+      typeof parsed.targetToolId === 'string' && parsed.targetToolId.trim()
+        ? parsed.targetToolId.trim()
+        : undefined;
+    const baseSpec = resolveBaseSpec(targetId);
+    if (baseSpec) {
+      const patched = applyPartialUiSpecPatches(baseSpec, parsed.patches);
+      if (patched) {
+        rawSpec = patched;
+      }
+    }
+  }
   if (!isPlainRecord(rawSpec)) {
     return title || summary ? { title, summary, elementCount: 0, hasMorePending: true } : undefined;
   }
@@ -250,8 +265,9 @@ export function parseStreamingRenderUiInput(
     if (typeof type !== 'string' || !ALLOWED_UI_COMPONENTS.has(type)) continue;
 
     const normalized = normalizeUiElement(rawElement);
-    // Streaming preview is read-only; strip partially-streamed action bindings.
+    // Streaming preview is read-only; strip partially-streamed action bindings and watchers.
     delete normalized.on;
+    delete normalized.watch;
     // Do not hide root during streaming.
     if (id === root) {
       delete normalized.visible;

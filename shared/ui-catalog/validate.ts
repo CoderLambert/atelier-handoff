@@ -1,7 +1,7 @@
 /**
  * @file 校验并解析 Atelier 生成式 UI 的 Spec 与工具输出。
  * @implementation 组合体积上限、节点数上限、有向无环图检测、Catalog Schema 校验、动作白名单与 URL/路径安全核验，同时提供前端工具输出解析函数。
- * @updated 2026-12-10T08:20:00-08:00
+ * @updated 2026-12-14T00:16:00-08:00
  */
 import type { Spec } from '@json-render/core';
 import { z } from 'zod';
@@ -27,11 +27,22 @@ const ELEMENT_META_KEYS = new Set([
   'slots',
   'visible',
   'on',
+  'watch',
   'repeat',
 ]);
 // Element-level meta fields that models sometimes mistakenly nest inside props.
 // json-render only honors them at element level, so they must be hoisted during normalization.
-const HOISTABLE_PROPS_META_KEYS = ['on', 'visible', 'repeat'] as const;
+const HOISTABLE_PROPS_META_KEYS = ['on', 'watch', 'visible', 'repeat'] as const;
+const MAX_WATCH_PATHS_PER_ELEMENT = 10;
+const MAX_WATCH_BINDINGS_PER_PATH = 10;
+
+function isSafeStatePointer(pointer: string): boolean {
+  if (!pointer.startsWith('/') || pointer.length > 300) return false;
+  return pointer
+    .slice(1)
+    .split('/')
+    .every((seg) => !DANGEROUS_ELEMENT_KEYS.has(seg));
+}
 const EVENT_ALIASES_BY_CANONICAL: Readonly<Record<string, readonly string[]>> = {
   press: ['click', 'submit'],
   change: ['input', 'select', 'toggle', 'checkedChange', 'valueChange', 'tabChange'],
@@ -152,6 +163,8 @@ export const renderUiToolOutputSchema = z.object({
   version: z.literal(1),
   title: z.string().max(160).optional(),
   summary: z.string().max(300).optional(),
+  targetToolId: z.string().max(120).optional(),
+  patchCount: z.number().int().min(1).max(40).optional(),
   elementCount: z.number().int().min(1).max(MAX_UI_ELEMENTS),
   actions: z.array(z.string()).max(20),
   spec: z.unknown(),
@@ -160,6 +173,8 @@ export const renderUiToolOutputSchema = z.object({
 export interface ParsedRenderUiOutput {
   title?: string;
   summary?: string;
+  targetToolId?: string;
+  patchCount?: number;
   spec: AtelierUiSpec;
   elementCount: number;
   actions: string[];
@@ -367,63 +382,119 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
         }
       }
     }
-    for (const binding of collectActionBindings(effectiveOn)) {
-      if (!binding.action || !ALLOWED_UI_ACTIONS.has(binding.action)) {
-        issues.push({
-          path: `elements.${id}.on.${binding.event}`,
-          message: `不支持的动作 "${String(binding.action)}"，仅允许白名单动作。`,
-        });
-        continue;
-      }
-      usedActions.add(binding.action);
-      if (
-        binding.action === 'open_url' &&
-        isPlainRecord(binding.params) &&
-        typeof binding.params.url === 'string' &&
-        !isSafeHttpUrl(binding.params.url)
-      ) {
-        issues.push({
-          path: `elements.${id}.on.${binding.event}.params.url`,
-          message: 'open_url 仅允许 http 或 https 链接。',
-        });
-      }
-      if (
-        binding.action === 'open_file' &&
-        isPlainRecord(binding.params) &&
-        typeof binding.params.path === 'string' &&
-        !isSafeProjectRelativePath(binding.params.path)
-      ) {
-        issues.push({
-          path: `elements.${id}.on.${binding.event}.params.path`,
-          message: 'open_file 仅允许项目内安全的相对路径（禁止绝对路径或 .. 越级）。',
-        });
-      }
-      if (binding.action === 'open_panel') {
-        const parsed = openPanelActionParamsSchema.safeParse(binding.params);
-        if (!parsed.success) {
+    const validateBindings = (container: unknown, prefix: 'on' | 'watch') => {
+      for (const binding of collectActionBindings(container)) {
+        const basePath = `elements.${id}.${prefix}.${binding.event}`;
+        if (!binding.action || !ALLOWED_UI_ACTIONS.has(binding.action)) {
           issues.push({
-            path: `elements.${id}.on.${binding.event}.params`,
-            message:
-              'open_panel 仅允许白名单工作台面板目标（atelier.git/files/browser/terminal/schedule/sideChat）。',
+            path: basePath,
+            message: `不支持的动作 "${String(binding.action)}"，仅允许白名单动作。`,
           });
-        } else if (
-          parsed.data.actionId &&
-          !isValidPanelAction(parsed.data.target, parsed.data.actionId)
+          continue;
+        }
+        usedActions.add(binding.action);
+        if (
+          binding.action === 'open_url' &&
+          isPlainRecord(binding.params) &&
+          typeof binding.params.url === 'string' &&
+          !isSafeHttpUrl(binding.params.url)
         ) {
           issues.push({
-            path: `elements.${id}.on.${binding.event}.params.actionId`,
-            message: `面板 "${parsed.data.target}" 不支持动作 "${parsed.data.actionId}"。`,
+            path: `${basePath}.params.url`,
+            message: 'open_url 仅允许 http 或 https 链接。',
+          });
+        }
+        if (
+          binding.action === 'open_file' &&
+          isPlainRecord(binding.params) &&
+          typeof binding.params.path === 'string' &&
+          !isSafeProjectRelativePath(binding.params.path)
+        ) {
+          issues.push({
+            path: `${basePath}.params.path`,
+            message: 'open_file 仅允许项目内安全的相对路径（禁止绝对路径或 .. 越级）。',
+          });
+        }
+        if (binding.action === 'open_panel') {
+          const parsed = openPanelActionParamsSchema.safeParse(binding.params);
+          if (!parsed.success) {
+            issues.push({
+              path: `${basePath}.params`,
+              message:
+                'open_panel 仅允许白名单工作台面板目标（atelier.git/files/browser/terminal/schedule/sideChat）。',
+            });
+          } else if (
+            parsed.data.actionId &&
+            !isValidPanelAction(parsed.data.target, parsed.data.actionId)
+          ) {
+            issues.push({
+              path: `${basePath}.params.actionId`,
+              message: `面板 "${parsed.data.target}" 不支持动作 "${parsed.data.actionId}"。`,
+            });
+          }
+        }
+        if (binding.action === 'create_ticket_draft') {
+          const parsed = createTicketDraftActionParamsSchema.safeParse(binding.params);
+          if (!parsed.success) {
+            issues.push({
+              path: `${basePath}.params`,
+              message: 'create_ticket_draft 需要合法的 title（1-160字）与 description（1-2000字）。',
+            });
+          }
+        }
+        if (
+          (binding.action === 'setState' || binding.action === 'pushState' || binding.action === 'removeState') &&
+          (!isPlainRecord(binding.params) ||
+            typeof binding.params.statePath !== 'string' ||
+            !isSafeStatePointer(binding.params.statePath))
+        ) {
+          issues.push({
+            path: `${basePath}.params.statePath`,
+            message: `${binding.action} 需要合法的 JSON Pointer statePath（以 / 开头且不含危险属性）。`,
           });
         }
       }
-      if (binding.action === 'create_ticket_draft') {
-        const parsed = createTicketDraftActionParamsSchema.safeParse(binding.params);
-        if (!parsed.success) {
+    };
+    validateBindings(effectiveOn, 'on');
+
+    const nestedWatch = nestedProps?.watch;
+    if (rawElement.watch !== undefined && nestedWatch !== undefined) {
+      issues.push({
+        path: `elements.${id}.watch`,
+        message: 'watch 级联规则必须声明在元素级，不能同时在元素级和 props 内重复声明。',
+      });
+    }
+    const effectiveWatch = rawElement.watch ?? nestedWatch;
+    if (effectiveWatch !== undefined) {
+      if (!isPlainRecord(effectiveWatch)) {
+        issues.push({
+          path: `elements.${id}.watch`,
+          message: 'watch 必须是状态路径（JSON Pointer）到动作绑定的映射表。',
+        });
+      } else {
+        const watchEntries = Object.entries(effectiveWatch);
+        if (watchEntries.length > MAX_WATCH_PATHS_PER_ELEMENT) {
           issues.push({
-            path: `elements.${id}.on.${binding.event}.params`,
-            message: 'create_ticket_draft 需要合法的 title（1-160字）与 description（1-2000字）。',
+            path: `elements.${id}.watch`,
+            message: `单个元素 watch 监听路径不能超过 ${MAX_WATCH_PATHS_PER_ELEMENT} 条。`,
           });
         }
+        for (const [watchPath, rawBinding] of watchEntries) {
+          if (!isSafeStatePointer(watchPath)) {
+            issues.push({
+              path: `elements.${id}.watch.${watchPath}`,
+              message: `watch 监听路径 "${watchPath}" 必须是以 / 开头的合法 JSON Pointer。`,
+            });
+            continue;
+          }
+          if (Array.isArray(rawBinding) && rawBinding.length > MAX_WATCH_BINDINGS_PER_PATH) {
+            issues.push({
+              path: `elements.${id}.watch.${watchPath}`,
+              message: `单条 watch 路径最多绑定 ${MAX_WATCH_BINDINGS_PER_PATH} 个动作。`,
+            });
+          }
+        }
+        validateBindings(effectiveWatch, 'watch');
       }
     }
   }
@@ -535,6 +606,8 @@ export function parseRenderUiToolOutput(
     data: {
       title: envelope.data.title,
       summary: envelope.data.summary,
+      ...(envelope.data.targetToolId ? { targetToolId: envelope.data.targetToolId } : {}),
+      ...(envelope.data.patchCount ? { patchCount: envelope.data.patchCount } : {}),
       spec: validated.spec,
       elementCount: validated.elementCount,
       actions: validated.actions,

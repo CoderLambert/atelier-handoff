@@ -1,14 +1,14 @@
 /**
  * @file 验证前端生成式 UI 的消息流原位混排、白名单动作执行与卡片安全降级渲染。
  * @implementation 覆盖 orderedTranscriptRows 防折叠、actions 校验与状态序列化、以及 RenderUiCard 的运行态/成功态/降级态 SSR 渲染。
- * @updated 2026-12-10T08:28:00-08:00
+ * @updated 2026-12-14T00:24:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Message, Run, ToolCall } from '@shared/types';
-import { RENDER_UI_TOOL_NAME, validateUiSpec } from '@shared/ui-catalog';
+import { applyUiSpecPatches, parseStreamingRenderUiInput, RENDER_UI_TOOL_NAME, validateUiSpec } from '@shared/ui-catalog';
 import { orderedTranscriptRows } from '../transcript/ordered-model';
 import { createUiActionHandlers, extractUiOnlyStateKeys, formatReplyWithState } from './actions';
 import { RenderUiCard } from './render-ui-card';
@@ -367,4 +367,67 @@ test('RenderUiCard renders progressive streaming preview during running and orde
   assert.equal(rows.length, 1);
   assert.equal(rows[0]?.kind, 'notice');
   assert.equal(rows[0]?.key, 'ui:r-stream:ui_1');
+});
+
+test('parseStreamingRenderUiInput and RenderUiCard support incremental patches with consistent replay', () => {
+  const baseChecked = validateUiSpec({
+    root: 'card',
+    state: { note: 'keep-draft' },
+    elements: {
+      card: { type: 'Card', props: { title: '部署检查' }, children: ['m1'] },
+      m1: { type: 'Metric', props: { label: '覆盖率', value: '82%' } },
+    },
+  });
+  assert.equal(baseChecked.ok, true);
+  if (!baseChecked.ok) return;
+
+  const patches = [
+    { op: 'replace', path: '/elements/m1/props/value', value: '96%' },
+    {
+      op: 'add',
+      path: '/elements/m2',
+      value: { type: 'Metric', props: { label: '告警数', value: 0, tone: 'success' } },
+    },
+    { op: 'add', path: '/elements/card/children/-', value: 'm2' },
+  ];
+
+  // Streaming preview with patches + baseSpecResolver
+  const streamingInput = JSON.stringify({
+    title: '部署检查（已更新）',
+    targetToolId: 't-base',
+    patches,
+  }).slice(0, -10);
+  const preview = parseStreamingRenderUiInput(streamingInput, (id) =>
+    id === 't-base' ? baseChecked.spec : undefined,
+  );
+  assert.ok(preview?.spec);
+  assert.equal(preview.title, '部署检查（已更新）');
+  assert.equal((preview.spec.elements.m1?.props as { value?: string })?.value, '96%');
+
+  // Final replayed output matches streaming patched spec
+  const applied = applyUiSpecPatches(baseChecked.spec, patches);
+  assert.equal(applied.ok, true);
+  if (!applied.ok) return;
+  const patchedHtml = renderToStaticMarkup(
+    createElement(RenderUiCard, {
+      tool: makeTool({
+        id: 't-patched',
+        status: 'succeeded',
+        output: JSON.stringify({
+          ok: true,
+          version: 1,
+          title: '部署检查（已更新）',
+          targetToolId: 't-base',
+          patchCount: patches.length,
+          elementCount: applied.elementCount,
+          actions: applied.actions,
+          spec: applied.spec,
+        }),
+      }),
+      onOutput: () => undefined,
+    }),
+  );
+  assert.ok(patchedHtml.includes('96%'));
+  assert.ok(patchedHtml.includes('告警数'));
+  assert.ok(patchedHtml.includes('增量更新 3 处') || patchedHtml.includes('3 patches applied'));
 });

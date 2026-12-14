@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息流中原位渲染 mcp__atelier__render_ui 交互式 UI 卡片。
  * @implementation 封装 JSONUIProvider、ref 代理避免 ActionProvider 陈旧闭包、ErrorBoundary 异常隔离、生成中骨架态、校验失败降级及可折叠 JSON Spec 检视器。
- * @updated 2026-12-10T08:28:00-08:00
+ * @updated 2026-12-14T00:22:00-08:00
  */
 import {
   Component,
@@ -20,6 +20,7 @@ import { createStateStore, JSONUIProvider, Renderer, type StateModel } from '@js
 import type { ToolCall } from '@shared/types';
 import {
   asRenderableSpec,
+  type AtelierUiSpec,
   type CreateTicketDraftActionParams,
   type UiPanelActionTarget,
   parseRenderUiTitleFromInput,
@@ -37,6 +38,39 @@ import {
   type UiActionNotice,
 } from './actions';
 import { atelierUiRegistry, UiCardBridgeContext, type UiFieldValidationEntry } from './registry';
+
+const MAX_CACHED_UI_CARDS = 200;
+const genUiSpecCache = new Map<string, { sessionId: string; spec: AtelierUiSpec }>();
+const genUiStateCache = new Map<string, StateModel>();
+
+function setBounded<K, V>(map: Map<K, V>, key: K, value: V) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  if (map.size > MAX_CACHED_UI_CARDS) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+}
+
+export function getCachedGenUiSpec(
+  sessionId: string,
+  targetToolId?: string,
+): AtelierUiSpec | undefined {
+  if (targetToolId) {
+    const hit = genUiSpecCache.get(targetToolId);
+    if (hit && hit.sessionId === sessionId) return hit.spec;
+    return undefined;
+  }
+  const entries = [...genUiSpecCache.values()];
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    if (entries[i]?.sessionId === sessionId) return entries[i]?.spec;
+  }
+  return undefined;
+}
+
+export function getCachedGenUiState(targetToolId?: string): StateModel | undefined {
+  return targetToolId ? genUiStateCache.get(targetToolId) : undefined;
+}
 
 interface UiCardErrorBoundaryProps {
   fallbackTitle: string;
@@ -81,6 +115,9 @@ export interface RenderUiCardProps {
   canOpenFile?: boolean;
   canOpenPanel?: boolean;
   canCreateTicketDraft?: boolean;
+  resolveBaseSpec?: (targetToolId?: string) => AtelierUiSpec | undefined;
+  getLiveCardState?: (targetToolId?: string) => StateModel | undefined;
+  onCardStateChange?: (toolId: string, state: StateModel) => void;
   onOutput: (tool: ToolCall) => void;
   onLinkClick?: (url: string, event: MouseEvent<HTMLAnchorElement>) => void;
   onSendUiReply?: (text: string) => boolean | void;
@@ -90,12 +127,35 @@ export interface RenderUiCardProps {
   onCreateTicketDraft?: (draft: CreateTicketDraftActionParams) => boolean | void;
 }
 
+function mergePatchedInitialState(
+  nextSpecState: Record<string, unknown> | undefined,
+  inheritedLiveState: StateModel | undefined,
+  baseSpecState: Record<string, unknown> | undefined,
+): StateModel {
+  const next = nextSpecState ? { ...nextSpecState } : {};
+  if (!inheritedLiveState) return next;
+  const merged: StateModel = { ...next };
+  for (const [key, liveVal] of Object.entries(inheritedLiveState)) {
+    const inNext = Object.hasOwn(next, key);
+    const inBase = baseSpecState ? Object.hasOwn(baseSpecState, key) : false;
+    const patchedChanged =
+      inNext && (!inBase || JSON.stringify(next[key]) !== JSON.stringify(baseSpecState?.[key]));
+    if (!patchedChanged) {
+      merged[key] = liveVal;
+    }
+  }
+  return merged;
+}
+
 export function RenderUiCard({
   tool,
   disabled = false,
   canOpenFile = true,
   canOpenPanel = true,
   canCreateTicketDraft = true,
+  resolveBaseSpec,
+  getLiveCardState,
+  onCardStateChange,
   onOutput,
   onLinkClick,
   onSendUiReply,
@@ -173,14 +233,65 @@ export function RenderUiCard({
     [tool.output, tool.status],
   );
 
-  const initialStateKey = parsed?.ok ? JSON.stringify(parsed.data.spec.state ?? {}) : '';
+  const prevSpecStateRef = useRef<{
+    toolId: string;
+    state: Record<string, unknown>;
+  } | null>(null);
   const stateStore = useMemo(() => {
-    const initial: StateModel =
-      parsed?.ok && parsed.data.spec.state ? { ...parsed.data.spec.state } : {};
+    const nextSpecState = parsed?.ok ? parsed.data.spec.state : undefined;
+    const targetToolId = parsed?.ok ? parsed.data.targetToolId : undefined;
+    const inherited = targetToolId
+      ? (getLiveCardState?.(targetToolId) ?? getCachedGenUiState(targetToolId))
+      : undefined;
+    const baseSpec = targetToolId
+      ? (resolveBaseSpec?.(targetToolId) ?? getCachedGenUiSpec(tool.sessionId, targetToolId))
+      : undefined;
+    const initial = mergePatchedInitialState(nextSpecState, inherited, baseSpec?.state);
+    prevSpecStateRef.current = parsed?.ok
+      ? { toolId: tool.id, state: nextSpecState ? { ...nextSpecState } : {} }
+      : null;
     return createStateStore(initial);
-    // Recreate store only when the tool id or spec initial state changes.
+    // Create store once per tool.id so incremental spec updates preserve unaffected user inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool.id, initialStateKey]);
+  }, [tool.id]);
+
+  useEffect(() => {
+    if (!parsed?.ok) return;
+    const nextSpecState = parsed.data.spec.state ?? {};
+    const prev = prevSpecStateRef.current;
+    if (!prev || prev.toolId !== tool.id) {
+      const inherited = parsed.data.targetToolId
+        ? (getLiveCardState?.(parsed.data.targetToolId) ??
+            getCachedGenUiState(parsed.data.targetToolId))
+        : undefined;
+      const baseSpec = parsed.data.targetToolId
+        ? (resolveBaseSpec?.(parsed.data.targetToolId) ??
+            getCachedGenUiSpec(tool.sessionId, parsed.data.targetToolId))
+        : undefined;
+      const merged = mergePatchedInitialState(nextSpecState, inherited, baseSpec?.state);
+      for (const [key, value] of Object.entries(merged)) {
+        stateStore.set(`/${key}`, value);
+      }
+      prevSpecStateRef.current = { toolId: tool.id, state: { ...nextSpecState } };
+      return;
+    }
+    for (const [key, nextVal] of Object.entries(nextSpecState)) {
+      const prevHad = Object.hasOwn(prev.state, key);
+      const changedBySpec = !prevHad || JSON.stringify(prev.state[key]) !== JSON.stringify(nextVal);
+      if (changedBySpec) {
+        stateStore.set(`/${key}`, nextVal);
+      }
+    }
+    prevSpecStateRef.current = { toolId: tool.id, state: { ...nextSpecState } };
+  }, [getLiveCardState, parsed, resolveBaseSpec, stateStore, tool.id]);
+
+  useEffect(() => {
+    if (!parsed?.ok) return;
+    setBounded(genUiSpecCache, tool.id, { sessionId: tool.sessionId, spec: parsed.data.spec });
+    const snapshot = stateStore.getSnapshot();
+    setBounded(genUiStateCache, tool.id, snapshot);
+    onCardStateChange?.(tool.id, snapshot);
+  }, [onCardStateChange, parsed, stateStore, tool.id, tool.sessionId]);
 
   const uiOnlyStateKeys = useMemo(
     () => (parsed?.ok ? extractUiOnlyStateKeys(parsed.data.spec) : undefined),
@@ -287,9 +398,14 @@ export function RenderUiCard({
   );
 
   const isLoading = tool.status === 'running' || tool.status === 'awaiting_permission';
+  const resolveStreamingBase = useCallback(
+    (targetToolId?: string) =>
+      resolveBaseSpec?.(targetToolId) ?? getCachedGenUiSpec(tool.sessionId, targetToolId),
+    [resolveBaseSpec, tool.sessionId],
+  );
   const streamingPreview = useMemo(
-    () => (isLoading ? parseStreamingRenderUiInput(tool.inputSummary) : undefined),
-    [isLoading, tool.inputSummary],
+    () => (isLoading ? parseStreamingRenderUiInput(tool.inputSummary, resolveStreamingBase) : undefined),
+    [isLoading, resolveStreamingBase, tool.inputSummary],
   );
   const streamingStateKey = streamingPreview?.spec?.state
     ? JSON.stringify(streamingPreview.spec.state)
@@ -442,6 +558,11 @@ export function RenderUiCard({
           <span className="genui-chrome-meta">
             · {t('genui.elementCount', { count: data.elementCount })}
           </span>
+          {data.patchCount ? (
+            <span className="genui-chrome-meta">
+              · {t('genui.patchedCount', { count: data.patchCount })}
+            </span>
+          ) : null}
         </span>
         <div className="genui-chrome-actions">
           <Button
@@ -464,7 +585,16 @@ export function RenderUiCard({
         fallbackMessage={t('genui.renderCrash')}
       >
         <UiCardBridgeContext.Provider value={bridgeValue}>
-          <JSONUIProvider registry={atelierUiRegistry} store={stateStore} handlers={stableHandlers}>
+          <JSONUIProvider
+            registry={atelierUiRegistry}
+            store={stateStore}
+            handlers={stableHandlers}
+            onStateChange={() => {
+              const snapshot = stateStore.getSnapshot();
+              setBounded(genUiStateCache, tool.id, snapshot);
+              onCardStateChange?.(tool.id, snapshot);
+            }}
+          >
             <div className="genui-surface">
               <Renderer spec={asRenderableSpec(data.spec)} registry={atelierUiRegistry} />
             </div>

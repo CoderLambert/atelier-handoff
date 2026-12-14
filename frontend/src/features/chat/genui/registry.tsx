@@ -1,7 +1,7 @@
 /**
  * @file 将 Atelier UI Catalog 的 24 个受控组件映射到工作台原生 React UI 组件。
  * @implementation 使用 defineRegistry 与 useBoundProp 绑定表单/页签双向状态，复用 @components/ui/* 与 chat/markdown 保持视觉和无障碍一致。
- * @updated 2026-12-10T08:08:00-08:00
+ * @updated 2026-12-14T00:20:00-08:00
  */
 import {
   createContext,
@@ -885,7 +885,8 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
       const { t } = useUiTranslation('chat');
       const id = useId();
       const [boundValue, setBoundValue] = useBoundProp<string>(props.value, bindings?.value);
-      const [localValue, setLocalValue] = useState(props.value ?? props.options[0]?.value ?? '');
+      const options = Array.isArray(props.options) ? props.options : [];
+      const [localValue, setLocalValue] = useState(props.value ?? options[0]?.value ?? '');
       const value = bindings?.value ? (boundValue ?? '') : localValue;
       const showError = useRequiredFieldValidation(
         id,
@@ -915,7 +916,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
               <SelectValue placeholder={props.placeholder} />
             </SelectTrigger>
             <SelectContent position="popper" sideOffset={4}>
-              {props.options.map((option) => (
+              {options.map((option) => (
                 <SelectItem key={option.value} value={option.value}>
                   {option.label}
                 </SelectItem>
@@ -1001,7 +1002,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
             </legend>
           ) : null}
           <div className="genui-checkbox-group">
-            {props.options.map((option) => {
+            {(Array.isArray(props.options) ? props.options : []).map((option) => {
               const checked = selected.includes(option.value);
               return (
                 <label
@@ -1072,7 +1073,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
             )}
             role="radiogroup"
           >
-            {props.options.map((option) => {
+            {(Array.isArray(props.options) ? props.options : []).map((option) => {
               const checked = selected === option.value;
               return (
                 <label

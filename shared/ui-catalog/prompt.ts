@@ -1,7 +1,7 @@
 /**
  * @file 生成供模型理解 Atelier UI Catalog 的工具说明与系统提示词片段。
  * @implementation 复用 catalog.prompt() 自动同步组件与动作白名单，并在工具说明中内置精确的元素包装结构示例、Props 与动作参数契约。
- * @updated 2026-12-10T08:05:00-08:00
+ * @updated 2026-12-14T00:17:00-08:00
  */
 import { atelierUiCatalog, RENDER_UI_SHORT_NAME } from './catalog.js';
 
@@ -46,6 +46,10 @@ const COMPONENT_SCHEMA_SUMMARY = [
   '- open_panel: { target: "atelier.git"|"atelier.plan"|"atelier.browser"|"atelier.terminal"|"atelier.schedule"|"atelier.side-chat", actionId?: string }',
   '- create_ticket_draft: { title: string, description: string, priority?: "low"|"medium"|"high" }',
   '- Built-in state actions: setState ({ statePath, value }), pushState, removeState.',
+  'Client-side Watchers (element-level watch: { "/statePath": { action: "setState", params: { statePath, value } } }):',
+  '- Attach watch at element level to cascade form values or options client-side without extra LLM turns (supports { "$cond", "$then", "$else" } and { "$state" } in setState params.value).',
+  'Incremental JSON Patch (pass patches + optional targetToolId instead of full spec when updating an existing card):',
+  '- patches: RFC 6902 array [{ op: "add"|"replace"|"remove"|"move"|"copy"|"test", path: "/elements/...", value? }] applied to the target (or latest) card spec while preserving unaffected user form state.',
   'Fixed Schema Presets (pass template + data instead of spec when applicable):',
   '- option_comparison: { summary?, recommendedId?, options: [{ id, title, badge?, summary, pros[], cons[], effort?, risk? }], confirmLabel?, allowNote? }',
   '- risk_checklist: { description?, tone?, checks: [{ id, label, detail?, defaultChecked? }], approveLabel?, rejectLabel?, allowComment? }',

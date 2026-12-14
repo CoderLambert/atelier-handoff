@@ -10,6 +10,7 @@ import type { Root } from 'react-dom/client';
 import { Window } from 'happy-dom';
 import type { ToolCall } from '@shared/types';
 import {
+  applyUiSpecPatches,
   compileUiTemplate,
   COMPONENT_SUPPORTED_EVENTS,
   RENDER_UI_TOOL_NAME,
@@ -1075,4 +1076,213 @@ test('createUiActionHandlers silently intercepts and logs unauthorized or invali
     { action: 'create_ticket_draft', reason: 'unauthorized_or_unavailable' },
   ]);
   assert.equal(notices.length, 5);
+});
+
+test('RenderUiCard executes client-side cascading Watchers without LLM roundtrip', async () => {
+  const replies: string[] = [];
+  const spec = {
+    root: 'root',
+    state: { env: 'dev', port: '8080', region: 'local' },
+    elements: {
+      root: {
+        type: 'Card',
+        props: { title: '环境联动配置' },
+        children: ['envRadio', 'portInput', 'regionInput', 'submitBtn'],
+      },
+      envRadio: {
+        type: 'RadioGroup',
+        props: {
+          label: '目标环境',
+          value: { $bindState: '/env' },
+          options: [
+            { value: 'dev', label: '开发环境' },
+            { value: 'prod', label: '生产环境' },
+          ],
+        },
+      },
+      portInput: {
+        type: 'Input',
+        props: { label: '端口', value: { $bindState: '/port' } },
+        watch: {
+          '/env': {
+            action: 'setState',
+            params: {
+              statePath: '/port',
+              value: { $cond: { $state: '/env', eq: 'prod' }, $then: '443', $else: '8080' },
+            },
+          },
+        },
+      },
+      regionInput: {
+        type: 'Input',
+        props: { label: '区域', value: { $bindState: '/region' } },
+        watch: {
+          '/env': {
+            action: 'setState',
+            params: {
+              statePath: '/region',
+              value: { $cond: { $state: '/env', eq: 'prod' }, $then: 'us-west-2', $else: 'local' },
+            },
+          },
+        },
+      },
+      submitBtn: {
+        type: 'Button',
+        props: { label: '提交配置', variant: 'primary' },
+        on: { press: { action: 'send_reply', params: { message: '配置已确认', includeState: true } } },
+      },
+    },
+  };
+
+  const mounted = mountCard({
+    tool: buildValidatedTool(spec, '环境联动配置', 'tool-watch-cascade'),
+    canOpenFile: false,
+    onOutput: () => undefined,
+    onSendUiReply: (text) => {
+      replies.push(text);
+      return true;
+    },
+  });
+
+  try {
+    const prodRadio = mounted.container.querySelector(
+      'input[type="radio"][value="prod"]',
+    ) as HTMLInputElement | null;
+    assert.ok(prodRadio, 'prod radio option should exist');
+    await act(async () => {
+      prodRadio.click();
+    });
+    // Wait a microtask/tick for async watch effect to settle
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    const portInput = mounted.container.querySelector('input:not([type="radio"])') as HTMLInputElement | null;
+    assert.equal(portInput?.value, '443', 'Watcher should cascade /env -> /port client-side');
+    assert.equal(replies.length, 0, 'Cascading watcher must not trigger an LLM reply');
+
+    const submitBtn = Array.from(mounted.container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '提交配置',
+    );
+    assert.ok(submitBtn);
+    await act(async () => {
+      submitBtn.click();
+    });
+    assert.equal(replies.length, 1);
+    assert.ok(replies[0]?.includes('"port": "443"'));
+    assert.ok(replies[0]?.includes('"region": "us-west-2"'));
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test('RenderUiCard incremental patch preserves unaffected user form input state across updates and targetToolId', async () => {
+  const baseChecked = validateUiSpec({
+    root: 'card',
+    state: { notes: '', env: 'dev' },
+    elements: {
+      card: { type: 'Card', props: { title: '发布表单' }, children: ['notesInput', 'submitBtn'] },
+      notesInput: {
+        type: 'Input',
+        props: { label: '发布备注', value: { $bindState: '/notes' } },
+      },
+      submitBtn: {
+        type: 'Button',
+        props: { label: '提交', variant: 'primary' },
+        on: { press: { action: 'send_reply', params: { message: '提交', includeState: true } } },
+      },
+    },
+  });
+  assert.equal(baseChecked.ok, true);
+  if (!baseChecked.ok) return;
+
+  const baseTool = buildValidatedTool(baseChecked.spec, '发布表单', 'tool-patch-base');
+  const mounted = mountCard({
+    tool: baseTool,
+    canOpenFile: false,
+    onOutput: () => undefined,
+  });
+
+  try {
+    const inputEl = mounted.container.querySelector('input') as HTMLInputElement | null;
+    assert.ok(inputEl);
+    await act(async () => {
+      setNativeValue(inputEl, '保留用户输入内容');
+    });
+    assert.equal(inputEl.value, '保留用户输入内容');
+
+    // 1. Same-card incremental spec update (adds a Metric without touching /state/notes)
+    const patched = applyUiSpecPatches(baseChecked.spec, [
+      {
+        op: 'add',
+        path: '/elements/m1',
+        value: { type: 'Metric', props: { label: '新增指标', value: 'OK' } },
+      },
+      { op: 'add', path: '/elements/card/children/0', value: 'm1' },
+    ]);
+    assert.equal(patched.ok, true);
+    if (!patched.ok) return;
+
+    await mounted.rerender({
+      tool: buildValidatedTool(patched.spec, '发布表单', 'tool-patch-base'),
+      canOpenFile: false,
+      onOutput: () => undefined,
+    });
+    assert.ok(mounted.container.textContent?.includes('新增指标'));
+    const inputAfterSameCard = mounted.container.querySelector('input') as HTMLInputElement | null;
+    assert.equal(
+      inputAfterSameCard?.value,
+      '保留用户输入内容',
+      'Same-card patch must preserve unaffected user input',
+    );
+
+    // 2. Cross-card targetToolId patch inherits live user input from target card while updating patched state
+    const crossPatched = applyUiSpecPatches(patched.spec, [
+      { op: 'replace', path: '/state/env', value: 'staging' },
+    ]);
+    assert.equal(crossPatched.ok, true);
+    if (!crossPatched.ok) return;
+
+    const replies: string[] = [];
+    const crossMounted = mountCard({
+      tool: {
+        ...baseTool,
+        id: 'tool-patch-child',
+        output: JSON.stringify({
+          ok: true,
+          version: 1,
+          title: '发布表单（增量）',
+          targetToolId: 'tool-patch-base',
+          patchCount: 1,
+          elementCount: crossPatched.elementCount,
+          actions: crossPatched.actions,
+          spec: crossPatched.spec,
+        }),
+      },
+      canOpenFile: false,
+      onOutput: () => undefined,
+      onSendUiReply: (text) => {
+        replies.push(text);
+        return true;
+      },
+    });
+    try {
+      const childInput = crossMounted.container.querySelector('input') as HTMLInputElement | null;
+      assert.equal(childInput?.value, '保留用户输入内容');
+      const btn = Array.from(crossMounted.container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '提交',
+      );
+      assert.ok(btn);
+      await act(async () => {
+        btn.click();
+      });
+      assert.equal(replies.length, 1);
+      assert.ok(replies[0]?.includes('"notes": "保留用户输入内容"'));
+      assert.ok(replies[0]?.includes('"env": "staging"'));
+    } finally {
+      await crossMounted.unmount();
+    }
+  } finally {
+    await mounted.unmount();
+  }
 });

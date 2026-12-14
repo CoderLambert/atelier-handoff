@@ -1,12 +1,12 @@
 /**
  * @file 按运行时到达顺序展示思考过程、正文、工具和可见通知。
  * @implementation 从单轮切片投影思考块、正文、工具和通知，复用对话页脚与摘要，并比较实体引用以隔离历史渲染。
- * @updated 2026-12-10T08:24:00-08:00
+ * @updated 2026-12-14T00:23:00-08:00
  */
-import { memo, useId, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { ChevronRight, Sparkles } from 'lucide-react';
 import type { Permission, ToolCall } from '@shared/types';
-import { RENDER_UI_TOOL_NAME } from '@shared/ui-catalog';
+import { parseRenderUiToolOutput, RENDER_UI_TOOL_NAME, type AtelierUiSpec } from '@shared/ui-catalog';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@components/ui/button';
@@ -229,6 +229,20 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
         .filter((task): task is NonNullable<typeof task> => task !== undefined),
     [tools],
   );
+  const resolveBaseUiSpec = useCallback(
+    (targetToolId?: string): AtelierUiSpec | undefined => {
+      const candidates = tools.filter(
+        (item) => item.name === RENDER_UI_TOOL_NAME && item.status === 'succeeded',
+      );
+      const target = targetToolId
+        ? candidates.find((item) => item.id === targetToolId)
+        : candidates.at(-1);
+      if (!target) return undefined;
+      const parsed = parseRenderUiToolOutput(target.output);
+      return parsed.ok ? parsed.data.spec : undefined;
+    },
+    [tools],
+  );
   if (run.purpose === 'compact') {
     return <CompactRunRow slice={slice} actions={actions} />;
   }
@@ -243,6 +257,7 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
             <RenderUiCard
               tool={row.tool}
               disabled={props.archived || props.submitting}
+              resolveBaseSpec={resolveBaseUiSpec}
               canOpenFile={props.canOpenUiFile ?? true}
               canOpenPanel={props.canOpenUiFile ?? true}
               canCreateTicketDraft={props.canOpenUiFile ?? true}
@@ -266,6 +281,7 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
           ) : row.kind === 'notice' ? (
             row.notice.kind === 'tool_preparing' && row.notice.toolName === RENDER_UI_TOOL_NAME ? (
               <RenderUiCard
+                resolveBaseSpec={resolveBaseUiSpec}
                 tool={{
                   id: row.notice.toolCallId,
                   runId: run.id,

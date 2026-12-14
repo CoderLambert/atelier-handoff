@@ -1,11 +1,12 @@
 /**
  * @file 验证共享 UI Catalog 校验、mcp__atelier__render_ui 输出摘要压缩与无项目会话权限边界。
  * @implementation 覆盖白名单组件/动作、环路与体积上限、安全 URL/路径守卫、模型回执瘦身及 workspaceFree 放行。
- * @updated 2026-12-10T08:28:00-08:00
+ * @updated 2026-12-14T00:24:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  applyUiSpecPatches,
   compileUiTemplate,
   COMPONENT_SUPPORTED_EVENTS,
   MAX_UI_ELEMENTS,
@@ -1036,4 +1037,153 @@ test('parseStreamingRenderUiInput compiles Fixed Schema template + data progress
   assert.ok(preview?.spec);
   assert.equal(preview.title, '变更摘要');
   assert.ok(preview.elementCount >= 5);
+});
+
+test('applyUiSpecPatches applies RFC 6902 patches, enforces security/DAG rules, and rejects unsafe pointers', () => {
+  const baseChecked = validateUiSpec({
+    root: 'card',
+    state: { env: 'dev', notes: 'keep-me' },
+    elements: {
+      card: { type: 'Card', props: { title: '服务概览' }, children: ['tbl'] },
+      tbl: {
+        type: 'Table',
+        props: {
+          columns: [
+            { key: 'name', label: '服务' },
+            { key: 'status', label: '状态' },
+          ],
+          rows: [{ name: 'api', status: 'ok' }],
+        },
+      },
+    },
+  });
+  assert.equal(baseChecked.ok, true);
+  if (!baseChecked.ok) return;
+
+  // Add a column + metric without touching /state/notes
+  const patched = applyUiSpecPatches(baseChecked.spec, [
+    {
+      op: 'add',
+      path: '/elements/tbl/props/columns/-',
+      value: { key: 'latency', label: '延迟' },
+    },
+    {
+      op: 'replace',
+      path: '/elements/tbl/props/rows/0/latency',
+      value: '18ms',
+    },
+    {
+      op: 'add',
+      path: '/elements/m1',
+      value: { type: 'Metric', props: { label: 'P95', value: '18ms', tone: 'success' } },
+    },
+    {
+      op: 'add',
+      path: '/elements/card/children/-',
+      value: 'm1',
+    },
+  ]);
+  assert.equal(patched.ok, true);
+  if (patched.ok) {
+    assert.equal(patched.elementCount, 3);
+    assert.equal((patched.spec.state as Record<string, unknown>).notes, 'keep-me');
+  }
+
+  // Reject prototype pollution pointer
+  const unsafePtr = applyUiSpecPatches(baseChecked.spec, [
+    { op: 'add', path: '/elements/__proto__/polluted', value: true },
+  ]);
+  assert.equal(unsafePtr.ok, false);
+
+  // Reject patch that introduces an unknown action
+  const badActionPatch = applyUiSpecPatches(baseChecked.spec, [
+    {
+      op: 'add',
+      path: '/elements/b1',
+      value: {
+        type: 'Button',
+        props: { label: 'Run' },
+        on: { press: { action: 'eval_shell', params: {} } },
+      },
+    },
+    { op: 'add', path: '/elements/card/children/-', value: 'b1' },
+  ]);
+  assert.equal(badActionPatch.ok, false);
+});
+
+test('validateUiSpec validates element-level and hoisted watch rules with action security checks', () => {
+  const validWatch = validateUiSpec({
+    root: 'form',
+    state: { env: 'dev', port: 8080 },
+    elements: {
+      form: { type: 'Stack', props: {}, children: ['envSelect'] },
+      envSelect: {
+        type: 'Select',
+        props: {
+          label: '环境',
+          value: { $bindState: '/env' },
+          options: [
+            { value: 'dev', label: '开发' },
+            { value: 'prod', label: '生产' },
+          ],
+          watch: {
+            '/env': {
+              action: 'setState',
+              params: {
+                statePath: '/port',
+                value: { $cond: { $state: '/env', eq: 'prod' }, $then: 443, $else: 8080 },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  assert.equal(validWatch.ok, true);
+  if (validWatch.ok) {
+    const el = validWatch.spec.elements.envSelect as Record<string, unknown>;
+    assert.ok(el.watch);
+    assert.equal('watch' in (el.props as Record<string, unknown>), false);
+  }
+
+  // Reject unsafe watch path or disallowed action
+  const badWatchAction = validateUiSpec({
+    root: 'form',
+    state: { env: 'dev' },
+    elements: {
+      form: { type: 'Stack', props: {}, children: ['envSelect'] },
+      envSelect: {
+        type: 'Select',
+        props: {
+          label: '环境',
+          value: { $bindState: '/env' },
+          options: [{ value: 'dev', label: '开发' }],
+        },
+        watch: {
+          '/env': { action: 'exec_arbitrary', params: {} },
+        },
+      },
+    },
+  });
+  assert.equal(badWatchAction.ok, false);
+
+  const badWatchPointer = validateUiSpec({
+    root: 'form',
+    state: { env: 'dev' },
+    elements: {
+      form: { type: 'Stack', props: {}, children: ['envSelect'] },
+      envSelect: {
+        type: 'Select',
+        props: {
+          label: '环境',
+          value: { $bindState: '/env' },
+          options: [{ value: 'dev', label: '开发' }],
+        },
+        watch: {
+          '/__proto__/env': { action: 'setState', params: { statePath: '/port', value: 80 } },
+        },
+      },
+    },
+  });
+  assert.equal(badWatchPointer.ok, false);
 });
