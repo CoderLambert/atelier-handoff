@@ -89,7 +89,8 @@ export function splitLineTokensWithMatches(
     let localPos = 0;
 
     while (matchCursor < matches.length) {
-      const match = matches[matchCursor]!;
+      const match = matches[matchCursor];
+      if (!match) break;
       if (match.end <= tokenStart + localPos) {
         matchCursor++;
         continue;
@@ -240,7 +241,9 @@ export function highlightDomMatches(
     // Wrap slices in reverse offset order within each text node so earlier offsets stay valid.
     for (const [node, slices] of nodeSlices) {
       for (let i = slices.length - 1; i >= 0; i--) {
-        const { start, end, matchIndex: idx } = slices[i]!;
+        const slice = slices[i];
+        if (!slice) continue;
+        const { start, end, matchIndex: idx } = slice;
         const target = start > 0 ? node.splitText(start) : node;
         if (end - start < target.length) {
           target.splitText(end - start);

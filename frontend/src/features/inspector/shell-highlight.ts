@@ -58,7 +58,7 @@ export function tokenizeShell(source: string): ShellToken[] {
   };
 
   while (index < length) {
-    const ch = source[index]!;
+    const ch = source.charAt(index);
 
     // Whitespace
     if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
@@ -80,7 +80,7 @@ export function tokenizeShell(source: string): ShellToken[] {
     }
 
     // Comments (# preceded by start or whitespace)
-    if (ch === '#' && (index === 0 || /\s/.test(source[index - 1]!))) {
+    if (ch === '#' && (index === 0 || /\s/.test(source.charAt(index - 1)))) {
       let end = index + 1;
       while (end < length && source[end] !== '\n') end++;
       push('comment', source.slice(index, end));
@@ -159,7 +159,7 @@ export function tokenizeShell(source: string): ShellToken[] {
         index += 2;
         continue;
       } else {
-        while (end < length && /[A-Za-z0-9_?@*#!-]/.test(source[end]!)) end++;
+        while (end < length && /[A-Za-z0-9_?@*#!-]/.test(source.charAt(end))) end++;
       }
       push('variable', source.slice(index, end));
       expectCommand = false;
@@ -169,7 +169,7 @@ export function tokenizeShell(source: string): ShellToken[] {
 
     // Regular word
     let end = index + 1;
-    while (end < length && !/[\s'"|;&><()$]/.test(source[end]!)) {
+    while (end < length && !/[\s'"|;&><()$]/.test(source.charAt(end))) {
       if (source[end] === '\\' && end + 1 < length) end += 2;
       else end++;
     }

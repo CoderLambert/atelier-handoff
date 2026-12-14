@@ -97,10 +97,11 @@ function validateHttp(binding: Extract<SkillToolBinding, { kind: 'http' }>) {
   const placeholders = [...binding.url.matchAll(/\{([^{}]*)\}/g)];
   if (/[{}]/.test(binding.url.replace(/\{[^{}]*\}/g, '')))
     throw new Error(t('bindings.invalidPlaceholder'));
+  const firstPlaceholder = placeholders[0];
   if (
-    placeholders.length &&
+    firstPlaceholder &&
     (placeholders.length !== 1 ||
-      placeholders[0]![1] !== binding.parameter ||
+      firstPlaceholder[1] !== binding.parameter ||
       !url.pathname
         .split('/')
         .some((segment) => segment === encodeURIComponent(`{${binding.parameter}}`)))

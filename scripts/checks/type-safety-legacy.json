@@ -1,15 +1,6 @@
 {
   "nonNullAssertions": {
     "desktop/channels/session-router.mts": 1,
-    "frontend/src/components/markdown-frontmatter.ts": 1,
-    "frontend/src/features/chat/genui/registry.tsx": 3,
-    "frontend/src/features/chat/transcript/turn-parts.tsx": 6,
-    "frontend/src/features/extensions/picker/model.ts": 8,
-    "frontend/src/features/extensions/tool-bindings/model.ts": 1,
-    "frontend/src/features/git/files/search.ts": 2,
-    "frontend/src/features/git/hooks/use-git-toast.tsx": 1,
-    "frontend/src/features/inspector/shell-highlight.ts": 4,
-    "frontend/src/features/tickets/ticket-diff-view.tsx": 1,
     "server/db/repositories/schedules.ts": 1,
     "server/diagnostics.ts": 1,
     "server/infra/attachments/artifacts.ts": 1,

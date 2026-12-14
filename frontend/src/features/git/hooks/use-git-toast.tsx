@@ -82,9 +82,11 @@ export function useGitToast() {
                       variant="link"
                       size="sm"
                       className="p-0 h-auto text-[11px] text-destructive underline mt-1"
-                      onClick={() =>
-                        setActiveStderr({ message: toast.message, stderr: toast.stderr! })
-                      }
+                      onClick={() => {
+                        if (toast.stderr) {
+                          setActiveStderr({ message: toast.message, stderr: toast.stderr });
+                        }
+                      }}
                     >
                       {t('sync.viewDetails')}
                     </Button>

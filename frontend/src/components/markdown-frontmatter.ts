@@ -2,9 +2,9 @@ import { isCollection, isMap, isScalar, parseDocument, stringify, type Node } fr
 
 export function readMarkdownFrontmatter(text: string) {
   const match = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
-  if (!match) return undefined;
-
-  const yaml = match[1]!;
+  const rawYaml = match?.[1];
+  if (!match || rawYaml === undefined) return undefined;
+  const yaml: string = rawYaml;
   const metadata = parseDocument(yaml, { intAsBigInt: true });
   if (metadata.errors.length || !isMap<Node, Node>(metadata.contents)) return undefined;
 

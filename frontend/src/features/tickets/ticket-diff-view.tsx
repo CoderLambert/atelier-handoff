@@ -26,12 +26,13 @@ export function TicketDiffView({ projectId, treeId }: TicketDiffViewProps) {
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!files.length) {
+    const firstFile = files[0];
+    if (!firstFile) {
       setSelectedPath(null);
       return;
     }
     if (!selectedPath || !files.some((file) => file.path === selectedPath)) {
-      setSelectedPath(files[0]!.path);
+      setSelectedPath(firstFile.path);
     }
   }, [files, selectedPath]);
 

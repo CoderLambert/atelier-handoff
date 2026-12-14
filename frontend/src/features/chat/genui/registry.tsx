@@ -508,8 +508,9 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
       const [boundValue, setBoundValue] = useBoundProp<string>(props.value, bindings?.value);
       const [localOpen, setLocalOpen] = useState<string[]>(() => {
         if (props.value) return [props.value];
-        if (props.defaultOpen && props.defaultOpen.length > 0) {
-          return mode === 'single' ? [props.defaultOpen[0]!] : [...props.defaultOpen];
+        const firstDefault = props.defaultOpen?.[0];
+        if (props.defaultOpen && firstDefault !== undefined) {
+          return mode === 'single' ? [firstDefault] : [...props.defaultOpen];
         }
         return [];
       });
@@ -707,9 +708,11 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
                       return { x, y, point };
                     });
                     const linePoints = coords.map((c) => `${c.x},${c.y}`).join(' ');
+                    const firstCoord = coords[0];
+                    const lastCoord = coords.at(-1);
                     const areaPoints =
-                      coords.length > 1
-                        ? `${coords[0]!.x},${padTop + plotH} ${linePoints} ${coords[coords.length - 1]!.x},${padTop + plotH}`
+                      coords.length > 1 && firstCoord && lastCoord
+                        ? `${firstCoord.x},${padTop + plotH} ${linePoints} ${lastCoord.x},${padTop + plotH}`
                         : '';
                     const strokeColor = CHART_TONE_COLOR[data[data.length - 1]?.tone ?? 'default'];
 

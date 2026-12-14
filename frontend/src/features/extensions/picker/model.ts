@@ -50,18 +50,23 @@ export function inCode(text: string) {
   const lines = text.split('\n');
   for (const line of lines) {
     const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const markerRun = match?.[1];
+    const trailing = match?.[2] ?? '';
     if (fence) {
       if (
-        match &&
-        match[1]![0] === fence.marker &&
-        match[1]!.length >= fence.length &&
-        !match[2]!.trim()
+        markerRun &&
+        markerRun[0] === fence.marker &&
+        markerRun.length >= fence.length &&
+        !trailing.trim()
       )
         fence = undefined;
       continue;
     }
-    if (match && !ticks) {
-      fence = { marker: match[1]![0]!, length: match[1]!.length };
+    if (markerRun && !ticks) {
+      const marker = markerRun[0];
+      if (marker) {
+        fence = { marker, length: markerRun.length };
+      }
       continue;
     }
     for (const run of line.matchAll(/(?<!\\)(`+)/g)) {
@@ -79,8 +84,8 @@ export function triggerAt(
   if (caret == null || caret !== selectionEnd) return null;
   let start = caret;
   let end = caret;
-  while (start > 0 && !/\s/u.test(value[start - 1]!)) start--;
-  while (end < value.length && !/\s/u.test(value[end]!)) end++;
+  while (start > 0 && !/\s/u.test(value.charAt(start - 1))) start--;
+  while (end < value.length && !/\s/u.test(value.charAt(end))) end++;
   const word = value.slice(start, end);
   const before = value.slice(start, caret);
   if (!/^(?:\/[\p{L}\p{N}_:-]*|#[\p{L}\p{N}_:.-]*(?:\/[\p{L}\p{N}_:.-]*)?|@[^\s@]*)$/u.test(word))

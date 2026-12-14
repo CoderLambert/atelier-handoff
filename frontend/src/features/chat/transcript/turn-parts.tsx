@@ -174,24 +174,30 @@ function splitUserMessageSegments(
   let i = 0;
 
   while (i < lines.length) {
-    const line = lines[i]!;
+    const line = lines[i];
+    if (line === undefined) break;
     if (/^>(?: |$)/.test(line)) {
       const quoteLines: string[] = [];
-      while (i < lines.length && /^>(?: |$)/.test(lines[i]!)) {
-        quoteLines.push(lines[i]!.replace(/^> ?/, ''));
+      while (i < lines.length) {
+        const current = lines[i];
+        if (current === undefined || !/^>(?: |$)/.test(current)) break;
+        quoteLines.push(current.replace(/^> ?/, ''));
         i += 1;
       }
       segments.push({ kind: 'quote', content: quoteLines.join('\n').trimEnd() });
       // Swallow a single blank separator line between a quote card and following text
-      if (i < lines.length && lines[i]!.trim() === '') {
+      const nextLine = lines[i];
+      if (nextLine !== undefined && nextLine.trim() === '') {
         i += 1;
       }
       continue;
     }
 
     const textLines: string[] = [];
-    while (i < lines.length && !/^>(?: |$)/.test(lines[i]!)) {
-      textLines.push(lines[i]!);
+    while (i < lines.length) {
+      const current = lines[i];
+      if (current === undefined || /^>(?: |$)/.test(current)) break;
+      textLines.push(current);
       i += 1;
     }
     const content = textLines.join('\n');
