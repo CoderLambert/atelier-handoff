@@ -28,7 +28,7 @@
 | **B05** | **P1** | 专家顾问 Phase 2：常用只读审查组合 | ✅ 已完成（2026-12-13，`f40adbfa`） | M（1–2 天） | `docs/expert-advisors-design.md` |
 | **B06** | **P1** | GenUI Phase 2：高频 Fixed Schema 模板与工作台 Action | ✅ 已完成（2026-12-13，`9165acbb`） | M（2 天） | `docs/generative-ui-best-practices.md` |
 | **B07** | **P2** | GenUI Phase 3：局部增量 Patch 与客户端级联 Watchers | 未开始 | L（2–3 天） | `docs/generative-ui-best-practices.md` |
-| **B08** | **P2** | Desktop Typed RPC 剩余 4 条主进程推送事件收口 | 50/54 请求-响应通道已迁移 | M（1 天） | `docs/decisions/2026-12-03-desktop-typed-rpc.md` |
+| **B08** | **P2** | Desktop Typed RPC 剩余 4 条主进程推送事件收口 | ✅ 已完成（2026-12-14，`ecadc9ae`） | M（1 天） | `docs/decisions/2026-12-03-desktop-typed-rpc.md` |
 | **B09** | **P2** | T21：评估并适配 SDK 官方内置 Tasks DAG 依赖图 | 当前固定 `CLAUDE_CODE_ENABLE_TASKS=0` | L（2–3 天） | `docs/development-tasks.md` |
 | **B10** | **P3** | Windows 受控命令沙盒二期（WSL2 / Job Object） | 首版 fail-closed 降级 | XL（3–5 天） | `docs/decisions/2026-12-04-cross-platform-macos-windows.md` |
 | **B11** | **P3** | HTML/PDF 自动视觉验收跨平台化 | 强依赖 Linux `bwrap`/`pdftoppm` | M（1–2 天） | `docs/decisions/2026-12-04-cross-platform-macos-windows.md` |
