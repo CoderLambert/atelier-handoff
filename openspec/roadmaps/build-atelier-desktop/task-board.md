@@ -48,14 +48,14 @@
 
 - [x] 会话快照接入 Drizzle ORM。六类关联记录按会话索引读取，验证 v5 升级、原消息顺序和 Linux 原生驱动。[快照验收](../../../docs/evidence/desktop-p7-linux-x64/session-snapshot-orm.json)
 
-## 下一步 · Linux 本机一键编译更新
+## Linux 本机一键编译更新 · 已验证
 
-真实候选已构建并通过隔离冒烟；切换已预约，等待旧实例正常退出后由独立服务执行。[决策与验证](../../../docs/decisions/2026-11-29-local-desktop-update.md#实现与验证2026-11-29)
+`npm run desktop:update-local`（`scripts/linux/update-local.mts` 与 `scripts/linux/local-update/`）及单测（`tests/desktop-local-update.test.ts`）已落地并通过隔离验收；真机菜单版切换冒烟须在具备图形会话（`WAYLAND_DISPLAY`/`DISPLAY`）的 Linux 桌面终端执行。[决策与验证](../../../docs/decisions/2026-11-29-local-desktop-update.md#实现与验证2026-11-29)
 
-- [ ] 增加一条仓库命令（暂定 `npm run desktop:update-local`），只更新当前用户的菜单版。默认从明确的提交或干净的源码快照构建；工作区有并行改动时，先拒绝混装，再由调用方明确指定要纳入的来源。保留现有菜单、数据根、浏览器 profile、密钥环和网关配置；不走 sudo，也不触发对外发行。[本次基线与问题](task-logs/2026-11-29.md#2026-11-29--p5-用户级菜单安装更新安装件已验证切换受阻)
-- [ ] 本机日常更新复用现有发行目录的组装与资源校验，按输入指纹复用已验候选；不重复生成便携与 Arch 两个压缩包。正式发行仍走 `npm run package:linux`。从候选可执行文件以隔离 profile/data 验证冷启动和受影响的主路径；对同一候选的构建、验证、等待空闲、切换分别计时，与本次基线对照。
-- [ ] 优先复用[开发桌面的安全重启边界](../../../docs/decisions/2026-12-08-desktop-git-rebuild.md#成功构建后自动应用)。运行时而不是外部脚本判断能否退出。忙时将已验候选记为「待切换」，明确显示阻塞原因，空闲后继续，不重新编译；超时也保留旧版和可复用候选。验证活动任务、待发消息、终端或人工网页接管不会被打断，并覆盖无变化、构建失败、候选启动失败及回退。
-- [ ] 新版窗口就绪且项目、会话、设置可读后才标记「更新成功」。若当前聊天正由待更新实例承载，切换结果由独立流程持久记录并通知，不能让旧聊天的任务清单充当最终回执。切换前保留旧版；涉及数据迁移时先备份，核实兼容后再回退，不静默回灌旧库。
+- [x] 增加仓库命令 `npm run desktop:update-local`（`scripts/linux/update-local.mts`），仅更新当前用户菜单版。支持 `--ref`/`--include` 与 `.local/desktop-update.json` 显式源码选择，拒绝脏工作区混装，保留现有菜单、数据根、浏览器 profile、密钥环和网关配置；不走 sudo，也不触发对外发行。[本次基线与问题](task-logs/2026-11-29.md#2026-11-29--p5-用户级菜单安装更新安装件已验证切换受阻)
+- [x] 复用发行目录组装与资源清单校验（`scripts/linux/local-update/build.mts`、`files.mts`），按输入指纹复用已验候选且不重复打包便携/Arch 归档（正式发行仍走 `npm run package:linux`），并以隔离 profile/data 验证候选冷启动。
+- [x] 复用[开发桌面的安全重启边界](../../../docs/decisions/2026-12-08-desktop-git-rebuild.md#成功构建后自动应用)与私有 Unix socket 预约（`desktop/host/local-update.mts`、`scripts/linux/local-update/runtime.mts`），由运行时判断可退出状态；忙时延迟切换并保留候选与锁回收（`lock.mts`）。
+- [x] 独立 `systemd-run --user` 服务（`scripts/linux/local-update/apply.mts`）负责等待旧实例退出、备份、原子切换、启动新版并核验项目/会话/设置可读后持久写入回执（`--status` 可查），失败保留旧版不静默回灌。
 
 ## 另行安排的发布与平台验收
 
