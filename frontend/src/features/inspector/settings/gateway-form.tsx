@@ -1,7 +1,7 @@
 /**
  * @file 提供模型与网关设置标签表单，统筹通用连接、扩展提供方和增强能力配置。
  * @implementation 管理网关配置草稿状态、提交校验与目录查询，并组合各分区组件与保存反馈栏。
- * @updated 2026-12-04T06:28:00Z
+ * @updated 2026-12-14T15:10:00+08:00
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Check, LoaderCircle } from 'lucide-react';
@@ -304,6 +304,7 @@ export function GatewaySettingsForm({ initial, active }: { initial: ConfigInfo; 
               providers={initial.config.providers ?? []}
               providerSecrets={initial.providerSecrets}
               discovery={catalog.data?.discovery.providers}
+              catalogModels={models}
             />
             {usingBundled && bundled ? <BundledAccountCard bundled={bundled} /> : null}
           </div>

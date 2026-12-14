@@ -1,7 +1,7 @@
 /**
  * @file 定义设置页模型提供方快捷预设与表单草稿映射。
- * @implementation 直接消费 shared/providers/catalog 的单一真源声明生成预设草稿，并区分预设草稿与已有 Provider 的编辑草稿，供设置卡片与单测复用。
- * @updated 2026-12-05T01:32:00+08:00
+ * @implementation 直接消费 shared/providers/catalog 的单一真源声明生成预设草稿，并区分预设草稿与已有 Provider 的编辑草稿（含可选 fastModel 与 subagentModel），供设置卡片与单测复用。
+ * @updated 2026-12-14T15:10:00+08:00
  */
 import {
   ARK_PLAN_BASE_URL,
@@ -42,6 +42,8 @@ export interface ProviderDraft {
   apiKeyEnv: string;
   discovery: ProviderDiscoveryMode;
   modelsText: string;
+  fastModel: string;
+  subagentModel: string;
   preset: PresetKey | null;
 }
 
@@ -70,6 +72,8 @@ export function draftFromPreset(preset: PresetKey): ProviderDraft {
     apiKeyEnv: entry.apiKeyEnv,
     discovery: entry.discovery,
     modelsText: (entry.fallbackModels ?? []).join(', '),
+    fastModel: '',
+    subagentModel: '',
     preset,
   };
 }
@@ -88,6 +92,8 @@ export function draftFromProvider(provider: ProviderEndpoint): ProviderDraft {
     apiKeyEnv: provider.apiKeyEnv ?? '',
     discovery: provider.discovery,
     modelsText: (provider.models ?? []).join(', '),
+    fastModel: provider.fastModel ?? '',
+    subagentModel: provider.subagentModel ?? '',
     preset: null,
   };
 }

@@ -1,10 +1,10 @@
 /**
  * @file 提供统一的扩展模型提供方设置卡片（合并 Magpie 与自定义 Provider 接入点，弹窗配置与一键预设）。
- * @implementation 将 Magpie 收敛为标准列表行，委托 ProviderEditorDialog 与校验辅助模块管理多 ProviderEndpoint，全部操作即时保存。
- * @updated 2026-12-04T06:28:00Z
+ * @implementation 将 Magpie 收敛为标准列表行，委托 ProviderEditorDialog 与校验辅助模块管理多 ProviderEndpoint（含快速/子代理模型档位展示与候选提示），全部操作即时保存。
+ * @updated 2026-12-14T15:10:00+08:00
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type { GatewayModelCatalog, ProviderEndpoint } from '@shared/types';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -14,7 +14,8 @@ import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
 import { errorMessage } from '../shared';
 import { draftFromPreset, draftFromProvider, type ProviderDraft } from '../provider-presets';
 import { ProviderEditorDialog } from './provider-dialog';
-import { providerProtocolLabelKey, validateProviderDraft } from './provider-draft-helpers';
+import { collectProviderModelSuggestions, validateProviderDraft } from './provider-draft-helpers';
+import { ProviderEndpointRow } from './provider-row';
 
 type DiscoveryMap = NonNullable<GatewayModelCatalog['discovery']['providers']>;
 
@@ -25,6 +26,7 @@ export function ProvidersSettingsCard({
   providers,
   providerSecrets,
   discovery,
+  catalogModels,
 }: {
   shuntEnabled: boolean;
   magpieEnabled: boolean;
@@ -32,6 +34,7 @@ export function ProvidersSettingsCard({
   providers: readonly ProviderEndpoint[];
   providerSecrets?: Readonly<Record<string, boolean>>;
   discovery?: DiscoveryMap;
+  catalogModels?: readonly { id: string }[];
 }) {
   const { t } = useUiTranslation('inspector');
   const id = useId();
@@ -130,6 +133,12 @@ export function ProvidersSettingsCard({
   }
 
   const busy = providerMutation.isPending || flagMutation.isPending;
+  const activeError = flagMutation.error ?? providerMutation.error;
+  const modelSuggestions = collectProviderModelSuggestions(
+    draft.id,
+    draft.modelsText,
+    catalogModels,
+  );
 
   return (
     <fieldset className="settings-form-section" disabled={busy}>
@@ -188,86 +197,25 @@ export function ProvidersSettingsCard({
           />
         </div>
 
-        {providers.map((provider) => {
-          const status = discovery?.[provider.id];
-          return (
-            <div
-              key={provider.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/60 px-3 py-2.5"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <strong className="truncate text-sm">{provider.name}</strong>
-                  <Badge variant="outline">{provider.id}</Badge>
-                  <Badge variant="secondary">
-                    {t(providerProtocolLabelKey(provider.protocol))}
-                  </Badge>
-                  {status && status.status !== 'skipped' ? (
-                    <Badge variant={status.status === 'ready' ? 'secondary' : 'outline'}>
-                      {status.status === 'ready'
-                        ? t('settings.providerStatusReady', { count: status.modelCount })
-                        : status.status === 'partial'
-                          ? t('settings.providerStatusPartial', { count: status.modelCount })
-                          : t('settings.providerStatusUnavailable')}
-                    </Badge>
-                  ) : null}
-                </div>
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                  {provider.baseUrl}
-                  {providerSecrets?.[provider.id]
-                    ? ` · ${t('settings.providerApiKeySavedBadge')}`
-                    : provider.apiKeyEnv
-                      ? ` · $${provider.apiKeyEnv}`
-                      : ''}
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Switch
-                  className="settings-switch"
-                  checked={provider.enabled}
-                  disabled={providerMutation.isPending}
-                  aria-label={t('settings.providerEnableToggle', { name: provider.name })}
-                  onCheckedChange={(checked) => void toggleProviderEnabled(provider.id, checked)}
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={providerMutation.isPending}
-                  onClick={() => startEdit(provider)}
-                >
-                  <Pencil data-icon="inline-start" aria-hidden="true" />
-                  {t('settings.providersEdit')}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={providerMutation.isPending}
-                  onClick={() => void removeProvider(provider.id)}
-                >
-                  <Trash2 data-icon="inline-start" aria-hidden="true" />
-                  {t('settings.providersRemove')}
-                </Button>
-              </div>
-            </div>
-          );
-        })}
+        {providers.map((provider) => (
+          <ProviderEndpointRow
+            key={provider.id}
+            provider={provider}
+            status={discovery?.[provider.id]}
+            hasSavedSecret={Boolean(providerSecrets?.[provider.id])}
+            disabled={providerMutation.isPending}
+            onToggleEnabled={(checked) => void toggleProviderEnabled(provider.id, checked)}
+            onEdit={() => startEdit(provider)}
+            onRemove={() => void removeProvider(provider.id)}
+          />
+        ))}
       </div>
 
-      {flagMutation.error ? (
+      {activeError ? (
         <p className="settings-error" role="alert">
-          {errorMessage(flagMutation.error)}
+          {errorMessage(activeError)}
         </p>
-      ) : providerMutation.error ? (
-        <p className="settings-error" role="alert">
-          {errorMessage(providerMutation.error)}
-        </p>
-      ) : flagMutation.isPending ? (
-        <p className="settings-help" role="status">
-          {t('settings.providersSaving')}
-        </p>
-      ) : providerMutation.isPending ? (
+      ) : busy ? (
         <p className="settings-help" role="status">
           {t('settings.providersSaving')}
         </p>
@@ -281,6 +229,7 @@ export function ProvidersSettingsCard({
         validationError={validationError}
         isSaving={providerMutation.isPending}
         providerSecrets={providerSecrets}
+        modelSuggestions={modelSuggestions}
         onDraftChange={setDraft}
         onToggleAdvanced={() => setAdvancedOpen((open) => !open)}
         onClearValidationError={() => setValidationError('')}

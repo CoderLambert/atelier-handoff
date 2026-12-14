@@ -1,7 +1,7 @@
 /**
  * @file 提供自定义模型提供方的新增与编辑弹窗表单。
- * @implementation 封装预设快捷填充、基础接入配置、密钥管理以及可折叠的高级协议与发现选项。
- * @updated 2026-12-06T21:10:00-06:00
+ * @implementation 封装预设快捷填充、基础接入配置、密钥管理、可选快速/子代理模型档位（含候选提示）以及可折叠的高级协议与发现选项。
+ * @updated 2026-12-14T15:10:00+08:00
  */
 import type { FormEvent } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -43,6 +43,7 @@ export interface ProviderEditorDialogProps {
   validationError: string;
   isSaving: boolean;
   providerSecrets?: Readonly<Record<string, boolean>>;
+  modelSuggestions?: readonly string[];
   onDraftChange: (next: ProviderDraft) => void;
   onToggleAdvanced: () => void;
   onClearValidationError: () => void;
@@ -91,6 +92,7 @@ export function ProviderEditorDialog({
   validationError,
   isSaving,
   providerSecrets,
+  modelSuggestions,
   onDraftChange,
   onToggleAdvanced,
   onClearValidationError,
@@ -100,6 +102,7 @@ export function ProviderEditorDialog({
   const { t } = useUiTranslation('inspector');
   const hasSavedSecret =
     editingId !== '__new__' && editingId !== null && Boolean(providerSecrets?.[editingId]);
+  const suggestionsId = modelSuggestions?.length ? `${id}-provider-model-suggestions` : undefined;
 
   return (
     <Dialog open={editingId !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
@@ -277,6 +280,54 @@ export function ProviderEditorDialog({
                 {t('settings.providerModelsHint')}
               </p>
             </div>
+          ) : null}
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:items-start">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium" htmlFor={`${id}-provider-fast-model`}>
+                {t('settings.providerFastModel')}
+              </label>
+              <Input
+                id={`${id}-provider-fast-model`}
+                className="field"
+                list={suggestionsId}
+                value={draft.fastModel}
+                onChange={(event) => onDraftChange({ ...draft, fastModel: event.target.value })}
+                placeholder={t('settings.providerFastModelPlaceholder')}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <p className="m-0 text-xs leading-relaxed text-muted-foreground">
+                {t('settings.providerFastModelHint')}
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium" htmlFor={`${id}-provider-subagent-model`}>
+                {t('settings.providerSubagentModel')}
+              </label>
+              <Input
+                id={`${id}-provider-subagent-model`}
+                className="field"
+                list={suggestionsId}
+                value={draft.subagentModel}
+                onChange={(event) => onDraftChange({ ...draft, subagentModel: event.target.value })}
+                placeholder={t('settings.providerSubagentModelPlaceholder')}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <p className="m-0 text-xs leading-relaxed text-muted-foreground">
+                {t('settings.providerSubagentModelHint')}
+              </p>
+            </div>
+          </div>
+
+          {suggestionsId && modelSuggestions ? (
+            <datalist id={suggestionsId}>
+              {modelSuggestions.map((modelId) => (
+                <option key={modelId} value={modelId} />
+              ))}
+            </datalist>
           ) : null}
 
           <div className="border-t border-border pt-2.5">

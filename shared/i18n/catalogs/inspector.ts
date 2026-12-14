@@ -563,9 +563,29 @@ export const inspector = {
   'settings.providerStatusReady': ['已发现 {{count}} 个模型', '{{count}} models'],
   'settings.providerStatusPartial': ['部分发现（{{count}}）', 'Partial ({{count}})'],
   'settings.providerStatusUnavailable': ['暂不可达', 'Unavailable'],
+  'settings.providerFastModel': ['快速模型（可选）', 'Fast model (optional)'],
+  'settings.providerFastModelPlaceholder': [
+    '留空沿用主模型，例如 deepseek-chat',
+    'Leave blank for main model, e.g. deepseek-chat',
+  ],
+  'settings.providerFastModelHint': [
+    '用于轻量与快速任务；留空时沿用当前主模型。',
+    'Used for fast, lightweight tasks; defaults to the main model when blank.',
+  ],
+  'settings.providerSubagentModel': ['子代理模型（可选）', 'Subagent model (optional)'],
+  'settings.providerSubagentModelPlaceholder': [
+    '留空沿用快速/主模型',
+    'Leave blank for fast/main model',
+  ],
+  'settings.providerSubagentModelHint': [
+    '用于后台子代理调用；留空时依次回退到快速模型与主模型。',
+    'Used for subagent runs; falls back to the fast model, then the main model.',
+  ],
+  'settings.providerFastModelBadge': ['快速：{{model}}', 'Fast: {{model}}'],
+  'settings.providerSubagentModelBadge': ['子代理：{{model}}', 'Subagent: {{model}}'],
   'settings.providerInvalid': [
-    'Provider 配置无效，请检查编号格式、HTTPS 地址与环境变量名。',
-    'Invalid provider configuration. Check the ID format, HTTPS URL, and env var name.',
+    'Provider 配置无效，请检查编号格式、HTTPS 地址、环境变量名及模型 ID（不可含空格）。',
+    'Invalid provider configuration. Check the ID format, HTTPS URL, env var name, and model IDs (no spaces).',
   ],
   'settings.providerDuplicateId': [
     'Provider 编号「{{id}}」已存在。',
