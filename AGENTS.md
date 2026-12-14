@@ -7,7 +7,7 @@
 - **Node 版本**：要求 `>= 24`（见 `.node-version` 与 `package.json`）。
 - **日常检查与构建**：
   - `npm run format:check`：Prettier 格式检查（仅改少数文件时可用 `npx prettier --check <files>`）。
-  - `npm run check`：全量门禁（`check:architecture`、`check:deps`、`check:query`、`check:i18n`、`check:ui`、`tsc`、`check:desktop`、`check:tools`）。
+  - `npm run check`：全量门禁（`check:architecture`、`check:deps`、`check:query`、`check:type-safety`、`check:i18n`、`check:ui`、`tsc`、`check:desktop`、`check:tools`）。
   - `npm run check:headers -- --base <基线提交>`：文件维护头检查（无参数时仅检 `git diff --cached`）。
   - `npm test`：后端与前端单测；`npm run build`：前端生产构建。
   - `npm run desktop`：开发桌面（随 Git 检出自动重建）；`npm run desktop:build`：桌面全量构建；`npm run desktop:update-local`：本机菜单版一键更新。
@@ -34,7 +34,7 @@
 
 ## 语言、架构与质量门槛
 
-- **严格 TypeScript**：产品与发行工具可执行源码统一用 `.ts`/`.tsx`/`.mts`/`.cts`（开启 `strict`、`noUncheckedIndexedAccess`）；新边界从 `unknown` 解析并做运行时校验，核心契约单源推导；禁止 `any`、`@ts-nocheck`、无依据 `!` 或放宽编译选项。
+- **严格 TypeScript**：产品与发行工具可执行源码统一用 `.ts`/`.tsx`/`.mts`/`.cts`（开启 `strict`、`noUncheckedIndexedAccess`）；新边界从 `unknown` 解析并做运行时校验，核心契约单源推导；禁止 `any`、`@ts-nocheck`、`as never` 或放宽编译选项。`npm run check:type-safety`（`scripts/checks/type-safety-legacy.json`）已将 `nonNullAssertions`（`!`）与 `apiLegacy` 清零锁死，并禁止新增 `doubleAssertions`（`as unknown as`，全仓仅保留 2 处已登记的第三方 `.d.ts` 边界）。
 - **双语 i18n**：新增自有界面文案、无障碍名称与原生对话框须同步补齐中英文类型化词条（`check:i18n` 强制校验），验收时在双语下核对提示与错误态。
 - **状态与查询边界**：React 服务端状态统一走 TanStack Query（`frontend/src/use-query/<领域>/`，`scripts/checks/query-legacy.json` 已清零不得新增豁免）。局部高频状态就近留在消费面板或子控制器内，不挂回 `Workspace`；交互信号（聚焦、滚动等）保持单一权威通道，乐观覆盖态确认后显式释放。
 - **模块化与防回归**：共享类型独立放 `types.ts`，禁止同目录子模块反向导入 `index.ts` 与任何循环依赖；桌面 IPC 复用 `desktop/host/rpc/trusted-guard.mts` 并在组合入口显式绑定；Git 持久状态与 Worktree 变更走安全原子 I/O 与租约包装；高吞吐流式通道明确背压水位。

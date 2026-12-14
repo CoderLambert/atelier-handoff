@@ -1,9 +1,9 @@
 ---
 paths:
-  - "server/**/*.ts"
-  - "shared/**/*.ts"
-  - "frontend/src/**/*.{ts,tsx}"
-  - "tests/**/*.test.ts"
+  - 'server/**/*.ts'
+  - 'shared/**/*.ts'
+  - 'frontend/src/**/*.{ts,tsx}'
+  - 'tests/**/*.test.ts'
 ---
 
 # API 与 TanStack Query
@@ -13,7 +13,11 @@ paths:
 - 每个前端使用的 API 操作，在 `frontend/src/use-query/<领域>/` 下有一个独立 `.ts` 文件。一个操作以 HTTP 方法、路由和业务语义确定，例如项目目录列表 `projects/use-project-files.ts`、项目文件内容 `projects/use-project-file.ts`、绑定项目 `projects/use-bind-project.ts`。两个页面需要同一操作时，直接复用同一个 hook。
 - 读取由 `useQuery` / `useInfiniteQuery` 封装，提交、修改、删除和具有副作用的 POST 由各自的 `useMutation` 封装。服务端约定使用 POST 的只读查询也按查询语义封装。命名体现具体操作，如 `useProjectFile`、`useBindProject`。每个文件持有参数和响应类型、URL/参数编码、传输调用、查询或 mutation options 及对外 hook。需要预取、并行查询或非 React 调用时，从这个文件导出可复用的 options 或请求函数。
 - 同一领域的 `keys.ts` 管理 query key。key 包含决定结果的项目、会话、实体、过滤或分页参数。查询把 TanStack 提供的 `signal` 传给请求客户端，依赖缺失用 `enabled` / `skipToken`，明确定义重试、缓存和轮询策略。列表/详情变化由对应 mutation 更新精准 key，或沿用领域的 SSE 同步规则。避免全局失效和两处维护同一个 key。
-- `frontend/src/api/client.ts` 持有传输、CSRF、响应解码和统一错误。订阅在专用事件适配层持有连接与析构。浏览器下载链接、图片源和 Electron IPC 各有各自契约。
+- `frontend/src/api/client.ts` 持有传输、CSRF、响应解码和统一错误。所有前端接口调用统一使用 `api(path, { schema })` 做运行时解码（`apiLegacy` 已彻底移除并由 `check:type-safety` 禁止回流）。订阅在专用事件适配层持有连接与析构。浏览器下载链接、图片源和 Electron IPC 各有各自契约。
+- **前端响应 wire schema 纪律**：
+  - 响应实体与嵌套扩展对象统一使用 `z.looseObject(...)` 保持前向兼容，不得剥离服务端透传字段（如 `packageManifest`）或未来新增字段；易漂移的可选遥测字段可采用 `.optional().catch(undefined)` 降级。
+  - **严禁把表单提交校验 schema 直接复用为服务端响应校验**（禁止在响应 schema 中使用 `.strict()`、`.uuid()`、`z.iso.datetime()`、`gitPath`、`isAbsoluteExecutablePath`、`checkMcpHttpUrl` 等提交态约束，避免误杀历史落库数据或合法本地配置）。
+  - 带有本地化错误映射（如 `localResponseErrors`）的 hook 必须捕获并把 `z.ZodError` 归一化为用户可读文案，不得把原始英文 Zod 报错直接暴露到 UI；新增或调整响应 schema 时同步补充 `frontend/src/api/response-schemas.test.ts` 契约测试。
 
 ## 组件与业务 hook 的边界
 

@@ -65,3 +65,14 @@ i18n 采用“运行时查目录再调用类型化 `t`”的单一入口，而�
 - 任一 schema 在真实响应上误报（字段缺失、可空性不一致）时，先修 schema 或将该端点移入遗留清单，不关闭门禁。
 - 若 i18n 动态入口导致缺 key 显示变化，恢复调用点断言并记录例外。
 - 若性能敏感端点因深拷贝解析出现可观测退化，改为 `safeParse` + 局部懒解析并记录基准。
+
+## 落地进展与最终状态
+
+后续批次已完成全仓收尾，并将棘轮预算收紧至最终基线（`scripts/checks/type-safety-legacy.json`）：
+
+- **`nonNullAssertions`**：99 → **0**（全仓清零锁死）。
+- **`apiLegacy`**：58 → **0**，并已删除 `frontend/src/api/client.ts` 中的 `apiLegacy` 导出（AST 门禁与单测继续保留以防回流）；所有 `use-query/` 调用统一经 `api(path, { schema })` 校验。
+- **`doubleAssertions`**：降至 **2 处**，均为已核验的第三方 `.d.ts` 边界：
+  - `desktop/channels/telegram/callback-codec.mts`（1 处）：`grammy/web` 运行时使用原生 Web `AbortSignal`，而其发布声明引用 `abort-controller` Node shim。
+  - `server/modules/runs/side-chat/discussion-sdk.ts`（1 处）：兼容代理可能返回精简 Anthropic SSE 帧（已补 `canEmitStreamEvent` 嵌套对象防空守卫，并移除 `orderedBlocks` / `BetaMessage` 两处双断言）。
+- **审计沉淀的响应 schema 约束**（已同步写入 `.claude/rules/api.md` 与 `AGENTS.md`）：响应实体统一采用前向兼容的 `z.looseObject` 结构型 wire schema，不复用表单提交约束，且对带本地化错误映射的 hook 保持 `z.ZodError` 文案归一化。
