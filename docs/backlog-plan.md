@@ -25,7 +25,7 @@
 | **B02** | **P0** | Utility LLM 迁移「流式 + 空闲超时」 | ✅ 已完成（`a3567cb8`，2026-12-13） | S（0.5–1 天） | `docs/decisions/2026-12-03-utility-idle-timeout.md` |
 | **B03** | **P0** | 同步 `openspec` 任务看板状态 | ✅ 已完成（`70b8d667`，2026-12-13） | XS（0.1 天） | `openspec/roadmaps/build-atelier-desktop/task-board.md` |
 | **B04** | **P1** | 快捷入口（Command-First）扩展至其他工作台面板 | ✅ 已完成（`3b8afffe`，2026-12-13） | M（1–2 天） | `shared/actions/types.ts`、`panel-action-runtime.ts` |
-| **B05** | **P1** | 专家顾问 Phase 2：常用只读审查组合 | Phase 1 与 GitHub 导入已完成 | M（1–2 天） | `docs/expert-advisors-design.md` |
+| **B05** | **P1** | 专家顾问 Phase 2：常用只读审查组合 | ✅ 已完成（2026-12-13，`f40adbfa`） | M（1–2 天） | `docs/expert-advisors-design.md` |
 | **B06** | **P1** | GenUI Phase 2：高频 Fixed Schema 模板与工作台 Action | 24 组件 + 流式 + 校验已完成 | M（2 天） | `docs/generative-ui-best-practices.md` |
 | **B07** | **P2** | GenUI Phase 3：局部增量 Patch 与客户端级联 Watchers | 未开始 | L（2–3 天） | `docs/generative-ui-best-practices.md` |
 | **B08** | **P2** | Desktop Typed RPC 剩余 4 条主进程推送事件收口 | 50/54 请求-响应通道已迁移 | M（1 天） | `docs/decisions/2026-12-03-desktop-typed-rpc.md` |
