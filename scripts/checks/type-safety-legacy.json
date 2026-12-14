@@ -40,10 +40,6 @@
     "server/modules/runs/side-chat/discussion-sdk.ts": 3
   },
   "apiLegacy": {
-    "frontend/src/use-query/advisors/use-advisor-catalog.ts": 1,
-    "frontend/src/use-query/advisors/use-github-advisor-search.ts": 1,
-    "frontend/src/use-query/advisors/use-import-advisor.ts": 1,
-    "frontend/src/use-query/advisors/use-preview-github-advisor.ts": 1,
     "frontend/src/use-query/agents/use-agent-mutation.ts": 1,
     "frontend/src/use-query/agents/use-agents.ts": 1,
     "frontend/src/use-query/agents/use-github-agent-search.ts": 1,

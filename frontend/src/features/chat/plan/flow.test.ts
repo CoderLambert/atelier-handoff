@@ -201,10 +201,10 @@ test(
       headless: true,
       args: ['--no-sandbox'],
     });
+    const errors: string[] = [];
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       page.setDefaultTimeout(7_000);
-      const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
       page.on('console', (message) => {
         if (message.type() === 'error' && message.text().includes('TypeError'))
@@ -507,6 +507,11 @@ test(
       assert.equal(await page.getByText('Late first-session plan', { exact: true }).count(), 0);
       assert.equal(await page.getByText('Plan mode', { exact: true }).count(), 0);
       assert.deepEqual(errors, []);
+    } catch (error) {
+      if (errors.length > 0 && error instanceof Error) {
+        error.message = `${error.message}\nCaptured page/console errors:\n${errors.join('\n')}`;
+      }
+      throw error;
     } finally {
       await browser.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));

@@ -61,12 +61,35 @@ export const advisorFrontmatterSchema = z
 
 export type AdvisorFrontmatter = z.infer<typeof advisorFrontmatterSchema>;
 
+export const advisorSectionsSchema = z.object({
+  mission: z.string(),
+  criticalRules: z.array(z.string()),
+  checklist: z.array(z.string()),
+  extraBody: z.string().optional(),
+});
+
 export interface AdvisorSections {
   mission: string;
   criticalRules: string[];
   checklist: string[];
   extraBody?: string;
 }
+
+export const advisorDefinitionSchema = z.object({
+  id: advisorIdSchema,
+  name: z.string(),
+  domain: z.string(),
+  mode: advisorModeSchema,
+  summary: z.string(),
+  triggers: z.array(z.string()),
+  members: z.array(advisorIdSchema).optional(),
+  uiTemplate: z.string().optional(),
+  source: advisorSourceSchema,
+  sourcePath: z.string().optional(),
+  hash: z.string(),
+  estimatedTokens: z.number(),
+  sections: advisorSectionsSchema,
+});
 
 export interface AdvisorDefinition extends AdvisorFrontmatter {
   source: AdvisorSource;
@@ -99,11 +122,29 @@ export const builtinAdvisorDomains: readonly AdvisorDomainMeta[] = [
 
 export type AdvisorCatalogItem = AdvisorDefinition;
 
+export const advisorLoadIssueSchema = z.object({
+  source: advisorSourceSchema,
+  filePath: z.string(),
+  message: z.string(),
+});
+
+export const advisorDomainMetaSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  labelEn: z.string(),
+});
+
 export interface AdvisorCatalogResponse {
   items: AdvisorCatalogItem[];
   domains: AdvisorDomainMeta[];
   issues: AdvisorLoadIssue[];
 }
+
+export const advisorCatalogResponseSchema: z.ZodType<AdvisorCatalogResponse> = z.object({
+  items: z.array(advisorDefinitionSchema),
+  domains: z.array(advisorDomainMetaSchema),
+  issues: z.array(advisorLoadIssueSchema),
+});
 
 export interface RunAdvisorMemberSnapshot {
   id: string;

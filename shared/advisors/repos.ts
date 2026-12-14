@@ -4,7 +4,13 @@
  * @updated 2026-12-11T07:25:00-08:00
  */
 import { z } from 'zod';
-import type { AdvisorCatalogItem, AdvisorCatalogResponse, AdvisorMode } from './schema.js';
+import {
+  advisorDefinitionSchema,
+  advisorModeSchema,
+  type AdvisorCatalogItem,
+  type AdvisorCatalogResponse,
+  type AdvisorMode,
+} from './schema.js';
 
 export interface KnownGithubAdvisorRepo {
   id: string;
@@ -69,6 +75,37 @@ export interface GithubAdvisorSearchResponse {
   warnings: string[];
 }
 
+export const knownGithubAdvisorRepoSchema: z.ZodType<KnownGithubAdvisorRepo> = z.object({
+  id: z.string(),
+  label: z.string(),
+  owner: z.string(),
+  repo: z.string(),
+  branch: z.string(),
+  license: z.string(),
+  description: z.string(),
+  url: z.string(),
+  includePatterns: z.array(z.string()),
+  excludeFileNames: z.array(z.string()),
+});
+
+export const githubAdvisorSearchItemSchema: z.ZodType<GithubAdvisorSearchItem> = z.object({
+  repoId: z.string(),
+  repoLabel: z.string(),
+  path: z.string(),
+  title: z.string(),
+  category: z.string(),
+  suggestedDomain: z.string(),
+  blobUrl: z.string(),
+  rawUrl: z.string(),
+});
+
+export const githubAdvisorSearchResponseSchema: z.ZodType<GithubAdvisorSearchResponse> = z.object({
+  repos: z.array(knownGithubAdvisorRepoSchema),
+  items: z.array(githubAdvisorSearchItemSchema),
+  totalMatched: z.number(),
+  warnings: z.array(z.string()),
+});
+
 export const githubAdvisorPreviewInputSchema = z.strictObject({
   url: z.string().trim().min(1).max(500),
   id: z.string().trim().min(1).max(80).optional(),
@@ -97,6 +134,25 @@ export interface GithubAdvisorPreviewResponse {
   };
 }
 
+export const githubAdvisorPreviewResponseSchema: z.ZodType<GithubAdvisorPreviewResponse> = z.object({
+  rawUrl: z.string(),
+  markdown: z.string(),
+  estimatedTokens: z.number(),
+  frontmatter: z.object({
+    id: z.string(),
+    name: z.string(),
+    domain: z.string(),
+    mode: advisorModeSchema,
+    summary: z.string(),
+    triggers: z.array(z.string()),
+  }),
+  sections: z.object({
+    mission: z.string(),
+    criticalRules: z.array(z.string()),
+    checklist: z.array(z.string()),
+  }),
+});
+
 export const advisorImportInputSchema = z.strictObject({
   markdown: z.string().trim().min(10).max(120_000),
   target: z.enum(['user', 'project']),
@@ -110,6 +166,11 @@ export interface AdvisorImportResponse {
   item: AdvisorCatalogItem;
   savedPath: string;
 }
+
+export const advisorImportResponseSchema: z.ZodType<AdvisorImportResponse> = z.object({
+  item: advisorDefinitionSchema,
+  savedPath: z.string(),
+});
 
 const KNOWN_ADVISOR_DOMAINS = new Set([
   'academic',
