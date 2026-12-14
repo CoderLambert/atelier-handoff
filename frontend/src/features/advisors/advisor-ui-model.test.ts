@@ -12,11 +12,13 @@ import {
 import {
   advisorTrustKey,
   filterAdvisorItems,
+  formatAdvisorSnapshotTooltip,
   isAdvisorNativeConflict,
   parseAdvisorChecklistItem,
   parseAdvisorSlashCommand,
   readTrustedAdvisorKeys,
   requiresProjectAdvisorTrust,
+  resolveCompositeMemberLabels,
   saveTrustedAdvisorKey,
 } from './advisor-ui-model';
 
@@ -134,4 +136,46 @@ test('mergeImportedAdvisorIntoCatalog updates catalog cache synchronously and re
   const wfUnchanged = mergeImportedAdvisorIntoCatalog(existing, importedExec, true);
   assert.equal(wfUnchanged?.items.length, 1);
   assert.ok(!wfUnchanged?.items.some((i) => i.id === 'new-exec'));
+});
+
+test('resolveCompositeMemberLabels and formatAdvisorSnapshotTooltip handle composite reviews', () => {
+  const catalog = [
+    makeItem({ id: 'code-reviewer', name: '代码审查顾问' }),
+    makeItem({ id: 'security-auditor', name: '安全审计顾问' }),
+  ];
+  assert.deepEqual(resolveCompositeMemberLabels(undefined, catalog), []);
+  assert.deepEqual(
+    resolveCompositeMemberLabels(['code-reviewer', 'security-auditor', 'missing-id'], catalog),
+    [
+      { id: 'code-reviewer', name: '代码审查顾问' },
+      { id: 'security-auditor', name: '安全审计顾问' },
+      { id: 'missing-id', name: 'missing-id' },
+    ],
+  );
+
+  const tooltip = formatAdvisorSnapshotTooltip(
+    {
+      id: 'dual-code-security-review',
+      name: '代码 + 安全双审',
+      mode: 'advisory',
+      hash: 'abcdef123456',
+      members: [
+        { id: 'code-reviewer', name: '代码审查顾问' },
+        { id: 'security-auditor', name: '安全审计顾问' },
+      ],
+    },
+    '只读',
+  );
+  assert.match(tooltip, /代码审查顾问 \+ 安全审计顾问/);
+  assert.match(tooltip, /#abcdef123456/);
+});
+
+test('filterAdvisorItems matches composite advisor member IDs', () => {
+  const combo = makeItem({
+    id: 'dual-code-security-review',
+    name: '代码 + 安全双审',
+    members: ['code-reviewer', 'security-auditor'],
+    triggers: ['双审'],
+  });
+  assert.equal(filterAdvisorItems([combo], 'security-auditor', 'all').length, 1);
 });

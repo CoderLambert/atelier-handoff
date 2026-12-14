@@ -4,7 +4,16 @@
  * @updated 2026-12-11T05:18:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, Download, Eye, Search, UserCheck, Wrench } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  Eye,
+  Layers,
+  Search,
+  UserCheck,
+  Wrench,
+} from 'lucide-react';
 import type { AdvisorCatalogItem, AdvisorCatalogResponse } from '@shared/advisors';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -291,6 +300,17 @@ export function AdvisorPickerTrigger({
                                 : t('advisors.modeExecution')}
                             </span>
                           </Badge>
+                          {item.members?.length ? (
+                            <Badge
+                              variant="outline"
+                              className="h-4.5 gap-1 rounded-md px-1.5 py-0 text-[11px] font-normal"
+                            >
+                              <Layers aria-hidden="true" className="size-2.5" />
+                              <span>
+                                {t('advisors.compositeBadge', { count: item.members.length })}
+                              </span>
+                            </Badge>
+                          ) : null}
                           {item.source !== 'builtin' ? (
                             <Badge
                               variant="outline"
@@ -332,12 +352,27 @@ export function AdvisorPickerTrigger({
                           ? t('advisors.modeAdvisoryDetail')
                           : t('advisors.modeExecutionDetail')}
                       </Badge>
+                      {previewItem.members?.length ? (
+                        <Badge
+                          variant="outline"
+                          className="gap-1 rounded-md px-2 py-0.5 text-[11px] font-normal"
+                        >
+                          <Layers aria-hidden="true" className="size-3" />
+                          <span>
+                            {t('advisors.compositeBadge', { count: previewItem.members.length })}
+                          </span>
+                        </Badge>
+                      ) : null}
                       <span className="rounded-md bg-sidebar px-2 py-0.5 text-[11px] text-muted-foreground">
                         {t('advisors.tokenEstimate', { count: previewItem.estimatedTokens })}
                       </span>
                     </div>
                   </div>
-                  <AdvisorDetailSections advisor={previewItem} compact />
+                  <AdvisorDetailSections
+                    advisor={previewItem}
+                    catalogItems={catalog?.items}
+                    compact
+                  />
                 </div>
                 <div className="flex items-center justify-end border-t border-border-subtle px-4 py-2.5">
                   <Button

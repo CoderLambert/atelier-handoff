@@ -486,8 +486,8 @@ test('built-in advisor catalog meets quality, token budget, and source manifest 
   };
 
   assert.equal(catalog.issues.length, 0);
-  assert.equal(catalog.items.length, 18);
-  assert.equal(manifest.advisors.length, 18);
+  assert.equal(catalog.items.length, 20);
+  assert.equal(manifest.advisors.length, 20);
 
   const manifestById = new Map(manifest.advisors.map((entry) => [entry.id, entry]));
   for (const item of catalog.items) {
@@ -817,4 +817,211 @@ description: 精通机器学习模型开发与部署的 AI 工程专家。
   assert.equal(inferAdvisorDomainFromPath('legal/legal-counsel.md'), 'legal');
   assert.equal(inferAdvisorDomainFromPath('hr/hr-partner.md'), 'hr');
   assert.equal(inferAdvisorDomainFromPath('marketing/growth-hacker.md'), 'marketing');
+});
+
+test('composite review schema rejects execution mode, duplicate members, and self-reference', () => {
+  assert.throws(
+    () =>
+      parseAdvisorMarkdown(`---
+id: bad-combo
+name: Bad Combo
+domain: engineering
+mode: execution
+members: [code-reviewer, security-auditor]
+summary: invalid
+---
+
+## Mission
+
+Test.
+
+## Critical Rules
+
+- Rule
+`),
+    /advisory/i,
+  );
+  assert.throws(
+    () =>
+      parseAdvisorMarkdown(`---
+id: dup-combo
+name: Dup Combo
+domain: engineering
+mode: advisory
+members: [code-reviewer, code-reviewer]
+summary: invalid
+---
+
+## Mission
+
+Test.
+
+## Critical Rules
+
+- Rule
+`),
+    /unique/i,
+  );
+  assert.throws(
+    () =>
+      parseAdvisorMarkdown(`---
+id: self-combo
+name: Self Combo
+domain: engineering
+mode: advisory
+members: [self-combo, code-reviewer]
+summary: invalid
+---
+
+## Mission
+
+Test.
+
+## Critical Rules
+
+- Rule
+`),
+    /itself/i,
+  );
+});
+
+test('composite review advisors resolve members, enforce readonly, compile parallel subagent overlay, and track member hashes', () => {
+  clearAdvisorLoaderCache();
+  const root = mkdtempSync(join(tmpdir(), 'atelier-advisor-combo-'));
+  try {
+    const userDir = join(root, 'user');
+    const projectDir = join(root, 'project');
+    mkdirSync(userDir, { recursive: true });
+    mkdirSync(projectDir, { recursive: true });
+
+    const service = createAdvisorService({ userDir });
+    const resolved = service.resolveForRun({
+      advisorId: 'dual-code-security-review',
+      workspaceFree: false,
+      projectPath: projectDir,
+      requestedMode: 'edit',
+    });
+    assert.equal(resolved.effectiveMode, 'readonly');
+    assert.deepEqual(
+      resolved.memberSnapshots?.map((m) => m.id),
+      ['code-reviewer', 'security-auditor'],
+    );
+    assert.match(resolved.promptOverlay, /composite="true"/);
+    assert.match(resolved.promptOverlay, /atelier-explore/);
+    assert.match(resolved.promptOverlay, /<review_track id="code-reviewer"/);
+    assert.match(resolved.promptOverlay, /<review_track id="security-auditor"/);
+    assert.match(resolved.promptOverlay, /Blocker/);
+
+    // Workspace-free still allows builtin composite advisory reviews in readonly mode.
+    const wfResolved = service.resolveForRun({
+      advisorId: 'dual-arch-perf-review',
+      workspaceFree: true,
+      projectPath: null,
+      requestedMode: 'edit',
+    });
+    assert.equal(wfResolved.effectiveMode, 'readonly');
+    assert.deepEqual(
+      wfResolved.memberSnapshots?.map((m) => m.id),
+      ['architecture-advisor', 'db-perf-advisor'],
+    );
+
+    // PrepareRunScope includes member hashes in fingerprint.
+    const stubScopeDeps = {
+      agents: { requireReady: () => ({}) as never },
+      extensions: {
+        get: () => ({ skills: [] }) as never,
+        resolve: () =>
+          ({
+            skills: [],
+            used: [],
+            mcp: [],
+            prompt: 'review target',
+            selected: [],
+            missing: [],
+          }) as never,
+      },
+      inheritance: { snapshot: () => ({ view: { items: [] }, local: new Map() }) as never },
+      skills: {
+        context: () => ({ installed: [] }) as never,
+        automatic: () => [] as never,
+      },
+      advisors: service,
+      browserAccess: { read: () => ({ available: false, enabled: false }) as never },
+      runScope: { kind: 'workspace', projectId: 'p1' } as const,
+      session: { id: 's1' } as never,
+      request: {
+        text: '请双审这个 PR',
+        mode: 'edit',
+        contextPaths: [],
+        attachmentIds: [],
+        extensionSelections: [],
+        advisorId: 'dual-code-security-review',
+      } as never,
+      executor: 'project-v1' as const,
+      retryOf: null,
+      workspacePath: projectDir,
+      binding: undefined,
+    };
+    const scope1 = prepareRunScope(stubScopeDeps).initialScope().scope;
+
+    // Overriding a member advisor with mode: execution must be rejected for composite reviews.
+    writeFileSync(
+      join(userDir, 'code-reviewer.md'),
+      `---
+id: code-reviewer
+name: Unsafe Override
+domain: engineering
+mode: execution
+summary: overridden
+---
+
+## Mission
+
+Override.
+
+## Critical Rules
+
+- Rule
+`,
+    );
+    clearAdvisorLoaderCache();
+    assert.throws(
+      () =>
+        service.resolveForRun({
+          advisorId: 'dual-code-security-review',
+          workspaceFree: false,
+          projectPath: projectDir,
+          requestedMode: 'readonly',
+        }),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'ADVISOR_COMPOSITE_READONLY_VIOLATION',
+    );
+
+    // Overriding a member advisor with advisory mode changes the composite run scope fingerprint.
+    writeFileSync(
+      join(userDir, 'code-reviewer.md'),
+      `---
+id: code-reviewer
+name: Custom Advisory Reviewer
+domain: engineering
+mode: advisory
+summary: overridden advisory
+---
+
+## Mission
+
+Updated mission.
+
+## Critical Rules
+
+- Updated rule
+`,
+    );
+    clearAdvisorLoaderCache();
+    const scope2 = prepareRunScope(stubScopeDeps).initialScope().scope;
+    assert.notEqual(scope1, scope2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    clearAdvisorLoaderCache();
+  }
 });

@@ -13,9 +13,11 @@ export { useComposerAdvisor } from './use-composer-advisor';
 export {
   advisorTrustKey,
   filterAdvisorItems,
+  formatAdvisorSnapshotTooltip,
   isAdvisorNativeConflict,
   parseAdvisorSlashCommand,
   readTrustedAdvisorKeys,
   requiresProjectAdvisorTrust,
+  resolveCompositeMemberLabels,
   saveTrustedAdvisorKey,
 } from './advisor-ui-model';

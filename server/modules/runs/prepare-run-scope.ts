@@ -78,7 +78,13 @@ export function prepareRunScope({
           runScope: scopeKey,
           ...(workspaceFreeToolPolicy === 'text_only' ? { workspaceFreeToolPolicy } : {}),
           ...(currentAdvisor
-            ? { advisor: [currentAdvisor.advisor.id, currentAdvisor.advisor.hash] }
+            ? {
+                advisor: [
+                  currentAdvisor.advisor.id,
+                  currentAdvisor.advisor.hash,
+                  ...(currentAdvisor.memberAdvisors?.map((m) => `${m.id}:${m.hash}`) ?? []),
+                ],
+              }
             : {}),
         }),
       );
@@ -182,7 +188,13 @@ export function prepareRunScope({
         browserRevision,
         ...(executor === 'native-v1' ? { executor } : {}),
         ...(currentAdvisor
-          ? { advisor: [currentAdvisor.advisor.id, currentAdvisor.advisor.hash] }
+          ? {
+              advisor: [
+                currentAdvisor.advisor.id,
+                currentAdvisor.advisor.hash,
+                ...(currentAdvisor.memberAdvisors?.map((m) => `${m.id}:${m.hash}`) ?? []),
+              ],
+            }
           : {}),
         ...(binding ? { worktree: [binding.id, binding.branch, workspacePath] } : {}),
       }),

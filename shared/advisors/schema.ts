@@ -1,7 +1,7 @@
 /**
  * @file 定义专家顾问的共享类型契约、领域元信息与校验 Schema。
- * @implementation 零 I/O 纯模块，供前后端共享前后台目录响应、异常诊断与单轮专家元数据结构。
- * @updated 2026-12-11T04:42:00-08:00
+ * @implementation 零 I/O 纯模块，供前后端共享前后台目录响应、异常诊断、只读组合审查与单轮专家元数据结构。
+ * @updated 2026-12-13T23:45:00-08:00
  */
 import { z } from 'zod';
 
@@ -18,20 +18,46 @@ export const advisorIdSchema = z
   .max(100)
   .regex(/^[a-z0-9][a-z0-9-]*$/, 'Advisor id must be lowercase alphanumeric kebab-case');
 
-export const advisorFrontmatterSchema = z.object({
-  id: advisorIdSchema,
-  name: z.string().trim().min(1).max(80),
-  domain: z
-    .string()
-    .trim()
-    .min(1)
-    .max(40)
-    .regex(/^[a-z0-9][a-z0-9-]*$/),
-  mode: advisorModeSchema,
-  summary: z.string().trim().min(1).max(240),
-  triggers: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
-  uiTemplate: z.string().trim().min(1).max(80).optional(),
-});
+export const advisorFrontmatterSchema = z
+  .object({
+    id: advisorIdSchema,
+    name: z.string().trim().min(1).max(80),
+    domain: z
+      .string()
+      .trim()
+      .min(1)
+      .max(40)
+      .regex(/^[a-z0-9][a-z0-9-]*$/),
+    mode: advisorModeSchema,
+    summary: z.string().trim().min(1).max(240),
+    triggers: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
+    members: z.array(advisorIdSchema).min(2).max(4).optional(),
+    uiTemplate: z.string().trim().min(1).max(80).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.members) return;
+    if (data.mode !== 'advisory') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['mode'],
+        message: 'Composite review advisors must use mode: advisory',
+      });
+    }
+    if (new Set(data.members).size !== data.members.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['members'],
+        message: 'Composite review advisor members must be unique',
+      });
+    }
+    if (data.members.includes(data.id)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['members'],
+        message: 'Composite review advisor cannot include itself as a member',
+      });
+    }
+  });
 
 export type AdvisorFrontmatter = z.infer<typeof advisorFrontmatterSchema>;
 
@@ -79,11 +105,21 @@ export interface AdvisorCatalogResponse {
   issues: AdvisorLoadIssue[];
 }
 
+export interface RunAdvisorMemberSnapshot {
+  id: string;
+  name: string;
+}
+
 export interface RunAdvisorSnapshot {
   id: string;
   name: string;
   mode: AdvisorMode;
   hash: string;
+  members?: RunAdvisorMemberSnapshot[];
+}
+
+export function isCompositeAdvisor(advisor: Pick<AdvisorFrontmatter, 'members'>): boolean {
+  return Boolean(advisor.members && advisor.members.length >= 2);
 }
 
 export const ADVISOR_TOKEN_WARN_THRESHOLD = 1200;

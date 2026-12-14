@@ -73,6 +73,7 @@ export function useComposerAdvisorSlot({
     chip: advisor.selected ? (
       <ActiveAdvisorChip
         advisor={advisor.selected}
+        catalogItems={advisor.catalog?.items}
         onRemove={advisor.remove}
         onSwitch={() => setPickerOpen(true)}
       />

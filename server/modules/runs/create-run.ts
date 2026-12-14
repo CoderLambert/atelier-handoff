@@ -632,6 +632,9 @@ export function createRunStarter({
               name: resolvedAdvisor.advisor.name,
               mode: resolvedAdvisor.advisor.mode,
               hash: resolvedAdvisor.advisor.hash,
+              ...(resolvedAdvisor.memberSnapshots?.length
+                ? { members: resolvedAdvisor.memberSnapshots }
+                : {}),
             },
           }
         : {}),

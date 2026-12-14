@@ -4,7 +4,7 @@
  * @updated 2026-12-11T05:18:00-08:00
  */
 import { useState } from 'react';
-import { ArrowLeftRight, ChevronDown, Eye, UserCheck, Wrench, X } from 'lucide-react';
+import { ArrowLeftRight, ChevronDown, Eye, Layers, UserCheck, Wrench, X } from 'lucide-react';
 import type { AdvisorCatalogItem } from '@shared/advisors';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -14,10 +14,12 @@ import { AdvisorDetailSections } from './advisor-detail-content';
 
 export function ActiveAdvisorChip({
   advisor,
+  catalogItems,
   onRemove,
   onSwitch,
 }: {
   advisor: AdvisorCatalogItem;
+  catalogItems?: readonly Pick<AdvisorCatalogItem, 'id' | 'name'>[];
   onRemove: () => void;
   onSwitch?: () => void;
 }) {
@@ -42,6 +44,15 @@ export function ActiveAdvisorChip({
             )}
             <span>{isAdvisory ? t('advisors.modeAdvisory') : t('advisors.modeExecution')}</span>
           </Badge>
+          {advisor.members?.length ? (
+            <Badge
+              variant="outline"
+              className="h-5 gap-1 rounded-md px-1.5 py-0 text-[11px] font-normal"
+            >
+              <Layers aria-hidden="true" className="size-3" />
+              <span>{t('advisors.compositeBadge', { count: advisor.members.length })}</span>
+            </Badge>
+          ) : null}
           {advisor.source !== 'builtin' ? (
             <Badge variant="outline" className="h-5 rounded-md px-1.5 py-0 text-[11px]">
               {advisor.source === 'project'
@@ -106,7 +117,11 @@ export function ActiveAdvisorChip({
               </div>
             </div>
             <div className="max-h-[360px] overflow-y-auto px-5 py-4">
-              <AdvisorDetailSections advisor={advisor} showMission={false} />
+              <AdvisorDetailSections
+                advisor={advisor}
+                catalogItems={catalogItems}
+                showMission={false}
+              />
             </div>
           </PopoverContent>
         </Popover>

@@ -1273,6 +1273,12 @@ export const chat = {
   'advisors.clearFilter': ['清空筛选', 'Clear filter'],
   'advisors.modeAdvisory': ['只读', 'Read-only'],
   'advisors.modeExecution': ['执行', 'Execution'],
+  'advisors.compositeBadge': ['{{count}}路并行', '{{count}}-track'],
+  'advisors.compositeTracks': ['并行只读维度', 'Parallel Read-only Tracks'],
+  'advisors.compositeReadonlyHint': [
+    '同批调度只读探索子任务并行核查，严格禁止修改文件',
+    'Dispatches read-only explore subagents in parallel; file edits are disabled',
+  ],
   'advisors.sourceProject': ['项目', 'Project'],
   'advisors.sourceUser': ['个人', 'Personal'],
   'advisors.viewChecklist': ['查看清单', 'Checklist'],

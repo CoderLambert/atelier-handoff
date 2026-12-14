@@ -1,9 +1,9 @@
 /**
- * @file 专家顾问前端纯逻辑模型（筛选、斜杠解析、清单项解析与项目级执行专家哈希信任记录）。
- * @implementation 零组件依赖，便于单元测试直接验证过滤、安全门禁与本地持久化逻辑。
- * @updated 2026-12-11T05:17:00-08:00
+ * @file 专家顾问前端纯逻辑模型（筛选、斜杠解析、清单项解析、组合审查成员解析与项目级执行专家哈希信任记录）。
+ * @implementation 零组件依赖，便于单元测试直接验证过滤、安全门禁、组合维度映射与本地持久化逻辑。
+ * @updated 2026-12-13T23:48:00-08:00
  */
-import type { AdvisorCatalogItem } from '@shared/advisors';
+import type { AdvisorCatalogItem, RunAdvisorSnapshot } from '@shared/advisors';
 
 const TRUST_STORAGE_KEY = 'atelier:trusted-project-advisors:v1';
 
@@ -56,6 +56,25 @@ export function isAdvisorNativeConflict(
   return Boolean(advisor && advisor.mode === 'advisory' && composerMode === 'native');
 }
 
+export function resolveCompositeMemberLabels(
+  memberIds: readonly string[] | undefined,
+  catalogItems: readonly Pick<AdvisorCatalogItem, 'id' | 'name'>[] = [],
+): { id: string; name: string }[] {
+  if (!memberIds?.length) return [];
+  const byId = new Map(catalogItems.map((item) => [item.id, item.name]));
+  return memberIds.map((id) => ({ id, name: byId.get(id) ?? id }));
+}
+
+export function formatAdvisorSnapshotTooltip(
+  advisor: RunAdvisorSnapshot,
+  modeLabel: string,
+): string {
+  const tracks = advisor.members?.length
+    ? ` · ${advisor.members.map((member) => member.name).join(' + ')}`
+    : '';
+  return `${advisor.name} (${advisor.id}) · ${modeLabel}${tracks} #${advisor.hash}`;
+}
+
 export function filterAdvisorItems(
   items: readonly AdvisorCatalogItem[],
   query: string,
@@ -65,7 +84,14 @@ export function filterAdvisorItems(
   return items.filter((item) => {
     if (domain !== 'all' && item.domain !== domain) return false;
     if (!normalized) return true;
-    const haystack = [item.id, item.name, item.domain, item.summary, ...item.triggers]
+    const haystack = [
+      item.id,
+      item.name,
+      item.domain,
+      item.summary,
+      ...item.triggers,
+      ...(item.members ?? []),
+    ]
       .join(' ')
       .toLowerCase();
     return haystack.includes(normalized);
