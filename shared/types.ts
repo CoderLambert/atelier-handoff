@@ -94,8 +94,8 @@ export interface Session {
 }
 
 export interface Step {
-  content: string;
-  status: 'pending' | 'in_progress' | 'completed';
+  id?: string; content: string; status: 'pending' | 'in_progress' | 'completed';
+  blockedBy?: string[]; owner?: string;
 }
 
 export interface Usage {

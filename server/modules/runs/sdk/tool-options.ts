@@ -177,6 +177,7 @@ export function buildSubagentToolLists({
   canSearch,
   canWrite = false,
   canCommand = false,
+  taskGraph = false,
   hasAttachments,
   mcpInputs,
 }: {
@@ -185,6 +186,7 @@ export function buildSubagentToolLists({
   canSearch: boolean;
   canWrite?: boolean;
   canCommand?: boolean;
+  taskGraph?: boolean;
   hasAttachments: boolean;
   mcpInputs: ReadonlyMap<string, unknown>;
 }) {
@@ -195,10 +197,12 @@ export function buildSubagentToolLists({
       ? nativeReadTools.filter((name) => name !== 'Read')
       : [...(canRead ? ['Glob'] : []), ...(canSearch ? ['Grep'] : [])]),
     ...(canRead || hasAttachments ? ['Read'] : []),
+    ...(taskGraph ? ['TaskList', 'TaskGet'] : []),
     ...local(['web_search', 'web_fetch', 'read_tool_output']),
   ];
   const workerTools = [
     ...exploreTools,
+    ...(taskGraph ? ['TaskUpdate'] : []),
     ...(native
       ? nativeWorkTools.filter((name) => !exploreTools.includes(name))
       : [...(canWrite ? ['Write', 'Edit'] : []), ...(canCommand ? ['Bash', 'TaskStop'] : [])]),

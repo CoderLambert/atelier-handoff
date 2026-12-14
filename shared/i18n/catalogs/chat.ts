@@ -942,6 +942,8 @@ export const chat = {
   'plan.count': ['{{completed}}/{{count}}', '{{completed}}/{{count}}'],
   'plan.inProgress': ['进行中', 'In progress'],
   'plan.label': ['任务', 'Tasks'],
+  'plan.blockedBy': ['依赖 {{ids}}', 'Blocked by {{ids}}'],
+  'plan.owner': ['负责人 {{owner}}', 'Owner {{owner}}'],
   'plan.pending': ['待执行', 'Pending'],
   'transcript.thinkingLive': ['正在思考…', 'Thinking…'],
   'transcript.thinkingDone': ['思考过程', 'Thought process'],

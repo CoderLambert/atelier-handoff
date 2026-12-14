@@ -31,6 +31,10 @@ export function createTaskPlanningRoutes(
       }
       if (patch.mode !== undefined) current.mode = patch.mode;
       if (patch.prompt !== undefined) current.prompt = patch.prompt;
+      if (patch.taskGraph !== undefined) {
+        if (patch.taskGraph) current.taskGraph = true;
+        else delete current.taskGraph;
+      }
       return preferences.save(current);
     });
     return json(res, saved);

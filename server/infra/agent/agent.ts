@@ -241,8 +241,9 @@ export class AgentRunner implements Runner {
       acceptance.requireInputReady();
       validateAgent?.();
     };
-    const planning = createRunPlanning(this.store, run, verifyCurrent);
-    const { planGuidance, updatePlan } = planning;
+    const delegate =
+      !workspaceFree && !assistant && !proposal && process.env.ATELIER_DISABLE_SUBAGENTS !== '1';
+    const planning = createRunPlanning(this.store, run, verifyCurrent, { delegate });
     let isLivePlanEditing = () => false;
     const allowed = (capability: Parameters<typeof planning.allowed>[0]) =>
       (!proposal ||
@@ -297,8 +298,6 @@ export class AgentRunner implements Runner {
     let failure: string | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const toolWork = new Map<Promise<unknown>, string | undefined>();
-    const delegate =
-      !workspaceFree && !assistant && !proposal && process.env.ATELIER_DISABLE_SUBAGENTS !== '1';
     const acceptance = new RunAcceptanceStop(
       run,
       this.store,
@@ -435,7 +434,7 @@ export class AgentRunner implements Runner {
         finishTool,
         cleanError: (error) => this.clean(error, Infinity),
         pagedOutputIds,
-        updatePlan,
+        updatePlan: planning.updatePlan,
         requestClarification: (question, sdkPromptId) =>
           acceptance.requestClarification(question, sdkPromptId, presentQuestion),
         getTool: (id) => this.store.get('tools', id),
@@ -480,6 +479,7 @@ export class AgentRunner implements Runner {
       canWrite: run.mode === 'edit' && allowed('write'),
       canCommand: run.mode === 'edit' && allowed('command'),
       hasAttachments: documentPaths.size > 0,
+      taskGraph: planning.taskGraphEnabled,
       mcpInputs,
     });
     try {
@@ -535,7 +535,7 @@ export class AgentRunner implements Runner {
         exploreTools,
         workerTools,
         pagedOutputIds,
-        updatePlan,
+        taskGraph: planning.taskGraph, updatePlan: planning.updatePlan,
         appToolId,
         createTool,
         finishTool,
@@ -607,7 +607,7 @@ export class AgentRunner implements Runner {
         }),
         ...(run.config.limitExecution ? { maxTurns: run.config.maxTurns } : {}),
         ...(resumeExisting ? { resumeSessionId: sdkSessionId } : { sessionId: sdkSessionId }),
-        env: { ...env, CLAUDE_CODE_ENABLE_TASKS: '0' },
+        env: { ...env, CLAUDE_CODE_ENABLE_TASKS: planning.enableTasksEnv },
         abortController: livePlan?.sdkCancellation ?? live.cancellation,
         systemPrompt: proposal
           ? undefined
@@ -616,10 +616,10 @@ export class AgentRunner implements Runner {
               workspaceFreeToolPolicy: workspaceFreeToolPolicy(run),
               approvalMode: run.approvalMode,
               delegate,
-              planGuidance,
+              planGuidance: planning.planGuidance,
               assistant,
             }),
-        ...(native ? { nativeOptions: nativeSdkOptions(planGuidance) } : {}),
+        ...(native ? { nativeOptions: nativeSdkOptions(planning.planGuidance) } : {}),
         hooks: proposal
           ? {
               ...hooks,

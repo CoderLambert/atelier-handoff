@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@components/ui/select';
+import { Switch } from '@components/ui/switch';
 import { Textarea } from '@components/ui/textarea';
 import { useUiTranslation } from '@/i18n';
 import { useGatewayModels } from '@/use-query/settings/use-gateway-models';
@@ -149,6 +150,24 @@ function TaskPlanningForm({ settings, active }: { settings: Preferences; active:
             {t('settings.taskPlanningAdvanced')}
           </summary>
           <div className="mt-5 flex flex-col gap-7">
+            <div className="settings-execution-toggle">
+              <div className="settings-field-copy">
+                <FieldLabel htmlFor={`${id}-task-graph`}>
+                  {t('settings.taskPlanningTaskGraph')}
+                </FieldLabel>
+                <FieldDescription id={`${id}-task-graph-hint`}>
+                  {t('settings.taskPlanningTaskGraphHint')}
+                </FieldDescription>
+              </div>
+              <Switch
+                id={`${id}-task-graph`}
+                className="settings-switch"
+                checked={settings.taskGraph === true}
+                disabled={update.isPending}
+                aria-describedby={`${id}-task-graph-hint`}
+                onCheckedChange={(checked) => update.mutate({ taskGraph: checked })}
+              />
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor={`${id}-model`}>{t('settings.taskPlanningModel')}</FieldLabel>

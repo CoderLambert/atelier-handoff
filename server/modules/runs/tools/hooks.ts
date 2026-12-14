@@ -4,6 +4,7 @@
  * @updated 2026-11-29T00:37:27+08:00
  */
 import { taskPlanSteps } from '../plan/guidance.js';
+import { isSdkTaskGraphTool, type RunTaskGraph } from '../plan/task-graph.js';
 import { lstat } from 'node:fs/promises';
 import type { HookCallback } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -54,7 +55,8 @@ export interface RunToolHooksDeps {
   skillCalls: Map<string, RunSkill>;
   verifyWorkspace?: (run: Run) => Promise<void>;
   verifyCurrent: () => void;
-  updatePlan(plan: Step[]): void;
+  taskGraph?: RunTaskGraph;
+  updatePlan(plan: Step[], options?: { syncGraph?: boolean }): void;
   allowed: (capability: AgentCapability) => boolean;
   subagents: SubagentRun;
   bash?: NativeBashTasks;
@@ -113,6 +115,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     skillCalls,
     verifyWorkspace,
     verifyCurrent,
+    taskGraph,
     updatePlan,
     allowed,
     subagents,
@@ -217,8 +220,12 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
           signal.throwIfAborted();
         }
       } else if (event.tool_name === 'TodoWrite') {
-        if (!allowed('plan')) throw new Error('工具未开放。');
+        if (!allowed('plan') || taskGraph) throw new Error('工具未开放。');
         taskPlanSteps.parse(args.todos);
+      } else if (isSdkTaskGraphTool(event.tool_name)) {
+        if (!allowed('plan') || !taskGraph) throw new Error('工具未开放。');
+        if (actor && event.tool_name === 'TaskCreate') throw new Error('子任务未获此工具权限。');
+        taskGraph.validateInput(event.tool_name, args);
       } else if (event.tool_name === 'Skill') {
         const skill = typeof args.skill === 'string' ? candidates.get(args.skill) : undefined;
         if (event.agent_id || !skill) throw new Error('该 Skill 不在本轮自动调用名单中。');
@@ -307,11 +314,27 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       event.session_id === sdkSessionId &&
       !event.agent_id &&
       allowed('plan') &&
+      !taskGraph &&
       !signal.aborted &&
       !turn.isClosing
     ) {
       const parsed = z.object({ todos: taskPlanSteps }).safeParse(event.tool_input);
       if (parsed.success) updatePlan(parsed.data.todos);
+    }
+    if (
+      (event.tool_name === 'TaskCreate' || event.tool_name === 'TaskUpdate') &&
+      taskGraph &&
+      event.session_id === sdkSessionId &&
+      allowed('plan') &&
+      !signal.aborted &&
+      !turn.isClosing
+    ) {
+      const nextPlan = taskGraph.applyToolResult(
+        event.tool_name,
+        event.tool_input,
+        event.tool_response,
+      );
+      if (nextPlan) updatePlan(nextPlan, { syncGraph: false });
     }
     const id = appToolId(event.tool_use_id, event.agent_id);
     let replacement: ReturnType<typeof nativeOutputReplacement>;

@@ -156,7 +156,15 @@ export const records = {
     retryOf: nullable,
     contextPaths: strings,
     attachmentIds: strings,
-    plan: z.array(obj({ content: str, status: z.enum(['pending', 'in_progress', 'completed']) })),
+    plan: z.array(
+      obj({
+        id: str.optional(),
+        content: str,
+        status: z.enum(['pending', 'in_progress', 'completed']),
+        blockedBy: strings.optional(),
+        owner: str.optional(),
+      }),
+    ),
     config,
     usage: usage.nullable(),
     contextUsage: contextUsageSchema.optional().catch(undefined),

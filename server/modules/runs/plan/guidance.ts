@@ -42,6 +42,7 @@ export function resolveTaskPlanning(
   return {
     mode,
     ...(mode !== 'off' && settings.prompt !== null ? { prompt: settings.prompt } : {}),
+    ...(mode !== 'off' && settings.taskGraph ? { taskGraph: true } : {}),
   };
 }
 
@@ -52,11 +53,14 @@ const modeGuidance = {
   off: '本轮关闭进度清单工具。用户要求方案时，可在回复中写出方案。',
 } satisfies Record<TaskPlanningMode, string>;
 
-export function buildTaskPlanGuidance({ mode, prompt }: TaskPlanningPolicy): string {
+export function buildTaskPlanGuidance({ mode, prompt, taskGraph }: TaskPlanningPolicy): string {
   if (mode === 'off') return modeGuidance.off;
+  const toolLine = taskGraph
+    ? '使用 TaskCreate、TaskUpdate（含 addBlockedBy / addBlocks / owner）、TaskList、TaskGet 增量维护任务依赖图，或用 update_plan 写入清单。默认按真实交付阶段合并进度，不为逐项切换状态安排单独回合。建立或更新任务可与不依赖回执的实际工具同轮发出。需求变化、阶段受阻或验收完成时及时更新，按用户要求的粒度跟踪。'
+    : '使用 update_plan 或 TodoWrite 写入同一份清单，每次提交整份更新。默认按真实交付阶段合并进度，不为逐项切换状态安排单独回合。建立或更新清单可与不依赖清单回执的实际工具同轮发出。需求变化、阶段受阻或验收完成时及时更新，按用户要求的粒度跟踪。';
   return [
     '任务清单：' + modeGuidance[mode],
-    '使用 update_plan 或 TodoWrite 写入同一份清单，每次提交整份更新。默认按真实交付阶段合并进度，不为逐项切换状态安排单独回合。建立或更新清单可与不依赖清单回执的实际工具同轮发出。需求变化、阶段受阻或验收完成时及时更新，按用户要求的粒度跟踪。',
+    toolLine,
     prompt ?? defaultTaskPlanningPrompt,
     '例如用户要求桌面、移动端和 A4 验收时，清单写出打开 HTML 检查两种窗口宽度，并打印核对 A4 分页。只在用户明确要求单页时才把页数设为验收条件。',
   ].join('\n');

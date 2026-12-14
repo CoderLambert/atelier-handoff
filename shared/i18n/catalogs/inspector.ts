@@ -300,6 +300,14 @@ export const inspector = {
     'Could not save settings. Try again.',
   ],
   'settings.taskPlanningSaved': ['已保存。', 'Saved.'],
+  'settings.taskPlanningTaskGraph': [
+    '多子代理任务依赖图（实验性）',
+    'Multi-subagent task dependency graph (experimental)',
+  ],
+  'settings.taskPlanningTaskGraphHint': [
+    '仅在多子代理协作时启用内置 TaskCreate/TaskUpdate（含前置依赖 blockedBy 与认领 owner）；常规单代理任务保持单表清单以节省回合与 token。',
+    'Enables TaskCreate/TaskUpdate with blockedBy dependencies and task owners for multi-subagent runs. Standard single-agent runs keep flat checklists to avoid extra turns.',
+  ],
   'settings.layout': ['工作区布局', 'Workspace layout'],
   'settings.layoutNavDescription': ['面板宽度与默认布局', 'Panel widths and default layout'],
   'settings.notifications': ['提示音与通知', 'Sound & Notifications'],

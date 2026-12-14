@@ -20,15 +20,18 @@ export const taskPlanningSettingsSchema = z.strictObject({
   mode: taskPlanningModeSchema,
   prompt: prompt.nullable(),
   modelOverrides: z.array(modelOverride),
+  taskGraph: z.boolean().optional(),
 });
 export const taskPlanningPatchSchema = z.strictObject({
   mode: taskPlanningModeSchema.optional(),
   prompt: prompt.nullable().optional(),
   modelOverride: modelOverride.extend({ mode: taskPlanningModeSchema.nullable() }).optional(),
+  taskGraph: z.boolean().optional(),
 });
 export const taskPlanningPolicySchema = z.strictObject({
   mode: taskPlanningModeSchema,
   prompt: prompt.optional(),
+  taskGraph: z.boolean().optional(),
 });
 export type TaskPlanningSettings = z.infer<typeof taskPlanningSettingsSchema>;
 export type TaskPlanningPatch = z.infer<typeof taskPlanningPatchSchema>;

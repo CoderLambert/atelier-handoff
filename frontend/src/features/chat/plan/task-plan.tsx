@@ -65,9 +65,22 @@ export function TaskPlan({
           ? steps.map((step, index) => {
               const { icon: Icon, labelKey } = statuses[step.status];
               return (
-                <li key={index} data-status={step.status}>
+                <li key={step.id ?? index} data-status={step.status}>
                   <Icon aria-hidden="true" />
-                  <span className="chat-task-plan-text">{step.content}</span>
+                  <span className="chat-task-plan-text">
+                    {step.id ? <span className="mr-1.5 text-xs text-muted-foreground">#{step.id}</span> : null}
+                    {step.content}
+                    {step.owner ? (
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        · {t('plan.owner', { owner: step.owner })}
+                      </span>
+                    ) : null}
+                    {step.blockedBy?.length ? (
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        · {t('plan.blockedBy', { ids: step.blockedBy.map((dep) => `#${dep}`).join(', ') })}
+                      </span>
+                    ) : null}
+                  </span>
                   <span className="sr-only"> {t(labelKey)}</span>
                 </li>
               );
