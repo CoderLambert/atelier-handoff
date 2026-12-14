@@ -350,7 +350,7 @@ const extensionBaseFields = {
  * Structural wire schema for serialized Extension records returned by the server.
  */
 export const extensionSchema: z.ZodType<Extension> = z.union([
-  z.object({
+  z.looseObject({
     ...extensionBaseFields,
     kind: z.enum(['command', 'skill']),
     body: z.string(),
@@ -361,7 +361,7 @@ export const extensionSchema: z.ZodType<Extension> = z.union([
     autoInvoke: z.boolean().optional(),
     package: skillPackageSchema.optional(),
   }),
-  z.object({
+  z.looseObject({
     ...extensionBaseFields,
     kind: z.literal('mcp'),
     provider: z.enum(['mcp', 'playwright-browser']).optional(),

@@ -60,7 +60,7 @@ const providerEntrySchema = z.object({
   protocol: z.string(),
 });
 
-export const configInfoSchema: z.ZodType<ConfigInfo> = z.object({
+export const configInfoSchema: z.ZodType<ConfigInfo> = z.looseObject({
   config: appConfigSchema,
   ticketsNeedsAttentionCount: z.number().optional(),
   capabilities: z.object({

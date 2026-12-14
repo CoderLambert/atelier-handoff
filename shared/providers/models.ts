@@ -220,7 +220,7 @@ export interface AppConfig {
   timeoutMs: number;
 }
 
-export const appConfigSchema: z.ZodType<AppConfig> = z.object({
+export const appConfigSchema: z.ZodType<AppConfig> = z.looseObject({
   gateway: z.string(),
   managedGateway: z.boolean().optional(),
   managedGatewayRouteId: z.string().optional(),

@@ -43,7 +43,7 @@ export const runStatusSchema: z.ZodType<RunStatus> = z.enum([
   'interrupted',
 ]);
 
-export const projectSchema: z.ZodType<Project> = z.object({
+export const projectSchema: z.ZodType<Project> = z.looseObject({
   desktopBrowser: z.object({ enabled: z.boolean(), revision: z.string() }).optional(),
   id: z.string(),
   name: z.string(),
@@ -54,7 +54,7 @@ export const projectSchema: z.ZodType<Project> = z.object({
 });
 export const projectResponseSchema = z.object({ project: projectSchema });
 
-export const attachmentSchema: z.ZodType<Attachment> = z.object({
+export const attachmentSchema: z.ZodType<Attachment> = z.looseObject({
   id: z.string(),
   sessionId: z.string(),
   name: z.string(),
@@ -263,7 +263,7 @@ const runScheduleMetaWireSchema: z.ZodType<RunScheduleMeta> = z.object({
   visitedTaskIds: z.array(z.string()).optional(),
 });
 
-export const runSchema: z.ZodType<Run> = z.object({
+export const runSchema: z.ZodType<Run> = z.looseObject({
   purpose: z.enum(['plan-proposal', 'compact']).optional(),
   sideChat: z
     .object({
@@ -302,9 +302,9 @@ export const runSchema: z.ZodType<Run> = z.object({
   attachmentIds: z.array(z.string()),
   plan: z.array(stepSchema),
   usage: usageSchema.nullable(),
-  contextUsage: contextUsageWireSchema.optional(),
-  resolvedContext: resolvedContextWindowWireSchema.optional(),
-  requestTiming: runRequestTimingWireSchema.optional(),
+  contextUsage: contextUsageWireSchema.optional().catch(undefined),
+  resolvedContext: resolvedContextWindowWireSchema.optional().catch(undefined),
+  requestTiming: runRequestTimingWireSchema.optional().catch(undefined),
   config: appConfigSchema,
   extensions: z.array(usedExtensionSchema).optional(),
   agent: agentRunInfoSchema.optional(),

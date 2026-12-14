@@ -98,7 +98,7 @@ export interface AgentCard {
   issues: string[];
 }
 
-export const agentCardSchema: z.ZodType<AgentCard> = z.object({
+export const agentCardSchema: z.ZodType<AgentCard> = z.looseObject({
   id: z.string(),
   projectId: z.string(),
   revisionId: z.string(),

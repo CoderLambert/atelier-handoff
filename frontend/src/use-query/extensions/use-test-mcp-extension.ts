@@ -4,6 +4,7 @@
  * @updated 2026-12-14T06:00:00-08:00
  */
 import { useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
 import {
   mcpTestResultSchema,
   type DiscoveredTool,
@@ -81,16 +82,20 @@ export function useTestMcpExtension(
       }
       return { result, updatedItem };
     } catch (cause) {
+      const normalized =
+        cause instanceof z.ZodError
+          ? new Error(getTranslator('extensions')('extensionEditor.invalidTest'))
+          : cause;
       client.setQueryData<Extension[]>(extensionKeys.list(projectId), (items) =>
         items?.map((value) =>
           value.id === target.id &&
           value.kind === 'mcp' &&
           JSON.stringify(value.transport) === JSON.stringify(target.transport)
-            ? { ...value, status: 'failed', statusMessage: formatError(cause), tools: [] }
+            ? { ...value, status: 'failed', statusMessage: formatError(normalized), tools: [] }
             : value,
         ),
       );
-      throw cause;
+      throw normalized;
     }
   }
 

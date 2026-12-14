@@ -259,3 +259,61 @@ test('Run, Project, and Attachment response schemas accept full and legacy paylo
   };
   assert.equal(attachmentResponseSchema.parse({ attachment }).attachment.size, 4096);
 });
+
+test('entity wire schemas preserve forward-compatible fields and gracefully ignore malformed run telemetry', () => {
+  const packagedSkill = {
+    id: 'ext-skill-pkg',
+    projectId: '__global__',
+    kind: 'skill' as const,
+    name: 'packaged-skill',
+    description: 'Packaged',
+    source: 'github',
+    enabled: true,
+    version: 1,
+    body: '# Packaged',
+    supported: true,
+    userInvocable: true,
+    packageManifest: {
+      digest: 'abc123',
+      files: ['SKILL.md', 'scripts/run.py'],
+      executables: ['scripts/run.py'],
+    },
+  };
+  const parsedSkill = extensionSchema.parse(packagedSkill);
+  assert.deepEqual(
+    'packageManifest' in parsedSkill ? parsedSkill.packageManifest : undefined,
+    packagedSkill.packageManifest,
+  );
+
+  const runWithLegacyTelemetry = {
+    id: 'run-legacy-telemetry',
+    sessionId: 'sess-1',
+    projectId: null,
+    prompt: 'hello',
+    status: 'completed' as const,
+    mode: 'readonly' as const,
+    createdAt: '2026-12-14T06:00:00Z',
+    startedAt: null,
+    endedAt: null,
+    reason: null,
+    error: null,
+    retryOf: null,
+    contextPaths: [],
+    attachmentIds: [],
+    plan: [],
+    usage: null,
+    contextUsage: { legacyBroken: true },
+    resolvedContext: { legacyBroken: true },
+    requestTiming: { legacyBroken: true },
+    config: {
+      gateway: 'http://127.0.0.1:8787',
+      model: 'claude-sonnet-4-5',
+      maxTurns: 20,
+      timeoutMs: 120000,
+    },
+  };
+  const parsedRun = runResponseSchema.parse({ run: runWithLegacyTelemetry }).run;
+  assert.equal(parsedRun.contextUsage, undefined);
+  assert.equal(parsedRun.resolvedContext, undefined);
+  assert.equal(parsedRun.requestTiming, undefined);
+});
