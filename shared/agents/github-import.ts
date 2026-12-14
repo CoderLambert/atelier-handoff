@@ -4,7 +4,7 @@
  * @updated 2026-12-11T07:15:00-08:00
  */
 import { z } from 'zod';
-import type { AgentCapability, Mode } from '../agents.js';
+import { agentCapabilities, type AgentCapability, type Mode } from '../agents.js';
 
 export interface KnownGithubAgentRepo {
   id: string;
@@ -63,6 +63,36 @@ export interface GithubAgentSearchResponse {
   warnings: string[];
 }
 
+export const knownGithubAgentRepoSchema: z.ZodType<KnownGithubAgentRepo> = z.object({
+  id: z.string(),
+  label: z.string(),
+  owner: z.string(),
+  repo: z.string(),
+  branch: z.string(),
+  license: z.string(),
+  description: z.string(),
+  url: z.string(),
+  includePatterns: z.array(z.string()),
+  excludeFileNames: z.array(z.string()),
+});
+
+export const githubAgentSearchItemSchema: z.ZodType<GithubAgentSearchItem> = z.object({
+  repoId: z.string(),
+  repoLabel: z.string(),
+  path: z.string(),
+  title: z.string(),
+  category: z.string(),
+  blobUrl: z.string(),
+  rawUrl: z.string(),
+});
+
+export const githubAgentSearchResponseSchema: z.ZodType<GithubAgentSearchResponse> = z.object({
+  repos: z.array(knownGithubAgentRepoSchema),
+  items: z.array(githubAgentSearchItemSchema),
+  totalMatched: z.number(),
+  warnings: z.array(z.string()),
+});
+
 export const githubAgentPreviewInputSchema = z.strictObject({
   url: z.string().trim().min(1).max(500),
 });
@@ -78,6 +108,16 @@ export interface GithubAgentPreviewResponse {
   capabilities: AgentCapability[];
   estimatedTokens: number;
 }
+
+export const githubAgentPreviewResponseSchema: z.ZodType<GithubAgentPreviewResponse> = z.object({
+  rawUrl: z.string(),
+  name: z.string(),
+  description: z.string(),
+  instructions: z.string(),
+  mode: z.enum(['readonly', 'edit']),
+  capabilities: z.array(z.enum(agentCapabilities)),
+  estimatedTokens: z.number(),
+});
 
 function formatAgentTitleFromPath(path: string): string {
   const fileName = path.split('/').pop() ?? path;

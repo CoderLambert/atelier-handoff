@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import {
   githubSkillVersionSchema,
+  mcpTransportSchema,
   type GithubSkillVersion,
   type McpTransport,
 } from './extensions.js';
@@ -49,3 +50,32 @@ export interface PublicEntry {
   issue?: string;
   compatibility?: string;
 }
+
+export const publicEntrySchema: z.ZodType<PublicEntry> = z.object({
+  location: z.string(),
+  key: z.string(),
+  name: z.string(),
+  description: z.string(),
+  kind: publicSource.kind,
+  revision: z.string().optional(),
+  sha256: z.string().optional(),
+  upstreamName: z.string().optional(),
+  upstreamVersion: z.string().optional(),
+  github: githubSkillVersionSchema.optional(),
+  recommended: z.boolean().optional(),
+  packageManifest: z
+    .object({
+      digest: z.string(),
+      files: z.array(z.string()),
+      executables: z.array(z.string()).optional(),
+    })
+    .optional(),
+  body: z.string().optional(),
+  transport: mcpTransportSchema.optional(),
+  issue: z.string().optional(),
+  compatibility: z.string().optional(),
+});
+
+export const publicExtensionPreviewResponseSchema = z.object({
+  items: z.array(publicEntrySchema),
+});

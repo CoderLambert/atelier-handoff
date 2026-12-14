@@ -4,7 +4,7 @@
  * @updated 2026-12-08T03:55:00-06:00
  */
 import { z } from 'zod';
-import type { McpTransport } from './extensions.js';
+import { mcpTransportSchema, type McpTransport } from './extensions.js';
 
 export type McpAdapterSource =
   | 'paste'
@@ -52,3 +52,51 @@ export const mcpParseTextInputSchema = z.object({
 });
 
 export type McpParseTextInput = z.infer<typeof mcpParseTextInputSchema>;
+
+export const mcpAdapterSourceSchema = z.enum([
+  'paste',
+  'project',
+  'mcporter',
+  'claude-code',
+  'claude-desktop',
+  'cursor',
+  'workbuddy',
+  'openclaw',
+  'codex',
+]);
+
+export const mcpDiscoverSourceSchema = z.enum([
+  'project',
+  'mcporter',
+  'claude-code',
+  'claude-desktop',
+  'cursor',
+  'workbuddy',
+  'openclaw',
+  'codex',
+]);
+
+export const mcpAdapterCandidateSchema: z.ZodType<McpAdapterCandidate> = z.object({
+  rawName: z.string(),
+  name: z.string(),
+  description: z.string(),
+  enabled: z.boolean(),
+  source: mcpAdapterSourceSchema,
+  transport: mcpTransportSchema,
+  valid: z.boolean(),
+  warnings: z.array(z.string()),
+});
+
+export const mcpDiscoverSourceResultSchema: z.ZodType<McpDiscoverSourceResult> = z.object({
+  source: mcpDiscoverSourceSchema,
+  filePath: z.string(),
+  items: z.array(mcpAdapterCandidateSchema),
+});
+
+export const mcpDiscoverResponseSchema = z.object({
+  sources: z.array(mcpDiscoverSourceResultSchema),
+});
+
+export const mcpParseResponseSchema = z.object({
+  items: z.array(mcpAdapterCandidateSchema),
+});
