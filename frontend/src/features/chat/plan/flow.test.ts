@@ -224,6 +224,7 @@ test(
         if (method === 'POST') requests.push({ path, body: route.request().postDataJSON() });
         if (path === '/api/bootstrap') return reply(route, { csrfToken: 'fixture' });
         if (path === '/api/config') return reply(route, { config: run.config });
+        if (path === '/api/advisors') return reply(route, { items: [], domains: [], issues: [] });
         if (path === '/api/sessions/one') return reply(route, one);
         if (path === '/api/sessions/two') return reply(route, two);
         if (path.endsWith('/plan/mode')) {

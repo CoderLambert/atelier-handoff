@@ -65,6 +65,7 @@ export function AdvisorPickerTrigger({
   const previewScrollRef = useRef<HTMLDivElement>(null);
   const navSourceRef = useRef<'keyboard' | 'pointer'>('pointer');
 
+  const issues = catalog?.issues ?? [];
   const items = useMemo(
     () => filterAdvisorItems(catalog?.items ?? [], query, domain),
     [catalog?.items, query, domain],
@@ -392,7 +393,7 @@ export function AdvisorPickerTrigger({
           </div>
         )}
 
-        {catalog?.issues.length ? (
+        {issues.length ? (
           <div className="border-t border-border-subtle bg-sidebar px-4 py-2 text-xs">
             <button
               type="button"
@@ -401,13 +402,13 @@ export function AdvisorPickerTrigger({
             >
               <span className="flex items-center gap-1.5">
                 <AlertTriangle aria-hidden="true" className="size-3.5" />
-                <span>{t('advisors.issuesCount', { count: catalog.issues.length })}</span>
+                <span>{t('advisors.issuesCount', { count: issues.length })}</span>
               </span>
               <span>{issuesOpen ? t('advisors.collapse') : t('advisors.expand')}</span>
             </button>
             {issuesOpen ? (
               <div className="mt-1.5 space-y-1 font-mono text-xs text-muted-foreground">
-                {catalog.issues.map((issue) => (
+                {issues.map((issue) => (
                   <div key={`${issue.source}:${issue.filePath}`}>
                     <div className="text-foreground">{issue.filePath}</div>
                     <div>{issue.message}</div>

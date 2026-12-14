@@ -35,19 +35,18 @@ export function useComposerAdvisor({
   const [pendingTrust, setPendingTrust] = useState<AdvisorCatalogItem | null>(null);
   const scope = workspaceFree ? ({ workspaceFree: true } as const) : ({ projectId } as const);
   const catalogQuery = useAdvisorCatalog(scope, !archived && !boundAgent);
+  const catalogItems = Array.isArray(catalogQuery.data?.items) ? catalogQuery.data.items : undefined;
   const selected =
-    !boundAgent && advisorId
-      ? catalogQuery.data?.items.find((item) => item.id === advisorId)
-      : undefined;
+    !boundAgent && advisorId ? catalogItems?.find((item) => item.id === advisorId) : undefined;
   const nativeConflict = isAdvisorNativeConflict(selected, mode);
 
   // Auto-clear stale advisorId when catalog is loaded and the saved advisor no longer exists in scope.
   useEffect(() => {
-    if (!advisorId || boundAgent || !catalogQuery.data) return;
-    if (!catalogQuery.data.items.some((item) => item.id === advisorId)) {
+    if (!advisorId || boundAgent || !catalogItems) return;
+    if (!catalogItems.some((item) => item.id === advisorId)) {
       onAdvisorChange(undefined);
     }
-  }, [advisorId, boundAgent, catalogQuery.data, onAdvisorChange]);
+  }, [advisorId, boundAgent, catalogItems, onAdvisorChange]);
 
   function select(advisor: AdvisorCatalogItem) {
     if (requiresProjectAdvisorTrust(advisor, projectId, trustedKeys)) {
