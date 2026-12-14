@@ -412,7 +412,8 @@ export async function searchGateway(
     let lastError: unknown;
 
     for (let i = 0; i < standaloneBackends.length; i++) {
-      const backend = standaloneBackends[i]!;
+      const backend = standaloneBackends[i];
+      if (!backend) continue;
       const hasSubsequentFallback = i < standaloneBackends.length - 1 || hasModelFallback;
       if (hasSubsequentFallback && isBackendOnCooldown(backend.key)) {
         continue;

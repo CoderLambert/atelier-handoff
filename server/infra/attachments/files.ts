@@ -43,8 +43,9 @@ export function isSensitiveProjectParts(
 ): boolean {
   if (parts.length === 0) return false;
   if (parts[0] === '.claude') {
-    if (parts.length === 1) return !options.directory;
-    if (!allowedClaudeSubdirs.has(parts[1]!)) return true;
+    const subdir = parts[1];
+    if (subdir === undefined) return !options.directory;
+    if (!allowedClaudeSubdirs.has(subdir)) return true;
     return parts.slice(1).some(sensitive);
   }
   return parts.some(sensitive);
@@ -125,7 +126,7 @@ function expandGlobSegmentCandidates(segment: string): string[] {
   return [
     segment,
     unbracketed,
-    ...braceMatch[1]!.split(',').map((item) => `${prefix}${item.trim()}${suffix}`),
+    ...(braceMatch[1] ?? '').split(',').map((item) => `${prefix}${item.trim()}${suffix}`),
   ];
 }
 

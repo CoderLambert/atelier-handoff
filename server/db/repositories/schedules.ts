@@ -186,7 +186,8 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
       .from(scheduledTasks)
       .where(eq(scheduledTasks.slug, idOrSlug))
       .all();
-    if (matches.length === 0) return undefined;
+    const [match] = matches;
+    if (!match) return undefined;
     if (matches.length > 1) {
       throw new AppError(
         'SCHEDULE_AMBIGUOUS_SLUG',
@@ -194,7 +195,7 @@ export function scheduleRepository(orm: BetterSQLite3Database) {
         409,
       );
     }
-    return toTask(matches[0]!);
+    return toTask(match);
   }
 
   function getTriggerAuth(

@@ -62,7 +62,9 @@ export function terminalEnvironment(
     if (platform === 'win32' && key.toLowerCase() === 'path') {
       const segments = value.split(pathDelimiter);
       const trimmed =
-        runtimeBin && segments.length > 0 && segments[0]!.toLowerCase() === runtimeBin.toLowerCase()
+        runtimeBin &&
+        segments[0] !== undefined &&
+        segments[0].toLowerCase() === runtimeBin.toLowerCase()
           ? segments.slice(1)
           : segments;
       for (const part of trimmed) {

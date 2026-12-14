@@ -1,24 +1,5 @@
 {
-  "nonNullAssertions": {
-    "desktop/channels/session-router.mts": 1,
-    "server/db/repositories/schedules.ts": 1,
-    "server/diagnostics.ts": 1,
-    "server/infra/attachments/artifacts.ts": 1,
-    "server/infra/attachments/files.ts": 2,
-    "server/infra/platform/command-sandbox/types.ts": 2,
-    "server/infra/platform/path.ts": 1,
-    "server/infra/skills/github-skill.ts": 1,
-    "server/infra/skills/package.ts": 1,
-    "server/infra/skills/public-extensions.ts": 2,
-    "server/infra/skills/run-skills.ts": 1,
-    "server/infra/skills/tool-bindings.ts": 1,
-    "server/modules/schedules/script-generator.ts": 1,
-    "server/modules/search/hosted-google.ts": 1,
-    "server/modules/search/hosted-openai.ts": 1,
-    "server/modules/search/router.ts": 1,
-    "server/modules/terminal/process.ts": 1,
-    "server/store.ts": 1
-  },
+  "nonNullAssertions": {},
   "doubleAssertions": {
     "desktop/channels/telegram/callback-codec.mts": 1,
     "server/modules/runs/side-chat/discussion-sdk.ts": 3

@@ -75,8 +75,10 @@ async function readOutputFile(root: string, path: string, limit: number): Promis
         await directory.close();
         directory = next;
       }
+      const leaf = parts.at(-1);
+      if (!leaf) throw new AppError('PATH_DENIED', '成果输出路径无效。', 403);
       handle = await open(
-        `/proc/self/fd/${directory.fd}/${parts.at(-1)!}`,
+        `/proc/self/fd/${directory.fd}/${leaf}`,
         constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
       );
     } else {

@@ -108,8 +108,9 @@ function httpTransport(url: string, headers: unknown): McpTransport | undefined 
     return;
   }
   const entries = Object.entries(object(headers));
-  if (!entries.length) return { type: 'http', url };
-  const [name, value] = entries[0]!;
+  const firstEntry = entries[0];
+  if (!firstEntry) return { type: 'http', url };
+  const [name, value] = firstEntry;
   const variable = text(value).match(/^Bearer \$\{([A-Z_][A-Z0-9_]*)\}$/i)?.[1];
   if (
     entries.length === 1 &&
@@ -315,7 +316,11 @@ export async function previewPublic(
     const revision = fingerprint(body);
     if (kind !== 'mcp') {
       const header = body.match(/^﻿?---\r?\n([\s\S]*?)\r?\n---/);
-      const parsed = header ? object(parseDocument(header[1]!).toJS({ maxAliasCount: 0 })) : {};
+      const headerYaml = header?.[1];
+      const parsed =
+        headerYaml !== undefined
+          ? object(parseDocument(headerYaml).toJS({ maxAliasCount: 0 }))
+          : {};
       const fallback = posix.basename(path, '.md');
       return [
         {

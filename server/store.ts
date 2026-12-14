@@ -110,7 +110,7 @@ export class Store {
   private initialize(migrations: readonly SchemaMigration[]): void {
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;');
     const readUserVersion = () =>
-      Number(this.db.prepare('PRAGMA user_version').get()!.user_version);
+      Number(this.db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
     let version = readUserVersion();
     if (version > LATEST_SCHEMA_VERSION)
       throw new Error('Database schema is newer than this application.');

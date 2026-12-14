@@ -44,7 +44,8 @@ export async function searchWithOpenAIResponses(
   let usedModelId: string | undefined;
 
   for (let i = 0; i < candidates.length; i++) {
-    const modelId = candidates[i]!;
+    const modelId = candidates[i];
+    if (!modelId) continue;
     usedModelId = modelId;
     try {
       result = await generateText({

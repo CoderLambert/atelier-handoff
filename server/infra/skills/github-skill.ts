@@ -195,13 +195,11 @@ function packageFiles(entries: TreeEntry[], manifest: string): PackageFile[] {
 
 async function parallel<T, U>(values: T[], worker: (value: T) => Promise<U>): Promise<U[]> {
   const results: U[] = [];
-  let cursor = 0;
+  const entries = values.entries();
   await Promise.all(
     Array.from({ length: Math.min(values.length, 10) }, async () => {
-      for (;;) {
-        const index = cursor++;
-        if (index >= values.length) return;
-        results[index] = await worker(values[index]!);
+      for (const [index, value] of entries) {
+        results[index] = await worker(value);
       }
     }),
   );

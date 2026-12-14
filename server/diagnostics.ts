@@ -64,7 +64,8 @@ function label(value: unknown): string | null {
 
 function eventDetails(event: RunEvent) {
   const details: Record<string, string | number | boolean | null> = {};
-  for (const field of Object.hasOwn(eventFields, event.type) ? eventFields[event.type]! : []) {
+  const fields = Object.hasOwn(eventFields, event.type) ? (eventFields[event.type] ?? []) : [];
+  for (const field of fields) {
     const value = event.payload[field];
     if (value === null || typeof value === 'boolean' || typeof value === 'number')
       details[field] = value;

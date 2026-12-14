@@ -19,7 +19,7 @@ function stripWindowsExtendedPrefix(value: string): string {
 
 function normalizeWindowsDrive(value: string): string {
   if (/^[a-z]:/.test(value)) {
-    return `${value[0]!.toUpperCase()}${value.slice(1)}`;
+    return `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
   }
   return value;
 }

@@ -112,8 +112,8 @@ export async function readSkillPackage(archive: Buffer): Promise<SkillPackage> {
         files.push({ path, data: Buffer.concat(chunks, size).toString('base64') });
       }
       const manifests = files.filter((file) => /^(?:[^/]+\/)?skill\.md$/i.test(file.path));
-      if (manifests.length !== 1) throw unsupported();
-      const manifest = manifests[0]!;
+      const [manifest] = manifests;
+      if (manifests.length !== 1 || !manifest) throw unsupported();
       const root = manifest.path.slice(0, -'SKILL.md'.length);
       if (files.some((file) => !file.path.startsWith(root))) throw unsupported();
       for (const file of files) {

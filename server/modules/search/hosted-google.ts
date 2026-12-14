@@ -94,7 +94,8 @@ export async function searchWithGoogleGemini(
   let usedModelId: string | undefined;
 
   for (let i = 0; i < candidates.length; i++) {
-    const modelId = candidates[i]!;
+    const modelId = candidates[i];
+    if (!modelId) continue;
     usedModelId = modelId;
     const thinkingConfig = isThinkingConfigUnsupported(target.baseUrl, modelId)
       ? undefined

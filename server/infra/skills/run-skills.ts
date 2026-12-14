@@ -62,9 +62,10 @@ function isInsideDirectory(root: string, target: string): boolean {
 function stripFrontmatterKeys(document: string, keys: readonly string[]): string {
   const normalized = document.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n');
   const match = normalized.match(/^---\n([\s\S]*?)\n---(\n|$)/);
-  if (!match) return document;
+  const frontmatter = match?.[1];
+  if (!match || frontmatter === undefined) return document;
   try {
-    const parsed = parseDocument(match[1]!);
+    const parsed = parseDocument(frontmatter);
     if (parsed.errors.length) return document;
     let changed = false;
     for (const key of keys) {

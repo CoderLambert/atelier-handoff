@@ -90,12 +90,15 @@ export function collectSensitivePaths(root: string): MaskedPath[] {
 export function trimIncompleteUtf8Tail(buf: Buffer): Buffer {
   let i = buf.length - 1;
   let continuations = 0;
-  while (i >= 0 && continuations < 3 && (buf[i]! & 0xc0) === 0x80) {
+  while (i >= 0 && continuations < 3) {
+    const byte = buf[i];
+    if (byte === undefined || (byte & 0xc0) !== 0x80) break;
     continuations++;
     i--;
   }
   if (i < 0) return buf;
-  const lead = buf[i]!;
+  const lead = buf[i];
+  if (lead === undefined) return buf;
   let expected = 1;
   if ((lead & 0xe0) === 0xc0) expected = 2;
   else if ((lead & 0xf0) === 0xe0) expected = 3;

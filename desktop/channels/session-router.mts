@@ -202,6 +202,7 @@ export class SessionRouter {
           menuButtons: home.menuButtons,
         };
       }
+      const triggerRebuild = this.hooks.triggerRebuild;
       const res = await handleMenuAction(this.store, {
         channel,
         chatId,
@@ -216,9 +217,7 @@ export class SessionRouter {
           });
           return t('host.channels.sessionNew', { id: fresh.atelierSessionId.slice(0, 8) });
         },
-        onTriggerRebuild: this.hooks.triggerRebuild
-          ? () => this.hooks.triggerRebuild!(channel, chatId)
-          : undefined,
+        onTriggerRebuild: triggerRebuild ? () => triggerRebuild(channel, chatId) : undefined,
       });
       return {
         kind: 'command',

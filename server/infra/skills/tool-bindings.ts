@@ -161,10 +161,9 @@ export async function executeHttpBinding(
   try {
     const addresses = await new Resolver({ timeout: 2000, tries: 1 }).resolve4(url.hostname);
     deadline.throwIfAborted();
-    if (!addresses.length || addresses.some((address) => blocked.check(address)))
-      throw new Error('Private host');
+    const address = addresses[0];
+    if (!address || addresses.some((item) => blocked.check(item))) throw new Error('Private host');
     verify?.();
-    const address = addresses[0]!;
     return await new Promise<{ source: string; text: string; truncated: boolean }>(
       (resolve, reject) => {
         const req = request(
