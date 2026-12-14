@@ -10,11 +10,13 @@ import type { Root } from 'react-dom/client';
 import { Window } from 'happy-dom';
 import type { ToolCall } from '@shared/types';
 import {
+  compileUiTemplate,
   COMPONENT_SUPPORTED_EVENTS,
   RENDER_UI_TOOL_NAME,
   renderUiToolOutputSchema,
   validateUiSpec,
 } from '@shared/ui-catalog';
+import { createUiActionHandlers } from './actions';
 import type { RenderUiCardProps } from './render-ui-card';
 
 const at = '2026-12-10T14:30:00.000Z';
@@ -924,4 +926,153 @@ test('RenderUiCard transitions seamlessly from streaming preview to interactive 
   } finally {
     await mounted.unmount();
   }
+});
+
+test('Fixed Schema templates render and dispatch interactive DOM actions end-to-end', async () => {
+  const optRes = compileUiTemplate(
+    'option_comparison',
+    {
+      recommendedId: 'a',
+      options: [
+        { id: 'a', title: '方案A', summary: '低风险', pros: ['快'], cons: ['无'] },
+        { id: 'b', title: '方案B', summary: '高扩展', pros: ['稳'], cons: ['慢'] },
+      ],
+    },
+    '方案选型',
+  );
+  assert.equal(optRes.ok, true);
+  if (!optRes.ok) return;
+
+  const replies: string[] = [];
+  const mountedOpt = mountCard({
+    tool: buildValidatedTool(optRes.spec, '方案选型', 'tool-opt-tmpl'),
+    canOpenFile: true,
+    onOutput: () => undefined,
+    onSendUiReply: (text) => {
+      replies.push(text);
+      return true;
+    },
+  });
+  try {
+    const confirmBtn = Array.from(mountedOpt.container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('确认所选方案'),
+    );
+    assert.ok(confirmBtn);
+    await act(async () => {
+      confirmBtn.click();
+    });
+    assert.equal(replies.length, 1);
+    assert.match(replies[0] ?? '', /"selectedOption": "a"/);
+  } finally {
+    await mountedOpt.unmount();
+  }
+
+  const gitRes = compileUiTemplate(
+    'git_diff_review',
+    {
+      stats: { files: 2, additions: 30, deletions: 4 },
+      files: [{ path: 'shared/ui-catalog/templates.ts', status: 'added', risk: 'low' }],
+      primaryFile: 'shared/ui-catalog/templates.ts',
+      suggestedTicketTitle: '跟进模板单测',
+    },
+    'Diff 审核',
+  );
+  assert.equal(gitRes.ok, true);
+  if (!gitRes.ok) return;
+
+  const panels: string[] = [];
+  const files: string[] = [];
+  const drafts: string[] = [];
+  const mountedGit = mountCard({
+    tool: buildValidatedTool(gitRes.spec, 'Diff 审核', 'tool-git-tmpl'),
+    canOpenFile: true,
+    canOpenPanel: true,
+    canCreateTicketDraft: true,
+    onOutput: () => undefined,
+    onOpenUiPanel: (target, actionId) => {
+      panels.push(`${target}:${actionId ?? ''}`);
+      return true;
+    },
+    onOpenUiFile: (path) => {
+      files.push(path);
+      return true;
+    },
+    onCreateTicketDraft: (draft) => {
+      drafts.push(draft.title);
+      return true;
+    },
+  });
+  try {
+    const buttons = Array.from(mountedGit.container.querySelectorAll('button'));
+    const gitBtn = buttons.find((b) => b.textContent?.includes('打开 Git 面板'));
+    const fileBtn = buttons.find((b) => b.textContent?.includes('查看主变更文件'));
+    const ticketBtn = buttons.find((b) => b.textContent?.includes('创建跟进 Ticket 草案'));
+    assert.ok(gitBtn && fileBtn && ticketBtn);
+    await act(async () => {
+      gitBtn.click();
+      fileBtn.click();
+      ticketBtn.click();
+    });
+    assert.deepEqual(panels, ['atelier.git:']);
+    assert.deepEqual(files, ['shared/ui-catalog/templates.ts']);
+    assert.deepEqual(drafts, ['跟进模板单测']);
+  } finally {
+    await mountedGit.unmount();
+  }
+});
+
+test('createUiActionHandlers silently intercepts and logs unauthorized or invalid open_panel and create_ticket_draft calls', async () => {
+  const rejected: Array<{ action: string; reason: string }> = [];
+  const notices: string[] = [];
+  let panelCalls = 0;
+  let ticketCalls = 0;
+
+  const handlers = createUiActionHandlers({
+    disabled: false,
+    canOpenFile: false,
+    canOpenPanel: false,
+    canCreateTicketDraft: false,
+    getState: () => ({}),
+    onOpenPanel: () => {
+      panelCalls += 1;
+      return true;
+    },
+    onCreateTicketDraft: () => {
+      ticketCalls += 1;
+      return true;
+    },
+    onRejectedAction: (ev) => {
+      rejected.push({ action: ev.action, reason: ev.reason });
+    },
+    onCopyText: () => true,
+    onNotify: (n) => notices.push(n.message),
+    labels: {
+      replySent: 'sent',
+      replyUnavailable: 'unavail',
+      copied: 'copied',
+      copyFailed: 'copyFail',
+      invalidUrl: 'badUrl',
+      urlOpened: 'openedUrl',
+      filePathCopied: 'copiedPath',
+      fileUnavailable: 'fileUnavail',
+      invalidFilePath: 'badPath',
+    },
+  });
+
+  await handlers.open_panel?.({ target: 'atelier.evil' });
+  await handlers.open_panel?.({ target: 'atelier.git', actionId: 'reload' });
+  await handlers.open_panel?.({ target: 'atelier.git' });
+  await handlers.create_ticket_draft?.({ title: '', description: '' });
+  await handlers.create_ticket_draft?.({ title: 'Valid', description: 'Valid desc' });
+
+  assert.equal(panelCalls, 0);
+  assert.equal(ticketCalls, 0);
+  assert.deepEqual(rejected, [
+    { action: 'open_panel', reason: 'invalid_params' },
+    { action: 'open_panel', reason: 'invalid_panel_action' },
+    { action: 'open_panel', reason: 'unauthorized_or_unavailable' },
+    { action: 'create_ticket_draft', reason: 'invalid_params' },
+    { action: 'create_ticket_draft', reason: 'unauthorized_or_unavailable' },
+  ]);
+  assert.equal(notices.length, 5);
 });

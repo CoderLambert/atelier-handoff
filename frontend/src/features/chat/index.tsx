@@ -60,6 +60,12 @@ export interface ChatProps {
   forkingMessageId?: string;
   onOpenLink?: ChatLinkOpener;
   onOpenFile?: (path: string) => void;
+  onOpenUiPanel?: (target: string, actionId?: string) => boolean | void;
+  onCreateTicketDraft?: (draft: {
+    title: string;
+    description: string;
+    priority?: 'low' | 'medium' | 'high';
+  }) => boolean | void;
   submitting: boolean;
 }
 
@@ -313,6 +319,16 @@ function SessionChat(props: ChatProps) {
         onOpenLink={onOpenLink}
         onSendUiReply={sendUiReply}
         onOpenUiFile={props.onOpenFile ? openUiFile : undefined}
+        onOpenUiPanel={props.onOpenUiPanel}
+        onCreateTicketDraft={
+          props.onCreateTicketDraft ??
+          (directoryAvailable
+            ? (ticketDraft) =>
+                sendUiReply(
+                  `请为以下事项创建 Ticket 草案并等待我确认：\n标题：${ticketDraft.title}${ticketDraft.priority ? `\n优先级：${ticketDraft.priority}` : ''}\n说明：${ticketDraft.description}`,
+                )
+            : undefined)
+        }
         canOpenUiFile={directoryAvailable}
         onEditMessage={editMessage}
         onQuoteMessage={quoteReply}

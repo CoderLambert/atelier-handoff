@@ -7,11 +7,16 @@ export {
   ALLOWED_UI_ACTIONS,
   ALLOWED_UI_COMPONENTS,
   atelierUiCatalog,
+  createTicketDraftActionParamsSchema,
+  openPanelActionParamsSchema,
+  UI_PANEL_ACTION_TARGETS,
   COMPONENT_SUPPORTED_EVENTS,
   RENDER_UI_SHORT_NAME,
   RENDER_UI_TOOL_NAME,
   type AtelierUiCatalog,
   type AtelierUiSpec,
+  type CreateTicketDraftActionParams,
+  type UiPanelActionTarget,
 } from './catalog.js';
 export {
   asRenderableSpec,
@@ -39,3 +44,16 @@ export {
   parseStreamingRenderUiInput,
   type StreamingRenderUiPreview,
 } from './streaming.js';
+export {
+  compileUiTemplate,
+  gitDiffReviewDataSchema,
+  optionComparisonDataSchema,
+  riskChecklistDataSchema,
+  UI_TEMPLATE_IDS,
+  type GitDiffReviewData,
+  type OptionComparisonData,
+  type RiskChecklistData,
+  type TemplateCompileIssue,
+  type TemplateCompileResult,
+  type UiTemplateId,
+} from './templates.js';

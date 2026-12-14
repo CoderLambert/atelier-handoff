@@ -190,6 +190,12 @@ export interface TurnActions {
   onRewindMessage?: MessageDraftAction;
   onSendUiReply?: (text: string) => boolean | void;
   onOpenUiFile?: (path: string) => boolean | void;
+  onOpenUiPanel?: (target: string, actionId?: string) => boolean | void;
+  onCreateTicketDraft?: (draft: {
+    title: string;
+    description: string;
+    priority?: 'low' | 'medium' | 'high';
+  }) => boolean | void;
   onOpenUiUrl?: (url: string) => void;
 }
 
@@ -231,6 +237,8 @@ function areTurnActionsEqual(a: TurnActions, b: TurnActions) {
       a.onRewindMessage === b.onRewindMessage &&
       a.onSendUiReply === b.onSendUiReply &&
       a.onOpenUiFile === b.onOpenUiFile &&
+      a.onOpenUiPanel === b.onOpenUiPanel &&
+      a.onCreateTicketDraft === b.onCreateTicketDraft &&
       a.onOpenUiUrl === b.onOpenUiUrl)
   );
 }

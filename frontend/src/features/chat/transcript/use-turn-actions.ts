@@ -20,6 +20,12 @@ export interface TurnActionSource {
   onRewindMessage?: MessageDraftAction;
   onSendUiReply?: (text: string) => boolean | void;
   onOpenUiFile?: (path: string) => boolean | void;
+  onOpenUiPanel?: (target: string, actionId?: string) => boolean | void;
+  onCreateTicketDraft?: (draft: {
+    title: string;
+    description: string;
+    priority?: 'low' | 'medium' | 'high';
+  }) => boolean | void;
 }
 
 export function useTurnActions(
@@ -41,6 +47,8 @@ export function useTurnActions(
   const canOpenLink = Boolean(source.onOpenLink);
   const canSendUiReply = Boolean(source.onSendUiReply);
   const canOpenUiFileAction = Boolean(source.onOpenUiFile);
+  const canOpenUiPanelAction = Boolean(source.onOpenUiPanel);
+  const canCreateTicketDraftAction = Boolean(source.onCreateTicketDraft);
   return useMemo<TurnActions>(
     () => ({
       onRetry: (id) => current.current.onRetry(id),
@@ -58,6 +66,12 @@ export function useTurnActions(
       onSendUiReply: canSendUiReply ? (text) => current.current.onSendUiReply?.(text) : undefined,
       onOpenUiFile: canOpenUiFileAction
         ? (path) => current.current.onOpenUiFile?.(path)
+        : undefined,
+      onOpenUiPanel: canOpenUiPanelAction
+        ? (target, actionId) => current.current.onOpenUiPanel?.(target, actionId)
+        : undefined,
+      onCreateTicketDraft: canCreateTicketDraftAction
+        ? (draft) => current.current.onCreateTicketDraft?.(draft)
         : undefined,
       onPermission,
       onOutput,

@@ -20,6 +20,8 @@ import { createStateStore, JSONUIProvider, Renderer, type StateModel } from '@js
 import type { ToolCall } from '@shared/types';
 import {
   asRenderableSpec,
+  type CreateTicketDraftActionParams,
+  type UiPanelActionTarget,
   parseRenderUiTitleFromInput,
   parseRenderUiToolOutput,
   parseStreamingRenderUiInput,
@@ -77,22 +79,30 @@ export interface RenderUiCardProps {
   tool: ToolCall;
   disabled?: boolean;
   canOpenFile?: boolean;
+  canOpenPanel?: boolean;
+  canCreateTicketDraft?: boolean;
   onOutput: (tool: ToolCall) => void;
   onLinkClick?: (url: string, event: MouseEvent<HTMLAnchorElement>) => void;
   onSendUiReply?: (text: string) => boolean | void;
   onOpenUiFile?: (path: string) => boolean | void;
   onOpenUiUrl?: (url: string) => void;
+  onOpenUiPanel?: (target: UiPanelActionTarget, actionId?: string) => boolean | void;
+  onCreateTicketDraft?: (draft: CreateTicketDraftActionParams) => boolean | void;
 }
 
 export function RenderUiCard({
   tool,
   disabled = false,
   canOpenFile = true,
+  canOpenPanel = true,
+  canCreateTicketDraft = true,
   onOutput,
   onLinkClick,
   onSendUiReply,
   onOpenUiFile,
   onOpenUiUrl,
+  onOpenUiPanel,
+  onCreateTicketDraft,
 }: RenderUiCardProps) {
   const { t } = useUiTranslation('chat');
   const [showSpec, setShowSpec] = useState(false);
@@ -182,6 +192,8 @@ export function RenderUiCard({
       createUiActionHandlers({
         disabled,
         canOpenFile,
+        canOpenPanel,
+        canCreateTicketDraft,
         getState: () => stateStore.getSnapshot(),
         uiOnlyStateKeys,
         validateForm,
@@ -194,6 +206,8 @@ export function RenderUiCard({
         onSendReply: onSendUiReply,
         onOpenUrl: onOpenUiUrl,
         onOpenFile: onOpenUiFile,
+        onOpenPanel: onOpenUiPanel,
+        onCreateTicketDraft,
         onCopyText: async (text) => {
           try {
             await writeClipboardText(text);
@@ -220,12 +234,22 @@ export function RenderUiCard({
           filePathCopied: t('genui.notice.filePathCopied'),
           fileUnavailable: t('genui.notice.fileUnavailable'),
           invalidFilePath: t('genui.notice.invalidFilePath'),
+          panelOpened: t('genui.notice.panelOpened'),
+          panelUnavailable: t('genui.notice.panelUnavailable'),
+          invalidPanelAction: t('genui.notice.invalidPanelAction'),
+          ticketDraftPrepared: t('genui.notice.ticketDraftPrepared'),
+          ticketDraftUnavailable: t('genui.notice.ticketDraftUnavailable'),
+          invalidTicketDraft: t('genui.notice.invalidTicketDraft'),
         },
       }),
     [
+      canCreateTicketDraft,
       canOpenFile,
+      canOpenPanel,
       disabled,
+      onCreateTicketDraft,
       onOpenUiFile,
+      onOpenUiPanel,
       onOpenUiUrl,
       onSendUiReply,
       pushNotice,
@@ -247,6 +271,8 @@ export function RenderUiCard({
       copy_text: (params) => latestHandlersRef.current.copy_text?.(params),
       open_url: (params) => latestHandlersRef.current.open_url?.(params),
       open_file: (params) => latestHandlersRef.current.open_file?.(params),
+      open_panel: (params) => latestHandlersRef.current.open_panel?.(params),
+      create_ticket_draft: (params) => latestHandlersRef.current.create_ticket_draft?.(params),
     }),
     [],
   );

@@ -6,7 +6,13 @@
 import { useMemo, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ToolCall } from '@shared/types';
-import { RENDER_UI_TOOL_NAME, renderUiToolOutputSchema, validateUiSpec } from '@shared/ui-catalog';
+import {
+  compileUiTemplate,
+  RENDER_UI_TOOL_NAME,
+  renderUiToolOutputSchema,
+  validateUiSpec,
+  type AtelierUiSpec,
+} from '@shared/ui-catalog';
 import { RenderUiCard } from './render-ui-card';
 
 interface ActionLogEntry {
@@ -912,5 +918,97 @@ export const ErrorFallbackState: Story = {
     status: 'succeeded',
     rawOutput: '{corrupted-json',
     spec: {},
+  },
+};
+
+function mustCompileTemplate(template: string, data: unknown, title: string): AtelierUiSpec {
+  const res = compileUiTemplate(template, data, title);
+  if (!res.ok) throw new Error(`Template compile failed: ${template}`);
+  return res.spec;
+}
+
+export const OptionComparisonTemplate: Story = {
+  args: {
+    title: '架构方案对比确认单',
+    spec: mustCompileTemplate(
+      'option_comparison',
+      {
+        summary: '建议优先采用方案 A，兼顾开发周期与可回滚性。',
+        recommendedId: 'opt-a',
+        options: [
+          {
+            id: 'opt-a',
+            title: '模块化单体',
+            badge: '推荐',
+            summary: '在现有服务内拆分领域边界',
+            pros: ['零跨网延迟', '事务一致'],
+            cons: ['需严格守住模块边界'],
+            effort: '2 天',
+          },
+          {
+            id: 'opt-b',
+            title: '独立微服务',
+            summary: '拆出独立进程与队列消费',
+            pros: ['独立扩缩容'],
+            cons: ['运维与链路追踪复杂度翻倍'],
+            effort: '2 周',
+          },
+        ],
+        allowNote: true,
+      },
+      '架构方案对比确认单',
+    ),
+  },
+};
+
+export const RiskChecklistTemplate: Story = {
+  args: {
+    title: '生产发布前风险审批清单',
+    spec: mustCompileTemplate(
+      'risk_checklist',
+      {
+        description: '本次变更涉及核心认证中间件，请逐项核对后放行。',
+        tone: 'warning',
+        checks: [
+          { id: 'rollback', label: '已验证灰度开关与一键回滚路径', defaultChecked: true },
+          { id: 'tests', label: '鉴权边界回归测试全部通过' },
+          { id: 'alerts', label: '已配置 401/403 突增告警' },
+        ],
+        allowComment: true,
+      },
+      '生产发布前风险审批清单',
+    ),
+  },
+};
+
+export const GitDiffReviewTemplate: Story = {
+  args: {
+    title: 'Git 变更审核摘要卡',
+    spec: mustCompileTemplate(
+      'git_diff_review',
+      {
+        branch: 'feat/chat-json-render',
+        baseBranch: 'main',
+        summary: '完成 GenUI Fixed Schema 预置模板与工作台安全 Action。',
+        stats: { files: 6, additions: 342, deletions: 28 },
+        files: [
+          {
+            path: 'shared/ui-catalog/templates.ts',
+            status: 'added',
+            risk: 'low',
+            summary: '预置模板编译器',
+          },
+          {
+            path: 'frontend/src/features/chat/genui/actions.ts',
+            status: 'modified',
+            risk: 'medium',
+            summary: '新增工作台安全动作拦截',
+          },
+        ],
+        primaryFile: 'shared/ui-catalog/templates.ts',
+        suggestedTicketTitle: '补充 GenUI Phase 2 真机视觉验收',
+      },
+      'Git 变更审核摘要卡',
+    ),
   },
 };

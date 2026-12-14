@@ -1111,5 +1111,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
     copy_text: noopAsyncAction,
     open_url: noopAsyncAction,
     open_file: noopAsyncAction,
+    open_panel: noopAsyncAction,
+    create_ticket_draft: noopAsyncAction,
   },
 });

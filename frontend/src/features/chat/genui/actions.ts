@@ -4,7 +4,16 @@
  * @updated 2026-12-10T08:05:00-08:00
  */
 import type { ActionHandler, StateModel } from '@json-render/core';
-import { isSafeHttpUrl, isSafeProjectRelativePath, type AtelierUiSpec } from '@shared/ui-catalog';
+import { isValidPanelAction } from '@shared/actions';
+import {
+  createTicketDraftActionParamsSchema,
+  isSafeHttpUrl,
+  isSafeProjectRelativePath,
+  openPanelActionParamsSchema,
+  type AtelierUiSpec,
+  type CreateTicketDraftActionParams,
+  type UiPanelActionTarget,
+} from '@shared/ui-catalog';
 
 export const DEFAULT_REPLY_COOLDOWN_MS = 1200;
 
@@ -31,6 +40,8 @@ export interface UiFormValidationResult {
 export interface UiCardActionContext {
   disabled: boolean;
   canOpenFile: boolean;
+  canOpenPanel?: boolean;
+  canCreateTicketDraft?: boolean;
   getState: () => StateModel;
   uiOnlyStateKeys?: ReadonlySet<string>;
   validateForm?: () => UiFormValidationResult;
@@ -40,6 +51,9 @@ export interface UiCardActionContext {
   onSendReply?: (text: string) => boolean | void;
   onOpenUrl?: (url: string) => void;
   onOpenFile?: (path: string) => boolean | void;
+  onOpenPanel?: (target: UiPanelActionTarget, actionId?: string) => boolean | void;
+  onCreateTicketDraft?: (draft: CreateTicketDraftActionParams) => boolean | void;
+  onRejectedAction?: (event: { action: string; reason: string; params: unknown }) => void;
   onCopyText: (text: string) => Promise<boolean> | boolean;
   onNotify: (notice: UiActionNotice) => void;
   labels: {
@@ -54,6 +68,12 @@ export interface UiCardActionContext {
     filePathCopied: string;
     fileUnavailable: string;
     invalidFilePath: string;
+    panelOpened?: string;
+    panelUnavailable?: string;
+    invalidPanelAction?: string;
+    ticketDraftPrepared?: string;
+    ticketDraftUnavailable?: string;
+    invalidTicketDraft?: string;
   };
 }
 
@@ -148,6 +168,14 @@ export function formatReplyWithState(
 export function createUiActionHandlers(ctx: UiCardActionContext): Record<string, ActionHandler> {
   let localLockedUntil = 0;
   const cooldownMs = ctx.replyCooldownMs ?? DEFAULT_REPLY_COOLDOWN_MS;
+
+  const recordRejected = (action: string, reason: string, params: unknown) => {
+    if (ctx.onRejectedAction) {
+      ctx.onRejectedAction({ action, reason, params });
+    } else {
+      console.warn(`[genui] blocked "${action}": ${reason}`, params);
+    }
+  };
 
   const runFormValidation = (): boolean => {
     if (!ctx.validateForm) return true;
@@ -261,6 +289,81 @@ export function createUiActionHandlers(ctx: UiCardActionContext): Record<string,
           ? { tone: 'info', message: `${ctx.labels.filePathCopied}：${path}` }
           : { tone: 'danger', message: ctx.labels.copyFailed },
       );
+    },
+
+    open_panel: async (rawParams) => {
+      const parsed = openPanelActionParamsSchema.safeParse(rawParams);
+      if (!parsed.success) {
+        recordRejected('open_panel', 'invalid_params', rawParams);
+        ctx.onNotify({
+          tone: 'danger',
+          message: ctx.labels.invalidPanelAction ?? 'Blocked invalid workbench panel action',
+        });
+        return;
+      }
+      const { target, actionId } = parsed.data;
+      if (actionId && !isValidPanelAction(target, actionId)) {
+        recordRejected('open_panel', 'invalid_panel_action', rawParams);
+        ctx.onNotify({
+          tone: 'danger',
+          message: ctx.labels.invalidPanelAction ?? 'Blocked invalid workbench panel action',
+        });
+        return;
+      }
+      if (ctx.disabled || ctx.canOpenPanel === false || !ctx.onOpenPanel) {
+        recordRejected('open_panel', 'unauthorized_or_unavailable', rawParams);
+        ctx.onNotify({
+          tone: 'warning',
+          message: ctx.labels.panelUnavailable ?? 'Panel action unavailable',
+        });
+        return;
+      }
+      const handled = ctx.onOpenPanel(target, actionId);
+      if (handled === false) {
+        recordRejected('open_panel', 'rejected_by_host', rawParams);
+        ctx.onNotify({
+          tone: 'warning',
+          message: ctx.labels.panelUnavailable ?? 'Panel action unavailable',
+        });
+        return;
+      }
+      ctx.onNotify({
+        tone: 'info',
+        message: ctx.labels.panelOpened ?? 'Opened workbench panel',
+      });
+    },
+
+    create_ticket_draft: async (rawParams) => {
+      const parsed = createTicketDraftActionParamsSchema.safeParse(rawParams);
+      if (!parsed.success) {
+        recordRejected('create_ticket_draft', 'invalid_params', rawParams);
+        ctx.onNotify({
+          tone: 'danger',
+          message: ctx.labels.invalidTicketDraft ?? 'Blocked invalid Ticket draft parameters',
+        });
+        return;
+      }
+      if (ctx.disabled || ctx.canCreateTicketDraft === false || !ctx.onCreateTicketDraft) {
+        recordRejected('create_ticket_draft', 'unauthorized_or_unavailable', rawParams);
+        ctx.onNotify({
+          tone: 'warning',
+          message: ctx.labels.ticketDraftUnavailable ?? 'Ticket draft unavailable',
+        });
+        return;
+      }
+      const handled = ctx.onCreateTicketDraft(parsed.data);
+      if (handled === false) {
+        recordRejected('create_ticket_draft', 'rejected_by_host', rawParams);
+        ctx.onNotify({
+          tone: 'warning',
+          message: ctx.labels.ticketDraftUnavailable ?? 'Ticket draft unavailable',
+        });
+        return;
+      }
+      ctx.onNotify({
+        tone: 'success',
+        message: ctx.labels.ticketDraftPrepared ?? 'Prepared Ticket draft for review',
+      });
     },
   };
 }

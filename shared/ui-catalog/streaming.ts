@@ -4,6 +4,7 @@
  * @updated 2026-12-10T08:28:00-08:00
  */
 import { ALLOWED_UI_COMPONENTS, atelierUiCatalog, type AtelierUiSpec } from './catalog.js';
+import { compileUiTemplate } from './templates.js';
 import {
   MAX_UI_ELEMENTS,
   MAX_UI_SPEC_BYTES,
@@ -208,7 +209,17 @@ export function parseStreamingRenderUiInput(
       ? parsed.summary.trim().slice(0, 300)
       : undefined;
 
-  const rawSpec = parsed.spec;
+  let rawSpec = parsed.spec;
+  if (
+    !isPlainRecord(rawSpec) &&
+    typeof parsed.template === 'string' &&
+    isPlainRecord(parsed.data)
+  ) {
+    const compiled = compileUiTemplate(parsed.template, parsed.data, title);
+    if (compiled.ok) {
+      rawSpec = compiled.spec as unknown as Record<string, unknown>;
+    }
+  }
   if (!isPlainRecord(rawSpec)) {
     return title || summary ? { title, summary, elementCount: 0, hasMorePending: true } : undefined;
   }

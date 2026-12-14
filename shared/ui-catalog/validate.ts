@@ -5,8 +5,11 @@
  */
 import type { Spec } from '@json-render/core';
 import { z } from 'zod';
+import { isValidPanelAction } from '../actions/index.js';
 import {
   ALLOWED_UI_ACTIONS,
+  createTicketDraftActionParamsSchema,
+  openPanelActionParamsSchema,
   ALLOWED_UI_COMPONENTS,
   atelierUiCatalog,
   COMPONENT_SUPPORTED_EVENTS,
@@ -394,6 +397,33 @@ export function validateUiSpec(rawSpec: unknown): UiSpecValidationResult {
           path: `elements.${id}.on.${binding.event}.params.path`,
           message: 'open_file 仅允许项目内安全的相对路径（禁止绝对路径或 .. 越级）。',
         });
+      }
+      if (binding.action === 'open_panel') {
+        const parsed = openPanelActionParamsSchema.safeParse(binding.params);
+        if (!parsed.success) {
+          issues.push({
+            path: `elements.${id}.on.${binding.event}.params`,
+            message:
+              'open_panel 仅允许白名单工作台面板目标（atelier.git/files/browser/terminal/schedule/sideChat）。',
+          });
+        } else if (
+          parsed.data.actionId &&
+          !isValidPanelAction(parsed.data.target, parsed.data.actionId)
+        ) {
+          issues.push({
+            path: `elements.${id}.on.${binding.event}.params.actionId`,
+            message: `面板 "${parsed.data.target}" 不支持动作 "${parsed.data.actionId}"。`,
+          });
+        }
+      }
+      if (binding.action === 'create_ticket_draft') {
+        const parsed = createTicketDraftActionParamsSchema.safeParse(binding.params);
+        if (!parsed.success) {
+          issues.push({
+            path: `elements.${id}.on.${binding.event}.params`,
+            message: 'create_ticket_draft 需要合法的 title（1-160字）与 description（1-2000字）。',
+          });
+        }
       }
     }
   }

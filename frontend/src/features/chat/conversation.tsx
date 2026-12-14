@@ -33,6 +33,12 @@ interface ConversationProps {
   onOpenLink?: ChatLinkOpener;
   onSendUiReply?: (text: string) => boolean | void;
   onOpenUiFile?: (path: string) => boolean | void;
+  onOpenUiPanel?: (target: string, actionId?: string) => boolean | void;
+  onCreateTicketDraft?: (draft: {
+    title: string;
+    description: string;
+    priority?: 'low' | 'medium' | 'high';
+  }) => boolean | void;
   canOpenUiFile?: boolean;
   onEditMessage?: MessageDraftAction;
   onQuoteMessage?: MessageDraftAction;

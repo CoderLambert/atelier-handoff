@@ -244,11 +244,15 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
               tool={row.tool}
               disabled={props.archived || props.submitting}
               canOpenFile={props.canOpenUiFile ?? true}
+              canOpenPanel={props.canOpenUiFile ?? true}
+              canCreateTicketDraft={props.canOpenUiFile ?? true}
               onOutput={onOutput}
               onLinkClick={onLinkClick}
               onSendUiReply={actions.onSendUiReply}
               onOpenUiFile={actions.onOpenUiFile}
               onOpenUiUrl={actions.onOpenUiUrl}
+              onOpenUiPanel={actions.onOpenUiPanel}
+              onCreateTicketDraft={actions.onCreateTicketDraft}
             />
           ) : row.kind === 'tool' ? (
             <TranscriptTools

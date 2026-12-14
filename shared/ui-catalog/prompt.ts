@@ -43,7 +43,13 @@ const COMPONENT_SCHEMA_SUMMARY = [
   '- copy_text: { text: string, label?: string }',
   '- open_url: { url: "https://..." } (http/https only)',
   '- open_file: { path: "relative/project/file.ts" } (project sessions only)',
+  '- open_panel: { target: "atelier.git"|"atelier.plan"|"atelier.browser"|"atelier.terminal"|"atelier.schedule"|"atelier.side-chat", actionId?: string }',
+  '- create_ticket_draft: { title: string, description: string, priority?: "low"|"medium"|"high" }',
   '- Built-in state actions: setState ({ statePath, value }), pushState, removeState.',
+  'Fixed Schema Presets (pass template + data instead of spec when applicable):',
+  '- option_comparison: { summary?, recommendedId?, options: [{ id, title, badge?, summary, pros[], cons[], effort?, risk? }], confirmLabel?, allowNote? }',
+  '- risk_checklist: { description?, tone?, checks: [{ id, label, detail?, defaultChecked? }], approveLabel?, rejectLabel?, allowComment? }',
+  '- git_diff_review: { branch?, baseBranch?, summary?, stats: { files, additions, deletions }, files: [{ path, status, summary?, risk? }], primaryFile?, suggestedTicketTitle? }',
 ].join('\n');
 
 export function renderUiToolDescription(): string {
@@ -63,7 +69,8 @@ export function renderUiCatalogPromptReference(): string {
     customRules: [
       `Invoke the ${RENDER_UI_SHORT_NAME} tool with { title, summary?, spec: { root, elements, state? } }.`,
       'Always keep Markdown explanation concise before or after the card; do not duplicate the entire table or card contents in Markdown.',
-      'Only use allowed component names and allowed actions (send_reply, copy_text, open_url, open_file, setState).',
+      'Prefer Fixed Schema presets (template + data) for option comparison, risk checklist, or git diff review.',
+      'Only use allowed component names and allowed actions (send_reply, copy_text, open_url, open_file, open_panel, create_ticket_draft, setState).',
     ],
   });
 }

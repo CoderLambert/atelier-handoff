@@ -1251,6 +1251,27 @@ export const chat = {
     'Please complete all required fields',
   ],
   'genui.notice.replyDuplicate': ['已提交，请勿重复点击', 'Already submitted'],
+  'genui.notice.panelOpened': ['已打开工作台面板', 'Opened workbench panel'],
+  'genui.notice.panelUnavailable': [
+    '当前会话暂不可执行该面板动作',
+    'Panel action is unavailable in current session state',
+  ],
+  'genui.notice.invalidPanelAction': [
+    '已拦截非法的面板动作参数',
+    'Blocked invalid workbench panel action',
+  ],
+  'genui.notice.ticketDraftPrepared': [
+    '已生成 Ticket 草案供确认',
+    'Prepared Ticket draft for review',
+  ],
+  'genui.notice.ticketDraftUnavailable': [
+    '当前会话暂不可创建 Ticket 草案',
+    'Ticket draft is unavailable in current session state',
+  ],
+  'genui.notice.invalidTicketDraft': [
+    '已拦截非法的 Ticket 草案参数',
+    'Blocked invalid Ticket draft parameters',
+  ],
   'advisors.triggerLabel': ['顾问', 'Advisor'],
   'advisors.triggerTooltip': ['挂载按轮生效的领域专家顾问', 'Attach a per-turn domain advisor'],
   'advisors.boundAgentDisabled': [

@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  compileUiTemplate,
   COMPONENT_SUPPORTED_EVENTS,
   MAX_UI_ELEMENTS,
   parseRenderUiTitleFromInput,
@@ -869,4 +870,170 @@ test('parseStreamingRenderUiInput extracts renderable partial specs progressivel
   assert.equal('m3' in preview.spec.elements, false);
   const m1 = preview.spec.elements.m1 as Record<string, unknown>;
   assert.equal(m1.on, undefined, 'Streaming preview must strip action bindings');
+});
+
+test('compileUiTemplate compiles option_comparison, risk_checklist, and git_diff_review into valid catalog specs', () => {
+  const opt = compileUiTemplate(
+    'option_comparison',
+    {
+      summary: '推荐方案 A，改造成本最低。',
+      recommendedId: 'opt-a',
+      options: [
+        {
+          id: 'opt-a',
+          title: '方案 A',
+          badge: '推荐',
+          summary: '复用现有调度器',
+          pros: ['零新增依赖'],
+          cons: ['扩展性一般'],
+          effort: '1天',
+        },
+        {
+          id: 'opt-b',
+          title: '方案 B',
+          summary: '引入独立队列',
+          pros: ['高吞吐'],
+          cons: ['运维复杂'],
+          effort: '4天',
+        },
+      ],
+      allowNote: true,
+    },
+    '队列方案选型',
+  );
+  assert.equal(opt.ok, true);
+  if (opt.ok) {
+    const validated = validateUiSpec(opt.spec);
+    assert.equal(validated.ok, true);
+  }
+
+  const risk = compileUiTemplate(
+    'risk_checklist',
+    {
+      description: '即将执行数据库索引变更',
+      tone: 'warning',
+      checks: [
+        { id: 'backup', label: '已确认备份可用', defaultChecked: true },
+        { id: 'window', label: '处于低峰维护窗口' },
+      ],
+      allowComment: true,
+    },
+    '发布前审批清单',
+  );
+  assert.equal(risk.ok, true);
+  if (risk.ok) {
+    const validated = validateUiSpec(risk.spec);
+    assert.equal(validated.ok, true);
+  }
+
+  const git = compileUiTemplate(
+    'git_diff_review',
+    {
+      branch: 'feat/chat-json-render',
+      baseBranch: 'main',
+      summary: '新增 GenUI 预置模板与工作台动作',
+      stats: { files: 4, additions: 210, deletions: 18 },
+      files: [
+        {
+          path: 'shared/ui-catalog/templates.ts',
+          status: 'added',
+          risk: 'low',
+          summary: '模板编译器',
+        },
+      ],
+      primaryFile: 'shared/ui-catalog/templates.ts',
+      suggestedTicketTitle: '补充 GenUI 模板端到端回归',
+    },
+    '变更审核摘要',
+  );
+  assert.equal(git.ok, true);
+  if (git.ok) {
+    const validated = validateUiSpec(git.spec);
+    assert.equal(validated.ok, true);
+    if (validated.ok) {
+      assert.ok(validated.actions.includes('open_panel'));
+      assert.ok(validated.actions.includes('open_file'));
+      assert.ok(validated.actions.includes('create_ticket_draft'));
+    }
+  }
+});
+
+test('validateUiSpec enforces whitelist and cross-panel action rules for open_panel and create_ticket_draft', () => {
+  const validSpec = {
+    root: 'root',
+    elements: {
+      root: { type: 'Stack', children: ['b1', 'b2'] },
+      b1: {
+        type: 'Button',
+        props: { label: '打开 Git 刷新' },
+        on: {
+          press: { action: 'open_panel', params: { target: 'atelier.git', actionId: 'refresh' } },
+        },
+      },
+      b2: {
+        type: 'Button',
+        props: { label: '创建草案' },
+        on: {
+          press: {
+            action: 'create_ticket_draft',
+            params: { title: '跟进安全修复', description: '补齐边界校验', priority: 'high' },
+          },
+        },
+      },
+    },
+  };
+  assert.equal(validateUiSpec(validSpec).ok, true);
+
+  const badTarget = {
+    root: 'b',
+    elements: {
+      b: {
+        type: 'Button',
+        props: { label: 'Bad' },
+        on: { press: { action: 'open_panel', params: { target: 'atelier.unknown' } } },
+      },
+    },
+  };
+  assert.equal(validateUiSpec(badTarget).ok, false);
+
+  const crossPanelAction = {
+    root: 'b',
+    elements: {
+      b: {
+        type: 'Button',
+        props: { label: 'Cross' },
+        on: {
+          press: { action: 'open_panel', params: { target: 'atelier.git', actionId: 'reload' } },
+        },
+      },
+    },
+  };
+  assert.equal(validateUiSpec(crossPanelAction).ok, false);
+
+  const badTicket = {
+    root: 'b',
+    elements: {
+      b: {
+        type: 'Button',
+        props: { label: 'BadTicket' },
+        on: { press: { action: 'create_ticket_draft', params: { title: '', description: '' } } },
+      },
+    },
+  };
+  assert.equal(validateUiSpec(badTicket).ok, false);
+});
+
+test('parseStreamingRenderUiInput compiles Fixed Schema template + data progressively', () => {
+  const streamInput = JSON.stringify({
+    title: '变更摘要',
+    template: 'git_diff_review',
+    data: {
+      stats: { files: 2, additions: 40, deletions: 5 },
+      files: [{ path: 'src/index.ts', status: 'modified' }],
+    },
+  });
+  const preview = parseStreamingRenderUiInput(streamInput);
+  assert.ok(preview?.spec);
+  assert.equal(preview.title, '变更摘要');
+  assert.ok(preview.elementCount >= 5);
 });

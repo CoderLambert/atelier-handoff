@@ -370,6 +370,30 @@ export const atelierUiCatalog = defineCatalog(schema, {
       description:
         'Open or preview a project-relative file path in Atelier (available only in project sessions).',
     },
+    open_panel: {
+      params: z.object({
+        target: z.enum([
+          'atelier.git',
+          'atelier.plan',
+          'atelier.browser',
+          'atelier.terminal',
+          'atelier.schedule',
+          'atelier.side-chat',
+        ]),
+        actionId: z.string().min(1).max(60).optional(),
+      }),
+      description:
+        'Open a whitelisted Atelier workbench panel or trigger a safe panel intent (subject to permission and workspace validation).',
+    },
+    create_ticket_draft: {
+      params: z.object({
+        title: z.string().min(1).max(160),
+        description: z.string().min(1).max(2000),
+        priority: z.enum(['low', 'medium', 'high']).optional(),
+      }),
+      description:
+        'Prepare a Ticket draft in Atelier for user confirmation (never creates a ticket silently without user approval).',
+    },
   },
 });
 
@@ -391,3 +415,27 @@ export const ALLOWED_UI_ACTIONS = new Set<string>([
   'removeState',
   'validateForm',
 ]);
+
+export const UI_PANEL_ACTION_TARGETS = [
+  'atelier.git',
+  'atelier.plan',
+  'atelier.browser',
+  'atelier.terminal',
+  'atelier.schedule',
+  'atelier.side-chat',
+] as const;
+
+export type UiPanelActionTarget = (typeof UI_PANEL_ACTION_TARGETS)[number];
+
+export const openPanelActionParamsSchema = z.object({
+  target: z.enum(UI_PANEL_ACTION_TARGETS),
+  actionId: z.string().min(1).max(60).optional(),
+});
+
+export const createTicketDraftActionParamsSchema = z.object({
+  title: z.string().trim().min(1).max(160),
+  description: z.string().trim().min(1).max(2000),
+  priority: z.enum(['low', 'medium', 'high']).optional(),
+});
+
+export type CreateTicketDraftActionParams = z.infer<typeof createTicketDraftActionParamsSchema>;
