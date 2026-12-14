@@ -1,7 +1,7 @@
 /**
  * @file 提供主进程 Git 仓库状态检测与提交统计查询服务。
- * @implementation 解析分支状态、ahead/behind 计数、进行中操作标记与指定提交的变更统计；非仓库目录抛 NotAGitRepositoryError 供 IPC 层归一为 null。
- * @updated 2026-12-14T17:30:00+08:00
+ * @implementation 解析分支状态、ahead/behind 计数、进行中操作标记与指定提交的变更统计；仅对明确非仓库错误抛 NotAGitRepositoryError，并提供 getGitRepoStatusOrNull 供 IPC 层归一为 null。
+ * @updated 2026-12-14T17:40:00+08:00
  */
 import { existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
@@ -9,7 +9,7 @@ import type { GitCommitStats, GitRepoStatus, RepoState } from '#shared/desktop/g
 import { execGit } from './exec.mjs';
 
 /**
- * cwd 不在任何 Git 工作树内（或目录不可用）时抛出。
+ * cwd 不在任何 Git 工作树内时抛出。
  * 这是打开普通文件夹时的预期情况，IPC 层据此返回 null，而非按处理器异常打印堆栈。
  */
 export class NotAGitRepositoryError extends Error {
@@ -19,10 +19,26 @@ export class NotAGitRepositoryError extends Error {
   }
 }
 
+const NOT_A_GIT_REPO_RE = /not a git repository/i;
+
+export async function getGitRepoStatusOrNull(cwd: string): Promise<GitRepoStatus | null> {
+  try {
+    return await getGitRepoStatus(cwd);
+  } catch (err) {
+    // 打开非 Git 目录是常规情况：返回 null 让前端走非仓库空态，避免主进程打印处理器异常。
+    if (err instanceof NotAGitRepositoryError) return null;
+    throw err;
+  }
+}
+
 export async function getGitRepoStatus(cwd: string): Promise<GitRepoStatus> {
   const dirRes = await execGit(cwd, ['rev-parse', '--git-dir']);
   if (!dirRes.success) {
-    throw new NotAGitRepositoryError(dirRes.stderr.trim() || 'Not a git repository.');
+    const message = dirRes.stderr.trim();
+    if (NOT_A_GIT_REPO_RE.test(message)) {
+      throw new NotAGitRepositoryError(message);
+    }
+    throw new Error(message || 'Unable to inspect git repository.');
   }
   const rawGitDir = dirRes.stdout.trim();
   const gitDir = isAbsolute(rawGitDir) ? rawGitDir : join(cwd, rawGitDir);

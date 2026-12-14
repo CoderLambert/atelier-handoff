@@ -278,8 +278,11 @@ test('Phase 3 frontend adapters (git, channels, browserExtensions) route RPC and
   await withWindow(
     {
       atelierRpc: {
-        async invoke(method) {
+        async invoke(method, payload) {
           if (method === 'git.status') {
+            if (typeof payload === 'object' && payload !== null && (payload as { cwd?: string }).cwd === '/not-a-repo') {
+              return null;
+            }
             return {
               currentBranch: 'main',
               upstream: null,
@@ -347,6 +350,7 @@ test('Phase 3 frontend adapters (git, channels, browserExtensions) route RPC and
       const status = await git.getStatus('/repo');
       assert.ok(status);
       assert.equal(status.currentBranch, 'main');
+      assert.equal(await git.getStatus('/not-a-repo'), null);
 
       const channels = resolveDesktopChannelsBridge();
       assert.ok(channels);

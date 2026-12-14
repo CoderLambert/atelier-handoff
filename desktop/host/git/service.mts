@@ -5,7 +5,7 @@
  */
 export type { GitExecResult } from './types.mjs';
 export { execGit } from './exec.mjs';
-export { getGitCommitStats, getGitRepoStatus, NotAGitRepositoryError } from './status.mjs';
+export { getGitCommitStats, getGitRepoStatus, getGitRepoStatusOrNull, NotAGitRepositoryError } from './status.mjs';
 export {
   gitCheckoutBranch,
   gitCreateBranch,

@@ -13,6 +13,7 @@ import { gitMergeRequestSchema } from '../shared/desktop/git.js';
 import {
   getGitCommitStats,
   getGitRepoStatus,
+  getGitRepoStatusOrNull,
   NotAGitRepositoryError,
   gitAbortOp,
   gitAmendCommit,
@@ -386,6 +387,24 @@ describe('桌面端 Git 基础 IPC 能力', () => {
           return true;
         },
       );
+
+      // IPC 归一入口对非 Git 目录返回 null
+      assert.equal(await getGitRepoStatusOrNull(tempDir), null);
+
+      // 真实执行失败（如目录不存在）不应被吞成 NotAGitRepositoryError / null
+      const missingDir = join(tempDir, 'does-not-exist');
+      await assert.rejects(
+        async () => {
+          await getGitRepoStatus(missingDir);
+        },
+        (error: Error) => {
+          assert.equal(error instanceof NotAGitRepositoryError, false);
+          return true;
+        },
+      );
+      await assert.rejects(async () => {
+        await getGitRepoStatusOrNull(missingDir);
+      });
 
       // 删除不存在的分支
       const { dir, cleanup } = createTestRepo();

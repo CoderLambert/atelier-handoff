@@ -7,8 +7,7 @@ import type { BrowserWindow } from 'electron';
 import { gitRpcContract } from '#shared/desktop-rpc/git.js';
 import {
   getGitCommitStats,
-  getGitRepoStatus,
-  NotAGitRepositoryError,
+  getGitRepoStatusOrNull,
   gitAbortOp,
   gitAmendCommit,
   gitCheckoutBranch,
@@ -46,15 +45,7 @@ export function bindDesktopGit(
     getConnection,
     isStopping,
     handlers: {
-      'git.status': async ({ cwd }) => {
-        try {
-          return await getGitRepoStatus(cwd);
-        } catch (err) {
-          // 打开非 Git 目录是常规情况：返回 null 让前端走非仓库空态，避免主进程打印处理器异常。
-          if (err instanceof NotAGitRepositoryError) return null;
-          throw err;
-        }
-      },
+      'git.status': ({ cwd }) => getGitRepoStatusOrNull(cwd),
       'git.commitStats': ({ cwd, hash }) => getGitCommitStats(cwd, hash),
       'git.fetch': ({ cwd, remote, prune }) => gitFetch(cwd, { remote, prune }),
       'git.pull': ({ cwd, rebase, autoStash }) => gitPull(cwd, { rebase, autoStash }),
