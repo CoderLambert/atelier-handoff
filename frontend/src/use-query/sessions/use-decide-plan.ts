@@ -1,12 +1,12 @@
 /**
  * @file 批准或取消会话中的指定规划版本。
  * @implementation 发出版本绑定的决定，并在失败或成功后重新读取权威快照。
- * @updated 2026-11-29T16:25:00+08:00
+ * @updated 2026-12-14T06:52:00-08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { PlanDecision } from '@shared/sessions/session-commands';
-import type { SendSessionMessageResult } from '@shared/types';
-import { apiLegacy } from '@/api/client';
+import { api } from '@/api/client';
+import { decidePlanResponseSchema } from '@/api/session-schemas';
 import { sessionKeys } from './keys';
 
 export function useDecidePlan(sessionId: string) {
@@ -14,9 +14,9 @@ export function useDecidePlan(sessionId: string) {
   return useMutation({
     mutationKey: sessionKeys.decidePlan(sessionId),
     mutationFn: ({ runId, decision }: { runId: string; decision: PlanDecision }) =>
-      apiLegacy<SendSessionMessageResult | { ok: true }>(
+      api(
         `/api/sessions/${encodeURIComponent(sessionId)}/commands/plan/${encodeURIComponent(runId)}`,
-        { method: 'POST', body: decision },
+        { method: 'POST', body: decision, schema: decidePlanResponseSchema },
       ),
     retry: false,
     onSettled: () =>

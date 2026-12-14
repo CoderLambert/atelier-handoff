@@ -4,19 +4,5 @@
     "desktop/channels/telegram/callback-codec.mts": 1,
     "server/modules/runs/side-chat/discussion-sdk.ts": 3
   },
-  "apiLegacy": {
-    "frontend/src/use-query/agents/use-start-agent-session.ts": 1,
-    "frontend/src/use-query/git/use-create-development-session.ts": 1,
-    "frontend/src/use-query/sessions/use-compact-session.ts": 1,
-    "frontend/src/use-query/sessions/use-create-session.ts": 1,
-    "frontend/src/use-query/sessions/use-decide-plan.ts": 1,
-    "frontend/src/use-query/sessions/use-fork-session.ts": 1,
-    "frontend/src/use-query/sessions/use-restore-worktree.ts": 1,
-    "frontend/src/use-query/sessions/use-send-session-message.ts": 1,
-    "frontend/src/use-query/sessions/use-session-snapshot.ts": 1,
-    "frontend/src/use-query/sessions/use-start-plan.ts": 1,
-    "frontend/src/use-query/sessions/use-update-session.ts": 1,
-    "frontend/src/use-query/side-chats/use-create-side-chat-worktree.ts": 1,
-    "frontend/src/use-query/side-chats/use-promote-side-chat.ts": 1
-  }
+  "apiLegacy": {}
 }

@@ -1,15 +1,18 @@
 import { useMutation } from '@tanstack/react-query';
 import type { Session } from '@shared/types';
-import { apiLegacy } from '@/api/client';
+import { api } from '@/api/client';
+import { sessionResponseSchema } from '@/api/session-schemas';
+
 export function useUpdateSession() {
   return useMutation({
     mutationFn: ({
       id,
       ...body
     }: Pick<Session, 'id'> & Partial<Pick<Session, 'title' | 'status'>>) =>
-      apiLegacy<{ session: Session }>(`/api/sessions/${encodeURIComponent(id)}`, {
+      api(`/api/sessions/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         body,
+        schema: sessionResponseSchema,
       }),
   });
 }

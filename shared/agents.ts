@@ -141,7 +141,7 @@ export interface AgentSessionInfo extends AgentRunInfo {
   issues: string[];
 }
 
-export const agentSessionInfoSchema: z.ZodType<AgentSessionInfo> = z.object({
+export const agentSessionInfoSchema: z.ZodType<AgentSessionInfo> = z.looseObject({
   id: z.string(),
   revisionId: z.string(),
   name: z.string(),

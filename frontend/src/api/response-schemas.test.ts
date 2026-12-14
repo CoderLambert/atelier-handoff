@@ -21,6 +21,13 @@ import {
   runResponseSchema,
   runsPageSchema,
 } from './schemas';
+import {
+  decidePlanResponseSchema,
+  sendSessionMessageResultSchema,
+  sessionResponseSchema,
+  sessionWorkspaceResponseSchema,
+  snapshotSchema,
+} from './session-schemas';
 
 test('extension response schemas accept skill/mcp items, DELETE ok payloads, and non-absolute stdio commands', () => {
   const mcpItem = {
@@ -316,4 +323,219 @@ test('entity wire schemas preserve forward-compatible fields and gracefully igno
   assert.equal(parsedRun.contextUsage, undefined);
   assert.equal(parsedRun.resolvedContext, undefined);
   assert.equal(parsedRun.requestTiming, undefined);
+});
+
+test('Session, Snapshot, and message command response schemas accept full and legacy payloads', () => {
+  const session = {
+    id: 'sess-1',
+    projectId: 'proj-1',
+    agentRevisionId: 'rev-1',
+    fork: {
+      sourceSessionId: 'sess-0',
+      sourceMessageId: 'msg-0',
+      sourceTitle: 'Original',
+      kind: 'rewind' as const,
+    },
+    planMode: { mode: 'on' as const, pending: 'off' as const, version: 'legacy-non-uuid' },
+    title: 'Feature work',
+    status: 'active' as const,
+    sdkSessionId: 'sdk-1',
+    sdkCostTotal: 0.42,
+    sdkMode: 'edit' as const,
+    sdkConfigKey: 'cfg-1',
+    createdAt: '2026-12-14T06:00:00Z',
+    updatedAt: '2026-12-14T06:05:00Z',
+    draft: {
+      text: 'Continue /review',
+      composerReferences: [
+        { kind: 'skill' as const, text: '/review', start: 9, end: 16, id: 'ext-1', version: 1 },
+      ],
+      messageQuotes: [
+        {
+          id: 'q-1',
+          text: 'quoted',
+          file: { path: 'src/app.ts', startLine: 1, endLine: 3, version: 'worktree' as const },
+        },
+      ],
+      contextPaths: ['src/app.ts'],
+      attachmentIds: ['att-1'],
+      mode: 'edit' as const,
+      approvalMode: 'auto_edits' as const,
+      executionPreference: 'native-v1' as const,
+      model: 'claude-sonnet-4-5',
+      effort: 'high' as const,
+      extensionSelections: [{ id: 'ext-1', version: 1 }],
+      advisorId: 'eng-architect',
+    },
+    extraServerField: 'preserved',
+  };
+
+  const parsedSession = sessionResponseSchema.parse({ session }).session;
+  assert.equal(parsedSession.id, 'sess-1');
+  assert.equal(
+    'extraServerField' in parsedSession ? parsedSession.extraServerField : undefined,
+    'preserved',
+  );
+
+  const workspace = {
+    id: 'wt-1',
+    path: '/tmp/wt-1',
+    branch: 'feat/test',
+    mode: 'linked' as const,
+    state: 'ready' as const,
+  };
+  assert.equal(
+    sessionWorkspaceResponseSchema.parse({ session, workspace }).workspace.branch,
+    'feat/test',
+  );
+
+  const queuedMessage = {
+    id: 'qmsg-1',
+    text: 'follow up',
+    createdAt: '2026-12-14T06:06:00Z',
+    error: null,
+    insertion: 'live' as const,
+    delivery: 'waiting' as const,
+  };
+  assert.equal(sendSessionMessageResultSchema.parse({ queuedMessage }).queuedMessage?.id, 'qmsg-1');
+  assert.equal('ok' in decidePlanResponseSchema.parse({ ok: true }), true);
+
+  const snapshot = {
+    canFork: false as const,
+    workspace,
+    agent: {
+      id: 'agent-1',
+      revisionId: 'rev-1',
+      name: 'Reviewer',
+      version: 2,
+      capabilities: ['read' as const, 'search' as const],
+      canUpgrade: true,
+      mode: 'readonly' as const,
+      starters: ['Check diff'],
+      skills: [],
+      mcp: [],
+      issues: [],
+    },
+    session,
+    messageQueue: { items: [queuedMessage], paused: false },
+    project: {
+      id: 'proj-1',
+      name: 'Atelier',
+      path: '/tmp/atelier',
+      branch: 'main',
+      available: true,
+      createdAt: '2026-12-14T00:00:00Z',
+    },
+    messages: [
+      {
+        id: 'msg-1',
+        sessionId: 'sess-1',
+        runId: 'run-1',
+        role: 'assistant' as const,
+        text: 'Done',
+        createdAt: '2026-12-14T06:01:00Z',
+        transcriptOrder: 1,
+        transcriptParts: [
+          {
+            order: 1,
+            at: '2026-12-14T06:01:00Z',
+            id: 'p-1',
+            kind: 'text' as const,
+            start: 0,
+            end: 4,
+          },
+        ],
+        forkAnchor: { sdkSessionId: 'sdk-1', messageId: 'm-1' },
+      },
+    ],
+    inheritedMessages: [
+      { id: 'msg-0', role: 'user' as const, text: 'Init', createdAt: '2026-12-14T05:59:00Z' },
+    ],
+    runs: [],
+    tools: [
+      {
+        id: 'tool-1',
+        runId: 'run-1',
+        sessionId: 'sess-1',
+        name: 'Bash',
+        inputSummary: 'npm test',
+        status: 'succeeded' as const,
+        output: 'ok',
+        startedAt: '2026-12-14T06:00:10Z',
+        endedAt: '2026-12-14T06:00:12Z',
+        bashExecution: {
+          phase: 'stopped' as const,
+          controllable: false,
+          lastObservedAt: '2026-12-14T06:00:12Z',
+        },
+        bashLog: { status: 'complete' as const, bytes: 2, sourceBytes: 2 },
+      },
+    ],
+    subagents: [
+      {
+        id: 'sub-1',
+        runId: 'run-1',
+        sessionId: 'sess-1',
+        kind: 'explore' as const,
+        title: 'Explore',
+        status: 'completed' as const,
+        summary: 'Found files',
+        startedAt: '2026-12-14T06:00:05Z',
+        endedAt: '2026-12-14T06:00:09Z',
+      },
+    ],
+    permissions: [
+      {
+        id: 'perm-1',
+        runId: 'run-1',
+        sessionId: 'sess-1',
+        toolCallId: 'tool-1',
+        kind: 'command' as const,
+        path: null,
+        command: 'npm test',
+        before: null,
+        after: null,
+        diff: '',
+        baseFingerprint: null,
+        version: 'v1',
+        status: 'allowed' as const,
+        createdAt: '2026-12-14T06:00:10Z',
+        expiresAt: '2026-12-14T06:05:10Z',
+        reason: 'Run tests',
+      },
+    ],
+    artifacts: [
+      {
+        id: 'art-1',
+        runId: 'run-1',
+        sessionId: 'sess-1',
+        projectId: 'proj-1',
+        name: 'report.md',
+        mime: 'text/markdown',
+        size: 128,
+        fingerprint: 'sha256:abc',
+        availability: 'available' as const,
+        createdAt: '2026-12-14T06:01:00Z',
+      },
+    ],
+    attachments: [],
+    events: [
+      {
+        id: 1,
+        runId: 'run-1',
+        sessionId: 'sess-1',
+        seq: 1,
+        type: 'run.completed',
+        at: '2026-12-14T06:01:00Z',
+        payload: { ok: true },
+      },
+    ],
+    cursor: 1,
+  };
+
+  const parsedSnapshot = snapshotSchema.parse(snapshot);
+  assert.equal(parsedSnapshot.canFork, false);
+  assert.equal(parsedSnapshot.agent?.canUpgrade, true);
+  assert.equal(parsedSnapshot.messageQueue?.items.length, 1);
+  assert.equal(parsedSnapshot.tools[0]?.bashLog?.status, 'complete');
 });

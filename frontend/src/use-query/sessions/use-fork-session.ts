@@ -1,11 +1,11 @@
 /**
  * @file 从指定消息创建独立会话。
  * @implementation 使用稳定的请求标识提交分支操作，成功后失效引导与会话列表缓存并返回分支会话。
- * @updated 2026-11-27T19:25:00+08:00
+ * @updated 2026-12-14T06:52:00-08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { Session } from '@shared/types';
-import { apiLegacy } from '@/api/client';
+import { api } from '@/api/client';
+import { sessionResponseSchema } from '@/api/session-schemas';
 
 export interface ForkSessionInput {
   sessionId: string;
@@ -20,9 +20,10 @@ export function useForkSession() {
   return useMutation({
     mutationKey: ['sessions', 'fork'],
     mutationFn: ({ sessionId, ...body }: ForkSessionInput) =>
-      apiLegacy<{ session: Session }>(`/api/sessions/${encodeURIComponent(sessionId)}/fork`, {
+      api(`/api/sessions/${encodeURIComponent(sessionId)}/fork`, {
         method: 'POST',
         body,
+        schema: sessionResponseSchema,
       }),
     retry: false,
     onSuccess: () => {
