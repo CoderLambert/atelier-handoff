@@ -29,6 +29,28 @@ interface ParsedSseEvent {
   data: string;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function canEmitStreamEvent(
+  eventType: string | undefined,
+  parsed: Record<string, unknown>,
+): boolean {
+  if (eventType === 'message_start') return isRecord(parsed.message);
+  if (eventType === 'content_block_start') {
+    return isRecord(parsed.content_block) && typeof parsed.content_block.type === 'string';
+  }
+  if (eventType === 'content_block_delta') {
+    return isRecord(parsed.delta) && typeof parsed.delta.type === 'string';
+  }
+  return (
+    eventType === 'content_block_stop' ||
+    eventType === 'message_delta' ||
+    eventType === 'message_stop'
+  );
+}
+
 async function* parseSseStream(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,
@@ -147,15 +169,15 @@ export async function* isolatedDiscussion({
   let outputTokens = 0;
   let cacheReadTokens = 0;
   let cacheCreationTokens = 0;
-  const blocks = new Map<number, { type: string; text: string; thinking: string }>();
+  const blocks = new Map<number, { type: string; text: string; thinking: string; data: string }>();
 
   for await (const sse of parseSseStream(response.body, signal)) {
     verify();
     let parsed: Record<string, unknown>;
     try {
       const value: unknown = JSON.parse(sse.data);
-      if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
-      parsed = value as Record<string, unknown>;
+      if (!isRecord(value)) continue;
+      parsed = value;
     } catch {
       continue;
     }
@@ -165,10 +187,10 @@ export async function* isolatedDiscussion({
       throw new AppError('SIDE_CHAT_INVALID_REPLY', '讨论未收到有效回复。', 502);
     }
     if (eventType === 'message_start') {
-      const msg = parsed.message as Record<string, unknown> | undefined;
+      const msg = isRecord(parsed.message) ? parsed.message : undefined;
       if (msg && typeof msg.id === 'string') messageId = msg.id;
       if (msg && typeof msg.model === 'string' && msg.model) responseModel = msg.model;
-      const usage = msg?.usage as Record<string, unknown> | undefined;
+      const usage = isRecord(msg?.usage) ? msg.usage : undefined;
       if (typeof usage?.input_tokens === 'number') inputTokens = usage.input_tokens;
       if (typeof usage?.output_tokens === 'number') outputTokens = usage.output_tokens;
       if (typeof usage?.cache_read_input_tokens === 'number')
@@ -177,16 +199,17 @@ export async function* isolatedDiscussion({
         cacheCreationTokens = usage.cache_creation_input_tokens;
     } else if (eventType === 'content_block_start') {
       const index = typeof parsed.index === 'number' ? parsed.index : blocks.size;
-      const block = parsed.content_block as Record<string, unknown> | undefined;
+      const block = isRecord(parsed.content_block) ? parsed.content_block : undefined;
       const blockType = typeof block?.type === 'string' ? block.type : 'unknown';
       blocks.set(index, {
         type: blockType,
         text: typeof block?.text === 'string' ? block.text : '',
         thinking: typeof block?.thinking === 'string' ? block.thinking : '',
+        data: typeof block?.data === 'string' ? block.data : '',
       });
     } else if (eventType === 'content_block_delta') {
       const index = typeof parsed.index === 'number' ? parsed.index : 0;
-      const delta = parsed.delta as Record<string, unknown> | undefined;
+      const delta = isRecord(parsed.delta) ? parsed.delta : undefined;
       const existing = blocks.get(index);
       if (existing && delta?.type === 'text_delta' && typeof delta.text === 'string') {
         existing.text += delta.text;
@@ -198,23 +221,18 @@ export async function* isolatedDiscussion({
         existing.thinking += delta.thinking;
       }
     } else if (eventType === 'message_delta') {
-      const delta = parsed.delta as Record<string, unknown> | undefined;
+      const delta = isRecord(parsed.delta) ? parsed.delta : undefined;
       if (typeof delta?.stop_reason === 'string') stopReason = delta.stop_reason;
-      const usage = parsed.usage as Record<string, unknown> | undefined;
+      const usage = isRecord(parsed.usage) ? parsed.usage : undefined;
       if (typeof usage?.output_tokens === 'number') outputTokens = usage.output_tokens;
     }
 
-    if (
-      eventType === 'message_start' ||
-      eventType === 'content_block_start' ||
-      eventType === 'content_block_delta' ||
-      eventType === 'content_block_stop' ||
-      eventType === 'message_delta' ||
-      eventType === 'message_stop'
-    ) {
+    if (canEmitStreamEvent(eventType, parsed)) {
+      const eventPayload = parsed.type === eventType ? parsed : { ...parsed, type: eventType };
       const streamFrame: SDKPartialAssistantMessage = {
         type: 'stream_event',
-        event: parsed as unknown as SDKPartialAssistantMessage['event'],
+        // Compatible proxies may send minimal Anthropic SSE payloads that omit nullable Beta fields.
+        event: eventPayload as unknown as SDKPartialAssistantMessage['event'],
         parent_tool_use_id: null,
         uuid: randomUUID(),
         session_id: sessionId,
@@ -225,15 +243,16 @@ export async function* isolatedDiscussion({
   }
 
   verify();
-  const orderedBlocks = [...blocks.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([, block]) =>
-      block.type === 'text'
-        ? { type: 'text' as const, text: block.text, citations: null }
-        : block.type === 'thinking'
-          ? { type: 'thinking' as const, thinking: block.thinking, signature: '' }
-          : { type: block.type },
-    );
+  const orderedBlocks: SDKAssistantMessage['message']['content'] = [];
+  for (const [, block] of [...blocks.entries()].sort(([a], [b]) => a - b)) {
+    if (block.type === 'text') {
+      orderedBlocks.push({ type: 'text', text: block.text, citations: null });
+    } else if (block.type === 'thinking') {
+      orderedBlocks.push({ type: 'thinking', thinking: block.thinking, signature: '' });
+    } else if (block.type === 'redacted_thinking') {
+      orderedBlocks.push({ type: 'redacted_thinking', data: block.data });
+    }
+  }
 
   const assistantMessage: SDKAssistantMessage = {
     type: 'assistant',
@@ -246,7 +265,11 @@ export async function* isolatedDiscussion({
       type: 'message',
       role: 'assistant',
       model: responseModel,
-      content: orderedBlocks as unknown as SDKAssistantMessage['message']['content'],
+      content: orderedBlocks,
+      container: null,
+      context_management: null,
+      diagnostics: null,
+      stop_details: null,
       stop_reason: (stopReason ?? 'end_turn') as SDKAssistantMessage['message']['stop_reason'],
       stop_sequence: null,
       usage: {
@@ -254,11 +277,16 @@ export async function* isolatedDiscussion({
         output_tokens: outputTokens,
         cache_read_input_tokens: cacheReadTokens,
         cache_creation_input_tokens: cacheCreationTokens,
+        fallback_credit: null,
+        inference_geo: null,
+        iterations: null,
+        output_tokens_details: null,
         server_tool_use: null,
         service_tier: null,
+        speed: null,
         cache_creation: null,
       },
-    } as unknown as SDKAssistantMessage['message'],
+    },
   };
   yield assistantMessage;
 

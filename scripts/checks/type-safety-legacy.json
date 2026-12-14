@@ -2,7 +2,7 @@
   "nonNullAssertions": {},
   "doubleAssertions": {
     "desktop/channels/telegram/callback-codec.mts": 1,
-    "server/modules/runs/side-chat/discussion-sdk.ts": 3
+    "server/modules/runs/side-chat/discussion-sdk.ts": 1
   },
   "apiLegacy": {}
 }
