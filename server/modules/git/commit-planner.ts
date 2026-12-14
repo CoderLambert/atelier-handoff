@@ -226,6 +226,7 @@ function requestBodyBytes(spec: CommitPlanRequestSpec): number {
       buildAnthropicMessagesBody({
         ...spec,
         taskKind: 'reasoning',
+        stream: true,
         signal: new AbortController().signal,
       }),
     ),

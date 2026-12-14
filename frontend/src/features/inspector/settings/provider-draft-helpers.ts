@@ -78,6 +78,10 @@ export function validateProviderDraft(
   const resolvedId = (
     draft.idTouched ? draft.id : slugifyProviderId(draft.name) || draft.id
   ).trim();
+  const existing =
+    editingId && editingId !== '__new__'
+      ? providers.find((entry) => entry.id === editingId)
+      : undefined;
   const fastModel = draft.fastModel.trim();
   const subagentModel = draft.subagentModel.trim();
   const candidate = {
@@ -92,6 +96,7 @@ export function validateProviderDraft(
       : {}),
     discovery: draft.discovery,
     ...(draft.discovery === 'static' ? { models: parseStaticModels(draft.modelsText) } : {}),
+    ...(existing?.modelContextWindows ? { modelContextWindows: existing.modelContextWindows } : {}),
     ...(fastModel ? { fastModel } : {}),
     ...(subagentModel ? { subagentModel } : {}),
   };

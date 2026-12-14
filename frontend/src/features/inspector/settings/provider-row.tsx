@@ -48,12 +48,16 @@ export function ProviderEndpointRow({
             </Badge>
           ) : null}
           {provider.fastModel ? (
-            <Badge variant="outline">
+            <Badge variant="outline" className="max-w-[220px] truncate" title={provider.fastModel}>
               {t('settings.providerFastModelBadge', { model: provider.fastModel })}
             </Badge>
           ) : null}
           {provider.subagentModel ? (
-            <Badge variant="outline">
+            <Badge
+              variant="outline"
+              className="max-w-[220px] truncate"
+              title={provider.subagentModel}
+            >
               {t('settings.providerSubagentModelBadge', { model: provider.subagentModel })}
             </Badge>
           ) : null}

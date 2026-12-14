@@ -96,3 +96,19 @@ test('collectProviderModelSuggestions merges discovered provider models and stat
   );
   assert.deepEqual(suggestions, ['deepseek-chat', 'deepseek-reasoner', 'deepseek-v4-mini']);
 });
+
+test('validateProviderDraft preserves existing modelContextWindows when editing a provider', () => {
+  const withWindows: ProviderEndpoint = {
+    ...BASE_PROVIDER,
+    modelContextWindows: { 'deepseek-chat': 131_072 },
+  };
+  const updated = validateProviderDraft(
+    { ...draftFromProvider(withWindows), fastModel: 'deepseek-v4-flash' },
+    [withWindows],
+    withWindows.id,
+  );
+  assert.equal(updated.ok, true);
+  if (!updated.ok) return;
+  assert.deepEqual(updated.endpoint.modelContextWindows, { 'deepseek-chat': 131_072 });
+  assert.equal(updated.endpoint.fastModel, 'deepseek-v4-flash');
+});
