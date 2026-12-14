@@ -1,7 +1,7 @@
 /**
  * @file 持有人工终端的解析器、连接与可移动视图。
  * @implementation 有界注册表按 runtime/terminal 唯一建实例，视图租约管理 DOM，输出分批解析并即时处理输入回执。剪贴板复制读取当前选区，粘贴前核对连接、视图租约和输入焦点。
- * @updated 2026-12-04T06:00:00-06:00
+ * @updated 2026-12-13T23:34:00-08:00
  */
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -265,6 +265,9 @@ export class TerminalClientSession {
     if (!this.terminal || !this.container.isConnected || this.appliedTheme === theme) return;
     this.terminal.options.theme = resolveTerminalTheme(this.container);
     this.appliedTheme = theme;
+  }
+  clear(): void {
+    this.terminal?.clear();
   }
   focus(): void {
     const view = this.view;

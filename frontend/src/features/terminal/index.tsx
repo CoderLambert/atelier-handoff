@@ -1,13 +1,17 @@
 /**
  * @file 提供会话内的人工终端面板。
  * @implementation 显式创建多个 PTY，通过标签结束指定终端；共享布局按钮仅改变可见性和停靠方式。
- * @updated 2026-11-27T02:41:56+08:00
+ * @updated 2026-12-13T23:34:00-08:00
  */
 import { useMemo } from 'react';
-import { Plus, TerminalSquare, X } from 'lucide-react';
+import { Eraser, Plus, TerminalSquare, X } from 'lucide-react';
 import type { TerminalRecord } from '@shared/terminal';
 import { PanelLayoutButtons } from '@components/panel-layout-buttons';
 import { Button } from '@components/ui/button';
+import {
+  isTerminalActionReady,
+  usePanelActionHandlers,
+} from '@/app/quick-actions/panel-action-runtime';
 import { useUiTranslation } from '@/i18n';
 import type { PanelInstance, PanelViewProps, SessionPanelTarget } from '@/panel-sdk';
 import { useTerminalWorkspace, type TerminalLaunchIntent } from './hooks/use-terminal-workspace';
@@ -54,6 +58,27 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       ? t(terminalUnavailableKeys[capabilities.data.reason])
       : undefined;
   const error = workspace.create.error ?? workspace.close.error ?? list.error ?? capabilities.error;
+  const canCreateNow =
+    !busy && !limit && canCreate && Boolean(capabilities.data?.supported) && Boolean(list.data);
+  const { run: runTerminalAction } = usePanelActionHandlers('atelier.terminal', {
+    projectId: instance.target.projectId,
+    ready: isTerminalActionReady({
+      busy,
+      capabilitiesPending: capabilities.isPending,
+      supported: capabilities.data?.supported === true,
+      listPending: list.isPending,
+    }),
+    handlers: {
+      new: () => {
+        if (canCreateNow) workspace.newTerminal();
+      },
+      clear: () => {
+        if (!client) return;
+        client.clear();
+        client.focus();
+      },
+    },
+  });
   const closeTerminal = async (record: TerminalRecord) => {
     try {
       await workspace.end(record);
@@ -114,7 +139,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                 disabled={
                   busy || limit || !canCreate || !capabilities.data?.supported || !list.data
                 }
-                onClick={workspace.newTerminal}
+                onClick={() => runTerminalAction('new')}
               >
                 <Plus aria-hidden="true" />
               </Button>
@@ -128,10 +153,21 @@ export default function TerminalPanel(props: TerminalPanelProps) {
         </div>
         <div className="terminal-actions">
           {client && (
-            <TerminalConnectionStatus
-              key={`${selected?.runtimeId}:${selected?.terminalId}`}
-              client={client}
-            />
+            <>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t('clear')}
+                title={t('clear')}
+                onClick={() => runTerminalAction('clear')}
+              >
+                <Eraser aria-hidden="true" />
+              </Button>
+              <TerminalConnectionStatus
+                key={`${selected?.runtimeId}:${selected?.terminalId}`}
+                client={client}
+              />
+            </>
           )}
           <PanelLayoutButtons
             layout={props}
@@ -199,7 +235,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
           <div className="terminal-empty">
             <p>{t('empty')}</p>
             <Button
-              onClick={workspace.newTerminal}
+              onClick={() => runTerminalAction('new')}
               disabled={busy || !canCreate || !capabilities.data?.supported || !list.data}
             >
               <Plus data-icon="inline-start" aria-hidden="true" />

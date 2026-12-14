@@ -1,7 +1,7 @@
 /**
  * @file 定义浏览器视图和下载记录的双语文案。
  * @implementation 在同一词条中提供中英文，支持项目状态、辅助名称和进度参数。
- * @updated 2026-11-22T22:58:24+08:00
+ * @updated 2026-12-13T23:31:00-08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -10,6 +10,8 @@ export const browser = {
   'tabs.agentLabel': ['{{label}}，Agent 工作标签', '{{label}}, agent working tab'],
   'tabs.close': ['关闭标签：{{label}}', 'Close tab: {{label}}'],
   'tabs.new': ['新建标签页', 'New tab'],
+  'action.newTabDesc': ['在内置浏览器中打开新标签页', 'Open a new tab in the built-in browser'],
+  'action.reloadDesc': ['重新加载当前浏览网页', 'Reload the active browser page'],
   'tabs.showAgent': ['查看 Agent 标签', 'Show agent tab'],
   'tabs.agentTitle': ['Agent 工作标签：{{label}}', 'Agent working tab: {{label}}'],
   'status.transferring': ['正在交接控制权…', 'Transferring control…'],

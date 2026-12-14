@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航、表驱动打开路由与焦点。
  * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
- * @updated 2026-12-04T06:00:00-06:00
+ * @updated 2026-12-13T23:33:00-08:00
  */
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
@@ -20,6 +20,7 @@ import type { SideChatAnchorIntent } from '@features/side-chat';
 import type { TerminalLaunchIntent } from '@features/terminal';
 import { useTerminalCapabilities } from '@/use-query/terminal/use-terminal-capabilities';
 import { notifyTerminalRuntime } from '@/use-query/terminal/runtime-lifecycle';
+import { buildPanelIntentPayload } from '../quick-actions/panel-action-runtime';
 import { actions, useAppDispatch, useWorkspace, type View } from '../store';
 import { resolveNextGitBoardRequest, type GitPanelRequest } from './git-board-request';
 import { panelLocation, type RoutePanel } from './panel-location';
@@ -267,6 +268,7 @@ export function useWorkspacePanel({
     setSchedulePanel(undefined);
     setExpandedPanel(undefined);
     setCollapsedPanel(undefined);
+    dispatch(actions.clearPanelIntent({ panelId: 'atelier.schedule' }));
   }
   function buildScheduleView(
     layoutActions: Pick<
@@ -323,9 +325,10 @@ export function useWorkspacePanel({
     });
     openRoute('side-chat');
   }
-  function openTerminal() {
+  function openTerminal(options?: { autoLaunch?: boolean }) {
     if (busyRef.current) return;
     if (
+      options?.autoLaunch !== false &&
       route.routePanel !== 'terminal' &&
       capabilities.data?.supported &&
       snapshot?.project &&
@@ -380,6 +383,7 @@ export function useWorkspacePanel({
       fallbackProject?: Project;
       projects?: readonly Project[];
       forceProject?: Project;
+      skipAutoLaunch?: boolean;
     },
   ): { projectId?: string } {
     const handlers: Record<WorkbenchPanelId, () => { projectId?: string }> = {
@@ -392,7 +396,7 @@ export function useWorkspacePanel({
         return { projectId: resolved?.id };
       },
       'atelier.terminal': () => {
-        openTerminal();
+        openTerminal({ autoLaunch: !options?.skipAutoLaunch });
         return { projectId: snapshot?.project?.id };
       },
       'atelier.browser': () => {
@@ -429,16 +433,14 @@ export function useWorkspacePanel({
       fallbackProject: currentProject,
       projects,
       forceProject: forcedProject,
+      skipAutoLaunch: Boolean(target.panelAction),
     });
-    if (target.panelAction && target.panelId === 'atelier.git') {
-      dispatch(
-        actions.requestPanelIntent({
-          panelId: 'atelier.git',
-          action: target.panelAction,
-          projectId: opened.projectId ?? forcedProject?.id ?? currentProject?.id,
-          sessionId,
-        }),
-      );
+    const intentPayload = buildPanelIntentPayload(target.panelId, target.panelAction, {
+      projectId: opened.projectId ?? forcedProject?.id ?? currentProject?.id,
+      sessionId,
+    });
+    if (intentPayload) {
+      dispatch(actions.requestPanelIntent(intentPayload));
     }
   });
 

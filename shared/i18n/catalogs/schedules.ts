@@ -1,7 +1,7 @@
 /**
  * @file 定义定时任务界面的中英文词条目录。
  * @implementation 覆盖导航入口、AI/脚本双 Tab 分类、任务列表、规则表单、脚本编辑器与 AI 生成、回调联动、执行记录与状态标签。
- * @updated 2026-12-02T09:10:00-06:00
+ * @updated 2026-12-13T23:31:00-08:00
  */
 export const schedules = {
   title: ['自动化任务', 'Scheduled tasks'],
@@ -46,6 +46,12 @@ export const schedules = {
   'actions.resume': ['恢复任务', 'Resume'],
   'actions.delete': ['删除任务', 'Delete'],
   'actions.open': ['打开', 'Open'],
+  'actions.refresh': ['刷新定时任务', 'Refresh scheduled tasks'],
+  'action.newDesc': ['为当前项目新建自动化任务', 'Create a scheduled task for this project'],
+  'action.refreshDesc': [
+    '刷新当前项目的定时任务与运行记录',
+    'Refresh scheduled tasks and run history',
+  ],
   'actions.save': ['保存修改', 'Save changes'],
   'actions.create': ['创建任务', 'Create task'],
   'actions.cancel': ['取消', 'Cancel'],

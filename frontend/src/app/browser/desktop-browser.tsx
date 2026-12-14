@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面浏览器控件与网页显示区域。
  * @implementation 以两行组织标签、下载、布局与导航操作；结合项目授权和人工控制同步原生网页视图，并将槽位观测与状态推导拆出到独立模块。
- * @updated 2026-11-27T22:00:00+08:00
+ * @updated 2026-12-13T23:34:00-08:00
  */
 import { isDesktopBrowserExtensionsAvailable } from '@/desktop-rpc/browser-extensions';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -21,6 +21,8 @@ import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, Settings, X } 
 import { BrowserDownloads } from './downloads';
 import { BrowserVimiumSettings } from './vimium-settings';
 import { deriveDesktopBrowserStatus } from './desktop-browser-status';
+import { useDesktopBrowser, useDesktopBrowserPanelActions } from './use-desktop-browser';
+export { useDesktopBrowser };
 import { useNativeBrowserSlot } from './use-native-browser-slot';
 import {
   desktopBrowserDefaultUrl,
@@ -29,20 +31,6 @@ import {
   type DesktopBrowserState as DesktopState,
 } from '@shared/desktop/browser';
 import { Input } from '@components/ui/input';
-
-export function useDesktopBrowser(projectId: string | undefined) {
-  const [state, setState] = useState<DesktopState>();
-  useEffect(() => {
-    const bridge = window.atelierDesktop;
-    if (!bridge || !projectId) return;
-    const cleanup = bridge.subscribe((current) => {
-      if (current.projectId === projectId) setState(current);
-    });
-    void bridge.command(projectId, 'state').catch(() => {});
-    return cleanup;
-  }, [projectId]);
-  return state?.projectId === projectId ? state : undefined;
-}
 
 export function DesktopBrowser({
   projectId,
@@ -106,6 +94,16 @@ export function DesktopBrowser({
   }, [state?.activeTabId, state?.tabs]);
 
   useNativeBrowserSlot(slot, projectId, bridge);
+  const { run: runBrowserAction } = useDesktopBrowserPanelActions({
+    projectId,
+    hasBridge: Boolean(bridge),
+    hasState: Boolean(state),
+    pending: Boolean(pending),
+    transferring,
+    canReload: Boolean(state?.control && activeTab),
+    onNewTab: () => void command('new-tab'),
+    onReload: () => void command('reload'),
+  });
 
   async function command(action: BrowserAction, value?: string) {
     if (!bridge || disabled) return;
@@ -193,7 +191,7 @@ export function DesktopBrowser({
           aria-label={t('tabs.new')}
           title={t('tabs.new')}
           disabled={disabled}
-          onClick={() => void command('new-tab')}
+          onClick={() => runBrowserAction('new-tab')}
         >
           <Plus data-icon="inline-start" aria-hidden="true" />
         </Button>
@@ -335,7 +333,7 @@ export function DesktopBrowser({
           className="desktop-browser-icon"
           aria-label={t('navigation.reload')}
           disabled={!state?.control || disabled || !activeTab}
-          onClick={() => void command('reload')}
+          onClick={() => runBrowserAction('reload')}
         >
           <RotateCw data-icon="inline-start" aria-hidden="true" />
         </Button>

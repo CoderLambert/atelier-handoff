@@ -1,7 +1,7 @@
 /**
  * @file 定义聊天、任务输入、附件与审批界面的双语文案。
  * @implementation 以语义键提供简体中文和英文整句，包含插值与复数分支。
- * @updated 2026-11-30T15:10:00+08:00
+ * @updated 2026-12-13T23:31:00-08:00
  */
 export const chat = {
   'sideChat.title': ['侧边对话', 'Side chat'],
@@ -28,6 +28,7 @@ export const chat = {
   ],
   'sideChat.tabs': ['侧边对话标签', 'Side chat tabs'],
   'sideChat.new': ['新建侧边对话', 'New side chat'],
+  'sideChat.newDesc': ['在右侧面板开启新的侧边对话', 'Start a new side chat in the right panel'],
   'sideChat.newLatest': ['从最新消息新建', 'Start from latest message'],
   'sideChat.newBlank': ['新建空白对话', 'Start a blank chat'],
   'sideChat.history': ['侧边对话历史', 'Side chat history'],

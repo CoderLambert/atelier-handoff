@@ -1,7 +1,7 @@
 /**
  * @file 提供人工终端和功能面板的双语文案。
  * @implementation 覆盖生命周期、连接恢复、可用能力和无障碍名称。
- * @updated 2026-11-26T01:00:00+08:00
+ * @updated 2026-12-13T23:31:00-08:00
  */
 export const terminal = {
   title: ['终端', 'Terminal'],
@@ -10,6 +10,9 @@ export const terminal = {
   expand: ['全屏查看终端', 'Expand terminal to full window'],
   dock: ['收回终端侧栏', 'Dock terminal sidebar'],
   new: ['新建终端', 'New terminal'],
+  clear: ['清空终端', 'Clear terminal'],
+  'action.newDesc': ['在当前会话目录打开新终端', 'Open a new shell in this session'],
+  'action.clearDesc': ['清空当前终端屏幕内容', 'Clear the active terminal screen'],
   creating: ['正在创建终端…', 'Creating terminal…'],
   end: ['结束终端', 'End terminal'],
   remove: ['关闭已退出终端', 'Close exited terminal'],

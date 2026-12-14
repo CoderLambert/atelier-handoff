@@ -1,7 +1,7 @@
 /**
  * @file 聚合静态面板派生项与动态定时任务投影，提供统一动作分发、Redux 意图派发、执行追踪与本地偏好管理。
  * @implementation 复用 useSchedules 与 useRunScheduleNow 原地触发任务，过滤已结束任务并置顶当前项目任务，通过 Redux panelIntent 派发跨面板子动作。
- * @updated 2026-12-03T21:24:00+08:00
+ * @updated 2026-12-13T23:33:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Play } from 'lucide-react';
@@ -13,6 +13,7 @@ import { useGitRepoStatus } from '@/use-query/git/use-git-repo-status';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
 import { actions as workspaceActions, useAppDispatch, type View } from '../store';
+import { buildPanelIntentPayload } from './panel-action-runtime';
 import {
   compareQuickActions,
   deriveStaticQuickActions,
@@ -28,7 +29,7 @@ import {
 export interface QuickActionHandlers {
   openPanel: (
     panelId: WorkbenchPanelId,
-    options?: { tab?: GitPanelTab; preferCurrentProject?: boolean },
+    options?: { tab?: GitPanelTab; preferCurrentProject?: boolean; skipAutoLaunch?: boolean },
   ) => { projectId?: string } | undefined;
   openView: (view: View) => void;
 }
@@ -276,16 +277,14 @@ export function useQuickActions({
         const opened = handlers.openPanel(panelId, {
           tab,
           preferCurrentProject: Boolean(panelAction),
+          skipAutoLaunch: Boolean(panelAction),
         });
-        if (panelAction) {
-          reduxDispatch(
-            workspaceActions.requestPanelIntent({
-              panelId,
-              action: panelAction,
-              projectId: opened?.projectId ?? currentProjectId,
-              sessionId,
-            }),
-          );
+        const intentPayload = buildPanelIntentPayload(panelId, panelAction, {
+          projectId: opened?.projectId ?? currentProjectId,
+          sessionId,
+        });
+        if (intentPayload) {
+          reduxDispatch(workspaceActions.requestPanelIntent(intentPayload));
         }
         return true;
       }

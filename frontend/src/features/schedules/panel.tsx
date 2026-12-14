@@ -1,10 +1,21 @@
 /**
  * @file 提供工作台右侧受控的定时任务详情面板。
  * @implementation 复用 PanelLayoutButtons、Radix Select 任务切换器，按 AI/脚本执行器类型渲染对应表单与运行日志视图。
- * @updated 2026-12-02T07:25:00-06:00
+ * @updated 2026-12-13T23:34:00-08:00
  */
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Bot, Clock, Pause, Play, Terminal, Trash2, Zap } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Bot,
+  Clock,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Terminal,
+  Trash2,
+  Zap,
+} from 'lucide-react';
 import type { Project, Session } from '@shared/types';
 import { PanelLayoutButtons } from '@components/panel-layout-buttons';
 import { Badge } from '@components/ui/badge';
@@ -16,8 +27,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@components/ui/select';
+import {
+  isScheduleActionReady,
+  usePanelActionHandlers,
+} from '@/app/quick-actions/panel-action-runtime';
 import { useUiTranslation } from '@/i18n';
 import type { PanelViewProps } from '@/panel-sdk';
+import { useCreateSchedule } from '@/use-query/schedules/use-create-schedule';
 import { useDeleteSchedule } from '@/use-query/schedules/use-delete-schedule';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
 import { useScheduleRuns } from '@/use-query/schedules/use-schedule-runs';
@@ -50,10 +66,18 @@ export function ScheduleInspectorPanel({
   const { t, locale } = useUiTranslation('schedules');
   const [selectedId, setSelectedId] = useState<string | undefined>(initialTaskId);
   const [tab, setTab] = useState<'rules' | 'history'>('rules');
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    if (initialTaskId) setSelectedId(initialTaskId);
+    if (initialTaskId) {
+      setSelectedId(initialTaskId);
+      setCreating(false);
+    }
   }, [initialTaskId]);
+
+  useEffect(() => {
+    setCreating(false);
+  }, [projectId]);
 
   const bootstrap = useBootstrap();
   const nativeExecution = bootstrap.data?.capabilities.nativeExecution === true;
@@ -66,9 +90,24 @@ export function ScheduleInspectorPanel({
   );
   const runsQuery = useScheduleRuns(activeTask?.id);
 
+  const createMutation = useCreateSchedule();
   const updateMutation = useUpdateSchedule();
   const deleteMutation = useDeleteSchedule();
   const runNowMutation = useRunScheduleNow();
+
+  const { run: runScheduleAction } = usePanelActionHandlers('atelier.schedule', {
+    projectId,
+    ready: isScheduleActionReady({ loading: schedulesQuery.isPending }),
+    handlers: {
+      new: () => {
+        setCreating(true);
+      },
+      refresh: () => {
+        void schedulesQuery.refetch();
+        if (activeTask?.id) void runsQuery.refetch();
+      },
+    },
+  });
 
   const formatDateTime = (iso: string) =>
     new Intl.DateTimeFormat(locale, {
@@ -105,6 +144,27 @@ export function ScheduleInspectorPanel({
               </SelectContent>
             </Select>
           ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('newTask')}
+            title={t('newTask')}
+            onClick={() => runScheduleAction('new')}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('actions.refresh')}
+            title={t('actions.refresh')}
+            disabled={schedulesQuery.isFetching}
+            onClick={() => runScheduleAction('refresh')}
+          >
+            <RefreshCw className="size-4" aria-hidden="true" />
+          </Button>
           <PanelLayoutButtons
             layout={layout}
             expandLabel={t('panel.expand')}
@@ -115,7 +175,26 @@ export function ScheduleInspectorPanel({
       </header>
 
       <div className="schedule-right-panel-body">
-        {activeTask ? (
+        {creating ? (
+          <ScheduleForm
+            mode="create"
+            defaultProjectId={projectId}
+            projects={projects}
+            sessions={sessions}
+            nativeExecution={nativeExecution}
+            pending={createMutation.isPending}
+            error={createMutation.error?.message}
+            onCreate={(input) => {
+              createMutation.mutate(input, {
+                onSuccess: (created) => {
+                  setCreating(false);
+                  setSelectedId(created.id);
+                },
+              });
+            }}
+            onCancel={() => setCreating(false)}
+          />
+        ) : activeTask ? (
           <>
             <div className="schedules-detail-head">
               <div className="schedules-detail-heading">

@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台统一动作契约、面板意图类型与 SSE 界面动作载荷校验。
- * @implementation 提供零 UI/Node 依赖的纯元数据定义与 defineAction 条件类型工厂，支持 surfaces 展示面声明与动作描述词条，对暴露给 LLM 的动作编译期强制要求工具描述、工具名与风险等级。
- * @updated 2026-12-11T06:38:00-08:00
+ * @implementation 提供零 UI/Node 依赖的纯元数据定义与 defineAction 条件类型工厂，支持多面板 PanelActionMap 映射、surfaces 展示面声明与动作描述词条，对暴露给 LLM 的动作编译期强制要求工具描述、工具名与风险等级。
+ * @updated 2026-12-13T23:32:00-08:00
  */
 import { z } from 'zod';
 import type { resources } from '../i18n/index.js';
@@ -17,6 +17,8 @@ export const actionIconNames = [
   'arrow-down',
   'arrow-up',
   'refresh-cw',
+  'plus',
+  'eraser',
   'git-branch',
   'git-compare-arrows',
   'history',
@@ -63,12 +65,55 @@ export type WorkbenchPanelId = (typeof workbenchPanelIds)[number];
 export const gitPanelActions = ['ai-commit', 'pull', 'push', 'refresh'] as const;
 export type GitPanelActionId = (typeof gitPanelActions)[number];
 
+export const terminalPanelActions = ['new', 'clear'] as const;
+export type TerminalPanelActionId = (typeof terminalPanelActions)[number];
+
+export const browserPanelActions = ['new-tab', 'reload'] as const;
+export type BrowserPanelActionId = (typeof browserPanelActions)[number];
+
+export const schedulePanelActions = ['new', 'refresh'] as const;
+export type SchedulePanelActionId = (typeof schedulePanelActions)[number];
+
+export const sideChatPanelActions = ['new'] as const;
+export type SideChatPanelActionId = (typeof sideChatPanelActions)[number];
+
 export interface PanelActionMap {
   'atelier.git': GitPanelActionId;
+  'atelier.terminal': TerminalPanelActionId;
+  'atelier.browser': BrowserPanelActionId;
+  'atelier.schedule': SchedulePanelActionId;
+  'atelier.side-chat': SideChatPanelActionId;
 }
 export type ActionablePanelId = keyof PanelActionMap;
 export type PanelActionId<P extends WorkbenchPanelId = ActionablePanelId> =
   P extends keyof PanelActionMap ? PanelActionMap[P] : never;
+
+export const panelActionsByPanelId: Readonly<Partial<Record<WorkbenchPanelId, readonly string[]>>> =
+  {
+    'atelier.git': gitPanelActions,
+    'atelier.terminal': terminalPanelActions,
+    'atelier.browser': browserPanelActions,
+    'atelier.schedule': schedulePanelActions,
+    'atelier.side-chat': sideChatPanelActions,
+  };
+
+export const allPanelActions = [
+  ...gitPanelActions,
+  ...terminalPanelActions,
+  ...browserPanelActions,
+  ...schedulePanelActions,
+  ...sideChatPanelActions,
+] as const;
+export type AnyPanelActionId = (typeof allPanelActions)[number];
+
+export function isValidPanelAction(
+  panelId: WorkbenchPanelId,
+  action: string | undefined,
+): action is PanelActionId {
+  if (!action) return false;
+  const allowed = panelActionsByPanelId[panelId];
+  return Boolean(allowed?.includes(action));
+}
 
 export type WorkbenchActionView = 'chat' | 'schedules' | 'extensions' | 'agents' | 'settings';
 
@@ -171,22 +216,33 @@ export function defineAction(
   };
 }
 
-export const uiActionTargetSchema = z.discriminatedUnion('kind', [
-  z
-    .object({
-      kind: z.literal('panel'),
-      panelId: z.enum(workbenchPanelIds),
-      tab: z.enum(gitPanelTabs).optional(),
-      panelAction: z.enum(gitPanelActions).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      kind: z.literal('view'),
-      view: z.enum(['chat', 'schedules', 'extensions', 'agents', 'settings']),
-    })
-    .strict(),
-]);
+export const uiActionTargetSchema = z
+  .discriminatedUnion('kind', [
+    z
+      .object({
+        kind: z.literal('panel'),
+        panelId: z.enum(workbenchPanelIds),
+        tab: z.enum(gitPanelTabs).optional(),
+        panelAction: z.enum(allPanelActions).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal('view'),
+        view: z.enum(['chat', 'schedules', 'extensions', 'agents', 'settings']),
+      })
+      .strict(),
+  ])
+  .superRefine((target, ctx) => {
+    if (target.kind !== 'panel' || target.panelAction === undefined) return;
+    if (!isValidPanelAction(target.panelId, target.panelAction)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['panelAction'],
+        message: `Panel "${target.panelId}" does not support panelAction "${target.panelAction}".`,
+      });
+    }
+  });
 
 export const uiActionEventPayloadSchema = z
   .object({

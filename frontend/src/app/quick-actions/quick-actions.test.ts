@@ -1,7 +1,7 @@
 /**
  * @file 验证工作台快捷入口派生排序、Git 同仓无损切 Tab、Redux 面板意图竞态与防回放 UI 事件过滤。
  * @implementation 覆盖 manifest.views 单源展开、确定性排序、状态未就绪等待、跨项目意图隔离、双语格式化与快捷键绑定合法性。
- * @updated 2026-12-03T21:30:00+08:00
+ * @updated 2026-12-13T23:35:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -13,11 +13,19 @@ import {
 } from '@shared/shortcuts';
 import type { Project, RunEvent } from '@shared/types';
 import { evaluateQuickCommitIntent } from '@features/git/hooks/use-git-quick-commit';
+import { uiActionTargetSchema } from '@shared/actions';
 import { isGitSyncActionReady } from '@features/git/sync-button';
 import { shouldAcceptLiveUiActionEvent } from '../events';
 import { resolveNextGitBoardRequest } from '../panels/git-board-request';
 import { actions, createWorkspaceStore } from '../store';
-import { matchPanelActionIntent } from './panel-action-runtime';
+import {
+  buildPanelIntentPayload,
+  isBrowserActionReady,
+  isScheduleActionReady,
+  isSideChatActionReady,
+  isTerminalActionReady,
+  matchPanelActionIntent,
+} from './panel-action-runtime';
 import {
   deriveStaticQuickActions,
   evaluateQuickActionWhen,
@@ -61,7 +69,19 @@ test('deriveStaticQuickActions derives Git sub-views from panel manifest, exclud
   );
   assert.deepEqual(
     items.filter((item) => item.group === 'tools').map((item) => item.id),
-    ['panel:atelier.terminal', 'panel:atelier.browser'],
+    [
+      'panel:atelier.terminal',
+      'terminal.new',
+      'terminal.clear',
+      'panel:atelier.browser',
+      'browser.newTab',
+      'browser.reload',
+      'sideChat.new',
+    ],
+  );
+  assert.deepEqual(
+    items.filter((item) => item.group === 'automation').map((item) => item.id),
+    ['schedule.new', 'schedule.refresh'],
   );
 });
 
@@ -407,4 +427,206 @@ test('filterQuickActionGroups filters by activeTab and searches across all group
     ['automation'],
   );
   assert.equal(crossSearch[0]?.items[0]?.id, 'schedule:paused-1');
+});
+
+test('uiActionTargetSchema and buildPanelIntentPayload validate per-panel actions and reject cross-panel mismatches', () => {
+  assert.equal(
+    uiActionTargetSchema.safeParse({
+      kind: 'panel',
+      panelId: 'atelier.terminal',
+      panelAction: 'new',
+    }).success,
+    true,
+  );
+  assert.equal(
+    uiActionTargetSchema.safeParse({
+      kind: 'panel',
+      panelId: 'atelier.browser',
+      panelAction: 'new-tab',
+    }).success,
+    true,
+  );
+  assert.equal(
+    uiActionTargetSchema.safeParse({
+      kind: 'panel',
+      panelId: 'atelier.schedule',
+      panelAction: 'refresh',
+    }).success,
+    true,
+  );
+  assert.equal(
+    uiActionTargetSchema.safeParse({
+      kind: 'panel',
+      panelId: 'atelier.side-chat',
+      panelAction: 'new',
+    }).success,
+    true,
+  );
+
+  // Cross-panel mismatch must be rejected
+  assert.equal(
+    uiActionTargetSchema.safeParse({
+      kind: 'panel',
+      panelId: 'atelier.terminal',
+      panelAction: 'pull',
+    }).success,
+    false,
+  );
+  assert.equal(
+    uiActionTargetSchema.safeParse({
+      kind: 'panel',
+      panelId: 'atelier.plan',
+      panelAction: 'new',
+    }).success,
+    false,
+  );
+
+  assert.deepEqual(
+    buildPanelIntentPayload('atelier.browser', 'reload', {
+      projectId: 'proj-1',
+      sessionId: 'sess-1',
+    }),
+    {
+      panelId: 'atelier.browser',
+      action: 'reload',
+      projectId: 'proj-1',
+      sessionId: 'sess-1',
+    },
+  );
+  assert.equal(
+    buildPanelIntentPayload('atelier.terminal', 'reload', { projectId: 'proj-1' }),
+    undefined,
+  );
+});
+
+test('panel action readiness helpers and intent matching isolate projects across terminal, browser, schedule, and side-chat', () => {
+  // Readiness gates
+  assert.equal(
+    isTerminalActionReady({
+      busy: false,
+      capabilitiesPending: true,
+      supported: true,
+      listPending: false,
+    }),
+    false,
+  );
+  assert.equal(
+    isTerminalActionReady({
+      busy: false,
+      capabilitiesPending: false,
+      supported: true,
+      listPending: true,
+    }),
+    false,
+  );
+  assert.equal(
+    isTerminalActionReady({
+      busy: false,
+      capabilitiesPending: false,
+      supported: false,
+      listPending: true,
+    }),
+    true,
+  );
+  assert.equal(
+    isTerminalActionReady({
+      busy: false,
+      capabilitiesPending: false,
+      supported: true,
+      listPending: false,
+    }),
+    true,
+  );
+
+  assert.equal(
+    isBrowserActionReady({
+      hasBridge: false,
+      hasState: false,
+      pending: false,
+      transferring: false,
+    }),
+    true,
+  );
+  assert.equal(
+    isBrowserActionReady({ hasBridge: true, hasState: false, pending: false, transferring: false }),
+    false,
+  );
+  assert.equal(
+    isBrowserActionReady({ hasBridge: true, hasState: true, pending: true, transferring: false }),
+    false,
+  );
+  assert.equal(
+    isBrowserActionReady({ hasBridge: true, hasState: true, pending: false, transferring: false }),
+    true,
+  );
+
+  assert.equal(isScheduleActionReady({ loading: true }), false);
+  assert.equal(isScheduleActionReady({ loading: false }), true);
+  assert.equal(isSideChatActionReady({ listPending: true, createPending: false }), false);
+  assert.equal(isSideChatActionReady({ listPending: false, createPending: true }), false);
+  assert.equal(isSideChatActionReady({ listPending: false, createPending: false }), true);
+
+  // Project isolation & readiness gating via Redux store for non-Git panels
+  const store = createWorkspaceStore();
+  store.dispatch(
+    actions.requestPanelIntent({
+      panelId: 'atelier.terminal',
+      action: 'clear',
+      projectId: 'proj-a',
+      sessionId: 'sess-1',
+    }),
+  );
+  const termIntent = store.getState().workspace.panelIntent;
+  assert.ok(termIntent);
+  assert.deepEqual(
+    matchPanelActionIntent(termIntent, {
+      panelId: 'atelier.terminal',
+      projectId: 'proj-b',
+      ready: true,
+      registeredActions: ['new', 'clear'],
+    }),
+    { kind: 'ignore' },
+  );
+  assert.deepEqual(
+    matchPanelActionIntent(termIntent, {
+      panelId: 'atelier.terminal',
+      projectId: 'proj-a',
+      ready: false,
+      registeredActions: ['new', 'clear'],
+    }),
+    { kind: 'wait' },
+  );
+  assert.deepEqual(
+    matchPanelActionIntent(termIntent, {
+      panelId: 'atelier.terminal',
+      projectId: 'proj-a',
+      ready: true,
+      registeredActions: ['new', 'clear'],
+    }),
+    { kind: 'run', action: 'clear', requestId: termIntent.requestId },
+  );
+
+  // Clearing schedule intent only clears schedule panel, leaving terminal intent intact
+  store.dispatch(actions.clearPanelIntent({ panelId: 'atelier.schedule' }));
+  assert.equal(store.getState().workspace.panelIntent?.panelId, 'atelier.terminal');
+
+  store.dispatch(
+    actions.requestPanelIntent({
+      panelId: 'atelier.schedule',
+      action: 'new',
+      projectId: 'proj-a',
+    }),
+  );
+  const schedIntent = store.getState().workspace.panelIntent;
+  assert.deepEqual(
+    matchPanelActionIntent(schedIntent, {
+      panelId: 'atelier.schedule',
+      projectId: 'proj-a',
+      ready: true,
+      registeredActions: ['new', 'refresh'],
+    }),
+    { kind: 'run', action: 'new', requestId: schedIntent!.requestId },
+  );
+  store.dispatch(actions.clearPanelIntent({ panelId: 'atelier.schedule' }));
+  assert.equal(store.getState().workspace.panelIntent, undefined);
 });

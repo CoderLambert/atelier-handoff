@@ -1,13 +1,17 @@
 /**
  * @file 呈现按主会话挂载的侧边对话面板。
  * @implementation 显示自动进入的侧聊、标签切换和紧凑的加载与错误提示。
- * @updated 2026-11-30T01:30+08:00
+ * @updated 2026-12-13T23:34:00-08:00
  */
 import { useRef } from 'react';
 import { MessagesSquare } from 'lucide-react';
 import { PanelLayoutButtons } from '@components/panel-layout-buttons';
 import { Button } from '@components/ui/button';
 import { Tabs, TabsContent } from '@components/ui/tabs';
+import {
+  isSideChatActionReady,
+  usePanelActionHandlers,
+} from '@/app/quick-actions/panel-action-runtime';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useSideChatEntry } from './hooks/use-side-chat-entry';
 import { SideChatTabBar } from './side-chat-tab-bar';
@@ -25,6 +29,18 @@ function SideChatPanelContent(props: SideChatPanelProps) {
   const { t } = useUiTranslation('chat');
   const { list, threads, tabs, selected, canCreate, create, start, retry } =
     useSideChatEntry(props);
+  const { run: runSideChatAction } = usePanelActionHandlers('atelier.side-chat', {
+    projectId: props.instance.target.projectId,
+    ready: isSideChatActionReady({
+      listPending: list.isPending,
+      createPending: create.isPending,
+    }),
+    handlers: {
+      new: () => {
+        if (canCreate && list.isSuccess) start();
+      },
+    },
+  });
 
   return (
     <section className="side-chat-panel" aria-label={t('sideChat.title')}>
@@ -49,7 +65,7 @@ function SideChatPanelContent(props: SideChatPanelProps) {
           canCreate={canCreate && list.isSuccess}
           onOpen={tabs.open}
           onClose={tabs.close}
-          onCreate={start}
+          onCreate={(empty) => (empty ? start(true) : runSideChatAction('new'))}
           historyRef={historyTrigger}
         />
         {create.isPending && (

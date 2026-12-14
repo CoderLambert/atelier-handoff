@@ -1,16 +1,68 @@
 /**
  * @file 统一面板工具栏动作运行时：将面板内按钮点击与来自快捷入口/LLM 的 Redux panelIntent 绑定到同一份执行器。
  * @implementation 提供纯函数 matchPanelActionIntent 校验面板与项目隔离及就绪态，并通过 usePanelActionHandlers 统一消费并确认 panelIntent，同时返回 run(action) 供工具栏按钮直接复用。
- * @updated 2026-12-11T06:40:00-08:00
+ * @updated 2026-12-13T23:33:00-08:00
  */
 import { useCallback, useEffect, useRef } from 'react';
-import type { ActionablePanelId, PanelActionMap } from '@shared/actions';
+import {
+  isValidPanelAction,
+  type ActionablePanelId,
+  type PanelActionMap,
+  type WorkbenchPanelId,
+} from '@shared/actions';
 import {
   actions,
   useOptionalWorkspace,
   useOptionalWorkspaceStore,
   type PendingPanelIntent,
+  type PendingPanelIntentPayload,
 } from '../store';
+
+export function isTerminalActionReady(options: {
+  busy: boolean;
+  capabilitiesPending: boolean;
+  supported: boolean;
+  listPending: boolean;
+}): boolean {
+  return (
+    !options.busy && !options.capabilitiesPending && !(options.supported && options.listPending)
+  );
+}
+
+export function isBrowserActionReady(options: {
+  hasBridge: boolean;
+  hasState: boolean;
+  pending: boolean;
+  transferring: boolean;
+}): boolean {
+  if (!options.hasBridge) return true;
+  return options.hasState && !options.pending && !options.transferring;
+}
+
+export function isScheduleActionReady(options: { loading: boolean }): boolean {
+  return !options.loading;
+}
+
+export function isSideChatActionReady(options: {
+  listPending: boolean;
+  createPending: boolean;
+}): boolean {
+  return !options.listPending && !options.createPending;
+}
+
+export function buildPanelIntentPayload(
+  panelId: WorkbenchPanelId,
+  action: string | undefined,
+  context: { projectId?: string; sessionId?: string },
+): PendingPanelIntentPayload | undefined {
+  if (!isValidPanelAction(panelId, action)) return undefined;
+  return {
+    panelId,
+    action,
+    projectId: context.projectId,
+    sessionId: context.sessionId,
+  } as PendingPanelIntentPayload;
+}
 
 export type PanelActionHandlerMap<P extends ActionablePanelId> = Partial<
   Record<PanelActionMap[P], () => void | Promise<void>>

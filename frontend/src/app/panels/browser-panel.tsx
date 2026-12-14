@@ -1,7 +1,7 @@
 /**
  * @file 将既有原生或 Web 浏览器视图接入面板。
  * @implementation 将桌面浏览器订阅与 Web 预览轮询隔离在浏览器面板边界内，避免高频状态变化波及工作区外壳；收起时保留既有槽位清理与预览停询约定。
- * @updated 2026-11-27T19:25:00+08:00
+ * @updated 2026-12-13T23:34:00-08:00
  */
 import type { ReactNode } from 'react';
 import { Globe } from 'lucide-react';
@@ -10,6 +10,7 @@ import { PanelLayoutButtons } from '@components/panel-layout-buttons';
 import { useUiTranslation } from '@/i18n';
 import type { PanelInstance, PanelViewProps, ProjectPanelTarget } from '@/panel-sdk';
 import { useBrowserPreview } from '@/use-query/browser/use-browser-preview';
+import { usePanelActionHandlers } from '../quick-actions/panel-action-runtime';
 import { DesktopBrowser, useDesktopBrowser } from '../browser/desktop-browser';
 
 export interface BrowserPanelProps extends PanelViewProps<
@@ -47,6 +48,14 @@ function WebBrowserPreviewPanel({
 }) {
   const { t } = useUiTranslation('workbench');
   const browser = useBrowserPreview(collapsed ? undefined : projectId, true);
+  usePanelActionHandlers('atelier.browser', {
+    projectId,
+    ready: true,
+    handlers: {
+      'new-tab': () => void browser.refetch(),
+      reload: () => void browser.refetch(),
+    },
+  });
   return (
     <>
       <header className="workspace-browser-heading">
