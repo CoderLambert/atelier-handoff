@@ -285,6 +285,109 @@ export const mcpTransportWireSchema: z.ZodType<McpTransport> = z.discriminatedUn
   }),
 ]);
 
+export const githubSkillVersionWireSchema: z.ZodType<GithubSkillVersion> = z.object({
+  commit: z.string(),
+  ref: z.string(),
+  path: z.string(),
+});
+
+export const discoveredToolSchema: z.ZodType<DiscoveredTool> = z.object({
+  name: z.string(),
+  description: z.string(),
+  inputSchema: z.record(z.string(), z.unknown()).optional(),
+});
+
+export const allowedMcpToolSchema: z.ZodType<AllowedMcpTool> = z.object({
+  name: z.string(),
+  access: z.enum(['read', 'approval']),
+});
+
+export const extensionOriginSchema: z.ZodType<ExtensionOrigin> = z.object({
+  location: z.string(),
+  key: z.string(),
+  revision: z.string(),
+  sha256: z.string().optional(),
+  upstreamVersion: z.string().optional(),
+  github: githubSkillVersionWireSchema.optional(),
+  packageDigest: z.string().optional(),
+  importedName: z.string().optional(),
+  importedDescription: z.string().optional(),
+});
+
+export const skillPackageSchema: z.ZodType<SkillPackage> = z.object({
+  digest: z.string(),
+  files: z.array(
+    z.object({
+      path: z.string(),
+      data: z.string(),
+      executable: z.boolean().optional(),
+    }),
+  ),
+});
+
+const extensionBaseFields = {
+  id: z.string(),
+  projectId: z.string(),
+  name: z.string(),
+  description: z.string(),
+  source: z.string(),
+  enabled: z.boolean(),
+  version: z.number(),
+  origin: extensionOriginSchema.optional(),
+  copiedFrom: z.object({ id: z.string(), version: z.number() }).optional(),
+};
+
+/**
+ * Structural wire schema for serialized Extension records returned by the server.
+ */
+export const extensionSchema: z.ZodType<Extension> = z.union([
+  z.object({
+    ...extensionBaseFields,
+    kind: z.enum(['command', 'skill']),
+    body: z.string(),
+    supported: z.boolean(),
+    compatibility: z.string().optional(),
+    userInvocable: z.boolean(),
+    modelInvocable: z.boolean().optional(),
+    autoInvoke: z.boolean().optional(),
+    package: skillPackageSchema.optional(),
+  }),
+  z.object({
+    ...extensionBaseFields,
+    kind: z.literal('mcp'),
+    provider: z.enum(['mcp', 'playwright-browser']).optional(),
+    browserOrigins: z.array(z.string()).optional(),
+    autoUseInChat: z.boolean().optional(),
+    shareAcrossProjects: z.boolean().optional(),
+    transport: mcpTransportWireSchema,
+    allowedTools: z.array(allowedMcpToolSchema),
+    tools: z.array(discoveredToolSchema),
+    status: z.enum(['connected', 'needs-auth', 'failed']).optional(),
+    statusMessage: z.string().optional(),
+  }),
+]);
+
+export const extensionsResponseSchema = z.object({
+  items: z.array(extensionSchema),
+});
+
+export const extensionItemResponseSchema = z.object({
+  item: extensionSchema,
+});
+
+export const publicImportExtensionResponseSchema = z.object({
+  item: extensionSchema,
+  changed: z.boolean(),
+});
+
+export const mcpTestResultSchema = z.object({
+  status: z.enum(['connected', 'needs-auth', 'failed']),
+  tools: z.array(discoveredToolSchema),
+  message: z.string().optional(),
+  statusMessage: z.string().optional(),
+  item: extensionSchema.optional(),
+});
+
 export const markdownExtensionInputSchema = z.object({
   ...sharedInputFields,
   kind: z.enum(['command', 'skill']),

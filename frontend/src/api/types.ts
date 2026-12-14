@@ -1,24 +1,26 @@
 /**
- * @file 定义前端工作台 API 的响应类型。
+ * @file 定义前端工作台 API 的响应类型与核心配置响应校验 Schema。
  * @implementation 组合共享领域记录，描述启动信息、含兼容性可选消息队列及子任务的会话快照和内置网关状态。
- * @updated 2026-12-02T23:57:00-06:00
+ * @updated 2026-12-14T06:00:00-08:00
  */
+import { z } from 'zod';
 import type { GitSessionWorkspace } from '@shared/git/git-workbench';
 import type { Subagent } from '@shared/run/subagents';
-import type {
-  AppConfig,
-  AgentSessionInfo,
-  Artifact,
-  Attachment,
-  Message,
-  Permission,
-  Project,
-  Run,
-  RunEvent,
-  Session,
-  SessionMessageQueue,
-  ToolCall,
-  WebSearchSecretProvider,
+import {
+  appConfigSchema,
+  type AppConfig,
+  type AgentSessionInfo,
+  type Artifact,
+  type Attachment,
+  type Message,
+  type Permission,
+  type Project,
+  type Run,
+  type RunEvent,
+  type Session,
+  type SessionMessageQueue,
+  type ToolCall,
+  type WebSearchSecretProvider,
 } from '@shared/types';
 
 export interface Page<T> {
@@ -51,6 +53,42 @@ export interface VoiceSttProviderEntry {
   name: string;
   protocol: string;
 }
+
+const providerEntrySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  protocol: z.string(),
+});
+
+export const configInfoSchema: z.ZodType<ConfigInfo> = z.object({
+  config: appConfigSchema,
+  ticketsNeedsAttentionCount: z.number().optional(),
+  capabilities: z.object({
+    commands: z.boolean(),
+    nativeExecution: z.boolean().optional(),
+  }),
+  connection: z.object({
+    available: z.boolean(),
+    message: z.string(),
+  }),
+  providerSecrets: z.record(z.string(), z.boolean()).optional(),
+  webSearchSecrets: z
+    .object({
+      tavily: z.boolean().optional(),
+      brave: z.boolean().optional(),
+    })
+    .optional(),
+  voiceSttSecret: z.boolean().optional(),
+  voiceSttProviders: z.array(providerEntrySchema).optional(),
+  hostedSearchProviders: z.array(providerEntrySchema).optional(),
+  managedGateway: z
+    .object({
+      configPath: z.string(),
+      accountPresent: z.boolean(),
+      externalGateway: z.string(),
+    })
+    .optional(),
+});
 
 export interface Bootstrap extends ConfigInfo {
   csrfToken: string;

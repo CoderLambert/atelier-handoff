@@ -199,3 +199,39 @@ export const voiceSttTestResultSchema = z.object({
   message: z.string().optional(),
 });
 export type VoiceSttTestResult = z.infer<typeof voiceSttTestResultSchema>;
+
+/**
+ * Structural wire schemas for stored/returned provider, search, and voice STT configs.
+ * Avoids enforcing form-submission URL/hostname/regex rules when reading persisted server configs.
+ */
+export const webSearchConfigWireSchema: z.ZodType<WebSearchConfig> = z.object({
+  provider: z.enum(webSearchProviders).default('auto'),
+  searxngUrl: z.string().optional(),
+  model: z.string().optional(),
+  hostedProviderId: z.string().optional(),
+  preferredDomains: z.array(z.string()).optional(),
+  blockedDomains: z.array(z.string()).optional(),
+});
+
+export const providerEndpointWireSchema: z.ZodType<ProviderEndpoint> = z.object({
+  id: z.string(),
+  name: z.string(),
+  enabled: z.boolean().default(true),
+  protocol: z.enum(providerProtocols),
+  baseUrl: z.string(),
+  authScheme: z.enum(providerAuthSchemes).default('bearer'),
+  apiKeyEnv: z.string().optional(),
+  discovery: z.enum(providerDiscoveryModes).default('openai-models'),
+  models: z.array(z.string()).optional(),
+  modelContextWindows: z.record(z.string(), z.number()).optional(),
+  fastModel: z.string().optional(),
+  subagentModel: z.string().optional(),
+});
+
+export const voiceSttConfigWireSchema: z.ZodType<VoiceSttConfig> = z.object({
+  protocol: z.enum(voiceSttProtocols).default('auto'),
+  providerId: z.string().optional(),
+  baseUrl: z.string().optional(),
+  model: z.string().optional(),
+  language: z.string().optional(),
+});

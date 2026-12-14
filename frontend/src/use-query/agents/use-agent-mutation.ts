@@ -1,11 +1,11 @@
 /**
  * @file 执行智能体的创建、保存、复制与归档变更操作。
  * @implementation 在提交前取消在途列表查询、乐观回写缓存条目并同步失效智能体和扩展目录。
- * @updated 2026-11-27T22:35:00+08:00
+ * @updated 2026-12-14T06:00:00-08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { AgentCard } from '@shared/types';
-import { apiLegacy } from '@/api/client';
+import { agentMutationResponseSchema, type AgentCard } from '@shared/types';
+import { api } from '@/api/client';
 import { extensionKeys } from '@/use-query/extensions/keys';
 import type { AgentOperation } from '@features/agents/agent-model';
 import { agentEndpoint, agentKeys } from './keys';
@@ -26,11 +26,12 @@ export function useAgentMutation(projectId: string) {
           : operation.action === 'save'
             ? { baseRevisionId: operation.baseRevisionId, config: operation.config }
             : { baseRevisionId: operation.baseRevisionId };
-      const result = await apiLegacy<{ agent: AgentCard }>(agentEndpoint(projectId, suffix), {
+      const result = await api(agentEndpoint(projectId, suffix), {
         method: operation.action === 'save' ? 'PATCH' : 'POST',
         body,
+        schema: agentMutationResponseSchema,
       });
-      if (!result?.agent?.id) throw new Error('操作响应缺少智能体信息，请刷新列表确认结果。');
+      if (!result.agent.id) throw new Error('操作响应缺少智能体信息，请刷新列表确认结果。');
       return result.agent;
     },
     onMutate: () => client.cancelQueries({ queryKey: agentKeys.list(projectId) }),

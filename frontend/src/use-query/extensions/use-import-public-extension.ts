@@ -1,12 +1,12 @@
 /**
  * @file 向指定范围安装或更新公开扩展。
  * @implementation 提交预览所选版本，更新对应目录缓存，并在结果为 Skill 时刷新相应会话 Skill 查询。
- * @updated 2026-11-30T02:49:00+08:00
+ * @updated 2026-12-14T06:00:00-08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiLegacy } from '@/api/client';
+import { api } from '@/api/client';
 import type { PublicImportInput } from '@shared/extensions/public-extensions';
-import type { Extension } from '@shared/types';
+import { publicImportExtensionResponseSchema, type Extension } from '@shared/types';
 import { extensionMutationScope, invalidateScopedSkillCatalogs } from './use-extension-mutation';
 import { endpoint, extensionKeys, type ExtensionScope } from './keys';
 
@@ -17,9 +17,10 @@ export function useImportPublicExtension(scope: ExtensionScope) {
     mutationKey: extensionKeys.mutations(scope),
     scope: extensionMutationScope(scope),
     mutationFn: (body: PublicImportInput) =>
-      apiLegacy<{ item: Extension; changed: boolean }>(endpoint(scope, 'public-import'), {
+      api(endpoint(scope, 'public-import'), {
         method: 'POST',
         body,
+        schema: publicImportExtensionResponseSchema,
       }),
     onMutate: async () => client.cancelQueries({ queryKey: list }),
     onSuccess: async ({ item }) => {

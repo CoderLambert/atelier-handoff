@@ -10,7 +10,14 @@ import {
   resolveModelProfile,
   type ReasoningEffort,
 } from './model-profiles.js';
-import type { ProviderEndpoint, VoiceSttConfig, WebSearchConfig } from './providers.js';
+import {
+  providerEndpointWireSchema,
+  voiceSttConfigWireSchema,
+  webSearchConfigWireSchema,
+  type ProviderEndpoint,
+  type VoiceSttConfig,
+  type WebSearchConfig,
+} from './providers.js';
 
 export {
   autoCompactWindowForProfile,
@@ -58,11 +65,14 @@ export {
   providerDiscoveryModes,
   providerEndpointIdSchema,
   providerEndpointSchema,
+  providerEndpointWireSchema,
   providerProtocols,
   webSearchConfigSchema,
+  webSearchConfigWireSchema,
   webSearchProviders,
   webSearchTestResultSchema,
   voiceSttConfigSchema,
+  voiceSttConfigWireSchema,
   voiceSttProtocols,
   voiceSttTestResultSchema,
   webSearchSecretProviders,
@@ -209,3 +219,19 @@ export interface AppConfig {
   maxTurns: number;
   timeoutMs: number;
 }
+
+export const appConfigSchema: z.ZodType<AppConfig> = z.object({
+  gateway: z.string(),
+  managedGateway: z.boolean().optional(),
+  managedGatewayRouteId: z.string().optional(),
+  shuntEnabled: z.boolean().optional(),
+  magpieEnabled: z.boolean().optional(),
+  providers: z.array(providerEndpointWireSchema).optional(),
+  webSearch: webSearchConfigWireSchema.optional(),
+  voiceStt: voiceSttConfigWireSchema.optional(),
+  model: z.string(),
+  effort: z.enum(reasoningEfforts).optional(),
+  limitExecution: z.boolean().optional(),
+  maxTurns: z.number(),
+  timeoutMs: z.number(),
+});

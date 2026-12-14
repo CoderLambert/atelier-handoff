@@ -1,11 +1,11 @@
 /**
  * @file 查询应用级 Skill、项目扩展和会话补全目录。
  * @implementation 按范围使用独立缓存键；项目补全目录由服务端返回，并提供加载状态、缓存读取和刷新。
- * @updated 2026-11-30T02:49:00+08:00
+ * @updated 2026-12-14T06:00:00-08:00
  */
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Extension } from '@shared/extensions/extensions';
-import { apiLegacy } from '@/api/client';
+import { extensionsResponseSchema, type Extension } from '@shared/extensions/extensions';
+import { api } from '@/api/client';
 import { endpoint, extensionKeys, extensionPickerKeys, type ExtensionScope } from './keys';
 import { invalidateExtensionPickers, pickerCatalogItems } from './picker-cache';
 
@@ -17,13 +17,10 @@ const scopedExtensionsQuery = (scope: ExtensionScope, picker = false) => {
     queryKey: projectPicker ? extensionPickerKeys.list(scope.projectId) : extensionKeys.list(scope),
     queryFn: async ({ signal }) => {
       const path = endpoint(scope);
-      const result = await apiLegacy<{ items: Extension[] }>(
-        projectPicker ? `${path}?scope=picker` : path,
-        {
-          signal,
-        },
-      );
-      if (!Array.isArray(result?.items)) throw new Error('扩展列表响应缺少 items。');
+      const result = await api(projectPicker ? `${path}?scope=picker` : path, {
+        signal,
+        schema: extensionsResponseSchema,
+      });
       return result.items;
     },
     staleTime: 30_000,

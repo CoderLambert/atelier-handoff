@@ -1,16 +1,27 @@
 /**
  * @file 提供应用级和项目扩展目录的修改与缓存同步。
  * @implementation 按范围串行修改并更新目录缓存；应用库修改取消并刷新会话 Skill 查询，项目修改刷新补全目录。
- * @updated 2026-11-30T02:49:00+08:00
+ * @updated 2026-12-14T06:00:00-08:00
  */
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { Extension } from '@shared/types';
-import { apiLegacy } from '@/api/client';
+import { z } from 'zod';
+import { extensionSchema, type Extension } from '@shared/types';
+import { api } from '@/api/client';
 import { invalidateSkillCatalogs, skillInheritanceKeys } from '@/use-query/skill-inheritance/keys';
 import { endpoint, extensionKeys, type ExtensionScope } from './keys';
 import { invalidateExtensionPickers } from './picker-cache';
 
 export type ItemResponse = { item?: Extension; extension?: Extension } | Extension | undefined;
+
+export const extensionMutationItemResponseSchema: z.ZodType<ItemResponse> = z
+  .union([
+    extensionSchema,
+    z.object({
+      item: extensionSchema.optional(),
+      extension: extensionSchema.optional(),
+    }),
+  ])
+  .optional();
 
 export function returnedItem(result: ItemResponse) {
   if (!result) return undefined;
@@ -37,15 +48,10 @@ export async function invalidateScopedSkillCatalogs(client: QueryClient, scope: 
   await client.invalidateQueries(filters);
 }
 
-// Cache updates are tied to the operation's scope even if the initiating dialog unmounts.
-export function useExtensionMutation<T = ItemResponse>(target: ExtensionScope | string) {
-  const client = useQueryClient();
-  return useMutation(extensionMutationOptions<T>(client, target));
-}
-
-export function extensionMutationOptions<T = ItemResponse>(
+function createExtensionMutationOptions<T>(
   client: QueryClient,
   target: ExtensionScope | string,
+  schema: z.ZodType<T>,
 ) {
   const scope: ExtensionScope =
     typeof target === 'string' ? { type: 'project', projectId: target } : target;
@@ -54,15 +60,17 @@ export function extensionMutationOptions<T = ItemResponse>(
     mutationKey: extensionKeys.mutations(scope),
     scope: extensionMutationScope(scope),
     mutationFn: (operation: ExtensionOperation) =>
-      apiLegacy<T>(endpoint(scope, operation.suffix), {
+      api(endpoint(scope, operation.suffix), {
         method: operation.method,
         body: operation.body,
+        schema,
       }),
     onMutate: async () => {
       await client.cancelQueries({ queryKey: list });
     },
     onSuccess: (result: T, operation: ExtensionOperation) => {
-      const item = returnedItem(result as ItemResponse);
+      const parsed = extensionMutationItemResponseSchema.safeParse(result);
+      const item = parsed.success ? returnedItem(parsed.data) : undefined;
       if (item)
         client.setQueryData<Extension[]>(list, (items) => {
           if (!items) return [item];
@@ -83,4 +91,39 @@ export function extensionMutationOptions<T = ItemResponse>(
           : invalidateExtensionPickers(client),
       ]),
   };
+}
+
+// Cache updates are tied to the operation's scope even if the initiating dialog unmounts.
+export function useExtensionMutation(
+  target: ExtensionScope | string,
+): ReturnType<typeof useMutation<ItemResponse, Error, ExtensionOperation>>;
+export function useExtensionMutation<T>(
+  target: ExtensionScope | string,
+  schema: z.ZodType<T>,
+): ReturnType<typeof useMutation<T, Error, ExtensionOperation>>;
+export function useExtensionMutation<T>(target: ExtensionScope | string, schema?: z.ZodType<T>) {
+  const client = useQueryClient();
+  if (schema) {
+    return useMutation(extensionMutationOptions(client, target, schema));
+  }
+  return useMutation(extensionMutationOptions(client, target));
+}
+
+export function extensionMutationOptions(
+  client: QueryClient,
+  target: ExtensionScope | string,
+): ReturnType<typeof createExtensionMutationOptions<ItemResponse>>;
+export function extensionMutationOptions<T>(
+  client: QueryClient,
+  target: ExtensionScope | string,
+  schema: z.ZodType<T>,
+): ReturnType<typeof createExtensionMutationOptions<T>>;
+export function extensionMutationOptions<T>(
+  client: QueryClient,
+  target: ExtensionScope | string,
+  schema?: z.ZodType<T>,
+) {
+  return schema
+    ? createExtensionMutationOptions(client, target, schema)
+    : createExtensionMutationOptions(client, target, extensionMutationItemResponseSchema);
 }

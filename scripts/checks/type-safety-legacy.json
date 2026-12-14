@@ -5,13 +5,8 @@
     "server/modules/runs/side-chat/discussion-sdk.ts": 3
   },
   "apiLegacy": {
-    "frontend/src/use-query/agents/use-agent-mutation.ts": 1,
-    "frontend/src/use-query/agents/use-agents.ts": 1,
     "frontend/src/use-query/agents/use-start-agent-session.ts": 1,
     "frontend/src/use-query/attachments/use-upload-attachment.ts": 1,
-    "frontend/src/use-query/extensions/use-extension-mutation.ts": 1,
-    "frontend/src/use-query/extensions/use-extensions.ts": 1,
-    "frontend/src/use-query/extensions/use-import-public-extension.ts": 1,
     "frontend/src/use-query/git/use-create-development-session.ts": 1,
     "frontend/src/use-query/projects/use-bind-project.ts": 1,
     "frontend/src/use-query/runs/use-retry-run.ts": 1,
@@ -26,9 +21,6 @@
     "frontend/src/use-query/sessions/use-session-snapshot.ts": 1,
     "frontend/src/use-query/sessions/use-start-plan.ts": 1,
     "frontend/src/use-query/sessions/use-update-session.ts": 1,
-    "frontend/src/use-query/settings/use-app-config.ts": 1,
-    "frontend/src/use-query/settings/use-gateway-login.ts": 1,
-    "frontend/src/use-query/settings/use-update-app-config.ts": 1,
     "frontend/src/use-query/side-chats/use-create-side-chat-worktree.ts": 1,
     "frontend/src/use-query/side-chats/use-promote-side-chat.ts": 1
   }
