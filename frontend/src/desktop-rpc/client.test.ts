@@ -1,9 +1,10 @@
 /**
  * @file 验证前端 Typed Desktop RPC 客户端、纯 Web 降级及通知域传输适配器。
  * @implementation 覆盖无宿主环境安全降级、DesktopRpcUnavailableError 抛出、新 RPC 优先调用及旧桥接兼容回退。
- * @updated 2026-12-03T22:12:00-06:00
+ * @updated 2026-12-14T00:02:00-08:00
  */
 import assert from 'node:assert/strict';
+import { subscribeDesktopBrowserState } from './browser';
 import { test } from 'node:test';
 import { defaultDesktopUiNotifications } from '@shared/desktop/ui-notifications';
 import type { DesktopRpcBridge } from '@shared/desktop-rpc/types';
@@ -407,6 +408,95 @@ test('Phase 4 typed event subscriptions validate payloads and degrade safely in 
       assert.equal(received.length, 1);
       unsub();
       assert.equal(unsubCalls, 1);
+    },
+  );
+});
+
+test('subscribeDesktopBrowserState prefers Typed RPC, falls back to legacy atelierDesktop, and degrades in Web mode', async () => {
+  await withWindow({}, () => {
+    const unsub = subscribeDesktopBrowserState(() => {
+      throw new Error('should not fire in Web mode');
+    });
+    unsub();
+  });
+
+  let legacySubscribed = 0;
+  await withWindow(
+    {
+      atelierDesktop: {
+        layout: () => undefined,
+        command: async () => undefined,
+        readDownload: async () => ({} as never),
+        subscribe: (cb) => {
+          legacySubscribed++;
+          cb({
+            projectId: '11111111-1111-4111-8111-111111111111',
+            tabs: [],
+            activeTabId: null,
+            agentTabId: null,
+            transferring: false,
+            url: 'https://example.com',
+            title: 'Example',
+            control: false,
+            busy: false,
+          });
+          return () => undefined;
+        },
+      },
+    },
+    () => {
+      const states: unknown[] = [];
+      const unsub = subscribeDesktopBrowserState((state) => states.push(state));
+      assert.equal(legacySubscribed, 1);
+      assert.equal(states.length, 1);
+      unsub();
+    },
+  );
+
+  let rpcHandler: ((payload: unknown) => void) | undefined;
+  let rpcEventName: string | undefined;
+  await withWindow(
+    {
+      atelierRpc: {
+        invoke: async () => undefined,
+        subscribe: (event, listener) => {
+          rpcEventName = event;
+          rpcHandler = listener;
+          return () => {
+            rpcHandler = undefined;
+          };
+        },
+      },
+      atelierDesktop: {
+        layout: () => undefined,
+        command: async () => undefined,
+        readDownload: async () => ({} as never),
+        subscribe: () => {
+          throw new Error('legacy subscribe should not be called when atelierRpc.subscribe exists');
+        },
+      },
+    },
+    () => {
+      const states: unknown[] = [];
+      const unsub = subscribeDesktopBrowserState((state) => states.push(state));
+      assert.equal(rpcEventName, 'browser.state');
+      assert.ok(rpcHandler);
+      rpcHandler({ invalid: true });
+      assert.equal(states.length, 0);
+      rpcHandler({
+            projectId: '11111111-1111-4111-8111-111111111111',
+            tabs: [],
+            activeTabId: null,
+            agentTabId: null,
+            transferring: false,
+            url: 'https://example.com',
+            title: 'Example',
+            control: false,
+            busy: false,
+          });
+      assert.equal(states.length, 1);
+      unsub();
+      assert.equal(rpcHandler, undefined);
     },
   );
 });

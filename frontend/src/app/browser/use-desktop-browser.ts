@@ -1,10 +1,11 @@
 /**
  * @file 封装桌面浏览器的状态订阅与统一面板动作绑定。
- * @implementation 管理原生浏览器状态订阅并接入 Command-First 面板动作处理器，保持 desktop-browser.tsx 聚焦于视图与工具栏编排。
- * @updated 2026-12-13T23:36:00-08:00
+ * @implementation 管理原生浏览器状态订阅（优先走 Typed RPC 事件订阅）并接入 Command-First 面板动作处理器，保持 desktop-browser.tsx 聚焦于视图与工具栏编排。
+ * @updated 2026-12-14T00:01:00-08:00
  */
 import { useEffect, useState } from 'react';
 import type { DesktopBrowserState } from '@shared/desktop/browser';
+import { subscribeDesktopBrowserState } from '@/desktop-rpc/browser';
 import {
   isBrowserActionReady,
   usePanelActionHandlers,
@@ -15,7 +16,7 @@ export function useDesktopBrowser(projectId: string | undefined) {
   useEffect(() => {
     const bridge = window.atelierDesktop;
     if (!bridge || !projectId) return;
-    const cleanup = bridge.subscribe((current) => {
+    const cleanup = subscribeDesktopBrowserState((current) => {
       if (current.projectId === projectId) setState(current);
     });
     void bridge.command(projectId, 'state').catch(() => {});

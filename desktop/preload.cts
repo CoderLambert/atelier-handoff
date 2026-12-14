@@ -1,12 +1,11 @@
 /**
  * @file 向渲染进程提供受限的桌面能力桥接。
- * @implementation 暴露统一声明式 Typed RPC 与事件订阅桥（atelierRpc），并保留原生浏览器槽位（atelierDesktop）与快捷键（atelierShortcuts）专用桥接。
- * @updated 2026-12-03T22:48:00-06:00
+ * @implementation 暴露统一声明式 Typed RPC 与事件订阅桥（atelierRpc），并复用同一事件订阅实现为原生浏览器槽位（atelierDesktop）与快捷键（atelierShortcuts）提供向后兼容委托。
+ * @updated 2026-12-14T00:01:00-08:00
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import {
   desktopShortcutChannels,
-  desktopShortcutCommandSchema,
   desktopShortcutRegistrationSchema,
   desktopShortcutUpdateResultSchema,
   type DesktopShortcutsBridge,
@@ -17,10 +16,23 @@ import {
   desktopBrowserDownloadPreviewSchema,
   desktopBrowserLayoutSchema,
   desktopBrowserReadDownloadSchema,
-  desktopBrowserStateSchema,
   type DesktopBrowserBridge,
 } from '../shared/desktop/browser.js';
 import { createDesktopRpcBridge } from '../shared/desktop-rpc/bridge.js';
+
+const rpcBridge = createDesktopRpcBridge(
+  (channel, input) => ipcRenderer.invoke(channel, input),
+  (channel, listener) => {
+    const wrapped = (_event: IpcRendererEvent, payload: unknown) => listener(payload);
+    ipcRenderer.on(channel, wrapped);
+    return () => ipcRenderer.removeListener(channel, wrapped);
+  },
+);
+
+const subscribeRpcEvent = rpcBridge.subscribe;
+if (!subscribeRpcEvent) {
+  throw new Error('Desktop RPC event subscription bridge failed to initialize.');
+}
 
 const bridge: DesktopBrowserBridge = {
   layout(projectId, bounds) {
@@ -51,15 +63,7 @@ const bridge: DesktopBrowserBridge = {
     return desktopBrowserDownloadPreviewSchema.parse(response);
   },
   subscribe(callback) {
-    if (typeof callback !== 'function') throw new TypeError('浏览器状态订阅需要回调函数。');
-    const listener = (_event: IpcRendererEvent, value: unknown) => {
-      const state = desktopBrowserStateSchema.safeParse(value);
-      if (state.success) callback(state.data);
-    };
-    ipcRenderer.on(desktopBrowserChannels.state, listener);
-    return () => {
-      ipcRenderer.removeListener(desktopBrowserChannels.state, listener);
-    };
+    return subscribeRpcEvent('browser.state', callback as (payload: unknown) => void);
   },
 };
 
@@ -72,27 +76,10 @@ const shortcuts: DesktopShortcutsBridge = {
     desktopShortcutUpdateResultSchema.parse(response);
   },
   onCommand(callback) {
-    if (typeof callback !== 'function')
-      throw new TypeError('A shortcut command callback is required.');
-    const listener = (_event: IpcRendererEvent, value: unknown) => {
-      const command = desktopShortcutCommandSchema.safeParse(value);
-      if (command.success) callback(command.data);
-    };
-    ipcRenderer.on(desktopShortcutChannels.command, listener);
-    return () => ipcRenderer.removeListener(desktopShortcutChannels.command, listener);
+    return subscribeRpcEvent('shortcuts.command', callback as (payload: unknown) => void);
   },
 };
 
 contextBridge.exposeInMainWorld('atelierShortcuts', shortcuts);
 
-contextBridge.exposeInMainWorld(
-  'atelierRpc',
-  createDesktopRpcBridge(
-    (channel, input) => ipcRenderer.invoke(channel, input),
-    (channel, listener) => {
-      const wrapped = (_event: IpcRendererEvent, payload: unknown) => listener(payload);
-      ipcRenderer.on(channel, wrapped);
-      return () => ipcRenderer.removeListener(channel, wrapped);
-    },
-  ),
-);
+contextBridge.exposeInMainWorld('atelierRpc', rpcBridge);
