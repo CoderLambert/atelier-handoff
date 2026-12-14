@@ -73,7 +73,7 @@ export const configInfoSchema: z.ZodType<ConfigInfo> = z.looseObject({
   }),
   providerSecrets: z.record(z.string(), z.boolean()).optional(),
   webSearchSecrets: z
-    .object({
+    .looseObject({
       tavily: z.boolean().optional(),
       brave: z.boolean().optional(),
     })

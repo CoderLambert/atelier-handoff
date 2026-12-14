@@ -204,7 +204,7 @@ export type VoiceSttTestResult = z.infer<typeof voiceSttTestResultSchema>;
  * Structural wire schemas for stored/returned provider, search, and voice STT configs.
  * Avoids enforcing form-submission URL/hostname/regex rules when reading persisted server configs.
  */
-export const webSearchConfigWireSchema: z.ZodType<WebSearchConfig> = z.object({
+export const webSearchConfigWireSchema: z.ZodType<WebSearchConfig> = z.looseObject({
   provider: z.enum(webSearchProviders).default('auto'),
   searxngUrl: z.string().optional(),
   model: z.string().optional(),
@@ -213,7 +213,7 @@ export const webSearchConfigWireSchema: z.ZodType<WebSearchConfig> = z.object({
   blockedDomains: z.array(z.string()).optional(),
 });
 
-export const providerEndpointWireSchema: z.ZodType<ProviderEndpoint> = z.object({
+export const providerEndpointWireSchema: z.ZodType<ProviderEndpoint> = z.looseObject({
   id: z.string(),
   name: z.string(),
   enabled: z.boolean().default(true),
@@ -228,7 +228,7 @@ export const providerEndpointWireSchema: z.ZodType<ProviderEndpoint> = z.object(
   subagentModel: z.string().optional(),
 });
 
-export const voiceSttConfigWireSchema: z.ZodType<VoiceSttConfig> = z.object({
+export const voiceSttConfigWireSchema: z.ZodType<VoiceSttConfig> = z.looseObject({
   protocol: z.enum(voiceSttProtocols).default('auto'),
   providerId: z.string().optional(),
   baseUrl: z.string().optional(),

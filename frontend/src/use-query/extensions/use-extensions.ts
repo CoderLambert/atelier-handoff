@@ -1,9 +1,10 @@
 /**
  * @file 查询应用级 Skill、项目扩展和会话补全目录。
  * @implementation 按范围使用独立缓存键；项目补全目录由服务端返回，并提供加载状态、缓存读取和刷新。
- * @updated 2026-12-14T06:00:00-08:00
+ * @updated 2026-12-14T06:42:00-08:00
  */
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
 import { extensionsResponseSchema, type Extension } from '@shared/extensions/extensions';
 import { api } from '@/api/client';
 import { endpoint, extensionKeys, extensionPickerKeys, type ExtensionScope } from './keys';
@@ -17,11 +18,16 @@ const scopedExtensionsQuery = (scope: ExtensionScope, picker = false) => {
     queryKey: projectPicker ? extensionPickerKeys.list(scope.projectId) : extensionKeys.list(scope),
     queryFn: async ({ signal }) => {
       const path = endpoint(scope);
-      const result = await api(projectPicker ? `${path}?scope=picker` : path, {
-        signal,
-        schema: extensionsResponseSchema,
-      });
-      return result.items;
+      try {
+        const result = await api(projectPicker ? `${path}?scope=picker` : path, {
+          signal,
+          schema: extensionsResponseSchema,
+        });
+        return result.items;
+      } catch (cause) {
+        if (cause instanceof z.ZodError) throw new Error('扩展列表响应缺少 items。');
+        throw cause;
+      }
     },
     staleTime: 30_000,
     enabled: scope.type === 'global' || Boolean(scope.projectId),
