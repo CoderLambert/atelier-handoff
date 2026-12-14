@@ -1,11 +1,12 @@
 /**
  * @file 提供运行停止请求及其待处理状态。
  * @implementation 按运行和会话识别待处理请求；收到停止中回执后更新仍活跃的会话快照，请求结束后刷新相关缓存。
- * @updated 2026-11-27T14:21:24+08:00
+ * @updated 2026-12-14T06:05:00-08:00
  */
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { activeStatuses, type Run } from '@shared/types';
-import { apiLegacy } from '@/api/client';
+import { runResponseSchema } from '@/api/schemas';
+import { api } from '@/api/client';
 import type { Snapshot } from '@/api/types';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import { runKeys } from './keys';
@@ -35,9 +36,10 @@ export function useStopRun() {
   return useMutation({
     mutationKey: stopMutationKey,
     mutationFn: (run: StopTarget) =>
-      apiLegacy<{ run: Run }>(`/api/runs/${encodeURIComponent(run.id)}/stop`, {
+      api(`/api/runs/${encodeURIComponent(run.id)}/stop`, {
         method: 'POST',
         body: {},
+        schema: runResponseSchema,
       }),
     retry: false,
     onSuccess: async ({ run }, target) => {

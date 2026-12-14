@@ -15,6 +15,12 @@ import {
 } from '@shared/types';
 import { extensionMutationItemResponseSchema } from '@/use-query/extensions/use-extension-mutation';
 import { configInfoSchema } from './types';
+import {
+  attachmentResponseSchema,
+  projectResponseSchema,
+  runResponseSchema,
+  runsPageSchema,
+} from './schemas';
 
 test('extension response schemas accept skill/mcp items, DELETE ok payloads, and non-absolute stdio commands', () => {
   const mcpItem = {
@@ -150,4 +156,106 @@ test('configInfoSchema accepts persisted gateway, provider, search, and voice ST
   assert.equal(parsed.config.providers?.[0]?.discovery, 'openai-models');
   assert.equal(parsed.managedGateway?.accountPresent, true);
   assert.equal(configInfoSchema.safeParse({ config: {} }).success, false);
+});
+
+test('Run, Project, and Attachment response schemas accept full and legacy payloads', () => {
+  const run = {
+    id: 'run-1',
+    sessionId: 'sess-1',
+    projectId: 'proj-1',
+    prompt: 'Fix the failing test',
+    status: 'completed' as const,
+    mode: 'edit' as const,
+    executor: 'project-v1' as const,
+    approvalMode: 'auto_edits' as const,
+    createdAt: '2026-12-14T06:00:00Z',
+    startedAt: '2026-12-14T06:00:01Z',
+    endedAt: '2026-12-14T06:01:00Z',
+    reason: null,
+    error: null,
+    retryOf: null,
+    contextPaths: ['src/app.ts'],
+    attachmentIds: ['att-1'],
+    plan: [{ id: 'step-1', content: 'Run tests', status: 'completed' as const }],
+    usage: {
+      model: 'claude-sonnet-4-5',
+      inputTokens: 1200,
+      outputTokens: 300,
+      cacheReadTokens: 800,
+      cacheCreationTokens: 0,
+      sdkEstimateUsd: 0.01,
+      costEstimateUsd: null,
+      pricingBasis: 'unknown' as const,
+      complete: true,
+    },
+    runScope: { kind: 'workspace' as const, projectId: 'proj-1', worktreeId: null },
+    livePlan: {
+      phase: 'ended' as const,
+      revisions: [
+        {
+          revision: 'legacy-non-uuid-rev',
+          title: 'Plan v1',
+          state: 'approved' as const,
+          createdAt: '2026-12-14 06:00:00',
+        },
+      ],
+    },
+    transcript: {
+      version: 1 as const,
+      notices: [
+        {
+          order: 1,
+          at: '2026-12-14T06:00:02Z',
+          kind: 'api_retry' as const,
+          attempt: 1,
+          maxRetries: 3,
+        },
+      ],
+    },
+    advisor: {
+      id: 'adv-1',
+      name: 'Architect',
+      mode: 'advisory' as const,
+      hash: 'abc123',
+      members: [{ id: 'm1', name: 'Security' }],
+    },
+    scheduleMeta: {
+      taskId: 'sched-1',
+      taskName: 'Nightly Check',
+      triggerKind: 'scheduled' as const,
+      scheduledFor: '2026-12-14 00:00:00',
+    },
+    config: {
+      gateway: 'http://127.0.0.1:8787',
+      model: 'claude-sonnet-4-5',
+      maxTurns: 20,
+      timeoutMs: 120000,
+    },
+  };
+
+  assert.equal(runResponseSchema.parse({ run }).run.id, 'run-1');
+  assert.equal(runsPageSchema.parse({ items: [run], total: 1, nextOffset: null }).total, 1);
+  assert.equal(runResponseSchema.safeParse({ run: { id: 'broken' } }).success, false);
+
+  const project = {
+    id: 'proj-1',
+    name: 'atelier-handoff',
+    path: '/workspace/atelier-handoff',
+    branch: 'feat/chat-json-render',
+    available: true,
+    createdAt: '2026-12-01T00:00:00Z',
+    desktopBrowser: { enabled: true, revision: 'r1' },
+  };
+  assert.equal(projectResponseSchema.parse({ project }).project.name, 'atelier-handoff');
+
+  const attachment = {
+    id: 'att-1',
+    sessionId: 'sess-1',
+    name: 'spec.pdf',
+    mime: 'application/pdf',
+    size: 4096,
+    status: 'ready' as const,
+    createdAt: '2026-12-14T06:00:00Z',
+  };
+  assert.equal(attachmentResponseSchema.parse({ attachment }).attachment.size, 4096);
 });

@@ -159,6 +159,19 @@ export interface RunAdvisorSnapshot {
   members?: RunAdvisorMemberSnapshot[];
 }
 
+export const runAdvisorMemberSnapshotSchema: z.ZodType<RunAdvisorMemberSnapshot> = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+
+export const runAdvisorSnapshotSchema: z.ZodType<RunAdvisorSnapshot> = z.object({
+  id: z.string(),
+  name: z.string(),
+  mode: advisorModeSchema,
+  hash: z.string(),
+  members: z.array(runAdvisorMemberSnapshotSchema).optional(),
+});
+
 export function isCompositeAdvisor(advisor: Pick<AdvisorFrontmatter, 'members'>): boolean {
   return Boolean(advisor.members && advisor.members.length >= 2);
 }

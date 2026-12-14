@@ -1,13 +1,14 @@
 /**
  * @file 校验并上传会话附件。
  * @implementation 文档原件直接上传 File；图片和文本保留 JSON、大小和 UTF-8 校验，串行写入后刷新所属会话。
- * @updated 2026-11-21T00:00:00+08:00
+ * @updated 2026-12-14T06:05:00-08:00
  */
 import { getTranslator } from '@/i18n';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { attachmentImageMime, maxImageAttachmentBytes, type Attachment } from '@shared/types';
 import { documentAttachmentMime } from '@shared/sessions/document-attachments';
-import { apiLegacy } from '@/api/client';
+import { api } from '@/api/client';
+import { attachmentResponseSchema } from '@/api/schemas';
 import { attachmentKeys } from './keys';
 
 export class AttachmentValidationError extends Error {
@@ -65,11 +66,15 @@ export async function uploadAttachment(
   imageInputAllowed = true,
 ): Promise<Attachment> {
   const document = documentAttachmentMime(file.name);
-  const result = await apiLegacy<{ attachment: Attachment }>(
+  const result = await api(
     `/api/sessions/${encodeURIComponent(sessionId)}/attachments${document ? `?name=${encodeURIComponent(file.name)}` : ''}`,
     document
-      ? { method: 'POST', rawBody: file }
-      : { method: 'POST', body: await legacyAttachmentBody(file, imageInputAllowed) },
+      ? { method: 'POST', rawBody: file, schema: attachmentResponseSchema }
+      : {
+          method: 'POST',
+          body: await legacyAttachmentBody(file, imageInputAllowed),
+          schema: attachmentResponseSchema,
+        },
   );
   return result.attachment;
 }

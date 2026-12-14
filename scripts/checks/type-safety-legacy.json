@@ -6,12 +6,7 @@
   },
   "apiLegacy": {
     "frontend/src/use-query/agents/use-start-agent-session.ts": 1,
-    "frontend/src/use-query/attachments/use-upload-attachment.ts": 1,
     "frontend/src/use-query/git/use-create-development-session.ts": 1,
-    "frontend/src/use-query/projects/use-bind-project.ts": 1,
-    "frontend/src/use-query/runs/use-retry-run.ts": 1,
-    "frontend/src/use-query/runs/use-runs.ts": 1,
-    "frontend/src/use-query/runs/use-stop-run.ts": 1,
     "frontend/src/use-query/sessions/use-compact-session.ts": 1,
     "frontend/src/use-query/sessions/use-create-session.ts": 1,
     "frontend/src/use-query/sessions/use-decide-plan.ts": 1,

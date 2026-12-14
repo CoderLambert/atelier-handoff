@@ -128,6 +128,15 @@ export interface UsedExtension {
   tools?: string[];
 }
 
+export const usedExtensionSchema: z.ZodType<UsedExtension> = z.object({
+  id: z.string(),
+  kind: z.enum(['command', 'skill', 'mcp']),
+  name: z.string(),
+  version: z.number(),
+  source: z.enum(['atelier', 'workspace', 'host']).optional(),
+  tools: z.array(z.string()).optional(),
+});
+
 export function retainedSkillSelections(
   extensions: UsedExtension[] | undefined,
 ): ExtensionSelection[] {
