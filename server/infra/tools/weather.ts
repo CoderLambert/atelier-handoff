@@ -58,19 +58,33 @@ export async function lookupWeather(location: string, signal: AbortSignal) {
       text += decoder.decode(value, { stream: true });
     }
     const data = weatherData.parse(JSON.parse(text + decoder.decode()));
-    const area = data.nearest_area[0]!;
-    const current = data.current_condition[0]!;
+    const area = data.nearest_area[0];
+    const current = data.current_condition[0];
+    const areaName = area?.areaName[0]?.value;
+    const region = area?.region[0]?.value;
+    const country = area?.country[0]?.value;
+    const condition = current?.weatherDesc[0]?.value;
+    if (
+      !area ||
+      !current ||
+      areaName === undefined ||
+      region === undefined ||
+      country === undefined ||
+      condition === undefined
+    ) {
+      throw new Error('Incomplete weather payload');
+    }
     return {
       source: 'wttr.in',
       requestedLocation: query,
-      matchedLocation: [area.areaName[0]!.value, area.region[0]!.value, area.country[0]!.value],
+      matchedLocation: [areaName, region, country],
       current: {
         temperatureC: current.temp_C,
         feelsLikeC: current.FeelsLikeC,
         humidityPercent: current.humidity,
         windKph: current.windspeedKmph,
         observationTimeUtc: current.observation_time,
-        condition: current.weatherDesc[0]!.value,
+        condition,
       },
       forecast: data.weather.slice(0, 3).map((day) => ({
         date: day.date,

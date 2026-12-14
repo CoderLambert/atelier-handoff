@@ -119,9 +119,10 @@ export function isPrivateOrReservedIp(rawIp: string): boolean {
       const tail = ip.slice('::ffff:'.length);
       if (isIP(tail) === 4) return isBlockedIpv4(tail);
       const hexParts = tail.split(':');
-      if (hexParts.length === 2) {
-        const hi = parseInt(hexParts[0]!, 16);
-        const lo = parseInt(hexParts[1]!, 16);
+      const [hiHex, loHex] = hexParts;
+      if (hexParts.length === 2 && hiHex !== undefined && loHex !== undefined) {
+        const hi = parseInt(hiHex, 16);
+        const lo = parseInt(loHex, 16);
         if (!Number.isNaN(hi) && !Number.isNaN(lo)) {
           const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
           return isBlockedIpv4(ipv4);
@@ -290,7 +291,7 @@ export function extractReadableHtml(html: string): {
 }
 
 function normalizeContentType(rawHeader: string | null): string {
-  return (rawHeader ?? 'text/plain').split(';')[0]!.trim().toLowerCase() || 'text/plain';
+  return ((rawHeader ?? 'text/plain').split(';')[0] ?? '').trim().toLowerCase() || 'text/plain';
 }
 
 function currentLocalDateString(now = new Date()): string {

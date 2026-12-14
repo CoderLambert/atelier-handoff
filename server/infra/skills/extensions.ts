@@ -43,7 +43,7 @@ const extensionInput = extensionInputSchema;
 
 function packagedReference(reference: string, files: ReadonlySet<string>): boolean {
   try {
-    const decoded = decodeURIComponent(reference.split(/[?#]/, 1)[0]!);
+    const decoded = decodeURIComponent(reference.split(/[?#]/, 1)[0] ?? '');
     const relative = decoded.replace(/^\$\{CLAUDE_SKILL_DIR\}(?:\/|$)/, '');
     if (!relative) return true;
     if (/[\\:\u0000-\u001f\u007f]/.test(relative) || posix.isAbsolute(relative)) return false;
@@ -67,9 +67,10 @@ export function inspectMarkdown(
   const frontmatter = normalized.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
   let metadata: Record<string, unknown> = {};
   let compatibility: string | undefined;
-  if (frontmatter) {
+  const frontmatterYaml = frontmatter?.[1];
+  if (frontmatterYaml !== undefined) {
     try {
-      const document = parseDocument(frontmatter[1]!, { uniqueKeys: true });
+      const document = parseDocument(frontmatterYaml, { uniqueKeys: true });
       if (document.errors.length) throw document.errors[0];
       const parsed: unknown = document.toJS({ maxAliasCount: 0 });
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
@@ -85,7 +86,8 @@ export function inspectMarkdown(
   if (skillPackage) {
     const files = new Set(skillPackage.files.map((file) => file.path));
     for (const link of text.matchAll(/\]\(\s*(?:<([^>]+)>|([^\s)]+))/g)) {
-      const reference = link[1] ?? link[2]!;
+      const reference = link[1] ?? link[2];
+      if (!reference) continue;
       if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(reference) && !/^file:/i.test(reference)) continue;
       if (!packagedReference(reference, files)) unsupportedReference = true;
     }

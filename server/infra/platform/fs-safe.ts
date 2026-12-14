@@ -115,8 +115,9 @@ export async function renameWithRetry(
       await rename(source, target);
       return;
     } catch (error) {
-      if (!isWindowsLockError(error) || attempt >= delays.length) throw error;
-      await delay(delays[attempt]!);
+      const waitMs = delays[attempt];
+      if (!isWindowsLockError(error) || waitMs === undefined) throw error;
+      await delay(waitMs);
     }
   }
 }
@@ -142,8 +143,9 @@ export async function rmWithRetry(
       await rm(target, rmOptions);
       return;
     } catch (error) {
-      if (!isWindowsLockError(error) || attempt >= delays.length) throw error;
-      await delay(delays[attempt]!);
+      const waitMs = delays[attempt];
+      if (!isWindowsLockError(error) || waitMs === undefined) throw error;
+      await delay(waitMs);
     }
   }
 }
@@ -166,8 +168,9 @@ export async function rmdirWithRetry(
       await rmdir(target);
       return;
     } catch (error) {
-      if (!isWindowsLockError(error) || attempt >= delays.length) throw error;
-      await delay(delays[attempt]!);
+      const waitMs = delays[attempt];
+      if (!isWindowsLockError(error) || waitMs === undefined) throw error;
+      await delay(waitMs);
     }
   }
 }

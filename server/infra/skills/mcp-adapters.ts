@@ -30,7 +30,7 @@ function stripJsonCommentsAndTrailingCommas(raw: string): string {
   let i = 0;
 
   while (i < raw.length) {
-    const ch = raw[i]!;
+    const ch = raw.charAt(i);
     const next = raw[i + 1];
 
     if (inString) {
@@ -84,7 +84,7 @@ function stripTomlComment(line: string): string {
   let quote: string | null = null;
   let escaped = false;
   for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i]!;
+    const ch = line.charAt(i);
     if (quote) {
       if (escaped) escaped = false;
       else if (ch === '\\' && quote === '"') escaped = true;
@@ -165,10 +165,12 @@ function parseCodexMcpToml(raw: string): Record<string, Record<string, unknown>>
 
     const headerMatch = /^\[mcp_servers\.([^.\]]+)(?:\.(env|headers))?\]$/.exec(line);
     if (headerMatch) {
-      currentName = unquoteTomlString(headerMatch[1]!);
+      const rawServerName = headerMatch[1];
+      if (!rawServerName) continue;
+      currentName = unquoteTomlString(rawServerName);
       subSection = (headerMatch[2] as 'env' | 'headers' | undefined) ?? null;
-      servers[currentName] ??= {};
-      if (subSection) servers[currentName]![subSection] ??= {};
+      const serverRecord = (servers[currentName] ??= {});
+      if (subSection) serverRecord[subSection] ??= {};
       continue;
     }
 
@@ -183,7 +185,7 @@ function parseCodexMcpToml(raw: string): Record<string, Record<string, unknown>>
     if (eq <= 0) continue;
     const key = unquoteTomlString(line.slice(0, eq));
     const rawVal = line.slice(eq + 1).trim();
-    const target = servers[currentName]!;
+    const target = (servers[currentName] ??= {});
 
     if (subSection) {
       const bucket = (target[subSection] as Record<string, string>) ?? {};

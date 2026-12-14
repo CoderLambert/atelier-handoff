@@ -166,9 +166,11 @@ function parseFrontmatterBlock(raw: string): {
   const meta: Record<string, string> = {};
   for (const line of (match[1] ?? '').split('\n')) {
     const kv = line.match(/^([a-zA-Z0-9_-]+)\s*:\s*(.+)$/);
-    if (!kv) continue;
-    const key = kv[1]!.toLowerCase();
-    const value = kv[2]!.trim().replace(/^["']|["']$/g, '');
+    const rawKey = kv?.[1];
+    const rawVal = kv?.[2];
+    if (!rawKey || rawVal === undefined) continue;
+    const key = rawKey.toLowerCase();
+    const value = rawVal.trim().replace(/^["']|["']$/g, '');
     if (value) meta[key] = value;
   }
   return { meta, body: (match[2] ?? '').trim() };

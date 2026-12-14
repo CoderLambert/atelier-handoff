@@ -153,8 +153,8 @@ async function downloadPackage(
 
 export function normalizeSkillHubMarkdown(body: string): string {
   const header = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(body);
-  if (!header) return body;
-  const yaml = header[1]!;
+  const yaml = header?.[1];
+  if (!header || yaml === undefined) return body;
   let document = parseDocument(yaml, { uniqueKeys: true });
   const repairable =
     document.errors.length > 0 &&
@@ -178,11 +178,13 @@ export function normalizeSkillHubMarkdown(body: string): string {
     const descriptionLines = new Set<number>();
     const repaired = yaml.split(/\r?\n/).map((line, index) => {
       const match = /^(description(?:_[a-zA-Z-]+)?:[ \t]+)"(.*)"[ \t]*$/.exec(line);
-      if (!match) return line;
-      const value = match[2]!.replace(/\\.|"/g, (token) => (token === '"' ? '\\"' : token));
-      if (value === match[2]) return line;
+      const prefix = match?.[1];
+      const rawValue = match?.[2];
+      if (prefix === undefined || rawValue === undefined) return line;
+      const value = rawValue.replace(/\\.|"/g, (token) => (token === '"' ? '\\"' : token));
+      if (value === rawValue) return line;
       descriptionLines.add(index + 1);
-      return `${match[1]}"${value}"`;
+      return `${prefix}"${value}"`;
     });
     if (document.errors.every((error) => descriptionLines.has(error.linePos?.[0]?.line ?? 0))) {
       document = parseDocument(repaired.join('\n'), { uniqueKeys: true });
@@ -252,7 +254,7 @@ export async function previewSkillHub(
       location: `skillhub:${name}`,
       key: name,
       name:
-        slug!
+        slug
           .toLowerCase()
           .replace(/^[^a-z0-9]+/, '')
           .slice(0, 64) || 'extension',
