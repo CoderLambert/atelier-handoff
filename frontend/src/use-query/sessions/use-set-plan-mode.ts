@@ -5,10 +5,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import {
-  sessionPlanModeSchema,
-  type PlanModeInput,
-} from '@shared/sessions/session-commands';
+import { sessionPlanModeSchema, type PlanModeInput } from '@shared/sessions/session-commands';
 import { api } from '@/api/client';
 import { sessionKeys } from './keys';
 

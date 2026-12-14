@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { validateExtensionInput } from '../shared/extensions/extensions.js';
+import { mcpParseResponseSchema } from '#shared/extensions/mcp-adapters.js';
 import {
   discoverExternalClientMcps,
   normalizeExternalMcpText,
@@ -188,4 +189,23 @@ env = { SCOPES = "read,write", TOKEN = "abc" }
       (err as { code?: string; status?: number }).code === 'INVALID_INPUT' &&
       (err as { status?: number }).status === 400,
   );
+});
+
+test('mcpParseResponseSchema accepts invalid candidates with warnings for UI review', () => {
+  const items = normalizeExternalMcpText(
+    JSON.stringify({
+      mcpServers: {
+        unresolved: { command: 'npx', args: ['-y', 'demo-mcp'] },
+        insecure: { url: 'http://example.com/mcp' },
+      },
+    }),
+    { resolveCommand: () => null },
+  );
+  assert.equal(items.length, 2);
+  assert.equal(items[0]?.valid, false);
+  assert.equal(items[1]?.valid, false);
+  const parsed = mcpParseResponseSchema.parse({ items });
+  assert.equal(parsed.items.length, 2);
+  assert.equal(parsed.items[0]?.valid, false);
+  assert.equal(parsed.items[1]?.valid, false);
 });

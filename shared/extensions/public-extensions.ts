@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import {
   githubSkillVersionSchema,
-  mcpTransportSchema,
+  mcpTransportWireSchema,
   type GithubSkillVersion,
   type McpTransport,
 } from './extensions.js';
@@ -71,7 +71,7 @@ export const publicEntrySchema: z.ZodType<PublicEntry> = z.object({
     })
     .optional(),
   body: z.string().optional(),
-  transport: mcpTransportSchema.optional(),
+  transport: mcpTransportWireSchema.optional(),
   issue: z.string().optional(),
   compatibility: z.string().optional(),
 });

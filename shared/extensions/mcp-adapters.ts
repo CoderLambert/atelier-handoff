@@ -4,7 +4,7 @@
  * @updated 2026-12-08T03:55:00-06:00
  */
 import { z } from 'zod';
-import { mcpTransportSchema, type McpTransport } from './extensions.js';
+import { mcpTransportWireSchema, type McpTransport } from './extensions.js';
 
 export type McpAdapterSource =
   | 'paste'
@@ -82,7 +82,7 @@ export const mcpAdapterCandidateSchema: z.ZodType<McpAdapterCandidate> = z.objec
   description: z.string(),
   enabled: z.boolean(),
   source: mcpAdapterSourceSchema,
-  transport: mcpTransportSchema,
+  transport: mcpTransportWireSchema,
   valid: z.boolean(),
   warnings: z.array(z.string()),
 });

@@ -35,7 +35,9 @@ export function useComposerAdvisor({
   const [pendingTrust, setPendingTrust] = useState<AdvisorCatalogItem | null>(null);
   const scope = workspaceFree ? ({ workspaceFree: true } as const) : ({ projectId } as const);
   const catalogQuery = useAdvisorCatalog(scope, !archived && !boundAgent);
-  const catalogItems = Array.isArray(catalogQuery.data?.items) ? catalogQuery.data.items : undefined;
+  const catalogItems = Array.isArray(catalogQuery.data?.items)
+    ? catalogQuery.data.items
+    : undefined;
   const selected =
     !boundAgent && advisorId ? catalogItems?.find((item) => item.id === advisorId) : undefined;
   const nativeConflict = isAdvisorNativeConflict(selected, mode);

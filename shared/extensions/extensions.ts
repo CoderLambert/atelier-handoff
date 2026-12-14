@@ -256,6 +256,35 @@ export const mcpTransportSchema = z.union([
   mcpStdioTransportSchema,
 ]);
 
+/**
+ * Structural wire schema for MCP transport responses (discovery/parse/preview).
+ * Unlike `mcpTransportSchema` (which enforces submission rules such as absolute command paths
+ * and HTTPS/local HTTP restrictions), this preserves `valid: false` candidates and warnings
+ * returned by the server for user review and editing.
+ */
+export const mcpTransportWireSchema: z.ZodType<McpTransport> = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('http'),
+    url: z.string(),
+    tokenEnv: z.string().optional(),
+    headers: z.record(z.string(), z.string()).optional(),
+  }),
+  z.object({
+    type: z.literal('sse'),
+    url: z.string(),
+    tokenEnv: z.string().optional(),
+    headers: z.record(z.string(), z.string()).optional(),
+  }),
+  z.object({
+    type: z.literal('stdio'),
+    command: z.string(),
+    args: z.array(z.string()),
+    envNames: z.array(z.string()),
+    env: z.record(z.string(), z.string()).optional(),
+    keepAlive: z.boolean().optional(),
+  }),
+]);
+
 export const markdownExtensionInputSchema = z.object({
   ...sharedInputFields,
   kind: z.enum(['command', 'skill']),

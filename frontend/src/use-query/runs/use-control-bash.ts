@@ -25,10 +25,11 @@ function controlBashOptions(
   return mutationOptions({
     mutationKey: [...runKeys.bash(tool.runId), tool.id],
     mutationFn: (body: BashControl) =>
-      api(
-        `/api/runs/${encodeURIComponent(tool.runId)}/tools/${encodeURIComponent(tool.id)}/bash`,
-        { method: 'POST', body, schema: controlBashResponseSchema },
-      ),
+      api(`/api/runs/${encodeURIComponent(tool.runId)}/tools/${encodeURIComponent(tool.id)}/bash`, {
+        method: 'POST',
+        body,
+        schema: controlBashResponseSchema,
+      }),
     retry: false,
     onSettled: async () => {
       await Promise.all([

@@ -21,10 +21,7 @@ export interface ErrnoLike {
 /** Narrow an unknown thrown value to an object carrying a string `code` (e.g. Node errno errors). */
 export function isErrnoException(error: unknown): error is ErrnoLike {
   return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'string'
+    typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
   );
 }
 

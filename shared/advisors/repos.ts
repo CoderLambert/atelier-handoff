@@ -134,24 +134,26 @@ export interface GithubAdvisorPreviewResponse {
   };
 }
 
-export const githubAdvisorPreviewResponseSchema: z.ZodType<GithubAdvisorPreviewResponse> = z.object({
-  rawUrl: z.string(),
-  markdown: z.string(),
-  estimatedTokens: z.number(),
-  frontmatter: z.object({
-    id: z.string(),
-    name: z.string(),
-    domain: z.string(),
-    mode: advisorModeSchema,
-    summary: z.string(),
-    triggers: z.array(z.string()),
-  }),
-  sections: z.object({
-    mission: z.string(),
-    criticalRules: z.array(z.string()),
-    checklist: z.array(z.string()),
-  }),
-});
+export const githubAdvisorPreviewResponseSchema: z.ZodType<GithubAdvisorPreviewResponse> = z.object(
+  {
+    rawUrl: z.string(),
+    markdown: z.string(),
+    estimatedTokens: z.number(),
+    frontmatter: z.object({
+      id: z.string(),
+      name: z.string(),
+      domain: z.string(),
+      mode: advisorModeSchema,
+      summary: z.string(),
+      triggers: z.array(z.string()),
+    }),
+    sections: z.object({
+      mission: z.string(),
+      criticalRules: z.array(z.string()),
+      checklist: z.array(z.string()),
+    }),
+  },
+);
 
 export const advisorImportInputSchema = z.strictObject({
   markdown: z.string().trim().min(10).max(120_000),
