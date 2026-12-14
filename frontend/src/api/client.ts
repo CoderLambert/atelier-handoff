@@ -120,15 +120,3 @@ export async function api<Result>(
     return read(nextToken);
   }
 }
-
-/**
- * Legacy typed read without response validation. Keep new calls on `api(path,
- * { schema })`; every remaining call site is tracked in the response-boundary
- * legacy allowlist until its aggregate contract has a schema.
- */
-export async function apiLegacy<T = unknown>(
-  path: string,
-  options: RequestOptions = {},
-): Promise<T> {
-  return (await api(path, options)) as T;
-}
