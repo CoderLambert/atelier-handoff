@@ -344,7 +344,9 @@ test('Phase 3 frontend adapters (git, channels, browserExtensions) route RPC and
     async () => {
       const git = resolveDesktopGitBridge();
       assert.ok(git);
-      assert.equal((await git.getStatus('/repo')).currentBranch, 'main');
+      const status = await git.getStatus('/repo');
+      assert.ok(status);
+      assert.equal(status.currentBranch, 'main');
 
       const channels = resolveDesktopChannelsBridge();
       assert.ok(channels);
@@ -426,7 +428,7 @@ test('subscribeDesktopBrowserState prefers Typed RPC, falls back to legacy ateli
       atelierDesktop: {
         layout: () => undefined,
         command: async () => undefined,
-        readDownload: async () => ({} as never),
+        readDownload: async () => ({}) as never,
         subscribe: (cb) => {
           legacySubscribed++;
           cb({
@@ -470,7 +472,7 @@ test('subscribeDesktopBrowserState prefers Typed RPC, falls back to legacy ateli
       atelierDesktop: {
         layout: () => undefined,
         command: async () => undefined,
-        readDownload: async () => ({} as never),
+        readDownload: async () => ({}) as never,
         subscribe: () => {
           throw new Error('legacy subscribe should not be called when atelierRpc.subscribe exists');
         },
@@ -484,16 +486,16 @@ test('subscribeDesktopBrowserState prefers Typed RPC, falls back to legacy ateli
       rpcHandler({ invalid: true });
       assert.equal(states.length, 0);
       rpcHandler({
-            projectId: '11111111-1111-4111-8111-111111111111',
-            tabs: [],
-            activeTabId: null,
-            agentTabId: null,
-            transferring: false,
-            url: 'https://example.com',
-            title: 'Example',
-            control: false,
-            busy: false,
-          });
+        projectId: '11111111-1111-4111-8111-111111111111',
+        tabs: [],
+        activeTabId: null,
+        agentTabId: null,
+        transferring: false,
+        url: 'https://example.com',
+        title: 'Example',
+        control: false,
+        busy: false,
+      });
       assert.equal(states.length, 1);
       unsub();
       assert.equal(rpcHandler, undefined);

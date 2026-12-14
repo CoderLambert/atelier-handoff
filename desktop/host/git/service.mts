@@ -1,11 +1,11 @@
 /**
  * @file 聚合导出主进程 Git 领域服务的各业务子模块。
  * @implementation 将执行底座、状态查询、分支管理、合并引擎与提交贮藏统一暴露给 IPC 与测试层。
- * @updated 2026-12-03T23:39:00-06:00
+ * @updated 2026-12-14T17:30:00+08:00
  */
 export type { GitExecResult } from './types.mjs';
 export { execGit } from './exec.mjs';
-export { getGitCommitStats, getGitRepoStatus } from './status.mjs';
+export { getGitCommitStats, getGitRepoStatus, NotAGitRepositoryError } from './status.mjs';
 export {
   gitCheckoutBranch,
   gitCreateBranch,

@@ -1,7 +1,7 @@
 /**
  * @file 定义桌面端 Git 操作的共享 IPC 契约、类型与校验 Schema。
- * @implementation 声明 Git IPC 通道和校验结构。分支合并支持双向目标校验，并返回冲突、脏工作树等结构化结果。
- * @updated 2026-12-02T01:25:00+08:00
+ * @implementation 声明 Git IPC 通道和校验结构。分支合并支持双向目标校验，并返回冲突、脏工作树等结构化结果；状态查询对非仓库目录返回 null。
+ * @updated 2026-12-14T17:30:00+08:00
  */
 import { z } from 'zod';
 
@@ -164,7 +164,7 @@ export const gitResetModeSchema = z.enum(['soft', 'mixed', 'hard']);
 export type GitResetMode = z.infer<typeof gitResetModeSchema>;
 
 export interface DesktopGitBridge {
-  getStatus(cwd: string): Promise<GitRepoStatus>;
+  getStatus(cwd: string): Promise<GitRepoStatus | null>;
   getCommitStats(cwd: string, hash: string): Promise<GitCommitStats>;
   fetch(cwd: string, options?: GitFetchOptions): Promise<GitOpResult>;
   pull(cwd: string, options?: GitPullOptions): Promise<GitOpResult>;

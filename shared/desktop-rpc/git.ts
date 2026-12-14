@@ -1,7 +1,7 @@
 /**
  * @file 声明桌面端 Git 操作域（23 条通道）的 Typed RPC 契约。
- * @implementation 复用 shared/desktop-git.ts 既有通道与返回结构，为所有入参补齐严格 Zod schema，彻底消除主进程手写参数解析与类型断言。
- * @updated 2026-12-11T08:43:00-08:00
+ * @implementation 复用 shared/desktop-git.ts 既有通道与返回结构，为所有入参补齐严格 Zod schema，彻底消除主进程手写参数解析与类型断言；git.status 对非仓库目录返回 null。
+ * @updated 2026-12-14T17:30:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -99,7 +99,7 @@ export const gitRpcContract = {
   'git.status': defineRpcProcedure({
     channel: desktopGitChannels.status,
     input: gitCwdSchema,
-    output: gitRepoStatusSchema,
+    output: gitRepoStatusSchema.nullable(),
   }),
   'git.commitStats': defineRpcProcedure({
     channel: desktopGitChannels.commitStats,

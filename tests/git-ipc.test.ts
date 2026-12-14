@@ -1,7 +1,7 @@
 /**
  * @file 测试桌面端 Git 执行服务及基础操作。
- * @implementation 使用真实临时仓库验证 Git 操作，覆盖引用碰撞、双向分支合并、跨工作树合并、无变更、目标变更和冲突恢复。
- * @updated 2026-12-02T01:27:00+08:00
+ * @implementation 使用真实临时仓库验证 Git 操作，覆盖引用碰撞、双向分支合并、跨工作树合并、无变更、目标变更、冲突恢复与非仓库目录的类型化错误。
+ * @updated 2026-12-14T17:30:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -13,6 +13,7 @@ import { gitMergeRequestSchema } from '../shared/desktop/git.js';
 import {
   getGitCommitStats,
   getGitRepoStatus,
+  NotAGitRepositoryError,
   gitAbortOp,
   gitAmendCommit,
   gitCheckoutBranch,
@@ -377,6 +378,8 @@ describe('桌面端 Git 基础 IPC 能力', () => {
           await getGitRepoStatus(tempDir);
         },
         (error: Error) => {
+          // IPC 层据此类型错误把非仓库目录归一为 null，而非抛出处理器异常。
+          assert.ok(error instanceof NotAGitRepositoryError);
           assert.ok(
             error.message.includes('git') || error.message.includes('Not a git repository'),
           );

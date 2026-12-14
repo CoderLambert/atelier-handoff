@@ -1,17 +1,28 @@
 /**
  * @file 提供主进程 Git 仓库状态检测与提交统计查询服务。
- * @implementation 解析分支状态、ahead/behind 计数、进行中操作标记与指定提交的变更统计。
- * @updated 2026-12-03T23:39:00-06:00
+ * @implementation 解析分支状态、ahead/behind 计数、进行中操作标记与指定提交的变更统计；非仓库目录抛 NotAGitRepositoryError 供 IPC 层归一为 null。
+ * @updated 2026-12-14T17:30:00+08:00
  */
 import { existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { GitCommitStats, GitRepoStatus, RepoState } from '#shared/desktop/git.js';
 import { execGit } from './exec.mjs';
 
+/**
+ * cwd 不在任何 Git 工作树内（或目录不可用）时抛出。
+ * 这是打开普通文件夹时的预期情况，IPC 层据此返回 null，而非按处理器异常打印堆栈。
+ */
+export class NotAGitRepositoryError extends Error {
+  constructor(message = 'Not a git repository.') {
+    super(message);
+    this.name = 'NotAGitRepositoryError';
+  }
+}
+
 export async function getGitRepoStatus(cwd: string): Promise<GitRepoStatus> {
   const dirRes = await execGit(cwd, ['rev-parse', '--git-dir']);
   if (!dirRes.success) {
-    throw new Error(dirRes.stderr.trim() || 'Not a git repository.');
+    throw new NotAGitRepositoryError(dirRes.stderr.trim() || 'Not a git repository.');
   }
   const rawGitDir = dirRes.stdout.trim();
   const gitDir = isAbsolute(rawGitDir) ? rawGitDir : join(cwd, rawGitDir);

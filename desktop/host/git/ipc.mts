@@ -1,13 +1,14 @@
 /**
  * @file 绑定桌面端 Git 操作的声明式 Typed RPC 路由（23 条通道）。
- * @implementation 复用统一 RPC 绑定器与 gitRpcContract 全量 Zod 校验，替代手写 parseCwd 与类型断言，返回对称清理函数。
- * @updated 2026-12-03T22:31:00-06:00
+ * @implementation 复用统一 RPC 绑定器与 gitRpcContract 全量 Zod 校验，替代手写 parseCwd 与类型断言，返回对称清理函数；非仓库目录的状态查询归一为 null。
+ * @updated 2026-12-14T17:30:00+08:00
  */
 import type { BrowserWindow } from 'electron';
 import { gitRpcContract } from '#shared/desktop-rpc/git.js';
 import {
   getGitCommitStats,
   getGitRepoStatus,
+  NotAGitRepositoryError,
   gitAbortOp,
   gitAmendCommit,
   gitCheckoutBranch,
@@ -45,7 +46,15 @@ export function bindDesktopGit(
     getConnection,
     isStopping,
     handlers: {
-      'git.status': ({ cwd }) => getGitRepoStatus(cwd),
+      'git.status': async ({ cwd }) => {
+        try {
+          return await getGitRepoStatus(cwd);
+        } catch (err) {
+          // 打开非 Git 目录是常规情况：返回 null 让前端走非仓库空态，避免主进程打印处理器异常。
+          if (err instanceof NotAGitRepositoryError) return null;
+          throw err;
+        }
+      },
       'git.commitStats': ({ cwd, hash }) => getGitCommitStats(cwd, hash),
       'git.fetch': ({ cwd, remote, prune }) => gitFetch(cwd, { remote, prune }),
       'git.pull': ({ cwd, rebase, autoStash }) => gitPull(cwd, { rebase, autoStash }),
