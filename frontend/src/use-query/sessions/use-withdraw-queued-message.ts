@@ -10,7 +10,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiLegacy } from '@/api/client';
+import { api } from '@/api/client';
 import { sessionKeys } from './keys';
 
 export interface WithdrawQueuedMessageInput {
@@ -21,11 +21,9 @@ const resultSchema = z.object({ ok: z.literal(true) });
 export type WithdrawQueuedMessageResult = z.infer<typeof resultSchema>;
 
 export async function withdrawQueuedMessage({ sessionId, itemId }: WithdrawQueuedMessageInput) {
-  return resultSchema.parse(
-    await apiLegacy<unknown>(
-      `/api/sessions/${encodeURIComponent(sessionId)}/message-queue/${encodeURIComponent(itemId)}`,
-      { method: 'DELETE' },
-    ),
+  return api(
+    `/api/sessions/${encodeURIComponent(sessionId)}/message-queue/${encodeURIComponent(itemId)}`,
+    { method: 'DELETE', schema: resultSchema },
   );
 }
 

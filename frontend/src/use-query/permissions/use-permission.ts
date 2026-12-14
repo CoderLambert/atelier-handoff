@@ -6,7 +6,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import type { Permission } from '@shared/types';
-import { ApiError, apiLegacy } from '@/api/client';
+import { ApiError, api } from '@/api/client';
 import { permissionKeys, type PermissionIdentity } from './keys';
 
 export const permissionSchema = z.object({
@@ -31,6 +31,8 @@ export const permissionSchema = z.object({
   decisionSource: z.enum(['automatic', 'telegram']).optional(),
 }) satisfies z.ZodType<Permission>;
 
+export const permissionResponseSchema = z.object({ permission: permissionSchema });
+
 export const permissionQuery = (identity: PermissionIdentity) =>
   queryOptions({
     queryKey: permissionKeys.detail(identity),
@@ -38,13 +40,10 @@ export const permissionQuery = (identity: PermissionIdentity) =>
     staleTime: 0,
     gcTime: 0,
     queryFn: async ({ signal }) => {
-      const result = z
-        .object({ permission: permissionSchema })
-        .parse(
-          await apiLegacy<unknown>(`/api/permissions/${encodeURIComponent(identity.id)}`, {
-            signal,
-          }),
-        );
+      const result = await api(`/api/permissions/${encodeURIComponent(identity.id)}`, {
+        signal,
+        schema: permissionResponseSchema,
+      });
       if (result.permission.id !== identity.id)
         throw new ApiError('PERMISSION_RESPONSE_MISMATCH', 502, 'PERMISSION_RESPONSE_MISMATCH');
       return result.permission;

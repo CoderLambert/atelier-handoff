@@ -10,7 +10,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiLegacy } from '@/api/client';
+import { api } from '@/api/client';
 import { sessionKeys } from './keys';
 
 export interface InsertQueuedMessageInput {
@@ -29,11 +29,9 @@ export async function insertQueuedMessage({
   runId,
   mode,
 }: InsertQueuedMessageInput) {
-  return resultSchema.parse(
-    await apiLegacy<unknown>(
-      `/api/sessions/${encodeURIComponent(sessionId)}/message-queue/${encodeURIComponent(itemId)}/insert`,
-      { method: 'POST', body: { runId, mode } },
-    ),
+  return api(
+    `/api/sessions/${encodeURIComponent(sessionId)}/message-queue/${encodeURIComponent(itemId)}/insert`,
+    { method: 'POST', body: { runId, mode }, schema: resultSchema },
   );
 }
 

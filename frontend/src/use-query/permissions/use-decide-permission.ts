@@ -4,11 +4,10 @@
  * @updated 2026-11-20T11:51:19+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { z } from 'zod';
 import type { Permission } from '@shared/types';
-import { ApiError, apiLegacy } from '@/api/client';
+import { ApiError, api } from '@/api/client';
 import { permissionKeys } from './keys';
-import { permissionSchema } from './use-permission';
+import { permissionResponseSchema } from './use-permission';
 
 type PermissionDecision = Pick<Permission, 'id' | 'version' | 'sessionId' | 'runId'> & {
   decision: 'allow' | 'deny';
@@ -20,12 +19,11 @@ export function useDecidePermission() {
     mutationKey: permissionKeys.decide,
     retry: false,
     mutationFn: async ({ id, version, decision }: PermissionDecision) => {
-      const result = z.object({ permission: permissionSchema }).parse(
-        await apiLegacy<unknown>(`/api/permissions/${encodeURIComponent(id)}/decision`, {
-          method: 'POST',
-          body: { decision, version },
-        }),
-      );
+      const result = await api(`/api/permissions/${encodeURIComponent(id)}/decision`, {
+        method: 'POST',
+        body: { decision, version },
+        schema: permissionResponseSchema,
+      });
       if (result.permission.id !== id)
         throw new ApiError('PERMISSION_RESPONSE_MISMATCH', 502, 'PERMISSION_RESPONSE_MISMATCH');
       return result.permission;

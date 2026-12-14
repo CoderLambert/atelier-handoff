@@ -365,10 +365,15 @@ export function parseStreamingRenderUiInput(
     specCandidate.state = rawSpec.state;
   }
 
+  const validatedSpec = atelierUiCatalog.zodSchema().safeParse(specCandidate);
+  if (!validatedSpec.success) {
+    return title || summary ? { title, summary, elementCount: 0, hasMorePending: true } : undefined;
+  }
+
   return {
     title,
     summary,
-    spec: specCandidate as unknown as AtelierUiSpec,
+    spec: validatedSpec.data,
     elementCount,
     hasMorePending: true,
   };

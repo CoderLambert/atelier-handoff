@@ -37,8 +37,7 @@
   },
   "doubleAssertions": {
     "desktop/channels/telegram/callback-codec.mts": 1,
-    "server/modules/runs/side-chat/discussion-sdk.ts": 3,
-    "shared/ui-catalog/streaming.ts": 1
+    "server/modules/runs/side-chat/discussion-sdk.ts": 3
   },
   "apiLegacy": {
     "frontend/src/use-query/advisors/use-advisor-catalog.ts": 1,
@@ -50,8 +49,6 @@
     "frontend/src/use-query/agents/use-github-agent-search.ts": 1,
     "frontend/src/use-query/agents/use-preview-github-agent.ts": 1,
     "frontend/src/use-query/agents/use-start-agent-session.ts": 1,
-    "frontend/src/use-query/attachments/use-attachment-content.ts": 1,
-    "frontend/src/use-query/attachments/use-attachment-document-preview.ts": 1,
     "frontend/src/use-query/attachments/use-upload-attachment.ts": 1,
     "frontend/src/use-query/browser/use-browser-preview.ts": 1,
     "frontend/src/use-query/browser/use-desktop-browser-access.ts": 1,
@@ -65,30 +62,23 @@
     "frontend/src/use-query/extensions/use-public-extension-preview.ts": 1,
     "frontend/src/use-query/extensions/use-skillhub-search.ts": 1,
     "frontend/src/use-query/git/use-create-development-session.ts": 1,
-    "frontend/src/use-query/permissions/use-decide-permission.ts": 1,
     "frontend/src/use-query/permissions/use-permission-diff.ts": 1,
-    "frontend/src/use-query/permissions/use-permission.ts": 1,
     "frontend/src/use-query/projects/use-bind-project.ts": 1,
     "frontend/src/use-query/projects/use-pick-project-directory.ts": 1,
     "frontend/src/use-query/runs/use-control-bash.ts": 1,
     "frontend/src/use-query/runs/use-retry-run.ts": 1,
     "frontend/src/use-query/runs/use-runs.ts": 1,
     "frontend/src/use-query/runs/use-stop-run.ts": 1,
-    "frontend/src/use-query/runs/use-stop-subagent.ts": 1,
     "frontend/src/use-query/sessions/use-compact-session.ts": 1,
     "frontend/src/use-query/sessions/use-create-session.ts": 1,
     "frontend/src/use-query/sessions/use-decide-plan.ts": 1,
     "frontend/src/use-query/sessions/use-fork-session.ts": 1,
-    "frontend/src/use-query/sessions/use-insert-queued-message.ts": 1,
-    "frontend/src/use-query/sessions/use-plan-revision.ts": 1,
     "frontend/src/use-query/sessions/use-restore-worktree.ts": 1,
-    "frontend/src/use-query/sessions/use-resume-message-queue.ts": 1,
     "frontend/src/use-query/sessions/use-send-session-message.ts": 1,
     "frontend/src/use-query/sessions/use-session-snapshot.ts": 1,
     "frontend/src/use-query/sessions/use-set-plan-mode.ts": 1,
     "frontend/src/use-query/sessions/use-start-plan.ts": 1,
     "frontend/src/use-query/sessions/use-update-session.ts": 1,
-    "frontend/src/use-query/sessions/use-withdraw-queued-message.ts": 1,
     "frontend/src/use-query/settings/use-app-config.ts": 1,
     "frontend/src/use-query/settings/use-gateway-login.ts": 1,
     "frontend/src/use-query/settings/use-gateway-models.ts": 1,
@@ -97,7 +87,6 @@
     "frontend/src/use-query/settings/use-update-app-config.ts": 1,
     "frontend/src/use-query/settings/use-update-task-planning.ts": 1,
     "frontend/src/use-query/side-chats/use-create-side-chat-worktree.ts": 1,
-    "frontend/src/use-query/side-chats/use-promote-side-chat.ts": 1,
-    "frontend/src/use-query/tools/use-tool-output.ts": 1
+    "frontend/src/use-query/side-chats/use-promote-side-chat.ts": 1
   }
 }
