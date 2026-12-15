@@ -1,10 +1,11 @@
 /**
  * @file 组合 Git 分支侧栏、提交筛选工具栏、提交历史列表与差异详情。
  * @implementation 协调分支选择、提交列表右键菜单、新建分支与 Reset/Revert/Cherry-pick 对话框。
- * @updated 2026-11-27T21:55:00+08:00
+ * @updated 2026-12-14T22:22:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, GitBranch as BranchIcon, RotateCcw } from 'lucide-react';
+import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
 import { useGitHistory } from '@/use-query/git/use-git-history';
 import type { GitBranch, GitCommit, GitOverview, GitWorktree } from '@shared/git/git-workbench';
@@ -164,6 +165,32 @@ export function GitHistoryView({
     selectCommit(undefined);
   }, []);
 
+  const compactBranchValue = branch ? `${branch.kind}:${branch.name}` : '__head__';
+  const compactBranchOptions = useMemo(
+    () => [
+      {
+        value: '__head__',
+        label: tree.branch ? `${t('branch.head')} (${tree.branch})` : t('branch.head'),
+      },
+      ...overview.branches.map((item) => ({
+        value: `${item.kind}:${item.name}`,
+        label: item.kind === 'remote' ? `${item.name} (${t('branch.remote')})` : item.name,
+      })),
+    ],
+    [overview.branches, t, tree.branch],
+  );
+  const handleCompactBranchChange = useCallback(
+    (value: string) => {
+      if (value === '__head__') {
+        handleSelectHead();
+        return;
+      }
+      const matched = overview.branches.find((item) => `${item.kind}:${item.name}` === value);
+      if (matched) handleSelectBranch(matched);
+    },
+    [handleSelectBranch, handleSelectHead, overview.branches],
+  );
+
   const handleSelectCommit = useCallback(
     (oid: string) => {
       const item = visibleCommits.find((entry) => entry.oid === oid);
@@ -255,6 +282,17 @@ export function GitHistoryView({
 
       {/* 2. 右侧提交历史区 */}
       <div className="git-history">
+        <div className="git-compact-branch-bar">
+          <BranchIcon className="git-branch-icon" aria-hidden="true" />
+          <OptionsSelect
+            size="sm"
+            className="min-w-0 flex-1"
+            aria-label={t('history.selectBranch')}
+            value={compactBranchValue}
+            options={compactBranchOptions}
+            onValueChange={handleCompactBranchChange}
+          />
+        </div>
         <GitCommitToolbar
           currentBranchName={branch?.name ?? t('branch.head')}
           totalCount={totalCount}

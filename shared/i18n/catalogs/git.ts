@@ -1,7 +1,7 @@
 /**
  * @file 提供 Git 看板与开发会话的中英文词条。
  * @implementation 统一工作树状态、文件分组、快速提交前置提示、错误和用户确认文案。
- * @updated 2026-12-03T21:17:00+08:00
+ * @updated 2026-12-14T22:22:00-08:00
  */
 export const git = {
   title: ['Git', 'Git'],
@@ -43,6 +43,12 @@ export const git = {
   ],
   'workspace.bound': ['已绑定的 Git 项目', 'Bound Git projects'],
   'workspace.current': ['当前仓库', 'Current repository'],
+  'workspace.crossProjectNotice': [
+    '当前查看其他项目（活跃会话：{{current}}）',
+    'Viewing another project (active session: {{current}})',
+  ],
+  'workspace.returnToCurrentProject': ['回到当前项目', 'Return to current project'],
+  'history.selectBranch': ['选择分支', 'Select branch'],
   'workspace.path': ['Git 检出根目录', 'Git checkout root'],
   'workspace.browse': ['选择目录…', 'Browse folders…'],
   'workspace.picking': ['等待选择目录…', 'Waiting for folder selection…'],

@@ -1,7 +1,7 @@
 /**
  * @file 定义项目工单看板与工作区切换栏的双语界面文案。
  * @implementation 覆盖最左侧切换栏、五列看板、新建工单弹窗与详情抽屉动作的中英文词条。
- * @updated 2026-12-07T08:02:00-06:00
+ * @updated 2026-12-14T22:25:00-08:00
  */
 export const tickets = {
   'rail.ariaLabel': ['工作区切换', 'Workspace switcher'],
@@ -15,6 +15,8 @@ export const tickets = {
   'board.canceled': ['已取消 ({{count}})', 'Canceled ({{count}})'],
   'board.newTicket': ['新建工单', 'New Ticket'],
   'board.emptyColumn': ['暂无「{{label}}」工单', 'No {{label}} tickets'],
+  'board.collapseDone': ['收起「已完成」列', 'Collapse Done column'],
+  'board.expandDone': ['展开「已完成」列（{{count}}）', 'Expand Done column ({{count}})'],
   'board.loading': ['正在加载项目工单…', 'Loading project tickets…'],
   'board.openWorktreeSettings': ['去设置修改目录', 'Change directory in Settings'],
   'board.loadFailed': ['加载工单失败', 'Failed to load tickets'],
@@ -32,6 +34,7 @@ export const tickets = {
   'attention.permission': ['待工具审批', 'Approval Required'],
   'attention.error': ['运行中断', 'Run Failed'],
   'card.worktree': ['独立 Worktree', 'Linked Worktree'],
+  'card.worktreeShort': ['WT', 'WT'],
   'card.inPlace': ['主目录分支', 'In-place Branch'],
   'card.worktreeCleaned': ['Worktree 已回收', 'Worktree Reclaimed'],
   'card.dragHint': ['拖拽流转', 'Drag to move'],

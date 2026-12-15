@@ -1,7 +1,7 @@
 /**
  * @file 实现项目工单 5 列看板、筛选、拖拽流转、快捷键与弹窗编排。
  * @implementation 支持按项目/关键词/待介入筛选、卡片跨列拖拽（拦截待审批防绕过）、单行快捷动作与新建/已取消弹窗。
- * @updated 2026-12-07T08:02:00-06:00
+ * @updated 2026-12-14T22:25:00-08:00
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
@@ -24,7 +24,7 @@ import { useCreateTicket } from '@/use-query/tickets/use-create-ticket';
 import { useTicketAction, type TicketActionName } from '@/use-query/tickets/use-ticket-action';
 import { useTickets } from '@/use-query/tickets/use-tickets';
 import { CreateTicketDialog } from './create-ticket-dialog';
-import { TicketCard } from './ticket-card';
+import { TicketColumn } from './ticket-column';
 import { TicketDrawer } from './ticket-drawer';
 import './tickets.css';
 
@@ -68,6 +68,7 @@ export default function TicketsWorkspace({
   const [canceledOpen, setCanceledOpen] = useState(false);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [openFixOnSelect, setOpenFixOnSelect] = useState(false);
+  const [doneCollapsed, setDoneCollapsed] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<TicketStatus | null>(null);
   const [notice, setNotice] = useState<{ text: string; isOverlap?: boolean } | null>(null);
@@ -181,10 +182,7 @@ export default function TicketsWorkspace({
     event.dataTransfer.setData('text/plain', ticketId);
   };
 
-  const handleDropOnColumn = async (
-    targetStatus: TicketStatus,
-    event: DragEvent<HTMLDivElement>,
-  ) => {
+  const handleDropOnColumn = async (targetStatus: TicketStatus, event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     setDragOverCol(null);
     const id = draggingId || event.dataTransfer.getData('text/plain');
@@ -297,14 +295,31 @@ export default function TicketsWorkspace({
         </div>
       ) : (
         <div className="tickets-board-scroll">
-          <div className="tickets-columns">
+          <div className={cn('tickets-columns', doneCollapsed && 'is-done-collapsed')}>
             {BOARD_COLUMNS.map((col) => {
               const items = filteredTickets.filter((ticket) => ticket.status === col.status);
-              const label = t(col.labelKey);
+              const isDone = col.status === 'done';
               return (
-                <div
+                <TicketColumn
                   key={col.status}
-                  className={cn('tickets-column', dragOverCol === col.status && 'is-drag-over')}
+                  status={col.status}
+                  label={t(col.labelKey)}
+                  dotClass={col.dotClass}
+                  items={items}
+                  projectNames={projectNames}
+                  selectedTicketId={selectedTicketId}
+                  busy={ticketAction.isPending}
+                  dragOver={dragOverCol === col.status}
+                  collapsible={isDone}
+                  collapsed={isDone && doneCollapsed}
+                  onToggleCollapse={isDone ? () => setDoneCollapsed((prev) => !prev) : undefined}
+                  onNewTicket={col.status === 'backlog' ? () => setCreateOpen(true) : undefined}
+                  onSelect={(id) => {
+                    setOpenFixOnSelect(false);
+                    setSelectedTicketId(id);
+                  }}
+                  onQuickAction={(id, action) => void runAction(id, action)}
+                  onDragStart={handleDragStart}
                   onDragOver={(event) => {
                     if (!draggingId) return;
                     event.preventDefault();
@@ -314,38 +329,7 @@ export default function TicketsWorkspace({
                     if (dragOverCol === col.status) setDragOverCol(null);
                   }}
                   onDrop={(event) => void handleDropOnColumn(col.status, event)}
-                >
-                  <div className="tickets-column-header">
-                    <div className="tickets-column-title">
-                      <span className={cn('tickets-column-dot', col.dotClass)} />
-                      <span>{label}</span>
-                    </div>
-                    <span className="tickets-column-count">{items.length}</span>
-                  </div>
-                  <div className="tickets-column-cards">
-                    {items.length ? (
-                      items.map((ticket) => (
-                        <TicketCard
-                          key={ticket.id}
-                          ticket={ticket}
-                          projectName={projectNames.get(ticket.projectId) ?? ''}
-                          selected={selectedTicketId === ticket.id}
-                          busy={ticketAction.isPending}
-                          onSelect={(id) => {
-                            setOpenFixOnSelect(false);
-                            setSelectedTicketId(id);
-                          }}
-                          onQuickAction={(id, action) => void runAction(id, action)}
-                          onDragStart={handleDragStart}
-                        />
-                      ))
-                    ) : (
-                      <div className="tickets-column-empty">
-                        {t('board.emptyColumn', { label })}
-                      </div>
-                    )}
-                  </div>
-                </div>
+                />
               );
             })}
           </div>

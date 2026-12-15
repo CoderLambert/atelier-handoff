@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 历史概览、工作树及提交审查弹窗样式。
  * @implementation 按功能区块拆分自 git.css，保持 @layer components 级联顺序不变。
- * @updated 2026-12-04T04:05:00-06:00
+ * @updated 2026-12-14T22:28:00-08:00
  */
 @layer components {
   .git-history {
@@ -63,7 +63,8 @@
     }
     .git-history-split[data-reviewing='true'] > .git-branch-sidebar,
     .git-history-split[data-reviewing='true'] .git-history-commits-pane,
-    .git-history-split[data-reviewing='true'] .git-commit-toolbar {
+    .git-history-split[data-reviewing='true'] .git-commit-toolbar,
+    .git-history-split[data-reviewing='true'] .git-compact-branch-bar {
       display: none;
     }
   }

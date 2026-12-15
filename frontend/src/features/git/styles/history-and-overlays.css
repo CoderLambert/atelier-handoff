@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 分支侧栏、提交时间线、悬浮卡片与右键菜单样式。
  * @implementation 按功能区块拆分自 git.css，保持 @layer components 级联顺序不变。
- * @updated 2026-12-04T04:05:00-06:00
+ * @updated 2026-12-14T22:22:00-08:00
  */
 @layer components {
   /* Branch Sidebar & Head Card */
@@ -766,8 +766,27 @@
       overflow: visible;
     }
   }
+  .git-compact-branch-bar {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px 0;
+    flex-shrink: 0;
+  }
+  @container (max-width: 639px) {
+    .git-history-split {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+    .git-history-split > .git-branch-sidebar {
+      display: none;
+    }
+    .git-compact-branch-bar {
+      display: flex;
+    }
+  }
   @container (max-width: 530px) {
-    .git-split {
+    .git-split:not(.git-history-split) {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(68px, 27%) minmax(0, 1fr);
     }

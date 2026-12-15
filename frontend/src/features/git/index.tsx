@@ -1,7 +1,7 @@
 /**
  * @file 提供独立于会话的 Git 工作区外壳。
  * @implementation 保留仓库切换和布局控件，按尝试序号创建可重试的懒加载主体与切仓弹窗，隔离错误边界并消除弹窗加载期 Escape 死区。
- * @updated 2026-12-04T06:00:00-06:00
+ * @updated 2026-12-14T22:22:00-08:00
  */
 import {
   Component,
@@ -53,6 +53,7 @@ function MountedSignal({
 
 export default function GitWorkspace({
   project,
+  activeProject,
   projects,
   selectionId,
   initialTree,
@@ -66,6 +67,7 @@ export default function GitWorkspace({
   onSelect,
 }: {
   project?: Project;
+  activeProject?: Project;
   projects: readonly Project[];
   selectionId: string;
   initialTree?: string;
@@ -203,6 +205,22 @@ export default function GitWorkspace({
           {project ? t('board.description', { project: project.name }) : t('workspace.empty')}
         </p>
       </header>
+      {project && activeProject && project.id !== activeProject.id ? (
+        <div className="git-cross-project-banner" role="status">
+          <span className="truncate">
+            {t('workspace.crossProjectNotice', { current: activeProject.name })}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={busy}
+            onClick={() => onSelect(activeProject)}
+          >
+            {t('workspace.returnToCurrentProject')}
+          </Button>
+        </div>
+      ) : null}
       {project ? (
         <GitLazyBoundary key={`${selectionId}:${boardAttempt}`} fallback={boardFallback}>
           <Suspense

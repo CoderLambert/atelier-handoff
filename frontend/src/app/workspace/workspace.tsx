@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
  * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将会话头部、快捷入口和弹窗抽屉委托给独立子模块。
- * @updated 2026-12-14T21:49:00-08:00
+ * @updated 2026-12-14T22:22:00-08:00
  */
 import { channelAssistantProjectId } from '@shared/channels/channels';
 import {
@@ -45,6 +45,7 @@ import { useWorkspaceLayoutSync } from './use-layout-sync';
 import { useWorkspaceNavigation } from './use-navigation';
 import { QuickActionLauncher } from '../quick-actions/quick-action-launcher';
 import { useWorkspaceShortcuts } from './use-shortcuts';
+import { useSoftCollapse } from './use-soft-collapse';
 import { WorkspaceAreaShell } from './activity-rail';
 import { WorkspaceOverlays } from './overlays';
 import { WorkspacePanels, useWorkspaceViewport } from './panels';
@@ -354,6 +355,14 @@ export default function Workspace() {
     !snapshot.session.creatingFork,
   );
   const sessionTitle = snapshot?.session.title;
+  const rightDockedOpen = Boolean(panel.activePanel) && !panel.rightCollapsed && !panel.fullWindow;
+  const { effectiveLeftCollapsed, toggleLeft } = useSoftCollapse({
+    width,
+    viewIsChat: view === 'chat',
+    layout,
+    rightDockedOpen,
+    changeLayout,
+  });
   const shortcutCommands = useWorkspaceShortcuts({
     sessions: ready.data?.sessions ?? [],
     sessionId,
@@ -361,7 +370,6 @@ export default function Workspace() {
     hasSnapshot: Boolean(snapshot),
     showLeft,
     canToggleLeft: view === 'chat',
-    layout,
     drawer,
     activePanel: panel.activePanel,
     fullWindow: panel.fullWindow,
@@ -371,7 +379,7 @@ export default function Workspace() {
       Boolean(draftProject || (inputTarget?.status === 'active' && !inputTarget.creatingFork)) &&
       !inputSubmitting &&
       !gitBusy,
-    changeLayout,
+    toggleLeft,
     closeDrawer: () => dispatch(actions.setDrawer(undefined)),
     openDrawer,
     toggleRight: panel.toggleRight,
@@ -413,21 +421,17 @@ export default function Workspace() {
         <WorkspacePanels
           layout={layout}
           width={width}
-          showLeft={showLeft && view === 'chat' && !layout.collapsed}
+          showLeft={showLeft && view === 'chat' && !effectiveLeftCollapsed}
           showRight={Boolean(panel.activePanel)}
           rightCollapsed={panel.rightCollapsed}
           focusRight={!panel.rightCollapsed && panel.fullWindow}
           onChange={changeLayout}
-          left={
-            <Sidebar
-              {...sideProps}
-              onToggleCollapsed={() => changeLayout({ ...layout, collapsed: !layout.collapsed })}
-            />
-          }
+          left={<Sidebar {...sideProps} onToggleCollapsed={toggleLeft} />}
           right={
             <WorkspaceRightPanel
               panel={panel}
               panelActions={panelActions}
+              activeProject={project}
               projects={ready.data?.projects ?? []}
               sessions={ready.data?.sessions ?? []}
               canQuoteGit={canQuoteGit}
@@ -512,10 +516,7 @@ export default function Workspace() {
                 onOpenNavigation={view === 'chat' ? () => openDrawer('navigation') : undefined}
                 leftDrawer={
                   showLeft && view === 'chat'
-                    ? {
-                        open: !layout.collapsed,
-                        onToggle: () => changeLayout({ ...layout, collapsed: !layout.collapsed }),
-                      }
+                    ? { open: !effectiveLeftCollapsed, onToggle: toggleLeft }
                     : undefined
                 }
                 sessionActions={

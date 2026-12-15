@@ -1,9 +1,10 @@
 /**
- * @file 渲染项目工单看板卡片（含三段进度条、拖拽与单行快捷操作）。
- * @implementation 展示编号、标题、项目与分支/Worktree 标识、三段进度条及状态对应的单行快捷动作按钮。
- * @updated 2026-12-07T07:33:00-06:00
+ * @file 渲染项目工单看板卡片（两层信息结构、hover 拖拽手柄、三段进度条与相对时间）。
+ * @implementation 合并项目/编号眉标与分支/Worktree 紧凑胶囊，保留三段进度与单行快捷操作，移除静态拖拽文案。
+ * @updated 2026-12-14T22:25:00-08:00
  */
 import type { DragEvent } from 'react';
+import { GitBranch, GripVertical } from 'lucide-react';
 import type { TicketDetail, TicketStage } from '@shared/tickets/types';
 import { Button } from '@components/ui/button';
 import { cn } from '@components/ui/utils';
@@ -22,6 +23,7 @@ export interface TicketCardProps {
 
 function stageTone(stage: TicketStage): string {
   if (stage.status === 'completed') return 'is-completed';
+  if (stage.status === 'skipped') return 'is-skipped';
   if (stage.status === 'running' || stage.status === 'queued') return 'is-running';
   if (
     stage.status === 'awaiting_gate' ||
@@ -33,6 +35,32 @@ function stageTone(stage: TicketStage): string {
   return '';
 }
 
+const rtfCache = new Map<string, Intl.RelativeTimeFormat>();
+
+function getRelativeTimeFormat(locale: string): Intl.RelativeTimeFormat {
+  let formatter = rtfCache.get(locale);
+  if (!formatter) {
+    formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    rtfCache.set(locale, formatter);
+  }
+  return formatter;
+}
+
+function formatTicketRelativeTime(iso: string, locale: string): string {
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return '';
+  const diffSec = Math.round((ts - Date.now()) / 1000);
+  const abs = Math.abs(diffSec);
+  const rtf = getRelativeTimeFormat(locale);
+  if (abs < 60) return rtf.format(diffSec, 'second');
+  const diffMin = Math.round(diffSec / 60);
+  if (Math.abs(diffMin) < 60) return rtf.format(diffMin, 'minute');
+  const diffHour = Math.round(diffMin / 60);
+  if (Math.abs(diffHour) < 24) return rtf.format(diffHour, 'hour');
+  const diffDay = Math.round(diffHour / 24);
+  return rtf.format(diffDay, 'day');
+}
+
 export function TicketCard({
   ticket,
   projectName,
@@ -42,9 +70,11 @@ export function TicketCard({
   onQuickAction,
   onDragStart,
 }: TicketCardProps) {
-  const { t } = useUiTranslation('tickets');
+  const { t, locale } = useUiTranslation('tickets');
   const coreStages = ticket.stages.slice(0, 3);
   const fixCount = ticket.stages.filter((stage) => stage.kind === 'fix').length;
+  const updatedLabel = formatTicketRelativeTime(ticket.updatedAt, locale);
+  const eyebrow = projectName ? `${projectName} · ${ticket.code}` : ticket.code;
 
   const attentionText =
     ticket.attentionKind === 'gate'
@@ -92,7 +122,12 @@ export function TicketCard({
       onDragStart={(event) => onDragStart(ticket.id, event)}
     >
       <div className="ticket-card-top">
-        <span className="ticket-card-code">{ticket.code}</span>
+        <div className="ticket-card-eyebrow-group">
+          <GripVertical className="ticket-card-grip" size={14} aria-hidden="true" />
+          <span className="ticket-card-eyebrow" title={eyebrow}>
+            {eyebrow}
+          </span>
+        </div>
         {attentionText ? (
           <span className="ticket-tag is-warning">{attentionText}</span>
         ) : ticket.status === 'done' && ticket.worktreeCleaned ? (
@@ -103,10 +138,15 @@ export function TicketCard({
       <div className="ticket-card-title">{ticket.title}</div>
 
       <div className="ticket-card-tags">
-        <span className="ticket-tag">{projectName}</span>
-        <span className="ticket-tag is-mono">{ticket.branch}</span>
-        <span className={cn('ticket-tag', ticket.useWorktree && 'is-worktree')}>
-          {ticket.useWorktree ? t('card.worktree') : t('card.inPlace')}
+        <span
+          className="ticket-meta-pill"
+          title={`${ticket.branch} · ${ticket.useWorktree ? t('card.worktree') : t('card.inPlace')}`}
+        >
+          <GitBranch size={12} aria-hidden="true" />
+          <span className="truncate">{ticket.branch}</span>
+          {ticket.useWorktree ? (
+            <span className="ticket-wt-badge">{t('card.worktreeShort')}</span>
+          ) : null}
         </span>
         {fixCount > 0 ? (
           <span className="ticket-tag is-warning">{t('card.fixCount', { count: fixCount })}</span>
@@ -125,25 +165,29 @@ export function TicketCard({
         ))}
       </div>
 
-      {quickAction ? (
+      {updatedLabel || quickAction ? (
         <div className="ticket-card-footer">
-          <span className="ticket-card-hint">{t('card.dragHint')}</span>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            onClick={(event) => {
-              event.stopPropagation();
-              if (quickAction.openOnly || !quickAction.action) {
-                onSelect(ticket.id);
-                return;
-              }
-              onQuickAction(ticket.id, quickAction.action);
-            }}
-          >
-            {quickAction.label}
-          </Button>
+          <span className="ticket-card-time" title={ticket.updatedAt}>
+            {updatedLabel}
+          </span>
+          {quickAction ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (quickAction.openOnly || !quickAction.action) {
+                  onSelect(ticket.id);
+                  return;
+                }
+                onQuickAction(ticket.id, quickAction.action);
+              }}
+            >
+              {quickAction.label}
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </div>

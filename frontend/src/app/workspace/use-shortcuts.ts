@@ -1,10 +1,9 @@
 /**
  * @file 组装工作台全局快捷键命令列表。
  * @implementation 将布局切换、会话导航、统一快捷入口、右侧工具面板与输入框聚焦等动作与统一 when 求值器对齐。
- * @updated 2026-12-14T21:58:00-08:00
+ * @updated 2026-12-14T22:22:00-08:00
  */
 import type { Project, Session } from '@shared/types';
-import type { WorkspaceLayout } from '@shared/workspace/workspace-layout';
 import { useShortcutCommandLabels, type ShortcutCommand } from '@features/shortcuts';
 import {
   conditionsForPanel,
@@ -20,14 +19,13 @@ export interface WorkspaceShortcutsInput {
   hasSnapshot: boolean;
   showLeft: boolean;
   canToggleLeft: boolean;
-  layout: WorkspaceLayout;
   drawer?: 'navigation' | 'details';
   activePanel?: string;
   fullWindow: boolean;
   gitBusy: boolean;
   terminalLoading: boolean;
   canFocusComposer: boolean;
-  changeLayout: (next: WorkspaceLayout) => void;
+  toggleLeft: () => void;
   closeDrawer: () => void;
   openDrawer: (next: 'navigation' | 'details') => void;
   toggleRight: () => void;
@@ -70,7 +68,7 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
       available: input.canToggleLeft,
       run: () =>
         input.showLeft
-          ? input.changeLayout({ ...input.layout, collapsed: !input.layout.collapsed })
+          ? input.toggleLeft()
           : input.drawer === 'navigation'
             ? input.closeDrawer()
             : input.openDrawer('navigation'),
