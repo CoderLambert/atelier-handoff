@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台 1280–1679px 宽度下的三栏软折叠状态机。
  * @implementation 右侧面板展开时临时软折叠左侧会话栏且不改写持久化 layout.collapsed，关闭后自动恢复，支持用户手动覆盖。
- * @updated 2026-12-14T22:20:00-08:00
+ * @updated 2026-12-14T22:41:00-08:00
  */
 import { useCallback, useLayoutEffect, useState } from 'react';
 import type { WorkspaceLayout } from '@shared/workspace/workspace-layout';
@@ -104,5 +104,10 @@ export function useSoftCollapse({
     effectiveLeftCollapsed,
     autoCollapsedByPanel: state.autoCollapsedByPanel,
     toggleLeft,
+    leftDrawer: {
+      open: !effectiveLeftCollapsed,
+      autoCollapsed: state.autoCollapsedByPanel,
+      onToggle: toggleLeft,
+    },
   };
 }

@@ -1,7 +1,7 @@
 /**
  * @file 定义最左侧全局一级导航轨（Activity Rail）与保活容器样式。
  * @implementation 严格复用 --ui-* 主题变量适配全部内置主题，保持 48px 紧凑宽度、分组分隔线、底部操作组与 3px 主题左强调条。
- * @updated 2026-12-14T21:46:00-08:00
+ * @updated 2026-12-14T22:40:00-08:00
  */
 .workspace-root-grid {
   display: grid;
@@ -146,4 +146,10 @@
   align-items: center;
   justify-content: center;
   border: 2px solid var(--ui-sidebar);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-rail-btn {
+    transition: none;
+  }
 }

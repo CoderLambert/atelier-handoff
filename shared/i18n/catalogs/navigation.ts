@@ -1,7 +1,7 @@
 /**
  * @file 定义侧栏、项目选择和会话导航文案。
  * @implementation 以成对词条维护简体中文与英文的状态、标题、置顶区、级联视图控制菜单和辅助名称。
- * @updated 2026-12-14T21:47:00-08:00
+ * @updated 2026-12-14T22:40:00-08:00
  */
 export const navigation = {
   'brand.name': ['atelier', 'atelier'],
@@ -28,6 +28,10 @@ export const navigation = {
   'sidebar.navigation': ['工作空间导航', 'Workspace navigation'],
   'sidebar.expand': ['展开侧栏', 'Expand sidebar'],
   'sidebar.collapse': ['收起侧栏', 'Collapse sidebar'],
+  'sidebar.autoCollapsedHint': [
+    '展开侧栏（已为右侧面板临时收起，关闭后自动恢复）',
+    'Expand sidebar (temporarily collapsed for the right panel; restores when closed)',
+  ],
   'sidebar.openWorkspaceSettings': ['打开工作空间设置', 'Open workspace settings'],
   'sidebar.workspaceSettings': ['工作空间设置', 'Workspace settings'],
   'sidebar.workingDirectory': ['工作目录', 'Working directory'],

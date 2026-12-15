@@ -1,7 +1,7 @@
 /**
  * @file 定义项目工单看板、卡片与新建弹窗的主题自适应样式。
  * @implementation 100% 复用 --ui-* 与 --text-* 设计令牌，遵循 Direction A 暖色卡片风格与 52px 顶部栏。
- * @updated 2026-12-14T22:25:00-08:00
+ * @updated 2026-12-14T22:40:00-08:00
  */
 .tickets-workspace {
   display: flex;
@@ -727,4 +727,14 @@
   line-height: 1.5;
   white-space: pre;
   overflow-x: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tickets-column,
+  .tickets-column-collapse-btn,
+  .tickets-column-rail-btn,
+  .ticket-card,
+  .ticket-card-grip {
+    transition: none;
+  }
 }

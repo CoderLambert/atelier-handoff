@@ -1,7 +1,7 @@
 /**
  * @file 展示工作区路径、连接状态和常用操作。
  * @implementation 消费工作区传入的项目选择、左侧会话抽屉开关、会话导航及面板动作，提供工作空间管理、浏览器、终端和 Git 入口，并反馈选中、禁用和连接状态。
- * @updated 2026-12-14T22:06:00-08:00
+ * @updated 2026-12-14T22:40:00-08:00
  */
 import { useId, type ReactNode, type Ref } from 'react';
 import {
@@ -45,6 +45,7 @@ interface WorkspaceToolbarProps {
   onOpenNavigation?: () => void;
   leftDrawer?: {
     open: boolean;
+    autoCollapsed?: boolean;
     onToggle: () => void;
   };
   gitAction?: {
@@ -96,9 +97,21 @@ export function WorkspaceToolbar({
             variant="ghost"
             className="topbar-drawer-toggle"
             data-active={leftDrawer.open || undefined}
-            aria-label={navigation(leftDrawer.open ? 'sidebar.collapse' : 'sidebar.expand')}
+            aria-label={navigation(
+              leftDrawer.open
+                ? 'sidebar.collapse'
+                : leftDrawer.autoCollapsed
+                  ? 'sidebar.autoCollapsedHint'
+                  : 'sidebar.expand',
+            )}
             aria-pressed={leftDrawer.open}
-            title={navigation(leftDrawer.open ? 'sidebar.collapse' : 'sidebar.expand')}
+            title={navigation(
+              leftDrawer.open
+                ? 'sidebar.collapse'
+                : leftDrawer.autoCollapsed
+                  ? 'sidebar.autoCollapsedHint'
+                  : 'sidebar.expand',
+            )}
             onClick={leftDrawer.onToggle}
           >
             <PanelLeft aria-hidden="true" />
