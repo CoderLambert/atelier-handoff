@@ -35,11 +35,7 @@ export function createRunPlanning(
     taskGraphEnabled,
     taskGraph,
     enableTasksEnv: taskGraphEnabled ? ('1' as const) : ('0' as const),
-    enabledNativeTools: !canPlan
-      ? []
-      : taskGraphEnabled
-        ? [...sdkTaskGraphTools]
-        : ['TodoWrite'],
+    enabledNativeTools: !canPlan ? [] : taskGraphEnabled ? [...sdkTaskGraphTools] : ['TodoWrite'],
     disabledNativeTools: !canPlan
       ? nativeTaskPlanningTools
       : taskGraphEnabled

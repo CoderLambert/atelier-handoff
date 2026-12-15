@@ -105,9 +105,10 @@ export class RunTaskGraph {
       const parsedInput = taskCreateInputSchema.safeParse(rawInput);
       if (!parsedInput.success) return undefined;
       const parsedOutput = taskCreateOutputSchema.safeParse(rawResponse);
-      const id = parsedOutput.success && parsedOutput.data.task?.id
-        ? parsedOutput.data.task.id
-        : this.allocateId();
+      const id =
+        parsedOutput.success && parsedOutput.data.task?.id
+          ? parsedOutput.data.task.id
+          : this.allocateId();
       const numeric = Number.parseInt(id, 10);
       if (Number.isFinite(numeric) && numeric >= this.nextSyntheticId) {
         this.nextSyntheticId = numeric + 1;

@@ -44,11 +44,8 @@ import type { EnabledMcp } from '../skills/extensions.js';
 import type { DesktopBrowserAccess } from '../desktop/browser-access.js';
 import type { RunSkill } from '../skills/run-skills.js';
 import { executeSkillPackage } from '../skills/package-runtime.js';
-import {
-  LiveTurnCoordinator,
-  type AttachmentImages,
-  type LiveInput,
-} from '#server/modules/runs/sdk/turn-coordinator.js';
+import { LiveTurnCoordinator } from '#server/modules/runs/sdk/turn-coordinator.js';
+import type { AttachmentImages, LiveInput } from '#server/modules/runs/sdk/turn-coordinator.js';
 import { finalizeUnfinishedRunTools } from '#server/modules/runs/recovery.js';
 import { createStoredTranscriptLedger } from '#server/modules/runs/run-transcript-ledger.js';
 import { buildInitialPrompt, RunEnvironment } from '#server/modules/runs/run-environment.js';
@@ -74,9 +71,7 @@ import { ProjectWrites, ToolInvocationGate } from '#server/modules/runs/tools/in
 import { type RunMcpToolHost } from '#server/modules/runs/mcp-tools/index.js';
 import { assembleRunTools } from '#server/modules/runs/plan/live-sdk.js';
 import { readSkillToolBindings } from '../skills/tool-bindings.js';
-
 export type { AttachmentImages, LiveInput } from '#server/modules/runs/sdk/turn-coordinator.js';
-
 interface LiveRun {
   cancellation: AbortController;
   reason?: RunCancelReason;
@@ -438,7 +433,8 @@ export class AgentRunner implements Runner {
         requestClarification: (question, sdkPromptId) =>
           acceptance.requestClarification(question, sdkPromptId, presentQuestion),
         getTool: (id) => this.store.get('tools', id),
-        listSessionUiTools: () => this.store.list('tools').filter((t) => t.sessionId === session.id),
+        listSessionUiTools: () =>
+          this.store.list('tools').filter((t) => t.sessionId === session.id),
         getExtension: (id) => this.store.get('extensions', id),
         event: (type, payload) => this.store.event(run.id, session.id, type, payload),
         hasActiveUiClient: () => this.store.events.listenerCount('sse.client') > 0,
@@ -450,7 +446,8 @@ export class AgentRunner implements Runner {
         mcp,
         mcpSessions: this.mcpSessions,
         skillBindings,
-        readSkillBindings: (id) => (projectId ? readSkillToolBindings(this.store, projectId, id) : []),
+        readSkillBindings: (id) =>
+          projectId ? readSkillToolBindings(this.store, projectId, id) : [],
         weatherEnabled,
         packages,
         storage: this.store.directory,
@@ -535,7 +532,8 @@ export class AgentRunner implements Runner {
         exploreTools,
         workerTools,
         pagedOutputIds,
-        taskGraph: planning.taskGraph, updatePlan: planning.updatePlan,
+        taskGraph: planning.taskGraph,
+        updatePlan: planning.updatePlan,
         appToolId,
         createTool,
         finishTool,

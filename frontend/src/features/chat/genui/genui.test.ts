@@ -8,7 +8,12 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Message, Run, ToolCall } from '@shared/types';
-import { applyUiSpecPatches, parseStreamingRenderUiInput, RENDER_UI_TOOL_NAME, validateUiSpec } from '@shared/ui-catalog';
+import {
+  applyUiSpecPatches,
+  parseStreamingRenderUiInput,
+  RENDER_UI_TOOL_NAME,
+  validateUiSpec,
+} from '@shared/ui-catalog';
 import { orderedTranscriptRows } from '../transcript/ordered-model';
 import { createUiActionHandlers, extractUiOnlyStateKeys, formatReplyWithState } from './actions';
 import { RenderUiCard } from './render-ui-card';

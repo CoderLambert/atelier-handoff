@@ -6,7 +6,11 @@
 import { applySpecStreamPatch, type JsonPatch } from '@json-render/core';
 import { z } from 'zod';
 import type { AtelierUiSpec } from './catalog.js';
-import { validateUiSpec, type UiSpecValidationIssue, type UiSpecValidationResult } from './validate.js';
+import {
+  validateUiSpec,
+  type UiSpecValidationIssue,
+  type UiSpecValidationResult,
+} from './validate.js';
 
 export const MAX_UI_PATCH_OPS = 40;
 const DANGEROUS_POINTER_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -94,7 +98,9 @@ export function applyUiSpecPatches(
           {
             path: `patches.${i}`,
             message:
-              error instanceof Error ? error.message : `应用 JSON Patch（${patch.op} ${patch.path}）失败。`,
+              error instanceof Error
+                ? error.message
+                : `应用 JSON Patch（${patch.op} ${patch.path}）失败。`,
           },
         ],
       };

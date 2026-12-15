@@ -45,10 +45,11 @@ async function waitForProc(pid: number) {
 }
 
 test('parseOwner accepts only well-formed records', () => {
-  assert.deepEqual(
-    parseOwner(JSON.stringify({ role: 'apply', pid: 42, started: 1796654822319 })),
-    { role: 'apply', pid: 42, started: 1796654822319 },
-  );
+  assert.deepEqual(parseOwner(JSON.stringify({ role: 'apply', pid: 42, started: 1796654822319 })), {
+    role: 'apply',
+    pid: 42,
+    started: 1796654822319,
+  });
   assert.equal(parseOwner('not json'), undefined);
   assert.equal(parseOwner(JSON.stringify({ role: 'nope', pid: 42, started: 1 })), undefined);
   assert.equal(parseOwner(JSON.stringify({ role: 'apply', pid: -1, started: 1 })), undefined);
@@ -67,12 +68,7 @@ test('holderFromCmdline recognizes orchestrator and scoped apply worker', () => 
     'prepare',
   );
   assert.equal(
-    holderFromCmdline(
-      2,
-      `node ${meta}/apply-ab12/apply.mjs ${meta}/apply-ab12`,
-      meta,
-      100,
-    )?.role,
+    holderFromCmdline(2, `node ${meta}/apply-ab12/apply.mjs ${meta}/apply-ab12`, meta, 100)?.role,
     'apply',
   );
   // 其他安装目录的 worker 不算本目录持锁者。

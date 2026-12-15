@@ -15,7 +15,10 @@ import { Worker } from 'node:worker_threads';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { build } from 'esbuild';
 import { z } from 'zod';
-import { forkSessionTranscript, sessionWorkerEnvironment } from '../server/modules/sessions/fork-sdk.js';
+import {
+  forkSessionTranscript,
+  sessionWorkerEnvironment,
+} from '../server/modules/sessions/fork-sdk.js';
 import { sendModelReply } from './fixtures/subagent-gateway.js';
 
 const recordSchema = z

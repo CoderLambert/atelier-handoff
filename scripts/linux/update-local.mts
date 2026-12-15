@@ -19,11 +19,7 @@ import {
   readJson,
   writeState,
 } from './local-update/files.mjs';
-import {
-  acquireUpdateLock,
-  releaseUpdateLock,
-  writeLockOwner,
-} from './local-update/lock.mjs';
+import { acquireUpdateLock, releaseUpdateLock, writeLockOwner } from './local-update/lock.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const { values } = parseArgs({

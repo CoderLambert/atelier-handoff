@@ -6,7 +6,11 @@
 import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { ChevronRight, Sparkles } from 'lucide-react';
 import type { Permission, ToolCall } from '@shared/types';
-import { parseRenderUiToolOutput, RENDER_UI_TOOL_NAME, type AtelierUiSpec } from '@shared/ui-catalog';
+import {
+  parseRenderUiToolOutput,
+  RENDER_UI_TOOL_NAME,
+  type AtelierUiSpec,
+} from '@shared/ui-catalog';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@components/ui/button';

@@ -1129,7 +1129,9 @@ test('RenderUiCard executes client-side cascading Watchers without LLM roundtrip
       submitBtn: {
         type: 'Button',
         props: { label: '提交配置', variant: 'primary' },
-        on: { press: { action: 'send_reply', params: { message: '配置已确认', includeState: true } } },
+        on: {
+          press: { action: 'send_reply', params: { message: '配置已确认', includeState: true } },
+        },
       },
     },
   };
@@ -1157,7 +1159,9 @@ test('RenderUiCard executes client-side cascading Watchers without LLM roundtrip
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
 
-    const portInput = mounted.container.querySelector('input:not([type="radio"])') as HTMLInputElement | null;
+    const portInput = mounted.container.querySelector(
+      'input:not([type="radio"])',
+    ) as HTMLInputElement | null;
     assert.equal(portInput?.value, '443', 'Watcher should cascade /env -> /port client-side');
     assert.equal(replies.length, 0, 'Cascading watcher must not trigger an LLM reply');
 

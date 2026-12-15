@@ -262,11 +262,11 @@ export function RenderUiCard({
     if (!prev || prev.toolId !== tool.id) {
       const inherited = parsed.data.targetToolId
         ? (getLiveCardState?.(parsed.data.targetToolId) ??
-            getCachedGenUiState(parsed.data.targetToolId))
+          getCachedGenUiState(parsed.data.targetToolId))
         : undefined;
       const baseSpec = parsed.data.targetToolId
         ? (resolveBaseSpec?.(parsed.data.targetToolId) ??
-            getCachedGenUiSpec(tool.sessionId, parsed.data.targetToolId))
+          getCachedGenUiSpec(tool.sessionId, parsed.data.targetToolId))
         : undefined;
       const merged = mergePatchedInitialState(nextSpecState, inherited, baseSpec?.state);
       for (const [key, value] of Object.entries(merged)) {
@@ -404,7 +404,8 @@ export function RenderUiCard({
     [resolveBaseSpec, tool.sessionId],
   );
   const streamingPreview = useMemo(
-    () => (isLoading ? parseStreamingRenderUiInput(tool.inputSummary, resolveStreamingBase) : undefined),
+    () =>
+      isLoading ? parseStreamingRenderUiInput(tool.inputSummary, resolveStreamingBase) : undefined,
     [isLoading, resolveStreamingBase, tool.inputSummary],
   );
   const streamingStateKey = streamingPreview?.spec?.state

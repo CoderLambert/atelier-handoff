@@ -50,7 +50,6 @@ export interface Project {
   available: boolean;
   createdAt: string;
 }
-
 export interface Draft {
   text: string;
   composerReferences?: ComposerReference[];
@@ -65,14 +64,12 @@ export interface Draft {
   extensionSelections?: ExtensionSelection[];
   advisorId?: string;
 }
-
 export interface SessionForkOrigin {
   sourceSessionId: string;
   sourceMessageId: string;
   sourceTitle: string;
   kind?: 'rewind';
 }
-
 export interface Session {
   id: string;
   projectId: string | null;
@@ -93,12 +90,13 @@ export interface Session {
   updatedAt: string;
   draft: Draft;
 }
-
 export interface Step {
-  id?: string; content: string; status: 'pending' | 'in_progress' | 'completed';
-  blockedBy?: string[]; owner?: string;
+  id?: string;
+  content: string;
+  status: 'pending' | 'in_progress' | 'completed';
+  blockedBy?: string[];
+  owner?: string;
 }
-
 export interface Usage {
   model: string;
   inputTokens: number | null;

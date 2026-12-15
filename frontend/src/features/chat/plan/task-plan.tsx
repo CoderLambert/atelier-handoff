@@ -68,7 +68,9 @@ export function TaskPlan({
                 <li key={step.id ?? index} data-status={step.status}>
                   <Icon aria-hidden="true" />
                   <span className="chat-task-plan-text">
-                    {step.id ? <span className="mr-1.5 text-xs text-muted-foreground">#{step.id}</span> : null}
+                    {step.id ? (
+                      <span className="mr-1.5 text-xs text-muted-foreground">#{step.id}</span>
+                    ) : null}
                     {step.content}
                     {step.owner ? (
                       <span className="ml-2 text-xs text-muted-foreground">
@@ -77,7 +79,10 @@ export function TaskPlan({
                     ) : null}
                     {step.blockedBy?.length ? (
                       <span className="ml-2 text-xs text-muted-foreground">
-                        · {t('plan.blockedBy', { ids: step.blockedBy.map((dep) => `#${dep}`).join(', ') })}
+                        ·{' '}
+                        {t('plan.blockedBy', {
+                          ids: step.blockedBy.map((dep) => `#${dep}`).join(', '),
+                        })}
                       </span>
                     ) : null}
                   </span>

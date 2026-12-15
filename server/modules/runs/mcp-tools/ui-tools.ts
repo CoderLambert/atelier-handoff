@@ -130,7 +130,10 @@ export function registerUiTools(host: RunMcpToolHost, registration: ToolRegistra
         if (args.patches && args.patches.length > 0) {
           const currentTool = getTool(id);
           const candidates = (listSessionUiTools?.() ?? []).filter(
-            (tool) => tool.id !== currentTool.id && tool.name === RENDER_UI_TOOL_NAME && tool.status === 'succeeded',
+            (tool) =>
+              tool.id !== currentTool.id &&
+              tool.name === RENDER_UI_TOOL_NAME &&
+              tool.status === 'succeeded',
           );
           const baseTool = args.targetToolId
             ? candidates.find((tool) => tool.id === args.targetToolId)

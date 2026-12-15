@@ -192,9 +192,7 @@ test('enhancement streams the draft to the default model and enforces idle rathe
   t.after(() => app.close());
   // Registered after app.close() so the SQLite files are unlocked first; maxRetries absorbs
   // the brief EBUSY window on Windows after the last database handle is released.
-  t.after(() =>
-    rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }),
-  );
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   app.store.setConfig({
     ...app.store.config(),
     gateway: `http://127.0.0.1:${gatewayAddress.port}/v1`,

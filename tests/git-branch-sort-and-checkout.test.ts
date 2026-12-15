@@ -74,7 +74,9 @@ test('readGitOverview returns branches sorted by committerdate with committedAt 
     const overview = await readGitOverview(git, 'proj-1');
     const remoteNames = overview.branches.filter((b) => b.kind === 'remote').map((b) => b.name);
     assert.deepEqual(remoteNames, ['origin/feat/z-newer', 'origin/a-older', 'origin/main']);
-    assert.ok(overview.branches.every((b) => typeof b.committedAt === 'string' && b.committedAt.length > 0));
+    assert.ok(
+      overview.branches.every((b) => typeof b.committedAt === 'string' && b.committedAt.length > 0),
+    );
 
     // Checkout remote branch to local tracking branch with dirty working tree + autoStash
     writeFileSync(join(cloneDir, 'untracked-note.txt'), 'keep me\n');

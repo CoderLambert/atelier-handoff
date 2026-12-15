@@ -280,7 +280,11 @@ test('Phase 3 frontend adapters (git, channels, browserExtensions) route RPC and
       atelierRpc: {
         async invoke(method, payload) {
           if (method === 'git.status') {
-            if (typeof payload === 'object' && payload !== null && (payload as { cwd?: string }).cwd === '/not-a-repo') {
+            if (
+              typeof payload === 'object' &&
+              payload !== null &&
+              (payload as { cwd?: string }).cwd === '/not-a-repo'
+            ) {
               return null;
             }
             return {

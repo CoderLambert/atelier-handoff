@@ -52,7 +52,10 @@ test('sortBranches sorts case-insensitively by branch name in name mode', () => 
 
 test('resolveRemoteCheckoutTarget strips only the remote prefix', () => {
   assert.equal(resolveRemoteCheckoutTarget('origin/main'), 'main');
-  assert.equal(resolveRemoteCheckoutTarget('origin/feat/chat-json-render'), 'feat/chat-json-render');
+  assert.equal(
+    resolveRemoteCheckoutTarget('origin/feat/chat-json-render'),
+    'feat/chat-json-render',
+  );
   assert.equal(resolveRemoteCheckoutTarget('upstream/release/v2'), 'release/v2');
   assert.equal(resolveRemoteCheckoutTarget('main'), 'main');
 });
