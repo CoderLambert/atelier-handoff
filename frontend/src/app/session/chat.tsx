@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
  * @implementation 按会话提供草稿与稳定的操作回调，支持注入草稿首发动作，内聚停止、重试和消息分支或回退。
- * @updated 2026-12-14T23:06:00-08:00
+ * @updated 2026-12-15T00:55:00-08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -29,6 +29,7 @@ import {
 import { commandError } from '@features/chat';
 import { targetPlanMode } from '@features/chat';
 import { useChangeRunPermissionMode } from '@/use-query/runs/use-change-run-permission-mode';
+import { useSyncQueuePermissionMode } from '@/use-query/sessions/use-sync-queue-permission-mode';
 import { useRetryRun } from '@/use-query/runs/use-retry-run';
 import { useStopRun } from '@/use-query/runs/use-stop-run';
 import { useForkSession } from '@/use-query/sessions/use-fork-session';
@@ -145,6 +146,7 @@ export default function SessionChat({
   const { mutateAsync: stopRunAsync } = useStopRun();
   const { mutateAsync: retryRunAsync } = useRetryRun();
   const { mutateAsync: changeRunPermissionModeAsync } = useChangeRunPermissionMode();
+  const { mutateAsync: syncQueuePermissionModeAsync } = useSyncQueuePermissionMode(id);
   const [modeNotice, setModeNotice] = useState<string>();
   const modeSwitchSeq = useRef(0);
   const forkSession = useForkSession();
@@ -290,12 +292,41 @@ export default function SessionChat({
           })
           .catch((error: unknown) => {
             if (modeSwitchSeq.current !== seq) return;
-            updateDraft(id, () => previousDraft, serverDraft, true);
+            updateDraft(
+              id,
+              (current) => ({
+                ...current,
+                mode: previousDraft.mode,
+                approvalMode: previousDraft.approvalMode,
+                executionPreference: previousDraft.executionPreference,
+              }),
+              serverDraft,
+              true,
+            );
             store.dispatch(actions.setSearchChargeLimit({ id, value: previousSearchChargeLimit }));
             setModeNotice(undefined);
             onError(translateError(error, t('composer.modeSwitchFailed')));
           });
         return;
+      }
+
+      const hasPendingQueue = Boolean(snapshot.messageQueue?.items.some((item) => !item.delivery));
+      if (hasPendingQueue && !sideChatMode && isLiveApprovalMode(mode)) {
+        let maxSearchChargeFen: number | undefined;
+        if (mode === 'automatic') {
+          try {
+            maxSearchChargeFen = parseSearchChargeLimit(previousSearchChargeLimit ?? '0');
+          } catch (error) {
+            onError(translateError(error, t('composer.modeSwitchFailed')));
+            return;
+          }
+        }
+        const approvalMode =
+          mode === 'automatic' ? 'automatic' : mode === 'auto_edits' ? 'auto_edits' : null;
+        void syncQueuePermissionModeAsync({
+          approvalMode,
+          ...(maxSearchChargeFen !== undefined ? { maxSearchChargeFen } : {}),
+        }).catch(() => {});
       }
 
       if (mode !== 'automatic') store.dispatch(actions.setSearchChargeLimit({ id }));
@@ -311,7 +342,9 @@ export default function SessionChat({
       readonlyProfile,
       serverDraft,
       sideChatMode,
+      snapshot.messageQueue?.items,
       snapshot.permissions,
+      syncQueuePermissionModeAsync,
       t,
       workspaceFree,
     ],

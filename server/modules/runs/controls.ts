@@ -1,7 +1,7 @@
 /**
  * @file 校验并执行运行、Bash 及子任务控制。
  * @implementation 核对工具和子任务归属，保留幂等停止及原有只读续接输入。
- * @updated 2026-11-26T23:20:03+08:00
+ * @updated 2026-12-15T00:55:00-08:00
  */
 import type { BashControl } from '#shared/run/bash-execution.js';
 import type { RunPermissionModeInput } from '#shared/run/permission-tier.js';

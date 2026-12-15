@@ -218,7 +218,6 @@ export class AgentRunner implements Runner {
       (run.mode !== 'edit' || run.agent || run.retryOf || getPlatformCapabilities().os === 'other')
     )
       throw new AppError('NATIVE_EXECUTION_UNAVAILABLE', '此运行不支持本机执行。', 409);
-    const automaticApproval = run.approvalMode === 'automatic';
     const execCtx = resolveRunExecutionContext({ store: this.store, run, skills, native });
     const { runScope, workspaceFree, projectId, assistant, workingDirectory } = execCtx;
     if (workspaceFree && (native || run.mode !== 'readonly'))
@@ -415,7 +414,8 @@ export class AgentRunner implements Runner {
         listProjectNames: () => new Map(this.store.list('projects').map((p) => [p.id, p.name])),
         workingDirectory,
         native,
-        automaticApproval,
+        automaticApproval: () => this.store.get('runs', run.id).approvalMode === 'automatic',
+        getCurrentRun: () => this.store.get('runs', run.id),
         allowed,
         verifyCurrent,
         verifyDispatch,

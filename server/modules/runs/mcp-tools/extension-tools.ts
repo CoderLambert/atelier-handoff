@@ -1,7 +1,7 @@
 /**
  * @file 注册 Skill 工具绑定、包脚本和运行选中的 MCP 工具。
  * @implementation 在调用期间重新解析项目授权和扩展版本，通过统一 MCP 执行器接入绑定与外部工具。
- * @updated 2026-11-30T14:35:00+08:00
+ * @updated 2026-12-15T00:55:00-08:00
  */
 import { existsSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
@@ -203,6 +203,7 @@ export function registerExtensionTools(host: ExtensionToolHost, registration: To
     executePackage,
     toolSignal,
     automaticApproval,
+    getCurrentRun,
     storage,
     mcp,
   } = host;
@@ -333,8 +334,11 @@ export function registerExtensionTools(host: ExtensionToolHost, registration: To
                 '请先报价，并使用原请求 ID 与确认的费用上限。',
                 400,
               );
-            const maxChargeFen = automaticApproval
-              ? Math.min(args.maxChargeFen ?? 0, run.maxSearchChargeFen ?? 0)
+            const isAutomatic =
+              typeof automaticApproval === 'function' ? automaticApproval() : automaticApproval;
+            const latestRun = getCurrentRun?.() ?? run;
+            const maxChargeFen = isAutomatic
+              ? Math.min(args.maxChargeFen ?? 0, latestRun.maxSearchChargeFen ?? 0)
               : (args.maxChargeFen ?? 0);
             const argv =
               args.stage === 'prepare'

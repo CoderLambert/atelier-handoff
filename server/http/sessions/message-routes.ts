@@ -1,9 +1,10 @@
 /**
  * @file 提供会话消息和待处理队列的 HTTP 操作。
  * @implementation 校验后交由运行启动和队列用例处理，读取消息列表或返回已有操作回执。
- * @updated 2026-11-26T23:20:03+08:00
+ * @updated 2026-12-15T00:55:00-08:00
  */
 import { z } from 'zod';
+import { runPermissionModeInputSchema } from '#shared/run/permission-tier.js';
 import { AppError, type Session } from '#shared/types.js';
 import type { QueueActions } from '#server/modules/message-queue/index.js';
 import type { StartRun } from '#server/modules/runs/index.js';
@@ -58,6 +59,10 @@ export function createSessionMessageRoutes({
       return json(res, { ok: true });
     }
     if (parts.length === 5) {
+      if (method === 'POST' && parts[4] === 'permission-mode') {
+        const input = runPermissionModeInputSchema.parse(await body(req));
+        return json(res, queue.syncPermissionMode(session, input));
+      }
       if (method === 'DELETE') queue.withdraw(id, z.string().uuid().parse(parts[4]));
       else if (method === 'POST' && parts[4] === 'resume') {
         const { reviewItemId } = resumeInput.parse(await body(req));

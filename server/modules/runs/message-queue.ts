@@ -1,7 +1,7 @@
 /**
  * @file 管理待处理消息与实时插入状态。
  * @implementation 经队列仓储保存顺序、优先级和提交回执，跟踪实时投递及中断后的待确认消息，并将新旧授权范围错误统一映射为待复核状态。中断恢复由运行恢复用例统一完成。
- * @updated 2026-11-27T20:10:00+08:00
+ * @updated 2026-12-15T00:55:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -238,7 +238,12 @@ export class MessageQueue {
       if (!rawRequest || typeof rawRequest !== 'object' || Array.isArray(rawRequest))
         return undefined;
       const request = rawRequest as Record<string, unknown>;
-      if (request.mode !== 'edit' || request.purpose !== undefined) return undefined;
+      if (
+        request.executionPreference === 'native-v1' ||
+        request.mode !== 'edit' ||
+        request.purpose !== undefined
+      )
+        return undefined;
 
       const nextRequest: Record<string, unknown> = { ...request };
       delete nextRequest.permissionTier;

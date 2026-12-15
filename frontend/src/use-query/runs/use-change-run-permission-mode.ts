@@ -18,7 +18,8 @@ export interface ChangeRunPermissionModeVariables extends RunPermissionModeInput
 export function useChangeRunPermissionMode() {
   const client = useQueryClient();
   return useMutation({
-    mutationKey: ['runs', 'permission-mode'] as const,
+    mutationKey: runKeys.permissionMode(),
+    scope: { id: 'run-permission-mode' },
     mutationFn: ({ runId, approvalMode, maxSearchChargeFen }: ChangeRunPermissionModeVariables) =>
       api(`/api/runs/${encodeURIComponent(runId)}/permission-mode`, {
         method: 'POST',

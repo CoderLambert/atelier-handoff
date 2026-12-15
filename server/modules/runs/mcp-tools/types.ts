@@ -1,7 +1,7 @@
 /**
  * @file 定义运行 MCP 工具宿主与注册器共享契约。
  * @implementation 打破 mcp-tools 桶文件与各子注册模块间的仅类型循环依赖，包含在线工作台探测等窄宿主接口。
- * @updated 2026-12-14T00:18:00-08:00
+ * @updated 2026-12-15T00:55:00-08:00
  */
 import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
@@ -95,7 +95,8 @@ export interface RunMcpToolHost {
   listProjectNames?: () => Map<string, string>;
   workingDirectory: string;
   native: boolean;
-  automaticApproval: boolean;
+  automaticApproval: boolean | (() => boolean);
+  getCurrentRun?: () => Run;
   allowed(capability: AgentCapability): boolean;
   verifyCurrent(): void;
   verifyDispatch(): Promise<void>;

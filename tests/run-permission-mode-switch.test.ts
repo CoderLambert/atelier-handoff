@@ -435,13 +435,23 @@ test('queue sync updates eligible desktop controlled-edit items, clears permissi
       { text: 'scheduled' },
       makeIntent({}, { scheduleDispatch: { taskId: randomUUID(), runRecordId: randomUUID() } }),
     );
-    // Ineligible: native-v1
+    // Ineligible: native-v1 (both intent.executor and legacy request.executionPreference)
     const nativeItem = queue.enqueue(
       run.sessionId,
       randomUUID(),
       'hash-4',
       { text: 'native' },
       makeIntent({ approvalMode: undefined, permissionTier: 'trusted' }, { executor: 'native-v1' }),
+    );
+    const legacyNativeItem = queue.enqueue(
+      run.sessionId,
+      randomUUID(),
+      'hash-4b',
+      { text: 'legacy native' },
+      makeIntent(
+        { approvalMode: undefined, permissionTier: 'trusted', executionPreference: 'native-v1' },
+        { executor: undefined },
+      ),
     );
     // Ineligible: readonly
     const readonlyItem = queue.enqueue(
@@ -488,6 +498,7 @@ test('queue sync updates eligible desktop controlled-edit items, clears permissi
       channelItem.id,
       scheduleItem.id,
       nativeItem.id,
+      legacyNativeItem.id,
       readonlyItem.id,
       planItem.id,
       deliveringItem.id,
@@ -699,3 +710,100 @@ test(
     }
   },
 );
+
+test('dynamic budget getter clamps search charge after live switch to automatic', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-perm-budget-live-'));
+  const store = new Store(join(dir, 'data'));
+  try {
+    const queue = new MessageQueue(store);
+    const { run } = createFixture(store, dir, { status: 'running' });
+
+    const getIsAuto = () => store.get('runs', run.id).approvalMode === 'automatic';
+    const getLatestRun = () => store.get('runs', run.id);
+    const clampCharge = (requestedFen: number) => {
+      const latest = getLatestRun();
+      return getIsAuto() ? Math.min(requestedFen, latest.maxSearchChargeFen ?? 0) : requestedFen;
+    };
+
+    assert.equal(getIsAuto(), false);
+    assert.equal(clampCharge(100), 100);
+
+    changeRunPermissionMode({ store, messageQueue: queue }, run.id, {
+      approvalMode: 'automatic',
+      maxSearchChargeFen: 25,
+    });
+    assert.equal(getIsAuto(), true);
+    assert.equal(clampCharge(100), 25);
+
+    changeRunPermissionMode({ store, messageQueue: queue }, run.id, { approvalMode: null });
+    assert.equal(getIsAuto(), false);
+    assert.equal(clampCharge(100), 100);
+  } finally {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('POST /api/sessions/:id/message-queue/permission-mode syncs queued items without an active run', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-perm-session-queue-'));
+  const app = await createApp({ root: process.cwd(), data: join(dir, 'data') });
+  try {
+    await new Promise<void>((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+    const address = app.server.address();
+    assert.ok(address && typeof address === 'object');
+    const base = `http://127.0.0.1:${address.port}`;
+    const boot = (await fetch(`${base}/api/bootstrap`).then((res) => res.json())) as {
+      csrfToken: string;
+    };
+    const headers = {
+      'content-type': 'application/json',
+      'x-atelier-token': boot.csrfToken,
+    };
+
+    const { session } = createFixture(app.store, dir, { status: 'completed' });
+    const queue = new MessageQueue(app.store);
+    const queued = queue.enqueue(
+      session.id,
+      randomUUID(),
+      'hash-session-queue',
+      { text: 'queued without active run' },
+      {
+        request: {
+          text: 'queued without active run',
+          mode: 'edit',
+          approvalMode: 'auto_edits',
+          permissionTier: 'auto_edits',
+          contextPaths: [],
+          attachmentIds: [],
+          extensionSelections: [],
+          idempotencyKey: randomUUID(),
+        },
+        model: 'fixture-model',
+        scope: 'scope-1',
+        executor: 'project-v1',
+      },
+    );
+
+    const res = await fetch(
+      `${base}/api/sessions/${encodeURIComponent(session.id)}/message-queue/permission-mode`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ approvalMode: 'automatic', maxSearchChargeFen: 40 }),
+      },
+    );
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as { updatedQueued: number };
+    assert.equal(body.updatedQueued, 1);
+
+    const updated = queue.pending(session.id, queued.id);
+    assert.ok(updated);
+    const req = (updated.intent as { request: Record<string, unknown> }).request;
+    assert.equal(req.approvalMode, 'automatic');
+    assert.equal(req.maxSearchChargeFen, 40);
+    assert.equal('permissionTier' in req, false);
+  } finally {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

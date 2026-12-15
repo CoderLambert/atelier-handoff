@@ -182,7 +182,7 @@ export function buildPlanEditTools(host: RunMcpToolHost) {
     run: { ...host.run, mode: 'edit', purpose: undefined },
     native: false,
     weatherEnabled: false,
-    automaticApproval: false,
+    automaticApproval: () => false,
     approve: async (operation, signal) => {
       await host.verifyDispatch();
       return host.approve({ ...operation, requireManual: true }, signal);

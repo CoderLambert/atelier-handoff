@@ -1,7 +1,7 @@
 /**
  * @file 提供会话运行模式选择。
  * @implementation 根据桌面本机能力、智能体约束与只读顾问接管状态显示可用选项或锁定态提示。
- * @updated 2026-12-14T22:06:00-08:00
+ * @updated 2026-12-15T00:55:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { BookOpen, FilePenLine, Lock, Monitor, Shield, Sparkles } from 'lucide-react';

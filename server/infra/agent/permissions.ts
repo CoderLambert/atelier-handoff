@@ -1,7 +1,7 @@
 /**
  * @file 管理文件和工具操作的审批。
  * @implementation 按运行策略裁决并记录审批，在允许和执行前核验所选工作树、文件基线和取消状态。
- * @updated 2026-11-27T20:10:00+08:00
+ * @updated 2026-12-15T00:55:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError, activeStatuses, now, type Permission, type Run } from '#shared/types.js';

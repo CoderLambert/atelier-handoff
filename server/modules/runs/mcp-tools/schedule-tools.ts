@@ -1,7 +1,7 @@
 /**
  * @file 注册定时任务管理与跨会话触发相关的内置 MCP 工具。
  * @implementation 本机模式下仅在项目已有定时任务、本轮为定时运行或提示包含调度意图时按需挂载，避免普通代码会话承担 ~12 KB 工具 schema 开销；创建或修改脚本正文及高权限写任务时强制走人工审批并传递链路深度防环。
- * @updated 2026-12-05T00:34:00+08:00
+ * @updated 2026-12-15T00:55:00-08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -40,6 +40,8 @@ function shouldRegisterScheduleTools(host: RunMcpToolHost): boolean {
 export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRegistration) {
   if (!shouldRegisterScheduleTools(host)) return;
   const { schedules, run, projectId, approve, toolSignal, verifyCurrent, automaticApproval } = host;
+  const isAutomaticApproval = () =>
+    typeof automaticApproval === 'function' ? automaticApproval() : automaticApproval;
   if (!schedules || !projectId) return;
   const { custom, mcpTools } = registration;
 
@@ -300,12 +302,11 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
       },
       async (args, toolCallId) => {
         const targetTask = schedules.resolve(args.target, projectId);
+        const automatic = isAutomaticApproval();
         const requiresManual =
-          (targetTask.executorKind === 'script' && !automaticApproval) ||
+          (targetTask.executorKind === 'script' && !automatic) ||
           (targetTask.executionPreference === 'native-v1' && !host.native) ||
-          (targetTask.mode === 'edit' &&
-            targetTask.approvalMode === 'automatic' &&
-            !automaticApproval);
+          (targetTask.mode === 'edit' && targetTask.approvalMode === 'automatic' && !automatic);
         if (requiresManual) {
           await approve(
             {

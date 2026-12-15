@@ -1,8 +1,9 @@
 /**
  * @file 执行会话待处理消息的插入、撤回与恢复。
  * @implementation 复核运行和投递状态。恢复时校验待复核消息仍是授权变化的队首，确认后启动该消息，否则普通恢复并请求调度。
- * @updated 2026-11-27T20:10:00+08:00
+ * @updated 2026-12-15T00:55:00-08:00
  */
+import type { RunPermissionModeInput } from '#shared/run/permission-tier.js';
 import { AppError, type Session } from '#shared/types.js';
 import type { Runner } from '#server/infra/agent/agent.js';
 import {
@@ -25,10 +26,16 @@ export function createQueueActions({
   queueChanged,
   wakeQueue,
 }: {
-  store: Pick<Store, 'get' | 'gitWorktrees' | 'repos'>;
+  store: Pick<Store, 'get' | 'gitWorktrees' | 'repos' | 'sideChats'>;
   messageQueue: Pick<
     MessageQueue,
-    'pending' | 'prioritize' | 'withdraw' | 'resume' | 'snapshot' | 'block'
+    | 'pending'
+    | 'prioritize'
+    | 'withdraw'
+    | 'resume'
+    | 'snapshot'
+    | 'block'
+    | 'updatePendingApprovalMode'
   >;
   runner: Pick<Runner, 'stop'>;
   liveInsertion: Pick<LiveInsertion, 'insertionAction' | 'insertLive'>;
@@ -100,6 +107,32 @@ export function createQueueActions({
         messageQueue.resume(id);
       }
       notify(id);
+    },
+    syncPermissionMode(session: Session, input: RunPermissionModeInput) {
+      if (session.status !== 'active')
+        throw new AppError('SESSION_ARCHIVED', '请先恢复归档会话。', 409);
+      if (session.projectId === null || store.sideChats.get(session.id)?.promoted === false) {
+        throw new AppError('RUN_PERMISSION_MODE_UNSUPPORTED', '当前会话不支持同步审批档位。', 403);
+      }
+      if (input.maxSearchChargeFen !== undefined && input.approvalMode !== 'automatic')
+        throw new AppError('AUTOMATION_BUDGET_INVALID', '费用上限适用于本轮全工具自动化。', 400);
+      if (
+        input.maxSearchChargeFen !== undefined &&
+        (!Number.isInteger(input.maxSearchChargeFen) ||
+          input.maxSearchChargeFen < 0 ||
+          input.maxSearchChargeFen > 100_000)
+      ) {
+        throw new AppError('AUTOMATION_BUDGET_INVALID', '费用上限须为 0 至 100000 的整数。', 400);
+      }
+      const nextMaxSearchChargeFen =
+        input.approvalMode === 'automatic' ? input.maxSearchChargeFen : undefined;
+      const updatedQueued = messageQueue.updatePendingApprovalMode(
+        session.id,
+        input.approvalMode,
+        nextMaxSearchChargeFen,
+      );
+      if (updatedQueued > 0) queueChanged(session.id);
+      return { updatedQueued };
     },
   };
 }

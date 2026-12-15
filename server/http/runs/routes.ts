@@ -1,7 +1,7 @@
 /**
  * @file 提供运行列表、执行轨迹、诊断和控制接口。
  * @implementation 校验运行子路径的请求格式，返回只读记录或将控制交给领域服务。
- * @updated 2026-11-27T20:10:00+08:00
+ * @updated 2026-12-15T00:55:00-08:00
  */
 import { z } from 'zod';
 import { bashControlSchema } from '#shared/run/bash-execution.js';
