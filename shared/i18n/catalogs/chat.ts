@@ -1,7 +1,7 @@
 /**
  * @file 定义聊天、任务输入、附件与审批界面的双语文案。
  * @implementation 以语义键提供简体中文和英文整句，包含插值与复数分支。
- * @updated 2026-12-14T23:06:00-08:00
+ * @updated 2026-12-16T00:38:00+08:00
  */
 export const chat = {
   'sideChat.title': ['侧边对话', 'Side chat'],
@@ -1416,15 +1416,22 @@ export const chat = {
   'voiceTts.play': ['继续播放', 'Resume playback'],
   'voiceTts.pause': ['暂停播放', 'Pause playback'],
   'voiceTts.stop': ['停止', 'Stop'],
+  'voiceTts.cancelSynthesis': ['取消合成', 'Cancel synthesis'],
+  'voiceTts.dismiss': ['关闭提示', 'Dismiss'],
+  'voiceTts.retry': ['重试', 'Retry'],
+  'voiceTts.openSettings': ['打开语音设置', 'Voice settings'],
   'voiceTts.speed': ['切换播报倍速', 'Change playback speed'],
-  'voiceTts.chunkProgress': ['第 {{current}} / {{total}} 段', 'Part {{current}} of {{total}}'],
-  'voiceTts.loadingChunk': [
-    '正在合成第 {{current}} / {{total}} 段…',
-    'Synthesizing part {{current}} of {{total}}…',
-  ],
+  'voiceTts.speedCurrent': ['播报倍速 {{speed}}', 'Playback speed {{speed}}'],
+  'voiceTts.speedOption': ['{{speed}}×', '{{speed}}×'],
+  'voiceTts.chunkProgress': ['{{current}} / {{total}}', '{{current}} / {{total}}'],
+  'voiceTts.loadingChunk': ['合成中', 'Synthesizing'],
+  'voiceTts.statusPlaying': ['播报中', 'Playing'],
+  'voiceTts.statusPaused': ['已暂停', 'Paused'],
+  'voiceTts.statusBlocked': ['已拦截', 'Blocked'],
+  'voiceTts.statusError': ['播报失败', 'Playback failed'],
   'voiceTts.autoPlayBlocked': [
-    '浏览器限制了自动播放，点击播放按钮继续收听。',
-    'Browser blocked autoplay. Click play to listen.',
+    '浏览器阻止了自动播放，点击继续',
+    'Browser blocked autoplay, click to play',
   ],
   'voiceTts.autoMuteOn': [
     '已临时静音自动播报（点击恢复）',
@@ -1436,5 +1443,26 @@ export const chat = {
     '语音播报失败，请检查「设置 → 语音」配置。',
     'Speech playback failed. Check Settings → Voice.',
   ],
+  'voiceTts.errorNetwork': ['网络不可用', 'Network unavailable'],
+  'voiceTts.errorTimeout': ['语音合成超时', 'Speech synthesis timed out'],
+  'voiceTts.errorConfigMissing': ['当前引擎未配置密钥', 'Voice engine credentials not configured'],
+  'voiceTts.errorUnauthorized': [
+    '语音服务鉴权失败，请检查密钥',
+    'Authentication failed; check your API key',
+  ],
+  'voiceTts.errorRateLimited': ['请求过于频繁，请稍后重试', 'Rate limited; try again shortly'],
+  'voiceTts.errorUnsupportedAudio': ['音频格式不受支持', 'Audio format is not supported'],
+  'voiceTts.errorEmptyAudio': ['未收到有效音频数据', 'No playable audio was returned'],
+  'voiceTts.errorService': ['语音服务暂时不可用', 'Speech service temporarily unavailable'],
+  'voiceTts.errorUnknown': ['请稍后重试或检查语音设置', 'Try again or check voice settings'],
+  'voiceTts.progressLabel': ['语音播报进度', 'Speech playback progress'],
+  'voiceTts.progressChunkValueText': [
+    '第 {{current}} / {{total}} 段',
+    'Part {{current}} of {{total}}',
+  ],
+  'voiceTts.announceStarted': ['开始语音播报', 'Voice playback started'],
+  'voiceTts.announcePaused': ['已暂停语音播报', 'Voice playback paused'],
+  'voiceTts.announceResumed': ['已继续语音播报', 'Voice playback resumed'],
+  'voiceTts.announceEnded': ['语音播报已结束', 'Voice playback ended'],
   'voiceTts.miniBarLabel': ['语音播报控制条', 'Voice playback controls'],
 } as const;

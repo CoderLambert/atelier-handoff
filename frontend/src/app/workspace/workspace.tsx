@@ -680,6 +680,7 @@ export default function Workspace() {
                                 snapshot.project && openSchedule(snapshot.project.id, taskId)
                               }
                               onOpenSession={nav.openSession}
+                              onOpenVoiceSettings={() => nav.openSettingsSection('voice')}
                               getLocationPath={nav.getCurrentPath}
                             />
                           ) : null}
@@ -758,9 +759,7 @@ export default function Workspace() {
           currentSessionId={sessionId}
           bootstrapLoading={ready.isPending}
           bootstrapFailed={ready.isError}
-          onRetryBootstrap={() => {
-            void ready.refetch();
-          }}
+          onRetryBootstrap={() => void ready.refetch()}
           onSelectShortcutSession={openShortcutSession}
           sideProps={sideProps}
           snapshot={snapshot}

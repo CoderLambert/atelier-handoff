@@ -1,7 +1,7 @@
 /**
  * @file 实现全应用单例语音播报（TTS）播放器、分段预取队列与内存 LRU ObjectURL 缓存。
- * @implementation 支持抢占式切换与 AbortController 取消、播放第 i 段时异步预取第 i+1 段、LRU 淘汰自动释放 ObjectURL，以及自动播放受限降级。
- * @updated 2026-12-15T23:25:00+08:00
+ * @implementation 支持抢占式切换与 AbortController 取消、播放第 i 段时异步预取第 i+1 段、LRU 淘汰自动释放 ObjectURL、结构化错误归类与当前消息重试，以及自动播放受限降级。
+ * @updated 2026-12-16T00:36:00+08:00
  */
 import { useSyncExternalStore } from 'react';
 import {
@@ -24,6 +24,7 @@ import type {
   TtsUrlApi,
   VoiceTtsPlayerDeps,
 } from './types';
+import { classifyTtsError } from './tts-error';
 import { createWebAudioElement, readBlobMagicHex } from './web-audio-playback';
 
 interface CachedAudioEntry {
@@ -165,6 +166,7 @@ export interface VoiceTtsPlayer {
   toggleMessage: (request: TtsPlayRequest) => Promise<void>;
   pause: () => void;
   resume: () => Promise<void>;
+  retry: (configOverride?: VoiceTtsConfig) => Promise<void>;
   stop: () => void;
   setSpeed: (speed: number) => void;
   cycleSpeed: () => number;
@@ -194,6 +196,8 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     speed: 1.0,
     autoPlayBlocked: false,
     error: null,
+    errorCode: null,
+    canRetry: false,
     muted: false,
   };
 
@@ -202,6 +206,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
   let activeAudioIsAutoPlay = false;
   let activeChunkSynthesizedSpeed = 1.0;
   let activeConfig: VoiceTtsConfig | undefined;
+  let lastRequest: TtsPlayRequest | null = null;
   let activeChunks: string[] = [];
   let forceWavFallback = !supportsMp3Playback();
   let preferWebAudio = false;
@@ -217,6 +222,21 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
   function setState(patch: Partial<TtsPlaybackState>) {
     state = { ...state, ...patch };
     emit();
+  }
+
+  function setErrorState(error: unknown, detail?: string) {
+    const classified = classifyTtsError(error);
+    const rawDetail = detail ?? errorToMessage(error);
+    if (detail) {
+      console.debug('[voice-tts] playback error:', rawDetail);
+    }
+    setState({
+      status: 'error',
+      error: rawDetail,
+      errorCode: classified.code,
+      autoPlayBlocked: false,
+      canRetry: lastRequest !== null,
+    });
   }
 
   function cacheGet(key: string): CachedAudioEntry | undefined {
@@ -275,6 +295,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     activeAudioIsAutoPlay = false;
     activeChunkSynthesizedSpeed = 1.0;
     if (resetToIdle) {
+      lastRequest = null;
       setState({
         status: 'idle',
         messageId: null,
@@ -284,6 +305,8 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
         totalChunks: 0,
         autoPlayBlocked: false,
         error: null,
+        errorCode: null,
+        canRetry: false,
       });
     }
   }
@@ -379,6 +402,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
       currentChunkIndex: chunkIndex,
       autoPlayBlocked: false,
       error: null,
+      errorCode: null,
     });
 
     const chunkSpeedAtFetch = state.speed;
@@ -404,11 +428,8 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
       };
       audio.onerror = () => {
         if (token !== playbackToken) return;
-        setState({
-          status: 'error',
-          error: `Audio playback error (${fetched.contentType || 'unknown'}, ${fetched.size}B)`,
-          autoPlayBlocked: false,
-        });
+        const detail = `Audio playback error (${fetched.contentType || 'unknown'}, ${fetched.size}B)`;
+        setErrorState(new DOMException(detail, 'NotSupportedError'), detail);
       };
       await audio.play();
     };
@@ -424,11 +445,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
         );
       } catch (error) {
         if (token !== playbackToken || isAbortError(error)) return;
-        setState({
-          status: 'error',
-          error: errorToMessage(error),
-          autoPlayBlocked: false,
-        });
+        setErrorState(error);
         return;
       }
 
@@ -447,6 +464,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
             currentChunkIndex: chunkIndex,
             autoPlayBlocked: false,
             error: null,
+            errorCode: null,
           });
           schedulePrefetch(chunkIndex + 1, token);
           return;
@@ -458,6 +476,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
               currentChunkIndex: chunkIndex,
               autoPlayBlocked: true,
               error: null,
+              errorCode: null,
             });
             return;
           }
@@ -480,6 +499,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
             currentChunkIndex: chunkIndex,
             autoPlayBlocked: false,
             error: null,
+            errorCode: null,
           });
           schedulePrefetch(chunkIndex + 1, token);
           return;
@@ -491,6 +511,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
               currentChunkIndex: chunkIndex,
               autoPlayBlocked: true,
               error: null,
+              errorCode: null,
             });
             return;
           }
@@ -517,11 +538,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
       const detail = fetched.contentType
         ? ` [${fetched.contentType}, ${fetched.size}B${magic ? `, magic:${magic}` : ''}]`
         : '';
-      setState({
-        status: 'error',
-        error: `${errorToMessage(playError)}${detail}`,
-        autoPlayBlocked: false,
-      });
+      setErrorState(playError, `${errorToMessage(playError)}${detail}`);
       return;
     }
   }
@@ -543,6 +560,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     stopInternal(false);
     const token = playbackToken;
     activeConfig = request.config;
+    lastRequest = request;
     activeChunks = chunks;
     activeAudioIsAutoPlay = Boolean(request.isAutoPlay);
 
@@ -557,6 +575,8 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
       speed: nextSpeed,
       autoPlayBlocked: false,
       error: null,
+      errorCode: null,
+      canRetry: true,
     });
 
     await playChunk(0, token, Boolean(request.isAutoPlay));
@@ -585,16 +605,25 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     try {
       await activeAudio.play();
       if (token !== playbackToken) return;
-      setState({ status: 'playing', autoPlayBlocked: false, error: null });
+      setState({ status: 'playing', autoPlayBlocked: false, error: null, errorCode: null });
       schedulePrefetch(state.currentChunkIndex + 1, token);
     } catch (error) {
       if (token !== playbackToken || isAbortError(error)) return;
       if (isAutoPlayNotAllowedError(error)) {
-        setState({ status: 'paused', autoPlayBlocked: true, error: null });
+        setState({ status: 'paused', autoPlayBlocked: true, error: null, errorCode: null });
         return;
       }
-      setState({ status: 'error', error: errorToMessage(error), autoPlayBlocked: false });
+      setErrorState(error);
     }
+  }
+
+  async function retry(configOverride?: VoiceTtsConfig): Promise<void> {
+    if (!lastRequest) return;
+    await play({
+      ...lastRequest,
+      config: configOverride ?? lastRequest.config,
+      isAutoPlay: false,
+    });
   }
 
   function setSpeed(nextSpeed: number): void {
@@ -648,6 +677,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     toggleMessage,
     pause,
     resume,
+    retry,
     stop: () => stopInternal(true),
     setSpeed,
     cycleSpeed,

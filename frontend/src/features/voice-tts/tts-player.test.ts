@@ -1,7 +1,7 @@
 /**
  * @file 覆盖前端语音播报播放器、预取队列、LRU 缓存淘汰、自动播放受限降级与自动播报守卫单元测试。
  * @implementation 使用注入的模拟音频元素、URL 管理器与合成函数，在无 DOM 环境中确定性验证全状态机。
- * @updated 2026-12-15T14:40:00+08:00
+ * @updated 2026-12-16T00:50:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -486,4 +486,61 @@ test('parsePcmWavHeader parses standard 44-byte RIFF/WAVE PCM16 header', () => {
     dataOffset: 44,
     dataLength: 4,
   });
+});
+
+test('synthesis error sets structured errorCode and retry() replays the failed message cleanly', async () => {
+  const urls = makeUrlTracker();
+  let attempt = 0;
+
+  const player = createVoiceTtsPlayer({
+    urlApi: urls.urlApi,
+    synthesize: async () => {
+      attempt += 1;
+      if (attempt === 1) {
+        throw new TypeError('Failed to fetch');
+      }
+      return { blob: new Blob(['ok'], { type: 'audio/wav' }), contentType: 'audio/wav' };
+    },
+    createAudio: (url) => makeFakeAudio(url),
+  });
+
+  await player.play({ messageId: 'm-retry', rawText: '断网后需要重试的回复内容。' });
+  assert.equal(player.getSnapshot().status, 'error');
+  assert.equal(player.getSnapshot().errorCode, 'network');
+  assert.equal(player.getSnapshot().canRetry, true);
+
+  await player.retry();
+  assert.equal(player.getSnapshot().status, 'playing');
+  assert.equal(player.getSnapshot().error, null);
+  assert.equal(player.getSnapshot().errorCode, null);
+
+  player.stop();
+  assert.equal(player.getSnapshot().status, 'idle');
+  assert.equal(player.getSnapshot().canRetry, false);
+});
+
+test('audio element onerror classifies as unsupported_audio without leaking raw error code loss', async () => {
+  const urls = makeUrlTracker();
+  const audios: FakeAudio[] = [];
+
+  const player = createVoiceTtsPlayer({
+    urlApi: urls.urlApi,
+    synthesize: async () => ({
+      blob: new Blob(['bad'], { type: 'audio/mpeg' }),
+      contentType: 'audio/mpeg',
+    }),
+    createAudio: (url) => {
+      const audio = makeFakeAudio(url);
+      audios.push(audio);
+      return audio;
+    },
+  });
+
+  await player.play({ messageId: 'm-audio-err', rawText: '音频元素报错测试。' });
+  assert.equal(player.getSnapshot().status, 'playing');
+
+  audios[0]?.onerror?.();
+  assert.equal(player.getSnapshot().status, 'error');
+  assert.equal(player.getSnapshot().errorCode, 'unsupported_audio');
+  assert.match(player.getSnapshot().error ?? '', /Audio playback error/u);
 });

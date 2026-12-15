@@ -63,6 +63,7 @@ export interface ChatProps {
   onOpenLink?: ChatLinkOpener;
   onOpenFile?: (path: string) => void;
   onBindProject?: () => void;
+  onOpenVoiceSettings?: () => void;
   onOpenUiPanel?: (target: string, actionId?: string) => boolean | void;
   onCreateTicketDraft?: (draft: {
     title: string;
@@ -374,7 +375,9 @@ function SessionChat(props: ChatProps) {
           allowInsertion={!props.sideChatMode}
         />
       ) : null}
-      {!props.sideChatMode ? <TtsMiniPlayerBar /> : null}
+      {!props.sideChatMode ? (
+        <TtsMiniPlayerBar onOpenVoiceSettings={props.onOpenVoiceSettings} />
+      ) : null}
       <Composer
         key={`composer:${snapshot.session.id}`}
         snapshot={snapshot}

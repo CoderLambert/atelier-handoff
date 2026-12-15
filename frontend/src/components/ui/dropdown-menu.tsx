@@ -1,10 +1,10 @@
 /**
  * @file 提供工作台的下拉菜单控件。
- * @implementation 封装 Radix UI DropdownMenu（含级联子菜单 Sub/SubTrigger/SubContent），统一浮层边距、圆角、内缩分隔线与柔和悬停/聚焦态。
- * @updated 2026-12-02T04:22:00-06:00
+ * @implementation 封装 Radix UI DropdownMenu（含级联子菜单 Sub/SubTrigger/SubContent 与单选 RadioGroup/RadioItem），统一浮层边距、圆角、内缩分隔线与柔和悬停/聚焦态。
+ * @updated 2026-12-16T00:35:00+08:00
  */
 import * as Primitive from '@radix-ui/react-dropdown-menu';
-import { ChevronRight } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { cn } from './utils';
 
@@ -12,6 +12,7 @@ export const DropdownMenu = Primitive.Root;
 export const DropdownMenuTrigger = Primitive.Trigger;
 export const DropdownMenuGroup = Primitive.Group;
 export const DropdownMenuSub = Primitive.Sub;
+export const DropdownMenuRadioGroup = Primitive.RadioGroup;
 
 export function DropdownMenuLabel({ className, ...props }: ComponentProps<typeof Primitive.Label>) {
   return (
@@ -94,6 +95,29 @@ export function DropdownMenuItem({ className, ...props }: ComponentProps<typeof 
       )}
       {...props}
     />
+  );
+}
+
+export function DropdownMenuRadioItem({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof Primitive.RadioItem>) {
+  return (
+    <Primitive.RadioItem
+      className={cn(
+        'relative flex cursor-pointer select-none items-center gap-2 rounded-md py-1.5 pl-7 pr-2.5 text-[13px] leading-snug outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        className,
+      )}
+      {...props}
+    >
+      <span className="pointer-events-none absolute left-2 flex size-3.5 items-center justify-center">
+        <Primitive.ItemIndicator>
+          <Check className="size-3.5 text-primary" aria-hidden="true" />
+        </Primitive.ItemIndicator>
+      </span>
+      {children}
+    </Primitive.RadioItem>
   );
 }
 

@@ -95,6 +95,7 @@ export default function SessionChat({
   onOpenPlan,
   onQuoteToParent,
   onBindProject,
+  onOpenVoiceSettings,
 }: {
   snapshot: Snapshot;
   defaultModel: string;
@@ -121,6 +122,7 @@ export default function SessionChat({
   onOpenPlan?: ChatProps['onOpenPlan'];
   onQuoteToParent?: (messageId: string, text: string) => boolean;
   onBindProject?: () => void;
+  onOpenVoiceSettings?: () => void;
 }) {
   const { t } = useUiTranslation('chat');
   const { t: tWorkbench } = useUiTranslation('workbench');
@@ -585,6 +587,7 @@ export default function SessionChat({
       onStartSideChat={onStartSideChat}
       onQuoteToParent={onQuoteToParent}
       onBindProject={onBindProject}
+      onOpenVoiceSettings={onOpenVoiceSettings}
       forkingMessageId={activeForkingMessageId}
       submitting={submitting || configuringSideChat}
     />
