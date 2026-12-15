@@ -1,7 +1,7 @@
 /**
  * @file 定义前端工作台 API 的响应类型与核心配置响应校验 Schema。
  * @implementation 组合共享领域记录，描述启动信息、含兼容性可选消息队列及子任务的会话快照和内置网关状态。
- * @updated 2026-12-15T12:25:00+08:00
+ * @updated 2026-12-15T23:25:00+08:00
  */
 import { z } from 'zod';
 import type { GitSessionWorkspace } from '@shared/git/git-workbench';
@@ -20,6 +20,8 @@ import {
   type Session,
   type SessionMessageQueue,
   type ToolCall,
+  voiceTtsEngines,
+  type VoiceTtsEngine,
   type WebSearchSecretProvider,
 } from '@shared/types';
 
@@ -60,7 +62,7 @@ export interface VoiceTtsProviderEntry {
   id: string;
   name: string;
   protocol: string;
-  engine: 'google-gemini' | 'volcengine-agent-plan';
+  engine: VoiceTtsEngine;
 }
 
 const providerEntrySchema = z.looseObject({
@@ -73,7 +75,7 @@ const voiceTtsProviderEntrySchema = z.looseObject({
   id: z.string(),
   name: z.string(),
   protocol: z.string(),
-  engine: z.enum(['google-gemini', 'volcengine-agent-plan']),
+  engine: z.enum(voiceTtsEngines),
 });
 
 export const configInfoFields = {

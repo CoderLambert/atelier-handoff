@@ -1,10 +1,10 @@
 /**
  * @file 提供设置页「语音」分区的语音播报（TTS）配置卡片（合成引擎与凭证、模型音色与风格、自动播报与朗读策略）。
- * @implementation 支持 Google Gemini 与火山方舟 Agent Plan（Doubao Seed-TTS 2.0）双引擎、兼容提供商密钥关联与独立 0600 密钥、实时试听播放及长文本/Markdown 清洗策略保存。
- * @updated 2026-12-15T14:40:00+08:00
+ * @implementation 支持 Google Gemini、火山方舟 Agent Plan（Doubao Seed-TTS 2.0）与 OpenAI 兼容端点三引擎、兼容提供商密钥关联与独立 0600 密钥、动态音色发现、实时试听播放及长文本/Markdown 清洗策略保存。
+ * @updated 2026-12-15T23:25:00+08:00
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { AlertCircle, Check, Loader2, Play, Square } from 'lucide-react';
+import { AlertCircle, Check, Loader2, Play, RefreshCw, Square } from 'lucide-react';
 import {
   defaultVoiceTtsConfig,
   VOICE_TTS_DEFAULT_AUTO_PLAY_MAX_CHARS,
@@ -13,6 +13,8 @@ import {
   voiceTtsConfigSchema,
   type VoiceTtsCodeBlockMode,
   type VoiceTtsConfig,
+  type VoiceTtsDiscoveryModel,
+  type VoiceTtsDiscoveryVoice,
   type VoiceTtsEngine,
   type VoiceTtsGatewayMode,
 } from '@shared/types';
@@ -36,6 +38,7 @@ import {
   voiceTtsPlayer,
   type TtsAudioElementLike,
 } from '@features/voice-tts';
+import { useDiscoverVoiceTts } from '@/use-query/settings/use-discover-voice-tts';
 import { useTestVoiceTts } from '@/use-query/settings/use-test-voice-tts';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
 import { errorMessage } from '../shared';
@@ -47,8 +50,8 @@ import {
   filterVoiceTtsProviders,
   isPresetVoice,
   isStaleVoiceTtsProvider,
+  mergeDiscoveredVoicePresets,
   modelPresetsForTtsEngine,
-  voicePresetsForTtsEngine,
 } from './voice-tts-options';
 
 function base64ToBlob(base64: string, mimeType: string): Blob {
@@ -74,6 +77,9 @@ export function VoiceTtsSettingsCard({
   const id = useId();
   const mutation = useUpdateAppConfig();
   const testMutation = useTestVoiceTts();
+  const discoverMutation = useDiscoverVoiceTts();
+  const [discoveredModels, setDiscoveredModels] = useState<VoiceTtsDiscoveryModel[]>([]);
+  const [discoveredVoices, setDiscoveredVoices] = useState<VoiceTtsDiscoveryVoice[]>([]);
 
   const initial: VoiceTtsConfig = { ...defaultVoiceTtsConfig(), ...(voiceTts ?? {}) };
   const [engine, setEngine] = useState<VoiceTtsEngine>(initial.engine);
@@ -131,14 +137,64 @@ export function VoiceTtsSettingsCard({
     };
   }, []);
 
+  useEffect(() => {
+    if (!voiceTts) return;
+    setEngine(voiceTts.engine);
+    if (voiceTts.baseUrl !== undefined) setBaseUrl(voiceTts.baseUrl);
+    if (voiceTts.model) setModel(voiceTts.model);
+    if (voiceTts.voice) {
+      setVoice(voiceTts.voice);
+      if (voiceTts.engine === 'openai-compatible') {
+        void runDiscover();
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceTts?.engine, voiceTts?.model, voiceTts?.voice, voiceTts?.baseUrl]);
+
   const visibleProviders = filterVoiceTtsProviders(ttsProviders, engine);
   const staleLinkedProvider = isStaleVoiceTtsProvider(
     providerId !== CUSTOM_TTS_PROVIDER_VALUE ? providerId : undefined,
     ttsProviders,
     engine,
   );
-  const modelPresets = modelPresetsForTtsEngine(engine);
-  const voicePresets = voicePresetsForTtsEngine(engine);
+  const staticModelPresets = modelPresetsForTtsEngine(engine);
+  const modelPresets =
+    engine === 'openai-compatible' && discoveredModels.length > 0
+      ? Array.from(new Set([...discoveredModels.map((m) => m.id), ...staticModelPresets]))
+      : staticModelPresets;
+  const voicePresets = mergeDiscoveredVoicePresets(
+    engine,
+    engine === 'openai-compatible' ? discoveredVoices : [],
+  );
+
+  async function runDiscover() {
+    if (engine !== 'openai-compatible') return;
+    const draft = buildValidatedDraft();
+    if (!draft) return;
+    try {
+      const res = await discoverMutation.mutateAsync({
+        voiceTts: draft.voiceTts,
+        voiceTtsSecret: draft.voiceTtsSecret,
+      });
+      if (!mountedRef.current) return;
+      if (res.ok) {
+        setDiscoveredModels(res.models);
+        setDiscoveredVoices(res.voices);
+        if (res.voices.some((item) => item.id === voice)) {
+          setCustomVoiceMode(false);
+        }
+      }
+    } catch {
+      // Discovery error is rendered below.
+    }
+  }
+
+  useEffect(() => {
+    if (engine === 'openai-compatible') {
+      void runDiscover();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine]);
 
   function handleEngineChange(next: VoiceTtsEngine) {
     stopPreviewAudio();
@@ -147,16 +203,23 @@ export function VoiceTtsSettingsCard({
     const nextVoice = defaultVoiceForTtsEngine(next);
     setVoice(nextVoice);
     setCustomVoiceMode(false);
-    const matchingProviders = filterVoiceTtsProviders(ttsProviders, next);
-    if (
-      providerId !== CUSTOM_TTS_PROVIDER_VALUE &&
-      !matchingProviders.some((p) => p.id === providerId)
-    ) {
-      setProviderId(matchingProviders[0]?.id ?? CUSTOM_TTS_PROVIDER_VALUE);
+    setDiscoveredModels([]);
+    setDiscoveredVoices([]);
+    if (next === 'openai-compatible') {
+      setProviderId(CUSTOM_TTS_PROVIDER_VALUE);
+    } else {
+      const matchingProviders = filterVoiceTtsProviders(ttsProviders, next);
+      if (
+        providerId !== CUSTOM_TTS_PROVIDER_VALUE &&
+        !matchingProviders.some((p) => p.id === providerId)
+      ) {
+        setProviderId(matchingProviders[0]?.id ?? CUSTOM_TTS_PROVIDER_VALUE);
+      }
     }
     setSavedNotice(false);
     setValidationError('');
     testMutation.reset();
+    discoverMutation.reset();
   }
 
   function buildValidatedDraft(): {
@@ -307,6 +370,9 @@ export function VoiceTtsSettingsCard({
                     <SelectItem value="volcengine-agent-plan">
                       {t('settings.voiceTtsEngineVolcengine')}
                     </SelectItem>
+                    <SelectItem value="openai-compatible">
+                      {t('settings.voiceTtsEngineOpenAi')}
+                    </SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -332,7 +398,55 @@ export function VoiceTtsSettingsCard({
                   ? t('settings.voiceTtsTestStop')
                   : t('settings.voiceTtsTest')}
             </Button>
+
+            {engine === 'openai-compatible' ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void runDiscover()}
+                disabled={discoverMutation.isPending || mutation.isPending}
+              >
+                {discoverMutation.isPending ? (
+                  <Loader2 className="animate-spin" data-icon="inline-start" aria-hidden="true" />
+                ) : (
+                  <RefreshCw data-icon="inline-start" aria-hidden="true" />
+                )}
+                {discoverMutation.isPending
+                  ? t('settings.voiceTtsRefreshingCatalog')
+                  : t('settings.voiceTtsRefreshCatalog')}
+              </Button>
+            ) : null}
           </div>
+
+          {engine === 'openai-compatible' && discoverMutation.data ? (
+            <div
+              className={
+                discoverMutation.data.ok
+                  ? 'flex items-center gap-2 rounded-md border border-border bg-background/60 px-3 py-2 text-xs text-muted-foreground'
+                  : 'flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive'
+              }
+              role={discoverMutation.data.ok ? 'status' : 'alert'}
+              aria-live="polite"
+            >
+              {discoverMutation.data.ok ? (
+                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {discoverMutation.data.ok
+                  ? t('settings.voiceTtsDiscoverOk', {
+                      voices: discoverMutation.data.voices.length,
+                      models: discoverMutation.data.models.length,
+                    })
+                  : t('settings.voiceTtsDiscoverFailed', {
+                      message:
+                        discoverMutation.data.message || t('settings.voiceSttTestUnknownError'),
+                    })}
+              </span>
+            </div>
+          ) : null}
 
           {testResult ? (
             <div
@@ -519,7 +633,9 @@ export function VoiceTtsSettingsCard({
                 placeholder={
                   engine === 'volcengine-agent-plan'
                     ? t('settings.voiceTtsBaseUrlPlaceholderVolcengine')
-                    : t('settings.voiceTtsBaseUrlPlaceholderGemini')
+                    : engine === 'openai-compatible'
+                      ? t('settings.voiceTtsBaseUrlPlaceholderOpenAi')
+                      : t('settings.voiceTtsBaseUrlPlaceholderGemini')
                 }
               />
               <span className="text-xs text-muted-foreground">

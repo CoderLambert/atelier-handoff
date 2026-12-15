@@ -1,7 +1,7 @@
 /**
- * @file 组合独立「语音」设置页的语音播报（TTS）与语音识别（STT）配置面板。
- * @implementation 复用全局 AppConfig 查询加载配置，上下分层展示 TTS 三卡片表单与迁入的 VoiceSttSettingsCard。
- * @updated 2026-12-15T12:30:00+08:00
+ * @file 组合独立「语音」设置页的语音播报（TTS）、角色音色工作台与语音识别（STT）配置面板。
+ * @implementation 复用全局 AppConfig 查询加载配置，上下分层展示 TTS 三卡片表单、双模型角色音色工作台（Qwen3-TTS → IndexTTS）与迁入的 VoiceSttSettingsCard。
+ * @updated 2026-12-15T23:45:00+08:00
  */
 import { LoaderCircle } from 'lucide-react';
 import { Button } from '@components/ui/button';
@@ -9,6 +9,7 @@ import { useUiTranslation } from '@/i18n';
 import { useAppConfig } from '@/use-query/settings/use-app-config';
 import { errorMessage } from '../shared';
 import { VoiceSttSettingsCard } from './voice-stt-card';
+import { VoiceStudioCard } from './voice-studio-card';
 import { VoiceTtsSettingsCard } from './voice-tts-card';
 
 export function VoiceSettingsPanel() {
@@ -48,6 +49,10 @@ export function VoiceSettingsPanel() {
           voiceTtsSecret={settings.data.voiceTtsSecret}
           ttsProviders={settings.data.voiceTtsProviders ?? []}
         />
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <VoiceStudioCard voiceTts={settings.data.config.voiceTts} />
       </div>
 
       <div className="flex flex-col gap-3">

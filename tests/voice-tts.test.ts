@@ -1,7 +1,7 @@
 /**
  * @file 验证语音播报（TTS）文本清洗分片、Gemini PCM→WAV 封装、火山 Seed-TTS 2.0 协议解析、Abort 取消与网关配置持久化。
  * @implementation 通过 mock fetch 与隔离临时密钥目录覆盖双引擎协议、错误码透出、提供商关联校验、0600 密钥持久化及试听测试。
- * @updated 2026-12-15T13:50:00+08:00
+ * @updated 2026-12-15T23:46:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -18,12 +18,22 @@ import {
   buildGeminiTtsEndpoint,
 } from '../server/modules/voice/gemini-tts.js';
 import {
+  buildOpenAiTtsBaseUrl,
+  deleteOpenAiTtsPreset,
+  designOpenAiTtsVoice,
+  discoverOpenAiTtsCapabilities,
+  fetchOpenAiTtsPresetAudio,
+  saveOpenAiTtsPresetFromAudio,
+  synthesizeWithOpenAiTts,
+} from '../server/modules/voice/openai-tts.js';
+import {
   extractJsonObjects,
   mapSpeedToVolcengineSpeechRate,
   resolveVolcengineTtsEndpoint,
   synthesizeWithVolcengineTts,
 } from '../server/modules/voice/volcengine-tts.js';
 import {
+  discoverVoiceTtsCapabilities,
   isVoiceTtsCompatibleProvider,
   listVoiceTtsProviders,
   resolveVoiceTtsTarget,
@@ -552,4 +562,231 @@ test('synthesizeWithVolcengineTts sets bit_rate for mp3 and wraps pcm into wav w
   assert.equal(seenParams[1]?.format, 'pcm');
   assert.equal(wavRes.audio.subarray(0, 4).toString('ascii'), 'RIFF');
   assert.equal(wavRes.audio.subarray(8, 12).toString('ascii'), 'WAVE');
+});
+
+test('buildOpenAiTtsBaseUrl normalizes host, /v1, and /audio/speech URLs', () => {
+  assert.equal(buildOpenAiTtsBaseUrl(), 'http://127.0.0.1:7862/v1');
+  assert.equal(buildOpenAiTtsBaseUrl('http://127.0.0.1:7862'), 'http://127.0.0.1:7862/v1');
+  assert.equal(buildOpenAiTtsBaseUrl('http://127.0.0.1:7862/v1/'), 'http://127.0.0.1:7862/v1');
+  assert.equal(
+    buildOpenAiTtsBaseUrl('http://127.0.0.1:8001/v1/audio/speech'),
+    'http://127.0.0.1:8001/v1',
+  );
+});
+
+test('resolveVoiceTtsTarget allows passwordless loopback for openai-compatible and requires auth for remote', () => {
+  const localConfig: Pick<AppConfig, 'providers' | 'voiceTts'> = {
+    providers: [],
+    voiceTts: {
+      engine: 'openai-compatible',
+      gatewayMode: 'plan',
+      baseUrl: 'http://127.0.0.1:7862',
+      model: 'indextts-2.5',
+      voice: '剑来_02_陈平安_问剑',
+      speed: 1.1,
+      stylePrompt: '平静坚定',
+      autoPlay: false,
+      autoPlayMaxChars: 1500,
+      codeBlockMode: 'skip',
+      stripLinks: true,
+    },
+  };
+  const resolved = resolveVoiceTtsTarget(localConfig);
+  assert.equal(resolved.engine, 'openai-compatible');
+  assert.equal(resolved.baseUrl, 'http://127.0.0.1:7862/v1');
+  assert.equal(resolved.apiKey, '');
+  assert.equal(resolved.voice, '剑来_02_陈平安_问剑');
+
+  const remoteConfig: Pick<AppConfig, 'providers' | 'voiceTts'> = {
+    providers: [],
+    voiceTts: {
+      ...localConfig.voiceTts!,
+      baseUrl: 'https://api.example.com/v1',
+    },
+  };
+  assert.throws(
+    () => resolveVoiceTtsTarget(remoteConfig),
+    (err: unknown) => {
+      return err instanceof AppError && err.code === 'TTS_UNAVAILABLE';
+    },
+  );
+});
+
+test('synthesizeWithOpenAiTts posts OpenAI speech payload, wraps PCM, and discovers /models + /voices', async () => {
+  const seenCalls: Array<{ url: string; body?: string; auth?: string | null }> = [];
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const auth = new Headers(init?.headers).get('authorization');
+    seenCalls.push({ url, body: init?.body ? String(init.body) : undefined, auth });
+
+    if (url.endsWith('/models')) {
+      return new Response(JSON.stringify({ data: [{ id: 'indextts-2.5', available: true }] }), {
+        status: 200,
+      });
+    }
+    if (url.endsWith('/voices')) {
+      return new Response(
+        JSON.stringify({
+          voices: [
+            { id: '剑来_02_陈平安_问剑', name: '剑来_02_陈平安_问剑', engine: 'indextts-2.5' },
+          ],
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response(Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00]), {
+      status: 200,
+      headers: { 'Content-Type': 'audio/mpeg' },
+    });
+  };
+
+  const synth = await synthesizeWithOpenAiTts(
+    {
+      baseUrl: 'http://127.0.0.1:7862',
+      model: 'indextts-2.5',
+      voice: '剑来_02_陈平安_问剑',
+      text: '遇事不决，可问春风。',
+      speed: 1.2,
+      stylePrompt: '平静坚定',
+      language: 'zh-CN',
+    },
+    mockFetch,
+  );
+  assert.equal(synth.mimeType, 'audio/mpeg');
+  const postPayload = JSON.parse(seenCalls[0]?.body ?? '{}') as Record<string, unknown>;
+  assert.equal(postPayload.model, 'indextts-2.5');
+  assert.equal(postPayload.voice, '剑来_02_陈平安_问剑');
+  assert.equal(postPayload.instructions, '平静坚定');
+  assert.equal(postPayload.speed, 1.2);
+
+  const disc = await discoverOpenAiTtsCapabilities({ baseUrl: 'http://127.0.0.1:7862' }, mockFetch);
+  assert.equal(disc.ok, true);
+  assert.deepEqual(disc.models, [{ id: 'indextts-2.5', available: true }]);
+  assert.equal(disc.voices[0]?.id, '剑来_02_陈平安_问剑');
+
+  const config: Pick<AppConfig, 'providers' | 'voiceTts'> = {
+    providers: [],
+    voiceTts: {
+      engine: 'openai-compatible',
+      gatewayMode: 'plan',
+      baseUrl: 'http://127.0.0.1:7862',
+      model: 'auto',
+      voice: '剑来_02_陈平安_问剑',
+      speed: 1.0,
+      autoPlay: false,
+      autoPlayMaxChars: 1500,
+      codeBlockMode: 'skip',
+      stripLinks: true,
+    },
+  };
+  const discViaService = await discoverVoiceTtsCapabilities(config, {}, mockFetch);
+  assert.equal(discViaService.ok, true);
+  assert.equal(discViaService.voices.length, 1);
+});
+
+test('Voice Studio APIs: health discovery, design voice, save preset from audio, audition, and delete', async () => {
+  const wavHeader = wrapPcm16MonoToWav(Buffer.from([0x01, 0x02, 0x03, 0x04]), 24000, 1, 16);
+  const calls: Array<{ method: string; url: string; body?: string }> = [];
+
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const body = init?.body ? String(init.body) : undefined;
+    calls.push({ method, url, body });
+
+    if (url === 'http://127.0.0.1:7862/health') {
+      return new Response(
+        JSON.stringify({
+          backends: {
+            indextts: { online: true, presets: 11 },
+            qwen3_tts: { online: true, templates: 11 },
+          },
+          gpu: { memory_used_mib: 12000, memory_total_mib: 16303 },
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith('/models')) {
+      return new Response(JSON.stringify({ data: [{ id: 'indextts-2.5', available: true }] }), {
+        status: 200,
+      });
+    }
+    if (url.endsWith('/voices')) {
+      return new Response(JSON.stringify({ voices: [] }), { status: 200 });
+    }
+    if (url.endsWith('/voices/design') && method === 'POST') {
+      return new Response(new Uint8Array(wavHeader), {
+        status: 200,
+        headers: {
+          'Content-Type': 'audio/wav',
+          'X-Voice-Saved-Preset': encodeURIComponent('剑来_测试角色'),
+        },
+      });
+    }
+    if (url.endsWith('/from-audio') && method === 'POST') {
+      return new Response(JSON.stringify({ ok: true, preset: { name: '剑来_测试角色' } }), {
+        status: 200,
+      });
+    }
+    if (url.endsWith('/audio') && method === 'GET') {
+      return new Response(new Uint8Array(wavHeader), {
+        status: 200,
+        headers: { 'Content-Type': 'audio/wav' },
+      });
+    }
+    if (url.includes('/presets/') && method === 'DELETE') {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const disc = await discoverOpenAiTtsCapabilities(
+    { baseUrl: 'http://127.0.0.1:7862/v1' },
+    mockFetch,
+  );
+  assert.equal(disc.ok, true);
+  assert.equal(disc.backends?.indextts?.online, true);
+  assert.equal(disc.backends?.qwen3_tts?.online, true);
+  assert.equal(disc.gpu?.memory_total_mib, 16303);
+
+  const designed = await designOpenAiTtsVoice(
+    {
+      baseUrl: 'http://127.0.0.1:7862/v1',
+      text: '试音一段剑来台词。',
+      instructions: '年轻男剑客，清亮洒脱。',
+      saveAsPreset: '剑来_测试角色',
+    },
+    mockFetch,
+  );
+  assert.equal(designed.ok, true);
+  assert.equal(designed.mimeType, 'audio/wav');
+  assert.equal(designed.savedPreset, '剑来_测试角色');
+  assert.ok((designed.audioBase64?.length ?? 0) > 10);
+
+  const saved = await saveOpenAiTtsPresetFromAudio(
+    {
+      baseUrl: 'http://127.0.0.1:7862/v1',
+      name: '剑来_测试角色',
+      audioBase64: designed.audioBase64 ?? '',
+      emoMode: 0,
+    },
+    mockFetch,
+  );
+  assert.equal(saved.ok, true);
+  assert.equal(saved.presetName, '剑来_测试角色');
+
+  const audition = await fetchOpenAiTtsPresetAudio(
+    { baseUrl: 'http://127.0.0.1:7862/v1', name: '剑来_测试角色' },
+    mockFetch,
+  );
+  assert.equal(audition.ok, true);
+  assert.equal(audition.mimeType, 'audio/wav');
+
+  const deleted = await deleteOpenAiTtsPreset(
+    { baseUrl: 'http://127.0.0.1:7862/v1', name: '剑来_测试角色' },
+    mockFetch,
+  );
+  assert.equal(deleted.ok, true);
+  assert.equal(deleted.presetName, '剑来_测试角色');
+  assert.ok(calls.some((c) => c.method === 'DELETE' && c.url.includes('/presets/')));
 });

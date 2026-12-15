@@ -1,7 +1,7 @@
 /**
- * @file 通用多协议语音播报（TTS）编排模块，支持 Google Gemini 与火山方舟 Agent Plan（Seed-TTS 2.0）。
- * @implementation 负责解析全局 AppConfig.voiceTts 目标与凭据（支持一键关联兼容模型提供商密钥或独立 0600 密钥）、下发可用提供商清单、执行音频合成与设置页试听测试。
- * @updated 2026-12-15T14:20:00+08:00
+ * @file 通用多协议语音播报（TTS）编排模块，支持 Google Gemini、火山方舟 Agent Plan（Seed-TTS 2.0）与 OpenAI 兼容端点。
+ * @implementation 负责解析全局 AppConfig.voiceTts 目标与凭据（支持一键关联兼容模型提供商密钥或独立 0600 密钥，本地回环免密）、下发可用提供商清单、执行音频合成、音色能力探测与设置页试听测试。
+ * @updated 2026-12-15T23:25:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -9,13 +9,20 @@ import {
   GEMINI_TTS_DEFAULT_BASE_URL,
   GEMINI_TTS_DEFAULT_MODEL,
   GEMINI_TTS_DEFAULT_VOICE,
+  OPENAI_COMPATIBLE_TTS_DEFAULT_BASE_URL,
+  OPENAI_COMPATIBLE_TTS_DEFAULT_MODEL,
+  OPENAI_COMPATIBLE_TTS_DEFAULT_VOICE,
   VOLCENGINE_TTS_DEFAULT_VOICE,
   VOLCENGINE_TTS_RESOURCE_ID,
   type AppConfig,
   type ProviderEndpoint,
   type VoiceTtsConfig,
+  type VoiceTtsDesignResult,
+  type VoiceTtsDiscoveryResult,
   type VoiceTtsEngine,
   type VoiceTtsGatewayMode,
+  type VoiceTtsPresetActionResult,
+  type VoiceTtsPresetAudioResult,
   type VoiceTtsSynthesizeRequest,
   type VoiceTtsTestResult,
 } from '#shared/types.js';
@@ -26,6 +33,15 @@ import {
   VOICE_TTS_SECRET_KEY,
 } from '#server/modules/providers/index.js';
 import { synthesizeWithGeminiTts } from './gemini-tts.js';
+import {
+  buildOpenAiTtsBaseUrl,
+  deleteOpenAiTtsPreset,
+  designOpenAiTtsVoice,
+  discoverOpenAiTtsCapabilities,
+  fetchOpenAiTtsPresetAudio,
+  saveOpenAiTtsPresetFromAudio,
+  synthesizeWithOpenAiTts,
+} from './openai-tts.js';
 import { resolveVolcengineTtsEndpoint, synthesizeWithVolcengineTts } from './volcengine-tts.js';
 
 export interface VoiceTtsProviderEntry {
@@ -89,6 +105,9 @@ function isVolcengineProvider(provider: ProviderEndpoint): boolean {
 export function ttsEngineForProvider(provider: ProviderEndpoint): VoiceTtsEngine | undefined {
   if (provider.protocol === 'google-gemini') return 'google-gemini';
   if (isVolcengineProvider(provider)) return 'volcengine-agent-plan';
+  if (provider.protocol === 'openai-responses' || provider.protocol === 'openai-chat') {
+    return 'openai-compatible';
+  }
   return undefined;
 }
 
@@ -233,6 +252,49 @@ export function resolveVoiceTtsTarget(
     };
   }
 
+  if (engine === 'openai-compatible') {
+    const linkedToken = linkedProvider ? resolveProviderToken(linkedProvider) : '';
+    const apiKey =
+      (linkedProvider ? linkedToken || customSecret : customSecret) ||
+      process.env.OPENAI_TTS_API_KEY?.trim() ||
+      process.env.OPENAI_API_KEY?.trim() ||
+      '';
+    const rawBaseUrl =
+      saved.baseUrl?.trim() ||
+      linkedProvider?.baseUrl?.trim() ||
+      OPENAI_COMPATIBLE_TTS_DEFAULT_BASE_URL;
+    const baseUrl = buildOpenAiTtsBaseUrl(rawBaseUrl);
+
+    if (!apiKey && !isLocalEndpoint(baseUrl)) {
+      throw new AppError(
+        'TTS_UNAVAILABLE',
+        '未检测到可用的 OpenAI 兼容语音播报密钥，请在「设置 → 语音」关联提供商或填写 API Key（本地回环地址可留空）。',
+        400,
+      );
+    }
+
+    const model =
+      options.requestOverride?.model?.trim() ||
+      saved.model?.trim() ||
+      OPENAI_COMPATIBLE_TTS_DEFAULT_MODEL;
+    const voice =
+      options.requestOverride?.voice?.trim() ||
+      saved.voice?.trim() ||
+      OPENAI_COMPATIBLE_TTS_DEFAULT_VOICE;
+
+    return {
+      engine,
+      apiKey,
+      baseUrl,
+      gatewayMode: saved.gatewayMode ?? 'plan',
+      model,
+      voice,
+      speed,
+      stylePrompt,
+      language,
+    };
+  }
+
   // volcengine-agent-plan
   const fallbackVolcProvider =
     linkedProvider ??
@@ -283,7 +345,8 @@ export async function synthesizeSpeech(
 ): Promise<VoiceSynthesizeResult> {
   const fetcher = options.fetcher ?? fetch;
   const target = resolveVoiceTtsTarget(store.config(), { requestOverride: input });
-  const timeoutSignal = AbortSignal.timeout(30_000);
+  const timeoutMs = target.engine === 'openai-compatible' ? 120_000 : 30_000;
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
 
   if (target.engine === 'volcengine-agent-plan') {
@@ -306,6 +369,31 @@ export async function synthesizeSpeech(
       audio: result.audio,
       mimeType: result.mimeType,
       engine: 'volcengine-agent-plan',
+      model: result.model,
+      voice: result.voice,
+    };
+  }
+
+  if (target.engine === 'openai-compatible') {
+    const result = await synthesizeWithOpenAiTts(
+      {
+        apiKey: target.apiKey,
+        baseUrl: target.baseUrl,
+        model: target.model,
+        voice: target.voice,
+        text: input.text,
+        speed: target.speed,
+        stylePrompt: target.stylePrompt,
+        language: target.language,
+        format: input.format,
+        signal,
+      },
+      fetcher,
+    );
+    return {
+      audio: result.audio,
+      mimeType: result.mimeType,
+      engine: 'openai-compatible',
       model: result.model,
       voice: result.voice,
     };
@@ -367,7 +455,7 @@ export async function testVoiceTtsConnection(
         ? DEFAULT_SAMPLE_TEXT_EN
         : DEFAULT_SAMPLE_TEXT_ZH);
 
-    const signal = AbortSignal.timeout(20_000);
+    const signal = AbortSignal.timeout(target.engine === 'openai-compatible' ? 60_000 : 20_000);
     const result =
       target.engine === 'volcengine-agent-plan'
         ? await synthesizeWithVolcengineTts(
@@ -384,19 +472,34 @@ export async function testVoiceTtsConnection(
             },
             fetcher,
           )
-        : await synthesizeWithGeminiTts(
-            {
-              apiKey: target.apiKey,
-              baseUrl: target.baseUrl,
-              model: target.model,
-              voice: target.voice,
-              text: sampleText,
-              language: target.language,
-              stylePrompt: target.stylePrompt,
-              signal,
-            },
-            fetcher,
-          );
+        : target.engine === 'openai-compatible'
+          ? await synthesizeWithOpenAiTts(
+              {
+                apiKey: target.apiKey,
+                baseUrl: target.baseUrl,
+                model: target.model,
+                voice: target.voice,
+                text: sampleText,
+                speed: target.speed,
+                stylePrompt: target.stylePrompt,
+                language: target.language,
+                signal,
+              },
+              fetcher,
+            )
+          : await synthesizeWithGeminiTts(
+              {
+                apiKey: target.apiKey,
+                baseUrl: target.baseUrl,
+                model: target.model,
+                voice: target.voice,
+                text: sampleText,
+                language: target.language,
+                stylePrompt: target.stylePrompt,
+                signal,
+              },
+              fetcher,
+            );
 
     return {
       ok: true,
@@ -413,6 +516,198 @@ export async function testVoiceTtsConnection(
       engine: override.voiceTts?.engine ?? config.voiceTts?.engine,
       latencyMs: Date.now() - started,
       message: redact(error instanceof Error ? error.message : String(error)),
+    };
+  }
+}
+
+export async function discoverVoiceTtsCapabilities(
+  config: Pick<AppConfig, 'providers' | 'voiceTts'>,
+  override: {
+    voiceTts?: VoiceTtsConfig;
+    voiceTtsSecret?: string | null;
+  } = {},
+  fetcher: typeof fetch = fetch,
+): Promise<VoiceTtsDiscoveryResult> {
+  let resolvedSecret = '';
+  const redact = (msg: string): string => {
+    let out = msg;
+    const overrideSecret = override.voiceTtsSecret?.trim();
+    if (overrideSecret) out = out.split(overrideSecret).join('[REDACTED]');
+    if (resolvedSecret) out = out.split(resolvedSecret).join('[REDACTED]');
+    return out;
+  };
+  try {
+    const target = resolveVoiceTtsTarget(config, {
+      voiceTtsOverride: override.voiceTts,
+      secretOverride: override.voiceTtsSecret,
+    });
+    resolvedSecret = target.apiKey;
+    if (target.engine !== 'openai-compatible') {
+      return { ok: true, models: [], voices: [] };
+    }
+    return await discoverOpenAiTtsCapabilities(
+      {
+        baseUrl: target.baseUrl,
+        apiKey: target.apiKey,
+        signal: AbortSignal.timeout(5_000),
+      },
+      fetcher,
+    );
+  } catch (error) {
+    return {
+      ok: false,
+      models: [],
+      voices: [],
+      message: redact(error instanceof Error ? error.message : String(error)),
+    };
+  }
+}
+
+function resolveOpenAiStudioTarget(
+  config: Pick<AppConfig, 'providers' | 'voiceTts'>,
+  override: { voiceTts?: VoiceTtsConfig; voiceTtsSecret?: string | null },
+): ResolvedVoiceTtsTarget {
+  const baseVoiceTts: VoiceTtsConfig = {
+    ...defaultVoiceTtsConfig(),
+    ...(override.voiceTts ?? config.voiceTts ?? {}),
+    engine: 'openai-compatible',
+  };
+  return resolveVoiceTtsTarget(config, {
+    voiceTtsOverride: baseVoiceTts,
+    secretOverride: override.voiceTtsSecret,
+  });
+}
+
+export async function designVoiceTts(
+  config: Pick<AppConfig, 'providers' | 'voiceTts'>,
+  input: {
+    voiceTts?: VoiceTtsConfig;
+    voiceTtsSecret?: string | null;
+    text: string;
+    instructions: string;
+    language?: string;
+    seed?: number;
+    saveAsPreset?: string;
+    emoMode?: number;
+    emoText?: string;
+  },
+  fetcher: typeof fetch = fetch,
+): Promise<VoiceTtsDesignResult> {
+  const started = Date.now();
+  try {
+    const target = resolveOpenAiStudioTarget(config, input);
+    return await designOpenAiTtsVoice(
+      {
+        baseUrl: target.baseUrl,
+        apiKey: target.apiKey,
+        text: input.text,
+        instructions: input.instructions,
+        language: input.language,
+        seed: input.seed,
+        saveAsPreset: input.saveAsPreset,
+        emoMode: input.emoMode,
+        emoText: input.emoText,
+        signal: AbortSignal.timeout(120_000),
+      },
+      fetcher,
+    );
+  } catch (error) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - started,
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+export async function saveVoiceTtsPreset(
+  config: Pick<AppConfig, 'providers' | 'voiceTts'>,
+  input: {
+    voiceTts?: VoiceTtsConfig;
+    voiceTtsSecret?: string | null;
+    name: string;
+    audioBase64: string;
+    emoMode?: number;
+    emoText?: string;
+    emoWeight?: number;
+  },
+  fetcher: typeof fetch = fetch,
+): Promise<VoiceTtsPresetActionResult> {
+  try {
+    const target = resolveOpenAiStudioTarget(config, input);
+    return await saveOpenAiTtsPresetFromAudio(
+      {
+        baseUrl: target.baseUrl,
+        apiKey: target.apiKey,
+        name: input.name,
+        audioBase64: input.audioBase64,
+        emoMode: input.emoMode,
+        emoText: input.emoText,
+        emoWeight: input.emoWeight,
+        signal: AbortSignal.timeout(30_000),
+      },
+      fetcher,
+    );
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+export async function getVoiceTtsPresetAudio(
+  config: Pick<AppConfig, 'providers' | 'voiceTts'>,
+  input: {
+    voiceTts?: VoiceTtsConfig;
+    voiceTtsSecret?: string | null;
+    name: string;
+  },
+  fetcher: typeof fetch = fetch,
+): Promise<VoiceTtsPresetAudioResult> {
+  try {
+    const target = resolveOpenAiStudioTarget(config, input);
+    return await fetchOpenAiTtsPresetAudio(
+      {
+        baseUrl: target.baseUrl,
+        apiKey: target.apiKey,
+        name: input.name,
+        signal: AbortSignal.timeout(15_000),
+      },
+      fetcher,
+    );
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+export async function deleteVoiceTtsPreset(
+  config: Pick<AppConfig, 'providers' | 'voiceTts'>,
+  input: {
+    voiceTts?: VoiceTtsConfig;
+    voiceTtsSecret?: string | null;
+    name: string;
+  },
+  fetcher: typeof fetch = fetch,
+): Promise<VoiceTtsPresetActionResult> {
+  try {
+    const target = resolveOpenAiStudioTarget(config, input);
+    return await deleteOpenAiTtsPreset(
+      {
+        baseUrl: target.baseUrl,
+        apiKey: target.apiKey,
+        name: input.name,
+        signal: AbortSignal.timeout(15_000),
+      },
+      fetcher,
+    );
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : String(error),
     };
   }
 }

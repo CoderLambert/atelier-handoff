@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台的有效网关配置、连接探测、模型目录与动态上下文窗口解析。
  * @implementation 合并持久配置与宿主托管地址，接入厂商实时发现与 models.dev 目录缓存，跟踪 Magpie 发现取消状态并随运行时释放登录进程。
- * @updated 2026-12-15T12:15:00+08:00
+ * @updated 2026-12-15T23:25:00+08:00
  */
 import {
   AppError,
@@ -18,6 +18,10 @@ import {
   type VoiceSttConfig,
   type VoiceSttTestResult,
   type VoiceTtsConfig,
+  type VoiceTtsDesignResult,
+  type VoiceTtsDiscoveryResult,
+  type VoiceTtsPresetActionResult,
+  type VoiceTtsPresetAudioResult,
   type VoiceTtsTestResult,
   type WebSearchConfig,
   type WebSearchSecretProvider,
@@ -49,10 +53,15 @@ import {
   type ProviderSecretStore,
 } from '#server/modules/providers/index.js';
 import {
+  deleteVoiceTtsPreset,
+  designVoiceTts,
+  discoverVoiceTtsCapabilities,
+  getVoiceTtsPresetAudio,
   isVoiceSttCompatibleProvider,
   isVoiceTtsCompatibleProvider,
   listVoiceSttProviders,
   listVoiceTtsProviders,
+  saveVoiceTtsPreset,
   sttProtocolForProvider,
   testVoiceSttConnection,
   testVoiceTtsConnection,
@@ -771,6 +780,32 @@ export function createGatewayService({
     });
   }
 
+  function parseVoiceTtsOverride(
+    fallback: VoiceTtsConfig | undefined,
+    override?: VoiceTtsConfig,
+  ): VoiceTtsConfig | undefined {
+    if (override === undefined) return fallback;
+    const parsed = voiceTtsConfigSchema.safeParse(override);
+    if (!parsed.success) {
+      throw new AppError('INVALID_VOICE_TTS', '语音播报配置无效，请检查地址、语速与模型格式。');
+    }
+    return {
+      engine: parsed.data.engine,
+      gatewayMode: parsed.data.gatewayMode,
+      ...(parsed.data.providerId ? { providerId: parsed.data.providerId } : {}),
+      ...(parsed.data.baseUrl ? { baseUrl: parsed.data.baseUrl.replace(/\/+$/u, '') } : {}),
+      ...(parsed.data.model ? { model: parsed.data.model } : {}),
+      ...(parsed.data.voice ? { voice: parsed.data.voice } : {}),
+      speed: parsed.data.speed,
+      ...(parsed.data.stylePrompt ? { stylePrompt: parsed.data.stylePrompt } : {}),
+      ...(parsed.data.language ? { language: parsed.data.language } : {}),
+      autoPlay: parsed.data.autoPlay,
+      autoPlayMaxChars: parsed.data.autoPlayMaxChars,
+      codeBlockMode: parsed.data.codeBlockMode,
+      stripLinks: parsed.data.stripLinks,
+    };
+  }
+
   async function testVoiceTts(override?: {
     voiceTts?: VoiceTtsConfig;
     voiceTtsSecret?: string | null;
@@ -778,34 +813,75 @@ export function createGatewayService({
     locale?: string;
   }): Promise<VoiceTtsTestResult> {
     const base = effectiveConfig();
-    let voiceTts = base.voiceTts;
-    if (override?.voiceTts !== undefined) {
-      const parsed = voiceTtsConfigSchema.safeParse(override.voiceTts);
-      if (!parsed.success) {
-        throw new AppError('INVALID_VOICE_TTS', '语音播报配置无效，请检查地址、语速与模型格式。');
-      }
-      voiceTts = {
-        engine: parsed.data.engine,
-        gatewayMode: parsed.data.gatewayMode,
-        ...(parsed.data.providerId ? { providerId: parsed.data.providerId } : {}),
-        ...(parsed.data.baseUrl ? { baseUrl: parsed.data.baseUrl.replace(/\/+$/u, '') } : {}),
-        ...(parsed.data.model ? { model: parsed.data.model } : {}),
-        ...(parsed.data.voice ? { voice: parsed.data.voice } : {}),
-        speed: parsed.data.speed,
-        ...(parsed.data.stylePrompt ? { stylePrompt: parsed.data.stylePrompt } : {}),
-        ...(parsed.data.language ? { language: parsed.data.language } : {}),
-        autoPlay: parsed.data.autoPlay,
-        autoPlayMaxChars: parsed.data.autoPlayMaxChars,
-        codeBlockMode: parsed.data.codeBlockMode,
-        stripLinks: parsed.data.stripLinks,
-      };
-    }
+    const voiceTts = parseVoiceTtsOverride(base.voiceTts, override?.voiceTts);
     return await testVoiceTtsConnection(base, {
       voiceTts,
       voiceTtsSecret: override?.voiceTtsSecret,
       sampleText: override?.sampleText,
       locale: override?.locale,
     });
+  }
+
+  async function discoverVoiceTts(override?: {
+    voiceTts?: VoiceTtsConfig;
+    voiceTtsSecret?: string | null;
+  }): Promise<VoiceTtsDiscoveryResult> {
+    const base = effectiveConfig();
+    const voiceTts = parseVoiceTtsOverride(base.voiceTts, override?.voiceTts);
+    return await discoverVoiceTtsCapabilities(base, {
+      voiceTts,
+      voiceTtsSecret: override?.voiceTtsSecret,
+    });
+  }
+
+  async function designVoiceTtsStudio(input: {
+    voiceTts?: VoiceTtsConfig;
+    voiceTtsSecret?: string | null;
+    text: string;
+    instructions: string;
+    language?: string;
+    seed?: number;
+    saveAsPreset?: string;
+    emoMode?: number;
+    emoText?: string;
+  }): Promise<VoiceTtsDesignResult> {
+    const base = effectiveConfig();
+    const voiceTts = parseVoiceTtsOverride(base.voiceTts, input.voiceTts);
+    return await designVoiceTts(base, { ...input, voiceTts });
+  }
+
+  async function saveVoiceTtsPresetStudio(input: {
+    voiceTts?: VoiceTtsConfig;
+    voiceTtsSecret?: string | null;
+    name: string;
+    audioBase64: string;
+    emoMode?: number;
+    emoText?: string;
+    emoWeight?: number;
+  }): Promise<VoiceTtsPresetActionResult> {
+    const base = effectiveConfig();
+    const voiceTts = parseVoiceTtsOverride(base.voiceTts, input.voiceTts);
+    return await saveVoiceTtsPreset(base, { ...input, voiceTts });
+  }
+
+  async function getVoiceTtsPresetAudioStudio(input: {
+    voiceTts?: VoiceTtsConfig;
+    voiceTtsSecret?: string | null;
+    name: string;
+  }): Promise<VoiceTtsPresetAudioResult> {
+    const base = effectiveConfig();
+    const voiceTts = parseVoiceTtsOverride(base.voiceTts, input.voiceTts);
+    return await getVoiceTtsPresetAudio(base, { ...input, voiceTts });
+  }
+
+  async function deleteVoiceTtsPresetStudio(input: {
+    voiceTts?: VoiceTtsConfig;
+    voiceTtsSecret?: string | null;
+    name: string;
+  }): Promise<VoiceTtsPresetActionResult> {
+    const base = effectiveConfig();
+    const voiceTts = parseVoiceTtsOverride(base.voiceTts, input.voiceTts);
+    return await deleteVoiceTtsPreset(base, { ...input, voiceTts });
   }
 
   async function testWebSearch(override?: {
@@ -889,6 +965,11 @@ export function createGatewayService({
     testWebSearch,
     testVoiceStt,
     testVoiceTts,
+    discoverVoiceTts,
+    designVoiceTtsStudio,
+    saveVoiceTtsPresetStudio,
+    getVoiceTtsPresetAudioStudio,
+    deleteVoiceTtsPresetStudio,
     models,
     resolveModelCapabilities,
     resolveContextWindow,

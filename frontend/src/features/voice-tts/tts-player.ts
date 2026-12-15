@@ -1,12 +1,14 @@
 /**
  * @file 实现全应用单例语音播报（TTS）播放器、分段预取队列与内存 LRU ObjectURL 缓存。
  * @implementation 支持抢占式切换与 AbortController 取消、播放第 i 段时异步预取第 i+1 段、LRU 淘汰自动释放 ObjectURL，以及自动播放受限降级。
- * @updated 2026-12-15T14:40:00+08:00
+ * @updated 2026-12-15T23:25:00+08:00
  */
 import { useSyncExternalStore } from 'react';
 import {
   GEMINI_TTS_DEFAULT_MODEL,
   GEMINI_TTS_DEFAULT_VOICE,
+  OPENAI_COMPATIBLE_TTS_DEFAULT_MODEL,
+  OPENAI_COMPATIBLE_TTS_DEFAULT_VOICE,
   VOLCENGINE_TTS_DEFAULT_VOICE,
   VOLCENGINE_TTS_RESOURCE_ID,
   type VoiceTtsConfig,
@@ -70,12 +72,20 @@ function errorToMessage(error: unknown): string {
 
 function resolveEngineParams(config?: VoiceTtsConfig, overrideSpeed?: number) {
   const engine: VoiceTtsEngine = config?.engine ?? 'google-gemini';
-  const model =
-    config?.model?.trim() ||
-    (engine === 'volcengine-agent-plan' ? VOLCENGINE_TTS_RESOURCE_ID : GEMINI_TTS_DEFAULT_MODEL);
-  const voice =
-    config?.voice?.trim() ||
-    (engine === 'volcengine-agent-plan' ? VOLCENGINE_TTS_DEFAULT_VOICE : GEMINI_TTS_DEFAULT_VOICE);
+  const defaultModel =
+    engine === 'volcengine-agent-plan'
+      ? VOLCENGINE_TTS_RESOURCE_ID
+      : engine === 'openai-compatible'
+        ? OPENAI_COMPATIBLE_TTS_DEFAULT_MODEL
+        : GEMINI_TTS_DEFAULT_MODEL;
+  const defaultVoice =
+    engine === 'volcengine-agent-plan'
+      ? VOLCENGINE_TTS_DEFAULT_VOICE
+      : engine === 'openai-compatible'
+        ? OPENAI_COMPATIBLE_TTS_DEFAULT_VOICE
+        : GEMINI_TTS_DEFAULT_VOICE;
+  const model = config?.model?.trim() || defaultModel;
+  const voice = config?.voice?.trim() || defaultVoice;
   const speed = overrideSpeed ?? config?.speed ?? 1.0;
   const stylePrompt = config?.stylePrompt?.trim() || '';
   return { engine, model, voice, speed, stylePrompt };
@@ -297,7 +307,10 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     const resolved = resolveEngineParams(activeConfig, speedOverride ?? state.speed);
     const desiredFormat: 'mp3' | 'wav' =
       formatOverride ??
-      (resolved.engine === 'volcengine-agent-plan' && forceWavFallback ? 'wav' : 'mp3');
+      ((resolved.engine === 'volcengine-agent-plan' || resolved.engine === 'openai-compatible') &&
+      forceWavFallback
+        ? 'wav'
+        : 'mp3');
     const cacheKey = buildCacheKey({ ...resolved, format: desiredFormat, text });
     const cached = cacheGet(cacheKey);
     if (cached) {
@@ -487,7 +500,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
 
       if (
         !retriedWithWav &&
-        resolved.engine === 'volcengine-agent-plan' &&
+        (resolved.engine === 'volcengine-agent-plan' || resolved.engine === 'openai-compatible') &&
         (isMediaNotSupportedError(playError) || preferWebAudio)
       ) {
         const badEntry = cache.get(fetched.cacheKey);
@@ -519,7 +532,12 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
       codeBlockAnnouncement: request.codeBlockAnnouncement,
       stripLinks: request.config?.stripLinks ?? true,
     });
-    const chunks = splitTtsChunks(cleaned);
+    const chunks = splitTtsChunks(
+      cleaned,
+      request.config?.engine === 'openai-compatible'
+        ? { firstChunkMinChars: 28, firstChunkMaxChars: 68, chunkMaxChars: 110 }
+        : undefined,
+    );
     if (chunks.length === 0) return;
 
     stopInternal(false);
