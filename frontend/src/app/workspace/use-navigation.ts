@@ -1,9 +1,9 @@
 /**
  * @file 编排工作区路由同步、启动恢复与页面导航动作。
  * @implementation 解析会话、项目草稿与视图路由，处理首发后路由替换、最近位置恢复和跨路由焦点清理。
- * @updated 2026-12-14T23:21:00-08:00
+ * @updated 2026-12-14T23:27:00-08:00
  */
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   useCanGoBack,
   useLocation,
@@ -247,17 +247,18 @@ export function useWorkspaceNavigation({
     router.history.forward();
   }, [router.history]);
 
-  const lastDraftProjectRef = useRef<string | undefined>(undefined);
-  if (sessionId) {
-    lastDraftProjectRef.current = undefined;
-  } else if (draftProjectId) {
-    lastDraftProjectRef.current =
-      draftProjectId === standaloneDraftKey ? undefined : draftProjectId;
-  }
+  const [lastDraftProjectId, setLastDraftProjectId] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (sessionId) {
+      setLastDraftProjectId(undefined);
+    } else if (draftProjectId) {
+      setLastDraftProjectId(draftProjectId === standaloneDraftKey ? undefined : draftProjectId);
+    }
+  }, [draftProjectId, sessionId]);
   const contextProjectId = resolveContextProjectId({
     draftProjectId:
       draftProjectId && draftProjectId !== standaloneDraftKey ? draftProjectId : undefined,
-    lastDraftProjectId: lastDraftProjectRef.current,
+    lastDraftProjectId,
     sessionId,
     lastSessionId: lastSession() ?? ready?.workspaceLastSession,
     sessions: ready?.sessions,
