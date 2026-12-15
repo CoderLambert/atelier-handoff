@@ -1,7 +1,7 @@
 /**
  * @file 解析桌面端运行根目录、数据目录、Chromium Profile 隔离路径、三端宿主环境补全及系统代理。
- * @implementation 负责开发态与打包态路径解析、macOS login-shell PATH 补全、Windows Git Bash 注入、Linux Wayland/Vulkan 兼容开关与 AppUserModelId 设置。
- * @updated 2026-12-15T23:06:00+08:00
+ * @implementation 负责开发态与打包态路径解析、macOS login-shell PATH 补全、Windows Git Bash 注入、Linux Wayland/Vulkan 与 GPU 光栅化避坑开关及 AppUserModelId 设置。
+ * @updated 2026-12-15T23:13:00+08:00
  */
 import { app, session } from 'electron';
 import { spawnSync } from 'node:child_process';
@@ -99,9 +99,8 @@ export function configureDesktopRenderingWorkarounds(
   }
   if (platform !== 'linux') return;
 
-  // On Linux Wayland, Chromium's WaylandSurfaceFactory rejects Vulkan (wayland_surface_factory.cc),
-  // causing startup errors and unstable GPU surface initialization. Explicitly disable Vulkan
-  // features and route WebGPU to OpenGL ES so Wayland stays on the stable ANGLE/OpenGL path.
+  // 1. On Linux Wayland, Chromium's WaylandSurfaceFactory rejects Vulkan (wayland_surface_factory.cc).
+  // Disable Vulkan features and route WebGPU to OpenGL ES to eliminate the startup error.
   const onWayland =
     app.commandLine.getSwitchValue('ozone-platform') === 'wayland' || Boolean(env.WAYLAND_DISPLAY);
   if (onWayland && env.ATELIER_ENABLE_VULKAN !== '1') {
@@ -111,8 +110,10 @@ export function configureDesktopRenderingWorkarounds(
     }
   }
 
-  // Optional fallback for Linux GPU drivers that still drop tiles under OpenGL GPU rasterization.
-  if (env.ATELIER_DISABLE_GPU_RASTERIZATION === '1') {
+  // 2. Independently verified on Linux Electron 45: even with Vulkan disabled cleanly on OpenGL/ANGLE,
+  // GPU tile rasterization still drops tiles on large scroll containers with sticky bars (SettingsPage).
+  // Keeping CPU Skia tile rasterization preserves GPU compositing, WebGL, and video acceleration.
+  if (env.ATELIER_ENABLE_GPU_RASTERIZATION !== '1') {
     app.commandLine.appendSwitch('disable-gpu-rasterization');
   }
 }
