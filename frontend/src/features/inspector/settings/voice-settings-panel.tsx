@@ -1,20 +1,29 @@
 /**
- * @file 组合独立「语音」设置页的语音播报（TTS）、角色音色工作台与语音识别（STT）配置面板。
- * @implementation 复用全局 AppConfig 查询加载配置，上下分层展示 TTS 三卡片表单、双模型角色音色工作台（Qwen3-TTS → IndexTTS）与迁入的 VoiceSttSettingsCard。
- * @updated 2026-12-15T23:45:00+08:00
+ * @file 组合独立「语音」设置页的子视图切换与配置加载壳层。
+ * @implementation 复用全局 AppConfig 查询加载配置，以标签页承载播报设置、音色工作台与语音识别三个子视图，保持已访问子视图挂载以保留未保存草稿。
+ * @updated 2026-12-16T12:00:00+08:00
  */
+import { useEffect, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { Button } from '@components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@components/ui/tabs';
 import { useUiTranslation } from '@/i18n';
 import { useAppConfig } from '@/use-query/settings/use-app-config';
 import { errorMessage } from '../shared';
-import { VoiceSttSettingsCard } from './voice-stt-card';
-import { VoiceStudioCard } from './voice-studio-card';
-import { VoiceTtsSettingsCard } from './voice-tts-card';
+import { VoiceSttSettings } from './voice/stt/voice-stt-settings';
+import { VoiceStudioPanel } from './voice/studio/voice-studio-panel';
+import { VoiceTtsSettings } from './voice/tts/voice-tts-settings';
+import { stopVoicePreview } from './voice/voice-preview';
+import type { VoiceSettingsView } from './voice/types';
+import './voice/voice.css';
 
 export function VoiceSettingsPanel() {
   const { t } = useUiTranslation('inspector');
   const settings = useAppConfig();
+  const [view, setView] = useState<VoiceSettingsView>('tts');
+  const [ttsHasUnsavedDraft, setTtsHasUnsavedDraft] = useState(false);
+
+  useEffect(() => () => stopVoicePreview(), []);
 
   if (settings.isPending) {
     return (
@@ -38,33 +47,59 @@ export function VoiceSettingsPanel() {
 
   if (!settings.data) return null;
 
+  function handleViewChange(value: string) {
+    if (value === 'tts' || value === 'studio' || value === 'stt') setView(value);
+  }
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3">
-        <h3 className="m-0 text-sm font-semibold text-foreground">
-          {t('settings.voiceTtsSectionTitle')}
-        </h3>
-        <VoiceTtsSettingsCard
-          voiceTts={settings.data.config.voiceTts}
-          voiceTtsSecret={settings.data.voiceTtsSecret}
-          ttsProviders={settings.data.voiceTtsProviders ?? []}
-        />
-      </div>
+    <div className="voice-settings">
+      <Tabs
+        value={view}
+        onValueChange={handleViewChange}
+        variant="underline"
+        className="voice-settings-tabs"
+      >
+        <TabsList
+          className="voice-settings-tabs-list"
+          aria-label={t('settings.voiceSettingsViews')}
+        >
+          <TabsTrigger value="tts">
+            {t('settings.voiceTabTts')}
+            {ttsHasUnsavedDraft ? (
+              <span
+                aria-hidden="true"
+                className="inline-block size-1.5 shrink-0 rounded-full bg-primary"
+              />
+            ) : null}
+          </TabsTrigger>
+          <TabsTrigger value="studio">{t('settings.voiceTabStudio')}</TabsTrigger>
+          <TabsTrigger value="stt">{t('settings.voiceTabStt')}</TabsTrigger>
+        </TabsList>
 
-      <div className="flex flex-col gap-3">
-        <VoiceStudioCard voiceTts={settings.data.config.voiceTts} />
-      </div>
+        <TabsContent value="tts" keepMounted className="voice-settings-tab-panel">
+          <VoiceTtsSettings
+            voiceTts={settings.data.config.voiceTts}
+            voiceTtsSecret={settings.data.voiceTtsSecret}
+            ttsProviders={settings.data.voiceTtsProviders ?? []}
+            onDirtyChange={setTtsHasUnsavedDraft}
+          />
+        </TabsContent>
 
-      <div className="flex flex-col gap-3">
-        <h3 className="m-0 text-sm font-semibold text-foreground">
-          {t('settings.voiceSttSectionTitle')}
-        </h3>
-        <VoiceSttSettingsCard
-          voiceStt={settings.data.config.voiceStt}
-          voiceSttSecret={settings.data.voiceSttSecret}
-          sttProviders={settings.data.voiceSttProviders ?? []}
-        />
-      </div>
+        <TabsContent value="studio" keepMounted className="voice-settings-tab-panel">
+          <VoiceStudioPanel
+            voiceTts={settings.data.config.voiceTts}
+            ttsHasUnsavedDraft={ttsHasUnsavedDraft}
+          />
+        </TabsContent>
+
+        <TabsContent value="stt" keepMounted className="voice-settings-tab-panel">
+          <VoiceSttSettings
+            voiceStt={settings.data.config.voiceStt}
+            voiceSttSecret={settings.data.voiceSttSecret}
+            sttProviders={settings.data.voiceSttProviders ?? []}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

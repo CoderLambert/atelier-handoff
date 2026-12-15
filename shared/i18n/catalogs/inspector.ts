@@ -1,7 +1,7 @@
 /**
  * @file 提供检查器、设置和共享预览的双语界面词条。
  * @implementation 按语义键定义中文与英文，复数分支和插值由统一 i18n 接口解析。
- * @updated 2026-12-03T23:10:00+08:00
+ * @updated 2026-12-16T12:00:00+08:00
  */
 export const inspector = {
   'common.retry': ['重试', 'Retry'],
@@ -1737,4 +1737,175 @@ export const inspector = {
   ],
   'settings.voiceTtsSave': ['保存语音播报设置', 'Save TTS settings'],
   'settings.voiceTtsSaved': ['语音播报配置已保存。', 'TTS settings saved.'],
+  'settings.voiceSettingsViews': ['语音设置视图', 'Voice settings views'],
+  'settings.voiceTabTts': ['播报设置', 'Playback'],
+  'settings.voiceTabStudio': ['音色工作台', 'Voice Studio'],
+  'settings.voiceTabStt': ['语音识别', 'Speech-to-Text'],
+  'settings.voiceUnsavedCount': ['已修改 {{count}} 项', '{{count}} unsaved changes'],
+  'settings.voiceResultStale': [
+    '配置已变更，结果可能已过期，请重新测试。',
+    'Configuration changed; this result may be stale. Test again.',
+  ],
+  'settings.voicePlaybackFailed': ['试听播放失败：{{message}}', 'Playback failed: {{message}}'],
+  'settings.voiceTtsSummaryLabel': ['当前配置摘要', 'Current configuration summary'],
+  'settings.voiceTtsSummaryAutoOn': ['自动播报已开启', 'Auto-play on'],
+  'settings.voiceTtsSummaryAutoOff': ['自动播报已关闭', 'Auto-play off'],
+  'settings.voiceTtsSummaryDiscovered': ['已发现 {{count}} 个音色', '{{count}} voices discovered'],
+  'settings.voiceTtsSummaryKeySaved': ['已保存独立密钥', 'Dedicated key saved'],
+  'settings.voiceTtsSummaryKeyNew': ['已填写新密钥', 'New key entered'],
+  'settings.voiceTtsSummaryKeyCleared': ['将清除已存密钥', 'Key will be cleared'],
+  'settings.voiceTtsSummaryKeyUnset': ['未单独配置密钥', 'No dedicated key'],
+  'settings.voiceTtsSummaryLinked': ['凭据：{{provider}}', 'Credential: {{provider}}'],
+  'settings.voiceTtsPreview': ['试听当前配置', 'Preview current setup'],
+  'settings.voiceTtsStaleCatalog': [
+    '配置已变更，请重新刷新音色目录。',
+    'Configuration changed. Refresh the voice catalog again.',
+  ],
+  'settings.voiceTtsReadingCardTitle': ['朗读与自动播报', 'Playback & auto-play'],
+  'settings.voiceTtsReadingCardHint': [
+    '这些是日常最常用的朗读控制，修改后点击底部保存即可生效。',
+    'Everyday playback controls. Change them and save from the bar below.',
+  ],
+  'settings.voiceTtsSpeedReset': ['重置', 'Reset'],
+  'settings.voiceTtsSpeedHint': [
+    'Gemini 由前端控制语速，火山与 OpenAI 兼容引擎由服务端合成时生效。',
+    'Gemini applies speed client-side; Volcengine and OpenAI-compatible engines apply it during synthesis.',
+  ],
+  'settings.voiceTtsSpeedAria': ['语速 {{speed}} 倍', 'Playback speed {{speed}}x'],
+  'settings.voiceTtsPolicySummary': [
+    '上限 {{chars}} 字 · 代码块：{{codeMode}} · {{links}}',
+    'Max {{chars}} chars · Code: {{codeMode}} · {{links}}',
+  ],
+  'settings.voiceTtsPolicyExpand': ['展开内容策略', 'Edit reading rules'],
+  'settings.voiceTtsPolicyCollapse': ['收起内容策略', 'Hide reading rules'],
+  'settings.voiceTtsPolicyInactiveHint': [
+    '自动播报当前关闭，以下策略在开启自动播报后生效。',
+    'Auto-play is off; these rules apply once it is enabled.',
+  ],
+  'settings.voiceTtsLinksStripped': ['链接只读文本', 'Link text only'],
+  'settings.voiceTtsLinksKept': ['保留链接地址', 'Keep link URLs'],
+  'settings.voiceTtsEngineExpand': ['展开引擎配置', 'Configure engine'],
+  'settings.voiceTtsEngineCollapse': ['收起引擎配置', 'Hide engine settings'],
+  'settings.voiceTtsCredentialSource': ['凭据来源', 'Credential source'],
+  'settings.voiceTtsSecretClearingHint': [
+    '保存后将删除已存密钥。',
+    'The saved key will be removed when you save.',
+  ],
+  'settings.voiceTtsConnect': ['测试连接', 'Test connection'],
+  'settings.voiceTtsConnectOk': [
+    '连接正常：{{target}}（{{ms}} ms）',
+    'Connected: {{target}} ({{ms}} ms)',
+  ],
+  'settings.voiceTtsConnectFailed': [
+    '连接失败（{{target}}）：{{message}}',
+    'Connection failed ({{target}}): {{message}}',
+  ],
+  'settings.voiceTtsDiscardChanges': ['恢复已保存', 'Restore saved'],
+  'settings.voiceTtsExternalUpdate': [
+    '配置已在其他位置更新；你的未保存草稿已保留。',
+    'Configuration changed elsewhere; your unsaved draft was kept.',
+  ],
+  'settings.voiceTtsInvalidBaseUrl': [
+    '自定义接口地址无效：远端须使用 HTTPS，本机回环可用 HTTP，且不能包含查询参数或内嵌凭据。',
+    'Invalid base URL: remote endpoints must use HTTPS, loopback may use HTTP, and query strings or embedded credentials are not allowed.',
+  ],
+  'settings.voiceTtsInvalidModel': [
+    '模型 / 资源 ID 不能包含空格，且不超过 200 个字符。',
+    'Model / resource ID cannot contain spaces and must be at most 200 characters.',
+  ],
+  'settings.voiceTtsInvalidVoice': [
+    '音色 ID 不能包含空格，且不超过 160 个字符。',
+    'Voice ID cannot contain spaces and must be at most 160 characters.',
+  ],
+  'settings.voiceTtsInvalidLanguage': [
+    '语言代码只能包含字母、数字、下划线和连字符，且不超过 32 个字符。',
+    'Language code may only contain letters, digits, underscores, and hyphens (max 32 characters).',
+  ],
+  'settings.voiceTtsInvalidStylePrompt': [
+    '风格提示词不能超过 240 个字符。',
+    'Style prompt must be at most 240 characters.',
+  ],
+  'settings.voiceTtsInvalidMaxChars': [
+    '长文本上限须为 100 到 20000 之间的整数。',
+    'Max length must be an integer between 100 and 20000.',
+  ],
+  'settings.voiceTtsInvalidSpeed': [
+    '语速须在 0.75 到 2.0 之间。',
+    'Speed must be between 0.75 and 2.0.',
+  ],
+  'settings.voiceSttExternalUpdate': [
+    '语音识别配置已在其他位置更新；你的未保存草稿已保留。',
+    'STT configuration changed elsewhere; your unsaved draft was kept.',
+  ],
+  'settings.voiceSttSecretClearingHint': [
+    '保存后将删除已存密钥。',
+    'The saved key will be removed when you save.',
+  ],
+  'settings.voiceStudioCreateTitle': ['创建角色音色', 'Create a character voice'],
+  'settings.voiceStudioStepDescribe': ['描述音色', 'Describe the voice'],
+  'settings.voiceStudioStepGenerate': ['生成并试听', 'Generate & audition'],
+  'settings.voiceStudioStepSave': ['保存为预设', 'Save as preset'],
+  'settings.voiceStudioAdvancedToggle': ['高级参数（语言 / 种子）', 'Advanced (language / seed)'],
+  'settings.voiceStudioLanguageLabel': ['语言', 'Language'],
+  'settings.voiceStudioLanguageChinese': ['中文', 'Chinese'],
+  'settings.voiceStudioLanguageAuto': ['自动', 'Auto'],
+  'settings.voiceStudioLanguageEnglish': ['英语', 'English'],
+  'settings.voiceStudioLanguageJapanese': ['日语', 'Japanese'],
+  'settings.voiceStudioGenerateHint': [
+    '填写描述与试听台词后生成音色，结果会自动播放。',
+    'Fill in the description and preview line, then generate; the result plays automatically.',
+  ],
+  'settings.voiceStudioPresetListHint': [
+    '行尾菜单可试听底声、IndexTTS 实测或删除预设。',
+    'Use the row menu to audition, test with IndexTTS, or delete a preset.',
+  ],
+  'settings.voiceStudioMoreActions': ['更多操作：{{name}}', 'More actions: {{name}}'],
+  'settings.voiceStudioDeleteDialogTitle': ['删除预设「{{name}}」？', 'Delete preset "{{name}}"?'],
+  'settings.voiceStudioDeleteDialogDescription': [
+    '该操作会从本地 IndexTTS 2.5 预设目录移除该角色底声；如果它正在被用作当前朗读音色，请先切换到其他音色。',
+    'This removes the character reference audio from the local IndexTTS 2.5 preset folder. If it is the active playback voice, switch to another voice first.',
+  ],
+  'settings.voiceStudioCancel': ['取消', 'Cancel'],
+  'settings.voiceStudioConfirmDelete': ['删除预设', 'Delete preset'],
+  'settings.voiceStudioDeleting': ['正在删除…', 'Deleting…'],
+  'settings.voiceStudioActivateTitle': ['播报设置中有未保存的草稿', 'Unsaved playback draft'],
+  'settings.voiceStudioActivateDescription': [
+    '切换朗读音色不会丢失你的播报设置草稿；如果稍后保存草稿，会覆盖这次切换的音色设置。',
+    'Switching the playback voice keeps your unsaved playback draft; saving that draft later will overwrite this voice change.',
+  ],
+  'settings.voiceStudioActivateConfirm': ['继续切换', 'Switch anyway'],
+  'settings.voiceStudioActivated': [
+    '已将聊天朗读音色切换为「{{name}}」（IndexTTS 2.5）',
+    'Playback voice switched to "{{name}}" (IndexTTS 2.5)',
+  ],
+  'settings.voiceStudioGenerateMissing': [
+    '请先填写角色音色描述与试听台词。',
+    'Enter a voice description and preview line first.',
+  ],
+  'settings.voiceStudioGenerateFailed': ['音色生成失败。', 'Voice generation failed.'],
+  'settings.voiceStudioGeneratedMissing': [
+    '请先点击「生成并试听」获得音频后再保存。',
+    'Generate and audition a voice before saving.',
+  ],
+  'settings.voiceStudioMissingName': [
+    '请输入要保存的 IndexTTS 预设名称。',
+    'Enter a preset name to save.',
+  ],
+  'settings.voiceStudioSaveFailed': ['保存预设失败。', 'Failed to save preset.'],
+  'settings.voiceStudioSaveHintNoAudio': [
+    '生成并试听满意后，即可保存为预设。',
+    'Generate and audition first, then save as a preset.',
+  ],
+  'settings.voiceStudioSaveHintNoName': ['请填写预设名称。', 'Enter a preset name.'],
+  'settings.voiceStudioPresetAudioFailed': [
+    '读取预设底声失败。',
+    'Failed to load the reference audio.',
+  ],
+  'settings.voiceStudioIndexTtsTestFailed': ['IndexTTS 实测失败。', 'IndexTTS test failed.'],
+  'settings.voiceStudioIndexTtsTestOk': [
+    'IndexTTS 2.5 实测「{{name}}」成功（{{ms}} ms）',
+    'IndexTTS 2.5 test of "{{name}}" passed ({{ms}} ms)',
+  ],
+  'settings.voiceStudioDeleteFailed': ['删除预设失败。', 'Failed to delete preset.'],
+  'settings.voiceStudioDeletedOk': ['已删除预设「{{name}}」', 'Deleted preset "{{name}}"'],
 } as const;

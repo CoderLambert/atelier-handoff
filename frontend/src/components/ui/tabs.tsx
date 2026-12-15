@@ -1,7 +1,7 @@
 /**
  * @file 提供可复用的标签页原语，支持下划线式与胶囊式两种视觉变体。
- * @implementation 基于 React Context 与标准 ARIA tablist/tab/tabpanel 语义实现，内置键盘左右、Home、End 切换。
- * @updated 2026-11-28T00:08:00+08:00
+ * @implementation 基于 React Context 与标准 ARIA tablist/tab/tabpanel 语义实现，内置键盘左右、Home、End 切换，并支持 keepMounted 保持隐藏面板状态。
+ * @updated 2026-12-16T12:00:00+08:00
  */
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
@@ -182,11 +182,13 @@ function TabsTrigger({ value, className, onClick, ...props }: TabsTriggerProps) 
 
 export interface TabsContentProps extends React.ComponentProps<'div'> {
   value: string;
+  keepMounted?: boolean;
 }
 
-function TabsContent({ value, className, ...props }: TabsContentProps) {
+function TabsContent({ value, keepMounted, className, style, ...props }: TabsContentProps) {
   const { value: activeValue, baseId } = useTabsContext('TabsContent');
-  if (activeValue !== value) return null;
+  const isActive = activeValue === value;
+  if (!isActive && !keepMounted) return null;
 
   return (
     <div
@@ -194,7 +196,10 @@ function TabsContent({ value, className, ...props }: TabsContentProps) {
       id={`${baseId}-panel-${value}`}
       aria-labelledby={`${baseId}-tab-${value}`}
       data-slot="tabs-content"
+      data-state={isActive ? 'active' : 'inactive'}
+      hidden={!isActive}
       className={cn('outline-none', className)}
+      style={isActive ? style : { display: 'none', ...style }}
       {...props}
     />
   );
