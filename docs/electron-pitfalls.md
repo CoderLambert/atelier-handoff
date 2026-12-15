@@ -4,21 +4,25 @@
 
 ---
 
-## 1. Linux Electron 路由切换时 GPU 合成器瓦片（Compositor Tile）局部漏重绘
+## 1. Linux Electron 切换视图/进入滚动页时 GPU 瓦片（Tile）局部漏重绘
 
 ### 现象
-- 在会话页开启 TTS 播放（底部渲染迷你播放条）后，切换到工作台设置页（`SettingsPage`）等新视图时，主内容区出现规则的水平/矩形纯色空白块（露出窗口 `backgroundColor` 底色），直接截断左侧导航与右侧表单。
+- 进入或切换到工作台设置页（`SettingsPage`）等带 `overflow-y: auto` 滚动容器与 `position: sticky` 子层的视图时（无论是否正在播报 TTS），主内容区出现规则的水平/矩形纯色空白块（露出窗口 `backgroundColor` 底色），直接截断左侧导航与右侧表单。
 - 带有 `position: sticky` 的底部栏（如 `.settings-save-bar`）仍正常显示；一旦滚动鼠标滚轮或缩放窗口，空白区域立刻恢复重绘。
 
 ### 根因
-- 并非 DOM 布局或遮罩层问题，而是 **Linux 下 Chromium Viz 合成器的脏区（damage rect）局部漏重绘**。
-- 当卸载的组件包含 `backdrop-filter: blur(...)` 合成通道（例如 `.tts-mini-bar`），且在同一帧切换 `React.lazy` 视图并挂载新的 `overflow-y: auto` 滚动容器与 `position: sticky` 子层时，Linux GPU 合成管线（X11 / Wayland + Mesa / Vulkan / GL）容易漏刷部分新瓦片；只有被单独提升为合成层的 `sticky` 元素或后续触发滚动/重排的瓦片会重新绘制。
+- 并非 DOM 布局或遮罩层问题，而是 **Linux 下 Chromium Viz 合成器与 GPU 瓦片光栅化（Skia GPU Rasterization）的局部漏重绘 / 缓存异常**。
+- 在 Linux 图形栈（X11 / Wayland + Mesa / NVIDIA / Intel 驱动 + ANGLE / Vulkan / GL）上，切换 `React.lazy` 视图、卸载带 `backdrop-filter` 的合成层或首次挂载大面积 `overflow-y: auto` + `position: sticky` 滚动容器时，GPU 瓦片光栅化与脏区（damage rect）追踪容易漏刷部分瓦片；升级 Mesa 驱动后遗留的旧 `GPUCache` 也会放大同类问题。
 
 ### 解决方案
-1. **避免在随路由频繁挂载/卸载的常规卡片或控制条上使用 `backdrop-filter: blur(...)`**：
-   - 将 `.tts-mini-bar`（`frontend/src/features/voice-tts/voice-tts.css`）从半透明 `backdrop-filter: blur(8px)` 改为实色主题卡片底色 `background: var(--ui-card)` + 轻量阴影，消除卸载时的额外合成通道。
-2. **仅在真正浮于滚动内容之上且确需毛玻璃视觉的控件上谨慎使用 `backdrop-filter`**，并在 Linux Electron 真机下验证视图切换、缩放与滚动重绘。
-3. **排障速查**：若再次遇到“规则矩形底色块截断页面、sticky 层可见、滚动即恢复”，优先排查路由切换瞬间的 `backdrop-filter` / `will-change` / GPU 合成层卸载，而非误判为 CSS 布局遮挡；可用 `--disable-gpu-compositing` 快速交叉验证是否为合成器问题。
+1. **Electron 主进程 Linux 默认关闭 GPU 瓦片光栅化**（`desktop/bootstrap/environment.mts` -> `configureDesktopRenderingWorkarounds`）：
+   - 在 `app.whenReady()` 之前对 Linux 默认追加 `app.commandLine.appendSwitch('disable-gpu-rasterization')`：保留 GPU 合成与滚动流畅度，仅将瓦片光栅化回退到稳定的 CPU Skia，几乎无性能感知损耗即可消除大部分空白瓦片。
+   - 如需强制恢复 GPU 光栅化用于排查，可设 `ATELIER_ENABLE_GPU_RASTERIZATION=1`；若个别显卡驱动在 GPU 合成阶段依然异常，可设 `ATELIER_DISABLE_HARDWARE_ACCELERATION=1` 触发 `app.disableHardwareAcceleration()` 兜底。
+2. **精简高危合成层样式**：
+   - 避免在随路由频繁挂载/卸载的常规卡片或控制条上滥用 `backdrop-filter: blur(...)`（如 `.tts-mini-bar` 已改为实色卡片底色 `var(--ui-card)`，见 `frontend/src/features/voice-tts/voice-tts.css`）。
+3. **排障速查**：
+   - 若遇到“规则矩形底色块截断页面、sticky 层可见、滚动即恢复”，优先按 GPU 瓦片/合成器问题排查，而非误判为 CSS 布局遮挡。
+   - 若升级系统显卡/Mesa 驱动后复现，优先清理桌面 profile 目录下的 `GPUCache` 后重启。
 
 ---
 

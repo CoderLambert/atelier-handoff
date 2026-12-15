@@ -1,7 +1,7 @@
 /**
  * @file 解析桌面端运行根目录、数据目录、Chromium Profile 隔离路径、三端宿主环境补全及系统代理。
- * @implementation 负责开发态与打包态路径解析、macOS login-shell PATH 补全、Windows Git Bash 注入与 AppUserModelId 设置。
- * @updated 2026-12-04T20:05:00+08:00
+ * @implementation 负责开发态与打包态路径解析、macOS login-shell PATH 补全、Windows Git Bash 注入、Linux GPU 光栅化避坑开关与 AppUserModelId 设置。
+ * @updated 2026-12-15T22:30:00+08:00
  */
 import { app, session } from 'electron';
 import { spawnSync } from 'node:child_process';
@@ -77,12 +77,30 @@ export function hydrateMacOsLoginShellEnv(
   env.PATH = [...new Set(fallback.join(':').split(':').filter(Boolean))].join(':');
 }
 
+export function configureDesktopRenderingWorkarounds(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): void {
+  if (env.ATELIER_DISABLE_HARDWARE_ACCELERATION === '1') {
+    app.disableHardwareAcceleration();
+    return;
+  }
+  // Linux Electron/Chromium GPU tile rasterization frequently drops tiles on scroll containers
+  // with sticky layers during view switches; falling back to CPU Skia rasterization keeps GPU
+  // compositing intact while eliminating blank-tile artifacts. See docs/electron-pitfalls.md.
+  if (platform === 'linux' && env.ATELIER_ENABLE_GPU_RASTERIZATION !== '1') {
+    app.commandLine.appendSwitch('disable-gpu-rasterization');
+  }
+}
+
 export function requireAbsolutePath(value: string, name: string): string {
   if (!isAbsolute(value)) throw new Error(`${name} must be an absolute path.`);
   return value;
 }
 
 export function bootstrapDesktopEnvironment(entryMetaUrl: string): DesktopEnvironment {
+  configureDesktopRenderingWorkarounds();
+
   if (process.platform === 'darwin') {
     hydrateMacOsLoginShellEnv(process.env, app.isPackaged);
   } else if (process.platform === 'win32') {
