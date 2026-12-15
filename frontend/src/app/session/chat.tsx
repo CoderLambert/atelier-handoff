@@ -326,7 +326,23 @@ export default function SessionChat({
         void syncQueuePermissionModeAsync({
           approvalMode,
           ...(maxSearchChargeFen !== undefined ? { maxSearchChargeFen } : {}),
-        }).catch(() => {});
+        }).catch((error: unknown) => {
+          if (modeSwitchSeq.current !== seq) return;
+          updateDraft(
+            id,
+            (current) => ({
+              ...current,
+              mode: previousDraft.mode,
+              approvalMode: previousDraft.approvalMode,
+              executionPreference: previousDraft.executionPreference,
+            }),
+            serverDraft,
+            true,
+          );
+          store.dispatch(actions.setSearchChargeLimit({ id, value: previousSearchChargeLimit }));
+          setModeNotice(undefined);
+          onError(translateError(error, t('composer.modeSwitchFailed')));
+        });
       }
 
       if (mode !== 'automatic') store.dispatch(actions.setSearchChargeLimit({ id }));

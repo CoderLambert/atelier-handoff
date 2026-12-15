@@ -1,7 +1,7 @@
 /**
  * @file 验证运行中即时切换审批档位的领域逻辑、校验、队列同步、竞态复核与 HTTP 路由。
  * @implementation 覆盖 PermissionService 动态策略生效、挂起审批不受影响、各类非法状态拒绝、基线检查期间的竞态回退/文案对齐、队列 intent 同步及 POST /api/runs/:id/permission-mode。
- * @updated 2026-12-15T00:12:00-08:00
+ * @updated 2026-12-15T01:02:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -16,6 +16,7 @@ import { AgentRunner } from '../server/infra/agent/agent.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { MessageQueue } from '../server/modules/runs/message-queue.js';
+import { registerExtensionTools } from '../server/modules/runs/mcp-tools/extension-tools.js';
 import { changeRunPermissionMode } from '../server/modules/runs/permissions/mode.js';
 import { Store } from '../server/store.js';
 import { runPermissionModeInputSchema } from '../shared/run/permission-tier.js';
@@ -711,33 +712,162 @@ test(
   },
 );
 
-test('dynamic budget getter clamps search charge after live switch to automatic', async () => {
+test('skill_search dynamically clamps search charge after live switch to automatic', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'atelier-perm-budget-live-'));
   const store = new Store(join(dir, 'data'));
   try {
     const queue = new MessageQueue(store);
-    const { run } = createFixture(store, dir, { status: 'running' });
-
-    const getIsAuto = () => store.get('runs', run.id).approvalMode === 'automatic';
-    const getLatestRun = () => store.get('runs', run.id);
-    const clampCharge = (requestedFen: number) => {
-      const latest = getLatestRun();
-      return getIsAuto() ? Math.min(requestedFen, latest.maxSearchChargeFen ?? 0) : requestedFen;
+    const { project, run } = createFixture(store, dir, { status: 'running' });
+    const searchDigest = 'c65ec10e007a3e4c898a930099abc65e81be6e27093c77c7b83bef4332ebf168';
+    const skillId = randomUUID();
+    const skill = {
+      id: skillId,
+      kind: 'skill' as const,
+      projectId: project.id,
+      global: false,
+      source: 'workspace' as const,
+      name: 'zhipin-search',
+      description: 'search skill',
+      body: '',
+      supported: true,
+      userInvocable: true,
+      version: 1,
+      enabled: true,
+      package: { digest: searchDigest, files: [] },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
+    const runSkill = {
+      id: skillId,
+      kind: 'skill' as const,
+      source: 'workspace' as const,
+      name: 'zhipin-search',
+      description: 'search skill',
+      text: '',
+      version: 1,
+      package: { digest: searchDigest, files: [] },
+    };
+    const packages = new Map([[runSkill.name, runSkill]]);
+    const stateDir = join(dir, 'storage', 'skill-state', project.id, skillId, 'requests');
+    await mkdir(stateDir, { recursive: true });
+    await writeFile(
+      join(stateDir, 'req_quoted60.json'),
+      JSON.stringify({
+        plan: { query: 'backend engineer', count: 10, freshness: 'noLimit' },
+        quote: { estimated_charge_fen: 60 },
+      }),
+    );
+    await writeFile(
+      join(stateDir, 'req_quoted20.json'),
+      JSON.stringify({
+        plan: { query: 'backend engineer', count: 10, freshness: 'noLimit' },
+        quote: { estimated_charge_fen: 20 },
+      }),
+    );
 
-    assert.equal(getIsAuto(), false);
-    assert.equal(clampCharge(100), 100);
+    const capturedArgs: string[][] = [];
+    const handlers = new Map<
+      string,
+      (args: Record<string, unknown>, id: string) => Promise<unknown>
+    >();
+    registerExtensionTools(
+      {
+        verifyCurrent: () => {},
+        getExtension: () => skill,
+        projectId: project.id,
+        packages,
+        run,
+        allowed: () => true,
+        approve: async () => ({ id: randomUUID(), status: 'approved' }) as never,
+        executePackage: async ({ args }: { args: string[] }) => {
+          capturedArgs.push(args);
+          return { ok: true };
+        },
+        toolSignal: () => new AbortController().signal,
+        automaticApproval: () => store.get('runs', run.id).approvalMode === 'automatic',
+        getCurrentRun: () => store.get('runs', run.id),
+        storage: join(dir, 'storage'),
+        mcp: [],
+      } as unknown as Parameters<typeof registerExtensionTools>[0],
+      {
+        custom: ((
+          name: string,
+          _desc: string,
+          _schema: unknown,
+          handler: (args: Record<string, unknown>, id: string) => Promise<unknown>,
+        ) => {
+          handlers.set(name, handler);
+          return { name };
+        }) as never,
+        mcpTools: [],
+        path: {} as never,
+        reason: {} as never,
+      },
+    );
 
+    const skillSearch = handlers.get('skill_search');
+    assert.ok(skillSearch, 'expected skill_search tool to be registered');
+
+    // 1. Controlled mode: maxChargeFen 100 is not clamped, quote 60 passes
+    await skillSearch(
+      {
+        stage: 'execute',
+        requestId: 'req_quoted60',
+        maxChargeFen: 100,
+        count: 10,
+        freshness: 'noLimit',
+      },
+      'call-1',
+    );
+    assert.ok(capturedArgs[0]?.includes('100'));
+
+    // 2. Live switch to automatic with 25 fen ceiling: quote 60 is rejected by clamped ceiling (25)
     changeRunPermissionMode({ store, messageQueue: queue }, run.id, {
       approvalMode: 'automatic',
       maxSearchChargeFen: 25,
     });
-    assert.equal(getIsAuto(), true);
-    assert.equal(clampCharge(100), 25);
+    await assert.rejects(
+      () =>
+        skillSearch(
+          {
+            stage: 'execute',
+            requestId: 'req_quoted60',
+            maxChargeFen: 100,
+            count: 10,
+            freshness: 'noLimit',
+          },
+          'call-2',
+        ),
+      /超过所选费用上限/,
+    );
 
+    // 3. Quote 20 passes under 25 fen ceiling, and --max-charge-fen passed to runner is clamped to 25
+    await skillSearch(
+      {
+        stage: 'execute',
+        requestId: 'req_quoted20',
+        maxChargeFen: 100,
+        count: 10,
+        freshness: 'noLimit',
+      },
+      'call-3',
+    );
+    assert.ok(capturedArgs[1]?.includes('25'));
+    assert.equal(capturedArgs[1]?.includes('100'), false);
+
+    // 4. Live switch back to controlled: quote 60 with maxChargeFen 100 passes again
     changeRunPermissionMode({ store, messageQueue: queue }, run.id, { approvalMode: null });
-    assert.equal(getIsAuto(), false);
-    assert.equal(clampCharge(100), 100);
+    await skillSearch(
+      {
+        stage: 'execute',
+        requestId: 'req_quoted60',
+        maxChargeFen: 100,
+        count: 10,
+        freshness: 'noLimit',
+      },
+      'call-4',
+    );
+    assert.ok(capturedArgs[2]?.includes('100'));
   } finally {
     store.close();
     await rm(dir, { recursive: true, force: true });
