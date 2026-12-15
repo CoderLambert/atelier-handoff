@@ -1,7 +1,7 @@
 /**
  * @file 解析桌面端运行根目录、数据目录、Chromium Profile 隔离路径、三端宿主环境补全及系统代理。
- * @implementation 负责开发态与打包态路径解析、macOS login-shell PATH 补全、Windows Git Bash 注入、Linux Wayland/Vulkan 与 GPU 光栅化避坑开关及 AppUserModelId 设置。
- * @updated 2026-12-15T22:59:00+08:00
+ * @implementation 负责开发态与打包态路径解析、macOS login-shell PATH 补全、Windows Git Bash 注入、Linux Wayland/Vulkan 兼容开关与 AppUserModelId 设置。
+ * @updated 2026-12-15T23:06:00+08:00
  */
 import { app, session } from 'electron';
 import { spawnSync } from 'node:child_process';
@@ -111,10 +111,8 @@ export function configureDesktopRenderingWorkarounds(
     }
   }
 
-  // Linux Electron/Chromium GPU tile rasterization frequently drops tiles on scroll containers
-  // with sticky layers during view switches; falling back to CPU Skia rasterization keeps GPU
-  // compositing intact while eliminating blank-tile artifacts. See docs/electron-pitfalls.md.
-  if (env.ATELIER_ENABLE_GPU_RASTERIZATION !== '1') {
+  // Optional fallback for Linux GPU drivers that still drop tiles under OpenGL GPU rasterization.
+  if (env.ATELIER_DISABLE_GPU_RASTERIZATION === '1') {
     app.commandLine.appendSwitch('disable-gpu-rasterization');
   }
 }

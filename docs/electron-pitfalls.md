@@ -12,24 +12,23 @@
 - 进入或切换到工作台设置页（`SettingsPage`）等带 `overflow-y: auto` 滚动容器与 `position: sticky` 子层的视图时，主内容区出现规则的水平/矩形纯色空白块（露出窗口 `backgroundColor` 底色），直接截断左侧导航与右侧表单；带 `position: sticky` 的底部栏（`.settings-save-bar`）仍正常显示，滚动鼠标滚轮或缩放窗口后空白区立刻恢复重绘。
 
 ### 根因
-- 并非 DOM 布局或遮罩层问题，而是 **Linux Wayland + Vulkan 不兼容叠加 Chromium GPU 瓦片光栅化（Skia GPU Rasterization）异常**。
-- 仓库启动脚本在检测到 `WAYLAND_DISPLAY` 时会传 `--ozone-platform=wayland` 以保证原生缩放与中文 IME，而 Chromium 的 `WaylandSurfaceFactory` 不兼容 Vulkan；同时在 Linux 图形栈（X11 / Wayland + Mesa / NVIDIA / Intel + ANGLE / GL）下，首次挂载大面积 `overflow-y: auto` + `position: sticky` 滚动容器或卸载 `backdrop-filter` 合成层时，GPU 瓦片光栅化与脏区（damage rect）追踪容易漏刷部分瓦片。
+- 并非 DOM 布局或遮罩层问题，根因是 **Linux Wayland 与 Chromium Vulkan 后端不兼容**。
+- 仓库启动脚本在检测到 `WAYLAND_DISPLAY` 时会传 `--ozone-platform=wayland` 以保证原生缩放与中文 IME，而 Chromium 的 `WaylandSurfaceFactory` 明确不支持 Wayland + Vulkan，导致 GPU 渲染上下文异常降级、部分瓦片漏绘。
 
 ### 解决方案
-1. **Electron 主进程在 Linux Wayland 下显式关闭 Vulkan 并禁用 GPU 瓦片光栅化**（`desktop/bootstrap/environment.mts` -> `configureDesktopRenderingWorkarounds`）：
+1. **Electron 主进程在 Linux Wayland 下显式关闭 Vulkan**（`desktop/bootstrap/environment.mts` -> `configureDesktopRenderingWorkarounds`）：
    - 在 `app.whenReady()` 之前，检测到 Linux Wayland（`--ozone-platform=wayland` 或 `WAYLAND_DISPLAY`）时：
      - 合并追加 `--disable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE`（不覆盖已有 `disable-features`）；
-     - 追加 `--use-webgpu-adapter=opengles`，避免 WebGPU 探测 Vulkan 触发 `wayland_surface_factory.cc` 报错，同时保持 ANGLE/OpenGL 硬件合成、视频硬解与 WebGL 可用。
-   - Linux 平台默认追加 `--disable-gpu-rasterization`，仅将 DOM 瓦片光栅化回退到稳定的多线程 CPU Skia，保留 GPU 合成与滚动流畅度。
+     - 追加 `--use-webgpu-adapter=opengles`，避免 WebGPU 探测 Vulkan 触发 `wayland_surface_factory.cc` 报错，同时完整保留 ANGLE/OpenGL 硬件光栅化、硬件合成、视频硬解与 WebGL。
    - 预留排查与兜底环境变量：
      - `ATELIER_ENABLE_VULKAN=1`：允许 Wayland 保持默认 Vulkan 探测（用于排查）；
-     - `ATELIER_ENABLE_GPU_RASTERIZATION=1`：重新开启 GPU 瓦片光栅化（用于对比验证）；
+     - `ATELIER_DISABLE_GPU_RASTERIZATION=1`：个别显卡驱动在 OpenGL 下仍掉瓦片时，仅将 DOM 瓦片光栅化回退到 CPU Skia（保留 GPU 合成）；
      - `ATELIER_DISABLE_HARDWARE_ACCELERATION=1`：彻底关闭硬件加速（`app.disableHardwareAcceleration()`）兜底。
 2. **精简高危合成层样式**：
    - 避免在随路由频繁挂载/卸载的常规卡片或控制条上滥用 `backdrop-filter: blur(...)`（如 `.tts-mini-bar` 已改为实色卡片底色 `var(--ui-card)`，见 `frontend/src/features/voice-tts/voice-tts.css`）。
 3. **排障速查**：
    - 若遇到“规则矩形底色块截断页面、sticky 层可见、滚动即恢复”，优先按 GPU 瓦片/合成器问题排查，而非误判为 CSS 布局遮挡。
-   - 若升级系统显卡/Mesa 驱动后复现，优先清理桌面 profile 目录下的 `GPUCache` 后重启。
+   - 若升级系统显卡/Mesa 驱动后复现，优先清理桌面 profile 目录下的 `GPUCache` 后重启，或临时用 `ATELIER_DISABLE_GPU_RASTERIZATION=1` 交叉验证。
 
 ---
 
