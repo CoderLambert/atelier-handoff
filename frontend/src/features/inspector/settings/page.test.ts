@@ -99,7 +99,17 @@ test(
       }
       if (path === '/api/bootstrap') {
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ ...current, csrfToken: 'fixture' }));
+        res.end(
+          JSON.stringify({
+            ...current,
+            csrfToken: 'fixture',
+            cursor: 0,
+            projects: [],
+            sessions: [],
+            runs: [],
+            artifacts: [],
+          }),
+        );
         return;
       }
       if (path === '/api/config' && req.method === 'PATCH') {
