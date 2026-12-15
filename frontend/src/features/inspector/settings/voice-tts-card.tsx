@@ -1,7 +1,7 @@
 /**
  * @file 提供设置页「语音」分区的语音播报（TTS）配置卡片（合成引擎与凭证、模型音色与风格、自动播报与朗读策略）。
  * @implementation 支持 Google Gemini 与火山方舟 Agent Plan（Doubao Seed-TTS 2.0）双引擎、兼容提供商密钥关联与独立 0600 密钥、实时试听播放及长文本/Markdown 清洗策略保存。
- * @updated 2026-12-15T13:50:00+08:00
+ * @updated 2026-12-15T14:20:00+08:00
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, Check, Loader2, Play, Square } from 'lucide-react';
@@ -244,10 +244,19 @@ export function VoiceTtsSettingsCard({
           audio.playbackRate = draft.voiceTts.speed;
         }
         audio.onended = () => stopPreviewAudio();
-        audio.onerror = () => stopPreviewAudio();
+        audio.onerror = () => {
+          stopPreviewAudio();
+          setValidationError(`试听音频无法解码（${result.mimeType || 'unknown'}）`);
+        };
         audioRef.current = audio;
         setPreviewPlaying(true);
-        await audio.play().catch(() => stopPreviewAudio());
+        try {
+          await audio.play();
+        } catch (playErr) {
+          stopPreviewAudio();
+          const msg = playErr instanceof Error ? playErr.message : String(playErr);
+          setValidationError(`试听播放失败（${result.mimeType || 'unknown'}）：${msg}`);
+        }
       }
     } catch {
       // Mutation error is rendered below.

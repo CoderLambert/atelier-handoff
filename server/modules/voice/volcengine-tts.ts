@@ -1,7 +1,7 @@
 /**
  * @file 火山方舟 Agent Plan TTS（Doubao Seed-TTS 2.0）协议适配器。
  * @implementation 默认使用 Agent Plan 专属语音路径 /api/v3/plan/tts/unidirectional（支持切回标准域或自定义地址），携带 X-Api-Key 与 X-Api-Resource-Id: seed-tts-2.0，映射倍速至 speech_rate 并流式解析连续 JSON chunk 响应直至 20000000 结束帧。
- * @updated 2026-12-15T13:50:00+08:00
+ * @updated 2026-12-15T14:20:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -10,7 +10,9 @@ import {
   VOLCENGINE_TTS_RESOURCE_ID,
   VOLCENGINE_TTS_STANDARD_URL,
   type VoiceTtsGatewayMode,
+  type VoiceTtsOutputFormat,
 } from '#shared/providers/voice-tts.js';
+import { detectAudioMimeFromBytes, wrapPcm16MonoToWav } from './wav.js';
 
 export interface VolcengineTtsRequest {
   apiKey: string;
@@ -21,12 +23,13 @@ export interface VolcengineTtsRequest {
   text: string;
   speed: number;
   stylePrompt?: string;
+  format?: VoiceTtsOutputFormat;
   signal?: AbortSignal;
 }
 
 export interface VolcengineTtsResponse {
   audio: Buffer;
-  mimeType: 'audio/mpeg';
+  mimeType: string;
   model: string;
   voice: string;
 }
@@ -133,14 +136,25 @@ export async function synthesizeWithVolcengineTts(
   const resourceId = request.model?.trim() || VOLCENGINE_TTS_RESOURCE_ID;
   const speechRate = mapSpeedToVolcengineSpeechRate(request.speed);
 
+  const outputFormat: VoiceTtsOutputFormat = request.format ?? 'mp3';
+  const audioParams: Record<string, unknown> =
+    outputFormat === 'wav'
+      ? {
+          format: 'pcm',
+          sample_rate: 24000,
+          speech_rate: speechRate,
+        }
+      : {
+          format: 'mp3',
+          sample_rate: 24000,
+          bit_rate: 128000,
+          speech_rate: speechRate,
+        };
+
   const reqParams: Record<string, unknown> = {
     text: request.text,
     speaker: request.voice,
-    audio_params: {
-      format: 'mp3',
-      sample_rate: 24000,
-      speech_rate: speechRate,
-    },
+    audio_params: audioParams,
   };
 
   const redact = (msg: string) =>
@@ -251,9 +265,39 @@ export async function synthesizeWithVolcengineTts(
     throw new AppError('TTS_EMPTY', `火山方舟语音合成未返回有效音频数据。${suffix}`, 502);
   }
 
+  if (outputFormat === 'wav') {
+    const detected = detectAudioMimeFromBytes(audio);
+    if (detected) {
+      return {
+        audio,
+        mimeType: detected,
+        model: resourceId,
+        voice: request.voice,
+      };
+    }
+    return {
+      audio: wrapPcm16MonoToWav(audio, 24000, 1),
+      mimeType: 'audio/wav',
+      model: resourceId,
+      voice: request.voice,
+    };
+  }
+
+  const detected = detectAudioMimeFromBytes(audio);
+  if (!detected) {
+    const lead = audio.subarray(0, 16).toString('utf8').trimStart();
+    if (lead.startsWith('{') || lead.startsWith('<')) {
+      throw new AppError(
+        'TTS_FAILED',
+        `火山方舟语音合成返回了非音频数据：${redact(lead).slice(0, 120)}`,
+        502,
+      );
+    }
+  }
+
   return {
     audio,
-    mimeType: 'audio/mpeg',
+    mimeType: detected ?? 'audio/mpeg',
     model: resourceId,
     voice: request.voice,
   };

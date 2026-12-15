@@ -1,7 +1,7 @@
 /**
  * @file 覆盖前端语音播报播放器、预取队列、LRU 缓存淘汰、自动播放受限降级与自动播报守卫单元测试。
  * @implementation 使用注入的模拟音频元素、URL 管理器与合成函数，在无 DOM 环境中确定性验证全状态机。
- * @updated 2026-12-15T13:50:00+08:00
+ * @updated 2026-12-15T14:20:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -365,4 +365,49 @@ test('findCompletedAssistantMessage does not fall back to stale message when run
 
   assert.equal(findCompletedAssistantMessage([olderMessage], 'run-2'), undefined);
   assert.equal(findCompletedAssistantMessage([olderMessage, newMessage], 'run-2')?.id, 'msg-new');
+});
+
+test('NotSupportedError on Volcengine mp3 automatically retries with wav format', async () => {
+  const urls = makeUrlTracker();
+  const seenFormats: Array<string | undefined> = [];
+  let playAttempt = 0;
+
+  const player = createVoiceTtsPlayer({
+    urlApi: urls.urlApi,
+    synthesize: async ({ input }) => {
+      seenFormats.push(input.format);
+      if (input.format === 'wav') {
+        return { blob: new Blob(['RIFF....WAVE']), contentType: 'audio/wav' };
+      }
+      return { blob: new Blob(['mp3']), contentType: 'audio/mpeg' };
+    },
+    createAudio: (url) => {
+      playAttempt += 1;
+      if (playAttempt === 1) {
+        const err = new Error('Failed to load because no supported source was found.');
+        err.name = 'NotSupportedError';
+        return makeFakeAudio(url, { failPlayOnceWith: err });
+      }
+      return makeFakeAudio(url);
+    },
+  });
+
+  await player.play({
+    messageId: 'm-wav-fallback',
+    rawText: '测试自动回退 WAV 播放。',
+    config: {
+      engine: 'volcengine-agent-plan',
+      gatewayMode: 'plan',
+      speed: 1.0,
+      autoPlay: false,
+      autoPlayMaxChars: 1500,
+      codeBlockMode: 'skip',
+      stripLinks: true,
+    },
+  });
+
+  assert.deepEqual(seenFormats, [undefined, 'wav']);
+  assert.equal(player.getSnapshot().status, 'playing');
+  assert.equal(player.getSnapshot().error, null);
+  assert.equal(urls.revoked.length, 1);
 });

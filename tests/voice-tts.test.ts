@@ -509,3 +509,47 @@ test('resolveVoiceTtsTarget prioritizes linked provider token over stale custom 
     else process.env.TEST_LINKED_ARK_TTS_KEY = prevEnv;
   }
 });
+
+test('synthesizeWithVolcengineTts sets bit_rate for mp3 and wraps pcm into wav when format=wav', async () => {
+  const seenParams: Array<Record<string, unknown>> = [];
+  const mockFetch: typeof fetch = async (_url, init) => {
+    const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+      req_params?: { audio_params?: Record<string, unknown> };
+    };
+    const audioParams = parsed.req_params?.audio_params ?? {};
+    seenParams.push(audioParams);
+    const payload =
+      audioParams.format === 'pcm'
+        ? Buffer.from([0x01, 0x02, 0x03, 0x04]).toString('base64')
+        : Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00]).toString('base64');
+    const body = `${JSON.stringify({ code: 0, data: payload })}\n${JSON.stringify({ code: 20000000, data: null })}\n`;
+    return new Response(body, { status: 200 });
+  };
+
+  const mp3Res = await synthesizeWithVolcengineTts(
+    {
+      apiKey: 'k-test',
+      voice: 'zh_female_vv_uranus_bigtts',
+      text: '你好',
+      speed: 1.0,
+    },
+    mockFetch,
+  );
+  assert.equal(mp3Res.mimeType, 'audio/mpeg');
+  assert.equal(seenParams[0]?.bit_rate, 128000);
+
+  const wavRes = await synthesizeWithVolcengineTts(
+    {
+      apiKey: 'k-test',
+      voice: 'zh_female_vv_uranus_bigtts',
+      text: '你好',
+      speed: 1.0,
+      format: 'wav',
+    },
+    mockFetch,
+  );
+  assert.equal(wavRes.mimeType, 'audio/wav');
+  assert.equal(seenParams[1]?.format, 'pcm');
+  assert.equal(wavRes.audio.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(wavRes.audio.subarray(8, 12).toString('ascii'), 'WAVE');
+});

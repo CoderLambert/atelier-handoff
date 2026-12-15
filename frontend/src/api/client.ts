@@ -1,7 +1,7 @@
 /**
  * @file 提供前端 JSON、原始文件上传和二进制读取传输。
  * @implementation 统一错误解码与取消，修改请求复用 CSRF 引导及令牌续期；JSON 响应可携带 Zod Schema 在边界一次解析。
- * @updated 2026-12-15T12:25:00+08:00
+ * @updated 2026-12-15T14:20:00+08:00
  */
 import { z, type ZodType } from 'zod';
 import { bootstrapSchema } from './session-schemas';
@@ -95,8 +95,17 @@ export async function apiAudio(
       { method: 'POST', body: options.body, signal: options.signal },
       csrf,
     );
-    const contentType = response.headers.get('content-type') ?? 'audio/mpeg';
-    const blob = await response.blob();
+    const rawContentType = response.headers.get('content-type') ?? '';
+    const contentType = rawContentType.split(';')[0]?.trim().toLowerCase() || '';
+    const bytes = await response.arrayBuffer();
+    if (!contentType.startsWith('audio/') || bytes.byteLength === 0) {
+      throw new ApiError(
+        `语音合成返回了无效音频响应（${contentType || 'unknown'}，${bytes.byteLength} 字节）`,
+        response.status,
+        'TTS_INVALID_AUDIO',
+      );
+    }
+    const blob = new Blob([bytes], { type: contentType });
     return { blob, contentType };
   };
   const current = token ?? (await readCsrfToken());

@@ -1,7 +1,7 @@
 /**
  * @file 实现全应用单例语音播报（TTS）播放器、分段预取队列与内存 LRU ObjectURL 缓存。
  * @implementation 支持抢占式切换与 AbortController 取消、播放第 i 段时异步预取第 i+1 段、LRU 淘汰自动释放 ObjectURL，以及自动播放受限降级。
- * @updated 2026-12-15T13:50:00+08:00
+ * @updated 2026-12-15T14:20:00+08:00
  */
 import { useSyncExternalStore } from 'react';
 import {
@@ -39,6 +39,22 @@ function isAutoPlayNotAllowedError(error: unknown): boolean {
   return false;
 }
 
+function isMediaNotSupportedError(error: unknown): boolean {
+  if (error instanceof DOMException && error.name === 'NotSupportedError') return true;
+  if (error instanceof Error && error.name === 'NotSupportedError') return true;
+  if (error instanceof Error && /no supported source was found/i.test(error.message)) return true;
+  return false;
+}
+
+function supportsMp3Playback(): boolean {
+  if (typeof Audio === 'undefined') return true;
+  try {
+    return new Audio().canPlayType('audio/mpeg') !== '';
+  } catch {
+    return true;
+  }
+}
+
 function errorToMessage(error: unknown): string {
   if (error instanceof Error && error.message.trim()) return error.message.trim();
   return 'Speech synthesis failed';
@@ -63,10 +79,11 @@ function buildCacheKey(params: {
   voice: string;
   speed: number;
   stylePrompt: string;
+  format: 'mp3' | 'wav';
   text: string;
 }): string {
   const speedKey = params.engine === 'google-gemini' ? 'client' : String(params.speed);
-  return `${params.engine}|${params.model}|${params.voice}|${speedKey}|${params.stylePrompt}|${params.text}`;
+  return `${params.engine}|${params.model}|${params.voice}|${params.format}|${speedKey}|${params.stylePrompt}|${params.text}`;
 }
 
 function buildExcerpt(cleanedText: string): string {
@@ -167,8 +184,12 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
   let activeChunkSynthesizedSpeed = 1.0;
   let activeConfig: VoiceTtsConfig | undefined;
   let activeChunks: string[] = [];
+  let forceWavFallback = !supportsMp3Playback();
   let activeControllers = new Set<AbortController>();
-  let prefetchedPromises = new Map<number, Promise<string>>();
+  let prefetchedPromises = new Map<
+    number,
+    Promise<{ url: string; contentType: string; size: number; cacheKey: string }>
+  >();
 
   function emit() {
     for (const listener of listeners) {
@@ -254,9 +275,12 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     chunkIndex: number,
     token: number,
     speedOverride?: number,
-  ): Promise<string> {
-    const existingPromise = prefetchedPromises.get(chunkIndex);
-    if (existingPromise) return existingPromise;
+    formatOverride?: 'mp3' | 'wav',
+  ): Promise<{ url: string; contentType: string; size: number; cacheKey: string }> {
+    if (!formatOverride) {
+      const existingPromise = prefetchedPromises.get(chunkIndex);
+      if (existingPromise) return existingPromise;
+    }
 
     const text = activeChunks[chunkIndex];
     if (!text) {
@@ -264,9 +288,19 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     }
 
     const resolved = resolveEngineParams(activeConfig, speedOverride ?? state.speed);
-    const cacheKey = buildCacheKey({ ...resolved, text });
+    const desiredFormat: 'mp3' | 'wav' =
+      formatOverride ??
+      (resolved.engine === 'volcengine-agent-plan' && forceWavFallback ? 'wav' : 'mp3');
+    const cacheKey = buildCacheKey({ ...resolved, format: desiredFormat, text });
     const cachedUrl = cacheGet(cacheKey);
-    if (cachedUrl) return cachedUrl;
+    if (cachedUrl) {
+      return {
+        url: cachedUrl,
+        contentType: desiredFormat === 'wav' ? 'audio/wav' : 'audio/mpeg',
+        size: 0,
+        cacheKey,
+      };
+    }
 
     const controller = new AbortController();
     activeControllers.add(controller);
@@ -274,6 +308,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     const requestBody: VoiceTtsSynthesizeRequest = {
       text,
       speed: resolved.speed,
+      ...(desiredFormat === 'wav' ? { format: 'wav' as const } : {}),
       ...(activeConfig?.stylePrompt?.trim()
         ? { stylePrompt: activeConfig.stylePrompt.trim() }
         : {}),
@@ -281,10 +316,13 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
 
     const promise = (async () => {
       try {
-        const { blob } = await synthesize({ input: requestBody, signal: controller.signal });
+        const { blob, contentType } = await synthesize({
+          input: requestBody,
+          signal: controller.signal,
+        });
         const objectUrl = urlApi.createObjectURL(blob);
         cacheSet(cacheKey, objectUrl);
-        return objectUrl;
+        return { url: objectUrl, contentType, size: blob.size, cacheKey };
       } finally {
         activeControllers.delete(controller);
         if (token === playbackToken) {
@@ -293,7 +331,9 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
       }
     })();
 
-    prefetchedPromises.set(chunkIndex, promise);
+    if (!formatOverride) {
+      prefetchedPromises.set(chunkIndex, promise);
+    }
     return promise;
   }
 
@@ -321,73 +361,100 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     });
 
     const chunkSpeedAtFetch = state.speed;
-    let objectUrl: string;
-    try {
-      objectUrl = await fetchChunkUrl(chunkIndex, token, chunkSpeedAtFetch);
-    } catch (error) {
-      if (token !== playbackToken || isAbortError(error)) return;
-      setState({
-        status: 'error',
-        error: errorToMessage(error),
-        autoPlayBlocked: false,
-      });
-      return;
-    }
-
-    if (token !== playbackToken) return;
-
-    detachAudio();
-    const audio = createAudio(objectUrl);
     const resolved = resolveEngineParams(activeConfig, state.speed);
-    activeChunkSynthesizedSpeed = resolved.engine === 'google-gemini' ? 1.0 : chunkSpeedAtFetch;
-    audio.playbackRate =
-      resolved.engine === 'google-gemini'
-        ? state.speed
-        : Math.min(2.5, Math.max(0.5, state.speed / activeChunkSynthesizedSpeed));
-    activeAudio = audio;
+    let retriedWithWav = false;
 
-    audio.onended = () => {
-      if (token !== playbackToken) return;
-      void playChunk(chunkIndex + 1, token, isAutoPlay);
-    };
-    audio.onerror = () => {
-      if (token !== playbackToken) return;
-      setState({
-        status: 'error',
-        error: 'Audio playback error',
-        autoPlayBlocked: false,
-      });
-    };
-
-    try {
-      await audio.play();
-      if (token !== playbackToken) {
-        detachAudio();
-        return;
-      }
-      setState({
-        status: 'playing',
-        currentChunkIndex: chunkIndex,
-        autoPlayBlocked: false,
-        error: null,
-      });
-      schedulePrefetch(chunkIndex + 1, token);
-    } catch (error) {
-      if (token !== playbackToken || isAbortError(error)) return;
-      if (isAutoPlayNotAllowedError(error)) {
+    while (true) {
+      let fetched: { url: string; contentType: string; size: number; cacheKey: string };
+      try {
+        fetched = await fetchChunkUrl(
+          chunkIndex,
+          token,
+          chunkSpeedAtFetch,
+          retriedWithWav ? 'wav' : undefined,
+        );
+      } catch (error) {
+        if (token !== playbackToken || isAbortError(error)) return;
         setState({
-          status: 'paused',
-          currentChunkIndex: chunkIndex,
-          autoPlayBlocked: true,
-          error: null,
+          status: 'error',
+          error: errorToMessage(error),
+          autoPlayBlocked: false,
         });
         return;
       }
-      setState({
-        status: 'error',
-        error: errorToMessage(error),
-        autoPlayBlocked: false,
-      });
+
+      if (token !== playbackToken) return;
+
+      detachAudio();
+      const audio = createAudio(fetched.url);
+      activeChunkSynthesizedSpeed = resolved.engine === 'google-gemini' ? 1.0 : chunkSpeedAtFetch;
+      audio.playbackRate =
+        resolved.engine === 'google-gemini'
+          ? state.speed
+          : Math.min(2.5, Math.max(0.5, state.speed / activeChunkSynthesizedSpeed));
+      activeAudio = audio;
+
+      audio.onended = () => {
+        if (token !== playbackToken) return;
+        void playChunk(chunkIndex + 1, token, isAutoPlay);
+      };
+      audio.onerror = () => {
+        if (token !== playbackToken) return;
+        setState({
+          status: 'error',
+          error: `Audio playback error (${fetched.contentType || 'unknown'}, ${fetched.size}B)`,
+          autoPlayBlocked: false,
+        });
+      };
+
+      try {
+        await audio.play();
+        if (token !== playbackToken) {
+          detachAudio();
+          return;
+        }
+        setState({
+          status: 'playing',
+          currentChunkIndex: chunkIndex,
+          autoPlayBlocked: false,
+          error: null,
+        });
+        schedulePrefetch(chunkIndex + 1, token);
+        return;
+      } catch (error) {
+        if (token !== playbackToken || isAbortError(error)) return;
+        if (isAutoPlayNotAllowedError(error)) {
+          setState({
+            status: 'paused',
+            currentChunkIndex: chunkIndex,
+            autoPlayBlocked: true,
+            error: null,
+          });
+          return;
+        }
+        if (
+          isMediaNotSupportedError(error) &&
+          !retriedWithWav &&
+          resolved.engine === 'volcengine-agent-plan'
+        ) {
+          // Evict unplayable MP3 cache entry and retry once using WAV (PCM).
+          const badUrl = cache.get(fetched.cacheKey);
+          if (badUrl) {
+            cache.delete(fetched.cacheKey);
+            urlApi.revokeObjectURL(badUrl);
+          }
+          forceWavFallback = true;
+          retriedWithWav = true;
+          continue;
+        }
+        const detail = fetched.contentType ? ` [${fetched.contentType}, ${fetched.size}B]` : '';
+        setState({
+          status: 'error',
+          error: `${errorToMessage(error)}${detail}`,
+          autoPlayBlocked: false,
+        });
+        return;
+      }
     }
   }
 

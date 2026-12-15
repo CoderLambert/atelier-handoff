@@ -1,11 +1,12 @@
 /**
  * @file Google Gemini API 语音合成（TTS）协议适配器。
  * @implementation 调用 {baseUrl}/v1beta/models/{model}:generateContent 并携带 x-goog-api-key，解析 AUDIO inlineData 并在返回裸 audio/L16 PCM 时自动封装标准 44 字节 RIFF WAV 头。
- * @updated 2026-12-15T13:50:00+08:00
+ * @updated 2026-12-15T14:20:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
+  detectAudioMimeFromBytes,
   isRawPcmMimeType,
   parseL16Channels,
   parseL16SampleRate,
@@ -155,7 +156,22 @@ export async function synthesizeWithGeminiTts(
     throw new AppError('TTS_EMPTY', 'Gemini 语音合成返回了空音频块。', 502);
   }
 
-  if (isRawPcmMimeType(rawMime)) {
+  const detectedMime = detectAudioMimeFromBytes(rawBuffer);
+  if (detectedMime) {
+    return {
+      audio: rawBuffer,
+      mimeType: detectedMime,
+      model: cleanModel,
+      voice: request.voice,
+    };
+  }
+
+  const normalizedMime = rawMime.split(';')[0]?.trim().toLowerCase() || 'audio/wav';
+  if (
+    isRawPcmMimeType(rawMime) ||
+    normalizedMime === 'audio/wav' ||
+    normalizedMime === 'application/octet-stream'
+  ) {
     const sampleRate = parseL16SampleRate(rawMime);
     const channels = parseL16Channels(rawMime);
     return {
@@ -166,7 +182,6 @@ export async function synthesizeWithGeminiTts(
     };
   }
 
-  const normalizedMime = rawMime.split(';')[0]?.trim() || 'audio/wav';
   return {
     audio: rawBuffer,
     mimeType: normalizedMime,

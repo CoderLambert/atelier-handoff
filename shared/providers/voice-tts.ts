@@ -1,7 +1,7 @@
 /**
  * @file 定义通用语音播报（TTS）配置契约、合成请求/试听响应 Schema 及双引擎默认预设。
  * @implementation 覆盖 Google Gemini API TTS 与火山方舟 Agent Plan（Doubao Seed-TTS 2.0）配置项、严格提交态与前向兼容 Wire Schema 以及内置模型和音色清单。
- * @updated 2026-12-15T12:10:00+08:00
+ * @updated 2026-12-15T14:20:00+08:00
  */
 import { z } from 'zod';
 import { isSafeProviderEndpointUrl, providerEndpointIdSchema } from './providers.js';
@@ -124,6 +124,9 @@ export const voiceTtsConfigWireSchema: z.ZodType<VoiceTtsConfig> = z.looseObject
   stripLinks: z.boolean().default(true),
 });
 
+export const voiceTtsOutputFormats = ['mp3', 'wav'] as const;
+export type VoiceTtsOutputFormat = (typeof voiceTtsOutputFormats)[number];
+
 export const voiceTtsSynthesizeRequestSchema = z.strictObject({
   text: z.string().trim().min(1).max(4000),
   engine: z.enum(voiceTtsEngines).optional(),
@@ -132,6 +135,7 @@ export const voiceTtsSynthesizeRequestSchema = z.strictObject({
   speed: z.number().min(VOICE_TTS_MIN_SPEED).max(VOICE_TTS_MAX_SPEED).optional(),
   stylePrompt: z.string().trim().max(240).optional(),
   language: z.string().trim().min(1).max(32).optional(),
+  format: z.enum(voiceTtsOutputFormats).optional(),
 });
 
 export type VoiceTtsSynthesizeRequest = z.infer<typeof voiceTtsSynthesizeRequestSchema>;

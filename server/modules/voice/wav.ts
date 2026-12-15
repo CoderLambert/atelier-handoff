@@ -1,7 +1,7 @@
 /**
  * @file 提供裸 PCM（audio/L16）音频封装为标准 44 字节 RIFF WAV 的纯工具函数。
  * @implementation 支持从 MIME 参数解析采样率并构造 PCM 16-bit 小端 WAV 头，供 Google Gemini TTS 返回裸 PCM 时复用。
- * @updated 2026-12-15T12:15:00+08:00
+ * @updated 2026-12-15T14:20:00+08:00
  */
 
 export const DEFAULT_PCM_SAMPLE_RATE = 24_000;
@@ -10,7 +10,42 @@ export const DEFAULT_PCM_BITS_PER_SAMPLE = 16;
 
 export function isRawPcmMimeType(mimeType: string): boolean {
   const normalized = mimeType.trim().toLowerCase();
-  return normalized.startsWith('audio/l16') || normalized.startsWith('audio/pcm');
+  return (
+    normalized.startsWith('audio/l16') ||
+    normalized.startsWith('audio/pcm') ||
+    normalized.startsWith('audio/x-pcm') ||
+    normalized.startsWith('audio/linear16') ||
+    normalized.startsWith('audio/raw') ||
+    normalized.startsWith('audio/x-raw')
+  );
+}
+
+export function detectAudioMimeFromBytes(
+  buffer: Buffer,
+): 'audio/wav' | 'audio/mpeg' | 'audio/ogg' | 'audio/flac' | 'audio/webm' | null {
+  if (buffer.length >= 12) {
+    if (
+      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WAVE'
+    ) {
+      return 'audio/wav';
+    }
+  }
+  if (buffer.length >= 4) {
+    const head4 = buffer.subarray(0, 4).toString('ascii');
+    if (head4 === 'OggS') return 'audio/ogg';
+    if (head4 === 'fLaC') return 'audio/flac';
+    if (buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3) {
+      return 'audio/webm';
+    }
+  }
+  if (buffer.length >= 3 && buffer.subarray(0, 3).toString('ascii') === 'ID3') {
+    return 'audio/mpeg';
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xff && ((buffer[1] ?? 0) & 0xe0) === 0xe0) {
+    return 'audio/mpeg';
+  }
+  return null;
 }
 
 export function parseL16SampleRate(mimeType: string): number {

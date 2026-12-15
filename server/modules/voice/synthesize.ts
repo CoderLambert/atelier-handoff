@@ -1,7 +1,7 @@
 /**
  * @file 通用多协议语音播报（TTS）编排模块，支持 Google Gemini 与火山方舟 Agent Plan（Seed-TTS 2.0）。
  * @implementation 负责解析全局 AppConfig.voiceTts 目标与凭据（支持一键关联兼容模型提供商密钥或独立 0600 密钥）、下发可用提供商清单、执行音频合成与设置页试听测试。
- * @updated 2026-12-15T13:50:00+08:00
+ * @updated 2026-12-15T14:20:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -297,6 +297,7 @@ export async function synthesizeSpeech(
         text: input.text,
         speed: target.speed,
         stylePrompt: target.stylePrompt,
+        format: input.format,
         signal,
       },
       fetcher,
