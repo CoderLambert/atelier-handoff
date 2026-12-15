@@ -1,7 +1,7 @@
 /**
  * @file 语音播报迷你控制条样式定义。
- * @implementation 采用紧凑单行浮层卡片布局，适配明暗主题变量与移动端窄屏换行。
- * @updated 2026-12-15T13:10:00+08:00
+ * @implementation 采用紧凑单行卡片布局，使用不透明主题卡片底色避免 Linux Electron 路由切换时的合成层漏重绘，适配明暗主题变量与移动端窄屏换行。
+ * @updated 2026-12-15T22:20:00+08:00
  */
 .tts-mini-bar {
   display: flex;
@@ -13,14 +13,14 @@
   padding: 0.375rem 0.625rem;
   border-radius: 0.625rem;
   border: 1px solid var(--ui-border-subtle);
-  background: color-mix(in srgb, var(--card) 92%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--ui-card);
+  box-shadow: 0 2px 10px -6px var(--ui-shadow);
   font-size: 0.8125rem;
-  color: var(--foreground);
+  color: var(--ui-foreground);
 }
 
 .tts-mini-bar[data-status='error'] {
-  border-color: color-mix(in srgb, var(--destructive) 45%, var(--ui-border-subtle));
+  border-color: color-mix(in srgb, var(--ui-destructive) 45%, var(--ui-border-subtle));
 }
 
 .tts-mini-bar-main {
@@ -46,11 +46,11 @@
 }
 
 .tts-mini-bar-notice {
-  color: var(--muted-foreground);
+  color: var(--ui-muted-foreground);
 }
 
 .tts-mini-bar-error {
-  color: var(--destructive);
+  color: var(--ui-destructive);
 }
 
 .tts-mini-bar-controls {
@@ -62,7 +62,7 @@
 
 .tts-mini-bar-progress {
   font-size: 0.75rem;
-  color: var(--muted-foreground);
+  color: var(--ui-muted-foreground);
   padding-inline: 0.25rem;
 }
 

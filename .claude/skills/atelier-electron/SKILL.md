@@ -33,6 +33,10 @@ description: 在 atelier 设计、实现或评审 Electron 桌面功能时使用
 
 三个自检场景：用户接管网页登录后，Agent 能继续读同一页且轨迹里没有人工输入；取消「另存为」后，目标目录和成果记录符合预期；全新 Linux 环境没有开发工具时，安装包仍能启动运行时并打开历史。
 
+## 6. 平台已知踩坑与避坑清单
+
+Linux / 桌面渲染与媒体子系统的实战踩坑与解法统一沉淀在 [Electron 开发踩坑经验](../../../docs/electron-pitfalls.md)，涉及 GPU 合成器瓦片漏重绘（`backdrop-filter` 卸载与路由切换）、`<audio>` 播放 `blob:` 触发 `NotSupportedError`（Web Audio + 纯 TS PCM WAV 解码降级）等问题，改动桌面 UI 或媒体能力前先核对。
+
 ## 一手参考
 
 - [Electron 进程模型](https://www.electronjs.org/docs/latest/tutorial/process-model)
