@@ -1,7 +1,7 @@
 /**
  * @file 定义前端工作台 API 的响应类型与核心配置响应校验 Schema。
  * @implementation 组合共享领域记录，描述启动信息、含兼容性可选消息队列及子任务的会话快照和内置网关状态。
- * @updated 2026-12-14T06:00:00-08:00
+ * @updated 2026-12-14T21:10:00-08:00
  */
 import { z } from 'zod';
 import type { GitSessionWorkspace } from '@shared/git/git-workbench';
@@ -54,20 +54,20 @@ export interface VoiceSttProviderEntry {
   protocol: string;
 }
 
-const providerEntrySchema = z.object({
+const providerEntrySchema = z.looseObject({
   id: z.string(),
   name: z.string(),
   protocol: z.string(),
 });
 
-export const configInfoSchema: z.ZodType<ConfigInfo> = z.looseObject({
+export const configInfoFields = {
   config: appConfigSchema,
   ticketsNeedsAttentionCount: z.number().optional(),
-  capabilities: z.object({
+  capabilities: z.looseObject({
     commands: z.boolean(),
     nativeExecution: z.boolean().optional(),
   }),
-  connection: z.object({
+  connection: z.looseObject({
     available: z.boolean(),
     message: z.string(),
   }),
@@ -82,13 +82,15 @@ export const configInfoSchema: z.ZodType<ConfigInfo> = z.looseObject({
   voiceSttProviders: z.array(providerEntrySchema).optional(),
   hostedSearchProviders: z.array(providerEntrySchema).optional(),
   managedGateway: z
-    .object({
+    .looseObject({
       configPath: z.string(),
       accountPresent: z.boolean(),
       externalGateway: z.string(),
     })
     .optional(),
-});
+};
+
+export const configInfoSchema: z.ZodType<ConfigInfo> = z.looseObject(configInfoFields);
 
 export interface Bootstrap extends ConfigInfo {
   csrfToken: string;

@@ -1,7 +1,7 @@
 /**
  * @file 提供前端 API 响应中会话、工作区、消息队列与快照的结构化校验 Schema。
  * @implementation 面向服务端 JSON 线协议做前向兼容校验（z.looseObject），避免对历史持久化会话施加输入表单约束。
- * @updated 2026-12-14T06:52:00-08:00
+ * @updated 2026-12-14T21:10:00-08:00
  */
 import { z } from 'zod';
 import { agentSessionInfoSchema, modeSchema } from '@shared/agents';
@@ -35,7 +35,7 @@ import type {
   ToolCall,
 } from '@shared/types';
 import { attachmentSchema, projectSchema, runSchema } from './schemas';
-import type { Snapshot } from './types';
+import { configInfoFields, type Bootstrap, type Snapshot } from './types';
 
 const extensionSelectionWireSchema: z.ZodType<ExtensionSelection> = z.looseObject({
   id: z.string(),
@@ -304,4 +304,16 @@ export const snapshotSchema: z.ZodType<Snapshot> = z.looseObject({
   attachments: z.array(attachmentSchema),
   events: z.array(runEventWireSchema),
   cursor: z.number(),
+});
+
+export const bootstrapSchema: z.ZodType<Bootstrap> = z.looseObject({
+  ...configInfoFields,
+  csrfToken: z.string(),
+  workspaceLocation: z.string().optional(),
+  workspaceLastSession: z.string().optional(),
+  cursor: z.number(),
+  projects: z.array(projectSchema),
+  sessions: z.array(sessionSchema),
+  runs: z.array(runSchema),
+  artifacts: z.array(artifactWireSchema),
 });

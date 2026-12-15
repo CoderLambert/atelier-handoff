@@ -33,6 +33,25 @@ function attachment(name = 'plan.pdf', size = 12): Attachment {
   };
 }
 
+function bootstrapPayload(csrfToken: string) {
+  return {
+    csrfToken,
+    cursor: 0,
+    projects: [],
+    sessions: [],
+    runs: [],
+    artifacts: [],
+    config: {
+      gateway: 'http://127.0.0.1:8787',
+      model: 'claude-sonnet-4-5',
+      maxTurns: 20,
+      timeoutMs: 120000,
+    },
+    capabilities: { commands: true },
+    connection: { available: true, message: 'ok' },
+  };
+}
+
 function mockFetch(
   t: TestContext,
   handler: (path: string, init?: RequestInit) => Promise<Response>,
@@ -40,7 +59,7 @@ function mockFetch(
   t.mock.method(globalThis, 'fetch', (input: unknown, init?: RequestInit) => {
     const path = String(input);
     return path === '/api/bootstrap'
-      ? Promise.resolve(Response.json({ csrfToken: 'attachment-test-token' }))
+      ? Promise.resolve(Response.json(bootstrapPayload('attachment-test-token')))
       : handler(path, init);
   });
 }
@@ -125,7 +144,7 @@ test('raw upload retries CSRF renewal with the same original File body', async (
   let sends = 0;
   t.mock.method(globalThis, 'fetch', async (input: unknown, init?: RequestInit) => {
     if (String(input) === '/api/bootstrap')
-      return Response.json({ csrfToken: `raw-token-${++tokens}` });
+      return Response.json(bootstrapPayload(`raw-token-${++tokens}`));
     sends++;
     assert.equal(init?.body, file);
     assert.equal(new Headers(init?.headers).get('X-Atelier-Token'), `raw-token-${sends}`);

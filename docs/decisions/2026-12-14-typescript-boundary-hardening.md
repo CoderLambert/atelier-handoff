@@ -71,7 +71,7 @@ i18n 采用“运行时查目录再调用类型化 `t`”的单一入口，而�
 后续批次已完成全仓收尾，并将棘轮预算收紧至最终基线（`scripts/checks/type-safety-legacy.json`）：
 
 - **`nonNullAssertions`**：99 → **0**（全仓清零锁死）。
-- **`apiLegacy`**：58 → **0**，并已删除 `frontend/src/api/client.ts` 中的 `apiLegacy` 导出（AST 门禁与单测继续保留以防回流）；所有 `use-query/` 调用统一经 `api(path, { schema })` 校验。
+- **`apiLegacy` 与 `bootstrap`**：`apiLegacy` 从 58 → **0** 并删除导出（AST 门禁与单测继续保留以防回流）；`frontend/src/api/client.ts` 移除 `requestJson<T>` 泛型强转，`bootstrap()` 使用 `bootstrapSchema` 校验完整引导快照，内部 CSRF 续期通过 `csrfResponseSchema` 单独校验。
 - **`doubleAssertions`**：降至 **2 处**，均为已核验的第三方 `.d.ts` 边界：
   - `desktop/channels/telegram/callback-codec.mts`（1 处）：`grammy/web` 运行时使用原生 Web `AbortSignal`，而其发布声明引用 `abort-controller` Node shim。
   - `server/modules/runs/side-chat/discussion-sdk.ts`（1 处）：兼容代理可能返回精简 Anthropic SSE 帧（已补 `canEmitStreamEvent` 嵌套对象防空守卫，并移除 `orderedBlocks` / `BetaMessage` 两处双断言）。

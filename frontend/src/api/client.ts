@@ -1,9 +1,10 @@
 /**
  * @file 提供前端 JSON、原始文件上传和二进制读取传输。
  * @implementation 统一错误解码与取消，修改请求复用 CSRF 引导及令牌续期；JSON 响应可携带 Zod Schema 在边界一次解析。
- * @updated 2026-12-14T00:00:00+08:00
+ * @updated 2026-12-14T21:10:00-08:00
  */
-import type { ZodType } from 'zod';
+import { z, type ZodType } from 'zod';
+import { bootstrapSchema } from './session-schemas';
 import type { Bootstrap } from './types';
 
 export class ApiError extends Error {
@@ -24,8 +25,11 @@ type RequestOptions = {
 
 type SchemaRequestOptions<Result> = RequestOptions & { schema: ZodType<Result> };
 
+const csrfResponseSchema = z.looseObject({ csrfToken: z.string() });
+
 let token: string | undefined;
 let bootstrapRequest: Promise<Bootstrap> | undefined;
+let csrfRequest: Promise<string> | undefined;
 
 async function request(
   path: string,
@@ -67,13 +71,13 @@ async function request(
   return response;
 }
 
-async function requestJson<T>(
+async function requestJson(
   path: string,
   options: RequestOptions = {},
   csrf?: string,
-): Promise<T> {
+): Promise<unknown> {
   const response = await request(path, options, csrf);
-  return response.json() as Promise<T>;
+  return response.json();
 }
 
 export async function apiBytes(path: string, options: { signal?: AbortSignal } = {}) {
@@ -81,9 +85,23 @@ export async function apiBytes(path: string, options: { signal?: AbortSignal } =
   return response.arrayBuffer();
 }
 
-function readBootstrap(signal?: AbortSignal) {
-  return requestJson<Bootstrap>('/api/bootstrap', { signal }).then((result) => {
+function readCsrfToken(): Promise<string> {
+  csrfRequest ??= requestJson('/api/bootstrap')
+    .then((payload) => {
+      const { csrfToken } = csrfResponseSchema.parse(payload);
+      token = csrfToken;
+      return csrfToken;
+    })
+    .finally(() => {
+      csrfRequest = undefined;
+    });
+  return csrfRequest;
+}
+
+function readBootstrap(signal?: AbortSignal): Promise<Bootstrap> {
+  return requestJson('/api/bootstrap', { signal }).then((payload) => {
     signal?.throwIfAborted();
+    const result = bootstrapSchema.parse(payload);
     token = result.csrfToken;
     return result;
   });
@@ -109,13 +127,13 @@ export async function api<Result>(
     options.schema ? options.schema.parse(result) : result;
 
   if (!options.method || ['GET', 'HEAD'].includes(options.method)) return read();
-  const current = token ?? (await bootstrap()).csrfToken;
+  const current = token ?? (await readCsrfToken());
   options.signal?.throwIfAborted();
   try {
     return await read(current);
   } catch (error) {
     if (!(error instanceof ApiError) || error.code !== 'TOKEN_REQUIRED') throw error;
-    const nextToken = token && token !== current ? token : (await bootstrap()).csrfToken;
+    const nextToken = token && token !== current ? token : await readCsrfToken();
     options.signal?.throwIfAborted();
     return read(nextToken);
   }

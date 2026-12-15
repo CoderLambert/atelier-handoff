@@ -26,6 +26,7 @@ import {
   sendSessionMessageResultSchema,
   sessionResponseSchema,
   sessionWorkspaceResponseSchema,
+  bootstrapSchema,
   snapshotSchema,
 } from './session-schemas';
 
@@ -538,4 +539,31 @@ test('Session, Snapshot, and message command response schemas accept full and le
   assert.equal(parsedSnapshot.agent?.canUpgrade, true);
   assert.equal(parsedSnapshot.messageQueue?.items.length, 1);
   assert.equal(parsedSnapshot.tools[0]?.bashLog?.status, 'complete');
+});
+
+test('bootstrapSchema parses full bootstrap payload and preserves capabilities.sideChat', () => {
+  const parsed = bootstrapSchema.parse({
+    csrfToken: 'csrf-123',
+    cursor: 42,
+    workspaceLocation: '/workspace',
+    workspaceLastSession: 'sess-1',
+    projects: [],
+    sessions: [],
+    runs: [],
+    artifacts: [],
+    config: {
+      gateway: 'http://127.0.0.1:8787',
+      model: 'claude-sonnet-4-5',
+      maxTurns: 20,
+      timeoutMs: 120000,
+    },
+    capabilities: { commands: true, nativeExecution: true, sideChat: true },
+    connection: { available: true, message: 'ready' },
+    ticketsNeedsAttentionCount: 2,
+  });
+
+  assert.equal(parsed.csrfToken, 'csrf-123');
+  assert.equal(parsed.cursor, 42);
+  assert.equal((parsed.capabilities as Record<string, unknown>).sideChat, true);
+  assert.equal(bootstrapSchema.safeParse({ csrfToken: 'only-token' }).success, false);
 });
