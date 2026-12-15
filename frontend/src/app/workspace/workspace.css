@@ -190,6 +190,7 @@
   min-width: 0;
   height: 52px;
   padding-inline: 18px;
+  container-type: inline-size;
   border-block-end: 1px solid color-mix(in srgb, var(--ui-border-subtle) 85%, transparent);
   background: color-mix(in srgb, var(--ui-card) 55%, var(--ui-background));
 }
@@ -217,12 +218,24 @@
 }
 
 .topbar .topbar-drawer-toggle {
+  position: relative;
   color: var(--ui-muted-foreground);
 }
 
 .topbar .topbar-drawer-toggle[data-active='true'] {
   background: var(--ui-selected);
   color: var(--ui-primary);
+}
+
+.topbar .topbar-drawer-toggle[data-auto-collapsed='true']::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ui-primary);
 }
 
 .topbar .workspace-project-trigger {
@@ -387,6 +400,17 @@
   background: var(--ui-selected);
   color: var(--ui-selected-foreground);
   box-shadow: 0 1px 2px var(--ui-shadow);
+}
+
+@container (max-width: 720px) {
+  .topbar-tool-group .topbar-tool-label {
+    display: none;
+  }
+
+  .topbar-tool-group .topbar-tool-btn {
+    width: 28px;
+    padding: 0;
+  }
 }
 
 @media (max-width: 1024px) {

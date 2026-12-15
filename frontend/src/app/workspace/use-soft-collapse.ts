@@ -1,13 +1,12 @@
 /**
- * @file 管理工作台 1280–1679px 宽度下的三栏软折叠状态机。
- * @implementation 右侧面板展开时临时软折叠左侧会话栏且不改写持久化 layout.collapsed，关闭后自动恢复，支持用户手动覆盖。
- * @updated 2026-12-14T22:41:00-08:00
+ * @file 管理工作台窄于 1680px 时的三栏软折叠状态机。
+ * @implementation 右侧面板展开时临时软折叠左侧会话栏且不改写持久化 layout.collapsed，关闭或拉宽至 >=1680px 后自动恢复，支持用户手动覆盖。
+ * @updated 2026-12-14T22:50:00-08:00
  */
 import { useCallback, useLayoutEffect, useState } from 'react';
 import type { WorkspaceLayout } from '@shared/workspace/workspace-layout';
 
-export const SOFT_COLLAPSE_MIN_WIDTH = 1280;
-export const SOFT_COLLAPSE_MAX_WIDTH = 1679;
+export const SOFT_COLLAPSE_WIDE_BREAKPOINT = 1680;
 
 export interface SoftCollapseState {
   autoCollapsedByPanel: boolean;
@@ -27,7 +26,7 @@ export const INITIAL_SOFT_COLLAPSE_STATE: SoftCollapseState = {
 };
 
 export function isSoftCollapseWidth(width: number): boolean {
-  return width >= SOFT_COLLAPSE_MIN_WIDTH && width <= SOFT_COLLAPSE_MAX_WIDTH;
+  return width < SOFT_COLLAPSE_WIDE_BREAKPOINT;
 }
 
 export function transitionSoftCollapse(

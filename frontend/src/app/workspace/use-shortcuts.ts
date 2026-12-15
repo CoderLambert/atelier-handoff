@@ -1,7 +1,7 @@
 /**
  * @file 组装工作台全局快捷键命令列表。
  * @implementation 将布局切换、会话导航、统一快捷入口、右侧工具面板与输入框聚焦等动作与统一 when 求值器对齐。
- * @updated 2026-12-14T22:22:00-08:00
+ * @updated 2026-12-14T22:52:00-08:00
  */
 import type { Project, Session } from '@shared/types';
 import { useShortcutCommandLabels, type ShortcutCommand } from '@features/shortcuts';
@@ -21,6 +21,7 @@ export interface WorkspaceShortcutsInput {
   canToggleLeft: boolean;
   drawer?: 'navigation' | 'details';
   activePanel?: string;
+  isTicketsMode?: boolean;
   fullWindow: boolean;
   gitBusy: boolean;
   terminalLoading: boolean;
@@ -37,6 +38,7 @@ export interface WorkspaceShortcutsInput {
   openTerminal: () => void;
   openBrowser: () => void;
   focusComposer: () => void;
+  exitTicketsMode?: () => void;
   openShortcutSettings: () => void;
 }
 
@@ -53,6 +55,8 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
     terminalLoading: input.terminalLoading,
   };
 
+  const inChatWorkspace = !input.isTicketsMode;
+
   const shortcutActions: {
     id: keyof typeof shortcutLabels;
     available: boolean;
@@ -61,11 +65,14 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
     {
       id: 'quickActions.open',
       available: true,
-      run: input.toggleQuickActions,
+      run: () => {
+        if (input.isTicketsMode) input.exitTicketsMode?.();
+        input.toggleQuickActions();
+      },
     },
     {
       id: 'layout.toggleLeft',
-      available: input.canToggleLeft,
+      available: inChatWorkspace && input.canToggleLeft,
       run: () =>
         input.showLeft
           ? input.toggleLeft()
@@ -75,51 +82,56 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
     },
     {
       id: 'layout.toggleRight',
-      available: Boolean(input.activePanel) && !input.gitBusy,
+      available: inChatWorkspace && Boolean(input.activePanel) && !input.gitBusy,
       run: input.toggleRight,
     },
-    { id: 'sessions.switch', available: !input.gitBusy, run: input.openSwitcher },
+    {
+      id: 'sessions.switch',
+      available: !input.gitBusy,
+      run: () => {
+        if (input.isTicketsMode) input.exitTicketsMode?.();
+        input.openSwitcher();
+      },
+    },
     {
       id: 'sessions.previous',
-      available: Boolean(previousSession) && !input.gitBusy,
+      available: inChatWorkspace && Boolean(previousSession) && !input.gitBusy,
       run: () => {
         if (previousSession) input.openShortcutSession(previousSession);
       },
     },
     {
       id: 'sessions.next',
-      available: Boolean(nextSession) && !input.gitBusy,
+      available: inChatWorkspace && Boolean(nextSession) && !input.gitBusy,
       run: () => {
         if (nextSession) input.openShortcutSession(nextSession);
       },
     },
     {
       id: 'panels.git',
-      available: evaluateQuickActionWhen(
-        conditionsForPanel('atelier.git', 'workspace'),
-        actionContext,
-      ).ok,
+      available:
+        inChatWorkspace &&
+        evaluateQuickActionWhen(conditionsForPanel('atelier.git', 'workspace'), actionContext).ok,
       run: input.showGit,
     },
     {
       id: 'panels.terminal',
-      available: evaluateQuickActionWhen(
-        conditionsForPanel('atelier.terminal', 'session'),
-        actionContext,
-      ).ok,
+      available:
+        inChatWorkspace &&
+        evaluateQuickActionWhen(conditionsForPanel('atelier.terminal', 'session'), actionContext)
+          .ok,
       run: input.openTerminal,
     },
     {
       id: 'panels.browser',
-      available: evaluateQuickActionWhen(
-        conditionsForPanel('atelier.browser', 'project'),
-        actionContext,
-      ).ok,
+      available:
+        inChatWorkspace &&
+        evaluateQuickActionWhen(conditionsForPanel('atelier.browser', 'project'), actionContext).ok,
       run: input.openBrowser,
     },
     {
       id: 'composer.focus',
-      available: input.canFocusComposer,
+      available: inChatWorkspace && input.canFocusComposer,
       run: input.focusComposer,
     },
     {

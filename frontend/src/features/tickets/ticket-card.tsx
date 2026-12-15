@@ -1,7 +1,7 @@
 /**
  * @file 渲染项目工单看板卡片（两层信息结构、hover 拖拽手柄、三段进度条与相对时间）。
  * @implementation 合并项目/编号眉标与分支/Worktree 紧凑胶囊，保留三段进度与单行快捷操作，移除静态拖拽文案。
- * @updated 2026-12-14T22:25:00-08:00
+ * @updated 2026-12-14T22:52:00-08:00
  */
 import type { DragEvent } from 'react';
 import { GitBranch, GripVertical } from 'lucide-react';
@@ -14,6 +14,7 @@ import type { TicketActionName } from '@/use-query/tickets/use-ticket-action';
 export interface TicketCardProps {
   ticket: TicketDetail;
   projectName: string;
+  nowMs: number;
   selected: boolean;
   busy: boolean;
   onSelect: (ticketId: string) => void;
@@ -46,10 +47,10 @@ function getRelativeTimeFormat(locale: string): Intl.RelativeTimeFormat {
   return formatter;
 }
 
-function formatTicketRelativeTime(iso: string, locale: string): string {
+function formatTicketRelativeTime(iso: string, locale: string, nowMs: number): string {
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return '';
-  const diffSec = Math.round((ts - Date.now()) / 1000);
+  const diffSec = Math.round((ts - nowMs) / 1000);
   const abs = Math.abs(diffSec);
   const rtf = getRelativeTimeFormat(locale);
   if (abs < 60) return rtf.format(diffSec, 'second');
@@ -64,6 +65,7 @@ function formatTicketRelativeTime(iso: string, locale: string): string {
 export function TicketCard({
   ticket,
   projectName,
+  nowMs,
   selected,
   busy,
   onSelect,
@@ -73,7 +75,7 @@ export function TicketCard({
   const { t, locale } = useUiTranslation('tickets');
   const coreStages = ticket.stages.slice(0, 3);
   const fixCount = ticket.stages.filter((stage) => stage.kind === 'fix').length;
-  const updatedLabel = formatTicketRelativeTime(ticket.updatedAt, locale);
+  const updatedLabel = formatTicketRelativeTime(ticket.updatedAt, locale, nowMs);
   const eyebrow = projectName ? `${projectName} · ${ticket.code}` : ticket.code;
 
   const attentionText =

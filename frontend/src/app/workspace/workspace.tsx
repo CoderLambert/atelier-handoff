@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
  * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将会话头部、快捷入口和弹窗抽屉委托给独立子模块。
- * @updated 2026-12-14T22:40:00-08:00
+ * @updated 2026-12-14T22:52:00-08:00
  */
 import { channelAssistantProjectId } from '@shared/channels/channels';
 import {
@@ -372,6 +372,7 @@ export default function Workspace() {
     canToggleLeft: view === 'chat',
     drawer,
     activePanel: panel.activePanel,
+    isTicketsMode: pathname === '/tickets',
     fullWindow: panel.fullWindow,
     gitBusy,
     terminalLoading: panel.terminalLoading,
@@ -391,6 +392,7 @@ export default function Workspace() {
     openTerminal: panel.openTerminal,
     openBrowser,
     focusComposer: () => void focusComposer(),
+    exitTicketsMode: () => nav.openView('chat'),
     openShortcutSettings: () => nav.openSettingsSection('shortcuts'),
   });
 
@@ -399,6 +401,7 @@ export default function Workspace() {
       pathname={pathname}
       activeView={view}
       lastSessionId={ready.data?.workspaceLastSession}
+      activeProjectId={project?.id}
       onSelectView={nav.openView}
       onOpenSearch={() => setSwitcherOpen(true)}
       projects={ready.data?.projects ?? []}
@@ -415,7 +418,7 @@ export default function Workspace() {
     >
       <div className={cn('app react-workspace', desktop && 'desktop-workspace')}>
         <ShortcutHost
-          commands={pathname === '/tickets' ? [] : shortcutCommands}
+          commands={shortcutCommands}
           contextKey={`${pathname}:${project?.id ?? ''}:${gitBoard?.instance.instanceId ?? schedulePanel?.instance.instanceId ?? panel.planPanel?.instance.instanceId ?? routePanel ?? ''}:${panel.rightCollapsed}`}
         />
         <WorkspacePanels

@@ -1,7 +1,7 @@
 /**
  * @file 实现项目工单 5 列看板、筛选、拖拽流转、快捷键与弹窗编排。
  * @implementation 支持按项目/关键词/待介入筛选、卡片跨列拖拽（拦截待审批防绕过）、单行快捷动作与新建/已取消弹窗。
- * @updated 2026-12-14T22:40:00-08:00
+ * @updated 2026-12-14T22:52:00-08:00
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
@@ -30,6 +30,7 @@ import './tickets.css';
 
 export interface TicketsWorkspaceProps {
   projects: readonly Project[];
+  activeProjectId?: string;
   active: boolean;
   onOpenWorktreeSettings?: () => void;
   onOpenGitWorktrees?: (projectId: string) => void;
@@ -55,6 +56,7 @@ const BOARD_COLUMNS: ReadonlyArray<{
 
 export default function TicketsWorkspace({
   projects,
+  activeProjectId,
   active,
   onOpenWorktreeSettings,
   onOpenGitWorktrees,
@@ -75,10 +77,18 @@ export default function TicketsWorkspace({
       return false;
     }
   });
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<TicketStatus | null>(null);
   const [notice, setNotice] = useState<{ text: string; isOverlap?: boolean } | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [active]);
 
   const query = useTickets(projectFilter === 'all' ? undefined : projectFilter, active);
   const createTicket = useCreateTicket();
@@ -88,6 +98,11 @@ export default function TicketsWorkspace({
   const projectNames = useMemo(
     () => new Map(projects.map((project) => [project.id, project.name])),
     [projects],
+  );
+  const activeProject = useMemo(
+    () =>
+      activeProjectId ? projects.find((project) => project.id === activeProjectId) : undefined,
+    [activeProjectId, projects],
   );
 
   const canceledTickets = useMemo(
@@ -234,11 +249,18 @@ export default function TicketsWorkspace({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t('board.allProjects')}</SelectItem>
-              {projects.map((project) => (
-                <SelectItem key={project.id} value={project.id}>
-                  {project.name}
+              {activeProject ? (
+                <SelectItem key={activeProject.id} value={activeProject.id}>
+                  {t('board.currentProject', { name: activeProject.name })}
                 </SelectItem>
-              ))}
+              ) : null}
+              {projects
+                .filter((project) => project.id !== activeProject?.id)
+                .map((project) => (
+                  <SelectItem key={project.id} value={project.id}>
+                    {project.name}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
           <Input
@@ -313,6 +335,7 @@ export default function TicketsWorkspace({
                   dotClass={col.dotClass}
                   items={items}
                   projectNames={projectNames}
+                  nowMs={nowMs}
                   selectedTicketId={selectedTicketId}
                   busy={ticketAction.isPending}
                   dragOver={dragOverCol === col.status}

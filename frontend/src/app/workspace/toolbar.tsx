@@ -1,7 +1,7 @@
 /**
  * @file 展示工作区路径、连接状态和常用操作。
  * @implementation 消费工作区传入的项目选择、左侧会话抽屉开关、会话导航及面板动作，提供工作空间管理、浏览器、终端和 Git 入口，并反馈选中、禁用和连接状态。
- * @updated 2026-12-14T22:40:00-08:00
+ * @updated 2026-12-14T22:50:00-08:00
  */
 import { useId, type ReactNode, type Ref } from 'react';
 import {
@@ -97,6 +97,7 @@ export function WorkspaceToolbar({
             variant="ghost"
             className="topbar-drawer-toggle"
             data-active={leftDrawer.open || undefined}
+            data-auto-collapsed={leftDrawer.autoCollapsed || undefined}
             aria-label={navigation(
               leftDrawer.open
                 ? 'sidebar.collapse'

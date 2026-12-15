@@ -1,7 +1,7 @@
 /**
  * @file 定义项目工单看板与工作区切换栏的双语界面文案。
  * @implementation 覆盖最左侧切换栏、五列看板、新建工单弹窗与详情抽屉动作的中英文词条。
- * @updated 2026-12-14T22:25:00-08:00
+ * @updated 2026-12-14T22:52:00-08:00
  */
 export const tickets = {
   'rail.ariaLabel': ['工作区切换', 'Workspace switcher'],
@@ -10,6 +10,7 @@ export const tickets = {
   'rail.attentionBadge': ['{{count}} 个工单待介入', '{{count}} tickets need attention'],
   'board.title': ['项目工单', 'Project Tickets'],
   'board.allProjects': ['全部项目', 'All projects'],
+  'board.currentProject': ['当前项目：{{name}}', 'Current project: {{name}}'],
   'board.searchPlaceholder': ['搜索工单号、标题或分支...', 'Search code, title, or branch...'],
   'board.onlyAttention': ['仅看待介入 ({{count}})', 'Needs attention ({{count}})'],
   'board.canceled': ['已取消 ({{count}})', 'Canceled ({{count}})'],

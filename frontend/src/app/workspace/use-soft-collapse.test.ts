@@ -1,7 +1,7 @@
 /**
  * @file 校验工作台三栏软折叠状态机的各断点流转与手动覆盖行为。
  * @implementation 覆盖 >=1680px、1280-1679px 自动软折叠与恢复、用户手动展开覆盖及 <1280px 窄屏边界。
- * @updated 2026-12-14T22:20:00-08:00
+ * @updated 2026-12-14T22:50:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -78,7 +78,7 @@ test('respects manual user override while right panel remains open and resets af
   assert.deepEqual(reset, INITIAL_SOFT_COLLAPSE_STATE);
 });
 
-test('does not set autoCollapsedByPanel when user already persisted collapsed or on narrow screens', () => {
+test('soft-collapses on 768-1279px narrow desktop widths and skips when already persisted collapsed', () => {
   const alreadyCollapsed = transitionSoftCollapse(INITIAL_SOFT_COLLAPSE_STATE, {
     width: 1440,
     viewIsChat: true,
@@ -87,11 +87,12 @@ test('does not set autoCollapsedByPanel when user already persisted collapsed or
   });
   assert.equal(alreadyCollapsed.autoCollapsedByPanel, false);
 
-  const narrow = transitionSoftCollapse(INITIAL_SOFT_COLLAPSE_STATE, {
+  const narrowDesktop = transitionSoftCollapse(INITIAL_SOFT_COLLAPSE_STATE, {
     width: 1024,
     viewIsChat: true,
     persistedCollapsed: false,
     rightDockedOpen: true,
   });
-  assert.equal(narrow.autoCollapsedByPanel, false);
+  assert.equal(narrowDesktop.autoCollapsedByPanel, true);
+  assert.equal(resolveEffectiveLeftCollapsed(false, narrowDesktop), true);
 });

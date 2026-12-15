@@ -1,7 +1,7 @@
 /**
  * @file 渲染项目工单看板的单个状态列，支持「已完成」列一键折叠为 44px 窄竖条。
  * @implementation 封装列头计数、拖拽投放高亮、轻量化空态与待办列快捷新建入口，保持折叠态仍可接收拖拽流转。
- * @updated 2026-12-14T22:25:00-08:00
+ * @updated 2026-12-14T22:52:00-08:00
  */
 import type { DragEvent } from 'react';
 import { ChevronLeft, ChevronsRight, Plus } from 'lucide-react';
@@ -18,6 +18,7 @@ export interface TicketColumnProps {
   dotClass: string;
   items: readonly TicketDetail[];
   projectNames: ReadonlyMap<string, string>;
+  nowMs: number;
   selectedTicketId: string | null;
   busy: boolean;
   dragOver: boolean;
@@ -39,6 +40,7 @@ export function TicketColumn({
   dotClass,
   items,
   projectNames,
+  nowMs,
   selectedTicketId,
   busy,
   dragOver,
@@ -113,6 +115,7 @@ export function TicketColumn({
               key={ticket.id}
               ticket={ticket}
               projectName={projectNames.get(ticket.projectId) ?? ''}
+              nowMs={nowMs}
               selected={selectedTicketId === ticket.id}
               busy={busy}
               onSelect={onSelect}
