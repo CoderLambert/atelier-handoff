@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
  * @implementation 按会话提供草稿与稳定的操作回调，支持注入草稿首发动作，内聚停止、重试和消息分支或回退。
- * @updated 2026-12-02T23:32:00-06:00
+ * @updated 2026-12-14T23:06:00-08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
@@ -83,6 +83,7 @@ export default function SessionChat({
   onStartSideChat,
   onOpenPlan,
   onQuoteToParent,
+  onBindProject,
 }: {
   snapshot: Snapshot;
   defaultModel: string;
@@ -108,6 +109,7 @@ export default function SessionChat({
   onStartSideChat?: (messageId: string) => void;
   onOpenPlan?: ChatProps['onOpenPlan'];
   onQuoteToParent?: (messageId: string, text: string) => boolean;
+  onBindProject?: () => void;
 }) {
   const { t } = useUiTranslation('chat');
   const { t: tWorkbench } = useUiTranslation('workbench');
@@ -446,6 +448,7 @@ export default function SessionChat({
       sideChatToggle={sideChatToggle}
       onStartSideChat={onStartSideChat}
       onQuoteToParent={onQuoteToParent}
+      onBindProject={onBindProject}
       forkingMessageId={activeForkingMessageId}
       submitting={submitting || configuringSideChat}
     />

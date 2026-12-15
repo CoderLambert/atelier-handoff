@@ -1,7 +1,7 @@
 /**
  * @file 组合会话对话、历史轮次和审批与输出弹窗。
  * @implementation 分派记忆化轮次并管理滚动与消息操作，在所属运行尾部接入方案评审和预览。
- * @updated 2026-12-09T12:05:00+08:00
+ * @updated 2026-12-14T23:06:00-08:00
  */
 import { Fragment, memo, useCallback, useMemo, useState, type MouseEvent } from 'react';
 import { Sparkles } from 'lucide-react';
@@ -54,6 +54,7 @@ interface ConversationProps {
   planBlocked?: boolean;
   onOpenPlan?: OpenPlanPreview;
   onSelectPrompt?: (text: string) => void;
+  onBindProject?: () => void;
   scrollToBottomRequest?: number;
 }
 
@@ -251,6 +252,16 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
                     </button>
                   );
                 })}
+              </div>
+            ) : !props.sideChat && !snapshot.project && props.onBindProject ? (
+              <div
+                className="welcome-prompts"
+                role="group"
+                aria-label={t('conversation.quickPrompts')}
+              >
+                <button type="button" className="welcome-prompt-chip" onClick={props.onBindProject}>
+                  {t('conversation.bindProjectChip')}
+                </button>
               </div>
             ) : null}
           </div>

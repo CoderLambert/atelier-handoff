@@ -1,7 +1,7 @@
 /**
  * @file 组装工作台全局快捷键命令列表。
  * @implementation 将布局切换、会话导航、统一快捷入口、右侧工具面板与输入框聚焦等动作与统一 when 求值器对齐。
- * @updated 2026-12-14T22:52:00-08:00
+ * @updated 2026-12-14T23:06:00-08:00
  */
 import type { Project, Session } from '@shared/types';
 import { useShortcutCommandLabels, type ShortcutCommand } from '@features/shortcuts';
@@ -22,6 +22,7 @@ export interface WorkspaceShortcutsInput {
   drawer?: 'navigation' | 'details';
   activePanel?: string;
   isTicketsMode?: boolean;
+  hasProjects?: boolean;
   fullWindow: boolean;
   gitBusy: boolean;
   terminalLoading: boolean;
@@ -38,7 +39,6 @@ export interface WorkspaceShortcutsInput {
   openTerminal: () => void;
   openBrowser: () => void;
   focusComposer: () => void;
-  exitTicketsMode?: () => void;
   openShortcutSettings: () => void;
 }
 
@@ -56,6 +56,9 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
   };
 
   const inChatWorkspace = !input.isTicketsMode;
+  const emitWorkspaceCommand = (command: string) => {
+    window.dispatchEvent(new CustomEvent('atelier-workspace-command', { detail: command }));
+  };
 
   const shortcutActions: {
     id: keyof typeof shortcutLabels;
@@ -66,9 +69,29 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
       id: 'quickActions.open',
       available: true,
       run: () => {
-        if (input.isTicketsMode) input.exitTicketsMode?.();
+        if (input.isTicketsMode) emitWorkspaceCommand('view.chat');
         input.toggleQuickActions();
       },
+    },
+    {
+      id: 'view.chat',
+      available: Boolean(input.isTicketsMode) || !input.canToggleLeft,
+      run: () => emitWorkspaceCommand('view.chat'),
+    },
+    {
+      id: 'view.tickets',
+      available: inChatWorkspace,
+      run: () => emitWorkspaceCommand('view.tickets'),
+    },
+    {
+      id: 'tickets.create',
+      available: Boolean(input.isTicketsMode) && Boolean(input.hasProjects),
+      run: () => emitWorkspaceCommand('tickets.create'),
+    },
+    {
+      id: 'tickets.search',
+      available: Boolean(input.isTicketsMode),
+      run: () => emitWorkspaceCommand('tickets.search'),
     },
     {
       id: 'layout.toggleLeft',
@@ -89,7 +112,7 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
       id: 'sessions.switch',
       available: !input.gitBusy,
       run: () => {
-        if (input.isTicketsMode) input.exitTicketsMode?.();
+        if (input.isTicketsMode) emitWorkspaceCommand('view.chat');
         input.openSwitcher();
       },
     },

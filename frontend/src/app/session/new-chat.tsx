@@ -1,7 +1,7 @@
 /**
  * @file 在项目草稿页复用会话输入区。
  * @implementation 按项目恢复本地草稿，将首条消息成功的回执交还工作区导航并释放临时数据。
- * @updated 2026-11-30T15:20:00+08:00
+ * @updated 2026-12-14T23:06:00-08:00
  */
 import { useCallback, useMemo, useState } from 'react';
 import type { Project } from '@shared/types';
@@ -24,12 +24,14 @@ export default function NewSessionChat({
   nativeExecution,
   onSent,
   onError,
+  onBindProject,
 }: {
   project: Project | null;
   defaultModel: string;
   nativeExecution: boolean;
   onSent: (projectId: string, id: string) => Promise<void>;
   onError: (message: string) => void;
+  onBindProject?: () => void;
 }) {
   const draftKey = project?.id ?? standaloneDraftKey;
   const [draftId] = useState(() => newSessionDraftId(draftKey));
@@ -75,6 +77,7 @@ export default function NewSessionChat({
       sendDraft={sendDraft}
       onSent={finish}
       onError={onError}
+      onBindProject={!project ? onBindProject : undefined}
     />
   );
 }

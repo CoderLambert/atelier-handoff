@@ -1,7 +1,7 @@
 /**
  * @file 管理工作区分栏和右侧面板尺寸。
- * @implementation 限制分隔条拖动范围并保留分栏宽度；左侧会话抽屉收起或非对话视图时归零卸载，右栏折叠时用 Activity 保留状态、暂停副作用，布局变化通知原生网页更新坐标。
- * @updated 2026-12-14T21:48:00-08:00
+ * @implementation 限制分隔条拖动范围并保留分栏宽度；左右栏折叠时均以 0px + inert + Activity 隐藏以保留组件状态与筛选上下文并暂停副作用，布局变化通知原生网页更新坐标。
+ * @updated 2026-12-14T23:06:00-08:00
  */
 import {
   Activity,
@@ -37,6 +37,7 @@ interface WorkspacePanelsProps {
   layout: WorkspaceLayout;
   width: number;
   showLeft: boolean;
+  leftCollapsed?: boolean;
   showRight: boolean;
   rightCollapsed?: boolean;
   left: ReactNode;
@@ -50,6 +51,7 @@ export function WorkspacePanels({
   layout,
   width,
   showLeft,
+  leftCollapsed = false,
   showRight,
   rightCollapsed = false,
   left,
@@ -70,12 +72,16 @@ export function WorkspacePanels({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  const visibleLeft = showLeft && !leftCollapsed;
   const visibleRight = showRight && !rightCollapsed;
   const dockedRight = visibleRight && !focusRight;
-  const usable = (groupWidth ?? width) - (Number(showLeft) + Number(dockedRight)) * separatorWidth;
+  const usable =
+    (groupWidth ?? width) - (Number(visibleLeft) + Number(dockedRight)) * separatorWidth;
   const centerMin = width < 768 ? 0 : centerMinimum;
+  const leftMin = visibleLeft ? minNavigationWidth : 0;
+  const leftMax = visibleLeft ? maxNavigationWidth : 0;
   const rightMin = dockedRight ? minInspectorWidth : 0;
-  const leftWidth = showLeft ? Math.min(layout.recent.left, usable - centerMin - rightMin) : 0;
+  const leftWidth = visibleLeft ? Math.min(layout.recent.left, usable - centerMin - rightMin) : 0;
   const rightSpace = usable - centerMin - leftWidth;
   // Clamp the divider so it cannot resize navigation through the center.
   const rightMax = dockedRight ? Math.min(maxInspectorWidth, rightSpace) : 0;
@@ -119,7 +125,7 @@ export function WorkspacePanels({
         if (!meta.isUserInteraction) return;
         const pixels = (percent: number | undefined) =>
           percent === undefined ? undefined : (percent * usable) / 100;
-        const navigation = pixels(sizes.navigation);
+        const navigation = visibleLeft ? pixels(sizes.navigation) : undefined;
         const leftPixels =
           navigation !== undefined && Math.abs(navigation - leftWidth) < 1 ? undefined : navigation;
         const collapsed =
@@ -147,19 +153,20 @@ export function WorkspacePanels({
       {showLeft && (
         <Panel
           id="navigation"
-          inert={focusRight}
+          inert={focusRight || leftCollapsed}
+          aria-hidden={leftCollapsed || undefined}
           className="workspace-pane"
           collapsible
           collapsedSize={0}
-          defaultSize={layout.recent.left}
-          minSize={minNavigationWidth}
-          maxSize={maxNavigationWidth}
+          defaultSize={leftWidth}
+          minSize={leftMin}
+          maxSize={leftMax}
           groupResizeBehavior="preserve-pixel-size"
         >
-          {left}
+          <Activity mode={leftCollapsed ? 'hidden' : 'visible'}>{left}</Activity>
         </Panel>
       )}
-      {showLeft && (
+      {visibleLeft && (
         <Separator
           id="resize-navigation"
           inert={focusRight}

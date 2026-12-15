@@ -1,7 +1,7 @@
 /**
  * @file 实现项目工单 5 列看板、筛选、拖拽流转、快捷键与弹窗编排。
  * @implementation 支持按项目/关键词/待介入筛选、卡片跨列拖拽（拦截待审批防绕过）、单行快捷动作与新建/已取消弹窗。
- * @updated 2026-12-14T22:52:00-08:00
+ * @updated 2026-12-14T23:06:00-08:00
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
@@ -63,7 +63,12 @@ export default function TicketsWorkspace({
   renderSessionChat,
 }: TicketsWorkspaceProps) {
   const { t } = useUiTranslation('tickets');
-  const [projectFilter, setProjectFilter] = useState<string>('all');
+  const [projectFilter, setProjectFilter] = useState<string>(() =>
+    activeProjectId && projects.some((project) => project.id === activeProjectId)
+      ? activeProjectId
+      : 'all',
+  );
+  const [manualProjectFilter, setManualProjectFilter] = useState(false);
   const [search, setSearch] = useState('');
   const [onlyAttention, setOnlyAttention] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -89,6 +94,20 @@ export default function TicketsWorkspace({
     const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, [active]);
+
+  useEffect(() => {
+    if (projectFilter !== 'all' && !projects.some((project) => project.id === projectFilter)) {
+      setProjectFilter('all');
+      setManualProjectFilter(false);
+      return;
+    }
+    if (manualProjectFilter) return;
+    if (activeProjectId && projects.some((project) => project.id === activeProjectId)) {
+      setProjectFilter(activeProjectId);
+    } else if (!activeProjectId) {
+      setProjectFilter('all');
+    }
+  }, [activeProjectId, manualProjectFilter, projectFilter, projects]);
 
   const query = useTickets(projectFilter === 'all' ? undefined : projectFilter, active);
   const createTicket = useCreateTicket();
@@ -138,27 +157,26 @@ export default function TicketsWorkspace({
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const tag = target?.tagName ?? '';
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === 'Escape' && selectedTicketId) {
         setSelectedTicketId(null);
-        return;
       }
+    };
+    const onWorkspaceCommand = (event: Event) => {
+      const command = (event as CustomEvent<string>).detail;
       if (createOpen || canceledOpen || selectedTicketId) return;
-      if (event.key.toLowerCase() === 'n' && projects.length > 0) {
-        event.preventDefault();
+      if (command === 'tickets.create' && projects.length > 0) {
         setCreateOpen(true);
-      } else if (event.key === '/') {
-        event.preventDefault();
+      } else if (command === 'tickets.search') {
         searchInputRef.current?.focus();
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('atelier-workspace-command', onWorkspaceCommand);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('atelier-workspace-command', onWorkspaceCommand);
+    };
   }, [active, canceledOpen, createOpen, projects.length, selectedTicketId]);
 
   const selectedTicket = useMemo(
@@ -243,7 +261,13 @@ export default function TicketsWorkspace({
       <header className="tickets-topbar">
         <div className="tickets-topbar-group">
           <h1 className="tickets-topbar-title">{t('board.title')}</h1>
-          <Select value={projectFilter} onValueChange={setProjectFilter}>
+          <Select
+            value={projectFilter}
+            onValueChange={(value) => {
+              setManualProjectFilter(value !== activeProjectId);
+              setProjectFilter(value);
+            }}
+          >
             <SelectTrigger size="sm" aria-label={t('board.allProjects')}>
               <SelectValue />
             </SelectTrigger>
@@ -275,6 +299,7 @@ export default function TicketsWorkspace({
             <button
               type="button"
               className={cn('tickets-attention-toggle', onlyAttention && 'is-active')}
+              aria-pressed={onlyAttention}
               onClick={() => setOnlyAttention((prev) => !prev)}
             >
               {t('board.onlyAttention', { count: attentionCount })}
@@ -343,19 +368,18 @@ export default function TicketsWorkspace({
                   collapsed={isDone && doneCollapsed}
                   onToggleCollapse={
                     isDone
-                      ? () =>
-                          setDoneCollapsed((prev) => {
-                            const next = !prev;
-                            try {
-                              window.localStorage.setItem(
-                                'atelier.tickets.doneCollapsed',
-                                next ? '1' : '0',
-                              );
-                            } catch {
-                              // ignore storage quota / privacy mode errors
-                            }
-                            return next;
-                          })
+                      ? () => {
+                          const next = !doneCollapsed;
+                          setDoneCollapsed(next);
+                          try {
+                            window.localStorage.setItem(
+                              'atelier.tickets.doneCollapsed',
+                              next ? '1' : '0',
+                            );
+                          } catch {
+                            // ignore storage quota / privacy mode errors
+                          }
+                        }
                       : undefined
                   }
                   onNewTicket={col.status === 'backlog' ? () => setCreateOpen(true) : undefined}
@@ -398,7 +422,9 @@ export default function TicketsWorkspace({
       <CreateTicketDialog
         open={createOpen}
         projects={projects}
-        defaultProjectId={projectFilter === 'all' ? projects[0]?.id : projectFilter}
+        defaultProjectId={
+          projectFilter === 'all' ? (activeProjectId ?? projects[0]?.id) : projectFilter
+        }
         nextSeq={nextSeq}
         submitting={createTicket.isPending}
         onOpenChange={setCreateOpen}

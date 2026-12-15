@@ -1,7 +1,7 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
  * @implementation 从会话快照协调活动运行、队列与规划操作；使用统一输入焦点信号衔接历史交互。
- * @updated 2026-12-14T22:06:00-08:00
+ * @updated 2026-12-14T23:06:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -60,6 +60,7 @@ export interface ChatProps {
   forkingMessageId?: string;
   onOpenLink?: ChatLinkOpener;
   onOpenFile?: (path: string) => void;
+  onBindProject?: () => void;
   onOpenUiPanel?: (target: string, actionId?: string) => boolean | void;
   onCreateTicketDraft?: (draft: {
     title: string;
@@ -349,6 +350,7 @@ function SessionChat(props: ChatProps) {
             ? handleSelectPrompt
             : undefined
         }
+        onBindProject={!props.sideChatMode && !snapshot.project ? props.onBindProject : undefined}
         sideChat={Boolean(props.sideChatMode)}
         onForkMessage={props.onForkMessage}
         onRewindMessage={props.onRewindMessage ? chooseRewind : undefined}

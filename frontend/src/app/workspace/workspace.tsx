@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
  * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将会话头部、快捷入口和弹窗抽屉委托给独立子模块。
- * @updated 2026-12-14T22:52:00-08:00
+ * @updated 2026-12-14T23:06:00-08:00
  */
 import { channelAssistantProjectId } from '@shared/channels/channels';
 import {
@@ -373,6 +373,7 @@ export default function Workspace() {
     drawer,
     activePanel: panel.activePanel,
     isTicketsMode: pathname === '/tickets',
+    hasProjects: Boolean(ready.data?.projects.length),
     fullWindow: panel.fullWindow,
     gitBusy,
     terminalLoading: panel.terminalLoading,
@@ -392,7 +393,6 @@ export default function Workspace() {
     openTerminal: panel.openTerminal,
     openBrowser,
     focusComposer: () => void focusComposer(),
-    exitTicketsMode: () => nav.openView('chat'),
     openShortcutSettings: () => nav.openSettingsSection('shortcuts'),
   });
 
@@ -424,7 +424,8 @@ export default function Workspace() {
         <WorkspacePanels
           layout={layout}
           width={width}
-          showLeft={showLeft && view === 'chat' && !effectiveLeftCollapsed}
+          showLeft={showLeft && view === 'chat'}
+          leftCollapsed={effectiveLeftCollapsed}
           showRight={Boolean(panel.activePanel)}
           rightCollapsed={panel.rightCollapsed}
           focusRight={!panel.rightCollapsed && panel.fullWindow}
@@ -709,6 +710,7 @@ export default function Workspace() {
                               nativeExecution={nativeExecution}
                               onSent={nav.replaceDraft}
                               onError={setNotice}
+                              onBindProject={sideProps.onProjects}
                             />
                           ) : null}
                           {!snapshot && !draftProject && !standaloneDraft ? (

@@ -1,7 +1,7 @@
 /**
  * @file 定义聊天、任务输入、附件与审批界面的双语文案。
  * @implementation 以语义键提供简体中文和英文整句，包含插值与复数分支。
- * @updated 2026-12-13T23:31:00-08:00
+ * @updated 2026-12-14T23:06:00-08:00
  */
 export const chat = {
   'sideChat.title': ['侧边对话', 'Side chat'],
@@ -685,6 +685,7 @@ export const chat = {
   ],
   'conversation.welcomeTitle': ['这次想做什么？', 'What would you like to do?'],
   'conversation.quickPrompts': ['快捷引导', 'Quick prompts'],
+  'conversation.bindProjectChip': ['绑定本地项目', 'Bind a local project'],
   'conversation.promptExplore': [
     '梳理当前仓库结构与关键模块',
     'Map repository structure & key modules',

@@ -1,7 +1,7 @@
 /**
  * @file 渲染工作台最左侧的唯一全局一级导航轨（Activity Rail）与双视图静默保活容器。
  * @implementation 消费 navigation-registry 声明式注册表，承载工作场景、工作台能力、全局搜索与设置入口，切换工单看板时通过 inert 静默保活后台视图并在跨视图跳转或唤起搜索时自动切出保活遮罩。
- * @updated 2026-12-14T22:52:00-08:00
+ * @updated 2026-12-14T23:06:00-08:00
  */
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Search, Settings } from 'lucide-react';
@@ -219,31 +219,23 @@ export function WorkspaceAreaShell({
   };
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
-      const target = event.target as HTMLElement | null;
-      const tag = target?.tagName ?? '';
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
-        return;
-      }
-      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) {
-        return;
-      }
-      if (event.code === 'Digit1' && (isTicketsMode || activeView !== 'chat')) {
-        event.preventDefault();
-        const targetPath = lastSessionsPathRef.current;
-        if (isTicketsMode || (targetPath && targetPath !== '/sessions')) {
-          void router.navigate({ to: (targetPath || '/sessions') as '/sessions' });
-        } else {
-          onSelectView('chat');
+    const onWorkspaceCommand = (event: Event) => {
+      const command = (event as CustomEvent<string>).detail;
+      if (command === 'view.chat') {
+        if (isTicketsMode || activeView !== 'chat') {
+          const targetPath = lastSessionsPathRef.current;
+          if (isTicketsMode || (targetPath && targetPath !== '/sessions')) {
+            void router.navigate({ to: (targetPath || '/sessions') as '/sessions' });
+          } else {
+            onSelectView('chat');
+          }
         }
-      } else if (event.code === 'Digit2' && !isTicketsMode) {
-        event.preventDefault();
+      } else if (command === 'view.tickets' && !isTicketsMode) {
         void router.navigate({ to: '/tickets' });
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('atelier-workspace-command', onWorkspaceCommand);
+    return () => window.removeEventListener('atelier-workspace-command', onWorkspaceCommand);
   }, [activeView, isTicketsMode, onSelectView, router]);
 
   return (

@@ -1,7 +1,7 @@
 /**
  * @file 渲染项目工单看板的单个状态列，支持「已完成」列一键折叠为 44px 窄竖条。
  * @implementation 封装列头计数、拖拽投放高亮、轻量化空态与待办列快捷新建入口，保持折叠态仍可接收拖拽流转。
- * @updated 2026-12-14T22:52:00-08:00
+ * @updated 2026-12-14T23:06:00-08:00
  */
 import type { DragEvent } from 'react';
 import { ChevronLeft, ChevronsRight, Plus } from 'lucide-react';
@@ -60,6 +60,8 @@ export function TicketColumn({
   if (collapsible && collapsed) {
     return (
       <div
+        role="region"
+        aria-label={t('board.expandDone', { count: items.length })}
         className={cn('tickets-column is-collapsed-rail', dragOver && 'is-drag-over')}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
