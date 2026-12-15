@@ -1,7 +1,7 @@
 /**
  * @file 覆盖前端语音播报播放器、预取队列、LRU 缓存淘汰、自动播放受限降级与自动播报守卫单元测试。
  * @implementation 使用注入的模拟音频元素、URL 管理器与合成函数，在无 DOM 环境中确定性验证全状态机。
- * @updated 2026-12-16T00:50:00+08:00
+ * @updated 2026-12-16T01:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -344,6 +344,53 @@ test('repeated setSpeed on Volcengine computes playbackRate relative to synthesi
 
   player.setSpeed(1.5);
   assert.equal(audios[0]?.playbackRate, 1.5);
+});
+
+test('changing speed mid-playback refetches the next chunk at the new server-side speed', async () => {
+  const requests: Array<{ text: string; speed: number }> = [];
+  const audios: FakeAudio[] = [];
+  const urls = makeUrlTracker();
+  const player = createVoiceTtsPlayer({
+    synthesize: async ({ input }) => {
+      requests.push({ text: input.text, speed: input.speed ?? 1 });
+      return { blob: new Blob([input.text]), contentType: 'audio/wav' };
+    },
+    createAudio: (url) => {
+      const audio = makeFakeAudio(url);
+      audios.push(audio);
+      return audio;
+    },
+    urlApi: urls.urlApi,
+  });
+  const longText = `${'这是第一段用于测试首段切分的自然语句。'.repeat(6)} ${'这是第二段用于验证变速后预取失效与重新合成的完整测试文本。'.repeat(6)}`;
+  await player.play({
+    messageId: 'm-speed-refetch',
+    rawText: longText,
+    config: {
+      engine: 'openai-compatible',
+      gatewayMode: 'plan',
+      speed: 1.0,
+      autoPlay: false,
+      autoPlayMaxChars: 1500,
+      codeBlockMode: 'skip',
+      stripLinks: true,
+    },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const nextChunkText = requests[1]?.text;
+  assert.ok(nextChunkText, 'expected a prefetched second chunk');
+  assert.equal(requests[1]?.speed, 1);
+
+  player.setSpeed(1.5);
+  audios[0]?.onended?.();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  const refreshed = requests.filter(
+    (request) => request.text === nextChunkText && request.speed === 1.5,
+  );
+  assert.equal(refreshed.length, 1, 'second chunk must be synthesized at the new speed');
+  assert.equal(player.getSnapshot().currentChunkIndex, 1);
+  assert.equal(audios[audios.length - 1]?.playbackRate, 1);
 });
 
 test('findCompletedAssistantMessage does not fall back to stale message when runId is not yet in snapshot', () => {

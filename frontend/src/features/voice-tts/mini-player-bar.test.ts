@@ -1,7 +1,7 @@
 /**
  * @file 在真实 Chromium 中验证语音播报迷你控制条的五态交互、倍速菜单、进度轨道、无障碍节奏、双语与宽窄/明暗布局。
- * @implementation 通过 esbuild 打包 TtsMiniPlayerBar 与 voice-tts 样式，结合受控的 fetch/Audio 桩测试单段、多段、暂停恢复、倍速切换、自动播放拦截与错误重试/设置入口。
- * @updated 2026-12-16T00:48:00+08:00
+ * @implementation 通过 esbuild 打包 TtsMiniPlayerBar 与 voice-tts 样式，结合受控的 fetch/Audio 桩测试单段、多段、暂停恢复、倍速切换、自动播放拦截、错误重试焦点恢复/设置入口与加载期无段号显示。
+ * @updated 2026-12-16T01:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -270,6 +270,15 @@ test(
       assert.equal(await page.locator('.tts-mini-bar__chunk-count').count(), 0);
       assert.equal(await page.locator('.tts-mini-bar__speed').count(), 0);
       assert.equal(await page.getByRole('button', { name: '取消合成' }).count(), 1);
+      assert.equal(
+        await page.locator('[role="progressbar"]').getAttribute('aria-valuenow'),
+        null,
+        'single-chunk progressbar must not report a misleading numeric percentage while loading',
+      );
+      assert.equal(
+        await page.locator('[role="progressbar"]').getAttribute('aria-valuetext'),
+        '合成中',
+      );
       const loadingHeight = await bar.evaluate((el) => el.getBoundingClientRect().height);
       assert.ok(
         loadingHeight >= 40 && loadingHeight <= 44,
@@ -309,10 +318,10 @@ test(
         await page.locator('[role="progressbar"]').getAttribute('aria-valuemax'),
       );
       assert.ok(totalChunksAttr >= 10, `expected multi-chunk reply, got ${totalChunksAttr}`);
-      assert.equal(await page.locator('.tts-mini-bar__chunk-count').count(), 1);
       assert.equal(
-        await page.locator('.tts-mini-bar__chunk-count').textContent(),
-        `1 / ${totalChunksAttr}`,
+        await page.locator('.tts-mini-bar__chunk-count').count(),
+        0,
+        'loading state must not display chunk numbers',
       );
       const loadingExcerpt = await page.locator('.tts-mini-bar__excerpt').textContent();
       assert.ok(loadingExcerpt?.includes('第1段'), `excerpt missing in loading: ${loadingExcerpt}`);
@@ -324,6 +333,11 @@ test(
       });
       await page.waitForFunction(
         () => document.querySelector('.tts-mini-bar')?.getAttribute('data-status') === 'playing',
+      );
+      assert.equal(await page.locator('.tts-mini-bar__chunk-count').count(), 1);
+      assert.equal(
+        await page.locator('.tts-mini-bar__chunk-count').textContent(),
+        `1 / ${totalChunksAttr}`,
       );
       const playingHeight = await bar.evaluate((el) => el.getBoundingClientRect().height);
       assert.equal(
@@ -383,7 +397,7 @@ test(
       );
       assert.equal(await page.locator('.tts-mini-bar__status').textContent(), '已拦截');
       assert.equal(await page.locator('.tts-mini-bar__excerpt').count(), 0);
-      await page.getByRole('button', { name: '继续播放' }).click();
+      await page.getByRole('button', { name: '播放', exact: true }).click();
       await page.waitForFunction(
         () => document.querySelector('.tts-mini-bar')?.getAttribute('data-status') === 'playing',
       );
@@ -410,6 +424,14 @@ test(
       );
       assert.equal(await page.getByRole('button', { name: '打开语音设置' }).count(), 0);
 
+      // Failing retry restores keyboard focus to the retry button
+      await page.getByRole('button', { name: '重试' }).click();
+      await page.waitForFunction(
+        () =>
+          document.querySelector('.tts-mini-bar')?.getAttribute('data-status') === 'error' &&
+          document.activeElement?.textContent?.trim() === '重试',
+      );
+
       await page.evaluate(() => {
         window.__ttsHarness?.setFetchBehavior('ok');
       });
@@ -431,6 +453,11 @@ test(
       );
       await page.getByRole('button', { name: '打开语音设置' }).click();
       assert.equal(await page.evaluate(() => window.__ttsHarness?.getOpenSettingsCount()), 1);
+      assert.equal(
+        await page.getByRole('button', { name: '重试' }).count(),
+        0,
+        'non-retryable configuration errors should not offer retry',
+      );
 
       // Switch to English + dark theme + narrow width (< 560px)
       await page.evaluate(async () => {

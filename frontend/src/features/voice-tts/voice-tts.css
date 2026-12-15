@@ -1,7 +1,7 @@
 /**
  * @file 语音播报迷你控制条样式定义。
- * @implementation 采用固定高度单行卡片并内嵌底部 2px 进度轨道，沿用语义主题 token 与减少动效规则，并通过容器查询适配 < 560px 内容区窄宽布局与错误换行。
- * @updated 2026-12-16T00:40:00+08:00
+ * @implementation 采用固定高度单行卡片并内嵌底部 2px 进度轨道，沿用语义主题 token 与减少动效规则（含加载转圈），并通过容器查询适配 < 560px 内容区窄宽布局与错误换行。
+ * @updated 2026-12-16T01:15:00+08:00
  */
 .tts-mini-bar-shell {
   width: min(100%, 48rem);
@@ -235,6 +235,10 @@
   .tts-mini-bar__progress-played,
   .tts-mini-bar__progress-active {
     transition: none;
+  }
+
+  .tts-mini-bar-spinner {
+    animation: none;
   }
 }
 

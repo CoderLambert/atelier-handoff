@@ -1414,6 +1414,7 @@ export const chat = {
   'voiceTts.synthesizing': ['正在合成语音，点击取消', 'Synthesizing audio, click to cancel'],
   'voiceTts.stopPlayback': ['停止朗读', 'Stop playback'],
   'voiceTts.play': ['继续播放', 'Resume playback'],
+  'voiceTts.startPlayback': ['播放', 'Play'],
   'voiceTts.pause': ['暂停播放', 'Pause playback'],
   'voiceTts.stop': ['停止', 'Stop'],
   'voiceTts.cancelSynthesis': ['取消合成', 'Cancel synthesis'],
@@ -1430,8 +1431,8 @@ export const chat = {
   'voiceTts.statusBlocked': ['已拦截', 'Blocked'],
   'voiceTts.statusError': ['播报失败', 'Playback failed'],
   'voiceTts.autoPlayBlocked': [
-    '浏览器阻止了自动播放，点击继续',
-    'Browser blocked autoplay, click to play',
+    '浏览器阻止了自动播放，点击播放',
+    'Browser blocked autoplay, press play',
   ],
   'voiceTts.autoMuteOn': [
     '已临时静音自动播报（点击恢复）',

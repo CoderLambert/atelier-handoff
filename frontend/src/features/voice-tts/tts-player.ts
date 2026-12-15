@@ -1,7 +1,7 @@
 /**
  * @file 实现全应用单例语音播报（TTS）播放器、分段预取队列与内存 LRU ObjectURL 缓存。
- * @implementation 支持抢占式切换与 AbortController 取消、播放第 i 段时异步预取第 i+1 段、LRU 淘汰自动释放 ObjectURL、结构化错误归类与当前消息重试，以及自动播放受限降级。
- * @updated 2026-12-16T00:36:00+08:00
+ * @implementation 支持抢占式切换与 AbortController 取消、播放第 i 段时异步预取第 i+1 段、LRU 淘汰自动释放 ObjectURL、结构化错误归类与当前消息重试、变速后丢弃旧语速预取，以及自动播放受限降级。
+ * @updated 2026-12-16T01:15:00+08:00
  */
 import { useSyncExternalStore } from 'react';
 import {
@@ -628,12 +628,16 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
 
   function setSpeed(nextSpeed: number): void {
     const clamped = Math.min(2, Math.max(0.75, Number(nextSpeed.toFixed(2))));
+    const resolved = resolveEngineParams(activeConfig, clamped);
     if (activeAudio) {
-      const resolved = resolveEngineParams(activeConfig, clamped);
       activeAudio.playbackRate =
         resolved.engine === 'google-gemini'
           ? clamped
           : Math.min(2.5, Math.max(0.5, clamped / activeChunkSynthesizedSpeed));
+    }
+    if (clamped !== state.speed && resolved.engine !== 'google-gemini') {
+      // Server-side speed engines must not reuse a prefetch synthesized at the old speed.
+      prefetchedPromises = new Map();
     }
     setState({ speed: clamped });
   }
