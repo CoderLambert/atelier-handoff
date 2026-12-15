@@ -279,6 +279,43 @@
   line-height: 1.7;
 }
 
+.chat-conversation .welcome-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
+  max-width: 520px;
+}
+
+.chat-conversation .welcome-prompt-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 5px 13px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-pill);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+
+.chat-conversation .welcome-prompt-chip:hover {
+  background: var(--ui-accent);
+  border-color: color-mix(in srgb, var(--ui-primary) 35%, var(--ui-border));
+}
+
+.chat-conversation .welcome-prompt-chip:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+  outline-offset: 2px;
+}
+
 .chat-conversation .inherited-messages {
   display: grid;
   gap: 16px;
@@ -953,6 +990,23 @@
 
 .chat-composer .composer-mode-trigger[data-mode='automatic'] svg {
   color: inherit;
+}
+
+.chat-composer .composer-mode-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  max-width: 100%;
+  padding: 0 9px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 9px;
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: not-allowed;
+  opacity: 0.92;
 }
 
 .chat-composer .context-usage-trigger[data-level='warning'] {

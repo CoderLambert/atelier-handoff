@@ -1,7 +1,7 @@
 /**
  * @file 展示工作区路径、连接状态和常用操作。
  * @implementation 消费工作区传入的项目选择、左侧会话抽屉开关、会话导航及面板动作，提供工作空间管理、浏览器、终端和 Git 入口，并反馈选中、禁用和连接状态。
- * @updated 2026-12-14T21:48:00-08:00
+ * @updated 2026-12-14T22:06:00-08:00
  */
 import { useId, type ReactNode, type Ref } from 'react';
 import {
@@ -144,24 +144,26 @@ export function WorkspaceToolbar({
       <div className="topbar-actions">
         {sessionNavigation}
         <SessionDeletionStatusIndicator />
-        <span
-          className="connection-state"
-          data-connected={connected}
-          tabIndex={0}
-          aria-describedby={connectionStatusId}
-        >
-          <span className="connection-dot" aria-hidden="true" />
-          <span className="connection-tooltip" id={connectionStatusId} role="status">
-            {t(connected ? 'events.connectedTitle' : 'events.connectingTitle')}
+        {!connected ? (
+          <span
+            className="connection-state"
+            data-connected="false"
+            tabIndex={0}
+            aria-describedby={connectionStatusId}
+          >
+            <span className="connection-dot" aria-hidden="true" />
+            <span className="connection-label">{t('events.connectingShort')}</span>
+            <span className="connection-tooltip" id={connectionStatusId} role="status">
+              {t('events.connectingTitle')}
+            </span>
           </span>
-        </span>
-        {quickActions}
+        ) : null}
         {gitAction || sessionActions ? (
-          <div className="topbar-tool-group" role="group">
+          <div className="topbar-tool-group" role="group" aria-label={t('toolbar.workspaceTools')}>
             {gitAction ? (
               <Button
                 ref={gitAction.trigger}
-                size="icon-sm"
+                size="sm"
                 variant="ghost"
                 className="topbar-tool-btn"
                 data-active={gitAction.open || undefined}
@@ -172,6 +174,7 @@ export function WorkspaceToolbar({
                 onClick={gitAction.onToggle}
               >
                 <GitBranch data-icon="inline-start" aria-hidden="true" />
+                <span className="topbar-tool-label">{git('title')}</span>
               </Button>
             ) : null}
             {sessionActions ? (
@@ -179,7 +182,7 @@ export function WorkspaceToolbar({
                 <Button
                   ref={sessionActions.terminalTrigger}
                   variant="ghost"
-                  size="icon-sm"
+                  size="sm"
                   className="topbar-tool-btn"
                   data-active={sessionActions.terminalOpen || undefined}
                   aria-label={terminal('title')}
@@ -189,11 +192,12 @@ export function WorkspaceToolbar({
                   onClick={sessionActions.onToggleTerminal}
                 >
                   <TerminalSquare data-icon="inline-start" aria-hidden="true" />
+                  <span className="topbar-tool-label">{terminal('title')}</span>
                 </Button>
                 <Button
                   ref={sessionActions.browserTrigger}
                   variant="ghost"
-                  size="icon-sm"
+                  size="sm"
                   className="topbar-tool-btn"
                   data-active={sessionActions.browserOpen || undefined}
                   aria-label={t('browser.title')}
@@ -202,11 +206,13 @@ export function WorkspaceToolbar({
                   onClick={sessionActions.onToggleBrowser}
                 >
                   <Globe data-icon="inline-start" aria-hidden="true" />
+                  <span className="topbar-tool-label">{t('browser.title')}</span>
                 </Button>
               </>
             ) : null}
           </div>
         ) : null}
+        {quickActions}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button

@@ -620,6 +620,7 @@ export function Composer({
                   readonlyProfile={readonlyProfile}
                   controlledOnly={Boolean(sideChatMode)}
                   editUnavailable={readonlySideChat}
+                  advisoryLocked={advisorSlot.advisoryLocked}
                   helpId={scopedId('composer-mode-help')}
                   disabled={archived || submitting || planningNext}
                   onModeChange={onModeChange}

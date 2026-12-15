@@ -684,6 +684,14 @@ export const chat = {
     'Describe a task or add project files to discuss.',
   ],
   'conversation.welcomeTitle': ['这次想做什么？', 'What would you like to do?'],
+  'conversation.quickPrompts': ['快捷引导', 'Quick prompts'],
+  'conversation.promptExplore': [
+    '梳理当前仓库结构与关键模块',
+    'Map repository structure & key modules',
+  ],
+  'conversation.promptReview': ['审查最近改动并排查潜在风险', 'Review recent changes for risks'],
+  'conversation.promptPlan': ['拆解需求并制定实现计划', 'Break down requirements into a plan'],
+  'conversation.promptDebug': ['定位并修复一个报错或测试失败', 'Debug an error or failing test'],
   'conversation.you': ['你', 'You'],
   'draft.keep': ['保留草稿', 'Keep draft'],
   'draft.quoteLimit_one': [
@@ -774,6 +782,11 @@ export const chat = {
   ],
   'mode.readonly': ['只读', 'Read only'],
   'mode.readonlyDescription': ['先讨论，不修改文件', 'Discuss first, without changing files'],
+  'mode.advisoryLocked': ['只读（顾问生效）', 'Read-only (Advisor)'],
+  'mode.advisoryLockedTooltip': [
+    '本轮由只读顾问接管，结束后自动恢复为「{{mode}}」',
+    'Read-only advisor is active for this turn; "{{mode}}" resumes afterward.',
+  ],
   'mode.saved': ['运行模式 · 随会话保存', 'Run mode · saved for this session'],
   'model.cancel': ['取消', 'Cancel'],
   'model.choose': ['选择模型', 'Choose model'],

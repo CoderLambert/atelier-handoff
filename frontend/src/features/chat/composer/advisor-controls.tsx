@@ -1,7 +1,7 @@
 /**
  * @file 封装输入框与专家顾问特性的桥接状态、/advisor 唤起与渲染片段。
  * @implementation 隔离跨 feature 组合样板，向 Composer 返回冲突状态、斜杠唤起拦截器与各槽位节点。
- * @updated 2026-12-11T05:07:00-08:00
+ * @updated 2026-12-14T22:06:00-08:00
  */
 import { useState } from 'react';
 import {
@@ -66,6 +66,9 @@ export function useComposerAdvisorSlot({
 
   return {
     nativeConflict: advisor.nativeConflict,
+    advisoryLocked: Boolean(
+      advisor.selected && advisor.selected.mode === 'advisory' && !advisor.nativeConflict,
+    ),
     handleSlashSubmit,
     banner: advisor.nativeConflict ? (
       <AdvisorConflictBanner onSwitchControlled={onSwitchControlled} onRemove={advisor.remove} />

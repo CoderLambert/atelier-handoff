@@ -469,7 +469,7 @@ export default function Workspace() {
                   ) : undefined
                 }
                 title={
-                  view === 'chat' ? (sessionTitle ?? t('tab.conversation')) : t(sectionNames[view])
+                  view === 'chat' ? sessionTitle || t('tab.newSession') : t(sectionNames[view])
                 }
                 connected={connected}
                 canGoBack={canGoBack}

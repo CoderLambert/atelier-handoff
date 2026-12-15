@@ -1,10 +1,10 @@
 /**
  * @file 提供会话运行模式选择。
- * @implementation 根据桌面本机能力和智能体约束显示可用选项。
- * @updated 2026-11-24T01:00:00+08:00
+ * @implementation 根据桌面本机能力、智能体约束与只读顾问接管状态显示可用选项或锁定态提示。
+ * @updated 2026-12-14T22:06:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
-import { BookOpen, FilePenLine, Monitor, Shield, Sparkles } from 'lucide-react';
+import { BookOpen, FilePenLine, Lock, Monitor, Shield, Sparkles } from 'lucide-react';
 import {
   Select,
   SelectContent,
@@ -49,6 +49,7 @@ export function ComposerModeSelector({
   readonlyProfile,
   controlledOnly = false,
   editUnavailable = false,
+  advisoryLocked = false,
   helpId = 'composer-mode-help',
   disabled,
   onModeChange,
@@ -58,6 +59,7 @@ export function ComposerModeSelector({
   readonlyProfile: boolean;
   controlledOnly?: boolean;
   editUnavailable?: boolean;
+  advisoryLocked?: boolean;
   helpId?: string;
   disabled: boolean;
   onModeChange: (mode: ComposerMode) => void;
@@ -65,6 +67,26 @@ export function ComposerModeSelector({
   const { t } = useUiTranslation('chat');
   const selected = modes[mode];
   const Icon = selected.icon;
+  if (advisoryLocked) {
+    const lockedTooltip = t('mode.advisoryLockedTooltip', { mode: t(selected.labelKey) });
+    return (
+      <div className="flex max-w-full items-center gap-2">
+        <button
+          type="button"
+          aria-disabled="true"
+          className="composer-mode-trigger composer-mode-locked"
+          data-mode="advisory-locked"
+          aria-label={`${t('mode.advisoryLocked')} · ${lockedTooltip}`}
+          aria-describedby={helpId}
+          title={lockedTooltip}
+          onClick={(event) => event.preventDefault()}
+        >
+          <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{t('mode.advisoryLocked')}</span>
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="flex max-w-full items-center gap-2">
       <Select

@@ -1,7 +1,7 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
  * @implementation 从会话快照协调活动运行、队列与规划操作；使用统一输入焦点信号衔接历史交互。
- * @updated 2026-12-09T11:55:00+08:00
+ * @updated 2026-12-14T22:06:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -298,6 +298,15 @@ function SessionChat(props: ChatProps) {
     await props.onRewindMessage(rewind.message.id, rewind.expectedHeadId);
   }
 
+  const handleSelectPrompt = useCallback(
+    (text: string) => {
+      const current = getDraft().text;
+      const next = current.trim().length > 0 ? `${current.trimEnd()}\n${text}` : text;
+      if (replaceText(next)) focusInput();
+    },
+    [focusInput, getDraft, replaceText],
+  );
+
   const handleSend = useCallback(
     (insertIntoRunId?: string) => {
       setScrollToBottomRequest((count) => count + 1);
@@ -335,6 +344,11 @@ function SessionChat(props: ChatProps) {
         onQuoteSelection={props.sideChatMode ? props.onQuoteToParent : quoteSelection}
         onStartSideChat={props.onStartSideChat}
         onOpenPlan={props.onOpenPlan}
+        onSelectPrompt={
+          !props.sideChatMode && !draftDisabled && Boolean(snapshot.project)
+            ? handleSelectPrompt
+            : undefined
+        }
         sideChat={Boolean(props.sideChatMode)}
         onForkMessage={props.onForkMessage}
         onRewindMessage={props.onRewindMessage ? chooseRewind : undefined}

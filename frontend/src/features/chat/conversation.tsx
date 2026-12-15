@@ -53,6 +53,7 @@ interface ConversationProps {
   desktopCommands?: boolean;
   planBlocked?: boolean;
   onOpenPlan?: OpenPlanPreview;
+  onSelectPrompt?: (text: string) => void;
   scrollToBottomRequest?: number;
 }
 
@@ -224,6 +225,34 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
             </div>
             <h2>{t(props.sideChat ? 'sideChat.welcomeTitle' : 'conversation.welcomeTitle')}</h2>
             <p>{t(props.sideChat ? 'sideChat.welcomeHelp' : 'conversation.welcomeHelp')}</p>
+            {!props.sideChat && props.onSelectPrompt ? (
+              <div
+                className="welcome-prompts"
+                role="group"
+                aria-label={t('conversation.quickPrompts')}
+              >
+                {(
+                  [
+                    'conversation.promptExplore',
+                    'conversation.promptReview',
+                    'conversation.promptPlan',
+                    'conversation.promptDebug',
+                  ] as const
+                ).map((key) => {
+                  const promptText = t(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      className="welcome-prompt-chip"
+                      onClick={() => props.onSelectPrompt?.(promptText)}
+                    >
+                      {promptText}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>

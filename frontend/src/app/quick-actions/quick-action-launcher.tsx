@@ -1,7 +1,7 @@
 /**
  * @file 渲染工作台顶栏的统一快捷入口浮层、分组 Tab、钉选按钮、高危二次确认弹窗与居中执行反馈。
  * @implementation 接入 ShortcutHost 托管开合，支持上下方向键、Tab 切组与 IME 安全回车执行，通过分组卡片布局与已暂停任务折叠提升高频动作直达效率。
- * @updated 2026-12-11T06:45:00-08:00
+ * @updated 2026-12-14T22:06:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Search, X, Zap } from 'lucide-react';
@@ -256,14 +256,16 @@ export function QuickActionLauncher({
             variant="ghost"
             size="sm"
             className={cn(
-              'h-7 gap-1 rounded-md border border-border/70 bg-card/80 px-2 text-xs font-medium hover:bg-accent',
-              open && 'bg-accent',
+              'h-7 gap-1.5 rounded-full border border-border/70 bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground',
+              open && 'bg-accent text-foreground',
             )}
             aria-label={t('quickActions.trigger')}
             title={t('quickActions.triggerHint')}
           >
-            <Zap className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-            <span className="hidden sm:inline">{t('quickActions.trigger')}</span>
+            <Zap className="size-3.5 shrink-0" aria-hidden="true" />
+            <kbd className="hidden font-mono text-[11px] leading-none sm:inline">
+              {t(isMac ? 'quickActions.shortcutMac' : 'quickActions.shortcutOther')}
+            </kbd>
           </Button>
         </PopoverTrigger>
         <PopoverContent
