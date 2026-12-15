@@ -23,13 +23,13 @@
 
 `shared/run/permission-tier.ts` 定义了统一对外暴露的四档逻辑权限模型 `PermissionTier`（`readonly` / `approval` / `auto_edits` / `trusted`），而运行时与 Composer 选择器（`frontend/src/features/chat/mode-selector.tsx`、`run/mode.ts`）保留了对 `automatic` 的细粒度区分，共 5 种运行模式：
 
-| Composer 模式 / 档位           | `PermissionTier` 归一化 | 组合字段                                             | 实际裁决行为                                     |
-| ------------------------------ | ----------------------- | ---------------------------------------------------- | ------------------------------------------------ |
-| `readonly`（只读）             | `readonly`              | `mode=readonly`、`project-v1`、无 `approvalMode`     | 不注册写入与命令工具                             |
-| `edit`（受控修改）             | `approval`              | `mode=edit`、`project-v1`、无 `approvalMode`         | 所有 Write/Edit/Bash/delete 逐次审批             |
-| `auto_edits`（自动改代码）     | `auto_edits`            | `mode=edit`、`project-v1`、`approvalMode=auto_edits` | Write/Edit 自动放行；Bash 与删除仍逐次审批       |
-| `automatic`（全工具自动化）    | 兼容折叠至 `auto_edits` | `mode=edit`、`project-v1`、`approvalMode=automatic`  | 所有非 `requireManual` 工具自动放行（含 Bash）   |
-| `native`（本机信任）           | `trusted`               | `mode=edit`、`native-v1`、无 `approvalMode`          | 直接按本机用户权限执行，不挂 `canUseTool` 审批链 |
+| Composer 模式 / 档位        | `PermissionTier` 归一化 | 组合字段                                             | 实际裁决行为                                     |
+| --------------------------- | ----------------------- | ---------------------------------------------------- | ------------------------------------------------ |
+| `readonly`（只读）          | `readonly`              | `mode=readonly`、`project-v1`、无 `approvalMode`     | 不注册写入与命令工具                             |
+| `edit`（受控修改）          | `approval`              | `mode=edit`、`project-v1`、无 `approvalMode`         | 所有 Write/Edit/Bash/delete 逐次审批             |
+| `auto_edits`（自动改代码）  | `auto_edits`            | `mode=edit`、`project-v1`、`approvalMode=auto_edits` | Write/Edit 自动放行；Bash 与删除仍逐次审批       |
+| `automatic`（全工具自动化） | 兼容折叠至 `auto_edits` | `mode=edit`、`project-v1`、`approvalMode=automatic`  | 所有非 `requireManual` 工具自动放行（含 Bash）   |
+| `native`（本机信任）        | `trusted`               | `mode=edit`、`native-v1`、无 `approvalMode`          | 直接按本机用户权限执行，不挂 `canUseTool` 审批链 |
 
 `Run.approvalMode`（`'auto_edits' | 'automatic' | undefined`）仅作用于 `project-v1` + `mode=edit` 的受控链路，控制「受控修改 / 自动改代码 / 全工具自动化」三者之间的自动化程度；`Run.mode` 与 `Run.executor` 决定是否允许写/命令及走哪条执行器。
 
@@ -120,16 +120,19 @@
 
 ### 5.1 切换矩阵
 
-| 用户选择                             | 活动 Run 状态                                                                                                       | 行为                                               |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| 受控修改 / 自动改代码 / 全工具自动化 | `project-v1`、`mode=edit`、非重试、非规划/压缩、非侧聊、非无项目会话、状态为 `queued` / `running` / `awaiting_permission` | **即时更新 Run**，同时保存会话草稿作为下一轮默认值 |
-| 只读                                 | 同上                                                                                                                | **仅保存草稿**，提示“下一轮生效”；不修改当前 Run   |
-| 本机信任                             | 同上                                                                                                                | **仅保存草稿**，提示“下一轮生效”；不修改当前 Run   |
-| 任意                                 | 无活动 Run                                                                                                          | 只保存草稿（保持现状）                             |
-| 任意                                 | 只读 Run / 本机信任 Run / 重试 Run / 规划或压缩 Run / 讨论侧聊 / 无项目会话 / `stopping`                             | 仅保存草稿；服务端若收到即时切换请求，明确拒绝     |
+| 用户选择                             | 活动 Run 状态                                                                                                             | 行为                                                                                     |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 受控修改 / 自动改代码 / 全工具自动化 | `project-v1`、`mode=edit`、非重试、非规划/压缩、非侧聊、非无项目会话、状态为 `queued` / `running` / `awaiting_permission` | **即时更新 Run**，同时保存会话草稿作为下一轮默认值                                       |
+| 只读                                 | 同上                                                                                                                      | **仅保存草稿**，提示“下一轮生效”；不修改当前 Run                                         |
+| 本机信任                             | 同上                                                                                                                      | **仅保存草稿**，提示“下一轮生效”；不修改当前 Run                                         |
+| 任意                                 | 无活动 Run，但存在待执行桌面队列项                                                                                        | 保存草稿；审批档位另经会话级队列接口同步队列 intent                                      |
+| 任意                                 | 无活动 Run 且无待执行队列项                                                                                               | 只保存草稿（保持现状）                                                                   |
+| 任意                                 | 只读 Run / 本机信任 Run / 重试 Run / 规划或压缩 Run / 讨论侧聊 / 无项目会话 / `stopping`                                  | 仅保存草稿；有待执行队列项时另同步队列审批档位；服务端若收到运行级即时切换请求，明确拒绝 |
 
 > 说明：
+>
 > - 允许对 `queued`（尚未开始执行）的活动 Run 即时更新 `approvalMode`，与服务端 `activeStatuses`（排除 `stopping`）保持前后端一致。
+> - 当前 Run 不可即时切换（只读/本机信任/重试/规划等）但存在待执行队列项时，审批档位通过会话级队列接口同步；当前 Run 本身不改，提示“下一轮生效”。
 > - 运行中把编辑收紧为只读在技术上可通过 `isEditMode()` 拦截新调用，但已挂起审批不会被重新校验、系统提示仍按旧口径，因此本方案不开放这条路径；需要收紧时请停止本轮或发下一条消息。
 
 ### 5.2 服务端领域操作
@@ -152,19 +155,19 @@ export function changeRunPermissionMode(
 
 #### 校验规则
 
-| 条件                                                               | 错误码 / 状态                         |
-| ------------------------------------------------------------------ | ------------------------------------- |
-| Run 不存在                                                         | `NOT_FOUND` 404                       |
-| 不在 `activeStatuses`（`queued`/`running`/`awaiting_permission`）或为 `stopping` | `RUN_NOT_ACTIVE` 409     |
-| `run.mode !== 'edit'`                                              | `RUN_PERMISSION_MODE_UNSUPPORTED` 403 |
-| `run.executor === 'native-v1'`                                     | `RUN_PERMISSION_MODE_UNSUPPORTED` 403 |
-| `run.retryOf !== null`                                             | `RUN_PERMISSION_MODE_UNSUPPORTED` 403 |
-| `run.projectId === null`（无项目会话）                             | `RUN_PERMISSION_MODE_UNSUPPORTED` 403 |
+| 条件                                                                                 | 错误码 / 状态                         |
+| ------------------------------------------------------------------------------------ | ------------------------------------- |
+| Run 不存在                                                                           | `NOT_FOUND` 404                       |
+| 不在 `activeStatuses`（`queued`/`running`/`awaiting_permission`）或为 `stopping`     | `RUN_NOT_ACTIVE` 409                  |
+| `run.mode !== 'edit'`                                                                | `RUN_PERMISSION_MODE_UNSUPPORTED` 403 |
+| `run.executor === 'native-v1'`                                                       | `RUN_PERMISSION_MODE_UNSUPPORTED` 403 |
+| `run.retryOf !== null`                                                               | `RUN_PERMISSION_MODE_UNSUPPORTED` 403 |
+| `run.projectId === null`（无项目会话）                                               | `RUN_PERMISSION_MODE_UNSUPPORTED` 403 |
 | `run.livePlan?.phase === 'planning'` 或 `run.purpose` 为 `plan-proposal` / `compact` | `RUN_PERMISSION_MODE_UNSUPPORTED` 403 |
-| 会话是侧聊（`store.sideChats.get(sessionId)`）                     | `RUN_PERMISSION_MODE_UNSUPPORTED` 403 |
-| 会话非 `active` 或正在删除                                         | `SESSION_ARCHIVED` 409 / 现有删除守卫 |
-| `approvalMode !== 'automatic'` 且携带 `maxSearchChargeFen`         | `AUTOMATION_BUDGET_INVALID` 400       |
-| `maxSearchChargeFen` 非 0–100000 整数                              | `AUTOMATION_BUDGET_INVALID` 400       |
+| 会话是侧聊（`store.sideChats.get(sessionId)`）                                       | `RUN_PERMISSION_MODE_UNSUPPORTED` 403 |
+| 会话非 `active` 或正在删除                                                           | `SESSION_ARCHIVED` 409 / 现有删除守卫 |
+| `approvalMode !== 'automatic'` 且携带 `maxSearchChargeFen`                           | `AUTOMATION_BUDGET_INVALID` 400       |
+| `maxSearchChargeFen` 非 0–100000 整数                                                | `AUTOMATION_BUDGET_INVALID` 400       |
 
 > 校验顺序与 `create-run.ts:325-346` 保持一致（特别是 `maxSearchChargeFen` 仅在 `approvalMode === 'automatic'` 时允许携带），避免“接口可绕过创建时限制”。
 
@@ -210,6 +213,19 @@ Content-Type: application/json
 - 幂等性：该操作本身是幂等的（相同目标值重复提交无副作用），不需要 `idempotencyKey`；若两个客户端并发切换，按最后写入生效，并在事件中记录 `previous`，便于追踪。
 - 路由鉴权沿用现有本地 HTTP + CSRF 链路；领域层再核对 Run/会话归属。
 
+**无活动 Run 或 Run 不可即时切换时**，Composer 改用会话级队列同步接口（`server/http/sessions/message-routes.ts`）：
+
+```http
+POST /api/sessions/:id/message-queue/permission-mode
+Content-Type: application/json
+
+{ "approvalMode": "auto_edits" | "automatic" | null, "maxSearchChargeFen": 0 }
+```
+
+- 仅同步该会话中尚未执行、无 channel/schedule 来源的桌面受控编辑队列项，不修改任何 Run。
+- 响应 `{ updatedQueued }`；校验会话为 `active`、有项目、非未转正侧聊，预算规则与运行级接口一致。
+- 队列更新与审计事件在同一 `store.transaction` 内完成，见 5.5 与 5.8。
+
 ### 5.4 挂起审批语义
 
 **推荐默认：切换不自动处理已有审批。**
@@ -227,14 +243,15 @@ Content-Type: application/json
 
 **推荐：切换时同步更新该会话中尚未开始执行的桌面受控编辑队列项。**
 
-- **筛选条件**：仅更新 `delivery === null`（尚未进入消费）、无 `channelRoute`、无 `scheduleDispatch`、`intent.executor !== 'native-v1'`、`intent.request.mode === 'edit'`、无 `intent.request.purpose`（非规划/压缩）的队列项。
+- **筛选条件**：仅更新 `delivery === null`（尚未进入消费）、无 `channelRoute`、无 `scheduleDispatch`、`intent.executor !== 'native-v1'`、`intent.request.executionPreference !== 'native-v1'`、`intent.request.mode === 'edit'`、无 `intent.request.purpose`（非规划/压缩）的队列项。
 - **更新字段**：
   - 更新 `intent.request.approvalMode`（`null` 时删除该键）与 `maxSearchChargeFen`（仅 `automatic` 保留，否则删除）；
   - **同时删除 `intent.request.permissionTier`**，防止出队时被 `create-run.ts:202-204` 覆写回旧档位或丢失 `automatic`；
   - 不改变正文、附件、扩展选择与幂等键。
-- 切换事件中记录 `updatedQueued` 更新条数。
-- 给 `MessageQueue`/队列仓储补一个窄方法（如 `updatePendingApprovalMode(sessionId, approvalMode, maxSearchChargeFen)`），由 `permission-mode.ts` 在同一事务内调用。
-- 若仓储改造被评估为超出首期范围，退路是：**明确保留排队时的策略**，并在队列 UI 标注“按排队时权限执行”，同时记录为已知差异。两种语义二选一，评审时确定；本方案推荐前者。
+- 给 `MessageQueue`/队列仓储补一个窄方法 `updatePendingApprovalMode(sessionId, approvalMode, maxSearchChargeFen)`，复用同一筛选规则并删除 `permissionTier`。
+- **运行级切换**：由 `permissions/mode.ts` 在同一事务内调用队列同步；成功后发出 `run.permission_mode_changed`，payload 记录 `updatedQueued`。
+- **会话级队列同步**：无活动 Run 或 Run 不可即时切换时，由 `server/modules/message-queue/actions.ts` 的 `syncPermissionMode` 在 `store.transaction` 内完成队列更新与 `session.queue_permission_mode_changed` 审计事件（仅 `updatedQueued > 0` 时写入）。
+- 退路（不采用）：保留排队时的策略，并在队列 UI 标注“按排队时权限执行”。本方案选择“跟随会话最新审批档位”。
 
 ### 5.6 搜索费用上限
 
@@ -250,7 +267,13 @@ Content-Type: application/json
 - `onSuccess` 精准失效 `sessionKeys.snapshot(run.sessionId)` 与 `runKeys.trace(run.id)`；
 - 服务端 `run.permission_mode_changed` 事件也会触发同一刷新（`events.ts:150-163`），两者不冲突。
 
-**`keys.ts`** 增加 `permissionMode: (id: string) => ['runs', id, 'permission-mode'] as const`。
+**新增队列级 hook** `frontend/src/use-query/sessions/use-sync-queue-permission-mode.ts`：
+
+- `POST /api/sessions/:id/message-queue/permission-mode`，响应 `{ updatedQueued }`；
+- `onSuccess` 在 `updatedQueued > 0` 时失效会话快照；
+- 以 `scope: { id: \`session-queue-permission-mode:\${sessionId}\` }` 串行化同会话切换。
+
+**`keys.ts`** 增加 `permissionMode: () => ['runs', 'permission-mode'] as const`，运行级 mutation 同时使用 `scope: { id: 'run-permission-mode' }`，避免快速连续切换乱序提交。
 
 **Composer 联动**（`frontend/src/app/session/chat.tsx`）：
 
@@ -276,10 +299,12 @@ changeMode(mode):
            ? parseSearchChargeLimit(searchChargeLimit ?? '0') : undefined,
        })
   6. 若 mode 是 readonly/native 或 activeRun 不可即时切换：
-       不发请求，显示“下一轮生效”提示
+       不发运行级请求；若存在待执行队列项且 mode 属于审批档位，
+       调用 syncQueuePermissionModeAsync（会话级队列同步）；
+       当前 Run 不改变，显示“下一轮生效”提示
   7. 请求失败或额度解析失败：
-       恢复草稿与 searchChargeLimit 到切换前状态（或服务端 Run 当前档位），显示错误；
-       不保留“已切换”的假象
+       只恢复草稿的 mode/approvalMode/executionPreference 与 searchChargeLimit，
+       保留正文、附件与其它编辑；显示错误，不保留“已切换”的假象
 ```
 
 **UI 文案与提示**（`frontend/src/features/chat/mode-selector.tsx` 与 `composer.tsx`）：
@@ -295,15 +320,16 @@ changeMode(mode):
 
 ### 5.8 SSE、审计与轨迹
 
-- 事件名 `run.permission_mode_changed`，payload 包含 `previous`、`approvalMode`、`maxSearchChargeFen`、`updatedQueued`。
-- 前端现有事件分发已覆盖 `run.*`，无需新增订阅分支。
-- 建议在运行轨迹（`server/diagnostics`/inspector）中展示该事件，便于回答“这条命令为什么自动批准/为什么又弹审批”。
+- **运行级切换**：`run.permission_mode_changed`，payload 包含 `previous`、`approvalMode`、`maxSearchChargeFen`、`updatedQueued`；由 `permissions/mode.ts` 在事务内更新 Run 并同步队列后发出。
+- **队列级切换**：`session.queue_permission_mode_changed`，payload 包含 `approvalMode`、`maxSearchChargeFen`、`updatedQueued`；由 `message-queue/actions.ts` 的 `syncPermissionMode` 在 `store.transaction` 内写入，仅 `updatedQueued > 0` 时产生。
+- 前端现有事件分发已覆盖 `run.*` 与 `session.*`，两者都会刷新会话快照，无需新增订阅分支。
+- 建议在运行轨迹（`server/diagnostics`/inspector）中展示上述事件，便于回答“这条命令/这条排队消息为什么自动批准或重新弹审批”。
 - `Permission` 记录的 `decisionSource` 仍为 `automatic`，`resolutionReason` 继续使用现有文案（`permissions.ts:109-112`），但须基于 `latest.approvalMode` 计算。
 
 ### 5.9 系统提示与工具集
 
 - 只在审批档位之间切换时，`run.mode` 保持 `edit`，工具集不变化，系统提示无需重建。
-- 运行开始时注入的“本轮运行模式：受控修改”文本仍留在上下文中；语义上“审批策略”已更新，属于预期行为（Claude Code 的 Shift+Tab 同样不重写系统提示）。
+- `systemPromptForRun` 在审批说明末尾追加「运行中途用户可能切换审批档位，后续工具调用始终以应用最新的实时审批裁决为准」（`run-execution-scope.ts:52-63`）；即使开头仍描述启动时档位，模型也被告知以实时裁决为准，无需重写系统提示。
 - 若未来要支持运行中收紧为只读，需要另外设计：取消 pending、重写系统提示、并接受工具仍可见但被 `isEditMode()` 拒绝的中间态；本方案不包含。
 
 ---
@@ -337,28 +363,34 @@ changeMode(mode):
 
 ### 新增
 
-| 文件                                                            | 职责                                     |
-| --------------------------------------------------------------- | ---------------------------------------- |
-| `docs/decisions/2026-12-15-run-level-permission-mode-switch.md` | 本决策与实施计划                         |
-| `server/modules/runs/permissions/mode.ts`                        | 运行级权限切换领域操作、校验、事务、事件 |
-| `frontend/src/use-query/runs/use-change-run-permission-mode.ts` | 前端 mutation 与缓存失效                 |
-| `tests/run-permission-mode-switch.test.ts`                      | 领域/HTTP/队列/竞态单测与集成测试        |
+| 文件                                                                | 职责                                     |
+| ------------------------------------------------------------------- | ---------------------------------------- |
+| `docs/decisions/2026-12-15-run-level-permission-mode-switch.md`     | 本决策与实施计划                         |
+| `server/modules/runs/permissions/mode.ts`                           | 运行级权限切换领域操作、校验、事务、事件 |
+| `frontend/src/use-query/runs/use-change-run-permission-mode.ts`     | 运行级 mutation 与缓存失效               |
+| `frontend/src/use-query/sessions/use-sync-queue-permission-mode.ts` | 会话级队列同步 mutation 与缓存失效       |
+| `tests/run-permission-mode-switch.test.ts`                          | 领域/HTTP/队列/竞态/预算单测与集成测试   |
 
 ### 修改
 
-| 文件                                                                 | 改动                                                                          |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `shared/run/permission-tier.ts`                                      | 新增运行中切换请求的共享 schema/类型（`approvalMode` + `maxSearchChargeFen`） |
-| `server/modules/runs/controls.ts`                                    | 在 `createRunControls` 中暴露 `changePermissionMode`                          |
-| `server/modules/runs/index.ts`                                       | 导出 `changeRunPermissionMode` 与类型                                         |
-| `server/http/runs/routes.ts`                                         | 新增 `POST /api/runs/:id/permission-mode`，委托 `controls.changePermissionMode` |
-| `server/infra/agent/permissions.ts`                                  | 自动放行落库前按 `latest.approvalMode` 重算 `autoAllowed` 与 `resolutionReason` |
-| `server/modules/runs/message-queue.ts`（及队列仓储）                 | 更新待执行桌面受控编辑队列项的审批档位并清除 `permissionTier`                 |
-| `frontend/src/use-query/runs/keys.ts`                                | 新增 `permissionMode` mutation key（带 `as const`）                           |
-| `frontend/src/app/session/chat.tsx`                                  | `changeMode` 联动运行级 mutation、失败回滚（含 `searchChargeLimit`）与提示    |
-| `frontend/src/features/chat/composer/composer.tsx` & `frontend/src/features/chat/mode-selector.tsx` | “立即生效/下一轮生效”标注与提示 |
-| `shared/i18n/catalogs/chat.ts`                                       | 中英文提示词条                                                                |
-| `tests/controlled-write-bash-approval.test.ts`                       | 复用真实 SDK fixture，补“切换后下一条自动批准”场景（或新增文件）              |
+| 文件                                                                                                | 改动                                                                            |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `shared/run/permission-tier.ts`                                                                     | 新增运行中切换请求的共享 schema/类型（`approvalMode` + `maxSearchChargeFen`）   |
+| `server/modules/runs/controls.ts`                                                                   | 在 `createRunControls` 中暴露 `changePermissionMode`                            |
+| `server/modules/runs/index.ts`                                                                      | 导出 `changeRunPermissionMode` 与类型                                           |
+| `server/http/runs/routes.ts`                                                                        | 新增 `POST /api/runs/:id/permission-mode`，委托 `controls.changePermissionMode` |
+| `server/http/sessions/message-routes.ts`                                                            | 新增 `POST /api/sessions/:id/message-queue/permission-mode` 队列级同步入口      |
+| `server/modules/message-queue/actions.ts`                                                           | 队列级同步事务、筛选与 `session.queue_permission_mode_changed` 审计事件         |
+| `server/modules/runs/run-execution-scope.ts`                                                        | 系统提示追加“以最新实时审批裁决为准”的说明                                      |
+| `server/infra/agent/agent.ts`                                                                       | `automaticApproval` 改为运行期 getter，并提供 `getCurrentRun`                   |
+| `server/modules/runs/mcp-tools/extension-tools.ts` 等                                               | 搜索报价按最新 Run 的 `maxSearchChargeFen` 动态钳制                             |
+| `server/infra/agent/permissions.ts`                                                                 | 自动放行落库前按 `latest.approvalMode` 重算 `autoAllowed` 与 `resolutionReason` |
+| `server/modules/runs/message-queue.ts`（及队列仓储）                                                | 更新待执行桌面受控编辑队列项的审批档位并清除 `permissionTier`                   |
+| `frontend/src/use-query/runs/keys.ts`                                                               | 新增 `permissionMode` mutation key（带 `as const`）                             |
+| `frontend/src/app/session/chat.tsx`                                                                 | `changeMode` 联动运行级 mutation、失败回滚（含 `searchChargeLimit`）与提示      |
+| `frontend/src/features/chat/composer/composer.tsx` & `frontend/src/features/chat/mode-selector.tsx` | “立即生效/下一轮生效”标注与提示                                                 |
+| `shared/i18n/catalogs/chat.ts`                                                                      | 中英文提示词条                                                                  |
+| `tests/controlled-write-bash-approval.test.ts`                                                      | 复用真实 SDK fixture，补“切换后下一条自动批准”场景（或新增文件）                |
 
 ---
 
@@ -394,7 +426,7 @@ changeMode(mode):
 1. 受控修改会话发一条会触发 Bash 的任务；在第一条审批卡片出现时，把 Composer 切到“全工具自动化”。
 2. 预期：旧卡片仍在；批准后，后续 Bash 不再弹卡片，轨迹显示“自动批准”。
 3. 切回“受控修改”，下一条 Bash 重新弹审批。
-4. 在队列中存在一条待发送消息时切换模式，检查该消息执行时的审批行为。
+4. 在队列中存在一条待发送消息时切换模式，检查该消息执行时的审批行为；再单独验证「无活动 Run、队列暂停」时切换，确认队列消息按新档位执行，并在轨迹/审计中看到 `session.queue_permission_mode_changed`。
 5. 只读会话或规划态中尝试切“全工具自动化”：提示仅下一轮生效，当前运行不改变。
 6. 中英文切换检查提示与错误文案。
 
@@ -426,7 +458,7 @@ changeMode(mode):
 | 阶段    | 内容                                                 | 预估                                          |
 | ------- | ---------------------------------------------------- | --------------------------------------------- |
 | Phase 0 | 本决策文档 + 共享 schema + 测试桩                    | 0.5 天                                        |
-| Phase 1 | 服务端领域操作、`RunControls`、路由、事件、竞态修复   | 0.5–1 天                                      |
+| Phase 1 | 服务端领域操作、`RunControls`、路由、事件、竞态修复  | 0.5–1 天                                      |
 | Phase 2 | 前端 mutation、Composer 联动、提示文案               | 0.5–1 天                                      |
 | Phase 3 | 队列同步（若采用推荐语义）、自动化测试、真实窗口验收 | 1 天                                          |
 | 合计    |                                                      | **约 2.5–3.5 个开发日**（不含评审与回归门禁） |
