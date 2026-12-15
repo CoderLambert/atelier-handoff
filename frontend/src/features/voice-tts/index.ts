@@ -1,7 +1,7 @@
 /**
  * @file 语音播报（TTS）前端功能模块公共入口。
  * @implementation 统一导出全局单例播放器、React 状态 Hook、朗读按钮、迷你播放条、自动播报守卫、顶栏静音按钮与实时完成通知函数。
- * @updated 2026-12-15T13:15:00+08:00
+ * @updated 2026-12-15T14:40:00+08:00
  */
 export { AutoTtsMuteToggle } from './auto-mute-button';
 export {
@@ -29,3 +29,4 @@ export type {
   VoiceTtsPlayerDeps,
 } from './types';
 export { shouldTriggerAutoTts, useAutoTts, type AutoTtsGuardInput } from './use-auto-tts';
+export { createWebAudioElement } from './web-audio-playback';

@@ -1,7 +1,7 @@
 /**
  * @file 提供设置页「语音」分区的语音播报（TTS）配置卡片（合成引擎与凭证、模型音色与风格、自动播报与朗读策略）。
  * @implementation 支持 Google Gemini 与火山方舟 Agent Plan（Doubao Seed-TTS 2.0）双引擎、兼容提供商密钥关联与独立 0600 密钥、实时试听播放及长文本/Markdown 清洗策略保存。
- * @updated 2026-12-15T14:20:00+08:00
+ * @updated 2026-12-15T14:40:00+08:00
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, Check, Loader2, Play, Square } from 'lucide-react';
@@ -30,7 +30,12 @@ import {
 } from '@components/ui/select';
 import { Switch } from '@components/ui/switch';
 import { useUiLanguage, useUiTranslation } from '@/i18n';
-import { stopVoiceTtsPlayback, voiceTtsPlayer } from '@features/voice-tts';
+import {
+  createWebAudioElement,
+  stopVoiceTtsPlayback,
+  voiceTtsPlayer,
+  type TtsAudioElementLike,
+} from '@features/voice-tts';
 import { useTestVoiceTts } from '@/use-query/settings/use-test-voice-tts';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
 import { errorMessage } from '../shared';
@@ -46,13 +51,13 @@ import {
   voicePresetsForTtsEngine,
 } from './voice-tts-options';
 
-function base64ToBlobUrl(base64: string, mimeType: string): string {
+function base64ToBlob(base64: string, mimeType: string): Blob {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+  return new Blob([bytes], { type: mimeType });
 }
 
 export function VoiceTtsSettingsCard({
@@ -101,7 +106,7 @@ export function VoiceTtsSettingsCard({
   const [validationError, setValidationError] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
   const [previewPlaying, setPreviewPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | TtsAudioElementLike | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
 
@@ -237,25 +242,33 @@ export function VoiceTtsSettingsCard({
       if (!mountedRef.current) return;
       if (result.ok && result.audioBase64) {
         stopPreviewAudio();
-        const url = base64ToBlobUrl(result.audioBase64, result.mimeType || 'audio/mpeg');
+        const blob = base64ToBlob(result.audioBase64, result.mimeType || 'audio/mpeg');
+        const url = URL.createObjectURL(blob);
         previewUrlRef.current = url;
         const audio = new Audio(url);
         if (draft.voiceTts.engine === 'google-gemini') {
           audio.playbackRate = draft.voiceTts.speed;
         }
         audio.onended = () => stopPreviewAudio();
-        audio.onerror = () => {
-          stopPreviewAudio();
-          setValidationError(`试听音频无法解码（${result.mimeType || 'unknown'}）`);
-        };
         audioRef.current = audio;
         setPreviewPlaying(true);
         try {
           await audio.play();
         } catch (playErr) {
-          stopPreviewAudio();
-          const msg = playErr instanceof Error ? playErr.message : String(playErr);
-          setValidationError(`试听播放失败（${result.mimeType || 'unknown'}）：${msg}`);
+          try {
+            const webAudio = await createWebAudioElement(blob);
+            if (!mountedRef.current) return;
+            if (draft.voiceTts.engine === 'google-gemini') {
+              webAudio.playbackRate = draft.voiceTts.speed;
+            }
+            webAudio.onended = () => stopPreviewAudio();
+            audioRef.current = webAudio;
+            await webAudio.play();
+          } catch {
+            stopPreviewAudio();
+            const msg = playErr instanceof Error ? playErr.message : String(playErr);
+            setValidationError(`试听播放失败（${result.mimeType || 'unknown'}）：${msg}`);
+          }
         }
       }
     } catch {

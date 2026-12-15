@@ -1,7 +1,7 @@
 /**
  * @file 覆盖前端语音播报播放器、预取队列、LRU 缓存淘汰、自动播放受限降级与自动播报守卫单元测试。
  * @implementation 使用注入的模拟音频元素、URL 管理器与合成函数，在无 DOM 环境中确定性验证全状态机。
- * @updated 2026-12-15T14:20:00+08:00
+ * @updated 2026-12-15T14:40:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -9,6 +9,7 @@ import { notifyLiveRunFinished, subscribeLiveRunFinished } from './live-events';
 import { createVoiceTtsPlayer } from './tts-player';
 import type { TtsAudioElementLike } from './types';
 import { findCompletedAssistantMessage, shouldTriggerAutoTts } from './use-auto-tts';
+import { parsePcmWavHeader } from './web-audio-playback';
 
 interface FakeAudio extends TtsAudioElementLike {
   playCalls: number;
@@ -367,28 +368,74 @@ test('findCompletedAssistantMessage does not fall back to stale message when run
   assert.equal(findCompletedAssistantMessage([olderMessage, newMessage], 'run-2')?.id, 'msg-new');
 });
 
-test('NotSupportedError on Volcengine mp3 automatically retries with wav format', async () => {
+test('NotSupportedError on HTMLAudioElement falls back to Web Audio playback without re-fetching', async () => {
+  const urls = makeUrlTracker();
+  let synthCalls = 0;
+  let webAudioCalls = 0;
+
+  const player = createVoiceTtsPlayer({
+    urlApi: urls.urlApi,
+    synthesize: async () => {
+      synthCalls += 1;
+      return { blob: new Blob(['RIFF....WAVE']), contentType: 'audio/wav' };
+    },
+    createAudio: (url) => {
+      const err = new Error('Failed to load because no supported source was found.');
+      err.name = 'NotSupportedError';
+      return makeFakeAudio(url, { failPlayOnceWith: err });
+    },
+    createWebAudio: async () => {
+      webAudioCalls += 1;
+      return makeFakeAudio('webaudio://tts-buffer');
+    },
+  });
+
+  await player.play({
+    messageId: 'm-webaudio-fallback',
+    rawText: '测试 Web Audio 直接回退。',
+    config: {
+      engine: 'google-gemini',
+      gatewayMode: 'plan',
+      speed: 1.0,
+      autoPlay: false,
+      autoPlayMaxChars: 1500,
+      codeBlockMode: 'skip',
+      stripLinks: true,
+    },
+  });
+
+  assert.equal(synthCalls, 1);
+  assert.equal(webAudioCalls, 1);
+  assert.equal(player.getSnapshot().status, 'playing');
+  assert.equal(player.getSnapshot().error, null);
+});
+
+test('NotSupportedError on Volcengine mp3 retries with wav and succeeds via Web Audio', async () => {
   const urls = makeUrlTracker();
   const seenFormats: Array<string | undefined> = [];
-  let playAttempt = 0;
 
   const player = createVoiceTtsPlayer({
     urlApi: urls.urlApi,
     synthesize: async ({ input }) => {
       seenFormats.push(input.format);
       if (input.format === 'wav') {
-        return { blob: new Blob(['RIFF....WAVE']), contentType: 'audio/wav' };
+        return {
+          blob: new Blob(['RIFF....WAVE'], { type: 'audio/wav' }),
+          contentType: 'audio/wav',
+        };
       }
-      return { blob: new Blob(['mp3']), contentType: 'audio/mpeg' };
+      return { blob: new Blob(['mp3'], { type: 'audio/mpeg' }), contentType: 'audio/mpeg' };
     },
     createAudio: (url) => {
-      playAttempt += 1;
-      if (playAttempt === 1) {
-        const err = new Error('Failed to load because no supported source was found.');
-        err.name = 'NotSupportedError';
-        return makeFakeAudio(url, { failPlayOnceWith: err });
+      const err = new Error('Failed to load because no supported source was found.');
+      err.name = 'NotSupportedError';
+      return makeFakeAudio(url, { failPlayOnceWith: err });
+    },
+    createWebAudio: async (blob) => {
+      if (blob.type !== 'audio/wav') {
+        throw new Error('Unable to decode MP3');
       }
-      return makeFakeAudio(url);
+      return makeFakeAudio('webaudio://tts-wav');
     },
   });
 
@@ -410,4 +457,33 @@ test('NotSupportedError on Volcengine mp3 automatically retries with wav format'
   assert.equal(player.getSnapshot().status, 'playing');
   assert.equal(player.getSnapshot().error, null);
   assert.equal(urls.revoked.length, 1);
+});
+
+test('parsePcmWavHeader parses standard 44-byte RIFF/WAVE PCM16 header', () => {
+  const buf = new ArrayBuffer(48);
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+  bytes.set([0x52, 0x49, 0x46, 0x46], 0);
+  view.setUint32(4, 40, true);
+  bytes.set([0x57, 0x41, 0x56, 0x45], 8);
+  bytes.set([0x66, 0x6d, 0x74, 0x20], 12);
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 24000, true);
+  view.setUint32(28, 48000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  bytes.set([0x64, 0x61, 0x74, 0x61], 36);
+  view.setUint32(40, 4, true);
+
+  const parsed = parsePcmWavHeader(buf);
+  assert.deepEqual(parsed, {
+    channels: 1,
+    sampleRate: 24000,
+    bitsPerSample: 16,
+    audioFormat: 1,
+    dataOffset: 44,
+    dataLength: 4,
+  });
 });

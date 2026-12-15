@@ -1,7 +1,7 @@
 /**
  * @file 定义前端语音播报（TTS）全局播放器的状态、请求参数与可注入依赖契约。
  * @implementation 抽离 Audio 与 ObjectURL 适配接口，便于在浏览器环境运行及在 Node 单元测试中无 DOM 桩测。
- * @updated 2026-12-15T13:00:00+08:00
+ * @updated 2026-12-15T14:40:00+08:00
  */
 import type { VoiceTtsConfig } from '@shared/types';
 import type { VoiceTtsSynthesizeRequest } from '@shared/voice';
@@ -53,6 +53,7 @@ export type TtsSynthesizeFn = (params: {
 export interface VoiceTtsPlayerDeps {
   synthesize?: TtsSynthesizeFn;
   createAudio?: (url: string) => TtsAudioElementLike;
+  createWebAudio?: (blob: Blob) => Promise<TtsAudioElementLike>;
   urlApi?: TtsUrlApi;
   maxCacheEntries?: number;
 }
