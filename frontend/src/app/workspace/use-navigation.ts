@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区路由同步、启动恢复与页面导航动作。
  * @implementation 解析会话、项目草稿与视图路由，处理首发后路由替换、最近位置恢复和跨路由焦点清理。
- * @updated 2026-11-28T15:51:00+08:00
+ * @updated 2026-12-14T23:21:00-08:00
  */
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import {
@@ -15,7 +15,8 @@ import type { ExtensionSelection } from '@shared/types';
 import { isWorkspaceLocation } from '@shared/workspace/workspace-location';
 import type { Bootstrap } from '@/api/types';
 import { useRememberWorkspaceLocation } from '@/use-query/settings/use-remember-workspace-location';
-import { lastSession, rememberSession, seedSkillDraft } from '../drafts';
+import { lastSession, rememberSession, seedSkillDraft, standaloneDraftKey } from '../drafts';
+import { resolveContextProjectId } from '@/utils/workspace-commands';
 import { panelLocation } from '../panels/panel-location';
 import { actions, useAppDispatch, type Tab, type View } from '../store';
 import type { SettingsSection } from '../types';
@@ -246,10 +247,27 @@ export function useWorkspaceNavigation({
     router.history.forward();
   }, [router.history]);
 
+  const lastDraftProjectRef = useRef<string | undefined>(undefined);
+  if (sessionId) {
+    lastDraftProjectRef.current = undefined;
+  } else if (draftProjectId) {
+    lastDraftProjectRef.current =
+      draftProjectId === standaloneDraftKey ? undefined : draftProjectId;
+  }
+  const contextProjectId = resolveContextProjectId({
+    draftProjectId:
+      draftProjectId && draftProjectId !== standaloneDraftKey ? draftProjectId : undefined,
+    lastDraftProjectId: lastDraftProjectRef.current,
+    sessionId,
+    lastSessionId: lastSession() ?? ready?.workspaceLastSession,
+    sessions: ready?.sessions,
+  });
+
   return {
     pathname,
     sessionId,
     draftProjectId,
+    contextProjectId,
     routePanel,
     contentPath,
     trace,

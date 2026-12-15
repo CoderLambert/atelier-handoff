@@ -1,7 +1,7 @@
 /**
  * @file 实现项目工单 5 列看板、筛选、拖拽流转、快捷键与弹窗编排。
  * @implementation 支持按项目/关键词/待介入筛选、卡片跨列拖拽（拦截待审批防绕过）、单行快捷动作与新建/已取消弹窗。
- * @updated 2026-12-14T23:06:00-08:00
+ * @updated 2026-12-14T23:21:00-08:00
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from '@components/ui/select';
 import { cn } from '@components/ui/utils';
+import { subscribeWorkspaceCommand } from '@/utils/workspace-commands';
 import { useUiTranslation } from '@/i18n';
 import { useCreateTicket } from '@/use-query/tickets/use-create-ticket';
 import { useTicketAction, type TicketActionName } from '@/use-query/tickets/use-ticket-action';
@@ -162,20 +163,18 @@ export default function TicketsWorkspace({
         setSelectedTicketId(null);
       }
     };
-    const onWorkspaceCommand = (event: Event) => {
-      const command = (event as CustomEvent<string>).detail;
+    window.addEventListener('keydown', onKeyDown);
+    const unsubscribe = subscribeWorkspaceCommand((command) => {
       if (createOpen || canceledOpen || selectedTicketId) return;
       if (command === 'tickets.create' && projects.length > 0) {
         setCreateOpen(true);
       } else if (command === 'tickets.search') {
         searchInputRef.current?.focus();
       }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('atelier-workspace-command', onWorkspaceCommand);
+    });
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('atelier-workspace-command', onWorkspaceCommand);
+      unsubscribe();
     };
   }, [active, canceledOpen, createOpen, projects.length, selectedTicketId]);
 
