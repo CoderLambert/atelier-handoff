@@ -932,6 +932,15 @@ test('POST /api/sessions/:id/message-queue/permission-mode syncs queued items wi
     assert.equal(req.approvalMode, 'automatic');
     assert.equal(req.maxSearchChargeFen, 40);
     assert.equal('permissionTier' in req, false);
+
+    const events = app.store.history(session.id);
+    const queueEvent = events.find((e) => e.type === 'session.queue_permission_mode_changed');
+    assert.ok(queueEvent, 'expected session.queue_permission_mode_changed audit event');
+    assert.deepEqual(queueEvent.payload, {
+      approvalMode: 'automatic',
+      maxSearchChargeFen: 40,
+      updatedQueued: 1,
+    });
   } finally {
     await app.close();
     await rm(dir, { recursive: true, force: true });

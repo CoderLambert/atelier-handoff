@@ -1,7 +1,7 @@
 /**
  * @file 执行会话待处理消息的插入、撤回与恢复。
  * @implementation 复核运行和投递状态。恢复时校验待复核消息仍是授权变化的队首，确认后启动该消息，否则普通恢复并请求调度。
- * @updated 2026-12-15T00:55:00-08:00
+ * @updated 2026-12-15T01:28:00-08:00
  */
 import type { RunPermissionModeInput } from '#shared/run/permission-tier.js';
 import { AppError, type Session } from '#shared/types.js';
@@ -26,7 +26,7 @@ export function createQueueActions({
   queueChanged,
   wakeQueue,
 }: {
-  store: Pick<Store, 'get' | 'gitWorktrees' | 'repos' | 'sideChats'>;
+  store: Pick<Store, 'get' | 'event' | 'transaction' | 'gitWorktrees' | 'repos' | 'sideChats'>;
   messageQueue: Pick<
     MessageQueue,
     | 'pending'
@@ -126,11 +126,26 @@ export function createQueueActions({
       }
       const nextMaxSearchChargeFen =
         input.approvalMode === 'automatic' ? input.maxSearchChargeFen : undefined;
-      const updatedQueued = messageQueue.updatePendingApprovalMode(
-        session.id,
-        input.approvalMode,
-        nextMaxSearchChargeFen,
-      );
+      const updatedQueued = store.transaction(() => {
+        const count = messageQueue.updatePendingApprovalMode(
+          session.id,
+          input.approvalMode,
+          nextMaxSearchChargeFen,
+        );
+        if (count > 0) {
+          store.event(
+            `session-${session.id}`,
+            session.id,
+            'session.queue_permission_mode_changed',
+            {
+              approvalMode: input.approvalMode,
+              maxSearchChargeFen: nextMaxSearchChargeFen ?? null,
+              updatedQueued: count,
+            },
+          );
+        }
+        return count;
+      });
       if (updatedQueued > 0) queueChanged(session.id);
       return { updatedQueued };
     },

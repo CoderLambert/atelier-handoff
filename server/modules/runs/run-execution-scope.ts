@@ -1,7 +1,7 @@
 /**
  * @file 按显式 RunScope 解析运行的目录、Skill 绑定与工作区隔离上下文。
  * @implementation 为 workspace_free 运行提供独立的私有空目录并清空项目 Skill/扩展/子任务能力，避免 server/agent.ts 膨胀越线。
- * @updated 2026-12-01T07:05:00-06:00
+ * @updated 2026-12-15T01:28:00-08:00
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -52,11 +52,12 @@ export function systemPromptForRun(opts: {
   if (opts.workspaceFree) return workspaceFreeSystemPrompt(opts.workspaceFreeToolPolicy);
   if (opts.assistant) return buildAssistantSystemPrompt();
   const approvalInstruction =
-    opts.approvalMode === 'automatic'
+    (opts.approvalMode === 'automatic'
       ? '本轮已启用全工具自动化，应用会自动裁决本轮已授权工具的审批；跨项目 MCP 调用仍需逐次人工审批。按工具返回结果继续任务。'
       : opts.approvalMode === 'auto_edits'
         ? '本轮已启用自动改代码模式：文件写入与编辑自动放行，但 Bash 命令、删除文件及外部高危操作仍需逐次人工审批。'
-        : '本轮按工具操作需要逐次审批。';
+        : '本轮按工具操作需要逐次审批。') +
+    '运行中途用户可能切换审批档位，后续工具调用始终以应用最新的实时审批裁决为准。';
   return controlledPresetSystemPrompt({
     today: formatLocalDate(),
     approvalInstruction,
