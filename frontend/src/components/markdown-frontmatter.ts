@@ -1,3 +1,8 @@
+/**
+ * @file 解析 Markdown 顶部 YAML Frontmatter 并返回正文与格式化字段列表。
+ * @implementation 使用 yaml.parseDocument 解析元数据映射并安全格式化标量与集合节点，格式非法时静默回退。
+ * @updated 2026-12-14T21:05:00-08:00
+ */
 import { isCollection, isMap, isScalar, parseDocument, stringify, type Node } from 'yaml';
 
 export function readMarkdownFrontmatter(text: string) {

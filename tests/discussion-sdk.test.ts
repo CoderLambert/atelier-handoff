@@ -1,3 +1,8 @@
+/**
+ * @file 验证侧聊直连 SSE 适配器对强类型助手消息拼装与残缺帧防护的行为。
+ * @implementation 使用本地回环 HTTP SSE 服务测试 text/thinking/redacted_thinking 聚合及缺失嵌套字段的跳过逻辑。
+ * @updated 2026-12-14T21:05:00-08:00
+ */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
