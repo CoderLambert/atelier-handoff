@@ -1,7 +1,7 @@
 /**
  * @file 火山方舟 Agent Plan TTS（Doubao Seed-TTS 2.0）协议适配器。
  * @implementation 默认使用 Agent Plan 专属语音路径 /api/v3/plan/tts/unidirectional（支持切回标准域或自定义地址），携带 X-Api-Key 与 X-Api-Resource-Id: seed-tts-2.0，映射倍速至 speech_rate 并流式解析连续 JSON chunk 响应直至 20000000 结束帧。
- * @updated 2026-12-15T12:15:00+08:00
+ * @updated 2026-12-15T13:50:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -143,6 +143,8 @@ export async function synthesizeWithVolcengineTts(
     },
   };
 
+  const redact = (msg: string) =>
+    request.apiKey ? msg.split(request.apiKey).join('[REDACTED]') : msg;
   const stylePrompt = request.stylePrompt?.trim();
   if (stylePrompt) {
     reqParams.additions = JSON.stringify({
@@ -167,13 +169,14 @@ export async function synthesizeWithVolcengineTts(
     const detail = await response.text().catch(() => '');
     throw new AppError(
       'TTS_FAILED',
-      `火山方舟语音合成失败（HTTP ${response.status}）：${detail.slice(0, 220)}`,
+      `火山方舟语音合成失败（HTTP ${response.status}）：${redact(detail).slice(0, 220)}`,
       502,
     );
   }
 
   const audioChunks: Buffer[] = [];
   let finished = false;
+  let unparsedTail = '';
 
   const handleJsonObject = (raw: string) => {
     let parsedJson: unknown;
@@ -200,7 +203,7 @@ export async function synthesizeWithVolcengineTts(
       }
       return;
     }
-    throw new AppError('TTS_FAILED', formatVolcengineError(code, message), 502);
+    throw new AppError('TTS_FAILED', redact(formatVolcengineError(code, message)), 502);
   };
 
   if (response.body) {
@@ -223,11 +226,12 @@ export async function synthesizeWithVolcengineTts(
       }
       carry += decoder.decode();
       if (!finished && carry.trim()) {
-        const { objects } = extractJsonObjects(carry);
+        const { objects, remainder } = extractJsonObjects(carry);
         for (const obj of objects) {
           handleJsonObject(obj);
           if (finished) break;
         }
+        unparsedTail = remainder.trim();
       }
     } finally {
       await reader.cancel().catch(() => {});
@@ -243,7 +247,8 @@ export async function synthesizeWithVolcengineTts(
 
   const audio = Buffer.concat(audioChunks);
   if (audio.length === 0) {
-    throw new AppError('TTS_EMPTY', '火山方舟语音合成未返回有效音频数据。', 502);
+    const suffix = unparsedTail ? `（未解析响应：${redact(unparsedTail).slice(0, 120)}）` : '';
+    throw new AppError('TTS_EMPTY', `火山方舟语音合成未返回有效音频数据。${suffix}`, 502);
   }
 
   return {

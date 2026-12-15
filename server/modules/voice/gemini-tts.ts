@@ -1,7 +1,7 @@
 /**
  * @file Google Gemini API 语音合成（TTS）协议适配器。
  * @implementation 调用 {baseUrl}/v1beta/models/{model}:generateContent 并携带 x-goog-api-key，解析 AUDIO inlineData 并在返回裸 audio/L16 PCM 时自动封装标准 44 字节 RIFF WAV 头。
- * @updated 2026-12-15T12:15:00+08:00
+ * @updated 2026-12-15T13:50:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -76,7 +76,8 @@ export async function synthesizeWithGeminiTts(
   const cleanModel = request.model.replace(/^models\//u, '');
   const endpoint = buildGeminiTtsEndpoint(request.baseUrl, cleanModel);
   const stylePrompt = request.stylePrompt?.trim();
-  const promptText = stylePrompt ? `${stylePrompt}\n\n${request.text}` : request.text;
+  const redact = (msg: string) =>
+    request.apiKey ? msg.split(request.apiKey).join('[REDACTED]') : msg;
 
   const speechConfig: Record<string, unknown> = {
     voiceConfig: {
@@ -112,7 +113,7 @@ export async function synthesizeWithGeminiTts(
       contents: [
         {
           role: 'user',
-          parts: [{ text: promptText }],
+          parts: [{ text: request.text }],
         },
       ],
       generationConfig,
@@ -123,7 +124,7 @@ export async function synthesizeWithGeminiTts(
     const detail = await response.text().catch(() => '');
     throw new AppError(
       'TTS_FAILED',
-      `Gemini 语音合成失败（HTTP ${response.status}）：${detail.slice(0, 220)}`,
+      `Gemini 语音合成失败（HTTP ${response.status}）：${redact(detail).slice(0, 220)}`,
       502,
     );
   }
@@ -136,7 +137,7 @@ export async function synthesizeWithGeminiTts(
   if (parsed.data.error?.message) {
     throw new AppError(
       'TTS_FAILED',
-      `Gemini 语音合成错误：${parsed.data.error.message.slice(0, 220)}`,
+      `Gemini 语音合成错误：${redact(parsed.data.error.message).slice(0, 220)}`,
       502,
     );
   }

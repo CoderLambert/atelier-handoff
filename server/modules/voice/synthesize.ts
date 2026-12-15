@@ -1,7 +1,7 @@
 /**
  * @file 通用多协议语音播报（TTS）编排模块，支持 Google Gemini 与火山方舟 Agent Plan（Seed-TTS 2.0）。
  * @implementation 负责解析全局 AppConfig.voiceTts 目标与凭据（支持一键关联兼容模型提供商密钥或独立 0600 密钥）、下发可用提供商清单、执行音频合成与设置页试听测试。
- * @updated 2026-12-15T12:15:00+08:00
+ * @updated 2026-12-15T13:50:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -192,9 +192,10 @@ export function resolveVoiceTtsTarget(
         (provider) =>
           provider.protocol === 'google-gemini' && Boolean(resolveProviderToken(provider)),
       );
+    const linkedToken = linkedProvider ? resolveProviderToken(linkedProvider) : '';
+    const fallbackToken = fallbackProvider ? resolveProviderToken(fallbackProvider) : '';
     const apiKey =
-      customSecret ||
-      (fallbackProvider ? resolveProviderToken(fallbackProvider) : '') ||
+      (linkedProvider ? linkedToken || customSecret : customSecret || fallbackToken) ||
       process.env.GEMINI_API_KEY?.trim() ||
       process.env.GOOGLE_API_KEY?.trim() ||
       '';
@@ -238,9 +239,10 @@ export function resolveVoiceTtsTarget(
     providers.find(
       (provider) => isVolcengineProvider(provider) && Boolean(resolveProviderToken(provider)),
     );
+  const linkedVolcToken = linkedProvider ? resolveProviderToken(linkedProvider) : '';
+  const fallbackVolcToken = fallbackVolcProvider ? resolveProviderToken(fallbackVolcProvider) : '';
   const apiKey =
-    customSecret ||
-    (fallbackVolcProvider ? resolveProviderToken(fallbackVolcProvider) : '') ||
+    (linkedProvider ? linkedVolcToken || customSecret : customSecret || fallbackVolcToken) ||
     process.env.VOLCENGINE_TTS_API_KEY?.trim() ||
     process.env.ARK_API_KEY?.trim() ||
     '';
@@ -281,6 +283,8 @@ export async function synthesizeSpeech(
 ): Promise<VoiceSynthesizeResult> {
   const fetcher = options.fetcher ?? fetch;
   const target = resolveVoiceTtsTarget(store.config(), { requestOverride: input });
+  const timeoutSignal = AbortSignal.timeout(30_000);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
 
   if (target.engine === 'volcengine-agent-plan') {
     const result = await synthesizeWithVolcengineTts(
@@ -293,7 +297,7 @@ export async function synthesizeSpeech(
         text: input.text,
         speed: target.speed,
         stylePrompt: target.stylePrompt,
-        signal: options.signal,
+        signal,
       },
       fetcher,
     );
@@ -315,7 +319,7 @@ export async function synthesizeSpeech(
       text: input.text,
       language: target.language,
       stylePrompt: target.stylePrompt,
-      signal: options.signal,
+      signal,
     },
     fetcher,
   );
@@ -342,15 +346,20 @@ export async function testVoiceTtsConnection(
   fetcher: typeof fetch = fetch,
 ): Promise<VoiceTtsTestResult> {
   const started = Date.now();
+  let resolvedSecret = '';
   const redact = (msg: string): string => {
-    const trimmed = override.voiceTtsSecret?.trim();
-    return trimmed ? msg.split(trimmed).join('[REDACTED]') : msg;
+    let out = msg;
+    const overrideSecret = override.voiceTtsSecret?.trim();
+    if (overrideSecret) out = out.split(overrideSecret).join('[REDACTED]');
+    if (resolvedSecret) out = out.split(resolvedSecret).join('[REDACTED]');
+    return out;
   };
   try {
     const target = resolveVoiceTtsTarget(config, {
       voiceTtsOverride: override.voiceTts,
       secretOverride: override.voiceTtsSecret,
     });
+    resolvedSecret = target.apiKey;
     const sampleText =
       override.sampleText?.trim() ||
       (override.locale?.toLowerCase().startsWith('en')

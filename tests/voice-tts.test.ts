@@ -1,7 +1,7 @@
 /**
  * @file 验证语音播报（TTS）文本清洗分片、Gemini PCM→WAV 封装、火山 Seed-TTS 2.0 协议解析、Abort 取消与网关配置持久化。
  * @implementation 通过 mock fetch 与隔离临时密钥目录覆盖双引擎协议、错误码透出、提供商关联校验、0600 密钥持久化及试听测试。
- * @updated 2026-12-15T12:20:00+08:00
+ * @updated 2026-12-15T13:50:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -208,6 +208,9 @@ test('synthesizeWithGeminiTts sends x-goog-api-key, deduplicates /v1beta, and wr
   );
   assert.equal(parsedBody.generationConfig.speechConfig.languageCode, 'zh-CN');
   assert.equal(parsedBody.generationConfig.speech_metadata?.style, '温柔播报');
+  const contents = (parsedBody as { contents?: Array<{ parts?: Array<{ text?: string }> }> })
+    .contents;
+  assert.equal(contents?.[0]?.parts?.[0]?.text, '你好，世界。');
   assert.equal(result.mimeType, 'audio/wav');
   assert.equal(result.audio.subarray(0, 4).toString('ascii'), 'RIFF');
   assert.deepEqual(result.audio.subarray(44), pcmBytes);
@@ -460,5 +463,49 @@ test('TTS provider compatibility, secret persistence, and testVoiceTtsConnection
     delete process.env.VOICE_TTS_GEMINI_KEY;
     delete process.env.VOICE_TTS_ARK_KEY;
     delete process.env.VOICE_TTS_DS_KEY;
+  }
+});
+
+test('resolveVoiceTtsTarget prioritizes linked provider token over stale custom secret and redacts errors', async () => {
+  const { resolveVoiceTtsTarget } = await import('#server/modules/voice/index.js');
+  const prevEnv = process.env.TEST_LINKED_ARK_TTS_KEY;
+  process.env.TEST_LINKED_ARK_TTS_KEY = 'linked-provider-token-999';
+  try {
+    const config = {
+      providers: [
+        {
+          id: 'ark-plan',
+          name: 'Volcengine Ark Plan',
+          protocol: 'anthropic-messages' as const,
+          baseUrl: 'https://ark.cn-beijing.volces.com/api/plan',
+          authScheme: 'bearer' as const,
+          apiKeyEnv: 'TEST_LINKED_ARK_TTS_KEY',
+          discovery: 'static' as const,
+          enabled: true,
+        },
+      ],
+      voiceTts: {
+        engine: 'volcengine-agent-plan' as const,
+        providerId: 'ark-plan',
+        gatewayMode: 'plan' as const,
+        speed: 1.0,
+        autoPlay: false,
+        autoPlayMaxChars: 1500,
+        codeBlockMode: 'skip' as const,
+        stripLinks: true,
+      },
+    };
+    const target = resolveVoiceTtsTarget(config, { secretOverride: 'stale-custom-secret-111' });
+    assert.equal(target.apiKey, 'linked-provider-token-999');
+
+    const failingFetch: typeof fetch = async () =>
+      new Response('Invalid key linked-provider-token-999', { status: 401 });
+    const testRes = await testVoiceTtsConnection(config, {}, failingFetch);
+    assert.equal(testRes.ok, false);
+    assert.equal(testRes.message?.includes('linked-provider-token-999'), false);
+    assert.equal(testRes.message?.includes('[REDACTED]'), true);
+  } finally {
+    if (prevEnv === undefined) delete process.env.TEST_LINKED_ARK_TTS_KEY;
+    else process.env.TEST_LINKED_ARK_TTS_KEY = prevEnv;
   }
 });

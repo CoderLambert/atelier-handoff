@@ -1,7 +1,7 @@
 /**
  * @file 提供活跃主会话实时完成后的自动语音播报守卫 Hook 与纯函数判定逻辑。
  * @implementation 仅响应当前查看主会话的实时 completed run.finished 事件，排除后台会话、定时任务、历史回放与超长文本，并防重播。
- * @updated 2026-12-15T13:05:00+08:00
+ * @updated 2026-12-15T13:50:00+08:00
  */
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -51,7 +51,7 @@ export function shouldTriggerAutoTts(input: AutoTtsGuardInput): {
   return { allow: true };
 }
 
-function findCompletedAssistantMessage(
+export function findCompletedAssistantMessage(
   messages: readonly Message[],
   runId?: string,
 ): Message | undefined {
@@ -62,6 +62,7 @@ function findCompletedAssistantMessage(
         return msg;
       }
     }
+    return undefined;
   }
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const msg = messages[i];
@@ -92,6 +93,12 @@ export function useAutoTts({
   useEffect(() => {
     setPendingRun(null);
   }, [sessionId]);
+
+  useEffect(() => {
+    if (!pendingRun) return;
+    const timer = window.setTimeout(() => setPendingRun(null), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [pendingRun]);
 
   useEffect(() => {
     return subscribeLiveRunFinished((event) => {

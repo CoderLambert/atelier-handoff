@@ -1,7 +1,7 @@
 /**
  * @file 提供设置页「语音」分区的语音播报（TTS）配置卡片（合成引擎与凭证、模型音色与风格、自动播报与朗读策略）。
  * @implementation 支持 Google Gemini 与火山方舟 Agent Plan（Doubao Seed-TTS 2.0）双引擎、兼容提供商密钥关联与独立 0600 密钥、实时试听播放及长文本/Markdown 清洗策略保存。
- * @updated 2026-12-15T12:30:00+08:00
+ * @updated 2026-12-15T13:50:00+08:00
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, Check, Loader2, Play, Square } from 'lucide-react';
@@ -30,6 +30,7 @@ import {
 } from '@components/ui/select';
 import { Switch } from '@components/ui/switch';
 import { useUiLanguage, useUiTranslation } from '@/i18n';
+import { stopVoiceTtsPlayback, voiceTtsPlayer } from '@features/voice-tts';
 import { useTestVoiceTts } from '@/use-query/settings/use-test-voice-tts';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
 import { errorMessage } from '../shared';
@@ -102,6 +103,7 @@ export function VoiceTtsSettingsCard({
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
 
   const stopPreviewAudio = () => {
     if (audioRef.current) {
@@ -116,7 +118,13 @@ export function VoiceTtsSettingsCard({
     setPreviewPlaying(false);
   };
 
-  useEffect(() => stopPreviewAudio, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopPreviewAudio();
+    };
+  }, []);
 
   const visibleProviders = filterVoiceTtsProviders(ttsProviders, engine);
   const staleLinkedProvider = isStaleVoiceTtsProvider(
@@ -150,7 +158,13 @@ export function VoiceTtsSettingsCard({
     voiceTts: VoiceTtsConfig;
     voiceTtsSecret?: string | null;
   } | null {
-    const parsedMaxChars = Number.parseInt(autoPlayMaxChars.trim(), 10);
+    const trimmedMaxChars = autoPlayMaxChars.trim();
+    const parsedMaxChars =
+      trimmedMaxChars === ''
+        ? VOICE_TTS_DEFAULT_AUTO_PLAY_MAX_CHARS
+        : /^\d+$/.test(trimmedMaxChars)
+          ? Number.parseInt(trimmedMaxChars, 10)
+          : Number.NaN;
     const linked =
       providerId !== CUSTOM_TTS_PROVIDER_VALUE &&
       visibleProviders.some((item) => item.id === providerId)
@@ -167,9 +181,7 @@ export function VoiceTtsSettingsCard({
       ...(stylePrompt.trim() ? { stylePrompt: stylePrompt.trim() } : {}),
       ...(language.trim() ? { language: language.trim() } : {}),
       autoPlay,
-      autoPlayMaxChars: Number.isFinite(parsedMaxChars)
-        ? parsedMaxChars
-        : VOICE_TTS_DEFAULT_AUTO_PLAY_MAX_CHARS,
+      autoPlayMaxChars: parsedMaxChars,
       codeBlockMode,
       stripLinks,
     };
@@ -202,6 +214,7 @@ export function VoiceTtsSettingsCard({
         voiceTts: draft.voiceTts,
         ...(draft.voiceTtsSecret !== undefined ? { voiceTtsSecret: draft.voiceTtsSecret } : {}),
       });
+      voiceTtsPlayer.clearCache();
       setApiKey('');
       setClearSecret(false);
       setSavedNotice(true);
@@ -218,8 +231,10 @@ export function VoiceTtsSettingsCard({
     setValidationError('');
     const draft = buildValidatedDraft();
     if (!draft) return;
+    stopVoiceTtsPlayback();
     try {
       const result = await testMutation.mutateAsync({ ...draft, locale });
+      if (!mountedRef.current) return;
       if (result.ok && result.audioBase64) {
         stopPreviewAudio();
         const url = base64ToBlobUrl(result.audioBase64, result.mimeType || 'audio/mpeg');

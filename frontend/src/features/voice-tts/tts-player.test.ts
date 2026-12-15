@@ -1,14 +1,14 @@
 /**
  * @file 覆盖前端语音播报播放器、预取队列、LRU 缓存淘汰、自动播放受限降级与自动播报守卫单元测试。
  * @implementation 使用注入的模拟音频元素、URL 管理器与合成函数，在无 DOM 环境中确定性验证全状态机。
- * @updated 2026-12-15T13:25:00+08:00
+ * @updated 2026-12-15T13:50:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { notifyLiveRunFinished, subscribeLiveRunFinished } from './live-events';
 import { createVoiceTtsPlayer } from './tts-player';
 import type { TtsAudioElementLike } from './types';
-import { shouldTriggerAutoTts } from './use-auto-tts';
+import { findCompletedAssistantMessage, shouldTriggerAutoTts } from './use-auto-tts';
 
 interface FakeAudio extends TtsAudioElementLike {
   playCalls: number;
@@ -308,4 +308,61 @@ test('live run.finished pub/sub delivers and unsubscribes cleanly', () => {
   unsubscribe();
   notifyLiveRunFinished({ sessionId: 's2', runId: 'r2', status: 'completed' });
   assert.deepEqual(received, ['s1:completed']);
+});
+
+test('repeated setSpeed on Volcengine computes playbackRate relative to synthesized speed', async () => {
+  const audios: FakeAudio[] = [];
+  const urls = makeUrlTracker();
+  const player = createVoiceTtsPlayer({
+    synthesize: async () => ({ blob: new Blob(['mp3']), contentType: 'audio/mpeg' }),
+    createAudio: (url) => {
+      const audio = makeFakeAudio(url);
+      audios.push(audio);
+      return audio;
+    },
+    urlApi: urls.urlApi,
+  });
+
+  await player.play({
+    messageId: 'm-volc',
+    rawText: '测试火山倍速',
+    config: {
+      engine: 'volcengine-agent-plan',
+      gatewayMode: 'plan',
+      speed: 1.0,
+      autoPlay: false,
+      autoPlayMaxChars: 1500,
+      codeBlockMode: 'skip',
+      stripLinks: true,
+    },
+  });
+  assert.equal(audios[0]?.playbackRate, 1.0);
+
+  player.setSpeed(1.25);
+  assert.equal(audios[0]?.playbackRate, 1.25);
+
+  player.setSpeed(1.5);
+  assert.equal(audios[0]?.playbackRate, 1.5);
+});
+
+test('findCompletedAssistantMessage does not fall back to stale message when runId is not yet in snapshot', () => {
+  const olderMessage = {
+    id: 'msg-old',
+    sessionId: 's1',
+    runId: 'run-1',
+    role: 'assistant' as const,
+    text: '上一轮回答',
+    createdAt: '2026-12-15T00:00:00Z',
+  };
+  const newMessage = {
+    id: 'msg-new',
+    sessionId: 's1',
+    runId: 'run-2',
+    role: 'assistant' as const,
+    text: '本轮新回答',
+    createdAt: '2026-12-15T00:01:00Z',
+  };
+
+  assert.equal(findCompletedAssistantMessage([olderMessage], 'run-2'), undefined);
+  assert.equal(findCompletedAssistantMessage([olderMessage, newMessage], 'run-2')?.id, 'msg-new');
 });

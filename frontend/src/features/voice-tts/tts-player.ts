@@ -1,7 +1,7 @@
 /**
  * @file 实现全应用单例语音播报（TTS）播放器、分段预取队列与内存 LRU ObjectURL 缓存。
  * @implementation 支持抢占式切换与 AbortController 取消、播放第 i 段时异步预取第 i+1 段、LRU 淘汰自动释放 ObjectURL，以及自动播放受限降级。
- * @updated 2026-12-15T13:05:00+08:00
+ * @updated 2026-12-15T13:50:00+08:00
  */
 import { useSyncExternalStore } from 'react';
 import {
@@ -164,6 +164,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
   let playbackToken = 0;
   let activeAudio: TtsAudioElementLike | null = null;
   let activeAudioIsAutoPlay = false;
+  let activeChunkSynthesizedSpeed = 1.0;
   let activeConfig: VoiceTtsConfig | undefined;
   let activeChunks: string[] = [];
   let activeControllers = new Set<AbortController>();
@@ -234,6 +235,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     activeChunks = [];
     activeConfig = undefined;
     activeAudioIsAutoPlay = false;
+    activeChunkSynthesizedSpeed = 1.0;
     if (resetToIdle) {
       setState({
         status: 'idle',
@@ -318,9 +320,10 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
       error: null,
     });
 
+    const chunkSpeedAtFetch = state.speed;
     let objectUrl: string;
     try {
-      objectUrl = await fetchChunkUrl(chunkIndex, token);
+      objectUrl = await fetchChunkUrl(chunkIndex, token, chunkSpeedAtFetch);
     } catch (error) {
       if (token !== playbackToken || isAbortError(error)) return;
       setState({
@@ -336,7 +339,11 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     detachAudio();
     const audio = createAudio(objectUrl);
     const resolved = resolveEngineParams(activeConfig, state.speed);
-    audio.playbackRate = resolved.engine === 'google-gemini' ? state.speed : 1;
+    activeChunkSynthesizedSpeed = resolved.engine === 'google-gemini' ? 1.0 : chunkSpeedAtFetch;
+    audio.playbackRate =
+      resolved.engine === 'google-gemini'
+        ? state.speed
+        : Math.min(2.5, Math.max(0.5, state.speed / activeChunkSynthesizedSpeed));
     activeAudio = audio;
 
     audio.onended = () => {
@@ -455,7 +462,9 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     if (activeAudio) {
       const resolved = resolveEngineParams(activeConfig, clamped);
       activeAudio.playbackRate =
-        resolved.engine === 'google-gemini' ? clamped : clamped / state.speed;
+        resolved.engine === 'google-gemini'
+          ? clamped
+          : Math.min(2.5, Math.max(0.5, clamped / activeChunkSynthesizedSpeed));
     }
     setState({ speed: clamped });
   }
