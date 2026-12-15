@@ -1,7 +1,7 @@
 /**
  * @file 解析桌面端运行根目录、数据目录、Chromium Profile 隔离路径、三端宿主环境补全及系统代理。
- * @implementation 负责开发态与打包态路径解析、macOS login-shell PATH 补全、Windows Git Bash 注入、Linux GPU 光栅化避坑开关与 AppUserModelId 设置。
- * @updated 2026-12-15T22:30:00+08:00
+ * @implementation 负责开发态与打包态路径解析、macOS login-shell PATH 补全、Windows Git Bash 注入、Linux Wayland/Vulkan 与 GPU 光栅化避坑开关及 AppUserModelId 设置。
+ * @updated 2026-12-15T22:59:00+08:00
  */
 import { app, session } from 'electron';
 import { spawnSync } from 'node:child_process';
@@ -77,6 +77,18 @@ export function hydrateMacOsLoginShellEnv(
   env.PATH = [...new Set(fallback.join(':').split(':').filter(Boolean))].join(':');
 }
 
+function appendDisabledFeatures(features: readonly string[]): void {
+  const existing = app.commandLine
+    .getSwitchValue('disable-features')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const merged = [...new Set([...existing, ...features])];
+  if (merged.length > 0) {
+    app.commandLine.appendSwitch('disable-features', merged.join(','));
+  }
+}
+
 export function configureDesktopRenderingWorkarounds(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
@@ -85,10 +97,24 @@ export function configureDesktopRenderingWorkarounds(
     app.disableHardwareAcceleration();
     return;
   }
+  if (platform !== 'linux') return;
+
+  // On Linux Wayland, Chromium's WaylandSurfaceFactory rejects Vulkan (wayland_surface_factory.cc),
+  // causing startup errors and unstable GPU surface initialization. Explicitly disable Vulkan
+  // features and route WebGPU to OpenGL ES so Wayland stays on the stable ANGLE/OpenGL path.
+  const onWayland =
+    app.commandLine.getSwitchValue('ozone-platform') === 'wayland' || Boolean(env.WAYLAND_DISPLAY);
+  if (onWayland && env.ATELIER_ENABLE_VULKAN !== '1') {
+    appendDisabledFeatures(['Vulkan', 'DefaultANGLEVulkan', 'VulkanFromANGLE']);
+    if (!app.commandLine.hasSwitch('use-webgpu-adapter')) {
+      app.commandLine.appendSwitch('use-webgpu-adapter', 'opengles');
+    }
+  }
+
   // Linux Electron/Chromium GPU tile rasterization frequently drops tiles on scroll containers
   // with sticky layers during view switches; falling back to CPU Skia rasterization keeps GPU
   // compositing intact while eliminating blank-tile artifacts. See docs/electron-pitfalls.md.
-  if (platform === 'linux' && env.ATELIER_ENABLE_GPU_RASTERIZATION !== '1') {
+  if (env.ATELIER_ENABLE_GPU_RASTERIZATION !== '1') {
     app.commandLine.appendSwitch('disable-gpu-rasterization');
   }
 }

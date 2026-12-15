@@ -4,20 +4,27 @@
 
 ---
 
-## 1. Linux Electron 切换视图/进入滚动页时 GPU 瓦片（Tile）局部漏重绘
+## 1. Linux Wayland 启动报 Vulkan 不兼容与 GPU 瓦片局部漏重绘
 
 ### 现象
-- 进入或切换到工作台设置页（`SettingsPage`）等带 `overflow-y: auto` 滚动容器与 `position: sticky` 子层的视图时（无论是否正在播报 TTS），主内容区出现规则的水平/矩形纯色空白块（露出窗口 `backgroundColor` 底色），直接截断左侧导航与右侧表单。
-- 带有 `position: sticky` 的底部栏（如 `.settings-save-bar`）仍正常显示；一旦滚动鼠标滚轮或缩放窗口，空白区域立刻恢复重绘。
+- Linux Wayland 会话下启动 Electron，控制台输出：
+  `ERROR:ui/ozone/platform/wayland/gpu/wayland_surface_factory.cc:249] '--ozone-platform=wayland' is not compatible with Vulkan. Consider switching to '--ozone-platform=x11' or disabling Vulkan`
+- 进入或切换到工作台设置页（`SettingsPage`）等带 `overflow-y: auto` 滚动容器与 `position: sticky` 子层的视图时，主内容区出现规则的水平/矩形纯色空白块（露出窗口 `backgroundColor` 底色），直接截断左侧导航与右侧表单；带 `position: sticky` 的底部栏（`.settings-save-bar`）仍正常显示，滚动鼠标滚轮或缩放窗口后空白区立刻恢复重绘。
 
 ### 根因
-- 并非 DOM 布局或遮罩层问题，而是 **Linux 下 Chromium Viz 合成器与 GPU 瓦片光栅化（Skia GPU Rasterization）的局部漏重绘 / 缓存异常**。
-- 在 Linux 图形栈（X11 / Wayland + Mesa / NVIDIA / Intel 驱动 + ANGLE / Vulkan / GL）上，切换 `React.lazy` 视图、卸载带 `backdrop-filter` 的合成层或首次挂载大面积 `overflow-y: auto` + `position: sticky` 滚动容器时，GPU 瓦片光栅化与脏区（damage rect）追踪容易漏刷部分瓦片；升级 Mesa 驱动后遗留的旧 `GPUCache` 也会放大同类问题。
+- 并非 DOM 布局或遮罩层问题，而是 **Linux Wayland + Vulkan 不兼容叠加 Chromium GPU 瓦片光栅化（Skia GPU Rasterization）异常**。
+- 仓库启动脚本在检测到 `WAYLAND_DISPLAY` 时会传 `--ozone-platform=wayland` 以保证原生缩放与中文 IME，而 Chromium 的 `WaylandSurfaceFactory` 不兼容 Vulkan；同时在 Linux 图形栈（X11 / Wayland + Mesa / NVIDIA / Intel + ANGLE / GL）下，首次挂载大面积 `overflow-y: auto` + `position: sticky` 滚动容器或卸载 `backdrop-filter` 合成层时，GPU 瓦片光栅化与脏区（damage rect）追踪容易漏刷部分瓦片。
 
 ### 解决方案
-1. **Electron 主进程 Linux 默认关闭 GPU 瓦片光栅化**（`desktop/bootstrap/environment.mts` -> `configureDesktopRenderingWorkarounds`）：
-   - 在 `app.whenReady()` 之前对 Linux 默认追加 `app.commandLine.appendSwitch('disable-gpu-rasterization')`：保留 GPU 合成与滚动流畅度，仅将瓦片光栅化回退到稳定的 CPU Skia，几乎无性能感知损耗即可消除大部分空白瓦片。
-   - 如需强制恢复 GPU 光栅化用于排查，可设 `ATELIER_ENABLE_GPU_RASTERIZATION=1`；若个别显卡驱动在 GPU 合成阶段依然异常，可设 `ATELIER_DISABLE_HARDWARE_ACCELERATION=1` 触发 `app.disableHardwareAcceleration()` 兜底。
+1. **Electron 主进程在 Linux Wayland 下显式关闭 Vulkan 并禁用 GPU 瓦片光栅化**（`desktop/bootstrap/environment.mts` -> `configureDesktopRenderingWorkarounds`）：
+   - 在 `app.whenReady()` 之前，检测到 Linux Wayland（`--ozone-platform=wayland` 或 `WAYLAND_DISPLAY`）时：
+     - 合并追加 `--disable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE`（不覆盖已有 `disable-features`）；
+     - 追加 `--use-webgpu-adapter=opengles`，避免 WebGPU 探测 Vulkan 触发 `wayland_surface_factory.cc` 报错，同时保持 ANGLE/OpenGL 硬件合成、视频硬解与 WebGL 可用。
+   - Linux 平台默认追加 `--disable-gpu-rasterization`，仅将 DOM 瓦片光栅化回退到稳定的多线程 CPU Skia，保留 GPU 合成与滚动流畅度。
+   - 预留排查与兜底环境变量：
+     - `ATELIER_ENABLE_VULKAN=1`：允许 Wayland 保持默认 Vulkan 探测（用于排查）；
+     - `ATELIER_ENABLE_GPU_RASTERIZATION=1`：重新开启 GPU 瓦片光栅化（用于对比验证）；
+     - `ATELIER_DISABLE_HARDWARE_ACCELERATION=1`：彻底关闭硬件加速（`app.disableHardwareAcceleration()`）兜底。
 2. **精简高危合成层样式**：
    - 避免在随路由频繁挂载/卸载的常规卡片或控制条上滥用 `backdrop-filter: blur(...)`（如 `.tts-mini-bar` 已改为实色卡片底色 `var(--ui-card)`，见 `frontend/src/features/voice-tts/voice-tts.css`）。
 3. **排障速查**：
