@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
  * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将会话头部、快捷入口和弹窗抽屉委托给独立子模块。
- * @updated 2026-12-13T23:33:00-08:00
+ * @updated 2026-12-14T21:49:00-08:00
  */
 import { channelAssistantProjectId } from '@shared/channels/channels';
 import {
@@ -287,7 +287,6 @@ export default function Workspace() {
     sessionsFailed: ready.isError,
     onRetrySessions: () => void ready.refetch(),
     onSession: nav.openSession,
-    onView: nav.openView,
     onNew: () =>
       project?.available && ready.data?.projects.some(({ id }) => id === project.id)
         ? void nav.openDraft(project.id).catch(showSessionError)
@@ -296,8 +295,6 @@ export default function Workspace() {
       dispatch(actions.setDrawer(undefined));
       setProjectsOpen(true);
     },
-    onSettings: () => nav.openView('settings'),
-    onOpenSwitcher: () => setSwitcherOpen(true),
   };
 
   const pendingPermissions =
@@ -363,6 +360,7 @@ export default function Workspace() {
     project,
     hasSnapshot: Boolean(snapshot),
     showLeft,
+    canToggleLeft: view === 'chat',
     layout,
     drawer,
     activePanel: panel.activePanel,
@@ -384,16 +382,17 @@ export default function Workspace() {
     showGit: () => panel.showGit(project, ready.data?.projects),
     openTerminal: panel.openTerminal,
     openBrowser,
-    focusComposer: () => {
-      void focusComposer();
-    },
+    focusComposer: () => void focusComposer(),
     openShortcutSettings: () => nav.openSettingsSection('shortcuts'),
   });
 
   return (
     <WorkspaceAreaShell
       pathname={pathname}
+      activeView={view}
       lastSessionId={ready.data?.workspaceLastSession}
+      onSelectView={nav.openView}
+      onOpenSearch={() => setSwitcherOpen(true)}
       projects={ready.data?.projects ?? []}
       needsAttentionCount={ready.data?.ticketsNeedsAttentionCount ?? 0}
       defaultModel={ready.data?.config.model ?? ''}
@@ -414,7 +413,7 @@ export default function Workspace() {
         <WorkspacePanels
           layout={layout}
           width={width}
-          showLeft={showLeft}
+          showLeft={showLeft && view === 'chat' && !layout.collapsed}
           showRight={Boolean(panel.activePanel)}
           rightCollapsed={panel.rightCollapsed}
           focusRight={!panel.rightCollapsed && panel.fullWindow}
@@ -422,7 +421,6 @@ export default function Workspace() {
           left={
             <Sidebar
               {...sideProps}
-              collapsed={layout.collapsed}
               onToggleCollapsed={() => changeLayout({ ...layout, collapsed: !layout.collapsed })}
             />
           }
@@ -511,7 +509,15 @@ export default function Workspace() {
                 }}
                 onBack={nav.goBack}
                 onForward={nav.goForward}
-                onOpenNavigation={() => openDrawer('navigation')}
+                onOpenNavigation={view === 'chat' ? () => openDrawer('navigation') : undefined}
+                leftDrawer={
+                  showLeft && view === 'chat'
+                    ? {
+                        open: !layout.collapsed,
+                        onToggle: () => changeLayout({ ...layout, collapsed: !layout.collapsed }),
+                      }
+                    : undefined
+                }
                 sessionActions={
                   view === 'chat' && sessionId
                     ? {

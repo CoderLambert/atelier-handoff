@@ -1,14 +1,20 @@
 /**
- * @file 渲染工作台最左侧的窄图标切换栏（Activity Rail）与双视图静默保活容器。
- * @implementation 提供「项目会话」与「项目工单」同级互斥切换，在切换时通过 inert 静默保活后台视图并展示待介入角标。
- * @updated 2026-12-07T08:02:00-06:00
+ * @file 渲染工作台最左侧的唯一全局一级导航轨（Activity Rail）与双视图静默保活容器。
+ * @implementation 消费 navigation-registry 声明式注册表，承载工作场景、工作台能力、全局搜索与设置入口，切换工单看板时通过 inert 静默保活后台视图并在跨视图跳转或唤起搜索时自动切出保活遮罩。
+ * @updated 2026-12-14T21:46:00-08:00
  */
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { KanbanSquare, MessageSquare } from 'lucide-react';
+import { Search, Settings } from 'lucide-react';
 import type { Project } from '@shared/types';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { useRouter } from '@tanstack/react-router';
+import {
+  getEnabledSidebarNavItems,
+  type PrimaryNavId,
+  type SidebarNavItem,
+} from '../navigation-registry';
+import type { View } from '../store';
 import './activity-rail.css';
 
 import type { Snapshot } from '@/api/types';
@@ -16,18 +22,58 @@ import type { Snapshot } from '@/api/types';
 const TicketsWorkspace = lazy(() => import('@features/tickets'));
 const SessionChat = lazy(() => import('../session/chat'));
 
+const workspaceNavItems = getEnabledSidebarNavItems('workspace');
+const manageNavItems = getEnabledSidebarNavItems('manage');
+
 export type WorkspaceArea = 'sessions' | 'tickets';
 
 export interface ActivityRailProps {
-  active: WorkspaceArea;
+  activeNav: PrimaryNavId;
   needsAttentionCount: number;
-  onSelect: (area: WorkspaceArea) => void;
+  onSelectNav: (id: PrimaryNavId) => void;
+  onOpenSearch: () => void;
+  onOpenSettings: () => void;
 }
 
-export function ActivityRail({ active, needsAttentionCount, onSelect }: ActivityRailProps) {
+export function ActivityRail({
+  activeNav,
+  needsAttentionCount,
+  onSelectNav,
+  onOpenSearch,
+  onOpenSettings,
+}: ActivityRailProps) {
   const { t } = useUiTranslation('tickets');
+  const { t: nav } = useUiTranslation('navigation');
   const attentionLabel =
     needsAttentionCount > 0 ? t('rail.attentionBadge', { count: needsAttentionCount }) : undefined;
+
+  const renderNavItem = (item: SidebarNavItem) => {
+    const Icon = item.Icon;
+    const isActive = activeNav === item.id;
+    const baseLabel = nav(item.labelKey);
+    const isTickets = item.id === 'tickets';
+    const ariaLabel = isTickets && attentionLabel ? `${baseLabel}（${attentionLabel}）` : baseLabel;
+    const title = isTickets && attentionLabel ? `${baseLabel} · ${attentionLabel}` : baseLabel;
+
+    return (
+      <button
+        key={item.id}
+        type="button"
+        className={cn('activity-rail-btn', isActive && 'is-active')}
+        aria-label={ariaLabel}
+        aria-current={isActive ? 'page' : undefined}
+        title={title}
+        onClick={() => onSelectNav(item.id)}
+      >
+        <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+        {isTickets && needsAttentionCount > 0 ? (
+          <span className="activity-rail-badge" aria-hidden="true">
+            {needsAttentionCount > 99 ? '99+' : needsAttentionCount}
+          </span>
+        ) : null}
+      </button>
+    );
+  };
 
   return (
     <aside className="activity-rail" aria-label={t('rail.ariaLabel')}>
@@ -38,46 +84,63 @@ export function ActivityRail({ active, needsAttentionCount, onSelect }: Activity
           <i />
         </span>
       </div>
-      <nav className="activity-rail-nav">
-        <button
-          type="button"
-          className={`activity-rail-btn${active === 'sessions' ? ' is-active' : ''}`}
-          aria-label={t('rail.sessions')}
-          aria-current={active === 'sessions' ? 'page' : undefined}
-          title={t('rail.sessions')}
-          onClick={() => onSelect('sessions')}
+      <nav className="activity-rail-nav" aria-label={nav('sidebar.mainNavigation')}>
+        <div
+          className="activity-rail-group"
+          role="group"
+          aria-label={nav('sidebar.workspaceNavigation')}
         >
-          <MessageSquare size={18} strokeWidth={1.9} />
-        </button>
-        <button
-          type="button"
-          className={`activity-rail-btn${active === 'tickets' ? ' is-active' : ''}`}
-          aria-label={
-            attentionLabel ? `${t('rail.tickets')}（${attentionLabel}）` : t('rail.tickets')
-          }
-          aria-current={active === 'tickets' ? 'page' : undefined}
-          title={attentionLabel ? `${t('rail.tickets')} · ${attentionLabel}` : t('rail.tickets')}
-          onClick={() => onSelect('tickets')}
-        >
-          <KanbanSquare size={18} strokeWidth={1.9} />
-          {needsAttentionCount > 0 ? (
-            <span className="activity-rail-badge" aria-hidden="true">
-              {needsAttentionCount > 99 ? '99+' : needsAttentionCount}
-            </span>
-          ) : null}
-        </button>
+          {workspaceNavItems.map(renderNavItem)}
+        </div>
+        {manageNavItems.length > 0 ? (
+          <>
+            <div className="activity-rail-sep" aria-hidden="true" />
+            <div
+              className="activity-rail-group"
+              role="group"
+              aria-label={nav('sidebar.manageNavigation')}
+            >
+              {manageNavItems.map(renderNavItem)}
+            </div>
+          </>
+        ) : null}
       </nav>
+      <div className="activity-rail-spacer" />
+      <div className="activity-rail-footer">
+        <button
+          type="button"
+          className="activity-rail-btn"
+          aria-label={nav('sidebar.search')}
+          title={nav('sidebar.search')}
+          onClick={onOpenSearch}
+        >
+          <Search size={18} strokeWidth={1.9} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={cn('activity-rail-btn', activeNav === 'settings' && 'is-active')}
+          aria-label={nav('sidebar.settings')}
+          aria-current={activeNav === 'settings' ? 'page' : undefined}
+          title={nav('sidebar.settings')}
+          onClick={onOpenSettings}
+        >
+          <Settings size={18} strokeWidth={1.9} aria-hidden="true" />
+        </button>
+      </div>
     </aside>
   );
 }
 
 export function WorkspaceAreaShell({
   pathname,
+  activeView,
   lastSessionId,
   projects,
   needsAttentionCount,
   defaultModel,
   nativeExecution,
+  onSelectView,
+  onOpenSearch,
   onSentSession,
   onOpenLink,
   onOpenGitWorktrees,
@@ -85,11 +148,14 @@ export function WorkspaceAreaShell({
   children,
 }: {
   pathname: string;
+  activeView: View;
   lastSessionId?: string | null;
   projects: readonly Project[];
   needsAttentionCount: number;
   defaultModel: string;
   nativeExecution: boolean;
+  onSelectView: (view: View) => void;
+  onOpenSearch: () => void;
   onSentSession: (id: string) => Promise<void>;
   onOpenLink?: (url: string, destination: 'internal' | 'external') => Promise<void>;
   onOpenGitWorktrees?: (projectId: string) => void;
@@ -106,23 +172,49 @@ export function WorkspaceAreaShell({
   useEffect(() => {
     if (isTicketsMode) {
       setTicketsMounted(true);
-      if (lastSessionsPathRef.current === '/sessions' && lastSessionId) {
-        lastSessionsPathRef.current = `/sessions/${lastSessionId}`;
-      }
-    } else if (pathname && pathname !== '/') {
+    }
+    if (!isTicketsMode && (pathname.startsWith('/sessions') || pathname.startsWith('/drafts'))) {
       lastSessionsPathRef.current = pathname;
+    } else if (lastSessionsPathRef.current === '/sessions' && lastSessionId) {
+      lastSessionsPathRef.current = `/sessions/${lastSessionId}`;
     }
   }, [isTicketsMode, lastSessionId, pathname]);
 
-  const handleSelectArea = (area: WorkspaceArea) => {
-    if (area === 'tickets') {
+  const navigateToSessions = () => {
+    void router.navigate({
+      to: (lastSessionsPathRef.current || '/sessions') as '/sessions',
+    });
+  };
+
+  const handleSelectNav = (id: PrimaryNavId) => {
+    if (id === 'tickets') {
       if (!isTicketsMode) void router.navigate({ to: '/tickets' });
       return;
     }
-    if (isTicketsMode)
-      void router.navigate({
-        to: (lastSessionsPathRef.current || '/sessions') as '/sessions',
-      });
+    if (id === 'chat') {
+      if (isTicketsMode) {
+        navigateToSessions();
+      } else if (activeView !== 'chat') {
+        if (lastSessionsPathRef.current.startsWith('/drafts')) {
+          navigateToSessions();
+        } else {
+          onSelectView('chat');
+        }
+      }
+      return;
+    }
+    onSelectView(id);
+  };
+
+  const handleOpenSearch = () => {
+    if (isTicketsMode) {
+      navigateToSessions();
+    }
+    onOpenSearch();
+  };
+
+  const handleOpenSettings = () => {
+    onSelectView('settings');
   };
 
   useEffect(() => {
@@ -148,9 +240,11 @@ export function WorkspaceAreaShell({
   return (
     <div className="workspace-root-grid">
       <ActivityRail
-        active={isTicketsMode ? 'tickets' : 'sessions'}
+        activeNav={isTicketsMode ? 'tickets' : activeView}
         needsAttentionCount={needsAttentionCount}
-        onSelect={handleSelectArea}
+        onSelectNav={handleSelectNav}
+        onOpenSearch={handleOpenSearch}
+        onOpenSettings={handleOpenSettings}
       />
       <div className="workspace-area-host">
         <div
@@ -172,9 +266,7 @@ export function WorkspaceAreaShell({
                 onOpenGitWorktrees={
                   onOpenGitWorktrees
                     ? (projectId) => {
-                        void router.navigate({
-                          to: (lastSessionsPathRef.current || '/sessions') as '/sessions',
-                        });
+                        navigateToSessions();
                         onOpenGitWorktrees(projectId);
                       }
                     : undefined

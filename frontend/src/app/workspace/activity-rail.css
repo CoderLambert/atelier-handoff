@@ -1,11 +1,11 @@
 /**
- * @file 定义最左侧工作区切换栏（Activity Rail）与保活容器样式。
- * @implementation 严格复用 --ui-* 主题变量适配全部内置主题，保持 52px 紧凑宽度与 3px 主题左强调条。
- * @updated 2026-12-07T07:22:00-06:00
+ * @file 定义最左侧全局一级导航轨（Activity Rail）与保活容器样式。
+ * @implementation 严格复用 --ui-* 主题变量适配全部内置主题，保持 48px 紧凑宽度、分组分隔线、底部操作组与 3px 主题左强调条。
+ * @updated 2026-12-14T21:46:00-08:00
  */
 .workspace-root-grid {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-columns: 48px minmax(0, 1fr);
   height: 100dvh;
   width: 100%;
   overflow: hidden;
@@ -37,17 +37,17 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 0;
-  gap: 8px;
+  padding: 8px 0 10px;
+  gap: 6px;
   background: var(--ui-sidebar);
   border-right: 1px solid var(--ui-border-subtle);
   z-index: 20;
 }
 
 .activity-rail-brand {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -66,15 +66,34 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
   width: 100%;
+}
+
+.activity-rail-group,
+.activity-rail-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.activity-rail-sep {
+  width: 22px;
+  height: 1px;
+  background: var(--ui-border);
+  margin: 8px 0;
+}
+
+.activity-rail-spacer {
+  flex: 1;
 }
 
 .activity-rail-btn {
   position: relative;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
   background: transparent;
   color: var(--ui-muted-foreground);
@@ -83,9 +102,9 @@
   justify-content: center;
   cursor: pointer;
   transition:
-    background-color 140ms ease,
-    color 140ms ease,
-    border-color 140ms ease;
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
 }
 
 .activity-rail-btn:hover {
@@ -94,17 +113,17 @@
 }
 
 .activity-rail-btn.is-active {
-  background: var(--ui-card);
-  color: var(--ui-primary);
+  background: var(--ui-selected);
+  color: var(--ui-selected-foreground);
   border-color: var(--ui-border-subtle);
 }
 
 .activity-rail-btn.is-active::before {
   content: '';
   position: absolute;
-  left: -8px;
-  top: 8px;
-  bottom: 8px;
+  left: -7px;
+  top: 7px;
+  bottom: 7px;
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--ui-primary);
@@ -112,12 +131,12 @@
 
 .activity-rail-badge {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 17px;
-  height: 17px;
+  top: -3px;
+  right: -3px;
+  min-width: 16px;
+  height: 16px;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--ui-warning);
   color: var(--ui-primary-foreground);
   font-size: var(--text-xs);

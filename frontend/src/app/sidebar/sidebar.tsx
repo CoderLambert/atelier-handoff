@@ -1,13 +1,10 @@
 /**
- * @file 展示工作台导航、项目与会话侧栏。
- * @implementation 采用 agy 风格极简分区骨架：48px 顶部工具栏、主新建按钮、双组导航、列表顶栏（级联视图控制与快速添加项目）、独立置顶区、多模式会话列表与极简底栏。
- * @updated 2026-12-02T05:06:00-06:00
+ * @file 展示对话场景专属的项目与会话二级抽屉。
+ * @implementation 移除与全局 ActivityRail 重复的一级导航和折叠态图标轨，仅聚焦 48px 抽屉顶栏（新建会话/搜索/收起）、列表筛选顶栏、置顶与多模式会话树及底部添加项目入口。
+ * @updated 2026-12-14T21:47:00-08:00
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Plus } from 'lucide-react';
 import { type Project, type RunStatus, type Session } from '@shared/types';
-import { Button } from '@components/ui/button';
-import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import {
   moveSidebarPinnedSession,
@@ -22,9 +19,7 @@ import {
   type DropPosition,
 } from '@features/sidebar';
 import { useActiveRuns } from '@/use-query/runs/use-active-runs';
-import { getEnabledSidebarNavItems } from '../navigation-registry';
-import { sessionSwitchItems } from '../session/switcher-model';
-import { SidebarFooter, SidebarNavSection } from './nav-section';
+import { SidebarFooter } from './nav-section';
 import { SidebarSessionList } from './session-list';
 import type { SessionAction } from './session-menu';
 import type { ActiveSessionDrag } from './session-row';
@@ -32,10 +27,6 @@ import { SidebarToolbar } from './toolbar';
 import { SidebarListHeader } from './view-menu';
 import { actions, useAppDispatch, useWorkspace, type View } from '../store';
 import './sidebar.css';
-
-const workspaceNavItems = getEnabledSidebarNavItems('workspace');
-const manageNavItems = getEnabledSidebarNavItems('manage');
-const collapsedWorkspaceNavItems = workspaceNavItems.filter((item) => item.id !== 'chat');
 
 export function Sidebar({
   project,
@@ -47,14 +38,10 @@ export function Sidebar({
   onRetrySessions,
   onSession,
   onSessionAction,
-  onView,
   onNew,
   onNewProject,
   onNewStandalone,
   onProjects,
-  onSettings,
-  onOpenSwitcher,
-  collapsed = false,
   onToggleCollapsed,
 }: {
   project?: Project;
@@ -66,14 +53,10 @@ export function Sidebar({
   onRetrySessions: () => void;
   onSession: (id: string) => void;
   onSessionAction?: (type: SessionAction, session: Session) => void;
-  onView: (view: View) => void;
   onNew: () => void;
   onNewProject?: (id: string) => void;
   onNewStandalone?: () => void;
   onProjects: () => void;
-  onSettings: () => void;
-  onOpenSwitcher?: () => void;
-  collapsed?: boolean;
   onToggleCollapsed?: () => void;
 }) {
   const { t, locale } = useUiTranslation('navigation');
@@ -99,13 +82,10 @@ export function Sidebar({
   const searchInput = useRef<HTMLInputElement>(null);
   const searchTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (collapsed) {
-      setSearchOpen(false);
-      setSearch('');
-    } else if (searchOpen) {
+    if (searchOpen) {
       searchInput.current?.focus();
     }
-  }, [collapsed, searchOpen]);
+  }, [searchOpen]);
   const closeSearch = useCallback(() => {
     setSearch('');
     setSearchOpen(false);
@@ -145,16 +125,6 @@ export function Sidebar({
   );
   const activeSessionIds = useMemo(() => new Set(bySession.keys()), [bySession]);
   const now = useMemo(() => new Date(), [sessions, activity]);
-
-  const recentSessions = useMemo(
-    () =>
-      collapsed
-        ? sessionSwitchItems(sessions ?? [], knownProjects, '').filter(
-            (item) => item.session.status !== 'archived',
-          )
-        : [],
-    [collapsed, sessions, knownProjects],
-  );
 
   const handleMarkAllRead = useCallback(() => {
     dispatch(actions.acknowledgeAllRunOutcomes());
@@ -270,117 +240,71 @@ export function Sidebar({
   return (
     <nav
       ref={setMenuBoundary}
-      className={cn('sidebar atelier-sidebar', collapsed && 'sidebar-collapsed')}
+      className="sidebar atelier-sidebar"
       aria-label={t('sidebar.navigation')}
-      data-collapsed={collapsed}
     >
       <SidebarToolbar
-        collapsed={collapsed}
-        view={view}
         searchOpen={searchOpen}
         search={search}
         searchInput={searchInput}
         searchTrigger={searchTrigger}
-        recentSessions={recentSessions}
-        selected={selected}
-        bySession={bySession}
-        unseenOutcomes={unseenOutcomes}
-        runStatus={runStatus}
         onSearchChange={setSearch}
         onOpenSearch={() => setSearchOpen(true)}
         onCloseSearch={closeSearch}
-        onView={onView}
-        onSession={onSession}
         onNew={onNew}
-        onOpenSwitcher={onOpenSwitcher}
         onToggleCollapsed={onToggleCollapsed}
       />
-
-      {!collapsed ? (
-        <div className="sidebar-primary-actions">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="sidebar-new-session"
-            onClick={onNew}
-            aria-label={t('sidebar.newSession')}
-          >
-            <Plus aria-hidden="true" />
-            <span>{t('sidebar.newSession')}</span>
-          </Button>
-        </div>
-      ) : null}
-
-      <SidebarNavSection
-        workspaceItems={collapsed ? collapsedWorkspaceNavItems : workspaceNavItems}
-        manageItems={manageNavItems}
-        view={view}
-        collapsed={collapsed}
-        onView={onView}
+      <SidebarListHeader
+        prefs={prefs}
+        hasUnseenOutcomes={hasUnseenOutcomes}
+        onMarkAllRead={handleMarkAllRead}
+        onAddProject={onProjects}
       />
-
-      {!collapsed ? (
-        <>
-          <SidebarListHeader
-            prefs={prefs}
-            hasUnseenOutcomes={hasUnseenOutcomes}
-            onMarkAllRead={handleMarkAllRead}
-            onAddProject={onProjects}
-          />
-          <SidebarSessionList
-            prefs={prefs}
-            project={project}
-            knownProjects={knownProjects}
-            sessions={sessions}
-            sessionsFailed={sessionsFailed}
-            selected={selected}
-            filter={filter}
-            treeId={treeId}
-            numberFormat={numberFormat}
-            bySession={bySession}
-            activeSessionIds={activeSessionIds}
-            unseenOutcomes={unseenOutcomes}
-            expandedLists={expandedLists}
-            closedBranches={closedBranches}
-            closedProjects={closedProjects}
-            runStatus={runStatus}
-            menuBoundary={menuBoundary}
-            now={now}
-            activeProjectDragId={activeProjectDragId}
-            activeSessionDrag={activeSessionDrag}
-            dragClearSeq={dragClearSeq}
-            onRetrySessions={onRetrySessions}
-            onProjects={onProjects}
-            onNew={onNew}
-            onNewProject={onNewProject}
-            onNewStandalone={onNewStandalone}
-            onSession={onSession}
-            onSessionAction={onSessionAction}
-            onToggleBranch={handleToggleBranch}
-            onToggleProject={handleToggleProject}
-            onToggleListExpanded={handleToggleListExpanded}
-            onProjectDragStart={setActiveProjectDragId}
-            onSessionDragStart={setActiveSessionDrag}
-            onDragEndAll={handleDragEndAll}
-            onReorderProject={handleReorderProject}
-            onReorderPinned={handleReorderPinned}
-            onMovePinned={handleMovePinned}
-            onReorderSession={handleReorderSession}
-            onPinSession={handlePinSession}
-            onUnpinSession={handleUnpinSession}
-            onMoveSession={handleMoveSession}
-            onResetGroupOrder={handleResetGroupOrder}
-          />
-        </>
-      ) : null}
-
-      <SidebarFooter
-        view={view}
-        collapsed={collapsed}
+      <SidebarSessionList
+        prefs={prefs}
+        project={project}
+        knownProjects={knownProjects}
+        sessions={sessions}
+        sessionsFailed={sessionsFailed}
+        selected={selected}
+        filter={filter}
+        treeId={treeId}
+        numberFormat={numberFormat}
+        bySession={bySession}
+        activeSessionIds={activeSessionIds}
+        unseenOutcomes={unseenOutcomes}
+        expandedLists={expandedLists}
+        closedBranches={closedBranches}
+        closedProjects={closedProjects}
+        runStatus={runStatus}
+        menuBoundary={menuBoundary}
+        now={now}
+        activeProjectDragId={activeProjectDragId}
+        activeSessionDrag={activeSessionDrag}
+        dragClearSeq={dragClearSeq}
+        onRetrySessions={onRetrySessions}
         onProjects={onProjects}
-        onSettings={onSettings}
+        onNew={onNew}
+        onNewProject={onNewProject}
+        onNewStandalone={onNewStandalone}
+        onSession={onSession}
+        onSessionAction={onSessionAction}
+        onToggleBranch={handleToggleBranch}
+        onToggleProject={handleToggleProject}
+        onToggleListExpanded={handleToggleListExpanded}
+        onProjectDragStart={setActiveProjectDragId}
+        onSessionDragStart={setActiveSessionDrag}
+        onDragEndAll={handleDragEndAll}
+        onReorderProject={handleReorderProject}
+        onReorderPinned={handleReorderPinned}
+        onMovePinned={handleMovePinned}
+        onReorderSession={handleReorderSession}
+        onPinSession={handlePinSession}
+        onUnpinSession={handleUnpinSession}
+        onMoveSession={handleMoveSession}
+        onResetGroupOrder={handleResetGroupOrder}
       />
+      <SidebarFooter onProjects={onProjects} />
     </nav>
   );
 }

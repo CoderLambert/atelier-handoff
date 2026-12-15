@@ -1,7 +1,7 @@
 /**
  * @file 管理工作区分栏和右侧面板尺寸。
- * @implementation 限制分隔条拖动范围并保留分栏宽度；右栏折叠时用 Activity 保留状态、暂停副作用，按分栏容器实际宽度计算像素，布局变化通知原生网页更新坐标。
- * @updated 2026-11-28T18:03:06+08:00
+ * @implementation 限制分隔条拖动范围并保留分栏宽度；左侧会话抽屉收起或非对话视图时归零卸载，右栏折叠时用 Activity 保留状态、暂停副作用，布局变化通知原生网页更新坐标。
+ * @updated 2026-12-14T21:48:00-08:00
  */
 import {
   Activity,
@@ -14,7 +14,6 @@ import {
 import { Group, Panel, Separator, useGroupRef } from 'react-resizable-panels';
 import { useUiTranslation } from '@/i18n';
 import {
-  collapsedNavigationWidth,
   maxInspectorWidth,
   maxNavigationWidth,
   minInspectorWidth,
@@ -76,8 +75,7 @@ export function WorkspacePanels({
   const usable = (groupWidth ?? width) - (Number(showLeft) + Number(dockedRight)) * separatorWidth;
   const centerMin = width < 768 ? 0 : centerMinimum;
   const rightMin = dockedRight ? minInspectorWidth : 0;
-  const savedLeft = layout.collapsed ? collapsedNavigationWidth : layout.recent.left;
-  const leftWidth = showLeft ? Math.min(savedLeft, usable - centerMin - rightMin) : 0;
+  const leftWidth = showLeft ? Math.min(layout.recent.left, usable - centerMin - rightMin) : 0;
   const rightSpace = usable - centerMin - leftWidth;
   // Clamp the divider so it cannot resize navigation through the center.
   const rightMax = dockedRight ? Math.min(maxInspectorWidth, rightSpace) : 0;
@@ -125,9 +123,7 @@ export function WorkspacePanels({
         const leftPixels =
           navigation !== undefined && Math.abs(navigation - leftWidth) < 1 ? undefined : navigation;
         const collapsed =
-          leftPixels === undefined
-            ? layout.collapsed
-            : Math.round(leftPixels) === collapsedNavigationWidth;
+          leftPixels === undefined ? layout.collapsed : Math.round(leftPixels) === 0;
         const leftSize = collapsed ? undefined : leftPixels;
         const rightSize = pixels(sizes.inspector);
         const recent = {
@@ -154,8 +150,8 @@ export function WorkspacePanels({
           inert={focusRight}
           className="workspace-pane"
           collapsible
-          collapsedSize={collapsedNavigationWidth}
-          defaultSize={layout.collapsed ? collapsedNavigationWidth : layout.recent.left}
+          collapsedSize={0}
+          defaultSize={layout.recent.left}
           minSize={minNavigationWidth}
           maxSize={maxNavigationWidth}
           groupResizeBehavior="preserve-pixel-size"

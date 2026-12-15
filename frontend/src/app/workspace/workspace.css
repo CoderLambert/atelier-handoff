@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台结构、导航工具栏与面板。
  * @implementation 管理分隔条、工具栏、响应式布局及右侧工具的全屏定位和共享按钮区。
- * @updated 2026-11-27T02:41:56+08:00
+ * @updated 2026-12-14T21:49:00-08:00
  */
 @layer components {
   .react-workspace .main {
@@ -214,6 +214,15 @@
   font: inherit;
   color: var(--ui-foreground);
   font-weight: 600;
+}
+
+.topbar .topbar-drawer-toggle {
+  color: var(--ui-muted-foreground);
+}
+
+.topbar .topbar-drawer-toggle[data-active='true'] {
+  background: var(--ui-selected);
+  color: var(--ui-primary);
 }
 
 .topbar .workspace-project-trigger {

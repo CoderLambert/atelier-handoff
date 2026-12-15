@@ -1,7 +1,7 @@
 /**
  * @file 展示工作区路径、连接状态和常用操作。
- * @implementation 消费工作区传入的项目选择、会话导航及面板动作，提供工作空间管理、浏览器、终端和 Git 入口，并反馈选中、禁用和连接状态。
- * @updated 2026-11-30T15:20:00+08:00
+ * @implementation 消费工作区传入的项目选择、左侧会话抽屉开关、会话导航及面板动作，提供工作空间管理、浏览器、终端和 Git 入口，并反馈选中、禁用和连接状态。
+ * @updated 2026-12-14T21:48:00-08:00
  */
 import { useId, type ReactNode, type Ref } from 'react';
 import {
@@ -12,6 +12,7 @@ import {
   GitBranch,
   Globe,
   Menu,
+  PanelLeft,
   TerminalSquare,
 } from 'lucide-react';
 import type { Project } from '@shared/types';
@@ -41,7 +42,11 @@ interface WorkspaceToolbarProps {
   canGoBack: boolean;
   onBack: () => void;
   onForward: () => void;
-  onOpenNavigation: () => void;
+  onOpenNavigation?: () => void;
+  leftDrawer?: {
+    open: boolean;
+    onToggle: () => void;
+  };
   gitAction?: {
     open: boolean;
     busy: boolean;
@@ -73,6 +78,7 @@ export function WorkspaceToolbar({
   onBack,
   onForward,
   onOpenNavigation,
+  leftDrawer,
   gitAction,
   sessionActions,
 }: WorkspaceToolbarProps) {
@@ -84,16 +90,31 @@ export function WorkspaceToolbar({
   return (
     <header className="topbar">
       <div className="breadcrumbs">
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className="react-chrome-action navigation"
-          aria-label={t('navigation.open')}
-          title={t('navigation.open')}
-          onClick={onOpenNavigation}
-        >
-          <Menu aria-hidden="true" />
-        </Button>
+        {leftDrawer ? (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="topbar-drawer-toggle"
+            data-active={leftDrawer.open || undefined}
+            aria-label={navigation(leftDrawer.open ? 'sidebar.collapse' : 'sidebar.expand')}
+            aria-pressed={leftDrawer.open}
+            title={navigation(leftDrawer.open ? 'sidebar.collapse' : 'sidebar.expand')}
+            onClick={leftDrawer.onToggle}
+          >
+            <PanelLeft aria-hidden="true" />
+          </Button>
+        ) : onOpenNavigation ? (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="react-chrome-action navigation"
+            aria-label={t('navigation.open')}
+            title={t('navigation.open')}
+            onClick={onOpenNavigation}
+          >
+            <Menu aria-hidden="true" />
+          </Button>
+        ) : null}
         <Button
           variant="ghost"
           size="sm"

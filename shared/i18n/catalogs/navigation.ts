@@ -1,11 +1,12 @@
 /**
  * @file 定义侧栏、项目选择和会话导航文案。
  * @implementation 以成对词条维护简体中文与英文的状态、标题、置顶区、级联视图控制菜单和辅助名称。
- * @updated 2026-12-02T05:05:00-06:00
+ * @updated 2026-12-14T21:47:00-08:00
  */
 export const navigation = {
   'brand.name': ['atelier', 'atelier'],
   'links.chat': ['对话', 'Chat'],
+  'links.tickets': ['项目工单', 'Tickets'],
   'links.extensions': ['扩展', 'Extensions'],
   'links.agents': ['智能体', 'Agents'],
   'links.schedules': ['自动化任务', 'Schedules'],

@@ -1,7 +1,7 @@
 /**
- * @file 验证侧栏导航注册表的双分组筛选与启用开关行为。
- * @implementation 确保默认注册表按 workspace（工作场景）与 manage（工作台能力）正确分组，并过滤禁用项。
- * @updated 2026-12-02T03:42:00-06:00
+ * @file 验证全局一级导航注册表的双分组筛选与启用开关行为。
+ * @implementation 确保默认注册表按 workspace（工作场景）与 manage（工作台能力）正确分组，包含工单入口并过滤禁用项。
+ * @updated 2026-12-14T21:46:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -12,10 +12,10 @@ import {
   type SidebarNavItem,
 } from './navigation-registry';
 
-test('default sidebar navigation registry separates workspace scenes and manage tools', () => {
+test('default navigation registry separates workspace scenes and manage tools', () => {
   assert.deepEqual(
     getEnabledSidebarNavItems('workspace').map((item) => item.id),
-    ['chat'],
+    ['chat', 'tickets'],
   );
   assert.deepEqual(
     getEnabledSidebarNavItems('manage').map((item) => item.id),
@@ -37,6 +37,6 @@ test('getEnabledSidebarNavItems filters out disabled entries across sections', (
   ];
   assert.deepEqual(
     getEnabledSidebarNavItems('workspace', custom).map((item) => item.id),
-    ['chat'],
+    ['chat', 'tickets'],
   );
 });
