@@ -4,10 +4,13 @@
  * @updated 2026-11-26T23:20:03+08:00
  */
 import type { BashControl } from '#shared/run/bash-execution.js';
+import type { RunPermissionModeInput } from '#shared/run/permission-tier.js';
 import { AppError, activeStatuses, type Run } from '#shared/types.js';
 import type { Runner } from '#server/infra/agent/agent.js';
 import type { Store } from '#server/store.js';
 import type { StartRun } from './create-run.js';
+import type { MessageQueue } from './message-queue.js';
+import { changeRunPermissionMode, type PermissionModeStore } from './permissions/mode.js';
 
 export function createRunControls({
   store,
@@ -15,17 +18,22 @@ export function createRunControls({
   nativeExecution,
   desktopPlan,
   createRun,
+  messageQueue,
 }: {
-  store: Pick<Store, 'get' | 'sessionSnapshots'>;
+  store: PermissionModeStore & Pick<Store, 'sessionSnapshots'>;
   runner: Pick<Runner, 'stop' | 'controlBash' | 'stopSubagent'>;
   nativeExecution: boolean;
   desktopPlan: boolean;
   createRun: StartRun;
+  messageQueue: Pick<MessageQueue, 'updatePendingApprovalMode'>;
 }) {
   return {
     stop(run: Run) {
       if (activeStatuses.includes(run.status)) runner.stop(run.id);
       return store.get('runs', run.id);
+    },
+    changePermissionMode(run: Run, input: RunPermissionModeInput) {
+      return changeRunPermissionMode({ store, messageQueue }, run.id, input);
     },
     async controlBash(run: Run, toolId: string, action: BashControl['action']) {
       const tool = store.get('tools', toolId);

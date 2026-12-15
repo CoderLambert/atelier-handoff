@@ -87,40 +87,42 @@ export class PermissionService {
       expiresAt: new Date(Date.now() + this.ttlMs).toISOString(),
       reason: operation.reason,
     };
-    const autoAllowed =
+    const canAutoAllow = (target: Run) =>
       !operation.requireManual &&
-      current.mode === 'edit' &&
-      !current.retryOf &&
-      (current.approvalMode === 'automatic' ||
-        (current.approvalMode === 'auto_edits' &&
+      target.mode === 'edit' &&
+      !target.retryOf &&
+      (target.approvalMode === 'automatic' ||
+        (target.approvalMode === 'auto_edits' &&
           (operation.kind === 'write' || operation.kind === 'edit')));
-    if (autoAllowed) {
+    if (canAutoAllow(current)) {
       const staleReason = permission.path ? await fileBaselineIssue(permission, root) : undefined;
       signal.throwIfAborted();
       const latest = this.store.get('runs', run.id);
       if (!activeStatuses.includes(latest.status) || latest.status === 'stopping')
         throw new AppError('RUN_STOPPED', '运行已停止。', 409);
-      const resolved = this.store.transaction(() => {
-        const saved = this.store.put('permissions', {
-          ...permission,
-          decisionSource: 'automatic',
-          status: staleReason ? 'denied' : 'allowed',
-          resolutionReason:
-            staleReason ??
-            (current.approvalMode === 'auto_edits'
-              ? '本轮已开启自动改代码（命令与删除仍需审批）。'
-              : '本轮已开启全工具自动化。'),
+      if (canAutoAllow(latest)) {
+        const resolved = this.store.transaction(() => {
+          const saved = this.store.put('permissions', {
+            ...permission,
+            decisionSource: 'automatic',
+            status: staleReason ? 'denied' : 'allowed',
+            resolutionReason:
+              staleReason ??
+              (latest.approvalMode === 'auto_edits'
+                ? '本轮已开启自动改代码（命令与删除仍需审批）。'
+                : '本轮已开启全工具自动化。'),
+          });
+          this.store.update('tools', operation.toolCallId, { permissionId: saved.id });
+          return saved;
         });
-        this.store.update('tools', operation.toolCallId, { permissionId: saved.id });
-        return saved;
-      });
-      this.store.event(run.id, run.sessionId, 'permission.resolved', {
-        permissionId: resolved.id,
-        status: resolved.status,
-        decisionSource: 'automatic',
-      });
-      if (staleReason) throw new AppError('OPERATION_CHANGED', staleReason, 409);
-      return resolved;
+        this.store.event(run.id, run.sessionId, 'permission.resolved', {
+          permissionId: resolved.id,
+          status: resolved.status,
+          decisionSource: 'automatic',
+        });
+        if (staleReason) throw new AppError('OPERATION_CHANGED', staleReason, 409);
+        return resolved;
+      }
     }
     this.store.put('permissions', permission);
     this.store.update('tools', operation.toolCallId, {

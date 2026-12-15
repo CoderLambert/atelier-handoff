@@ -18,4 +18,5 @@ export const runKeys = {
   stopSubagent: (id: string) => ['runs', id, 'subagents', 'stop'] as const,
   bash: (id: string) => ['runs', id, 'tools', 'bash'] as const,
   retry: (id: string) => ['runs', id, 'retry'] as const,
+  permissionMode: (id: string) => ['runs', id, 'permission-mode'] as const,
 };

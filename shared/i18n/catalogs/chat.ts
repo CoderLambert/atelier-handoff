@@ -415,6 +415,16 @@ export const chat = {
     'Enter {{action}} · Shift + Enter 换行{{insertHelp}}',
     'Enter to {{action}} · Shift + Enter for a new line{{insertHelp}}',
   ],
+  'composer.modeLive': ['立即生效', 'Applies immediately'],
+  'composer.modeNextRun': ['下一轮生效', 'Applies next turn'],
+  'composer.modePendingUnaffected': [
+    '本轮策略已更新；此前挂起的审批仍需手动处理。',
+    'Run policy updated; previously pending approvals still require manual action.',
+  ],
+  'composer.modeSwitchFailed': [
+    '切换运行权限失败，已恢复原档位。',
+    'Failed to switch run permission mode; reverted to previous mode.',
+  ],
   'composer.nativeHelp': [
     '按当前用户权限执行本机命令，可读写项目以外的本机文件。运行模式随当前会话保存。',
     'Runs local commands with your permissions and can read or write files outside the project. The run mode is saved for this session.',

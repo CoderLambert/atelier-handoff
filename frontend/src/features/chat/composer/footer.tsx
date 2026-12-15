@@ -26,6 +26,7 @@ export function ComposerFooter({
   hasUnsupportedImageAttachment,
   quoteTooLong,
   voiceError,
+  modeNotice,
   errorText,
   archived,
   projectUnavailable,
@@ -48,6 +49,7 @@ export function ComposerFooter({
   hasUnsupportedImageAttachment: boolean;
   quoteTooLong: boolean;
   voiceError?: string;
+  modeNotice?: string;
   errorText?: string;
   archived: boolean;
   projectUnavailable: boolean;
@@ -87,6 +89,11 @@ export function ComposerFooter({
         queueing={queueing}
         insertRunId={insertRunId}
       />
+      {modeNotice ? (
+        <p className="mt-1 px-1 text-xs text-muted-foreground" role="status">
+          {modeNotice}
+        </p>
+      ) : null}
       <p id={scopedId('chat-composer-error')} className="chat-composer-error" role="alert">
         {message}
       </p>

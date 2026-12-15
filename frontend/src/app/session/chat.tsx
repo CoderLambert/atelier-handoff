@@ -4,7 +4,7 @@
  * @updated 2026-12-14T23:06:00-08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { channelAssistantProjectId } from '@shared/channels/channels';
 import type { SideChatMode } from '@shared/sessions/side-chat';
 import type { Draft, ReasoningEffort } from '@shared/types';
@@ -16,10 +16,19 @@ import {
 import { shallowEqual } from 'react-redux';
 import type { Snapshot } from '@/api/types';
 import Chat, { type ChatProps } from '@features/chat';
-import { hasComposerInstruction, isNativeAvailable } from '@features/chat';
-import { withComposerMode, type ComposerMode } from '@features/chat';
+import {
+  canLiveSwitchRunPermissionMode,
+  findActiveRun,
+  hasComposerInstruction,
+  isLiveApprovalMode,
+  isNativeAvailable,
+  parseSearchChargeLimit,
+  withComposerMode,
+  type ComposerMode,
+} from '@features/chat';
 import { commandError } from '@features/chat';
 import { targetPlanMode } from '@features/chat';
+import { useChangeRunPermissionMode } from '@/use-query/runs/use-change-run-permission-mode';
 import { useRetryRun } from '@/use-query/runs/use-retry-run';
 import { useStopRun } from '@/use-query/runs/use-stop-run';
 import { useForkSession } from '@/use-query/sessions/use-fork-session';
@@ -135,6 +144,8 @@ export default function SessionChat({
   const { mutateAsync: insertQueuedMessage } = useInsertQueuedMessage(id);
   const { mutateAsync: stopRunAsync } = useStopRun();
   const { mutateAsync: retryRunAsync } = useRetryRun();
+  const { mutateAsync: changeRunPermissionModeAsync } = useChangeRunPermissionMode();
+  const [modeNotice, setModeNotice] = useState<string>();
   const forkSession = useForkSession();
   const { mutateAsync: forkSessionAsync } = forkSession;
   const retryKeys = useRef(new Map<string, string>());
@@ -226,6 +237,12 @@ export default function SessionChat({
     [changeDraft, id],
   );
 
+  const activeRun = findActiveRun(snapshot.runs);
+  const activeRunId = activeRun?.id;
+  useEffect(() => {
+    if (!activeRunId) setModeNotice(undefined);
+  }, [activeRunId, id]);
+
   const changeMode = useCallback(
     (mode: ComposerMode) => {
       if (store.getState().workspace.submitting[id]) return;
@@ -233,10 +250,64 @@ export default function SessionChat({
       if (workspaceFree) return;
       if (sideChatMode && mode !== 'readonly' && mode !== 'edit') return;
       if (mode === 'native' && !nativeAvailable) return;
+
+      const previousDraft = readDraft(id, serverDraft);
+      const previousSearchChargeLimit = store.getState().workspace.searchChargeLimits[id];
+      const liveSwitchable = canLiveSwitchRunPermissionMode(activeRun, id, sideChatMode);
+
+      if (liveSwitchable && activeRun && isLiveApprovalMode(mode)) {
+        let maxSearchChargeFen: number | undefined;
+        if (mode === 'automatic') {
+          try {
+            maxSearchChargeFen = parseSearchChargeLimit(previousSearchChargeLimit ?? '0');
+          } catch (error) {
+            onError(translateError(error, t('composer.modeSwitchFailed')));
+            return;
+          }
+        }
+        if (mode !== 'automatic') store.dispatch(actions.setSearchChargeLimit({ id }));
+        updateDraft(id, (previous) => withComposerMode(previous, mode), serverDraft, true);
+        const approvalMode =
+          mode === 'automatic' ? 'automatic' : mode === 'auto_edits' ? 'auto_edits' : null;
+        void changeRunPermissionModeAsync({
+          runId: activeRun.id,
+          approvalMode,
+          ...(maxSearchChargeFen !== undefined ? { maxSearchChargeFen } : {}),
+        })
+          .then(() => {
+            const hasPendingApproval = snapshot.permissions.some(
+              (permission) => permission.runId === activeRun.id && permission.status === 'pending',
+            );
+            setModeNotice(
+              hasPendingApproval ? t('composer.modePendingUnaffected') : t('composer.modeLive'),
+            );
+          })
+          .catch((error: unknown) => {
+            updateDraft(id, () => previousDraft, serverDraft, true);
+            store.dispatch(actions.setSearchChargeLimit({ id, value: previousSearchChargeLimit }));
+            setModeNotice(undefined);
+            onError(translateError(error, t('composer.modeSwitchFailed')));
+          });
+        return;
+      }
+
       if (mode !== 'automatic') store.dispatch(actions.setSearchChargeLimit({ id }));
       updateDraft(id, (previous) => withComposerMode(previous, mode), serverDraft, true);
+      setModeNotice(activeRun ? t('composer.modeNextRun') : undefined);
     },
-    [id, nativeAvailable, readonlyProfile, serverDraft, sideChatMode, workspaceFree],
+    [
+      activeRun,
+      changeRunPermissionModeAsync,
+      id,
+      nativeAvailable,
+      onError,
+      readonlyProfile,
+      serverDraft,
+      sideChatMode,
+      snapshot.permissions,
+      t,
+      workspaceFree,
+    ],
   );
 
   const desktopCommands = Boolean(
@@ -436,6 +507,7 @@ export default function SessionChat({
       onModelChange={handleModelChange}
       onEffortChange={handleEffortChange}
       onModeChange={changeMode}
+      modeNotice={modeNotice}
       onDraftChange={changeDraft}
       onSend={send}
       onStop={handleStop}

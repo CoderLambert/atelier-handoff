@@ -49,6 +49,7 @@ export interface ChatProps {
   onModelChange: (model?: string) => void;
   onEffortChange: (effort?: ReasoningEffort) => void;
   onModeChange: (mode: ComposerMode) => void;
+  modeNotice?: string;
   onDraftChange: DraftChange;
   onSend: (insertIntoRunId?: string) => Promise<void>;
   onStop: (runId: string) => void;
@@ -404,6 +405,7 @@ function SessionChat(props: ChatProps) {
         onSend={handleSend}
         onStop={props.onStop}
         stopPendingRunId={stopPendingRunId}
+        modeNotice={props.modeNotice}
         submitting={submitting}
       />
       {rewind ? (

@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { AppError, now, type QueuedSessionMessage } from '#shared/types.js';
+import { AppError, now, type ApprovalMode, type QueuedSessionMessage } from '#shared/types.js';
 import type { Store } from '#server/store.js';
 
 type PendingMessageRow = NonNullable<
@@ -211,6 +211,48 @@ export class MessageQueue {
       } catch {
         return false;
       }
+    });
+  }
+
+  updatePendingApprovalMode(
+    sessionId: string,
+    approvalMode: ApprovalMode | null,
+    maxSearchChargeFen?: number,
+  ): number {
+    return this.queue.updatePendingPayloads(sessionId, (row) => {
+      let parsed: Record<string, unknown>;
+      try {
+        const value: unknown = JSON.parse(row.data);
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+        parsed = { ...(value as Record<string, unknown>) };
+      } catch {
+        return undefined;
+      }
+      const rawIntent = parsed.intent;
+      if (!rawIntent || typeof rawIntent !== 'object' || Array.isArray(rawIntent)) return undefined;
+      const intent = rawIntent as Record<string, unknown>;
+      if (intent.channelRoute !== undefined || intent.scheduleDispatch !== undefined)
+        return undefined;
+      if (intent.executor === 'native-v1') return undefined;
+      const rawRequest = intent.request;
+      if (!rawRequest || typeof rawRequest !== 'object' || Array.isArray(rawRequest))
+        return undefined;
+      const request = rawRequest as Record<string, unknown>;
+      if (request.mode !== 'edit' || request.purpose !== undefined) return undefined;
+
+      const nextRequest: Record<string, unknown> = { ...request };
+      delete nextRequest.permissionTier;
+      if (approvalMode === null) delete nextRequest.approvalMode;
+      else nextRequest.approvalMode = approvalMode;
+
+      if (approvalMode === 'automatic' && maxSearchChargeFen !== undefined)
+        nextRequest.maxSearchChargeFen = maxSearchChargeFen;
+      else delete nextRequest.maxSearchChargeFen;
+
+      return JSON.stringify({
+        ...parsed,
+        intent: { ...intent, request: nextRequest },
+      });
     });
   }
 }

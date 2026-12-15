@@ -183,6 +183,7 @@ export async function createApp(options: CreateAppOptions) {
     nativeExecution,
     createRun,
     desktopPlan: desktopPaired && platformCaps.os !== 'other',
+    messageQueue,
   });
   const projects = createProjectService(store);
   const projectRoutes = createProjectRoutes({

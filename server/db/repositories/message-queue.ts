@@ -206,5 +206,27 @@ export function messageQueueRepository(db: BetterSQLite3Database) {
         .all()
         .map((row) => row.data);
     },
+    updatePendingPayloads(
+      sessionId: string,
+      transform: (row: PendingMessageRow) => string | undefined,
+    ): number {
+      const rows = db
+        .select()
+        .from(table)
+        .where(and(eq(table.sessionId, sessionId), eq(table.withdrawn, 0), isNull(table.delivery)))
+        .orderBy(...queueOrder)
+        .all();
+      let updated = 0;
+      for (const row of rows) {
+        const nextData = transform(row);
+        if (nextData === undefined || nextData === row.data) continue;
+        updated += db
+          .update(table)
+          .set({ data: nextData })
+          .where(and(eq(table.seq, row.seq), eq(table.withdrawn, 0), isNull(table.delivery)))
+          .run().changes;
+      }
+      return updated;
+    },
   };
 }

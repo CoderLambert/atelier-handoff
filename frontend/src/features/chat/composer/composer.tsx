@@ -29,7 +29,7 @@ import { selectContextUsage } from '../context/usage-model';
 import { ContextUsagePopover } from '../context/usage-popover';
 import { ComposerModeSelector } from '../mode-selector';
 import { ModelPicker } from '../model-picker/model-picker';
-import type { ComposerMode } from '../run/mode';
+import { canLiveSwitchRunPermissionMode, type ComposerMode } from '../run/mode';
 import { TaskPlan } from '../plan/task-plan';
 import { useComposerKeymap } from '../use-composer-keymap';
 import { useComposerAttachments, type DraftChange } from '../hooks/use-composer-attachments';
@@ -67,6 +67,7 @@ export function Composer({
   onSend,
   onStop,
   stopPendingRunId,
+  modeNotice,
   submitting,
 }: {
   snapshot: Snapshot;
@@ -91,6 +92,7 @@ export function Composer({
   onSend: (insertIntoRunId?: string) => Promise<void>;
   onStop: (runId: string) => void;
   stopPendingRunId?: string;
+  modeNotice?: string;
   submitting: boolean;
 }) {
   const { t } = useUiTranslation('chat');
@@ -621,6 +623,7 @@ export function Composer({
                   controlledOnly={Boolean(sideChatMode)}
                   editUnavailable={readonlySideChat}
                   advisoryLocked={advisorSlot.advisoryLocked}
+                  liveSwitchable={canLiveSwitchRunPermissionMode(run, sessionId, sideChatMode)}
                   helpId={scopedId('composer-mode-help')}
                   disabled={archived || submitting || planningNext}
                   onModeChange={onModeChange}
@@ -697,6 +700,7 @@ export function Composer({
         hasUnsupportedImageAttachment={hasUnsupportedImageAttachment}
         quoteTooLong={quoteTooLong}
         voiceError={voiceError}
+        modeNotice={modeNotice}
         errorText={errorText}
         archived={archived}
         projectUnavailable={!snapshot.workspace && !directoryAvailable}

@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { bashControlSchema } from '#shared/run/bash-execution.js';
+import { runPermissionModeInputSchema } from '#shared/run/permission-tier.js';
 import { AppError, activeStatuses } from '#shared/types.js';
 import { buildRunDiagnostics } from '#server/diagnostics.js';
 import type { RunControls } from '#server/modules/runs/index.js';
@@ -83,6 +84,10 @@ export function createRunRoutes(
       const subagentId = z.string().min(1).max(200).parse(parts[4]);
       await controls.stopSubagent(run, subagentId);
       return json(res, { ok: true });
+    }
+    if (parts.length === 4 && parts[3] === 'permission-mode' && method === 'POST') {
+      const input = runPermissionModeInputSchema.parse(await body(req));
+      return json(res, { run: controls.changePermissionMode(run, input) });
     }
     if (parts[3] === 'stop' && method === 'POST') {
       await body(req);

@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@components/ui/select';
-import type { ComposerMode } from './run/mode';
+import { isLiveApprovalMode, type ComposerMode } from './run/mode';
 
 const modes = {
   native: { labelKey: 'mode.native', descriptionKey: 'mode.nativeDescription', icon: Monitor },
@@ -50,6 +50,7 @@ export function ComposerModeSelector({
   controlledOnly = false,
   editUnavailable = false,
   advisoryLocked = false,
+  liveSwitchable = false,
   helpId = 'composer-mode-help',
   disabled,
   onModeChange,
@@ -60,6 +61,7 @@ export function ComposerModeSelector({
   controlledOnly?: boolean;
   editUnavailable?: boolean;
   advisoryLocked?: boolean;
+  liveSwitchable?: boolean;
   helpId?: string;
   disabled: boolean;
   onModeChange: (mode: ComposerMode) => void;
@@ -140,7 +142,18 @@ export function ComposerModeSelector({
                   >
                     <OptionIcon data-icon="inline-start" aria-hidden="true" />
                     <span className="flex flex-col gap-0.5">
-                      <span>{t(option.labelKey)}</span>
+                      <span className="flex items-center gap-1.5">
+                        <span>{t(option.labelKey)}</span>
+                        {liveSwitchable ? (
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
+                            {t(
+                              isLiveApprovalMode(value)
+                                ? 'composer.modeLive'
+                                : 'composer.modeNextRun',
+                            )}
+                          </span>
+                        ) : null}
+                      </span>
                       <span className="text-xs text-muted-foreground">
                         {editUnavailable && value === 'edit'
                           ? t('sideChat.worktreeRequired')

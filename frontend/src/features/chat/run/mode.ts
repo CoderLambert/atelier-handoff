@@ -4,7 +4,8 @@
  * @updated 2026-11-22T16:22:55+08:00
  */
 import { getTranslator } from '@/i18n';
-import type { Draft } from '@shared/types';
+import type { SideChatMode } from '@shared/sessions/side-chat';
+import type { Draft, Run } from '@shared/types';
 
 export type ComposerMode = 'readonly' | 'edit' | 'auto_edits' | 'automatic' | 'native';
 export function composerMode(
@@ -35,6 +36,44 @@ export function parseSearchChargeLimit(value: string): number | undefined {
   const limit = Number(value);
   if (!Number.isSafeInteger(limit) || limit > 100000) throw new Error(t('mode.invalidSearchLimit'));
   return limit;
+}
+
+export function isLiveApprovalMode(
+  mode: ComposerMode,
+): mode is 'edit' | 'auto_edits' | 'automatic' {
+  return mode === 'edit' || mode === 'auto_edits' || mode === 'automatic';
+}
+
+export function canLiveSwitchRunPermissionMode(
+  run:
+    | Pick<
+        Run,
+        | 'sessionId'
+        | 'status'
+        | 'executor'
+        | 'mode'
+        | 'retryOf'
+        | 'purpose'
+        | 'livePlan'
+        | 'projectId'
+      >
+    | undefined,
+  sessionId: string,
+  sideChatMode?: SideChatMode,
+): boolean {
+  if (!run || sideChatMode) return false;
+  if (run.sessionId !== sessionId) return false;
+  if (run.status !== 'queued' && run.status !== 'running' && run.status !== 'awaiting_permission') {
+    return false;
+  }
+  return (
+    run.executor !== 'native-v1' &&
+    run.mode === 'edit' &&
+    !run.retryOf &&
+    !run.purpose &&
+    run.livePlan?.phase !== 'planning' &&
+    run.projectId !== null
+  );
 }
 
 export { runModeLabel } from '@/utils/run-mode';

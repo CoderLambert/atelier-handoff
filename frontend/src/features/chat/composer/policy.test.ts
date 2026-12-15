@@ -357,3 +357,52 @@ test('auto_edits mode round-trips through composerMode/withComposerMode and resp
     '自动改代码',
   );
 });
+
+test('canLiveSwitchRunPermissionMode and isLiveApprovalMode gate live switching accurately', async () => {
+  const { canLiveSwitchRunPermissionMode, isLiveApprovalMode } = await import('../run/mode');
+  assert.equal(isLiveApprovalMode('edit'), true);
+  assert.equal(isLiveApprovalMode('auto_edits'), true);
+  assert.equal(isLiveApprovalMode('automatic'), true);
+  assert.equal(isLiveApprovalMode('readonly'), false);
+  assert.equal(isLiveApprovalMode('native'), false);
+
+  const baseRun = {
+    sessionId: 's1',
+    status: 'running' as const,
+    executor: 'project-v1' as const,
+    mode: 'edit' as const,
+    retryOf: null,
+    purpose: undefined,
+    livePlan: undefined,
+    projectId: 'p1',
+  };
+  assert.equal(canLiveSwitchRunPermissionMode(baseRun, 's1'), true);
+  assert.equal(canLiveSwitchRunPermissionMode({ ...baseRun, status: 'queued' }, 's1'), true);
+  assert.equal(
+    canLiveSwitchRunPermissionMode({ ...baseRun, status: 'awaiting_permission' }, 's1'),
+    true,
+  );
+  assert.equal(canLiveSwitchRunPermissionMode({ ...baseRun, status: 'stopping' }, 's1'), false);
+  assert.equal(canLiveSwitchRunPermissionMode({ ...baseRun, status: 'completed' }, 's1'), false);
+  assert.equal(canLiveSwitchRunPermissionMode({ ...baseRun, executor: 'native-v1' }, 's1'), false);
+  assert.equal(canLiveSwitchRunPermissionMode({ ...baseRun, mode: 'readonly' }, 's1'), false);
+  assert.equal(canLiveSwitchRunPermissionMode({ ...baseRun, retryOf: 'r0' }, 's1'), false);
+  assert.equal(
+    canLiveSwitchRunPermissionMode({ ...baseRun, purpose: 'plan-proposal' }, 's1'),
+    false,
+  );
+  assert.equal(
+    canLiveSwitchRunPermissionMode(
+      {
+        ...baseRun,
+        livePlan: { phase: 'planning', revisions: [] },
+      },
+      's1',
+    ),
+    false,
+  );
+  assert.equal(canLiveSwitchRunPermissionMode({ ...baseRun, projectId: null }, 's1'), false);
+  assert.equal(canLiveSwitchRunPermissionMode(baseRun, 's2'), false);
+  assert.equal(canLiveSwitchRunPermissionMode(baseRun, 's1', 'project'), false);
+  assert.equal(canLiveSwitchRunPermissionMode(undefined, 's1'), false);
+});

@@ -1,6 +1,6 @@
 # 运行中权限档位即时切换：现状问题、重构方案与实施计划
 
-> 状态：**方案待评审（未实施）**  
+> 状态：**已实施（待桌面真机验收）**  
 > 日期：2026-12-15  
 > 关联决策：[统一原生执行与审批](2026-12-06-unified-native-execution-and-approval.md)、[桌面本机执行](2026-11-22-native-harness.md)  
 > 目标：让用户在会话运行过程中切换「受控修改 / 自动改代码 / 全工具自动化」时，后续工具调用立即按新策略裁决，而不是等下一条消息创建新 Run。
@@ -134,7 +134,7 @@
 
 ### 5.2 服务端领域操作
 
-新增 `server/modules/runs/permission-mode.ts`，并通过 `server/modules/runs/controls.ts`（`createRunControls`）向 HTTP 层暴露 `changePermissionMode(run, input)`，保持 `routes.ts` 的只读 `store` 边界不变：
+新增 `server/modules/runs/permissions/mode.ts`，并通过 `server/modules/runs/controls.ts`（`createRunControls`）向 HTTP 层暴露 `changePermissionMode(run, input)`，保持 `routes.ts` 的只读 `store` 边界不变：
 
 ```ts
 export interface RunPermissionModeInput {
@@ -340,7 +340,7 @@ changeMode(mode):
 | 文件                                                            | 职责                                     |
 | --------------------------------------------------------------- | ---------------------------------------- |
 | `docs/decisions/2026-12-15-run-level-permission-mode-switch.md` | 本决策与实施计划                         |
-| `server/modules/runs/permission-mode.ts`                        | 运行级权限切换领域操作、校验、事务、事件 |
+| `server/modules/runs/permissions/mode.ts`                        | 运行级权限切换领域操作、校验、事务、事件 |
 | `frontend/src/use-query/runs/use-change-run-permission-mode.ts` | 前端 mutation 与缓存失效                 |
 | `tests/run-permission-mode-switch.test.ts`                      | 领域/HTTP/队列/竞态单测与集成测试        |
 

@@ -14,6 +14,22 @@ export const approvalModes = ['automatic', 'auto_edits'] as const;
 export type ApprovalMode = (typeof approvalModes)[number];
 export const approvalModeSchema = z.enum(approvalModes);
 
+export const runPermissionModeInputSchema = z
+  .object({
+    approvalMode: approvalModeSchema.nullable(),
+    maxSearchChargeFen: z.int().min(0).max(100_000).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.maxSearchChargeFen !== undefined && value.approvalMode !== 'automatic') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['maxSearchChargeFen'],
+        message: '费用上限适用于本轮全工具自动化。',
+      });
+    }
+  });
+export type RunPermissionModeInput = z.infer<typeof runPermissionModeInputSchema>;
+
 export interface ExecutionPermissionFields {
   mode: 'readonly' | 'edit';
   executionPreference: 'native-v1' | 'project-v1';
