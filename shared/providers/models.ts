@@ -1,7 +1,7 @@
 /**
  * @file 定义模型目录发现与全局网关配置契约。
  * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托、多 ProviderEndpoint、上下文窗口溯源、独立联网搜索配置及应用运行配置类型。
- * @updated 2026-12-05T01:02:00+08:00
+ * @updated 2026-12-15T12:10:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -18,6 +18,7 @@ import {
   type VoiceSttConfig,
   type WebSearchConfig,
 } from './providers.js';
+import { voiceTtsConfigWireSchema, type VoiceTtsConfig } from './voice-tts.js';
 
 export {
   autoCompactWindowForProfile,
@@ -87,6 +88,38 @@ export {
   type VoiceSttTestResult,
   type WebSearchSecretProvider,
 } from './providers.js';
+
+export {
+  defaultVoiceTtsConfig,
+  GEMINI_TTS_DEFAULT_BASE_URL,
+  GEMINI_TTS_DEFAULT_MODEL,
+  GEMINI_TTS_DEFAULT_VOICE,
+  GEMINI_TTS_MODEL_PRESETS,
+  GEMINI_TTS_VOICE_PRESETS,
+  VOICE_TTS_DEFAULT_AUTO_PLAY_MAX_CHARS,
+  VOICE_TTS_MAX_SPEED,
+  VOICE_TTS_MIN_SPEED,
+  voiceTtsCodeBlockModes,
+  voiceTtsConfigSchema,
+  voiceTtsConfigWireSchema,
+  voiceTtsEngines,
+  voiceTtsGatewayModes,
+  voiceTtsSynthesizeRequestSchema,
+  voiceTtsTestResultSchema,
+  VOLCENGINE_TTS_DEFAULT_VOICE,
+  VOLCENGINE_TTS_MODEL_PRESETS,
+  VOLCENGINE_TTS_PLAN_URL,
+  VOLCENGINE_TTS_RESOURCE_ID,
+  VOLCENGINE_TTS_STANDARD_URL,
+  VOLCENGINE_TTS_VOICE_PRESETS,
+  type VoiceTtsCodeBlockMode,
+  type VoiceTtsConfig,
+  type VoiceTtsEngine,
+  type VoiceTtsGatewayMode,
+  type VoiceTtsSynthesizeRequest,
+  type VoiceTtsTestResult,
+  type VoiceTtsVoicePreset,
+} from './voice-tts.js';
 
 export const resolvedContextWindowSchema = z.object({
   contextWindow: z.number().int().positive().optional(),
@@ -213,6 +246,7 @@ export interface AppConfig {
   providers?: ProviderEndpoint[];
   webSearch?: WebSearchConfig;
   voiceStt?: VoiceSttConfig;
+  voiceTts?: VoiceTtsConfig;
   model: string;
   effort?: ReasoningEffort;
   limitExecution?: boolean;
@@ -229,6 +263,7 @@ export const appConfigSchema: z.ZodType<AppConfig> = z.looseObject({
   providers: z.array(providerEndpointWireSchema).optional(),
   webSearch: webSearchConfigWireSchema.optional(),
   voiceStt: voiceSttConfigWireSchema.optional(),
+  voiceTts: voiceTtsConfigWireSchema.optional(),
   model: z.string(),
   effort: z.enum(reasoningEfforts).optional(),
   limitExecution: z.boolean().optional(),

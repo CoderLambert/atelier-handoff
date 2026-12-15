@@ -1,9 +1,10 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
  * @implementation 从会话快照协调活动运行、队列与规划操作；使用统一输入焦点信号衔接历史交互。
- * @updated 2026-12-14T23:06:00-08:00
+ * @updated 2026-12-15T13:20:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
+import { TtsMiniPlayerBar } from '@features/voice-tts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import type { SideChatMode } from '@shared/sessions/side-chat';
@@ -373,6 +374,7 @@ function SessionChat(props: ChatProps) {
           allowInsertion={!props.sideChatMode}
         />
       ) : null}
+      {!props.sideChatMode ? <TtsMiniPlayerBar /> : null}
       <Composer
         key={`composer:${snapshot.session.id}`}
         snapshot={snapshot}

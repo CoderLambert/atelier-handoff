@@ -1,7 +1,7 @@
 /**
  * @file 定义前端工作台 API 的响应类型与核心配置响应校验 Schema。
  * @implementation 组合共享领域记录，描述启动信息、含兼容性可选消息队列及子任务的会话快照和内置网关状态。
- * @updated 2026-12-14T21:10:00-08:00
+ * @updated 2026-12-15T12:25:00+08:00
  */
 import { z } from 'zod';
 import type { GitSessionWorkspace } from '@shared/git/git-workbench';
@@ -44,6 +44,8 @@ export interface ConfigInfo {
   webSearchSecrets?: Partial<Record<WebSearchSecretProvider, boolean>>;
   voiceSttSecret?: boolean;
   voiceSttProviders?: VoiceSttProviderEntry[];
+  voiceTtsSecret?: boolean;
+  voiceTtsProviders?: VoiceTtsProviderEntry[];
   hostedSearchProviders?: HostedSearchProviderEntry[];
   managedGateway?: { configPath: string; accountPresent: boolean; externalGateway: string };
 }
@@ -54,10 +56,24 @@ export interface VoiceSttProviderEntry {
   protocol: string;
 }
 
+export interface VoiceTtsProviderEntry {
+  id: string;
+  name: string;
+  protocol: string;
+  engine: 'google-gemini' | 'volcengine-agent-plan';
+}
+
 const providerEntrySchema = z.looseObject({
   id: z.string(),
   name: z.string(),
   protocol: z.string(),
+});
+
+const voiceTtsProviderEntrySchema = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+  protocol: z.string(),
+  engine: z.enum(['google-gemini', 'volcengine-agent-plan']),
 });
 
 export const configInfoFields = {
@@ -80,6 +96,8 @@ export const configInfoFields = {
     .optional(),
   voiceSttSecret: z.boolean().optional(),
   voiceSttProviders: z.array(providerEntrySchema).optional(),
+  voiceTtsSecret: z.boolean().optional(),
+  voiceTtsProviders: z.array(voiceTtsProviderEntrySchema).optional(),
   hostedSearchProviders: z.array(providerEntrySchema).optional(),
   managedGateway: z
     .looseObject({

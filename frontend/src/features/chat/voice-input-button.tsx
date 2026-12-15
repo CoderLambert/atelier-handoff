@@ -1,12 +1,13 @@
 /**
  * @file 提供聊天输入框的麦克风语音录入按钮与转写状态反馈。
  * @implementation 点击开始/停止录音，支持取消录音或中断转写；转写完成后回调插入输入框正文。
- * @updated 2026-12-03T01:15:00-06:00
+ * @updated 2026-12-15T13:20:00+08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, Square, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
+import { stopVoiceTtsPlayback } from '@features/voice-tts';
 import { useTranscribeVoice } from '@/use-query/voice/use-transcribe-voice';
 import {
   isVoiceRecordingSupported,
@@ -109,6 +110,7 @@ export function VoiceInputButton({
 
   async function handleStart() {
     if (disabled || phase !== 'idle') return;
+    stopVoiceTtsPlayback();
     onError('');
     try {
       const active = await startVoiceRecording();

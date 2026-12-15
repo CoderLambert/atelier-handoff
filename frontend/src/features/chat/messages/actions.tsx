@@ -1,7 +1,7 @@
 /**
  * @file 提供消息的复制、编辑、引用与历史导航操作。
  * @implementation 为每条消息维护剪贴板反馈及手动复制入口，向会话输入区传递引用动作，并在取消编辑或回退后归还焦点。
- * @updated 2026-11-22T14:32:13+08:00
+ * @updated 2026-12-15T13:20:00+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { writeClipboardText } from '@/utils/clipboard';
@@ -20,6 +20,7 @@ import {
 } from '@components/ui/dialog';
 import { hasMessageForkAnchor, type CopyFeedback, type MessageDraftAction } from './actions-model';
 import { Textarea } from '@components/ui/textarea';
+import { ReadAloudButton } from '@features/voice-tts';
 
 export {
   hasMessageForkAnchor,
@@ -40,6 +41,7 @@ export function MessageActions({
   onRewind,
   subsequentMessageCount = 0,
   rewindDisabledReason,
+  streaming = false,
 }: {
   message: Message;
   disabled: boolean;
@@ -52,6 +54,7 @@ export function MessageActions({
   onRewind?: MessageDraftAction;
   subsequentMessageCount?: number;
   rewindDisabledReason?: string;
+  streaming?: boolean;
 }) {
   const { t } = useUiTranslation('chat');
   const active = useRef(true);
@@ -104,6 +107,13 @@ export function MessageActions({
             <Copy data-icon="inline-start" aria-hidden="true" />
           )}
         </Button>
+        {assistant && !streaming && message.text.trim().length > 0 ? (
+          <ReadAloudButton
+            messageId={message.id}
+            sessionId={message.sessionId}
+            text={message.text}
+          />
+        ) : null}
         {assistant && onQuote ? (
           <Button
             type="button"

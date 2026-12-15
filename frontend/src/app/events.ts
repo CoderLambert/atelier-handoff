@@ -1,7 +1,7 @@
 /**
  * @file 订阅运行事件并刷新工作台数据，同时安全分发实时 UI 动作意图。
  * @implementation 从游标建立 SSE，合并查询失效请求并分发结束通知；对 ui.action 执行实时游标水位、时效窗口与当前会话三重校验以防止断线重连回放。
- * @updated 2026-12-03T21:27:00+08:00
+ * @updated 2026-12-15T13:20:00+08:00
  */
 import { useEffect, useEffectEvent } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import { sideChatKeys } from '@/use-query/side-chats/keys';
 import { ticketKeys } from '@/use-query/tickets/keys';
 import { keys } from '@/use-query/workspace/keys';
 import { acceptSessionDeletionEvent } from '@features/session-deletion';
+import { notifyLiveRunFinished } from '@features/voice-tts';
 import { notifyRunFinished, notifyScheduledTaskResult } from '@/notifications';
 import { actions, store } from './store';
 
@@ -55,6 +56,17 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
     ) {
       store.dispatch(actions.markRunOutcome({ sessionId: event.sessionId, status }));
     }
+  });
+  const dispatchLiveRunFinished = useEffectEvent((event: RunEvent, minLiveEventId: number) => {
+    if (event.id <= minLiveEventId) return;
+    if (!viewedSessionId || event.sessionId !== viewedSessionId) return;
+    const status = (event.payload as { status?: RunStatus } | undefined)?.status;
+    if (status !== 'completed') return;
+    notifyLiveRunFinished({
+      sessionId: event.sessionId,
+      runId: event.runId,
+      status,
+    });
   });
   const dispatchLiveUiAction = useEffectEvent((event: RunEvent, minLiveEventId: number) => {
     const accepted = shouldAcceptLiveUiActionEvent(event, {
@@ -201,6 +213,7 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       }
       if (event.type === 'run.finished') {
         markUnseenOutcome(event);
+        dispatchLiveRunFinished(event, minLiveEventId);
         notifyRunFinished(
           (event.payload as { status?: RunStatus } | undefined)?.status,
           event.sessionId,

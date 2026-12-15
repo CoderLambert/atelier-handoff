@@ -19,6 +19,7 @@ export function useUpdateAppConfig() {
         providerSecrets?: Record<string, string | null>;
         webSearchSecrets?: Partial<Record<WebSearchSecretProvider, string | null>>;
         voiceSttSecret?: string | null;
+        voiceTtsSecret?: string | null;
       },
     ) => api('/api/config', { method: 'PATCH', body: config, schema: configInfoSchema }),
     onSuccess: async (data) => {

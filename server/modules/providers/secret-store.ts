@@ -1,7 +1,7 @@
 /**
  * @file 独立管理自定义模型提供方与独立搜索服务的本地 API Key 凭证文件。
  * @implementation 将直接输入的 API Key（含 Tavily/Brave 搜索密钥）以 0o600 权限原子写入独立文件，不落入 AppConfig 或 Run 快照，并自动注册到日志脱敏模块；损坏文件先隔离备份，不可写时拒绝覆盖。
- * @updated 2026-12-02T23:55:00-06:00
+ * @updated 2026-12-15T12:15:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -31,6 +31,12 @@ export const VOICE_STT_SECRET_KEY = '__voice_stt:api_key';
 
 export function isVoiceSttSecretKey(key: string): boolean {
   return key === VOICE_STT_SECRET_KEY;
+}
+
+export const VOICE_TTS_SECRET_KEY = '__voice_tts:api_key';
+
+export function isVoiceTtsSecretKey(key: string): boolean {
+  return key === VOICE_TTS_SECRET_KEY;
 }
 
 export type ProviderSecretStoreIssue = 'corrupt' | 'unreadable';
@@ -97,7 +103,8 @@ export class ProviderSecretStore {
         trimmed &&
         (providerEndpointIdSchema.safeParse(id).success ||
           isWebSearchSecretKey(id) ||
-          isVoiceSttSecretKey(id))
+          isVoiceSttSecretKey(id) ||
+          isVoiceTtsSecretKey(id))
       ) {
         this.cache.set(id, trimmed);
       }
@@ -169,6 +176,10 @@ export class ProviderSecretStore {
     return this.cache.has(VOICE_STT_SECRET_KEY);
   }
 
+  hasVoiceTtsSecret(): boolean {
+    return this.cache.has(VOICE_TTS_SECRET_KEY);
+  }
+
   snapshot(): ReadonlyMap<string, string> {
     return new Map(this.cache);
   }
@@ -206,7 +217,12 @@ export class ProviderSecretStore {
     const next = new Map(this.cache);
     let changed = false;
     for (const providerId of Array.from(next.keys())) {
-      if (isWebSearchSecretKey(providerId) || isVoiceSttSecretKey(providerId)) continue;
+      if (
+        isWebSearchSecretKey(providerId) ||
+        isVoiceSttSecretKey(providerId) ||
+        isVoiceTtsSecretKey(providerId)
+      )
+        continue;
       if (!validProviderIds.has(providerId)) {
         next.delete(providerId);
         changed = true;

@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
  * @implementation 按会话提供草稿与稳定的操作回调，支持注入草稿首发动作，内聚停止、重试和消息分支或回退。
- * @updated 2026-12-15T00:55:00-08:00
+ * @updated 2026-12-15T13:20:00+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +28,7 @@ import {
 } from '@features/chat';
 import { commandError } from '@features/chat';
 import { targetPlanMode } from '@features/chat';
+import { stopVoiceTtsPlayback, useAutoTts } from '@features/voice-tts';
 import { useChangeRunPermissionMode } from '@/use-query/runs/use-change-run-permission-mode';
 import { useSyncQueuePermissionMode } from '@/use-query/sessions/use-sync-queue-permission-mode';
 import { useRetryRun } from '@/use-query/runs/use-retry-run';
@@ -125,6 +126,12 @@ export default function SessionChat({
   const { t: tWorkbench } = useUiTranslation('workbench');
   const { id, draft: serverDraft } = snapshot.session;
   const workspaceFree = snapshot.project === null;
+  useAutoTts({
+    sessionId: id,
+    sessionOrigin: snapshot.session.origin,
+    messages: snapshot.messages,
+    isSideChat: Boolean(sideChatMode),
+  });
   const hasWorkspace = Boolean(snapshot.workspace);
 
   useEffect(() => {
@@ -383,6 +390,7 @@ export default function SessionChat({
   const send = useCallback(
     async (insertIntoRunId?: string) => {
       if (configuringSideChat) return;
+      stopVoiceTtsPlayback();
       let result;
       try {
         result = await submitDraft(

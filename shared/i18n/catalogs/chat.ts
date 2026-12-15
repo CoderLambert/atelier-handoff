@@ -1410,4 +1410,31 @@ export const chat = {
   'advisors.importSaving': ['正在保存…', 'Saving...'],
   'advisors.importRepoLink': ['GitHub', 'GitHub'],
   'advisors.importClose': ['关闭', 'Close'],
+  'voiceTts.readAloud': ['朗读此消息', 'Read aloud'],
+  'voiceTts.synthesizing': ['正在合成语音，点击取消', 'Synthesizing audio, click to cancel'],
+  'voiceTts.stopPlayback': ['停止朗读', 'Stop playback'],
+  'voiceTts.play': ['继续播放', 'Resume playback'],
+  'voiceTts.pause': ['暂停播放', 'Pause playback'],
+  'voiceTts.stop': ['停止', 'Stop'],
+  'voiceTts.speed': ['切换播报倍速', 'Change playback speed'],
+  'voiceTts.chunkProgress': ['第 {{current}} / {{total}} 段', 'Part {{current}} of {{total}}'],
+  'voiceTts.loadingChunk': [
+    '正在合成第 {{current}} / {{total}} 段…',
+    'Synthesizing part {{current}} of {{total}}…',
+  ],
+  'voiceTts.autoPlayBlocked': [
+    '浏览器限制了自动播放，点击播放按钮继续收听。',
+    'Browser blocked autoplay. Click play to listen.',
+  ],
+  'voiceTts.autoMuteOn': [
+    '已临时静音自动播报（点击恢复）',
+    'Auto-playback muted (click to unmute)',
+  ],
+  'voiceTts.autoMuteOff': ['临时静音自动播报', 'Mute auto-playback for this session'],
+  'voiceTts.codeBlockAnnouncement': ['此处包含一段代码。', 'Contains a code block.'],
+  'voiceTts.playbackFailed': [
+    '语音播报失败，请检查「设置 → 语音」配置。',
+    'Speech playback failed. Check Settings → Voice.',
+  ],
+  'voiceTts.miniBarLabel': ['语音播报控制条', 'Voice playback controls'],
 } as const;

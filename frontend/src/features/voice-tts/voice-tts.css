@@ -1,0 +1,83 @@
+/**
+ * @file 语音播报迷你控制条样式定义。
+ * @implementation 采用紧凑单行浮层卡片布局，适配明暗主题变量与移动端窄屏换行。
+ * @updated 2026-12-15T13:10:00+08:00
+ */
+.tts-mini-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 auto 0.5rem;
+  width: min(100%, 48rem);
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--ui-border-subtle);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(8px);
+  font-size: 0.8125rem;
+  color: var(--foreground);
+}
+
+.tts-mini-bar[data-status='error'] {
+  border-color: color-mix(in srgb, var(--destructive) 45%, var(--ui-border-subtle));
+}
+
+.tts-mini-bar-main {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.tts-mini-bar-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.tts-mini-bar-excerpt,
+.tts-mini-bar-notice,
+.tts-mini-bar-error {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tts-mini-bar-notice {
+  color: var(--muted-foreground);
+}
+
+.tts-mini-bar-error {
+  color: var(--destructive);
+}
+
+.tts-mini-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.tts-mini-bar-progress {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  padding-inline: 0.25rem;
+}
+
+.tts-mini-bar-speed {
+  height: 1.75rem;
+  padding-inline: 0.45rem;
+  font-size: 0.75rem;
+}
+
+.tts-mini-bar-spinner {
+  animation: tts-mini-bar-spin 1s linear infinite;
+}
+
+@keyframes tts-mini-bar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

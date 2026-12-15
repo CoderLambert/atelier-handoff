@@ -1,7 +1,7 @@
 /**
  * @file 按运行时到达顺序展示思考过程、正文、工具和可见通知。
  * @implementation 从单轮切片投影思考块、正文、工具和通知，复用对话页脚与摘要，并比较实体引用以隔离历史渲染。
- * @updated 2026-12-14T00:23:00-08:00
+ * @updated 2026-12-15T13:20:00+08:00
  */
 import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { ChevronRight, Sparkles } from 'lucide-react';
@@ -349,6 +349,7 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
                     message={row.message}
                     at={row.at}
                     hasSubsequent={row.message.id !== lastRealMessageId}
+                    streaming={isActive(run)}
                     state={props}
                   />
                 ) : null}

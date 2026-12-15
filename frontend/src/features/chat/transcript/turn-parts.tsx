@@ -1,7 +1,7 @@
 /**
  * @file 有序对话与旧历史共用的气泡、消息页脚、审批及运行结果。
  * @implementation 保留消息操作与时间格式，校验最近用户消息对应的验收回执，按成果 ID 和指纹展示已核对的版本。
- * @updated 2026-12-01T11:02:00-06:00
+ * @updated 2026-12-15T13:20:00+08:00
  */
 import { useMemo } from 'react';
 import { Activity, File, Folder, RotateCcw, Shield } from 'lucide-react';
@@ -352,12 +352,14 @@ export function MessageFooter({
   at,
   hasSubsequent,
   legacyHasText,
+  streaming = false,
   state,
 }: {
   message: Message;
   at: string;
   hasSubsequent: boolean;
   legacyHasText?: boolean;
+  streaming?: boolean;
   state: FooterState;
 }) {
   const {
@@ -391,6 +393,7 @@ export function MessageFooter({
           rewindDisabledReason={rewindDisabledReason}
           forking={forkingMessageId === message.id}
           forkDisabled={submitting || Boolean(forkingMessageId)}
+          streaming={streaming}
         />
       ) : null}
     </footer>

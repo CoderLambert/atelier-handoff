@@ -1,9 +1,23 @@
 /**
- * @file 定义通用语音转文字（STT）接口的请求与响应结构。
- * @implementation 供桌面端麦克风输入与通道语音复用同一套校验契约。
- * @updated 2026-12-03T01:15:00-06:00
+ * @file 定义通用语音转文字（STT）与语音播报（TTS）接口的请求、响应及文本处理契约。
+ * @implementation 供桌面端麦克风输入、通道语音与助手语音播报复用同一套校验契约与纯文本清洗分片函数。
+ * @updated 2026-12-15T12:10:00+08:00
  */
 import { z } from 'zod';
+
+export {
+  voiceTtsSynthesizeRequestSchema,
+  voiceTtsTestResultSchema,
+  type VoiceTtsSynthesizeRequest,
+  type VoiceTtsTestResult,
+} from './providers/voice-tts.js';
+
+export {
+  cleanMarkdownForTts,
+  splitTtsChunks,
+  type CleanMarkdownForTtsOptions,
+  type SplitTtsChunksOptions,
+} from './providers/voice-tts-text.js';
 
 export const voiceTranscribeRequestSchema = z.strictObject({
   audioBase64: z.string().min(1).max(10_000_000),

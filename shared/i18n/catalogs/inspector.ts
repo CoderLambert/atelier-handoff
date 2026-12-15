@@ -1480,4 +1480,143 @@ export const inspector = {
     '开启后，定时任务执行完成或失败时会自动将结果摘要广播至所有已绑定的 Telegram 聊天。',
     'When enabled, completed or failed scheduled task summaries are broadcast to all bound Telegram chats.',
   ],
+  'settings.voice': ['语音', 'Voice'],
+  'settings.voiceNavDescription': [
+    '语音播报（TTS）与语音识别（STT）',
+    'Speech playback (TTS) and speech-to-text (STT)',
+  ],
+  'settings.voiceDescription': [
+    '统一配置助手回复的语音播报（TTS）引擎、音色与自动朗读策略，以及麦克风语音识别（STT）服务。',
+    'Configure text-to-speech (TTS) engines, voices, auto-playback rules, and speech-to-text (STT) services in one place.',
+  ],
+  'settings.voiceTtsSectionTitle': ['语音播报（TTS）', 'Text-to-Speech (TTS)'],
+  'settings.voiceSttSectionTitle': ['语音识别（STT）', 'Speech-to-Text (STT)'],
+  'settings.voiceTtsEngineCardTitle': ['合成引擎与凭证', 'Synthesis engine & credentials'],
+  'settings.voiceTtsEngineCardHint': [
+    '选择 Google Gemini 或火山方舟 Agent Plan（Doubao Seed-TTS 2.0），可直接复用「模型与网关」里已配置的兼容密钥或填写独立 API Key。',
+    'Choose Google Gemini or Volcengine Agent Plan (Doubao Seed-TTS 2.0). Reuse an enabled compatible provider key or enter a dedicated API key.',
+  ],
+  'settings.voiceTtsEngineLabel': ['合成引擎', 'TTS engine'],
+  'settings.voiceTtsEngineGemini': ['Google Gemini API TTS', 'Google Gemini API TTS'],
+  'settings.voiceTtsEngineVolcengine': [
+    '火山方舟 Agent Plan（Doubao Seed-TTS 2.0）',
+    'Volcengine Agent Plan (Doubao Seed-TTS 2.0)',
+  ],
+  'settings.voiceTtsGatewayModeLabel': ['火山语音接入域', 'Volcengine gateway domain'],
+  'settings.voiceTtsGatewayModePlan': [
+    'Agent Plan 专属域（/api/v3/plan/tts/unidirectional）',
+    'Agent Plan domain (/api/v3/plan/tts/unidirectional)',
+  ],
+  'settings.voiceTtsGatewayModeStandard': [
+    '标准按量域（/api/v3/tts/unidirectional）',
+    'Standard domain (/api/v3/tts/unidirectional)',
+  ],
+  'settings.voiceTtsLinkedProvider': ['关联已有提供商密钥', 'Link existing provider key'],
+  'settings.voiceTtsLinkedProviderNone': [
+    '不绑定（使用独立密钥或环境变量）',
+    'None (use dedicated key or env var)',
+  ],
+  'settings.voiceTtsLinkedProviderHint': [
+    '仅显示当前引擎兼容且已配置可用密钥的模型提供商；填写独立 API Key 时优先使用独立密钥。',
+    'Only enabled compatible providers with usable credentials are listed. A dedicated API key takes precedence when set.',
+  ],
+  'settings.voiceTtsLinkedProviderStale': [
+    '已绑定的提供方「{{provider}}」当前不可用或与所选引擎不兼容，请重新选择。',
+    'Linked provider "{{provider}}" is unavailable or incompatible with the selected engine. Choose another option.',
+  ],
+  'settings.voiceTtsApiKey': ['独立 API Key（可选）', 'Dedicated API key (optional)'],
+  'settings.voiceTtsApiKeyPlaceholder': [
+    '留空则复用已关联提供商或环境变量',
+    'Leave blank to reuse linked provider or env var',
+  ],
+  'settings.voiceTtsBaseUrl': ['自定义接口地址（可选）', 'Custom base URL (optional)'],
+  'settings.voiceTtsBaseUrlPlaceholderGemini': [
+    'https://generativelanguage.googleapis.com',
+    'https://generativelanguage.googleapis.com',
+  ],
+  'settings.voiceTtsBaseUrlPlaceholderVolcengine': [
+    'https://openspeech.bytedance.com/api/v3/plan/tts/unidirectional',
+    'https://openspeech.bytedance.com/api/v3/plan/tts/unidirectional',
+  ],
+  'settings.voiceTtsBaseUrlHint': [
+    '外网端点须使用 HTTPS；留空将自动使用当前引擎默认地址。',
+    'Remote endpoints must use HTTPS. Leave blank to use the engine default endpoint.',
+  ],
+  'settings.voiceTtsTest': ['试听测试', 'Preview audio'],
+  'settings.voiceTtsTesting': ['正在合成试听…', 'Synthesizing preview…'],
+  'settings.voiceTtsTestStop': ['停止试听', 'Stop preview'],
+  'settings.voiceTtsTestOk': [
+    '试听合成成功：{{target}}（首响 {{ms}} ms）',
+    'Preview succeeded: {{target}} ({{ms}} ms)',
+  ],
+  'settings.voiceTtsTestFailed': [
+    '试听失败（{{target}}）：{{message}}',
+    'Preview failed ({{target}}): {{message}}',
+  ],
+  'settings.voiceTtsVoiceCardTitle': ['模型、音色与风格', 'Model, voice & style'],
+  'settings.voiceTtsVoiceCardHint': [
+    '选择推荐预设或输入自定义模型/音色 ID；Gemini 语速由前端播放倍速控制，火山引擎同步映射至服务端 speech_rate。',
+    'Pick a preset or enter a custom model/voice ID. Gemini speed is applied in the player; Volcengine maps speed to server speech_rate.',
+  ],
+  'settings.voiceTtsModelLabel': ['模型 / 资源 ID', 'Model / Resource ID'],
+  'settings.voiceTtsModelCustomPlaceholder': [
+    '可选择预设或手动输入模型 ID',
+    'Choose a preset or enter a custom model ID',
+  ],
+  'settings.voiceTtsVoiceLabel': ['音色', 'Voice'],
+  'settings.voiceTtsVoicePresetCustom': ['自定义音色 ID…', 'Custom voice ID…'],
+  'settings.voiceTtsVoiceCustomLabel': ['自定义音色 ID', 'Custom voice ID'],
+  'settings.voiceTtsVoiceCustomPlaceholder': [
+    '输入音色标识（火山请使用 2.0 音色）',
+    'Enter voice ID (use Seed-TTS 2.0 speaker for Volcengine)',
+  ],
+  'settings.voiceTtsSpeedLabel': ['语速（{{speed}}x）', 'Playback speed ({{speed}}x)'],
+  'settings.voiceTtsStylePromptLabel': [
+    '风格 / 情感提示词（可选）',
+    'Style / emotion prompt (optional)',
+  ],
+  'settings.voiceTtsStylePromptPlaceholder': [
+    '例如：自然亲切、沉稳清晰、略带鼓励语气',
+    'e.g., Warm, calm, clear, and conversational',
+  ],
+  'settings.voiceTtsLanguageLabel': ['语言代码（可选）', 'Language code (optional)'],
+  'settings.voiceTtsLanguagePlaceholder': ['例如 zh-CN、en-US', 'e.g., zh-CN, en-US'],
+  'settings.voiceTtsPolicyCardTitle': ['自动播报与朗读策略', 'Auto-playback & reading policy'],
+  'settings.voiceTtsPolicyCardHint': [
+    '默认关闭自动播报；仅在当前活跃主会话实时完成回复时触发，后台任务、历史回放与超长回复不会自动打扰。',
+    'Auto-playback is off by default and only triggers for live completed replies in the active main session.',
+  ],
+  'settings.voiceTtsAutoPlayLabel': ['自动播报助手最终回复', 'Auto-play assistant final replies'],
+  'settings.voiceTtsAutoPlayDescription': [
+    '开启后，当前主会话收到完成事件时会自动朗读最终回答（可在会话顶栏一键临时静音）。',
+    'Automatically reads final answers aloud when a run completes in the active main session (mutable from the session toolbar).',
+  ],
+  'settings.voiceTtsAutoPlayMaxCharsLabel': [
+    '长文本自动播报上限（字）',
+    'Auto-play max length (chars)',
+  ],
+  'settings.voiceTtsAutoPlayMaxCharsHint': [
+    '超过该字数时跳过自动播报，但仍可在消息操作栏手动点击分段收听。',
+    'Longer replies skip auto-play, though you can still play them manually in chunks.',
+  ],
+  'settings.voiceTtsCodeBlockModeLabel': ['代码块朗读方式', 'Code block handling'],
+  'settings.voiceTtsCodeBlockSkip': ['跳过代码块内容', 'Skip code blocks'],
+  'settings.voiceTtsCodeBlockAnnounce': [
+    '跳过代码并简读提示（「此处包含一段代码」）',
+    'Skip code and announce ("Contains a code block")',
+  ],
+  'settings.voiceTtsStripLinksLabel': [
+    '去除链接 URL 仅读锚文本',
+    'Strip link URLs and read link text only',
+  ],
+  'settings.voiceTtsStripLinksDescription': [
+    '避免逐字朗读冗长的 https:// 网址，只保留链接标题。',
+    'Avoids reading raw https:// URLs aloud and keeps only the link label.',
+  ],
+  'settings.voiceTtsInvalidConfig': [
+    '语音播报配置无效，请检查自定义地址、语速范围（0.75–2.0）或字数上限（100–20000）。',
+    'Invalid TTS configuration. Check custom URL, speed (0.75–2.0), and max length (100–20000).',
+  ],
+  'settings.voiceTtsSave': ['保存语音播报设置', 'Save TTS settings'],
+  'settings.voiceTtsSaved': ['语音播报配置已保存。', 'TTS settings saved.'],
 } as const;

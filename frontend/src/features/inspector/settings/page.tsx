@@ -1,7 +1,7 @@
 /**
- * @file 提供模型、任务规划、布局、快捷操作、通知和诊断设置页面。
+ * @file 提供模型、语音、任务规划、布局、快捷操作、通知和诊断设置页面。
  * @implementation 组织设置分区导航、界面语言切换、构建版本信息展示、诊断包导出与配置加载壳层，并挂载各领域设置面板。
- * @updated 2026-12-09T11:30:00+08:00
+ * @updated 2026-12-15T12:45:00+08:00
  */
 import { useUiTranslation, getTranslator, useUiLanguage } from '@/i18n';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -18,6 +18,7 @@ import {
   Plug,
   Send,
   Settings2,
+  Volume2,
 } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import {
@@ -38,6 +39,7 @@ import { TaskPlanningSettings } from '../task-planning-settings';
 import { NotificationSettings } from '../notification-settings';
 import { ChannelSettings } from '../channel-settings';
 import { GatewaySettingsForm } from './gateway-form';
+import { VoiceSettingsPanel } from './voice-settings-panel';
 import { ShortcutSettings } from '@features/shortcuts';
 import type { SettingsSection } from '@/app/types';
 import './page.css';
@@ -60,6 +62,12 @@ function translatedSections() {
       label: t('settings.models'),
       description: t('settings.modelsNavDescription'),
       icon: Plug,
+    },
+    {
+      id: 'voice',
+      label: t('settings.voice'),
+      description: t('settings.voiceNavDescription'),
+      icon: Volume2,
     },
     {
       id: 'task-planning',
@@ -178,6 +186,15 @@ export default function SettingsPage({
                 <p>{t('settings.modelsDescription')}</p>
               </div>
               <GatewaySettings active={currentSection === 'models'} />
+            </section>
+          ) : null}
+          {visited.includes('voice') ? (
+            <section hidden={currentSection !== 'voice'} aria-labelledby="settings-voice-heading">
+              <div className="settings-section-intro">
+                <h2 id="settings-voice-heading">{t('settings.voice')}</h2>
+                <p>{t('settings.voiceDescription')}</p>
+              </div>
+              <VoiceSettingsPanel />
             </section>
           ) : null}
           {visited.includes('task-planning') ? (

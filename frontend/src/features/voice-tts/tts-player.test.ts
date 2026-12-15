@@ -1,0 +1,311 @@
+/**
+ * @file 覆盖前端语音播报播放器、预取队列、LRU 缓存淘汰、自动播放受限降级与自动播报守卫单元测试。
+ * @implementation 使用注入的模拟音频元素、URL 管理器与合成函数，在无 DOM 环境中确定性验证全状态机。
+ * @updated 2026-12-15T13:25:00+08:00
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { notifyLiveRunFinished, subscribeLiveRunFinished } from './live-events';
+import { createVoiceTtsPlayer } from './tts-player';
+import type { TtsAudioElementLike } from './types';
+import { shouldTriggerAutoTts } from './use-auto-tts';
+
+interface FakeAudio extends TtsAudioElementLike {
+  playCalls: number;
+  pauseCalls: number;
+}
+
+function makeFakeAudio(url: string, options: { failPlayOnceWith?: Error } = {}): FakeAudio {
+  let failedOnce = false;
+  const audio: FakeAudio = {
+    src: url,
+    playbackRate: 1,
+    currentTime: 0,
+    onended: null,
+    onerror: null,
+    playCalls: 0,
+    pauseCalls: 0,
+    async play() {
+      audio.playCalls += 1;
+      if (options.failPlayOnceWith && !failedOnce) {
+        failedOnce = true;
+        throw options.failPlayOnceWith;
+      }
+    },
+    pause() {
+      audio.pauseCalls += 1;
+    },
+  };
+  return audio;
+}
+
+function makeUrlTracker() {
+  let seq = 0;
+  const created: string[] = [];
+  const revoked: string[] = [];
+  return {
+    created,
+    revoked,
+    urlApi: {
+      createObjectURL: () => {
+        seq += 1;
+        const url = `blob:mock-${seq}`;
+        created.push(url);
+        return url;
+      },
+      revokeObjectURL: (url: string) => {
+        revoked.push(url);
+      },
+    },
+  };
+}
+
+test('single-chunk playback hits LRU cache on replay without re-synthesizing', async () => {
+  let synthesizeCalls = 0;
+  const audios: FakeAudio[] = [];
+  const urls = makeUrlTracker();
+  const player = createVoiceTtsPlayer({
+    synthesize: async () => {
+      synthesizeCalls += 1;
+      return { blob: new Blob(['audio']), contentType: 'audio/wav' };
+    },
+    createAudio: (url) => {
+      const audio = makeFakeAudio(url);
+      audios.push(audio);
+      return audio;
+    },
+    urlApi: urls.urlApi,
+  });
+
+  await player.play({ messageId: 'm1', rawText: '你好，世界。' });
+  assert.equal(player.getSnapshot().status, 'playing');
+  assert.equal(synthesizeCalls, 1);
+
+  audios[0]?.onended?.();
+  assert.equal(player.getSnapshot().status, 'idle');
+
+  await player.play({ messageId: 'm1', rawText: '你好，世界。' });
+  assert.equal(synthesizeCalls, 1);
+  assert.equal(player.getSnapshot().status, 'playing');
+  assert.equal(player.getCacheSize(), 1);
+});
+
+test('multi-chunk playback prefetches next chunk and advances seamlessly', async () => {
+  const requestedTexts: string[] = [];
+  const audios: FakeAudio[] = [];
+  const urls = makeUrlTracker();
+  const player = createVoiceTtsPlayer({
+    synthesize: async ({ input }) => {
+      requestedTexts.push(input.text);
+      return { blob: new Blob([input.text]), contentType: 'audio/wav' };
+    },
+    createAudio: (url) => {
+      const audio = makeFakeAudio(url);
+      audios.push(audio);
+      return audio;
+    },
+    urlApi: urls.urlApi,
+  });
+
+  const longText = `${'这是第一段用于测试首段切分的自然语句。'.repeat(6)} ${'这是第二段用于验证异步预取队列和切段衔接的完整测试文本。'.repeat(6)}`;
+  await player.play({ messageId: 'm-long', rawText: longText });
+
+  // Chunk 0 is playing and chunk 1 should already be prefetched.
+  assert.equal(player.getSnapshot().status, 'playing');
+  assert.ok(player.getSnapshot().totalChunks >= 2);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(requestedTexts.length, 2);
+
+  // Advance through remaining chunks to idle.
+  let guard = 0;
+  while (player.getSnapshot().status !== 'idle' && guard < 10) {
+    guard += 1;
+    const current = audios[audios.length - 1];
+    current?.onended?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(player.getSnapshot().status, 'idle');
+  assert.equal(requestedTexts.length, player.getSnapshot().totalChunks === 0 ? audios.length : 0);
+});
+
+test('starting a new message preempts and aborts in-flight synthesis', async () => {
+  let firstAborted = false;
+  let resolveFirst: (() => void) | undefined;
+  const urls = makeUrlTracker();
+  let callIndex = 0;
+
+  const player = createVoiceTtsPlayer({
+    synthesize: async ({ signal }) => {
+      callIndex += 1;
+      if (callIndex === 1) {
+        return await new Promise((resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            firstAborted = true;
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+          resolveFirst = () => resolve({ blob: new Blob(['1']), contentType: 'audio/wav' });
+        });
+      }
+      return { blob: new Blob(['2']), contentType: 'audio/wav' };
+    },
+    createAudio: (url) => makeFakeAudio(url),
+    urlApi: urls.urlApi,
+  });
+
+  const firstPlay = player.play({ messageId: 'm-first', rawText: '第一条消息' });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(player.getSnapshot().status, 'loading');
+  assert.equal(player.getSnapshot().messageId, 'm-first');
+
+  await player.play({ messageId: 'm-second', rawText: '第二条消息' });
+  await firstPlay;
+  resolveFirst?.();
+
+  assert.equal(firstAborted, true);
+  assert.equal(player.getSnapshot().status, 'playing');
+  assert.equal(player.getSnapshot().messageId, 'm-second');
+});
+
+test('LRU cache evicts oldest entry and revokes its ObjectURL', async () => {
+  const urls = makeUrlTracker();
+  const player = createVoiceTtsPlayer({
+    maxCacheEntries: 2,
+    synthesize: async () => ({ blob: new Blob(['x']), contentType: 'audio/wav' }),
+    createAudio: (url) => makeFakeAudio(url),
+    urlApi: urls.urlApi,
+  });
+
+  await player.play({ messageId: 'm1', rawText: '第一句' });
+  await player.play({ messageId: 'm2', rawText: '第二句' });
+  assert.equal(player.getCacheSize(), 2);
+  assert.deepEqual(urls.revoked, []);
+
+  await player.play({ messageId: 'm3', rawText: '第三句' });
+  assert.equal(player.getCacheSize(), 2);
+  assert.deepEqual(urls.revoked, ['blob:mock-1']);
+
+  player.clearCache();
+  assert.equal(player.getCacheSize(), 0);
+  assert.deepEqual(urls.revoked, ['blob:mock-1', 'blob:mock-2', 'blob:mock-3']);
+});
+
+test('NotAllowedError degrades silently to paused autoPlayBlocked and resumes cleanly', async () => {
+  const urls = makeUrlTracker();
+  const player = createVoiceTtsPlayer({
+    synthesize: async () => ({ blob: new Blob(['x']), contentType: 'audio/wav' }),
+    createAudio: (url) =>
+      makeFakeAudio(url, {
+        failPlayOnceWith: new DOMException('Autoplay blocked', 'NotAllowedError'),
+      }),
+    urlApi: urls.urlApi,
+  });
+
+  await player.play({ messageId: 'm-auto', rawText: '自动播报内容', isAutoPlay: true });
+  assert.equal(player.getSnapshot().status, 'paused');
+  assert.equal(player.getSnapshot().autoPlayBlocked, true);
+  assert.equal(player.getSnapshot().error, null);
+
+  await player.resume();
+  assert.equal(player.getSnapshot().status, 'playing');
+  assert.equal(player.getSnapshot().autoPlayBlocked, false);
+});
+
+test('shouldTriggerAutoTts enforces all safety and dedup guards', () => {
+  const baseConfig = {
+    engine: 'google-gemini' as const,
+    gatewayMode: 'plan' as const,
+    speed: 1.0,
+    autoPlay: true,
+    autoPlayMaxChars: 20,
+    codeBlockMode: 'skip' as const,
+    stripLinks: true,
+  };
+  const msg = { id: 'a1', role: 'assistant' as const, text: '你好世界' };
+
+  assert.equal(
+    shouldTriggerAutoTts({
+      config: { ...baseConfig, autoPlay: false },
+      muted: false,
+      isSideChat: false,
+      message: msg,
+      playedMessageIds: new Set(),
+    }).allow,
+    false,
+  );
+  assert.equal(
+    shouldTriggerAutoTts({
+      config: baseConfig,
+      muted: true,
+      isSideChat: false,
+      message: msg,
+      playedMessageIds: new Set(),
+    }).allow,
+    false,
+  );
+  assert.equal(
+    shouldTriggerAutoTts({
+      config: baseConfig,
+      muted: false,
+      isSideChat: true,
+      message: msg,
+      playedMessageIds: new Set(),
+    }).allow,
+    false,
+  );
+  assert.equal(
+    shouldTriggerAutoTts({
+      config: baseConfig,
+      muted: false,
+      isSideChat: false,
+      sessionOrigin: 'schedule',
+      message: msg,
+      playedMessageIds: new Set(),
+    }).allow,
+    false,
+  );
+  assert.equal(
+    shouldTriggerAutoTts({
+      config: baseConfig,
+      muted: false,
+      isSideChat: false,
+      message: msg,
+      playedMessageIds: new Set(['a1']),
+    }).allow,
+    false,
+  );
+  assert.equal(
+    shouldTriggerAutoTts({
+      config: baseConfig,
+      muted: false,
+      isSideChat: false,
+      message: {
+        id: 'a2',
+        role: 'assistant',
+        text: '这是一段远远超过二十个字上限的长文本内容用来触发跳过。',
+      },
+      playedMessageIds: new Set(),
+    }).allow,
+    false,
+  );
+  assert.equal(
+    shouldTriggerAutoTts({
+      config: baseConfig,
+      muted: false,
+      isSideChat: false,
+      message: msg,
+      playedMessageIds: new Set(),
+    }).allow,
+    true,
+  );
+});
+
+test('live run.finished pub/sub delivers and unsubscribes cleanly', () => {
+  const received: string[] = [];
+  const unsubscribe = subscribeLiveRunFinished((event) => {
+    received.push(`${event.sessionId}:${event.status ?? ''}`);
+  });
+  notifyLiveRunFinished({ sessionId: 's1', runId: 'r1', status: 'completed' });
+  unsubscribe();
+  notifyLiveRunFinished({ sessionId: 's2', runId: 'r2', status: 'completed' });
+  assert.deepEqual(received, ['s1:completed']);
+});

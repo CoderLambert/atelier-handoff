@@ -1,7 +1,7 @@
 /**
  * @file 展示工作区路径、连接状态和常用操作。
  * @implementation 消费工作区传入的项目选择、左侧会话抽屉开关、会话导航及面板动作，提供工作空间管理、浏览器、终端和 Git 入口，并反馈选中、禁用和连接状态。
- * @updated 2026-12-14T22:50:00-08:00
+ * @updated 2026-12-15T13:20:00+08:00
  */
 import { useId, type ReactNode, type Ref } from 'react';
 import {
@@ -27,6 +27,7 @@ import {
 } from '@components/ui/dropdown-menu';
 import { SessionDeletionStatusIndicator } from '@features/session-deletion';
 import { useUiTranslation } from '@/i18n';
+import { AutoTtsMuteToggle } from '@features/voice-tts';
 import { WorkspaceSessionBranch } from './session-header';
 
 interface WorkspaceToolbarProps {
@@ -157,6 +158,7 @@ export function WorkspaceToolbar({
       </div>
       <div className="topbar-actions">
         {sessionNavigation}
+        {sessionContext ? <AutoTtsMuteToggle /> : null}
         <SessionDeletionStatusIndicator />
         {!connected ? (
           <span

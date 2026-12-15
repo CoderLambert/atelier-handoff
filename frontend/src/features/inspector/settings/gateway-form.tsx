@@ -1,7 +1,7 @@
 /**
  * @file 提供模型与网关设置标签表单，统筹通用连接、扩展提供方和增强能力配置。
  * @implementation 管理网关配置草稿状态、提交校验与目录查询，并组合各分区组件与保存反馈栏。
- * @updated 2026-12-14T15:10:00+08:00
+ * @updated 2026-12-15T12:45:00+08:00
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Check, LoaderCircle } from 'lucide-react';
@@ -26,7 +26,6 @@ import {
   validateSettingsDraft,
   type SettingsValidationError,
 } from './validation';
-import { VoiceSttSettingsCard } from './voice-stt-card';
 import { WebSearchSettingsCard } from './web-search-card';
 
 export function GatewaySettingsForm({ initial, active }: { initial: ConfigInfo; active: boolean }) {
@@ -127,7 +126,6 @@ export function GatewaySettingsForm({ initial, active }: { initial: ConfigInfo; 
     (p) => p.enabled !== false,
   ).length;
   const searchModeSummary = initial.config.webSearch?.provider ?? 'auto';
-  const voiceModeSummary = initial.config.voiceStt?.protocol ?? 'auto';
 
   return (
     <div className="settings-form">
@@ -156,13 +154,6 @@ export function GatewaySettingsForm({ initial, active }: { initial: ConfigInfo; 
           onClick={() => setGatewayTab('capabilities')}
         >
           {t('settings.gatewaySummarySearch', { mode: searchModeSummary })}
-        </button>
-        <button
-          type="button"
-          className="settings-gateway-pill"
-          onClick={() => setGatewayTab('capabilities')}
-        >
-          {t('settings.gatewaySummaryVoice', { mode: voiceModeSummary })}
         </button>
       </div>
 
@@ -317,11 +308,6 @@ export function GatewaySettingsForm({ initial, active }: { initial: ConfigInfo; 
               webSearchSecrets={initial.webSearchSecrets}
               hostedSearchProviders={initial.hostedSearchProviders}
               hostedSearchModels={hostedSearchModels}
-            />
-            <VoiceSttSettingsCard
-              voiceStt={initial.config.voiceStt}
-              voiceSttSecret={initial.voiceSttSecret}
-              sttProviders={initial.voiceSttProviders ?? []}
             />
           </div>
         </TabsContent>

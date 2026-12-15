@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台的有效网关配置、连接探测、模型目录与动态上下文窗口解析。
  * @implementation 合并持久配置与宿主托管地址，接入厂商实时发现与 models.dev 目录缓存，跟踪 Magpie 发现取消状态并随运行时释放登录进程。
- * @updated 2026-12-05T01:08:00+08:00
+ * @updated 2026-12-15T12:15:00+08:00
  */
 import {
   AppError,
@@ -11,11 +11,14 @@ import {
   providerEndpointSchema,
   resolveEffectiveContextWindow,
   voiceSttConfigSchema,
+  voiceTtsConfigSchema,
   webSearchConfigSchema,
   type AppConfig,
   type ResolvedContextWindow,
   type VoiceSttConfig,
   type VoiceSttTestResult,
+  type VoiceTtsConfig,
+  type VoiceTtsTestResult,
   type WebSearchConfig,
   type WebSearchSecretProvider,
   type GatewayModelCatalog,
@@ -41,14 +44,18 @@ import {
 import { ManagedGatewayLogin } from './managed-login.js';
 import {
   VOICE_STT_SECRET_KEY,
+  VOICE_TTS_SECRET_KEY,
   WEB_SEARCH_SECRET_KEYS,
   type ProviderSecretStore,
 } from '#server/modules/providers/index.js';
 import {
   isVoiceSttCompatibleProvider,
+  isVoiceTtsCompatibleProvider,
   listVoiceSttProviders,
+  listVoiceTtsProviders,
   sttProtocolForProvider,
   testVoiceSttConnection,
+  testVoiceTtsConnection,
 } from '#server/modules/voice/index.js';
 
 interface GatewaySettings {
@@ -66,6 +73,7 @@ export type GatewayConfigPatch = Partial<
     | 'providers'
     | 'webSearch'
     | 'voiceStt'
+    | 'voiceTts'
     | 'model'
     | 'limitExecution'
     | 'maxTurns'
@@ -75,6 +83,7 @@ export type GatewayConfigPatch = Partial<
   providerSecrets?: Record<string, string | null>;
   webSearchSecrets?: Partial<Record<WebSearchSecretProvider, string | null>>;
   voiceSttSecret?: string | null;
+  voiceTtsSecret?: string | null;
 };
 
 export function createGatewayService({
@@ -180,6 +189,8 @@ export function createGatewayService({
       webSearchSecrets: providerSecrets?.webSearchStatusMap() ?? { tavily: false, brave: false },
       voiceSttSecret: providerSecrets?.hasVoiceSttSecret() ?? false,
       voiceSttProviders: listVoiceSttProviders(config),
+      voiceTtsSecret: providerSecrets?.hasVoiceTtsSecret() ?? false,
+      voiceTtsProviders: listVoiceTtsProviders(config),
       hostedSearchProviders: listHostedSearchProviders(config),
       ...(gateway
         ? { managedGateway: { ...gateway, externalGateway: settings.config().gateway } }
@@ -192,6 +203,7 @@ export function createGatewayService({
       providerSecrets: secretUpdates,
       webSearchSecrets: webSearchSecretUpdates,
       voiceSttSecret: voiceSttSecretUpdate,
+      voiceTtsSecret: voiceTtsSecretUpdate,
       ...changes
     } = patch;
     if (secretUpdates !== undefined) {
@@ -242,6 +254,39 @@ export function createGatewayService({
         ...(parsed.data.baseUrl ? { baseUrl: parsed.data.baseUrl.replace(/\/+$/u, '') } : {}),
         ...(parsed.data.model ? { model: parsed.data.model } : {}),
         ...(parsed.data.language ? { language: parsed.data.language } : {}),
+      };
+    }
+    if (changes.voiceTts !== undefined) {
+      const parsed = voiceTtsConfigSchema.safeParse(changes.voiceTts);
+      if (!parsed.success) {
+        throw new AppError('INVALID_VOICE_TTS', '语音播报配置无效，请检查地址、语速与模型格式。');
+      }
+      if (parsed.data.providerId) {
+        const nextProviders = changes.providers ?? effectiveConfig().providers ?? [];
+        const linked = nextProviders.find(
+          (entry) => entry.id === parsed.data.providerId && entry.enabled !== false,
+        );
+        if (!linked || !isVoiceTtsCompatibleProvider(linked, parsed.data.engine)) {
+          throw new AppError(
+            'INVALID_VOICE_TTS',
+            `语音播报提供方「${parsed.data.providerId}」不存在、已停用或与当前引擎不兼容。`,
+          );
+        }
+      }
+      changes.voiceTts = {
+        engine: parsed.data.engine,
+        gatewayMode: parsed.data.gatewayMode,
+        ...(parsed.data.providerId ? { providerId: parsed.data.providerId } : {}),
+        ...(parsed.data.baseUrl ? { baseUrl: parsed.data.baseUrl.replace(/\/+$/u, '') } : {}),
+        ...(parsed.data.model ? { model: parsed.data.model } : {}),
+        ...(parsed.data.voice ? { voice: parsed.data.voice } : {}),
+        speed: parsed.data.speed,
+        ...(parsed.data.stylePrompt ? { stylePrompt: parsed.data.stylePrompt } : {}),
+        ...(parsed.data.language ? { language: parsed.data.language } : {}),
+        autoPlay: parsed.data.autoPlay,
+        autoPlayMaxChars: parsed.data.autoPlayMaxChars,
+        codeBlockMode: parsed.data.codeBlockMode,
+        stripLinks: parsed.data.stripLinks,
       };
     }
     if (changes.webSearch !== undefined) {
@@ -328,6 +373,7 @@ export function createGatewayService({
       (secretUpdates !== undefined ||
         normalizedWebSearchSecrets !== undefined ||
         voiceSttSecretUpdate !== undefined ||
+        voiceTtsSecretUpdate !== undefined ||
         changes.providers !== undefined)
         ? providerSecrets.snapshot()
         : undefined;
@@ -346,6 +392,11 @@ export function createGatewayService({
       if (voiceSttSecretUpdate !== undefined && providerSecrets) {
         secretsChanged =
           providerSecrets.applyUpdates({ [VOICE_STT_SECRET_KEY]: voiceSttSecretUpdate }) ||
+          secretsChanged;
+      }
+      if (voiceTtsSecretUpdate !== undefined && providerSecrets) {
+        secretsChanged =
+          providerSecrets.applyUpdates({ [VOICE_TTS_SECRET_KEY]: voiceTtsSecretUpdate }) ||
           secretsChanged;
       }
       if (changes.providers !== undefined && providerSecrets) {
@@ -697,6 +748,7 @@ export function createGatewayService({
   async function testVoiceStt(override?: {
     voiceStt?: VoiceSttConfig;
     voiceSttSecret?: string | null;
+    voiceTtsSecret?: string | null;
   }): Promise<VoiceSttTestResult> {
     const base = effectiveConfig();
     let voiceStt = base.voiceStt;
@@ -716,6 +768,43 @@ export function createGatewayService({
     return await testVoiceSttConnection(base, {
       voiceStt,
       voiceSttSecret: override?.voiceSttSecret,
+    });
+  }
+
+  async function testVoiceTts(override?: {
+    voiceTts?: VoiceTtsConfig;
+    voiceTtsSecret?: string | null;
+    sampleText?: string;
+    locale?: string;
+  }): Promise<VoiceTtsTestResult> {
+    const base = effectiveConfig();
+    let voiceTts = base.voiceTts;
+    if (override?.voiceTts !== undefined) {
+      const parsed = voiceTtsConfigSchema.safeParse(override.voiceTts);
+      if (!parsed.success) {
+        throw new AppError('INVALID_VOICE_TTS', '语音播报配置无效，请检查地址、语速与模型格式。');
+      }
+      voiceTts = {
+        engine: parsed.data.engine,
+        gatewayMode: parsed.data.gatewayMode,
+        ...(parsed.data.providerId ? { providerId: parsed.data.providerId } : {}),
+        ...(parsed.data.baseUrl ? { baseUrl: parsed.data.baseUrl.replace(/\/+$/u, '') } : {}),
+        ...(parsed.data.model ? { model: parsed.data.model } : {}),
+        ...(parsed.data.voice ? { voice: parsed.data.voice } : {}),
+        speed: parsed.data.speed,
+        ...(parsed.data.stylePrompt ? { stylePrompt: parsed.data.stylePrompt } : {}),
+        ...(parsed.data.language ? { language: parsed.data.language } : {}),
+        autoPlay: parsed.data.autoPlay,
+        autoPlayMaxChars: parsed.data.autoPlayMaxChars,
+        codeBlockMode: parsed.data.codeBlockMode,
+        stripLinks: parsed.data.stripLinks,
+      };
+    }
+    return await testVoiceTtsConnection(base, {
+      voiceTts,
+      voiceTtsSecret: override?.voiceTtsSecret,
+      sampleText: override?.sampleText,
+      locale: override?.locale,
     });
   }
 
@@ -799,6 +888,7 @@ export function createGatewayService({
     update,
     testWebSearch,
     testVoiceStt,
+    testVoiceTts,
     models,
     resolveModelCapabilities,
     resolveContextWindow,

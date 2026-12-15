@@ -1,7 +1,7 @@
 /**
  * @file 提供前端 JSON、原始文件上传和二进制读取传输。
  * @implementation 统一错误解码与取消，修改请求复用 CSRF 引导及令牌续期；JSON 响应可携带 Zod Schema 在边界一次解析。
- * @updated 2026-12-14T21:10:00-08:00
+ * @updated 2026-12-15T12:25:00+08:00
  */
 import { z, type ZodType } from 'zod';
 import { bootstrapSchema } from './session-schemas';
@@ -83,6 +83,32 @@ async function requestJson(
 export async function apiBytes(path: string, options: { signal?: AbortSignal } = {}) {
   const response = await request(path, options);
   return response.arrayBuffer();
+}
+
+export async function apiAudio(
+  path: string,
+  options: { body?: unknown; signal?: AbortSignal } = {},
+): Promise<{ blob: Blob; contentType: string }> {
+  const run = async (csrf?: string) => {
+    const response = await request(
+      path,
+      { method: 'POST', body: options.body, signal: options.signal },
+      csrf,
+    );
+    const contentType = response.headers.get('content-type') ?? 'audio/mpeg';
+    const blob = await response.blob();
+    return { blob, contentType };
+  };
+  const current = token ?? (await readCsrfToken());
+  options.signal?.throwIfAborted();
+  try {
+    return await run(current);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== 'TOKEN_REQUIRED') throw error;
+    const nextToken = token && token !== current ? token : await readCsrfToken();
+    options.signal?.throwIfAborted();
+    return run(nextToken);
+  }
 }
 
 function readCsrfToken(): Promise<string> {

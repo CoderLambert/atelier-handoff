@@ -9,6 +9,7 @@ export const settingsKeys = {
   updateConfig: ['config', 'update'] as const,
   testWebSearch: ['config', 'web-search-test'] as const,
   testVoiceStt: ['config', 'voice-stt-test'] as const,
+  testVoiceTts: ['config', 'voice-tts-test'] as const,
   gatewayLogin: ['config', 'gateway-login'] as const,
   taskPlanning: ['settings', 'task-planning'] as const,
   shortcuts: ['settings', 'shortcuts'] as const,

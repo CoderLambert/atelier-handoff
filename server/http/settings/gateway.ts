@@ -1,7 +1,7 @@
 /**
- * @file 提供网关配置、模型目录与托管网关登录 HTTP 接口。
- * @implementation 用精确路径处理模型和登录请求，保留 config 前缀的读写契约并校验多 ProviderEndpoint、独立联网搜索配置与独立密钥更新。
- * @updated 2026-12-02T23:55:00-06:00
+ * @file 提供网关配置、模型目录、语音测试与托管网关登录 HTTP 接口。
+ * @implementation 用精确路径处理模型、登录及语音 STT/TTS 连通性测试请求，保留 config 前缀的读写契约并校验多 ProviderEndpoint、联网搜索、语音播报与独立密钥更新。
+ * @updated 2026-12-15T12:15:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -9,6 +9,7 @@ import {
   providerEndpointIdSchema,
   providerEndpointSchema,
   voiceSttConfigSchema,
+  voiceTtsConfigSchema,
   webSearchConfigSchema,
 } from '#shared/types.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
@@ -26,6 +27,8 @@ const configSchema = z.object({
   webSearch: webSearchConfigSchema.optional(),
   voiceStt: voiceSttConfigSchema.optional(),
   voiceSttSecret: z.string().max(4096).nullable().optional(),
+  voiceTts: voiceTtsConfigSchema.optional(),
+  voiceTtsSecret: z.string().max(4096).nullable().optional(),
   webSearchSecrets: z
     .object({
       tavily: z.string().max(4096).nullable().optional(),
@@ -57,10 +60,19 @@ const voiceSttTestSchema = z
   })
   .optional();
 
+const voiceTtsTestSchema = z
+  .object({
+    voiceTts: voiceTtsConfigSchema.optional(),
+    voiceTtsSecret: z.string().max(4096).nullable().optional(),
+    sampleText: z.string().trim().min(1).max(200).optional(),
+    locale: z.string().trim().min(1).max(32).optional(),
+  })
+  .optional();
+
 export interface GatewayRouteOptions {
   gateway: Pick<
     GatewayService,
-    'configInfo' | 'update' | 'testWebSearch' | 'testVoiceStt' | 'models' | 'login'
+    'configInfo' | 'update' | 'testWebSearch' | 'testVoiceStt' | 'testVoiceTts' | 'models' | 'login'
   >;
   isShuttingDown(): boolean;
 }
@@ -82,6 +94,12 @@ export function createGatewayRoutes({
       const raw = await body(req);
       const payload = voiceSttTestSchema.parse(raw);
       return json(res, await gateway.testVoiceStt(payload));
+    }
+    if (url.pathname === '/api/config/voice-tts-test' && method === 'POST') {
+      if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
+      const raw = await body(req);
+      const payload = voiceTtsTestSchema.parse(raw);
+      return json(res, await gateway.testVoiceTts(payload));
     }
     if (url.pathname === '/api/config/web-search-test' && method === 'POST') {
       if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
