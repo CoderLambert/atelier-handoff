@@ -416,7 +416,15 @@ export const chat = {
     'Enter to {{action}} · Shift + Enter for a new line{{insertHelp}}',
   ],
   'composer.modeLive': ['立即生效', 'Applies immediately'],
+  'composer.modeLiveUpdated': [
+    '本轮策略已更新，后续工具调用将立即生效。',
+    'Run policy updated; subsequent tool calls take effect immediately.',
+  ],
   'composer.modeNextRun': ['下一轮生效', 'Applies next turn'],
+  'composer.modeNextRunNotice': [
+    '当前切换将在下一轮生效。',
+    'This mode change will take effect on the next turn.',
+  ],
   'composer.modePendingUnaffected': [
     '本轮策略已更新；此前挂起的审批仍需手动处理。',
     'Run policy updated; previously pending approvals still require manual action.',

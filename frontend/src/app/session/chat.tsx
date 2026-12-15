@@ -146,6 +146,7 @@ export default function SessionChat({
   const { mutateAsync: retryRunAsync } = useRetryRun();
   const { mutateAsync: changeRunPermissionModeAsync } = useChangeRunPermissionMode();
   const [modeNotice, setModeNotice] = useState<string>();
+  const modeSwitchSeq = useRef(0);
   const forkSession = useForkSession();
   const { mutateAsync: forkSessionAsync } = forkSession;
   const retryKeys = useRef(new Map<string, string>());
@@ -240,7 +241,8 @@ export default function SessionChat({
   const activeRun = findActiveRun(snapshot.runs);
   const activeRunId = activeRun?.id;
   useEffect(() => {
-    if (!activeRunId) setModeNotice(undefined);
+    modeSwitchSeq.current += 1;
+    setModeNotice(undefined);
   }, [activeRunId, id]);
 
   const changeMode = useCallback(
@@ -251,6 +253,7 @@ export default function SessionChat({
       if (sideChatMode && mode !== 'readonly' && mode !== 'edit') return;
       if (mode === 'native' && !nativeAvailable) return;
 
+      const seq = ++modeSwitchSeq.current;
       const previousDraft = readDraft(id, serverDraft);
       const previousSearchChargeLimit = store.getState().workspace.searchChargeLimits[id];
       const liveSwitchable = canLiveSwitchRunPermissionMode(activeRun, id, sideChatMode);
@@ -275,14 +278,18 @@ export default function SessionChat({
           ...(maxSearchChargeFen !== undefined ? { maxSearchChargeFen } : {}),
         })
           .then(() => {
+            if (modeSwitchSeq.current !== seq) return;
             const hasPendingApproval = snapshot.permissions.some(
               (permission) => permission.runId === activeRun.id && permission.status === 'pending',
             );
             setModeNotice(
-              hasPendingApproval ? t('composer.modePendingUnaffected') : t('composer.modeLive'),
+              hasPendingApproval
+                ? t('composer.modePendingUnaffected')
+                : t('composer.modeLiveUpdated'),
             );
           })
           .catch((error: unknown) => {
+            if (modeSwitchSeq.current !== seq) return;
             updateDraft(id, () => previousDraft, serverDraft, true);
             store.dispatch(actions.setSearchChargeLimit({ id, value: previousSearchChargeLimit }));
             setModeNotice(undefined);
@@ -293,7 +300,7 @@ export default function SessionChat({
 
       if (mode !== 'automatic') store.dispatch(actions.setSearchChargeLimit({ id }));
       updateDraft(id, (previous) => withComposerMode(previous, mode), serverDraft, true);
-      setModeNotice(activeRun ? t('composer.modeNextRun') : undefined);
+      setModeNotice(activeRun ? t('composer.modeNextRunNotice') : undefined);
     },
     [
       activeRun,

@@ -5,17 +5,22 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { createApp } from '../server/app.js';
+import { AgentRunner } from '../server/infra/agent/agent.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';
+import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { MessageQueue } from '../server/modules/runs/message-queue.js';
 import { changeRunPermissionMode } from '../server/modules/runs/permissions/mode.js';
 import { Store } from '../server/store.js';
 import { runPermissionModeInputSchema } from '../shared/run/permission-tier.js';
 import { AppError, emptyDraft, now, type Run, type ToolCall } from '../shared/types.js';
+import { sendModelReply } from './fixtures/subagent-gateway.js';
 
 function createFixture(store: Store, projectPath: string, overrides: Partial<Run> = {}) {
   const project =
@@ -256,6 +261,13 @@ test('validation rejects unsupported run types, statuses, and invalid budgets, w
         error.code === 'RUN_PERMISSION_MODE_UNSUPPORTED' &&
         error.status === 403,
     );
+
+    // Promoted side-chat session is a normal session and IS allowed to live-switch
+    store.sideChats.promote(sideRun.sessionId);
+    const promotedSwitched = changeRunPermissionMode({ store, messageQueue: queue }, sideRun.id, {
+      approvalMode: 'auto_edits',
+    });
+    assert.equal(promotedSwitched.approvalMode, 'auto_edits');
 
     // Archived session rejected
     const { session: archivedSession, run: archivedRun } = createFixture(store, dir);
@@ -551,3 +563,139 @@ test('POST /api/runs/:id/permission-mode updates active run and rejects invalid 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+async function waitFor<T>(read: () => T | undefined, timeoutMs = 10_000): Promise<T> {
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
+    const value = read();
+    if (value !== undefined) return value;
+    await delay(20);
+  }
+  throw new Error('Timed out waiting for condition.');
+}
+
+test(
+  'real SDK fixture: Bash 1 manual -> switch automatic -> Bash 2 auto -> switch controlled -> Bash 3 manual',
+  { timeout: 45_000 },
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'atelier-perm-sdk-switch-'));
+    const projectPath = join(dir, 'project');
+    await mkdir(projectPath);
+    const model = 'fixture-live-perm-switch';
+    const errors: unknown[] = [];
+    let round = 0;
+
+    const store = new Store(join(dir, 'data'));
+    const queue = new MessageQueue(store);
+    const permissions = new PermissionService(store);
+    const runner = new AgentRunner(store, permissions, new FileRecords(store));
+    let activeRunId = '';
+
+    const gateway = createServer(async (req, res) => {
+      try {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        void Buffer.concat(chunks);
+        round++;
+        if (round === 1) {
+          sendModelReply(res, model, [
+            {
+              name: 'Bash',
+              id: 'toolu_switch_bash_1',
+              input: { command: 'printf BASH_ONE', description: 'First controlled bash' },
+            },
+          ]);
+        } else if (round === 2) {
+          sendModelReply(res, model, [
+            {
+              name: 'Bash',
+              id: 'toolu_switch_bash_2',
+              input: { command: 'printf BASH_TWO', description: 'Second auto bash' },
+            },
+          ]);
+        } else if (round === 3) {
+          // Switch back to controlled before Bash 3 is dispatched
+          changeRunPermissionMode({ store, messageQueue: queue }, activeRunId, {
+            approvalMode: null,
+          });
+          sendModelReply(res, model, [
+            {
+              name: 'Bash',
+              id: 'toolu_switch_bash_3',
+              input: { command: 'printf BASH_THREE', description: 'Third controlled bash' },
+            },
+          ]);
+        } else {
+          sendModelReply(res, model, 'LIVE_SWITCH_VERIFIED');
+        }
+      } catch (error) {
+        errors.push(error);
+        sendModelReply(res, model, 'FIXTURE_ERROR');
+      }
+    });
+
+    await new Promise<void>((resolve) => gateway.listen(0, '127.0.0.1', resolve));
+    const address = gateway.address();
+    assert.ok(address && typeof address === 'object');
+    const { run } = createFixture(store, projectPath, {
+      status: 'queued',
+      startedAt: null,
+      config: {
+        gateway: `http://127.0.0.1:${address.port}`,
+        model,
+        limitExecution: true,
+        maxTurns: 10,
+        timeoutMs: 30_000,
+      },
+    });
+    activeRunId = run.id;
+
+    try {
+      const done = runner.start(run, run.prompt);
+
+      // 1. Bash 1 requires manual approval
+      const p1 = await waitFor(() =>
+        store.repos.permissions
+          .listPendingByRun(run.id)
+          .find((item) => item.toolCallId.endsWith('toolu_switch_bash_1')),
+      );
+      // Switch to automatic while p1 is still pending -> p1 stays pending until manually approved
+      changeRunPermissionMode({ store, messageQueue: queue }, run.id, {
+        approvalMode: 'automatic',
+      });
+      assert.equal(store.get('permissions', p1.id).status, 'pending');
+      await permissions.decide(p1.id, 'allow', p1.version);
+
+      // 2. Bash 2 auto-approves without manual card; Bash 3 then enters pending after switch-back
+      const p3 = await waitFor(() =>
+        store.repos.permissions
+          .listPendingByRun(run.id)
+          .find((item) => item.toolCallId.endsWith('toolu_switch_bash_3')),
+      );
+      await permissions.decide(p3.id, 'allow', p3.version);
+
+      await done;
+      assert.deepEqual(errors, []);
+      assert.equal(store.get('runs', run.id).status, 'completed');
+
+      const allPerms = store.repos.permissions.listByRun(run.id);
+      assert.equal(allPerms.length, 3);
+      const perm1 = allPerms.find((item) => item.toolCallId.endsWith('toolu_switch_bash_1'));
+      const perm2 = allPerms.find((item) => item.toolCallId.endsWith('toolu_switch_bash_2'));
+      const perm3 = allPerms.find((item) => item.toolCallId.endsWith('toolu_switch_bash_3'));
+      assert.ok(perm1 && perm2 && perm3);
+      assert.equal(perm1.status, 'allowed');
+      assert.equal(perm1.decisionSource ?? 'manual', 'manual');
+      assert.equal(perm2.status, 'allowed');
+      assert.equal(perm2.decisionSource, 'automatic');
+      assert.equal(perm3.status, 'allowed');
+      assert.equal(perm3.decisionSource ?? 'manual', 'manual');
+    } finally {
+      await runner.shutdown();
+      store.close();
+      gateway.closeAllConnections();
+      await new Promise<void>((resolve) => gateway.close(() => resolve()));
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);

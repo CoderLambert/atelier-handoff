@@ -37,7 +37,7 @@ export function changeRunPermissionMode(
       run.livePlan?.phase === 'planning' ||
       run.purpose === 'plan-proposal' ||
       run.purpose === 'compact' ||
-      Boolean(store.sideChats.get(run.sessionId))
+      store.sideChats.get(run.sessionId)?.promoted === false
     ) {
       throw new AppError(
         'RUN_PERMISSION_MODE_UNSUPPORTED',
