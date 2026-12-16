@@ -1,7 +1,7 @@
 /**
  * @file 提供工作树删除与快照回收确认弹窗。
  * @implementation 区分 managed 与 external 工作树交互，支持未归档会话禁用 reclaim、脏目录转 --force 二次确认与安全分支联动删除。
- * @updated 2026-12-16T05:54:00-08:00
+ * @updated 2026-12-16T06:46:00-08:00
  */
 import { useState } from 'react';
 import { AlertTriangle, FolderGit2 } from 'lucide-react';
@@ -78,6 +78,15 @@ export function WorktreeRemoveDialog({
           return t('errors.busy');
         case 'GIT_WORKTREE_DIRTY':
           return t('errors.worktreeDirty');
+        case 'GIT_WORKTREE_MISSING':
+          return t('errors.missing');
+        case 'GIT_IGNORED_FILES':
+          return t('errors.ignoredFiles');
+        case 'GIT_WORKTREE_CHANGED':
+          return t('errors.worktreeChanged');
+        case 'GIT_SNAPSHOT_FAILED':
+        case 'GIT_OPERATION_FAILED':
+          return t('errors.snapshotFailed');
         default:
           return error.message || t('errors.failed');
       }
@@ -163,13 +172,15 @@ export function WorktreeRemoveDialog({
                   {t('worktree.remove.typeLabel')}
                 </span>
                 <span>
-                  {t('worktree.remove.sessionsSummary', {
-                    count: worktree.sessionCount,
-                    status:
-                      worktree.allSessionsArchived === false
-                        ? t('worktree.remove.sessionsHasActive')
-                        : t('worktree.remove.sessionsAllArchived'),
-                  })}
+                  {worktree.sessionCount === 0
+                    ? t('worktree.remove.sessionsNone')
+                    : t('worktree.remove.sessionsSummary', {
+                        count: worktree.sessionCount,
+                        status:
+                          worktree.allSessionsArchived === false
+                            ? t('worktree.remove.sessionsHasActive')
+                            : t('worktree.remove.sessionsAllArchived'),
+                      })}
                 </span>
               </div>
             )}
@@ -210,9 +221,11 @@ export function WorktreeRemoveDialog({
                     <div className="text-[var(--ui-muted-foreground)]">
                       {canUseReclaim
                         ? t('worktree.remove.modeReclaimDesc')
-                        : t('worktree.remove.modeReclaimDisabledUnarchived', {
-                            count: worktree.sessionCount ?? 1,
-                          })}
+                        : worktree.sessionCount === 0
+                          ? t('worktree.remove.modeReclaimDisabledNoSessions')
+                          : t('worktree.remove.modeReclaimDisabledUnarchived', {
+                              count: worktree.unarchivedSessionCount ?? worktree.sessionCount ?? 1,
+                            })}
                     </div>
                   </div>
                 </label>

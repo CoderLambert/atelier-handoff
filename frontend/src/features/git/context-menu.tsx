@@ -1,7 +1,7 @@
 /**
  * @file 提供通用右键上下文菜单组件与屏幕边缘防截断计算。
  * @implementation 挂载到 body 顶层，支持二级子菜单展开、视口边缘翻转、hover 防抖与键盘关闭。
- * @updated 2026-12-16T05:55:00-08:00
+ * @updated 2026-12-16T06:46:00-08:00
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -32,22 +32,27 @@ interface SubmenuState {
   index: number;
   anchorRect: DOMRect;
   items: GitContextMenuItem[];
+  triggerEl: HTMLElement;
+  focusFirst: boolean;
 }
 
 function SubmenuPanel({
+  panelRef,
   anchorRect,
   items,
+  focusFirst,
   onCloseAll,
   onCancelClose,
   onScheduleClose,
 }: {
+  panelRef: React.RefObject<HTMLDivElement | null>;
   anchorRect: DOMRect;
   items: GitContextMenuItem[];
+  focusFirst: boolean;
   onCloseAll: () => void;
   onCancelClose: () => void;
   onScheduleClose: () => void;
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; visible: boolean }>({
     left: anchorRect.right,
     top: anchorRect.top,
@@ -66,7 +71,15 @@ function SubmenuPanel({
       : Math.max(padding, anchorRect.left - rect.width + 2);
     const top = Math.max(padding, Math.min(anchorRect.top - 4, vh - rect.height - padding));
     setPos({ left, top, visible: true });
-  }, [anchorRect]);
+  }, [anchorRect, panelRef]);
+
+  useEffect(() => {
+    if (!focusFirst || !pos.visible || !panelRef.current) return;
+    const firstEnabled = panelRef.current.querySelector<HTMLButtonElement>(
+      'button[role="menuitem"]:not(:disabled)',
+    );
+    firstEnabled?.focus();
+  }, [focusFirst, pos.visible, panelRef]);
 
   return (
     <div
@@ -117,6 +130,7 @@ function SubmenuPanel({
 
 export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const submenuRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<number | null>(null);
   const [submenu, setSubmenu] = useState<SubmenuState | null>(null);
   const [coords, setCoords] = useState<{ left: number; top: number; visible: boolean }>({
@@ -160,8 +174,7 @@ export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
     const handlePointerDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (menuRef.current && !menuRef.current.contains(target)) {
-        const sub = document.querySelector('.git-context-submenu');
-        if (sub && sub.contains(target)) return;
+        if (submenuRef.current && submenuRef.current.contains(target)) return;
         onClose();
       }
     };
@@ -169,7 +182,10 @@ export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
       if (e.key === 'Escape') {
         onClose();
       } else if (e.key === 'ArrowLeft' && submenu) {
+        e.preventDefault();
+        const trigger = submenu.triggerEl;
         setSubmenu(null);
+        trigger.focus();
       }
     };
 
@@ -183,9 +199,20 @@ export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
 
   if (typeof document === 'undefined') return null;
 
-  const openSubmenuFor = (index: number, children: GitContextMenuItem[], el: HTMLElement) => {
+  const openSubmenuFor = (
+    index: number,
+    children: GitContextMenuItem[],
+    el: HTMLElement,
+    focusFirst = false,
+  ) => {
     cancelSubmenuClose();
-    setSubmenu({ index, anchorRect: el.getBoundingClientRect(), items: children });
+    setSubmenu({
+      index,
+      anchorRect: el.getBoundingClientRect(),
+      items: children,
+      triggerEl: el,
+      focusFirst,
+    });
   };
 
   return createPortal(
@@ -194,6 +221,7 @@ export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
         ref={menuRef}
         role="menu"
         className="git-context-menu"
+        onMouseLeave={scheduleSubmenuClose}
         style={{
           left: `${coords.left}px`,
           top: `${coords.top}px`,
@@ -230,15 +258,10 @@ export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
                   scheduleSubmenuClose();
                 }
               }}
-              onFocus={(e) => {
-                if (hasChildren && item.children && !item.disabled) {
-                  openSubmenuFor(index, item.children, e.currentTarget);
-                }
-              }}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowRight' && hasChildren && item.children && !item.disabled) {
                   e.preventDefault();
-                  openSubmenuFor(index, item.children, e.currentTarget);
+                  openSubmenuFor(index, item.children, e.currentTarget, true);
                 }
               }}
               onClick={(e) => {
@@ -261,8 +284,10 @@ export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
       </div>
       {submenu && (
         <SubmenuPanel
+          panelRef={submenuRef}
           anchorRect={submenu.anchorRect}
           items={submenu.items}
+          focusFirst={submenu.focusFirst}
           onCloseAll={onClose}
           onCancelClose={cancelSubmenuClose}
           onScheduleClose={scheduleSubmenuClose}

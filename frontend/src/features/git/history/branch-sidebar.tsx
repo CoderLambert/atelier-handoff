@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 工作树 HEAD 卡片与可筛选的分组分支侧栏。
  * @implementation 按本地和远端分组分支，支持按最近提交时间/名称排序、远端分支检出到本地及双向合并确认。
- * @updated 2026-12-16T05:55:00-08:00
+ * @updated 2026-12-16T06:46:00-08:00
  */
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowDownAZ, Clock, Plus } from 'lucide-react';
@@ -206,7 +206,7 @@ export function GitBranchSidebar({
     (branch: GitBranch, e: React.MouseEvent) => {
       const isHead = branch.kind === 'local' && branch.name === tree.branch;
       const bridge = getDesktopGitBridge();
-      if (!bridge || !tree.path) return;
+      const canUseDesktopGit = Boolean(bridge && tree.path);
       const mergeIntoWorktree = () =>
         setMergeRequest({
           cwd: tree.path,
@@ -249,6 +249,11 @@ export function GitBranchSidebar({
           onRequestRemove: (wt, targetBranch) =>
             setRemoveWorktreeTarget({ worktree: wt, branchName: targetBranch.name }),
         });
+        if (!canUseDesktopGit) {
+          if (!worktreeMenuItem) return;
+          setContextMenu({ x: e.clientX, y: e.clientY, items: [worktreeMenuItem] });
+          return;
+        }
         const items: GitContextMenuItem[] = [
           {
             label: t('branch.contextSwitch'),
@@ -280,6 +285,7 @@ export function GitBranchSidebar({
         ];
         setContextMenu({ x: e.clientX, y: e.clientY, items });
       } else {
+        if (!canUseDesktopGit) return;
         const isSameAsHead = resolveRemoteCheckoutTarget(branch.name) === tree.branch;
         const items: GitContextMenuItem[] = [
           {
@@ -540,6 +546,7 @@ export function GitBranchSidebar({
       {/* 工作树删除/回收确认对话框 */}
       {removeWorktreeTarget && (
         <WorktreeRemoveDialog
+          key={removeWorktreeTarget.worktree.id}
           open
           projectId={projectId}
           worktree={removeWorktreeTarget.worktree}

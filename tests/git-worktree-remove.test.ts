@@ -5,12 +5,14 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
+import { gitWorktreeIdParam } from '#shared/git/git-workbench.js';
+import { readMergedLocalBranches } from '#server/modules/git/git-reader.js';
 import type { Project, Session } from '#shared/types.js';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import { Store } from '#server/store.js';
@@ -268,6 +270,183 @@ test('branchMerged uses default branch rather than main worktree HEAD', async ()
     assert.ok(managedWt);
     // Even though it matches main worktree's current HEAD (feat/temp-main-head), it is NOT merged into `main`!
     assert.equal(managedWt.branchMerged, false);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('reclaim mode: enforces lock/busy/ignored 409 errors, succeeds when clean, and unbind_remove cleans snapshot ref', async () => {
+  const fx = createFixture();
+  try {
+    const preview = await fx.worktrees.preview(fx.project, {
+      requestId: randomUUID(),
+      mode: 'linked',
+      branch: 'feat/reclaim-audit',
+      base: { kind: 'head' },
+    });
+    const session = await fx.worktrees.create(fx.project, {
+      requestId: randomUUID(),
+      mode: 'linked',
+      branch: 'feat/reclaim-audit',
+      base: { kind: 'head' },
+      expectedOid: preview.oid,
+    });
+    const git = await LocalGit.open(fx.repoDir);
+    const ov1 = await fx.worktrees.overview(fx.project, git);
+    const wt = ov1.worktrees.find((w) => w.branch === 'feat/reclaim-audit');
+    assert.ok(wt);
+
+    // Add a second archived session to verify unarchivedSessionCount counts accurately (1 active + 1 archived)
+    const archivedSessionId = randomUUID();
+    fx.store.put('sessions', {
+      ...session,
+      id: archivedSessionId,
+      title: 'Archived Peer',
+      status: 'archived',
+    });
+    fx.store.gitWorktrees.bind(archivedSessionId, wt.id);
+
+    const ovMixed = await fx.worktrees.overview(fx.project, git);
+    const wtMixed = ovMixed.worktrees.find((w) => w.id === wt.id);
+    assert.equal(wtMixed?.sessionCount, 2);
+    assert.equal(wtMixed?.unarchivedSessionCount, 1);
+    assert.equal(wtMixed?.allSessionsArchived, false);
+
+    // Archive the remaining active session so reclaim is eligible
+    fx.store.update('sessions', session.id, { status: 'archived' });
+
+    // 1. Locked worktree -> 409 GIT_WORKTREE_LOCKED (not silent 200)
+    runGit(fx.repoDir, ['worktree', 'lock', wt.path]);
+    await assert.rejects(
+      () =>
+        fx.worktrees.remove(fx.project, wt.id, {
+          requestId: randomUUID(),
+          mode: 'reclaim',
+        }),
+      (error: unknown) =>
+        error instanceof AppError && error.code === 'GIT_WORKTREE_LOCKED' && error.status === 409,
+    );
+    runGit(fx.repoDir, ['worktree', 'unlock', wt.path]);
+
+    // 2. Busy directory -> 409 GIT_DIRECTORY_BUSY (not silent 200)
+    fx.setBusyPath(wt.path);
+    await assert.rejects(
+      () =>
+        fx.worktrees.remove(fx.project, wt.id, {
+          requestId: randomUUID(),
+          mode: 'reclaim',
+        }),
+      (error: unknown) =>
+        error instanceof AppError && error.code === 'GIT_DIRECTORY_BUSY' && error.status === 409,
+    );
+    fx.setBusyPath(null);
+
+    // 3. Unmarked ignored file -> reclaim fails and throws 409 GIT_IGNORED_FILES (not silent 200)
+    writeFileSync(join(wt.path, '.gitignore'), 'secret.local\n');
+    writeFileSync(join(wt.path, 'secret.local'), 'do-not-lose\n');
+    await assert.rejects(
+      () =>
+        fx.worktrees.remove(fx.project, wt.id, {
+          requestId: randomUUID(),
+          mode: 'reclaim',
+        }),
+      (error: unknown) =>
+        error instanceof AppError && error.code === 'GIT_IGNORED_FILES' && error.status === 409,
+    );
+    assert.equal(existsSync(wt.path), true);
+
+    // 4. Clean up ignored file -> reclaim succeeds and transitions to snapshotted
+    unlinkSync(join(wt.path, 'secret.local'));
+    unlinkSync(join(wt.path, '.gitignore'));
+    const reclaimed = await fx.worktrees.remove(fx.project, wt.id, {
+      requestId: randomUUID(),
+      mode: 'reclaim',
+    });
+    assert.equal(reclaimed.action, 'reclaimed');
+    assert.equal(existsSync(wt.path), false);
+    const snapRow = fx.store.gitWorktrees.byId(wt.id);
+    assert.ok(snapRow?.snapshotId);
+    const snapRef = 'refs/atelier/snapshots/' + snapRow.snapshotId;
+    assert.ok(runGit(fx.repoDir, ['show-ref', snapRef]).includes(snapRef));
+
+    // 5. unbind_remove on snapshotted worktree cleans up DB row and snapshot ref
+    const removed = await fx.worktrees.remove(fx.project, wt.id, {
+      requestId: randomUUID(),
+      mode: 'unbind_remove',
+    });
+    assert.equal(removed.action, 'removed');
+    assert.equal(fx.store.gitWorktrees.byId(wt.id), undefined);
+    assert.equal(runGit(fx.repoDir, ['for-each-ref', snapRef]), '');
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('managed unbind_remove on detached HEAD does not delete stale DB branch', async () => {
+  const fx = createFixture();
+  try {
+    const preview = await fx.worktrees.preview(fx.project, {
+      requestId: randomUUID(),
+      mode: 'linked',
+      branch: 'feat/detached-guard',
+      base: { kind: 'head' },
+    });
+    await fx.worktrees.create(fx.project, {
+      requestId: randomUUID(),
+      mode: 'linked',
+      branch: 'feat/detached-guard',
+      base: { kind: 'head' },
+      expectedOid: preview.oid,
+    });
+    const git = await LocalGit.open(fx.repoDir);
+    const ov = await fx.worktrees.overview(fx.project, git);
+    const wt = ov.worktrees.find((w) => w.branch === 'feat/detached-guard');
+    assert.ok(wt);
+
+    // Detach HEAD inside the managed worktree while DB still records feat/detached-guard
+    runGit(wt.path, ['checkout', '--detach', 'HEAD']);
+
+    const res = await fx.worktrees.remove(fx.project, wt.id, {
+      requestId: randomUUID(),
+      mode: 'unbind_remove',
+      deleteBranch: true,
+    });
+    assert.equal(res.action, 'removed');
+    assert.equal(res.deletedBranch, null);
+    assert.equal(
+      runGit(fx.repoDir, ['branch', '--list', 'feat/detached-guard']),
+      'feat/detached-guard',
+    );
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('readMergedLocalBranches unions origin/HEAD with local default and probes origin/main fallback', async () => {
+  const fx = createFixture();
+  try {
+    // Create a branch ahead of local main, and point refs/remotes/origin/main to it (simulating merged on remote before local pull)
+    runGit(fx.repoDir, ['checkout', '-b', 'feat/merged-remote']);
+    writeFileSync(join(fx.repoDir, 'remote.txt'), 'merged on remote\n');
+    runGit(fx.repoDir, ['add', 'remote.txt']);
+    runGit(fx.repoDir, ['commit', '-m', 'remote merged commit']);
+    const remoteTip = runGit(fx.repoDir, ['rev-parse', 'HEAD']);
+    runGit(fx.repoDir, ['checkout', 'main']);
+    runGit(fx.repoDir, ['update-ref', 'refs/remotes/origin/main', remoteTip]);
+
+    const git = await LocalGit.open(fx.repoDir);
+    // Case A: without origin/HEAD, fallback probes refs/remotes/origin/main
+    const mergedWithoutOriginHead = await readMergedLocalBranches(git);
+    assert.equal(mergedWithoutOriginHead.has('feat/merged-remote'), true);
+
+    // Case B: with origin/HEAD pointing to origin/main
+    runGit(fx.repoDir, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main']);
+    const mergedWithOriginHead = await readMergedLocalBranches(git);
+    assert.equal(mergedWithOriginHead.has('feat/merged-remote'), true);
+
+    // Verify external worktree ID format acceptance in shared schema
+    assert.equal(gitWorktreeIdParam.safeParse('external-' + 'a'.repeat(64)).success, true);
+    assert.equal(gitWorktreeIdParam.safeParse('/etc/passwd').success, false);
   } finally {
     fx.cleanup();
   }

@@ -1,7 +1,7 @@
 /**
  * @file 读取 Git 工作树、分支、文件变化和提交历史。
  * @implementation 解析 Git 的 NUL 分隔协议，并在工作树实际状态中定位单个差异。
- * @updated 2026-12-16T05:50:00-08:00
+ * @updated 2026-12-16T06:46:00-08:00
  */
 import { createTwoFilesPatch } from 'diff';
 import { normalize } from 'node:path';
@@ -121,10 +121,12 @@ export async function readMergedLocalBranches(
     // 仓库无 origin/HEAD 时回退到本地默认分支探测。
   }
   if (baseRefs.size === 0) {
-    for (const candidate of ['refs/heads/main', 'refs/heads/master']) {
+    for (const name of ['main', 'master']) {
+      const localRef = 'refs/heads/' + name;
       try {
-        await git.run(['show-ref', '--verify', '--quiet', candidate], { signal });
-        baseRefs.add(candidate);
+        await git.run(['show-ref', '--verify', '--quiet', localRef], { signal });
+        baseRefs.add(localRef);
+        baseRefs.add('refs/remotes/origin/' + name);
         break;
       } catch {
         // 继续尝试下一个候选默认分支。

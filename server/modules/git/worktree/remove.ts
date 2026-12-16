@@ -1,7 +1,7 @@
 /**
  * @file 编排工作树目录定位与安全删除（含会话解绑与分支联动）。
  * @implementation 严守租约互斥与崩溃安全顺序：先校验占用与脏状态，再原子解绑并清理记录，随后移除物理工作树与快照，分支删除固定使用安全 -d。
- * @updated 2026-12-16T05:50:00-08:00
+ * @updated 2026-12-16T06:46:00-08:00
  */
 import {
   gitRemoveWorktreeRequest,
@@ -21,7 +21,8 @@ import {
   readGitStatus,
   readMergedLocalBranches,
 } from '../git-reader.js';
-import { openWorktreeRepository, pathExists, worktreePath } from './guards.js';
+import { rm } from 'node:fs/promises';
+import { openWorktreeRepository, pathExists, scratchPath, worktreePath } from './guards.js';
 import type { WorktreeLeaseManager } from './lease-manager.js';
 import type { WorktreeRecord } from './repository.js';
 import type { WorktreeSnapshots } from './snapshots.js';
@@ -188,7 +189,32 @@ export async function removeWorktree(
         '存在未归档的关联会话，请先归档会话或改用解除关联并删除。',
         409,
       );
-    await ctx.reclaim(project, row.id, input.requestId);
+    const reclaimSource = await openWorktreeRepository(project, row);
+    const reclaimPath = worktreePath(ctx.managed, project, row);
+    const reclaimEntry = (await listGitWorktrees(reclaimSource)).find(
+      (item) => item.path === reclaimPath,
+    );
+    if (reclaimEntry?.locked)
+      throw gitError('WORKTREE_LOCKED', '工作树已在 Git 中锁定，请先解锁后再回收。', 409);
+    if (ctx.leaseManager.hasTerminalReservation(reclaimPath) || ctx.dependencies.inUse(reclaimPath))
+      throw gitError('DIRECTORY_BUSY', '此工作目录有活动运行、审批或待处理消息。', 409);
+    const workspace = await ctx.reclaim(project, row.id, input.requestId);
+    if (workspace.state !== 'snapshotted') {
+      switch (workspace.retained) {
+        case 'ignored':
+          throw gitError(
+            'IGNORED_FILES',
+            '工作树包含未标记为可重建的忽略文件，无法快照回收。',
+            409,
+          );
+        case 'inUse':
+          throw gitError('DIRECTORY_BUSY', '此工作目录有活动运行、审批或待处理消息。', 409);
+        case 'changed':
+          throw gitError('WORKTREE_CHANGED', '工作树在快照期间发生变更，请重试。', 409);
+        default:
+          throw gitError('SNAPSHOT_FAILED', '快照回收失败，工作目录已保留。', 409);
+      }
+    }
     return {
       removedWorktreeId: row.id,
       action: 'reclaimed',
@@ -213,8 +239,12 @@ export async function removeWorktree(
     if (!input.force && existsOnDisk && (await isWorkingTreeDirty(targetPath)))
       throw gitError('WORKTREE_DIRTY', '工作树存在未提交改动或未跟踪文件，需要强制删除确认。', 409);
 
-    const branch = listed?.branch ?? current.branch;
+    const branch = listed ? listed.branch : current.branch;
     const snapshotId = current.snapshotId;
+    const relocatedQuarantine =
+      current.retained === 'relocated' && snapshotId
+        ? scratchPath(ctx.managed, 'reclaim', snapshotId)
+        : null;
 
     // 崩溃安全顺序：在单次 DB 事务内原子解绑会话并删除受管工作树记录，随后再清理物理目录与快照。
     const unboundSessionIds = ctx.store.transaction(() => {
@@ -246,6 +276,13 @@ export async function removeWorktree(
         '--',
         targetPath,
       ]);
+    }
+    if (relocatedQuarantine && (await pathExists(relocatedQuarantine))) {
+      await source
+        .run(['worktree', 'remove', '--force', '--', relocatedQuarantine])
+        .catch(async () => {
+          await rm(relocatedQuarantine, { recursive: true, force: true }).catch(() => {});
+        });
     }
     await source.run(['worktree', 'prune']);
     if (snapshotId) {
@@ -283,7 +320,11 @@ export async function readManagedGitOverview(
     if (row.mode !== 'linked') continue;
     const state = await ctx.state(project, row);
     const listed = overview.worktrees.find((entry) => entry.path === state.path);
-    const allSessionsArchived = ctx.allArchived(row);
+    const sessionIds = ctx.store.gitWorktrees.sessions(row.id);
+    const unarchivedSessionCount = sessionIds.filter(
+      (id) => ctx.store.get('sessions', id).status !== 'archived',
+    ).length;
+    const allSessionsArchived = sessionIds.length > 0 && unarchivedSessionCount === 0;
     const branch = listed ? listed.branch : state.branch;
     overview.worktrees = overview.worktrees.filter((entry) => entry.path !== state.path);
     overview.worktrees.push({
@@ -297,7 +338,8 @@ export async function readManagedGitOverview(
         !listed?.locked &&
         allSessionsArchived &&
         !ctx.leaseManager.hasTerminalReservation(state.path),
-      sessionCount: ctx.store.gitWorktrees.sessions(row.id).length,
+      sessionCount: sessionIds.length,
+      unarchivedSessionCount,
       allSessionsArchived,
       branchMerged: branch ? mergedBranches.has(branch) : false,
     });

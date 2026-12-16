@@ -1,7 +1,7 @@
 /**
  * @file 提供 Git 看板与开发会话的中英文词条。
  * @implementation 统一工作树状态、文件分组、快速提交前置提示、错误和用户确认文案。
- * @updated 2026-12-16T05:47:00-08:00
+ * @updated 2026-12-16T06:46:00-08:00
  */
 export const git = {
   title: ['Git', 'Git'],
@@ -1270,6 +1270,7 @@ export const git = {
     '关联 {{count}} 个会话（{{status}}）',
     '{{count}} linked session(s) ({{status}})',
   ],
+  'worktree.remove.sessionsNone': ['无关联会话', 'No linked sessions'],
   'worktree.remove.sessionsAllArchived': ['均已归档', 'all archived'],
   'worktree.remove.sessionsHasActive': ['存在未归档会话', 'has unarchived sessions'],
   'worktree.remove.branchMerged': ['分支已合并到默认分支', 'Merged into default branch'],
@@ -1283,6 +1284,10 @@ export const git = {
   'worktree.remove.modeReclaimDisabledUnarchived': [
     '存在 {{count}} 个未归档会话，需先归档后才能快照回收，或改用「解除关联并删除」。',
     '{{count}} unarchived session(s) remain. Archive them first, or choose "Unbind and remove".',
+  ],
+  'worktree.remove.modeReclaimDisabledNoSessions': [
+    '当前无关联会话，不可快照回收，请使用「解除关联并删除」。',
+    'No linked sessions to snapshot; choose "Unbind and remove" instead.',
   ],
   'worktree.remove.modeUnbindRemove': [
     '解除会话关联并删除目录',
@@ -1348,6 +1353,18 @@ export const git = {
   'errors.worktreeDirty': [
     '工作树存在未提交改动或未跟踪文件，需要强制删除确认。',
     'This worktree has uncommitted changes or untracked files and requires force confirmation.',
+  ],
+  'errors.ignoredFiles': [
+    '工作树包含未标记为可重建的忽略文件，无法快照回收。',
+    'This worktree contains ignored files not marked rebuildable and cannot be snapshotted.',
+  ],
+  'errors.worktreeChanged': [
+    '工作树在快照期间发生变更，请重试。',
+    'The worktree changed while creating the snapshot. Please retry.',
+  ],
+  'errors.snapshotFailed': [
+    '快照回收失败，工作目录已保留。',
+    'Snapshot reclaim failed; the working directory was retained.',
   ],
   'errors.failed': [
     '操作失败。请检查系统 Git 和工作树后重试。',
