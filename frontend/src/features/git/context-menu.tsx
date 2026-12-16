@@ -1,20 +1,23 @@
 /**
  * @file 提供通用右键上下文菜单组件与屏幕边缘防截断计算。
- * @implementation 挂载到 body 顶层，计算边界并自动向上/向左翻转，支持点击外部和 Escape 自动关闭。
- * @updated 2026-11-25T03:35:00+08:00
+ * @implementation 挂载到 body 顶层，支持二级子菜单展开、视口边缘翻转、hover 防抖与键盘关闭。
+ * @updated 2026-12-16T05:55:00-08:00
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ChevronRight } from 'lucide-react';
 import { computeContextMenuCoords } from './coords';
 
 export { computeContextMenuCoords };
 
 export interface GitContextMenuItem {
   label: string;
+  hint?: string;
   icon?: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   disabled?: boolean;
   danger?: boolean;
   divider?: boolean;
+  children?: GitContextMenuItem[];
   onClick?: () => void;
 }
 
@@ -25,13 +28,119 @@ export interface GitContextMenuProps {
   onClose: () => void;
 }
 
+interface SubmenuState {
+  index: number;
+  anchorRect: DOMRect;
+  items: GitContextMenuItem[];
+}
+
+function SubmenuPanel({
+  anchorRect,
+  items,
+  onCloseAll,
+  onCancelClose,
+  onScheduleClose,
+}: {
+  anchorRect: DOMRect;
+  items: GitContextMenuItem[];
+  onCloseAll: () => void;
+  onCancelClose: () => void;
+  onScheduleClose: () => void;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; visible: boolean }>({
+    left: anchorRect.right,
+    top: anchorRect.top,
+    visible: false,
+  });
+
+  useLayoutEffect(() => {
+    if (!panelRef.current) return;
+    const rect = panelRef.current.getBoundingClientRect();
+    const padding = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const fitsRight = anchorRect.right + rect.width + padding <= vw;
+    const left = fitsRight
+      ? anchorRect.right - 2
+      : Math.max(padding, anchorRect.left - rect.width + 2);
+    const top = Math.max(padding, Math.min(anchorRect.top - 4, vh - rect.height - padding));
+    setPos({ left, top, visible: true });
+  }, [anchorRect]);
+
+  return (
+    <div
+      ref={panelRef}
+      role="menu"
+      className="git-context-menu git-context-submenu"
+      style={{
+        left: `${pos.left}px`,
+        top: `${pos.top}px`,
+        opacity: pos.visible ? 1 : 0,
+        pointerEvents: pos.visible ? 'auto' : 'none',
+      }}
+      onMouseEnter={onCancelClose}
+      onMouseLeave={onScheduleClose}
+    >
+      {items.map((child, childIdx) => {
+        if (child.divider) {
+          return (
+            <div
+              key={`sub-divider-${childIdx}`}
+              className="git-context-menu-divider"
+              role="separator"
+            />
+          );
+        }
+        const ChildIcon = child.icon;
+        return (
+          <button
+            key={`${child.label}-${childIdx}`}
+            type="button"
+            role="menuitem"
+            className={`git-context-menu-item ${child.danger ? 'danger' : ''}`}
+            disabled={child.disabled}
+            title={child.hint}
+            onClick={() => {
+              onCloseAll();
+              child.onClick?.();
+            }}
+          >
+            {ChildIcon && <ChildIcon className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />}
+            <span className="truncate flex-1">{child.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const [submenu, setSubmenu] = useState<SubmenuState | null>(null);
   const [coords, setCoords] = useState<{ left: number; top: number; visible: boolean }>({
     left: x,
     top: y,
     visible: false,
   });
+
+  const cancelSubmenuClose = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleSubmenuClose = useCallback(() => {
+    cancelSubmenuClose();
+    closeTimerRef.current = window.setTimeout(() => {
+      setSubmenu(null);
+      closeTimerRef.current = null;
+    }, 120);
+  }, [cancelSubmenuClose]);
+
+  useEffect(() => () => cancelSubmenuClose(), [cancelSubmenuClose]);
 
   useLayoutEffect(() => {
     if (!menuRef.current) return;
@@ -49,13 +158,18 @@ export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
 
   useEffect(() => {
     const handlePointerDown = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (menuRef.current && !menuRef.current.contains(target)) {
+        const sub = document.querySelector('.git-context-submenu');
+        if (sub && sub.contains(target)) return;
         onClose();
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
+      } else if (e.key === 'ArrowLeft' && submenu) {
+        setSubmenu(null);
       }
     };
 
@@ -65,47 +179,96 @@ export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onClose]);
+  }, [onClose, submenu]);
 
   if (typeof document === 'undefined') return null;
 
+  const openSubmenuFor = (index: number, children: GitContextMenuItem[], el: HTMLElement) => {
+    cancelSubmenuClose();
+    setSubmenu({ index, anchorRect: el.getBoundingClientRect(), items: children });
+  };
+
   return createPortal(
-    <div
-      ref={menuRef}
-      role="menu"
-      className="git-context-menu"
-      style={{
-        left: `${coords.left}px`,
-        top: `${coords.top}px`,
-        opacity: coords.visible ? 1 : 0,
-        pointerEvents: coords.visible ? 'auto' : 'none',
-      }}
-    >
-      {items.map((item, index) => {
-        if (item.divider) {
+    <>
+      <div
+        ref={menuRef}
+        role="menu"
+        className="git-context-menu"
+        style={{
+          left: `${coords.left}px`,
+          top: `${coords.top}px`,
+          opacity: coords.visible ? 1 : 0,
+          pointerEvents: coords.visible ? 'auto' : 'none',
+        }}
+      >
+        {items.map((item, index) => {
+          if (item.divider) {
+            return (
+              <div key={`divider-${index}`} className="git-context-menu-divider" role="separator" />
+            );
+          }
+          const Icon = item.icon;
+          const hasChildren = Boolean(item.children && item.children.length > 0);
+          const isOpen = submenu?.index === index;
+
           return (
-            <div key={`divider-${index}`} className="git-context-menu-divider" role="separator" />
+            <button
+              key={`${item.label}-${index}`}
+              type="button"
+              role="menuitem"
+              aria-haspopup={hasChildren ? 'menu' : undefined}
+              aria-expanded={hasChildren ? isOpen : undefined}
+              className={`git-context-menu-item ${item.danger ? 'danger' : ''} ${
+                isOpen ? 'submenu-open' : ''
+              }`}
+              disabled={item.disabled}
+              title={item.hint}
+              onMouseEnter={(e) => {
+                if (hasChildren && item.children && !item.disabled) {
+                  openSubmenuFor(index, item.children, e.currentTarget);
+                } else {
+                  scheduleSubmenuClose();
+                }
+              }}
+              onFocus={(e) => {
+                if (hasChildren && item.children && !item.disabled) {
+                  openSubmenuFor(index, item.children, e.currentTarget);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight' && hasChildren && item.children && !item.disabled) {
+                  e.preventDefault();
+                  openSubmenuFor(index, item.children, e.currentTarget);
+                }
+              }}
+              onClick={(e) => {
+                if (hasChildren && item.children && !item.disabled) {
+                  openSubmenuFor(index, item.children, e.currentTarget);
+                  return;
+                }
+                onClose();
+                item.onClick?.();
+              }}
+            >
+              {Icon && <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />}
+              <span className="truncate flex-1">{item.label}</span>
+              {hasChildren && (
+                <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden={true} />
+              )}
+            </button>
           );
-        }
-        const Icon = item.icon;
-        return (
-          <button
-            key={`${item.label}-${index}`}
-            type="button"
-            role="menuitem"
-            className={`git-context-menu-item ${item.danger ? 'danger' : ''}`}
-            disabled={item.disabled}
-            onClick={() => {
-              onClose();
-              item.onClick?.();
-            }}
-          >
-            {Icon && <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />}
-            <span className="truncate">{item.label}</span>
-          </button>
-        );
-      })}
-    </div>,
+        })}
+      </div>
+      {submenu && (
+        <SubmenuPanel
+          anchorRect={submenu.anchorRect}
+          items={submenu.items}
+          onCloseAll={onClose}
+          onCancelClose={cancelSubmenuClose}
+          onScheduleClose={scheduleSubmenuClose}
+        />
+      )}
+    </>,
     document.body,
   );
 }

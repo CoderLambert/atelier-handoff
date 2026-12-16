@@ -1,7 +1,7 @@
 /**
  * @file 组合 Git 分支侧栏、提交筛选工具栏、提交历史列表与差异详情。
  * @implementation 协调分支选择、提交列表右键菜单、新建分支与 Reset/Revert/Cherry-pick 对话框。
- * @updated 2026-12-14T22:22:00-08:00
+ * @updated 2026-12-16T05:55:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, GitBranch as BranchIcon, RotateCcw } from 'lucide-react';
@@ -14,6 +14,7 @@ import { GitContextMenu, type GitContextMenuItem } from '../context-menu';
 import { GitCreateBranchModal } from '../branch-dialogs';
 import { GitCherryPickModal, GitResetModal, GitRevertModal } from '../commit-dialogs';
 import { GitBranchSidebar } from './branch-sidebar';
+import type { WorktreeJumpTab } from './branch-worktree-actions';
 import { GitCommitList } from './commit-list';
 import { GitCommitToolbar } from './commit-toolbar';
 import { GitCommitDetailPane } from './commit-detail-pane';
@@ -36,6 +37,8 @@ export interface GitHistoryViewProps {
   onRefreshAll?: () => void;
   showToast?: (message: string, type?: 'success' | 'error', stderr?: string) => void;
   repoStatus?: GitRepoStatus | null;
+  onJumpToWorktree?: (worktreeId: string, preferredTab: WorktreeJumpTab) => void;
+  onWorktreeRemoved?: (worktreeId: string) => void;
 }
 
 const defaultFeedbackRenderer = (error?: unknown, retry?: () => void) => (
@@ -53,6 +56,8 @@ export function GitHistoryView({
   onBusy,
   showToast,
   repoStatus,
+  onJumpToWorktree,
+  onWorktreeRemoved,
 }: GitHistoryViewProps) {
   const { t, locale } = useUiTranslation('git');
   const [ref, selectRef] = useState<GitBranch>();
@@ -268,6 +273,7 @@ export function GitHistoryView({
     <div className="git-split git-history-split" data-reviewing={Boolean(commit)}>
       {/* 1. 左侧分支栏 */}
       <GitBranchSidebar
+        projectId={projectId}
         overview={overview}
         tree={tree}
         selectedBranch={branch}
@@ -278,6 +284,8 @@ export function GitHistoryView({
         onBusy={onBusy}
         showToast={showToast}
         onOpenCreateBranch={(startPoint) => setCreateBranchState({ open: true, startPoint })}
+        onJumpToWorktree={onJumpToWorktree}
+        onWorktreeRemoved={onWorktreeRemoved}
       />
 
       {/* 2. 右侧提交历史区 */}

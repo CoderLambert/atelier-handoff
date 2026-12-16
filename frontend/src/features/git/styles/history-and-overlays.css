@@ -733,9 +733,14 @@
     transition: background-color 100ms ease;
   }
 
-  .git-context-menu-item:hover:not(:disabled) {
+  .git-context-menu-item:hover:not(:disabled),
+  .git-context-menu-item.submenu-open:not(:disabled) {
     background-color: var(--ui-accent);
     color: var(--ui-accent-foreground);
+  }
+
+  .git-context-submenu {
+    z-index: 61;
   }
 
   .git-context-menu-item:disabled {

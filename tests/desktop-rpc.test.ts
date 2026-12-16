@@ -358,6 +358,7 @@ test('Phase 2 contracts (uiLanguage, uiTheme, clipboard, files) validate payload
       'files.saveArtifact': () => true,
       'files.revealArtifact': () => false,
       'files.revealGitFile': () => true,
+      'files.openGitWorktree': () => true,
       'files.exportDiagnostics': () => true,
     },
   });
@@ -382,6 +383,13 @@ test('Phase 2 contracts (uiLanguage, uiTheme, clipboard, files) validate payload
     }),
     true,
   );
+  assert.equal(
+    await bridge.invoke('files.openGitWorktree', {
+      projectId: '11111111-1111-4111-8111-111111111111',
+      worktreeId: '22222222-2222-4222-8222-222222222222',
+    }),
+    true,
+  );
   assert.equal(await bridge.invoke('files.exportDiagnostics'), true);
 
   // Reject path traversal filename in files.saveArtifact via Zod.
@@ -392,8 +400,16 @@ test('Phase 2 contracts (uiLanguage, uiTheme, clipboard, files) validate payload
     }),
   );
 
-  // Symmetric unbind clears all 10 Phase 2 channels including all 5 files channels.
-  assert.equal(handlers.size, 10);
+  // Reject arbitrary path as worktreeId in files.openGitWorktree via Zod.
+  await assert.rejects(() =>
+    bridge.invoke('files.openGitWorktree', {
+      projectId: '11111111-1111-4111-8111-111111111111',
+      worktreeId: '/etc/passwd',
+    }),
+  );
+
+  // Symmetric unbind clears all 11 Phase 2 channels including all 6 files channels.
+  assert.equal(handlers.size, 11);
   unbind();
   assert.equal(handlers.size, 0);
   for (const ch of Object.values(desktopFilesChannels)) {
@@ -405,7 +421,7 @@ test('Phase 3 contracts (git 23, channels 8, browserExtensions 1) enforce Zod sc
   assert.equal(Object.keys(gitRpcContract).length, 23);
   assert.equal(Object.keys(channelsRpcContract).length, 8);
   assert.equal(Object.keys(browserExtensionsRpcContract).length, 1);
-  assert.equal(desktopRpcMethods.length, 46);
+  assert.equal(desktopRpcMethods.length, 47);
 
   const { ipc, handlers, removed } = createMockIpc();
   const fixture = createWindowFixture('http://127.0.0.1:4312');

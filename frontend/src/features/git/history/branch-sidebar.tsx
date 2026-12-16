@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 工作树 HEAD 卡片与可筛选的分组分支侧栏。
  * @implementation 按本地和远端分组分支，支持按最近提交时间/名称排序、远端分支检出到本地及双向合并确认。
- * @updated 2026-12-11T08:43:00-08:00
+ * @updated 2026-12-16T05:55:00-08:00
  */
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowDownAZ, Clock, Plus } from 'lucide-react';
@@ -17,8 +17,11 @@ import {
 import { useUiTranslation } from '@/i18n';
 import type { GitBranch, GitOverview, GitWorktree } from '@shared/git/git-workbench';
 import type { GitMergeRequest, GitRepoStatus } from '@shared/desktop/git';
+import { resolveDesktopFilesBridge } from '@/desktop-rpc/files';
 import { resolveDesktopGitBridge as getDesktopGitBridge } from '@/desktop-rpc/git';
 import { GitContextMenu, type GitContextMenuItem } from '../context-menu';
+import { WorktreeRemoveDialog } from './worktree-remove-dialog';
+import { buildBranchWorktreeMenuItem, type WorktreeJumpTab } from './branch-worktree-actions';
 import {
   GitCheckoutDirtyModal,
   GitDeleteBranchModal,
@@ -44,6 +47,7 @@ interface HoveredBranchData {
 }
 
 export interface GitBranchSidebarProps {
+  projectId: string;
   overview: GitOverview;
   tree: GitWorktree;
   selectedBranch?: GitBranch;
@@ -54,9 +58,12 @@ export interface GitBranchSidebarProps {
   onRefreshAll?: () => void;
   showToast?: (message: string, type?: 'success' | 'error', stderr?: string) => void;
   onOpenCreateBranch?: (startPoint?: string) => void;
+  onJumpToWorktree?: (worktreeId: string, preferredTab: WorktreeJumpTab) => void;
+  onWorktreeRemoved?: (worktreeId: string) => void;
 }
 
 export function GitBranchSidebar({
+  projectId,
   overview,
   tree,
   selectedBranch,
@@ -67,6 +74,8 @@ export function GitBranchSidebar({
   onBusy,
   showToast,
   onOpenCreateBranch,
+  onJumpToWorktree,
+  onWorktreeRemoved,
 }: GitBranchSidebarProps) {
   const { t } = useUiTranslation('git');
   const [branchQuery, setBranchQuery] = useState('');
@@ -84,6 +93,10 @@ export function GitBranchSidebar({
   } | null>(null);
   const [renameBranch, setRenameBranch] = useState<string | null>(null);
   const [deleteBranch, setDeleteBranch] = useState<GitBranch | null>(null);
+  const [removeWorktreeTarget, setRemoveWorktreeTarget] = useState<{
+    worktree: GitWorktree;
+    branchName: string;
+  } | null>(null);
   const [dirtyCheckoutTarget, setDirtyCheckoutTarget] = useState<{
     name: string;
     startPoint?: string;
@@ -216,6 +229,26 @@ export function GitBranchSidebar({
             targetBranch: branch.name,
           });
         };
+        const filesBridge = resolveDesktopFilesBridge();
+        const worktreeMenuItem = buildBranchWorktreeMenuItem({
+          branch,
+          worktree: targetWorktree,
+          canOpenDirectory: Boolean(filesBridge),
+          t,
+          onJumpToWorktree: (worktreeId, preferredTab) =>
+            onJumpToWorktree?.(worktreeId, preferredTab),
+          onOpenDirectory: (wt) => {
+            if (!filesBridge) return;
+            void filesBridge
+              .openGitWorktree({ projectId, worktreeId: wt.id })
+              .then((opened) => {
+                if (!opened) showToast?.(t('branch.contextWorktreeOpenDirFailed'), 'error');
+              })
+              .catch(() => showToast?.(t('branch.contextWorktreeOpenDirFailed'), 'error'));
+          },
+          onRequestRemove: (wt, targetBranch) =>
+            setRemoveWorktreeTarget({ worktree: wt, branchName: targetBranch.name }),
+        });
         const items: GitContextMenuItem[] = [
           {
             label: t('branch.contextSwitch'),
@@ -236,6 +269,7 @@ export function GitBranchSidebar({
             label: t('branch.contextRename'),
             onClick: () => setRenameBranch(branch.name),
           },
+          ...(worktreeMenuItem ? [{ divider: true, label: '' }, worktreeMenuItem] : []),
           { divider: true, label: '' },
           {
             label: t('branch.contextDelete'),
@@ -267,7 +301,16 @@ export function GitBranchSidebar({
         setContextMenu({ x: e.clientX, y: e.clientY, items });
       }
     },
-    [tree.branch, tree.path, worktreeMap, t, handleCheckoutBranch],
+    [
+      projectId,
+      tree.branch,
+      tree.path,
+      worktreeMap,
+      t,
+      handleCheckoutBranch,
+      onJumpToWorktree,
+      showToast,
+    ],
   );
 
   const mergeTargetName = mergeRequest?.targetBranch ?? t('worktree.detached');
@@ -491,6 +534,24 @@ export function GitBranchSidebar({
           oldName={renameBranch}
           onSuccess={() => onRefreshAll?.()}
           showToast={showToast ?? (() => {})}
+        />
+      )}
+
+      {/* 工作树删除/回收确认对话框 */}
+      {removeWorktreeTarget && (
+        <WorktreeRemoveDialog
+          open
+          projectId={projectId}
+          worktree={removeWorktreeTarget.worktree}
+          branchName={removeWorktreeTarget.branchName}
+          mainHeadBranch={overview.worktrees.find((wt) => wt.scope === 'project')?.branch ?? null}
+          onOpenChange={(o) => !o && setRemoveWorktreeTarget(null)}
+          onRemoved={(worktreeId) => {
+            onWorktreeRemoved?.(worktreeId);
+            onRefreshAll?.();
+          }}
+          onBusy={onBusy}
+          showToast={showToast}
         />
       )}
 
