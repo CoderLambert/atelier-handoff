@@ -1,7 +1,7 @@
 /**
  * @file 组织所选仓库的文件变动、历史、工作树和文件标签。
  * @implementation 管理工作树、视图、文件标签和滚动位置，支持同仓按序号无损切换子视图，协调同步反馈并接入忙碌保护。
- * @updated 2026-12-16T05:55:00-08:00
+ * @updated 2026-12-16T08:41:00-08:00
  */
 import './git.css';
 import { useEffect, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -480,6 +480,21 @@ export function GitBoard({
             }}
             onWorktreeRemoved={(removedId) => {
               if (selectedTree === removedId) selectTree(projectId);
+              setFileTabs((current) => {
+                const removedKeys = new Set(
+                  current.items
+                    .filter(
+                      (item) => item.target.kind === 'worktree' && item.worktreeId === removedId,
+                    )
+                    .map((item) => item.key),
+                );
+                if (removedKeys.size === 0) return current;
+                for (const key of removedKeys) readerScroll.current.delete(key);
+                const items = current.items.filter((item) => !removedKeys.has(item.key));
+                const active =
+                  current.active && removedKeys.has(current.active) ? undefined : current.active;
+                return { items, active };
+              });
             }}
           />
         )}

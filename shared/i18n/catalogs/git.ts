@@ -1,7 +1,7 @@
 /**
  * @file 提供 Git 看板与开发会话的中英文词条。
  * @implementation 统一工作树状态、文件分组、快速提交前置提示、错误和用户确认文案。
- * @updated 2026-12-16T06:46:00-08:00
+ * @updated 2026-12-16T08:41:00-08:00
  */
 export const git = {
   title: ['Git', 'Git'],
@@ -1257,6 +1257,14 @@ export const git = {
   'branch.contextWorktree': ['工作树', 'Worktree'],
   'branch.contextWorktreeSwitch': ['切换到此工作树', 'Switch to this worktree'],
   'branch.contextWorktreeOpenDir': ['打开对应目录', 'Open directory'],
+  'branch.contextDeleteHeadHint': [
+    '无法删除当前工作树检出的分支',
+    'Cannot delete the branch checked out in the current worktree',
+  ],
+  'branch.contextDeleteWorktreeHint': [
+    '该分支正被工作树检出，请在「工作树 ▸ 删除此工作树」中勾选同时删除本地分支',
+    'Checked out in a worktree. Use "Worktree ▸ Remove worktree" and check "Also delete local branch".',
+  ],
   'branch.contextWorktreeOpenDirFailed': [
     '无法打开工作树目录，请检查目录是否仍存在。',
     'Could not open the worktree directory. Check whether it still exists.',

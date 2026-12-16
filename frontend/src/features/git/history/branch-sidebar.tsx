@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 工作树 HEAD 卡片与可筛选的分组分支侧栏。
  * @implementation 按本地和远端分组分支，支持按最近提交时间/名称排序、远端分支检出到本地及双向合并确认。
- * @updated 2026-12-16T07:07:00-08:00
+ * @updated 2026-12-16T08:41:00-08:00
  */
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowDownAZ, Clock, Plus } from 'lucide-react';
@@ -299,6 +299,11 @@ export function GitBranchSidebar({
           {
             label: t('branch.contextDelete'),
             disabled: isHead || Boolean(branch.worktreeId),
+            hint: isHead
+              ? t('branch.contextDeleteHeadHint')
+              : branch.worktreeId
+                ? t('branch.contextDeleteWorktreeHint')
+                : undefined,
             danger: true,
             onClick: () => setDeleteBranch(branch),
           },
