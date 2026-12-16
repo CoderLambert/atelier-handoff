@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 看板、开发会话和暂存提交的共享契约。
  * @implementation 校验本机引用、工作树、文件层级与内容来源、索引操作、丢弃请求、快速提交汇总和提交回执。
- * @updated 2026-12-11T08:43:00-08:00
+ * @updated 2026-12-16T05:47:00-08:00
  */
 import { z } from 'zod';
 import { uiLocaleSchema } from '../i18n/locale.js';
@@ -102,8 +102,34 @@ export const gitWorktreeSchema = z.object({
   retained: gitRetentionReason.optional(),
   canReclaim: z.boolean().optional(),
   retainedPath: z.string().optional(),
+  sessionCount: z.number().int().nonnegative().optional(),
+  allSessionsArchived: z.boolean().optional(),
+  branchMerged: z.boolean().optional(),
 });
 export type GitWorktree = z.infer<typeof gitWorktreeSchema>;
+
+export const gitWorktreeIdParam = z.union([z.uuid(), z.string().regex(/^external-[a-f0-9]{64}$/u)]);
+export type GitWorktreeIdParam = z.infer<typeof gitWorktreeIdParam>;
+
+export const gitRemoveWorktreeMode = z.enum(['reclaim', 'unbind_remove']);
+export type GitRemoveWorktreeMode = z.infer<typeof gitRemoveWorktreeMode>;
+
+export const gitRemoveWorktreeRequest = z.strictObject({
+  requestId: z.uuid(),
+  mode: gitRemoveWorktreeMode.optional(),
+  force: z.boolean().default(false),
+  deleteBranch: z.boolean().default(false),
+});
+export type GitRemoveWorktreeRequest = z.input<typeof gitRemoveWorktreeRequest>;
+
+export const gitRemoveWorktreeResponse = z.strictObject({
+  removedWorktreeId: z.string(),
+  action: z.enum(['reclaimed', 'removed']),
+  unboundSessionIds: z.array(z.string()),
+  deletedBranch: z.string().nullable(),
+  branchDeleteError: z.string().optional(),
+});
+export type GitRemoveWorktreeResponse = z.infer<typeof gitRemoveWorktreeResponse>;
 
 export const gitBranchSchema = z.object({
   name: z.string(),

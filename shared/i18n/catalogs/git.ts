@@ -1,7 +1,7 @@
 /**
  * @file 提供 Git 看板与开发会话的中英文词条。
  * @implementation 统一工作树状态、文件分组、快速提交前置提示、错误和用户确认文案。
- * @updated 2026-12-14T22:22:00-08:00
+ * @updated 2026-12-16T05:47:00-08:00
  */
 export const git = {
   title: ['Git', 'Git'],
@@ -1253,6 +1253,101 @@ export const git = {
   'action.desktopBridgeUnavailable': [
     '当前环境暂不支持桌面端 Git 同步操作',
     'Desktop Git sync is unavailable in this environment',
+  ],
+  'branch.contextWorktree': ['工作树', 'Worktree'],
+  'branch.contextWorktreeSwitch': ['切换到此工作树', 'Switch to this worktree'],
+  'branch.contextWorktreeOpenDir': ['打开对应目录', 'Open directory'],
+  'branch.contextWorktreeOpenDirFailed': [
+    '无法打开工作树目录，请检查目录是否仍存在。',
+    'Could not open the worktree directory. Check whether it still exists.',
+  ],
+  'branch.contextWorktreeRemove': ['删除此工作树', 'Remove this worktree'],
+  'worktree.remove.title': ['删除工作树', 'Remove worktree'],
+  'worktree.remove.branchLabel': ['关联分支', 'Branch'],
+  'worktree.remove.pathLabel': ['工作树目录', 'Worktree path'],
+  'worktree.remove.typeLabel': ['工作树类型', 'Worktree type'],
+  'worktree.remove.sessionsSummary': [
+    '关联 {{count}} 个会话（{{status}}）',
+    '{{count}} linked session(s) ({{status}})',
+  ],
+  'worktree.remove.sessionsAllArchived': ['均已归档', 'all archived'],
+  'worktree.remove.sessionsHasActive': ['存在未归档会话', 'has unarchived sessions'],
+  'worktree.remove.branchMerged': ['分支已合并到默认分支', 'Merged into default branch'],
+  'worktree.remove.branchUnmerged': ['分支尚未合并到默认分支', 'Not merged into default branch'],
+  'worktree.remove.modeLabel': ['清理方式', 'Removal mode'],
+  'worktree.remove.modeReclaim': ['快照回收', 'Reclaim with snapshot'],
+  'worktree.remove.modeReclaimDesc': [
+    '保存当前改动快照并删除本地目录，释放磁盘空间，后续可在原会话内一键恢复。',
+    'Save a snapshot of current changes and remove the local directory. You can restore it later in the session.',
+  ],
+  'worktree.remove.modeReclaimDisabledUnarchived': [
+    '存在 {{count}} 个未归档会话，需先归档后才能快照回收，或改用「解除关联并删除」。',
+    '{{count}} unarchived session(s) remain. Archive them first, or choose "Unbind and remove".',
+  ],
+  'worktree.remove.modeUnbindRemove': [
+    '解除会话关联并删除目录',
+    'Unbind sessions and remove directory',
+  ],
+  'worktree.remove.modeUnbindRemoveDesc': [
+    '将空闲关联会话的工作目录切回项目主目录，并删除该工作树目录与工作树记录。',
+    'Move idle linked sessions back to the main project directory and remove this worktree.',
+  ],
+  'worktree.remove.unmergedWarning': [
+    '该分支尚未合并到默认分支，解除关联并删除目录后无法通过快照恢复工作区改动。',
+    'This branch is not merged into the default branch. Removing it without a snapshot cannot be restored.',
+  ],
+  'worktree.remove.externalNotice': [
+    '将通过 git worktree remove 移除该外部工作树目录并清理 Git 元数据。',
+    'This will remove the external worktree directory via git worktree remove and prune Git metadata.',
+  ],
+  'worktree.remove.deleteBranch': [
+    '同时删除本地分支（{{branch}}）',
+    'Also delete local branch ({{branch}})',
+  ],
+  'worktree.remove.deleteBranchMainHeadDisabled': [
+    '该分支是项目主目录当前 HEAD，无法删除。',
+    'This branch is checked out as HEAD in the main project directory and cannot be deleted.',
+  ],
+  'worktree.remove.deleteBranchReclaimDisabled': [
+    '快照回收模式需保留分支以便后续恢复，不可同时删除本地分支。',
+    'Keep the branch when reclaiming with a snapshot so it can be restored later.',
+  ],
+  'worktree.remove.dirtyWarning': [
+    '该工作树存在未提交改动或未跟踪文件。如确认丢弃本地改动，可点击「强制删除工作树（--force）」（联动删除分支仍仅执行安全删除 -d）。',
+    'This worktree has uncommitted changes or untracked files. Force remove (--force) will discard local working tree changes (branch deletion still uses safe -d).',
+  ],
+  'worktree.remove.confirm': ['确认删除', 'Confirm removal'],
+  'worktree.remove.confirmReclaim': ['确认回收', 'Confirm reclaim'],
+  'worktree.remove.confirmForce': ['强制删除工作树（--force）', 'Force remove worktree (--force)'],
+  'worktree.remove.removing': ['正在处理工作树…', 'Removing worktree…'],
+  'worktree.remove.successRemoved': ['已移除工作树。', 'Worktree removed.'],
+  'worktree.remove.successReclaimed': [
+    '已保存快照并回收工作树。',
+    'Snapshot saved and worktree reclaimed.',
+  ],
+  'worktree.remove.successWithBranch': [
+    '已移除工作树并删除本地分支 {{branch}}。',
+    'Worktree removed and local branch {{branch}} deleted.',
+  ],
+  'worktree.remove.branchDeletePartialFailed': [
+    '工作树已移除，但本地分支未删除：{{reason}}',
+    'Worktree removed, but the local branch was not deleted: {{reason}}',
+  ],
+  'errors.worktreeProtected': [
+    '不能删除项目主工作树。',
+    'The main project worktree cannot be removed.',
+  ],
+  'errors.worktreeLocked': [
+    '工作树已在 Git 中锁定，请先解锁后再删除。',
+    'This worktree is locked in Git. Unlock it before removing.',
+  ],
+  'errors.worktreeSessionsUnarchived': [
+    '存在未归档的关联会话，请先归档会话或改用「解除关联并删除」。',
+    'Unarchived linked sessions remain. Archive them first or choose "Unbind and remove".',
+  ],
+  'errors.worktreeDirty': [
+    '工作树存在未提交改动或未跟踪文件，需要强制删除确认。',
+    'This worktree has uncommitted changes or untracked files and requires force confirmation.',
   ],
   'errors.failed': [
     '操作失败。请检查系统 Git 和工作树后重试。',
