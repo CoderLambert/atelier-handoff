@@ -44,6 +44,6 @@ export interface DesktopFilesBridge {
   saveArtifact(artifactId: string, name: string): Promise<boolean>;
   revealArtifact(artifactId: string): Promise<boolean>;
   revealGitFile(file: DesktopGitFile): Promise<boolean>;
-  openGitWorktree?(worktree: DesktopGitWorktree): Promise<boolean>;
+  openGitWorktree(worktree: DesktopGitWorktree): Promise<boolean>;
   exportDiagnostics(): Promise<boolean>;
 }

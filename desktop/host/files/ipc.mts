@@ -1,7 +1,7 @@
 /**
  * @file 绑定可信工作台窗口的原生文件操作声明式 Typed RPC 路由。
  * @implementation 将 filesRpcContract 映射到 file-actions-service，统一来源与连接稳定性校验并补齐对称 unbind() 清理。
- * @updated 2026-12-03T22:22:00-06:00
+ * @updated 2026-12-16T05:53:00-08:00
  */
 import type { BrowserWindow } from 'electron';
 import { filesRpcContract } from '#shared/desktop-rpc/files.js';
@@ -33,6 +33,8 @@ export function createNativeFileActions(
         service.revealArtifact(id, assertCurrentConnection),
       'files.revealGitFile': (input, { connection, assertCurrentConnection }) =>
         service.revealGitFile(connection, input, assertCurrentConnection),
+      'files.openGitWorktree': (input, { connection, assertCurrentConnection }) =>
+        service.openGitWorktree(connection, input, assertCurrentConnection),
       'files.exportDiagnostics': (_input, { owner, assertCurrentConnection }) =>
         service.exportDiagnostics(owner, assertCurrentConnection),
     },

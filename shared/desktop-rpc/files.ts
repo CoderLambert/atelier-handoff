@@ -1,7 +1,7 @@
 /**
  * @file 声明桌面原生文件操作与诊断导出域的 Typed RPC 契约。
  * @implementation 复用 shared/desktop-files.ts 既有通道名与 Zod schema，覆盖目录选择、交付物保存/定位、Git 文件定位和诊断导出。
- * @updated 2026-12-03T22:21:00-06:00
+ * @updated 2026-12-16T05:53:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -11,6 +11,7 @@ import {
   desktopFileActionResultSchema,
   desktopFilesChannels,
   desktopGitFileSchema,
+  desktopGitWorktreeSchema,
 } from '../desktop/files.js';
 import { defineRpcProcedure } from './types.js';
 
@@ -33,6 +34,11 @@ export const filesRpcContract = {
   'files.revealGitFile': defineRpcProcedure({
     channel: desktopFilesChannels.revealGitFile,
     input: desktopGitFileSchema,
+    output: desktopFileActionResultSchema,
+  }),
+  'files.openGitWorktree': defineRpcProcedure({
+    channel: desktopFilesChannels.openGitWorktree,
+    input: desktopGitWorktreeSchema,
     output: desktopFileActionResultSchema,
   }),
   'files.exportDiagnostics': defineRpcProcedure({

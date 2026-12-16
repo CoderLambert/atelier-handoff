@@ -1,14 +1,18 @@
 /**
  * @file 提供工作台原生文件对话框、交付物原子另存、本机定位与诊断导出服务。
  * @implementation 下沉文件对话框、运行时下载、临时文件原子重命名与诊断快照写入逻辑，与 IPC 传输绑定解耦。
- * @updated 2026-12-03T22:22:00-06:00
+ * @updated 2026-12-16T05:53:00-08:00
  */
 import { randomUUID } from 'node:crypto';
-import { access, rename, rm, writeFile } from 'node:fs/promises';
+import { access, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { release } from 'node:os';
 import { app, dialog, shell, type BrowserWindow } from 'electron';
-import { desktopGitFileLocationSchema, type DesktopGitFile } from '#shared/desktop/files.js';
+import {
+  desktopGitFileLocationSchema,
+  type DesktopGitFile,
+  type DesktopGitWorktree,
+} from '#shared/desktop/files.js';
 import { desktopPairingHeader } from '#shared/desktop/host.js';
 import { desktopT } from '../i18n.mjs';
 
@@ -108,6 +112,33 @@ export function createNativeFileActionsService() {
     return true;
   }
 
+  async function openGitWorktree(
+    runtime: NativeFileRuntimeConnection,
+    input: DesktopGitWorktree,
+    assertCurrentConnection: () => void,
+  ): Promise<boolean> {
+    const url = new URL(
+      `/api/projects/${input.projectId}/git/worktrees/${encodeURIComponent(input.worktreeId)}/location`,
+      runtime.origin,
+    );
+    const response = await fetch(url, {
+      headers: { [desktopPairingHeader]: runtime.pairing },
+      signal: AbortSignal.timeout(10_000),
+      redirect: 'error',
+    });
+    if (!response.ok) return false;
+    assertCurrentConnection();
+    const value: unknown = await response.json();
+    const { location } = desktopGitFileLocationSchema.parse(value);
+    if (!isAbsolute(location)) return false;
+    const info = await stat(location).catch(() => undefined);
+    if (!info?.isDirectory()) return false;
+    assertCurrentConnection();
+    const openError = await shell.openPath(location);
+    if (openError) throw new Error(openError);
+    return true;
+  }
+
   async function exportDiagnostics(
     owner: BrowserWindow,
     assertCurrentConnection: () => void,
@@ -139,6 +170,7 @@ export function createNativeFileActionsService() {
     saveArtifact,
     revealArtifact,
     revealGitFile,
+    openGitWorktree,
     exportDiagnostics,
     reset: () => copies.clear(),
   };
