@@ -1,13 +1,31 @@
 /**
  * @file 组装本地分支右键菜单中的「工作树 ▸」二级子菜单项。
  * @implementation 根据工作树 scope、state 与桌面端可用性生成切换、打开目录和删除菜单项，保持 branch-sidebar 轻量化。
- * @updated 2026-12-16T05:54:00-08:00
+ * @updated 2026-12-16T07:07:00-08:00
  */
 import { ArrowRightLeft, FolderGit2, FolderOpen, Trash2 } from 'lucide-react';
 import type { GitBranch, GitWorktree } from '@shared/git/git-workbench';
 import type { GitContextMenuItem } from '../context-menu';
 
 export type WorktreeJumpTab = 'files' | 'worktrees';
+
+export function resolveBranchWorktreeTab(worktree: GitWorktree): WorktreeJumpTab {
+  return worktree.scope !== 'external' && worktree.state === 'ready' ? 'files' : 'worktrees';
+}
+
+export function findOccupiedWorktree(
+  branch: GitBranch,
+  currentTreeId: string,
+  worktrees: readonly GitWorktree[],
+): GitWorktree | undefined {
+  if (branch.kind === 'local') {
+    if (!branch.worktreeId || branch.worktreeId === currentTreeId) return undefined;
+    return worktrees.find((wt) => wt.id === branch.worktreeId);
+  }
+  const slashIdx = branch.name.indexOf('/');
+  const localName = slashIdx > 0 ? branch.name.slice(slashIdx + 1) : branch.name;
+  return worktrees.find((wt) => wt.id !== currentTreeId && wt.branch === localName);
+}
 
 export interface BuildBranchWorktreeMenuOptions {
   branch: GitBranch;
@@ -30,8 +48,7 @@ export function buildBranchWorktreeMenuItem({
 }: BuildBranchWorktreeMenuOptions): GitContextMenuItem | null {
   if (branch.kind !== 'local' || !worktree) return null;
 
-  const preferredTab: WorktreeJumpTab =
-    worktree.scope !== 'external' && worktree.state === 'ready' ? 'files' : 'worktrees';
+  const preferredTab = resolveBranchWorktreeTab(worktree);
   const dirUnavailable = worktree.state === 'missing' || worktree.state === 'snapshotted';
 
   const children: GitContextMenuItem[] = [

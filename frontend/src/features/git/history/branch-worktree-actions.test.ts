@@ -6,7 +6,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GitBranch, GitWorktree } from '@shared/git/git-workbench';
-import { buildBranchWorktreeMenuItem } from './branch-worktree-actions';
+import {
+  buildBranchWorktreeMenuItem,
+  findOccupiedWorktree,
+  resolveBranchWorktreeTab,
+} from './branch-worktree-actions';
 
 const t = (key: string) => key;
 
@@ -126,4 +130,41 @@ test('snapshotted managed worktree disables open directory and jumps to worktree
   assert.equal(openDir?.disabled, true);
   item.children[0]?.onClick?.();
   assert.deepEqual(jumped, ['wt-1', 'worktrees']);
+});
+
+test('findOccupiedWorktree resolves another worktree for local and remote branches', () => {
+  const mainWt = makeWorktree({ id: 'wt-main', scope: 'project', branch: 'feat/demo' });
+  const ticketWt = makeWorktree({ id: 'wt-ticket', scope: 'managed', branch: 'ticket/t-004' });
+  const extWt = makeWorktree({ id: 'wt-ext', scope: 'external', branch: 'feat/ext' });
+  const worktrees = [mainWt, ticketWt, extWt];
+
+  // From ticket worktree, clicking local feat/demo jumps to main worktree -> files tab
+  const localOccupied = findOccupiedWorktree(
+    makeBranch({ name: 'feat/demo', worktreeId: 'wt-main' }),
+    'wt-ticket',
+    worktrees,
+  );
+  assert.ok(localOccupied);
+  assert.equal(localOccupied.id, 'wt-main');
+  assert.equal(resolveBranchWorktreeTab(localOccupied), 'files');
+
+  // Clicking current worktree's own branch does not redirect
+  assert.equal(
+    findOccupiedWorktree(
+      makeBranch({ name: 'ticket/t-004', worktreeId: 'wt-ticket' }),
+      'wt-ticket',
+      worktrees,
+    ),
+    undefined,
+  );
+
+  // Remote branch whose local branch is checked out in an external worktree jumps to worktrees tab
+  const remoteOccupied = findOccupiedWorktree(
+    makeBranch({ kind: 'remote', name: 'origin/feat/ext', worktreeId: undefined }),
+    'wt-ticket',
+    worktrees,
+  );
+  assert.ok(remoteOccupied);
+  assert.equal(remoteOccupied.id, 'wt-ext');
+  assert.equal(resolveBranchWorktreeTab(remoteOccupied), 'worktrees');
 });

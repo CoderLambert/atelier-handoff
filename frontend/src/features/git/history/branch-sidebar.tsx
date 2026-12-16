@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 工作树 HEAD 卡片与可筛选的分组分支侧栏。
  * @implementation 按本地和远端分组分支，支持按最近提交时间/名称排序、远端分支检出到本地及双向合并确认。
- * @updated 2026-12-16T06:46:00-08:00
+ * @updated 2026-12-16T07:07:00-08:00
  */
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowDownAZ, Clock, Plus } from 'lucide-react';
@@ -21,7 +21,12 @@ import { resolveDesktopFilesBridge } from '@/desktop-rpc/files';
 import { resolveDesktopGitBridge as getDesktopGitBridge } from '@/desktop-rpc/git';
 import { GitContextMenu, type GitContextMenuItem } from '../context-menu';
 import { WorktreeRemoveDialog } from './worktree-remove-dialog';
-import { buildBranchWorktreeMenuItem, type WorktreeJumpTab } from './branch-worktree-actions';
+import {
+  buildBranchWorktreeMenuItem,
+  findOccupiedWorktree,
+  resolveBranchWorktreeTab,
+  type WorktreeJumpTab,
+} from './branch-worktree-actions';
 import {
   GitCheckoutDirtyModal,
   GitDeleteBranchModal,
@@ -174,6 +179,12 @@ export function GitBranchSidebar({
       const startPoint = isRemote ? branch.name : undefined;
       if (targetName === tree.branch) return;
 
+      const occupied = findOccupiedWorktree(branch, tree.id, overview.worktrees);
+      if (occupied && onJumpToWorktree) {
+        onJumpToWorktree(occupied.id, resolveBranchWorktreeTab(occupied));
+        return;
+      }
+
       const bridge = getDesktopGitBridge();
       if (!bridge || !tree.path) return;
 
@@ -198,7 +209,16 @@ export function GitBranchSidebar({
         })();
       }
     },
-    [tree.branch, tree.path, repoStatus?.isDirty, showToast, onRefreshAll],
+    [
+      tree.id,
+      tree.branch,
+      tree.path,
+      overview.worktrees,
+      onJumpToWorktree,
+      repoStatus?.isDirty,
+      showToast,
+      onRefreshAll,
+    ],
   );
 
   // 右键弹出分支操作菜单
