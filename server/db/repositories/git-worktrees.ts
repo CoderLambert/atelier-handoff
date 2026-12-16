@@ -1,7 +1,7 @@
 /**
  * @file 实现工作树状态与操作回执仓储。
  * @implementation 在运行时共享连接上保存具名列及会话外键，用领域 schema 验证反序列化。
- * @updated 2026-11-24T03:36:56+08:00
+ * @updated 2026-12-16T05:50:00-08:00
  */
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { eq } from 'drizzle-orm';
@@ -71,6 +71,9 @@ export function gitWorktreeRepository(orm: BetterSQLite3Database): WorktreeRepos
         .values(row)
         .onConflictDoUpdate({ target: gitWorktrees.id, set: row })
         .run();
+    },
+    deleteWorktree(id) {
+      orm.delete(gitWorktrees).where(eq(gitWorktrees.id, id)).run();
     },
     operation(id) {
       const row = orm

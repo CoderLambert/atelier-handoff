@@ -1,7 +1,7 @@
 /**
  * @file 提供工作树文件、暂存、单提交和回收写接口。
  * @implementation 解析共享请求并调用工作树用例，仅提交草稿随客户端断开取消。
- * @updated 2026-11-26T23:24:11+08:00
+ * @updated 2026-12-16T05:50:00-08:00
  */
 import {
   gitCacheRequest,
@@ -10,6 +10,7 @@ import {
   gitFileDiscardRequest,
   gitFileIndexRequest,
   gitReclaimRequest,
+  gitRemoveWorktreeRequest,
 } from '#shared/git/git-workbench.js';
 import type { Project } from '#shared/types.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
@@ -28,7 +29,7 @@ import { withClientDisconnect } from '../disconnect.js';
 interface WorktreeWriteOptions {
   worktrees: Pick<
     DevelopmentWorktrees,
-    'checkout' | 'writeCheckout' | 'markRebuildable' | 'reclaim'
+    'checkout' | 'writeCheckout' | 'markRebuildable' | 'reclaim' | 'remove'
   >;
   gateway: Pick<GatewayService, 'effectiveConfig' | 'magpie'>;
 }
@@ -65,6 +66,10 @@ export async function postWorktreeWrite(
     case 'reclaim': {
       const { requestId } = gitReclaimRequest.parse(await body(req));
       return json(res, { workspace: await worktrees.reclaim(project, id, requestId) });
+    }
+    case 'remove': {
+      const input = gitRemoveWorktreeRequest.parse(await body(req));
+      return json(res, await worktrees.remove(project, id, input));
     }
     default:
       return false;

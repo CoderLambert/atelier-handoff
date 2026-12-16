@@ -1,7 +1,7 @@
 /**
  * @file 提供项目 Git 概览、工作树读取、历史、快速提交汇总和变更订阅接口。
  * @implementation 保留检出和路径授权顺序；为查询传递断开信号，将 SSE 响应纳入运行时关闭管理。
- * @updated 2026-12-02T01:41:00+08:00
+ * @updated 2026-12-16T05:50:00-08:00
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
@@ -12,6 +12,7 @@ import {
   gitOid,
   gitPath,
   gitWorkingFileSource,
+  gitWorktreeIdParam,
 } from '#shared/git/git-workbench.js';
 import type { Project } from '#shared/types.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
@@ -34,7 +35,7 @@ import { withClientDisconnect } from '../disconnect.js';
 
 interface GitReadOptions {
   store: CommitPlanStore;
-  worktrees: Pick<DevelopmentWorktrees, 'checkout' | 'overview'>;
+  worktrees: Pick<DevelopmentWorktrees, 'checkout' | 'overview' | 'resolveLocation'>;
   commitAnalyses: Pick<CommitAnalysisSessions, 'progress'>;
   desktopPaired: boolean;
   streams: Set<ServerResponse>;
@@ -66,6 +67,12 @@ export function readProjectGit(
 
   return withClientDisconnect(res, async (signal) => {
     if (parts.length === 7 && section === 'worktrees' && id) {
+      if (action === 'location' && desktopPaired) {
+        const worktreeId = gitWorktreeIdParam.parse(id);
+        return json(res, {
+          location: await worktrees.resolveLocation(project, worktreeId, signal),
+        });
+      }
       // All other worktree reads check out first, even an unknown or desktop-only action.
       const { git, rebuildable } = await worktrees.checkout(project, id, signal);
       if (action === 'commit-plan-pending')

@@ -1,10 +1,11 @@
 /**
  * @file 注册项目 Git HTTP 路由。
  * @implementation 按既有方法与路径范围查找项目和工作树标识，再分发查询、开发会话和工作树操作。
- * @updated 2026-11-26T23:24:11+08:00
+ * @updated 2026-12-16T05:50:00-08:00
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
+import { gitWorktreeIdParam } from '#shared/git/git-workbench.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import type { CommitAnalysisSessions } from '#server/modules/git/index.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
@@ -26,6 +27,8 @@ export interface GitRouteOptions {
     | 'writeCheckout'
     | 'markRebuildable'
     | 'reclaim'
+    | 'remove'
+    | 'resolveLocation'
     | 'overview'
   >;
   commitAnalyses: Pick<CommitAnalysisSessions, 'analyze' | 'progress'>;
@@ -49,7 +52,8 @@ export function createGitRoutes(options: GitRouteOptions): RouteHandler {
       return postGitDevelopment(worktrees, request, store.get('projects', projectId));
     if (parts.length === 7 && section === 'worktrees' && worktreeId) {
       const project = store.get('projects', projectId);
-      const id = z.uuid().parse(worktreeId);
+      const id =
+        action === 'remove' ? gitWorktreeIdParam.parse(worktreeId) : z.uuid().parse(worktreeId);
       return action?.startsWith('commit-plan')
         ? postCommitPlan(options, request, project, id)
         : postWorktreeWrite(options, request, project, id);

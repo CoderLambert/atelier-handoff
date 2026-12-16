@@ -1,7 +1,7 @@
 /**
  * @file 读取 Git 工作树、分支、文件变化和提交历史。
  * @implementation 解析 Git 的 NUL 分隔协议，并在工作树实际状态中定位单个差异。
- * @updated 2026-12-11T08:43:00-08:00
+ * @updated 2026-12-16T05:50:00-08:00
  */
 import { createTwoFilesPatch } from 'diff';
 import { normalize } from 'node:path';
@@ -101,6 +101,52 @@ export async function readGitOverview(
     });
   }
   return { worktrees, branches };
+}
+
+export async function readMergedLocalBranches(
+  git: LocalGit,
+  signal?: AbortSignal,
+): Promise<Set<string>> {
+  const baseRefs = new Set<string>();
+  try {
+    const remoteHead = (
+      await git.text(['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'], { signal })
+    ).trim();
+    if (remoteHead.startsWith('refs/remotes/')) {
+      baseRefs.add(remoteHead);
+      const shortName = remoteHead.replace(/^refs\/remotes\/[^/]+\//u, '');
+      if (shortName) baseRefs.add('refs/heads/' + shortName);
+    }
+  } catch {
+    // 仓库无 origin/HEAD 时回退到本地默认分支探测。
+  }
+  if (baseRefs.size === 0) {
+    for (const candidate of ['refs/heads/main', 'refs/heads/master']) {
+      try {
+        await git.run(['show-ref', '--verify', '--quiet', candidate], { signal });
+        baseRefs.add(candidate);
+        break;
+      } catch {
+        // 继续尝试下一个候选默认分支。
+      }
+    }
+  }
+  const merged = new Set<string>();
+  for (const ref of baseRefs) {
+    try {
+      const output = await git.text(
+        ['for-each-ref', '--format=%(refname:short)', '--merged=' + ref, 'refs/heads'],
+        { signal },
+      );
+      for (const line of output.split('\n')) {
+        const name = line.trim();
+        if (name) merged.add(name);
+      }
+    } catch {
+      // 忽略不存在的本地同名分支，保留其余有效基准的结果。
+    }
+  }
+  return merged;
 }
 
 export async function readGitStatus(git: LocalGit, signal?: AbortSignal, showIgnored = true) {

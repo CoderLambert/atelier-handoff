@@ -1,7 +1,7 @@
 /**
  * @file 绑定开发会话与实际 Git 工作目录。
  * @implementation 协调工作树创建、切换、查询与写租约预留，将路径守卫和回收/恢复流程委托给独立子模块。
- * @updated 2026-12-07T06:12:00-06:00
+ * @updated 2026-12-16T05:50:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -13,6 +13,7 @@ import type {
   GitOverview,
   GitSessionWorkspace,
   GitRestoreRequest,
+  GitRemoveWorktreeRequest,
   GitRetentionReason,
 } from '#shared/git/git-workbench.js';
 import { emptyDraft, type Project, type Run, type Session } from '#shared/types.js';
@@ -21,7 +22,7 @@ import { fingerprint } from '#server/infra/attachments/files.js';
 import type { RunScope } from '#shared/run/scope.js';
 import type { Store } from '#server/store.js';
 import { fileIdentity, gitError, LocalGit } from './git-cli.js';
-import { readGitOverview, readGitStatus } from './git-reader.js';
+import { readGitStatus } from './git-reader.js';
 import {
   resolveWorkspaceTarget,
   sessionWorkspaceTarget,
@@ -52,6 +53,11 @@ import {
   type WorktreeLifecycleContext,
 } from './worktree/lifecycle.js';
 import { resolveManagedWorktreeRoot } from './worktree/managed-root.js';
+import {
+  readManagedGitOverview,
+  removeWorktree,
+  resolveWorktreeLocation,
+} from './worktree/remove.js';
 
 export { assertIdleGit, directoriesOverlap, pathExists };
 
@@ -82,7 +88,6 @@ export class DevelopmentWorktrees {
   private path(project: Project, row: WorktreeRecord) {
     return worktreePath(this.managed, project, row);
   }
-
   private lifecycleContext(): WorktreeLifecycleContext {
     return {
       store: this.store,
@@ -100,7 +105,6 @@ export class DevelopmentWorktrees {
       completeCreate: (project, row, operation) => this.completeCreate(project, row, operation),
     };
   }
-
   private target(session: Session, scope?: RunScope) {
     return sessionWorkspaceTarget(this.store, this.managed, session.id, scope);
   }
@@ -153,13 +157,11 @@ export class DevelopmentWorktrees {
   assertUnlocked(path: string) {
     this.leaseManager.assertUnlocked(path);
   }
-
   private async exclusive<T>(git: LocalGit, path: string, work: () => Promise<T>) {
     return this.leaseManager.runExclusive(git.repositoryId, path, work, () =>
       this.dependencies.released(),
     );
   }
-
   private async runIdempotentWorktreeOp<T>(options: {
     requestId: string;
     requestHash: string;
@@ -189,14 +191,12 @@ export class DevelopmentWorktrees {
       return options.execute(target);
     });
   }
-
   private async checkManaged(path: string) {
     if (this.store.list('projects').some((project) => directoriesOverlap(path, project.path)))
       throw gitError('DIRECTORY_OVERLAP', '受管工作树位置与已授权项目目录重叠。');
     await mkdir(this.managed, { recursive: true, mode: 0o700 });
     await fileIdentity(this.managed);
   }
-
   private async state(project: Project, row: WorktreeRecord): Promise<GitSessionWorkspace> {
     const path = this.path(project, row);
     const common = {
@@ -229,7 +229,6 @@ export class DevelopmentWorktrees {
       return { ...common, state: 'changed' };
     }
   }
-
   async sessionWorkspace(session: Session, scope?: RunScope) {
     if (!this.records.forSession(session.id)) return undefined;
     const { project, row } = this.target(session, scope);
@@ -244,7 +243,6 @@ export class DevelopmentWorktrees {
     this.assertUnlocked(target.path);
     return path;
   }
-
   async verifyRun(run: Run) {
     if (!run.workspacePath) return;
     const session = this.store.get('sessions', run.sessionId);
@@ -255,32 +253,9 @@ export class DevelopmentWorktrees {
       throw gitError('WORKTREE_CHANGED', '本轮工作树已变化，请重新发送。');
   }
 
-  async overview(project: Project, git: LocalGit, signal?: AbortSignal): Promise<GitOverview> {
-    const overview = await readGitOverview(git, project.id, signal);
-    for (const row of this.records.byProject(project.id)) {
-      if (row.mode !== 'linked') continue;
-      const state = await this.state(project, row);
-      const listed = overview.worktrees.find((entry) => entry.path === state.path);
-      overview.worktrees = overview.worktrees.filter((entry) => entry.path !== state.path);
-      overview.worktrees.push({
-        ...state,
-        branch: listed ? listed.branch : state.branch,
-        head: listed?.head ?? null,
-        locked: listed?.locked ?? false,
-        scope: 'managed',
-        canReclaim:
-          state.state === 'ready' &&
-          !listed?.locked &&
-          this.allArchived(row) &&
-          !this.leaseManager.hasTerminalReservation(state.path),
-      });
-      if (listed)
-        for (const branch of overview.branches)
-          if (branch.worktreeId === listed.id) branch.worktreeId = row.id;
-    }
-    return overview;
+  overview(project: Project, git: LocalGit, signal?: AbortSignal): Promise<GitOverview> {
+    return readManagedGitOverview(this.lifecycleContext(), project, git, signal);
   }
-
   async checkout(project: Project, id: string, signal?: AbortSignal) {
     if (id === project.id)
       return { git: await LocalGit.open(project.path, signal), rebuildable: [] };
@@ -296,7 +271,6 @@ export class DevelopmentWorktrees {
       rebuildable: row.rebuildable,
     };
   }
-
   async writeCheckout<T>(project: Project, id: string, write: (git: LocalGit) => Promise<T>) {
     const { git } = await this.checkout(project, id);
     return this.exclusive(git, git.root, async () => {
@@ -305,7 +279,6 @@ export class DevelopmentWorktrees {
       return write(git);
     });
   }
-
   private async previewFor(
     project: Project,
     git: LocalGit,
@@ -339,13 +312,11 @@ export class DevelopmentWorktrees {
   ) {
     return createDetachedTicketWorkspace(this.lifecycleContext(), project, input);
   }
-
   async preview(project: Project, input: DevelopmentPreview) {
     const path = previewWorktreePath(this.managed, project, input);
     this.assertUnlocked(path);
     return this.previewFor(project, await LocalGit.open(project.path), input);
   }
-
   private result(prior: WorktreeOperation | undefined, requestHash: string) {
     if (!prior) return undefined;
     if (prior.requestHash !== requestHash)
@@ -355,7 +326,6 @@ export class DevelopmentWorktrees {
       throw gitError('OPERATION_FAILED', '先前的 Git 操作未完成。请检查工作树后重新发起。');
     return prior;
   }
-
   private finishCreate(
     project: Project,
     row: WorktreeRecord,
@@ -409,7 +379,6 @@ export class DevelopmentWorktrees {
       return result;
     });
   }
-
   private async completeCreate(
     project: Project,
     row: WorktreeRecord,
@@ -423,7 +392,6 @@ export class DevelopmentWorktrees {
       throw gitError('WORKTREE_CHANGED', '新检出与预览基线不一致。');
     return this.finishCreate(project, row, operation, identity, admin);
   }
-
   async create(project: Project, input: DevelopmentCreate, sideChatId?: string) {
     const requestHash = sideChatId
       ? 'side-chat:' + fingerprint(JSON.stringify([project.id, sideChatId, input]))
@@ -495,21 +463,18 @@ export class DevelopmentWorktrees {
       },
     });
   }
-
   private owned(project: Project, id: string) {
     const row = this.records.byId(id);
     if (row?.projectId !== project.id || row.mode !== 'linked')
       throw gitError('WORKTREE_MISSING', '所选工作树不属于此项目。', 404);
     return row;
   }
-
   private allArchived(row: WorktreeRecord) {
     const ids = this.records.sessions(row.id);
     return (
       ids.length > 0 && ids.every((id) => this.store.get('sessions', id).status === 'archived')
     );
   }
-
   private notifySessions(worktreeId: string, except?: string | null) {
     for (const sessionId of this.records.sessions(worktreeId))
       if (sessionId !== except)
@@ -517,13 +482,11 @@ export class DevelopmentWorktrees {
           worktreeId,
         });
   }
-
   private finish(row: WorktreeRecord, operation: WorktreeOperation) {
     this.records.saveWorktree(row);
     this.records.saveOperation({ ...operation, state: 'completed', finishedAt: now() });
     this.notifySessions(row.id, operation.sessionId);
   }
-
   private fail(
     row: WorktreeRecord,
     operation: WorktreeOperation,
@@ -541,7 +504,6 @@ export class DevelopmentWorktrees {
       this.notifySessions(row.id);
     });
   }
-
   async archive(session: Session, scope?: RunScope) {
     const row = this.records.forSession(session.id);
     if (row?.mode !== 'linked' || !this.allArchived(row))
@@ -563,7 +525,6 @@ export class DevelopmentWorktrees {
       return this.sessionWorkspace(session, scope);
     }
   }
-
   async markRebuildable(project: Project, id: string, path: string, mark: boolean) {
     const row = this.owned(project, id);
     const source = await openWorktreeRepository(project, row);
@@ -581,11 +542,10 @@ export class DevelopmentWorktrees {
     });
   }
 
-  async reclaim(project: Project, id: string, requestId: string) {
+  reclaim(project: Project, id: string, requestId: string) {
     return reclaimWorktree(this.lifecycleContext(), project, id, requestId);
   }
-
-  async restore(session: Session, input: GitRestoreRequest, scope?: RunScope) {
+  restore(session: Session, input: GitRestoreRequest, scope?: RunScope) {
     return restoreWorktree(
       this.lifecycleContext(),
       session,
@@ -593,7 +553,27 @@ export class DevelopmentWorktrees {
       this.target(session, scope).scope,
     );
   }
-  async recover() {
+  resolveLocation(project: Project, worktreeId: string, signal?: AbortSignal) {
+    return resolveWorktreeLocation(
+      { managed: this.managed, owned: (p, id) => this.owned(p, id) },
+      project,
+      worktreeId,
+      signal,
+    );
+  }
+  remove(project: Project, worktreeId: string, input: GitRemoveWorktreeRequest) {
+    return removeWorktree(
+      {
+        ...this.lifecycleContext(),
+        exclusive: (git, path, work) => this.exclusive(git, path, work),
+        reclaim: (p, id, reqId) => this.reclaim(p, id, reqId),
+      },
+      project,
+      worktreeId,
+      input,
+    );
+  }
+  recover() {
     return recoverWorktrees(this.lifecycleContext());
   }
 }

@@ -1,7 +1,7 @@
 /**
  * @file 定义开发会话的持久化记录及仓储接口。
  * @implementation 从共享输入推导列值校验，并以具体操作隔离 SQL 实现。
- * @updated 2026-12-07T06:12:00-06:00
+ * @updated 2026-12-16T05:50:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -58,6 +58,7 @@ export interface WorktreeRepository {
   bind(sessionId: string, worktreeId: string): void;
   unbind(sessionId: string): void;
   saveWorktree(value: WorktreeRecord): void;
+  deleteWorktree(id: string): void;
   operation(id: string): WorktreeOperation | undefined;
   pendingOperations(): WorktreeOperation[];
   saveOperation(value: WorktreeOperation): void;

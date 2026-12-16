@@ -1,12 +1,12 @@
 /**
  * @file 创建并验证开发工作树的恢复快照。
  * @implementation 保存独立的索引和工作目录 patch、未跟踪文件及校验值，并用实际 Git 状态核对恢复结果。
- * @updated 2026-11-24T03:36:56+08:00
+ * @updated 2026-12-16T05:50:00-08:00
  */
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { openReadOnly } from '#server/infra/platform/fs-safe.js';
-import { lstat, mkdir, open, readlink, symlink } from 'node:fs/promises';
+import { lstat, mkdir, open, readlink, rm, symlink } from 'node:fs/promises';
 import { isAbsolute, join, sep } from 'node:path';
 import { z } from 'zod';
 import { gitBranchName, gitOid, gitPath } from '#shared/git/git-workbench.js';
@@ -366,5 +366,9 @@ export class WorktreeSnapshots {
     // Compare properties in a stable order rather than depending on the persisted JSON key order.
     if (JSON.stringify(manifestSchema.parse(current.manifest)) !== JSON.stringify(expected))
       throw changed();
+  }
+
+  async remove(id: string) {
+    await rm(this.folder(id), { recursive: true, force: true });
   }
 }
