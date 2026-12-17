@@ -33,10 +33,12 @@ import {
   newSessionDraftId,
   standaloneDraftKey,
 } from '../drafts';
+import { resolveEnabledWorkspaceFallbackPath } from '@shared/plugins';
 import { PanelHost } from '../panels/panel-host';
 import { WorkspaceRightPanel } from '../panels/workspace-right-panel';
 import { panels } from '../panels/registry';
 import { useWorkspacePanel } from '../panels/use-workspace-panel';
+import { useWorkbenchPlugins } from '../plugins';
 import { Sidebar } from '../sidebar/sidebar';
 import { actions, useAppDispatch, useWorkspace } from '../store';
 import { useSessionManagement } from '../session/use-management';
@@ -126,6 +128,11 @@ export default function Workspace() {
   const previewProject = view === 'chat' ? project?.id : undefined;
   const desktop = Boolean(window.atelierDesktop);
   const nativeExecution = ready.data?.capabilities.nativeExecution === true;
+  const workbenchPlugins = useWorkbenchPlugins({
+    bootstrap: ready.data,
+    activeProjectId: snapshot?.project?.id ?? project?.id ?? nav.contextProjectId,
+  });
+  const { isPluginEnabled } = workbenchPlugins;
 
   const width = useWorkspaceViewport();
   const panel = useWorkspacePanel({
@@ -168,6 +175,37 @@ export default function Workspace() {
 
   const { mainRef, openSessionAction, sessionManagement } = useSessionManagement(nav);
   useWorkspaceEvents(ready.data?.cursor, view === 'chat' ? sessionId : undefined);
+
+  // Live route & right-panel fallback when a plugin is disabled at runtime
+  useEffect(() => {
+    if (!ready.data) return;
+    const manifests = workbenchPlugins.plugins.map((item) => item.manifest);
+    const fallback = resolveEnabledWorkspaceFallbackPath(pathname, isPluginEnabled, manifests);
+    if (fallback && fallback !== pathname) {
+      if (fallback === '/sessions') nav.openView('chat');
+      else nav.replaceSession(sessionId);
+      mainRef.current?.focus({ preventScroll: true });
+    }
+    if (gitBoard && !isPluginEnabled('atelier.git')) {
+      panel.clearGit();
+      mainRef.current?.focus({ preventScroll: true });
+    }
+    if (schedulePanel && !isPluginEnabled('atelier.schedules')) {
+      panel.clearSchedule();
+      mainRef.current?.focus({ preventScroll: true });
+    }
+  }, [
+    gitBoard,
+    isPluginEnabled,
+    mainRef,
+    nav,
+    panel,
+    pathname,
+    ready.data,
+    schedulePanel,
+    sessionId,
+    workbenchPlugins.plugins,
+  ]);
 
   useEffect(() => {
     if (!notice) return;
@@ -311,25 +349,26 @@ export default function Workspace() {
     onRequestHide: () => panel.collapseRight(),
   };
 
-  const browserPanel = previewProject ? (
-    <PanelHost
-      definition={panels.browser}
-      view={{
-        instance: {
-          instanceId: `browser:${previewProject}`,
-          panelId: 'atelier.browser',
-          target: { scope: 'project', projectId: previewProject },
-        },
-        visible: browserActive,
-        collapsed: panel.rightCollapsed,
-        ...panelActions,
-        desktop,
-      }}
-    />
-  ) : null;
+  const browserPanel =
+    previewProject && isPluginEnabled('atelier.browser') ? (
+      <PanelHost
+        definition={panels.browser}
+        view={{
+          instance: {
+            instanceId: `browser:${previewProject}`,
+            panelId: 'atelier.browser',
+            target: { scope: 'project', projectId: previewProject },
+          },
+          visible: browserActive,
+          collapsed: panel.rightCollapsed,
+          ...panelActions,
+          desktop,
+        }}
+      />
+    ) : null;
 
   const terminalPanel =
-    sessionId && project ? (
+    sessionId && project && isPluginEnabled('atelier.terminal') ? (
       <PanelHost
         definition={panels.terminal}
         view={{
@@ -349,6 +388,7 @@ export default function Workspace() {
     ) : null;
 
   const sideChatAvailable = Boolean(
+    isPluginEnabled('atelier.side-chat') &&
     snapshot?.project &&
     snapshot.session.id === sessionId &&
     snapshot.project.id !== channelAssistantProjectId &&
@@ -394,7 +434,52 @@ export default function Workspace() {
     openBrowser,
     focusComposer: () => void focusComposer(),
     openShortcutSettings: () => nav.openSettingsSection('shortcuts'),
+    isPluginEnabled,
   });
+
+  const handleRegisterRailToolTrigger = useCallback(
+    (panelId: string, element: HTMLButtonElement | null) => {
+      if (panelId === 'atelier.git') {
+        (gitTrigger as { current: HTMLButtonElement | null }).current = element;
+      } else if (panelId === 'atelier.terminal') {
+        (panel.terminalTrigger as { current: HTMLButtonElement | null }).current = element;
+      } else if (panelId === 'atelier.browser') {
+        (browserTrigger as { current: HTMLButtonElement | null }).current = element;
+      }
+    },
+    [browserTrigger, gitTrigger, panel.terminalTrigger],
+  );
+
+  const handleToggleRailRightPanel = useCallback(
+    (panelId: string, mode: 'toggle' | 'open' = 'toggle') => {
+      if (panelId === 'atelier.git') {
+        if (mode === 'toggle' && gitBoard) panel.toggleRight();
+        else panel.showGit(project, ready.data?.projects);
+        return;
+      }
+      if (panelId === 'atelier.terminal') {
+        if (mode === 'open') panel.openTerminal();
+        else panel.toggleTerminal();
+        return;
+      }
+      if (panelId === 'atelier.browser') {
+        if (mode === 'open') openBrowser();
+        else panel.toggleBrowser();
+        return;
+      }
+      if (
+        panelId === 'atelier.side-chat' ||
+        panelId === 'atelier.schedule' ||
+        panelId === 'atelier.plan'
+      ) {
+        panel.openPanel(panelId, {
+          fallbackProject: project,
+          projects: ready.data?.projects,
+        });
+      }
+    },
+    [gitBoard, openBrowser, panel, project, ready.data?.projects],
+  );
 
   return (
     <WorkspaceAreaShell
@@ -402,7 +487,19 @@ export default function Workspace() {
       activeView={view}
       lastSessionId={ready.data?.workspaceLastSession}
       activeProjectId={snapshot?.project?.id ?? nav.contextProjectId}
+      hasSessionContext={Boolean(
+        sessionId || ready.data?.workspaceLastSession || ready.data?.sessions.length,
+      )}
+      activePanel={panel.activePanel}
+      rightCollapsed={panel.rightCollapsed}
+      railGroups={workbenchPlugins.railGroups}
+      resolvedPlugins={workbenchPlugins.plugins}
+      isTicketsEnabled={isPluginEnabled('atelier.tickets')}
+      isGitEnabled={isPluginEnabled('atelier.git')}
       onSelectView={nav.openView}
+      onToggleRightPanel={handleToggleRailRightPanel}
+      onRegisterRailToolTrigger={handleRegisterRailToolTrigger}
+      onOpenPluginSettings={() => nav.openSettingsSection('plugins')}
       onOpenSearch={() => setSwitcherOpen(true)}
       projects={ready.data?.projects ?? []}
       needsAttentionCount={ready.data?.ticketsNeedsAttentionCount ?? 0}
@@ -495,6 +592,7 @@ export default function Workspace() {
                     sessionId={sessionId}
                     currentProjectId={project?.id}
                     projects={ready.data?.projects ?? []}
+                    isPluginEnabled={isPluginEnabled}
                     handlers={{
                       openView: nav.openView,
                       openPanel: (panelId, opts) =>
@@ -508,30 +606,12 @@ export default function Workspace() {
                     }}
                   />
                 }
-                gitAction={{
-                  open: Boolean(gitBoard && !panel.rightCollapsed),
-                  busy: gitBusy,
-                  trigger: gitTrigger,
-                  onToggle: () =>
-                    gitBoard ? panel.toggleRight() : panel.showGit(project, ready.data?.projects),
-                }}
+                gitBusy={gitBusy}
+                gitEnabled={isPluginEnabled('atelier.git')}
                 onBack={nav.goBack}
                 onForward={nav.goForward}
                 onOpenNavigation={view === 'chat' ? () => openDrawer('navigation') : undefined}
                 leftDrawer={showLeft && view === 'chat' ? leftDrawer : undefined}
-                sessionActions={
-                  view === 'chat' && sessionId
-                    ? {
-                        browserOpen: browserActive && !panel.rightCollapsed,
-                        browserTrigger,
-                        onToggleBrowser: panel.toggleBrowser,
-                        terminalOpen: terminalActive && !panel.rightCollapsed,
-                        terminalTrigger: panel.terminalTrigger,
-                        terminalDisabled: gitBusy || panel.terminalLoading,
-                        onToggleTerminal: panel.toggleTerminal,
-                      }
-                    : undefined
-                }
               />
               <div className="react-center">
                 {ready.isError ? (

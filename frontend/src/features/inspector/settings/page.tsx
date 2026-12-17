@@ -16,6 +16,7 @@ import {
   Keyboard,
   LoaderCircle,
   Plug,
+  Puzzle,
   Send,
   Settings2,
   Volume2,
@@ -40,6 +41,7 @@ import { NotificationSettings } from '../notification-settings';
 import { ChannelSettings } from '../channel-settings';
 import { GatewaySettingsForm } from './gateway-form';
 import { VoiceSettingsPanel } from './voice-settings-panel';
+import { PluginSettingsPanel } from './plugins/plugin-settings-panel';
 import { ShortcutSettings } from '@features/shortcuts';
 import type { SettingsSection } from '@/app/types';
 import './page.css';
@@ -56,6 +58,7 @@ export interface SettingsPageProps {
 function translatedSections() {
   const t = getTranslator('inspector');
   const shortcuts = getTranslator('shortcuts');
+  const plugins = getTranslator('plugins');
   return [
     {
       id: 'models',
@@ -86,6 +89,12 @@ function translatedSections() {
       label: shortcuts('settingsTitle'),
       description: shortcuts('settingsNavDescription'),
       icon: Keyboard,
+    },
+    {
+      id: 'plugins',
+      label: plugins('settingsTitle'),
+      description: plugins('settingsNavDescription'),
+      icon: Puzzle,
     },
     {
       id: 'notifications',
@@ -222,6 +231,14 @@ export default function SettingsPage({
           {visited.includes('shortcuts') ? (
             <section hidden={currentSection !== 'shortcuts'}>
               <ShortcutSettings />
+            </section>
+          ) : null}
+          {visited.includes('plugins') ? (
+            <section
+              hidden={currentSection !== 'plugins'}
+              aria-labelledby="settings-plugins-heading"
+            >
+              <PluginSettingsPanel />
             </section>
           ) : null}
           {visited.includes('notifications') ? (
