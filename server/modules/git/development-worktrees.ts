@@ -1,7 +1,7 @@
 /**
  * @file 绑定开发会话与实际 Git 工作目录。
  * @implementation 协调工作树创建、切换、查询与写租约预留，将路径守卫和回收/恢复流程委托给独立子模块。
- * @updated 2026-12-17T22:20:00+08:00
+ * @updated 2026-12-17T23:16:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -73,7 +73,7 @@ type GitWrite<T> = (git: LocalGit) => Promise<T>;
 export class DevelopmentWorktrees {
   private readonly defaultManaged: string;
   private readonly snapshots: WorktreeSnapshots;
-  private readonly leaseManager = new WorktreeLeaseManager();
+  readonly leaseManager = new WorktreeLeaseManager();
   constructor(
     private readonly store: Store,
     directory: string,

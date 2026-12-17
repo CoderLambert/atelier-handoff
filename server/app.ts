@@ -1,7 +1,7 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
  * @implementation 装配运行时用例及存储，协调请求、连接和关停。开发重启前检查写请求、活动终端和运行，并预留关停状态。
- * @updated 2026-12-17T22:30:00+08:00
+ * @updated 2026-12-17T23:24:00+08:00
  */
 import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
@@ -13,11 +13,13 @@ import { desktopBrowserEnabled } from './infra/desktop/browser.js';
 import { DesktopBrowserAccess } from './infra/desktop/browser-access.js';
 import { McpSessions } from './infra/skills/extension-mcp.js';
 import { ProjectExtensions } from './infra/skills/extensions.js';
+import { createPluginWsUpgradeRoute } from './http/plugins/ws-transport.js';
 import { createProjectRoutes } from './http/projects/routes.js';
 import { createRequestHandler } from './http/request-handler.js';
 import { buildRuntimeRoutes } from './http/runtime-routes.js';
 import { createRuntimeHttpServer } from './http/server.js';
 import { validateTerminalUpgrade } from './http/terminal/upgrade.js';
+import { registerUpgradeDispatcher } from './http/upgrade-dispatcher.js';
 import { MessageQueue, createRunControls } from './modules/runs/index.js';
 import { createExecutionSlots } from './modules/runs/execution-slots.js';
 import { CommitAnalysisSessions, DevelopmentWorktrees } from './modules/git/index.js';
@@ -33,7 +35,7 @@ import {
 import { createAdvisorService } from './modules/advisors/index.js';
 import { createSkillScope } from './modules/skills/scope.js';
 import { TerminalManager } from './modules/terminal/manager.js';
-import { registerTerminalTransport } from './modules/terminal/transport.js';
+import { createTerminalUpgradeRoute } from './modules/terminal/transport.js';
 import { PermissionService } from './infra/agent/permissions.js';
 import { pickProjectDirectory } from './infra/attachments/project-picker.js';
 import { createRuntimeGateway } from './runtime/gateway-runtime.js';
@@ -160,6 +162,8 @@ export async function createApp(options: CreateAppOptions) {
     schedules: schedulesRuntime.service,
     dataDir: options.data,
     projects: { getProject: (id) => store.get('projects', id) },
+    terminalSupported: nativeExecution && platformCaps.supportsTerminal,
+    workerHost: externalPluginWorkerHost,
   });
   if (pluginHostServices)
     bindSecretCleaner((id) => pluginHostServices.container.clearPluginCredentials(id));
@@ -290,13 +294,25 @@ export async function createApp(options: CreateAppOptions) {
     }),
     streams,
   );
-  const terminalTransport = registerTerminalTransport(server, terminals, {
-    validateUpgrade: (req) => validateTerminalUpgrade(server, req, isShuttingDown),
-  });
+  const validateUpgrade = (req: Parameters<typeof validateTerminalUpgrade>[1]) =>
+    validateTerminalUpgrade(server, req, isShuttingDown);
+  const upgradeTransport = registerUpgradeDispatcher(
+    server,
+    [
+      createTerminalUpgradeRoute(terminals, { validateUpgrade }),
+      createPluginWsUpgradeRoute({
+        lifecycle: pluginLifecycle,
+        workerHost: externalPluginWorkerHost,
+        validateUpgrade,
+      }),
+    ],
+    { isShuttingDown },
+  );
   const { close, prepareDevelopmentRestart } = createAppLifecycle({
     store,
     hasWrites,
-    hasActiveTerminals: () => terminals.hasActiveProcesses(),
+    hasActiveTerminals: () =>
+      terminals.hasActiveProcesses() || Boolean(pluginHostServices?.terminal.hasActiveProcesses()),
     stopListening,
     drainConnections,
     onBeforeClose: () => {
@@ -315,7 +331,8 @@ export async function createApp(options: CreateAppOptions) {
       queueScheduler.waitForDrain(),
       scheduleScheduler.stop(),
       shutdownTerminal(terminals),
-      terminalTransport.dispose(),
+      pluginHostServices?.terminal.closeAll(),
+      upgradeTransport.dispose(),
     ],
     shutdownMcp: () => mcpSessions.shutdown(),
     setShuttingDown: () => void (shuttingDown = true),

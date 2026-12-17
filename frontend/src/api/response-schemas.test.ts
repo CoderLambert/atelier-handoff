@@ -1,7 +1,7 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
  * @implementation 覆盖 Extension、AgentCard 与 ConfigInfo 结构化响应校验，确保历史存储或非表单约束载荷不被误拒。
- * @updated 2026-12-14T06:00:00-08:00
+ * @updated 2026-12-17T23:30:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -14,6 +14,7 @@ import {
   publicImportExtensionResponseSchema,
 } from '@shared/types';
 import { extensionMutationItemResponseSchema } from '@/use-query/extensions/use-extension-mutation';
+import { PLUGIN_WS_SUBPROTOCOL, pluginWsTicketResponseSchema } from '@shared/plugins';
 import { configInfoSchema } from './types';
 import {
   attachmentResponseSchema,
@@ -566,4 +567,16 @@ test('bootstrapSchema parses full bootstrap payload and preserves capabilities.s
   assert.equal(parsed.cursor, 42);
   assert.equal((parsed.capabilities as Record<string, unknown>).sideChat, true);
   assert.equal(bootstrapSchema.safeParse({ csrfToken: 'only-token' }).success, false);
+});
+
+test('pluginWsTicketResponseSchema preserves forward-compatible fields with looseObject', () => {
+  const parsed = pluginWsTicketResponseSchema.parse({
+    ticket: 'a'.repeat(64),
+    expiresAt: 1797520000000,
+    protocol: PLUGIN_WS_SUBPROTOCOL,
+    wsPath: '/api/plugins/community.ide/ws',
+    futureField: 'preserved',
+  });
+  assert.equal(parsed.protocol, 'atelier.plugin.v1');
+  assert.equal((parsed as Record<string, unknown>).futureField, 'preserved');
 });

@@ -1,7 +1,7 @@
 /**
- * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace）。
- * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库与 secret-redaction 脱敏注册，保持 server/modules/plugins 零跨模块环依赖。
- * @updated 2026-12-17T04:10:00-08:00
+ * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal）。
+ * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库、secret-redaction 脱敏注册与编程式插件 PTY 管理器，保持 server/modules/plugins 零跨模块环依赖。
+ * @updated 2026-12-17T23:16:00+08:00
  */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { constants, watch as fsWatch, type FSWatcher } from 'node:fs';
@@ -45,6 +45,8 @@ import {
   type PluginResourceScope,
   type PluginWorkspaceEvent,
 } from '#server/modules/plugins/index.js';
+import type { TerminalProcessProvider } from '#server/modules/terminal/process.js';
+import { createPluginHostTerminalAdapter } from './plugin-terminal-manager.js';
 
 export const MAX_PLUGIN_FS_READ_BYTES = 2 * 1024 * 1024;
 export const MAX_PLUGIN_WATCHERS_PER_PLUGIN = 16;
@@ -756,6 +758,7 @@ export interface PluginHostServicesRuntime {
   readonly container: HostServiceContainer;
   readonly credentials: ReturnType<typeof createPluginHostCredentialsAdapter>;
   readonly workspace: ReturnType<typeof createPluginHostWorkspaceAdapter>;
+  readonly terminal: ReturnType<typeof createPluginHostTerminalAdapter>;
   dispose(): void;
 }
 
@@ -763,7 +766,11 @@ export function createPluginHostServicesRuntime(options: {
   dataDir: string;
   lifecycle: PluginLifecycleService;
   projects: PluginHostProjectLookup;
-  worktrees: Pick<DevelopmentWorktrees, 'activeWriteSummary' | 'writeCheckout'>;
+  worktrees: Pick<DevelopmentWorktrees, 'activeWriteSummary' | 'writeCheckout'> & {
+    reserveTerminal?: (path: string) => { isActive(): boolean; release(): void };
+  };
+  terminalSupported?: boolean;
+  terminalProcessProvider?: TerminalProcessProvider;
   masterKey?: Buffer;
   onFsAudit?: (entry: PluginHostFsAuditEntry) => void;
 }): PluginHostServicesRuntime {
@@ -783,15 +790,24 @@ export function createPluginHostServicesRuntime(options: {
   const workspace = createPluginHostWorkspaceAdapter({
     projects: options.projects,
   });
+  const terminal = createPluginHostTerminalAdapter({
+    projects: options.projects,
+    worktrees: options.worktrees.reserveTerminal
+      ? { reserveTerminal: options.worktrees.reserveTerminal }
+      : undefined,
+    supported: options.terminalSupported,
+    processProvider: options.terminalProcessProvider,
+  });
   const container = createHostServiceContainer({
     lifecycle: options.lifecycle,
-    bindings: { fs, git, credentials, workspace },
+    bindings: { fs, git, credentials, workspace, terminal },
   });
 
   return {
     container,
     credentials,
     workspace,
+    terminal,
     dispose() {
       container.disposeAll();
       credentials.dispose();

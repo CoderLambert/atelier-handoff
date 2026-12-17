@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台插件偏好设置、通用 PluginStorage、外部插件生命周期以及 Tier 2 运行时桥接与受信资产的 HTTP 路由。
  * @implementation 校验关停状态与 Zod 入参，委托 PluginLifecycleService、PluginStorageService 与 ExternalPluginInstallerService 执行权威门控与持久化，并挂载 runtime-shims 与 trusted-assets 子路由。
- * @updated 2026-12-17T13:05:00+08:00
+ * @updated 2026-12-17T23:24:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -11,6 +11,7 @@ import {
   externalPluginPreviewRequestSchema,
   pluginSettingsPatchSchema,
   pluginStoragePutRequestSchema,
+  pluginWsTicketRequestSchema,
 } from '#shared/plugins/index.js';
 import type {
   ExternalPluginInstallerService,
@@ -153,6 +154,36 @@ export function createPluginRoutes(options: {
         projectId: parsed.projectId ?? undefined,
       });
       return json(res, { result });
+    }
+
+    // Tier 2 plugin WebSocket single-use ticket: POST /api/plugins/:pluginId/ws-ticket
+    if (
+      parts.length === 4 &&
+      parts[0] === 'api' &&
+      parts[1] === 'plugins' &&
+      parts[3] === 'ws-ticket' &&
+      method === 'POST'
+    ) {
+      assertNotShuttingDown();
+      if (!workerHost) {
+        throw new AppError(
+          'PLUGIN_WORKER_UNAVAILABLE',
+          '当前运行时未启用外部插件 Worker 宿主。',
+          503,
+        );
+      }
+      const pluginId = parts[2] ?? '';
+      const rawBody = await body(req);
+      const parsed = pluginWsTicketRequestSchema.parse(rawBody ?? {});
+      const origin =
+        typeof req.headers.origin === 'string' && req.headers.origin
+          ? req.headers.origin
+          : `http://${req.headers.host ?? '127.0.0.1'}`;
+      const issued = workerHost.issueWsTicket(pluginId, {
+        projectId: parsed.projectId ?? null,
+        origin,
+      });
+      return json(res, issued);
     }
 
     return false;

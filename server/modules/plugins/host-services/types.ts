@@ -1,7 +1,7 @@
 /**
  * @file 定义 Tier 2 受信宿主插件能力服务容器（HostServiceContainer）的零跨模块导入纯 Port 契约。
  * @implementation 仅引用共享类型，严禁导入 git/runs/terminal 等其他服务端领域模块以彻底杜绝模块环依赖；所有跨领域实现由 server/runtime/plugin-host-services.ts 组合根装配注入。
- * @updated 2026-12-17T04:10:00-08:00
+ * @updated 2026-12-17T23:16:00+08:00
  */
 
 export interface PluginFsStatResult {
@@ -109,11 +109,49 @@ export interface PluginHostWorkspacePort {
   clearAllListeners(): void;
 }
 
+export interface PluginTerminalExitEvent {
+  readonly exitCode: number;
+  readonly signal: number | null;
+}
+
+export interface PluginTerminalCreateOptions {
+  readonly cwd?: string;
+  readonly cols?: number;
+  readonly rows?: number;
+  readonly onData?: (chunk: string) => void;
+  readonly onExit?: (exit: PluginTerminalExitEvent) => void;
+}
+
+export interface PluginTerminalCreateResult {
+  readonly terminalId: string;
+  readonly pid: number;
+  readonly cols: number;
+  readonly rows: number;
+}
+
+export interface PluginHostTerminalPort {
+  create(
+    pluginId: string,
+    projectId: string,
+    options?: PluginTerminalCreateOptions,
+  ): Promise<PluginTerminalCreateResult>;
+  write(pluginId: string, projectId: string, terminalId: string, data: string): void;
+  resize(pluginId: string, projectId: string, terminalId: string, cols: number, rows: number): void;
+  pause(pluginId: string, projectId: string, terminalId: string): void;
+  resume(pluginId: string, projectId: string, terminalId: string): void;
+  close(pluginId: string, projectId: string, terminalId: string): Promise<{ closed: boolean }>;
+  activeCountForPlugin(pluginId: string, scope?: PluginResourceScope): number;
+  hasActiveProcesses(): boolean;
+  closeForPlugin(pluginId: string, scope?: PluginResourceScope): Promise<void>;
+  closeAll(): Promise<void>;
+}
+
 export interface PluginHostServiceBindings {
   readonly fs: PluginHostFsPort;
   readonly git: PluginHostGitPort;
   readonly credentials: PluginHostCredentialsPort;
   readonly workspace: PluginHostWorkspacePort;
+  readonly terminal?: PluginHostTerminalPort;
 }
 
 export interface ScopedPluginFsFacade {
@@ -150,6 +188,15 @@ export interface ScopedPluginWorkspaceFacade {
   onEvent(listener: (event: PluginWorkspaceEvent) => void): () => void;
 }
 
+export interface ScopedPluginTerminalFacade {
+  create(options?: PluginTerminalCreateOptions): Promise<PluginTerminalCreateResult>;
+  write(terminalId: string, data: string): void;
+  resize(terminalId: string, cols: number, rows: number): void;
+  pause(terminalId: string): void;
+  resume(terminalId: string): void;
+  close(terminalId: string): Promise<{ closed: boolean }>;
+}
+
 export interface ScopedPluginHostServices {
   readonly pluginId: string;
   readonly projectId: string;
@@ -157,10 +204,12 @@ export interface ScopedPluginHostServices {
   readonly git: ScopedPluginGitFacade;
   readonly credentials: ScopedPluginCredentialsFacade;
   readonly workspace: ScopedPluginWorkspaceFacade;
+  readonly terminal: ScopedPluginTerminalFacade;
 }
 
 export interface HostServiceContainer {
   forPlugin(pluginId: string, projectId: string): ScopedPluginHostServices;
+  hasActivePluginTerminals(pluginId: string, projectId?: string): boolean;
   disposePluginResources(pluginId: string, projectId?: string): void;
   clearPluginCredentials(pluginId: string): Promise<void>;
   disposeAll(): void;

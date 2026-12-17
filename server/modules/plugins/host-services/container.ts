@@ -1,7 +1,7 @@
 /**
  * @file 实现能力化宿主服务容器（HostServiceContainer）与按 (pluginId, projectId) 锁定的最小特权门面派生。
  * @implementation 每次调用动态校验 allowTrustedHostPlugins 总开关、Tier 2 信任状态与 64-hex 摘要匹配、项目启用态与细粒度权限，并在总开关关闭或插件停用时按精确范围确定性回收 watcher 与事件监听器。
- * @updated 2026-12-17T04:10:00-08:00
+ * @updated 2026-12-17T23:16:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import type { ExternalPluginPermission } from '#shared/plugins/index.js';
@@ -10,6 +10,8 @@ import type {
   HostServiceContainer,
   PluginFsWatchEvent,
   PluginHostServiceBindings,
+  PluginHostTerminalPort,
+  PluginTerminalCreateOptions,
   PluginWorkspaceEvent,
   ScopedPluginHostServices,
 } from './types.js';
@@ -30,7 +32,15 @@ export function createHostServiceContainer(
   const unregisterKillSwitch = lifecycle.registerTrustedHostKillSwitch(() => {
     bindings.fs.closeAllWatchers();
     bindings.workspace.clearAllListeners();
+    void bindings.terminal?.closeAll();
   });
+
+  function requireTerminalBinding(): PluginHostTerminalPort {
+    if (!bindings.terminal) {
+      throw new AppError('TERMINAL_UNAVAILABLE', '当前运行时未装配插件编程式 PTY 服务。', 403);
+    }
+    return bindings.terminal;
+  }
 
   function ensurePluginHooks(pluginId: string): void {
     if (registeredHookCleanups.has(pluginId)) return;
@@ -50,10 +60,11 @@ export function createHostServiceContainer(
         }
         return { allowed: true };
       },
-      onDisabled: ({ projectId, shouldAffectProject }) => {
+      onDisabled: async ({ projectId, shouldAffectProject }) => {
         const scope = { projectId, shouldAffectProject };
         bindings.fs.closeWatchersForPlugin(pluginId, scope);
         bindings.workspace.clearListenersForPlugin(pluginId, scope);
+        await bindings.terminal?.closeForPlugin(pluginId, scope);
       },
     });
     registeredHookCleanups.set(pluginId, dispose);
@@ -192,15 +203,51 @@ export function createHostServiceContainer(
           return bindings.workspace.onEvent(pluginId, projectId, listener);
         },
       }),
+      terminal: Object.freeze({
+        create: (terminalOptions?: PluginTerminalCreateOptions) => {
+          assertAuthorized(pluginId, projectId, 'terminal');
+          return requireTerminalBinding().create(pluginId, projectId, terminalOptions);
+        },
+        write: (terminalId: string, data: string) => {
+          assertAuthorized(pluginId, projectId, 'terminal');
+          requireTerminalBinding().write(pluginId, projectId, terminalId, data);
+        },
+        resize: (terminalId: string, cols: number, rows: number) => {
+          assertAuthorized(pluginId, projectId, 'terminal');
+          requireTerminalBinding().resize(pluginId, projectId, terminalId, cols, rows);
+        },
+        pause: (terminalId: string) => {
+          assertAuthorized(pluginId, projectId, 'terminal');
+          requireTerminalBinding().pause(pluginId, projectId, terminalId);
+        },
+        resume: (terminalId: string) => {
+          assertAuthorized(pluginId, projectId, 'terminal');
+          requireTerminalBinding().resume(pluginId, projectId, terminalId);
+        },
+        close: (terminalId: string) => {
+          assertAuthorized(pluginId, projectId, 'terminal');
+          return requireTerminalBinding().close(pluginId, projectId, terminalId);
+        },
+      }),
     });
   }
 
   return {
     forPlugin,
+    hasActivePluginTerminals(pluginId: string, projectId?: string) {
+      if (!bindings.terminal) return false;
+      return (
+        bindings.terminal.activeCountForPlugin(
+          pluginId,
+          projectId ? { projectId } : undefined,
+        ) > 0
+      );
+    },
     disposePluginResources(pluginId: string, projectId?: string) {
       const scope = projectId ? { projectId } : undefined;
       bindings.fs.closeWatchersForPlugin(pluginId, scope);
       bindings.workspace.clearListenersForPlugin(pluginId, scope);
+      void bindings.terminal?.closeForPlugin(pluginId, scope);
     },
     async clearPluginCredentials(pluginId: string) {
       await bindings.credentials.clearPlugin(pluginId);
@@ -213,6 +260,7 @@ export function createHostServiceContainer(
       registeredHookCleanups.clear();
       bindings.fs.closeAllWatchers();
       bindings.workspace.clearAllListeners();
+      void bindings.terminal?.closeAll();
     },
   };
 }

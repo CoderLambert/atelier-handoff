@@ -1,7 +1,7 @@
 /**
  * @file 验证前端插件生命周期控制器、单飞互斥锁、三段式左栏派生、启动路由禁用回退与快捷入口过滤。
  * @implementation 覆盖 DisposableStore 幂等释放、availability × lifecycle 正交推导、未安装外部插件路由回退与动作级插件过滤。
- * @updated 2026-12-17T23:03:00+08:00
+ * @updated 2026-12-17T23:30:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -24,6 +24,7 @@ import { resolveWorkspaceActiveProjectId } from '../workspace/use-plugin-fallbac
 import { createPluginBridgeSession, resolveExternalPluginAssetUrl } from './external/bridge-host';
 import { installAtelierPluginReactRuntime } from './host-sdk/runtime-bridge';
 import { TrustedPluginContributionRegistry } from './host-sdk/slot-registry';
+import { PluginStreamingWsClient, type MinimalWebSocket } from './host-sdk/ws-client';
 import type { InstalledExternalPlugin } from '@shared/plugins';
 import { buildTrustedAssetUrl, TrustedHostPluginLoader } from './host-sdk/trusted-loader';
 import { computeTrustedPluginSyncTargets } from './host-sdk/use-trusted-plugin-sync';
@@ -1767,4 +1768,109 @@ test('M2b hardening: shouldRestoreSurfaceFocus ignores body/outside elements, MA
   assert.equal(toastStore.getActiveTimerCount(), 0);
   assert.equal(toastStore.getSnapshot().length, 3);
   toastStore.clear();
+});
+
+test('M3: PluginStreamingWsClient negotiates dual subprotocol ticket, sequences async onChunk stream.ack credits, and closes on plugin unload', async () => {
+  const sentFrames: Record<string, unknown>[] = [];
+  let requestedProtocols: string[] = [];
+  let socketClosed = false;
+  const messageListeners = new Set<(ev: { readonly data?: unknown }) => void>();
+
+  const fakeSocket: MinimalWebSocket = {
+    readyState: 1,
+    send(raw: string) {
+      const frame = JSON.parse(raw) as Record<string, unknown>;
+      sentFrames.push(frame);
+      if (frame.type === 'stream.open') {
+        const streamId = String(frame.streamId);
+        queueMicrotask(() => {
+          for (const fn of messageListeners) {
+            fn({ data: JSON.stringify({ type: 'stream.opened', streamId }) });
+            fn({ data: JSON.stringify({ type: 'stream.chunk', streamId, data: 'part-1', bytes: 6 }) });
+            fn({ data: JSON.stringify({ type: 'stream.chunk', streamId, data: 'part-2', bytes: 6 }) });
+            fn({ data: JSON.stringify({ type: 'stream.end', streamId, result: { total: 2 } }) });
+          }
+        });
+      }
+    },
+    close() {
+      socketClosed = true;
+    },
+    addEventListener(type: string, listener: ((ev: { readonly data?: unknown }) => void) | (() => void)) {
+      if (type === 'message') {
+        messageListeners.add(listener as (ev: { readonly data?: unknown }) => void);
+      }
+    },
+  };
+
+  const ticketHex = 'f'.repeat(64);
+  const wsClient = new PluginStreamingWsClient({
+    requestTicket: async (pluginId) => ({
+      ticket: ticketHex,
+      expiresAt: Date.now() + 30_000,
+      protocol: 'atelier.plugin.v1',
+      wsPath: `/api/plugins/${pluginId}/ws`,
+    }),
+    resolveWsUrl: (wsPath) => `ws://127.0.0.1:4317${wsPath}`,
+    createSocket: (_url, protocols) => {
+      requestedProtocols = protocols;
+      queueMicrotask(() => {
+        for (const fn of messageListeners) {
+          fn({
+            data: JSON.stringify({
+              type: 'ready',
+              pluginId: 'community.m3-stream',
+              projectId: 'proj-1',
+              windowBytes: 262144,
+            }),
+          });
+        }
+      });
+      return fakeSocket;
+    },
+  });
+
+  const order: string[] = [];
+  let finishedResolve!: () => void;
+  const finished = new Promise<void>((resolve) => {
+    finishedResolve = resolve;
+  });
+
+  const sub = await wsClient.openStream<string, { total: number }>(
+    'community.m3-stream',
+    'proj-1',
+    'lsp.diagnostics',
+    { file: 'src/index.ts' },
+    {
+      onOpened: () => order.push('opened'),
+      onChunk: async (chunk) => {
+        order.push(`chunk:${chunk}:start`);
+        await new Promise((r) => setTimeout(r, 10));
+        order.push(`chunk:${chunk}:done`);
+      },
+      onEnd: (res) => {
+        order.push(`end:${res?.total ?? 0}`);
+        finishedResolve();
+      },
+    },
+  );
+
+  await finished;
+  assert.deepEqual(requestedProtocols, ['atelier.plugin.v1', `ticket.${ticketHex}`]);
+  assert.deepEqual(order, [
+    'opened',
+    'chunk:part-1:start',
+    'chunk:part-1:done',
+    'chunk:part-2:start',
+    'chunk:part-2:done',
+    'end:2',
+  ]);
+  const acks = sentFrames.filter((f) => f.type === 'stream.ack');
+  assert.equal(acks.length, 2);
+  assert.equal(acks[0]?.bytes, 6);
+  assert.equal(acks[1]?.bytes, 6);
+  assert.ok(sub.streamId);
+
+  wsClient.closePlugin('community.m3-stream');
+  assert.equal(socketClosed, true);
 });

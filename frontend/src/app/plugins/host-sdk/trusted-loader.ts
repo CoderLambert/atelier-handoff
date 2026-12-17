@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-17T23:00:00+08:00
+ * @updated 2026-12-17T23:30:00+08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -27,6 +27,7 @@ import {
   runBoundedDeactivate,
 } from './loader-helpers';
 import { trustedPluginRegistry, type TrustedPluginContributionRegistry } from './slot-registry';
+import { pluginStreamingWsClient, type PluginStreamingWsClient } from './ws-client';
 
 export { buildTrustedAssetUrl };
 
@@ -74,6 +75,7 @@ export class TrustedHostPluginLoader {
   private readonly registry: TrustedPluginContributionRegistry;
   private readonly surfaceRegistry: PluginSurfaceRegistry;
   private readonly toastStore: HostToastStore;
+  private readonly wsClient: PluginStreamingWsClient;
   private readonly importModule: TrustedModuleImporter;
   private readonly onRequestReload: () => void;
   private readonly deactivateTimeoutMs: number;
@@ -96,6 +98,7 @@ export class TrustedHostPluginLoader {
     registry?: TrustedPluginContributionRegistry;
     surfaceRegistry?: PluginSurfaceRegistry;
     toastStore?: HostToastStore;
+    wsClient?: PluginStreamingWsClient;
     importModule?: TrustedModuleImporter;
     onRequestReload?: () => void;
     deactivateTimeoutMs?: number;
@@ -103,6 +106,7 @@ export class TrustedHostPluginLoader {
     this.registry = options?.registry ?? trustedPluginRegistry;
     this.surfaceRegistry = options?.surfaceRegistry ?? pluginSurfaceRegistry;
     this.toastStore = options?.toastStore ?? hostToastStore;
+    this.wsClient = options?.wsClient ?? pluginStreamingWsClient;
     this.importModule = options?.importModule ?? defaultImporter;
     this.onRequestReload = options?.onRequestReload ?? defaultReload;
     this.deactivateTimeoutMs = options?.deactivateTimeoutMs ?? DEFAULT_DEACTIVATE_TIMEOUT_MS;
@@ -304,17 +308,58 @@ export class TrustedHostPluginLoader {
       delete: (key: string, scope = 'global') => deletePluginStorageItem(plugin.id, scope, key),
     });
 
+    const resolveScopedProjectId = (options?: { projectId?: string | null }) =>
+      options && 'projectId' in options
+        ? (options.projectId ?? null)
+        : this.registry.getActiveProjectId();
+
     const workerApi = Object.freeze({
       call: async <TResult = unknown>(
         method: string,
         params?: unknown,
         options?: { projectId?: string | null },
       ) => {
-        const projectId =
-          options && 'projectId' in options
-            ? (options.projectId ?? null)
-            : this.registry.getActiveProjectId();
+        const projectId = resolveScopedProjectId(options);
         return (await callExternalPluginWorker(plugin.id, method, params, projectId)) as TResult;
+      },
+      openStream: async <TChunk = unknown, TResult = unknown>(
+        method: string,
+        params: unknown,
+        handlers: Parameters<AtelierHostSDK['worker']['openStream']>[2],
+        options?: { projectId?: string | null },
+      ) => {
+        if (disposables.isDisposed) {
+          return Object.freeze({ streamId: '', cancel: NOOP_DISPOSE });
+        }
+        const projectId = resolveScopedProjectId(options);
+        const sub = await this.wsClient.openStream<TChunk, TResult>(
+          plugin.id,
+          projectId,
+          method,
+          params,
+          handlers as Parameters<PluginStreamingWsClient['openStream']>[4],
+        );
+        if (disposables.isDisposed) {
+          sub.cancel();
+          return Object.freeze({ streamId: sub.streamId, cancel: NOOP_DISPOSE });
+        }
+        return Object.freeze({
+          streamId: sub.streamId,
+          cancel: bindDisposable(disposables, () => sub.cancel()),
+        });
+      },
+      onEvent: async (
+        listener: Parameters<AtelierHostSDK['worker']['onEvent']>[0],
+        options?: { projectId?: string | null },
+      ) => {
+        if (disposables.isDisposed) return NOOP_DISPOSE;
+        const projectId = resolveScopedProjectId(options);
+        const unsub = await this.wsClient.subscribeEvents(plugin.id, projectId, listener);
+        if (disposables.isDisposed) {
+          unsub();
+          return NOOP_DISPOSE;
+        }
+        return bindDisposable(disposables, unsub);
       },
     });
 
@@ -383,7 +428,7 @@ export class TrustedHostPluginLoader {
         disposables.dispose();
         this.registry.unregisterPlugin(plugin.id);
         this.surfaceRegistry.unregisterPlugin(plugin.id);
-        this.toastStore.dismissByPlugin(plugin.id);
+        this.wsClient.closePlugin(plugin.id);
         if (this.pendingReload) {
           this.requestReloadOrDefer(this.latestIsStreamingRun);
         }
@@ -403,7 +448,7 @@ export class TrustedHostPluginLoader {
         disposables.dispose();
         this.registry.unregisterPlugin(plugin.id);
         this.surfaceRegistry.unregisterPlugin(plugin.id);
-        this.toastStore.dismissByPlugin(plugin.id);
+        this.wsClient.closePlugin(plugin.id);
         await runBoundedDeactivate(mod, this.deactivateTimeoutMs);
         if (this.pendingReload) {
           this.requestReloadOrDefer(this.latestIsStreamingRun);
@@ -422,6 +467,7 @@ export class TrustedHostPluginLoader {
       disposables.dispose();
       this.registry.unregisterPlugin(plugin.id);
       this.surfaceRegistry.unregisterPlugin(plugin.id);
+      this.wsClient.closePlugin(plugin.id);
       this.toastStore.dismissByPlugin(plugin.id, { keepErrors: true });
       console.error(`[atelier-plugin] Failed to activate trusted plugin "${plugin.id}":`, error);
     }
@@ -437,6 +483,7 @@ export class TrustedHostPluginLoader {
     entry.disposables.dispose();
     this.registry.unregisterPlugin(pluginId);
     this.surfaceRegistry.unregisterPlugin(pluginId);
+    this.wsClient.closePlugin(pluginId);
     this.toastStore.dismissByPlugin(pluginId);
 
     const task = runBoundedDeactivate(entry.module, this.deactivateTimeoutMs).finally(() => {

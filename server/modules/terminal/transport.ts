@@ -1,20 +1,20 @@
 /**
  * @file 接入人工终端的 WebSocket 数据流。
- * @implementation 在现有 HTTP server 上验证单次票据与 Origin，限制入站帧、复用预序列化下行字符串并维持心跳和停滞断开。
- * @updated 2026-11-27T22:10:00+08:00
+ * @implementation 提供可嵌入集中式 upgrade 分发器的终端升级路由与独立注册包装，验证单次票据与 Origin，限制入站帧并维持心跳和停滞断开。
+ * @updated 2026-12-17T23:12:00+08:00
  */
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { terminalLimits, terminalProtocol, terminalStreamPath } from '#shared/terminal.js';
 import { AppError } from '#shared/errors.js';
+import type { UpgradeRoute } from '#server/http/upgrade-dispatcher.js';
 import type { TerminalAttachment, TerminalConnection, TerminalManager } from './manager.js';
 
-export function registerTerminalTransport(
-  server: Server,
+export function createTerminalUpgradeRoute(
   manager: TerminalManager,
   options: { validateUpgrade(req: IncomingMessage): void },
-): { dispose(): Promise<void> } {
+): UpgradeRoute {
   const sockets = new Set<Duplex>();
   const wss = new WebSocketServer({
     noServer: true,
@@ -24,7 +24,7 @@ export function registerTerminalTransport(
   });
   let disposing = false;
   let disposal: Promise<void> | undefined;
-  const upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+  const handleUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     sockets.add(socket);
     const timeout = setTimeout(() => socket.destroy(), 5000);
     timeout.unref();
@@ -140,12 +140,12 @@ export function registerTerminalTransport(
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     }
   };
-  server.on('upgrade', upgrade);
   return {
+    matches: (pathname) => pathname === terminalStreamPath,
+    handleUpgrade: (req, socket, head) => handleUpgrade(req, socket, head),
     dispose() {
       if (disposal) return disposal;
       disposing = true;
-      server.off('upgrade', upgrade);
       for (const socket of sockets) socket.destroy();
       disposal = new Promise<void>((resolve) => {
         const timeout = setTimeout(() => {
@@ -158,6 +158,24 @@ export function registerTerminalTransport(
         });
       });
       return disposal;
+    },
+  };
+}
+
+export function registerTerminalTransport(
+  server: Server,
+  manager: TerminalManager,
+  options: { validateUpgrade(req: IncomingMessage): void },
+): { dispose(): Promise<void> } {
+  const route = createTerminalUpgradeRoute(manager, options);
+  const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    route.handleUpgrade(req, socket, head, new URL(req.url ?? '/', 'http://localhost'));
+  };
+  server.on('upgrade', onUpgrade);
+  return {
+    dispose() {
+      server.off('upgrade', onUpgrade);
+      return route.dispose();
     },
   };
 }

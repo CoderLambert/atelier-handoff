@@ -1,7 +1,7 @@
 /**
  * @file 装配内置工作台插件的服务端生命周期钩子与跨进程资源回收策略。
  * @implementation 将终端直收与确认守卫、桌面浏览器策略同步与主进程视图销毁、Git 繁忙停用守卫集中注册到 PluginLifecycleService，保持 server/app.ts 精简。
- * @updated 2026-12-17T22:30:00+08:00
+ * @updated 2026-12-17T23:24:00+08:00
  */
 import { desktopBrowserProjectIdSchema } from '#shared/desktop/browser.js';
 import type { PluginPreferences } from '#shared/plugins/index.js';
@@ -13,6 +13,7 @@ import {
   createExternalPluginWorkerHost,
   createPluginLifecycleService,
   createPluginStorageService,
+  type ExternalPluginWorkerHost,
   type PluginLifecycleService,
 } from '../modules/plugins/index.js';
 import { authenticatedGithubFetch } from '../infra/skills/github-public-auth.js';
@@ -51,9 +52,11 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
   terminals: TerminalManager;
   commitAnalyses?: Pick<CommitAnalysisSessions, 'activeSummary'>;
   worktrees?: Pick<DevelopmentWorktrees, 'activeWriteSummary'> &
-    Partial<Pick<DevelopmentWorktrees, 'writeCheckout'>>;
+    Partial<Pick<DevelopmentWorktrees, 'writeCheckout' | 'leaseManager'>>;
   dataDir?: string;
   projects?: PluginHostProjectLookup;
+  terminalSupported?: boolean;
+  workerHost?: Pick<ExternalPluginWorkerHost, 'bindHostServices'>;
   schedules?: { list(): readonly { status: string; projectId?: string }[] };
   disposeBrowser?: typeof disposeDesktopBrowser;
   syncBrowserPolicy?: typeof syncDesktopBrowserPolicy;
@@ -161,12 +164,24 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
           dataDir: deps.dataDir,
           lifecycle: pluginLifecycle,
           projects: deps.projects,
+          terminalSupported: deps.terminalSupported,
           worktrees: {
             activeWriteSummary: worktrees.activeWriteSummary.bind(worktrees),
             writeCheckout: worktrees.writeCheckout.bind(worktrees),
+            ...(worktrees.leaseManager
+              ? {
+                  reserveTerminal: worktrees.leaseManager.reserveTerminal.bind(
+                    worktrees.leaseManager,
+                  ),
+                }
+              : {}),
           },
         })
       : undefined;
+
+  if (pluginHostServices && deps.workerHost) {
+    deps.workerHost.bindHostServices(pluginHostServices.container);
+  }
 
   return { syncDesktopPluginPolicies, pluginHostServices };
 }
@@ -208,6 +223,7 @@ export function createWorkbenchPluginRuntime(options: {
   });
   const externalPluginWorkerHost = createExternalPluginWorkerHost({
     lifecycle: pluginLifecycle,
+    emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
   });
   return {
     pluginLifecycle,
