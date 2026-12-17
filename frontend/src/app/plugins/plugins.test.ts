@@ -514,3 +514,67 @@ test('T9/T10 regression: external plugin hooks send single-encoded JSON objects 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('deriveRailPluginGroups mounts external panel plugins in tools group and hides them when disabled', () => {
+  const installedRecord = {
+    id: 'community.todo-kanban',
+    version: '1.1.0',
+    manifest: {
+      id: 'community.todo-kanban',
+      name: 'Todo Kanban',
+      description: 'Right-side companion kanban board.',
+      version: '1.1.0',
+      apiVersion: 1 as const,
+      icon: 'kanban-square' as const,
+      defaultEnabled: true,
+      permissions: ['storage', 'mcp-tools'] as ('storage' | 'mcp-tools')[],
+      uiEntry: 'ui/index.html',
+      contributes: {
+        rail: { group: 'tools' as const, order: 55, label: 'Todo Kanban' },
+        panel: { scope: 'workspace' as const },
+      },
+    },
+    source: { kind: 'local' as const, path: '/tmp/todo-kanban' },
+    packageDigest: 'a'.repeat(64),
+    grantedPermissions: ['storage', 'mcp-tools'] as ('storage' | 'mcp-tools')[],
+    installedAt: '2026-12-17T00:00:00Z',
+    updatedAt: '2026-12-17T00:00:00Z',
+    assetBaseUrl: '/plugin-assets/community.todo-kanban/local',
+    hasServerEntry: false,
+  };
+
+  const env = {
+    isDesktopHost: true,
+    supportsNativeBrowser: true,
+    supportsPtyTerminal: true,
+    supportsLocalGit: true,
+    supportsSideChat: true,
+  };
+
+  const enabledResolved = resolveWorkbenchPlugins({
+    preferences: { version: 1, global: {}, byProject: {} },
+    installed: [installedRecord],
+    activeProjectId: 'proj-1',
+    environment: env,
+  });
+  const enabledGroups = deriveRailPluginGroups(enabledResolved);
+  const toolsItem = enabledGroups.tools.find((item) => item.pluginId === 'community.todo-kanban');
+  assert.ok(toolsItem);
+  assert.equal(toolsItem.panelId, 'community.todo-kanban');
+
+  const disabledResolved = resolveWorkbenchPlugins({
+    preferences: {
+      version: 1,
+      global: {},
+      byProject: { 'proj-1': { 'community.todo-kanban': false } },
+    },
+    installed: [installedRecord],
+    activeProjectId: 'proj-1',
+    environment: env,
+  });
+  const disabledGroups = deriveRailPluginGroups(disabledResolved);
+  assert.equal(
+    disabledGroups.tools.some((item) => item.pluginId === 'community.todo-kanban'),
+    false,
+  );
+});

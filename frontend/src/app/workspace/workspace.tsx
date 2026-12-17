@@ -161,16 +161,7 @@ export default function Workspace() {
       tab === 'conversation' &&
       !drawer,
   });
-  const {
-    gitBoard,
-    gitBusy,
-    gitTrigger,
-    openGit,
-    schedulePanel,
-    openSchedule,
-    browserTrigger,
-    openBrowser,
-  } = panel;
+  const { gitBoard, gitBusy, openGit, schedulePanel, openSchedule, openBrowser } = panel;
   const browserActive = panel.activePanel === 'browser';
   const terminalActive = panel.activePanel === 'terminal';
 
@@ -201,9 +192,12 @@ export default function Workspace() {
     gitProjectId: gitBoard?.project?.id,
     scheduleProjectId: schedulePanel?.projectId,
     hasPlanPanel: Boolean(panel.planPanel),
+    externalPluginId: panel.externalPluginPanel?.pluginId,
+    externalPluginProjectId: project?.id,
     clearGit: panel.clearGit,
     clearSchedule: panel.clearSchedule,
     clearPlan: panel.clearPlan,
+    clearExternalPlugin: panel.clearExternalPlugin,
   });
 
   useEffect(() => {
@@ -433,19 +427,6 @@ export default function Workspace() {
     isPluginEnabled,
   });
 
-  const handleRegisterRailToolTrigger = useCallback(
-    (panelId: string, element: HTMLButtonElement | null) => {
-      if (panelId === 'atelier.git') {
-        (gitTrigger as { current: HTMLButtonElement | null }).current = element;
-      } else if (panelId === 'atelier.terminal') {
-        (panel.terminalTrigger as { current: HTMLButtonElement | null }).current = element;
-      } else if (panelId === 'atelier.browser') {
-        (browserTrigger as { current: HTMLButtonElement | null }).current = element;
-      }
-    },
-    [browserTrigger, gitTrigger, panel.terminalTrigger],
-  );
-
   const handleToggleRailRightPanel = useCallback(
     (panelId: string, mode: 'toggle' | 'open' = 'toggle') => {
       if (panelId === 'atelier.git') {
@@ -499,7 +480,7 @@ export default function Workspace() {
       isGitEnabledForProject={(projectId) => isPluginEnabled('atelier.git', projectId)}
       onSelectView={nav.openView}
       onToggleRightPanel={handleToggleRailRightPanel}
-      onRegisterRailToolTrigger={handleRegisterRailToolTrigger}
+      onRegisterRailToolTrigger={panel.registerRailToolTrigger}
       onOpenPluginSettings={() => nav.openSettingsSection('plugins')}
       onOpenSearch={() => setSwitcherOpen(true)}
       projects={ready.data?.projects ?? []}
@@ -517,7 +498,7 @@ export default function Workspace() {
       <div className={cn('app react-workspace', desktop && 'desktop-workspace')}>
         <ShortcutHost
           commands={shortcutCommands}
-          contextKey={`${pathname}:${project?.id ?? ''}:${gitBoard?.instance.instanceId ?? schedulePanel?.instance.instanceId ?? panel.planPanel?.instance.instanceId ?? routePanel ?? ''}:${panel.rightCollapsed}`}
+          contextKey={`${pathname}:${project?.id ?? ''}:${gitBoard?.instance.instanceId ?? schedulePanel?.instance.instanceId ?? panel.planPanel?.instance.instanceId ?? panel.externalPluginPanel?.instanceId ?? routePanel ?? ''}:${panel.rightCollapsed}`}
         />
         <WorkspacePanels
           layout={layout}

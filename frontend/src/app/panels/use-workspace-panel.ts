@@ -89,6 +89,23 @@ export function useWorkspacePanel({
   const browserTrigger = useRef<HTMLButtonElement>(null);
   const terminalTrigger = useRef<HTMLButtonElement>(null);
   const sideChatTrigger = useRef<HTMLButtonElement>(null);
+  const externalToolTriggers = useRef(new Map<string, HTMLButtonElement | null>());
+  const registerRailToolTrigger = useCallback(
+    (panelId: string, element: HTMLButtonElement | null) => {
+      if (panelId === 'atelier.git') {
+        (gitTrigger as { current: HTMLButtonElement | null }).current = element;
+      } else if (panelId === 'atelier.terminal') {
+        (terminalTrigger as { current: HTMLButtonElement | null }).current = element;
+      } else if (panelId === 'atelier.browser') {
+        (browserTrigger as { current: HTMLButtonElement | null }).current = element;
+      } else if (element) {
+        externalToolTriggers.current.set(panelId, element);
+      } else {
+        externalToolTriggers.current.delete(panelId);
+      }
+    },
+    [],
+  );
   const [sideChatAnchor, setSideChatAnchor] = useState<SideChatAnchorIntent>();
   const [terminalLaunch, setTerminalLaunch] = useState<TerminalLaunchIntent>();
   const [collapsedPanel, setCollapsedPanel] = useState<string>();
@@ -130,11 +147,6 @@ export function useWorkspacePanel({
       setPlanRequest(undefined);
     }
   }, [planRequest, sessionId]);
-  useEffect(() => {
-    if (externalPluginPanel && !pluginEnabled(externalPluginPanel.pluginId, currentProject?.id)) {
-      setExternalPluginPanel(undefined);
-    }
-  }, [currentProject?.id, externalPluginPanel, pluginEnabled]);
   const canDock = width >= 1120;
   const fullWindow = Boolean(panelKey && (!canDock || expandedPanel === panelKey));
   const { expectedWorkspaceId, canCreate: terminalCanCreate } = terminalWorkspaceTarget(
@@ -188,14 +200,23 @@ export function useWorkspacePanel({
   const reviewRevision = latestRevision?.state === 'review' ? latestRevision.revision : undefined;
   const openPlanId = planPanel?.instance.instanceId;
   useEffect(() => {
-    // Do not dismiss a Git or scheduling surface to bring up a background review.
-    if (!sessionId || !reviewRunId || !reviewRevision || gitBoard || schedulePanel || gitBusy)
+    // Do not dismiss a Git, scheduling, or external companion panel to bring up a background review.
+    if (
+      !sessionId ||
+      !reviewRunId ||
+      !reviewRevision ||
+      gitBoard ||
+      schedulePanel ||
+      externalPluginPanel ||
+      gitBusy
+    )
       return;
     const target = { sessionId, runId: reviewRunId, revision: reviewRevision };
     const id = planPreviewIdentity(target);
     if (autoPreviewedPlan.current.get(sessionId) === id) return;
     if (openPlanId === id || showPlan(target)) autoPreviewedPlan.current.set(sessionId, id);
   }, [
+    externalPluginPanel,
     gitBoard,
     gitBusy,
     openPlanId,
@@ -446,14 +467,18 @@ export function useWorkspacePanel({
       requestAnimationFrame(() => {
         const trigger =
           activePanel === 'git'
-            ? gitTrigger
+            ? gitTrigger.current
             : activePanel === 'terminal'
-              ? terminalTrigger
+              ? terminalTrigger.current
               : activePanel === 'side-chat'
-                ? sideChatTrigger
-                : browserTrigger;
-        trigger.current?.scrollIntoView?.({ block: 'nearest' });
-        trigger.current?.focus({ preventScroll: true });
+                ? sideChatTrigger.current
+                : activePanel === 'browser'
+                  ? browserTrigger.current
+                  : activePanel
+                    ? (externalToolTriggers.current.get(activePanel) ?? null)
+                    : null;
+        trigger?.scrollIntoView?.({ block: 'nearest' });
+        trigger?.focus({ preventScroll: true });
       });
     }
   }
@@ -584,6 +609,7 @@ export function useWorkspacePanel({
     openExternalPlugin,
     toggleExternalPlugin,
     clearExternalPlugin,
+    registerRailToolTrigger,
     planPanel,
     openPlan: showPlan,
     clearPlan: () => clearPlan(false),

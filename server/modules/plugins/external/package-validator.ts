@@ -175,6 +175,19 @@ export function parseAndValidatePluginManifest(
     }
   }
 
+  if (manifest.contributes.workerTools && manifest.contributes.workerTools.length > 0) {
+    if (
+      !manifest.permissions.includes('backend-worker') ||
+      !manifest.permissions.includes('mcp-tools')
+    ) {
+      throw new AppError(
+        'PLUGIN_MANIFEST_INVALID',
+        '声明了 workerTools 的外部插件必须在 permissions 中同时申请 "backend-worker" 与 "mcp-tools" 权限。',
+        422,
+      );
+    }
+  }
+
   if (manifest.networkAllowlist && manifest.networkAllowlist.length > 0) {
     if (!manifest.permissions.includes('network')) {
       throw new AppError(

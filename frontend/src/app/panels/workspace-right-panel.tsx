@@ -119,6 +119,7 @@ export function WorkspaceRightPanel({
     if (!ext) return null;
     return (
       <ExternalPluginPanel
+        key={ext.id}
         installed={ext}
         projectId={activeProject?.id ?? null}
         sessionId={sessionId ?? null}

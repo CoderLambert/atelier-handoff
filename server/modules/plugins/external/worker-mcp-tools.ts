@@ -5,7 +5,11 @@
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
-import type { InstalledExternalPlugin, PluginWorkerToolParamSpec } from '#shared/plugins/index.js';
+import {
+  RESERVED_WORKER_TOOL_PARAM_NAMES,
+  type InstalledExternalPlugin,
+  type PluginWorkerToolParamSpec,
+} from '#shared/plugins/index.js';
 import type { PluginLifecycleService } from '../types.js';
 import type { ExternalPluginWorkerHost } from './worker-host.js';
 
@@ -58,7 +62,13 @@ function buildToolInputShape(
   const shape: Record<string, z.ZodTypeAny> = {};
   if (!parameters) return shape;
   for (const [paramName, spec] of Object.entries(parameters)) {
-    shape[paramName] = buildParamZodType(spec);
+    if (RESERVED_WORKER_TOOL_PARAM_NAMES.has(paramName)) continue;
+    Object.defineProperty(shape, paramName, {
+      value: buildParamZodType(spec),
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
   }
   return shape;
 }
@@ -109,7 +119,20 @@ export function registerExternalPluginWorkerTools(
           if (!pluginLifecycle.isEnabled(plugin.id, projectId)) {
             throw new AppError('PLUGIN_DISABLED', `插件「${plugin.id}」当前已停用。`, 403);
           }
-          return pluginWorkerHost.call(plugin.id, tool.method, args, { projectId });
+          const latest = pluginLifecycle.getInstalledRecord(plugin.id);
+          if (
+            !latest ||
+            !latest.grantedPermissions.includes('backend-worker') ||
+            !latest.grantedPermissions.includes('mcp-tools')
+          ) {
+            throw new AppError(
+              'PLUGIN_PERMISSION_DENIED',
+              `插件「${plugin.id}」缺少执行 workerTools 所需的 backend-worker / mcp-tools 权限。`,
+              403,
+            );
+          }
+          const result = await pluginWorkerHost.call(plugin.id, tool.method, args, { projectId });
+          return result === undefined ? null : result;
         }),
       );
     }

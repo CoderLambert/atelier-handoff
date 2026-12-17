@@ -36,9 +36,12 @@ interface PluginFallbackGuardOptions {
   gitProjectId?: string;
   scheduleProjectId?: string;
   hasPlanPanel: boolean;
+  externalPluginId?: string;
+  externalPluginProjectId?: string;
   clearGit: () => void;
   clearSchedule: () => void;
   clearPlan: () => void;
+  clearExternalPlugin: () => void;
 }
 
 export function usePluginFallbackGuard({
@@ -54,9 +57,12 @@ export function usePluginFallbackGuard({
   gitProjectId,
   scheduleProjectId,
   hasPlanPanel,
+  externalPluginId,
+  externalPluginProjectId,
   clearGit,
   clearSchedule,
   clearPlan,
+  clearExternalPlugin,
 }: PluginFallbackGuardOptions) {
   useEffect(() => {
     if (!ready) return;
@@ -80,6 +86,10 @@ export function usePluginFallbackGuard({
       clearPlan();
       closedPanel = true;
     }
+    if (externalPluginId && !isPluginEnabled(externalPluginId, externalPluginProjectId)) {
+      clearExternalPlugin();
+      closedPanel = true;
+    }
     const active = closedPanel ? document.activeElement : null;
     if (
       closedPanel &&
@@ -88,9 +98,12 @@ export function usePluginFallbackGuard({
       mainRef.current?.focus({ preventScroll: true });
     }
   }, [
+    clearExternalPlugin,
     clearGit,
     clearPlan,
     clearSchedule,
+    externalPluginId,
+    externalPluginProjectId,
     fallbackSessionId,
     gitProjectId,
     hasGitBoard,

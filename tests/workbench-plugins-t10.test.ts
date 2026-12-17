@@ -9,6 +9,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import { externalPluginManifestSchema } from '#shared/plugins/index.js';
 import { Store } from '../server/store.js';
@@ -554,8 +555,8 @@ test('T10 regression: workerHost deduplicates concurrent spawns, enforces backen
   }
 });
 
-test('T10 workerTools: validates serverEntry requirement, registers typed custom MCP tools, prevents collisions, executes in isolated worker, and enforces runtime disable', async () => {
-  // 1. Schema rejects workerTools when serverEntry is missing
+test('T10 workerTools: validates manifest/permissions/reserved params, enforces Zod schema, normalizes undefined, and guards runtime disable & permission revocation', async () => {
+  // 1a. Schema rejects workerTools when serverEntry is missing
   const invalid = externalPluginManifestSchema.safeParse({
     id: 'acme.missing-server',
     name: 'Missing Server',
@@ -575,8 +576,38 @@ test('T10 workerTools: validates serverEntry requirement, registers typed custom
   });
   assert.equal(invalid.success, false);
 
+  // 1b. Schema rejects reserved parameter names (__proto__, constructor, prototype, atelierTicket)
+  for (const reservedKey of ['__proto__', 'constructor', 'prototype', 'atelierTicket']) {
+    const rawManifest = JSON.parse(
+      `{
+        "id": "acme.reserved-param",
+        "name": "Reserved Param",
+        "description": "Tests reserved workerTool parameter key rejection.",
+        "version": "1.0.0",
+        "apiVersion": 1,
+        "permissions": ["backend-worker", "mcp-tools"],
+        "serverEntry": "server/index.mjs",
+        "contributes": {
+          "workerTools": [
+            {
+              "name": "acme_bad_param",
+              "description": "Declares a forbidden parameter key.",
+              "method": "bad",
+              "parameters": {
+                "${reservedKey}": { "type": "string", "required": true }
+              }
+            }
+          ]
+        }
+      }`,
+    );
+    const parsed = externalPluginManifestSchema.safeParse(rawManifest);
+    assert.equal(parsed.success, false, `Expected reserved key ${reservedKey} to be rejected`);
+  }
+
   const dataDir = await mkdtemp(join(tmpdir(), 'atelier-t10-wtools-data-'));
   const srcDir = await mkdtemp(join(tmpdir(), 'atelier-t10-wtools-src-'));
+  const badPermDir = await mkdtemp(join(tmpdir(), 'atelier-t10-wtools-badperm-'));
   const store = new Store(dataDir);
   const lifecycle = createPluginLifecycleService({
     repo: store.plugins,
@@ -586,6 +617,49 @@ test('T10 workerTools: validates serverEntry requirement, registers typed custom
   const workerHost = createExternalPluginWorkerHost({ lifecycle, defaultTimeoutMs: 3000 });
 
   try {
+    const installer = createExternalPluginInstallerService({
+      dataDir,
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => undefined,
+      localAuth: { isEnvEnabled: () => true },
+    });
+
+    // 2. Package validator rejects workerTools when mcp-tools permission is missing
+    await mkdir(join(badPermDir, 'ui'), { recursive: true });
+    await mkdir(join(badPermDir, 'server'), { recursive: true });
+    await writeFile(join(badPermDir, 'ui', 'index.html'), '<h1>Bad Perm</h1>');
+    await writeFile(join(badPermDir, 'server', 'index.mjs'), 'process.on("message", () => {});');
+    await writeFile(
+      join(badPermDir, 'atelier-plugin.json'),
+      JSON.stringify({
+        id: 'acme.missing-mcp-perm',
+        name: 'Missing MCP Perm',
+        description: 'Declares workerTools without mcp-tools permission.',
+        version: '1.0.0',
+        apiVersion: 1,
+        permissions: ['backend-worker'],
+        uiEntry: 'ui/index.html',
+        serverEntry: 'server/index.mjs',
+        contributes: {
+          workerTools: [
+            {
+              name: 'acme_no_perm',
+              description: 'Should fail package validation for missing mcp-tools.',
+              method: 'noop',
+            },
+          ],
+        },
+      }),
+    );
+    await assert.rejects(
+      () => installer.preview(`local:${badPermDir}`),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'PLUGIN_MANIFEST_INVALID' && err.status === 422,
+    );
+
+    // 3. Valid plugin with typed params + void-returning worker method
     await mkdir(join(srcDir, 'ui'), { recursive: true });
     await mkdir(join(srcDir, 'server'), { recursive: true });
     await writeFile(join(srcDir, 'ui', 'index.html'), '<h1>Worker Tools</h1>');
@@ -619,6 +693,11 @@ test('T10 workerTools: validates serverEntry requirement, registers typed custom
                 includeNotes: { type: 'boolean', required: false },
               },
             },
+            {
+              name: 'acme_notify_only',
+              description: 'Runs a side-effect method that returns no payload.',
+              method: 'notifyOnly',
+            },
           ],
         },
       }),
@@ -636,18 +715,14 @@ test('T10 workerTools: validates serverEntry requirement, registers typed custom
           });
           return;
         }
+        if (msg.method === 'notifyOnly') {
+          process.send({ id: msg.id, ok: true });
+          return;
+        }
         process.send({ id: msg.id, ok: false, error: 'Unknown method' });
       });`,
     );
 
-    const installer = createExternalPluginInstallerService({
-      dataDir,
-      repo: store.plugins,
-      lifecycle,
-      transaction: (work) => store.transaction(work),
-      emitEvent: () => undefined,
-      localAuth: { isEnvEnabled: () => true },
-    });
     const preview = await installer.preview(`local:${srcDir}`);
     await installer.install({
       source: `local:${srcDir}`,
@@ -668,25 +743,54 @@ test('T10 workerTools: validates serverEntry requirement, registers typed custom
       },
       {
         mcpTools,
-        custom(name, _description, _schema, handler) {
-          registered.set(name, handler as (args: Record<string, unknown>) => Promise<unknown>);
+        custom(name, _description, schema, handler) {
+          const strictSchema = z.strictObject(schema);
+          registered.set(name, async (rawArgs) => {
+            const parsedArgs = strictSchema.parse(rawArgs);
+            return handler(parsedArgs);
+          });
           return { name };
         },
       },
     );
 
-    // Built-in collision is skipped; custom tool is registered
+    // Built-in collision is skipped; custom tools are registered
     assert.equal(mcpTools[0], builtinMarker);
     assert.equal(registered.has('ticket_create'), false);
     assert.equal(registered.has('acme_compute_score'), true);
+    assert.equal(registered.has('acme_notify_only'), true);
 
     const handler = registered.get('acme_compute_score');
     assert.ok(handler);
+
+    // Zod schema rejects invalid enum and missing required number
+    await assert.rejects(() => handler({ mode: 'invalid', weight: 10 }), z.ZodError);
+    await assert.rejects(() => handler({ mode: 'fast' }), z.ZodError);
+
     const result = (await handler({ mode: 'strict', weight: 21, includeNotes: true })) as {
       score: number;
       includeNotes: boolean;
     };
     assert.deepEqual(result, { score: 42, includeNotes: true });
+
+    // Worker returning undefined normalizes to null so JSON.stringify never yields undefined
+    const notifyHandler = registered.get('acme_notify_only');
+    assert.ok(notifyHandler);
+    const notifyResult = await notifyHandler({});
+    assert.equal(notifyResult, null);
+    assert.equal(JSON.stringify(notifyResult), 'null');
+
+    // Revoking mcp-tools permission mid-run rejects with 403 PLUGIN_PERMISSION_DENIED
+    const record = store.plugins.getInstalledRecord('acme.worker-tools');
+    assert.ok(record);
+    store.plugins.upsertInstalled({ ...record, grantedPermissions: ['backend-worker'] });
+    await assert.rejects(
+      () => handler({ mode: 'fast', weight: 10 }),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'PLUGIN_PERMISSION_DENIED' && err.status === 403,
+    );
+    // Restore permission then test runtime disable
+    store.plugins.upsertInstalled(record);
 
     // Disabling mid-run rejects subsequent tool invocations with 403 PLUGIN_DISABLED
     await lifecycle.updatePreference({
@@ -704,5 +808,6 @@ test('T10 workerTools: validates serverEntry requirement, registers typed custom
     store.close();
     await rm(dataDir, { recursive: true, force: true });
     await rm(srcDir, { recursive: true, force: true });
+    await rm(badPermDir, { recursive: true, force: true });
   }
 });

@@ -48,6 +48,13 @@ export const externalWorkerToolParamSchema = z
     }
   });
 
+export const RESERVED_WORKER_TOOL_PARAM_NAMES: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'atelierTicket',
+]);
+
 export const externalWorkerToolSchema = z.strictObject({
   name: z
     .string()
@@ -61,15 +68,35 @@ export const externalWorkerToolSchema = z.strictObject({
       'Worker method must match /^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/.',
     ),
   parameters: z
-    .record(
+    .unknown()
+    .superRefine((val, ctx) => {
+      if (typeof val !== 'object' || val === null || Array.isArray(val)) return;
+      for (const key of Object.keys(val)) {
+        if (RESERVED_WORKER_TOOL_PARAM_NAMES.has(key)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `Parameter key "${key}" cannot use a reserved property name.`,
+            path: [key],
+          });
+        }
+      }
+    })
+    .pipe(
       z
-        .string()
-        .regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/u, 'Parameter key must be a valid identifier.'),
-      externalWorkerToolParamSchema,
-    )
-    .refine(
-      (params) => Object.keys(params).length <= 16,
-      'At most 16 parameters are supported per worker tool.',
+        .record(
+          z
+            .string()
+            .regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/u, 'Parameter key must be a valid identifier.')
+            .refine(
+              (key) => !RESERVED_WORKER_TOOL_PARAM_NAMES.has(key),
+              'Parameter key cannot use a reserved property name.',
+            ),
+          externalWorkerToolParamSchema,
+        )
+        .refine(
+          (params) => Object.keys(params).length <= 16,
+          'At most 16 parameters are supported per worker tool.',
+        ),
     )
     .optional(),
 });

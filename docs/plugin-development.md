@@ -30,7 +30,7 @@ my-plugin/
 - `version`：Semver 版本号；`apiVersion`：固定为 `1`。
 - `permissions`：按需声明，支持：
   - `storage`：读写按全局或项目隔离的通用 `PluginStorage`（无需写 SQLite 迁移）。
-  - `mcp-tools`：通过 `contributes.storageTools` 向活跃会话暴露受控 AI 工具。
+  - `mcp-tools`：通过 `contributes.storageTools` 或 `contributes.workerTools` 向活跃会话暴露受控 AI 工具。
   - `backend-worker`：启用隔离 Node.js `child_process.fork()` 后端 Worker（需配合 `serverEntry`）。
   - `network`：允许沙箱 UI 访问 `networkAllowlist` 中声明的纯 HTTPS origin。
 - `contributes.rail`：声明在左侧栏 `workspace` / `tools` / `manage` 分组中的入口、排序与图标。
@@ -50,7 +50,7 @@ my-plugin/
 
 ## 4. 隔离 Node.js Worker（按需）
 
-若声明了 `serverEntry` 并获批 `backend-worker` 权限，服务端在首次调用 `bridge.worker.call` 时通过 `child_process.fork()` 启动子进程：
+若声明了 `serverEntry` 并获批 `backend-worker` 权限，服务端在首次调用 `bridge.worker.call` 或 `contributes.workerTools` 时通过 `child_process.fork()` 按需启动子进程：
 
 - 环境变量仅保留 `PATH`、`NODE_ENV` 与 `ATELIER_PLUGIN_ID`（不透传宿主密钥）；
 - `cwd` 锁定为插件安装目录，内存上限 `--max-old-space-size=256`；

@@ -104,7 +104,7 @@ function createCustomTool(
               scope.throwIfAborted();
               await verifyDispatch();
             }
-            const output = typeof result === 'string' ? result : JSON.stringify(result);
+            const output = typeof result === 'string' ? result : (JSON.stringify(result) ?? 'null');
             const saved = finishTool(id, true, output);
             const summary = saved ? customOutputSummary(fullName, id, result, output) : undefined;
             if (summary) pagedOutputIds.add(id);
