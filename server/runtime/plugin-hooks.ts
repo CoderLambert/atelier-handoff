@@ -1,7 +1,7 @@
 /**
  * @file 装配内置工作台插件的服务端生命周期钩子与跨进程资源回收策略。
  * @implementation 将终端直收与确认守卫、桌面浏览器策略同步与主进程视图销毁、Git 繁忙停用守卫集中注册到 PluginLifecycleService，保持 server/app.ts 精简。
- * @updated 2026-12-17T22:00:00+08:00
+ * @updated 2026-12-17T22:30:00+08:00
  */
 import { desktopBrowserProjectIdSchema } from '#shared/desktop/browser.js';
 import type { PluginPreferences } from '#shared/plugins/index.js';
@@ -38,6 +38,7 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
   terminals: TerminalManager;
   commitAnalyses?: Pick<CommitAnalysisSessions, 'activeSummary'>;
   worktrees?: Pick<DevelopmentWorktrees, 'activeWriteSummary'>;
+  schedules?: { list(): readonly { status: string; projectId?: string }[] };
   disposeBrowser?: typeof disposeDesktopBrowser;
   syncBrowserPolicy?: typeof syncDesktopBrowserPolicy;
 }): { syncDesktopPluginPolicies: () => void } {
@@ -46,6 +47,7 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
     terminals,
     commitAnalyses,
     worktrees,
+    schedules,
     disposeBrowser = disposeDesktopBrowser,
     syncBrowserPolicy = syncDesktopBrowserPolicy,
   } = deps;
@@ -107,6 +109,28 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
             allowed: false,
             code: 'PLUGIN_BUSY',
             message: 'Git 正在执行提交或分析操作，请等待当前操作完成后再停用。',
+            activeCount,
+          };
+        }
+        return { allowed: true };
+      },
+    });
+  }
+
+  if (schedules) {
+    pluginLifecycle.registerHooks('atelier.schedules', {
+      checkDisable: ({ projectId, confirm, shouldAffectProject }) => {
+        const activeCount = schedules.list().filter((task) => {
+          if (task.status !== 'active') return false;
+          if (projectId) return task.projectId === projectId;
+          if (shouldAffectProject) return !task.projectId || shouldAffectProject(task.projectId);
+          return true;
+        }).length;
+        if (activeCount > 0 && !confirm) {
+          return {
+            allowed: false,
+            code: 'CONFIRMATION_REQUIRED',
+            message: `当前有 ${activeCount} 个活跃定时任务，停用界面后这些任务仍会在后台继续按计划执行。`,
             activeCount,
           };
         }

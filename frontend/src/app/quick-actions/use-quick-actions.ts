@@ -98,9 +98,10 @@ export function useQuickActions({
 
   const projectMap = useMemo(() => new Map(projects.map((item) => [item.id, item])), [projects]);
   const activeProject = currentProjectId ? projectMap.get(currentProjectId) : undefined;
+  const gitEnabledForProject = !isPluginEnabled || isPluginEnabled('atelier.git', currentProjectId);
   const repoStatus = useGitRepoStatus(
     currentProjectId ?? '',
-    activeProject?.available ? activeProject.path : undefined,
+    gitEnabledForProject && activeProject?.available ? activeProject.path : undefined,
   );
   const gitBehind = repoStatus?.behind ?? 0;
   const gitAhead = repoStatus?.ahead ?? 0;

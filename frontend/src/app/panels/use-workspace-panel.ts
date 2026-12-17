@@ -251,6 +251,7 @@ export function useWorkspacePanel({
   }
   function selectGit(selectionId: string, target: Project) {
     if (gitSelection.current !== selectionId || busyRef.current) return;
+    if (!pluginEnabled('atelier.git', target.id)) return;
     dispatch(actions.clearPanelIntent({ panelId: 'atelier.git', keepProjectId: target.id }));
     openGit(target);
     rememberGitRepository(target.id);
@@ -471,7 +472,12 @@ export function useWorkspacePanel({
     if (pending.sessionId !== sessionId) return;
     const { target } = pending;
     if (target.kind === 'view') {
-      if (target.view === 'schedules' && !pluginEnabled('atelier.schedules')) return;
+      if (
+        target.view === 'schedules' &&
+        !pluginEnabled('atelier.schedules', pending.projectId ?? currentProject?.id)
+      ) {
+        return;
+      }
       openView?.(target.view);
       return;
     }

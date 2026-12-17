@@ -1,9 +1,9 @@
-import { rm } from 'node:fs/promises';
 /**
  * @file 编排开发工作树的回收、恢复与启动对账流程。
  * @implementation 复用幂等骨架、快照校验与临时目录清理，安全推进工作树回收、快照恢复和中断恢复。
- * @updated 2026-12-17T22:20:00+08:00
+ * @updated 2026-12-17T22:30:00+08:00
  */
+import { rm } from 'node:fs/promises';
 import {
   requireConsumerWorkspace,
   type WorkspaceRunScope,

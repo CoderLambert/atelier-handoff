@@ -1,7 +1,7 @@
 /**
  * @file 装配工作区右侧面板槽位的具体内容视图。
  * @implementation 按优先级装配 Git（含无损切 Tab 序号）、定时任务、方案预览和路由面板，传入各面板的布局和操作。
- * @updated 2026-12-14T22:22:00-08:00
+ * @updated 2026-12-17T22:30:00+08:00
  */
 import type { ReactNode } from 'react';
 import type { Snapshot } from '@/api/types';
@@ -20,6 +20,7 @@ export function WorkspaceRightPanel({
   panelActions,
   activeProject,
   projects,
+  isGitEnabledForProject,
   sessions,
   canQuoteGit,
   onQuoteGitCode,
@@ -34,6 +35,7 @@ export function WorkspaceRightPanel({
   panelActions: PanelActions;
   activeProject?: Project;
   projects: readonly Project[];
+  isGitEnabledForProject?: (projectId: string) => boolean;
   sessions: readonly Session[];
   canQuoteGit?: boolean;
   onQuoteGitCode?: GitPanelProps['board']['onQuoteCode'];
@@ -56,7 +58,9 @@ export function WorkspaceRightPanel({
           board: {
             project: board.project,
             activeProject,
-            projects,
+            projects: isGitEnabledForProject
+              ? projects.filter((item) => isGitEnabledForProject(item.id))
+              : projects,
             selectionId: board.selectionId,
             onSelect: (project) => panel.selectGit(board.selectionId, project),
             initialTree: board.tree,

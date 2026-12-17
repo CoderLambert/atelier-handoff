@@ -6,6 +6,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AppError } from '#shared/errors.js';
+import { createPluginLifecycleService } from '#server/modules/plugins/index.js';
+import { registerBuiltinPluginLifecycleHooks } from '#server/runtime/plugin-hooks.js';
+import type { TerminalManager } from '#server/modules/terminal/manager.js';
+import type { PluginPreferences } from '#shared/plugins/index.js';
 import { registerTicketTools } from '#server/modules/runs/mcp-tools/ticket-tools.js';
 import { registerScheduleTools } from '#server/modules/runs/mcp-tools/schedule-tools.js';
 import type { RunMcpToolHost, ToolRegistration } from '#server/modules/runs/mcp-tools/types.js';
@@ -217,4 +221,104 @@ test('registerScheduleTools re-checks plugin enablement after manual approval re
   );
   assert.equal(approveCalled, true);
   assert.equal(createCalled, false);
+});
+
+test('registerBuiltinPluginLifecycleHooks enforces atelier.schedules checkDisable confirmation guard', async () => {
+  let preferences: PluginPreferences = { version: 1, global: {}, byProject: {} };
+  const lifecycle = createPluginLifecycleService({
+    repo: {
+      readPreferences: () => ({
+        version: 1 as const,
+        global: { ...preferences.global },
+        byProject: Object.fromEntries(
+          Object.entries(preferences.byProject).map(([pid, entry]) => [pid, { ...entry }]),
+        ),
+      }),
+      savePreferences: (next) => {
+        preferences = {
+          version: 1 as const,
+          global: { ...next.global },
+          byProject: Object.fromEntries(
+            Object.entries(next.byProject).map(([pid, entry]) => [pid, { ...entry }]),
+          ),
+        };
+        return preferences;
+      },
+      listInstalled: () => [],
+      getInstalled: () => undefined,
+    },
+    emitEvent: () => {},
+    transaction: (fn) => fn(),
+  });
+  const tasks: { status: string; projectId?: string }[] = [
+    { status: 'active', projectId: 'proj-a' },
+    { status: 'paused', projectId: 'proj-a' },
+    { status: 'active', projectId: 'proj-b' },
+  ];
+  const fakeTerminals = {
+    activeSummary: () => ({ activeCount: 0 }),
+    closeByScope: async () => {},
+  } as unknown as TerminalManager;
+
+  registerBuiltinPluginLifecycleHooks({
+    pluginLifecycle: lifecycle,
+    terminals: fakeTerminals,
+    schedules: { list: () => tasks },
+    disposeBrowser: () => true,
+    syncBrowserPolicy: () => true,
+  });
+
+  // Global disable without confirm -> 409 CONFIRMATION_REQUIRED with activeCount = 2
+  await assert.rejects(
+    () => lifecycle.updatePreference({ pluginId: 'atelier.schedules', enabled: false }),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.code === 'CONFIRMATION_REQUIRED' &&
+      error.status === 409 &&
+      (error.details as { activeCount?: number } | undefined)?.activeCount === 2,
+  );
+
+  // Project-scoped disable on proj-c (no active tasks) -> allowed without confirm
+  await lifecycle.updatePreference({
+    pluginId: 'atelier.schedules',
+    projectId: 'proj-c',
+    enabled: false,
+  });
+  assert.equal(preferences.byProject['proj-c']?.['atelier.schedules'], false);
+
+  // Project-scoped disable on proj-a (1 active task) without confirm -> 409 CONFIRMATION_REQUIRED
+  await assert.rejects(
+    () =>
+      lifecycle.updatePreference({
+        pluginId: 'atelier.schedules',
+        projectId: 'proj-a',
+        enabled: false,
+      }),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.code === 'CONFIRMATION_REQUIRED' &&
+      error.status === 409 &&
+      (error.details as { activeCount?: number } | undefined)?.activeCount === 1,
+  );
+
+  // Global disable when both proj-a and proj-b explicitly override enabled=true -> allowed without confirm
+  preferences = {
+    version: 1,
+    global: {},
+    byProject: {
+      'proj-a': { 'atelier.schedules': true },
+      'proj-b': { 'atelier.schedules': true },
+    },
+  };
+  await lifecycle.updatePreference({ pluginId: 'atelier.schedules', enabled: false });
+  assert.equal(preferences.global['atelier.schedules'], false);
+
+  // Re-enable globally, remove overrides, then disable with confirm: true -> allowed
+  preferences = { version: 1, global: {}, byProject: {} };
+  await lifecycle.updatePreference({
+    pluginId: 'atelier.schedules',
+    enabled: false,
+    confirm: true,
+  });
+  assert.equal(preferences.global['atelier.schedules'], false);
 });

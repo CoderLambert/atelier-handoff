@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
  * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将会话头部、快捷入口和弹窗抽屉委托给独立子模块。
- * @updated 2026-12-17T22:20:00+08:00
+ * @updated 2026-12-17T22:30:00+08:00
  */
 import { channelAssistantProjectId } from '@shared/channels/channels';
 import {
@@ -472,10 +472,10 @@ export default function Workspace() {
     <WorkspaceAreaShell
       pathname={pathname}
       activeView={view}
-      lastSessionId={ready.data?.workspaceLastSession}
+      lastSessionId={ready.data?.workspaceLastSession ?? ready.data?.sessions[0]?.id}
       activeProjectId={snapshot?.project?.id ?? nav.contextProjectId}
       hasSessionContext={Boolean(
-        sessionId || ready.data?.workspaceLastSession || ready.data?.sessions.length,
+        sessionId || ready.data?.workspaceLastSession || ready.data?.sessions[0]?.id,
       )}
       activePanel={panel.activePanel}
       rightCollapsed={panel.rightCollapsed}
@@ -521,6 +521,7 @@ export default function Workspace() {
               panelActions={panelActions}
               activeProject={project}
               projects={ready.data?.projects ?? []}
+              isGitEnabledForProject={(projectId) => isPluginEnabled('atelier.git', projectId)}
               sessions={ready.data?.sessions ?? []}
               canQuoteGit={canQuoteGit}
               onQuoteGitCode={quoteGitCode}

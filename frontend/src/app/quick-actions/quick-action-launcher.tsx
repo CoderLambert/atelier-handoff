@@ -1,7 +1,7 @@
 /**
  * @file 渲染工作台顶栏的统一快捷入口浮层、分组 Tab、钉选按钮、高危二次确认弹窗与居中执行反馈。
  * @implementation 接入 ShortcutHost 托管开合，支持上下方向键、Tab 切组与 IME 安全回车执行，通过分组卡片布局与已暂停任务折叠提升高频动作直达效率。
- * @updated 2026-12-17T22:20:00+08:00
+ * @updated 2026-12-17T22:30:00+08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Search, X, Zap } from 'lucide-react';
@@ -368,16 +368,18 @@ export function QuickActionLauncher({
 
           <div className="flex items-center justify-between border-t border-border/70 bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground">
             <span>{t('quickActions.footerHint')}</span>
-            <button
-              type="button"
-              className="font-medium text-primary hover:underline"
-              onClick={() => {
-                handlers.openView('schedules');
-                setOpen(false);
-              }}
-            >
-              {t('quickActions.manageSchedules')}
-            </button>
+            {(!isPluginEnabled || isPluginEnabled('atelier.schedules', currentProjectId)) && (
+              <button
+                type="button"
+                className="font-medium text-primary hover:underline"
+                onClick={() => {
+                  handlers.openView('schedules');
+                  setOpen(false);
+                }}
+              >
+                {t('quickActions.manageSchedules')}
+              </button>
+            )}
           </div>
         </PopoverContent>
       </Popover>
