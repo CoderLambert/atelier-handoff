@@ -1,0 +1,140 @@
+/**
+ * @file 定义工作台插件系统、内置模块说明、设置管理与外部插件安装的双语词条。
+ * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认与 GitHub 安装文案。
+ * @updated 2026-12-17T11:20:00+08:00
+ */
+export const plugins = {
+  settingsTitle: ['工作台插件', 'Workbench plugins'],
+  settingsNavDescription: [
+    '管理工作台内置功能模块开关与外部独立插件安装',
+    'Manage built-in workbench modules and external plugin installations',
+  ],
+  'settings.heading': ['插件与工作台模块', 'Plugins & workbench modules'],
+  'settings.description': [
+    '按需启用或停用工作台视图、右侧工具面板与关联 AI 工具，或通过 GitHub 仓库链接安装独立定制插件。',
+    'Enable or disable workbench views, right-side tool panels, and linked AI tools, or install standalone plugins from a GitHub repository URL.',
+  ],
+  'group.workspace': ['核心工作区', 'Core workspace'],
+  'group.tools': ['右侧工具面板', 'Right-side tool panels'],
+  'group.manage': ['自动化与管理', 'Automation & management'],
+  'group.contextual': ['上下文辅助面板', 'Contextual panels'],
+  'group.external': ['外部独立插件', 'External plugins'],
+  'tier.core': ['核心常驻', 'Core'],
+  'tier.builtin': ['内置模块', 'Built-in'],
+  'tier.external': ['外部安装', 'External'],
+  'availability.available': ['就绪', 'Available'],
+  'availability.degraded': ['降级运行', 'Degraded'],
+  'availability.unavailable': ['当前环境不可用', 'Unavailable'],
+  'availability.desktopRequired': [
+    '需在桌面客户端运行（当前 Web 环境不可用）',
+    'Requires the desktop app (unavailable in web mode)',
+  ],
+  'availability.webPreviewDegraded': [
+    '当前为 Web 环境，已自动降级为只读网页预览面板',
+    'Running in web mode; degraded to read-only browser preview',
+  ],
+  'availability.ptyUnavailable': [
+    '本机 PTY 终端服务不可用',
+    'Local PTY terminal runtime is unavailable',
+  ],
+  'status.enabled': ['已启用', 'Enabled'],
+  'status.disabled': ['已停用', 'Disabled'],
+  'status.coreLocked': ['核心模块常驻启用', 'Core module is always enabled'],
+  'action.enable': ['启用 {{name}}', 'Enable {{name}}'],
+  'action.disable': ['停用 {{name}}', 'Disable {{name}}'],
+  'scope.global': ['全局默认', 'Global default'],
+  'scope.projectInherit': ['跟随全局（{{state}}）', 'Inherit global ({{state}})'],
+  'scope.projectEnabled': ['仅本项目启用', 'Enabled for this project'],
+  'scope.projectDisabled': ['仅本项目停用', 'Disabled for this project'],
+  'confirm.terminalTitle': [
+    '停用终端模块并关闭活跃终端？',
+    'Disable Terminal and close active shells?',
+  ],
+  'confirm.terminalDescription': [
+    '当前共有 {{count}} 个活跃终端会话正在运行。确认停用后将安全终止这些终端进程并释放关联的 Git 工作树占用。',
+    'There are {{count}} active terminal sessions running. Disabling Terminal will terminate these shell processes and release their Git worktree leases.',
+  ],
+  'confirm.terminalConfirm': ['终止终端并停用', 'Terminate & disable'],
+  'confirm.schedulesTitle': ['停用自动化任务管理界面？', 'Hide Scheduled Tasks management UI?'],
+  'confirm.schedulesDescription': [
+    '当前仍有 {{count}} 个已启用的后台定时任务将继续按计划运行。停用该插件仅隐藏工作台管理界面并暂停 AI 新建调度任务。',
+    '{{count}} active scheduled tasks will continue running in the background as configured. Disabling this plugin only hides the management UI and pauses AI schedule creation.',
+  ],
+  'confirm.schedulesConfirm': ['确认隐藏界面', 'Hide management UI'],
+  'error.gitBusy': [
+    '当前正在执行 Git 提交分析或工作树变更，请等待操作完成后再停用 Git 模块。',
+    'A Git commit analysis or worktree operation is in progress. Wait for it to finish before disabling Git.',
+  ],
+  'error.toggleFailed': ['插件状态更新失败。', 'Could not update plugin status.'],
+  'toast.disabledAction': [
+    '「{{name}}」插件已停用，可在「设置 → 工作台插件」中重新开启。',
+    'The “{{name}}” plugin is disabled. Re-enable it in Settings → Workbench plugins.',
+  ],
+  'external.empty': [
+    '尚未安装外部独立插件。后续可通过 GitHub 仓库链接或本机开发目录一键安装定制看板与工具。',
+    'No external plugins installed yet. Install custom boards and tools from a GitHub repository URL or local folder.',
+  ],
+  'permission.storage': [
+    '读写插件独立存储（按全局/项目隔离）',
+    'Read and write isolated plugin storage',
+  ],
+  'permission.mcpTools': [
+    '向当前会话暴露受控 AI 工具',
+    'Expose controlled AI tools to active sessions',
+  ],
+  'permission.backendWorker': [
+    '在受限隔离进程运行后端脚本',
+    'Run backend worker in an isolated process',
+  ],
+  'permission.network': ['访问声明的外部网络域名', 'Connect to declared external network domains'],
+  'builtin.chat.title': ['对话工作区', 'Chat workspace'],
+  'builtin.chat.description': [
+    '主会话流式对话、推理审批、文件附件与多模型切换核心视图。',
+    'Core conversational workspace with streaming runs, approvals, attachments, and model switching.',
+  ],
+  'builtin.tickets.title': ['项目工单看板', 'Project tickets'],
+  'builtin.tickets.description': [
+    '按 Backlog / 规划 / 执行管理项目拆单看板，并向会话提供工单查询与拆单 AI 工具。',
+    'Kanban board for project tickets with AI backlog breakdown and status tracking tools.',
+  ],
+  'builtin.git.title': ['Git 工作区', 'Git workspace'],
+  'builtin.git.description': [
+    '右侧文件差异审阅、分支历史图谱、多提交规划及工作树管理面板。',
+    'Right-side file diffs, branch graph, multi-commit planner, and worktree manager.',
+  ],
+  'builtin.terminal.title': ['集成终端', 'Integrated terminal'],
+  'builtin.terminal.description': [
+    '绑定当前会话目录或独立工作树的本机交互式 PTY 终端面板。',
+    'Interactive local PTY shell bound to the active session workspace or worktree.',
+  ],
+  'builtin.browser.title': ['内置浏览器', 'Built-in browser'],
+  'builtin.browser.description': [
+    '按项目隔离登录态的桌面原生网页视图、人工接管与 AI 网页操作工具组。',
+    'Project-isolated native desktop browser view with human takeover and AI web tools.',
+  ],
+  'builtin.extensions.title': ['技能与外部 MCP', 'Skills & external MCP'],
+  'builtin.extensions.description': [
+    '管理 Agent 运行时 Skills、GitHub 技能包、外部 MCP 服务器与技能继承。',
+    'Manage Agent runtime Skills, GitHub skill packages, external MCP servers, and inheritance.',
+  ],
+  'builtin.agents.title': ['智能体与顾问', 'Agents & advisors'],
+  'builtin.agents.description': [
+    '配置自定义智能体提示词、专业评审顾问与角色编排目录。',
+    'Configure custom agent profiles, specialist advisors, and role templates.',
+  ],
+  'builtin.schedules.title': ['自动化定时任务', 'Scheduled tasks'],
+  'builtin.schedules.description': [
+    '管理项目周期性与手动触发的 AI / Bash 脚本任务主视图、右侧检视面板与调度工具。',
+    'Manage recurring or manual AI and Bash automation tasks across the main view, drawer, and AI tools.',
+  ],
+  'builtin.sideChat.title': ['侧边问答（Side Chat）', 'Side chat'],
+  'builtin.sideChat.description': [
+    '在不打断主会话上下文的前提下选中内容发起轻量并行追问面板。',
+    'Lightweight parallel Q&A panel anchored to selected text without polluting the main session.',
+  ],
+  'builtin.plan.title': ['方案审阅面板', 'Plan review panel'],
+  'builtin.plan.description': [
+    '审阅、批注与批准只读规划阶段产出的实施计划面板。',
+    'Contextual panel for reviewing, annotating, and approving implementation plans.',
+  ],
+} as const;

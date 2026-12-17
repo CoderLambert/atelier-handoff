@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
 import type { WorkbenchActionDefinition } from '#shared/actions/types.js';
+import type { PluginManifest } from '#shared/plugins/types.js';
 import { checkImportBoundaries } from './import-boundaries.mjs';
 import { checkDatabaseBoundaries } from './database-boundaries.mjs';
 
@@ -163,6 +164,108 @@ export async function checkWorkbenchActions(
   return errors;
 }
 
+export async function checkWorkbenchPlugins(
+  root: string,
+  manifestsOverride?: readonly PluginManifest[],
+  actionsOverride?: readonly WorkbenchActionDefinition[],
+  catalogsOverride?: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
+): Promise<string[]> {
+  const errors: string[] = [];
+  const pluginsDir = resolve(root, 'shared/plugins');
+  const manifestsDir = resolve(pluginsDir, 'manifests');
+  const entries = await readdir(manifestsDir, { withFileTypes: true });
+  const indexSource = await readFile(resolve(pluginsDir, 'index.ts'), 'utf8');
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith('.ts') || /\.(?:test|spec)\.ts$/.test(entry.name)) {
+      continue;
+    }
+    const specifier = `./manifests/${entry.name.replace(/\.ts$/, '.js')}`;
+    if (!indexSource.includes(`'${specifier}'`) && !indexSource.includes(`"${specifier}"`)) {
+      errors.push(
+        `shared/plugins/manifests/${entry.name}: plugin manifest module is not aggregated in shared/plugins/index.ts.`,
+      );
+    }
+  }
+
+  const manifests =
+    manifestsOverride ??
+    (
+      (await import(pathToFileURL(resolve(pluginsDir, 'index.ts')).href)) as {
+        allBuiltinPluginManifests: readonly PluginManifest[];
+      }
+    ).allBuiltinPluginManifests;
+  const actions =
+    actionsOverride ??
+    (
+      (await import(pathToFileURL(resolve(root, 'shared/actions/index.ts')).href)) as {
+        allWorkbenchActions: readonly WorkbenchActionDefinition[];
+      }
+    ).allWorkbenchActions;
+  const catalogs =
+    catalogsOverride ??
+    (
+      (await import(pathToFileURL(resolve(root, 'shared/i18n/index.ts')).href)) as {
+        catalogs: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+      }
+    ).catalogs;
+
+  const seenPluginIds = new Set<string>();
+  const seenViewPaths = new Set<string>();
+  const seenPanelIds = new Set<string>();
+
+  for (const manifest of manifests) {
+    if (!/^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+$/u.test(manifest.id)) {
+      errors.push(`shared/plugins (${manifest.id}): plugin id must be dot-qualified lowercase.`);
+    }
+    if (seenPluginIds.has(manifest.id)) {
+      errors.push(`shared/plugins (${manifest.id}): duplicate plugin id.`);
+    }
+    seenPluginIds.add(manifest.id);
+
+    if (manifest.tier === 'core' && manifest.toggleable) {
+      errors.push(`shared/plugins (${manifest.id}): core plugins must set toggleable=false.`);
+    }
+
+    for (const key of [
+      manifest.titleKey,
+      manifest.descriptionKey,
+      manifest.contributes.rail?.labelKey,
+    ]) {
+      if (key && !hasCatalogKey(catalogs, key)) {
+        errors.push(`shared/plugins (${manifest.id}): unknown i18n message key "${key}".`);
+      }
+    }
+
+    for (const view of manifest.contributes.views ?? []) {
+      if (seenViewPaths.has(view.path)) {
+        errors.push(
+          `shared/plugins (${manifest.id}): duplicate contributed view path "${view.path}".`,
+        );
+      }
+      seenViewPaths.add(view.path);
+    }
+
+    for (const panel of manifest.contributes.panels ?? []) {
+      if (seenPanelIds.has(panel.panelId)) {
+        errors.push(
+          `shared/plugins (${manifest.id}): duplicate contributed panelId "${panel.panelId}".`,
+        );
+      }
+      seenPanelIds.add(panel.panelId);
+    }
+  }
+
+  for (const action of actions) {
+    if (action.pluginId && !seenPluginIds.has(action.pluginId)) {
+      errors.push(
+        `shared/actions (${action.id}): unknown pluginId "${action.pluginId}" not found in builtin plugin manifests.`,
+      );
+    }
+  }
+
+  return errors;
+}
+
 async function main() {
   const claude = await readFile(resolve(defaultRoot, 'CLAUDE.md'), 'utf8');
   assert.match(claude, /^@AGENTS\.md$/m, 'CLAUDE.md must load the project-wide instructions');
@@ -219,10 +322,11 @@ async function main() {
     ...(await checkImportBoundaries(defaultRoot)),
     ...(await checkDatabaseBoundaries(defaultRoot)),
     ...(await checkWorkbenchActions(defaultRoot)),
+    ...(await checkWorkbenchPlugins(defaultRoot)),
   ];
   assert.equal(errors.length, 0, errors.join('\n'));
   console.log(
-    `Checked ${Object.keys(rules).length} rule scopes, workbench action registry, source and import boundaries, and database access sites.`,
+    `Checked ${Object.keys(rules).length} rule scopes, workbench action & plugin registries, source and import boundaries, and database access sites.`,
   );
 }
 

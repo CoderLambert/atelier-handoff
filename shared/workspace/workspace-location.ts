@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 const sessionRoute =
   /^\/sessions\/([^/]+)(?:\/(trace|artifacts|messages|browser|terminal|side-chat)(?:\/([^/]+))?)?$/u;
+const dynamicPluginRoute = /^\/plugins\/([a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+)$/u;
 const pages = [
   '/sessions',
   '/tickets',
@@ -17,8 +18,10 @@ const pages = [
   '/schedules',
   '/settings/models',
   '/settings/voice',
+  '/settings/task-planning',
   '/settings/layout',
   '/settings/shortcuts',
+  '/settings/plugins',
   '/settings/notifications',
   '/settings/channels',
   '/settings/diagnostics',
@@ -32,6 +35,7 @@ export function workspaceSessionId(path: string): string | undefined {
 
 export function isWorkspaceLocation(path: string): boolean {
   if (pages.some((page) => page === path)) return true;
+  if (dynamicPluginRoute.test(path)) return true;
   const match = sessionRoute.exec(path);
   if (!match || !uuid.safeParse(match[1]).success) return false;
   const [, , section, item] = match;

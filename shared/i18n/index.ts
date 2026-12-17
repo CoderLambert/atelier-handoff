@@ -12,6 +12,7 @@ import { extensions } from './catalogs/extensions.js';
 import { git } from './catalogs/git.js';
 import { inspector } from './catalogs/inspector.js';
 import { navigation } from './catalogs/navigation.js';
+import { plugins } from './catalogs/plugins.js';
 import { workbench } from './catalogs/workbench.js';
 import { terminal } from './catalogs/terminal.js';
 import { schedules } from './catalogs/schedules.js';
@@ -28,6 +29,7 @@ export const catalogs = {
   desktop,
   browser,
   navigation,
+  plugins,
   git,
   terminal,
   shortcuts,

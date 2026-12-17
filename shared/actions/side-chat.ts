@@ -8,6 +8,7 @@ import { defineAction } from './types.js';
 export const sideChatActions = [
   defineAction({
     id: 'sideChat.new',
+    pluginId: 'atelier.side-chat',
     group: 'tools',
     titleKey: 'chat:sideChat.new',
     descriptionKey: 'chat:sideChat.newDesc',

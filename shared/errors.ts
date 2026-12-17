@@ -9,6 +9,7 @@ export class AppError extends Error {
     message: string,
     readonly status = 400,
     readonly retryable = false,
+    readonly details?: Readonly<Record<string, unknown>>,
   ) {
     super(message);
   }

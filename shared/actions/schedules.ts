@@ -8,6 +8,7 @@ import { defineAction } from './types.js';
 export const scheduleActions = [
   defineAction({
     id: 'schedule.new',
+    pluginId: 'atelier.schedules',
     group: 'automation',
     titleKey: 'schedules:newTask',
     descriptionKey: 'schedules:action.newDesc',
@@ -25,6 +26,7 @@ export const scheduleActions = [
   }),
   defineAction({
     id: 'schedule.refresh',
+    pluginId: 'atelier.schedules',
     group: 'automation',
     titleKey: 'schedules:actions.refresh',
     descriptionKey: 'schedules:action.refreshDesc',

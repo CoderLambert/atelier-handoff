@@ -8,6 +8,7 @@ import { defineAction } from './types.js';
 export const terminalActions = [
   defineAction({
     id: 'terminal.new',
+    pluginId: 'atelier.terminal',
     group: 'tools',
     titleKey: 'terminal:new',
     descriptionKey: 'terminal:action.newDesc',
@@ -25,6 +26,7 @@ export const terminalActions = [
   }),
   defineAction({
     id: 'terminal.clear',
+    pluginId: 'atelier.terminal',
     group: 'tools',
     titleKey: 'terminal:clear',
     descriptionKey: 'terminal:action.clearDesc',

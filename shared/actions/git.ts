@@ -8,6 +8,7 @@ import { defineAction } from './types.js';
 export const gitActions = [
   defineAction({
     id: 'git.pull',
+    pluginId: 'atelier.git',
     group: 'git',
     titleKey: 'git:action.pull',
     descriptionKey: 'git:action.pullDesc',
@@ -26,6 +27,7 @@ export const gitActions = [
   }),
   defineAction({
     id: 'git.aiCommit',
+    pluginId: 'atelier.git',
     group: 'git',
     titleKey: 'git:commit.ai',
     descriptionKey: 'git:action.aiCommitDesc',
@@ -47,6 +49,7 @@ export const gitActions = [
   }),
   defineAction({
     id: 'git.push',
+    pluginId: 'atelier.git',
     group: 'git',
     titleKey: 'git:action.push',
     descriptionKey: 'git:action.pushDesc',
@@ -65,6 +68,7 @@ export const gitActions = [
   }),
   defineAction({
     id: 'git.refresh',
+    pluginId: 'atelier.git',
     group: 'git',
     titleKey: 'git:action.refresh',
     descriptionKey: 'git:action.refreshDesc',

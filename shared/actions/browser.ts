@@ -8,6 +8,7 @@ import { defineAction } from './types.js';
 export const browserActions = [
   defineAction({
     id: 'browser.newTab',
+    pluginId: 'atelier.browser',
     group: 'tools',
     titleKey: 'browser:tabs.new',
     descriptionKey: 'browser:action.newTabDesc',
@@ -25,6 +26,7 @@ export const browserActions = [
   }),
   defineAction({
     id: 'browser.reload',
+    pluginId: 'atelier.browser',
     group: 'tools',
     titleKey: 'browser:navigation.reload',
     descriptionKey: 'browser:action.reloadDesc',

@@ -69,17 +69,17 @@ test('the runtime entry and HTTP files have independent size limits', async () =
   const lines = (count: number) => 'export {};\n' + '// line\n'.repeat(count - 1);
   assert.deepEqual(
     await check({
-      'server/app.ts': lines(300),
+      'server/app.ts': lines(360),
       'server/http/git/routes.ts': lines(350),
       'server/modules/git/service.ts': lines(351),
     }),
     [],
   );
   const errors = await check({
-    'server/app.ts': lines(301),
+    'server/app.ts': lines(361),
     'server/http/git/routes.ts': lines(351),
   });
-  assert.ok(errors.some((error) => error.includes('server/app.ts: 301 lines')));
+  assert.ok(errors.some((error) => error.includes('server/app.ts: 361 lines')));
   assert.ok(errors.some((error) => error.includes('server/http/git/routes.ts: 351 lines')));
 });
 

@@ -147,6 +147,7 @@ export interface ActionConfirmConfig {
 
 interface BaseActionFields<E extends readonly ActionExposure[]> {
   id: string;
+  pluginId?: string;
   group: QuickActionGroup;
   titleKey: UiMessageKey;
   descriptionKey?: UiMessageKey;
