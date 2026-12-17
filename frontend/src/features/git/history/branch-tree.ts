@@ -1,7 +1,7 @@
 /**
  * @file 按 `/` 分隔符将 Git 分支列表构建为可折叠的目录树结构。
- * @implementation 复用排序模式（时间倒序按子树最新提交时间，名称排序将顶层分支置于目录之前），记录分段区间以支持跨 `/` 搜索高亮。
- * @updated 2026-12-16T18:02:00-08:00
+ * @implementation 复用排序模式（时间倒序按子树最新提交时间，名称排序将顶层分支置于目录之前），记录目录内所有分支名与分段区间以支持跨 `/` 搜索高亮。
+ * @updated 2026-12-17T00:07:00-08:00
  */
 import type { GitBranch } from '@shared/git/git-workbench';
 import type { BranchSortMode } from './branch-sort';
@@ -10,8 +10,8 @@ export interface BranchTreeFolderNode {
   kind: 'folder';
   key: string;
   name: string;
-  /** 用于跨 `/` 搜索高亮投影的完整代表分支名及当前分段字符区间 */
-  sampleBranchName: string;
+  /** 目录内全部完整分支名及当前分段字符区间，用于跨 `/` 搜索高亮并集投影 */
+  branchNames: string[];
   segStart: number;
   segEnd: number;
   branchCount: number;
@@ -34,7 +34,7 @@ export type BranchTreeNode = BranchTreeFolderNode | BranchTreeLeafNode;
 interface FolderBuilder {
   key: string;
   name: string;
-  sampleBranchName: string;
+  branchNames: string[];
   segStart: number;
   segEnd: number;
   folders: Map<string, FolderBuilder>;
@@ -102,7 +102,7 @@ function finalizeFolder(builder: FolderBuilder, sortMode: BranchSortMode): Branc
     kind: 'folder',
     key: builder.key,
     name: builder.name,
-    sampleBranchName: builder.sampleBranchName,
+    branchNames: builder.branchNames,
     segStart: builder.segStart,
     segEnd: builder.segEnd,
     branchCount,
@@ -119,7 +119,7 @@ export function buildBranchTree(
   const root: FolderBuilder = {
     key: scope,
     name: '',
-    sampleBranchName: '',
+    branchNames: [],
     segStart: 0,
     segEnd: 0,
     folders: new Map(),
@@ -154,13 +154,15 @@ export function buildBranchTree(
         folder = {
           key: `${scope}:folder:${prefix}`,
           name: seg.text,
-          sampleBranchName: branch.name,
+          branchNames: [branch.name],
           segStart: seg.start,
           segEnd: seg.end,
           folders: new Map(),
           leaves: [],
         };
         current.folders.set(seg.text, folder);
+      } else {
+        folder.branchNames.push(branch.name);
       }
       current = folder;
     }

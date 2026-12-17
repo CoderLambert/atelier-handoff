@@ -1,7 +1,7 @@
 /**
  * @file 递归渲染按 `/` 分组的 Git 分支目录与叶子分支行。
- * @implementation 接收稳定 Props 以保持 React.memo 有效，支持目录折叠/展开、跨 `/` 关键词高亮及搜索态防状态污染。
- * @updated 2026-12-16T18:02:00-08:00
+ * @implementation 接收稳定 Props 以保持 React.memo 有效，支持目录折叠/展开、跨 `/` 关键词高亮及搜索态锁定提示。
+ * @updated 2026-12-17T00:07:00-08:00
  */
 import { memo } from 'react';
 import { ChevronDown, Folder, FolderOpen } from 'lucide-react';
@@ -97,6 +97,7 @@ export const GitBranchTreeNodes = memo(function GitBranchTreeNodes({
               type="button"
               className="git-branch-folder-btn"
               aria-expanded={!isCollapsed}
+              aria-disabled={forceExpand || undefined}
               title={node.name}
               onClick={forceExpand ? undefined : () => onToggleFolder(node.key)}
             >
@@ -111,12 +112,7 @@ export const GitBranchTreeNodes = memo(function GitBranchTreeNodes({
                   <FolderOpen className="git-branch-folder-icon" aria-hidden="true" />
                 )}
                 <span className="truncate">
-                  {highlightSegmentMatch(
-                    node.sampleBranchName,
-                    node.segStart,
-                    node.segEnd,
-                    searchQuery,
-                  )}
+                  {highlightSegmentMatch(node.branchNames, node.segStart, node.segEnd, searchQuery)}
                 </span>
               </span>
               <span className="git-branch-folder-count">{node.branchCount}</span>

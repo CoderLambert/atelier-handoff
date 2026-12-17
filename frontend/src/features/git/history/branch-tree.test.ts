@@ -1,7 +1,7 @@
 /**
  * @file 验证 Git 分支按 `/` 分组目录树构建、边界排序与分段区间计算规则。
- * @implementation 覆盖多级嵌套目录、缺省时间戳兜底排序、大小写排序、空输入、无 `/` 远端分支及跨 `/` 高亮区间。
- * @updated 2026-12-16T18:02:00-08:00
+ * @implementation 覆盖多级嵌套目录、缺省时间戳兜底排序、大小写排序、空输入、无 `/` 远端分支及多分支跨 `/` 高亮区间。
+ * @updated 2026-12-17T00:07:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -34,8 +34,9 @@ test('buildBranchTree groups local branches by slash and sorts by latest commit 
     feat.children.map((n) => (n.kind === 'branch' ? n.label : n.name)),
     ['branch-context', 'chat-json-render'],
   );
-  // Segment range accuracy for cross-slash highlight projection
-  assert.equal(feat.sampleBranchName.slice(feat.segStart, feat.segEnd), 'feat');
+  // Segment range & full branch list accuracy for cross-slash highlight projection
+  assert.deepEqual(feat.branchNames, ['feat/chat-json-render', 'feat/branch-context']);
+  assert.equal(feat.branchNames[0]?.slice(feat.segStart, feat.segEnd), 'feat');
   const firstLeaf = feat.children[0];
   assert.ok(firstLeaf && firstLeaf.kind === 'branch');
   assert.equal(firstLeaf.branch.name.slice(firstLeaf.segStart, firstLeaf.segEnd), 'branch-context');

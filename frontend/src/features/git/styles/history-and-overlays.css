@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 分支侧栏、提交时间线、悬浮卡片与右键菜单样式。
  * @implementation 按功能区块拆分自 git.css，保持 @layer components 级联顺序不变。
- * @updated 2026-12-16T18:02:00-08:00
+ * @updated 2026-12-17T00:07:00-08:00
  */
 @layer components {
   /* Branch Sidebar & Head Card */
@@ -181,6 +181,13 @@
   .git-branch-folder-btn:hover {
     background: var(--ui-muted);
     color: var(--ui-foreground);
+  }
+  .git-branch-folder-btn[aria-disabled='true'] {
+    cursor: default;
+  }
+  .git-branch-folder-btn[aria-disabled='true']:hover {
+    background: transparent;
+    color: var(--ui-muted-foreground);
   }
   .git-branch-folder-chevron {
     width: 12px;
