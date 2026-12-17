@@ -1,7 +1,7 @@
 /**
  * @file 呈现单个 Git 本地或远端分支行及其关联工作树胶囊。
  * @implementation 支持双击切换、右键菜单、选中态指示条、HEAD 标记与悬停卡片。
- * @updated 2026-12-16T17:10:00-08:00
+ * @updated 2026-12-16T17:55:00-08:00
  */
 import { memo } from 'react';
 import { Cloud, Ellipsis, Folder, GitBranch as BranchIcon } from 'lucide-react';
@@ -19,6 +19,7 @@ import { highlightMatch } from './highlight-match';
 
 export interface GitBranchItemProps {
   branch: GitBranch;
+  displayLabel?: string;
   isSelected: boolean;
   isHead: boolean;
   worktreePath?: string;
@@ -34,6 +35,7 @@ export interface GitBranchItemProps {
 
 export const GitBranchItem = memo(function GitBranchItem({
   branch,
+  displayLabel,
   isSelected,
   isHead,
   worktreePath,
@@ -49,9 +51,10 @@ export const GitBranchItem = memo(function GitBranchItem({
   const { t } = useUiTranslation('git');
   const isRemote = branch.kind === 'remote';
 
-  const slashIdx = isRemote ? branch.name.indexOf('/') : -1;
+  const slashIdx = !displayLabel && isRemote ? branch.name.indexOf('/') : -1;
   const remotePrefix = slashIdx !== -1 ? branch.name.slice(0, slashIdx + 1) : '';
-  const displayName = slashIdx !== -1 ? branch.name.slice(slashIdx + 1) : branch.name;
+  const displayName =
+    displayLabel ?? (slashIdx !== -1 ? branch.name.slice(slashIdx + 1) : branch.name);
 
   const folderName = worktreePath
     ? worktreePath.split('/').filter(Boolean).pop() || worktreePath

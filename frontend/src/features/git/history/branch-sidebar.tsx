@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 工作树 HEAD 卡片与可筛选的分组分支侧栏。
  * @implementation 按本地和远端分组分支，支持按最近提交时间/名称排序、远端分支检出到本地及双向合并确认。
- * @updated 2026-12-16T17:10:00-08:00
+ * @updated 2026-12-16T17:55:00-08:00
  */
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowDownAZ, Clock, Plus } from 'lucide-react';
@@ -33,7 +33,8 @@ import {
   GitRenameBranchModal,
 } from '../branch-dialogs';
 import { GitBranchGroup } from './branch-group';
-import { GitBranchItem } from './branch-item';
+import { buildBranchTree } from './branch-tree';
+import { GitBranchTreeNodes } from './branch-tree-nodes';
 import { GitHeadCard } from './head-card';
 import { useHoverCard } from './use-hover-card';
 import { GitBranchHoverCard } from './branch-hover-card';
@@ -89,6 +90,7 @@ export function GitBranchSidebar({
     local: false,
     remote: false,
   });
+  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
 
   // 分支操作弹窗状态
   const [contextMenu, setContextMenu] = useState<{
@@ -133,6 +135,15 @@ export function GitBranchSidebar({
     [overview.branches, bq, sortMode],
   );
 
+  const localTree = useMemo(
+    () => buildBranchTree(localBranches, sortMode, 'local'),
+    [localBranches, sortMode],
+  );
+  const remoteTree = useMemo(
+    () => buildBranchTree(remoteBranches, sortMode, 'remote'),
+    [remoteBranches, sortMode],
+  );
+
   const toggleSortMode = useCallback(() => {
     setSortMode((prev) => {
       const next: BranchSortMode = prev === 'time' ? 'name' : 'time';
@@ -150,6 +161,15 @@ export function GitBranchSidebar({
 
   const toggleRemote = useCallback(() => {
     setCollapsedGroups((prev) => ({ ...prev, remote: !prev.remote }));
+  }, []);
+
+  const toggleFolder = useCallback((folderKey: string) => {
+    setCollapsedFolders((prev) => {
+      const next = new Set(prev);
+      if (next.has(folderKey)) next.delete(folderKey);
+      else next.add(folderKey);
+      return next;
+    });
   }, []);
 
   const headDisplayName = tree.branch || t('worktree.detached');
@@ -464,38 +484,38 @@ export function GitBranchSidebar({
                   </Button>
                 }
               >
-                {localBranches.map((item) => (
-                  <GitBranchItem
-                    key={item.name}
-                    branch={item}
-                    isSelected={
-                      selectedBranch?.kind === 'local' && selectedBranch.name === item.name
-                    }
-                    isHead={item.name === tree.branch}
-                    worktreePath={
-                      item.worktreeId ? worktreeMap.get(item.worktreeId)?.path : undefined
-                    }
-                    searchQuery={branchQuery}
-                    onSelect={onSelectBranch}
-                    onDoubleClick={handleCheckoutBranch}
-                    onCheckout={
-                      tree.path && getDesktopGitBridge() && item.name !== tree.branch
-                        ? handleCheckoutBranch
-                        : undefined
-                    }
-                    onDelete={
-                      tree.path &&
-                      getDesktopGitBridge() &&
-                      !item.worktreeId &&
-                      item.name !== tree.branch
-                        ? setDeleteBranch
-                        : undefined
-                    }
-                    onContextMenu={handleContextMenuBranch}
-                    onMouseEnter={onBranchEnter}
-                    onMouseLeave={handleMouseLeave}
-                  />
-                ))}
+                <GitBranchTreeNodes
+                  nodes={localTree}
+                  collapsedFolders={collapsedFolders}
+                  forceExpand={Boolean(bq)}
+                  searchQuery={branchQuery}
+                  onToggleFolder={toggleFolder}
+                  isSelected={(item) =>
+                    selectedBranch?.kind === 'local' && selectedBranch.name === item.name
+                  }
+                  isHead={(item) => item.name === tree.branch}
+                  getWorktreePath={(item) =>
+                    item.worktreeId ? worktreeMap.get(item.worktreeId)?.path : undefined
+                  }
+                  onSelect={onSelectBranch}
+                  onDoubleClick={handleCheckoutBranch}
+                  getOnCheckout={(item) =>
+                    tree.path && getDesktopGitBridge() && item.name !== tree.branch
+                      ? handleCheckoutBranch
+                      : undefined
+                  }
+                  getOnDelete={(item) =>
+                    tree.path &&
+                    getDesktopGitBridge() &&
+                    !item.worktreeId &&
+                    item.name !== tree.branch
+                      ? setDeleteBranch
+                      : undefined
+                  }
+                  onContextMenu={handleContextMenuBranch}
+                  onMouseEnter={onBranchEnter}
+                  onMouseLeave={handleMouseLeave}
+                />
               </GitBranchGroup>
             )}
 
@@ -507,30 +527,32 @@ export function GitBranchSidebar({
                   isCollapsed={isRemoteCollapsed}
                   onToggleCollapse={toggleRemote}
                 >
-                  {remoteBranches.map((item) => (
-                    <GitBranchItem
-                      key={item.name}
-                      branch={item}
-                      isSelected={
-                        selectedBranch?.kind === 'remote' && selectedBranch.name === item.name
-                      }
-                      isHead={false}
-                      searchQuery={branchQuery}
-                      onSelect={onSelectBranch}
-                      onDoubleClick={handleCheckoutBranch}
-                      onCheckout={
-                        tree.path &&
-                        getDesktopGitBridge() &&
-                        resolveRemoteCheckoutTarget(item.name) !== tree.branch
-                          ? handleCheckoutBranch
-                          : undefined
-                      }
-                      onDelete={tree.path && getDesktopGitBridge() ? setDeleteBranch : undefined}
-                      onContextMenu={handleContextMenuBranch}
-                      onMouseEnter={onBranchEnter}
-                      onMouseLeave={handleMouseLeave}
-                    />
-                  ))}
+                  <GitBranchTreeNodes
+                    nodes={remoteTree}
+                    collapsedFolders={collapsedFolders}
+                    forceExpand={Boolean(bq)}
+                    searchQuery={branchQuery}
+                    onToggleFolder={toggleFolder}
+                    isSelected={(item) =>
+                      selectedBranch?.kind === 'remote' && selectedBranch.name === item.name
+                    }
+                    isHead={() => false}
+                    onSelect={onSelectBranch}
+                    onDoubleClick={handleCheckoutBranch}
+                    getOnCheckout={(item) =>
+                      tree.path &&
+                      getDesktopGitBridge() &&
+                      resolveRemoteCheckoutTarget(item.name) !== tree.branch
+                        ? handleCheckoutBranch
+                        : undefined
+                    }
+                    getOnDelete={() =>
+                      tree.path && getDesktopGitBridge() ? setDeleteBranch : undefined
+                    }
+                    onContextMenu={handleContextMenuBranch}
+                    onMouseEnter={onBranchEnter}
+                    onMouseLeave={handleMouseLeave}
+                  />
                 </GitBranchGroup>
               </div>
             )}
