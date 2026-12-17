@@ -1,46 +1,51 @@
 /**
  * @file 递归渲染按 `/` 分组的 Git 分支目录与叶子分支行。
- * @implementation 支持目录折叠/展开、搜索时自动展开命中目录并高亮目录与叶子名称，复用 GitBranchItem 保留全部右键与悬停交互。
- * @updated 2026-12-16T17:55:00-08:00
+ * @implementation 接收稳定 Props 以保持 React.memo 有效，支持目录折叠/展开、跨 `/` 关键词高亮及搜索态防状态污染。
+ * @updated 2026-12-16T18:02:00-08:00
  */
 import { memo } from 'react';
 import { ChevronDown, Folder, FolderOpen } from 'lucide-react';
-import type { GitBranch } from '@shared/git/git-workbench';
+import type { GitBranch, GitWorktree } from '@shared/git/git-workbench';
 import type { BranchTreeNode } from './branch-tree';
 import { GitBranchItem } from './branch-item';
-import { highlightMatch } from './highlight-match';
+import { highlightSegmentMatch } from './highlight-match';
+import { resolveRemoteCheckoutTarget } from './branch-sort';
 
 export interface GitBranchTreeNodesProps {
+  scope: 'local' | 'remote';
   nodes: readonly BranchTreeNode[];
   collapsedFolders: ReadonlySet<string>;
   forceExpand: boolean;
   searchQuery: string;
+  selectedBranchName?: string;
+  headBranchName?: string | null;
+  worktreeMap?: ReadonlyMap<string, GitWorktree>;
+  canDesktopGit: boolean;
   onToggleFolder: (folderKey: string) => void;
-  isSelected: (branch: GitBranch) => boolean;
-  isHead: (branch: GitBranch) => boolean;
-  getWorktreePath?: (branch: GitBranch) => string | undefined;
   onSelect: (branch: GitBranch) => void;
   onDoubleClick?: (branch: GitBranch) => void;
-  getOnCheckout?: (branch: GitBranch) => ((branch: GitBranch) => void) | undefined;
-  getOnDelete?: (branch: GitBranch) => ((branch: GitBranch) => void) | undefined;
+  onCheckout?: (branch: GitBranch) => void;
+  onDelete?: (branch: GitBranch) => void;
   onContextMenu?: (branch: GitBranch, e: React.MouseEvent) => void;
   onMouseEnter?: (branch: GitBranch, el: HTMLElement, worktreePath?: string) => void;
   onMouseLeave?: () => void;
 }
 
 export const GitBranchTreeNodes = memo(function GitBranchTreeNodes({
+  scope,
   nodes,
   collapsedFolders,
   forceExpand,
   searchQuery,
+  selectedBranchName,
+  headBranchName,
+  worktreeMap,
+  canDesktopGit,
   onToggleFolder,
-  isSelected,
-  isHead,
-  getWorktreePath,
   onSelect,
   onDoubleClick,
-  getOnCheckout,
-  getOnDelete,
+  onCheckout,
+  onDelete,
   onContextMenu,
   onMouseEnter,
   onMouseLeave,
@@ -49,19 +54,35 @@ export const GitBranchTreeNodes = memo(function GitBranchTreeNodes({
     <>
       {nodes.map((node) => {
         if (node.kind === 'branch') {
+          const item = node.branch;
+          const isLocal = scope === 'local';
+          const isHead = isLocal && item.name === headBranchName;
+          const isSelected = selectedBranchName === item.name;
+          const worktreePath =
+            isLocal && item.worktreeId ? worktreeMap?.get(item.worktreeId)?.path : undefined;
+          const allowCheckout =
+            canDesktopGit &&
+            (isLocal
+              ? item.name !== headBranchName
+              : resolveRemoteCheckoutTarget(item.name) !== headBranchName);
+          const allowDelete =
+            canDesktopGit && (isLocal ? !item.worktreeId && item.name !== headBranchName : true);
+
           return (
             <GitBranchItem
               key={node.key}
-              branch={node.branch}
+              branch={item}
               displayLabel={node.label}
-              isSelected={isSelected(node.branch)}
-              isHead={isHead(node.branch)}
-              worktreePath={getWorktreePath?.(node.branch)}
+              displayStart={node.segStart}
+              displayEnd={node.segEnd}
+              isSelected={isSelected}
+              isHead={isHead}
+              worktreePath={worktreePath}
               searchQuery={searchQuery}
               onSelect={onSelect}
               onDoubleClick={onDoubleClick}
-              onCheckout={getOnCheckout?.(node.branch)}
-              onDelete={getOnDelete?.(node.branch)}
+              onCheckout={allowCheckout ? onCheckout : undefined}
+              onDelete={allowDelete ? onDelete : undefined}
               onContextMenu={onContextMenu}
               onMouseEnter={onMouseEnter}
               onMouseLeave={onMouseLeave}
@@ -77,7 +98,7 @@ export const GitBranchTreeNodes = memo(function GitBranchTreeNodes({
               className="git-branch-folder-btn"
               aria-expanded={!isCollapsed}
               title={node.name}
-              onClick={() => onToggleFolder(node.key)}
+              onClick={forceExpand ? undefined : () => onToggleFolder(node.key)}
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <ChevronDown
@@ -89,25 +110,34 @@ export const GitBranchTreeNodes = memo(function GitBranchTreeNodes({
                 ) : (
                   <FolderOpen className="git-branch-folder-icon" aria-hidden="true" />
                 )}
-                <span className="truncate">{highlightMatch(node.name, searchQuery)}</span>
+                <span className="truncate">
+                  {highlightSegmentMatch(
+                    node.sampleBranchName,
+                    node.segStart,
+                    node.segEnd,
+                    searchQuery,
+                  )}
+                </span>
               </span>
               <span className="git-branch-folder-count">{node.branchCount}</span>
             </button>
             {!isCollapsed && (
               <ul className="git-branch-folder-children">
                 <GitBranchTreeNodes
+                  scope={scope}
                   nodes={node.children}
                   collapsedFolders={collapsedFolders}
                   forceExpand={forceExpand}
                   searchQuery={searchQuery}
+                  selectedBranchName={selectedBranchName}
+                  headBranchName={headBranchName}
+                  worktreeMap={worktreeMap}
+                  canDesktopGit={canDesktopGit}
                   onToggleFolder={onToggleFolder}
-                  isSelected={isSelected}
-                  isHead={isHead}
-                  getWorktreePath={getWorktreePath}
                   onSelect={onSelect}
                   onDoubleClick={onDoubleClick}
-                  getOnCheckout={getOnCheckout}
-                  getOnDelete={getOnDelete}
+                  onCheckout={onCheckout}
+                  onDelete={onDelete}
                   onContextMenu={onContextMenu}
                   onMouseEnter={onMouseEnter}
                   onMouseLeave={onMouseLeave}
