@@ -1,7 +1,7 @@
 /**
  * @file 持有人工终端的解析器、连接与可移动视图。
  * @implementation 有界注册表按 runtime/terminal 唯一建实例，视图租约管理 DOM，输出分批解析并即时处理输入回执。剪贴板复制读取当前选区，粘贴前核对连接、视图租约和输入焦点。
- * @updated 2026-12-13T23:34:00-08:00
+ * @updated 2026-12-17T14:00:00+08:00
  */
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -14,7 +14,11 @@ import {
   type TerminalServerFrame,
 } from '@shared/terminal';
 import { requestTerminalAttachment } from '@/use-query/terminal/use-attach-terminal';
-import { subscribeTerminalRuntime } from '@/use-query/terminal/runtime-lifecycle';
+import {
+  subscribeTerminalDispose,
+  subscribeTerminalRuntime,
+  type TerminalDisposeScope,
+} from '@/use-query/terminal/runtime-lifecycle';
 import { resolveTerminalTheme } from './terminal-theme';
 
 type OrderedTerminalFrame = Exclude<TerminalServerFrame, { type: 'inputAccepted' }>;
@@ -56,10 +60,26 @@ export function activateTerminalRuntime(runtimeId: string): void {
   currentRuntime = runtimeId;
 }
 subscribeTerminalRuntime(activateTerminalRuntime);
-export function disposeTerminalClients(): void {
-  for (const client of clients.values()) client.dispose();
-  clients.clear();
+export function disposeTerminalClients(scope?: TerminalDisposeScope): void {
+  if (!scope || (!scope.projectId && !scope.excludeProjectIds?.length)) {
+    for (const client of clients.values()) client.dispose();
+    clients.clear();
+    return;
+  }
+  const excluded = scope.excludeProjectIds ? new Set(scope.excludeProjectIds) : undefined;
+  for (const [key, client] of [...clients.entries()]) {
+    const projectId = client.getSnapshot().record.projectId;
+    const matches = scope.projectId
+      ? projectId === scope.projectId
+      : excluded
+        ? !excluded.has(projectId)
+        : true;
+    if (!matches) continue;
+    client.dispose();
+    clients.delete(key);
+  }
 }
+subscribeTerminalDispose(disposeTerminalClients);
 export function forgetTerminalClient(
   record: Pick<TerminalRecord, 'runtimeId' | 'terminalId'>,
 ): void {
@@ -103,7 +123,9 @@ export function getTerminalClient(
   clients.set(key, client);
   return client;
 }
-if (typeof window !== 'undefined') window.addEventListener('pagehide', disposeTerminalClients);
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => disposeTerminalClients());
+}
 
 export class TerminalClientSession {
   private snapshot: TerminalClientSnapshot;

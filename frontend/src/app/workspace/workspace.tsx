@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
  * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将会话头部、快捷入口和弹窗抽屉委托给独立子模块。
- * @updated 2026-12-14T23:21:00-08:00
+ * @updated 2026-12-17T14:00:00+08:00
  */
 import { channelAssistantProjectId } from '@shared/channels/channels';
 import {
@@ -142,6 +142,7 @@ export default function Workspace() {
     projects: ready.data?.projects,
     currentProject: project,
     openView: nav.openView,
+    terminalEnabled: isPluginEnabled('atelier.terminal'),
     autoPreviewPlans:
       desktop &&
       ready.data?.capabilities.commands === true &&

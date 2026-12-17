@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航、表驱动打开路由与焦点。
  * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
- * @updated 2026-12-13T23:41:00-08:00
+ * @updated 2026-12-17T14:00:00+08:00
  */
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
@@ -47,6 +47,7 @@ export function useWorkspacePanel({
   currentProject,
   openView,
   autoPreviewPlans = false,
+  terminalEnabled = true,
 }: {
   sessionId?: string;
   snapshot?: Snapshot;
@@ -55,6 +56,7 @@ export function useWorkspacePanel({
   currentProject?: Project;
   openView?: (view: View) => void;
   autoPreviewPlans?: boolean;
+  terminalEnabled?: boolean;
 }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -79,7 +81,9 @@ export function useWorkspacePanel({
   const [terminalLaunch, setTerminalLaunch] = useState<TerminalLaunchIntent>();
   const [collapsedPanel, setCollapsedPanel] = useState<string>();
   const [expandedPanel, setExpandedPanel] = useState<string>();
-  const capabilities = useTerminalCapabilities();
+  const capabilities = useTerminalCapabilities({
+    poll: terminalEnabled && route.routePanel === 'terminal',
+  });
   const runtimeId = capabilities.data?.runtimeId;
   useEffect(() => {
     if (!runtimeId) return;

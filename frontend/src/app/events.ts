@@ -1,7 +1,7 @@
 /**
  * @file 订阅运行事件并刷新工作台数据，同时安全分发实时 UI 动作意图。
  * @implementation 从游标建立 SSE，合并查询失效请求并分发结束通知；对 ui.action 执行实时游标水位、时效窗口与当前会话三重校验以防止断线重连回放。
- * @updated 2026-12-15T13:20:00+08:00
+ * @updated 2026-12-17T14:05:00+08:00
  */
 import { useEffect, useEffectEvent } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import type { RunEvent, RunStatus } from '@shared/types';
 import { channelIdSchema } from '@shared/channels/channels';
 import { channelKeys } from '@/use-query/channels/keys';
 import { pluginKeys } from '@/use-query/plugins/keys';
+import { notifyTerminalDispose } from '@/use-query/terminal/runtime-lifecycle';
 import { sideChatKeys } from '@/use-query/side-chats/keys';
 import { ticketKeys } from '@/use-query/tickets/keys';
 import { keys } from '@/use-query/workspace/keys';
@@ -232,6 +233,22 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
         event.type === 'plugins.catalog.updated' ||
         event.type === 'plugins.storage.updated'
       ) {
+        if (
+          event.type === 'settings.plugins.updated' &&
+          event.payload?.pluginId === 'atelier.terminal' &&
+          event.payload?.enabled === false
+        ) {
+          if (typeof event.payload.projectId === 'string') {
+            notifyTerminalDispose({ projectId: event.payload.projectId });
+          } else {
+            const prefs = event.payload.preferences as
+              { byProject?: Record<string, Record<string, boolean>> } | undefined;
+            const excludeProjectIds = Object.entries(prefs?.byProject ?? {})
+              .filter(([, map]) => map?.['atelier.terminal'] === true)
+              .map(([pid]) => pid);
+            notifyTerminalDispose({ excludeProjectIds });
+          }
+        }
         schedule(pluginKeys.all, keys.bootstrap);
       }
       if (event.type === 'channel.session.changed') {

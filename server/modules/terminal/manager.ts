@@ -1,7 +1,7 @@
 /**
  * @file 管理人工终端的会话归属和生命周期。
  * @implementation 协调终端进程、票据、工作树占用及清理，报告活动进程供重启判断。
- * @updated 2026-11-30T14:20:00+08:00
+ * @updated 2026-12-17T14:00:00+08:00
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
@@ -49,6 +49,16 @@ interface Ticket {
   terminalId: string;
   origin: string;
   expiresAt: number;
+}
+
+export interface TerminalScopeFilter {
+  projectId?: string;
+  shouldAffectProject?: (projectId: string) => boolean;
+}
+
+export interface TerminalActiveSummary {
+  activeCount: number;
+  projectIds: string[];
 }
 
 export interface TerminalManagerOptions {
@@ -652,8 +662,47 @@ export class TerminalManager {
     return work;
   }
 
+  private matchesScope(entry: TerminalInstance, filter?: TerminalScopeFilter): boolean {
+    if (!filter) return true;
+    if (filter.shouldAffectProject) return filter.shouldAffectProject(entry.record.projectId);
+    if (filter.projectId) return entry.record.projectId === filter.projectId;
+    return true;
+  }
+
+  projectIdFor(sessionId: string, terminalId: string): string | undefined {
+    const entry = this.entries.get(terminalId);
+    if (!entry || entry.record.sessionId !== sessionId) return undefined;
+    return entry.record.projectId;
+  }
+
   hasActiveProcesses(): boolean {
     return [...this.entries.values()].some(({ record }) => terminalHasActiveProcess(record.state));
+  }
+
+  activeSummary(filter?: TerminalScopeFilter): TerminalActiveSummary {
+    const projectIds = new Set<string>();
+    let activeCount = 0;
+    for (const entry of this.entries.values()) {
+      if (!terminalHasActiveProcess(entry.record.state)) continue;
+      if (!this.matchesScope(entry, filter)) continue;
+      activeCount++;
+      projectIds.add(entry.record.projectId);
+    }
+    return { activeCount, projectIds: [...projectIds] };
+  }
+
+  async closeByScope(filter?: TerminalScopeFilter): Promise<{ closed: number; failed: string[] }> {
+    const entries = [...this.entries.values()].filter((entry) => this.matchesScope(entry, filter));
+    if (entries.length === 0) return { closed: 0, failed: [] };
+    const results = await Promise.allSettled(
+      entries.map((entry) => Promise.resolve().then(() => this.closeEntry(entry))),
+    );
+    const failed = results.flatMap((result, index) =>
+      result.status === 'rejected' || result.value.state !== 'closed'
+        ? [entries[index]?.record.terminalId ?? 'unknown']
+        : [],
+    );
+    return { closed: entries.length - failed.length, failed };
   }
 
   shutdown(): Promise<{ closed: number; failed: string[] }> {

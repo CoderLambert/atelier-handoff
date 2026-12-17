@@ -1,7 +1,7 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
  * @implementation 装配运行时用例及存储，协调请求、连接和关停。开发重启前检查写请求、活动终端和运行，并预留关停状态。
- * @updated 2026-12-02T08:15:00-06:00
+ * @updated 2026-12-17T14:00:00+08:00
  */
 import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
@@ -139,6 +139,23 @@ export async function createApp(options: CreateAppOptions) {
         ? 'platform-unsupported'
         : 'native-execution-disabled',
     isSessionDeleting: operations.isDeleting,
+  });
+  pluginLifecycle.registerHooks('atelier.terminal', {
+    checkDisable: ({ projectId, confirm, shouldAffectProject }) => {
+      const { activeCount } = terminals.activeSummary({ projectId, shouldAffectProject });
+      if (activeCount > 0 && !confirm) {
+        return {
+          allowed: false,
+          code: 'CONFIRMATION_REQUIRED',
+          message: `当前有 ${activeCount} 个运行中的终端会话，停用将终止这些进程并释放目录锁。`,
+          activeCount,
+        };
+      }
+      return { allowed: true };
+    },
+    onDisabled: async ({ projectId, shouldAffectProject }) => {
+      await terminals.closeByScope({ projectId, shouldAffectProject });
+    },
   });
   const { createRun, queue, queueScheduler, readQueue } = createMessageRuntime({
     store,
