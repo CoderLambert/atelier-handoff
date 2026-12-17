@@ -2,19 +2,43 @@
 
 ## 问题与范围
 
-当前 `atelier-handoff`（基线 `origin/main@08df0e7`）已经具备面板静态契约（`frontend/src/panel-sdk.ts`、`frontend/src/app/panels/registry.ts`）、一级导航注册表（`frontend/src/app/navigation-registry.ts`）、共享动作契约（`shared/actions/`）与桌面桥接协议（`shared/desktop/`、`shared/desktop-rpc/`），但工作台核心功能模块（**Git 工作区、终端 Terminal、内置浏览器 Browser、Tickets、Schedules、SideChat、Plan**）在入口组织、运行时启停与跨端资源生命周期上仍存在以下结构性问题：
+当前 `atelier-handoff`（基线 `origin/main@08df0e7`，SQLite `LATEST_SCHEMA_VERSION = 29`）已经具备面板静态契约（`frontend/src/panel-sdk.ts`、`frontend/src/app/panels/registry.ts`）、一级导航注册表（`frontend/src/app/navigation-registry.ts`）、共享动作契约（`shared/actions/`）、桌面桥接协议（`shared/desktop/`、`shared/desktop-rpc/`）以及面向 GitHub 仓库的包解析底座（`server/infra/skills/github-skill.ts`），但工作台在内置模块治理与外部定制扩展上仍存在以下核心缺口：
 
-1. **入口体系分裂**：`Chat / Tickets / Extensions / Agents / Schedules` 位于最左侧 `48px` 的 `ActivityRail`，而 `Git / Terminal / Browser` 硬编码在顶栏 `frontend/src/app/workspace/toolbar.tsx` 的 `topbar-tool-group` 中；新增或裁剪工作台能力需同时横跨顶栏、导航轨、路由白名单、面板编排（`use-workspace-panel.ts`）、快捷键与 MCP 工具注册多处硬编码。
-2. **不支持运行时动态启停与确定性资源回收**：所有内置功能均常驻开启且无法按需或按项目关闭；`useTerminalCapabilities()` 在工作区启动期无条件发起 15s 轮询请求；关闭功能时缺乏统一的路由回退、活跃 PTY 终止与 Worktree 锁释放、Electron 主进程 `WebContentsView` 真销毁、以及关联领域 MCP 工具（`browser-tools` / `ticket-tools` / `schedule-tools` / `workbench-action-tools`）的一致性联动。
-3. **缺少面向未来外部插件的契约分层**：`docs/panel-development.md` 已指出前端静态 `load()` 不能作为不受信代码的安全边界，需要在声明式清单层将「纯序列化插件元数据」与「内置 React 宿主加载器」解耦，为后续进程隔离扩展预留稳定契约。
+1. **入口体系分裂与核心文件耦合**：`Chat / Tickets / Extensions / Agents / Schedules` 位于最左侧 `48px` 的 `ActivityRail`，而 `Git / Terminal / Browser` 硬编码在顶栏 `frontend/src/app/workspace/toolbar.tsx`；每新增一个功能视图需同步翻改顶栏、左栏、4 处路由白名单、面板编排（`use-workspace-panel.ts`）、快捷键与后端 MCP 工具注册表。
+2. **不支持运行时动态启停与确定性资源回收**：内置模块无法按全局或按项目关闭；`useTerminalCapabilities()` 启动期无条件发起轮询；关闭功能时缺乏统一的路由回退、活跃 PTY 终止与 Worktree 锁释放、Electron 主进程 `WebContentsView` 真销毁，以及关联领域 MCP 工具（`browser-tools` / `ticket-tools` / `schedule-tools` / `workbench-action-tools`）的一致性门控。
+3. **缺少「客户端免改代码、支持 GitHub 链接直装」的独立插件能力**：除本仓库直接编写的核心功能外，用户与团队需要能够不修改客户端源码、不重编译安装包，直接通过 **GitHub 仓库链接**（或本地开发目录）安装带自定义 UI（如 Todo 看板、项目笔记、业务仪表盘）、持久化存储与 AI 协同工具的独立工作台插件。
 
 ### 明确职责边界：Workbench Plugin System vs. 现有 `extensions`
 
-| 维度         | 现有 `extensions`（`features/extensions` + `server/modules/extensions` + `shared/extensions/`）          | 新建 **Workbench Plugin System**（`shared/plugins/` + `frontend/src/app/plugins/` + `server/modules/plugins/`） |
-| ------------ | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **服务对象** | **Agent 运行时外部能力生态**：Skills、外部 MCP Servers、GitHub Skill Packages、Tool Bindings、Skill 继承 | **工作台应用功能模块**：Git、Terminal、Browser、Tickets、Schedules、SideChat 等内置工作台视图、面板与本机设施   |
-| **运行位置** | 由 `server/infra/skills/` 与 Claude Agent SDK 在会话执行期解析注入给模型                                 | 横跨 Frontend（`ActivityRail` / 视图 / 右侧面板 / 快捷键）、Runtime（HTTP/WS + 内置领域 MCP 门控）与 Desktop    |
-| **交集桥接** | 当工作台插件关闭时，单向门控其贡献的 **UI 动作工具（`workbench-action-tools`）与内置领域 MCP 工具组**    | 不接管用户配置的外部 MCP 协议、不接管 Skill 发现或继承模型                                                      |
+| 维度         | 现有 `extensions`（`features/extensions` + `server/modules/extensions` + `shared/extensions/`）             | 新建 **Workbench Plugin System**（`shared/plugins/` + `frontend/src/app/plugins/` + `server/modules/plugins/`）      |
+| ------------ | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| **服务对象** | **纯 Agent 提示词与协议生态**：Skills（`SKILL.md`）、用户外部 MCP Servers、Tool Bindings、Skill 继承        | **带工作台 UI 与跨端生命周期的功能插件**：内置核心模块（Git/Terminal/Browser 等）+ 外部独立安装插件（如 Todo 看板）  |
+| **运行位置** | 无自定义工作台视图，由 `server/infra/skills/` 与 Claude Agent SDK 在会话执行期注入模型                      | 横跨工作台 `ActivityRail` / 主视图 / 右侧面板 / 快捷键 + 通用 `PluginStorage` + Runtime 路由/MCP 工具 + Desktop 宿主 |
+| **交集桥接** | 外部插件安装器直接复用 `server/infra/skills/github-skill.ts` 与 `github-public-auth.ts` 的 Git 树拉取与校验 | 工作台插件启用时可向会话动态贡献受开关门控的 UI Action 与领域 MCP 工具；不接管 `SKILL.md` 发现或继承模型             |
+
+---
+
+## 两类插件模型与选型准则（`builtin` vs. `external`）
+
+本系统同时支持**内置源码插件**与**外部独立安装插件**，共享同一套 `PluginManifest` 声明模型、`ActivityRail` 入口、全局/项目级开关与通用 `PluginStorage`，按以下准则明确分工与选型：
+
+| 维度             | **类型一：内置源码插件（`tier: 'core' \| 'builtin'`，本仓库直接编写）**                                      | **类型二：外部独立插件（`tier: 'external'`，客户端免改代码 / GitHub 链接直装）**                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **典型代表**     | `Git`、`Terminal`、`Browser`、`Tickets`、`Schedules`、`SideChat`、`Plan`                                     | `Todo 看板`、项目随手记、Prompt 模板库、API 调试器、工时统计、团队内部系统看板                                                               |
+| **开发与分发**   | 在本仓 `frontend/src/features/*` 与 `server/modules/*` 直接用 TS/TSX 编写，随桌面客户端统一编译分包          | **客户端零代码改动、零重编译**：独立 GitHub 仓库（含 `atelier-plugin.json` + 预构建 `ui/` + 可选 `server/`），粘贴 GitHub URL 或本地路径即装 |
+| **UI 渲染方式**  | **宿主原生 React 直连**（`BuiltinPluginAdapter`）：零边界共享宿主 React 树、shadcn/ui、TanStack Query、Redux | **无同源特权的沙箱 Web 容器**（`<iframe sandbox="allow-scripts">` + `@atelier/plugin-sdk` Bridge）或 `json-render` 声明式卡片；技术栈不限    |
+| **系统底层权限** | 可经受控桥接操作 Electron 原生窗口视图（如 `WebContentsView` 挖洞叠加）、本机 PTY 与 `DevelopmentWorktrees`  | **严格权限沙箱**：无 `window.atelierDesktop` / `window.atelierRpc`；仅通过 `MessageChannel` 调用已授权的存储、上下文、通知与后端工具接口     |
+| **后端与 AI**    | 通过 `defineServerPlugin` 直接挂载 Runtime 路由与内置 MCP 工具                                               | 优先用零进程的**声明式 `storageTools`** 让 AI 直接读写插件看板数据；复杂逻辑经授权在独立 `UtilityProcess` Extension Host 中运行              |
+
+### 选型判断口诀（何时写在本仓库 vs. 何时做成独立外部插件）
+
+- **选择「内置源码插件（`builtin`）」——当满足任一条件时**：
+  1. 需要操控 Electron 原生视图层级（如 `WebContentsView`）或深度耦合 Runtime 核心内部状态/进程锁（如 PTY 生命周期、Git Worktree 租约、主会话流式草稿）；
+  2. 属于所有 Atelier 用户开箱必备的基础设施，且必须与主界面共享高频 React 状态或跨平台安装包验收。
+- **选择「外部独立插件（`external`）」——当满足以下特征时**：
+  1. 属于个性化定制、垂直工作流或团队自研扩展（如 **Todo 看板**、自定义仪表盘、外部 SaaS 集成），希望不改主仓代码即可独立迭代；
+  2. 希望通过一个 **GitHub 仓库链接**直接分享给其他客户端一键安装/升级，或在本机挂载独立目录热开发；
+  3. 所需能力可由「自定义 Web UI（主视图/右侧面板）+ 结构化持久化（`PluginStorage`）+ 向 AI 暴露业务 MCP 工具 + 可选隔离 Worker 脚本」完整表达。
 
 ---
 
@@ -22,136 +46,122 @@
 
 ### 1. 仓库内部规范与源码核查
 
-- `AGENTS.md`、`.claude/rules/{frontend,features,desktop,api,state,technical-decisions}.md`、`.claude/skills/atelier-electron/SKILL.md`
-- 既有 ADR：`docs/decisions/2026-11-27-right-tool-panels.md`（右侧面板 `<Activity>` 保活、1120px 停靠阈值与 450–1440px 共享宽度）、`docs/decisions/2026-12-03-unified-workbench-actions.md`（`shared/actions/` 静态聚合 + `user_version=27` 无损回滚）、`docs/decisions/2026-12-03-desktop-typed-rpc.md`、`docs/panel-development.md`
-- 现状代码盘点：`frontend/src/panel-sdk.ts`、`frontend/src/app/panels/{registry,panel-host,use-workspace-panel,workspace-right-panel,browser-panel}.ts(x)`、`frontend/src/app/workspace/{workspace,panels,toolbar,activity-rail,use-shortcuts,use-navigation,state,router}.ts(x)`、`frontend/src/features/terminal/{terminal-client,hooks/use-terminal-workspace}.ts`、`frontend/src/use-query/terminal/use-terminal-capabilities.ts`、`shared/desktop/browser.ts`、`shared/workspace/workspace-location.ts`、`server/http/{bootstrap/routes,terminal/routes,runtime-routes}.ts`、`server/infra/desktop/browser.ts`、`server/modules/terminal/manager.ts`、`server/modules/runs/mcp-tools/{workbench-action-tools,browser-tools,ticket-tools,schedule-tools}.ts`、`desktop/browser/controller.mts`、`scripts/checks/{import-boundaries,architecture}.mts`
+- `AGENTS.md`、`.claude/rules/{frontend,features,desktop,api,state,database,technical-decisions}.md`、`.claude/skills/atelier-electron/SKILL.md`
+- 既有 ADR：`docs/decisions/2026-11-27-right-tool-panels.md`、`docs/decisions/2026-12-03-unified-workbench-actions.md`、`docs/decisions/2026-12-03-desktop-typed-rpc.md`、`docs/panel-development.md`
+- 现状代码盘点：`frontend/src/app/panels/{registry,panel-host,use-workspace-panel,workspace-right-panel}.ts(x)`、`frontend/src/app/workspace/{workspace,toolbar,activity-rail,use-shortcuts,state,router}.ts(x)`、`frontend/src/features/terminal/hooks/use-terminal-workspace.ts`、`shared/desktop/browser.ts`、`shared/workspace/workspace-location.ts`、`server/db/connection.ts`（`LATEST_SCHEMA_VERSION = 29`）、`server/infra/skills/{github-skill,github-public-auth,package}.ts`、`server/infra/desktop/browser.ts`、`server/modules/terminal/manager.ts`、`server/modules/runs/mcp-tools/{workbench-action-tools,browser-tools,ticket-tools,schedule-tools}.ts`、`desktop/browser/controller.mts`、`scripts/checks/{import-boundaries,architecture}.mts`
 
 ### 2. 官方文档与成熟开源方案对照
 
-- **Visual Studio Code Extension Architecture**（`microsoft/vscode`，Extension Anatomy / Extension Host / Process Sandboxing）：
-  - 借鉴：`contributes` 声明式多挂载点模型（单插件可同时贡献主视图、右侧面板、动作与设置）、左侧 Activity Bar 统一入口、以及外部扩展基于 Electron `UtilityProcess` + `MessagePort` 的进程隔离。
-  - 取舍与克制：Phase 1–2 面向随应用编译的内置模块，**不照搬 VS Code 的 DI 服务容器与运行时 `activationEvents` 字符串事件总线**，直接用 TypeScript 静态契约 + React `lazy()` / 动态 `import()` 实现零额外开销的按需加载；同时将序列化 `PluginManifest` 与内置 React 适配器解耦，确保 Phase 3 接入外部沙箱宿主时无需推翻清单契约。
-- **Electron 官方规范与桌面沙箱实践**（`utilityProcess`、`MessagePortMain`、`WebContentsView` 生命周期）：
-  - 借鉴：明确区分 `WebContentsView` 的 `Detach`（面板收起时移出窗口层级但保活）与 `Dispose`（插件停用时在主进程中止在途操作并真正销毁 `WebContentsView` 实例，释放 Chromium 渲染进程与音视频/CDP 资源，仅保留磁盘项目 `session partition` 登录态）；服务端与 Electron 主进程之间直接复用既有的 Node 子进程 IPC（`process.send` + `#shared/desktop/browser.js`）驱动主进程资源销毁，不依赖前端窗口中转。
+- **Visual Studio Code Extension Architecture**（`microsoft/vscode`）：
+  - 借鉴：`contributes` 多挂载点声明清单、左侧 Activity Bar 统一入口、以及外部不受信插件的 `UtilityProcess` + `MessagePort` 进程隔离。
+  - 差异化优化：VS Code 把内置 Git 等模块也塞进隔离宿主导致 UI 只能画受限 TreeView 或笨重 Webview，且禁用插件常需 `Reload Window`；本方案采用**双轨适配器**——内置模块保持原生 React 零损耗直连，外部插件走免编译 GitHub 直装 + 沙箱 iframe Bridge，且两类插件均由服务端协调实现**免重载窗口的热停用与资源真销毁**。
+- **Obsidian Community Plugins & GitHub Direct Install 模型 + Electron 安全规范**：
+  - 借鉴 Obsidian 基于 GitHub 仓库直装独立插件的极简分发体验，但规避其「外部插件直接跑在主渲染进程拥有完整 Node/Electron 权限」的严重安全隐患：
+    1. 安装链路复用本仓 `github-skill.ts` 的 **40 位 Commit SHA 锁定 + 逐文件 Git Blob SHA 校验 + 路径穿越/体积预算拦截**；
+    2. 外部插件 UI 挂载于**不带 `allow-same-origin` 的 `<iframe sandbox="allow-scripts">`**（拥有不透明 `null` Origin，物理隔绝主站 Cookie、CSRF Token 与 `window.atelierDesktop`），仅通过显式 `MessageChannel` 窄接口与宿主交互。
 
 ---
 
 ## 候选对比
 
-| 维度                 | 候选方案 A：重型微内核 / 运行时 DI 容器 + 字符串事件总线                                                  | **候选方案 B（采用）：纯序列化声明清单 + 内置按需宿主适配器 + 服务端主导停用协调**                                                         |
-| -------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| **核心思路**         | 引入运行时 DI 容器与 `activationEvents` 总线，将前后端全部改造成动态插件包，推翻现有 `panel-sdk` 与路由层 | 新增 `shared/plugins/` 纯序列化清单契约、前端 `BuiltinPluginAdapter` 按需懒加载宿主与服务端 `PluginLifecycleService` 停用协调器            |
-| **架构内聚与复杂度** | 抽象层厚重，易引入运行时字符串弱类型与隐式依赖                                                            | 100% 强类型零 `any`；内置模块按职责自然内聚（同步调整机械文件行数门禁服务于真实领域边界，不做凑行数的碎片化硬拆）                          |
-| **跨端停用可靠性**   | 若依赖前端串行调 API 释放资源，页面刷新或多端连接易产生「配置已关、进程仍活」的脑裂孤儿资源               | `PATCH` 由服务端统一完成忙态校验、原子落盘、直接回收 PTY 与通过子进程 IPC 通知 Electron 主进程销毁 `WebContentsView`，前端仅做幂等 UI 清理 |
-| **迁移风险**         | 大爆炸式重写，难以逐个模块独立验收与回退                                                                  | 可按「插件内核与服务端协调器 → Terminal → Browser → Git → Tickets/Schedules/SideChat/Plan」逐模块迁移并独立验收                            |
-| **外部插件演进能力** | 微内核仍需另建进程/DOM 沙箱                                                                               | `PluginManifest` 纯数据层跨阶段复用：内置模块走 `BuiltinPluginAdapter`（React `import()`），未来外部插件走 `ExternalSandboxAdapter`        |
+| 维度                 | 候选方案 A：所有插件一刀切走跨进程 Webview + 重型 DI 微内核                                 | **候选方案 B（采用）：统一 `PluginManifest` + 内置/外部双轨宿主适配器 + 通用存储与 GitHub 直装底座**                        |
+| -------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **内置模块体验**     | Git / Terminal / Browser 被迫降级进 iframe 或跨进程序列化，破坏原生交互与 `WebContentsView` | 内置插件走 `BuiltinPluginAdapter` 原生 React `import()` 直连，零性能损耗、零心智负担                                        |
+| **外部定制开发体验** | 必须引入复杂 SDK 构建链与重型容器                                                           | 独立仓库放 `atelier-plugin.json` + 静态 `ui/` 即可通过 GitHub URL 直装；内置免迁移 `PluginStorage` 与声明式 AI 工具         |
+| **跨端停用可靠性**   | 前端串行清理在刷新或多端连接时易遗留孤儿进程                                                | 服务端 `PluginLifecycleService` 主导忙态门禁、直收 PTY、子进程 IPC 销毁 `WebContentsView` 及终止外部插件 Worker             |
+| **代码组织与门禁**   | 机械迎合文件行数上限易产生碎片化拆分                                                        | 按真实领域内聚组织代码（路由从清单自动派生、服务端 `defineServerPlugin` 一站式注册，同步放宽 `import-boundaries` 机械行数） |
 
 ---
 
 ## 结论与理由
 
-采用 **候选方案 B**，并确立以下 6 项核心架构决策：
+采用 **候选方案 B**，确立以下 7 项核心架构决策：
 
-### 1. 统一入口模型：左侧 `ActivityRail` 升级为三段式统一插件栏
+### 1. 统一入口模型：左侧 `ActivityRail` 升级为三段式插件栏 + 动态插件路由
 
-将原散落在顶栏 `toolbar.tsx` 的 Git / Terminal / Browser 按钮与左侧 `navigation-registry.ts` 合并为由 **Plugin Registry 单源派生**的三段式 `ActivityRail`（保持 `48px` 宽度与 `--ui-*` 主题变量）：
+- **三段式 `ActivityRail`（单源派生自内置 + 已安装外部插件清单，保持 `48px` 宽）**：
+  1. **核心工作区（`group: 'workspace'`，主视图）**：`Chat`（核心常驻）、`Tickets`（`atelier.tickets`）及用户安装的外部工作区看板插件（如 `Todo 看板`，支持角标与可选 `keepAlive`）。
+  2. **工作台工具（`group: 'tools'`，右侧停靠面板）**：`Git`、`Terminal`、`Browser` 及外部右侧面板插件。在非 `Chat` 主视图点击时，沿用 `Tickets → onOpenGitWorktrees` 的上下文衔接逻辑切回当前项目最近活跃会话并展开面板（无活跃会话则回 `/sessions` 且仅允许 `scope: 'workspace'` 面板打开）。
+  3. **管理视图（`group: 'manage'`，主视图）**：`Extensions`（Skills/外部 MCP）、`Agents`、`Schedules` 及外部管理类插件。
+  4. **底部固定区（`footer`）**：保持 **`Search` + `Settings`** 两项（插件管理与 GitHub 安装统一收口在 `Settings → 插件` 或 `Cmd/Ctrl+Shift+K`）。
+- **双语义高亮、溢出遮罩与条件化焦点回落**：
+  - 主视图项用 `aria-current="page"` + **`3px` 左强调条**；右侧工具项用 `aria-pressed={open}` + **胶囊底色高亮（无左竖条）**；
+  - `.activity-rail-nav` 支持竖向滚动与溢出渐变遮罩；**仅当 `document.activeElement` 位于正在收起或销毁的面板/按钮子树内时**才将焦点回落至左侧触发按钮（插件禁用按钮移除时回落 `<main>`），鼠标点击关闭不跨屏抢焦点。
+- **路由白名单从插件清单全自动派生（零路由文件修改）**：
+  - 前端 `router.tsx` 新增通用插件主视图路由 `/plugins/$pluginId`（内置模块保留 `/tickets`、`/schedules` 等固定路径映射）与右侧面板参数支持；`shared/workspace/workspace-location.ts` 与 `resolveInitialWorkspaceRoute()` 动态结合已启用插件清单校验和恢复路径，已禁用插件路由自动回退至 `/sessions/:id` 或 `/sessions`。
 
-1. **核心工作区（`group: 'workspace'`，主视图）**：`Chat`（核心不可关闭）、`Tickets`（`atelier.tickets`，支持 `keepAlive: true` 与待处理角标）。
-2. **工作台工具（`group: 'tools'`，右侧停靠面板开关）**：`Git`（`atelier.git`）、`Terminal`（`atelier.terminal`）、`Browser`（`atelier.browser`）及后续右侧面板插件。
-   - **跨视图点击语义**：当前架构下右侧面板容器挂载于会话工作区布局内。在 `Chat` 视图中点击直接展开/收起对应右侧面板；在 `Tickets` / `Schedules` 等非会话主视图点击时，复用现有 `Tickets → onOpenGitWorktrees` 相同的项目上下文衔接逻辑——自动切回当前项目最近活跃会话并展开目标面板（若当前无活跃会话，则进入 `/sessions` 且仅允许 `scope: 'workspace'` 的项目级面板如 Git 打开，会话级工具按 `when` 条件置灰提示）。
-3. **管理视图（`group: 'manage'`，主视图）**：`Extensions`（核心 Skills/外部 MCP）、`Agents`、`Schedules`（`atelier.schedules`，可开关）。
-4. **底部固定区（`footer`）**：保持现有 **`Search` + `Settings`** 两项（不增设冗余的独立 `Plugins` 图标，通过 `Settings → 插件` 或 `Cmd/Ctrl+Shift+K` 管理），减轻矮视口竖向挤压。
-5. **双语义视觉与 ARIA 隔离**：
-   - 主视图导航项使用 `aria-current="page"` + **`3px` 主题色左强调条**；
-   - 右侧面板工具项使用 `aria-pressed={open}` + **柔和胶囊底色高亮（无左侧 3px 竖条）**，`Chat` 与右侧工具同时开启时视觉层级与读屏语义互不冲突。
-6. **溢出提示与条件化焦点回落**：
-   - `.activity-rail-nav` 支持竖向滚动并在溢出时呈现上下渐变遮罩；
-   - **仅当 `document.activeElement` 位于正在收起或销毁的面板/按钮子树内时**才执行焦点回落（键盘收起面板回落到左侧对应插件按钮并 `scrollIntoView({ block: 'nearest' })`；禁用插件导致按钮移除时回落到 `mainRef.current`），鼠标常规点击右上角关闭时不跨屏强拉焦点。
-7. **顶栏瘦身与跨模块优雅降级**：Phase 2 各工具迁入 `ActivityRail` 的同一提交即移除 `toolbar.tsx` 旧按钮；面包屑 `WorkspaceSessionBranch` 与 `Tickets` 页 Worktree 跳转按钮在 `atelier.git` 关闭时自动降级为只读分支文本或隐藏跳转。
+### 2. 统一清单契约、双轨宿主适配器与低摩擦扩展底座
 
-### 2. 跨端共享清单契约、多挂载点贡献模型与正交状态
+- **纯序列化清单（`shared/plugins/`）与 `contributes` 多挂载点**：
+  - `shared/actions/` 仅以可选字符串 `pluginId?: string` 单向标注归属；`shared/plugins/` 零运行时导入（加入 `DECLARATIVE_LINE_LIMIT_EXEMPTIONS`）。
+  - 以 **`contributes: { rail?, views?, panels?, actions?, mcpToolGroups?, storageTools? }`** 取代互斥单 `surface` 字段，原生支持双表面插件（如 `atelier.schedules` 同时贡献 `/schedules` 主视图与右侧 `schedulePanel`）和无常驻图标的上下文插件（`atelier.side-chat`、`atelier.plan`）。
+  - 状态拆为正交双维度：**`availability`**（`'available' | 'degraded' | 'unavailable'`）× **`lifecycle`**（`'disabled' | 'idle' | 'active'`，含 `pendingTransition` 单飞锁与 `DisposableStore`；面板收起保活仍为 `active`）。
+- **免迁移通用插件存储（`PluginStorage`）与 `0030-workbench-plugins.sql`**：
+  - 新增纯增量 SQLite 迁移 `0030-workbench-plugins.sql`（`LATEST_SCHEMA_VERSION = 30`，不触碰任何既有表结构），建立两张基础表：
+    1. `installed_plugins`：记录已安装外部插件元数据、来源（GitHub `{ owner, repo, ref, subdir, commitSha }` 或 `localPath`）、已授予权限集、落盘目录与安装时间；
+    2. `plugin_storage (plugin_id, scope_key, item_key, value_json, updated_at, PRIMARY KEY (plugin_id, scope_key, item_key))`：`scope_key` 支持 `'global'` 或 `'project:<projectId>'`，单插件配额上限防滥用。
+  - Runtime 暴露标准 `GET / PUT / DELETE /api/plugins/:pluginId/storage`（受插件启用态与 `storage` 权限校验），写盘成功后广播 `plugins.storage.updated` SSE；内置插件直接调 `usePluginStorage(pluginId, projectId)`、外部插件调 `bridge.storage.*`、AI 工具读写同一数据源，**此后开发任何新插件（如 Todo 看板）均无需再写一行 SQL 迁移**。
+- **服务端一站式插件注册口（`defineServerPlugin`）**：
+  - 内置模块通过 `defineServerPlugin({ id, routes?, mcpTools?, canDisable?, onDisable? })` 聚合后端 HTTP 路由、MCP 工具与停用钩子，由框架层统一织入 `isPluginEnabled(manifest, prefs, projectId)` 门控；按模块真实内聚边界组织代码，并在 `scripts/checks/import-boundaries.mts` 中同步调整或放宽机械 `FILE_LINE_LIMITS`（如 `TerminalManager`、`browser/controller.mts`、`workspace.tsx`、`settings/page.tsx`）。
 
-- **纯序列化清单层（`shared/plugins/`）与单向依赖**：
-  - `shared/actions/` 保持底层叶节点，仅以可选 `pluginId?: string` 字符串标注动作归属（不反向导入 `shared/plugins/`）；`shared/plugins/` 仅含纯数据与 Zod Schema，零 UI/Node/Electron 导入。
-  - **以 `contributes` 多挂载点取代互斥单 `surface` 字段**：单个插件可按需组合声明 `contributes: { rail?: ..., views?: [...], panels?: [...], actions?: [...], mcpToolGroups?: [...] }`。例如 `atelier.schedules` 同时贡献 `/schedules` 主视图与会话右侧 `schedulePanel` 检视面板；`atelier.side-chat` 与 `atelier.plan` 不声明 `rail` 常驻图标，仅贡献上下文右侧面板与动作，自然纳入同一注册表而无伪造槽位。
-  - `preferences.ts`：定义 `pluginPreferencesSchema`（`z.looseObject`，`version: 1`、`global: Record<string, boolean>`、`byProject: Record<string, Record<string, boolean>>`）、更新请求 `pluginPreferencePatchSchema`（`{ pluginId, enabled, projectId?, confirm?: boolean }`）及纯函数 `isPluginEnabled(manifest, prefs, projectId?)`（优先级：`!toggleable` → `byProject[projectId][id]` → `global[id]` → `defaultEnabled`）。
-- **宿主适配器分层（内置 vs. 未来外部沙箱）**：
-  - `BuiltinWorkbenchPlugin`（`frontend/src/app/plugins/registry.ts`）**仅作为 `tier: 'core' | 'builtin'` 的内置宿主适配器**，将 `PluginManifest` 与 Vite 动态 `import()`（`loadView` / `loadPanel` / `loadSettings`）直接绑定，按组件首次渲染或动作触发自然懒加载，**不引入冗余的 `activationEvents` 字符串总线**。
-  - Phase 3 外部插件（`tier: 'external'`）复用同一 `PluginManifest`，由独立的 `ExternalSandboxPluginAdapter` 对接 `UtilityProcess` + 受限视图，两类宿主互不耦合。
-- **正交状态模型（消除生命周期与可用性命名混用）**：
-  - 将插件状态明确拆为两个正交维度：
-    1. **`availability`（环境可用性）**：`'available' | 'degraded' | 'unavailable'`（由平台与运行时能力快照派生）；
-    2. **`lifecycle`（运行生命周期）**：`'disabled' | 'idle' | 'active'`（含单插件 `pendingTransition` 单飞防重入与 `DisposableStore`）。
-  - **收起保活 ≠ 停用**：右侧面板收起（`<Activity>` 隐藏或 Browser `Detach`）以及项目间切换时的视图隐藏均保持在 `active` 态，不触发破坏性卸载；仅当用户在设置中将该插件（全局或当前项目）设为禁用时，才迁移至 `disabled` 并释放资源。
-- **门禁规则服务于模块内聚**：
-  - 在 `scripts/checks/architecture.mts` 与 `import-boundaries.mts` 中为 `shared/plugins/` 增加零运行时导入、无循环依赖、ID 唯一与 i18n 词条校验，并将 `^shared\/plugins\//` 加入 `DECLARATIVE_LINE_LIMIT_EXEMPTIONS`。
-  - **不因机械行数上限强拆内聚模块**：对于 `server/modules/terminal/manager.ts`（现状 677/680 行）、`desktop/browser/controller.mts`（现状 659/700 行）、`workspace.tsx`（780/780 行）与 `settings/page.tsx`（390/390 行），优先按真实职责边界提取插件编排逻辑，同时按实际内聚需要在 `import-boundaries.mts` 中合理调整或放宽 `FILE_LINE_LIMITS`，避免为凑行数制造碎片文件。
+### 3. 外部独立插件架构与 GitHub 链接直装机制
 
-### 3. 能力探测保真、内置 MCP 全面联动与桌面通道对齐
+- **外部插件包规范（`atelier-plugin.json`）**：
+  - 独立 GitHub 仓库（或子目录）包含：`atelier-plugin.json`（`id`、`name`、`version`、`apiVersion: 1`、`contributes`、`permissions: ('storage' | 'mcp-tools' | 'backend-worker' | 'network')[]`）、`ui/`（静态入口 `index.html` + 资源，或零构建 `catalog.json` GenUI 声明）以及可选 `server/index.mjs`。
+- **GitHub URL 直装、本地热开发与供应链安全校验**：
+  - **支持来源**：支持公开/已授权 GitHub 链接（`https://github.com/<owner>/<repo>`、`.../tree/<ref>/<subdir>`，复用 `server/infra/skills/github-skill.ts` 的分支路径消歧与 `github-public-auth.ts` 鉴权）以及本机开发目录导入（`local:<absPath>`，方便插件作者免推送实时调试）。
+  - **两阶段预览与授权安装（Preview → Confirm）**：
+    1. `POST /api/plugins/external/preview`：拉取远端 Git Tree，解析 `atelier-plugin.json`，锁定 **40 位 Commit SHA** 与全部文件 Git Blob SHA，校验文件数/总大小上限并拒绝符号链接、路径穿越与大小写冲突，向前端返回插件清单与**权限申请列表**；
+    2. 用户确认来源、Commit SHA 与请求权限后调用 `POST /api/plugins/external/install`：逐文件校验 Blob 哈希并原子写入 `$ATELIER_DATA_DIR/plugins/<pluginId>/<commitSha>/`（文件权限 `0o600` 只读资源，不执行 `npm install` postinstall 任意脚本），写入 `installed_plugins` 并广播 `plugins.catalog.updated` SSE —— **免重启客户端，左侧栏与路由即时挂载生效**。
+  - **升级、回滚与卸载**：支持一键检查源仓库指定 `ref` 的新 Commit（若新版申请了新增权限，必须重新弹窗确认才可切换版本目录；旧版本目录在切换成功后清理）；卸载时支持选择「保留插件数据」或「连同 `plugin_storage` 一并清除」。
+- **外部插件 UI 沙箱与 `@atelier/plugin-sdk` 桥接**：
+  - 外部 Web UI 通过受控只读静态路由加载进 `<iframe sandbox="allow-scripts">`（**严禁赋予 `allow-same-origin`**，确保 iframe 处于隔离的不透明 Origin，无法读取宿主 Cookie、CSRF Token、`localStorage` 或 `window.atelierDesktop`），并施加默认禁止外联的 CSP（仅当声明并获批 `network` 白名单域名时放行 `connect-src`）。
+  - 宿主通过 `window.postMessage` 移交专用 `MessagePort` 建立类型化通道：自动注入工作台当前 `--ui-*` 主题 CSS 变量、语言与 `{ projectId, sessionId }` 上下文，转发 `bridge.storage.*`、`bridge.toast` 及受控会话导航请求。
+- **外部插件与 AI 协同的两档模式**：
+  - **零进程声明式 `storageTools`（默认推荐）**：像 **Todo 看板** 这类插件只需在 `atelier-plugin.json` 声明 `storageTools`（定义集合名、Zod/JSON Schema 字段与操作类型 `list | get | upsert | delete`），Runtime 自动将其编译为当前会话的受控 MCP 工具读写 `plugin_storage` 并触发 SSE 刷新看板 UI，零额外进程开销；
+  - **隔离后端 Worker（按需高阶）**：声明并获批 `backend-worker` 权限的插件，在插件激活或工具调用时由 `utilityProcess.fork()` 启动受限 Extension Host，经唯一 `MessagePortMain` 执行自定义 MCP 工具与 RPC，插件停用/卸载或超时即刻 `kill()` 回收。
 
-- **终端能力快照首屏内联 + 运行时代次按需探测**：
-  - 在 `GET /api/bootstrap` 中内联完整的初始 `terminalCapabilities`（含 `supported`、`reason`、`runtimeId`、`shellName`、`protocolVersion`、`limits`），使 `atelier.terminal` 未激活或已禁用时**零启动期额外请求**。
-  - **保留 `GET /api/terminals/capabilities`**：仅当 `atelier.terminal` 处于 `active` 态（或 SSE 断线重连后）才启用 `useTerminalCapabilities` 刷新，确保前端 `useTerminalWorkspace` 与 `notifyTerminalRuntime(runtimeId)` 感知 Sidecar Runtime 重启代次的能力完全不退化。
-- **LLM 工具全链路门控（覆盖 `ui.action` + 领域 MCP 工具组）**：
-  - 除 `server/modules/runs/mcp-tools/workbench-action-tools.ts` 按 `action.pluginId` 门控外，同步接入三大领域 MCP 注册器：
-    - `atelier.browser` → 门控 `registerBrowserTools`（`browser-tools.ts` 全部 `browser_*` 工具），杜绝浏览器面板已禁用销毁但 Agent 在主进程后台静默拉起无 UI 可接管的 `WebContentsView`；
-    - `atelier.tickets` → 门控 `registerTicketTools`（`list_tickets` / `create_ticket`），防止向已关闭的工单看板静默拆单；
-    - `atelier.schedules` → 门控 `registerScheduleTools`（`create_scheduled_task` 等调度变更/查询工具），防止在管理界面关闭期间由 AI 新增不可见的后台定时任务。
-  - **注册期裁剪 + 执行期复检与 Prompt Cache 权衡**：新建 Run 时按 `isPluginEnabled(manifest, prefs, host.projectId)` 在注册期裁剪工具（保证单次 Run 内工具集恒定）；工具执行期再次复检 `isPluginEnabled`，若在途运行期间用户关闭了插件，确定性返回插件已禁用提示或拦截调用。注：在同一会话两轮 Run 之间手动开关插件会改变下一轮工具列表并导致该会话历史前缀 Prompt Cache 一次性失效，属于用户显式配置变更可接受的低频代价。
-- **快捷键与快捷入口统一过滤**：
-  - `frontend/src/app/workspace/use-shortcuts.ts` 与 `frontend/src/app/quick-actions/registry.ts` 统一按动作关联的 `pluginId` 实时过滤已禁用插件（含当前项目 `byProject` 禁用态），自动释放按键绑定并隐藏快捷面板项。
-- **桌面通信沿用既有单通道 + Phase 3 沙箱预留**：
-  - 原生浏览器销毁不另起 `shared/desktop-rpc/` 双通道，而是直接扩展既有 `#shared/desktop/browser.js` 协议（前端命令通道 `desktopBrowserCommandSchema` 与 Runtime↔Desktop 子进程通道 `desktopBrowserDisposeSchema`）。
-  - Phase 3 外部插件预留双轨沙箱：后端逻辑跑在 `utilityProcess.fork()` + 每插件独立 `MessagePortMain`，UI 跑在 `session.fromPartition('plugin:<id>')`（`sandbox: true`、`contextIsolation: true`）或 `json-render` 声明式目录中，严禁暴露 `window.atelierDesktop` / `window.atelierRpc`。
+### 4. 能力探测保真与 LLM 工具/快捷键全链路门控
 
-### 4. 服务端主导的原子停用协调、多端幂等同步与路由兜底
+- **终端能力首屏内联 + 激活态按需刷新**：`GET /api/bootstrap` 内联完整初始 `terminalCapabilities`（含 `runtimeId`、`shellName`、`limits`）以消除未打开终端时的启动期请求；保留 `GET /api/terminals/capabilities` 仅在 `atelier.terminal` 处于 `active` 态（或 SSE 重连）时按需检测 `runtimeId` 重启。
+- **LLM 工具全覆盖门控**：将注册期按项目裁剪 + 执行期复检统一覆盖至：① `workbench-action-tools.ts`（`ui.action`）、② 内置领域工具（`registerBrowserTools`、`registerTicketTools`、`registerScheduleTools`）、③ 外部插件贡献的 `storageTools` 与 Worker MCP 工具。在会话两轮 Run 之间切换插件开关会导致下一轮工具列表变更及该会话历史前缀 Prompt Cache 一次性失效，属于用户显式配置变更可接受的低频代价。
+- **快捷键与快捷面板实时过滤**：`use-shortcuts.ts` 与 `quick-actions/registry.ts` 统一按 `pluginId` 与当前项目启用态动态绑定/过滤。
 
-为彻底消除「前端先 `PATCH` 落盘再串行调清理 API」导致的脑裂、页面刷新遗留孤儿进程及多客户端（Desktop + Web 标签页）SSE 并发重入风暴，**所有跨进程资源回收统一由服务端 `PluginLifecycleService` 在 `PATCH /api/settings/plugins` 内主导协调**：
+### 5. 服务端主导的原子停用协调与多端幂等同步
 
-1. **前置校验与二次确认协议（服务端兜底）**：
-   - 前端关闭前可先查活跃资源摘要弹出确认框，并在请求中携带 `confirm: true`；服务端同样做权威校验（未确认且存在待终止活跃 PTY 时返回 `409 CONFIRMATION_REQUIRED` 及摘要计数），确保任何入口均不会静默误杀资源。
-2. **原子持久化与即时门禁生效**：
-   - 复用 SQLite `settings` 表（保持 `user_version=27`）写入键 `workbench-plugins-v1`；写入后服务端内存快照与 `isPluginEnabled` 立即生效，瞬间阻断并发 `POST /api/sessions/:id/terminals` 与在途 MCP 工具调用，并通过 `store.events` 广播 `settings.plugins.updated` SSE 事件。
-3. **各领域确定性停用语义**：
-   - **`atelier.terminal`（服务端直收 PTY + 前端按项目断连 WS）**：
-     - `TerminalManager` 新增 `activeSummary(projectId?)`（透出 `GET /api/terminals/active-summary?projectId=`）与 `closeByScope(projectId?)`。
-     - `PATCH` 落盘后由**服务端直接调用** `terminalManager.closeByScope(projectId?)`（全局禁用传空，按项目禁用仅传该 `projectId`，绝不误杀其他项目终端），走既有 `SIGHUP → 2s SIGTERM → 3s SIGKILL` 并在退出后释放 Worktree 锁——即使前端窗口中途关闭，服务端也会完整收口。
-     - 所有在线渲染进程收到响应或 `settings.plugins.updated` SSE 后，仅幂等执行本地 `disposeTerminalClients({ projectId })` 与路由回退，绝不重复发起服务端关闭请求。
-   - **`atelier.browser`（Runtime→Desktop 子进程直推真 `Dispose`）**：
-     - 收起面板（`Detach`）保持 `bridge.layout(projectId, null)` 内存保活；
-     - **禁用插件（`Dispose`）**：服务端 `PATCH` 后直接通过 `server/infra/desktop/browser.ts` 的 Node 子进程 IPC 向 Electron 主进程发送 `desktop-browser-dispose`（携带可选 `projectId`）。`desktop/browser/controller.mts` 收到后：中止作用域内所有在途 `tab.operation`（`abort()`）、取消或解绑活跃下载、销毁对应 `WebContentsView` 实例以彻底释放 Chromium 渲染进程/音频/CDP，**仅保留磁盘 `session partition` 登录态**（支持从外部 Web 页关闭时桌面端同样可靠释放）；Web 预览端收到 SSE 后卸载组件并停止轮询。
-   - **`atelier.git`（注入忙态守卫，不耦合通用设置层）**：
-     - `PluginLifecycleService` 通过注入的 `canDisablePlugin('atelier.git', projectId?)` 钩子检查是否存在活跃 `CommitAnalysisSessions` 或提交锁（前端同步检查本窗口 `gitBusy` 与未提交草稿提示）；命中忙态则拒绝 `PATCH` 并提示稍后重试。关闭后仅停用 Git UI 与轮询，保留底层 `DevelopmentWorktrees` 供 Agent 会话正常使用。
-   - **`atelier.schedules`（双表面收口 + 后台任务边界透明化）**：
-     - 关闭插件时**同时收起 `/schedules` 主视图与会话右侧 `schedulePanel` 检视面板**，并禁用 AI 调度变更 MCP 工具；**不静默中止用户已启用的后台定时任务**（若存在活跃任务，关闭前明确提示「仍有 N 个后台定时任务将继续按计划运行，关闭插件仅隐藏管理界面并暂停 AI 新建调度」）。
-4. **设置页路由与启动位置恢复兜底**：
-   - 新增 `/settings/plugins`（同步更新 `SettingsSection`、`router.tsx`、`workspace/state.ts` 与 `shared/workspace/workspace-location.ts`）；Phase 1 开放全局开关（Schema 原生支持 `byProject`），Phase 2 末期开放项目级覆盖入口。
-   - `resolveInitialWorkspaceRoute()` 恢复 `workspace-location-v1` 时按 `isPluginEnabled` 校验目标路径：已禁用右侧面板路由退回 `/sessions/:id`，已禁用主视图路由退回 `/sessions`。
+插件偏好存于 SQLite `settings` 表键 `workbench-plugins-v1`（`global` + `byProject`），所有停用/卸载资源回收统一由服务端 `PluginLifecycleService` 在 `PATCH /api/settings/plugins`（及 `DELETE /api/plugins/external/:id`）内主导协调：
 
-### 5. 分阶段迁移路线图
+1. **权威前置校验**：服务端校验二次确认标志（存在待终止活跃 PTY 且 `confirm !== true` 时返回 `409 CONFIRMATION_REQUIRED`）与注入的忙态守卫（如 `atelier.git` 检查活跃 `CommitAnalysisSessions` / 提交锁），命中则拒绝变更。
+2. **原子落盘与即时门禁**：落盘后立即更新服务端启用态快照（瞬间阻断并发创建终端、插件存储写入与在途 MCP 调用），并广播 `settings.plugins.updated` SSE。
+3. **跨端确定性回收**：
+   - **`atelier.terminal`**：服务端直调 `terminalManager.closeByScope(projectId?)` 走 6s 优雅信号退避并释放 Worktree 锁；各在线前端收到 SSE 仅幂等执行本地 `disposeTerminalClients({ projectId })`。
+   - **`atelier.browser`**：收起面板保持 `Detach` 保活；禁用插件时由服务端通过 `server/infra/desktop/browser.ts` 子进程 IPC 向 Electron 主进程发送 `desktop-browser-dispose(projectId?)`（沿用 `#shared/desktop/browser.js` 单通道），主进程中止在途 `tab.operation`、清理活跃下载并真销毁 `WebContentsView`，仅保留磁盘 `session partition` 登录态。
+   - **`atelier.schedules`**：同时收起 `/schedules` 主视图与右侧 `schedulePanel` 并门控 AI 调度变更工具；不静默中止已有后台定时任务（关闭前明确提示活跃任务数）。
+   - **外部插件（`tier: 'external'`）**：若运行了 `UtilityProcess` Worker 则由服务端立即终止进程并关闭 `MessagePortMain`；前端收到 SSE 后卸载对应沙箱 iframe / 面板并回退路由。
 
-- **Phase 1（插件契约 + 服务端协调器 + 左侧三段式插件栏 + 设置页开关）**：
-  - 建立 `shared/plugins/`（`contributes` 多挂载点清单、`preferences.ts`、`shared/actions` 单向 `pluginId` 标注）及 `architecture.mts` / `import-boundaries.mts` 规则更新（含按模块内聚调整 `FILE_LINE_LIMITS` 与声明式豁免）；
-  - 落地服务端 `PluginLifecycleService`、SQLite KV `workbench-plugins-v1`、`GET/PATCH /api/settings/plugins`、`settings.plugins.updated` SSE、`bootstrap` 内联完整 `terminalCapabilities` 与 `pluginPreferences`；
-  - 落地前端 `frontend/src/app/plugins/`（`availability × lifecycle` 正交状态、`BuiltinWorkbenchPlugin` 懒加载适配器、快捷键/快捷入口过滤）；
-  - 升级 `ActivityRail` 支持 `workspace / tools / manage` 三组与双语义高亮，上线 `/settings/plugins` 双语管理页，并按新职责边界自然收敛 `workspace.tsx` 与 `settings/page.tsx`。
-- **Phase 2（内置模块逐个迁入，迁完即删旧硬编码）**：
-  - **2.1 `atelier.terminal`**：落地 `TerminalManager.activeSummary/closeByScope(projectId?)`、服务端停用直收 PTY、创建期门禁、按需激活 `useTerminalCapabilities` 与前端 `disposeTerminalClients({ projectId })`，移除 `toolbar.tsx` 旧终端按钮；
-  - **2.2 `atelier.browser`**：在 `#shared/desktop/browser.js`、`server/infra/desktop/browser.ts` 与 `desktop/browser/controller.mts` 落地主进程真 `Dispose`（含在途 `operation` 中止），接入 `registerBrowserTools` + `workbench-action-tools` 双层门控，移除 `toolbar.tsx` 旧浏览器按钮；
-  - **2.3 `atelier.git`**：从 `use-workspace-panel.ts` 解耦，接入忙态守卫钩子与面包屑/工单分支标签只读降级，移除 `toolbar.tsx` 旧 Git 按钮；
-  - **2.4 `atelier.tickets` / `atelier.schedules` / `atelier.side-chat` / `atelier.plan`**：全部迁入插件清单（含 `schedules` 主视图 + `schedulePanel` 双表面联动、`registerTicketTools` / `registerScheduleTools` 门控），清理 `navigation-registry.ts` 旧硬编码，并在项目设置开放 `byProject` 覆盖 UI。
-- **Phase 3（可选后续）**：沉淀 `docs/plugin-development.md` 与 `ExternalSandboxPluginAdapter`（`UtilityProcess` + `MessagePortMain` + 受限视图沙箱）。
+### 6. 分阶段迁移路线图
+
+- **Phase 1（统一插件契约 + 通用存储迁移 + 服务端协调器 + 三段式左栏 + 设置页）**：
+  - 落地 `shared/plugins/`（`contributes` 多挂载点清单、`preferences.ts`、`externalPluginManifestSchema`）、`0030-workbench-plugins.sql`（`installed_plugins` + `plugin_storage`）及 `import-boundaries.mts` / `architecture.mts` 规则更新；
+  - 落地服务端 `PluginLifecycleService`、`defineServerPlugin`、`PluginStorage` HTTP/SSE 接口、`GET/PATCH /api/settings/plugins` 与 `bootstrap` 快照扩展；
+  - 落地前端 `frontend/src/app/plugins/`、动态插件路由派生、快捷键过滤、三段式 `ActivityRail` 与 `/settings/plugins` 管理页。
+- **Phase 2（内置工作台模块全量迁入并清退硬编码）**：
+  - 依次迁入 `2.1 atelier.terminal` → `2.2 atelier.browser` → `2.3 atelier.git` → `2.4 atelier.tickets / atelier.schedules / atelier.side-chat / atelier.plan`（迁完即删 `toolbar.tsx` 与 `navigation-registry.ts` 旧硬编码，接入全部领域 MCP 门控，并在项目设置开放 `byProject` 覆盖 UI）。
+- **Phase 3（外部独立插件宿主、GitHub 链接直装与官方 Todo 看板样板验收）**：
+  - 复用 `github-skill.ts` 底座落地外部插件 `preview / install / update / uninstall` 与 `local:<path>` 本地开发挂载；
+  - 落地无 `allow-same-origin` 的沙箱 iframe 容器、`@atelier/plugin-sdk`（主题/上下文/`PluginStorage` Bridge）、零进程声明式 `storageTools` MCP 映射及按需 `UtilityProcess` Worker 宿主；
+  - 编写一个完整的独立仓库样板插件 **`todo-kanban`（Todo 看板：左侧栏入口 + 拖拽看板 UI + 项目级 `PluginStorage` + AI `todo_*` MCP 工具协同）** 完成免改客户端代码的 GitHub 链接一键安装端到端验收，并沉淀 `docs/plugin-development.md`。
 
 ---
 
 ## 评审修订记录
 
-- **2026-12-16（初版对抗评审修订）**：区分 Browser `Detach` 与 `Dispose`；改为增量 `PATCH` + SSE 广播；明确 `schedules` 不静默停后台任务；精简生命周期三态与 `ActivityRail` 双语义高亮。
-- **2026-12-17（`agy-review` 独立红队 + 源码交叉核查修订）**：
-  1. **补齐领域 MCP 工具门控**：从仅拦截 `workbench-action-tools` 扩展至 `registerBrowserTools`、`registerTicketTools`、`registerScheduleTools`，封堵插件关闭后 Agent 在后台静默创建无 UI `WebContentsView`、工单或定时任务的漏洞，并说明跨轮次 Prompt Cache 权衡。
-  2. **改为服务端主导停用协调（消除脑裂与多端 SSE 风暴）**：`PATCH /api/settings/plugins` 由服务端 `PluginLifecycleService` 统一执行忙态门禁、直接调用 `TerminalManager.closeByScope(projectId?)` 并经既有 Node 子进程 IPC（`#shared/desktop/browser.js`）通知 Electron 主进程中止在途操作并销毁 `WebContentsView`；前端收到响应或 SSE 仅做本地幂等清理（`disposeTerminalClients({ projectId })` + UI 回退），并对齐现有浏览器协议而非另起 `desktop-rpc` 双通道。
-  3. **保留终端运行时代次探测**：`GET /api/bootstrap` 内联完整初始 `TerminalCapabilities`（消除未激活期请求），同时保留 `GET /api/terminals/capabilities` 在终端插件激活态按需检测 `runtimeId` 重启。
-  4. **升级 `contributes` 多挂载点与正交状态，去伪微内核化**：用 `contributes` 替代互斥单 `surface` 以覆盖 `atelier.schedules`（主视图 + `schedulePanel` 双表面）；将状态拆为 `availability × lifecycle` 两正交维度；移除内置插件冗余的 `activationEvents` 字符串总线并明确 `BuiltinWorkbenchPlugin` 与未来外部沙箱适配器的分层；明确按模块职责内聚调整 `import-boundaries.mts` 的 `FILE_LINE_LIMITS`，不为凑行数做碎片化硬拆；收紧焦点回落触发条件。
+- **2026-12-16（初版对抗评审修订）**：区分 Browser `Detach` 与 `Dispose`；改为增量 `PATCH` + SSE；明确 `schedules` 后台边界与 `ActivityRail` 双语义高亮。
+- **2026-12-17（`agy-review` 独立红队 + 源码交叉核查修订）**：补齐 `browser/ticket/schedule` 领域 MCP 门控；改为服务端主导停用协调（子进程 IPC 直驱 `browser.dispose` 与服务端直收 PTY）；保留激活态终端 `runtimeId` 探测；采用 `contributes` 多挂载点与 `availability × lifecycle` 正交状态，去伪微内核化并放宽机械文件行数限制。
+- **2026-12-17（双轨定制与 GitHub 直装扩展修订）**：
+  1. 明确 **`builtin`（本仓直接编写）与 `external`（客户端免改代码独立安装）双轨模型及选型准则**。
+  2. 补齐三大低摩擦扩展底座：路由从插件清单全自动派生、增量迁移 `0030-workbench-plugins.sql` 提供免迁移通用 `PluginStorage`（含 SSE 同步）与 `installed_plugins` 表、以及服务端 `defineServerPlugin` 一站式注册口。
+  3. 落地基于 `github-skill.ts` 底座（40 位 Commit SHA + Blob 哈希锁定 + 权限确认）的 **GitHub 链接直装与本地目录挂载架构**、无 `allow-same-origin` 的沙箱 iframe + `@atelier/plugin-sdk` Bridge、以及让外部看板零进程接入 AI 的声明式 `storageTools`，并将独立 `todo-kanban` 样板插件纳入 Phase 3 端到端验收。
 
 ---
 
@@ -161,12 +171,12 @@
 
 1. **静态与架构门禁**：每个 Phase 提交前运行 `npm run format:check`、`npm run check`、`npm run check:headers -- --base <基线提交>`。
 2. **单元与契约测试**：
-   - `shared/plugins/`：覆盖 `isPluginEnabled` 优先级裁决、`contributes` 清单完整性与 `pluginPreferencesSchema` / `pluginPreferencePatchSchema` 校验；
-   - 后端测试：覆盖 `PluginLifecycleService` 并发增量 `PATCH`、未确认活跃 PTY 时的 `409 CONFIRMATION_REQUIRED`、服务端直调 `closeByScope(projectId?)` 与 Worktree 锁释放、子进程 `desktop-browser-dispose` 消息下发、以及 `browser-tools` / `ticket-tools` / `schedule-tools` / `workbench-action-tools` 的注册期裁剪与执行期拦截；
-   - 前端测试：覆盖 `availability × lifecycle` 状态推导与单飞防重入、`disposeTerminalClients({ projectId })` 局部清理、`schedulePanel` 联动关闭、`resolveInitialWorkspaceRoute` 禁用路由回退、快捷键与快捷入口同步过滤、条件化焦点回落。
-3. **构建与真实桌面验收**：运行 `npm test`、`npm run build`、`npm run desktop:build`；在隔离数据根的真实 Electron 窗口中核对 `ActivityRail` 三段式布局与双语义高亮、Browser 禁用后在途操作中止与 `WebContentsView` 真销毁（重开免重登）、Terminal 按项目/全局安全终止 PTY、以及禁用插件后 Agent 无法后台唤起对应领域工具。
+   - `shared/plugins/`：覆盖内置与外部 `PluginManifest` 校验、`isPluginEnabled` 优先级裁决、动态插件路由匹配与禁用回退；
+   - 后端测试：覆盖 `0030-workbench-plugins.sql` 迁移与 `PluginStorage` 配额/按项目隔离、GitHub 插件链接解析/Commit SHA 与 Blob 哈希校验/路径穿越拦截/权限变更重授权、`PluginLifecycleService` 服务端直收 PTY 与 `desktop-browser-dispose`、以及内置领域工具 + 外部 `storageTools` 的注册期裁剪与执行期拦截；
+   - 前端测试：覆盖 `availability × lifecycle` 正交状态、沙箱 iframe `MessageChannel` 主题与存储桥接（验证无同源特权逃逸）、`disposeTerminalClients({ projectId })`、`schedulePanel` 联动关闭及快捷键过滤。
+3. **构建与真实桌面端到端验收**：运行 `npm test`、`npm run build`、`npm run desktop:build`；在隔离数据根的真实 Electron 窗口中验收内置插件动态启停资源真释放，以及**在不修改客户端代码的前提下通过 GitHub 仓库链接一键安装、使用（UI + AI 读写 Todo 看板）、升级与卸载外部 `todo-kanban` 插件**。
 
 ### 回退条件与策略
 
-- 本方案不修改 SQLite schema 版本（保持 `user_version=27`），所有插件开关均存储在 `settings` 表的独立键 `workbench-plugins-v1` 中。
-- 任意 Phase 如遇阻断或验收异常，直接回退对应特性提交即可无损恢复至 `origin/main@08df0e7`；旧版应用自动忽略未知 KV 键，现有项目、会话、工单、定时任务与浏览器 Profile 数据零影响。
+- `0030-workbench-plugins.sql` 仅新增独立表 `installed_plugins` 与 `plugin_storage`，外部插件静态文件隔离存放在 `$ATELIER_DATA_DIR/plugins/` 下，插件开关存于 `settings` 表键 `workbench-plugins-v1`，完全不改动 `0001..0029` 既有业务表结构。
+- Phase 1–2 如遇阻断可按提交独立回退；外部单个插件异常可通过设置页一键禁用或卸载并即时终止其沙箱 iframe / Worker，不影响主工作台、现有项目、会话、工单与浏览器 Profile 数据。
