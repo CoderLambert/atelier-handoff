@@ -1,0 +1,800 @@
+/**
+ * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace）。
+ * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库与 secret-redaction 脱敏注册，保持 server/modules/plugins 零跨模块环依赖。
+ * @updated 2026-12-17T04:10:00-08:00
+ */
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
+import { constants, watch as fsWatch, type FSWatcher } from 'node:fs';
+import {
+  chmod,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  unlink,
+} from 'node:fs/promises';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { AppError, isErrnoException } from '#shared/errors.js';
+import { pluginIdSchema } from '#shared/plugins/index.js';
+import type { Project } from '#shared/types.js';
+import { isSensitiveProjectParts, resolveProjectPath } from '#server/infra/attachments/files.js';
+import { openReadOnly, renameWithRetry } from '#server/infra/platform/fs-safe.js';
+import { canonicalPathAsync, isPathInside } from '#server/infra/platform/path.js';
+import { registerSecretSource } from '#server/infra/tools/secret-redaction.js';
+import {
+  LocalGit,
+  readGitHistory,
+  readGitStatus,
+  type DevelopmentWorktrees,
+} from '#server/modules/git/index.js';
+import {
+  createHostServiceContainer,
+  type HostServiceContainer,
+  type PluginFsDirEntry,
+  type PluginFsStatResult,
+  type PluginFsWatchEvent,
+  type PluginFsWatchHandle,
+  type PluginHostCredentialsPort,
+  type PluginHostFsPort,
+  type PluginHostGitPort,
+  type PluginHostWorkspacePort,
+  type PluginLifecycleService,
+  type PluginResourceScope,
+  type PluginWorkspaceEvent,
+} from '#server/modules/plugins/index.js';
+
+export const MAX_PLUGIN_FS_READ_BYTES = 2 * 1024 * 1024;
+export const MAX_PLUGIN_WATCHERS_PER_PLUGIN = 16;
+export const PLUGIN_MASTER_KEY_ENV = 'ATELIER_PLUGIN_MASTER_KEY';
+const SECRET_KEY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/u;
+const MASTER_KEY_64_HEX = /^[a-f0-9]{64}$/iu;
+
+export interface PluginHostProjectLookup {
+  getProject(projectId: string): Project | undefined;
+}
+
+export interface PluginHostFsAuditEntry {
+  pluginId: string;
+  projectId: string;
+  operation: 'writeFile' | 'mkdir' | 'rename' | 'unlink';
+  path: string;
+  bytesWritten?: number;
+}
+
+function matchesResourceScope(projectId: string, scope?: PluginResourceScope): boolean {
+  if (!scope) return true;
+  if (scope.projectId) return projectId === scope.projectId;
+  if (scope.shouldAffectProject) return scope.shouldAffectProject(projectId);
+  return true;
+}
+
+async function resolveProjectRoot(
+  projects: PluginHostProjectLookup,
+  projectId: string,
+): Promise<{ project: Project; root: string }> {
+  const project = projects.getProject(projectId);
+  if (!project) {
+    throw new AppError('PROJECT_NOT_FOUND', `未找到项目「${projectId}」。`, 404);
+  }
+  const root = await realpath(project.path).catch(() => {
+    throw new AppError('PROJECT_UNAVAILABLE', '绑定项目目录不存在或不可访问。', 409);
+  });
+  return { project, root };
+}
+
+function assertNonRootPath(root: string, targetPath: string): string {
+  const rel = relative(root, targetPath);
+  if (!rel) {
+    throw new AppError('PATH_DENIED', '禁止对项目根目录执行此操作。', 403);
+  }
+  return rel;
+}
+
+function assertNotTopLevelClaudeDir(relPath: string): void {
+  const parts = relPath.split(sep).filter(Boolean);
+  if (parts.length === 1 && parts[0]?.toLowerCase() === '.claude') {
+    throw new AppError('PATH_DENIED', '禁止重命名或替换 .claude 敏感配置目录。', 403);
+  }
+}
+
+async function atomicWriteNoFollow(targetPath: string, payload: Buffer): Promise<void> {
+  const dir = dirname(targetPath);
+  const tmpPath = join(dir, `.atelier-plugin-tmp-${process.pid}-${randomUUID()}`);
+  const flags =
+    constants.O_CREAT |
+    constants.O_EXCL |
+    constants.O_WRONLY |
+    (typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0);
+  const handle = await open(tmpPath, flags, 0o600);
+  try {
+    await handle.writeFile(payload);
+    await handle.close();
+    await chmod(tmpPath, 0o600).catch(() => undefined);
+    await renameWithRetry(tmpPath, targetPath);
+  } catch (error) {
+    await handle.close().catch(() => undefined);
+    await unlink(tmpPath).catch(() => undefined);
+    throw error;
+  }
+}
+
+export function createPluginHostFsAdapter(options: {
+  projects: PluginHostProjectLookup;
+  dataDir: string;
+  onAudit?: (entry: PluginHostFsAuditEntry) => void;
+}): PluginHostFsPort {
+  const { projects, dataDir, onAudit } = options;
+  const resolvedDataDir = resolve(dataDir);
+  const watchersByPlugin = new Map<string, Set<{ projectId: string; watcher: FSWatcher }>>();
+
+  async function assertNotInDataDir(targetPath: string): Promise<void> {
+    const [canonicalDataDir, canonicalTarget] = await Promise.all([
+      canonicalPathAsync(dataDir),
+      canonicalPathAsync(targetPath),
+    ]);
+    if (
+      isPathInside(resolvedDataDir, targetPath) ||
+      isPathInside(canonicalDataDir, targetPath) ||
+      isPathInside(resolvedDataDir, canonicalTarget) ||
+      isPathInside(canonicalDataDir, canonicalTarget)
+    ) {
+      throw new AppError('PATH_DENIED', '禁止插件写入应用内部数据目录。', 403);
+    }
+  }
+
+  return {
+    async readFile(projectId: string, relativePath: string): Promise<string> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const target = await resolveProjectPath(root, relativePath);
+      const handle = await openReadOnly(target);
+      try {
+        const info = await handle.stat();
+        if (!info.isFile()) {
+          throw new AppError('INVALID_INPUT', '请选择普通文件。', 400);
+        }
+        if (info.size > MAX_PLUGIN_FS_READ_BYTES) {
+          throw new AppError(
+            'FILE_TOO_LARGE',
+            `文件大小超过插件单次读取上限（${MAX_PLUGIN_FS_READ_BYTES} 字节）。`,
+            413,
+          );
+        }
+        const bytes = await handle.readFile();
+        return bytes.toString('utf8');
+      } finally {
+        await handle.close();
+      }
+    },
+
+    async readdir(projectId: string, relativePath = ''): Promise<PluginFsDirEntry[]> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const target = await resolveProjectPath(root, relativePath, { directory: true });
+      const baseRel = relative(root, target);
+      const baseParts = baseRel ? baseRel.split(sep).filter(Boolean) : [];
+      const entries = await readdir(target, { withFileTypes: true });
+      const results: PluginFsDirEntry[] = [];
+      for (const entry of entries) {
+        if (entry.isSymbolicLink()) continue;
+        if (
+          isSensitiveProjectParts([...baseParts, entry.name], { directory: entry.isDirectory() })
+        ) {
+          continue;
+        }
+        if (!entry.isFile() && !entry.isDirectory()) continue;
+        results.push({
+          name: entry.name,
+          isFile: entry.isFile(),
+          isDirectory: entry.isDirectory(),
+        });
+      }
+      return results.sort((a, b) => a.name.localeCompare(b.name));
+    },
+
+    async stat(projectId: string, relativePath: string): Promise<PluginFsStatResult> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const target = await resolveProjectPath(root, relativePath, { anyType: true });
+      const info = await lstat(target);
+      return {
+        isFile: info.isFile(),
+        isDirectory: info.isDirectory(),
+        size: info.size,
+        mtimeMs: info.mtimeMs,
+      };
+    },
+
+    async watch(
+      pluginId: string,
+      projectId: string,
+      relativePath: string,
+      onEvent: (event: PluginFsWatchEvent) => void,
+    ): Promise<PluginFsWatchHandle> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const target = await resolveProjectPath(root, relativePath, { anyType: true });
+      const targetInfo = await lstat(target);
+      const targetIsFile = targetInfo.isFile();
+
+      let bucket = watchersByPlugin.get(pluginId);
+      if (!bucket) {
+        bucket = new Set();
+        watchersByPlugin.set(pluginId, bucket);
+      }
+      if (bucket.size >= MAX_PLUGIN_WATCHERS_PER_PLUGIN) {
+        throw new AppError(
+          'PLUGIN_WATCHER_LIMIT',
+          `插件「${pluginId}」已达到文件监听句柄上限（${MAX_PLUGIN_WATCHERS_PER_PLUGIN}）。`,
+          429,
+        );
+      }
+
+      const watcher = fsWatch(target, { persistent: false }, (eventType, filename) => {
+        const name = typeof filename === 'string' ? filename : '';
+        const changedAbs = targetIsFile ? target : name ? resolve(target, name) : target;
+        const rel = relative(root, changedAbs);
+        if (!isPathInside(root, changedAbs)) return;
+        const parts = rel.split(sep).filter(Boolean);
+        if (isSensitiveProjectParts(parts)) return;
+        onEvent({
+          eventType: eventType === 'rename' ? 'rename' : 'change',
+          path: parts.join('/'),
+        });
+      });
+
+      const entry = { projectId, watcher };
+      bucket.add(entry);
+
+      let closed = false;
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        watcher.close();
+        bucket?.delete(entry);
+        if (bucket && bucket.size === 0 && watchersByPlugin.get(pluginId) === bucket) {
+          watchersByPlugin.delete(pluginId);
+        }
+      };
+
+      watcher.on('error', () => {
+        cleanup();
+      });
+
+      return { close: cleanup };
+    },
+
+    async writeFile(
+      pluginId: string,
+      projectId: string,
+      relativePath: string,
+      content: string,
+    ): Promise<{ bytesWritten: number }> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const target = await resolveProjectPath(root, relativePath, { create: true });
+      await assertNotInDataDir(target);
+      const parentRel = relative(root, dirname(target));
+      if (parentRel) {
+        await resolveProjectPath(root, parentRel, { directory: true });
+      }
+      const bytes = Buffer.from(content, 'utf8');
+      if (bytes.length > MAX_PLUGIN_FS_READ_BYTES) {
+        throw new AppError(
+          'FILE_TOO_LARGE',
+          `写入内容超过单文件大小上限（${MAX_PLUGIN_FS_READ_BYTES} 字节）。`,
+          413,
+        );
+      }
+      await atomicWriteNoFollow(target, bytes);
+      onAudit?.({
+        pluginId,
+        projectId,
+        operation: 'writeFile',
+        path: relative(root, target),
+        bytesWritten: bytes.length,
+      });
+      return { bytesWritten: bytes.length };
+    },
+
+    async mkdir(pluginId: string, projectId: string, relativePath: string): Promise<void> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const target = await resolveProjectPath(root, relativePath, {
+        directory: true,
+        create: true,
+      });
+      const rel = assertNonRootPath(root, target);
+      await assertNotInDataDir(target);
+      await mkdir(target, { recursive: true });
+      onAudit?.({
+        pluginId,
+        projectId,
+        operation: 'mkdir',
+        path: rel,
+      });
+    },
+
+    async rename(
+      pluginId: string,
+      projectId: string,
+      fromPath: string,
+      toPath: string,
+    ): Promise<void> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const source = await resolveProjectPath(root, fromPath, { anyType: true });
+      const target = await resolveProjectPath(root, toPath, { anyType: true, create: true });
+      const sourceRel = assertNonRootPath(root, source);
+      const targetRel = assertNonRootPath(root, target);
+      assertNotTopLevelClaudeDir(sourceRel);
+      assertNotTopLevelClaudeDir(targetRel);
+      const targetParentRel = relative(root, dirname(target));
+      if (targetParentRel) {
+        await resolveProjectPath(root, targetParentRel, { directory: true });
+      }
+      await assertNotInDataDir(source);
+      await assertNotInDataDir(target);
+      await renameWithRetry(source, target);
+      onAudit?.({
+        pluginId,
+        projectId,
+        operation: 'rename',
+        path: `${sourceRel} -> ${targetRel}`,
+      });
+    },
+
+    async unlink(pluginId: string, projectId: string, relativePath: string): Promise<void> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const target = await resolveProjectPath(root, relativePath);
+      await assertNotInDataDir(target);
+      await unlink(target);
+      onAudit?.({
+        pluginId,
+        projectId,
+        operation: 'unlink',
+        path: relative(root, target),
+      });
+    },
+
+    closeWatchersForPlugin(pluginId: string, scope?: PluginResourceScope): void {
+      const bucket = watchersByPlugin.get(pluginId);
+      if (!bucket) return;
+      for (const entry of [...bucket]) {
+        if (!matchesResourceScope(entry.projectId, scope)) continue;
+        entry.watcher.close();
+        bucket.delete(entry);
+      }
+      if (bucket.size === 0) watchersByPlugin.delete(pluginId);
+    },
+
+    closeAllWatchers(): void {
+      for (const bucket of watchersByPlugin.values()) {
+        for (const entry of bucket) {
+          entry.watcher.close();
+        }
+        bucket.clear();
+      }
+      watchersByPlugin.clear();
+    },
+  };
+}
+
+export function createPluginHostGitAdapter(options: {
+  projects: PluginHostProjectLookup;
+  worktrees: Pick<DevelopmentWorktrees, 'activeWriteSummary' | 'writeCheckout'>;
+}): PluginHostGitPort {
+  const { projects, worktrees } = options;
+
+  return {
+    async status(projectId: string) {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const git = await LocalGit.open(root);
+      const [status, branch] = await Promise.all([
+        readGitStatus(git),
+        git.text(['branch', '--show-current'], { allowExit: [1] }).then((v) => v.trim()),
+      ]);
+      return {
+        branch,
+        files: status.files.map((file) => ({
+          path: file.path,
+          indexStatus: file.index,
+          workingTreeStatus: file.worktree,
+        })),
+      };
+    },
+
+    async diff(projectId: string, relativePath?: string) {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const git = await LocalGit.open(root);
+      if (relativePath) {
+        const target = await resolveProjectPath(root, relativePath, { anyType: true });
+        const rel = relative(root, target);
+        return git.text(['diff', '--', rel]);
+      }
+      return git.text(['diff']);
+    },
+
+    async log(projectId: string, limit = 20) {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const git = await LocalGit.open(root);
+      const head = await git.oid('HEAD');
+      if (!head) return [];
+      const bounded = Math.min(Math.max(Math.trunc(limit), 1), 100);
+      const collected: { oid: string; summary: string; author: string; authoredAt: string }[] = [];
+      let offset: number | null = 0;
+      while (offset !== null && collected.length < bounded) {
+        const history = await readGitHistory(git, head, offset);
+        for (const commit of history.items) {
+          collected.push({
+            oid: commit.oid,
+            summary: commit.subject,
+            author: commit.author,
+            authoredAt: commit.date,
+          });
+          if (collected.length >= bounded) break;
+        }
+        offset = history.nextOffset;
+      }
+      return collected;
+    },
+
+    async stage(pluginId: string, projectId: string, paths: readonly string[]) {
+      if (paths.length === 0) {
+        throw new AppError('INVALID_INPUT', '请至少提供一个要暂存的文件路径。', 400);
+      }
+      const { project, root } = await resolveProjectRoot(projects, projectId);
+      const safeRelPaths: string[] = [];
+      for (const path of paths) {
+        const target = await resolveProjectPath(root, path, { anyType: true, create: true });
+        safeRelPaths.push(assertNonRootPath(root, target));
+      }
+      await worktrees.writeCheckout(
+        project,
+        project.id,
+        async (git) => {
+          await git.run(['add', '--', ...safeRelPaths]);
+        },
+        pluginId,
+      );
+    },
+
+    async commit(pluginId: string, projectId: string, message: string) {
+      const trimmed = message.trim();
+      if (!trimmed) {
+        throw new AppError('INVALID_INPUT', '提交说明不能为空。', 400);
+      }
+      const { project } = await resolveProjectRoot(projects, projectId);
+      return worktrees.writeCheckout(
+        project,
+        project.id,
+        async (git) => {
+          await git.run(['commit', '-m', trimmed]);
+          const oid = (await git.text(['rev-parse', 'HEAD'])).trim();
+          return { oid };
+        },
+        pluginId,
+      );
+    },
+
+    activeWriteCount(pluginId, scope) {
+      return worktrees.activeWriteSummary({
+        ...scope,
+        ownerPluginId: pluginId,
+      }).activeCount;
+    },
+  };
+}
+
+export function createPluginHostCredentialsAdapter(options: {
+  dataDir: string;
+  masterKey?: Buffer;
+  env?: NodeJS.ProcessEnv;
+}): PluginHostCredentialsPort & { dispose(): void; keySource: 'desktop-memory' | 'web-file' } {
+  const secretsDir = join(options.dataDir, 'plugin-secrets');
+  const webKeyFile = join(options.dataDir, '.plugin-master.key');
+  const envRef = options.env ?? process.env;
+
+  let cachedMasterKey: Buffer | undefined = options.masterKey;
+  let keySource: 'desktop-memory' | 'web-file' = options.masterKey ? 'desktop-memory' : 'web-file';
+  if (!cachedMasterKey && Object.hasOwn(envRef, PLUGIN_MASTER_KEY_ENV)) {
+    const rawHex = envRef[PLUGIN_MASTER_KEY_ENV] ?? '';
+    delete envRef[PLUGIN_MASTER_KEY_ENV];
+    if (!MASTER_KEY_64_HEX.test(rawHex)) {
+      throw new AppError(
+        'PLUGIN_CREDENTIAL_CONFIG_INVALID',
+        `${PLUGIN_MASTER_KEY_ENV} 必须为 64 位十六进制密钥。`,
+        500,
+      );
+    }
+    cachedMasterKey = Buffer.from(rawHex, 'hex');
+    keySource = 'desktop-memory';
+  }
+
+  let masterKeyPromise: Promise<Buffer> | undefined;
+  const pluginLocks = new Map<string, Promise<unknown>>();
+
+  function withPluginLock<T>(pluginId: string, work: () => Promise<T>): Promise<T> {
+    const previous = pluginLocks.get(pluginId) ?? Promise.resolve();
+    const run = previous.catch(() => undefined).then(work);
+    const tracked = run
+      .catch(() => undefined)
+      .finally(() => {
+        if (pluginLocks.get(pluginId) === tracked) {
+          pluginLocks.delete(pluginId);
+        }
+      });
+    pluginLocks.set(pluginId, tracked);
+    return run;
+  }
+
+  // Track active secret values per plugin for mandatory log/output redaction.
+  const redactionValuesByPlugin = new Map<string, Map<string, string>>();
+  const unregisterRedaction = registerSecretSource(() => {
+    const values: string[] = [];
+    for (const entries of redactionValuesByPlugin.values()) {
+      for (const value of entries.values()) {
+        if (value.length >= 4) values.push(value);
+      }
+    }
+    return values;
+  });
+
+  function assertSafePluginId(pluginId: string): string {
+    const parsed = pluginIdSchema.safeParse(pluginId);
+    if (!parsed.success) {
+      throw new AppError('INVALID_INPUT', `非法插件标识：${pluginId}`, 400);
+    }
+    return parsed.data;
+  }
+
+  function assertSafeSecretKey(key: string): string {
+    if (!SECRET_KEY_PATTERN.test(key)) {
+      throw new AppError('INVALID_INPUT', `非法凭据键名：${key}`, 400);
+    }
+    return key;
+  }
+
+  async function resolveMasterKey(): Promise<Buffer> {
+    if (cachedMasterKey) return cachedMasterKey;
+    if (!masterKeyPromise) {
+      masterKeyPromise = (async () => {
+        await mkdir(options.dataDir, { recursive: true, mode: 0o700 });
+        try {
+          const existing = (await readFile(webKeyFile, 'utf8')).trim();
+          if (!MASTER_KEY_64_HEX.test(existing)) {
+            throw new AppError(
+              'PLUGIN_CREDENTIAL_CONFIG_INVALID',
+              '本地插件主密钥文件已损坏，拒绝覆盖以免破坏已有凭据。',
+              500,
+            );
+          }
+          cachedMasterKey = Buffer.from(existing, 'hex');
+          return cachedMasterKey;
+        } catch (error) {
+          if (!isErrnoException(error) || error.code !== 'ENOENT') throw error;
+        }
+        const generated = randomBytes(32);
+        await atomicWriteNoFollow(webKeyFile, Buffer.from(generated.toString('hex'), 'utf8'));
+        await chmod(webKeyFile, 0o600).catch(() => undefined);
+        cachedMasterKey = generated;
+        return cachedMasterKey;
+      })().finally(() => {
+        masterKeyPromise = undefined;
+      });
+    }
+    return masterKeyPromise;
+  }
+
+  function secretFilePath(pluginId: string): string {
+    return join(secretsDir, `${assertSafePluginId(pluginId)}.enc`);
+  }
+
+  async function readStoreMap(pluginId: string): Promise<Record<string, string>> {
+    const filePath = secretFilePath(pluginId);
+    let raw: Buffer;
+    try {
+      raw = await readFile(filePath);
+    } catch (error) {
+      if (isErrnoException(error) && error.code === 'ENOENT') return {};
+      throw error;
+    }
+    if (raw.length < 28) {
+      throw new AppError('PLUGIN_CREDENTIAL_CORRUPT', '插件凭据文件已损坏。', 500);
+    }
+    const key = await resolveMasterKey();
+    const iv = raw.subarray(0, 12);
+    const authTag = raw.subarray(12, 28);
+    const ciphertext = raw.subarray(28);
+    let parsed: Record<string, string>;
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAuthTag(authTag);
+      const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString(
+        'utf8',
+      );
+      parsed = JSON.parse(plaintext) as Record<string, string>;
+    } catch {
+      throw new AppError('PLUGIN_CREDENTIAL_CORRUPT', '插件凭据文件已损坏或主密钥不匹配。', 500);
+    }
+    const cache = new Map<string, string>(Object.entries(parsed));
+    redactionValuesByPlugin.set(pluginId, cache);
+    return parsed;
+  }
+
+  async function writeStoreMap(pluginId: string, map: Record<string, string>): Promise<void> {
+    const filePath = secretFilePath(pluginId);
+    await mkdir(secretsDir, { recursive: true, mode: 0o700 });
+    await chmod(secretsDir, 0o700).catch(() => undefined);
+    const key = await resolveMasterKey();
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    const ciphertext = Buffer.concat([cipher.update(JSON.stringify(map), 'utf8'), cipher.final()]);
+    const authTag = cipher.getAuthTag();
+    const payload = Buffer.concat([iv, authTag, ciphertext]);
+    await atomicWriteNoFollow(filePath, payload);
+    await chmod(filePath, 0o600).catch(() => undefined);
+    redactionValuesByPlugin.set(pluginId, new Map(Object.entries(map)));
+  }
+
+  return {
+    keySource,
+    async get(pluginId: string, key: string): Promise<string | null> {
+      const safeId = assertSafePluginId(pluginId);
+      const safeKey = assertSafeSecretKey(key);
+      return withPluginLock(safeId, async () => {
+        const map = await readStoreMap(safeId);
+        return Object.hasOwn(map, safeKey) ? (map[safeKey] ?? null) : null;
+      });
+    },
+
+    async set(pluginId: string, key: string, value: string): Promise<void> {
+      const safeId = assertSafePluginId(pluginId);
+      const safeKey = assertSafeSecretKey(key);
+      return withPluginLock(safeId, async () => {
+        const map = await readStoreMap(safeId);
+        map[safeKey] = value;
+        await writeStoreMap(safeId, map);
+      });
+    },
+
+    async delete(pluginId: string, key: string): Promise<boolean> {
+      const safeId = assertSafePluginId(pluginId);
+      const safeKey = assertSafeSecretKey(key);
+      return withPluginLock(safeId, async () => {
+        const map = await readStoreMap(safeId);
+        if (!Object.hasOwn(map, safeKey)) return false;
+        delete map[safeKey];
+        await writeStoreMap(safeId, map);
+        return true;
+      });
+    },
+
+    async listKeys(pluginId: string): Promise<string[]> {
+      const safeId = assertSafePluginId(pluginId);
+      return withPluginLock(safeId, async () => {
+        const map = await readStoreMap(safeId);
+        return Object.keys(map).sort();
+      });
+    },
+
+    async clearPlugin(pluginId: string): Promise<void> {
+      const safeId = assertSafePluginId(pluginId);
+      return withPluginLock(safeId, async () => {
+        redactionValuesByPlugin.delete(safeId);
+        await rm(secretFilePath(safeId), { force: true }).catch(() => undefined);
+      });
+    },
+
+    dispose() {
+      unregisterRedaction();
+      redactionValuesByPlugin.clear();
+    },
+  };
+}
+
+export function createPluginHostWorkspaceAdapter(options: {
+  projects: PluginHostProjectLookup;
+}): PluginHostWorkspacePort & { emit(event: PluginWorkspaceEvent): void } {
+  const listenersByProject = new Map<
+    string,
+    Set<{ pluginId: string; listener: (event: PluginWorkspaceEvent) => void }>
+  >();
+
+  return {
+    async getActiveProject(projectId: string) {
+      const project = options.projects.getProject(projectId);
+      if (!project) return null;
+      return { id: project.id, name: project.name };
+    },
+
+    onEvent(pluginId: string, projectId: string, listener: (event: PluginWorkspaceEvent) => void) {
+      let bucket = listenersByProject.get(projectId);
+      if (!bucket) {
+        bucket = new Set();
+        listenersByProject.set(projectId, bucket);
+      }
+      const entry = { pluginId, listener };
+      bucket.add(entry);
+      let removed = false;
+      return () => {
+        if (removed) return;
+        removed = true;
+        bucket?.delete(entry);
+        if (bucket && bucket.size === 0 && listenersByProject.get(projectId) === bucket) {
+          listenersByProject.delete(projectId);
+        }
+      };
+    },
+
+    clearListenersForPlugin(pluginId: string, scope?: PluginResourceScope) {
+      for (const [projectId, bucket] of [...listenersByProject.entries()]) {
+        if (!matchesResourceScope(projectId, scope)) continue;
+        for (const entry of [...bucket]) {
+          if (entry.pluginId === pluginId) {
+            bucket.delete(entry);
+          }
+        }
+        if (bucket.size === 0) listenersByProject.delete(projectId);
+      }
+    },
+
+    clearAllListeners() {
+      for (const bucket of listenersByProject.values()) {
+        bucket.clear();
+      }
+      listenersByProject.clear();
+    },
+
+    emit(event: PluginWorkspaceEvent) {
+      const bucket = listenersByProject.get(event.projectId);
+      if (!bucket) return;
+      for (const entry of [...bucket]) {
+        entry.listener(event);
+      }
+    },
+  };
+}
+
+export interface PluginHostServicesRuntime {
+  readonly container: HostServiceContainer;
+  readonly credentials: ReturnType<typeof createPluginHostCredentialsAdapter>;
+  readonly workspace: ReturnType<typeof createPluginHostWorkspaceAdapter>;
+  dispose(): void;
+}
+
+export function createPluginHostServicesRuntime(options: {
+  dataDir: string;
+  lifecycle: PluginLifecycleService;
+  projects: PluginHostProjectLookup;
+  worktrees: Pick<DevelopmentWorktrees, 'activeWriteSummary' | 'writeCheckout'>;
+  masterKey?: Buffer;
+  onFsAudit?: (entry: PluginHostFsAuditEntry) => void;
+}): PluginHostServicesRuntime {
+  const fs = createPluginHostFsAdapter({
+    projects: options.projects,
+    dataDir: options.dataDir,
+    onAudit: options.onFsAudit,
+  });
+  const git = createPluginHostGitAdapter({
+    projects: options.projects,
+    worktrees: options.worktrees,
+  });
+  const credentials = createPluginHostCredentialsAdapter({
+    dataDir: options.dataDir,
+    masterKey: options.masterKey,
+  });
+  const workspace = createPluginHostWorkspaceAdapter({
+    projects: options.projects,
+  });
+  const container = createHostServiceContainer({
+    lifecycle: options.lifecycle,
+    bindings: { fs, git, credentials, workspace },
+  });
+
+  return {
+    container,
+    credentials,
+    workspace,
+    dispose() {
+      container.disposeAll();
+      credentials.dispose();
+    },
+  };
+}

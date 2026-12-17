@@ -147,6 +147,34 @@ export const plugins = {
     'Run backend worker in an isolated process',
   ],
   'permission.network': ['访问声明的外部网络域名', 'Connect to declared external network domains'],
+  'permission.workspaceFsRead': [
+    '读取并监听绑定项目的工作区文件（受信宿主）',
+    'Read and watch bound project workspace files (trusted host)',
+  ],
+  'permission.workspaceFsWrite': [
+    '修改、新建或删除绑定项目的工作区文件（受信宿主）',
+    'Write, create, or delete bound project workspace files (trusted host)',
+  ],
+  'permission.gitRead': [
+    '读取绑定项目的 Git 状态、差异与提交历史（受信宿主）',
+    'Read Git status, diffs, and history for the bound project (trusted host)',
+  ],
+  'permission.gitWrite': [
+    '执行绑定项目的 Git 暂存与提交操作（受信宿主）',
+    'Stage and commit Git changes for the bound project (trusted host)',
+  ],
+  'permission.credentials': [
+    '读写按插件分域隔离的加密凭据库（受信宿主）',
+    'Read and write plugin-scoped encrypted credentials (trusted host)',
+  ],
+  'permission.workspaceEvents': [
+    '订阅当前项目与会话的非敏感工作区事件（受信宿主）',
+    'Subscribe to non-sensitive project and session workspace events (trusted host)',
+  ],
+  'permission.terminal': [
+    '创建并控制编程式 PTY 终端进程（受信宿主）',
+    'Create and control programmatic PTY terminal processes (trusted host)',
+  ],
   'builtin.chat.title': ['对话工作区', 'Chat workspace'],
   'builtin.chat.description': [
     '主会话流式对话、推理审批、文件附件与多模型切换核心视图。',

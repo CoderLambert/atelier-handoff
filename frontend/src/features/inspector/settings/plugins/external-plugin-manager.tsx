@@ -29,15 +29,19 @@ import { useInstallExternalPlugin } from '@/use-query/plugins/use-install-extern
 import { usePreviewExternalPlugin } from '@/use-query/plugins/use-preview-external-plugin';
 import { useUninstallExternalPlugin } from '@/use-query/plugins/use-uninstall-external-plugin';
 
-const PERMISSION_LABEL_KEY: Record<
-  ExternalPluginPermission,
-  'permission.storage' | 'permission.mcpTools' | 'permission.backendWorker' | 'permission.network'
-> = {
+const PERMISSION_LABEL_KEY = {
   storage: 'permission.storage',
   'mcp-tools': 'permission.mcpTools',
   'backend-worker': 'permission.backendWorker',
   network: 'permission.network',
-};
+  'workspace-fs:read': 'permission.workspaceFsRead',
+  'workspace-fs:write': 'permission.workspaceFsWrite',
+  'git:read': 'permission.gitRead',
+  'git:write': 'permission.gitWrite',
+  credentials: 'permission.credentials',
+  'workspace-events': 'permission.workspaceEvents',
+  terminal: 'permission.terminal',
+} as const satisfies Record<ExternalPluginPermission, string>;
 
 function formatExternalPluginError(error: unknown, fallback: string): string {
   if (error instanceof ApiError && error.message.trim()) {

@@ -35,11 +35,11 @@ function withTempStore(fn: (store: Store) => Promise<void> | void) {
 }
 
 test(
-  'Store initializes at LATEST_SCHEMA_VERSION=30 with plugin lifecycle defaults',
+  'Store initializes at LATEST_SCHEMA_VERSION=31 with plugin lifecycle defaults',
   withTempStore((store) => {
     const version = store.db.prepare('PRAGMA user_version').get()?.user_version;
-    assert.equal(version, 30);
-    assert.equal(LATEST_SCHEMA_VERSION, 30);
+    assert.equal(version, LATEST_SCHEMA_VERSION);
+    assert.equal(LATEST_SCHEMA_VERSION, 31);
 
     const lifecycle = createPluginLifecycleService({
       repo: store.plugins,

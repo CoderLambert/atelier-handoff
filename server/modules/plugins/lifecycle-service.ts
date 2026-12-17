@@ -1,7 +1,7 @@
 /**
  * @file 实现服务端主导的工作台插件生命周期与偏好协调器（PluginLifecycleService）。
- * @implementation 统一编排核心模块锁定校验、停用前置确认/忙态守卫、SQLite 原子增量 PATCH、SSE 广播及跨进程资源回收回调。
- * @updated 2026-12-17T15:10:00+08:00
+ * @implementation 统一编排核心模块锁定校验、Tier 2 受信宿主总开关与运行态熔断、停用前置确认/忙态守卫、SQLite 原子增量 PATCH、SSE 广播及跨进程资源回收回调。
+ * @updated 2026-12-17T03:55:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -12,13 +12,17 @@ import {
   toRuntimePluginManifest,
   type PluginManifest,
   type PluginPreferencePatch,
+  type PluginTrustPolicyPatch,
 } from '#shared/plugins/index.js';
 import type {
   PluginLifecycleHooks,
+  PluginLifecycleRepositoryPort,
   PluginLifecycleService,
   PluginPreferenceUpdateResult,
-  PluginLifecycleRepositoryPort,
+  PluginTrustPolicyUpdateResult,
 } from './types.js';
+
+const DIGEST_64_HEX = /^[a-f0-9]{64}$/u;
 
 export interface CreatePluginLifecycleOptions {
   repo: PluginLifecycleRepositoryPort;
@@ -31,6 +35,7 @@ export function createPluginLifecycleService(
 ): PluginLifecycleService {
   const { repo, transaction, emitEvent } = options;
   const hooksByPlugin = new Map<string, Set<PluginLifecycleHooks>>();
+  const killSwitchHandlers = new Set<() => Promise<void> | void>();
   const inflightByPlugin = new Map<string, Promise<unknown>>();
 
   function allManifests(): PluginManifest[] {
@@ -45,7 +50,20 @@ export function createPluginLifecycleService(
   function isEnabled(pluginId: string, projectId?: string | null): boolean {
     const manifest = findManifest(pluginId);
     if (!manifest) return false;
-    return isPluginEnabled(manifest, repo.readPreferences(), projectId);
+    const prefs = repo.readPreferences();
+    if (manifest.trustLevel === 'trusted-host') {
+      if (!prefs.allowTrustedHostPlugins) return false;
+      const installed = repo.getInstalled(pluginId);
+      if (
+        !installed ||
+        installed.trustLevel !== 'trusted-host' ||
+        !DIGEST_64_HEX.test(installed.packageDigest) ||
+        installed.trustedApprovedDigest !== installed.packageDigest
+      ) {
+        return false;
+      }
+    }
+    return isPluginEnabled(manifest, prefs, projectId);
   }
 
   function registerHooks(pluginId: string, hooks: PluginLifecycleHooks): () => void {
@@ -55,11 +73,21 @@ export function createPluginLifecycleService(
       hooksByPlugin.set(pluginId, bucket);
     }
     bucket.add(hooks);
+    let disposed = false;
     return () => {
+      if (disposed) return;
+      disposed = true;
       bucket?.delete(hooks);
-      if (bucket && bucket.size === 0) {
+      if (bucket && bucket.size === 0 && hooksByPlugin.get(pluginId) === bucket) {
         hooksByPlugin.delete(pluginId);
       }
+    };
+  }
+
+  function registerTrustedHostKillSwitch(handler: () => Promise<void> | void): () => void {
+    killSwitchHandlers.add(handler);
+    return () => {
+      killSwitchHandlers.delete(handler);
     };
   }
 
@@ -72,6 +100,31 @@ export function createPluginLifecycleService(
     } finally {
       if (inflightByPlugin.get(pluginId) === next) {
         inflightByPlugin.delete(pluginId);
+      }
+    }
+  }
+
+  async function assertCanDisable(
+    pluginId: string,
+    opts: { projectId?: string; confirm?: boolean } = {},
+  ): Promise<void> {
+    const registeredHooks = [...(hooksByPlugin.get(pluginId) ?? [])];
+    const nextPreferences = repo.readPreferences();
+    const shouldAffectProject = (targetProjectId: string) =>
+      opts.projectId ? targetProjectId === opts.projectId : true;
+    for (const hook of registeredHooks) {
+      if (!hook.checkDisable) continue;
+      const decision = await hook.checkDisable({
+        projectId: opts.projectId,
+        confirm: opts.confirm,
+        nextPreferences,
+        shouldAffectProject,
+      });
+      if (!decision.allowed) {
+        throw new AppError(decision.code, decision.message, 409, false, {
+          pluginId,
+          ...(decision.activeCount !== undefined ? { activeCount: decision.activeCount } : {}),
+        });
       }
     }
   }
@@ -89,12 +142,33 @@ export function createPluginLifecycleService(
       }
 
       const beforePrefs = repo.readPreferences();
+      if (manifest.trustLevel === 'trusted-host' && patch.enabled === true) {
+        if (!beforePrefs.allowTrustedHostPlugins) {
+          throw new AppError(
+            'PLUGIN_TRUST_REQUIRED',
+            '请先在设置中开启「允许受信宿主扩展（Trusted Host）」总开关，再启用该插件。',
+            403,
+          );
+        }
+        const installedRecord =
+          repo.getInstalledRecord?.(patch.pluginId) ?? repo.getInstalled(patch.pluginId);
+        if (
+          !installedRecord ||
+          !DIGEST_64_HEX.test(installedRecord.packageDigest) ||
+          installedRecord.trustedApprovedDigest !== installedRecord.packageDigest
+        ) {
+          throw new AppError(
+            'PLUGIN_TRUST_REQUIRED',
+            `插件「${patch.pluginId}」未完成受信宿主摘要审批，请重新安装或确认授权后再启用。`,
+            403,
+          );
+        }
+      }
+
       const wasEnabled = isPluginEnabled(manifest, beforePrefs, patch.projectId);
       const previewPrefs = applyPluginPreferencePatch(beforePrefs, patch);
       const willBeEnabled = isPluginEnabled(manifest, previewPrefs, patch.projectId);
 
-      // For global disable, check if any project or global scope transitions to disabled;
-      // for project-scoped update, check if that project transitions from enabled -> disabled.
       const isDisabling = patch.projectId
         ? wasEnabled && !willBeEnabled
         : patch.enabled === false &&
@@ -181,13 +255,68 @@ export function createPluginLifecycleService(
     const registeredHooks = [...(hooksByPlugin.get(pluginId) ?? [])];
     const nextPreferences = repo.readPreferences();
     for (const hook of registeredHooks) {
-      await hook.onDisabled?.({
-        projectId,
-        nextPreferences,
-        shouldAffectProject: (targetProjectId) =>
-          projectId ? targetProjectId === projectId : true,
-      });
+      try {
+        await hook.onDisabled?.({
+          projectId,
+          nextPreferences,
+          shouldAffectProject: (targetProjectId) =>
+            projectId ? targetProjectId === projectId : true,
+        });
+      } catch {
+        // Isolate per-hook errors so remaining cleanup hooks on the same plugin still run.
+      }
     }
+  }
+
+  async function updateTrustPolicy(
+    patch: PluginTrustPolicyPatch,
+  ): Promise<PluginTrustPolicyUpdateResult> {
+    return withPluginLock('__trusted_host_policy__', async () => {
+      const before = repo.readPreferences();
+      const turningOff = Boolean(before.allowTrustedHostPlugins && !patch.allowTrustedHostPlugins);
+      const trustedPlugins = repo
+        .listInstalled()
+        .filter((item) => item.trustLevel === 'trusted-host')
+        .map((item) => item.id);
+
+      const saved = transaction(() => {
+        const latest = repo.readPreferences();
+        const persisted = repo.savePreferences({
+          ...latest,
+          allowTrustedHostPlugins: patch.allowTrustedHostPlugins,
+        });
+        emitEvent(`plugin-trust-${randomUUID()}`, '', 'settings.plugins.updated', {
+          allowTrustedHostPlugins: persisted.allowTrustedHostPlugins,
+          killSwitchTriggered: turningOff,
+          preferences: persisted,
+        });
+        return persisted;
+      });
+
+      if (turningOff) {
+        for (const pluginId of trustedPlugins) {
+          try {
+            await notifyPluginDisabled(pluginId);
+          } catch {
+            // Isolate per-plugin hook errors so remaining plugins and kill-switch handlers still run.
+          }
+        }
+        for (const handler of [...killSwitchHandlers]) {
+          try {
+            await handler();
+          } catch {
+            // Isolate kill-switch handler errors so every cleanup callback runs.
+          }
+        }
+      }
+
+      return {
+        preferences: saved,
+        allowTrustedHostPlugins: saved.allowTrustedHostPlugins === true,
+        killSwitchTriggered: turningOff,
+        disabledTrustedPlugins: turningOff ? trustedPlugins : [],
+      };
+    });
   }
 
   return {
@@ -199,7 +328,10 @@ export function createPluginLifecycleService(
     findManifest,
     isEnabled,
     registerHooks,
+    registerTrustedHostKillSwitch,
+    assertCanDisable,
     notifyPluginDisabled,
     updatePreference,
+    updateTrustPolicy,
   };
 }

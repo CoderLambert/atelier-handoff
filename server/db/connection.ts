@@ -58,13 +58,14 @@ import { applyScheduleTelegramChat } from './migrations/apply-schedule-telegram-
 import { applyGitWorktreeDirectoryName } from './migrations/apply-git-worktree-directory-name.js';
 import { applyProjectTickets } from './migrations/apply-project-tickets.js';
 import { applyWorkbenchPlugins } from './migrations/apply-workbench-plugins.js';
+import { applyTrustedHostPlugins } from './migrations/apply-trusted-host-plugins.js';
 import { ticketsRepository } from './repositories/tickets.js';
 import { pluginsRepository } from './repositories/plugins.js';
 
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 30;
+export const LATEST_SCHEMA_VERSION = 31;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -154,6 +155,24 @@ export function openWorkbenchDatabase(path: string) {
       version: 30,
       apply: () => {
         applyWorkbenchPlugins(native.exec.bind(native));
+      },
+    },
+    {
+      version: 31,
+      apply: () => {
+        const execute = native.exec.bind(native);
+        const cols = native.pragma('table_info(installed_plugins)') as Array<{ name?: string }>;
+        const existing = new Set(cols.map((c) => c.name));
+        if (
+          existing.has('package_digest') &&
+          existing.has('trust_level') &&
+          existing.has('trusted_approved_at') &&
+          existing.has('trusted_approved_digest')
+        ) {
+          native.pragma('user_version = 31');
+          return;
+        }
+        applyTrustedHostPlugins(execute);
       },
     },
   ];

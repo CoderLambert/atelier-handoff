@@ -1,7 +1,7 @@
 /**
  * @file 定义服务端插件模块仓储端口、外部插件落盘记录、停用门禁钩子与对称服务端插件注册接口。
  * @implementation 解耦 Drizzle ORM 实现细节，使领域协调器、通用存储服务与外部插件安装器通过纯类型端口交互。
- * @updated 2026-12-17T16:00:00+08:00
+ * @updated 2026-12-17T03:55:00-08:00
  */
 import type {
   InstalledExternalPlugin,
@@ -9,6 +9,7 @@ import type {
   PluginPreferencePatch,
   PluginPreferences,
   PluginStorageItem,
+  PluginTrustPolicyPatch,
 } from '#shared/plugins/index.js';
 
 export interface InstalledExternalPluginRecord extends InstalledExternalPlugin {
@@ -76,6 +77,13 @@ export interface PluginPreferenceUpdateResult {
   projectId: string | null;
 }
 
+export interface PluginTrustPolicyUpdateResult {
+  preferences: PluginPreferences;
+  allowTrustedHostPlugins: boolean;
+  killSwitchTriggered: boolean;
+  disabledTrustedPlugins: string[];
+}
+
 export interface PluginLifecycleService {
   readPreferences(): PluginPreferences;
   listInstalled(): InstalledExternalPlugin[];
@@ -85,8 +93,14 @@ export interface PluginLifecycleService {
   findManifest(pluginId: string): PluginManifest | undefined;
   isEnabled(pluginId: string, projectId?: string | null): boolean;
   registerHooks(pluginId: string, hooks: PluginLifecycleHooks): () => void;
+  registerTrustedHostKillSwitch(handler: () => Promise<void> | void): () => void;
+  assertCanDisable(
+    pluginId: string,
+    options?: { projectId?: string; confirm?: boolean },
+  ): Promise<void>;
   notifyPluginDisabled(pluginId: string, projectId?: string): Promise<void>;
   updatePreference(patch: PluginPreferencePatch): Promise<PluginPreferenceUpdateResult>;
+  updateTrustPolicy(patch: PluginTrustPolicyPatch): Promise<PluginTrustPolicyUpdateResult>;
 }
 
 export interface PluginStorageService {

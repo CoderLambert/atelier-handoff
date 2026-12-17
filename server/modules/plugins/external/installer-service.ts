@@ -1,12 +1,13 @@
 /**
- * @file 编排外部插件的两阶段预览安装、权限增量重确认、版本升级与数据可选清理卸载。
- * @implementation 落盘至 $ATELIER_DATA_DIR/plugins/<id>/<versionKey>/（目录 0o700、文件 0o600），更新 installed_plugins 表并广播 plugins.catalog.updated SSE。
- * @updated 2026-12-17T16:25:00+08:00
+ * @file 编排外部插件的两阶段预览安装、Tier 2 受信宿主高危确认与提权门禁、版本升级与数据可选清理卸载。
+ * @implementation 落盘至 $ATELIER_DATA_DIR/plugins/<id>/<versionKey>/（目录 0o700、文件 0o600），持久化 64-hex packageDigest 与信任审批元数据，更新 installed_plugins 表并广播 plugins.catalog.updated SSE。
+ * @updated 2026-12-17T03:55:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AppError } from '#shared/errors.js';
+import { pathsEqual } from '#server/infra/platform/path.js';
 import type {
   ExternalPluginCheckUpdateResponse,
   ExternalPluginInstallRequest,
@@ -51,6 +52,7 @@ export interface CreateExternalPluginInstallerOptions {
   emitEvent(runId: string, sessionId: string, type: string, payload: Record<string, unknown>): void;
   fetchImpl?: typeof fetch;
   localAuth?: LocalPluginAuthorization;
+  onPluginUninstalled?(pluginId: string): Promise<void> | void;
 }
 
 function diffAddedPermissions(
@@ -72,7 +74,7 @@ function githubUrlFromSource(source: Extract<ExternalPluginSource, { kind: 'gith
 export function createExternalPluginInstallerService(
   options: CreateExternalPluginInstallerOptions,
 ): ExternalPluginInstallerService {
-  const { dataDir, repo, lifecycle, transaction, emitEvent } = options;
+  const { dataDir, repo, lifecycle, transaction, emitEvent, onPluginUninstalled } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
   const authorizedLocalPaths = new Set<string>();
   const pluginsRootDir = join(dataDir, 'plugins');
@@ -92,17 +94,43 @@ export function createExternalPluginInstallerService(
     packageDigest: string;
   }): ExternalPluginPreviewResponse {
     const existing = repo.getInstalledRecord(input.manifest.id);
+    const addedPermissions = diffAddedPermissions(input.manifest.permissions, existing);
+    const trustLevel = input.manifest.trustLevel;
+    const trustEscalation = existing?.trustLevel === 'sandboxed' && trustLevel === 'trusted-host';
+    const hasValidApprovedDigest = Boolean(
+      existing?.trustedApprovedDigest && /^[a-f0-9]{64}$/u.test(existing.trustedApprovedDigest),
+    );
+    const isLocalDevSameTrust =
+      input.source.kind === 'local' &&
+      existing?.source.kind === 'local' &&
+      pathsEqual(existing.source.path, input.source.path) &&
+      existing.trustLevel === 'trusted-host' &&
+      trustLevel === 'trusted-host' &&
+      hasValidApprovedDigest &&
+      addedPermissions.length === 0;
+    const requiresTrustedHostApproval =
+      trustLevel === 'trusted-host' &&
+      (!existing ||
+        trustEscalation ||
+        !existing.trustedApprovedDigest ||
+        (!isLocalDevSameTrust && existing.trustedApprovedDigest !== input.packageDigest) ||
+        addedPermissions.length > 0);
+
     return {
       manifest: input.manifest,
       source: input.source,
       files: input.files.map((item) => item.path),
       totalBytes: input.totalBytes,
       packageDigest: input.packageDigest,
+      trustLevel,
+      ...(existing ? { existingTrustLevel: existing.trustLevel } : {}),
+      trustEscalation,
+      requiresTrustedHostApproval,
       ...(existing ? { existingVersion: existing.manifest.version } : {}),
       ...(existing?.source.kind === 'github'
         ? { existingCommitSha: existing.source.commitSha }
         : {}),
-      addedPermissions: diffAddedPermissions(input.manifest.permissions, existing),
+      addedPermissions,
     };
   }
 
@@ -182,15 +210,71 @@ export function createExternalPluginInstallerService(
     }
 
     const existing = repo.getInstalledRecord(manifest.id);
+    const trustLevel = manifest.trustLevel;
+    const addedPermissions = diffAddedPermissions(manifest.permissions, existing);
+    const trustEscalation = existing?.trustLevel === 'sandboxed' && trustLevel === 'trusted-host';
+
+    let trustedApprovedAt: string | null = null;
+    let trustedApprovedDigest: string | null = null;
+
+    if (trustLevel === 'trusted-host') {
+      const prefs = lifecycle.readPreferences();
+      if (!prefs.allowTrustedHostPlugins) {
+        throw new AppError(
+          'PLUGIN_TRUST_REQUIRED',
+          '当前未开启「允许受信宿主扩展（Trusted Host）」总开关，已拒绝安装或升级 Tier 2 插件。',
+          403,
+        );
+      }
+
+      const hasValidApprovedDigest = Boolean(
+        existing?.trustedApprovedDigest && /^[a-f0-9]{64}$/u.test(existing.trustedApprovedDigest),
+      );
+      const eligibleForLocalDevReload =
+        source.kind === 'local' &&
+        existing?.source.kind === 'local' &&
+        pathsEqual(existing.source.path, source.path) &&
+        existing.trustLevel === 'trusted-host' &&
+        hasValidApprovedDigest &&
+        !trustEscalation &&
+        addedPermissions.length === 0 &&
+        request.devReload === true;
+
+      if (!eligibleForLocalDevReload && request.confirmTrustedHost !== true) {
+        throw new AppError(
+          'PLUGIN_TRUST_CONFIRMATION_REQUIRED',
+          trustEscalation
+            ? '该插件正从沙箱模式提权为「受信宿主扩展（Trusted Host）」，必须重新完成红色高危风险确认。'
+            : '安装或更新「受信宿主扩展（Trusted Host）」必须显式确认高危信任门禁。',
+          409,
+          false,
+          { trustEscalation, addedPermissions },
+        );
+      }
+    }
+
+    if (existing) {
+      await lifecycle.assertCanDisable(manifest.id);
+    }
+
     const targetDir = join(pluginsRootDir, manifest.id, versionDirName);
     await writePluginPackageAtomically(targetDir, fileContents);
 
     const now = new Date().toISOString();
+    if (trustLevel === 'trusted-host') {
+      trustedApprovedAt = now;
+      trustedApprovedDigest = packageDigest;
+    }
+
     const record: InstalledExternalPluginRecord = {
       id: manifest.id,
       manifest,
       source,
       grantedPermissions: [...manifest.permissions],
+      packageDigest,
+      trustLevel,
+      trustedApprovedAt,
+      trustedApprovedDigest,
       installDir: targetDir,
       installedAt: existing?.installedAt ?? now,
       updatedAt: now,
@@ -203,6 +287,7 @@ export function createExternalPluginInstallerService(
           pluginId: record.id,
           action: existing ? 'upgraded' : 'installed',
           version: manifest.version,
+          trustLevel,
         });
       });
     } catch (error) {
@@ -245,6 +330,7 @@ export function createExternalPluginInstallerService(
       existing.source.kind === 'github' && latestPreview.source.kind === 'github'
         ? existing.source.commitSha !== latestPreview.source.commitSha
         : existing.manifest.version !== latestPreview.manifest.version ||
+          existing.packageDigest !== latestPreview.packageDigest ||
           existing.installDir !==
             join(pluginsRootDir, pluginId, `local-${latestPreview.packageDigest.slice(0, 16)}`);
 
@@ -288,6 +374,7 @@ export function createExternalPluginInstallerService(
     await rm(join(pluginsRootDir, pluginId), { recursive: true, force: true }).catch(
       () => undefined,
     );
+    await onPluginUninstalled?.(pluginId);
 
     return {
       pluginId,

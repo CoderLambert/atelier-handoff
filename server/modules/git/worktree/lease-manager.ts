@@ -1,16 +1,17 @@
 /**
  * @file 管理 Git 工作树写租约与终端工作目录占用预留。
- * @implementation 隔离互斥路径锁、仓库独占锁与可并发的终端目录预留状态，并在释放租约时通知队列调度。
- * @updated 2026-12-17T22:00:00+08:00
+ * @implementation 隔离互斥路径锁、仓库独占锁（支持按 ownerPluginId 归因外部插件写操作）与可并发的终端目录预留状态，并在释放租约时通知队列调度。
+ * @updated 2026-12-17T04:00:00-08:00
  */
 import { inside } from '#server/infra/attachments/files.js';
 import { gitError } from '../git-cli.js';
 
 export const directoriesOverlap = (a: string, b: string) => inside(a, b) || inside(b, a);
 
-interface ActiveWorktreeLease {
+export interface ActiveWorktreeLease {
   path: string;
   projectId?: string;
+  ownerPluginId?: string;
 }
 
 export class WorktreeLeaseManager {
@@ -24,10 +25,17 @@ export class WorktreeLeaseManager {
   activeWriteSummary(scope?: {
     projectId?: string;
     shouldAffectProject?: (projectId: string) => boolean;
+    ownerPluginId?: string;
+    excludePlugins?: boolean;
   }): { activeCount: number; projectIds: string[] } {
     const projectIds = new Set<string>();
     let activeCount = 0;
     for (const lease of this.leases.values()) {
+      if (scope?.ownerPluginId !== undefined) {
+        if (lease.ownerPluginId !== scope.ownerPluginId) continue;
+      } else if (scope?.excludePlugins && lease.ownerPluginId) {
+        continue;
+      }
       if (scope?.projectId) {
         if (lease.projectId !== scope.projectId) continue;
       } else if (scope?.shouldAffectProject && lease.projectId) {
@@ -65,11 +73,12 @@ export class WorktreeLeaseManager {
     work: () => Promise<T>,
     onReleased?: () => void,
     projectId?: string,
+    ownerPluginId?: string,
   ): Promise<T> {
     this.assertUnlocked(path);
     if (this.leases.has(repositoryId))
       throw gitError('DIRECTORY_BUSY', '同一仓库的另一项 Git 操作正在进行。');
-    this.leases.set(repositoryId, { path, projectId });
+    this.leases.set(repositoryId, { path, projectId, ownerPluginId });
     try {
       return await work();
     } finally {

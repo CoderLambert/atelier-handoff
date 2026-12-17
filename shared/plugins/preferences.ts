@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件启用偏好的 Zod Schema、增量合并函数、优先级裁决与环境可用性推导。
- * @implementation 支持全局开关与按项目覆写（含 null 清除项目级覆写以回退继承全局），优先级锁死为 !toggleable > byProject > global > defaultEnabled。
- * @updated 2026-12-17T11:20:00+08:00
+ * @implementation 支持全局开关、Tier 2 受信宿主总开关（默认关闭）与按项目覆写，优先级锁死为 !toggleable > trusted-host 总开关 > byProject > global > defaultEnabled。
+ * @updated 2026-12-17T03:45:00-08:00
  */
 import { z } from 'zod';
 import type {
@@ -24,6 +24,7 @@ export const pluginIdSchema = z
 
 export const pluginPreferencesSchema = z.looseObject({
   version: z.literal(1).default(1),
+  allowTrustedHostPlugins: z.boolean().optional(),
   global: z.record(z.string(), z.boolean()).default({}),
   byProject: z.record(z.string(), z.record(z.string(), z.boolean())).default({}),
 });
@@ -32,6 +33,7 @@ export type PluginPreferences = z.infer<typeof pluginPreferencesSchema>;
 
 export const defaultPluginPreferences: PluginPreferences = {
   version: 1,
+  allowTrustedHostPlugins: false,
   global: {},
   byProject: {},
 };
@@ -50,13 +52,28 @@ export const pluginPreferencePatchSchema = z
 
 export type PluginPreferencePatch = z.infer<typeof pluginPreferencePatchSchema>;
 
+export const pluginTrustPolicyPatchSchema = z.strictObject({
+  allowTrustedHostPlugins: z.boolean(),
+  confirm: z.boolean().optional(),
+});
+
+export type PluginTrustPolicyPatch = z.infer<typeof pluginTrustPolicyPatchSchema>;
+
+export const pluginSettingsPatchSchema = z.union([
+  pluginPreferencePatchSchema,
+  pluginTrustPolicyPatchSchema,
+]);
+
+export type PluginSettingsPatch = z.infer<typeof pluginSettingsPatchSchema>;
+
 export function parsePluginPreferences(raw: unknown): PluginPreferences {
   const parsed = pluginPreferencesSchema.safeParse(raw);
   if (!parsed.success) {
-    return { version: 1, global: {}, byProject: {} };
+    return { version: 1, allowTrustedHostPlugins: false, global: {}, byProject: {} };
   }
   return {
     version: 1,
+    allowTrustedHostPlugins: parsed.data.allowTrustedHostPlugins === true,
     global: { ...parsed.data.global },
     byProject: Object.fromEntries(
       Object.entries(parsed.data.byProject).map(([projectId, overrides]) => [
@@ -68,11 +85,14 @@ export function parsePluginPreferences(raw: unknown): PluginPreferences {
 }
 
 export function isPluginEnabled(
-  manifest: Pick<PluginManifest, 'id' | 'toggleable' | 'defaultEnabled'>,
+  manifest: Pick<PluginManifest, 'id' | 'toggleable' | 'defaultEnabled' | 'trustLevel'>,
   prefs?: PluginPreferences | null,
   projectId?: string | null,
 ): boolean {
   if (!manifest.toggleable) return true;
+  if (manifest.trustLevel === 'trusted-host' && !prefs?.allowTrustedHostPlugins) {
+    return false;
+  }
   if (projectId) {
     const projectOverride = prefs?.byProject[projectId]?.[manifest.id];
     if (typeof projectOverride === 'boolean') return projectOverride;
@@ -104,6 +124,7 @@ export function applyPluginPreferencePatch(
     }
     return {
       version: 1,
+      allowTrustedHostPlugins: current.allowTrustedHostPlugins === true,
       global: { ...current.global },
       byProject: nextByProject,
     };
@@ -111,6 +132,7 @@ export function applyPluginPreferencePatch(
 
   return {
     version: 1,
+    allowTrustedHostPlugins: current.allowTrustedHostPlugins === true,
     global: {
       ...current.global,
       [patch.pluginId]: patch.enabled === true,

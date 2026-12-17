@@ -163,6 +163,8 @@ test('externalPluginManifestSchema blocks atelier.* namespace and converts to ru
       commitSha: '0123456789abcdef0123456789abcdef01234567',
     },
     grantedPermissions: ['storage', 'mcp-tools'],
+    packageDigest: '',
+    trustLevel: 'sandboxed',
     installedAt: '2026-12-17T00:00:00.000Z',
     updatedAt: '2026-12-17T00:00:00.000Z',
   });

@@ -67,6 +67,9 @@ interface WorktreeDependencies {
   released(): void;
 }
 
+type AsyncWork<T> = () => Promise<T>;
+type GitWrite<T> = (git: LocalGit) => Promise<T>;
+
 export class DevelopmentWorktrees {
   private readonly defaultManaged: string;
   private readonly snapshots: WorktreeSnapshots;
@@ -160,15 +163,15 @@ export class DevelopmentWorktrees {
   activeWriteSummary(scope?: Parameters<WorktreeLeaseManager['activeWriteSummary']>[0]) {
     return this.leaseManager.activeWriteSummary(scope);
   }
-  private exclusive<T>(git: LocalGit, path: string, work: () => Promise<T>, projectId?: string) {
-    const pid =
-      projectId ?? this.store.list('projects').find((p) => directoriesOverlap(path, p.path))?.id;
+  private exclusive<T>(g: LocalGit, p: string, fn: AsyncWork<T>, pid?: string, own?: string) {
+    const id = pid ?? this.store.list('projects').find((it) => directoriesOverlap(p, it.path))?.id;
     return this.leaseManager.runExclusive(
-      git.repositoryId,
-      path,
-      work,
+      g.repositoryId,
+      p,
+      fn,
       () => this.dependencies.released(),
-      pid,
+      id,
+      own,
     );
   }
   private async runIdempotentWorktreeOp<T>(options: {
@@ -286,14 +289,14 @@ export class DevelopmentWorktrees {
       rebuildable: row.rebuildable,
     };
   }
-  async writeCheckout<T>(project: Project, id: string, write: (git: LocalGit) => Promise<T>) {
+  async writeCheckout<T>(project: Project, id: string, write: GitWrite<T>, owner?: string) {
     const { git } = await this.checkout(project, id);
     const run = async () => {
       if (this.dependencies.inUse(git.root))
         throw gitError('DIRECTORY_BUSY', '此工作目录有活动运行、审批或待处理消息。');
       return write(git);
     };
-    return this.exclusive(git, git.root, run, project.id);
+    return this.exclusive(git, git.root, run, project.id, owner);
   }
   private async previewFor(
     project: Project,

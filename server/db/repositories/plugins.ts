@@ -1,7 +1,7 @@
 /**
  * @file 实现工作台插件偏好、已安装外部插件元数据与通用 PluginStorage 的 Drizzle 仓储。
- * @implementation 复用 settings 表持久化偏好，并在 SQLite v30 installed_plugins 与 plugin_storage 表上提供类型化读写与前缀/作用域隔离查询。
- * @updated 2026-12-17T16:00:00+08:00
+ * @implementation 复用 settings 表持久化偏好，并在 SQLite v31 installed_plugins 与 plugin_storage 表上提供类型化读写与前缀/作用域隔离查询。
+ * @updated 2026-12-17T03:50:00-08:00
  */
 import { and, asc, count, eq, gte, lt } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -50,6 +50,10 @@ function mapInstalledRow(
       manifest,
       source,
       grantedPermissions,
+      packageDigest: row.packageDigest ?? '',
+      trustLevel: row.trustLevel ?? 'sandboxed',
+      trustedApprovedAt: row.trustedApprovedAt ?? null,
+      trustedApprovedDigest: row.trustedApprovedDigest ?? null,
       installedAt: row.installedAt,
       updatedAt: row.updatedAt,
     });
@@ -123,6 +127,10 @@ export function pluginsRepository(db: BetterSQLite3Database) {
         manifest: record.manifest,
         source: record.source,
         grantedPermissions: record.grantedPermissions,
+        packageDigest: record.packageDigest ?? '',
+        trustLevel: record.trustLevel ?? record.manifest.trustLevel ?? 'sandboxed',
+        trustedApprovedAt: record.trustedApprovedAt ?? null,
+        trustedApprovedDigest: record.trustedApprovedDigest ?? null,
         installedAt: record.installedAt,
         updatedAt: record.updatedAt,
       });
@@ -132,6 +140,10 @@ export function pluginsRepository(db: BetterSQLite3Database) {
         sourceJson: JSON.stringify(validated.source),
         grantedPermissionsJson: JSON.stringify(validated.grantedPermissions),
         installDir: record.installDir,
+        packageDigest: validated.packageDigest,
+        trustLevel: validated.trustLevel,
+        trustedApprovedAt: validated.trustedApprovedAt ?? null,
+        trustedApprovedDigest: validated.trustedApprovedDigest ?? null,
         installedAt: validated.installedAt,
         updatedAt: validated.updatedAt,
       };
@@ -144,6 +156,10 @@ export function pluginsRepository(db: BetterSQLite3Database) {
             sourceJson: values.sourceJson,
             grantedPermissionsJson: values.grantedPermissionsJson,
             installDir: values.installDir,
+            packageDigest: values.packageDigest,
+            trustLevel: values.trustLevel,
+            trustedApprovedAt: values.trustedApprovedAt,
+            trustedApprovedDigest: values.trustedApprovedDigest,
             updatedAt: values.updatedAt,
           },
         })

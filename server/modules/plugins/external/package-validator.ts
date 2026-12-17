@@ -138,7 +138,18 @@ export function parseAndValidatePluginManifest(
   }
   const manifest = result.data;
   const uiEntry = normalizeManifestEntryPath(manifest.uiEntry);
-  if (!filePaths.has(uiEntry)) {
+  let uiBundle: string | undefined;
+  if (manifest.uiBundle) {
+    uiBundle = normalizeManifestEntryPath(manifest.uiBundle);
+    if (!filePaths.has(uiBundle)) {
+      throw new AppError(
+        'PLUGIN_MANIFEST_MISSING_ENTRY',
+        `插件声明的 uiBundle「${uiBundle}」不存在于插件包内。`,
+        422,
+      );
+    }
+  }
+  if ((manifest.trustLevel !== 'trusted-host' || !uiBundle) && !filePaths.has(uiEntry)) {
     throw new AppError(
       'PLUGIN_MANIFEST_MISSING_ENTRY',
       `插件声明的 uiEntry「${uiEntry}」不存在于插件包内。`,
@@ -217,9 +228,30 @@ export function parseAndValidatePluginManifest(
     }
   }
 
+  if (manifest.contributes.agentHooks && manifest.contributes.agentHooks.length > 0) {
+    if (!manifest.permissions.includes('backend-worker')) {
+      throw new AppError(
+        'PLUGIN_MANIFEST_INVALID',
+        '声明了 agentHooks 的外部插件必须在 permissions 中申请 "backend-worker" 权限。',
+        422,
+      );
+    }
+  }
+
+  if (manifest.contributes.slashCommands?.some((cmd) => cmd.mode === 'worker')) {
+    if (!manifest.permissions.includes('backend-worker')) {
+      throw new AppError(
+        'PLUGIN_MANIFEST_INVALID',
+        '声明了 worker 模式 slashCommands 的外部插件必须在 permissions 中申请 "backend-worker" 权限。',
+        422,
+      );
+    }
+  }
+
   return {
     ...manifest,
     uiEntry,
+    ...(uiBundle ? { uiBundle } : {}),
     ...(serverEntry ? { serverEntry } : {}),
   };
 }

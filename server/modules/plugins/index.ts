@@ -43,3 +43,28 @@ export {
   type ExternalWorkerToolRegistrar,
   type ExternalWorkerToolRegistrationHost,
 } from './external/worker-mcp-tools.js';
+export {
+  createHostServiceContainer,
+  type CreateHostServiceContainerOptions,
+  type HostServiceContainer,
+  type PluginFsDirEntry,
+  type PluginFsStatResult,
+  type PluginFsWatchEvent,
+  type PluginFsWatchHandle,
+  type PluginGitLogEntry,
+  type PluginGitStatusResult,
+  type PluginHostCredentialsPort,
+  type PluginHostFsPort,
+  type PluginHostGitPort,
+  type PluginHostServiceBindings,
+  type PluginHostWorkspacePort,
+  type PluginResourceScope,
+  type PluginWorkspaceEvent,
+  type PluginWorkspaceProjectInfo,
+  type ScopedPluginCredentialsFacade,
+  type ScopedPluginFsFacade,
+  type ScopedPluginGitFacade,
+  type ScopedPluginHostServices,
+  type ScopedPluginWorkspaceFacade,
+} from './host-services/index.js';
+export type { PluginTrustPolicyUpdateResult } from './types.js';

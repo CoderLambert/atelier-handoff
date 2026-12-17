@@ -1,12 +1,15 @@
 /**
  * @file 定义工作台插件系统的跨端纯序列化清单契约、挂载点贡献结构与正交状态模型。
- * @implementation 零 UI/Node/Electron 导入，统一建模内置源码插件（core/builtin）与外部独立安装插件（external）的共享声明字段。
- * @updated 2026-12-17T23:59:00+08:00
+ * @implementation 零 UI/Node/Electron 导入，统一建模内置源码插件（core/builtin）与外部独立安装插件（Tier 1 沙箱与 Tier 2 受信宿主）的共享声明字段。
+ * @updated 2026-12-17T03:45:00-08:00
  */
 import type { UiMessageKey, WorkbenchPanelId } from '../actions/types.js';
 
 export const pluginTiers = ['core', 'builtin', 'external'] as const;
 export type PluginTier = (typeof pluginTiers)[number];
+
+export const pluginTrustLevels = ['sandboxed', 'trusted-host'] as const;
+export type PluginTrustLevel = (typeof pluginTrustLevels)[number];
 
 export const activityBarGroups = ['workspace', 'tools', 'manage'] as const;
 export type ActivityBarGroup = (typeof activityBarGroups)[number];
@@ -29,13 +32,50 @@ export type PluginAvailability = (typeof pluginAvailabilities)[number];
 export const pluginLifecycles = ['disabled', 'idle', 'active'] as const;
 export type PluginLifecycle = (typeof pluginLifecycles)[number];
 
-export const externalPluginPermissions = [
+export const sandboxedPluginPermissions = [
   'storage',
   'mcp-tools',
   'backend-worker',
   'network',
 ] as const;
+export type SandboxedPluginPermission = (typeof sandboxedPluginPermissions)[number];
+
+export const trustedHostOnlyPermissions = [
+  'workspace-fs:read',
+  'workspace-fs:write',
+  'git:read',
+  'git:write',
+  'credentials',
+  'workspace-events',
+  'terminal',
+] as const;
+export type TrustedHostOnlyPermission = (typeof trustedHostOnlyPermissions)[number];
+
+export const externalPluginPermissions = [
+  ...sandboxedPluginPermissions,
+  ...trustedHostOnlyPermissions,
+] as const;
 export type ExternalPluginPermission = (typeof externalPluginPermissions)[number];
+
+export const TRUSTED_HOST_ONLY_PERMISSION_SET: ReadonlySet<ExternalPluginPermission> = new Set(
+  trustedHostOnlyPermissions,
+);
+
+export const pluginSlotIds = [
+  'composer-toolbar',
+  'status-bar',
+  'sidebar-section',
+  'bottom-drawer',
+] as const;
+export type PluginSlotId = (typeof pluginSlotIds)[number];
+
+export const pluginAgentHookNames = [
+  'beforePromptAssemble',
+  'beforeToolCall',
+  'afterToolCall',
+  'onRunCompleted',
+] as const;
+export type PluginAgentHookName = (typeof pluginAgentHookNames)[number];
 
 export const pluginIconNames = [
   'messages-square',
@@ -128,6 +168,42 @@ export interface PluginWorkerToolContribution {
   readonly parameters?: Readonly<Record<string, PluginWorkerToolParamSpec>>;
 }
 
+export interface PluginSurfaceContribution {
+  readonly id: string;
+  readonly title: string;
+  readonly icon?: PluginIconName;
+  readonly singleton?: boolean;
+  readonly supportsSplit?: boolean;
+}
+
+export interface PluginSlotContribution {
+  readonly slot: PluginSlotId;
+  readonly id: string;
+  readonly title?: string;
+  readonly order?: number;
+}
+
+export interface PluginCommandContribution {
+  readonly id: string;
+  readonly title: string;
+  readonly shortcut?: string;
+  readonly when?: string;
+}
+
+export interface PluginSlashCommandContribution {
+  readonly name: string;
+  readonly description: string;
+  readonly mode: 'prompt' | 'worker';
+  readonly method?: string;
+  readonly promptTemplate?: string;
+}
+
+export interface PluginAgentHookContribution {
+  readonly hook: PluginAgentHookName;
+  readonly method: string;
+  readonly policy?: 'fail-open' | 'fail-closed';
+}
+
 export interface PluginContributes {
   readonly rail?: PluginRailContribution;
   readonly views?: readonly PluginViewContribution[];
@@ -135,11 +211,17 @@ export interface PluginContributes {
   readonly mcpToolGroups?: readonly PluginMcpToolGroup[];
   readonly storageTools?: readonly PluginStorageToolContribution[];
   readonly workerTools?: readonly PluginWorkerToolContribution[];
+  readonly surfaces?: readonly PluginSurfaceContribution[];
+  readonly slots?: readonly PluginSlotContribution[];
+  readonly commands?: readonly PluginCommandContribution[];
+  readonly slashCommands?: readonly PluginSlashCommandContribution[];
+  readonly agentHooks?: readonly PluginAgentHookContribution[];
 }
 
 export interface PluginManifest {
   readonly id: string;
   readonly tier: PluginTier;
+  readonly trustLevel?: PluginTrustLevel;
   readonly version: string;
   readonly apiVersion: 1;
   readonly titleKey?: UiMessageKey;

@@ -1,15 +1,19 @@
 /**
  * @file 定义外部独立安装插件包（atelier-plugin.json）、已安装记录及通用 PluginStorage 接口的共享校验契约。
- * @implementation 锁定外部插件命名空间（禁止抢占 atelier.* 官方前缀）、权限枚举、声明式 storageTools 与存储键值边界。
- * @updated 2026-12-17T23:59:00+08:00
+ * @implementation 锁定外部插件命名空间（禁止抢占 atelier.* 官方前缀）、Tier 1/Tier 2 信任级别与权限隔离校验、声明式工具及存储键值边界。
+ * @updated 2026-12-17T03:45:00-08:00
  */
 import { z } from 'zod';
 import {
   activityBarGroups,
   externalPluginPermissions,
+  pluginAgentHookNames,
   pluginIconNames,
+  pluginSlotIds,
   pluginStorageOperations,
+  pluginTrustLevels,
   pluginWorkerToolParamTypes,
+  TRUSTED_HOST_ONLY_PERMISSION_SET,
   type PluginManifest,
 } from './types.js';
 import { pluginIdSchema } from './preferences.js';
@@ -54,6 +58,8 @@ export const RESERVED_WORKER_TOOL_PARAM_NAMES: ReadonlySet<string> = new Set([
   'prototype',
   'atelierTicket',
 ]);
+
+export const BUILTIN_SLASH_COMMAND_NAMES: ReadonlySet<string> = new Set(['plan', 'compact']);
 
 export const externalWorkerToolSchema = z.strictObject({
   name: z
@@ -101,6 +107,72 @@ export const externalWorkerToolSchema = z.strictObject({
     .optional(),
 });
 
+export const externalSurfaceSchema = z.strictObject({
+  id: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/u, 'Invalid surface id.'),
+  title: z.string().trim().min(1).max(80),
+  icon: z.enum(pluginIconNames).optional(),
+  singleton: z.boolean().optional(),
+  supportsSplit: z.boolean().optional(),
+});
+
+export const externalSlotSchema = z.strictObject({
+  slot: z.enum(pluginSlotIds),
+  id: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/u, 'Invalid slot contribution id.'),
+  title: z.string().trim().min(1).max(80).optional(),
+  order: z.number().int().min(1).max(999).optional(),
+});
+
+export const externalCommandSchema = z.strictObject({
+  id: z.string().regex(/^[a-z][a-z0-9._-]{1,80}$/u, 'Invalid command id.'),
+  title: z.string().trim().min(1).max(120),
+  shortcut: z.string().trim().min(1).max(64).optional(),
+  when: z.string().trim().min(1).max(160).optional(),
+});
+
+export const externalSlashCommandSchema = z
+  .strictObject({
+    name: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]{1,31}$/u, 'Slash command name must be lowercase ASCII/hyphen.')
+      .refine(
+        (name) => !BUILTIN_SLASH_COMMAND_NAMES.has(name),
+        'Slash command cannot override built-in commands ("plan", "compact").',
+      ),
+    description: z.string().trim().min(1).max(200),
+    mode: z.enum(['prompt', 'worker']),
+    method: z
+      .string()
+      .trim()
+      .regex(/^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/u, 'Invalid worker method name.')
+      .optional(),
+    promptTemplate: z.string().trim().min(1).max(2000).optional(),
+  })
+  .superRefine((cmd, ctx) => {
+    if (cmd.mode === 'worker' && !cmd.method) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Worker-mode slashCommand requires "method".',
+        path: ['method'],
+      });
+    }
+    if (cmd.mode === 'prompt' && !cmd.promptTemplate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Prompt-mode slashCommand requires "promptTemplate".',
+        path: ['promptTemplate'],
+      });
+    }
+  });
+
+export const externalAgentHookSchema = z.strictObject({
+  hook: z.enum(pluginAgentHookNames),
+  method: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/u, 'Invalid agent hook worker method name.'),
+  policy: z.enum(['fail-open', 'fail-closed']).default('fail-open'),
+});
+
 export const externalPluginManifestSchema = z
   .strictObject({
     id: externalPluginIdSchema,
@@ -111,11 +183,13 @@ export const externalPluginManifestSchema = z
       .trim()
       .regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u, 'Version must be valid semver.'),
     apiVersion: z.literal(1),
+    trustLevel: z.enum(pluginTrustLevels).default('sandboxed'),
     icon: z.enum(pluginIconNames).default('puzzle'),
     defaultEnabled: z.boolean().default(true),
-    permissions: z.array(z.enum(externalPluginPermissions)).max(10).default([]),
+    permissions: z.array(z.enum(externalPluginPermissions)).max(20).default([]),
     networkAllowlist: z.array(z.string().trim().min(1).max(255)).max(20).optional(),
     uiEntry: z.string().trim().min(1).max(200).default('ui/index.html'),
+    uiBundle: z.string().trim().min(1).max(200).optional(),
     serverEntry: z.string().trim().min(1).max(200).optional(),
     contributes: z
       .strictObject({
@@ -134,14 +208,73 @@ export const externalPluginManifestSchema = z
           .optional(),
         storageTools: z.array(externalStorageToolSchema).max(16).optional(),
         workerTools: z.array(externalWorkerToolSchema).max(16).optional(),
+        surfaces: z.array(externalSurfaceSchema).max(16).optional(),
+        slots: z.array(externalSlotSchema).max(16).optional(),
+        commands: z.array(externalCommandSchema).max(32).optional(),
+        slashCommands: z.array(externalSlashCommandSchema).max(16).optional(),
+        agentHooks: z.array(externalAgentHookSchema).max(8).optional(),
       })
       .default({}),
   })
   .superRefine((manifest, ctx) => {
+    if (manifest.trustLevel === 'sandboxed') {
+      const forbiddenPerm = manifest.permissions.find((p) =>
+        TRUSTED_HOST_ONLY_PERMISSION_SET.has(p),
+      );
+      if (forbiddenPerm) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Permission "${forbiddenPerm}" requires trustLevel: "trusted-host".`,
+          path: ['permissions'],
+        });
+      }
+      if (manifest.uiBundle) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: '"uiBundle" requires trustLevel: "trusted-host".',
+          path: ['uiBundle'],
+        });
+      }
+      const trustedOnlyContributes = [
+        'surfaces',
+        'slots',
+        'commands',
+        'slashCommands',
+        'agentHooks',
+      ] as const;
+      for (const field of trustedOnlyContributes) {
+        const entries = manifest.contributes[field];
+        if (entries !== undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `contributes.${field} requires trustLevel: "trusted-host".`,
+            path: ['contributes', field],
+          });
+        }
+      }
+    }
+
     if (manifest.contributes.workerTools?.length && !manifest.serverEntry) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'contributes.workerTools requires serverEntry to be declared.',
+        path: ['serverEntry'],
+      });
+    }
+    if (manifest.contributes.agentHooks?.length && !manifest.serverEntry) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'contributes.agentHooks requires serverEntry to be declared.',
+        path: ['serverEntry'],
+      });
+    }
+    if (
+      manifest.contributes.slashCommands?.some((cmd) => cmd.mode === 'worker') &&
+      !manifest.serverEntry
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Worker-mode contributes.slashCommands requires serverEntry to be declared.',
         path: ['serverEntry'],
       });
     }
@@ -171,6 +304,10 @@ export const installedExternalPluginSchema = z.strictObject({
   manifest: externalPluginManifestSchema,
   source: externalPluginSourceSchema,
   grantedPermissions: z.array(z.enum(externalPluginPermissions)),
+  packageDigest: z.string().default(''),
+  trustLevel: z.enum(pluginTrustLevels).default('sandboxed'),
+  trustedApprovedAt: z.string().nullable().optional(),
+  trustedApprovedDigest: z.string().nullable().optional(),
   installedAt: z.string().min(1),
   updatedAt: z.string().min(1),
 });
@@ -184,6 +321,7 @@ export function toRuntimePluginManifest(installed: InstalledExternalPlugin): Plu
   return {
     id: manifest.id,
     tier: 'external',
+    trustLevel: installed.trustLevel,
     version: manifest.version,
     apiVersion: 1,
     title: manifest.name,
@@ -213,6 +351,11 @@ export function toRuntimePluginManifest(installed: InstalledExternalPlugin): Plu
         : undefined,
       storageTools: manifest.contributes.storageTools,
       workerTools: manifest.contributes.workerTools,
+      surfaces: manifest.contributes.surfaces,
+      slots: manifest.contributes.slots,
+      commands: manifest.contributes.commands,
+      slashCommands: manifest.contributes.slashCommands,
+      agentHooks: manifest.contributes.agentHooks,
     },
   };
 }

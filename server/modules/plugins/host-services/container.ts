@@ -1,0 +1,218 @@
+/**
+ * @file 实现能力化宿主服务容器（HostServiceContainer）与按 (pluginId, projectId) 锁定的最小特权门面派生。
+ * @implementation 每次调用动态校验 allowTrustedHostPlugins 总开关、Tier 2 信任状态与 64-hex 摘要匹配、项目启用态与细粒度权限，并在总开关关闭或插件停用时按精确范围确定性回收 watcher 与事件监听器。
+ * @updated 2026-12-17T04:10:00-08:00
+ */
+import { AppError } from '#shared/errors.js';
+import type { ExternalPluginPermission } from '#shared/plugins/index.js';
+import type { PluginLifecycleService } from '../types.js';
+import type {
+  HostServiceContainer,
+  PluginFsWatchEvent,
+  PluginHostServiceBindings,
+  PluginWorkspaceEvent,
+  ScopedPluginHostServices,
+} from './types.js';
+
+const DIGEST_64_HEX = /^[a-f0-9]{64}$/u;
+
+export interface CreateHostServiceContainerOptions {
+  lifecycle: PluginLifecycleService;
+  bindings: PluginHostServiceBindings;
+}
+
+export function createHostServiceContainer(
+  options: CreateHostServiceContainerOptions,
+): HostServiceContainer {
+  const { lifecycle, bindings } = options;
+  const registeredHookCleanups = new Map<string, () => void>();
+
+  const unregisterKillSwitch = lifecycle.registerTrustedHostKillSwitch(() => {
+    bindings.fs.closeAllWatchers();
+    bindings.workspace.clearAllListeners();
+  });
+
+  function ensurePluginHooks(pluginId: string): void {
+    if (registeredHookCleanups.has(pluginId)) return;
+    const dispose = lifecycle.registerHooks(pluginId, {
+      checkDisable: ({ projectId, shouldAffectProject }) => {
+        const activeCount = bindings.git.activeWriteCount(pluginId, {
+          projectId,
+          shouldAffectProject,
+        });
+        if (activeCount > 0) {
+          return {
+            allowed: false,
+            code: 'PLUGIN_BUSY',
+            message: `插件「${pluginId}」正在执行 Git 写操作，请等待完成后再停用。`,
+            activeCount,
+          };
+        }
+        return { allowed: true };
+      },
+      onDisabled: ({ projectId, shouldAffectProject }) => {
+        const scope = { projectId, shouldAffectProject };
+        bindings.fs.closeWatchersForPlugin(pluginId, scope);
+        bindings.workspace.clearListenersForPlugin(pluginId, scope);
+      },
+    });
+    registeredHookCleanups.set(pluginId, dispose);
+  }
+
+  function assertAuthorized(
+    pluginId: string,
+    projectId: string,
+    permission: ExternalPluginPermission,
+  ): void {
+    const prefs = lifecycle.readPreferences();
+    if (!prefs.allowTrustedHostPlugins) {
+      throw new AppError(
+        'PLUGIN_TRUST_REQUIRED',
+        '当前未开启「允许受信宿主扩展（Trusted Host）」总开关，已拦截宿主服务调用。',
+        403,
+      );
+    }
+    const record = lifecycle.getInstalledRecord(pluginId);
+    if (!record) {
+      throw new AppError('PLUGIN_NOT_FOUND', `未找到已安装的外部插件「${pluginId}」。`, 404);
+    }
+    if (
+      record.trustLevel !== 'trusted-host' ||
+      !DIGEST_64_HEX.test(record.packageDigest) ||
+      record.trustedApprovedDigest !== record.packageDigest
+    ) {
+      throw new AppError(
+        'PLUGIN_TRUST_REQUIRED',
+        `插件「${pluginId}」未完成受信宿主摘要审批，已拒绝宿主服务访问。`,
+        403,
+      );
+    }
+    if (!lifecycle.isEnabled(pluginId, projectId)) {
+      throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
+    }
+    if (!record.grantedPermissions.includes(permission)) {
+      throw new AppError(
+        'PLUGIN_PERMISSION_DENIED',
+        `插件「${pluginId}」缺少权限 "${permission}"。`,
+        403,
+      );
+    }
+  }
+
+  function forPlugin(pluginId: string, projectId: string): ScopedPluginHostServices {
+    if (!projectId.trim()) {
+      throw new AppError('INVALID_INPUT', '宿主服务门面必须绑定有效的 projectId。', 400);
+    }
+    ensurePluginHooks(pluginId);
+
+    return Object.freeze({
+      pluginId,
+      projectId,
+      fs: Object.freeze({
+        readFile: (relativePath: string) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:read');
+          return bindings.fs.readFile(projectId, relativePath);
+        },
+        readdir: (relativePath?: string) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:read');
+          return bindings.fs.readdir(projectId, relativePath);
+        },
+        stat: (relativePath: string) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:read');
+          return bindings.fs.stat(projectId, relativePath);
+        },
+        watch: (relativePath: string, onEvent: (event: PluginFsWatchEvent) => void) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:read');
+          return bindings.fs.watch(pluginId, projectId, relativePath, onEvent);
+        },
+        writeFile: (relativePath: string, content: string) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:write');
+          return bindings.fs.writeFile(pluginId, projectId, relativePath, content);
+        },
+        mkdir: (relativePath: string) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:write');
+          return bindings.fs.mkdir(pluginId, projectId, relativePath);
+        },
+        rename: (fromPath: string, toPath: string) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:write');
+          return bindings.fs.rename(pluginId, projectId, fromPath, toPath);
+        },
+        unlink: (relativePath: string) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:write');
+          return bindings.fs.unlink(pluginId, projectId, relativePath);
+        },
+      }),
+      git: Object.freeze({
+        status: () => {
+          assertAuthorized(pluginId, projectId, 'git:read');
+          return bindings.git.status(projectId);
+        },
+        diff: (relativePath?: string) => {
+          assertAuthorized(pluginId, projectId, 'git:read');
+          return bindings.git.diff(projectId, relativePath);
+        },
+        log: (limit?: number) => {
+          assertAuthorized(pluginId, projectId, 'git:read');
+          return bindings.git.log(projectId, limit);
+        },
+        stage: (paths: readonly string[]) => {
+          assertAuthorized(pluginId, projectId, 'git:write');
+          return bindings.git.stage(pluginId, projectId, paths);
+        },
+        commit: (message: string) => {
+          assertAuthorized(pluginId, projectId, 'git:write');
+          return bindings.git.commit(pluginId, projectId, message);
+        },
+      }),
+      credentials: Object.freeze({
+        get: (key: string) => {
+          assertAuthorized(pluginId, projectId, 'credentials');
+          return bindings.credentials.get(pluginId, key);
+        },
+        set: (key: string, value: string) => {
+          assertAuthorized(pluginId, projectId, 'credentials');
+          return bindings.credentials.set(pluginId, key, value);
+        },
+        delete: (key: string) => {
+          assertAuthorized(pluginId, projectId, 'credentials');
+          return bindings.credentials.delete(pluginId, key);
+        },
+        listKeys: () => {
+          assertAuthorized(pluginId, projectId, 'credentials');
+          return bindings.credentials.listKeys(pluginId);
+        },
+      }),
+      workspace: Object.freeze({
+        getActiveProject: () => {
+          assertAuthorized(pluginId, projectId, 'workspace-events');
+          return bindings.workspace.getActiveProject(projectId);
+        },
+        onEvent: (listener: (event: PluginWorkspaceEvent) => void) => {
+          assertAuthorized(pluginId, projectId, 'workspace-events');
+          return bindings.workspace.onEvent(pluginId, projectId, listener);
+        },
+      }),
+    });
+  }
+
+  return {
+    forPlugin,
+    disposePluginResources(pluginId: string, projectId?: string) {
+      const scope = projectId ? { projectId } : undefined;
+      bindings.fs.closeWatchersForPlugin(pluginId, scope);
+      bindings.workspace.clearListenersForPlugin(pluginId, scope);
+    },
+    async clearPluginCredentials(pluginId: string) {
+      await bindings.credentials.clearPlugin(pluginId);
+    },
+    disposeAll() {
+      unregisterKillSwitch();
+      for (const dispose of registeredHookCleanups.values()) {
+        dispose();
+      }
+      registeredHookCleanups.clear();
+      bindings.fs.closeAllWatchers();
+      bindings.workspace.clearAllListeners();
+    },
+  };
+}

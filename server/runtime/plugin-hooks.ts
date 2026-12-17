@@ -8,8 +8,21 @@ import type { PluginPreferences } from '#shared/plugins/index.js';
 import { disposeDesktopBrowser, syncDesktopBrowserPolicy } from '../infra/desktop/browser.js';
 import type { CommitAnalysisSessions } from '../modules/git/commit-analysis-sessions.js';
 import type { DevelopmentWorktrees } from '../modules/git/development-worktrees.js';
-import type { PluginLifecycleService } from '../modules/plugins/index.js';
+import {
+  createExternalPluginInstallerService,
+  createExternalPluginWorkerHost,
+  createPluginLifecycleService,
+  createPluginStorageService,
+  type PluginLifecycleService,
+} from '../modules/plugins/index.js';
+import { authenticatedGithubFetch } from '../infra/skills/github-public-auth.js';
+import type { Store } from '../store.js';
 import type { TerminalManager } from '../modules/terminal/manager.js';
+import {
+  createPluginHostServicesRuntime,
+  type PluginHostProjectLookup,
+  type PluginHostServicesRuntime,
+} from './plugin-host-services.js';
 
 const MAX_DESKTOP_BROWSER_PROJECT_ENTRIES = 512;
 
@@ -37,11 +50,14 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
   pluginLifecycle: PluginLifecycleService;
   terminals: TerminalManager;
   commitAnalyses?: Pick<CommitAnalysisSessions, 'activeSummary'>;
-  worktrees?: Pick<DevelopmentWorktrees, 'activeWriteSummary'>;
+  worktrees?: Pick<DevelopmentWorktrees, 'activeWriteSummary'> &
+    Partial<Pick<DevelopmentWorktrees, 'writeCheckout'>>;
+  dataDir?: string;
+  projects?: PluginHostProjectLookup;
   schedules?: { list(): readonly { status: string; projectId?: string }[] };
   disposeBrowser?: typeof disposeDesktopBrowser;
   syncBrowserPolicy?: typeof syncDesktopBrowserPolicy;
-}): { syncDesktopPluginPolicies: () => void } {
+}): { syncDesktopPluginPolicies: () => void; pluginHostServices?: PluginHostServicesRuntime } {
   const {
     pluginLifecycle,
     terminals,
@@ -103,7 +119,7 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
         const scope = { projectId, shouldAffectProject };
         const activeCount =
           (commitAnalyses?.activeSummary(scope).activeCount ?? 0) +
-          (worktrees?.activeWriteSummary(scope).activeCount ?? 0);
+          (worktrees?.activeWriteSummary({ ...scope, excludePlugins: true }).activeCount ?? 0);
         if (activeCount > 0) {
           return {
             allowed: false,
@@ -139,5 +155,67 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
     });
   }
 
-  return { syncDesktopPluginPolicies };
+  const pluginHostServices =
+    deps.dataDir && deps.projects && worktrees?.writeCheckout
+      ? createPluginHostServicesRuntime({
+          dataDir: deps.dataDir,
+          lifecycle: pluginLifecycle,
+          projects: deps.projects,
+          worktrees: {
+            activeWriteSummary: worktrees.activeWriteSummary.bind(worktrees),
+            writeCheckout: worktrees.writeCheckout.bind(worktrees),
+          },
+        })
+      : undefined;
+
+  return { syncDesktopPluginPolicies, pluginHostServices };
+}
+
+export function createWorkbenchPluginRuntime(options: {
+  dataDir: string;
+  store: Store;
+  publicSourceFetch?: typeof fetch;
+}) {
+  const { dataDir, store, publicSourceFetch } = options;
+  let clearPluginSecrets: ((pluginId: string) => Promise<void>) | undefined;
+  const pluginLifecycle = createPluginLifecycleService({
+    repo: store.plugins,
+    transaction: (work) => store.transaction(work),
+    emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
+  });
+  const pluginStorage = createPluginStorageService({
+    repo: store.plugins,
+    lifecycle: pluginLifecycle,
+    transaction: (work) => store.transaction(work),
+    emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
+  });
+  const pluginFetch: typeof fetch = (input, init) => {
+    const baseFetch = publicSourceFetch ?? fetch;
+    const githubAuth = store.githubPublicAuth.read();
+    if (githubAuth && !publicSourceFetch) {
+      return authenticatedGithubFetch(githubAuth, baseFetch)(input, init);
+    }
+    return baseFetch(input, init);
+  };
+  const externalPluginInstaller = createExternalPluginInstallerService({
+    dataDir,
+    repo: store.plugins,
+    lifecycle: pluginLifecycle,
+    transaction: (work) => store.transaction(work),
+    emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
+    fetchImpl: pluginFetch,
+    onPluginUninstalled: (id) => clearPluginSecrets?.(id),
+  });
+  const externalPluginWorkerHost = createExternalPluginWorkerHost({
+    lifecycle: pluginLifecycle,
+  });
+  return {
+    pluginLifecycle,
+    pluginStorage,
+    externalPluginInstaller,
+    externalPluginWorkerHost,
+    bindSecretCleaner(cleaner: (pluginId: string) => Promise<void>) {
+      clearPluginSecrets = cleaner;
+    },
+  };
 }

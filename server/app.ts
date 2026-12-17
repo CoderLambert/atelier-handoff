@@ -44,17 +44,13 @@ import { createMessageRuntime } from './runtime/message-runtime.js';
 import { createTelegramRuntime } from './runtime/telegram-runtime.js';
 import type { CreateAppOptions } from './runtime/types.js';
 import { createSchedulesRuntime } from './modules/schedules/index.js';
-import {
-  createExternalPluginInstallerService,
-  createExternalPluginWorkerHost,
-  createPluginLifecycleService,
-  createPluginStorageService,
-} from './modules/plugins/index.js';
-import { authenticatedGithubFetch } from './infra/skills/github-public-auth.js';
 import { SkillInheritance } from './infra/skills/inheritance.js';
 import { Store } from './store.js';
 import { getPlatformCapabilities } from './infra/platform/capabilities.js';
-import { registerBuiltinPluginLifecycleHooks } from './runtime/plugin-hooks.js';
+import {
+  createWorkbenchPluginRuntime,
+  registerBuiltinPluginLifecycleHooks,
+} from './runtime/plugin-hooks.js';
 import { shutdownTerminal } from './runtime/shutdown-terminal.js';
 export async function createApp(options: CreateAppOptions) {
   const desktopPaired = Boolean(options.desktopPairing);
@@ -64,35 +60,16 @@ export async function createApp(options: CreateAppOptions) {
   const isShuttingDown = () => shuttingDown;
   const store = new Store(options.data);
   store.recover();
-  const pluginLifecycle = createPluginLifecycleService({
-    repo: store.plugins,
-    transaction: (work) => store.transaction(work),
-    emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
-  });
-  const pluginStorage = createPluginStorageService({
-    repo: store.plugins,
-    lifecycle: pluginLifecycle,
-    transaction: (work) => store.transaction(work),
-    emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
-  });
-  const pluginFetch: typeof fetch = (input, init) => {
-    const baseFetch = options.publicSourceFetch ?? fetch;
-    const githubAuth = store.githubPublicAuth.read();
-    if (githubAuth && !options.publicSourceFetch) {
-      return authenticatedGithubFetch(githubAuth, baseFetch)(input, init);
-    }
-    return baseFetch(input, init);
-  };
-  const externalPluginInstaller = createExternalPluginInstallerService({
+  const {
+    pluginLifecycle,
+    pluginStorage,
+    externalPluginInstaller,
+    externalPluginWorkerHost,
+    bindSecretCleaner,
+  } = createWorkbenchPluginRuntime({
     dataDir: options.data,
-    repo: store.plugins,
-    lifecycle: pluginLifecycle,
-    transaction: (work) => store.transaction(work),
-    emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
-    fetchImpl: pluginFetch,
-  });
-  const externalPluginWorkerHost = createExternalPluginWorkerHost({
-    lifecycle: pluginLifecycle,
+    store,
+    publicSourceFetch: options.publicSourceFetch,
   });
   const messageQueue = new MessageQueue(store);
   const mcpSessions = new McpSessions();
@@ -175,13 +152,17 @@ export async function createApp(options: CreateAppOptions) {
         : 'native-execution-disabled',
     isSessionDeleting: operations.isDeleting,
   });
-  const { syncDesktopPluginPolicies } = registerBuiltinPluginLifecycleHooks({
+  const { syncDesktopPluginPolicies, pluginHostServices } = registerBuiltinPluginLifecycleHooks({
     pluginLifecycle,
     terminals,
     commitAnalyses,
     worktrees,
     schedules: schedulesRuntime.service,
+    dataDir: options.data,
+    projects: { getProject: (id) => store.get('projects', id) },
   });
+  if (pluginHostServices)
+    bindSecretCleaner((id) => pluginHostServices.container.clearPluginCredentials(id));
   const { createRun, queue, queueScheduler, readQueue } = createMessageRuntime({
     store,
     worktrees,
@@ -324,6 +305,7 @@ export async function createApp(options: CreateAppOptions) {
       queueScheduler.detachRunnerEvents();
       ticketsRuntime.close();
       externalPluginWorkerHost.terminateAll();
+      pluginHostServices?.dispose();
     },
     shutdownTasks: () => [
       channels?.close(),
@@ -353,5 +335,6 @@ export async function createApp(options: CreateAppOptions) {
     pluginStorage,
     externalPluginInstaller,
     externalPluginWorkerHost,
+    pluginHostServices,
   };
 }

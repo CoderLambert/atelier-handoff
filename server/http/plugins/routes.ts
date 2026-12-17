@@ -9,7 +9,7 @@ import {
   externalPluginCheckUpdateRequestSchema,
   externalPluginInstallRequestSchema,
   externalPluginPreviewRequestSchema,
-  pluginPreferencePatchSchema,
+  pluginSettingsPatchSchema,
   pluginStoragePutRequestSchema,
 } from '#shared/plugins/index.js';
 import type {
@@ -58,7 +58,10 @@ export function createPluginRoutes(options: {
       }
       if (method === 'PATCH') {
         assertNotShuttingDown();
-        const patch = pluginPreferencePatchSchema.parse(await body(req));
+        const patch = pluginSettingsPatchSchema.parse(await body(req));
+        if ('allowTrustedHostPlugins' in patch) {
+          return json(res, await lifecycle.updateTrustPolicy(patch));
+        }
         const updated = await lifecycle.updatePreference(patch);
         return json(res, updated);
       }

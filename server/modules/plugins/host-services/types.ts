@@ -1,0 +1,167 @@
+/**
+ * @file 定义 Tier 2 受信宿主插件能力服务容器（HostServiceContainer）的零跨模块导入纯 Port 契约。
+ * @implementation 仅引用共享类型，严禁导入 git/runs/terminal 等其他服务端领域模块以彻底杜绝模块环依赖；所有跨领域实现由 server/runtime/plugin-host-services.ts 组合根装配注入。
+ * @updated 2026-12-17T04:10:00-08:00
+ */
+
+export interface PluginFsStatResult {
+  readonly isFile: boolean;
+  readonly isDirectory: boolean;
+  readonly size: number;
+  readonly mtimeMs: number;
+}
+
+export interface PluginFsDirEntry {
+  readonly name: string;
+  readonly isFile: boolean;
+  readonly isDirectory: boolean;
+}
+
+export interface PluginFsWatchEvent {
+  readonly eventType: 'rename' | 'change';
+  readonly path: string;
+}
+
+export interface PluginFsWatchHandle {
+  close(): void;
+}
+
+export interface PluginResourceScope {
+  readonly projectId?: string;
+  readonly shouldAffectProject?: (projectId: string) => boolean;
+}
+
+export interface PluginHostFsPort {
+  readFile(projectId: string, relativePath: string): Promise<string>;
+  readdir(projectId: string, relativePath?: string): Promise<PluginFsDirEntry[]>;
+  stat(projectId: string, relativePath: string): Promise<PluginFsStatResult>;
+  watch(
+    pluginId: string,
+    projectId: string,
+    relativePath: string,
+    onEvent: (event: PluginFsWatchEvent) => void,
+  ): Promise<PluginFsWatchHandle>;
+  writeFile(
+    pluginId: string,
+    projectId: string,
+    relativePath: string,
+    content: string,
+  ): Promise<{ bytesWritten: number }>;
+  mkdir(pluginId: string, projectId: string, relativePath: string): Promise<void>;
+  rename(pluginId: string, projectId: string, fromPath: string, toPath: string): Promise<void>;
+  unlink(pluginId: string, projectId: string, relativePath: string): Promise<void>;
+  closeWatchersForPlugin(pluginId: string, scope?: PluginResourceScope): void;
+  closeAllWatchers(): void;
+}
+
+export interface PluginGitStatusResult {
+  readonly branch: string;
+  readonly files: readonly {
+    readonly path: string;
+    readonly indexStatus: string;
+    readonly workingTreeStatus: string;
+  }[];
+}
+
+export interface PluginGitLogEntry {
+  readonly oid: string;
+  readonly summary: string;
+  readonly author: string;
+  readonly authoredAt: string;
+}
+
+export interface PluginHostGitPort {
+  status(projectId: string): Promise<PluginGitStatusResult>;
+  diff(projectId: string, relativePath?: string): Promise<string>;
+  log(projectId: string, limit?: number): Promise<PluginGitLogEntry[]>;
+  stage(pluginId: string, projectId: string, paths: readonly string[]): Promise<void>;
+  commit(pluginId: string, projectId: string, message: string): Promise<{ oid: string }>;
+  activeWriteCount(pluginId: string, scope?: PluginResourceScope): number;
+}
+
+export interface PluginHostCredentialsPort {
+  get(pluginId: string, key: string): Promise<string | null>;
+  set(pluginId: string, key: string, value: string): Promise<void>;
+  delete(pluginId: string, key: string): Promise<boolean>;
+  listKeys(pluginId: string): Promise<string[]>;
+  clearPlugin(pluginId: string): Promise<void>;
+}
+
+export interface PluginWorkspaceProjectInfo {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface PluginWorkspaceEvent {
+  readonly type: string;
+  readonly projectId: string;
+  readonly payload?: Readonly<Record<string, unknown>>;
+}
+
+export interface PluginHostWorkspacePort {
+  getActiveProject(projectId: string): Promise<PluginWorkspaceProjectInfo | null>;
+  onEvent(
+    pluginId: string,
+    projectId: string,
+    listener: (event: PluginWorkspaceEvent) => void,
+  ): () => void;
+  clearListenersForPlugin(pluginId: string, scope?: PluginResourceScope): void;
+  clearAllListeners(): void;
+}
+
+export interface PluginHostServiceBindings {
+  readonly fs: PluginHostFsPort;
+  readonly git: PluginHostGitPort;
+  readonly credentials: PluginHostCredentialsPort;
+  readonly workspace: PluginHostWorkspacePort;
+}
+
+export interface ScopedPluginFsFacade {
+  readFile(relativePath: string): Promise<string>;
+  readdir(relativePath?: string): Promise<PluginFsDirEntry[]>;
+  stat(relativePath: string): Promise<PluginFsStatResult>;
+  watch(
+    relativePath: string,
+    onEvent: (event: PluginFsWatchEvent) => void,
+  ): Promise<PluginFsWatchHandle>;
+  writeFile(relativePath: string, content: string): Promise<{ bytesWritten: number }>;
+  mkdir(relativePath: string): Promise<void>;
+  rename(fromPath: string, toPath: string): Promise<void>;
+  unlink(relativePath: string): Promise<void>;
+}
+
+export interface ScopedPluginGitFacade {
+  status(): Promise<PluginGitStatusResult>;
+  diff(relativePath?: string): Promise<string>;
+  log(limit?: number): Promise<PluginGitLogEntry[]>;
+  stage(paths: readonly string[]): Promise<void>;
+  commit(message: string): Promise<{ oid: string }>;
+}
+
+export interface ScopedPluginCredentialsFacade {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<boolean>;
+  listKeys(): Promise<string[]>;
+}
+
+export interface ScopedPluginWorkspaceFacade {
+  getActiveProject(): Promise<PluginWorkspaceProjectInfo | null>;
+  onEvent(listener: (event: PluginWorkspaceEvent) => void): () => void;
+}
+
+export interface ScopedPluginHostServices {
+  readonly pluginId: string;
+  readonly projectId: string;
+  readonly fs: ScopedPluginFsFacade;
+  readonly git: ScopedPluginGitFacade;
+  readonly credentials: ScopedPluginCredentialsFacade;
+  readonly workspace: ScopedPluginWorkspaceFacade;
+}
+
+export interface HostServiceContainer {
+  forPlugin(pluginId: string, projectId: string): ScopedPluginHostServices;
+  disposePluginResources(pluginId: string, projectId?: string): void;
+  clearPluginCredentials(pluginId: string): Promise<void>;
+  disposeAll(): void;
+}

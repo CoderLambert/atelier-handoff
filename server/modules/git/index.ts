@@ -14,3 +14,4 @@ export * from './git-reader.js';
 export * from './staged-commit.js';
 export * from './worktree/writes.js';
 export { readWorktreeRootSettings, updateWorktreeRootSettings } from './worktree/managed-root.js';
+export { WorktreeLeaseManager, type ActiveWorktreeLease } from './worktree/lease-manager.js';

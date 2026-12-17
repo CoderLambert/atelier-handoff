@@ -1,10 +1,15 @@
 /**
  * @file 定义外部插件安装、更新、卸载与通用插件存储的前后端共享 HTTP 契约。
- * @implementation 区分请求校验（严格）与响应 DTO 类型，覆盖 GitHub 链接/受控本地目录两阶段预览确认、权限增量对比及卸载数据清理选项。
- * @updated 2026-12-17T16:10:00+08:00
+ * @implementation 区分请求校验（严格）与响应 DTO 类型，覆盖 GitHub 链接/受控本地目录两阶段预览确认、Tier 2 高危信任确认、提权识别及卸载数据清理选项。
+ * @updated 2026-12-17T03:45:00-08:00
  */
 import { z } from 'zod';
-import { externalPluginPermissions, type ExternalPluginPermission } from './types.js';
+import {
+  externalPluginPermissions,
+  pluginTrustLevels,
+  type ExternalPluginPermission,
+  type PluginTrustLevel,
+} from './types.js';
 import {
   externalPluginManifestSchema,
   externalPluginSourceSchema,
@@ -27,8 +32,10 @@ export const externalPluginInstallRequestSchema = z.strictObject({
     .regex(/^[a-f0-9]{40}$/u)
     .optional(),
   expectedDigest: z.string().min(16).max(128),
-  grantedPermissions: z.array(z.enum(externalPluginPermissions)).max(10),
+  grantedPermissions: z.array(z.enum(externalPluginPermissions)).max(20),
   confirmPermissions: z.literal(true),
+  confirmTrustedHost: z.boolean().optional(),
+  devReload: z.boolean().optional(),
 });
 
 export type ExternalPluginInstallRequest = z.infer<typeof externalPluginInstallRequestSchema>;
@@ -47,6 +54,10 @@ export const externalPluginPreviewResponseSchema = z.looseObject({
   files: z.array(z.string()),
   totalBytes: z.number().int().nonnegative(),
   packageDigest: z.string().min(1),
+  trustLevel: z.enum(pluginTrustLevels).default('sandboxed'),
+  existingTrustLevel: z.enum(pluginTrustLevels).optional(),
+  trustEscalation: z.boolean().default(false),
+  requiresTrustedHostApproval: z.boolean().default(false),
   existingVersion: z.string().optional(),
   existingCommitSha: z.string().optional(),
   addedPermissions: z.array(z.enum(externalPluginPermissions)),
@@ -58,6 +69,10 @@ export interface ExternalPluginPreviewResponse {
   files: string[];
   totalBytes: number;
   packageDigest: string;
+  trustLevel: PluginTrustLevel;
+  existingTrustLevel?: PluginTrustLevel;
+  trustEscalation: boolean;
+  requiresTrustedHostApproval: boolean;
   existingVersion?: string;
   existingCommitSha?: string;
   addedPermissions: ExternalPluginPermission[];
