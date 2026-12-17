@@ -38,7 +38,7 @@ my-plugin/
 
 ## 3. 沙箱 UI 与 `@atelier/plugin-sdk` Bridge 协议
 
-外部插件 UI 通过受控静态路由 `/plugin-assets/:pluginId/:versionKey/*` 加载至 `<iframe sandbox="allow-scripts">`（**不授予 `allow-same-origin`**），运行在不透明 `null` Origin 下：
+外部插件 UI 通过受控静态路由 `/plugin-assets/:pluginId/:versionKey/*` 加载至 `<iframe sandbox="allow-scripts allow-forms">`（**不授予 `allow-same-origin`**），运行在不透明 `null` Origin 下：
 
 - 静态资源路由自动执行 `realpath` 根目录校验防软链逃逸，并返回 `Access-Control-Allow-Origin: *`、`Cross-Origin-Resource-Policy: cross-origin`、`X-Content-Type-Options: nosniff`（绝不返回 `Access-Control-Allow-Credentials`），确保 `<script type="module">` 与字体正常加载。
 - 宿主在 iframe `load` 后通过 `window.postMessage({ type: 'atelier:plugin-init', protocolVersion: 1, context }, '*', [port2])` 移交专用 `MessagePort`。

@@ -124,37 +124,63 @@ function renderBoard() {
   }
 }
 
+function notifyError(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  void rpc('toast.show', { message, variant: 'error' }).catch(() => {});
+}
+
 async function loadCards() {
-  const items = await rpc('storage.list', { scope: 'project', prefix: COLLECTION_PREFIX });
-  cards = Array.isArray(items) ? items.map(normalizeCard) : [];
-  renderBoard();
+  try {
+    const items = await rpc('storage.list', { scope: 'project', prefix: COLLECTION_PREFIX });
+    cards = Array.isArray(items) ? items.map(normalizeCard) : [];
+    renderBoard();
+  } catch (error) {
+    notifyError(error);
+  }
 }
 
 async function saveCard(card) {
-  await rpc('storage.put', {
-    scope: 'project',
-    key: `${COLLECTION_PREFIX}${card.id}`,
-    value: { title: card.title, notes: card.notes, column: card.column },
-  });
-  await loadCards();
+  try {
+    await rpc('storage.put', {
+      scope: 'project',
+      key: `${COLLECTION_PREFIX}${card.id}`,
+      value: { title: card.title, notes: card.notes, column: card.column },
+    });
+    await loadCards();
+    return true;
+  } catch (error) {
+    notifyError(error);
+    return false;
+  }
 }
 
 async function deleteCard(id) {
-  await rpc('storage.delete', {
-    scope: 'project',
-    key: `${COLLECTION_PREFIX}${id}`,
-  });
-  await loadCards();
+  try {
+    await rpc('storage.delete', {
+      scope: 'project',
+      key: `${COLLECTION_PREFIX}${id}`,
+    });
+    await loadCards();
+  } catch (error) {
+    notifyError(error);
+  }
+}
+
+async function submitNewCard() {
+  const input = document.getElementById('new-card-title');
+  const title = input.value.trim();
+  if (!title) return;
+  const id = `todo-${Date.now().toString(36)}`;
+  const ok = await saveCard({ id, title, notes: '', column: 'backlog' });
+  if (ok) {
+    input.value = '';
+    input.focus();
+  }
 }
 
 document.getElementById('new-card-form').addEventListener('submit', (ev) => {
   ev.preventDefault();
-  const input = document.getElementById('new-card-title');
-  const title = input.value.trim();
-  if (!title) return;
-  input.value = '';
-  const id = `todo-${Date.now().toString(36)}`;
-  void saveCard({ id, title, notes: '', column: 'backlog' });
+  void submitNewCard();
 });
 
 for (const colEl of document.querySelectorAll('.column')) {

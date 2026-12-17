@@ -1,7 +1,7 @@
 /**
  * @file 实现外部插件沙箱 iframe 的 MessageChannel Bridge 宿主协议处理器。
  * @implementation 采集工作台主题变量与上下文，经专用 MessagePort 分发受控 storage/toast/worker RPC 并推送主题、上下文及存储实时更新，全程不暴露宿主凭据或同源特权。
- * @updated 2026-12-17T17:20:00+08:00
+ * @updated 2026-12-17T23:58:00+08:00
  */
 import {
   ATELIER_PLUGIN_INIT_MESSAGE_TYPE,
@@ -53,11 +53,14 @@ export function collectThemeCssVars(): {
     return { theme: 'light', cssVars: {} };
   }
   const root = document.documentElement;
-  const theme: 'light' | 'dark' = root.classList.contains('dark') ? 'dark' : 'light';
   const styles = window.getComputedStyle(root);
+  const theme: 'light' | 'dark' =
+    root.classList.contains('dark') || styles.colorScheme.includes('dark') ? 'dark' : 'light';
   const cssVars: Record<string, string> = {};
   for (const name of THEME_CSS_VAR_NAMES) {
-    const value = styles.getPropertyValue(name).trim();
+    // Prefer Atelier's canonical --ui-* tokens because legacy aliases like --muted map to text colors.
+    const uiToken = `--ui-${name.slice(2)}`;
+    const value = styles.getPropertyValue(uiToken).trim() || styles.getPropertyValue(name).trim();
     if (value) cssVars[name] = value;
   }
   // Forward any --ui-* variables declared on :root as well.
