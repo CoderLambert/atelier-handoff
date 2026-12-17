@@ -1,7 +1,7 @@
 /**
  * @file 渲染工作台最左侧的三段式统一插件栏（Activity Rail）与主视图/动态插件保活容器。
  * @implementation 单源消费插件注册表派生的 workspace / tools / manage 三组入口，实施主视图（3px 左竖条 + aria-current）与右侧面板开关（胶囊底色 + aria-pressed）双语义隔离、竖向溢出渐变遮罩及跨视图会话上下文衔接。
- * @updated 2026-12-17T12:02:00+08:00
+ * @updated 2026-12-17T22:05:00+08:00
  */
 import {
   lazy,
@@ -19,7 +19,7 @@ import { cn } from '@components/ui/utils';
 import { translateUiMessage, useUiTranslation } from '@/i18n';
 import { useRouter } from '@tanstack/react-router';
 import type { Snapshot } from '@/api/types';
-import type { PrimaryNavId } from '../navigation-registry';
+import type { PrimaryNavId } from '../types';
 import {
   deriveRailPluginGroups,
   PluginViewHost,
@@ -292,7 +292,7 @@ export function WorkspaceAreaShell({
   railGroups,
   resolvedPlugins,
   isTicketsEnabled = true,
-  isGitEnabled = true,
+  isGitEnabledForProject,
   projects,
   needsAttentionCount,
   defaultModel,
@@ -318,7 +318,7 @@ export function WorkspaceAreaShell({
   railGroups?: ActivityRailPluginGroups;
   resolvedPlugins?: readonly ResolvedWorkbenchPlugin[];
   isTicketsEnabled?: boolean;
-  isGitEnabled?: boolean;
+  isGitEnabledForProject?: (projectId: string) => boolean;
   projects: readonly Project[];
   needsAttentionCount: number;
   defaultModel: string;
@@ -497,9 +497,11 @@ export function WorkspaceAreaShell({
                 activeProjectId={activeProjectId}
                 active={isTicketsMode}
                 onOpenWorktreeSettings={() => void router.navigate({ to: '/settings/layout' })}
+                isGitEnabledForProject={isGitEnabledForProject}
                 onOpenGitWorktrees={
-                  isGitEnabled && onOpenGitWorktrees
+                  onOpenGitWorktrees
                     ? (projectId) => {
+                        if (isGitEnabledForProject && !isGitEnabledForProject(projectId)) return;
                         navigateToSessions();
                         onOpenGitWorktrees(projectId);
                       }

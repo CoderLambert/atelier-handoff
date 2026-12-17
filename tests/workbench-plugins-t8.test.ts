@@ -1,7 +1,7 @@
 /**
  * @file 验证 T8 工单与定时任务 MCP 工具的插件门控及按项目覆写继承语义。
  * @implementation 测试 registerTicketTools 与 registerScheduleTools 在插件禁用时裁剪注册，以及运行中动态停用时返回 403 PLUGIN_DISABLED。
- * @updated 2026-12-17T21:55:00+08:00
+ * @updated 2026-12-17T22:10:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -154,4 +154,67 @@ test('registerScheduleTools prunes tools when atelier.schedules is disabled and 
     );
   }
   assert.equal(approveCalled, false);
+});
+
+test('registerScheduleTools re-checks plugin enablement after manual approval resolves (TOCTOU guard)', async () => {
+  let enabled = true;
+  let createCalled = false;
+  let approveCalled = false;
+  const host = {
+    projectId: 'proj-1',
+    native: true,
+    run: { id: 'run-1', sessionId: 'sess-1', prompt: '创建一个每天执行的脚本任务' },
+    schedules: {
+      list: () => [],
+      get: () => ({ id: 't1', projectId: 'proj-1', title: 'Daily', executorKind: 'script' }),
+      resolve: () => ({ id: 't1', projectId: 'proj-1', title: 'Daily', executorKind: 'script' }),
+      create: () => {
+        createCalled = true;
+        return { id: 't-new' };
+      },
+      update: () => {
+        throw new Error('should not be called');
+      },
+      remove: () => {
+        throw new Error('should not be called');
+      },
+      trigger: async () => {
+        throw new Error('should not be called');
+      },
+      getRun: () => {
+        throw new Error('should not be called');
+      },
+    },
+    approve: async () => {
+      approveCalled = true;
+      // Simulate user disabling atelier.schedules while manual approval is pending
+      enabled = false;
+    },
+    automaticApproval: false,
+    toolSignal: () => new AbortController().signal,
+    verifyCurrent: () => {},
+    isPluginEnabled: (pluginId: string) => (pluginId === 'atelier.schedules' ? enabled : true),
+  } as unknown as RunMcpToolHost;
+
+  const reg = createToolRegistration();
+  registerScheduleTools(host, reg.registration);
+  const createTool = reg.registered.find((tool) => tool.name === 'create_scheduled_task');
+  assert.ok(createTool);
+
+  await assert.rejects(
+    () =>
+      createTool.handler(
+        {
+          executorKind: 'script',
+          title: 'Daily Check',
+          prompt: 'echo ok',
+          schedule: { kind: 'daily', time: '09:00', timezone: 'UTC' },
+        },
+        'call-toctou',
+      ),
+    (error: unknown) =>
+      error instanceof AppError && error.code === 'PLUGIN_DISABLED' && error.status === 403,
+  );
+  assert.equal(approveCalled, true);
+  assert.equal(createCalled, false);
 });

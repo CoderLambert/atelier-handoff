@@ -1,12 +1,13 @@
 /**
  * @file 验证 T7 atelier.git 插件的服务端繁忙守卫（409 PLUGIN_BUSY）与作用域豁免语义。
  * @implementation 覆盖 CommitAnalysisSessions.activeSummary 与 registerBuiltinPluginLifecycleHooks 的全局/项目级停用拦截及空闲放行。
- * @updated 2026-12-17T21:40:00+08:00
+ * @updated 2026-12-17T22:10:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AppError, type AppConfig } from '#shared/types.js';
 import type { PluginPreferences } from '#shared/plugins/index.js';
+import { WorktreeLeaseManager } from '#server/modules/git/worktree/lease-manager.js';
 import {
   CommitAnalysisSessions,
   type CommitAnalysisScope,
@@ -197,4 +198,100 @@ test('atelier.git checkDisable rejects with 409 PLUGIN_BUSY while commit analysi
   assert.equal(afterFinish.preferences.byProject['proj-a']?.['atelier.git'], undefined);
 
   commitAnalyses.close();
+});
+
+test('atelier.git checkDisable blocks with 409 PLUGIN_BUSY while a WorktreeLeaseManager write lease is active', async () => {
+  const { pluginLifecycle } = createMemoryPluginHarness();
+  const leaseManager = new WorktreeLeaseManager();
+  registerBuiltinPluginLifecycleHooks({
+    pluginLifecycle,
+    terminals: {
+      activeSummary: () => ({ activeCount: 0, projectIds: [] }),
+      closeByScope: async () => 0,
+    } as never,
+    worktrees: leaseManager,
+    disposeBrowser: () => false,
+    syncBrowserPolicy: () => false,
+  });
+
+  let releaseWrite!: () => void;
+  const writeStarted = new Promise<void>((resolve) => {
+    void leaseManager.runExclusive(
+      'repo-a',
+      '/tmp/proj-a',
+      async () => {
+        resolve();
+        await new Promise<void>((done) => {
+          releaseWrite = done;
+        });
+      },
+      undefined,
+      'proj-a',
+    );
+  });
+  await writeStarted;
+
+  try {
+    assert.deepEqual(leaseManager.activeWriteSummary(), {
+      activeCount: 1,
+      projectIds: ['proj-a'],
+    });
+    assert.deepEqual(leaseManager.activeWriteSummary({ projectId: 'proj-b' }), {
+      activeCount: 0,
+      projectIds: [],
+    });
+
+    // Global disable rejected with 409 PLUGIN_BUSY
+    await assert.rejects(
+      () => pluginLifecycle.updatePreference({ pluginId: 'atelier.git', enabled: false }),
+      (error: unknown) =>
+        error instanceof AppError && error.code === 'PLUGIN_BUSY' && error.status === 409,
+    );
+
+    // Busy project disable rejected with 409 PLUGIN_BUSY
+    await assert.rejects(
+      () =>
+        pluginLifecycle.updatePreference({
+          pluginId: 'atelier.git',
+          projectId: 'proj-a',
+          enabled: false,
+          confirm: true,
+        }),
+      (error: unknown) =>
+        error instanceof AppError && error.code === 'PLUGIN_BUSY' && error.status === 409,
+    );
+
+    // Idle project disable succeeds
+    const idleResult = await pluginLifecycle.updatePreference({
+      pluginId: 'atelier.git',
+      projectId: 'proj-b',
+      enabled: false,
+    });
+    assert.equal(idleResult.preferences.byProject['proj-b']?.['atelier.git'], false);
+
+    // Exempting proj-a lets global disable succeed
+    await pluginLifecycle.updatePreference({
+      pluginId: 'atelier.git',
+      projectId: 'proj-a',
+      enabled: true,
+    });
+    const globalResult = await pluginLifecycle.updatePreference({
+      pluginId: 'atelier.git',
+      enabled: false,
+    });
+    assert.equal(globalResult.preferences.global['atelier.git'], false);
+  } finally {
+    releaseWrite();
+  }
+
+  // Wait a microtask for finally() inside runExclusive to release the lease
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(leaseManager.activeWriteSummary(), { activeCount: 0, projectIds: [] });
+
+  const afterRelease = await pluginLifecycle.updatePreference({
+    pluginId: 'atelier.git',
+    projectId: 'proj-a',
+    enabled: null,
+  });
+  assert.equal(afterRelease.preferences.byProject['proj-a']?.['atelier.git'], undefined);
 });

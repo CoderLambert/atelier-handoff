@@ -1,7 +1,7 @@
 /**
  * @file 渲染「设置 → 工作台插件」管理面板。
  * @implementation 分组展示核心/内置模块与已安装外部插件，支持全局默认与按项目（byProject）三态覆写，呈现 availability 环境状态徽章，提供受单飞锁与二次确认弹窗（409 CONFIRMATION_REQUIRED / 活跃自动化任务提示）保护的开关控制。
- * @updated 2026-12-17T21:55:00+08:00
+ * @updated 2026-12-17T22:05:00+08:00
  */
 import { useMemo, useState } from 'react';
 import { Puzzle } from 'lucide-react';
@@ -90,7 +90,7 @@ export function PluginSettingsPanel() {
     return items.filter(
       (task) =>
         task.status === 'active' &&
-        preferences.byProject[task.projectId]?.['atelier.schedules'] !== true,
+        preferences.byProject[task.projectId]?.['atelier.schedules'] === undefined,
     ).length;
   }, [activeProjectId, preferences.byProject, schedules.data]);
 
@@ -297,6 +297,7 @@ export function PluginSettingsPanel() {
               value={activeProjectId ?? 'global'}
               onValueChange={(value) => {
                 setErrorText(undefined);
+                setConfirmDialog(undefined);
                 setSelectedScope(value);
               }}
             >

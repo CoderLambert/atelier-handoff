@@ -1,7 +1,7 @@
 /**
  * @file 绑定开发会话与实际 Git 工作目录。
  * @implementation 协调工作树创建、切换、查询与写租约预留，将路径守卫和回收/恢复流程委托给独立子模块。
- * @updated 2026-12-16T05:50:00-08:00
+ * @updated 2026-12-17T22:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -157,9 +157,18 @@ export class DevelopmentWorktrees {
   assertUnlocked(path: string) {
     this.leaseManager.assertUnlocked(path);
   }
-  private async exclusive<T>(git: LocalGit, path: string, work: () => Promise<T>) {
-    return this.leaseManager.runExclusive(git.repositoryId, path, work, () =>
-      this.dependencies.released(),
+  activeWriteSummary(scope?: Parameters<WorktreeLeaseManager['activeWriteSummary']>[0]) {
+    return this.leaseManager.activeWriteSummary(scope);
+  }
+  private exclusive<T>(git: LocalGit, path: string, work: () => Promise<T>, projectId?: string) {
+    const pid =
+      projectId ?? this.store.list('projects').find((p) => directoriesOverlap(path, p.path))?.id;
+    return this.leaseManager.runExclusive(
+      git.repositoryId,
+      path,
+      work,
+      () => this.dependencies.released(),
+      pid,
     );
   }
   private async runIdempotentWorktreeOp<T>(options: {
@@ -273,11 +282,12 @@ export class DevelopmentWorktrees {
   }
   async writeCheckout<T>(project: Project, id: string, write: (git: LocalGit) => Promise<T>) {
     const { git } = await this.checkout(project, id);
-    return this.exclusive(git, git.root, async () => {
+    const run = async () => {
       if (this.dependencies.inUse(git.root))
         throw gitError('DIRECTORY_BUSY', '此工作目录有活动运行、审批或待处理消息。');
       return write(git);
-    });
+    };
+    return this.exclusive(git, git.root, run, project.id);
   }
   private async previewFor(
     project: Project,
@@ -529,17 +539,17 @@ export class DevelopmentWorktrees {
     const row = this.owned(project, id);
     const source = await openWorktreeRepository(project, row);
     const targetPath = this.path(project, row);
-    return this.exclusive(source, targetPath, async () => {
+    const run = async () => {
       const { git } = await checkWorktreeCheckout(row, targetPath);
-      const status = await readGitStatus(git);
-      if (mark && !status.ignored.includes(path))
+      if (mark && !(await readGitStatus(git)).ignored.includes(path))
         throw gitError('FILE_CHANGED', '此路径当前不在 Git 忽略文件列表中。');
       const rebuildable = mark
         ? [...new Set([...row.rebuildable, path])]
         : row.rebuildable.filter((entry) => entry !== path);
       this.records.saveWorktree({ ...row, rebuildable });
       return { rebuildable };
-    });
+    };
+    return this.exclusive(source, targetPath, run, project.id);
   }
 
   reclaim(project: Project, id: string, requestId: string) {
@@ -565,7 +575,7 @@ export class DevelopmentWorktrees {
     return removeWorktree(
       {
         ...this.lifecycleContext(),
-        exclusive: (git, path, work) => this.exclusive(git, path, work),
+        exclusive: (git, path, work) => this.exclusive(git, path, work, project.id),
         reclaim: (p, id, reqId) => this.reclaim(p, id, reqId),
       },
       project,

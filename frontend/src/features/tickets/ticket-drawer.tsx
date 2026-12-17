@@ -1,7 +1,7 @@
 /**
  * @file 渲染项目工单右侧详情抽屉、阶段动作栏、复用主会话流与真实 Git Diff 视图。
  * @implementation 通过工作区注入的 SessionChat 完整复用主会话 Markdown、工具轨迹、审批与富输入器，同时提供阶段切换、Gate 审批、打回 Fix、Diff 审阅与 Worktree 清理。
- * @updated 2026-12-08T02:30:00-06:00
+ * @updated 2026-12-17T22:05:00+08:00
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { Copy, GitMerge, Play, X } from 'lucide-react';
@@ -22,6 +22,7 @@ export interface TicketDrawerProps {
   initialFixOpen?: boolean;
   onClose: () => void;
   onAction: (id: string, action: TicketActionName, feedback?: string) => Promise<void>;
+  isGitEnabledForProject?: (projectId: string) => boolean;
   onOpenGitWorktrees?: (projectId: string) => void;
   renderSessionChat?: (snapshot: Snapshot, onError: (message: string) => void) => ReactNode;
 }
@@ -33,6 +34,7 @@ export function TicketDrawer({
   initialFixOpen = false,
   onClose,
   onAction,
+  isGitEnabledForProject,
   onOpenGitWorktrees,
   renderSessionChat,
 }: TicketDrawerProps) {
@@ -214,7 +216,8 @@ export function TicketDrawer({
                   >
                     {t('action.fix')}
                   </Button>
-                  {onOpenGitWorktrees ? (
+                  {onOpenGitWorktrees &&
+                  (!isGitEnabledForProject || isGitEnabledForProject(ticket.projectId)) ? (
                     <Button
                       type="button"
                       variant="outline"
@@ -229,7 +232,8 @@ export function TicketDrawer({
               ) : null}
               {ticket.status === 'done' && ticket.useWorktree && !ticket.worktreeCleaned ? (
                 <>
-                  {onOpenGitWorktrees ? (
+                  {onOpenGitWorktrees &&
+                  (!isGitEnabledForProject || isGitEnabledForProject(ticket.projectId)) ? (
                     <Button
                       type="button"
                       variant="outline"

@@ -1,7 +1,7 @@
 /**
  * @file 提供项目选择与目录绑定对话框。
  * @implementation 展示已有项目，调用项目选择 hook 处理路径、选择与绑定。
- * @updated 2026-12-17T21:40:00+08:00
+ * @updated 2026-12-17T22:05:00+08:00
  */
 import { FolderOpen, GitBranch } from 'lucide-react';
 import { useProjectSelection } from '@features/projects';
@@ -23,12 +23,14 @@ export function ProjectsDialog({
   projects,
   onChoose,
   onGit,
+  isGitEnabledForProject,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projects: Project[];
   onChoose: (id: string) => Promise<void>;
   onGit?: (project: Project) => void;
+  isGitEnabledForProject?: (projectId: string) => boolean;
 }) {
   const { t } = useUiTranslation('navigation');
   const { t: git } = useUiTranslation('git');
@@ -56,7 +58,7 @@ export function ProjectsDialog({
                   {project.available ? '' : t('projects.unavailable')}
                 </span>
               </Button>
-              {onGit ? (
+              {onGit && (!isGitEnabledForProject || isGitEnabledForProject(project.id)) ? (
                 <Button
                   variant="ghost"
                   size="sm"

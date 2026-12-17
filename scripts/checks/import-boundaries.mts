@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及关键文件行数上限。
- * @updated 2026-12-04T05:55:00-06:00
+ * @updated 2026-12-17T22:05:00+08:00
  */
 import { readdir, readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
@@ -117,15 +117,7 @@ const ROOT_FILE_ALLOWLIST: Readonly<
   },
   'frontend/src/app': {
     markerDir: 'frontend/src/app/workspace',
-    allowed: new Set([
-      'drafts.ts',
-      'events.ts',
-      'navigation-registry.test.ts',
-      'navigation-registry.ts',
-      'projects.tsx',
-      'store.ts',
-      'types.ts',
-    ]),
+    allowed: new Set(['drafts.ts', 'events.ts', 'projects.tsx', 'store.ts', 'types.ts']),
   },
   shared: {
     markerDir: 'shared/desktop',

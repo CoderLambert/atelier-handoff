@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
  * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将会话头部、快捷入口和弹窗抽屉委托给独立子模块。
- * @updated 2026-12-17T15:10:00+08:00
+ * @updated 2026-12-17T22:05:00+08:00
  */
 import { channelAssistantProjectId } from '@shared/channels/channels';
 import {
@@ -33,7 +33,6 @@ import {
   newSessionDraftId,
   standaloneDraftKey,
 } from '../drafts';
-import { resolveEnabledWorkspaceFallbackPath } from '@shared/plugins';
 import { PanelHost } from '../panels/panel-host';
 import { WorkspaceRightPanel } from '../panels/workspace-right-panel';
 import { panels } from '../panels/registry';
@@ -45,6 +44,7 @@ import { useSessionManagement } from '../session/use-management';
 import { WorkspaceSessionTabs } from './session-tabs';
 import { useWorkspaceLayoutSync } from './use-layout-sync';
 import { useWorkspaceNavigation } from './use-navigation';
+import { usePluginFallbackGuard } from './use-plugin-fallback-guard';
 import { QuickActionLauncher } from '../quick-actions/quick-action-launcher';
 import { useWorkspaceShortcuts } from './use-shortcuts';
 import { useSoftCollapse } from './use-soft-collapse';
@@ -179,40 +179,22 @@ export default function Workspace() {
   const { mainRef, openSessionAction, sessionManagement } = useSessionManagement(nav);
   useWorkspaceEvents(ready.data?.cursor, view === 'chat' ? sessionId : undefined);
 
-  // Live route & right-panel fallback when a plugin is disabled at runtime
-  useEffect(() => {
-    if (!ready.data) return;
-    const manifests = workbenchPlugins.plugins.map((item) => item.manifest);
-    const fallback = resolveEnabledWorkspaceFallbackPath(pathname, isPluginEnabled, manifests);
-    if (fallback && fallback !== pathname) {
-      if (fallback === '/sessions') nav.openView('chat');
-      else nav.replaceSession(sessionId);
-      mainRef.current?.focus({ preventScroll: true });
-    }
-    if (gitBoard && !isPluginEnabled('atelier.git')) {
-      panel.clearGit();
-      mainRef.current?.focus({ preventScroll: true });
-    }
-    if (schedulePanel && !isPluginEnabled('atelier.schedules')) {
-      panel.clearSchedule();
-      mainRef.current?.focus({ preventScroll: true });
-    }
-    if (panel.planPanel && !isPluginEnabled('atelier.plan')) {
-      panel.clearPlan();
-      mainRef.current?.focus({ preventScroll: true });
-    }
-  }, [
-    gitBoard,
-    isPluginEnabled,
-    mainRef,
-    nav,
-    panel,
+  usePluginFallbackGuard({
+    ready: Boolean(ready.data),
     pathname,
-    ready.data,
-    schedulePanel,
     sessionId,
-    workbenchPlugins.plugins,
-  ]);
+    plugins: workbenchPlugins.plugins,
+    isPluginEnabled,
+    openView: nav.openView,
+    replaceSession: nav.replaceSession,
+    mainRef,
+    gitProjectId: gitBoard?.project?.id,
+    scheduleProjectId: schedulePanel?.projectId,
+    hasPlanPanel: Boolean(panel.planPanel),
+    clearGit: panel.clearGit,
+    clearSchedule: panel.clearSchedule,
+    clearPlan: panel.clearPlan,
+  });
 
   useEffect(() => {
     if (!notice) return;
@@ -499,7 +481,7 @@ export default function Workspace() {
       railGroups={workbenchPlugins.railGroups}
       resolvedPlugins={workbenchPlugins.plugins}
       isTicketsEnabled={isPluginEnabled('atelier.tickets')}
-      isGitEnabled={isPluginEnabled('atelier.git')}
+      isGitEnabledForProject={(projectId) => isPluginEnabled('atelier.git', projectId)}
       onSelectView={nav.openView}
       onToggleRightPanel={handleToggleRailRightPanel}
       onRegisterRailToolTrigger={handleRegisterRailToolTrigger}
@@ -865,7 +847,8 @@ export default function Workspace() {
           onRetrySession={() => void session.refetch()}
           loading={loading}
           onOpenProjectDraft={nav.openDraft}
-          onOpenGit={isPluginEnabled('atelier.git') ? openGit : undefined}
+          onOpenGit={openGit}
+          isGitEnabledForProject={(projectId) => isPluginEnabled('atelier.git', projectId)}
           onOpenSession={nav.openSession}
           {...sessionManagement}
           notice={notice}

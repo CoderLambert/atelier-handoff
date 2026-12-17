@@ -1,19 +1,42 @@
 /**
  * @file 管理 Git 工作树写租约与终端工作目录占用预留。
  * @implementation 隔离互斥路径锁、仓库独占锁与可并发的终端目录预留状态，并在释放租约时通知队列调度。
- * @updated 2026-11-27T21:42:00+08:00
+ * @updated 2026-12-17T22:00:00+08:00
  */
 import { inside } from '#server/infra/attachments/files.js';
 import { gitError } from '../git-cli.js';
 
 export const directoriesOverlap = (a: string, b: string) => inside(a, b) || inside(b, a);
 
+interface ActiveWorktreeLease {
+  path: string;
+  projectId?: string;
+}
+
 export class WorktreeLeaseManager {
-  private readonly leases = new Map<string, string>();
+  private readonly leases = new Map<string, ActiveWorktreeLease>();
   private readonly terminalReservations = new Map<symbol, string>();
 
   isPathBusy(path: string): boolean {
-    return [...this.leases.values()].some((other) => directoriesOverlap(path, other));
+    return [...this.leases.values()].some((other) => directoriesOverlap(path, other.path));
+  }
+
+  activeWriteSummary(scope?: {
+    projectId?: string;
+    shouldAffectProject?: (projectId: string) => boolean;
+  }): { activeCount: number; projectIds: string[] } {
+    const projectIds = new Set<string>();
+    let activeCount = 0;
+    for (const lease of this.leases.values()) {
+      if (scope?.projectId) {
+        if (lease.projectId !== scope.projectId) continue;
+      } else if (scope?.shouldAffectProject && lease.projectId) {
+        if (!scope.shouldAffectProject(lease.projectId)) continue;
+      }
+      activeCount += 1;
+      if (lease.projectId) projectIds.add(lease.projectId);
+    }
+    return { activeCount, projectIds: [...projectIds] };
   }
 
   hasTerminalReservation(path: string): boolean {
@@ -41,11 +64,12 @@ export class WorktreeLeaseManager {
     path: string,
     work: () => Promise<T>,
     onReleased?: () => void,
+    projectId?: string,
   ): Promise<T> {
     this.assertUnlocked(path);
     if (this.leases.has(repositoryId))
       throw gitError('DIRECTORY_BUSY', '同一仓库的另一项 Git 操作正在进行。');
-    this.leases.set(repositoryId, path);
+    this.leases.set(repositoryId, { path, projectId });
     try {
       return await work();
     } finally {

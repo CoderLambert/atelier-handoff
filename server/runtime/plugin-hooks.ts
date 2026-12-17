@@ -1,12 +1,13 @@
 /**
  * @file 装配内置工作台插件的服务端生命周期钩子与跨进程资源回收策略。
  * @implementation 将终端直收与确认守卫、桌面浏览器策略同步与主进程视图销毁、Git 繁忙停用守卫集中注册到 PluginLifecycleService，保持 server/app.ts 精简。
- * @updated 2026-12-17T21:40:00+08:00
+ * @updated 2026-12-17T22:00:00+08:00
  */
 import { desktopBrowserProjectIdSchema } from '#shared/desktop/browser.js';
 import type { PluginPreferences } from '#shared/plugins/index.js';
 import { disposeDesktopBrowser, syncDesktopBrowserPolicy } from '../infra/desktop/browser.js';
 import type { CommitAnalysisSessions } from '../modules/git/commit-analysis-sessions.js';
+import type { DevelopmentWorktrees } from '../modules/git/development-worktrees.js';
 import type { PluginLifecycleService } from '../modules/plugins/index.js';
 import type { TerminalManager } from '../modules/terminal/manager.js';
 
@@ -36,6 +37,7 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
   pluginLifecycle: PluginLifecycleService;
   terminals: TerminalManager;
   commitAnalyses?: Pick<CommitAnalysisSessions, 'activeSummary'>;
+  worktrees?: Pick<DevelopmentWorktrees, 'activeWriteSummary'>;
   disposeBrowser?: typeof disposeDesktopBrowser;
   syncBrowserPolicy?: typeof syncDesktopBrowserPolicy;
 }): { syncDesktopPluginPolicies: () => void } {
@@ -43,6 +45,7 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
     pluginLifecycle,
     terminals,
     commitAnalyses,
+    worktrees,
     disposeBrowser = disposeDesktopBrowser,
     syncBrowserPolicy = syncDesktopBrowserPolicy,
   } = deps;
@@ -92,10 +95,13 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
     },
   });
 
-  if (commitAnalyses) {
+  if (commitAnalyses || worktrees) {
     pluginLifecycle.registerHooks('atelier.git', {
       checkDisable: ({ projectId, shouldAffectProject }) => {
-        const { activeCount } = commitAnalyses.activeSummary({ projectId, shouldAffectProject });
+        const scope = { projectId, shouldAffectProject };
+        const activeCount =
+          (commitAnalyses?.activeSummary(scope).activeCount ?? 0) +
+          (worktrees?.activeWriteSummary(scope).activeCount ?? 0);
         if (activeCount > 0) {
           return {
             allowed: false,

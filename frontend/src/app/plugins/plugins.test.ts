@@ -1,11 +1,15 @@
 /**
  * @file 验证前端插件生命周期控制器、单飞互斥锁、三段式左栏派生、启动路由禁用回退与快捷入口过滤。
  * @implementation 覆盖 DisposableStore 幂等释放、availability × lifecycle 正交推导、未安装外部插件路由回退与动作级插件过滤。
- * @updated 2026-12-17T15:15:00+08:00
+ * @updated 2026-12-17T22:10:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyPluginPreferencePatch, defaultPluginPreferences } from '@shared/plugins';
+import {
+  applyPluginPreferencePatch,
+  defaultPluginPreferences,
+  type PluginPreferences,
+} from '@shared/plugins';
 import { resolveTerminalDisposeScopeFromPluginEvent } from '@/use-query/terminal/runtime-lifecycle';
 import { deriveStaticQuickActions } from '../quick-actions/registry';
 import { terminalErrorMessage } from '@features/terminal/terminal-errors';
@@ -253,4 +257,55 @@ test('terminalErrorMessage maps PLUGIN_DISABLED to a dedicated message', () => {
   const genericMsg = terminalErrorMessage({ code: 'UNKNOWN_CODE' });
   assert.notEqual(disabledMsg, genericMsg);
   assert.ok(disabledMsg.length > 0);
+});
+
+test('resolveWorkbenchPlugins accurately computes per-project override tri-state and cross-project isolation', () => {
+  const preferences: PluginPreferences = {
+    version: 1,
+    global: { 'atelier.git': false, 'atelier.schedules': true },
+    byProject: {
+      'proj-a': { 'atelier.git': true, 'atelier.schedules': false },
+      'proj-b': { 'atelier.git': false },
+    },
+  };
+
+  const projAPlugins = resolveWorkbenchPlugins({
+    preferences,
+    installed: [],
+    activeProjectId: 'proj-a',
+    environment: {
+      isDesktopHost: true,
+      supportsNativeBrowser: true,
+      supportsPtyTerminal: true,
+      supportsLocalGit: true,
+      supportsSideChat: true,
+    },
+  });
+  const gitA = projAPlugins.find((item) => item.manifest.id === 'atelier.git');
+  const schedA = projAPlugins.find((item) => item.manifest.id === 'atelier.schedules');
+  assert.equal(gitA?.enabled, true);
+  assert.equal(gitA?.globalEnabled, false);
+  assert.equal(gitA?.projectOverride, true);
+  assert.equal(schedA?.enabled, false);
+  assert.equal(schedA?.globalEnabled, true);
+  assert.equal(schedA?.projectOverride, false);
+
+  const projCPlugins = resolveWorkbenchPlugins({
+    preferences,
+    installed: [],
+    activeProjectId: 'proj-c',
+    environment: {
+      isDesktopHost: true,
+      supportsNativeBrowser: true,
+      supportsPtyTerminal: true,
+      supportsLocalGit: true,
+      supportsSideChat: true,
+    },
+  });
+  const gitC = projCPlugins.find((item) => item.manifest.id === 'atelier.git');
+  const schedC = projCPlugins.find((item) => item.manifest.id === 'atelier.schedules');
+  assert.equal(gitC?.enabled, false);
+  assert.equal(gitC?.projectOverride, undefined);
+  assert.equal(schedC?.enabled, true);
+  assert.equal(schedC?.projectOverride, undefined);
 });

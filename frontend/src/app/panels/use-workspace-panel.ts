@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航、表驱动打开路由与焦点。
  * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
- * @updated 2026-12-17T21:40:00+08:00
+ * @updated 2026-12-17T22:05:00+08:00
  */
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
@@ -58,10 +58,11 @@ export function useWorkspacePanel({
   openView?: (view: View) => void;
   autoPreviewPlans?: boolean;
   terminalEnabled?: boolean;
-  isPluginEnabled?: (pluginId: string) => boolean;
+  isPluginEnabled?: (pluginId: string, projectId?: string | null) => boolean;
 }) {
   const pluginEnabled = useCallback(
-    (pluginId: string) => (isPluginEnabled ? isPluginEnabled(pluginId) : true),
+    (pluginId: string, projectId?: string | null) =>
+      isPluginEnabled ? isPluginEnabled(pluginId, projectId) : true,
     [isPluginEnabled],
   );
   const location = useLocation();
@@ -210,7 +211,7 @@ export function useWorkspacePanel({
   }
 
   function openGit(target?: Project, tab?: GitPanelTab) {
-    if (!pluginEnabled('atelier.git') || busyRef.current) return;
+    if (!pluginEnabled('atelier.git', target?.id) || busyRef.current) return;
     clearPlan();
     setCollapsedPanel(undefined);
     setSchedulePanel(undefined);
@@ -229,15 +230,22 @@ export function useWorkspacePanel({
     projects: readonly Project[] = [],
     tab?: GitPanelTab,
   ): Project | undefined {
-    if (!pluginEnabled('atelier.git')) return undefined;
     if (busyRef.current) return gitBoard?.project ?? fallback;
     if (gitBoard && !tab) {
+      if (!pluginEnabled('atelier.git', gitBoard.project?.id)) return undefined;
       setCollapsedPanel(undefined);
       return gitBoard.project;
     }
     const saved = readGitRepositoryPreference();
-    const target =
-      gitBoard?.project ?? projects.find((item) => item.id === saved && item.available) ?? fallback;
+    const currentGitProject =
+      gitBoard?.project && pluginEnabled('atelier.git', gitBoard.project.id)
+        ? gitBoard.project
+        : undefined;
+    const savedProject = projects.find(
+      (item) => item.id === saved && item.available && pluginEnabled('atelier.git', item.id),
+    );
+    const target = currentGitProject ?? savedProject ?? fallback;
+    if (!pluginEnabled('atelier.git', target?.id)) return undefined;
     openGit(target, tab);
     return target;
   }
@@ -262,7 +270,7 @@ export function useWorkspacePanel({
     dispatch(actions.clearPanelIntent({ panelId: 'atelier.git' }));
   }
   function openSchedule(projectId: string, taskId?: string) {
-    if (!pluginEnabled('atelier.schedules') || busyRef.current) return;
+    if (!pluginEnabled('atelier.schedules', projectId) || busyRef.current) return;
     clearPlan();
     setCollapsedPanel(undefined);
     if (gitBoard) clearGit();

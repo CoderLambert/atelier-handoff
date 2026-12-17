@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台插件状态、按项目启用判定、三段式左栏导航与单飞开关操作的 React Hook。
  * @implementation 结合 Bootstrap 快照、usePluginSettings 查询与 PluginLifecycleController，驱动 ActivityRail、设置页与面板门控实时联动。
- * @updated 2026-12-17T11:48:00+08:00
+ * @updated 2026-12-17T22:05:00+08:00
  */
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
@@ -82,7 +82,11 @@ export function useWorkbenchPlugins(options?: {
     async (patch: PluginPreferencePatch) =>
       defaultPluginLifecycleController.runSingleFlight(patch.pluginId, async () => {
         const result = await updateMutation.mutateAsync(patch);
-        if (patch.enabled === false) {
+        const manifest = findPluginManifest(patch.pluginId, externalManifests);
+        const stillEnabled = manifest
+          ? evaluatePluginEnabled(manifest, result.preferences, patch.projectId)
+          : patch.enabled !== false;
+        if (!stillEnabled) {
           if (!patch.projectId) {
             defaultPluginLifecycleController.deactivate(patch.pluginId);
           }
@@ -92,7 +96,7 @@ export function useWorkbenchPlugins(options?: {
         }
         return result;
       }),
-    [updateMutation],
+    [externalManifests, updateMutation],
   );
 
   return {

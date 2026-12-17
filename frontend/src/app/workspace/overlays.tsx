@@ -1,7 +1,7 @@
 /**
  * @file 组合工作台的弹窗、抽屉、会话切换器与提示条。
  * @implementation 集中渲染导航/变更抽屉、项目选择器、会话管理弹窗与全局通知条，减轻 Workspace 主组件体积。
- * @updated 2026-11-27T12:48:00-06:00
+ * @updated 2026-12-17T22:05:00+08:00
  */
 import { lazy, Suspense, type ComponentProps, type MutableRefObject, type ReactNode } from 'react';
 import type { Project, Session } from '@shared/types';
@@ -51,6 +51,7 @@ export interface WorkspaceOverlaysProps {
   loading: ReactNode;
   onOpenProjectDraft: (id: string) => Promise<void>;
   onOpenGit?: (project: Project) => void;
+  isGitEnabledForProject?: (projectId: string) => boolean;
   sessionAction?: SessionActionRequest;
   onOpenSession: (id?: string) => void;
   onCloseSessionAction: () => void;
@@ -81,6 +82,7 @@ export function WorkspaceOverlays({
   loading,
   onOpenProjectDraft,
   onOpenGit,
+  isGitEnabledForProject,
   sessionAction,
   onOpenSession,
   onCloseSessionAction,
@@ -149,6 +151,7 @@ export function WorkspaceOverlays({
           onOpenChange={onProjectsOpenChange}
           projects={[...projects]}
           onChoose={onOpenProjectDraft}
+          isGitEnabledForProject={isGitEnabledForProject}
           onGit={
             onOpenGit
               ? (project) => {

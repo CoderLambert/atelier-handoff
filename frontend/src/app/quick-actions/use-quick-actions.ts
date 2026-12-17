@@ -1,7 +1,7 @@
 /**
  * @file 聚合静态面板派生项与动态定时任务投影，提供统一动作分发、Redux 意图派发、执行追踪与本地偏好管理。
  * @implementation 复用 useSchedules 与 useRunScheduleNow 原地触发任务，过滤已结束任务并置顶当前项目任务，通过 Redux panelIntent 派发跨面板子动作。
- * @updated 2026-12-13T23:33:00-08:00
+ * @updated 2026-12-17T22:05:00+08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Play } from 'lucide-react';
@@ -164,7 +164,14 @@ export function useQuickActions({
         };
       })
       .sort(compareQuickActions);
-  }, [confirmOverrides, currentProjectId, projectMap, schedulesQuery.data, t]);
+  }, [
+    confirmOverrides,
+    currentProjectId,
+    projectMap,
+    schedulesPluginEnabled,
+    schedulesQuery.data,
+    t,
+  ]);
 
   const actions = useMemo(
     () => [...dynamicScheduleActions, ...staticActions],

@@ -1,7 +1,7 @@
 /**
  * @file 实现项目工单 5 列看板、筛选、拖拽流转、快捷键与弹窗编排。
  * @implementation 支持按项目/关键词/待介入筛选、卡片跨列拖拽（拦截待审批防绕过）、单行快捷动作与新建/已取消弹窗。
- * @updated 2026-12-14T23:21:00-08:00
+ * @updated 2026-12-17T22:05:00+08:00
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
@@ -34,6 +34,7 @@ export interface TicketsWorkspaceProps {
   activeProjectId?: string;
   active: boolean;
   onOpenWorktreeSettings?: () => void;
+  isGitEnabledForProject?: (projectId: string) => boolean;
   onOpenGitWorktrees?: (projectId: string) => void;
   renderSessionChat?: (snapshot: Snapshot, onError: (message: string) => void) => ReactNode;
 }
@@ -60,6 +61,7 @@ export default function TicketsWorkspace({
   activeProjectId,
   active,
   onOpenWorktreeSettings,
+  isGitEnabledForProject,
   onOpenGitWorktrees,
   renderSessionChat,
 }: TicketsWorkspaceProps) {
@@ -414,6 +416,7 @@ export default function TicketsWorkspace({
           setSelectedTicketId(null);
         }}
         onAction={runAction}
+        isGitEnabledForProject={isGitEnabledForProject}
         onOpenGitWorktrees={onOpenGitWorktrees}
         renderSessionChat={renderSessionChat}
       />
