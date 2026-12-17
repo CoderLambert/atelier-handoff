@@ -117,7 +117,7 @@ export function activate(sdk) {
     );
   }
 
-  function CodeViewerSurface({ resourceKey, params }) {
+  function CodeViewerSurface({ resourceKey, params, refreshSeq, projectId }) {
     const filePath = String(params?.path || resourceKey || '');
     const [content, setContent] = useState('');
     const [error, setError] = useState('');
@@ -132,7 +132,7 @@ export function activate(sdk) {
 
       const load = async () => {
         try {
-          subscription = await sdk.worker.openStream(
+          const sub = await sdk.worker.openStream(
             'stream.readFileChunks',
             { path: filePath },
             {
@@ -146,6 +146,11 @@ export function activate(sdk) {
               },
             },
           );
+          if (!alive) {
+            sub?.cancel();
+            return;
+          }
+          subscription = sub;
         } catch {
           try {
             const fallback = await sdk.worker.call('fs.readFile', { path: filePath });
@@ -160,7 +165,7 @@ export function activate(sdk) {
         alive = false;
         subscription?.cancel();
       };
-    }, [filePath]);
+    }, [filePath, refreshSeq, projectId]);
 
     if (error) {
       return h('div', { style: { padding: '12px', color: 'var(--destructive)' } }, error);
@@ -172,12 +177,13 @@ export function activate(sdk) {
     });
   }
 
-  function DiffViewerSurface() {
+  function DiffViewerSurface({ refreshSeq, projectId }) {
     const [diffText, setDiffText] = useState('');
     const [error, setError] = useState('');
 
     useEffect(() => {
       let alive = true;
+      setError('');
       void sdk.worker
         .call('git.diff', {})
         .then((res) => {
@@ -189,7 +195,7 @@ export function activate(sdk) {
       return () => {
         alive = false;
       };
-    }, []);
+    }, [refreshSeq, projectId]);
 
     if (error) {
       return h('div', { style: { padding: '12px', color: 'var(--destructive)' } }, error);

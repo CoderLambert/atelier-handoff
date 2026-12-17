@@ -1,7 +1,7 @@
 /**
  * @file 验证 Phase M4 前端动态插件斜杠命令（plugin-commands.ts）的解析、内置命令防覆盖、字典序去重与模板展开语义。
  * @implementation 纯函数单测覆盖信任总开关、摘要门禁、项目级启用态、内置 /plan & /compact 保护与 mode='prompt'/'worker' 解析。
- * @updated 2026-12-17T23:59:30+08:00
+ * @updated 2026-12-18T00:46:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -314,4 +314,113 @@ test('M4 hardening: executePluginSlashCommand enforces prompt send guards, worke
   );
   assert.equal(toasts[1]?.tone, 'error');
   assert.match(toasts[1]?.message ?? '', /worker offline/u);
+});
+
+test('M4 hardening: worker slashCommand requires backend-worker permission and overlapping submission does not leak to sendPrompt', async () => {
+  // 1. Plugin lacking backend-worker permission must be skipped and must NOT shadow a permitted plugin
+  const resolved = resolvePluginSlashCommands(
+    {
+      installed: [
+        makePlugin(
+          'community.alpha',
+          [
+            {
+              name: 'repo-summary',
+              description: 'Unpermitted worker command',
+              mode: 'worker',
+              method: 'commands.repoSummary',
+            },
+          ],
+          { grantedPermissions: [] },
+        ),
+        makePlugin(
+          'community.zeta',
+          [
+            {
+              name: 'repo-summary',
+              description: 'Permitted worker command',
+              mode: 'worker',
+              method: 'commands.repoSummary',
+            },
+          ],
+          { grantedPermissions: ['backend-worker'] },
+        ),
+      ],
+      preferences: enabledPrefs,
+    },
+    'p1',
+  );
+  assert.deepEqual(
+    resolved.map((c) => `${c.name}@${c.pluginId}`),
+    ['repo-summary@community.zeta'],
+  );
+
+  // 2. Overlapping plugin slash command submission while pendingRef.current === true is suppressed (returns true, does not fall through to sendPrompt)
+  let releaseFirst: () => void = () => undefined;
+  const firstPending = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  let workerCalls = 0;
+  let promptSends = 0;
+  const pendingRef = { current: false };
+
+  const firstRun = executePluginSlashCommand({
+    text: '/repo-summary',
+    commands: resolved,
+    projectId: 'p1',
+    canSendPrompt: true,
+    pendingRef,
+    onCancelEnhancement: () => undefined,
+    onUpdateDraftText: () => undefined,
+    sendPrompt: async () => {
+      promptSends += 1;
+    },
+    callWorker: async () => {
+      workerCalls += 1;
+      await firstPending;
+      return { message: 'done' };
+    },
+    showToast: (() => 't1') as never,
+  });
+
+  // Submit another plugin slash command while the first worker call is still in-flight
+  const overlappingPluginCmd = await executePluginSlashCommand({
+    text: '/repo-summary again',
+    commands: resolved,
+    projectId: 'p1',
+    canSendPrompt: true,
+    pendingRef,
+    onCancelEnhancement: () => undefined,
+    onUpdateDraftText: () => undefined,
+    sendPrompt: async () => {
+      promptSends += 1;
+    },
+    callWorker: async () => {
+      workerCalls += 1;
+      return { message: 'should-not-run' };
+    },
+    showToast: (() => 't2') as never,
+  });
+  assert.equal(overlappingPluginCmd, true);
+
+  // Non-command chat text still returns false so normal chat isn't swallowed
+  const normalChat = await executePluginSlashCommand({
+    text: 'hello world',
+    commands: resolved,
+    projectId: 'p1',
+    canSendPrompt: true,
+    pendingRef,
+    onCancelEnhancement: () => undefined,
+    onUpdateDraftText: () => undefined,
+    sendPrompt: async () => {
+      promptSends += 1;
+    },
+  });
+  assert.equal(normalChat, false);
+
+  releaseFirst();
+  assert.equal(await firstRun, true);
+  assert.equal(workerCalls, 1);
+  assert.equal(promptSends, 0);
+  assert.equal(pendingRef.current, false);
 });

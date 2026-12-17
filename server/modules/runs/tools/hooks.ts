@@ -1,7 +1,7 @@
 /**
  * @file 构造 Claude SDK 工具调用和回执钩子。
  * @implementation 校验工具权限，签发关联 SDK 提示的工具票据，并处理计划写入和工具结果。
- * @updated 2026-11-29T00:37:27+08:00
+ * @updated 2026-12-18T00:46:00+08:00
  */
 import { taskPlanSteps } from '../plan/guidance.js';
 import { isSdkTaskGraphTool, type RunTaskGraph } from '../plan/task-graph.js';
@@ -189,7 +189,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         !(actor.kind === 'explore' ? exploreTools : workerTools).includes(event.tool_name)
       )
         throw new Error('子任务未获此工具权限。');
-      if (pluginAgentHooks && pluginHookContext && !event.agent_id) {
+      if (pluginAgentHooks && pluginHookContext && !event.agent_id && event.tool_name !== 'Agent') {
         const pluginDecision = await pluginAgentHooks.runBeforeToolCall(
           pluginHookContext,
           { toolName: event.tool_name, toolInput: args, agentId: event.agent_id },

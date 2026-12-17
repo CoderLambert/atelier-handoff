@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process';
 /**
  * @file 验证 Phase M4：双引擎 Agent Hooks（共享墙钟总预算、排除规则、allow 永不绕过宿主 ask 审批、fail-open/fail-closed 隔离）与全栈参考插件 code-explorer-ide 端到端集成。
  * @implementation 结合真实 createRunToolHooks、buildInitialPrompt、ExternalPluginWorkerHost 与 examples/plugins/code-explorer-ide 真实子进程验证全链路契约。
- * @updated 2026-12-17T23:59:30+08:00
+ * @updated 2026-12-18T00:46:00+08:00
  */
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { readFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

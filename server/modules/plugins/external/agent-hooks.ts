@@ -1,8 +1,9 @@
 /**
  * @file 协调双引擎（Controlled SDK / native-v1）的 Tier 2 插件 Agent 运行时钩子。
  * @implementation 显式排除 compact、plan-proposal、workspaceFree、sideChat.discussion 与 subagent，按共享墙钟总预算调度 beforePromptAssemble、beforeToolCall、afterToolCall 与 onRunCompleted，严守 allow 永不绕过宿主审批门禁与 fail-open / fail-closed 隔离语义。
- * @updated 2026-12-17T23:58:00+08:00
+ * @updated 2026-12-18T00:46:00+08:00
  */
+import { AppError } from '#shared/errors.js';
 import type { PluginAgentHookName } from '#shared/plugins/index.js';
 import type { Run } from '#shared/types.js';
 import type { PluginLifecycleService } from '../types.js';
@@ -359,9 +360,21 @@ export function createPluginAgentHooksDispatcher(
               reason: `插件 ${hook.pluginId} 返回了无效或缺失 action 的审计决策（fail-closed，可在插件设置中停用该插件）。`,
             };
           }
+          onWarning(`beforeToolCall returned invalid action for ${hook.pluginId} (fail-open)`, {
+            pluginId: hook.pluginId,
+            method: hook.method,
+            toolName: input.toolName,
+            action: String(action),
+          });
         } catch (error) {
           if (signal?.aborted) return { action: 'allow' };
-          if (error instanceof PluginHookBudgetTimeoutError) budgetExhausted = true;
+          if (
+            error instanceof PluginHookBudgetTimeoutError ||
+            (error instanceof AppError && error.code === 'PLUGIN_WORKER_TIMEOUT') ||
+            Date.now() >= deadline
+          ) {
+            budgetExhausted = true;
+          }
           const detail = cleanHookText(
             error instanceof Error ? error.message : String(error),
             MAX_HOOK_REASON_CHARS,

@@ -167,10 +167,6 @@ async function handleStreamOpen(streamId, method, params) {
 
 process.on('message', async (msg) => {
   if (!msg || typeof msg !== 'object') return;
-  if (msg.kind === 'ping') {
-    process.send?.({ kind: 'pong', ts: msg.ts });
-    return;
-  }
   if (msg.kind === 'host-result') {
     const entry = pendingHostCalls.get(msg.id);
     if (!entry) return;

@@ -1,7 +1,7 @@
 /**
  * @file 解析、补全并执行外部 Tier 2 插件贡献的动态斜杠命令（contributes.slashCommands）。
  * @implementation 从 composer.tsx 抽离动态命令管线：保留内置 /plan 与 /compact 不可覆盖语义，按 pluginId 字典序确定性解析；mode='prompt' 展开模板进入常规持久化对话流，mode='worker' 直接调用后端 Worker 并通过全局 Toast 展示瞬态结果而不写入会话消息表。
- * @updated 2026-12-17T23:59:00+08:00
+ * @updated 2026-12-18T00:46:00+08:00
  */
 import { useCallback, useMemo, useRef } from 'react';
 import { Sparkles } from 'lucide-react';
@@ -67,7 +67,14 @@ export function resolvePluginSlashCommands(
     if (!declared?.length) continue;
     for (const cmd of declared) {
       if (claimed.has(cmd.name)) continue;
-      if (cmd.mode === 'worker' && (!plugin.manifest.serverEntry || !cmd.method)) continue;
+      if (
+        cmd.mode === 'worker' &&
+        (!plugin.grantedPermissions.includes('backend-worker') ||
+          !plugin.manifest.serverEntry ||
+          !cmd.method)
+      ) {
+        continue;
+      }
       if (cmd.mode === 'prompt' && !cmd.promptTemplate) continue;
       claimed.add(cmd.name);
       commands.push({
@@ -154,6 +161,7 @@ export interface ExecutePluginSlashCommandOptions {
   readonly onCancelEnhancement: () => void;
   readonly onUpdateDraftText: (nextText: string) => void;
   readonly sendPrompt: () => Promise<void>;
+  readonly pendingRef?: { current: boolean };
   readonly callWorker?: typeof callExternalPluginWorker;
   readonly showToast?: typeof hostToastStore.show;
 }
@@ -164,50 +172,56 @@ export async function executePluginSlashCommand(
   if (options.disabled) return false;
   const matched = matchPluginSlashCommand(options.text, options.commands);
   if (!matched) return false;
+  if (options.pendingRef?.current) return true;
 
-  const { command, argument } = matched;
-  options.onCancelEnhancement();
-
-  if (command.mode === 'prompt') {
-    if (!options.canSendPrompt) return true;
-    const expanded = expandPluginPromptCommand(command, argument);
-    if (!expanded) return true;
-    options.onUpdateDraftText(expanded);
-    await options.sendPrompt();
-    return true;
-  }
-
-  if (!command.method) return true;
-  const callWorker = options.callWorker ?? callExternalPluginWorker;
-  const showToast = options.showToast ?? hostToastStore.show;
-  options.onUpdateDraftText('');
+  if (options.pendingRef) options.pendingRef.current = true;
   try {
-    const result = await callWorker(
-      command.pluginId,
-      command.method,
-      {
-        command: command.name,
-        argument,
-        sessionId: options.sessionId ?? null,
-        projectId: options.projectId ?? null,
-      },
-      options.projectId ?? undefined,
-    );
-    const summary = summarizeWorkerResult(command, result);
-    showToast({
-      sourcePluginId: command.pluginId,
-      tone: 'info',
-      message: summary.message,
-      detail: summary.detail,
-    });
-  } catch (error) {
-    showToast({
-      sourcePluginId: command.pluginId,
-      tone: 'error',
-      message: `/${command.name}: ${error instanceof Error ? error.message : String(error)}`,
-    });
+    const { command, argument } = matched;
+    options.onCancelEnhancement();
+
+    if (command.mode === 'prompt') {
+      if (!options.canSendPrompt) return true;
+      const expanded = expandPluginPromptCommand(command, argument);
+      if (!expanded) return true;
+      options.onUpdateDraftText(expanded);
+      await options.sendPrompt();
+      return true;
+    }
+
+    if (!command.method) return true;
+    const callWorker = options.callWorker ?? callExternalPluginWorker;
+    const showToast = options.showToast ?? hostToastStore.show;
+    options.onUpdateDraftText('');
+    try {
+      const result = await callWorker(
+        command.pluginId,
+        command.method,
+        {
+          command: command.name,
+          argument,
+          sessionId: options.sessionId ?? null,
+          projectId: options.projectId ?? null,
+        },
+        options.projectId ?? undefined,
+      );
+      const summary = summarizeWorkerResult(command, result);
+      showToast({
+        sourcePluginId: command.pluginId,
+        tone: 'info',
+        message: summary.message,
+        detail: summary.detail,
+      });
+    } catch (error) {
+      showToast({
+        sourcePluginId: command.pluginId,
+        tone: 'error',
+        message: `/${command.name}: ${error instanceof Error ? error.message : String(error)}`,
+      });
+    }
+    return true;
+  } finally {
+    if (options.pendingRef) options.pendingRef.current = false;
   }
-  return true;
 }
 
 export interface UsePluginSlashCommandsOptions {
@@ -269,25 +283,19 @@ export function usePluginSlashCommands({
       text: string,
       canSendPrompt: boolean,
       sendPrompt: () => Promise<void>,
-    ): Promise<boolean> => {
-      if (disabled || pendingRef.current) return false;
-      pendingRef.current = true;
-      try {
-        return await executePluginSlashCommand({
-          text,
-          commands,
-          disabled,
-          projectId,
-          sessionId,
-          canSendPrompt,
-          onCancelEnhancement,
-          onUpdateDraftText: updateDraftText,
-          sendPrompt,
-        });
-      } finally {
-        pendingRef.current = false;
-      }
-    },
+    ): Promise<boolean> =>
+      executePluginSlashCommand({
+        text,
+        commands,
+        disabled,
+        projectId,
+        sessionId,
+        canSendPrompt,
+        pendingRef,
+        onCancelEnhancement,
+        onUpdateDraftText: updateDraftText,
+        sendPrompt,
+      }),
     [commands, disabled, onCancelEnhancement, projectId, sessionId, updateDraftText],
   );
 
