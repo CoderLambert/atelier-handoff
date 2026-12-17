@@ -1,0 +1,236 @@
+/**
+ * @file 维护 Tier 2 插件的多标签工作区 Surface 定义与打开状态存储。
+ * @implementation 按 { pluginId, surfaceId, resourceKey } 唯一键去重，重复打开同一资源自动聚焦并递增 refreshSeq；插件停用或卸载时确定性关闭全部关联标签页并通知宿主恢复焦点。
+ * @updated 2026-12-17T14:35:00+08:00
+ */
+import type { OpenPluginSurfaceRequest, PluginSurfaceRegistration } from '@shared/plugins';
+
+export interface RegisteredPluginSurface extends PluginSurfaceRegistration {
+  readonly pluginId: string;
+}
+
+export interface PluginSurfaceTab {
+  readonly key: string;
+  readonly pluginId: string;
+  readonly surfaceId: string;
+  readonly resourceKey: string;
+  readonly title: string;
+  readonly params?: Readonly<Record<string, unknown>>;
+  readonly refreshSeq: number;
+}
+
+export interface PluginSurfaceSnapshot {
+  readonly tabs: readonly PluginSurfaceTab[];
+  readonly activeTabKey: string | null;
+}
+
+const EMPTY_SNAPSHOT: PluginSurfaceSnapshot = Object.freeze({
+  tabs: Object.freeze([]),
+  activeTabKey: null,
+});
+
+function definitionKey(pluginId: string, surfaceId: string): string {
+  return `${pluginId}::${surfaceId}`;
+}
+
+export function buildSurfaceTabKey(
+  pluginId: string,
+  surfaceId: string,
+  resourceKey: string,
+): string {
+  return `${pluginId}::${surfaceId}::${resourceKey}`;
+}
+
+export class PluginSurfaceRegistry {
+  private readonly definitions = new Map<string, RegisteredPluginSurface>();
+  private tabs: PluginSurfaceTab[] = [];
+  private activeTabKey: string | null = null;
+  private snapshot: PluginSurfaceSnapshot = EMPTY_SNAPSHOT;
+  private readonly listeners = new Set<() => void>();
+  private readonly allClosedListeners = new Set<() => void>();
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  onAllTabsClosed = (listener: () => void): (() => void) => {
+    this.allClosedListeners.add(listener);
+    return () => {
+      this.allClosedListeners.delete(listener);
+    };
+  };
+
+  getSnapshot = (): PluginSurfaceSnapshot => this.snapshot;
+
+  getTabCount = (): number => this.tabs.length;
+
+  getDefinition(pluginId: string, surfaceId: string): RegisteredPluginSurface | undefined {
+    return this.definitions.get(definitionKey(pluginId, surfaceId));
+  }
+
+  registerSurface(pluginId: string, registration: PluginSurfaceRegistration): () => void {
+    const key = definitionKey(pluginId, registration.id);
+    const entry: RegisteredPluginSurface = { ...registration, pluginId };
+    this.definitions.set(key, entry);
+
+    let disposed = false;
+    return () => {
+      if (disposed) return;
+      disposed = true;
+      if (this.definitions.get(key) === entry) {
+        this.definitions.delete(key);
+      }
+      this.removeTabsMatching(
+        (tab) => tab.pluginId === pluginId && tab.surfaceId === registration.id,
+      );
+    };
+  }
+
+  openSurface(pluginId: string, request: OpenPluginSurfaceRequest): string {
+    const def = this.definitions.get(definitionKey(pluginId, request.surfaceId));
+    if (!def) {
+      throw new Error(`Surface "${request.surfaceId}" is not registered by plugin "${pluginId}".`);
+    }
+
+    const normalizedResourceKey = def.singleton
+      ? 'singleton'
+      : request.resourceKey?.trim() || 'default';
+    const tabKey = buildSurfaceTabKey(pluginId, request.surfaceId, normalizedResourceKey);
+    const existingIndex = this.tabs.findIndex((tab) => tab.key === tabKey);
+
+    const existing = existingIndex >= 0 ? this.tabs[existingIndex] : undefined;
+    if (existing) {
+      const updated: PluginSurfaceTab = Object.freeze({
+        ...existing,
+        title: request.title?.trim() || existing.title,
+        params:
+          request.params !== undefined ? Object.freeze({ ...request.params }) : existing.params,
+        refreshSeq: existing.refreshSeq + 1,
+      });
+      this.tabs = [
+        ...this.tabs.slice(0, existingIndex),
+        updated,
+        ...this.tabs.slice(existingIndex + 1),
+      ];
+      this.activeTabKey = tabKey;
+      this.commit(false);
+      return tabKey;
+    }
+
+    const created: PluginSurfaceTab = Object.freeze({
+      key: tabKey,
+      pluginId,
+      surfaceId: request.surfaceId,
+      resourceKey: normalizedResourceKey,
+      title: request.title?.trim() || def.title,
+      ...(request.params !== undefined ? { params: Object.freeze({ ...request.params }) } : {}),
+      refreshSeq: 1,
+    });
+    this.tabs = [...this.tabs, created];
+    this.activeTabKey = tabKey;
+    this.commit(false);
+    return tabKey;
+  }
+
+  focusTab(tabKey: string): void {
+    if (this.activeTabKey === tabKey) return;
+    if (!this.tabs.some((tab) => tab.key === tabKey)) return;
+    this.activeTabKey = tabKey;
+    this.commit(false);
+  }
+
+  closeTab(tabKey: string): void {
+    this.removeTabsMatching((tab) => tab.key === tabKey);
+  }
+
+  closeSurface(pluginId: string, surfaceId: string, resourceKey?: string): void {
+    if (resourceKey !== undefined) {
+      const def = this.definitions.get(definitionKey(pluginId, surfaceId));
+      const normalized = def?.singleton ? 'singleton' : resourceKey.trim() || 'default';
+      const targetKey = buildSurfaceTabKey(pluginId, surfaceId, normalized);
+      this.removeTabsMatching((tab) => tab.key === targetKey);
+      return;
+    }
+    this.removeTabsMatching((tab) => tab.pluginId === pluginId && tab.surfaceId === surfaceId);
+  }
+
+  closeAllTabs(): void {
+    if (this.tabs.length === 0) return;
+    this.tabs = [];
+    this.activeTabKey = null;
+    this.commit(true);
+  }
+
+  unregisterPlugin(pluginId: string): boolean {
+    for (const [key, def] of [...this.definitions.entries()]) {
+      if (def.pluginId === pluginId) {
+        this.definitions.delete(key);
+      }
+    }
+    return this.removeTabsMatching((tab) => tab.pluginId === pluginId);
+  }
+
+  clearAll(): void {
+    const hadTabs = this.tabs.length > 0;
+    this.definitions.clear();
+    if (!hadTabs) return;
+    this.tabs = [];
+    this.activeTabKey = null;
+    this.commit(true);
+  }
+
+  private removeTabsMatching(predicate: (tab: PluginSurfaceTab) => boolean): boolean {
+    const hadTabs = this.tabs.length > 0;
+    if (!hadTabs) return false;
+
+    const activeIndex = this.tabs.findIndex((tab) => tab.key === this.activeTabKey);
+    const nextTabs = this.tabs.filter((tab) => !predicate(tab));
+    if (nextTabs.length === this.tabs.length) return false;
+
+    this.tabs = nextTabs;
+    if (nextTabs.length === 0) {
+      this.activeTabKey = null;
+      this.commit(true);
+      return true;
+    }
+
+    if (!nextTabs.some((tab) => tab.key === this.activeTabKey)) {
+      const fallbackIndex = Math.min(Math.max(activeIndex, 0), nextTabs.length - 1);
+      const fallbackTab = nextTabs[fallbackIndex] ?? nextTabs[0];
+      this.activeTabKey = fallbackTab ? fallbackTab.key : null;
+    }
+    this.commit(false);
+    return true;
+  }
+
+  private commit(becameEmpty: boolean): void {
+    this.snapshot =
+      this.tabs.length === 0
+        ? EMPTY_SNAPSHOT
+        : Object.freeze({
+            tabs: Object.freeze([...this.tabs]),
+            activeTabKey: this.activeTabKey,
+          });
+    for (const listener of [...this.listeners]) {
+      try {
+        listener();
+      } catch {
+        /* Isolate subscriber errors. */
+      }
+    }
+    if (becameEmpty) {
+      for (const listener of [...this.allClosedListeners]) {
+        try {
+          listener();
+        } catch {
+          /* Isolate focus-restoration listener errors. */
+        }
+      }
+    }
+  }
+}
+
+export const pluginSurfaceRegistry = new PluginSurfaceRegistry();

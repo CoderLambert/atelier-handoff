@@ -14,3 +14,12 @@ export * from './host-sdk/slot-registry';
 export * from './host-sdk/trusted-loader';
 export * from './host-sdk/use-trusted-plugin-sync';
 export * from './slots/lazy-plugin-slot-host';
+export { LazyPluginSurfaceHost } from './surfaces/lazy-plugin-surface-host';
+export {
+  buildSurfaceTabKey,
+  PluginSurfaceRegistry,
+  pluginSurfaceRegistry,
+  type PluginSurfaceSnapshot,
+  type PluginSurfaceTab,
+} from './surfaces/surface-store';
+export { WorkspacePluginChrome } from './slots/workspace-plugin-chrome';

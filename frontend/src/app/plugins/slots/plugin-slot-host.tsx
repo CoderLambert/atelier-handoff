@@ -43,17 +43,19 @@ export function PluginSlotHost({ slotId, projectId, className }: PluginSlotHostP
 
   if (items.length === 0) return null;
   const compact = slotId === 'composer-toolbar' || slotId === 'status-bar';
+  const blockLayout = slotId === 'sidebar-section' || slotId === 'bottom-drawer';
+
+  const containerClass =
+    slotId === 'status-bar'
+      ? 'border-border/70 bg-muted/30 flex flex-wrap items-center gap-2 border-t px-3 py-1 text-xs'
+      : slotId === 'sidebar-section'
+        ? 'border-border/60 flex flex-col gap-2 border-t px-2 py-2 text-xs'
+        : slotId === 'bottom-drawer'
+          ? 'border-border/70 bg-background/95 max-h-64 shrink-0 overflow-auto border-t px-3 py-2 text-xs flex flex-col gap-2'
+          : 'flex flex-wrap items-center gap-1.5';
 
   return (
-    <div
-      data-plugin-slot={slotId}
-      className={cn(
-        slotId === 'status-bar'
-          ? 'border-border/70 bg-muted/30 flex flex-wrap items-center gap-2 border-t px-3 py-1 text-xs'
-          : 'flex flex-wrap items-center gap-1.5',
-        className,
-      )}
-    >
+    <div data-plugin-slot={slotId} className={cn(containerClass, className)}>
       {items.map((item) => {
         const Contribution = item.render as ComponentType<PluginSlotRenderProps>;
         return (
@@ -61,8 +63,11 @@ export function PluginSlotHost({ slotId, projectId, className }: PluginSlotHostP
             key={`${item.pluginId}:${item.id}`}
             data-plugin-id={item.pluginId}
             data-plugin-slot-item={item.id}
-            className="inline-flex items-center"
+            className={blockLayout ? 'flex min-w-0 flex-col gap-1' : 'inline-flex items-center'}
           >
+            {blockLayout && item.title ? (
+              <div className="px-1 text-[11px] font-medium text-muted-foreground">{item.title}</div>
+            ) : null}
             <PluginErrorBoundary
               pluginId={item.pluginId}
               compact={compact}

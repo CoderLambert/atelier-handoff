@@ -26,6 +26,9 @@ import { TrustedPluginContributionRegistry } from './host-sdk/slot-registry';
 import type { InstalledExternalPlugin } from '@shared/plugins';
 import { buildTrustedAssetUrl, TrustedHostPluginLoader } from './host-sdk/trusted-loader';
 import { computeTrustedPluginSyncTargets } from './host-sdk/use-trusted-plugin-sync';
+import { parseUnifiedDiff } from '@components/code/diff-block';
+import { HostToastStore } from '@components/ui/toast';
+import { buildSurfaceTabKey, PluginSurfaceRegistry } from './surfaces/surface-store';
 
 test('PluginDisposableStore releases items idempotently even if one disposable throws', () => {
   const store = new PluginDisposableStore();
@@ -1238,4 +1241,225 @@ test('M2a regression: overlapping sync during async deactivate and mid-import pr
   assert.equal(midImportActivated, false);
   assert.equal(reloadCount, 0);
   assert.equal(loader.hasPendingReload(), false);
+});
+
+test('M2b: PluginSurfaceRegistry deduplicates by {pluginId, surfaceId, resourceKey}, focuses & refreshes, and cleans up on disable', () => {
+  const surfaces = new PluginSurfaceRegistry();
+  let allClosedCount = 0;
+  surfaces.onAllTabsClosed(() => {
+    allClosedCount += 1;
+  });
+
+  surfaces.registerSurface('community.ide', {
+    id: 'code-preview',
+    title: 'Code Preview',
+    render: () => null,
+  });
+  surfaces.registerSurface('community.ide', {
+    id: 'settings-pane',
+    title: 'Settings',
+    singleton: true,
+    render: () => null,
+  });
+
+  const keyA = surfaces.openSurface('community.ide', {
+    surfaceId: 'code-preview',
+    resourceKey: 'src/index.ts',
+    title: 'index.ts',
+    params: { line: 10 },
+  });
+  const keyB = surfaces.openSurface('community.ide', {
+    surfaceId: 'code-preview',
+    resourceKey: 'src/app.ts',
+    title: 'app.ts',
+  });
+  assert.equal(keyA, buildSurfaceTabKey('community.ide', 'code-preview', 'src/index.ts'));
+  assert.equal(surfaces.getSnapshot().tabs.length, 2);
+  assert.equal(surfaces.getSnapshot().activeTabKey, keyB);
+
+  // Re-opening src/index.ts must focus existing tab and increment refreshSeq without adding a duplicate tab.
+  const keyAAgain = surfaces.openSurface('community.ide', {
+    surfaceId: 'code-preview',
+    resourceKey: 'src/index.ts',
+    params: { line: 42 },
+  });
+  assert.equal(keyAAgain, keyA);
+  const snapAfterReopen = surfaces.getSnapshot();
+  assert.equal(snapAfterReopen.tabs.length, 2);
+  assert.equal(snapAfterReopen.activeTabKey, keyA);
+  assert.equal(snapAfterReopen.tabs[0]?.refreshSeq, 2);
+  assert.deepEqual(snapAfterReopen.tabs[0]?.params, { line: 42 });
+
+  // Singleton surface normalizes resourceKey to 'singleton'.
+  const singletonKey1 = surfaces.openSurface('community.ide', {
+    surfaceId: 'settings-pane',
+    resourceKey: 'first',
+  });
+  const singletonKey2 = surfaces.openSurface('community.ide', {
+    surfaceId: 'settings-pane',
+    resourceKey: 'second',
+  });
+  assert.equal(singletonKey1, singletonKey2);
+  assert.equal(surfaces.getSnapshot().tabs.length, 3);
+
+  // Unregistering plugin closes all its tabs and notifies all-closed listeners for focus restoration.
+  assert.equal(surfaces.unregisterPlugin('community.ide'), true);
+  assert.equal(surfaces.getSnapshot().tabs.length, 0);
+  assert.equal(surfaces.getSnapshot().activeTabKey, null);
+  assert.equal(allClosedCount, 1);
+
+  // Opening an unregistered surface throws explicitly.
+  assert.throws(
+    () => surfaces.openSurface('community.ide', { surfaceId: 'code-preview' }),
+    /not registered/,
+  );
+});
+
+test('M2b: HostToastStore maintains stable snapshots and dismisses plugin-scoped toasts on unload', () => {
+  const toastStore = new HostToastStore();
+  const initialSnap = toastStore.getSnapshot();
+  assert.equal(initialSnap.length, 0);
+
+  const dismissA = toastStore.show({
+    message: 'Indexed 12 files',
+    tone: 'success',
+    durationMs: 0,
+    sourcePluginId: 'community.ide',
+  });
+  toastStore.show({
+    message: 'Global notice',
+    tone: 'info',
+    durationMs: 0,
+  });
+  assert.equal(toastStore.getSnapshot().length, 2);
+
+  toastStore.dismissByPlugin('community.ide');
+  assert.equal(toastStore.getSnapshot().length, 1);
+  assert.equal(toastStore.getSnapshot()[0]?.message, 'Global notice');
+
+  // Re-calling dismissA is idempotent and does not break remaining toasts.
+  dismissA();
+  assert.equal(toastStore.getSnapshot().length, 1);
+  toastStore.clear();
+  assert.equal(toastStore.getSnapshot().length, 0);
+});
+
+test('M2b: parseUnifiedDiff parses hunks, additions, deletions, and line numbers', () => {
+  const sample = [
+    '--- a/src/a.ts',
+    '+++ b/src/a.ts',
+    '@@ -1,3 +1,4 @@',
+    ' const a = 1;',
+    '-const b = 2;',
+    '+const b = 3;',
+    '+const c = 4;',
+    ' export { a };',
+  ].join('\n');
+  const parsed = parseUnifiedDiff(sample);
+  assert.equal(parsed.hunks.length, 1);
+  assert.equal(parsed.additions, 2);
+  assert.equal(parsed.deletions, 1);
+  assert.equal(parsed.hunks[0]?.lines.length, 5);
+  assert.equal(parsed.hunks[0]?.lines[1]?.kind, 'removed');
+  assert.equal(parsed.hunks[0]?.lines[1]?.oldLine, 2);
+  assert.equal(parsed.hunks[0]?.lines[2]?.kind, 'added');
+  assert.equal(parsed.hunks[0]?.lines[2]?.newLine, 2);
+});
+
+test('M2b: TrustedHostPluginLoader wires frozen ui.components, surfaces, and toast with deterministic unload cleanup', async () => {
+  const registry = new TrustedPluginContributionRegistry();
+  const surfaces = new PluginSurfaceRegistry();
+  const toastStore = new HostToastStore();
+  const digest = 'c'.repeat(64);
+  let capturedComponents: unknown = null;
+  let capturedTabKey = '';
+
+  const plugin: InstalledExternalPlugin = {
+    id: 'community.m2b-ide',
+    source: { kind: 'local', path: '/tmp/m2b-ide' },
+    installedAt: '2026-12-17T00:00:00.000Z',
+    updatedAt: '2026-12-17T00:00:00.000Z',
+    trustLevel: 'trusted-host',
+    packageDigest: digest,
+    grantedPermissions: ['workspace-fs:read'],
+    trustedApprovedAt: '2026-12-17T00:00:00.000Z',
+    trustedApprovedDigest: digest,
+    manifest: {
+      id: 'community.m2b-ide',
+      name: 'M2b IDE',
+      version: '1.0.0',
+      description: 'M2b full surface & slot test plugin',
+      apiVersion: 1,
+      trustLevel: 'trusted-host',
+      icon: 'puzzle',
+      defaultEnabled: true,
+      permissions: ['workspace-fs:read'],
+      uiEntry: 'ui/index.html',
+      uiBundle: 'dist/client/index.mjs',
+      contributes: {},
+    },
+  };
+
+  const loader = new TrustedHostPluginLoader({
+    registry,
+    surfaceRegistry: surfaces,
+    toastStore,
+    onRequestReload: () => {},
+    importModule: async () => ({
+      activate(sdk) {
+        capturedComponents = sdk.ui.components;
+        sdk.ui.registerSlot({
+          id: 'tree',
+          slot: 'sidebar-section',
+          title: 'Files',
+          render: () => null,
+        });
+        sdk.ui.registerSlot({
+          id: 'problems',
+          slot: 'bottom-drawer',
+          title: 'Problems',
+          render: () => null,
+        });
+        sdk.ui.registerSurface({
+          id: 'editor',
+          title: 'Editor',
+          render: () => null,
+        });
+        capturedTabKey = sdk.ui.openSurface({
+          surfaceId: 'editor',
+          resourceKey: 'README.md',
+          title: 'README.md',
+        });
+        sdk.ui.toast({ message: 'Plugin ready', tone: 'success', durationMs: 0 });
+      },
+    }),
+  });
+
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [{ plugin, enabled: true, enabledInAnyScope: true }],
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+  });
+
+  assert.ok(capturedComponents && Object.isFrozen(capturedComponents));
+  assert.equal(typeof (capturedComponents as { DiffBlock?: unknown }).DiffBlock, 'function');
+  assert.equal(typeof (capturedComponents as { CodeViewer?: unknown }).CodeViewer, 'function');
+  assert.equal(registry.getSlotItems('sidebar-section').length, 1);
+  assert.equal(registry.getSlotItems('bottom-drawer').length, 1);
+  assert.equal(surfaces.getSnapshot().activeTabKey, capturedTabKey);
+  assert.equal(toastStore.getSnapshot().length, 1);
+
+  // Disabling plugin cleans up slots, surfaces/tabs, and plugin-scoped toasts deterministically.
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [{ plugin, enabled: false, enabledInAnyScope: false }],
+    activeProjectId: 'proj-1',
+    isStreamingRun: true,
+  });
+
+  assert.equal(registry.getSlotItems('sidebar-section').length, 0);
+  assert.equal(registry.getSlotItems('bottom-drawer').length, 0);
+  assert.equal(surfaces.getSnapshot().tabs.length, 0);
+  assert.equal(toastStore.getSnapshot().length, 0);
 });

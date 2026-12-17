@@ -14,7 +14,11 @@ import { deletePluginStorageItem } from '@/use-query/plugins/use-delete-plugin-s
 import { fetchPluginStorageItems } from '@/use-query/plugins/use-plugin-storage';
 import { fetchPluginStorageItem } from '@/use-query/plugins/use-plugin-storage-item';
 import { putPluginStorageItem } from '@/use-query/plugins/use-put-plugin-storage';
+import { CodeViewer } from '@components/code/code-viewer';
+import { DiffBlock } from '@components/code/diff-block';
+import { hostToastStore, type HostToastStore } from '@components/ui/toast';
 import { PluginDisposableStore } from '../lifecycle';
+import { pluginSurfaceRegistry, type PluginSurfaceRegistry } from '../surfaces/surface-store';
 import { trustedPluginRegistry, type TrustedPluginContributionRegistry } from './slot-registry';
 
 const DIGEST_64_HEX = /^[a-f0-9]{64}$/u;
@@ -100,8 +104,15 @@ const defaultReload = () => {
   }
 };
 
+const HOST_UI_COMPONENTS = Object.freeze({
+  DiffBlock,
+  CodeViewer,
+});
+
 export class TrustedHostPluginLoader {
   private readonly registry: TrustedPluginContributionRegistry;
+  private readonly surfaceRegistry: PluginSurfaceRegistry;
+  private readonly toastStore: HostToastStore;
   private readonly importModule: TrustedModuleImporter;
   private readonly onRequestReload: () => void;
   private readonly active = new Map<string, ActiveTrustedPluginEntry>();
@@ -119,10 +130,14 @@ export class TrustedHostPluginLoader {
 
   constructor(options?: {
     registry?: TrustedPluginContributionRegistry;
+    surfaceRegistry?: PluginSurfaceRegistry;
+    toastStore?: HostToastStore;
     importModule?: TrustedModuleImporter;
     onRequestReload?: () => void;
   }) {
     this.registry = options?.registry ?? trustedPluginRegistry;
+    this.surfaceRegistry = options?.surfaceRegistry ?? pluginSurfaceRegistry;
+    this.toastStore = options?.toastStore ?? hostToastStore;
     this.importModule = options?.importModule ?? defaultImporter;
     this.onRequestReload = options?.onRequestReload ?? defaultReload;
   }
@@ -336,6 +351,18 @@ export class TrustedHostPluginLoader {
         bindDisposable(disposables, this.registry.registerSlot(plugin.id, registration)),
       registerCommand: (registration: Parameters<AtelierHostSDK['ui']['registerCommand']>[0]) =>
         bindDisposable(disposables, this.registry.registerCommand(plugin.id, registration)),
+      registerSurface: (registration: Parameters<AtelierHostSDK['ui']['registerSurface']>[0]) =>
+        bindDisposable(disposables, this.surfaceRegistry.registerSurface(plugin.id, registration)),
+      openSurface: (request: Parameters<AtelierHostSDK['ui']['openSurface']>[0]) =>
+        this.surfaceRegistry.openSurface(plugin.id, request),
+      closeSurface: (surfaceId: string, resourceKey?: string) =>
+        this.surfaceRegistry.closeSurface(plugin.id, surfaceId, resourceKey),
+      toast: (options: Parameters<AtelierHostSDK['ui']['toast']>[0]) =>
+        bindDisposable(
+          disposables,
+          this.toastStore.show({ ...options, sourcePluginId: plugin.id }),
+        ),
+      components: HOST_UI_COMPONENTS,
     });
 
     return Object.freeze({
@@ -365,6 +392,8 @@ export class TrustedHostPluginLoader {
       if (!this.isStillDesired(plugin)) {
         disposables.dispose();
         this.registry.unregisterPlugin(plugin.id);
+        this.surfaceRegistry.unregisterPlugin(plugin.id);
+        this.toastStore.dismissByPlugin(plugin.id);
         if (this.pendingReload) {
           this.requestReloadOrDefer(this.latestIsStreamingRun);
         }
@@ -383,6 +412,8 @@ export class TrustedHostPluginLoader {
       if (!this.isStillDesired(plugin)) {
         disposables.dispose();
         this.registry.unregisterPlugin(plugin.id);
+        this.surfaceRegistry.unregisterPlugin(plugin.id);
+        this.toastStore.dismissByPlugin(plugin.id);
         try {
           await mod.deactivate?.();
         } catch {
@@ -404,6 +435,8 @@ export class TrustedHostPluginLoader {
       this.failedDigests.set(plugin.id, plugin.packageDigest);
       disposables.dispose();
       this.registry.unregisterPlugin(plugin.id);
+      this.surfaceRegistry.unregisterPlugin(plugin.id);
+      this.toastStore.dismissByPlugin(plugin.id);
       console.error(`[atelier-plugin] Failed to activate trusted plugin "${plugin.id}":`, error);
     }
   }
@@ -414,6 +447,8 @@ export class TrustedHostPluginLoader {
     this.active.delete(pluginId);
     entry.disposables.dispose();
     this.registry.unregisterPlugin(pluginId);
+    this.surfaceRegistry.unregisterPlugin(pluginId);
+    this.toastStore.dismissByPlugin(pluginId);
     try {
       await entry.module.deactivate?.();
     } catch {

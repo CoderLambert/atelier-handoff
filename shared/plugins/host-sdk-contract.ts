@@ -1,7 +1,7 @@
 /**
  * @file 定义 Tier 2 受信宿主扩展（Trusted Host Extension）版本化前端 SDK 与模块激活契约。
- * @implementation 约束插件 ESM 入口的 activate(sdk) 签名、冻结版 AtelierHostSDK 能力边界、Slot 渲染上下文以及宿主单实例 React 桥接全局键名，保持 shared 层零 React 依赖。
- * @updated 2026-12-17T21:45:00+08:00
+ * @implementation 约束插件 ESM 入口的 activate(sdk) 签名、冻结版 AtelierHostSDK 能力边界、Slot/Surface/Toast/共享 UI 原语契约以及宿主单实例 React 桥接全局键名，保持 shared 层零 React 依赖。
+ * @updated 2026-12-17T14:35:00+08:00
  */
 import type { PluginStorageItem } from './external-manifest.js';
 import type { PluginSlotId } from './types.js';
@@ -41,6 +41,46 @@ export interface PluginCommandRegistration {
   readonly run: () => void | Promise<void>;
 }
 
+export interface PluginSurfaceRenderProps {
+  readonly pluginId: string;
+  readonly surfaceId: string;
+  readonly resourceKey: string;
+  readonly title: string;
+  readonly params?: Readonly<Record<string, unknown>>;
+  readonly projectId: string | null;
+  readonly refreshSeq: number;
+  readonly close: () => void;
+}
+
+export type PluginSurfaceComponent = (props: PluginSurfaceRenderProps) => unknown;
+
+export interface PluginSurfaceRegistration {
+  readonly id: string;
+  readonly title: string;
+  readonly icon?: string;
+  readonly singleton?: boolean;
+  readonly render: PluginSurfaceComponent;
+}
+
+export interface OpenPluginSurfaceRequest {
+  readonly surfaceId: string;
+  readonly resourceKey?: string;
+  readonly title?: string;
+  readonly params?: Readonly<Record<string, unknown>>;
+}
+
+export interface PluginToastOptions {
+  readonly message: string;
+  readonly tone?: 'info' | 'success' | 'warning' | 'error';
+  readonly detail?: string;
+  readonly durationMs?: number;
+}
+
+export interface AtelierHostUiPrimitives {
+  readonly DiffBlock: unknown;
+  readonly CodeViewer: unknown;
+}
+
 export interface AtelierHostStorageApi {
   get(key: string, scope?: string): Promise<PluginStorageItem | null>;
   list(scope?: string, prefix?: string): Promise<PluginStorageItem[]>;
@@ -64,6 +104,11 @@ export interface AtelierHostContextApi {
 export interface AtelierHostUiApi {
   registerSlot(registration: PluginSlotRegistration): () => void;
   registerCommand(registration: PluginCommandRegistration): () => void;
+  registerSurface(registration: PluginSurfaceRegistration): () => void;
+  openSurface(request: OpenPluginSurfaceRequest): string;
+  closeSurface(surfaceId: string, resourceKey?: string): void;
+  toast(options: PluginToastOptions): () => void;
+  readonly components: Readonly<AtelierHostUiPrimitives>;
 }
 
 export interface AtelierHostSDK {

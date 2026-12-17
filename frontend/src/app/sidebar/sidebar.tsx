@@ -25,6 +25,7 @@ import type { SessionAction } from './session-menu';
 import type { ActiveSessionDrag } from './session-row';
 import { SidebarToolbar } from './toolbar';
 import { SidebarListHeader } from './view-menu';
+import { LazyPluginSlotHost } from '../plugins';
 import { actions, useAppDispatch, useWorkspace, type View } from '../store';
 import './sidebar.css';
 
@@ -304,6 +305,7 @@ export function Sidebar({
         onMoveSession={handleMoveSession}
         onResetGroupOrder={handleResetGroupOrder}
       />
+      <LazyPluginSlotHost slotId="sidebar-section" projectId={project?.id ?? null} />
       <SidebarFooter onProjects={onProjects} />
     </nav>
   );
