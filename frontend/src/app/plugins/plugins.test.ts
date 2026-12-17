@@ -1,12 +1,14 @@
 /**
  * @file 验证前端插件生命周期控制器、单飞互斥锁、三段式左栏派生、启动路由禁用回退与快捷入口过滤。
  * @implementation 覆盖 DisposableStore 幂等释放、availability × lifecycle 正交推导、未安装外部插件路由回退与动作级插件过滤。
- * @updated 2026-12-17T11:52:00+08:00
+ * @updated 2026-12-17T15:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyPluginPreferencePatch, defaultPluginPreferences } from '@shared/plugins';
+import { resolveTerminalDisposeScopeFromPluginEvent } from '@/use-query/terminal/runtime-lifecycle';
 import { deriveStaticQuickActions } from '../quick-actions/registry';
+import { terminalErrorMessage } from '@features/terminal/terminal-errors';
 import { resolveInitialWorkspaceRoute, settingsPaths, settingsSection } from '../workspace/state';
 import { PluginDisposableStore, PluginLifecycleController } from './lifecycle';
 import { deriveRailPluginGroups, resolveWorkbenchPlugins } from './registry';
@@ -170,4 +172,85 @@ test('deriveStaticQuickActions omits panels and actions belonging to disabled pl
     withoutGit.some((item) => item.id === 'panel:atelier.terminal'),
     true,
   );
+});
+
+test('resolveTerminalDisposeScopeFromPluginEvent handles enabled:null inherit-disabled, replay guard, and byProject overrides', () => {
+  const makeEvent = (id: number, payload: Record<string, unknown>) => ({
+    id,
+    runId: 'r1',
+    sessionId: '',
+    type: 'settings.plugins.updated',
+    at: '2026-12-17T15:00:00.000Z',
+    payload,
+  });
+
+  // Replay guard ignores events at or below minLiveEventId.
+  assert.equal(
+    resolveTerminalDisposeScopeFromPluginEvent(
+      makeEvent(5, {
+        pluginId: 'atelier.terminal',
+        enabled: false,
+        projectId: null,
+        preferences: { version: 1, global: { 'atelier.terminal': false }, byProject: {} },
+      }),
+      5,
+    ),
+    null,
+  );
+
+  // Project reset (enabled: null) when global is disabled -> disposes that project's terminals.
+  assert.deepEqual(
+    resolveTerminalDisposeScopeFromPluginEvent(
+      makeEvent(6, {
+        pluginId: 'atelier.terminal',
+        enabled: null,
+        projectId: 'proj-a',
+        preferences: { version: 1, global: { 'atelier.terminal': false }, byProject: {} },
+      }),
+      5,
+    ),
+    { projectId: 'proj-a' },
+  );
+
+  // Project reset (enabled: null) when global is enabled -> stays enabled, no dispose.
+  assert.equal(
+    resolveTerminalDisposeScopeFromPluginEvent(
+      makeEvent(7, {
+        pluginId: 'atelier.terminal',
+        enabled: null,
+        projectId: 'proj-a',
+        preferences: { version: 1, global: { 'atelier.terminal': true }, byProject: {} },
+      }),
+      5,
+    ),
+    null,
+  );
+
+  // Global disable spares projects with explicit byProject override enabled.
+  assert.deepEqual(
+    resolveTerminalDisposeScopeFromPluginEvent(
+      makeEvent(8, {
+        pluginId: 'atelier.terminal',
+        enabled: false,
+        projectId: null,
+        preferences: {
+          version: 1,
+          global: { 'atelier.terminal': false },
+          byProject: {
+            'proj-b': { 'atelier.terminal': true },
+            'proj-c': { 'atelier.terminal': false },
+          },
+        },
+      }),
+      5,
+    ),
+    { excludeProjectIds: ['proj-b'] },
+  );
+});
+
+test('terminalErrorMessage maps PLUGIN_DISABLED to a dedicated message', () => {
+  const disabledMsg = terminalErrorMessage({ code: 'PLUGIN_DISABLED' });
+  const genericMsg = terminalErrorMessage({ code: 'UNKNOWN_CODE' });
+  assert.notEqual(disabledMsg, genericMsg);
+  assert.ok(disabledMsg.length > 0);
 });

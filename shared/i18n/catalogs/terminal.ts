@@ -1,7 +1,7 @@
 /**
  * @file 提供人工终端和功能面板的双语文案。
  * @implementation 覆盖生命周期、连接恢复、可用能力和无障碍名称。
- * @updated 2026-12-13T23:31:00-08:00
+ * @updated 2026-12-17T15:10:00+08:00
  */
 export const terminal = {
   title: ['终端', 'Terminal'],
@@ -100,6 +100,10 @@ export const terminal = {
     'The session directory is unavailable. Restore its worktree first.',
   ],
   'errors.failed': ['终端操作失败，请重试。', 'Terminal operation failed. Try again.'],
+  'errors.pluginDisabled': [
+    '内置终端插件已停用，可在设置中重新启用。',
+    'The built-in terminal plugin is disabled. Re-enable it in Settings.',
+  ],
   'errors.unavailable': [
     '终端不可用，请检查桌面和本机执行设置。',
     'Terminal is unavailable. Check desktop and native execution settings.',

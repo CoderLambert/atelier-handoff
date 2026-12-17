@@ -1,7 +1,7 @@
 /**
  * @file 装配桌面端 IPC 通道注册、系统托盘、本地更新监听、开发热重启及运行时浏览器调用桥。
  * @implementation 将主进程偏好、Git、快捷键、浏览器控制器、扩展与消息通道 IPC 统一绑定并返回集中卸载闭包，保持 desktop/main.mts 专注生命周期编排。
- * @updated 2026-12-17T14:20:00+08:00
+ * @updated 2026-12-17T15:10:00+08:00
  */
 import { app, powerMonitor, type BrowserWindow } from 'electron';
 import type { ChildProcess } from 'node:child_process';
@@ -9,6 +9,7 @@ import {
   desktopBrowserCallSchema,
   desktopBrowserCancelSchema,
   desktopBrowserDisposeSchema,
+  desktopBrowserPluginPolicySchema,
   desktopBrowserErrorCodeSchema,
   desktopBrowserProtocolVersion,
   desktopBrowserResultSchema,
@@ -51,6 +52,14 @@ export async function handleRuntimeBrowserCall(params: {
   const cancel = desktopBrowserCancelSchema.safeParse(value);
   if (cancel.success) {
     browser.cancel(cancel.data.id);
+    return;
+  }
+  const policy = desktopBrowserPluginPolicySchema.safeParse(value);
+  if (policy.success) {
+    browser.setPluginPolicy({
+      globalEnabled: policy.data.globalEnabled,
+      byProject: policy.data.byProject,
+    });
     return;
   }
   const dispose = desktopBrowserDisposeSchema.safeParse(value);

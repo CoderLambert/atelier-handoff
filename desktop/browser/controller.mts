@@ -1,7 +1,7 @@
 /**
  * @file 管理项目浏览器的原生标签、控制权、视图布局与下载接入。
  * @implementation 协调原生网页视图、人工接管和工具操作。接管、交接或工具操作期间暂缓开发重启。
- * @updated 2026-12-17T14:20:00+08:00
+ * @updated 2026-12-17T15:10:00+08:00
  */
 import {
   BrowserWindow,
@@ -17,6 +17,7 @@ import {
   type WebContents,
 } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
+import { AppError } from '#shared/errors.js';
 import {
   desktopBrowserChannels,
   desktopBrowserCommandSchema,
@@ -71,6 +72,15 @@ export function createBrowserController(host: BrowserHost) {
   let visible: BrowserTab | undefined;
   let publishedLayout: DesktopBrowserLayout | undefined;
   let generation = 0;
+  let disposalVersion = 0;
+  let pluginGlobalEnabled = true;
+  const pluginByProject = new Map<string, boolean>();
+  const createPluginDisabledError = () =>
+    new AppError('PLUGIN_DISABLED', '内置浏览器插件已停用。', 403);
+  const isProjectDisabled = (projectId: string): boolean => {
+    const override = pluginByProject.get(projectId);
+    return override !== undefined ? !override : !pluginGlobalEnabled;
+  };
   const selected = new Map<string, string>();
   const agentTarget = new Map<string, string>();
   const human = new Set<string>();
@@ -348,6 +358,11 @@ export function createBrowserController(host: BrowserHost) {
 
   function show({ projectId, bounds }: DesktopBrowserLayout): void {
     const owner = hostWindow();
+    if (isProjectDisabled(projectId)) {
+      if (publishedLayout?.projectId === projectId) publishedLayout = undefined;
+      if (visible?.projectId === projectId) hideVisible();
+      return;
+    }
     publishedLayout = bounds
       ? { projectId, bounds }
       : publishedLayout?.projectId === projectId
@@ -415,11 +430,14 @@ export function createBrowserController(host: BrowserHost) {
   }
 
   async function takeControl(projectId: string): Promise<void> {
+    if (isProjectDisabled(projectId)) throw createPluginDisabledError();
     if (transferring.has(projectId)) throw new Error('正在交接浏览器控制权。');
     const origin = host.getOrigin();
+    const version = disposalVersion;
     const active = getTab(projectId);
     transferring.add(projectId);
     state(projectId);
+    let disposedDuringWait = false;
     try {
       for (const tab of projectTabs(projectId)) {
         const operation = tab.operation;
@@ -427,13 +445,17 @@ export function createBrowserController(host: BrowserHost) {
         operation.abort.abort();
         await operation.done;
       }
+      if (version !== disposalVersion || isProjectDisabled(projectId)) {
+        disposedDuringWait = true;
+        throw createPluginDisabledError();
+      }
       if (!origin || origin !== host.getOrigin()) throw new Error('工作台连接已更新。');
-      human.add(projectId);
-      getTab(projectId).view.webContents.focus();
       if (!ownsTab(active)) throw new Error('旧标签已隔离，先确认网页操作结果。');
+      human.add(projectId);
+      active.view.webContents.focus();
     } finally {
       transferring.delete(projectId);
-      repaint(projectId);
+      if (!disposedDuringWait && !isProjectDisabled(projectId)) repaint(projectId);
     }
   }
 
@@ -505,15 +527,21 @@ export function createBrowserController(host: BrowserHost) {
         await shell.openExternal(siteUrl(request.url));
         return;
       }
+      if (isProjectDisabled(projectId)) throw createPluginDisabledError();
       if (request.action === 'open-tab') {
         const destination = siteUrl(request.url);
+        const version = disposalVersion;
         const opened = createTab(projectId);
         try {
           if (!human.has(projectId)) await takeControl(projectId);
         } catch (error) {
           removeTab(opened);
-          repaint(projectId);
+          if (!isProjectDisabled(projectId) && version === disposalVersion) repaint(projectId);
           throw error;
+        }
+        if (version !== disposalVersion || isProjectDisabled(projectId) || !ownsTab(opened)) {
+          removeTab(opened);
+          throw createPluginDisabledError();
         }
         selected.set(projectId, opened.id);
         repaint(projectId);
@@ -566,6 +594,7 @@ export function createBrowserController(host: BrowserHost) {
 
   async function runTool(request: DesktopBrowserCall): Promise<BrowserToolResult> {
     const { projectId, allowedOrigins } = request;
+    if (isProjectDisabled(projectId)) throw createPluginDisabledError();
     if (human.has(projectId) || transferring.has(projectId)) throw new Error('浏览器由用户控制。');
     const tab = getTab(projectId, 'agent');
     if (tab.busy) throw new Error('该浏览器标签正在处理上一条操作，请稍后重试。');
@@ -631,7 +660,19 @@ export function createBrowserController(host: BrowserHost) {
     });
   }
 
+  function setPluginPolicy(policy: {
+    globalEnabled: boolean;
+    byProject: Record<string, boolean>;
+  }): void {
+    pluginGlobalEnabled = policy.globalEnabled;
+    pluginByProject.clear();
+    for (const [projectId, enabled] of Object.entries(policy.byProject)) {
+      pluginByProject.set(projectId, enabled);
+    }
+  }
+
   function disposeByScope(scope?: { projectId?: string; excludeProjectIds?: string[] }): number {
+    disposalVersion++;
     const excluded = scope?.excludeProjectIds ? new Set(scope.excludeProjectIds) : undefined;
     const matches = (projectId: string): boolean => {
       if (scope?.projectId) return projectId === scope.projectId;
@@ -646,9 +687,10 @@ export function createBrowserController(host: BrowserHost) {
 
     const affectedProjects = new Set<string>();
     const matchingTabs = [...tabs.values()].filter((tab) => matches(tab.projectId));
+    const disabledError = createPluginDisabledError();
     for (const tab of matchingTabs) {
       affectedProjects.add(tab.projectId);
-      removeTab(tab, new Error('内置浏览器插件已停用。'));
+      removeTab(tab, disabledError);
     }
     for (const projectId of [...selected.keys()]) {
       if (matches(projectId)) {
@@ -681,6 +723,7 @@ export function createBrowserController(host: BrowserHost) {
   }
 
   function reset(): void {
+    disposalVersion++;
     downloads.reset();
     publishedLayout = undefined;
     hideVisible();
@@ -694,6 +737,7 @@ export function createBrowserController(host: BrowserHost) {
   return {
     bindIpc,
     runTool,
+    setPluginPolicy,
     disposeByScope,
     reset,
     cancel,

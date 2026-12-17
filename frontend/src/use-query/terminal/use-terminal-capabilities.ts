@@ -1,8 +1,9 @@
 /**
  * @file 读取当前运行时的终端能力。
- * @implementation 复用 bootstrap.terminalCapabilities 作初值，仅在终端激活态启用轮询以发现运行时代次变化，停用或未打开时零轮询。
- * @updated 2026-12-17T14:05:00+08:00
+ * @implementation 复用 bootstrap.terminalCapabilities 作初值并在后端重启刷新 bootstrap 时同步更新 runtimeId，仅在终端面板实际可见激活态启用轮询。
+ * @updated 2026-12-17T15:10:00+08:00
  */
+import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { terminalCapabilitiesSchema } from '@shared/terminal';
 import { api } from '@/api/client';
@@ -22,7 +23,7 @@ export function useTerminalCapabilities(options: UseTerminalCapabilitiesOptions 
   )?.terminalCapabilities;
   const bootstrapUpdatedAt = queryClient.getQueryState(keys.bootstrap)?.dataUpdatedAt;
 
-  return useQuery({
+  const query = useQuery({
     queryKey: terminalKeys.capabilities,
     queryFn: async ({ signal }) =>
       terminalCapabilitiesSchema.parse(await api('/api/terminals/capabilities', { signal })),
@@ -33,4 +34,12 @@ export function useTerminalCapabilities(options: UseTerminalCapabilitiesOptions 
     refetchInterval: poll ? 15_000 : false,
     retry: false,
   });
+
+  useEffect(() => {
+    if (!bootstrapCapabilities) return;
+    if (query.data?.runtimeId === bootstrapCapabilities.runtimeId) return;
+    queryClient.setQueryData(terminalKeys.capabilities, bootstrapCapabilities);
+  }, [bootstrapCapabilities, query.data?.runtimeId, queryClient]);
+
+  return query;
 }

@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航、表驱动打开路由与焦点。
  * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
- * @updated 2026-12-17T14:00:00+08:00
+ * @updated 2026-12-17T15:10:00+08:00
  */
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
@@ -81,8 +81,22 @@ export function useWorkspacePanel({
   const [terminalLaunch, setTerminalLaunch] = useState<TerminalLaunchIntent>();
   const [collapsedPanel, setCollapsedPanel] = useState<string>();
   const [expandedPanel, setExpandedPanel] = useState<string>();
+  const planPanel = planRequest?.instance.target.sessionId === sessionId ? planRequest : undefined;
+  const activePanel = gitBoard
+    ? 'git'
+    : schedulePanel
+      ? 'schedule'
+      : planPanel
+        ? 'plan'
+        : route.routePanel;
+  const panelKey =
+    gitBoard?.instance.instanceId ??
+    schedulePanel?.instance.instanceId ??
+    planPanel?.instance.instanceId ??
+    (activePanel ? location.href : undefined);
+  const rightCollapsed = panelKey !== undefined && collapsedPanel === panelKey;
   const capabilities = useTerminalCapabilities({
-    poll: terminalEnabled && route.routePanel === 'terminal',
+    poll: terminalEnabled && activePanel === 'terminal' && !rightCollapsed,
   });
   const runtimeId = capabilities.data?.runtimeId;
   useEffect(() => {
@@ -101,20 +115,6 @@ export function useWorkspacePanel({
       setPlanRequest(undefined);
     }
   }, [planRequest, sessionId]);
-  const planPanel = planRequest?.instance.target.sessionId === sessionId ? planRequest : undefined;
-  const activePanel = gitBoard
-    ? 'git'
-    : schedulePanel
-      ? 'schedule'
-      : planPanel
-        ? 'plan'
-        : route.routePanel;
-  const panelKey =
-    gitBoard?.instance.instanceId ??
-    schedulePanel?.instance.instanceId ??
-    planPanel?.instance.instanceId ??
-    (activePanel ? location.href : undefined);
-  const rightCollapsed = panelKey !== undefined && collapsedPanel === panelKey;
   const canDock = width >= 1120;
   const fullWindow = Boolean(panelKey && (!canDock || expandedPanel === panelKey));
   const { expectedWorkspaceId, canCreate: terminalCanCreate } = terminalWorkspaceTarget(

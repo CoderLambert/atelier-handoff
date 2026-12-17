@@ -1,7 +1,7 @@
 /**
  * @file 验证 atelier.browser 插件的桌面 IPC 销毁协议、发送端作用域计算与 MCP 工具注册/执行双重门控。
  * @implementation 覆盖 desktopBrowserDisposeSchema 校验、disposeDesktopBrowser IPC 发送、PluginLifecycleService 作用域排除计算与 registerBrowserTools 双重门控。
- * @updated 2026-12-17T14:30:00+08:00
+ * @updated 2026-12-17T15:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -12,9 +12,14 @@ import { z } from 'zod';
 import { join } from 'node:path';
 import {
   desktopBrowserDisposeSchema,
+  desktopBrowserErrorCodeSchema,
+  desktopBrowserPluginPolicySchema,
   desktopBrowserProtocolVersion,
 } from '../shared/desktop/browser.js';
-import { disposeDesktopBrowser } from '../server/infra/desktop/browser.js';
+import {
+  disposeDesktopBrowser,
+  syncDesktopBrowserPolicy,
+} from '../server/infra/desktop/browser.js';
 import { createPluginLifecycleService } from '../server/modules/plugins/lifecycle-service.js';
 import { registerBrowserTools } from '../server/modules/runs/mcp-tools/browser-tools.js';
 import type { RunMcpToolHost, ToolRegistration } from '../server/modules/runs/mcp-tools/types.js';
@@ -97,6 +102,23 @@ test('disposeDesktopBrowser sends validated IPC messages and respects desktop br
 
     assert.equal(disposeDesktopBrowser({ projectId: projectA }), true);
     assert.equal(disposeDesktopBrowser({ excludeProjectIds: [projectB] }), true);
+    assert.equal(
+      syncDesktopBrowserPolicy({
+        globalEnabled: false,
+        byProject: { [projectB]: true },
+      }),
+      true,
+    );
+    assert.equal(desktopBrowserErrorCodeSchema.parse('PLUGIN_DISABLED'), 'PLUGIN_DISABLED');
+    assert.equal(
+      desktopBrowserPluginPolicySchema.parse({
+        type: 'desktop-browser-plugin-policy',
+        protocolVersion: desktopBrowserProtocolVersion,
+        globalEnabled: false,
+        byProject: { [projectB]: true },
+      }).globalEnabled,
+      false,
+    );
 
     assert.deepEqual(sent, [
       {
@@ -108,6 +130,12 @@ test('disposeDesktopBrowser sends validated IPC messages and respects desktop br
         type: 'desktop-browser-dispose',
         protocolVersion: desktopBrowserProtocolVersion,
         excludeProjectIds: [projectB],
+      },
+      {
+        type: 'desktop-browser-plugin-policy',
+        protocolVersion: desktopBrowserProtocolVersion,
+        globalEnabled: false,
+        byProject: { [projectB]: true },
       },
     ]);
   } finally {
@@ -126,7 +154,10 @@ test('atelier.browser onDisabled hook computes excludeProjectIds for per-project
   try {
     const projectA = randomUUID();
     const projectB = randomUUID();
+    const projectC = randomUUID();
+    const projectD = randomUUID();
     const received: Array<{ projectId?: string; excludeProjectIds?: string[] }> = [];
+    const policyUpdates: Array<{ globalEnabled: boolean }> = [];
 
     const lifecycle = createPluginLifecycleService({
       repo: store.plugins,
@@ -135,14 +166,17 @@ test('atelier.browser onDisabled hook computes excludeProjectIds for per-project
     });
 
     lifecycle.registerHooks('atelier.browser', {
-      onDisabled: ({ projectId, nextPreferences, shouldAffectProject }) => {
+      onPreferenceChanged: ({ nextPreferences }) => {
+        policyUpdates.push({ globalEnabled: nextPreferences.global['atelier.browser'] !== false });
+      },
+      onDisabled: ({ projectId, nextPreferences }) => {
         if (projectId) {
           received.push({ projectId });
           return;
         }
-        const excludeProjectIds = Object.keys(nextPreferences.byProject).filter(
-          (pid) => !shouldAffectProject(pid),
-        );
+        const excludeProjectIds = Object.entries(nextPreferences.byProject)
+          .filter(([, overrides]) => overrides?.['atelier.browser'] === true)
+          .map(([pid]) => pid);
         received.push({ excludeProjectIds });
       },
     });
@@ -151,6 +185,16 @@ test('atelier.browser onDisabled hook computes excludeProjectIds for per-project
       pluginId: 'atelier.browser',
       enabled: true,
       projectId: projectB,
+    });
+    await lifecycle.updatePreference({
+      pluginId: 'atelier.browser',
+      enabled: false,
+      projectId: projectC,
+    });
+    await lifecycle.updatePreference({
+      pluginId: 'atelier.terminal',
+      enabled: true,
+      projectId: projectD,
     });
     await lifecycle.updatePreference({
       pluginId: 'atelier.browser',
@@ -166,8 +210,18 @@ test('atelier.browser onDisabled hook computes excludeProjectIds for per-project
       enabled: false,
       projectId: projectB,
     });
+    await lifecycle.updatePreference({
+      pluginId: 'atelier.browser',
+      enabled: true,
+    });
 
-    assert.deepEqual(received, [{ excludeProjectIds: [projectB] }, { projectId: projectB }]);
+    // Only projectB (explicitly enabled) is excluded on global disable; projectC (already disabled) & projectD (other plugin) are not.
+    assert.deepEqual(received, [
+      { projectId: projectC },
+      { excludeProjectIds: [projectB] },
+      { projectId: projectB },
+    ]);
+    assert.equal(policyUpdates[policyUpdates.length - 1]?.globalEnabled, true);
   } finally {
     store.close();
     await rm(dir, { recursive: true, force: true });

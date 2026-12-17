@@ -1,7 +1,7 @@
 /**
  * @file 将终端协议与运行时错误映射为稳定提示。
  * @implementation 未知错误统一回退，避免向界面泄漏票据、内部路径和传输正文。
- * @updated 2026-11-26T01:00:00+08:00
+ * @updated 2026-12-17T15:10:00+08:00
  */
 import { getTranslator } from '@/i18n';
 import type { terminal } from '@shared/i18n/catalogs/terminal';
@@ -28,6 +28,7 @@ export const terminalUnavailableKeys = {
 >;
 type ErrorKey = Extract<keyof typeof terminal, `errors.${string}`>;
 const errors: Record<string, ErrorKey> = {
+  PLUGIN_DISABLED: 'errors.pluginDisabled',
   TERMINAL_UNAVAILABLE: 'errors.unavailable',
   TERMINAL_LIMIT: 'errors.limit',
   TERMINAL_RUNTIME_CHANGED: 'errors.changed',

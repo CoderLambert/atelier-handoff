@@ -1,7 +1,7 @@
 /**
  * @file 实现服务端主导的工作台插件生命周期与偏好协调器（PluginLifecycleService）。
  * @implementation 统一编排核心模块锁定校验、停用前置确认/忙态守卫、SQLite 原子增量 PATCH、SSE 广播及跨进程资源回收回调。
- * @updated 2026-12-17T11:45:00+08:00
+ * @updated 2026-12-17T15:10:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -149,6 +149,13 @@ export function createPluginLifecycleService(
         });
         return persisted;
       });
+
+      for (const hook of registeredHooks) {
+        await hook.onPreferenceChanged?.({
+          projectId: patch.projectId,
+          nextPreferences: saved,
+        });
+      }
 
       if (isDisabling) {
         const shouldAffectProject = makeShouldAffectProject(previousCommitted, saved);

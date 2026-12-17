@@ -1,7 +1,7 @@
 /**
  * @file 定义桌面浏览器共享协议、操作时限和下载预览约束。
  * @implementation 校验桥接消息、工具参数和结果，统一维护分操作时限、IPC 宽限时间、错误码及下载预览格式与字节上限。
- * @updated 2026-12-17T14:20:00+08:00
+ * @updated 2026-12-17T15:10:00+08:00
  */
 import { z } from 'zod';
 
@@ -337,6 +337,7 @@ export const desktopBrowserIpcGraceMs = 5_000;
 export const desktopBrowserErrorCodeSchema = z.enum([
   'DESKTOP_BROWSER_TIMEOUT',
   'DESKTOP_BROWSER_RENDERER_GONE',
+  'PLUGIN_DISABLED',
 ]);
 
 export const desktopBrowserCallSchema = z.discriminatedUnion('name', [
@@ -420,6 +421,13 @@ export const desktopBrowserDisposeSchema = z.strictObject({
   excludeProjectIds: z.array(desktopBrowserProjectIdSchema).max(512).optional(),
 });
 
+export const desktopBrowserPluginPolicySchema = z.strictObject({
+  type: z.literal('desktop-browser-plugin-policy'),
+  protocolVersion: z.literal(desktopBrowserProtocolVersion),
+  globalEnabled: z.boolean(),
+  byProject: z.record(desktopBrowserProjectIdSchema, z.boolean()),
+});
+
 const resultHeader = {
   type: z.literal('desktop-browser-result'),
   protocolVersion: z.literal(desktopBrowserProtocolVersion),
@@ -458,6 +466,7 @@ export type DesktopBrowserAction = DesktopBrowserCommand['action'];
 export type DesktopBrowserState = z.infer<typeof desktopBrowserStateSchema>;
 export type DesktopBrowserCall = z.infer<typeof desktopBrowserCallSchema>;
 export type DesktopBrowserDispose = z.infer<typeof desktopBrowserDisposeSchema>;
+export type DesktopBrowserPluginPolicy = z.infer<typeof desktopBrowserPluginPolicySchema>;
 export type DesktopBrowserResult = z.infer<typeof desktopBrowserResultSchema>;
 
 export interface DesktopBrowserBridge {

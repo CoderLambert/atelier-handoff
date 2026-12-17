@@ -1,0 +1,74 @@
+/**
+ * @file 装配内置工作台插件的服务端生命周期钩子与跨进程资源回收策略。
+ * @implementation 将终端直收与确认守卫、桌面浏览器策略同步与主进程视图销毁集中注册到 PluginLifecycleService，保持 server/app.ts 精简。
+ * @updated 2026-12-17T15:25:00+08:00
+ */
+import { desktopBrowserProjectIdSchema } from '#shared/desktop/browser.js';
+import type { PluginPreferences } from '#shared/plugins/index.js';
+import { disposeDesktopBrowser, syncDesktopBrowserPolicy } from '../infra/desktop/browser.js';
+import type { PluginLifecycleService } from '../modules/plugins/index.js';
+import type { TerminalManager } from '../modules/terminal/manager.js';
+
+export function buildDesktopBrowserPluginPolicy(preferences: PluginPreferences): {
+  globalEnabled: boolean;
+  byProject: Record<string, boolean>;
+} {
+  const byProject: Record<string, boolean> = {};
+  for (const [pid, overrides] of Object.entries(preferences.byProject)) {
+    const value = overrides?.['atelier.browser'];
+    if (typeof value === 'boolean' && desktopBrowserProjectIdSchema.safeParse(pid).success) {
+      byProject[pid] = value;
+    }
+  }
+  return {
+    globalEnabled: preferences.global['atelier.browser'] !== false,
+    byProject,
+  };
+}
+
+export function registerBuiltinPluginLifecycleHooks(deps: {
+  pluginLifecycle: PluginLifecycleService;
+  terminals: TerminalManager;
+}): void {
+  const { pluginLifecycle, terminals } = deps;
+
+  syncDesktopBrowserPolicy(buildDesktopBrowserPluginPolicy(pluginLifecycle.readPreferences()));
+
+  pluginLifecycle.registerHooks('atelier.browser', {
+    onPreferenceChanged: ({ nextPreferences }) => {
+      syncDesktopBrowserPolicy(buildDesktopBrowserPluginPolicy(nextPreferences));
+    },
+    onDisabled: ({ projectId, nextPreferences }) => {
+      if (projectId) {
+        disposeDesktopBrowser({ projectId });
+        return;
+      }
+      const excludeProjectIds = Object.entries(nextPreferences.byProject)
+        .filter(
+          ([pid, overrides]) =>
+            overrides?.['atelier.browser'] === true &&
+            desktopBrowserProjectIdSchema.safeParse(pid).success,
+        )
+        .map(([pid]) => pid);
+      disposeDesktopBrowser({ excludeProjectIds });
+    },
+  });
+
+  pluginLifecycle.registerHooks('atelier.terminal', {
+    checkDisable: ({ projectId, confirm, shouldAffectProject }) => {
+      const { activeCount } = terminals.activeSummary({ projectId, shouldAffectProject });
+      if (activeCount > 0 && !confirm) {
+        return {
+          allowed: false,
+          code: 'CONFIRMATION_REQUIRED',
+          message: `当前有 ${activeCount} 个运行中的终端会话，停用将终止这些进程并释放目录锁。`,
+          activeCount,
+        };
+      }
+      return { allowed: true };
+    },
+    onDisabled: async ({ projectId, shouldAffectProject }) => {
+      await terminals.closeByScope({ projectId, shouldAffectProject });
+    },
+  });
+}
