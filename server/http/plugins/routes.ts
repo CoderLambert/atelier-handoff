@@ -1,22 +1,41 @@
 /**
- * @file 提供工作台插件偏好设置（GET/PATCH）的 HTTP 路由。
- * @implementation 校验关停状态与 Zod 入参，委托 PluginLifecycleService 执行权威确认门禁、原子增量保存与跨进程资源回收。
- * @updated 2026-12-17T11:32:00+08:00
+ * @file 提供工作台插件偏好设置、通用 PluginStorage 与外部插件生命周期（preview/install/check-update/uninstall）的 HTTP 路由。
+ * @implementation 校验关停状态与 Zod 入参，委托 PluginLifecycleService、PluginStorageService 与 ExternalPluginInstallerService 执行权威门控与持久化。
+ * @updated 2026-12-17T16:30:00+08:00
  */
 import { AppError } from '#shared/errors.js';
-import { pluginPreferencePatchSchema } from '#shared/plugins/index.js';
-import type { PluginLifecycleService } from '#server/modules/plugins/index.js';
+import {
+  externalPluginCheckUpdateRequestSchema,
+  externalPluginInstallRequestSchema,
+  externalPluginPreviewRequestSchema,
+  pluginPreferencePatchSchema,
+  pluginStoragePutRequestSchema,
+} from '#shared/plugins/index.js';
+import type {
+  ExternalPluginInstallerService,
+  PluginLifecycleService,
+  PluginStorageService,
+} from '#server/modules/plugins/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
 
 export function createPluginRoutes(options: {
   lifecycle: PluginLifecycleService;
+  storage: PluginStorageService;
+  installer: ExternalPluginInstallerService;
   isShuttingDown(): boolean;
 }): RouteHandler {
-  const { lifecycle, isShuttingDown } = options;
+  const { lifecycle, storage, installer, isShuttingDown } = options;
 
-  return async ({ req, res, parts, method }) => {
+  function assertNotShuttingDown(): void {
+    if (isShuttingDown()) {
+      throw new AppError('SHUTTING_DOWN', '服务正在关闭，暂不接受插件变更请求。', 503);
+    }
+  }
+
+  return async ({ req, res, url, parts, method }) => {
+    // GET/PATCH /api/settings/plugins
     if (
       parts.length === 3 &&
       parts[0] === 'api' &&
@@ -30,12 +49,64 @@ export function createPluginRoutes(options: {
         });
       }
       if (method === 'PATCH') {
-        if (isShuttingDown()) {
-          throw new AppError('SHUTTING_DOWN', '服务正在关闭，暂不接受配置修改。', 503);
-        }
+        assertNotShuttingDown();
         const patch = pluginPreferencePatchSchema.parse(await body(req));
         const updated = await lifecycle.updatePreference(patch);
         return json(res, updated);
+      }
+    }
+
+    // External plugin install/preview/update/uninstall
+    if (parts[0] === 'api' && parts[1] === 'plugins' && parts[2] === 'external') {
+      if (parts.length === 4 && parts[3] === 'preview' && method === 'POST') {
+        const input = externalPluginPreviewRequestSchema.parse(await body(req));
+        return json(res, await installer.preview(input.source));
+      }
+      if (parts.length === 4 && parts[3] === 'install' && method === 'POST') {
+        assertNotShuttingDown();
+        const input = externalPluginInstallRequestSchema.parse(await body(req));
+        return json(res, await installer.install(input));
+      }
+      if (parts.length === 4 && parts[3] === 'check-update' && method === 'POST') {
+        const input = externalPluginCheckUpdateRequestSchema.parse(await body(req));
+        return json(res, await installer.checkUpdate(input.pluginId));
+      }
+      if (parts.length === 4 && method === 'DELETE') {
+        assertNotShuttingDown();
+        const pluginId = parts[3] ?? '';
+        const clearData = url.searchParams.get('clearData') === 'true';
+        return json(res, await installer.uninstall(pluginId, { clearData }));
+      }
+    }
+
+    // Generic PluginStorage:
+    // GET /api/plugins/:pluginId/storage?scope=global&prefix=...&key=...
+    // PUT /api/plugins/:pluginId/storage/:key   body: { scope, value }
+    // DELETE /api/plugins/:pluginId/storage/:key?scope=global
+    if (parts[0] === 'api' && parts[1] === 'plugins' && parts[3] === 'storage') {
+      const pluginId = parts[2] ?? '';
+      const scope = url.searchParams.get('scope') ?? 'global';
+      if (parts.length === 4 && method === 'GET') {
+        const key = url.searchParams.get('key');
+        if (key) {
+          const item = storage.get(pluginId, scope, key);
+          return json(res, { item: item ?? null });
+        }
+        const prefix = url.searchParams.get('prefix') ?? undefined;
+        return json(res, { items: storage.list(pluginId, scope, prefix) });
+      }
+      if (parts.length === 5) {
+        const key = parts[4] ?? '';
+        if (method === 'PUT') {
+          assertNotShuttingDown();
+          const parsed = pluginStoragePutRequestSchema.parse(await body(req));
+          const item = storage.put(pluginId, parsed.scope, key, parsed.value);
+          return json(res, { item });
+        }
+        if (method === 'DELETE') {
+          assertNotShuttingDown();
+          return json(res, storage.remove(pluginId, scope, key));
+        }
       }
     }
 

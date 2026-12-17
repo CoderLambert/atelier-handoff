@@ -1,18 +1,66 @@
 /**
- * @file 实现工作台插件启用偏好的 Drizzle 仓储（Phase 1–2 保持 SQLite v29 零迁移）。
- * @implementation 复用既有 settings 表 workbench-plugins-v1 键持久化全局与按项目开关偏好，预留 Phase 3 已安装外部插件列表接口（当前返回空数组）以保障 v29 纯代码无损回退。
- * @updated 2026-12-17T11:32:00+08:00
+ * @file 实现工作台插件偏好、已安装外部插件元数据与通用 PluginStorage 的 Drizzle 仓储。
+ * @implementation 复用 settings 表持久化偏好，并在 SQLite v30 installed_plugins 与 plugin_storage 表上提供类型化读写与前缀/作用域隔离查询。
+ * @updated 2026-12-17T16:00:00+08:00
  */
-import { eq } from 'drizzle-orm';
+import { and, asc, count, eq, gte, lt } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import {
+  externalPluginManifestSchema,
+  externalPluginPermissions,
+  externalPluginSourceSchema,
+  installedExternalPluginSchema,
   parsePluginPreferences,
   pluginPreferencesSchema,
   WORKBENCH_PLUGINS_SETTINGS_KEY,
   type InstalledExternalPlugin,
   type PluginPreferences,
 } from '#shared/plugins/index.js';
+import { z } from 'zod';
+import { installedPlugins, pluginStorage } from '../schema/plugins.js';
 import { settings } from '../schema/settings.js';
+import type {
+  InstalledExternalPluginRecord,
+  PluginStorageRow,
+} from '#server/modules/plugins/types.js';
+
+const grantedPermissionsSchema = z.array(z.enum(externalPluginPermissions));
+
+function nextPrefixBound(prefix: string): string {
+  const last = prefix.charCodeAt(prefix.length - 1);
+  return `${prefix.slice(0, -1)}${String.fromCharCode(last + 1)}`;
+}
+
+function mapInstalledRow(
+  row: typeof installedPlugins.$inferSelect,
+): InstalledExternalPluginRecord | undefined {
+  try {
+    const manifest = externalPluginManifestSchema.parse(JSON.parse(row.manifestJson));
+    const source = externalPluginSourceSchema.parse(JSON.parse(row.sourceJson));
+    const grantedPermissions = grantedPermissionsSchema.parse(
+      JSON.parse(row.grantedPermissionsJson),
+    );
+    const validated = installedExternalPluginSchema.parse({
+      id: row.id,
+      manifest,
+      source,
+      grantedPermissions,
+      installedAt: row.installedAt,
+      updatedAt: row.updatedAt,
+    });
+    return {
+      ...validated,
+      installDir: row.installDir,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function stripInstallDir(record: InstalledExternalPluginRecord): InstalledExternalPlugin {
+  const { installDir: _installDir, ...publicRecord } = record;
+  return publicRecord;
+}
 
 export function pluginsRepository(db: BetterSQLite3Database) {
   return {
@@ -41,11 +89,155 @@ export function pluginsRepository(db: BetterSQLite3Database) {
     },
 
     listInstalled(): InstalledExternalPlugin[] {
-      return [];
+      const rows = db
+        .select()
+        .from(installedPlugins)
+        .orderBy(asc(installedPlugins.installedAt), asc(installedPlugins.id))
+        .all();
+      const items: InstalledExternalPlugin[] = [];
+      for (const row of rows) {
+        const mapped = mapInstalledRow(row);
+        if (mapped) items.push(stripInstallDir(mapped));
+      }
+      return items;
     },
 
-    getInstalled(_id: string): InstalledExternalPlugin | undefined {
-      return undefined;
+    getInstalled(id: string): InstalledExternalPlugin | undefined {
+      const record = this.getInstalledRecord(id);
+      return record ? stripInstallDir(record) : undefined;
+    },
+
+    getInstalledRecord(id: string): InstalledExternalPluginRecord | undefined {
+      const row = db.select().from(installedPlugins).where(eq(installedPlugins.id, id)).get();
+      return row ? mapInstalledRow(row) : undefined;
+    },
+
+    upsertInstalled(record: InstalledExternalPluginRecord): InstalledExternalPluginRecord {
+      const validated = installedExternalPluginSchema.parse({
+        id: record.id,
+        manifest: record.manifest,
+        source: record.source,
+        grantedPermissions: record.grantedPermissions,
+        installedAt: record.installedAt,
+        updatedAt: record.updatedAt,
+      });
+      const values = {
+        id: validated.id,
+        manifestJson: JSON.stringify(validated.manifest),
+        sourceJson: JSON.stringify(validated.source),
+        grantedPermissionsJson: JSON.stringify(validated.grantedPermissions),
+        installDir: record.installDir,
+        installedAt: validated.installedAt,
+        updatedAt: validated.updatedAt,
+      };
+      db.insert(installedPlugins)
+        .values(values)
+        .onConflictDoUpdate({
+          target: installedPlugins.id,
+          set: {
+            manifestJson: values.manifestJson,
+            sourceJson: values.sourceJson,
+            grantedPermissionsJson: values.grantedPermissionsJson,
+            installDir: values.installDir,
+            updatedAt: values.updatedAt,
+          },
+        })
+        .run();
+      return { ...validated, installDir: record.installDir };
+    },
+
+    deleteInstalled(id: string): boolean {
+      const result = db.delete(installedPlugins).where(eq(installedPlugins.id, id)).run();
+      return result.changes > 0;
+    },
+
+    listStorage(pluginId: string, scopeKey: string, prefix?: string): PluginStorageRow[] {
+      const conditions = [
+        eq(pluginStorage.pluginId, pluginId),
+        eq(pluginStorage.scopeKey, scopeKey),
+      ];
+      if (prefix) {
+        conditions.push(gte(pluginStorage.itemKey, prefix));
+        conditions.push(lt(pluginStorage.itemKey, nextPrefixBound(prefix)));
+      }
+      return db
+        .select({
+          pluginId: pluginStorage.pluginId,
+          scopeKey: pluginStorage.scopeKey,
+          itemKey: pluginStorage.itemKey,
+          valueJson: pluginStorage.valueJson,
+          updatedAt: pluginStorage.updatedAt,
+        })
+        .from(pluginStorage)
+        .where(and(...conditions))
+        .orderBy(asc(pluginStorage.itemKey))
+        .all();
+    },
+
+    getStorageItem(
+      pluginId: string,
+      scopeKey: string,
+      itemKey: string,
+    ): PluginStorageRow | undefined {
+      return db
+        .select({
+          pluginId: pluginStorage.pluginId,
+          scopeKey: pluginStorage.scopeKey,
+          itemKey: pluginStorage.itemKey,
+          valueJson: pluginStorage.valueJson,
+          updatedAt: pluginStorage.updatedAt,
+        })
+        .from(pluginStorage)
+        .where(
+          and(
+            eq(pluginStorage.pluginId, pluginId),
+            eq(pluginStorage.scopeKey, scopeKey),
+            eq(pluginStorage.itemKey, itemKey),
+          ),
+        )
+        .get();
+    },
+
+    countStorageItems(pluginId: string, scopeKey: string): number {
+      const row = db
+        .select({ total: count() })
+        .from(pluginStorage)
+        .where(and(eq(pluginStorage.pluginId, pluginId), eq(pluginStorage.scopeKey, scopeKey)))
+        .get();
+      return row?.total ?? 0;
+    },
+
+    putStorageItem(row: PluginStorageRow): PluginStorageRow {
+      db.insert(pluginStorage)
+        .values(row)
+        .onConflictDoUpdate({
+          target: [pluginStorage.pluginId, pluginStorage.scopeKey, pluginStorage.itemKey],
+          set: {
+            valueJson: row.valueJson,
+            updatedAt: row.updatedAt,
+          },
+        })
+        .run();
+      return row;
+    },
+
+    deleteStorageItem(pluginId: string, scopeKey: string, itemKey: string): boolean {
+      const result = db
+        .delete(pluginStorage)
+        .where(
+          and(
+            eq(pluginStorage.pluginId, pluginId),
+            eq(pluginStorage.scopeKey, scopeKey),
+            eq(pluginStorage.itemKey, itemKey),
+          ),
+        )
+        .run();
+      return result.changes > 0;
+    },
+
+    clearPluginStorage(pluginId: string): number {
+      const result = db.delete(pluginStorage).where(eq(pluginStorage.pluginId, pluginId)).run();
+      return result.changes;
     },
   };
 }

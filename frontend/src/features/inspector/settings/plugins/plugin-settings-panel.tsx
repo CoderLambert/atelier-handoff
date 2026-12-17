@@ -4,7 +4,8 @@
  * @updated 2026-12-17T22:20:00+08:00
  */
 import { useMemo, useState } from 'react';
-import { Puzzle } from 'lucide-react';
+import { Plus, Puzzle } from 'lucide-react';
+import type { ExternalPluginPreviewResponse } from '@shared/plugins';
 import { ApiError } from '@/api/client';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -32,6 +33,7 @@ import {
 } from '@/app/plugins';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
+import { ExternalPluginInstallDialog, ExternalPluginRowActions } from './external-plugin-manager';
 
 interface PendingConfirmDialog {
   readonly pluginId: string;
@@ -72,14 +74,22 @@ export function PluginSettingsPanel() {
       ? selectedScope
       : undefined;
 
-  const { plugins, preferences, isPluginPending, updatePluginPreference } = useWorkbenchPlugins({
-    bootstrap: bootstrap.data,
-    activeProjectId,
-  });
+  const { plugins, installed, preferences, isPluginPending, updatePluginPreference } =
+    useWorkbenchPlugins({
+      bootstrap: bootstrap.data,
+      activeProjectId,
+    });
 
   const [errorText, setErrorText] = useState<string>();
   const [confirmDialog, setConfirmDialog] = useState<PendingConfirmDialog>();
   const [confirmSubmitting, setConfirmSubmitting] = useState(false);
+  const [installDialogOpen, setInstallDialogOpen] = useState(false);
+  const [installDialogSource, setInstallDialogSource] = useState('');
+  const [installDialogPreview, setInstallDialogPreview] = useState<ExternalPluginPreviewResponse>();
+  const installedById = useMemo(
+    () => new Map(installed.map((entry) => [entry.id, entry])),
+    [installed],
+  );
 
   const activeSchedulesCount = useMemo(() => {
     const items = schedules.data ?? [];
@@ -228,6 +238,23 @@ export function PluginSettingsPanel() {
             {availabilityHint ? (
               <p className="text-muted-foreground text-xs">{availabilityHint}</p>
             ) : null}
+            {(() => {
+              const extRecord =
+                manifest.tier === 'external' ? installedById.get(manifest.id) : undefined;
+              return extRecord ? (
+                <div className="pt-1">
+                  <ExternalPluginRowActions
+                    installed={extRecord}
+                    onUpgradeReady={(source, preview) => {
+                      setInstallDialogSource(source);
+                      setInstallDialogPreview(preview);
+                      setInstallDialogOpen(true);
+                    }}
+                    onError={(msg) => setErrorText(msg)}
+                  />
+                </div>
+              ) : null;
+            })()}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2 pt-0.5">
@@ -340,9 +367,25 @@ export function PluginSettingsPanel() {
       )}
 
       <div className="space-y-2.5">
-        <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-          {t('group.external')}
-        </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+            {t('group.external')}
+          </h3>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 text-xs"
+            onClick={() => {
+              setInstallDialogSource('');
+              setInstallDialogPreview(undefined);
+              setInstallDialogOpen(true);
+            }}
+          >
+            <Plus size={13} className="mr-1" aria-hidden="true" />
+            {t('external.installButton')}
+          </Button>
+        </div>
         {buckets.external.length > 0 ? (
           <div className="space-y-2">{buckets.external.map(renderPluginRow)}</div>
         ) : (
@@ -395,6 +438,19 @@ export function PluginSettingsPanel() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ExternalPluginInstallDialog
+        open={installDialogOpen}
+        initialSource={installDialogSource}
+        initialPreview={installDialogPreview}
+        onOpenChange={(open) => {
+          setInstallDialogOpen(open);
+          if (!open) {
+            setInstallDialogSource('');
+            setInstallDialogPreview(undefined);
+          }
+        }}
+      />
     </div>
   );
 }

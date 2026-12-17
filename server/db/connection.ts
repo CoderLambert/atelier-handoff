@@ -57,13 +57,14 @@ import { applyScheduleScriptExecutor } from './migrations/apply-schedule-script-
 import { applyScheduleTelegramChat } from './migrations/apply-schedule-telegram-chat.js';
 import { applyGitWorktreeDirectoryName } from './migrations/apply-git-worktree-directory-name.js';
 import { applyProjectTickets } from './migrations/apply-project-tickets.js';
+import { applyWorkbenchPlugins } from './migrations/apply-workbench-plugins.js';
 import { ticketsRepository } from './repositories/tickets.js';
 import { pluginsRepository } from './repositories/plugins.js';
 
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 29;
+export const LATEST_SCHEMA_VERSION = 30;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -147,6 +148,12 @@ export function openWorkbenchDatabase(path: string) {
       version: 29,
       apply: () => {
         applyProjectTickets(native.exec.bind(native));
+      },
+    },
+    {
+      version: 30,
+      apply: () => {
+        applyWorkbenchPlugins(native.exec.bind(native));
       },
     },
   ];

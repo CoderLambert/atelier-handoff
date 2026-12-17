@@ -1,20 +1,46 @@
 /**
- * @file 定义服务端插件模块仓储端口、停用门禁钩子与对称服务端插件注册接口。
- * @implementation 解耦 Drizzle ORM 实现细节，使领域协调器与内置/外部模块通过纯类型端口交互。
- * @updated 2026-12-17T15:10:00+08:00
+ * @file 定义服务端插件模块仓储端口、外部插件落盘记录、停用门禁钩子与对称服务端插件注册接口。
+ * @implementation 解耦 Drizzle ORM 实现细节，使领域协调器、通用存储服务与外部插件安装器通过纯类型端口交互。
+ * @updated 2026-12-17T16:00:00+08:00
  */
 import type {
   InstalledExternalPlugin,
   PluginManifest,
   PluginPreferencePatch,
   PluginPreferences,
+  PluginStorageItem,
 } from '#shared/plugins/index.js';
 
-export interface PluginsRepositoryPort {
+export interface InstalledExternalPluginRecord extends InstalledExternalPlugin {
+  installDir: string;
+}
+
+export interface PluginStorageRow {
+  pluginId: string;
+  scopeKey: string;
+  itemKey: string;
+  valueJson: string;
+  updatedAt: string;
+}
+
+export interface PluginLifecycleRepositoryPort {
   readPreferences(): PluginPreferences;
   savePreferences(preferences: PluginPreferences): PluginPreferences;
   listInstalled(): InstalledExternalPlugin[];
   getInstalled(id: string): InstalledExternalPlugin | undefined;
+  getInstalledRecord?(id: string): InstalledExternalPluginRecord | undefined;
+}
+
+export interface PluginsRepositoryPort extends PluginLifecycleRepositoryPort {
+  getInstalledRecord(id: string): InstalledExternalPluginRecord | undefined;
+  upsertInstalled(record: InstalledExternalPluginRecord): InstalledExternalPluginRecord;
+  deleteInstalled(id: string): boolean;
+  listStorage(pluginId: string, scopeKey: string, prefix?: string): PluginStorageRow[];
+  getStorageItem(pluginId: string, scopeKey: string, itemKey: string): PluginStorageRow | undefined;
+  countStorageItems(pluginId: string, scopeKey: string): number;
+  putStorageItem(row: PluginStorageRow): PluginStorageRow;
+  deleteStorageItem(pluginId: string, scopeKey: string, itemKey: string): boolean;
+  clearPluginStorage(pluginId: string): number;
 }
 
 export type PluginDisableCheckResult =
@@ -54,9 +80,18 @@ export interface PluginLifecycleService {
   readPreferences(): PluginPreferences;
   listInstalled(): InstalledExternalPlugin[];
   getInstalled(pluginId: string): InstalledExternalPlugin | undefined;
+  getInstalledRecord(pluginId: string): InstalledExternalPluginRecord | undefined;
   allManifests(): PluginManifest[];
   findManifest(pluginId: string): PluginManifest | undefined;
   isEnabled(pluginId: string, projectId?: string | null): boolean;
   registerHooks(pluginId: string, hooks: PluginLifecycleHooks): () => void;
+  notifyPluginDisabled(pluginId: string, projectId?: string): Promise<void>;
   updatePreference(patch: PluginPreferencePatch): Promise<PluginPreferenceUpdateResult>;
+}
+
+export interface PluginStorageService {
+  list(pluginId: string, scope: string, prefix?: string): PluginStorageItem[];
+  get(pluginId: string, scope: string, key: string): PluginStorageItem | undefined;
+  put(pluginId: string, scope: string, key: string, value: unknown): PluginStorageItem;
+  remove(pluginId: string, scope: string, key: string): { deleted: boolean };
 }

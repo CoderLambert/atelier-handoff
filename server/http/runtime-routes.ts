@@ -26,7 +26,11 @@ import type { SessionLifecycle } from '#server/modules/sessions/index.js';
 import type { AdvisorService } from '#server/modules/advisors/index.js';
 import type { SkillScope } from '#server/modules/skills/index.js';
 import type { TerminalManager } from '#server/modules/terminal/index.js';
-import type { PluginLifecycleService } from '#server/modules/plugins/index.js';
+import type {
+  ExternalPluginInstallerService,
+  PluginLifecycleService,
+  PluginStorageService,
+} from '#server/modules/plugins/index.js';
 import type { PermissionService } from '../infra/agent/permissions.js';
 import type { SessionForks } from '#server/modules/sessions/index.js';
 import type { SkillInheritance } from '../infra/skills/inheritance.js';
@@ -101,6 +105,8 @@ export function buildRuntimeRoutes(deps: {
   runControls: RunControls;
   permissions: PermissionService;
   pluginLifecycle: PluginLifecycleService;
+  pluginStorage: PluginStorageService;
+  externalPluginInstaller: ExternalPluginInstallerService;
 }): RouteHandler[] {
   const { store, files } = deps;
   const desktopNative = deps.desktopPaired && getPlatformCapabilities().os !== 'other';
@@ -122,6 +128,8 @@ export function buildRuntimeRoutes(deps: {
     }),
     createPluginRoutes({
       lifecycle: deps.pluginLifecycle,
+      storage: deps.pluginStorage,
+      installer: deps.externalPluginInstaller,
       isShuttingDown: deps.isShuttingDown,
     }),
     createEventRoutes(store, deps.streams),

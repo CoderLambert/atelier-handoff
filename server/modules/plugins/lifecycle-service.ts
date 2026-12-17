@@ -17,11 +17,11 @@ import type {
   PluginLifecycleHooks,
   PluginLifecycleService,
   PluginPreferenceUpdateResult,
-  PluginsRepositoryPort,
+  PluginLifecycleRepositoryPort,
 } from './types.js';
 
 export interface CreatePluginLifecycleOptions {
-  repo: PluginsRepositoryPort;
+  repo: PluginLifecycleRepositoryPort;
   transaction<T>(work: () => T): T;
   emitEvent(runId: string, sessionId: string, type: string, payload: Record<string, unknown>): void;
 }
@@ -177,14 +177,29 @@ export function createPluginLifecycleService(
     });
   }
 
+  async function notifyPluginDisabled(pluginId: string, projectId?: string): Promise<void> {
+    const registeredHooks = [...(hooksByPlugin.get(pluginId) ?? [])];
+    const nextPreferences = repo.readPreferences();
+    for (const hook of registeredHooks) {
+      await hook.onDisabled?.({
+        projectId,
+        nextPreferences,
+        shouldAffectProject: (targetProjectId) =>
+          projectId ? targetProjectId === projectId : true,
+      });
+    }
+  }
+
   return {
     readPreferences: () => repo.readPreferences(),
     listInstalled: () => repo.listInstalled(),
     getInstalled: (id) => repo.getInstalled(id),
+    getInstalledRecord: (id) => repo.getInstalledRecord?.(id),
     allManifests,
     findManifest,
     isEnabled,
     registerHooks,
+    notifyPluginDisabled,
     updatePreference,
   };
 }

@@ -1,0 +1,108 @@
+/**
+ * @file 定义外部插件安装、更新、卸载与通用插件存储的前后端共享 HTTP 契约。
+ * @implementation 区分请求校验（严格）与响应 DTO 类型，覆盖 GitHub 链接/受控本地目录两阶段预览确认、权限增量对比及卸载数据清理选项。
+ * @updated 2026-12-17T16:10:00+08:00
+ */
+import { z } from 'zod';
+import { externalPluginPermissions, type ExternalPluginPermission } from './types.js';
+import {
+  externalPluginManifestSchema,
+  externalPluginSourceSchema,
+  installedExternalPluginSchema,
+  type ExternalPluginManifestFile,
+  type ExternalPluginSource,
+  type InstalledExternalPlugin,
+} from './external-manifest.js';
+
+export const externalPluginPreviewRequestSchema = z.strictObject({
+  source: z.string().trim().min(1).max(2048),
+});
+
+export type ExternalPluginPreviewRequest = z.infer<typeof externalPluginPreviewRequestSchema>;
+
+export const externalPluginInstallRequestSchema = z.strictObject({
+  source: z.string().trim().min(1).max(2048),
+  expectedCommitSha: z
+    .string()
+    .regex(/^[a-f0-9]{40}$/u)
+    .optional(),
+  expectedDigest: z.string().min(16).max(128),
+  grantedPermissions: z.array(z.enum(externalPluginPermissions)).max(10),
+  confirmPermissions: z.literal(true),
+});
+
+export type ExternalPluginInstallRequest = z.infer<typeof externalPluginInstallRequestSchema>;
+
+export const externalPluginCheckUpdateRequestSchema = z.strictObject({
+  pluginId: z.string().trim().min(1).max(80),
+});
+
+export type ExternalPluginCheckUpdateRequest = z.infer<
+  typeof externalPluginCheckUpdateRequestSchema
+>;
+
+export const externalPluginPreviewResponseSchema = z.looseObject({
+  manifest: externalPluginManifestSchema,
+  source: externalPluginSourceSchema,
+  files: z.array(z.string()),
+  totalBytes: z.number().int().nonnegative(),
+  packageDigest: z.string().min(1),
+  existingVersion: z.string().optional(),
+  existingCommitSha: z.string().optional(),
+  addedPermissions: z.array(z.enum(externalPluginPermissions)),
+});
+
+export interface ExternalPluginPreviewResponse {
+  manifest: ExternalPluginManifestFile;
+  source: ExternalPluginSource;
+  files: string[];
+  totalBytes: number;
+  packageDigest: string;
+  existingVersion?: string;
+  existingCommitSha?: string;
+  addedPermissions: ExternalPluginPermission[];
+}
+
+export const externalPluginInstallResponseSchema = z.looseObject({
+  installed: installedExternalPluginSchema,
+  upgraded: z.boolean(),
+});
+
+export interface ExternalPluginInstallResponse {
+  installed: InstalledExternalPlugin;
+  upgraded: boolean;
+}
+
+export const externalPluginCheckUpdateResponseSchema = z.looseObject({
+  pluginId: z.string(),
+  hasUpdate: z.boolean(),
+  currentVersion: z.string(),
+  currentCommitSha: z.string().optional(),
+  latestVersion: z.string().optional(),
+  latestCommitSha: z.string().optional(),
+  addedPermissions: z.array(z.enum(externalPluginPermissions)),
+  preview: externalPluginPreviewResponseSchema.optional(),
+});
+
+export interface ExternalPluginCheckUpdateResponse {
+  pluginId: string;
+  hasUpdate: boolean;
+  currentVersion: string;
+  currentCommitSha?: string;
+  latestVersion?: string;
+  latestCommitSha?: string;
+  addedPermissions: ExternalPluginPermission[];
+  preview?: ExternalPluginPreviewResponse;
+}
+
+export const externalPluginUninstallResponseSchema = z.looseObject({
+  pluginId: z.string(),
+  uninstalled: z.boolean(),
+  clearedStorageItems: z.number().int().nonnegative(),
+});
+
+export interface ExternalPluginUninstallResponse {
+  pluginId: string;
+  uninstalled: boolean;
+  clearedStorageItems: number;
+}

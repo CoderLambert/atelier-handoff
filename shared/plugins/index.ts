@@ -11,6 +11,7 @@ import type { BuiltinPluginId, PluginManifest } from './types.js';
 export * from './types.js';
 export * from './preferences.js';
 export * from './external-manifest.js';
+export * from './external-api.js';
 export * from './routes.js';
 export { corePluginManifests, toolPluginManifests, viewPluginManifests };
 

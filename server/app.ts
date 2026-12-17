@@ -44,7 +44,12 @@ import { createMessageRuntime } from './runtime/message-runtime.js';
 import { createTelegramRuntime } from './runtime/telegram-runtime.js';
 import type { CreateAppOptions } from './runtime/types.js';
 import { createSchedulesRuntime } from './modules/schedules/index.js';
-import { createPluginLifecycleService } from './modules/plugins/index.js';
+import {
+  createExternalPluginInstallerService,
+  createPluginLifecycleService,
+  createPluginStorageService,
+} from './modules/plugins/index.js';
+import { authenticatedGithubFetch } from './infra/skills/github-public-auth.js';
 import { SkillInheritance } from './infra/skills/inheritance.js';
 import { Store } from './store.js';
 import { getPlatformCapabilities } from './infra/platform/capabilities.js';
@@ -62,6 +67,28 @@ export async function createApp(options: CreateAppOptions) {
     repo: store.plugins,
     transaction: (work) => store.transaction(work),
     emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
+  });
+  const pluginStorage = createPluginStorageService({
+    repo: store.plugins,
+    lifecycle: pluginLifecycle,
+    transaction: (work) => store.transaction(work),
+    emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
+  });
+  const pluginFetch: typeof fetch = (input, init) => {
+    const baseFetch = options.publicSourceFetch ?? fetch;
+    const githubAuth = store.githubPublicAuth.read();
+    if (githubAuth && !options.publicSourceFetch) {
+      return authenticatedGithubFetch(githubAuth, baseFetch)(input, init);
+    }
+    return baseFetch(input, init);
+  };
+  const externalPluginInstaller = createExternalPluginInstallerService({
+    dataDir: options.data,
+    repo: store.plugins,
+    lifecycle: pluginLifecycle,
+    transaction: (work) => store.transaction(work),
+    emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
+    fetchImpl: pluginFetch,
   });
   const messageQueue = new MessageQueue(store);
   const mcpSessions = new McpSessions();
@@ -268,6 +295,8 @@ export async function createApp(options: CreateAppOptions) {
         runControls,
         permissions,
         pluginLifecycle,
+        pluginStorage,
+        externalPluginInstaller,
       }),
     }),
     streams,
@@ -312,5 +341,7 @@ export async function createApp(options: CreateAppOptions) {
     close,
     prepareDevelopmentRestart,
     syncDesktopPluginPolicies,
+    pluginStorage,
+    externalPluginInstaller,
   };
 }
