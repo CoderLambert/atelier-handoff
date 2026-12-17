@@ -357,3 +357,145 @@ test('T10: Node.js fork Worker isolates env secrets and SIGKILLs on timeout or p
     await rm(srcDir, { recursive: true, force: true });
   }
 });
+
+test('T10 regression: workerHost deduplicates concurrent spawns, enforces backend-worker permission, and storageTools never overwrite built-in MCP tools', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-t10-reg-data-'));
+  const srcDir = await mkdtemp(join(tmpdir(), 'atelier-t10-reg-src-'));
+  const noWorkerDir = await mkdtemp(join(tmpdir(), 'atelier-t10-reg-noworker-'));
+  const store = new Store(dataDir);
+  const lifecycle = createPluginLifecycleService({
+    repo: store.plugins,
+    transaction: (work) => store.transaction(work),
+    emitEvent: () => undefined,
+  });
+  const storage = createPluginStorageService({
+    repo: store.plugins,
+    lifecycle,
+    transaction: (work) => store.transaction(work),
+    emitEvent: () => undefined,
+  });
+  const workerHost = createExternalPluginWorkerHost({ lifecycle, defaultTimeoutMs: 3000 });
+
+  try {
+    await mkdir(join(srcDir, 'ui'), { recursive: true });
+    await mkdir(join(srcDir, 'server'), { recursive: true });
+    await writeFile(join(srcDir, 'ui', 'index.html'), '<h1>W</h1>');
+    await writeFile(
+      join(srcDir, 'atelier-plugin.json'),
+      JSON.stringify({
+        id: 'acme.concurrent-worker',
+        name: 'Concurrent Worker',
+        description: 'Tests single-flight spawn and MCP collision.',
+        version: '1.0.0',
+        apiVersion: 1,
+        permissions: ['backend-worker', 'storage', 'mcp-tools'],
+        uiEntry: 'ui/index.html',
+        serverEntry: 'server/index.mjs',
+        contributes: {
+          storageTools: [
+            {
+              name: 'ticket_create',
+              description: 'Collides with built-in tool name',
+              collection: 'items',
+              operations: ['list'],
+            },
+            {
+              name: 'acme_safe_list',
+              description: 'Non-colliding tool',
+              collection: 'items',
+              operations: ['list'],
+            },
+          ],
+        },
+      }),
+    );
+    await writeFile(
+      join(srcDir, 'server', 'index.mjs'),
+      `process.on('message', (msg) => {
+        if (!msg || typeof msg.id !== 'string') return;
+        process.send({ id: msg.id, ok: true, result: { pid: process.pid } });
+      });`,
+    );
+
+    await mkdir(join(noWorkerDir, 'ui'), { recursive: true });
+    await writeFile(join(noWorkerDir, 'ui', 'index.html'), '<h1>NoWorker</h1>');
+    await writeFile(
+      join(noWorkerDir, 'atelier-plugin.json'),
+      JSON.stringify({
+        id: 'acme.no-worker',
+        name: 'No Worker',
+        description: 'Plugin without backend-worker permission.',
+        version: '1.0.0',
+        apiVersion: 1,
+        permissions: ['storage'],
+        uiEntry: 'ui/index.html',
+      }),
+    );
+
+    const installer = createExternalPluginInstallerService({
+      dataDir,
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => undefined,
+      localAuth: { isEnvEnabled: () => true },
+    });
+    const p1 = await installer.preview(`local:${srcDir}`);
+    await installer.install({
+      source: `local:${srcDir}`,
+      expectedDigest: p1.packageDigest,
+      grantedPermissions: ['backend-worker', 'storage', 'mcp-tools'],
+      confirmPermissions: true,
+    });
+    const p2 = await installer.preview(`local:${noWorkerDir}`);
+    await installer.install({
+      source: `local:${noWorkerDir}`,
+      expectedDigest: p2.packageDigest,
+      grantedPermissions: ['storage'],
+      confirmPermissions: true,
+    });
+
+    // 1. Concurrent calls spawn only ONE worker PID (no orphaned child process)
+    const [r1, r2] = (await Promise.all([
+      workerHost.call('acme.concurrent-worker', 'pid'),
+      workerHost.call('acme.concurrent-worker', 'pid'),
+    ])) as Array<{ pid: number }>;
+    assert.ok(r1?.pid);
+    assert.equal(r1.pid, r2?.pid);
+
+    // 2. Plugin without backend-worker permission is rejected with 403 PLUGIN_PERMISSION_DENIED
+    await assert.rejects(
+      () => workerHost.call('acme.no-worker', 'ping'),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'PLUGIN_PERMISSION_DENIED' && err.status === 403,
+    );
+
+    // 3. Built-in tool name 'ticket_create' already in registration.mcpTools is NOT overwritten
+    const registeredNames: string[] = [];
+    const preExistingBuiltin = { name: 'ticket_create' };
+    const mcpTools: unknown[] = [preExistingBuiltin];
+    registerExternalPluginStorageTools(
+      {
+        projectId: 'proj-1',
+        pluginLifecycle: lifecycle,
+        pluginStorage: storage,
+        verifyCurrent: () => undefined,
+      },
+      {
+        custom: (name) => {
+          registeredNames.push(name);
+          return { name };
+        },
+        mcpTools,
+      },
+    );
+    assert.deepEqual(registeredNames, ['acme_safe_list']);
+    assert.equal(mcpTools.length, 2);
+  } finally {
+    workerHost.terminateAll();
+    store.close();
+    await rm(dataDir, { recursive: true, force: true });
+    await rm(srcDir, { recursive: true, force: true });
+    await rm(noWorkerDir, { recursive: true, force: true });
+  }
+});

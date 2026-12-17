@@ -5,6 +5,9 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { callExternalPluginWorker } from '@/use-query/plugins/use-call-plugin-worker';
+import { fetchPluginStorageItem } from '@/use-query/plugins/use-plugin-storage-item';
+import { putPluginStorageItem } from '@/use-query/plugins/use-put-plugin-storage';
 import {
   applyPluginPreferencePatch,
   defaultPluginPreferences,
@@ -442,4 +445,72 @@ test('T10: MessageChannel plugin bridge handles handshake, storage RPC, and host
     updatedAt: '2026-12-17T00:00:00Z',
   });
   assert.ok(url.startsWith(`/plugin-assets/acme.todo-kanban/${'a'.repeat(40)}/ui/index.html`));
+});
+
+test('T9/T10 regression: external plugin hooks send single-encoded JSON objects and exact-key GET via api()', async () => {
+  const captured: Array<{ url: string; method: string; body: unknown }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const method = init?.method ?? 'GET';
+    if (url.includes('/api/bootstrap')) {
+      return new Response(JSON.stringify({ csrfToken: 'test-csrf-token' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    const rawBody = typeof init?.body === 'string' ? init.body : undefined;
+    const parsedBody = rawBody ? JSON.parse(rawBody) : undefined;
+    captured.push({ url, method, body: parsedBody });
+
+    if (url.includes('/worker/call')) {
+      return new Response(JSON.stringify({ result: { pong: true } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (method === 'PUT') {
+      return new Response(
+        JSON.stringify({
+          item: {
+            pluginId: 'acme.todo',
+            key: 'task:1',
+            scope: 'global',
+            value: { title: 'Test' },
+            updatedAt: '2026-12-17T00:00:00Z',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        item: {
+          pluginId: 'acme.todo',
+          key: 'task:1',
+          scope: 'global',
+          value: { title: 'Test' },
+          updatedAt: '2026-12-17T00:00:00Z',
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  try {
+    await putPluginStorageItem('acme.todo', 'global', 'task:1', { title: 'Test' });
+    await callExternalPluginWorker('acme.todo', 'ping', { x: 1 }, 'proj-1');
+    const item = await fetchPluginStorageItem('acme.todo', 'global', 'task:1');
+
+    assert.equal(captured.length, 3);
+    assert.equal(typeof captured[0]?.body, 'object');
+    assert.deepEqual(captured[0]?.body, { scope: 'global', value: { title: 'Test' } });
+    assert.equal(typeof captured[1]?.body, 'object');
+    assert.deepEqual(captured[1]?.body, { method: 'ping', params: { x: 1 }, projectId: 'proj-1' });
+    assert.ok(captured[2]?.url.includes('scope=global&key=task%3A1'));
+    assert.equal(item?.key, 'task:1');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

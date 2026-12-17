@@ -22,7 +22,7 @@ export async function putPluginStorageItem(
     `/api/plugins/${encodeURIComponent(pluginId)}/storage/${encodeURIComponent(key)}`,
     {
       method: 'PUT',
-      body: JSON.stringify({ scope, value }),
+      body: { scope, value },
       schema: singleStorageResponseSchema,
     },
   );

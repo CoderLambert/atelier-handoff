@@ -48,21 +48,36 @@ export async function loadLocalPluginPackage(
     throw new AppError('PLUGIN_SOURCE_INVALID', '本地插件路径必须为绝对路径。', 400);
   }
 
+  const envEnabled = (
+    auth.isEnvEnabled ?? (() => process.env.ATELIER_ENABLE_LOCAL_PLUGINS === '1')
+  )();
+
   let realRoot: string;
   try {
     const stat = await lstat(rawPath);
     if (!stat.isDirectory()) {
+      if (!envEnabled) {
+        throw new AppError(
+          'LOCAL_PLUGINS_DISABLED',
+          '本地目录插件加载默认禁用；请开启 ATELIER_ENABLE_LOCAL_PLUGINS=1 或通过桌面端原生目录选择器授权。',
+          403,
+        );
+      }
       throw new AppError('LOCAL_PLUGIN_NOT_FOUND', '指定的本地插件路径不是有效目录。', 404);
     }
     realRoot = await realpath(resolve(rawPath));
   } catch (error) {
     if (error instanceof AppError) throw error;
+    if (!envEnabled) {
+      throw new AppError(
+        'LOCAL_PLUGINS_DISABLED',
+        '本地目录插件加载默认禁用；请开启 ATELIER_ENABLE_LOCAL_PLUGINS=1 或通过桌面端原生目录选择器授权。',
+        403,
+      );
+    }
     throw new AppError('LOCAL_PLUGIN_NOT_FOUND', '找不到指定的本地插件目录。', 404);
   }
 
-  const envEnabled = (
-    auth.isEnvEnabled ?? (() => process.env.ATELIER_ENABLE_LOCAL_PLUGINS === '1')
-  )();
   const explicitlyAuthorized = auth.isPathAuthorized?.(realRoot) ?? false;
   if (!envEnabled && !explicitlyAuthorized) {
     throw new AppError(

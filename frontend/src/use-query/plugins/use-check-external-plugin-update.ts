@@ -15,7 +15,7 @@ export function useCheckExternalPluginUpdate() {
     mutationFn: ({ pluginId }) =>
       api('/api/plugins/external/check-update', {
         method: 'POST',
-        body: JSON.stringify({ pluginId }),
+        body: { pluginId },
         schema: externalPluginCheckUpdateResponseSchema,
       }),
   });

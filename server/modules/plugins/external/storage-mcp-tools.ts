@@ -123,6 +123,16 @@ export function registerExternalPluginStorageTools(
 
   const scope = scopeForProject(projectId);
   const seenNames = new Set<string>();
+  for (const existing of registration.mcpTools) {
+    if (
+      typeof existing === 'object' &&
+      existing !== null &&
+      'name' in existing &&
+      typeof existing.name === 'string'
+    ) {
+      seenNames.add(existing.name);
+    }
+  }
 
   for (const plugin of pluginLifecycle.listInstalled()) {
     if (!canExposeStorageTools(plugin, pluginLifecycle, projectId)) continue;

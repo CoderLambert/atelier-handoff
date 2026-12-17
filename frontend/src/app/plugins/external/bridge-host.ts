@@ -18,6 +18,7 @@ import {
   fetchPluginStorageItems,
   pluginStorageScopeForProject,
 } from '@/use-query/plugins/use-plugin-storage';
+import { fetchPluginStorageItem } from '@/use-query/plugins/use-plugin-storage-item';
 import { putPluginStorageItem } from '@/use-query/plugins/use-put-plugin-storage';
 import { deletePluginStorageItem } from '@/use-query/plugins/use-delete-plugin-storage';
 import { callExternalPluginWorker } from '@/use-query/plugins/use-call-plugin-worker';
@@ -128,14 +129,9 @@ export function createPluginBridgeSession(options: {
         }
         case 'storage.get': {
           const scope = resolveScope(req.params.scope);
-          if (handlers?.getStorage) {
-            result = await handlers.getStorage(scope, req.params.key);
-          } else {
-            const items = await fetchPluginStorageItems(context.pluginId, scope, {
-              prefix: req.params.key,
-            });
-            result = items.find((item) => item.key === req.params.key) ?? null;
-          }
+          result = handlers?.getStorage
+            ? await handlers.getStorage(scope, req.params.key)
+            : await fetchPluginStorageItem(context.pluginId, scope, req.params.key);
           break;
         }
         case 'storage.put': {

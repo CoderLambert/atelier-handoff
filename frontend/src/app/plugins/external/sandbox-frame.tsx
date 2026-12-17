@@ -4,6 +4,7 @@
  * @updated 2026-12-17T17:20:00+08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { pluginStorageScopeForProject } from '@/use-query/plugins/use-plugin-storage';
 import type { InstalledExternalPlugin, PluginBridgeContext } from '@shared/plugins';
 import { useUiTranslation } from '@/i18n';
 import {
@@ -28,6 +29,8 @@ export function ExternalPluginSandboxFrame({
   const { locale } = useUiTranslation('plugins');
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const bridgeRef = useRef<PluginBridgeSession | null>(null);
+  const projectIdRef = useRef<string | null>(projectId);
+  projectIdRef.current = projectId;
   const [toast, setToast] = useState<{ message: string; variant: 'info' | 'success' | 'error' }>();
 
   const assetUrl = useMemo(() => resolveExternalPluginAssetUrl(installed), [installed]);
@@ -75,6 +78,8 @@ export function ExternalPluginSandboxFrame({
 
     const unsubscribeStorage = subscribePluginStorageUpdates((notice) => {
       if (notice.pluginId !== installed.id) return;
+      const activeScope = pluginStorageScopeForProject(projectIdRef.current);
+      if (notice.scope !== 'global' && notice.scope !== activeScope) return;
       session.pushEvent({
         kind: 'host-event',
         event: 'storage.updated',

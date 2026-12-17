@@ -15,7 +15,7 @@ export function usePreviewExternalPlugin() {
     mutationFn: ({ source }) =>
       api('/api/plugins/external/preview', {
         method: 'POST',
-        body: JSON.stringify({ source }),
+        body: { source },
         schema: externalPluginPreviewResponseSchema,
       }),
   });

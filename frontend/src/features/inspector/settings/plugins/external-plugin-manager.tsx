@@ -3,7 +3,7 @@
  * @implementation 承接 GitHub URL 或受控 local: 目录的两阶段预览（展示 40 位 Commit SHA、文件统计与权限审阅清单）、权限新增重确认升级，以及保留/清除数据的卸载流程。
  * @updated 2026-12-17T16:40:00+08:00
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, RefreshCw, Trash2 } from 'lucide-react';
 import type {
   ExternalPluginPermission,
@@ -22,6 +22,7 @@ import {
 } from '@components/ui/dialog';
 import { Input } from '@components/ui/input';
 import { Switch } from '@components/ui/switch';
+import { ApiError } from '@/api/client';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useCheckExternalPluginUpdate } from '@/use-query/plugins/use-check-external-plugin-update';
 import { useInstallExternalPlugin } from '@/use-query/plugins/use-install-external-plugin';
@@ -37,6 +38,13 @@ const PERMISSION_LABEL_KEY: Record<
   'backend-worker': 'permission.backendWorker',
   network: 'permission.network',
 };
+
+function formatExternalPluginError(error: unknown, fallback: string): string {
+  if (error instanceof ApiError && error.message.trim()) {
+    return error.message;
+  }
+  return translateError(error, fallback);
+}
 
 export interface ExternalPluginInstallDialogProps {
   open: boolean;
@@ -62,11 +70,28 @@ export function ExternalPluginInstallDialog({
   const previewMutation = usePreviewExternalPlugin();
   const installMutation = useInstallExternalPlugin();
 
-  const activePreview = preview ?? initialPreview;
-  const effectiveSource = source || initialSource;
+  useEffect(() => {
+    if (open) {
+      setSource(initialSource);
+      setPreview(initialPreview);
+      setErrorText(undefined);
+    }
+  }, [open, initialSource, initialPreview]);
+
+  const busy = previewMutation.isPending || installMutation.isPending;
+
+  function handleDialogOpenChange(next: boolean) {
+    if (busy) return;
+    if (!next) {
+      setSource('');
+      setPreview(undefined);
+      setErrorText(undefined);
+    }
+    onOpenChange(next);
+  }
 
   async function handlePreview() {
-    const trimmed = effectiveSource.trim();
+    const trimmed = source.trim();
     if (!trimmed) return;
     setErrorText(undefined);
     try {
@@ -74,45 +99,33 @@ export function ExternalPluginInstallDialog({
       setPreview(result);
     } catch (error) {
       setPreview(undefined);
-      setErrorText(translateError(error, t('error.toggleFailed')));
+      setErrorText(formatExternalPluginError(error, t('error.toggleFailed')));
     }
   }
 
   async function handleConfirmInstall() {
-    if (!activePreview) return;
+    if (!preview) return;
     setErrorText(undefined);
     try {
       const result = await installMutation.mutateAsync({
-        source: effectiveSource.trim(),
-        expectedCommitSha:
-          activePreview.source.kind === 'github' ? activePreview.source.commitSha : undefined,
-        expectedDigest: activePreview.packageDigest,
-        grantedPermissions: activePreview.manifest.permissions,
+        source: source.trim(),
+        expectedCommitSha: preview.source.kind === 'github' ? preview.source.commitSha : undefined,
+        expectedDigest: preview.packageDigest,
+        grantedPermissions: preview.manifest.permissions,
         confirmPermissions: true,
       });
-      setPreview(undefined);
       setSource('');
+      setPreview(undefined);
+      setErrorText(undefined);
       onInstalled?.(result.installed);
       onOpenChange(false);
     } catch (error) {
-      setErrorText(translateError(error, t('error.toggleFailed')));
+      setErrorText(formatExternalPluginError(error, t('error.toggleFailed')));
     }
   }
 
-  const busy = previewMutation.isPending || installMutation.isPending;
-
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (busy) return;
-        if (!next) {
-          setPreview(undefined);
-          setErrorText(undefined);
-        }
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{t('external.installTitle')}</DialogTitle>
@@ -127,7 +140,7 @@ export function ExternalPluginInstallDialog({
             <div className="flex gap-2">
               <Input
                 id="external-plugin-source"
-                value={effectiveSource}
+                value={source}
                 disabled={busy}
                 placeholder={t('external.sourcePlaceholder')}
                 onChange={(event) => {
@@ -139,7 +152,7 @@ export function ExternalPluginInstallDialog({
               <Button
                 type="button"
                 variant="outline"
-                disabled={busy || !effectiveSource.trim()}
+                disabled={busy || !source.trim()}
                 onClick={() => void handlePreview()}
               >
                 {previewMutation.isPending ? t('external.previewing') : t('external.previewButton')}
@@ -153,62 +166,61 @@ export function ExternalPluginInstallDialog({
             </div>
           ) : null}
 
-          {activePreview ? (
+          {preview ? (
             <div className="border-border bg-muted/30 space-y-3 rounded-lg border p-3 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-foreground text-sm font-semibold">
-                  {activePreview.manifest.name}
+                  {preview.manifest.name}
                 </span>
-                <Badge variant="outline">{activePreview.manifest.version}</Badge>
-                <Badge variant="secondary">{activePreview.manifest.id}</Badge>
+                <Badge variant="outline">{preview.manifest.version}</Badge>
+                <Badge variant="secondary">{preview.manifest.id}</Badge>
               </div>
               <p className="text-muted-foreground leading-relaxed">
-                {activePreview.manifest.description}
+                {preview.manifest.description}
               </p>
 
-              {activePreview.existingVersion ? (
+              {preview.existingVersion ? (
                 <p className="text-foreground font-medium">
                   {t('external.upgradeNotice', {
-                    current: activePreview.existingVersion,
-                    next: activePreview.manifest.version,
+                    current: preview.existingVersion,
+                    next: preview.manifest.version,
                   })}
                 </p>
               ) : null}
 
               <div className="space-y-1">
-                {activePreview.source.kind === 'github' ? (
+                {preview.source.kind === 'github' ? (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-muted-foreground">{t('external.commitSha')}:</span>
                     <code className="bg-background rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
-                      {activePreview.source.commitSha}
+                      {preview.source.commitSha}
                     </code>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-muted-foreground">{t('external.localSource')}:</span>
                     <code className="bg-background rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
-                      {activePreview.source.path}
+                      {preview.source.path}
                     </code>
                   </div>
                 )}
                 <div className="text-muted-foreground">
                   {t('external.packageFiles', {
-                    count: activePreview.files.length,
-                    size: Math.max(1, Math.ceil(activePreview.totalBytes / 1024)),
+                    count: preview.files.length,
+                    size: Math.max(1, Math.ceil(preview.totalBytes / 1024)),
                   })}
                 </div>
               </div>
 
               <div className="space-y-1.5">
                 <div className="font-medium">{t('external.permissionsHeading')}</div>
-                {activePreview.manifest.permissions.length === 0 ? (
+                {preview.manifest.permissions.length === 0 ? (
                   <p className="text-muted-foreground">{t('external.permissionsNone')}</p>
                 ) : (
                   <ul className="space-y-1">
-                    {activePreview.manifest.permissions.map((perm) => {
+                    {preview.manifest.permissions.map((perm) => {
                       const isAdded =
-                        Boolean(activePreview.existingVersion) &&
-                        activePreview.addedPermissions.includes(perm);
+                        Boolean(preview.existingVersion) && preview.addedPermissions.includes(perm);
                       return (
                         <li key={perm} className="flex items-center gap-2">
                           <Badge variant={isAdded ? 'destructive' : 'outline'}>{perm}</Badge>
@@ -235,19 +247,19 @@ export function ExternalPluginInstallDialog({
             type="button"
             variant="outline"
             disabled={busy}
-            onClick={() => onOpenChange(false)}
+            onClick={() => handleDialogOpenChange(false)}
           >
             {wb('cancel')}
           </Button>
           <Button
             type="button"
-            disabled={busy || !activePreview}
+            disabled={busy || !preview}
             onClick={() => void handleConfirmInstall()}
           >
             <Download size={14} className="mr-1.5" aria-hidden="true" />
             {installMutation.isPending
               ? t('external.installing')
-              : activePreview?.existingVersion
+              : preview?.existingVersion
                 ? t('external.confirmUpgrade')
                 : t('external.confirmInstall')}
           </Button>
@@ -299,7 +311,7 @@ export function ExternalPluginRowActions({
         setStatusNote(t('external.upToDate'));
       }
     } catch (error) {
-      onError(translateError(error, t('error.toggleFailed')));
+      onError(formatExternalPluginError(error, t('error.toggleFailed')));
     }
   }
 
@@ -308,7 +320,7 @@ export function ExternalPluginRowActions({
       await uninstall.mutateAsync({ pluginId: installed.id, clearData });
       setUninstallOpen(false);
     } catch (error) {
-      onError(translateError(error, t('error.toggleFailed')));
+      onError(formatExternalPluginError(error, t('error.toggleFailed')));
     }
   }
 

@@ -19,11 +19,11 @@ export async function callExternalPluginWorker(
 ): Promise<unknown> {
   const res = await api(`/api/plugins/${encodeURIComponent(pluginId)}/worker/call`, {
     method: 'POST',
-    body: JSON.stringify({
+    body: {
       method,
       params: params ?? null,
       projectId: projectId ?? null,
-    }),
+    },
     schema: workerCallResponseSchema,
   });
   return res.result;

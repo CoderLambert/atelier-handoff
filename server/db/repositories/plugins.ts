@@ -26,9 +26,14 @@ import type {
 
 const grantedPermissionsSchema = z.array(z.enum(externalPluginPermissions));
 
-function nextPrefixBound(prefix: string): string {
-  const last = prefix.charCodeAt(prefix.length - 1);
-  return `${prefix.slice(0, -1)}${String.fromCharCode(last + 1)}`;
+function nextPrefixBound(prefix: string): string | undefined {
+  for (let i = prefix.length - 1; i >= 0; i -= 1) {
+    const code = prefix.charCodeAt(i);
+    if (code < 0xffff) {
+      return `${prefix.slice(0, i)}${String.fromCharCode(code + 1)}`;
+    }
+  }
+  return undefined;
 }
 
 function mapInstalledRow(
@@ -158,7 +163,10 @@ export function pluginsRepository(db: BetterSQLite3Database) {
       ];
       if (prefix) {
         conditions.push(gte(pluginStorage.itemKey, prefix));
-        conditions.push(lt(pluginStorage.itemKey, nextPrefixBound(prefix)));
+        const upper = nextPrefixBound(prefix);
+        if (upper !== undefined) {
+          conditions.push(lt(pluginStorage.itemKey, upper));
+        }
       }
       return db
         .select({

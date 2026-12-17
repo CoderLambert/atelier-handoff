@@ -62,6 +62,8 @@ export function createExternalPluginWorkerHost(
 ): ExternalPluginWorkerHost {
   const { lifecycle, defaultTimeoutMs = 10_000 } = options;
   const workers = new Map<string, ActiveWorker>();
+  const pendingSpawns = new Map<string, Promise<ActiveWorker>>();
+  const spawnEpoch = new Map<string, number>();
 
   function rejectAllPending(worker: ActiveWorker, error: Error): void {
     for (const call of worker.pending.values()) {
@@ -72,6 +74,8 @@ export function createExternalPluginWorkerHost(
   }
 
   function killWorker(pluginId: string, reason?: Error): void {
+    spawnEpoch.set(pluginId, (spawnEpoch.get(pluginId) ?? 0) + 1);
+    pendingSpawns.delete(pluginId);
     const worker = workers.get(pluginId);
     if (!worker) return;
     workers.delete(pluginId);
@@ -109,70 +113,91 @@ export function createExternalPluginWorkerHost(
       killWorker(pluginId);
     }
 
-    const realRoot = await realpath(record.installDir);
-    const scriptPath = await realpath(join(realRoot, ...record.manifest.serverEntry.split('/')));
-    if (scriptPath !== realRoot && !scriptPath.startsWith(`${realRoot}${sep}`)) {
-      throw new AppError('PLUGIN_ASSET_FORBIDDEN', 'Worker 入口路径超出插件安装目录。', 403);
+    const inflight = pendingSpawns.get(pluginId);
+    if (inflight) {
+      return inflight;
     }
 
-    const sanitizedEnv: NodeJS.ProcessEnv = {
-      PATH: process.env.PATH ?? '',
-      NODE_ENV: process.env.NODE_ENV ?? 'production',
-      ATELIER_PLUGIN_ID: pluginId,
-    };
-
-    const child = fork(scriptPath, [], {
-      cwd: realRoot,
-      env: sanitizedEnv,
-      execArgv: ['--max-old-space-size=256'],
-      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-    });
-
-    const active: ActiveWorker = {
-      pluginId,
-      installDir: record.installDir,
-      child,
-      pending: new Map(),
-    };
-
-    active.unregisterLifecycle = lifecycle.registerHooks(pluginId, {
-      onDisabled: () => {
-        killWorker(pluginId);
-      },
-    });
-
-    child.on('message', (message) => {
-      if (!isWorkerRpcResponse(message)) return;
-      const call = active.pending.get(message.id);
-      if (!call) return;
-      active.pending.delete(message.id);
-      clearTimeout(call.timer);
-      if (message.ok) {
-        call.resolve(message.result);
-      } else {
-        call.reject(
-          new AppError(
-            message.error?.code || 'PLUGIN_WORKER_ERROR',
-            message.error?.message || '插件后端 Worker 执行失败。',
-            500,
-          ),
-        );
+    const expectedEpoch = spawnEpoch.get(pluginId) ?? 0;
+    const serverEntry = record.manifest.serverEntry;
+    const spawnPromise = (async (): Promise<ActiveWorker> => {
+      const realRoot = await realpath(record.installDir);
+      const scriptPath = await realpath(join(realRoot, ...serverEntry.split('/')));
+      if (scriptPath !== realRoot && !scriptPath.startsWith(`${realRoot}${sep}`)) {
+        throw new AppError('PLUGIN_ASSET_FORBIDDEN', 'Worker 入口路径超出插件安装目录。', 403);
       }
-    });
-
-    child.on('exit', () => {
-      if (workers.get(pluginId) === active) {
-        workers.delete(pluginId);
-        active.unregisterLifecycle?.();
-        rejectAllPending(
-          active,
-          new AppError('PLUGIN_WORKER_EXITED', `插件「${pluginId}」后台进程意外退出。`, 502),
-        );
+      if ((spawnEpoch.get(pluginId) ?? 0) !== expectedEpoch || !lifecycle.isEnabled(pluginId)) {
+        throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
       }
-    });
 
-    workers.set(pluginId, active);
-    return active;
+      const sanitizedEnv: NodeJS.ProcessEnv = {
+        PATH: process.env.PATH ?? '',
+        NODE_ENV: process.env.NODE_ENV ?? 'production',
+        ATELIER_PLUGIN_ID: pluginId,
+      };
+
+      const child = fork(scriptPath, [], {
+        cwd: realRoot,
+        env: sanitizedEnv,
+        execArgv: ['--max-old-space-size=256'],
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      });
+
+      const active: ActiveWorker = {
+        pluginId,
+        installDir: record.installDir,
+        child,
+        pending: new Map(),
+      };
+
+      active.unregisterLifecycle = lifecycle.registerHooks(pluginId, {
+        onDisabled: () => {
+          killWorker(pluginId);
+        },
+      });
+
+      child.on('message', (message) => {
+        if (!isWorkerRpcResponse(message)) return;
+        const call = active.pending.get(message.id);
+        if (!call) return;
+        active.pending.delete(message.id);
+        clearTimeout(call.timer);
+        if (message.ok) {
+          call.resolve(message.result);
+        } else {
+          call.reject(
+            new AppError(
+              message.error?.code || 'PLUGIN_WORKER_ERROR',
+              message.error?.message || '插件后端 Worker 执行失败。',
+              500,
+            ),
+          );
+        }
+      });
+
+      child.on('exit', () => {
+        if (workers.get(pluginId) === active) {
+          workers.delete(pluginId);
+          active.unregisterLifecycle?.();
+          rejectAllPending(
+            active,
+            new AppError('PLUGIN_WORKER_EXITED', `插件「${pluginId}」后台进程意外退出。`, 502),
+          );
+        }
+      });
+
+      workers.set(pluginId, active);
+      return active;
+    })();
+
+    pendingSpawns.set(pluginId, spawnPromise);
+    try {
+      return await spawnPromise;
+    } finally {
+      if (pendingSpawns.get(pluginId) === spawnPromise) {
+        pendingSpawns.delete(pluginId);
+      }
+    }
   }
 
   async function call(

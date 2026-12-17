@@ -19,7 +19,7 @@ export function useInstallExternalPlugin() {
     mutationFn: (payload) =>
       api('/api/plugins/external/install', {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: payload,
         schema: externalPluginInstallResponseSchema,
       }),
     onSuccess: () => {

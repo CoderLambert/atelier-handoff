@@ -73,8 +73,13 @@ export function createPluginStorageService(
   return {
     list(pluginId: string, rawScope: string, prefix?: string): PluginStorageItem[] {
       const scope = assertAuthorized(pluginId, rawScope);
-      if (prefix !== undefined && prefix.length > PLUGIN_STORAGE_LIMITS.maxKeyLength) {
-        throw new AppError('INVALID_STORAGE_PREFIX', '存储键前缀超出长度限制。', 400);
+      if (prefix !== undefined && prefix.length > 0) {
+        if (
+          prefix.length > PLUGIN_STORAGE_LIMITS.maxKeyLength ||
+          !pluginStorageKeySchema.safeParse(prefix).success
+        ) {
+          throw new AppError('INVALID_STORAGE_PREFIX', '存储键前缀格式非法或超出长度限制。', 400);
+        }
       }
       return repo.listStorage(pluginId, scope, prefix || undefined).map(parseStorageRow);
     },

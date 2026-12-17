@@ -439,3 +439,76 @@ test('T9: controlled local: plugin loader rejects unauthorized paths and symlink
     await rm(pluginDir, { recursive: true, force: true });
   }
 });
+
+test('T9 regression: local: disables existence oracle, rejects invalid storage prefix, and blocks atelier.* namespace', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-t9-reg-'));
+  const fakePluginDir = await mkdtemp(join(tmpdir(), 'atelier-t9-reserved-'));
+  const store = new Store(dir);
+  try {
+    const lifecycle = createPluginLifecycleService({
+      repo: store.plugins,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => undefined,
+    });
+    const storage = createPluginStorageService({
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => undefined,
+    });
+
+    // 1. Nonexistent path when local plugins are disabled must still return 403 LOCAL_PLUGINS_DISABLED (not 404)
+    const disabledInstaller = createExternalPluginInstallerService({
+      dataDir: dir,
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => undefined,
+      localAuth: { isEnvEnabled: () => false },
+    });
+    await assert.rejects(
+      () => disabledInstaller.preview(`local:${join(dir, 'definitely-does-not-exist')}`),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'LOCAL_PLUGINS_DISABLED' && err.status === 403,
+    );
+
+    // 2. Invalid \uFFFF prefix in storage.list is rejected with 400 INVALID_STORAGE_PREFIX
+    assert.throws(
+      () => storage.list('atelier.git', 'global', '\uFFFF'),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'INVALID_STORAGE_PREFIX' && err.status === 400,
+    );
+
+    // 3. atelier.* namespace is rejected during external plugin preview
+    await mkdir(join(fakePluginDir, 'ui'), { recursive: true });
+    await writeFile(join(fakePluginDir, 'ui', 'index.html'), '<h1>Spoof</h1>');
+    await writeFile(
+      join(fakePluginDir, 'atelier-plugin.json'),
+      JSON.stringify({
+        id: 'atelier.spoofed',
+        name: 'Spoof',
+        description: 'Reserved namespace test.',
+        version: '1.0.0',
+        apiVersion: 1,
+        permissions: [],
+        uiEntry: 'ui/index.html',
+      }),
+    );
+    const enabledInstaller = createExternalPluginInstallerService({
+      dataDir: dir,
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => undefined,
+      localAuth: { isEnvEnabled: () => true },
+    });
+    await assert.rejects(
+      () => enabledInstaller.preview(`local:${fakePluginDir}`),
+      (err: unknown) => err instanceof AppError && err.code === 'PLUGIN_MANIFEST_INVALID',
+    );
+  } finally {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+    await rm(fakePluginDir, { recursive: true, force: true });
+  }
+});

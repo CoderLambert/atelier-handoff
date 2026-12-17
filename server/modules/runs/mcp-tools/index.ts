@@ -171,9 +171,9 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   registerExtensionTools(mcpExecution, registration);
   registerScheduleTools(host, registration);
   registerTicketTools(host, registration);
-  registerExternalPluginStorageTools(host, registration);
   registerUiTools(host, registration);
   registerWorkbenchActionTools(host, registration);
+  registerExternalPluginStorageTools(host, registration);
   return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance, mcpInputs };
 }
 
