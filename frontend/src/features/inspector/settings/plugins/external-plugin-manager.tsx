@@ -1,9 +1,9 @@
 /**
  * @file 提供外部独立插件的安装/升级预览弹窗与卸载确认弹窗组件。
  * @implementation 承接 GitHub URL 或受控 local: 目录的两阶段预览（展示 40 位 Commit SHA、文件统计与权限审阅清单）、权限新增重确认升级，以及保留/清除数据的卸载流程。
- * @updated 2026-12-17T16:40:00+08:00
+ * @updated 2026-12-17T23:55:00+08:00
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, RefreshCw, Trash2 } from 'lucide-react';
 import type {
   ExternalPluginPermission,
@@ -46,10 +46,28 @@ function formatExternalPluginError(error: unknown, fallback: string): string {
   return translateError(error, fallback);
 }
 
+export interface OfficialPluginExample {
+  readonly id: string;
+  readonly source: string;
+  readonly titleKey: 'external.example.todoKanban.title';
+  readonly descriptionKey: 'external.example.todoKanban.description';
+}
+
+export const OFFICIAL_PLUGIN_EXAMPLES: readonly OfficialPluginExample[] = [
+  {
+    id: 'community.todo-kanban',
+    source:
+      'https://github.com/CoderLambert/atelier-handoff/tree/feat/workbench-plugin-system/examples/plugins/todo-kanban',
+    titleKey: 'external.example.todoKanban.title',
+    descriptionKey: 'external.example.todoKanban.description',
+  },
+];
+
 export interface ExternalPluginInstallDialogProps {
   open: boolean;
   initialSource?: string;
   initialPreview?: ExternalPluginPreviewResponse;
+  autoPreview?: boolean;
   onOpenChange(open: boolean): void;
   onInstalled?(plugin: InstalledExternalPlugin): void;
 }
@@ -58,6 +76,7 @@ export function ExternalPluginInstallDialog({
   open,
   initialSource = '',
   initialPreview,
+  autoPreview = false,
   onOpenChange,
   onInstalled,
 }: ExternalPluginInstallDialogProps) {
@@ -69,14 +88,36 @@ export function ExternalPluginInstallDialog({
 
   const previewMutation = usePreviewExternalPlugin();
   const installMutation = useInstallExternalPlugin();
+  const previewMutateRef = useRef(previewMutation.mutateAsync);
+  previewMutateRef.current = previewMutation.mutateAsync;
+  const fallbackErrorRef = useRef(t('error.toggleFailed'));
+  fallbackErrorRef.current = t('error.toggleFailed');
 
   useEffect(() => {
-    if (open) {
-      setSource(initialSource);
-      setPreview(initialPreview);
-      setErrorText(undefined);
-    }
-  }, [open, initialSource, initialPreview]);
+    if (!open) return;
+    setSource(initialSource);
+    setPreview(initialPreview);
+    setErrorText(undefined);
+
+    const trimmed = initialSource.trim();
+    if (!autoPreview || initialPreview || !trimmed) return;
+
+    let cancelled = false;
+    void previewMutateRef.current({ source: trimmed }).then(
+      (result) => {
+        if (!cancelled) setPreview(result);
+      },
+      (error: unknown) => {
+        if (!cancelled) {
+          setPreview(undefined);
+          setErrorText(formatExternalPluginError(error, fallbackErrorRef.current));
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [open, initialSource, initialPreview, autoPreview]);
 
   const busy = previewMutation.isPending || installMutation.isPending;
 

@@ -1,10 +1,10 @@
 /**
  * @file 渲染「设置 → 工作台插件」管理面板。
  * @implementation 分组展示核心/内置模块与已安装外部插件，支持全局默认与按项目（byProject）三态覆写，呈现 availability 环境状态徽章，提供受单飞锁与二次确认弹窗（409 CONFIRMATION_REQUIRED / 活跃自动化任务提示）保护的开关控制。
- * @updated 2026-12-17T22:20:00+08:00
+ * @updated 2026-12-17T23:55:00+08:00
  */
 import { useMemo, useState } from 'react';
-import { Plus, Puzzle } from 'lucide-react';
+import { Download, Plus, Puzzle, Sparkles } from 'lucide-react';
 import type { ExternalPluginPreviewResponse } from '@shared/plugins';
 import { ApiError } from '@/api/client';
 import { Badge } from '@components/ui/badge';
@@ -33,7 +33,11 @@ import {
 } from '@/app/plugins';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
-import { ExternalPluginInstallDialog, ExternalPluginRowActions } from './external-plugin-manager';
+import {
+  ExternalPluginInstallDialog,
+  ExternalPluginRowActions,
+  OFFICIAL_PLUGIN_EXAMPLES,
+} from './external-plugin-manager';
 
 interface PendingConfirmDialog {
   readonly pluginId: string;
@@ -86,6 +90,7 @@ export function PluginSettingsPanel() {
   const [installDialogOpen, setInstallDialogOpen] = useState(false);
   const [installDialogSource, setInstallDialogSource] = useState('');
   const [installDialogPreview, setInstallDialogPreview] = useState<ExternalPluginPreviewResponse>();
+  const [installDialogAutoPreview, setInstallDialogAutoPreview] = useState(false);
   const installedById = useMemo(
     () => new Map(installed.map((entry) => [entry.id, entry])),
     [installed],
@@ -248,6 +253,7 @@ export function PluginSettingsPanel() {
                     onUpgradeReady={(source, preview) => {
                       setInstallDialogSource(source);
                       setInstallDialogPreview(preview);
+                      setInstallDialogAutoPreview(false);
                       setInstallDialogOpen(true);
                     }}
                     onError={(msg) => setErrorText(msg)}
@@ -379,6 +385,7 @@ export function PluginSettingsPanel() {
             onClick={() => {
               setInstallDialogSource('');
               setInstallDialogPreview(undefined);
+              setInstallDialogAutoPreview(false);
               setInstallDialogOpen(true);
             }}
           >
@@ -394,6 +401,57 @@ export function PluginSettingsPanel() {
             <p className="text-muted-foreground text-xs leading-relaxed">{t('external.empty')}</p>
           </div>
         )}
+
+        <div className="space-y-2 pt-2">
+          <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
+            <Sparkles size={13} aria-hidden="true" />
+            <span>{t('external.officialExamplesHeading')}</span>
+          </div>
+          <div className="space-y-2">
+            {OFFICIAL_PLUGIN_EXAMPLES.map((example) => {
+              const isInstalled = installedById.has(example.id);
+              return (
+                <div
+                  key={example.id}
+                  data-official-plugin-example={example.id}
+                  className="border-border bg-card flex items-center justify-between gap-4 rounded-xl border p-3.5"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium">{t(example.titleKey)}</span>
+                      <span className="text-muted-foreground font-mono text-xs">{example.id}</span>
+                    </div>
+                    <p className="text-muted-foreground text-xs leading-relaxed">
+                      {t(example.descriptionKey)}
+                    </p>
+                  </div>
+                  <div className="shrink-0">
+                    {isInstalled ? (
+                      <Badge variant="secondary">{t('external.exampleInstalled')}</Badge>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-install-official-example={example.id}
+                        className="h-8 text-xs"
+                        onClick={() => {
+                          setInstallDialogSource(example.source);
+                          setInstallDialogPreview(undefined);
+                          setInstallDialogAutoPreview(true);
+                          setInstallDialogOpen(true);
+                        }}
+                      >
+                        <Download size={13} className="mr-1.5" aria-hidden="true" />
+                        {t('external.installExampleButton')}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       <Dialog
@@ -443,11 +501,13 @@ export function PluginSettingsPanel() {
         open={installDialogOpen}
         initialSource={installDialogSource}
         initialPreview={installDialogPreview}
+        autoPreview={installDialogAutoPreview}
         onOpenChange={(open) => {
           setInstallDialogOpen(open);
           if (!open) {
             setInstallDialogSource('');
             setInstallDialogPreview(undefined);
+            setInstallDialogAutoPreview(false);
           }
         }}
       />

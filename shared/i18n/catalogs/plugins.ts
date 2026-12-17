@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件系统、内置模块说明、设置管理与外部插件安装的双语词条。
  * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认与 GitHub 安装文案。
- * @updated 2026-12-17T21:50:00+08:00
+ * @updated 2026-12-17T23:55:00+08:00
  */
 export const plugins = {
   settingsTitle: ['工作台插件', 'Workbench plugins'],
@@ -76,6 +76,14 @@ export const plugins = {
     'No external plugins installed yet. Install custom boards and tools from a GitHub repository URL or local folder.',
   ],
   'external.installButton': ['安装外部插件', 'Install plugin'],
+  'external.officialExamplesHeading': ['官方示例插件', 'Official example plugins'],
+  'external.installExampleButton': ['一键安装', 'One-click install'],
+  'external.exampleInstalled': ['已安装', 'Installed'],
+  'external.example.todoKanban.title': ['Todo 看板', 'Todo Kanban'],
+  'external.example.todoKanban.description': [
+    '按项目隔离的 Backlog / Doing / Done 看板，支持 AI 对话工具实时同步卡片。',
+    'Project-scoped Backlog / Doing / Done Kanban board with real-time AI tool sync.',
+  ],
   'external.installTitle': ['安装外部独立插件', 'Install external plugin'],
   'external.installDescription': [
     '输入公开 GitHub 仓库/子目录链接（或已启用的 local:/abs/path 本地目录），预览锁定提交与权限后再确认安装。',
