@@ -1,7 +1,7 @@
 /**
  * @file 监听工作台插件启用态变化并执行路由与右侧面板实时回退。
  * @implementation 当当前路由或已打开的右侧面板依赖的插件在运行时被禁用时，自动回退到可用主视图、关闭受影响面板并在焦点位于面板内时恢复主区域焦点。
- * @updated 2026-12-17T22:10:00+08:00
+ * @updated 2026-12-17T22:20:00+08:00
  */
 import { useEffect, type RefObject } from 'react';
 import { resolveEnabledWorkspaceFallbackPath, type PluginManifest } from '@shared/plugins';
@@ -15,6 +15,7 @@ interface PluginFallbackGuardOptions {
   openView: (view: 'chat') => void;
   replaceSession: (sessionId?: string) => void;
   mainRef: RefObject<HTMLElement | null>;
+  hasGitBoard: boolean;
   gitProjectId?: string;
   scheduleProjectId?: string;
   hasPlanPanel: boolean;
@@ -32,6 +33,7 @@ export function usePluginFallbackGuard({
   openView,
   replaceSession,
   mainRef,
+  hasGitBoard,
   gitProjectId,
   scheduleProjectId,
   hasPlanPanel,
@@ -49,7 +51,7 @@ export function usePluginFallbackGuard({
       mainRef.current?.focus({ preventScroll: true });
     }
     let closedPanel = false;
-    if (gitProjectId && !isPluginEnabled('atelier.git', gitProjectId)) {
+    if (hasGitBoard && !isPluginEnabled('atelier.git', gitProjectId)) {
       clearGit();
       closedPanel = true;
     }
@@ -73,6 +75,7 @@ export function usePluginFallbackGuard({
     clearPlan,
     clearSchedule,
     gitProjectId,
+    hasGitBoard,
     hasPlanPanel,
     isPluginEnabled,
     mainRef,

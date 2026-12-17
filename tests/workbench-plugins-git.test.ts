@@ -1,11 +1,18 @@
 /**
  * @file 验证 T7 atelier.git 插件的服务端繁忙守卫（409 PLUGIN_BUSY）与作用域豁免语义。
  * @implementation 覆盖 CommitAnalysisSessions.activeSummary 与 registerBuiltinPluginLifecycleHooks 的全局/项目级停用拦截及空闲放行。
- * @updated 2026-12-17T22:10:00+08:00
+ * @updated 2026-12-17T22:20:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AppError, type AppConfig } from '#shared/types.js';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { AppError, type AppConfig, type Project } from '#shared/types.js';
+import { Store } from '#server/store.js';
+import { DevelopmentWorktrees } from '#server/modules/git/development-worktrees.js';
 import type { PluginPreferences } from '#shared/plugins/index.js';
 import { WorktreeLeaseManager } from '#server/modules/git/worktree/lease-manager.js';
 import {
@@ -294,4 +301,123 @@ test('atelier.git checkDisable blocks with 409 PLUGIN_BUSY while a WorktreeLease
     enabled: null,
   });
   assert.equal(afterRelease.preferences.byProject['proj-a']?.['atelier.git'], undefined);
+});
+
+test('atelier.git checkDisable tracks projectId for DevelopmentWorktrees managed linked-worktree writes', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'atelier-plugin-wt-')));
+  const dataDir = join(root, 'data');
+  const repoDir = join(root, 'repo');
+  mkdirSync(dataDir, { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  const runGit = (args: string[]) =>
+    execFileSync('git', args, {
+      cwd: repoDir,
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'Test',
+        GIT_AUTHOR_EMAIL: 'test@example.com',
+        GIT_COMMITTER_NAME: 'Test',
+        GIT_COMMITTER_EMAIL: 'test@example.com',
+      },
+      stdio: 'pipe',
+    });
+
+  runGit(['init', '-b', 'main']);
+  writeFileSync(join(repoDir, 'README.md'), '# demo\n');
+  runGit(['add', 'README.md']);
+  runGit(['commit', '-m', 'init']);
+
+  const store = new Store(dataDir);
+  let releaseClose: (() => void) | undefined;
+  let onCloseEntered: (() => void) | undefined;
+  const closeEntered = new Promise<void>((resolve) => {
+    onCloseEntered = resolve;
+  });
+
+  const worktrees = new DevelopmentWorktrees(store, dataDir, {
+    inUse: () => false,
+    closeDirectory: async () => {
+      onCloseEntered?.();
+      await new Promise<void>((resolve) => {
+        releaseClose = resolve;
+      });
+    },
+    released: () => {},
+  });
+
+  const project: Project = {
+    id: randomUUID(),
+    name: 'demo',
+    path: repoDir,
+    branch: 'main',
+    available: true,
+    createdAt: '2026-12-16T00:00:00Z',
+  };
+  store.put('projects', project);
+
+  const { pluginLifecycle } = createMemoryPluginHarness();
+  registerBuiltinPluginLifecycleHooks({
+    pluginLifecycle,
+    terminals: {
+      activeSummary: () => ({ activeCount: 0, projectIds: [] }),
+      closeByScope: async () => 0,
+    } as never,
+    worktrees,
+    disposeBrowser: () => false,
+    syncBrowserPolicy: () => false,
+  });
+
+  try {
+    const expectedOid = runGit(['rev-parse', 'HEAD']).toString('utf8').trim();
+    const session = await worktrees.create(project, {
+      requestId: randomUUID(),
+      mode: 'linked',
+      branch: 'feat/plugin-busy-test',
+      base: { kind: 'head' },
+      expectedOid,
+    });
+    const wt = store.gitWorktrees.forSession(session.id);
+    assert.ok(wt, 'linked worktree record should exist');
+
+    store.put('sessions', { ...session, status: 'archived' });
+    const reclaimPromise = worktrees.reclaim(project, wt.id, randomUUID());
+    await closeEntered;
+
+    // 1. Project-scoped disable must be blocked (no false negative on managed path outside project.path)
+    assert.deepEqual(worktrees.activeWriteSummary({ projectId: project.id }), {
+      activeCount: 1,
+      projectIds: [project.id],
+    });
+    await assert.rejects(
+      () =>
+        pluginLifecycle.updatePreference({
+          pluginId: 'atelier.git',
+          projectId: project.id,
+          enabled: false,
+          confirm: true,
+        }),
+      (error: unknown) =>
+        error instanceof AppError && error.code === 'PLUGIN_BUSY' && error.status === 409,
+    );
+
+    // 2. Explicit byProject exemption lets global disable succeed (no false positive)
+    await pluginLifecycle.updatePreference({
+      pluginId: 'atelier.git',
+      projectId: project.id,
+      enabled: true,
+    });
+    const globalResult = await pluginLifecycle.updatePreference({
+      pluginId: 'atelier.git',
+      enabled: false,
+    });
+    assert.equal(globalResult.preferences.global['atelier.git'], false);
+
+    releaseClose?.();
+    await reclaimPromise;
+    assert.deepEqual(worktrees.activeWriteSummary(), { activeCount: 0, projectIds: [] });
+  } finally {
+    releaseClose?.();
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  }
 });

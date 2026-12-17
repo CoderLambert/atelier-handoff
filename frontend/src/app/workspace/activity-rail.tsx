@@ -1,7 +1,7 @@
 /**
  * @file 渲染工作台最左侧的三段式统一插件栏（Activity Rail）与主视图/动态插件保活容器。
  * @implementation 单源消费插件注册表派生的 workspace / tools / manage 三组入口，实施主视图（3px 左竖条 + aria-current）与右侧面板开关（胶囊底色 + aria-pressed）双语义隔离、竖向溢出渐变遮罩及跨视图会话上下文衔接。
- * @updated 2026-12-17T22:05:00+08:00
+ * @updated 2026-12-17T22:20:00+08:00
  */
 import {
   lazy,
@@ -375,7 +375,18 @@ export function WorkspaceAreaShell({
     });
   }, [router]);
 
+  const pendingToolPanelRef = useRef<string | null>(null);
+  const inSessionWorkspace = !isTicketsMode && !isPluginViewMode && activeView === 'chat';
+
+  useEffect(() => {
+    const pendingPanel = pendingToolPanelRef.current;
+    if (!pendingPanel || !inSessionWorkspace) return;
+    pendingToolPanelRef.current = null;
+    onToggleRightPanel?.(pendingPanel, 'open');
+  }, [inSessionWorkspace, onToggleRightPanel, pathname]);
+
   const handleSelectNav = (id: PrimaryNavId) => {
+    pendingToolPanelRef.current = null;
     if (id === 'tickets') {
       if (!isTicketsEnabled) return;
       if (!isTicketsMode) void router.navigate({ to: '/tickets' });
@@ -397,12 +408,9 @@ export function WorkspaceAreaShell({
 
   const handleToggleToolPanel = (panelId: string, button: HTMLButtonElement) => {
     onRegisterRailToolTrigger?.(panelId, button);
-    const inSessionWorkspace = !isTicketsMode && !isPluginViewMode && activeView === 'chat';
     if (!inSessionWorkspace) {
+      pendingToolPanelRef.current = panelId;
       navigateToSessions();
-      window.requestAnimationFrame(() => {
-        onToggleRightPanel?.(panelId, 'open');
-      });
       return;
     }
     onToggleRightPanel?.(panelId, 'toggle');
@@ -416,6 +424,7 @@ export function WorkspaceAreaShell({
   };
 
   const handleOpenSettings = () => {
+    pendingToolPanelRef.current = null;
     onSelectView('settings');
   };
 

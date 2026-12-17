@@ -1,7 +1,7 @@
 /**
  * @file 绑定开发会话与实际 Git 工作目录。
  * @implementation 协调工作树创建、切换、查询与写租约预留，将路径守卫和回收/恢复流程委托给独立子模块。
- * @updated 2026-12-17T22:00:00+08:00
+ * @updated 2026-12-17T22:20:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -172,6 +172,7 @@ export class DevelopmentWorktrees {
     );
   }
   private async runIdempotentWorktreeOp<T>(options: {
+    projectId: string;
     requestId: string;
     requestHash: string;
     allowFailedReplay?: boolean;
@@ -194,11 +195,16 @@ export class DevelopmentWorktrees {
     const initial = checkReplay();
     if (initial) return options.onReplay(initial);
     const target = await options.prepareTarget();
-    return this.exclusive(target.git, target.path, async () => {
-      const repeated = checkReplay();
-      if (repeated) return options.onReplay(repeated);
-      return options.execute(target);
-    });
+    return this.exclusive(
+      target.git,
+      target.path,
+      async () => {
+        const repeated = checkReplay();
+        if (repeated) return options.onReplay(repeated);
+        return options.execute(target);
+      },
+      options.projectId,
+    );
   }
   private async checkManaged(path: string) {
     if (this.store.list('projects').some((project) => directoriesOverlap(path, project.path)))
@@ -407,6 +413,7 @@ export class DevelopmentWorktrees {
       ? 'side-chat:' + fingerprint(JSON.stringify([project.id, sideChatId, input]))
       : fingerprint(JSON.stringify([project.id, 'create', input]));
     return this.runIdempotentWorktreeOp({
+      projectId: project.id,
       requestId: input.requestId,
       requestHash,
       onReplay: (replay) => {
