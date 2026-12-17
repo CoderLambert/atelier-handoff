@@ -21,6 +21,8 @@ import {
   syncDesktopBrowserPolicy,
 } from '../server/infra/desktop/browser.js';
 import { createPluginLifecycleService } from '../server/modules/plugins/lifecycle-service.js';
+import type { TerminalManager } from '../server/modules/terminal/manager.js';
+import { registerBuiltinPluginLifecycleHooks } from '../server/runtime/plugin-hooks.js';
 import { registerBrowserTools } from '../server/modules/runs/mcp-tools/browser-tools.js';
 import type { RunMcpToolHost, ToolRegistration } from '../server/modules/runs/mcp-tools/types.js';
 import { Store } from '../server/store.js';
@@ -148,7 +150,7 @@ test('disposeDesktopBrowser sends validated IPC messages and respects desktop br
   }
 });
 
-test('atelier.browser onDisabled hook computes excludeProjectIds for per-project overrides', async () => {
+test('registerBuiltinPluginLifecycleHooks defers startup policy sync, filters excludeProjectIds, and ignores non-UUID projectId', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'atelier-plugin-browser-'));
   const store = new Store(dir);
   try {
@@ -157,7 +159,7 @@ test('atelier.browser onDisabled hook computes excludeProjectIds for per-project
     const projectC = randomUUID();
     const projectD = randomUUID();
     const received: Array<{ projectId?: string; excludeProjectIds?: string[] }> = [];
-    const policyUpdates: Array<{ globalEnabled: boolean }> = [];
+    const policyUpdates: Array<{ globalEnabled: boolean; byProject: Record<string, boolean> }> = [];
 
     const lifecycle = createPluginLifecycleService({
       repo: store.plugins,
@@ -165,21 +167,29 @@ test('atelier.browser onDisabled hook computes excludeProjectIds for per-project
       emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
     });
 
-    lifecycle.registerHooks('atelier.browser', {
-      onPreferenceChanged: ({ nextPreferences }) => {
-        policyUpdates.push({ globalEnabled: nextPreferences.global['atelier.browser'] !== false });
+    const stubTerminals = {
+      activeSummary: () => ({ activeCount: 0 }),
+      closeByScope: async () => 0,
+    } as unknown as TerminalManager;
+
+    const { syncDesktopPluginPolicies } = registerBuiltinPluginLifecycleHooks({
+      pluginLifecycle: lifecycle,
+      terminals: stubTerminals,
+      disposeBrowser: (scope) => {
+        received.push(scope ?? {});
+        return true;
       },
-      onDisabled: ({ projectId, nextPreferences }) => {
-        if (projectId) {
-          received.push({ projectId });
-          return;
-        }
-        const excludeProjectIds = Object.entries(nextPreferences.byProject)
-          .filter(([, overrides]) => overrides?.['atelier.browser'] === true)
-          .map(([pid]) => pid);
-        received.push({ excludeProjectIds });
+      syncBrowserPolicy: (policy) => {
+        policyUpdates.push(policy);
+        return true;
       },
     });
+
+    // Registration must not send IPC before atelier-host:ready handshake completes.
+    assert.equal(policyUpdates.length, 0);
+
+    syncDesktopPluginPolicies();
+    assert.deepEqual(policyUpdates, [{ globalEnabled: true, byProject: {} }]);
 
     await lifecycle.updatePreference({
       pluginId: 'atelier.browser',
@@ -195,6 +205,12 @@ test('atelier.browser onDisabled hook computes excludeProjectIds for per-project
       pluginId: 'atelier.terminal',
       enabled: true,
       projectId: projectD,
+    });
+    // Non-UUID projectId (e.g. channel-assistant) must not trigger disposeBrowser or throw ZodError.
+    await lifecycle.updatePreference({
+      pluginId: 'atelier.browser',
+      enabled: false,
+      projectId: 'channel-assistant',
     });
     await lifecycle.updatePreference({
       pluginId: 'atelier.browser',
@@ -215,17 +231,37 @@ test('atelier.browser onDisabled hook computes excludeProjectIds for per-project
       enabled: true,
     });
 
-    // Only projectB (explicitly enabled) is excluded on global disable; projectC (already disabled) & projectD (other plugin) are not.
+    // Only projectB (explicitly enabled) is excluded on global disable; projectC, projectD, and non-UUID are not.
     assert.deepEqual(received, [
       { projectId: projectC },
       { excludeProjectIds: [projectB] },
       { projectId: projectB },
     ]);
     assert.equal(policyUpdates[policyUpdates.length - 1]?.globalEnabled, true);
+    assert.equal(
+      'channel-assistant' in (policyUpdates[policyUpdates.length - 1]?.byProject ?? {}),
+      false,
+    );
   } finally {
     store.close();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('desktopBrowserPluginPolicySchema enforces 512-entry cap on byProject', () => {
+  const tooMany: Record<string, boolean> = {};
+  for (let i = 0; i < 513; i += 1) {
+    tooMany[randomUUID()] = true;
+  }
+  assert.equal(
+    desktopBrowserPluginPolicySchema.safeParse({
+      type: 'desktop-browser-plugin-policy',
+      protocolVersion: desktopBrowserProtocolVersion,
+      globalEnabled: false,
+      byProject: tooMany,
+    }).success,
+    false,
+  );
 });
 
 test('registerBrowserTools prunes tools when atelier.browser is disabled and blocks mid-run disable', async () => {

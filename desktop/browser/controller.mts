@@ -72,7 +72,7 @@ export function createBrowserController(host: BrowserHost) {
   let visible: BrowserTab | undefined;
   let publishedLayout: DesktopBrowserLayout | undefined;
   let generation = 0;
-  let disposalVersion = 0;
+  const activeDisposalGuards = new Map<symbol, { projectId: string; invalidated: boolean }>();
   let pluginGlobalEnabled = true;
   const pluginByProject = new Map<string, boolean>();
   const createPluginDisabledError = () =>
@@ -214,6 +214,7 @@ export function createBrowserController(host: BrowserHost) {
 
   function createTab(projectId: string, options?: { loadDefaultUrl?: boolean }): BrowserTab {
     desktopBrowserProjectIdSchema.parse(projectId);
+    if (isProjectDisabled(projectId)) throw createPluginDisabledError();
     const owner = hostWindow();
     if (tabs.size >= 16 || projectTabs(projectId).length >= 8)
       throw new Error('浏览器标签已达上限，请关闭不再使用的标签。');
@@ -417,7 +418,12 @@ export function createBrowserController(host: BrowserHost) {
     const wasSelected = selected.get(projectId) === tab.id;
     const wasAgentTarget = agentTarget.get(projectId) === tab.id;
     removeTab(tab, error);
-    if (host.isStopping() || host.getWindow()?.isDestroyed() !== false) return;
+    if (
+      host.isStopping() ||
+      host.getWindow()?.isDestroyed() !== false ||
+      isProjectDisabled(projectId)
+    )
+      return;
     const replacement = createTab(projectId);
     if (wasSelected) selected.set(projectId, replacement.id);
     if (wasAgentTarget) agentTarget.set(projectId, replacement.id);
@@ -433,11 +439,12 @@ export function createBrowserController(host: BrowserHost) {
     if (isProjectDisabled(projectId)) throw createPluginDisabledError();
     if (transferring.has(projectId)) throw new Error('正在交接浏览器控制权。');
     const origin = host.getOrigin();
-    const version = disposalVersion;
+    const guardKey = Symbol('takeControl');
+    const guard = { projectId, invalidated: false };
+    activeDisposalGuards.set(guardKey, guard);
     const active = getTab(projectId);
     transferring.add(projectId);
     state(projectId);
-    let disposedDuringWait = false;
     try {
       for (const tab of projectTabs(projectId)) {
         const operation = tab.operation;
@@ -445,8 +452,7 @@ export function createBrowserController(host: BrowserHost) {
         operation.abort.abort();
         await operation.done;
       }
-      if (version !== disposalVersion || isProjectDisabled(projectId)) {
-        disposedDuringWait = true;
+      if (guard.invalidated || isProjectDisabled(projectId)) {
         throw createPluginDisabledError();
       }
       if (!origin || origin !== host.getOrigin()) throw new Error('工作台连接已更新。');
@@ -454,8 +460,9 @@ export function createBrowserController(host: BrowserHost) {
       human.add(projectId);
       active.view.webContents.focus();
     } finally {
+      activeDisposalGuards.delete(guardKey);
       transferring.delete(projectId);
-      if (!disposedDuringWait && !isProjectDisabled(projectId)) repaint(projectId);
+      if (!guard.invalidated && !isProjectDisabled(projectId)) repaint(projectId);
     }
   }
 
@@ -530,23 +537,29 @@ export function createBrowserController(host: BrowserHost) {
       if (isProjectDisabled(projectId)) throw createPluginDisabledError();
       if (request.action === 'open-tab') {
         const destination = siteUrl(request.url);
-        const version = disposalVersion;
+        const guardKey = Symbol('openTab');
+        const guard = { projectId, invalidated: false };
+        activeDisposalGuards.set(guardKey, guard);
         const opened = createTab(projectId);
         try {
-          if (!human.has(projectId)) await takeControl(projectId);
-        } catch (error) {
-          removeTab(opened);
-          if (!isProjectDisabled(projectId) && version === disposalVersion) repaint(projectId);
-          throw error;
+          try {
+            if (!human.has(projectId)) await takeControl(projectId);
+          } catch (error) {
+            removeTab(opened);
+            if (!isProjectDisabled(projectId) && !guard.invalidated) repaint(projectId);
+            throw error;
+          }
+          if (guard.invalidated || isProjectDisabled(projectId) || !ownsTab(opened)) {
+            removeTab(opened);
+            throw createPluginDisabledError();
+          }
+          selected.set(projectId, opened.id);
+          repaint(projectId);
+          await loadTab(opened, destination);
+          return;
+        } finally {
+          activeDisposalGuards.delete(guardKey);
         }
-        if (version !== disposalVersion || isProjectDisabled(projectId) || !ownsTab(opened)) {
-          removeTab(opened);
-          throw createPluginDisabledError();
-        }
-        selected.set(projectId, opened.id);
-        repaint(projectId);
-        await loadTab(opened, destination);
-        return;
       }
       if (request.action === 'new-tab') {
         selected.set(projectId, createTab(projectId, { loadDefaultUrl: true }).id);
@@ -672,13 +685,15 @@ export function createBrowserController(host: BrowserHost) {
   }
 
   function disposeByScope(scope?: { projectId?: string; excludeProjectIds?: string[] }): number {
-    disposalVersion++;
     const excluded = scope?.excludeProjectIds ? new Set(scope.excludeProjectIds) : undefined;
     const matches = (projectId: string): boolean => {
       if (scope?.projectId) return projectId === scope.projectId;
       if (excluded && excluded.size > 0) return !excluded.has(projectId);
       return true;
     };
+    for (const guard of activeDisposalGuards.values()) {
+      if (matches(guard.projectId)) guard.invalidated = true;
+    }
 
     downloads.disposeByScope(matches);
     if (publishedLayout && matches(publishedLayout.projectId)) {
@@ -723,7 +738,9 @@ export function createBrowserController(host: BrowserHost) {
   }
 
   function reset(): void {
-    disposalVersion++;
+    for (const guard of activeDisposalGuards.values()) {
+      guard.invalidated = true;
+    }
     downloads.reset();
     publishedLayout = undefined;
     hideVisible();

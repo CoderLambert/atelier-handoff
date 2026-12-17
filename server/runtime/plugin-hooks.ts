@@ -1,7 +1,7 @@
 /**
  * @file 装配内置工作台插件的服务端生命周期钩子与跨进程资源回收策略。
  * @implementation 将终端直收与确认守卫、桌面浏览器策略同步与主进程视图销毁集中注册到 PluginLifecycleService，保持 server/app.ts 精简。
- * @updated 2026-12-17T15:25:00+08:00
+ * @updated 2026-12-17T16:10:00+08:00
  */
 import { desktopBrowserProjectIdSchema } from '#shared/desktop/browser.js';
 import type { PluginPreferences } from '#shared/plugins/index.js';
@@ -9,15 +9,20 @@ import { disposeDesktopBrowser, syncDesktopBrowserPolicy } from '../infra/deskto
 import type { PluginLifecycleService } from '../modules/plugins/index.js';
 import type { TerminalManager } from '../modules/terminal/manager.js';
 
+const MAX_DESKTOP_BROWSER_PROJECT_ENTRIES = 512;
+
 export function buildDesktopBrowserPluginPolicy(preferences: PluginPreferences): {
   globalEnabled: boolean;
   byProject: Record<string, boolean>;
 } {
   const byProject: Record<string, boolean> = {};
+  let count = 0;
   for (const [pid, overrides] of Object.entries(preferences.byProject)) {
+    if (count >= MAX_DESKTOP_BROWSER_PROJECT_ENTRIES) break;
     const value = overrides?.['atelier.browser'];
     if (typeof value === 'boolean' && desktopBrowserProjectIdSchema.safeParse(pid).success) {
       byProject[pid] = value;
+      count += 1;
     }
   }
   return {
@@ -29,18 +34,29 @@ export function buildDesktopBrowserPluginPolicy(preferences: PluginPreferences):
 export function registerBuiltinPluginLifecycleHooks(deps: {
   pluginLifecycle: PluginLifecycleService;
   terminals: TerminalManager;
-}): void {
-  const { pluginLifecycle, terminals } = deps;
+  disposeBrowser?: typeof disposeDesktopBrowser;
+  syncBrowserPolicy?: typeof syncDesktopBrowserPolicy;
+}): { syncDesktopPluginPolicies: () => void } {
+  const {
+    pluginLifecycle,
+    terminals,
+    disposeBrowser = disposeDesktopBrowser,
+    syncBrowserPolicy = syncDesktopBrowserPolicy,
+  } = deps;
 
-  syncDesktopBrowserPolicy(buildDesktopBrowserPluginPolicy(pluginLifecycle.readPreferences()));
+  const syncDesktopPluginPolicies = () => {
+    syncBrowserPolicy(buildDesktopBrowserPluginPolicy(pluginLifecycle.readPreferences()));
+  };
 
   pluginLifecycle.registerHooks('atelier.browser', {
     onPreferenceChanged: ({ nextPreferences }) => {
-      syncDesktopBrowserPolicy(buildDesktopBrowserPluginPolicy(nextPreferences));
+      syncBrowserPolicy(buildDesktopBrowserPluginPolicy(nextPreferences));
     },
     onDisabled: ({ projectId, nextPreferences }) => {
       if (projectId) {
-        disposeDesktopBrowser({ projectId });
+        if (desktopBrowserProjectIdSchema.safeParse(projectId).success) {
+          disposeBrowser({ projectId });
+        }
         return;
       }
       const excludeProjectIds = Object.entries(nextPreferences.byProject)
@@ -49,8 +65,9 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
             overrides?.['atelier.browser'] === true &&
             desktopBrowserProjectIdSchema.safeParse(pid).success,
         )
+        .slice(0, MAX_DESKTOP_BROWSER_PROJECT_ENTRIES)
         .map(([pid]) => pid);
-      disposeDesktopBrowser({ excludeProjectIds });
+      disposeBrowser({ excludeProjectIds });
     },
   });
 
@@ -71,4 +88,6 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
       await terminals.closeByScope({ projectId, shouldAffectProject });
     },
   });
+
+  return { syncDesktopPluginPolicies };
 }

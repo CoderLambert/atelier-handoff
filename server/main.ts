@@ -115,13 +115,15 @@ try {
   });
   const address = app.server.address();
   if (!address || typeof address === 'string') throw new Error('Server did not bind a TCP port.');
-  if (host)
+  if (host) {
     await sendDesktopHost({
       type: 'atelier-host:ready',
       protocolVersion: host.protocolVersion,
       generation: host.generation,
       port: address.port,
     });
+    app.syncDesktopPluginPolicies();
+  }
   console.log(`atelier ready: http://127.0.0.1:${address.port}`);
   console.log(`Private data: ${data}`);
 } catch (error) {

@@ -425,7 +425,11 @@ export const desktopBrowserPluginPolicySchema = z.strictObject({
   type: z.literal('desktop-browser-plugin-policy'),
   protocolVersion: z.literal(desktopBrowserProtocolVersion),
   globalEnabled: z.boolean(),
-  byProject: z.record(desktopBrowserProjectIdSchema, z.boolean()),
+  byProject: z
+    .record(desktopBrowserProjectIdSchema, z.boolean())
+    .refine((entries) => Object.keys(entries).length <= 512, {
+      message: 'byProject policy entries exceed maximum of 512',
+    }),
 });
 
 const resultHeader = {

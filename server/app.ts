@@ -141,7 +141,10 @@ export async function createApp(options: CreateAppOptions) {
         : 'native-execution-disabled',
     isSessionDeleting: operations.isDeleting,
   });
-  registerBuiltinPluginLifecycleHooks({ pluginLifecycle, terminals });
+  const { syncDesktopPluginPolicies } = registerBuiltinPluginLifecycleHooks({
+    pluginLifecycle,
+    terminals,
+  });
   const { createRun, queue, queueScheduler, readQueue } = createMessageRuntime({
     store,
     worktrees,
@@ -305,5 +308,6 @@ export async function createApp(options: CreateAppOptions) {
     scheduleScheduler,
     close,
     prepareDevelopmentRestart,
+    syncDesktopPluginPolicies,
   };
 }
