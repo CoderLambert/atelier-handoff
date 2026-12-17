@@ -71,7 +71,10 @@ export function syncDesktopBrowserPolicy(policy: {
   }
 }
 
-if (desktopBrowserEnabled()) {
+let listenerBound = false;
+function ensureDesktopBrowserListener(): void {
+  if (listenerBound || !desktopBrowserEnabled()) return;
+  listenerBound = true;
   process.on('message', (value: unknown) => {
     const result = desktopBrowserResultSchema.safeParse(value);
     if (result.success) pending.get(result.data.id)?.resolve(result.data);
@@ -88,6 +91,7 @@ if (desktopBrowserEnabled()) {
       call.reject(new AppError('DESKTOP_BROWSER_FAILED', '桌面浏览器连接已断开。', 502));
   });
 }
+ensureDesktopBrowserListener();
 
 export async function callDesktopBrowser(
   projectId: string,
@@ -99,6 +103,7 @@ export async function callDesktopBrowser(
 ): Promise<DesktopBrowserResult> {
   if (!desktopBrowserEnabled())
     throw new AppError('DESKTOP_BROWSER_FAILED', '桌面浏览器连接不可用。', 502);
+  ensureDesktopBrowserListener();
   const parsed = desktopBrowserCallSchema.safeParse({
     type: 'desktop-browser-call',
     protocolVersion: desktopBrowserProtocolVersion,

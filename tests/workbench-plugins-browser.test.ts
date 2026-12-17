@@ -17,6 +17,7 @@ import {
   desktopBrowserProtocolVersion,
 } from '../shared/desktop/browser.js';
 import {
+  callDesktopBrowser,
   disposeDesktopBrowser,
   syncDesktopBrowserPolicy,
 } from '../server/infra/desktop/browser.js';
@@ -326,4 +327,54 @@ test('registerBrowserTools prunes tools when atelier.browser is disabled and blo
     status: 403,
   });
   assert.equal(approveCalled, false);
+});
+
+test('callDesktopBrowser maps PLUGIN_DISABLED IPC error to HTTP 403 AppError', async () => {
+  const prevEnv = process.env.ATELIER_DESKTOP_BROWSER;
+  const prevSendDesc = Object.getOwnPropertyDescriptor(process, 'send');
+  const prevConnectedDesc = Object.getOwnPropertyDescriptor(process, 'connected');
+  try {
+    process.env.ATELIER_DESKTOP_BROWSER = '1';
+    Object.defineProperty(process, 'connected', { value: true, configurable: true });
+    Object.defineProperty(process, 'send', {
+      value: (message: { id?: string }, cb?: (error: Error | null) => void) => {
+        cb?.(null);
+        queueMicrotask(() => {
+          process.emit(
+            'message' as never,
+            {
+              type: 'desktop-browser-result',
+              protocolVersion: desktopBrowserProtocolVersion,
+              id: message.id,
+              error: '内置浏览器插件已停用。',
+              errorCode: 'PLUGIN_DISABLED',
+            } as never,
+          );
+        });
+        return true;
+      },
+      configurable: true,
+    });
+
+    await assert.rejects(
+      callDesktopBrowser(
+        randomUUID(),
+        randomUUID(),
+        'browser_snapshot',
+        {},
+        new AbortController().signal,
+      ),
+      {
+        code: 'PLUGIN_DISABLED',
+        status: 403,
+      },
+    );
+  } finally {
+    if (prevEnv === undefined) delete process.env.ATELIER_DESKTOP_BROWSER;
+    else process.env.ATELIER_DESKTOP_BROWSER = prevEnv;
+    if (prevSendDesc) Object.defineProperty(process, 'send', prevSendDesc);
+    else delete (process as { send?: unknown }).send;
+    if (prevConnectedDesc) Object.defineProperty(process, 'connected', prevConnectedDesc);
+    else delete (process as { connected?: unknown }).connected;
+  }
 });

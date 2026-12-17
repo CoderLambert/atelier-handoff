@@ -38,8 +38,9 @@ export function useTerminalCapabilities(options: UseTerminalCapabilitiesOptions 
   useEffect(() => {
     if (!bootstrapCapabilities) return;
     if (query.data?.runtimeId === bootstrapCapabilities.runtimeId) return;
+    if (query.data && (bootstrapUpdatedAt ?? 0) <= query.dataUpdatedAt) return;
     queryClient.setQueryData(terminalKeys.capabilities, bootstrapCapabilities);
-  }, [bootstrapCapabilities, query.data?.runtimeId, queryClient]);
+  }, [bootstrapCapabilities, bootstrapUpdatedAt, query.data, query.dataUpdatedAt, queryClient]);
 
   return query;
 }

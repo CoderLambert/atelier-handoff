@@ -442,10 +442,10 @@ export function createBrowserController(host: BrowserHost) {
     const guardKey = Symbol('takeControl');
     const guard = { projectId, invalidated: false };
     activeDisposalGuards.set(guardKey, guard);
-    const active = getTab(projectId);
-    transferring.add(projectId);
-    state(projectId);
     try {
+      const active = getTab(projectId);
+      transferring.add(projectId);
+      state(projectId);
       for (const tab of projectTabs(projectId)) {
         const operation = tab.operation;
         if (!operation) continue;
@@ -540,8 +540,8 @@ export function createBrowserController(host: BrowserHost) {
         const guardKey = Symbol('openTab');
         const guard = { projectId, invalidated: false };
         activeDisposalGuards.set(guardKey, guard);
-        const opened = createTab(projectId);
         try {
+          const opened = createTab(projectId);
           try {
             if (!human.has(projectId)) await takeControl(projectId);
           } catch (error) {
