@@ -283,11 +283,15 @@ export function useQuickActions({
 
       if (action.target.kind === 'panel') {
         const { panelId, tab, panelAction } = action.target;
+        const panelPluginId = panelId === 'atelier.schedule' ? 'atelier.schedules' : panelId;
+        if (isPluginEnabled && !isPluginEnabled(panelPluginId, currentProjectId)) return false;
         const opened = handlers.openPanel(panelId, {
           tab,
           preferCurrentProject: Boolean(panelAction),
           skipAutoLaunch: Boolean(panelAction),
         });
+        const requiresOpenedProject = panelId === 'atelier.git' || panelId === 'atelier.schedule';
+        if (requiresOpenedProject && !opened?.projectId) return false;
         const intentPayload = buildPanelIntentPayload(panelId, panelAction, {
           projectId: opened?.projectId ?? currentProjectId,
           sessionId,
@@ -299,12 +303,26 @@ export function useQuickActions({
       }
 
       if (action.target.kind === 'view') {
+        if (
+          action.target.view === 'schedules' &&
+          isPluginEnabled &&
+          !isPluginEnabled('atelier.schedules', currentProjectId)
+        ) {
+          return false;
+        }
         handlers.openView(action.target.view);
         return true;
       }
 
       if (action.target.kind === 'schedule-run') {
         const { taskId } = action.target;
+        const task = (schedulesQuery.data ?? []).find((item) => item.id === taskId);
+        if (
+          isPluginEnabled &&
+          !isPluginEnabled('atelier.schedules', task?.projectId ?? currentProjectId)
+        ) {
+          return false;
+        }
         if (runningTaskIds.has(taskId)) return false;
 
         setRunningTaskIds((prev) => new Set(prev).add(taskId));
@@ -354,9 +372,11 @@ export function useQuickActions({
       context,
       currentProjectId,
       handlers,
+      isPluginEnabled,
       reduxDispatch,
       runScheduleNow,
       runningTaskIds,
+      schedulesQuery.data,
       sessionId,
       showFeedback,
       t,

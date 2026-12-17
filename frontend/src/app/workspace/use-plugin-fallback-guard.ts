@@ -1,18 +1,35 @@
 /**
  * @file 监听工作台插件启用态变化并执行路由与右侧面板实时回退。
- * @implementation 当当前路由或已打开的右侧面板依赖的插件在运行时被禁用时，自动回退到可用主视图、关闭受影响面板并在焦点位于面板内时恢复主区域焦点。
- * @updated 2026-12-17T22:20:00+08:00
+ * @implementation 当当前路由或已打开的右侧面板依赖的插件在运行时被禁用时，自动以 replace 方式回退到可用主视图、关闭受影响面板并在焦点位于面板内时恢复主区域焦点，同时提供统一的工作区活跃项目推导函数。
+ * @updated 2026-12-17T22:55:00+08:00
  */
 import { useEffect, type RefObject } from 'react';
 import { resolveEnabledWorkspaceFallbackPath, type PluginManifest } from '@shared/plugins';
+
+export function resolveWorkspaceActiveProjectId(input: {
+  snapshotProjectId?: string | null;
+  draftProjectId?: string | null;
+  sessionProjectId?: string | null;
+  contextProjectId?: string | null;
+  fallbackProjectId?: string | null;
+}): string | undefined {
+  return (
+    input.snapshotProjectId ??
+    input.draftProjectId ??
+    input.sessionProjectId ??
+    input.contextProjectId ??
+    input.fallbackProjectId ??
+    undefined
+  );
+}
 
 interface PluginFallbackGuardOptions {
   ready: boolean;
   pathname: string;
   sessionId?: string;
+  fallbackSessionId?: string;
   plugins: readonly { manifest: PluginManifest }[];
   isPluginEnabled: (pluginId: string, projectId?: string | null) => boolean;
-  openView: (view: 'chat') => void;
   replaceSession: (sessionId?: string) => void;
   mainRef: RefObject<HTMLElement | null>;
   hasGitBoard: boolean;
@@ -28,9 +45,9 @@ export function usePluginFallbackGuard({
   ready,
   pathname,
   sessionId,
+  fallbackSessionId,
   plugins,
   isPluginEnabled,
-  openView,
   replaceSession,
   mainRef,
   hasGitBoard,
@@ -46,7 +63,7 @@ export function usePluginFallbackGuard({
     const manifests = plugins.map((item) => item.manifest);
     const fallback = resolveEnabledWorkspaceFallbackPath(pathname, isPluginEnabled, manifests);
     if (fallback && fallback !== pathname) {
-      if (fallback === '/sessions') openView('chat');
+      if (fallback === '/sessions') replaceSession(fallbackSessionId);
       else replaceSession(sessionId);
       mainRef.current?.focus({ preventScroll: true });
     }
@@ -74,12 +91,12 @@ export function usePluginFallbackGuard({
     clearGit,
     clearPlan,
     clearSchedule,
+    fallbackSessionId,
     gitProjectId,
     hasGitBoard,
     hasPlanPanel,
     isPluginEnabled,
     mainRef,
-    openView,
     pathname,
     plugins,
     ready,

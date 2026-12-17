@@ -16,6 +16,7 @@ import { terminalErrorMessage } from '@features/terminal/terminal-errors';
 import { resolveInitialWorkspaceRoute, settingsPaths, settingsSection } from '../workspace/state';
 import { PluginDisposableStore, PluginLifecycleController } from './lifecycle';
 import { deriveRailPluginGroups, resolveWorkbenchPlugins } from './registry';
+import { resolveWorkspaceActiveProjectId } from '../workspace/use-plugin-fallback-guard';
 
 test('PluginDisposableStore releases items idempotently even if one disposable throws', () => {
   const store = new PluginDisposableStore();
@@ -308,4 +309,28 @@ test('resolveWorkbenchPlugins accurately computes per-project override tri-state
   assert.equal(gitC?.projectOverride, undefined);
   assert.equal(schedC?.enabled, true);
   assert.equal(schedC?.projectOverride, undefined);
+});
+
+test('resolveWorkspaceActiveProjectId preserves contextProjectId over fallback projects[0] on non-session routes', () => {
+  assert.equal(
+    resolveWorkspaceActiveProjectId({
+      contextProjectId: 'proj-b',
+      fallbackProjectId: 'proj-a',
+    }),
+    'proj-b',
+  );
+  assert.equal(
+    resolveWorkspaceActiveProjectId({
+      snapshotProjectId: 'proj-c',
+      contextProjectId: 'proj-b',
+      fallbackProjectId: 'proj-a',
+    }),
+    'proj-c',
+  );
+  assert.equal(
+    resolveWorkspaceActiveProjectId({
+      fallbackProjectId: 'proj-a',
+    }),
+    'proj-a',
+  );
 });

@@ -439,11 +439,14 @@ export function useWorkspacePanel({
     const handlers: Record<WorkbenchPanelId, () => { projectId?: string }> = {
       'atelier.git': () => {
         if (options?.forceProject) {
+          if (!pluginEnabled('atelier.git', options.forceProject.id) || busyRef.current) {
+            return {};
+          }
           openGit(options.forceProject, options.tab);
           return { projectId: options.forceProject.id };
         }
         const resolved = showGit(options?.fallbackProject, options?.projects ?? [], options?.tab);
-        return { projectId: resolved?.id };
+        return resolved ? { projectId: resolved.id } : {};
       },
       'atelier.terminal': () => {
         openTerminal({ autoLaunch: !options?.skipAutoLaunch });
@@ -459,7 +462,10 @@ export function useWorkspacePanel({
       },
       'atelier.schedule': () => {
         const targetId = options?.forceProject?.id ?? options?.fallbackProject?.id;
-        if (targetId) openSchedule(targetId);
+        if (!targetId || !pluginEnabled('atelier.schedules', targetId) || busyRef.current) {
+          return {};
+        }
+        openSchedule(targetId);
         return { projectId: targetId };
       },
       'atelier.plan': () => ({ projectId: planProjectId }),

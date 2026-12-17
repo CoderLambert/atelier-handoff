@@ -44,7 +44,10 @@ import { useSessionManagement } from '../session/use-management';
 import { WorkspaceSessionTabs } from './session-tabs';
 import { useWorkspaceLayoutSync } from './use-layout-sync';
 import { useWorkspaceNavigation } from './use-navigation';
-import { usePluginFallbackGuard } from './use-plugin-fallback-guard';
+import {
+  resolveWorkspaceActiveProjectId,
+  usePluginFallbackGuard,
+} from './use-plugin-fallback-guard';
 import { QuickActionLauncher } from '../quick-actions/quick-action-launcher';
 import { useWorkspaceShortcuts } from './use-shortcuts';
 import { useSoftCollapse } from './use-soft-collapse';
@@ -118,19 +121,25 @@ export default function Workspace() {
     snapshot?.runs.find((run) => run.id === trace) ??
     snapshot?.runs.find((run) => active.has(run.status)) ??
     snapshot?.runs.at(-1);
+  const sessionProjectId = ready.data?.sessions.find((item) => item.id === sessionId)?.projectId;
+  const activeProjectId = resolveWorkspaceActiveProjectId({
+    snapshotProjectId: snapshot?.project?.id,
+    draftProjectId: draftProject?.id,
+    sessionProjectId,
+    contextProjectId: nav.contextProjectId,
+    fallbackProjectId: ready.data?.projects[0]?.id,
+  });
   const project =
     snapshot?.project ??
     draftProject ??
-    ready.data?.projects.find(
-      (item) => item.id === ready.data?.sessions.find((item) => item.id === sessionId)?.projectId,
-    ) ??
+    ready.data?.projects.find((item) => item.id === activeProjectId) ??
     ready.data?.projects[0];
   const previewProject = view === 'chat' ? project?.id : undefined;
   const desktop = Boolean(window.atelierDesktop);
   const nativeExecution = ready.data?.capabilities.nativeExecution === true;
   const workbenchPlugins = useWorkbenchPlugins({
     bootstrap: ready.data,
-    activeProjectId: snapshot?.project?.id ?? project?.id ?? nav.contextProjectId,
+    activeProjectId,
   });
   const { isPluginEnabled } = workbenchPlugins;
 
@@ -183,9 +192,9 @@ export default function Workspace() {
     ready: Boolean(ready.data),
     pathname,
     sessionId,
+    fallbackSessionId: ready.data?.workspaceLastSession ?? ready.data?.sessions[0]?.id,
     plugins: workbenchPlugins.plugins,
     isPluginEnabled,
-    openView: nav.openView,
     replaceSession: nav.replaceSession,
     mainRef,
     hasGitBoard: Boolean(gitBoard),
@@ -473,7 +482,7 @@ export default function Workspace() {
       pathname={pathname}
       activeView={view}
       lastSessionId={ready.data?.workspaceLastSession ?? ready.data?.sessions[0]?.id}
-      activeProjectId={snapshot?.project?.id ?? nav.contextProjectId}
+      activeProjectId={activeProjectId}
       hasSessionContext={Boolean(
         sessionId || ready.data?.workspaceLastSession || ready.data?.sessions[0]?.id,
       )}

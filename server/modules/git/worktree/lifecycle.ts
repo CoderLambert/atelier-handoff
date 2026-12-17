@@ -440,39 +440,46 @@ export async function createDetachedTicketWorkspace(
 ): Promise<{ worktreeId: string | null }> {
   const path =
     input.mode === 'linked' ? previewWorktreePath(ctx.managed, project, input) : project.path;
-  ctx.leaseManager.assertUnlocked(path);
   const git = await LocalGit.open(project.path);
-  await git.checkNewBranch(input.branch);
-  const oid = await git.startPoint({ kind: 'branch', name: input.baseBranch });
+  return ctx.leaseManager.runExclusive(
+    git.repositoryId,
+    path,
+    async () => {
+      await git.checkNewBranch(input.branch);
+      const oid = await git.startPoint({ kind: 'branch', name: input.baseBranch });
 
-  if (input.mode === 'linked') {
-    await ctx.checkManaged(path);
-    if (await pathExists(path)) throw gitError('DESTINATION_EXISTS', '目标工作树目录已存在。');
-    const row = buildWorktreeRecord(project.id, git.repositoryId, input);
-    try {
-      await git.run(['worktree', 'add', '-b', input.branch, '--', path, oid]);
-      const checked = await checkWorktreeCheckout(row, path);
-      ctx.store.gitWorktrees.saveWorktree({
-        ...row,
-        retained: null,
-        directoryIdentity: checked.identity,
-        adminIdentity: checked.admin,
-      });
-    } catch (error) {
-      await git.run(['worktree', 'remove', '--force', '--', path]).catch(() => {});
-      await rm(path, { recursive: true, force: true }).catch(() => {});
-      throw error;
-    }
-    return { worktreeId: row.id };
-  }
+      if (input.mode === 'linked') {
+        await ctx.checkManaged(path);
+        if (await pathExists(path)) throw gitError('DESTINATION_EXISTS', '目标工作树目录已存在。');
+        const row = buildWorktreeRecord(project.id, git.repositoryId, input);
+        try {
+          await git.run(['worktree', 'add', '-b', input.branch, '--', path, oid]);
+          const checked = await checkWorktreeCheckout(row, path);
+          ctx.store.gitWorktrees.saveWorktree({
+            ...row,
+            retained: null,
+            directoryIdentity: checked.identity,
+            adminIdentity: checked.admin,
+          });
+        } catch (error) {
+          await git.run(['worktree', 'remove', '--force', '--', path]).catch(() => {});
+          await rm(path, { recursive: true, force: true }).catch(() => {});
+          throw error;
+        }
+        return { worktreeId: row.id };
+      }
 
-  if (ctx.dependencies.inUse(project.path))
-    throw gitError('DIRECTORY_BUSY', '原目录有活动运行、审批或待处理消息。');
-  await assertIdleGit(git);
-  const status = await readGitStatus(git, undefined, false);
-  if (status.files.length)
-    throw gitError('DIRECTORY_DIRTY', '原目录必须没有暂存、未暂存或未跟踪的文件。');
-  await ctx.dependencies.closeDirectory(project.path);
-  await git.run(['switch', '--no-guess', '--no-overwrite-ignore', '-c', input.branch, oid]);
-  return { worktreeId: null };
+      if (ctx.dependencies.inUse(project.path))
+        throw gitError('DIRECTORY_BUSY', '原目录有活动运行、审批或待处理消息。');
+      await assertIdleGit(git);
+      const status = await readGitStatus(git, undefined, false);
+      if (status.files.length)
+        throw gitError('DIRECTORY_DIRTY', '原目录必须没有暂存、未暂存或未跟踪的文件。');
+      await ctx.dependencies.closeDirectory(project.path);
+      await git.run(['switch', '--no-guess', '--no-overwrite-ignore', '-c', input.branch, oid]);
+      return { worktreeId: null };
+    },
+    undefined,
+    project.id,
+  );
 }

@@ -221,6 +221,36 @@ test('registerScheduleTools re-checks plugin enablement after manual approval re
   );
   assert.equal(approveCalled, true);
   assert.equal(createCalled, false);
+
+  // Also verify update_scheduled_task & trigger_scheduled_task TOCTOU guards
+  enabled = true;
+  approveCalled = false;
+  const updateTool = reg.registered.find((tool) => tool.name === 'update_scheduled_task');
+  assert.ok(updateTool);
+  await assert.rejects(
+    () =>
+      updateTool.handler(
+        {
+          id: 't1',
+          prompt: 'echo updated',
+        },
+        'call-toctou-update',
+      ),
+    (error: unknown) =>
+      error instanceof AppError && error.code === 'PLUGIN_DISABLED' && error.status === 403,
+  );
+  assert.equal(approveCalled, true);
+
+  enabled = true;
+  approveCalled = false;
+  const triggerTool = reg.registered.find((tool) => tool.name === 'trigger_scheduled_task');
+  assert.ok(triggerTool);
+  await assert.rejects(
+    () => triggerTool.handler({ target: 'daily' }, 'call-toctou-trigger'),
+    (error: unknown) =>
+      error instanceof AppError && error.code === 'PLUGIN_DISABLED' && error.status === 403,
+  );
+  assert.equal(approveCalled, true);
 });
 
 test('registerBuiltinPluginLifecycleHooks enforces atelier.schedules checkDisable confirmation guard', async () => {
