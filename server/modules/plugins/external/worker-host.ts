@@ -1,7 +1,7 @@
 /**
  * @file 提供基于 Node.js 原生 child_process.fork() 的外部插件隔离后端 Worker 宿主。
- * @implementation 以净化最小环境变量、受限只读安装目录 cwd 与 --max-old-space-size=256 启动子进程，通过 IPC JSON-RPC 调度并在超时、插件停用或卸载时立即 SIGKILL 回收。
- * @updated 2026-12-17T17:10:00+08:00
+ * @implementation 按 (pluginId, projectId/global) 作用域隔离运行子进程，以净化最小环境变量、受限安装目录 cwd 与 --max-old-space-size=256 启动，通过 IPC JSON-RPC 调度并在超时、对应作用域停用或卸载时立即 SIGKILL 回收。
+ * @updated 2026-12-17T00:10:00-08:00
  */
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -24,7 +24,9 @@ interface PendingWorkerCall {
 }
 
 interface ActiveWorker {
+  key: string;
   pluginId: string;
+  projectId: string | null;
   installDir: string;
   child: ChildProcess;
   pending: Map<string, PendingWorkerCall>;
@@ -46,6 +48,10 @@ export interface ExternalPluginWorkerHost {
 export interface CreateExternalPluginWorkerHostOptions {
   lifecycle: PluginLifecycleService;
   defaultTimeoutMs?: number;
+}
+
+function workerKey(pluginId: string, projectId?: string | null): string {
+  return `${pluginId}::${projectId ? `project:${projectId}` : 'global'}`;
 }
 
 function isWorkerRpcResponse(value: unknown): value is WorkerRpcResponse {
@@ -73,12 +79,12 @@ export function createExternalPluginWorkerHost(
     worker.pending.clear();
   }
 
-  function killWorker(pluginId: string, reason?: Error): void {
-    spawnEpoch.set(pluginId, (spawnEpoch.get(pluginId) ?? 0) + 1);
-    pendingSpawns.delete(pluginId);
-    const worker = workers.get(pluginId);
+  function killWorkerByKey(key: string, pluginId: string, reason?: Error): void {
+    spawnEpoch.set(key, (spawnEpoch.get(key) ?? 0) + 1);
+    pendingSpawns.delete(key);
+    const worker = workers.get(key);
     if (!worker) return;
-    workers.delete(pluginId);
+    workers.delete(key);
     worker.unregisterLifecycle?.();
     rejectAllPending(
       worker,
@@ -92,7 +98,23 @@ export function createExternalPluginWorkerHost(
     }
   }
 
+  function killPluginWorkers(pluginId: string, reason?: Error): void {
+    const prefix = `${pluginId}::`;
+    const keys = new Set<string>();
+    for (const key of workers.keys()) {
+      if (key.startsWith(prefix)) keys.add(key);
+    }
+    for (const key of pendingSpawns.keys()) {
+      if (key.startsWith(prefix)) keys.add(key);
+    }
+    for (const key of keys) {
+      killWorkerByKey(key, pluginId, reason);
+    }
+  }
+
   async function ensureWorker(pluginId: string, projectId?: string | null): Promise<ActiveWorker> {
+    const normalizedProjectId = projectId ?? null;
+    const key = workerKey(pluginId, normalizedProjectId);
     const record = lifecycle.getInstalledRecord(pluginId);
     if (!record) {
       throw new AppError('PLUGIN_NOT_FOUND', `未找到外部插件「${pluginId}」。`, 404);
@@ -105,20 +127,20 @@ export function createExternalPluginWorkerHost(
       );
     }
 
-    const existing = workers.get(pluginId);
+    const existing = workers.get(key);
     if (existing && existing.installDir === record.installDir && existing.child.connected) {
       return existing;
     }
     if (existing) {
-      killWorker(pluginId);
+      killWorkerByKey(key, pluginId);
     }
 
-    const inflight = pendingSpawns.get(pluginId);
+    const inflight = pendingSpawns.get(key);
     if (inflight) {
       return inflight;
     }
 
-    const expectedEpoch = spawnEpoch.get(pluginId) ?? 0;
+    const expectedEpoch = spawnEpoch.get(key) ?? 0;
     const serverEntry = record.manifest.serverEntry;
     const spawnPromise = (async (): Promise<ActiveWorker> => {
       const realRoot = await realpath(record.installDir);
@@ -126,10 +148,10 @@ export function createExternalPluginWorkerHost(
       if (scriptPath !== realRoot && !scriptPath.startsWith(`${realRoot}${sep}`)) {
         throw new AppError('PLUGIN_ASSET_FORBIDDEN', 'Worker 入口路径超出插件安装目录。', 403);
       }
-      if (
-        (spawnEpoch.get(pluginId) ?? 0) !== expectedEpoch ||
-        !lifecycle.isEnabled(pluginId, projectId)
-      ) {
+      if ((spawnEpoch.get(key) ?? 0) !== expectedEpoch) {
+        throw new AppError('PLUGIN_WORKER_TERMINATED', `插件「${pluginId}」后台进程已终止。`, 503);
+      }
+      if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
         throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
       }
 
@@ -147,15 +169,25 @@ export function createExternalPluginWorkerHost(
       });
 
       const active: ActiveWorker = {
+        key,
         pluginId,
+        projectId: normalizedProjectId,
         installDir: record.installDir,
         child,
         pending: new Map(),
       };
 
       active.unregisterLifecycle = lifecycle.registerHooks(pluginId, {
-        onDisabled: () => {
-          killWorker(pluginId);
+        onDisabled: (ctx) => {
+          if (normalizedProjectId === null) {
+            if (!ctx.projectId) {
+              killWorkerByKey(key, pluginId);
+            }
+            return;
+          }
+          if (ctx.shouldAffectProject(normalizedProjectId)) {
+            killWorkerByKey(key, pluginId);
+          }
         },
       });
 
@@ -179,8 +211,8 @@ export function createExternalPluginWorkerHost(
       });
 
       child.on('exit', () => {
-        if (workers.get(pluginId) === active) {
-          workers.delete(pluginId);
+        if (workers.get(key) === active) {
+          workers.delete(key);
           active.unregisterLifecycle?.();
           rejectAllPending(
             active,
@@ -189,16 +221,16 @@ export function createExternalPluginWorkerHost(
         }
       });
 
-      workers.set(pluginId, active);
+      workers.set(key, active);
       return active;
     })();
 
-    pendingSpawns.set(pluginId, spawnPromise);
+    pendingSpawns.set(key, spawnPromise);
     try {
       return await spawnPromise;
     } finally {
-      if (pendingSpawns.get(pluginId) === spawnPromise) {
-        pendingSpawns.delete(pluginId);
+      if (pendingSpawns.get(key) === spawnPromise) {
+        pendingSpawns.delete(key);
       }
     }
   }
@@ -209,11 +241,12 @@ export function createExternalPluginWorkerHost(
     params?: unknown,
     callOptions?: { projectId?: string | null; timeoutMs?: number },
   ): Promise<unknown> {
-    if (!lifecycle.isEnabled(pluginId, callOptions?.projectId)) {
+    const normalizedProjectId = callOptions?.projectId ?? null;
+    if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
       throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
     }
-    const worker = await ensureWorker(pluginId, callOptions?.projectId);
-    if (!lifecycle.isEnabled(pluginId, callOptions?.projectId)) {
+    const worker = await ensureWorker(pluginId, normalizedProjectId);
+    if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
       throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
     }
     const timeoutMs = callOptions?.timeoutMs ?? defaultTimeoutMs;
@@ -226,7 +259,7 @@ export function createExternalPluginWorkerHost(
           `插件「${pluginId}」Worker 调用「${method}」超时（${timeoutMs}ms），已强制终止进程。`,
           504,
         );
-        killWorker(pluginId, timeoutError);
+        killWorkerByKey(worker.key, pluginId, timeoutError);
       }, timeoutMs);
 
       worker.pending.set(id, { resolve, reject, timer });
@@ -246,15 +279,20 @@ export function createExternalPluginWorkerHost(
 
   return {
     call,
-    terminate: (pluginId) => killWorker(pluginId),
+    terminate: (pluginId) => killPluginWorkers(pluginId),
     terminateAll: () => {
-      for (const pluginId of new Set([...workers.keys(), ...pendingSpawns.keys()])) {
-        killWorker(pluginId);
+      const keys = new Set([...workers.keys(), ...pendingSpawns.keys()]);
+      for (const key of keys) {
+        const sepIdx = key.indexOf('::');
+        const pluginId = sepIdx >= 0 ? key.slice(0, sepIdx) : key;
+        killWorkerByKey(key, pluginId);
       }
     },
     isRunning: (pluginId) => {
-      const worker = workers.get(pluginId);
-      return Boolean(worker && worker.child.exitCode === null && !worker.child.killed);
+      for (const worker of workers.values()) {
+        if (worker.pluginId === pluginId) return true;
+      }
+      return false;
     },
   };
 }

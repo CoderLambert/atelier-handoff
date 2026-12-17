@@ -481,6 +481,40 @@ test('T10 regression: workerHost deduplicates concurrent spawns, enforces backen
     );
     await lifecycle.updatePreference({ pluginId: 'acme.concurrent-worker', enabled: true });
 
+    // 1c. Project-scoped disable of proj-b does NOT kill proj-a's isolated worker
+    const projABefore = (await workerHost.call('acme.concurrent-worker', 'pid', null, {
+      projectId: 'proj-a',
+    })) as { pid: number };
+    const projBBefore = (await workerHost.call('acme.concurrent-worker', 'pid', null, {
+      projectId: 'proj-b',
+    })) as { pid: number };
+    assert.notEqual(projABefore.pid, projBBefore.pid);
+    await lifecycle.updatePreference({
+      pluginId: 'acme.concurrent-worker',
+      projectId: 'proj-b',
+      enabled: false,
+    });
+    const projAAfter = (await workerHost.call('acme.concurrent-worker', 'pid', null, {
+      projectId: 'proj-a',
+    })) as { pid: number };
+    assert.equal(projAAfter.pid, projABefore.pid);
+    await assert.rejects(
+      () => workerHost.call('acme.concurrent-worker', 'pid', null, { projectId: 'proj-b' }),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'PLUGIN_DISABLED' && err.status === 403,
+    );
+
+    // 1d. terminateAll() aborts an in-flight spawn with 503 PLUGIN_WORKER_TERMINATED
+    const inflightCall = workerHost.call('acme.concurrent-worker', 'pid', null, {
+      projectId: 'proj-shutdown',
+    });
+    workerHost.terminateAll();
+    await assert.rejects(
+      () => inflightCall,
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'PLUGIN_WORKER_TERMINATED' && err.status === 503,
+    );
+
     // 2. Plugin without backend-worker permission is rejected with 403 PLUGIN_PERMISSION_DENIED
     await assert.rejects(
       () => workerHost.call('acme.no-worker', 'ping'),
