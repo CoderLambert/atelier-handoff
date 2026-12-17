@@ -1,10 +1,10 @@
 /**
  * @file 验证 Git 分支侧栏右键将当前分支合并到目标分支的双语交互与状态反馈。
  * @implementation 在隔离 Chromium 中挂载 GitBranchSidebar，覆盖右键菜单、确认弹窗、禁用条件及成功/冲突/脏工作树提示。
- * @updated 2026-12-02T01:28:30+08:00
+ * @updated 2026-12-16T18:02:00-08:00
  */
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -243,6 +243,116 @@ test(
       assert.ok(finalToasts[2]?.message.includes('uncommitted changes'));
       assert.equal(finalToasts[2]?.stderr, '/tmp/main-wt');
       assert.deepEqual(pageErrors, []);
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  'GitBranchSidebar renders indented slash folders, toggles collapse, and highlights cross-slash search',
+  { skip: !browserPath, timeout: 30_000 },
+  async () => {
+    const root = fileURLToPath(new URL('../../../../', import.meta.url));
+    const boardCss = readFileSync(`${root}/src/features/git/styles/board-and-files.css`, 'utf8');
+    const historyCss = readFileSync(
+      `${root}/src/features/git/styles/history-and-overlays.css`,
+      'utf8',
+    );
+    const compiled = await build({
+      absWorkingDir: root,
+      stdin: {
+        resolveDir: root,
+        loader: 'tsx',
+        contents: `
+          import React from 'react';
+          import { createRoot } from 'react-dom/client';
+          import { GitBranchSidebar } from '@features/git/history/branch-sidebar';
+
+          const overview = {
+            worktrees: [
+              { id: 'wt-main', path: '/tmp/repo', branch: 'main', head: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', scope: 'project', state: 'ready', locked: false },
+            ],
+            branches: [
+              { kind: 'local', name: 'main', oid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', worktreeId: 'wt-main' },
+              { kind: 'local', name: 'feat/chat-json', oid: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
+              { kind: 'remote', name: 'origin/feat/chat-json', oid: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
+            ],
+          };
+
+          createRoot(document.getElementById('app')).render(
+            <GitBranchSidebar
+              projectId="proj-1"
+              overview={overview}
+              tree={overview.worktrees[0]}
+              onSelectHead={() => {}}
+              onSelectBranch={() => {}}
+            />,
+          );
+        `,
+      },
+      tsconfig: `${root}/tsconfig.json`,
+      bundle: true,
+      write: false,
+      format: 'iife',
+      platform: 'browser',
+      loader: { '.css': 'empty' },
+    });
+
+    const bundle = compiled.outputFiles[0]?.text;
+    assert.ok(bundle);
+
+    const browser = await chromium.launch({
+      executablePath: browserPath,
+      headless: true,
+      args: ['--no-sandbox'],
+    });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      page.setDefaultTimeout(5000);
+      await page.setContent(
+        `<!doctype html><html><head><style>${boardCss}\n${historyCss}</style></head><body><div id="app"></div></body></html>`,
+      );
+      await page.addScriptTag({ content: bundle });
+      await page.locator('button[title="feat/chat-json"]').waitFor({ state: 'visible' });
+
+      // 1. Verify computed CSS indentation is NOT overridden by board-and-files.css ul reset
+      const indent = await page
+        .locator('ul.git-branch-folder-children')
+        .first()
+        .evaluate((el) => {
+          const s = getComputedStyle(el);
+          return { marginLeft: s.marginLeft, paddingLeft: s.paddingLeft };
+        });
+      assert.equal(indent.marginLeft, '14px');
+      assert.equal(indent.paddingLeft, '6px');
+
+      // 2. Collapse local 'feat' folder -> hides leaf; expand again -> restores leaf
+      const localFeatFolder = page.locator('.git-branch-folder-btn[title="feat"]').first();
+      await localFeatFolder.click();
+      await page.locator('button[title="feat/chat-json"]').waitFor({ state: 'hidden' });
+
+      // 3. Search across '/' boundary ('feat/chat') -> auto-expands collapsed folder & highlights both folder and leaf
+      await page
+        .locator('button[aria-label*="筛选"], button[aria-label*="Filter"]')
+        .first()
+        .click();
+      const searchInput = page.locator('input[type="text"], input[type="search"]').first();
+      await searchInput.fill('feat/chat');
+      await page.locator('button[title="feat/chat-json"]').waitFor({ state: 'visible' });
+
+      const folderMark = await localFeatFolder.locator('mark.git-match-highlight').textContent();
+      const leafMark = await page
+        .locator('button[title="feat/chat-json"] mark.git-match-highlight')
+        .textContent();
+      assert.equal(folderMark, 'feat');
+      assert.equal(leafMark, 'chat');
+
+      // 4. Clicking folder during active search does not mutate underlying collapsed state
+      await localFeatFolder.click();
+      await searchInput.fill('');
+      // Still collapsed because it was collapsed before search started
+      await page.locator('button[title="feat/chat-json"]').waitFor({ state: 'hidden' });
     } finally {
       await browser.close();
     }

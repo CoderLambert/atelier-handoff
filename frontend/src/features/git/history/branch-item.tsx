@@ -1,7 +1,7 @@
 /**
  * @file 呈现单个 Git 本地或远端分支行及其关联工作树胶囊。
  * @implementation 支持双击切换、右键菜单、选中态指示条、HEAD 标记与悬停卡片。
- * @updated 2026-12-16T17:55:00-08:00
+ * @updated 2026-12-16T18:02:00-08:00
  */
 import { memo } from 'react';
 import { Cloud, Ellipsis, Folder, GitBranch as BranchIcon } from 'lucide-react';
@@ -15,11 +15,13 @@ import {
 } from '@components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
 import type { GitBranch } from '@shared/git/git-workbench';
-import { highlightMatch } from './highlight-match';
+import { highlightMatch, highlightSegmentMatch } from './highlight-match';
 
 export interface GitBranchItemProps {
   branch: GitBranch;
   displayLabel?: string;
+  displayStart?: number;
+  displayEnd?: number;
   isSelected: boolean;
   isHead: boolean;
   worktreePath?: string;
@@ -36,6 +38,8 @@ export interface GitBranchItemProps {
 export const GitBranchItem = memo(function GitBranchItem({
   branch,
   displayLabel,
+  displayStart,
+  displayEnd,
   isSelected,
   isHead,
   worktreePath,
@@ -94,7 +98,11 @@ export const GitBranchItem = memo(function GitBranchItem({
                   {highlightMatch(remotePrefix, searchQuery)}
                 </span>
               )}
-              <span>{highlightMatch(displayName, searchQuery)}</span>
+              <span>
+                {displayStart !== undefined && displayEnd !== undefined
+                  ? highlightSegmentMatch(branch.name, displayStart, displayEnd, searchQuery)
+                  : highlightMatch(displayName, searchQuery)}
+              </span>
             </span>
           </span>
           {hasBadges && (

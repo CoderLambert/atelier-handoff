@@ -1,7 +1,7 @@
 /**
- * @file 验证 Git 分支按 `/` 分组目录树构建与排序规则。
- * @implementation 覆盖多级嵌套目录、本地/远端分支拆分、按时间与按名称排序及子树计数。
- * @updated 2026-12-16T17:55:00-08:00
+ * @file 验证 Git 分支按 `/` 分组目录树构建、边界排序与分段区间计算规则。
+ * @implementation 覆盖多级嵌套目录、缺省时间戳兜底排序、大小写排序、空输入、无 `/` 远端分支及跨 `/` 高亮区间。
+ * @updated 2026-12-16T18:02:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -34,6 +34,11 @@ test('buildBranchTree groups local branches by slash and sorts by latest commit 
     feat.children.map((n) => (n.kind === 'branch' ? n.label : n.name)),
     ['branch-context', 'chat-json-render'],
   );
+  // Segment range accuracy for cross-slash highlight projection
+  assert.equal(feat.sampleBranchName.slice(feat.segStart, feat.segEnd), 'feat');
+  const firstLeaf = feat.children[0];
+  assert.ok(firstLeaf && firstLeaf.kind === 'branch');
+  assert.equal(firstLeaf.branch.name.slice(firstLeaf.segStart, firstLeaf.segEnd), 'branch-context');
 });
 
 test('buildBranchTree places root leaves before folders in name mode and handles multi-level remotes', () => {
@@ -63,4 +68,27 @@ test('buildBranchTree places root leaves before folders in name mode and handles
     feat.children.map((n) => (n.kind === 'folder' ? `${n.name}/(${n.branchCount})` : n.label)),
     ['alpha', 'sub/(1)'],
   );
+});
+
+test('buildBranchTree falls back cleanly in time mode when committedAt is missing or invalid', () => {
+  const branches: GitBranch[] = [
+    branch('zeta/one', 'local'),
+    branch('Alpha/two', 'local', 'invalid-date'),
+    branch('main', 'local'),
+    branch('Beta', 'local'),
+  ];
+
+  const tree = buildBranchTree(branches, 'time', 'local');
+  assert.deepEqual(
+    tree.map((n) => (n.kind === 'folder' ? `${n.name}/(${n.branchCount})` : n.label)),
+    ['Beta', 'main', 'Alpha/(1)', 'zeta/(1)'],
+  );
+});
+
+test('buildBranchTree handles empty input and flat remote names without slash', () => {
+  assert.deepEqual(buildBranchTree([], 'time', 'local'), []);
+  const flatRemote = buildBranchTree([branch('bare-remote', 'remote')], 'name', 'remote');
+  assert.equal(flatRemote.length, 1);
+  assert.equal(flatRemote[0]?.kind, 'branch');
+  assert.equal(flatRemote[0]?.kind === 'branch' ? flatRemote[0].label : '', 'bare-remote');
 });
