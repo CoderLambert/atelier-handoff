@@ -1,7 +1,7 @@
 /**
  * @file 读取 Git 工作树、分支、文件变化和提交历史。
  * @implementation 解析 Git 的 NUL 分隔协议，并在工作树实际状态中定位单个差异。
- * @updated 2026-12-16T06:46:00-08:00
+ * @updated 2026-12-16T17:10:00-08:00
  */
 import { createTwoFilesPatch } from 'diff';
 import { normalize } from 'node:path';
@@ -53,6 +53,22 @@ export async function listGitWorktrees(
     });
 }
 
+export function parseUpstreamTrack(
+  upstreamShort: string | undefined,
+  trackRaw: string | undefined,
+): { ahead?: number; behind?: number } {
+  const upstream = upstreamShort?.trim();
+  if (!upstream) return {};
+  const track = trackRaw?.trim() ?? '';
+  if (track.includes('gone')) return {};
+  const aheadMatch = /\bahead (\d+)\b/u.exec(track);
+  const behindMatch = /\bbehind (\d+)\b/u.exec(track);
+  return {
+    ahead: aheadMatch ? Number.parseInt(aheadMatch[1] ?? '0', 10) : 0,
+    behind: behindMatch ? Number.parseInt(behindMatch[1] ?? '0', 10) : 0,
+  };
+}
+
 export async function readGitOverview(
   git: LocalGit,
   projectId: string,
@@ -64,7 +80,7 @@ export async function readGitOverview(
       [
         'for-each-ref',
         '--sort=-committerdate',
-        '--format=%(refname)%00%(objectname)%00%(symref)%00%(committerdate:iso-strict)',
+        '--format=%(refname)%00%(objectname)%00%(symref)%00%(committerdate:iso-strict)%00%(upstream:short)%00%(upstream:track)',
         'refs/heads',
         'refs/remotes',
       ],
@@ -85,29 +101,39 @@ export async function readGitOverview(
   );
   const branches: GitBranch[] = [];
   for (const line of refs.split('\n')) {
-    const [ref, sha, symbolic, committedAtRaw] = line.split('\0');
+    const [ref, sha, symbolic, committedAtRaw, upstreamShort, upstreamTrack] = line.split('\0');
     const oid = gitOid.safeParse(sha).data;
     if (!ref || !oid || symbolic) continue;
     const kind = ref.startsWith('refs/heads/') ? 'local' : 'remote';
     const name = ref.slice(kind === 'local' ? 11 : 13);
     const worktreeId = kind === 'local' ? occupied.get(name) : undefined;
     const committedAt = committedAtRaw?.trim() || undefined;
+    const sync = kind === 'local' ? parseUpstreamTrack(upstreamShort, upstreamTrack) : {};
     branches.push({
       name,
       oid,
       kind,
       ...(committedAt ? { committedAt } : {}),
       ...(worktreeId ? { worktreeId } : {}),
+      ...(sync.ahead !== undefined ? { ahead: sync.ahead } : {}),
+      ...(sync.behind !== undefined ? { behind: sync.behind } : {}),
     });
   }
   return { worktrees, branches };
 }
 
-export async function readMergedLocalBranches(
+export interface MergedLocalBranchInfo {
+  merged: Set<string>;
+  defaultBranchNames: Set<string>;
+  baseRefs: Set<string>;
+}
+
+export async function readMergedLocalBranchInfo(
   git: LocalGit,
   signal?: AbortSignal,
-): Promise<Set<string>> {
+): Promise<MergedLocalBranchInfo> {
   const baseRefs = new Set<string>();
+  const defaultBranchNames = new Set<string>();
   try {
     const remoteHead = (
       await git.text(['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'], { signal })
@@ -115,7 +141,10 @@ export async function readMergedLocalBranches(
     if (remoteHead.startsWith('refs/remotes/')) {
       baseRefs.add(remoteHead);
       const shortName = remoteHead.replace(/^refs\/remotes\/[^/]+\//u, '');
-      if (shortName) baseRefs.add('refs/heads/' + shortName);
+      if (shortName) {
+        baseRefs.add('refs/heads/' + shortName);
+        defaultBranchNames.add(shortName);
+      }
     }
   } catch {
     // 仓库无 origin/HEAD 时回退到本地默认分支探测。
@@ -127,6 +156,7 @@ export async function readMergedLocalBranches(
         await git.run(['show-ref', '--verify', '--quiet', localRef], { signal });
         baseRefs.add(localRef);
         baseRefs.add('refs/remotes/origin/' + name);
+        defaultBranchNames.add(name);
         break;
       } catch {
         // 继续尝试下一个候选默认分支。
@@ -148,7 +178,38 @@ export async function readMergedLocalBranches(
       // 忽略不存在的本地同名分支，保留其余有效基准的结果。
     }
   }
+  return { merged, defaultBranchNames, baseRefs };
+}
+
+export async function readMergedLocalBranches(
+  git: LocalGit,
+  signal?: AbortSignal,
+): Promise<Set<string>> {
+  const { merged } = await readMergedLocalBranchInfo(git, signal);
   return merged;
+}
+
+export function applyMergedBranchFlags(
+  branches: GitBranch[],
+  mergedInfo: MergedLocalBranchInfo,
+): void {
+  const baseOids = new Set<string>();
+  for (const branch of branches) {
+    const fullRef = (branch.kind === 'local' ? 'refs/heads/' : 'refs/remotes/') + branch.name;
+    if (mergedInfo.baseRefs.has(fullRef)) {
+      baseOids.add(branch.oid);
+    }
+  }
+  for (const branch of branches) {
+    if (branch.kind !== 'local') continue;
+    if (
+      mergedInfo.merged.has(branch.name) &&
+      !mergedInfo.defaultBranchNames.has(branch.name) &&
+      !baseOids.has(branch.oid)
+    ) {
+      branch.merged = true;
+    }
+  }
 }
 
 export async function readGitStatus(git: LocalGit, signal?: AbortSignal, showIgnored = true) {

@@ -1,7 +1,7 @@
 /**
  * @file 呈现单个 Git 本地或远端分支行及其关联工作树胶囊。
  * @implementation 支持双击切换、右键菜单、选中态指示条、HEAD 标记与悬停卡片。
- * @updated 2026-12-11T08:43:00-08:00
+ * @updated 2026-12-16T17:10:00-08:00
  */
 import { memo } from 'react';
 import { Cloud, Ellipsis, Folder, GitBranch as BranchIcon } from 'lucide-react';
@@ -56,6 +56,10 @@ export const GitBranchItem = memo(function GitBranchItem({
   const folderName = worktreePath
     ? worktreePath.split('/').filter(Boolean).pop() || worktreePath
     : undefined;
+  const aheadCount =
+    !isRemote && typeof branch.ahead === 'number' && branch.ahead > 0 ? branch.ahead : 0;
+  const isMerged = !isRemote && branch.merged === true;
+  const hasBadges = aheadCount > 0 || isMerged || isHead;
 
   return (
     <li className="m-0 flex min-w-0 list-none items-start p-0">
@@ -90,7 +94,25 @@ export const GitBranchItem = memo(function GitBranchItem({
               <span>{highlightMatch(displayName, searchQuery)}</span>
             </span>
           </span>
-          {isHead && <span className="git-head-badge">{t('branch.headTag')}</span>}
+          {hasBadges && (
+            <span className="git-branch-badges">
+              {aheadCount > 0 && (
+                <span
+                  className="git-branch-ahead-badge"
+                  title={t('branch.aheadTooltip', { count: aheadCount })}
+                  aria-label={t('branch.aheadTooltip', { count: aheadCount })}
+                >
+                  ↑{aheadCount}
+                </span>
+              )}
+              {isMerged && (
+                <span className="git-branch-merged-badge" title={t('branch.mergedTooltip')}>
+                  {t('branch.mergedTag')}
+                </span>
+              )}
+              {isHead && <span className="git-head-badge">{t('branch.headTag')}</span>}
+            </span>
+          )}
         </div>
         {worktreePath && folderName && (
           <span className="git-worktree-pill" title={t('branch.occupied', { path: worktreePath })}>

@@ -1,7 +1,7 @@
 /**
  * @file 编排工作树目录定位与安全删除（含会话解绑与分支联动）。
  * @implementation 严守租约互斥与崩溃安全顺序：先校验占用与脏状态，再原子解绑并清理记录，随后移除物理工作树与快照，分支删除固定使用安全 -d。
- * @updated 2026-12-16T06:46:00-08:00
+ * @updated 2026-12-16T17:10:00-08:00
  */
 import {
   gitRemoveWorktreeRequest,
@@ -16,10 +16,11 @@ import { fingerprint } from '#server/infra/attachments/files.js';
 import type { Store } from '#server/store.js';
 import { gitError, LocalGit } from '../git-cli.js';
 import {
+  applyMergedBranchFlags,
   listGitWorktrees,
   readGitOverview,
   readGitStatus,
-  readMergedLocalBranches,
+  readMergedLocalBranchInfo,
 } from '../git-reader.js';
 import { rm } from 'node:fs/promises';
 import { openWorktreeRepository, pathExists, scratchPath, worktreePath } from './guards.js';
@@ -312,10 +313,12 @@ export async function readManagedGitOverview(
   git: LocalGit,
   signal?: AbortSignal,
 ): Promise<GitOverview> {
-  const [overview, mergedBranches] = await Promise.all([
+  const [overview, mergedInfo] = await Promise.all([
     readGitOverview(git, project.id, signal),
-    readMergedLocalBranches(git, signal),
+    readMergedLocalBranchInfo(git, signal),
   ]);
+  applyMergedBranchFlags(overview.branches, mergedInfo);
+  const mergedBranches = mergedInfo.merged;
   for (const row of ctx.store.gitWorktrees.byProject(project.id)) {
     if (row.mode !== 'linked') continue;
     const state = await ctx.state(project, row);

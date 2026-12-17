@@ -1,7 +1,7 @@
 /**
  * @file 验证工作树目录定位、安全删除（managed/external）、会话解绑与分支合并判定。
  * @implementation 覆盖主工作树保护、锁与占用拦截、未归档 reclaim 独立错误码、脏目录强删与安全删分支解耦、崩溃安全解绑与快照清理。
- * @updated 2026-12-16T05:52:00-08:00
+ * @updated 2026-12-16T17:10:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -12,7 +12,7 @@ import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
 import { gitWorktreeIdParam } from '#shared/git/git-workbench.js';
-import { readMergedLocalBranches } from '#server/modules/git/git-reader.js';
+import { parseUpstreamTrack, readMergedLocalBranches } from '#server/modules/git/git-reader.js';
 import type { Project, Session } from '#shared/types.js';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import { Store } from '#server/store.js';
@@ -447,6 +447,72 @@ test('readMergedLocalBranches unions origin/HEAD with local default and probes o
     // Verify external worktree ID format acceptance in shared schema
     assert.equal(gitWorktreeIdParam.safeParse('external-' + 'a'.repeat(64)).success, true);
     assert.equal(gitWorktreeIdParam.safeParse('/etc/passwd').success, false);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('parseUpstreamTrack parses ahead/behind counts and ignores missing or gone upstreams', () => {
+  assert.deepEqual(parseUpstreamTrack('', ''), {});
+  assert.deepEqual(parseUpstreamTrack('origin/main', ''), { ahead: 0, behind: 0 });
+  assert.deepEqual(parseUpstreamTrack('origin/feat', '[ahead 2]'), { ahead: 2, behind: 0 });
+  assert.deepEqual(parseUpstreamTrack('origin/feat', '[behind 3]'), { ahead: 0, behind: 3 });
+  assert.deepEqual(parseUpstreamTrack('origin/feat', '[ahead 2, behind 1]'), {
+    ahead: 2,
+    behind: 1,
+  });
+  assert.deepEqual(parseUpstreamTrack('origin/feat', '[gone]'), {});
+});
+
+test('overview marks merged and ahead flags on local branches while avoiding false positives', async () => {
+  const fx = createFixture();
+  try {
+    // 1. Create a feature branch, commit, and merge back into main with --no-ff (strict ancestor)
+    runGit(fx.repoDir, ['checkout', '-b', 'feat/merged-work']);
+    writeFileSync(join(fx.repoDir, 'merged.txt'), 'done\n');
+    runGit(fx.repoDir, ['add', 'merged.txt']);
+    runGit(fx.repoDir, ['commit', '-m', 'feat merged work']);
+    runGit(fx.repoDir, ['checkout', 'main']);
+    runGit(fx.repoDir, ['merge', '--no-ff', 'feat/merged-work', '-m', 'merge feat/merged-work']);
+
+    // 2. Create a freshly branched empty branch pointing at main's exact OID (must NOT be flagged merged)
+    runGit(fx.repoDir, ['branch', 'feat/fresh-empty', 'main']);
+
+    // 3. Create an unmerged branch with an upstream tracking ref 2 commits behind
+    runGit(fx.repoDir, ['checkout', '-b', 'feat/ahead-work']);
+    const upstreamBase = runGit(fx.repoDir, ['rev-parse', 'HEAD']);
+    runGit(fx.repoDir, ['remote', 'add', 'origin', 'https://example.invalid/repo.git']);
+    runGit(fx.repoDir, ['update-ref', 'refs/remotes/origin/feat/ahead-work', upstreamBase]);
+    runGit(fx.repoDir, ['config', 'branch.feat/ahead-work.remote', 'origin']);
+    runGit(fx.repoDir, ['config', 'branch.feat/ahead-work.merge', 'refs/heads/feat/ahead-work']);
+    writeFileSync(join(fx.repoDir, 'ahead1.txt'), '1\n');
+    runGit(fx.repoDir, ['add', 'ahead1.txt']);
+    runGit(fx.repoDir, ['commit', '-m', 'ahead 1']);
+    writeFileSync(join(fx.repoDir, 'ahead2.txt'), '2\n');
+    runGit(fx.repoDir, ['add', 'ahead2.txt']);
+    runGit(fx.repoDir, ['commit', '-m', 'ahead 2']);
+    runGit(fx.repoDir, ['checkout', 'main']);
+
+    const git = await LocalGit.open(fx.repoDir);
+    const overview = await fx.worktrees.overview(fx.project, git);
+    const byLocalName = new Map(
+      overview.branches.filter((b) => b.kind === 'local').map((b) => [b.name, b]),
+    );
+
+    assert.equal(byLocalName.get('main')?.merged, undefined);
+    assert.equal(byLocalName.get('feat/fresh-empty')?.merged, undefined);
+    assert.equal(byLocalName.get('feat/merged-work')?.merged, true);
+    assert.equal(byLocalName.get('feat/ahead-work')?.merged, undefined);
+    assert.equal(byLocalName.get('feat/ahead-work')?.ahead, 2);
+    assert.equal(byLocalName.get('feat/ahead-work')?.behind, 0);
+
+    const remoteBranch = overview.branches.find(
+      (b) => b.kind === 'remote' && b.name === 'origin/feat/ahead-work',
+    );
+    assert.ok(remoteBranch);
+    assert.equal(remoteBranch.merged, undefined);
+    assert.equal(remoteBranch.ahead, undefined);
+    assert.equal(remoteBranch.behind, undefined);
   } finally {
     fx.cleanup();
   }

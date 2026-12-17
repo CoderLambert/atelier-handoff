@@ -1,7 +1,7 @@
 /**
  * @file 提供 Git 看板与开发会话的中英文词条。
  * @implementation 统一工作树状态、文件分组、快速提交前置提示、错误和用户确认文案。
- * @updated 2026-12-16T08:41:00-08:00
+ * @updated 2026-12-16T17:10:00-08:00
  */
 export const git = {
   title: ['Git', 'Git'],
@@ -850,6 +850,19 @@ export const git = {
   'branch.remote': ['远端跟踪分支', 'Remote-tracking branches'],
   'branch.head': ['工作树 HEAD', 'Worktree HEAD'],
   'branch.headTag': ['HEAD', 'HEAD'],
+  'branch.mergedTag': ['已合并', 'Merged'],
+  'branch.mergedTooltip': [
+    '已合并到默认分支，可安全清理',
+    'Merged into default branch; safe to clean up',
+  ],
+  'branch.aheadTooltip_one': [
+    '领先上游 {{count}} 个未推送提交',
+    '{{count}} unpushed commit ahead of upstream',
+  ],
+  'branch.aheadTooltip_other': [
+    '领先上游 {{count}} 个未推送提交',
+    '{{count}} unpushed commits ahead of upstream',
+  ],
   'branch.occupied': ['已检出于 {{path}}', 'Checked out at {{path}}'],
   'branch.searchPlaceholder': ['筛选分支…', 'Filter branches…'],
   'branch.searchClear': ['清空分支筛选', 'Clear branch filter'],
@@ -894,6 +907,7 @@ export const git = {
   'card.changes': ['{{count}} 个文件变动', '{{count}} files changed'],
   'card.loadingStats': ['正在获取变更统计…', 'Loading stats…'],
   'card.syncStatus': ['远端同步', 'Remote sync'],
+  'card.mergeStatus': ['合并状态', 'Merge status'],
   'card.synced': ['已与远端同步', 'In sync with remote'],
   'card.noUpstream': ['未设置上游', 'No upstream tracking'],
   'card.aheadBehind': ['领先 {{ahead}} / 落后 {{behind}}', '↑{{ahead}} / ↓{{behind}}'],

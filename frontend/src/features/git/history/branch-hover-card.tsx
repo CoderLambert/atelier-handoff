@@ -1,7 +1,7 @@
 /**
  * @file 展示分支列表项的右侧弹出悬停信息卡片。
  * @implementation 经由 Portal 挂载以防容器裁切，展示完整分支名、远端同步状态、工作树绝对路径与最新提交摘要。
- * @updated 2026-12-11T08:43:00-08:00
+ * @updated 2026-12-16T17:10:00-08:00
  */
 import { createPortal } from 'react-dom';
 import { Cloud, Folder, GitBranch as BranchIcon, GitCommitHorizontal } from 'lucide-react';
@@ -79,6 +79,16 @@ export function GitBranchHoverCard({
           )}
         </span>
       </div>
+
+      {/* 合并到默认分支状态（如有） */}
+      {!isRemote && branch.merged && (
+        <div className="git-card-section">
+          <span className="git-card-label">{t('card.mergeStatus')}:</span>
+          <span className="git-card-value">
+            <span className="git-card-synced">{t('branch.mergedTooltip')}</span>
+          </span>
+        </div>
+      )}
 
       {/* 工作树完整绝对路径（如有） */}
       {worktreePath && (

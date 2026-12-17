@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 分支侧栏、提交时间线、悬浮卡片与右键菜单样式。
  * @implementation 按功能区块拆分自 git.css，保持 @layer components 级联顺序不变。
- * @updated 2026-12-14T22:22:00-08:00
+ * @updated 2026-12-16T17:10:00-08:00
  */
 @layer components {
   /* Branch Sidebar & Head Card */
@@ -212,6 +212,35 @@
   .git-remote-prefix {
     color: var(--ui-muted-foreground);
     font-weight: 400;
+  }
+  .git-branch-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .git-branch-ahead-badge {
+    flex-shrink: 0;
+    padding: 1px 4px;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: 1.2;
+    border-radius: 4px;
+    background: var(--ui-warning-soft);
+    color: var(--ui-warning);
+    border: 1px solid var(--ui-warning-border);
+  }
+  .git-branch-merged-badge {
+    flex-shrink: 0;
+    padding: 1px 5px;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: 1.2;
+    border-radius: 4px;
+    background: var(--ui-success-soft);
+    color: var(--ui-success);
+    border: 1px solid color-mix(in srgb, var(--ui-success) 24%, transparent);
   }
   .git-head-badge {
     flex-shrink: 0;

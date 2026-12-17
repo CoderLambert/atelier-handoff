@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 看板、开发会话和暂存提交的共享契约。
  * @implementation 校验本机引用、工作树、文件层级与内容来源、索引操作、丢弃请求、快速提交汇总和提交回执。
- * @updated 2026-12-16T06:46:00-08:00
+ * @updated 2026-12-16T17:10:00-08:00
  */
 import { z } from 'zod';
 import { uiLocaleSchema } from '../i18n/locale.js';
@@ -138,6 +138,9 @@ export const gitBranchSchema = z.object({
   oid: z.string(),
   committedAt: z.string().optional(),
   worktreeId: z.string().optional(),
+  ahead: z.number().int().nonnegative().optional(),
+  behind: z.number().int().nonnegative().optional(),
+  merged: z.boolean().optional(),
 });
 export type GitBranch = z.infer<typeof gitBranchSchema>;
 
