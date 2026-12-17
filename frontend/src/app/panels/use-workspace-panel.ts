@@ -357,10 +357,17 @@ export function useWorkspacePanel({
   }
   function collapseRight(restoreFocus = true) {
     if (busyRef.current || !panelKey) return;
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    const focusWasInRightPanel =
+      !activeEl ||
+      activeEl === document.body ||
+      Boolean(
+        activeEl instanceof HTMLElement && activeEl.closest('.right-panel, [data-right-panel]'),
+      );
     setCollapsedPanel(panelKey);
     if (restoreFocus && activePanel === 'plan') {
       restorePlanFocus();
-    } else if (restoreFocus) {
+    } else if (restoreFocus && focusWasInRightPanel) {
       requestAnimationFrame(() => {
         const trigger =
           activePanel === 'git'
@@ -370,6 +377,7 @@ export function useWorkspacePanel({
               : activePanel === 'side-chat'
                 ? sideChatTrigger
                 : browserTrigger;
+        trigger.current?.scrollIntoView?.({ block: 'nearest' });
         trigger.current?.focus({ preventScroll: true });
       });
     }

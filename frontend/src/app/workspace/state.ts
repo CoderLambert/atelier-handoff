@@ -3,6 +3,15 @@
  * @implementation 将无副作用的布局覆盖释放、视图/标签判定和会话落点选择抽离为纯函数，便于工作区与测试共用。
  * @updated 2026-12-15T12:25:00+08:00
  */
+import {
+  allBuiltinPluginManifests,
+  findPluginManifest,
+  isPluginEnabled,
+  resolveEnabledWorkspaceFallbackPath,
+  toRuntimePluginManifest,
+  type InstalledExternalPlugin,
+  type PluginPreferences,
+} from '@shared/plugins';
 import type { Project, Session } from '@shared/types';
 import { initialWorkspaceLayout, type WorkspaceLayout } from '@shared/workspace/workspace-layout';
 import { isWorkspaceLocation, workspaceSessionId } from '@shared/workspace/workspace-location';
@@ -24,6 +33,7 @@ export const settingsPaths = {
   'task-planning': '/settings/task-planning',
   layout: '/settings/layout',
   shortcuts: '/settings/shortcuts',
+  plugins: '/settings/plugins',
   notifications: '/settings/notifications',
   channels: '/settings/channels',
   diagnostics: '/settings/diagnostics',
@@ -49,6 +59,7 @@ export function settingsSection(pathname: string): SettingsSection {
   if (pathname === settingsPaths['task-planning']) return 'task-planning';
   if (pathname === settingsPaths.layout) return 'layout';
   if (pathname === settingsPaths.shortcuts) return 'shortcuts';
+  if (pathname === settingsPaths.plugins) return 'plugins';
   if (pathname === settingsPaths.notifications) return 'notifications';
   if (pathname === settingsPaths.channels) return 'channels';
   if (pathname === settingsPaths.diagnostics) return 'diagnostics';
@@ -64,19 +75,34 @@ export function resolveInitialWorkspaceRoute(
   ready: {
     workspaceLocation?: string | null;
     workspaceLastSession?: string | null;
-    sessions: readonly Pick<Session, 'id' | 'status'>[];
+    sessions: readonly (Pick<Session, 'id' | 'status'> & { projectId?: string | null })[];
     projects: readonly unknown[];
+    pluginPreferences?: PluginPreferences;
+    installedPlugins?: readonly InstalledExternalPlugin[];
   },
   rememberedSessionId?: string | null,
 ): InitialWorkspaceRoute {
   const saved = ready.workspaceLocation;
   const savedId = saved ? workspaceSessionId(saved) : undefined;
-  if (
-    saved &&
-    isWorkspaceLocation(saved) &&
-    (!savedId || ready.sessions.some(({ id }) => id === savedId))
-  ) {
-    return { kind: 'replace-raw', path: saved };
+  const savedSession = savedId ? ready.sessions.find(({ id }) => id === savedId) : undefined;
+  if (saved && isWorkspaceLocation(saved) && (!savedId || Boolean(savedSession))) {
+    const externalManifests = (ready.installedPlugins ?? []).map(toRuntimePluginManifest);
+    const manifests = [...allBuiltinPluginManifests, ...externalManifests];
+    const fallback = resolveEnabledWorkspaceFallbackPath(
+      saved,
+      (pluginId) => {
+        const manifest = findPluginManifest(pluginId, externalManifests);
+        if (!manifest) return false;
+        return isPluginEnabled(manifest, ready.pluginPreferences, savedSession?.projectId);
+      },
+      manifests,
+    );
+    if (!fallback) {
+      return { kind: 'replace-raw', path: saved };
+    }
+    if (fallback.startsWith('/sessions/') && savedSession) {
+      return { kind: 'replace-raw', path: fallback };
+    }
   }
   const previous = ready.workspaceLastSession ?? rememberedSessionId ?? undefined;
   const restored =

@@ -46,6 +46,7 @@ export function QuickActionLauncher({
   currentProjectId,
   projects,
   handlers,
+  isPluginEnabled,
 }: {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -54,6 +55,7 @@ export function QuickActionLauncher({
   currentProjectId?: string;
   projects: readonly Project[];
   handlers: QuickActionHandlers;
+  isPluginEnabled?: (pluginId: string) => boolean;
 }) {
   const { t } = useUiTranslation('workbench');
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
@@ -86,6 +88,7 @@ export function QuickActionLauncher({
     currentProjectId,
     projects,
     handlers,
+    isPluginEnabled,
   });
 
   useEffect(() => {

@@ -5,7 +5,9 @@
  */
 import { z } from 'zod';
 import type { GitSessionWorkspace } from '@shared/git/git-workbench';
+import type { InstalledExternalPlugin, PluginPreferences } from '@shared/plugins';
 import type { Subagent } from '@shared/run/subagents';
+import type { TerminalCapabilities } from '@shared/terminal';
 import {
   appConfigSchema,
   type AppConfig,
@@ -40,7 +42,7 @@ export interface HostedSearchProviderEntry {
 export interface ConfigInfo {
   config: AppConfig;
   ticketsNeedsAttentionCount?: number;
-  capabilities: { commands: boolean; nativeExecution?: boolean };
+  capabilities: { commands: boolean; nativeExecution?: boolean; sideChat?: boolean };
   connection: { available: boolean; message: string };
   providerSecrets?: Record<string, boolean>;
   webSearchSecrets?: Partial<Record<WebSearchSecretProvider, boolean>>;
@@ -84,6 +86,7 @@ export const configInfoFields = {
   capabilities: z.looseObject({
     commands: z.boolean(),
     nativeExecution: z.boolean().optional(),
+    sideChat: z.boolean().optional(),
   }),
   connection: z.looseObject({
     available: z.boolean(),
@@ -121,6 +124,9 @@ export interface Bootstrap extends ConfigInfo {
   sessions: Session[];
   runs: Run[];
   artifacts: Artifact[];
+  pluginPreferences?: PluginPreferences;
+  installedPlugins?: InstalledExternalPlugin[];
+  terminalCapabilities?: TerminalCapabilities;
 }
 
 export interface Snapshot {

@@ -33,6 +33,7 @@ import {
   type WorkbenchActionTarget,
   type WorkbenchPanelId,
 } from '@shared/actions';
+import { pluginIdForActionTarget, pluginIdForPanel } from '@shared/plugins';
 import type { PanelManifest } from '@/panel-sdk';
 import { panels } from '../panels/registry';
 
@@ -131,13 +132,19 @@ export function compareQuickActions(
   return left.id.localeCompare(right.id);
 }
 
-export function deriveStaticQuickActions(translate: (key: string) => string): QuickActionItem[] {
+export function deriveStaticQuickActions(
+  translate: (key: string) => string,
+  options?: { isPluginEnabled?: (pluginId: string) => boolean },
+): QuickActionItem[] {
+  const isEnabled = options?.isPluginEnabled ?? (() => true);
   const items: QuickActionItem[] = [];
 
   for (const panel of Object.values(panels)) {
     const manifest: PanelManifest = panel.manifest;
     const { id, titleKey, scope, quickActionGroup, quickActionOrder, views } = manifest;
     if (EXCLUDED_PANEL_IDS.has(id)) continue;
+    const ownerPluginId = pluginIdForPanel(id);
+    if (ownerPluginId && !isEnabled(ownerPluginId)) continue;
 
     const panelId = id as WorkbenchPanelId;
     const when = conditionsForPanel(panelId, scope);
@@ -179,6 +186,8 @@ export function deriveStaticQuickActions(translate: (key: string) => string): Qu
   for (const contrib of allWorkbenchActions) {
     if (!contrib.exposure.some((item) => item === 'ui')) continue;
     if (contrib.surfaces && !contrib.surfaces.includes('quick-actions')) continue;
+    const ownerPluginId = pluginIdForActionTarget(contrib.target, contrib.pluginId);
+    if (ownerPluginId && !isEnabled(ownerPluginId)) continue;
     items.push({
       id: contrib.id,
       group: contrib.group,

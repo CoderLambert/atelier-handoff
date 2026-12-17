@@ -41,10 +41,16 @@ export interface WorkspaceShortcutsInput {
   openBrowser: () => void;
   focusComposer: () => void;
   openShortcutSettings: () => void;
+  isPluginEnabled?: (pluginId: string) => boolean;
 }
 
 export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutCommand[] {
   const shortcutLabels = useShortcutCommandLabels();
+  const isPluginEnabled = input.isPluginEnabled ?? (() => true);
+  const ticketsEnabled = isPluginEnabled('atelier.tickets');
+  const gitEnabled = isPluginEnabled('atelier.git');
+  const terminalEnabled = isPluginEnabled('atelier.terminal');
+  const browserEnabled = isPluginEnabled('atelier.browser');
   const previousSession = adjacentSessionId(input.sessions, input.sessionId, -1);
   const nextSession = adjacentSessionId(input.sessions, input.sessionId, 1);
 
@@ -84,17 +90,17 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
     },
     {
       id: 'view.tickets',
-      available: inChatWorkspace,
+      available: ticketsEnabled && inChatWorkspace,
       run: () => dispatchWorkspaceCommand('view.tickets'),
     },
     {
       id: 'tickets.create',
-      available: Boolean(input.isTicketsMode) && Boolean(input.hasProjects),
+      available: ticketsEnabled && Boolean(input.isTicketsMode) && Boolean(input.hasProjects),
       run: () => dispatchWorkspaceCommand('tickets.create'),
     },
     {
       id: 'tickets.search',
-      available: Boolean(input.isTicketsMode),
+      available: ticketsEnabled && Boolean(input.isTicketsMode),
       run: () => dispatchWorkspaceCommand('tickets.search'),
     },
     {
@@ -137,6 +143,7 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
     {
       id: 'panels.git',
       available:
+        gitEnabled &&
         inChatWorkspace &&
         evaluateQuickActionWhen(conditionsForPanel('atelier.git', 'workspace'), actionContext).ok,
       run: input.showGit,
@@ -144,6 +151,7 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
     {
       id: 'panels.terminal',
       available:
+        terminalEnabled &&
         inChatWorkspace &&
         evaluateQuickActionWhen(conditionsForPanel('atelier.terminal', 'session'), actionContext)
           .ok,
@@ -152,6 +160,7 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
     {
       id: 'panels.browser',
       available:
+        browserEnabled &&
         inChatWorkspace &&
         evaluateQuickActionWhen(conditionsForPanel('atelier.browser', 'project'), actionContext).ok,
       run: input.openBrowser,

@@ -9,6 +9,7 @@ import { uiActionEventPayloadSchema, type UiActionEventPayload } from '@shared/a
 import type { RunEvent, RunStatus } from '@shared/types';
 import { channelIdSchema } from '@shared/channels/channels';
 import { channelKeys } from '@/use-query/channels/keys';
+import { pluginKeys } from '@/use-query/plugins/keys';
 import { sideChatKeys } from '@/use-query/side-chats/keys';
 import { ticketKeys } from '@/use-query/tickets/keys';
 import { keys } from '@/use-query/workspace/keys';
@@ -225,6 +226,13 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       if (event.type === 'ticket.updated') {
         schedule(ticketKeys.all);
         schedule(keys.bootstrap);
+      }
+      if (
+        event.type === 'settings.plugins.updated' ||
+        event.type === 'plugins.catalog.updated' ||
+        event.type === 'plugins.storage.updated'
+      ) {
+        schedule(pluginKeys.all, keys.bootstrap);
       }
       if (event.type === 'channel.session.changed') {
         const channel = channelIdSchema.safeParse(event.payload?.channel);

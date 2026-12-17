@@ -181,6 +181,10 @@ export default defineConfig(({ mode }) => {
                 test: /node_modules[\\/](i18next|react-i18next)[\\/]/,
               },
               {
+                name: 'i18n-catalogs',
+                test: /shared[\\/]i18n[\\/]catalogs[\\/]/,
+              },
+              {
                 name: 'vendor-state',
                 test: /node_modules[\\/](@reduxjs|redux|react-redux|immer|reselect)[\\/]/,
               },

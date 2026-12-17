@@ -73,12 +73,14 @@ export function useQuickActions({
   currentProjectId,
   projects,
   handlers,
+  isPluginEnabled,
 }: {
   context: QuickActionContext;
   sessionId?: string;
   currentProjectId?: string;
   projects: readonly Project[];
   handlers: QuickActionHandlers;
+  isPluginEnabled?: (pluginId: string) => boolean;
 }) {
   const { t, locale } = useUiTranslation('workbench');
   const reduxDispatch = useAppDispatch();
@@ -105,23 +107,27 @@ export function useQuickActions({
 
   const staticActions = useMemo(
     () =>
-      deriveStaticQuickActions((key) => translateUiMessage(key)).map((item) => {
-        const override = confirmOverrides[item.id];
-        const badge =
-          item.id === 'git.pull' && gitBehind > 0
-            ? `↓${gitBehind}`
-            : item.id === 'git.push' && gitAhead > 0
-              ? `↑${gitAhead}`
-              : item.badge;
-        const requiresConfirm = override === undefined ? item.requiresConfirm : override;
-        return badge !== item.badge || requiresConfirm !== item.requiresConfirm
-          ? { ...item, badge, requiresConfirm }
-          : item;
-      }),
-    [confirmOverrides, gitAhead, gitBehind, locale],
+      deriveStaticQuickActions((key) => translateUiMessage(key), { isPluginEnabled }).map(
+        (item) => {
+          const override = confirmOverrides[item.id];
+          const badge =
+            item.id === 'git.pull' && gitBehind > 0
+              ? `↓${gitBehind}`
+              : item.id === 'git.push' && gitAhead > 0
+                ? `↑${gitAhead}`
+                : item.badge;
+          const requiresConfirm = override === undefined ? item.requiresConfirm : override;
+          return badge !== item.badge || requiresConfirm !== item.requiresConfirm
+            ? { ...item, badge, requiresConfirm }
+            : item;
+        },
+      ),
+    [confirmOverrides, gitAhead, gitBehind, isPluginEnabled, locale],
   );
 
+  const schedulesPluginEnabled = isPluginEnabled ? isPluginEnabled('atelier.schedules') : true;
   const dynamicScheduleActions = useMemo<QuickActionItem[]>(() => {
+    if (!schedulesPluginEnabled) return [];
     const tasks = schedulesQuery.data ?? [];
     return tasks
       .filter((task) => task.status !== 'ended')

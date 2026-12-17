@@ -9,6 +9,7 @@ export type SettingsSection =
   | 'task-planning'
   | 'layout'
   | 'shortcuts'
+  | 'plugins'
   | 'notifications'
   | 'channels'
   | 'diagnostics';

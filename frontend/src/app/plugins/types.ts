@@ -1,0 +1,60 @@
+/**
+ * @file 定义前端工作台插件宿主类型、内置懒加载适配器与左侧插件栏分组视图模型。
+ * @implementation 将纯序列化 PluginManifest 与前端按需组件加载器解耦，暴露 availability × lifecycle 正交派生状态。
+ * @updated 2026-12-17T11:48:00+08:00
+ */
+import type { ComponentType } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import type {
+  ActivityBarGroup,
+  BuiltinPluginId,
+  PluginAvailability,
+  PluginCapability,
+  PluginLifecycle,
+  PluginManifest,
+} from '@shared/plugins';
+
+export interface PluginCustomViewProps {
+  readonly pluginId: string;
+  readonly activeProjectId?: string;
+  readonly activeSessionId?: string;
+}
+
+export interface BuiltinPluginAdapter {
+  readonly id: BuiltinPluginId;
+  readonly loadView?: () => Promise<{ default: ComponentType<PluginCustomViewProps> }>;
+  readonly onClientDisabled?: (scope: { projectId?: string }) => void;
+}
+
+export interface ResolvedWorkbenchPlugin {
+  readonly manifest: PluginManifest;
+  readonly enabled: boolean;
+  readonly globalEnabled: boolean;
+  readonly projectOverride?: boolean;
+  readonly availability: PluginAvailability;
+  readonly missingCapability?: PluginCapability;
+  readonly lifecycle: PluginLifecycle;
+}
+
+export interface ActivityRailPluginEntry {
+  readonly pluginId: string;
+  readonly group: ActivityBarGroup;
+  readonly order: number;
+  readonly kind: 'main-view' | 'right-panel';
+  readonly Icon: LucideIcon;
+  readonly labelKey?: string;
+  readonly label?: string;
+  readonly viewId?: string;
+  readonly viewPath?: string;
+  readonly panelId?: string;
+  readonly panelScope?: 'workspace' | 'session';
+  readonly badgeKind?: 'tickets-attention';
+  readonly availability: PluginAvailability;
+  readonly missingCapability?: PluginCapability;
+}
+
+export interface ActivityRailPluginGroups {
+  readonly workspace: readonly ActivityRailPluginEntry[];
+  readonly tools: readonly ActivityRailPluginEntry[];
+  readonly manage: readonly ActivityRailPluginEntry[];
+}

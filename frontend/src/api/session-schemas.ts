@@ -4,6 +4,8 @@
  * @updated 2026-12-14T21:10:00-08:00
  */
 import { z } from 'zod';
+import { installedExternalPluginSchema, pluginPreferencesSchema } from '@shared/plugins';
+import { terminalCapabilitiesSchema } from '@shared/terminal';
 import { agentSessionInfoSchema, modeSchema } from '@shared/agents';
 import { usedExtensionSchema, type ExtensionSelection } from '@shared/extensions/extensions';
 import {
@@ -316,4 +318,7 @@ export const bootstrapSchema: z.ZodType<Bootstrap> = z.looseObject({
   sessions: z.array(sessionSchema),
   runs: z.array(runSchema),
   artifacts: z.array(artifactWireSchema),
+  pluginPreferences: pluginPreferencesSchema.optional(),
+  installedPlugins: z.array(installedExternalPluginSchema).optional(),
+  terminalCapabilities: terminalCapabilitiesSchema.optional(),
 });

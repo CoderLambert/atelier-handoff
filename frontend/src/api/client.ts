@@ -12,6 +12,7 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly code?: string,
+    readonly details?: Readonly<Record<string, unknown>>,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -62,10 +63,19 @@ async function request(
         : undefined;
     const code =
       typeof detail === 'object' && detail !== null && 'code' in detail ? detail.code : undefined;
+    const rawDetails =
+      typeof detail === 'object' && detail !== null && 'details' in detail
+        ? detail.details
+        : undefined;
+    const details =
+      typeof rawDetails === 'object' && rawDetails !== null && !Array.isArray(rawDetails)
+        ? (rawDetails as Readonly<Record<string, unknown>>)
+        : undefined;
     throw new ApiError(
       typeof message === 'string' ? message : `HTTP ${response.status}`,
       response.status,
       typeof code === 'string' ? code : undefined,
+      details,
     );
   }
   return response;

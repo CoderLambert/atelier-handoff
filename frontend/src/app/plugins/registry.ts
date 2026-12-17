@@ -1,0 +1,140 @@
+/**
+ * @file 聚合内置与已安装外部工作台插件注册表，派生三段式 ActivityRail 导航项与环境能力快照。
+ * @implementation 消费 shared/plugins 静态清单与 Bootstrap 运行时能力，确保面板与主视图单源排序、双语义分组。
+ * @updated 2026-12-17T11:48:00+08:00
+ */
+import {
+  allBuiltinPluginManifests,
+  isPluginEnabled,
+  resolvePluginAvailability,
+  toRuntimePluginManifest,
+  type BuiltinPluginId,
+  type InstalledExternalPlugin,
+  type PluginEnvironmentSnapshot,
+  type PluginLifecycle,
+  type PluginManifest,
+  type PluginPreferences,
+} from '@shared/plugins';
+import type { Bootstrap } from '@/api/types';
+import { resolvePluginIcon } from './icons';
+import type {
+  ActivityRailPluginEntry,
+  ActivityRailPluginGroups,
+  BuiltinPluginAdapter,
+  ResolvedWorkbenchPlugin,
+} from './types';
+
+export const builtinPluginAdapters: Readonly<
+  Partial<Record<BuiltinPluginId, BuiltinPluginAdapter>>
+> = {};
+
+export function detectPluginEnvironment(
+  bootstrap?: Pick<Bootstrap, 'capabilities' | 'terminalCapabilities'>,
+  hasDesktopWindow = typeof window !== 'undefined' &&
+    Boolean(
+      (window as Window & { atelierDesktop?: unknown; atelierRpc?: unknown }).atelierDesktop ||
+      (window as Window & { atelierRpc?: unknown }).atelierRpc,
+    ),
+): PluginEnvironmentSnapshot {
+  const nativeExec = Boolean(bootstrap?.capabilities.nativeExecution);
+  const ptySupported =
+    bootstrap?.terminalCapabilities !== undefined
+      ? bootstrap.terminalCapabilities.supported
+      : hasDesktopWindow && nativeExec;
+
+  return {
+    isDesktopHost: hasDesktopWindow,
+    supportsNativeBrowser: hasDesktopWindow,
+    supportsPtyTerminal: ptySupported,
+    supportsLocalGit: true,
+    supportsSideChat: bootstrap?.capabilities.sideChat ?? hasDesktopWindow,
+  };
+}
+
+export function resolveWorkbenchPlugins(options: {
+  preferences?: PluginPreferences;
+  installed?: readonly InstalledExternalPlugin[];
+  activeProjectId?: string | null;
+  environment: PluginEnvironmentSnapshot;
+  getLifecycle?: (pluginId: string, enabled: boolean) => PluginLifecycle;
+}): ResolvedWorkbenchPlugin[] {
+  const { preferences, installed = [], activeProjectId, environment, getLifecycle } = options;
+  const manifests: PluginManifest[] = [
+    ...allBuiltinPluginManifests,
+    ...installed.map(toRuntimePluginManifest),
+  ];
+
+  return manifests.map((manifest) => {
+    const enabled = isPluginEnabled(manifest, preferences, activeProjectId);
+    const globalEnabled = isPluginEnabled(manifest, preferences, undefined);
+    const projectOverride = activeProjectId
+      ? preferences?.byProject[activeProjectId]?.[manifest.id]
+      : undefined;
+    const { availability, missingCapability } = resolvePluginAvailability(manifest, environment);
+    const lifecycle = getLifecycle
+      ? getLifecycle(manifest.id, enabled)
+      : enabled
+        ? 'idle'
+        : 'disabled';
+    return {
+      manifest,
+      enabled,
+      globalEnabled,
+      projectOverride,
+      availability,
+      missingCapability,
+      lifecycle,
+    };
+  });
+}
+
+export function deriveRailPluginGroups(
+  plugins: readonly ResolvedWorkbenchPlugin[],
+): ActivityRailPluginGroups {
+  const workspace: ActivityRailPluginEntry[] = [];
+  const tools: ActivityRailPluginEntry[] = [];
+  const manage: ActivityRailPluginEntry[] = [];
+
+  for (const item of plugins) {
+    if (!item.enabled) continue;
+    const rail = item.manifest.contributes.rail;
+    if (!rail) continue;
+
+    const primaryView = item.manifest.contributes.views?.[0];
+    const primaryPanel = item.manifest.contributes.panels?.[0];
+    const kind: 'main-view' | 'right-panel' =
+      rail.group === 'tools' || (!primaryView && Boolean(primaryPanel))
+        ? 'right-panel'
+        : 'main-view';
+
+    const entry: ActivityRailPluginEntry = {
+      pluginId: item.manifest.id,
+      group: rail.group,
+      order: rail.order,
+      kind,
+      Icon: resolvePluginIcon(rail.icon),
+      labelKey: rail.labelKey,
+      label: rail.label ?? item.manifest.title,
+      viewId: primaryView?.id,
+      viewPath: primaryView?.path,
+      panelId: primaryPanel?.panelId,
+      panelScope: primaryPanel?.scope,
+      badgeKind: rail.badgeKind,
+      availability: item.availability,
+      missingCapability: item.missingCapability,
+    };
+
+    if (rail.group === 'workspace') workspace.push(entry);
+    else if (rail.group === 'tools') tools.push(entry);
+    else manage.push(entry);
+  }
+
+  const byOrder = (a: ActivityRailPluginEntry, b: ActivityRailPluginEntry) =>
+    a.order !== b.order ? a.order - b.order : a.pluginId.localeCompare(b.pluginId);
+
+  workspace.sort(byOrder);
+  tools.sort(byOrder);
+  manage.sort(byOrder);
+
+  return { workspace, tools, manage };
+}

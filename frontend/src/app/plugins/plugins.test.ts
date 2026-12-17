@@ -1,0 +1,173 @@
+/**
+ * @file 验证前端插件生命周期控制器、单飞互斥锁、三段式左栏派生、启动路由禁用回退与快捷入口过滤。
+ * @implementation 覆盖 DisposableStore 幂等释放、availability × lifecycle 正交推导、未安装外部插件路由回退与动作级插件过滤。
+ * @updated 2026-12-17T11:52:00+08:00
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { applyPluginPreferencePatch, defaultPluginPreferences } from '@shared/plugins';
+import { deriveStaticQuickActions } from '../quick-actions/registry';
+import { resolveInitialWorkspaceRoute, settingsPaths, settingsSection } from '../workspace/state';
+import { PluginDisposableStore, PluginLifecycleController } from './lifecycle';
+import { deriveRailPluginGroups, resolveWorkbenchPlugins } from './registry';
+
+test('PluginDisposableStore releases items idempotently even if one disposable throws', () => {
+  const store = new PluginDisposableStore();
+  const log: string[] = [];
+  store.add(() => log.push('first'));
+  store.add(() => {
+    log.push('second-throws');
+    throw new Error('boom');
+  });
+  const cancelThird = store.add(() => log.push('third-canceled'));
+  cancelThird();
+  store.add({ dispose: () => log.push('fourth') });
+
+  store.dispose();
+  store.dispose();
+  assert.deepEqual(log, ['first', 'second-throws', 'fourth']);
+  assert.equal(store.isDisposed, true);
+});
+
+test('PluginLifecycleController serializes per-plugin single-flight transitions and tracks disabled/idle/active', async () => {
+  const controller = new PluginLifecycleController();
+  const initialVersion = controller.getVersion();
+  assert.equal(controller.getLifecycle('atelier.git', true), 'idle');
+  assert.equal(controller.getLifecycle('atelier.git', false), 'disabled');
+
+  const store = controller.activate('atelier.git');
+  assert.ok(controller.getVersion() > initialVersion);
+  let cleaned = false;
+  store.add(() => {
+    cleaned = true;
+  });
+  assert.equal(controller.getLifecycle('atelier.git', true), 'active');
+
+  const order: number[] = [];
+  const p1 = controller.runSingleFlight('atelier.git', async () => {
+    order.push(1);
+    await new Promise((r) => setTimeout(r, 15));
+    order.push(2);
+    return 'a';
+  });
+  const p2 = controller.runSingleFlight('atelier.git', async () => {
+    order.push(3);
+    return 'b';
+  });
+  assert.equal(controller.isPending('atelier.git'), true);
+  assert.deepEqual(await Promise.all([p1, p2]), ['a', 'b']);
+  assert.deepEqual(order, [1, 2, 3]);
+  assert.equal(controller.isPending('atelier.git'), false);
+
+  controller.deactivate('atelier.git');
+  assert.equal(cleaned, true);
+  assert.equal(controller.getLifecycle('atelier.git', true), 'idle');
+});
+
+test('deriveRailPluginGroups builds workspace, tools, and manage sections and filters disabled plugins', () => {
+  const prefs = applyPluginPreferencePatch(defaultPluginPreferences, {
+    pluginId: 'atelier.browser',
+    enabled: false,
+  });
+  const resolved = resolveWorkbenchPlugins({
+    preferences: prefs,
+    environment: {
+      isDesktopHost: true,
+      supportsNativeBrowser: true,
+      supportsPtyTerminal: true,
+      supportsLocalGit: true,
+      supportsSideChat: true,
+    },
+  });
+  const groups = deriveRailPluginGroups(resolved);
+
+  assert.deepEqual(
+    groups.workspace.map((item) => item.pluginId),
+    ['atelier.chat', 'atelier.tickets'],
+  );
+  assert.deepEqual(
+    groups.tools.map((item) => [item.pluginId, item.kind]),
+    [
+      ['atelier.git', 'right-panel'],
+      ['atelier.terminal', 'right-panel'],
+    ],
+  );
+  assert.deepEqual(
+    groups.manage.map((item) => item.pluginId),
+    ['atelier.extensions', 'atelier.agents', 'atelier.schedules'],
+  );
+});
+
+test('resolveInitialWorkspaceRoute falls back when saved view, panel, or external plugin is disabled or uninstalled', () => {
+  const sessionId = '11111111-2222-4333-8444-555555555555';
+  const sessions = [{ id: sessionId, status: 'active' as const, projectId: 'p1' }];
+  const prefs = applyPluginPreferencePatch(
+    applyPluginPreferencePatch(defaultPluginPreferences, {
+      pluginId: 'atelier.terminal',
+      projectId: 'p1',
+      enabled: false,
+    }),
+    {
+      pluginId: 'atelier.tickets',
+      enabled: false,
+    },
+  );
+
+  // Disabled right-side panel route falls back to /sessions/:id
+  assert.deepEqual(
+    resolveInitialWorkspaceRoute({
+      workspaceLocation: `/sessions/${sessionId}/terminal`,
+      sessions,
+      projects: [{}],
+      pluginPreferences: prefs,
+    }),
+    { kind: 'replace-raw', path: `/sessions/${sessionId}` },
+  );
+
+  // Disabled top-level view falls back to restored session
+  assert.deepEqual(
+    resolveInitialWorkspaceRoute({
+      workspaceLocation: '/tickets',
+      sessions,
+      projects: [{}],
+      pluginPreferences: prefs,
+    }),
+    { kind: 'session', sessionId, openProjects: false },
+  );
+
+  // Uninstalled external /plugins/<id> route falls back cleanly instead of stranding user
+  assert.deepEqual(
+    resolveInitialWorkspaceRoute({
+      workspaceLocation: '/plugins/community.todo-kanban',
+      sessions,
+      projects: [{}],
+      pluginPreferences: prefs,
+      installedPlugins: [],
+    }),
+    { kind: 'session', sessionId, openProjects: false },
+  );
+
+  assert.equal(settingsSection(settingsPaths.plugins), 'plugins');
+});
+
+test('deriveStaticQuickActions omits panels and actions belonging to disabled plugins', () => {
+  const all = deriveStaticQuickActions((k) => k);
+  assert.equal(
+    all.some((item) => item.id.startsWith('git.') || item.id.startsWith('panel:atelier.git')),
+    true,
+  );
+
+  const withoutGit = deriveStaticQuickActions((k) => k, {
+    isPluginEnabled: (id) => id !== 'atelier.git',
+  });
+  assert.equal(
+    withoutGit.some(
+      (item) => item.id.startsWith('git.') || item.id.startsWith('panel:atelier.git'),
+    ),
+    false,
+  );
+  assert.equal(
+    withoutGit.some((item) => item.id === 'panel:atelier.terminal'),
+    true,
+  );
+});
