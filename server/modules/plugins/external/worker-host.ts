@@ -92,7 +92,7 @@ export function createExternalPluginWorkerHost(
     }
   }
 
-  async function ensureWorker(pluginId: string): Promise<ActiveWorker> {
+  async function ensureWorker(pluginId: string, projectId?: string | null): Promise<ActiveWorker> {
     const record = lifecycle.getInstalledRecord(pluginId);
     if (!record) {
       throw new AppError('PLUGIN_NOT_FOUND', `未找到外部插件「${pluginId}」。`, 404);
@@ -126,7 +126,10 @@ export function createExternalPluginWorkerHost(
       if (scriptPath !== realRoot && !scriptPath.startsWith(`${realRoot}${sep}`)) {
         throw new AppError('PLUGIN_ASSET_FORBIDDEN', 'Worker 入口路径超出插件安装目录。', 403);
       }
-      if ((spawnEpoch.get(pluginId) ?? 0) !== expectedEpoch || !lifecycle.isEnabled(pluginId)) {
+      if (
+        (spawnEpoch.get(pluginId) ?? 0) !== expectedEpoch ||
+        !lifecycle.isEnabled(pluginId, projectId)
+      ) {
         throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
       }
 
@@ -209,7 +212,10 @@ export function createExternalPluginWorkerHost(
     if (!lifecycle.isEnabled(pluginId, callOptions?.projectId)) {
       throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
     }
-    const worker = await ensureWorker(pluginId);
+    const worker = await ensureWorker(pluginId, callOptions?.projectId);
+    if (!lifecycle.isEnabled(pluginId, callOptions?.projectId)) {
+      throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
+    }
     const timeoutMs = callOptions?.timeoutMs ?? defaultTimeoutMs;
     const id = randomUUID();
 
@@ -242,7 +248,7 @@ export function createExternalPluginWorkerHost(
     call,
     terminate: (pluginId) => killWorker(pluginId),
     terminateAll: () => {
-      for (const pluginId of [...workers.keys()]) {
+      for (const pluginId of new Set([...workers.keys(), ...pendingSpawns.keys()])) {
         killWorker(pluginId);
       }
     },

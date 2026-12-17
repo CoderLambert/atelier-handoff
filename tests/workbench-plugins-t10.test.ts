@@ -463,6 +463,24 @@ test('T10 regression: workerHost deduplicates concurrent spawns, enforces backen
     assert.ok(r1?.pid);
     assert.equal(r1.pid, r2?.pid);
 
+    // 1b. Globally disabled + project-enabled override still allows project-scoped worker call
+    await lifecycle.updatePreference({ pluginId: 'acme.concurrent-worker', enabled: false });
+    await lifecycle.updatePreference({
+      pluginId: 'acme.concurrent-worker',
+      projectId: 'proj-override',
+      enabled: true,
+    });
+    const overrideRes = (await workerHost.call('acme.concurrent-worker', 'pid', null, {
+      projectId: 'proj-override',
+    })) as { pid: number };
+    assert.ok(overrideRes.pid > 0);
+    await assert.rejects(
+      () => workerHost.call('acme.concurrent-worker', 'pid', null, { projectId: 'proj-other' }),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'PLUGIN_DISABLED' && err.status === 403,
+    );
+    await lifecycle.updatePreference({ pluginId: 'acme.concurrent-worker', enabled: true });
+
     // 2. Plugin without backend-worker permission is rejected with 403 PLUGIN_PERMISSION_DENIED
     await assert.rejects(
       () => workerHost.call('acme.no-worker', 'ping'),
