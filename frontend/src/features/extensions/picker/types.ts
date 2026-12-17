@@ -44,6 +44,7 @@ export interface ExtensionPickerProps {
   onSkills?: () => void;
   slashOnly?: boolean;
   skillsAllowed?: boolean;
+  extraShortcuts?: PickerShortcutItem[];
   composing?: boolean;
   keyHandlerRef: Ref<ExtensionPickerHandle>;
 }

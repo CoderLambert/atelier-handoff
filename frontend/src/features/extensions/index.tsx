@@ -173,3 +173,4 @@ export { ExtensionPicker, type ExtensionPickerHandle } from './picker/picker';
 export { DraftSessionSkills, SessionSkillsControl } from './session-skills';
 export { useSessionSkills } from './use-session-skills';
 export * from './inheritance/model';
+export type { PickerShortcutItem } from './picker/types';

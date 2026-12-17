@@ -3,6 +3,7 @@
  * @implementation 沿用输入框和模式选择器引用的无障碍说明 ID。
  * @updated 2026-11-29T16:50:00+08:00
  */
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { ComposerMode } from '../run/mode';
 
@@ -60,6 +61,48 @@ export function ComposerInputHelp({
         insertHelp: insertRunId ? t('composer.insertShortcut') : '',
       })}{' '}
       {t('composer.inputHint')} {t(discussion ? 'sideChat.discussionHelp' : modeFooter[mode])}
+    </p>
+  );
+}
+
+export function ComposerStarters({
+  starters,
+  onPick,
+}: {
+  starters: readonly string[];
+  onPick: (starter: string) => void;
+}) {
+  const { t } = useUiTranslation('chat');
+  return (
+    <div className="composer-starters" aria-label={t('composer.starters')}>
+      {starters.map((starter) => (
+        <Button
+          key={starter}
+          size="sm"
+          variant="outline"
+          className="composer-starter-btn"
+          onClick={() => onPick(starter)}
+        >
+          {starter}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+export function ComposerAgentIssues({
+  issues,
+  canUpgrade,
+}: {
+  issues: readonly string[];
+  canUpgrade?: boolean;
+}) {
+  const { t } = useUiTranslation('chat');
+  if (!issues.length) return null;
+  return (
+    <p className="text-sm text-destructive" role="status">
+      {t('composer.agentIssues', { issues: issues.join(t('composer.issueSeparator')) })}
+      {canUpgrade ? t('composer.upgradeAgent') : t('composer.checkAgent')}
     </p>
   );
 }

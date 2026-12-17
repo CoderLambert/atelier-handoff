@@ -72,6 +72,7 @@ export function ExtensionPicker({
   onSkills,
   slashOnly = false,
   skillsAllowed = true,
+  extraShortcuts = [],
   composing = false,
   keyHandlerRef,
 }: ExtensionPickerProps) {
@@ -184,8 +185,9 @@ export function ExtensionPicker({
               },
             ]
           : []),
-      ].filter(({ id: shortcutId, name }) =>
-        `${shortcutId} ${name}`.toLocaleLowerCase().includes(trigger.query),
+        ...extraShortcuts,
+      ].filter(({ id: shortcutId, name, description }) =>
+        `${shortcutId} ${name} ${description}`.toLocaleLowerCase().includes(trigger.query),
       )
     : [];
   const rows =

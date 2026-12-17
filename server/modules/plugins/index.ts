@@ -80,3 +80,17 @@ export {
   type ScopedPluginWorkspaceFacade,
 } from './host-services/index.js';
 export type { PluginTrustPolicyUpdateResult } from './types.js';
+export {
+  createPluginAgentHooksDispatcher,
+  createPluginRunHooks,
+  type PluginRunHooksBinding,
+  PLUGIN_HOOK_POST_TOOL_TIMEOUT_MS,
+  PLUGIN_HOOK_PRE_TOOL_TIMEOUT_MS,
+  PLUGIN_HOOK_PROMPT_MAX_CHARS,
+  PLUGIN_HOOK_PROMPT_TIMEOUT_MS,
+  PLUGIN_HOOK_RUN_COMPLETED_TIMEOUT_MS,
+  type CreatePluginAgentHooksOptions,
+  type PluginAgentHookRunContext,
+  type PluginAgentHooksDispatcher,
+  type PluginBeforeToolCallDecision,
+} from './external/agent-hooks.js';

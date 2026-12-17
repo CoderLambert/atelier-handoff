@@ -1,0 +1,109 @@
+{
+  "id": "community.code-explorer-ide",
+  "name": "Code Explorer IDE",
+  "description": "Full-stack Tier 2 IDE reference plugin: file tree sidebar, multi-tab CodeViewer & DiffBlock surfaces, WS streaming, programmatic PTY, dual-engine Agent Hooks, and /explain + /repo-summary slash commands.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "trustLevel": "trusted-host",
+  "icon": "layers",
+  "defaultEnabled": true,
+  "permissions": [
+    "backend-worker",
+    "workspace-fs:read",
+    "git:read",
+    "workspace-events",
+    "terminal",
+    "mcp-tools"
+  ],
+  "uiEntry": "ui/index.html",
+  "uiBundle": "client/index.mjs",
+  "serverEntry": "worker/index.mjs",
+  "contributes": {
+    "surfaces": [
+      {
+        "id": "code-viewer",
+        "title": "Code Preview",
+        "icon": "file-text",
+        "singleton": false,
+        "supportsSplit": true
+      },
+      {
+        "id": "diff-viewer",
+        "title": "Git Diff",
+        "icon": "folder-git-2",
+        "singleton": false,
+        "supportsSplit": true
+      }
+    ],
+    "slots": [
+      {
+        "slot": "sidebar-section",
+        "id": "file-tree",
+        "title": "Code Explorer",
+        "order": 20
+      },
+      {
+        "slot": "status-bar",
+        "id": "branch-status",
+        "title": "Repository Status",
+        "order": 30
+      }
+    ],
+    "commands": [
+      {
+        "id": "open-diff",
+        "title": "Code Explorer: Open Git Diff"
+      }
+    ],
+    "slashCommands": [
+      {
+        "name": "explain",
+        "description": "Explain the referenced code file, function, or architecture in detail.",
+        "mode": "prompt",
+        "promptTemplate": "Please explain the architecture, control flow, and edge cases of the following code or path in detail:\n\n{{args}}"
+      },
+      {
+        "name": "repo-summary",
+        "description": "Inspect the active repository branch and dirty file count via Code Explorer worker.",
+        "mode": "worker",
+        "method": "commands.repoSummary"
+      }
+    ],
+    "workerTools": [
+      {
+        "name": "code_explorer_list_files",
+        "description": "List files and directories inside the active project workspace via Code Explorer IDE.",
+        "method": "tools.listFiles",
+        "parameters": {
+          "dir": {
+            "type": "string",
+            "description": "Relative directory path (empty string for workspace root).",
+            "required": false
+          }
+        }
+      }
+    ],
+    "agentHooks": [
+      {
+        "hook": "beforePromptAssemble",
+        "method": "hooks.beforePromptAssemble",
+        "policy": "fail-open"
+      },
+      {
+        "hook": "beforeToolCall",
+        "method": "hooks.beforeToolCall",
+        "policy": "fail-open"
+      },
+      {
+        "hook": "afterToolCall",
+        "method": "hooks.afterToolCall",
+        "policy": "fail-open"
+      },
+      {
+        "hook": "onRunCompleted",
+        "method": "hooks.onRunCompleted",
+        "policy": "fail-open"
+      }
+    ]
+  }
+}

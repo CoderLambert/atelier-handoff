@@ -5,7 +5,7 @@
  */
 import { useComposerAdvisorSlot } from './advisor-controls';
 import { ComposerFooter } from './footer';
-import { ComposerModeHelp } from './help';
+import { ComposerAgentIssues, ComposerModeHelp, ComposerStarters } from './help';
 import { ComposerStopButton } from './stop-button';
 import { useUiTranslation } from '@/i18n';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
@@ -16,11 +16,15 @@ import type { SideChatMode } from '@shared/sessions/side-chat';
 import type { Snapshot } from '@/api/types';
 import { Button } from '@components/ui/button';
 import { cn } from '@components/ui/utils';
-import { ExtensionPicker, type ExtensionPickerHandle } from '@features/extensions';
+import {
+  DraftSessionSkills,
+  ExtensionPicker,
+  SessionSkillsControl,
+  useSessionSkills,
+  type ExtensionPickerHandle,
+} from '@features/extensions';
 import type { SessionSkillScope } from '@/use-query/skill-inheritance/keys';
-import { DraftSessionSkills, SessionSkillsControl } from '@features/extensions';
 import { stagedAttachment } from '../staged-attachments';
-import { useSessionSkills } from '@features/extensions';
 import { ComposerContextChips, ComposerQuotes } from './context';
 import { composerErrorText, type ComposerError } from './errors';
 import { hasComposerInstruction, selectComposerPolicy } from './policy';
@@ -34,9 +38,9 @@ import { TaskPlan } from '../plan/task-plan';
 import { useComposerKeymap } from '../use-composer-keymap';
 import { useComposerAttachments, type DraftChange } from '../hooks/use-composer-attachments';
 import { ComposerEditor, type ComposerEditorHandle } from '../editor';
-import { TextEnhanceAction } from '@features/text-enhancement';
-import { useTextEnhancement } from '@features/text-enhancement';
+import { TextEnhanceAction, useTextEnhancement } from '@features/text-enhancement';
 import { useComposerCommandInput } from '../hooks/use-composer-command-input';
+import { usePluginSlashCommands } from '../commands/plugin-commands';
 import { SessionCommandOverlay, type SessionCommandsHandle } from '../commands/menu';
 import { hasNonPlanInput, planCommandSpan } from '../commands/model';
 import { SideChatToggle, type SideChatToggleProps } from '../side-chat-toggle';
@@ -252,6 +256,15 @@ export function Composer({
     },
   );
   const commandStatusId = scopedId('chat-composer-command-status');
+  const pluginCommands = usePluginSlashCommands({
+    projectId: snapshot.session.projectId,
+    sessionId,
+    disabled: archived || submitting || discussion,
+    input,
+    onDraftChange,
+    onSend,
+    onCancelEnhancement: enhancement.cancel,
+  });
   const planPending = commands?.planPending === true;
   const uploadDisabled =
     !attachmentsAllowed || archived || submitting || busy || draft.attachmentIds.length >= 20;
@@ -322,7 +335,11 @@ export function Composer({
   }, [temporaryText, controlledText, controlledReferences, getDraft, input, subscribeDraft]);
   async function submit(insertIntoRunId?: string) {
     const text = input?.getSnapshot().text ?? commandInput.text;
-    if (advisorSlot.handleSlashSubmit(text)) return;
+    if (
+      advisorSlot.handleSlashSubmit(text) ||
+      (await pluginCommands.handleSubmit(text, insertIntoRunId))
+    )
+      return;
     const command = commandInput.resolve(text);
     if (commandInput.transient || command || text !== getDraft().text) {
       if (command && commands && !planPending && !sendLock.current && !submitting) {
@@ -371,36 +388,16 @@ export function Composer({
         void submit();
       }}
     >
-      {agent?.issues.length ? (
-        <p className="text-sm text-destructive" role="status">
-          {t('composer.agentIssues', {
-            issues: agent.issues.join(t('composer.issueSeparator')),
-          })}
-          {agent.canUpgrade ? t('composer.upgradeAgent') : t('composer.checkAgent')}
-        </p>
-      ) : null}
+      {agent ? <ComposerAgentIssues issues={agent.issues} canUpgrade={agent.canUpgrade} /> : null}
       {agent?.starters.length && !snapshot.messages.length && !archived ? (
-        <div className="composer-starters" aria-label={t('composer.starters')}>
-          {agent.starters.map((starter) => (
-            <Button
-              key={starter}
-              size="sm"
-              variant="outline"
-              className="composer-starter-btn"
-              onClick={() => {
-                enhancement.cancel();
-                onDraftChange((previous) => ({
-                  ...previous,
-                  text: starter,
-                  composerReferences: undefined,
-                }));
-                input?.focus();
-              }}
-            >
-              {starter}
-            </Button>
-          ))}
-        </div>
+        <ComposerStarters
+          starters={agent.starters}
+          onPick={(starter) => {
+            enhancement.cancel();
+            onDraftChange((prev) => ({ ...prev, text: starter, composerReferences: undefined }));
+            input?.focus();
+          }}
+        />
       ) : null}
       {taskPlanRun ? (
         <TaskPlan
@@ -563,6 +560,7 @@ export function Composer({
               onPlan={commands ? commandInput.pickPlan : undefined}
               onCompact={commands ? commandInput.pickCompact : undefined}
               onDismissPlan={commandInput.transient ? exitCommandMode : undefined}
+              extraShortcuts={pluginCommands.shortcuts}
               planDisabled={planPending}
               composing={keymap.composing}
               keyHandlerRef={pickerKeyHandlerRef}

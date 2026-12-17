@@ -75,6 +75,7 @@ import {
 } from '#server/modules/runs/sdk/runtime-adapter.js';
 import { SdkTaskCoordinator } from '#server/modules/runs/sdk/task-coordinator.js';
 import { createToolCallRecorder } from '#server/modules/runs/tools/call-recorder.js';
+import { createPluginRunHooks } from '#server/modules/plugins/index.js';
 import { createRunToolHooks } from '#server/modules/runs/tools/hooks.js';
 import { ProjectWrites, ToolInvocationGate } from '#server/modules/runs/tools/invocation-gate.js';
 import { type RunMcpToolHost } from '#server/modules/runs/mcp-tools/index.js';
@@ -518,6 +519,7 @@ export class AgentRunner implements Runner {
       taskGraph: planning.taskGraphEnabled,
       mcpInputs,
     });
+    const pluginHooks = createPluginRunHooks(this, run, session.id, projectId, workspaceFree);
     try {
       if (resume.startupError) throw resume.startupError;
       signal.throwIfAborted();
@@ -544,6 +546,8 @@ export class AgentRunner implements Runner {
       const finishBashTaskForRun = (task: Parameters<typeof finishBashTask>[0]) =>
         finishBashTask(task, sdkTemp);
       const hooks = createRunToolHooks({
+        pluginAgentHooks: pluginHooks?.dispatcher,
+        pluginHookContext: pluginHooks?.context,
         run,
         projectId: projectId ?? '',
         sessionId: session.id,
@@ -671,6 +675,10 @@ export class AgentRunner implements Runner {
       const loadRules = !resumeExisting && !workspaceFree && !proposal && !run.sideChat;
       turn.enqueueInitialPrompt(
         buildInitialPrompt({
+          pluginPromptContext: await pluginHooks?.beforePromptAssemble(
+            { inputText, resumeExisting },
+            signal,
+          ),
           native,
           mode: run.mode,
           purpose: run.purpose,
@@ -832,6 +840,7 @@ export class AgentRunner implements Runner {
           promptPreview: run.prompt.split('\n')[0]?.trim().slice(0, 80) ?? '',
         });
       });
+      pluginHooks?.onRunCompleted({ status, reason, error });
     }
   }
 }

@@ -37,6 +37,10 @@ import type { PlanProposalSdk } from '../plan/proposal-sdk.js';
 import type { ParseMcpInput } from '../mcp-tools/types.js';
 import type { RunTranscriptLedger } from '../run-transcript-ledger.js';
 import { validateControlledWriteInput } from '../sdk/controlled-approval.js';
+import type {
+  PluginAgentHookRunContext,
+  PluginAgentHooksDispatcher,
+} from '#server/modules/plugins/index.js';
 import type { ToolInvocationGate } from './invocation-gate.js';
 
 export interface RunToolHooksDeps {
@@ -94,6 +98,8 @@ export interface RunToolHooksDeps {
     outcome: true | 'stopped',
   ) => Promise<ToolCall | undefined>;
   finishBashTask: (task: BashTaskReceipt) => Promise<void>;
+  pluginAgentHooks?: PluginAgentHooksDispatcher;
+  pluginHookContext?: PluginAgentHookRunContext;
   feedbackFor: (id: string) => string | undefined;
   cleanError: (error: unknown, maxChars?: number) => string;
 }
@@ -135,6 +141,8 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     finishTool,
     finishWithBashLog,
     finishBashTask,
+    pluginAgentHooks,
+    pluginHookContext,
     feedbackFor,
     cleanError,
   } = deps;
@@ -181,6 +189,17 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         !(actor.kind === 'explore' ? exploreTools : workerTools).includes(event.tool_name)
       )
         throw new Error('子任务未获此工具权限。');
+      if (pluginAgentHooks && pluginHookContext && !event.agent_id) {
+        const pluginDecision = await pluginAgentHooks.runBeforeToolCall(
+          pluginHookContext,
+          { toolName: event.tool_name, toolInput: args, agentId: event.agent_id },
+          signal,
+        );
+        signal.throwIfAborted();
+        if (pluginDecision.action === 'deny') {
+          throw new AppError('PLUGIN_HOOK_DENIED', pluginDecision.reason, 403);
+        }
+      }
       if (event.tool_name === 'Agent') {
         if (!delegate || actor) throw new Error('本轮未开放此委派。');
         const request = subagents.reserve(id, event.tool_use_id, args);
@@ -339,6 +358,8 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     const id = appToolId(event.tool_use_id, event.agent_id);
     let replacement: ReturnType<typeof nativeOutputReplacement>;
     let logNote: string | undefined;
+    let postOutcome: boolean | 'stopped' | 'unknown' = true;
+    let postPreview = '';
     if (!mcpInputs.has(event.tool_name)) {
       const response = event.tool_response;
       const raw = JSON.stringify(response) ?? '';
@@ -356,6 +377,8 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         z.object({ interrupted: z.literal(true) }).safeParse(response).success
           ? 'stopped'
           : true;
+      postOutcome = outcome;
+      postPreview = raw;
       const hasSpill =
         event.tool_name === 'Bash' &&
         typeof response === 'object' &&
@@ -369,6 +392,18 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         if (saved.bashLog) logNote = bashLogNotice(id, saved.bashLog);
       }
       if (replacement || logNote) pagedOutputIds.add(id);
+    }
+    if (pluginAgentHooks && pluginHookContext && !event.agent_id) {
+      pluginAgentHooks.dispatchAfterToolCall(pluginHookContext, {
+        toolName: event.tool_name,
+        ok: postOutcome,
+        outputPreview:
+          postPreview ||
+          (typeof event.tool_response === 'string'
+            ? event.tool_response
+            : (JSON.stringify(event.tool_response) ?? '')),
+        agentId: event.agent_id,
+      });
     }
     turn.sendInsertion();
     const scopedRules = projectRules?.matchToolInput(
@@ -403,12 +438,22 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         turn.sendInsertion();
         return {};
       }
+      const failOutcome =
+        event.tool_name === 'Bash' && event.is_interrupt === true ? 'stopped' : false;
       const saved = finishTool(
         id,
-        event.tool_name === 'Bash' && event.is_interrupt === true ? 'stopped' : false,
+        failOutcome,
         error,
         event.tool_name === 'Bash' ? { status: 'receipt-only' } : undefined,
       );
+      if (pluginAgentHooks && pluginHookContext && !event.agent_id) {
+        pluginAgentHooks.dispatchAfterToolCall(pluginHookContext, {
+          toolName: event.tool_name,
+          ok: failOutcome,
+          outputPreview: error,
+          agentId: event.agent_id,
+        });
+      }
       turn.sendInsertion();
       const pointer =
         saved && error.length > inlineOutputLimit
