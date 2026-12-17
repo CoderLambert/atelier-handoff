@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与插件共享的通用代码差异块（DiffBlock）原语组件与 Unified Diff 解析器。
- * @implementation 位于 frontend/src/components/code/ 以遵守 no-app-to-feature-internals 边界，支持 Unified/Split 布局切换、行号渲染与超长补丁降级。
- * @updated 2026-12-17T14:30:00+08:00
+ * @implementation 位于 frontend/src/components/code/ 以遵守 no-app-to-feature-internals 边界，支持 Unified/Split 布局切换、严格 hunk 行数边界解析、行号渲染与超长补丁降级。
+ * @updated 2026-12-17T22:45:00+08:00
  */
 import { useMemo, useState } from 'react';
 import { useUiTranslation } from '@/i18n';
@@ -28,11 +28,15 @@ export interface ParsedUnifiedDiff {
   readonly deletions: number;
 }
 
-const HUNK_HEADER_RE = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/u;
+const HUNK_HEADER_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
 const MAX_RENDERED_LINES = 2400;
 
 export function parseUnifiedDiff(diff: string): ParsedUnifiedDiff {
-  const rawLines = diff.replace(/\r\n/gu, '\n').split('\n');
+  const normalized = diff.replace(/\r\n/gu, '\n').replace(/\n$/u, '');
+  if (!normalized) {
+    return { hunks: [], additions: 0, deletions: 0 };
+  }
+  const rawLines = normalized.split('\n');
   const hunks: UnifiedDiffHunk[] = [];
   let current: {
     header: string;
@@ -42,6 +46,8 @@ export function parseUnifiedDiff(diff: string): ParsedUnifiedDiff {
   } | null = null;
   let oldLine = 0;
   let newLine = 0;
+  let oldRemaining = 0;
+  let newRemaining = 0;
   let additions = 0;
   let deletions = 0;
 
@@ -50,17 +56,26 @@ export function parseUnifiedDiff(diff: string): ParsedUnifiedDiff {
     if (hunkMatch) {
       if (current) hunks.push(current);
       oldLine = Number(hunkMatch[1]);
-      newLine = Number(hunkMatch[2]);
+      oldRemaining = hunkMatch[2] !== undefined ? Number(hunkMatch[2]) : 1;
+      newLine = Number(hunkMatch[3]);
+      newRemaining = hunkMatch[4] !== undefined ? Number(hunkMatch[4]) : 1;
       current = { header: raw, oldStart: oldLine, newStart: newLine, lines: [] };
       continue;
     }
     if (!current) continue;
     if (raw.startsWith('\\ No newline')) continue;
+    if (raw.startsWith('diff --git ') || (oldRemaining <= 0 && newRemaining <= 0)) {
+      hunks.push(current);
+      current = null;
+      continue;
+    }
     if (raw.startsWith('+')) {
       current.lines.push({ kind: 'added', newLine: newLine++, text: raw.slice(1) });
+      newRemaining -= 1;
       additions += 1;
     } else if (raw.startsWith('-')) {
       current.lines.push({ kind: 'removed', oldLine: oldLine++, text: raw.slice(1) });
+      oldRemaining -= 1;
       deletions += 1;
     } else if (raw.startsWith(' ') || raw === '') {
       current.lines.push({
@@ -69,6 +84,8 @@ export function parseUnifiedDiff(diff: string): ParsedUnifiedDiff {
         newLine: newLine++,
         text: raw.startsWith(' ') ? raw.slice(1) : '',
       });
+      oldRemaining -= 1;
+      newRemaining -= 1;
     }
   }
   if (current) hunks.push(current);

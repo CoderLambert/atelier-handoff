@@ -1,140 +1,31 @@
 /**
- * @file 提供宿主与插件共享的通用 Toast 状态存储与轻量浮层视图。
- * @implementation 通过独立外部存储提供引用稳定的快照供 useSyncExternalStore 订阅，支持 info/success/warning/error 语调、自动消失、手动关闭与可选详情弹窗。
- * @updated 2026-12-17T14:30:00+08:00
+ * @file 提供宿主与插件共享的通用 Toast 轻量浮层与详情弹窗视图。
+ * @implementation 订阅独立 toast-store.ts 的通知列表与详情状态，支持按需懒加载且在最后一条通知自动消失时保持详情弹窗打开。
+ * @updated 2026-12-17T22:45:00+08:00
  */
-import { useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { Button } from './button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './dialog';
+import {
+  EMPTY_TOASTS,
+  HostToastStore,
+  hostToastStore,
+  type HostToastDetail,
+  type HostToastInput,
+  type HostToastItem,
+  type HostToastTone,
+} from './toast-store';
 import { cn } from './utils';
 
-export type HostToastTone = 'info' | 'success' | 'warning' | 'error';
-
-export interface HostToastInput {
-  readonly message: string;
-  readonly tone?: HostToastTone;
-  readonly detail?: string;
-  readonly durationMs?: number;
-  readonly sourcePluginId?: string;
-}
-
-export interface HostToastItem {
-  readonly id: string;
-  readonly message: string;
-  readonly tone: HostToastTone;
-  readonly detail?: string;
-  readonly sourcePluginId?: string;
-}
-
-const EMPTY_TOASTS: readonly HostToastItem[] = Object.freeze([]);
-const DEFAULT_DURATION_MS = 4000;
-const MAX_TOASTS = 8;
-
-export class HostToastStore {
-  private items: readonly HostToastItem[] = EMPTY_TOASTS;
-  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
-  private readonly listeners = new Set<() => void>();
-  private seq = 0;
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-
-  getSnapshot = (): readonly HostToastItem[] => this.items;
-
-  show(input: HostToastInput): () => void {
-    const message = input.message.trim();
-    if (!message) return () => {};
-    const id = `toast-${++this.seq}`;
-    const tone: HostToastTone = input.tone ?? 'info';
-    const nextItem: HostToastItem = Object.freeze({
-      id,
-      message,
-      tone,
-      ...(input.detail ? { detail: input.detail } : {}),
-      ...(input.sourcePluginId ? { sourcePluginId: input.sourcePluginId } : {}),
-    });
-
-    const trimmed =
-      this.items.length >= MAX_TOASTS
-        ? this.items.slice(this.items.length - MAX_TOASTS + 1)
-        : this.items;
-    this.items = Object.freeze([...trimmed, nextItem]);
-    this.notify();
-
-    const duration =
-      input.durationMs !== undefined
-        ? input.durationMs
-        : tone === 'error'
-          ? 0
-          : DEFAULT_DURATION_MS;
-    if (duration > 0) {
-      const timer = setTimeout(() => {
-        this.dismiss(id);
-      }, duration);
-      this.timers.set(id, timer);
-    }
-
-    return () => {
-      this.dismiss(id);
-    };
-  }
-
-  dismiss(id: string): void {
-    const timer = this.timers.get(id);
-    if (timer) {
-      clearTimeout(timer);
-      this.timers.delete(id);
-    }
-    const next = this.items.filter((item) => item.id !== id);
-    if (next.length === this.items.length) return;
-    this.items = next.length === 0 ? EMPTY_TOASTS : Object.freeze(next);
-    this.notify();
-  }
-
-  dismissByPlugin(pluginId: string): void {
-    const removedIds = this.items
-      .filter((item) => item.sourcePluginId === pluginId)
-      .map((item) => item.id);
-    if (removedIds.length === 0) return;
-    for (const id of removedIds) {
-      const timer = this.timers.get(id);
-      if (timer) {
-        clearTimeout(timer);
-        this.timers.delete(id);
-      }
-    }
-    const next = this.items.filter((item) => item.sourcePluginId !== pluginId);
-    this.items = next.length === 0 ? EMPTY_TOASTS : Object.freeze(next);
-    this.notify();
-  }
-
-  clear(): void {
-    for (const timer of this.timers.values()) {
-      clearTimeout(timer);
-    }
-    this.timers.clear();
-    if (this.items.length === 0) return;
-    this.items = EMPTY_TOASTS;
-    this.notify();
-  }
-
-  private notify(): void {
-    for (const listener of [...this.listeners]) {
-      try {
-        listener();
-      } catch {
-        /* Isolate subscriber errors. */
-      }
-    }
-  }
-}
-
-export const hostToastStore = new HostToastStore();
+export {
+  HostToastStore,
+  hostToastStore,
+  type HostToastDetail,
+  type HostToastInput,
+  type HostToastItem,
+  type HostToastTone,
+};
 
 export interface HostToastViewportProps {
   readonly store?: HostToastStore;
@@ -163,9 +54,7 @@ export function HostToastViewport({
   detailsTitle,
 }: HostToastViewportProps) {
   const toasts = useSyncExternalStore(store.subscribe, store.getSnapshot, () => EMPTY_TOASTS);
-  const [activeDetail, setActiveDetail] = useState<{ message: string; detail: string } | null>(
-    null,
-  );
+  const activeDetail = useSyncExternalStore(store.subscribe, store.getActiveDetail, () => null);
 
   if (toasts.length === 0 && !activeDetail) return null;
 
@@ -200,7 +89,11 @@ export function HostToastViewport({
                     size="sm"
                     className="mt-1 h-auto p-0 text-[11px] underline"
                     onClick={() =>
-                      setActiveDetail({ message: toast.message, detail: toast.detail ?? '' })
+                      store.openDetail({
+                        message: toast.message,
+                        detail: toast.detail ?? '',
+                        ...(toast.sourcePluginId ? { sourcePluginId: toast.sourcePluginId } : {}),
+                      })
                     }
                   >
                     {viewDetailsLabel}
@@ -223,7 +116,7 @@ export function HostToastViewport({
       <Dialog
         open={Boolean(activeDetail)}
         onOpenChange={(open) => {
-          if (!open) setActiveDetail(null);
+          if (!open) store.closeDetail();
         }}
       >
         <DialogContent className="max-w-lg">

@@ -1,7 +1,7 @@
 /**
  * @file 维护 Tier 2 插件的多标签工作区 Surface 定义与打开状态存储。
  * @implementation 按 { pluginId, surfaceId, resourceKey } 唯一键去重，重复打开同一资源自动聚焦并递增 refreshSeq；插件停用或卸载时确定性关闭全部关联标签页并通知宿主恢复焦点。
- * @updated 2026-12-17T14:35:00+08:00
+ * @updated 2026-12-17T22:45:00+08:00
  */
 import type { OpenPluginSurfaceRequest, PluginSurfaceRegistration } from '@shared/plugins';
 
@@ -82,10 +82,10 @@ export class PluginSurfaceRegistry {
       disposed = true;
       if (this.definitions.get(key) === entry) {
         this.definitions.delete(key);
+        this.removeTabsMatching(
+          (tab) => tab.pluginId === pluginId && tab.surfaceId === registration.id,
+        );
       }
-      this.removeTabsMatching(
-        (tab) => tab.pluginId === pluginId && tab.surfaceId === registration.id,
-      );
     };
   }
 

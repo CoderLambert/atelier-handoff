@@ -1,9 +1,9 @@
 /**
  * @file 提供宿主与插件共享的通用只读代码查看器（CodeViewer）原语组件。
- * @implementation 位于 frontend/src/components/code/，支持行号、指定行高亮、换行切换与一键复制，零重型依赖以守住 workspace chunk 体积预算。
- * @updated 2026-12-17T14:30:00+08:00
+ * @implementation 位于 frontend/src/components/code/，支持行号、指定行高亮、换行切换与一键复制（含异常兜底与卸载定时清理），零重型依赖以守住 workspace chunk 体积预算。
+ * @updated 2026-12-17T22:45:00+08:00
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
 import { writeClipboardText } from '@/utils/clipboard';
@@ -38,14 +38,33 @@ export function CodeViewer({
 }: CodeViewerProps) {
   const { t } = useUiTranslation('plugins');
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lines = useMemo(() => code.replace(/\r\n/gu, '\n').split('\n'), [code]);
   const highlighted = useMemo(() => new Set(highlightLines ?? []), [highlightLines]);
 
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    },
+    [],
+  );
+
   const handleCopy = () => {
-    void writeClipboardText(code).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
+    void writeClipboardText(code)
+      .then(() => {
+        setCopied(true);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => {
+          copyTimerRef.current = null;
+          setCopied(false);
+        }, 1500);
+      })
+      .catch(() => {
+        setCopied(false);
+      });
   };
 
   return (

@@ -16,7 +16,7 @@ import { fetchPluginStorageItem } from '@/use-query/plugins/use-plugin-storage-i
 import { putPluginStorageItem } from '@/use-query/plugins/use-put-plugin-storage';
 import { CodeViewer } from '@components/code/code-viewer';
 import { DiffBlock } from '@components/code/diff-block';
-import { hostToastStore, type HostToastStore } from '@components/ui/toast';
+import { hostToastStore, type HostToastStore } from '@components/ui/toast-store';
 import { PluginDisposableStore } from '../lifecycle';
 import { pluginSurfaceRegistry, type PluginSurfaceRegistry } from '../surfaces/surface-store';
 import { trustedPluginRegistry, type TrustedPluginContributionRegistry } from './slot-registry';
@@ -357,11 +357,10 @@ export class TrustedHostPluginLoader {
         this.surfaceRegistry.openSurface(plugin.id, request),
       closeSurface: (surfaceId: string, resourceKey?: string) =>
         this.surfaceRegistry.closeSurface(plugin.id, surfaceId, resourceKey),
-      toast: (options: Parameters<AtelierHostSDK['ui']['toast']>[0]) =>
-        bindDisposable(
-          disposables,
-          this.toastStore.show({ ...options, sourcePluginId: plugin.id }),
-        ),
+      toast: (options: Parameters<AtelierHostSDK['ui']['toast']>[0]) => {
+        if (disposables.isDisposed) return () => {};
+        return this.toastStore.show({ ...options, sourcePluginId: plugin.id });
+      },
       components: HOST_UI_COMPONENTS,
     });
 

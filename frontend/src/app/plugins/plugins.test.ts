@@ -27,7 +27,7 @@ import type { InstalledExternalPlugin } from '@shared/plugins';
 import { buildTrustedAssetUrl, TrustedHostPluginLoader } from './host-sdk/trusted-loader';
 import { computeTrustedPluginSyncTargets } from './host-sdk/use-trusted-plugin-sync';
 import { parseUnifiedDiff } from '@components/code/diff-block';
-import { HostToastStore } from '@components/ui/toast';
+import { HostToastStore, MAX_HOST_TOASTS } from '@components/ui/toast-store';
 import { buildSurfaceTabKey, PluginSurfaceRegistry } from './surfaces/surface-store';
 
 test('PluginDisposableStore releases items idempotently even if one disposable throws', () => {
@@ -1462,4 +1462,122 @@ test('M2b: TrustedHostPluginLoader wires frozen ui.components, surfaces, and toa
   assert.equal(registry.getSlotItems('bottom-drawer').length, 0);
   assert.equal(surfaces.getSnapshot().tabs.length, 0);
   assert.equal(toastStore.getSnapshot().length, 0);
+});
+
+test('M2b: HostToastStore clears evicted timers on MAX_HOST_TOASTS overflow and keeps activeDetail open across auto-dismiss', () => {
+  const toastStore = new HostToastStore();
+  for (let i = 0; i < MAX_HOST_TOASTS + 4; i += 1) {
+    toastStore.show({
+      message: `Notice ${i}`,
+      tone: 'info',
+      durationMs: 60_000,
+      sourcePluginId: 'community.ide',
+    });
+  }
+  assert.equal(toastStore.getSnapshot().length, MAX_HOST_TOASTS);
+  assert.equal(toastStore.getActiveTimerCount(), MAX_HOST_TOASTS);
+
+  toastStore.openDetail({
+    message: 'Build failed',
+    detail: 'Stack trace...',
+    sourcePluginId: 'community.other',
+  });
+  toastStore.dismissByPlugin('community.ide');
+  assert.equal(toastStore.getSnapshot().length, 0);
+  assert.equal(toastStore.getActiveTimerCount(), 0);
+  // Detail dialog from another source remains visible even when toast list is empty.
+  assert.equal(toastStore.hasVisibleContent(), true);
+  assert.equal(toastStore.getActiveDetail()?.detail, 'Stack trace...');
+
+  toastStore.dismissByPlugin('community.other');
+  assert.equal(toastStore.getActiveDetail(), null);
+  assert.equal(toastStore.hasVisibleContent(), false);
+  toastStore.clear();
+});
+
+test('M2b: parseUnifiedDiff strips trailing newline and isolates multi-file headers from hunk lines', () => {
+  const multiFileDiff = [
+    'diff --git a/src/a.ts b/src/a.ts',
+    'index 1111111..2222222 100644',
+    '--- a/src/a.ts',
+    '+++ b/src/a.ts',
+    '@@ -1,2 +1,2 @@',
+    '--- separator comment',
+    '+// new comment',
+    ' const keep = 1;',
+    'diff --git a/src/b.ts b/src/b.ts',
+    'index 3333333..4444444 100644',
+    '--- a/src/b.ts',
+    '+++ b/src/b.ts',
+    '@@ -10,1 +10,2 @@',
+    ' const x = 1;',
+    '+const y = 2;',
+    '',
+  ].join('\n');
+
+  const parsed = parseUnifiedDiff(multiFileDiff);
+  assert.equal(parsed.hunks.length, 2);
+  assert.equal(parsed.additions, 2);
+  assert.equal(parsed.deletions, 1);
+  // First hunk keeps the removed `-- separator comment` line and excludes file B headers.
+  assert.equal(parsed.hunks[0]?.lines.length, 3);
+  assert.equal(parsed.hunks[0]?.lines[0]?.kind, 'removed');
+  assert.equal(parsed.hunks[0]?.lines[0]?.text, '-- separator comment');
+  // Second hunk does not include a phantom trailing context line from the final newline.
+  assert.equal(parsed.hunks[1]?.lines.length, 2);
+  assert.equal(parsed.hunks[1]?.lines[1]?.kind, 'added');
+  assert.equal(parsed.hunks[1]?.lines[1]?.text, 'const y = 2;');
+});
+
+test('M2b: PluginSurfaceRegistry closeTab fallback, closeSurface scoping, and superseded registerSurface disposer', () => {
+  const surfaces = new PluginSurfaceRegistry();
+  const disposeOld = surfaces.registerSurface('community.ide', {
+    id: 'preview',
+    title: 'Preview v1',
+    render: () => null,
+  });
+  // Re-registering the same surface supersedes the previous registration.
+  surfaces.registerSurface('community.ide', {
+    id: 'preview',
+    title: 'Preview v2',
+    render: () => null,
+  });
+
+  const key1 = surfaces.openSurface('community.ide', {
+    surfaceId: 'preview',
+    resourceKey: 'a.ts',
+  });
+  const key2 = surfaces.openSurface('community.ide', {
+    surfaceId: 'preview',
+    resourceKey: 'b.ts',
+  });
+  const key3 = surfaces.openSurface('community.ide', {
+    surfaceId: 'preview',
+    resourceKey: 'c.ts',
+  });
+
+  // Disposing the superseded handle must not remove the active registration or its tabs.
+  disposeOld();
+  assert.equal(surfaces.getSnapshot().tabs.length, 3);
+  assert.equal(surfaces.getDefinition('community.ide', 'preview')?.title, 'Preview v2');
+
+  // Closing the active last tab falls back to the adjacent tab (key2).
+  assert.equal(surfaces.getSnapshot().activeTabKey, key3);
+  surfaces.closeTab(key3);
+  assert.equal(surfaces.getSnapshot().activeTabKey, key2);
+
+  // closeSurface with resourceKey closes only that resource tab.
+  surfaces.closeSurface('community.ide', 'preview', 'a.ts');
+  assert.deepEqual(
+    surfaces.getSnapshot().tabs.map((tab) => tab.key),
+    [key2],
+  );
+
+  // Re-open another tab and verify closeSurface without resourceKey closes all matching tabs.
+  surfaces.openSurface('community.ide', { surfaceId: 'preview', resourceKey: 'd.ts' });
+  assert.equal(surfaces.getSnapshot().tabs.length, 2);
+  surfaces.closeSurface('community.ide', 'preview');
+  assert.equal(surfaces.getSnapshot().tabs.length, 0);
+  assert.equal(surfaces.getSnapshot().activeTabKey, null);
+  assert.ok(key1);
 });
