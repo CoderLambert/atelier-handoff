@@ -1,7 +1,7 @@
 /**
  * @file 验证 Git 分支侧栏右键将当前分支合并到目标分支的双语交互与状态反馈。
  * @implementation 在隔离 Chromium 中挂载 GitBranchSidebar，覆盖右键菜单、确认弹窗、禁用条件及成功/冲突/脏工作树提示。
- * @updated 2026-12-16T18:02:00-08:00
+ * @updated 2026-12-17T00:07:00-08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -275,6 +275,7 @@ test(
             ],
             branches: [
               { kind: 'local', name: 'main', oid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', worktreeId: 'wt-main' },
+              { kind: 'local', name: 'feat/x/feat/chat-json', oid: 'cccccccccccccccccccccccccccccccccccccccc' },
               { kind: 'local', name: 'feat/chat-json', oid: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
               { kind: 'remote', name: 'origin/feat/chat-json', oid: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
             ],
@@ -348,11 +349,15 @@ test(
       assert.equal(folderMark, 'feat');
       assert.equal(leafMark, 'chat');
 
-      // 4. Clicking folder during active search does not mutate underlying collapsed state
-      await localFeatFolder.click();
+      // 4. Locked-open folder exposes aria-disabled='true' with default cursor and does not mutate collapsed state
+      assert.equal(await localFeatFolder.getAttribute('aria-disabled'), 'true');
+      const lockedCursor = await localFeatFolder.evaluate((el) => getComputedStyle(el).cursor);
+      assert.equal(lockedCursor, 'default');
+      await localFeatFolder.click({ force: true });
       await searchInput.fill('');
       // Still collapsed because it was collapsed before search started
       await page.locator('button[title="feat/chat-json"]').waitFor({ state: 'hidden' });
+      assert.equal(await localFeatFolder.getAttribute('aria-disabled'), null);
     } finally {
       await browser.close();
     }
