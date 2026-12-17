@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与插件共享的通用 Toast 轻量浮层与详情弹窗视图。
  * @implementation 订阅独立 toast-store.ts 的通知列表与详情状态，支持按需懒加载且在最后一条通知自动消失时保持详情弹窗打开。
- * @updated 2026-12-17T22:45:00+08:00
+ * @updated 2026-12-17T23:02:00+08:00
  */
 import { useSyncExternalStore } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
@@ -61,10 +61,7 @@ export function HostToastViewport({
   return (
     <>
       {toasts.length > 0 ? (
-        <div
-          className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2"
-          aria-live="polite"
-        >
+        <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2">
           {toasts.map((toast) => (
             <div
               key={toast.id}

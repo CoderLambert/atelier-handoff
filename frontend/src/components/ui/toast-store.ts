@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与插件共享的纯状态 Toast 存储（零 React/UI 依赖），支持懒加载浮层订阅。
  * @implementation 维护引用稳定的通知快照与可选详情弹窗状态，限制最大并发条数并在驱逐旧通知时清理定时器，避免内存泄漏与详情弹窗被自动消失打断。
- * @updated 2026-12-17T22:45:00+08:00
+ * @updated 2026-12-17T23:02:00+08:00
  */
 
 export type HostToastTone = 'info' | 'success' | 'warning' | 'error';
@@ -30,6 +30,7 @@ export interface HostToastDetail {
 
 export const EMPTY_TOASTS: readonly HostToastItem[] = Object.freeze([]);
 const DEFAULT_DURATION_MS = 4000;
+const MAX_DURATION_MS = 300_000;
 export const MAX_HOST_TOASTS = 8;
 
 export class HostToastStore {
@@ -92,12 +93,16 @@ export class HostToastStore {
     this.items = Object.freeze([...trimmed, nextItem]);
     this.notify();
 
-    const duration =
+    const rawDuration =
       input.durationMs !== undefined
         ? input.durationMs
         : tone === 'error'
           ? 0
           : DEFAULT_DURATION_MS;
+    const duration =
+      Number.isFinite(rawDuration) && rawDuration > 0
+        ? Math.min(Math.trunc(rawDuration), MAX_DURATION_MS)
+        : 0;
     if (duration > 0) {
       const timer = setTimeout(() => {
         this.dismiss(id);
@@ -118,20 +123,20 @@ export class HostToastStore {
     this.notify();
   }
 
-  dismissByPlugin(pluginId: string): void {
+  dismissByPlugin(pluginId: string, options?: { readonly keepErrors?: boolean }): void {
+    const shouldRemove = (item: HostToastItem) =>
+      item.sourcePluginId === pluginId && !(options?.keepErrors && item.tone === 'error');
     let changed = false;
-    const removedIds = this.items
-      .filter((item) => item.sourcePluginId === pluginId)
-      .map((item) => item.id);
+    const removedIds = this.items.filter(shouldRemove).map((item) => item.id);
     if (removedIds.length > 0) {
       for (const id of removedIds) {
         this.clearTimer(id);
       }
-      const next = this.items.filter((item) => item.sourcePluginId !== pluginId);
+      const next = this.items.filter((item) => !shouldRemove(item));
       this.items = next.length === 0 ? EMPTY_TOASTS : Object.freeze(next);
       changed = true;
     }
-    if (this.activeDetail?.sourcePluginId === pluginId) {
+    if (this.activeDetail?.sourcePluginId === pluginId && !options?.keepErrors) {
       this.activeDetail = null;
       changed = true;
     }

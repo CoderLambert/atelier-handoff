@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件系统、内置模块说明、设置管理、外部插件安装与 Tier 2 受信宿主高危确认的双语词条。
  * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认、受信宿主风险提示与槽位异常降级文案。
- * @updated 2026-12-17T13:25:00+08:00
+ * @updated 2026-12-17T23:03:00+08:00
  */
 export const plugins = {
   settingsTitle: ['工作台插件', 'Workbench plugins'],
@@ -188,9 +188,17 @@ export const plugins = {
   'toast.detailsTitle': ['通知详情', 'Notification details'],
   'code.copy': ['复制', 'Copy'],
   'code.copied': ['已复制', 'Copied'],
+  'code.truncated': [
+    '文件行数过多，已降级为纯文本预览。',
+    'File is too large; showing plain text preview.',
+  ],
   'diff.unified': ['统一视图', 'Unified'],
   'diff.split': ['分栏视图', 'Split'],
   'diff.empty': ['无差异变更。', 'No diff changes.'],
+  'diff.truncated': [
+    '差异行数过多，已降级为原始补丁预览。',
+    'Diff is too large; showing raw patch preview.',
+  ],
   'permission.storage': [
     '读写插件独立存储（按全局/项目隔离）',
     'Read and write isolated plugin storage',

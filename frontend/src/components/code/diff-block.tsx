@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与插件共享的通用代码差异块（DiffBlock）原语组件与 Unified Diff 解析器。
  * @implementation 位于 frontend/src/components/code/ 以遵守 no-app-to-feature-internals 边界，支持 Unified/Split 布局切换、严格 hunk 行数边界解析、行号渲染与超长补丁降级。
- * @updated 2026-12-17T22:45:00+08:00
+ * @updated 2026-12-17T23:02:00+08:00
  */
 import { useMemo, useState } from 'react';
 import { useUiTranslation } from '@/i18n';
@@ -217,10 +217,14 @@ export function DiffBlock({
       </div>
 
       {totalLines > MAX_RENDERED_LINES ? (
-        <pre className="max-h-96 overflow-auto p-3 font-mono text-xs whitespace-pre">
-          {labels?.truncated ? `${labels.truncated}\n\n` : ''}
-          {diff.slice(0, 64_000)}
-        </pre>
+        <div className="flex flex-col">
+          <div className="border-b border-border/60 bg-muted/20 px-3 py-1.5 text-xs text-muted-foreground">
+            {labels?.truncated ?? t('diff.truncated')}
+          </div>
+          <pre className="max-h-96 overflow-auto p-3 font-mono text-xs whitespace-pre">
+            {diff.slice(0, 64_000)}
+          </pre>
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse font-mono text-xs leading-5">
@@ -266,7 +270,7 @@ function DiffHunkRows({
                 {line.kind === 'added' ? '+' : line.kind === 'removed' ? '−' : ' '}
               </td>
               <td className={cn('whitespace-pre px-2 align-top', LINE_TONES[line.kind])}>
-                <code>{line.text}</code>
+                <code>{line.text || ' '}</code>
               </td>
             </tr>
           ))
@@ -304,7 +308,7 @@ function SplitCell({
           LINE_TONES[line.kind],
         )}
       >
-        <code>{line.text}</code>
+        <code>{line.text || ' '}</code>
       </td>
     </>
   );

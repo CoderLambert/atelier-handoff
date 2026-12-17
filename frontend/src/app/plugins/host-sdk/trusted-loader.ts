@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
- * @implementation 构造冻结版 AtelierHostSDK 并委托现有 use-query/plugins 传输层；使用 PluginDisposableStore 与复合幂等 disposer 回收全部 Slot/Command/监听器；区分常规切换项目（仅卸载 UI 贡献点不刷新窗口）与真正需要 V8 模块缓存驱逐的场景（总开关关闭/卸载/摘要变更/显式停用）；流式运行挂起刷新期间冻结新模块加载，并对激活抛错摘要做熔断防无限重试。
- * @updated 2026-12-17T21:50:00+08:00
+ * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
+ * @updated 2026-12-17T23:00:00+08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -19,9 +19,16 @@ import { DiffBlock } from '@components/code/diff-block';
 import { hostToastStore, type HostToastStore } from '@components/ui/toast-store';
 import { PluginDisposableStore } from '../lifecycle';
 import { pluginSurfaceRegistry, type PluginSurfaceRegistry } from '../surfaces/surface-store';
+import {
+  bindDisposable,
+  buildTrustedAssetUrl,
+  DEFAULT_DEACTIVATE_TIMEOUT_MS,
+  isApprovedTrustedHost,
+  runBoundedDeactivate,
+} from './loader-helpers';
 import { trustedPluginRegistry, type TrustedPluginContributionRegistry } from './slot-registry';
 
-const DIGEST_64_HEX = /^[a-f0-9]{64}$/u;
+export { buildTrustedAssetUrl };
 
 export interface TrustedPluginSyncTarget {
   readonly plugin: InstalledExternalPlugin;
@@ -45,54 +52,6 @@ interface ActiveTrustedPluginEntry {
 
 export type TrustedModuleImporter = (url: string) => Promise<AtelierTrustedPluginModule>;
 
-export function buildTrustedAssetUrl(
-  plugin: InstalledExternalPlugin,
-  relativePath: string,
-  projectId?: string | null,
-): string {
-  const versionKey =
-    plugin.source.kind === 'github'
-      ? plugin.source.commitSha
-      : DIGEST_64_HEX.test(plugin.packageDigest)
-        ? `local-${plugin.packageDigest.slice(0, 16)}`
-        : 'local';
-  const segments = relativePath
-    .replace(/^\/+/u, '')
-    .split('/')
-    .filter(Boolean)
-    .map((segment) => encodeURIComponent(segment));
-  const basePath = `/api/plugins/${encodeURIComponent(plugin.id)}/trusted-assets/${encodeURIComponent(versionKey)}/${segments.join('/')}`;
-  const params = new URLSearchParams();
-  if (projectId) params.set('projectId', projectId);
-  if (plugin.packageDigest) params.set('digest', plugin.packageDigest.slice(0, 12));
-  const query = params.toString();
-  return query ? `${basePath}?${query}` : basePath;
-}
-
-function isApprovedTrustedHost(plugin: InstalledExternalPlugin): boolean {
-  return (
-    plugin.trustLevel === 'trusted-host' &&
-    Boolean(plugin.manifest.uiBundle) &&
-    DIGEST_64_HEX.test(plugin.packageDigest) &&
-    plugin.trustedApprovedDigest === plugin.packageDigest
-  );
-}
-
-function bindDisposable(disposables: PluginDisposableStore, unsub: () => void): () => void {
-  let disposed = false;
-  const invokeOnce = () => {
-    if (disposed) return;
-    disposed = true;
-    unsub();
-  };
-  const detach = disposables.add(invokeOnce);
-  return () => {
-    if (disposed) return;
-    detach();
-    invokeOnce();
-  };
-}
-
 const defaultImporter: TrustedModuleImporter = async (url) => {
   const loaded: unknown = await import(/* @vite-ignore */ url);
   return loaded as AtelierTrustedPluginModule;
@@ -103,6 +62,8 @@ const defaultReload = () => {
     window.location.reload();
   }
 };
+
+const NOOP_DISPOSE = () => {};
 
 const HOST_UI_COMPONENTS = Object.freeze({
   DiffBlock,
@@ -115,8 +76,10 @@ export class TrustedHostPluginLoader {
   private readonly toastStore: HostToastStore;
   private readonly importModule: TrustedModuleImporter;
   private readonly onRequestReload: () => void;
+  private readonly deactivateTimeoutMs: number;
   private readonly active = new Map<string, ActiveTrustedPluginEntry>();
   private readonly inflight = new Map<string, Promise<void>>();
+  private readonly unloading = new Map<string, Promise<void>>();
   private readonly loadedRealmDigests = new Map<string, string>();
   private readonly failedDigests = new Map<string, string>();
   private readonly prevEnabledById = new Map<string, boolean>();
@@ -125,6 +88,7 @@ export class TrustedHostPluginLoader {
   private latestDesiredById = new Map<string, InstalledExternalPlugin>();
   private latestAllowTrustedHostPlugins = false;
   private latestIsStreamingRun = false;
+  private syncEpoch = 0;
   private pendingReload = false;
   private reloadTriggered = false;
 
@@ -134,12 +98,14 @@ export class TrustedHostPluginLoader {
     toastStore?: HostToastStore;
     importModule?: TrustedModuleImporter;
     onRequestReload?: () => void;
+    deactivateTimeoutMs?: number;
   }) {
     this.registry = options?.registry ?? trustedPluginRegistry;
     this.surfaceRegistry = options?.surfaceRegistry ?? pluginSurfaceRegistry;
     this.toastStore = options?.toastStore ?? hostToastStore;
     this.importModule = options?.importModule ?? defaultImporter;
     this.onRequestReload = options?.onRequestReload ?? defaultReload;
+    this.deactivateTimeoutMs = options?.deactivateTimeoutMs ?? DEFAULT_DEACTIVATE_TIMEOUT_MS;
   }
 
   getActivePluginIds(): string[] {
@@ -155,6 +121,7 @@ export class TrustedHostPluginLoader {
   }
 
   async sync(input: TrustedPluginSyncInput): Promise<void> {
+    const epoch = ++this.syncEpoch;
     const projectChanged =
       this.prevActiveProjectId !== undefined && this.prevActiveProjectId !== input.activeProjectId;
     this.prevActiveProjectId = input.activeProjectId;
@@ -180,8 +147,6 @@ export class TrustedHostPluginLoader {
     this.latestIsStreamingRun = input.isStreamingRun;
     this.latestDesiredById = desiredById;
 
-    // Evaluate realm eviction and advance prevEnabled* snapshots synchronously before any await
-    // so overlapping sync() calls during an async deactivate() cannot observe torn state.
     let needsRealmEvictionReload = false;
     if (this.loadedRealmDigests.size > 0) {
       if (!this.latestAllowTrustedHostPlugins) {
@@ -225,11 +190,15 @@ export class TrustedHostPluginLoader {
       this.pendingReload = true;
     }
 
+    const unloadTasks: Promise<void>[] = [];
     for (const [pluginId, entry] of [...this.active.entries()]) {
       const desired = desiredById.get(pluginId);
       if (!desired || desired.packageDigest !== entry.digest) {
-        await this.unloadPlugin(pluginId);
+        unloadTasks.push(this.unloadPlugin(pluginId));
       }
+    }
+    if (unloadTasks.length > 0) {
+      await Promise.all(unloadTasks);
     }
 
     if (this.pendingReload) {
@@ -239,7 +208,9 @@ export class TrustedHostPluginLoader {
       return;
     }
 
-    if (!this.latestAllowTrustedHostPlugins || this.reloadTriggered) return;
+    if (epoch !== this.syncEpoch || !this.latestAllowTrustedHostPlugins || this.reloadTriggered) {
+      return;
+    }
 
     const loads: Promise<void>[] = [];
     for (const plugin of this.latestDesiredById.values()) {
@@ -254,12 +225,11 @@ export class TrustedHostPluginLoader {
   }
 
   async disposeAll(): Promise<void> {
+    this.syncEpoch += 1;
     this.latestAllowTrustedHostPlugins = false;
     this.latestDesiredById = new Map();
     this.failedDigests.clear();
-    for (const pluginId of [...this.active.keys()]) {
-      await this.unloadPlugin(pluginId);
-    }
+    await Promise.all([...this.active.keys()].map((pluginId) => this.unloadPlugin(pluginId)));
   }
 
   private scheduleLoad(plugin: InstalledExternalPlugin): Promise<void> {
@@ -319,8 +289,10 @@ export class TrustedHostPluginLoader {
   ): AtelierHostSDK {
     const contextApi = Object.freeze({
       getActiveProjectId: () => this.registry.getActiveProjectId(),
-      onActiveProjectChange: (listener: (projectId: string | null) => void) =>
-        bindDisposable(disposables, this.registry.onActiveProjectChange(listener)),
+      onActiveProjectChange: (listener: (projectId: string | null) => void) => {
+        if (disposables.isDisposed) return NOOP_DISPOSE;
+        return bindDisposable(disposables, this.registry.onActiveProjectChange(listener));
+      },
     });
 
     const storageApi = Object.freeze({
@@ -347,18 +319,31 @@ export class TrustedHostPluginLoader {
     });
 
     const uiApi = Object.freeze({
-      registerSlot: (registration: Parameters<AtelierHostSDK['ui']['registerSlot']>[0]) =>
-        bindDisposable(disposables, this.registry.registerSlot(plugin.id, registration)),
-      registerCommand: (registration: Parameters<AtelierHostSDK['ui']['registerCommand']>[0]) =>
-        bindDisposable(disposables, this.registry.registerCommand(plugin.id, registration)),
-      registerSurface: (registration: Parameters<AtelierHostSDK['ui']['registerSurface']>[0]) =>
-        bindDisposable(disposables, this.surfaceRegistry.registerSurface(plugin.id, registration)),
-      openSurface: (request: Parameters<AtelierHostSDK['ui']['openSurface']>[0]) =>
-        this.surfaceRegistry.openSurface(plugin.id, request),
-      closeSurface: (surfaceId: string, resourceKey?: string) =>
-        this.surfaceRegistry.closeSurface(plugin.id, surfaceId, resourceKey),
+      registerSlot: (registration: Parameters<AtelierHostSDK['ui']['registerSlot']>[0]) => {
+        if (disposables.isDisposed) return NOOP_DISPOSE;
+        return bindDisposable(disposables, this.registry.registerSlot(plugin.id, registration));
+      },
+      registerCommand: (registration: Parameters<AtelierHostSDK['ui']['registerCommand']>[0]) => {
+        if (disposables.isDisposed) return NOOP_DISPOSE;
+        return bindDisposable(disposables, this.registry.registerCommand(plugin.id, registration));
+      },
+      registerSurface: (registration: Parameters<AtelierHostSDK['ui']['registerSurface']>[0]) => {
+        if (disposables.isDisposed) return NOOP_DISPOSE;
+        return bindDisposable(
+          disposables,
+          this.surfaceRegistry.registerSurface(plugin.id, registration),
+        );
+      },
+      openSurface: (request: Parameters<AtelierHostSDK['ui']['openSurface']>[0]) => {
+        if (disposables.isDisposed) return '';
+        return this.surfaceRegistry.openSurface(plugin.id, request);
+      },
+      closeSurface: (surfaceId: string, resourceKey?: string) => {
+        if (disposables.isDisposed) return;
+        this.surfaceRegistry.closeSurface(plugin.id, surfaceId, resourceKey);
+      },
       toast: (options: Parameters<AtelierHostSDK['ui']['toast']>[0]) => {
-        if (disposables.isDisposed) return () => {};
+        if (disposables.isDisposed) return NOOP_DISPOSE;
         return this.toastStore.show({ ...options, sourcePluginId: plugin.id });
       },
       components: HOST_UI_COMPONENTS,
@@ -381,6 +366,12 @@ export class TrustedHostPluginLoader {
   ): Promise<void> {
     const uiBundle = plugin.manifest.uiBundle;
     if (!uiBundle) return;
+
+    const pendingUnload = this.unloading.get(plugin.id);
+    if (pendingUnload) {
+      await pendingUnload;
+      if (!this.isStillDesired(plugin)) return;
+    }
 
     const moduleUrl = buildTrustedAssetUrl(plugin, uiBundle, activeProjectId);
     const disposables = new PluginDisposableStore();
@@ -413,11 +404,7 @@ export class TrustedHostPluginLoader {
         this.registry.unregisterPlugin(plugin.id);
         this.surfaceRegistry.unregisterPlugin(plugin.id);
         this.toastStore.dismissByPlugin(plugin.id);
-        try {
-          await mod.deactivate?.();
-        } catch {
-          /* Isolate plugin deactivate errors during stale activation rollback. */
-        }
+        await runBoundedDeactivate(mod, this.deactivateTimeoutMs);
         if (this.pendingReload) {
           this.requestReloadOrDefer(this.latestIsStreamingRun);
         }
@@ -435,24 +422,30 @@ export class TrustedHostPluginLoader {
       disposables.dispose();
       this.registry.unregisterPlugin(plugin.id);
       this.surfaceRegistry.unregisterPlugin(plugin.id);
-      this.toastStore.dismissByPlugin(plugin.id);
+      this.toastStore.dismissByPlugin(plugin.id, { keepErrors: true });
       console.error(`[atelier-plugin] Failed to activate trusted plugin "${plugin.id}":`, error);
     }
   }
 
-  private async unloadPlugin(pluginId: string): Promise<void> {
+  private unloadPlugin(pluginId: string): Promise<void> {
+    const existingUnload = this.unloading.get(pluginId);
+    if (existingUnload) return existingUnload;
+
     const entry = this.active.get(pluginId);
-    if (!entry) return;
+    if (!entry) return Promise.resolve();
     this.active.delete(pluginId);
     entry.disposables.dispose();
     this.registry.unregisterPlugin(pluginId);
     this.surfaceRegistry.unregisterPlugin(pluginId);
     this.toastStore.dismissByPlugin(pluginId);
-    try {
-      await entry.module.deactivate?.();
-    } catch {
-      /* Isolate plugin deactivate errors during host cleanup. */
-    }
+
+    const task = runBoundedDeactivate(entry.module, this.deactivateTimeoutMs).finally(() => {
+      if (this.unloading.get(pluginId) === task) {
+        this.unloading.delete(pluginId);
+      }
+    });
+    this.unloading.set(pluginId, task);
+    return task;
   }
 }
 

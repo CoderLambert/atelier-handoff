@@ -1,7 +1,7 @@
 /**
  * @file 维护 Tier 2 插件的多标签工作区 Surface 定义与打开状态存储。
- * @implementation 按 { pluginId, surfaceId, resourceKey } 唯一键去重，重复打开同一资源自动聚焦并递增 refreshSeq；插件停用或卸载时确定性关闭全部关联标签页并通知宿主恢复焦点。
- * @updated 2026-12-17T22:45:00+08:00
+ * @implementation 按 { pluginId, surfaceId, resourceKey } 唯一键去重，重复打开同一资源自动聚焦并递增 refreshSeq；限制最大并发打开标签数防 DOM 无界膨胀，并在插件停用或卸载时确定性关闭全部关联标签页并通知宿主恢复焦点。
+ * @updated 2026-12-17T23:00:00+08:00
  */
 import type { OpenPluginSurfaceRequest, PluginSurfaceRegistration } from '@shared/plugins';
 
@@ -28,6 +28,8 @@ const EMPTY_SNAPSHOT: PluginSurfaceSnapshot = Object.freeze({
   tabs: Object.freeze([]),
   activeTabKey: null,
 });
+
+export const MAX_PLUGIN_SURFACE_TABS = 16;
 
 function definitionKey(pluginId: string, surfaceId: string): string {
   return `${pluginId}::${surfaceId}`;
@@ -129,7 +131,13 @@ export class PluginSurfaceRegistry {
       ...(request.params !== undefined ? { params: Object.freeze({ ...request.params }) } : {}),
       refreshSeq: 1,
     });
-    this.tabs = [...this.tabs, created];
+    let baseTabs = this.tabs;
+    if (baseTabs.length >= MAX_PLUGIN_SURFACE_TABS) {
+      const evictIndex = baseTabs.findIndex((tab) => tab.key !== this.activeTabKey);
+      const targetIndex = evictIndex >= 0 ? evictIndex : 0;
+      baseTabs = [...baseTabs.slice(0, targetIndex), ...baseTabs.slice(targetIndex + 1)];
+    }
+    this.tabs = [...baseTabs, created];
     this.activeTabKey = tabKey;
     this.commit(false);
     return tabKey;

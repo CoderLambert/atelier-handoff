@@ -1,7 +1,7 @@
 /**
  * @file 验证前端插件生命周期控制器、单飞互斥锁、三段式左栏派生、启动路由禁用回退与快捷入口过滤。
  * @implementation 覆盖 DisposableStore 幂等释放、availability × lifecycle 正交推导、未安装外部插件路由回退与动作级插件过滤。
- * @updated 2026-12-17T22:10:00+08:00
+ * @updated 2026-12-17T23:03:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -11,6 +11,7 @@ import { putPluginStorageItem } from '@/use-query/plugins/use-put-plugin-storage
 import {
   applyPluginPreferencePatch,
   defaultPluginPreferences,
+  type AtelierHostSDK,
   type PluginPreferences,
 } from '@shared/plugins';
 import { resolveTerminalDisposeScopeFromPluginEvent } from '@/use-query/terminal/runtime-lifecycle';
@@ -28,7 +29,12 @@ import { buildTrustedAssetUrl, TrustedHostPluginLoader } from './host-sdk/truste
 import { computeTrustedPluginSyncTargets } from './host-sdk/use-trusted-plugin-sync';
 import { parseUnifiedDiff } from '@components/code/diff-block';
 import { HostToastStore, MAX_HOST_TOASTS } from '@components/ui/toast-store';
-import { buildSurfaceTabKey, PluginSurfaceRegistry } from './surfaces/surface-store';
+import { shouldRestoreSurfaceFocus } from './surfaces/plugin-surface-tabs';
+import {
+  buildSurfaceTabKey,
+  MAX_PLUGIN_SURFACE_TABS,
+  PluginSurfaceRegistry,
+} from './surfaces/surface-store';
 
 test('PluginDisposableStore releases items idempotently even if one disposable throws', () => {
   const store = new PluginDisposableStore();
@@ -1580,4 +1586,185 @@ test('M2b: PluginSurfaceRegistry closeTab fallback, closeSurface scoping, and su
   assert.equal(surfaces.getSnapshot().tabs.length, 0);
   assert.equal(surfaces.getSnapshot().activeTabKey, null);
   assert.ok(key1);
+});
+
+test('M2b hardening: hung deactivate times out without blocking kill-switch reload, disposed SDK is inert, and error toasts survive activate throw', async () => {
+  const registry = new TrustedPluginContributionRegistry();
+  const surfaces = new PluginSurfaceRegistry();
+  const toastStore = new HostToastStore();
+  const digest = 'd'.repeat(64);
+  let reloadCount = 0;
+  const capturedSdks: AtelierHostSDK[] = [];
+  const lifecycleEvents: string[] = [];
+  let releaseDeactivate!: () => void;
+  let hangForever = false;
+
+  const makePlugin = (id: string): InstalledExternalPlugin => ({
+    id,
+    source: { kind: 'local', path: `/tmp/${id}` },
+    installedAt: '2026-12-17T00:00:00.000Z',
+    updatedAt: '2026-12-17T00:00:00.000Z',
+    trustLevel: 'trusted-host',
+    packageDigest: digest,
+    grantedPermissions: ['workspace-fs:read'],
+    trustedApprovedAt: '2026-12-17T00:00:00.000Z',
+    trustedApprovedDigest: digest,
+    manifest: {
+      id,
+      name: id,
+      version: '1.0.0',
+      description: 'M2b hardening plugin',
+      apiVersion: 1,
+      trustLevel: 'trusted-host',
+      icon: 'puzzle',
+      defaultEnabled: true,
+      permissions: ['workspace-fs:read'],
+      uiEntry: 'ui/index.html',
+      uiBundle: 'dist/client/index.mjs',
+      contributes: {},
+    },
+  });
+
+  const loader = new TrustedHostPluginLoader({
+    registry,
+    surfaceRegistry: surfaces,
+    toastStore,
+    deactivateTimeoutMs: 30,
+    onRequestReload: () => {
+      reloadCount += 1;
+    },
+    importModule: async (url) => {
+      if (url.includes('community.diag-fail')) {
+        return {
+          activate(sdk) {
+            sdk.ui.toast({ message: 'Transient info', tone: 'info', durationMs: 0 });
+            sdk.ui.toast({ message: 'Missing git binary', tone: 'error', durationMs: 0 });
+            throw new Error('Fatal activation failure');
+          },
+        };
+      }
+      return {
+        activate(sdk) {
+          lifecycleEvents.push('activate');
+          capturedSdks.push(sdk);
+          sdk.ui.registerSurface({ id: 'doc', title: 'Doc', render: () => null });
+        },
+        deactivate() {
+          lifecycleEvents.push('deactivate:start');
+          if (hangForever) {
+            return new Promise<void>(() => {});
+          }
+          return new Promise<void>((resolve) => {
+            releaseDeactivate = () => {
+              lifecycleEvents.push('deactivate:end');
+              resolve();
+            };
+          });
+        },
+      };
+    },
+  });
+
+  const mainPlugin = makePlugin('community.hung-test');
+  const failPlugin = makePlugin('community.diag-fail');
+
+  // 1. Activate mainPlugin; failPlugin throws after emitting info + error toasts -> only error toast survives.
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [
+      { plugin: mainPlugin, enabled: true, enabledInAnyScope: true },
+      { plugin: failPlugin, enabled: true, enabledInAnyScope: true },
+    ],
+    activeProjectId: 'proj-a',
+    isStreamingRun: false,
+  });
+
+  assert.equal(toastStore.getSnapshot().length, 1);
+  assert.equal(toastStore.getSnapshot()[0]?.tone, 'error');
+  assert.equal(toastStore.getSnapshot()[0]?.message, 'Missing git binary');
+  const staleSdk = capturedSdks[0];
+  assert.ok(staleSdk);
+
+  // 2. Switch to proj-b (async deactivate starts), then immediately switch back to proj-a:
+  // re-activation must wait for deactivate:end rather than overlapping!
+  const unloadSync = loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [
+      { plugin: mainPlugin, enabled: false, enabledInAnyScope: true },
+      { plugin: failPlugin, enabled: true, enabledInAnyScope: true },
+    ],
+    activeProjectId: 'proj-b',
+    isStreamingRun: false,
+  });
+
+  // Stale SDK from proj-a must now be completely inert!
+  assert.equal(staleSdk.ui.openSurface({ surfaceId: 'doc', resourceKey: 'leak.md' }), '');
+  staleSdk.ui.registerSlot({ id: 'leak-slot', slot: 'status-bar', render: () => null });
+  staleSdk.ui.registerCommand({ id: 'leak-cmd', title: 'Leak', run: () => {} });
+  assert.equal(surfaces.getTabCount(), 0);
+  assert.equal(registry.getSlotItems('status-bar').length, 0);
+  assert.equal(registry.getCommands().length, 0);
+
+  const reloadToProjA = loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [
+      { plugin: mainPlugin, enabled: true, enabledInAnyScope: true },
+      { plugin: failPlugin, enabled: true, enabledInAnyScope: true },
+    ],
+    activeProjectId: 'proj-a',
+    isStreamingRun: false,
+  });
+  assert.deepEqual(lifecycleEvents, ['activate', 'deactivate:start']);
+  releaseDeactivate();
+  await Promise.all([unloadSync, reloadToProjA]);
+  assert.deepEqual(lifecycleEvents, ['activate', 'deactivate:start', 'deactivate:end', 'activate']);
+  assert.equal(reloadCount, 0);
+
+  // 3. Even if deactivate() hangs forever, turning off allowTrustedHostPlugins completes within 30ms and reloads!
+  hangForever = true;
+  await loader.sync({
+    allowTrustedHostPlugins: false,
+    targets: [{ plugin: mainPlugin, enabled: false, enabledInAnyScope: false }],
+    activeProjectId: 'proj-a',
+    isStreamingRun: false,
+  });
+  assert.equal(reloadCount, 1);
+});
+
+test('M2b hardening: shouldRestoreSurfaceFocus ignores body/outside elements, MAX_PLUGIN_SURFACE_TABS caps tabs, and HostToastStore sanitizes Infinity/NaN durationMs', () => {
+  const insideChild = {} as Node;
+  const outsideNode = {} as Node;
+  const fakeContainer = {
+    contains: (node: Node | null) => node === insideChild,
+  };
+  assert.equal(shouldRestoreSurfaceFocus(fakeContainer, insideChild), true);
+  assert.equal(shouldRestoreSurfaceFocus(fakeContainer, outsideNode), false);
+  assert.equal(shouldRestoreSurfaceFocus(fakeContainer, null), false);
+  assert.equal(shouldRestoreSurfaceFocus(null, insideChild), false);
+
+  const surfaces = new PluginSurfaceRegistry();
+  surfaces.registerSurface('community.ide', {
+    id: 'code',
+    title: 'Code',
+    render: () => null,
+  });
+  for (let i = 0; i < MAX_PLUGIN_SURFACE_TABS + 5; i += 1) {
+    surfaces.openSurface('community.ide', {
+      surfaceId: 'code',
+      resourceKey: `file-${i}.ts`,
+    });
+  }
+  assert.equal(surfaces.getTabCount(), MAX_PLUGIN_SURFACE_TABS);
+  assert.equal(
+    surfaces.getSnapshot().activeTabKey,
+    buildSurfaceTabKey('community.ide', 'code', `file-${MAX_PLUGIN_SURFACE_TABS + 4}.ts`),
+  );
+
+  const toastStore = new HostToastStore();
+  toastStore.show({ message: 'Inf duration', durationMs: Number.POSITIVE_INFINITY });
+  toastStore.show({ message: 'NaN duration', durationMs: Number.NaN });
+  toastStore.show({ message: 'Neg duration', durationMs: -100 });
+  assert.equal(toastStore.getActiveTimerCount(), 0);
+  assert.equal(toastStore.getSnapshot().length, 3);
+  toastStore.clear();
 });

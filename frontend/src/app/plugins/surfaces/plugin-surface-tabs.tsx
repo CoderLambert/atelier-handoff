@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Tier 2 插件打开的多标签工作区 Surface 容器。
- * @implementation 订阅 PluginSurfaceRegistry 与活跃项目，符合 WAI-ARIA tablist/tabpanel 关联与键盘 roving tabIndex 导航；为每个 Surface 包裹 PluginErrorBoundary 与 data-plugin-id 容器，并仅在焦点位于容器内时于全部标签关闭后恢复先前焦点或回落至主区域。
- * @updated 2026-12-17T22:45:00+08:00
+ * @implementation 订阅 PluginSurfaceRegistry 与活跃项目，符合 WAI-ARIA tablist/tabpanel 关联与键盘 roving tabIndex 导航；对已打开标签使用 hidden 保活保留局部滚动与状态；仅在焦点真实位于容器内时于全部标签关闭后恢复先前焦点或回落至主区域。
+ * @updated 2026-12-17T23:00:00+08:00
  */
 import {
   type ComponentType,
@@ -26,6 +26,13 @@ import { pluginSurfaceRegistry } from './surface-store';
 export interface PluginSurfaceTabsProps {
   readonly projectId?: string | null;
   readonly className?: string;
+}
+
+export function shouldRestoreSurfaceFocus(
+  container: { contains(node: Node | null): boolean } | null,
+  activeElement: Node | null,
+): boolean {
+  return Boolean(container && activeElement && container.contains(activeElement));
 }
 
 export function PluginSurfaceTabs({ projectId, className }: PluginSurfaceTabsProps) {
@@ -57,15 +64,10 @@ export function PluginSurfaceTabs({ projectId, className }: PluginSurfaceTabsPro
     }
 
     return pluginSurfaceRegistry.onAllTabsClosed(() => {
-      const currentActive = document.activeElement;
-      const focusWasInside =
-        Boolean(
-          containerRef.current &&
-          currentActive instanceof Node &&
-          containerRef.current.contains(currentActive),
-        ) ||
-        currentActive === null ||
-        currentActive === document.body;
+      const focusWasInside = shouldRestoreSurfaceFocus(
+        containerRef.current,
+        document.activeElement,
+      );
       const target = previousFocusRef.current;
       previousFocusRef.current = null;
       if (!focusWasInside) return;
@@ -138,11 +140,6 @@ export function PluginSurfaceTabs({ projectId, className }: PluginSurfaceTabsPro
   );
   const activeTab = snapshot.tabs[activeIndex];
   if (!activeTab) return null;
-  const definition = pluginSurfaceRegistry.getDefinition(activeTab.pluginId, activeTab.surfaceId);
-  const SurfaceComponent = definition?.render as
-    ComponentType<PluginSurfaceRenderProps> | undefined;
-  const panelId = `${idPrefix}-panel`;
-  const activeTabId = `${idPrefix}-tab-${activeIndex}`;
 
   return (
     <section
@@ -163,6 +160,7 @@ export function PluginSurfaceTabs({ projectId, className }: PluginSurfaceTabsPro
           {snapshot.tabs.map((tab, index) => {
             const selected = tab.key === activeTab.key;
             const tabId = `${idPrefix}-tab-${index}`;
+            const panelId = `${idPrefix}-panel-${index}`;
             return (
               <button
                 key={tab.key}
@@ -222,33 +220,41 @@ export function PluginSurfaceTabs({ projectId, className }: PluginSurfaceTabsPro
         </div>
       </div>
 
-      <div
-        id={panelId}
-        role="tabpanel"
-        aria-labelledby={activeTabId}
-        data-plugin-id={activeTab.pluginId}
-        data-plugin-surface={activeTab.surfaceId}
-        className="min-h-0 flex-1 overflow-auto p-3"
-      >
-        {SurfaceComponent ? (
-          <PluginErrorBoundary
-            key={activeTab.key}
-            pluginId={activeTab.pluginId}
-            onDisablePlugin={handleDisablePlugin}
+      {snapshot.tabs.map((tab, index) => {
+        const selected = tab.key === activeTab.key;
+        const tabId = `${idPrefix}-tab-${index}`;
+        const panelId = `${idPrefix}-panel-${index}`;
+        const definition = pluginSurfaceRegistry.getDefinition(tab.pluginId, tab.surfaceId);
+        const SurfaceComponent = definition?.render as
+          ComponentType<PluginSurfaceRenderProps> | undefined;
+        return (
+          <div
+            key={tab.key}
+            id={panelId}
+            role="tabpanel"
+            aria-labelledby={tabId}
+            hidden={!selected}
+            data-plugin-id={tab.pluginId}
+            data-plugin-surface={tab.surfaceId}
+            className={cn('min-h-0 flex-1 overflow-auto p-3', !selected && 'hidden')}
           >
-            <SurfaceComponent
-              pluginId={activeTab.pluginId}
-              surfaceId={activeTab.surfaceId}
-              resourceKey={activeTab.resourceKey}
-              title={activeTab.title}
-              params={activeTab.params}
-              projectId={resolvedProjectId}
-              refreshSeq={activeTab.refreshSeq}
-              close={() => pluginSurfaceRegistry.closeTab(activeTab.key)}
-            />
-          </PluginErrorBoundary>
-        ) : null}
-      </div>
+            {SurfaceComponent ? (
+              <PluginErrorBoundary pluginId={tab.pluginId} onDisablePlugin={handleDisablePlugin}>
+                <SurfaceComponent
+                  pluginId={tab.pluginId}
+                  surfaceId={tab.surfaceId}
+                  resourceKey={tab.resourceKey}
+                  title={tab.title}
+                  params={tab.params}
+                  projectId={resolvedProjectId}
+                  refreshSeq={tab.refreshSeq}
+                  close={() => pluginSurfaceRegistry.closeTab(tab.key)}
+                />
+              </PluginErrorBoundary>
+            ) : null}
+          </div>
+        );
+      })}
     </section>
   );
 }
