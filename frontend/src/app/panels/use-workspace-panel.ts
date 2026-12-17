@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航、表驱动打开路由与焦点。
  * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
- * @updated 2026-12-17T15:10:00+08:00
+ * @updated 2026-12-17T21:40:00+08:00
  */
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
@@ -48,6 +48,7 @@ export function useWorkspacePanel({
   openView,
   autoPreviewPlans = false,
   terminalEnabled = true,
+  isPluginEnabled,
 }: {
   sessionId?: string;
   snapshot?: Snapshot;
@@ -57,7 +58,12 @@ export function useWorkspacePanel({
   openView?: (view: View) => void;
   autoPreviewPlans?: boolean;
   terminalEnabled?: boolean;
+  isPluginEnabled?: (pluginId: string) => boolean;
 }) {
+  const pluginEnabled = useCallback(
+    (pluginId: string) => (isPluginEnabled ? isPluginEnabled(pluginId) : true),
+    [isPluginEnabled],
+  );
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
@@ -125,7 +131,13 @@ export function useWorkspacePanel({
   const planProjectId = snapshot?.session.id === sessionId ? snapshot?.project?.id : undefined;
   const showPlan = useCallback(
     (target: Parameters<OpenPlanPreview>[0], trigger?: HTMLButtonElement) => {
-      if (busyRef.current || target.sessionId !== sessionId || !planProjectId) return false;
+      if (
+        !pluginEnabled('atelier.plan') ||
+        busyRef.current ||
+        target.sessionId !== sessionId ||
+        !planProjectId
+      )
+        return false;
       const instanceId = planPreviewIdentity(target);
       planReturnLayout.current ??= { collapsed: collapsedPanel, expanded: expandedPanel };
       dispatch(actions.setDrawer(undefined));
@@ -147,7 +159,7 @@ export function useWorkspacePanel({
       });
       return true;
     },
-    [collapsedPanel, dispatch, expandedPanel, planProjectId, sessionId],
+    [collapsedPanel, dispatch, expandedPanel, planProjectId, pluginEnabled, sessionId],
   );
 
   const reviewingRun =
@@ -198,7 +210,7 @@ export function useWorkspacePanel({
   }
 
   function openGit(target?: Project, tab?: GitPanelTab) {
-    if (busyRef.current) return;
+    if (!pluginEnabled('atelier.git') || busyRef.current) return;
     clearPlan();
     setCollapsedPanel(undefined);
     setSchedulePanel(undefined);
@@ -217,6 +229,7 @@ export function useWorkspacePanel({
     projects: readonly Project[] = [],
     tab?: GitPanelTab,
   ): Project | undefined {
+    if (!pluginEnabled('atelier.git')) return undefined;
     if (busyRef.current) return gitBoard?.project ?? fallback;
     if (gitBoard && !tab) {
       setCollapsedPanel(undefined);
@@ -249,7 +262,7 @@ export function useWorkspacePanel({
     dispatch(actions.clearPanelIntent({ panelId: 'atelier.git' }));
   }
   function openSchedule(projectId: string, taskId?: string) {
-    if (busyRef.current) return;
+    if (!pluginEnabled('atelier.schedules') || busyRef.current) return;
     clearPlan();
     setCollapsedPanel(undefined);
     if (gitBoard) clearGit();
@@ -299,7 +312,13 @@ export function useWorkspacePanel({
     };
   }
   function openRoute(panel: RoutePanel) {
-    if (!sessionId || busyRef.current) return;
+    const requiredPlugin =
+      panel === 'browser'
+        ? 'atelier.browser'
+        : panel === 'terminal'
+          ? 'atelier.terminal'
+          : 'atelier.side-chat';
+    if (!pluginEnabled(requiredPlugin) || !sessionId || busyRef.current) return;
     clearPlan();
     setCollapsedPanel(undefined);
     dispatch(actions.setDrawer(undefined));
@@ -331,7 +350,7 @@ export function useWorkspacePanel({
     });
   }
   function openSideChatFromMessage(messageId: string) {
-    if (!sessionId || busyRef.current) return;
+    if (!pluginEnabled('atelier.side-chat') || !sessionId || busyRef.current) return;
     setSideChatAnchor({
       parentId: sessionId,
       anchorMessageId: messageId,
@@ -340,7 +359,7 @@ export function useWorkspacePanel({
     openRoute('side-chat');
   }
   function openTerminal(options?: { autoLaunch?: boolean }) {
-    if (busyRef.current) return;
+    if (!pluginEnabled('atelier.terminal') || busyRef.current) return;
     if (
       options?.autoLaunch !== false &&
       route.routePanel !== 'terminal' &&
@@ -444,9 +463,13 @@ export function useWorkspacePanel({
     if (pending.sessionId !== sessionId) return;
     const { target } = pending;
     if (target.kind === 'view') {
+      if (target.view === 'schedules' && !pluginEnabled('atelier.schedules')) return;
       openView?.(target.view);
       return;
     }
+    const panelPluginId =
+      target.panelId === 'atelier.schedule' ? 'atelier.schedules' : target.panelId;
+    if (!pluginEnabled(panelPluginId)) return;
     const forcedProject = pending.projectId
       ? projects.find((item) => item.id === pending.projectId)
       : currentProject;
@@ -495,6 +518,7 @@ export function useWorkspacePanel({
     buildScheduleView,
     planPanel,
     openPlan: showPlan,
+    clearPlan: () => clearPlan(false),
     closePlan: () => clearPlan(true),
     browserTrigger,
     openBrowser: () => openRoute('browser'),

@@ -143,6 +143,7 @@ export default function Workspace() {
     currentProject: project,
     openView: nav.openView,
     terminalEnabled: isPluginEnabled('atelier.terminal'),
+    isPluginEnabled,
     autoPreviewPlans:
       desktop &&
       ready.data?.capabilities.commands === true &&
@@ -689,8 +690,10 @@ export default function Workspace() {
                             )
                           }
                           onOpenAgents={() => nav.openView('agents')}
-                          onShowWorktree={() =>
-                            snapshot.project && openGit(snapshot.project, 'worktrees')
+                          onShowWorktree={
+                            isPluginEnabled('atelier.git') && snapshot.project
+                              ? () => snapshot.project && openGit(snapshot.project, 'worktrees')
+                              : undefined
                           }
                           onRefreshWorktree={async () => {
                             await cache.revalidateSession(snapshot.session.id);
@@ -846,7 +849,7 @@ export default function Workspace() {
           onRetrySession={() => void session.refetch()}
           loading={loading}
           onOpenProjectDraft={nav.openDraft}
-          onOpenGit={openGit}
+          onOpenGit={isPluginEnabled('atelier.git') ? openGit : undefined}
           onOpenSession={nav.openSession}
           {...sessionManagement}
           notice={notice}

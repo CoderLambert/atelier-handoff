@@ -1,7 +1,7 @@
 /**
  * @file 显示会话关联的工作树及其恢复操作。
  * @implementation 暂停不可用目录的发送，用已核对快照在原位置恢复工作树。
- * @updated 2026-12-04T06:00:00-06:00
+ * @updated 2026-12-17T21:40:00+08:00
  */
 import { useRef, useState } from 'react';
 import { ArchiveRestore } from 'lucide-react';
@@ -31,7 +31,7 @@ export function SessionWorktree({
   session: Session;
   projectId: string | null;
   workspace: GitSessionWorkspace;
-  onShowTree: () => void;
+  onShowTree?: () => void;
   onRefresh: () => Promise<void>;
 }) {
   const { t } = useUiTranslation('git');
@@ -80,9 +80,11 @@ export function SessionWorktree({
             {t('restore.title')}
           </Button>
         ) : workspace.state === 'ready' ? (
-          <Button type="button" size="sm" variant="outline" onClick={onShowTree}>
-            {t('worktree.manage')}
-          </Button>
+          onShowTree ? (
+            <Button type="button" size="sm" variant="outline" onClick={onShowTree}>
+              {t('worktree.manage')}
+            </Button>
+          ) : null
         ) : (
           <Button type="button" size="sm" variant="outline" onClick={() => void onRefresh()}>
             {t('board.refresh')}

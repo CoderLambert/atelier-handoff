@@ -1,11 +1,12 @@
 /**
  * @file 装配内置工作台插件的服务端生命周期钩子与跨进程资源回收策略。
- * @implementation 将终端直收与确认守卫、桌面浏览器策略同步与主进程视图销毁集中注册到 PluginLifecycleService，保持 server/app.ts 精简。
- * @updated 2026-12-17T16:10:00+08:00
+ * @implementation 将终端直收与确认守卫、桌面浏览器策略同步与主进程视图销毁、Git 繁忙停用守卫集中注册到 PluginLifecycleService，保持 server/app.ts 精简。
+ * @updated 2026-12-17T21:40:00+08:00
  */
 import { desktopBrowserProjectIdSchema } from '#shared/desktop/browser.js';
 import type { PluginPreferences } from '#shared/plugins/index.js';
 import { disposeDesktopBrowser, syncDesktopBrowserPolicy } from '../infra/desktop/browser.js';
+import type { CommitAnalysisSessions } from '../modules/git/commit-analysis-sessions.js';
 import type { PluginLifecycleService } from '../modules/plugins/index.js';
 import type { TerminalManager } from '../modules/terminal/manager.js';
 
@@ -34,12 +35,14 @@ export function buildDesktopBrowserPluginPolicy(preferences: PluginPreferences):
 export function registerBuiltinPluginLifecycleHooks(deps: {
   pluginLifecycle: PluginLifecycleService;
   terminals: TerminalManager;
+  commitAnalyses?: Pick<CommitAnalysisSessions, 'activeSummary'>;
   disposeBrowser?: typeof disposeDesktopBrowser;
   syncBrowserPolicy?: typeof syncDesktopBrowserPolicy;
 }): { syncDesktopPluginPolicies: () => void } {
   const {
     pluginLifecycle,
     terminals,
+    commitAnalyses,
     disposeBrowser = disposeDesktopBrowser,
     syncBrowserPolicy = syncDesktopBrowserPolicy,
   } = deps;
@@ -88,6 +91,23 @@ export function registerBuiltinPluginLifecycleHooks(deps: {
       await terminals.closeByScope({ projectId, shouldAffectProject });
     },
   });
+
+  if (commitAnalyses) {
+    pluginLifecycle.registerHooks('atelier.git', {
+      checkDisable: ({ projectId, shouldAffectProject }) => {
+        const { activeCount } = commitAnalyses.activeSummary({ projectId, shouldAffectProject });
+        if (activeCount > 0) {
+          return {
+            allowed: false,
+            code: 'PLUGIN_BUSY',
+            message: 'Git 正在执行提交或分析操作，请等待当前操作完成后再停用。',
+            activeCount,
+          };
+        }
+        return { allowed: true };
+      },
+    });
+  }
 
   return { syncDesktopPluginPolicies };
 }

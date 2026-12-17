@@ -1,7 +1,7 @@
 /**
  * @file 保存短期 AI 多提交分析批次并提供实时进度。
  * @implementation 将快照、模型、补充要求和披露策略绑定到分析会话，保存经验证的批次，并按项目、工作树与快照返回进度。
- * @updated 2026-11-27T21:40:00+08:00
+ * @updated 2026-12-17T21:40:00+08:00
  */
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { gatewayToken } from '#server/modules/gateway/index.js';
@@ -312,6 +312,24 @@ export class CommitAnalysisSessions {
       active.expiresAt = this.now() + this.ttlMs;
     }
     return this.output(active);
+  }
+
+  activeSummary(scope?: {
+    projectId?: string;
+    shouldAffectProject?: (projectId: string) => boolean;
+  }): { activeCount: number } {
+    let activeCount = 0;
+    for (const session of this.sessions.values()) {
+      if (!session.running) continue;
+      const pid = session.progressScope.projectId;
+      if (scope?.projectId) {
+        if (pid !== scope.projectId) continue;
+      } else if (scope?.shouldAffectProject && !scope.shouldAffectProject(pid)) {
+        continue;
+      }
+      activeCount += 1;
+    }
+    return { activeCount };
   }
 
   close() {

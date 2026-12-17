@@ -1,7 +1,7 @@
 /**
  * @file 展示工作区路径、连接状态和常用操作。
  * @implementation 消费工作区传入的项目选择、左侧会话抽屉开关、会话导航及快捷操作入口，工作台工具面板入口已统一收口至左侧 ActivityRail。
- * @updated 2026-12-17T12:15:00+08:00
+ * @updated 2026-12-17T21:40:00+08:00
  */
 import { useId, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Ellipsis, FolderOpen, Menu, PanelLeft } from 'lucide-react';
@@ -120,12 +120,17 @@ export function WorkspaceToolbar({
         {sessionContext?.project ? (
           <WorkspaceSessionBranch
             context={sessionContext}
-            disabled={gitBusy || !gitEnabled}
-            onOpen={() => {
-              if (gitEnabled && sessionContext.project) {
-                openGit(sessionContext.project, 'worktrees');
-              }
-            }}
+            disabled={gitBusy}
+            readOnly={!gitEnabled}
+            onOpen={
+              gitEnabled && sessionContext.project
+                ? () => {
+                    if (sessionContext.project) {
+                      openGit(sessionContext.project, 'worktrees');
+                    }
+                  }
+                : undefined
+            }
           />
         ) : null}
         <span className="breadcrumb-slash" aria-hidden="true">

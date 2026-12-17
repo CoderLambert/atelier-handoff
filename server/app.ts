@@ -144,6 +144,7 @@ export async function createApp(options: CreateAppOptions) {
   const { syncDesktopPluginPolicies } = registerBuiltinPluginLifecycleHooks({
     pluginLifecycle,
     terminals,
+    commitAnalyses,
   });
   const { createRun, queue, queueScheduler, readQueue } = createMessageRuntime({
     store,

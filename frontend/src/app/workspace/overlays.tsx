@@ -50,7 +50,7 @@ export interface WorkspaceOverlaysProps {
   onRetrySession: () => void;
   loading: ReactNode;
   onOpenProjectDraft: (id: string) => Promise<void>;
-  onOpenGit: (project: Project) => void;
+  onOpenGit?: (project: Project) => void;
   sessionAction?: SessionActionRequest;
   onOpenSession: (id?: string) => void;
   onCloseSessionAction: () => void;
@@ -149,10 +149,14 @@ export function WorkspaceOverlays({
           onOpenChange={onProjectsOpenChange}
           projects={[...projects]}
           onChoose={onOpenProjectDraft}
-          onGit={(project) => {
-            onOpenGit(project);
-            onProjectsOpenChange(false);
-          }}
+          onGit={
+            onOpenGit
+              ? (project) => {
+                  onOpenGit(project);
+                  onProjectsOpenChange(false);
+                }
+              : undefined
+          }
         />
       ) : null}
       <SessionManagementController

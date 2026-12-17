@@ -268,6 +268,18 @@
   color: var(--ui-foreground);
 }
 
+.topbar .workspace-branch-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  cursor: default;
+}
+
+.topbar .workspace-branch-readonly:hover {
+  color: var(--ui-muted-foreground);
+}
+
 .topbar .workspace-branch-trigger > svg {
   inline-size: 14px;
   block-size: 14px;
