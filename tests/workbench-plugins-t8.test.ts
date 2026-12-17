@@ -1,0 +1,157 @@
+/**
+ * @file 验证 T8 工单与定时任务 MCP 工具的插件门控及按项目覆写继承语义。
+ * @implementation 测试 registerTicketTools 与 registerScheduleTools 在插件禁用时裁剪注册，以及运行中动态停用时返回 403 PLUGIN_DISABLED。
+ * @updated 2026-12-17T21:55:00+08:00
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { AppError } from '#shared/errors.js';
+import { registerTicketTools } from '#server/modules/runs/mcp-tools/ticket-tools.js';
+import { registerScheduleTools } from '#server/modules/runs/mcp-tools/schedule-tools.js';
+import type { RunMcpToolHost, ToolRegistration } from '#server/modules/runs/mcp-tools/types.js';
+
+interface RegisteredTool {
+  name: string;
+  handler: (args: Record<string, unknown>, toolCallId: string) => Promise<unknown>;
+}
+
+function createToolRegistration() {
+  const registered: RegisteredTool[] = [];
+  const registration = {
+    custom: (name: string, _description: string, _shape: unknown, handler: unknown) => {
+      const entry: RegisteredTool = {
+        name,
+        handler: handler as RegisteredTool['handler'],
+      };
+      return entry as unknown as ReturnType<ToolRegistration['custom']>;
+    },
+    mcpTools: {
+      push: (...items: unknown[]) => {
+        for (const item of items) registered.push(item as RegisteredTool);
+        return registered.length;
+      },
+    } as unknown as ToolRegistration['mcpTools'],
+  } as unknown as ToolRegistration;
+  return { registered, registration };
+}
+
+test('registerTicketTools prunes tools when atelier.tickets is disabled and blocks mid-run disable', async () => {
+  let enabled = false;
+  const host = {
+    projectId: 'proj-1',
+    run: { id: 'run-1', sessionId: 'sess-1', prompt: 'hello' },
+    tickets: {
+      isTicketSession: () => false,
+      list: () => [],
+      create: async () => {
+        throw new Error('should not be called');
+      },
+    },
+    verifyCurrent: () => {},
+    isPluginEnabled: (pluginId: string) => (pluginId === 'atelier.tickets' ? enabled : true),
+  } as unknown as RunMcpToolHost;
+
+  // Disabled at registration time -> zero tools registered
+  const disabledReg = createToolRegistration();
+  registerTicketTools(host, disabledReg.registration);
+  assert.equal(disabledReg.registered.length, 0);
+
+  // Enabled at registration time -> both tools registered
+  enabled = true;
+  const enabledReg = createToolRegistration();
+  registerTicketTools(host, enabledReg.registration);
+  assert.deepEqual(
+    enabledReg.registered.map((tool) => tool.name),
+    ['list_tickets', 'create_ticket'],
+  );
+
+  // Mid-run disable -> execution throws 403 PLUGIN_DISABLED
+  enabled = false;
+  for (const tool of enabledReg.registered) {
+    await assert.rejects(
+      () => tool.handler({ title: 'Demo ticket' }, 'call-1'),
+      (error: unknown) =>
+        error instanceof AppError && error.code === 'PLUGIN_DISABLED' && error.status === 403,
+    );
+  }
+});
+
+test('registerScheduleTools prunes tools when atelier.schedules is disabled and blocks mid-run disable before approval', async () => {
+  let enabled = false;
+  let approveCalled = false;
+  const host = {
+    projectId: 'proj-1',
+    native: false,
+    run: { id: 'run-1', sessionId: 'sess-1', prompt: '每天定时检查构建' },
+    schedules: {
+      list: () => [],
+      get: () => ({ id: 't1', projectId: 'proj-1', title: 'Daily', executorKind: 'agent' }),
+      resolve: () => ({ id: 't1', projectId: 'proj-1', title: 'Daily', executorKind: 'script' }),
+      create: () => {
+        throw new Error('should not be called');
+      },
+      update: () => {
+        throw new Error('should not be called');
+      },
+      remove: () => {
+        throw new Error('should not be called');
+      },
+      trigger: async () => {
+        throw new Error('should not be called');
+      },
+      getRun: () => {
+        throw new Error('should not be called');
+      },
+    },
+    approve: async () => {
+      approveCalled = true;
+    },
+    automaticApproval: false,
+    toolSignal: () => new AbortController().signal,
+    verifyCurrent: () => {},
+    isPluginEnabled: (pluginId: string) => (pluginId === 'atelier.schedules' ? enabled : true),
+  } as unknown as RunMcpToolHost;
+
+  // Disabled at registration time -> zero tools registered
+  const disabledReg = createToolRegistration();
+  registerScheduleTools(host, disabledReg.registration);
+  assert.equal(disabledReg.registered.length, 0);
+
+  // Enabled at registration time -> all 6 schedule tools registered
+  enabled = true;
+  const enabledReg = createToolRegistration();
+  registerScheduleTools(host, enabledReg.registration);
+  assert.deepEqual(
+    enabledReg.registered.map((tool) => tool.name),
+    [
+      'list_scheduled_tasks',
+      'create_scheduled_task',
+      'update_scheduled_task',
+      'delete_scheduled_task',
+      'trigger_scheduled_task',
+      'get_scheduled_task_run',
+    ],
+  );
+
+  // Mid-run disable -> all tools throw 403 PLUGIN_DISABLED without triggering manual approval
+  enabled = false;
+  for (const tool of enabledReg.registered) {
+    await assert.rejects(
+      () =>
+        tool.handler(
+          {
+            id: 't1',
+            target: 'daily',
+            runRecordId: 'r1',
+            executorKind: 'script',
+            title: 'Test',
+            prompt: 'echo hi',
+          },
+          'call-1',
+        ),
+      (error: unknown) =>
+        error instanceof AppError && error.code === 'PLUGIN_DISABLED' && error.status === 403,
+    );
+  }
+  assert.equal(approveCalled, false);
+});

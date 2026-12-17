@@ -1,9 +1,10 @@
 /**
  * @file 注册项目工单查询与 Backlog 拆单相关的内置 MCP 工具。
  * @implementation 仅在普通项目会话中暴露 list_tickets 与 create_ticket（禁止工单自身原子会话与定时运行挂载以防递归拆单），且强制 autoStart=false 使所有 AI 拆出的工单默认落入 Backlog 待人工审阅启动。
- * @updated 2026-12-07T08:15:00-06:00
+ * @updated 2026-12-17T21:50:00+08:00
  */
 import { z } from 'zod';
+import { AppError } from '#shared/errors.js';
 import type { Ticket } from '#shared/tickets/types.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
@@ -24,6 +25,7 @@ function summarizeTicket(ticket: Ticket) {
 function shouldRegisterTicketTools(host: RunMcpToolHost): boolean {
   const { tickets, run, projectId } = host;
   if (!tickets || !projectId) return false;
+  if (host.isPluginEnabled && !host.isPluginEnabled('atelier.tickets', projectId)) return false;
   if (run.scheduleMeta) return false;
   if (tickets.isTicketSession(run.sessionId)) return false;
   return true;
@@ -34,6 +36,11 @@ export function registerTicketTools(host: RunMcpToolHost, registration: ToolRegi
   const { tickets, projectId, verifyCurrent } = host;
   if (!tickets || !projectId) return;
   const { custom, mcpTools } = registration;
+  const assertEnabled = () => {
+    if (host.isPluginEnabled && !host.isPluginEnabled('atelier.tickets', projectId)) {
+      throw new AppError('PLUGIN_DISABLED', '项目工单看板插件已停用。', 403);
+    }
+  };
 
   mcpTools.push(
     custom(
@@ -47,6 +54,7 @@ export function registerTicketTools(host: RunMcpToolHost, registration: ToolRegi
       },
       async (args) => {
         verifyCurrent();
+        assertEnabled();
         const items = tickets.list({
           projectId,
           includeCanceled: args.includeCanceled ?? false,
@@ -97,6 +105,7 @@ export function registerTicketTools(host: RunMcpToolHost, registration: ToolRegi
       },
       async (args) => {
         verifyCurrent();
+        assertEnabled();
         const created = await tickets.create({
           projectId,
           title: args.title,

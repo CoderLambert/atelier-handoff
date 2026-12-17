@@ -1,7 +1,7 @@
 /**
  * @file 渲染「设置 → 工作台插件」管理面板。
- * @implementation 分组展示核心/内置模块与已安装外部插件，呈现 availability 环境状态徽章，提供受单飞锁与二次确认弹窗（409 CONFIRMATION_REQUIRED / 活跃自动化任务提示）保护的开关控制。
- * @updated 2026-12-17T12:04:00+08:00
+ * @implementation 分组展示核心/内置模块与已安装外部插件，支持全局默认与按项目（byProject）三态覆写，呈现 availability 环境状态徽章，提供受单飞锁与二次确认弹窗（409 CONFIRMATION_REQUIRED / 活跃自动化任务提示）保护的开关控制。
+ * @updated 2026-12-17T21:55:00+08:00
  */
 import { useMemo, useState } from 'react';
 import { Puzzle } from 'lucide-react';
@@ -16,6 +16,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@components/ui/select';
 import { Switch } from '@components/ui/switch';
 import { translateError, translateUiMessage, useUiTranslation } from '@/i18n';
 import {
@@ -28,11 +35,14 @@ import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 
 interface PendingConfirmDialog {
   readonly pluginId: string;
+  readonly projectId?: string;
+  readonly nextEnabled: boolean | null;
   readonly kind: 'terminal' | 'schedules';
   readonly activeCount: number;
 }
 
 type SectionBucket = 'workspace' | 'tools' | 'manage' | 'contextual' | 'external';
+type ProjectOverrideMode = 'inherit' | 'enabled' | 'disabled';
 
 function classifyBucket(item: ResolvedWorkbenchPlugin): SectionBucket {
   if (item.manifest.tier === 'external') return 'external';
@@ -43,23 +53,46 @@ function classifyBucket(item: ResolvedWorkbenchPlugin): SectionBucket {
   return 'contextual';
 }
 
+function toProjectOverrideMode(override: boolean | undefined): ProjectOverrideMode {
+  if (override === true) return 'enabled';
+  if (override === false) return 'disabled';
+  return 'inherit';
+}
+
 export function PluginSettingsPanel() {
   const { t } = useUiTranslation('plugins');
   const { t: wb } = useUiTranslation('workbench');
   const bootstrap = useBootstrap();
   const schedules = useSchedules();
-  const { plugins, isPluginPending, updatePluginPreference } = useWorkbenchPlugins({
+  const projects = bootstrap.data?.projects ?? [];
+
+  const [selectedScope, setSelectedScope] = useState<'global' | string>('global');
+  const activeProjectId =
+    selectedScope !== 'global' && projects.some((project) => project.id === selectedScope)
+      ? selectedScope
+      : undefined;
+
+  const { plugins, preferences, isPluginPending, updatePluginPreference } = useWorkbenchPlugins({
     bootstrap: bootstrap.data,
+    activeProjectId,
   });
 
   const [errorText, setErrorText] = useState<string>();
   const [confirmDialog, setConfirmDialog] = useState<PendingConfirmDialog>();
   const [confirmSubmitting, setConfirmSubmitting] = useState(false);
 
-  const activeSchedulesCount = useMemo(
-    () => (schedules.data ?? []).filter((task) => task.status === 'active').length,
-    [schedules.data],
-  );
+  const activeSchedulesCount = useMemo(() => {
+    const items = schedules.data ?? [];
+    if (activeProjectId) {
+      return items.filter((task) => task.projectId === activeProjectId && task.status === 'active')
+        .length;
+    }
+    return items.filter(
+      (task) =>
+        task.status === 'active' &&
+        preferences.byProject[task.projectId]?.['atelier.schedules'] !== true,
+    ).length;
+  }, [activeProjectId, preferences.byProject, schedules.data]);
 
   const buckets = useMemo(() => {
     const grouped: Record<SectionBucket, ResolvedWorkbenchPlugin[]> = {
@@ -75,12 +108,21 @@ export function PluginSettingsPanel() {
     return grouped;
   }, [plugins]);
 
-  async function handleToggle(item: ResolvedWorkbenchPlugin, nextEnabled: boolean) {
+  async function applyPreferenceChange(
+    item: ResolvedWorkbenchPlugin,
+    nextEnabled: boolean | null,
+    projectId?: string,
+  ) {
     setErrorText(undefined);
 
-    if (!nextEnabled && item.manifest.id === 'atelier.schedules' && activeSchedulesCount > 0) {
+    const willDisable =
+      item.enabled && (nextEnabled === false || (nextEnabled === null && !item.globalEnabled));
+
+    if (willDisable && item.manifest.id === 'atelier.schedules' && activeSchedulesCount > 0) {
       setConfirmDialog({
         pluginId: item.manifest.id,
+        projectId,
+        nextEnabled,
         kind: 'schedules',
         activeCount: activeSchedulesCount,
       });
@@ -90,6 +132,7 @@ export function PluginSettingsPanel() {
     try {
       await updatePluginPreference({
         pluginId: item.manifest.id,
+        ...(projectId ? { projectId } : {}),
         enabled: nextEnabled,
       });
     } catch (error) {
@@ -99,6 +142,8 @@ export function PluginSettingsPanel() {
         const countMatch = detailCount === undefined ? /(\d+)/u.exec(error.message) : undefined;
         setConfirmDialog({
           pluginId: item.manifest.id,
+          projectId,
+          nextEnabled,
           kind: item.manifest.id === 'atelier.schedules' ? 'schedules' : 'terminal',
           activeCount: detailCount ?? (countMatch?.[1] ? Number(countMatch[1]) : 1),
         });
@@ -119,12 +164,17 @@ export function PluginSettingsPanel() {
     try {
       await updatePluginPreference({
         pluginId: confirmDialog.pluginId,
-        enabled: false,
+        ...(confirmDialog.projectId ? { projectId: confirmDialog.projectId } : {}),
+        enabled: confirmDialog.nextEnabled,
         confirm: true,
       });
       setConfirmDialog(undefined);
     } catch (error) {
-      setErrorText(translateError(error, t('error.toggleFailed')));
+      if (error instanceof ApiError && error.code === 'PLUGIN_BUSY') {
+        setErrorText(t('error.gitBusy'));
+      } else {
+        setErrorText(translateError(error, t('error.toggleFailed')));
+      }
     } finally {
       setConfirmSubmitting(false);
     }
@@ -149,6 +199,8 @@ export function PluginSettingsPanel() {
             ? t('availability.ptyUnavailable')
             : t('availability.desktopRequired')
           : undefined;
+
+    const projectMode = toProjectOverrideMode(item.projectOverride);
 
     return (
       <div
@@ -178,16 +230,44 @@ export function PluginSettingsPanel() {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2 pt-0.5">
-          <Switch
-            checked={item.enabled}
-            disabled={!manifest.toggleable || pending}
-            aria-label={
-              manifest.toggleable
-                ? t(item.enabled ? 'action.disable' : 'action.enable', { name: title })
-                : `${title} · ${t('status.coreLocked')}`
-            }
-            onCheckedChange={(checked) => void handleToggle(item, checked)}
-          />
+          {activeProjectId && manifest.toggleable ? (
+            <Select
+              value={projectMode}
+              disabled={pending}
+              onValueChange={(value) => {
+                const nextEnabled = value === 'inherit' ? null : value === 'enabled';
+                void applyPreferenceChange(item, nextEnabled, activeProjectId);
+              }}
+            >
+              <SelectTrigger
+                data-plugin-project-select={manifest.id}
+                aria-label={`${title} · ${t('scope.label')}`}
+                className="h-8 w-44 text-xs"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="inherit">
+                  {t('scope.projectInherit', {
+                    state: t(item.globalEnabled ? 'status.enabled' : 'status.disabled'),
+                  })}
+                </SelectItem>
+                <SelectItem value="enabled">{t('scope.projectEnabled')}</SelectItem>
+                <SelectItem value="disabled">{t('scope.projectDisabled')}</SelectItem>
+              </SelectContent>
+            </Select>
+          ) : (
+            <Switch
+              checked={item.enabled}
+              disabled={!manifest.toggleable || pending}
+              aria-label={
+                manifest.toggleable
+                  ? t(item.enabled ? 'action.disable' : 'action.enable', { name: title })
+                  : `${title} · ${t('status.coreLocked')}`
+              }
+              onCheckedChange={(checked) => void applyPreferenceChange(item, checked)}
+            />
+          )}
         </div>
       </div>
     );
@@ -205,9 +285,39 @@ export function PluginSettingsPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="settings-section-intro">
-        <h2 id="settings-plugins-heading">{t('settings.heading')}</h2>
-        <p>{t('settings.description')}</p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="settings-section-intro min-w-0 flex-1">
+          <h2 id="settings-plugins-heading">{t('settings.heading')}</h2>
+          <p>{t('settings.description')}</p>
+        </div>
+        {projects.length > 0 ? (
+          <div className="flex shrink-0 items-center gap-2 pt-1">
+            <span className="text-muted-foreground text-xs">{t('scope.label')}</span>
+            <Select
+              value={activeProjectId ?? 'global'}
+              onValueChange={(value) => {
+                setErrorText(undefined);
+                setSelectedScope(value);
+              }}
+            >
+              <SelectTrigger
+                data-plugin-scope-select="true"
+                aria-label={t('scope.label')}
+                className="h-8 w-52 text-xs"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="global">{t('scope.global')}</SelectItem>
+                {projects.map((project) => (
+                  <SelectItem key={project.id} value={project.id}>
+                    {project.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
       </div>
 
       {errorText ? (

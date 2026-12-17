@@ -1,7 +1,7 @@
 /**
  * @file 注册定时任务管理与跨会话触发相关的内置 MCP 工具。
  * @implementation 本机模式下仅在项目已有定时任务、本轮为定时运行或提示包含调度意图时按需挂载，避免普通代码会话承担 ~12 KB 工具 schema 开销；创建或修改脚本正文及高权限写任务时强制走人工审批并传递链路深度防环。
- * @updated 2026-12-15T00:55:00-08:00
+ * @updated 2026-12-17T21:50:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -32,6 +32,7 @@ const SCHEDULE_INTENT_PATTERN =
 function shouldRegisterScheduleTools(host: RunMcpToolHost): boolean {
   const { schedules, run, projectId, native } = host;
   if (!schedules || !projectId) return false;
+  if (host.isPluginEnabled && !host.isPluginEnabled('atelier.schedules', projectId)) return false;
   if (!native || run.scheduleMeta) return true;
   if (SCHEDULE_INTENT_PATTERN.test(run.prompt)) return true;
   return schedules.list({ projectId }).length > 0;
@@ -44,6 +45,11 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
     typeof automaticApproval === 'function' ? automaticApproval() : automaticApproval;
   if (!schedules || !projectId) return;
   const { custom, mcpTools } = registration;
+  const assertEnabled = () => {
+    if (host.isPluginEnabled && !host.isPluginEnabled('atelier.schedules', projectId)) {
+      throw new AppError('PLUGIN_DISABLED', '自动化定时任务插件已停用。', 403);
+    }
+  };
 
   mcpTools.push(
     custom(
@@ -64,6 +70,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
       },
       async (args) => {
         verifyCurrent();
+        assertEnabled();
         return {
           items: schedules.list({
             projectId,
@@ -103,6 +110,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
         reason: z.string().trim().min(1).max(500).optional(),
       },
       async (args, toolCallId) => {
+        assertEnabled();
         const isScript = args.executorKind === 'script';
         const targetSessionId =
           !isScript && args.targetMode === 'session'
@@ -132,6 +140,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
           );
         }
         verifyCurrent();
+        assertEnabled();
         const task = schedules.create(
           {
             projectId,
@@ -196,6 +205,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
         reason: z.string().trim().min(1).max(500).optional(),
       },
       async (args, toolCallId) => {
+        assertEnabled();
         const current = schedules.get(args.id);
         if (current.projectId !== projectId) {
           throw new AppError('NOT_FOUND', '当前项目不存在该定时任务。', 404);
@@ -241,6 +251,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
           );
         }
         verifyCurrent();
+        assertEnabled();
         const { id, reason: _reason, ...patch } = args;
         const task = schedules.update(id, patch);
         return { task };
@@ -253,11 +264,12 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
         id: z.string().min(1).describe('Task ID (UUID) returned by list_scheduled_tasks.'),
       },
       async (args) => {
+        verifyCurrent();
+        assertEnabled();
         const current = schedules.get(args.id);
         if (current.projectId !== projectId) {
           throw new AppError('NOT_FOUND', '当前项目不存在该定时任务。', 404);
         }
-        verifyCurrent();
         schedules.remove(args.id);
         return { deleted: true, id: args.id };
       },
@@ -301,6 +313,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
           ),
       },
       async (args, toolCallId) => {
+        assertEnabled();
         const targetTask = schedules.resolve(args.target, projectId);
         const automatic = isAutomaticApproval();
         const requiresManual =
@@ -320,6 +333,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
           );
         }
         verifyCurrent();
+        assertEnabled();
         const currentMeta = run.scheduleMeta;
         const visitedTaskIds = Array.from(
           new Set([
@@ -365,6 +379,7 @@ export function registerScheduleTools(host: RunMcpToolHost, registration: ToolRe
       },
       async (args) => {
         verifyCurrent();
+        assertEnabled();
         const record = schedules.getRun(args.runRecordId);
         const task = schedules.get(record.taskId);
         if (task.projectId !== projectId) {

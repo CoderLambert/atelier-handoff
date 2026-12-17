@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件系统、内置模块说明、设置管理与外部插件安装的双语词条。
  * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认与 GitHub 安装文案。
- * @updated 2026-12-17T11:20:00+08:00
+ * @updated 2026-12-17T21:50:00+08:00
  */
 export const plugins = {
   settingsTitle: ['工作台插件', 'Workbench plugins'],
@@ -42,6 +42,7 @@ export const plugins = {
   'status.coreLocked': ['核心模块常驻启用', 'Core module is always enabled'],
   'action.enable': ['启用 {{name}}', 'Enable {{name}}'],
   'action.disable': ['停用 {{name}}', 'Disable {{name}}'],
+  'scope.label': ['配置范围', 'Scope'],
   'scope.global': ['全局默认', 'Global default'],
   'scope.projectInherit': ['跟随全局（{{state}}）', 'Inherit global ({{state}})'],
   'scope.projectEnabled': ['仅本项目启用', 'Enabled for this project'],

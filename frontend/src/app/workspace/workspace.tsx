@@ -145,6 +145,7 @@ export default function Workspace() {
     terminalEnabled: isPluginEnabled('atelier.terminal'),
     isPluginEnabled,
     autoPreviewPlans:
+      isPluginEnabled('atelier.plan') &&
       desktop &&
       ready.data?.capabilities.commands === true &&
       view === 'chat' &&
@@ -194,6 +195,10 @@ export default function Workspace() {
     }
     if (schedulePanel && !isPluginEnabled('atelier.schedules')) {
       panel.clearSchedule();
+      mainRef.current?.focus({ preventScroll: true });
+    }
+    if (panel.planPanel && !isPluginEnabled('atelier.plan')) {
+      panel.clearPlan();
       mainRef.current?.focus({ preventScroll: true });
     }
   }, [
@@ -644,7 +649,7 @@ export default function Workspace() {
                       />
                     </div>
                   ) : null}
-                  {view === 'schedules' && (
+                  {view === 'schedules' && isPluginEnabled('atelier.schedules') && (
                     <div className="react-collections">
                       <SchedulesPage
                         projects={ready.data?.projects ?? []}
@@ -732,7 +737,11 @@ export default function Workspace() {
                               snapshot={snapshot}
                               defaultModel={ready.data?.config.model ?? ''}
                               nativeExecution={nativeExecution}
-                              planCapability={desktop && ready.data?.capabilities.commands === true}
+                              planCapability={
+                                isPluginEnabled('atelier.plan') &&
+                                desktop &&
+                                ready.data?.capabilities.commands === true
+                              }
                               onOpenLink={desktop ? handleOpenDesktopLink : undefined}
                               focusMessageId={messageId}
                               onSent={cache.revalidateSession}
@@ -755,10 +764,17 @@ export default function Workspace() {
                                   ? panel.openSideChatFromMessage
                                   : undefined
                               }
-                              onOpenPlan={!gitBusy ? panel.openPlan : undefined}
+                              onOpenPlan={
+                                isPluginEnabled('atelier.plan') && !gitBusy
+                                  ? panel.openPlan
+                                  : undefined
+                              }
                               onTrace={nav.openTrace}
-                              onOpenSchedule={(taskId) =>
-                                snapshot.project && openSchedule(snapshot.project.id, taskId)
+                              onOpenSchedule={
+                                isPluginEnabled('atelier.schedules')
+                                  ? (taskId) =>
+                                      snapshot.project && openSchedule(snapshot.project.id, taskId)
+                                  : undefined
                               }
                               onOpenSession={nav.openSession}
                               onOpenVoiceSettings={() => nav.openSettingsSection('voice')}
