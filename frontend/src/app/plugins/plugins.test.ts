@@ -21,6 +21,9 @@ import { PluginDisposableStore, PluginLifecycleController } from './lifecycle';
 import { deriveRailPluginGroups, resolveWorkbenchPlugins } from './registry';
 import { resolveWorkspaceActiveProjectId } from '../workspace/use-plugin-fallback-guard';
 import { createPluginBridgeSession, resolveExternalPluginAssetUrl } from './external/bridge-host';
+import { installAtelierPluginReactRuntime } from './host-sdk/runtime-bridge';
+import { TrustedPluginContributionRegistry } from './host-sdk/slot-registry';
+import { buildTrustedAssetUrl, TrustedHostPluginLoader } from './host-sdk/trusted-loader';
 
 test('PluginDisposableStore releases items idempotently even if one disposable throws', () => {
   const store = new PluginDisposableStore();
@@ -582,4 +585,326 @@ test('deriveRailPluginGroups mounts external panel plugins in tools group and hi
     disabledGroups.tools.some((item) => item.pluginId === 'community.todo-kanban'),
     false,
   );
+});
+
+test('M2a: installAtelierPluginReactRuntime mounts frozen non-configurable bridge idempotently', () => {
+  const fakeGlobal: Record<string, unknown> = {};
+  const first = installAtelierPluginReactRuntime(fakeGlobal);
+  const second = installAtelierPluginReactRuntime(fakeGlobal);
+  assert.strictEqual(first, second);
+  assert.equal(Object.isFrozen(first), true);
+  const desc = Object.getOwnPropertyDescriptor(fakeGlobal, '__ATELIER_PLUGIN_RUNTIME__');
+  assert.ok(desc);
+  assert.equal(desc.writable, false);
+  assert.equal(desc.configurable, false);
+});
+
+test('M2a: buildTrustedAssetUrl encodes local/semver versionKey, projectId, and digest cache key', () => {
+  const digest = 'c'.repeat(64);
+  const basePlugin = {
+    id: 'community.ide-explorer',
+    manifest: {
+      id: 'community.ide-explorer',
+      name: 'IDE Explorer',
+      description: 'Test trusted plugin',
+      version: '1.2.3',
+      apiVersion: 1 as const,
+      trustLevel: 'trusted-host' as const,
+      icon: 'puzzle' as const,
+      defaultEnabled: true,
+      permissions: ['workspace-fs:read' as const],
+      uiEntry: 'ui/index.html',
+      uiBundle: 'dist/client/index.mjs',
+      contributes: {},
+    },
+    source: { kind: 'local' as const, path: '/tmp/ide-explorer' },
+    packageDigest: digest,
+    grantedPermissions: ['workspace-fs:read' as const],
+    trustLevel: 'trusted-host' as const,
+    trustedApprovedAt: '2026-12-17T00:00:00Z',
+    trustedApprovedDigest: digest,
+    installedAt: '2026-12-17T00:00:00Z',
+    updatedAt: '2026-12-17T00:00:00Z',
+    assetBaseUrl: '/plugin-assets/community.ide-explorer/local',
+    hasServerEntry: false,
+  };
+
+  const localUrl = buildTrustedAssetUrl(basePlugin, 'dist/client/index.mjs', 'proj-1');
+  assert.equal(
+    localUrl,
+    `/api/plugins/community.ide-explorer/trusted-assets/local/dist/client/index.mjs?projectId=proj-1&digest=${digest.slice(0, 12)}`,
+  );
+
+  const githubUrl = buildTrustedAssetUrl(
+    {
+      ...basePlugin,
+      source: {
+        kind: 'github' as const,
+        owner: 'acme',
+        repo: 'ide-explorer',
+        ref: 'main',
+        subdir: '',
+        commitSha: 'd'.repeat(40),
+      },
+    },
+    '/dist/client/index.mjs',
+    null,
+  );
+  assert.equal(
+    githubUrl,
+    `/api/plugins/community.ide-explorer/trusted-assets/${'d'.repeat(40)}/dist/client/index.mjs?digest=${digest.slice(0, 12)}`,
+  );
+});
+
+test('M2a: TrustedHostPluginLoader activates frozen SDK, disposes on disable, and defers reload during streaming run', async () => {
+  const digest = 'e'.repeat(64);
+  const registry = new TrustedPluginContributionRegistry();
+  let reloadCount = 0;
+  let deactivated = false;
+  let receivedFrozenSdk = false;
+
+  const loader = new TrustedHostPluginLoader({
+    registry,
+    onRequestReload: () => {
+      reloadCount += 1;
+    },
+    importModule: async () => ({
+      activate(sdk) {
+        receivedFrozenSdk =
+          Object.isFrozen(sdk) &&
+          Object.isFrozen(sdk.ui) &&
+          Object.isFrozen(sdk.storage) &&
+          Object.isFrozen(sdk.worker);
+        sdk.ui.registerSlot({
+          id: 'status-pill',
+          slot: 'status-bar',
+          render: () => null,
+        });
+        return () => {
+          deactivated = true;
+        };
+      },
+    }),
+  });
+
+  const plugin = {
+    id: 'community.ide-explorer',
+    manifest: {
+      id: 'community.ide-explorer',
+      name: 'IDE Explorer',
+      description: 'Test trusted plugin',
+      version: '1.0.0',
+      apiVersion: 1 as const,
+      trustLevel: 'trusted-host' as const,
+      icon: 'puzzle' as const,
+      defaultEnabled: true,
+      permissions: ['workspace-fs:read' as const],
+      uiEntry: 'ui/index.html',
+      uiBundle: 'dist/client/index.mjs',
+      contributes: {},
+    },
+    source: { kind: 'local' as const, path: '/tmp/ide-explorer' },
+    packageDigest: digest,
+    grantedPermissions: ['workspace-fs:read' as const],
+    trustLevel: 'trusted-host' as const,
+    trustedApprovedAt: '2026-12-17T00:00:00Z',
+    trustedApprovedDigest: digest,
+    installedAt: '2026-12-17T00:00:00Z',
+    updatedAt: '2026-12-17T00:00:00Z',
+    assetBaseUrl: '/plugin-assets/community.ide-explorer/local',
+    hasServerEntry: false,
+  };
+
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [{ plugin, enabled: true }],
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+  });
+
+  assert.equal(receivedFrozenSdk, true);
+  assert.equal(registry.getSlotItems('status-bar').length, 1);
+  assert.deepEqual(loader.getActivePluginIds(), ['community.ide-explorer']);
+  assert.equal(reloadCount, 0);
+
+  // Turning off global trust switch during an active streaming run disposes immediately but defers reload.
+  await loader.sync({
+    allowTrustedHostPlugins: false,
+    targets: [{ plugin, enabled: false }],
+    activeProjectId: 'proj-1',
+    isStreamingRun: true,
+  });
+
+  assert.equal(deactivated, true);
+  assert.equal(registry.getSlotItems('status-bar').length, 0);
+  assert.equal(loader.hasPendingReload(), true);
+  assert.equal(reloadCount, 0);
+
+  // Once streaming finishes, soft reload executes exactly once.
+  await loader.sync({
+    allowTrustedHostPlugins: false,
+    targets: [{ plugin, enabled: false }],
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+  });
+  assert.equal(loader.hasPendingReload(), false);
+  assert.equal(reloadCount, 1);
+});
+
+test('M2a regression: SDK disposers unregister slots, commands, and project listeners immediately before unload', async () => {
+  const digest = 'f'.repeat(64);
+  const registry = new TrustedPluginContributionRegistry();
+  const seenProjects: (string | null)[] = [];
+  let disposeSlot!: () => void;
+  let disposeCommand!: () => void;
+  let disposeProjectListener!: () => void;
+
+  const loader = new TrustedHostPluginLoader({
+    registry,
+    onRequestReload: () => {},
+    importModule: async () => ({
+      activate(sdk) {
+        disposeSlot = sdk.ui.registerSlot({
+          id: 'manual-slot',
+          slot: 'composer-toolbar',
+          render: () => null,
+        });
+        disposeCommand = sdk.ui.registerCommand({
+          id: 'manual-cmd',
+          title: 'Manual Cmd',
+          run: () => {},
+        });
+        disposeProjectListener = sdk.context.onActiveProjectChange((projectId) => {
+          seenProjects.push(projectId);
+        });
+      },
+    }),
+  });
+
+  const plugin = {
+    id: 'community.manual-dispose',
+    manifest: {
+      id: 'community.manual-dispose',
+      name: 'Manual Dispose',
+      description: 'Tests manual SDK disposers',
+      version: '1.0.0',
+      apiVersion: 1 as const,
+      trustLevel: 'trusted-host' as const,
+      icon: 'puzzle' as const,
+      defaultEnabled: true,
+      permissions: ['workspace-fs:read' as const],
+      uiEntry: 'ui/index.html',
+      uiBundle: 'dist/client/index.mjs',
+      contributes: {},
+    },
+    source: { kind: 'local' as const, path: '/tmp/manual-dispose' },
+    packageDigest: digest,
+    grantedPermissions: ['workspace-fs:read' as const],
+    trustLevel: 'trusted-host' as const,
+    trustedApprovedAt: '2026-12-17T00:00:00Z',
+    trustedApprovedDigest: digest,
+    installedAt: '2026-12-17T00:00:00Z',
+    updatedAt: '2026-12-17T00:00:00Z',
+    assetBaseUrl: '/plugin-assets/community.manual-dispose/local',
+    hasServerEntry: false,
+  };
+
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [{ plugin, enabled: true }],
+    activeProjectId: 'proj-a',
+    isStreamingRun: false,
+  });
+
+  assert.equal(registry.getSlotItems('composer-toolbar').length, 1);
+  assert.equal(registry.getCommands().length, 1);
+  registry.setActiveProjectId('proj-b');
+  assert.deepEqual(seenProjects, ['proj-b']);
+
+  // Calling returned disposers must immediately unregister and stop future callbacks.
+  disposeSlot();
+  disposeCommand();
+  disposeProjectListener();
+  // Calling again must be idempotent.
+  disposeSlot();
+  disposeCommand();
+  disposeProjectListener();
+
+  assert.equal(registry.getSlotItems('composer-toolbar').length, 0);
+  assert.equal(registry.getCommands().length, 0);
+  registry.setActiveProjectId('proj-c');
+  assert.deepEqual(seenProjects, ['proj-b']);
+});
+
+test('M2a regression: in-flight loadPlugin aborts activation and requests reload if kill-switch fires mid-import', async () => {
+  const digest = '9'.repeat(64);
+  const registry = new TrustedPluginContributionRegistry();
+  let reloadCount = 0;
+  let activateCalled = false;
+  let resolveImport!: (mod: { activate: () => void }) => void;
+
+  const loader = new TrustedHostPluginLoader({
+    registry,
+    onRequestReload: () => {
+      reloadCount += 1;
+    },
+    importModule: () =>
+      new Promise((resolve) => {
+        resolveImport = resolve;
+      }),
+  });
+
+  const plugin = {
+    id: 'community.race-plugin',
+    manifest: {
+      id: 'community.race-plugin',
+      name: 'Race Plugin',
+      description: 'Tests in-flight import race',
+      version: '1.0.0',
+      apiVersion: 1 as const,
+      trustLevel: 'trusted-host' as const,
+      icon: 'puzzle' as const,
+      defaultEnabled: true,
+      permissions: ['workspace-fs:read' as const],
+      uiEntry: 'ui/index.html',
+      uiBundle: 'dist/client/index.mjs',
+      contributes: {},
+    },
+    source: { kind: 'local' as const, path: '/tmp/race-plugin' },
+    packageDigest: digest,
+    grantedPermissions: ['workspace-fs:read' as const],
+    trustLevel: 'trusted-host' as const,
+    trustedApprovedAt: '2026-12-17T00:00:00Z',
+    trustedApprovedDigest: digest,
+    installedAt: '2026-12-17T00:00:00Z',
+    updatedAt: '2026-12-17T00:00:00Z',
+    assetBaseUrl: '/plugin-assets/community.race-plugin/local',
+    hasServerEntry: false,
+  };
+
+  const firstSync = loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [{ plugin, enabled: true }],
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+  });
+
+  // Kill-switch fires while importModule is still pending.
+  await loader.sync({
+    allowTrustedHostPlugins: false,
+    targets: [{ plugin, enabled: false }],
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+  });
+
+  resolveImport({
+    activate() {
+      activateCalled = true;
+    },
+  });
+  await firstSync;
+
+  assert.equal(activateCalled, false);
+  assert.deepEqual(loader.getActivePluginIds(), []);
+  assert.equal(reloadCount, 1);
 });

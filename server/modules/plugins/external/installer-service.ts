@@ -108,13 +108,7 @@ export function createExternalPluginInstallerService(
       trustLevel === 'trusted-host' &&
       hasValidApprovedDigest &&
       addedPermissions.length === 0;
-    const requiresTrustedHostApproval =
-      trustLevel === 'trusted-host' &&
-      (!existing ||
-        trustEscalation ||
-        !existing.trustedApprovedDigest ||
-        (!isLocalDevSameTrust && existing.trustedApprovedDigest !== input.packageDigest) ||
-        addedPermissions.length > 0);
+    const requiresTrustedHostApproval = trustLevel === 'trusted-host' && !isLocalDevSameTrust;
 
     return {
       manifest: input.manifest,

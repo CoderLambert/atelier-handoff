@@ -1,7 +1,7 @@
 /**
- * @file 定义工作台插件系统、内置模块说明、设置管理与外部插件安装的双语词条。
- * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认与 GitHub 安装文案。
- * @updated 2026-12-17T23:55:00+08:00
+ * @file 定义工作台插件系统、内置模块说明、设置管理、外部插件安装与 Tier 2 受信宿主高危确认的双语词条。
+ * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认、受信宿主风险提示与槽位异常降级文案。
+ * @updated 2026-12-17T13:25:00+08:00
  */
 export const plugins = {
   settingsTitle: ['工作台插件', 'Workbench plugins'],
@@ -71,6 +71,50 @@ export const plugins = {
     '「{{name}}」插件已停用，可在「设置 → 工作台插件」中重新开启。',
     'The “{{name}}” plugin is disabled. Re-enable it in Settings → Workbench plugins.',
   ],
+  'slot.renderError': [
+    '插件「{{pluginId}}」渲染异常，已自动隔离。',
+    'Plugin “{{pluginId}}” crashed while rendering and was isolated.',
+  ],
+  'slot.disablePlugin': ['停用插件', 'Disable plugin'],
+  'trusted.policyTitle': [
+    '允许受信宿主扩展（Tier 2 · Trusted Host）',
+    'Allow Trusted Host extensions (Tier 2)',
+  ],
+  'trusted.policyDescription': [
+    '开启后，经红色高危确认的外部插件可在主工作台渲染原生 React 槽位并拥有与当前用户等效的本机运行能力。关闭总开关将立即终止全部受信插件后台进程并触发工作台净空刷新。',
+    'When enabled, explicitly approved external plugins can render native React UI in the main workbench and run with full host-equivalent local permissions. Disabling this switch immediately stops all trusted workers and reloads the workbench.',
+  ],
+  'trusted.policyToggleLabel': [
+    '切换允许受信宿主扩展总开关',
+    'Toggle Allow Trusted Host extensions policy',
+  ],
+  'trusted.badgeTrustedHost': ['受信宿主 · Tier 2', 'Trusted Host · Tier 2'],
+  'trusted.badgeSandboxed': ['沙箱隔离 · Tier 1', 'Sandboxed · Tier 1'],
+  'trusted.digestLabel': ['包内容 SHA-256 摘要', 'Package SHA-256 digest'],
+  'trusted.policyDisabledAlert': [
+    '当前已关闭「允许受信宿主扩展」总开关，无法安装或升级 Tier 2 受信宿主插件。请先在设置页顶部开启总开关。',
+    'The global “Allow Trusted Host extensions” switch is off. Enable it in Settings before installing or upgrading a Tier 2 plugin.',
+  ],
+  'trusted.escalationAlert': [
+    '高危提权警告：该插件正在从 Tier 1（沙箱隔离）升级为 Tier 2（受信宿主扩展），请务必核对来源与代码摘要后再确认。',
+    'Privilege escalation warning: this plugin is upgrading from Tier 1 (sandboxed) to Tier 2 (Trusted Host). Carefully verify the source and digest before approving.',
+  ],
+  'trusted.riskHeading': [
+    '高危信任确认（Full Host Equivalence）',
+    'High-risk confirmation (Full Host Equivalence)',
+  ],
+  'trusted.riskDescription': [
+    '受信宿主插件的代码直接运行在主工作台窗口与本机 Node 进程中，不具备操作系统沙箱隔离。仅在完全信任该插件作者与当前锁定摘要时确认安装。',
+    'Trusted Host plugins run directly in the main renderer and local Node process without an OS sandbox. Only approve if you fully trust the author and pinned package digest.',
+  ],
+  'trusted.riskCheckboxLabel': [
+    '我已核对来源与 SHA-256 摘要，理解并接受该插件拥有与宿主等效的本机权限',
+    'I have verified the source and SHA-256 digest and accept full host-equivalent permissions',
+  ],
+  'trusted.localDevReloadHint': [
+    '检测到受控 local: 开发源且权限与信任等级未变更，可直接执行开发态摘要热重载（无需重复高危确认）。',
+    'Controlled local: development source detected with unchanged permissions and trust level; fast development hot-reload is enabled.',
+  ],
   'external.empty': [
     '尚未安装外部独立插件。后续可通过 GitHub 仓库链接或本机开发目录一键安装定制看板与工具。',
     'No external plugins installed yet. Install custom boards and tools from a GitHub repository URL or local folder.',
@@ -98,6 +142,7 @@ export const plugins = {
   'external.previewing': ['正在解析…', 'Inspecting…'],
   'external.confirmInstall': ['授权并安装', 'Approve & install'],
   'external.confirmUpgrade': ['授权并升级', 'Approve & upgrade'],
+  'external.confirmDevReload': ['开发态热重载', 'Dev hot-reload'],
   'external.installing': ['正在安装…', 'Installing…'],
   'external.commitSha': ['锁定提交 SHA', 'Pinned commit SHA'],
   'external.localSource': ['本地目录', 'Local folder'],

@@ -1,10 +1,10 @@
 /**
  * @file 提供外部独立插件的安装/升级预览弹窗与卸载确认弹窗组件。
- * @implementation 承接 GitHub URL 或受控 local: 目录的两阶段预览（展示 40 位 Commit SHA、文件统计与权限审阅清单）、权限新增重确认升级，以及保留/清除数据的卸载流程。
- * @updated 2026-12-17T23:55:00+08:00
+ * @implementation 承接 GitHub URL 或受控 local: 目录的两阶段预览（展示 40 位 Commit SHA、SHA-256 包摘要、Tier 2 高危红色风险确认、提权告警与 local: 开发态热重载快路径）以及保留/清除数据的卸载流程。
+ * @updated 2026-12-17T13:30:00+08:00
  */
 import { useEffect, useRef, useState } from 'react';
-import { Download, RefreshCw, Trash2 } from 'lucide-react';
+import { Download, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react';
 import type {
   ExternalPluginPermission,
   ExternalPluginPreviewResponse,
@@ -69,6 +69,7 @@ export const OFFICIAL_PLUGIN_EXAMPLES: readonly OfficialPluginExample[] = [
 
 export interface ExternalPluginInstallDialogProps {
   open: boolean;
+  allowTrustedHostPlugins?: boolean;
   initialSource?: string;
   initialPreview?: ExternalPluginPreviewResponse;
   autoPreview?: boolean;
@@ -78,6 +79,7 @@ export interface ExternalPluginInstallDialogProps {
 
 export function ExternalPluginInstallDialog({
   open,
+  allowTrustedHostPlugins = false,
   initialSource = '',
   initialPreview,
   autoPreview = false,
@@ -88,6 +90,7 @@ export function ExternalPluginInstallDialog({
   const { t: wb } = useUiTranslation('workbench');
   const [source, setSource] = useState(initialSource);
   const [preview, setPreview] = useState<ExternalPluginPreviewResponse | undefined>(initialPreview);
+  const [trustedConfirmed, setTrustedConfirmed] = useState(false);
   const [errorText, setErrorText] = useState<string>();
 
   const previewMutation = usePreviewExternalPlugin();
@@ -101,6 +104,7 @@ export function ExternalPluginInstallDialog({
     if (!open) return;
     setSource(initialSource);
     setPreview(initialPreview);
+    setTrustedConfirmed(false);
     setErrorText(undefined);
 
     const trimmed = initialSource.trim();
@@ -109,7 +113,10 @@ export function ExternalPluginInstallDialog({
     let cancelled = false;
     void previewMutateRef.current({ source: trimmed }).then(
       (result) => {
-        if (!cancelled) setPreview(result);
+        if (!cancelled) {
+          setPreview(result);
+          setTrustedConfirmed(false);
+        }
       },
       (error: unknown) => {
         if (!cancelled) {
@@ -124,12 +131,24 @@ export function ExternalPluginInstallDialog({
   }, [open, initialSource, initialPreview, autoPreview]);
 
   const busy = previewMutation.isPending || installMutation.isPending;
+  const isTrustedHost = preview?.trustLevel === 'trusted-host';
+  const canDevReload = Boolean(
+    preview &&
+    isTrustedHost &&
+    preview.source.kind === 'local' &&
+    preview.existingVersion &&
+    !preview.requiresTrustedHostApproval &&
+    !preview.trustEscalation,
+  );
+  const needsTrustedHostConfirm = Boolean(preview && isTrustedHost && !canDevReload);
+  const blockedByPolicy = Boolean(preview && isTrustedHost && !allowTrustedHostPlugins);
 
   function handleDialogOpenChange(next: boolean) {
     if (busy) return;
     if (!next) {
       setSource('');
       setPreview(undefined);
+      setTrustedConfirmed(false);
       setErrorText(undefined);
     }
     onOpenChange(next);
@@ -139,6 +158,7 @@ export function ExternalPluginInstallDialog({
     const trimmed = source.trim();
     if (!trimmed) return;
     setErrorText(undefined);
+    setTrustedConfirmed(false);
     try {
       const result = await previewMutation.mutateAsync({ source: trimmed });
       setPreview(result);
@@ -149,7 +169,7 @@ export function ExternalPluginInstallDialog({
   }
 
   async function handleConfirmInstall() {
-    if (!preview) return;
+    if (!preview || blockedByPolicy || (needsTrustedHostConfirm && !trustedConfirmed)) return;
     setErrorText(undefined);
     try {
       const result = await installMutation.mutateAsync({
@@ -158,9 +178,12 @@ export function ExternalPluginInstallDialog({
         expectedDigest: preview.packageDigest,
         grantedPermissions: preview.manifest.permissions,
         confirmPermissions: true,
+        ...(needsTrustedHostConfirm ? { confirmTrustedHost: true } : {}),
+        ...(canDevReload ? { devReload: true } : {}),
       });
       setSource('');
       setPreview(undefined);
+      setTrustedConfirmed(false);
       setErrorText(undefined);
       onInstalled?.(result.installed);
       onOpenChange(false);
@@ -191,6 +214,7 @@ export function ExternalPluginInstallDialog({
                 onChange={(event) => {
                   setSource(event.target.value);
                   setPreview(undefined);
+                  setTrustedConfirmed(false);
                   setErrorText(undefined);
                 }}
               />
@@ -219,6 +243,9 @@ export function ExternalPluginInstallDialog({
                 </span>
                 <Badge variant="outline">{preview.manifest.version}</Badge>
                 <Badge variant="secondary">{preview.manifest.id}</Badge>
+                <Badge variant={isTrustedHost ? 'destructive' : 'outline'}>
+                  {t(isTrustedHost ? 'trusted.badgeTrustedHost' : 'trusted.badgeSandboxed')}
+                </Badge>
               </div>
               <p className="text-muted-foreground leading-relaxed">
                 {preview.manifest.description}
@@ -249,6 +276,12 @@ export function ExternalPluginInstallDialog({
                     </code>
                   </div>
                 )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-muted-foreground">{t('trusted.digestLabel')}:</span>
+                  <code className="bg-background rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
+                    {preview.packageDigest}
+                  </code>
+                </div>
                 <div className="text-muted-foreground">
                   {t('external.packageFiles', {
                     count: preview.files.length,
@@ -283,6 +316,53 @@ export function ExternalPluginInstallDialog({
                   </ul>
                 )}
               </div>
+
+              {blockedByPolicy ? (
+                <div
+                  role="alert"
+                  className="border-destructive/50 bg-destructive/10 text-destructive rounded-md border p-2.5 leading-relaxed"
+                >
+                  {t('trusted.policyDisabledAlert')}
+                </div>
+              ) : null}
+
+              {preview.trustEscalation ? (
+                <div
+                  role="alert"
+                  className="border-destructive/50 bg-destructive/10 text-destructive rounded-md border p-2.5 font-medium leading-relaxed"
+                >
+                  {t('trusted.escalationAlert')}
+                </div>
+              ) : null}
+
+              {canDevReload && !blockedByPolicy ? (
+                <div className="border-border bg-background/80 text-muted-foreground rounded-md border p-2.5 leading-relaxed">
+                  {t('trusted.localDevReloadHint')}
+                </div>
+              ) : null}
+
+              {needsTrustedHostConfirm && !blockedByPolicy ? (
+                <div
+                  data-trusted-host-risk-box="true"
+                  className="border-destructive/60 bg-destructive/10 space-y-2.5 rounded-md border p-3"
+                >
+                  <div className="text-destructive flex items-center gap-1.5 font-semibold">
+                    <ShieldAlert size={14} aria-hidden="true" />
+                    <span>{t('trusted.riskHeading')}</span>
+                  </div>
+                  <p className="text-destructive/90 leading-relaxed">
+                    {t('trusted.riskDescription')}
+                  </p>
+                  <label className="text-foreground flex cursor-pointer items-center justify-between gap-3 pt-1">
+                    <span className="leading-snug">{t('trusted.riskCheckboxLabel')}</span>
+                    <Switch
+                      checked={trustedConfirmed}
+                      disabled={busy}
+                      onCheckedChange={setTrustedConfirmed}
+                    />
+                  </label>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -298,15 +378,20 @@ export function ExternalPluginInstallDialog({
           </Button>
           <Button
             type="button"
-            disabled={busy || !preview}
+            variant={needsTrustedHostConfirm ? 'destructive' : 'default'}
+            disabled={
+              busy || !preview || blockedByPolicy || (needsTrustedHostConfirm && !trustedConfirmed)
+            }
             onClick={() => void handleConfirmInstall()}
           >
             <Download size={14} className="mr-1.5" aria-hidden="true" />
             {installMutation.isPending
               ? t('external.installing')
-              : preview?.existingVersion
-                ? t('external.confirmUpgrade')
-                : t('external.confirmInstall')}
+              : canDevReload
+                ? t('external.confirmDevReload')
+                : preview?.existingVersion
+                  ? t('external.confirmUpgrade')
+                  : t('external.confirmInstall')}
           </Button>
         </DialogFooter>
       </DialogContent>

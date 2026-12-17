@@ -1,10 +1,10 @@
 /**
  * @file 渲染「设置 → 工作台插件」管理面板。
- * @implementation 分组展示核心/内置模块与已安装外部插件，支持全局默认与按项目（byProject）三态覆写，呈现 availability 环境状态徽章，提供受单飞锁与二次确认弹窗（409 CONFIRMATION_REQUIRED / 活跃自动化任务提示）保护的开关控制。
- * @updated 2026-12-17T23:55:00+08:00
+ * @implementation 分组展示核心/内置模块与已安装外部插件，提供 Tier 2 受信宿主全局策略总开关、按项目（byProject）三态覆写、availability 环境状态徽章以及受单飞锁与二次确认弹窗保护的开关控制。
+ * @updated 2026-12-17T13:30:00+08:00
  */
 import { useMemo, useState } from 'react';
-import { Download, Plus, Puzzle, Sparkles } from 'lucide-react';
+import { Download, Plus, Puzzle, ShieldAlert, Sparkles } from 'lucide-react';
 import type { ExternalPluginPreviewResponse } from '@shared/plugins';
 import { ApiError } from '@/api/client';
 import { Badge } from '@components/ui/badge';
@@ -31,6 +31,7 @@ import {
   useWorkbenchPlugins,
   type ResolvedWorkbenchPlugin,
 } from '@/app/plugins';
+import { useUpdatePluginTrustPolicy } from '@/use-query/plugins/use-update-plugin-trust-policy';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import {
@@ -70,6 +71,7 @@ export function PluginSettingsPanel() {
   const { t: wb } = useUiTranslation('workbench');
   const bootstrap = useBootstrap();
   const schedules = useSchedules();
+  const trustPolicyMutation = useUpdatePluginTrustPolicy();
   const projects = bootstrap.data?.projects ?? [];
 
   const [selectedScope, setSelectedScope] = useState<'global' | string>('global');
@@ -123,6 +125,15 @@ export function PluginSettingsPanel() {
     return grouped;
   }, [plugins]);
 
+  async function handleTrustPolicyChange(nextAllowed: boolean) {
+    setErrorText(undefined);
+    try {
+      await trustPolicyMutation.mutateAsync({ allowTrustedHostPlugins: nextAllowed });
+    } catch (error) {
+      setErrorText(translateError(error, t('error.toggleFailed')));
+    }
+  }
+
   async function applyPreferenceChange(
     item: ResolvedWorkbenchPlugin,
     nextEnabled: boolean | null,
@@ -164,8 +175,16 @@ export function PluginSettingsPanel() {
         });
         return;
       }
+      if (error instanceof ApiError && error.code === 'PLUGIN_TRUST_REQUIRED') {
+        setErrorText(t('trusted.policyDisabledAlert'));
+        return;
+      }
       if (error instanceof ApiError && error.code === 'PLUGIN_BUSY') {
-        setErrorText(t('error.gitBusy'));
+        setErrorText(
+          item.manifest.id === 'atelier.git'
+            ? t('error.gitBusy')
+            : error.message || t('error.toggleFailed'),
+        );
         return;
       }
       setErrorText(translateError(error, t('error.toggleFailed')));
@@ -185,8 +204,14 @@ export function PluginSettingsPanel() {
       });
       setConfirmDialog(undefined);
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'PLUGIN_BUSY') {
-        setErrorText(t('error.gitBusy'));
+      if (error instanceof ApiError && error.code === 'PLUGIN_TRUST_REQUIRED') {
+        setErrorText(t('trusted.policyDisabledAlert'));
+      } else if (error instanceof ApiError && error.code === 'PLUGIN_BUSY') {
+        setErrorText(
+          confirmDialog.pluginId === 'atelier.git'
+            ? t('error.gitBusy')
+            : error.message || t('error.toggleFailed'),
+        );
       } else {
         setErrorText(translateError(error, t('error.toggleFailed')));
       }
@@ -206,6 +231,7 @@ export function PluginSettingsPanel() {
       ? translateUiMessage(manifest.descriptionKey)
       : (manifest.description ?? '');
     const pending = isPluginPending(manifest.id);
+    const extRecord = manifest.tier === 'external' ? installedById.get(manifest.id) : undefined;
 
     const availabilityHint =
       item.availability === 'degraded'
@@ -234,6 +260,9 @@ export function PluginSettingsPanel() {
               <Badge variant={manifest.tier === 'core' ? 'secondary' : 'outline'}>
                 {t(`tier.${manifest.tier}`)}
               </Badge>
+              {extRecord?.trustLevel === 'trusted-host' ? (
+                <Badge variant="destructive">{t('trusted.badgeTrustedHost')}</Badge>
+              ) : null}
               {item.availability !== 'available' ? (
                 <Badge variant="outline">{t(`availability.${item.availability}`)}</Badge>
               ) : null}
@@ -243,24 +272,20 @@ export function PluginSettingsPanel() {
             {availabilityHint ? (
               <p className="text-muted-foreground text-xs">{availabilityHint}</p>
             ) : null}
-            {(() => {
-              const extRecord =
-                manifest.tier === 'external' ? installedById.get(manifest.id) : undefined;
-              return extRecord ? (
-                <div className="pt-1">
-                  <ExternalPluginRowActions
-                    installed={extRecord}
-                    onUpgradeReady={(source, preview) => {
-                      setInstallDialogSource(source);
-                      setInstallDialogPreview(preview);
-                      setInstallDialogAutoPreview(false);
-                      setInstallDialogOpen(true);
-                    }}
-                    onError={(msg) => setErrorText(msg)}
-                  />
-                </div>
-              ) : null;
-            })()}
+            {extRecord ? (
+              <div className="pt-1">
+                <ExternalPluginRowActions
+                  installed={extRecord}
+                  onUpgradeReady={(source, preview) => {
+                    setInstallDialogSource(source);
+                    setInstallDialogPreview(preview);
+                    setInstallDialogAutoPreview(false);
+                    setInstallDialogOpen(true);
+                  }}
+                  onError={(msg) => setErrorText(msg)}
+                />
+              </div>
+            ) : null}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2 pt-0.5">
@@ -293,7 +318,13 @@ export function PluginSettingsPanel() {
           ) : (
             <Switch
               checked={item.enabled}
-              disabled={!manifest.toggleable || pending}
+              disabled={
+                !manifest.toggleable ||
+                pending ||
+                (extRecord?.trustLevel === 'trusted-host' &&
+                  !preferences.allowTrustedHostPlugins &&
+                  !item.enabled)
+              }
               aria-label={
                 manifest.toggleable
                   ? t(item.enabled ? 'action.disable' : 'action.enable', { name: title })
@@ -360,6 +391,34 @@ export function PluginSettingsPanel() {
           <span>{errorText}</span>
         </div>
       ) : null}
+
+      <div
+        data-trusted-host-policy-card="true"
+        className="border-destructive/30 bg-destructive/5 flex items-start justify-between gap-4 rounded-xl border p-4"
+      >
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="bg-destructive/15 text-destructive mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg">
+            <ShieldAlert size={18} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium">{t('trusted.policyTitle')}</span>
+              <Badge variant="destructive">{t('trusted.badgeTrustedHost')}</Badge>
+            </div>
+            <p className="text-muted-foreground text-xs leading-relaxed">
+              {t('trusted.policyDescription')}
+            </p>
+          </div>
+        </div>
+        <div className="shrink-0 pt-0.5">
+          <Switch
+            checked={Boolean(preferences.allowTrustedHostPlugins)}
+            disabled={trustPolicyMutation.isPending}
+            aria-label={t('trusted.policyToggleLabel')}
+            onCheckedChange={(checked) => void handleTrustPolicyChange(checked)}
+          />
+        </div>
+      </div>
 
       {sectionOrder.map(({ key, titleKey }) =>
         buckets[key].length > 0 ? (
@@ -499,6 +558,7 @@ export function PluginSettingsPanel() {
 
       <ExternalPluginInstallDialog
         open={installDialogOpen}
+        allowTrustedHostPlugins={Boolean(preferences.allowTrustedHostPlugins)}
         initialSource={installDialogSource}
         initialPreview={installDialogPreview}
         autoPreview={installDialogAutoPreview}

@@ -1,18 +1,31 @@
 /**
  * @file 提供工作台 renderer 入口和打包静态资源。
- * @implementation 按资源白名单读取静态文件，并为受信工作台页面设置内容安全策略。
- * @updated 2026-11-27T21:25:00+08:00
+ * @implementation 按资源白名单读取静态文件，并为受信工作台页面设置严格内容安全策略（对静态 importmap 使用精确 sha256 哈希，不开放 unsafe-inline）。
+ * @updated 2026-12-17T13:00:00+08:00
  */
+import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative } from 'node:path';
 import type { ServerResponse } from 'node:http';
-import { AppError } from '../shared/errors.js';
-import { isErrnoException } from '#shared/errors.js';
+import { AppError, isErrnoException } from '#shared/errors.js';
 
-const sharedHeaders = {
-  'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
-};
+export const PLUGIN_IMPORT_MAP_CANONICAL_JSON =
+  '{"imports":{"react":"/api/plugins/runtime-shims/react.mjs","react/jsx-runtime":"/api/plugins/runtime-shims/jsx-runtime.mjs","react/jsx-dev-runtime":"/api/plugins/runtime-shims/jsx-dev-runtime.mjs"}}';
+
+const IMPORT_MAP_TAG_RE = /<script\s+type=["']importmap["'][^>]*>([\s\S]*?)<\/script>/iu;
+
+export function resolveImportMapCspHash(htmlText?: string): string {
+  const matchedBody = htmlText ? IMPORT_MAP_TAG_RE.exec(htmlText)?.[1] : undefined;
+  const payload = (matchedBody ?? PLUGIN_IMPORT_MAP_CANONICAL_JSON).replace(/\r\n?/gu, '\n');
+  const digest = createHash('sha256').update(payload, 'utf8').digest('base64');
+  return `'sha256-${digest}'`;
+}
+
+export function buildClientCsp(importMapHash?: string): string {
+  const scriptSrc = importMapHash ? `script-src 'self' ${importMapHash}` : "script-src 'self'";
+  return `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'`;
+}
+
 const contentTypes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -58,8 +71,11 @@ export async function serveClient(
       throw new AppError('CLIENT_NOT_BUILT', '前端构建尚未生成，请运行 npm run build。', 503);
     throw new AppError('NOT_FOUND', '页面不存在。', 404);
   }
+  const csp = index
+    ? buildClientCsp(resolveImportMapCspHash(data.toString('utf8')))
+    : buildClientCsp();
   response.writeHead(200, {
-    ...sharedHeaders,
+    'Content-Security-Policy': csp,
     'Content-Type': mime,
     'Content-Length': data.length,
     'Cache-Control': asset ? 'public, max-age=31536000, immutable' : 'no-cache',

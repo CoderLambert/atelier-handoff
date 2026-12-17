@@ -1,13 +1,14 @@
 /**
  * @file 启动工作台渲染进程。
- * @implementation 在挂载前应用语言偏好，装配路由、查询与工作区状态，并异步加载遵从系统偏好的局部与布局动效。
- * @updated 2026-12-02T06:12:00-06:00
+ * @implementation 在挂载前安装单实例 React 插件运行时桥接并应用语言偏好，装配路由、查询与工作区状态，并异步加载遵从系统偏好的局部与布局动效。
+ * @updated 2026-12-17T13:25:00+08:00
  */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LazyMotion, MotionConfig } from 'motion/react';
+import { installAtelierPluginReactRuntime } from './app/plugins/host-sdk/runtime-bridge';
 import { store } from './app/store';
 import { RouterProvider } from '@tanstack/react-router';
 import { workspaceRouter } from './app/workspace/router';
@@ -17,6 +18,7 @@ import { initializeUiNotifications, initializeUiNotificationsSync } from './noti
 import { initializeOverlayScrollbar } from './utils/overlay-scrollbar';
 import './styles.css';
 
+installAtelierPluginReactRuntime();
 initializeUiThemeSync();
 initializeUiNotificationsSync();
 initializeOverlayScrollbar();

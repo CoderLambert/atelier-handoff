@@ -37,7 +37,7 @@ import { PanelHost } from '../panels/panel-host';
 import { WorkspaceRightPanel } from '../panels/workspace-right-panel';
 import { panels } from '../panels/registry';
 import { useWorkspacePanel } from '../panels/use-workspace-panel';
-import { useWorkbenchPlugins } from '../plugins';
+import { LazyPluginSlotHost, useTrustedHostPluginSync, useWorkbenchPlugins } from '../plugins';
 import { Sidebar } from '../sidebar/sidebar';
 import { actions, useAppDispatch, useWorkspace } from '../store';
 import { useSessionManagement } from '../session/use-management';
@@ -142,6 +142,13 @@ export default function Workspace() {
     activeProjectId,
   });
   const { isPluginEnabled } = workbenchPlugins;
+  useTrustedHostPluginSync({
+    preferences: workbenchPlugins.preferences,
+    installed: workbenchPlugins.installed,
+    isPluginEnabled,
+    activeProjectId: activeProjectId ?? null,
+    isStreamingRun: snapshot?.runs.some((r) => active.has(r.status)) ?? false,
+  });
 
   const width = useWorkspaceViewport();
   const panel = useWorkspacePanel({
@@ -821,6 +828,7 @@ export default function Workspace() {
                   ) : null}
                 </Suspense>
               </div>
+              <LazyPluginSlotHost slotId="status-bar" projectId={activeProjectId ?? null} />
             </main>
           }
         />

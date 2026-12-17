@@ -1,7 +1,7 @@
 /**
  * @file 提供受控外部插件静态资源只读路由（/plugin-assets/:pluginId/:versionKey/*）。
- * @implementation 每次读取前校验已安装记录、版本号匹配与 realpath 根目录归属防软链逃逸；显式返回支持 Origin: null 下 ESM/字体加载的 CORS 头且禁止凭据透传，施加默认禁外联的严格 CSP。
- * @updated 2026-12-17T17:00:00+08:00
+ * @implementation 每次读取前校验已安装记录（明确拒绝 trusted-host 插件防跨轨泄露）、版本号匹配与 realpath 根目录归属防软链逃逸；显式返回支持 Origin: null 下 ESM/字体加载的 CORS 头且禁止凭据透传，施加默认禁外联的严格 CSP。
+ * @updated 2026-12-17T13:05:00+08:00
  */
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { basename, extname, join, sep } from 'node:path';
@@ -84,6 +84,13 @@ export function createExternalPluginAssetRoute(lifecycle: PluginLifecycleService
     const record = lifecycle.getInstalledRecord(pluginId);
     if (!record) {
       throw new AppError('PLUGIN_NOT_FOUND', '未找到已安装的外部插件。', 404);
+    }
+    if (record.trustLevel === 'trusted-host') {
+      throw new AppError(
+        'PLUGIN_ASSET_FORBIDDEN',
+        '受信宿主插件禁止通过公共 /plugin-assets 路由读取。',
+        403,
+      );
     }
     const validVersionKey =
       basename(record.installDir) === versionKey ||

@@ -1,10 +1,11 @@
 /**
- * @file 渲染输入框底部的状态栏、快捷键说明、错误提示与隐藏文件选择器。
- * @implementation 聚合输入框下方四个辅助区域，控制主组件 Composer 的行数与职责边界。
- * @updated 2026-12-11T04:46:00-08:00
+ * @file 渲染输入框底部的状态栏、插件扩展工具槽位、快捷键说明、错误提示与隐藏文件选择器。
+ * @implementation 聚合输入框下方辅助区域并挂载 composer-toolbar 懒加载插件槽位，控制主组件 Composer 的行数与职责边界。
+ * @updated 2026-12-17T13:25:00+08:00
  */
 import type { RefObject } from 'react';
 import type { Run } from '@shared/types';
+import { LazyPluginSlotHost } from '@/app/plugins';
 import { useUiTranslation } from '@/i18n';
 import type { ComposerMode } from '../run/mode';
 import { ComposerInputHelp } from './help';
@@ -81,6 +82,7 @@ export function ComposerFooter({
           stopping={stopping}
           status={runStatus}
         />
+        <LazyPluginSlotHost slotId="composer-toolbar" />
       </div>
       <ComposerInputHelp
         id={scopedId('input-help')}
