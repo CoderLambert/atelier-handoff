@@ -1,12 +1,12 @@
+/**
+ * @file 定义运行 MCP 工具宿主与注册器共享契约。
+ * @implementation 打破 mcp-tools 桶文件与各子注册模块间的仅类型循环依赖，包含在线工作台探测、插件生命周期及 PluginStorage 等窄宿主接口。
+ * @updated 2026-12-16T23:36:00-08:00
+ */
 import type {
   PluginLifecycleService,
   PluginStorageService,
 } from '#server/modules/plugins/index.js';
-/**
- * @file 定义运行 MCP 工具宿主与注册器共享契约。
- * @implementation 打破 mcp-tools 桶文件与各子注册模块间的仅类型循环依赖，包含在线工作台探测等窄宿主接口。
- * @updated 2026-12-15T00:55:00-08:00
- */
 import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import type { z } from 'zod';

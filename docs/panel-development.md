@@ -8,15 +8,15 @@
 
 这使本机或周边 Agent 可以按确定的目录和接口生成面板代码，通过类型、边界和行为检查后接入工作台。当前新增面板仍需修改注册表与工作区导航，重新构建应用；没有运行时上传 JS、外部 bundle 安装、插件市场或不受信代码沙箱。
 
-| 层 | 职责 | 不应持有 |
-| --- | --- | --- |
-| `panel-sdk.ts` | 可序列化 manifest、工作台/项目/会话 target、实例和 view props | Shell、WebSocket、数据库或 Electron 对象 |
-| `app/panels/registry.ts` | 静态 manifest、图标、`load()` | 加载时副作用 |
-| `app/panels/use-workspace-panel.ts` | 用户操作、路由、返回位置、宽度、展开和焦点 | PTY/终端输出 |
-| `app/panels/panel-host.tsx` | 懒加载及按实例隔离的渲染错误 | 业务请求、进程清理策略 |
-| `features/<name>/` | 界面、业务编排、资源生命周期 | 其他 feature 的内部实现 |
-| `use-query/<name>/` | 每个 HTTP 操作及其元数据缓存 | 高频字节流和原生句柄 |
-| 运行时业务模块 | 授权、资源归属、执行、释放和协议校验 | React/Redux/Query 对象 |
+| 层                                  | 职责                                                          | 不应持有                                 |
+| ----------------------------------- | ------------------------------------------------------------- | ---------------------------------------- |
+| `panel-sdk.ts`                      | 可序列化 manifest、工作台/项目/会话 target、实例和 view props | Shell、WebSocket、数据库或 Electron 对象 |
+| `app/panels/registry.ts`            | 静态 manifest、图标、`load()`                                 | 加载时副作用                             |
+| `app/panels/use-workspace-panel.ts` | 用户操作、路由、返回位置、宽度、展开和焦点                    | PTY/终端输出                             |
+| `app/panels/panel-host.tsx`         | 懒加载及按实例隔离的渲染错误                                  | 业务请求、进程清理策略                   |
+| `features/<name>/`                  | 界面、业务编排、资源生命周期                                  | 其他 feature 的内部实现                  |
+| `use-query/<name>/`                 | 每个 HTTP 操作及其元数据缓存                                  | 高频字节流和原生句柄                     |
+| 运行时业务模块                      | 授权、资源归属、执行、释放和协议校验                          | React/Redux/Query 对象                   |
 
 ## 新增一个面板
 
@@ -55,6 +55,8 @@
 
 后续要支持 Agent 生成并即时安装外部插件，需要另行建立安装包 schema、版本兼容、宿主能力授权、隔离执行、升级回退和禁用机制。当前合同可以作为 UI 接入层复用；不能将静态 `load()` 当作外部代码的安全边界。
 
+> **更新（工作台插件系统）**：工作台已完成统一插件体系（内置插件 `builtin` 与外部沙箱插件 `external`）接入，`panel-sdk.ts` 与原有内置面板继续作为受信 UI 接入层保留；新插件开发、外部插件清单 `atelier-plugin.json`、`PluginStorage`、`storageTools` MCP 声明及沙箱安全模型请直接参阅 [工作台插件开发指南](plugin-development.md) 与 [工作台插件架构决策](decisions/2026-12-16-workbench-plugin-system.md)。
+
 ## Terminal 参考实现
 
 ### 用户行为
@@ -67,14 +69,14 @@
 
 ### 分层与接口
 
-| 入口 | 行为 |
-| --- | --- |
-| `GET /api/terminals/capabilities` | 返回 runtime ID、支持状态、shell 名称和限制 |
-| `GET /api/sessions/:sessionId/terminals` | 当前运行时的会话终端元数据 |
-| `POST /api/sessions/:sessionId/terminals` | 按客户端生成的 terminal ID 幂等预留；不接受 command/cwd/env |
-| `POST /api/sessions/:sessionId/terminals/:terminalId/attach-ticket` | 使用当前 Origin 签发短效、单次连接票据 |
-| `DELETE /api/sessions/:sessionId/terminals/:terminalId` | 结束终端；清理未完成时保留占用并允许重试 |
-| `/api/terminals/stream` | 认证升级后的输入、输出、尺寸、ACK 与屏幕恢复 |
+| 入口                                                                | 行为                                                        |
+| ------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `GET /api/terminals/capabilities`                                   | 返回 runtime ID、支持状态、shell 名称和限制                 |
+| `GET /api/sessions/:sessionId/terminals`                            | 当前运行时的会话终端元数据                                  |
+| `POST /api/sessions/:sessionId/terminals`                           | 按客户端生成的 terminal ID 幂等预留；不接受 command/cwd/env |
+| `POST /api/sessions/:sessionId/terminals/:terminalId/attach-ticket` | 使用当前 Origin 签发短效、单次连接票据                      |
+| `DELETE /api/sessions/:sessionId/terminals/:terminalId`             | 结束终端；清理未完成时保留占用并允许重试                    |
+| `/api/terminals/stream`                                             | 认证升级后的输入、输出、尺寸、ACK 与屏幕恢复                |
 
 HTTP 继承现有配对、Host/Origin 和 CSRF 校验。WebSocket 使用固定子协议与单次票据；票据不放在 URL。连接只能接管已存在且归属于当前会话的终端。所有数据形状由 `shared/terminal.ts` 的严格 schema 定义。
 

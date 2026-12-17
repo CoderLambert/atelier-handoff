@@ -1,7 +1,7 @@
 /**
- * @file 验证 Phase 1 服务端插件生命周期协调器（保持 SQLite v29 零迁移）与 workbench-action-tools 双层门控。
+ * @file 验证服务端插件生命周期协调器（SQLite v30）与 workbench-action-tools 双层门控。
  * @implementation 使用真实临时 SQLite Store 测试增量 PATCH 合并、核心模块锁定、二次确认/忙态门禁、SSE 广播，以及 UI 动作工具注册期裁剪与执行期复检拦截。
- * @updated 2026-12-17T11:34:00+08:00
+ * @updated 2026-12-16T23:36:00-08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -35,11 +35,11 @@ function withTempStore(fn: (store: Store) => Promise<void> | void) {
 }
 
 test(
-  'Store preserves LATEST_SCHEMA_VERSION=29 in Phase 1–2 for lossless pure-code rollback',
+  'Store initializes at LATEST_SCHEMA_VERSION=30 with plugin lifecycle defaults',
   withTempStore((store) => {
     const version = store.db.prepare('PRAGMA user_version').get()?.user_version;
-    assert.equal(version, 29);
-    assert.equal(LATEST_SCHEMA_VERSION, 29);
+    assert.equal(version, 30);
+    assert.equal(LATEST_SCHEMA_VERSION, 30);
 
     const lifecycle = createPluginLifecycleService({
       repo: store.plugins,

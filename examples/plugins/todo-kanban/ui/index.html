@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Todo Kanban</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="board-shell">
+      <header class="board-header">
+        <div>
+          <h1 id="board-title">Todo Kanban</h1>
+          <p id="board-subtitle" class="subtitle"></p>
+        </div>
+        <form id="new-card-form" class="new-card-form">
+          <input
+            id="new-card-title"
+            type="text"
+            maxlength="140"
+            placeholder="Add a task..."
+            required
+          />
+          <button type="submit" id="add-btn">Add</button>
+        </form>
+      </header>
+
+      <section class="columns" aria-label="Kanban columns">
+        <div class="column" data-column="backlog">
+          <div class="column-head">
+            <span class="column-title" data-i18n="backlog">Backlog</span>
+            <span class="column-count" data-count="backlog">0</span>
+          </div>
+          <div class="card-list" data-list="backlog"></div>
+        </div>
+
+        <div class="column" data-column="doing">
+          <div class="column-head">
+            <span class="column-title" data-i18n="doing">Doing</span>
+            <span class="column-count" data-count="doing">0</span>
+          </div>
+          <div class="card-list" data-list="doing"></div>
+        </div>
+
+        <div class="column" data-column="done">
+          <div class="column-head">
+            <span class="column-title" data-i18n="done">Done</span>
+            <span class="column-count" data-count="done">0</span>
+          </div>
+          <div class="card-list" data-list="done"></div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>
