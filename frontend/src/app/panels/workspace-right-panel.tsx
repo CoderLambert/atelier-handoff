@@ -124,7 +124,7 @@ export function WorkspaceRightPanel({
         projectId={activeProject?.id ?? null}
         sessionId={sessionId ?? null}
         layout={panelActions}
-        onClose={panel.clearExternalPlugin}
+        onClose={panel.closeExternalPlugin}
       />
     );
   }

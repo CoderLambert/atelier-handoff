@@ -347,10 +347,27 @@ export function useWorkspacePanel({
       instanceId: `external-plugin:${pluginId}`,
     });
   }
-  function clearExternalPlugin() {
+  function clearExternalPlugin(restoreFocus = false) {
+    const closingPluginId = externalPluginPanel?.pluginId;
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    const focusWasInRightPanel =
+      !activeEl ||
+      activeEl === document.body ||
+      Boolean(
+        activeEl instanceof HTMLElement && activeEl.closest('.right-panel, [data-right-panel]'),
+      );
     setExternalPluginPanel(undefined);
     setExpandedPanel(undefined);
     setCollapsedPanel(undefined);
+    if (restoreFocus && focusWasInRightPanel && closingPluginId) {
+      requestAnimationFrame(() => {
+        const trigger = externalToolTriggers.current.get(closingPluginId);
+        if (trigger?.isConnected) {
+          trigger.scrollIntoView?.({ block: 'nearest' });
+          trigger.focus({ preventScroll: true });
+        }
+      });
+    }
   }
   function toggleExternalPlugin(pluginId: string) {
     if (externalPluginPanel?.pluginId === pluginId) {
@@ -608,7 +625,8 @@ export function useWorkspacePanel({
     externalPluginPanel,
     openExternalPlugin,
     toggleExternalPlugin,
-    clearExternalPlugin,
+    clearExternalPlugin: () => clearExternalPlugin(false),
+    closeExternalPlugin: () => clearExternalPlugin(true),
     registerRailToolTrigger,
     planPanel,
     openPlan: showPlan,
