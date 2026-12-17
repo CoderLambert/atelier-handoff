@@ -44,6 +44,7 @@ import { createMessageRuntime } from './runtime/message-runtime.js';
 import { createTelegramRuntime } from './runtime/telegram-runtime.js';
 import type { CreateAppOptions } from './runtime/types.js';
 import { createSchedulesRuntime } from './modules/schedules/index.js';
+import { createPluginLifecycleService } from './modules/plugins/index.js';
 import { SkillInheritance } from './infra/skills/inheritance.js';
 import { Store } from './store.js';
 import { getPlatformCapabilities } from './infra/platform/capabilities.js';
@@ -56,6 +57,11 @@ export async function createApp(options: CreateAppOptions) {
   const isShuttingDown = () => shuttingDown;
   const store = new Store(options.data);
   store.recover();
+  const pluginLifecycle = createPluginLifecycleService({
+    repo: store.plugins,
+    transaction: (work) => store.transaction(work),
+    emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
+  });
   const messageQueue = new MessageQueue(store);
   const mcpSessions = new McpSessions();
   const commitAnalyses = new CommitAnalysisSessions();
@@ -253,6 +259,7 @@ export async function createApp(options: CreateAppOptions) {
         scheduleScheduler,
         runControls,
         permissions,
+        pluginLifecycle,
       }),
     }),
     streams,

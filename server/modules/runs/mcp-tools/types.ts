@@ -122,6 +122,7 @@ export interface RunMcpToolHost {
   getExtension(id: string): Extension;
   event(type: string, payload: Record<string, unknown>): void;
   hasActiveUiClient?: () => boolean;
+  isPluginEnabled?: (pluginId: string, projectId?: string | null) => boolean;
   approve(operation: RequestedOperation, signal: AbortSignal): Promise<unknown>;
   writeProject<T>(effect: () => Promise<T>): Promise<T>;
   artifacts: Pick<FileRecords, 'publish' | 'publishScreenshot' | 'toolOutput'>;

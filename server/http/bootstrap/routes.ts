@@ -4,9 +4,11 @@
  * @updated 2026-12-07T07:09:00-06:00
  */
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
+import { defaultPluginPreferences } from '#shared/plugins/index.js';
 import { workspaceSessionId } from '#shared/workspace/workspace-location.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
+import type { TerminalManager } from '#server/modules/terminal/index.js';
 import { listHiddenSessionIds } from '#server/infra/store/scope-providers.js';
 import { publicSession } from '#server/modules/sessions/index.js';
 import type { Store } from '#server/store.js';
@@ -19,6 +21,7 @@ export function createBootstrapRoutes({
   gateway,
   csrfToken,
   sideChatEnabled = false,
+  terminals,
 }: {
   store: Pick<
     Store,
@@ -28,6 +31,7 @@ export function createBootstrapRoutes({
   gateway: Pick<GatewayService, 'configInfo'>;
   csrfToken: string;
   sideChatEnabled?: boolean;
+  terminals?: Pick<TerminalManager, 'capabilities'>;
 }): RouteHandler {
   return async ({ res, url, method }) => {
     if (url.pathname !== '/api/bootstrap' || method !== 'GET') return false;
@@ -69,6 +73,9 @@ export function createBootstrapRoutes({
       ...info,
       ticketsNeedsAttentionCount: store.repos.tickets.countNeedsAttention(),
       capabilities: { ...info.capabilities, sideChat: sideChatEnabled },
+      pluginPreferences: store.repos.plugins?.readPreferences() ?? defaultPluginPreferences,
+      installedPlugins: store.repos.plugins?.listInstalled() ?? [],
+      ...(terminals ? { terminalCapabilities: terminals.capabilities() } : {}),
     });
   };
 }

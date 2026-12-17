@@ -26,6 +26,7 @@ import type { SessionLifecycle } from '#server/modules/sessions/index.js';
 import type { AdvisorService } from '#server/modules/advisors/index.js';
 import type { SkillScope } from '#server/modules/skills/index.js';
 import type { TerminalManager } from '#server/modules/terminal/index.js';
+import type { PluginLifecycleService } from '#server/modules/plugins/index.js';
 import type { PermissionService } from '../infra/agent/permissions.js';
 import type { SessionForks } from '#server/modules/sessions/index.js';
 import type { SkillInheritance } from '../infra/skills/inheritance.js';
@@ -41,6 +42,7 @@ import { createArtifactRoutes } from './files/artifact-routes.js';
 import { createToolOutputRoutes } from './files/tool-output-routes.js';
 import { createGitRoutes } from './git/routes.js';
 import { createPermissionRoutes } from './permissions/routes.js';
+import { createPluginRoutes } from './plugins/routes.js';
 import { createRunRoutes } from './runs/routes.js';
 import { AppError } from '#shared/errors.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
@@ -98,6 +100,7 @@ export function buildRuntimeRoutes(deps: {
   scheduleScheduler: ScheduleScheduler;
   runControls: RunControls;
   permissions: PermissionService;
+  pluginLifecycle: PluginLifecycleService;
 }): RouteHandler[] {
   const { store, files } = deps;
   const desktopNative = deps.desktopPaired && getPlatformCapabilities().os !== 'other';
@@ -112,6 +115,11 @@ export function buildRuntimeRoutes(deps: {
       gateway: deps.gateway,
       csrfToken: deps.csrfToken,
       sideChatEnabled: desktopNative,
+      terminals: deps.terminals,
+    }),
+    createPluginRoutes({
+      lifecycle: deps.pluginLifecycle,
+      isShuttingDown: deps.isShuttingDown,
     }),
     createEventRoutes(store, deps.streams),
     createSkillRoutes({

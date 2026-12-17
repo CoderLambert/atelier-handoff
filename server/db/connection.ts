@@ -58,6 +58,7 @@ import { applyScheduleTelegramChat } from './migrations/apply-schedule-telegram-
 import { applyGitWorktreeDirectoryName } from './migrations/apply-git-worktree-directory-name.js';
 import { applyProjectTickets } from './migrations/apply-project-tickets.js';
 import { ticketsRepository } from './repositories/tickets.js';
+import { pluginsRepository } from './repositories/plugins.js';
 
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
@@ -175,6 +176,7 @@ export function openWorkbenchDatabase(path: string) {
     projectSessionRefs: projectSessionRefsRepository(orm),
     sessionDeletion: sessionDeletionRepository(orm),
     tickets: ticketsRepository(orm),
+    plugins: pluginsRepository(orm),
   };
   return {
     db,

@@ -49,7 +49,12 @@ export function sendRequestError(res: ServerResponse, error: unknown): void {
   json(
     res,
     {
-      error: { code: failure.code, message: failure.message, retryable: failure.retryable },
+      error: {
+        code: failure.code,
+        message: failure.message,
+        retryable: failure.retryable,
+        ...(failure.details ? { details: failure.details } : {}),
+      },
     },
     failure.status,
   );

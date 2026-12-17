@@ -8,6 +8,7 @@ import {
   uiActionEventPayloadSchema,
   type LlmExposedWorkbenchAction,
 } from '#shared/actions/index.js';
+import { pluginIdForActionTarget } from '#shared/plugins/index.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
 export function shouldExposeWorkbenchUiTools(
@@ -33,6 +34,13 @@ export function registerWorkbenchActionTools(host: RunMcpToolHost, registration:
 
   for (const action of allWorkbenchActions) {
     if (!isLlmAction(action)) continue;
+    if (
+      action.pluginId &&
+      host.isPluginEnabled &&
+      !host.isPluginEnabled(action.pluginId, host.projectId)
+    ) {
+      continue;
+    }
     const shape = action.inputShape ?? {};
     mcpTools.push(
       custom(
@@ -41,6 +49,21 @@ export function registerWorkbenchActionTools(host: RunMcpToolHost, registration:
         shape,
         async (args, toolCallId) => {
           host.verifyCurrent();
+          const rawArgs = (args ?? {}) as Record<string, unknown>;
+          const target = action.resolveTarget ? action.resolveTarget(rawArgs) : action.target;
+          const targetPluginId = pluginIdForActionTarget(target, action.pluginId);
+          if (
+            targetPluginId &&
+            host.isPluginEnabled &&
+            !host.isPluginEnabled(targetPluginId, host.projectId)
+          ) {
+            return {
+              executed: false,
+              actionId: action.id,
+              reason: `Workbench plugin "${targetPluginId}" is currently disabled.`,
+            };
+          }
+
           if (action.riskLevel === 'mutate' || action.riskLevel === 'destructive') {
             await host.approve(
               {
@@ -53,10 +76,19 @@ export function registerWorkbenchActionTools(host: RunMcpToolHost, registration:
               host.toolSignal(),
             );
             host.verifyCurrent();
+            if (
+              targetPluginId &&
+              host.isPluginEnabled &&
+              !host.isPluginEnabled(targetPluginId, host.projectId)
+            ) {
+              return {
+                executed: false,
+                actionId: action.id,
+                reason: `Workbench plugin "${targetPluginId}" is currently disabled.`,
+              };
+            }
           }
 
-          const rawArgs = (args ?? {}) as Record<string, unknown>;
-          const target = action.resolveTarget ? action.resolveTarget(rawArgs) : action.target;
           if (target.kind === 'panel' || target.kind === 'view') {
             if (host.hasActiveUiClient && !host.hasActiveUiClient()) {
               return {

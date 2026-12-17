@@ -10,6 +10,11 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
+import {
+  findPluginManifest,
+  isPluginEnabled,
+  toRuntimePluginManifest,
+} from '#shared/plugins/index.js';
 import { AppError, isErrnoException, now, type Run } from '#shared/types.js';
 import { Store } from '#server/store.js';
 import { PermissionService } from './permissions.js';
@@ -438,6 +443,12 @@ export class AgentRunner implements Runner {
         getExtension: (id) => this.store.get('extensions', id),
         event: (type, payload) => this.store.event(run.id, session.id, type, payload),
         hasActiveUiClient: () => this.store.events.listenerCount('sse.client') > 0,
+        isPluginEnabled: (pluginId, targetProjectId = projectId) => {
+          const external = this.store.plugins.listInstalled().map(toRuntimePluginManifest);
+          const manifest = findPluginManifest(pluginId, external);
+          if (!manifest) return false;
+          return isPluginEnabled(manifest, this.store.plugins.readPreferences(), targetProjectId);
+        },
         approve: (operation, scope) =>
           this.permissions.request(run, workingDirectory, operation, scope),
         writeProject,

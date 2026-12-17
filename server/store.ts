@@ -89,6 +89,9 @@ export class Store {
   get tickets() {
     return this.repos.tickets;
   }
+  get plugins() {
+    return this.repos.plugins;
+  }
   readonly events = new EventEmitter();
   private pendingEvents: RunEvent[] | undefined;
   constructor(readonly directory: string) {
