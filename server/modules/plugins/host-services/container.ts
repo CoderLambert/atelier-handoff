@@ -260,7 +260,7 @@ export function createHostServiceContainer(
       registeredHookCleanups.clear();
       bindings.fs.closeAllWatchers();
       bindings.workspace.clearAllListeners();
-      void bindings.terminal?.closeAll();
+      void bindings.terminal?.closeAll({ permanent: true });
     },
   };
 }

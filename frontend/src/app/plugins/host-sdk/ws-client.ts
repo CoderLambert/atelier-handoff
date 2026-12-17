@@ -66,6 +66,7 @@ export class PluginStreamingWsClient {
   private readonly readyTimeoutMs: number;
   private readonly channels = new Map<string, ActiveWsChannel>();
   private readonly connecting = new Map<string, Promise<ActiveWsChannel>>();
+  private readonly pendingAborts = new Map<string, () => void>();
   private readonly pluginEpochs = new Map<string, number>();
   private globalEpoch = 0;
   private streamSeq = 0;
@@ -181,6 +182,17 @@ export class PluginStreamingWsClient {
         channel.streams.clear();
         channel.eventListeners.clear();
       };
+
+      const abortPending = () => {
+        if (readySettled) return;
+        try {
+          ws.close(1000, 'PLUGIN_UNLOADED');
+        } catch {
+          /* Ignore close errors on aborted socket. */
+        }
+        failAllStreams('PLUGIN_UNLOADED', '插件已卸载，取消建立流式连接。');
+      };
+      this.pendingAborts.set(key, abortPending);
 
       readyTimer = setTimeout(
         () => {
@@ -304,6 +316,7 @@ export class PluginStreamingWsClient {
     } finally {
       if (this.connecting.get(key) === connectTask) {
         this.connecting.delete(key);
+        this.pendingAborts.delete(key);
       }
     }
   }
@@ -360,6 +373,11 @@ export class PluginStreamingWsClient {
   closePlugin(pluginId: string): void {
     this.pluginEpochs.set(pluginId, (this.pluginEpochs.get(pluginId) ?? 0) + 1);
     const prefix = `${pluginId}::`;
+    for (const [key, abort] of [...this.pendingAborts.entries()]) {
+      if (!key.startsWith(prefix)) continue;
+      this.pendingAborts.delete(key);
+      abort();
+    }
     for (const [key, channel] of [...this.channels.entries()]) {
       if (!key.startsWith(prefix)) continue;
       channel.closed = true;
@@ -379,6 +397,10 @@ export class PluginStreamingWsClient {
 
   closeAll(): void {
     this.globalEpoch += 1;
+    for (const abort of [...this.pendingAborts.values()]) {
+      abort();
+    }
+    this.pendingAborts.clear();
     for (const channel of this.channels.values()) {
       channel.closed = true;
       for (const stream of channel.streams.values()) {

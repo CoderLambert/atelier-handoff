@@ -2027,6 +2027,34 @@ test('M3 hardening: PluginStreamingWsClient aborts in-flight connect on closePlu
   );
   assert.equal(stalledClosed, true);
 
+  // 3b. closePlugin() immediately aborts an in-flight socket waiting for ready frame
+  let inflightClosed = false;
+  const abortClient = new PluginStreamingWsClient({
+    readyTimeoutMs: 10_000,
+    requestTicket: async () => ({
+      ticket: 'd'.repeat(64),
+      expiresAt: Date.now() + 30_000,
+      protocol: 'atelier.plugin.v1',
+      wsPath: '/api/plugins/community.abort/ws',
+    }),
+    resolveWsUrl: (wsPath) => `ws://127.0.0.1:4317${wsPath}`,
+    createSocket: () => ({
+      readyState: 1,
+      send: () => undefined,
+      close: () => {
+        inflightClosed = true;
+      },
+      addEventListener: () => undefined,
+    }),
+  });
+  const abortedPendingOpen = abortClient.openStream('community.abort', 'proj-1', 'm', null, {
+    onChunk: () => undefined,
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  abortClient.closePlugin('community.abort');
+  await assert.rejects(() => abortedPendingOpen, /取消建立流式连接/u);
+  assert.equal(inflightClosed, true, 'closePlugin must immediately close in-flight socket');
+
   // 4. HostToastStore dismissByPlugin keepErrors filters activeDetail by tone
   const toastStore = new HostToastStore();
   toastStore.openDetail({

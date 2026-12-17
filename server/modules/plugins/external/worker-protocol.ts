@@ -138,8 +138,11 @@ const pendingHostCalls = new Map();
 const hostEventListeners = new Set();
 const hostStreamListeners = new Set();
 const streamWaiters = new Map();
+const bufferedMessages = [];
+const MAX_BUFFERED_COLD_START_MESSAGES = 256;
+let hasPluginMessageListener = false;
 
-process.on('message', (msg) => {
+const preloadMessageListener = (msg) => {
   if (!msg || typeof msg !== 'object') return;
   if (msg.kind === 'ping') {
     if (typeof process.send === 'function') {
@@ -176,6 +179,9 @@ process.on('message', (msg) => {
         for (const resume of waiters) resume();
       }
     }
+    if (!hasPluginMessageListener && bufferedMessages.length < MAX_BUFFERED_COLD_START_MESSAGES) {
+      bufferedMessages.push(msg);
+    }
     return;
   }
   if (msg.kind === 'stream.cancel' && typeof msg.streamId === 'string') {
@@ -186,8 +192,30 @@ process.on('message', (msg) => {
       const waiters = state.waiters.splice(0);
       for (const resume of waiters) resume();
     }
+    if (!hasPluginMessageListener && bufferedMessages.length < MAX_BUFFERED_COLD_START_MESSAGES) {
+      bufferedMessages.push(msg);
+    }
+    return;
+  }
+  if (!hasPluginMessageListener && bufferedMessages.length < MAX_BUFFERED_COLD_START_MESSAGES) {
+    bufferedMessages.push(msg);
+  }
+};
+
+process.on('newListener', (event, listener) => {
+  if (event !== 'message' || listener === preloadMessageListener || hasPluginMessageListener) return;
+  hasPluginMessageListener = true;
+  if (bufferedMessages.length > 0) {
+    const queued = bufferedMessages.splice(0);
+    queueMicrotask(() => {
+      for (const item of queued) {
+        try { listener(item); } catch {}
+      }
+    });
   }
 });
+
+process.on('message', preloadMessageListener);
 
 let hostCallSeq = 0;
 Object.defineProperty(globalThis, '__ATELIER_WORKER_HOST__', {

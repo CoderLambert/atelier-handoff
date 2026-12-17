@@ -17,6 +17,8 @@ import {
   type PluginWsServerFrame,
 } from '#shared/plugins/index.js';
 import { registerUpgradeDispatcher } from '#server/http/upgrade-dispatcher.js';
+import { EventEmitter } from 'node:events';
+import { attachPluginWsSession } from '#server/http/plugins/ws-session.js';
 import { createPluginWsUpgradeRoute } from '#server/http/plugins/ws-transport.js';
 import {
   createExternalPluginWorkerHost,
@@ -347,8 +349,8 @@ function hostCall(service, method, params) {
 
 process.on('message', async (msg) => {
   if (!msg || typeof msg !== 'object') return;
-  if (msg.kind === 'heartbeat.ping') {
-    process.send({ kind: 'heartbeat.pong', ts: msg.ts });
+  if (msg.kind === 'ping') {
+    process.send({ kind: 'pong', ts: msg.ts });
     return;
   }
   if (msg.kind === 'host-result') {
@@ -992,4 +994,221 @@ test('M3 hardening: ws-session cancels pending stream.open on early stream.cance
     'Disposed worker-host-calls must close newly created PTY via direct unauthenticated path even when plugin is disabled',
   );
   stubContainer.disposeAll();
+});
+
+test('M3 hardening: attachPluginWsSession defers stream.ack & drops worker.event at highWaterBytes, drains when cleared, and closes on hardCapBytes overflow', async () => {
+  const records = new Map<string, InstalledExternalPluginRecord>([
+    ['community.ide', makeTrustedRecord('community.ide', '/tmp/p1')],
+  ]);
+  const stub = createStubLifecycle(records);
+
+  const ackedBytes: number[] = [];
+  let streamCancelled = 0;
+  let emitWorkerEvent: ((ev: { event: string; payload?: unknown }) => void) | undefined;
+
+  const fakeWorkerHost = {
+    subscribeWorkerEvents: (
+      _pluginId: string,
+      _projectId: string | null,
+      listener: (ev: { event: string; payload?: unknown }) => void,
+    ) => {
+      emitWorkerEvent = listener;
+      return () => {
+        emitWorkerEvent = undefined;
+      };
+    },
+    call: async () => ({ ok: true }),
+    openStream: async (_pluginId: string, req: { streamId: string }) => ({
+      streamId: req.streamId,
+      ack: (bytes: number) => {
+        ackedBytes.push(bytes);
+      },
+      cancel: () => {
+        streamCancelled += 1;
+      },
+    }),
+  } as unknown as ReturnType<typeof createExternalPluginWorkerHost>;
+
+  class FakeWs extends EventEmitter {
+    readyState: number = WebSocket.OPEN;
+    bufferedAmount = 0;
+    sent: PluginWsServerFrame[] = [];
+    closedArgs: Array<{ code?: number; reason?: string }> = [];
+    terminated = false;
+    send(payload: string) {
+      this.sent.push(JSON.parse(payload) as PluginWsServerFrame);
+    }
+    ping() {
+      /* noop */
+    }
+    close(code?: number, reason?: string) {
+      this.closedArgs.push({ code, reason });
+      this.readyState = WebSocket.CLOSED;
+      this.emit('close');
+    }
+    terminate() {
+      this.terminated = true;
+      this.readyState = WebSocket.CLOSED;
+    }
+  }
+
+  const ws = new FakeWs();
+  attachPluginWsSession({
+    ws: ws as unknown as WebSocket,
+    ticket: { pluginId: 'community.ide', projectId: 'proj-1' },
+    lifecycle: stub.lifecycle,
+    workerHost: fakeWorkerHost,
+    heartbeatMs: 60_000,
+    heartbeatTimeoutMs: 120_000,
+    highWaterBytes: 100,
+    hardCapBytes: 200,
+  });
+
+  // Open a stream
+  ws.emit(
+    'message',
+    Buffer.from(JSON.stringify({ type: 'stream.open', streamId: 'bp-1', method: 'demo' })),
+    false,
+  );
+  await new Promise((r) => setTimeout(r, 15));
+
+  // Above highWaterBytes (100) but below hardCapBytes (200):
+  // 1) droppable worker.event is skipped
+  // 2) stream.ack is deferred until bufferedAmount drops below highWaterBytes
+  ws.bufferedAmount = 150;
+  const sentBeforeEvent = ws.sent.length;
+  emitWorkerEvent?.({ event: 'noisy', payload: { seq: 1 } });
+  assert.equal(
+    ws.sent.length,
+    sentBeforeEvent,
+    'Droppable worker.event must be skipped at highWaterBytes',
+  );
+
+  ws.emit(
+    'message',
+    Buffer.from(JSON.stringify({ type: 'stream.ack', streamId: 'bp-1', bytes: 64 })),
+    false,
+  );
+  assert.deepEqual(
+    ackedBytes,
+    [],
+    'stream.ack must be deferred while bufferedAmount >= highWaterBytes',
+  );
+
+  // Drain buffer below highWaterBytes -> deferred ack must flush automatically
+  ws.bufferedAmount = 0;
+  await new Promise((r) => setTimeout(r, 60));
+  assert.deepEqual(ackedBytes, [64], 'Deferred stream.ack must flush once bufferedAmount drains');
+
+  // Above hardCapBytes (200) -> next outbound frame closes socket with PLUGIN_WS_BACKPRESSURE_OVERFLOW and cancels stream
+  ws.bufferedAmount = 250;
+  emitWorkerEvent?.({ event: 'overflow', payload: { seq: 2 } });
+  assert.equal(ws.closedArgs.length, 1);
+  assert.equal(ws.closedArgs[0]?.code, 1008);
+  assert.equal(ws.closedArgs[0]?.reason, 'PLUGIN_WS_BACKPRESSURE_OVERFLOW');
+  assert.equal(streamCancelled, 1, 'Active streams must be cancelled on backpressure overflow');
+});
+
+test('M3 hardening: trusted-host kill-switch closes active PTYs without permanently blocking re-enable, while disposeAll stops permanently', async () => {
+  const workDir = await mkdtemp(join(tmpdir(), 'atelier-m3-killswitch-'));
+  const projDir = join(workDir, 'project');
+  await mkdir(projDir, { recursive: true });
+
+  const provider: TerminalProcessProvider = {
+    shellName: 'fake-sh',
+    async prepare() {
+      return (opts) => ({
+        pid: 22222,
+        write: () => undefined,
+        resize: () => undefined,
+        pause: () => undefined,
+        resume: () => undefined,
+        kill: () => {
+          opts.onExit({ exitCode: 0, signal: null });
+        },
+        dispose: () => undefined,
+      });
+    },
+  };
+
+  const terminal = createPluginHostTerminalAdapter({
+    projects: { getProject: (id) => (id === 'p1' ? { id: 'p1', path: projDir } : undefined) },
+    worktrees: {
+      reserveTerminal: () => ({ isActive: () => true, release: () => undefined }),
+    },
+    processProvider: provider,
+    maxPerPlugin: 2,
+    maxTotal: 4,
+    gracefulKillTimeoutMs: 50,
+  });
+
+  const records = new Map<string, InstalledExternalPluginRecord>([
+    ['community.ide', makeTrustedRecord('community.ide', workDir)],
+  ]);
+  const stub = createStubLifecycle(records);
+  const container = createHostServiceContainer({
+    lifecycle: stub.lifecycle,
+    bindings: {
+      fs: {
+        readFile: async () => '',
+        readdir: async () => [],
+        stat: async () => ({ isFile: true, isDirectory: false, size: 0, mtimeMs: 0 }),
+        watch: async () => ({ close: () => undefined }),
+        writeFile: async () => ({ bytesWritten: 0 }),
+        mkdir: async () => undefined,
+        rename: async () => undefined,
+        unlink: async () => undefined,
+        closeWatchersForPlugin: () => undefined,
+        closeAllWatchers: () => undefined,
+      },
+      git: {
+        status: async () => ({ branch: 'main', files: [] }),
+        diff: async () => '',
+        log: async () => [],
+        stage: async () => undefined,
+        commit: async () => ({ oid: 'abc' }),
+        activeWriteCount: () => 0,
+      },
+      credentials: {
+        get: async () => null,
+        set: async () => undefined,
+        delete: async () => false,
+        listKeys: async () => [],
+        clearPlugin: async () => undefined,
+      },
+      workspace: {
+        getActiveProject: async () => ({ id: 'p1', name: 'P1' }),
+        onEvent: () => () => undefined,
+        clearListenersForPlugin: () => undefined,
+        clearAllListeners: () => undefined,
+      },
+      terminal,
+    },
+  });
+
+  try {
+    const first = await container.forPlugin('community.ide', 'p1').terminal.create();
+    assert.ok(first.terminalId.startsWith('pterm-'));
+    assert.equal(terminal.activeCountForPlugin('community.ide'), 1);
+
+    // Toggle kill-switch off -> closes active PTYs
+    stub.setAllowTrusted(false);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(terminal.activeCountForPlugin('community.ide'), 0);
+
+    // Re-enable trusted-host plugins -> creating a new PTY must succeed!
+    stub.setAllowTrusted(true);
+    const second = await container.forPlugin('community.ide', 'p1').terminal.create();
+    assert.ok(second.terminalId.startsWith('pterm-'));
+    assert.equal(terminal.activeCountForPlugin('community.ide'), 1);
+
+    // Full host shutdown via disposeAll() permanently stops terminal creation
+    container.disposeAll();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(terminal.activeCountForPlugin('community.ide'), 0);
+    await assert.rejects(() => terminal.create('community.ide', 'p1'), /服务正在关闭/u);
+  } finally {
+    await terminal.closeAll({ permanent: true });
+    await rm(workDir, { recursive: true, force: true });
+  }
 });

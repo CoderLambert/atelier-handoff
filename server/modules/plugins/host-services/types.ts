@@ -143,7 +143,7 @@ export interface PluginHostTerminalPort {
   activeCountForPlugin(pluginId: string, scope?: PluginResourceScope): number;
   hasActiveProcesses(): boolean;
   closeForPlugin(pluginId: string, scope?: PluginResourceScope): Promise<void>;
-  closeAll(): Promise<void>;
+  closeAll(options?: { permanent?: boolean }): Promise<void>;
 }
 
 export interface PluginHostServiceBindings {

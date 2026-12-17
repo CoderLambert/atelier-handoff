@@ -420,8 +420,10 @@ export function createPluginHostTerminalAdapter(
       }
     },
 
-    async closeAll(): Promise<void> {
-      stopping = true;
+    async closeAll(closeOptions?: { permanent?: boolean }): Promise<void> {
+      if (closeOptions?.permanent) {
+        stopping = true;
+      }
       globalCloseEpoch += 1;
       const targets = [...entries.values()];
       if (targets.length > 0) {
