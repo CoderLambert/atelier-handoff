@@ -1,7 +1,7 @@
 /**
  * @file 渲染指定 UI 槽位（composer-toolbar / status-bar 等）中已注册的全部 Tier 2 插件贡献点。
  * @implementation 订阅 TrustedPluginContributionRegistry 快照，为每个贡献点挂载 data-plugin-id 样式作用域容器与 PluginErrorBoundary，并在停用故障插件时调用偏好变更接口。
- * @updated 2026-12-17T13:40:00+08:00
+ * @updated 2026-12-17T21:48:00+08:00
  */
 import { type ComponentType, useCallback, useSyncExternalStore } from 'react';
 import type { PluginSlotId, PluginSlotRenderProps } from '@shared/plugins';
@@ -18,12 +18,17 @@ export interface PluginSlotHostProps {
 
 export function PluginSlotHost({ slotId, projectId, className }: PluginSlotHostProps) {
   const items = useSyncExternalStore(
-    trustedPluginRegistry.subscribe,
+    trustedPluginRegistry.subscribeSlots,
     () => trustedPluginRegistry.getSlotItems(slotId),
     () => trustedPluginRegistry.getSlotItems(slotId),
   );
+  const registryProjectId = useSyncExternalStore(
+    trustedPluginRegistry.subscribeActiveProject,
+    trustedPluginRegistry.getActiveProjectId,
+    trustedPluginRegistry.getActiveProjectId,
+  );
   const updatePreference = useUpdatePluginPreference();
-  const resolvedProjectId = projectId ?? trustedPluginRegistry.getActiveProjectId();
+  const resolvedProjectId = projectId !== undefined ? projectId : registryProjectId;
 
   const handleDisablePlugin = useCallback(
     (pluginId: string) => {

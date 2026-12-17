@@ -1,7 +1,7 @@
 /**
  * @file 渲染「设置 → 工作台插件」管理面板。
  * @implementation 分组展示核心/内置模块与已安装外部插件，提供 Tier 2 受信宿主全局策略总开关、按项目（byProject）三态覆写、availability 环境状态徽章以及受单飞锁与二次确认弹窗保护的开关控制。
- * @updated 2026-12-17T13:30:00+08:00
+ * @updated 2026-12-17T21:50:00+08:00
  */
 import { useMemo, useState } from 'react';
 import { Download, Plus, Puzzle, ShieldAlert, Sparkles } from 'lucide-react';
@@ -311,7 +311,14 @@ export function PluginSettingsPanel() {
                     state: t(item.globalEnabled ? 'status.enabled' : 'status.disabled'),
                   })}
                 </SelectItem>
-                <SelectItem value="enabled">{t('scope.projectEnabled')}</SelectItem>
+                <SelectItem
+                  value="enabled"
+                  disabled={
+                    extRecord?.trustLevel === 'trusted-host' && !preferences.allowTrustedHostPlugins
+                  }
+                >
+                  {t('scope.projectEnabled')}
+                </SelectItem>
                 <SelectItem value="disabled">{t('scope.projectDisabled')}</SelectItem>
               </SelectContent>
             </Select>

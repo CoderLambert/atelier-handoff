@@ -1,7 +1,7 @@
 /**
  * @file 维护 Tier 2 受信宿主插件注册的 UI Slot、Command 与活跃项目上下文注册表。
- * @implementation 提供基于版本号缓存的只读快照供 useSyncExternalStore 零抖动订阅，并支持按 pluginId 确定性卸载全部贡献点。
- * @updated 2026-12-17T13:10:00+08:00
+ * @implementation 提供按职责分离（Slot / Command / 活跃项目）的版本缓存快照供 useSyncExternalStore 零抖动订阅，避免项目切换或命令注册误清空 Slot 缓存，并支持按 pluginId 确定性卸载全部贡献点。
+ * @updated 2026-12-17T21:48:00+08:00
  */
 import type {
   PluginCommandRegistration,
@@ -18,13 +18,18 @@ export interface RegisteredPluginCommandItem extends PluginCommandRegistration {
 }
 
 const EMPTY_SLOTS: readonly RegisteredPluginSlotItem[] = Object.freeze([]);
+const EMPTY_COMMANDS: readonly RegisteredPluginCommandItem[] = Object.freeze([]);
 
 export class TrustedPluginContributionRegistry {
   private readonly slotsByPlugin = new Map<string, RegisteredPluginSlotItem[]>();
   private readonly commandsByPlugin = new Map<string, RegisteredPluginCommandItem[]>();
   private readonly listeners = new Set<() => void>();
+  private readonly slotListeners = new Set<() => void>();
+  private readonly commandListeners = new Set<() => void>();
+  private readonly projectStoreListeners = new Set<() => void>();
   private readonly projectListeners = new Set<(projectId: string | null) => void>();
   private readonly slotCache = new Map<PluginSlotId, readonly RegisteredPluginSlotItem[]>();
+  private commandsCache: readonly RegisteredPluginCommandItem[] | null = null;
   private activeProjectId: string | null = null;
   private version = 0;
 
@@ -32,6 +37,27 @@ export class TrustedPluginContributionRegistry {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  };
+
+  subscribeSlots = (listener: () => void): (() => void) => {
+    this.slotListeners.add(listener);
+    return () => {
+      this.slotListeners.delete(listener);
+    };
+  };
+
+  subscribeCommands = (listener: () => void): (() => void) => {
+    this.commandListeners.add(listener);
+    return () => {
+      this.commandListeners.delete(listener);
+    };
+  };
+
+  subscribeActiveProject = (listener: () => void): (() => void) => {
+    this.projectStoreListeners.add(listener);
+    return () => {
+      this.projectStoreListeners.delete(listener);
     };
   };
 
@@ -50,7 +76,7 @@ export class TrustedPluginContributionRegistry {
         /* Isolate subscriber errors from host state updates. */
       }
     }
-    this.bump();
+    this.notifyProjectChange();
   }
 
   onActiveProjectChange(listener: (projectId: string | null) => void): () => void {
@@ -66,7 +92,7 @@ export class TrustedPluginContributionRegistry {
     const filtered = bucket.filter((item) => !(item.slot === entry.slot && item.id === entry.id));
     filtered.push(entry);
     this.slotsByPlugin.set(pluginId, filtered);
-    this.bump();
+    this.bumpSlots();
 
     let disposed = false;
     return () => {
@@ -77,7 +103,7 @@ export class TrustedPluginContributionRegistry {
       const next = current.filter((item) => item !== entry);
       if (next.length === 0) this.slotsByPlugin.delete(pluginId);
       else this.slotsByPlugin.set(pluginId, next);
-      this.bump();
+      this.bumpSlots();
     };
   }
 
@@ -87,7 +113,7 @@ export class TrustedPluginContributionRegistry {
     const filtered = bucket.filter((item) => item.id !== entry.id);
     filtered.push(entry);
     this.commandsByPlugin.set(pluginId, filtered);
-    this.bump();
+    this.bumpCommands();
 
     let disposed = false;
     return () => {
@@ -98,15 +124,20 @@ export class TrustedPluginContributionRegistry {
       const next = current.filter((item) => item !== entry);
       if (next.length === 0) this.commandsByPlugin.delete(pluginId);
       else this.commandsByPlugin.set(pluginId, next);
-      this.bump();
+      this.bumpCommands();
     };
   }
 
   unregisterPlugin(pluginId: string): void {
     const hadSlots = this.slotsByPlugin.delete(pluginId);
     const hadCommands = this.commandsByPlugin.delete(pluginId);
+    if (hadSlots) this.slotCache.clear();
+    if (hadCommands) this.commandsCache = null;
     if (hadSlots || hadCommands) {
-      this.bump();
+      this.version += 1;
+      if (hadSlots) this.notifySet(this.slotListeners);
+      if (hadCommands) this.notifySet(this.commandListeners);
+      this.notifySet(this.listeners);
     }
   }
 
@@ -137,24 +168,56 @@ export class TrustedPluginContributionRegistry {
   }
 
   getCommands(): readonly RegisteredPluginCommandItem[] {
+    if (this.commandsCache) return this.commandsCache;
     const collected: RegisteredPluginCommandItem[] = [];
     for (const items of this.commandsByPlugin.values()) {
       collected.push(...items);
     }
-    return collected;
+    if (collected.length === 0) {
+      this.commandsCache = EMPTY_COMMANDS;
+      return EMPTY_COMMANDS;
+    }
+    const frozen = Object.freeze(collected);
+    this.commandsCache = frozen;
+    return frozen;
   }
 
   clearAll(): void {
-    if (this.slotsByPlugin.size === 0 && this.commandsByPlugin.size === 0) return;
+    const hadSlots = this.slotsByPlugin.size > 0;
+    const hadCommands = this.commandsByPlugin.size > 0;
+    if (!hadSlots && !hadCommands) return;
     this.slotsByPlugin.clear();
     this.commandsByPlugin.clear();
-    this.bump();
+    if (hadSlots) this.slotCache.clear();
+    if (hadCommands) this.commandsCache = null;
+    this.version += 1;
+    if (hadSlots) this.notifySet(this.slotListeners);
+    if (hadCommands) this.notifySet(this.commandListeners);
+    this.notifySet(this.listeners);
   }
 
-  private bump(): void {
+  private bumpSlots(): void {
     this.version += 1;
     this.slotCache.clear();
-    for (const listener of [...this.listeners]) {
+    this.notifySet(this.slotListeners);
+    this.notifySet(this.listeners);
+  }
+
+  private bumpCommands(): void {
+    this.version += 1;
+    this.commandsCache = null;
+    this.notifySet(this.commandListeners);
+    this.notifySet(this.listeners);
+  }
+
+  private notifyProjectChange(): void {
+    this.version += 1;
+    this.notifySet(this.projectStoreListeners);
+    this.notifySet(this.listeners);
+  }
+
+  private notifySet(target: ReadonlySet<() => void>): void {
+    for (const listener of [...target]) {
       try {
         listener();
       } catch {

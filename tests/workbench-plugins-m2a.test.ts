@@ -1,7 +1,7 @@
 /**
  * @file 验证 Phase M2a：静态 Import Map + 精确 sha256 CSP、同源 React 虚拟模块、Tier 2 四重门禁资产路由、Desktop Pairing 与 Origin: null 拒止、/plugin-assets 跨轨拦截，以及 M1 损坏主密钥防覆盖回归。
  * @implementation 通过内存 stub 与真实 HTTP 服务器端到端验证请求头、状态码、错误码与符号链接边界。
- * @updated 2026-12-17T13:35:00+08:00
+ * @updated 2026-12-17T21:52:00+08:00
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -79,6 +79,7 @@ test('M2a: index.html static importmap produces exact sha256 CSP without unsafe-
   assert.ok(csp.includes(`script-src 'self' ${hash}`));
   assert.equal(/script-src[^;]*unsafe-inline/u.test(csp), false);
   assert.equal(resolveImportMapCspHash(html.replace(/\n/gu, '\r\n')), hash);
+  assert.equal(resolveImportMapCspHash(html.replace('type="importmap"', 'type=importmap')), hash);
 });
 
 test('M2a: runtime-shims, trusted-assets 4 gates, Desktop Pairing, Origin: null, symlink, and /plugin-assets isolation', async () => {
@@ -90,6 +91,11 @@ test('M2a: runtime-shims, trusted-assets 4 gates, Desktop Pairing, Origin: null,
     await mkdir(join(trustedDir, 'dist/client'), { recursive: true });
     await mkdir(join(sandboxDir, 'ui'), { recursive: true });
     await writeFile(join(trustedDir, 'dist/client/index.mjs'), 'export function activate() {}\n');
+    await writeFile(join(trustedDir, 'dist/client/chunk.mjs'), 'export const helper = 1;\n');
+    await writeFile(
+      join(trustedDir, 'dist/client/icon.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg"></svg>\n',
+    );
     await writeFile(join(sandboxDir, 'ui/index.html'), '<h1>sandbox</h1>\n');
     const outsideDir = join(workDir, 'outside-dir');
     await mkdir(outsideDir, { recursive: true });
@@ -117,12 +123,19 @@ test('M2a: runtime-shims, trusted-assets 4 gates, Desktop Pairing, Origin: null,
       ],
     ]);
     let enabledOverride = true;
+    const projectScopedEnabled = new Map<string, boolean>();
 
     const lifecycle = {
       readPreferences: () => prefs,
       listInstalled: () => [...records.values()] as InstalledExternalPlugin[],
       getInstalledRecord: (id: string) => records.get(id),
-      isEnabled: (id: string) => enabledOverride && records.has(id),
+      isEnabled: (id: string, projectId?: string | null) => {
+        if (!records.has(id)) return false;
+        if (projectScopedEnabled.size > 0) {
+          return projectId ? Boolean(projectScopedEnabled.get(projectId)) : false;
+        }
+        return enabledOverride;
+      },
     } as unknown as PluginLifecycleService;
 
     const pairingToken = 'pairing-secret-token-m2a';
@@ -165,6 +178,15 @@ test('M2a: runtime-shims, trusted-assets 4 gates, Desktop Pairing, Origin: null,
         headers: { [desktopPairingHeader]: pairingToken },
       });
       assert.equal(jsxShimRes.status, 200);
+
+      const domShimRes = await fetch(`${baseUrl}/api/plugins/runtime-shims/react-dom.mjs`, {
+        headers: { [desktopPairingHeader]: pairingToken },
+      });
+      assert.equal(domShimRes.status, 200);
+      assert.equal(domShimRes.headers.get('cross-origin-resource-policy'), 'same-origin');
+      const domShimText = await domShimRes.text();
+      assert.ok(domShimText.includes('createPortal'));
+      assert.ok(domShimText.includes('flushSync'));
 
       const unknownShimRes = await fetch(`${baseUrl}/api/plugins/runtime-shims/unknown.mjs`, {
         headers: { [desktopPairingHeader]: pairingToken },
@@ -238,7 +260,7 @@ test('M2a: runtime-shims, trusted-assets 4 gates, Desktop Pairing, Origin: null,
       assert.equal(dirSymlinkRes.status, 403);
       assert.equal((await dirSymlinkRes.json()).error.code, 'PLUGIN_ASSET_FORBIDDEN');
 
-      // 9. Valid trusted-assets request -> 200, CORP same-origin, no ACAO.
+      // 9. Valid trusted-assets request (including local-<digest16> versionKey, project-scoped relative chunks, and SVG sandbox CSP).
       const okRes = await fetch(trustedUrl, {
         headers: { [desktopPairingHeader]: pairingToken },
       });
@@ -246,6 +268,57 @@ test('M2a: runtime-shims, trusted-assets 4 gates, Desktop Pairing, Origin: null,
       assert.equal(okRes.headers.get('cross-origin-resource-policy'), 'same-origin');
       assert.equal(okRes.headers.get('access-control-allow-origin'), null);
       assert.equal(await okRes.text(), 'export function activate() {}\n');
+
+      const localDigestVersionKey = `local-${DIGEST_A.slice(0, 16)}`;
+      const digestKeyRes = await fetch(
+        `${baseUrl}/api/plugins/community.ide-explorer/trusted-assets/${localDigestVersionKey}/dist/client/index.mjs`,
+        { headers: { [desktopPairingHeader]: pairingToken } },
+      );
+      assert.equal(digestKeyRes.status, 200);
+
+      const svgRes = await fetch(
+        `${baseUrl}/api/plugins/community.ide-explorer/trusted-assets/${localDigestVersionKey}/dist/client/icon.svg`,
+        { headers: { [desktopPairingHeader]: pairingToken } },
+      );
+      assert.equal(svgRes.status, 200);
+      assert.ok(svgRes.headers.get('content-security-policy')?.includes('sandbox'));
+
+      // 9b. Globally disabled + byProject['proj-1'] enabled: entry ?projectId=proj-1 and relative chunk.mjs (no query) succeed, ?projectId=proj-2 fails.
+      prefs = {
+        ...prefs,
+        global: { 'community.ide-explorer': false },
+        byProject: { 'proj-1': { 'community.ide-explorer': true } },
+      };
+      projectScopedEnabled.set('proj-1', true);
+      const proj1EntryRes = await fetch(
+        `${baseUrl}/api/plugins/community.ide-explorer/trusted-assets/${localDigestVersionKey}/dist/client/index.mjs?projectId=proj-1`,
+        { headers: { [desktopPairingHeader]: pairingToken } },
+      );
+      assert.equal(proj1EntryRes.status, 200);
+
+      const proj2EntryRes = await fetch(
+        `${baseUrl}/api/plugins/community.ide-explorer/trusted-assets/${localDigestVersionKey}/dist/client/index.mjs?projectId=proj-2`,
+        { headers: { [desktopPairingHeader]: pairingToken } },
+      );
+      assert.equal(proj2EntryRes.status, 403);
+      assert.equal((await proj2EntryRes.json()).error.code, 'PLUGIN_DISABLED');
+
+      const relativeChunkRes = await fetch(
+        `${baseUrl}/api/plugins/community.ide-explorer/trusted-assets/${localDigestVersionKey}/dist/client/chunk.mjs`,
+        { headers: { [desktopPairingHeader]: pairingToken } },
+      );
+      assert.equal(relativeChunkRes.status, 200);
+      assert.equal(await relativeChunkRes.text(), 'export const helper = 1;\n');
+
+      projectScopedEnabled.set('proj-1', false);
+      const relativeChunkDisabledRes = await fetch(
+        `${baseUrl}/api/plugins/community.ide-explorer/trusted-assets/${localDigestVersionKey}/dist/client/chunk.mjs`,
+        { headers: { [desktopPairingHeader]: pairingToken } },
+      );
+      assert.equal(relativeChunkDisabledRes.status, 403);
+      assert.equal((await relativeChunkDisabledRes.json()).error.code, 'PLUGIN_DISABLED');
+      projectScopedEnabled.clear();
+      prefs = { ...prefs, global: {}, byProject: {} };
 
       // 10. Public /plugin-assets rejects trusted-host plugin with 403 PLUGIN_ASSET_FORBIDDEN.
       const publicTrustedRes = await fetch(

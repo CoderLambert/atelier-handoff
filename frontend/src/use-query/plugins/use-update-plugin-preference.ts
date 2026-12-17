@@ -1,7 +1,7 @@
 /**
  * @file 原子更新工作台插件启用偏好（全局或按项目覆写）。
  * @implementation 按单飞队列调用 PATCH /api/settings/plugins，成功后同步更新插件设置与 bootstrap 查询缓存。
- * @updated 2026-12-17T11:45:00+08:00
+ * @updated 2026-12-17T21:50:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -30,16 +30,23 @@ export function useUpdatePluginPreference() {
     scope: { id: 'workbench-plugin-preferences' },
     mutationFn: async (patch: PluginPreferencePatch) => {
       const validated = pluginPreferencePatchSchema.parse(patch);
-      return updateResponseSchema.parse(
-        await api('/api/settings/plugins', { method: 'PATCH', body: validated }),
-      );
+      return api('/api/settings/plugins', {
+        method: 'PATCH',
+        body: validated,
+        schema: updateResponseSchema,
+      });
     },
     onSuccess: async (result) => {
       await client.cancelQueries({ queryKey: pluginKeys.settings, exact: true });
-      client.setQueryData<PluginSettingsSnapshot>(pluginKeys.settings, (prev) => ({
-        preferences: result.preferences,
-        installed: prev?.installed ?? [],
-      }));
+      const prevSettings = client.getQueryData<PluginSettingsSnapshot>(pluginKeys.settings);
+      if (prevSettings) {
+        client.setQueryData<PluginSettingsSnapshot>(pluginKeys.settings, {
+          ...prevSettings,
+          preferences: result.preferences,
+        });
+      } else {
+        void client.invalidateQueries({ queryKey: pluginKeys.settings, exact: true });
+      }
       client.setQueryData<Bootstrap>(keys.bootstrap, (prev) =>
         prev ? { ...prev, pluginPreferences: result.preferences } : prev,
       );

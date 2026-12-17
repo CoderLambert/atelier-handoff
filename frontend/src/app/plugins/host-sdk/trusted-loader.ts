@@ -1,7 +1,7 @@
 /**
- * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭或升级后触发受控渲染层软刷新净空。
- * @implementation 构造冻结版 AtelierHostSDK 并委托现有 use-query/plugins 传输层；使用 PluginDisposableStore 与复合幂等 disposer 回收全部 Slot/Command/监听器；在异步导入与激活后二次校验最新同步状态防竞态；当渲染生命周期曾加载任意 Tier 2 ESM 且发生停用/升级/总开关关闭时，若有活跃运行则延迟至空闲后执行软刷新。
- * @updated 2026-12-17T13:20:00+08:00
+ * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
+ * @implementation 构造冻结版 AtelierHostSDK 并委托现有 use-query/plugins 传输层；使用 PluginDisposableStore 与复合幂等 disposer 回收全部 Slot/Command/监听器；区分常规切换项目（仅卸载 UI 贡献点不刷新窗口）与真正需要 V8 模块缓存驱逐的场景（总开关关闭/卸载/摘要变更/显式停用）；流式运行挂起刷新期间冻结新模块加载，并对激活抛错摘要做熔断防无限重试。
+ * @updated 2026-12-17T21:50:00+08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -22,6 +22,7 @@ const DIGEST_64_HEX = /^[a-f0-9]{64}$/u;
 export interface TrustedPluginSyncTarget {
   readonly plugin: InstalledExternalPlugin;
   readonly enabled: boolean;
+  readonly enabledInAnyScope?: boolean;
 }
 
 export interface TrustedPluginSyncInput {
@@ -45,7 +46,12 @@ export function buildTrustedAssetUrl(
   relativePath: string,
   projectId?: string | null,
 ): string {
-  const versionKey = plugin.source.kind === 'github' ? plugin.source.commitSha : 'local';
+  const versionKey =
+    plugin.source.kind === 'github'
+      ? plugin.source.commitSha
+      : DIGEST_64_HEX.test(plugin.packageDigest)
+        ? `local-${plugin.packageDigest.slice(0, 16)}`
+        : 'local';
   const segments = relativePath
     .replace(/^\/+/u, '')
     .split('/')
@@ -100,10 +106,14 @@ export class TrustedHostPluginLoader {
   private readonly onRequestReload: () => void;
   private readonly active = new Map<string, ActiveTrustedPluginEntry>();
   private readonly inflight = new Map<string, Promise<void>>();
+  private readonly loadedRealmDigests = new Map<string, string>();
+  private readonly failedDigests = new Map<string, string>();
+  private readonly prevEnabledById = new Map<string, boolean>();
+  private readonly prevEnabledInAnyScopeById = new Map<string, boolean>();
+  private prevActiveProjectId: string | null | undefined = undefined;
   private latestDesiredById = new Map<string, InstalledExternalPlugin>();
   private latestAllowTrustedHostPlugins = false;
   private latestIsStreamingRun = false;
-  private hasEverLoadedTrustedBundle = false;
   private pendingReload = false;
   private reloadTriggered = false;
 
@@ -125,15 +135,29 @@ export class TrustedHostPluginLoader {
     return this.pendingReload;
   }
 
+  getFailedPluginDigest(pluginId: string): string | undefined {
+    return this.failedDigests.get(pluginId);
+  }
+
   async sync(input: TrustedPluginSyncInput): Promise<void> {
+    const projectChanged =
+      this.prevActiveProjectId !== undefined && this.prevActiveProjectId !== input.activeProjectId;
+    this.prevActiveProjectId = input.activeProjectId;
     this.registry.setActiveProjectId(input.activeProjectId);
 
+    const targetById = new Map<string, TrustedPluginSyncTarget>();
     const desiredById = new Map<string, InstalledExternalPlugin>();
-    if (input.allowTrustedHostPlugins) {
-      for (const target of input.targets) {
-        if (target.enabled && isApprovedTrustedHost(target.plugin)) {
-          desiredById.set(target.plugin.id, target.plugin);
-        }
+    for (const target of input.targets) {
+      targetById.set(target.plugin.id, target);
+      if (input.allowTrustedHostPlugins && target.enabled && isApprovedTrustedHost(target.plugin)) {
+        desiredById.set(target.plugin.id, target.plugin);
+      }
+    }
+
+    for (const [failedId, failedDigest] of [...this.failedDigests.entries()]) {
+      const desired = desiredById.get(failedId);
+      if (!desired || desired.packageDigest !== failedDigest) {
+        this.failedDigests.delete(failedId);
       }
     }
 
@@ -141,43 +165,70 @@ export class TrustedHostPluginLoader {
     this.latestIsStreamingRun = input.isStreamingRun;
     this.latestDesiredById = desiredById;
 
-    let invalidatedLoadedPlugin = false;
-
     for (const [pluginId, entry] of [...this.active.entries()]) {
       const desired = desiredById.get(pluginId);
       if (!desired || desired.packageDigest !== entry.digest) {
         await this.unloadPlugin(pluginId);
-        invalidatedLoadedPlugin = true;
       }
     }
 
-    if (!this.latestAllowTrustedHostPlugins && this.hasEverLoadedTrustedBundle) {
-      invalidatedLoadedPlugin = true;
-    }
-
-    if (invalidatedLoadedPlugin && this.hasEverLoadedTrustedBundle) {
-      if (this.requestReloadOrDefer(this.latestIsStreamingRun)) {
-        return;
+    let needsRealmEvictionReload = false;
+    if (this.loadedRealmDigests.size > 0) {
+      if (!this.latestAllowTrustedHostPlugins) {
+        needsRealmEvictionReload = true;
+      } else {
+        for (const [loadedId, loadedDigest] of this.loadedRealmDigests.entries()) {
+          const currentTarget = targetById.get(loadedId);
+          if (
+            !currentTarget ||
+            currentTarget.plugin.packageDigest !== loadedDigest ||
+            !isApprovedTrustedHost(currentTarget.plugin)
+          ) {
+            needsRealmEvictionReload = true;
+            break;
+          }
+          const wasEnabled = this.prevEnabledById.get(loadedId) ?? false;
+          const explicitlyDisabledInCurrentView =
+            !projectChanged && wasEnabled && !currentTarget.enabled;
+          const disabledEverywhere =
+            currentTarget.enabledInAnyScope !== undefined &&
+            (this.prevEnabledInAnyScopeById.get(loadedId) ?? wasEnabled) &&
+            !currentTarget.enabledInAnyScope;
+          if (explicitlyDisabledInCurrentView || disabledEverywhere) {
+            needsRealmEvictionReload = true;
+            break;
+          }
+        }
       }
     }
 
-    if (this.pendingReload && !this.latestIsStreamingRun) {
-      this.triggerReloadOnce();
+    this.prevEnabledById.clear();
+    this.prevEnabledInAnyScopeById.clear();
+    for (const target of input.targets) {
+      this.prevEnabledById.set(target.plugin.id, target.enabled);
+      if (target.enabledInAnyScope !== undefined) {
+        this.prevEnabledInAnyScopeById.set(target.plugin.id, target.enabledInAnyScope);
+      }
+    }
+
+    if (needsRealmEvictionReload) {
+      this.pendingReload = true;
+    }
+
+    if (this.pendingReload) {
+      if (!this.latestIsStreamingRun) {
+        this.triggerReloadOnce();
+      }
       return;
     }
 
-    if (!this.latestAllowTrustedHostPlugins) return;
+    if (!this.latestAllowTrustedHostPlugins || this.reloadTriggered) return;
 
     const loads: Promise<void>[] = [];
     for (const plugin of this.latestDesiredById.values()) {
       if (this.active.has(plugin.id) || this.inflight.has(plugin.id)) continue;
-      const task = this.loadPlugin(plugin, input.activeProjectId).finally(() => {
-        if (this.inflight.get(plugin.id) === task) {
-          this.inflight.delete(plugin.id);
-        }
-      });
-      this.inflight.set(plugin.id, task);
-      loads.push(task);
+      if (this.failedDigests.get(plugin.id) === plugin.packageDigest) continue;
+      loads.push(this.scheduleLoad(plugin));
     }
 
     if (loads.length > 0) {
@@ -188,13 +239,43 @@ export class TrustedHostPluginLoader {
   async disposeAll(): Promise<void> {
     this.latestAllowTrustedHostPlugins = false;
     this.latestDesiredById = new Map();
+    this.failedDigests.clear();
     for (const pluginId of [...this.active.keys()]) {
       await this.unloadPlugin(pluginId);
     }
   }
 
+  private scheduleLoad(plugin: InstalledExternalPlugin): Promise<void> {
+    const task = this.loadPlugin(plugin, this.registry.getActiveProjectId()).finally(() => {
+      if (this.inflight.get(plugin.id) === task) {
+        this.inflight.delete(plugin.id);
+      }
+      const latestDesired = this.latestDesiredById.get(plugin.id);
+      if (
+        latestDesired &&
+        this.latestAllowTrustedHostPlugins &&
+        !this.pendingReload &&
+        !this.reloadTriggered &&
+        !this.active.has(plugin.id) &&
+        !this.inflight.has(plugin.id) &&
+        this.failedDigests.get(plugin.id) !== latestDesired.packageDigest
+      ) {
+        const loadedDigest = this.loadedRealmDigests.get(plugin.id);
+        if (loadedDigest && loadedDigest !== latestDesired.packageDigest) {
+          this.requestReloadOrDefer(this.latestIsStreamingRun);
+          return;
+        }
+        void this.scheduleLoad(latestDesired);
+      }
+    });
+    this.inflight.set(plugin.id, task);
+    return task;
+  }
+
   private isStillDesired(plugin: InstalledExternalPlugin): boolean {
-    if (!this.latestAllowTrustedHostPlugins) return false;
+    if (!this.latestAllowTrustedHostPlugins || this.pendingReload || this.reloadTriggered) {
+      return false;
+    }
     const desired = this.latestDesiredById.get(plugin.id);
     return Boolean(desired && desired.packageDigest === plugin.packageDigest);
   }
@@ -276,8 +357,8 @@ export class TrustedHostPluginLoader {
     const moduleUrl = buildTrustedAssetUrl(plugin, uiBundle, activeProjectId);
     const disposables = new PluginDisposableStore();
     try {
+      this.loadedRealmDigests.set(plugin.id, plugin.packageDigest);
       const mod = await this.importModule(moduleUrl);
-      this.hasEverLoadedTrustedBundle = true;
 
       if (!this.isStillDesired(plugin)) {
         disposables.dispose();
@@ -314,6 +395,7 @@ export class TrustedHostPluginLoader {
         disposables,
       });
     } catch (error) {
+      this.failedDigests.set(plugin.id, plugin.packageDigest);
       disposables.dispose();
       this.registry.unregisterPlugin(plugin.id);
       console.error(`[atelier-plugin] Failed to activate trusted plugin "${plugin.id}":`, error);

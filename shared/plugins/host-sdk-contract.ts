@@ -1,7 +1,7 @@
 /**
  * @file 定义 Tier 2 受信宿主扩展（Trusted Host Extension）版本化前端 SDK 与模块激活契约。
  * @implementation 约束插件 ESM 入口的 activate(sdk) 签名、冻结版 AtelierHostSDK 能力边界、Slot 渲染上下文以及宿主单实例 React 桥接全局键名，保持 shared 层零 React 依赖。
- * @updated 2026-12-17T13:40:00+08:00
+ * @updated 2026-12-17T21:45:00+08:00
  */
 import type { PluginStorageItem } from './external-manifest.js';
 import type { PluginSlotId } from './types.js';
@@ -83,6 +83,7 @@ export interface AtelierTrustedPluginModule {
 
 export interface AtelierPluginReactRuntime {
   readonly React: unknown;
+  readonly ReactDOM?: unknown;
   readonly jsxRuntime: unknown;
   readonly jsxDevRuntime: unknown;
 }

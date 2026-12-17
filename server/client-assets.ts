@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台 renderer 入口和打包静态资源。
  * @implementation 按资源白名单读取静态文件，并为受信工作台页面设置严格内容安全策略（对静态 importmap 使用精确 sha256 哈希，不开放 unsafe-inline）。
- * @updated 2026-12-17T13:00:00+08:00
+ * @updated 2026-12-17T21:45:00+08:00
  */
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
@@ -10,9 +10,10 @@ import type { ServerResponse } from 'node:http';
 import { AppError, isErrnoException } from '#shared/errors.js';
 
 export const PLUGIN_IMPORT_MAP_CANONICAL_JSON =
-  '{"imports":{"react":"/api/plugins/runtime-shims/react.mjs","react/jsx-runtime":"/api/plugins/runtime-shims/jsx-runtime.mjs","react/jsx-dev-runtime":"/api/plugins/runtime-shims/jsx-dev-runtime.mjs"}}';
+  '{"imports":{"react":"/api/plugins/runtime-shims/react.mjs","react-dom":"/api/plugins/runtime-shims/react-dom.mjs","react/jsx-runtime":"/api/plugins/runtime-shims/jsx-runtime.mjs","react/jsx-dev-runtime":"/api/plugins/runtime-shims/jsx-dev-runtime.mjs"}}';
 
-const IMPORT_MAP_TAG_RE = /<script\s+type=["']importmap["'][^>]*>([\s\S]*?)<\/script>/iu;
+const IMPORT_MAP_TAG_RE =
+  /<script\s+(?:[^>]*?\s+)?type=(?:["']importmap["']|importmap)(?:\s[^>]*)?>([\s\S]*?)<\/script>/iu;
 
 export function resolveImportMapCspHash(htmlText?: string): string {
   const matchedBody = htmlText ? IMPORT_MAP_TAG_RE.exec(htmlText)?.[1] : undefined;

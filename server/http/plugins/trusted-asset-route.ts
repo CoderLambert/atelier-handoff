@@ -1,7 +1,7 @@
 /**
  * @file 提供 Tier 2 受信宿主扩展专属静态资产只读路由（/api/plugins/:pluginId/trusted-assets/:versionKey/*）。
- * @implementation 位于 /api/ 命名空间下天然继承 Desktop Pairing 与非不透明同源校验；每次响应前执行四重运行期门禁（总开关、trustLevel、启用态、64-hex 摘要严格匹配）与 realpath/lstat 防逃逸校验。
- * @updated 2026-12-17T13:05:00+08:00
+ * @implementation 位于 /api/ 命名空间下天然继承 Desktop Pairing 与非不透明同源校验；每次响应前执行四重运行期门禁（总开关、trustLevel、含按项目开启子模块兼容的启用态、64-hex 摘要严格匹配）、local-<digest16> 版本目录校验、SVG 沙箱 CSP 与 realpath/lstat 防逃逸校验。
+ * @updated 2026-12-17T21:45:00+08:00
  */
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { basename, extname, join, sep } from 'node:path';
@@ -85,15 +85,24 @@ export function createTrustedPluginAssetRoute(lifecycle: PluginLifecycleService)
       );
     }
 
-    // Gate 4: Plugin must be enabled globally or for the requested projectId.
-    const projectId = url.searchParams.get('projectId') || undefined;
-    if (!lifecycle.isEnabled(pluginId, projectId)) {
+    // Gate 4: Plugin must be enabled. When ?projectId= is present, enforce that exact project;
+    // when omitted (e.g. relative ESM import './chunk.mjs' or relative CSS/SVG inside an active
+    // project-scoped bundle), allow if enabled globally or in at least one project override.
+    const hasExplicitProject = url.searchParams.has('projectId');
+    const requestedProjectId = url.searchParams.get('projectId') || undefined;
+    const isEnabledForRequest = hasExplicitProject
+      ? lifecycle.isEnabled(pluginId, requestedProjectId)
+      : lifecycle.isEnabled(pluginId, undefined) ||
+        Object.keys(preferences.byProject).some((pid) => lifecycle.isEnabled(pluginId, pid));
+    if (!isEnabledForRequest) {
       throw new AppError('PLUGIN_DISABLED', '该受信宿主插件当前处于停用状态。', 403);
     }
 
+    const expectedLocalDigestKey = `local-${record.packageDigest.slice(0, 16)}`;
     const validVersionKey =
       basename(record.installDir) === versionKey ||
-      (record.source.kind === 'local' && versionKey === 'local');
+      (record.source.kind === 'local' &&
+        (versionKey === 'local' || versionKey === expectedLocalDigestKey));
     if (!validVersionKey) {
       throw new AppError(
         'PLUGIN_ASSET_VERSION_MISMATCH',
@@ -121,12 +130,18 @@ export function createTrustedPluginAssetRoute(lifecycle: PluginLifecycleService)
       throw new AppError('PLUGIN_ASSET_FORBIDDEN', '插件资源路径超出已安装根目录。', 403);
     }
 
-    const contentType =
-      MIME_BY_EXT[extname(realCandidate).toLowerCase()] ?? 'application/octet-stream';
+    const ext = extname(realCandidate).toLowerCase();
+    const contentType = MIME_BY_EXT[ext] ?? 'application/octet-stream';
     const content = method === 'GET' ? await readFile(realCandidate) : undefined;
 
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (ext === '.svg') {
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      );
+    }
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', contentType);
     res.writeHead(200);

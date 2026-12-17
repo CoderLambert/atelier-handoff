@@ -593,6 +593,8 @@ test('M2a: installAtelierPluginReactRuntime mounts frozen non-configurable bridg
   const second = installAtelierPluginReactRuntime(fakeGlobal);
   assert.strictEqual(first, second);
   assert.equal(Object.isFrozen(first), true);
+  assert.ok(first.React);
+  assert.ok(first.ReactDOM);
   const desc = Object.getOwnPropertyDescriptor(fakeGlobal, '__ATELIER_PLUGIN_RUNTIME__');
   assert.ok(desc);
   assert.equal(desc.writable, false);
@@ -632,7 +634,11 @@ test('M2a: buildTrustedAssetUrl encodes local/semver versionKey, projectId, and 
   const localUrl = buildTrustedAssetUrl(basePlugin, 'dist/client/index.mjs', 'proj-1');
   assert.equal(
     localUrl,
-    `/api/plugins/community.ide-explorer/trusted-assets/local/dist/client/index.mjs?projectId=proj-1&digest=${digest.slice(0, 12)}`,
+    `/api/plugins/community.ide-explorer/trusted-assets/local-${digest.slice(0, 16)}/dist/client/index.mjs?projectId=proj-1&digest=${digest.slice(0, 12)}`,
+  );
+  assert.equal(
+    new URL('./chunk.mjs', `http://127.0.0.1${localUrl}`).pathname,
+    `/api/plugins/community.ide-explorer/trusted-assets/local-${digest.slice(0, 16)}/dist/client/chunk.mjs`,
   );
 
   const githubUrl = buildTrustedAssetUrl(
@@ -906,5 +912,150 @@ test('M2a regression: in-flight loadPlugin aborts activation and requests reload
 
   assert.equal(activateCalled, false);
   assert.deepEqual(loader.getActivePluginIds(), []);
+  assert.equal(reloadCount, 1);
+});
+
+test('M2a hardening: project switch unmounts slots without reload, streaming upgrade defers new bundle load, and failed activate trips digest circuit-breaker', async () => {
+  const digest1 = '1'.repeat(64);
+  const digest2 = '2'.repeat(64);
+  const registry = new TrustedPluginContributionRegistry();
+  let reloadCount = 0;
+  const importedUrls: string[] = [];
+
+  const makePlugin = (id: string, digest: string) => ({
+    id,
+    manifest: {
+      id,
+      name: id,
+      description: 'Hardening test plugin',
+      version: '1.0.0',
+      apiVersion: 1 as const,
+      trustLevel: 'trusted-host' as const,
+      icon: 'puzzle' as const,
+      defaultEnabled: true,
+      permissions: ['workspace-fs:read' as const],
+      uiEntry: 'ui/index.html',
+      uiBundle: 'dist/client/index.mjs',
+      contributes: {},
+    },
+    source: { kind: 'local' as const, path: `/tmp/${id}` },
+    packageDigest: digest,
+    grantedPermissions: ['workspace-fs:read' as const],
+    trustLevel: 'trusted-host' as const,
+    trustedApprovedAt: '2026-12-17T00:00:00Z',
+    trustedApprovedDigest: digest,
+    installedAt: '2026-12-17T00:00:00Z',
+    updatedAt: '2026-12-17T00:00:00Z',
+    assetBaseUrl: `/plugin-assets/${id}/local`,
+    hasServerEntry: false,
+  });
+
+  const loader = new TrustedHostPluginLoader({
+    registry,
+    onRequestReload: () => {
+      reloadCount += 1;
+    },
+    importModule: async (url) => {
+      importedUrls.push(url);
+      if (url.includes('community.broken-plugin')) {
+        return {
+          activate() {
+            throw new Error('boom during activate');
+          },
+        };
+      }
+      return {
+        activate(sdk) {
+          sdk.ui.registerSlot({
+            id: 'bar-item',
+            slot: 'status-bar',
+            render: () => null,
+          });
+        },
+      };
+    },
+  });
+
+  const scopedPlugin = makePlugin('community.scoped-plugin', digest1);
+  const brokenPlugin = makePlugin('community.broken-plugin', digest1);
+
+  // 1. Activate scopedPlugin on proj-a and fail brokenPlugin once.
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [
+      { plugin: scopedPlugin, enabled: true, enabledInAnyScope: true },
+      { plugin: brokenPlugin, enabled: true, enabledInAnyScope: true },
+    ],
+    activeProjectId: 'proj-a',
+    isStreamingRun: false,
+  });
+
+  const initialSlotSnapshot = registry.getSlotItems('status-bar');
+  assert.equal(initialSlotSnapshot.length, 1);
+  assert.equal(loader.getFailedPluginDigest('community.broken-plugin'), digest1);
+  assert.equal(reloadCount, 0);
+
+  // Registry snapshot reference stability across unrelated project/command updates.
+  registry.registerCommand('other.plugin', { id: 'noop', title: 'Noop', run: () => {} });
+  assert.strictEqual(registry.getSlotItems('status-bar'), initialSlotSnapshot);
+
+  // 2. Switching activeProjectId to proj-b (where scopedPlugin is disabled, brokenPlugin still enabled)
+  // must unmount scopedPlugin's slots WITHOUT triggering window reload, and must NOT retry brokenPlugin!
+  const importsBeforeSwitch = importedUrls.length;
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [
+      { plugin: scopedPlugin, enabled: false, enabledInAnyScope: true },
+      { plugin: brokenPlugin, enabled: true, enabledInAnyScope: true },
+    ],
+    activeProjectId: 'proj-b',
+    isStreamingRun: false,
+  });
+  assert.equal(registry.getSlotItems('status-bar').length, 0);
+  assert.equal(reloadCount, 0);
+  assert.equal(importedUrls.length, importsBeforeSwitch);
+
+  // Switching back to proj-a re-activates scopedPlugin cleanly without reload.
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [
+      { plugin: scopedPlugin, enabled: true, enabledInAnyScope: true },
+      { plugin: brokenPlugin, enabled: true, enabledInAnyScope: true },
+    ],
+    activeProjectId: 'proj-a',
+    isStreamingRun: false,
+  });
+  assert.equal(registry.getSlotItems('status-bar').length, 1);
+  assert.equal(reloadCount, 0);
+
+  // 3. Upgrading scopedPlugin to digest2 during isStreamingRun unloads digest1, sets pendingReload,
+  // and does NOT import digest2 into the dirty realm before reload.
+  const upgradedScopedPlugin = makePlugin('community.scoped-plugin', digest2);
+  const importsBeforeStreamingUpgrade = importedUrls.length;
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [
+      { plugin: upgradedScopedPlugin, enabled: true, enabledInAnyScope: true },
+      { plugin: brokenPlugin, enabled: true, enabledInAnyScope: true },
+    ],
+    activeProjectId: 'proj-a',
+    isStreamingRun: true,
+  });
+  assert.equal(registry.getSlotItems('status-bar').length, 0);
+  assert.equal(loader.hasPendingReload(), true);
+  assert.equal(reloadCount, 0);
+  assert.equal(importedUrls.length, importsBeforeStreamingUpgrade);
+
+  // Streaming ends -> triggers clean reload once.
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [
+      { plugin: upgradedScopedPlugin, enabled: true, enabledInAnyScope: true },
+      { plugin: brokenPlugin, enabled: true, enabledInAnyScope: true },
+    ],
+    activeProjectId: 'proj-a',
+    isStreamingRun: false,
+  });
+  assert.equal(loader.hasPendingReload(), false);
   assert.equal(reloadCount, 1);
 });
