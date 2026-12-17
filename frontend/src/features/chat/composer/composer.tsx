@@ -259,10 +259,9 @@ export function Composer({
   const pluginCommands = usePluginSlashCommands({
     projectId: snapshot.session.projectId,
     sessionId,
-    disabled: archived || submitting || discussion,
+    disabled: archived || submitting || discussion || workspaceFree,
     input,
     onDraftChange,
-    onSend,
     onCancelEnhancement: enhancement.cancel,
   });
   const planPending = commands?.planPending === true;
@@ -335,9 +334,26 @@ export function Composer({
   }, [temporaryText, controlledText, controlledReferences, getDraft, input, subscribeDraft]);
   async function submit(insertIntoRunId?: string) {
     const text = input?.getSnapshot().text ?? commandInput.text;
+    const ready =
+      canSendMessage &&
+      !advisorSlot.nativeConflict &&
+      !pendingOperations.current &&
+      !sendLock.current;
+    const runSend = async () => {
+      sendLock.current = true;
+      enhancement.cancel();
+      setError(undefined);
+      try {
+        await onSend(insertIntoRunId);
+      } catch (failure) {
+        setError({ type: 'send', cause: failure });
+      } finally {
+        sendLock.current = false;
+      }
+    };
     if (
       advisorSlot.handleSlashSubmit(text) ||
-      (await pluginCommands.handleSubmit(text, insertIntoRunId))
+      (await pluginCommands.handleSubmit(text, ready, runSend))
     )
       return;
     const command = commandInput.resolve(text);
@@ -349,25 +365,9 @@ export function Composer({
       return;
     }
     const latest = getDraft();
-    if (
-      !canSendMessage ||
-      advisorSlot.nativeConflict ||
-      !hasComposerInstruction(latest) ||
-      (planningNext && hasNonPlanInput(latest)) ||
-      pendingOperations.current ||
-      sendLock.current
-    )
+    if (!ready || !hasComposerInstruction(latest) || (planningNext && hasNonPlanInput(latest)))
       return;
-    sendLock.current = true;
-    enhancement.cancel();
-    setError(undefined);
-    try {
-      await onSend(insertIntoRunId);
-    } catch (failure) {
-      setError({ type: 'send', cause: failure });
-    } finally {
-      sendLock.current = false;
-    }
+    await runSend();
   }
 
   const contextSample = selectContextUsage(

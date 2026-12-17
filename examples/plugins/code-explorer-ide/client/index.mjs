@@ -43,7 +43,7 @@ export function activate(sdk) {
         }
       };
       void load();
-      const unsub = sdk.workspace.onProjectChange(() => void load());
+      const unsub = sdk.context.onActiveProjectChange(() => void load());
       return () => {
         alive = false;
         unsub();
@@ -51,10 +51,11 @@ export function activate(sdk) {
     }, [dir]);
 
     const openFile = (entryPath, name) => {
-      sdk.ui.openSurface('code-viewer', {
+      sdk.ui.openSurface({
+        surfaceId: 'code-viewer',
         resourceKey: entryPath,
         title: name,
-        state: { path: entryPath },
+        params: { path: entryPath },
       });
     };
 
@@ -69,7 +70,12 @@ export function activate(sdk) {
           'button',
           {
             type: 'button',
-            onClick: () => sdk.ui.openSurface('diff-viewer', { resourceKey: 'git-diff', title: 'Git Diff' }),
+            onClick: () =>
+              sdk.ui.openSurface({
+                surfaceId: 'diff-viewer',
+                resourceKey: 'git-diff',
+                title: 'Git Diff',
+              }),
             style: { fontSize: '11px', cursor: 'pointer' },
           },
           'Diff',
@@ -111,8 +117,8 @@ export function activate(sdk) {
     );
   }
 
-  function CodeViewerSurface({ tab }) {
-    const filePath = String(tab?.state?.path || tab?.resourceKey || '');
+  function CodeViewerSurface({ resourceKey, params }) {
+    const filePath = String(params?.path || resourceKey || '');
     const [content, setContent] = useState('');
     const [error, setError] = useState('');
 
@@ -162,7 +168,7 @@ export function activate(sdk) {
     return h(CodeViewer, {
       code: content,
       language: inferLanguage(filePath),
-      filename: filePath,
+      filePath,
     });
   }
 
@@ -190,7 +196,7 @@ export function activate(sdk) {
     }
     return h(DiffBlock, {
       diff: diffText || 'No unstaged changes.',
-      filename: 'Workspace Diff',
+      filePath: 'Workspace Diff',
     });
   }
 
@@ -210,10 +216,12 @@ export function activate(sdk) {
         }
       };
       void refresh();
-      const unsubProject = sdk.workspace.onProjectChange(() => void refresh());
+      const unsubProject = sdk.context.onActiveProjectChange(() => void refresh());
       let unsubEvent = null;
       void sdk.worker
-        .onEvent('run.completed', () => void refresh())
+        .onEvent((evt) => {
+          if (evt?.event === 'run.completed') void refresh();
+        })
         .then((fn) => {
           if (alive) unsubEvent = fn;
           else fn?.();
@@ -255,11 +263,15 @@ export function activate(sdk) {
     render: DiffViewerSurface,
   });
 
-  sdk.commands.register({
+  sdk.ui.registerCommand({
     id: 'open-diff',
     title: 'Code Explorer: Open Git Diff',
     run: () => {
-      sdk.ui.openSurface('diff-viewer', { resourceKey: 'git-diff', title: 'Git Diff' });
+      sdk.ui.openSurface({
+        surfaceId: 'diff-viewer',
+        resourceKey: 'git-diff',
+        title: 'Git Diff',
+      });
     },
   });
 }

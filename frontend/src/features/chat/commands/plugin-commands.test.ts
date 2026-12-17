@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { InstalledExternalPlugin, PluginPreferences } from '@shared/plugins';
 import {
+  executePluginSlashCommand,
   expandPluginPromptCommand,
   matchPluginSlashCommand,
   resolvePluginSlashCommands,
@@ -172,4 +173,145 @@ test('M4: matchPluginSlashCommand and expandPluginPromptCommand handle arguments
   assert.equal(m3.command.mode, 'worker');
   assert.equal(m3.command.method, 'commands.repoSummary');
   assert.equal(m3.argument, '');
+});
+
+test('M4 hardening: executePluginSlashCommand enforces prompt send guards, worker transient toast, error surfacing, and disabled/workspaceFree gating', async () => {
+  const commands = resolvePluginSlashCommands(
+    {
+      preferences: enabledPrefs,
+      installed: [
+        makePlugin('community.ide', [
+          {
+            name: 'explain',
+            description: 'Explain code',
+            mode: 'prompt',
+            promptTemplate: 'Explain: {{args}}',
+          },
+          {
+            name: 'repo-summary',
+            description: 'Summary',
+            mode: 'worker',
+            method: 'commands.repoSummary',
+          },
+        ]),
+      ],
+    },
+    'p1',
+  );
+
+  // 1. disabled (e.g., workspaceFree) returns false without invoking worker or sendPrompt
+  let sentCount = 0;
+  let workerCount = 0;
+  assert.equal(
+    await executePluginSlashCommand({
+      text: '/repo-summary',
+      commands,
+      disabled: true,
+      projectId: null,
+      canSendPrompt: true,
+      onCancelEnhancement: () => undefined,
+      onUpdateDraftText: () => undefined,
+      sendPrompt: async () => {
+        sentCount += 1;
+      },
+      callWorker: async () => {
+        workerCount += 1;
+        return {};
+      },
+    }),
+    false,
+  );
+  assert.equal(sentCount, 0);
+  assert.equal(workerCount, 0);
+
+  // 2. mode: 'prompt' respects canSendPrompt=false (consumes command without calling sendPrompt or mutating draft)
+  const drafts: Array<string> = [];
+  assert.equal(
+    await executePluginSlashCommand({
+      text: '/explain src/app.ts',
+      commands,
+      projectId: 'p1',
+      canSendPrompt: false,
+      onCancelEnhancement: () => undefined,
+      onUpdateDraftText: (next) => {
+        drafts.push(next);
+      },
+      sendPrompt: async () => {
+        sentCount += 1;
+      },
+    }),
+    true,
+  );
+  assert.equal(drafts.length, 0);
+  assert.equal(sentCount, 0);
+
+  // 3. mode: 'prompt' with canSendPrompt=true expands draft and delegates to guarded sendPrompt
+  assert.equal(
+    await executePluginSlashCommand({
+      text: '/explain src/app.ts',
+      commands,
+      projectId: 'p1',
+      canSendPrompt: true,
+      onCancelEnhancement: () => undefined,
+      onUpdateDraftText: (next) => {
+        drafts.push(next);
+      },
+      sendPrompt: async () => {
+        sentCount += 1;
+      },
+    }),
+    true,
+  );
+  assert.deepEqual(drafts, ['Explain: src/app.ts']);
+  assert.equal(sentCount, 1);
+
+  // 4. mode: 'worker' shows transient info/error toast without calling sendPrompt
+  const toasts: Array<{ tone?: string; message: string; detail?: string }> = [];
+  assert.equal(
+    await executePluginSlashCommand({
+      text: '/repo-summary',
+      commands,
+      projectId: 'p1',
+      sessionId: 's1',
+      canSendPrompt: false,
+      onCancelEnhancement: () => undefined,
+      onUpdateDraftText: (next) => {
+        drafts.push(next);
+      },
+      sendPrompt: async () => {
+        sentCount += 1;
+      },
+      callWorker: async () => ({ message: 'Branch main · 1 changed file(s)', detail: 'M  a.ts' }),
+      showToast: ((opts: { tone?: string; message: string; detail?: string }) => {
+        toasts.push(opts);
+        return 'toast-1';
+      }) as never,
+    }),
+    true,
+  );
+  assert.equal(sentCount, 1);
+  assert.equal(toasts[0]?.tone, 'info');
+  assert.match(toasts[0]?.message ?? '', /Branch main/u);
+
+  assert.equal(
+    await executePluginSlashCommand({
+      text: '/repo-summary',
+      commands,
+      projectId: 'p1',
+      canSendPrompt: false,
+      onCancelEnhancement: () => undefined,
+      onUpdateDraftText: () => undefined,
+      sendPrompt: async () => undefined,
+      callWorker: async () => {
+        throw new Error('worker offline');
+      },
+      showToast: ((opts: { tone?: string; message: string; detail?: string }) => {
+        toasts.push(opts);
+        return 'toast-1';
+      }) as never,
+    }),
+    true,
+  );
+  assert.equal(toasts[1]?.tone, 'error');
+  assert.match(toasts[1]?.message ?? '', /worker offline/u);
 });

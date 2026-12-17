@@ -64,7 +64,7 @@ async function handleRpc(method, params) {
       return {
         message: `Branch ${branch} · ${files.length} changed file(s)`,
         detail: files.length
-          ? files.map((f) => `${f.status ?? 'M'} ${f.path ?? ''}`).join('\n')
+          ? files.map((f) => `${String(f.indexStatus ?? ' ')}${String(f.workingTreeStatus ?? ' ')} ${f.path ?? ''}`).join('\n')
           : 'Working tree clean.',
       };
     }

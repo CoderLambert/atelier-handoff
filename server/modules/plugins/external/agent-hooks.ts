@@ -334,29 +334,30 @@ export function createPluginAgentHooksDispatcher(
             remainingMs,
             signal,
           );
-          if (result && typeof result === 'object' && 'action' in result) {
-            const action = (result as { action?: unknown }).action;
-            if (action === 'deny') {
-              const customReason = cleanHookText(
-                (result as { reason?: unknown }).reason,
-                MAX_HOOK_REASON_CHARS,
-              );
-              return {
-                action: 'deny',
-                pluginId: hook.pluginId,
-                reason: customReason
-                  ? `插件 ${hook.pluginId} 阻断了工具 ${input.toolName}：${customReason}`
-                  : `插件 ${hook.pluginId} 阻断了工具 ${input.toolName}。`,
-              };
-            }
-            if (action === 'allow' || action === undefined) continue;
-            if (hook.policy === 'fail-closed') {
-              return {
-                action: 'deny',
-                pluginId: hook.pluginId,
-                reason: `插件 ${hook.pluginId} 返回了无效的审计决策（fail-closed，可在插件设置中停用该插件）。`,
-              };
-            }
+          const action =
+            result && typeof result === 'object' && 'action' in result
+              ? (result as { action?: unknown }).action
+              : undefined;
+          if (action === 'deny') {
+            const customReason = cleanHookText(
+              (result as { reason?: unknown }).reason,
+              MAX_HOOK_REASON_CHARS,
+            );
+            return {
+              action: 'deny',
+              pluginId: hook.pluginId,
+              reason: customReason
+                ? `插件 ${hook.pluginId} 阻断了工具 ${input.toolName}：${customReason}`
+                : `插件 ${hook.pluginId} 阻断了工具 ${input.toolName}。`,
+            };
+          }
+          if (action === 'allow') continue;
+          if (hook.policy === 'fail-closed') {
+            return {
+              action: 'deny',
+              pluginId: hook.pluginId,
+              reason: `插件 ${hook.pluginId} 返回了无效或缺失 action 的审计决策（fail-closed，可在插件设置中停用该插件）。`,
+            };
           }
         } catch (error) {
           if (signal?.aborted) return { action: 'allow' };

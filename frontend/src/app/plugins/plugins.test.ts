@@ -2083,3 +2083,107 @@ test('M3 hardening: PluginStreamingWsClient aborts in-flight connect on closePlu
     'Error detail modal should survive keepErrors',
   );
 });
+
+test('M4 hardening: examples/plugins/code-explorer-ide/client/index.mjs activates cleanly against frozen AtelierHostSDK and passes contract props', async () => {
+  const clientEntry = [
+    '..',
+    '..',
+    '..',
+    '..',
+    'examples',
+    'plugins',
+    'code-explorer-ide',
+    'client',
+    'index.mjs',
+  ].join('/');
+  const clientMod = (await import(clientEntry)) as {
+    activate: (sdk: unknown) => void;
+    deactivate?: () => void;
+  };
+  const digest = 'c'.repeat(64);
+  const registry = new TrustedPluginContributionRegistry();
+  const surfaces = new PluginSurfaceRegistry();
+  const loader = new TrustedHostPluginLoader({
+    registry,
+    surfaceRegistry: surfaces,
+    importModule: async () => clientMod as never,
+    onRequestReload: () => undefined,
+  });
+
+  const plugin = {
+    id: 'community.code-explorer-ide',
+    manifest: {
+      id: 'community.code-explorer-ide',
+      name: 'Code Explorer IDE',
+      description: 'Reference IDE plugin',
+      version: '1.0.0',
+      apiVersion: 1 as const,
+      trustLevel: 'trusted-host' as const,
+      icon: 'folder-git-2' as const,
+      defaultEnabled: true,
+      uiEntry: 'ui/index.html',
+      uiBundle: 'client/index.mjs',
+      serverEntry: 'worker/index.mjs',
+      permissions: ['backend-worker' as const, 'workspace-fs:read' as const, 'git:read' as const],
+      contributes: {},
+    },
+    source: { kind: 'local' as const, path: '/tmp/code-explorer-ide' },
+    packageDigest: digest,
+    grantedPermissions: [
+      'backend-worker' as const,
+      'workspace-fs:read' as const,
+      'git:read' as const,
+    ],
+    trustLevel: 'trusted-host' as const,
+    trustedApprovedAt: '2026-12-17T00:00:00.000Z',
+    trustedApprovedDigest: digest,
+    installedAt: '2026-12-17T00:00:00.000Z',
+    updatedAt: '2026-12-17T00:00:00.000Z',
+    assetBaseUrl: '/plugin-assets/community.code-explorer-ide/local',
+    hasServerEntry: true,
+  };
+
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [{ plugin, enabled: true }],
+    activeProjectId: 'proj-ide',
+    isStreamingRun: false,
+  });
+
+  // Verify slots, surfaces, and command registered without throwing
+  assert.equal(registry.getSlotItems('sidebar-section').length, 1);
+  assert.equal(registry.getSlotItems('status-bar').length, 1);
+  const commands = registry.getCommands();
+  assert.equal(commands.length, 1);
+  assert.equal(commands[0]?.id, 'open-diff');
+
+  // Verify command opens diff-viewer surface via OpenPluginSurfaceRequest object
+  await commands[0]?.run();
+  const openTabs = surfaces.getSnapshot().tabs;
+  assert.equal(openTabs.length, 1);
+  assert.equal(openTabs[0]?.surfaceId, 'diff-viewer');
+  assert.equal(openTabs[0]?.resourceKey, 'git-diff');
+
+  // Verify CodeViewerSurface reads { resourceKey, params } and renders CodeViewer with filePath
+  const codeSurface = surfaces.getDefinition(plugin.id, 'code-viewer');
+  assert.ok(codeSurface);
+  const ReactMod = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const html = renderToStaticMarkup(
+    ReactMod.createElement(codeSurface.render as React.ComponentType<any>, {
+      pluginId: plugin.id,
+      surfaceId: 'code-viewer',
+      resourceKey: 'src/app.ts',
+      title: 'app.ts',
+      params: { path: 'src/app.ts' },
+      projectId: 'proj-ide',
+      refreshSeq: 0,
+      close: () => undefined,
+    }),
+  );
+  assert.ok(html.includes('src/app.ts'), `Expected CodeViewer to render filePath, got: ${html}`);
+
+  await loader.disposeAll();
+  assert.equal(registry.getSlotItems('sidebar-section').length, 0);
+  assert.equal(surfaces.getSnapshot().tabs.length, 0);
+});

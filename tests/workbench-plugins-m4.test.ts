@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 /**
  * @file 验证 Phase M4：双引擎 Agent Hooks（共享墙钟总预算、排除规则、allow 永不绕过宿主 ask 审批、fail-open/fail-closed 隔离）与全栈参考插件 code-explorer-ide 端到端集成。
  * @implementation 结合真实 createRunToolHooks、buildInitialPrompt、ExternalPluginWorkerHost 与 examples/plugins/code-explorer-ide 真实子进程验证全链路契约。
@@ -403,6 +404,9 @@ test('M4: full-stack reference plugin examples/plugins/code-explorer-ide validat
   const dataDir = join(workDir, 'data');
   await Promise.all([mkdir(projDir, { recursive: true }), mkdir(dataDir, { recursive: true })]);
   await writeFile(join(projDir, 'index.ts'), 'export const answer = 42;\n', 'utf8');
+  await writeFile(join(projDir, 'README.md'), '# Demo\n', 'utf8');
+  execFileSync('git', ['init'], { cwd: projDir, stdio: 'ignore' });
+  execFileSync('git', ['add', 'index.ts'], { cwd: projDir, stdio: 'ignore' });
 
   const record: InstalledExternalPluginRecord = {
     id: manifest.id,
@@ -442,7 +446,7 @@ test('M4: full-stack reference plugin examples/plugins/code-explorer-ide validat
         throw new Error('unused');
       },
     },
-    terminalSupported: false,
+    terminalSupported: true,
   });
 
   const workerHost = createExternalPluginWorkerHost({
@@ -485,6 +489,26 @@ test('M4: full-stack reference plugin examples/plugins/code-explorer-ide validat
     });
     assert.equal(chunks.join(''), 'export const answer = 42;\n');
 
+    // 2b. Worker commands.repoSummary (uses indexStatus/workingTreeStatus) & terminal.probe
+    const summaryRes = (await workerHost.call(
+      manifest.id,
+      'commands.repoSummary',
+      {},
+      { projectId: 'proj-ide' },
+    )) as { message: string; detail: string };
+    assert.match(summaryRes.message, /Branch /u);
+    assert.match(summaryRes.detail, /A\. index\.ts/u);
+    assert.match(summaryRes.detail, /\.\? README\.md/u);
+
+    const probeRes = (await workerHost.call(
+      manifest.id,
+      'terminal.probe',
+      {},
+      { projectId: 'proj-ide' },
+    )) as { probed: boolean; terminalId: string | null };
+    assert.equal(probeRes.probed, true);
+    assert.ok(probeRes.terminalId);
+
     // 3. Agent hooks dispatcher against real code-explorer-ide worker
     const hooksDispatcher = createPluginAgentHooksDispatcher({ lifecycle, workerHost });
     const preDecision = await hooksDispatcher.runBeforeToolCall(
@@ -509,4 +533,92 @@ test('M4: full-stack reference plugin examples/plugins/code-explorer-ide validat
     hostServicesRuntime.dispose();
     await rm(workDir, { recursive: true, force: true });
   }
+});
+
+test('M4 hardening: fail-closed denies malformed/missing-action payloads, afterToolCall isolates timeouts, and beforePromptAssemble honors AbortSignal', async () => {
+  const plugins = [
+    makeTrustedPlugin('community.strict', [
+      { hook: 'beforePromptAssemble', method: 'h.prompt', policy: 'fail-open' },
+      { hook: 'beforeToolCall', method: 'h.pre', policy: 'fail-closed' },
+      { hook: 'afterToolCall', method: 'h.post', policy: 'fail-open' },
+    ]),
+  ];
+  const lifecycle = makeStubLifecycle(plugins);
+  let preResponse: unknown = null;
+  const warnings: string[] = [];
+  const postCalls: Array<{ ok: unknown; toolName: string }> = [];
+
+  const workerHost = {
+    call: async (_pluginId: string, method: string, params: unknown) => {
+      if (method === 'h.pre') return preResponse;
+      if (method === 'h.prompt') {
+        await new Promise((r) => setTimeout(r, 150));
+        return { context: 'late context' };
+      }
+      if (method === 'h.post') {
+        const rec = params as { ok: unknown; toolName: string };
+        postCalls.push({ ok: rec.ok, toolName: rec.toolName });
+        await new Promise((r) => setTimeout(r, 120));
+        return { ok: true };
+      }
+      return undefined;
+    },
+  } as unknown as ExternalPluginWorkerHost;
+
+  const dispatcher = createPluginAgentHooksDispatcher({
+    lifecycle,
+    workerHost,
+    promptTimeoutMs: 250,
+    postToolTimeoutMs: 40,
+    onWarning: (msg) => warnings.push(msg),
+  });
+  const ctx = { runId: 'r-hard', sessionId: 's-hard', projectId: 'proj-1', mode: 'edit' as const };
+
+  // 1. Every malformed or missing-action payload denies under fail-closed and cites pluginId
+  for (const bad of [null, undefined, {}, { action: undefined }, 'deny', { action: 'maybe' }]) {
+    preResponse = bad;
+    const res = await dispatcher.runBeforeToolCall(ctx, {
+      toolName: 'Bash',
+      toolInput: { command: 'ls' },
+    });
+    assert.equal(res.action, 'deny', `Expected deny for payload ${JSON.stringify(bad)}`);
+    if (res.action === 'deny') {
+      assert.equal(res.pluginId, 'community.strict');
+      assert.match(res.reason, /community\.strict/u);
+    }
+  }
+
+  // 2. AbortSignal cancels beforePromptAssemble promptly without waiting full timeout
+  const controller = new AbortController();
+  const startedAt = Date.now();
+  setTimeout(() => controller.abort(), 20);
+  const promptCtx = await dispatcher.runBeforePromptAssemble(
+    ctx,
+    { inputText: 'hi', resumeExisting: false },
+    controller.signal,
+  );
+  assert.equal(promptCtx, '');
+  assert.ok(
+    Date.now() - startedAt < 120,
+    'Expected AbortSignal to cancel beforePromptAssemble quickly',
+  );
+
+  // 3. afterToolCall is async fire-and-forget and isolates slow worker timeouts
+  const postStart = Date.now();
+  dispatcher.dispatchAfterToolCall(ctx, {
+    toolName: 'Read',
+    ok: true,
+    outputPreview: 'ok',
+  });
+  dispatcher.dispatchAfterToolCall(ctx, {
+    toolName: 'Bash',
+    ok: false,
+    outputPreview: 'failed',
+  });
+  assert.ok(Date.now() - postStart < 30, 'afterToolCall must not block caller');
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(postCalls.length, 2);
+  assert.equal(postCalls[0]?.ok, true);
+  assert.equal(postCalls[1]?.ok, false);
+  assert.ok(warnings.some((w) => w.includes('afterToolCall failed for community.strict')));
 });

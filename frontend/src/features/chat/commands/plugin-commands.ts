@@ -144,13 +144,78 @@ function summarizeWorkerResult(
   return { message: `/${command.name} (${command.pluginName})` };
 }
 
+export interface ExecutePluginSlashCommandOptions {
+  readonly text: string;
+  readonly commands: readonly ResolvedPluginSlashCommand[];
+  readonly disabled?: boolean;
+  readonly projectId?: string | null;
+  readonly sessionId?: string;
+  readonly canSendPrompt: boolean;
+  readonly onCancelEnhancement: () => void;
+  readonly onUpdateDraftText: (nextText: string) => void;
+  readonly sendPrompt: () => Promise<void>;
+  readonly callWorker?: typeof callExternalPluginWorker;
+  readonly showToast?: typeof hostToastStore.show;
+}
+
+export async function executePluginSlashCommand(
+  options: ExecutePluginSlashCommandOptions,
+): Promise<boolean> {
+  if (options.disabled) return false;
+  const matched = matchPluginSlashCommand(options.text, options.commands);
+  if (!matched) return false;
+
+  const { command, argument } = matched;
+  options.onCancelEnhancement();
+
+  if (command.mode === 'prompt') {
+    if (!options.canSendPrompt) return true;
+    const expanded = expandPluginPromptCommand(command, argument);
+    if (!expanded) return true;
+    options.onUpdateDraftText(expanded);
+    await options.sendPrompt();
+    return true;
+  }
+
+  if (!command.method) return true;
+  const callWorker = options.callWorker ?? callExternalPluginWorker;
+  const showToast = options.showToast ?? hostToastStore.show;
+  options.onUpdateDraftText('');
+  try {
+    const result = await callWorker(
+      command.pluginId,
+      command.method,
+      {
+        command: command.name,
+        argument,
+        sessionId: options.sessionId ?? null,
+        projectId: options.projectId ?? null,
+      },
+      options.projectId ?? undefined,
+    );
+    const summary = summarizeWorkerResult(command, result);
+    showToast({
+      sourcePluginId: command.pluginId,
+      tone: 'info',
+      message: summary.message,
+      detail: summary.detail,
+    });
+  } catch (error) {
+    showToast({
+      sourcePluginId: command.pluginId,
+      tone: 'error',
+      message: `/${command.name}: ${error instanceof Error ? error.message : String(error)}`,
+    });
+  }
+  return true;
+}
+
 export interface UsePluginSlashCommandsOptions {
   projectId?: string | null;
   sessionId?: string;
   disabled?: boolean;
   input: ComposerEditorHandle | null;
   onDraftChange: DraftChange;
-  onSend: (insertIntoRunId?: string) => Promise<void>;
   onCancelEnhancement: () => void;
 }
 
@@ -160,7 +225,6 @@ export function usePluginSlashCommands({
   disabled = false,
   input,
   onDraftChange,
-  onSend,
   onCancelEnhancement,
 }: UsePluginSlashCommandsOptions) {
   const settingsQuery = usePluginSettings();
@@ -169,6 +233,18 @@ export function usePluginSlashCommands({
   const commands = useMemo(
     () => (disabled ? [] : resolvePluginSlashCommands(settingsQuery.data, projectId)),
     [disabled, projectId, settingsQuery.data],
+  );
+
+  const updateDraftText = useCallback(
+    (nextText: string) => {
+      onDraftChange((previous) => ({
+        ...previous,
+        text: nextText,
+        composerReferences: undefined,
+      }));
+      input?.setText(nextText, undefined, []);
+    },
+    [input, onDraftChange],
   );
 
   const shortcuts: PickerShortcutItem[] = useMemo(
@@ -180,89 +256,44 @@ export function usePluginSlashCommands({
         icon: Sparkles,
         disabled,
         choose: () => {
-          const nextText = `/${cmd.name} `;
           onCancelEnhancement();
-          onDraftChange((previous) => ({
-            ...previous,
-            text: nextText,
-            composerReferences: undefined,
-          }));
-          input?.setText(nextText, undefined, []);
+          updateDraftText(`/${cmd.name} `);
           input?.focus();
         },
       })),
-    [commands, disabled, input, onCancelEnhancement, onDraftChange],
+    [commands, disabled, input, onCancelEnhancement, updateDraftText],
   );
 
   const handleSubmit = useCallback(
-    async (text: string, insertIntoRunId?: string): Promise<boolean> => {
+    async (
+      text: string,
+      canSendPrompt: boolean,
+      sendPrompt: () => Promise<void>,
+    ): Promise<boolean> => {
       if (disabled || pendingRef.current) return false;
-      const matched = matchPluginSlashCommand(text, commands);
-      if (!matched) return false;
-
-      const { command, argument } = matched;
-      onCancelEnhancement();
-
-      if (command.mode === 'prompt') {
-        const expanded = expandPluginPromptCommand(command, argument);
-        if (!expanded) return true;
-        pendingRef.current = true;
-        try {
-          onDraftChange((previous) => ({
-            ...previous,
-            text: expanded,
-            composerReferences: undefined,
-          }));
-          input?.setText(expanded, undefined, []);
-          await onSend(insertIntoRunId);
-        } finally {
-          pendingRef.current = false;
-        }
-        return true;
-      }
-
-      if (!command.method) return true;
       pendingRef.current = true;
       try {
-        onDraftChange((previous) => ({
-          ...previous,
-          text: '',
-          composerReferences: undefined,
-        }));
-        input?.setText('', undefined, []);
-        const result = await callExternalPluginWorker(
-          command.pluginId,
-          command.method,
-          {
-            command: command.name,
-            argument,
-            sessionId: sessionId ?? null,
-            projectId: projectId ?? null,
-          },
-          projectId ?? null,
-        );
-        const summary = summarizeWorkerResult(command, result);
-        hostToastStore.show({
-          message: summary.message,
-          tone: 'success',
-          sourcePluginId: command.pluginId,
-          detail: summary.detail,
-        });
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        hostToastStore.show({
-          message: `/${command.name}: ${detail.slice(0, 140)}`,
-          tone: 'error',
-          sourcePluginId: command.pluginId,
-          detail,
+        return await executePluginSlashCommand({
+          text,
+          commands,
+          disabled,
+          projectId,
+          sessionId,
+          canSendPrompt,
+          onCancelEnhancement,
+          onUpdateDraftText: updateDraftText,
+          sendPrompt,
         });
       } finally {
         pendingRef.current = false;
       }
-      return true;
     },
-    [commands, disabled, input, onCancelEnhancement, onDraftChange, onSend, projectId, sessionId],
+    [commands, disabled, onCancelEnhancement, projectId, sessionId, updateDraftText],
   );
 
-  return { commands, shortcuts, handleSubmit };
+  return {
+    commands,
+    shortcuts,
+    handleSubmit,
+  };
 }

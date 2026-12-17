@@ -135,7 +135,7 @@ export function PickerCompletionMenu({
             </div>
             {shortcuts.map((shortcut, rowIndex) => (
               <button
-                key={shortcut.id}
+                key={`${shortcut.id}-${rowIndex}`}
                 type="button"
                 role="option"
                 tabIndex={-1}
