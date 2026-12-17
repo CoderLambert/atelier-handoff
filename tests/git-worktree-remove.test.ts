@@ -1,7 +1,7 @@
 /**
  * @file 验证工作树目录定位、安全删除（managed/external）、会话解绑与分支合并判定。
  * @implementation 覆盖主工作树保护、锁与占用拦截、未归档 reclaim 独立错误码、脏目录强删与安全删分支解耦、崩溃安全解绑与快照清理。
- * @updated 2026-12-16T17:10:00-08:00
+ * @updated 2026-12-16T17:44:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -474,6 +474,8 @@ test('overview marks merged and ahead flags on local branches while avoiding fal
     runGit(fx.repoDir, ['commit', '-m', 'feat merged work']);
     runGit(fx.repoDir, ['checkout', 'main']);
     runGit(fx.repoDir, ['merge', '--no-ff', 'feat/merged-work', '-m', 'merge feat/merged-work']);
+    // Create a tag with the exact same name as the merged branch to verify strip=2 avoids heads/ ambiguity
+    runGit(fx.repoDir, ['tag', 'feat/merged-work', 'feat/merged-work']);
 
     // 2. Create a freshly branched empty branch pointing at main's exact OID (must NOT be flagged merged)
     runGit(fx.repoDir, ['branch', 'feat/fresh-empty', 'main']);

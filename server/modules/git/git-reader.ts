@@ -1,7 +1,7 @@
 /**
  * @file 读取 Git 工作树、分支、文件变化和提交历史。
  * @implementation 解析 Git 的 NUL 分隔协议，并在工作树实际状态中定位单个差异。
- * @updated 2026-12-16T17:10:00-08:00
+ * @updated 2026-12-16T17:44:00-08:00
  */
 import { createTwoFilesPatch } from 'diff';
 import { normalize } from 'node:path';
@@ -167,7 +167,7 @@ export async function readMergedLocalBranchInfo(
   for (const ref of baseRefs) {
     try {
       const output = await git.text(
-        ['for-each-ref', '--format=%(refname:short)', '--merged=' + ref, 'refs/heads'],
+        ['for-each-ref', '--format=%(refname:strip=2)', '--merged=' + ref, 'refs/heads'],
         { signal },
       );
       for (const line of output.split('\n')) {

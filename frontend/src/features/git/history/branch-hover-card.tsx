@@ -1,7 +1,7 @@
 /**
  * @file 展示分支列表项的右侧弹出悬停信息卡片。
  * @implementation 经由 Portal 挂载以防容器裁切，展示完整分支名、远端同步状态、工作树绝对路径与最新提交摘要。
- * @updated 2026-12-16T17:10:00-08:00
+ * @updated 2026-12-16T17:44:00-08:00
  */
 import { createPortal } from 'react-dom';
 import { Cloud, Folder, GitBranch as BranchIcon, GitCommitHorizontal } from 'lucide-react';
@@ -27,7 +27,8 @@ export function GitBranchHoverCard({
   const isRemote = branch.kind === 'remote';
 
   const cardWidth = 320;
-  const estimatedHeight = 150;
+  const estimatedHeight =
+    116 + (!isRemote ? 36 : 0) + (!isRemote && branch.merged ? 36 : 0) + (worktreePath ? 44 : 0);
   const spaceRight = typeof window !== 'undefined' ? window.innerWidth - rect.right : 400;
   const showLeft = spaceRight < cardWidth + 16 && rect.left > cardWidth + 16;
 
@@ -64,21 +65,23 @@ export function GitBranchHoverCard({
         </span>
       </div>
 
-      {/* 与远端同步状态 */}
-      <div className="git-card-section">
-        <span className="git-card-label">{t('card.syncStatus')}:</span>
-        <span className="git-card-value font-mono">
-          {ahead !== undefined && behind !== undefined ? (
-            ahead === 0 && behind === 0 ? (
-              <span className="git-card-synced">{t('card.synced')}</span>
+      {/* 与远端同步状态（仅本地分支） */}
+      {!isRemote && (
+        <div className="git-card-section">
+          <span className="git-card-label">{t('card.syncStatus')}:</span>
+          <span className="git-card-value font-mono">
+            {ahead !== undefined && behind !== undefined ? (
+              ahead === 0 && behind === 0 ? (
+                <span className="git-card-synced">{t('card.synced')}</span>
+              ) : (
+                <span>{t('card.aheadBehind', { ahead, behind })}</span>
+              )
             ) : (
-              <span>{t('card.aheadBehind', { ahead, behind })}</span>
-            )
-          ) : (
-            <span className="text-muted-foreground">{t('card.noUpstream')}</span>
-          )}
-        </span>
-      </div>
+              <span className="text-muted-foreground">{t('card.noUpstream')}</span>
+            )}
+          </span>
+        </div>
+      )}
 
       {/* 合并到默认分支状态（如有） */}
       {!isRemote && branch.merged && (

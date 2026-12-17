@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 分支侧栏、提交时间线、悬浮卡片与右键菜单样式。
  * @implementation 按功能区块拆分自 git.css，保持 @layer components 级联顺序不变。
- * @updated 2026-12-16T17:10:00-08:00
+ * @updated 2026-12-16T17:44:00-08:00
  */
 @layer components {
   /* Branch Sidebar & Head Card */
@@ -240,7 +240,7 @@
     border-radius: 4px;
     background: var(--ui-success-soft);
     color: var(--ui-success);
-    border: 1px solid color-mix(in srgb, var(--ui-success) 24%, transparent);
+    border: 1px solid var(--ui-success-border);
   }
   .git-head-badge {
     flex-shrink: 0;
