@@ -3,6 +3,10 @@
  * @implementation 协调 SDK 流、澄清、受控工具（含在线工作台探测）与子任务，将 Telegram 回复归属与运行终态一并保存。
  * @updated 2026-12-05T01:08:00+08:00
  */
+import {
+  createPluginLifecycleService,
+  createPluginStorageService,
+} from '#server/modules/plugins/index.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { randomUUID } from 'node:crypto';
@@ -449,6 +453,20 @@ export class AgentRunner implements Runner {
           if (!manifest) return false;
           return isPluginEnabled(manifest, this.store.plugins.readPreferences(), targetProjectId);
         },
+        ...(() => {
+          const pluginLifecycle = createPluginLifecycleService({
+            repo: this.store.plugins,
+            transaction: (work) => this.store.transaction(work),
+            emitEvent: (runId, sid, type, payload) => this.store.event(runId, sid, type, payload),
+          });
+          const pluginStorage = createPluginStorageService({
+            repo: this.store.plugins,
+            lifecycle: pluginLifecycle,
+            transaction: (work) => this.store.transaction(work),
+            emitEvent: (runId, sid, type, payload) => this.store.event(runId, sid, type, payload),
+          });
+          return { pluginLifecycle, pluginStorage };
+        })(),
         approve: (operation, scope) =>
           this.permissions.request(run, workingDirectory, operation, scope),
         writeProject,

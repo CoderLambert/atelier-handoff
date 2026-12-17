@@ -8,6 +8,7 @@ import type { LucideIcon } from 'lucide-react';
 import type {
   ActivityBarGroup,
   BuiltinPluginId,
+  InstalledExternalPlugin,
   PluginAvailability,
   PluginCapability,
   PluginLifecycle,
@@ -28,6 +29,7 @@ export interface BuiltinPluginAdapter {
 
 export interface ResolvedWorkbenchPlugin {
   readonly manifest: PluginManifest;
+  readonly installed?: InstalledExternalPlugin;
   readonly enabled: boolean;
   readonly globalEnabled: boolean;
   readonly projectOverride?: boolean;

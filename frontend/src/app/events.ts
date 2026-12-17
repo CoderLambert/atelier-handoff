@@ -10,6 +10,7 @@ import type { RunEvent, RunStatus } from '@shared/types';
 import { channelIdSchema } from '@shared/channels/channels';
 import { channelKeys } from '@/use-query/channels/keys';
 import { pluginKeys } from '@/use-query/plugins/keys';
+import { notifyPluginStorageUpdated } from './plugins/external/storage-events';
 import {
   notifyTerminalDispose,
   resolveTerminalDisposeScopeFromPluginEvent,
@@ -236,6 +237,22 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
         event.type === 'plugins.catalog.updated' ||
         event.type === 'plugins.storage.updated'
       ) {
+        if (event.type === 'plugins.storage.updated' && event.payload) {
+          const payload = event.payload as Record<string, unknown>;
+          if (
+            typeof payload.pluginId === 'string' &&
+            typeof payload.scope === 'string' &&
+            typeof payload.key === 'string' &&
+            (payload.action === 'put' || payload.action === 'delete')
+          ) {
+            notifyPluginStorageUpdated({
+              pluginId: payload.pluginId,
+              scope: payload.scope,
+              key: payload.key,
+              action: payload.action,
+            });
+          }
+        }
         const disposeScope = resolveTerminalDisposeScopeFromPluginEvent(event, minLiveEventId);
         if (disposeScope) {
           notifyTerminalDispose(disposeScope);

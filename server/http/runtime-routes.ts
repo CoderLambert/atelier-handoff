@@ -28,6 +28,7 @@ import type { SkillScope } from '#server/modules/skills/index.js';
 import type { TerminalManager } from '#server/modules/terminal/index.js';
 import type {
   ExternalPluginInstallerService,
+  ExternalPluginWorkerHost,
   PluginLifecycleService,
   PluginStorageService,
 } from '#server/modules/plugins/index.js';
@@ -46,6 +47,7 @@ import { createArtifactRoutes } from './files/artifact-routes.js';
 import { createToolOutputRoutes } from './files/tool-output-routes.js';
 import { createGitRoutes } from './git/routes.js';
 import { createPermissionRoutes } from './permissions/routes.js';
+import { createExternalPluginAssetRoute } from './plugins/asset-route.js';
 import { createPluginRoutes } from './plugins/routes.js';
 import { createRunRoutes } from './runs/routes.js';
 import { AppError } from '#shared/errors.js';
@@ -107,6 +109,7 @@ export function buildRuntimeRoutes(deps: {
   pluginLifecycle: PluginLifecycleService;
   pluginStorage: PluginStorageService;
   externalPluginInstaller: ExternalPluginInstallerService;
+  externalPluginWorkerHost?: ExternalPluginWorkerHost;
 }): RouteHandler[] {
   const { store, files } = deps;
   const desktopNative = deps.desktopPaired && getPlatformCapabilities().os !== 'other';
@@ -126,10 +129,12 @@ export function buildRuntimeRoutes(deps: {
       sideChatEnabled: desktopNative,
       terminals: deps.terminals,
     }),
+    createExternalPluginAssetRoute(deps.pluginLifecycle),
     createPluginRoutes({
       lifecycle: deps.pluginLifecycle,
       storage: deps.pluginStorage,
       installer: deps.externalPluginInstaller,
+      workerHost: deps.externalPluginWorkerHost,
       isShuttingDown: deps.isShuttingDown,
     }),
     createEventRoutes(store, deps.streams),

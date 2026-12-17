@@ -3,6 +3,7 @@
  * @implementation 校验关停状态与 Zod 入参，委托 PluginLifecycleService、PluginStorageService 与 ExternalPluginInstallerService 执行权威门控与持久化。
  * @updated 2026-12-17T16:30:00+08:00
  */
+import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
   externalPluginCheckUpdateRequestSchema,
@@ -13,6 +14,7 @@ import {
 } from '#shared/plugins/index.js';
 import type {
   ExternalPluginInstallerService,
+  ExternalPluginWorkerHost,
   PluginLifecycleService,
   PluginStorageService,
 } from '#server/modules/plugins/index.js';
@@ -24,9 +26,15 @@ export function createPluginRoutes(options: {
   lifecycle: PluginLifecycleService;
   storage: PluginStorageService;
   installer: ExternalPluginInstallerService;
+  workerHost?: ExternalPluginWorkerHost;
   isShuttingDown(): boolean;
 }): RouteHandler {
-  const { lifecycle, storage, installer, isShuttingDown } = options;
+  const { lifecycle, storage, installer, workerHost, isShuttingDown } = options;
+  const workerCallSchema = z.strictObject({
+    method: z.string().trim().min(1).max(128),
+    params: z.unknown().optional(),
+    projectId: z.string().nullable().optional(),
+  });
 
   function assertNotShuttingDown(): void {
     if (isShuttingDown()) {
@@ -108,6 +116,31 @@ export function createPluginRoutes(options: {
           return json(res, storage.remove(pluginId, scope, key));
         }
       }
+    }
+
+    // External plugin backend worker RPC: POST /api/plugins/:pluginId/worker/call
+    if (
+      parts.length === 5 &&
+      parts[0] === 'api' &&
+      parts[1] === 'plugins' &&
+      parts[3] === 'worker' &&
+      parts[4] === 'call' &&
+      method === 'POST'
+    ) {
+      assertNotShuttingDown();
+      if (!workerHost) {
+        throw new AppError(
+          'PLUGIN_WORKER_UNAVAILABLE',
+          '当前运行时未启用外部插件 Worker 宿主。',
+          503,
+        );
+      }
+      const pluginId = parts[2] ?? '';
+      const parsed = workerCallSchema.parse(await body(req));
+      const result = await workerHost.call(pluginId, parsed.method, parsed.params, {
+        projectId: parsed.projectId ?? undefined,
+      });
+      return json(res, { result });
     }
 
     return false;

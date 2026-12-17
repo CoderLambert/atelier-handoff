@@ -1,0 +1,359 @@
+/**
+ * @file 覆盖 Phase 3 T10：/plugin-assets 静态资源隔离与 Origin: null ESM CORS、声明式 storageTools MCP 映射及 Node.js fork Worker 超时/停用强杀测试。
+ * @implementation 使用真实 HTTP Server、临时隔离数据根、真实子进程 Worker 与实时事件收集器验证全链路安全边界。
+ * @updated 2026-12-17T17:30:00+08:00
+ */
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { AppError } from '#shared/errors.js';
+import { Store } from '../server/store.js';
+import {
+  createExternalPluginInstallerService,
+  createExternalPluginWorkerHost,
+  createPluginLifecycleService,
+  createPluginStorageService,
+  registerExternalPluginStorageTools,
+} from '../server/modules/plugins/index.js';
+import { createExternalPluginAssetRoute } from '../server/http/plugins/asset-route.js';
+import { createRequestHandler } from '../server/http/request-handler.js';
+
+test('T10: /plugin-assets serves Origin: null ESM with strict CORS/CSP and blocks symlinks', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-t10-asset-data-'));
+  const srcDir = await mkdtemp(join(tmpdir(), 'atelier-t10-asset-src-'));
+  const store = new Store(dataDir);
+  const server = createServer();
+
+  try {
+    await mkdir(join(srcDir, 'ui'), { recursive: true });
+    await writeFile(
+      join(srcDir, 'atelier-plugin.json'),
+      JSON.stringify({
+        id: 'acme.asset-test',
+        name: 'Asset Test',
+        description: 'Tests Origin null ESM asset serving.',
+        version: '1.0.0',
+        apiVersion: 1,
+        permissions: ['storage'],
+        uiEntry: 'ui/index.html',
+      }),
+    );
+    await writeFile(
+      join(srcDir, 'ui', 'index.html'),
+      '<!doctype html><script type="module" src="./app.mjs"></script>',
+    );
+    await writeFile(join(srcDir, 'ui', 'app.mjs'), 'export const ok = true;\n');
+
+    const lifecycle = createPluginLifecycleService({
+      repo: store.plugins,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => undefined,
+    });
+    const installer = createExternalPluginInstallerService({
+      dataDir,
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => undefined,
+      localAuth: { isEnvEnabled: () => true },
+    });
+
+    const preview = await installer.preview(`local:${srcDir}`);
+    await installer.install({
+      source: `local:${srcDir}`,
+      expectedDigest: preview.packageDigest,
+      grantedPermissions: ['storage'],
+      confirmPermissions: true,
+    });
+
+    // Inject a symlink directly into the installed directory to verify runtime realpath guard
+    const record = lifecycle.getInstalledRecord('acme.asset-test');
+    assert.ok(record);
+    await symlink('/etc/hosts', join(record.installDir, 'ui', 'escape.txt'));
+
+    const handler = createRequestHandler({
+      root: dataDir,
+      csrfToken: 'test-csrf',
+      isShuttingDown: () => false,
+      routes: [createExternalPluginAssetRoute(lifecycle)],
+    });
+    server.on('request', (req, res) => void handler(req, res));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    // 1. Opaque Origin: null + cross-site ESM request succeeds with required CORS/CSP headers
+    const esmRes = await fetch(`${baseUrl}/plugin-assets/acme.asset-test/local/ui/app.mjs`, {
+      headers: { Origin: 'null', 'Sec-Fetch-Site': 'cross-site' },
+    });
+    assert.equal(esmRes.status, 200);
+    assert.equal(esmRes.headers.get('access-control-allow-origin'), '*');
+    assert.equal(esmRes.headers.get('cross-origin-resource-policy'), 'cross-origin');
+    assert.equal(esmRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(esmRes.headers.get('access-control-allow-credentials'), null);
+    assert.equal(esmRes.headers.get('x-frame-options'), null);
+    const csp = esmRes.headers.get('content-security-policy') ?? '';
+    assert.ok(csp.includes("connect-src 'none'"));
+    assert.ok(csp.includes("frame-ancestors 'self'"));
+    assert.match(await esmRes.text(), /export const ok = true/);
+
+    // 2. Symlink escape blocked with 403
+    const escapeRes = await fetch(`${baseUrl}/plugin-assets/acme.asset-test/local/ui/escape.txt`, {
+      headers: { Origin: 'null' },
+    });
+    assert.equal(escapeRes.status, 403);
+
+    // 3. Wrong versionKey blocked with 404
+    const mismatchRes = await fetch(
+      `${baseUrl}/plugin-assets/acme.asset-test/wrong-sha/ui/app.mjs`,
+    );
+    assert.equal(mismatchRes.status, 404);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    store.close();
+    await rm(dataDir, { recursive: true, force: true });
+    await rm(srcDir, { recursive: true, force: true });
+  }
+});
+
+test('T10: declarative storageTools map to controlled MCP tools with SSE sync and runtime disable guard', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-t10-mcp-data-'));
+  const srcDir = await mkdtemp(join(tmpdir(), 'atelier-t10-mcp-src-'));
+  const events: Array<{ type: string; payload: Record<string, unknown> }> = [];
+  const store = new Store(dataDir);
+  try {
+    await mkdir(join(srcDir, 'ui'), { recursive: true });
+    await writeFile(
+      join(srcDir, 'atelier-plugin.json'),
+      JSON.stringify({
+        id: 'acme.todo-kanban',
+        name: 'Todo Kanban',
+        description: 'Zero-process declarative storageTools test.',
+        version: '1.0.0',
+        apiVersion: 1,
+        permissions: ['storage', 'mcp-tools'],
+        uiEntry: 'ui/index.html',
+        contributes: {
+          rail: { group: 'workspace', order: 50 },
+          storageTools: [
+            {
+              name: 'todo_list',
+              description: 'List all todo cards in the current project kanban board.',
+              collection: 'todos',
+              operations: ['list'],
+            },
+            {
+              name: 'todo_upsert',
+              description: 'Create or update a todo card by id in the current project board.',
+              collection: 'todos',
+              operations: ['upsert'],
+            },
+            {
+              name: 'todo_delete',
+              description: 'Delete a todo card by id from the current project board.',
+              collection: 'todos',
+              operations: ['delete'],
+            },
+          ],
+        },
+      }),
+    );
+    await writeFile(join(srcDir, 'ui', 'index.html'), '<h1>Todo</h1>');
+
+    const lifecycle = createPluginLifecycleService({
+      repo: store.plugins,
+      transaction: (work) => store.transaction(work),
+      emitEvent: (_r, _s, type, payload) => events.push({ type, payload }),
+    });
+    const storage = createPluginStorageService({
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: (_r, _s, type, payload) => events.push({ type, payload }),
+    });
+    const installer = createExternalPluginInstallerService({
+      dataDir,
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: (_r, _s, type, payload) => events.push({ type, payload }),
+      localAuth: { isEnvEnabled: () => true },
+    });
+
+    const preview = await installer.preview(`local:${srcDir}`);
+    await installer.install({
+      source: `local:${srcDir}`,
+      expectedDigest: preview.packageDigest,
+      grantedPermissions: ['storage', 'mcp-tools'],
+      confirmPermissions: true,
+    });
+
+    const handlers = new Map<string, (args: Record<string, unknown>) => Promise<unknown>>();
+    const mcpTools: unknown[] = [];
+    const projectId = '11111111-1111-1111-1111-111111111111';
+
+    registerExternalPluginStorageTools(
+      {
+        projectId,
+        pluginLifecycle: lifecycle,
+        pluginStorage: storage,
+        verifyCurrent: () => undefined,
+      },
+      {
+        custom: (name, _desc, _schema, handler) => {
+          handlers.set(name, handler as (args: Record<string, unknown>) => Promise<unknown>);
+          return { name };
+        },
+        mcpTools,
+      },
+    );
+
+    assert.deepEqual([...handlers.keys()].sort(), ['todo_delete', 'todo_list', 'todo_upsert']);
+
+    // Upsert via MCP tool -> persists & broadcasts plugins.storage.updated
+    await handlers.get('todo_upsert')?.({
+      id: 'task-1',
+      value: { title: 'Write T10 tests', column: 'doing' },
+    });
+    assert.ok(
+      events.some(
+        (e) =>
+          e.type === 'plugins.storage.updated' &&
+          e.payload.pluginId === 'acme.todo-kanban' &&
+          e.payload.key === 'todos:task-1',
+      ),
+    );
+
+    const listed = (await handlers.get('todo_list')?.({})) as {
+      items: Array<{ id: string; value: { title: string } }>;
+    };
+    assert.equal(listed.items.length, 1);
+    assert.equal(listed.items[0]?.id, 'task-1');
+    assert.equal(listed.items[0]?.value.title, 'Write T10 tests');
+
+    // Disable plugin mid-run -> execution-time guard rejects with 403 PLUGIN_DISABLED
+    await lifecycle.updatePreference({
+      pluginId: 'acme.todo-kanban',
+      projectId,
+      enabled: false,
+    });
+    await assert.rejects(
+      () => handlers.get('todo_list')!({}),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'PLUGIN_DISABLED' && err.status === 403,
+    );
+  } finally {
+    store.close();
+    await rm(dataDir, { recursive: true, force: true });
+    await rm(srcDir, { recursive: true, force: true });
+  }
+});
+
+test('T10: Node.js fork Worker isolates env secrets and SIGKILLs on timeout or plugin disable', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-t10-worker-data-'));
+  const srcDir = await mkdtemp(join(tmpdir(), 'atelier-t10-worker-src-'));
+  const store = new Store(dataDir);
+  const prevSecret = process.env.ATELIER_TEST_SECRET;
+  process.env.ATELIER_TEST_SECRET = 'top-secret-value';
+
+  const lifecycle = createPluginLifecycleService({
+    repo: store.plugins,
+    transaction: (work) => store.transaction(work),
+    emitEvent: () => undefined,
+  });
+  const workerHost = createExternalPluginWorkerHost({
+    lifecycle,
+    defaultTimeoutMs: 500,
+  });
+
+  try {
+    await mkdir(join(srcDir, 'ui'), { recursive: true });
+    await mkdir(join(srcDir, 'server'), { recursive: true });
+    await writeFile(
+      join(srcDir, 'atelier-plugin.json'),
+      JSON.stringify({
+        id: 'acme.worker-demo',
+        name: 'Worker Demo',
+        description: 'Isolated Node worker test.',
+        version: '1.0.0',
+        apiVersion: 1,
+        permissions: ['backend-worker'],
+        uiEntry: 'ui/index.html',
+        serverEntry: 'server/index.mjs',
+      }),
+    );
+    await writeFile(join(srcDir, 'ui', 'index.html'), '<h1>Worker</h1>');
+    await writeFile(
+      join(srcDir, 'server', 'index.mjs'),
+      `process.on('message', (msg) => {
+        if (!msg || typeof msg.id !== 'string') return;
+        if (msg.method === 'inspectEnv') {
+          process.send({
+            id: msg.id,
+            ok: true,
+            result: {
+              pluginId: process.env.ATELIER_PLUGIN_ID,
+              hasSecret: 'ATELIER_TEST_SECRET' in process.env,
+            },
+          });
+          return;
+        }
+        if (msg.method === 'hang') {
+          // Never respond to trigger timeout SIGKILL
+          return;
+        }
+        process.send({ id: msg.id, ok: false, error: { code: 'UNKNOWN', message: 'Unknown method' } });
+      });`,
+    );
+
+    const installer = createExternalPluginInstallerService({
+      dataDir,
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => undefined,
+      localAuth: { isEnvEnabled: () => true },
+    });
+    const preview = await installer.preview(`local:${srcDir}`);
+    await installer.install({
+      source: `local:${srcDir}`,
+      expectedDigest: preview.packageDigest,
+      grantedPermissions: ['backend-worker'],
+      confirmPermissions: true,
+    });
+
+    // 1. Call worker -> verifies env sanitization
+    const envInfo = (await workerHost.call('acme.worker-demo', 'inspectEnv')) as {
+      pluginId: string;
+      hasSecret: boolean;
+    };
+    assert.equal(envInfo.pluginId, 'acme.worker-demo');
+    assert.equal(envInfo.hasSecret, false);
+    assert.equal(workerHost.isRunning('acme.worker-demo'), true);
+
+    // 2. Timeout -> SIGKILL immediately
+    await assert.rejects(
+      () => workerHost.call('acme.worker-demo', 'hang', null, { timeoutMs: 250 }),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'PLUGIN_WORKER_TIMEOUT' && err.status === 504,
+    );
+    assert.equal(workerHost.isRunning('acme.worker-demo'), false);
+
+    // 3. Respawn and then disable plugin -> SIGKILL via lifecycle hook
+    await workerHost.call('acme.worker-demo', 'inspectEnv');
+    assert.equal(workerHost.isRunning('acme.worker-demo'), true);
+    await lifecycle.updatePreference({ pluginId: 'acme.worker-demo', enabled: false });
+    assert.equal(workerHost.isRunning('acme.worker-demo'), false);
+  } finally {
+    workerHost.terminateAll();
+    if (prevSecret === undefined) delete process.env.ATELIER_TEST_SECRET;
+    else process.env.ATELIER_TEST_SECRET = prevSecret;
+    store.close();
+    await rm(dataDir, { recursive: true, force: true });
+    await rm(srcDir, { recursive: true, force: true });
+  }
+});

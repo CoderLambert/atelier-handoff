@@ -12,6 +12,7 @@ export * from './types.js';
 export * from './preferences.js';
 export * from './external-manifest.js';
 export * from './external-api.js';
+export * from './sdk-protocol.js';
 export * from './routes.js';
 export { corePluginManifests, toolPluginManifests, viewPluginManifests };
 

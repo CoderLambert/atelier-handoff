@@ -22,6 +22,10 @@ function isRemoteScheduleTriggerPath(method: string, pathname: string): boolean 
   return method === 'POST' && /^\/api\/triggers\/schedules\/[^/]+$/.test(pathname);
 }
 
+function isPluginAssetPath(method: string, pathname: string): boolean {
+  return ['GET', 'HEAD', 'OPTIONS'].includes(method) && pathname.startsWith('/plugin-assets/');
+}
+
 export function createRequestHandler(options: RequestHandlerOptions) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -45,6 +49,7 @@ export function createRequestHandler(options: RequestHandlerOptions) {
       if (url.origin !== baseOrigin) throw new AppError('INVALID_INPUT', '请求路径无效。', 400);
 
       const isNarrowTrigger = isRemoteScheduleTriggerPath(method, url.pathname);
+      const isPluginAsset = isPluginAssetPath(method, url.pathname);
       if (isNarrowTrigger) {
         if (req.headers.origin || req.headers['sec-fetch-site'] === 'cross-site') {
           throw new AppError('ORIGIN_DENIED', '远程触发端点拒绝浏览器跨站请求。', 403);
@@ -52,12 +57,19 @@ export function createRequestHandler(options: RequestHandlerOptions) {
       } else {
         if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host))
           throw new AppError('ORIGIN_DENIED', '仅接受本机访问。', 403);
+        const allowOpaqueOrigin =
+          isPluginAsset &&
+          (!req.headers.origin ||
+            req.headers.origin === 'null' ||
+            req.headers.origin === baseOrigin);
         if (
-          (req.headers.origin && req.headers.origin !== baseOrigin) ||
-          req.headers['sec-fetch-site'] === 'cross-site'
+          !allowOpaqueOrigin &&
+          ((req.headers.origin && req.headers.origin !== baseOrigin) ||
+            req.headers['sec-fetch-site'] === 'cross-site')
         )
           throw new AppError('ORIGIN_DENIED', '拒绝跨站请求。', 403);
         if (
+          !isPluginAsset &&
           !['GET', 'HEAD'].includes(method) &&
           req.headers['x-atelier-token'] !== options.csrfToken
         )

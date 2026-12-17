@@ -59,6 +59,7 @@ export function resolveWorkbenchPlugins(options: {
   getLifecycle?: (pluginId: string, enabled: boolean) => PluginLifecycle;
 }): ResolvedWorkbenchPlugin[] {
   const { preferences, installed = [], activeProjectId, environment, getLifecycle } = options;
+  const installedById = new Map(installed.map((entry) => [entry.id, entry]));
   const manifests: PluginManifest[] = [
     ...allBuiltinPluginManifests,
     ...installed.map(toRuntimePluginManifest),
@@ -78,6 +79,7 @@ export function resolveWorkbenchPlugins(options: {
         : 'disabled';
     return {
       manifest,
+      installed: installedById.get(manifest.id),
       enabled,
       globalEnabled,
       projectOverride,

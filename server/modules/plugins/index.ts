@@ -28,3 +28,13 @@ export {
   defineServerPlugin,
   type ServerPluginDefinition,
 } from './server-plugin.js';
+export {
+  createExternalPluginWorkerHost,
+  type CreateExternalPluginWorkerHostOptions,
+  type ExternalPluginWorkerHost,
+} from './external/worker-host.js';
+export {
+  registerExternalPluginStorageTools,
+  type ExternalStorageToolRegistrar,
+  type ExternalStorageToolRegistrationHost,
+} from './external/storage-mcp-tools.js';

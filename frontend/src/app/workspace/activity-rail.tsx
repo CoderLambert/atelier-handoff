@@ -487,6 +487,7 @@ export function WorkspaceAreaShell({
             <PluginViewHost
               pluginId={dynamicPluginId}
               plugin={activeDynamicPlugin}
+              installed={activeDynamicPlugin?.installed}
               activeProjectId={activeProjectId}
               onOpenPluginSettings={() => {
                 if (onOpenPluginSettings) onOpenPluginSettings();

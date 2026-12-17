@@ -46,6 +46,7 @@ import type { CreateAppOptions } from './runtime/types.js';
 import { createSchedulesRuntime } from './modules/schedules/index.js';
 import {
   createExternalPluginInstallerService,
+  createExternalPluginWorkerHost,
   createPluginLifecycleService,
   createPluginStorageService,
 } from './modules/plugins/index.js';
@@ -89,6 +90,9 @@ export async function createApp(options: CreateAppOptions) {
     transaction: (work) => store.transaction(work),
     emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
     fetchImpl: pluginFetch,
+  });
+  const externalPluginWorkerHost = createExternalPluginWorkerHost({
+    lifecycle: pluginLifecycle,
   });
   const messageQueue = new MessageQueue(store);
   const mcpSessions = new McpSessions();
@@ -297,6 +301,7 @@ export async function createApp(options: CreateAppOptions) {
         pluginLifecycle,
         pluginStorage,
         externalPluginInstaller,
+        externalPluginWorkerHost,
       }),
     }),
     streams,
@@ -315,6 +320,7 @@ export async function createApp(options: CreateAppOptions) {
       commitAnalyses.close();
       queueScheduler.detachRunnerEvents();
       ticketsRuntime.close();
+      externalPluginWorkerHost.terminateAll();
     },
     shutdownTasks: () => [
       channels?.close(),
@@ -343,5 +349,6 @@ export async function createApp(options: CreateAppOptions) {
     syncDesktopPluginPolicies,
     pluginStorage,
     externalPluginInstaller,
+    externalPluginWorkerHost,
   };
 }

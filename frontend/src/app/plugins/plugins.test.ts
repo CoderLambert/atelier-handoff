@@ -17,6 +17,7 @@ import { resolveInitialWorkspaceRoute, settingsPaths, settingsSection } from '..
 import { PluginDisposableStore, PluginLifecycleController } from './lifecycle';
 import { deriveRailPluginGroups, resolveWorkbenchPlugins } from './registry';
 import { resolveWorkspaceActiveProjectId } from '../workspace/use-plugin-fallback-guard';
+import { createPluginBridgeSession, resolveExternalPluginAssetUrl } from './external/bridge-host';
 
 test('PluginDisposableStore releases items idempotently even if one disposable throws', () => {
   const store = new PluginDisposableStore();
@@ -333,4 +334,112 @@ test('resolveWorkspaceActiveProjectId preserves contextProjectId over fallback p
     }),
     'proj-a',
   );
+});
+
+test('T10: MessageChannel plugin bridge handles handshake, storage RPC, and host events without same-origin access', async () => {
+  const memory = new Map<string, unknown>();
+  let transferredPort: MessagePort | undefined;
+  let initPayload: unknown;
+  const fakeWindow = {
+    postMessage(message: unknown, targetOrigin: string, transfer?: Transferable[]) {
+      assert.equal(targetOrigin, '*');
+      initPayload = message;
+      transferredPort = transfer?.[0] as MessagePort | undefined;
+    },
+  } as unknown as Window;
+
+  const session = createPluginBridgeSession({
+    initialContext: {
+      pluginId: 'acme.todo-kanban',
+      projectId: 'proj-a',
+      sessionId: 'sess-1',
+      locale: 'zh-CN',
+      theme: 'dark',
+      cssVars: { '--background': '#000' },
+    },
+    handlers: {
+      putStorage: async (scope, key, value) => {
+        memory.set(`${scope}:${key}`, value);
+        return {
+          pluginId: 'acme.todo-kanban',
+          scope,
+          key,
+          value,
+          updatedAt: '2026-12-17T00:00:00Z',
+        };
+      },
+      listStorage: async (scope) =>
+        [...memory.entries()]
+          .filter(([k]) => k.startsWith(`${scope}:`))
+          .map(([k, value]) => ({ key: k.slice(scope.length + 1), value })),
+    },
+  });
+
+  session.attach(fakeWindow);
+  assert.ok(transferredPort);
+  assert.equal((initPayload as { type: string }).type, 'atelier:plugin-init');
+
+  const received: unknown[] = [];
+  const waitMessage = () =>
+    new Promise<unknown>((resolve) => {
+      const handler = (ev: MessageEvent) => {
+        transferredPort?.removeEventListener('message', handler);
+        resolve(ev.data);
+      };
+      transferredPort?.addEventListener('message', handler);
+    });
+  transferredPort.start();
+
+  const p1 = waitMessage();
+  transferredPort.postMessage({
+    kind: 'rpc-request',
+    id: 'req-1',
+    method: 'storage.put',
+    params: { scope: 'project', key: 'todos:1', value: { title: 'Test card' } },
+  });
+  const res1 = (await p1) as { ok: boolean; id: string };
+  assert.equal(res1.ok, true);
+  assert.equal(res1.id, 'req-1');
+
+  const p2 = waitMessage();
+  session.pushEvent({
+    kind: 'host-event',
+    event: 'theme.changed',
+    payload: { theme: 'light', cssVars: { '--background': '#fff' } },
+  });
+  const ev2 = (await p2) as { kind: string; event: string };
+  assert.equal(ev2.kind, 'host-event');
+  assert.equal(ev2.event, 'theme.changed');
+  void received;
+
+  transferredPort.close();
+  session.dispose();
+
+  const url = resolveExternalPluginAssetUrl({
+    id: 'acme.todo-kanban',
+    manifest: {
+      id: 'acme.todo-kanban',
+      name: 'Todo',
+      description: 'Todo board',
+      version: '1.0.0',
+      apiVersion: 1,
+      icon: 'puzzle',
+      defaultEnabled: true,
+      permissions: ['storage'],
+      uiEntry: 'ui/index.html',
+      contributes: {},
+    },
+    source: {
+      kind: 'github',
+      owner: 'acme',
+      repo: 'todo-kanban',
+      ref: 'main',
+      subdir: '',
+      commitSha: 'a'.repeat(40),
+    },
+    grantedPermissions: ['storage'],
+    installedAt: '2026-12-17T00:00:00Z',
+    updatedAt: '2026-12-17T00:00:00Z',
+  });
+  assert.ok(url.startsWith(`/plugin-assets/acme.todo-kanban/${'a'.repeat(40)}/ui/index.html`));
 });
