@@ -165,13 +165,8 @@ export class TrustedHostPluginLoader {
     this.latestIsStreamingRun = input.isStreamingRun;
     this.latestDesiredById = desiredById;
 
-    for (const [pluginId, entry] of [...this.active.entries()]) {
-      const desired = desiredById.get(pluginId);
-      if (!desired || desired.packageDigest !== entry.digest) {
-        await this.unloadPlugin(pluginId);
-      }
-    }
-
+    // Evaluate realm eviction and advance prevEnabled* snapshots synchronously before any await
+    // so overlapping sync() calls during an async deactivate() cannot observe torn state.
     let needsRealmEvictionReload = false;
     if (this.loadedRealmDigests.size > 0) {
       if (!this.latestAllowTrustedHostPlugins) {
@@ -213,6 +208,13 @@ export class TrustedHostPluginLoader {
 
     if (needsRealmEvictionReload) {
       this.pendingReload = true;
+    }
+
+    for (const [pluginId, entry] of [...this.active.entries()]) {
+      const desired = desiredById.get(pluginId);
+      if (!desired || desired.packageDigest !== entry.digest) {
+        await this.unloadPlugin(pluginId);
+      }
     }
 
     if (this.pendingReload) {
@@ -363,7 +365,9 @@ export class TrustedHostPluginLoader {
       if (!this.isStillDesired(plugin)) {
         disposables.dispose();
         this.registry.unregisterPlugin(plugin.id);
-        this.requestReloadOrDefer(this.latestIsStreamingRun);
+        if (this.pendingReload) {
+          this.requestReloadOrDefer(this.latestIsStreamingRun);
+        }
         return;
       }
 
@@ -384,7 +388,9 @@ export class TrustedHostPluginLoader {
         } catch {
           /* Isolate plugin deactivate errors during stale activation rollback. */
         }
-        this.requestReloadOrDefer(this.latestIsStreamingRun);
+        if (this.pendingReload) {
+          this.requestReloadOrDefer(this.latestIsStreamingRun);
+        }
         return;
       }
 

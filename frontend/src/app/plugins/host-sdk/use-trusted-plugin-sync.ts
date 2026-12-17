@@ -15,6 +15,30 @@ export interface UseTrustedHostPluginSyncOptions {
   readonly isStreamingRun: boolean;
 }
 
+export function computeTrustedPluginSyncTargets(
+  preferences: Pick<PluginPreferences, 'byProject'>,
+  installed: readonly InstalledExternalPlugin[],
+  isPluginEnabled: (pluginId: string, projectId?: string | null) => boolean,
+  activeProjectId: string | null,
+) {
+  const projectIds = Object.keys(preferences.byProject);
+  return installed
+    .filter((plugin) => plugin.trustLevel === 'trusted-host' && Boolean(plugin.manifest.uiBundle))
+    .map((plugin) => {
+      const enabled = isPluginEnabled(plugin.id, activeProjectId);
+      const enabledInAnyScope =
+        enabled ||
+        // Pass null explicitly: undefined triggers useWorkbenchPlugins' default (= activeProjectId).
+        isPluginEnabled(plugin.id, null) ||
+        projectIds.some((projectId) => isPluginEnabled(plugin.id, projectId));
+      return {
+        plugin,
+        enabled,
+        enabledInAnyScope,
+      };
+    });
+}
+
 export function useTrustedHostPluginSync({
   preferences,
   installed,
@@ -23,21 +47,12 @@ export function useTrustedHostPluginSync({
   isStreamingRun,
 }: UseTrustedHostPluginSyncOptions): void {
   useEffect(() => {
-    const projectIds = Object.keys(preferences.byProject);
-    const targets = installed
-      .filter((plugin) => plugin.trustLevel === 'trusted-host' && Boolean(plugin.manifest.uiBundle))
-      .map((plugin) => {
-        const enabled = isPluginEnabled(plugin.id, activeProjectId);
-        const enabledInAnyScope =
-          enabled ||
-          isPluginEnabled(plugin.id, undefined) ||
-          projectIds.some((projectId) => isPluginEnabled(plugin.id, projectId));
-        return {
-          plugin,
-          enabled,
-          enabledInAnyScope,
-        };
-      });
+    const targets = computeTrustedPluginSyncTargets(
+      preferences,
+      installed,
+      isPluginEnabled,
+      activeProjectId,
+    );
 
     void trustedPluginLoader.sync({
       allowTrustedHostPlugins: Boolean(preferences.allowTrustedHostPlugins),

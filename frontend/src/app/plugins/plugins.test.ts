@@ -23,7 +23,9 @@ import { resolveWorkspaceActiveProjectId } from '../workspace/use-plugin-fallbac
 import { createPluginBridgeSession, resolveExternalPluginAssetUrl } from './external/bridge-host';
 import { installAtelierPluginReactRuntime } from './host-sdk/runtime-bridge';
 import { TrustedPluginContributionRegistry } from './host-sdk/slot-registry';
+import type { InstalledExternalPlugin } from '@shared/plugins';
 import { buildTrustedAssetUrl, TrustedHostPluginLoader } from './host-sdk/trusted-loader';
+import { computeTrustedPluginSyncTargets } from './host-sdk/use-trusted-plugin-sync';
 
 test('PluginDisposableStore releases items idempotently even if one disposable throws', () => {
   const store = new PluginDisposableStore();
@@ -946,7 +948,6 @@ test('M2a hardening: project switch unmounts slots without reload, streaming upg
     trustedApprovedDigest: digest,
     installedAt: '2026-12-17T00:00:00Z',
     updatedAt: '2026-12-17T00:00:00Z',
-    assetBaseUrl: `/plugin-assets/${id}/local`,
     hasServerEntry: false,
   });
 
@@ -1058,4 +1059,183 @@ test('M2a hardening: project switch unmounts slots without reload, streaming upg
   });
   assert.equal(loader.hasPendingReload(), false);
   assert.equal(reloadCount, 1);
+});
+
+test('M2a regression: computeTrustedPluginSyncTargets passes null to avoid default activeProjectId fallback', () => {
+  const digest = 'a'.repeat(64);
+  const plugin: InstalledExternalPlugin = {
+    id: 'community.global-plugin',
+    source: { kind: 'local', path: '/tmp/global-plugin' },
+    installedAt: '2026-12-17T00:00:00.000Z',
+    updatedAt: '2026-12-17T00:00:00.000Z',
+    trustLevel: 'trusted-host',
+    packageDigest: digest,
+    grantedPermissions: ['workspace-fs:read'],
+    trustedApprovedAt: '2026-12-17T00:00:00.000Z',
+    trustedApprovedDigest: digest,
+    manifest: {
+      id: 'community.global-plugin',
+      name: 'Global Plugin',
+      version: '1.0.0',
+      description: 'Global enabled plugin disabled in one project',
+      apiVersion: 1,
+      trustLevel: 'trusted-host',
+      icon: 'puzzle',
+      defaultEnabled: true,
+      permissions: ['workspace-fs:read'],
+      uiEntry: 'ui/index.html',
+      uiBundle: 'dist/client/index.mjs',
+      contributes: {},
+    },
+  };
+
+  const activeProjectId = 'proj-b';
+  const prefs = { byProject: { 'proj-b': { 'community.global-plugin': false } } };
+  const isPluginEnabled = (id: string, projectId: string | null | undefined = activeProjectId) => {
+    if (projectId) {
+      const override = (prefs.byProject as Record<string, Record<string, boolean>>)[projectId]?.[
+        id
+      ];
+      if (typeof override === 'boolean') return override;
+    }
+    return true;
+  };
+
+  const [target] = computeTrustedPluginSyncTargets(
+    prefs,
+    [plugin],
+    isPluginEnabled,
+    activeProjectId,
+  );
+  assert.ok(target);
+  assert.equal(target.enabled, false);
+  assert.equal(target.enabledInAnyScope, true);
+});
+
+test('M2a regression: overlapping sync during async deactivate and mid-import project switch do not reload', async () => {
+  const registry = new TrustedPluginContributionRegistry();
+  const digest = 'b'.repeat(64);
+  let reloadCount = 0;
+  let releaseDeactivate!: () => void;
+  const deactivateGate = new Promise<void>((resolve) => {
+    releaseDeactivate = resolve;
+  });
+  let deactivateStarted!: () => void;
+  const deactivateStartedPromise = new Promise<void>((resolve) => {
+    deactivateStarted = resolve;
+  });
+  let releaseImport!: (mod: { activate: () => void }) => void;
+  const importGate = new Promise<{ activate: () => void }>((resolve) => {
+    releaseImport = resolve;
+  });
+  let midImportActivated = false;
+
+  const makePlugin = (id: string): InstalledExternalPlugin => ({
+    id,
+    source: { kind: 'local', path: `/tmp/${id}` },
+    installedAt: '2026-12-17T00:00:00.000Z',
+    updatedAt: '2026-12-17T00:00:00.000Z',
+    trustLevel: 'trusted-host',
+    packageDigest: digest,
+    grantedPermissions: ['workspace-fs:read'],
+    trustedApprovedAt: '2026-12-17T00:00:00.000Z',
+    trustedApprovedDigest: digest,
+    manifest: {
+      id,
+      name: id,
+      version: '1.0.0',
+      description: 'Test plugin',
+      apiVersion: 1,
+      trustLevel: 'trusted-host',
+      icon: 'puzzle',
+      defaultEnabled: true,
+      permissions: ['workspace-fs:read'],
+      uiEntry: 'ui/index.html',
+      uiBundle: 'dist/client/index.mjs',
+      contributes: {},
+    },
+  });
+
+  const asyncPlugin = makePlugin('community.async-deactivate');
+  const slowImportPlugin = makePlugin('community.slow-import');
+
+  const loader = new TrustedHostPluginLoader({
+    registry,
+    onRequestReload: () => {
+      reloadCount += 1;
+    },
+    importModule: async (url) => {
+      if (url.includes('community.slow-import')) {
+        return importGate;
+      }
+      return {
+        activate() {},
+        async deactivate() {
+          deactivateStarted();
+          await deactivateGate;
+        },
+      };
+    },
+  });
+
+  // Activate asyncPlugin on proj-1.
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [{ plugin: asyncPlugin, enabled: true, enabledInAnyScope: true }],
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+  });
+
+  // Switch to proj-2 (starts async deactivate), then fire overlapping sync on proj-2 before deactivate resolves.
+  const firstSwitch = loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [{ plugin: asyncPlugin, enabled: false, enabledInAnyScope: true }],
+    activeProjectId: 'proj-2',
+    isStreamingRun: false,
+  });
+  await deactivateStartedPromise;
+
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [{ plugin: asyncPlugin, enabled: false, enabledInAnyScope: true }],
+    activeProjectId: 'proj-2',
+    isStreamingRun: true,
+  });
+  releaseDeactivate();
+  await firstSwitch;
+
+  assert.equal(reloadCount, 0);
+  assert.equal(loader.hasPendingReload(), false);
+
+  // Start slow import on proj-1, switch to proj-2 before import resolves -> must abort cleanly without reload.
+  const importSync = loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [
+      { plugin: asyncPlugin, enabled: false, enabledInAnyScope: true },
+      { plugin: slowImportPlugin, enabled: true, enabledInAnyScope: true },
+    ],
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+  });
+
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [
+      { plugin: asyncPlugin, enabled: false, enabledInAnyScope: true },
+      { plugin: slowImportPlugin, enabled: false, enabledInAnyScope: true },
+    ],
+    activeProjectId: 'proj-2',
+    isStreamingRun: false,
+  });
+
+  releaseImport({
+    activate() {
+      midImportActivated = true;
+    },
+  });
+  await importSync;
+
+  assert.equal(midImportActivated, false);
+  assert.equal(reloadCount, 0);
+  assert.equal(loader.hasPendingReload(), false);
 });
