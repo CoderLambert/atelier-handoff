@@ -1,14 +1,16 @@
 /**
  * @file 装配工作区右侧面板槽位的具体内容视图。
  * @implementation 按优先级装配 Git（含无损切 Tab 序号）、定时任务、方案预览和路由面板，传入各面板的布局和操作。
- * @updated 2026-12-17T22:30:00+08:00
+ * @updated 2026-12-17T23:59:00+08:00
  */
 import type { ReactNode } from 'react';
 import type { Snapshot } from '@/api/types';
 import type { SideChatPanelProps } from '@features/side-chat';
+import type { InstalledExternalPlugin } from '@shared/plugins';
 import type { Project, Session } from '@shared/types';
 import type { GitPanelProps } from './git-panel';
 import type { PanelViewProps } from '@/panel-sdk';
+import { ExternalPluginPanel } from './external-plugin-panel';
 import { PanelHost } from './panel-host';
 import { panels } from './registry';
 import type { useWorkspacePanel } from './use-workspace-panel';
@@ -30,6 +32,8 @@ export function WorkspaceRightPanel({
   terminalPanel,
   browserPanel,
   sideChat,
+  installedExternalPlugins = [],
+  sessionId,
 }: {
   panel: ReturnType<typeof useWorkspacePanel>;
   panelActions: PanelActions;
@@ -45,6 +49,8 @@ export function WorkspaceRightPanel({
   terminalPanel: ReactNode;
   browserPanel: ReactNode;
   sideChat: Pick<SideChatPanelProps, 'defaultModel' | 'onOpenLink'> & { snapshot?: Snapshot };
+  installedExternalPlugins?: readonly InstalledExternalPlugin[];
+  sessionId?: string;
 }) {
   if (panel.gitBoard) {
     const board = panel.gitBoard;
@@ -103,6 +109,21 @@ export function WorkspaceRightPanel({
           visible: true,
           onClose: panel.closePlan,
         }}
+      />
+    );
+  }
+  if (panel.externalPluginPanel) {
+    const ext = installedExternalPlugins.find(
+      (item) => item.id === panel.externalPluginPanel?.pluginId,
+    );
+    if (!ext) return null;
+    return (
+      <ExternalPluginPanel
+        installed={ext}
+        projectId={activeProject?.id ?? null}
+        sessionId={sessionId ?? null}
+        layout={panelActions}
+        onClose={panel.clearExternalPlugin}
       />
     );
   }

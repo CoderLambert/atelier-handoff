@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件系统的跨端纯序列化清单契约、挂载点贡献结构与正交状态模型。
  * @implementation 零 UI/Node/Electron 导入，统一建模内置源码插件（core/builtin）与外部独立安装插件（external）的共享声明字段。
- * @updated 2026-12-17T11:20:00+08:00
+ * @updated 2026-12-17T23:59:00+08:00
  */
 import type { UiMessageKey, WorkbenchPanelId } from '../actions/types.js';
 
@@ -105,12 +105,36 @@ export interface PluginStorageToolContribution {
   readonly itemSchema?: Readonly<Record<string, unknown>>;
 }
 
+export const pluginWorkerToolParamTypes = [
+  'string',
+  'number',
+  'boolean',
+  'object',
+  'array',
+] as const;
+export type PluginWorkerToolParamType = (typeof pluginWorkerToolParamTypes)[number];
+
+export interface PluginWorkerToolParamSpec {
+  readonly type: PluginWorkerToolParamType;
+  readonly description?: string;
+  readonly required?: boolean;
+  readonly enum?: readonly string[];
+}
+
+export interface PluginWorkerToolContribution {
+  readonly name: string;
+  readonly description: string;
+  readonly method: string;
+  readonly parameters?: Readonly<Record<string, PluginWorkerToolParamSpec>>;
+}
+
 export interface PluginContributes {
   readonly rail?: PluginRailContribution;
   readonly views?: readonly PluginViewContribution[];
   readonly panels?: readonly PluginPanelContribution[];
   readonly mcpToolGroups?: readonly PluginMcpToolGroup[];
   readonly storageTools?: readonly PluginStorageToolContribution[];
+  readonly workerTools?: readonly PluginWorkerToolContribution[];
 }
 
 export interface PluginManifest {

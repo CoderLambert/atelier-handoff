@@ -110,10 +110,16 @@ export interface Runner {
   stopSubagent?(runId: string, subagentId: string): Promise<void>;
   stop(id: string, reason?: RunCancelReason): void;
   tickets?: RunMcpToolHost['tickets'];
+  pluginLifecycle?: RunMcpToolHost['pluginLifecycle'];
+  pluginStorage?: RunMcpToolHost['pluginStorage'];
+  pluginWorkerHost?: RunMcpToolHost['pluginWorkerHost'];
   shutdown(): Promise<void>;
 }
 export class AgentRunner implements Runner {
   tickets?: RunMcpToolHost['tickets'];
+  pluginLifecycle?: RunMcpToolHost['pluginLifecycle'];
+  pluginStorage?: RunMcpToolHost['pluginStorage'];
+  pluginWorkerHost?: RunMcpToolHost['pluginWorkerHost'];
   private readonly active = new Map<string, LiveRun>();
   private readonly writes = new ProjectWrites();
   constructor(
@@ -454,18 +460,22 @@ export class AgentRunner implements Runner {
           return isPluginEnabled(manifest, this.store.plugins.readPreferences(), targetProjectId);
         },
         ...(() => {
-          const pluginLifecycle = createPluginLifecycleService({
-            repo: this.store.plugins,
-            transaction: (work) => this.store.transaction(work),
-            emitEvent: (runId, sid, type, payload) => this.store.event(runId, sid, type, payload),
-          });
-          const pluginStorage = createPluginStorageService({
-            repo: this.store.plugins,
-            lifecycle: pluginLifecycle,
-            transaction: (work) => this.store.transaction(work),
-            emitEvent: (runId, sid, type, payload) => this.store.event(runId, sid, type, payload),
-          });
-          return { pluginLifecycle, pluginStorage };
+          const pluginLifecycle =
+            this.pluginLifecycle ??
+            createPluginLifecycleService({
+              repo: this.store.plugins,
+              transaction: (work) => this.store.transaction(work),
+              emitEvent: (runId, sid, type, payload) => this.store.event(runId, sid, type, payload),
+            });
+          const pluginStorage =
+            this.pluginStorage ??
+            createPluginStorageService({
+              repo: this.store.plugins,
+              lifecycle: pluginLifecycle,
+              transaction: (work) => this.store.transaction(work),
+              emitEvent: (runId, sid, type, payload) => this.store.event(runId, sid, type, payload),
+            });
+          return { pluginLifecycle, pluginStorage, pluginWorkerHost: this.pluginWorkerHost };
         })(),
         approve: (operation, scope) =>
           this.permissions.request(run, workingDirectory, operation, scope),

@@ -1,7 +1,7 @@
 /**
  * @file 定义外部独立安装插件包（atelier-plugin.json）、已安装记录及通用 PluginStorage 接口的共享校验契约。
  * @implementation 锁定外部插件命名空间（禁止抢占 atelier.* 官方前缀）、权限枚举、声明式 storageTools 与存储键值边界。
- * @updated 2026-12-17T11:20:00+08:00
+ * @updated 2026-12-17T23:59:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -9,6 +9,7 @@ import {
   externalPluginPermissions,
   pluginIconNames,
   pluginStorageOperations,
+  pluginWorkerToolParamTypes,
   type PluginManifest,
 } from './types.js';
 import { pluginIdSchema } from './preferences.js';
@@ -30,40 +31,94 @@ export const externalStorageToolSchema = z.strictObject({
   itemSchema: z.record(z.string(), z.unknown()).optional(),
 });
 
-export const externalPluginManifestSchema = z.strictObject({
-  id: externalPluginIdSchema,
-  name: z.string().trim().min(1).max(80),
-  description: z.string().trim().min(1).max(400),
-  version: z
+export const externalWorkerToolParamSchema = z
+  .strictObject({
+    type: z.enum(pluginWorkerToolParamTypes),
+    description: z.string().trim().min(1).max(300).optional(),
+    required: z.boolean().default(false),
+    enum: z.array(z.string().min(1).max(120)).min(1).max(32).optional(),
+  })
+  .superRefine((param, ctx) => {
+    if (param.enum && param.type !== 'string') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Parameter enum is only valid when type is "string".',
+        path: ['enum'],
+      });
+    }
+  });
+
+export const externalWorkerToolSchema = z.strictObject({
+  name: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]{2,63}$/u, 'Tool name must match /^[a-z][a-z0-9_]{2,63}$/.'),
+  description: z.string().trim().min(12).max(600),
+  method: z
     .string()
     .trim()
-    .regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u, 'Version must be valid semver.'),
-  apiVersion: z.literal(1),
-  icon: z.enum(pluginIconNames).default('puzzle'),
-  defaultEnabled: z.boolean().default(true),
-  permissions: z.array(z.enum(externalPluginPermissions)).max(10).default([]),
-  networkAllowlist: z.array(z.string().trim().min(1).max(255)).max(20).optional(),
-  uiEntry: z.string().trim().min(1).max(200).default('ui/index.html'),
-  serverEntry: z.string().trim().min(1).max(200).optional(),
-  contributes: z
-    .strictObject({
-      rail: z
-        .strictObject({
-          group: z.enum(activityBarGroups).default('workspace'),
-          order: z.number().int().min(1).max(999).default(100),
-          icon: z.enum(pluginIconNames).optional(),
-          label: z.string().trim().min(1).max(60).optional(),
-        })
-        .optional(),
-      panel: z
-        .strictObject({
-          scope: z.enum(['workspace', 'session']).default('workspace'),
-        })
-        .optional(),
-      storageTools: z.array(externalStorageToolSchema).max(16).optional(),
-    })
-    .default({}),
+    .regex(
+      /^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/u,
+      'Worker method must match /^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/.',
+    ),
+  parameters: z
+    .record(
+      z
+        .string()
+        .regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/u, 'Parameter key must be a valid identifier.'),
+      externalWorkerToolParamSchema,
+    )
+    .refine(
+      (params) => Object.keys(params).length <= 16,
+      'At most 16 parameters are supported per worker tool.',
+    )
+    .optional(),
 });
+
+export const externalPluginManifestSchema = z
+  .strictObject({
+    id: externalPluginIdSchema,
+    name: z.string().trim().min(1).max(80),
+    description: z.string().trim().min(1).max(400),
+    version: z
+      .string()
+      .trim()
+      .regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u, 'Version must be valid semver.'),
+    apiVersion: z.literal(1),
+    icon: z.enum(pluginIconNames).default('puzzle'),
+    defaultEnabled: z.boolean().default(true),
+    permissions: z.array(z.enum(externalPluginPermissions)).max(10).default([]),
+    networkAllowlist: z.array(z.string().trim().min(1).max(255)).max(20).optional(),
+    uiEntry: z.string().trim().min(1).max(200).default('ui/index.html'),
+    serverEntry: z.string().trim().min(1).max(200).optional(),
+    contributes: z
+      .strictObject({
+        rail: z
+          .strictObject({
+            group: z.enum(activityBarGroups).default('workspace'),
+            order: z.number().int().min(1).max(999).default(100),
+            icon: z.enum(pluginIconNames).optional(),
+            label: z.string().trim().min(1).max(60).optional(),
+          })
+          .optional(),
+        panel: z
+          .strictObject({
+            scope: z.enum(['workspace', 'session']).default('workspace'),
+          })
+          .optional(),
+        storageTools: z.array(externalStorageToolSchema).max(16).optional(),
+        workerTools: z.array(externalWorkerToolSchema).max(16).optional(),
+      })
+      .default({}),
+  })
+  .superRefine((manifest, ctx) => {
+    if (manifest.contributes.workerTools?.length && !manifest.serverEntry) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'contributes.workerTools requires serverEntry to be declared.',
+        path: ['serverEntry'],
+      });
+    }
+  });
 
 export type ExternalPluginManifestFile = z.infer<typeof externalPluginManifestSchema>;
 
@@ -130,6 +185,7 @@ export function toRuntimePluginManifest(installed: InstalledExternalPlugin): Plu
           ]
         : undefined,
       storageTools: manifest.contributes.storageTools,
+      workerTools: manifest.contributes.workerTools,
     },
   };
 }

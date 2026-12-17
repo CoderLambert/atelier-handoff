@@ -1,9 +1,10 @@
 /**
  * @file 定义运行 MCP 工具宿主与注册器共享契约。
  * @implementation 打破 mcp-tools 桶文件与各子注册模块间的仅类型循环依赖，包含在线工作台探测、插件生命周期及 PluginStorage 等窄宿主接口。
- * @updated 2026-12-16T23:36:00-08:00
+ * @updated 2026-12-17T23:59:00+08:00
  */
 import type {
+  ExternalPluginWorkerHost,
   PluginLifecycleService,
   PluginStorageService,
 } from '#server/modules/plugins/index.js';
@@ -129,6 +130,7 @@ export interface RunMcpToolHost {
   isPluginEnabled?: (pluginId: string, projectId?: string | null) => boolean;
   pluginLifecycle?: PluginLifecycleService;
   pluginStorage?: PluginStorageService;
+  pluginWorkerHost?: Pick<ExternalPluginWorkerHost, 'call'>;
   approve(operation: RequestedOperation, signal: AbortSignal): Promise<unknown>;
   writeProject<T>(effect: () => Promise<T>): Promise<T>;
   artifacts: Pick<FileRecords, 'publish' | 'publishScreenshot' | 'toolOutput'>;

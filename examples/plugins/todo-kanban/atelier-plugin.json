@@ -2,7 +2,7 @@
   "id": "community.todo-kanban",
   "name": "Todo Kanban",
   "description": "Project-scoped Backlog / Doing / Done Kanban board backed by PluginStorage with real-time AI tool sync.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "apiVersion": 1,
   "icon": "check-square",
   "defaultEnabled": true,
@@ -10,10 +10,13 @@
   "uiEntry": "ui/index.html",
   "contributes": {
     "rail": {
-      "group": "workspace",
+      "group": "tools",
       "order": 60,
       "icon": "check-square",
       "label": "Todo Kanban"
+    },
+    "panel": {
+      "scope": "workspace"
     },
     "storageTools": [
       {

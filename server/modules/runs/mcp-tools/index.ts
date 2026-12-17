@@ -13,7 +13,10 @@ import { registerBrowserTools } from './browser-tools.js';
 import { registerBuiltinTools, registerWeatherAndCommand } from './builtin-tools.js';
 import { registerExtensionTools, registerSkillBindings } from './extension-tools.js';
 import { registerScheduleTools } from './schedule-tools.js';
-import { registerExternalPluginStorageTools } from '#server/modules/plugins/index.js';
+import {
+  registerExternalPluginStorageTools,
+  registerExternalPluginWorkerTools,
+} from '#server/modules/plugins/index.js';
 import { registerTicketTools } from './ticket-tools.js';
 import { registerUiTools } from './ui-tools.js';
 import { registerWorkbenchActionTools } from './workbench-action-tools.js';
@@ -174,6 +177,7 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   registerUiTools(host, registration);
   registerWorkbenchActionTools(host, registration);
   registerExternalPluginStorageTools(host, registration);
+  registerExternalPluginWorkerTools(host, registration);
   return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance, mcpInputs };
 }
 

@@ -472,9 +472,14 @@ export default function Workspace() {
           fallbackProject: project,
           projects: ready.data?.projects,
         });
+        return;
+      }
+      if (workbenchPlugins.installed.some((item) => item.id === panelId)) {
+        if (mode === 'open') panel.openExternalPlugin(panelId);
+        else panel.toggleExternalPlugin(panelId);
       }
     },
-    [gitBoard, openBrowser, panel, project, ready.data?.projects],
+    [gitBoard, openBrowser, panel, project, ready.data?.projects, workbenchPlugins.installed],
   );
 
   return (
@@ -548,6 +553,8 @@ export default function Workspace() {
                 defaultModel: ready.data?.config.model ?? '',
                 onOpenLink: desktop ? handleOpenDesktopLink : undefined,
               }}
+              installedExternalPlugins={workbenchPlugins.installed}
+              sessionId={sessionId}
             />
           }
           center={

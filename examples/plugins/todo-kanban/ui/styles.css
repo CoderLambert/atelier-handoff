@@ -178,3 +178,25 @@ body {
   color: var(--destructive);
   border-color: var(--destructive);
 }
+
+@media (max-width: 720px) {
+  .board-shell {
+    height: auto;
+    min-height: 100vh;
+    padding: 14px 16px;
+  }
+
+  .new-card-form {
+    width: 100%;
+  }
+
+  .new-card-form input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .columns {
+    grid-template-columns: 1fr;
+  }
+}

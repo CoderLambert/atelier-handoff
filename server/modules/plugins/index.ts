@@ -38,3 +38,8 @@ export {
   type ExternalStorageToolRegistrar,
   type ExternalStorageToolRegistrationHost,
 } from './external/storage-mcp-tools.js';
+export {
+  registerExternalPluginWorkerTools,
+  type ExternalWorkerToolRegistrar,
+  type ExternalWorkerToolRegistrationHost,
+} from './external/worker-mcp-tools.js';

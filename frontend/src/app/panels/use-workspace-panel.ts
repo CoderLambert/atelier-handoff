@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航、表驱动打开路由与焦点。
  * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
- * @updated 2026-12-17T22:20:00+08:00
+ * @updated 2026-12-17T23:59:00+08:00
  */
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
@@ -27,6 +27,10 @@ import { panelLocation, type RoutePanel } from './panel-location';
 import { terminalWorkspaceTarget } from './terminal-target';
 
 export { resolveNextGitBoardRequest, type GitPanelRequest };
+export interface ExternalPluginPanelRequest {
+  readonly pluginId: string;
+  readonly instanceId: string;
+}
 interface SchedulePanelRequest {
   instance: PanelInstance<'atelier.schedule', ProjectPanelTarget>;
   projectId: string;
@@ -74,6 +78,7 @@ export function useWorkspacePanel({
   const [gitBoard, setGitBoard] = useState<GitPanelRequest>();
   const [schedulePanel, setSchedulePanel] = useState<SchedulePanelRequest>();
   const [planRequest, setPlanRequest] = useState<PlanPanelRequest>();
+  const [externalPluginPanel, setExternalPluginPanel] = useState<ExternalPluginPanelRequest>();
   const planTrigger = useRef<HTMLElement | null>(null);
   const autoPreviewedPlan = useRef(new Map<string, string>());
   const planReturnLayout = useRef<{ collapsed?: string; expanded?: string } | null>(null);
@@ -95,11 +100,14 @@ export function useWorkspacePanel({
       ? 'schedule'
       : planPanel
         ? 'plan'
-        : route.routePanel;
+        : externalPluginPanel
+          ? externalPluginPanel.pluginId
+          : route.routePanel;
   const panelKey =
     gitBoard?.instance.instanceId ??
     schedulePanel?.instance.instanceId ??
     planPanel?.instance.instanceId ??
+    externalPluginPanel?.instanceId ??
     (activePanel ? location.href : undefined);
   const rightCollapsed = panelKey !== undefined && collapsedPanel === panelKey;
   const capabilities = useTerminalCapabilities({
@@ -122,6 +130,11 @@ export function useWorkspacePanel({
       setPlanRequest(undefined);
     }
   }, [planRequest, sessionId]);
+  useEffect(() => {
+    if (externalPluginPanel && !pluginEnabled(externalPluginPanel.pluginId, currentProject?.id)) {
+      setExternalPluginPanel(undefined);
+    }
+  }, [currentProject?.id, externalPluginPanel, pluginEnabled]);
   const canDock = width >= 1120;
   const fullWindow = Boolean(panelKey && (!canDock || expandedPanel === panelKey));
   const { expectedWorkspaceId, canCreate: terminalCanCreate } = terminalWorkspaceTarget(
@@ -145,6 +158,7 @@ export function useWorkspacePanel({
       gitSelection.current = undefined;
       setGitBoard(undefined);
       setSchedulePanel(undefined);
+      setExternalPluginPanel(undefined);
       planTrigger.current =
         trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       setCollapsedPanel(undefined);
@@ -215,6 +229,7 @@ export function useWorkspacePanel({
     clearPlan();
     setCollapsedPanel(undefined);
     setSchedulePanel(undefined);
+    setExternalPluginPanel(undefined);
     const linkedTree =
       target && snapshot?.project?.id === target.id && snapshot.workspace?.mode === 'linked'
         ? snapshot.workspace.id
@@ -275,6 +290,7 @@ export function useWorkspacePanel({
     clearPlan();
     setCollapsedPanel(undefined);
     if (gitBoard) clearGit();
+    setExternalPluginPanel(undefined);
     if (schedulePanel?.projectId === projectId) {
       setSchedulePanel({ ...schedulePanel, taskId });
       return;
@@ -295,6 +311,32 @@ export function useWorkspacePanel({
     setExpandedPanel(undefined);
     setCollapsedPanel(undefined);
     dispatch(actions.clearPanelIntent({ panelId: 'atelier.schedule' }));
+  }
+  function openExternalPlugin(pluginId: string) {
+    if (!pluginEnabled(pluginId, currentProject?.id) || busyRef.current) return;
+    clearPlan();
+    setCollapsedPanel(undefined);
+    dispatch(actions.setDrawer(undefined));
+    if (gitBoard) clearGit();
+    if (schedulePanel) clearSchedule();
+    if (externalPluginPanel?.pluginId === pluginId) return;
+    setExpandedPanel(undefined);
+    setExternalPluginPanel({
+      pluginId,
+      instanceId: `external-plugin:${pluginId}`,
+    });
+  }
+  function clearExternalPlugin() {
+    setExternalPluginPanel(undefined);
+    setExpandedPanel(undefined);
+    setCollapsedPanel(undefined);
+  }
+  function toggleExternalPlugin(pluginId: string) {
+    if (externalPluginPanel?.pluginId === pluginId) {
+      toggleRight();
+      return;
+    }
+    openExternalPlugin(pluginId);
   }
   function buildScheduleView(
     schedule: NonNullable<typeof schedulePanel>,
@@ -333,6 +375,7 @@ export function useWorkspacePanel({
     dispatch(actions.setDrawer(undefined));
     if (gitBoard) clearGit();
     if (schedulePanel) clearSchedule();
+    setExternalPluginPanel(undefined);
     if (route.routePanel && route.routePanel !== panel) {
       const prevPanelId =
         route.routePanel === 'browser'
@@ -537,6 +580,10 @@ export function useWorkspacePanel({
     openSchedule,
     clearSchedule,
     buildScheduleView,
+    externalPluginPanel,
+    openExternalPlugin,
+    toggleExternalPlugin,
+    clearExternalPlugin,
     planPanel,
     openPlan: showPlan,
     clearPlan: () => clearPlan(false),

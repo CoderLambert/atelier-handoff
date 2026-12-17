@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { AppError } from '#shared/errors.js';
+import { externalPluginManifestSchema } from '#shared/plugins/index.js';
 import { Store } from '../server/store.js';
 import {
   createExternalPluginInstallerService,
@@ -17,6 +18,7 @@ import {
   createPluginLifecycleService,
   createPluginStorageService,
   registerExternalPluginStorageTools,
+  registerExternalPluginWorkerTools,
 } from '../server/modules/plugins/index.js';
 import { createExternalPluginAssetRoute } from '../server/http/plugins/asset-route.js';
 import { createRequestHandler } from '../server/http/request-handler.js';
@@ -549,5 +551,158 @@ test('T10 regression: workerHost deduplicates concurrent spawns, enforces backen
     await rm(dataDir, { recursive: true, force: true });
     await rm(srcDir, { recursive: true, force: true });
     await rm(noWorkerDir, { recursive: true, force: true });
+  }
+});
+
+test('T10 workerTools: validates serverEntry requirement, registers typed custom MCP tools, prevents collisions, executes in isolated worker, and enforces runtime disable', async () => {
+  // 1. Schema rejects workerTools when serverEntry is missing
+  const invalid = externalPluginManifestSchema.safeParse({
+    id: 'acme.missing-server',
+    name: 'Missing Server',
+    description: 'Declares workerTools without serverEntry.',
+    version: '1.0.0',
+    apiVersion: 1,
+    permissions: ['backend-worker', 'mcp-tools'],
+    contributes: {
+      workerTools: [
+        {
+          name: 'acme_calc',
+          description: 'Runs a custom calculation in the worker.',
+          method: 'calc',
+        },
+      ],
+    },
+  });
+  assert.equal(invalid.success, false);
+
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-t10-wtools-data-'));
+  const srcDir = await mkdtemp(join(tmpdir(), 'atelier-t10-wtools-src-'));
+  const store = new Store(dataDir);
+  const lifecycle = createPluginLifecycleService({
+    repo: store.plugins,
+    transaction: (work) => store.transaction(work),
+    emitEvent: () => undefined,
+  });
+  const workerHost = createExternalPluginWorkerHost({ lifecycle, defaultTimeoutMs: 3000 });
+
+  try {
+    await mkdir(join(srcDir, 'ui'), { recursive: true });
+    await mkdir(join(srcDir, 'server'), { recursive: true });
+    await writeFile(join(srcDir, 'ui', 'index.html'), '<h1>Worker Tools</h1>');
+    await writeFile(
+      join(srcDir, 'atelier-plugin.json'),
+      JSON.stringify({
+        id: 'acme.worker-tools',
+        name: 'Worker Tools Demo',
+        description: 'Exposes custom worker-backed MCP tools.',
+        version: '1.0.0',
+        apiVersion: 1,
+        permissions: ['backend-worker', 'mcp-tools'],
+        uiEntry: 'ui/index.html',
+        serverEntry: 'server/index.mjs',
+        contributes: {
+          rail: { group: 'tools', order: 70, label: 'Worker Tools' },
+          panel: { scope: 'workspace' },
+          workerTools: [
+            {
+              name: 'ticket_create',
+              description: 'Attempts to collide with an existing built-in tool.',
+              method: 'noop',
+            },
+            {
+              name: 'acme_compute_score',
+              description: 'Computes a weighted score in the isolated plugin worker.',
+              method: 'computeScore',
+              parameters: {
+                mode: { type: 'string', enum: ['fast', 'strict'], required: true },
+                weight: { type: 'number', description: 'Multiplier', required: true },
+                includeNotes: { type: 'boolean', required: false },
+              },
+            },
+          ],
+        },
+      }),
+    );
+    await writeFile(
+      join(srcDir, 'server', 'index.mjs'),
+      `process.on('message', (msg) => {
+        if (!msg || typeof msg.id !== 'string') return;
+        if (msg.method === 'computeScore') {
+          const { mode, weight, includeNotes } = msg.params || {};
+          process.send({
+            id: msg.id,
+            ok: true,
+            result: { score: (mode === 'strict' ? 2 : 1) * Number(weight), includeNotes: Boolean(includeNotes) },
+          });
+          return;
+        }
+        process.send({ id: msg.id, ok: false, error: 'Unknown method' });
+      });`,
+    );
+
+    const installer = createExternalPluginInstallerService({
+      dataDir,
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => undefined,
+      localAuth: { isEnvEnabled: () => true },
+    });
+    const preview = await installer.preview(`local:${srcDir}`);
+    await installer.install({
+      source: `local:${srcDir}`,
+      expectedDigest: preview.packageDigest,
+      grantedPermissions: ['backend-worker', 'mcp-tools'],
+      confirmPermissions: true,
+    });
+
+    const registered = new Map<string, (args: Record<string, unknown>) => Promise<unknown>>();
+    const builtinMarker = { name: 'ticket_create', builtin: true };
+    const mcpTools: unknown[] = [builtinMarker];
+    registerExternalPluginWorkerTools(
+      {
+        projectId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        pluginLifecycle: lifecycle,
+        pluginWorkerHost: workerHost,
+        verifyCurrent: () => undefined,
+      },
+      {
+        mcpTools,
+        custom(name, _description, _schema, handler) {
+          registered.set(name, handler as (args: Record<string, unknown>) => Promise<unknown>);
+          return { name };
+        },
+      },
+    );
+
+    // Built-in collision is skipped; custom tool is registered
+    assert.equal(mcpTools[0], builtinMarker);
+    assert.equal(registered.has('ticket_create'), false);
+    assert.equal(registered.has('acme_compute_score'), true);
+
+    const handler = registered.get('acme_compute_score');
+    assert.ok(handler);
+    const result = (await handler({ mode: 'strict', weight: 21, includeNotes: true })) as {
+      score: number;
+      includeNotes: boolean;
+    };
+    assert.deepEqual(result, { score: 42, includeNotes: true });
+
+    // Disabling mid-run rejects subsequent tool invocations with 403 PLUGIN_DISABLED
+    await lifecycle.updatePreference({
+      pluginId: 'acme.worker-tools',
+      projectId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      enabled: false,
+    });
+    await assert.rejects(
+      () => handler({ mode: 'fast', weight: 10 }),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'PLUGIN_DISABLED' && err.status === 403,
+    );
+  } finally {
+    workerHost.terminateAll();
+    store.close();
+    await rm(dataDir, { recursive: true, force: true });
+    await rm(srcDir, { recursive: true, force: true });
   }
 });

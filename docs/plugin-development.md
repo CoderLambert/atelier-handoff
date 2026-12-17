@@ -34,7 +34,9 @@ my-plugin/
   - `backend-worker`：启用隔离 Node.js `child_process.fork()` 后端 Worker（需配合 `serverEntry`）。
   - `network`：允许沙箱 UI 访问 `networkAllowlist` 中声明的纯 HTTPS origin。
 - `contributes.rail`：声明在左侧栏 `workspace` / `tools` / `manage` 分组中的入口、排序与图标。
+- `contributes.panel`：声明 `{ "scope": "workspace" | "session" }`（或 `rail.group: "tools"`）即可将外部插件直接挂载为**右侧伴随工具面板**，在主对话旁分栏运行并支持全屏/还原/收起（`examples/plugins/todo-kanban` 已启用该模式）。
 - `contributes.storageTools`：声明式 AI 工具列表（`name`、`description`、`collection`、`operations: ('list' | 'get' | 'upsert' | 'delete')[]`），零额外进程开销，自动按项目读写 `PluginStorage` 并广播 `plugins.storage.updated` SSE。
+- `contributes.workerTools`：基于隔离 Node.js Worker 暴露自定义 AI MCP 工具（`name`、`description`、`method`、`parameters`），需声明 `serverEntry` 并获批 `backend-worker` + `mcp-tools` 权限；支持 `string`（含 `enum`）/ `number` / `boolean` / `object` / `array` 参数校验，自动防内置工具重名冲突并在执行期复检插件启用态。
 
 ## 3. 沙箱 UI 与 `@atelier/plugin-sdk` Bridge 协议
 
@@ -60,3 +62,10 @@ my-plugin/
 1. **GitHub 直装**：在「设置 → 工作台插件 → 安装外部插件」输入公开仓库或子目录链接（如 `https://github.com/CoderLambert/atelier-handoff/tree/feat/workbench-plugin-system/examples/plugins/todo-kanban`），先预览锁定的 **40 位 Commit SHA** 与权限清单，确认后逐文件校验 Git Blob SHA-1 并以目录 `0o700` / 文件 `0o600` 原子落盘至 `$ATELIER_DATA_DIR/plugins/<id>/<sha>/`。
 2. **本地目录热开发**：本地开发时设置环境变量 `ATELIER_ENABLE_LOCAL_PLUGINS=1`，即可使用 `local:/abs/path/to/plugin` 预览、安装与检查更新（未开启该环境变量且未经原生选择器授权时默认拒绝）。
 3. **升级与卸载**：检查更新时若新版本新增权限，必须重新确认授权方可切换版本目录；卸载时可选择保留或连同清除该插件全部 `PluginStorage` 数据。
+
+## 6. 演进路线：迈向 DSH 级全栈 IDE 插件体系
+
+当前外部插件体系采用**零信任沙箱轨道**（`<iframe sandbox="allow-scripts allow-forms">` + 隔离 Worker），已支持左栏整页、右侧伴随面板、`PluginStorage`、`storageTools` 与 `workerTools`。后续向 DSH 级全栈 IDE 插件演进将采用**双轨分层**而非破坏现有沙箱：
+
+1. **沙箱轨道增强**：开放受控只读项目上下文（`project-read`）、输入框 `/command` 触发器与对话内结构化卡片协议。
+2. **受信任宿主插件轨道（Host Extensions，规划中）**：面向高级用户与全栈 IDE 扩展，采用显式本机授权 + IoC 服务/插槽注册模型，支持 Agent Loop 钩子（工具拦截、自定义压缩、模型 Provider）、原生 React 编辑器/右栏/输入栏插槽与本机运行时扩展。

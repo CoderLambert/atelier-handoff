@@ -130,6 +130,10 @@ export const plugins = {
     'Also delete all PluginStorage data saved by this plugin',
   ],
   'external.confirmUninstall': ['确认卸载', 'Uninstall plugin'],
+  'panel.expand': ['全屏展开面板', 'Expand panel'],
+  'panel.dock': ['还原为右侧分栏', 'Dock to right panel'],
+  'panel.collapse': ['收起右侧面板', 'Collapse panel'],
+  'panel.close': ['关闭面板', 'Close panel'],
   'permission.storage': [
     '读写插件独立存储（按全局/项目隔离）',
     'Read and write isolated plugin storage',
