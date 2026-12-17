@@ -14,15 +14,15 @@
 ## 阶段与任务拓扑（依赖与并行度）
 
 ```text
-[T1 共享契约 + 动作标注 + 门禁调整]
-   ├──▶ [T2 SQLite v30 + PluginStorage + 服务端协调器] ──┐
-   └──▶ [T3 前端插件宿主 + 动态路由 + 快捷键过滤]       ──┼──▶ [T4 三段式 ActivityRail + /settings/plugins] (Phase 1 闭环)
-                                                        │
-        ┌───────────────────────────────────────────────┘
+[T1 共享契约 + 动作标注 + 语法级路径放行 + 门禁调整]
+   ├──▶ [T2 服务端协调器(v29 KV) + workbench-action-tools 门控] ──┐
+   └──▶ [T3 前端插件宿主 + 动态路由回退 + 快捷键过滤]           ──┼──▶ [T4 三段式 ActivityRail + /settings/plugins] (Phase 1 闭环, 保持 v29)
+                                                                  │
+        ┌─────────────────────────────────────────────────────────┘
         ├──▶ [T5 atelier.terminal 迁移] ──┐
-        ├──▶ [T6 atelier.browser 迁移]  ──┼──▶ [T7 atelier.git 迁移与顶栏清退] ──▶ [T8 tickets/schedules/side-chat/plan + byProject] (Phase 2 闭环)
+        ├──▶ [T6 atelier.browser 迁移]  ──┼──▶ [T7 atelier.git 迁移与顶栏清退] ──▶ [T8 tickets/schedules/side-chat/plan + byProject] (Phase 2 闭环, 保持 v29)
         │                                                                                                     │
-        └──▶ [T9 GitHub 直装与 local: 安装器] ──▶ [T10 沙箱 iframe Bridge + storageTools + Worker] ───────────┴──▶ [T11 todo-kanban 样板与全量桌面验收] (Phase 3 闭环)
+        └──▶ [T9 SQLite v30 + PluginStorage + GitHub/受控 local: 安装器] ──▶ [T10 沙箱 iframe(CORS/realpath) + storageTools + Node Worker] ──┴──▶ [T11 todo-kanban 样板与全量桌面验收] (Phase 3 闭环)
 ```
 
 ---
@@ -38,37 +38,36 @@
   - 新建 `shared/plugins/{types,preferences,external-manifest,routes,index}.ts`
   - 新建 `shared/plugins/manifests/{chat,tickets,git,terminal,browser,schedules,side-chat,plan}.ts`
   - 修改 `shared/actions/{types,browser,git,panels,schedules,side-chat,terminal}.ts`（单向补充可选 `pluginId?: string`）
-  - 修改 `shared/workspace/workspace-location.ts`（支持通用插件路由 `/plugins/:pluginId` 与按启用清单校验恢复路径）
+  - 修改 `shared/workspace/workspace-location.ts`（`isWorkspaceLocation` 仅对 `/plugins/<valid-plugin-id>` 做纯同步语法级放行；已安装且启用判定统一交由前端 `resolveInitialWorkspaceRoute`）
   - 修改 `scripts/checks/{import-boundaries,architecture}.mts`（新增 `shared/plugins/` 纯声明校验与 `DECLARATIVE_LINE_LIMIT_EXEMPTIONS`，按真实内聚放宽 `TerminalManager`、`browser/controller.mts`、`workspace.tsx`、`settings/page.tsx` 的机械 `FILE_LINE_LIMITS`）
   - 修改 `shared/i18n/catalogs/`（补齐插件分类、状态、权限说明、安装与确认弹窗的中英文词条）
 - **核心产出**：`PluginManifest`（`contributes` 多挂载点）、`externalPluginManifestSchema`、`isPluginEnabled(manifest, prefs, projectId?)` 纯函数与静态门禁。
 - **验收标准**：契约单测通过；`npm run check:architecture`、`npm run check:i18n`、`npm run check:type-safety` 通过。
 
-#### T2：SQLite `0030` 迁移、通用 `PluginStorage` 与服务端生命周期协调器
+#### T2：服务端生命周期协调器（保持 SQLite `v29`）与 `workbench-action-tools` 门控
 
-- **依赖**：T1（与 T3 并行）
+- **依赖**：T1（纯 `server/` 文件域，与纯前端 T3 完全正交并行）
 - **文件边界**：
-  - 新建 `server/db/migrations/0030-workbench-plugins.sql`、`apply-workbench-plugins.ts`、`server/db/schema/plugins.ts`、`server/db/repositories/plugins.ts`
-  - 修改 `server/db/connection.ts`（`LATEST_SCHEMA_VERSION = 30`）
-  - 新建 `server/modules/plugins/{index,lifecycle-service,server-plugin,storage-service}.ts`
-  - 新建 `server/http/plugins/routes.ts`，接入 `server/http/runtime-routes.ts`
+  - 新建 `server/db/repositories/plugins.ts`，接入 `server/db/connection.ts` 与 `server/store.ts`（复用既有 `settings` 表 `workbench-plugins-v1` 键，**保持 `LATEST_SCHEMA_VERSION = 29` 零迁移**以支持 Phase 1–2 纯代码无损回退）
+  - 新建 `server/modules/plugins/{types,lifecycle-service,server-plugin,index}.ts`
+  - 新建 `server/http/plugins/routes.ts`（`GET/PATCH /api/settings/plugins`），接入 `server/http/runtime-routes.ts` 与 `server/app.ts`
   - 修改 `server/http/bootstrap/routes.ts`（内联 `pluginPreferences`、`installedPlugins` 与完整初始 `terminalCapabilities`）
+  - 修改 `server/modules/runs/mcp-tools/{types,workbench-action-tools}.ts` 与 `server/infra/agent/agent.ts`（按插件启用态在注册期裁剪 + 执行期拦截 `ui.action` 工具）
 - **核心产出**：
-  - `installed_plugins` 与 `plugin_storage (plugin_id, scope_key, item_key, value_json, updated_at)` 表（支持 `'global'` 与 `'project:<id>'` 隔离及容量配额）；
   - `GET/PATCH /api/settings/plugins`（事务单键合并、`confirm` 权威二次确认、注入式忙态守卫、`settings.plugins.updated` SSE）；
-  - `GET/PUT/DELETE /api/plugins/:pluginId/storage`（含 `plugins.storage.updated` SSE）与 `defineServerPlugin` 注册底座。
-- **验收标准**：v29→v30 迁移单测、`PATCH` 并发合并与 `409 CONFIRMATION_REQUIRED` 单测、`PluginStorage` 跨项目隔离与配额单测全部通过。
+  - `defineServerPlugin` 对称注册底座与 `workbench-action-tools` 双层门控。
+- **验收标准**：`PATCH` 并发合并、核心模块锁定、`409 CONFIRMATION_REQUIRED` 单测、`workbench-action-tools` 注册裁剪与执行期复检单测全部通过，且数据库保持 `user_version = 29`。
 
-#### T3：前端插件宿主、查询层、动态插件路由与快捷键过滤
+#### T3：前端插件宿主、查询层、动态插件路由回退与快捷键过滤
 
-- **依赖**：T1（与 T2 并行）
+- **依赖**：T1（纯 `frontend/` 文件域，与纯服务端 T2 完全正交并行）
 - **文件边界**：
-  - 新建 `frontend/src/use-query/plugins/{keys,use-plugin-preferences,use-plugin-storage}.ts`（接入前端 SSE 事件监听）
+  - 新建 `frontend/src/use-query/plugins/{keys,use-plugin-preferences}.ts`（接入 `frontend/src/app/events.ts` SSE 事件监听与 `frontend/src/api/{types,session-schemas}.ts` `bootstrap` 扩展）
   - 新建 `frontend/src/app/plugins/{types,registry,lifecycle,use-plugins,plugin-view-host}.ts(x)`
-  - 修改 `frontend/src/app/types.ts`、`router.tsx`、`workspace/state.ts`（注册 `/settings/plugins` 与 `/plugins/$pluginId`，`resolveInitialWorkspaceRoute` 禁用路由自动回退）
-  - 修改 `frontend/src/app/workspace/use-shortcuts.ts`、`frontend/src/app/quick-actions/registry.ts`、`server/modules/runs/mcp-tools/workbench-action-tools.ts`（按 `action.pluginId` 过滤快捷键、快捷入口与 `ui.action` 工具）
-- **核心产出**：`availability × lifecycle` 正交状态推导、`BuiltinWorkbenchPlugin` 按需 `import()` 适配器、每插件 `pendingTransition` 单飞锁、`DisposableStore` 与快捷键/UI Action 自动门控。
-- **验收标准**：前端状态机与单飞防重入测试、禁用路由回退测试、快捷键动态解绑测试、`workbench-action-tools` 注册裁剪与执行期拦截测试通过。
+  - 修改 `frontend/src/app/types.ts`、`router.tsx`、`workspace/state.ts`（注册 `/settings/plugins` 与 `/plugins/$pluginId`，`resolveInitialWorkspaceRoute` 结合 `installedPlugins + pluginPreferences` 执行未安装/已禁用路由自动回退）
+  - 修改 `frontend/src/app/workspace/use-shortcuts.ts`、`frontend/src/app/quick-actions/registry.ts`（按 `action.pluginId` 过滤快捷键与快捷入口）
+- **核心产出**：`availability × lifecycle` 正交状态推导、`BuiltinWorkbenchPlugin` 按需 `import()` 适配器、每插件 `pendingTransition` 单飞锁、`DisposableStore` 与快捷键自动门控。
+- **验收标准**：前端状态机与单飞防重入测试、禁用/未安装路由回退测试、快捷键动态解绑测试通过。
 
 #### T4：三段式 `ActivityRail` 升级与 `/settings/plugins` 管理页（Phase 1 里程碑）
 
@@ -135,28 +134,30 @@
 
 ### Phase 3：外部独立插件宿主、GitHub 链接直装与 `todo-kanban` 样板验收
 
-#### T9：外部插件安装器——GitHub 仓库链接直装与本地目录热挂载
+#### T9：SQLite `0030` 通用插件存储迁移 + 外部插件安装器（GitHub 直装与受控 `local:` 挂载）
 
-- **依赖**：T4（可在 Phase 2 后期并行启动）
+- **依赖**：T4（需在隔离 `$ATELIER_DATA_DIR` 下验证 `v29 → v30` 迁移）
 - **文件边界**：
-  - 新建 `server/modules/plugins/external/{github-installer,local-loader,package-validator}.ts`（复用 `server/infra/skills/github-skill.ts` 与 `github-public-auth.ts`）
-  - 扩展 `server/http/plugins/routes.ts`（`POST /api/plugins/external/{preview,install,check-update}`、`DELETE /api/plugins/external/:pluginId`）
-  - 扩展 `frontend/src/features/inspector/settings/plugins/`（GitHub URL / `local:<path>` 安装弹窗、权限审阅清单、40 位 Commit SHA 展示、检查更新与保留/清除数据卸载选项）
-- **核心产出**：两阶段安全安装（预览权限与 Commit SHA → 逐文件校验 Git Blob SHA 落盘 `$ATELIER_DATA_DIR/plugins/<id>/<sha>/` → `plugins.catalog.updated` SSE 免重启热挂载）、版本升级重授权与干净卸载。
-- **验收标准**：GitHub 仓库与子目录链接解析测试、哈希不匹配/路径穿越/超限包拦截测试、权限新增强制重确认测试通过。
+  - 新建 `server/db/migrations/0030-workbench-plugins.sql`、`apply-workbench-plugins.ts`、`server/db/schema/plugins.ts`，更新 `server/db/connection.ts`（`LATEST_SCHEMA_VERSION = 30`）、`scripts/linux/release-manifest.mts` 与 `server/db/repositories/plugins.ts`
+  - 新建 `server/modules/plugins/storage-service.ts`、`frontend/src/use-query/plugins/use-plugin-storage.ts`
+  - 新建 `server/modules/plugins/external/{github-installer,local-loader,package-validator}.ts`（复用 `server/infra/skills/github-skill.ts` 与 `github-public-auth.ts`；`local:` 仅在 `ATELIER_ENABLE_LOCAL_PLUGINS=1` 或桌面端原生系统目录选择器授权时允许）
+  - 扩展 `server/http/plugins/routes.ts`（`GET/PUT/DELETE /api/plugins/:pluginId/storage`、`POST /api/plugins/external/{preview,install,check-update}`、`DELETE /api/plugins/external/:pluginId`）
+  - 扩展 `frontend/src/features/inspector/settings/plugins/`（GitHub URL / 受控本地目录安装弹窗、权限审阅清单、40 位 Commit SHA 展示、检查更新与保留/清除数据卸载选项）
+- **核心产出**：`installed_plugins` + 免迁移 `plugin_storage` 表与接口；两阶段安全安装（预览权限与 Commit SHA → 逐文件校验 Git Blob SHA 落盘 `$ATELIER_DATA_DIR/plugins/<id>/<sha>/`，**目录 `0o700`、文件 `0o600`** → `plugins.catalog.updated` SSE 免重启热挂载）、版本升级重授权与干净卸载。
+- **验收标准**：v29→v30 迁移与 `PluginStorage` 跨项目隔离/配额测试、GitHub 链接解析测试、哈希不匹配/路径穿越/未授权 `local:` 拦截测试、权限新增强制重确认测试通过。
 
-#### T10：无同源特权沙箱 UI Bridge、零进程 `storageTools` 与隔离 Worker 宿主
+#### T10：无同源特权沙箱 UI Bridge（含 `Origin: null` ESM CORS）、零进程 `storageTools` 与隔离 Node Worker 宿主
 
 - **依赖**：T9
 - **文件边界**：
   - 新建 `shared/plugins/sdk-protocol.ts`（`@atelier/plugin-sdk` 消息协议与类型定义）
-  - 新建受控静态资源路由 `/plugin-assets/:pluginId/:commitSha/*`（严格 CSP）
+  - 新建受控静态资源路由 `/plugin-assets/:pluginId/:commitSha/*`（每次读取前执行 `realpath` 包根目录归属校验防软链逃逸；显式返回 `Access-Control-Allow-Origin: *`、`Cross-Origin-Resource-Policy: cross-origin`、`X-Content-Type-Options: nosniff` 且禁止 `Access-Control-Allow-Credentials` 以支持不透明 `null` Origin 下的 ESM `import` / 字体加载；严格 CSP 默认禁外联）
   - 新建 `frontend/src/app/plugins/external/{sandbox-frame,bridge-host}.tsx`
   - 新建 `server/modules/plugins/external/{storage-mcp-tools,worker-host}.ts`
 - **核心产出**：
   - `<iframe sandbox="allow-scripts">`（无 `allow-same-origin`）容器 + `MessageChannel` Bridge（实时注入 `--ui-*` 主题变量、语言、项目上下文与 `bridge.storage.*` / `bridge.toast` RPC，兼容 `json-render` 零构建目录）；
-  - 声明式 `storageTools` 自动映射为会话受控 MCP 工具读写 `plugin_storage`；获批 `backend-worker` 的插件通过 `utilityProcess.fork()` + `MessagePortMain` 隔离运行并在停用/超时即刻销毁。
-- **验收标准**：沙箱隔离测试（`origin === "null"`、零宿主凭据泄漏）、亮暗主题同步测试、AI 调用 `storageTools` 驱动沙箱 UI 实时更新测试、Worker 生命周期强杀测试通过。
+  - 声明式 `storageTools` 自动映射为会话受控 MCP 工具读写 `plugin_storage`；获批 `backend-worker` 的插件在服务端通过 **Node.js 原生 `child_process.fork()`**（净化最小 `env`、受限只读 `cwd`、`--max-old-space-size=256`、IPC JSON-RPC）跨端一致隔离运行并在停用/超时即刻 `SIGKILL` 销毁。
+- **验收标准**：沙箱隔离与 ESM 模块 CORS 加载测试（`origin === "null"`、软链越界拦截、零宿主凭据泄漏）、亮暗主题同步测试、AI 调用 `storageTools` 驱动沙箱 UI 实时更新测试、Node Worker 超时/停用强杀测试通过。
 
 #### T11：`todo-kanban` 独立样板插件开发、真实桌面端到端验收与开发文档沉淀（Phase 3 里程碑）
 

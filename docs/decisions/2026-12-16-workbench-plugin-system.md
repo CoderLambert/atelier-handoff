@@ -28,7 +28,7 @@
 | **开发与分发**   | 在本仓 `frontend/src/features/*` 与 `server/modules/*` 直接用 TS/TSX 编写，随桌面客户端统一编译分包          | **客户端零代码改动、零重编译**：独立 GitHub 仓库（含 `atelier-plugin.json` + 预构建 `ui/` + 可选 `server/`），粘贴 GitHub URL 或本地路径即装 |
 | **UI 渲染方式**  | **宿主原生 React 直连**（`BuiltinPluginAdapter`）：零边界共享宿主 React 树、shadcn/ui、TanStack Query、Redux | **无同源特权的沙箱 Web 容器**（`<iframe sandbox="allow-scripts">` + `@atelier/plugin-sdk` Bridge）或 `json-render` 声明式卡片；技术栈不限    |
 | **系统底层权限** | 可经受控桥接操作 Electron 原生窗口视图（如 `WebContentsView` 挖洞叠加）、本机 PTY 与 `DevelopmentWorktrees`  | **严格权限沙箱**：无 `window.atelierDesktop` / `window.atelierRpc`；仅通过 `MessageChannel` 调用已授权的存储、上下文、通知与后端工具接口     |
-| **后端与 AI**    | 通过 `defineServerPlugin` 直接挂载 Runtime 路由与内置 MCP 工具                                               | 优先用零进程的**声明式 `storageTools`** 让 AI 直接读写插件看板数据；复杂逻辑经授权在独立 `UtilityProcess` Extension Host 中运行              |
+| **后端与 AI**    | 通过 `defineServerPlugin` 直接挂载 Runtime 路由与内置 MCP 工具                                               | 优先用零进程的**声明式 `storageTools`** 让 AI 直接读写插件看板数据；复杂逻辑经授权在独立 Node.js `child_process.fork()` Worker 中运行        |
 
 ### 选型判断口诀（何时写在本仓库 vs. 何时做成独立外部插件）
 
@@ -53,7 +53,7 @@
 ### 2. 官方文档与成熟开源方案对照
 
 - **Visual Studio Code Extension Architecture**（`microsoft/vscode`）：
-  - 借鉴：`contributes` 多挂载点声明清单、左侧 Activity Bar 统一入口、以及外部不受信插件的 `UtilityProcess` + `MessagePort` 进程隔离。
+  - 借鉴：`contributes` 多挂载点声明清单、左侧 Activity Bar 统一入口、以及外部不受信后端代码的独立子进程隔离。
   - 差异化优化：VS Code 把内置 Git 等模块也塞进隔离宿主导致 UI 只能画受限 TreeView 或笨重 Webview，且禁用插件常需 `Reload Window`；本方案采用**双轨适配器**——内置模块保持原生 React 零损耗直连，外部插件走免编译 GitHub 直装 + 沙箱 iframe Bridge，且两类插件均由服务端协调实现**免重载窗口的热停用与资源真销毁**。
 - **Obsidian Community Plugins & GitHub Direct Install 模型 + Electron 安全规范**：
   - 借鉴 Obsidian 基于 GitHub 仓库直装独立插件的极简分发体验，但规避其「外部插件直接跑在主渲染进程拥有完整 Node/Electron 权限」的严重安全隐患：
@@ -87,8 +87,9 @@
 - **双语义高亮、溢出遮罩与条件化焦点回落**：
   - 主视图项用 `aria-current="page"` + **`3px` 左强调条**；右侧工具项用 `aria-pressed={open}` + **胶囊底色高亮（无左竖条）**；
   - `.activity-rail-nav` 支持竖向滚动与溢出渐变遮罩；**仅当 `document.activeElement` 位于正在收起或销毁的面板/按钮子树内时**才将焦点回落至左侧触发按钮（插件禁用按钮移除时回落 `<main>`），鼠标点击关闭不跨屏抢焦点。
-- **路由白名单从插件清单全自动派生（零路由文件修改）**：
-  - 前端 `router.tsx` 新增通用插件主视图路由 `/plugins/$pluginId`（内置模块保留 `/tickets`、`/schedules` 等固定路径映射）与右侧面板参数支持；`shared/workspace/workspace-location.ts` 与 `resolveInitialWorkspaceRoute()` 动态结合已启用插件清单校验和恢复路径，已禁用插件路由自动回退至 `/sessions/:id` 或 `/sessions`。
+- **路由白名单从插件清单自动派生与前后端职责切分**：
+  - 前端 `router.tsx` 新增通用插件主视图路由 `/plugins/$pluginId`（内置模块保留 `/tickets`、`/schedules` 等固定路径映射）与右侧面板参数支持；
+  - `shared/workspace/workspace-location.ts`（`isWorkspaceLocation`）仅负责**纯同步语法级放行**（校验 `/plugins/<valid-plugin-id>` 格式，不依赖数据库异步状态）；目标插件是否「已安装且当前启用」统一由前端 `resolveInitialWorkspaceRoute()` 结合 `bootstrap` 下发的 `installedPlugins + pluginPreferences` 判定，未安装或已禁用时自动回退至 `/sessions/:id` 或 `/sessions`。
 
 ### 2. 统一清单契约、双轨宿主适配器与低摩擦扩展底座
 
@@ -96,11 +97,12 @@
   - `shared/actions/` 仅以可选字符串 `pluginId?: string` 单向标注归属；`shared/plugins/` 零运行时导入（加入 `DECLARATIVE_LINE_LIMIT_EXEMPTIONS`）。
   - 以 **`contributes: { rail?, views?, panels?, actions?, mcpToolGroups?, storageTools? }`** 取代互斥单 `surface` 字段，原生支持双表面插件（如 `atelier.schedules` 同时贡献 `/schedules` 主视图与右侧 `schedulePanel`）和无常驻图标的上下文插件（`atelier.side-chat`、`atelier.plan`）。
   - 状态拆为正交双维度：**`availability`**（`'available' | 'degraded' | 'unavailable'`）× **`lifecycle`**（`'disabled' | 'idle' | 'active'`，含 `pendingTransition` 单飞锁与 `DisposableStore`；面板收起保活仍为 `active`）。
-- **免迁移通用插件存储（`PluginStorage`）与 `0030-workbench-plugins.sql`**：
-  - 新增纯增量 SQLite 迁移 `0030-workbench-plugins.sql`（`LATEST_SCHEMA_VERSION = 30`，不触碰任何既有表结构），建立两张基础表：
-    1. `installed_plugins`：记录已安装外部插件元数据、来源（GitHub `{ owner, repo, ref, subdir, commitSha }` 或 `localPath`）、已授予权限集、落盘目录与安装时间；
+- **分阶段持久化策略：Phase 1–2 零 Schema 迁移（保持 `v29`），Phase 3 引入通用 `PluginStorage`（`v30`）**：
+  - **Phase 1–2（内置模块治理）保持 `LATEST_SCHEMA_VERSION = 29` 不变**：所有插件全局与项目级开关均存储在既有 `settings` 表的独立键 `workbench-plugins-v1` 中，确保 Phase 1–2 任意提交均可纯代码无损回退至 `origin/main`（`v29`）。
+  - **Phase 3（外部插件与通用存储）新增纯增量 SQLite 迁移 `0030-workbench-plugins.sql`（`LATEST_SCHEMA_VERSION = 30`）**，建立两张独立基础表：
+    1. `installed_plugins`：记录已安装外部插件元数据、来源（GitHub `{ owner, repo, ref, subdir, commitSha }` 或受控 `localPath`）、已授予权限集、落盘目录与安装时间；
     2. `plugin_storage (plugin_id, scope_key, item_key, value_json, updated_at, PRIMARY KEY (plugin_id, scope_key, item_key))`：`scope_key` 支持 `'global'` 或 `'project:<projectId>'`，单插件配额上限防滥用。
-  - Runtime 暴露标准 `GET / PUT / DELETE /api/plugins/:pluginId/storage`（受插件启用态与 `storage` 权限校验），写盘成功后广播 `plugins.storage.updated` SSE；内置插件直接调 `usePluginStorage(pluginId, projectId)`、外部插件调 `bridge.storage.*`、AI 工具读写同一数据源，**此后开发任何新插件（如 Todo 看板）均无需再写一行 SQL 迁移**。
+  - Phase 3 中 Runtime 暴露标准 `GET / PUT / DELETE /api/plugins/:pluginId/storage`（受插件启用态与 `storage` 权限校验），写盘成功后广播 `plugins.storage.updated` SSE；内置插件调 `usePluginStorage(pluginId, projectId)`、外部插件调 `bridge.storage.*`、AI 工具读写同一数据源，**此后开发任何新插件（如 Todo 看板）均无需再写一行 SQL 迁移**。
 - **服务端一站式插件注册口（`defineServerPlugin`）**：
   - 内置模块通过 `defineServerPlugin({ id, routes?, mcpTools?, canDisable?, onDisable? })` 聚合后端 HTTP 路由、MCP 工具与停用钩子，由框架层统一织入 `isPluginEnabled(manifest, prefs, projectId)` 门控；按模块真实内聚边界组织代码，并在 `scripts/checks/import-boundaries.mts` 中同步调整或放宽机械 `FILE_LINE_LIMITS`（如 `TerminalManager`、`browser/controller.mts`、`workspace.tsx`、`settings/page.tsx`）。
 
@@ -108,18 +110,19 @@
 
 - **外部插件包规范（`atelier-plugin.json`）**：
   - 独立 GitHub 仓库（或子目录）包含：`atelier-plugin.json`（`id`、`name`、`version`、`apiVersion: 1`、`contributes`、`permissions: ('storage' | 'mcp-tools' | 'backend-worker' | 'network')[]`）、`ui/`（静态入口 `index.html` + 资源，或零构建 `catalog.json` GenUI 声明）以及可选 `server/index.mjs`。
-- **GitHub URL 直装、本地热开发与供应链安全校验**：
-  - **支持来源**：支持公开/已授权 GitHub 链接（`https://github.com/<owner>/<repo>`、`.../tree/<ref>/<subdir>`，复用 `server/infra/skills/github-skill.ts` 的分支路径消歧与 `github-public-auth.ts` 鉴权）以及本机开发目录导入（`local:<absPath>`，方便插件作者免推送实时调试）。
+- **GitHub URL 直装、受控本地热开发与供应链安全校验**：
+  - **支持来源与 `local:` 安全边界**：支持公开/已授权 GitHub 链接（`https://github.com/<owner>/<repo>`、`.../tree/<ref>/<subdir>`，复用 `server/infra/skills/github-skill.ts` 的分支路径消歧与 `github-public-auth.ts` 鉴权）；本机开发目录导入（`local:<absPath>`）**仅在显式开启开发环境变量 `ATELIER_ENABLE_LOCAL_PLUGINS=1` 或桌面端经 Electron 原生系统目录选择器（`dialog.showOpenDialog`）交互授权时放行**，杜绝生产环境退化为任意本机目录读取点。
   - **两阶段预览与授权安装（Preview → Confirm）**：
     1. `POST /api/plugins/external/preview`：拉取远端 Git Tree，解析 `atelier-plugin.json`，锁定 **40 位 Commit SHA** 与全部文件 Git Blob SHA，校验文件数/总大小上限并拒绝符号链接、路径穿越与大小写冲突，向前端返回插件清单与**权限申请列表**；
-    2. 用户确认来源、Commit SHA 与请求权限后调用 `POST /api/plugins/external/install`：逐文件校验 Blob 哈希并原子写入 `$ATELIER_DATA_DIR/plugins/<pluginId>/<commitSha>/`（文件权限 `0o600` 只读资源，不执行 `npm install` postinstall 任意脚本），写入 `installed_plugins` 并广播 `plugins.catalog.updated` SSE —— **免重启客户端，左侧栏与路由即时挂载生效**。
+    2. 用户确认来源、Commit SHA 与请求权限后调用 `POST /api/plugins/external/install`：逐文件校验 Blob 哈希并原子写入 `$ATELIER_DATA_DIR/plugins/<pluginId>/<commitSha>/`（**目录权限 `0o700`、普通文件权限 `0o600`**，不执行 `npm install` postinstall 任意脚本），写入 `installed_plugins` 并广播 `plugins.catalog.updated` SSE —— **免重启客户端，左侧栏与路由即时挂载生效**。
   - **升级、回滚与卸载**：支持一键检查源仓库指定 `ref` 的新 Commit（若新版申请了新增权限，必须重新弹窗确认才可切换版本目录；旧版本目录在切换成功后清理）；卸载时支持选择「保留插件数据」或「连同 `plugin_storage` 一并清除」。
-- **外部插件 UI 沙箱与 `@atelier/plugin-sdk` 桥接**：
-  - 外部 Web UI 通过受控只读静态路由加载进 `<iframe sandbox="allow-scripts">`（**严禁赋予 `allow-same-origin`**，确保 iframe 处于隔离的不透明 Origin，无法读取宿主 Cookie、CSRF Token、`localStorage` 或 `window.atelierDesktop`），并施加默认禁止外联的 CSP（仅当声明并获批 `network` 白名单域名时放行 `connect-src`）。
+- **外部插件 UI 沙箱、不透明 Origin ESM CORS 与 `@atelier/plugin-sdk` 桥接**：
+  - 外部 Web UI 通过受控只读静态路由 `/plugin-assets/:pluginId/:commitSha/*` 加载进 `<iframe sandbox="allow-scripts">`（**严禁赋予 `allow-same-origin`**，确保 iframe 处于隔离的不透明 `null` Origin，无法读取宿主 Cookie、CSRF Token、`localStorage` 或 `window.atelierDesktop`）。
+  - **静态资源防软链逃逸与 `Origin: null` ESM 兼容**：静态路由每次读取前均执行 `realpath` 校验目标文件严格位于已登记插件包根目录内；由于无 `allow-same-origin` 的 iframe 以 `Origin: null` 发起 `<script type="module">`、动态 `import()`、字体及同包 JSON 请求，`/plugin-assets/*` 必须显式返回 **`Access-Control-Allow-Origin: *`、`Cross-Origin-Resource-Policy: cross-origin`、`X-Content-Type-Options: nosniff`**（且**绝不返回** `Access-Control-Allow-Credentials`），同时施加默认禁止外联的 CSP（仅当声明并获批 `network` 白名单域名时放行 `connect-src`）。
   - 宿主通过 `window.postMessage` 移交专用 `MessagePort` 建立类型化通道：自动注入工作台当前 `--ui-*` 主题 CSS 变量、语言与 `{ projectId, sessionId }` 上下文，转发 `bridge.storage.*`、`bridge.toast` 及受控会话导航请求。
-- **外部插件与 AI 协同的两档模式**：
+- **外部插件与 AI 协同的两档模式（Desktop 与纯 Web 一致）**：
   - **零进程声明式 `storageTools`（默认推荐）**：像 **Todo 看板** 这类插件只需在 `atelier-plugin.json` 声明 `storageTools`（定义集合名、Zod/JSON Schema 字段与操作类型 `list | get | upsert | delete`），Runtime 自动将其编译为当前会话的受控 MCP 工具读写 `plugin_storage` 并触发 SSE 刷新看板 UI，零额外进程开销；
-  - **隔离后端 Worker（按需高阶）**：声明并获批 `backend-worker` 权限的插件，在插件激活或工具调用时由 `utilityProcess.fork()` 启动受限 Extension Host，经唯一 `MessagePortMain` 执行自定义 MCP 工具与 RPC，插件停用/卸载或超时即刻 `kill()` 回收。
+  - **隔离 Node.js 子进程 Worker（按需高阶）**：声明并获批 `backend-worker` 权限的插件，在 `server/modules/plugins/external/worker-host.ts` 中由 **Node.js 原生 `child_process.fork()`** 启动隔离 Worker（净化最小 `env`、受限只读 `cwd`、`execArgv: ['--max-old-space-size=256']`、基于 Node IPC 通道的 JSON-RPC 调度），确保 Desktop Sidecar 与纯 Web 服务端行为完全一致，插件停用/卸载或调用超时即刻 `SIGKILL` 回收。
 
 ### 4. 能力探测保真与 LLM 工具/快捷键全链路门控
 
@@ -137,19 +140,19 @@
    - **`atelier.terminal`**：服务端直调 `terminalManager.closeByScope(projectId?)` 走 6s 优雅信号退避并释放 Worktree 锁；各在线前端收到 SSE 仅幂等执行本地 `disposeTerminalClients({ projectId })`。
    - **`atelier.browser`**：收起面板保持 `Detach` 保活；禁用插件时由服务端通过 `server/infra/desktop/browser.ts` 子进程 IPC 向 Electron 主进程发送 `desktop-browser-dispose(projectId?)`（沿用 `#shared/desktop/browser.js` 单通道），主进程中止在途 `tab.operation`、清理活跃下载并真销毁 `WebContentsView`，仅保留磁盘 `session partition` 登录态。
    - **`atelier.schedules`**：同时收起 `/schedules` 主视图与右侧 `schedulePanel` 并门控 AI 调度变更工具；不静默中止已有后台定时任务（关闭前明确提示活跃任务数）。
-   - **外部插件（`tier: 'external'`）**：若运行了 `UtilityProcess` Worker 则由服务端立即终止进程并关闭 `MessagePortMain`；前端收到 SSE 后卸载对应沙箱 iframe / 面板并回退路由。
+   - **外部插件（`tier: 'external'`）**：若运行了 `child_process.fork()` Worker 则由服务端立即终止进程（`SIGKILL`）；前端收到 SSE 后卸载对应沙箱 iframe / 面板并回退路由。
 
 ### 6. 分阶段迁移路线图
 
-- **Phase 1（统一插件契约 + 通用存储迁移 + 服务端协调器 + 三段式左栏 + 设置页）**：
-  - 落地 `shared/plugins/`（`contributes` 多挂载点清单、`preferences.ts`、`externalPluginManifestSchema`）、`0030-workbench-plugins.sql`（`installed_plugins` + `plugin_storage`）及 `import-boundaries.mts` / `architecture.mts` 规则更新；
-  - 落地服务端 `PluginLifecycleService`、`defineServerPlugin`、`PluginStorage` HTTP/SSE 接口、`GET/PATCH /api/settings/plugins` 与 `bootstrap` 快照扩展；
-  - 落地前端 `frontend/src/app/plugins/`、动态插件路由派生、快捷键过滤、三段式 `ActivityRail` 与 `/settings/plugins` 管理页。
-- **Phase 2（内置工作台模块全量迁入并清退硬编码）**：
+- **Phase 1（统一插件契约 + 零迁移偏好持久化 + 服务端协调器 + 三段式左栏 + 设置页）**：
+  - 落地 `shared/plugins/`（`contributes` 多挂载点清单、`preferences.ts`、`externalPluginManifestSchema`）、语法级插件路径放行及 `import-boundaries.mts` / `architecture.mts` 规则更新（保持 `LATEST_SCHEMA_VERSION = 29`）；
+  - 落地服务端 `PluginLifecycleService`、`defineServerPlugin`、`workbench-action-tools` 插件门控、`GET/PATCH /api/settings/plugins` 与 `bootstrap` 快照扩展；
+  - 落地前端 `frontend/src/app/plugins/`、动态插件路由与恢复回退、快捷键过滤、三段式 `ActivityRail` 与 `/settings/plugins` 管理页。
+- **Phase 2（内置工作台模块全量迁入并清退硬编码，保持 `v29` 零迁移）**：
   - 依次迁入 `2.1 atelier.terminal` → `2.2 atelier.browser` → `2.3 atelier.git` → `2.4 atelier.tickets / atelier.schedules / atelier.side-chat / atelier.plan`（迁完即删 `toolbar.tsx` 与 `navigation-registry.ts` 旧硬编码，接入全部领域 MCP 门控，并在项目设置开放 `byProject` 覆盖 UI）。
-- **Phase 3（外部独立插件宿主、GitHub 链接直装与官方 Todo 看板样板验收）**：
-  - 复用 `github-skill.ts` 底座落地外部插件 `preview / install / update / uninstall` 与 `local:<path>` 本地开发挂载；
-  - 落地无 `allow-same-origin` 的沙箱 iframe 容器、`@atelier/plugin-sdk`（主题/上下文/`PluginStorage` Bridge）、零进程声明式 `storageTools` MCP 映射及按需 `UtilityProcess` Worker 宿主；
+- **Phase 3（`0030` 通用插件存储 + 外部插件宿主、GitHub 链接直装与官方 Todo 看板样板验收）**：
+  - 引入 `0030-workbench-plugins.sql`（`LATEST_SCHEMA_VERSION = 30`：`installed_plugins` + `plugin_storage`）与 `PluginStorage` HTTP/SSE 接口；复用 `github-skill.ts` 底座落地外部插件 `preview / install / update / uninstall` 与受控 `local:<path>` 本地开发挂载；
+  - 落地无 `allow-same-origin` 的沙箱 iframe 容器（含 `/plugin-assets/*` `realpath` 校验与 `Access-Control-Allow-Origin: *` ESM 支持）、`@atelier/plugin-sdk` Bridge、零进程声明式 `storageTools` MCP 映射及按需 Node.js `child_process.fork()` Worker 宿主；
   - 编写一个完整的独立仓库样板插件 **`todo-kanban`（Todo 看板：左侧栏入口 + 拖拽看板 UI + 项目级 `PluginStorage` + AI `todo_*` MCP 工具协同）** 完成免改客户端代码的 GitHub 链接一键安装端到端验收，并沉淀 `docs/plugin-development.md`。
 
 ---
@@ -161,7 +164,7 @@
 - **2026-12-17（双轨定制与 GitHub 直装扩展修订）**：
   1. 明确 **`builtin`（本仓直接编写）与 `external`（客户端免改代码独立安装）双轨模型及选型准则**。
   2. 补齐三大低摩擦扩展底座：路由从插件清单全自动派生、增量迁移 `0030-workbench-plugins.sql` 提供免迁移通用 `PluginStorage`（含 SSE 同步）与 `installed_plugins` 表、以及服务端 `defineServerPlugin` 一站式注册口。
-  3. 落地基于 `github-skill.ts` 底座（40 位 Commit SHA + Blob 哈希锁定 + 权限确认）的 **GitHub 链接直装与本地目录挂载架构**、无 `allow-same-origin` 的沙箱 iframe + `@atelier/plugin-sdk` Bridge、以及让外部看板零进程接入 AI 的声明式 `storageTools`，并将独立 `todo-kanban` 样板插件纳入 Phase 3 端到端验收。
+  3. 落地基于 `github-skill.ts` 底座（40 位 Commit SHA + Blob 哈希锁定 + 权限确认）的 **GitHub 链接直装与受控本地目录挂载架构**、无 `allow-same-origin` 的沙箱 iframe（含 ESM CORS 与 `realpath` 防护）+ `@atelier/plugin-sdk` Bridge、零进程声明式 `storageTools` 与跨端一致的 Node.js `child_process.fork()` Worker 宿主，并将 `0030` 迁移延后至 Phase 3 以保障 Phase 1–2 纯代码无损回退。
 
 ---
 
@@ -178,5 +181,5 @@
 
 ### 回退条件与策略
 
-- `0030-workbench-plugins.sql` 仅新增独立表 `installed_plugins` 与 `plugin_storage`，外部插件静态文件隔离存放在 `$ATELIER_DATA_DIR/plugins/` 下，插件开关存于 `settings` 表键 `workbench-plugins-v1`，完全不改动 `0001..0029` 既有业务表结构。
-- Phase 1–2 如遇阻断可按提交独立回退；外部单个插件异常可通过设置页一键禁用或卸载并即时终止其沙箱 iframe / Worker，不影响主工作台、现有项目、会话、工单与浏览器 Profile 数据。
+- **Phase 1–2 纯代码无损回退（保持 `LATEST_SCHEMA_VERSION = 29`）**：插件开关均存储在既有 `settings` 表的独立键 `workbench-plugins-v1` 中，零数据库版本迁移；任意提交如遇阻断可直接回退至 `origin/main`（`v29`），旧版应用自动忽略未知 KV 键。
+- **Phase 3 隔离验证与备份回退（升级至 `LATEST_SCHEMA_VERSION = 30`）**：Phase 3 的 `0030-workbench-plugins.sql` 新增独立表 `installed_plugins` 与 `plugin_storage`（外部插件静态文件存于 `$ATELIER_DATA_DIR/plugins/`）；开发验收统一使用隔离 `$ATELIER_DATA_DIR`，正式切换前保留 v29 SQLite 备份副本（因 `v29` 旧版应用会拒绝高于自身版本的 `v30` 数据库，回退越过 Phase 3 时需同步恢复迁移前 DB 备份）。外部单个插件异常可通过设置页一键禁用或卸载并即时终止其沙箱 iframe / Worker。
