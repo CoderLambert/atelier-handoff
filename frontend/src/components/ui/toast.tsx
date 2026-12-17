@@ -89,6 +89,7 @@ export function HostToastViewport({
                       store.openDetail({
                         message: toast.message,
                         detail: toast.detail ?? '',
+                        tone: toast.tone,
                         ...(toast.sourcePluginId ? { sourcePluginId: toast.sourcePluginId } : {}),
                       })
                     }

@@ -79,7 +79,11 @@ export function createWorkerHostCallSession(options: {
     return container.forPlugin(pluginId, projectId);
   }
 
-  async function dispatchCall(service: string, method: string, rawParams: unknown): Promise<unknown> {
+  async function dispatchCall(
+    service: string,
+    method: string,
+    rawParams: unknown,
+  ): Promise<unknown> {
     const scoped = requireScopedServices();
     const params = asObject(rawParams);
 
@@ -200,49 +204,80 @@ export function createWorkerHostCallSession(options: {
     if (service === 'terminal') {
       if (method === 'create') {
         let flowState: WorkerTerminalFlowState | undefined;
+        const earlyChunks: string[] = [];
+        let earlyExit: { exitCode: number; signal: number | null } | undefined;
+
+        const emitTerminalChunk = (state: WorkerTerminalFlowState, chunk: string) => {
+          if (disposed) return;
+          const bytes = Math.max(1, Buffer.byteLength(chunk, 'utf8'));
+          state.unackedBytes += bytes;
+          sendToWorker({
+            kind: 'host-stream.chunk',
+            streamId: state.terminalId,
+            source: 'terminal',
+            data: chunk,
+            bytes,
+          });
+          if (!state.paused && state.unackedBytes >= streamWindowBytes) {
+            state.paused = true;
+            try {
+              scoped.terminal.pause(state.terminalId);
+            } catch {
+              /* Terminal may have exited concurrently. */
+            }
+          }
+        };
+
         const created = await scoped.terminal.create({
           cwd: optionalStringField(params, 'cwd'),
           cols: optionalNumberField(params, 'cols'),
           rows: optionalNumberField(params, 'rows'),
           onData: (chunk) => {
-            if (disposed || !flowState) return;
-            const bytes = Math.max(1, Buffer.byteLength(chunk, 'utf8'));
-            flowState.unackedBytes += bytes;
-            sendToWorker({
-              kind: 'host-stream.chunk',
-              streamId: flowState.terminalId,
-              source: 'terminal',
-              data: chunk,
-              bytes,
-            });
-            if (!flowState.paused && flowState.unackedBytes >= streamWindowBytes) {
-              flowState.paused = true;
-              try {
-                scoped.terminal.pause(flowState.terminalId);
-              } catch {
-                /* Terminal may have exited concurrently. */
-              }
+            if (disposed) return;
+            if (!flowState) {
+              earlyChunks.push(chunk);
+              return;
             }
+            emitTerminalChunk(flowState, chunk);
           },
           onExit: (exit) => {
-            if (flowState) {
-              ownedTerminals.delete(flowState.terminalId);
+            if (!flowState) {
+              earlyExit = exit;
+              return;
             }
+            ownedTerminals.delete(flowState.terminalId);
             if (disposed) return;
             sendToWorker({
               kind: 'host-stream.end',
-              streamId: flowState?.terminalId ?? '',
+              streamId: flowState.terminalId,
               source: 'terminal',
               result: exit,
             });
           },
         });
         if (disposed) {
-          await scoped.terminal.close(created.terminalId).catch(() => undefined);
+          if (projectId) {
+            await getHostServices()
+              ?.closePluginTerminalDirect(pluginId, projectId, created.terminalId)
+              .catch(() => undefined);
+          }
           throw new AppError('PLUGIN_WORKER_TERMINATED', '插件进程已终止。', 503);
         }
         flowState = { terminalId: created.terminalId, unackedBytes: 0, paused: false };
-        ownedTerminals.set(created.terminalId, flowState);
+        if (!earlyExit) {
+          ownedTerminals.set(created.terminalId, flowState);
+        }
+        for (const chunk of earlyChunks) {
+          emitTerminalChunk(flowState, chunk);
+        }
+        if (earlyExit) {
+          sendToWorker({
+            kind: 'host-stream.end',
+            streamId: created.terminalId,
+            source: 'terminal',
+            result: earlyExit,
+          });
+        }
         return created;
       }
       if (method === 'write') {

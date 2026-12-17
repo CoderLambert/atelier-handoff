@@ -299,13 +299,29 @@ export class TrustedHostPluginLoader {
       },
     });
 
+    const assertActiveSdk = () => {
+      if (disposables.isDisposed) {
+        throw new Error(`插件「${plugin.id}」SDK 已释放，无法继续调用宿主接口。`);
+      }
+    };
+
     const storageApi = Object.freeze({
-      get: (key: string, scope = 'global') => fetchPluginStorageItem(plugin.id, scope, key),
-      list: (scope = 'global', prefix?: string) =>
-        fetchPluginStorageItems(plugin.id, scope, { prefix }),
-      put: (key: string, value: unknown, scope = 'global') =>
-        putPluginStorageItem(plugin.id, scope, key, value),
-      delete: (key: string, scope = 'global') => deletePluginStorageItem(plugin.id, scope, key),
+      get: async (key: string, scope = 'global') => {
+        assertActiveSdk();
+        return fetchPluginStorageItem(plugin.id, scope, key);
+      },
+      list: async (scope = 'global', prefix?: string) => {
+        assertActiveSdk();
+        return fetchPluginStorageItems(plugin.id, scope, { prefix });
+      },
+      put: async (key: string, value: unknown, scope = 'global') => {
+        assertActiveSdk();
+        return putPluginStorageItem(plugin.id, scope, key, value);
+      },
+      delete: async (key: string, scope = 'global') => {
+        assertActiveSdk();
+        return deletePluginStorageItem(plugin.id, scope, key);
+      },
     });
 
     const resolveScopedProjectId = (options?: { projectId?: string | null }) =>
@@ -319,6 +335,7 @@ export class TrustedHostPluginLoader {
         params?: unknown,
         options?: { projectId?: string | null },
       ) => {
+        assertActiveSdk();
         const projectId = resolveScopedProjectId(options);
         return (await callExternalPluginWorker(plugin.id, method, params, projectId)) as TResult;
       },

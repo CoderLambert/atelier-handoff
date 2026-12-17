@@ -4,10 +4,7 @@
  * @updated 2026-12-17T23:28:00+08:00
  */
 import { useMutation } from '@tanstack/react-query';
-import {
-  pluginWsTicketResponseSchema,
-  type PluginWsTicketResponse,
-} from '@shared/plugins';
+import { pluginWsTicketResponseSchema, type PluginWsTicketResponse } from '@shared/plugins';
 import { api } from '@/api/client';
 
 export async function requestPluginWsTicket(

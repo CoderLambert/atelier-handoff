@@ -8,10 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { AppError } from '#shared/errors.js';
-import {
-  PLUGIN_STREAM_WINDOW_BYTES,
-  type PluginWsTicketResponse,
-} from '#shared/plugins/index.js';
+import { PLUGIN_STREAM_WINDOW_BYTES, type PluginWsTicketResponse } from '#shared/plugins/index.js';
 import type { HostServiceContainer } from '../host-services/index.js';
 import type { PluginLifecycleService } from '../types.js';
 import { createWorkerHostCallSession, type WorkerHostCallSession } from './worker-host-calls.js';
@@ -27,10 +24,7 @@ import {
   measureStreamPayloadBytes,
   TIER2_WORKER_PRELOAD_DATA_URL,
 } from './worker-protocol.js';
-import {
-  createPluginWsTicketManager,
-  type ConsumedPluginWsTicket,
-} from './ws-tickets.js';
+import { createPluginWsTicketManager, type ConsumedPluginWsTicket } from './ws-tickets.js';
 
 const DIGEST_64_HEX = /^[a-f0-9]{64}$/u;
 
@@ -109,11 +103,7 @@ export interface ExternalPluginWorkerHost {
     pluginId: string,
     input: { projectId?: string | null; origin: string },
   ): PluginWsTicketResponse;
-  consumeWsTicket(
-    token: string,
-    expectedPluginId: string,
-    origin: string,
-  ): ConsumedPluginWsTicket;
+  consumeWsTicket(token: string, expectedPluginId: string, origin: string): ConsumedPluginWsTicket;
   resetCircuit(pluginId: string, projectId?: string | null): void;
   activeWorkerCount(filter?: { tier2Only?: boolean }): number;
   terminate(pluginId: string): void;
@@ -684,6 +674,19 @@ export function createExternalPluginWorkerHost(
 
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
+        if (worker.isTier2) {
+          const entry = worker.pending.get(id);
+          if (!entry) return;
+          worker.pending.delete(id);
+          entry.reject(
+            new AppError(
+              'PLUGIN_WORKER_TIMEOUT',
+              `插件「${pluginId}」Worker 调用「${method}」超时（${timeoutMs}ms）。`,
+              504,
+            ),
+          );
+          return;
+        }
         const timeoutError = new AppError(
           'PLUGIN_WORKER_TIMEOUT',
           `插件「${pluginId}」Worker 调用「${method}」超时（${timeoutMs}ms），已强制终止进程。`,

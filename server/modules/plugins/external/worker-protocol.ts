@@ -82,9 +82,7 @@ export function isWorkerHostCallMessage(value: unknown): value is WorkerHostCall
 
 export function isWorkerStreamOpenedMessage(value: unknown): value is WorkerStreamOpenedMessage {
   return (
-    isObjectRecord(value) &&
-    value.kind === 'stream.opened' &&
-    typeof value.streamId === 'string'
+    isObjectRecord(value) && value.kind === 'stream.opened' && typeof value.streamId === 'string'
   );
 }
 

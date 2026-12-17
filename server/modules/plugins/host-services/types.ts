@@ -210,6 +210,7 @@ export interface ScopedPluginHostServices {
 export interface HostServiceContainer {
   forPlugin(pluginId: string, projectId: string): ScopedPluginHostServices;
   hasActivePluginTerminals(pluginId: string, projectId?: string): boolean;
+  closePluginTerminalDirect(pluginId: string, projectId: string, terminalId: string): Promise<void>;
   disposePluginResources(pluginId: string, projectId?: string): void;
   clearPluginCredentials(pluginId: string): Promise<void>;
   disposeAll(): void;

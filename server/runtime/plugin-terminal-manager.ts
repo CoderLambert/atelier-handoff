@@ -18,7 +18,9 @@ import type {
   PluginTerminalCreateOptions,
   PluginTerminalCreateResult,
 } from '#server/modules/plugins/index.js';
-import type { PluginHostProjectLookup } from './plugin-host-services.js';
+export interface PluginTerminalProjectLookup {
+  getProject(projectId: string): { id: string; path: string } | undefined;
+}
 
 export const MAX_PLUGIN_TERMINALS_PER_PLUGIN = 4;
 export const MAX_PLUGIN_TERMINALS_TOTAL = 12;
@@ -52,7 +54,7 @@ function matchesScope(projectId: string, scope?: PluginResourceScope): boolean {
 }
 
 export interface CreatePluginHostTerminalAdapterOptions {
-  projects: PluginHostProjectLookup;
+  projects: PluginTerminalProjectLookup;
   worktrees?: {
     reserveTerminal(path: string): { isActive(): boolean; release(): void };
   };
@@ -76,7 +78,26 @@ export function createPluginHostTerminalAdapter(
   const isSupported = options.processProvider !== undefined || options.supported !== false;
   let provider: TerminalProcessProvider | undefined = options.processProvider;
   let stopping = false;
+  let globalCloseEpoch = 0;
+  let pendingTotal = 0;
+  const pendingByPlugin = new Map<string, number>();
+  const closeEpochByPlugin = new Map<string, number>();
   const entries = new Map<string, ActivePluginPtyEntry>();
+
+  function getCloseEpoch(pluginId: string): { global: number; plugin: number } {
+    return {
+      global: globalCloseEpoch,
+      plugin: closeEpochByPlugin.get(pluginId) ?? 0,
+    };
+  }
+
+  function isEpochStale(pluginId: string, snapshot: { global: number; plugin: number }): boolean {
+    return (
+      stopping ||
+      globalCloseEpoch !== snapshot.global ||
+      (closeEpochByPlugin.get(pluginId) ?? 0) !== snapshot.plugin
+    );
+  }
 
   function resolveProvider(): TerminalProcessProvider {
     if (stopping) {
@@ -145,14 +166,17 @@ export function createPluginHostTerminalAdapter(
         return;
       }
 
-      forceTimer = setTimeout(() => {
-        try {
-          entry.proc.kill('SIGKILL');
-        } catch {
-          /* Process already exited. */
-        }
-        done();
-      }, Math.max(10, gracefulKillTimeoutMs));
+      forceTimer = setTimeout(
+        () => {
+          try {
+            entry.proc.kill('SIGKILL');
+          } catch {
+            /* Process already exited. */
+          }
+          done();
+        },
+        Math.max(10, gracefulKillTimeoutMs),
+      );
       forceTimer.unref?.();
     });
 
@@ -167,14 +191,14 @@ export function createPluginHostTerminalAdapter(
     ): Promise<PluginTerminalCreateResult> {
       const ptyProvider = resolveProvider();
 
-      if (entries.size >= maxTotal) {
+      if (entries.size + pendingTotal >= maxTotal) {
         throw new AppError(
           'PLUGIN_TERMINAL_LIMIT',
           `活跃插件 PTY 总数已达上限（${maxTotal}）。`,
           429,
         );
       }
-      let pluginCount = 0;
+      let pluginCount = pendingByPlugin.get(pluginId) ?? 0;
       for (const existing of entries.values()) {
         if (existing.ownerPluginId === pluginId) pluginCount += 1;
       }
@@ -190,91 +214,121 @@ export function createPluginHostTerminalAdapter(
       if (!project) {
         throw new AppError('PROJECT_NOT_FOUND', `未找到项目「${projectId}」。`, 404);
       }
-      const root = await realpath(project.path).catch(() => {
-        throw new AppError('PROJECT_UNAVAILABLE', '绑定项目目录不存在或不可访问。', 409);
-      });
-      const targetCwd = await resolveProjectPath(root, createOptions?.cwd ?? '.', {
-        directory: true,
-      });
 
-      const cols = clampInt(createOptions?.cols, 80, 20, 400);
-      const rows = clampInt(createOptions?.rows, 24, 5, 200);
-      const reservation = worktrees?.reserveTerminal(targetCwd);
+      const epochSnapshot = getCloseEpoch(pluginId);
+      pendingTotal += 1;
+      pendingByPlugin.set(pluginId, (pendingByPlugin.get(pluginId) ?? 0) + 1);
+      const releasePending = () => {
+        pendingTotal = Math.max(0, pendingTotal - 1);
+        const nextPluginPending = (pendingByPlugin.get(pluginId) ?? 1) - 1;
+        if (nextPluginPending <= 0) {
+          pendingByPlugin.delete(pluginId);
+        } else {
+          pendingByPlugin.set(pluginId, nextPluginPending);
+        }
+      };
 
-      let spawner: Awaited<ReturnType<TerminalProcessProvider['prepare']>>;
       try {
-        spawner = await ptyProvider.prepare();
-      } catch (error) {
-        reservation?.release();
-        throw error;
-      }
+        const root = await realpath(project.path).catch(() => {
+          throw new AppError('PROJECT_UNAVAILABLE', '绑定项目目录不存在或不可访问。', 409);
+        });
+        const targetCwd = await resolveProjectPath(root, createOptions?.cwd ?? '.', {
+          directory: true,
+        });
 
-      if (stopping) {
-        reservation?.release();
-        throw new AppError('SHUTTING_DOWN', '服务正在关闭，已取消插件 PTY 创建。', 503);
-      }
+        if (isEpochStale(pluginId, epochSnapshot)) {
+          throw new AppError(
+            stopping ? 'SHUTTING_DOWN' : 'PLUGIN_DISABLED',
+            stopping ? '服务正在关闭，已取消插件 PTY 创建。' : '插件已停用，已取消 PTY 创建。',
+            stopping ? 503 : 403,
+          );
+        }
 
-      const terminalId = `pterm-${randomUUID()}`;
-      let entryRef: ActivePluginPtyEntry | undefined;
-      let earlyExit: { exitCode: number; signal: number | null } | undefined;
+        const cols = clampInt(createOptions?.cols, 80, 20, 400);
+        const rows = clampInt(createOptions?.rows, 24, 5, 200);
+        const reservation = worktrees?.reserveTerminal(targetCwd);
 
-      let proc: TerminalProcess;
-      try {
-        proc = spawner({
+        let spawner: Awaited<ReturnType<TerminalProcessProvider['prepare']>>;
+        try {
+          spawner = await ptyProvider.prepare();
+        } catch (error) {
+          reservation?.release();
+          throw error;
+        }
+
+        if (isEpochStale(pluginId, epochSnapshot)) {
+          reservation?.release();
+          throw new AppError(
+            stopping ? 'SHUTTING_DOWN' : 'PLUGIN_DISABLED',
+            stopping ? '服务正在关闭，已取消插件 PTY 创建。' : '插件已停用，已取消 PTY 创建。',
+            stopping ? 503 : 403,
+          );
+        }
+
+        const terminalId = `pterm-${randomUUID()}`;
+        let entryRef: ActivePluginPtyEntry | undefined;
+        let earlyExit: { exitCode: number; signal: number | null } | undefined;
+
+        let proc: TerminalProcess;
+        try {
+          proc = spawner({
+            cwd: targetCwd,
+            cols,
+            rows,
+            onData: (chunk) => {
+              if (entryRef?.exited) return;
+              try {
+                createOptions?.onData?.(chunk);
+              } catch {
+                /* Isolate plugin callback errors from PTY pump. */
+              }
+            },
+            onExit: (exit) => {
+              if (entryRef) {
+                finalizeEntry(entryRef);
+              } else {
+                earlyExit = exit;
+              }
+              try {
+                createOptions?.onExit?.(exit);
+              } catch {
+                /* Isolate plugin callback errors. */
+              }
+            },
+          });
+        } catch (error) {
+          reservation?.release();
+          throw error;
+        }
+
+        const entry: ActivePluginPtyEntry = {
+          terminalId,
+          ownerPluginId: pluginId,
+          projectId,
           cwd: targetCwd,
           cols,
           rows,
-          onData: (chunk) => {
-            if (entryRef?.exited) return;
-            try {
-              createOptions?.onData?.(chunk);
-            } catch {
-              /* Isolate plugin callback errors from PTY pump. */
-            }
-          },
-          onExit: (exit) => {
-            if (entryRef) {
-              finalizeEntry(entryRef);
-            } else {
-              earlyExit = exit;
-            }
-            try {
-              createOptions?.onExit?.(exit);
-            } catch {
-              /* Isolate plugin callback errors. */
-            }
-          },
-        });
-      } catch (error) {
-        reservation?.release();
-        throw error;
+          proc,
+          reservation,
+          exited: false,
+        };
+        entryRef = entry;
+
+        if (earlyExit) {
+          finalizeEntry(entry);
+        } else {
+          entries.set(terminalId, entry);
+        }
+
+        return {
+          terminalId,
+          pid: proc.pid,
+          cols,
+          rows,
+        };
+      } finally {
+        releasePending();
       }
-
-      const entry: ActivePluginPtyEntry = {
-        terminalId,
-        ownerPluginId: pluginId,
-        projectId,
-        cwd: targetCwd,
-        cols,
-        rows,
-        proc,
-        reservation,
-        exited: false,
-      };
-      entryRef = entry;
-
-      if (earlyExit) {
-        finalizeEntry(entry);
-      } else {
-        entries.set(terminalId, entry);
-      }
-
-      return {
-        terminalId,
-        pid: proc.pid,
-        cols,
-        rows,
-      };
     },
 
     write(pluginId: string, projectId: string, terminalId: string, data: string): void {
@@ -335,7 +389,11 @@ export function createPluginHostTerminalAdapter(
     activeCountForPlugin(pluginId: string, scope?: PluginResourceScope): number {
       let count = 0;
       for (const entry of entries.values()) {
-        if (!entry.exited && entry.ownerPluginId === pluginId && matchesScope(entry.projectId, scope)) {
+        if (
+          !entry.exited &&
+          entry.ownerPluginId === pluginId &&
+          matchesScope(entry.projectId, scope)
+        ) {
           count += 1;
         }
       }
@@ -350,6 +408,7 @@ export function createPluginHostTerminalAdapter(
     },
 
     async closeForPlugin(pluginId: string, scope?: PluginResourceScope): Promise<void> {
+      closeEpochByPlugin.set(pluginId, (closeEpochByPlugin.get(pluginId) ?? 0) + 1);
       const targets: ActivePluginPtyEntry[] = [];
       for (const entry of entries.values()) {
         if (entry.ownerPluginId === pluginId && matchesScope(entry.projectId, scope)) {
@@ -363,6 +422,7 @@ export function createPluginHostTerminalAdapter(
 
     async closeAll(): Promise<void> {
       stopping = true;
+      globalCloseEpoch += 1;
       const targets = [...entries.values()];
       if (targets.length > 0) {
         await Promise.all(targets.map((entry) => closeEntry(entry)));

@@ -25,6 +25,7 @@ export interface HostToastItem {
 export interface HostToastDetail {
   readonly message: string;
   readonly detail: string;
+  readonly tone?: HostToastTone;
   readonly sourcePluginId?: string;
 }
 
@@ -136,7 +137,10 @@ export class HostToastStore {
       this.items = next.length === 0 ? EMPTY_TOASTS : Object.freeze(next);
       changed = true;
     }
-    if (this.activeDetail?.sourcePluginId === pluginId && !options?.keepErrors) {
+    if (
+      this.activeDetail?.sourcePluginId === pluginId &&
+      !(options?.keepErrors && this.activeDetail.tone === 'error')
+    ) {
       this.activeDetail = null;
       changed = true;
     }

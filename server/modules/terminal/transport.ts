@@ -8,13 +8,18 @@ import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { terminalLimits, terminalProtocol, terminalStreamPath } from '#shared/terminal.js';
 import { AppError } from '#shared/errors.js';
-import type { UpgradeRoute } from '#server/http/upgrade-dispatcher.js';
 import type { TerminalAttachment, TerminalConnection, TerminalManager } from './manager.js';
+
+export interface TerminalUpgradeRoute {
+  matches(pathname: string): boolean;
+  handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, url: URL): void;
+  dispose(): Promise<void>;
+}
 
 export function createTerminalUpgradeRoute(
   manager: TerminalManager,
   options: { validateUpgrade(req: IncomingMessage): void },
-): UpgradeRoute {
+): TerminalUpgradeRoute {
   const sockets = new Set<Duplex>();
   const wss = new WebSocketServer({
     noServer: true,

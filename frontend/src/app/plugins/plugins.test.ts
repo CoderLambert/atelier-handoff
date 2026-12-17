@@ -1786,8 +1786,12 @@ test('M3: PluginStreamingWsClient negotiates dual subprotocol ticket, sequences 
         queueMicrotask(() => {
           for (const fn of messageListeners) {
             fn({ data: JSON.stringify({ type: 'stream.opened', streamId }) });
-            fn({ data: JSON.stringify({ type: 'stream.chunk', streamId, data: 'part-1', bytes: 6 }) });
-            fn({ data: JSON.stringify({ type: 'stream.chunk', streamId, data: 'part-2', bytes: 6 }) });
+            fn({
+              data: JSON.stringify({ type: 'stream.chunk', streamId, data: 'part-1', bytes: 6 }),
+            });
+            fn({
+              data: JSON.stringify({ type: 'stream.chunk', streamId, data: 'part-2', bytes: 6 }),
+            });
             fn({ data: JSON.stringify({ type: 'stream.end', streamId, result: { total: 2 } }) });
           }
         });
@@ -1796,7 +1800,10 @@ test('M3: PluginStreamingWsClient negotiates dual subprotocol ticket, sequences 
     close() {
       socketClosed = true;
     },
-    addEventListener(type: string, listener: ((ev: { readonly data?: unknown }) => void) | (() => void)) {
+    addEventListener(
+      type: string,
+      listener: ((ev: { readonly data?: unknown }) => void) | (() => void),
+    ) {
       if (type === 'message') {
         messageListeners.add(listener as (ev: { readonly data?: unknown }) => void);
       }
@@ -1873,4 +1880,178 @@ test('M3: PluginStreamingWsClient negotiates dual subprotocol ticket, sequences 
 
   wsClient.closePlugin('community.m3-stream');
   assert.equal(socketClosed, true);
+});
+
+test('M3 hardening: PluginStreamingWsClient aborts in-flight connect on closePlugin, stops queued onChunk after closePlugin, times out stalled ready, and HostToastStore filters activeDetail by tone', async () => {
+  // 1. In-flight connect aborted by closePlugin()
+  let resolveTicket!: (v: {
+    ticket: string;
+    expiresAt: number;
+    protocol: 'atelier.plugin.v1';
+    wsPath: string;
+  }) => void;
+  let socketsCreated = 0;
+  const inflightClient = new PluginStreamingWsClient({
+    requestTicket: () =>
+      new Promise((resolve) => {
+        resolveTicket = resolve;
+      }),
+    resolveWsUrl: (wsPath) => `ws://127.0.0.1:4317${wsPath}`,
+    createSocket: () => {
+      socketsCreated += 1;
+      return {
+        readyState: 1,
+        send: () => undefined,
+        close: () => undefined,
+        addEventListener: () => undefined,
+      };
+    },
+  });
+  const pendingOpen = inflightClient.openStream('community.abort', 'proj-1', 'm', null, {
+    onChunk: () => undefined,
+  });
+  inflightClient.closePlugin('community.abort');
+  resolveTicket({
+    ticket: 'e'.repeat(64),
+    expiresAt: Date.now() + 30_000,
+    protocol: 'atelier.plugin.v1',
+    wsPath: '/api/plugins/community.abort/ws',
+  });
+  await assert.rejects(() => pendingOpen, /已卸载/u);
+  assert.equal(socketsCreated, 0, 'Must not open socket after plugin unload during ticket fetch');
+
+  // 2. Queued async onChunk does not run after closePlugin()
+  const messageListeners = new Set<(ev: { readonly data?: unknown }) => void>();
+  const delivered: string[] = [];
+  let releaseChunk1!: () => void;
+  const queuedClient = new PluginStreamingWsClient({
+    requestTicket: async () => ({
+      ticket: 'd'.repeat(64),
+      expiresAt: Date.now() + 30_000,
+      protocol: 'atelier.plugin.v1',
+      wsPath: '/api/plugins/community.q/ws',
+    }),
+    resolveWsUrl: (wsPath) => `ws://127.0.0.1:4317${wsPath}`,
+    createSocket: () => {
+      queueMicrotask(() => {
+        for (const fn of messageListeners) {
+          fn({
+            data: JSON.stringify({
+              type: 'ready',
+              pluginId: 'community.q',
+              projectId: 'proj-1',
+              windowBytes: 262144,
+            }),
+          });
+        }
+      });
+      return {
+        readyState: 1,
+        send: (raw: string) => {
+          const parsed = JSON.parse(raw) as { type: string; streamId?: string };
+          if (parsed.type === 'stream.open' && parsed.streamId) {
+            queueMicrotask(() => {
+              for (const fn of messageListeners) {
+                fn({
+                  data: JSON.stringify({
+                    type: 'stream.chunk',
+                    streamId: parsed.streamId,
+                    data: 'c1',
+                    bytes: 2,
+                  }),
+                });
+                fn({
+                  data: JSON.stringify({
+                    type: 'stream.chunk',
+                    streamId: parsed.streamId,
+                    data: 'c2',
+                    bytes: 2,
+                  }),
+                });
+              }
+            });
+          }
+        },
+        close: () => undefined,
+        addEventListener: (type, listener) => {
+          if (type === 'message') {
+            messageListeners.add(listener as (ev: { readonly data?: unknown }) => void);
+          }
+        },
+      };
+    },
+  });
+
+  await queuedClient.openStream<string>('community.q', 'proj-1', 'm', null, {
+    onChunk: async (chunk) => {
+      delivered.push(chunk);
+      if (chunk === 'c1') {
+        await new Promise<void>((resolve) => {
+          releaseChunk1 = resolve;
+        });
+      }
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  queuedClient.closePlugin('community.q');
+  releaseChunk1();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.deepEqual(delivered, ['c1'], 'Queued c2 must not execute after closePlugin()');
+
+  // 3. Stalled ready handshake times out cleanly
+  let stalledClosed = false;
+  const timeoutClient = new PluginStreamingWsClient({
+    readyTimeoutMs: 25,
+    requestTicket: async () => ({
+      ticket: 'c'.repeat(64),
+      expiresAt: Date.now() + 30_000,
+      protocol: 'atelier.plugin.v1',
+      wsPath: '/api/plugins/community.timeout/ws',
+    }),
+    resolveWsUrl: (wsPath) => `ws://127.0.0.1:4317${wsPath}`,
+    createSocket: () => ({
+      readyState: 1,
+      send: () => undefined,
+      close: () => {
+        stalledClosed = true;
+      },
+      addEventListener: () => undefined,
+    }),
+  });
+  await assert.rejects(
+    () =>
+      timeoutClient.openStream('community.timeout', 'proj-1', 'm', null, {
+        onChunk: () => undefined,
+      }),
+    /超时/u,
+  );
+  assert.equal(stalledClosed, true);
+
+  // 4. HostToastStore dismissByPlugin keepErrors filters activeDetail by tone
+  const toastStore = new HostToastStore();
+  toastStore.openDetail({
+    message: 'Info detail',
+    detail: 'details',
+    tone: 'info',
+    sourcePluginId: 'community.toast',
+  });
+  toastStore.dismissByPlugin('community.toast', { keepErrors: true });
+  assert.equal(
+    toastStore.getActiveDetail(),
+    null,
+    'Info detail modal should dismiss under keepErrors',
+  );
+
+  toastStore.openDetail({
+    message: 'Error detail',
+    detail: 'stack',
+    tone: 'error',
+    sourcePluginId: 'community.toast',
+  });
+  toastStore.dismissByPlugin('community.toast', { keepErrors: true });
+  assert.equal(
+    toastStore.getActiveDetail()?.message,
+    'Error detail',
+    'Error detail modal should survive keepErrors',
+  );
 });

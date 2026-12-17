@@ -63,8 +63,11 @@ export class PluginStreamingWsClient {
   ) => Promise<PluginWsTicketResponse>;
   private readonly createSocket: PluginWebSocketFactory;
   private readonly resolveWsUrl: (wsPath: string) => string;
+  private readonly readyTimeoutMs: number;
   private readonly channels = new Map<string, ActiveWsChannel>();
   private readonly connecting = new Map<string, Promise<ActiveWsChannel>>();
+  private readonly pluginEpochs = new Map<string, number>();
+  private globalEpoch = 0;
   private streamSeq = 0;
 
   constructor(options?: {
@@ -74,10 +77,26 @@ export class PluginStreamingWsClient {
     ) => Promise<PluginWsTicketResponse>;
     createSocket?: PluginWebSocketFactory;
     resolveWsUrl?: (wsPath: string) => string;
+    readyTimeoutMs?: number;
   }) {
     this.requestTicket = options?.requestTicket ?? requestPluginWsTicket;
     this.createSocket = options?.createSocket ?? defaultWsFactory;
     this.resolveWsUrl = options?.resolveWsUrl ?? defaultResolveWsUrl;
+    this.readyTimeoutMs = options?.readyTimeoutMs ?? 10_000;
+  }
+
+  private getEpoch(pluginId: string): { global: number; plugin: number } {
+    return {
+      global: this.globalEpoch,
+      plugin: this.pluginEpochs.get(pluginId) ?? 0,
+    };
+  }
+
+  private isEpochStale(pluginId: string, snapshot: { global: number; plugin: number }): boolean {
+    return (
+      this.globalEpoch !== snapshot.global ||
+      (this.pluginEpochs.get(pluginId) ?? 0) !== snapshot.plugin
+    );
   }
 
   private sendFrame(channel: ActiveWsChannel, frame: PluginWsClientFrame): void {
@@ -101,17 +120,29 @@ export class PluginStreamingWsClient {
     const inflight = this.connecting.get(key);
     if (inflight) return inflight;
 
+    const epochSnapshot = this.getEpoch(pluginId);
+
     const connectTask = (async (): Promise<ActiveWsChannel> => {
       const ticket = await this.requestTicket(pluginId, projectId);
+      if (this.isEpochStale(pluginId, epochSnapshot)) {
+        throw new Error('插件已卸载，取消建立流式连接。');
+      }
       const url = this.resolveWsUrl(ticket.wsPath);
       const ws = this.createSocket(url, [
         PLUGIN_WS_SUBPROTOCOL,
         `${PLUGIN_WS_TICKET_PREFIX}${ticket.ticket}`,
       ]);
 
-      let resolveReady!: () => void;
-      let rejectReady!: (error: Error) => void;
+      let resolveReady: () => void = () => {};
+      let rejectReady: (error: Error) => void = () => {};
       let readySettled = false;
+      let readyTimer: ReturnType<typeof setTimeout> | undefined;
+      const clearReadyTimer = () => {
+        if (readyTimer !== undefined) {
+          clearTimeout(readyTimer);
+          readyTimer = undefined;
+        }
+      };
       const readyPromise = new Promise<void>((resolve, reject) => {
         resolveReady = resolve;
         rejectReady = reject;
@@ -129,6 +160,7 @@ export class PluginStreamingWsClient {
       };
 
       const failAllStreams = (code: string, message: string) => {
+        clearReadyTimer();
         if (channel.closed) return;
         channel.closed = true;
         if (this.channels.get(key) === channel) {
@@ -150,6 +182,19 @@ export class PluginStreamingWsClient {
         channel.eventListeners.clear();
       };
 
+      readyTimer = setTimeout(
+        () => {
+          if (readySettled) return;
+          try {
+            ws.close(1008, 'READY_TIMEOUT');
+          } catch {
+            /* Ignore close errors on stalled socket. */
+          }
+          failAllStreams('PLUGIN_WS_TIMEOUT', '插件流式连接握手超时。');
+        },
+        Math.max(10, this.readyTimeoutMs),
+      );
+
       ws.addEventListener('message', (ev) => {
         if (typeof ev.data !== 'string') return;
         let frame: PluginWsServerFrame;
@@ -160,6 +205,7 @@ export class PluginStreamingWsClient {
         }
 
         if (frame.type === 'ready') {
+          clearReadyTimer();
           if (!readySettled) {
             readySettled = true;
             resolveReady();
@@ -239,6 +285,15 @@ export class PluginStreamingWsClient {
       });
 
       await readyPromise;
+      if (this.isEpochStale(pluginId, epochSnapshot)) {
+        channel.closed = true;
+        try {
+          ws.close(1000, 'PLUGIN_UNLOADED');
+        } catch {
+          /* Ignore close errors. */
+        }
+        throw new Error('插件已卸载，关闭刚就绪的流式连接。');
+      }
       this.channels.set(key, channel);
       return channel;
     })();
@@ -303,11 +358,15 @@ export class PluginStreamingWsClient {
   }
 
   closePlugin(pluginId: string): void {
+    this.pluginEpochs.set(pluginId, (this.pluginEpochs.get(pluginId) ?? 0) + 1);
     const prefix = `${pluginId}::`;
     for (const [key, channel] of [...this.channels.entries()]) {
       if (!key.startsWith(prefix)) continue;
       channel.closed = true;
       this.channels.delete(key);
+      for (const stream of channel.streams.values()) {
+        stream.cancelled = true;
+      }
       channel.streams.clear();
       channel.eventListeners.clear();
       try {
@@ -319,8 +378,12 @@ export class PluginStreamingWsClient {
   }
 
   closeAll(): void {
+    this.globalEpoch += 1;
     for (const channel of this.channels.values()) {
       channel.closed = true;
+      for (const stream of channel.streams.values()) {
+        stream.cancelled = true;
+      }
       channel.streams.clear();
       channel.eventListeners.clear();
       try {

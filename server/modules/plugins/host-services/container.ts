@@ -237,11 +237,11 @@ export function createHostServiceContainer(
     hasActivePluginTerminals(pluginId: string, projectId?: string) {
       if (!bindings.terminal) return false;
       return (
-        bindings.terminal.activeCountForPlugin(
-          pluginId,
-          projectId ? { projectId } : undefined,
-        ) > 0
+        bindings.terminal.activeCountForPlugin(pluginId, projectId ? { projectId } : undefined) > 0
       );
+    },
+    async closePluginTerminalDirect(pluginId: string, projectId: string, terminalId: string) {
+      await bindings.terminal?.close(pluginId, projectId, terminalId);
     },
     disposePluginResources(pluginId: string, projectId?: string) {
       const scope = projectId ? { projectId } : undefined;

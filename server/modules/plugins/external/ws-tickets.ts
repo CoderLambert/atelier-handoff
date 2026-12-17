@@ -152,7 +152,11 @@ export function createPluginWsTicketManager(options: {
       tickets.delete(token);
 
       if (!TICKET_64_HEX.test(token) || !stored) {
-        throw new AppError('PLUGIN_WS_TICKET_INVALID', '插件 WebSocket 单次票据无效或已消费。', 403);
+        throw new AppError(
+          'PLUGIN_WS_TICKET_INVALID',
+          '插件 WebSocket 单次票据无效或已消费。',
+          403,
+        );
       }
       if (stored.expiresAt <= now()) {
         throw new AppError('PLUGIN_WS_TICKET_EXPIRED', '插件 WebSocket 单次票据已过期。', 403);
@@ -166,7 +170,11 @@ export function createPluginWsTicketManager(options: {
         stored.projectId,
       );
       if (approvedDigest !== stored.approvedDigest) {
-        throw new AppError('PLUGIN_TRUST_REQUIRED', '插件版本摘要已变更，请重新获取连接票据。', 403);
+        throw new AppError(
+          'PLUGIN_TRUST_REQUIRED',
+          '插件版本摘要已变更，请重新获取连接票据。',
+          403,
+        );
       }
 
       return {
