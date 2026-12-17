@@ -1,13 +1,14 @@
 /**
  * @file 将运行时浏览器操作转发给桌面进程并管理请求生命周期。
  * @implementation 按请求标识关联 IPC 响应，在桌面操作时限外预留恢复时间，并处理取消、超时和断连。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2026-12-17T14:20:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
 import {
   desktopBrowserCallSchema,
   desktopBrowserCancelSchema,
+  desktopBrowserDisposeSchema,
   desktopBrowserIpcGraceMs,
   desktopBrowserProtocolVersion,
   desktopBrowserResultIdentitySchema,
@@ -29,6 +30,25 @@ export function desktopBrowserEnabled(): boolean {
     typeof process.send === 'function' &&
     process.connected
   );
+}
+
+export function disposeDesktopBrowser(scope?: {
+  projectId?: string;
+  excludeProjectIds?: string[];
+}): boolean {
+  if (!desktopBrowserEnabled() || !process.send) return false;
+  const message = desktopBrowserDisposeSchema.parse({
+    type: 'desktop-browser-dispose',
+    protocolVersion: desktopBrowserProtocolVersion,
+    ...(scope?.projectId ? { projectId: scope.projectId } : {}),
+    ...(scope?.excludeProjectIds?.length ? { excludeProjectIds: scope.excludeProjectIds } : {}),
+  });
+  try {
+    process.send(message, () => {});
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 if (desktopBrowserEnabled()) {

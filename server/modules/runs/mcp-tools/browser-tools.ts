@@ -1,9 +1,10 @@
 /**
  * @file 注册桌面原生浏览器的运行工具。
  * @implementation 以固定浏览器修订和取消信号复核控制权，按运行模式审批交互，通过宿主能力保存 PNG 截图。
- * @updated 2026-11-30T14:35:00+08:00
+ * @updated 2026-12-17T14:20:00+08:00
  */
 import type { z } from 'zod';
+import { AppError } from '#shared/errors.js';
 import { desktopBrowserArgs, type DesktopBrowserToolName } from '#shared/desktop/browser.js';
 import { callDesktopBrowser } from '#server/infra/desktop/browser.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
@@ -15,7 +16,14 @@ export function registerBrowserTools(
 ) {
   const { browserAccess, run, allowed, toolSignal, projectId, verifyCurrent, approve } = host;
   const browserRevision = run.browserRevision;
-  if (projectId && browserAccess && browserRevision && allowed('browser') && !run.retryOf) {
+  if (
+    projectId &&
+    browserAccess &&
+    browserRevision &&
+    allowed('browser') &&
+    !run.retryOf &&
+    (!host.isPluginEnabled || host.isPluginEnabled('atelier.browser', projectId))
+  ) {
     const registerBrowser = <S extends z.ZodRawShape>(
       name: DesktopBrowserToolName,
       description: string,
@@ -32,6 +40,9 @@ export function registerBrowserTools(
           const recheck = () => {
             verifyCurrent();
             operationSignal.throwIfAborted();
+            if (host.isPluginEnabled && !host.isPluginEnabled('atelier.browser', projectId)) {
+              throw new AppError('PLUGIN_DISABLED', '内置浏览器插件已停用。', 403);
+            }
             browserAccess.verify(projectId, browserRevision);
           };
           recheck();

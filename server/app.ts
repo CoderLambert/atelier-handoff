@@ -1,7 +1,7 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
  * @implementation 装配运行时用例及存储，协调请求、连接和关停。开发重启前检查写请求、活动终端和运行，并预留关停状态。
- * @updated 2026-12-17T14:00:00+08:00
+ * @updated 2026-12-17T14:20:00+08:00
  */
 import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { type Run } from '../shared/types.js';
 import { AgentRunner } from './infra/agent/agent.js';
 import { AgentProfiles } from './infra/agent/profiles.js';
 import { FileRecords } from './infra/attachments/artifacts.js';
-import { desktopBrowserEnabled } from './infra/desktop/browser.js';
+import { desktopBrowserEnabled, disposeDesktopBrowser } from './infra/desktop/browser.js';
 import { DesktopBrowserAccess } from './infra/desktop/browser-access.js';
 import { McpSessions } from './infra/skills/extension-mcp.js';
 import { ProjectExtensions } from './infra/skills/extensions.js';
@@ -93,6 +93,18 @@ export async function createApp(options: CreateAppOptions) {
     store,
     () => desktopPaired && desktopBrowserEnabled(),
   );
+  pluginLifecycle.registerHooks('atelier.browser', {
+    onDisabled: ({ projectId, nextPreferences, shouldAffectProject }) => {
+      if (projectId) {
+        disposeDesktopBrowser({ projectId });
+        return;
+      }
+      const excludeProjectIds = Object.keys(nextPreferences.byProject).filter(
+        (pid) => !shouldAffectProject(pid),
+      );
+      disposeDesktopBrowser({ excludeProjectIds });
+    },
+  });
   const extensions = new ProjectExtensions(store, desktopPaired);
   extensions.assignLegacyProviders();
   const agents = new AgentProfiles(store, extensions);

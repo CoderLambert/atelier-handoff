@@ -1,7 +1,7 @@
 /**
  * @file 管理项目浏览器的原生标签、控制权、视图布局与下载接入。
  * @implementation 协调原生网页视图、人工接管和工具操作。接管、交接或工具操作期间暂缓开发重启。
- * @updated 2026-12-08T12:00:00+00:00
+ * @updated 2026-12-17T14:20:00+08:00
  */
 import {
   BrowserWindow,
@@ -631,6 +631,55 @@ export function createBrowserController(host: BrowserHost) {
     });
   }
 
+  function disposeByScope(scope?: { projectId?: string; excludeProjectIds?: string[] }): number {
+    const excluded = scope?.excludeProjectIds ? new Set(scope.excludeProjectIds) : undefined;
+    const matches = (projectId: string): boolean => {
+      if (scope?.projectId) return projectId === scope.projectId;
+      if (excluded && excluded.size > 0) return !excluded.has(projectId);
+      return true;
+    };
+
+    downloads.disposeByScope(matches);
+    if (publishedLayout && matches(publishedLayout.projectId)) {
+      publishedLayout = undefined;
+    }
+
+    const affectedProjects = new Set<string>();
+    const matchingTabs = [...tabs.values()].filter((tab) => matches(tab.projectId));
+    for (const tab of matchingTabs) {
+      affectedProjects.add(tab.projectId);
+      removeTab(tab, new Error('内置浏览器插件已停用。'));
+    }
+    for (const projectId of [...selected.keys()]) {
+      if (matches(projectId)) {
+        selected.delete(projectId);
+        affectedProjects.add(projectId);
+      }
+    }
+    for (const projectId of [...agentTarget.keys()]) {
+      if (matches(projectId)) {
+        agentTarget.delete(projectId);
+        affectedProjects.add(projectId);
+      }
+    }
+    for (const projectId of [...human.values()]) {
+      if (matches(projectId)) {
+        human.delete(projectId);
+        affectedProjects.add(projectId);
+      }
+    }
+    for (const projectId of [...transferring.values()]) {
+      if (matches(projectId)) {
+        transferring.delete(projectId);
+        affectedProjects.add(projectId);
+      }
+    }
+    for (const projectId of affectedProjects) {
+      state(projectId);
+    }
+    return matchingTabs.length;
+  }
+
   function reset(): void {
     downloads.reset();
     publishedLayout = undefined;
@@ -645,6 +694,7 @@ export function createBrowserController(host: BrowserHost) {
   return {
     bindIpc,
     runTool,
+    disposeByScope,
     reset,
     cancel,
     blocksDevelopmentRestart: () =>

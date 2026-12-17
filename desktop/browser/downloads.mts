@@ -1,7 +1,7 @@
 /**
  * @file 管理项目浏览器下载、文件命名、预览读取和系统打开。
  * @implementation 跟踪下载进度并分配保存路径，按项目核对已完成的文件，限制预览格式与大小，再处理读取、打开和定位请求。
- * @updated 2026-11-20T20:17:41+08:00
+ * @updated 2026-12-17T14:20:00+08:00
  */
 import { app, shell, type DownloadItem, type Session, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
@@ -285,6 +285,15 @@ export function createBrowserDownloads(
       mkdirSync(directory(), { recursive: true });
       const error = await shell.openPath(directory());
       if (error) throw new Error('无法打开系统下载目录。');
+    },
+    disposeByScope(shouldAffectProject: (projectId: string) => boolean) {
+      const matching = [...transfers.values()].filter((transfer) =>
+        shouldAffectProject(transfer.projectId),
+      );
+      for (const transfer of matching) {
+        transfers.delete(transfer.entry.id);
+        transfer.item?.cancel();
+      }
     },
     reset() {
       const active = [...transfers.values()];

@@ -1,7 +1,7 @@
 /**
  * @file 定义桌面浏览器共享协议、操作时限和下载预览约束。
  * @implementation 校验桥接消息、工具参数和结果，统一维护分操作时限、IPC 宽限时间、错误码及下载预览格式与字节上限。
- * @updated 2026-11-20T22:16:28+08:00
+ * @updated 2026-12-17T14:20:00+08:00
  */
 import { z } from 'zod';
 
@@ -413,6 +413,13 @@ export const desktopBrowserCancelSchema = z.strictObject({
   id: desktopBrowserRequestIdSchema,
 });
 
+export const desktopBrowserDisposeSchema = z.strictObject({
+  type: z.literal('desktop-browser-dispose'),
+  protocolVersion: z.literal(desktopBrowserProtocolVersion),
+  projectId: desktopBrowserProjectIdSchema.optional(),
+  excludeProjectIds: z.array(desktopBrowserProjectIdSchema).max(512).optional(),
+});
+
 const resultHeader = {
   type: z.literal('desktop-browser-result'),
   protocolVersion: z.literal(desktopBrowserProtocolVersion),
@@ -450,6 +457,7 @@ export type DesktopBrowserCommand = z.infer<typeof desktopBrowserCommandSchema>;
 export type DesktopBrowserAction = DesktopBrowserCommand['action'];
 export type DesktopBrowserState = z.infer<typeof desktopBrowserStateSchema>;
 export type DesktopBrowserCall = z.infer<typeof desktopBrowserCallSchema>;
+export type DesktopBrowserDispose = z.infer<typeof desktopBrowserDisposeSchema>;
 export type DesktopBrowserResult = z.infer<typeof desktopBrowserResultSchema>;
 
 export interface DesktopBrowserBridge {
