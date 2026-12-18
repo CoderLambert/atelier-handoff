@@ -97,6 +97,10 @@ export function createPluginRoutes(options: {
         const input = externalPluginCheckUpdateRequestSchema.parse(await body(req));
         return json(res, await installer.checkUpdate(input.pluginId));
       }
+      if (parts.length === 4 && parts[3] === 'update-all-local' && method === 'POST') {
+        assertNotShuttingDown();
+        return json(res, await installer.updateAllLocal());
+      }
       if (parts.length === 4 && method === 'DELETE') {
         assertNotShuttingDown();
         const pluginId = parts[3] ?? '';

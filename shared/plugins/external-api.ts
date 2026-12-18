@@ -163,3 +163,52 @@ export interface ExternalPluginScanLocalResponse {
   plugins: ScannedLocalPlugin[];
   skippedInvalid: number;
 }
+
+export const externalPluginLocalUpdateStatuses = [
+  'updated',
+  'up-to-date',
+  'needs-confirmation',
+  'failed',
+] as const;
+
+export type ExternalPluginLocalUpdateStatus = (typeof externalPluginLocalUpdateStatuses)[number];
+
+export const externalPluginLocalUpdateItemSchema = z.looseObject({
+  pluginId: z.string(),
+  name: z.string(),
+  status: z.enum(externalPluginLocalUpdateStatuses),
+  previousVersion: z.string(),
+  version: z.string().optional(),
+  reason: z.string().optional(),
+  addedPermissions: z.array(z.enum(externalPluginPermissions)).optional(),
+  trustEscalation: z.boolean().optional(),
+});
+
+export interface ExternalPluginLocalUpdateItem {
+  pluginId: string;
+  name: string;
+  status: ExternalPluginLocalUpdateStatus;
+  previousVersion: string;
+  version?: string;
+  reason?: string;
+  addedPermissions?: ExternalPluginPermission[];
+  trustEscalation?: boolean;
+}
+
+export const externalPluginUpdateAllLocalResponseSchema = z.looseObject({
+  total: z.number().int().nonnegative(),
+  updatedCount: z.number().int().nonnegative(),
+  upToDateCount: z.number().int().nonnegative(),
+  needsConfirmationCount: z.number().int().nonnegative(),
+  failedCount: z.number().int().nonnegative(),
+  results: z.array(externalPluginLocalUpdateItemSchema),
+});
+
+export interface ExternalPluginUpdateAllLocalResponse {
+  total: number;
+  updatedCount: number;
+  upToDateCount: number;
+  needsConfirmationCount: number;
+  failedCount: number;
+  results: ExternalPluginLocalUpdateItem[];
+}

@@ -16,7 +16,9 @@ import type {
   ExternalPluginPreviewResponse,
   ExternalPluginScanLocalResponse,
   ExternalPluginSource,
+  ExternalPluginLocalUpdateItem,
   ExternalPluginUninstallResponse,
+  ExternalPluginUpdateAllLocalResponse,
 } from '#shared/plugins/index.js';
 import type {
   InstalledExternalPluginRecord,
@@ -44,6 +46,7 @@ export interface ExternalPluginInstallerService {
     options?: { clearData?: boolean },
   ): Promise<ExternalPluginUninstallResponse>;
   scanLocal(rootPath: string): Promise<ExternalPluginScanLocalResponse>;
+  updateAllLocal(signal?: AbortSignal): Promise<ExternalPluginUpdateAllLocalResponse>;
   authorizeLocalPath(realPath: string): void;
 }
 
@@ -86,7 +89,10 @@ export function createExternalPluginInstallerService(
     isEnvEnabled: options.localAuth?.isEnvEnabled,
     isPathAuthorized: (realRoot) =>
       authorizedLocalPaths.has(realRoot) ||
-      (options.localAuth?.isPathAuthorized?.(realRoot) ?? false),
+      (options.localAuth?.isPathAuthorized?.(realRoot) ?? false) ||
+      repo
+        .listInstalled()
+        .some((item) => item.source.kind === 'local' && pathsEqual(item.source.path, realRoot)),
   };
 
   function buildPreviewResponse(input: {
@@ -404,12 +410,121 @@ export function createExternalPluginInstallerService(
     };
   }
 
+
+  async function updateAllLocal(
+    signal?: AbortSignal,
+  ): Promise<ExternalPluginUpdateAllLocalResponse> {
+    const localPlugins = repo
+      .listInstalled()
+      .filter((item) => item.source.kind === 'local');
+
+    const results: ExternalPluginLocalUpdateItem[] = [];
+    let updatedCount = 0;
+    let upToDateCount = 0;
+    let needsConfirmationCount = 0;
+    let failedCount = 0;
+
+    for (const item of localPlugins) {
+      const previousVersion = item.manifest.version;
+      const name = item.manifest.name;
+      if (item.source.kind !== 'local') continue;
+
+      try {
+        const checked = await checkUpdate(item.id, signal);
+        if (!checked.hasUpdate || !checked.preview) {
+          upToDateCount += 1;
+          results.push({
+            pluginId: item.id,
+            name,
+            status: 'up-to-date',
+            previousVersion,
+            version: previousVersion,
+          });
+          continue;
+        }
+
+        const nextPreview = checked.preview;
+        if (checked.addedPermissions.length > 0 || nextPreview.trustEscalation) {
+          needsConfirmationCount += 1;
+          results.push({
+            pluginId: item.id,
+            name,
+            status: 'needs-confirmation',
+            previousVersion,
+            version: nextPreview.manifest.version,
+            addedPermissions: checked.addedPermissions,
+            trustEscalation: nextPreview.trustEscalation,
+            reason: nextPreview.trustEscalation
+              ? '插件提权为受信宿主扩展，需手动预览并确认。'
+              : `插件新增权限（${checked.addedPermissions.join(', ')}），需手动预览并确认。`,
+          });
+          continue;
+        }
+
+        if (
+          nextPreview.trustLevel === 'trusted-host' &&
+          !lifecycle.readPreferences().allowTrustedHostPlugins
+        ) {
+          needsConfirmationCount += 1;
+          results.push({
+            pluginId: item.id,
+            name,
+            status: 'needs-confirmation',
+            previousVersion,
+            version: nextPreview.manifest.version,
+            reason: '未开启「允许受信宿主扩展」总开关，已跳过更新。',
+          });
+          continue;
+        }
+
+        const installedRes = await install(
+          {
+            source: `local:${item.source.path}`,
+            expectedDigest: nextPreview.packageDigest,
+            grantedPermissions: [...nextPreview.manifest.permissions],
+            confirmPermissions: true,
+            devReload: true,
+          },
+          signal,
+        );
+
+        updatedCount += 1;
+        results.push({
+          pluginId: item.id,
+          name: installedRes.installed.manifest.name,
+          status: 'updated',
+          previousVersion,
+          version: installedRes.installed.manifest.version,
+        });
+      } catch (error) {
+        failedCount += 1;
+        results.push({
+          pluginId: item.id,
+          name,
+          status: 'failed',
+          previousVersion,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    return {
+      total: localPlugins.length,
+      updatedCount,
+      upToDateCount,
+      needsConfirmationCount,
+      failedCount,
+      results,
+    };
+  }
+
   return {
     preview,
     install,
     checkUpdate,
     uninstall,
     scanLocal,
+    updateAllLocal,
     authorizeLocalPath(realPath: string) {
       authorizedLocalPaths.add(realPath);
     },

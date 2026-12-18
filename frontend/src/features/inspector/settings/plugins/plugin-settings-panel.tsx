@@ -4,8 +4,11 @@
  * @updated 2026-12-17T21:50:00+08:00
  */
 import { useMemo, useState } from 'react';
-import { Download, Plus, Puzzle, ShieldAlert, Sparkles } from 'lucide-react';
-import type { ExternalPluginPreviewResponse } from '@shared/plugins';
+import { Download, Plus, Puzzle, RefreshCw, ShieldAlert, Sparkles, X } from 'lucide-react';
+import type {
+  ExternalPluginPreviewResponse,
+  ExternalPluginUpdateAllLocalResponse,
+} from '@shared/plugins';
 import { ApiError } from '@/api/client';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -31,6 +34,7 @@ import {
   useWorkbenchPlugins,
   type ResolvedWorkbenchPlugin,
 } from '@/app/plugins';
+import { useUpdateAllLocalPlugins } from '@/use-query/plugins/use-update-all-local-plugins';
 import { useUpdatePluginTrustPolicy } from '@/use-query/plugins/use-update-plugin-trust-policy';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
@@ -72,6 +76,7 @@ export function PluginSettingsPanel() {
   const bootstrap = useBootstrap();
   const schedules = useSchedules();
   const trustPolicyMutation = useUpdatePluginTrustPolicy();
+  const updateAllLocalMutation = useUpdateAllLocalPlugins();
   const projects = bootstrap.data?.projects ?? [];
 
   const [selectedScope, setSelectedScope] = useState<'global' | string>('global');
@@ -93,8 +98,14 @@ export function PluginSettingsPanel() {
   const [installDialogSource, setInstallDialogSource] = useState('');
   const [installDialogPreview, setInstallDialogPreview] = useState<ExternalPluginPreviewResponse>();
   const [installDialogAutoPreview, setInstallDialogAutoPreview] = useState(false);
+  const [batchUpdateResult, setBatchUpdateResult] =
+    useState<ExternalPluginUpdateAllLocalResponse>();
   const installedById = useMemo(
     () => new Map(installed.map((entry) => [entry.id, entry])),
+    [installed],
+  );
+  const localInstalledCount = useMemo(
+    () => installed.filter((entry) => entry.source.kind === 'local').length,
     [installed],
   );
 
@@ -124,6 +135,17 @@ export function PluginSettingsPanel() {
     }
     return grouped;
   }, [plugins]);
+
+  async function handleUpdateAllLocal() {
+    setErrorText(undefined);
+    setBatchUpdateResult(undefined);
+    try {
+      const result = await updateAllLocalMutation.mutateAsync();
+      setBatchUpdateResult(result);
+    } catch (error) {
+      setErrorText(translateError(error, t('error.toggleFailed')));
+    }
+  }
 
   async function handleTrustPolicyChange(nextAllowed: boolean) {
     setErrorText(undefined);
@@ -439,26 +461,110 @@ export function PluginSettingsPanel() {
       )}
 
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
             {t('group.external')}
           </h3>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 text-xs"
-            onClick={() => {
-              setInstallDialogSource('');
-              setInstallDialogPreview(undefined);
-              setInstallDialogAutoPreview(false);
-              setInstallDialogOpen(true);
-            }}
-          >
-            <Plus size={13} className="mr-1" aria-hidden="true" />
-            {t('external.installButton')}
-          </Button>
+          <div className="flex items-center gap-1.5">
+            {localInstalledCount > 0 ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-update-all-local-plugins="true"
+                className="h-7 text-xs"
+                disabled={updateAllLocalMutation.isPending}
+                onClick={() => void handleUpdateAllLocal()}
+              >
+                <RefreshCw
+                  size={13}
+                  className={updateAllLocalMutation.isPending ? 'mr-1 animate-spin' : 'mr-1'}
+                  aria-hidden="true"
+                />
+                {updateAllLocalMutation.isPending
+                  ? t('external.updatingAllLocal')
+                  : `${t('external.updateAllLocalButton')} (${localInstalledCount})`}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => {
+                setInstallDialogSource('');
+                setInstallDialogPreview(undefined);
+                setInstallDialogAutoPreview(false);
+                setInstallDialogOpen(true);
+              }}
+            >
+              <Plus size={13} className="mr-1" aria-hidden="true" />
+              {t('external.installButton')}
+            </Button>
+          </div>
         </div>
+        {batchUpdateResult ? (
+          <div
+            data-local-batch-update-result="true"
+            className="border-border bg-muted/40 space-y-1.5 rounded-xl border px-3.5 py-2.5 text-xs"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-0.5">
+                <p className="font-medium">
+                  {batchUpdateResult.updatedCount === 0 &&
+                  batchUpdateResult.needsConfirmationCount === 0 &&
+                  batchUpdateResult.failedCount === 0
+                    ? t('external.updateAllLocalAllUpToDate', {
+                        count: batchUpdateResult.total,
+                      })
+                    : t('external.updateAllLocalSummary', {
+                        updated: batchUpdateResult.updatedCount,
+                        upToDate: batchUpdateResult.upToDateCount,
+                      })}
+                </p>
+                {batchUpdateResult.needsConfirmationCount > 0 ? (
+                  <p className="text-amber-700 dark:text-amber-400">
+                    {t('external.updateAllLocalNeedsConfirm', {
+                      count: batchUpdateResult.needsConfirmationCount,
+                    })}
+                  </p>
+                ) : null}
+                {batchUpdateResult.failedCount > 0 ? (
+                  <p className="text-destructive">
+                    {t('external.updateAllLocalFailed', {
+                      count: batchUpdateResult.failedCount,
+                    })}
+                  </p>
+                ) : null}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={wb('close')}
+                onClick={() => setBatchUpdateResult(undefined)}
+              >
+                <X size={13} aria-hidden="true" />
+              </Button>
+            </div>
+            {batchUpdateResult.results.some(
+              (item) => item.status === 'needs-confirmation' || item.status === 'failed',
+            ) ? (
+              <ul className="text-muted-foreground list-disc space-y-0.5 pl-4">
+                {batchUpdateResult.results
+                  .filter(
+                    (item) => item.status === 'needs-confirmation' || item.status === 'failed',
+                  )
+                  .map((item) => (
+                    <li key={item.pluginId}>
+                      <span className="text-foreground font-medium">{item.name}</span>
+                      {item.reason ? `：${item.reason}` : ''}
+                    </li>
+                  ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
         {buckets.external.length > 0 ? (
           <div className="space-y-2">{buckets.external.map(renderPluginRow)}</div>
         ) : (

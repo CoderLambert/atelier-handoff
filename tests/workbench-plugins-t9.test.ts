@@ -512,3 +512,151 @@ test('T9 regression: local: disables existence oracle, rejects invalid storage p
     await rm(fakePluginDir, { recursive: true, force: true });
   }
 });
+
+test('T9: updateAllLocal batch-updates modified local plugins across restarts while gating new permissions', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-t9-batch-store-'));
+  const store = new Store(dir);
+  const lifecycle = createPluginLifecycleService({
+    repo: store.plugins,
+    transaction: (work) => store.transaction(work),
+    emitEvent: () => undefined,
+  });
+  const localRoot = await mkdtemp(join(tmpdir(), 'atelier-local-batch-'));
+  const alphaDir = join(localRoot, 'alpha');
+  const betaDir = join(localRoot, 'beta');
+  const gammaDir = join(localRoot, 'gamma');
+
+  try {
+    const writeLocalPlugin = async (
+      pluginDir: string,
+      manifest: Record<string, unknown>,
+      html: string,
+    ) => {
+      await mkdir(join(pluginDir, 'ui'), { recursive: true });
+      await writeFile(join(pluginDir, 'ui', 'index.html'), html);
+      await writeFile(join(pluginDir, 'atelier-plugin.json'), JSON.stringify(manifest));
+    };
+
+    await writeLocalPlugin(
+      alphaDir,
+      {
+        id: 'community.local-alpha',
+        name: 'Local Alpha',
+        description: 'Alpha plugin',
+        version: '1.0.0',
+        apiVersion: 1,
+        permissions: ['storage'],
+        uiEntry: 'ui/index.html',
+      },
+      '<h1>Alpha v1</h1>',
+    );
+    await writeLocalPlugin(
+      betaDir,
+      {
+        id: 'community.local-beta',
+        name: 'Local Beta',
+        description: 'Beta plugin',
+        version: '1.0.0',
+        apiVersion: 1,
+        permissions: ['storage'],
+        uiEntry: 'ui/index.html',
+      },
+      '<h1>Beta v1</h1>',
+    );
+    await writeLocalPlugin(
+      gammaDir,
+      {
+        id: 'community.local-gamma',
+        name: 'Local Gamma',
+        description: 'Gamma plugin',
+        version: '1.0.0',
+        apiVersion: 1,
+        permissions: ['storage'],
+        uiEntry: 'ui/index.html',
+      },
+      '<h1>Gamma v1</h1>',
+    );
+
+    const installer = createExternalPluginInstallerService({
+      dataDir: dir,
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => undefined,
+      localAuth: { isEnvEnabled: () => false },
+    });
+
+    const scanned = await installer.scanLocal(localRoot);
+    assert.equal(scanned.plugins.length, 3);
+
+    for (const scannedPlugin of scanned.plugins) {
+      const preview = await installer.preview(scannedPlugin.source);
+      await installer.install({
+        source: scannedPlugin.source,
+        expectedDigest: preview.packageDigest,
+        grantedPermissions: [...preview.manifest.permissions],
+        confirmPermissions: true,
+      });
+    }
+
+    // Modify alpha (safe content + version update), beta (adds network permission), leave gamma untouched.
+    await writeLocalPlugin(
+      alphaDir,
+      {
+        id: 'community.local-alpha',
+        name: 'Local Alpha',
+        description: 'Alpha plugin',
+        version: '2.0.0',
+        apiVersion: 1,
+        permissions: ['storage'],
+        uiEntry: 'ui/index.html',
+      },
+      '<h1>Alpha v2</h1>',
+    );
+    await writeLocalPlugin(
+      betaDir,
+      {
+        id: 'community.local-beta',
+        name: 'Local Beta',
+        description: 'Beta plugin',
+        version: '2.0.0',
+        apiVersion: 1,
+        permissions: ['storage', 'network'],
+        uiEntry: 'ui/index.html',
+      },
+      '<h1>Beta v2</h1>',
+    );
+
+    // Simulate server restart: brand new installer instance with empty in-memory authorizedLocalPaths.
+    const restartedInstaller = createExternalPluginInstallerService({
+      dataDir: dir,
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => undefined,
+      localAuth: { isEnvEnabled: () => false },
+    });
+
+    const summary = await restartedInstaller.updateAllLocal();
+    assert.equal(summary.total, 3);
+    assert.equal(summary.updatedCount, 1);
+    assert.equal(summary.upToDateCount, 1);
+    assert.equal(summary.needsConfirmationCount, 1);
+    assert.equal(summary.failedCount, 0);
+
+    const byId = new Map(summary.results.map((item) => [item.pluginId, item]));
+    assert.equal(byId.get('community.local-alpha')?.status, 'updated');
+    assert.equal(byId.get('community.local-alpha')?.version, '2.0.0');
+    assert.equal(byId.get('community.local-gamma')?.status, 'up-to-date');
+    assert.equal(byId.get('community.local-beta')?.status, 'needs-confirmation');
+    assert.deepEqual(byId.get('community.local-beta')?.addedPermissions, ['network']);
+
+    // Verify DB state matches: alpha upgraded to 2.0.0, beta remained at 1.0.0.
+    assert.equal(store.plugins.getInstalledRecord('community.local-alpha')?.manifest.version, '2.0.0');
+    assert.equal(store.plugins.getInstalledRecord('community.local-beta')?.manifest.version, '1.0.0');
+  } finally {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+    await rm(localRoot, { recursive: true, force: true });
+  }
+});

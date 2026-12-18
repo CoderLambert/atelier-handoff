@@ -219,6 +219,24 @@ export const plugins = {
   'external.checkingUpdate': ['检查中…', 'Checking…'],
   'external.upToDate': ['已是最新版本', 'Up to date'],
   'external.updateAvailable': ['发现新版本 v{{version}}', 'Update available: v{{version}}'],
+  'external.updateAllLocalButton': ['更新全部本地插件', 'Update all local'],
+  'external.updatingAllLocal': ['正在更新本地插件…', 'Updating local plugins…'],
+  'external.updateAllLocalAllUpToDate': [
+    '全部 {{count}} 个本地插件均已是最新版本。',
+    'All {{count}} local plugin(s) are already up to date.',
+  ],
+  'external.updateAllLocalSummary': [
+    '本地批量更新完成：已更新 {{updated}} 个，{{upToDate}} 个已是最新。',
+    'Local batch update finished: {{updated}} updated, {{upToDate}} already up to date.',
+  ],
+  'external.updateAllLocalNeedsConfirm': [
+    '{{count}} 个插件涉及新增权限或提权，需手动点击「检查更新」确认。',
+    '{{count}} plugin(s) require manual review due to new permissions or trust escalation.',
+  ],
+  'external.updateAllLocalFailed': [
+    '{{count}} 个本地插件更新失败。',
+    '{{count}} local plugin(s) failed to update.',
+  ],
   'external.uninstallButton': ['卸载', 'Uninstall'],
   'external.uninstallTitle': ['卸载外部插件「{{name}}」？', 'Uninstall “{{name}}”?'],
   'external.uninstallDescription': [
