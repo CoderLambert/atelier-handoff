@@ -44,7 +44,7 @@ export interface TerminalClientSnapshot {
   inputUnconfirmed: boolean;
   errorCode?: string;
 }
-interface TerminalClientCallbacks {
+export interface TerminalClientCallbacks {
   receive(record: TerminalRecord): void;
   closed?(record: TerminalRecord): void;
   refreshRuntime(): unknown;
@@ -562,6 +562,46 @@ export class TerminalClientSession {
       this.fail('TERMINAL_CONNECTION_LOST', this.epoch);
       return false;
     }
+  }
+  isWritable(): boolean {
+    return this.writable && this.snapshot.phase === 'connected' && Boolean(this.attachmentId);
+  }
+  writeInput(data: string): boolean {
+    if (!data || !this.isWritable()) return false;
+    this.sendInput(data);
+    return true;
+  }
+  waitUntilWritable(
+    signal?: AbortSignal,
+    timeoutMs = 15_000,
+  ): Promise<'writable' | 'aborted' | 'timeout' | 'failed'> {
+    if (this.isWritable()) return Promise.resolve('writable');
+    if (signal?.aborted) return Promise.resolve('aborted');
+    const isTerminalDead = () =>
+      ['failed', 'disposed', 'replaced'].includes(this.snapshot.phase) ||
+      ['exited', 'closed', 'closing', 'failed', 'cleanup-failed'].includes(
+        this.snapshot.record.state,
+      );
+    if (isTerminalDead()) return Promise.resolve('failed');
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (result: 'writable' | 'aborted' | 'timeout' | 'failed') => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        unsubscribe();
+        signal?.removeEventListener('abort', onAbort);
+        resolve(result);
+      };
+      const onAbort = () => done('aborted');
+      const timer = setTimeout(() => done('timeout'), timeoutMs);
+      const unsubscribe = this.subscribe(() => {
+        if (this.isWritable()) done('writable');
+        else if (isTerminalDead()) done('failed');
+      });
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
   }
   private sendInput(data: string): void {
     if (!data || !this.writable || this.snapshot.phase !== 'connected' || !this.attachmentId)

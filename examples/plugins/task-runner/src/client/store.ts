@@ -233,12 +233,49 @@ export function createTaskStore(sdk: AtelierHostSDK): TaskStoreController {
     }
   }
 
-  async function runTask(spec: { name?: string; command: string }): Promise<void> {
+  async function runTask(spec: {
+    name?: string;
+    command: string;
+    mode?: 'workbench-terminal' | 'background';
+  }): Promise<void> {
     const cleanCmd = String(spec.command || '').trim();
     if (!cleanCmd) return;
     const cleanName = String(spec.name || cleanCmd).trim();
     state.error = '';
     emitStore();
+
+    const preferTerminal = spec.mode !== 'background';
+    if (preferTerminal && sdk.workbench?.terminal.isAvailable()) {
+      const result = await sdk.workbench.terminal.runInTab({
+        command: cleanCmd,
+        title: cleanName.slice(0, 128),
+        reuseByTitle: true,
+        clearBeforeRun: true,
+        focus: true,
+      });
+      if (result.ok) {
+        sdk.ui.toast({
+          message: result.data.reused
+            ? `Reused Terminal tab "${cleanName}"`
+            : `Running "${cleanName}" in built-in Terminal`,
+          tone: 'info',
+          durationMs: 1800,
+        });
+        return;
+      }
+      if (result.reason === 'limit-reached') {
+        sdk.ui.toast({
+          message: 'Terminal tab limit reached; close a tab or run in background.',
+          tone: 'warning',
+          durationMs: 2600,
+        });
+        return;
+      }
+      if (result.reason === 'aborted') {
+        return;
+      }
+      // Gracefully fall back to background runner on module-disabled/unavailable/no-active-session.
+    }
 
     try {
       const started = await sdk.worker.call<TaskRun>('tasks.run', {

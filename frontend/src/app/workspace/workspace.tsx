@@ -38,6 +38,7 @@ import { WorkspaceRightPanel } from '../panels/workspace-right-panel';
 import { panels } from '../panels/registry';
 import { useWorkspacePanel } from '../panels/use-workspace-panel';
 import { WorkspacePluginChrome, useTrustedHostPluginSync, useWorkbenchPlugins } from '../plugins';
+import { useWorkbenchPluginBridge } from './use-workbench-plugin-bridge';
 import { Sidebar } from '../sidebar/sidebar';
 import { actions, useAppDispatch, useWorkspace } from '../store';
 import { useSessionManagement } from '../session/use-management';
@@ -469,6 +470,12 @@ export default function Workspace() {
     },
     [gitBoard, openBrowser, panel, project, ready.data?.projects, workbenchPlugins.installed],
   );
+
+  useWorkbenchPluginBridge({
+    sessionId, activeProjectId, snapshotSession: snapshot?.session, nativeExecution, gitBusy,
+    plugins: workbenchPlugins.plugins,
+    openPanel: (id, opts) => panel.openPanel(id, { ...opts, fallbackProject: project, projects: ready.data?.projects }),
+  });
 
   return (
     <WorkspaceAreaShell

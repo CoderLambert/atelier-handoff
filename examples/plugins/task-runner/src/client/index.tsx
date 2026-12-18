@@ -237,9 +237,33 @@ export function activate(sdk: AtelierHostSDK): () => void {
     );
   }
 
+  function TerminalTasksSidebarSlot({ projectId }: PluginSlotRenderProps): React.ReactElement {
+    const store = useTaskStore(projectId);
+    return (
+      <div className="tr-scope flex min-h-0 flex-col">
+        <TaskListPane
+          projectId={projectId}
+          store={store}
+          actions={actions}
+          ui={ui}
+          widthClass="w-full border-r-0"
+        />
+      </div>
+    );
+  }
+
+  sdk.ui.registerSlot({
+    id: 'terminal-tasks',
+    slot: 'terminal-sidebar',
+    title: 'Tasks',
+    order: 10,
+    render: TerminalTasksSidebarSlot,
+  });
+
   sdk.ui.registerSlot({
     id: 'task-drawer',
     slot: 'bottom-drawer',
+    title: 'Task Runner',
     order: 10,
     render: TaskDrawerSlot,
   });

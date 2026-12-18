@@ -66,6 +66,8 @@ export const pluginSlotIds = [
   'status-bar',
   'sidebar-section',
   'bottom-drawer',
+  'terminal-toolbar',
+  'terminal-sidebar',
 ] as const;
 export type PluginSlotId = (typeof pluginSlotIds)[number];
 

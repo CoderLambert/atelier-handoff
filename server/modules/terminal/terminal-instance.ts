@@ -62,6 +62,7 @@ export function outputChunks(data: string): string[] {
 
 export class TerminalInstance {
   fingerprint?: string;
+  cwdRelative?: string;
   creation?: Promise<{ terminal: TerminalRecord }>;
   starting?: Promise<void>;
   closeWork?: Promise<TerminalCloseResponse>;

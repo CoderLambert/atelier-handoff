@@ -20,6 +20,7 @@ import {
 } from '#shared/terminal.js';
 import { AppError, now } from '#shared/errors.js';
 import type { Store } from '#server/store.js';
+import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import { requireConsumerWorkspace } from '#server/modules/runs/index.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import {
@@ -153,14 +154,20 @@ export class TerminalManager {
     };
   }
 
+  private async resolveTerminalCwd(baseCwd: string, cwdRelative?: string): Promise<string> {
+    if (!cwdRelative) return baseCwd;
+    return resolveProjectPath(baseCwd, cwdRelative, { directory: true });
+  }
+
   private createEntry(
     sessionId: string,
     terminalId: string,
     projectId: string,
     cols = 80,
     rows = 24,
+    extra?: { title?: string; ownerPluginId?: string; cwdRelative?: string },
   ): TerminalInstance {
-    return new TerminalInstance({
+    const instance = new TerminalInstance({
       runtimeId: this.runtimeId,
       terminalId,
       sessionId,
@@ -168,6 +175,8 @@ export class TerminalManager {
       workspaceId: null,
       initialCwd: '',
       shellName: this.provider?.shellName ?? '',
+      ...(extra?.title ? { title: extra.title } : {}),
+      ...(extra?.ownerPluginId ? { ownerPluginId: extra.ownerPluginId } : {}),
       cols,
       rows,
       state: 'creating',
@@ -175,6 +184,8 @@ export class TerminalManager {
       exitCode: null,
       exitSignal: null,
     });
+    instance.cwdRelative = extra?.cwdRelative;
+    return instance;
   }
 
   async create(
@@ -219,6 +230,11 @@ export class TerminalManager {
       scope.projectId,
       input.cols,
       input.rows,
+      {
+        title: input.title,
+        ownerPluginId: input.ownerPluginId,
+        cwdRelative: input.cwdRelative,
+      },
     );
     entry.fingerprint = fingerprint;
     this.entries.set(input.terminalId, entry);
@@ -235,7 +251,11 @@ export class TerminalManager {
         );
         const provider = this.provider;
         if (!provider) throw terminalError('TERMINAL_UNAVAILABLE', 403);
-        const [cwd, spawn] = await Promise.all([entry.reservation.resolve(), provider.prepare()]);
+        const [baseCwd, spawn] = await Promise.all([
+          entry.reservation.resolve(),
+          provider.prepare(),
+        ]);
+        const cwd = await this.resolveTerminalCwd(baseCwd, entry.cwdRelative);
         this.session(sessionId, true);
         if (isTerminalClosedOrClosing(entry.record.state)) throw terminalError('TERMINAL_CLOSED');
         entry.reservation.assertSpawnAllowed();
@@ -470,7 +490,8 @@ export class TerminalManager {
       const reservation = entry.reservation;
       const spawn = entry.spawn;
       if (!reservation || !spawn) throw terminalError('TERMINAL_CLOSED');
-      const cwd = await reservation.resolve();
+      const baseCwd = await reservation.resolve();
+      const cwd = await this.resolveTerminalCwd(baseCwd, entry.cwdRelative);
       this.current(entry, attachment);
       this.assertTerminalSession(entry);
       reservation.assertSpawnAllowed();

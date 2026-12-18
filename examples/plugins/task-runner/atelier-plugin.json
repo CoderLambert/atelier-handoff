@@ -2,7 +2,7 @@
   "id": "community.task-runner",
   "name": "Task Runner",
   "description": "Auto-discovers npm, Make, Python, and Cargo tasks, runs them in real PTY sessions with live streaming output, tracks run history, and exposes agent tools and slash commands.",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "apiVersion": 1,
   "trustLevel": "trusted-host",
   "icon": "terminal-square",
@@ -39,6 +39,12 @@
         "id": "task-status",
         "title": "Task Runner Status",
         "order": 25
+      },
+      {
+        "slot": "terminal-sidebar",
+        "id": "terminal-tasks",
+        "title": "Tasks",
+        "order": 10
       }
     ],
     "commands": [

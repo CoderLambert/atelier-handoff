@@ -6,6 +6,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { TerminalManager } from '../server/modules/terminal/manager.js';
 import { terminalLimits } from '../shared/terminal.js';
@@ -646,6 +649,81 @@ test('terminal launch requires a current project reference and rechecks it at fi
     await assert.rejects(connected.ready(), { code: 'RUN_SCOPE_MISMATCH' });
     assert.equal(f.processes.length, 0);
   } finally {
+    await f.dispose();
+  }
+});
+
+test('create preserves title and ownerPluginId, resolves valid cwdRelative, and blocks path traversal', async () => {
+  const f = await fixture();
+  try {
+    const subDir = join(f.project.path, 'subpkg');
+    await mkdir(subDir, { recursive: true });
+
+    await assert.rejects(
+      f.manager.create(f.session.id, {
+        ...f.request(),
+        cwdRelative: '../outside',
+      }),
+    );
+    await assert.rejects(
+      f.manager.create(f.session.id, {
+        ...f.request(),
+        cwdRelative: '/etc',
+      }),
+    );
+
+    const req = {
+      ...f.request(),
+      title: 'Task: build',
+      ownerPluginId: 'atelier.example.task-runner',
+      cwdRelative: 'subpkg',
+    };
+    const created = await f.manager.create(f.session.id, req);
+    assert.equal(created.terminal.title, 'Task: build');
+    assert.equal(created.terminal.ownerPluginId, 'atelier.example.task-runner');
+
+    const listed = f.manager.list(f.session.id).terminals;
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0]?.title, 'Task: build');
+    assert.equal(listed[0]?.ownerPluginId, 'atelier.example.task-runner');
+
+    const connected = await f.attach(req.terminalId);
+    await connected.ready();
+    assert.equal(f.processes.length, 1);
+    assert.equal(f.processes[0]?.options.cwd, subDir);
+  } finally {
+    await f.dispose();
+  }
+});
+
+test('create rejects symlink escape in cwdRelative and enforces idempotency conflict on metadata mismatch', async () => {
+  const f = await fixture();
+  const outsideDir = await mkdtemp(join(tmpdir(), 'atelier-outside-'));
+  try {
+    await symlink(outsideDir, join(f.project.path, 'escape-link'));
+    await assert.rejects(
+      f.manager.create(f.session.id, {
+        ...f.request(),
+        cwdRelative: 'escape-link',
+      }),
+    );
+
+    const req = {
+      ...f.request(),
+      title: 'Task: lint',
+      ownerPluginId: 'atelier.example.task-runner',
+    };
+    await f.manager.create(f.session.id, req);
+    await assert.rejects(
+      f.manager.create(f.session.id, { ...req, title: 'Task: other' }),
+      { code: 'TERMINAL_ID_CONFLICT' },
+    );
+    await assert.rejects(
+      f.manager.create(f.session.id, { ...req, ownerPluginId: 'other.plugin' }),
+      { code: 'TERMINAL_ID_CONFLICT' },
+    );
+  } finally {
+    await rm(outsideDir, { recursive: true, force: true });
     await f.dispose();
   }
 });

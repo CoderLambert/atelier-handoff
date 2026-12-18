@@ -55,7 +55,11 @@ export interface TaskStoreActions {
     labelText?: string,
   ) => Promise<void>;
   readonly removePinnedCommand: (projectId: string | null, command: string) => Promise<void>;
-  readonly runTask: (spec: { name?: string; command: string }) => Promise<void>;
+  readonly runTask: (spec: {
+    name?: string;
+    command: string;
+    mode?: 'workbench-terminal' | 'background';
+  }) => Promise<void>;
   readonly stopTask: (runId?: string) => Promise<void>;
   readonly selectRun: (runId: string) => void;
 }

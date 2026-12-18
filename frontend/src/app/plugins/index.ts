@@ -23,3 +23,4 @@ export {
   type PluginSurfaceTab,
 } from './surfaces/surface-store';
 export { WorkspacePluginChrome } from './slots/workspace-plugin-chrome';
+export { workbenchPluginBridge } from './host-sdk/workbench-bridge';
