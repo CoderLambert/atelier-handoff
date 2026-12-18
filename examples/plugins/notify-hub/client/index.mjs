@@ -25,17 +25,18 @@ const PROVIDER_LABELS = Object.fromEntries(PROVIDERS.map((p) => [p.id, p.label])
 
 const SCOPED_CSS = `
 [data-plugin-id="${PLUGIN_ID}"] {
-  --nh-radius: 7px;
-  --nh-hover: color-mix(in srgb, var(--foreground, #1f2937) 6%, transparent);
-  --nh-active: color-mix(in srgb, var(--primary, #2f6f4e) 12%, transparent);
-  --nh-border: var(--border, rgba(128, 128, 128, 0.22));
-  --nh-muted: var(--muted-foreground, #6b7280);
-  --nh-surface: var(--muted, rgba(128, 128, 128, 0.08));
-  --nh-card: var(--card, var(--background, transparent));
-  --nh-primary: var(--primary, #2f6f4e);
-  --nh-primary-fg: var(--primary-foreground, #ffffff);
-  --nh-danger: var(--destructive, #dc2626);
-  color: var(--foreground, inherit);
+  --nh-radius: var(--radius-sm, 6px);
+  --nh-hover: var(--ui-accent, #e9ebef);
+  --nh-active: var(--ui-selected, #e2e4ea);
+  --nh-border: var(--ui-border, #e4e5e9));
+  --nh-muted: var(--ui-muted-foreground, #595d66);
+  --nh-surface: var(--ui-muted, #eceef3));
+  --nh-card: var(--ui-card, #ffffff);
+  --nh-primary: var(--ui-primary, #18181b);
+  --nh-primary-fg: var(--ui-primary-foreground, #ffffff);
+  --nh-danger: var(--ui-destructive, #b91c1c);
+  color: var(--ui-foreground, #141518);
+    font-family: var(--font-body, system-ui, sans-serif);
 }
 [data-plugin-id="${PLUGIN_ID}"] .nh-btn {
   display: inline-flex;
@@ -62,7 +63,7 @@ const SCOPED_CSS = `
 }
 [data-plugin-id="${PLUGIN_ID}"] .nh-btn-outline {
   border-color: var(--nh-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
 }
 [data-plugin-id="${PLUGIN_ID}"] .nh-btn-primary {
   background: var(--nh-primary);
@@ -116,7 +117,7 @@ const SCOPED_CSS = `
   padding: 0 9px;
   border-radius: var(--nh-radius);
   border: 1px solid var(--nh-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
   color: inherit;
   font-size: 12px;
   outline: none;
@@ -811,7 +812,7 @@ export function activate(sdk) {
               padding: '12px',
               borderRadius: '8px',
               border: '1px dashed var(--nh-border)',
-              background: 'var(--background, transparent)',
+              background: 'var(--ui-background, #f4f5f8)',
             },
           },
           h(
@@ -938,7 +939,7 @@ export function activate(sdk) {
                         padding: '9px 12px',
                         borderRadius: '8px',
                         border: '1px solid var(--nh-border)',
-                        background: 'var(--background, transparent)',
+                        background: 'var(--ui-background, #f4f5f8)',
                         flexWrap: 'wrap',
                       },
                     },

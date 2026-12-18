@@ -45,13 +45,14 @@ const MODE_META = {
 
 const SCOPED_CSS = `
 [data-plugin-id="${PLUGIN_ID}"] {
-  --ag-radius: 6px;
-  --ag-hover: color-mix(in srgb, var(--foreground, #1f2937) 6%, transparent);
-  --ag-active: color-mix(in srgb, var(--primary, #2f6f4e) 12%, transparent);
-  --ag-border: var(--border, rgba(128, 128, 128, 0.22));
-  --ag-muted: var(--muted-foreground, #6b7280);
-  --ag-surface: var(--muted, rgba(128, 128, 128, 0.08));
-  color: var(--foreground, inherit);
+  --ag-radius: var(--radius-sm, 6px);
+  --ag-hover: var(--ui-accent, #e9ebef);
+  --ag-active: var(--ui-selected, #e2e4ea);
+  --ag-border: var(--ui-border, #e4e5e9));
+  --ag-muted: var(--ui-muted-foreground, #595d66);
+  --ag-surface: var(--ui-muted, #eceef3));
+  color: var(--ui-foreground, #141518);
+    font-family: var(--font-body, system-ui, sans-serif);
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-btn {
   display: inline-flex;
@@ -74,22 +75,22 @@ const SCOPED_CSS = `
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-btn[data-active="true"] {
   background: var(--ag-active);
-  border-color: color-mix(in srgb, var(--primary, #2f6f4e) 32%, transparent);
+  border-color: color-mix(in srgb, var(--ui-primary, #18181b) 32%, transparent);
   font-weight: 600;
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-btn-outline {
   border-color: var(--ag-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-btn-primary {
-  background: var(--primary, #2f6f4e);
+  background: var(--ui-primary, #18181b);
   color: #ffffff;
   border-color: transparent;
   font-weight: 500;
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-btn-primary:hover {
   filter: brightness(1.06);
-  background: var(--primary, #2f6f4e);
+  background: var(--ui-primary, #18181b);
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-icon-btn {
   display: inline-flex;
@@ -108,7 +109,7 @@ const SCOPED_CSS = `
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-icon-btn:hover {
   background: var(--ag-hover);
-  color: var(--foreground, inherit);
+  color: var(--ui-foreground, #141518);
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-pill-btn {
   display: inline-flex;
@@ -118,7 +119,7 @@ const SCOPED_CSS = `
   padding: 0 8px;
   border-radius: 999px;
   border: 1px solid var(--ag-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
   color: inherit;
   font-size: 11px;
   font-weight: 500;
@@ -141,7 +142,7 @@ const SCOPED_CSS = `
 [data-plugin-id="${PLUGIN_ID}"] .ag-card {
   border: 1px solid var(--ag-border);
   border-radius: 8px;
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
   padding: 12px 14px;
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-input {
@@ -151,13 +152,13 @@ const SCOPED_CSS = `
   padding: 0 10px;
   border-radius: var(--ag-radius);
   border: 1px solid var(--ag-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
   color: inherit;
   font-size: 12px;
   outline: none;
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-input:focus {
-  border-color: var(--primary, #2f6f4e);
+  border-color: var(--ui-primary, #18181b);
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-switch {
   position: relative;
@@ -172,8 +173,8 @@ const SCOPED_CSS = `
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-switch[data-checked="true"] {
-  background: var(--primary, #2f6f4e);
-  border-color: var(--primary, #2f6f4e);
+  background: var(--ui-primary, #18181b);
+  border-color: var(--ui-primary, #18181b);
 }
 [data-plugin-id="${PLUGIN_ID}"] .ag-switch-thumb {
   position: absolute;
@@ -788,7 +789,7 @@ export function activate(sdk) {
           flexDirection: 'column',
           height: '100%',
           minHeight: 0,
-          background: 'var(--background, transparent)',
+          background: 'var(--ui-background, #f4f5f8)',
           overflow: 'hidden',
         },
       },
@@ -1128,7 +1129,7 @@ export function activate(sdk) {
                       style: { height: '30px', padding: '0 12px', fontSize: '12px' },
                       disabled: !newPath.trim(),
                     },
-                    h(Icon, { name: 'plus', size: 13, color: '#ffffff' }),
+                    h(Icon, { name: 'plus', size: 13, color: 'currentColor' }),
                     'Add',
                   ),
                 ),

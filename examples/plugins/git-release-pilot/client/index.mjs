@@ -23,13 +23,14 @@ const COMMIT_LIMIT_OPTIONS = [10, 20, 30];
 
 const SCOPED_CSS = `
 [data-plugin-id="${PLUGIN_ID}"] {
-  --grp-radius: 6px;
-  --grp-hover: color-mix(in srgb, var(--foreground, #1f2937) 6%, transparent);
-  --grp-active: color-mix(in srgb, var(--primary, #2f6f4e) 12%, transparent);
-  --grp-border: var(--border, rgba(128, 128, 128, 0.22));
-  --grp-muted: var(--muted-foreground, #6b7280);
-  --grp-surface: var(--muted, rgba(128, 128, 128, 0.08));
-  color: var(--foreground, inherit);
+  --grp-radius: var(--radius-sm, 6px);
+  --grp-hover: var(--ui-accent, #e9ebef);
+  --grp-active: var(--ui-selected, #e2e4ea);
+  --grp-border: var(--ui-border, #e4e5e9));
+  --grp-muted: var(--ui-muted-foreground, #595d66);
+  --grp-surface: var(--ui-muted, #eceef3));
+  color: var(--ui-foreground, #141518);
+    font-family: var(--font-body, system-ui, sans-serif);
 }
 [data-plugin-id="${PLUGIN_ID}"] .grp-btn {
   display: inline-flex;
@@ -56,22 +57,22 @@ const SCOPED_CSS = `
 }
 [data-plugin-id="${PLUGIN_ID}"] .grp-btn[data-active="true"] {
   background: var(--grp-active);
-  border-color: color-mix(in srgb, var(--primary, #2f6f4e) 35%, transparent);
-  color: var(--foreground, inherit);
+  border-color: color-mix(in srgb, var(--ui-primary, #18181b) 35%, transparent);
+  color: var(--ui-foreground, #141518);
   font-weight: 500;
 }
 [data-plugin-id="${PLUGIN_ID}"] .grp-btn-outline {
   border-color: var(--grp-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
 }
 [data-plugin-id="${PLUGIN_ID}"] .grp-btn-primary {
-  background: var(--primary, #2f6f4e);
-  border-color: var(--primary, #2f6f4e);
-  color: var(--primary-foreground, #ffffff);
+  background: var(--ui-primary, #18181b);
+  border-color: var(--ui-primary, #18181b);
+  color: var(--ui-primary-foreground, #ffffff);
   font-weight: 500;
 }
 [data-plugin-id="${PLUGIN_ID}"] .grp-btn-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary, #2f6f4e) 88%, black);
+  background: color-mix(in srgb, var(--ui-primary, #18181b) 88%, black);
 }
 [data-plugin-id="${PLUGIN_ID}"] .grp-icon-btn {
   display: inline-flex;
@@ -90,7 +91,7 @@ const SCOPED_CSS = `
 }
 [data-plugin-id="${PLUGIN_ID}"] .grp-icon-btn:hover {
   background: var(--grp-hover);
-  color: var(--foreground, inherit);
+  color: var(--ui-foreground, #141518);
 }
 [data-plugin-id="${PLUGIN_ID}"] .grp-input {
   min-width: 0;
@@ -98,14 +99,14 @@ const SCOPED_CSS = `
   padding: 0 9px;
   border-radius: var(--grp-radius);
   border: 1px solid var(--grp-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
   color: inherit;
   font-size: 12px;
   outline: none;
   transition: border-color 120ms ease;
 }
 [data-plugin-id="${PLUGIN_ID}"] .grp-input:focus {
-  border-color: var(--primary, #2f6f4e);
+  border-color: var(--ui-primary, #18181b);
 }
 [data-plugin-id="${PLUGIN_ID}"] .grp-tabs {
   display: inline-flex;
@@ -156,7 +157,7 @@ const SCOPED_CSS = `
 [data-plugin-id="${PLUGIN_ID}"] .grp-card {
   border: 1px solid var(--grp-border);
   border-radius: 8px;
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
 }
 [data-plugin-id="${PLUGIN_ID}"] .grp-pre {
   margin: 0;
@@ -176,7 +177,7 @@ const SCOPED_CSS = `
   width: 13px;
   height: 13px;
   margin: 0;
-  accent-color: var(--primary, #2f6f4e);
+  accent-color: var(--ui-primary, #18181b);
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -704,11 +705,11 @@ export function activate(sdk) {
             {
               style: {
                 fontSize: '12px',
-                color: 'var(--destructive, #dc2626)',
+                color: 'var(--ui-destructive, #b91c1c)',
                 padding: '6px 10px',
                 borderRadius: '6px',
-                border: '1px solid color-mix(in srgb, var(--destructive, #dc2626) 35%, transparent)',
-                background: 'color-mix(in srgb, var(--destructive, #dc2626) 8%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--ui-destructive, #b91c1c) 35%, transparent)',
+                background: 'color-mix(in srgb, var(--ui-destructive, #b91c1c) 8%, transparent)',
               },
             },
             error,
@@ -1069,7 +1070,7 @@ export function activate(sdk) {
                   {
                     key: groupKey,
                     className: 'grp-pill',
-                    style: { background: 'var(--grp-hover)', color: 'var(--foreground, inherit)' },
+                    style: { background: 'var(--grp-hover)', color: 'var(--ui-foreground, #141518)' },
                   },
                   `${groupKey}: ${count}`,
                 ),

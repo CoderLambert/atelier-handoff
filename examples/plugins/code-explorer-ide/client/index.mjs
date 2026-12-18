@@ -12,13 +12,14 @@ const STYLE_ID = 'ce-ide-scoped-styles';
 
 const SCOPED_CSS = `
 [data-plugin-id="${PLUGIN_ID}"] {
-  --ce-radius: 6px;
-  --ce-hover: color-mix(in srgb, var(--foreground, #1f2937) 6%, transparent);
-  --ce-active: color-mix(in srgb, var(--primary, #2f6f4e) 12%, transparent);
-  --ce-border: var(--border, rgba(128, 128, 128, 0.22));
-  --ce-muted: var(--muted-foreground, #6b7280);
-  --ce-surface: var(--muted, rgba(128, 128, 128, 0.08));
-  color: var(--foreground, inherit);
+  --ce-radius: var(--radius-sm, 6px);
+  --ce-hover: var(--ui-accent, #e9ebef);
+  --ce-active: var(--ui-selected, #e2e4ea);
+  --ce-border: var(--ui-border, #e4e5e9));
+  --ce-muted: var(--ui-muted-foreground, #595d66);
+  --ce-surface: var(--ui-muted, #eceef3));
+  color: var(--ui-foreground, #141518);
+    font-family: var(--font-body, system-ui, sans-serif);
 }
 [data-plugin-id="${PLUGIN_ID}"] .ce-btn {
   display: inline-flex;
@@ -41,13 +42,13 @@ const SCOPED_CSS = `
 }
 [data-plugin-id="${PLUGIN_ID}"] .ce-btn[data-active="true"] {
   background: var(--ce-active);
-  border-color: color-mix(in srgb, var(--primary, #2f6f4e) 30%, transparent);
-  color: var(--foreground, inherit);
+  border-color: color-mix(in srgb, var(--ui-primary, #18181b) 30%, transparent);
+  color: var(--ui-foreground, #141518);
   font-weight: 500;
 }
 [data-plugin-id="${PLUGIN_ID}"] .ce-btn-outline {
   border-color: var(--ce-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
 }
 [data-plugin-id="${PLUGIN_ID}"] .ce-icon-btn {
   display: inline-flex;
@@ -66,7 +67,7 @@ const SCOPED_CSS = `
 }
 [data-plugin-id="${PLUGIN_ID}"] .ce-icon-btn:hover {
   background: var(--ce-hover);
-  color: var(--foreground, inherit);
+  color: var(--ui-foreground, #141518);
 }
 [data-plugin-id="${PLUGIN_ID}"] .ce-input {
   width: 100%;
@@ -75,13 +76,13 @@ const SCOPED_CSS = `
   padding: 0 8px;
   border-radius: var(--ce-radius);
   border: 1px solid var(--ce-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
   color: inherit;
   font-size: 11px;
   outline: none;
 }
 [data-plugin-id="${PLUGIN_ID}"] .ce-input:focus {
-  border-color: var(--primary, #2f6f4e);
+  border-color: var(--ui-primary, #18181b);
 }
 [data-plugin-id="${PLUGIN_ID}"] .ce-row {
   display: flex;
@@ -615,7 +616,7 @@ export function activate(sdk) {
                       togglePin(entryPath);
                     },
                   },
-                  h(Icon, { name: 'pin', size: 11, color: isPinned ? 'var(--primary, #2f6f4e)' : undefined }),
+                  h(Icon, { name: 'pin', size: 11, color: isPinned ? 'var(--ui-primary, #18181b)' : undefined }),
                 ),
               ),
               badge
@@ -652,7 +653,7 @@ export function activate(sdk) {
             position: 'sticky',
             top: 0,
             zIndex: 2,
-            background: 'var(--sidebar, var(--background, #f4f7f4))',
+            background: 'var(--ui-sidebar, #ebedf2))',
             paddingBottom: '4px',
             display: 'flex',
             flexDirection: 'column',
@@ -740,7 +741,7 @@ export function activate(sdk) {
         ),
       ),
 
-      error ? h('div', { style: { fontSize: '11px', color: 'var(--destructive, #dc2626)', padding: '2px 4px' } }, error) : null,
+      error ? h('div', { style: { fontSize: '11px', color: 'var(--ui-destructive, #b91c1c)', padding: '2px 4px' } }, error) : null,
 
       /* Tab bodies */
       tab === 'files'
@@ -962,7 +963,7 @@ export function activate(sdk) {
     };
 
     if (error) {
-      return h('div', { style: { padding: '12px', color: 'var(--destructive, #dc2626)', fontSize: '12px' } }, error);
+      return h('div', { style: { padding: '12px', color: 'var(--ui-destructive, #b91c1c)', fontSize: '12px' } }, error);
     }
 
     return h(
@@ -994,7 +995,7 @@ export function activate(sdk) {
                 'span',
                 {
                   className: 'ce-pill',
-                  style: { background: 'var(--ce-active)', color: 'var(--foreground, inherit)' },
+                  style: { background: 'var(--ce-active)', color: 'var(--ui-foreground, #141518)' },
                 },
                 `${highlightLines.length} match${highlightLines.length === 1 ? '' : 'es'}`,
               )
@@ -1206,7 +1207,7 @@ export function activate(sdk) {
         ),
       ),
 
-      error ? h('div', { style: { fontSize: '12px', color: 'var(--destructive, #dc2626)' } }, error) : null,
+      error ? h('div', { style: { fontSize: '12px', color: 'var(--ui-destructive, #b91c1c)' } }, error) : null,
 
       mode === 'changes'
         ? h(
@@ -1407,7 +1408,7 @@ export function activate(sdk) {
         ),
       ),
 
-      error ? h('div', { style: { fontSize: '12px', color: 'var(--destructive, #dc2626)' } }, error) : null,
+      error ? h('div', { style: { fontSize: '12px', color: 'var(--ui-destructive, #b91c1c)' } }, error) : null,
 
       result
         ? h(

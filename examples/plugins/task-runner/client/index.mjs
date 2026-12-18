@@ -15,14 +15,15 @@ const MAX_LOCAL_OUTPUT_CHARS = 42000;
 
 const SCOPED_CSS = `
 [data-plugin-id="${PLUGIN_ID}"] {
-  --tr-radius: 6px;
-  --tr-hover: color-mix(in srgb, var(--foreground, #1f2937) 6%, transparent);
-  --tr-active: color-mix(in srgb, var(--primary, #2f6f4e) 12%, transparent);
-  --tr-border: var(--border, rgba(128, 128, 128, 0.22));
-  --tr-muted: var(--muted-foreground, #6b7280);
-  --tr-surface: var(--muted, rgba(128, 128, 128, 0.08));
-  --tr-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  color: var(--foreground, inherit);
+  --tr-radius: var(--radius-sm, 6px);
+  --tr-hover: var(--ui-accent, #e9ebef);
+  --tr-active: var(--ui-selected, #e2e4ea);
+  --tr-border: var(--ui-border, #e4e5e9));
+  --tr-muted: var(--ui-muted-foreground, #595d66);
+  --tr-surface: var(--ui-muted, #eceef3));
+  --tr-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  color: var(--ui-foreground, #141518);
+    font-family: var(--font-body, system-ui, sans-serif);
 }
 [data-plugin-id="${PLUGIN_ID}"] .tr-btn {
   display: inline-flex;
@@ -49,19 +50,19 @@ const SCOPED_CSS = `
 }
 [data-plugin-id="${PLUGIN_ID}"] .tr-btn[data-active="true"] {
   background: var(--tr-active);
-  border-color: color-mix(in srgb, var(--primary, #2f6f4e) 32%, transparent);
+  border-color: color-mix(in srgb, var(--ui-primary, #18181b) 32%, transparent);
   font-weight: 500;
 }
 [data-plugin-id="${PLUGIN_ID}"] .tr-btn-outline {
   border-color: var(--tr-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
 }
 [data-plugin-id="${PLUGIN_ID}"] .tr-btn-danger {
-  border-color: color-mix(in srgb, var(--destructive, #dc2626) 35%, transparent);
-  color: var(--destructive, #dc2626);
+  border-color: color-mix(in srgb, var(--ui-destructive, #b91c1c) 35%, transparent);
+  color: var(--ui-destructive, #b91c1c);
 }
 [data-plugin-id="${PLUGIN_ID}"] .tr-btn-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--destructive, #dc2626) 10%, transparent);
+  background: color-mix(in srgb, var(--ui-destructive, #b91c1c) 10%, transparent);
 }
 [data-plugin-id="${PLUGIN_ID}"] .tr-icon-btn {
   display: inline-flex;
@@ -80,7 +81,7 @@ const SCOPED_CSS = `
 }
 [data-plugin-id="${PLUGIN_ID}"] .tr-icon-btn:hover {
   background: var(--tr-hover);
-  color: var(--foreground, inherit);
+  color: var(--ui-foreground, #141518);
 }
 [data-plugin-id="${PLUGIN_ID}"] .tr-input {
   width: 100%;
@@ -89,13 +90,13 @@ const SCOPED_CSS = `
   padding: 0 8px;
   border-radius: var(--tr-radius);
   border: 1px solid var(--tr-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
   color: inherit;
   font-size: 11px;
   outline: none;
 }
 [data-plugin-id="${PLUGIN_ID}"] .tr-input:focus {
-  border-color: var(--primary, #2f6f4e);
+  border-color: var(--ui-primary, #18181b);
 }
 [data-plugin-id="${PLUGIN_ID}"] .tr-row {
   display: flex;
@@ -155,7 +156,7 @@ const SCOPED_CSS = `
   overflow: auto;
   flex: 1;
   min-height: 0;
-  background: color-mix(in srgb, var(--foreground, #111827) 4%, var(--background, #ffffff));
+  background: color-mix(in srgb, var(--ui-foreground, #141518) 4%, var(--ui-background, #f4f5f8));
   border: 1px solid var(--tr-border);
   border-radius: var(--tr-radius);
 }
@@ -1007,7 +1008,7 @@ export function activate(sdk) {
                         void runTask({ name: task.name, command: task.command });
                       },
                     },
-                    h(Icon, { name: 'play', size: 11, color: 'var(--primary, #2f6f4e)' }),
+                    h(Icon, { name: 'play', size: 11, color: 'var(--ui-primary, #18181b)' }),
                   ),
                 );
               }),
@@ -1171,7 +1172,7 @@ export function activate(sdk) {
       ),
 
       store.error
-        ? h('div', { style: { fontSize: '12px', color: 'var(--destructive, #dc2626)' } }, store.error)
+        ? h('div', { style: { fontSize: '12px', color: 'var(--ui-destructive, #b91c1c)' } }, store.error)
         : null,
 
       /* Main Split Body */

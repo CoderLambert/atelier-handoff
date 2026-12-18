@@ -32,16 +32,17 @@ const CATEGORY_META = {
 
 const SCOPED_CSS = `
 [data-plugin-id="${PLUGIN_ID}"] {
-  --pm-radius: 6px;
-  --pm-hover: color-mix(in srgb, var(--foreground, #1f2937) 6%, transparent);
-  --pm-active: color-mix(in srgb, var(--primary, #2f6f4e) 12%, transparent);
-  --pm-border: var(--border, rgba(128, 128, 128, 0.22));
-  --pm-muted: var(--muted-foreground, #6b7280);
-  --pm-surface: var(--muted, rgba(128, 128, 128, 0.08));
-  --pm-card: var(--card, var(--background, transparent));
-  --pm-primary: var(--primary, #2f6f4e);
-  --pm-danger: var(--destructive, #dc2626);
-  color: var(--foreground, inherit);
+  --pm-radius: var(--radius-sm, 6px);
+  --pm-hover: var(--ui-accent, #e9ebef);
+  --pm-active: var(--ui-selected, #e2e4ea);
+  --pm-border: var(--ui-border, #e4e5e9));
+  --pm-muted: var(--ui-muted-foreground, #595d66);
+  --pm-surface: var(--ui-muted, #eceef3));
+  --pm-card: var(--ui-card, #ffffff);
+  --pm-primary: var(--ui-primary, #18181b);
+  --pm-danger: var(--ui-destructive, #b91c1c);
+  color: var(--ui-foreground, #141518);
+    font-family: var(--font-body, system-ui, sans-serif);
 }
 [data-plugin-id="${PLUGIN_ID}"] .pm-btn {
   display: inline-flex;
@@ -68,11 +69,11 @@ const SCOPED_CSS = `
 }
 [data-plugin-id="${PLUGIN_ID}"] .pm-btn-outline {
   border-color: var(--pm-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
 }
 [data-plugin-id="${PLUGIN_ID}"] .pm-btn-primary {
   background: var(--pm-primary);
-  color: var(--primary-foreground, #ffffff);
+  color: var(--ui-primary-foreground, #ffffff);
   border-color: var(--pm-primary);
   font-weight: 500;
 }
@@ -86,7 +87,7 @@ const SCOPED_CSS = `
 [data-plugin-id="${PLUGIN_ID}"] .pm-btn[data-active="true"] {
   background: var(--pm-active);
   border-color: color-mix(in srgb, var(--pm-primary) 32%, transparent);
-  color: var(--foreground, inherit);
+  color: var(--ui-foreground, #141518);
   font-weight: 500;
 }
 [data-plugin-id="${PLUGIN_ID}"] .pm-icon-btn {
@@ -106,7 +107,7 @@ const SCOPED_CSS = `
 }
 [data-plugin-id="${PLUGIN_ID}"] .pm-icon-btn:hover {
   background: var(--pm-hover);
-  color: var(--foreground, inherit);
+  color: var(--ui-foreground, #141518);
 }
 [data-plugin-id="${PLUGIN_ID}"] .pm-icon-btn-danger:hover {
   background: rgba(220, 38, 38, 0.12);
@@ -117,7 +118,7 @@ const SCOPED_CSS = `
   align-items: center;
   border-radius: 999px;
   border: 1px solid var(--pm-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
   overflow: hidden;
   transition: border-color 120ms ease, background-color 120ms ease, opacity 120ms ease;
 }
@@ -158,7 +159,7 @@ const SCOPED_CSS = `
 }
 [data-plugin-id="${PLUGIN_ID}"] .pm-pill-toggle:hover {
   background: var(--pm-hover);
-  color: var(--foreground, inherit);
+  color: var(--ui-foreground, #141518);
 }
 [data-plugin-id="${PLUGIN_ID}"] .pm-cat-badge {
   display: inline-flex;
@@ -189,7 +190,7 @@ const SCOPED_CSS = `
   min-width: 0;
   border-radius: var(--pm-radius);
   border: 1px solid var(--pm-border);
-  background: var(--background, transparent);
+  background: var(--ui-background, #f4f5f8);
   color: inherit;
   font-size: 12px;
   outline: none;
