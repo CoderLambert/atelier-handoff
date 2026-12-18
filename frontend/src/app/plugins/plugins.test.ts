@@ -2086,7 +2086,7 @@ test('M3 hardening: PluginStreamingWsClient aborts in-flight connect on closePlu
   );
 });
 
-test('M4 hardening: examples/plugins/code-explorer-ide/client/index.mjs activates cleanly against frozen AtelierHostSDK and passes contract props', async () => {
+test('M4 hardening: examples/plugins/code-explorer-ide/dist/client/index.mjs activates cleanly against frozen AtelierHostSDK and passes contract props', async () => {
   const clientEntry = [
     '..',
     '..',
@@ -2095,6 +2095,7 @@ test('M4 hardening: examples/plugins/code-explorer-ide/client/index.mjs activate
     'examples',
     'plugins',
     'code-explorer-ide',
+    'dist',
     'client',
     'index.mjs',
   ].join('/');
@@ -2124,7 +2125,7 @@ test('M4 hardening: examples/plugins/code-explorer-ide/client/index.mjs activate
       icon: 'folder-git-2' as const,
       defaultEnabled: true,
       uiEntry: 'ui/index.html',
-      uiBundle: 'client/index.mjs',
+      uiBundle: 'dist/client/index.mjs',
       serverEntry: 'worker/index.mjs',
       permissions: ['backend-worker' as const, 'workspace-fs:read' as const, 'git:read' as const],
       contributes: {},

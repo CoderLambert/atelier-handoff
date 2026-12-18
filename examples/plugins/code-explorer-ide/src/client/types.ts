@@ -1,0 +1,151 @@
+export const PLUGIN_ID = 'community.code-explorer-ide';
+export const STYLE_ATTR = 'data-atelier-plugin';
+export const PINNED_STORAGE_KEY = 'pinned-files';
+
+export interface DirEntry {
+  readonly name: string;
+  readonly isDirectory?: boolean;
+  readonly kind?: string;
+}
+
+export interface ListDirResponse {
+  readonly dir?: string;
+  readonly entries?: readonly DirEntry[];
+}
+
+export interface FileStatResponse {
+  readonly path?: string;
+  readonly size?: number;
+  readonly isFile?: boolean;
+  readonly isDirectory?: boolean;
+}
+
+export interface ReadFileResponse {
+  readonly path?: string;
+  readonly content?: string;
+}
+
+export interface GitStatusFile {
+  readonly path: string;
+  readonly indexStatus?: string;
+  readonly workingTreeStatus?: string;
+}
+
+export interface GitStatusResponse {
+  readonly branch?: string;
+  readonly files?: readonly GitStatusFile[];
+}
+
+export interface GitDiffResponse {
+  readonly diff?: string;
+}
+
+export interface GitCommit {
+  readonly oid?: string;
+  readonly summary?: string;
+  readonly author?: string;
+  readonly authoredAt?: string;
+}
+
+export interface GitLogResponse {
+  readonly commits?: readonly GitCommit[];
+}
+
+export interface SearchMatch {
+  readonly path: string;
+  readonly line: number;
+  readonly column: number;
+  readonly preview: string;
+}
+
+export interface SearchResult {
+  readonly query?: string;
+  readonly matches?: readonly SearchMatch[];
+  readonly scannedFiles?: number;
+  readonly truncated?: boolean;
+}
+
+export interface WorkerActivityPayload {
+  readonly recentToolCalls?: number;
+  readonly toolName?: string | null;
+  readonly runId?: string | null;
+  readonly status?: string;
+}
+
+export interface GitBadgeInfo {
+  readonly code: 'U' | 'D' | 'A' | 'R' | 'M';
+  readonly tone: 'success' | 'destructive' | 'info' | 'warning';
+}
+
+export interface CodeExplorerActions {
+  readonly openFileSurface: (filePath: string, highlightLine?: number) => void;
+  readonly openDiffSurface: (filePath?: string) => void;
+  readonly openSearchSurface: () => void;
+  readonly usePinnedFiles: (projectId: string | null) => readonly [readonly string[], (filePath: string) => void];
+}
+
+export function scopeKey(projectId: string | null): string {
+  return projectId ? `project:${projectId}` : 'global';
+}
+
+export function inferLanguage(filePath: string): string {
+  const lower = String(filePath || '').toLowerCase();
+  if (lower.endsWith('.ts') || lower.endsWith('.tsx') || lower.endsWith('.mts')) return 'typescript';
+  if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs') || lower.endsWith('.jsx')) {
+    return 'javascript';
+  }
+  if (lower.endsWith('.json')) return 'json';
+  if (lower.endsWith('.css') || lower.endsWith('.scss')) return 'css';
+  if (lower.endsWith('.md') || lower.endsWith('.mdx')) return 'markdown';
+  if (lower.endsWith('.py')) return 'python';
+  if (lower.endsWith('.rs')) return 'rust';
+  if (lower.endsWith('.go')) return 'go';
+  if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
+  if (lower.endsWith('.sh') || lower.endsWith('.bash') || lower.endsWith('.zsh')) return 'shell';
+  if (lower.endsWith('.html')) return 'html';
+  return 'text';
+}
+
+export function fileAccentClass(name: string): string {
+  const lower = String(name || '').toLowerCase();
+  if (lower.endsWith('.ts') || lower.endsWith('.tsx') || lower.endsWith('.mts')) return 'ce-file-icon--ts';
+  if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.jsx') || lower.endsWith('.cjs')) {
+    return 'ce-file-icon--js';
+  }
+  if (lower.endsWith('.json')) return 'ce-file-icon--json';
+  if (lower.endsWith('.css') || lower.endsWith('.scss')) return 'ce-file-icon--css';
+  if (lower.endsWith('.md') || lower.endsWith('.mdx')) return 'ce-file-icon--md';
+  if (lower.endsWith('.py')) return 'ce-file-icon--py';
+  if (lower.endsWith('.rs')) return 'ce-file-icon--rs';
+  return 'ce-file-icon--default';
+}
+
+export function formatBytes(bytes: number): string {
+  const n = Number(bytes || 0);
+  if (!Number.isFinite(n) || n <= 0) return '0 B';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function gitStatusBadge(file: GitStatusFile): GitBadgeInfo {
+  const idx = String(file.indexStatus ?? '').trim();
+  const wt = String(file.workingTreeStatus ?? '').trim();
+  if (idx === '?' || wt === '?') return { code: 'U', tone: 'success' };
+  if (idx === 'D' || wt === 'D') return { code: 'D', tone: 'destructive' };
+  if (idx === 'A' || wt === 'A') return { code: 'A', tone: 'success' };
+  if (idx === 'R' || wt === 'R') return { code: 'R', tone: 'info' };
+  return { code: 'M', tone: 'warning' };
+}
+
+export function copyText(text: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    return navigator.clipboard.writeText(text);
+  }
+  return Promise.reject(new Error('Clipboard unavailable'));
+}
+
+export function basename(filePath: string): string {
+  const idx = filePath.lastIndexOf('/');
+  return idx >= 0 ? filePath.slice(idx + 1) : filePath;
+}

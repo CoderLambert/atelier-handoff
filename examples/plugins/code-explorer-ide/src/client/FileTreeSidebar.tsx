@@ -1,0 +1,431 @@
+import type { ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { AtelierHostSDK, PluginSlotRenderProps } from '@atelier/plugin-sdk';
+import {
+  ChevronDown,
+  ChevronRight,
+  FileCode2,
+  Folder,
+  FolderOpen,
+  Pin,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react';
+import {
+  basename,
+  fileAccentClass,
+  gitStatusBadge,
+  PLUGIN_ID,
+  type CodeExplorerActions,
+  type DirEntry,
+  type GitStatusFile,
+  type GitStatusResponse,
+  type ListDirResponse,
+} from './types';
+
+type SidebarTab = 'files' | 'changes' | 'pinned';
+
+export interface FileTreeSidebarProps extends PluginSlotRenderProps {
+  readonly sdk: AtelierHostSDK;
+  readonly actions: CodeExplorerActions;
+}
+
+export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProps) {
+  const [tab, setTab] = useState<SidebarTab>('files');
+  const [filter, setFilter] = useState('');
+  const [dirCache, setDirCache] = useState<Record<string, readonly DirEntry[]>>({});
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['']));
+  const [loadingDirs, setLoadingDirs] = useState<Set<string>>(() => new Set());
+  const [gitFiles, setGitFiles] = useState<readonly GitStatusFile[]>([]);
+  const [error, setError] = useState('');
+  const [pinned, togglePin] = actions.usePinnedFiles(projectId);
+
+  const gitMap = useMemo(() => {
+    const map = new Map<string, GitStatusFile>();
+    for (const f of gitFiles) {
+      if (f?.path) map.set(f.path, f);
+    }
+    return map;
+  }, [gitFiles]);
+
+  const dirtyDirs = useMemo(() => {
+    const set = new Set<string>();
+    for (const f of gitFiles) {
+      const parts = String(f?.path || '').split('/');
+      for (let i = 1; i < parts.length; i += 1) {
+        set.add(parts.slice(0, i).join('/'));
+      }
+    }
+    return set;
+  }, [gitFiles]);
+
+  const fetchDir = useCallback(
+    async (dirPath: string) => {
+      setLoadingDirs((prev) => new Set(prev).add(dirPath));
+      try {
+        const res = await sdk.worker.call<ListDirResponse>('fs.listDir', { dir: dirPath });
+        const entries = Array.isArray(res?.entries) ? res.entries : [];
+        setDirCache((prev) => ({ ...prev, [dirPath]: entries }));
+        setError('');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setLoadingDirs((prev) => {
+          const next = new Set(prev);
+          next.delete(dirPath);
+          return next;
+        });
+      }
+    },
+    [sdk],
+  );
+
+  const refreshGit = useCallback(async () => {
+    try {
+      const status = await sdk.worker.call<GitStatusResponse>('git.status', {});
+      setGitFiles(Array.isArray(status?.files) ? status.files : []);
+    } catch {
+      setGitFiles([]);
+    }
+  }, [sdk]);
+
+  const refreshAll = useCallback(() => {
+    setDirCache({});
+    setExpanded(new Set(['']));
+    void fetchDir('');
+    void refreshGit();
+  }, [fetchDir, refreshGit]);
+
+  useEffect(() => {
+    refreshAll();
+    let unsubEvent: (() => void) | null = null;
+    let alive = true;
+    void sdk.worker
+      .onEvent((evt) => {
+        if (evt?.event === 'run.completed') void refreshGit();
+      })
+      .then((fn) => {
+        if (alive) unsubEvent = fn;
+        else fn?.();
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      unsubEvent?.();
+    };
+  }, [projectId, refreshAll, refreshGit, sdk]);
+
+  const toggleFolder = (dirPath: string) => {
+    const isOpen = expanded.has(dirPath);
+    const next = new Set(expanded);
+    if (isOpen) {
+      next.delete(dirPath);
+    } else {
+      next.add(dirPath);
+      if (!dirCache[dirPath]) void fetchDir(dirPath);
+    }
+    setExpanded(next);
+  };
+
+  const needle = filter.trim().toLowerCase();
+
+  const renderTreeNodes = (dirPath: string, depth: number): ReactNode[] | ReactNode => {
+    const entries = dirCache[dirPath];
+    if (!entries) {
+      if (loadingDirs.has(dirPath)) {
+        return (
+          <div
+            key={`loading:${dirPath}`}
+            className="ce-loading-row"
+            style={{ paddingLeft: `${depth * 12 + 12}px` }}
+          >
+            Loading...
+          </div>
+        );
+      }
+      return null;
+    }
+
+    const nodes: ReactNode[] = [];
+    for (const entry of entries) {
+      const entryPath = dirPath ? `${dirPath}/${entry.name}` : entry.name;
+      const isDir = Boolean(entry.isDirectory || entry.kind === 'directory');
+      const matchesFilter =
+        !needle ||
+        entry.name.toLowerCase().includes(needle) ||
+        entryPath.toLowerCase().includes(needle);
+      const isOpen = expanded.has(entryPath);
+
+      if (isDir) {
+        const childNodes = isOpen ? renderTreeNodes(entryPath, depth + 1) : null;
+        if (
+          needle &&
+          !matchesFilter &&
+          (!childNodes || (Array.isArray(childNodes) && childNodes.length === 0))
+        ) {
+          continue;
+        }
+        const hasDirtyChild = dirtyDirs.has(entryPath);
+        nodes.push(
+          <button
+            key={entryPath}
+            type="button"
+            className="ce-row"
+            style={{ paddingLeft: `${depth * 12 + 4}px` }}
+            onClick={() => toggleFolder(entryPath)}
+            title={entryPath}
+          >
+            {isOpen ? (
+              <ChevronDown size={12} className="ce-icon-muted" aria-hidden="true" />
+            ) : (
+              <ChevronRight size={12} className="ce-icon-muted" aria-hidden="true" />
+            )}
+            {isOpen ? (
+              <FolderOpen size={13} className="ce-folder-icon" aria-hidden="true" />
+            ) : (
+              <Folder size={13} className="ce-folder-icon" aria-hidden="true" />
+            )}
+            <span className="ce-row-label">{entry.name}</span>
+            {hasDirtyChild && (
+              <span className="ce-dot ce-dot--warning" title="Contains modified files" />
+            )}
+          </button>,
+        );
+        if (childNodes) nodes.push(childNodes);
+      } else {
+        if (!matchesFilter) continue;
+        const gitInfo = gitMap.get(entryPath);
+        const badge = gitInfo ? gitStatusBadge(gitInfo) : null;
+        const isPinned = pinned.includes(entryPath);
+        nodes.push(
+          <div
+            key={entryPath}
+            className="ce-row"
+            style={{ paddingLeft: `${depth * 12 + 18}px` }}
+            role="button"
+            tabIndex={0}
+            onClick={() => actions.openFileSurface(entryPath)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                actions.openFileSurface(entryPath);
+              }
+            }}
+            title={entryPath}
+          >
+            <FileCode2
+              size={13}
+              className={`ce-file-icon ${fileAccentClass(entry.name)}`}
+              aria-hidden="true"
+            />
+            <span className="ce-row-label">{entry.name}</span>
+            <span className="ce-row-actions">
+              <button
+                type="button"
+                className="ce-icon-btn"
+                data-pinned={isPinned || undefined}
+                title={isPinned ? 'Unpin file' : 'Pin file'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  togglePin(entryPath);
+                }}
+              >
+                <Pin size={11} aria-hidden="true" />
+              </button>
+            </span>
+            {badge && <span className={`ce-pill ce-pill--${badge.tone}`}>{badge.code}</span>}
+          </div>,
+        );
+      }
+    }
+    return nodes;
+  };
+
+  const filteredGitFiles = useMemo(
+    () =>
+      needle
+        ? gitFiles.filter((f) => String(f.path || '').toLowerCase().includes(needle))
+        : gitFiles,
+    [gitFiles, needle],
+  );
+
+  const filteredPinned = useMemo(
+    () => (needle ? pinned.filter((p) => p.toLowerCase().includes(needle)) : pinned),
+    [pinned, needle],
+  );
+
+  return (
+    <div data-plugin-id={PLUGIN_ID} className="ce-sidebar">
+      <div className="ce-sidebar-sticky">
+        <div className="ce-sidebar-bar">
+          <div className="ce-tabs">
+            <button
+              type="button"
+              className="ce-btn"
+              data-active={tab === 'files'}
+              onClick={() => setTab('files')}
+            >
+              Files
+            </button>
+            <button
+              type="button"
+              className="ce-btn"
+              data-active={tab === 'changes'}
+              onClick={() => setTab('changes')}
+            >
+              Changes
+              {gitFiles.length > 0 && (
+                <span className="ce-pill ce-pill--warning">{gitFiles.length}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="ce-btn"
+              data-active={tab === 'pinned'}
+              onClick={() => setTab('pinned')}
+            >
+              Pinned
+              {pinned.length > 0 && (
+                <span className="ce-pill ce-pill--muted">{pinned.length}</span>
+              )}
+            </button>
+          </div>
+          <div className="ce-sidebar-actions">
+            <button
+              type="button"
+              className="ce-icon-btn"
+              title="Search in workspace"
+              onClick={actions.openSearchSurface}
+            >
+              <Search size={12} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="ce-icon-btn"
+              title="Refresh"
+              onClick={refreshAll}
+            >
+              <RefreshCw size={12} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div className="ce-filter-wrap">
+          <input
+            type="text"
+            className={filter ? 'ce-input ce-input--clearable' : 'ce-input'}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder={tab === 'files' ? 'Filter loaded files...' : 'Filter list...'}
+          />
+          {filter && (
+            <button
+              type="button"
+              className="ce-icon-btn ce-icon-btn--sm ce-filter-clear"
+              onClick={() => setFilter('')}
+              title="Clear filter"
+            >
+              <X size={11} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && <div className="ce-error">{error}</div>}
+
+      {tab === 'files' && <div className="ce-list">{renderTreeNodes('', 0)}</div>}
+
+      {tab === 'changes' && (
+        <div className="ce-list">
+          {filteredGitFiles.length === 0 ? (
+            <div className="ce-empty">Working tree clean.</div>
+          ) : (
+            filteredGitFiles.map((file) => {
+              const badge = gitStatusBadge(file);
+              const base = basename(file.path);
+              return (
+                <div
+                  key={file.path}
+                  className="ce-row"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => actions.openDiffSurface(file.path)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      actions.openDiffSurface(file.path);
+                    }
+                  }}
+                  title={file.path}
+                >
+                  <span className={`ce-pill ce-pill--${badge.tone}`}>{badge.code}</span>
+                  <span className="ce-row-label">{base}</span>
+                  <span className="ce-row-actions">
+                    <button
+                      type="button"
+                      className="ce-icon-btn"
+                      title="Open file"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        actions.openFileSurface(file.path);
+                      }}
+                    >
+                      <FileCode2 size={11} aria-hidden="true" />
+                    </button>
+                  </span>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {tab === 'pinned' && (
+        <div className="ce-list">
+          {filteredPinned.length === 0 ? (
+            <div className="ce-empty">No pinned files yet. Hover any file to pin it.</div>
+          ) : (
+            filteredPinned.map((filePath) => {
+              const base = basename(filePath);
+              return (
+                <div
+                  key={filePath}
+                  className="ce-row"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => actions.openFileSurface(filePath)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      actions.openFileSurface(filePath);
+                    }
+                  }}
+                  title={filePath}
+                >
+                  <FileCode2
+                    size={13}
+                    className={`ce-file-icon ${fileAccentClass(base)}`}
+                    aria-hidden="true"
+                  />
+                  <span className="ce-row-label">{base}</span>
+                  <button
+                    type="button"
+                    className="ce-icon-btn"
+                    title="Unpin"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      togglePin(filePath);
+                    }}
+                  >
+                    <X size={11} aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
