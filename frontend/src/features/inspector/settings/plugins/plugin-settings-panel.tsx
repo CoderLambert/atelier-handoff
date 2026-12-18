@@ -485,6 +485,15 @@ export function PluginSettingsPanel() {
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-medium">{t(example.titleKey)}</span>
+                      <Badge
+                        variant={example.trustLevel === 'trusted-host' ? 'destructive' : 'outline'}
+                      >
+                        {t(
+                          example.trustLevel === 'trusted-host'
+                            ? 'trusted.badgeTrustedHost'
+                            : 'trusted.badgeSandboxed',
+                        )}
+                      </Badge>
                       <span className="text-muted-foreground font-mono text-xs">{example.id}</span>
                     </div>
                     <p className="text-muted-foreground text-xs leading-relaxed">
@@ -500,7 +509,7 @@ export function PluginSettingsPanel() {
                         variant="outline"
                         size="sm"
                         data-install-official-example={example.id}
-                        className="h-8 text-xs"
+                        className="h-8 shrink-0 text-xs whitespace-nowrap"
                         onClick={() => {
                           setInstallDialogSource(example.source);
                           setInstallDialogPreview(undefined);

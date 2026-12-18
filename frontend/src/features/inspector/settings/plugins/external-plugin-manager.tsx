@@ -1,15 +1,25 @@
 /**
- * @file 提供外部独立插件的安装/升级预览弹窗与卸载确认弹窗组件。
- * @implementation 承接 GitHub URL 或受控 local: 目录的两阶段预览（展示 40 位 Commit SHA、SHA-256 包摘要、Tier 2 高危红色风险确认、提权告警与 local: 开发态热重载快路径）以及保留/清除数据的卸载流程。
- * @updated 2026-12-18T11:15:00+08:00
+ * @file 提供外部独立插件的安装/升级预览弹窗、官方示例目录与卸载确认弹窗组件。
+ * @implementation 承接 GitHub URL 与本地目录扫描双模式切换、两阶段安全预览（40 位 Commit SHA、SHA-256 包摘要、Tier 2 高危红色风险确认、提权告警与 local: 开发态热重载快路径）以及保留/清除数据的卸载流程。
+ * @updated 2026-12-18T12:45:00+08:00
  */
 import { useEffect, useRef, useState } from 'react';
-import { Download, FolderSearch, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react';
+import {
+  Check,
+  Download,
+  FolderOpen,
+  FolderSearch,
+  Globe,
+  RefreshCw,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-react';
 import type {
   ExternalPluginPermission,
   ExternalPluginPreviewResponse,
   ExternalPluginScanLocalResponse,
   InstalledExternalPlugin,
+  PluginTrustLevel,
   ScannedLocalPlugin,
 } from '@shared/plugins';
 import { Badge } from '@components/ui/badge';
@@ -54,22 +64,88 @@ function formatExternalPluginError(error: unknown, fallback: string): string {
   return translateError(error, fallback);
 }
 
+export type OfficialExampleTitleKey =
+  | 'external.example.todoKanban.title'
+  | 'external.example.codeExplorerIde.title'
+  | 'external.example.agentGuard.title'
+  | 'external.example.projectMemory.title'
+  | 'external.example.taskRunner.title'
+  | 'external.example.gitReleasePilot.title'
+  | 'external.example.notifyHub.title';
+
+export type OfficialExampleDescriptionKey =
+  | 'external.example.todoKanban.description'
+  | 'external.example.codeExplorerIde.description'
+  | 'external.example.agentGuard.description'
+  | 'external.example.projectMemory.description'
+  | 'external.example.taskRunner.description'
+  | 'external.example.gitReleasePilot.description'
+  | 'external.example.notifyHub.description';
+
 export interface OfficialPluginExample {
   readonly id: string;
   readonly source: string;
-  readonly titleKey: 'external.example.todoKanban.title';
-  readonly descriptionKey: 'external.example.todoKanban.description';
+  readonly trustLevel: PluginTrustLevel;
+  readonly titleKey: OfficialExampleTitleKey;
+  readonly descriptionKey: OfficialExampleDescriptionKey;
 }
+
+const OFFICIAL_REPO_BASE =
+  'https://github.com/CoderLambert/atelier-handoff/tree/feat/workbench-plugin-system/examples/plugins';
 
 export const OFFICIAL_PLUGIN_EXAMPLES: readonly OfficialPluginExample[] = [
   {
     id: 'community.todo-kanban',
-    source:
-      'https://github.com/CoderLambert/atelier-handoff/tree/feat/workbench-plugin-system/examples/plugins/todo-kanban',
+    source: `${OFFICIAL_REPO_BASE}/todo-kanban`,
+    trustLevel: 'sandboxed',
     titleKey: 'external.example.todoKanban.title',
     descriptionKey: 'external.example.todoKanban.description',
   },
+  {
+    id: 'community.code-explorer-ide',
+    source: `${OFFICIAL_REPO_BASE}/code-explorer-ide`,
+    trustLevel: 'trusted-host',
+    titleKey: 'external.example.codeExplorerIde.title',
+    descriptionKey: 'external.example.codeExplorerIde.description',
+  },
+  {
+    id: 'community.agent-guard',
+    source: `${OFFICIAL_REPO_BASE}/agent-guard`,
+    trustLevel: 'trusted-host',
+    titleKey: 'external.example.agentGuard.title',
+    descriptionKey: 'external.example.agentGuard.description',
+  },
+  {
+    id: 'community.project-memory',
+    source: `${OFFICIAL_REPO_BASE}/project-memory`,
+    trustLevel: 'trusted-host',
+    titleKey: 'external.example.projectMemory.title',
+    descriptionKey: 'external.example.projectMemory.description',
+  },
+  {
+    id: 'community.task-runner',
+    source: `${OFFICIAL_REPO_BASE}/task-runner`,
+    trustLevel: 'trusted-host',
+    titleKey: 'external.example.taskRunner.title',
+    descriptionKey: 'external.example.taskRunner.description',
+  },
+  {
+    id: 'community.git-release-pilot',
+    source: `${OFFICIAL_REPO_BASE}/git-release-pilot`,
+    trustLevel: 'trusted-host',
+    titleKey: 'external.example.gitReleasePilot.title',
+    descriptionKey: 'external.example.gitReleasePilot.description',
+  },
+  {
+    id: 'community.notify-hub',
+    source: `${OFFICIAL_REPO_BASE}/notify-hub`,
+    trustLevel: 'trusted-host',
+    titleKey: 'external.example.notifyHub.title',
+    descriptionKey: 'external.example.notifyHub.description',
+  },
 ];
+
+type SourceMode = 'url' | 'local';
 
 export interface ExternalPluginInstallDialogProps {
   open: boolean;
@@ -92,6 +168,7 @@ export function ExternalPluginInstallDialog({
 }: ExternalPluginInstallDialogProps) {
   const { t } = useUiTranslation('plugins');
   const { t: wb } = useUiTranslation('workbench');
+  const [sourceMode, setSourceMode] = useState<SourceMode>('url');
   const [source, setSource] = useState(initialSource);
   const [preview, setPreview] = useState<ExternalPluginPreviewResponse | undefined>(initialPreview);
   const [scanResult, setScanResult] = useState<ExternalPluginScanLocalResponse | undefined>();
@@ -110,6 +187,9 @@ export function ExternalPluginInstallDialog({
 
   useEffect(() => {
     if (!open) return;
+    const isInitialLocal =
+      initialSource.trim().startsWith('local:') || initialPreview?.source.kind === 'local';
+    setSourceMode(isInitialLocal ? 'local' : 'url');
     setSource(initialSource);
     setPreview(initialPreview);
     setScanResult(undefined);
@@ -227,6 +307,7 @@ export function ExternalPluginInstallDialog({
     const trimmed = source.trim();
     if (!trimmed) return;
     if (trimmed.startsWith('/') || /^[a-zA-Z]:[\\/]/u.test(trimmed)) {
+      setSourceMode('local');
       await scanLocalDirectoryPath(trimmed);
       return;
     }
@@ -260,116 +341,220 @@ export function ExternalPluginInstallDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="w-[min(640px,calc(100vw-32px))] max-w-none">
         <DialogHeader>
           <DialogTitle>{t('external.installTitle')}</DialogTitle>
           <DialogDescription>{t('external.installDescription')}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="space-y-1.5">
-            <label htmlFor="external-plugin-source" className="text-xs font-medium">
-              {t('external.sourceLabel')}
-            </label>
-            <div className="flex gap-2">
-              <Input
-                id="external-plugin-source"
-                value={source}
-                disabled={busy}
-                placeholder={t('external.sourcePlaceholder')}
-                onChange={(event) => {
-                  setSource(event.target.value);
-                  setPreview(undefined);
-                  setTrustedConfirmed(false);
-                  setErrorText(undefined);
-                }}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy || !source.trim()}
-                onClick={() => void handlePreview()}
-              >
-                {previewMutation.isPending ? t('external.previewing') : t('external.previewButton')}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void handleBrowseAndScanLocal()}
-              >
-                <FolderSearch className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                {scanning ? t('external.scanningLocal') : t('external.scanLocalButton')}
-              </Button>
-            </div>
+          <div
+            role="tablist"
+            aria-label={t('external.sourceLabel')}
+            className="bg-muted/70 border-border/60 grid grid-cols-2 gap-1 rounded-lg border p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sourceMode === 'url'}
+              disabled={busy}
+              onClick={() => {
+                setSourceMode('url');
+                setErrorText(undefined);
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                sourceMode === 'url'
+                  ? 'bg-card text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Globe className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{t('external.tabUrl')}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sourceMode === 'local'}
+              disabled={busy}
+              onClick={() => {
+                setSourceMode('local');
+                setErrorText(undefined);
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                sourceMode === 'local'
+                  ? 'bg-card text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <FolderSearch className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{t('external.tabLocal')}</span>
+            </button>
           </div>
 
-          {scanResult ? (
-            <div className="border-border bg-muted/20 space-y-2 rounded-lg border p-3 text-xs">
-              {scanResult.plugins.length === 0 ? (
-                <p className="text-muted-foreground">{t('external.scanEmpty')}</p>
+          {sourceMode === 'url' ? (
+            <div className="space-y-2">
+              <label
+                htmlFor="external-plugin-source"
+                className="text-foreground text-xs font-medium"
+              >
+                {t('external.sourceLabel')}
+              </label>
+              <div className="flex items-center gap-2">
+                <Input
+                  id="external-plugin-source"
+                  className="min-w-0 flex-1"
+                  value={source}
+                  disabled={busy}
+                  placeholder={t('external.sourcePlaceholder')}
+                  onChange={(event) => {
+                    setSource(event.target.value);
+                    setPreview(undefined);
+                    setTrustedConfirmed(false);
+                    setErrorText(undefined);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && source.trim() && !busy) {
+                      event.preventDefault();
+                      void handlePreview();
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="shrink-0 whitespace-nowrap"
+                  disabled={busy || !source.trim()}
+                  onClick={() => void handlePreview()}
+                >
+                  {previewMutation.isPending
+                    ? t('external.previewing')
+                    : t('external.previewButton')}
+                </Button>
+              </div>
+              <p className="text-muted-foreground text-[11px] leading-relaxed">
+                {t('external.urlHint')}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {!scanResult ? (
+                <div className="border-border bg-muted/25 flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-5 py-6 text-center">
+                  <div className="bg-card border-border/70 text-foreground flex size-10 items-center justify-center rounded-xl border shadow-xs">
+                    <FolderOpen className="size-5" aria-hidden="true" />
+                  </div>
+                  <p className="text-muted-foreground max-w-md text-xs leading-relaxed">
+                    {t('external.localScanHint')}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="shrink-0 whitespace-nowrap"
+                    disabled={busy}
+                    onClick={() => void handleBrowseAndScanLocal()}
+                  >
+                    <FolderSearch className="size-3.5" aria-hidden="true" />
+                    {scanning ? t('external.scanningLocal') : t('external.scanLocalButton')}
+                  </Button>
+                </div>
               ) : (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-foreground font-medium">
-                      {t('external.scanFoundHeading', { count: scanResult.plugins.length })}
-                    </span>
-                    <code className="text-muted-foreground max-w-56 truncate font-mono text-[11px]">
-                      {scanResult.rootPath}
-                    </code>
+                <div className="border-border bg-muted/20 space-y-3 rounded-xl border p-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-foreground font-medium">
+                        {scanResult.plugins.length > 0
+                          ? t('external.scanFoundHeading', { count: scanResult.plugins.length })
+                          : t('external.scanEmptyPathLabel')}
+                      </div>
+                      <div
+                        title={scanResult.rootPath}
+                        className="text-muted-foreground truncate font-mono text-[11px]"
+                      >
+                        {scanResult.rootPath}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0 whitespace-nowrap"
+                      disabled={busy}
+                      onClick={() => void handleBrowseAndScanLocal()}
+                    >
+                      <FolderSearch className="size-3.5" aria-hidden="true" />
+                      {scanning ? t('external.scanningLocal') : t('external.scanAgainButton')}
+                    </Button>
                   </div>
-                  <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
-                    {scanResult.plugins.map((item) => {
-                      const selected = source.trim() === item.source;
-                      return (
-                        <div
-                          key={item.path}
-                          className="border-border bg-background flex items-start justify-between gap-2 rounded-md border p-2"
-                        >
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-foreground font-medium">{item.name}</span>
-                              <Badge variant="outline">{item.version}</Badge>
-                              <Badge
-                                variant={
-                                  item.trustLevel === 'trusted-host' ? 'destructive' : 'outline'
-                                }
-                              >
-                                {t(
-                                  item.trustLevel === 'trusted-host'
-                                    ? 'trusted.badgeTrustedHost'
-                                    : 'trusted.badgeSandboxed',
-                                )}
-                              </Badge>
-                              {item.installedVersion ? (
-                                <Badge variant="secondary">
-                                  {t('external.scanInstalledBadge', {
-                                    version: item.installedVersion,
-                                  })}
-                                </Badge>
-                              ) : null}
-                            </div>
-                            <p className="text-muted-foreground line-clamp-2 text-[11px]">
-                              {item.description}
-                            </p>
-                          </div>
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant={selected ? 'secondary' : 'outline'}
-                            disabled={busy}
-                            onClick={() => void handleSelectScannedPlugin(item)}
+
+                  {scanResult.plugins.length === 0 ? (
+                    <div className="border-border/70 bg-card/70 text-muted-foreground rounded-lg border px-3 py-2.5 leading-relaxed">
+                      {t('external.scanEmpty')}
+                    </div>
+                  ) : (
+                    <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                      {scanResult.plugins.map((item) => {
+                        const selected = source.trim() === item.source;
+                        return (
+                          <div
+                            key={item.path}
+                            className={`flex items-start justify-between gap-3 rounded-lg border p-3 transition-colors ${
+                              selected
+                                ? 'border-primary/50 bg-accent/40'
+                                : 'border-border/80 bg-card hover:bg-accent/20'
+                            }`}
                           >
-                            {t('external.scanSelectButton')}
-                          </Button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-foreground font-medium">{item.name}</span>
+                                <Badge variant="outline">{item.version}</Badge>
+                                <Badge
+                                  variant={
+                                    item.trustLevel === 'trusted-host' ? 'destructive' : 'outline'
+                                  }
+                                >
+                                  {t(
+                                    item.trustLevel === 'trusted-host'
+                                      ? 'trusted.badgeTrustedHost'
+                                      : 'trusted.badgeSandboxed',
+                                  )}
+                                </Badge>
+                                {item.installedVersion ? (
+                                  <Badge variant="secondary">
+                                    {t('external.scanInstalledBadge', {
+                                      version: item.installedVersion,
+                                    })}
+                                  </Badge>
+                                ) : null}
+                              </div>
+                              <p className="text-muted-foreground line-clamp-2 text-[11px] leading-relaxed">
+                                {item.description}
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={selected ? 'secondary' : 'outline'}
+                              className="shrink-0 whitespace-nowrap"
+                              disabled={busy}
+                              onClick={() => void handleSelectScannedPlugin(item)}
+                            >
+                              {selected ? (
+                                <>
+                                  <Check className="size-3.5" aria-hidden="true" />
+                                  {t('external.scanSelectedButton')}
+                                </>
+                              ) : (
+                                t('external.scanSelectButton')
+                              )}
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
-          ) : null}
+          )}
 
           {errorText ? (
             <div className="settings-notice settings-notice-error" role="alert">
@@ -378,49 +563,59 @@ export function ExternalPluginInstallDialog({
           ) : null}
 
           {preview ? (
-            <div className="border-border bg-muted/30 space-y-3 rounded-lg border p-3 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-foreground text-sm font-semibold">
-                  {preview.manifest.name}
-                </span>
-                <Badge variant="outline">{preview.manifest.version}</Badge>
-                <Badge variant="secondary">{preview.manifest.id}</Badge>
-                <Badge variant={isTrustedHost ? 'destructive' : 'outline'}>
-                  {t(isTrustedHost ? 'trusted.badgeTrustedHost' : 'trusted.badgeSandboxed')}
-                </Badge>
+            <div className="border-border bg-muted/25 space-y-3.5 rounded-xl border p-4 text-xs">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-foreground text-sm font-semibold">
+                    {preview.manifest.name}
+                  </span>
+                  <Badge variant="outline">{preview.manifest.version}</Badge>
+                  <Badge variant="secondary" className="font-mono">
+                    {preview.manifest.id}
+                  </Badge>
+                  <Badge variant={isTrustedHost ? 'destructive' : 'outline'}>
+                    {t(isTrustedHost ? 'trusted.badgeTrustedHost' : 'trusted.badgeSandboxed')}
+                  </Badge>
+                </div>
+                <p className="text-muted-foreground leading-relaxed">
+                  {preview.manifest.description}
+                </p>
               </div>
-              <p className="text-muted-foreground leading-relaxed">
-                {preview.manifest.description}
-              </p>
 
               {preview.existingVersion ? (
-                <p className="text-foreground font-medium">
+                <div className="border-border/70 bg-card/80 text-foreground rounded-lg border px-3 py-2 font-medium">
                   {t('external.upgradeNotice', {
                     current: preview.existingVersion,
                     next: preview.manifest.version,
                   })}
-                </p>
+                </div>
               ) : null}
 
-              <div className="space-y-1">
+              <div className="border-border/70 bg-card/60 space-y-1.5 rounded-lg border p-3">
                 {preview.source.kind === 'github' ? (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-muted-foreground">{t('external.commitSha')}:</span>
-                    <code className="bg-background rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
+                    <span className="text-muted-foreground shrink-0">
+                      {t('external.commitSha')}:
+                    </span>
+                    <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
                       {preview.source.commitSha}
                     </code>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-muted-foreground">{t('external.localSource')}:</span>
-                    <code className="bg-background rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
+                    <span className="text-muted-foreground shrink-0">
+                      {t('external.localSource')}:
+                    </span>
+                    <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
                       {preview.source.path}
                     </code>
                   </div>
                 )}
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-muted-foreground">{t('trusted.digestLabel')}:</span>
-                  <code className="bg-background rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
+                  <span className="text-muted-foreground shrink-0">
+                    {t('trusted.digestLabel')}:
+                  </span>
+                  <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
                     {preview.packageDigest}
                   </code>
                 </div>
@@ -432,18 +627,25 @@ export function ExternalPluginInstallDialog({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <div className="font-medium">{t('external.permissionsHeading')}</div>
+              <div className="space-y-2">
+                <div className="text-foreground font-medium">
+                  {t('external.permissionsHeading')}
+                </div>
                 {preview.manifest.permissions.length === 0 ? (
                   <p className="text-muted-foreground">{t('external.permissionsNone')}</p>
                 ) : (
-                  <ul className="space-y-1">
+                  <ul className="space-y-1.5">
                     {preview.manifest.permissions.map((perm) => {
                       const isAdded =
                         Boolean(preview.existingVersion) && preview.addedPermissions.includes(perm);
                       return (
-                        <li key={perm} className="flex items-center gap-2">
-                          <Badge variant={isAdded ? 'destructive' : 'outline'}>{perm}</Badge>
+                        <li key={perm} className="flex flex-wrap items-center gap-2">
+                          <Badge
+                            variant={isAdded ? 'destructive' : 'outline'}
+                            className="font-mono"
+                          >
+                            {perm}
+                          </Badge>
                           <span className="text-muted-foreground">
                             {t(PERMISSION_LABEL_KEY[perm])}
                           </span>
@@ -462,7 +664,7 @@ export function ExternalPluginInstallDialog({
               {blockedByPolicy ? (
                 <div
                   role="alert"
-                  className="border-destructive/50 bg-destructive/10 text-destructive rounded-md border p-2.5 leading-relaxed"
+                  className="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border p-3 leading-relaxed"
                 >
                   {t('trusted.policyDisabledAlert')}
                 </div>
@@ -471,14 +673,14 @@ export function ExternalPluginInstallDialog({
               {preview.trustEscalation ? (
                 <div
                   role="alert"
-                  className="border-destructive/50 bg-destructive/10 text-destructive rounded-md border p-2.5 font-medium leading-relaxed"
+                  className="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border p-3 font-medium leading-relaxed"
                 >
                   {t('trusted.escalationAlert')}
                 </div>
               ) : null}
 
               {canDevReload && !blockedByPolicy ? (
-                <div className="border-border bg-background/80 text-muted-foreground rounded-md border p-2.5 leading-relaxed">
+                <div className="border-border bg-card/80 text-muted-foreground rounded-lg border p-3 leading-relaxed">
                   {t('trusted.localDevReloadHint')}
                 </div>
               ) : null}
@@ -486,7 +688,7 @@ export function ExternalPluginInstallDialog({
               {needsTrustedHostConfirm && !blockedByPolicy ? (
                 <div
                   data-trusted-host-risk-box="true"
-                  className="border-destructive/60 bg-destructive/10 space-y-2.5 rounded-md border p-3"
+                  className="border-destructive/50 bg-destructive/10 space-y-2.5 rounded-lg border p-3.5"
                 >
                   <div className="text-destructive flex items-center gap-1.5 font-semibold">
                     <ShieldAlert size={14} aria-hidden="true" />
@@ -509,10 +711,11 @@ export function ExternalPluginInstallDialog({
           ) : null}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="border-border/60 mt-5 border-t pt-4">
           <Button
             type="button"
             variant="outline"
+            className="shrink-0 whitespace-nowrap"
             disabled={busy}
             onClick={() => handleDialogOpenChange(false)}
           >
@@ -521,12 +724,13 @@ export function ExternalPluginInstallDialog({
           <Button
             type="button"
             variant={needsTrustedHostConfirm ? 'destructive' : 'default'}
+            className="shrink-0 whitespace-nowrap"
             disabled={
               busy || !preview || blockedByPolicy || (needsTrustedHostConfirm && !trustedConfirmed)
             }
             onClick={() => void handleConfirmInstall()}
           >
-            <Download size={14} className="mr-1.5" aria-hidden="true" />
+            <Download size={14} aria-hidden="true" />
             {installMutation.isPending
               ? t('external.installing')
               : canDevReload
@@ -615,25 +819,25 @@ export function ExternalPluginRowActions({
         type="button"
         variant="ghost"
         size="sm"
-        className="h-7 px-2 text-xs"
+        className="h-7 shrink-0 px-2 text-xs whitespace-nowrap"
         disabled={checkUpdate.isPending}
         onClick={() => void handleCheckUpdate()}
       >
-        <RefreshCw size={12} className="mr-1" aria-hidden="true" />
+        <RefreshCw size={12} aria-hidden="true" />
         {checkUpdate.isPending ? t('external.checkingUpdate') : t('external.checkUpdate')}
       </Button>
       <Button
         type="button"
         variant="ghost"
         size="sm"
-        className="text-destructive hover:text-destructive h-7 px-2 text-xs"
+        className="text-destructive hover:text-destructive h-7 shrink-0 px-2 text-xs whitespace-nowrap"
         disabled={uninstall.isPending}
         onClick={() => {
           setClearData(false);
           setUninstallOpen(true);
         }}
       >
-        <Trash2 size={12} className="mr-1" aria-hidden="true" />
+        <Trash2 size={12} aria-hidden="true" />
         {t('external.uninstallButton')}
       </Button>
 
@@ -658,6 +862,7 @@ export function ExternalPluginRowActions({
             <Button
               type="button"
               variant="outline"
+              className="shrink-0 whitespace-nowrap"
               disabled={uninstall.isPending}
               onClick={() => setUninstallOpen(false)}
             >
@@ -666,6 +871,7 @@ export function ExternalPluginRowActions({
             <Button
               type="button"
               variant="destructive"
+              className="shrink-0 whitespace-nowrap"
               disabled={uninstall.isPending}
               onClick={() => void handleConfirmUninstall()}
             >

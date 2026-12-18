@@ -204,6 +204,11 @@ const LOCAL_SCAN_IGNORED_DIRS = new Set([
   'node_modules',
   'dist',
   'build',
+  'out',
+  'release',
+  'tmp',
+  'logs',
+  'artifacts',
   '.next',
   '.nuxt',
   '.turbo',
@@ -215,8 +220,8 @@ const LOCAL_SCAN_IGNORED_DIRS = new Set([
   '.idea',
 ]);
 
-const LOCAL_SCAN_MAX_DEPTH = 4;
-const LOCAL_SCAN_MAX_DIRS = 500;
+const LOCAL_SCAN_MAX_DEPTH = 5;
+const LOCAL_SCAN_MAX_DIRS = 2000;
 const LOCAL_SCAN_MAX_PLUGINS = 50;
 
 export interface LocalScannedPluginCandidate {
@@ -294,7 +299,7 @@ export async function scanLocalPluginDirectory(rawPath: string): Promise<LocalPl
 
     for (const entry of entries) {
       if (entry.isSymbolicLink() || !entry.isDirectory()) continue;
-      if (LOCAL_SCAN_IGNORED_DIRS.has(entry.name)) continue;
+      if (entry.name.startsWith('.') || LOCAL_SCAN_IGNORED_DIRS.has(entry.name)) continue;
       queue.push({ dir: join(current.dir, entry.name), depth: current.depth + 1 });
     }
   }

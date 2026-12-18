@@ -128,6 +128,49 @@ export const plugins = {
     '按项目隔离的 Backlog / Doing / Done 看板，支持 AI 对话工具实时同步卡片。',
     'Project-scoped Backlog / Doing / Done Kanban board with real-time AI tool sync.',
   ],
+  'external.example.codeExplorerIde.title': ['Code Explorer IDE', 'Code Explorer IDE'],
+  'external.example.codeExplorerIde.description': [
+    '全栈 IDE 伴侣：可展开文件树、Git 差异与提交历史、工作区搜索与多标签代码阅读器。',
+    'Full-stack IDE companion with file tree, Git diffs & history, workspace search, and tabbed code viewer.',
+  ],
+  'external.example.agentGuard.title': ['Agent 安全护栏', 'Agent Guard'],
+  'external.example.agentGuard.description': [
+    '高危命令与敏感路径 fail-closed 拦截、Strict/Standard/Observe 模式切换与完整工具审计台。',
+    'Fail-closed safety guard for destructive commands and sensitive paths with audit console and mode switcher.',
+  ],
+  'external.example.projectMemory.title': ['项目规则与记忆库', 'Project Memory'],
+  'external.example.projectMemory.description': [
+    '自动注入置顶规范与 ADR 架构决策到提示词，支持 .atelier/project-memory.json 持久化与 AI 记忆工具。',
+    'Auto-injects pinned rules and ADRs into prompts with workspace JSON/Markdown persistence and AI memory tools.',
+  ],
+  'external.example.taskRunner.title': ['任务运行器与日志台', 'Task Runner'],
+  'external.example.taskRunner.description': [
+    '自动发现 npm/Makefile/Cargo/Python 脚本，支持底部抽屉实时 PTY 日志流与一键复制错误。',
+    'Auto-discovers project scripts with bottom-drawer live PTY log streaming and one-click error capture.',
+  ],
+  'external.example.gitReleasePilot.title': ['Git 发版助手', 'Git Release Pilot'],
+  'external.example.gitReleasePilot.description': [
+    '可视化暂存与提交编排、原生 DiffBlock 差异审阅与一键生成 CHANGELOG.md 发版说明。',
+    'Visual staging & commit composer, native DiffBlock review, and one-click CHANGELOG.md generation.',
+  ],
+  'external.example.notifyHub.title': ['多渠道通知中心', 'Notify Hub'],
+  'external.example.notifyHub.description': [
+    '长任务完成自动推送 Slack / Discord / 飞书 / 钉钉 / Telegram，Webhook 采用加密凭据存储。',
+    'Sends run-completion alerts to Slack, Discord, Feishu, DingTalk, or Telegram with encrypted webhook storage.',
+  ],
+  'external.tabUrl': ['GitHub 链接', 'GitHub URL'],
+  'external.tabLocal': ['本地目录扫描', 'Local folder scan'],
+  'external.urlHint': [
+    '支持公开 GitHub 仓库/子目录链接，或直接粘贴本机绝对路径与 local:/path。',
+    'Supports public GitHub repo/subdirectory URLs, or paste a local path / local:/path.',
+  ],
+  'external.localScanHint': [
+    '选择本机目录（如仓库根目录或 examples/plugins），自动扫描所有包含 atelier-plugin.json 的插件并点选预览。',
+    'Pick a local folder (such as a repo root or examples/plugins) to automatically discover plugins with atelier-plugin.json.',
+  ],
+  'external.scanAgainButton': ['重新选择目录', 'Choose folder'],
+  'external.scanSelectedButton': ['已选中', 'Selected'],
+  'external.scanEmptyPathLabel': ['已扫描目录', 'Scanned folder'],
   'external.installTitle': ['安装外部独立插件', 'Install external plugin'],
   'external.installDescription': [
     '输入公开 GitHub 仓库/子目录链接（或已启用的 local:/abs/path 本地目录），预览锁定提交与权限后再确认安装。',
