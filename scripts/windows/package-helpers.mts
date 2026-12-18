@@ -23,6 +23,10 @@ export const WINDOWS_RUNTIME_ROOTS: readonly string[] = [
   '@ai-sdk/openai',
   '@anthropic-ai/claude-agent-sdk',
   '@anthropic-ai/sdk',
+  // The runtime validates generative-UI catalogs through the react-free
+  // @json-render/react/schema subpath; closure() skips its React peer.
+  '@json-render/core',
+  '@json-render/react',
   '@modelcontextprotocol/sdk',
   keyringPackage,
   keyringNativeTargets['win32-x64'].name,

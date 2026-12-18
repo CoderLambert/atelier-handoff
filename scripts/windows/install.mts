@@ -280,6 +280,9 @@ async function resolveWindowsClosure(lock: Lock): Promise<ReleasePackage[]> {
       ),
     ]);
     if (value.name === '@anthropic-ai/claude-agent-sdk') deps.add(WINDOWS_NATIVE_CLI);
+    // The server runtime imports only the react-free /schema subpath, so staging
+    // React itself would only widen the runtime boundary; the renderer bundles it via Vite.
+    if (value.name === '@json-render/react') deps.delete('react');
     for (const dep of [...deps].sort()) {
       await visit(await resolveDependencyPath(dep, pkgDir));
     }
