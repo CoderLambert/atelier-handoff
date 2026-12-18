@@ -2,9 +2,10 @@
  * Code Explorer IDE — Tier 2 Extension Host Worker
  *
  * Demonstrates:
- * - Bidirectional host-call IPC (fs.readdir, fs.readFile, git.status, git.diff, terminal.create/close)
+ * - Bidirectional host-call IPC (fs.readdir/readFile/stat, git.status/diff/log, terminal.create/close)
  * - Multiplexed WS streaming with 256 KiB credit-window backpressure (stream.readFileChunks)
- * - Worker MCP tools (tools.listFiles) & worker-mode slash commands (commands.repoSummary)
+ * - Fast bounded workspace code search (search.grep / tools.searchCode / commands.searchCode)
+ * - Worker MCP tools & worker-mode slash commands (commands.repoSummary / commands.recentCommits)
  * - Dual-engine Agent Hooks (beforePromptAssemble, beforeToolCall, afterToolCall, onRunCompleted)
  */
 
@@ -12,6 +13,53 @@ const pendingHostCalls = new Map();
 const activeStreams = new Map();
 let hostCallSeq = 0;
 let recentToolCalls = 0;
+
+const IGNORED_DIRS = new Set([
+  '.git',
+  'node_modules',
+  'dist',
+  'build',
+  '.next',
+  '.nuxt',
+  '.turbo',
+  '.cache',
+  'coverage',
+  'target',
+  '.venv',
+  '__pycache__',
+  '.idea',
+]);
+
+const BINARY_EXTS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.ico',
+  '.bmp',
+  '.pdf',
+  '.zip',
+  '.tar',
+  '.gz',
+  '.7z',
+  '.woff',
+  '.woff2',
+  '.ttf',
+  '.otf',
+  '.eot',
+  '.mp3',
+  '.mp4',
+  '.wav',
+  '.mov',
+  '.sqlite',
+  '.db',
+  '.wasm',
+  '.exe',
+  '.dll',
+  '.so',
+  '.dylib',
+]);
 
 function hostCall(service, method, params) {
   const id = `ce-hc-${++hostCallSeq}`;
@@ -25,6 +73,122 @@ function emitWorkerEvent(event, payload) {
   process.send?.({ kind: 'worker.event', event, payload });
 }
 
+function hasBinaryExt(name) {
+  const lower = String(name || '').toLowerCase();
+  const dot = lower.lastIndexOf('.');
+  return dot >= 0 && BINARY_EXTS.has(lower.slice(dot));
+}
+
+function sortDirEntries(entries) {
+  if (!Array.isArray(entries)) return [];
+  return [...entries].sort((a, b) => {
+    const aDir = Boolean(a?.isDirectory || a?.kind === 'directory');
+    const bDir = Boolean(b?.isDirectory || b?.kind === 'directory');
+    if (aDir !== bDir) return aDir ? -1 : 1;
+    return String(a?.name || '').localeCompare(String(b?.name || ''));
+  });
+}
+
+async function searchWorkspace(options) {
+  const rawQuery = typeof options?.query === 'string' ? options.query.trim() : '';
+  if (!rawQuery) {
+    return { query: '', matches: [], scannedFiles: 0, truncated: false };
+  }
+
+  const caseSensitive = Boolean(options?.caseSensitive);
+  const useRegex = Boolean(options?.regex);
+  const maxMatches = Math.max(1, Math.min(150, Number(options?.maxMatches) || 80));
+  const maxFiles = Math.max(10, Math.min(800, Number(options?.maxFiles) || 400));
+  const maxFileBytes = 256 * 1024;
+
+  let matcher;
+  if (useRegex) {
+    try {
+      matcher = new RegExp(rawQuery, caseSensitive ? 'gu' : 'giu');
+    } catch (err) {
+      throw new Error(`Invalid regex pattern: ${String(err?.message || err)}`);
+    }
+  }
+
+  const needle = caseSensitive ? rawQuery : rawQuery.toLowerCase();
+  const queue = [''];
+  const matches = [];
+  let scannedFiles = 0;
+  let truncated = false;
+
+  while (queue.length > 0 && scannedFiles < maxFiles && matches.length < maxMatches) {
+    const currentDir = queue.shift();
+    let entries;
+    try {
+      entries = await hostCall('fs', 'readdir', { path: currentDir });
+    } catch {
+      continue;
+    }
+    const sorted = sortDirEntries(entries);
+    for (const entry of sorted) {
+      if (scannedFiles >= maxFiles || matches.length >= maxMatches) {
+        truncated = true;
+        break;
+      }
+      const name = String(entry?.name || '');
+      if (!name) continue;
+      const entryPath = currentDir ? `${currentDir}/${name}` : name;
+      const isDir = Boolean(entry?.isDirectory || entry?.kind === 'directory');
+      if (isDir) {
+        if (!IGNORED_DIRS.has(name)) queue.push(entryPath);
+        continue;
+      }
+      if (hasBinaryExt(name)) continue;
+
+      let stat;
+      try {
+        stat = await hostCall('fs', 'stat', { path: entryPath });
+      } catch {
+        continue;
+      }
+      if (!stat?.isFile || Number(stat.size || 0) > maxFileBytes) continue;
+
+      scannedFiles += 1;
+      let content;
+      try {
+        content = String(await hostCall('fs', 'readFile', { path: entryPath }));
+      } catch {
+        continue;
+      }
+      if (content.includes('\u0000')) continue;
+
+      const lines = content.replace(/\r\n/gu, '\n').split('\n');
+      for (let i = 0; i < lines.length; i += 1) {
+        const lineText = lines[i];
+        let column = -1;
+        if (matcher) {
+          matcher.lastIndex = 0;
+          const m = matcher.exec(lineText);
+          if (m) column = m.index + 1;
+        } else {
+          const hay = caseSensitive ? lineText : lineText.toLowerCase();
+          const idx = hay.indexOf(needle);
+          if (idx >= 0) column = idx + 1;
+        }
+        if (column > 0) {
+          matches.push({
+            path: entryPath,
+            line: i + 1,
+            column,
+            preview: lineText.trim().slice(0, 180),
+          });
+          if (matches.length >= maxMatches) {
+            truncated = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  return { query: rawQuery, matches, scannedFiles, truncated };
+}
+
 async function handleRpc(method, params) {
   const input = params && typeof params === 'object' ? params : {};
   switch (method) {
@@ -34,7 +198,8 @@ async function handleRpc(method, params) {
     case 'fs.listDir':
     case 'tools.listFiles': {
       const dir = typeof input.dir === 'string' ? input.dir : '';
-      const entries = await hostCall('fs', 'readdir', { path: dir });
+      const rawEntries = await hostCall('fs', 'readdir', { path: dir });
+      const entries = sortDirEntries(rawEntries).filter((e) => e?.name !== '.git');
       return { dir, entries };
     }
 
@@ -44,6 +209,12 @@ async function handleRpc(method, params) {
       return { path: filePath, content };
     }
 
+    case 'fs.stat': {
+      const filePath = typeof input.path === 'string' ? input.path : '';
+      const stat = await hostCall('fs', 'stat', { path: filePath });
+      return { path: filePath, ...(stat && typeof stat === 'object' ? stat : {}) };
+    }
+
     case 'git.status': {
       const status = await hostCall('git', 'status', {});
       return status;
@@ -51,10 +222,49 @@ async function handleRpc(method, params) {
 
     case 'git.diff': {
       const diff = await hostCall('git', 'diff', {
-        path: typeof input.path === 'string' ? input.path : undefined,
+        path: typeof input.path === 'string' && input.path ? input.path : undefined,
         staged: Boolean(input.staged),
       });
       return { diff: typeof diff === 'string' ? diff : String(diff ?? '') };
+    }
+
+    case 'git.log': {
+      const limit = Math.max(1, Math.min(50, Number(input.limit) || 20));
+      const commits = await hostCall('git', 'log', { limit });
+      return { commits: Array.isArray(commits) ? commits : [] };
+    }
+
+    case 'search.grep':
+    case 'tools.searchCode': {
+      return await searchWorkspace(input);
+    }
+
+    case 'commands.searchCode': {
+      const query = typeof input.args === 'string' ? input.args.trim() : String(input.query || '').trim();
+      if (!query) {
+        return { message: 'Usage: /search <keyword>', detail: 'Provide a search term to scan workspace files.' };
+      }
+      const res = await searchWorkspace({ query, maxMatches: 30 });
+      const detail = res.matches.length
+        ? res.matches.map((m) => `${m.path}:${m.line}  ${m.preview}`).join('\n')
+        : `No matches found in ${res.scannedFiles} scanned file(s).`;
+      return {
+        message: `Search "${query}" · ${res.matches.length} match(es)${res.truncated ? '+' : ''} (${res.scannedFiles} files)`,
+        detail,
+      };
+    }
+
+    case 'commands.recentCommits': {
+      const commits = await hostCall('git', 'log', { limit: 12 });
+      const list = Array.isArray(commits) ? commits : [];
+      return {
+        message: `Recent ${list.length} commit(s)`,
+        detail: list.length
+          ? list
+              .map((c) => `${String(c.oid || '').slice(0, 7)}  ${c.summary || ''}  (${c.author || 'unknown'})`)
+              .join('\n')
+          : 'No commits found.',
+      };
     }
 
     case 'commands.repoSummary': {
@@ -64,7 +274,12 @@ async function handleRpc(method, params) {
       return {
         message: `Branch ${branch} · ${files.length} changed file(s)`,
         detail: files.length
-          ? files.map((f) => `${String(f.indexStatus ?? ' ')}${String(f.workingTreeStatus ?? ' ')} ${f.path ?? ''}`).join('\n')
+          ? files
+              .map(
+                (f) =>
+                  `${String(f.indexStatus ?? ' ')}${String(f.workingTreeStatus ?? ' ')} ${f.path ?? ''}`,
+              )
+              .join('\n')
           : 'Working tree clean.',
       };
     }
@@ -81,9 +296,17 @@ async function handleRpc(method, params) {
       try {
         const status = await hostCall('git', 'status', {});
         const branch = status?.branch || 'HEAD';
-        const changed = Array.isArray(status?.files) ? status.files.length : 0;
+        const files = Array.isArray(status?.files) ? status.files : [];
+        const preview = files
+          .slice(0, 8)
+          .map((f) => f.path)
+          .filter(Boolean)
+          .join(', ');
+        const suffix = files.length > 8 ? ` (+${files.length - 8} more)` : '';
         return {
-          context: `Workspace Git branch: ${branch} (${changed} modified file(s)).`,
+          context: preview
+            ? `Workspace Git branch: ${branch} (${files.length} modified: ${preview}${suffix}).`
+            : `Workspace Git branch: ${branch} (clean working tree).`,
         };
       } catch {
         return { context: '' };
@@ -96,6 +319,10 @@ async function handleRpc(method, params) {
 
     case 'hooks.afterToolCall': {
       recentToolCalls += 1;
+      emitWorkerEvent('workspace.activity', {
+        recentToolCalls,
+        toolName: typeof input.toolName === 'string' ? input.toolName : null,
+      });
       return { recorded: true, recentToolCalls };
     }
 

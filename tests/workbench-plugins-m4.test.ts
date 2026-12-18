@@ -1,7 +1,7 @@
 /**
  * @file 验证 Phase M4：双引擎 Agent Hooks（共享墙钟总预算、排除规则、allow 永不绕过宿主 ask 审批、fail-open/fail-closed 隔离）与全栈参考插件 code-explorer-ide 端到端集成。
  * @implementation 结合真实 createRunToolHooks、buildInitialPrompt、ExternalPluginWorkerHost 与 examples/plugins/code-explorer-ide 真实子进程验证全链路契约。
- * @updated 2026-12-18T10:45:00+08:00
+ * @updated 2026-12-18T11:05:00+08:00
  */
 import { execFileSync } from 'node:child_process';
 import { AppError } from '#shared/errors.js';
@@ -519,6 +519,35 @@ test('M4: full-stack reference plugin examples/plugins/code-explorer-ide validat
     assert.match(summaryRes.message, /Branch /u);
     assert.match(summaryRes.detail, /A\. index\.ts/u);
     assert.match(summaryRes.detail, /\.\? README\.md/u);
+
+    // 2c. Enhanced IDE capabilities: fs.stat, search.grep, commands.searchCode
+    const statRes = (await workerHost.call(
+      manifest.id,
+      'fs.stat',
+      { path: 'index.ts' },
+      { projectId: 'proj-ide' },
+    )) as { isFile: boolean; size: number };
+    assert.equal(statRes.isFile, true);
+    assert.ok(statRes.size > 0);
+
+    const searchRes = (await workerHost.call(
+      manifest.id,
+      'search.grep',
+      { query: 'answer = 42' },
+      { projectId: 'proj-ide' },
+    )) as { matches: Array<{ path: string; line: number; preview: string }>; scannedFiles: number };
+    assert.equal(searchRes.matches.length, 1);
+    assert.equal(searchRes.matches[0]?.path, 'index.ts');
+    assert.equal(searchRes.matches[0]?.line, 1);
+
+    const searchCmdRes = (await workerHost.call(
+      manifest.id,
+      'commands.searchCode',
+      { args: 'Demo' },
+      { projectId: 'proj-ide' },
+    )) as { message: string; detail: string };
+    assert.match(searchCmdRes.message, /1 match/u);
+    assert.match(searchCmdRes.detail, /README\.md:1/u);
 
     const probeRes = (await workerHost.call(
       manifest.id,

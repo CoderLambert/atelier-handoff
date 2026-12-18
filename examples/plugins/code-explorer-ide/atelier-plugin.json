@@ -1,13 +1,14 @@
 {
   "id": "community.code-explorer-ide",
   "name": "Code Explorer IDE",
-  "description": "Full-stack Tier 2 IDE reference plugin: file tree sidebar, multi-tab CodeViewer & DiffBlock surfaces, WS streaming, programmatic PTY, dual-engine Agent Hooks, and /explain + /repo-summary slash commands.",
-  "version": "1.0.0",
+  "description": "Full-stack Tier 2 IDE companion: expandable file tree, Git changes & history inspector, workspace code search, multi-tab CodeViewer/DiffBlock surfaces, WS streaming, and dual-engine Agent Hooks.",
+  "version": "1.1.0",
   "apiVersion": 1,
   "trustLevel": "trusted-host",
   "icon": "layers",
   "defaultEnabled": true,
   "permissions": [
+    "storage",
     "backend-worker",
     "workspace-fs:read",
     "git:read",
@@ -29,10 +30,17 @@
       },
       {
         "id": "diff-viewer",
-        "title": "Git Diff",
+        "title": "Git Inspector",
         "icon": "folder-git-2",
         "singleton": false,
         "supportsSplit": true
+      },
+      {
+        "id": "workspace-search",
+        "title": "Code Search",
+        "icon": "sparkles",
+        "singleton": true,
+        "supportsSplit": false
       }
     ],
     "slots": [
@@ -52,7 +60,11 @@
     "commands": [
       {
         "id": "open-diff",
-        "title": "Code Explorer: Open Git Diff"
+        "title": "Code Explorer: Open Git Inspector"
+      },
+      {
+        "id": "open-search",
+        "title": "Code Explorer: Search in Workspace"
       }
     ],
     "slashCommands": [
@@ -67,6 +79,18 @@
         "description": "Inspect the active repository branch and dirty file count via Code Explorer worker.",
         "mode": "worker",
         "method": "commands.repoSummary"
+      },
+      {
+        "name": "search",
+        "description": "Search workspace source files for a keyword or pattern via Code Explorer worker.",
+        "mode": "worker",
+        "method": "commands.searchCode"
+      },
+      {
+        "name": "commits",
+        "description": "Show recent Git commits in the active repository via Code Explorer worker.",
+        "mode": "worker",
+        "method": "commands.recentCommits"
       }
     ],
     "workerTools": [
@@ -78,6 +102,28 @@
           "dir": {
             "type": "string",
             "description": "Relative directory path (empty string for workspace root).",
+            "required": false
+          }
+        }
+      },
+      {
+        "name": "code_explorer_search",
+        "description": "Search text or regex patterns across source files in the active workspace.",
+        "method": "tools.searchCode",
+        "parameters": {
+          "query": {
+            "type": "string",
+            "description": "Search text or regular expression pattern.",
+            "required": true
+          },
+          "regex": {
+            "type": "boolean",
+            "description": "Treat query as a regular expression.",
+            "required": false
+          },
+          "caseSensitive": {
+            "type": "boolean",
+            "description": "Match case sensitively.",
             "required": false
           }
         }
