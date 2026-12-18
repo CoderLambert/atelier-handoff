@@ -5,20 +5,19 @@
  */
 import assert from 'node:assert/strict';
 import { execFile, fork, type ChildProcess } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { externalPluginManifestSchema } from '#shared/plugins/external-manifest.js';
-import { parseCliArgs, scaffoldPlugin } from '../scripts/create-plugin.mjs';
+import { parseCliArgs, parseInteractiveTier, scaffoldPlugin } from '../scripts/create-plugin.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const execFileAsync = promisify(execFile);
 
 interface WorkerReply {
   id: string;
@@ -392,6 +391,13 @@ test('parseCliArgs rejects missing option values, invalid tiers, and unknown fla
   assert.equal(ok.targetDir, '/tmp/out');
   assert.equal(ok.buildBundle, false);
   assert.equal(ok.force, true);
+
+  // Interactive tier parser strictly validates values instead of silently elevating typos
+  assert.equal(parseInteractiveTier(''), 'trusted-host');
+  assert.equal(parseInteractiveTier('  TRUSTED-HOST  '), 'trusted-host');
+  assert.equal(parseInteractiveTier('sandboxed'), 'sandboxed');
+  assert.throws(() => parseInteractiveTier('sandbox'), /Invalid trust level/);
+  assert.throws(() => parseInteractiveTier('root'), /Invalid trust level/);
 });
 
 test('create-plugin in-repo examples/plugins output passes tsc --noEmit and build-plugins --check immediately', async () => {

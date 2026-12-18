@@ -1030,6 +1030,17 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
   return parsed;
 }
 
+export function parseInteractiveTier(raw: string): ScaffoldPluginTier {
+  const normalized = raw.trim().toLowerCase();
+  if (!normalized || normalized === 'trusted-host') {
+    return 'trusted-host';
+  }
+  if (normalized === 'sandboxed') {
+    return 'sandboxed';
+  }
+  throw new Error(`Invalid trust level "${raw.trim()}". Use "trusted-host" or "sandboxed".`);
+}
+
 async function runCli(): Promise<void> {
   const args = parseCliArgs(process.argv.slice(2));
   if (args.help) {
@@ -1060,20 +1071,10 @@ async function runCli(): Promise<void> {
         pluginId = (await rl.question(`Plugin ID [${defaultId}]: `)).trim() || defaultId;
       }
       if (!tier) {
-        const tierAnswer = (
-          await rl.question('Trust level [trusted-host / sandboxed] (default: trusted-host): ')
-        )
-          .trim()
-          .toLowerCase();
-        if (!tierAnswer || tierAnswer === 'trusted-host') {
-          tier = 'trusted-host';
-        } else if (tierAnswer === 'sandboxed') {
-          tier = 'sandboxed';
-        } else {
-          throw new Error(
-            `Invalid trust level "${tierAnswer}". Use "trusted-host" or "sandboxed".`,
-          );
-        }
+        const tierAnswer = await rl.question(
+          'Trust level [trusted-host / sandboxed] (default: trusted-host): ',
+        );
+        tier = parseInteractiveTier(tierAnswer);
       }
       if (description === undefined) {
         description = (await rl.question('Short description (optional): ')).trim() || undefined;
