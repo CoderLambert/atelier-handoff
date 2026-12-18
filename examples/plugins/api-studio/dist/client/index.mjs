@@ -1,0 +1,4589 @@
+// Built by scripts/build-plugins.mts from src/client — do not edit dist/ directly.
+
+// examples/plugins/api-studio/src/shared/types.ts
+var PLUGIN_ID = "community.api-studio";
+var STORAGE_STATE_KEY = "api-studio:state:v1";
+var STORAGE_HISTORY_KEY = "api-studio:history:v1";
+var MAX_HISTORY_ENTRIES = 50;
+var MAX_RESPONSE_BYTES = 512 * 1024;
+var REDACTED_VALUE = "***REDACTED***";
+var HTTP_METHODS = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "HEAD",
+  "OPTIONS"
+];
+function createEmptyEndpoint(overrides) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  return {
+    id: overrides?.id ?? `ep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    name: overrides?.name ?? "New Request",
+    folderId: overrides?.folderId ?? null,
+    method: overrides?.method ?? "GET",
+    url: overrides?.url ?? "",
+    description: overrides?.description,
+    params: overrides?.params ?? [],
+    headers: overrides?.headers ?? [],
+    auth: overrides?.auth ?? { type: "none" },
+    body: overrides?.body ?? { mode: "none", content: "" },
+    extractions: overrides?.extractions ?? [],
+    assertions: overrides?.assertions ?? [],
+    requestSchema: overrides?.requestSchema,
+    responseSchema: overrides?.responseSchema,
+    source: overrides?.source ?? { kind: "manual" },
+    updatedAt: overrides?.updatedAt ?? now
+  };
+}
+
+// examples/plugins/api-studio/src/client/components/Modals.tsx
+import { useEffect, useState } from "react";
+
+// node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
+
+// node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
+var toKebabCase = (string) => string?.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+
+// node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
+function toLucideIconData(iconName, iconNode, aliases = []) {
+  if (iconNode == null) {
+    throw new Error("[lucide]: iconNode is required when icon name is used");
+  }
+  return {
+    name: toKebabCase(iconName),
+    size: 24,
+    node: iconNode,
+    ...aliases.length > 0 ? { aliases } : {}
+  };
+}
+
+// node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
+var toCamelCase = (string) => {
+  let out = "";
+  let upperNext = false;
+  for (const ch of string) {
+    if (ch === "-" || ch === "_" || ch <= " ") {
+      upperNext = out.length > 0;
+      continue;
+    }
+    if (out.length === 0) {
+      out += ch.toLowerCase();
+    } else {
+      out += upperNext ? ch.toUpperCase() : ch;
+    }
+    upperNext = false;
+  }
+  return out;
+};
+
+// node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
+var toPascalCase = (string) => {
+  const camelCase = toCamelCase(string);
+  return camelCase.charAt(0).toUpperCase() + camelCase.slice(1);
+};
+
+// node_modules/lucide-react/dist/esm/Icon.mjs
+import { forwardRef, createElement as createElement2 } from "react";
+
+// node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
+var mergeClasses = (...classes) => {
+  const tokens = /* @__PURE__ */ new Set();
+  for (const cls of classes) {
+    if (typeof cls !== "string") continue;
+    for (const token of cls.split(/\s+/)) {
+      if (token) tokens.add(token);
+    }
+  }
+  return [...tokens].join(" ");
+};
+
+// node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
+var defaultAttributes = {
+  xmlns: "http://www.w3.org/2000/svg",
+  width: 24,
+  height: 24,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": 2,
+  "stroke-linecap": "round",
+  "stroke-linejoin": "round"
+};
+
+// node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
+function isDefined(value) {
+  return value !== null && value !== void 0;
+}
+function buildLucideIconNode(icon, params = {}) {
+  const attributeNames = params.attributeNames ?? {};
+  const getAttributeName = (attributeName) => attributeNames[attributeName] ?? attributeName;
+  const viewBoxWidth = icon.size ?? icon.width ?? defaultAttributes["width"];
+  const viewBoxHeight = icon.size ?? icon.height ?? defaultAttributes["height"];
+  const aliasClassNames = icon.aliases?.filter((alias) => typeof alias === "string" && alias.trim() !== "").map((alias) => `lucide-${alias}`) ?? [];
+  const iconClassNames = [...icon.name ? [`lucide-${icon.name}`] : [], ...aliasClassNames];
+  const classNamesFromClassName = params.className?.split(" ").filter(Boolean) ?? [];
+  const className = params.includeDefaultClasses === false ? mergeClasses(...classNamesFromClassName) : mergeClasses("lucide", ...iconClassNames, ...classNamesFromClassName);
+  const calculatedStrokeWidth = params.absoluteStrokeWidth ? Number(params.strokeWidth ?? defaultAttributes["stroke-width"]) * Number(icon.size ?? icon.width ?? defaultAttributes["width"]) / Number(params.size ?? params.width ?? defaultAttributes["width"]) : params.strokeWidth ?? defaultAttributes["stroke-width"];
+  const attributes = {
+    ...Object.entries(defaultAttributes).reduce((attrs, [attrName, value]) => {
+      attrs[getAttributeName(attrName)] = value;
+      return attrs;
+    }, {}),
+    ..."color" in params && params.color && {
+      [getAttributeName("stroke")]: params.color
+    },
+    ..."size" in params && isDefined(params.size) && {
+      [getAttributeName("width")]: params.size,
+      [getAttributeName("height")]: params.size
+    },
+    ..."width" in params && isDefined(params.width) && {
+      [getAttributeName("width")]: params.width
+    },
+    ..."height" in params && isDefined(params.height) && {
+      [getAttributeName("height")]: params.height
+    },
+    [getAttributeName("stroke-width")]: calculatedStrokeWidth,
+    ...className && {
+      [getAttributeName("class")]: className
+    },
+    [getAttributeName("viewBox")]: `0 0 ${viewBoxWidth} ${viewBoxHeight}`,
+    ...params.hasA11yProp === false ? {
+      [getAttributeName("aria-hidden")]: "true"
+    } : {},
+    ..."attributes" in params && params.attributes
+  };
+  return [
+    "svg",
+    attributes,
+    icon.node.map((child) => {
+      const [name, attrs, children] = child;
+      const nextAttrs = params.nonScalingStroke ? { [getAttributeName("vector-effect")]: "non-scaling-stroke", ...attrs } : attrs;
+      return children ? [name, nextAttrs, children] : [name, nextAttrs];
+    })
+  ];
+}
+
+// node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
+function buildLucideIconForReact(icon, params = {}) {
+  return buildLucideIconNode(icon, {
+    ...params,
+    attributeNames: {
+      ...params.attributeNames,
+      class: "className",
+      "stroke-width": "strokeWidth",
+      "stroke-linecap": "strokeLinecap",
+      "stroke-linejoin": "strokeLinejoin",
+      "vector-effect": "vectorEffect"
+    }
+  });
+}
+
+// node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
+var hasA11yProp = (props) => {
+  if (props == null || typeof props !== "object") {
+    return false;
+  }
+  for (const prop in props) {
+    if (Object.prototype.hasOwnProperty.call(props, prop) && (prop.startsWith("aria-") || prop === "role" || prop === "title") && props[prop] != null) {
+      return true;
+    }
+  }
+  return false;
+};
+
+// node_modules/lucide-react/dist/esm/context.mjs
+import { createContext, useContext, useMemo, createElement } from "react";
+var LucideContext = createContext({});
+var useLucideContext = () => useContext(LucideContext);
+
+// node_modules/lucide-react/dist/esm/Icon.mjs
+var Icon = forwardRef(
+  ({
+    color,
+    size,
+    width,
+    height,
+    strokeWidth,
+    absoluteStrokeWidth,
+    nonScalingStroke,
+    className = "",
+    children,
+    iconNode = [],
+    icon = {
+      node: iconNode,
+      aliases: [],
+      size: 24
+    },
+    ...rest
+  }, ref) => {
+    const {
+      size: contextSize = 24,
+      strokeWidth: contextStrokeWidth = 2,
+      absoluteStrokeWidth: contextAbsoluteStrokeWidth = false,
+      nonScalingStroke: contextNonScalingStroke = false,
+      color: contextColor = "currentColor",
+      className: contextClass = ""
+    } = useLucideContext() ?? {};
+    const hasAccessibleProp = Boolean(children) || hasA11yProp(rest);
+    const [name, svgAttributes, builtIconNode = []] = buildLucideIconForReact(icon, {
+      color: color ?? contextColor,
+      width: width ?? size ?? contextSize,
+      height: height ?? size ?? contextSize,
+      strokeWidth: strokeWidth ?? contextStrokeWidth,
+      absoluteStrokeWidth: absoluteStrokeWidth ?? contextAbsoluteStrokeWidth,
+      nonScalingStroke: nonScalingStroke ?? contextNonScalingStroke,
+      className: mergeClasses(contextClass, className),
+      hasA11yProp: hasAccessibleProp,
+      attributes: rest
+    });
+    return createElement2(
+      name,
+      {
+        ref,
+        ...svgAttributes
+      },
+      [
+        ...builtIconNode.map(([tag, attrs]) => createElement2(tag, attrs)),
+        ...Array.isArray(children) ? children : [children]
+      ]
+    );
+  }
+);
+
+// node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
+  const iconData = typeof iconDataOrName === "string" ? toLucideIconData(iconDataOrName, iconNode, aliases) : iconDataOrName;
+  const Component = forwardRef2(
+    ({ className, ...props }, ref) => createElement3(Icon, {
+      ref,
+      icon: iconData,
+      className,
+      ...props
+    })
+  );
+  if (iconData.name) {
+    Component.displayName = toPascalCase(iconData.name);
+  }
+  return Component;
+}
+
+// node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
+var __iconData = {
+  name: "chevron-down",
+  size: 24,
+  node: [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]]
+};
+__iconData.node;
+var ChevronDown = createLucideIcon(__iconData);
+
+// node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
+var __iconData2 = {
+  name: "chevron-right",
+  size: 24,
+  node: [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]]
+};
+__iconData2.node;
+var ChevronRight = createLucideIcon(__iconData2);
+
+// node_modules/lucide-react/dist/esm/icons/circle-check.mjs
+var __iconData3 = {
+  name: "circle-check",
+  size: 24,
+  node: [
+    ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+    ["path", { d: "m16 9-5.5 5.5L8 12", key: "xofnsj" }]
+  ],
+  aliases: ["check-circle-2"]
+};
+__iconData3.node;
+var CircleCheck = createLucideIcon(__iconData3);
+
+// node_modules/lucide-react/dist/esm/icons/circle-x.mjs
+var __iconData4 = {
+  name: "circle-x",
+  size: 24,
+  node: [
+    ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+    ["path", { d: "m15 9-6 6", key: "1uzhvr" }],
+    ["path", { d: "m9 9 6 6", key: "z0biqf" }]
+  ],
+  aliases: ["x-circle"]
+};
+__iconData4.node;
+var CircleX = createLucideIcon(__iconData4);
+
+// node_modules/lucide-react/dist/esm/icons/clock.mjs
+var __iconData5 = {
+  name: "clock",
+  size: 24,
+  node: [
+    ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+    ["path", { d: "M12 6v6l4 2", key: "mmk7yg" }]
+  ]
+};
+__iconData5.node;
+var Clock = createLucideIcon(__iconData5);
+
+// node_modules/lucide-react/dist/esm/icons/cloud-download.mjs
+var __iconData6 = {
+  name: "cloud-download",
+  size: 24,
+  node: [
+    ["path", { d: "M12 13v8l-4-4", key: "1f5nwf" }],
+    ["path", { d: "m12 21 4-4", key: "1lfcce" }],
+    [
+      "path",
+      { d: "M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284", key: "ui1hmy" }
+    ]
+  ],
+  aliases: ["download-cloud"]
+};
+__iconData6.node;
+var CloudDownload = createLucideIcon(__iconData6);
+
+// node_modules/lucide-react/dist/esm/icons/columns-2.mjs
+var __iconData7 = {
+  name: "columns-2",
+  size: 24,
+  node: [
+    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
+    ["path", { d: "M12 3v18", key: "108xh3" }]
+  ],
+  aliases: ["columns"]
+};
+__iconData7.node;
+var Columns2 = createLucideIcon(__iconData7);
+
+// node_modules/lucide-react/dist/esm/icons/copy.mjs
+var __iconData8 = {
+  name: "copy",
+  size: 24,
+  node: [
+    ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2", key: "17jyea" }],
+    ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
+  ]
+};
+__iconData8.node;
+var Copy = createLucideIcon(__iconData8);
+
+// node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
+var __iconData9 = {
+  name: "file-code-corner",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M4 12.15V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2h-3.35",
+        key: "1wthlu"
+      }
+    ],
+    ["path", { d: "M14 2v5a1 1 0 0 0 1 1h5", key: "wfsgrz" }],
+    ["path", { d: "m5 16-3 3 3 3", key: "331omg" }],
+    ["path", { d: "m9 22 3-3-3-3", key: "lsp7cz" }]
+  ],
+  aliases: ["file-code-2"]
+};
+__iconData9.node;
+var FileCodeCorner = createLucideIcon(__iconData9);
+
+// node_modules/lucide-react/dist/esm/icons/folder-open.mjs
+var __iconData10 = {
+  name: "folder-open",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
+        key: "usdka0"
+      }
+    ]
+  ]
+};
+__iconData10.node;
+var FolderOpen = createLucideIcon(__iconData10);
+
+// node_modules/lucide-react/dist/esm/icons/folder-search.mjs
+var __iconData11 = {
+  name: "folder-search",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M10.7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v4.1",
+        key: "1bw5m7"
+      }
+    ],
+    ["path", { d: "m21 21-1.9-1.9", key: "1g2n9r" }],
+    ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }]
+  ]
+};
+__iconData11.node;
+var FolderSearch = createLucideIcon(__iconData11);
+
+// node_modules/lucide-react/dist/esm/icons/folder.mjs
+var __iconData12 = {
+  name: "folder",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+        key: "1kt360"
+      }
+    ]
+  ]
+};
+__iconData12.node;
+var Folder = createLucideIcon(__iconData12);
+
+// node_modules/lucide-react/dist/esm/icons/globe.mjs
+var __iconData13 = {
+  name: "globe",
+  size: 24,
+  node: [
+    ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+    ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", key: "13o1zl" }],
+    ["path", { d: "M2 12h20", key: "9i4pu4" }]
+  ]
+};
+__iconData13.node;
+var Globe = createLucideIcon(__iconData13);
+
+// node_modules/lucide-react/dist/esm/icons/layers.mjs
+var __iconData14 = {
+  name: "layers",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z",
+        key: "zw3jo"
+      }
+    ],
+    [
+      "path",
+      {
+        d: "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12",
+        key: "1wduqc"
+      }
+    ],
+    [
+      "path",
+      {
+        d: "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17",
+        key: "kqbvx6"
+      }
+    ]
+  ],
+  aliases: ["layers-3"]
+};
+__iconData14.node;
+var Layers = createLucideIcon(__iconData14);
+
+// node_modules/lucide-react/dist/esm/icons/loader-circle.mjs
+var __iconData15 = {
+  name: "loader-circle",
+  size: 24,
+  node: [["path", { d: "M21 12a9 9 0 1 1-6.219-8.56", key: "13zald" }]],
+  aliases: ["loader-2"]
+};
+__iconData15.node;
+var LoaderCircle = createLucideIcon(__iconData15);
+
+// node_modules/lucide-react/dist/esm/icons/lock.mjs
+var __iconData16 = {
+  name: "lock",
+  size: 24,
+  node: [
+    ["rect", { width: "18", height: "11", x: "3", y: "11", rx: "2", ry: "2", key: "1w4ew1" }],
+    ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }]
+  ]
+};
+__iconData16.node;
+var Lock = createLucideIcon(__iconData16);
+
+// node_modules/lucide-react/dist/esm/icons/panel-left-close.mjs
+var __iconData17 = {
+  name: "panel-left-close",
+  size: 24,
+  node: [
+    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
+    ["path", { d: "M9 3v18", key: "fh3hqa" }],
+    ["path", { d: "m16 15-3-3 3-3", key: "14y99z" }]
+  ],
+  aliases: ["sidebar-close"]
+};
+__iconData17.node;
+var PanelLeftClose = createLucideIcon(__iconData17);
+
+// node_modules/lucide-react/dist/esm/icons/panel-left-open.mjs
+var __iconData18 = {
+  name: "panel-left-open",
+  size: 24,
+  node: [
+    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
+    ["path", { d: "M9 3v18", key: "fh3hqa" }],
+    ["path", { d: "m14 9 3 3-3 3", key: "8010ee" }]
+  ],
+  aliases: ["sidebar-open"]
+};
+__iconData18.node;
+var PanelLeftOpen = createLucideIcon(__iconData18);
+
+// node_modules/lucide-react/dist/esm/icons/play.mjs
+var __iconData19 = {
+  name: "play",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z",
+        key: "10ikf1"
+      }
+    ]
+  ]
+};
+__iconData19.node;
+var Play = createLucideIcon(__iconData19);
+
+// node_modules/lucide-react/dist/esm/icons/plus.mjs
+var __iconData20 = {
+  name: "plus",
+  size: 24,
+  node: [
+    ["path", { d: "M5 12h14", key: "1ays0h" }],
+    ["path", { d: "M12 5v14", key: "s699le" }]
+  ]
+};
+__iconData20.node;
+var Plus = createLucideIcon(__iconData20);
+
+// node_modules/lucide-react/dist/esm/icons/radio.mjs
+var __iconData21 = {
+  name: "radio",
+  size: 24,
+  node: [
+    ["path", { d: "M16.247 7.761a6 6 0 0 1 0 8.478", key: "1fwjs5" }],
+    ["path", { d: "M19.075 4.933a10 10 0 0 1 0 14.134", key: "ehdyv1" }],
+    ["path", { d: "M4.925 19.067a10 10 0 0 1 0-14.134", key: "1q22gi" }],
+    ["path", { d: "M7.753 16.239a6 6 0 0 1 0-8.478", key: "r2q7qm" }],
+    ["circle", { cx: "12", cy: "12", r: "2", key: "1c9p78" }]
+  ]
+};
+__iconData21.node;
+var Radio = createLucideIcon(__iconData21);
+
+// node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
+var __iconData22 = {
+  name: "refresh-cw",
+  size: 24,
+  node: [
+    ["path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", key: "v9h5vc" }],
+    ["path", { d: "M21 3v5h-5", key: "1q7to0" }],
+    ["path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", key: "3uifl3" }],
+    ["path", { d: "M8 16H3v5", key: "1cv678" }]
+  ]
+};
+__iconData22.node;
+var RefreshCw = createLucideIcon(__iconData22);
+
+// node_modules/lucide-react/dist/esm/icons/rows-2.mjs
+var __iconData23 = {
+  name: "rows-2",
+  size: 24,
+  node: [
+    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
+    ["path", { d: "M3 12h18", key: "1i2n21" }]
+  ],
+  aliases: ["rows"]
+};
+__iconData23.node;
+var Rows2 = createLucideIcon(__iconData23);
+
+// node_modules/lucide-react/dist/esm/icons/save.mjs
+var __iconData24 = {
+  name: "save",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        key: "1c8476"
+      }
+    ],
+    ["path", { d: "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7", key: "1ydtos" }],
+    ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
+  ]
+};
+__iconData24.node;
+var Save = createLucideIcon(__iconData24);
+
+// node_modules/lucide-react/dist/esm/icons/send.mjs
+var __iconData25 = {
+  name: "send",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z",
+        key: "1ffxy3"
+      }
+    ],
+    ["path", { d: "m21.854 2.147-10.94 10.939", key: "12cjpa" }]
+  ]
+};
+__iconData25.node;
+var Send = createLucideIcon(__iconData25);
+
+// node_modules/lucide-react/dist/esm/icons/settings.mjs
+var __iconData26 = {
+  name: "settings",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915",
+        key: "1i5ecw"
+      }
+    ],
+    ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
+  ]
+};
+__iconData26.node;
+var Settings = createLucideIcon(__iconData26);
+
+// node_modules/lucide-react/dist/esm/icons/shield-check.mjs
+var __iconData27 = {
+  name: "shield-check",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+        key: "oel41y"
+      }
+    ],
+    ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
+  ]
+};
+__iconData27.node;
+var ShieldCheck = createLucideIcon(__iconData27);
+
+// node_modules/lucide-react/dist/esm/icons/shield-exclamation-point.mjs
+var __iconData28 = {
+  name: "shield-exclamation-point",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+        key: "oel41y"
+      }
+    ],
+    ["path", { d: "M12 8v4", key: "1got3b" }],
+    ["path", { d: "M12 16h.01", key: "1drbdi" }]
+  ],
+  aliases: ["shield-alert"]
+};
+__iconData28.node;
+var ShieldExclamationPoint = createLucideIcon(__iconData28);
+
+// node_modules/lucide-react/dist/esm/icons/sparkles.mjs
+var __iconData29 = {
+  name: "sparkles",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z",
+        key: "1s2grr"
+      }
+    ],
+    ["path", { d: "M20 2v4", key: "1rf3ol" }],
+    ["path", { d: "M22 4h-4", key: "gwowj6" }],
+    ["circle", { cx: "4", cy: "20", r: "2", key: "6kqj1y" }]
+  ],
+  aliases: ["stars"]
+};
+__iconData29.node;
+var Sparkles = createLucideIcon(__iconData29);
+
+// node_modules/lucide-react/dist/esm/icons/square.mjs
+var __iconData30 = {
+  name: "square",
+  size: 24,
+  node: [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }]]
+};
+__iconData30.node;
+var Square = createLucideIcon(__iconData30);
+
+// node_modules/lucide-react/dist/esm/icons/terminal.mjs
+var __iconData31 = {
+  name: "terminal",
+  size: 24,
+  node: [
+    ["path", { d: "M12 19h8", key: "baeox8" }],
+    ["path", { d: "m4 17 6-6-6-6", key: "1yngyt" }]
+  ]
+};
+__iconData31.node;
+var Terminal = createLucideIcon(__iconData31);
+
+// node_modules/lucide-react/dist/esm/icons/trash.mjs
+var __iconData32 = {
+  name: "trash",
+  size: 24,
+  node: [
+    ["path", { d: "M10 11v6", key: "nco0om" }],
+    ["path", { d: "M14 11v6", key: "outv1u" }],
+    ["path", { d: "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", key: "miytrc" }],
+    ["path", { d: "M3 6h18", key: "d0wm0j" }],
+    ["path", { d: "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2", key: "e791ji" }]
+  ],
+  aliases: ["trash-2"]
+};
+__iconData32.node;
+var Trash = createLucideIcon(__iconData32);
+
+// node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
+var __iconData33 = {
+  name: "triangle-exclamation-point",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
+        key: "wmoenq"
+      }
+    ],
+    ["path", { d: "M12 9v4", key: "juzpu7" }],
+    ["path", { d: "M12 17h.01", key: "p32p05" }]
+  ],
+  aliases: ["alert-triangle", "triangle-alert"]
+};
+__iconData33.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData33);
+
+// node_modules/lucide-react/dist/esm/icons/wand-sparkles.mjs
+var __iconData34 = {
+  name: "wand-sparkles",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72",
+        key: "ul74o6"
+      }
+    ],
+    ["path", { d: "m14 7 3 3", key: "1r5n42" }],
+    ["path", { d: "M5 6v4", key: "ilb8ba" }],
+    ["path", { d: "M19 14v4", key: "blhpug" }],
+    ["path", { d: "M10 2v2", key: "7u0qdc" }],
+    ["path", { d: "M7 8H3", key: "zfb6yr" }],
+    ["path", { d: "M21 16h-4", key: "1cnmox" }],
+    ["path", { d: "M11 3H9", key: "1obp7u" }]
+  ],
+  aliases: ["wand-2"]
+};
+__iconData34.node;
+var WandSparkles = createLucideIcon(__iconData34);
+
+// node_modules/lucide-react/dist/esm/icons/x.mjs
+var __iconData35 = {
+  name: "x",
+  size: 24,
+  node: [
+    ["path", { d: "M18 6 6 18", key: "1bl5f8" }],
+    ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
+  ]
+};
+__iconData35.node;
+var X = createLucideIcon(__iconData35);
+
+// examples/plugins/api-studio/src/shared/redaction.ts
+var SENSITIVE_HEADER_NAMES = /* @__PURE__ */ new Set([
+  "authorization",
+  "proxy-authorization",
+  "cookie",
+  "set-cookie",
+  "x-api-key",
+  "api-key",
+  "x-auth-token",
+  "x-access-token",
+  "x-apifox-token"
+]);
+var SENSITIVE_QUERY_KEYS = /* @__PURE__ */ new Set([
+  "api_key",
+  "apikey",
+  "token",
+  "access_token",
+  "secret",
+  "password",
+  "passwd",
+  "auth",
+  "key"
+]);
+function shellQuote(value) {
+  return `'${value.replace(/'/gu, `'\\''`)}'`;
+}
+function isSensitiveHeaderName(name) {
+  const lower = name.trim().toLowerCase();
+  if (SENSITIVE_HEADER_NAMES.has(lower)) return true;
+  return lower.includes("token") || lower.includes("secret") || lower.includes("api-key");
+}
+function isSensitiveQueryKey(name) {
+  return SENSITIVE_QUERY_KEYS.has(name.trim().toLowerCase());
+}
+function redactSecretsInString(text, secretValues) {
+  let clean = text;
+  const sorted = [...secretValues].map((v) => v.trim()).filter((v) => v.length >= 4).sort((a, b) => b.length - a.length);
+  for (const secret of sorted) {
+    clean = clean.split(secret).join(REDACTED_VALUE);
+  }
+  return clean;
+}
+function redactUrl(rawUrl, secretValues = []) {
+  let result = redactSecretsInString(rawUrl, secretValues);
+  try {
+    const parsed = new URL(result);
+    let mutated = false;
+    for (const [k] of parsed.searchParams.entries()) {
+      if (isSensitiveQueryKey(k)) {
+        parsed.searchParams.set(k, REDACTED_VALUE);
+        mutated = true;
+      }
+    }
+    if (parsed.password) {
+      parsed.password = REDACTED_VALUE;
+      mutated = true;
+    }
+    if (mutated) {
+      result = parsed.toString();
+    }
+  } catch {
+  }
+  return result;
+}
+function redactHeadersRecord(headers, secretValues = []) {
+  const out = {};
+  for (const [key, val] of Object.entries(headers)) {
+    if (isSensitiveHeaderName(key)) {
+      out[key] = REDACTED_VALUE;
+    } else {
+      out[key] = redactSecretsInString(val, secretValues);
+    }
+  }
+  return out;
+}
+function redactAssertions(assertions, secretValues = []) {
+  return assertions.map((a) => ({
+    ...a,
+    expected: redactSecretsInString(a.expected, secretValues),
+    actual: redactSecretsInString(a.actual, secretValues),
+    message: redactSecretsInString(a.message, secretValues)
+  }));
+}
+function redactSchemaViolations(violations, secretValues = []) {
+  return violations.map((v) => ({
+    ...v,
+    expected: redactSecretsInString(v.expected, secretValues),
+    actual: redactSecretsInString(v.actual, secretValues),
+    message: redactSecretsInString(v.message, secretValues)
+  }));
+}
+function redactExecutionResponse(response, secretValues = []) {
+  return {
+    ...response,
+    resolvedUrl: redactUrl(response.resolvedUrl, secretValues),
+    redactedCurl: response.redactedCurl ? redactSecretsInString(response.redactedCurl, secretValues) : void 0,
+    headers: redactHeadersRecord(response.headers, secretValues),
+    body: redactSecretsInString(response.body, secretValues),
+    error: response.error ? redactSecretsInString(response.error, secretValues) : void 0,
+    assertions: redactAssertions(response.assertions, secretValues),
+    schemaValidation: response.schemaValidation ? {
+      ...response.schemaValidation,
+      violations: redactSchemaViolations(response.schemaValidation.violations, secretValues)
+    } : void 0
+  };
+}
+function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
+  const safeUrl = redactUrl(resolvedUrl || endpoint.url, secretValues);
+  const parts = ["curl", "-X", endpoint.method, shellQuote(safeUrl)];
+  const headerMap = /* @__PURE__ */ new Map();
+  for (const h of endpoint.headers) {
+    if (!h.enabled || !h.key.trim()) continue;
+    headerMap.set(
+      h.key.trim(),
+      isSensitiveHeaderName(h.key) ? REDACTED_VALUE : redactSecretsInString(h.value, secretValues)
+    );
+  }
+  if (endpoint.auth.type === "bearer" && (endpoint.auth.token || endpoint.auth.hasStoredSecret)) {
+    headerMap.set("Authorization", REDACTED_VALUE);
+  } else if (endpoint.auth.type === "basic" && (endpoint.auth.username || endpoint.auth.password || endpoint.auth.hasStoredSecret)) {
+    headerMap.set("Authorization", REDACTED_VALUE);
+  } else if (endpoint.auth.type === "apikey" && endpoint.auth.in === "header" && endpoint.auth.key) {
+    headerMap.set(endpoint.auth.key, REDACTED_VALUE);
+  }
+  for (const [key, val] of headerMap.entries()) {
+    parts.push("-H", shellQuote(`${key}: ${val}`));
+  }
+  if (endpoint.body.mode === "json" || endpoint.body.mode === "text" || endpoint.body.mode === "raw") {
+    if (endpoint.body.content) {
+      if (endpoint.body.mode === "json" && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
+        parts.push("-H", shellQuote("Content-Type: application/json"));
+      }
+      const safeBody = redactSecretsInString(endpoint.body.content, secretValues);
+      parts.push("--data-raw", shellQuote(safeBody));
+    }
+  } else if (endpoint.body.mode === "form-urlencoded" && endpoint.body.formRows?.length) {
+    const enabled = endpoint.body.formRows.filter((r) => r.enabled && r.key.trim());
+    if (enabled.length > 0) {
+      const encoded = enabled.map(
+        (r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(
+          isSensitiveQueryKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)
+        )}`
+      ).join("&");
+      parts.push("-H", shellQuote("Content-Type: application/x-www-form-urlencoded"));
+      parts.push("--data-raw", shellQuote(encoded));
+    }
+  }
+  return parts.join(" ");
+}
+function buildAskAiDiagnosticPrompt(input) {
+  const isEn = input.locale === "en";
+  const secrets = input.secretValues ?? [];
+  const safeResp = redactExecutionResponse(input.response, secrets);
+  const safeUrl = redactUrl(safeResp.resolvedUrl || input.endpoint.url, secrets);
+  const safeHeaders = safeResp.headers;
+  const safeBody = safeResp.body.slice(0, 4e3);
+  const safeReqBody = redactSecretsInString(input.endpoint.body.content || "", secrets).slice(0, 2e3);
+  const lines = [
+    isEn ? `Please help diagnose the following API request issue (sensitive credentials redacted as ${REDACTED_VALUE}):` : `\u8BF7\u5E2E\u6211\u6392\u67E5\u4EE5\u4E0B API \u8BF7\u6C42\u5F02\u5E38\uFF08\u654F\u611F\u51ED\u636E\u5DF2\u81EA\u52A8\u8131\u654F\u4E3A ${REDACTED_VALUE}\uFF09\uFF1A`,
+    "",
+    `- **${isEn ? "Endpoint" : "\u63A5\u53E3"}**: \`${input.endpoint.method} ${safeUrl}\`${input.endpoint.name ? ` (${input.endpoint.name})` : ""}`,
+    `- **${isEn ? "Status" : "\u72B6\u6001"}**: ${safeResp.status !== null ? `HTTP ${safeResp.status} ${safeResp.statusText}` : "Network / Execution Error"} \xB7 ${safeResp.durationMs}ms`
+  ];
+  if (safeResp.error) {
+    lines.push(`- **${isEn ? "Error" : "\u9519\u8BEF"}**: ${safeResp.error}`);
+  }
+  const failedAssertions = safeResp.assertions.filter((a) => !a.passed);
+  if (failedAssertions.length > 0) {
+    lines.push("", isEn ? "### Failed Assertions" : "### \u5931\u8D25\u65AD\u8A00");
+    for (const a of failedAssertions) {
+      lines.push(`- [${a.type}] ${a.message} (expected: \`${a.expected}\`, actual: \`${a.actual}\`)`);
+    }
+  }
+  if (safeResp.schemaValidation && !safeResp.schemaValidation.valid) {
+    lines.push("", isEn ? "### OpenAPI Schema Violations" : "### OpenAPI \u54CD\u5E94\u5951\u7EA6\u4E0D\u7B26");
+    for (const v of safeResp.schemaValidation.violations.slice(0, 20)) {
+      lines.push(`- \`${v.path}\` (${v.kind}): ${v.message}`);
+    }
+  }
+  if (safeReqBody) {
+    lines.push("", isEn ? "### Request Body (Redacted)" : "### \u8BF7\u6C42\u4F53\uFF08\u8131\u654F\uFF09", "```json", safeReqBody, "```");
+  }
+  const headerLines = Object.entries(safeHeaders).slice(0, 15).map(([k, v]) => `${k}: ${v}`);
+  if (headerLines.length > 0) {
+    lines.push("", isEn ? "### Response Headers (Redacted)" : "### \u54CD\u5E94\u5934\uFF08\u8131\u654F\uFF09", "```", headerLines.join("\n"), "```");
+  }
+  if (safeBody) {
+    lines.push("", isEn ? "### Response Body (Redacted Excerpt)" : "### \u54CD\u5E94\u4F53\uFF08\u8131\u654F\u622A\u53D6\uFF09", "```", safeBody, "```");
+  }
+  lines.push(
+    "",
+    isEn ? "Please locate the root cause in this project codebase and suggest a fix." : "\u8BF7\u7ED3\u5408\u5F53\u524D\u9879\u76EE\u4EE3\u7801\u5B9A\u4F4D\u6839\u56E0\u5E76\u7ED9\u51FA\u4FEE\u590D\u5EFA\u8BAE\u3002"
+  );
+  return lines.join("\n");
+}
+function buildCollectionFailurePrompt(summary, locale = "zh") {
+  const isEn = locale === "en";
+  const failedItems = summary.items.filter((i) => !i.passed);
+  const lines = [
+    isEn ? `Please help diagnose the failed API Studio collection run (Collection: ${summary.collectionName}${summary.folderName ? ` / ${summary.folderName}` : ""}, ${summary.passed}/${summary.total} passed):` : `\u8BF7\u5E2E\u6211\u6392\u67E5 API Studio \u6279\u91CF\u8FD0\u884C\u5931\u8D25\u7684\u63A5\u53E3\uFF08\u96C6\u5408\uFF1A${summary.collectionName}${summary.folderName ? ` / ${summary.folderName}` : ""}\uFF0C\u5171 ${summary.passed}/${summary.total} \u901A\u8FC7\uFF09\uFF1A`,
+    ""
+  ];
+  for (const item of failedItems.slice(0, 20)) {
+    lines.push(
+      `- **${item.method} ${item.url}** (${item.endpointName}) \u2192 ${item.status !== null ? `HTTP ${item.status}` : "Error"} \xB7 ${item.durationMs}ms${item.error ? ` \xB7 ${item.error}` : ""}`
+    );
+    for (const a of item.failedAssertions.slice(0, 5)) {
+      lines.push(`  - ${isEn ? "Assertion failed" : "\u65AD\u8A00\u5931\u8D25"}: ${a.message}`);
+    }
+    if (item.schemaViolations?.length) {
+      for (const v of item.schemaViolations.slice(0, 5)) {
+        lines.push(`  - ${isEn ? "Schema mismatch" : "\u5951\u7EA6\u4E0D\u7B26"}: \`${v.path}\` ${v.message}`);
+      }
+    }
+  }
+  lines.push(
+    "",
+    isEn ? "Please analyze the likely root causes in the backend routes or schemas." : "\u8BF7\u5206\u6790\u53EF\u80FD\u539F\u56E0\u5E76\u5B9A\u4F4D\u5230\u9879\u76EE\u540E\u7AEF\u8DEF\u7531\u6216\u6570\u636E\u6A21\u578B\u4EE3\u7801\u3002"
+  );
+  return lines.join("\n");
+}
+
+// examples/plugins/api-studio/src/client/components/Modals.tsx
+import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+function StudioModals({ store, actions, sdk, ui, t }) {
+  const { Button, Input, Badge } = ui;
+  const [importText, setImportText] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
+  const [selectedEnvId, setSelectedEnvId] = useState(
+    store.activeEnvId ?? store.environments[0]?.id ?? ""
+  );
+  const [newEnvName, setNewEnvName] = useState("");
+  const [secretDrafts, setSecretDrafts] = useState({});
+  const [mockPort, setMockPort] = useState("");
+  const [scalarSpecPath, setScalarSpecPath] = useState("openapi.yaml");
+  const [apifoxBaseUrl, setApifoxBaseUrl] = useState(store.apifox.baseUrl || "https://api.apifox.com");
+  const [apifoxProjectId, setApifoxProjectId] = useState(store.apifox.projectId || "");
+  const [apifoxBranchId, setApifoxBranchId] = useState(store.apifox.branchId || "");
+  const [apifoxFolderId, setApifoxFolderId] = useState(store.apifox.folderId || "");
+  const [apifoxTokenInput, setApifoxTokenInput] = useState("");
+  const [syncBusy, setSyncBusy] = useState(false);
+  useEffect(() => {
+    if (!store.activeModal) return;
+    if (store.activeModal === "env") {
+      setSelectedEnvId(store.activeEnvId ?? store.environments[0]?.id ?? "");
+      setSecretDrafts({});
+    } else if (store.activeModal === "settings") {
+      setApifoxBaseUrl(store.apifox.baseUrl || "https://api.apifox.com");
+      setApifoxProjectId(store.apifox.projectId || "");
+      setApifoxBranchId(store.apifox.branchId || "");
+      setApifoxFolderId(store.apifox.folderId || "");
+      setApifoxTokenInput("");
+    }
+  }, [store.activeModal, store.projectId, store.activeEnvId, store.environments, store.apifox]);
+  if (!store.activeModal) return null;
+  const close = () => actions.setActiveModal(null);
+  const renderModalShell = (title, children) => /* @__PURE__ */ jsx("div", { className: "as-modal-backdrop", onClick: close, children: /* @__PURE__ */ jsxs(
+    "div",
+    {
+      className: "as-modal",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-label": title,
+      onClick: (e) => e.stopPropagation(),
+      children: [
+        /* @__PURE__ */ jsxs("div", { className: "as-modal-header", children: [
+          /* @__PURE__ */ jsx("span", { children: title }),
+          /* @__PURE__ */ jsx("button", { type: "button", className: "as-icon-btn", onClick: close, "aria-label": t("close"), children: /* @__PURE__ */ jsx(X, { size: 13 }) })
+        ] }),
+        /* @__PURE__ */ jsx("div", { className: "as-modal-body", children })
+      ]
+    }
+  ) });
+  if (store.activeModal === "env") {
+    const currentEnv = store.environments.find((e) => e.id === selectedEnvId) ?? store.environments[0] ?? null;
+    const updateEnv = (envId, updater) => {
+      const next = store.environments.map((e) => e.id === envId ? updater(e) : e);
+      void actions.saveEnvironments(next, store.activeEnvId);
+    };
+    const handleAddEnv = () => {
+      const name = newEnvName.trim();
+      if (!name) return;
+      const env = {
+        id: `env-${Date.now().toString(36)}`,
+        name,
+        baseUrl: "http://127.0.0.1:3000",
+        variables: [
+          {
+            id: `var-base-${Date.now().toString(36)}`,
+            key: "baseUrl",
+            value: "http://127.0.0.1:3000",
+            secret: false,
+            enabled: true
+          }
+        ],
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      setNewEnvName("");
+      setSelectedEnvId(env.id);
+      void actions.saveEnvironments([...store.environments, env], env.id);
+    };
+    return renderModalShell(
+      t("envModalTitle"),
+      /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsxs("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
+          store.environments.map((env) => /* @__PURE__ */ jsx(
+            "button",
+            {
+              type: "button",
+              className: "as-icon-btn",
+              "data-active": currentEnv?.id === env.id,
+              onClick: () => setSelectedEnvId(env.id),
+              children: /* @__PURE__ */ jsx("span", { children: env.name })
+            },
+            env.id
+          )),
+          /* @__PURE__ */ jsx(
+            Input,
+            {
+              value: newEnvName,
+              placeholder: "Staging / Prod\u2026",
+              className: "h-7 w-32 text-xs",
+              onChange: (e) => setNewEnvName(e.target.value)
+            }
+          ),
+          /* @__PURE__ */ jsxs(Button, { type: "button", variant: "outline", size: "xs", onClick: handleAddEnv, children: [
+            /* @__PURE__ */ jsx(Plus, { size: 11 }),
+            /* @__PURE__ */ jsx("span", { children: t("addEnv") })
+          ] })
+        ] }),
+        currentEnv && /* @__PURE__ */ jsxs("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+          /* @__PURE__ */ jsx("div", { className: "as-kv-grid", children: currentEnv.variables.map((v) => {
+            const draftKey = `${currentEnv.id}:${v.id}`;
+            return /* @__PURE__ */ jsxs("div", { className: "as-kv-row", children: [
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  type: "checkbox",
+                  checked: v.enabled,
+                  onChange: (e) => updateEnv(currentEnv.id, (env) => ({
+                    ...env,
+                    variables: env.variables.map(
+                      (row) => row.id === v.id ? { ...row, enabled: e.target.checked } : row
+                    )
+                  }))
+                }
+              ),
+              /* @__PURE__ */ jsx(
+                Input,
+                {
+                  value: v.key,
+                  placeholder: "KEY",
+                  className: "h-7 w-32 font-mono text-xs",
+                  onChange: (e) => updateEnv(currentEnv.id, (env) => ({
+                    ...env,
+                    variables: env.variables.map(
+                      (row) => row.id === v.id ? { ...row, key: e.target.value } : row
+                    )
+                  }))
+                }
+              ),
+              v.secret ? /* @__PURE__ */ jsxs(Fragment, { children: [
+                /* @__PURE__ */ jsx(
+                  Input,
+                  {
+                    type: "password",
+                    value: secretDrafts[draftKey] ?? "",
+                    placeholder: v.hasSecret ? "\u2022\u2022\u2022 stored in vault (enter to rotate)" : "Enter secret value",
+                    className: "h-7 flex-1 font-mono text-xs",
+                    onChange: (e) => setSecretDrafts((prev) => ({ ...prev, [draftKey]: e.target.value }))
+                  }
+                ),
+                /* @__PURE__ */ jsxs(
+                  Button,
+                  {
+                    type: "button",
+                    variant: "outline",
+                    size: "xs",
+                    onClick: async () => {
+                      const val = secretDrafts[draftKey] ?? "";
+                      if (!v.key.trim()) return;
+                      await actions.setEnvSecret(currentEnv.id, v.key.trim(), val);
+                      setSecretDrafts((prev) => ({ ...prev, [draftKey]: "" }));
+                      sdk.ui.toast({
+                        message: `Encrypted secret "${v.key}" saved`,
+                        tone: "success",
+                        durationMs: 2e3
+                      });
+                    },
+                    children: [
+                      /* @__PURE__ */ jsx(Lock, { size: 11 }),
+                      /* @__PURE__ */ jsx("span", { children: "Save" })
+                    ]
+                  }
+                )
+              ] }) : /* @__PURE__ */ jsx(
+                Input,
+                {
+                  value: v.value,
+                  placeholder: "Value",
+                  className: "h-7 flex-1 font-mono text-xs",
+                  onChange: (e) => updateEnv(currentEnv.id, (env) => ({
+                    ...env,
+                    variables: env.variables.map(
+                      (row) => row.id === v.id ? { ...row, value: e.target.value } : row
+                    )
+                  }))
+                }
+              ),
+              /* @__PURE__ */ jsxs("label", { style: { display: "inline-flex", alignItems: "center", gap: 3, fontSize: 10.5 }, children: [
+                /* @__PURE__ */ jsx(
+                  "input",
+                  {
+                    type: "checkbox",
+                    checked: v.secret,
+                    onChange: (e) => updateEnv(currentEnv.id, (env) => ({
+                      ...env,
+                      variables: env.variables.map(
+                        (row) => row.id === v.id ? { ...row, secret: e.target.checked, value: e.target.checked ? "" : row.value } : row
+                      )
+                    }))
+                  }
+                ),
+                /* @__PURE__ */ jsx("span", { children: "Secret" })
+              ] }),
+              /* @__PURE__ */ jsx(
+                "button",
+                {
+                  type: "button",
+                  className: "as-icon-btn",
+                  "aria-label": "Delete variable",
+                  onClick: () => {
+                    if (v.secret && v.key.trim()) {
+                      void actions.deleteEnvSecret(currentEnv.id, v.key.trim());
+                    }
+                    updateEnv(currentEnv.id, (env) => ({
+                      ...env,
+                      variables: env.variables.filter((row) => row.id !== v.id)
+                    }));
+                  },
+                  children: /* @__PURE__ */ jsx(Trash, { size: 11 })
+                }
+              )
+            ] }, v.id);
+          }) }),
+          /* @__PURE__ */ jsx("div", { children: /* @__PURE__ */ jsxs(
+            Button,
+            {
+              type: "button",
+              variant: "outline",
+              size: "xs",
+              onClick: () => updateEnv(currentEnv.id, (env) => ({
+                ...env,
+                variables: [
+                  ...env.variables,
+                  {
+                    id: `var-${Date.now().toString(36)}`,
+                    key: "",
+                    value: "",
+                    secret: false,
+                    enabled: true
+                  }
+                ]
+              })),
+              children: [
+                /* @__PURE__ */ jsx(Plus, { size: 11 }),
+                /* @__PURE__ */ jsx("span", { children: t("addVar") })
+              ]
+            }
+          ) })
+        ] })
+      ] })
+    );
+  }
+  if (store.activeModal === "import-curl" || store.activeModal === "import-spec") {
+    const isCurl = store.activeModal === "import-curl";
+    const handleFileUpload = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setImportText(reader.result);
+        }
+      };
+      reader.readAsText(file);
+    };
+    const handleImport = async () => {
+      if (!importText.trim()) return;
+      setImportBusy(true);
+      try {
+        const res = await actions.importRawText(importText, isCurl ? "curl" : "spec-import");
+        sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3e3 });
+        setImportText("");
+        close();
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: "error"
+        });
+      } finally {
+        setImportBusy(false);
+      }
+    };
+    return renderModalShell(
+      isCurl ? t("importCurl") : t("importModalTitle"),
+      /* @__PURE__ */ jsxs(Fragment, { children: [
+        !isCurl && /* @__PURE__ */ jsx("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: /* @__PURE__ */ jsx("input", { type: "file", accept: ".json,.yaml,.yml", onChange: handleFileUpload }) }),
+        /* @__PURE__ */ jsx(
+          "textarea",
+          {
+            className: "as-textarea",
+            style: { minHeight: 190 },
+            value: importText,
+            placeholder: isCurl ? `curl -X POST 'https://api.example.com/v1/login' \\
+  -H 'Content-Type: application/json' \\
+  --data-raw '{"email":"demo@example.com"}'` : "Paste OpenAPI 3.0 / Swagger 2.0 (JSON or YAML) or Postman v2.1 Collection JSON\u2026",
+            onChange: (e) => setImportText(e.target.value)
+          }
+        ),
+        /* @__PURE__ */ jsxs("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
+          /* @__PURE__ */ jsx(Button, { type: "button", variant: "outline", size: "sm", onClick: close, children: t("close") }),
+          /* @__PURE__ */ jsx(
+            Button,
+            {
+              type: "button",
+              variant: "default",
+              size: "sm",
+              disabled: importBusy || !importText.trim(),
+              onClick: () => void handleImport(),
+              children: /* @__PURE__ */ jsx("span", { children: t("importBtn") })
+            }
+          )
+        ] })
+      ] })
+    );
+  }
+  if (store.activeModal === "mock") {
+    const handleStartScalarTerminal = async () => {
+      const spec = scalarSpecPath.trim() || "openapi.yaml";
+      const cmd = `npx --yes @scalar/cli document mock ${shellQuote(spec)}`;
+      const res = await sdk.workbench.terminal.runInTab({
+        command: cmd,
+        title: "API Studio: Scalar Mock",
+        reuseByTitle: true,
+        focus: true
+      });
+      if (res.ok) {
+        sdk.ui.toast({ message: `Started Scalar Mock in terminal (${spec})`, tone: "success" });
+      } else {
+        sdk.ui.toast({ message: res.message || `Terminal unavailable (${res.reason})`, tone: "error" });
+      }
+    };
+    const handleRunExternalCli = async (tool) => {
+      const res = await sdk.workbench.terminal.runInTab({
+        command: tool.command,
+        title: `API Studio: ${tool.label}`,
+        cwdRelative: tool.cwdRelative,
+        reuseByTitle: true,
+        clearBeforeRun: true,
+        focus: true
+      });
+      if (res.ok) {
+        sdk.ui.toast({ message: `Running ${tool.label} in terminal`, tone: "info" });
+      } else {
+        sdk.ui.toast({ message: res.message || `Terminal error (${res.reason})`, tone: "error" });
+      }
+    };
+    const handleAskAiCliFailure = async () => {
+      const toolsDesc = store.cliTools.map((c) => `- ${c.label}: \`${c.command}\``).join("\n");
+      await sdk.workbench.chat.insertToComposer({
+        text: `\u6211\u5728\u5185\u7F6E\u7EC8\u7AEF\u8FD0\u884C API \u5916\u90E8\u6D4B\u8BD5 CLI \u65F6\u9047\u5230\u5931\u8D25\uFF0C\u8BF7\u7ED3\u5408\u7EC8\u7AEF\u8F93\u51FA\u548C\u9879\u76EE\u4EE3\u7801\u5E2E\u6211\u6392\u67E5\uFF1A
+${toolsDesc}
+`,
+        mode: "replace",
+        focus: true
+      });
+      sdk.ui.toast({ message: "Inserted CLI debug prompt into chat composer", tone: "success" });
+      close();
+    };
+    return renderModalShell(
+      t("mockModalTitle"),
+      /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsxs(
+          "div",
+          {
+            style: {
+              padding: 10,
+              borderRadius: 8,
+              border: "1px solid var(--ui-border, #e4e5e9)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8
+            },
+            children: [
+              /* @__PURE__ */ jsxs("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
+                /* @__PURE__ */ jsx("strong", { children: "Built-in Mock Server (127.0.0.1)" }),
+                /* @__PURE__ */ jsx(Badge, { variant: store.mock.running ? "default" : "secondary", children: store.mock.running ? `Running ${store.mock.baseUrl}` : "Stopped" })
+              ] }),
+              store.mock.running ? /* @__PURE__ */ jsxs("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
+                /* @__PURE__ */ jsxs("span", { style: { fontSize: 11, color: "var(--ui-muted-foreground)" }, children: [
+                  store.mock.routeCount,
+                  " routes \xB7 ",
+                  store.mock.requestCount,
+                  " requests served"
+                ] }),
+                /* @__PURE__ */ jsx(
+                  Button,
+                  {
+                    type: "button",
+                    variant: "outline",
+                    size: "xs",
+                    onClick: () => void actions.applyMockBaseUrlToActiveEnv(),
+                    children: /* @__PURE__ */ jsx("span", { children: t("useMockBaseUrl") })
+                  }
+                ),
+                /* @__PURE__ */ jsxs(
+                  Button,
+                  {
+                    type: "button",
+                    variant: "destructive",
+                    size: "xs",
+                    onClick: () => void actions.stopMockServer(),
+                    children: [
+                      /* @__PURE__ */ jsx(Square, { size: 11 }),
+                      /* @__PURE__ */ jsx("span", { children: t("stopMock") })
+                    ]
+                  }
+                )
+              ] }) : /* @__PURE__ */ jsxs("div", { style: { display: "flex", gap: 6, alignItems: "center" }, children: [
+                /* @__PURE__ */ jsx(
+                  Input,
+                  {
+                    value: mockPort,
+                    placeholder: "Port (empty = random)",
+                    className: "h-7 w-40 font-mono text-xs",
+                    onChange: (e) => setMockPort(e.target.value)
+                  }
+                ),
+                /* @__PURE__ */ jsxs(
+                  Button,
+                  {
+                    type: "button",
+                    variant: "default",
+                    size: "xs",
+                    onClick: () => {
+                      const parsedPort = mockPort.trim() ? Number(mockPort.trim()) : void 0;
+                      void actions.startMockServer(
+                        parsedPort !== void 0 && Number.isInteger(parsedPort) ? parsedPort : void 0
+                      );
+                    },
+                    children: [
+                      /* @__PURE__ */ jsx(Radio, { size: 11 }),
+                      /* @__PURE__ */ jsx("span", { children: t("startMock") })
+                    ]
+                  }
+                )
+              ] })
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsxs(
+          "div",
+          {
+            style: {
+              padding: 10,
+              borderRadius: 8,
+              border: "1px solid var(--ui-border, #e4e5e9)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8
+            },
+            children: [
+              /* @__PURE__ */ jsx("strong", { children: "Long-Lived Terminal Mock (@scalar/cli)" }),
+              /* @__PURE__ */ jsxs("div", { style: { display: "flex", gap: 6 }, children: [
+                /* @__PURE__ */ jsx(
+                  Input,
+                  {
+                    value: scalarSpecPath,
+                    placeholder: "openapi.yaml",
+                    className: "h-7 flex-1 font-mono text-xs",
+                    onChange: (e) => setScalarSpecPath(e.target.value)
+                  }
+                ),
+                /* @__PURE__ */ jsxs(
+                  Button,
+                  {
+                    type: "button",
+                    variant: "outline",
+                    size: "xs",
+                    onClick: () => void handleStartScalarTerminal(),
+                    children: [
+                      /* @__PURE__ */ jsx(Terminal, { size: 11 }),
+                      /* @__PURE__ */ jsx("span", { children: t("startScalarMock") })
+                    ]
+                  }
+                )
+              ] })
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsxs(
+          "div",
+          {
+            style: {
+              padding: 10,
+              borderRadius: 8,
+              border: "1px solid var(--ui-border, #e4e5e9)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8
+            },
+            children: [
+              /* @__PURE__ */ jsxs("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
+                /* @__PURE__ */ jsx("strong", { children: t("cliBridgeTitle") }),
+                /* @__PURE__ */ jsxs("div", { style: { display: "flex", gap: 4 }, children: [
+                  /* @__PURE__ */ jsxs(
+                    Button,
+                    {
+                      type: "button",
+                      variant: "outline",
+                      size: "xs",
+                      onClick: async () => {
+                        const res = await actions.scanWorkspace();
+                        sdk.ui.toast({ message: res.message, tone: "info" });
+                      },
+                      children: [
+                        /* @__PURE__ */ jsx(RefreshCw, { size: 11 }),
+                        /* @__PURE__ */ jsx("span", { children: t("rescanCli") })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => void handleAskAiCliFailure(), children: [
+                    /* @__PURE__ */ jsx(Sparkles, { size: 11 }),
+                    /* @__PURE__ */ jsx("span", { children: t("askAiCliError") })
+                  ] })
+                ] })
+              ] }),
+              store.cliTools.length === 0 ? /* @__PURE__ */ jsx("div", { style: { fontSize: 11.5, color: "var(--ui-muted-foreground)" }, children: "No `.bru` (Bruno) or `apifox.json` configs discovered yet. Click Rescan Workspace." }) : store.cliTools.map((tool) => /* @__PURE__ */ jsxs(
+                "div",
+                {
+                  style: {
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    padding: "4px 6px",
+                    borderRadius: 6,
+                    background: "var(--ui-background, #f4f5f8)"
+                  },
+                  children: [
+                    /* @__PURE__ */ jsxs("div", { style: { minWidth: 0 }, children: [
+                      /* @__PURE__ */ jsx("div", { style: { fontWeight: 500 }, children: tool.label }),
+                      /* @__PURE__ */ jsx("code", { style: { fontSize: 10.5, color: "var(--ui-muted-foreground)" }, children: tool.command })
+                    ] }),
+                    /* @__PURE__ */ jsxs(
+                      Button,
+                      {
+                        type: "button",
+                        variant: "outline",
+                        size: "xs",
+                        onClick: () => void handleRunExternalCli(tool),
+                        children: [
+                          /* @__PURE__ */ jsx(Play, { size: 11 }),
+                          /* @__PURE__ */ jsx("span", { children: t("runInTerminal") })
+                        ]
+                      }
+                    )
+                  ]
+                },
+                tool.configPath
+              ))
+            ]
+          }
+        )
+      ] })
+    );
+  }
+  return renderModalShell(
+    t("settingsModalTitle"),
+    /* @__PURE__ */ jsxs(Fragment, { children: [
+      /* @__PURE__ */ jsxs("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
+        /* @__PURE__ */ jsx("span", { style: { fontWeight: 500 }, children: t("languageLabel") }),
+        /* @__PURE__ */ jsxs(
+          "select",
+          {
+            className: "as-env-select",
+            value: store.locale,
+            onChange: (e) => actions.setLocale(e.target.value),
+            children: [
+              /* @__PURE__ */ jsx("option", { value: "zh", children: "\u4E2D\u6587" }),
+              /* @__PURE__ */ jsx("option", { value: "en", children: "English" })
+            ]
+          }
+        )
+      ] }),
+      /* @__PURE__ */ jsxs(
+        "div",
+        {
+          style: {
+            padding: 10,
+            borderRadius: 8,
+            border: "1px solid var(--ui-border, #e4e5e9)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 8
+          },
+          children: [
+            /* @__PURE__ */ jsxs("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
+              /* @__PURE__ */ jsx("strong", { children: "Apifox Open API Sync" }),
+              /* @__PURE__ */ jsx(Badge, { variant: store.apifox.hasToken ? "default" : "secondary", children: store.apifox.hasToken ? "Token Encrypted" : "No Token" })
+            ] }),
+            /* @__PURE__ */ jsxs("label", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
+              /* @__PURE__ */ jsx("span", { style: { fontSize: 11 }, children: t("apifoxTokenLabel") }),
+              /* @__PURE__ */ jsx(
+                Input,
+                {
+                  type: "password",
+                  value: apifoxTokenInput,
+                  placeholder: store.apifox.hasToken ? "\u2022\u2022\u2022 stored (leave empty to keep)" : "APS-...",
+                  className: "h-8 font-mono text-xs",
+                  onChange: (e) => setApifoxTokenInput(e.target.value)
+                }
+              )
+            ] }),
+            /* @__PURE__ */ jsxs("div", { style: { display: "flex", gap: 6 }, children: [
+              /* @__PURE__ */ jsxs("label", { style: { flex: 1, display: "flex", flexDirection: "column", gap: 3 }, children: [
+                /* @__PURE__ */ jsx("span", { style: { fontSize: 11 }, children: t("apifoxProjectId") }),
+                /* @__PURE__ */ jsx(
+                  Input,
+                  {
+                    value: apifoxProjectId,
+                    placeholder: "e.g. 1234567",
+                    className: "h-8 font-mono text-xs",
+                    onChange: (e) => setApifoxProjectId(e.target.value)
+                  }
+                )
+              ] }),
+              /* @__PURE__ */ jsxs("label", { style: { flex: 1, display: "flex", flexDirection: "column", gap: 3 }, children: [
+                /* @__PURE__ */ jsx("span", { style: { fontSize: 11 }, children: "API Base URL" }),
+                /* @__PURE__ */ jsx(
+                  Input,
+                  {
+                    value: apifoxBaseUrl,
+                    placeholder: "https://api.apifox.com",
+                    className: "h-8 font-mono text-xs",
+                    onChange: (e) => setApifoxBaseUrl(e.target.value)
+                  }
+                )
+              ] })
+            ] }),
+            /* @__PURE__ */ jsxs("div", { style: { display: "flex", gap: 6 }, children: [
+              /* @__PURE__ */ jsxs("label", { style: { flex: 1, display: "flex", flexDirection: "column", gap: 3 }, children: [
+                /* @__PURE__ */ jsx("span", { style: { fontSize: 11 }, children: t("apifoxBranchId") }),
+                /* @__PURE__ */ jsx(
+                  Input,
+                  {
+                    value: apifoxBranchId,
+                    placeholder: "Optional branchId",
+                    className: "h-8 font-mono text-xs",
+                    onChange: (e) => setApifoxBranchId(e.target.value)
+                  }
+                )
+              ] }),
+              /* @__PURE__ */ jsxs("label", { style: { flex: 1, display: "flex", flexDirection: "column", gap: 3 }, children: [
+                /* @__PURE__ */ jsx("span", { style: { fontSize: 11 }, children: t("apifoxFolderId") }),
+                /* @__PURE__ */ jsx(
+                  Input,
+                  {
+                    value: apifoxFolderId,
+                    placeholder: "Optional folderId",
+                    className: "h-8 font-mono text-xs",
+                    onChange: (e) => setApifoxFolderId(e.target.value)
+                  }
+                )
+              ] })
+            ] }),
+            /* @__PURE__ */ jsxs("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
+              /* @__PURE__ */ jsx(
+                Button,
+                {
+                  type: "button",
+                  variant: "outline",
+                  size: "xs",
+                  onClick: async () => {
+                    await actions.saveApifoxConfig({
+                      baseUrl: apifoxBaseUrl,
+                      projectId: apifoxProjectId,
+                      branchId: apifoxBranchId || void 0,
+                      folderId: apifoxFolderId || void 0,
+                      ...apifoxTokenInput.trim() ? { token: apifoxTokenInput.trim() } : {}
+                    });
+                    setApifoxTokenInput("");
+                    sdk.ui.toast({ message: "Apifox configuration saved", tone: "success" });
+                  },
+                  children: /* @__PURE__ */ jsx("span", { children: t("saveConfig") })
+                }
+              ),
+              /* @__PURE__ */ jsxs(
+                Button,
+                {
+                  type: "button",
+                  variant: "default",
+                  size: "xs",
+                  disabled: syncBusy,
+                  onClick: async () => {
+                    setSyncBusy(true);
+                    try {
+                      if (apifoxTokenInput.trim() || apifoxProjectId !== store.apifox.projectId) {
+                        await actions.saveApifoxConfig({
+                          baseUrl: apifoxBaseUrl,
+                          projectId: apifoxProjectId,
+                          branchId: apifoxBranchId || void 0,
+                          folderId: apifoxFolderId || void 0,
+                          ...apifoxTokenInput.trim() ? { token: apifoxTokenInput.trim() } : {}
+                        });
+                        setApifoxTokenInput("");
+                      }
+                      const res = await actions.syncApifox();
+                      sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3e3 });
+                      close();
+                    } catch (err) {
+                      sdk.ui.toast({
+                        message: err instanceof Error ? err.message : String(err),
+                        tone: "error"
+                      });
+                    } finally {
+                      setSyncBusy(false);
+                    }
+                  },
+                  children: [
+                    /* @__PURE__ */ jsx(CloudDownload, { size: 12 }),
+                    /* @__PURE__ */ jsx("span", { children: t("syncNow") })
+                  ]
+                }
+              )
+            ] })
+          ]
+        }
+      )
+    ] })
+  );
+}
+
+// examples/plugins/api-studio/src/client/components/RequestEditor.tsx
+import { useMemo as useMemo2, useState as useState2 } from "react";
+
+// examples/plugins/api-studio/src/shared/schema-engine.ts
+function asSchemaObject(val) {
+  return val && typeof val === "object" && !Array.isArray(val) ? val : null;
+}
+function resolveSchemaRef(schema, rootDoc, visited = /* @__PURE__ */ new Set()) {
+  const obj = asSchemaObject(schema);
+  if (!obj) return null;
+  const ref = obj.$ref;
+  if (typeof ref === "string" && ref.startsWith("#/") && rootDoc) {
+    if (visited.has(ref)) return null;
+    const nextVisited = new Set(visited);
+    nextVisited.add(ref);
+    const parts = ref.slice(2).split("/").map((p) => p.replace(/~1/gu, "/").replace(/~0/gu, "~"));
+    let cursor = rootDoc;
+    for (const part of parts) {
+      if (cursor && typeof cursor === "object" && !Array.isArray(cursor)) {
+        cursor = cursor[part];
+      } else {
+        cursor = void 0;
+        break;
+      }
+    }
+    return resolveSchemaRef(cursor, rootDoc, nextVisited);
+  }
+  return obj;
+}
+function mergeAllOf(schemas, rootDoc, depth = 0) {
+  const merged = { type: "object", properties: {}, required: [] };
+  const mergedProps = {};
+  const mergedReq = /* @__PURE__ */ new Set();
+  for (const item of schemas) {
+    const resolved = resolveSchemaRef(item, rootDoc);
+    if (!resolved) continue;
+    if (resolved.properties && typeof resolved.properties === "object") {
+      Object.assign(mergedProps, resolved.properties);
+    }
+    if (Array.isArray(resolved.required)) {
+      for (const req of resolved.required) {
+        if (typeof req === "string") mergedReq.add(req);
+      }
+    }
+    if (Array.isArray(resolved.allOf) && depth < 4) {
+      const sub = mergeAllOf(resolved.allOf, rootDoc, depth + 1);
+      if (sub.properties && typeof sub.properties === "object") {
+        Object.assign(mergedProps, sub.properties);
+      }
+      if (Array.isArray(sub.required)) {
+        for (const req of sub.required) {
+          if (typeof req === "string") mergedReq.add(req);
+        }
+      }
+    }
+  }
+  merged.properties = mergedProps;
+  merged.required = [...mergedReq];
+  return merged;
+}
+function sampleStringForFormat(format, fieldHint) {
+  const hint = (fieldHint ?? "").toLowerCase();
+  switch (format) {
+    case "email":
+      return "user@example.com";
+    case "uuid":
+    case "guid":
+      return "550e8400-e29b-41d4-a716-446655440000";
+    case "date-time":
+      return "2026-01-15T09:30:00Z";
+    case "date":
+      return "2026-01-15";
+    case "uri":
+    case "url":
+      return "https://api.example.com/resource";
+    case "ipv4":
+      return "127.0.0.1";
+    default:
+      if (hint.includes("email")) return "user@example.com";
+      if (hint.includes("id")) return "id_1001";
+      if (hint.includes("name") || hint.includes("title")) return "Sample Name";
+      if (hint.includes("url") || hint.includes("avatar")) return "https://example.com/item";
+      if (hint.includes("phone")) return "+1-415-555-0100";
+      if (hint.includes("token")) return "sample_token_value";
+      return "string";
+  }
+}
+function generateExampleFromSchema(rawSchema, rootDoc, depth = 0, fieldHint) {
+  if (depth > 6) return null;
+  const schema = resolveSchemaRef(rawSchema, rootDoc);
+  if (!schema) return {};
+  if (schema.example !== void 0) return schema.example;
+  if (schema.default !== void 0) return schema.default;
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0];
+  if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
+    const merged = mergeAllOf(schema.allOf, rootDoc, depth + 1);
+    return generateExampleFromSchema(merged, rootDoc, depth + 1, fieldHint);
+  }
+  if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+    return generateExampleFromSchema(schema.oneOf[0], rootDoc, depth + 1, fieldHint);
+  }
+  if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+    return generateExampleFromSchema(schema.anyOf[0], rootDoc, depth + 1, fieldHint);
+  }
+  const rawType = Array.isArray(schema.type) ? schema.type.find((t) => t !== "null") ?? schema.type[0] : schema.type;
+  const inferredType = typeof rawType === "string" ? rawType : schema.properties ? "object" : schema.items ? "array" : "string";
+  switch (inferredType) {
+    case "object": {
+      const result = {};
+      const props = asSchemaObject(schema.properties);
+      if (props) {
+        for (const [key, propSchema] of Object.entries(props)) {
+          result[key] = generateExampleFromSchema(propSchema, rootDoc, depth + 1, key);
+        }
+      }
+      return result;
+    }
+    case "array": {
+      const itemExample = generateExampleFromSchema(schema.items, rootDoc, depth + 1, fieldHint);
+      return [itemExample];
+    }
+    case "integer": {
+      const min = typeof schema.minimum === "number" ? schema.minimum : 1;
+      return Math.ceil(min);
+    }
+    case "number": {
+      const min = typeof schema.minimum === "number" ? schema.minimum : 12.5;
+      return min;
+    }
+    case "boolean":
+      return true;
+    case "null":
+      return null;
+    case "string":
+    default:
+      return sampleStringForFormat(
+        typeof schema.format === "string" ? schema.format : void 0,
+        fieldHint
+      );
+  }
+}
+
+// examples/plugins/api-studio/src/shared/template.ts
+var VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
+var MAX_TEMPLATE_DEPTH = 5;
+function defaultUuid() {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/gu, (c) => {
+    const r = Math.floor(Math.random() * 16);
+    const v = c === "x" ? r : r & 3 | 8;
+    return v.toString(16);
+  });
+}
+function resolveBuiltin(name, ctx) {
+  const now = ctx.nowMs ? ctx.nowMs() : Date.now();
+  switch (name) {
+    case "$timestamp":
+      return String(Math.floor(now / 1e3));
+    case "$timestampMs":
+      return String(now);
+    case "$isoTimestamp":
+      return new Date(now).toISOString();
+    case "$uuid":
+    case "$guid":
+      return ctx.uuid ? ctx.uuid() : defaultUuid();
+    case "$randomInt":
+      return String(Math.floor(Math.random() * 1e4));
+    default:
+      return null;
+  }
+}
+function resolveTemplateString(input, ctx, maxDepth = MAX_TEMPLATE_DEPTH) {
+  if (!input || !input.includes("{{")) return input;
+  function expand(text, depth, stack) {
+    if (depth >= maxDepth || !text.includes("{{")) return text;
+    return text.replace(VAR_PATTERN, (fullMatch, rawName) => {
+      const name = rawName.trim();
+      const builtin = resolveBuiltin(name, ctx);
+      if (builtin !== null) return builtin;
+      if (stack.has(name)) {
+        return fullMatch;
+      }
+      if (!Object.prototype.hasOwnProperty.call(ctx.variables, name)) {
+        return fullMatch;
+      }
+      const nextVal = ctx.variables[name] ?? "";
+      if (!nextVal.includes("{{")) return nextVal;
+      const nextStack = new Set(stack);
+      nextStack.add(name);
+      return expand(nextVal, depth + 1, nextStack);
+    });
+  }
+  return expand(input, 0, /* @__PURE__ */ new Set());
+}
+function extractTemplateTokens(input, ctx) {
+  if (!input || !input.includes("{{")) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const tokens = [];
+  for (const match of input.matchAll(VAR_PATTERN)) {
+    const raw = match[0];
+    const name = (match[1] ?? "").trim();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const isBuiltin = name.startsWith("$");
+    const isSecret = Boolean(ctx.secretKeys?.has(name));
+    if (isBuiltin) {
+      const preview = resolveBuiltin(name, ctx);
+      tokens.push({
+        raw,
+        name,
+        isBuiltin: true,
+        isSecret: false,
+        resolved: preview !== null,
+        preview: preview ?? "unknown builtin"
+      });
+      continue;
+    }
+    const exists = Object.prototype.hasOwnProperty.call(ctx.variables, name) || isSecret;
+    const resolvedVal = exists && !isSecret ? resolveTemplateString(ctx.variables[name] ?? "", ctx) : "";
+    tokens.push({
+      raw,
+      name,
+      isBuiltin: false,
+      isSecret,
+      resolved: exists,
+      preview: isSecret ? "\u2022\u2022\u2022 (encrypted secret)" : exists ? resolvedVal || "(empty)" : "undefined"
+    });
+  }
+  return tokens;
+}
+
+// examples/plugins/api-studio/src/client/components/RequestEditor.tsx
+import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
+function makeRowId(prefix) {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+function RequestEditor({
+  store,
+  activeTab,
+  actions,
+  ui,
+  t
+}) {
+  const { Button, Input } = ui;
+  const [subTab, setSubTab] = useState2("params");
+  const ep = activeTab.endpoint;
+  const activeEnv = store.environments.find((e) => e.id === store.activeEnvId) ?? null;
+  const templateTokens = useMemo2(() => {
+    const vars = {};
+    const secretKeys = /* @__PURE__ */ new Set();
+    if (activeEnv) {
+      if (activeEnv.baseUrl) vars.baseUrl = activeEnv.baseUrl;
+      for (const v of activeEnv.variables) {
+        if (!v.enabled || !v.key.trim()) continue;
+        if (v.secret) secretKeys.add(v.key.trim());
+        else vars[v.key.trim()] = v.value;
+      }
+    }
+    return extractTemplateTokens(ep.url, { variables: vars, secretKeys });
+  }, [ep.url, activeEnv]);
+  const activeExtractionCount = ep.extractions.filter((r) => r.enabled && r.targetVar.trim()).length;
+  const activeAssertionCount = ep.assertions.filter((r) => r.enabled).length;
+  const updateRows = (field, updater) => {
+    actions.updateActiveEndpoint((cur) => ({ ...cur, [field]: updater(cur[field]) }));
+  };
+  const handleFormatJson = () => {
+    try {
+      const parsed = JSON.parse(ep.body.content);
+      actions.updateActiveEndpoint((cur) => ({
+        ...cur,
+        body: { ...cur.body, content: JSON.stringify(parsed, null, 2) }
+      }));
+    } catch {
+    }
+  };
+  const handleGenerateExample = () => {
+    const example = ep.requestSchema ? generateExampleFromSchema(ep.requestSchema) : { id: 1, name: "example", active: true };
+    actions.updateActiveEndpoint((cur) => ({
+      ...cur,
+      body: { ...cur.body, mode: "json", content: JSON.stringify(example, null, 2) }
+    }));
+  };
+  const renderKvEditor = (rows, field) => /* @__PURE__ */ jsxs2("div", { className: "as-kv-grid", children: [
+    rows.map((row) => /* @__PURE__ */ jsxs2("div", { className: "as-kv-row", children: [
+      /* @__PURE__ */ jsx2(
+        "input",
+        {
+          type: "checkbox",
+          checked: row.enabled,
+          onChange: (e) => updateRows(
+            field,
+            (list) => list.map((r) => r.id === row.id ? { ...r, enabled: e.target.checked } : r)
+          )
+        }
+      ),
+      /* @__PURE__ */ jsx2(
+        Input,
+        {
+          value: row.key,
+          placeholder: "Key",
+          className: "h-7 flex-1 text-xs",
+          onChange: (e) => updateRows(
+            field,
+            (list) => list.map((r) => r.id === row.id ? { ...r, key: e.target.value } : r)
+          )
+        }
+      ),
+      /* @__PURE__ */ jsx2(
+        Input,
+        {
+          value: row.value,
+          placeholder: "Value (supports {{var}})",
+          className: "h-7 flex-1 text-xs",
+          onChange: (e) => updateRows(
+            field,
+            (list) => list.map((r) => r.id === row.id ? { ...r, value: e.target.value } : r)
+          )
+        }
+      ),
+      /* @__PURE__ */ jsx2(
+        "button",
+        {
+          type: "button",
+          className: "as-icon-btn",
+          "aria-label": "Remove row",
+          onClick: () => updateRows(field, (list) => list.filter((r) => r.id !== row.id)),
+          children: /* @__PURE__ */ jsx2(Trash, { size: 11 })
+        }
+      )
+    ] }, row.id)),
+    /* @__PURE__ */ jsx2("div", { children: /* @__PURE__ */ jsxs2(
+      "button",
+      {
+        type: "button",
+        className: "as-icon-btn",
+        onClick: () => updateRows(field, (list) => [
+          ...list,
+          { id: makeRowId(field), key: "", value: "", enabled: true }
+        ]),
+        children: [
+          /* @__PURE__ */ jsx2(Plus, { size: 11 }),
+          /* @__PURE__ */ jsx2("span", { children: "Add Row" })
+        ]
+      }
+    ) })
+  ] });
+  return /* @__PURE__ */ jsxs2("section", { className: "as-pane", "aria-label": "Request Editor", children: [
+    /* @__PURE__ */ jsxs2("div", { className: "as-tabbar", role: "tablist", "aria-label": "Open Requests", children: [
+      store.tabs.map((tab) => /* @__PURE__ */ jsxs2(
+        "div",
+        {
+          role: "tab",
+          "aria-selected": tab.tabId === store.activeTabId,
+          className: "as-req-tab",
+          "data-active": tab.tabId === store.activeTabId,
+          onClick: () => actions.selectTab(tab.tabId),
+          children: [
+            /* @__PURE__ */ jsx2("span", { className: "as-method", "data-method": tab.endpoint.method, children: tab.endpoint.method }),
+            /* @__PURE__ */ jsx2("span", { className: "as-tree-label", children: tab.endpoint.name || t("unsavedRequest") }),
+            tab.dirty && /* @__PURE__ */ jsx2("span", { className: "as-dirty-dot", title: "Unsaved changes" }),
+            /* @__PURE__ */ jsx2(
+              "button",
+              {
+                type: "button",
+                style: {
+                  border: "none",
+                  background: "transparent",
+                  color: "inherit",
+                  cursor: "pointer",
+                  padding: 0,
+                  display: "inline-flex"
+                },
+                "aria-label": `Close ${tab.endpoint.name}`,
+                onClick: (e) => {
+                  e.stopPropagation();
+                  actions.closeTab(tab.tabId);
+                },
+                children: /* @__PURE__ */ jsx2(X, { size: 11 })
+              }
+            )
+          ]
+        },
+        tab.tabId
+      )),
+      /* @__PURE__ */ jsx2(
+        "button",
+        {
+          type: "button",
+          className: "as-icon-btn",
+          style: { height: 24, padding: "0 6px", marginBottom: 3 },
+          title: "New Scratch Request",
+          "aria-label": "New Scratch Request",
+          onClick: () => actions.openScratchTab({ name: t("unsavedRequest") }),
+          children: /* @__PURE__ */ jsx2(Plus, { size: 12 })
+        }
+      )
+    ] }),
+    /* @__PURE__ */ jsxs2("div", { className: "as-url-bar", children: [
+      /* @__PURE__ */ jsx2(
+        "select",
+        {
+          "aria-label": "HTTP Method",
+          className: "as-method-select",
+          value: ep.method,
+          onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+            ...cur,
+            method: e.target.value
+          })),
+          children: HTTP_METHODS.map((m) => /* @__PURE__ */ jsx2("option", { value: m, children: m }, m))
+        }
+      ),
+      /* @__PURE__ */ jsx2(
+        Input,
+        {
+          value: ep.url,
+          placeholder: "https://api.example.com/v1/users or {{baseUrl}}/items",
+          "aria-label": "Request URL",
+          className: "h-8 flex-1 font-mono text-xs",
+          onChange: (e) => actions.updateActiveEndpoint((cur) => ({ ...cur, url: e.target.value })),
+          onKeyDown: (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void actions.sendActiveRequest();
+            }
+          }
+        }
+      ),
+      /* @__PURE__ */ jsxs2(
+        Button,
+        {
+          type: "button",
+          variant: "default",
+          size: "sm",
+          disabled: activeTab.sending || !ep.url.trim(),
+          onClick: () => void actions.sendActiveRequest(),
+          children: [
+            activeTab.sending ? /* @__PURE__ */ jsx2(LoaderCircle, { size: 13, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx2(Send, { size: 13, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx2("span", { children: activeTab.sending ? t("sending") : t("send") })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsxs2(
+        Button,
+        {
+          type: "button",
+          variant: "outline",
+          size: "sm",
+          onClick: () => void actions.saveActiveEndpoint(),
+          children: [
+            /* @__PURE__ */ jsx2(Save, { size: 13, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx2("span", { children: t("save") })
+          ]
+        }
+      )
+    ] }),
+    templateTokens.length > 0 && /* @__PURE__ */ jsx2("div", { className: "as-var-chips", "aria-label": "Template Variables", children: templateTokens.map((tok) => /* @__PURE__ */ jsxs2(
+      "span",
+      {
+        className: "as-var-chip",
+        "data-resolved": tok.resolved,
+        title: `${tok.raw} \u2192 ${tok.preview}`,
+        children: [
+          tok.isSecret && /* @__PURE__ */ jsx2(Lock, { size: 9, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx2("span", { children: tok.raw }),
+          /* @__PURE__ */ jsxs2("span", { style: { opacity: 0.75 }, children: [
+            "\u2192 ",
+            tok.preview.slice(0, 32)
+          ] })
+        ]
+      },
+      tok.name
+    )) }),
+    /* @__PURE__ */ jsxs2("div", { className: "as-subtabs", children: [
+      /* @__PURE__ */ jsx2("div", { className: "as-subtabs-left", role: "tablist", children: [
+        ["params", `${t("tabParams")} (${ep.params.filter((p) => p.enabled && p.key).length})`],
+        ["headers", `${t("tabHeaders")} (${ep.headers.filter((h) => h.enabled && h.key).length})`],
+        ["auth", `${t("tabAuth")}${ep.auth.type !== "none" ? ` \xB7 ${ep.auth.type}` : ""}`],
+        ["body", t("tabBody")],
+        ["rules", `${t("tabRules")} (${activeExtractionCount + activeAssertionCount})`]
+      ].map(([id, label]) => /* @__PURE__ */ jsx2(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          "aria-selected": subTab === id,
+          className: "as-subtab-btn",
+          "data-active": subTab === id,
+          onClick: () => setSubTab(id),
+          children: label
+        },
+        id
+      )) }),
+      subTab === "body" && /* @__PURE__ */ jsxs2("div", { style: { display: "flex", alignItems: "center", gap: 4 }, children: [
+        /* @__PURE__ */ jsxs2("button", { type: "button", className: "as-icon-btn", onClick: handleFormatJson, children: [
+          /* @__PURE__ */ jsx2(WandSparkles, { size: 11 }),
+          /* @__PURE__ */ jsx2("span", { children: t("format") })
+        ] }),
+        /* @__PURE__ */ jsxs2("button", { type: "button", className: "as-icon-btn", onClick: handleGenerateExample, children: [
+          /* @__PURE__ */ jsx2(Sparkles, { size: 11 }),
+          /* @__PURE__ */ jsx2("span", { children: t("generateExample") })
+        ] })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxs2("div", { className: "as-pane-scroll", children: [
+      subTab === "params" && renderKvEditor(ep.params, "params"),
+      subTab === "headers" && renderKvEditor(ep.headers, "headers"),
+      subTab === "auth" && /* @__PURE__ */ jsxs2("div", { style: { display: "flex", flexDirection: "column", gap: 8, maxWidth: 460 }, children: [
+        /* @__PURE__ */ jsxs2(
+          "select",
+          {
+            "aria-label": "Auth Type",
+            className: "as-env-select",
+            style: { maxWidth: 200 },
+            value: ep.auth.type,
+            onChange: (e) => {
+              const nextType = e.target.value;
+              actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                auth: nextType === "bearer" ? { type: "bearer", token: "{{token}}" } : nextType === "basic" ? { type: "basic", username: "", password: "" } : nextType === "apikey" ? { type: "apikey", key: "X-API-Key", value: "", in: "header" } : { type: "none" }
+              }));
+            },
+            children: [
+              /* @__PURE__ */ jsx2("option", { value: "none", children: "No Auth" }),
+              /* @__PURE__ */ jsx2("option", { value: "bearer", children: "Bearer Token" }),
+              /* @__PURE__ */ jsx2("option", { value: "basic", children: "Basic Auth" }),
+              /* @__PURE__ */ jsx2("option", { value: "apikey", children: "API Key" })
+            ]
+          }
+        ),
+        ep.auth.type === "bearer" && /* @__PURE__ */ jsx2(
+          Input,
+          {
+            value: ep.auth.token,
+            placeholder: "Bearer token or {{accessToken}}",
+            className: "h-8 font-mono text-xs",
+            onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+              ...cur,
+              auth: { type: "bearer", token: e.target.value }
+            }))
+          }
+        ),
+        ep.auth.type === "basic" && /* @__PURE__ */ jsxs2("div", { style: { display: "flex", gap: 6 }, children: [
+          /* @__PURE__ */ jsx2(
+            Input,
+            {
+              value: ep.auth.username,
+              placeholder: "Username",
+              className: "h-8 flex-1 text-xs",
+              onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                auth: cur.auth.type === "basic" ? { ...cur.auth, username: e.target.value } : { type: "basic", username: e.target.value, password: "" }
+              }))
+            }
+          ),
+          /* @__PURE__ */ jsx2(
+            Input,
+            {
+              type: "password",
+              value: ep.auth.password,
+              placeholder: "Password or {{secretPassword}}",
+              className: "h-8 flex-1 text-xs",
+              onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                auth: cur.auth.type === "basic" ? { ...cur.auth, password: e.target.value } : { type: "basic", username: "", password: e.target.value }
+              }))
+            }
+          )
+        ] }),
+        ep.auth.type === "apikey" && /* @__PURE__ */ jsxs2("div", { style: { display: "flex", gap: 6 }, children: [
+          /* @__PURE__ */ jsx2(
+            Input,
+            {
+              value: ep.auth.key,
+              placeholder: "Key (e.g. X-API-Key)",
+              className: "h-8 flex-1 text-xs",
+              onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                auth: cur.auth.type === "apikey" ? { ...cur.auth, key: e.target.value } : { type: "apikey", key: e.target.value, value: "", in: "header" }
+              }))
+            }
+          ),
+          /* @__PURE__ */ jsx2(
+            Input,
+            {
+              value: ep.auth.value,
+              placeholder: "Value or {{apiKey}}",
+              className: "h-8 flex-1 text-xs",
+              onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                auth: cur.auth.type === "apikey" ? { ...cur.auth, value: e.target.value } : { type: "apikey", key: "X-API-Key", value: e.target.value, in: "header" }
+              }))
+            }
+          ),
+          /* @__PURE__ */ jsxs2(
+            "select",
+            {
+              className: "as-env-select",
+              value: ep.auth.in,
+              onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                auth: cur.auth.type === "apikey" ? { ...cur.auth, in: e.target.value === "query" ? "query" : "header" } : { type: "apikey", key: "X-API-Key", value: "", in: "header" }
+              })),
+              children: [
+                /* @__PURE__ */ jsx2("option", { value: "header", children: "Header" }),
+                /* @__PURE__ */ jsx2("option", { value: "query", children: "Query" })
+              ]
+            }
+          )
+        ] })
+      ] }),
+      subTab === "body" && /* @__PURE__ */ jsxs2("div", { style: { display: "flex", flexDirection: "column", gap: 8, height: "100%" }, children: [
+        /* @__PURE__ */ jsx2("div", { style: { display: "flex", gap: 8, alignItems: "center" }, children: ["none", "json", "text", "form-urlencoded"].map((mode) => /* @__PURE__ */ jsxs2("label", { style: { display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5 }, children: [
+          /* @__PURE__ */ jsx2(
+            "input",
+            {
+              type: "radio",
+              name: `body-mode-${activeTab.tabId}`,
+              checked: ep.body.mode === mode,
+              onChange: () => actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                body: { ...cur.body, mode }
+              }))
+            }
+          ),
+          /* @__PURE__ */ jsx2("span", { children: mode })
+        ] }, mode)) }),
+        ep.body.mode === "json" || ep.body.mode === "text" || ep.body.mode === "raw" ? /* @__PURE__ */ jsx2(
+          "textarea",
+          {
+            className: "as-textarea",
+            value: ep.body.content,
+            placeholder: ep.body.mode === "json" ? '{\n  "key": "value"\n}' : "Raw body\u2026",
+            onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+              ...cur,
+              body: { ...cur.body, content: e.target.value }
+            }))
+          }
+        ) : ep.body.mode === "form-urlencoded" ? /* @__PURE__ */ jsxs2("div", { className: "as-kv-grid", children: [
+          (ep.body.formRows ?? []).map((row) => /* @__PURE__ */ jsxs2("div", { className: "as-kv-row", children: [
+            /* @__PURE__ */ jsx2(
+              "input",
+              {
+                type: "checkbox",
+                checked: row.enabled,
+                onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                  ...cur,
+                  body: {
+                    ...cur.body,
+                    formRows: (cur.body.formRows ?? []).map(
+                      (r) => r.id === row.id ? { ...r, enabled: e.target.checked } : r
+                    )
+                  }
+                }))
+              }
+            ),
+            /* @__PURE__ */ jsx2(
+              Input,
+              {
+                value: row.key,
+                placeholder: "Field",
+                className: "h-7 flex-1 text-xs",
+                onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                  ...cur,
+                  body: {
+                    ...cur.body,
+                    formRows: (cur.body.formRows ?? []).map(
+                      (r) => r.id === row.id ? { ...r, key: e.target.value } : r
+                    )
+                  }
+                }))
+              }
+            ),
+            /* @__PURE__ */ jsx2(
+              Input,
+              {
+                value: row.value,
+                placeholder: "Value",
+                className: "h-7 flex-1 text-xs",
+                onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                  ...cur,
+                  body: {
+                    ...cur.body,
+                    formRows: (cur.body.formRows ?? []).map(
+                      (r) => r.id === row.id ? { ...r, value: e.target.value } : r
+                    )
+                  }
+                }))
+              }
+            )
+          ] }, row.id)),
+          /* @__PURE__ */ jsx2("div", { children: /* @__PURE__ */ jsxs2(
+            "button",
+            {
+              type: "button",
+              className: "as-icon-btn",
+              onClick: () => actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                body: {
+                  ...cur.body,
+                  formRows: [
+                    ...cur.body.formRows ?? [],
+                    { id: makeRowId("form"), key: "", value: "", enabled: true }
+                  ]
+                }
+              })),
+              children: [
+                /* @__PURE__ */ jsx2(Plus, { size: 11 }),
+                /* @__PURE__ */ jsx2("span", { children: "Add Field" })
+              ]
+            }
+          ) })
+        ] }) : /* @__PURE__ */ jsx2("div", { style: { color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: "This request does not have a body." })
+      ] }),
+      subTab === "rules" && /* @__PURE__ */ jsxs2("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+        /* @__PURE__ */ jsxs2("div", { children: [
+          /* @__PURE__ */ jsx2("div", { style: { fontWeight: 600, marginBottom: 6 }, children: "Post-Response Extractions (JSONPath / Header \u2192 Active Env)" }),
+          /* @__PURE__ */ jsxs2("div", { className: "as-kv-grid", children: [
+            ep.extractions.map((rule) => /* @__PURE__ */ jsxs2("div", { className: "as-kv-row", children: [
+              /* @__PURE__ */ jsx2(
+                "input",
+                {
+                  type: "checkbox",
+                  checked: rule.enabled,
+                  onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    extractions: cur.extractions.map(
+                      (r) => r.id === rule.id ? { ...r, enabled: e.target.checked } : r
+                    )
+                  }))
+                }
+              ),
+              /* @__PURE__ */ jsxs2(
+                "select",
+                {
+                  className: "as-env-select",
+                  value: rule.source,
+                  onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    extractions: cur.extractions.map(
+                      (r) => r.id === rule.id ? { ...r, source: e.target.value } : r
+                    )
+                  })),
+                  children: [
+                    /* @__PURE__ */ jsx2("option", { value: "jsonpath", children: "JSONPath" }),
+                    /* @__PURE__ */ jsx2("option", { value: "header", children: "Header" }),
+                    /* @__PURE__ */ jsx2("option", { value: "status", children: "Status" })
+                  ]
+                }
+              ),
+              /* @__PURE__ */ jsx2(
+                Input,
+                {
+                  value: rule.expression,
+                  placeholder: "$.data.token",
+                  className: "h-7 flex-1 font-mono text-xs",
+                  onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    extractions: cur.extractions.map(
+                      (r) => r.id === rule.id ? { ...r, expression: e.target.value } : r
+                    )
+                  }))
+                }
+              ),
+              /* @__PURE__ */ jsx2(
+                Input,
+                {
+                  value: rule.targetVar,
+                  placeholder: "targetVar",
+                  className: "h-7 w-28 font-mono text-xs",
+                  onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    extractions: cur.extractions.map(
+                      (r) => r.id === rule.id ? { ...r, targetVar: e.target.value } : r
+                    )
+                  }))
+                }
+              ),
+              /* @__PURE__ */ jsxs2("label", { style: { display: "inline-flex", alignItems: "center", gap: 3, fontSize: 11 }, children: [
+                /* @__PURE__ */ jsx2(
+                  "input",
+                  {
+                    type: "checkbox",
+                    checked: Boolean(rule.secret),
+                    onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                      ...cur,
+                      extractions: cur.extractions.map(
+                        (r) => r.id === rule.id ? { ...r, secret: e.target.checked } : r
+                      )
+                    }))
+                  }
+                ),
+                /* @__PURE__ */ jsx2("span", { children: "Secret" })
+              ] }),
+              /* @__PURE__ */ jsx2(
+                "button",
+                {
+                  type: "button",
+                  className: "as-icon-btn",
+                  onClick: () => actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    extractions: cur.extractions.filter((r) => r.id !== rule.id)
+                  })),
+                  children: /* @__PURE__ */ jsx2(Trash, { size: 11 })
+                }
+              )
+            ] }, rule.id)),
+            /* @__PURE__ */ jsx2("div", { children: /* @__PURE__ */ jsxs2(
+              "button",
+              {
+                type: "button",
+                className: "as-icon-btn",
+                onClick: () => actions.updateActiveEndpoint((cur) => ({
+                  ...cur,
+                  extractions: [
+                    ...cur.extractions,
+                    {
+                      id: makeRowId("ext"),
+                      enabled: true,
+                      source: "jsonpath",
+                      expression: "$.data.token",
+                      targetVar: "token",
+                      secret: true
+                    }
+                  ]
+                })),
+                children: [
+                  /* @__PURE__ */ jsx2(Plus, { size: 11 }),
+                  /* @__PURE__ */ jsx2("span", { children: "Add Extraction" })
+                ]
+              }
+            ) })
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs2("div", { children: [
+          /* @__PURE__ */ jsx2("div", { style: { fontWeight: 600, marginBottom: 6 }, children: "Assertions" }),
+          /* @__PURE__ */ jsxs2("div", { className: "as-kv-grid", children: [
+            ep.assertions.map((rule) => /* @__PURE__ */ jsxs2("div", { className: "as-kv-row", children: [
+              /* @__PURE__ */ jsx2(
+                "input",
+                {
+                  type: "checkbox",
+                  checked: rule.enabled,
+                  onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    assertions: cur.assertions.map(
+                      (r) => r.id === rule.id ? { ...r, enabled: e.target.checked } : r
+                    )
+                  }))
+                }
+              ),
+              /* @__PURE__ */ jsxs2(
+                "select",
+                {
+                  className: "as-env-select",
+                  value: rule.type,
+                  onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    assertions: cur.assertions.map(
+                      (r) => r.id === rule.id ? { ...r, type: e.target.value } : r
+                    )
+                  })),
+                  children: [
+                    /* @__PURE__ */ jsx2("option", { value: "status", children: "Status ==" }),
+                    /* @__PURE__ */ jsx2("option", { value: "jsonpath-exists", children: "JSONPath Exists" }),
+                    /* @__PURE__ */ jsx2("option", { value: "jsonpath-equals", children: "JSONPath ==" }),
+                    /* @__PURE__ */ jsx2("option", { value: "jsonpath-contains", children: "JSONPath Contains" }),
+                    /* @__PURE__ */ jsx2("option", { value: "latency-lt", children: "Latency < (ms)" })
+                  ]
+                }
+              ),
+              rule.type.startsWith("jsonpath") && /* @__PURE__ */ jsx2(
+                Input,
+                {
+                  value: rule.expression ?? "",
+                  placeholder: "$.code",
+                  className: "h-7 flex-1 font-mono text-xs",
+                  onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    assertions: cur.assertions.map(
+                      (r) => r.id === rule.id ? { ...r, expression: e.target.value } : r
+                    )
+                  }))
+                }
+              ),
+              rule.type !== "jsonpath-exists" && /* @__PURE__ */ jsx2(
+                Input,
+                {
+                  value: rule.expected,
+                  placeholder: rule.type === "status" ? "200" : "expected",
+                  className: "h-7 w-28 font-mono text-xs",
+                  onChange: (e) => actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    assertions: cur.assertions.map(
+                      (r) => r.id === rule.id ? { ...r, expected: e.target.value } : r
+                    )
+                  }))
+                }
+              ),
+              /* @__PURE__ */ jsx2(
+                "button",
+                {
+                  type: "button",
+                  className: "as-icon-btn",
+                  onClick: () => actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    assertions: cur.assertions.filter((r) => r.id !== rule.id)
+                  })),
+                  children: /* @__PURE__ */ jsx2(Trash, { size: 11 })
+                }
+              )
+            ] }, rule.id)),
+            /* @__PURE__ */ jsx2("div", { children: /* @__PURE__ */ jsxs2(
+              "button",
+              {
+                type: "button",
+                className: "as-icon-btn",
+                onClick: () => actions.updateActiveEndpoint((cur) => ({
+                  ...cur,
+                  assertions: [
+                    ...cur.assertions,
+                    { id: makeRowId("asr"), enabled: true, type: "status", expected: "200" }
+                  ]
+                })),
+                children: [
+                  /* @__PURE__ */ jsx2(Plus, { size: 11 }),
+                  /* @__PURE__ */ jsx2("span", { children: "Add Assertion" })
+                ]
+              }
+            ) })
+          ] })
+        ] })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxs2("div", { className: "as-rules-bar", children: [
+      /* @__PURE__ */ jsx2("span", { children: activeExtractionCount === 0 && activeAssertionCount === 0 ? t("rulesSummaryEmpty") : `Extractions: ${activeExtractionCount} \xB7 Assertions: ${activeAssertionCount}${ep.extractions.filter((r) => r.enabled && r.targetVar).slice(0, 2).map((r) => ` | ${r.expression}\u2192{{${r.targetVar}}}`).join("")}` }),
+      ep.responseSchema && /* @__PURE__ */ jsx2("span", { style: { fontSize: 10.5, color: "var(--ui-primary, #2563eb)" }, children: "OpenAPI Schema Linked" })
+    ] })
+  ] });
+}
+
+// examples/plugins/api-studio/src/client/components/ResponseViewer.tsx
+import { useState as useState3 } from "react";
+import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+function formatBodyForDisplay(body, contentType) {
+  if (contentType.includes("json") || body.trim().startsWith("{") || body.trim().startsWith("[")) {
+    try {
+      return { code: JSON.stringify(JSON.parse(body), null, 2), language: "json" };
+    } catch {
+      return { code: body, language: "json" };
+    }
+  }
+  if (contentType.includes("html")) return { code: body, language: "html" };
+  if (contentType.includes("xml")) return { code: body, language: "xml" };
+  return { code: body, language: "text" };
+}
+function ResponseViewer({
+  store,
+  activeTab,
+  actions,
+  sdk,
+  ui,
+  t
+}) {
+  const { Button, Badge, CodeViewer } = ui;
+  const [subTab, setSubTab] = useState3("body");
+  if (store.batchRun) {
+    const run = store.batchRun;
+    const passed = run.items.filter((i) => i.passed).length;
+    const failed = run.items.length - passed;
+    const handleSendFailuresToAi = async () => {
+      const summary = run.summary ?? {
+        runId: run.runId,
+        collectionId: "",
+        collectionName: run.collectionName,
+        folderName: run.folderName,
+        startedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        durationMs: run.items.reduce((s, i) => s + i.durationMs, 0),
+        total: run.total || run.items.length,
+        passed,
+        failed,
+        items: run.items
+      };
+      const prompt = buildCollectionFailurePrompt(summary);
+      const res = await sdk.workbench.chat.insertToComposer({
+        text: prompt,
+        mode: "replace",
+        focus: true
+      });
+      if (res.ok) {
+        sdk.ui.toast({ message: "Inserted failure report into chat composer", tone: "success" });
+      } else {
+        sdk.ui.toast({ message: res.message || `Failed: ${res.reason}`, tone: "error" });
+      }
+    };
+    return /* @__PURE__ */ jsxs3("section", { className: "as-pane", "aria-label": "Collection Runner Output", children: [
+      /* @__PURE__ */ jsxs3("div", { className: "as-resp-meta", children: [
+        /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+          run.running && /* @__PURE__ */ jsx3(LoaderCircle, { size: 13, className: "as-spin" }),
+          /* @__PURE__ */ jsxs3("strong", { children: [
+            run.collectionName,
+            run.folderName ? ` / ${run.folderName}` : ""
+          ] }),
+          /* @__PURE__ */ jsxs3(Badge, { variant: "secondary", children: [
+            run.items.length,
+            "/",
+            run.total || run.items.length
+          ] }),
+          /* @__PURE__ */ jsxs3(Badge, { variant: failed > 0 ? "destructive" : "default", children: [
+            passed,
+            " Pass / ",
+            failed,
+            " Fail"
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 5 }, children: [
+          run.running ? /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "destructive", size: "xs", onClick: actions.cancelCollectionRun, children: [
+            /* @__PURE__ */ jsx3(Square, { size: 11 }),
+            /* @__PURE__ */ jsx3("span", { children: t("stopRun") })
+          ] }) : failed > 0 && /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "default", size: "xs", onClick: () => void handleSendFailuresToAi(), children: [
+            /* @__PURE__ */ jsx3(Sparkles, { size: 11 }),
+            /* @__PURE__ */ jsx3("span", { children: t("sendFailedToAi") })
+          ] }),
+          /* @__PURE__ */ jsx3("button", { type: "button", className: "as-icon-btn", onClick: actions.clearBatchRun, "aria-label": "Close Batch Run", children: /* @__PURE__ */ jsx3(X, { size: 12 }) })
+        ] })
+      ] }),
+      run.error && /* @__PURE__ */ jsx3("div", { className: "as-diag-banner", children: run.error }),
+      /* @__PURE__ */ jsx3("div", { className: "as-pane-scroll", children: /* @__PURE__ */ jsx3("div", { style: { display: "flex", flexDirection: "column", gap: 5 }, children: run.items.map((item) => /* @__PURE__ */ jsxs3(
+        "div",
+        {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            padding: "6px 8px",
+            borderRadius: 6,
+            border: "1px solid var(--ui-border, #e4e5e9)",
+            background: item.passed ? "var(--ui-background, #f4f5f8)" : "color-mix(in srgb, #dc2626 7%, transparent)"
+          },
+          children: [
+            /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 6, minWidth: 0 }, children: [
+              item.passed ? /* @__PURE__ */ jsx3(CircleCheck, { size: 13, style: { color: "#16a34a", flexShrink: 0 } }) : /* @__PURE__ */ jsx3(CircleX, { size: 13, style: { color: "#dc2626", flexShrink: 0 } }),
+              /* @__PURE__ */ jsx3("span", { className: "as-method", "data-method": item.method, children: item.method }),
+              /* @__PURE__ */ jsx3("span", { className: "as-tree-label", style: { fontWeight: 500 }, children: item.endpointName }),
+              /* @__PURE__ */ jsx3("span", { className: "as-tree-label", style: { color: "var(--ui-muted-foreground)" }, children: item.url })
+            ] }),
+            /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 6, flexShrink: 0, fontSize: 11 }, children: [
+              /* @__PURE__ */ jsx3("span", { children: item.status !== null ? `HTTP ${item.status}` : "ERR" }),
+              /* @__PURE__ */ jsxs3("span", { children: [
+                item.durationMs,
+                "ms"
+              ] }),
+              item.assertionsTotal > 0 && /* @__PURE__ */ jsxs3(Badge, { variant: item.assertionsPassed === item.assertionsTotal ? "secondary" : "destructive", children: [
+                item.assertionsPassed,
+                "/",
+                item.assertionsTotal
+              ] }),
+              item.schemaValid === false && /* @__PURE__ */ jsxs3(Badge, { variant: "destructive", children: [
+                "Schema (",
+                item.schemaViolations?.length ?? 0,
+                ")"
+              ] })
+            ] })
+          ]
+        },
+        `${item.endpointId}-${item.index}`
+      )) }) })
+    ] });
+  }
+  const resp = activeTab.response;
+  const handleCopyCurl = async () => {
+    const curl = resp?.redactedCurl || buildRedactedCurl(activeTab.endpoint, resp?.resolvedUrl || activeTab.endpoint.url);
+    try {
+      await navigator.clipboard.writeText(curl);
+      sdk.ui.toast({ message: t("copied"), tone: "success", durationMs: 1800 });
+    } catch {
+      sdk.ui.toast({ message: curl, tone: "info", durationMs: 4e3 });
+    }
+  };
+  const handleAskAi = async () => {
+    if (!resp) return;
+    const prompt = buildAskAiDiagnosticPrompt({
+      endpoint: activeTab.endpoint,
+      response: resp,
+      locale: store.locale
+    });
+    const res = await sdk.workbench.chat.insertToComposer({
+      text: prompt,
+      mode: "replace",
+      focus: true
+    });
+    if (res.ok) {
+      sdk.ui.toast({ message: "Inserted redacted diagnostic into chat composer", tone: "success" });
+    } else {
+      sdk.ui.toast({ message: res.message || `Cannot insert: ${res.reason}`, tone: "error" });
+    }
+  };
+  if (!resp) {
+    return /* @__PURE__ */ jsx3("section", { className: "as-pane", "aria-label": "Response Viewer", children: /* @__PURE__ */ jsxs3(
+      "div",
+      {
+        style: {
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+          padding: 20,
+          color: "var(--ui-muted-foreground)",
+          textAlign: "center"
+        },
+        children: [
+          /* @__PURE__ */ jsx3("div", { children: t("noResponseYet") }),
+          /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
+            /* @__PURE__ */ jsx3(Copy, { size: 11 }),
+            /* @__PURE__ */ jsx3("span", { children: t("copyCurl") })
+          ] })
+        ]
+      }
+    ) });
+  }
+  const failedAssertions = resp.assertions.filter((a) => !a.passed);
+  const schemaFailed = Boolean(resp.schemaValidation?.checked && !resp.schemaValidation.valid);
+  const isAnomaly = Boolean(resp.error) || resp.status !== null && resp.status >= 400 || failedAssertions.length > 0 || schemaFailed;
+  const formattedBody = formatBodyForDisplay(resp.body, resp.contentType);
+  const headersText = Object.entries(resp.headers).map(([k, v]) => `${k}: ${v}`).join("\n");
+  return /* @__PURE__ */ jsxs3("section", { className: "as-pane", "aria-label": "Response Viewer", children: [
+    isAnomaly && /* @__PURE__ */ jsxs3("div", { className: "as-diag-banner", role: "alert", children: [
+      /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 6, minWidth: 0 }, children: [
+        /* @__PURE__ */ jsx3(TriangleExclamationPoint, { size: 14, style: { flexShrink: 0 } }),
+        /* @__PURE__ */ jsx3("span", { className: "as-tree-label", children: resp.error ? resp.error : resp.status !== null && resp.status >= 400 ? `HTTP ${resp.status} ${resp.statusText}` : failedAssertions.length > 0 ? `${failedAssertions.length} assertion(s) failed` : `${resp.schemaValidation?.violations.length ?? 0} schema violation(s)` })
+      ] }),
+      /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }, children: [
+        /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "default", size: "xs", onClick: () => void handleAskAi(), children: [
+          /* @__PURE__ */ jsx3(Sparkles, { size: 11 }),
+          /* @__PURE__ */ jsx3("span", { children: t("askAi") })
+        ] }),
+        /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
+          /* @__PURE__ */ jsx3(Copy, { size: 11 }),
+          /* @__PURE__ */ jsx3("span", { children: t("copyCurl") })
+        ] })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxs3("div", { className: "as-resp-meta", children: [
+      /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ jsx3(Badge, { variant: resp.ok ? "default" : "destructive", children: resp.status !== null ? `${resp.status} ${resp.statusText}` : resp.statusText || "Error" }),
+        /* @__PURE__ */ jsxs3("span", { style: { fontSize: 11, color: "var(--ui-muted-foreground)" }, children: [
+          resp.durationMs,
+          "ms \xB7 ",
+          formatBytes(resp.sizeBytes),
+          resp.truncated ? " (truncated 512KB)" : ""
+        ] }),
+        resp.assertions.length > 0 && /* @__PURE__ */ jsxs3(Badge, { variant: failedAssertions.length === 0 ? "secondary" : "destructive", children: [
+          resp.assertions.length - failedAssertions.length,
+          "/",
+          resp.assertions.length,
+          " Assertions"
+        ] }),
+        resp.schemaValidation?.checked && /* @__PURE__ */ jsx3(Badge, { variant: resp.schemaValidation.valid ? "secondary" : "destructive", children: resp.schemaValidation.valid ? /* @__PURE__ */ jsxs3("span", { style: { display: "inline-flex", alignItems: "center", gap: 3 }, children: [
+          /* @__PURE__ */ jsx3(ShieldCheck, { size: 11 }),
+          " ",
+          t("schemaOk")
+        ] }) : /* @__PURE__ */ jsxs3("span", { style: { display: "inline-flex", alignItems: "center", gap: 3 }, children: [
+          /* @__PURE__ */ jsx3(ShieldExclamationPoint, { size: 11 }),
+          " ",
+          t("schemaFail"),
+          " (",
+          resp.schemaValidation.violations.length,
+          ")"
+        ] }) })
+      ] }),
+      !isAnomaly && /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 5 }, children: [
+        /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
+          /* @__PURE__ */ jsx3(Copy, { size: 11 }),
+          /* @__PURE__ */ jsx3("span", { children: t("copyCurl") })
+        ] }),
+        /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => void handleAskAi(), children: [
+          /* @__PURE__ */ jsx3(Sparkles, { size: 11 }),
+          /* @__PURE__ */ jsx3("span", { children: t("askAi") })
+        ] })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsx3("div", { className: "as-subtabs", children: /* @__PURE__ */ jsx3("div", { className: "as-subtabs-left", role: "tablist", children: [
+      ["body", t("respBody")],
+      ["headers", `${t("respHeaders")} (${Object.keys(resp.headers).length})`],
+      ["assertions", `${t("respAssertions")} (${resp.assertions.length})`],
+      [
+        "schema",
+        `${t("respSchema")}${resp.schemaValidation?.violations.length ? ` (${resp.schemaValidation.violations.length})` : ""}`
+      ]
+    ].map(([id, label]) => /* @__PURE__ */ jsx3(
+      "button",
+      {
+        type: "button",
+        role: "tab",
+        "aria-selected": subTab === id,
+        className: "as-subtab-btn",
+        "data-active": subTab === id,
+        onClick: () => setSubTab(id),
+        children: label
+      },
+      id
+    )) }) }),
+    /* @__PURE__ */ jsxs3("div", { className: "as-pane-scroll", children: [
+      subTab === "body" && /* @__PURE__ */ jsx3(
+        CodeViewer,
+        {
+          code: formattedBody.code || (resp.error ? `Error: ${resp.error}` : "(empty body)"),
+          language: formattedBody.language,
+          showLineNumbers: true,
+          wrapLines: true,
+          maxHeightClassName: "max-h-96"
+        }
+      ),
+      subTab === "headers" && /* @__PURE__ */ jsx3(
+        CodeViewer,
+        {
+          code: headersText || "(no response headers)",
+          language: "text",
+          showLineNumbers: false,
+          wrapLines: true,
+          maxHeightClassName: "max-h-96"
+        }
+      ),
+      subTab === "assertions" && /* @__PURE__ */ jsxs3("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+        resp.assertions.length === 0 ? /* @__PURE__ */ jsx3("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No assertions configured." }) : resp.assertions.map((a) => /* @__PURE__ */ jsxs3(
+          "div",
+          {
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "5px 8px",
+              borderRadius: 6,
+              border: "1px solid var(--ui-border, #e4e5e9)"
+            },
+            children: [
+              a.passed ? /* @__PURE__ */ jsx3(CircleCheck, { size: 13, style: { color: "#16a34a" } }) : /* @__PURE__ */ jsx3(CircleX, { size: 13, style: { color: "#dc2626" } }),
+              /* @__PURE__ */ jsx3("span", { children: a.message })
+            ]
+          },
+          a.ruleId
+        )),
+        resp.extractions.length > 0 && /* @__PURE__ */ jsxs3("div", { children: [
+          /* @__PURE__ */ jsx3("div", { style: { fontWeight: 600, marginBottom: 4 }, children: "Post-Response Extractions" }),
+          resp.extractions.map((ex) => /* @__PURE__ */ jsxs3("div", { style: { fontSize: 11.5, padding: "2px 0" }, children: [
+            ex.ok ? "\u2713" : "\u2717",
+            " ",
+            /* @__PURE__ */ jsx3("code", { children: `{{${ex.targetVar}}}` }),
+            " =",
+            " ",
+            /* @__PURE__ */ jsx3("code", { children: ex.ok ? ex.valuePreview : ex.error })
+          ] }, ex.ruleId))
+        ] })
+      ] }),
+      subTab === "schema" && /* @__PURE__ */ jsxs3("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+        resp.schemaValidation?.violations.length ? /* @__PURE__ */ jsx3("div", { style: { display: "flex", flexDirection: "column", gap: 4 }, children: resp.schemaValidation.violations.map((v, idx) => /* @__PURE__ */ jsxs3(
+          "div",
+          {
+            style: {
+              padding: "5px 8px",
+              borderRadius: 6,
+              background: "color-mix(in srgb, #dc2626 10%, transparent)",
+              color: "#b91c1c",
+              fontSize: 11.5
+            },
+            children: [
+              /* @__PURE__ */ jsx3("code", { children: v.path }),
+              " (",
+              v.kind,
+              "): ",
+              v.message
+            ]
+          },
+          `${v.path}-${idx}`
+        )) }) : resp.schemaValidation?.checked ? /* @__PURE__ */ jsx3("div", { style: { color: "#15803d", fontWeight: 500 }, children: "\u2713 Response matches OpenAPI response schema." }) : /* @__PURE__ */ jsx3("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No OpenAPI response schema attached to this endpoint." }),
+        activeTab.endpoint.responseSchema && /* @__PURE__ */ jsx3(
+          CodeViewer,
+          {
+            code: JSON.stringify(activeTab.endpoint.responseSchema, null, 2),
+            language: "json",
+            showLineNumbers: true,
+            maxHeightClassName: "max-h-72"
+          }
+        )
+      ] })
+    ] })
+  ] });
+}
+
+// examples/plugins/api-studio/src/client/components/Sidebar.tsx
+import { useState as useState4 } from "react";
+import { jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
+function Sidebar({ store, actions, ui, t }) {
+  const { Input, Button } = ui;
+  const [search, setSearch] = useState4("");
+  const [collapsedCols, setCollapsedCols] = useState4({});
+  const [collapsedFolders, setCollapsedFolders] = useState4({});
+  if (store.sidebarCollapsed) return null;
+  const activeEndpointId = store.tabs.find((tab) => tab.tabId === store.activeTabId)?.endpoint.id ?? null;
+  const keyword = search.trim().toLowerCase();
+  const matchesSearch = (ep) => {
+    if (!keyword) return true;
+    return ep.name.toLowerCase().includes(keyword) || ep.url.toLowerCase().includes(keyword) || ep.method.toLowerCase().includes(keyword);
+  };
+  const handleQuickNew = () => {
+    if (store.collections.length > 0) {
+      void actions.createNewEndpointInCollection(store.collections[0].id, null);
+    } else {
+      actions.openScratchTab({ name: t("unsavedRequest") });
+    }
+  };
+  return /* @__PURE__ */ jsxs4("aside", { className: "as-sidebar", "aria-label": "API Collections & History", children: [
+    /* @__PURE__ */ jsxs4("div", { className: "as-sidebar-search", children: [
+      /* @__PURE__ */ jsx4(
+        Input,
+        {
+          value: search,
+          placeholder: t("searchPlaceholder"),
+          "aria-label": t("searchPlaceholder"),
+          className: "h-7 flex-1 text-xs",
+          onChange: (e) => setSearch(e.target.value)
+        }
+      ),
+      /* @__PURE__ */ jsxs4(
+        Button,
+        {
+          type: "button",
+          variant: "outline",
+          size: "xs",
+          onClick: handleQuickNew,
+          title: t("newBtn"),
+          children: [
+            /* @__PURE__ */ jsx4(Plus, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx4("span", { children: t("newBtn") })
+          ]
+        }
+      )
+    ] }),
+    /* @__PURE__ */ jsx4("div", { className: "as-sidebar-list", children: store.sidebarMode === "collections" ? store.collections.length === 0 ? /* @__PURE__ */ jsx4("div", { style: { padding: "16px 8px", color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: t("emptyCollections") }) : store.collections.map((col) => {
+      const colCollapsed = Boolean(collapsedCols[col.id]);
+      const visibleEndpoints = col.endpoints.filter(matchesSearch);
+      if (keyword && visibleEndpoints.length === 0) return null;
+      const rootEndpoints = visibleEndpoints.filter((ep) => !ep.folderId);
+      return /* @__PURE__ */ jsxs4("div", { style: { display: "flex", flexDirection: "column", gap: 2 }, children: [
+        /* @__PURE__ */ jsxs4(
+          "div",
+          {
+            className: "as-tree-row",
+            onClick: () => setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] })),
+            children: [
+              /* @__PURE__ */ jsxs4("div", { className: "as-tree-main", children: [
+                colCollapsed ? /* @__PURE__ */ jsx4(ChevronRight, { size: 12 }) : /* @__PURE__ */ jsx4(ChevronDown, { size: 12 }),
+                /* @__PURE__ */ jsx4("span", { className: "as-tree-label", style: { fontWeight: 600 }, children: col.name }),
+                /* @__PURE__ */ jsxs4("span", { style: { fontSize: 10, color: "var(--ui-muted-foreground)" }, children: [
+                  "(",
+                  col.endpoints.length,
+                  ")"
+                ] })
+              ] }),
+              /* @__PURE__ */ jsx4(
+                "button",
+                {
+                  type: "button",
+                  className: "as-hover-run",
+                  title: t("runCollection"),
+                  "aria-label": `${t("runCollection")} ${col.name}`,
+                  onClick: (e) => {
+                    e.stopPropagation();
+                    void actions.runCollectionStream(col.id, null);
+                  },
+                  children: /* @__PURE__ */ jsx4(Play, { size: 11, "aria-hidden": "true" })
+                }
+              )
+            ]
+          }
+        ),
+        !colCollapsed && /* @__PURE__ */ jsxs4("div", { style: { paddingLeft: 10, display: "flex", flexDirection: "column", gap: 1 }, children: [
+          col.folders.map((folder) => {
+            const folderEndpoints = visibleEndpoints.filter(
+              (ep) => ep.folderId === folder.id
+            );
+            if (keyword && folderEndpoints.length === 0) return null;
+            const fldCollapsed = Boolean(collapsedFolders[folder.id]);
+            return /* @__PURE__ */ jsxs4("div", { children: [
+              /* @__PURE__ */ jsxs4(
+                "div",
+                {
+                  className: "as-tree-row",
+                  onClick: () => setCollapsedFolders((prev) => ({
+                    ...prev,
+                    [folder.id]: !prev[folder.id]
+                  })),
+                  children: [
+                    /* @__PURE__ */ jsxs4("div", { className: "as-tree-main", children: [
+                      fldCollapsed ? /* @__PURE__ */ jsx4(Folder, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx4(FolderOpen, { size: 12, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx4("span", { className: "as-tree-label", children: folder.name })
+                    ] }),
+                    /* @__PURE__ */ jsx4(
+                      "button",
+                      {
+                        type: "button",
+                        className: "as-hover-run",
+                        title: t("runFolder"),
+                        "aria-label": `${t("runFolder")} ${folder.name}`,
+                        onClick: (e) => {
+                          e.stopPropagation();
+                          void actions.runCollectionStream(col.id, folder.id);
+                        },
+                        children: /* @__PURE__ */ jsx4(Play, { size: 11, "aria-hidden": "true" })
+                      }
+                    )
+                  ]
+                }
+              ),
+              !fldCollapsed && /* @__PURE__ */ jsx4("div", { style: { paddingLeft: 12 }, children: folderEndpoints.map((ep) => /* @__PURE__ */ jsx4(
+                "div",
+                {
+                  className: "as-tree-row",
+                  "data-active": ep.id === activeEndpointId,
+                  onClick: () => actions.openEndpointTab(col.id, ep),
+                  children: /* @__PURE__ */ jsxs4("div", { className: "as-tree-main", children: [
+                    /* @__PURE__ */ jsx4("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
+                    /* @__PURE__ */ jsx4("span", { className: "as-tree-label", title: ep.url, children: ep.name })
+                  ] })
+                },
+                ep.id
+              )) })
+            ] }, folder.id);
+          }),
+          rootEndpoints.map((ep) => /* @__PURE__ */ jsx4(
+            "div",
+            {
+              className: "as-tree-row",
+              "data-active": ep.id === activeEndpointId,
+              onClick: () => actions.openEndpointTab(col.id, ep),
+              children: /* @__PURE__ */ jsxs4("div", { className: "as-tree-main", children: [
+                /* @__PURE__ */ jsx4("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
+                /* @__PURE__ */ jsx4("span", { className: "as-tree-label", title: ep.url, children: ep.name })
+              ] })
+            },
+            ep.id
+          ))
+        ] })
+      ] }, col.id);
+    }) : store.history.length === 0 ? /* @__PURE__ */ jsx4("div", { style: { padding: "16px 8px", color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: t("emptyHistory") }) : /* @__PURE__ */ jsxs4("div", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
+      /* @__PURE__ */ jsx4("div", { style: { display: "flex", justifyContent: "flex-end", paddingBottom: 2 }, children: /* @__PURE__ */ jsxs4(
+        "button",
+        {
+          type: "button",
+          className: "as-icon-btn",
+          onClick: () => void actions.clearHistory(),
+          title: "Clear History",
+          children: [
+            /* @__PURE__ */ jsx4(Trash, { size: 11 }),
+            /* @__PURE__ */ jsx4("span", { children: "Clear" })
+          ]
+        }
+      ) }),
+      store.history.filter(
+        (h) => !keyword || h.url.toLowerCase().includes(keyword) || (h.endpointName ?? "").toLowerCase().includes(keyword)
+      ).map((item) => /* @__PURE__ */ jsxs4(
+        "div",
+        {
+          className: "as-tree-row",
+          onClick: () => actions.openScratchTab({
+            name: item.endpointName || `${item.method} ${item.url}`,
+            method: item.requestSnapshot.method,
+            url: item.requestSnapshot.url,
+            headers: item.requestSnapshot.headers,
+            params: item.requestSnapshot.params,
+            body: item.requestSnapshot.body
+          }),
+          children: [
+            /* @__PURE__ */ jsxs4("div", { className: "as-tree-main", children: [
+              /* @__PURE__ */ jsx4("span", { className: "as-method", "data-method": item.method, children: item.method }),
+              /* @__PURE__ */ jsx4("span", { className: "as-tree-label", title: item.url, children: item.endpointName || item.url })
+            ] }),
+            /* @__PURE__ */ jsx4(
+              "span",
+              {
+                style: {
+                  fontSize: 10,
+                  fontFamily: "var(--font-mono, monospace)",
+                  color: item.ok ? "#15803d" : "#b91c1c",
+                  flexShrink: 0
+                },
+                children: item.status ?? "ERR"
+              }
+            )
+          ]
+        },
+        item.id
+      ))
+    ] }) }),
+    /* @__PURE__ */ jsx4("div", { className: "as-sidebar-footer", children: /* @__PURE__ */ jsxs4("div", { className: "as-segmented", role: "tablist", "aria-label": "Sidebar View", children: [
+      /* @__PURE__ */ jsxs4(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          "aria-selected": store.sidebarMode === "collections",
+          className: "as-segmented-btn",
+          "data-active": store.sidebarMode === "collections",
+          onClick: () => actions.setSidebarMode("collections"),
+          children: [
+            /* @__PURE__ */ jsx4(Layers, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx4("span", { children: t("collections") })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsxs4(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          "aria-selected": store.sidebarMode === "history",
+          className: "as-segmented-btn",
+          "data-active": store.sidebarMode === "history",
+          onClick: () => actions.setSidebarMode("history"),
+          children: [
+            /* @__PURE__ */ jsx4(Clock, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx4("span", { children: t("history") })
+          ]
+        }
+      )
+    ] }) })
+  ] });
+}
+
+// examples/plugins/api-studio/src/client/components/TopBar.tsx
+import { useEffect as useEffect2, useRef, useState as useState5 } from "react";
+import { jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
+function TopBar({ store, actions, sdk, t }) {
+  const [importOpen, setImportOpen] = useState5(false);
+  const [busyAction, setBusyAction] = useState5(false);
+  const menuRef = useRef(null);
+  useEffect2(() => {
+    if (!importOpen) return;
+    const onDocClick = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setImportOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [importOpen]);
+  const activeEnv = store.environments.find((e) => e.id === store.activeEnvId) ?? null;
+  const hasSecrets = Boolean(activeEnv?.variables.some((v) => v.secret && v.hasSecret));
+  const handleScanWorkspace = async () => {
+    setImportOpen(false);
+    setBusyAction(true);
+    try {
+      const res = await actions.scanWorkspace();
+      sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3e3 });
+    } catch (err) {
+      sdk.ui.toast({
+        message: err instanceof Error ? err.message : String(err),
+        tone: "error"
+      });
+    } finally {
+      setBusyAction(false);
+    }
+  };
+  const handleSyncApifox = async () => {
+    setImportOpen(false);
+    if (!store.apifox.projectId || !store.apifox.hasToken) {
+      actions.setActiveModal("settings");
+      sdk.ui.toast({
+        message: "Configure Apifox Project ID and Access Token first.",
+        tone: "info"
+      });
+      return;
+    }
+    setBusyAction(true);
+    try {
+      const res = await actions.syncApifox();
+      sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3e3 });
+    } catch (err) {
+      sdk.ui.toast({
+        message: err instanceof Error ? err.message : String(err),
+        tone: "error"
+      });
+    } finally {
+      setBusyAction(false);
+    }
+  };
+  return /* @__PURE__ */ jsxs5("header", { className: "as-topbar", children: [
+    /* @__PURE__ */ jsxs5("div", { className: "as-topbar-group", children: [
+      /* @__PURE__ */ jsx5(
+        "button",
+        {
+          type: "button",
+          className: "as-icon-btn",
+          onClick: actions.toggleSidebar,
+          title: store.sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar",
+          "aria-label": "Toggle Sidebar",
+          children: store.sidebarCollapsed ? /* @__PURE__ */ jsx5(PanelLeftOpen, { size: 13 }) : /* @__PURE__ */ jsx5(PanelLeftClose, { size: 13 })
+        }
+      ),
+      /* @__PURE__ */ jsxs5("span", { className: "as-brand", children: [
+        /* @__PURE__ */ jsx5(Globe, { size: 14, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx5("span", { children: t("appTitle") })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxs5("div", { className: "as-topbar-group", children: [
+      /* @__PURE__ */ jsx5(
+        "button",
+        {
+          type: "button",
+          className: "as-icon-btn",
+          onClick: () => actions.setActiveModal("env"),
+          title: t("manageEnvs"),
+          "data-active": hasSecrets,
+          children: /* @__PURE__ */ jsx5(Lock, { size: 12, "aria-hidden": "true" })
+        }
+      ),
+      /* @__PURE__ */ jsxs5(
+        "select",
+        {
+          "aria-label": "Active Environment",
+          className: "as-env-select",
+          value: store.activeEnvId ?? "",
+          onChange: (e) => {
+            if (e.target.value === "__manage__") {
+              actions.setActiveModal("env");
+              return;
+            }
+            void actions.setActiveEnv(e.target.value || null);
+          },
+          children: [
+            /* @__PURE__ */ jsx5("option", { value: "", children: t("noEnv") }),
+            store.environments.map((env) => /* @__PURE__ */ jsx5("option", { value: env.id, children: env.name }, env.id)),
+            /* @__PURE__ */ jsx5("option", { value: "__manage__", children: t("manageEnvs") })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsxs5("div", { className: "as-dropdown-wrap", ref: menuRef, children: [
+        /* @__PURE__ */ jsxs5(
+          "button",
+          {
+            type: "button",
+            className: "as-icon-btn",
+            disabled: busyAction,
+            onClick: () => setImportOpen((v) => !v),
+            "aria-expanded": importOpen,
+            "aria-haspopup": "menu",
+            children: [
+              /* @__PURE__ */ jsx5(Plus, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx5("span", { children: t("importBtn") }),
+              /* @__PURE__ */ jsx5(ChevronDown, { size: 11, "aria-hidden": "true" })
+            ]
+          }
+        ),
+        importOpen && /* @__PURE__ */ jsxs5("div", { className: "as-dropdown-menu", role: "menu", children: [
+          /* @__PURE__ */ jsxs5(
+            "button",
+            {
+              type: "button",
+              role: "menuitem",
+              className: "as-dropdown-item",
+              onClick: () => {
+                setImportOpen(false);
+                actions.setActiveModal("import-curl");
+              },
+              children: [
+                /* @__PURE__ */ jsx5(Terminal, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx5("span", { children: t("importCurl") })
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsxs5(
+            "button",
+            {
+              type: "button",
+              role: "menuitem",
+              className: "as-dropdown-item",
+              onClick: () => {
+                setImportOpen(false);
+                actions.setActiveModal("import-spec");
+              },
+              children: [
+                /* @__PURE__ */ jsx5(FileCodeCorner, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx5("span", { children: t("importSpec") })
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsxs5(
+            "button",
+            {
+              type: "button",
+              role: "menuitem",
+              className: "as-dropdown-item",
+              onClick: () => void handleScanWorkspace(),
+              children: [
+                /* @__PURE__ */ jsx5(FolderSearch, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx5("span", { children: t("scanWorkspace") })
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsxs5(
+            "button",
+            {
+              type: "button",
+              role: "menuitem",
+              className: "as-dropdown-item",
+              onClick: () => void handleSyncApifox(),
+              children: [
+                /* @__PURE__ */ jsx5(CloudDownload, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx5("span", { children: t("syncApifox") })
+              ]
+            }
+          )
+        ] })
+      ] }),
+      /* @__PURE__ */ jsx5(
+        "button",
+        {
+          type: "button",
+          className: "as-icon-btn",
+          onClick: actions.toggleSplitDirection,
+          title: store.splitDirection === "vertical" ? t("splitHorizontal") : t("splitVertical"),
+          "aria-label": "Toggle Split Layout",
+          children: store.splitDirection === "vertical" ? /* @__PURE__ */ jsx5(Columns2, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx5(Rows2, { size: 13, "aria-hidden": "true" })
+        }
+      ),
+      /* @__PURE__ */ jsxs5(
+        "button",
+        {
+          type: "button",
+          className: "as-icon-btn",
+          "data-mock": store.mock.running ? "running" : "idle",
+          onClick: () => actions.setActiveModal("mock"),
+          title: store.mock.running ? `${store.mock.baseUrl}` : t("mockModalTitle"),
+          children: [
+            /* @__PURE__ */ jsx5(Radio, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx5("span", { children: store.mock.running ? `:${store.mock.port}` : t("mockOff") })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsx5(
+        "button",
+        {
+          type: "button",
+          className: "as-icon-btn",
+          onClick: () => actions.setActiveModal("settings"),
+          title: t("settings"),
+          "aria-label": t("settings"),
+          children: /* @__PURE__ */ jsx5(Settings, { size: 13, "aria-hidden": "true" })
+        }
+      )
+    ] })
+  ] });
+}
+
+// examples/plugins/api-studio/src/client/i18n.ts
+function detectDefaultLocale() {
+  if (typeof document !== "undefined") {
+    const htmlLang = document.documentElement?.lang?.toLowerCase() ?? "";
+    if (htmlLang.startsWith("zh")) return "zh";
+    if (htmlLang.startsWith("en")) return "en";
+  }
+  if (typeof navigator !== "undefined") {
+    const navLang = (navigator.language || "").toLowerCase();
+    if (navLang.startsWith("zh")) return "zh";
+  }
+  return "en";
+}
+var MESSAGES = {
+  zh: {
+    appTitle: "API Studio",
+    noEnv: "\u65E0\u73AF\u5883",
+    manageEnvs: "\u7BA1\u7406\u73AF\u5883\u2026",
+    importBtn: "\u5BFC\u5165",
+    importCurl: "\u7C98\u8D34 cURL",
+    importSpec: "\u5BFC\u5165 OpenAPI / Swagger / Postman",
+    scanWorkspace: "\u626B\u63CF\u9879\u76EE OpenAPI",
+    syncApifox: "\u540C\u6B65 Apifox \u9879\u76EE",
+    splitHorizontal: "\u5DE6\u53F3\u5206\u680F",
+    splitVertical: "\u4E0A\u4E0B\u5206\u680F",
+    mockOn: "Mock \u8FD0\u884C\u4E2D",
+    mockOff: "Mock",
+    settings: "\u8BBE\u7F6E",
+    searchPlaceholder: "\u641C\u7D22\u63A5\u53E3\u6216\u8DEF\u5F84\u2026",
+    newBtn: "\u65B0\u5EFA",
+    collections: "\u96C6\u5408",
+    history: "\u5386\u53F2",
+    emptyCollections: "\u6682\u65E0\u63A5\u53E3\u96C6\u5408\uFF0C\u70B9\u51FB\u4E0A\u65B9\u300C+ \u5BFC\u5165\u300D\u6216\u300C+ \u65B0\u5EFA\u300D\u5F00\u59CB\u3002",
+    emptyHistory: "\u6682\u65E0\u8BF7\u6C42\u5386\u53F2\u3002",
+    send: "\u53D1\u9001",
+    sending: "\u8BF7\u6C42\u4E2D\u2026",
+    save: "\u4FDD\u5B58",
+    format: "\u683C\u5F0F\u5316",
+    generateExample: "\u751F\u6210\u793A\u4F8B",
+    tabParams: "Params",
+    tabHeaders: "Headers",
+    tabAuth: "Auth",
+    tabBody: "Body",
+    tabRules: "\u63D0\u53D6\u4E0E\u65AD\u8A00",
+    respBody: "Body",
+    respHeaders: "Headers",
+    respAssertions: "Assertions",
+    respSchema: "Schema",
+    askAi: "Ask AI \u6392\u67E5",
+    copyCurl: "\u590D\u5236 cURL",
+    copied: "\u5DF2\u590D\u5236",
+    sendFailedToAi: "\u628A\u5931\u8D25\u9879\u53D1\u7ED9 AI",
+    runFolder: "\u8FD0\u884C\u76EE\u5F55",
+    runCollection: "\u8FD0\u884C\u96C6\u5408",
+    stopRun: "\u505C\u6B62\u8FD0\u884C",
+    noResponseYet: "\u70B9\u51FB\u300C\u53D1\u9001\u300D\u53D1\u8D77 HTTP \u8BF7\u6C42\uFF0C\u6216\u60AC\u505C\u96C6\u5408/\u76EE\u5F55\u884C\u70B9\u51FB \u25B6 \u6279\u91CF\u56DE\u5F52\u3002",
+    schemaOk: "\u5951\u7EA6\u901A\u8FC7",
+    schemaFail: "\u5951\u7EA6\u4E0D\u7B26",
+    diagnosticTitle: "\u68C0\u6D4B\u5230\u63A5\u53E3\u5F02\u5E38",
+    rulesSummaryEmpty: "\u63D0\u53D6\u4E0E\u65AD\u8A00\uFF1A\u672A\u914D\u7F6E\u89C4\u5219",
+    envModalTitle: "\u73AF\u5883\u4E0E\u52A0\u5BC6\u53D8\u91CF\u7BA1\u7406",
+    importModalTitle: "\u5BFC\u5165 API \u5B9A\u4E49",
+    mockModalTitle: "\u672C\u5730 Mock Server \u4E0E CLI \u6865\u63A5",
+    settingsModalTitle: "API Studio \u8BBE\u7F6E",
+    close: "\u5173\u95ED",
+    addVar: "\u6DFB\u52A0\u53D8\u91CF",
+    addEnv: "\u65B0\u5EFA\u73AF\u5883",
+    secretLabel: "Secret (AES-256-GCM)",
+    startMock: "\u542F\u52A8\u5185\u7F6E Mock (127.0.0.1)",
+    stopMock: "\u505C\u6B62 Mock",
+    useMockBaseUrl: "\u8BBE\u4E3A\u5F53\u524D\u73AF\u5883 baseUrl",
+    startScalarMock: "\u5728\u5185\u7F6E\u7EC8\u7AEF\u542F\u52A8 @scalar/cli Mock\uFF08\u957F\u9A7B\uFF09",
+    cliBridgeTitle: "\u5DE5\u4F5C\u533A\u5916\u90E8 CLI \u6865\u63A5\uFF08Bruno / Apifox\uFF09",
+    runInTerminal: "\u5728\u7EC8\u7AEF\u8FD0\u884C",
+    askAiCliError: "CLI \u5931\u8D25\uFF1FAsk AI \u6392\u67E5",
+    rescanCli: "\u91CD\u65B0\u626B\u63CF\u5DE5\u4F5C\u533A",
+    apifoxTokenLabel: "Apifox Access Token\uFF08AES-256-GCM \u52A0\u5BC6\u5B58\u50A8\uFF09",
+    apifoxProjectId: "Apifox Project ID",
+    apifoxBranchId: "\u5206\u652F ID\uFF08\u53EF\u9009\uFF09",
+    apifoxFolderId: "\u76EE\u5F55 ID\uFF08\u53EF\u9009\uFF09",
+    saveConfig: "\u4FDD\u5B58\u914D\u7F6E",
+    syncNow: "\u7ACB\u5373\u540C\u6B65 Apifox",
+    languageLabel: "\u754C\u9762\u8BED\u8A00",
+    unsavedRequest: "\u4E34\u65F6\u8BF7\u6C42"
+  },
+  en: {
+    appTitle: "API Studio",
+    noEnv: "No Env",
+    manageEnvs: "Manage Environments\u2026",
+    importBtn: "Import",
+    importCurl: "Paste cURL",
+    importSpec: "Import OpenAPI / Swagger / Postman",
+    scanWorkspace: "Scan Workspace OpenAPI",
+    syncApifox: "Sync Apifox Project",
+    splitHorizontal: "Split Horizontal",
+    splitVertical: "Split Vertical",
+    mockOn: "Mock Running",
+    mockOff: "Mock",
+    settings: "Settings",
+    searchPlaceholder: "Filter endpoints or paths\u2026",
+    newBtn: "New",
+    collections: "Collections",
+    history: "History",
+    emptyCollections: 'No collections yet. Click "+ Import" or "+ New" to get started.',
+    emptyHistory: "No request history yet.",
+    send: "Send",
+    sending: "Sending\u2026",
+    save: "Save",
+    format: "Format",
+    generateExample: "Generate Example",
+    tabParams: "Params",
+    tabHeaders: "Headers",
+    tabAuth: "Auth",
+    tabBody: "Body",
+    tabRules: "Extract & Assert",
+    respBody: "Body",
+    respHeaders: "Headers",
+    respAssertions: "Assertions",
+    respSchema: "Schema",
+    askAi: "Ask AI to Debug",
+    copyCurl: "Copy cURL",
+    copied: "Copied",
+    sendFailedToAi: "Send Failures to AI",
+    runFolder: "Run Folder",
+    runCollection: "Run Collection",
+    stopRun: "Stop Run",
+    noResponseYet: 'Click "Send" to execute a request, or hover a collection/folder and click \u25B6 to batch run.',
+    schemaOk: "Schema OK",
+    schemaFail: "Schema Mismatch",
+    diagnosticTitle: "Request anomaly detected",
+    rulesSummaryEmpty: "Extract & Assert: no active rules",
+    envModalTitle: "Environments & Encrypted Secrets",
+    importModalTitle: "Import API Definition",
+    mockModalTitle: "Local Mock Server & CLI Bridge",
+    settingsModalTitle: "API Studio Settings",
+    close: "Close",
+    addVar: "Add Variable",
+    addEnv: "New Environment",
+    secretLabel: "Secret (AES-256-GCM)",
+    startMock: "Start Built-in Mock (127.0.0.1)",
+    stopMock: "Stop Mock",
+    useMockBaseUrl: "Set as Active baseUrl",
+    startScalarMock: "Run @scalar/cli Mock in Terminal (Long-lived)",
+    cliBridgeTitle: "Workspace External CLI Bridge (Bruno / Apifox)",
+    runInTerminal: "Run in Terminal",
+    askAiCliError: "CLI Failed? Ask AI",
+    rescanCli: "Rescan Workspace",
+    apifoxTokenLabel: "Apifox Access Token (AES-256-GCM Encrypted)",
+    apifoxProjectId: "Apifox Project ID",
+    apifoxBranchId: "Branch ID (optional)",
+    apifoxFolderId: "Folder ID (optional)",
+    saveConfig: "Save Config",
+    syncNow: "Sync Apifox Now",
+    languageLabel: "Language",
+    unsavedRequest: "Scratch Request"
+  }
+};
+function createTranslator(locale) {
+  const dict = MESSAGES[locale] ?? MESSAGES.en;
+  return (key) => dict[key];
+}
+
+// examples/plugins/api-studio/src/client/store.ts
+import { useEffect as useEffect3, useState as useState6 } from "react";
+function scopeForProject(projectId) {
+  return projectId ? `project:${projectId}` : "global";
+}
+function stripSecretsFromEnvs(envs) {
+  return envs.map((env) => ({
+    ...env,
+    variables: env.variables.map((v) => ({
+      ...v,
+      value: v.secret ? "" : v.value
+    }))
+  }));
+}
+function isTemplateExpression(value) {
+  return /\{\{[^{}]+\}\}/u.test(value);
+}
+function sanitizeCollectionsForStorage(collections) {
+  const extractedSecrets = [];
+  const safeCollections = collections.map((col) => ({
+    ...col,
+    endpoints: col.endpoints.map((ep) => {
+      if (ep.auth.type === "bearer" && ep.auth.token && !isTemplateExpression(ep.auth.token)) {
+        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.token });
+        return { ...ep, auth: { type: "bearer", token: "", hasStoredSecret: true } };
+      }
+      if (ep.auth.type === "basic" && ep.auth.password && !isTemplateExpression(ep.auth.password)) {
+        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.password });
+        return {
+          ...ep,
+          auth: { type: "basic", username: ep.auth.username, password: "", hasStoredSecret: true }
+        };
+      }
+      if (ep.auth.type === "apikey" && ep.auth.value && !isTemplateExpression(ep.auth.value)) {
+        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.value });
+        return { ...ep, auth: { ...ep.auth, value: "", hasStoredSecret: true } };
+      }
+      return ep;
+    })
+  }));
+  return { safeCollections, extractedSecrets };
+}
+function createDefaultEnvironment() {
+  return {
+    id: "env-local",
+    name: "Local",
+    baseUrl: "http://127.0.0.1:3000",
+    variables: [
+      {
+        id: "var-base-url",
+        key: "baseUrl",
+        value: "http://127.0.0.1:3000",
+        secret: false,
+        enabled: true
+      }
+    ],
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function createScratchTab(name = "Scratch Request") {
+  const ep = createEmptyEndpoint({ name, method: "GET", url: "{{baseUrl}}/api/health" });
+  return {
+    tabId: `tab-${ep.id}`,
+    collectionId: null,
+    endpoint: ep,
+    dirty: false,
+    sending: false,
+    response: null
+  };
+}
+function createApiStudioStore(sdk) {
+  const initialTab = createScratchTab();
+  let state = {
+    projectId: sdk.context.getActiveProjectId(),
+    loading: false,
+    error: null,
+    locale: detectDefaultLocale(),
+    sidebarCollapsed: false,
+    sidebarMode: "collections",
+    splitDirection: "vertical",
+    activeModal: null,
+    collections: [],
+    environments: [createDefaultEnvironment()],
+    activeEnvId: "env-local",
+    history: [],
+    apifox: {
+      baseUrl: "https://api.apifox.com",
+      projectId: "",
+      locale: "zh-CN",
+      hasToken: false
+    },
+    mock: {
+      running: false,
+      port: null,
+      baseUrl: null,
+      routeCount: 0,
+      startedAt: null,
+      lastRequestAt: null,
+      requestCount: 0
+    },
+    cliTools: [],
+    tabs: [initialTab],
+    activeTabId: initialTab.tabId,
+    batchRun: null
+  };
+  const listeners = /* @__PURE__ */ new Set();
+  let loadedProjectKey = null;
+  let hydrateSeq = 0;
+  let unsubWorkerEvents = null;
+  let activeStreamSub = null;
+  let mockKeepaliveTimer = null;
+  let disposed = false;
+  function notify() {
+    for (const fn of listeners) {
+      fn();
+    }
+  }
+  function setState(patch) {
+    state = { ...state, ...patch };
+    syncMockKeepalive();
+    notify();
+  }
+  function syncMockKeepalive() {
+    if (state.mock.running && !mockKeepaliveTimer && !disposed) {
+      mockKeepaliveTimer = setInterval(() => {
+        if (disposed || !state.mock.running) return;
+        void sdk.worker.call("mock.keepalive", {}, { projectId: state.projectId }).then((mock) => {
+          if (mock && typeof mock.running === "boolean") {
+            setState({ mock });
+          }
+        }).catch(() => void 0);
+      }, 4 * 60 * 1e3);
+    } else if (!state.mock.running && mockKeepaliveTimer) {
+      clearInterval(mockKeepaliveTimer);
+      mockKeepaliveTimer = null;
+    }
+  }
+  async function persistState(next, nextHistory) {
+    const scope = scopeForProject(state.projectId);
+    const { safeCollections, extractedSecrets } = sanitizeCollectionsForStorage(
+      next?.collections ?? state.collections
+    );
+    for (const item of extractedSecrets) {
+      await sdk.worker.call("secrets.setEndpointAuth", { endpointId: item.endpointId, value: item.value }, { projectId: state.projectId }).catch(() => void 0);
+    }
+    const payload = {
+      collections: safeCollections,
+      environments: stripSecretsFromEnvs(next?.environments ?? state.environments),
+      activeEnvId: next?.activeEnvId !== void 0 ? next.activeEnvId : state.activeEnvId,
+      apifox: next?.apifox ?? state.apifox
+    };
+    try {
+      await sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
+      if (nextHistory) {
+        await sdk.storage.put(STORAGE_HISTORY_KEY, nextHistory.slice(0, MAX_HISTORY_ENTRIES), scope);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      sdk.ui.toast({
+        message: `API Studio storage save failed: ${msg}`,
+        tone: "error"
+      });
+    }
+  }
+  function applySnapshot(snapshot) {
+    const envs = snapshot.environments && snapshot.environments.length > 0 ? snapshot.environments : [createDefaultEnvironment()];
+    setState({
+      collections: snapshot.collections ?? [],
+      environments: envs,
+      activeEnvId: snapshot.activeEnvId ?? envs[0]?.id ?? null,
+      history: snapshot.history ?? [],
+      apifox: snapshot.apifox ?? state.apifox,
+      mock: snapshot.mock ?? state.mock,
+      cliTools: snapshot.cliTools ?? state.cliTools
+    });
+  }
+  async function hydrateForProject(projectId) {
+    const key = projectId ?? "__global__";
+    if (loadedProjectKey === key) return;
+    loadedProjectKey = key;
+    const seq = ++hydrateSeq;
+    activeStreamSub?.cancel();
+    activeStreamSub = null;
+    unsubWorkerEvents?.();
+    unsubWorkerEvents = null;
+    setState({
+      projectId,
+      loading: true,
+      error: null,
+      tabs: [],
+      activeTabId: null,
+      batchRun: null
+    });
+    const scope = scopeForProject(projectId);
+    try {
+      const [storedStateItem, storedHistoryItem] = await Promise.all([
+        sdk.storage.get(STORAGE_STATE_KEY, scope).catch(() => null),
+        sdk.storage.get(STORAGE_HISTORY_KEY, scope).catch(() => null)
+      ]);
+      const stored = storedStateItem?.value ?? null;
+      const storedHistory = Array.isArray(storedHistoryItem?.value) ? storedHistoryItem.value.slice(0, MAX_HISTORY_ENTRIES) : [];
+      const envs = Array.isArray(stored?.environments) && stored.environments.length > 0 ? stored.environments : [createDefaultEnvironment()];
+      const snapshot = await sdk.worker.call(
+        "state.sync",
+        {
+          collections: Array.isArray(stored?.collections) ? stored.collections : [],
+          environments: stripSecretsFromEnvs(envs),
+          activeEnvId: stored?.activeEnvId ?? envs[0]?.id ?? null,
+          history: storedHistory,
+          apifox: stored?.apifox ?? state.apifox
+        },
+        { projectId }
+      );
+      if (disposed || seq !== hydrateSeq) return;
+      applySnapshot(snapshot);
+      setState({ loading: false });
+      unsubWorkerEvents = await sdk.worker.onEvent(
+        (ev) => {
+          if (disposed) return;
+          if (ev.event === "mock.status" && ev.payload && typeof ev.payload === "object") {
+            setState({ mock: ev.payload });
+          } else if (ev.event === "state.updated") {
+            void sdk.worker.call("state.get", {}, { projectId }).then((fresh) => {
+              if (!disposed) {
+                applySnapshot(fresh);
+                void persistState(fresh, fresh.history);
+              }
+            }).catch(() => void 0);
+          }
+        },
+        { projectId }
+      ).catch(() => null);
+    } catch (err) {
+      if (disposed || seq !== hydrateSeq) return;
+      setState({
+        loading: false,
+        error: err instanceof Error ? err.message : String(err)
+      });
+    }
+  }
+  async function syncToWorker(nextCollections = state.collections, nextEnvs = state.environments, nextActiveEnvId = state.activeEnvId, nextHistory = state.history) {
+    await persistState(
+      { collections: nextCollections, environments: nextEnvs, activeEnvId: nextActiveEnvId },
+      nextHistory
+    );
+    const snapshot = await sdk.worker.call(
+      "state.sync",
+      {
+        collections: nextCollections,
+        environments: stripSecretsFromEnvs(nextEnvs),
+        activeEnvId: nextActiveEnvId,
+        history: nextHistory
+      },
+      { projectId: state.projectId }
+    );
+    applySnapshot(snapshot);
+  }
+  const actions = {
+    setLocale(locale) {
+      setState({ locale });
+    },
+    toggleSidebar() {
+      setState({ sidebarCollapsed: !state.sidebarCollapsed });
+    },
+    setSidebarMode(mode) {
+      setState({ sidebarMode: mode });
+    },
+    toggleSplitDirection() {
+      setState({
+        splitDirection: state.splitDirection === "vertical" ? "horizontal" : "vertical"
+      });
+    },
+    setActiveModal(modal) {
+      setState({ activeModal: modal });
+    },
+    async setActiveEnv(envId) {
+      setState({ activeEnvId: envId });
+      await syncToWorker(state.collections, state.environments, envId);
+    },
+    openEndpointTab(collectionId, endpoint) {
+      const existing = state.tabs.find((t) => t.endpoint.id === endpoint.id);
+      if (existing) {
+        setState({ activeTabId: existing.tabId, batchRun: null });
+        return;
+      }
+      const tab = {
+        tabId: `tab-${endpoint.id}`,
+        collectionId,
+        endpoint: structuredClone(endpoint),
+        dirty: false,
+        sending: false,
+        response: null
+      };
+      setState({
+        tabs: [...state.tabs, tab],
+        activeTabId: tab.tabId,
+        batchRun: null
+      });
+    },
+    openScratchTab(prefill) {
+      const ep = createEmptyEndpoint({
+        name: prefill?.name ?? "Scratch Request",
+        method: prefill?.method ?? "GET",
+        url: prefill?.url ?? "{{baseUrl}}/",
+        ...prefill
+      });
+      const tab = {
+        tabId: `tab-${ep.id}`,
+        collectionId: null,
+        endpoint: ep,
+        dirty: Boolean(prefill?.url),
+        sending: false,
+        response: null
+      };
+      setState({
+        tabs: [...state.tabs, tab],
+        activeTabId: tab.tabId,
+        batchRun: null
+      });
+    },
+    selectTab(tabId) {
+      setState({ activeTabId: tabId, batchRun: null });
+    },
+    closeTab(tabId) {
+      const idx = state.tabs.findIndex((t) => t.tabId === tabId);
+      if (idx === -1) return;
+      const nextTabs = state.tabs.filter((t) => t.tabId !== tabId);
+      if (nextTabs.length === 0) {
+        const scratch = createScratchTab();
+        setState({ tabs: [scratch], activeTabId: scratch.tabId });
+        return;
+      }
+      const nextActive = state.activeTabId === tabId ? nextTabs[Math.min(idx, nextTabs.length - 1)]?.tabId ?? nextTabs[0].tabId : state.activeTabId;
+      setState({ tabs: nextTabs, activeTabId: nextActive });
+    },
+    updateActiveEndpoint(updater) {
+      if (!state.activeTabId) return;
+      const nextTabs = state.tabs.map(
+        (tab) => tab.tabId === state.activeTabId ? { ...tab, endpoint: updater(tab.endpoint), dirty: true } : tab
+      );
+      setState({ tabs: nextTabs });
+    },
+    async saveActiveEndpoint() {
+      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!tab) return;
+      const updatedEp = {
+        ...tab.endpoint,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      let nextCollections = [...state.collections];
+      let targetColId = tab.collectionId;
+      if (!targetColId) {
+        if (nextCollections.length === 0) {
+          const defaultCol = {
+            id: `col-default`,
+            name: "My APIs",
+            folders: [],
+            endpoints: [updatedEp],
+            source: { kind: "manual" },
+            updatedAt: updatedEp.updatedAt
+          };
+          nextCollections = [defaultCol];
+          targetColId = defaultCol.id;
+        } else {
+          targetColId = nextCollections[0].id;
+          nextCollections = nextCollections.map(
+            (c) => c.id === targetColId ? { ...c, endpoints: [...c.endpoints, updatedEp], updatedAt: updatedEp.updatedAt } : c
+          );
+        }
+      } else {
+        nextCollections = nextCollections.map((c) => {
+          if (c.id !== targetColId) return c;
+          const exists = c.endpoints.some((e) => e.id === updatedEp.id);
+          return {
+            ...c,
+            endpoints: exists ? c.endpoints.map((e) => e.id === updatedEp.id ? updatedEp : e) : [...c.endpoints, updatedEp],
+            updatedAt: updatedEp.updatedAt
+          };
+        });
+      }
+      const nextTabs = state.tabs.map(
+        (t) => t.tabId === tab.tabId ? { ...t, collectionId: targetColId, endpoint: updatedEp, dirty: false } : t
+      );
+      setState({ tabs: nextTabs, collections: nextCollections });
+      await syncToWorker(nextCollections);
+      sdk.ui.toast({ message: `Saved ${updatedEp.name}`, tone: "success", durationMs: 2e3 });
+    },
+    async createNewCollection(name) {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const col = {
+        id: `col-${Date.now().toString(36)}`,
+        name: trimmed,
+        folders: [],
+        endpoints: [],
+        source: { kind: "manual" },
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      const next = [...state.collections, col];
+      setState({ collections: next });
+      await syncToWorker(next);
+    },
+    async createNewFolder(collectionId, name) {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const next = state.collections.map(
+        (c) => c.id === collectionId ? {
+          ...c,
+          folders: [
+            ...c.folders,
+            { id: `fld-${Date.now().toString(36)}`, name: trimmed, parentId: null }
+          ]
+        } : c
+      );
+      setState({ collections: next });
+      await syncToWorker(next);
+    },
+    async createNewEndpointInCollection(collectionId, folderId = null) {
+      const ep = createEmptyEndpoint({
+        name: "New Request",
+        folderId,
+        method: "GET",
+        url: "{{baseUrl}}/"
+      });
+      const next = state.collections.map(
+        (c) => c.id === collectionId ? { ...c, endpoints: [...c.endpoints, ep], updatedAt: ep.updatedAt } : c
+      );
+      setState({ collections: next });
+      actions.openEndpointTab(collectionId, ep);
+      await syncToWorker(next);
+    },
+    async deleteEndpoint(collectionId, endpointId) {
+      const next = state.collections.map(
+        (c) => c.id === collectionId ? { ...c, endpoints: c.endpoints.filter((e) => e.id !== endpointId) } : c
+      );
+      setState({ collections: next });
+      await syncToWorker(next);
+    },
+    async sendActiveRequest() {
+      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!tab || tab.sending) return;
+      const tabId = tab.tabId;
+      setState({
+        error: null,
+        batchRun: null,
+        tabs: state.tabs.map((t) => t.tabId === tabId ? { ...t, sending: true } : t)
+      });
+      try {
+        const res = await sdk.worker.call(
+          "http.send",
+          {
+            endpoint: tab.endpoint,
+            envId: state.activeEnvId
+          },
+          { projectId: state.projectId }
+        );
+        applySnapshot(res.snapshot);
+        setState({
+          tabs: state.tabs.map(
+            (t) => t.tabId === tabId ? { ...t, sending: false, response: res.response } : t
+          )
+        });
+        await persistState(res.snapshot, res.snapshot.history);
+        if (res.extractedNonSecrets.length > 0 || res.extractedSecrets.length > 0) {
+          const names = [
+            ...res.extractedNonSecrets.map((x) => x.key),
+            ...res.extractedSecrets.map((k) => `${k} (secret)`)
+          ];
+          sdk.ui.toast({
+            message: `Extracted: ${names.join(", ")}`,
+            tone: "info",
+            durationMs: 2500
+          });
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setState({
+          tabs: state.tabs.map(
+            (t) => t.tabId === tabId ? {
+              ...t,
+              sending: false,
+              response: {
+                status: null,
+                statusText: "Error",
+                ok: false,
+                durationMs: 0,
+                sizeBytes: 0,
+                truncated: false,
+                headers: {},
+                body: "",
+                contentType: "",
+                error: msg,
+                assertions: [],
+                extractions: [],
+                resolvedUrl: tab.endpoint.url,
+                timestamp: (/* @__PURE__ */ new Date()).toISOString()
+              }
+            } : t
+          )
+        });
+      }
+    },
+    async importRawText(content, origin = "import") {
+      const res = await sdk.worker.call("import.parse", { content, origin }, { projectId: state.projectId });
+      if (res.kind === "curl") {
+        actions.openScratchTab(res.endpoint);
+        return { message: `Imported cURL: ${res.endpoint.method} ${res.endpoint.name}` };
+      }
+      applySnapshot(res.snapshot);
+      await persistState(res.snapshot);
+      const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      if (firstEp) {
+        actions.openEndpointTab(res.collectionId, firstEp);
+      }
+      return {
+        message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`
+      };
+    },
+    async scanWorkspace() {
+      const res = await sdk.worker.call("workspace.scan", {}, { projectId: state.projectId });
+      applySnapshot(res.snapshot);
+      await persistState(res.snapshot);
+      return {
+        message: `Scanned ${res.discoveredFiles.length} specs (+${res.added} new, ${res.updated} updated, ${res.cliTools.length} CLI configs)`
+      };
+    },
+    async saveEnvironments(envs, activeId) {
+      setState({ environments: envs, activeEnvId: activeId });
+      await syncToWorker(state.collections, envs, activeId);
+    },
+    async setEnvSecret(envId, key, value) {
+      const snapshot = await sdk.worker.call(
+        "env.setSecret",
+        { envId, key, value },
+        { projectId: state.projectId }
+      );
+      applySnapshot(snapshot);
+      await persistState(snapshot);
+    },
+    async deleteEnvSecret(envId, key) {
+      const snapshot = await sdk.worker.call(
+        "env.deleteSecret",
+        { envId, key },
+        { projectId: state.projectId }
+      );
+      applySnapshot(snapshot);
+      await persistState(snapshot);
+    },
+    async saveApifoxConfig(cfg) {
+      const snapshot = await sdk.worker.call(
+        "apifox.setConfig",
+        cfg,
+        { projectId: state.projectId }
+      );
+      applySnapshot(snapshot);
+      await persistState(snapshot);
+    },
+    async syncApifox() {
+      const res = await sdk.worker.call("apifox.sync", {}, { projectId: state.projectId });
+      applySnapshot(res.snapshot);
+      await persistState(res.snapshot);
+      return {
+        message: `Synced Apifox "${res.collectionName}": +${res.added} new, ${res.updated} updated`
+      };
+    },
+    async runCollectionStream(collectionId, folderId = null) {
+      activeStreamSub?.cancel();
+      activeStreamSub = null;
+      const col = state.collections.find((c) => c.id === collectionId);
+      const folder = folderId ? col?.folders.find((f) => f.id === folderId) : null;
+      setState({
+        batchRun: {
+          running: true,
+          runId: "pending",
+          collectionName: col?.name ?? collectionId,
+          folderName: folder?.name ?? null,
+          total: 0,
+          items: [],
+          summary: null
+        }
+      });
+      try {
+        activeStreamSub = await sdk.worker.openStream(
+          "stream.runCollection",
+          { collectionId, folderId, envId: state.activeEnvId },
+          {
+            onChunk(chunk) {
+              if (disposed) return;
+              const current = state.batchRun;
+              if (!current) return;
+              if (chunk.kind === "start") {
+                setState({
+                  batchRun: {
+                    ...current,
+                    runId: chunk.runId,
+                    collectionName: chunk.collectionName,
+                    folderName: chunk.folderName,
+                    total: chunk.total
+                  }
+                });
+              } else if (chunk.kind === "item") {
+                setState({
+                  batchRun: {
+                    ...current,
+                    items: [...current.items, chunk.item]
+                  }
+                });
+              } else if (chunk.kind === "summary") {
+                setState({
+                  batchRun: {
+                    ...current,
+                    running: false,
+                    summary: chunk.summary,
+                    items: chunk.summary.items
+                  }
+                });
+              }
+            },
+            onEnd(result) {
+              activeStreamSub = null;
+              if (disposed) return;
+              const current = state.batchRun;
+              if (current) {
+                setState({
+                  batchRun: {
+                    ...current,
+                    running: false,
+                    summary: result ?? current.summary
+                  }
+                });
+              }
+            },
+            onError(error) {
+              activeStreamSub = null;
+              if (disposed) return;
+              const current = state.batchRun;
+              if (current) {
+                setState({
+                  batchRun: {
+                    ...current,
+                    running: false,
+                    error: error.message
+                  }
+                });
+              }
+            }
+          },
+          { projectId: state.projectId }
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setState({
+          batchRun: {
+            running: false,
+            runId: "error",
+            collectionName: col?.name ?? collectionId,
+            folderName: folder?.name ?? null,
+            total: 0,
+            items: [],
+            summary: null,
+            error: msg
+          }
+        });
+      }
+    },
+    cancelCollectionRun() {
+      activeStreamSub?.cancel();
+      activeStreamSub = null;
+      if (state.batchRun) {
+        setState({ batchRun: { ...state.batchRun, running: false } });
+      }
+    },
+    clearBatchRun() {
+      setState({ batchRun: null });
+    },
+    async startMockServer(port) {
+      const mock = await sdk.worker.call(
+        "mock.start",
+        typeof port === "number" ? { port } : {},
+        { projectId: state.projectId }
+      );
+      setState({ mock });
+      sdk.ui.toast({
+        message: `Mock server running at ${mock.baseUrl}`,
+        tone: "success",
+        durationMs: 3e3
+      });
+    },
+    async stopMockServer() {
+      const mock = await sdk.worker.call(
+        "mock.stop",
+        {},
+        { projectId: state.projectId }
+      );
+      setState({ mock });
+      sdk.ui.toast({ message: "Mock server stopped", tone: "info", durationMs: 2e3 });
+    },
+    async applyMockBaseUrlToActiveEnv() {
+      if (!state.mock.baseUrl) return;
+      const activeId = state.activeEnvId ?? state.environments[0]?.id;
+      if (!activeId) return;
+      const nextEnvs = state.environments.map((env) => {
+        if (env.id !== activeId) return env;
+        const hasBase = env.variables.some((v) => v.key === "baseUrl");
+        const variables = hasBase ? env.variables.map(
+          (v) => v.key === "baseUrl" ? { ...v, value: state.mock.baseUrl, enabled: true, secret: false } : v
+        ) : [
+          ...env.variables,
+          {
+            id: `var-mock-base`,
+            key: "baseUrl",
+            value: state.mock.baseUrl,
+            secret: false,
+            enabled: true
+          }
+        ];
+        return { ...env, baseUrl: state.mock.baseUrl, variables, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      });
+      await actions.saveEnvironments(nextEnvs, activeId);
+      sdk.ui.toast({
+        message: `baseUrl set to ${state.mock.baseUrl}`,
+        tone: "success",
+        durationMs: 2500
+      });
+    },
+    async clearHistory() {
+      setState({ history: [] });
+      await syncToWorker(state.collections, state.environments, state.activeEnvId, []);
+    }
+  };
+  function useStore(projectId) {
+    const [, setTick] = useState6(0);
+    useEffect3(() => {
+      const listener = () => setTick((t) => t + 1);
+      listeners.add(listener);
+      void hydrateForProject(projectId);
+      return () => {
+        listeners.delete(listener);
+      };
+    }, [projectId]);
+    return state;
+  }
+  return {
+    getState: () => state,
+    useStore,
+    dispose() {
+      disposed = true;
+      activeStreamSub?.cancel();
+      activeStreamSub = null;
+      unsubWorkerEvents?.();
+      unsubWorkerEvents = null;
+      if (mockKeepaliveTimer) {
+        clearInterval(mockKeepaliveTimer);
+        mockKeepaliveTimer = null;
+      }
+      listeners.clear();
+    },
+    actions
+  };
+}
+
+// examples/plugins/api-studio/src/client/styles.css
+var styles_default = '/**\n * @file API Studio V2 \u4E09\u680F\u539F\u751F\u4E3B\u9898\u6837\u5F0F\u8868\uFF08\u4E25\u683C\u4F5C\u7528\u57DF\u9694\u79BB\u4E8E community.api-studio\uFF09\u3002\n * @implementation \u590D\u7528\u5BBF\u4E3B\u660E\u6697 CSS \u53D8\u91CF\uFF08--ui-* / --radius-* / --font-*\uFF09\uFF0C\u9002\u914D 700px \u7A84\u5206\u5C4F\u4E0D\u6362\u884C\u9876\u680F\u3001\u53EF\u6298\u53E0\u4FA7\u680F\u3001\u591A Tab \u7F16\u6392\u3001{{var}} \u53D8\u91CF\u82AF\u7247\u9AD8\u4EAE\u4E0E\u7D27\u51D1\u7EA2\u8272 AI \u8BCA\u65AD\u6761\u3002\n * @updated 2026-12-18T12:35:00-08:00\n */\n\n[data-plugin-id="community.api-studio"] .as-scope {\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-body, system-ui, -apple-system, sans-serif);\n  font-size: 12px;\n  line-height: 1.4;\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-scope * {\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 360px;\n  min-width: 0;\n  background: var(--ui-background, #f4f5f8);\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Top Bar (700px split-safe, single row, never wraps) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-topbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  height: 40px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: visible;\n}\n\n[data-plugin-id="community.api-studio"] .as-topbar-group {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-brand {\n  font-weight: 600;\n  font-size: 12.5px;\n  letter-spacing: -0.01em;\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  height: 26px;\n  padding: 0 7px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-mock="running"] {\n  border-color: #16a34a;\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-env-select {\n  height: 26px;\n  max-width: 145px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-wrap {\n  position: relative;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-menu {\n  position: absolute;\n  top: 30px;\n  right: 0;\n  min-width: 210px;\n  padding: 4px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);\n  z-index: 60;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--radius-sm, 5px);\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n/* \u2500\u2500 Main Split Workspace \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-body {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Left Sidebar (~25%, collapsible) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-sidebar {\n  width: 24%;\n  min-width: 190px;\n  max-width: 290px;\n  display: flex;\n  flex-direction: column;\n  border-right: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 7px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-list {\n  flex: 1;\n  overflow-y: auto;\n  padding: 6px;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-footer {\n  padding: 6px 8px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  justify-content: center;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented {\n  display: inline-flex;\n  width: 100%;\n  padding: 2px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn {\n  flex: 1;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 6px;\n  border-radius: 5px;\n  cursor: pointer;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row[data-active="true"] {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-label {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run {\n  opacity: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 20px;\n  height: 20px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 15%, transparent);\n}\n\n/* \u2500\u2500 Method Badges \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-method {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  font-weight: 700;\n  padding: 1px 4px;\n  border-radius: 4px;\n  flex-shrink: 0;\n  text-align: center;\n  min-width: 34px;\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="GET"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="POST"] {\n  color: #b45309;\n  background: color-mix(in srgb, #f59e0b 16%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PUT"] {\n  color: #1d4ed8;\n  background: color-mix(in srgb, #2563eb 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PATCH"] {\n  color: #6d28d9;\n  background: color-mix(in srgb, #7c3aed 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="DELETE"] {\n  color: #b91c1c;\n  background: color-mix(in srgb, #dc2626 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="HEAD"],\n[data-plugin-id="community.api-studio"] .as-method[data-method="OPTIONS"] {\n  color: var(--ui-muted-foreground, #595d66);\n  background: var(--ui-muted, #eceef3);\n}\n\n/* \u2500\u2500 Right Pane: Tabs + Request / Response Split \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-main {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-tabbar {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 4px 8px 0;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #eceef3);\n  overflow-x: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  max-width: 190px;\n  padding: 5px 8px;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  border-color: var(--ui-border, #e4e5e9);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.api-studio"] .as-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ui-primary, #2563eb);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] {\n  flex-direction: row;\n}\n\n[data-plugin-id="community.api-studio"] .as-pane {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="vertical"] .as-pane + .as-pane {\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] .as-pane + .as-pane {\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n}\n\n/* \u2500\u2500 Request Bar & Template Chips \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-url-bar {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 8px 10px 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-method-select {\n  height: 30px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 700;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chips {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding: 0 10px 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);\n  color: var(--ui-primary, #2563eb);\n  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip[data-resolved="false"] {\n  background: color-mix(in srgb, #dc2626 10%, transparent);\n  color: #b91c1c;\n  border-color: color-mix(in srgb, #dc2626 28%, transparent);\n}\n\n/* \u2500\u2500 Sub-tabs & Editors \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-subtabs {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtabs-left {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  overflow-x: auto;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn {\n  padding: 6px 8px;\n  border: none;\n  border-bottom: 2px solid transparent;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn[data-active="true"] {\n  color: var(--ui-foreground, #141518);\n  border-bottom-color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-pane-scroll {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-textarea {\n  width: 100%;\n  min-height: 110px;\n  height: 100%;\n  padding: 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-rules-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 4px 10px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* \u2500\u2500 Response & Diagnostic Bar \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-diag-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);\n  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);\n  color: var(--ui-destructive, #b91c1c);\n  font-size: 11.5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-resp-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-grid {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n/* \u2500\u2500 Modals \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-modal-backdrop {\n  position: fixed;\n  inset: 0;\n  background: rgb(0 0 0 / 0.45);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 80;\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal {\n  width: 100%;\n  max-width: 580px;\n  max-height: 85vh;\n  display: flex;\n  flex-direction: column;\n  border-radius: var(--radius-md, 10px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 10px 14px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-weight: 600;\n  font-size: 13px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-body {\n  padding: 12px 14px;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n/* \u2500\u2500 Status Bar Slot (Minimal / Hidden when Mock Idle) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-status-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 20px;\n  padding: 0 7px;\n  border: 1px solid transparent;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-status-pill[data-running="true"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n  border-color: color-mix(in srgb, #16a34a 35%, transparent);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-mock-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #16a34a;\n}\n\n@keyframes as-spin {\n  from { transform: rotate(0deg); }\n  to { transform: rotate(360deg); }\n}\n\n[data-plugin-id="community.api-studio"] .as-spin {\n  animation: as-spin 1s linear infinite;\n}\n';
+
+// examples/plugins/api-studio/src/client/index.tsx
+import { jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
+var STYLE_ATTR = "data-atelier-plugin";
+var cleanupStyles = null;
+var activeStore = null;
+function injectStyles() {
+  if (typeof document === "undefined") return () => {
+  };
+  const selector = `style[${STYLE_ATTR}="${PLUGIN_ID}"]`;
+  let styleEl = document.head.querySelector(selector);
+  if (!styleEl) {
+    styleEl = document.createElement("style");
+    styleEl.setAttribute(STYLE_ATTR, PLUGIN_ID);
+    styleEl.textContent = styles_default;
+    document.head.appendChild(styleEl);
+  } else {
+    styleEl.textContent = styles_default;
+  }
+  return () => {
+    const existing = document.head.querySelector(selector);
+    if (existing) existing.remove();
+  };
+}
+function activate(sdk) {
+  cleanupStyles = injectStyles();
+  const storeController = createApiStudioStore(sdk);
+  activeStore = storeController;
+  const { actions, useStore } = storeController;
+  const ui = {
+    Button: sdk.ui.components.Button,
+    Badge: sdk.ui.components.Badge,
+    Input: sdk.ui.components.Input,
+    Switch: sdk.ui.components.Switch,
+    CodeViewer: sdk.ui.components.CodeViewer
+  };
+  const openStudioSurface = () => {
+    sdk.ui.openSurface({
+      surfaceId: "api-studio",
+      resourceKey: "api-studio",
+      title: "API Studio"
+    });
+  };
+  function MockStatusSlot({ projectId }) {
+    const store = useStore(projectId);
+    if (!store.mock.running) {
+      return null;
+    }
+    return /* @__PURE__ */ jsxs6(
+      "button",
+      {
+        type: "button",
+        className: "as-scope as-status-pill",
+        "data-running": "true",
+        onClick: openStudioSurface,
+        title: `API Studio Mock Server running at ${store.mock.baseUrl} (${store.mock.routeCount} routes)`,
+        children: [
+          /* @__PURE__ */ jsx6("span", { className: "as-mock-dot", "aria-hidden": "true" }),
+          /* @__PURE__ */ jsxs6("span", { children: [
+            "Mock :",
+            store.mock.port
+          ] })
+        ]
+      }
+    );
+  }
+  function ApiStudioSurface({ projectId }) {
+    const store = useStore(projectId);
+    const t = createTranslator(store.locale);
+    const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0];
+    return /* @__PURE__ */ jsxs6("div", { className: "as-scope as-root", children: [
+      /* @__PURE__ */ jsx6(TopBar, { store, actions, sdk, t }),
+      store.error && /* @__PURE__ */ jsx6("div", { className: "as-diag-banner", role: "alert", children: /* @__PURE__ */ jsx6("span", { children: store.error }) }),
+      /* @__PURE__ */ jsxs6("div", { className: "as-body", children: [
+        /* @__PURE__ */ jsx6(Sidebar, { store, actions, ui, t }),
+        /* @__PURE__ */ jsx6("main", { className: "as-main", children: /* @__PURE__ */ jsxs6("div", { className: "as-workspace-split", "data-dir": store.splitDirection, children: [
+          /* @__PURE__ */ jsx6(
+            RequestEditor,
+            {
+              store,
+              activeTab,
+              actions,
+              ui,
+              t
+            }
+          ),
+          /* @__PURE__ */ jsx6(
+            ResponseViewer,
+            {
+              store,
+              activeTab,
+              actions,
+              sdk,
+              ui,
+              t
+            }
+          )
+        ] }) })
+      ] }),
+      /* @__PURE__ */ jsx6(StudioModals, { store, actions, sdk, ui, t })
+    ] });
+  }
+  sdk.ui.registerSlot({
+    id: "api-studio-mock-status",
+    slot: "status-bar",
+    title: "API Studio Mock Status",
+    order: 28,
+    render: MockStatusSlot
+  });
+  sdk.ui.registerSurface({
+    id: "api-studio",
+    title: "API Studio",
+    icon: "globe",
+    singleton: true,
+    render: ApiStudioSurface
+  });
+  sdk.ui.registerCommand({
+    id: "open-studio",
+    title: "API Studio: Open API Workbench",
+    run: () => openStudioSurface()
+  });
+  return () => {
+    storeController.dispose();
+    if (activeStore === storeController) activeStore = null;
+    cleanupStyles?.();
+    cleanupStyles = null;
+  };
+}
+function deactivate() {
+  activeStore?.dispose();
+  activeStore = null;
+  cleanupStyles?.();
+  cleanupStyles = null;
+}
+export {
+  activate,
+  deactivate
+};

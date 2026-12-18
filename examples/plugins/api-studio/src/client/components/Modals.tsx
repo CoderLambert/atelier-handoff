@@ -1,0 +1,737 @@
+/**
+ * @file 提供 API Studio 弹窗套件：环境变量与加密 Secret 管理、cURL/OpenAPI/Postman 导入、本地 Mock 与外部 CLI 终端桥接、以及 Apifox/语言设置。
+ * @implementation 敏感变量与 Apifox Token 仅通过 Worker RPC 写入宿主 AES-256-GCM credentials 加密库；Mock 长驻模式与 Bruno/Apifox CLI 桥接复用 sdk.workbench.terminal.runInTab，失败支持一键 Ask AI 注入聊天框。
+ * @updated 2026-12-18T12:44:00-08:00
+ */
+import React, { useEffect, useState } from 'react';
+import type { AtelierHostSDK } from '@atelier/plugin-sdk';
+import {
+  CloudDownload,
+  Lock,
+  Play,
+  Plus,
+  Radio,
+  RefreshCw,
+  Sparkles,
+  Square,
+  Terminal,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { shellQuote } from '../../shared/redaction.js';
+import type { ApiEnvironment, EnvVariable } from '../../shared/types.js';
+import type { StudioLocale, StudioMessageKey } from '../i18n.js';
+import type { ApiStudioStoreController, ApiStudioStoreState } from '../store.js';
+import type { HostUiKit } from './ui-types.js';
+
+interface ModalsProps {
+  store: ApiStudioStoreState;
+  actions: ApiStudioStoreController['actions'];
+  sdk: AtelierHostSDK;
+  ui: HostUiKit;
+  t: (key: StudioMessageKey) => string;
+}
+
+export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React.ReactElement | null {
+  const { Button, Input, Badge } = ui;
+  const [importText, setImportText] = useState('');
+  const [importBusy, setImportBusy] = useState(false);
+
+  // Environment modal local state
+  const [selectedEnvId, setSelectedEnvId] = useState<string>(
+    store.activeEnvId ?? store.environments[0]?.id ?? '',
+  );
+  const [newEnvName, setNewEnvName] = useState('');
+  const [secretDrafts, setSecretDrafts] = useState<Record<string, string>>({});
+
+  // Mock modal local state
+  const [mockPort, setMockPort] = useState('');
+  const [scalarSpecPath, setScalarSpecPath] = useState('openapi.yaml');
+
+  // Settings modal local state
+  const [apifoxBaseUrl, setApifoxBaseUrl] = useState(store.apifox.baseUrl || 'https://api.apifox.com');
+  const [apifoxProjectId, setApifoxProjectId] = useState(store.apifox.projectId || '');
+  const [apifoxBranchId, setApifoxBranchId] = useState(store.apifox.branchId || '');
+  const [apifoxFolderId, setApifoxFolderId] = useState(store.apifox.folderId || '');
+  const [apifoxTokenInput, setApifoxTokenInput] = useState('');
+  const [syncBusy, setSyncBusy] = useState(false);
+
+
+  useEffect(() => {
+    if (!store.activeModal) return;
+    if (store.activeModal === 'env') {
+      setSelectedEnvId(store.activeEnvId ?? store.environments[0]?.id ?? '');
+      setSecretDrafts({});
+    } else if (store.activeModal === 'settings') {
+      setApifoxBaseUrl(store.apifox.baseUrl || 'https://api.apifox.com');
+      setApifoxProjectId(store.apifox.projectId || '');
+      setApifoxBranchId(store.apifox.branchId || '');
+      setApifoxFolderId(store.apifox.folderId || '');
+      setApifoxTokenInput('');
+    }
+  }, [store.activeModal, store.projectId, store.activeEnvId, store.environments, store.apifox]);
+
+  if (!store.activeModal) return null;
+
+  const close = () => actions.setActiveModal(null);
+
+  const renderModalShell = (title: string, children: React.ReactNode) => (
+    <div className="as-modal-backdrop" onClick={close}>
+      <div
+        className="as-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="as-modal-header">
+          <span>{title}</span>
+          <button type="button" className="as-icon-btn" onClick={close} aria-label={t('close')}>
+            <X size={13} />
+          </button>
+        </div>
+        <div className="as-modal-body">{children}</div>
+      </div>
+    </div>
+  );
+
+  /* ── 1. Environment & Encrypted Secrets Modal ── */
+  if (store.activeModal === 'env') {
+    const currentEnv =
+      store.environments.find((e) => e.id === selectedEnvId) ?? store.environments[0] ?? null;
+
+    const updateEnv = (envId: string, updater: (env: ApiEnvironment) => ApiEnvironment) => {
+      const next = store.environments.map((e) => (e.id === envId ? updater(e) : e));
+      void actions.saveEnvironments(next, store.activeEnvId);
+    };
+
+    const handleAddEnv = () => {
+      const name = newEnvName.trim();
+      if (!name) return;
+      const env: ApiEnvironment = {
+        id: `env-${Date.now().toString(36)}`,
+        name,
+        baseUrl: 'http://127.0.0.1:3000',
+        variables: [
+          {
+            id: `var-base-${Date.now().toString(36)}`,
+            key: 'baseUrl',
+            value: 'http://127.0.0.1:3000',
+            secret: false,
+            enabled: true,
+          },
+        ],
+        updatedAt: new Date().toISOString(),
+      };
+      setNewEnvName('');
+      setSelectedEnvId(env.id);
+      void actions.saveEnvironments([...store.environments, env], env.id);
+    };
+
+    return renderModalShell(
+      t('envModalTitle'),
+      <>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {store.environments.map((env) => (
+            <button
+              key={env.id}
+              type="button"
+              className="as-icon-btn"
+              data-active={currentEnv?.id === env.id}
+              onClick={() => setSelectedEnvId(env.id)}
+            >
+              <span>{env.name}</span>
+            </button>
+          ))}
+          <Input
+            value={newEnvName}
+            placeholder="Staging / Prod…"
+            className="h-7 w-32 text-xs"
+            onChange={(e) => setNewEnvName(e.target.value)}
+          />
+          <Button type="button" variant="outline" size="xs" onClick={handleAddEnv}>
+            <Plus size={11} />
+            <span>{t('addEnv')}</span>
+          </Button>
+        </div>
+
+        {currentEnv && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="as-kv-grid">
+              {currentEnv.variables.map((v: EnvVariable) => {
+                const draftKey = `${currentEnv.id}:${v.id}`;
+                return (
+                  <div key={v.id} className="as-kv-row">
+                    <input
+                      type="checkbox"
+                      checked={v.enabled}
+                      onChange={(e) =>
+                        updateEnv(currentEnv.id, (env) => ({
+                          ...env,
+                          variables: env.variables.map((row) =>
+                            row.id === v.id ? { ...row, enabled: e.target.checked } : row,
+                          ),
+                        }))
+                      }
+                    />
+                    <Input
+                      value={v.key}
+                      placeholder="KEY"
+                      className="h-7 w-32 font-mono text-xs"
+                      onChange={(e) =>
+                        updateEnv(currentEnv.id, (env) => ({
+                          ...env,
+                          variables: env.variables.map((row) =>
+                            row.id === v.id ? { ...row, key: e.target.value } : row,
+                          ),
+                        }))
+                      }
+                    />
+                    {v.secret ? (
+                      <>
+                        <Input
+                          type="password"
+                          value={secretDrafts[draftKey] ?? ''}
+                          placeholder={v.hasSecret ? '••• stored in vault (enter to rotate)' : 'Enter secret value'}
+                          className="h-7 flex-1 font-mono text-xs"
+                          onChange={(e) =>
+                            setSecretDrafts((prev) => ({ ...prev, [draftKey]: e.target.value }))
+                          }
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={async () => {
+                            const val = secretDrafts[draftKey] ?? '';
+                            if (!v.key.trim()) return;
+                            await actions.setEnvSecret(currentEnv.id, v.key.trim(), val);
+                            setSecretDrafts((prev) => ({ ...prev, [draftKey]: '' }));
+                            sdk.ui.toast({
+                              message: `Encrypted secret "${v.key}" saved`,
+                              tone: 'success',
+                              durationMs: 2000,
+                            });
+                          }}
+                        >
+                          <Lock size={11} />
+                          <span>Save</span>
+                        </Button>
+                      </>
+                    ) : (
+                      <Input
+                        value={v.value}
+                        placeholder="Value"
+                        className="h-7 flex-1 font-mono text-xs"
+                        onChange={(e) =>
+                          updateEnv(currentEnv.id, (env) => ({
+                            ...env,
+                            variables: env.variables.map((row) =>
+                              row.id === v.id ? { ...row, value: e.target.value } : row,
+                            ),
+                          }))
+                        }
+                      />
+                    )}
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5 }}>
+                      <input
+                        type="checkbox"
+                        checked={v.secret}
+                        onChange={(e) =>
+                          updateEnv(currentEnv.id, (env) => ({
+                            ...env,
+                            variables: env.variables.map((row) =>
+                              row.id === v.id
+                                ? { ...row, secret: e.target.checked, value: e.target.checked ? '' : row.value }
+                                : row,
+                            ),
+                          }))
+                        }
+                      />
+                      <span>Secret</span>
+                    </label>
+                    <button
+                      type="button"
+                      className="as-icon-btn"
+                      aria-label="Delete variable"
+                      onClick={() => {
+                        if (v.secret && v.key.trim()) {
+                          void actions.deleteEnvSecret(currentEnv.id, v.key.trim());
+                        }
+                        updateEnv(currentEnv.id, (env) => ({
+                          ...env,
+                          variables: env.variables.filter((row) => row.id !== v.id),
+                        }));
+                      }}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() =>
+                  updateEnv(currentEnv.id, (env) => ({
+                    ...env,
+                    variables: [
+                      ...env.variables,
+                      {
+                        id: `var-${Date.now().toString(36)}`,
+                        key: '',
+                        value: '',
+                        secret: false,
+                        enabled: true,
+                      },
+                    ],
+                  }))
+                }
+              >
+                <Plus size={11} />
+                <span>{t('addVar')}</span>
+              </Button>
+            </div>
+          </div>
+        )}
+      </>,
+    );
+  }
+
+  /* ── 2. Import Modal (cURL / OpenAPI / Swagger / Postman) ── */
+  if (store.activeModal === 'import-curl' || store.activeModal === 'import-spec') {
+    const isCurl = store.activeModal === 'import-curl';
+
+    const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setImportText(reader.result);
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    const handleImport = async () => {
+      if (!importText.trim()) return;
+      setImportBusy(true);
+      try {
+        const res = await actions.importRawText(importText, isCurl ? 'curl' : 'spec-import');
+        sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3000 });
+        setImportText('');
+        close();
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: 'error',
+        });
+      } finally {
+        setImportBusy(false);
+      }
+    };
+
+    return renderModalShell(
+      isCurl ? t('importCurl') : t('importModalTitle'),
+      <>
+        {!isCurl && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input type="file" accept=".json,.yaml,.yml" onChange={handleFileUpload} />
+          </div>
+        )}
+        <textarea
+          className="as-textarea"
+          style={{ minHeight: 190 }}
+          value={importText}
+          placeholder={
+            isCurl
+              ? `curl -X POST 'https://api.example.com/v1/login' \\\n  -H 'Content-Type: application/json' \\\n  --data-raw '{"email":"demo@example.com"}'`
+              : 'Paste OpenAPI 3.0 / Swagger 2.0 (JSON or YAML) or Postman v2.1 Collection JSON…'
+          }
+          onChange={(e) => setImportText(e.target.value)}
+        />
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+          <Button type="button" variant="outline" size="sm" onClick={close}>
+            {t('close')}
+          </Button>
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            disabled={importBusy || !importText.trim()}
+            onClick={() => void handleImport()}
+          >
+            <span>{t('importBtn')}</span>
+          </Button>
+        </div>
+      </>,
+    );
+  }
+
+  /* ── 3. Mock Server & External CLI Bridge Modal ── */
+  if (store.activeModal === 'mock') {
+    const handleStartScalarTerminal = async () => {
+      const spec = scalarSpecPath.trim() || 'openapi.yaml';
+      const cmd = `npx --yes @scalar/cli document mock ${shellQuote(spec)}`;
+      const res = await sdk.workbench.terminal.runInTab({
+        command: cmd,
+        title: 'API Studio: Scalar Mock',
+        reuseByTitle: true,
+        focus: true,
+      });
+      if (res.ok) {
+        sdk.ui.toast({ message: `Started Scalar Mock in terminal (${spec})`, tone: 'success' });
+      } else {
+        sdk.ui.toast({ message: res.message || `Terminal unavailable (${res.reason})`, tone: 'error' });
+      }
+    };
+
+    const handleRunExternalCli = async (tool: { label: string; command: string; cwdRelative?: string }) => {
+      const res = await sdk.workbench.terminal.runInTab({
+        command: tool.command,
+        title: `API Studio: ${tool.label}`,
+        cwdRelative: tool.cwdRelative,
+        reuseByTitle: true,
+        clearBeforeRun: true,
+        focus: true,
+      });
+      if (res.ok) {
+        sdk.ui.toast({ message: `Running ${tool.label} in terminal`, tone: 'info' });
+      } else {
+        sdk.ui.toast({ message: res.message || `Terminal error (${res.reason})`, tone: 'error' });
+      }
+    };
+
+    const handleAskAiCliFailure = async () => {
+      const toolsDesc = store.cliTools.map((c) => `- ${c.label}: \`${c.command}\``).join('\n');
+      await sdk.workbench.chat.insertToComposer({
+        text: `我在内置终端运行 API 外部测试 CLI 时遇到失败，请结合终端输出和项目代码帮我排查：\n${toolsDesc}\n`,
+        mode: 'replace',
+        focus: true,
+      });
+      sdk.ui.toast({ message: 'Inserted CLI debug prompt into chat composer', tone: 'success' });
+      close();
+    };
+
+    return renderModalShell(
+      t('mockModalTitle'),
+      <>
+        {/* Built-in Worker Mock Mode */}
+        <div
+          style={{
+            padding: 10,
+            borderRadius: 8,
+            border: '1px solid var(--ui-border, #e4e5e9)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <strong>Built-in Mock Server (127.0.0.1)</strong>
+            <Badge variant={store.mock.running ? 'default' : 'secondary'}>
+              {store.mock.running ? `Running ${store.mock.baseUrl}` : 'Stopped'}
+            </Badge>
+          </div>
+          {store.mock.running ? (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: 11, color: 'var(--ui-muted-foreground)' }}>
+                {store.mock.routeCount} routes · {store.mock.requestCount} requests served
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => void actions.applyMockBaseUrlToActiveEnv()}
+              >
+                <span>{t('useMockBaseUrl')}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="xs"
+                onClick={() => void actions.stopMockServer()}
+              >
+                <Square size={11} />
+                <span>{t('stopMock')}</span>
+              </Button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <Input
+                value={mockPort}
+                placeholder="Port (empty = random)"
+                className="h-7 w-40 font-mono text-xs"
+                onChange={(e) => setMockPort(e.target.value)}
+              />
+              <Button
+                type="button"
+                variant="default"
+                size="xs"
+                onClick={() => {
+                  const parsedPort = mockPort.trim() ? Number(mockPort.trim()) : undefined;
+                  void actions.startMockServer(
+                    parsedPort !== undefined && Number.isInteger(parsedPort) ? parsedPort : undefined,
+                  );
+                }}
+              >
+                <Radio size={11} />
+                <span>{t('startMock')}</span>
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {/* Long-lived Terminal @scalar/cli Mock */}
+        <div
+          style={{
+            padding: 10,
+            borderRadius: 8,
+            border: '1px solid var(--ui-border, #e4e5e9)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <strong>Long-Lived Terminal Mock (@scalar/cli)</strong>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <Input
+              value={scalarSpecPath}
+              placeholder="openapi.yaml"
+              className="h-7 flex-1 font-mono text-xs"
+              onChange={(e) => setScalarSpecPath(e.target.value)}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => void handleStartScalarTerminal()}
+            >
+              <Terminal size={11} />
+              <span>{t('startScalarMock')}</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* External CLI Bridge (Bruno / Apifox CLI) */}
+        <div
+          style={{
+            padding: 10,
+            borderRadius: 8,
+            border: '1px solid var(--ui-border, #e4e5e9)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <strong>{t('cliBridgeTitle')}</strong>
+            <div style={{ display: 'flex', gap: 4 }}>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={async () => {
+                  const res = await actions.scanWorkspace();
+                  sdk.ui.toast({ message: res.message, tone: 'info' });
+                }}
+              >
+                <RefreshCw size={11} />
+                <span>{t('rescanCli')}</span>
+              </Button>
+              <Button type="button" variant="ghost" size="xs" onClick={() => void handleAskAiCliFailure()}>
+                <Sparkles size={11} />
+                <span>{t('askAiCliError')}</span>
+              </Button>
+            </div>
+          </div>
+          {store.cliTools.length === 0 ? (
+            <div style={{ fontSize: 11.5, color: 'var(--ui-muted-foreground)' }}>
+              No `.bru` (Bruno) or `apifox.json` configs discovered yet. Click Rescan Workspace.
+            </div>
+          ) : (
+            store.cliTools.map((tool) => (
+              <div
+                key={tool.configPath}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '4px 6px',
+                  borderRadius: 6,
+                  background: 'var(--ui-background, #f4f5f8)',
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 500 }}>{tool.label}</div>
+                  <code style={{ fontSize: 10.5, color: 'var(--ui-muted-foreground)' }}>
+                    {tool.command}
+                  </code>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => void handleRunExternalCli(tool)}
+                >
+                  <Play size={11} />
+                  <span>{t('runInTerminal')}</span>
+                </Button>
+              </div>
+            ))
+          )}
+        </div>
+      </>,
+    );
+  }
+
+  /* ── 4. Settings Modal (Apifox Sync + Language) ── */
+  return renderModalShell(
+    t('settingsModalTitle'),
+    <>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <span style={{ fontWeight: 500 }}>{t('languageLabel')}</span>
+        <select
+          className="as-env-select"
+          value={store.locale}
+          onChange={(e) => actions.setLocale(e.target.value as StudioLocale)}
+        >
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+
+      <div
+        style={{
+          padding: 10,
+          borderRadius: 8,
+          border: '1px solid var(--ui-border, #e4e5e9)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <strong>Apifox Open API Sync</strong>
+          <Badge variant={store.apifox.hasToken ? 'default' : 'secondary'}>
+            {store.apifox.hasToken ? 'Token Encrypted' : 'No Token'}
+          </Badge>
+        </div>
+
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <span style={{ fontSize: 11 }}>{t('apifoxTokenLabel')}</span>
+          <Input
+            type="password"
+            value={apifoxTokenInput}
+            placeholder={store.apifox.hasToken ? '••• stored (leave empty to keep)' : 'APS-...'}
+            className="h-8 font-mono text-xs"
+            onChange={(e) => setApifoxTokenInput(e.target.value)}
+          />
+        </label>
+
+        <div style={{ display: 'flex', gap: 6 }}>
+          <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span style={{ fontSize: 11 }}>{t('apifoxProjectId')}</span>
+            <Input
+              value={apifoxProjectId}
+              placeholder="e.g. 1234567"
+              className="h-8 font-mono text-xs"
+              onChange={(e) => setApifoxProjectId(e.target.value)}
+            />
+          </label>
+          <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span style={{ fontSize: 11 }}>API Base URL</span>
+            <Input
+              value={apifoxBaseUrl}
+              placeholder="https://api.apifox.com"
+              className="h-8 font-mono text-xs"
+              onChange={(e) => setApifoxBaseUrl(e.target.value)}
+            />
+          </label>
+        </div>
+
+        <div style={{ display: 'flex', gap: 6 }}>
+          <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span style={{ fontSize: 11 }}>{t('apifoxBranchId')}</span>
+            <Input
+              value={apifoxBranchId}
+              placeholder="Optional branchId"
+              className="h-8 font-mono text-xs"
+              onChange={(e) => setApifoxBranchId(e.target.value)}
+            />
+          </label>
+          <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span style={{ fontSize: 11 }}>{t('apifoxFolderId')}</span>
+            <Input
+              value={apifoxFolderId}
+              placeholder="Optional folderId"
+              className="h-8 font-mono text-xs"
+              onChange={(e) => setApifoxFolderId(e.target.value)}
+            />
+          </label>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={async () => {
+              await actions.saveApifoxConfig({
+                baseUrl: apifoxBaseUrl,
+                projectId: apifoxProjectId,
+                branchId: apifoxBranchId || undefined,
+                folderId: apifoxFolderId || undefined,
+                ...(apifoxTokenInput.trim() ? { token: apifoxTokenInput.trim() } : {}),
+              });
+              setApifoxTokenInput('');
+              sdk.ui.toast({ message: 'Apifox configuration saved', tone: 'success' });
+            }}
+          >
+            <span>{t('saveConfig')}</span>
+          </Button>
+          <Button
+            type="button"
+            variant="default"
+            size="xs"
+            disabled={syncBusy}
+            onClick={async () => {
+              setSyncBusy(true);
+              try {
+                if (apifoxTokenInput.trim() || apifoxProjectId !== store.apifox.projectId) {
+                  await actions.saveApifoxConfig({
+                    baseUrl: apifoxBaseUrl,
+                    projectId: apifoxProjectId,
+                    branchId: apifoxBranchId || undefined,
+                    folderId: apifoxFolderId || undefined,
+                    ...(apifoxTokenInput.trim() ? { token: apifoxTokenInput.trim() } : {}),
+                  });
+                  setApifoxTokenInput('');
+                }
+                const res = await actions.syncApifox();
+                sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3000 });
+                close();
+              } catch (err) {
+                sdk.ui.toast({
+                  message: err instanceof Error ? err.message : String(err),
+                  tone: 'error',
+                });
+              } finally {
+                setSyncBusy(false);
+              }
+            }}
+          >
+            <CloudDownload size={12} />
+            <span>{t('syncNow')}</span>
+          </Button>
+        </div>
+      </div>
+    </>,
+  );
+}

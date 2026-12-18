@@ -1,0 +1,173 @@
+{
+  "id": "community.api-studio",
+  "name": "API Studio",
+  "description": "Lightweight Apifox-grade API workbench with OpenAPI/Swagger/Postman/cURL import, encrypted environments, JSONPath assertions & extraction, response contract validation, Apifox sync, streaming collection runner, local Mock server, and AI diagnostics.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "trustLevel": "trusted-host",
+  "icon": "globe",
+  "defaultEnabled": true,
+  "permissions": [
+    "storage",
+    "backend-worker",
+    "workspace-fs:read",
+    "credentials",
+    "network",
+    "mcp-tools",
+    "terminal"
+  ],
+  "uiEntry": "ui/index.html",
+  "uiBundle": "dist/client/index.mjs",
+  "serverEntry": "worker/index.mjs",
+  "contributes": {
+    "surfaces": [
+      {
+        "id": "api-studio",
+        "title": "API Studio",
+        "icon": "globe",
+        "singleton": true,
+        "supportsSplit": true
+      }
+    ],
+    "slots": [
+      {
+        "slot": "status-bar",
+        "id": "api-studio-mock-status",
+        "title": "API Studio Mock Status",
+        "order": 28
+      }
+    ],
+    "commands": [
+      {
+        "id": "open-studio",
+        "title": "API Studio: Open API Workbench"
+      }
+    ],
+    "slashCommands": [
+      {
+        "name": "api-scan",
+        "description": "Scan workspace OpenAPI, Swagger, Postman, Bruno, and Apifox specs into API Studio.",
+        "mode": "worker",
+        "method": "commands.apiScan"
+      },
+      {
+        "name": "api-run",
+        "description": "Run an API Studio collection or folder and summarize status, assertions, and schema checks.",
+        "mode": "worker",
+        "method": "commands.apiRun"
+      }
+    ],
+    "workerTools": [
+      {
+        "name": "api_list_endpoints",
+        "description": "List available API Studio endpoints across collections (auto-scans workspace OpenAPI specs if empty), optionally filtered by query, collectionId, or HTTP method.",
+        "method": "tools.listEndpoints",
+        "parameters": {
+          "query": {
+            "type": "string",
+            "description": "Optional search keyword matching endpoint name, URL, or description.",
+            "required": false
+          },
+          "collectionId": {
+            "type": "string",
+            "description": "Optional collection ID to filter endpoints.",
+            "required": false
+          },
+          "method": {
+            "type": "string",
+            "description": "Optional HTTP method filter.",
+            "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
+            "required": false
+          }
+        }
+      },
+      {
+        "name": "api_get_endpoint",
+        "description": "Retrieve the redacted definition, parameters, body, assertions, extractions, and OpenAPI schemas for a specific API Studio endpoint.",
+        "method": "tools.getEndpoint",
+        "parameters": {
+          "endpointId": {
+            "type": "string",
+            "description": "The endpoint ID returned by api_list_endpoints.",
+            "required": true
+          }
+        }
+      },
+      {
+        "name": "api_send_request",
+        "description": "Execute an HTTP API request (either by saved endpointId or ad-hoc method/url) with encrypted environment variable substitution, assertions, JSONPath extraction, schema validation, SSRF protection, and automatic secret redaction.",
+        "method": "tools.sendRequest",
+        "parameters": {
+          "endpointId": {
+            "type": "string",
+            "description": "Optional saved endpoint ID to execute.",
+            "required": false
+          },
+          "method": {
+            "type": "string",
+            "description": "HTTP method when sending an ad-hoc request or overriding an endpoint.",
+            "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
+            "required": false
+          },
+          "url": {
+            "type": "string",
+            "description": "Target URL (supports {{var}} templates) when sending an ad-hoc request or overriding an endpoint.",
+            "required": false
+          },
+          "headers": {
+            "type": "object",
+            "description": "Optional extra or override HTTP request headers.",
+            "required": false
+          },
+          "query": {
+            "type": "object",
+            "description": "Optional query parameters to append to the URL.",
+            "required": false
+          },
+          "body": {
+            "type": "string",
+            "description": "Optional request body string (e.g. JSON payload).",
+            "required": false
+          },
+          "envId": {
+            "type": "string",
+            "description": "Optional environment ID to use instead of the active environment.",
+            "required": false
+          },
+          "timeoutMs": {
+            "type": "number",
+            "description": "Optional request timeout in milliseconds (default 15000).",
+            "required": false
+          }
+        }
+      },
+      {
+        "name": "api_run_collection",
+        "description": "Sequentially run all endpoints in an API Studio collection or folder with SSRF protection, JSONPath extraction chaining, assertions, OpenAPI schema contract checks, and redacted summary output.",
+        "method": "tools.runCollection",
+        "parameters": {
+          "collectionId": {
+            "type": "string",
+            "description": "Optional collection ID (defaults to the first collection if omitted).",
+            "required": false
+          },
+          "folderId": {
+            "type": "string",
+            "description": "Optional folder ID inside the collection to restrict execution.",
+            "required": false
+          },
+          "envId": {
+            "type": "string",
+            "description": "Optional environment ID to use for the run.",
+            "required": false
+          },
+          "stopOnError": {
+            "type": "boolean",
+            "description": "Whether to stop execution on the first failed endpoint (default false).",
+            "required": false
+          }
+        }
+      }
+    ]
+  }
+}

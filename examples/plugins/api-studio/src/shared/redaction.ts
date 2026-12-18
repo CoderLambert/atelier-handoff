@@ -1,0 +1,369 @@
+/**
+ * @file 提供 API Studio 统一敏感信息脱敏（Redaction）、安全 cURL 导出、Shell 参数转义与 Ask AI 诊断上下文构造。
+ * @implementation 统一将 Authorization / Cookie / Set-Cookie / X-API-Key 等敏感请求响应头及所有 Secret 环境变量值替换为 ***REDACTED***，覆盖历史记录、复制 cURL、Ask AI 注入、断言/契约结果及 MCP 返回值。
+ * @updated 2026-12-18T12:41:00-08:00
+ */
+import {
+  REDACTED_VALUE,
+  type ApiEndpoint,
+  type AssertionResult,
+  type CollectionRunSummary,
+  type HttpResponseRecord,
+  type KeyValueRow,
+  type SchemaViolation,
+} from './types.js';
+
+const SENSITIVE_HEADER_NAMES = new Set([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+  'api-key',
+  'x-auth-token',
+  'x-access-token',
+  'x-apifox-token',
+]);
+
+const SENSITIVE_QUERY_KEYS = new Set([
+  'api_key',
+  'apikey',
+  'token',
+  'access_token',
+  'secret',
+  'password',
+  'passwd',
+  'auth',
+  'key',
+]);
+
+export function shellQuote(value: string): string {
+  return `'${value.replace(/'/gu, `'\\''`)}'`;
+}
+
+export function isSensitiveHeaderName(name: string): boolean {
+  const lower = name.trim().toLowerCase();
+  if (SENSITIVE_HEADER_NAMES.has(lower)) return true;
+  return lower.includes('token') || lower.includes('secret') || lower.includes('api-key');
+}
+
+export function isSensitiveQueryKey(name: string): boolean {
+  return SENSITIVE_QUERY_KEYS.has(name.trim().toLowerCase());
+}
+
+export function redactSecretsInString(text: string, secretValues: readonly string[]): string {
+  let clean = text;
+  const sorted = [...secretValues]
+    .map((v) => v.trim())
+    .filter((v) => v.length >= 4)
+    .sort((a, b) => b.length - a.length);
+  for (const secret of sorted) {
+    clean = clean.split(secret).join(REDACTED_VALUE);
+  }
+  return clean;
+}
+
+export function redactUrl(rawUrl: string, secretValues: readonly string[] = []): string {
+  let result = redactSecretsInString(rawUrl, secretValues);
+  try {
+    const parsed = new URL(result);
+    let mutated = false;
+    for (const [k] of parsed.searchParams.entries()) {
+      if (isSensitiveQueryKey(k)) {
+        parsed.searchParams.set(k, REDACTED_VALUE);
+        mutated = true;
+      }
+    }
+    if (parsed.password) {
+      parsed.password = REDACTED_VALUE;
+      mutated = true;
+    }
+    if (mutated) {
+      result = parsed.toString();
+    }
+  } catch {
+    /* Non-URL or template URL; string replacement already applied. */
+  }
+  return result;
+}
+
+export function redactHeadersRecord(
+  headers: Readonly<Record<string, string>>,
+  secretValues: readonly string[] = [],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, val] of Object.entries(headers)) {
+    if (isSensitiveHeaderName(key)) {
+      out[key] = REDACTED_VALUE;
+    } else {
+      out[key] = redactSecretsInString(val, secretValues);
+    }
+  }
+  return out;
+}
+
+export function redactKeyValueRows(
+  rows: readonly KeyValueRow[],
+  mode: 'header' | 'query',
+  secretValues: readonly string[] = [],
+): KeyValueRow[] {
+  return rows.map((row) => {
+    const sensitive =
+      mode === 'header' ? isSensitiveHeaderName(row.key) : isSensitiveQueryKey(row.key);
+    return {
+      ...row,
+      value: sensitive ? REDACTED_VALUE : redactSecretsInString(row.value, secretValues),
+    };
+  });
+}
+
+export function redactAssertions(
+  assertions: readonly AssertionResult[],
+  secretValues: readonly string[] = [],
+): AssertionResult[] {
+  return assertions.map((a) => ({
+    ...a,
+    expected: redactSecretsInString(a.expected, secretValues),
+    actual: redactSecretsInString(a.actual, secretValues),
+    message: redactSecretsInString(a.message, secretValues),
+  }));
+}
+
+export function redactSchemaViolations(
+  violations: readonly SchemaViolation[],
+  secretValues: readonly string[] = [],
+): SchemaViolation[] {
+  return violations.map((v) => ({
+    ...v,
+    expected: redactSecretsInString(v.expected, secretValues),
+    actual: redactSecretsInString(v.actual, secretValues),
+    message: redactSecretsInString(v.message, secretValues),
+  }));
+}
+
+export function redactExecutionResponse(
+  response: HttpResponseRecord,
+  secretValues: readonly string[] = [],
+): HttpResponseRecord {
+  return {
+    ...response,
+    resolvedUrl: redactUrl(response.resolvedUrl, secretValues),
+    redactedCurl: response.redactedCurl
+      ? redactSecretsInString(response.redactedCurl, secretValues)
+      : undefined,
+    headers: redactHeadersRecord(response.headers, secretValues),
+    body: redactSecretsInString(response.body, secretValues),
+    error: response.error ? redactSecretsInString(response.error, secretValues) : undefined,
+    assertions: redactAssertions(response.assertions, secretValues),
+    schemaValidation: response.schemaValidation
+      ? {
+          ...response.schemaValidation,
+          violations: redactSchemaViolations(response.schemaValidation.violations, secretValues),
+        }
+      : undefined,
+  };
+}
+
+export function redactEndpointForExternal(
+  endpoint: ApiEndpoint,
+  secretValues: readonly string[] = [],
+): ApiEndpoint {
+  const auth =
+    endpoint.auth.type === 'bearer'
+      ? {
+          type: 'bearer' as const,
+          token: endpoint.auth.token || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : '',
+        }
+      : endpoint.auth.type === 'basic'
+        ? {
+            type: 'basic' as const,
+            username: endpoint.auth.username,
+            password:
+              endpoint.auth.password || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : '',
+          }
+        : endpoint.auth.type === 'apikey'
+          ? {
+              ...endpoint.auth,
+              value: endpoint.auth.value || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : '',
+            }
+          : { type: 'none' as const };
+
+  return {
+    ...endpoint,
+    url: redactUrl(endpoint.url, secretValues),
+    params: redactKeyValueRows(endpoint.params, 'query', secretValues),
+    headers: redactKeyValueRows(endpoint.headers, 'header', secretValues),
+    auth,
+    body: {
+      ...endpoint.body,
+      content: redactSecretsInString(endpoint.body.content, secretValues),
+      formRows: endpoint.body.formRows
+        ? redactKeyValueRows(endpoint.body.formRows, 'query', secretValues)
+        : undefined,
+    },
+  };
+}
+
+export function buildRedactedCurl(
+  endpoint: Pick<ApiEndpoint, 'method' | 'url' | 'headers' | 'params' | 'auth' | 'body'>,
+  resolvedUrl: string,
+  secretValues: readonly string[] = [],
+): string {
+  const safeUrl = redactUrl(resolvedUrl || endpoint.url, secretValues);
+  const parts: string[] = ['curl', '-X', endpoint.method, shellQuote(safeUrl)];
+
+  const headerMap = new Map<string, string>();
+  for (const h of endpoint.headers) {
+    if (!h.enabled || !h.key.trim()) continue;
+    headerMap.set(
+      h.key.trim(),
+      isSensitiveHeaderName(h.key) ? REDACTED_VALUE : redactSecretsInString(h.value, secretValues),
+    );
+  }
+
+  if (endpoint.auth.type === 'bearer' && (endpoint.auth.token || endpoint.auth.hasStoredSecret)) {
+    headerMap.set('Authorization', REDACTED_VALUE);
+  } else if (
+    endpoint.auth.type === 'basic' &&
+    (endpoint.auth.username || endpoint.auth.password || endpoint.auth.hasStoredSecret)
+  ) {
+    headerMap.set('Authorization', REDACTED_VALUE);
+  } else if (endpoint.auth.type === 'apikey' && endpoint.auth.in === 'header' && endpoint.auth.key) {
+    headerMap.set(endpoint.auth.key, REDACTED_VALUE);
+  }
+
+  for (const [key, val] of headerMap.entries()) {
+    parts.push('-H', shellQuote(`${key}: ${val}`));
+  }
+
+  if (endpoint.body.mode === 'json' || endpoint.body.mode === 'text' || endpoint.body.mode === 'raw') {
+    if (endpoint.body.content) {
+      if (
+        endpoint.body.mode === 'json' &&
+        ![...headerMap.keys()].some((k) => k.toLowerCase() === 'content-type')
+      ) {
+        parts.push('-H', shellQuote('Content-Type: application/json'));
+      }
+      const safeBody = redactSecretsInString(endpoint.body.content, secretValues);
+      parts.push('--data-raw', shellQuote(safeBody));
+    }
+  } else if (endpoint.body.mode === 'form-urlencoded' && endpoint.body.formRows?.length) {
+    const enabled = endpoint.body.formRows.filter((r) => r.enabled && r.key.trim());
+    if (enabled.length > 0) {
+      const encoded = enabled
+        .map(
+          (r) =>
+            `${encodeURIComponent(r.key)}=${encodeURIComponent(
+              isSensitiveQueryKey(r.key)
+                ? REDACTED_VALUE
+                : redactSecretsInString(r.value, secretValues),
+            )}`,
+        )
+        .join('&');
+      parts.push('-H', shellQuote('Content-Type: application/x-www-form-urlencoded'));
+      parts.push('--data-raw', shellQuote(encoded));
+    }
+  }
+
+  return parts.join(' ');
+}
+
+export function buildAskAiDiagnosticPrompt(input: {
+  endpoint: ApiEndpoint;
+  response: HttpResponseRecord;
+  secretValues?: readonly string[];
+  locale?: 'zh' | 'en';
+}): string {
+  const isEn = input.locale === 'en';
+  const secrets = input.secretValues ?? [];
+  const safeResp = redactExecutionResponse(input.response, secrets);
+  const safeUrl = redactUrl(safeResp.resolvedUrl || input.endpoint.url, secrets);
+  const safeHeaders = safeResp.headers;
+  const safeBody = safeResp.body.slice(0, 4000);
+  const safeReqBody = redactSecretsInString(input.endpoint.body.content || '', secrets).slice(0, 2000);
+
+  const lines: string[] = [
+    isEn
+      ? `Please help diagnose the following API request issue (sensitive credentials redacted as ${REDACTED_VALUE}):`
+      : `请帮我排查以下 API 请求异常（敏感凭据已自动脱敏为 ${REDACTED_VALUE}）：`,
+    '',
+    `- **${isEn ? 'Endpoint' : '接口'}**: \`${input.endpoint.method} ${safeUrl}\`${input.endpoint.name ? ` (${input.endpoint.name})` : ''}`,
+    `- **${isEn ? 'Status' : '状态'}**: ${safeResp.status !== null ? `HTTP ${safeResp.status} ${safeResp.statusText}` : 'Network / Execution Error'} · ${safeResp.durationMs}ms`,
+  ];
+
+  if (safeResp.error) {
+    lines.push(`- **${isEn ? 'Error' : '错误'}**: ${safeResp.error}`);
+  }
+
+  const failedAssertions = safeResp.assertions.filter((a) => !a.passed);
+  if (failedAssertions.length > 0) {
+    lines.push('', isEn ? '### Failed Assertions' : '### 失败断言');
+    for (const a of failedAssertions) {
+      lines.push(`- [${a.type}] ${a.message} (expected: \`${a.expected}\`, actual: \`${a.actual}\`)`);
+    }
+  }
+
+  if (safeResp.schemaValidation && !safeResp.schemaValidation.valid) {
+    lines.push('', isEn ? '### OpenAPI Schema Violations' : '### OpenAPI 响应契约不符');
+    for (const v of safeResp.schemaValidation.violations.slice(0, 20)) {
+      lines.push(`- \`${v.path}\` (${v.kind}): ${v.message}`);
+    }
+  }
+
+  if (safeReqBody) {
+    lines.push('', isEn ? '### Request Body (Redacted)' : '### 请求体（脱敏）', '```json', safeReqBody, '```');
+  }
+
+  const headerLines = Object.entries(safeHeaders)
+    .slice(0, 15)
+    .map(([k, v]) => `${k}: ${v}`);
+  if (headerLines.length > 0) {
+    lines.push('', isEn ? '### Response Headers (Redacted)' : '### 响应头（脱敏）', '```', headerLines.join('\n'), '```');
+  }
+
+  if (safeBody) {
+    lines.push('', isEn ? '### Response Body (Redacted Excerpt)' : '### 响应体（脱敏截取）', '```', safeBody, '```');
+  }
+
+  lines.push(
+    '',
+    isEn
+      ? 'Please locate the root cause in this project codebase and suggest a fix.'
+      : '请结合当前项目代码定位根因并给出修复建议。',
+  );
+  return lines.join('\n');
+}
+
+export function buildCollectionFailurePrompt(
+  summary: CollectionRunSummary,
+  locale: 'zh' | 'en' = 'zh',
+): string {
+  const isEn = locale === 'en';
+  const failedItems = summary.items.filter((i) => !i.passed);
+  const lines: string[] = [
+    isEn
+      ? `Please help diagnose the failed API Studio collection run (Collection: ${summary.collectionName}${summary.folderName ? ` / ${summary.folderName}` : ''}, ${summary.passed}/${summary.total} passed):`
+      : `请帮我排查 API Studio 批量运行失败的接口（集合：${summary.collectionName}${summary.folderName ? ` / ${summary.folderName}` : ''}，共 ${summary.passed}/${summary.total} 通过）：`,
+    '',
+  ];
+  for (const item of failedItems.slice(0, 20)) {
+    lines.push(
+      `- **${item.method} ${item.url}** (${item.endpointName}) → ${item.status !== null ? `HTTP ${item.status}` : 'Error'} · ${item.durationMs}ms${item.error ? ` · ${item.error}` : ''}`,
+    );
+    for (const a of item.failedAssertions.slice(0, 5)) {
+      lines.push(`  - ${isEn ? 'Assertion failed' : '断言失败'}: ${a.message}`);
+    }
+    if (item.schemaViolations?.length) {
+      for (const v of item.schemaViolations.slice(0, 5)) {
+        lines.push(`  - ${isEn ? 'Schema mismatch' : '契约不符'}: \`${v.path}\` ${v.message}`);
+      }
+    }
+  }
+  lines.push(
+    '',
+    isEn
+      ? 'Please analyze the likely root causes in the backend routes or schemas.'
+      : '请分析可能原因并定位到项目后端路由或数据模型代码。',
+  );
+  return lines.join('\n');
+}

@@ -1,0 +1,338 @@
+/**
+ * @file 定义 API Studio 插件前后端共享的统一数据模型与契约类型。
+ * @implementation 一次到位覆盖 Phase 1～3 所需的集合/目录/接口定义、加密环境变量、JSONPath 提取与断言、OpenAPI 响应契约校验、脱敏历史记录、Apifox 同步配置、流式批量回归与本地 Mock Server 状态。
+ * @updated 2026-12-18T12:22:00-08:00
+ */
+
+export const PLUGIN_ID = 'community.api-studio' as const;
+export const STORAGE_STATE_KEY = 'api-studio:state:v1' as const;
+export const STORAGE_HISTORY_KEY = 'api-studio:history:v1' as const;
+export const MAX_HISTORY_ENTRIES = 50;
+export const MAX_RESPONSE_BYTES = 512 * 1024;
+export const DEFAULT_HTTP_TIMEOUT_MS = 8_500;
+export const MAX_RPC_HTTP_TIMEOUT_MS = 9_000;
+export const REDACTED_VALUE = '***REDACTED***';
+
+export const HTTP_METHODS = [
+  'GET',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+  'HEAD',
+  'OPTIONS',
+] as const;
+
+export type HttpMethod = (typeof HTTP_METHODS)[number];
+
+export interface KeyValueRow {
+  id: string;
+  key: string;
+  value: string;
+  enabled: boolean;
+  description?: string;
+  required?: boolean;
+}
+
+export type AuthConfig =
+  | { type: 'none' }
+  | { type: 'bearer'; token: string; hasStoredSecret?: boolean }
+  | { type: 'basic'; username: string; password: string; hasStoredSecret?: boolean }
+  | { type: 'apikey'; key: string; value: string; in: 'header' | 'query'; hasStoredSecret?: boolean };
+
+export type BodyMode = 'none' | 'json' | 'text' | 'form-urlencoded' | 'raw';
+
+export interface BodyConfig {
+  mode: BodyMode;
+  content: string;
+  contentType?: string;
+  formRows?: KeyValueRow[];
+}
+
+export interface ExtractionRule {
+  id: string;
+  enabled: boolean;
+  source: 'jsonpath' | 'header' | 'status';
+  expression: string;
+  targetVar: string;
+  secret?: boolean;
+}
+
+export type AssertionType =
+  | 'status'
+  | 'jsonpath-exists'
+  | 'jsonpath-equals'
+  | 'jsonpath-contains'
+  | 'latency-lt';
+
+export interface AssertionRule {
+  id: string;
+  enabled: boolean;
+  type: AssertionType;
+  expression?: string;
+  expected: string;
+}
+
+export interface EndpointSourceMeta {
+  kind: 'manual' | 'curl' | 'openapi' | 'postman' | 'apifox' | 'workspace-scan';
+  origin?: string;
+  externalId?: string;
+  operationId?: string;
+  syncedAt?: string;
+}
+
+export interface ApiEndpoint {
+  id: string;
+  name: string;
+  folderId?: string | null;
+  method: HttpMethod;
+  url: string;
+  description?: string;
+  params: KeyValueRow[];
+  headers: KeyValueRow[];
+  auth: AuthConfig;
+  body: BodyConfig;
+  extractions: ExtractionRule[];
+  assertions: AssertionRule[];
+  requestSchema?: Record<string, unknown>;
+  responseSchema?: Record<string, unknown>;
+  source?: EndpointSourceMeta;
+  updatedAt: string;
+}
+
+export interface ApiFolder {
+  id: string;
+  name: string;
+  parentId?: string | null;
+  source?: EndpointSourceMeta;
+}
+
+export interface ApiCollection {
+  id: string;
+  name: string;
+  description?: string;
+  folders: ApiFolder[];
+  endpoints: ApiEndpoint[];
+  source?: EndpointSourceMeta;
+  updatedAt: string;
+}
+
+export interface EnvVariable {
+  id: string;
+  key: string;
+  /** Empty string for secret variables in storage/client state; actual secret is stored in host credentials vault. */
+  value: string;
+  secret: boolean;
+  enabled: boolean;
+  hasSecret?: boolean;
+}
+
+export interface ApiEnvironment {
+  id: string;
+  name: string;
+  baseUrl?: string;
+  variables: EnvVariable[];
+  updatedAt: string;
+}
+
+export interface AssertionResult {
+  ruleId: string;
+  type: AssertionType;
+  expression?: string;
+  expected: string;
+  actual: string;
+  passed: boolean;
+  message: string;
+}
+
+export interface ExtractionResult {
+  ruleId: string;
+  targetVar: string;
+  secret: boolean;
+  valuePreview: string;
+  ok: boolean;
+  error?: string;
+}
+
+export interface SchemaViolation {
+  path: string;
+  kind: 'missing-required' | 'type-mismatch' | 'enum-mismatch' | 'format-mismatch';
+  expected: string;
+  actual: string;
+  message: string;
+}
+
+export interface SchemaValidationResult {
+  checked: boolean;
+  valid: boolean;
+  violations: SchemaViolation[];
+  checkedAt: string;
+}
+
+export interface HttpResponseRecord {
+  status: number | null;
+  statusText: string;
+  ok: boolean;
+  durationMs: number;
+  sizeBytes: number;
+  truncated: boolean;
+  headers: Record<string, string>;
+  body: string;
+  contentType: string;
+  error?: string;
+  assertions: AssertionResult[];
+  extractions: ExtractionResult[];
+  schemaValidation?: SchemaValidationResult;
+  resolvedUrl: string;
+  redactedCurl?: string;
+  timestamp: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  timestamp: string;
+  method: HttpMethod;
+  url: string;
+  endpointId?: string;
+  endpointName?: string;
+  status: number | null;
+  durationMs: number;
+  sizeBytes: number;
+  ok: boolean;
+  error?: string;
+  requestSnapshot: {
+    method: HttpMethod;
+    url: string;
+    headers: KeyValueRow[];
+    params: KeyValueRow[];
+    body: BodyConfig;
+  };
+  responseSummary: {
+    status: number | null;
+    statusText: string;
+    headers: Record<string, string>;
+    bodyPreview: string;
+    assertionsPassed: number;
+    assertionsTotal: number;
+    schemaValid?: boolean;
+  };
+}
+
+export interface ApifoxConfig {
+  baseUrl: string;
+  projectId: string;
+  branchId?: string;
+  folderId?: string;
+  locale?: string;
+  hasToken: boolean;
+  lastSyncedAt?: string;
+}
+
+export interface MockServerState {
+  running: boolean;
+  port: number | null;
+  baseUrl: string | null;
+  routeCount: number;
+  startedAt: string | null;
+  lastRequestAt: string | null;
+  requestCount: number;
+}
+
+export interface WorkspaceCliTool {
+  kind: 'bruno' | 'apifox';
+  label: string;
+  configPath: string;
+  command: string;
+  cwdRelative?: string;
+}
+
+export interface CollectionRunItemResult {
+  index: number;
+  total: number;
+  endpointId: string;
+  endpointName: string;
+  method: HttpMethod;
+  url: string;
+  status: number | null;
+  ok: boolean;
+  passed: boolean;
+  durationMs: number;
+  sizeBytes: number;
+  error?: string;
+  assertionsPassed: number;
+  assertionsTotal: number;
+  failedAssertions: AssertionResult[];
+  schemaValid?: boolean;
+  schemaViolations?: SchemaViolation[];
+}
+
+export interface CollectionRunSummary {
+  runId: string;
+  collectionId: string;
+  collectionName: string;
+  folderId?: string | null;
+  folderName?: string | null;
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  total: number;
+  passed: number;
+  failed: number;
+  items: CollectionRunItemResult[];
+}
+
+export type CollectionRunStreamChunk =
+  | {
+      kind: 'start';
+      runId: string;
+      collectionId: string;
+      collectionName: string;
+      folderId?: string | null;
+      folderName?: string | null;
+      total: number;
+    }
+  | {
+      kind: 'item';
+      runId: string;
+      item: CollectionRunItemResult;
+    }
+  | {
+      kind: 'summary';
+      runId: string;
+      summary: CollectionRunSummary;
+    };
+
+export interface PersistedPluginState {
+  collections: ApiCollection[];
+  environments: ApiEnvironment[];
+  activeEnvId: string | null;
+  apifox: ApifoxConfig;
+}
+
+export interface WorkspaceSnapshot extends PersistedPluginState {
+  history: HistoryEntry[];
+  mock: MockServerState;
+  cliTools: WorkspaceCliTool[];
+}
+
+export function createEmptyEndpoint(overrides?: Partial<ApiEndpoint>): ApiEndpoint {
+  const now = new Date().toISOString();
+  return {
+    id: overrides?.id ?? `ep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    name: overrides?.name ?? 'New Request',
+    folderId: overrides?.folderId ?? null,
+    method: overrides?.method ?? 'GET',
+    url: overrides?.url ?? '',
+    description: overrides?.description,
+    params: overrides?.params ?? [],
+    headers: overrides?.headers ?? [],
+    auth: overrides?.auth ?? { type: 'none' },
+    body: overrides?.body ?? { mode: 'none', content: '' },
+    extractions: overrides?.extractions ?? [],
+    assertions: overrides?.assertions ?? [],
+    requestSchema: overrides?.requestSchema,
+    responseSchema: overrides?.responseSchema,
+    source: overrides?.source ?? { kind: 'manual' },
+    updatedAt: overrides?.updatedAt ?? now,
+  };
+}

@@ -1,0 +1,174 @@
+/**
+ * @file API Studio Tier 2 Trusted Host 前端插件入口（TypeScript + React 19 JSX）。
+ * @implementation 注册主工作台 Surface（api-studio，支持分屏）、命令面板命令（open-studio）与低噪音 status-bar Mock 状态徽章（仅在本地 Mock 运行中时高亮显示），注入作用域隔离样式并组装三栏 V2 工作台 UI。
+ * @updated 2026-12-18T12:45:00-08:00
+ */
+import React from 'react';
+import type {
+  AtelierHostBadgeProps,
+  AtelierHostButtonProps,
+  AtelierHostCodeViewerProps,
+  AtelierHostInputProps,
+  AtelierHostSDK,
+  AtelierHostSwitchProps,
+  PluginSlotRenderProps,
+  PluginSurfaceRenderProps,
+} from '@atelier/plugin-sdk';
+import { PLUGIN_ID } from '../shared/types.js';
+import { StudioModals } from './components/Modals.js';
+import { RequestEditor } from './components/RequestEditor.js';
+import { ResponseViewer } from './components/ResponseViewer.js';
+import { Sidebar } from './components/Sidebar.js';
+import { TopBar } from './components/TopBar.js';
+import type { HostUiKit } from './components/ui-types.js';
+import { createTranslator } from './i18n.js';
+import { createApiStudioStore, type ApiStudioStoreController } from './store.js';
+import stylesText from './styles.css';
+
+const STYLE_ATTR = 'data-atelier-plugin';
+
+let cleanupStyles: (() => void) | null = null;
+let activeStore: ApiStudioStoreController | null = null;
+
+function injectStyles(): () => void {
+  if (typeof document === 'undefined') return () => {};
+  const selector = `style[${STYLE_ATTR}="${PLUGIN_ID}"]`;
+  let styleEl = document.head.querySelector<HTMLStyleElement>(selector);
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.setAttribute(STYLE_ATTR, PLUGIN_ID);
+    styleEl.textContent = stylesText;
+    document.head.appendChild(styleEl);
+  } else {
+    styleEl.textContent = stylesText;
+  }
+  return () => {
+    const existing = document.head.querySelector<HTMLStyleElement>(selector);
+    if (existing) existing.remove();
+  };
+}
+
+export function activate(sdk: AtelierHostSDK): () => void {
+  cleanupStyles = injectStyles();
+  const storeController = createApiStudioStore(sdk);
+  activeStore = storeController;
+  const { actions, useStore } = storeController;
+
+  const ui: HostUiKit = {
+    Button: sdk.ui.components.Button as React.ComponentType<AtelierHostButtonProps>,
+    Badge: sdk.ui.components.Badge as React.ComponentType<AtelierHostBadgeProps>,
+    Input: sdk.ui.components.Input as React.ComponentType<AtelierHostInputProps>,
+    Switch: sdk.ui.components.Switch as React.ComponentType<AtelierHostSwitchProps>,
+    CodeViewer: sdk.ui.components.CodeViewer as React.ComponentType<AtelierHostCodeViewerProps>,
+  };
+
+  const openStudioSurface = () => {
+    sdk.ui.openSurface({
+      surfaceId: 'api-studio',
+      resourceKey: 'api-studio',
+      title: 'API Studio',
+    });
+  };
+
+  /* ── 1. Low-noise Status Bar Slot (Highlighted only while Mock Server is running) ── */
+  function MockStatusSlot({ projectId }: PluginSlotRenderProps): React.ReactElement | null {
+    const store = useStore(projectId);
+    if (!store.mock.running) {
+      return null;
+    }
+    return (
+      <button
+        type="button"
+        className="as-scope as-status-pill"
+        data-running="true"
+        onClick={openStudioSurface}
+        title={`API Studio Mock Server running at ${store.mock.baseUrl} (${store.mock.routeCount} routes)`}
+      >
+        <span className="as-mock-dot" aria-hidden="true" />
+        <span>Mock :{store.mock.port}</span>
+      </button>
+    );
+  }
+
+  /* ── 2. Main API Studio Surface (V2 Three-Pane Layout) ── */
+  function ApiStudioSurface({ projectId }: PluginSurfaceRenderProps): React.ReactElement {
+    const store = useStore(projectId);
+    const t = createTranslator(store.locale);
+    const activeTab =
+      store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0]!;
+
+    return (
+      <div className="as-scope as-root">
+        <TopBar store={store} actions={actions} sdk={sdk} t={t} />
+
+        {store.error && (
+          <div className="as-diag-banner" role="alert">
+            <span>{store.error}</span>
+          </div>
+        )}
+
+        <div className="as-body">
+          <Sidebar store={store} actions={actions} ui={ui} t={t} />
+
+          <main className="as-main">
+            <div className="as-workspace-split" data-dir={store.splitDirection}>
+              <RequestEditor
+                store={store}
+                activeTab={activeTab}
+                actions={actions}
+                ui={ui}
+                t={t}
+              />
+              <ResponseViewer
+                store={store}
+                activeTab={activeTab}
+                actions={actions}
+                sdk={sdk}
+                ui={ui}
+                t={t}
+              />
+            </div>
+          </main>
+        </div>
+
+        <StudioModals store={store} actions={actions} sdk={sdk} ui={ui} t={t} />
+      </div>
+    );
+  }
+
+  sdk.ui.registerSlot({
+    id: 'api-studio-mock-status',
+    slot: 'status-bar',
+    title: 'API Studio Mock Status',
+    order: 28,
+    render: MockStatusSlot,
+  });
+
+  sdk.ui.registerSurface({
+    id: 'api-studio',
+    title: 'API Studio',
+    icon: 'globe',
+    singleton: true,
+    render: ApiStudioSurface,
+  });
+
+  sdk.ui.registerCommand({
+    id: 'open-studio',
+    title: 'API Studio: Open API Workbench',
+    run: () => openStudioSurface(),
+  });
+
+  return () => {
+    storeController.dispose();
+    if (activeStore === storeController) activeStore = null;
+    cleanupStyles?.();
+    cleanupStyles = null;
+  };
+}
+
+export function deactivate(): void {
+  activeStore?.dispose();
+  activeStore = null;
+  cleanupStyles?.();
+  cleanupStyles = null;
+}

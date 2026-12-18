@@ -1,0 +1,996 @@
+/**
+ * @file 管理 API Studio 前端响应式状态、多标签页、宿主 storage 持久化、Worker RPC/流式通信与 Mock 保活心跳。
+ * @implementation 严格按 projectId 隔离存储非敏感集合/环境/历史数据，敏感 Secret 仅经 Worker 写入宿主 credentials 加密库；在内置 Mock 运行期间每 4 分钟发送保活 ping 防止 Worker 空闲回收。
+ * @updated 2026-12-18T12:34:00-08:00
+ */
+import { useEffect, useState } from 'react';
+import type {
+  AtelierHostSDK,
+  AtelierHostWorkerStreamSubscription,
+} from '@atelier/plugin-sdk';
+import {
+  MAX_HISTORY_ENTRIES,
+  STORAGE_HISTORY_KEY,
+  STORAGE_STATE_KEY,
+  createEmptyEndpoint,
+  type ApiCollection,
+  type ApiEndpoint,
+  type ApiEnvironment,
+  type ApifoxConfig,
+  type CollectionRunItemResult,
+  type CollectionRunStreamChunk,
+  type CollectionRunSummary,
+  type HistoryEntry,
+  type HttpResponseRecord,
+  type MockServerState,
+  type PersistedPluginState,
+  type WorkspaceCliTool,
+  type WorkspaceSnapshot,
+} from '../shared/types.js';
+import { detectDefaultLocale, type StudioLocale } from './i18n.js';
+
+export interface RequestTabState {
+  tabId: string;
+  collectionId: string | null;
+  endpoint: ApiEndpoint;
+  dirty: boolean;
+  sending: boolean;
+  response: HttpResponseRecord | null;
+}
+
+export interface ActiveBatchRunState {
+  running: boolean;
+  runId: string;
+  collectionName: string;
+  folderName?: string | null;
+  total: number;
+  items: CollectionRunItemResult[];
+  summary: CollectionRunSummary | null;
+  error?: string;
+}
+
+export type ActiveModalKind =
+  | null
+  | 'env'
+  | 'import-curl'
+  | 'import-spec'
+  | 'mock'
+  | 'settings';
+
+export interface ApiStudioStoreState {
+  projectId: string | null;
+  loading: boolean;
+  error: string | null;
+  locale: StudioLocale;
+  sidebarCollapsed: boolean;
+  sidebarMode: 'collections' | 'history';
+  splitDirection: 'vertical' | 'horizontal';
+  activeModal: ActiveModalKind;
+  collections: ApiCollection[];
+  environments: ApiEnvironment[];
+  activeEnvId: string | null;
+  history: HistoryEntry[];
+  apifox: ApifoxConfig;
+  mock: MockServerState;
+  cliTools: WorkspaceCliTool[];
+  tabs: RequestTabState[];
+  activeTabId: string | null;
+  batchRun: ActiveBatchRunState | null;
+}
+
+function scopeForProject(projectId: string | null): string {
+  return projectId ? `project:${projectId}` : 'global';
+}
+
+function stripSecretsFromEnvs(envs: readonly ApiEnvironment[]): ApiEnvironment[] {
+  return envs.map((env) => ({
+    ...env,
+    variables: env.variables.map((v) => ({
+      ...v,
+      value: v.secret ? '' : v.value,
+    })),
+  }));
+}
+
+
+function isTemplateExpression(value: string): boolean {
+  return /\{\{[^{}]+\}\}/u.test(value);
+}
+
+function sanitizeCollectionsForStorage(collections: readonly ApiCollection[]): {
+  safeCollections: ApiCollection[];
+  extractedSecrets: Array<{ endpointId: string; value: string }>;
+} {
+  const extractedSecrets: Array<{ endpointId: string; value: string }> = [];
+  const safeCollections = collections.map((col) => ({
+    ...col,
+    endpoints: col.endpoints.map((ep) => {
+      if (ep.auth.type === 'bearer' && ep.auth.token && !isTemplateExpression(ep.auth.token)) {
+        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.token });
+        return { ...ep, auth: { type: 'bearer' as const, token: '', hasStoredSecret: true } };
+      }
+      if (ep.auth.type === 'basic' && ep.auth.password && !isTemplateExpression(ep.auth.password)) {
+        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.password });
+        return {
+          ...ep,
+          auth: { type: 'basic' as const, username: ep.auth.username, password: '', hasStoredSecret: true },
+        };
+      }
+      if (ep.auth.type === 'apikey' && ep.auth.value && !isTemplateExpression(ep.auth.value)) {
+        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.value });
+        return { ...ep, auth: { ...ep.auth, value: '', hasStoredSecret: true } };
+      }
+      return ep;
+    }),
+  }));
+  return { safeCollections, extractedSecrets };
+}
+
+function createDefaultEnvironment(): ApiEnvironment {
+  return {
+    id: 'env-local',
+    name: 'Local',
+    baseUrl: 'http://127.0.0.1:3000',
+    variables: [
+      {
+        id: 'var-base-url',
+        key: 'baseUrl',
+        value: 'http://127.0.0.1:3000',
+        secret: false,
+        enabled: true,
+      },
+    ],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function createScratchTab(name = 'Scratch Request'): RequestTabState {
+  const ep = createEmptyEndpoint({ name, method: 'GET', url: '{{baseUrl}}/api/health' });
+  return {
+    tabId: `tab-${ep.id}`,
+    collectionId: null,
+    endpoint: ep,
+    dirty: false,
+    sending: false,
+    response: null,
+  };
+}
+
+export interface ApiStudioStoreController {
+  getState(): ApiStudioStoreState;
+  useStore(projectId: string | null): ApiStudioStoreState;
+  dispose(): void;
+  actions: {
+    setLocale(locale: StudioLocale): void;
+    toggleSidebar(): void;
+    setSidebarMode(mode: 'collections' | 'history'): void;
+    toggleSplitDirection(): void;
+    setActiveModal(modal: ActiveModalKind): void;
+    setActiveEnv(envId: string | null): Promise<void>;
+    openEndpointTab(collectionId: string, endpoint: ApiEndpoint): void;
+    openScratchTab(prefill?: Partial<ApiEndpoint>): void;
+    selectTab(tabId: string): void;
+    closeTab(tabId: string): void;
+    updateActiveEndpoint(updater: (ep: ApiEndpoint) => ApiEndpoint): void;
+    saveActiveEndpoint(): Promise<void>;
+    createNewCollection(name: string): Promise<void>;
+    createNewFolder(collectionId: string, name: string): Promise<void>;
+    createNewEndpointInCollection(collectionId: string, folderId?: string | null): Promise<void>;
+    deleteEndpoint(collectionId: string, endpointId: string): Promise<void>;
+    sendActiveRequest(): Promise<void>;
+    importRawText(content: string, origin?: string): Promise<{ message: string }>;
+    scanWorkspace(): Promise<{ message: string }>;
+    saveEnvironments(envs: ApiEnvironment[], activeId: string | null): Promise<void>;
+    setEnvSecret(envId: string, key: string, value: string): Promise<void>;
+    deleteEnvSecret(envId: string, key: string): Promise<void>;
+    saveApifoxConfig(cfg: {
+      baseUrl: string;
+      projectId: string;
+      branchId?: string;
+      folderId?: string;
+      locale?: string;
+      token?: string;
+    }): Promise<void>;
+    syncApifox(): Promise<{ message: string }>;
+    runCollectionStream(collectionId: string, folderId?: string | null): Promise<void>;
+    cancelCollectionRun(): void;
+    clearBatchRun(): void;
+    startMockServer(port?: number): Promise<void>;
+    stopMockServer(): Promise<void>;
+    applyMockBaseUrlToActiveEnv(): Promise<void>;
+    clearHistory(): Promise<void>;
+  };
+}
+
+export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreController {
+  const initialTab = createScratchTab();
+  let state: ApiStudioStoreState = {
+    projectId: sdk.context.getActiveProjectId(),
+    loading: false,
+    error: null,
+    locale: detectDefaultLocale(),
+    sidebarCollapsed: false,
+    sidebarMode: 'collections',
+    splitDirection: 'vertical',
+    activeModal: null,
+    collections: [],
+    environments: [createDefaultEnvironment()],
+    activeEnvId: 'env-local',
+    history: [],
+    apifox: {
+      baseUrl: 'https://api.apifox.com',
+      projectId: '',
+      locale: 'zh-CN',
+      hasToken: false,
+    },
+    mock: {
+      running: false,
+      port: null,
+      baseUrl: null,
+      routeCount: 0,
+      startedAt: null,
+      lastRequestAt: null,
+      requestCount: 0,
+    },
+    cliTools: [],
+    tabs: [initialTab],
+    activeTabId: initialTab.tabId,
+    batchRun: null,
+  };
+
+  const listeners = new Set<() => void>();
+  let loadedProjectKey: string | null = null;
+  let hydrateSeq = 0;
+  let unsubWorkerEvents: (() => void) | null = null;
+  let activeStreamSub: AtelierHostWorkerStreamSubscription | null = null;
+  let mockKeepaliveTimer: ReturnType<typeof setInterval> | null = null;
+  let disposed = false;
+
+  function notify(): void {
+    for (const fn of listeners) {
+      fn();
+    }
+  }
+
+  function setState(patch: Partial<ApiStudioStoreState>): void {
+    state = { ...state, ...patch };
+    syncMockKeepalive();
+    notify();
+  }
+
+  function syncMockKeepalive(): void {
+    if (state.mock.running && !mockKeepaliveTimer && !disposed) {
+      mockKeepaliveTimer = setInterval(() => {
+        if (disposed || !state.mock.running) return;
+        void sdk.worker
+          .call<MockServerState>('mock.keepalive', {}, { projectId: state.projectId })
+          .then((mock) => {
+            if (mock && typeof mock.running === 'boolean') {
+              setState({ mock });
+            }
+          })
+          .catch(() => undefined);
+      }, 4 * 60 * 1000);
+    } else if (!state.mock.running && mockKeepaliveTimer) {
+      clearInterval(mockKeepaliveTimer);
+      mockKeepaliveTimer = null;
+    }
+  }
+
+  async function persistState(next?: Partial<PersistedPluginState>, nextHistory?: HistoryEntry[]): Promise<void> {
+    const scope = scopeForProject(state.projectId);
+    const { safeCollections, extractedSecrets } = sanitizeCollectionsForStorage(
+      next?.collections ?? state.collections,
+    );
+    for (const item of extractedSecrets) {
+      await sdk.worker
+        .call('secrets.setEndpointAuth', { endpointId: item.endpointId, value: item.value }, { projectId: state.projectId })
+        .catch(() => undefined);
+    }
+    const payload: PersistedPluginState = {
+      collections: safeCollections,
+      environments: stripSecretsFromEnvs(next?.environments ?? state.environments),
+      activeEnvId: next?.activeEnvId !== undefined ? next.activeEnvId : state.activeEnvId,
+      apifox: next?.apifox ?? state.apifox,
+    };
+    try {
+      await sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
+      if (nextHistory) {
+        await sdk.storage.put(STORAGE_HISTORY_KEY, nextHistory.slice(0, MAX_HISTORY_ENTRIES), scope);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      sdk.ui.toast({
+        message: `API Studio storage save failed: ${msg}`,
+        tone: 'error',
+      });
+    }
+  }
+
+  function applySnapshot(snapshot: WorkspaceSnapshot): void {
+    const envs =
+      snapshot.environments && snapshot.environments.length > 0
+        ? snapshot.environments
+        : [createDefaultEnvironment()];
+    setState({
+      collections: snapshot.collections ?? [],
+      environments: envs,
+      activeEnvId: snapshot.activeEnvId ?? envs[0]?.id ?? null,
+      history: snapshot.history ?? [],
+      apifox: snapshot.apifox ?? state.apifox,
+      mock: snapshot.mock ?? state.mock,
+      cliTools: snapshot.cliTools ?? state.cliTools,
+    });
+  }
+
+  async function hydrateForProject(projectId: string | null): Promise<void> {
+    const key = projectId ?? '__global__';
+    if (loadedProjectKey === key) return;
+    loadedProjectKey = key;
+    const seq = ++hydrateSeq;
+
+    activeStreamSub?.cancel();
+    activeStreamSub = null;
+    unsubWorkerEvents?.();
+    unsubWorkerEvents = null;
+
+    setState({
+      projectId,
+      loading: true,
+      error: null,
+      tabs: [],
+      activeTabId: null,
+      batchRun: null,
+    });
+    const scope = scopeForProject(projectId);
+
+    try {
+      const [storedStateItem, storedHistoryItem] = await Promise.all([
+        sdk.storage.get(STORAGE_STATE_KEY, scope).catch(() => null),
+        sdk.storage.get(STORAGE_HISTORY_KEY, scope).catch(() => null),
+      ]);
+
+      const stored = (storedStateItem?.value ?? null) as Partial<PersistedPluginState> | null;
+      const storedHistory = Array.isArray(storedHistoryItem?.value)
+        ? (storedHistoryItem.value as HistoryEntry[]).slice(0, MAX_HISTORY_ENTRIES)
+        : [];
+
+      const envs =
+        Array.isArray(stored?.environments) && stored.environments.length > 0
+          ? stored.environments
+          : [createDefaultEnvironment()];
+
+      const snapshot = await sdk.worker.call<WorkspaceSnapshot>(
+        'state.sync',
+        {
+          collections: Array.isArray(stored?.collections) ? stored.collections : [],
+          environments: stripSecretsFromEnvs(envs),
+          activeEnvId: stored?.activeEnvId ?? envs[0]?.id ?? null,
+          history: storedHistory,
+          apifox: stored?.apifox ?? state.apifox,
+        },
+        { projectId },
+      );
+
+      if (disposed || seq !== hydrateSeq) return;
+      applySnapshot(snapshot);
+      setState({ loading: false });
+
+      unsubWorkerEvents = await sdk.worker
+        .onEvent(
+          (ev) => {
+            if (disposed) return;
+            if (ev.event === 'mock.status' && ev.payload && typeof ev.payload === 'object') {
+              setState({ mock: ev.payload as MockServerState });
+            } else if (ev.event === 'state.updated') {
+              void sdk.worker
+                .call<WorkspaceSnapshot>('state.get', {}, { projectId })
+                .then((fresh) => {
+                  if (!disposed) {
+                    applySnapshot(fresh);
+                    void persistState(fresh, fresh.history);
+                  }
+                })
+                .catch(() => undefined);
+            }
+          },
+          { projectId },
+        )
+        .catch(() => null);
+    } catch (err) {
+      if (disposed || seq !== hydrateSeq) return;
+      setState({
+        loading: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  async function syncToWorker(
+    nextCollections = state.collections,
+    nextEnvs = state.environments,
+    nextActiveEnvId = state.activeEnvId,
+    nextHistory = state.history,
+  ): Promise<void> {
+    await persistState(
+      { collections: nextCollections, environments: nextEnvs, activeEnvId: nextActiveEnvId },
+      nextHistory,
+    );
+    const snapshot = await sdk.worker.call<WorkspaceSnapshot>(
+      'state.sync',
+      {
+        collections: nextCollections,
+        environments: stripSecretsFromEnvs(nextEnvs),
+        activeEnvId: nextActiveEnvId,
+        history: nextHistory,
+      },
+      { projectId: state.projectId },
+    );
+    applySnapshot(snapshot);
+  }
+
+  const actions: ApiStudioStoreController['actions'] = {
+    setLocale(locale) {
+      setState({ locale });
+    },
+    toggleSidebar() {
+      setState({ sidebarCollapsed: !state.sidebarCollapsed });
+    },
+    setSidebarMode(mode) {
+      setState({ sidebarMode: mode });
+    },
+    toggleSplitDirection() {
+      setState({
+        splitDirection: state.splitDirection === 'vertical' ? 'horizontal' : 'vertical',
+      });
+    },
+    setActiveModal(modal) {
+      setState({ activeModal: modal });
+    },
+    async setActiveEnv(envId) {
+      setState({ activeEnvId: envId });
+      await syncToWorker(state.collections, state.environments, envId);
+    },
+    openEndpointTab(collectionId, endpoint) {
+      const existing = state.tabs.find((t) => t.endpoint.id === endpoint.id);
+      if (existing) {
+        setState({ activeTabId: existing.tabId, batchRun: null });
+        return;
+      }
+      const tab: RequestTabState = {
+        tabId: `tab-${endpoint.id}`,
+        collectionId,
+        endpoint: structuredClone(endpoint),
+        dirty: false,
+        sending: false,
+        response: null,
+      };
+      setState({
+        tabs: [...state.tabs, tab],
+        activeTabId: tab.tabId,
+        batchRun: null,
+      });
+    },
+    openScratchTab(prefill) {
+      const ep = createEmptyEndpoint({
+        name: prefill?.name ?? 'Scratch Request',
+        method: prefill?.method ?? 'GET',
+        url: prefill?.url ?? '{{baseUrl}}/',
+        ...prefill,
+      });
+      const tab: RequestTabState = {
+        tabId: `tab-${ep.id}`,
+        collectionId: null,
+        endpoint: ep,
+        dirty: Boolean(prefill?.url),
+        sending: false,
+        response: null,
+      };
+      setState({
+        tabs: [...state.tabs, tab],
+        activeTabId: tab.tabId,
+        batchRun: null,
+      });
+    },
+    selectTab(tabId) {
+      setState({ activeTabId: tabId, batchRun: null });
+    },
+    closeTab(tabId) {
+      const idx = state.tabs.findIndex((t) => t.tabId === tabId);
+      if (idx === -1) return;
+      const nextTabs = state.tabs.filter((t) => t.tabId !== tabId);
+      if (nextTabs.length === 0) {
+        const scratch = createScratchTab();
+        setState({ tabs: [scratch], activeTabId: scratch.tabId });
+        return;
+      }
+      const nextActive =
+        state.activeTabId === tabId
+          ? (nextTabs[Math.min(idx, nextTabs.length - 1)]?.tabId ?? nextTabs[0]!.tabId)
+          : state.activeTabId;
+      setState({ tabs: nextTabs, activeTabId: nextActive });
+    },
+    updateActiveEndpoint(updater) {
+      if (!state.activeTabId) return;
+      const nextTabs = state.tabs.map((tab) =>
+        tab.tabId === state.activeTabId
+          ? { ...tab, endpoint: updater(tab.endpoint), dirty: true }
+          : tab,
+      );
+      setState({ tabs: nextTabs });
+    },
+    async saveActiveEndpoint() {
+      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!tab) return;
+      const updatedEp: ApiEndpoint = {
+        ...tab.endpoint,
+        updatedAt: new Date().toISOString(),
+      };
+
+      let nextCollections = [...state.collections];
+      let targetColId = tab.collectionId;
+
+      if (!targetColId) {
+        if (nextCollections.length === 0) {
+          const defaultCol: ApiCollection = {
+            id: `col-default`,
+            name: 'My APIs',
+            folders: [],
+            endpoints: [updatedEp],
+            source: { kind: 'manual' },
+            updatedAt: updatedEp.updatedAt,
+          };
+          nextCollections = [defaultCol];
+          targetColId = defaultCol.id;
+        } else {
+          targetColId = nextCollections[0]!.id;
+          nextCollections = nextCollections.map((c) =>
+            c.id === targetColId
+              ? { ...c, endpoints: [...c.endpoints, updatedEp], updatedAt: updatedEp.updatedAt }
+              : c,
+          );
+        }
+      } else {
+        nextCollections = nextCollections.map((c) => {
+          if (c.id !== targetColId) return c;
+          const exists = c.endpoints.some((e) => e.id === updatedEp.id);
+          return {
+            ...c,
+            endpoints: exists
+              ? c.endpoints.map((e) => (e.id === updatedEp.id ? updatedEp : e))
+              : [...c.endpoints, updatedEp],
+            updatedAt: updatedEp.updatedAt,
+          };
+        });
+      }
+
+      const nextTabs = state.tabs.map((t) =>
+        t.tabId === tab.tabId
+          ? { ...t, collectionId: targetColId, endpoint: updatedEp, dirty: false }
+          : t,
+      );
+      setState({ tabs: nextTabs, collections: nextCollections });
+      await syncToWorker(nextCollections);
+      sdk.ui.toast({ message: `Saved ${updatedEp.name}`, tone: 'success', durationMs: 2000 });
+    },
+    async createNewCollection(name) {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const col: ApiCollection = {
+        id: `col-${Date.now().toString(36)}`,
+        name: trimmed,
+        folders: [],
+        endpoints: [],
+        source: { kind: 'manual' },
+        updatedAt: new Date().toISOString(),
+      };
+      const next = [...state.collections, col];
+      setState({ collections: next });
+      await syncToWorker(next);
+    },
+    async createNewFolder(collectionId, name) {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const next = state.collections.map((c) =>
+        c.id === collectionId
+          ? {
+              ...c,
+              folders: [
+                ...c.folders,
+                { id: `fld-${Date.now().toString(36)}`, name: trimmed, parentId: null },
+              ],
+            }
+          : c,
+      );
+      setState({ collections: next });
+      await syncToWorker(next);
+    },
+    async createNewEndpointInCollection(collectionId, folderId = null) {
+      const ep = createEmptyEndpoint({
+        name: 'New Request',
+        folderId,
+        method: 'GET',
+        url: '{{baseUrl}}/',
+      });
+      const next = state.collections.map((c) =>
+        c.id === collectionId
+          ? { ...c, endpoints: [...c.endpoints, ep], updatedAt: ep.updatedAt }
+          : c,
+      );
+      setState({ collections: next });
+      actions.openEndpointTab(collectionId, ep);
+      await syncToWorker(next);
+    },
+    async deleteEndpoint(collectionId, endpointId) {
+      const next = state.collections.map((c) =>
+        c.id === collectionId
+          ? { ...c, endpoints: c.endpoints.filter((e) => e.id !== endpointId) }
+          : c,
+      );
+      setState({ collections: next });
+      await syncToWorker(next);
+    },
+    async sendActiveRequest() {
+      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!tab || tab.sending) return;
+      const tabId = tab.tabId;
+
+      setState({
+        error: null,
+        batchRun: null,
+        tabs: state.tabs.map((t) => (t.tabId === tabId ? { ...t, sending: true } : t)),
+      });
+
+      try {
+        const res = await sdk.worker.call<{
+          response: HttpResponseRecord;
+          historyEntry: HistoryEntry;
+          extractedNonSecrets: Array<{ key: string; value: string }>;
+          extractedSecrets: string[];
+          snapshot: WorkspaceSnapshot;
+        }>(
+          'http.send',
+          {
+            endpoint: tab.endpoint,
+            envId: state.activeEnvId,
+          },
+          { projectId: state.projectId },
+        );
+
+        applySnapshot(res.snapshot);
+        setState({
+          tabs: state.tabs.map((t) =>
+            t.tabId === tabId ? { ...t, sending: false, response: res.response } : t,
+          ),
+        });
+        await persistState(res.snapshot, res.snapshot.history);
+
+        if (res.extractedNonSecrets.length > 0 || res.extractedSecrets.length > 0) {
+          const names = [
+            ...res.extractedNonSecrets.map((x) => x.key),
+            ...res.extractedSecrets.map((k) => `${k} (secret)`),
+          ];
+          sdk.ui.toast({
+            message: `Extracted: ${names.join(', ')}`,
+            tone: 'info',
+            durationMs: 2500,
+          });
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setState({
+          tabs: state.tabs.map((t) =>
+            t.tabId === tabId
+              ? {
+                  ...t,
+                  sending: false,
+                  response: {
+                    status: null,
+                    statusText: 'Error',
+                    ok: false,
+                    durationMs: 0,
+                    sizeBytes: 0,
+                    truncated: false,
+                    headers: {},
+                    body: '',
+                    contentType: '',
+                    error: msg,
+                    assertions: [],
+                    extractions: [],
+                    resolvedUrl: tab.endpoint.url,
+                    timestamp: new Date().toISOString(),
+                  },
+                }
+              : t,
+          ),
+        });
+      }
+    },
+    async importRawText(content, origin = 'import') {
+      const res = await sdk.worker.call<
+        | { kind: 'curl'; endpoint: ApiEndpoint }
+        | {
+            kind: 'openapi' | 'postman';
+            collectionId: string;
+            collectionName: string;
+            added: number;
+            updated: number;
+            snapshot: WorkspaceSnapshot;
+          }
+      >('import.parse', { content, origin }, { projectId: state.projectId });
+
+      if (res.kind === 'curl') {
+        actions.openScratchTab(res.endpoint);
+        return { message: `Imported cURL: ${res.endpoint.method} ${res.endpoint.name}` };
+      }
+
+      applySnapshot(res.snapshot);
+      await persistState(res.snapshot);
+      const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      if (firstEp) {
+        actions.openEndpointTab(res.collectionId, firstEp);
+      }
+      return {
+        message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`,
+      };
+    },
+    async scanWorkspace() {
+      const res = await sdk.worker.call<{
+        added: number;
+        updated: number;
+        discoveredFiles: string[];
+        cliTools: WorkspaceCliTool[];
+        snapshot: WorkspaceSnapshot;
+      }>('workspace.scan', {}, { projectId: state.projectId });
+      applySnapshot(res.snapshot);
+      await persistState(res.snapshot);
+      return {
+        message: `Scanned ${res.discoveredFiles.length} specs (+${res.added} new, ${res.updated} updated, ${res.cliTools.length} CLI configs)`,
+      };
+    },
+    async saveEnvironments(envs, activeId) {
+      setState({ environments: envs, activeEnvId: activeId });
+      await syncToWorker(state.collections, envs, activeId);
+    },
+    async setEnvSecret(envId, key, value) {
+      const snapshot = await sdk.worker.call<WorkspaceSnapshot>(
+        'env.setSecret',
+        { envId, key, value },
+        { projectId: state.projectId },
+      );
+      applySnapshot(snapshot);
+      await persistState(snapshot);
+    },
+    async deleteEnvSecret(envId, key) {
+      const snapshot = await sdk.worker.call<WorkspaceSnapshot>(
+        'env.deleteSecret',
+        { envId, key },
+        { projectId: state.projectId },
+      );
+      applySnapshot(snapshot);
+      await persistState(snapshot);
+    },
+    async saveApifoxConfig(cfg) {
+      const snapshot = await sdk.worker.call<WorkspaceSnapshot>(
+        'apifox.setConfig',
+        cfg,
+        { projectId: state.projectId },
+      );
+      applySnapshot(snapshot);
+      await persistState(snapshot);
+    },
+    async syncApifox() {
+      const res = await sdk.worker.call<{
+        collectionName: string;
+        added: number;
+        updated: number;
+        snapshot: WorkspaceSnapshot;
+      }>('apifox.sync', {}, { projectId: state.projectId });
+      applySnapshot(res.snapshot);
+      await persistState(res.snapshot);
+      return {
+        message: `Synced Apifox "${res.collectionName}": +${res.added} new, ${res.updated} updated`,
+      };
+    },
+    async runCollectionStream(collectionId, folderId = null) {
+      activeStreamSub?.cancel();
+      activeStreamSub = null;
+
+      const col = state.collections.find((c) => c.id === collectionId);
+      const folder = folderId ? col?.folders.find((f) => f.id === folderId) : null;
+
+      setState({
+        batchRun: {
+          running: true,
+          runId: 'pending',
+          collectionName: col?.name ?? collectionId,
+          folderName: folder?.name ?? null,
+          total: 0,
+          items: [],
+          summary: null,
+        },
+      });
+
+      try {
+        activeStreamSub = await sdk.worker.openStream<CollectionRunStreamChunk, CollectionRunSummary>(
+          'stream.runCollection',
+          { collectionId, folderId, envId: state.activeEnvId },
+          {
+            onChunk(chunk) {
+              if (disposed) return;
+              const current = state.batchRun;
+              if (!current) return;
+              if (chunk.kind === 'start') {
+                setState({
+                  batchRun: {
+                    ...current,
+                    runId: chunk.runId,
+                    collectionName: chunk.collectionName,
+                    folderName: chunk.folderName,
+                    total: chunk.total,
+                  },
+                });
+              } else if (chunk.kind === 'item') {
+                setState({
+                  batchRun: {
+                    ...current,
+                    items: [...current.items, chunk.item],
+                  },
+                });
+              } else if (chunk.kind === 'summary') {
+                setState({
+                  batchRun: {
+                    ...current,
+                    running: false,
+                    summary: chunk.summary,
+                    items: chunk.summary.items,
+                  },
+                });
+              }
+            },
+            onEnd(result) {
+              activeStreamSub = null;
+              if (disposed) return;
+              const current = state.batchRun;
+              if (current) {
+                setState({
+                  batchRun: {
+                    ...current,
+                    running: false,
+                    summary: result ?? current.summary,
+                  },
+                });
+              }
+            },
+            onError(error) {
+              activeStreamSub = null;
+              if (disposed) return;
+              const current = state.batchRun;
+              if (current) {
+                setState({
+                  batchRun: {
+                    ...current,
+                    running: false,
+                    error: error.message,
+                  },
+                });
+              }
+            },
+          },
+          { projectId: state.projectId },
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setState({
+          batchRun: {
+            running: false,
+            runId: 'error',
+            collectionName: col?.name ?? collectionId,
+            folderName: folder?.name ?? null,
+            total: 0,
+            items: [],
+            summary: null,
+            error: msg,
+          },
+        });
+      }
+    },
+    cancelCollectionRun() {
+      activeStreamSub?.cancel();
+      activeStreamSub = null;
+      if (state.batchRun) {
+        setState({ batchRun: { ...state.batchRun, running: false } });
+      }
+    },
+    clearBatchRun() {
+      setState({ batchRun: null });
+    },
+    async startMockServer(port) {
+      const mock = await sdk.worker.call<MockServerState>(
+        'mock.start',
+        typeof port === 'number' ? { port } : {},
+        { projectId: state.projectId },
+      );
+      setState({ mock });
+      sdk.ui.toast({
+        message: `Mock server running at ${mock.baseUrl}`,
+        tone: 'success',
+        durationMs: 3000,
+      });
+    },
+    async stopMockServer() {
+      const mock = await sdk.worker.call<MockServerState>(
+        'mock.stop',
+        {},
+        { projectId: state.projectId },
+      );
+      setState({ mock });
+      sdk.ui.toast({ message: 'Mock server stopped', tone: 'info', durationMs: 2000 });
+    },
+    async applyMockBaseUrlToActiveEnv() {
+      if (!state.mock.baseUrl) return;
+      const activeId = state.activeEnvId ?? state.environments[0]?.id;
+      if (!activeId) return;
+      const nextEnvs = state.environments.map((env) => {
+        if (env.id !== activeId) return env;
+        const hasBase = env.variables.some((v) => v.key === 'baseUrl');
+        const variables = hasBase
+          ? env.variables.map((v) =>
+              v.key === 'baseUrl' ? { ...v, value: state.mock.baseUrl!, enabled: true, secret: false } : v,
+            )
+          : [
+              ...env.variables,
+              {
+                id: `var-mock-base`,
+                key: 'baseUrl',
+                value: state.mock.baseUrl!,
+                secret: false,
+                enabled: true,
+              },
+            ];
+        return { ...env, baseUrl: state.mock.baseUrl!, variables, updatedAt: new Date().toISOString() };
+      });
+      await actions.saveEnvironments(nextEnvs, activeId);
+      sdk.ui.toast({
+        message: `baseUrl set to ${state.mock.baseUrl}`,
+        tone: 'success',
+        durationMs: 2500,
+      });
+    },
+    async clearHistory() {
+      setState({ history: [] });
+      await syncToWorker(state.collections, state.environments, state.activeEnvId, []);
+    },
+  };
+
+  function useStore(projectId: string | null): ApiStudioStoreState {
+    const [, setTick] = useState(0);
+    useEffect(() => {
+      const listener = () => setTick((t) => t + 1);
+      listeners.add(listener);
+      void hydrateForProject(projectId);
+      return () => {
+        listeners.delete(listener);
+      };
+    }, [projectId]);
+    return state;
+  }
+
+  return {
+    getState: () => state,
+    useStore,
+    dispose() {
+      disposed = true;
+      activeStreamSub?.cancel();
+      activeStreamSub = null;
+      unsubWorkerEvents?.();
+      unsubWorkerEvents = null;
+      if (mockKeepaliveTimer) {
+        clearInterval(mockKeepaliveTimer);
+        mockKeepaliveTimer = null;
+      }
+      listeners.clear();
+    },
+    actions,
+  };
+}
