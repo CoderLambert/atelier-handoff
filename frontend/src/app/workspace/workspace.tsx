@@ -605,6 +605,7 @@ export default function Workspace() {
                 onOpenNavigation={view === 'chat' ? () => openDrawer('navigation') : undefined}
                 leftDrawer={showLeft && view === 'chat' ? leftDrawer : undefined}
               />
+              <WorkspacePluginChrome projectId={activeProjectId ?? null}>
               <div className="react-center">
                 {ready.isError ? (
                   <div className="px-5 py-4" role="alert">
@@ -828,7 +829,7 @@ export default function Workspace() {
                   ) : null}
                 </Suspense>
               </div>
-              <WorkspacePluginChrome projectId={activeProjectId ?? null} />
+              </WorkspacePluginChrome>
             </main>
           }
         />

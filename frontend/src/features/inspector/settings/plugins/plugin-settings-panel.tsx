@@ -3,8 +3,19 @@
  * @implementation 分组展示核心/内置模块与已安装外部插件，提供 Tier 2 受信宿主全局策略总开关、按项目（byProject）三态覆写、availability 环境状态徽章以及受单飞锁与二次确认弹窗保护的开关控制。
  * @updated 2026-12-17T21:50:00+08:00
  */
-import { useMemo, useState } from 'react';
-import { Download, Plus, Puzzle, RefreshCw, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  Download,
+  PanelBottom,
+  PanelLeft,
+  PanelRight,
+  Plus,
+  Puzzle,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import type {
   ExternalPluginPreviewResponse,
   ExternalPluginUpdateAllLocalResponse,
@@ -34,6 +45,10 @@ import {
   useWorkbenchPlugins,
   type ResolvedWorkbenchPlugin,
 } from '@/app/plugins';
+import {
+  pluginLayoutStore,
+  type PluginDockPosition,
+} from '@/app/plugins/slots/plugin-layout-store';
 import { useUpdateAllLocalPlugins } from '@/use-query/plugins/use-update-all-local-plugins';
 import { useUpdatePluginTrustPolicy } from '@/use-query/plugins/use-update-plugin-trust-policy';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
@@ -90,6 +105,11 @@ export function PluginSettingsPanel() {
       bootstrap: bootstrap.data,
       activeProjectId,
     });
+  const dockPosition = useSyncExternalStore(
+    pluginLayoutStore.subscribe,
+    () => pluginLayoutStore.getSnapshot().dockPosition,
+    () => 'bottom' as PluginDockPosition,
+  );
 
   const [errorText, setErrorText] = useState<string>();
   const [confirmDialog, setConfirmDialog] = useState<PendingConfirmDialog>();
@@ -446,6 +466,52 @@ export function PluginSettingsPanel() {
             aria-label={t('trusted.policyToggleLabel')}
             onCheckedChange={(checked) => void handleTrustPolicyChange(checked)}
           />
+        </div>
+      </div>
+
+      <div
+        data-plugin-dock-settings-card="true"
+        className="border-border bg-card flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4"
+      >
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="bg-muted text-foreground mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg">
+            {dockPosition === 'right' ? (
+              <PanelRight size={18} aria-hidden="true" />
+            ) : dockPosition === 'left' ? (
+              <PanelLeft size={18} aria-hidden="true" />
+            ) : (
+              <PanelBottom size={18} aria-hidden="true" />
+            )}
+          </div>
+          <div className="min-w-0 space-y-1">
+            <span className="text-sm font-medium">{t('dock.settingsTitle')}</span>
+            <p className="text-muted-foreground text-xs leading-relaxed">
+              {t('dock.settingsDescription')}
+            </p>
+          </div>
+        </div>
+        <div className="shrink-0">
+          <Select
+            value={dockPosition}
+            onValueChange={(value) => {
+              if (value === 'bottom' || value === 'right' || value === 'left') {
+                pluginLayoutStore.setDockPosition(value);
+              }
+            }}
+          >
+            <SelectTrigger
+              data-plugin-dock-position-select="true"
+              aria-label={t('dock.settingsTitle')}
+              className="h-8 w-40 text-xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="bottom">{t('dock.dropZone.bottom')}</SelectItem>
+              <SelectItem value="right">{t('dock.dropZone.right')}</SelectItem>
+              <SelectItem value="left">{t('dock.dropZone.left')}</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
 

@@ -32,7 +32,7 @@ import { parseUnifiedDiff } from '@components/code/diff-block';
 import { HostToastStore, MAX_HOST_TOASTS } from '@components/ui/toast-store';
 import { shouldRestoreSurfaceFocus } from './surfaces/plugin-surface-tabs';
 import { HOST_UI_COMPONENTS } from './host-sdk/ui-primitives';
-import { PluginLayoutStore } from './slots/plugin-layout-store';
+import { PluginLayoutStore, resolveDockDropZone } from './slots/plugin-layout-store';
 import {
   buildSurfaceTabKey,
   MAX_PLUGIN_SURFACE_TABS,
@@ -2237,4 +2237,45 @@ test('HOST_UI_COMPONENTS exposes all six frozen Atelier UI primitives', () => {
   assert.equal(typeof HOST_UI_COMPONENTS.Badge, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.Input, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.Switch, 'function');
+});
+
+test('PluginLayoutStore supports 3-zone docking, side width clamping, cycling, and drag commit/cancel', () => {
+  const store = new PluginLayoutStore();
+  assert.equal(store.getSnapshot().dockPosition, 'bottom');
+  assert.equal(store.getSnapshot().sideDockWidthPx, 440);
+  assert.equal(store.getSnapshot().dragState, null);
+
+  store.cycleDockPosition();
+  assert.equal(store.getSnapshot().dockPosition, 'right');
+  store.cycleDockPosition();
+  assert.equal(store.getSnapshot().dockPosition, 'left');
+  store.cycleDockPosition();
+  assert.equal(store.getSnapshot().dockPosition, 'bottom');
+
+  store.setSideDockWidth(1200);
+  assert.equal(store.getSnapshot().sideDockWidthPx, 760);
+  store.setSideDockWidth(120);
+  assert.equal(store.getSnapshot().sideDockWidthPx, 320);
+
+  store.startDockDrag({ label: 'Git Inspector', clientX: 900, clientY: 300, target: 'right' });
+  assert.equal(store.getSnapshot().dragState?.target, 'right');
+  store.updateDockDrag({ clientX: 120, clientY: 320, target: 'left' });
+  assert.equal(store.getSnapshot().dragState?.target, 'left');
+  store.commitDockDrag();
+  assert.equal(store.getSnapshot().dragState, null);
+  assert.equal(store.getSnapshot().dockPosition, 'left');
+
+  store.startDockDrag({ label: 'Task Runner', clientX: 500, clientY: 650, target: 'bottom' });
+  store.cancelDockDrag();
+  assert.equal(store.getSnapshot().dragState, null);
+  assert.equal(store.getSnapshot().dockPosition, 'left');
+});
+
+test('resolveDockDropZone maps stage coordinates to left, right, bottom, or neutral center', () => {
+  const stage = { left: 100, top: 50, width: 1000, height: 800 };
+  assert.equal(resolveDockDropZone(stage, 200, 300), 'left');
+  assert.equal(resolveDockDropZone(stage, 950, 300), 'right');
+  assert.equal(resolveDockDropZone(stage, 600, 720), 'bottom');
+  assert.equal(resolveDockDropZone(stage, 600, 300), null);
+  assert.equal(resolveDockDropZone(stage, 10, 300), null);
 });

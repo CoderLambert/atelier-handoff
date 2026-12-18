@@ -1624,6 +1624,7 @@ function activate(sdk) {
     sdk.ui.registerSlot({
       id: "file-tree",
       slot: "sidebar-section",
+      title: "Code Explorer",
       order: 20,
       render: renderFileTree
     }),
