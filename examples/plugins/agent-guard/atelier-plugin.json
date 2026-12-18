@@ -2,7 +2,7 @@
   "id": "community.agent-guard",
   "name": "Agent Guard",
   "description": "Real-time security policy engine and tool-call audit console for AI agent runs: blocks destructive shell commands, force pushes, hard resets, and secret file writes via fail-closed beforeToolCall hooks.",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "apiVersion": 1,
   "trustLevel": "trusted-host",
   "icon": "wrench",

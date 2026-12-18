@@ -687,6 +687,34 @@
     background-color: var(--ui-scrollbar-thumb-active);
   }
 
+
+  /* Plugin Host Semantic Token Contract
+   * Keeps shadcn/Tailwind-style semantic tokens inside mounted plugin containers
+   * aligned with Atelier's active theme (and prevents legacy root --muted alias
+   * from resolving to --ui-muted-foreground inside plugins).
+   */
+  [data-plugin-slot-item][data-plugin-id],
+  [data-plugin-surface][data-plugin-id] {
+    --background: var(--ui-background);
+    --foreground: var(--ui-foreground);
+    --card: var(--ui-card);
+    --card-foreground: var(--ui-foreground);
+    --popover: var(--ui-card);
+    --popover-foreground: var(--ui-foreground);
+    --primary: var(--ui-primary);
+    --primary-foreground: var(--ui-primary-foreground);
+    --secondary: var(--ui-secondary);
+    --secondary-foreground: var(--ui-secondary-foreground);
+    --muted: var(--ui-muted);
+    --muted-foreground: var(--ui-muted-foreground);
+    --accent: var(--ui-accent);
+    --accent-foreground: var(--ui-accent-foreground);
+    --destructive: var(--ui-destructive);
+    --border: var(--ui-border);
+    --input: var(--ui-input);
+    --ring: var(--ui-ring);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .atelier-scrollbar-thumb,
     .atelier-scrollbar-thumb[data-visible='true'],

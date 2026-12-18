@@ -67,7 +67,7 @@
 [data-plugin-id="community.git-release-pilot"] .grp-surface {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-height: 0;
 }
 
@@ -123,6 +123,7 @@
   border-color: var(--grp-border);
   color: var(--grp-fg);
   font-weight: 500;
+  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));
 }
 
 [data-plugin-id="community.git-release-pilot"] .grp-branch-pill {
@@ -159,19 +160,21 @@
   display: flex;
   gap: 10px;
   min-height: 0;
-  align-items: flex-start;
+  align-items: stretch;
 }
 
 [data-plugin-id="community.git-release-pilot"] .grp-card {
   border: 1px solid var(--grp-border);
   border-radius: calc(var(--grp-radius) + 2px);
   background: var(--grp-card);
+  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));
 }
 
 [data-plugin-id="community.git-release-pilot"] .grp-card-muted {
   border: 1px solid var(--grp-border);
   border-radius: calc(var(--grp-radius) + 2px);
-  background: var(--grp-sidebar);
+  background: var(--grp-card);
+  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));
 }
 
 /* Left Changed Files Pane */
@@ -190,7 +193,7 @@
   gap: 4px;
   padding: 5px 8px;
   border-bottom: 1px solid var(--grp-border);
-  background: var(--grp-muted-bg);
+  background: color-mix(in srgb, var(--grp-muted-bg) 65%, var(--grp-card));
 }
 
 [data-plugin-id="community.git-release-pilot"] .grp-files-count {
@@ -346,7 +349,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 2px 8px;
   border-radius: var(--grp-radius);
   border: 1px solid var(--grp-border);
   background: var(--grp-bg);
@@ -365,8 +368,8 @@
 
 [data-plugin-id="community.git-release-pilot"] .grp-chip-btn[data-active="true"] {
   background: var(--grp-selected);
-  border-color: color-mix(in srgb, var(--grp-primary) 40%, transparent);
-  color: var(--grp-fg);
+  border-color: color-mix(in srgb, var(--grp-primary) 35%, transparent);
+  color: var(--ui-selected-foreground, var(--grp-fg));
   font-weight: 600;
 }
 

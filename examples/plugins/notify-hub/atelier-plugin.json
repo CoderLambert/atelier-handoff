@@ -2,7 +2,7 @@
   "id": "community.notify-hub",
   "name": "Notify Hub",
   "description": "Tier 2 webhook & notification hub: AES-256-GCM encrypted webhook credentials, Slack/Discord/Feishu/DingTalk/Custom formatting, run-completion agent hooks, /notify-test command, and delivery history.",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "apiVersion": 1,
   "trustLevel": "trusted-host",
   "icon": "globe",

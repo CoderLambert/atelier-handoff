@@ -2,7 +2,7 @@
   "id": "community.git-release-pilot",
   "name": "Git Release Pilot",
   "description": "Tier 2 Git commit composer, live diff inspector, Conventional Changelog generator, and release studio.",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "apiVersion": 1,
   "trustLevel": "trusted-host",
   "icon": "folder-git-2",

@@ -111,12 +111,12 @@
   padding: 0 8px;
   border-radius: var(--ce-radius);
   border: 1px solid var(--ce-border);
-  background: var(--ce-bg);
+  background: var(--ce-card);
   color: var(--ce-fg);
   font-size: 11px;
   font-family: var(--ce-font-body);
   outline: none;
-  transition: border-color 120ms ease;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
 [data-plugin-id="community.code-explorer-ide"] .ce-input::placeholder {
@@ -154,8 +154,17 @@
 
 [data-plugin-id="community.code-explorer-ide"] .ce-tabs .ce-btn {
   height: 20px;
-  padding: 0 6px;
+  padding: 0 7px;
   border-radius: calc(var(--ce-radius) - 2px);
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id="community.code-explorer-ide"] .ce-tabs .ce-btn[data-active="true"] {
+  background: var(--ce-card);
+  border-color: var(--ce-border);
+  color: var(--ce-fg);
+  font-weight: 550;
+  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));
 }
 
 /* ── Rows & Tree ── */
