@@ -1,0 +1,205 @@
+/**
+ * @file 在 Workspace 宿主层注册 sdk.workbench 的实时能力提供者（模块状态、面板展开、草稿写入与内置终端命令执行）。
+ * @implementation 独立封装于 app/workspace 层，复用 drafts.ts 的 updateDraft 与 workbenchTerminalRunBus，显式检查 gitBusy/archived/creatingFork 与 skipAutoLaunch，既避免 workspace.tsx 超出行数上限又杜绝 plugins↔chat 循环依赖。
+ * @updated 2026-12-18T16:10:00+08:00
+ */
+import { useEffect, useRef } from 'react';
+import type { WorkbenchPanelId } from '@shared/actions';
+import type { BuiltinPluginId } from '@shared/plugins';
+import { composerTextLimit } from '@shared/sessions/message-quotes';
+import type { Session } from '@shared/types';
+import { defaultNewSessionDraft, newSessionDraftId, readDraft, updateDraft } from '../drafts';
+import { actions, store } from '../store';
+import type { ResolvedWorkbenchPlugin } from '../plugins';
+import { workbenchTerminalRunBus } from '../plugins/host-sdk/terminal-run-bus';
+import {
+  sanitizeWorkbenchTerminalCommand,
+  workbenchPluginBridge,
+  type WorkbenchPluginBridgeProvider,
+} from '../plugins/host-sdk/workbench-bridge';
+
+function panelToBuiltinModuleId(panelId: WorkbenchPanelId): BuiltinPluginId {
+  if (panelId === 'atelier.schedule') return 'atelier.schedules';
+  return panelId;
+}
+
+export interface UseWorkbenchPluginBridgeOptions {
+  readonly sessionId: string | undefined;
+  readonly activeProjectId: string | undefined;
+  readonly snapshotSession: Session | undefined;
+  readonly nativeExecution: boolean;
+  readonly gitBusy: boolean;
+  readonly plugins: readonly ResolvedWorkbenchPlugin[];
+  readonly openPanel: (
+    panelId: WorkbenchPanelId,
+    options?: { readonly focus?: boolean; readonly skipAutoLaunch?: boolean },
+  ) => { readonly projectId?: string } | void;
+}
+
+export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOptions): void {
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+
+  useEffect(() => {
+    const provider: WorkbenchPluginBridgeProvider = {
+      getActiveSessionId: () => optionsRef.current.sessionId ?? null,
+      getActiveProjectId: () => optionsRef.current.activeProjectId ?? null,
+
+      getModuleStatus: (moduleId) => {
+        const entry = optionsRef.current.plugins.find((item) => item.manifest.id === moduleId);
+        if (!entry) {
+          return { enabled: false, availability: 'unavailable' };
+        }
+        return {
+          enabled: entry.enabled,
+          availability: entry.availability,
+        };
+      },
+
+      openPanel: async (panelId) => {
+        const moduleId = panelToBuiltinModuleId(panelId);
+        const status = provider.getModuleStatus(moduleId);
+        if (!status.enabled) {
+          return { ok: false, reason: 'module-disabled' };
+        }
+        if (status.availability === 'unavailable') {
+          return { ok: false, reason: 'module-unavailable' };
+        }
+        if (panelId === 'atelier.plan') {
+          return {
+            ok: false,
+            reason: 'invalid-target',
+            message: 'The plan panel cannot be opened standalone via openPanel.',
+          };
+        }
+        if (
+          (panelId === 'atelier.terminal' ||
+            panelId === 'atelier.browser' ||
+            panelId === 'atelier.side-chat') &&
+          !optionsRef.current.sessionId
+        ) {
+          return { ok: false, reason: 'no-active-session' };
+        }
+        if (panelId === 'atelier.schedule' && !optionsRef.current.activeProjectId) {
+          return { ok: false, reason: 'no-active-project' };
+        }
+        if (optionsRef.current.gitBusy) {
+          return { ok: false, reason: 'busy', message: 'Workspace panel is currently busy.' };
+        }
+        const opened = optionsRef.current.openPanel(panelId, { focus: true });
+        if ((panelId === 'atelier.git' || panelId === 'atelier.schedule') && !opened?.projectId) {
+          return { ok: false, reason: 'no-active-project' };
+        }
+        return { ok: true, data: undefined };
+      },
+
+      insertToComposer: async (request) => {
+        const text = typeof request.text === 'string' ? request.text : '';
+        if (!text.trim()) {
+          return { ok: false, reason: 'invalid-target', message: 'Composer text is empty.' };
+        }
+        const currentSessionId = optionsRef.current.sessionId;
+        const currentProjectId = optionsRef.current.activeProjectId;
+        const snapshotSession = optionsRef.current.snapshotSession;
+
+        if (currentSessionId && snapshotSession?.id === currentSessionId) {
+          if (snapshotSession.status === 'archived') {
+            return {
+              ok: false,
+              reason: 'invalid-target',
+              message: 'Cannot insert into an archived session composer.',
+            };
+          }
+          if (snapshotSession.creatingFork) {
+            return {
+              ok: false,
+              reason: 'busy',
+              message: 'Session is currently forking.',
+            };
+          }
+        }
+
+        const draftId = currentSessionId
+          ? currentSessionId
+          : currentProjectId
+            ? `new:${newSessionDraftId(currentProjectId)}`
+            : null;
+        if (!draftId) {
+          return { ok: false, reason: 'no-active-project' };
+        }
+        if (store.getState().workspace.submitting[draftId]) {
+          return { ok: false, reason: 'busy', message: 'Composer is currently submitting.' };
+        }
+        const serverDraft = currentSessionId
+          ? snapshotSession?.id === currentSessionId
+            ? snapshotSession.draft
+            : undefined
+          : defaultNewSessionDraft(optionsRef.current.nativeExecution);
+        const currentDraft = readDraft(draftId, serverDraft);
+        const nextText =
+          request.mode === 'replace'
+            ? text
+            : currentDraft.text.trim().length > 0
+              ? `${currentDraft.text.replace(/\s+$/u, '')}\n\n${text}`
+              : text;
+        const boundedText =
+          nextText.length > composerTextLimit ? nextText.slice(0, composerTextLimit) : nextText;
+        updateDraft(draftId, { ...currentDraft, text: boundedText }, serverDraft, true);
+        if (request.focus !== false) {
+          store.dispatch(actions.requestComposerFocus({ sessionId: draftId }));
+        }
+        return { ok: true, data: undefined };
+      },
+
+      runInTerminal: async (pluginId, request, signal) => {
+        const sanitized = sanitizeWorkbenchTerminalCommand(request.command);
+        if (!sanitized) {
+          return {
+            ok: false,
+            reason: 'invalid-target',
+            message: 'Command must be a non-empty single-line string.',
+          };
+        }
+        const status = provider.getModuleStatus('atelier.terminal');
+        if (!status.enabled) {
+          return { ok: false, reason: 'module-disabled' };
+        }
+        if (status.availability === 'unavailable') {
+          return { ok: false, reason: 'module-unavailable' };
+        }
+        const currentSessionId = optionsRef.current.sessionId;
+        const currentProjectId = optionsRef.current.activeProjectId;
+        if (!currentSessionId) {
+          return { ok: false, reason: 'no-active-session' };
+        }
+        if (!currentProjectId) {
+          return { ok: false, reason: 'no-active-project' };
+        }
+        if (optionsRef.current.gitBusy) {
+          return { ok: false, reason: 'busy', message: 'Workspace panel is currently busy.' };
+        }
+        // Skip auto-launching a default unnamed shell so the plugin-owned tab is the sole launch.
+        optionsRef.current.openPanel('atelier.terminal', {
+          focus: request.focus !== false,
+          skipAutoLaunch: true,
+        });
+        return workbenchTerminalRunBus.enqueue({
+          requestId:
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? crypto.randomUUID()
+              : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          pluginId,
+          sessionId: currentSessionId,
+          projectId: currentProjectId,
+          request: {
+            ...request,
+            command: sanitized,
+          },
+          signal,
+        });
+      },
+    };
+
+    return workbenchPluginBridge.register(provider);
+  }, []);
+}

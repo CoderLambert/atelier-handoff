@@ -316,8 +316,27 @@ var __iconData7 = {
 __iconData7.node;
 var Maximize2 = createLucideIcon(__iconData7);
 
-// node_modules/lucide-react/dist/esm/icons/play.mjs
+// node_modules/lucide-react/dist/esm/icons/message-square-plus.mjs
 var __iconData8 = {
+  name: "message-square-plus",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z",
+        key: "18887p"
+      }
+    ],
+    ["path", { d: "M12 8v6", key: "1ib9pf" }],
+    ["path", { d: "M9 11h6", key: "1fldmi" }]
+  ]
+};
+__iconData8.node;
+var MessageSquarePlus = createLucideIcon(__iconData8);
+
+// node_modules/lucide-react/dist/esm/icons/play.mjs
+var __iconData9 = {
   name: "play",
   size: 24,
   node: [
@@ -330,11 +349,11 @@ var __iconData8 = {
     ]
   ]
 };
-__iconData8.node;
-var Play = createLucideIcon(__iconData8);
+__iconData9.node;
+var Play = createLucideIcon(__iconData9);
 
 // node_modules/lucide-react/dist/esm/icons/plus.mjs
-var __iconData9 = {
+var __iconData10 = {
   name: "plus",
   size: 24,
   node: [
@@ -342,11 +361,11 @@ var __iconData9 = {
     ["path", { d: "M12 5v14", key: "s699le" }]
   ]
 };
-__iconData9.node;
-var Plus = createLucideIcon(__iconData9);
+__iconData10.node;
+var Plus = createLucideIcon(__iconData10);
 
 // node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData10 = {
+var __iconData11 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -356,20 +375,20 @@ var __iconData10 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData10.node;
-var RefreshCw = createLucideIcon(__iconData10);
+__iconData11.node;
+var RefreshCw = createLucideIcon(__iconData11);
 
 // node_modules/lucide-react/dist/esm/icons/square.mjs
-var __iconData11 = {
+var __iconData12 = {
   name: "square",
   size: 24,
   node: [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }]]
 };
-__iconData11.node;
-var Square = createLucideIcon(__iconData11);
+__iconData12.node;
+var Square = createLucideIcon(__iconData12);
 
 // node_modules/lucide-react/dist/esm/icons/terminal.mjs
-var __iconData12 = {
+var __iconData13 = {
   name: "terminal",
   size: 24,
   node: [
@@ -377,11 +396,11 @@ var __iconData12 = {
     ["path", { d: "m4 17 6-6-6-6", key: "1yngyt" }]
   ]
 };
-__iconData12.node;
-var Terminal = createLucideIcon(__iconData12);
+__iconData13.node;
+var Terminal = createLucideIcon(__iconData13);
 
 // node_modules/lucide-react/dist/esm/icons/x.mjs
-var __iconData13 = {
+var __iconData14 = {
   name: "x",
   size: 24,
   node: [
@@ -389,8 +408,8 @@ var __iconData13 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData13.node;
-var X = createLucideIcon(__iconData13);
+__iconData14.node;
+var X = createLucideIcon(__iconData14);
 
 // examples/plugins/task-runner/src/client/styles.css
 var styles_default = '[data-plugin-id="community.task-runner"] .tr-scope {\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-body, system-ui, -apple-system, sans-serif);\n  font-size: 12px;\n  line-height: 1.4;\n}\n\n/* \u2500\u2500 Layout Containers \u2500\u2500 */\n\n[data-plugin-id="community.task-runner"] .tr-drawer-root {\n  display: flex;\n  gap: 10px;\n  height: 100%;\n  min-height: 196px;\n  min-width: 0;\n  padding: 6px 8px;\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.task-runner"] .tr-console-root {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  height: 100%;\n  min-height: 360px;\n  min-width: 0;\n  padding: 12px 14px;\n  box-sizing: border-box;\n  background: var(--ui-background, #f4f5f8);\n}\n\n[data-plugin-id="community.task-runner"] .tr-console-topbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.task-runner"] .tr-console-split {\n  display: flex;\n  gap: 12px;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n}\n\n[data-plugin-id="community.task-runner"] .tr-error-banner {\n  font-size: 11.5px;\n  color: var(--ui-destructive, #b91c1c);\n  background: color-mix(in srgb, var(--ui-destructive, #b91c1c) 10%, transparent);\n  border: 1px solid color-mix(in srgb, var(--ui-destructive, #b91c1c) 28%, transparent);\n  border-radius: var(--radius-sm, 6px);\n  padding: 6px 8px;\n}\n\n/* \u2500\u2500 Segmented Tabs (Console) \u2500\u2500 */\n\n[data-plugin-id="community.task-runner"] .tr-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.task-runner"] .tr-tab-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 3px 9px;\n  border: 1px solid transparent;\n  border-radius: calc(var(--radius-sm, 6px) - 2px);\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.task-runner"] .tr-tab-btn:hover {\n  color: var(--ui-foreground, #141518);\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.task-runner"] .tr-tab-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  border-color: var(--ui-border, #e4e5e9);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));\n}\n\n/* \u2500\u2500 Left Task / History Pane \u2500\u2500 */\n\n[data-plugin-id="community.task-runner"] .tr-list-pane {\n  flex-shrink: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  min-height: 0;\n  border-right: 1px solid var(--ui-border, #e4e5e9);\n  padding-right: 10px;\n}\n\n[data-plugin-id="community.task-runner"] .tr-list-pane-drawer {\n  width: 268px;\n}\n\n[data-plugin-id="community.task-runner"] .tr-list-pane-console {\n  width: 300px;\n}\n\n[data-plugin-id="community.task-runner"] .tr-history-list {\n  gap: 4px;\n  overflow-y: auto;\n}\n\n[data-plugin-id="community.task-runner"] .tr-toolbar-row {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.task-runner"] .tr-compact-input {\n  height: 26px !important;\n  font-size: 11.5px !important;\n  padding: 0 8px !important;\n  flex: 1;\n  min-width: 0;\n}\n\n[data-plugin-id="community.task-runner"] .tr-mono-input {\n  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace) !important;\n}\n\n[data-plugin-id="community.task-runner"] .tr-icon-action {\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.task-runner"] .tr-source-filters {\n  display: flex;\n  align-items: center;\n  gap: 3px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.task-runner"] .tr-filter-chip {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px 7px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid transparent;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 10.5px;\n  line-height: 1.5;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease;\n}\n\n[data-plugin-id="community.task-runner"] .tr-filter-chip:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.task-runner"] .tr-filter-chip[data-active="true"] {\n  background: var(--ui-selected, #e2e4ea);\n  color: var(--ui-foreground, #141518);\n  border-color: color-mix(in srgb, var(--ui-primary, #18181b) 28%, transparent);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.task-runner"] .tr-scroll-list {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id="community.task-runner"] .tr-empty-hint {\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  padding: 8px 4px;\n}\n\n/* \u2500\u2500 Task & History Rows \u2500\u2500 */\n\n[data-plugin-id="community.task-runner"] .tr-task-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  min-width: 0;\n  padding: 4px 6px;\n  border-radius: var(--radius-sm, 6px);\n  background: transparent;\n  color: inherit;\n  cursor: pointer;\n  box-sizing: border-box;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id="community.task-runner"] .tr-task-row:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.task-runner"] .tr-task-row:focus-visible {\n  outline: 1.5px solid var(--ui-primary, #18181b);\n  outline-offset: -1px;\n}\n\n[data-plugin-id="community.task-runner"] .tr-task-name {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 12px;\n}\n\n[data-plugin-id="community.task-runner"] .tr-row-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  border-radius: calc(var(--radius-sm, 6px) - 1px);\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  padding: 0;\n  flex-shrink: 0;\n  transition: background-color 100ms ease, color 100ms ease;\n}\n\n[data-plugin-id="community.task-runner"] .tr-row-icon-btn:hover {\n  background: var(--ui-selected, #e2e4ea);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.task-runner"] .tr-play-btn {\n  color: var(--ui-primary, #18181b);\n}\n\n[data-plugin-id="community.task-runner"] .tr-history-row {\n  display: flex;\n  flex-direction: column;\n  align-items: stretch;\n  gap: 3px;\n  width: 100%;\n  min-width: 0;\n  padding: 6px 8px;\n  border: 1px solid transparent;\n  border-radius: var(--radius-sm, 6px);\n  background: transparent;\n  color: inherit;\n  text-align: left;\n  cursor: pointer;\n  transition: background-color 100ms ease, border-color 100ms ease;\n}\n\n[data-plugin-id="community.task-runner"] .tr-history-row:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.task-runner"] .tr-history-row[data-active="true"] {\n  background: var(--ui-selected, #e2e4ea);\n  border-color: var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.task-runner"] .tr-history-row-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n}\n\n[data-plugin-id="community.task-runner"] .tr-history-name {\n  font-weight: 500;\n}\n\n[data-plugin-id="community.task-runner"] .tr-history-row-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  font-size: 10.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);\n}\n\n/* \u2500\u2500 Output Viewport \u2500\u2500 */\n\n[data-plugin-id="community.task-runner"] .tr-output-pane {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.task-runner"] .tr-output-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.task-runner"] .tr-output-meta {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  flex: 1;\n}\n\n[data-plugin-id="community.task-runner"] .tr-run-title {\n  font-size: 12px;\n  font-weight: 600;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.task-runner"] .tr-muted-label {\n  font-size: 12px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.task-runner"] .tr-duration {\n  font-size: 11px;\n  color: var(--ui-muted-foreground, #595d66);\n  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.task-runner"] .tr-output-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.task-runner"] .tr-compact-btn {\n  gap: 4px !important;\n  font-size: 11px !important;\n}\n\n[data-plugin-id="community.task-runner"] .tr-command-line {\n  font-size: 11px;\n  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);\n  color: var(--ui-muted-foreground, #595d66);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.task-runner"] .tr-log {\n  margin: 0;\n  padding: 10px 12px;\n  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);\n  font-size: 11.5px;\n  line-height: 1.5;\n  white-space: pre-wrap;\n  word-break: break-word;\n  overflow: auto;\n  flex: 1;\n  min-height: 0;\n  color: var(--ui-foreground, #141518);\n  background: var(--ui-card, #ffffff);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-sm, 6px);\n}\n\n/* \u2500\u2500 Badges (Status & Source) \u2500\u2500 */\n\n[data-plugin-id="community.task-runner"] .tr-status-badge {\n  display: inline-flex !important;\n  align-items: center !important;\n  gap: 4px !important;\n  height: 18px !important;\n  padding: 0 7px !important;\n  font-size: 10px !important;\n  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace) !important;\n  font-weight: 600 !important;\n  flex-shrink: 0;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.task-runner"] .tr-tone-running {\n  color: var(--ui-info, #2563eb) !important;\n  background: color-mix(in srgb, var(--ui-info, #2563eb) 14%, transparent) !important;\n  border-color: color-mix(in srgb, var(--ui-info, #2563eb) 32%, transparent) !important;\n}\n\n[data-plugin-id="community.task-runner"] .tr-tone-passed {\n  color: var(--ui-success, #16a34a) !important;\n  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent) !important;\n  border-color: color-mix(in srgb, var(--ui-success, #16a34a) 32%, transparent) !important;\n}\n\n[data-plugin-id="community.task-runner"] .tr-tone-failed {\n  color: var(--ui-destructive, #dc2626) !important;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 14%, transparent) !important;\n  border-color: color-mix(in srgb, var(--ui-destructive, #dc2626) 32%, transparent) !important;\n}\n\n[data-plugin-id="community.task-runner"] .tr-tone-stopped {\n  color: var(--ui-warning, #d97706) !important;\n  background: color-mix(in srgb, var(--ui-warning, #d97706) 14%, transparent) !important;\n  border-color: color-mix(in srgb, var(--ui-warning, #d97706) 32%, transparent) !important;\n}\n\n[data-plugin-id="community.task-runner"] .tr-tone-idle {\n  color: var(--ui-muted-foreground, #595d66) !important;\n  background: var(--ui-muted, #eceef3) !important;\n  border-color: var(--ui-border, #e4e5e9) !important;\n}\n\n[data-plugin-id="community.task-runner"] .tr-source-badge {\n  height: 17px !important;\n  padding: 0 6px !important;\n  font-size: 10px !important;\n  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace) !important;\n  font-weight: 600 !important;\n  flex-shrink: 0;\n  border: none !important;\n}\n\n[data-plugin-id="community.task-runner"] .tr-src-npm {\n  color: var(--ui-destructive, #dc2626) !important;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 13%, transparent) !important;\n}\n\n[data-plugin-id="community.task-runner"] .tr-src-make {\n  color: var(--ui-info, #2563eb) !important;\n  background: color-mix(in srgb, var(--ui-info, #2563eb) 13%, transparent) !important;\n}\n\n[data-plugin-id="community.task-runner"] .tr-src-python {\n  color: var(--ui-success, #059669) !important;\n  background: color-mix(in srgb, var(--ui-success, #059669) 13%, transparent) !important;\n}\n\n[data-plugin-id="community.task-runner"] .tr-src-cargo {\n  color: var(--ui-warning, #d97706) !important;\n  background: color-mix(in srgb, var(--ui-warning, #d97706) 13%, transparent) !important;\n}\n\n[data-plugin-id="community.task-runner"] .tr-src-custom {\n  color: var(--ui-primary, #18181b) !important;\n  background: color-mix(in srgb, var(--ui-primary, #18181b) 12%, transparent) !important;\n}\n\n/* \u2500\u2500 Status Bar Trigger \u2500\u2500 */\n\n[data-plugin-id="community.task-runner"] .tr-status-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  border-radius: var(--radius-sm, 6px);\n  padding: 2px 7px;\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 110ms ease, color 110ms ease;\n}\n\n[data-plugin-id="community.task-runner"] .tr-status-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.task-runner"] .tr-status-btn[data-tone="running"] {\n  color: var(--ui-info, #2563eb);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.task-runner"] .tr-status-btn[data-tone="passed"] {\n  color: var(--ui-success, #16a34a);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.task-runner"] .tr-status-btn[data-tone="failed"] {\n  color: var(--ui-destructive, #dc2626);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.task-runner"] .tr-status-btn[data-tone="stopped"] {\n  color: var(--ui-warning, #d97706);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.task-runner"] .tr-status-label {\n  max-width: 180px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* \u2500\u2500 Animations \u2500\u2500 */\n\n@keyframes tr-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n[data-plugin-id="community.task-runner"] .tr-spin {\n  animation: tr-spin 1s linear infinite;\n}\n';
@@ -495,19 +514,24 @@ function OutputViewport({
     if (!el) return;
     el.scrollTop = el.scrollHeight;
   }, [run?.runId, run?.output]);
-  const handleCopyError = () => {
-    if (!run) return;
+  const buildErrorSummary = () => {
+    if (!run) return "";
     const tail = tailText(run.output, 80) || "(no output)";
     const exitPart = run.exitCode !== null && run.exitCode !== void 0 ? ` (exit code ${run.exitCode})` : "";
-    const payload = [
+    return [
       `Task: ${run.name}`,
       `Command: ${run.command}`,
       `Status: ${run.status}${exitPart}`,
       `Duration: ${formatDuration(run.status === "running" ? liveElapsed : run.durationMs)}`,
       "",
-      "--- Output Tail ---",
-      tail
+      "```text",
+      tail,
+      "```"
     ].join("\n");
+  };
+  const handleCopyError = () => {
+    if (!run) return;
+    const payload = buildErrorSummary();
     void copyText(payload).then(() => {
       setCopied(true);
       sdk.ui.toast({
@@ -520,6 +544,26 @@ function OutputViewport({
     }).catch(() => {
       sdk.ui.toast({ message: "Clipboard unavailable", tone: "error", durationMs: 1800 });
     });
+  };
+  const handleSendToChat = async () => {
+    if (!run || !sdk.workbench?.chat) return;
+    const text = `Please help diagnose this task output:
+
+${buildErrorSummary()}`;
+    const res = await sdk.workbench.chat.insertToComposer({ text, mode: "append", focus: true });
+    if (res.ok) {
+      sdk.ui.toast({
+        message: "Inserted task output into chat composer",
+        tone: "success",
+        durationMs: 2e3
+      });
+    } else {
+      sdk.ui.toast({
+        message: res.message || "Could not insert into chat composer",
+        tone: "warning",
+        durationMs: 2200
+      });
+    }
   };
   const statusInfo = getStatusDisplay(run?.status, run?.exitCode);
   const isRunning = run?.status === "running";
@@ -565,6 +609,40 @@ function OutputViewport({
             children: [
               /* @__PURE__ */ jsx(RefreshCw, { size: 11, "aria-hidden": "true" }),
               /* @__PURE__ */ jsx("span", { children: "Rerun" })
+            ]
+          }
+        ),
+        run && sdk.workbench?.terminal.isAvailable() && /* @__PURE__ */ jsxs(
+          Button,
+          {
+            type: "button",
+            variant: "outline",
+            size: "xs",
+            className: "tr-compact-btn",
+            onClick: () => void actions.runTask({
+              name: run.name,
+              command: run.command,
+              mode: "workbench-terminal"
+            }),
+            title: "Run in built-in xterm Terminal",
+            children: [
+              /* @__PURE__ */ jsx(Terminal, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx("span", { children: "Terminal" })
+            ]
+          }
+        ),
+        run && /* @__PURE__ */ jsxs(
+          Button,
+          {
+            type: "button",
+            variant: "outline",
+            size: "xs",
+            className: "tr-compact-btn",
+            onClick: () => void handleSendToChat(),
+            title: "Insert command and output tail into chat composer",
+            children: [
+              /* @__PURE__ */ jsx(MessageSquarePlus, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx("span", { children: "Ask AI" })
             ]
           }
         ),
@@ -968,6 +1046,35 @@ function createTaskStore(sdk) {
     const cleanName = String(spec.name || cleanCmd).trim();
     state.error = "";
     emitStore();
+    const preferTerminal = spec.mode !== "background";
+    if (preferTerminal && sdk.workbench?.terminal.isAvailable()) {
+      const result = await sdk.workbench.terminal.runInTab({
+        command: cleanCmd,
+        title: cleanName.slice(0, 128),
+        reuseByTitle: true,
+        clearBeforeRun: true,
+        focus: true
+      });
+      if (result.ok) {
+        sdk.ui.toast({
+          message: result.data.reused ? `Reused Terminal tab "${cleanName}"` : `Running "${cleanName}" in built-in Terminal`,
+          tone: "info",
+          durationMs: 1800
+        });
+        return;
+      }
+      if (result.reason === "limit-reached") {
+        sdk.ui.toast({
+          message: "Terminal tab limit reached; close a tab or run in background.",
+          tone: "warning",
+          durationMs: 2600
+        });
+        return;
+      }
+      if (result.reason === "aborted") {
+        return;
+      }
+    }
     try {
       const started = await sdk.worker.call("tasks.run", {
         name: cleanName,
@@ -1286,9 +1393,30 @@ function activate(sdk) {
       ] })
     ] });
   }
+  function TerminalTasksSidebarSlot({ projectId }) {
+    const store = useTaskStore(projectId);
+    return /* @__PURE__ */ jsx2("div", { className: "tr-scope flex min-h-0 flex-col", children: /* @__PURE__ */ jsx2(
+      TaskListPane,
+      {
+        projectId,
+        store,
+        actions,
+        ui,
+        widthClass: "w-full border-r-0"
+      }
+    ) });
+  }
+  sdk.ui.registerSlot({
+    id: "terminal-tasks",
+    slot: "terminal-sidebar",
+    title: "Tasks",
+    order: 10,
+    render: TerminalTasksSidebarSlot
+  });
   sdk.ui.registerSlot({
     id: "task-drawer",
     slot: "bottom-drawer",
+    title: "Task Runner",
     order: 10,
     render: TaskDrawerSlot
   });

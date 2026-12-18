@@ -399,10 +399,85 @@ export function PluginSlotHost({
     );
   }
 
+  if (slotId === 'terminal-sidebar') {
+    if (items.length === 0) return null;
+    const collapsed = layout.collapsedSidebarSections['host:terminal-sidebar'] === true;
+    return (
+      <aside
+        data-plugin-slot="terminal-sidebar"
+        aria-label={t('terminal.sidebarRegion')}
+        className={cn(
+          'border-border/70 bg-muted/20 hidden shrink-0 flex-col border-r text-xs md:flex',
+          collapsed ? 'w-8' : 'w-56 max-w-[38%]',
+          className,
+        )}
+      >
+        <div className="border-border/60 flex items-center justify-between gap-1 border-b px-1.5 py-1">
+          {!collapsed ? (
+            <span className="text-muted-foreground truncate pl-1 text-[11px] font-medium">
+              {items.length === 1 ? (items[0]?.title ?? t('terminal.sidebarTitle')) : t('terminal.sidebarTitle')}
+            </span>
+          ) : null}
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-expanded={!collapsed}
+            aria-label={t('terminal.toggleSidebar')}
+            onClick={() => pluginLayoutStore.toggleSidebarSection('host:terminal-sidebar')}
+          >
+            {collapsed ? (
+              <ChevronRight className="size-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="size-3.5" aria-hidden="true" />
+            )}
+          </Button>
+        </div>
+        {!collapsed ? (
+          <div className="divide-border/50 min-h-0 flex-1 space-y-2 divide-y overflow-y-auto p-2">
+            {items.map((item) => {
+              const Contribution = item.render as ComponentType<PluginSlotRenderProps>;
+              return (
+                <div
+                  key={`${item.pluginId}:${item.id}`}
+                  data-plugin-id={item.pluginId}
+                  data-plugin-slot-item={item.id}
+                  className="min-w-0"
+                >
+                  <PluginErrorBoundary
+                    pluginId={item.pluginId}
+                    compact={false}
+                    onDisablePlugin={handleDisablePlugin}
+                  >
+                    <Contribution
+                      pluginId={item.pluginId}
+                      slotId="terminal-sidebar"
+                      contributionId={item.id}
+                      projectId={resolvedProjectId}
+                    />
+                  </PluginErrorBoundary>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+      </aside>
+    );
+  }
+
   if (items.length === 0) return null;
 
+  const isCompactToolbar = slotId === 'terminal-toolbar';
+
   return (
-    <div data-plugin-slot={slotId} className={cn('flex flex-wrap items-center gap-1.5', className)}>
+    <div
+      data-plugin-slot={slotId}
+      className={cn(
+        'flex items-center gap-1.5',
+        isCompactToolbar ? 'shrink-0 flex-nowrap' : 'flex-wrap',
+        className,
+      )}
+    >
       {items.map((item) => {
         const Contribution = item.render as ComponentType<PluginSlotRenderProps>;
         return (

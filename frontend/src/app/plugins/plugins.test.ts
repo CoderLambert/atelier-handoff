@@ -33,6 +33,8 @@ import { HostToastStore, MAX_HOST_TOASTS } from '@components/ui/toast-store';
 import { shouldRestoreSurfaceFocus } from './surfaces/plugin-surface-tabs';
 import { HOST_UI_COMPONENTS } from './host-sdk/ui-primitives';
 import { PluginLayoutStore, resolveDockDropZone } from './slots/plugin-layout-store';
+import { findReusablePluginTerminal, WorkbenchTerminalRunBus } from './host-sdk/terminal-run-bus';
+import { sanitizeWorkbenchTerminalCommand, workbenchPluginBridge } from './host-sdk/workbench-bridge';
 import {
   buildSurfaceTabKey,
   MAX_PLUGIN_SURFACE_TABS,
@@ -2278,4 +2280,198 @@ test('resolveDockDropZone maps stage coordinates to left, right, bottom, or neut
   assert.equal(resolveDockDropZone(stage, 600, 720), 'bottom');
   assert.equal(resolveDockDropZone(stage, 600, 300), null);
   assert.equal(resolveDockDropZone(stage, 10, 300), null);
+});
+
+test('sanitizeWorkbenchTerminalCommand rejects empty, multiline, NUL, and oversized commands', () => {
+  assert.equal(sanitizeWorkbenchTerminalCommand('  npm run test  '), 'npm run test');
+  assert.equal(sanitizeWorkbenchTerminalCommand('   '), null);
+  assert.equal(sanitizeWorkbenchTerminalCommand('echo hi\nrm -rf /'), null);
+  assert.equal(sanitizeWorkbenchTerminalCommand('echo hi\rls'), null);
+  assert.equal(sanitizeWorkbenchTerminalCommand('echo \0'), null);
+  assert.equal(sanitizeWorkbenchTerminalCommand('a'.repeat(5000)), null);
+});
+
+test('WorkbenchTerminalRunBus queues, dispatches by session/project, and honors AbortSignal', async () => {
+  const bus = new WorkbenchTerminalRunBus();
+  let notified = 0;
+  const unsub = bus.subscribe(() => {
+    notified += 1;
+  });
+
+  const promise = bus.enqueue({
+    requestId: 'req-1',
+    pluginId: 'community.task-runner',
+    sessionId: 'sess-1',
+    projectId: 'proj-1',
+    request: { command: 'npm test', title: 'test' },
+  });
+  assert.equal(notified, 1);
+  assert.equal(bus.hasPendingForSession('sess-1', 'proj-1'), true);
+  assert.equal(bus.takeNextForSession('sess-2', 'proj-1'), null);
+
+  const taken = bus.takeNextForSession('sess-1', 'proj-1');
+  assert.ok(taken);
+  assert.equal(taken.request.command, 'npm test');
+  taken.resolve({ ok: true, data: { terminalId: 'term-1', reused: false } });
+  const result = await promise;
+  assert.deepEqual(result, { ok: true, data: { terminalId: 'term-1', reused: false } });
+
+  const controller = new AbortController();
+  const abortedPromise = bus.enqueue({
+    requestId: 'req-2',
+    pluginId: 'community.task-runner',
+    sessionId: 'sess-1',
+    projectId: 'proj-1',
+    request: { command: 'npm run build' },
+    signal: controller.signal,
+  });
+  controller.abort();
+  const abortedResult = await abortedPromise;
+  assert.deepEqual(abortedResult, { ok: false, reason: 'aborted' });
+  assert.equal(bus.hasPendingForSession('sess-1', 'proj-1'), false);
+  unsub();
+});
+
+test('WorkbenchTerminalRunBus timeout aborts in-flight consumer signal', async () => {
+  const bus = new WorkbenchTerminalRunBus();
+  const promise = bus.enqueue({
+    requestId: 'req-timeout',
+    pluginId: 'community.task-runner',
+    sessionId: 'sess-1',
+    projectId: 'proj-1',
+    request: { command: 'npm test' },
+    timeoutMs: 15,
+  });
+  const taken = bus.takeNextForSession('sess-1', 'proj-1');
+  assert.ok(taken);
+  assert.equal(taken.signal.aborted, false);
+  const result = await promise;
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.reason, 'timeout');
+  assert.equal(taken.signal.aborted, true);
+});
+
+test('findReusablePluginTerminal isolates user tabs, cross-plugin tabs, exited tabs, and cwdRelative', () => {
+  const makeRec = (overrides: Record<string, unknown>) =>
+    ({
+      runtimeId: '11111111-1111-4111-8111-111111111111',
+      terminalId: '22222222-2222-4222-8222-222222222222',
+      sessionId: '33333333-3333-4333-8333-333333333333',
+      projectId: '44444444-4444-4444-8444-444444444444',
+      workspaceId: null,
+      initialCwd: '/repo',
+      shellName: 'bash',
+      cols: 80,
+      rows: 24,
+      state: 'running',
+      createdAt: '2026-12-18T00:00:00.000Z',
+      exitCode: null,
+      exitSignal: null,
+      ...overrides,
+    }) as any;
+
+  const userTab = makeRec({ terminalId: 't-user', title: 'dev' });
+  const otherPluginTab = makeRec({ terminalId: 't-other', title: 'dev', ownerPluginId: 'other.plugin' });
+  const exitedTab = makeRec({ terminalId: 't-exited', title: 'dev', ownerPluginId: 'p.a', state: 'exited' });
+  const activeTab = makeRec({ terminalId: 't-active', title: 'dev', ownerPluginId: 'p.a', state: 'running' });
+
+  assert.equal(findReusablePluginTerminal([userTab, otherPluginTab, exitedTab], 'p.a', 'dev'), undefined);
+  assert.equal(findReusablePluginTerminal([userTab, otherPluginTab, exitedTab, activeTab], 'p.a', 'dev')?.terminalId, 't-active');
+  assert.equal(findReusablePluginTerminal([activeTab], 'p.a', 'dev', 'packages/sub'), undefined);
+});
+
+test('TrustedHostPluginLoader workbench API enforces frozen surface, terminal permission, and unload abort', async () => {
+  const capturedSdks: Record<string, any> = {};
+  let inFlightSignal: AbortSignal | undefined;
+  const unregister = workbenchPluginBridge.register({
+    getActiveSessionId: () => 'sess-1',
+    getActiveProjectId: () => 'proj-1',
+    getModuleStatus: () => ({ enabled: true, availability: 'available' }),
+    openPanel: async () => ({ ok: true, data: undefined }),
+    insertToComposer: async () => ({ ok: true, data: undefined }),
+    runInTerminal: async (_pluginId, _req, signal) => {
+      inFlightSignal = signal;
+      return new Promise((resolve) => {
+        signal?.addEventListener('abort', () => resolve({ ok: false, reason: 'aborted' }), { once: true });
+      });
+    },
+  });
+
+  const loader = new TrustedHostPluginLoader({
+    onRequestReload: () => {},
+    importModule: async () => ({
+      activate(sdk: any) {
+        capturedSdks[sdk.pluginId] = sdk;
+      },
+    }),
+  });
+
+  const makeEntry = (id: string, perms: string[]) => ({
+    id,
+    manifest: {
+      id,
+      name: id,
+      description: 'Test trusted plugin',
+      version: '1.0.0',
+      apiVersion: 1 as const,
+      trustLevel: 'trusted-host' as const,
+      icon: 'puzzle' as const,
+      defaultEnabled: true,
+      permissions: perms,
+      uiEntry: 'ui/index.html',
+      uiBundle: 'dist/client/index.mjs',
+      contributes: {},
+    },
+    source: { kind: 'local' as const, path: `/tmp/${id}` },
+    packageDigest: 'a'.repeat(64),
+    grantedPermissions: perms,
+    trustLevel: 'trusted-host' as const,
+    trustedApprovedAt: '2026-12-18T00:00:00Z',
+    trustedApprovedDigest: 'a'.repeat(64),
+    installedAt: '2026-12-18T00:00:00Z',
+    updatedAt: '2026-12-18T00:00:00Z',
+    assetBaseUrl: `/plugin-assets/${id}/local`,
+    hasServerEntry: false,
+  }) as any;
+
+  try {
+    await loader.sync({
+      allowTrustedHostPlugins: true,
+      targets: [
+        { plugin: makeEntry('community.no-perm', []), enabled: true },
+        { plugin: makeEntry('community.with-perm', ['terminal']), enabled: true },
+      ],
+      activeProjectId: 'proj-1',
+      isStreamingRun: false,
+    });
+    const noPermSdk = capturedSdks['community.no-perm'];
+    const withPermSdk = capturedSdks['community.with-perm'];
+    assert.ok(Object.isFrozen(noPermSdk.workbench));
+    assert.ok(Object.isFrozen(noPermSdk.workbench.terminal));
+    assert.equal(noPermSdk.workbench.terminal.isAvailable(), false);
+    assert.equal(withPermSdk.workbench.terminal.isAvailable(), true);
+
+    const denied = await noPermSdk.workbench.terminal.runInTab({ command: 'echo hi' });
+    assert.equal(denied.ok, false);
+    if (!denied.ok) assert.equal(denied.reason, 'permission-denied');
+
+    const pendingRun = withPermSdk.workbench.terminal.runInTab({ command: 'npm run dev' });
+    assert.ok(inFlightSignal);
+    assert.equal(inFlightSignal.aborted, false);
+
+    // Unload plugin -> aborts in-flight runInTab and marks SDK inert
+    await loader.sync({
+      allowTrustedHostPlugins: true,
+      targets: [],
+      activeProjectId: 'proj-1',
+      isStreamingRun: false,
+    });
+    assert.equal(inFlightSignal.aborted, true);
+    const abortedRun = await pendingRun;
+    assert.deepEqual(abortedRun, { ok: false, reason: 'aborted' });
+    assert.deepEqual(await withPermSdk.workbench.openPanel('atelier.terminal'), { ok: false, reason: 'aborted' });
+  } finally {
+    await loader.disposeAll();
+    unregister();
+  }
 });

@@ -62,6 +62,8 @@ export const terminalRecordSchema = z.strictObject({
   workspaceId: uuid.nullable(),
   initialCwd: z.string().max(4096),
   shellName: z.string().max(128),
+  title: z.string().min(1).max(128).optional(),
+  ownerPluginId: z.string().min(1).max(128).optional(),
   cols,
   rows,
   state: terminalStateSchema,
@@ -76,6 +78,9 @@ export const terminalCreateRequestSchema = terminalRuntimeRequestSchema.extend({
   terminalId: uuid,
   projectId: z.string().min(1).optional(),
   expectedWorkspaceId: uuid.nullable(),
+  title: z.string().trim().min(1).max(128).optional(),
+  cwdRelative: z.string().trim().min(1).max(1024).optional(),
+  ownerPluginId: z.string().trim().min(1).max(128).optional(),
   cols,
   rows,
 });

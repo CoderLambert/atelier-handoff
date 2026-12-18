@@ -12,8 +12,10 @@ import {
   isTerminalActionReady,
   usePanelActionHandlers,
 } from '@/app/quick-actions/panel-action-runtime';
+import { LazyPluginSlotHost } from '@/app/plugins/slots/lazy-plugin-slot-host';
 import { useUiTranslation } from '@/i18n';
 import type { PanelInstance, PanelViewProps, SessionPanelTarget } from '@/panel-sdk';
+import { useTerminalRunConsumer } from './hooks/use-terminal-run-consumer';
 import { useTerminalWorkspace, type TerminalLaunchIntent } from './hooks/use-terminal-workspace';
 import { getTerminalClient } from './terminal-client';
 import { TerminalConnectionStatus, TerminalViewport } from './terminal-viewport';
@@ -79,6 +81,18 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       },
     },
   });
+  useTerminalRunConsumer({
+    sessionId: instance.target.sessionId,
+    projectId: instance.target.projectId,
+    runtimeId: capabilities.data?.runtimeId,
+    ready: Boolean(capabilities.data?.supported && list.data),
+    canCreate: Boolean(canCreate && capabilities.data?.supported),
+    records: workspace.records,
+    cache: workspace.cache,
+    choose: workspace.choose,
+    createCustomTerminal: workspace.createCustomTerminal,
+  });
+
   const closeTerminal = async (record: TerminalRecord) => {
     try {
       await workspace.end(record);
@@ -112,7 +126,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                     onClick={() => workspace.choose(terminal)}
                   >
                     <TerminalSquare data-icon="inline-start" aria-hidden="true" />
-                    {terminal.shellName || t('tab', { number: index + 1 })}
+                    {terminal.title || terminal.shellName || t('tab', { number: index + 1 })}
                     {terminal.state !== 'running' && (
                       <span className="terminal-tab-state">
                         {t(terminalStateKeys[terminal.state])}
@@ -169,6 +183,10 @@ export default function TerminalPanel(props: TerminalPanelProps) {
               />
             </>
           )}
+          <LazyPluginSlotHost
+            slotId="terminal-toolbar"
+            projectId={instance.target.projectId}
+          />
           <PanelLayoutButtons
             layout={props}
             expandLabel={t('expand')}
@@ -177,6 +195,12 @@ export default function TerminalPanel(props: TerminalPanelProps) {
           />
         </div>
       </header>
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <LazyPluginSlotHost
+          slotId="terminal-sidebar"
+          projectId={instance.target.projectId}
+        />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       {workspace.runtimeChanged && (
         <p className="terminal-notice" role="status">
           {t('runtimeChanged')}
@@ -254,6 +278,8 @@ export default function TerminalPanel(props: TerminalPanelProps) {
           {t(archived ? 'unavailable.archived' : 'unavailable.workspace')}
         </p>
       )}
+        </div>
+      </div>
     </section>
   );
 }

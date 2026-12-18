@@ -7,10 +7,12 @@ import {
   Copy,
   Loader2,
   Maximize2,
+  MessageSquarePlus,
   Play,
   Plus,
   RefreshCw,
   Square,
+  Terminal,
   X,
   XCircle,
 } from 'lucide-react';
@@ -74,20 +76,26 @@ export function OutputViewport({
     el.scrollTop = el.scrollHeight;
   }, [run?.runId, run?.output]);
 
-  const handleCopyError = () => {
-    if (!run) return;
+  const buildErrorSummary = () => {
+    if (!run) return '';
     const tail = tailText(run.output, 80) || '(no output)';
     const exitPart =
       run.exitCode !== null && run.exitCode !== undefined ? ` (exit code ${run.exitCode})` : '';
-    const payload = [
+    return [
       `Task: ${run.name}`,
       `Command: ${run.command}`,
       `Status: ${run.status}${exitPart}`,
       `Duration: ${formatDuration(run.status === 'running' ? liveElapsed : run.durationMs)}`,
       '',
-      '--- Output Tail ---',
+      '```text',
       tail,
+      '```',
     ].join('\n');
+  };
+
+  const handleCopyError = () => {
+    if (!run) return;
+    const payload = buildErrorSummary();
 
     void copyText(payload)
       .then(() => {
@@ -103,6 +111,25 @@ export function OutputViewport({
       .catch(() => {
         sdk.ui.toast({ message: 'Clipboard unavailable', tone: 'error', durationMs: 1800 });
       });
+  };
+
+  const handleSendToChat = async () => {
+    if (!run || !sdk.workbench?.chat) return;
+    const text = `Please help diagnose this task output:\n\n${buildErrorSummary()}`;
+    const res = await sdk.workbench.chat.insertToComposer({ text, mode: 'append', focus: true });
+    if (res.ok) {
+      sdk.ui.toast({
+        message: 'Inserted task output into chat composer',
+        tone: 'success',
+        durationMs: 2000,
+      });
+    } else {
+      sdk.ui.toast({
+        message: res.message || 'Could not insert into chat composer',
+        tone: 'warning',
+        durationMs: 2200,
+      });
+    }
   };
 
   const statusInfo = getStatusDisplay(run?.status, run?.exitCode);
@@ -164,6 +191,40 @@ export function OutputViewport({
             >
               <RefreshCw size={11} aria-hidden="true" />
               <span>Rerun</span>
+            </Button>
+          )}
+
+          {run && sdk.workbench?.terminal.isAvailable() && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="tr-compact-btn"
+              onClick={() =>
+                void actions.runTask({
+                  name: run.name,
+                  command: run.command,
+                  mode: 'workbench-terminal',
+                })
+              }
+              title="Run in built-in xterm Terminal"
+            >
+              <Terminal size={11} aria-hidden="true" />
+              <span>Terminal</span>
+            </Button>
+          )}
+
+          {run && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="tr-compact-btn"
+              onClick={() => void handleSendToChat()}
+              title="Insert command and output tail into chat composer"
+            >
+              <MessageSquarePlus size={11} aria-hidden="true" />
+              <span>Ask AI</span>
             </Button>
           )}
 

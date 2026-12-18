@@ -129,6 +129,33 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     } else void execute(launch);
   }, [launch, list.data, capabilities.data, runtimeId, activeRuntime]);
 
+  const createCustomTerminal = async (options: {
+    readonly title?: string;
+    readonly cwdRelative?: string;
+    readonly ownerPluginId: string;
+    readonly focus?: boolean;
+  }): Promise<TerminalRecord> => {
+    if (!runtimeId || !capabilities.data?.supported || !scope.canCreate) {
+      throw new Error('TERMINAL_UNAVAILABLE');
+    }
+    const terminal = await create.mutateAsync({
+      sessionId: scope.sessionId,
+      request: {
+        runtimeId,
+        terminalId: crypto.randomUUID(),
+        projectId: scope.projectId,
+        expectedWorkspaceId: scope.expectedWorkspaceId,
+        ...(options.title ? { title: options.title } : {}),
+        ...(options.cwdRelative ? { cwdRelative: options.cwdRelative } : {}),
+        ownerPluginId: options.ownerPluginId,
+        cols: 80,
+        rows: 24,
+      },
+    });
+    selectTerminal(runtimeId, scope.sessionId, terminal.terminalId);
+    if (mounted.current && options.focus !== false) setFocusRequest((current) => current + 1);
+    return terminal;
+  };
   const newTerminal = () => {
     if (
       !runtimeId ||
@@ -140,9 +167,9 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
       return;
     void execute({ ...scope, runtimeId, terminalId: crypto.randomUUID() });
   };
-  const choose = (terminal: TerminalRecord) => {
+  const choose = (terminal: TerminalRecord, options?: { readonly focus?: boolean }) => {
     selectTerminal(terminal.runtimeId, terminal.sessionId, terminal.terminalId);
-    setFocusRequest((current) => current + 1);
+    if (options?.focus !== false) setFocusRequest((current) => current + 1);
   };
   const end = async (terminal: TerminalRecord) => {
     const result = await close.mutateAsync(terminal);
@@ -159,6 +186,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     runtimeChanged,
     create,
     close,
+    createCustomTerminal,
     newTerminal,
     choose,
     end,

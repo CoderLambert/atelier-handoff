@@ -69,3 +69,22 @@ test('pasted input preserves Unicode and bounds complete JSON frames including e
     assert.equal(frame.payload.data.includes('\ufffd'), false);
   }
 });
+
+test('terminal creation accepts optional plugin metadata and rejects malformed metadata', () => {
+  const base = { runtimeId, terminalId, expectedWorkspaceId: null, cols: 80, rows: 24 };
+  const valid = {
+    ...base,
+    title: 'Task: dev',
+    cwdRelative: 'packages/app',
+    ownerPluginId: 'atelier.example.task-runner',
+  };
+  assert.deepEqual(terminalCreateRequestSchema.parse(valid), valid);
+  for (const bad of [
+    { title: '   ' },
+    { title: 'x'.repeat(129) },
+    { cwdRelative: 'x'.repeat(1025) },
+    { ownerPluginId: 'x'.repeat(129) },
+  ]) {
+    assert.equal(terminalCreateRequestSchema.safeParse({ ...base, ...bad }).success, false);
+  }
+});

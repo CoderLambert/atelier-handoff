@@ -15,6 +15,7 @@ import { fetchPluginStorageItems } from '@/use-query/plugins/use-plugin-storage'
 import { fetchPluginStorageItem } from '@/use-query/plugins/use-plugin-storage-item';
 import { putPluginStorageItem } from '@/use-query/plugins/use-put-plugin-storage';
 import { HOST_UI_COMPONENTS } from './ui-primitives';
+import { workbenchPluginBridge } from './workbench-bridge';
 import { hostToastStore, type HostToastStore } from '@components/ui/toast-store';
 import { PluginDisposableStore } from '../lifecycle';
 import { pluginSurfaceRegistry, type PluginSurfaceRegistry } from '../surfaces/surface-store';
@@ -405,6 +406,66 @@ export class TrustedHostPluginLoader {
       components: HOST_UI_COMPONENTS,
     });
 
+    const grantedPermissions = new Set(plugin.grantedPermissions);
+    const pluginAbortController = new AbortController();
+    disposables.add(() => pluginAbortController.abort());
+
+    const workbenchApi: AtelierHostSDK['workbench'] = Object.freeze<AtelierHostSDK['workbench']>({
+      getModuleStatus: (moduleId) => {
+        if (disposables.isDisposed) {
+          return { enabled: false, availability: 'unavailable' };
+        }
+        return workbenchPluginBridge.getModuleStatus(moduleId);
+      },
+      openPanel: async (panelId) => {
+        if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+        return workbenchPluginBridge.openPanel(panelId);
+      },
+      terminal: Object.freeze<AtelierHostSDK['workbench']['terminal']>({
+        isAvailable: () => {
+          if (disposables.isDisposed || !grantedPermissions.has('terminal')) return false;
+          const status = workbenchPluginBridge.getModuleStatus('atelier.terminal');
+          const ctx = workbenchPluginBridge.getActiveContext();
+          return status.enabled && status.availability !== 'unavailable' && Boolean(ctx.sessionId);
+        },
+        open: async () => {
+          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+          return workbenchPluginBridge.openPanel('atelier.terminal');
+        },
+        runInTab: async (request) => {
+          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+          if (!grantedPermissions.has('terminal')) {
+            return {
+              ok: false,
+              reason: 'permission-denied',
+              message: `Plugin "${plugin.id}" does not hold the "terminal" permission.`,
+            };
+          }
+          const initialCtx = workbenchPluginBridge.getActiveContext();
+          const result = await workbenchPluginBridge.runInTerminal(
+            plugin.id,
+            request,
+            pluginAbortController.signal,
+          );
+          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+          const currentCtx = workbenchPluginBridge.getActiveContext();
+          if (
+            (initialCtx.sessionId && initialCtx.sessionId !== currentCtx.sessionId) ||
+            (initialCtx.projectId && initialCtx.projectId !== currentCtx.projectId)
+          ) {
+            return { ok: false, reason: 'aborted' };
+          }
+          return result;
+        },
+      }),
+      chat: Object.freeze<AtelierHostSDK['workbench']['chat']>({
+        insertToComposer: async (request) => {
+          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+          return workbenchPluginBridge.insertToComposer(request);
+        },
+      }),
+    });
+
     return Object.freeze({
       sdkVersion: ATELIER_HOST_SDK_VERSION,
       pluginId: plugin.id,
@@ -413,6 +474,7 @@ export class TrustedHostPluginLoader {
       storage: storageApi,
       worker: workerApi,
       ui: uiApi,
+      workbench: workbenchApi,
     });
   }
 
