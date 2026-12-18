@@ -105,9 +105,52 @@ export interface AtelierHostCodeViewerProps {
   };
 }
 
+export interface AtelierHostButtonProps {
+  readonly variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'link';
+  readonly size?: 'xs' | 'sm' | 'default' | 'lg' | 'icon-xs' | 'icon-sm' | 'icon' | 'icon-lg';
+  readonly type?: 'button' | 'submit' | 'reset';
+  readonly disabled?: boolean;
+  readonly className?: string;
+  readonly title?: string;
+  readonly 'aria-label'?: string;
+  readonly onClick?: (event: unknown) => void;
+  readonly children?: unknown;
+}
+
+export interface AtelierHostBadgeProps {
+  readonly variant?: 'default' | 'secondary' | 'outline' | 'destructive';
+  readonly className?: string;
+  readonly children?: unknown;
+}
+
+export interface AtelierHostInputProps {
+  readonly value?: string;
+  readonly defaultValue?: string;
+  readonly placeholder?: string;
+  readonly type?: string;
+  readonly disabled?: boolean;
+  readonly readOnly?: boolean;
+  readonly className?: string;
+  readonly 'aria-label'?: string;
+  readonly onChange?: (event: { target: { value: string } }) => void;
+  readonly onKeyDown?: (event: { key: string; preventDefault(): void }) => void;
+}
+
+export interface AtelierHostSwitchProps {
+  readonly checked?: boolean;
+  readonly disabled?: boolean;
+  readonly className?: string;
+  readonly 'aria-label'?: string;
+  readonly onCheckedChange?: (checked: boolean) => void;
+}
+
 export interface AtelierHostUiPrimitives {
   readonly DiffBlock: (props: AtelierHostDiffBlockProps) => unknown;
   readonly CodeViewer: (props: AtelierHostCodeViewerProps) => unknown;
+  readonly Button: (props: AtelierHostButtonProps) => unknown;
+  readonly Badge: (props: AtelierHostBadgeProps) => unknown;
+  readonly Input: (props: AtelierHostInputProps) => unknown;
+  readonly Switch: (props: AtelierHostSwitchProps) => unknown;
 }
 
 export interface AtelierHostStorageApi {

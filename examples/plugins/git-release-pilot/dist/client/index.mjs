@@ -1,0 +1,1093 @@
+// Built by scripts/build-plugins.mts from src/client — do not edit dist/ directly.
+
+// examples/plugins/git-release-pilot/src/client/index.tsx
+import { useCallback, useEffect, useMemo as useMemo2, useState } from "react";
+
+// node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
+
+// node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
+var toKebabCase = (string) => string?.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+
+// node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
+function toLucideIconData(iconName, iconNode, aliases = []) {
+  if (iconNode == null) {
+    throw new Error("[lucide]: iconNode is required when icon name is used");
+  }
+  return {
+    name: toKebabCase(iconName),
+    size: 24,
+    node: iconNode,
+    ...aliases.length > 0 ? { aliases } : {}
+  };
+}
+
+// node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
+var toCamelCase = (string) => {
+  let out = "";
+  let upperNext = false;
+  for (const ch of string) {
+    if (ch === "-" || ch === "_" || ch <= " ") {
+      upperNext = out.length > 0;
+      continue;
+    }
+    if (out.length === 0) {
+      out += ch.toLowerCase();
+    } else {
+      out += upperNext ? ch.toUpperCase() : ch;
+    }
+    upperNext = false;
+  }
+  return out;
+};
+
+// node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
+var toPascalCase = (string) => {
+  const camelCase = toCamelCase(string);
+  return camelCase.charAt(0).toUpperCase() + camelCase.slice(1);
+};
+
+// node_modules/lucide-react/dist/esm/Icon.mjs
+import { forwardRef, createElement as createElement2 } from "react";
+
+// node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
+var mergeClasses = (...classes) => {
+  const tokens = /* @__PURE__ */ new Set();
+  for (const cls of classes) {
+    if (typeof cls !== "string") continue;
+    for (const token of cls.split(/\s+/)) {
+      if (token) tokens.add(token);
+    }
+  }
+  return [...tokens].join(" ");
+};
+
+// node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
+var defaultAttributes = {
+  xmlns: "http://www.w3.org/2000/svg",
+  width: 24,
+  height: 24,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": 2,
+  "stroke-linecap": "round",
+  "stroke-linejoin": "round"
+};
+
+// node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
+function isDefined(value) {
+  return value !== null && value !== void 0;
+}
+function buildLucideIconNode(icon, params = {}) {
+  const attributeNames = params.attributeNames ?? {};
+  const getAttributeName = (attributeName) => attributeNames[attributeName] ?? attributeName;
+  const viewBoxWidth = icon.size ?? icon.width ?? defaultAttributes["width"];
+  const viewBoxHeight = icon.size ?? icon.height ?? defaultAttributes["height"];
+  const aliasClassNames = icon.aliases?.filter((alias) => typeof alias === "string" && alias.trim() !== "").map((alias) => `lucide-${alias}`) ?? [];
+  const iconClassNames = [...icon.name ? [`lucide-${icon.name}`] : [], ...aliasClassNames];
+  const classNamesFromClassName = params.className?.split(" ").filter(Boolean) ?? [];
+  const className = params.includeDefaultClasses === false ? mergeClasses(...classNamesFromClassName) : mergeClasses("lucide", ...iconClassNames, ...classNamesFromClassName);
+  const calculatedStrokeWidth = params.absoluteStrokeWidth ? Number(params.strokeWidth ?? defaultAttributes["stroke-width"]) * Number(icon.size ?? icon.width ?? defaultAttributes["width"]) / Number(params.size ?? params.width ?? defaultAttributes["width"]) : params.strokeWidth ?? defaultAttributes["stroke-width"];
+  const attributes = {
+    ...Object.entries(defaultAttributes).reduce((attrs, [attrName, value]) => {
+      attrs[getAttributeName(attrName)] = value;
+      return attrs;
+    }, {}),
+    ..."color" in params && params.color && {
+      [getAttributeName("stroke")]: params.color
+    },
+    ..."size" in params && isDefined(params.size) && {
+      [getAttributeName("width")]: params.size,
+      [getAttributeName("height")]: params.size
+    },
+    ..."width" in params && isDefined(params.width) && {
+      [getAttributeName("width")]: params.width
+    },
+    ..."height" in params && isDefined(params.height) && {
+      [getAttributeName("height")]: params.height
+    },
+    [getAttributeName("stroke-width")]: calculatedStrokeWidth,
+    ...className && {
+      [getAttributeName("class")]: className
+    },
+    [getAttributeName("viewBox")]: `0 0 ${viewBoxWidth} ${viewBoxHeight}`,
+    ...params.hasA11yProp === false ? {
+      [getAttributeName("aria-hidden")]: "true"
+    } : {},
+    ..."attributes" in params && params.attributes
+  };
+  return [
+    "svg",
+    attributes,
+    icon.node.map((child) => {
+      const [name, attrs, children] = child;
+      const nextAttrs = params.nonScalingStroke ? { [getAttributeName("vector-effect")]: "non-scaling-stroke", ...attrs } : attrs;
+      return children ? [name, nextAttrs, children] : [name, nextAttrs];
+    })
+  ];
+}
+
+// node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
+function buildLucideIconForReact(icon, params = {}) {
+  return buildLucideIconNode(icon, {
+    ...params,
+    attributeNames: {
+      ...params.attributeNames,
+      class: "className",
+      "stroke-width": "strokeWidth",
+      "stroke-linecap": "strokeLinecap",
+      "stroke-linejoin": "strokeLinejoin",
+      "vector-effect": "vectorEffect"
+    }
+  });
+}
+
+// node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
+var hasA11yProp = (props) => {
+  if (props == null || typeof props !== "object") {
+    return false;
+  }
+  for (const prop in props) {
+    if (Object.prototype.hasOwnProperty.call(props, prop) && (prop.startsWith("aria-") || prop === "role" || prop === "title") && props[prop] != null) {
+      return true;
+    }
+  }
+  return false;
+};
+
+// node_modules/lucide-react/dist/esm/context.mjs
+import { createContext, useContext, useMemo, createElement } from "react";
+var LucideContext = createContext({});
+var useLucideContext = () => useContext(LucideContext);
+
+// node_modules/lucide-react/dist/esm/Icon.mjs
+var Icon = forwardRef(
+  ({
+    color,
+    size,
+    width,
+    height,
+    strokeWidth,
+    absoluteStrokeWidth,
+    nonScalingStroke,
+    className = "",
+    children,
+    iconNode = [],
+    icon = {
+      node: iconNode,
+      aliases: [],
+      size: 24
+    },
+    ...rest
+  }, ref) => {
+    const {
+      size: contextSize = 24,
+      strokeWidth: contextStrokeWidth = 2,
+      absoluteStrokeWidth: contextAbsoluteStrokeWidth = false,
+      nonScalingStroke: contextNonScalingStroke = false,
+      color: contextColor = "currentColor",
+      className: contextClass = ""
+    } = useLucideContext() ?? {};
+    const hasAccessibleProp = Boolean(children) || hasA11yProp(rest);
+    const [name, svgAttributes, builtIconNode = []] = buildLucideIconForReact(icon, {
+      color: color ?? contextColor,
+      width: width ?? size ?? contextSize,
+      height: height ?? size ?? contextSize,
+      strokeWidth: strokeWidth ?? contextStrokeWidth,
+      absoluteStrokeWidth: absoluteStrokeWidth ?? contextAbsoluteStrokeWidth,
+      nonScalingStroke: nonScalingStroke ?? contextNonScalingStroke,
+      className: mergeClasses(contextClass, className),
+      hasA11yProp: hasAccessibleProp,
+      attributes: rest
+    });
+    return createElement2(
+      name,
+      {
+        ref,
+        ...svgAttributes
+      },
+      [
+        ...builtIconNode.map(([tag, attrs]) => createElement2(tag, attrs)),
+        ...Array.isArray(children) ? children : [children]
+      ]
+    );
+  }
+);
+
+// node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
+  const iconData = typeof iconDataOrName === "string" ? toLucideIconData(iconDataOrName, iconNode, aliases) : iconDataOrName;
+  const Component = forwardRef2(
+    ({ className, ...props }, ref) => createElement3(Icon, {
+      ref,
+      icon: iconData,
+      className,
+      ...props
+    })
+  );
+  if (iconData.name) {
+    Component.displayName = toPascalCase(iconData.name);
+  }
+  return Component;
+}
+
+// node_modules/lucide-react/dist/esm/icons/check.mjs
+var __iconData = {
+  name: "check",
+  size: 24,
+  node: [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]]
+};
+__iconData.node;
+var Check = createLucideIcon(__iconData);
+
+// node_modules/lucide-react/dist/esm/icons/circle-check.mjs
+var __iconData2 = {
+  name: "circle-check",
+  size: 24,
+  node: [
+    ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+    ["path", { d: "m16 9-5.5 5.5L8 12", key: "xofnsj" }]
+  ],
+  aliases: ["check-circle-2"]
+};
+__iconData2.node;
+var CircleCheck = createLucideIcon(__iconData2);
+
+// node_modules/lucide-react/dist/esm/icons/copy.mjs
+var __iconData3 = {
+  name: "copy",
+  size: 24,
+  node: [
+    ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2", key: "17jyea" }],
+    ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
+  ]
+};
+__iconData3.node;
+var Copy = createLucideIcon(__iconData3);
+
+// node_modules/lucide-react/dist/esm/icons/file-diff.mjs
+var __iconData4 = {
+  name: "file-diff",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
+        key: "1oefj6"
+      }
+    ],
+    ["path", { d: "M9 10h6", key: "9gxzsh" }],
+    ["path", { d: "M12 13V7", key: "h0r20n" }],
+    ["path", { d: "M9 17h6", key: "r8uit2" }]
+  ]
+};
+__iconData4.node;
+var FileDiff = createLucideIcon(__iconData4);
+
+// node_modules/lucide-react/dist/esm/icons/file-text.mjs
+var __iconData5 = {
+  name: "file-text",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
+        key: "1oefj6"
+      }
+    ],
+    ["path", { d: "M14 2v5a1 1 0 0 0 1 1h5", key: "wfsgrz" }],
+    ["path", { d: "M10 9H8", key: "b1mrlr" }],
+    ["path", { d: "M16 13H8", key: "t4e002" }],
+    ["path", { d: "M16 17H8", key: "z1uh3a" }]
+  ]
+};
+__iconData5.node;
+var FileText = createLucideIcon(__iconData5);
+
+// node_modules/lucide-react/dist/esm/icons/git-branch.mjs
+var __iconData6 = {
+  name: "git-branch",
+  size: 24,
+  node: [
+    ["path", { d: "M15 6a9 9 0 0 0-9 9V3", key: "1cii5b" }],
+    ["circle", { cx: "18", cy: "6", r: "3", key: "1h7g24" }],
+    ["circle", { cx: "6", cy: "18", r: "3", key: "fqmcym" }]
+  ]
+};
+__iconData6.node;
+var GitBranch = createLucideIcon(__iconData6);
+
+// node_modules/lucide-react/dist/esm/icons/git-commit-horizontal.mjs
+var __iconData7 = {
+  name: "git-commit-horizontal",
+  size: 24,
+  node: [
+    ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }],
+    ["line", { x1: "3", x2: "9", y1: "12", y2: "12", key: "1dyftd" }],
+    ["line", { x1: "15", x2: "21", y1: "12", y2: "12", key: "oup4p8" }]
+  ],
+  aliases: ["git-commit"]
+};
+__iconData7.node;
+var GitCommitHorizontal = createLucideIcon(__iconData7);
+
+// node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
+var __iconData8 = {
+  name: "refresh-cw",
+  size: 24,
+  node: [
+    ["path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", key: "v9h5vc" }],
+    ["path", { d: "M21 3v5h-5", key: "1q7to0" }],
+    ["path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", key: "3uifl3" }],
+    ["path", { d: "M8 16H3v5", key: "1cv678" }]
+  ]
+};
+__iconData8.node;
+var RefreshCw = createLucideIcon(__iconData8);
+
+// node_modules/lucide-react/dist/esm/icons/rocket.mjs
+var __iconData9 = {
+  name: "rocket",
+  size: 24,
+  node: [
+    ["path", { d: "M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5", key: "qeys4" }],
+    [
+      "path",
+      {
+        d: "M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09",
+        key: "u4xsad"
+      }
+    ],
+    [
+      "path",
+      {
+        d: "M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z",
+        key: "676m9"
+      }
+    ],
+    ["path", { d: "M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05", key: "92ym6u" }]
+  ]
+};
+__iconData9.node;
+var Rocket = createLucideIcon(__iconData9);
+
+// node_modules/lucide-react/dist/esm/icons/save.mjs
+var __iconData10 = {
+  name: "save",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        key: "1c8476"
+      }
+    ],
+    ["path", { d: "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7", key: "1ydtos" }],
+    ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
+  ]
+};
+__iconData10.node;
+var Save = createLucideIcon(__iconData10);
+
+// node_modules/lucide-react/dist/esm/icons/tag.mjs
+var __iconData11 = {
+  name: "tag",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z",
+        key: "vktsd0"
+      }
+    ],
+    ["circle", { cx: "7.5", cy: "7.5", r: ".5", fill: "currentColor", key: "kqv944" }]
+  ]
+};
+__iconData11.node;
+var Tag = createLucideIcon(__iconData11);
+
+// node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
+var __iconData12 = {
+  name: "triangle-exclamation-point",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
+        key: "wmoenq"
+      }
+    ],
+    ["path", { d: "M12 9v4", key: "juzpu7" }],
+    ["path", { d: "M12 17h.01", key: "p32p05" }]
+  ],
+  aliases: ["alert-triangle", "triangle-alert"]
+};
+__iconData12.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData12);
+
+// examples/plugins/git-release-pilot/src/client/styles.css
+var styles_default = '[data-plugin-id="community.git-release-pilot"] {\n  --grp-radius: var(--radius-sm, 6px);\n  --grp-bg: var(--ui-background, #f4f5f8);\n  --grp-fg: var(--ui-foreground, #141518);\n  --grp-card: var(--ui-card, #ffffff);\n  --grp-sidebar: var(--ui-sidebar, #f8f9fb);\n  --grp-muted-bg: var(--ui-muted, #eceef3);\n  --grp-muted-fg: var(--ui-muted-foreground, #595d66);\n  --grp-accent: var(--ui-accent, #e9ebef);\n  --grp-selected: var(--ui-selected, #e2e4ea);\n  --grp-primary: var(--ui-primary, #18181b);\n  --grp-primary-fg: var(--ui-primary-foreground, #ffffff);\n  --grp-border: var(--ui-border, #e4e5e9);\n  --grp-success: var(--ui-success, #16a34a);\n  --grp-warning: var(--ui-warning, #d97706);\n  --grp-destructive: var(--ui-destructive, #dc2626);\n  --grp-info: var(--ui-info, #2563eb);\n  --grp-font-body: var(--font-body, system-ui, -apple-system, sans-serif);\n  --grp-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);\n\n  color: var(--grp-fg);\n  font-family: var(--grp-font-body);\n}\n\n/* Status Bar Trigger */\n[data-plugin-id="community.git-release-pilot"] .grp-status-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 2px 6px;\n  border: 1px solid transparent;\n  border-radius: var(--grp-radius);\n  background: transparent;\n  color: inherit;\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-status-btn:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-status-label {\n  font-family: var(--grp-font-mono);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-status-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-status-dot[data-state="dirty"] {\n  background: var(--grp-warning);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-status-dot[data-state="clean"] {\n  background: var(--grp-success);\n}\n\n/* Main Surface Layout */\n[data-plugin-id="community.git-release-pilot"] .grp-surface {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-height: 0;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-header {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-header-left {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: calc(var(--grp-radius) + 1px);\n  background: var(--grp-muted-bg);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-tab {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 5px;\n  border: 1px solid transparent;\n  background: transparent;\n  color: var(--grp-muted-fg);\n  border-radius: var(--grp-radius);\n  padding: 3px 9px;\n  font-size: 11.5px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-tab:hover {\n  color: var(--grp-fg);\n  background: var(--grp-accent);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-tab[data-active="true"] {\n  background: var(--grp-card);\n  border-color: var(--grp-border);\n  color: var(--grp-fg);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-branch-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  font-size: 11px;\n  color: var(--grp-muted-fg);\n  font-family: var(--grp-font-mono);\n}\n\n/* Error Banner */\n[data-plugin-id="community.git-release-pilot"] .grp-error {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  font-size: 12px;\n  color: var(--grp-destructive);\n  padding: 6px 10px;\n  border-radius: var(--grp-radius);\n  border: 1px solid color-mix(in srgb, var(--grp-destructive) 35%, transparent);\n  background: color-mix(in srgb, var(--grp-destructive) 9%, transparent);\n}\n\n/* Panels & Cards */\n[data-plugin-id="community.git-release-pilot"] .grp-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-height: 0;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-split {\n  display: flex;\n  gap: 10px;\n  min-height: 0;\n  align-items: flex-start;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-card {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-card-muted {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-sidebar);\n}\n\n/* Left Changed Files Pane */\n[data-plugin-id="community.git-release-pilot"] .grp-files-pane {\n  width: 248px;\n  flex-shrink: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-files-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  background: var(--grp-muted-bg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-files-count {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-files-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-files-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding: 4px;\n  max-height: 28vh;\n  overflow-y: auto;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  min-width: 0;\n  padding: 4px 6px;\n  border: none;\n  border-radius: calc(var(--grp-radius) - 1px);\n  background: transparent;\n  color: inherit;\n  font-size: 11.5px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-row:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-row[data-active="true"] {\n  background: var(--grp-selected);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-row-path {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-empty-tree {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n  padding: 10px 6px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-empty-icon {\n  color: var(--grp-success);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-checkbox {\n  width: 13px;\n  height: 13px;\n  margin: 0;\n  accent-color: var(--grp-primary);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n/* Status & Count Pills */\n[data-plugin-id="community.git-release-pilot"] .grp-pill {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 999px;\n  padding: 0 6px;\n  min-width: 18px;\n  height: 16px;\n  font-size: 10px;\n  font-family: var(--grp-font-mono);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-pill-neutral {\n  background: var(--grp-accent);\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-pill-warning {\n  color: var(--grp-warning);\n  background: color-mix(in srgb, var(--grp-warning) 15%, transparent);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-pill-success {\n  color: var(--grp-success);\n  background: color-mix(in srgb, var(--grp-success) 15%, transparent);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-pill-destructive {\n  color: var(--grp-destructive);\n  background: color-mix(in srgb, var(--grp-destructive) 15%, transparent);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-pill-info {\n  color: var(--grp-info);\n  background: color-mix(in srgb, var(--grp-info) 15%, transparent);\n}\n\n/* Right Diff Pane */\n[data-plugin-id="community.git-release-pilot"] .grp-diff-pane {\n  flex: 1;\n  min-width: 0;\n}\n\n/* Commit Composer Form */\n[data-plugin-id="community.git-release-pilot"] .grp-composer-form {\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-composer-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-type-group {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-chip-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 3px 8px;\n  border-radius: var(--grp-radius);\n  border: 1px solid var(--grp-border);\n  background: var(--grp-bg);\n  color: var(--grp-muted-fg);\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  line-height: 1.4;\n  cursor: pointer;\n  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-chip-btn:hover {\n  background: var(--grp-accent);\n  color: var(--grp-fg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-chip-btn[data-active="true"] {\n  background: var(--grp-selected);\n  border-color: color-mix(in srgb, var(--grp-primary) 40%, transparent);\n  color: var(--grp-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-preview-msg {\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  color: var(--grp-muted-fg);\n  max-width: 360px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-composer-inputs {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-scope-input {\n  width: 140px;\n  height: 28px;\n  font-size: 12px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-subject-input {\n  flex: 1;\n  min-width: 180px;\n  height: 28px;\n  font-size: 12px;\n}\n\n/* Release Notes Controls */\n[data-plugin-id="community.git-release-pilot"] .grp-release-controls {\n  padding: 10px 12px;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-release-left {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-release-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-version-label {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-version-input {\n  width: 148px;\n  height: 28px;\n  font-size: 12px;\n  font-family: var(--grp-font-mono);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-limit-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-limit-label {\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-breakdown {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-pre {\n  margin: 0;\n  padding: 12px 14px;\n  font-family: var(--grp-font-mono);\n  font-size: 12px;\n  line-height: 1.55;\n  white-space: pre-wrap;\n  word-break: break-word;\n  overflow-y: auto;\n  max-height: 36vh;\n  background: var(--grp-muted-bg);\n  color: var(--grp-fg);\n  border-radius: calc(var(--grp-radius) + 1px);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-spin {\n  animation: grp-spin 0.8s linear infinite;\n}\n\n@keyframes grp-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}\n';
+
+// examples/plugins/git-release-pilot/src/client/index.tsx
+import { jsx, jsxs } from "react/jsx-runtime";
+var PLUGIN_ID = "community.git-release-pilot";
+var STYLE_SELECTOR = `style[data-atelier-plugin="${PLUGIN_ID}"]`;
+var COMMIT_TYPES = [
+  { key: "feat", label: "feat", desc: "New feature" },
+  { key: "fix", label: "fix", desc: "Bug fix" },
+  { key: "refactor", label: "refactor", desc: "Code refactoring" },
+  { key: "docs", label: "docs", desc: "Documentation" },
+  { key: "chore", label: "chore", desc: "Maintenance / chores" }
+];
+var COMMIT_LIMIT_OPTIONS = [10, 20, 30];
+function injectStyles() {
+  if (typeof document === "undefined") return () => {
+  };
+  let styleEl = document.head.querySelector(STYLE_SELECTOR);
+  if (!styleEl) {
+    styleEl = document.createElement("style");
+    styleEl.setAttribute("data-atelier-plugin", PLUGIN_ID);
+    styleEl.textContent = styles_default;
+    document.head.appendChild(styleEl);
+  }
+  return () => {
+    const existing = document.head.querySelector(STYLE_SELECTOR);
+    existing?.remove();
+  };
+}
+function getErrorMessage(err) {
+  if (err instanceof Error && err.message) return err.message;
+  if (typeof err === "object" && err !== null && "message" in err) {
+    return String(err.message ?? err);
+  }
+  return String(err);
+}
+function gitStatusBadge(file) {
+  const idx = String(file.indexStatus ?? "").trim();
+  const wt = String(file.workingTreeStatus ?? "").trim();
+  if (idx === "?" || wt === "?") {
+    return { code: "U", label: "Untracked", toneClass: "grp-pill-success" };
+  }
+  if (idx === "D" || wt === "D") {
+    return { code: "D", label: "Deleted", toneClass: "grp-pill-destructive" };
+  }
+  if (idx === "A" || wt === "A") {
+    return { code: "A", label: "Added", toneClass: "grp-pill-success" };
+  }
+  if (idx === "R" || wt === "R") {
+    return { code: "R", label: "Renamed", toneClass: "grp-pill-info" };
+  }
+  return { code: "M", label: "Modified", toneClass: "grp-pill-warning" };
+}
+function copyText(text) {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    return navigator.clipboard.writeText(text);
+  }
+  return Promise.reject(new Error("Clipboard unavailable"));
+}
+var cleanupStyles = null;
+function activate(sdk) {
+  cleanupStyles = injectStyles();
+  const DiffBlock = sdk.ui.components.DiffBlock;
+  const Button = sdk.ui.components.Button;
+  const Badge = sdk.ui.components.Badge;
+  const Input = sdk.ui.components.Input;
+  const openPilotSurface = () => {
+    sdk.ui.openSurface({
+      surfaceId: "release-pilot",
+      resourceKey: "release-pilot",
+      title: "Git Release Pilot"
+    });
+  };
+  function ReleaseStatusSlot({ projectId }) {
+    const [branch, setBranch] = useState("HEAD");
+    const [dirtyCount, setDirtyCount] = useState(0);
+    const [offline, setOffline] = useState(false);
+    useEffect(() => {
+      let alive = true;
+      const refresh = async () => {
+        try {
+          const overview = await sdk.worker.call("git.overview", { limit: 1 });
+          if (!alive) return;
+          setBranch(overview?.branch || "HEAD");
+          setDirtyCount(
+            typeof overview?.dirtyCount === "number" ? overview.dirtyCount : Array.isArray(overview?.files) ? overview.files.length : 0
+          );
+          setOffline(false);
+        } catch {
+          if (alive) setOffline(true);
+        }
+      };
+      void refresh();
+      let unsubEvent = null;
+      void sdk.worker.onEvent((evt) => {
+        if (!alive) return;
+        if (evt?.event === "git.committed" || evt?.event === "changelog.written") {
+          void refresh();
+        }
+      }).then((fn) => {
+        if (alive) unsubEvent = fn;
+        else fn?.();
+      }).catch(() => void 0);
+      return () => {
+        alive = false;
+        unsubEvent?.();
+      };
+    }, [projectId]);
+    return /* @__PURE__ */ jsxs(
+      "button",
+      {
+        type: "button",
+        className: "grp-status-btn",
+        onClick: openPilotSurface,
+        title: "Open Git Release Pilot (Commit Composer & Release Notes)",
+        children: [
+          /* @__PURE__ */ jsx(GitBranch, { size: 12, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx("span", { className: "grp-status-label", children: offline ? "Release \xB7 offline" : `Release \xB7 ${branch} \xB7 ${dirtyCount}` }),
+          !offline && /* @__PURE__ */ jsx(
+            "span",
+            {
+              className: "grp-status-dot",
+              "data-state": dirtyCount > 0 ? "dirty" : "clean",
+              "aria-hidden": "true"
+            }
+          )
+        ]
+      }
+    );
+  }
+  function ReleasePilotSurface({ refreshSeq, projectId }) {
+    const [activeTab, setActiveTab] = useState("composer");
+    const [branch, setBranch] = useState("HEAD");
+    const [files, setFiles] = useState([]);
+    const [selectedPaths, setSelectedPaths] = useState(() => /* @__PURE__ */ new Set());
+    const [activeFilePath, setActiveFilePath] = useState("");
+    const [diffText, setDiffText] = useState("");
+    const [loadingOverview, setLoadingOverview] = useState(false);
+    const [loadingDiff, setLoadingDiff] = useState(false);
+    const [error, setError] = useState("");
+    const [localRefresh, setLocalRefresh] = useState(0);
+    const [commitType, setCommitType] = useState("feat");
+    const [commitScope, setCommitScope] = useState("");
+    const [commitSubject, setCommitSubject] = useState("");
+    const [committing, setCommitting] = useState(false);
+    const [releaseVersion, setReleaseVersion] = useState("Unreleased");
+    const [commitLimit, setCommitLimit] = useState(20);
+    const [changelogMarkdown, setChangelogMarkdown] = useState("");
+    const [changelogCounts, setChangelogCounts] = useState({});
+    const [changelogTotal, setChangelogTotal] = useState(0);
+    const [loadingChangelog, setLoadingChangelog] = useState(false);
+    const [writingChangelog, setWritingChangelog] = useState(false);
+    const [copiedMarkdown, setCopiedMarkdown] = useState(false);
+    const loadOverview = useCallback(async () => {
+      setLoadingOverview(true);
+      setError("");
+      try {
+        const res = await sdk.worker.call("git.overview", { limit: 30 });
+        const nextFiles = Array.isArray(res?.files) ? res.files : [];
+        setBranch(res?.branch || "HEAD");
+        setFiles(nextFiles);
+        setSelectedPaths((prev) => {
+          const validPaths = new Set(nextFiles.map((f) => f.path));
+          if (prev.size === 0) return validPaths;
+          const next = /* @__PURE__ */ new Set();
+          for (const p of prev) {
+            if (validPaths.has(p)) next.add(p);
+          }
+          return next;
+        });
+        setActiveFilePath((prev) => {
+          if (prev && nextFiles.some((f) => f.path === prev)) return prev;
+          return nextFiles[0]?.path || "";
+        });
+      } catch (err) {
+        setError(getErrorMessage(err));
+      } finally {
+        setLoadingOverview(false);
+      }
+    }, []);
+    useEffect(() => {
+      void loadOverview();
+    }, [loadOverview, refreshSeq, localRefresh, projectId]);
+    useEffect(() => {
+      if (activeTab !== "composer") return;
+      let alive = true;
+      setLoadingDiff(true);
+      void sdk.worker.call("git.fileDiff", activeFilePath ? { path: activeFilePath } : {}).then((res) => {
+        if (alive) setDiffText(String(res?.diff ?? ""));
+      }).catch((err) => {
+        if (alive) setError(getErrorMessage(err));
+      }).finally(() => {
+        if (alive) setLoadingDiff(false);
+      });
+      return () => {
+        alive = false;
+      };
+    }, [activeTab, activeFilePath, refreshSeq, localRefresh, projectId]);
+    const loadChangelogPreview = useCallback(async () => {
+      setLoadingChangelog(true);
+      setError("");
+      try {
+        const res = await sdk.worker.call("release.previewChangelog", {
+          version: releaseVersion,
+          limit: commitLimit
+        });
+        setChangelogMarkdown(String(res?.markdown ?? ""));
+        setChangelogCounts(
+          res?.groupCounts && typeof res.groupCounts === "object" ? res.groupCounts : {}
+        );
+        setChangelogTotal(Number(res?.totalCommits || 0));
+      } catch (err) {
+        setError(getErrorMessage(err));
+      } finally {
+        setLoadingChangelog(false);
+      }
+    }, [releaseVersion, commitLimit]);
+    useEffect(() => {
+      if (activeTab !== "release") return;
+      void loadChangelogPreview();
+    }, [activeTab, loadChangelogPreview, refreshSeq, localRefresh, projectId]);
+    const toggleFileSelection = (filePath) => {
+      setSelectedPaths((prev) => {
+        const next = new Set(prev);
+        if (next.has(filePath)) next.delete(filePath);
+        else next.add(filePath);
+        return next;
+      });
+    };
+    const selectAllFiles = () => {
+      setSelectedPaths(new Set(files.map((f) => f.path)));
+    };
+    const selectNoFiles = () => {
+      setSelectedPaths(/* @__PURE__ */ new Set());
+    };
+    const formattedCommitMessage = useMemo2(() => {
+      const subject = commitSubject.trim();
+      if (!subject) return "";
+      const scope = commitScope.trim();
+      return scope ? `${commitType}(${scope}): ${subject}` : `${commitType}: ${subject}`;
+    }, [commitType, commitScope, commitSubject]);
+    const handleStageAndCommit = async (e) => {
+      e.preventDefault();
+      if (!formattedCommitMessage) {
+        sdk.ui.toast({
+          message: "Enter a commit subject before committing.",
+          tone: "warning",
+          durationMs: 2200
+        });
+        return;
+      }
+      setCommitting(true);
+      setError("");
+      try {
+        const paths = [...selectedPaths];
+        const res = await sdk.worker.call("git.stageAndCommit", {
+          paths,
+          message: formattedCommitMessage
+        });
+        const shortOid = String(res?.oid || "").slice(0, 7);
+        sdk.ui.toast({
+          message: shortOid ? `Committed ${shortOid}: ${formattedCommitMessage}` : `Committed: ${formattedCommitMessage}`,
+          tone: "success",
+          durationMs: 2800
+        });
+        setCommitSubject("");
+        setCommitScope("");
+        setLocalRefresh((n) => n + 1);
+      } catch (err) {
+        const msg = getErrorMessage(err);
+        setError(msg);
+        sdk.ui.toast({
+          message: "Commit failed",
+          detail: msg,
+          tone: "error",
+          durationMs: 3600
+        });
+      } finally {
+        setCommitting(false);
+      }
+    };
+    const handleCopyChangelog = () => {
+      if (!changelogMarkdown) return;
+      void copyText(changelogMarkdown).then(() => {
+        setCopiedMarkdown(true);
+        sdk.ui.toast({
+          message: "Copied release notes Markdown to clipboard.",
+          tone: "success",
+          durationMs: 1800
+        });
+        setTimeout(() => setCopiedMarkdown(false), 1600);
+      }).catch(() => {
+        sdk.ui.toast({
+          message: "Clipboard unavailable in this environment.",
+          tone: "warning",
+          durationMs: 2200
+        });
+      });
+    };
+    const handleWriteChangelog = async () => {
+      setWritingChangelog(true);
+      setError("");
+      try {
+        const res = await sdk.worker.call("release.writeChangelog", {
+          version: releaseVersion,
+          limit: commitLimit,
+          markdown: changelogMarkdown
+        });
+        sdk.ui.toast({
+          message: res?.created ? `Created CHANGELOG.md (${res.version || releaseVersion})` : `Updated CHANGELOG.md (${res?.version || releaseVersion})`,
+          tone: "success",
+          durationMs: 2600
+        });
+        setLocalRefresh((n) => n + 1);
+      } catch (err) {
+        const msg = getErrorMessage(err);
+        setError(msg);
+        sdk.ui.toast({
+          message: "Failed to write CHANGELOG.md",
+          detail: msg,
+          tone: "error",
+          durationMs: 3600
+        });
+      } finally {
+        setWritingChangelog(false);
+      }
+    };
+    const groupBadges = useMemo2(() => {
+      return Object.entries(changelogCounts).filter(([, count]) => Number(count) > 0);
+    }, [changelogCounts]);
+    const handleFileRowKeyDown = (e, filePath) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        setActiveFilePath(filePath);
+      }
+    };
+    const handleCheckboxClick = (e) => {
+      e.stopPropagation();
+    };
+    const isRefreshing = loadingOverview || loadingDiff || loadingChangelog;
+    return /* @__PURE__ */ jsxs("div", { className: "grp-surface", children: [
+      /* @__PURE__ */ jsxs("div", { className: "grp-header", children: [
+        /* @__PURE__ */ jsxs("div", { className: "grp-header-left", children: [
+          /* @__PURE__ */ jsxs("div", { className: "grp-tabs", role: "tablist", "aria-label": "Git Release Pilot views", children: [
+            /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                role: "tab",
+                "aria-selected": activeTab === "composer",
+                className: "grp-tab",
+                "data-active": activeTab === "composer",
+                onClick: () => setActiveTab("composer"),
+                children: [
+                  /* @__PURE__ */ jsx(GitCommitHorizontal, { size: 13, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx("span", { children: "Commit Composer" }),
+                  files.length > 0 && /* @__PURE__ */ jsx("span", { className: "grp-pill grp-pill-warning", children: files.length })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                role: "tab",
+                "aria-selected": activeTab === "release",
+                className: "grp-tab",
+                "data-active": activeTab === "release",
+                onClick: () => setActiveTab("release"),
+                children: [
+                  /* @__PURE__ */ jsx(Tag, { size: 13, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx("span", { children: "Release Notes" })
+                ]
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsxs("span", { className: "grp-branch-pill", children: [
+            /* @__PURE__ */ jsx(GitBranch, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx("span", { children: branch })
+          ] })
+        ] }),
+        /* @__PURE__ */ jsx(
+          Button,
+          {
+            type: "button",
+            variant: "ghost",
+            size: "icon-xs",
+            onClick: () => setLocalRefresh((n) => n + 1),
+            title: "Refresh Git state",
+            "aria-label": "Refresh Git state",
+            children: /* @__PURE__ */ jsx(RefreshCw, { size: 13, className: isRefreshing ? "grp-spin" : void 0, "aria-hidden": "true" })
+          }
+        )
+      ] }),
+      error && /* @__PURE__ */ jsxs("div", { className: "grp-error", role: "alert", children: [
+        /* @__PURE__ */ jsx(TriangleExclamationPoint, { size: 14, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx("span", { children: error })
+      ] }),
+      activeTab === "composer" ? /* @__PURE__ */ jsxs("div", { className: "grp-section", children: [
+        /* @__PURE__ */ jsxs("div", { className: "grp-split", children: [
+          /* @__PURE__ */ jsxs("div", { className: "grp-card grp-files-pane", children: [
+            /* @__PURE__ */ jsxs("div", { className: "grp-files-header", children: [
+              /* @__PURE__ */ jsxs("span", { className: "grp-files-count", children: [
+                selectedPaths.size,
+                "/",
+                files.length,
+                " selected"
+              ] }),
+              /* @__PURE__ */ jsxs("div", { className: "grp-files-actions", children: [
+                /* @__PURE__ */ jsx(
+                  Button,
+                  {
+                    type: "button",
+                    variant: "ghost",
+                    size: "xs",
+                    onClick: selectAllFiles,
+                    disabled: files.length === 0,
+                    children: "All"
+                  }
+                ),
+                /* @__PURE__ */ jsx(
+                  Button,
+                  {
+                    type: "button",
+                    variant: "ghost",
+                    size: "xs",
+                    onClick: selectNoFiles,
+                    disabled: selectedPaths.size === 0,
+                    children: "None"
+                  }
+                )
+              ] })
+            ] }),
+            /* @__PURE__ */ jsxs("div", { className: "grp-files-list", children: [
+              /* @__PURE__ */ jsxs(
+                "button",
+                {
+                  type: "button",
+                  className: "grp-row",
+                  "data-active": activeFilePath === "",
+                  onClick: () => setActiveFilePath(""),
+                  children: [
+                    /* @__PURE__ */ jsx(FileDiff, { size: 13, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx("span", { className: "grp-row-path", children: "All Changes" }),
+                    /* @__PURE__ */ jsx("span", { className: "grp-pill grp-pill-neutral", children: files.length })
+                  ]
+                }
+              ),
+              files.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "grp-empty-tree", children: [
+                !loadingOverview && /* @__PURE__ */ jsx(CircleCheck, { size: 13, className: "grp-empty-icon", "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx("span", { children: loadingOverview ? "Loading Git status..." : "Working tree clean." })
+              ] }) : files.map((file) => {
+                const badge = gitStatusBadge(file);
+                const checked = selectedPaths.has(file.path);
+                return /* @__PURE__ */ jsxs(
+                  "div",
+                  {
+                    className: "grp-row",
+                    "data-active": activeFilePath === file.path,
+                    role: "button",
+                    tabIndex: 0,
+                    onClick: () => setActiveFilePath(file.path),
+                    onKeyDown: (e) => handleFileRowKeyDown(e, file.path),
+                    title: `${file.path} (${badge.label})`,
+                    children: [
+                      /* @__PURE__ */ jsx(
+                        "input",
+                        {
+                          type: "checkbox",
+                          className: "grp-checkbox",
+                          checked,
+                          onClick: handleCheckboxClick,
+                          onChange: () => toggleFileSelection(file.path),
+                          "aria-label": `Select ${file.path} for commit`
+                        }
+                      ),
+                      /* @__PURE__ */ jsx("span", { className: `grp-pill ${badge.toneClass}`, children: badge.code }),
+                      /* @__PURE__ */ jsx("span", { className: "grp-row-path", children: file.path })
+                    ]
+                  },
+                  file.path
+                );
+              })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx("div", { className: "grp-diff-pane", children: /* @__PURE__ */ jsx(
+            DiffBlock,
+            {
+              diff: diffText || "",
+              filePath: activeFilePath || "All Working Tree Changes",
+              defaultMode: "unified",
+              labels: {
+                empty: loadingDiff ? "Loading diff..." : "No diff output for this selection."
+              }
+            }
+          ) })
+        ] }),
+        /* @__PURE__ */ jsxs("form", { onSubmit: handleStageAndCommit, className: "grp-card-muted grp-composer-form", children: [
+          /* @__PURE__ */ jsxs("div", { className: "grp-composer-top", children: [
+            /* @__PURE__ */ jsx("div", { className: "grp-type-group", children: COMMIT_TYPES.map((t) => /* @__PURE__ */ jsx(
+              "button",
+              {
+                type: "button",
+                className: "grp-chip-btn",
+                "data-active": commitType === t.key,
+                onClick: () => setCommitType(t.key),
+                title: t.desc,
+                children: t.label
+              },
+              t.key
+            )) }),
+            formattedCommitMessage && /* @__PURE__ */ jsx("span", { className: "grp-preview-msg", title: formattedCommitMessage, children: formattedCommitMessage })
+          ] }),
+          /* @__PURE__ */ jsxs("div", { className: "grp-composer-inputs", children: [
+            /* @__PURE__ */ jsx(
+              Input,
+              {
+                type: "text",
+                className: "grp-scope-input",
+                value: commitScope,
+                onChange: (e) => setCommitScope(e.target.value),
+                placeholder: "scope (optional)",
+                "aria-label": "Commit scope"
+              }
+            ),
+            /* @__PURE__ */ jsx(
+              Input,
+              {
+                type: "text",
+                className: "grp-subject-input",
+                value: commitSubject,
+                onChange: (e) => setCommitSubject(e.target.value),
+                placeholder: "Commit subject (imperative summary)...",
+                "aria-label": "Commit subject"
+              }
+            ),
+            /* @__PURE__ */ jsxs(
+              Button,
+              {
+                type: "submit",
+                variant: "default",
+                size: "sm",
+                disabled: committing || !commitSubject.trim(),
+                children: [
+                  /* @__PURE__ */ jsx(Rocket, { size: 13, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx("span", { children: committing ? "Committing..." : selectedPaths.size > 0 ? `Stage (${selectedPaths.size}) & Commit` : "Stage & Commit" })
+                ]
+              }
+            )
+          ] })
+        ] })
+      ] }) : (
+        /* TAB 2: RELEASE NOTES */
+        /* @__PURE__ */ jsxs("div", { className: "grp-section", children: [
+          /* @__PURE__ */ jsxs("div", { className: "grp-card-muted grp-release-controls", children: [
+            /* @__PURE__ */ jsxs("div", { className: "grp-release-left", children: [
+              /* @__PURE__ */ jsxs("label", { className: "grp-version-label", children: [
+                /* @__PURE__ */ jsx("span", { children: "Version" }),
+                /* @__PURE__ */ jsx(
+                  Input,
+                  {
+                    type: "text",
+                    className: "grp-version-input",
+                    value: releaseVersion,
+                    onChange: (e) => setReleaseVersion(e.target.value),
+                    placeholder: "Unreleased or v1.2.0",
+                    "aria-label": "Release version"
+                  }
+                )
+              ] }),
+              /* @__PURE__ */ jsxs("div", { className: "grp-limit-group", children: [
+                /* @__PURE__ */ jsx("span", { className: "grp-limit-label", children: "Commits:" }),
+                COMMIT_LIMIT_OPTIONS.map((n) => /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "button",
+                    className: "grp-chip-btn",
+                    "data-active": commitLimit === n,
+                    onClick: () => setCommitLimit(n),
+                    children: n
+                  },
+                  n
+                ))
+              ] })
+            ] }),
+            /* @__PURE__ */ jsxs("div", { className: "grp-release-right", children: [
+              /* @__PURE__ */ jsxs(
+                Button,
+                {
+                  type: "button",
+                  variant: "outline",
+                  size: "sm",
+                  onClick: handleCopyChangelog,
+                  disabled: !changelogMarkdown || loadingChangelog,
+                  children: [
+                    copiedMarkdown ? /* @__PURE__ */ jsx(Check, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx(Copy, { size: 13, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx("span", { children: copiedMarkdown ? "Copied" : "Copy Markdown" })
+                  ]
+                }
+              ),
+              /* @__PURE__ */ jsxs(
+                Button,
+                {
+                  type: "button",
+                  variant: "default",
+                  size: "sm",
+                  onClick: handleWriteChangelog,
+                  disabled: writingChangelog || loadingChangelog || !changelogMarkdown,
+                  children: [
+                    /* @__PURE__ */ jsx(Save, { size: 13, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx("span", { children: writingChangelog ? "Writing..." : "Write CHANGELOG.md" })
+                  ]
+                }
+              )
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxs("div", { className: "grp-breakdown", children: [
+            /* @__PURE__ */ jsx(FileText, { size: 13, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsxs("span", { children: [
+              changelogTotal,
+              " commit(s) analyzed"
+            ] }),
+            groupBadges.map(([groupKey, count]) => /* @__PURE__ */ jsxs(Badge, { variant: "secondary", children: [
+              groupKey,
+              ": ",
+              count
+            ] }, groupKey))
+          ] }),
+          /* @__PURE__ */ jsx("pre", { className: "grp-pre", children: loadingChangelog ? "Generating Conventional Changelog preview..." : changelogMarkdown || "No commits found." })
+        ] })
+      )
+    ] });
+  }
+  sdk.ui.registerSlot({
+    id: "release-status",
+    slot: "status-bar",
+    order: 35,
+    render: ReleaseStatusSlot
+  });
+  sdk.ui.registerSurface({
+    id: "release-pilot",
+    title: "Git Release Pilot",
+    singleton: true,
+    render: ReleasePilotSurface
+  });
+  sdk.ui.registerCommand({
+    id: "open-pilot",
+    title: "Git Release Pilot: Open Commit & Release Studio",
+    run: () => openPilotSurface()
+  });
+}
+function deactivate() {
+  cleanupStyles?.();
+  cleanupStyles = null;
+}
+export {
+  activate,
+  deactivate
+};

@@ -1,19 +1,20 @@
 /**
  * @file 渲染 Tier 2 插件打开的多标签工作区 Surface 容器。
- * @implementation 订阅 PluginSurfaceRegistry 与活跃项目，符合 WAI-ARIA tablist/tabpanel 关联与键盘 roving tabIndex 导航；对已打开标签使用 hidden 保活保留局部滚动与状态；仅在焦点真实位于容器内时于全部标签关闭后恢复先前焦点或回落至主区域。
- * @updated 2026-12-17T23:00:00+08:00
+ * @implementation 订阅 PluginSurfaceRegistry、PluginLayoutStore 与活跃项目，符合 WAI-ARIA tablist/tabpanel 关联与键盘 roving tabIndex 导航；支持顶部拖拽调高、最大化/还原、单标签内联关闭按钮与全部关闭；对已打开标签使用 hidden 保活保留局部滚动与状态。
+ * @updated 2026-12-18T13:15:00+08:00
  */
 import {
   type ComponentType,
   type FocusEvent,
   type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useId,
   useRef,
   useSyncExternalStore,
 } from 'react';
-import { X } from 'lucide-react';
+import { Maximize2, Minimize2, X } from 'lucide-react';
 import type { PluginSurfaceRenderProps } from '@shared/plugins';
 import { Button } from '@components/ui/button';
 import { cn } from '@components/ui/utils';
@@ -21,6 +22,7 @@ import { useUiTranslation } from '@/i18n';
 import { useUpdatePluginPreference } from '@/use-query/plugins/use-update-plugin-preference';
 import { trustedPluginRegistry } from '../host-sdk/slot-registry';
 import { PluginErrorBoundary } from '../slots/plugin-error-boundary';
+import { pluginLayoutStore } from '../slots/plugin-layout-store';
 import { pluginSurfaceRegistry } from './surface-store';
 
 export interface PluginSurfaceTabsProps {
@@ -43,6 +45,11 @@ export function PluginSurfaceTabs({ projectId, className }: PluginSurfaceTabsPro
     pluginSurfaceRegistry.getSnapshot,
     pluginSurfaceRegistry.getSnapshot,
   );
+  const layout = useSyncExternalStore(
+    pluginLayoutStore.subscribe,
+    pluginLayoutStore.getSnapshot,
+    pluginLayoutStore.getSnapshot,
+  );
   const registryProjectId = useSyncExternalStore(
     trustedPluginRegistry.subscribeActiveProject,
     trustedPluginRegistry.getActiveProjectId,
@@ -53,6 +60,12 @@ export function PluginSurfaceTabs({ projectId, className }: PluginSurfaceTabsPro
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const containerRef = useRef<HTMLElement | null>(null);
   const tabButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  useEffect(() => {
+    if (snapshot.tabs.length > 0 && layout.bottomDrawerOpen) {
+      pluginLayoutStore.closeBottomDrawer();
+    }
+  }, [snapshot.tabs.length, layout.bottomDrawerOpen]);
 
   useEffect(() => {
     const active = document.activeElement;
@@ -110,6 +123,24 @@ export function PluginSurfaceTabs({ projectId, className }: PluginSurfaceTabsPro
     [resolvedProjectId, updatePreference],
   );
 
+  const handleResizePointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      const startY = event.clientY;
+      const startHeight = layout.bottomDockHeightPx;
+      const onMove = (moveEvent: PointerEvent) => {
+        pluginLayoutStore.setBottomDockHeight(startHeight + (startY - moveEvent.clientY));
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [layout.bottomDockHeightPx],
+  );
+
   const handleTabKeyDown = useCallback(
     (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
       const tabs = snapshot.tabs;
@@ -146,12 +177,24 @@ export function PluginSurfaceTabs({ projectId, className }: PluginSurfaceTabsPro
       ref={containerRef}
       aria-label={t('surface.regionLabel')}
       onFocusCapture={handleFocusCapture}
+      style={
+        layout.bottomDockMaximized
+          ? { height: '72vh' }
+          : { height: `${layout.bottomDockHeightPx}px` }
+      }
       className={cn(
-        'flex min-h-48 max-h-[45%] shrink-0 flex-col border-t border-border/80 bg-background',
+        'border-border/80 bg-background flex min-h-48 max-h-[80vh] shrink-0 flex-col border-t',
         className,
       )}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-muted/30 px-2 py-1">
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label={t('surface.resizeHandle')}
+        onPointerDown={handleResizePointerDown}
+        className="hover:bg-primary/25 h-1.5 w-full shrink-0 cursor-row-resize transition-colors"
+      />
+      <div className="border-border/70 bg-muted/35 flex items-center justify-between gap-2 border-b px-2 py-1">
         <div
           role="tablist"
           aria-label={t('surface.tabsLabel')}
@@ -162,38 +205,50 @@ export function PluginSurfaceTabs({ projectId, className }: PluginSurfaceTabsPro
             const tabId = `${idPrefix}-tab-${index}`;
             const panelId = `${idPrefix}-panel-${index}`;
             return (
-              <button
+              <div
                 key={tab.key}
-                ref={(el) => {
-                  if (el) {
-                    tabButtonRefs.current.set(tab.key, el);
-                  } else {
-                    tabButtonRefs.current.delete(tab.key);
-                  }
-                }}
-                id={tabId}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={panelId}
-                tabIndex={selected ? 0 : -1}
                 className={cn(
-                  'max-w-56 shrink-0 truncate rounded-md border px-2.5 py-1 text-left text-xs font-medium',
+                  'group flex max-w-60 shrink-0 items-center rounded-md border transition-colors',
                   selected
-                    ? 'border-border bg-background text-foreground shadow-xs'
-                    : 'border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                    ? 'border-border bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground border-transparent',
                 )}
-                onClick={() => pluginSurfaceRegistry.focusTab(tab.key)}
-                onKeyDown={(event) => handleTabKeyDown(event, index)}
-                onAuxClick={(event) => {
-                  if (event.button === 1) {
-                    event.preventDefault();
-                    pluginSurfaceRegistry.closeTab(tab.key);
-                  }
-                }}
               >
-                {tab.title}
-              </button>
+                <button
+                  ref={(el) => {
+                    if (el) {
+                      tabButtonRefs.current.set(tab.key, el);
+                    } else {
+                      tabButtonRefs.current.delete(tab.key);
+                    }
+                  }}
+                  id={tabId}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={panelId}
+                  tabIndex={selected ? 0 : -1}
+                  className="min-w-0 flex-1 truncate py-1 pr-1 pl-2.5 text-left text-xs font-medium"
+                  onClick={() => pluginSurfaceRegistry.focusTab(tab.key)}
+                  onKeyDown={(event) => handleTabKeyDown(event, index)}
+                  onAuxClick={(event) => {
+                    if (event.button === 1) {
+                      event.preventDefault();
+                      pluginSurfaceRegistry.closeTab(tab.key);
+                    }
+                  }}
+                >
+                  {tab.title}
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('surface.closeTab', { title: tab.title })}
+                  onClick={() => pluginSurfaceRegistry.closeTab(tab.key)}
+                  className="text-muted-foreground hover:bg-accent hover:text-foreground mr-1 inline-flex size-5 shrink-0 items-center justify-center rounded-xs transition-colors"
+                >
+                  <X className="size-3" aria-hidden="true" />
+                </button>
+              </div>
             );
           })}
         </div>
@@ -202,16 +257,21 @@ export function PluginSurfaceTabs({ projectId, className }: PluginSurfaceTabsPro
             type="button"
             size="icon-xs"
             variant="ghost"
-            aria-label={t('surface.closeTab', { title: activeTab.title })}
-            onClick={() => pluginSurfaceRegistry.closeTab(activeTab.key)}
+            aria-label={layout.bottomDockMaximized ? t('surface.restore') : t('surface.maximize')}
+            onClick={() => pluginLayoutStore.toggleBottomDockMaximized()}
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            {layout.bottomDockMaximized ? (
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
           </Button>
           {snapshot.tabs.length > 1 ? (
             <Button
               type="button"
               size="xs"
               variant="ghost"
+              className="shrink-0 whitespace-nowrap"
               onClick={() => pluginSurfaceRegistry.closeAllTabs()}
             >
               {t('surface.closeAll')}

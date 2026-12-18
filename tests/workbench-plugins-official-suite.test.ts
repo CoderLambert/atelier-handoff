@@ -230,7 +230,7 @@ test('Official plugin suite: scan, install, execute workers & hooks, and activat
 
     for (const spec of clientSpecs) {
       const modUrl = pathToFileURL(
-        resolve(REPO_ROOT, 'examples/plugins', spec.dir, 'client/index.mjs'),
+        resolve(REPO_ROOT, 'examples/plugins', spec.dir, 'dist/client/index.mjs'),
       ).href;
       const mod = (await import(modUrl)) as {
         activate: (sdk: unknown) => Promise<unknown> | unknown;
@@ -299,6 +299,23 @@ test('Official plugin suite: scan, install, execute workers & hooks, and activat
           components: Object.freeze({
             DiffBlock: (props: { diff?: string }) => React.createElement('pre', null, props.diff),
             CodeViewer: (props: { code?: string }) => React.createElement('pre', null, props.code),
+            Button: (props: { children?: React.ReactNode; className?: string }) =>
+              React.createElement('button', { className: props.className }, props.children),
+            Badge: (props: { children?: React.ReactNode; className?: string }) =>
+              React.createElement('span', { className: props.className }, props.children),
+            Input: (props: { value?: string; placeholder?: string; className?: string }) =>
+              React.createElement('input', {
+                defaultValue: props.value,
+                placeholder: props.placeholder,
+                className: props.className,
+              }),
+            Switch: (props: { checked?: boolean; className?: string }) =>
+              React.createElement('input', {
+                type: 'checkbox',
+                role: 'switch',
+                defaultChecked: Boolean(props.checked),
+                className: props.className,
+              }),
           }),
         }),
       });

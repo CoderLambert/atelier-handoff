@@ -1,0 +1,488 @@
+[data-plugin-id="community.git-release-pilot"] {
+  --grp-radius: var(--radius-sm, 6px);
+  --grp-bg: var(--ui-background, #f4f5f8);
+  --grp-fg: var(--ui-foreground, #141518);
+  --grp-card: var(--ui-card, #ffffff);
+  --grp-sidebar: var(--ui-sidebar, #f8f9fb);
+  --grp-muted-bg: var(--ui-muted, #eceef3);
+  --grp-muted-fg: var(--ui-muted-foreground, #595d66);
+  --grp-accent: var(--ui-accent, #e9ebef);
+  --grp-selected: var(--ui-selected, #e2e4ea);
+  --grp-primary: var(--ui-primary, #18181b);
+  --grp-primary-fg: var(--ui-primary-foreground, #ffffff);
+  --grp-border: var(--ui-border, #e4e5e9);
+  --grp-success: var(--ui-success, #16a34a);
+  --grp-warning: var(--ui-warning, #d97706);
+  --grp-destructive: var(--ui-destructive, #dc2626);
+  --grp-info: var(--ui-info, #2563eb);
+  --grp-font-body: var(--font-body, system-ui, -apple-system, sans-serif);
+  --grp-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+
+  color: var(--grp-fg);
+  font-family: var(--grp-font-body);
+}
+
+/* Status Bar Trigger */
+[data-plugin-id="community.git-release-pilot"] .grp-status-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--grp-radius);
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-status-btn:hover {
+  background: var(--grp-accent);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-status-label {
+  font-family: var(--grp-font-mono);
+  font-weight: 500;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-status-dot[data-state="dirty"] {
+  background: var(--grp-warning);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-status-dot[data-state="clean"] {
+  background: var(--grp-success);
+}
+
+/* Main Surface Layout */
+[data-plugin-id="community.git-release-pilot"] .grp-surface {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: calc(var(--grp-radius) + 1px);
+  background: var(--grp-muted-bg);
+  border: 1px solid var(--grp-border);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--grp-muted-fg);
+  border-radius: var(--grp-radius);
+  padding: 3px 9px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-tab:hover {
+  color: var(--grp-fg);
+  background: var(--grp-accent);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-tab[data-active="true"] {
+  background: var(--grp-card);
+  border-color: var(--grp-border);
+  color: var(--grp-fg);
+  font-weight: 500;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-branch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--grp-muted-fg);
+  font-family: var(--grp-font-mono);
+}
+
+/* Error Banner */
+[data-plugin-id="community.git-release-pilot"] .grp-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--grp-destructive);
+  padding: 6px 10px;
+  border-radius: var(--grp-radius);
+  border: 1px solid color-mix(in srgb, var(--grp-destructive) 35%, transparent);
+  background: color-mix(in srgb, var(--grp-destructive) 9%, transparent);
+}
+
+/* Panels & Cards */
+[data-plugin-id="community.git-release-pilot"] .grp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-split {
+  display: flex;
+  gap: 10px;
+  min-height: 0;
+  align-items: flex-start;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-card {
+  border: 1px solid var(--grp-border);
+  border-radius: calc(var(--grp-radius) + 2px);
+  background: var(--grp-card);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-card-muted {
+  border: 1px solid var(--grp-border);
+  border-radius: calc(var(--grp-radius) + 2px);
+  background: var(--grp-sidebar);
+}
+
+/* Left Changed Files Pane */
+[data-plugin-id="community.git-release-pilot"] .grp-files-pane {
+  width: 248px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-files-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--grp-border);
+  background: var(--grp-muted-bg);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-files-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--grp-muted-fg);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-files-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  max-height: 28vh;
+  overflow-y: auto;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  border: none;
+  border-radius: calc(var(--grp-radius) - 1px);
+  background: transparent;
+  color: inherit;
+  font-size: 11.5px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 100ms ease;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-row:hover {
+  background: var(--grp-accent);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-row[data-active="true"] {
+  background: var(--grp-selected);
+  font-weight: 500;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-row-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-empty-tree {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--grp-muted-fg);
+  padding: 10px 6px;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-empty-icon {
+  color: var(--grp-success);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-checkbox {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--grp-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Status & Count Pills */
+[data-plugin-id="community.git-release-pilot"] .grp-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0 6px;
+  min-width: 18px;
+  height: 16px;
+  font-size: 10px;
+  font-family: var(--grp-font-mono);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-pill-neutral {
+  background: var(--grp-accent);
+  color: var(--grp-muted-fg);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-pill-warning {
+  color: var(--grp-warning);
+  background: color-mix(in srgb, var(--grp-warning) 15%, transparent);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-pill-success {
+  color: var(--grp-success);
+  background: color-mix(in srgb, var(--grp-success) 15%, transparent);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-pill-destructive {
+  color: var(--grp-destructive);
+  background: color-mix(in srgb, var(--grp-destructive) 15%, transparent);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-pill-info {
+  color: var(--grp-info);
+  background: color-mix(in srgb, var(--grp-info) 15%, transparent);
+}
+
+/* Right Diff Pane */
+[data-plugin-id="community.git-release-pilot"] .grp-diff-pane {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Commit Composer Form */
+[data-plugin-id="community.git-release-pilot"] .grp-composer-form {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-composer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-type-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--grp-radius);
+  border: 1px solid var(--grp-border);
+  background: var(--grp-bg);
+  color: var(--grp-muted-fg);
+  font-size: 11px;
+  font-family: var(--grp-font-mono);
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-chip-btn:hover {
+  background: var(--grp-accent);
+  color: var(--grp-fg);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-chip-btn[data-active="true"] {
+  background: var(--grp-selected);
+  border-color: color-mix(in srgb, var(--grp-primary) 40%, transparent);
+  color: var(--grp-fg);
+  font-weight: 600;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-preview-msg {
+  font-size: 11px;
+  font-family: var(--grp-font-mono);
+  color: var(--grp-muted-fg);
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-composer-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-scope-input {
+  width: 140px;
+  height: 28px;
+  font-size: 12px;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-subject-input {
+  flex: 1;
+  min-width: 180px;
+  height: 28px;
+  font-size: 12px;
+}
+
+/* Release Notes Controls */
+[data-plugin-id="community.git-release-pilot"] .grp-release-controls {
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-release-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-release-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-version-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--grp-muted-fg);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-version-input {
+  width: 148px;
+  height: 28px;
+  font-size: 12px;
+  font-family: var(--grp-font-mono);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-limit-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-limit-label {
+  font-size: 11.5px;
+  color: var(--grp-muted-fg);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-breakdown {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--grp-muted-fg);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-pre {
+  margin: 0;
+  padding: 12px 14px;
+  font-family: var(--grp-font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-y: auto;
+  max-height: 36vh;
+  background: var(--grp-muted-bg);
+  color: var(--grp-fg);
+  border-radius: calc(var(--grp-radius) + 1px);
+  border: 1px solid var(--grp-border);
+}
+
+[data-plugin-id="community.git-release-pilot"] .grp-spin {
+  animation: grp-spin 0.8s linear infinite;
+}
+
+@keyframes grp-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

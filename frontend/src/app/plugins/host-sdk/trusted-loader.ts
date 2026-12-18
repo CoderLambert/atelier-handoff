@@ -14,8 +14,7 @@ import { deletePluginStorageItem } from '@/use-query/plugins/use-delete-plugin-s
 import { fetchPluginStorageItems } from '@/use-query/plugins/use-plugin-storage';
 import { fetchPluginStorageItem } from '@/use-query/plugins/use-plugin-storage-item';
 import { putPluginStorageItem } from '@/use-query/plugins/use-put-plugin-storage';
-import { CodeViewer } from '@components/code/code-viewer';
-import { DiffBlock } from '@components/code/diff-block';
+import { HOST_UI_COMPONENTS } from './ui-primitives';
 import { hostToastStore, type HostToastStore } from '@components/ui/toast-store';
 import { PluginDisposableStore } from '../lifecycle';
 import { pluginSurfaceRegistry, type PluginSurfaceRegistry } from '../surfaces/surface-store';
@@ -65,11 +64,6 @@ const defaultReload = () => {
 };
 
 const NOOP_DISPOSE = () => {};
-
-const HOST_UI_COMPONENTS = Object.freeze({
-  DiffBlock,
-  CodeViewer,
-});
 
 export class TrustedHostPluginLoader {
   private readonly registry: TrustedPluginContributionRegistry;

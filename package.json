@@ -38,6 +38,8 @@
     "check:desktop": "tsc -p tsconfig.desktop.json",
     "check:tools": "tsc -p tsconfig.tools.json",
     "build:desktop": "tsx scripts/build-desktop.mts",
+    "build:plugins": "tsx scripts/build-plugins.mts",
+    "check:plugins": "tsc --noEmit -p examples/plugins/tsconfig.json && tsx scripts/build-plugins.mts --check",
     "package:linux": "tsx scripts/linux/package.mts",
     "prepackage:linux": "npm run check && npm run build",
     "package:windows": "tsx scripts/windows/install.mts --package-only",

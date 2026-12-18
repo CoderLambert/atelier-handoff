@@ -21,7 +21,7 @@
     "https://api.telegram.org"
   ],
   "uiEntry": "ui/index.html",
-  "uiBundle": "client/index.mjs",
+  "uiBundle": "dist/client/index.mjs",
   "serverEntry": "worker/index.mjs",
   "contributes": {
     "surfaces": [

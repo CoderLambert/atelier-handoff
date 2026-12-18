@@ -31,6 +31,8 @@ import { computeTrustedPluginSyncTargets } from './host-sdk/use-trusted-plugin-s
 import { parseUnifiedDiff } from '@components/code/diff-block';
 import { HostToastStore, MAX_HOST_TOASTS } from '@components/ui/toast-store';
 import { shouldRestoreSurfaceFocus } from './surfaces/plugin-surface-tabs';
+import { HOST_UI_COMPONENTS } from './host-sdk/ui-primitives';
+import { PluginLayoutStore } from './slots/plugin-layout-store';
 import {
   buildSurfaceTabKey,
   MAX_PLUGIN_SURFACE_TABS,
@@ -2190,4 +2192,48 @@ test('M4 hardening: examples/plugins/code-explorer-ide/client/index.mjs activate
   await loader.disposeAll();
   assert.equal(registry.getSlotItems('sidebar-section').length, 0);
   assert.equal(surfaces.getSnapshot().tabs.length, 0);
+});
+
+test('PluginLayoutStore manages unified drawer visibility, clamped height, maximize, and sidebar collapse', () => {
+  const store = new PluginLayoutStore();
+  const initial = store.getSnapshot();
+  assert.equal(initial.bottomDrawerOpen, false);
+  assert.equal(initial.bottomDockMaximized, false);
+  assert.equal(initial.bottomDockHeightPx, 320);
+
+  store.openBottomDrawer('community.task-runner:task-drawer');
+  assert.equal(store.getSnapshot().bottomDrawerOpen, true);
+  assert.equal(store.getSnapshot().activeDrawerKey, 'community.task-runner:task-drawer');
+
+  store.setBottomDockHeight(9999);
+  assert.equal(store.getSnapshot().bottomDockHeightPx, 720);
+  store.setBottomDockHeight(50);
+  assert.equal(store.getSnapshot().bottomDockHeightPx, 180);
+
+  store.toggleBottomDockMaximized();
+  assert.equal(store.getSnapshot().bottomDockMaximized, true);
+  store.closeBottomDrawer();
+  assert.equal(store.getSnapshot().bottomDrawerOpen, false);
+  assert.equal(store.getSnapshot().bottomDockMaximized, false);
+
+  store.toggleSidebarSection('community.agent-guard:guard-sidebar');
+  assert.equal(
+    store.getSnapshot().collapsedSidebarSections['community.agent-guard:guard-sidebar'],
+    true,
+  );
+  store.toggleSidebarSection('community.agent-guard:guard-sidebar');
+  assert.equal(
+    store.getSnapshot().collapsedSidebarSections['community.agent-guard:guard-sidebar'],
+    false,
+  );
+});
+
+test('HOST_UI_COMPONENTS exposes all six frozen Atelier UI primitives', () => {
+  assert.equal(Object.isFrozen(HOST_UI_COMPONENTS), true);
+  assert.equal(typeof HOST_UI_COMPONENTS.DiffBlock, 'function');
+  assert.equal(typeof HOST_UI_COMPONENTS.CodeViewer, 'function');
+  assert.equal(typeof HOST_UI_COMPONENTS.Button, 'function');
+  assert.equal(typeof HOST_UI_COMPONENTS.Badge, 'function');
+  assert.equal(typeof HOST_UI_COMPONENTS.Input, 'function');
+  assert.equal(typeof HOST_UI_COMPONENTS.Switch, 'function');
 });

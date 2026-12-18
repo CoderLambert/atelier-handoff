@@ -15,3 +15,7 @@ test-results/
 
 /frontend/public/vendor/pdfjs/pdf.worker.min.mjs
 .claude/settings.local.json
+
+# Commit prebuilt official example plugin bundles so GitHub installs work out of the box
+!examples/plugins/*/dist/
+!examples/plugins/*/dist/**
