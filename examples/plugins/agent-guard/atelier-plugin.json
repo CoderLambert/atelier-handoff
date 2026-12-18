@@ -1,0 +1,99 @@
+{
+  "id": "community.agent-guard",
+  "name": "Agent Guard",
+  "description": "Real-time security policy engine and tool-call audit console for AI agent runs: blocks destructive shell commands, force pushes, hard resets, and secret file writes via fail-closed beforeToolCall hooks.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "trustLevel": "trusted-host",
+  "icon": "wrench",
+  "defaultEnabled": true,
+  "permissions": [
+    "storage",
+    "backend-worker",
+    "mcp-tools"
+  ],
+  "uiEntry": "ui/index.html",
+  "uiBundle": "client/index.mjs",
+  "serverEntry": "worker/index.mjs",
+  "contributes": {
+    "surfaces": [
+      {
+        "id": "audit-console",
+        "title": "Agent Guard Console",
+        "icon": "wrench",
+        "singleton": true,
+        "supportsSplit": false
+      }
+    ],
+    "slots": [
+      {
+        "slot": "composer-toolbar",
+        "id": "guard-mode-toggle",
+        "title": "Agent Guard Mode",
+        "order": 10
+      },
+      {
+        "slot": "status-bar",
+        "id": "guard-status",
+        "title": "Agent Guard Status",
+        "order": 15
+      }
+    ],
+    "commands": [
+      {
+        "id": "open-console",
+        "title": "Agent Guard: Open Security & Audit Console"
+      }
+    ],
+    "slashCommands": [
+      {
+        "name": "guard-status",
+        "description": "Show active Agent Guard policy mode, enabled rules, and blocked/audited tool call stats.",
+        "mode": "worker",
+        "method": "commands.guardStatus"
+      },
+      {
+        "name": "security-review",
+        "description": "Run a structured security audit checklist on recent changes or target files.",
+        "mode": "prompt",
+        "promptTemplate": "Perform a focused security review (secrets exposure, command injection, path traversal, auth bypass, unsafe destructive ops) for:\n\n{{args}}"
+      }
+    ],
+    "workerTools": [
+      {
+        "name": "agent_guard_policy",
+        "description": "Read the active Agent Guard policy mode, enabled security rules, custom protected paths, and recent blocked or audited tool call events.",
+        "method": "tools.getPolicy",
+        "parameters": {
+          "includeAudit": {
+            "type": "boolean",
+            "description": "Include recent blocked/audited events in the response (defaults to true).",
+            "required": false
+          },
+          "limit": {
+            "type": "number",
+            "description": "Maximum number of recent audit entries to return (1-50, defaults to 15).",
+            "required": false
+          }
+        }
+      }
+    ],
+    "agentHooks": [
+      {
+        "hook": "beforeToolCall",
+        "method": "hooks.beforeToolCall",
+        "policy": "fail-closed"
+      },
+      {
+        "hook": "afterToolCall",
+        "method": "hooks.afterToolCall",
+        "policy": "fail-open"
+      },
+      {
+        "hook": "onRunCompleted",
+        "method": "hooks.onRunCompleted",
+        "policy": "fail-open"
+      }
+    ]
+  }
+}

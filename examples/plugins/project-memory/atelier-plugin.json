@@ -1,0 +1,155 @@
+{
+  "id": "community.project-memory",
+  "name": "Project Memory",
+  "description": "Persistent per-project memory bank for engineering rules, ADRs, pitfalls, commands, and notes with automatic prompt injection, slash commands, MCP tools, and Markdown export.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "trustLevel": "trusted-host",
+  "icon": "sparkles",
+  "defaultEnabled": true,
+  "permissions": [
+    "storage",
+    "backend-worker",
+    "workspace-fs:read",
+    "workspace-fs:write",
+    "mcp-tools"
+  ],
+  "uiEntry": "ui/index.html",
+  "uiBundle": "client/index.mjs",
+  "serverEntry": "worker/index.mjs",
+  "contributes": {
+    "surfaces": [
+      {
+        "id": "memory-studio",
+        "title": "Project Memory",
+        "icon": "sparkles",
+        "singleton": true,
+        "supportsSplit": false
+      }
+    ],
+    "slots": [
+      {
+        "slot": "composer-toolbar",
+        "id": "memory-indicator",
+        "title": "Active Project Memories",
+        "order": 20
+      },
+      {
+        "slot": "sidebar-section",
+        "id": "memory-quick-list",
+        "title": "Project Memory",
+        "order": 25
+      }
+    ],
+    "commands": [
+      {
+        "id": "open-studio",
+        "title": "Project Memory: Open Memory Studio"
+      }
+    ],
+    "slashCommands": [
+      {
+        "name": "remember",
+        "description": "Save a durable project rule, ADR, pitfall, or command into Project Memory.",
+        "mode": "worker",
+        "method": "commands.remember"
+      },
+      {
+        "name": "recall",
+        "description": "Search Project Memory entries by keyword or tag.",
+        "mode": "worker",
+        "method": "commands.recall"
+      },
+      {
+        "name": "adr",
+        "description": "Draft a concise Architecture Decision Record (ADR) and save key decisions to Project Memory.",
+        "mode": "prompt",
+        "promptTemplate": "Draft a concise Architecture Decision Record (Context, Decision, Consequences) for the following topic, and call memory_remember to persist the final decision:\n\n{{args}}"
+      }
+    ],
+    "workerTools": [
+      {
+        "name": "memory_remember",
+        "description": "Save or update a project memory entry (rule, ADR, pitfall, command, or note) in Project Memory.",
+        "method": "tools.remember",
+        "parameters": {
+          "title": {
+            "type": "string",
+            "description": "Short, descriptive title for the memory entry.",
+            "required": true
+          },
+          "content": {
+            "type": "string",
+            "description": "Detailed rule, decision, pitfall, command, or note to persist.",
+            "required": true
+          },
+          "category": {
+            "type": "string",
+            "description": "Category of the memory entry.",
+            "enum": ["rule", "adr", "pitfall", "command", "note"],
+            "required": false
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "Whether to pin this memory for automatic prompt injection.",
+            "required": false
+          },
+          "tags": {
+            "type": "string",
+            "description": "Comma-separated tags for search and grouping (e.g. 'auth, database').",
+            "required": false
+          }
+        }
+      },
+      {
+        "name": "memory_recall",
+        "description": "Search project memory entries by keyword, tag, or category.",
+        "method": "tools.recall",
+        "parameters": {
+          "query": {
+            "type": "string",
+            "description": "Keyword or tag to search across titles, content, and tags.",
+            "required": false
+          },
+          "category": {
+            "type": "string",
+            "description": "Optional category filter.",
+            "enum": ["rule", "adr", "pitfall", "command", "note"],
+            "required": false
+          }
+        }
+      },
+      {
+        "name": "memory_list",
+        "description": "List all saved project memories, optionally filtered to pinned entries only.",
+        "method": "tools.list",
+        "parameters": {
+          "pinnedOnly": {
+            "type": "boolean",
+            "description": "When true, return only pinned memories.",
+            "required": false
+          }
+        }
+      },
+      {
+        "name": "memory_forget",
+        "description": "Delete a project memory entry permanently by its ID.",
+        "method": "tools.forget",
+        "parameters": {
+          "id": {
+            "type": "string",
+            "description": "The unique ID of the memory entry to delete.",
+            "required": true
+          }
+        }
+      }
+    ],
+    "agentHooks": [
+      {
+        "hook": "beforePromptAssemble",
+        "method": "hooks.beforePromptAssemble",
+        "policy": "fail-open"
+      }
+    ]
+  }
+}

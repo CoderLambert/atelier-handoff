@@ -1,0 +1,96 @@
+{
+  "id": "community.task-runner",
+  "name": "Task Runner",
+  "description": "Auto-discovers npm, Make, Python, and Cargo tasks, runs them in real PTY sessions with live streaming output, tracks run history, and exposes agent tools and slash commands.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "trustLevel": "trusted-host",
+  "icon": "terminal-square",
+  "defaultEnabled": true,
+  "permissions": [
+    "storage",
+    "backend-worker",
+    "workspace-fs:read",
+    "terminal",
+    "mcp-tools"
+  ],
+  "uiEntry": "ui/index.html",
+  "uiBundle": "client/index.mjs",
+  "serverEntry": "worker/index.mjs",
+  "contributes": {
+    "surfaces": [
+      {
+        "id": "task-console",
+        "title": "Task Runner",
+        "icon": "terminal-square",
+        "singleton": true,
+        "supportsSplit": false
+      }
+    ],
+    "slots": [
+      {
+        "slot": "bottom-drawer",
+        "id": "task-drawer",
+        "title": "Tasks & Tests",
+        "order": 10
+      },
+      {
+        "slot": "status-bar",
+        "id": "task-status",
+        "title": "Task Runner Status",
+        "order": 25
+      }
+    ],
+    "commands": [
+      {
+        "id": "open-console",
+        "title": "Task Runner: Open Task & Test Console"
+      }
+    ],
+    "slashCommands": [
+      {
+        "name": "run",
+        "description": "Run a discovered project script or custom command via Task Runner.",
+        "mode": "worker",
+        "method": "commands.runTask"
+      },
+      {
+        "name": "fix-fail",
+        "description": "Inspect the latest failed Task Runner output and ask the agent to diagnose and fix it.",
+        "mode": "prompt",
+        "promptTemplate": "Call get_last_task_output to inspect the most recent failed task output, diagnose the root cause, and propose or apply a clean fix.\n\n{{args}}"
+      }
+    ],
+    "workerTools": [
+      {
+        "name": "run_project_script",
+        "description": "Execute a discovered project script by name via Task Runner and return its status, exit code, duration, and output.",
+        "method": "tools.runScript",
+        "parameters": {
+          "script": {
+            "type": "string",
+            "description": "Name of a discovered project script (e.g. 'test', 'build', 'lint', 'pytest', 'cargo test').",
+            "required": true
+          }
+        }
+      },
+      {
+        "name": "get_last_task_output",
+        "description": "Retrieve the latest Task Runner execution status, exit code, duration, and tailed output.",
+        "method": "tools.getLastOutput",
+        "parameters": {
+          "runId": {
+            "type": "string",
+            "description": "Optional specific run ID to inspect instead of the most recent run.",
+            "required": false
+          },
+          "tailLines": {
+            "type": "number",
+            "description": "Optional maximum number of trailing output lines to return (default 120).",
+            "required": false
+          }
+        }
+      }
+    ]
+  }
+}

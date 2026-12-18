@@ -1,0 +1,66 @@
+{
+  "id": "community.notify-hub",
+  "name": "Notify Hub",
+  "description": "Tier 2 webhook & notification hub: AES-256-GCM encrypted webhook credentials, Slack/Discord/Feishu/DingTalk/Custom formatting, run-completion agent hooks, /notify-test command, and delivery history.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "trustLevel": "trusted-host",
+  "icon": "globe",
+  "defaultEnabled": true,
+  "permissions": [
+    "storage",
+    "backend-worker",
+    "credentials",
+    "network"
+  ],
+  "networkAllowlist": [
+    "https://hooks.slack.com",
+    "https://discord.com",
+    "https://open.feishu.cn",
+    "https://oapi.dingtalk.com",
+    "https://api.telegram.org"
+  ],
+  "uiEntry": "ui/index.html",
+  "uiBundle": "client/index.mjs",
+  "serverEntry": "worker/index.mjs",
+  "contributes": {
+    "surfaces": [
+      {
+        "id": "notify-console",
+        "title": "Notify Hub",
+        "icon": "globe",
+        "singleton": true,
+        "supportsSplit": false
+      }
+    ],
+    "slots": [
+      {
+        "slot": "status-bar",
+        "id": "notify-status",
+        "title": "Notify Hub Status",
+        "order": 40
+      }
+    ],
+    "commands": [
+      {
+        "id": "open-hub",
+        "title": "Notify Hub: Configure Webhooks & Notifications"
+      }
+    ],
+    "slashCommands": [
+      {
+        "name": "notify-test",
+        "description": "Send a test notification to configured Notify Hub webhook channels.",
+        "mode": "worker",
+        "method": "commands.testNotify"
+      }
+    ],
+    "agentHooks": [
+      {
+        "hook": "onRunCompleted",
+        "method": "hooks.onRunCompleted",
+        "policy": "fail-open"
+      }
+    ]
+  }
+}
