@@ -589,7 +589,7 @@ export function PluginSettingsPanel() {
                       })}
                 </p>
                 {batchUpdateResult.needsConfirmationCount > 0 ? (
-                  <p className="text-amber-700 dark:text-amber-400">
+                  <p className="text-muted-foreground font-medium">
                     {t('external.updateAllLocalNeedsConfirm', {
                       count: batchUpdateResult.needsConfirmationCount,
                     })}
@@ -607,7 +607,7 @@ export function PluginSettingsPanel() {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                aria-label={wb('close')}
+                aria-label={t('toast.close')}
                 onClick={() => setBatchUpdateResult(undefined)}
               >
                 <X size={13} aria-hidden="true" />

@@ -1,21 +1,20 @@
 /**
  * @file 提供外部独立插件的安装/升级预览弹窗、官方示例目录与卸载确认弹窗组件。
- * @implementation 承接 GitHub URL 与本地目录扫描双模式切换、两阶段安全预览（40 位 Commit SHA、SHA-256 包摘要、Tier 2 高危红色风险确认、提权告警与 local: 开发态热重载快路径）以及保留/清除数据的卸载流程。
- * @updated 2026-12-18T12:45:00+08:00
+ * @implementation 承接 GitHub URL 与本地目录扫描双模式严格隔离的请求作用域、本地扫描目录 localStorage 持久化与自动回填重扫、多选批量预览授权与顺序容错安装，以及单条安全预览与卸载流程。
+ * @updated 2026-12-18T17:58:00+08:00
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Download,
   FolderOpen,
   FolderSearch,
   Globe,
+  Layers,
   RefreshCw,
-  ShieldAlert,
   Trash2,
 } from 'lucide-react';
 import type {
-  ExternalPluginPermission,
   ExternalPluginPreviewResponse,
   ExternalPluginScanLocalResponse,
   InstalledExternalPlugin,
@@ -40,22 +39,20 @@ import { useCheckExternalPluginUpdate } from '@/use-query/plugins/use-check-exte
 import { useInstallExternalPlugin } from '@/use-query/plugins/use-install-external-plugin';
 import { usePreviewExternalPlugin } from '@/use-query/plugins/use-preview-external-plugin';
 import { useScanLocalPlugins } from '@/use-query/plugins/use-scan-local-plugins';
-import { usePickProjectDirectory } from '@/use-query/projects/use-pick-project-directory';
 import { useUninstallExternalPlugin } from '@/use-query/plugins/use-uninstall-external-plugin';
-
-const PERMISSION_LABEL_KEY = {
-  storage: 'permission.storage',
-  'mcp-tools': 'permission.mcpTools',
-  'backend-worker': 'permission.backendWorker',
-  network: 'permission.network',
-  'workspace-fs:read': 'permission.workspaceFsRead',
-  'workspace-fs:write': 'permission.workspaceFsWrite',
-  'git:read': 'permission.gitRead',
-  'git:write': 'permission.gitWrite',
-  credentials: 'permission.credentials',
-  'workspace-events': 'permission.workspaceEvents',
-  terminal: 'permission.terminal',
-} as const satisfies Record<ExternalPluginPermission, string>;
+import { usePickProjectDirectory } from '@/use-query/projects/use-pick-project-directory';
+import { ExternalPluginPreviewCard } from './external-plugin-preview-card';
+import {
+  buildInstallRequestFromPreview,
+  canDevReloadPreview,
+  classifyScannedPluginStatus,
+  isAbortError,
+  readLastLocalScanDir,
+  summarizeBatchPreview,
+  writeLastLocalScanDir,
+  type BatchPluginEntry,
+} from './local-plugin-batch';
+import { LocalPluginBatchPanel, type BatchPanelPhase } from './local-plugin-batch-panel';
 
 function formatExternalPluginError(error: unknown, fallback: string): string {
   if (error instanceof ApiError && error.message.trim()) {
@@ -169,128 +166,329 @@ export function ExternalPluginInstallDialog({
   const { t } = useUiTranslation('plugins');
   const { t: wb } = useUiTranslation('workbench');
   const [sourceMode, setSourceMode] = useState<SourceMode>('url');
-  const [source, setSource] = useState(initialSource);
-  const [preview, setPreview] = useState<ExternalPluginPreviewResponse | undefined>(initialPreview);
-  const [scanResult, setScanResult] = useState<ExternalPluginScanLocalResponse | undefined>();
-  const [trustedConfirmed, setTrustedConfirmed] = useState(false);
-  const [errorText, setErrorText] = useState<string>();
 
-  const previewMutation = usePreviewExternalPlugin();
+  // --- URL Tab isolated state ---
+  const [urlSource, setUrlSource] = useState(initialSource);
+  const [urlPreview, setUrlPreview] = useState<ExternalPluginPreviewResponse | undefined>(
+    initialPreview,
+  );
+  const [urlPreviewing, setUrlPreviewing] = useState(false);
+  const [urlErrorText, setUrlErrorText] = useState<string>();
+  const [urlTrustedConfirmed, setUrlTrustedConfirmed] = useState(false);
+  const [urlInstalling, setUrlInstalling] = useState(false);
+
+  // --- Local Scan Tab isolated state ---
+  const [localDirPath, setLocalDirPath] = useState('');
+  const [localScanResult, setLocalScanResult] = useState<ExternalPluginScanLocalResponse>();
+  const [localScanning, setLocalScanning] = useState(false);
+  const [localScanError, setLocalScanError] = useState<string>();
+  const [localSelectedPaths, setLocalSelectedPaths] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [localSingleSource, setLocalSingleSource] = useState('');
+  const [localSinglePreview, setLocalSinglePreview] = useState<ExternalPluginPreviewResponse>();
+  const [localSinglePreviewing, setLocalSinglePreviewing] = useState(false);
+  const [localSingleErrorText, setLocalSingleErrorText] = useState<string>();
+  const [localSingleTrustedConfirmed, setLocalSingleTrustedConfirmed] = useState(false);
+  const [localSingleInstalling, setLocalSingleInstalling] = useState(false);
+
+  // --- Local Batch Preview & Sequential Install state ---
+  const [localBatchPhase, setLocalBatchPhase] = useState<BatchPanelPhase>('idle');
+  const [localBatchEntries, setLocalBatchEntries] = useState<BatchPluginEntry[]>([]);
+  const [localBatchTrustedConfirmed, setLocalBatchTrustedConfirmed] = useState(false);
+
+  const urlPreviewMutation = usePreviewExternalPlugin();
+  const localPreviewMutation = usePreviewExternalPlugin();
   const installMutation = useInstallExternalPlugin();
   const scanLocalMutation = useScanLocalPlugins();
   const pickDirectoryMutation = usePickProjectDirectory();
+
+  const urlAbortRef = useRef<AbortController | null>(null);
+  const urlSeqRef = useRef(0);
   const pickAbortRef = useRef<AbortController | null>(null);
-  const previewMutateRef = useRef(previewMutation.mutateAsync);
-  previewMutateRef.current = previewMutation.mutateAsync;
+  const localScanAbortRef = useRef<AbortController | null>(null);
+  const localScanSeqRef = useRef(0);
+  const localPreviewAbortRef = useRef<AbortController | null>(null);
+  const localPreviewSeqRef = useRef(0);
+  const installingRef = useRef(false);
+
+  const urlPreviewMutateRef = useRef(urlPreviewMutation.mutateAsync);
+  urlPreviewMutateRef.current = urlPreviewMutation.mutateAsync;
+  const localPreviewMutateRef = useRef(localPreviewMutation.mutateAsync);
+  localPreviewMutateRef.current = localPreviewMutation.mutateAsync;
+  const scanLocalMutateRef = useRef(scanLocalMutation.mutateAsync);
+  scanLocalMutateRef.current = scanLocalMutation.mutateAsync;
   const fallbackErrorRef = useRef(t('error.toggleFailed'));
   fallbackErrorRef.current = t('error.toggleFailed');
 
-  useEffect(() => {
-    if (!open) return;
-    const isInitialLocal =
-      initialSource.trim().startsWith('local:') || initialPreview?.source.kind === 'local';
-    setSourceMode(isInitialLocal ? 'local' : 'url');
-    setSource(initialSource);
-    setPreview(initialPreview);
-    setScanResult(undefined);
-    setTrustedConfirmed(false);
-    setErrorText(undefined);
-
-    const trimmed = initialSource.trim();
-    if (!autoPreview || initialPreview || !trimmed) return;
-
-    let cancelled = false;
-    void previewMutateRef.current({ source: trimmed }).then(
-      (result) => {
-        if (!cancelled) {
-          setPreview(result);
-          setTrustedConfirmed(false);
-        }
-      },
-      (error: unknown) => {
-        if (!cancelled) {
-          setPreview(undefined);
-          setErrorText(formatExternalPluginError(error, fallbackErrorRef.current));
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [open, initialSource, initialPreview, autoPreview]);
-
-  const scanning = pickDirectoryMutation.isPending || scanLocalMutation.isPending;
-  const busy = previewMutation.isPending || installMutation.isPending || scanning;
-  const isTrustedHost = preview?.trustLevel === 'trusted-host';
-  const canDevReload = Boolean(
-    preview &&
-    isTrustedHost &&
-    preview.source.kind === 'local' &&
-    preview.existingVersion &&
-    !preview.requiresTrustedHostApproval &&
-    !preview.trustEscalation,
-  );
-  const needsTrustedHostConfirm = Boolean(preview && isTrustedHost && !canDevReload);
-  const blockedByPolicy = Boolean(preview && isTrustedHost && !allowTrustedHostPlugins);
-
-  function handleDialogOpenChange(next: boolean) {
-    if (busy) return;
-    if (!next) {
-      pickAbortRef.current?.abort();
-      pickAbortRef.current = null;
-      setSource('');
-      setPreview(undefined);
-      setScanResult(undefined);
-      setTrustedConfirmed(false);
-      setErrorText(undefined);
-    }
-    onOpenChange(next);
+  function cancelUrlRequests() {
+    urlSeqRef.current += 1;
+    urlAbortRef.current?.abort();
+    urlAbortRef.current = null;
+    setUrlPreviewing(false);
   }
 
-  async function inspectSource(targetSource: string) {
-    setErrorText(undefined);
-    setTrustedConfirmed(false);
+  function cancelLocalScanRequests() {
+    localScanSeqRef.current += 1;
+    pickAbortRef.current?.abort();
+    pickAbortRef.current = null;
+    localScanAbortRef.current?.abort();
+    localScanAbortRef.current = null;
+    setLocalScanning(false);
+  }
+
+  function cancelLocalPreviewRequests() {
+    localPreviewSeqRef.current += 1;
+    localPreviewAbortRef.current?.abort();
+    localPreviewAbortRef.current = null;
+    setLocalSinglePreviewing(false);
+    setLocalBatchPhase((prev) => (prev === 'previewing' ? 'idle' : prev));
+  }
+
+  async function inspectUrlSource(targetSource: string) {
+    const trimmed = targetSource.trim();
+    if (!trimmed) return;
+    cancelUrlRequests();
+    const seq = ++urlSeqRef.current;
+    const controller = new AbortController();
+    urlAbortRef.current = controller;
+    setUrlPreviewing(true);
+    setUrlErrorText(undefined);
+    setUrlTrustedConfirmed(false);
     try {
-      const result = await previewMutation.mutateAsync({ source: targetSource });
-      setPreview(result);
+      const result = await urlPreviewMutateRef.current({
+        source: trimmed,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || urlSeqRef.current !== seq) return;
+      setUrlPreview(result);
     } catch (error) {
-      setPreview(undefined);
-      setErrorText(formatExternalPluginError(error, t('error.toggleFailed')));
+      if (controller.signal.aborted || isAbortError(error) || urlSeqRef.current !== seq) return;
+      setUrlPreview(undefined);
+      setUrlErrorText(formatExternalPluginError(error, fallbackErrorRef.current));
+    } finally {
+      if (urlAbortRef.current === controller) {
+        urlAbortRef.current = null;
+      }
+      if (urlSeqRef.current === seq) {
+        setUrlPreviewing(false);
+      }
+    }
+  }
+
+  async function inspectLocalSingleSource(targetSource: string) {
+    const trimmed = targetSource.trim();
+    if (!trimmed) return;
+    cancelLocalPreviewRequests();
+    const seq = ++localPreviewSeqRef.current;
+    const controller = new AbortController();
+    localPreviewAbortRef.current = controller;
+    setLocalBatchPhase('idle');
+    setLocalBatchEntries([]);
+    setLocalBatchTrustedConfirmed(false);
+    setLocalSingleSource(trimmed);
+    setLocalSinglePreviewing(true);
+    setLocalSingleErrorText(undefined);
+    setLocalSingleTrustedConfirmed(false);
+    try {
+      const result = await localPreviewMutateRef.current({
+        source: trimmed,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || localPreviewSeqRef.current !== seq) return;
+      setLocalSinglePreview(result);
+    } catch (error) {
+      if (controller.signal.aborted || isAbortError(error) || localPreviewSeqRef.current !== seq) {
+        return;
+      }
+      setLocalSinglePreview(undefined);
+      setLocalSingleErrorText(formatExternalPluginError(error, fallbackErrorRef.current));
+    } finally {
+      if (localPreviewAbortRef.current === controller) {
+        localPreviewAbortRef.current = null;
+      }
+      if (localPreviewSeqRef.current === seq) {
+        setLocalSinglePreviewing(false);
+      }
     }
   }
 
   async function scanLocalDirectoryPath(dirPath: string) {
-    setErrorText(undefined);
-    setPreview(undefined);
-    setTrustedConfirmed(false);
+    const trimmed = dirPath.trim();
+    if (!trimmed) return;
+    cancelLocalPreviewRequests();
+    cancelLocalScanRequests();
+    const seq = ++localScanSeqRef.current;
+    const controller = new AbortController();
+    localScanAbortRef.current = controller;
+    setLocalDirPath(trimmed);
+    setLocalScanning(true);
+    setLocalScanError(undefined);
+    setLocalSingleSource('');
+    setLocalSinglePreview(undefined);
+    setLocalSingleErrorText(undefined);
+    setLocalSingleTrustedConfirmed(false);
+    setLocalSelectedPaths(new Set());
+    setLocalBatchPhase('idle');
+    setLocalBatchEntries([]);
+    setLocalBatchTrustedConfirmed(false);
+
     try {
-      const scanned = await scanLocalMutation.mutateAsync({ path: dirPath });
-      setScanResult(scanned);
+      const scanned = await scanLocalMutateRef.current({
+        path: trimmed,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || localScanSeqRef.current !== seq) return;
+      const canonicalPath = scanned.rootPath.trim() || trimmed;
+      writeLastLocalScanDir(canonicalPath);
+      setLocalDirPath(canonicalPath);
+      setLocalScanResult(scanned);
       if (scanned.plugins.length === 1) {
         const only = scanned.plugins[0];
         if (only) {
-          setSource(only.source);
-          await inspectSource(only.source);
+          void inspectLocalSingleSource(only.source);
         }
       }
     } catch (error) {
-      setScanResult(undefined);
-      setErrorText(formatExternalPluginError(error, t('error.toggleFailed')));
+      if (controller.signal.aborted || isAbortError(error) || localScanSeqRef.current !== seq) {
+        return;
+      }
+      setLocalScanResult(undefined);
+      setLocalScanError(formatExternalPluginError(error, fallbackErrorRef.current));
+    } finally {
+      if (localScanAbortRef.current === controller) {
+        localScanAbortRef.current = null;
+      }
+      if (localScanSeqRef.current === seq) {
+        setLocalScanning(false);
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    cancelUrlRequests();
+    cancelLocalScanRequests();
+    cancelLocalPreviewRequests();
+
+    const savedDir = readLastLocalScanDir() ?? '';
+    const trimmed = initialSource.trim();
+    const isInitialLocal = trimmed.startsWith('local:') || initialPreview?.source.kind === 'local';
+
+    setSourceMode(isInitialLocal ? 'local' : 'url');
+    setUrlSource(isInitialLocal ? '' : initialSource);
+    setUrlPreview(isInitialLocal ? undefined : initialPreview);
+    setUrlErrorText(undefined);
+    setUrlTrustedConfirmed(false);
+    setUrlInstalling(false);
+
+    setLocalDirPath(savedDir);
+    setLocalScanResult(undefined);
+    setLocalScanError(undefined);
+    setLocalSelectedPaths(new Set());
+    setLocalSingleSource(isInitialLocal ? initialSource : '');
+    setLocalSinglePreview(isInitialLocal ? initialPreview : undefined);
+    setLocalSingleErrorText(undefined);
+    setLocalSingleTrustedConfirmed(false);
+    setLocalSingleInstalling(false);
+    setLocalBatchPhase('idle');
+    setLocalBatchEntries([]);
+    setLocalBatchTrustedConfirmed(false);
+
+    if (isInitialLocal) {
+      if (autoPreview && !initialPreview && trimmed) {
+        void inspectLocalSingleSource(trimmed);
+      }
+    } else if (autoPreview && !initialPreview && trimmed) {
+      void inspectUrlSource(trimmed);
+    }
+
+    return () => {
+      cancelUrlRequests();
+      cancelLocalScanRequests();
+      cancelLocalPreviewRequests();
+    };
+  }, [open, initialSource, initialPreview, autoPreview]);
+
+  const localBatchInstalling = localBatchPhase === 'installing';
+  const isInstalling = urlInstalling || localSingleInstalling || localBatchInstalling;
+
+  const selectedLocalPlugins = useMemo(
+    () => localScanResult?.plugins.filter((item) => localSelectedPaths.has(item.path)) ?? [],
+    [localScanResult, localSelectedPaths],
+  );
+  const allLocalSelected = Boolean(
+    localScanResult &&
+    localScanResult.plugins.length > 0 &&
+    selectedLocalPlugins.length === localScanResult.plugins.length,
+  );
+
+  const batchSummary = useMemo(
+    () => summarizeBatchPreview(localBatchEntries, allowTrustedHostPlugins),
+    [localBatchEntries, allowTrustedHostPlugins],
+  );
+
+  const activeSinglePreview = sourceMode === 'url' ? urlPreview : localSinglePreview;
+  const activeSingleTrustedConfirmed =
+    sourceMode === 'url' ? urlTrustedConfirmed : localSingleTrustedConfirmed;
+  const activeSingleIsTrustedHost = activeSinglePreview?.trustLevel === 'trusted-host';
+  const activeSingleCanDevReload = activeSinglePreview
+    ? canDevReloadPreview(activeSinglePreview)
+    : false;
+  const activeSingleNeedsTrustedConfirm = Boolean(
+    activeSinglePreview && activeSingleIsTrustedHost && !activeSingleCanDevReload,
+  );
+  const activeSingleBlockedByPolicy = Boolean(
+    activeSinglePreview && activeSingleIsTrustedHost && !allowTrustedHostPlugins,
+  );
+
+  function handleDialogOpenChange(next: boolean) {
+    if (isInstalling) return;
+    if (!next) {
+      cancelUrlRequests();
+      cancelLocalScanRequests();
+      cancelLocalPreviewRequests();
+    }
+    onOpenChange(next);
+  }
+
+  function handleSwitchSourceMode(nextMode: SourceMode) {
+    if (isInstalling || sourceMode === nextMode) return;
+    if (nextMode === 'local') {
+      cancelUrlRequests();
+      setSourceMode('local');
+      if (!localScanResult && !localScanning) {
+        const persisted = localDirPath.trim() || readLastLocalScanDir() || '';
+        if (persisted) {
+          void scanLocalDirectoryPath(persisted);
+        }
+      }
+    } else {
+      cancelLocalScanRequests();
+      cancelLocalPreviewRequests();
+      setSourceMode('url');
     }
   }
 
   async function handleBrowseAndScanLocal() {
-    pickAbortRef.current?.abort();
+    if (isInstalling) return;
+    cancelLocalScanRequests();
     const controller = new AbortController();
     pickAbortRef.current = controller;
-    setErrorText(undefined);
+    setLocalScanError(undefined);
+    setLocalScanning(true);
     try {
       const picked = await pickDirectoryMutation.mutateAsync(controller.signal);
-      if (!picked.path) return;
+      if (controller.signal.aborted) return;
+      if (!picked.path) {
+        setLocalScanning(false);
+        return;
+      }
       await scanLocalDirectoryPath(picked.path);
     } catch (error) {
-      if (controller.signal.aborted) return;
-      setErrorText(formatExternalPluginError(error, t('error.toggleFailed')));
+      if (controller.signal.aborted || isAbortError(error)) return;
+      setLocalScanning(false);
+      setLocalScanError(formatExternalPluginError(error, t('error.toggleFailed')));
     } finally {
       if (pickAbortRef.current === controller) {
         pickAbortRef.current = null;
@@ -298,50 +496,222 @@ export function ExternalPluginInstallDialog({
     }
   }
 
-  async function handleSelectScannedPlugin(plugin: ScannedLocalPlugin) {
-    setSource(plugin.source);
-    await inspectSource(plugin.source);
-  }
-
-  async function handlePreview() {
-    const trimmed = source.trim();
-    if (!trimmed) return;
+  async function handlePreviewUrlInput() {
+    const trimmed = urlSource.trim();
+    if (!trimmed || urlInstalling) return;
     if (trimmed.startsWith('/') || /^[a-zA-Z]:[\\/]/u.test(trimmed)) {
+      cancelUrlRequests();
       setSourceMode('local');
       await scanLocalDirectoryPath(trimmed);
       return;
     }
-    setScanResult(undefined);
-    await inspectSource(trimmed);
+    await inspectUrlSource(trimmed);
   }
 
-  async function handleConfirmInstall() {
-    if (!preview || blockedByPolicy || (needsTrustedHostConfirm && !trustedConfirmed)) return;
-    setErrorText(undefined);
-    try {
-      const result = await installMutation.mutateAsync({
-        source: source.trim(),
-        expectedCommitSha: preview.source.kind === 'github' ? preview.source.commitSha : undefined,
-        expectedDigest: preview.packageDigest,
-        grantedPermissions: preview.manifest.permissions,
-        confirmPermissions: true,
-        ...(needsTrustedHostConfirm ? { confirmTrustedHost: true } : {}),
-        ...(canDevReload ? { devReload: true } : {}),
-      });
-      setSource('');
-      setPreview(undefined);
-      setTrustedConfirmed(false);
-      setErrorText(undefined);
-      onInstalled?.(result.installed);
-      onOpenChange(false);
-    } catch (error) {
-      setErrorText(formatExternalPluginError(error, t('error.toggleFailed')));
+  function handleToggleSelectPlugin(item: ScannedLocalPlugin) {
+    if (isInstalling) return;
+    setLocalSelectedPaths((prev) => {
+      const next = new Set(prev);
+      if (next.has(item.path)) {
+        next.delete(item.path);
+      } else {
+        next.add(item.path);
+      }
+      return next;
+    });
+    if (localBatchPhase !== 'idle') {
+      cancelLocalPreviewRequests();
+      setLocalBatchPhase('idle');
+      setLocalBatchEntries([]);
+      setLocalBatchTrustedConfirmed(false);
     }
   }
 
+  function handleToggleSelectAll() {
+    if (isInstalling || !localScanResult || localScanResult.plugins.length === 0) return;
+    if (allLocalSelected) {
+      setLocalSelectedPaths(new Set());
+    } else {
+      setLocalSelectedPaths(new Set(localScanResult.plugins.map((item) => item.path)));
+    }
+    if (localBatchPhase !== 'idle') {
+      cancelLocalPreviewRequests();
+      setLocalBatchPhase('idle');
+      setLocalBatchEntries([]);
+      setLocalBatchTrustedConfirmed(false);
+    }
+  }
+
+  async function handleStartBatchPreview() {
+    if (isInstalling || selectedLocalPlugins.length === 0) return;
+    cancelLocalPreviewRequests();
+    const seq = ++localPreviewSeqRef.current;
+    const controller = new AbortController();
+    localPreviewAbortRef.current = controller;
+
+    setLocalSingleSource('');
+    setLocalSinglePreview(undefined);
+    setLocalSingleErrorText(undefined);
+    setLocalSingleTrustedConfirmed(false);
+    setLocalBatchTrustedConfirmed(false);
+
+    const initialEntries: BatchPluginEntry[] = selectedLocalPlugins.map((plugin) => ({
+      plugin,
+      status: 'previewing',
+    }));
+    setLocalBatchEntries(initialEntries);
+    setLocalBatchPhase('previewing');
+
+    const working = [...initialEntries];
+    try {
+      for (let i = 0; i < working.length; i += 1) {
+        if (controller.signal.aborted || localPreviewSeqRef.current !== seq) return;
+        const current = working[i];
+        if (!current) continue;
+        try {
+          const preview = await localPreviewMutateRef.current({
+            source: current.plugin.source,
+            signal: controller.signal,
+          });
+          if (controller.signal.aborted || localPreviewSeqRef.current !== seq) return;
+          working[i] = { ...current, status: 'ready', preview };
+        } catch (error) {
+          if (
+            controller.signal.aborted ||
+            isAbortError(error) ||
+            localPreviewSeqRef.current !== seq
+          ) {
+            return;
+          }
+          working[i] = {
+            ...current,
+            status: 'preview-failed',
+            error: formatExternalPluginError(error, fallbackErrorRef.current),
+          };
+        }
+        setLocalBatchEntries([...working]);
+      }
+      if (!controller.signal.aborted && localPreviewSeqRef.current === seq) {
+        setLocalBatchPhase('ready');
+      }
+    } finally {
+      if (localPreviewAbortRef.current === controller) {
+        localPreviewAbortRef.current = null;
+      }
+    }
+  }
+
+  async function handleConfirmBatchInstall() {
+    if (installingRef.current || localBatchPhase !== 'ready' || !batchSummary.canStartInstall) {
+      return;
+    }
+    if (batchSummary.trustedHostNeedsConfirmEntries.length > 0 && !localBatchTrustedConfirmed) {
+      return;
+    }
+
+    installingRef.current = true;
+    setLocalBatchPhase('installing');
+    const working = [...localBatchEntries];
+    const succeededVersions = new Map<string, string>();
+    const succeededPaths = new Set<string>();
+
+    try {
+      for (let i = 0; i < working.length; i += 1) {
+        const entry = working[i];
+        if (!entry || entry.status !== 'ready' || !entry.preview) continue;
+
+        working[i] = { ...entry, status: 'installing', error: undefined };
+        setLocalBatchEntries([...working]);
+
+        try {
+          const payload = buildInstallRequestFromPreview(entry.plugin.source, entry.preview);
+          const result = await installMutation.mutateAsync(payload);
+          working[i] = {
+            ...entry,
+            status: 'succeeded',
+            installed: result.installed,
+            upgraded: result.upgraded,
+          };
+          succeededVersions.set(entry.plugin.id, result.installed.manifest.version);
+          succeededPaths.add(entry.plugin.path);
+          onInstalled?.(result.installed);
+        } catch (error) {
+          working[i] = {
+            ...entry,
+            status: 'failed',
+            error: formatExternalPluginError(error, fallbackErrorRef.current),
+          };
+        }
+        setLocalBatchEntries([...working]);
+      }
+
+      if (succeededVersions.size > 0) {
+        setLocalScanResult((prev) =>
+          prev
+            ? {
+                ...prev,
+                plugins: prev.plugins.map((item) => {
+                  const nextVersion = succeededVersions.get(item.id);
+                  return nextVersion ? { ...item, installedVersion: nextVersion } : item;
+                }),
+              }
+            : prev,
+        );
+        setLocalSelectedPaths((prev) => {
+          const next = new Set(prev);
+          for (const p of succeededPaths) next.delete(p);
+          return next;
+        });
+      }
+
+      setLocalBatchPhase('done');
+    } finally {
+      installingRef.current = false;
+    }
+  }
+
+  async function handleConfirmSingleInstall() {
+    if (
+      installingRef.current ||
+      !activeSinglePreview ||
+      activeSingleBlockedByPolicy ||
+      (activeSingleNeedsTrustedConfirm && !activeSingleTrustedConfirmed)
+    ) {
+      return;
+    }
+    const targetSource = sourceMode === 'url' ? urlSource : localSingleSource;
+    const setError = sourceMode === 'url' ? setUrlErrorText : setLocalSingleErrorText;
+    const setInstalling = sourceMode === 'url' ? setUrlInstalling : setLocalSingleInstalling;
+
+    installingRef.current = true;
+    setError(undefined);
+    setInstalling(true);
+    try {
+      const result = await installMutation.mutateAsync(
+        buildInstallRequestFromPreview(targetSource, activeSinglePreview),
+      );
+      onInstalled?.(result.installed);
+      onOpenChange(false);
+    } catch (error) {
+      setError(formatExternalPluginError(error, t('error.toggleFailed')));
+    } finally {
+      installingRef.current = false;
+      setInstalling(false);
+    }
+  }
+
+  const batchNeedsTrustedConfirm = batchSummary.trustedHostNeedsConfirmEntries.length > 0;
+  const batchInstallCompletedCount = localBatchEntries.filter(
+    (entry) => entry.status === 'succeeded' || entry.status === 'failed',
+  ).length;
+  const batchInstallTargetCount = localBatchEntries.filter(
+    (entry) => entry.status !== 'preview-failed',
+  ).length;
+  const isLocalBatchVisible = sourceMode === 'local' && localBatchPhase !== 'idle';
+
   return (
     <Dialog open={open} onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="w-[min(640px,calc(100vw-32px))] max-w-none">
+      <DialogContent className="w-[min(660px,calc(100vw-32px))] max-w-none">
         <DialogHeader>
           <DialogTitle>{t('external.installTitle')}</DialogTitle>
           <DialogDescription>{t('external.installDescription')}</DialogDescription>
@@ -356,12 +726,10 @@ export function ExternalPluginInstallDialog({
             <button
               type="button"
               role="tab"
+              data-plugin-source-tab="url"
               aria-selected={sourceMode === 'url'}
-              disabled={busy}
-              onClick={() => {
-                setSourceMode('url');
-                setErrorText(undefined);
-              }}
+              disabled={isInstalling}
+              onClick={() => handleSwitchSourceMode('url')}
               className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 sourceMode === 'url'
                   ? 'bg-card text-foreground shadow-xs'
@@ -374,12 +742,10 @@ export function ExternalPluginInstallDialog({
             <button
               type="button"
               role="tab"
+              data-plugin-source-tab="local"
               aria-selected={sourceMode === 'local'}
-              disabled={busy}
-              onClick={() => {
-                setSourceMode('local');
-                setErrorText(undefined);
-              }}
+              disabled={isInstalling}
+              onClick={() => handleSwitchSourceMode('local')}
               className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 sourceMode === 'local'
                   ? 'bg-card text-foreground shadow-xs'
@@ -392,52 +758,69 @@ export function ExternalPluginInstallDialog({
           </div>
 
           {sourceMode === 'url' ? (
-            <div className="space-y-2">
-              <label
-                htmlFor="external-plugin-source"
-                className="text-foreground text-xs font-medium"
-              >
-                {t('external.sourceLabel')}
-              </label>
-              <div className="flex items-center gap-2">
-                <Input
-                  id="external-plugin-source"
-                  className="min-w-0 flex-1"
-                  value={source}
-                  disabled={busy}
-                  placeholder={t('external.sourcePlaceholder')}
-                  onChange={(event) => {
-                    setSource(event.target.value);
-                    setPreview(undefined);
-                    setTrustedConfirmed(false);
-                    setErrorText(undefined);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && source.trim() && !busy) {
-                      event.preventDefault();
-                      void handlePreview();
-                    }
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="shrink-0 whitespace-nowrap"
-                  disabled={busy || !source.trim()}
-                  onClick={() => void handlePreview()}
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <label
+                  htmlFor="external-plugin-source"
+                  className="text-foreground text-xs font-medium"
                 >
-                  {previewMutation.isPending
-                    ? t('external.previewing')
-                    : t('external.previewButton')}
-                </Button>
+                  {t('external.sourceLabel')}
+                </label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="external-plugin-source"
+                    className="min-w-0 flex-1"
+                    value={urlSource}
+                    disabled={urlInstalling}
+                    placeholder={t('external.sourcePlaceholder')}
+                    onChange={(event) => {
+                      cancelUrlRequests();
+                      setUrlSource(event.target.value);
+                      setUrlPreview(undefined);
+                      setUrlTrustedConfirmed(false);
+                      setUrlErrorText(undefined);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && urlSource.trim() && !urlInstalling) {
+                        event.preventDefault();
+                        void handlePreviewUrlInput();
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="shrink-0 whitespace-nowrap"
+                    disabled={urlInstalling || urlPreviewing || !urlSource.trim()}
+                    onClick={() => void handlePreviewUrlInput()}
+                  >
+                    {urlPreviewing ? t('external.previewing') : t('external.previewButton')}
+                  </Button>
+                </div>
+                <p className="text-muted-foreground text-[11px] leading-relaxed">
+                  {t('external.urlHint')}
+                </p>
               </div>
-              <p className="text-muted-foreground text-[11px] leading-relaxed">
-                {t('external.urlHint')}
-              </p>
+
+              {urlErrorText ? (
+                <div className="settings-notice settings-notice-error" role="alert">
+                  <span>{urlErrorText}</span>
+                </div>
+              ) : null}
+
+              {urlPreview ? (
+                <ExternalPluginPreviewCard
+                  preview={urlPreview}
+                  allowTrustedHostPlugins={allowTrustedHostPlugins}
+                  trustedConfirmed={urlTrustedConfirmed}
+                  disabled={urlInstalling}
+                  onTrustedConfirmedChange={setUrlTrustedConfirmed}
+                />
+              ) : null}
             </div>
           ) : (
             <div className="space-y-3">
-              {!scanResult ? (
+              {!localScanResult && !localDirPath ? (
                 <div className="border-border bg-muted/25 flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-5 py-6 text-center">
                   <div className="bg-card border-border/70 text-foreground flex size-10 items-center justify-center rounded-xl border shadow-xs">
                     <FolderOpen className="size-5" aria-hidden="true" />
@@ -448,297 +831,327 @@ export function ExternalPluginInstallDialog({
                   <Button
                     type="button"
                     variant="outline"
+                    data-local-scan-choose="true"
                     className="shrink-0 whitespace-nowrap"
-                    disabled={busy}
+                    disabled={isInstalling || localScanning}
                     onClick={() => void handleBrowseAndScanLocal()}
                   >
                     <FolderSearch className="size-3.5" aria-hidden="true" />
-                    {scanning ? t('external.scanningLocal') : t('external.scanLocalButton')}
+                    {localScanning ? t('external.scanningLocal') : t('external.scanLocalButton')}
                   </Button>
                 </div>
               ) : (
                 <div className="border-border bg-muted/20 space-y-3 rounded-xl border p-3.5 text-xs">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="text-foreground font-medium">
-                        {scanResult.plugins.length > 0
-                          ? t('external.scanFoundHeading', { count: scanResult.plugins.length })
-                          : t('external.scanEmptyPathLabel')}
+                        {localScanning
+                          ? t('external.scanningLocal')
+                          : localScanResult && localScanResult.plugins.length > 0
+                            ? t('external.scanFoundHeading', {
+                                count: localScanResult.plugins.length,
+                              })
+                            : t('external.scanEmptyPathLabel')}
                       </div>
                       <div
-                        title={scanResult.rootPath}
+                        data-local-scan-root-path="true"
+                        title={localScanResult?.rootPath ?? localDirPath}
                         className="text-muted-foreground truncate font-mono text-[11px]"
                       >
-                        {scanResult.rootPath}
+                        {localScanResult?.rootPath ?? localDirPath}
                       </div>
                     </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="shrink-0 whitespace-nowrap"
-                      disabled={busy}
-                      onClick={() => void handleBrowseAndScanLocal()}
-                    >
-                      <FolderSearch className="size-3.5" aria-hidden="true" />
-                      {scanning ? t('external.scanningLocal') : t('external.scanAgainButton')}
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-local-scan-refresh="true"
+                        className="shrink-0 whitespace-nowrap"
+                        disabled={isInstalling || localScanning || !localDirPath.trim()}
+                        onClick={() =>
+                          void scanLocalDirectoryPath(localScanResult?.rootPath ?? localDirPath)
+                        }
+                      >
+                        <RefreshCw
+                          className={localScanning ? 'size-3.5 animate-spin' : 'size-3.5'}
+                          aria-hidden="true"
+                        />
+                        {t('external.scanRefreshButton')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-local-scan-choose="true"
+                        className="shrink-0 whitespace-nowrap"
+                        disabled={isInstalling || localScanning}
+                        onClick={() => void handleBrowseAndScanLocal()}
+                      >
+                        <FolderSearch className="size-3.5" aria-hidden="true" />
+                        {t('external.scanAgainButton')}
+                      </Button>
+                    </div>
                   </div>
 
-                  {scanResult.plugins.length === 0 ? (
+                  {localScanResult && localScanResult.plugins.length === 0 ? (
                     <div className="border-border/70 bg-card/70 text-muted-foreground rounded-lg border px-3 py-2.5 leading-relaxed">
                       {t('external.scanEmpty')}
                     </div>
-                  ) : (
-                    <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
-                      {scanResult.plugins.map((item) => {
-                        const selected = source.trim() === item.source;
-                        return (
-                          <div
-                            key={item.path}
-                            className={`flex items-start justify-between gap-3 rounded-lg border p-3 transition-colors ${
-                              selected
-                                ? 'border-primary/50 bg-accent/40'
-                                : 'border-border/80 bg-card hover:bg-accent/20'
-                            }`}
+                  ) : localScanResult && localScanResult.plugins.length > 0 ? (
+                    <div className="space-y-2.5">
+                      <div className="border-border/60 bg-card/60 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                        <div className="flex items-center gap-3">
+                          <label className="text-foreground flex cursor-pointer items-center gap-2 select-none">
+                            <input
+                              type="checkbox"
+                              data-local-select-all="true"
+                              className="accent-primary size-3.5 rounded"
+                              checked={allLocalSelected}
+                              disabled={isInstalling}
+                              onChange={handleToggleSelectAll}
+                            />
+                            <span className="font-medium">
+                              {t(allLocalSelected ? 'external.deselectAll' : 'external.selectAll')}
+                            </span>
+                          </label>
+                          <span
+                            data-local-selected-count="true"
+                            className="text-muted-foreground text-[11px]"
                           >
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-foreground font-medium">{item.name}</span>
-                                <Badge variant="outline">{item.version}</Badge>
-                                <Badge
-                                  variant={
-                                    item.trustLevel === 'trusted-host' ? 'destructive' : 'outline'
-                                  }
-                                >
-                                  {t(
-                                    item.trustLevel === 'trusted-host'
-                                      ? 'trusted.badgeTrustedHost'
-                                      : 'trusted.badgeSandboxed',
-                                  )}
-                                </Badge>
-                                {item.installedVersion ? (
-                                  <Badge variant="secondary">
-                                    {t('external.scanInstalledBadge', {
-                                      version: item.installedVersion,
-                                    })}
-                                  </Badge>
-                                ) : null}
-                              </div>
-                              <p className="text-muted-foreground line-clamp-2 text-[11px] leading-relaxed">
-                                {item.description}
-                              </p>
-                            </div>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant={selected ? 'secondary' : 'outline'}
-                              className="shrink-0 whitespace-nowrap"
-                              disabled={busy}
-                              onClick={() => void handleSelectScannedPlugin(item)}
+                            {t('external.selectedCount', {
+                              selected: selectedLocalPlugins.length,
+                              total: localScanResult.plugins.length,
+                            })}
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="default"
+                          data-local-batch-preview="true"
+                          className="h-7 shrink-0 text-xs whitespace-nowrap"
+                          disabled={
+                            isInstalling ||
+                            localScanning ||
+                            localBatchPhase === 'previewing' ||
+                            selectedLocalPlugins.length === 0
+                          }
+                          onClick={() => void handleStartBatchPreview()}
+                        >
+                          <Layers className="size-3.5" aria-hidden="true" />
+                          {t('external.batchPreviewButton', {
+                            count: selectedLocalPlugins.length,
+                          })}
+                        </Button>
+                      </div>
+
+                      <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
+                        {localScanResult.plugins.map((item) => {
+                          const isPreviewSelected = localSingleSource.trim() === item.source;
+                          const isChecked = localSelectedPaths.has(item.path);
+                          const installState = classifyScannedPluginStatus(item);
+
+                          return (
+                            <div
+                              key={item.path}
+                              data-local-plugin-row={item.id}
+                              className={`flex items-start justify-between gap-3 rounded-lg border p-3 transition-colors ${
+                                isChecked || isPreviewSelected
+                                  ? 'border-primary/50 bg-accent/40'
+                                  : 'border-border/80 bg-card hover:bg-accent/20'
+                              }`}
                             >
-                              {selected ? (
-                                <>
-                                  <Check className="size-3.5" aria-hidden="true" />
-                                  {t('external.scanSelectedButton')}
-                                </>
-                              ) : (
-                                t('external.scanSelectButton')
-                              )}
-                            </Button>
-                          </div>
-                        );
-                      })}
+                              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                                <input
+                                  type="checkbox"
+                                  data-local-plugin-checkbox={item.id}
+                                  aria-label={item.name}
+                                  className="accent-primary mt-0.5 size-3.5 shrink-0 rounded"
+                                  checked={isChecked}
+                                  disabled={isInstalling}
+                                  onChange={() => handleToggleSelectPlugin(item)}
+                                />
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-foreground font-medium">{item.name}</span>
+                                    <Badge variant="outline">{item.version}</Badge>
+                                    <Badge
+                                      variant={
+                                        item.trustLevel === 'trusted-host'
+                                          ? 'destructive'
+                                          : 'outline'
+                                      }
+                                    >
+                                      {t(
+                                        item.trustLevel === 'trusted-host'
+                                          ? 'trusted.badgeTrustedHost'
+                                          : 'trusted.badgeSandboxed',
+                                      )}
+                                    </Badge>
+                                    {item.installedVersion ? (
+                                      <Badge variant="secondary">
+                                        {t('external.scanInstalledBadge', {
+                                          version: item.installedVersion,
+                                        })}
+                                      </Badge>
+                                    ) : null}
+                                    {installState === 'updatable' ? (
+                                      <Badge
+                                        data-local-plugin-updatable={item.id}
+                                        variant="default"
+                                      >
+                                        {t('external.scanUpdatableBadge')}
+                                      </Badge>
+                                    ) : null}
+                                  </div>
+                                  <p className="text-muted-foreground line-clamp-2 text-[11px] leading-relaxed">
+                                    {item.description}
+                                  </p>
+                                </div>
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                data-local-plugin-preview={item.id}
+                                variant={isPreviewSelected ? 'secondary' : 'outline'}
+                                className="shrink-0 whitespace-nowrap"
+                                disabled={isInstalling || localSinglePreviewing}
+                                onClick={() => void inspectLocalSingleSource(item.source)}
+                              >
+                                {isPreviewSelected ? (
+                                  <>
+                                    <Check className="size-3.5" aria-hidden="true" />
+                                    {t('external.scanSelectedButton')}
+                                  </>
+                                ) : (
+                                  t('external.scanPreviewButton')
+                                )}
+                              </Button>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  )}
+                  ) : null}
                 </div>
               )}
+
+              {localScanError ? (
+                <div
+                  data-local-scan-error="true"
+                  className="settings-notice settings-notice-error"
+                  role="alert"
+                >
+                  <span>{localScanError}</span>
+                </div>
+              ) : null}
+
+              {localSingleErrorText ? (
+                <div className="settings-notice settings-notice-error" role="alert">
+                  <span>{localSingleErrorText}</span>
+                </div>
+              ) : null}
+
+              {isLocalBatchVisible ? (
+                <LocalPluginBatchPanel
+                  phase={localBatchPhase}
+                  entries={localBatchEntries}
+                  allowTrustedHostPlugins={allowTrustedHostPlugins}
+                  trustedConfirmed={localBatchTrustedConfirmed}
+                  onTrustedConfirmedChange={setLocalBatchTrustedConfirmed}
+                  onClose={() => {
+                    cancelLocalPreviewRequests();
+                    setLocalBatchPhase('idle');
+                    setLocalBatchEntries([]);
+                    setLocalBatchTrustedConfirmed(false);
+                  }}
+                />
+              ) : localSinglePreview ? (
+                <ExternalPluginPreviewCard
+                  preview={localSinglePreview}
+                  allowTrustedHostPlugins={allowTrustedHostPlugins}
+                  trustedConfirmed={localSingleTrustedConfirmed}
+                  disabled={localSingleInstalling}
+                  onTrustedConfirmedChange={setLocalSingleTrustedConfirmed}
+                />
+              ) : null}
             </div>
           )}
-
-          {errorText ? (
-            <div className="settings-notice settings-notice-error" role="alert">
-              <span>{errorText}</span>
-            </div>
-          ) : null}
-
-          {preview ? (
-            <div className="border-border bg-muted/25 space-y-3.5 rounded-xl border p-4 text-xs">
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-foreground text-sm font-semibold">
-                    {preview.manifest.name}
-                  </span>
-                  <Badge variant="outline">{preview.manifest.version}</Badge>
-                  <Badge variant="secondary" className="font-mono">
-                    {preview.manifest.id}
-                  </Badge>
-                  <Badge variant={isTrustedHost ? 'destructive' : 'outline'}>
-                    {t(isTrustedHost ? 'trusted.badgeTrustedHost' : 'trusted.badgeSandboxed')}
-                  </Badge>
-                </div>
-                <p className="text-muted-foreground leading-relaxed">
-                  {preview.manifest.description}
-                </p>
-              </div>
-
-              {preview.existingVersion ? (
-                <div className="border-border/70 bg-card/80 text-foreground rounded-lg border px-3 py-2 font-medium">
-                  {t('external.upgradeNotice', {
-                    current: preview.existingVersion,
-                    next: preview.manifest.version,
-                  })}
-                </div>
-              ) : null}
-
-              <div className="border-border/70 bg-card/60 space-y-1.5 rounded-lg border p-3">
-                {preview.source.kind === 'github' ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-muted-foreground shrink-0">
-                      {t('external.commitSha')}:
-                    </span>
-                    <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
-                      {preview.source.commitSha}
-                    </code>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-muted-foreground shrink-0">
-                      {t('external.localSource')}:
-                    </span>
-                    <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
-                      {preview.source.path}
-                    </code>
-                  </div>
-                )}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-muted-foreground shrink-0">
-                    {t('trusted.digestLabel')}:
-                  </span>
-                  <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
-                    {preview.packageDigest}
-                  </code>
-                </div>
-                <div className="text-muted-foreground">
-                  {t('external.packageFiles', {
-                    count: preview.files.length,
-                    size: Math.max(1, Math.ceil(preview.totalBytes / 1024)),
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="text-foreground font-medium">
-                  {t('external.permissionsHeading')}
-                </div>
-                {preview.manifest.permissions.length === 0 ? (
-                  <p className="text-muted-foreground">{t('external.permissionsNone')}</p>
-                ) : (
-                  <ul className="space-y-1.5">
-                    {preview.manifest.permissions.map((perm) => {
-                      const isAdded =
-                        Boolean(preview.existingVersion) && preview.addedPermissions.includes(perm);
-                      return (
-                        <li key={perm} className="flex flex-wrap items-center gap-2">
-                          <Badge
-                            variant={isAdded ? 'destructive' : 'outline'}
-                            className="font-mono"
-                          >
-                            {perm}
-                          </Badge>
-                          <span className="text-muted-foreground">
-                            {t(PERMISSION_LABEL_KEY[perm])}
-                          </span>
-                          {isAdded ? (
-                            <Badge variant="destructive">
-                              {t('external.addedPermissionBadge')}
-                            </Badge>
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-
-              {blockedByPolicy ? (
-                <div
-                  role="alert"
-                  className="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border p-3 leading-relaxed"
-                >
-                  {t('trusted.policyDisabledAlert')}
-                </div>
-              ) : null}
-
-              {preview.trustEscalation ? (
-                <div
-                  role="alert"
-                  className="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border p-3 font-medium leading-relaxed"
-                >
-                  {t('trusted.escalationAlert')}
-                </div>
-              ) : null}
-
-              {canDevReload && !blockedByPolicy ? (
-                <div className="border-border bg-card/80 text-muted-foreground rounded-lg border p-3 leading-relaxed">
-                  {t('trusted.localDevReloadHint')}
-                </div>
-              ) : null}
-
-              {needsTrustedHostConfirm && !blockedByPolicy ? (
-                <div
-                  data-trusted-host-risk-box="true"
-                  className="border-destructive/50 bg-destructive/10 space-y-2.5 rounded-lg border p-3.5"
-                >
-                  <div className="text-destructive flex items-center gap-1.5 font-semibold">
-                    <ShieldAlert size={14} aria-hidden="true" />
-                    <span>{t('trusted.riskHeading')}</span>
-                  </div>
-                  <p className="text-destructive/90 leading-relaxed">
-                    {t('trusted.riskDescription')}
-                  </p>
-                  <label className="text-foreground flex cursor-pointer items-center justify-between gap-3 pt-1">
-                    <span className="leading-snug">{t('trusted.riskCheckboxLabel')}</span>
-                    <Switch
-                      checked={trustedConfirmed}
-                      disabled={busy}
-                      onCheckedChange={setTrustedConfirmed}
-                    />
-                  </label>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
         </div>
 
         <DialogFooter className="border-border/60 mt-5 border-t pt-4">
-          <Button
-            type="button"
-            variant="outline"
-            className="shrink-0 whitespace-nowrap"
-            disabled={busy}
-            onClick={() => handleDialogOpenChange(false)}
-          >
-            {wb('cancel')}
-          </Button>
-          <Button
-            type="button"
-            variant={needsTrustedHostConfirm ? 'destructive' : 'default'}
-            className="shrink-0 whitespace-nowrap"
-            disabled={
-              busy || !preview || blockedByPolicy || (needsTrustedHostConfirm && !trustedConfirmed)
-            }
-            onClick={() => void handleConfirmInstall()}
-          >
-            <Download size={14} aria-hidden="true" />
-            {installMutation.isPending
-              ? t('external.installing')
-              : canDevReload
-                ? t('external.confirmDevReload')
-                : preview?.existingVersion
-                  ? t('external.confirmUpgrade')
-                  : t('external.confirmInstall')}
-          </Button>
+          {isLocalBatchVisible && localBatchPhase === 'done' ? (
+            <Button
+              type="button"
+              variant="default"
+              data-batch-done-close="true"
+              className="shrink-0 whitespace-nowrap"
+              onClick={() => handleDialogOpenChange(false)}
+            >
+              {t('external.batchCloseDone')}
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                className="shrink-0 whitespace-nowrap"
+                disabled={isInstalling}
+                onClick={() => handleDialogOpenChange(false)}
+              >
+                {wb('cancel')}
+              </Button>
+              {isLocalBatchVisible ? (
+                <Button
+                  type="button"
+                  data-batch-confirm-install="true"
+                  variant={batchNeedsTrustedConfirm ? 'destructive' : 'default'}
+                  className="shrink-0 whitespace-nowrap"
+                  disabled={
+                    localBatchPhase !== 'ready' ||
+                    !batchSummary.canStartInstall ||
+                    (batchNeedsTrustedConfirm && !localBatchTrustedConfirmed)
+                  }
+                  onClick={() => void handleConfirmBatchInstall()}
+                >
+                  <Download size={14} aria-hidden="true" />
+                  {localBatchPhase === 'installing'
+                    ? t('external.batchInstallingProgress', {
+                        done: batchInstallCompletedCount,
+                        total: batchInstallTargetCount,
+                      })
+                    : t('external.batchConfirmInstall', {
+                        count: batchSummary.readyEntries.length,
+                      })}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  data-single-confirm-install="true"
+                  variant={activeSingleNeedsTrustedConfirm ? 'destructive' : 'default'}
+                  className="shrink-0 whitespace-nowrap"
+                  disabled={
+                    isInstalling ||
+                    (sourceMode === 'url' ? urlPreviewing : localSinglePreviewing) ||
+                    !activeSinglePreview ||
+                    activeSingleBlockedByPolicy ||
+                    (activeSingleNeedsTrustedConfirm && !activeSingleTrustedConfirmed)
+                  }
+                  onClick={() => void handleConfirmSingleInstall()}
+                >
+                  <Download size={14} aria-hidden="true" />
+                  {isInstalling
+                    ? t('external.installing')
+                    : activeSingleCanDevReload
+                      ? t('external.confirmDevReload')
+                      : activeSinglePreview?.existingVersion
+                        ? t('external.confirmUpgrade')
+                        : t('external.confirmInstall')}
+                </Button>
+              )}
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
