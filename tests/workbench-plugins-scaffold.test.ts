@@ -1,22 +1,55 @@
 /**
- * @file 验证第三方开发者插件脚手架生成器（scripts/create-plugin.mts）的模板合法性、产物构建与激活契约。
- * @implementation 分别在临时目录生成 trusted-host（含 Agent Hooks）与 sandboxed 模板，校验 externalPluginManifestSchema、编译产物激活渲染及保留命名空间拦截。
- * @updated 2026-12-18T13:38:00+08:00
+ * @file 验证第三方开发者插件脚手架生成器（scripts/create-plugin.mts）的模板合法性、产物构建、Worker IPC 契约、安全护栏与 CLI 参数解析。
+ * @implementation 覆盖 trusted-host（含真实 Node Worker IPC 往返、Agent Hooks 返回字段、CSS 作用域隔离、特殊字符转义）与 sandboxed 模板，以及边缘 slug/pluginId、--force 危险目录拦截和 CLI 缺参校验。
+ * @updated 2026-12-18T14:08:00+08:00
  */
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { fork, type ChildProcess } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { pathToFileURL } from 'node:url';
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { externalPluginManifestSchema } from '#shared/plugins/external-manifest.js';
-import { scaffoldPlugin } from '../scripts/create-plugin.mjs';
+import { parseCliArgs, scaffoldPlugin } from '../scripts/create-plugin.mjs';
 
-test('create-plugin scaffolds valid trusted-host Plan B TSX plugin, builds bundle, and activates cleanly', async () => {
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+interface WorkerReply {
+  id: string;
+  ok: boolean;
+  result?: Record<string, unknown>;
+  error?: { code?: string; message?: string };
+}
+
+function sendWorkerRpc(
+  child: ChildProcess,
+  id: string,
+  method: string,
+  params: Record<string, unknown> = {},
+): Promise<WorkerReply> {
+  return new Promise((resolveReply, rejectReply) => {
+    const timer = setTimeout(() => {
+      child.off('message', onMessage);
+      rejectReply(new Error(`Timed out waiting for worker RPC "${method}"`));
+    }, 5000);
+    const onMessage = (msg: unknown) => {
+      if (msg && typeof msg === 'object' && (msg as WorkerReply).id === id) {
+        clearTimeout(timer);
+        child.off('message', onMessage);
+        resolveReply(msg as WorkerReply);
+      }
+    };
+    child.on('message', onMessage);
+    child.send({ id, method, params });
+  });
+}
+
+test('create-plugin scaffolds valid trusted-host Plan B TSX plugin, builds bundle, scopes CSS, activates, and speaks Worker IPC', async () => {
   const root = await mkdtemp(join(REPO_ROOT, '.tmp-scaffold-trusted-'));
+  let worker: ChildProcess | null = null;
   try {
     const targetDir = join(root, 'sprint-helper');
     const result = await scaffoldPlugin({
@@ -39,6 +72,62 @@ test('create-plugin scaffolds valid trusted-host Plan B TSX plugin, builds bundl
     assert.equal(manifest.uiBundle, 'dist/client/index.mjs');
     assert.equal(manifest.contributes?.agentHooks?.length, 1);
 
+    // ADR §3.1: every generated CSS selector must be scoped to [data-plugin-id="<pluginId>"]
+    const stylesCss = await readFile(join(targetDir, 'src', 'client', 'styles.css'), 'utf8');
+    assert.ok(
+      stylesCss.includes('[data-plugin-id="community.sprint-helper"] .at-sprint-helper-root'),
+    );
+    assert.ok(
+      stylesCss.includes(
+        '[data-plugin-id="community.sprint-helper"] .at-sprint-helper-status-btn:hover',
+      ),
+    );
+
+    // External --dir README should document standalone esbuild workflow instead of examples/plugins-only command
+    const readme = await readFile(join(targetDir, 'README.md'), 'utf8');
+    assert.ok(readme.includes('npx esbuild src/client/index.tsx'));
+
+    // Verify generated server/index.mjs speaks real Atelier Worker IPC & returns { context } for hooks
+    worker = fork(join(targetDir, 'server', 'index.mjs'), [], { stdio: 'ignore' });
+    const initial = await sendWorkerRpc(worker, 'req-1', 'state.get', { projectId: 'proj-1' });
+    assert.equal(initial.ok, true);
+    assert.deepEqual(initial.result?.items, []);
+
+    const added = await sendWorkerRpc(worker, 'req-2', 'state.add', {
+      projectId: 'proj-1',
+      text: 'Ship v1',
+    });
+    assert.equal(added.ok, true);
+    assert.equal((added.result?.items as unknown[]).length, 1);
+
+    const status = await sendWorkerRpc(worker, 'req-3', 'tools.status', {
+      projectId: 'proj-1',
+      note: 'ping',
+    });
+    assert.equal(status.ok, true);
+    assert.equal(status.result?.itemCount, 1);
+    assert.equal(status.result?.note, 'ping');
+
+    const summary = await sendWorkerRpc(worker, 'req-4', 'commands.summary', {
+      projectId: 'proj-1',
+    });
+    assert.equal(summary.ok, true);
+    assert.match(String(summary.result?.summary), /1 item\(s\)/);
+
+    const hook = await sendWorkerRpc(worker, 'req-5', 'hooks.beforePromptAssemble', {
+      projectId: 'proj-1',
+    });
+    assert.equal(hook.ok, true);
+    assert.ok(typeof hook.result?.context === 'string');
+    assert.ok(String(hook.result?.context).includes('[Sprint Helper] Active notes:'));
+    assert.ok(String(hook.result?.context).includes('Ship v1'));
+    assert.equal('contextText' in (hook.result ?? {}), false);
+
+    const unknown = await sendWorkerRpc(worker, 'req-6', 'does.not.exist', {});
+    assert.equal(unknown.ok, false);
+    assert.equal(unknown.error?.code, 'WORKER_ERROR');
+
+    // Verify compiled frontend bundle activates & renders cleanly
     const mod = (await import(pathToFileURL(result.builtBundlePath).href)) as {
       activate: (sdk: unknown) => Promise<{ dispose(): void }>;
     };
@@ -116,35 +205,171 @@ test('create-plugin scaffolds valid trusted-host Plan B TSX plugin, builds bundl
     assert.ok(html.includes('Add an item...'));
     handle.dispose();
   } finally {
+    worker?.kill();
     await rm(root, { recursive: true, force: true });
   }
 });
 
-test('create-plugin scaffolds valid sandboxed plugin and blocks reserved atelier.* namespace', async () => {
-  const root = await mkdtemp(join(REPO_ROOT, '.tmp-scaffold-sandbox-'));
+test('create-plugin safely escapes special characters in --name for both trusted-host and sandboxed tiers', async () => {
+  const root = await mkdtemp(join(REPO_ROOT, '.tmp-scaffold-escape-'));
   try {
-    const targetDir = join(root, 'quick-memo');
-    const result = await scaffoldPlugin({
-      slug: 'quick-memo',
-      tier: 'sandboxed',
-      targetDir,
-    });
-    assert.equal(result.builtBundlePath, null);
-    const manifestRaw = JSON.parse(await readFile(join(targetDir, 'atelier-plugin.json'), 'utf8'));
-    const manifest = externalPluginManifestSchema.parse(manifestRaw);
-    assert.equal(manifest.trustLevel, 'sandboxed');
-    assert.equal(manifest.uiEntry, 'ui/index.html');
+    const trickyName = `Lambert's <Tool> & {Test} "v1" */`;
 
-    await assert.rejects(
-      () =>
-        scaffoldPlugin({
-          slug: 'illegal',
-          pluginId: 'atelier.illegal',
-          targetDir: join(root, 'illegal'),
-        }),
-      /reserved "atelier\."/,
-    );
+    // Trusted-host must compile cleanly with esbuild despite quotes, JSX brackets, and */
+    const trustedDir = join(root, 'tricky-trusted');
+    const trustedRes = await scaffoldPlugin({
+      slug: 'tricky-trusted',
+      name: trickyName,
+      tier: 'trusted-host',
+      targetDir: trustedDir,
+      withHooks: true,
+      buildBundle: true,
+    });
+    assert.ok(trustedRes.builtBundlePath);
+
+    // Sandboxed HTML must escape tags/entities and app.mjs must parse as valid JS
+    const sandboxDir = join(root, 'tricky-sandbox');
+    await scaffoldPlugin({
+      slug: 'tricky-sandbox',
+      name: trickyName,
+      tier: 'sandboxed',
+      targetDir: sandboxDir,
+    });
+    const html = await readFile(join(sandboxDir, 'ui', 'index.html'), 'utf8');
+    assert.ok(!html.includes('<Tool>'));
+    assert.ok(html.includes('&lt;Tool&gt;'));
+    assert.ok(html.includes('Lambert&#39;s'));
+
+    const appMjs = await readFile(join(sandboxDir, 'ui', 'app.mjs'), 'utf8');
+    // Must be syntactically valid JS
+    assert.doesNotThrow(() => new Function(appMjs));
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('create-plugin normalizes edge-case slugs and rejects invalid or reserved plugin IDs', async () => {
+  const root = await mkdtemp(join(REPO_ROOT, '.tmp-scaffold-edge-'));
+  try {
+    for (const slug of ['plan', 'compact', '2fa-helper', 'x']) {
+      const targetDir = join(root, `slug-${slug}`);
+      await scaffoldPlugin({
+        slug,
+        tier: 'trusted-host',
+        targetDir,
+        buildBundle: false,
+      });
+      const manifestRaw = JSON.parse(
+        await readFile(join(targetDir, 'atelier-plugin.json'), 'utf8'),
+      );
+      const manifest = externalPluginManifestSchema.parse(manifestRaw);
+      assert.ok(manifest.contributes?.slashCommands?.[0]?.name);
+      assert.ok(manifest.contributes?.workerTools?.[0]?.name);
+    }
+
+    for (const badId of ['atelier.illegal', 'foo..bar', 'foo.', 'no-namespace']) {
+      await assert.rejects(
+        () =>
+          scaffoldPlugin({
+            slug: 'bad-id-test',
+            pluginId: badId,
+            targetDir: join(root, `bad-${badId.replace(/[^a-z0-9]/g, '_')}`),
+            buildBundle: false,
+          }),
+        /Invalid pluginId/,
+      );
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('create-plugin enforces --force safety guardrails and protects non-plugin / system directories', async () => {
+  const root = await mkdtemp(join(REPO_ROOT, '.tmp-scaffold-force-'));
+  try {
+    // Existing directory without --force must reject
+    const existingPluginDir = join(root, 'existing-plugin');
+    await scaffoldPlugin({
+      slug: 'existing-plugin',
+      tier: 'sandboxed',
+      targetDir: existingPluginDir,
+    });
+    await assert.rejects(
+      () =>
+        scaffoldPlugin({
+          slug: 'existing-plugin',
+          tier: 'sandboxed',
+          targetDir: existingPluginDir,
+        }),
+      /already exists/,
+    );
+
+    // --force on an existing plugin directory (contains atelier-plugin.json) succeeds
+    await scaffoldPlugin({
+      slug: 'existing-plugin',
+      tier: 'sandboxed',
+      targetDir: existingPluginDir,
+      force: true,
+    });
+
+    // --force on a non-empty directory WITHOUT atelier-plugin.json must refuse
+    const unrelatedDir = join(root, 'unrelated-dir');
+    await mkdir(unrelatedDir, { recursive: true });
+    await writeFile(join(unrelatedDir, 'important.txt'), 'do not delete', 'utf8');
+    await assert.rejects(
+      () =>
+        scaffoldPlugin({
+          slug: 'unrelated',
+          tier: 'sandboxed',
+          targetDir: unrelatedDir,
+          force: true,
+        }),
+      /without an existing atelier-plugin\.json/,
+    );
+    assert.equal(await readFile(join(unrelatedDir, 'important.txt'), 'utf8'), 'do not delete');
+
+    // --force on protected directories must refuse
+    for (const dangerous of [process.cwd(), REPO_ROOT, homedir()]) {
+      await assert.rejects(
+        () =>
+          scaffoldPlugin({
+            slug: 'danger',
+            tier: 'sandboxed',
+            targetDir: dangerous,
+            force: true,
+          }),
+        /protected directory/,
+      );
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('parseCliArgs rejects missing option values, invalid tiers, and unknown flags', () => {
+  assert.throws(() => parseCliArgs(['my-plugin', '--dir']), /--dir requires a value/);
+  assert.throws(() => parseCliArgs(['my-plugin', '--name', '--force']), /--name requires a value/);
+  assert.throws(() => parseCliArgs(['my-plugin', '--tier', 'root']), /Invalid --tier/);
+  assert.throws(() => parseCliArgs(['my-plugin', '--unknown-flag']), /Unknown argument/);
+
+  const ok = parseCliArgs([
+    'my-plugin',
+    '--id',
+    'acme.my-plugin',
+    '--name',
+    'My Plugin',
+    '--tier',
+    'sandboxed',
+    '--dir',
+    '/tmp/out',
+    '--no-build',
+    '--force',
+  ]);
+  assert.equal(ok.slug, 'my-plugin');
+  assert.equal(ok.pluginId, 'acme.my-plugin');
+  assert.equal(ok.name, 'My Plugin');
+  assert.equal(ok.tier, 'sandboxed');
+  assert.equal(ok.targetDir, '/tmp/out');
+  assert.equal(ok.buildBundle, false);
+  assert.equal(ok.force, true);
 });

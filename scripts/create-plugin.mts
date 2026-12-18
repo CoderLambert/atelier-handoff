@@ -1,15 +1,21 @@
 /**
  * @file 第三方开发者插件脚手架生成器，一键创建符合 Atelier Plan B 现代 TSX 架构或 Tier 1 沙箱架构的插件模板。
- * @implementation 支持命令行参数与交互式向导两种模式，生成通过 externalPluginManifestSchema 校验的清单、现代 React 19 + TypeScript JSX 源码、Atelier 语义主题样式、Node Worker 入口及开发文档，并在 trusted-host 模式下自动调用 esbuild 生成开箱即用的 dist/client/index.mjs。
- * @updated 2026-12-18T13:35:00+08:00
+ * @implementation 支持命令行参数与交互式向导两种模式，生成通过 externalPluginManifestSchema 校验的清单、现代 React 19 + TypeScript JSX 源码、按 [data-plugin-id] 隔离的 Atelier 语义主题样式、符合宿主 Node IPC 契约的 Worker 入口及开发文档，并在 trusted-host 模式下自动调用 esbuild 生成开箱即用的 dist/client/index.mjs。
+ * @updated 2026-12-18T14:05:00+08:00
  */
 import { existsSync } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, parse as parsePath, relative, resolve } from 'node:path';
 import { stdin as input, stdout as output } from 'node:process';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
+import {
+  BUILTIN_SLASH_COMMAND_NAMES,
+  externalPluginIdSchema,
+  externalPluginManifestSchema,
+} from '#shared/plugins/external-manifest.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_PLUGINS_ROOT = join(REPO_ROOT, 'examples', 'plugins');
@@ -56,14 +62,97 @@ export function slugToDisplayName(slug: string): string {
     .join(' ');
 }
 
-function validatePluginId(pluginId: string): void {
-  if (!/^[a-z0-9][a-z0-9.-]{2,63}$/.test(pluginId) || !pluginId.includes('.')) {
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeCommentText(text: string): string {
+  return text.replace(/\*\//g, '* /').replace(/[\r\n]+/g, ' ');
+}
+
+function toSafeSlashCommandName(slug: string): string {
+  let candidate = slug;
+  if (!/^[a-z]/.test(candidate)) {
+    candidate = `p-${candidate}`;
+  }
+  if (candidate.length < 2) {
+    candidate = `${candidate}-cmd`;
+  }
+  if (candidate.length > 32) {
+    candidate = candidate.slice(0, 32).replace(/-+$/g, '');
+    if (candidate.length < 2) {
+      candidate = 'plugin-cmd';
+    }
+  }
+  if (BUILTIN_SLASH_COMMAND_NAMES.has(candidate)) {
+    candidate = `${candidate}-plugin`;
+  }
+  return candidate;
+}
+
+function toSafeToolPrefix(slug: string): string {
+  let prefix = slug.replace(/-/g, '_');
+  if (!/^[a-z]/.test(prefix)) {
+    prefix = `p_${prefix}`;
+  }
+  if (prefix.length > 56) {
+    prefix = prefix.slice(0, 56).replace(/_+$/g, '');
+  }
+  return prefix || 'plugin';
+}
+
+function isSameOrAncestorPath(candidate: string, protectedTarget: string): boolean {
+  const rel = relative(resolve(candidate), resolve(protectedTarget));
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+function isInsideDirectory(candidate: string, parentDir: string): boolean {
+  const rel = relative(resolve(parentDir), resolve(candidate));
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
+async function assertSafeForceOverwrite(targetDir: string): Promise<void> {
+  const resolvedTarget = resolve(targetDir);
+  const rootDir = parsePath(resolvedTarget).root;
+  const protectedPaths = [
+    rootDir,
+    resolve(homedir()),
+    resolve(process.cwd()),
+    REPO_ROOT,
+    DEFAULT_PLUGINS_ROOT,
+  ];
+
+  for (const protectedPath of protectedPaths) {
+    if (isSameOrAncestorPath(resolvedTarget, protectedPath)) {
+      throw new Error(
+        `Refusing to overwrite protected directory "${resolvedTarget}" with --force.`,
+      );
+    }
+  }
+
+  const targetStat = await stat(resolvedTarget);
+  if (!targetStat.isDirectory()) {
+    throw new Error(`Refusing to overwrite non-directory path "${resolvedTarget}" with --force.`);
+  }
+
+  const entries = await readdir(resolvedTarget);
+  if (entries.length > 0 && !entries.includes('atelier-plugin.json')) {
     throw new Error(
-      `Invalid pluginId "${pluginId}". Expected "<namespace>.<name>" (lowercase letters, digits, dots, hyphens).`,
+      `Refusing to overwrite non-empty directory "${resolvedTarget}" without an existing atelier-plugin.json.`,
     );
   }
-  if (pluginId.startsWith('atelier.')) {
-    throw new Error(`Plugin ID "${pluginId}" cannot use reserved "atelier." namespace.`);
+}
+
+function validatePluginId(pluginId: string): void {
+  const parsed = externalPluginIdSchema.safeParse(pluginId);
+  if (!parsed.success) {
+    const reason = parsed.error.issues[0]?.message ?? 'Invalid pluginId format.';
+    throw new Error(`Invalid pluginId "${pluginId}": ${reason}`);
   }
 }
 
@@ -74,7 +163,8 @@ function buildTrustedManifest(params: {
   description: string;
   withHooks: boolean;
 }): Record<string, unknown> {
-  const toolPrefix = params.slug.replace(/-/g, '_');
+  const toolPrefix = toSafeToolPrefix(params.slug);
+  const slashCommandName = toSafeSlashCommandName(params.slug);
   const contributes: Record<string, unknown> = {
     surfaces: [
       {
@@ -107,7 +197,7 @@ function buildTrustedManifest(params: {
     ],
     slashCommands: [
       {
-        name: params.slug,
+        name: slashCommandName,
         description: `Run ${params.name} quick status command.`,
         mode: 'worker',
         method: 'commands.summary',
@@ -155,8 +245,9 @@ function buildTrustedManifest(params: {
   };
 }
 
-function buildTrustedStylesCss(cssPrefix: string): string {
-  return `.${cssPrefix}-root {
+function buildTrustedStylesCss(pluginId: string, cssPrefix: string): string {
+  const scope = `[data-plugin-id="${pluginId}"]`;
+  return `${scope} .${cssPrefix}-root {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -166,7 +257,7 @@ function buildTrustedStylesCss(cssPrefix: string): string {
   font-size: 13px;
 }
 
-.${cssPrefix}-card {
+${scope} .${cssPrefix}-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -176,19 +267,19 @@ function buildTrustedStylesCss(cssPrefix: string): string {
   background: var(--ui-card);
 }
 
-.${cssPrefix}-row {
+${scope} .${cssPrefix}-row {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.${cssPrefix}-muted {
+${scope} .${cssPrefix}-muted {
   color: var(--ui-muted-foreground);
   font-size: 12px;
 }
 
-.${cssPrefix}-item {
+${scope} .${cssPrefix}-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -198,7 +289,7 @@ function buildTrustedStylesCss(cssPrefix: string): string {
   background: var(--ui-muted);
 }
 
-.${cssPrefix}-status-btn {
+${scope} .${cssPrefix}-status-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -212,7 +303,7 @@ function buildTrustedStylesCss(cssPrefix: string): string {
   cursor: pointer;
 }
 
-.${cssPrefix}-status-btn:hover {
+${scope} .${cssPrefix}-status-btn:hover {
   background: var(--ui-accent);
   color: var(--ui-foreground);
 }
@@ -224,6 +315,7 @@ function buildTrustedClientTsx(params: {
   name: string;
   cssPrefix: string;
 }): string {
+  const serializedName = JSON.stringify(params.name);
   return `import { useCallback, useEffect, useState } from 'react';
 import { Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import type {
@@ -245,6 +337,7 @@ interface PluginStatePayload {
 }
 
 const STYLE_ATTR = 'data-atelier-plugin';
+const PLUGIN_NAME = ${serializedName};
 
 function mountStyles(pluginId: string): () => void {
   if (typeof document === 'undefined') return () => undefined;
@@ -269,7 +362,11 @@ export async function activate(sdk: AtelierHostSDK) {
 
     const refresh = useCallback(async () => {
       try {
-        const res = await sdk.worker.call<PluginStatePayload>('state.get', {}, { projectId });
+        const res = await sdk.worker.call<PluginStatePayload>(
+          'state.get',
+          { projectId },
+          { projectId },
+        );
         setCount(Array.isArray(res?.items) ? res.items.length : 0);
       } catch {
         setCount(0);
@@ -291,7 +388,7 @@ export async function activate(sdk: AtelierHostSDK) {
               sdk.ui.openSurface({
                 surfaceId: 'main-console',
                 resourceKey: 'default',
-                title: ${JSON.stringify(params.name)},
+                title: PLUGIN_NAME,
               })
             }
           >
@@ -308,17 +405,17 @@ export async function activate(sdk: AtelierHostSDK) {
       <button
         type="button"
         className="${params.cssPrefix}-status-btn"
-        title={\`Open ${params.name} (\${projectId ?? 'global'})\`}
+        title={\`Open \${PLUGIN_NAME} (\${projectId ?? 'global'})\`}
         onClick={() =>
           sdk.ui.openSurface({
             surfaceId: 'main-console',
             resourceKey: 'default',
-            title: ${JSON.stringify(params.name)},
+            title: PLUGIN_NAME,
           })
         }
       >
         <Sparkles size={12} />
-        <span>${params.name}</span>
+        <span>{PLUGIN_NAME}</span>
       </button>
     );
   }
@@ -331,7 +428,11 @@ export async function activate(sdk: AtelierHostSDK) {
     const load = useCallback(async () => {
       setLoading(true);
       try {
-        const res = await sdk.worker.call<PluginStatePayload>('state.get', {}, { projectId });
+        const res = await sdk.worker.call<PluginStatePayload>(
+          'state.get',
+          { projectId },
+          { projectId },
+        );
         setItems(Array.isArray(res?.items) ? res.items : []);
       } catch (error) {
         sdk.ui.toast({
@@ -351,7 +452,11 @@ export async function activate(sdk: AtelierHostSDK) {
       const text = draft.trim();
       if (!text) return;
       try {
-        const res = await sdk.worker.call<PluginStatePayload>('state.add', { text }, { projectId });
+        const res = await sdk.worker.call<PluginStatePayload>(
+          'state.add',
+          { text, projectId },
+          { projectId },
+        );
         setItems(Array.isArray(res?.items) ? res.items : []);
         setDraft('');
       } catch (error) {
@@ -364,7 +469,11 @@ export async function activate(sdk: AtelierHostSDK) {
 
     const handleDelete = async (id: string) => {
       try {
-        const res = await sdk.worker.call<PluginStatePayload>('state.remove', { id }, { projectId });
+        const res = await sdk.worker.call<PluginStatePayload>(
+          'state.remove',
+          { id, projectId },
+          { projectId },
+        );
         setItems(Array.isArray(res?.items) ? res.items : []);
       } catch (error) {
         sdk.ui.toast({
@@ -425,32 +534,32 @@ export async function activate(sdk: AtelierHostSDK) {
     sdk.ui.registerSlot({
       id: 'sidebar-widget',
       slot: 'sidebar-section',
-      title: ${JSON.stringify(params.name)},
+      title: PLUGIN_NAME,
       order: 50,
       render: SidebarWidget,
     }),
     sdk.ui.registerSlot({
       id: 'status-badge',
       slot: 'status-bar',
-      title: ${JSON.stringify(`${params.name} Status`)},
+      title: \`\${PLUGIN_NAME} Status\`,
       order: 50,
       render: StatusBarBadge,
     }),
     sdk.ui.registerSurface({
       id: 'main-console',
-      title: ${JSON.stringify(params.name)},
+      title: PLUGIN_NAME,
       icon: 'sparkles',
       singleton: true,
       render: MainConsoleSurface,
     }),
     sdk.ui.registerCommand({
       id: 'open-console',
-      title: ${JSON.stringify(`${params.name}: Open Console`)},
+      title: \`\${PLUGIN_NAME}: Open Console\`,
       run: () => {
         sdk.ui.openSurface({
           surfaceId: 'main-console',
           resourceKey: 'default',
-          title: ${JSON.stringify(params.name)},
+          title: PLUGIN_NAME,
         });
       },
     }),
@@ -472,76 +581,108 @@ export async function deactivate() {
 }
 
 function buildTrustedServerMjs(params: { name: string; withHooks: boolean }): string {
-  const hookHandler = params.withHooks
+  const safeCommentName = sanitizeCommentText(params.name);
+  const serializedName = JSON.stringify(params.name);
+  const hookCase = params.withHooks
     ? `
-  'hooks.beforePromptAssemble': async (_params, ctx) => {
-    const items = await loadItems(ctx);
-    if (items.length === 0) return { contextText: '' };
-    const lines = items.slice(0, 5).map((item) => \`- \${item.text}\`).join('\\n');
-    return {
-      contextText: \`[${params.name}] Active notes:\\n\${lines}\`,
-    };
-  },`
+    case 'hooks.beforePromptAssemble': {
+      const items = loadItems(scope);
+      if (items.length === 0) return { context: '' };
+      const lines = items
+        .slice(0, 5)
+        .map((item) => \`- \${item.text}\`)
+        .join('\\n');
+      return {
+        context: \`[\${PLUGIN_NAME}] Active notes:\\n\${lines}\`,
+      };
+    }`
     : '';
 
   return `/**
- * Node.js Worker RPC entry for ${params.name}.
+ * Node.js ExtensionHost Worker IPC entry for ${safeCommentName}.
+ * Speaks Atelier Worker IPC: receives { id, method, params } via process.on('message')
+ * and replies via process.send({ id, ok, result | error }).
  */
-const STORAGE_KEY = 'items';
+const PLUGIN_NAME = ${serializedName};
 
-async function loadItems(ctx) {
-  const scope = ctx.projectId || 'global';
-  const stored = await ctx.storage.get(STORAGE_KEY, scope);
-  return Array.isArray(stored?.value) ? stored.value : [];
+/** @type {Map<string, Array<{ id: string; text: string; createdAt: string }>>} */
+const itemsByScope = new Map();
+
+function getScope(params) {
+  return typeof params?.projectId === 'string' && params.projectId.trim()
+    ? params.projectId.trim()
+    : 'global';
 }
 
-async function saveItems(ctx, items) {
-  const scope = ctx.projectId || 'global';
-  await ctx.storage.put(STORAGE_KEY, items, scope);
+function loadItems(scope) {
+  const existing = itemsByScope.get(scope);
+  return Array.isArray(existing) ? existing : [];
+}
+
+function saveItems(scope, items) {
+  itemsByScope.set(scope, items);
   return { items, updatedAt: new Date().toISOString() };
 }
 
-export const methods = {
-  'state.get': async (_params, ctx) => {
-    const items = await loadItems(ctx);
-    return { items, updatedAt: new Date().toISOString() };
-  },
+async function handleRpc(method, params) {
+  const scope = getScope(params);
+  switch (method) {
+    case 'state.get':
+      return { items: loadItems(scope), updatedAt: new Date().toISOString() };
 
-  'state.add': async (params, ctx) => {
-    const text = typeof params?.text === 'string' ? params.text.trim() : '';
-    if (!text) throw new Error('text is required');
-    const items = await loadItems(ctx);
-    const next = [
-      { id: \`item-\${Date.now()}\`, text, createdAt: new Date().toISOString() },
-      ...items,
-    ].slice(0, 100);
-    return saveItems(ctx, next);
-  },
+    case 'state.add': {
+      const text = typeof params?.text === 'string' ? params.text.trim() : '';
+      if (!text) throw new Error('text is required');
+      const next = [
+        { id: \`item-\${Date.now()}\`, text, createdAt: new Date().toISOString() },
+        ...loadItems(scope),
+      ].slice(0, 100);
+      return saveItems(scope, next);
+    }
 
-  'state.remove': async (params, ctx) => {
-    const id = typeof params?.id === 'string' ? params.id : '';
-    const items = await loadItems(ctx);
-    const next = items.filter((item) => item.id !== id);
-    return saveItems(ctx, next);
-  },
+    case 'state.remove': {
+      const id = typeof params?.id === 'string' ? params.id : '';
+      const next = loadItems(scope).filter((item) => item.id !== id);
+      return saveItems(scope, next);
+    }
 
-  'tools.status': async (params, ctx) => {
-    const items = await loadItems(ctx);
-    return {
-      plugin: ${JSON.stringify(params.name)},
-      projectId: ctx.projectId ?? null,
-      itemCount: items.length,
-      note: typeof params?.note === 'string' ? params.note : undefined,
-    };
-  },
+    case 'tools.status': {
+      const items = loadItems(scope);
+      return {
+        plugin: PLUGIN_NAME,
+        projectId: scope === 'global' ? null : scope,
+        itemCount: items.length,
+        note: typeof params?.note === 'string' ? params.note : undefined,
+      };
+    }
 
-  'commands.summary': async (_params, ctx) => {
-    const items = await loadItems(ctx);
-    return {
-      summary: \`${params.name} currently tracks \${items.length} item(s).\`,
-    };
-  },${hookHandler}
-};
+    case 'commands.summary': {
+      const items = loadItems(scope);
+      return {
+        summary: \`\${PLUGIN_NAME} currently tracks \${items.length} item(s).\`,
+      };
+    }${hookCase}
+
+    default:
+      throw new Error(\`Unknown worker method: \${method}\`);
+  }
+}
+
+process.on('message', async (msg) => {
+  if (!msg || typeof msg !== 'object') return;
+  if (typeof msg.id === 'string' && typeof msg.method === 'string') {
+    try {
+      const result = await handleRpc(msg.method, msg.params);
+      process.send?.({ id: msg.id, ok: true, result });
+    } catch (error) {
+      process.send?.({
+        id: msg.id,
+        ok: false,
+        error: { code: 'WORKER_ERROR', message: String(error?.message || error) },
+      });
+    }
+  }
+});
 `;
 }
 
@@ -551,7 +692,7 @@ function buildSandboxedManifest(params: {
   name: string;
   description: string;
 }): Record<string, unknown> {
-  const toolPrefix = params.slug.replace(/-/g, '_');
+  const toolPrefix = toSafeToolPrefix(params.slug);
   return {
     id: params.pluginId,
     name: params.name,
@@ -577,12 +718,13 @@ function buildSandboxedManifest(params: {
 }
 
 function buildSandboxedHtml(params: { name: string }): string {
+  const escapedName = escapeHtml(params.name);
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${params.name}</title>
+    <title>${escapedName}</title>
     <style>
       body {
         margin: 0;
@@ -601,7 +743,7 @@ function buildSandboxedHtml(params: { name: string }): string {
   </head>
   <body>
     <div class="card">
-      <h3>${params.name}</h3>
+      <h3>${escapedName}</h3>
       <p id="status">Connecting to Atelier sandbox bridge...</p>
     </div>
     <script type="module" src="./app.mjs"></script>
@@ -611,9 +753,10 @@ function buildSandboxedHtml(params: { name: string }): string {
 }
 
 function buildSandboxedAppMjs(params: { name: string }): string {
+  const readyText = JSON.stringify(`${params.name} sandbox UI ready.`);
   return `const statusEl = document.getElementById('status');
 if (statusEl) {
-  statusEl.textContent = '${params.name} sandbox UI ready.';
+  statusEl.textContent = ${readyText};
 }
 `;
 }
@@ -624,6 +767,7 @@ function buildReadme(params: {
   name: string;
   description: string;
   tier: ScaffoldPluginTier;
+  isInRepoExamples: boolean;
 }): string {
   if (params.tier === 'sandboxed') {
     return `# ${params.name} (\`${params.pluginId}\`)
@@ -641,6 +785,22 @@ ${params.description}
 `;
   }
 
+  const workflowCommands = params.isInRepoExamples
+    ? `# Build once
+npm run build:plugins -- ${params.slug}
+
+# Watch mode during development
+npm run build:plugins -- --watch ${params.slug}
+
+# Type-check & verify bundle integrity
+npm run check:plugins`
+    : `# Rebuild standalone bundle with esbuild
+npx esbuild src/client/index.tsx \\
+  --bundle --format=esm --platform=browser --target=es2022 \\
+  --jsx=automatic --loader:.css=text \\
+  --external:react --external:react-dom --external:react/jsx-runtime --external:react/jsx-dev-runtime \\
+  --outfile=dist/client/index.mjs`;
+
   return `# ${params.name} (\`${params.pluginId}\`)
 
 ${params.description}
@@ -649,23 +809,16 @@ ${params.description}
 - **Trust Level**: Tier 2 (\`trusted-host\`)
 - **Client Source**: \`src/client/index.tsx\` + \`src/client/styles.css\` (React 19 + TypeScript + JSX + \`lucide-react\` + \`sdk.ui.components\`)
 - **Compiled Bundle**: \`dist/client/index.mjs\` (loaded directly by Atelier host import map)
-- **Worker Entry**: \`server/index.mjs\`
+- **Worker Entry**: \`server/index.mjs\` (Atelier Node IPC protocol)
 
 ## Development Workflow
 \`\`\`bash
-# Build once
-npm run build:plugins -- ${params.slug}
-
-# Watch mode during development
-npm run build:plugins -- --watch ${params.slug}
-
-# Type-check & verify bundle integrity
-npm run check:plugins
+${workflowCommands}
 \`\`\`
 
 ## Install Locally in Atelier
 1. Open **Settings → Plugins → Install External Plugin → Local Folder Scan**.
-2. Select this directory (or \`examples/plugins\`) and install.
+2. Select this directory${params.isInRepoExamples ? ' (or `examples/plugins`)' : ''} and install.
 `;
 }
 
@@ -686,11 +839,26 @@ export async function scaffoldPlugin(
     options.description?.trim() ||
     `${name} plugin for Atelier Workbench (${tier === 'trusted-host' ? 'Tier 2 Modern TSX' : 'Tier 1 Sandboxed'}).`;
   const targetDir = resolve(options.targetDir ?? join(DEFAULT_PLUGINS_ROOT, slug));
+  const isInRepoExamples = isInsideDirectory(targetDir, DEFAULT_PLUGINS_ROOT);
+
+  // Build and validate manifest fail-closed BEFORE touching the filesystem.
+  const rawManifest =
+    tier === 'trusted-host'
+      ? buildTrustedManifest({
+          pluginId,
+          slug,
+          name,
+          description,
+          withHooks: Boolean(options.withHooks),
+        })
+      : buildSandboxedManifest({ pluginId, slug, name, description });
+  const validatedManifest = externalPluginManifestSchema.parse(rawManifest);
 
   if (existsSync(targetDir)) {
     if (!options.force) {
       throw new Error(`Target directory already exists: ${targetDir} (pass --force to overwrite)`);
     }
+    await assertSafeForceOverwrite(targetDir);
     await rm(targetDir, { recursive: true, force: true });
   }
 
@@ -704,26 +872,25 @@ export async function scaffoldPlugin(
 
   if (tier === 'trusted-host') {
     const cssPrefix = `at-${slug}`;
-    const manifest = buildTrustedManifest({
-      pluginId,
-      slug,
-      name,
-      description,
-      withHooks: Boolean(options.withHooks),
-    });
-    await write('atelier-plugin.json', `${JSON.stringify(manifest, null, 2)}\n`);
-    await write('src/client/styles.css', buildTrustedStylesCss(cssPrefix));
+    await write('atelier-plugin.json', `${JSON.stringify(validatedManifest, null, 2)}\n`);
+    await write('src/client/styles.css', buildTrustedStylesCss(pluginId, cssPrefix));
     await write('src/client/index.tsx', buildTrustedClientTsx({ pluginId, name, cssPrefix }));
     await write(
       'server/index.mjs',
       buildTrustedServerMjs({ name, withHooks: Boolean(options.withHooks) }),
     );
-    await write('README.md', buildReadme({ slug, pluginId, name, description, tier }));
+    await write(
+      'README.md',
+      buildReadme({ slug, pluginId, name, description, tier, isInRepoExamples }),
+    );
 
     let builtBundlePath: string | null = null;
     if (options.buildBundle !== false) {
       const outFile = join(targetDir, 'dist', 'client', 'index.mjs');
       await mkdir(dirname(outFile), { recursive: true });
+      const bannerHint = isInRepoExamples
+        ? `run "npm run build:plugins -- ${slug}" after edits.`
+        : 'rebuild with esbuild after edits (see README.md).';
       await esbuild.build({
         entryPoints: [join(targetDir, 'src', 'client', 'index.tsx')],
         outfile: outFile,
@@ -738,7 +905,7 @@ export async function scaffoldPlugin(
         treeShaking: true,
         legalComments: 'none',
         banner: {
-          js: `// Built by scripts/create-plugin.mts from src/client — run "npm run build:plugins" after edits.`,
+          js: `// Built by scripts/create-plugin.mts from src/client — ${bannerHint}`,
         },
       });
       createdFiles.push('dist/client/index.mjs');
@@ -756,11 +923,13 @@ export async function scaffoldPlugin(
     };
   }
 
-  const manifest = buildSandboxedManifest({ pluginId, slug, name, description });
-  await write('atelier-plugin.json', `${JSON.stringify(manifest, null, 2)}\n`);
+  await write('atelier-plugin.json', `${JSON.stringify(validatedManifest, null, 2)}\n`);
   await write('ui/index.html', buildSandboxedHtml({ name }));
   await write('ui/app.mjs', buildSandboxedAppMjs({ name }));
-  await write('README.md', buildReadme({ slug, pluginId, name, description, tier }));
+  await write(
+    'README.md',
+    buildReadme({ slug, pluginId, name, description, tier, isInRepoExamples }),
+  );
 
   return {
     slug,
@@ -787,12 +956,12 @@ Options:
   --dir <path>             Output directory (default: examples/plugins/<slug>)
   --with-hooks             Include starter Agent Hooks (trusted-host only)
   --no-build               Skip initial esbuild compilation of dist/client/index.mjs
-  --force                  Overwrite target directory if it already exists
+  --force                  Overwrite an existing empty or plugin directory
   -h, --help               Show this help message
 `);
 }
 
-interface ParsedCliArgs {
+export interface ParsedCliArgs {
   slug?: string;
   pluginId?: string;
   name?: string;
@@ -805,7 +974,15 @@ interface ParsedCliArgs {
   help: boolean;
 }
 
-function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
+function requireOptionValue(argv: readonly string[], index: number, flag: string): string {
+  const value = argv[index];
+  if (value === undefined || value.startsWith('-')) {
+    throw new Error(`Option ${flag} requires a value.`);
+  }
+  return value;
+}
+
+export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
   const parsed: ParsedCliArgs = {
     withHooks: false,
     buildBundle: true,
@@ -824,15 +1001,15 @@ function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
     } else if (arg === '--force') {
       parsed.force = true;
     } else if (arg === '--id') {
-      parsed.pluginId = argv[++i];
+      parsed.pluginId = requireOptionValue(argv, ++i, '--id');
     } else if (arg === '--name') {
-      parsed.name = argv[++i];
+      parsed.name = requireOptionValue(argv, ++i, '--name');
     } else if (arg === '--description') {
-      parsed.description = argv[++i];
+      parsed.description = requireOptionValue(argv, ++i, '--description');
     } else if (arg === '--dir') {
-      parsed.targetDir = argv[++i];
+      parsed.targetDir = requireOptionValue(argv, ++i, '--dir');
     } else if (arg === '--tier') {
-      const value = argv[++i];
+      const value = requireOptionValue(argv, ++i, '--tier');
       if (value !== 'trusted-host' && value !== 'sandboxed') {
         throw new Error(`Invalid --tier "${value}". Use "trusted-host" or "sandboxed".`);
       }
@@ -867,18 +1044,26 @@ async function runCli(): Promise<void> {
       if (!slug) {
         throw new Error('Plugin slug cannot be empty.');
       }
-      const defaultName = slugToDisplayName(slug);
-      name = (await rl.question(`Display name [${defaultName}]: `)).trim() || defaultName;
-      const defaultId = `community.${slug}`;
-      pluginId = (await rl.question(`Plugin ID [${defaultId}]: `)).trim() || defaultId;
-      const tierAnswer = (
-        await rl.question('Trust level [trusted-host / sandboxed] (default: trusted-host): ')
-      )
-        .trim()
-        .toLowerCase();
-      tier = tierAnswer === 'sandboxed' ? 'sandboxed' : 'trusted-host';
-      description = (await rl.question('Short description (optional): ')).trim() || undefined;
-      if (tier === 'trusted-host') {
+      if (!name) {
+        const defaultName = slugToDisplayName(slug);
+        name = (await rl.question(`Display name [${defaultName}]: `)).trim() || defaultName;
+      }
+      if (!pluginId) {
+        const defaultId = `community.${slug}`;
+        pluginId = (await rl.question(`Plugin ID [${defaultId}]: `)).trim() || defaultId;
+      }
+      if (!tier) {
+        const tierAnswer = (
+          await rl.question('Trust level [trusted-host / sandboxed] (default: trusted-host): ')
+        )
+          .trim()
+          .toLowerCase();
+        tier = tierAnswer === 'sandboxed' ? 'sandboxed' : 'trusted-host';
+      }
+      if (description === undefined) {
+        description = (await rl.question('Short description (optional): ')).trim() || undefined;
+      }
+      if (tier === 'trusted-host' && !args.withHooks) {
         const hooksAnswer = (await rl.question('Include starter Agent Hooks? [y/N]: '))
           .trim()
           .toLowerCase();
@@ -906,8 +1091,14 @@ async function runCli(): Promise<void> {
   console.log(`Files:\n${result.files.map((f) => `  - ${f}`).join('\n')}`);
   if (result.tier === 'trusted-host') {
     console.log(`\nNext steps:`);
-    console.log(`  npm run build:plugins -- --watch ${result.slug}`);
-    console.log(`  npm run check:plugins`);
+    if (isInsideDirectory(result.targetDir, DEFAULT_PLUGINS_ROOT)) {
+      console.log(`  npm run build:plugins -- --watch ${result.slug}`);
+      console.log(`  npm run check:plugins`);
+    } else {
+      console.log(
+        `  See ${join(result.targetDir, 'README.md')} for standalone esbuild rebuild commands.`,
+      );
+    }
   }
 }
 
