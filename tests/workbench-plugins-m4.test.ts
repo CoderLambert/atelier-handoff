@@ -1,9 +1,10 @@
 /**
  * @file 验证 Phase M4：双引擎 Agent Hooks（共享墙钟总预算、排除规则、allow 永不绕过宿主 ask 审批、fail-open/fail-closed 隔离）与全栈参考插件 code-explorer-ide 端到端集成。
  * @implementation 结合真实 createRunToolHooks、buildInitialPrompt、ExternalPluginWorkerHost 与 examples/plugins/code-explorer-ide 真实子进程验证全链路契约。
- * @updated 2026-12-18T00:46:00+08:00
+ * @updated 2026-12-18T10:45:00+08:00
  */
 import { execFileSync } from 'node:child_process';
+import { AppError } from '#shared/errors.js';
 import assert from 'node:assert/strict';
 import { readFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -351,6 +352,25 @@ test('M4: beforeToolCall enforces shared wall-clock budget, fail-open vs fail-cl
   assert.match(denyRes.hookSpecificOutput?.permissionDecisionReason ?? '', /community\.alpha/u);
   assert.equal(blockedEvents.length, 1);
 
+  // 2b. Agent tool delegation is symmetrically excluded from plugin beforeToolCall hooks
+  invocationOrder.length = 0;
+  await preToolCb(
+    {
+      hook_event_name: 'PreToolUse',
+      session_id: 'sdk-1',
+      tool_name: 'Agent',
+      tool_use_id: 'tu-agent',
+      tool_input: { description: 'subtask' },
+    } as never,
+    undefined,
+    { signal: new AbortController().signal },
+  );
+  assert.deepEqual(
+    invocationOrder,
+    [],
+    'Agent tool must be excluded from plugin beforeToolCall hooks symmetrically with afterToolCall',
+  );
+
   // 3. fail-closed plugin crash denies and cites pluginId
   alphaMode = 'allow';
   betaMode = 'throw';
@@ -621,4 +641,73 @@ test('M4 hardening: fail-closed denies malformed/missing-action payloads, afterT
   assert.equal(postCalls[0]?.ok, true);
   assert.equal(postCalls[1]?.ok, false);
   assert.ok(warnings.some((w) => w.includes('afterToolCall failed for community.strict')));
+});
+
+test('M4 hardening: beforeToolCall classifies PLUGIN_WORKER_TIMEOUT as budgetExhausted and logs warning on fail-open invalid action', async () => {
+  const plugins = [
+    makeTrustedPlugin('community.first', [
+      { hook: 'beforeToolCall', method: 'h.pre', policy: 'fail-open' },
+    ]),
+    makeTrustedPlugin('community.second', [
+      { hook: 'beforeToolCall', method: 'h.pre', policy: 'fail-closed' },
+    ]),
+  ];
+  const lifecycle = makeStubLifecycle(plugins);
+  const warnings: string[] = [];
+  const called: string[] = [];
+  let firstMode: 'invalid-action' | 'worker-timeout' = 'invalid-action';
+
+  const workerHost = {
+    call: async (pluginId: string) => {
+      called.push(pluginId);
+      if (pluginId === 'community.first') {
+        if (firstMode === 'invalid-action') return { action: 'maybe' };
+        throw new AppError('PLUGIN_WORKER_TIMEOUT', 'worker timed out', 504);
+      }
+      return { action: 'allow' };
+    },
+  } as unknown as ExternalPluginWorkerHost;
+
+  const dispatcher = createPluginAgentHooksDispatcher({
+    lifecycle,
+    workerHost,
+    preToolTimeoutMs: 2_000,
+    onWarning: (msg) => warnings.push(msg),
+  });
+  const ctx = {
+    runId: 'r-m4-minor',
+    sessionId: 's-m4-minor',
+    projectId: 'proj-1',
+    mode: 'edit' as const,
+  };
+
+  // 1. fail-open invalid action emits warning and continues to next plugin
+  const invalidRes = await dispatcher.runBeforeToolCall(ctx, {
+    toolName: 'Read',
+    toolInput: { file_path: 'README.md' },
+  });
+  assert.equal(invalidRes.action, 'allow');
+  assert.deepEqual(called, ['community.first', 'community.second']);
+  assert.ok(
+    warnings.some((w) => w.includes('invalid action') && w.includes('community.first')),
+    'Expected fail-open invalid action to emit warning with pluginId',
+  );
+
+  // 2. PLUGIN_WORKER_TIMEOUT marks budgetExhausted so subsequent fail-closed hook denies immediately without calling its worker
+  called.length = 0;
+  firstMode = 'worker-timeout';
+  const timeoutRes = await dispatcher.runBeforeToolCall(ctx, {
+    toolName: 'Bash',
+    toolInput: { command: 'ls' },
+  });
+  assert.equal(timeoutRes.action, 'deny');
+  if (timeoutRes.action === 'deny') {
+    assert.equal(timeoutRes.pluginId, 'community.second');
+    assert.match(timeoutRes.reason, /community\.second/u);
+  }
+  assert.deepEqual(
+    called,
+    ['community.first'],
+    'Subsequent fail-closed hook must short-circuit without invoking worker when PLUGIN_WORKER_TIMEOUT exhausts shared budget',
+  );
 });

@@ -152,6 +152,7 @@ export function activate(sdk) {
           }
           subscription = sub;
         } catch {
+          if (!alive) return;
           try {
             const fallback = await sdk.worker.call('fs.readFile', { path: filePath });
             if (alive) setContent(String(fallback?.content ?? ''));
