@@ -1,7 +1,7 @@
 /**
  * @file 编排外部插件的两阶段预览安装、Tier 2 受信宿主高危确认与提权门禁、版本升级与数据可选清理卸载。
  * @implementation 落盘至 $ATELIER_DATA_DIR/plugins/<id>/<versionKey>/（目录 0o700、文件 0o600），持久化 64-hex packageDigest 与信任审批元数据，更新 installed_plugins 表并广播 plugins.catalog.updated SSE。
- * @updated 2026-12-17T03:55:00-08:00
+ * @updated 2026-12-18T11:15:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
@@ -14,6 +14,7 @@ import type {
   ExternalPluginInstallResponse,
   ExternalPluginPermission,
   ExternalPluginPreviewResponse,
+  ExternalPluginScanLocalResponse,
   ExternalPluginSource,
   ExternalPluginUninstallResponse,
 } from '#shared/plugins/index.js';
@@ -26,6 +27,7 @@ import { downloadGithubPluginFiles, previewGithubPlugin } from './github-install
 import {
   isLocalPluginSource,
   loadLocalPluginPackage,
+  scanLocalPluginDirectory,
   type LocalPluginAuthorization,
 } from './local-loader.js';
 import { writePluginPackageAtomically } from './package-validator.js';
@@ -41,6 +43,7 @@ export interface ExternalPluginInstallerService {
     pluginId: string,
     options?: { clearData?: boolean },
   ): Promise<ExternalPluginUninstallResponse>;
+  scanLocal(rootPath: string): Promise<ExternalPluginScanLocalResponse>;
   authorizeLocalPath(realPath: string): void;
 }
 
@@ -377,11 +380,36 @@ export function createExternalPluginInstallerService(
     };
   }
 
+  async function scanLocal(rootPath: string): Promise<ExternalPluginScanLocalResponse> {
+    const scanned = await scanLocalPluginDirectory(rootPath);
+    const plugins = scanned.plugins.map((item) => {
+      authorizedLocalPaths.add(item.realPath);
+      const existing = repo.getInstalledRecord(item.manifest.id);
+      return {
+        id: item.manifest.id,
+        name: item.manifest.name,
+        description: item.manifest.description,
+        version: item.manifest.version,
+        trustLevel: item.manifest.trustLevel,
+        path: item.realPath,
+        source: `local:${item.realPath}`,
+        permissions: [...item.manifest.permissions],
+        ...(existing ? { installedVersion: existing.manifest.version } : {}),
+      };
+    });
+    return {
+      rootPath: scanned.rootPath,
+      plugins,
+      skippedInvalid: scanned.skippedInvalid,
+    };
+  }
+
   return {
     preview,
     install,
     checkUpdate,
     uninstall,
+    scanLocal,
     authorizeLocalPath(realPath: string) {
       authorizedLocalPaths.add(realPath);
     },

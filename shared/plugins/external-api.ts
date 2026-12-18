@@ -1,7 +1,7 @@
 /**
  * @file 定义外部插件安装、更新、卸载与通用插件存储的前后端共享 HTTP 契约。
  * @implementation 区分请求校验（严格）与响应 DTO 类型，覆盖 GitHub 链接/受控本地目录两阶段预览确认、Tier 2 高危信任确认、提权识别及卸载数据清理选项。
- * @updated 2026-12-17T03:45:00-08:00
+ * @updated 2026-12-18T11:15:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -120,4 +120,46 @@ export interface ExternalPluginUninstallResponse {
   pluginId: string;
   uninstalled: boolean;
   clearedStorageItems: number;
+}
+
+export const externalPluginScanLocalRequestSchema = z.strictObject({
+  path: z.string().trim().min(1).max(2048),
+});
+
+export type ExternalPluginScanLocalRequest = z.infer<typeof externalPluginScanLocalRequestSchema>;
+
+export const scannedLocalPluginSchema = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  version: z.string(),
+  trustLevel: z.enum(pluginTrustLevels).default('sandboxed'),
+  path: z.string(),
+  source: z.string(),
+  permissions: z.array(z.enum(externalPluginPermissions)),
+  installedVersion: z.string().optional(),
+});
+
+export interface ScannedLocalPlugin {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  trustLevel: PluginTrustLevel;
+  path: string;
+  source: string;
+  permissions: ExternalPluginPermission[];
+  installedVersion?: string;
+}
+
+export const externalPluginScanLocalResponseSchema = z.looseObject({
+  rootPath: z.string(),
+  plugins: z.array(scannedLocalPluginSchema),
+  skippedInvalid: z.number().int().nonnegative().default(0),
+});
+
+export interface ExternalPluginScanLocalResponse {
+  rootPath: string;
+  plugins: ScannedLocalPlugin[];
+  skippedInvalid: number;
 }

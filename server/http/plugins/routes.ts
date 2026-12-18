@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台插件偏好设置、通用 PluginStorage、外部插件生命周期以及 Tier 2 运行时桥接与受信资产的 HTTP 路由。
  * @implementation 校验关停状态与 Zod 入参，委托 PluginLifecycleService、PluginStorageService 与 ExternalPluginInstallerService 执行权威门控与持久化，并挂载 runtime-shims 与 trusted-assets 子路由。
- * @updated 2026-12-17T23:24:00+08:00
+ * @updated 2026-12-18T11:15:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -9,6 +9,7 @@ import {
   externalPluginCheckUpdateRequestSchema,
   externalPluginInstallRequestSchema,
   externalPluginPreviewRequestSchema,
+  externalPluginScanLocalRequestSchema,
   pluginSettingsPatchSchema,
   pluginStoragePutRequestSchema,
   pluginWsTicketRequestSchema,
@@ -82,6 +83,10 @@ export function createPluginRoutes(options: {
       if (parts.length === 4 && parts[3] === 'preview' && method === 'POST') {
         const input = externalPluginPreviewRequestSchema.parse(await body(req));
         return json(res, await installer.preview(input.source));
+      }
+      if (parts.length === 4 && parts[3] === 'scan-local' && method === 'POST') {
+        const input = externalPluginScanLocalRequestSchema.parse(await body(req));
+        return json(res, await installer.scanLocal(input.path));
       }
       if (parts.length === 4 && parts[3] === 'install' && method === 'POST') {
         assertNotShuttingDown();

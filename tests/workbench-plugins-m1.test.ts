@@ -1,7 +1,7 @@
 /**
  * @file 覆盖 Tier 2 受信宿主插件架构 Phase M1（契约校验、v31 迁移与回退、总开关熔断、提权门禁与 HostServiceContainer 适配器）的集成与安全回归测试。
  * @implementation 使用真实临时 SQLite、Git 仓库与文件系统，逐项验证 Fail-Closed 红线、防误用路径护栏、AES-256-GCM 凭据隔离脱敏与 Worktree 租约归因。
- * @updated 2026-12-17T04:15:00-08:00
+ * @updated 2026-12-18T11:20:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -991,4 +991,94 @@ test('M1 Security & Lifecycle Hardening: rename/.claude/dataDir symlink, local d
       store.close();
     }
   });
+});
+
+test('Local plugin scanner discovers valid plugins recursively, skips invalid manifests, and authorizes scanned paths without env flag', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-scan-local-'));
+  const dataDir = join(dir, 'data');
+  const workspaceDir = join(dir, 'workspace');
+  await mkdir(dataDir, { recursive: true });
+  await mkdir(workspaceDir, { recursive: true });
+
+  const store = new Store(dataDir);
+  try {
+    const lifecycle = createPluginLifecycleService({
+      repo: store.plugins,
+      transaction: (work) => store.transaction(work),
+      emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
+    });
+    const installer = createExternalPluginInstallerService({
+      dataDir,
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
+      localAuth: { isEnvEnabled: () => false },
+    });
+
+    const pluginA = join(workspaceDir, 'examples', 'plugins', 'alpha');
+    const pluginB = join(workspaceDir, 'examples', 'plugins', 'beta');
+    const brokenDir = join(workspaceDir, 'examples', 'plugins', 'broken');
+    await writeLocalPluginDir(
+      pluginA,
+      {
+        id: 'community.scan-alpha',
+        name: 'Alpha Board',
+        description: 'Sandboxed plugin A',
+        version: '1.0.0',
+        apiVersion: 1,
+        trustLevel: 'sandboxed',
+        permissions: ['storage'],
+        uiEntry: 'ui/index.html',
+      },
+      { 'ui/index.html': '<!doctype html><p>alpha</p>' },
+    );
+    await writeLocalPluginDir(
+      pluginB,
+      {
+        id: 'community.scan-beta',
+        name: 'Beta IDE',
+        description: 'Trusted host plugin B',
+        version: '2.0.0',
+        apiVersion: 1,
+        trustLevel: 'trusted-host',
+        permissions: ['workspace-fs:read'],
+        uiBundle: 'client/index.mjs',
+      },
+      { 'client/index.mjs': 'export function activate() {}' },
+    );
+    await mkdir(brokenDir, { recursive: true });
+    await writeFile(join(brokenDir, 'atelier-plugin.json'), '{ invalid json', 'utf8');
+
+    const scanned = await installer.scanLocal(workspaceDir);
+    assert.equal(scanned.plugins.length, 2);
+    assert.equal(scanned.skippedInvalid, 1);
+    assert.deepEqual(
+      scanned.plugins.map((item) => item.id),
+      ['community.scan-alpha', 'community.scan-beta'],
+    );
+
+    // Scanned path is now authorized for preview + install even though isEnvEnabled() === false
+    const alpha = scanned.plugins[0];
+    assert.ok(alpha);
+    const preview = await installer.preview(alpha.source);
+    assert.equal(preview.manifest.id, 'community.scan-alpha');
+    const installed = await installer.install({
+      source: alpha.source,
+      expectedDigest: preview.packageDigest,
+      grantedPermissions: preview.manifest.permissions,
+      confirmPermissions: true,
+    });
+    assert.equal(installed.installed.id, 'community.scan-alpha');
+
+    // Re-scanning reports installedVersion
+    const rescanned = await installer.scanLocal(workspaceDir);
+    assert.equal(
+      rescanned.plugins.find((item) => item.id === 'community.scan-alpha')?.installedVersion,
+      '1.0.0',
+    );
+  } finally {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -1,7 +1,7 @@
 /**
  * @file 验证前端插件生命周期控制器、单飞互斥锁、三段式左栏派生、启动路由禁用回退与快捷入口过滤。
  * @implementation 覆盖 DisposableStore 幂等释放、availability × lifecycle 正交推导、未安装外部插件路由回退与动作级插件过滤。
- * @updated 2026-12-17T23:30:00+08:00
+ * @updated 2026-12-18T11:30:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -2150,19 +2150,23 @@ test('M4 hardening: examples/plugins/code-explorer-ide/client/index.mjs activate
     isStreamingRun: false,
   });
 
-  // Verify slots, surfaces, and command registered without throwing
+  // Verify slots, surfaces, and commands registered without throwing (v1.1.0 registers open-diff & open-search)
   assert.equal(registry.getSlotItems('sidebar-section').length, 1);
   assert.equal(registry.getSlotItems('status-bar').length, 1);
   const commands = registry.getCommands();
-  assert.equal(commands.length, 1);
-  assert.equal(commands[0]?.id, 'open-diff');
+  assert.equal(commands.length, 2);
+  const openDiffCmd = commands.find((c) => c.id === 'open-diff');
+  const openSearchCmd = commands.find((c) => c.id === 'open-search');
+  assert.ok(openDiffCmd);
+  assert.ok(openSearchCmd);
+  assert.ok(surfaces.getDefinition(plugin.id, 'workspace-search'));
 
   // Verify command opens diff-viewer surface via OpenPluginSurfaceRequest object
-  await commands[0]?.run();
+  await openDiffCmd.run();
   const openTabs = surfaces.getSnapshot().tabs;
   assert.equal(openTabs.length, 1);
   assert.equal(openTabs[0]?.surfaceId, 'diff-viewer');
-  assert.equal(openTabs[0]?.resourceKey, 'git-diff');
+  assert.equal(openTabs[0]?.resourceKey, 'git-inspector');
 
   // Verify CodeViewerSurface reads { resourceKey, params } and renders CodeViewer with filePath
   const codeSurface = surfaces.getDefinition(plugin.id, 'code-viewer');

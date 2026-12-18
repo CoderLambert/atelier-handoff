@@ -1,14 +1,16 @@
 /**
  * @file 提供外部独立插件的安装/升级预览弹窗与卸载确认弹窗组件。
  * @implementation 承接 GitHub URL 或受控 local: 目录的两阶段预览（展示 40 位 Commit SHA、SHA-256 包摘要、Tier 2 高危红色风险确认、提权告警与 local: 开发态热重载快路径）以及保留/清除数据的卸载流程。
- * @updated 2026-12-17T13:30:00+08:00
+ * @updated 2026-12-18T11:15:00+08:00
  */
 import { useEffect, useRef, useState } from 'react';
-import { Download, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react';
+import { Download, FolderSearch, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react';
 import type {
   ExternalPluginPermission,
   ExternalPluginPreviewResponse,
+  ExternalPluginScanLocalResponse,
   InstalledExternalPlugin,
+  ScannedLocalPlugin,
 } from '@shared/plugins';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -27,6 +29,8 @@ import { translateError, useUiTranslation } from '@/i18n';
 import { useCheckExternalPluginUpdate } from '@/use-query/plugins/use-check-external-plugin-update';
 import { useInstallExternalPlugin } from '@/use-query/plugins/use-install-external-plugin';
 import { usePreviewExternalPlugin } from '@/use-query/plugins/use-preview-external-plugin';
+import { useScanLocalPlugins } from '@/use-query/plugins/use-scan-local-plugins';
+import { usePickProjectDirectory } from '@/use-query/projects/use-pick-project-directory';
 import { useUninstallExternalPlugin } from '@/use-query/plugins/use-uninstall-external-plugin';
 
 const PERMISSION_LABEL_KEY = {
@@ -90,11 +94,15 @@ export function ExternalPluginInstallDialog({
   const { t: wb } = useUiTranslation('workbench');
   const [source, setSource] = useState(initialSource);
   const [preview, setPreview] = useState<ExternalPluginPreviewResponse | undefined>(initialPreview);
+  const [scanResult, setScanResult] = useState<ExternalPluginScanLocalResponse | undefined>();
   const [trustedConfirmed, setTrustedConfirmed] = useState(false);
   const [errorText, setErrorText] = useState<string>();
 
   const previewMutation = usePreviewExternalPlugin();
   const installMutation = useInstallExternalPlugin();
+  const scanLocalMutation = useScanLocalPlugins();
+  const pickDirectoryMutation = usePickProjectDirectory();
+  const pickAbortRef = useRef<AbortController | null>(null);
   const previewMutateRef = useRef(previewMutation.mutateAsync);
   previewMutateRef.current = previewMutation.mutateAsync;
   const fallbackErrorRef = useRef(t('error.toggleFailed'));
@@ -104,6 +112,7 @@ export function ExternalPluginInstallDialog({
     if (!open) return;
     setSource(initialSource);
     setPreview(initialPreview);
+    setScanResult(undefined);
     setTrustedConfirmed(false);
     setErrorText(undefined);
 
@@ -130,7 +139,8 @@ export function ExternalPluginInstallDialog({
     };
   }, [open, initialSource, initialPreview, autoPreview]);
 
-  const busy = previewMutation.isPending || installMutation.isPending;
+  const scanning = pickDirectoryMutation.isPending || scanLocalMutation.isPending;
+  const busy = previewMutation.isPending || installMutation.isPending || scanning;
   const isTrustedHost = preview?.trustLevel === 'trusted-host';
   const canDevReload = Boolean(
     preview &&
@@ -146,26 +156,82 @@ export function ExternalPluginInstallDialog({
   function handleDialogOpenChange(next: boolean) {
     if (busy) return;
     if (!next) {
+      pickAbortRef.current?.abort();
+      pickAbortRef.current = null;
       setSource('');
       setPreview(undefined);
+      setScanResult(undefined);
       setTrustedConfirmed(false);
       setErrorText(undefined);
     }
     onOpenChange(next);
   }
 
-  async function handlePreview() {
-    const trimmed = source.trim();
-    if (!trimmed) return;
+  async function inspectSource(targetSource: string) {
     setErrorText(undefined);
     setTrustedConfirmed(false);
     try {
-      const result = await previewMutation.mutateAsync({ source: trimmed });
+      const result = await previewMutation.mutateAsync({ source: targetSource });
       setPreview(result);
     } catch (error) {
       setPreview(undefined);
       setErrorText(formatExternalPluginError(error, t('error.toggleFailed')));
     }
+  }
+
+  async function scanLocalDirectoryPath(dirPath: string) {
+    setErrorText(undefined);
+    setPreview(undefined);
+    setTrustedConfirmed(false);
+    try {
+      const scanned = await scanLocalMutation.mutateAsync({ path: dirPath });
+      setScanResult(scanned);
+      if (scanned.plugins.length === 1) {
+        const only = scanned.plugins[0];
+        if (only) {
+          setSource(only.source);
+          await inspectSource(only.source);
+        }
+      }
+    } catch (error) {
+      setScanResult(undefined);
+      setErrorText(formatExternalPluginError(error, t('error.toggleFailed')));
+    }
+  }
+
+  async function handleBrowseAndScanLocal() {
+    pickAbortRef.current?.abort();
+    const controller = new AbortController();
+    pickAbortRef.current = controller;
+    setErrorText(undefined);
+    try {
+      const picked = await pickDirectoryMutation.mutateAsync(controller.signal);
+      if (!picked.path) return;
+      await scanLocalDirectoryPath(picked.path);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setErrorText(formatExternalPluginError(error, t('error.toggleFailed')));
+    } finally {
+      if (pickAbortRef.current === controller) {
+        pickAbortRef.current = null;
+      }
+    }
+  }
+
+  async function handleSelectScannedPlugin(plugin: ScannedLocalPlugin) {
+    setSource(plugin.source);
+    await inspectSource(plugin.source);
+  }
+
+  async function handlePreview() {
+    const trimmed = source.trim();
+    if (!trimmed) return;
+    if (trimmed.startsWith('/') || /^[a-zA-Z]:[\\/]/u.test(trimmed)) {
+      await scanLocalDirectoryPath(trimmed);
+      return;
+    }
+    setScanResult(undefined);
+    await inspectSource(trimmed);
   }
 
   async function handleConfirmInstall() {
@@ -226,8 +292,84 @@ export function ExternalPluginInstallDialog({
               >
                 {previewMutation.isPending ? t('external.previewing') : t('external.previewButton')}
               </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void handleBrowseAndScanLocal()}
+              >
+                <FolderSearch className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                {scanning ? t('external.scanningLocal') : t('external.scanLocalButton')}
+              </Button>
             </div>
           </div>
+
+          {scanResult ? (
+            <div className="border-border bg-muted/20 space-y-2 rounded-lg border p-3 text-xs">
+              {scanResult.plugins.length === 0 ? (
+                <p className="text-muted-foreground">{t('external.scanEmpty')}</p>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-foreground font-medium">
+                      {t('external.scanFoundHeading', { count: scanResult.plugins.length })}
+                    </span>
+                    <code className="text-muted-foreground max-w-56 truncate font-mono text-[11px]">
+                      {scanResult.rootPath}
+                    </code>
+                  </div>
+                  <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                    {scanResult.plugins.map((item) => {
+                      const selected = source.trim() === item.source;
+                      return (
+                        <div
+                          key={item.path}
+                          className="border-border bg-background flex items-start justify-between gap-2 rounded-md border p-2"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-foreground font-medium">{item.name}</span>
+                              <Badge variant="outline">{item.version}</Badge>
+                              <Badge
+                                variant={
+                                  item.trustLevel === 'trusted-host' ? 'destructive' : 'outline'
+                                }
+                              >
+                                {t(
+                                  item.trustLevel === 'trusted-host'
+                                    ? 'trusted.badgeTrustedHost'
+                                    : 'trusted.badgeSandboxed',
+                                )}
+                              </Badge>
+                              {item.installedVersion ? (
+                                <Badge variant="secondary">
+                                  {t('external.scanInstalledBadge', {
+                                    version: item.installedVersion,
+                                  })}
+                                </Badge>
+                              ) : null}
+                            </div>
+                            <p className="text-muted-foreground line-clamp-2 text-[11px]">
+                              {item.description}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant={selected ? 'secondary' : 'outline'}
+                            disabled={busy}
+                            onClick={() => void handleSelectScannedPlugin(item)}
+                          >
+                            {t('external.scanSelectButton')}
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
 
           {errorText ? (
             <div className="settings-notice settings-notice-error" role="alert">

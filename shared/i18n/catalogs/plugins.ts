@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件系统、内置模块说明、设置管理、外部插件安装与 Tier 2 受信宿主高危确认的双语词条。
  * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认、受信宿主风险提示与槽位异常降级文案。
- * @updated 2026-12-17T23:03:00+08:00
+ * @updated 2026-12-18T11:15:00+08:00
  */
 export const plugins = {
   settingsTitle: ['工作台插件', 'Workbench plugins'],
@@ -140,6 +140,18 @@ export const plugins = {
   ],
   'external.previewButton': ['解析并预览', 'Inspect & preview'],
   'external.previewing': ['正在解析…', 'Inspecting…'],
+  'external.scanLocalButton': ['选择目录扫描', 'Browse & scan'],
+  'external.scanningLocal': ['扫描中…', 'Scanning…'],
+  'external.scanFoundHeading': [
+    '在所选目录中发现 {{count}} 个本地插件',
+    'Found {{count}} local plugin(s) in selected folder',
+  ],
+  'external.scanEmpty': [
+    '未在所选目录及其子目录中发现包含有效 atelier-plugin.json 的本地插件。',
+    'No valid local plugins with atelier-plugin.json were found in the selected folder.',
+  ],
+  'external.scanSelectButton': ['选择并预览', 'Inspect'],
+  'external.scanInstalledBadge': ['已装 v{{version}}', 'Installed v{{version}}'],
   'external.confirmInstall': ['授权并安装', 'Approve & install'],
   'external.confirmUpgrade': ['授权并升级', 'Approve & upgrade'],
   'external.confirmDevReload': ['开发态热重载', 'Dev hot-reload'],

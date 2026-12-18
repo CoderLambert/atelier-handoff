@@ -1,12 +1,16 @@
 /**
  * @file 实现受控本地开发目录外部插件加载器（local:<absPath>）。
  * @implementation 仅在 ATELIER_ENABLE_LOCAL_PLUGINS=1 或运行时显式授权路径集合命中时放行；遍历目录拒绝符号链接、越界路径与超限文件并计算包摘要。
- * @updated 2026-12-17T16:20:00+08:00
+ * @updated 2026-12-18T11:15:00+08:00
  */
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { AppError } from '#shared/errors.js';
-import type { ExternalPluginManifestFile, ExternalPluginSource } from '#shared/plugins/index.js';
+import {
+  externalPluginManifestSchema,
+  type ExternalPluginManifestFile,
+  type ExternalPluginSource,
+} from '#shared/plugins/index.js';
 import {
   assertUniqueCaseInsensitivePaths,
   computePackageDigest,
@@ -193,4 +197,108 @@ export async function loadLocalPluginPackage(
     totalBytes,
     packageDigest,
   };
+}
+
+const LOCAL_SCAN_IGNORED_DIRS = new Set([
+  '.git',
+  'node_modules',
+  'dist',
+  'build',
+  '.next',
+  '.nuxt',
+  '.turbo',
+  '.cache',
+  'coverage',
+  'target',
+  '.venv',
+  '__pycache__',
+  '.idea',
+]);
+
+const LOCAL_SCAN_MAX_DEPTH = 4;
+const LOCAL_SCAN_MAX_DIRS = 500;
+const LOCAL_SCAN_MAX_PLUGINS = 50;
+
+export interface LocalScannedPluginCandidate {
+  readonly manifest: ExternalPluginManifestFile;
+  readonly realPath: string;
+}
+
+export interface LocalPluginScanResult {
+  readonly rootPath: string;
+  readonly plugins: LocalScannedPluginCandidate[];
+  readonly skippedInvalid: number;
+}
+
+export async function scanLocalPluginDirectory(rawPath: string): Promise<LocalPluginScanResult> {
+  const trimmed = rawPath.trim();
+  if (!trimmed || !isAbsolute(trimmed)) {
+    throw new AppError('PLUGIN_SOURCE_INVALID', '扫描目录必须为绝对路径。', 400);
+  }
+
+  let realRoot: string;
+  try {
+    const stat = await lstat(trimmed);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new AppError('LOCAL_PLUGIN_NOT_FOUND', '所选路径不是有效的本地目录。', 404);
+    }
+    realRoot = await realpath(resolve(trimmed));
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError('LOCAL_PLUGIN_NOT_FOUND', '找不到所选本地目录。', 404);
+  }
+
+  const queue: Array<{ dir: string; depth: number }> = [{ dir: realRoot, depth: 0 }];
+  const plugins: LocalScannedPluginCandidate[] = [];
+  let visitedDirs = 0;
+  let skippedInvalid = 0;
+
+  while (
+    queue.length > 0 &&
+    visitedDirs < LOCAL_SCAN_MAX_DIRS &&
+    plugins.length < LOCAL_SCAN_MAX_PLUGINS
+  ) {
+    const current = queue.shift();
+    if (!current) break;
+    visitedDirs += 1;
+
+    let entries;
+    try {
+      entries = await readdir(current.dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+
+    const hasManifest = entries.some(
+      (entry) => entry.name === EXTERNAL_PLUGIN_MANIFEST_FILE && entry.isFile(),
+    );
+    if (hasManifest) {
+      const manifestPath = join(current.dir, EXTERNAL_PLUGIN_MANIFEST_FILE);
+      try {
+        const st = await lstat(manifestPath);
+        if (!st.isSymbolicLink() && st.isFile() && st.size <= EXTERNAL_PLUGIN_LIMITS.maxFileBytes) {
+          const text = await readFile(manifestPath, 'utf8');
+          const parsed = externalPluginManifestSchema.parse(JSON.parse(text));
+          const realPluginDir = await realpath(current.dir);
+          plugins.push({ manifest: parsed, realPath: realPluginDir });
+        } else {
+          skippedInvalid += 1;
+        }
+      } catch {
+        skippedInvalid += 1;
+      }
+      continue;
+    }
+
+    if (current.depth >= LOCAL_SCAN_MAX_DEPTH) continue;
+
+    for (const entry of entries) {
+      if (entry.isSymbolicLink() || !entry.isDirectory()) continue;
+      if (LOCAL_SCAN_IGNORED_DIRS.has(entry.name)) continue;
+      queue.push({ dir: join(current.dir, entry.name), depth: current.depth + 1 });
+    }
+  }
+
+  plugins.sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
+  return { rootPath: realRoot, plugins, skippedInvalid };
 }
