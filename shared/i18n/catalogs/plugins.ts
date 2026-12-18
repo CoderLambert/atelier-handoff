@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件系统、内置模块说明、设置管理、外部插件安装与 Tier 2 受信宿主高危确认的双语词条。
  * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认、受信宿主风险提示与槽位异常降级文案。
- * @updated 2026-12-18T11:15:00+08:00
+ * @updated 2026-12-18T17:58:00+08:00
  */
 export const plugins = {
   settingsTitle: ['工作台插件', 'Workbench plugins'],
@@ -195,6 +195,78 @@ export const plugins = {
   ],
   'external.scanSelectButton': ['选择并预览', 'Inspect'],
   'external.scanInstalledBadge': ['已装 v{{version}}', 'Installed v{{version}}'],
+  'external.scanRefreshButton': ['刷新', 'Refresh'],
+  'external.scanUpdatableBadge': ['可更新', 'Update available'],
+  'external.selectAll': ['全选', 'Select all'],
+  'external.deselectAll': ['取消全选', 'Deselect all'],
+  'external.selectedCount': ['已选 {{selected}} / {{total}}', '{{selected}} / {{total}} selected'],
+  'external.scanPreviewButton': ['预览', 'Preview'],
+  'external.batchPreviewButton': [
+    '批量预览与授权 ({{count}})',
+    'Batch preview & approve ({{count}})',
+  ],
+  'external.batchPreviewHeading': [
+    '批量预览与授权（共 {{count}} 个插件）',
+    'Batch preview & approval ({{count}} plugins)',
+  ],
+  'external.batchPreviewing': [
+    '正在解析所选插件（{{done}}/{{total}}）…',
+    'Inspecting selected plugins ({{done}}/{{total}})…',
+  ],
+  'external.batchBackToList': ['收起批量预览', 'Close batch preview'],
+  'external.batchPermissionsHeading': ['汇总申请权限', 'Aggregated permissions'],
+  'external.batchPermissionsNone': [
+    '所选插件均未申请额外敏感权限。',
+    'None of the selected plugins request extra permissions.',
+  ],
+  'external.batchPermissionCount': ['{{count}} 个插件申请', '{{count}} plugin(s)'],
+  'external.batchTrustedHostSummary': [
+    '本次批量安装包含 {{count}} 个 Tier 2 受信宿主插件（{{names}}），均拥有与宿主等效的本机运行权限。',
+    'This batch includes {{count}} Tier 2 Trusted Host plugin(s) ({{names}}) with full host-equivalent local permissions.',
+  ],
+  'external.batchTrustedHostCheckbox': [
+    '我已核对以上 {{count}} 个受信宿主插件的来源与摘要，理解并接受与宿主等效的本机权限',
+    'I have verified the sources and digests of all {{count}} Trusted Host plugin(s) and accept full host-equivalent permissions',
+  ],
+  'external.batchTrustedDevReloadHint': [
+    '所选 Tier 2 本地插件均权限与信任等级未变更，将执行开发态摘要热重载。',
+    'Selected local Tier 2 plugin(s) have unchanged permissions and trust level; fast dev hot-reload will be used.',
+  ],
+  'external.batchPolicyBlockedHint': [
+    '以下 Tier 2 受信宿主插件受全局策略拦截：{{names}}。请先开启「允许受信宿主扩展」总开关，或取消勾选这些插件。',
+    'Blocked by global Trusted Host policy: {{names}}. Enable “Allow Trusted Host extensions” in Settings or uncheck them.',
+  ],
+  'external.batchEscalationHint': [
+    '以下插件涉及从 Tier 1 提权至 Tier 2：{{names}}，请仔细核对后再确认。',
+    'Trust escalation from Tier 1 to Tier 2 detected for: {{names}}. Review carefully before confirming.',
+  ],
+  'external.batchConfirmInstall': ['确认批量安装 ({{count}})', 'Confirm batch install ({{count}})'],
+  'external.batchInstallingProgress': [
+    '正在按序安装 ({{done}}/{{total}})…',
+    'Installing sequentially ({{done}}/{{total}})…',
+  ],
+  'external.batchDoneSummary': [
+    '批量安装完成：成功 {{succeeded}} 个，失败 {{failed}} 个。',
+    'Batch install finished: {{succeeded}} succeeded, {{failed}} failed.',
+  ],
+  'external.batchDoneAllSucceeded': [
+    '批量安装完成：全部 {{count}} 个插件均已安装成功。',
+    'Batch install finished: all {{count}} plugin(s) installed successfully.',
+  ],
+  'external.batchStatusPreviewing': ['解析中…', 'Inspecting…'],
+  'external.batchStatusReadyInstall': ['待安装', 'Ready to install'],
+  'external.batchStatusReadyUpgrade': [
+    '待升级 v{{current}} → v{{next}}',
+    'Upgrade v{{current}} → v{{next}}',
+  ],
+  'external.batchStatusReadyDevReload': ['开发态热重载', 'Dev hot-reload'],
+  'external.batchStatusPolicyBlocked': ['策略拦截', 'Blocked by policy'],
+  'external.batchStatusPreviewFailed': ['预览失败', 'Preview failed'],
+  'external.batchStatusInstalling': ['安装中…', 'Installing…'],
+  'external.batchStatusInstalled': ['安装成功', 'Installed'],
+  'external.batchStatusUpgraded': ['升级成功', 'Upgraded'],
+  'external.batchStatusFailed': ['安装失败', 'Failed'],
+  'external.batchCloseDone': ['完成', 'Done'],
   'external.confirmInstall': ['授权并安装', 'Approve & install'],
   'external.confirmUpgrade': ['授权并升级', 'Approve & upgrade'],
   'external.confirmDevReload': ['开发态热重载', 'Dev hot-reload'],
@@ -268,8 +340,14 @@ export const plugins = {
     '拖拽把手，或按住 Alt / Shift 拖动标题栏切换停靠位置',
     'Drag handle, or hold Alt / Shift and drag header to dock',
   ],
-  'dock.cyclePosition': ['切换停靠位置（底 / 右 / 左）', 'Cycle dock position (Bottom / Right / Left)'],
-  'dock.dropHint': ['拖至边缘热区松开停靠 · Esc 取消', 'Drop on an edge zone to dock · Esc to cancel'],
+  'dock.cyclePosition': [
+    '切换停靠位置（底 / 右 / 左）',
+    'Cycle dock position (Bottom / Right / Left)',
+  ],
+  'dock.dropHint': [
+    '拖至边缘热区松开停靠 · Esc 取消',
+    'Drop on an edge zone to dock · Esc to cancel',
+  ],
   'dock.dropZone.bottom': ['停靠在底部', 'Dock to bottom'],
   'dock.dropZone.right': ['停靠在右侧', 'Dock to right'],
   'dock.dropZone.left': ['停靠在左侧', 'Dock to left'],
