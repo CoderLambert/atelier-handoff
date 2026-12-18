@@ -4,7 +4,10 @@
  * @updated 2026-12-18T14:08:00+08:00
  */
 import assert from 'node:assert/strict';
-import { fork, type ChildProcess } from 'node:child_process';
+import { execFile, fork, type ChildProcess } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -93,12 +96,29 @@ test('create-plugin scaffolds valid trusted-host Plan B TSX plugin, builds bundl
     assert.equal(initial.ok, true);
     assert.deepEqual(initial.result?.items, []);
 
-    const added = await sendWorkerRpc(worker, 'req-2', 'state.add', {
+    const [added1, added2] = await Promise.all([
+      sendWorkerRpc(worker, 'req-2a', 'state.add', {
+        projectId: 'proj-1',
+        text: 'Ship v1',
+      }),
+      sendWorkerRpc(worker, 'req-2b', 'state.add', {
+        projectId: 'proj-1',
+        text: 'Ship v2',
+      }),
+    ]);
+    assert.equal(added1.ok, true);
+    assert.equal(added2.ok, true);
+    const afterAdds = await sendWorkerRpc(worker, 'req-2c', 'state.get', { projectId: 'proj-1' });
+    const itemsAfterAdds = afterAdds.result?.items as Array<{ id: string; text: string }>;
+    assert.equal(itemsAfterAdds.length, 2);
+    assert.notEqual(itemsAfterAdds[0]?.id, itemsAfterAdds[1]?.id);
+    // Remove second item so downstream assertions stay at 1 item ("Ship v1")
+    const secondItem = itemsAfterAdds.find((item) => item.text === 'Ship v2');
+    assert.ok(secondItem);
+    await sendWorkerRpc(worker, 'req-2d', 'state.remove', {
       projectId: 'proj-1',
-      text: 'Ship v1',
+      id: secondItem.id,
     });
-    assert.equal(added.ok, true);
-    assert.equal((added.result?.items as unknown[]).length, 1);
 
     const status = await sendWorkerRpc(worker, 'req-3', 'tools.status', {
       projectId: 'proj-1',
@@ -372,4 +392,36 @@ test('parseCliArgs rejects missing option values, invalid tiers, and unknown fla
   assert.equal(ok.targetDir, '/tmp/out');
   assert.equal(ok.buildBundle, false);
   assert.equal(ok.force, true);
+});
+
+test('create-plugin in-repo examples/plugins output passes tsc --noEmit and build-plugins --check immediately', async () => {
+  const slug = `tmp-scaffold-check-${Date.now()}`;
+  const targetDir = join(REPO_ROOT, 'examples', 'plugins', slug);
+  try {
+    await scaffoldPlugin({
+      slug,
+      name: 'Temp Check Plugin',
+      tier: 'trusted-host',
+      targetDir,
+      withHooks: true,
+      buildBundle: true,
+    });
+
+    const tscBin = join(REPO_ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
+    await execFileAsync(
+      process.execPath,
+      [tscBin, '--noEmit', '-p', 'examples/plugins/tsconfig.json'],
+      {
+        cwd: REPO_ROOT,
+      },
+    );
+
+    await execFileAsync(
+      process.execPath,
+      ['--import', 'tsx', 'scripts/build-plugins.mts', '--check', slug],
+      { cwd: REPO_ROOT },
+    );
+  } finally {
+    await rm(targetDir, { recursive: true, force: true });
+  }
 });

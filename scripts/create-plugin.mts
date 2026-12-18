@@ -316,9 +316,12 @@ function buildTrustedClientTsx(params: {
   cssPrefix: string;
 }): string {
   const serializedName = JSON.stringify(params.name);
-  return `import { useCallback, useEffect, useState } from 'react';
+  return `import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import { Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import type {
+  AtelierHostBadgeProps,
+  AtelierHostButtonProps,
+  AtelierHostInputProps,
   AtelierHostSDK,
   PluginSlotRenderProps,
   PluginSurfaceRenderProps,
@@ -355,7 +358,9 @@ function mountStyles(pluginId: string): () => void {
 
 export async function activate(sdk: AtelierHostSDK) {
   const disposeStyles = mountStyles(sdk.pluginId);
-  const { Button, Badge, Input } = sdk.ui.components;
+  const Button = sdk.ui.components.Button as ComponentType<AtelierHostButtonProps>;
+  const Badge = sdk.ui.components.Badge as ComponentType<AtelierHostBadgeProps>;
+  const Input = sdk.ui.components.Input as ComponentType<AtelierHostInputProps>;
 
   function SidebarWidget({ projectId }: PluginSlotRenderProps) {
     const [count, setCount] = useState<number>(0);
@@ -603,6 +608,8 @@ function buildTrustedServerMjs(params: { name: string; withHooks: boolean }): st
  * Speaks Atelier Worker IPC: receives { id, method, params } via process.on('message')
  * and replies via process.send({ id, ok, result | error }).
  */
+import { randomUUID } from 'node:crypto';
+
 const PLUGIN_NAME = ${serializedName};
 
 /** @type {Map<string, Array<{ id: string; text: string; createdAt: string }>>} */
@@ -634,7 +641,7 @@ async function handleRpc(method, params) {
       const text = typeof params?.text === 'string' ? params.text.trim() : '';
       if (!text) throw new Error('text is required');
       const next = [
-        { id: \`item-\${Date.now()}\`, text, createdAt: new Date().toISOString() },
+        { id: \`item-\${randomUUID()}\`, text, createdAt: new Date().toISOString() },
         ...loadItems(scope),
       ].slice(0, 100);
       return saveItems(scope, next);
@@ -888,9 +895,9 @@ export async function scaffoldPlugin(
     if (options.buildBundle !== false) {
       const outFile = join(targetDir, 'dist', 'client', 'index.mjs');
       await mkdir(dirname(outFile), { recursive: true });
-      const bannerHint = isInRepoExamples
-        ? `run "npm run build:plugins -- ${slug}" after edits.`
-        : 'rebuild with esbuild after edits (see README.md).';
+      const bannerText = isInRepoExamples
+        ? '// Built by scripts/build-plugins.mts from src/client — do not edit dist/ directly.'
+        : '// Built by scripts/create-plugin.mts from src/client — rebuild with esbuild after edits (see README.md).';
       await esbuild.build({
         entryPoints: [join(targetDir, 'src', 'client', 'index.tsx')],
         outfile: outFile,
@@ -905,7 +912,7 @@ export async function scaffoldPlugin(
         treeShaking: true,
         legalComments: 'none',
         banner: {
-          js: `// Built by scripts/create-plugin.mts from src/client — ${bannerHint}`,
+          js: bannerText,
         },
       });
       createdFiles.push('dist/client/index.mjs');
@@ -1058,7 +1065,15 @@ async function runCli(): Promise<void> {
         )
           .trim()
           .toLowerCase();
-        tier = tierAnswer === 'sandboxed' ? 'sandboxed' : 'trusted-host';
+        if (!tierAnswer || tierAnswer === 'trusted-host') {
+          tier = 'trusted-host';
+        } else if (tierAnswer === 'sandboxed') {
+          tier = 'sandboxed';
+        } else {
+          throw new Error(
+            `Invalid trust level "${tierAnswer}". Use "trusted-host" or "sandboxed".`,
+          );
+        }
       }
       if (description === undefined) {
         description = (await rl.question('Short description (optional): ')).trim() || undefined;
