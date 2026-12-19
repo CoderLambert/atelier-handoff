@@ -1,11 +1,15 @@
+/**
+ * @file 验证 API Studio 核心纯逻辑、客户端状态生命周期与静态契约护栏的单元测试覆盖。
+ * @implementation 覆盖 cURL/OpenAPI/Swagger/Postman/YAML 导入与幂等合并、{{var}} 模板替换与循环防护、Cookie Jar、前置操作、Schema 校验、敏感信息脱敏、SSRF 拦截、官方 Hub 12MB 缓存、侧边栏大集合虚拟滚动、store 生命周期及 RPC/CSS 静态契约护栏。
+ * @updated 2026-12-19T09:11:00-08:00
+ */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createApiStudioStore } from '../examples/plugins/api-studio/src/client/store.js';
-/**
- * @file 验证 API Studio 核心纯逻辑模块的单元测试覆盖。
- * @implementation 覆盖 cURL/OpenAPI/Swagger/Postman/YAML 导入与幂等合并、{{var}} 模板替换与循环防护、JSONPath 提取与断言、OpenAPI 响应契约校验、敏感信息脱敏、SSRF 云元数据拦截、Apifox 同步器与本地 Mock Server 路由编译。
- * @updated 2026-12-19T07:40:00-08:00
- */
+const STORE_MODULE_PATH = '../examples/plugins/api-studio/src/client/store.js';
+async function loadCreateApiStudioStore() {
+  const mod = await import(STORE_MODULE_PATH);
+  return mod.createApiStudioStore;
+}
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -120,6 +124,7 @@ import {
 import {
   REDACTED_VALUE,
   createEmptyEndpoint,
+  type ApiEnvironment,
 } from '../examples/plugins/api-studio/src/shared/types.js';
 import { buildHistoryEntry,
   executeHttpRequest, fetchRemoteSpecSafely } from '../examples/plugins/api-studio/src/worker/http-executor.js';
@@ -4211,6 +4216,7 @@ test('Path Params: extract, sync with OpenAPI docMeta, URL-encode substitution, 
     },
     secrets: {
       getEnvSecret: async () => null,
+      setEnvSecret: async () => {},
       getEndpointAuthSecret: async () => null,
     },
     blockCloudMetadata: false,
@@ -4733,13 +4739,14 @@ test('Sprint 2 Review Hardening: setVar secret downgrade prevention, encodePath 
   // 1. Pre-request setVar cannot downgrade a referenced secret or sensitive var name into non-secret storage
   const vaultSecrets = new Map<string, string>([['env-sec:apiToken', 'sk-super-secret-9999']]);
   const nonSecretWrites: Array<{ key: string; value: string }> = [];
-  const secEnv = {
+  const secEnv: ApiEnvironment = {
     id: 'env-sec',
     name: 'Prod',
     baseUrl: 'https://sec.test',
     variables: [
-      { id: 'v1', key: 'apiToken', value: '', enabled: true, secret: true, hasStoredSecret: true },
+      { id: 'v1', key: 'apiToken', value: '', enabled: true, secret: true },
     ],
+    updatedAt: '2026-12-19T00:00:00.000Z',
   };
   const secretResolver = {
     async getEnvSecret(envId: string, key: string) {
@@ -5108,10 +5115,12 @@ test('Hardening Pass: literal body secret redaction in redactedCurl, history, an
       sizeBytes: 2,
       headers: {},
       body: '{}',
+      truncated: false,
+      contentType: 'application/json',
       resolvedUrl: ep.url,
       redactedCurl: curl,
       assertions: [],
-      extractedVariables: [],
+      extractions: [],
       timestamp: new Date().toISOString(),
     },
     [],
@@ -5158,8 +5167,8 @@ test('Hardening Pass: executeHttpRequest fails closed on DNS error and isolates 
   });
   const dnsFailRes = await executeHttpRequest({
     endpoint: ep,
-    env: null,
-    secrets: { getEnvSecret: async () => null },
+    environment: null,
+    secrets: { getEnvSecret: async () => null, setEnvSecret: async () => {} },
     blockCloudMetadata: true,
     dnsLookup: async () => {
       throw new Error('ENOTFOUND');
@@ -5184,8 +5193,8 @@ test('Hardening Pass: executeHttpRequest fails closed on DNS error and isolates 
   });
   const redirectRes = await executeHttpRequest({
     endpoint: redirectEp,
-    env: null,
-    secrets: { getEnvSecret: async () => null },
+    environment: null,
+    secrets: { getEnvSecret: async () => null, setEnvSecret: async () => {} },
     blockCloudMetadata: true,
     dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
     fetchImpl: async (url, init) => {
@@ -5339,13 +5348,14 @@ test('Hardening Pass: client store multi-case tabId invariants and deleteEndpoin
     capabilities: {},
   };
 
+  const createApiStudioStore = await loadCreateApiStudioStore();
   const { actions, getState } = createApiStudioStore(fakeSdk as never);
   actions.openEndpointTab('col-1', baseEp);
   assert.equal(getState().activeTabId, 'tab-ep-store-1');
 
   await actions.saveActiveAsCase('Happy Path');
   const afterSave = getState();
-  const activeCaseTab = afterSave.tabs.find((t) => t.tabId === afterSave.activeTabId);
+  const activeCaseTab = afterSave.tabs.find((t: { tabId: string }) => t.tabId === afterSave.activeTabId);
   assert.ok(activeCaseTab?.activeCaseId, 'tab should now point to saved case');
   assert.equal(
     activeCaseTab.tabId,
@@ -5355,19 +5365,19 @@ test('Hardening Pass: client store multi-case tabId invariants and deleteEndpoin
 
   // Opening base endpoint must not produce duplicate React keys
   actions.openEndpointTab('col-1', baseEp);
-  const tabIds = getState().tabs.map((t) => t.tabId);
+  const tabIds = getState().tabs.map((t: { tabId: string }) => t.tabId);
   assert.equal(new Set(tabIds).size, tabIds.length, 'all open tabIds must be unique');
 
   // Exiting active case when base tab already exists deduplicates cleanly
   actions.selectTab(activeCaseTab.tabId);
   actions.exitActiveCase();
   assert.equal(getState().activeTabId, 'tab-ep-store-1');
-  assert.equal(getState().tabs.filter((t) => t.tabId === 'tab-ep-store-1').length, 1);
+  assert.equal(getState().tabs.filter((t: { tabId: string }) => t.tabId === 'tab-ep-store-1').length, 1);
 
   // Deleting endpoint prunes open tabs for that endpoint
   await actions.deleteEndpoint('col-1', 'ep-store-1');
   assert.equal(
-    getState().tabs.some((t) => t.endpoint.id === 'ep-store-1'),
+    getState().tabs.some((t: { endpoint: { id: string } }) => t.endpoint.id === 'ep-store-1'),
     false,
     'deleteEndpoint must prune all open tabs for the deleted endpoint',
   );
@@ -5541,6 +5551,7 @@ test('Guardrail Contract: store.ts endpoint auth secrets, case isolation, and co
     capabilities: {},
   };
 
+  const createApiStudioStore = await loadCreateApiStudioStore();
   const { actions, getState } = createApiStudioStore(fakeSdk as never);
   await actions.createNewCollection('Payments');
   const colId = getState().collections[0]!.id;
@@ -5550,7 +5561,7 @@ test('Guardrail Contract: store.ts endpoint auth secrets, case isolation, and co
 
   // Secret write failure must toast and roll back hasStoredSecret: false in persisted storage
   failNextSecretSave = true;
-  actions.updateActiveEndpoint((cur) => ({
+  actions.updateActiveEndpoint((cur: Record<string, unknown>) => ({
     ...cur,
     auth: { type: 'bearer', token: 'tok-fail-secret', hasStoredSecret: false },
   }));
@@ -5621,14 +5632,14 @@ test('P4-01: Official Hub templates catalog, 12 MiB cap, cache LRU/TTL, and 1,00
   const {
     API_HUB_TEMPLATES,
     findHubTemplateById,
-  } = await import('../examples/plugins/api-studio/src/shared/hub-templates.ts');
+  } = await import('../examples/plugins/api-studio/src/shared/hub-templates.js');
   const {
     createOfficialHubSpecCache,
     fetchRemoteSpecSafely,
     MAX_OFFICIAL_HUB_SPEC_BYTES,
-  } = await import('../examples/plugins/api-studio/src/worker/http-executor.ts');
-  const { validateRequestUrlSafety } = await import('../examples/plugins/api-studio/src/shared/ssrf.ts');
-  const { autoImportSpec } = await import('../examples/plugins/api-studio/src/shared/importers.ts');
+  } = await import('../examples/plugins/api-studio/src/worker/http-executor.js');
+  const { validateRequestUrlSafety } = await import('../examples/plugins/api-studio/src/shared/ssrf.js');
+  const { autoImportSpec } = await import('../examples/plugins/api-studio/src/shared/importers.js');
 
   // 1. Catalog contract: verified HTTPS officialSpecUrl on core public APIs
   const withOfficial = API_HUB_TEMPLATES.filter((t) => Boolean(t.officialSpecUrl));
@@ -5778,7 +5789,7 @@ test('P4-01: Official Hub templates catalog, 12 MiB cap, cache LRU/TTL, and 1,00
 });
 
 test('P4-01: store.ts importHubOfficialSpec success and failure isolation', async () => {
-  const { createApiStudioStore } = await import('../examples/plugins/api-studio/src/client/store.ts');
+  const createApiStudioStore = await loadCreateApiStudioStore();
   const existingEp = {
     id: 'ep-existing',
     name: 'Existing Endpoint',
@@ -5886,7 +5897,7 @@ test('P4-01: store.ts importHubOfficialSpec success and failure isolation', asyn
   assert.equal(persistedCount, persistedBeforeFail + 1);
   assert.equal(store.getState().viewMode, 'doc');
   assert.equal(store.getState().tryItDrawerOpen, true);
-  assert.equal(store.getState().tabs.some((t) => t.endpoint.id === 'ep-gh-1'), true);
+  assert.equal(store.getState().tabs.some((t: { endpoint: { id: string } }) => t.endpoint.id === 'ep-gh-1'), true);
 
   // Stale-project guard: if projectId changes while official spec is in flight, snapshot must not overwrite new project
   let resolveSlowFetch: (() => void) | null = null;
@@ -5916,7 +5927,7 @@ test('P4-02: sidebar-virtual O(N) 1,200-endpoint flattening, filtering, collapse
     computeVirtualWindow,
     SIDEBAR_ROW_HEIGHT,
     SIDEBAR_VIRTUALIZE_THRESHOLD,
-  } = await import('../examples/plugins/api-studio/src/shared/sidebar-virtual.ts');
+  } = await import('../examples/plugins/api-studio/src/shared/sidebar-virtual.js');
 
   const folders = Array.from({ length: 40 }, (_, i) => ({
     id: `fld-${i}`,
@@ -5931,9 +5942,9 @@ test('P4-02: sidebar-virtual O(N) 1,200-endpoint flattening, filtering, collapse
     folderId: i < 1180 ? `fld-${i % 40}` : i === 1199 ? 'fld-orphan-missing' : null,
     params: [],
     headers: [],
-    body: { mode: 'none' as const },
+    body: { mode: 'none' as const, content: '' },
     auth: { type: 'none' as const },
-    extractors: [],
+    extractions: [],
     assertions: [],
     docMeta: {
       tags: [`tag-${i % 40}`],
@@ -5947,7 +5958,7 @@ test('P4-02: sidebar-virtual O(N) 1,200-endpoint flattening, filtering, collapse
               name: 'Happy Case',
               params: [],
               headers: [],
-              body: { mode: 'none' as const },
+              body: { mode: 'none' as const, content: '' },
               assertions: [],
               createdAt: '2026-12-19T00:00:00.000Z',
               updatedAt: '2026-12-19T00:00:00.000Z',

@@ -23256,7 +23256,8 @@ var styles_default = `/**
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.api-studio"] .as-tree-row:hover .as-hover-run {
+[data-plugin-id="community.api-studio"] .as-tree-row:hover .as-hover-run,
+[data-plugin-id="community.api-studio"] .as-tree-case-row:hover .as-hover-run {
   opacity: 1;
 }
 
@@ -24741,7 +24742,8 @@ var styles_default = `/**
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-[data-plugin-id="community.api-studio"] .as-tree-row:focus-within .as-hover-run {
+[data-plugin-id="community.api-studio"] .as-tree-row:focus-within .as-hover-run,
+[data-plugin-id="community.api-studio"] .as-tree-case-row:focus-within .as-hover-run {
   opacity: 1;
 }
 
