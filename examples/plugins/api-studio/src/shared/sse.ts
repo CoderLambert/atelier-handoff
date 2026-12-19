@@ -48,6 +48,7 @@ export function createSseParser(maxEventChars = MAX_SSE_EVENT_CHARS): SseParser 
   let eventName = '';
   let dataLines: string[] = [];
   let dataCharCount = 0;
+  let rawDataBytes = 0;
   let dataTruncated = false;
   let lastEventId: string | undefined;
   let currentEventId: string | undefined;
@@ -71,7 +72,7 @@ export function createSseParser(maxEventChars = MAX_SSE_EVENT_CHARS): SseParser 
     }
 
     const joined = dataLines.join('\n');
-    const sizeBytes = new TextEncoder().encode(joined).byteLength;
+    const sizeBytes = rawDataBytes;
     let finalData = joined;
     let truncated = dataTruncated;
     if (finalData.length > maxEventChars) {
@@ -93,6 +94,7 @@ export function createSseParser(maxEventChars = MAX_SSE_EVENT_CHARS): SseParser 
     eventName = '';
     dataLines = [];
     dataCharCount = 0;
+    rawDataBytes = 0;
     dataTruncated = false;
     currentEventId = undefined;
     retryMs = undefined;
@@ -127,6 +129,7 @@ export function createSseParser(maxEventChars = MAX_SSE_EVENT_CHARS): SseParser 
     if (field === 'event') {
       eventName = value;
     } else if (field === 'data') {
+      rawDataBytes += (dataLines.length > 0 ? 1 : 0) + new TextEncoder().encode(value).byteLength;
       if (dataCharCount < maxEventChars) {
         const remaining = maxEventChars - dataCharCount;
         if (value.length > remaining) {

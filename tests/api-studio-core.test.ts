@@ -3139,3 +3139,81 @@ test('SSE client manager enforces SSRF/DNS rebinding/redirect blocks, streams li
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+
+test('Step 9 review regressions: cross-origin redirect strips API key headers, raw Bearer token scrubbing, premature close handling, and pre-truncation sizeBytes', async () => {
+  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+
+  // 1. Pre-truncation sizeBytes on capped SSE event
+  const capParser = createSseParser(10);
+  const fullPayload = '0123456789abcdefghij'; // 20 bytes
+  const capped = capParser.feed(`data: ${fullPayload}\n\n`);
+  assert.equal(capped.length, 1);
+  assert.equal(capped[0]!.truncated, true);
+  assert.equal(capped[0]!.sizeBytes, 20);
+
+  // 2. Cross-origin redirect strips X-API-Key & custom auth API key header + raw Bearer token scrubbing + premature close
+  const httpMod = await import('node:http');
+  let targetHeaders: Record<string, string | string[] | undefined> = {};
+  const targetServer = httpMod.createServer((req, res) => {
+    targetHeaders = { ...req.headers };
+    if (req.url === '/abrupt') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write('data: partial\n\n');
+      setTimeout(() => req.socket.destroy(), 20);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.write('data: echoed standalone_raw_bearer_999\n\n');
+    res.end();
+  });
+  await new Promise<void>((r) => targetServer.listen(0, '127.0.0.1', r));
+  const tAddr = targetServer.address();
+  assert.ok(tAddr && typeof tAddr === 'object');
+
+  const originServer = httpMod.createServer((req, res) => {
+    res.writeHead(302, { Location: `http://127.0.0.1:${tAddr.port}/final` });
+    res.end();
+  });
+  await new Promise<void>((r) => originServer.listen(0, '127.0.0.1', r));
+  const oAddr = originServer.address();
+  assert.ok(oAddr && typeof oAddr === 'object');
+
+  const mgr = createSseClientManager(() => {});
+  try {
+    // Cross-origin redirect (different port = different origin)
+    const st = await mgr.connect({
+      url: `http://127.0.0.1:${oAddr.port}/start`,
+      headers: [
+        { id: 'h1', key: 'Authorization', value: 'Bearer standalone_raw_bearer_999', enabled: true },
+        { id: 'h2', key: 'X-API-Key', value: 'cross_origin_secret_key_456', enabled: true },
+      ],
+      auth: { type: 'apikey', key: 'X-Custom-Auth', value: 'custom_auth_val_789', in: 'header' },
+      environment: null,
+      secrets: noopSecrets,
+    });
+    assert.ok(st.status === 'streaming' || st.status === 'completed');
+    await new Promise<void>((r) => setTimeout(r, 80));
+    assert.equal(targetHeaders['authorization'], undefined);
+    assert.equal(targetHeaders['x-api-key'], undefined);
+    assert.equal(targetHeaders['x-custom-auth'], undefined);
+    const completed = mgr.getState();
+    assert.equal(completed.status, 'completed');
+    assert.ok(!completed.events[0]!.data.includes('standalone_raw_bearer_999'));
+    assert.ok(completed.events[0]!.data.includes('***REDACTED***'));
+
+    // Premature socket destroy transitions to error rather than staying streaming
+    const abrupt = await mgr.connect({
+      url: `http://127.0.0.1:${tAddr.port}/abrupt`,
+      environment: null,
+      secrets: noopSecrets,
+    });
+    assert.equal(abrupt.status, 'streaming');
+    await new Promise<void>((r) => setTimeout(r, 100));
+    assert.equal(mgr.getState().status, 'error');
+  } finally {
+    mgr.dispose();
+    await new Promise<void>((r) => originServer.close(() => r()));
+    await new Promise<void>((r) => targetServer.close(() => r()));
+  }
+});

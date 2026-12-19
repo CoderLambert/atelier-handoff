@@ -379,8 +379,6 @@ export interface SseStreamStatsDelta {
   totalBytes: number;
   eventCount: number;
   droppedEvents: number;
-  aggregatedText: string;
-  aggregatedReasoning: string;
   aggregatedTruncated?: boolean;
 }
 

@@ -1128,6 +1128,7 @@ var MAX_HISTORY_ENTRIES = 50;
 var MAX_RESPONSE_BYTES = 512 * 1024;
 var MAX_WS_MESSAGES = 200;
 var MAX_SSE_EVENTS = 500;
+var MAX_SSE_AGGREGATED_CHARS = 2e5;
 var REDACTED_VALUE = "***REDACTED***";
 var HTTP_METHODS = [
   "GET",
@@ -7472,7 +7473,10 @@ function SseModalContent({
           onChange: (e) => setMethod(e.target.value),
           children: [
             /* @__PURE__ */ jsx2("option", { value: "GET", children: "GET" }),
-            /* @__PURE__ */ jsx2("option", { value: "POST", children: "POST" })
+            /* @__PURE__ */ jsx2("option", { value: "POST", children: "POST" }),
+            /* @__PURE__ */ jsx2("option", { value: "PUT", children: "PUT" }),
+            /* @__PURE__ */ jsx2("option", { value: "PATCH", children: "PATCH" }),
+            /* @__PURE__ */ jsx2("option", { value: "DELETE", children: "DELETE" })
           ]
         }
       ),
@@ -7568,6 +7572,7 @@ function SseModalContent({
                 disabled: isActive,
                 spellCheck: false,
                 placeholder: "Authorization",
+                "aria-label": t("tabHeaders"),
                 className: "h-7 flex-1 font-mono text-xs",
                 onChange: (e) => setHeaders(
                   (prev) => prev.map((row) => row.id === h.id ? { ...row, key: e.target.value } : row)
@@ -7581,6 +7586,7 @@ function SseModalContent({
                 disabled: isActive,
                 spellCheck: false,
                 placeholder: "Bearer {{apiKey}}",
+                "aria-label": t("sseAddHeader"),
                 className: "h-7 flex-1 font-mono text-xs",
                 onChange: (e) => setHeaders(
                   (prev) => prev.map((row) => row.id === h.id ? { ...row, value: e.target.value } : row)
@@ -7622,6 +7628,7 @@ function SseModalContent({
             value: bodyContent,
             disabled: isActive,
             spellCheck: false,
+            "aria-label": t("tabBody"),
             placeholder: t("sseBodyPlaceholder"),
             onChange: (e) => setBodyContent(e.target.value)
           }
@@ -7744,7 +7751,7 @@ function SseModalContent({
         )
       ] })
     ] }),
-    viewTab === "events" && /* @__PURE__ */ jsxs2("div", { className: "as-sse-panel", role: "tabpanel", children: [
+    viewTab === "events" && /* @__PURE__ */ jsxs2("div", { id: "as-sse-panel-events", className: "as-sse-panel", role: "tabpanel", "aria-labelledby": "as-sse-tab-events", children: [
       /* @__PURE__ */ jsxs2("div", { className: "as-sse-filter-bar", children: [
         /* @__PURE__ */ jsx2(Search, { size: 12, "aria-hidden": "true", className: "as-sse-filter-icon" }),
         /* @__PURE__ */ jsx2(
@@ -7815,7 +7822,7 @@ function SseModalContent({
         /* @__PURE__ */ jsx2("div", { ref: listEndRef })
       ] })
     ] }),
-    viewTab === "ai-preview" && /* @__PURE__ */ jsx2("div", { className: "as-sse-panel as-sse-ai-panel", role: "tabpanel", children: !hasAiText ? /* @__PURE__ */ jsx2("div", { className: "as-sse-empty", children: t("sseAiPreviewEmpty") }) : /* @__PURE__ */ jsxs2(Fragment2, { children: [
+    viewTab === "ai-preview" && /* @__PURE__ */ jsx2("div", { id: "as-sse-panel-ai-preview", className: "as-sse-panel as-sse-ai-panel", role: "tabpanel", "aria-labelledby": "as-sse-tab-ai-preview", children: !hasAiText ? /* @__PURE__ */ jsx2("div", { className: "as-sse-empty", children: t("sseAiPreviewEmpty") }) : /* @__PURE__ */ jsxs2(Fragment2, { children: [
       sse.aggregatedReasoning && /* @__PURE__ */ jsxs2("div", { className: "as-sse-reasoning-box", children: [
         /* @__PURE__ */ jsxs2(
           "button",
@@ -7852,7 +7859,7 @@ function SseModalContent({
         sse.aggregatedTruncated ? "\n\n\u2026 [aggregated preview truncated at 200K chars]" : ""
       ] })
     ] }) }),
-    viewTab === "headers" && /* @__PURE__ */ jsx2("div", { className: "as-sse-panel", role: "tabpanel", children: responseHeaderEntries.length === 0 ? /* @__PURE__ */ jsx2("div", { className: "as-sse-empty", children: t("sseEmptyHeaders") }) : /* @__PURE__ */ jsxs2("table", { className: "as-sse-headers-table", children: [
+    viewTab === "headers" && /* @__PURE__ */ jsx2("div", { id: "as-sse-panel-headers", className: "as-sse-panel", role: "tabpanel", "aria-labelledby": "as-sse-tab-headers", children: responseHeaderEntries.length === 0 ? /* @__PURE__ */ jsx2("div", { className: "as-sse-empty", children: t("sseEmptyHeaders") }) : /* @__PURE__ */ jsxs2("table", { className: "as-sse-headers-table", children: [
       /* @__PURE__ */ jsx2("thead", { children: /* @__PURE__ */ jsxs2("tr", { children: [
         /* @__PURE__ */ jsx2("th", { children: "Header" }),
         /* @__PURE__ */ jsx2("th", { children: "Value" })
@@ -14149,8 +14156,8 @@ function createApiStudioStore(sdk) {
                     totalBytes: sseEv.stats.totalBytes,
                     eventCount: sseEv.stats.eventCount,
                     droppedEvents: sseEv.stats.droppedEvents,
-                    aggregatedText: sseEv.stats.aggregatedText,
-                    aggregatedReasoning: sseEv.stats.aggregatedReasoning,
+                    aggregatedText: sseEv.event.llmDelta ? (state.sse.aggregatedText + sseEv.event.llmDelta).slice(0, MAX_SSE_AGGREGATED_CHARS) : state.sse.aggregatedText,
+                    aggregatedReasoning: sseEv.event.llmReasoningDelta ? (state.sse.aggregatedReasoning + sseEv.event.llmReasoningDelta).slice(0, MAX_SSE_AGGREGATED_CHARS) : state.sse.aggregatedReasoning,
                     ...sseEv.stats.aggregatedTruncated ? { aggregatedTruncated: true } : {},
                     events: [...state.sse.events, sseEv.event].slice(-MAX_SSE_EVENTS)
                   }

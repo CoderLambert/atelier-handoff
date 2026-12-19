@@ -14356,6 +14356,7 @@ function createSseParser(maxEventChars = MAX_SSE_EVENT_CHARS) {
   let eventName = "";
   let dataLines = [];
   let dataCharCount = 0;
+  let rawDataBytes = 0;
   let dataTruncated = false;
   let lastEventId;
   let currentEventId;
@@ -14376,7 +14377,7 @@ function createSseParser(maxEventChars = MAX_SSE_EVENT_CHARS) {
       return;
     }
     const joined = dataLines.join("\n");
-    const sizeBytes = new TextEncoder().encode(joined).byteLength;
+    const sizeBytes = rawDataBytes;
     let finalData = joined;
     let truncated = dataTruncated;
     if (finalData.length > maxEventChars) {
@@ -14398,6 +14399,7 @@ function createSseParser(maxEventChars = MAX_SSE_EVENT_CHARS) {
     eventName = "";
     dataLines = [];
     dataCharCount = 0;
+    rawDataBytes = 0;
     dataTruncated = false;
     currentEventId = void 0;
     retryMs = void 0;
@@ -14428,6 +14430,7 @@ function createSseParser(maxEventChars = MAX_SSE_EVENT_CHARS) {
     if (field === "event") {
       eventName = value;
     } else if (field === "data") {
+      rawDataBytes += (dataLines.length > 0 ? 1 : 0) + new TextEncoder().encode(value).byteLength;
       if (dataCharCount < maxEventChars) {
         const remaining = maxEventChars - dataCharCount;
         if (value.length > remaining) {
@@ -14792,19 +14795,33 @@ function createSseClientManager(onEvent) {
         }
       }
       const headersRecord = {};
+      const deleteHeaderCI = (rec, target) => {
+        const lower = target.toLowerCase();
+        for (const k of Object.keys(rec)) {
+          if (k.toLowerCase() === lower) delete rec[k];
+        }
+      };
       for (const h of options.headers ?? []) {
         if (!h.enabled || !h.key.trim()) continue;
         const key = resolveTemplateString(h.key.trim(), { variables: vars });
         const val = resolveTemplateString(h.value, { variables: vars });
+        deleteHeaderCI(headersRecord, key);
         headersRecord[key] = val;
         if (isSensitiveHeaderName(key) && val.trim().length >= 4) {
-          secretValues.push(val.trim());
+          const trimmedVal = val.trim();
+          secretValues.push(trimmedVal);
+          const schemeMatch = /^(?:Bearer|Basic)\s+(.+)$/iu.exec(trimmedVal);
+          if (schemeMatch && schemeMatch[1] && schemeMatch[1].trim().length >= 4) {
+            secretValues.push(schemeMatch[1].trim());
+          }
         }
       }
       const auth = options.auth;
+      let authApiKeyHeaderLower = null;
       if (auth && auth.type === "bearer" && auth.token) {
         const tok = resolveTemplateString(auth.token, { variables: vars });
         if (tok) {
+          deleteHeaderCI(headersRecord, "Authorization");
           headersRecord["Authorization"] = `Bearer ${tok}`;
           secretValues.push(tok);
         }
@@ -14812,6 +14829,7 @@ function createSseClientManager(onEvent) {
         const u = resolveTemplateString(auth.username, { variables: vars });
         const p = resolveTemplateString(auth.password, { variables: vars });
         const encoded = Buffer.from(`${u}:${p}`, "utf8").toString("base64");
+        deleteHeaderCI(headersRecord, "Authorization");
         headersRecord["Authorization"] = `Basic ${encoded}`;
         if (p) secretValues.push(p);
         secretValues.push(encoded);
@@ -14822,7 +14840,9 @@ function createSseClientManager(onEvent) {
         if (auth.in === "query") {
           queryEntries.push([k, v]);
         } else {
+          deleteHeaderCI(headersRecord, k);
           headersRecord[k] = v;
+          authApiKeyHeaderLower = k.toLowerCase();
         }
       }
       if (queryEntries.length > 0) {
@@ -15017,7 +15037,7 @@ function createSseClientManager(onEvent) {
                     statusText: statusMessage,
                     completedAt: (/* @__PURE__ */ new Date()).toISOString(),
                     durationMs: Date.now() - startedMs,
-                    lastError: `Invalid redirect URL: ${redactSecretsInString(locationHeader, activeSecrets)}`
+                    lastError: `Invalid redirect URL: ${redactUrl(locationHeader, activeSecrets)}`
                   };
                   emitState();
                   finish();
@@ -15050,7 +15070,7 @@ function createSseClientManager(onEvent) {
                 if (crossOrigin) {
                   for (const k of Object.keys(nextHeaders)) {
                     const lower = k.toLowerCase();
-                    if (lower === "authorization" || lower === "proxy-authorization" || lower === "cookie") {
+                    if (isSensitiveHeaderName(k) || authApiKeyHeaderLower !== null && lower === authApiKeyHeaderLower) {
                       delete nextHeaders[k];
                     }
                   }
@@ -15062,6 +15082,7 @@ function createSseClientManager(onEvent) {
                     if (k.toLowerCase() === "content-length") delete nextHeaders[k];
                   }
                 }
+                destroyTransport();
                 void verifyTargetHost(nextUrl).then((dnsErr) => {
                   if (mySeq !== connSeq || disposed) {
                     finish();
@@ -15159,11 +15180,10 @@ function createSseClientManager(onEvent) {
               finish();
               const parser = createSseParser(MAX_SSE_EVENT_CHARS);
               const decoder = new TextDecoder("utf-8");
-              let seq = 0;
               const emitParsedEvents = (events) => {
                 for (const parsed of events) {
                   if (mySeq !== connSeq || disposed) return;
-                  seq += 1;
+                  const seq = state.eventCount + 1;
                   const nowMs = Date.now();
                   const elapsedMs = nowMs - startedMs;
                   if (state.ttftMs === void 0) {
@@ -15234,8 +15254,6 @@ function createSseClientManager(onEvent) {
                         totalBytes: state.totalBytes,
                         eventCount: state.eventCount,
                         droppedEvents: state.droppedEvents,
-                        aggregatedText: state.aggregatedText,
-                        aggregatedReasoning: state.aggregatedReasoning,
                         ...state.aggregatedTruncated ? { aggregatedTruncated: true } : {}
                       }
                     });
@@ -15296,6 +15314,20 @@ function createSseClientManager(onEvent) {
                   lastError: redactSecretsInString(err.message || "SSE stream interrupted.", activeSecrets)
                 };
                 emitState();
+              });
+              res.on("close", () => {
+                if (mySeq !== connSeq || disposed) return;
+                if (state.status === "streaming" && !res.complete) {
+                  destroyTransport();
+                  state = {
+                    ...state,
+                    status: "error",
+                    completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+                    durationMs: Date.now() - startedMs,
+                    lastError: "SSE connection closed prematurely before stream ended."
+                  };
+                  emitState();
+                }
               });
             }
           );

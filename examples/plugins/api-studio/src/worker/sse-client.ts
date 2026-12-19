@@ -328,20 +328,35 @@ export function createSseClientManager(
 
       // Apply auth config
       const headersRecord: Record<string, string> = {};
+      const deleteHeaderCI = (rec: Record<string, string>, target: string) => {
+        const lower = target.toLowerCase();
+        for (const k of Object.keys(rec)) {
+          if (k.toLowerCase() === lower) delete rec[k];
+        }
+      };
+
       for (const h of options.headers ?? []) {
         if (!h.enabled || !h.key.trim()) continue;
         const key = resolveTemplateString(h.key.trim(), { variables: vars });
         const val = resolveTemplateString(h.value, { variables: vars });
+        deleteHeaderCI(headersRecord, key);
         headersRecord[key] = val;
         if (isSensitiveHeaderName(key) && val.trim().length >= 4) {
-          secretValues.push(val.trim());
+          const trimmedVal = val.trim();
+          secretValues.push(trimmedVal);
+          const schemeMatch = /^(?:Bearer|Basic)\s+(.+)$/iu.exec(trimmedVal);
+          if (schemeMatch && schemeMatch[1] && schemeMatch[1].trim().length >= 4) {
+            secretValues.push(schemeMatch[1].trim());
+          }
         }
       }
 
       const auth = options.auth;
+      let authApiKeyHeaderLower: string | null = null;
       if (auth && auth.type === 'bearer' && auth.token) {
         const tok = resolveTemplateString(auth.token, { variables: vars });
         if (tok) {
+          deleteHeaderCI(headersRecord, 'Authorization');
           headersRecord['Authorization'] = `Bearer ${tok}`;
           secretValues.push(tok);
         }
@@ -349,6 +364,7 @@ export function createSseClientManager(
         const u = resolveTemplateString(auth.username, { variables: vars });
         const p = resolveTemplateString(auth.password, { variables: vars });
         const encoded = Buffer.from(`${u}:${p}`, 'utf8').toString('base64');
+        deleteHeaderCI(headersRecord, 'Authorization');
         headersRecord['Authorization'] = `Basic ${encoded}`;
         if (p) secretValues.push(p);
         secretValues.push(encoded);
@@ -359,7 +375,9 @@ export function createSseClientManager(
         if (auth.in === 'query') {
           queryEntries.push([k, v]);
         } else {
+          deleteHeaderCI(headersRecord, k);
           headersRecord[k] = v;
+          authApiKeyHeaderLower = k.toLowerCase();
         }
       }
 
@@ -593,7 +611,7 @@ export function createSseClientManager(
                     statusText: statusMessage,
                     completedAt: new Date().toISOString(),
                     durationMs: Date.now() - startedMs,
-                    lastError: `Invalid redirect URL: ${redactSecretsInString(locationHeader, activeSecrets)}`,
+                    lastError: `Invalid redirect URL: ${redactUrl(locationHeader, activeSecrets)}`,
                   };
                   emitState();
                   finish();
@@ -629,9 +647,8 @@ export function createSseClientManager(
                   for (const k of Object.keys(nextHeaders)) {
                     const lower = k.toLowerCase();
                     if (
-                      lower === 'authorization' ||
-                      lower === 'proxy-authorization' ||
-                      lower === 'cookie'
+                      isSensitiveHeaderName(k) ||
+                      (authApiKeyHeaderLower !== null && lower === authApiKeyHeaderLower)
                     ) {
                       delete nextHeaders[k];
                     }
@@ -648,6 +665,7 @@ export function createSseClientManager(
                   }
                 }
 
+                destroyTransport();
                 void verifyTargetHost(nextUrl).then((dnsErr) => {
                   if (mySeq !== connSeq || disposed) {
                     finish();
@@ -754,12 +772,11 @@ export function createSseClientManager(
 
               const parser = createSseParser(MAX_SSE_EVENT_CHARS);
               const decoder = new TextDecoder('utf-8');
-              let seq = 0;
 
               const emitParsedEvents = (events: ReturnType<typeof parser.feed>): void => {
                 for (const parsed of events) {
                   if (mySeq !== connSeq || disposed) return;
-                  seq += 1;
+                  const seq = state.eventCount + 1;
                   const nowMs = Date.now();
                   const elapsedMs = nowMs - startedMs;
                   if (state.ttftMs === undefined) {
@@ -840,8 +857,6 @@ export function createSseClientManager(
                         totalBytes: state.totalBytes,
                         eventCount: state.eventCount,
                         droppedEvents: state.droppedEvents,
-                        aggregatedText: state.aggregatedText,
-                        aggregatedReasoning: state.aggregatedReasoning,
                         ...(state.aggregatedTruncated ? { aggregatedTruncated: true } : {}),
                       },
                     });
@@ -908,6 +923,21 @@ export function createSseClientManager(
                   lastError: redactSecretsInString(err.message || 'SSE stream interrupted.', activeSecrets),
                 };
                 emitState();
+              });
+
+              res.on('close', () => {
+                if (mySeq !== connSeq || disposed) return;
+                if (state.status === 'streaming' && !res.complete) {
+                  destroyTransport();
+                  state = {
+                    ...state,
+                    status: 'error',
+                    completedAt: new Date().toISOString(),
+                    durationMs: Date.now() - startedMs,
+                    lastError: 'SSE connection closed prematurely before stream ended.',
+                  };
+                  emitState();
+                }
               });
             },
           );

@@ -10,6 +10,7 @@ import type {
 } from '@atelier/plugin-sdk';
 import {
   MAX_HISTORY_ENTRIES,
+  MAX_SSE_AGGREGATED_CHARS,
   MAX_SSE_EVENTS,
   MAX_WS_MESSAGES,
   STORAGE_HISTORY_KEY,
@@ -538,8 +539,12 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
                       totalBytes: sseEv.stats.totalBytes,
                       eventCount: sseEv.stats.eventCount,
                       droppedEvents: sseEv.stats.droppedEvents,
-                      aggregatedText: sseEv.stats.aggregatedText,
-                      aggregatedReasoning: sseEv.stats.aggregatedReasoning,
+                      aggregatedText: sseEv.event.llmDelta
+                        ? (state.sse.aggregatedText + sseEv.event.llmDelta).slice(0, MAX_SSE_AGGREGATED_CHARS)
+                        : state.sse.aggregatedText,
+                      aggregatedReasoning: sseEv.event.llmReasoningDelta
+                        ? (state.sse.aggregatedReasoning + sseEv.event.llmReasoningDelta).slice(0, MAX_SSE_AGGREGATED_CHARS)
+                        : state.sse.aggregatedReasoning,
                       ...(sseEv.stats.aggregatedTruncated ? { aggregatedTruncated: true } : {}),
                       events: [...state.sse.events, sseEv.event].slice(-MAX_SSE_EVENTS),
                     },

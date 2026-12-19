@@ -286,6 +286,9 @@ export function SseModalContent({
         >
           <option value="GET">GET</option>
           <option value="POST">POST</option>
+          <option value="PUT">PUT</option>
+          <option value="PATCH">PATCH</option>
+          <option value="DELETE">DELETE</option>
         </select>
 
         <Input
@@ -385,6 +388,7 @@ export function SseModalContent({
                       disabled={isActive}
                       spellCheck={false}
                                   placeholder="Authorization"
+                      aria-label={t('tabHeaders')}
                       className="h-7 flex-1 font-mono text-xs"
                       onChange={(e) =>
                         setHeaders((prev) =>
@@ -397,6 +401,7 @@ export function SseModalContent({
                       disabled={isActive}
                       spellCheck={false}
                                   placeholder="Bearer {{apiKey}}"
+                      aria-label={t('sseAddHeader')}
                       className="h-7 flex-1 font-mono text-xs"
                       onChange={(e) =>
                         setHeaders((prev) =>
@@ -439,7 +444,8 @@ export function SseModalContent({
                   value={bodyContent}
                   disabled={isActive}
                   spellCheck={false}
-                          placeholder={t('sseBodyPlaceholder')}
+                          aria-label={t('tabBody')}
+                  placeholder={t('sseBodyPlaceholder')}
                   onChange={(e) => setBodyContent(e.target.value)}
                 />
               </div>
@@ -569,7 +575,7 @@ export function SseModalContent({
 
       {/* Main Content Area */}
       {viewTab === 'events' && (
-        <div className="as-sse-panel" role="tabpanel">
+        <div id="as-sse-panel-events" className="as-sse-panel" role="tabpanel" aria-labelledby="as-sse-tab-events">
           <div className="as-sse-filter-bar">
             <Search size={12} aria-hidden="true" className="as-sse-filter-icon" />
             <input
@@ -645,7 +651,7 @@ export function SseModalContent({
       )}
 
       {viewTab === 'ai-preview' && (
-        <div className="as-sse-panel as-sse-ai-panel" role="tabpanel">
+        <div id="as-sse-panel-ai-preview" className="as-sse-panel as-sse-ai-panel" role="tabpanel" aria-labelledby="as-sse-tab-ai-preview">
           {!hasAiText ? (
             <div className="as-sse-empty">{t('sseAiPreviewEmpty')}</div>
           ) : (
@@ -696,7 +702,7 @@ export function SseModalContent({
       )}
 
       {viewTab === 'headers' && (
-        <div className="as-sse-panel" role="tabpanel">
+        <div id="as-sse-panel-headers" className="as-sse-panel" role="tabpanel" aria-labelledby="as-sse-tab-headers">
           {responseHeaderEntries.length === 0 ? (
             <div className="as-sse-empty">{t('sseEmptyHeaders')}</div>
           ) : (
