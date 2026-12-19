@@ -178,37 +178,33 @@ export function Sidebar({
 
               return (
                 <div key={col.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <div
-                    className="as-tree-row"
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={!colCollapsed}
-                    onClick={() =>
-                      setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] }))
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] }));
+                  <div className="as-tree-row">
+                    <button
+                      type="button"
+                      className="as-tree-toggle"
+                      aria-expanded={!colCollapsed}
+                      onClick={() =>
+                        setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] }))
                       }
-                    }}
-                  >
-                    <div className="as-tree-main">
-                      {colCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                    >
+                      {colCollapsed ? (
+                        <ChevronRight size={12} aria-hidden="true" />
+                      ) : (
+                        <ChevronDown size={12} aria-hidden="true" />
+                      )}
                       <span className="as-tree-label" style={{ fontWeight: 600 }}>
                         {col.name}
                       </span>
                       <span style={{ fontSize: 10, color: 'var(--ui-muted-foreground)' }}>
                         ({col.endpoints.length})
                       </span>
-                    </div>
+                    </button>
                     <button
                       type="button"
                       className="as-hover-run"
                       title={t('runCollection')}
                       aria-label={`${t('runCollection')} ${col.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
+                      onClick={() => {
                         void actions.runCollectionStream(col.id, null);
                       }}
                     >
@@ -227,42 +223,31 @@ export function Sidebar({
 
                         return (
                           <div key={folder.id}>
-                            <div
-                              className="as-tree-row"
-                              role="button"
-                              tabIndex={0}
-                              aria-expanded={!fldCollapsed}
-                              onClick={() =>
-                                setCollapsedFolders((prev) => ({
-                                  ...prev,
-                                  [folder.id]: !prev[folder.id],
-                                }))
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
+                            <div className="as-tree-row">
+                              <button
+                                type="button"
+                                className="as-tree-toggle"
+                                aria-expanded={!fldCollapsed}
+                                onClick={() =>
                                   setCollapsedFolders((prev) => ({
                                     ...prev,
                                     [folder.id]: !prev[folder.id],
-                                  }));
+                                  }))
                                 }
-                              }}
-                            >
-                              <div className="as-tree-main">
+                              >
                                 {fldCollapsed ? (
                                   <Folder size={12} aria-hidden="true" />
                                 ) : (
                                   <FolderOpen size={12} aria-hidden="true" />
                                 )}
                                 <span className="as-tree-label">{folder.name}</span>
-                              </div>
+                              </button>
                               <button
                                 type="button"
                                 className="as-hover-run"
                                 title={t('runFolder')}
                                 aria-label={`${t('runFolder')} ${folder.name}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
+                                onClick={() => {
                                   void actions.runCollectionStream(col.id, folder.id);
                                 }}
                               >
@@ -273,29 +258,22 @@ export function Sidebar({
                             {!fldCollapsed && (
                               <div style={{ paddingLeft: 12 }}>
                                 {folderEndpoints.map((ep) => (
-                                  <div
+                                  <button
                                     key={ep.id}
-                                    className="as-tree-row"
-                                    role="button"
-                                    tabIndex={0}
+                                    type="button"
+                                    className="as-tree-row as-tree-item-btn"
                                     data-active={ep.id === activeEndpointId}
                                     onClick={() => actions.openEndpointTab(col.id, ep)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        actions.openEndpointTab(col.id, ep);
-                                      }
-                                    }}
                                   >
-                                    <div className="as-tree-main">
+                                    <span className="as-tree-main">
                                       <span className="as-method" data-method={ep.method}>
                                         {ep.method}
                                       </span>
                                       <span className="as-tree-label" title={ep.url}>
                                         {ep.name}
                                       </span>
-                                    </div>
-                                  </div>
+                                    </span>
+                                  </button>
                                 ))}
                               </div>
                             )}
@@ -304,29 +282,22 @@ export function Sidebar({
                       })}
 
                       {rootEndpoints.map((ep) => (
-                        <div
+                        <button
                           key={ep.id}
-                          className="as-tree-row"
-                          role="button"
-                          tabIndex={0}
+                          type="button"
+                          className="as-tree-row as-tree-item-btn"
                           data-active={ep.id === activeEndpointId}
                           onClick={() => actions.openEndpointTab(col.id, ep)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              actions.openEndpointTab(col.id, ep);
-                            }
-                          }}
                         >
-                          <div className="as-tree-main">
+                          <span className="as-tree-main">
                             <span className="as-method" data-method={ep.method}>
                               {ep.method}
                             </span>
                             <span className="as-tree-label" title={ep.url}>
                               {ep.name}
                             </span>
-                          </div>
-                        </div>
+                          </span>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -338,30 +309,49 @@ export function Sidebar({
           <div style={{ padding: '16px 8px', color: 'var(--ui-muted-foreground)', fontSize: 11.5 }}>
             {t('emptyHistory')}
           </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingBottom: 2 }}>
-              <button
-                type="button"
-                className="as-icon-btn"
-                onClick={() => void actions.clearHistory()}
-                title={t('clearHistory')}
-              >
-                <Trash2 size={11} aria-hidden="true" />
-                <span>{t('clearHistory')}</span>
-              </button>
-            </div>
-            {store.history
-              .filter(
-                (h) =>
-                  !keyword ||
-                  h.url.toLowerCase().includes(keyword) ||
-                  (h.endpointName ?? '').toLowerCase().includes(keyword),
-              )
-              .map((item) => (
-                <div
+        ) : (() => {
+          const filteredHistory = store.history.filter(
+            (h) =>
+              !keyword ||
+              h.url.toLowerCase().includes(keyword) ||
+              (h.endpointName ?? '').toLowerCase().includes(keyword),
+          );
+          if (keyword && filteredHistory.length === 0) {
+            return (
+              <div className="as-sidebar-empty">
+                <p className="as-sidebar-empty-text">{t('noMatchingEndpoints')}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => {
+                    setSearch('');
+                    searchInputRef.current?.focus();
+                  }}
+                >
+                  <span>{t('clearSearch')}</span>
+                </Button>
+              </div>
+            );
+          }
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', paddingBottom: 2 }}>
+                <button
+                  type="button"
+                  className="as-icon-btn"
+                  onClick={() => void actions.clearHistory()}
+                  title={t('clearHistory')}
+                >
+                  <Trash2 size={11} aria-hidden="true" />
+                  <span>{t('clearHistory')}</span>
+                </button>
+              </div>
+              {filteredHistory.map((item) => (
+                <button
                   key={item.id}
-                  className="as-tree-row"
+                  type="button"
+                  className="as-tree-row as-tree-item-btn"
                   onClick={() =>
                     actions.openScratchTab({
                       name: item.endpointName || `${item.method} ${item.url}`,
@@ -373,28 +363,30 @@ export function Sidebar({
                     })
                   }
                 >
-                  <div className="as-tree-main">
+                  <span className="as-tree-main">
                     <span className="as-method" data-method={item.method}>
                       {item.method}
                     </span>
                     <span className="as-tree-label" title={item.url}>
                       {item.endpointName || item.url}
                     </span>
-                  </div>
+                  </span>
                   <span
                     style={{
                       fontSize: 10,
                       fontFamily: 'var(--font-mono, monospace)',
+                      fontVariantNumeric: 'tabular-nums',
                       color: item.ok ? 'var(--ui-success, #15803d)' : 'var(--ui-destructive, #b91c1c)',
                       flexShrink: 0,
                     }}
                   >
                     {item.status ?? 'ERR'}
                   </span>
-                </div>
+                </button>
               ))}
-          </div>
-        )}
+            </div>
+          );
+        })()}
       </div>
 
       <div className="as-sidebar-footer">

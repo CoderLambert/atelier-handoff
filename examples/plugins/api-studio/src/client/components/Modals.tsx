@@ -3,7 +3,7 @@
  * @implementation 敏感变量与 Apifox Token 仅通过 Worker RPC 写入宿主 AES-256-GCM credentials 加密库；Mock 长驻模式与 Bruno/Apifox CLI 桥接复用 sdk.workbench.terminal.runInTab，失败支持一键 Ask AI 注入聊天框。
  * @updated 2026-12-18T12:44:00-08:00
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   CloudDownload,
@@ -57,16 +57,30 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
   const [syncBusy, setSyncBusy] = useState(false);
 
 
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     if (!store.activeModal) return;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    modalRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         actions.setActiveModal(null);
       }
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+    };
   }, [store.activeModal, actions]);
 
   useEffect(() => {
@@ -90,6 +104,8 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
   const renderModalShell = (title: string, children: React.ReactNode) => (
     <div className="as-modal-backdrop" onClick={close}>
       <div
+        ref={modalRef}
+        tabIndex={-1}
         className="as-modal"
         role="dialog"
         aria-modal="true"

@@ -139,12 +139,13 @@ export function RequestEditor({
           <button
             type="button"
             className="as-icon-btn"
-            aria-label="Remove row"
+            aria-label={t('tryItRemoveRow')}
+            title={t('tryItRemoveRow')}
             onClick={() =>
               updateRows(field, (list) => list.filter((r) => r.id !== row.id))
             }
           >
-            <Trash2 size={11} />
+            <Trash2 size={11} aria-hidden="true" />
           </button>
         </div>
       ))}
