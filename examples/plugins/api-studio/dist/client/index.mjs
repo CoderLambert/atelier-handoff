@@ -1080,6 +1080,27 @@ function redactUrl(rawUrl, secretValues = []) {
       parsed.password = REDACTED_VALUE;
       mutated = true;
     }
+    if (parsed.hash && parsed.hash.length > 1) {
+      const rawHash = parsed.hash.slice(1);
+      const safeHash = rawHash.split("&").map((part) => {
+        const eq = part.indexOf("=");
+        if (eq <= 0) return part;
+        const k = part.slice(0, eq);
+        let decodedKey = k;
+        try {
+          decodedKey = decodeURIComponent(k);
+        } catch {
+        }
+        if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
+          return `${k}=${REDACTED_VALUE}`;
+        }
+        return part;
+      }).join("&");
+      if (safeHash !== rawHash) {
+        parsed.hash = `#${safeHash}`;
+        mutated = true;
+      }
+    }
     if (mutated) {
       result = parsed.toString();
     }
@@ -1331,21 +1352,34 @@ function mapParamTsType(typeStr) {
   }
   return "string";
 }
+function isTemplatePlaceholder(value) {
+  return /^\s*\{\{[^{}]+\}\}\s*$/u.test(value);
+}
+function pushSecretIfLiteral(secrets, value) {
+  if (!value) return;
+  const trimmed = value.trim();
+  if (!trimmed || isTemplatePlaceholder(trimmed)) return;
+  secrets.push(trimmed);
+  const stripped = trimmed.replace(/^(?:Bearer|Basic)\s+/iu, "").trim();
+  if (stripped && stripped !== trimmed && !isTemplatePlaceholder(stripped)) {
+    secrets.push(stripped);
+  }
+}
 function collectEndpointSecrets(ep) {
   const secrets = [];
-  if (ep.auth.type === "bearer" && ep.auth.token) secrets.push(ep.auth.token);
-  if (ep.auth.type === "basic" && ep.auth.password) secrets.push(ep.auth.password);
-  if (ep.auth.type === "apikey" && ep.auth.value) secrets.push(ep.auth.value);
+  if (ep.auth.type === "bearer") pushSecretIfLiteral(secrets, ep.auth.token);
+  if (ep.auth.type === "basic") pushSecretIfLiteral(secrets, ep.auth.password);
+  if (ep.auth.type === "apikey") pushSecretIfLiteral(secrets, ep.auth.value);
   for (const row of ep.headers) {
-    if (isSensitiveHeaderName(row.key) && row.value) secrets.push(row.value);
+    if (isSensitiveHeaderName(row.key)) pushSecretIfLiteral(secrets, row.value);
   }
   for (const row of ep.params) {
-    if (isSensitiveQueryKey(row.key) && row.value) secrets.push(row.value);
+    if (isSensitiveQueryKey(row.key)) pushSecretIfLiteral(secrets, row.value);
   }
   if (Array.isArray(ep.body?.formRows)) {
     for (const row of ep.body.formRows) {
-      if ((isSensitiveQueryKey(row.key) || isSensitiveHeaderName(row.key)) && row.value) {
-        secrets.push(row.value);
+      if (isSensitiveQueryKey(row.key) || isSensitiveHeaderName(row.key)) {
+        pushSecretIfLiteral(secrets, row.value);
       }
     }
   }
@@ -1384,12 +1418,13 @@ function redactEndpointUrl(ep) {
   return `${clean}${hashPart}`;
 }
 function redactJsonValue(value, depth = 0) {
-  if (depth > 8 || value === null || typeof value !== "object") return value;
+  if (value === null || typeof value !== "object") return value;
+  if (depth > 8) return "[Truncated]";
   if (Array.isArray(value)) return value.map((item) => redactJsonValue(item, depth + 1));
   const out = {};
   for (const [k, v] of Object.entries(value)) {
     if (isSensitiveHeaderName(k) || isSensitiveQueryKey(k)) {
-      out[k] = REDACTED_VALUE;
+      out[k] = typeof v === "string" && isTemplatePlaceholder(v) ? v : REDACTED_VALUE;
     } else {
       out[k] = redactJsonValue(v, depth + 1);
     }
@@ -1426,7 +1461,7 @@ function getEffectiveParams(ep) {
       required: Boolean(row.required),
       type: "string",
       description: row.description,
-      example: isSensitiveQueryKey(row.key) ? /^\s*\{\{[^{}]+\}\}\s*$/u.test(row.value) ? row.value : void 0 : row.value || void 0
+      example: isSensitiveQueryKey(row.key) ? isTemplatePlaceholder(row.value) ? row.value : void 0 : row.value || void 0
     });
   }
   for (const row of ep.headers) {
@@ -1437,7 +1472,7 @@ function getEffectiveParams(ep) {
       required: Boolean(row.required),
       type: "string",
       description: row.description,
-      example: isSensitiveHeaderName(row.key) ? /^\s*\{\{[^{}]+\}\}\s*$/u.test(row.value) ? row.value : "***REDACTED***" : row.value || void 0
+      example: isSensitiveHeaderName(row.key) ? isTemplatePlaceholder(row.value) ? row.value : "***REDACTED***" : row.value || void 0
     });
   }
   return out;
@@ -1690,7 +1725,7 @@ function redactEndpointBodyConfig(ep) {
   const safeContent = (ep.body.content ?? "").trim() ? redactBodyContent(ep.body.content, ep) : ep.body.content;
   const safeFormRows = Array.isArray(ep.body.formRows) ? ep.body.formRows.map((row) => ({
     ...row,
-    value: isSensitiveQueryKey(row.key) || isSensitiveHeaderName(row.key) ? REDACTED_VALUE : redactSecretsInString(row.value, secrets)
+    value: isSensitiveQueryKey(row.key) || isSensitiveHeaderName(row.key) ? isTemplatePlaceholder(row.value) ? row.value : REDACTED_VALUE : redactSecretsInString(row.value, secrets)
   })) : ep.body.formRows;
   return {
     ...ep.body,
@@ -2082,9 +2117,6 @@ function replaceEndpointServerUrl(currentUrl, knownServers, nextServerUrl) {
     return trimmed.startsWith("/") ? `${nextBase}${trimmed}` : `${nextBase}/${trimmed}`;
   }
 }
-function isTemplatePlaceholder(val) {
-  return /^\s*\{\{[^{}]+\}\}\s*$/u.test(val);
-}
 function stripBaseUrlToOpenApiPath(ep, baseServerUrl) {
   const cleanUrl = redactEndpointUrl(ep);
   const withoutFrag = cleanUrl.split("#")[0] ?? cleanUrl;
@@ -2135,8 +2167,8 @@ function exportCollectionAsOpenApiJson(collection) {
     const secrets = collectEndpointSecrets(ep);
     const params = getEffectiveParams(ep).map((p) => {
       const isSecret = p.in === "header" && isSensitiveHeaderName(p.name) || p.in === "query" && isSensitiveQueryKey(p.name) || p.in === "cookie";
-      const safeDefault = p.defaultValue !== void 0 ? isSecret ? /^\s*\{\{[^{}]+\}\}\s*$/u.test(String(p.defaultValue)) ? String(p.defaultValue) : REDACTED_VALUE : redactSecretsInString(String(p.defaultValue), secrets) : void 0;
-      const safeExample = p.example !== void 0 ? isSecret ? /^\s*\{\{[^{}]+\}\}\s*$/u.test(String(p.example)) ? String(p.example) : REDACTED_VALUE : redactSecretsInString(String(p.example), secrets) : void 0;
+      const safeDefault = p.defaultValue !== void 0 ? isSecret ? isTemplatePlaceholder(String(p.defaultValue)) ? String(p.defaultValue) : REDACTED_VALUE : redactSecretsInString(String(p.defaultValue), secrets) : void 0;
+      const safeExample = p.example !== void 0 ? isSecret ? isTemplatePlaceholder(String(p.example)) ? String(p.example) : REDACTED_VALUE : redactSecretsInString(String(p.example), secrets) : void 0;
       return {
         name: p.name,
         in: p.in,
@@ -2228,6 +2260,28 @@ function exportCollectionAsOpenApiJson(collection) {
           }
         }
       };
+    } else if (ep.body.mode === "form-urlencoded" && (ep.body.formRows?.length ?? 0) > 0) {
+      const safeBodyCfg = redactEndpointBodyConfig(ep);
+      const props = {};
+      for (const row of safeBodyCfg.formRows ?? []) {
+        if (!row.enabled || !row.key.trim()) continue;
+        props[row.key.trim()] = {
+          type: "string",
+          ...row.value ? { example: row.value } : {}
+        };
+      }
+      if (Object.keys(props).length > 0) {
+        requestBody = {
+          content: {
+            "application/x-www-form-urlencoded": {
+              schema: {
+                type: "object",
+                properties: props
+              }
+            }
+          }
+        };
+      }
     }
     const operation = {
       summary: ep.name,
@@ -2245,12 +2299,14 @@ function exportCollectionAsOpenApiJson(collection) {
     }
     paths[pathStr][methodKey] = operation;
   }
+  const allCollectionSecrets = collection.endpoints.flatMap(collectEndpointSecrets);
+  const safeColDesc = collection.description ? redactSecretsInString(collection.description, allCollectionSecrets) : void 0;
   const doc = {
     openapi: "3.0.3",
     info: {
       title: collection.name || "API Collection",
       version: collection.version || "1.0.0",
-      ...collection.description ? { description: collection.description } : {}
+      ...safeColDesc ? { description: safeColDesc } : {}
     },
     ...servers.length > 0 ? { servers } : {},
     ...Object.keys(securitySchemes).length > 0 ? { components: { securitySchemes } } : {},
@@ -2304,7 +2360,7 @@ function buildRedactedPostmanItem(ep) {
       raw: safeBodyCfg.content,
       options: { raw: { language: "json" } }
     };
-  } else if (safeBodyCfg.mode === "text" && safeBodyCfg.content.trim()) {
+  } else if ((safeBodyCfg.mode === "text" || safeBodyCfg.mode === "raw") && safeBodyCfg.content.trim()) {
     body = { mode: "raw", raw: safeBodyCfg.content };
   } else if (safeBodyCfg.mode === "form-urlencoded" && (safeBodyCfg.formRows?.length ?? 0) > 0) {
     body = {
@@ -2344,10 +2400,12 @@ function exportCollectionAsPostmanJson(collection) {
     });
   }
   const rootItems = collection.endpoints.filter((ep) => !usedEndpointIds.has(ep.id)).map((ep) => buildRedactedPostmanItem(ep));
+  const allCollectionSecrets = collection.endpoints.flatMap(collectEndpointSecrets);
+  const safeColDesc = collection.description ? redactSecretsInString(collection.description, allCollectionSecrets) : void 0;
   const doc = {
     info: {
       name: collection.name || "API Collection",
-      ...collection.description ? { description: collection.description } : {},
+      ...safeColDesc ? { description: safeColDesc } : {},
       schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     item: [...folderItems, ...rootItems]
@@ -4312,14 +4370,19 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       setHubCategory("all");
       setHubImportingId(null);
     } else if (store.activeModal === "import-spec" || store.activeModal === "import-curl") {
+      setImportText("");
       setImportUrl("");
       setImportUrlBusy(false);
       setImportBusy(false);
     } else if (store.activeModal === "export-collection") {
+      if (exportCopyTimerRef.current) {
+        clearTimeout(exportCopyTimerRef.current);
+        exportCopyTimerRef.current = null;
+      }
       setExportFormat("openapi");
       setExportCopied(false);
     }
-  }, [store.activeModal, store.projectId]);
+  }, [store.activeModal, store.projectId, store.exportCollectionId]);
   useEffect2(() => {
     return () => {
       if (exportCopyTimerRef.current) {
@@ -4913,7 +4976,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      setTimeout(() => URL.revokeObjectURL(url), 1e3);
     };
     return renderModalShell(
       t("exportModalTitle"),
@@ -4935,9 +4998,11 @@ function StudioModals({ store, actions, sdk, ui, t }) {
             return /* @__PURE__ */ jsx2(
               "button",
               {
+                id: `as-export-tab-${fmt.id}`,
                 type: "button",
                 role: "tab",
                 "aria-selected": selected,
+                "aria-controls": "as-export-tabpanel",
                 tabIndex: selected ? 0 : -1,
                 className: "as-export-fmt-btn",
                 "data-active": selected,
@@ -4959,8 +5024,9 @@ function StudioModals({ store, actions, sdk, ui, t }) {
         /* @__PURE__ */ jsx2(
           "div",
           {
+            id: "as-export-tabpanel",
             role: "tabpanel",
-            "aria-label": exportFormat === "openapi" ? t("exportFormatOpenApi") : t("exportFormatPostman"),
+            "aria-labelledby": `as-export-tab-${exportFormat}`,
             children: /* @__PURE__ */ jsx2("pre", { className: "as-export-preview", children: /* @__PURE__ */ jsx2("code", { children: exportedCollectionJson }) })
           }
         ),

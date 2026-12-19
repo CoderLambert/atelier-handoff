@@ -8642,6 +8642,27 @@ function redactUrl(rawUrl, secretValues = []) {
       parsed.password = REDACTED_VALUE;
       mutated = true;
     }
+    if (parsed.hash && parsed.hash.length > 1) {
+      const rawHash = parsed.hash.slice(1);
+      const safeHash = rawHash.split("&").map((part) => {
+        const eq = part.indexOf("=");
+        if (eq <= 0) return part;
+        const k = part.slice(0, eq);
+        let decodedKey = k;
+        try {
+          decodedKey = decodeURIComponent(k);
+        } catch {
+        }
+        if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
+          return `${k}=${REDACTED_VALUE}`;
+        }
+        return part;
+      }).join("&");
+      if (safeHash !== rawHash) {
+        parsed.hash = `#${safeHash}`;
+        mutated = true;
+      }
+    }
     if (mutated) {
       result = parsed.toString();
     }
@@ -9361,7 +9382,7 @@ function resolveTemplateString(input, ctx, maxDepth = MAX_TEMPLATE_DEPTH) {
 // examples/plugins/api-studio/src/worker/http-executor.ts
 var MAX_SSRF_REDIRECTS = 5;
 var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
-async function checkResolvedDnsSafety(parsed, dnsLookup) {
+async function checkResolvedDnsSafety(parsed, dnsLookup, failClosedOnDnsError = false) {
   if (!dnsLookup) return { allowed: true };
   const hostname = parsed.hostname.trim().toLowerCase();
   if (!hostname || hostname === "localhost" || isIpLiteralHost(hostname)) {
@@ -9378,6 +9399,12 @@ async function checkResolvedDnsSafety(parsed, dnsLookup) {
       }
     }
   } catch {
+    if (failClosedOnDnsError) {
+      return {
+        allowed: false,
+        reason: `Blocked SSRF check: DNS resolution failed for "${parsed.hostname}".`
+      };
+    }
   }
   return { allowed: true };
 }
@@ -9805,7 +9832,7 @@ function buildRedactedResponseForMcp(response, secretValues) {
   return redactExecutionResponse(response, secretValues);
 }
 var MAX_REMOTE_SPEC_BYTES = 2 * 1024 * 1024;
-var DEFAULT_SPEC_FETCH_TIMEOUT_MS = 15e3;
+var DEFAULT_SPEC_FETCH_TIMEOUT_MS = MAX_RPC_HTTP_TIMEOUT_MS;
 async function fetchRemoteSpecSafely(options) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const dnsLookup = options.dnsLookup ?? dnsLookupDefault;
@@ -9815,10 +9842,11 @@ async function fetchRemoteSpecSafely(options) {
   let currentUrl = options.url.trim();
   const initialSafety = validateRequestUrlSafety(currentUrl, { blockCloudMetadata });
   if (!initialSafety.allowed || !initialSafety.parsed) {
-    throw new Error(initialSafety.reason ?? "Invalid remote spec URL.");
+    const safeReason = initialSafety.reason ? initialSafety.reason.startsWith("Invalid URL format:") ? `Invalid URL format: ${redactUrl(currentUrl)}` : initialSafety.reason : "Invalid remote spec URL.";
+    throw new Error(safeReason);
   }
   if (blockCloudMetadata) {
-    const dnsCheck = await checkResolvedDnsSafety(initialSafety.parsed, dnsLookup);
+    const dnsCheck = await checkResolvedDnsSafety(initialSafety.parsed, dnsLookup, true);
     if (!dnsCheck.allowed) {
       throw new Error(dnsCheck.reason ?? "Blocked SSRF DNS target.");
     }
@@ -9846,13 +9874,15 @@ async function fetchRemoteSpecSafely(options) {
       if (hop >= MAX_SSRF_REDIRECTS) {
         throw new Error(`Too many redirects (>${MAX_SSRF_REDIRECTS}) while fetching remote spec.`);
       }
+      await response.body?.cancel().catch(() => void 0);
       const nextUrl = new URL(location, currentUrl).toString();
       const hopSafety = validateRequestUrlSafety(nextUrl, { blockCloudMetadata });
       if (!hopSafety.allowed || !hopSafety.parsed) {
-        throw new Error(hopSafety.reason ?? "Blocked SSRF redirect target.");
+        const safeHopReason = hopSafety.reason ? hopSafety.reason.startsWith("Invalid URL format:") ? `Invalid redirect URL format: ${redactUrl(nextUrl)}` : hopSafety.reason : "Blocked SSRF redirect target.";
+        throw new Error(safeHopReason);
       }
       if (blockCloudMetadata) {
-        const hopDns = await checkResolvedDnsSafety(hopSafety.parsed, dnsLookup);
+        const hopDns = await checkResolvedDnsSafety(hopSafety.parsed, dnsLookup, true);
         if (!hopDns.allowed) {
           throw new Error(hopDns.reason ?? "Blocked SSRF redirect DNS target.");
         }
@@ -9877,7 +9907,7 @@ async function fetchRemoteSpecSafely(options) {
     }
     return {
       text: body.text,
-      finalUrl: currentUrl,
+      finalUrl: redactUrl(currentUrl),
       contentType: response.headers.get("content-type") ?? "",
       sizeBytes: body.sizeBytes
     };

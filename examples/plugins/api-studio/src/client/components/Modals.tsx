@@ -135,14 +135,19 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       setHubCategory('all');
       setHubImportingId(null);
     } else if (store.activeModal === 'import-spec' || store.activeModal === 'import-curl') {
+      setImportText('');
       setImportUrl('');
       setImportUrlBusy(false);
       setImportBusy(false);
     } else if (store.activeModal === 'export-collection') {
+      if (exportCopyTimerRef.current) {
+        clearTimeout(exportCopyTimerRef.current);
+        exportCopyTimerRef.current = null;
+      }
       setExportFormat('openapi');
       setExportCopied(false);
     }
-  }, [store.activeModal, store.projectId]);
+  }, [store.activeModal, store.projectId, store.exportCollectionId]);
 
   useEffect(() => {
     return () => {
@@ -784,7 +789,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
     return renderModalShell(
@@ -811,9 +816,11 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                 return (
                   <button
                     key={fmt.id}
+                    id={`as-export-tab-${fmt.id}`}
                     type="button"
                     role="tab"
                     aria-selected={selected}
+                    aria-controls="as-export-tabpanel"
                     tabIndex={selected ? 0 : -1}
                     className="as-export-fmt-btn"
                     data-active={selected}
@@ -836,8 +843,9 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
           </div>
 
           <div
+            id="as-export-tabpanel"
             role="tabpanel"
-            aria-label={exportFormat === 'openapi' ? t('exportFormatOpenApi') : t('exportFormatPostman')}
+            aria-labelledby={`as-export-tab-${exportFormat}`}
           >
             <pre className="as-export-preview">
               <code>{exportedCollectionJson}</code>

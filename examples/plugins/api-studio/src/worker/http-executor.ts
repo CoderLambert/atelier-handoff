@@ -69,6 +69,7 @@ export interface ExecuteHttpRequestResult {
 async function checkResolvedDnsSafety(
   parsed: URL,
   dnsLookup?: DnsLookupFn,
+  failClosedOnDnsError = false,
 ): Promise<{ allowed: boolean; reason?: string }> {
   if (!dnsLookup) return { allowed: true };
   const hostname = parsed.hostname.trim().toLowerCase();
@@ -86,6 +87,12 @@ async function checkResolvedDnsSafety(
       }
     }
   } catch {
+    if (failClosedOnDnsError) {
+      return {
+        allowed: false,
+        reason: `Blocked SSRF check: DNS resolution failed for "${parsed.hostname}".`,
+      };
+    }
     /* Let fetch surface DNS resolution errors naturally. */
   }
   return { allowed: true };
@@ -589,7 +596,7 @@ export function buildRedactedResponseForMcp(
 }
 
 export const MAX_REMOTE_SPEC_BYTES = 2 * 1024 * 1024;
-const DEFAULT_SPEC_FETCH_TIMEOUT_MS = 15_000;
+const DEFAULT_SPEC_FETCH_TIMEOUT_MS = MAX_RPC_HTTP_TIMEOUT_MS;
 
 export interface FetchRemoteSpecOptions {
   url: string;
@@ -619,10 +626,16 @@ export async function fetchRemoteSpecSafely(
   let currentUrl = options.url.trim();
   const initialSafety = validateRequestUrlSafety(currentUrl, { blockCloudMetadata });
   if (!initialSafety.allowed || !initialSafety.parsed) {
-    throw new Error(initialSafety.reason ?? 'Invalid remote spec URL.');
+    const safeReason = initialSafety.reason
+      ? initialSafety.reason.startsWith('Invalid URL format:')
+        ? `Invalid URL format: ${redactUrl(currentUrl)}`
+        : initialSafety.reason
+      : 'Invalid remote spec URL.';
+    throw new Error(safeReason);
   }
   if (blockCloudMetadata) {
-    const dnsCheck = await checkResolvedDnsSafety(initialSafety.parsed, dnsLookup);
+    // Note: native fetch performs its own DNS resolution (standard pre-flight check without custom Agent IP pinning).
+    const dnsCheck = await checkResolvedDnsSafety(initialSafety.parsed, dnsLookup, true);
     if (!dnsCheck.allowed) {
       throw new Error(dnsCheck.reason ?? 'Blocked SSRF DNS target.');
     }
@@ -655,13 +668,19 @@ export async function fetchRemoteSpecSafely(
         throw new Error(`Too many redirects (>${MAX_SSRF_REDIRECTS}) while fetching remote spec.`);
       }
 
+      await response.body?.cancel().catch(() => undefined);
       const nextUrl = new URL(location, currentUrl).toString();
       const hopSafety = validateRequestUrlSafety(nextUrl, { blockCloudMetadata });
       if (!hopSafety.allowed || !hopSafety.parsed) {
-        throw new Error(hopSafety.reason ?? 'Blocked SSRF redirect target.');
+        const safeHopReason = hopSafety.reason
+          ? hopSafety.reason.startsWith('Invalid URL format:')
+            ? `Invalid redirect URL format: ${redactUrl(nextUrl)}`
+            : hopSafety.reason
+          : 'Blocked SSRF redirect target.';
+        throw new Error(safeHopReason);
       }
       if (blockCloudMetadata) {
-        const hopDns = await checkResolvedDnsSafety(hopSafety.parsed, dnsLookup);
+        const hopDns = await checkResolvedDnsSafety(hopSafety.parsed, dnsLookup, true);
         if (!hopDns.allowed) {
           throw new Error(hopDns.reason ?? 'Blocked SSRF redirect DNS target.');
         }
@@ -692,7 +711,7 @@ export async function fetchRemoteSpecSafely(
 
     return {
       text: body.text,
-      finalUrl: currentUrl,
+      finalUrl: redactUrl(currentUrl),
       contentType: response.headers.get('content-type') ?? '',
       sizeBytes: body.sizeBytes,
     };

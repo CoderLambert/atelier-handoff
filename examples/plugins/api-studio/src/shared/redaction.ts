@@ -1,7 +1,7 @@
 /**
  * @file 提供 API Studio 统一敏感信息脱敏（Redaction）、安全 cURL 导出、Shell 参数转义与 Ask AI 诊断上下文构造。
  * @implementation 统一将 Authorization / Cookie / Set-Cookie / X-API-Key 等敏感请求响应头及所有 Secret 环境变量值替换为 ***REDACTED***，覆盖历史记录、复制 cURL、Ask AI 注入、断言/契约结果及 MCP 返回值。
- * @updated 2026-12-18T12:41:00-08:00
+ * @updated 2026-12-19T01:54:00-08:00
  */
 import {
   REDACTED_VALUE,
@@ -77,6 +77,31 @@ export function redactUrl(rawUrl: string, secretValues: readonly string[] = []):
     if (parsed.password) {
       parsed.password = REDACTED_VALUE;
       mutated = true;
+    }
+    if (parsed.hash && parsed.hash.length > 1) {
+      const rawHash = parsed.hash.slice(1);
+      const safeHash = rawHash
+        .split('&')
+        .map((part) => {
+          const eq = part.indexOf('=');
+          if (eq <= 0) return part;
+          const k = part.slice(0, eq);
+          let decodedKey = k;
+          try {
+            decodedKey = decodeURIComponent(k);
+          } catch {
+            /* keep raw key */
+          }
+          if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
+            return `${k}=${REDACTED_VALUE}`;
+          }
+          return part;
+        })
+        .join('&');
+      if (safeHash !== rawHash) {
+        parsed.hash = `#${safeHash}`;
+        mutated = true;
+      }
     }
     if (mutated) {
       result = parsed.toString();

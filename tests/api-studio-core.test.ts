@@ -1917,3 +1917,142 @@ test('Whole-collection export generates valid OpenAPI 3.0 & Postman v2.1 JSON wi
   );
   assert.equal(buildCollectionDownloadFilename('   ', 'openapi'), 'api-collection.openapi.json');
 });
+
+test('Step 5 review edge cases: finalUrl/#fragment redaction, redirect cap, empty body, timeout, deep JSON truncation, raw body, and bare token scrubbing', async () => {
+  // 1. fetchRemoteSpecSafely returns redacted finalUrl (including #fragment secrets) directly
+  const okRedacted = await fetchRemoteSpecSafely({
+    url: 'https://user:pass-99@specs.example.com/v1.json?api_key=qsec-1#access_token=fragsec-2',
+    dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+    fetchImpl: async () => new Response('{"openapi":"3.0.3"}', { status: 200 }),
+  });
+  assert.equal(okRedacted.finalUrl.includes('pass-99'), false);
+  assert.equal(okRedacted.finalUrl.includes('qsec-1'), false);
+  assert.equal(okRedacted.finalUrl.includes('fragsec-2'), false);
+
+  // 2. Redirect hop cap (> MAX_SSRF_REDIRECTS) rejected & response bodies cancelled
+  let hops = 0;
+  await assert.rejects(
+    () =>
+      fetchRemoteSpecSafely({
+        url: 'https://specs.example.com/loop',
+        dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+        fetchImpl: async () => {
+          hops += 1;
+          return new Response(null, {
+            status: 302,
+            headers: { Location: `https://specs.example.com/hop-${hops}` },
+          });
+        },
+      }),
+    /Too many redirects/i,
+  );
+
+  // 3. Empty remote body rejected
+  await assert.rejects(
+    () =>
+      fetchRemoteSpecSafely({
+        url: 'https://specs.example.com/empty.json',
+        dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+        fetchImpl: async () => new Response('   ', { status: 200 }),
+      }),
+    /empty body/i,
+  );
+
+  // 4. AbortError timeout surfaces friendly timeout error
+  await assert.rejects(
+    () =>
+      fetchRemoteSpecSafely({
+        url: 'https://specs.example.com/slow.json',
+        dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+        fetchImpl: async () => {
+          const abortErr = new Error('The operation was aborted');
+          abortErr.name = 'AbortError';
+          throw abortErr;
+        },
+      }),
+    /timed out/i,
+  );
+
+  // 5. DNS error fails closed for fetchRemoteSpecSafely
+  await assert.rejects(
+    () =>
+      fetchRemoteSpecSafely({
+        url: 'https://unresolved.example.test/spec.json',
+        dnsLookup: async () => {
+          throw new Error('ENOTFOUND');
+        },
+        fetchImpl: async () => new Response('{}'),
+      }),
+    /Blocked SSRF check: DNS resolution failed/i,
+  );
+
+  // 6. Export edge cases: {{template}} inside JSON/form body secret keys, deep JSON nesting (>8), raw body, bare Bearer token in description, #fragment in server URL
+  let deepObj: Record<string, unknown> = { secret: 'deep-nested-secret-999' };
+  for (let i = 0; i < 10; i += 1) {
+    deepObj = { nested: deepObj };
+  }
+  const edgeCol = {
+    id: 'col-edge',
+    name: 'Edge API',
+    description: 'Uses bare-tok-777 in docs',
+    servers: [{ url: 'https://api.example.com/v1#access_token=srv-frag-888' }],
+    folders: [],
+    endpoints: [
+      createEmptyEndpoint({
+        id: 'ep-edge-1',
+        name: 'Template & Deep Body',
+        method: 'POST',
+        url: 'https://api.example.com/v1/edge',
+        description: 'Echoes bare-tok-777',
+        headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer bare-tok-777', enabled: true }],
+        body: {
+          mode: 'json',
+          content: JSON.stringify({
+            client_secret: '{{clientSecret}}',
+            deep: deepObj,
+          }),
+          formRows: [],
+        },
+      }),
+      createEmptyEndpoint({
+        id: 'ep-edge-2',
+        name: 'Form Template & Raw',
+        method: 'POST',
+        url: 'https://api.example.com/v1/form',
+        body: {
+          mode: 'form-urlencoded',
+          content: '',
+          formRows: [{ id: 'f1', key: 'client_secret', value: '{{formSecret}}', enabled: true }],
+        },
+      }),
+      createEmptyEndpoint({
+        id: 'ep-edge-3',
+        name: 'Raw Payload',
+        method: 'POST',
+        url: 'https://api.example.com/v1/raw',
+        body: {
+          mode: 'raw',
+          content: 'raw-payload-hello',
+          formRows: [],
+        },
+      }),
+    ],
+    source: { kind: 'manual' as const },
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  };
+
+  const openApiOut = exportCollectionAsOpenApiJson(edgeCol);
+  const postmanOut = exportCollectionAsPostmanJson(edgeCol);
+
+  for (const [label, out] of [
+    ['OpenAPI', openApiOut],
+    ['Postman', postmanOut],
+  ] as const) {
+    assert.equal(out.includes('deep-nested-secret-999'), false, `${label} leaked deep nested secret`);
+    assert.equal(out.includes('bare-tok-777'), false, `${label} leaked bare Bearer token`);
+    assert.equal(out.includes('srv-frag-888'), false, `${label} leaked server #fragment secret`);
+    assert.ok(out.includes('{{clientSecret}}'), `${label} must preserve JSON {{template}} secret`);
+    assert.ok(out.includes('{{formSecret}}'), `${label} must preserve formRows {{template}} secret`);
+  }
+  assert.ok(postmanOut.includes('raw-payload-hello'), 'Postman export must include body.mode === "raw"');
+});
