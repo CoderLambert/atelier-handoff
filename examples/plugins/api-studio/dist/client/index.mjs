@@ -22220,6 +22220,70 @@ function createApiStudioStore(sdk) {
     });
     return projectedCols;
   }
+  async function registerWorkerEventListener(projectId, seq2) {
+    return sdk.worker.onEvent(
+      (ev) => {
+        if (disposed || seq2 !== hydrateSeq) return;
+        if (ev.event === "mock.status" && ev.payload && typeof ev.payload === "object") {
+          setState({ mock: ev.payload });
+        } else if (ev.event === "ws.event" && ev.payload && typeof ev.payload === "object") {
+          const wsEv = ev.payload;
+          if (wsEv.type === "state" && wsEv.state) {
+            setState({ ws: wsEv.state });
+          } else if (wsEv.type === "frame" && wsEv.frame) {
+            const exists = state.ws.messages.some((m) => m.id === wsEv.frame.id);
+            if (!exists) {
+              setState({
+                ws: {
+                  ...state.ws,
+                  messages: [...state.ws.messages, wsEv.frame].slice(-MAX_WS_MESSAGES)
+                }
+              });
+            }
+          }
+        } else if (ev.event === "sse.event" && ev.payload && typeof ev.payload === "object") {
+          const sseEv = ev.payload;
+          if (sseEv.type === "state" && sseEv.state) {
+            setState({ sse: sseEv.state });
+          } else if (sseEv.type === "event" && sseEv.event) {
+            const exists = state.sse.events.some((m) => m.id === sseEv.event.id);
+            if (!exists) {
+              setState({
+                sse: {
+                  ...state.sse,
+                  ttftMs: sseEv.stats.ttftMs,
+                  durationMs: sseEv.stats.durationMs,
+                  totalBytes: sseEv.stats.totalBytes,
+                  eventCount: sseEv.stats.eventCount,
+                  droppedEvents: sseEv.stats.droppedEvents,
+                  aggregatedText: sseEv.event.llmDelta ? (state.sse.aggregatedText + sseEv.event.llmDelta).slice(0, MAX_SSE_AGGREGATED_CHARS) : state.sse.aggregatedText,
+                  aggregatedReasoning: sseEv.event.llmReasoningDelta ? (state.sse.aggregatedReasoning + sseEv.event.llmReasoningDelta).slice(0, MAX_SSE_AGGREGATED_CHARS) : state.sse.aggregatedReasoning,
+                  ...sseEv.stats.aggregatedTruncated ? { aggregatedTruncated: true } : {},
+                  events: [...state.sse.events, sseEv.event].slice(-MAX_SSE_EVENTS)
+                }
+              });
+            }
+          }
+        } else if (ev.event === "state.updated") {
+          if (workerStorageMode === "sqlite") {
+            void sdk.worker.call("workspace.bootstrap", {}, { projectId }).then((fresh) => {
+              if (!disposed && seq2 === hydrateSeq && fresh && fresh.storageMode === "sqlite") {
+                applyBootstrap(fresh);
+              }
+            }).catch(() => void 0);
+          } else {
+            void sdk.worker.call("state.get", {}, { projectId }).then((fresh) => {
+              if (!disposed && seq2 === hydrateSeq) {
+                applySnapshot(fresh);
+                void persistState(fresh, fresh.history);
+              }
+            }).catch(() => void 0);
+          }
+        }
+      },
+      { projectId }
+    ).catch(() => null);
+  }
   async function hydrateForProject(projectId) {
     const key = projectId ?? "__global__";
     if (loadedProjectKey === key) return;
@@ -22274,10 +22338,13 @@ function createApiStudioStore(sdk) {
           const legacyStored = legacyStateItem?.value ?? null;
           const legacyHistory = Array.isArray(legacyHistoryItem?.value) ? legacyHistoryItem.value.slice(0, MAX_HISTORY_ENTRIES) : [];
           let legacyCols = Array.isArray(legacyStored?.collections) ? legacyStored.collections : [];
+          let anyChunkFailed = false;
+          const migratedManifestEntries = [];
           if (Array.isArray(legacyStored?.collectionManifest) && legacyStored.collectionManifest.length > 0) {
             const loaded = [];
             for (const entry of legacyStored.collectionManifest) {
               if (!entry || typeof entry.id !== "string" || typeof entry.chunkCount !== "number" || entry.chunkCount < 1) {
+                anyChunkFailed = true;
                 continue;
               }
               const parts = [];
@@ -22302,9 +22369,17 @@ function createApiStudioStore(sdk) {
               if (ok && parts.length === entry.chunkCount) {
                 try {
                   const parsedCol = JSON.parse(parts.join(""));
-                  if (parsedCol && typeof parsedCol.id === "string") loaded.push(parsedCol);
+                  if (parsedCol && typeof parsedCol.id === "string") {
+                    loaded.push(parsedCol);
+                    migratedManifestEntries.push({ id: entry.id, chunkCount: entry.chunkCount });
+                  } else {
+                    anyChunkFailed = true;
+                  }
                 } catch {
+                  anyChunkFailed = true;
                 }
+              } else {
+                anyChunkFailed = true;
               }
             }
             legacyCols = loaded;
@@ -22350,14 +22425,14 @@ function createApiStudioStore(sdk) {
             }
             if (migrated) {
               activeBootstrap = migrated;
-              if (Array.isArray(legacyStored?.collectionManifest)) {
-                for (const entry of legacyStored.collectionManifest) {
-                  for (let i = 0; i < entry.chunkCount; i += 1) {
-                    await sdk.storage.delete(buildCollectionChunkKey(entry.id, i), scope).catch(() => void 0);
-                  }
+              for (const entry of migratedManifestEntries) {
+                for (let i = 0; i < entry.chunkCount; i += 1) {
+                  await sdk.storage.delete(buildCollectionChunkKey(entry.id, i), scope).catch(() => void 0);
                 }
               }
-              await sdk.storage.delete(STORAGE_STATE_KEY, scope).catch(() => void 0);
+              if (!anyChunkFailed) {
+                await sdk.storage.delete(STORAGE_STATE_KEY, scope).catch(() => void 0);
+              }
               await sdk.storage.delete(STORAGE_HISTORY_KEY, scope).catch(() => void 0);
             }
           }
@@ -22370,40 +22445,7 @@ function createApiStudioStore(sdk) {
           }
         }).catch(() => void 0);
         setState({ loading: false });
-        unsubWorkerEvents = await sdk.worker.onEvent(
-          (ev) => {
-            if (disposed) return;
-            if (ev.event === "mock.status" && ev.payload && typeof ev.payload === "object") {
-              setState({ mock: ev.payload });
-            } else if (ev.event === "ws.event" && ev.payload && typeof ev.payload === "object") {
-              const wsEv = ev.payload;
-              if (wsEv.type === "state" && wsEv.state) {
-                setState({ ws: wsEv.state });
-              } else if (wsEv.type === "frame" && wsEv.frame) {
-                setState({
-                  ws: {
-                    ...state.ws,
-                    messages: [...state.ws.messages, wsEv.frame].slice(-MAX_WS_MESSAGES)
-                  }
-                });
-              }
-            } else if (ev.event === "sse.event" && ev.payload && typeof ev.payload === "object") {
-              const sseEv = ev.payload;
-              if (sseEv.type === "state" && sseEv.state) {
-                setState({ sse: sseEv.state });
-              } else if (sseEv.type === "event" && sseEv.event) {
-                setState({
-                  sse: {
-                    ...state.sse,
-                    eventCount: state.sse.eventCount + 1,
-                    events: [...state.sse.events, sseEv.event].slice(-MAX_SSE_EVENTS)
-                  }
-                });
-              }
-            }
-          },
-          { projectId }
-        ).catch(() => null);
+        unsubWorkerEvents = await registerWorkerEventListener(projectId, seq2);
         return;
       }
       workerStorageMode = "memory";
@@ -22474,60 +22516,7 @@ function createApiStudioStore(sdk) {
         }
       }).catch(() => void 0);
       setState({ loading: false });
-      unsubWorkerEvents = await sdk.worker.onEvent(
-        (ev) => {
-          if (disposed) return;
-          if (ev.event === "mock.status" && ev.payload && typeof ev.payload === "object") {
-            setState({ mock: ev.payload });
-          } else if (ev.event === "ws.event" && ev.payload && typeof ev.payload === "object") {
-            const wsEv = ev.payload;
-            if (wsEv.type === "state" && wsEv.state) {
-              setState({ ws: wsEv.state });
-            } else if (wsEv.type === "frame" && wsEv.frame) {
-              const exists = state.ws.messages.some((m) => m.id === wsEv.frame.id);
-              if (!exists) {
-                setState({
-                  ws: {
-                    ...state.ws,
-                    messages: [...state.ws.messages, wsEv.frame].slice(-MAX_WS_MESSAGES)
-                  }
-                });
-              }
-            }
-          } else if (ev.event === "sse.event" && ev.payload && typeof ev.payload === "object") {
-            const sseEv = ev.payload;
-            if (sseEv.type === "state" && sseEv.state) {
-              setState({ sse: sseEv.state });
-            } else if (sseEv.type === "event" && sseEv.event) {
-              const exists = state.sse.events.some((m) => m.id === sseEv.event.id);
-              if (!exists) {
-                setState({
-                  sse: {
-                    ...state.sse,
-                    ttftMs: sseEv.stats.ttftMs,
-                    durationMs: sseEv.stats.durationMs,
-                    totalBytes: sseEv.stats.totalBytes,
-                    eventCount: sseEv.stats.eventCount,
-                    droppedEvents: sseEv.stats.droppedEvents,
-                    aggregatedText: sseEv.event.llmDelta ? (state.sse.aggregatedText + sseEv.event.llmDelta).slice(0, MAX_SSE_AGGREGATED_CHARS) : state.sse.aggregatedText,
-                    aggregatedReasoning: sseEv.event.llmReasoningDelta ? (state.sse.aggregatedReasoning + sseEv.event.llmReasoningDelta).slice(0, MAX_SSE_AGGREGATED_CHARS) : state.sse.aggregatedReasoning,
-                    ...sseEv.stats.aggregatedTruncated ? { aggregatedTruncated: true } : {},
-                    events: [...state.sse.events, sseEv.event].slice(-MAX_SSE_EVENTS)
-                  }
-                });
-              }
-            }
-          } else if (ev.event === "state.updated") {
-            void sdk.worker.call("state.get", {}, { projectId }).then((fresh) => {
-              if (!disposed) {
-                applySnapshot(fresh);
-                void persistState(fresh, fresh.history);
-              }
-            }).catch(() => void 0);
-          }
-        },
-        { projectId }
-      ).catch(() => null);
+      unsubWorkerEvents = await registerWorkerEventListener(projectId, seq2);
     } catch (err) {
       if (disposed || seq2 !== hydrateSeq) return;
       setState({
@@ -22764,10 +22753,6 @@ function createApiStudioStore(sdk) {
             updatedAt: nowIso
           };
         });
-        const nextTabs2 = state.tabs.map(
-          (t) => t.tabId === tab.tabId ? { ...t, dirty: false } : t
-        );
-        setState({ tabs: nextTabs2, collections: nextCollections2 });
         if (workerStorageMode === "sqlite" && updatedBaseEp) {
           await sdk.worker.call(
             "endpoints.upsert",
@@ -22777,6 +22762,10 @@ function createApiStudioStore(sdk) {
         } else {
           await syncToWorker(nextCollections2);
         }
+        const nextTabs2 = state.tabs.map(
+          (t) => t.tabId === tab.tabId ? { ...t, dirty: false } : t
+        );
+        setState({ tabs: nextTabs2, collections: nextCollections2 });
         sdk.ui.toast({
           message: `${state.locale === "zh" ? "\u5DF2\u66F4\u65B0\u7528\u4F8B" : "Updated case"}: ${nextCase.name}`,
           tone: "success",
@@ -22825,6 +22814,25 @@ function createApiStudioStore(sdk) {
           };
         });
       }
+      if (workerStorageMode === "sqlite" && targetColId) {
+        if (createdDefaultCol) {
+          await sdk.worker.call(
+            "collections.upsert",
+            { collection: createdDefaultCol },
+            { projectId: state.projectId }
+          );
+          loadedCollectionIndexIds.add(createdDefaultCol.id);
+        } else {
+          await sdk.worker.call(
+            "endpoints.upsert",
+            { collectionId: targetColId, endpoint: updatedEp },
+            { projectId: state.projectId }
+          );
+        }
+        hydratedEndpointIds.add(updatedEp.id);
+      } else {
+        await syncToWorker(nextCollections);
+      }
       const nextTabs = state.tabs.map(
         (t) => t.tabId === tab.tabId ? { ...t, collectionId: targetColId, endpoint: updatedEp, dirty: false } : t
       );
@@ -22838,25 +22846,6 @@ function createApiStudioStore(sdk) {
         collectionEndpointCounts: nextCounts,
         ...createdDefaultCol ? { activeCollectionId: createdDefaultCol.id } : {}
       });
-      if (workerStorageMode === "sqlite" && targetColId) {
-        hydratedEndpointIds.add(updatedEp.id);
-        if (createdDefaultCol) {
-          loadedCollectionIndexIds.add(createdDefaultCol.id);
-          await sdk.worker.call(
-            "collections.upsert",
-            { collection: createdDefaultCol },
-            { projectId: state.projectId }
-          );
-        } else {
-          await sdk.worker.call(
-            "endpoints.upsert",
-            { collectionId: targetColId, endpoint: updatedEp },
-            { projectId: state.projectId }
-          );
-        }
-      } else {
-        await syncToWorker(nextCollections);
-      }
       sdk.ui.toast({ message: `Saved ${updatedEp.name}`, tone: "success", durationMs: 2e3 });
     },
     async saveActiveAsCase(caseName) {

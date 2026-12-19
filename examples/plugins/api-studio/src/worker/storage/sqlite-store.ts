@@ -148,10 +148,10 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
   const db = new DatabaseSync(dbPath);
   let closed = false;
 
+  db.exec('PRAGMA busy_timeout = 5000;');
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA synchronous = NORMAL;');
   db.exec('PRAGMA foreign_keys = ON;');
-  db.exec('PRAGMA busy_timeout = 5000;');
 
   const versionRow = db.prepare('PRAGMA user_version').get() as { user_version?: number } | undefined;
   const currentVersion = Number(versionRow?.user_version ?? 0);

@@ -11,7 +11,6 @@ import {
   mkdir,
   open,
   readdir,
-  readFile,
   rm,
   stat,
   unlink,
@@ -206,22 +205,32 @@ export function createPluginHostPluginDataAdapter(options: {
     ): Promise<string> {
       const dirs = await ensurePluginDataScopeDir(dataDir, pluginId, projectId);
       const target = await resolveSafeTargetPath(dirs.dataDir, relativePath, false);
-      let info;
+      const flags =
+        constants.O_RDONLY | (typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0);
+      let handle;
       try {
-        info = await lstat(target);
+        handle = await open(target, flags);
       } catch (error) {
         if (isErrnoException(error) && error.code === 'ENOENT') {
           throw new AppError('NOT_FOUND', `插件数据文件不存在：「${relativePath}」。`, 404);
         }
+        if (isErrnoException(error) && error.code === 'ELOOP') {
+          throw new AppError('PATH_DENIED', '插件数据目录禁止读取或写入符号链接。', 403);
+        }
         throw error;
       }
-      if (!info.isFile()) {
-        throw new AppError('INVALID_INPUT', `目标路径不是文件：「${relativePath}」。`, 400);
+      try {
+        const info = await handle.stat();
+        if (!info.isFile()) {
+          throw new AppError('INVALID_INPUT', `目标路径不是文件：「${relativePath}」。`, 400);
+        }
+        if (info.size > MAX_PLUGIN_DATA_SINGLE_FILE_BYTES) {
+          throw new AppError('PLUGIN_DATA_TOO_LARGE', '单个插件数据文件超出读取大小上限。', 413);
+        }
+        return await handle.readFile({ encoding: 'utf8' });
+      } finally {
+        await handle.close().catch(() => undefined);
       }
-      if (info.size > MAX_PLUGIN_DATA_SINGLE_FILE_BYTES) {
-        throw new AppError('PLUGIN_DATA_TOO_LARGE', '单个插件数据文件超出读取大小上限。', 413);
-      }
-      return readFile(target, 'utf8');
     },
 
     async writeFileAtomic(

@@ -170,6 +170,7 @@ export function createExternalPluginWorkerHost(
   let boundHostServices: HostServiceContainer | undefined = options.hostServices;
   const workers = new Map<string, ActiveWorker>();
   const pendingSpawns = new Map<string, { isTier2: boolean; promise: Promise<ActiveWorker> }>();
+  const stoppingWorkers = new Map<string, Promise<void>>();
   const spawnEpoch = new Map<string, number>();
   const crashStates = new Map<string, CrashCircuitState>();
   const eventSubscribers = new Map<
@@ -318,6 +319,7 @@ export function createExternalPluginWorkerHost(
         new AppError('PLUGIN_WORKER_TERMINATED', `插件「${pluginId}」后台进程已终止。`, 503),
     );
     const child = worker.child;
+    const stopPromise = (async () => {
     if (child.exitCode === null && child.signalCode === null) {
       await new Promise<void>((resolveExit) => {
         let settled = false;
@@ -352,6 +354,15 @@ export function createExternalPluginWorkerHost(
           }
         }
       });
+    }
+    })();
+    stoppingWorkers.set(key, stopPromise);
+    try {
+      await stopPromise;
+    } finally {
+      if (stoppingWorkers.get(key) === stopPromise) {
+        stoppingWorkers.delete(key);
+      }
     }
     if (worker.isTier2) {
       emitWorkerStatus({
@@ -499,6 +510,11 @@ export function createExternalPluginWorkerHost(
     }
     if (existing) {
       killWorkerByKey(key, pluginId, undefined, 'restarting');
+    }
+
+    const stopping = stoppingWorkers.get(key);
+    if (stopping) {
+      await stopping;
     }
 
     const inflight = pendingSpawns.get(key);

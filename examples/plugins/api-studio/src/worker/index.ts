@@ -707,6 +707,8 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     case 'collections.upsert': {
       const col = input.collection as ApiCollection | undefined;
       if (!col || !col.id || !col.name) throw new Error('Valid collection is required.');
+      studioDb?.upsertCollection(col);
+      studioDb?.setMeta('activeCollectionId', col.id);
       const idx = collections.findIndex((c) => c.id === col.id);
       if (idx >= 0) {
         collections[idx] = col;
@@ -714,8 +716,6 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         collections.push(col);
       }
       activeCollectionId = col.id;
-      studioDb?.upsertCollection(col);
-      studioDb?.setMeta('activeCollectionId', col.id);
       if (mockServer.getState().running) mockServer.updateRoutes(collections);
       return {
         ok: true,
@@ -727,12 +727,14 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     case 'collections.delete': {
       const collectionId = String(input.collectionId ?? '').trim();
       if (!collectionId) throw new Error('collectionId is required.');
-      collections = collections.filter((c) => c.id !== collectionId);
+      const nextCollections = collections.filter((c) => c.id !== collectionId);
+      const nextActiveId = activeCollectionId === collectionId ? (nextCollections[0]?.id ?? null) : activeCollectionId;
       studioDb?.deleteCollection(collectionId);
       if (activeCollectionId === collectionId) {
-        activeCollectionId = collections[0]?.id ?? null;
-        studioDb?.setMeta('activeCollectionId', activeCollectionId);
+        studioDb?.setMeta('activeCollectionId', nextActiveId);
       }
+      collections = nextCollections;
+      activeCollectionId = nextActiveId;
       if (mockServer.getState().running) mockServer.updateRoutes(collections);
       return {
         ok: true,
@@ -750,9 +752,9 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       }
       const col = collections.find((c) => c.id === collectionId);
       if (!col) throw new Error(`Collection "${collectionId}" not found.`);
+      studioDb?.replaceCollectionFolders(collectionId, folders);
       col.folders = folders;
       col.updatedAt = new Date().toISOString();
-      studioDb?.replaceCollectionFolders(collectionId, folders);
       return { ok: true, folders: col.folders };
     }
 
@@ -827,6 +829,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       }
       const col = collections.find((c) => c.id === collectionId);
       if (!col) throw new Error(`Collection "${collectionId}" not found.`);
+      studioDb?.upsertEndpoint(collectionId, endpoint);
       const epIdx = col.endpoints.findIndex((e) => e.id === endpoint.id);
       if (epIdx >= 0) {
         col.endpoints[epIdx] = endpoint;
@@ -834,7 +837,6 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         col.endpoints.push(endpoint);
       }
       col.updatedAt = endpoint.updatedAt || new Date().toISOString();
-      studioDb?.upsertEndpoint(collectionId, endpoint);
       if (mockServer.getState().running) mockServer.updateRoutes(collections);
       return {
         ok: true,
@@ -848,11 +850,11 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       if (!collectionId || !endpointId) {
         throw new Error('collectionId and endpointId are required.');
       }
+      studioDb?.deleteEndpoint(collectionId, endpointId);
       const col = collections.find((c) => c.id === collectionId);
       if (col) {
         col.endpoints = col.endpoints.filter((e) => e.id !== endpointId);
       }
-      studioDb?.deleteEndpoint(collectionId, endpointId);
       if (mockServer.getState().running) mockServer.updateRoutes(collections);
       return { ok: true };
     }
@@ -894,43 +896,59 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         }
         payload = JSON.parse(buf.chunks.join('')) as Record<string, unknown>;
       }
-      if (Array.isArray(payload.collections)) collections = payload.collections as ApiCollection[];
-      if (Array.isArray(payload.environments)) {
-        environments = (payload.environments as ApiEnvironment[]).map((env) => ({
-          ...env,
-          variables: (env.variables ?? []).map((v) => ({
-            ...v,
-            value: v.secret ? '' : v.value,
-          })),
-        }));
-      }
-      if ('activeEnvironmentId' in payload) {
-        activeEnvId = typeof payload.activeEnvironmentId === 'string' ? payload.activeEnvironmentId : null;
-      }
-      if ('activeCollectionId' in payload) {
-        activeCollectionId = typeof payload.activeCollectionId === 'string' ? payload.activeCollectionId : null;
-      }
-      if (Array.isArray(payload.cookies)) {
-        cookies = sanitizeCookieJarEntries(payload.cookies as CookieJarEntry[]);
-      }
-      if (Array.isArray(payload.history)) {
-        history = (payload.history as HistoryEntry[]).slice(0, MAX_HISTORY_ENTRIES);
-      }
-      if (payload.apifoxConfig && typeof payload.apifoxConfig === 'object') {
-        apifoxConfig = { ...apifoxConfig, ...(payload.apifoxConfig as Partial<ApifoxConfig>) };
-      }
+      const nextCollections = Array.isArray(payload.collections)
+        ? (payload.collections as ApiCollection[])
+        : collections;
+      const nextEnvironments = Array.isArray(payload.environments)
+        ? (payload.environments as ApiEnvironment[]).map((env) => ({
+            ...env,
+            variables: (env.variables ?? []).map((v) => ({
+              ...v,
+              value: v.secret ? '' : v.value,
+            })),
+          }))
+        : environments;
+      const nextActiveEnvId =
+        'activeEnvironmentId' in payload
+          ? typeof payload.activeEnvironmentId === 'string'
+            ? payload.activeEnvironmentId
+            : null
+          : activeEnvId;
+      const nextActiveCollectionId =
+        'activeCollectionId' in payload
+          ? typeof payload.activeCollectionId === 'string'
+            ? payload.activeCollectionId
+            : null
+          : activeCollectionId;
+      const nextCookies = Array.isArray(payload.cookies)
+        ? sanitizeCookieJarEntries(payload.cookies as CookieJarEntry[])
+        : cookies;
+      const nextHistory = Array.isArray(payload.history)
+        ? (payload.history as HistoryEntry[]).slice(0, MAX_HISTORY_ENTRIES)
+        : history;
+      const nextApifoxConfig =
+        payload.apifoxConfig && typeof payload.apifoxConfig === 'object'
+          ? { ...apifoxConfig, ...(payload.apifoxConfig as Partial<ApifoxConfig>) }
+          : apifoxConfig;
       if (studioDb) {
         studioDb.replaceAllState({
-          collections,
-          environments,
-          activeEnvironmentId: activeEnvId,
-          activeCollectionId,
-          apifoxConfig,
-          cookieJar: cookies,
-          history,
+          collections: nextCollections,
+          environments: nextEnvironments,
+          activeEnvironmentId: nextActiveEnvId,
+          activeCollectionId: nextActiveCollectionId,
+          apifoxConfig: nextApifoxConfig,
+          cookieJar: nextCookies,
+          history: nextHistory,
         });
         studioDb.markMigratedFromKv();
       }
+      collections = nextCollections;
+      environments = nextEnvironments;
+      activeEnvId = nextActiveEnvId;
+      activeCollectionId = nextActiveCollectionId;
+      cookies = nextCookies;
+      history = nextHistory;
+      apifoxConfig = nextApifoxConfig;
       if (mockServer.getState().running) mockServer.updateRoutes(collections);
       return await buildBootstrapPayload(activeCollectionId);
     }
