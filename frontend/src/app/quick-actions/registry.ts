@@ -1,7 +1,7 @@
 /**
  * @file 统一快捷入口注册表：单源派生面板与子视图、聚合共享静态动作并提供确定性排序与条件求值。
  * @implementation 从 panels/registry.ts 的 manifest.views 单源展开面板项，消费 shared/actions 纯元数据并映射图标、展示面与用户描述，提供钉选与二次确认本地偏好读写。
- * @updated 2026-12-13T23:33:00-08:00
+ * @updated 2026-12-18T19:54:00-08:00
  */
 import {
   ArrowDown,
@@ -37,7 +37,15 @@ import { pluginIdForActionTarget, pluginIdForPanel } from '@shared/plugins';
 import type { PanelManifest } from '@/panel-sdk';
 import { panels } from '../panels/registry';
 
-export type { QuickActionCondition, QuickActionGroup, WorkbenchActionTarget as QuickActionTarget };
+export type { QuickActionCondition, QuickActionGroup };
+
+export type QuickActionTarget =
+  | WorkbenchActionTarget
+  | {
+      readonly kind: 'plugin-command';
+      readonly pluginId: string;
+      readonly commandId: string;
+    };
 
 export const ACTION_ICONS = {
   sparkles: Sparkles,
@@ -87,8 +95,8 @@ export interface QuickActionItem {
   requiresConfirm?: boolean;
   isPaused?: boolean;
   isSubView?: boolean;
-  target: WorkbenchActionTarget;
-  source: 'panel' | 'schedule' | 'module';
+  target: QuickActionTarget;
+  source: 'panel' | 'schedule' | 'module' | 'plugin';
 }
 
 /** 不适合作为通用顶栏快捷入口的内置上下文面板 */

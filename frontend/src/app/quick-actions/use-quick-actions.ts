@@ -1,10 +1,10 @@
 /**
  * @file 聚合静态面板派生项与动态定时任务投影，提供统一动作分发、Redux 意图派发、执行追踪与本地偏好管理。
  * @implementation 复用 useSchedules 与 useRunScheduleNow 原地触发任务，过滤已结束任务并置顶当前项目任务，通过 Redux panelIntent 派发跨面板子动作。
- * @updated 2026-12-17T22:20:00+08:00
+ * @updated 2026-12-18T19:54:00-08:00
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Play } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Bot, Play, Puzzle } from 'lucide-react';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import { isHighRiskScheduleScript } from '@shared/schedules';
 import type { Project, RunStatus } from '@shared/types';
@@ -12,6 +12,7 @@ import { translateUiMessage, useUiTranslation } from '@/i18n';
 import { useGitRepoStatus } from '@/use-query/git/use-git-repo-status';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
+import { trustedPluginRegistry } from '../plugins';
 import { actions as workspaceActions, useAppDispatch, type View } from '../store';
 import { buildPanelIntentPayload } from './panel-action-runtime';
 import {
@@ -94,6 +95,11 @@ export function useQuickActions({
   const trackedTasksRef = useRef<Map<string, { title: string; timeoutId: number }>>(new Map());
 
   const schedulesQuery = useSchedules();
+  const pluginCommands = useSyncExternalStore(
+    trustedPluginRegistry.subscribeCommands,
+    () => trustedPluginRegistry.getCommands(),
+    () => trustedPluginRegistry.getCommands(),
+  );
   const runScheduleNow = useRunScheduleNow();
 
   const projectMap = useMemo(() => new Map(projects.map((item) => [item.id, item])), [projects]);
@@ -169,9 +175,29 @@ export function useQuickActions({
       .sort(compareQuickActions);
   }, [confirmOverrides, currentProjectId, projectMap, isPluginEnabled, schedulesQuery.data, t]);
 
+  const pluginCommandActions = useMemo<QuickActionItem[]>(() => {
+    return pluginCommands
+      .filter((cmd) => !isPluginEnabled || isPluginEnabled(cmd.pluginId, currentProjectId))
+      .map((cmd, idx) => ({
+        id: `plugin-cmd:${cmd.pluginId}:${cmd.id}`,
+        group: 'tools' as const,
+        title: cmd.title,
+        subtitle: cmd.pluginId,
+        icon: Puzzle,
+        order: 90 + idx,
+        when: [],
+        target: {
+          kind: 'plugin-command' as const,
+          pluginId: cmd.pluginId,
+          commandId: cmd.id,
+        },
+        source: 'plugin' as const,
+      }));
+  }, [currentProjectId, isPluginEnabled, pluginCommands]);
+
   const actions = useMemo(
-    () => [...dynamicScheduleActions, ...staticActions],
-    [dynamicScheduleActions, staticActions],
+    () => [...dynamicScheduleActions, ...staticActions, ...pluginCommandActions],
+    [dynamicScheduleActions, pluginCommandActions, staticActions],
   );
 
   const pinnedActions = useMemo(
@@ -300,6 +326,23 @@ export function useQuickActions({
           reduxDispatch(workspaceActions.requestPanelIntent(intentPayload));
         }
         return true;
+      }
+
+      if (action.target.kind === 'plugin-command') {
+        const { pluginId, commandId } = action.target;
+        if (isPluginEnabled && !isPluginEnabled(pluginId, currentProjectId)) return false;
+        const cmd = trustedPluginRegistry
+          .getCommands()
+          .find((item) => item.pluginId === pluginId && item.id === commandId);
+        if (!cmd) return false;
+        try {
+          await cmd.run();
+          return true;
+        } catch (cause) {
+          const message = cause instanceof Error && cause.message ? cause.message : String(cause);
+          showFeedback({ kind: 'error', text: message }, 5000);
+          return false;
+        }
       }
 
       if (action.target.kind === 'view') {

@@ -4,6 +4,7 @@
  * @updated 2026-12-18T12:45:00-08:00
  */
 import React from 'react';
+import { Globe } from 'lucide-react';
 import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
@@ -70,22 +71,33 @@ export function activate(sdk: AtelierHostSDK): () => void {
     });
   };
 
-  /* ── 1. Low-noise Status Bar Slot (Highlighted only while Mock Server is running) ── */
-  function MockStatusSlot({ projectId }: PluginSlotRenderProps): React.ReactElement | null {
+  /* ── 1. Low-noise Status Bar Slot (Minimal entry when idle; highlighted while Mock Server is running) ── */
+  function MockStatusSlot({ projectId }: PluginSlotRenderProps): React.ReactElement {
     const store = useStore(projectId);
-    if (!store.mock.running) {
-      return null;
+    if (store.mock.running) {
+      return (
+        <button
+          type="button"
+          className="as-scope as-status-pill"
+          data-running="true"
+          onClick={openStudioSurface}
+          title={`API Studio Mock Server running at ${store.mock.baseUrl} (${store.mock.routeCount} routes)`}
+        >
+          <span className="as-mock-dot" aria-hidden="true" />
+          <span>API · Mock :{store.mock.port}</span>
+        </button>
+      );
     }
     return (
       <button
         type="button"
         className="as-scope as-status-pill"
-        data-running="true"
+        data-running="false"
         onClick={openStudioSurface}
-        title={`API Studio Mock Server running at ${store.mock.baseUrl} (${store.mock.routeCount} routes)`}
+        title="Open API Studio"
       >
-        <span className="as-mock-dot" aria-hidden="true" />
-        <span>Mock :{store.mock.port}</span>
+        <Globe size={11} aria-hidden="true" />
+        <span>API Studio</span>
       </button>
     );
   }

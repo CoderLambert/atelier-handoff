@@ -509,7 +509,7 @@ paths:
     assert.ok(surfaceHtml.includes('as-sidebar'));
     assert.ok(surfaceHtml.includes('as-url-bar'));
 
-    // Status bar slot should render empty when Mock is idle
+    // Status bar slot should render minimal API Studio entry when Mock is idle
     const slotHtml = renderToStaticMarkup(
       React.createElement(
         slots[0]!.render as unknown as React.ComponentType<Record<string, unknown>>,
@@ -521,7 +521,8 @@ paths:
         },
       ),
     );
-    assert.equal(slotHtml, '');
+    assert.ok(slotHtml.includes('API Studio'));
+    assert.ok(slotHtml.includes('data-running="false"'));
 
     disposePlugin();
   } finally {

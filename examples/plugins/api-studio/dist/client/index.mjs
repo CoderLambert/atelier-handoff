@@ -1,46 +1,5 @@
 // Built by scripts/build-plugins.mts from src/client — do not edit dist/ directly.
 
-// examples/plugins/api-studio/src/shared/types.ts
-var PLUGIN_ID = "community.api-studio";
-var STORAGE_STATE_KEY = "api-studio:state:v1";
-var STORAGE_HISTORY_KEY = "api-studio:history:v1";
-var MAX_HISTORY_ENTRIES = 50;
-var MAX_RESPONSE_BYTES = 512 * 1024;
-var REDACTED_VALUE = "***REDACTED***";
-var HTTP_METHODS = [
-  "GET",
-  "POST",
-  "PUT",
-  "PATCH",
-  "DELETE",
-  "HEAD",
-  "OPTIONS"
-];
-function createEmptyEndpoint(overrides) {
-  const now = (/* @__PURE__ */ new Date()).toISOString();
-  return {
-    id: overrides?.id ?? `ep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-    name: overrides?.name ?? "New Request",
-    folderId: overrides?.folderId ?? null,
-    method: overrides?.method ?? "GET",
-    url: overrides?.url ?? "",
-    description: overrides?.description,
-    params: overrides?.params ?? [],
-    headers: overrides?.headers ?? [],
-    auth: overrides?.auth ?? { type: "none" },
-    body: overrides?.body ?? { mode: "none", content: "" },
-    extractions: overrides?.extractions ?? [],
-    assertions: overrides?.assertions ?? [],
-    requestSchema: overrides?.requestSchema,
-    responseSchema: overrides?.responseSchema,
-    source: overrides?.source ?? { kind: "manual" },
-    updatedAt: overrides?.updatedAt ?? now
-  };
-}
-
-// examples/plugins/api-studio/src/client/components/Modals.tsx
-import { useEffect, useState } from "react";
-
 // node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
 
@@ -816,6 +775,47 @@ var __iconData35 = {
 };
 __iconData35.node;
 var X = createLucideIcon(__iconData35);
+
+// examples/plugins/api-studio/src/shared/types.ts
+var PLUGIN_ID = "community.api-studio";
+var STORAGE_STATE_KEY = "api-studio:state:v1";
+var STORAGE_HISTORY_KEY = "api-studio:history:v1";
+var MAX_HISTORY_ENTRIES = 50;
+var MAX_RESPONSE_BYTES = 512 * 1024;
+var REDACTED_VALUE = "***REDACTED***";
+var HTTP_METHODS = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "HEAD",
+  "OPTIONS"
+];
+function createEmptyEndpoint(overrides) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  return {
+    id: overrides?.id ?? `ep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    name: overrides?.name ?? "New Request",
+    folderId: overrides?.folderId ?? null,
+    method: overrides?.method ?? "GET",
+    url: overrides?.url ?? "",
+    description: overrides?.description,
+    params: overrides?.params ?? [],
+    headers: overrides?.headers ?? [],
+    auth: overrides?.auth ?? { type: "none" },
+    body: overrides?.body ?? { mode: "none", content: "" },
+    extractions: overrides?.extractions ?? [],
+    assertions: overrides?.assertions ?? [],
+    requestSchema: overrides?.requestSchema,
+    responseSchema: overrides?.responseSchema,
+    source: overrides?.source ?? { kind: "manual" },
+    updatedAt: overrides?.updatedAt ?? now
+  };
+}
+
+// examples/plugins/api-studio/src/client/components/Modals.tsx
+import { useEffect, useState } from "react";
 
 // examples/plugins/api-studio/src/shared/redaction.ts
 var SENSITIVE_HEADER_NAMES = /* @__PURE__ */ new Set([
@@ -4494,23 +4494,36 @@ function activate(sdk) {
   };
   function MockStatusSlot({ projectId }) {
     const store = useStore(projectId);
-    if (!store.mock.running) {
-      return null;
+    if (store.mock.running) {
+      return /* @__PURE__ */ jsxs6(
+        "button",
+        {
+          type: "button",
+          className: "as-scope as-status-pill",
+          "data-running": "true",
+          onClick: openStudioSurface,
+          title: `API Studio Mock Server running at ${store.mock.baseUrl} (${store.mock.routeCount} routes)`,
+          children: [
+            /* @__PURE__ */ jsx6("span", { className: "as-mock-dot", "aria-hidden": "true" }),
+            /* @__PURE__ */ jsxs6("span", { children: [
+              "API \xB7 Mock :",
+              store.mock.port
+            ] })
+          ]
+        }
+      );
     }
     return /* @__PURE__ */ jsxs6(
       "button",
       {
         type: "button",
         className: "as-scope as-status-pill",
-        "data-running": "true",
+        "data-running": "false",
         onClick: openStudioSurface,
-        title: `API Studio Mock Server running at ${store.mock.baseUrl} (${store.mock.routeCount} routes)`,
+        title: "Open API Studio",
         children: [
-          /* @__PURE__ */ jsx6("span", { className: "as-mock-dot", "aria-hidden": "true" }),
-          /* @__PURE__ */ jsxs6("span", { children: [
-            "Mock :",
-            store.mock.port
-          ] })
+          /* @__PURE__ */ jsx6(Globe, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx6("span", { children: "API Studio" })
         ]
       }
     );
