@@ -1109,13 +1109,31 @@ function redactSecretsInString(text, secretValues) {
   }
   return clean;
 }
+function redactKeyValuePairs(segment) {
+  return segment.split("&").map((part) => {
+    const eq = part.indexOf("=");
+    if (eq <= 0) return part;
+    const k = part.slice(0, eq);
+    const v = part.slice(eq + 1);
+    if (/^\{\{[^{}]+\}\}$/.test(v.trim())) return part;
+    let decodedKey = k;
+    try {
+      decodedKey = decodeURIComponent(k);
+    } catch {
+    }
+    if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
+      return `${k}=${REDACTED_VALUE}`;
+    }
+    return part;
+  }).join("&");
+}
 function redactUrl(rawUrl, secretValues = []) {
   let result = redactSecretsInString(rawUrl, secretValues);
   try {
     const parsed = new URL(result);
     let mutated = false;
-    for (const [k] of parsed.searchParams.entries()) {
-      if (isSensitiveQueryKey(k)) {
+    for (const [k, v] of parsed.searchParams.entries()) {
+      if (isSensitiveQueryKey(k) && !/^\{\{[^{}]+\}\}$/.test(v.trim())) {
         parsed.searchParams.set(k, REDACTED_VALUE);
         mutated = true;
       }
@@ -1123,23 +1141,13 @@ function redactUrl(rawUrl, secretValues = []) {
     if (parsed.password) {
       parsed.password = REDACTED_VALUE;
       mutated = true;
+    } else if (parsed.username && !/^\{\{[^{}]+\}\}$/.test(parsed.username)) {
+      parsed.username = REDACTED_VALUE;
+      mutated = true;
     }
     if (parsed.hash && parsed.hash.length > 1) {
       const rawHash = parsed.hash.slice(1);
-      const safeHash = rawHash.split("&").map((part) => {
-        const eq = part.indexOf("=");
-        if (eq <= 0) return part;
-        const k = part.slice(0, eq);
-        let decodedKey = k;
-        try {
-          decodedKey = decodeURIComponent(k);
-        } catch {
-        }
-        if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
-          return `${k}=${REDACTED_VALUE}`;
-        }
-        return part;
-      }).join("&");
+      const safeHash = redactKeyValuePairs(rawHash);
       if (safeHash !== rawHash) {
         parsed.hash = `#${safeHash}`;
         mutated = true;
@@ -1149,6 +1157,32 @@ function redactUrl(rawUrl, secretValues = []) {
       result = parsed.toString();
     }
   } catch {
+    let fallback = result.replace(
+      /(^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/|^\/\/)([^\/?#@]+)@/,
+      (_m, scheme, userinfo) => {
+        const colonIdx = userinfo.indexOf(":");
+        if (colonIdx >= 0) {
+          const user = userinfo.slice(0, colonIdx);
+          return `${scheme}${user}:${REDACTED_VALUE}@`;
+        }
+        if (/^\{\{[^{}]+\}\}$/.test(userinfo.trim())) {
+          return `${scheme}${userinfo}@`;
+        }
+        return `${scheme}${REDACTED_VALUE}@`;
+      }
+    );
+    const hashIdx = fallback.indexOf("#");
+    let hashPart = "";
+    if (hashIdx >= 0) {
+      hashPart = "#" + redactKeyValuePairs(fallback.slice(hashIdx + 1));
+      fallback = fallback.slice(0, hashIdx);
+    }
+    const queryIdx = fallback.indexOf("?");
+    if (queryIdx >= 0) {
+      const queryPart = redactKeyValuePairs(fallback.slice(queryIdx + 1));
+      fallback = `${fallback.slice(0, queryIdx)}?${queryPart}`;
+    }
+    result = `${fallback}${hashPart}`;
   }
   return result;
 }
@@ -6866,6 +6900,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
   const [exportFormat, setExportFormat] = useState2("openapi");
   const [exportCopied, setExportCopied] = useState2(false);
   const exportCopyTimerRef = useRef2(null);
+  const previewReqIdRef = useRef2(0);
   const [selectedEnvId, setSelectedEnvId] = useState2(
     store.activeEnvId ?? store.environments[0]?.id ?? ""
   );
@@ -6931,6 +6966,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       setHubCategory("all");
       setHubImportingId(null);
     } else if (store.activeModal === "import-spec" || store.activeModal === "import-curl") {
+      previewReqIdRef.current += 1;
       setImportText("");
       setImportUrl("");
       setImportUrlBusy(false);
@@ -6938,6 +6974,8 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       setImportPreview(null);
       setDiffFilter("all");
       setSelectedDiffKeys(/* @__PURE__ */ new Set());
+    } else if (!store.activeModal) {
+      previewReqIdRef.current += 1;
     } else if (store.activeModal === "export-collection") {
       if (exportCopyTimerRef.current) {
         clearTimeout(exportCopyTimerRef.current);
@@ -7425,10 +7463,9 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     const isCurl = store.activeModal === "import-curl";
     const openDiffPreview = (preview) => {
       const changedKeys = preview.diff.items.filter((it) => it.status !== "unchanged").map((it) => it.key);
-      const initialKeys = changedKeys.length > 0 ? changedKeys : preview.diff.items.map((it) => it.key);
       setImportPreview(preview);
       setDiffFilter("all");
-      setSelectedDiffKeys(new Set(initialKeys));
+      setSelectedDiffKeys(new Set(changedKeys));
     };
     const handleFileUpload = (e) => {
       const file = e.target.files?.[0];
@@ -7443,40 +7480,51 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     };
     const handleImportOrPreview = async () => {
       if (!importText.trim() || importBusy || importUrlBusy) return;
+      const reqId = ++previewReqIdRef.current;
       setImportBusy(true);
       try {
         if (isCurl) {
           const res = await actions.importRawText(importText, "curl");
+          if (reqId !== previewReqIdRef.current) return;
           sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3e3 });
           setImportText("");
           close();
           return;
         }
         const preview = await actions.previewImportRawText(importText, "spec-import");
+        if (reqId !== previewReqIdRef.current) return;
         openDiffPreview(preview);
       } catch (err) {
+        if (reqId !== previewReqIdRef.current) return;
         sdk.ui.toast({
           message: err instanceof Error ? err.message : String(err),
           tone: "error"
         });
       } finally {
-        setImportBusy(false);
+        if (reqId === previewReqIdRef.current) {
+          setImportBusy(false);
+        }
       }
     };
     const handleFetchUrlPreview = async () => {
       const trimmed = importUrl.trim();
       if (!trimmed || importUrlBusy || importBusy) return;
+      const reqId = ++previewReqIdRef.current;
       setImportUrlBusy(true);
       try {
         const preview = await actions.previewImportFromUrl(trimmed);
+        if (reqId !== previewReqIdRef.current) return;
         openDiffPreview(preview);
       } catch (err) {
+        if (reqId !== previewReqIdRef.current) return;
         sdk.ui.toast({
           message: err instanceof Error ? err.message : String(err),
           tone: "error"
         });
       } finally {
-        setImportUrlBusy(false);
+        if (reqId === previewReqIdRef.current) {
+          setImportUrlBusy(false);
+        }
       }
     };
     const handleConfirmMerge = async () => {
@@ -7590,9 +7638,11 @@ function StudioModals({ store, actions, sdk, ui, t }) {
               return /* @__PURE__ */ jsxs2(
                 "button",
                 {
+                  id: `as-diff-tab-${tab.id}`,
                   type: "button",
                   role: "tab",
                   "aria-selected": active,
+                  "aria-controls": "as-diff-panel",
                   tabIndex: active ? 0 : -1,
                   className: "as-diff-tab",
                   "data-active": active ? "true" : "false",
@@ -7607,67 +7657,72 @@ function StudioModals({ store, actions, sdk, ui, t }) {
               );
             }) }),
             /* @__PURE__ */ jsxs2("div", { className: "as-diff-select-actions", children: [
-              /* @__PURE__ */ jsxs2("span", { className: "as-diff-selected-count as-tabular", children: [
-                selectedDiffKeys.size,
-                "/",
-                diff.items.length
-              ] }),
+              /* @__PURE__ */ jsx2("span", { className: "as-diff-selected-count as-tabular", children: diffFilter === "all" ? `${selectedDiffKeys.size}/${diff.items.length}` : `${visibleItems.filter((it) => selectedDiffKeys.has(it.key)).length}/${visibleItems.length}` }),
               /* @__PURE__ */ jsx2(Button, { type: "button", variant: "outline", size: "xs", onClick: selectVisible, children: t("diffSelectAll") }),
               /* @__PURE__ */ jsx2(Button, { type: "button", variant: "outline", size: "xs", onClick: clearVisible, children: t("diffDeselectAll") })
             ] })
           ] }),
-          /* @__PURE__ */ jsx2("div", { className: "as-diff-list", children: visibleItems.length === 0 ? /* @__PURE__ */ jsx2("div", { className: "as-diff-empty", children: t("diffEmptyFilter") }) : visibleItems.map((item) => {
-            const checked = selectedDiffKeys.has(item.key);
-            return /* @__PURE__ */ jsxs2(
-              "label",
-              {
-                className: "as-diff-row",
-                "data-status": item.status,
-                "data-checked": checked ? "true" : "false",
-                children: [
-                  /* @__PURE__ */ jsx2(
-                    "input",
-                    {
-                      type: "checkbox",
-                      checked,
-                      onChange: () => toggleDiffKey(item.key)
-                    }
-                  ),
-                  /* @__PURE__ */ jsxs2("div", { className: "as-diff-row-body", children: [
-                    /* @__PURE__ */ jsxs2("div", { className: "as-diff-row-top", children: [
-                      /* @__PURE__ */ jsx2("span", { className: "as-method", "data-method": item.method, children: item.method }),
-                      /* @__PURE__ */ jsx2("span", { className: "as-diff-row-name", children: item.name }),
+          /* @__PURE__ */ jsx2(
+            "div",
+            {
+              id: "as-diff-panel",
+              role: "tabpanel",
+              "aria-labelledby": `as-diff-tab-${diffFilter}`,
+              className: "as-diff-list",
+              children: visibleItems.length === 0 ? /* @__PURE__ */ jsx2("div", { className: "as-diff-empty", children: t("diffEmptyFilter") }) : visibleItems.map((item) => {
+                const checked = selectedDiffKeys.has(item.key);
+                return /* @__PURE__ */ jsxs2(
+                  "label",
+                  {
+                    className: "as-diff-row",
+                    "data-status": item.status,
+                    "data-checked": checked ? "true" : "false",
+                    children: [
                       /* @__PURE__ */ jsx2(
-                        "span",
+                        "input",
                         {
-                          className: `as-diff-status as-diff-status--${item.status}`,
-                          children: statusLabel(item.status)
+                          type: "checkbox",
+                          checked,
+                          onChange: () => toggleDiffKey(item.key)
                         }
-                      )
-                    ] }),
-                    /* @__PURE__ */ jsx2("div", { className: "as-diff-row-url", children: item.url }),
-                    item.changes.length > 0 && /* @__PURE__ */ jsx2("div", { className: "as-diff-changes", children: item.changes.map((chg, ci) => /* @__PURE__ */ jsxs2(
-                      "span",
-                      {
-                        className: "as-diff-chip",
-                        title: chg.before !== void 0 || chg.after !== void 0 ? `${chg.field}: ${chg.before ?? ""} \u2192 ${chg.after ?? ""}` : chg.field,
-                        children: [
-                          /* @__PURE__ */ jsx2("strong", { children: chg.field }),
-                          chg.before !== void 0 && chg.after !== void 0 && /* @__PURE__ */ jsxs2("span", { className: "as-diff-chip-val", children: [
-                            chg.before.slice(0, 28),
-                            " \u2192 ",
-                            chg.after.slice(0, 28)
-                          ] })
-                        ]
-                      },
-                      `${item.key}-${chg.field}-${ci}`
-                    )) })
-                  ] })
-                ]
-              },
-              item.key
-            );
-          }) }),
+                      ),
+                      /* @__PURE__ */ jsxs2("div", { className: "as-diff-row-body", children: [
+                        /* @__PURE__ */ jsxs2("div", { className: "as-diff-row-top", children: [
+                          /* @__PURE__ */ jsx2("span", { className: "as-method", "data-method": item.method, children: item.method }),
+                          /* @__PURE__ */ jsx2("span", { className: "as-diff-row-name", children: item.name }),
+                          /* @__PURE__ */ jsx2(
+                            "span",
+                            {
+                              className: `as-diff-status as-diff-status--${item.status}`,
+                              children: statusLabel(item.status)
+                            }
+                          )
+                        ] }),
+                        /* @__PURE__ */ jsx2("div", { className: "as-diff-row-url", children: item.url }),
+                        item.changes.length > 0 && /* @__PURE__ */ jsx2("div", { className: "as-diff-changes", children: item.changes.map((chg, ci) => /* @__PURE__ */ jsxs2(
+                          "span",
+                          {
+                            className: "as-diff-chip",
+                            title: chg.before !== void 0 || chg.after !== void 0 ? `${chg.field}: ${chg.before ?? ""} \u2192 ${chg.after ?? ""}` : chg.field,
+                            children: [
+                              /* @__PURE__ */ jsx2("strong", { children: chg.field }),
+                              chg.before !== void 0 && chg.after !== void 0 && /* @__PURE__ */ jsxs2("span", { className: "as-diff-chip-val", children: [
+                                chg.before.slice(0, 28),
+                                " \u2192 ",
+                                chg.after.slice(0, 28)
+                              ] })
+                            ]
+                          },
+                          `${item.key}-${chg.field}-${ci}`
+                        )) })
+                      ] })
+                    ]
+                  },
+                  `${item.key}::${item.incomingId}`
+                );
+              })
+            }
+          ),
           /* @__PURE__ */ jsxs2("div", { className: "as-diff-footer", children: [
             /* @__PURE__ */ jsxs2(
               Button,

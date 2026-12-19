@@ -1166,7 +1166,22 @@ export function autoImportSpec(
 /* ── 5. Idempotent Collection Merge (for Workspace Scan & Apifox Sync) ── */
 
 export function getEndpointMergeKey(ep: ApiEndpoint): string {
-  return ep.source?.externalId ?? `${ep.method}:${ep.url}`;
+  return ep.source?.externalId ?? `${ep.method}:${redactUrl(ep.url)}`;
+}
+
+function assignUniqueEndpointMergeKeys(
+  endpoints: readonly ApiEndpoint[],
+): Array<{ endpoint: ApiEndpoint; key: string }> {
+  const counts = new Map<string, number>();
+  return endpoints.map((endpoint) => {
+    const base = getEndpointMergeKey(endpoint);
+    const seen = (counts.get(base) ?? 0) + 1;
+    counts.set(base, seen);
+    return {
+      endpoint,
+      key: seen === 1 ? base : `${base}#${seen}`,
+    };
+  });
 }
 
 export function mergeImportedCollection(
@@ -1517,9 +1532,10 @@ export function computeCollectionMergeDiff(
         c.source.kind === incoming.source.kind),
   );
 
+  const incomingKeyed = assignUniqueEndpointMergeKeys(incoming.endpoints);
   if (!match) {
-    const items: EndpointMergeDiffItem[] = incoming.endpoints.map((ep) => ({
-      key: getEndpointMergeKey(ep),
+    const items: EndpointMergeDiffItem[] = incomingKeyed.map(({ endpoint: ep, key }) => ({
+      key,
       incomingId: ep.id,
       status: 'added',
       method: ep.method,
@@ -1539,9 +1555,10 @@ export function computeCollectionMergeDiff(
     };
   }
 
+  const existingKeyed = assignUniqueEndpointMergeKeys(match.endpoints);
   const existingByKey = new Map<string, ApiEndpoint>();
-  for (const ep of match.endpoints) {
-    existingByKey.set(getEndpointMergeKey(ep), ep);
+  for (const { endpoint: ep, key } of existingKeyed) {
+    existingByKey.set(key, ep);
   }
 
   const seenKeys = new Set<string>();
@@ -1550,8 +1567,7 @@ export function computeCollectionMergeDiff(
   let updated = 0;
   let unchanged = 0;
 
-  for (const ep of incoming.endpoints) {
-    const key = getEndpointMergeKey(ep);
+  for (const { endpoint: ep, key } of incomingKeyed) {
     seenKeys.add(key);
     const prev = existingByKey.get(key);
     if (!prev) {
@@ -1594,8 +1610,7 @@ export function computeCollectionMergeDiff(
   }
 
   let preservedManual = 0;
-  for (const prev of match.endpoints) {
-    const key = getEndpointMergeKey(prev);
+  for (const { endpoint: prev, key } of existingKeyed) {
     if (!seenKeys.has(key) && prev.source?.kind === 'manual') {
       preservedManual += 1;
     }
@@ -1618,9 +1633,9 @@ export function filterIncomingCollectionByKeys(
   selectedKeys: ReadonlySet<string> | readonly string[],
 ): ApiCollection {
   const keySet = selectedKeys instanceof Set ? selectedKeys : new Set(selectedKeys);
-  const keptEndpoints = incoming.endpoints.filter((ep) =>
-    keySet.has(getEndpointMergeKey(ep)),
-  );
+  const keptEndpoints = assignUniqueEndpointMergeKeys(incoming.endpoints)
+    .filter(({ key }) => keySet.has(key))
+    .map(({ endpoint }) => endpoint);
   const folderById = new Map(incoming.folders.map((f) => [f.id, f]));
   const keptFolderIds = new Set<string>();
   for (const ep of keptEndpoints) {

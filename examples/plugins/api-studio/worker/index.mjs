@@ -7423,13 +7423,31 @@ function redactSecretsInString(text, secretValues) {
   }
   return clean;
 }
+function redactKeyValuePairs(segment) {
+  return segment.split("&").map((part) => {
+    const eq = part.indexOf("=");
+    if (eq <= 0) return part;
+    const k = part.slice(0, eq);
+    const v = part.slice(eq + 1);
+    if (/^\{\{[^{}]+\}\}$/.test(v.trim())) return part;
+    let decodedKey = k;
+    try {
+      decodedKey = decodeURIComponent(k);
+    } catch {
+    }
+    if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
+      return `${k}=${REDACTED_VALUE}`;
+    }
+    return part;
+  }).join("&");
+}
 function redactUrl(rawUrl, secretValues = []) {
   let result = redactSecretsInString(rawUrl, secretValues);
   try {
     const parsed = new URL(result);
     let mutated = false;
-    for (const [k] of parsed.searchParams.entries()) {
-      if (isSensitiveQueryKey(k)) {
+    for (const [k, v] of parsed.searchParams.entries()) {
+      if (isSensitiveQueryKey(k) && !/^\{\{[^{}]+\}\}$/.test(v.trim())) {
         parsed.searchParams.set(k, REDACTED_VALUE);
         mutated = true;
       }
@@ -7437,23 +7455,13 @@ function redactUrl(rawUrl, secretValues = []) {
     if (parsed.password) {
       parsed.password = REDACTED_VALUE;
       mutated = true;
+    } else if (parsed.username && !/^\{\{[^{}]+\}\}$/.test(parsed.username)) {
+      parsed.username = REDACTED_VALUE;
+      mutated = true;
     }
     if (parsed.hash && parsed.hash.length > 1) {
       const rawHash = parsed.hash.slice(1);
-      const safeHash = rawHash.split("&").map((part) => {
-        const eq = part.indexOf("=");
-        if (eq <= 0) return part;
-        const k = part.slice(0, eq);
-        let decodedKey = k;
-        try {
-          decodedKey = decodeURIComponent(k);
-        } catch {
-        }
-        if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
-          return `${k}=${REDACTED_VALUE}`;
-        }
-        return part;
-      }).join("&");
+      const safeHash = redactKeyValuePairs(rawHash);
       if (safeHash !== rawHash) {
         parsed.hash = `#${safeHash}`;
         mutated = true;
@@ -7463,6 +7471,32 @@ function redactUrl(rawUrl, secretValues = []) {
       result = parsed.toString();
     }
   } catch {
+    let fallback = result.replace(
+      /(^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/|^\/\/)([^\/?#@]+)@/,
+      (_m, scheme, userinfo) => {
+        const colonIdx = userinfo.indexOf(":");
+        if (colonIdx >= 0) {
+          const user = userinfo.slice(0, colonIdx);
+          return `${scheme}${user}:${REDACTED_VALUE}@`;
+        }
+        if (/^\{\{[^{}]+\}\}$/.test(userinfo.trim())) {
+          return `${scheme}${userinfo}@`;
+        }
+        return `${scheme}${REDACTED_VALUE}@`;
+      }
+    );
+    const hashIdx = fallback.indexOf("#");
+    let hashPart = "";
+    if (hashIdx >= 0) {
+      hashPart = "#" + redactKeyValuePairs(fallback.slice(hashIdx + 1));
+      fallback = fallback.slice(0, hashIdx);
+    }
+    const queryIdx = fallback.indexOf("?");
+    if (queryIdx >= 0) {
+      const queryPart = redactKeyValuePairs(fallback.slice(queryIdx + 1));
+      fallback = `${fallback.slice(0, queryIdx)}?${queryPart}`;
+    }
+    result = `${fallback}${hashPart}`;
   }
   return result;
 }
@@ -8716,7 +8750,19 @@ function autoImportSpec(rawText, origin = "import") {
   throw new Error("Unsupported format. Expected cURL, OpenAPI 3.0, Swagger 2.0, or Postman v2.1 (JSON/YAML).");
 }
 function getEndpointMergeKey(ep) {
-  return ep.source?.externalId ?? `${ep.method}:${ep.url}`;
+  return ep.source?.externalId ?? `${ep.method}:${redactUrl(ep.url)}`;
+}
+function assignUniqueEndpointMergeKeys(endpoints) {
+  const counts = /* @__PURE__ */ new Map();
+  return endpoints.map((endpoint) => {
+    const base = getEndpointMergeKey(endpoint);
+    const seen = (counts.get(base) ?? 0) + 1;
+    counts.set(base, seen);
+    return {
+      endpoint,
+      key: seen === 1 ? base : `${base}#${seen}`
+    };
+  });
 }
 function mergeImportedCollection(existingCollections, incoming, options) {
   const matchIdx = existingCollections.findIndex(
@@ -8862,9 +8908,10 @@ function computeCollectionMergeDiff(existingCollections, incoming) {
   const match = existingCollections.find(
     (c) => c.id === incoming.id || incoming.source?.externalId && c.source?.externalId && c.source.externalId === incoming.source.externalId && c.source.kind === incoming.source.kind
   );
+  const incomingKeyed = assignUniqueEndpointMergeKeys(incoming.endpoints);
   if (!match) {
-    const items2 = incoming.endpoints.map((ep) => ({
-      key: getEndpointMergeKey(ep),
+    const items2 = incomingKeyed.map(({ endpoint: ep, key }) => ({
+      key,
       incomingId: ep.id,
       status: "added",
       method: ep.method,
@@ -8883,17 +8930,17 @@ function computeCollectionMergeDiff(existingCollections, incoming) {
       items: items2
     };
   }
+  const existingKeyed = assignUniqueEndpointMergeKeys(match.endpoints);
   const existingByKey = /* @__PURE__ */ new Map();
-  for (const ep of match.endpoints) {
-    existingByKey.set(getEndpointMergeKey(ep), ep);
+  for (const { endpoint: ep, key } of existingKeyed) {
+    existingByKey.set(key, ep);
   }
   const seenKeys = /* @__PURE__ */ new Set();
   const items = [];
   let added = 0;
   let updated = 0;
   let unchanged = 0;
-  for (const ep of incoming.endpoints) {
-    const key = getEndpointMergeKey(ep);
+  for (const { endpoint: ep, key } of incomingKeyed) {
     seenKeys.add(key);
     const prev = existingByKey.get(key);
     if (!prev) {
@@ -8935,8 +8982,7 @@ function computeCollectionMergeDiff(existingCollections, incoming) {
     }
   }
   let preservedManual = 0;
-  for (const prev of match.endpoints) {
-    const key = getEndpointMergeKey(prev);
+  for (const { endpoint: prev, key } of existingKeyed) {
     if (!seenKeys.has(key) && prev.source?.kind === "manual") {
       preservedManual += 1;
     }
@@ -8954,9 +9000,7 @@ function computeCollectionMergeDiff(existingCollections, incoming) {
 }
 function filterIncomingCollectionByKeys(incoming, selectedKeys) {
   const keySet = selectedKeys instanceof Set ? selectedKeys : new Set(selectedKeys);
-  const keptEndpoints = incoming.endpoints.filter(
-    (ep) => keySet.has(getEndpointMergeKey(ep))
-  );
+  const keptEndpoints = assignUniqueEndpointMergeKeys(incoming.endpoints).filter(({ key }) => keySet.has(key)).map(({ endpoint }) => endpoint);
   const folderById = new Map(incoming.folders.map((f) => [f.id, f]));
   const keptFolderIds = /* @__PURE__ */ new Set();
   for (const ep of keptEndpoints) {

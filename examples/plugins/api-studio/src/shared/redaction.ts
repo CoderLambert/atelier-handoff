@@ -73,13 +73,36 @@ export function redactSecretsInString(text: string, secretValues: readonly strin
   return clean;
 }
 
+function redactKeyValuePairs(segment: string): string {
+  return segment
+    .split('&')
+    .map((part) => {
+      const eq = part.indexOf('=');
+      if (eq <= 0) return part;
+      const k = part.slice(0, eq);
+      const v = part.slice(eq + 1);
+      if (/^\{\{[^{}]+\}\}$/.test(v.trim())) return part;
+      let decodedKey = k;
+      try {
+        decodedKey = decodeURIComponent(k);
+      } catch {
+        /* keep raw key */
+      }
+      if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
+        return `${k}=${REDACTED_VALUE}`;
+      }
+      return part;
+    })
+    .join('&');
+}
+
 export function redactUrl(rawUrl: string, secretValues: readonly string[] = []): string {
   let result = redactSecretsInString(rawUrl, secretValues);
   try {
     const parsed = new URL(result);
     let mutated = false;
-    for (const [k] of parsed.searchParams.entries()) {
-      if (isSensitiveQueryKey(k)) {
+    for (const [k, v] of parsed.searchParams.entries()) {
+      if (isSensitiveQueryKey(k) && !/^\{\{[^{}]+\}\}$/.test(v.trim())) {
         parsed.searchParams.set(k, REDACTED_VALUE);
         mutated = true;
       }
@@ -87,27 +110,14 @@ export function redactUrl(rawUrl: string, secretValues: readonly string[] = []):
     if (parsed.password) {
       parsed.password = REDACTED_VALUE;
       mutated = true;
+    } else if (parsed.username && !/^\{\{[^{}]+\}\}$/.test(parsed.username)) {
+      // Token-as-username Basic auth (e.g. https://sk-live-token@api.example.com)
+      parsed.username = REDACTED_VALUE;
+      mutated = true;
     }
     if (parsed.hash && parsed.hash.length > 1) {
       const rawHash = parsed.hash.slice(1);
-      const safeHash = rawHash
-        .split('&')
-        .map((part) => {
-          const eq = part.indexOf('=');
-          if (eq <= 0) return part;
-          const k = part.slice(0, eq);
-          let decodedKey = k;
-          try {
-            decodedKey = decodeURIComponent(k);
-          } catch {
-            /* keep raw key */
-          }
-          if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
-            return `${k}=${REDACTED_VALUE}`;
-          }
-          return part;
-        })
-        .join('&');
+      const safeHash = redactKeyValuePairs(rawHash);
       if (safeHash !== rawHash) {
         parsed.hash = `#${safeHash}`;
         mutated = true;
@@ -117,7 +127,33 @@ export function redactUrl(rawUrl: string, secretValues: readonly string[] = []):
       result = parsed.toString();
     }
   } catch {
-    /* Non-URL or template URL; string replacement already applied. */
+    // Non-URL, relative URL, or template URL (e.g. {{baseUrl}}/v1?api_key=sk#token=abc)
+    let fallback = result.replace(
+      /(^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/|^\/\/)([^\/?#@]+)@/,
+      (_m, scheme: string, userinfo: string) => {
+        const colonIdx = userinfo.indexOf(':');
+        if (colonIdx >= 0) {
+          const user = userinfo.slice(0, colonIdx);
+          return `${scheme}${user}:${REDACTED_VALUE}@`;
+        }
+        if (/^\{\{[^{}]+\}\}$/.test(userinfo.trim())) {
+          return `${scheme}${userinfo}@`;
+        }
+        return `${scheme}${REDACTED_VALUE}@`;
+      },
+    );
+    const hashIdx = fallback.indexOf('#');
+    let hashPart = '';
+    if (hashIdx >= 0) {
+      hashPart = '#' + redactKeyValuePairs(fallback.slice(hashIdx + 1));
+      fallback = fallback.slice(0, hashIdx);
+    }
+    const queryIdx = fallback.indexOf('?');
+    if (queryIdx >= 0) {
+      const queryPart = redactKeyValuePairs(fallback.slice(queryIdx + 1));
+      fallback = `${fallback.slice(0, queryIdx)}?${queryPart}`;
+    }
+    result = `${fallback}${hashPart}`;
   }
   return result;
 }

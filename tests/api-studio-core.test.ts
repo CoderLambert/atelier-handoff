@@ -2436,3 +2436,110 @@ test('computeCollectionMergeDiff & filterIncomingCollectionByKeys compute secret
   assert.equal(mergedCol.endpoints.some((ep) => ep.id === 'ep-manual-health'), true);
   assert.equal(mergedCol.endpoints.some((ep) => ep.source?.operationId === 'createRefund'), true);
 });
+
+test('Step 7 review edge cases: template/relative/username-only URL redaction, duplicate keys, nested/cyclic folders, and synced preservation', () => {
+  const colWithTemplateUrls = {
+    id: 'col-tpl-sec',
+    name: 'Secret URLs',
+    folders: [
+      { id: 'f-root', name: 'Root', parentId: null },
+      { id: 'f-child', name: 'Child', parentId: 'f-root' },
+      { id: 'f-cycle-a', name: 'CycleA', parentId: 'f-cycle-b' },
+      { id: 'f-cycle-b', name: 'CycleB', parentId: 'f-cycle-a' },
+      { id: 'f-unused', name: 'Unused', parentId: null },
+    ],
+    endpoints: [
+      {
+        id: 'ep-1',
+        name: 'Template Query + Fragment',
+        folderId: 'f-child',
+        method: 'GET' as const,
+        url: '{{baseUrl}}/v1/users?api_key=sk-live-secret-1&ok=1#access_token=tok-frag-9',
+        params: [],
+        headers: [],
+        auth: { type: 'none' as const },
+        body: { mode: 'none' as const, content: '' },
+        extractions: [],
+        assertions: [],
+        updatedAt: '2026-12-19T00:00:00.000Z',
+      },
+      {
+        id: 'ep-2',
+        name: 'Duplicate Method+URL #1',
+        folderId: 'f-cycle-a',
+        method: 'POST' as const,
+        url: 'https://sk-username-only-secret@api.example.com/v1/events',
+        params: [],
+        headers: [],
+        auth: { type: 'none' as const },
+        body: { mode: 'json' as const, content: '{"kind":"a"}' },
+        extractions: [],
+        assertions: [],
+        updatedAt: '2026-12-19T00:00:00.000Z',
+      },
+      {
+        id: 'ep-3',
+        name: 'Duplicate Method+URL #2',
+        folderId: 'f-unused',
+        method: 'POST' as const,
+        url: 'https://sk-username-only-secret@api.example.com/v1/events',
+        params: [],
+        headers: [],
+        auth: { type: 'none' as const },
+        body: { mode: 'json' as const, content: '{"kind":"b"}' },
+        extractions: [],
+        assertions: [],
+        updatedAt: '2026-12-19T00:00:00.000Z',
+      },
+    ],
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  };
+
+  const diff = computeCollectionMergeDiff([], colWithTemplateUrls);
+  const serialized = JSON.stringify(diff);
+  assert.ok(!serialized.includes('sk-live-secret-1'), 'template query api_key must be redacted');
+  assert.ok(!serialized.includes('tok-frag-9'), 'template fragment access_token must be redacted');
+  assert.ok(!serialized.includes('sk-username-only-secret'), 'username-only userinfo token must be redacted');
+  assert.ok(serialized.includes('ok=1'), 'non-secret query param should remain visible');
+
+  const uniqueKeys = new Set(diff.items.map((it) => it.key));
+  assert.equal(uniqueKeys.size, 3);
+  assert.notEqual(diff.items[1]?.key, diff.items[2]?.key);
+
+  const filtered = filterIncomingCollectionByKeys(colWithTemplateUrls, [
+    diff.items[0]!.key,
+    diff.items[1]!.key,
+  ]);
+  assert.equal(filtered.endpoints.length, 2);
+  const keptFolderIds = new Set(filtered.folders.map((f) => f.id));
+  assert.equal(keptFolderIds.has('f-root'), true, 'ancestor folder must be retained');
+  assert.equal(keptFolderIds.has('f-child'), true, 'direct folder must be retained');
+  assert.equal(keptFolderIds.has('f-cycle-a'), true, 'cyclic folder A retained');
+  assert.equal(keptFolderIds.has('f-cycle-b'), true, 'cyclic folder B retained without infinite loop');
+  assert.equal(keptFolderIds.has('f-unused'), false, 'unused folder must be pruned');
+
+  const existingSynced = {
+    ...colWithTemplateUrls,
+    endpoints: [
+      {
+        ...colWithTemplateUrls.endpoints[0]!,
+        source: { kind: 'openapi' as const, externalId: 'op-synced-keep' },
+      },
+    ],
+  };
+  const incomingOne = {
+    ...colWithTemplateUrls,
+    endpoints: [
+      {
+        ...colWithTemplateUrls.endpoints[1]!,
+        source: { kind: 'openapi' as const, externalId: 'op-synced-new' },
+      },
+    ],
+  };
+  const selectiveMerged = mergeImportedCollection([existingSynced], incomingOne, {
+    preserveUnmatched: true,
+  });
+  const ids = selectiveMerged.collections[0]!.endpoints.map((e) => e.source?.externalId);
+  assert.ok(ids.includes('op-synced-keep'), 'unmatched synced endpoint must be preserved');
+  assert.ok(ids.includes('op-synced-new'), 'newly selected endpoint must be added');
+});

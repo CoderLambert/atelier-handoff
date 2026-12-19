@@ -74,6 +74,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
   const [exportFormat, setExportFormat] = useState<'openapi' | 'postman'>('openapi');
   const [exportCopied, setExportCopied] = useState(false);
   const exportCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previewReqIdRef = useRef(0);
 
   // Environment modal local state
   const [selectedEnvId, setSelectedEnvId] = useState<string>(
@@ -150,6 +151,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       setHubCategory('all');
       setHubImportingId(null);
     } else if (store.activeModal === 'import-spec' || store.activeModal === 'import-curl') {
+      previewReqIdRef.current += 1;
       setImportText('');
       setImportUrl('');
       setImportUrlBusy(false);
@@ -157,6 +159,8 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       setImportPreview(null);
       setDiffFilter('all');
       setSelectedDiffKeys(new Set());
+    } else if (!store.activeModal) {
+      previewReqIdRef.current += 1;
     } else if (store.activeModal === 'export-collection') {
       if (exportCopyTimerRef.current) {
         clearTimeout(exportCopyTimerRef.current);
@@ -663,11 +667,9 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       const changedKeys = preview.diff.items
         .filter((it) => it.status !== 'unchanged')
         .map((it) => it.key);
-      const initialKeys =
-        changedKeys.length > 0 ? changedKeys : preview.diff.items.map((it) => it.key);
       setImportPreview(preview);
       setDiffFilter('all');
-      setSelectedDiffKeys(new Set(initialKeys));
+      setSelectedDiffKeys(new Set(changedKeys));
     };
 
     const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -684,41 +686,52 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
 
     const handleImportOrPreview = async () => {
       if (!importText.trim() || importBusy || importUrlBusy) return;
+      const reqId = ++previewReqIdRef.current;
       setImportBusy(true);
       try {
         if (isCurl) {
           const res = await actions.importRawText(importText, 'curl');
+          if (reqId !== previewReqIdRef.current) return;
           sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3000 });
           setImportText('');
           close();
           return;
         }
         const preview = await actions.previewImportRawText(importText, 'spec-import');
+        if (reqId !== previewReqIdRef.current) return;
         openDiffPreview(preview);
       } catch (err) {
+        if (reqId !== previewReqIdRef.current) return;
         sdk.ui.toast({
           message: err instanceof Error ? err.message : String(err),
           tone: 'error',
         });
       } finally {
-        setImportBusy(false);
+        if (reqId === previewReqIdRef.current) {
+          setImportBusy(false);
+        }
       }
     };
 
     const handleFetchUrlPreview = async () => {
       const trimmed = importUrl.trim();
       if (!trimmed || importUrlBusy || importBusy) return;
+      const reqId = ++previewReqIdRef.current;
       setImportUrlBusy(true);
       try {
         const preview = await actions.previewImportFromUrl(trimmed);
+        if (reqId !== previewReqIdRef.current) return;
         openDiffPreview(preview);
       } catch (err) {
+        if (reqId !== previewReqIdRef.current) return;
         sdk.ui.toast({
           message: err instanceof Error ? err.message : String(err),
           tone: 'error',
         });
       } finally {
-        setImportUrlBusy(false);
+        if (reqId === previewReqIdRef.current) {
+          setImportUrlBusy(false);
+        }
       }
     };
 
@@ -845,9 +858,11 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                 return (
                   <button
                     key={tab.id}
+                    id={`as-diff-tab-${tab.id}`}
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    aria-controls="as-diff-panel"
                     tabIndex={active ? 0 : -1}
                     className="as-diff-tab"
                     data-active={active ? 'true' : 'false'}
@@ -862,7 +877,9 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
             </div>
             <div className="as-diff-select-actions">
               <span className="as-diff-selected-count as-tabular">
-                {selectedDiffKeys.size}/{diff.items.length}
+                {diffFilter === 'all'
+                  ? `${selectedDiffKeys.size}/${diff.items.length}`
+                  : `${visibleItems.filter((it) => selectedDiffKeys.has(it.key)).length}/${visibleItems.length}`}
               </span>
               <Button type="button" variant="outline" size="xs" onClick={selectVisible}>
                 {t('diffSelectAll')}
@@ -873,7 +890,12 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
             </div>
           </div>
 
-          <div className="as-diff-list">
+          <div
+            id="as-diff-panel"
+            role="tabpanel"
+            aria-labelledby={`as-diff-tab-${diffFilter}`}
+            className="as-diff-list"
+          >
             {visibleItems.length === 0 ? (
               <div className="as-diff-empty">{t('diffEmptyFilter')}</div>
             ) : (
@@ -881,7 +903,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                 const checked = selectedDiffKeys.has(item.key);
                 return (
                   <label
-                    key={item.key}
+                    key={`${item.key}::${item.incomingId}`}
                     className="as-diff-row"
                     data-status={item.status}
                     data-checked={checked ? 'true' : 'false'}
