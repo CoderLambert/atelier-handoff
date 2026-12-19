@@ -45,6 +45,16 @@ import {
   type WsSessionState,
 } from '../shared/types.js';
 import {
+  STORAGE_CHUNK_MAX_BYTES,
+  STORAGE_INLINE_THRESHOLD_BYTES,
+  WORKER_SYNC_CHUNK_MAX_BYTES,
+  WORKER_SYNC_INLINE_THRESHOLD_BYTES,
+  buildCollectionChunkKey,
+  splitStringForJsonStorage,
+  utf8ByteLength,
+  type CollectionChunkManifestEntry,
+} from '../shared/storage-chunks.js';
+import {
   createCaseFromEndpoint,
   deleteEndpointCase as removeCaseFromList,
   materializeEndpointForCase,
@@ -461,6 +471,44 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     }
   }
 
+  const lastPersistedChunks = new Map<string, { json: string; chunkCount: number }>();
+
+  async function callWorkerStateSync(
+    syncPayload: {
+      collections: ApiCollection[];
+      environments: ApiEnvironment[];
+      activeEnvId: string | null;
+      history: HistoryEntry[];
+      cookies?: CookieJarEntry[];
+      apifox?: ApifoxConfig;
+    },
+    targetProjectId: string | null,
+  ): Promise<WorkspaceSnapshot> {
+    const colsJson = JSON.stringify(syncPayload.collections);
+    if (utf8ByteLength(colsJson) <= WORKER_SYNC_INLINE_THRESHOLD_BYTES) {
+      return await sdk.worker.call<WorkspaceSnapshot>(
+        'state.sync',
+        syncPayload,
+        { projectId: targetProjectId },
+      );
+    }
+    const chunks = splitStringForJsonStorage(colsJson, WORKER_SYNC_CHUNK_MAX_BYTES);
+    const syncId = `sync-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    for (let i = 0; i < chunks.length; i += 1) {
+      await sdk.worker.call(
+        'state.syncChunk',
+        { syncId, index: i, total: chunks.length, data: chunks[i] },
+        { projectId: targetProjectId },
+      );
+    }
+    const { collections: _omitted, ...rest } = syncPayload;
+    return await sdk.worker.call<WorkspaceSnapshot>(
+      'state.sync',
+      { syncId, ...rest },
+      { projectId: targetProjectId },
+    );
+  }
+
   async function persistState(next?: Partial<PersistedPluginState>, nextHistory?: HistoryEntry[]): Promise<void> {
     const scope = scopeForProject(state.projectId);
     const { safeCollections, extractedSecrets } = sanitizeCollectionsForStorage(
@@ -494,15 +542,94 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
                 : ep,
             ),
           }));
-    const payload: PersistedPluginState = {
-      collections: finalCollections,
-      environments: stripSecretsFromEnvs(next?.environments ?? state.environments),
-      activeEnvId: next?.activeEnvId !== undefined ? next.activeEnvId : state.activeEnvId,
-      apifox: next?.apifox ?? state.apifox,
-      cookies: next?.cookies ?? state.cookies,
-    };
+    const safeEnvs = stripSecretsFromEnvs(next?.environments ?? state.environments);
+    const activeEnvIdVal = next?.activeEnvId !== undefined ? next.activeEnvId : state.activeEnvId;
+    const apifoxVal = next?.apifox ?? state.apifox;
+    const cookiesVal = next?.cookies ?? state.cookies;
+
     try {
-      await sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
+      const colsJson = JSON.stringify(finalCollections);
+      if (utf8ByteLength(colsJson) <= STORAGE_INLINE_THRESHOLD_BYTES) {
+        const payload: PersistedPluginState = {
+          collections: finalCollections,
+          environments: safeEnvs,
+          activeEnvId: activeEnvIdVal,
+          apifox: apifoxVal,
+          cookies: cookiesVal,
+        };
+        await sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
+        // Clean up any previously chunked collections that were removed or shrank back inline
+        if (lastPersistedChunks.size > 0 && typeof sdk.storage.delete === 'function') {
+          const deletions: Promise<unknown>[] = [];
+          for (const [oldColId, meta] of lastPersistedChunks.entries()) {
+            for (let i = 0; i < meta.chunkCount; i += 1) {
+              deletions.push(sdk.storage.delete(buildCollectionChunkKey(oldColId, i), scope).catch(() => undefined));
+            }
+          }
+          await Promise.all(deletions);
+          lastPersistedChunks.clear();
+        }
+      } else {
+        const manifest: CollectionChunkManifestEntry[] = [];
+        const activeColIds = new Set<string>();
+        const staleKeysToDelete: string[] = [];
+
+        for (const col of finalCollections) {
+          activeColIds.add(col.id);
+          const colJson = JSON.stringify(col);
+          const prev = lastPersistedChunks.get(col.id);
+          if (prev && prev.json === colJson) {
+            manifest.push({ id: col.id, chunkCount: prev.chunkCount });
+            continue;
+          }
+          const chunks = splitStringForJsonStorage(colJson, STORAGE_CHUNK_MAX_BYTES);
+          for (let i = 0; i < chunks.length; i += 6) {
+            const batch = chunks.slice(i, i + 6);
+            await Promise.all(
+              batch.map((chunk, offset) =>
+                sdk.storage.put(buildCollectionChunkKey(col.id, i + offset), chunk, scope),
+              ),
+            );
+          }
+          if (prev && prev.chunkCount > chunks.length) {
+            for (let i = chunks.length; i < prev.chunkCount; i += 1) {
+              staleKeysToDelete.push(buildCollectionChunkKey(col.id, i));
+            }
+          }
+          lastPersistedChunks.set(col.id, { json: colJson, chunkCount: chunks.length });
+          manifest.push({ id: col.id, chunkCount: chunks.length });
+        }
+
+        for (const [oldColId, prev] of Array.from(lastPersistedChunks.entries())) {
+          if (!activeColIds.has(oldColId)) {
+            for (let i = 0; i < prev.chunkCount; i += 1) {
+              staleKeysToDelete.push(buildCollectionChunkKey(oldColId, i));
+            }
+            lastPersistedChunks.delete(oldColId);
+          }
+        }
+
+        const payload: PersistedPluginState = {
+          collections: [],
+          collectionManifest: manifest,
+          environments: safeEnvs,
+          activeEnvId: activeEnvIdVal,
+          apifox: apifoxVal,
+          cookies: cookiesVal,
+        };
+        await sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
+
+        if (staleKeysToDelete.length > 0 && typeof sdk.storage.delete === 'function') {
+          for (let i = 0; i < staleKeysToDelete.length; i += 6) {
+            await Promise.all(
+              staleKeysToDelete
+                .slice(i, i + 6)
+                .map((k) => sdk.storage.delete(k, scope).catch(() => undefined)),
+            );
+          }
+        }
+      }
+
       if (nextHistory) {
         await sdk.storage.put(STORAGE_HISTORY_KEY, nextHistory.slice(0, MAX_HISTORY_ENTRIES), scope);
       }
@@ -598,27 +725,70 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         sdk.storage.get(STORAGE_HISTORY_KEY, scope).catch(() => null),
       ]);
 
+      lastPersistedChunks.clear();
       const stored = (storedStateItem?.value ?? null) as Partial<PersistedPluginState> | null;
       const storedHistory = Array.isArray(storedHistoryItem?.value)
         ? (storedHistoryItem.value as HistoryEntry[]).slice(0, MAX_HISTORY_ENTRIES)
         : [];
+
+      let hydratedCollections: ApiCollection[] = Array.isArray(stored?.collections)
+        ? stored.collections
+        : [];
+      if (Array.isArray(stored?.collectionManifest) && stored.collectionManifest.length > 0) {
+        const loaded: ApiCollection[] = [];
+        for (const entry of stored.collectionManifest) {
+          if (!entry || typeof entry.id !== 'string' || typeof entry.chunkCount !== 'number' || entry.chunkCount < 1) {
+            continue;
+          }
+          const parts: string[] = [];
+          let ok = true;
+          for (let i = 0; i < entry.chunkCount; i += 6) {
+            const count = Math.min(6, entry.chunkCount - i);
+            const batch = await Promise.all(
+              Array.from({ length: count }, (_, offset) =>
+                sdk.storage.get(buildCollectionChunkKey(entry.id, i + offset), scope).catch(() => null),
+              ),
+            );
+            for (const item of batch) {
+              if (typeof item?.value !== 'string') {
+                ok = false;
+                break;
+              }
+              parts.push(item.value);
+            }
+            if (!ok) break;
+          }
+          if (ok && parts.length === entry.chunkCount) {
+            try {
+              const joined = parts.join('');
+              const parsedCol = JSON.parse(joined) as ApiCollection;
+              if (parsedCol && typeof parsedCol.id === 'string') {
+                loaded.push(parsedCol);
+                lastPersistedChunks.set(parsedCol.id, { json: joined, chunkCount: entry.chunkCount });
+              }
+            } catch {
+              // Skip corrupted chunked collection without crashing workspace hydration
+            }
+          }
+        }
+        hydratedCollections = loaded;
+      }
 
       const envs =
         Array.isArray(stored?.environments) && stored.environments.length > 0
           ? stored.environments
           : [createDefaultEnvironment()];
 
-      const snapshot = await sdk.worker.call<WorkspaceSnapshot>(
-        'state.sync',
+      const snapshot = await callWorkerStateSync(
         {
-          collections: Array.isArray(stored?.collections) ? stored.collections : [],
+          collections: hydratedCollections,
           environments: stripSecretsFromEnvs(envs),
           activeEnvId: stored?.activeEnvId ?? envs[0]?.id ?? null,
           history: storedHistory,
           cookies: Array.isArray(stored?.cookies) ? stored.cookies : [],
           apifox: stored?.apifox ?? state.apifox,
         },
-        { projectId },
+        projectId,
       );
 
       if (disposed || seq !== hydrateSeq) return;
@@ -716,15 +886,14 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       { collections: nextCollections, environments: nextEnvs, activeEnvId: nextActiveEnvId },
       nextHistory,
     );
-    const snapshot = await sdk.worker.call<WorkspaceSnapshot>(
-      'state.sync',
+    const snapshot = await callWorkerStateSync(
       {
         collections: nextCollections,
         environments: stripSecretsFromEnvs(nextEnvs),
         activeEnvId: nextActiveEnvId,
         history: nextHistory,
       },
-      { projectId: state.projectId },
+      state.projectId,
     );
     applySnapshot(snapshot);
   }

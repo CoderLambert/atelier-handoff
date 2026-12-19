@@ -590,6 +590,7 @@ export type CollectionRunStreamChunk =
 
 export interface PersistedPluginState {
   collections: ApiCollection[];
+  collectionManifest?: Array<{ id: string; chunkCount: number }>;
   environments: ApiEnvironment[];
   activeEnvId: string | null;
   apifox: ApifoxConfig;

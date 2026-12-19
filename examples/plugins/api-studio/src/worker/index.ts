@@ -62,6 +62,26 @@ let activeEnvId: string | null = null;
 let history: HistoryEntry[] = [];
 let cookies: CookieJarEntry[] = [];
 let cliTools: WorkspaceCliTool[] = [];
+interface PendingSyncBuffer {
+  total: number;
+  chunks: Array<string | undefined>;
+  received: number;
+  totalBytes: number;
+  updatedAt: number;
+}
+const MAX_PENDING_SYNC_BUFFERS = 4;
+const MAX_PENDING_SYNC_BYTES = 50 * 1024 * 1024;
+const PENDING_SYNC_TTL_MS = 60_000;
+const pendingSyncBuffers = new Map<string, PendingSyncBuffer>();
+
+function prunePendingSyncBuffers(now = Date.now()): void {
+  for (const [key, buf] of Array.from(pendingSyncBuffers.entries())) {
+    if (now - buf.updatedAt > PENDING_SYNC_TTL_MS) {
+      pendingSyncBuffers.delete(key);
+    }
+  }
+}
+
 let apifoxConfig: ApifoxConfig = {
   baseUrl: 'https://api.apifox.com',
   projectId: '',
@@ -528,8 +548,56 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     case 'state.get':
       return await buildSafeSnapshot();
 
+    case 'state.syncChunk': {
+      const syncId = typeof input.syncId === 'string' ? input.syncId.trim() : '';
+      const index = typeof input.index === 'number' && Number.isInteger(input.index) ? input.index : -1;
+      const total = typeof input.total === 'number' && Number.isInteger(input.total) ? input.total : 0;
+      const data = typeof input.data === 'string' ? input.data : '';
+      if (!syncId || total < 1 || total > 500 || index < 0 || index >= total) {
+        throw new Error('Invalid state.syncChunk payload.');
+      }
+      const now = Date.now();
+      prunePendingSyncBuffers(now);
+      let buf = pendingSyncBuffers.get(syncId);
+      if (!buf) {
+        if (pendingSyncBuffers.size >= MAX_PENDING_SYNC_BUFFERS) {
+          const oldest = pendingSyncBuffers.keys().next().value;
+          if (oldest !== undefined) pendingSyncBuffers.delete(oldest);
+        }
+        buf = { total, chunks: new Array(total), received: 0, totalBytes: 0, updatedAt: now };
+        pendingSyncBuffers.set(syncId, buf);
+      } else if (buf.total !== total) {
+        throw new Error('Mismatched chunk total for state.syncChunk.');
+      }
+      const prevLen = buf.chunks[index]?.length ?? 0;
+      const nextBytes = buf.totalBytes - prevLen + data.length;
+      if (nextBytes > MAX_PENDING_SYNC_BYTES) {
+        pendingSyncBuffers.delete(syncId);
+        throw new Error('Chunked state.sync payload exceeds safety limit.');
+      }
+      if (buf.chunks[index] === undefined) {
+        buf.received += 1;
+      }
+      buf.chunks[index] = data;
+      buf.totalBytes = nextBytes;
+      buf.updatedAt = now;
+      return { ok: true, received: buf.received, total: buf.total };
+    }
+
     case 'state.sync': {
-      if (Array.isArray(input.collections)) {
+      const syncId = typeof input.syncId === 'string' ? input.syncId.trim() : '';
+      if (syncId) {
+        const buf = pendingSyncBuffers.get(syncId);
+        pendingSyncBuffers.delete(syncId);
+        if (!buf || buf.received !== buf.total || buf.chunks.some((c) => typeof c !== 'string')) {
+          throw new Error('Incomplete chunked state.sync buffer.');
+        }
+        const parsedCols = JSON.parse(buf.chunks.join('')) as unknown;
+        if (!Array.isArray(parsedCols)) {
+          throw new Error('Chunked state.sync collections payload must be an array.');
+        }
+        collections = parsedCols as ApiCollection[];
+      } else if (Array.isArray(input.collections)) {
         collections = input.collections as ApiCollection[];
       }
       if (Array.isArray(input.environments)) {

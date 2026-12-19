@@ -6233,3 +6233,161 @@ test('Project Switcher & Hub Hardening: 25 MiB cap, cache byte-budget eviction, 
   assert.equal(store.getState().collections.length, 0);
   assert.equal(store.getState().activeCollectionId, null);
 });
+
+test('Chunked Storage & Worker Sync: persists and rehydrates >500KB collections under strict 256KB KV and 1.5MB HTTP limits', async () => {
+  const {
+    buildCollectionChunkKey,
+    splitStringForJsonStorage,
+    utf8ByteLength,
+  } = await import('../examples/plugins/api-studio/src/shared/storage-chunks.js');
+  const createApiStudioStore = await loadCreateApiStudioStore();
+
+  // 1. UTF-8 & surrogate-pair safe splitting strictly respects JSON byte limit
+  const emojiRich = '你好🚀API_Studio_测试_'.repeat(300);
+  const split = splitStringForJsonStorage(emojiRich, 1024);
+  assert.ok(split.length > 5);
+  assert.equal(split.join(''), emojiRich, 'joined chunks must losslessly equal original string');
+  for (const part of split) {
+    assert.ok(utf8ByteLength(JSON.stringify(part)) <= 1024, 'each chunk must stay within JSON byte limit');
+  }
+  const keyA = buildCollectionChunkKey('col:github/v3', 0);
+  assert.match(keyA, /^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/);
+
+  // 2. End-to-end store persistence + hydration with a >700KB collection enforcing 256KB per-key & 1.5MB RPC limits
+  const kv = new Map<string, unknown>();
+  const syncChunks = new Map<string, string[]>();
+  let workerCollections: unknown[] = [];
+  let syncChunkCalls = 0;
+
+  const bigEndpoints = Array.from({ length: 450 }, (_, i) =>
+    createEmptyEndpoint({
+      id: `ep-big-${i}`,
+      name: `GitHub Operation ${i}`,
+      url: `https://api.github.com/repos/{owner}/{repo}/items/${i}`,
+      description: 'D'.repeat(1600),
+    }),
+  );
+  const bigCol = {
+    id: 'col-github-full',
+    name: 'GitHub v3 REST API',
+    folders: [],
+    endpoints: bigEndpoints,
+    source: { kind: 'openapi' as const, origin: 'api-hub-official:github-rest' },
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  };
+  assert.ok(utf8ByteLength(JSON.stringify([bigCol])) > 700 * 1024, 'synthetic collection should exceed 700KB');
+
+  const toasts: Array<{ message: string; tone?: string }> = [];
+  const makeSdk = () => ({
+    context: { getActiveProjectId: () => 'proj-big-kv' },
+    storage: {
+      get: async (key: string, scope = 'global') => {
+        const k = `${scope}::${key}`;
+        return kv.has(k) ? { key, scope, value: kv.get(k) } : null;
+      },
+      put: async (key: string, value: unknown, scope = 'global') => {
+        const serialized = JSON.stringify(value ?? null);
+        if (Buffer.byteLength(serialized, 'utf8') > 256 * 1024) {
+          throw new Error('请求体过大 / 单条存储数据超过 256KB 上限');
+        }
+        kv.set(`${scope}::${key}`, value);
+        return { key, scope, value };
+      },
+      delete: async (key: string, scope = 'global') => {
+        const existed = kv.delete(`${scope}::${key}`);
+        return { deleted: existed };
+      },
+    },
+    worker: {
+      call: async (method: string, payload: Record<string, unknown>) => {
+        const bodyBytes = Buffer.byteLength(JSON.stringify(payload ?? {}), 'utf8');
+        if (bodyBytes > 1_500_000) {
+          throw new Error('请求体过大。');
+        }
+        if (method === 'state.syncChunk') {
+          syncChunkCalls += 1;
+          const sid = String(payload.syncId);
+          const arr = syncChunks.get(sid) ?? new Array<string>(Number(payload.total));
+          arr[Number(payload.index)] = String(payload.data);
+          syncChunks.set(sid, arr);
+          return { ok: true };
+        }
+        if (method === 'state.sync') {
+          if (typeof payload.syncId === 'string') {
+            const arr = syncChunks.get(payload.syncId) ?? [];
+            workerCollections = JSON.parse(arr.join('')) as unknown[];
+            syncChunks.delete(payload.syncId);
+          } else if (Array.isArray(payload.collections)) {
+            workerCollections = payload.collections;
+          }
+          return {
+            collections: workerCollections,
+            environments: [],
+            activeEnvId: null,
+            history: [],
+            cookies: [],
+            cliTools: [],
+            mock: { running: false, port: 0, baseUrl: null, routeCount: 0 },
+          };
+        }
+        if (method === 'hub.importOfficialSpec') {
+          workerCollections = [bigCol];
+          return {
+            kind: 'openapi',
+            templateId: 'github-rest',
+            collectionId: bigCol.id,
+            collectionName: bigCol.name,
+            added: bigEndpoints.length,
+            updated: 0,
+            endpointCount: bigEndpoints.length,
+            folderCount: 0,
+            finalUrl: 'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json',
+            sizeBytes: 15_000_000,
+            cached: false,
+            snapshot: {
+              collections: [bigCol],
+              environments: [],
+              activeEnvId: null,
+              history: [],
+              cookies: [],
+              cliTools: [],
+              mock: { running: false, port: 0, baseUrl: null, routeCount: 0 },
+            },
+          };
+        }
+        return {};
+      },
+      onEvent: async () => () => {},
+    },
+    events: { subscribe: () => () => {} },
+    ui: {
+      toast: (t: { message: string; tone?: string }) => {
+        toasts.push(t);
+      },
+    },
+  });
+
+  // Import big collection -> must persist via chunks with ZERO storage save errors
+  const store1 = createApiStudioStore(makeSdk() as never);
+  await store1.actions.importHubOfficialSpec('github-rest');
+  assert.equal(
+    toasts.some((t) => t.message.includes('storage save failed')),
+    false,
+    'chunked persistence must not trigger storage save failed toast',
+  );
+  const storedState = kv.get('project:proj-big-kv::api-studio:state:v1') as { collectionManifest?: Array<{ id: string; chunkCount: number }> };
+  assert.ok(Array.isArray(storedState?.collectionManifest) && storedState.collectionManifest.length === 1);
+  assert.ok(storedState.collectionManifest[0]!.chunkCount >= 4, 'large collection should be split into >= 4 chunks');
+
+  // Rehydrate fresh store instance -> must reassemble chunks AND sync via state.syncChunk
+  const store2 = createApiStudioStore(makeSdk() as never);
+  await store2.actions.hydrateProject('proj-big-kv');
+  assert.equal(store2.getState().collections.length, 1);
+  assert.equal(store2.getState().collections[0]?.endpoints.length, 450);
+  assert.ok(syncChunkCalls >= 2, 'large collection hydration must use chunked worker state.syncChunk');
+
+  // Deleting collection must clean up stale chunk keys in KV
+  await store2.actions.deleteCollection(bigCol.id);
+  const remainingChunkKeys = Array.from(kv.keys()).filter((k) => k.includes('::col.'));
+  assert.equal(remainingChunkKeys.length, 0, 'deleting collection must clean up its storage chunks');
+});

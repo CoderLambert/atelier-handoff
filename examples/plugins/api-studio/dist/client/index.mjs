@@ -21602,6 +21602,69 @@ function createTranslator(locale) {
 // examples/plugins/api-studio/src/client/store.ts
 import { useEffect as useEffect15, useState as useState17 } from "react";
 
+// examples/plugins/api-studio/src/shared/storage-chunks.ts
+var STORAGE_INLINE_THRESHOLD_BYTES = 120 * 1024;
+var STORAGE_CHUNK_MAX_BYTES = 180 * 1024;
+var WORKER_SYNC_INLINE_THRESHOLD_BYTES = 600 * 1024;
+var WORKER_SYNC_CHUNK_MAX_BYTES = 400 * 1024;
+var textEncoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+function utf8ByteLength(str) {
+  if (textEncoder) {
+    return textEncoder.encode(str).byteLength;
+  }
+  return str.length * 2;
+}
+function fnv1aHex(input) {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+function buildCollectionChunkKey(collectionId, chunkIndex) {
+  const sanitized = collectionId.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 64) || "col";
+  const prefix = /^[a-zA-Z0-9]/.test(sanitized) ? sanitized : `c${sanitized}`;
+  const hash = fnv1aHex(collectionId);
+  return `col.${prefix}.${hash}.c${chunkIndex}`;
+}
+function splitStringForJsonStorage(input, maxBytes = STORAGE_CHUNK_MAX_BYTES) {
+  const limit = Math.max(256, maxBytes);
+  if (input.length === 0) return [""];
+  if (utf8ByteLength(JSON.stringify(input)) <= limit) {
+    return [input];
+  }
+  const chunks = [];
+  let offset = 0;
+  while (offset < input.length) {
+    let low = 1;
+    let high = Math.min(input.length - offset, limit);
+    let best = 1;
+    while (low <= high) {
+      let mid = low + high >>> 1;
+      const lastCode = input.charCodeAt(offset + mid - 1);
+      if (lastCode >= 55296 && lastCode <= 56319 && offset + mid < input.length) {
+        mid = mid > 1 ? mid - 1 : mid + 1;
+      }
+      const slice = input.slice(offset, offset + mid);
+      const size = utf8ByteLength(JSON.stringify(slice));
+      if (size <= limit) {
+        best = mid;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    const endChar = input.charCodeAt(offset + best - 1);
+    if (endChar >= 55296 && endChar <= 56319 && offset + best < input.length) {
+      best = best > 1 ? best - 1 : best + 1;
+    }
+    chunks.push(input.slice(offset, offset + best));
+    offset += best;
+  }
+  return chunks;
+}
+
 // examples/plugins/api-studio/src/shared/cases.ts
 function cloneRows(rows) {
   if (!Array.isArray(rows)) return [];
@@ -21833,6 +21896,32 @@ function createApiStudioStore(sdk) {
       mockKeepaliveTimer = null;
     }
   }
+  const lastPersistedChunks = /* @__PURE__ */ new Map();
+  async function callWorkerStateSync(syncPayload, targetProjectId) {
+    const colsJson = JSON.stringify(syncPayload.collections);
+    if (utf8ByteLength(colsJson) <= WORKER_SYNC_INLINE_THRESHOLD_BYTES) {
+      return await sdk.worker.call(
+        "state.sync",
+        syncPayload,
+        { projectId: targetProjectId }
+      );
+    }
+    const chunks = splitStringForJsonStorage(colsJson, WORKER_SYNC_CHUNK_MAX_BYTES);
+    const syncId = `sync-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    for (let i = 0; i < chunks.length; i += 1) {
+      await sdk.worker.call(
+        "state.syncChunk",
+        { syncId, index: i, total: chunks.length, data: chunks[i] },
+        { projectId: targetProjectId }
+      );
+    }
+    const { collections: _omitted, ...rest } = syncPayload;
+    return await sdk.worker.call(
+      "state.sync",
+      { syncId, ...rest },
+      { projectId: targetProjectId }
+    );
+  }
   async function persistState(next, nextHistory) {
     const scope = scopeForProject(state.projectId);
     const { safeCollections, extractedSecrets } = sanitizeCollectionsForStorage(
@@ -21861,15 +21950,85 @@ function createApiStudioStore(sdk) {
         (ep) => failedSecretEndpoints.has(ep.id) && ep.auth.type !== "none" ? { ...ep, auth: { ...ep.auth, hasStoredSecret: false } } : ep
       )
     }));
-    const payload = {
-      collections: finalCollections,
-      environments: stripSecretsFromEnvs(next?.environments ?? state.environments),
-      activeEnvId: next?.activeEnvId !== void 0 ? next.activeEnvId : state.activeEnvId,
-      apifox: next?.apifox ?? state.apifox,
-      cookies: next?.cookies ?? state.cookies
-    };
+    const safeEnvs = stripSecretsFromEnvs(next?.environments ?? state.environments);
+    const activeEnvIdVal = next?.activeEnvId !== void 0 ? next.activeEnvId : state.activeEnvId;
+    const apifoxVal = next?.apifox ?? state.apifox;
+    const cookiesVal = next?.cookies ?? state.cookies;
     try {
-      await sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
+      const colsJson = JSON.stringify(finalCollections);
+      if (utf8ByteLength(colsJson) <= STORAGE_INLINE_THRESHOLD_BYTES) {
+        const payload = {
+          collections: finalCollections,
+          environments: safeEnvs,
+          activeEnvId: activeEnvIdVal,
+          apifox: apifoxVal,
+          cookies: cookiesVal
+        };
+        await sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
+        if (lastPersistedChunks.size > 0 && typeof sdk.storage.delete === "function") {
+          const deletions = [];
+          for (const [oldColId, meta] of lastPersistedChunks.entries()) {
+            for (let i = 0; i < meta.chunkCount; i += 1) {
+              deletions.push(sdk.storage.delete(buildCollectionChunkKey(oldColId, i), scope).catch(() => void 0));
+            }
+          }
+          await Promise.all(deletions);
+          lastPersistedChunks.clear();
+        }
+      } else {
+        const manifest = [];
+        const activeColIds = /* @__PURE__ */ new Set();
+        const staleKeysToDelete = [];
+        for (const col of finalCollections) {
+          activeColIds.add(col.id);
+          const colJson = JSON.stringify(col);
+          const prev = lastPersistedChunks.get(col.id);
+          if (prev && prev.json === colJson) {
+            manifest.push({ id: col.id, chunkCount: prev.chunkCount });
+            continue;
+          }
+          const chunks = splitStringForJsonStorage(colJson, STORAGE_CHUNK_MAX_BYTES);
+          for (let i = 0; i < chunks.length; i += 6) {
+            const batch = chunks.slice(i, i + 6);
+            await Promise.all(
+              batch.map(
+                (chunk, offset) => sdk.storage.put(buildCollectionChunkKey(col.id, i + offset), chunk, scope)
+              )
+            );
+          }
+          if (prev && prev.chunkCount > chunks.length) {
+            for (let i = chunks.length; i < prev.chunkCount; i += 1) {
+              staleKeysToDelete.push(buildCollectionChunkKey(col.id, i));
+            }
+          }
+          lastPersistedChunks.set(col.id, { json: colJson, chunkCount: chunks.length });
+          manifest.push({ id: col.id, chunkCount: chunks.length });
+        }
+        for (const [oldColId, prev] of Array.from(lastPersistedChunks.entries())) {
+          if (!activeColIds.has(oldColId)) {
+            for (let i = 0; i < prev.chunkCount; i += 1) {
+              staleKeysToDelete.push(buildCollectionChunkKey(oldColId, i));
+            }
+            lastPersistedChunks.delete(oldColId);
+          }
+        }
+        const payload = {
+          collections: [],
+          collectionManifest: manifest,
+          environments: safeEnvs,
+          activeEnvId: activeEnvIdVal,
+          apifox: apifoxVal,
+          cookies: cookiesVal
+        };
+        await sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
+        if (staleKeysToDelete.length > 0 && typeof sdk.storage.delete === "function") {
+          for (let i = 0; i < staleKeysToDelete.length; i += 6) {
+            await Promise.all(
+              staleKeysToDelete.slice(i, i + 6).map((k) => sdk.storage.delete(k, scope).catch(() => void 0))
+            );
+          }
+        }
+      }
       if (nextHistory) {
         await sdk.storage.put(STORAGE_HISTORY_KEY, nextHistory.slice(0, MAX_HISTORY_ENTRIES), scope);
       }
@@ -21947,20 +22106,60 @@ function createApiStudioStore(sdk) {
         sdk.storage.get(STORAGE_STATE_KEY, scope).catch(() => null),
         sdk.storage.get(STORAGE_HISTORY_KEY, scope).catch(() => null)
       ]);
+      lastPersistedChunks.clear();
       const stored = storedStateItem?.value ?? null;
       const storedHistory = Array.isArray(storedHistoryItem?.value) ? storedHistoryItem.value.slice(0, MAX_HISTORY_ENTRIES) : [];
+      let hydratedCollections = Array.isArray(stored?.collections) ? stored.collections : [];
+      if (Array.isArray(stored?.collectionManifest) && stored.collectionManifest.length > 0) {
+        const loaded = [];
+        for (const entry of stored.collectionManifest) {
+          if (!entry || typeof entry.id !== "string" || typeof entry.chunkCount !== "number" || entry.chunkCount < 1) {
+            continue;
+          }
+          const parts = [];
+          let ok = true;
+          for (let i = 0; i < entry.chunkCount; i += 6) {
+            const count = Math.min(6, entry.chunkCount - i);
+            const batch = await Promise.all(
+              Array.from(
+                { length: count },
+                (_, offset) => sdk.storage.get(buildCollectionChunkKey(entry.id, i + offset), scope).catch(() => null)
+              )
+            );
+            for (const item of batch) {
+              if (typeof item?.value !== "string") {
+                ok = false;
+                break;
+              }
+              parts.push(item.value);
+            }
+            if (!ok) break;
+          }
+          if (ok && parts.length === entry.chunkCount) {
+            try {
+              const joined = parts.join("");
+              const parsedCol = JSON.parse(joined);
+              if (parsedCol && typeof parsedCol.id === "string") {
+                loaded.push(parsedCol);
+                lastPersistedChunks.set(parsedCol.id, { json: joined, chunkCount: entry.chunkCount });
+              }
+            } catch {
+            }
+          }
+        }
+        hydratedCollections = loaded;
+      }
       const envs = Array.isArray(stored?.environments) && stored.environments.length > 0 ? stored.environments : [createDefaultEnvironment()];
-      const snapshot = await sdk.worker.call(
-        "state.sync",
+      const snapshot = await callWorkerStateSync(
         {
-          collections: Array.isArray(stored?.collections) ? stored.collections : [],
+          collections: hydratedCollections,
           environments: stripSecretsFromEnvs(envs),
           activeEnvId: stored?.activeEnvId ?? envs[0]?.id ?? null,
           history: storedHistory,
           cookies: Array.isArray(stored?.cookies) ? stored.cookies : [],
           apifox: stored?.apifox ?? state.apifox
         },
-        { projectId }
+        projectId
       );
       if (disposed || seq2 !== hydrateSeq) return;
       applySnapshot(snapshot);
@@ -22038,15 +22237,14 @@ function createApiStudioStore(sdk) {
       { collections: nextCollections, environments: nextEnvs, activeEnvId: nextActiveEnvId },
       nextHistory
     );
-    const snapshot = await sdk.worker.call(
-      "state.sync",
+    const snapshot = await callWorkerStateSync(
       {
         collections: nextCollections,
         environments: stripSecretsFromEnvs(nextEnvs),
         activeEnvId: nextActiveEnvId,
         history: nextHistory
       },
-      { projectId: state.projectId }
+      state.projectId
     );
     applySnapshot(snapshot);
   }
